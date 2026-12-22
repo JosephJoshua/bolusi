@@ -60,7 +60,7 @@ import { GudangAccount } from './GudangAccount.js';
 import type { GudangAccountRow, GudangPaymentRow } from '../gudang/queries.js';
 import { usePurchasingRuntime, type GudangChoice } from '../runtime.js';
 import { BillForm } from './BillForm.js';
-import { PriceStep } from './OrderCosts.js';
+import { PriceStep } from './PriceStep.js';
 import { OrderDetail, VoidReceiptStep } from './OrderDetail.js';
 import { useInventoryRuntime } from '../../inventory/runtime.js';
 import { billDraftForOrder } from '../bills/open-bill.js';

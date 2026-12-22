@@ -84,7 +84,7 @@ import { OrderPane } from './OrderPane.js';
 import { ClaimsPanel } from './claims.js';
 import type { ReturnDraft } from '../returns/return-form.js';
 import { ReturnDialog, ReturnPane, returnColumns } from './returns.js';
-import { STAGE_ICON } from './stage.js';
+import { CHIP_ICON } from '../../screen-kit/desktop/chip-icon.js';
 
 interface Facets {
   readonly suppliers: readonly string[];
@@ -857,7 +857,7 @@ function orderColumns(): Column[] {
         const chip = orderChip(row);
         return (
           <span data-testid={`purchasing.desk.table.stage.${row.id}`}>
-            <Chip label={chip.label} icon={STAGE_ICON[chip.icon]} tone={chip.tone} />
+            <Chip label={chip.label} icon={CHIP_ICON[chip.icon]} tone={chip.tone} />
           </span>
         );
       },

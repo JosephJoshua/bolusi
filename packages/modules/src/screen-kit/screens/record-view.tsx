@@ -1,89 +1,271 @@
 /**
  * A record's page as the phone draws it (screen-kit/record-page.ts): the card with whose it is,
  * where it stands and the figure it is opened for, then its lists with their sums, who recorded it,
- * and its final moves apart at the end. The main button and the warning belong to the app shell:
- * the screen passes them to it from the same description.
+ * and its final moves apart at the end. The main button and "Lainnya" stay at the bottom, the
+ * warning above the page. On a tablet what follows the record sits beside it.
  */
-import { formatMoney } from '@bolusi/i18n';
+import { formatMoney, keepCodeWhole, t } from '@bolusi/i18n';
 import {
   AmountRow,
+  AppShell,
+  Banner,
+  BottomActions,
+  Button,
   Card,
   Chip,
   color,
+  Columns,
+  EmptyState,
+  InlineAction,
   numeric,
   RowDivider,
   Rows,
   space,
   Text,
   TextButton,
+  Timeline,
+  touch,
   type,
 } from '@bolusi/ui';
-import { Fragment } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Fragment, useState, type ReactNode } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import { wholeParts } from '../../shared/whole-parts.js';
+import type { ActionRunner } from '../action.js';
+import type { QueryState } from '../live.js';
 import type { RecordAction, RecordBlock, RecordPage, RecordRow } from '../record-page.js';
-import { Section } from './views.js';
+import { useRecordMove } from '../use-record-move.js';
+import { ActionErrorBanner, MoreSheet, QueryView, Section, type ScreenChrome } from './views.js';
 
-export interface RecordViewProps<Move> {
-  readonly page: RecordPage<Move>;
+export interface RecordScreenProps<Move> {
+  /** What kind of record it is ("Pesanan"): the screen's title. */
+  readonly title: string;
+  readonly chrome: ScreenChrome;
+  /** The record's read, and its page once it is here; a record that is gone has none. */
+  readonly query: QueryState<unknown>;
+  readonly page: RecordPage<Move> | undefined;
+  readonly onRetry: () => void;
   readonly onMove: (move: Move) => void;
+  readonly onBack: () => void;
+  /** Beside the list on a wide screen: the list is in view, so there is no back arrow. */
+  readonly hideBack: boolean;
+  /** Runs the moves made on the page itself. */
+  readonly runner?: ActionRunner;
+  /** What the last step did, shown until dismissed. */
+  readonly notice: string | null;
+  readonly onClearNotice: () => void;
+  /** A sheet a move opened. */
+  readonly overlay?: ReactNode;
   readonly testID: string;
 }
 
-export function RecordView<Move>({
+export function RecordScreen<Move>({
+  title,
+  chrome,
+  query,
   page,
+  onRetry,
   onMove,
+  onBack,
+  hideBack,
+  runner,
+  notice,
+  onClearNotice,
+  overlay,
   testID,
-}: RecordViewProps<Move>): React.JSX.Element {
+}: RecordScreenProps<Move>): React.JSX.Element {
+  const [moreOpen, setMoreOpen] = useState(false);
+  const move = useRecordMove(page, onMove);
+  const busy = runner?.busy === true;
+  const primary = page?.primary ?? null;
+  const more = page?.more ?? null;
+  const warning = page?.warning ?? null;
+  const settles = warning?.action ?? null;
+  return (
+    <AppShell
+      scrollable
+      wide={page?.blocks.some(isBeside) === true}
+      title={title}
+      titleVariant="detail"
+      onBack={hideBack ? undefined : onBack}
+      backLabel={t('core.action.back')}
+      syncChip={chrome.syncChip}
+      avatar={chrome.avatar}
+      pageBanner={
+        warning === null ? undefined : (
+          <Banner
+            variant="warning"
+            message={warning.text}
+            {...(settles === null
+              ? {}
+              : { actionLabel: settles.label, onAction: () => move(settles.move) })}
+            testID={`${testID}.${warning.id}`}
+          />
+        )
+      }
+      banner={
+        runner !== undefined && runner.errorCode !== null ? (
+          <ActionErrorBanner
+            errorCode={runner.errorCode}
+            onDismiss={runner.clearError}
+            testID={`${testID}.error`}
+          />
+        ) : notice !== null ? (
+          <Banner
+            variant="info"
+            message={notice}
+            onPress={onClearNotice}
+            testID={`${testID}.notice`}
+          />
+        ) : undefined
+      }
+      bottomAction={
+        primary === null && more === null ? undefined : (
+          <BottomActions
+            primary={
+              primary === null ? undefined : (
+                <Button
+                  label={primary.label}
+                  onPress={() => move(primary.move)}
+                  busy={busy}
+                  disabled={busy}
+                  testID={`${testID}.${primary.id}`}
+                />
+              )
+            }
+            more={
+              more === null ? undefined : (
+                <Button
+                  label={more.label}
+                  variant="secondary"
+                  onPress={() => setMoreOpen(true)}
+                  disabled={busy}
+                  testID={`${testID}.more.open`}
+                />
+              )
+            }
+          />
+        )
+      }
+      overlay={
+        moreOpen && more !== null ? (
+          <MoreSheet
+            title={more.label}
+            moves={more.moves.map((action) => ({
+              key: action.id,
+              label: action.label,
+              danger: action.danger,
+              onPress: () => move(action.move),
+            }))}
+            onClose={() => setMoreOpen(false)}
+            testID={`${testID}.more`}
+          />
+        ) : (
+          overlay
+        )
+      }
+      testID={testID}
+    >
+      <QueryView query={query} onBack={onBack} onRetry={onRetry} testID={testID}>
+        {() =>
+          page === undefined ? (
+            <EmptyState title={t('core.errors.ENTITY_NOT_FOUND')} testID={`${testID}.missing`} />
+          ) : (
+            <RecordView page={page} onMove={move} onBack={onBack} busy={busy} testID={testID} />
+          )
+        }
+      </QueryView>
+    </AppShell>
+  );
+}
+
+const isBeside = (block: RecordBlock<unknown>): boolean =>
+  block.kind !== 'text' && block.beside === true;
+
+/** What every part of the page draws its moves with. */
+interface Drawing<Move> {
+  readonly onMove: (move: Move) => void;
+  readonly onBack: () => void;
+  readonly busy: boolean;
+  readonly testID: string;
+}
+
+function RecordView<Move>({
+  page,
+  ...drawing
+}: Drawing<Move> & { readonly page: RecordPage<Move> }): React.JSX.Element {
+  const { onMove, busy, testID } = drawing;
+  const send = page.send;
   // A lesser move sits beside the first list, which is what it changes.
-  const first = page.blocks.findIndex((block) => block.kind === 'rows');
+  const first = page.blocks.find((block) => block.kind === 'rows');
+  const draw = (block: RecordBlock<Move>): React.JSX.Element => (
+    <Block
+      key={block.id}
+      block={block}
+      action={(block === first ? page.secondary : null) ?? sectionAction(block)}
+      {...drawing}
+    />
+  );
+  const beside = page.blocks.filter(isBeside);
   return (
     <View testID={`${testID}.content`}>
-      <Card testID={`${testID}.summary`}>
-        <Text style={styles.title}>{page.title}</Text>
-        <View style={styles.chipLine}>
-          <Chip {...page.chip} testID={`${testID}.chip`} />
-        </View>
-        {page.lead === null ? null : (
-          <Text style={styles.lead} testID={`${testID}.lead`}>
-            {page.lead}
-          </Text>
-        )}
-        <Text style={styles.meta}>{wholeParts([page.number, page.reference])}</Text>
-        {page.due === null ? null : (
-          <Text style={styles.meta} testID={`${testID}.due`}>
-            {page.due}
-          </Text>
-        )}
-        {page.facts.map((fact) => (
-          <Text
-            key={fact.id}
-            style={fact.tone === 'text' ? styles.fact : styles.meta}
-            testID={`${testID}.${fact.id}`}
-          >
-            {fact.text}
-          </Text>
-        ))}
-      </Card>
+      <Columns
+        testID={`${testID}.columns`}
+        start={
+          <>
+            <Card testID={`${testID}.summary`}>
+              <Text style={styles.title}>{page.title}</Text>
+              <View style={styles.chipLine}>
+                <Chip {...page.chip} testID={`${testID}.stage`} />
+              </View>
+              {page.lead === null ? null : (
+                <Text style={styles.lead} testID={`${testID}.lead`}>
+                  {page.lead}
+                </Text>
+              )}
+              {/* A record that goes by its number alone has its day beside it, not on one more line. */}
+              <Text style={styles.meta}>
+                {wholeParts([page.number, page.reference ?? page.when])}
+              </Text>
+              {page.reference === null || page.when === null ? null : (
+                <Text style={styles.meta} testID={`${testID}.when`}>
+                  {page.when}
+                </Text>
+              )}
+              {page.facts.map((fact) => (
+                <Text
+                  key={fact.id}
+                  style={fact.tone === 'text' ? styles.fact : styles.meta}
+                  testID={`${testID}.${fact.id}`}
+                >
+                  {fact.text}
+                </Text>
+              ))}
+              {send === null ? null : (
+                <View style={styles.send}>
+                  <TextButton
+                    label={send.label}
+                    icon="share"
+                    edge="end"
+                    onPress={() => onMove(send.move)}
+                    disabled={busy}
+                    testID={`${testID}.${send.id}`}
+                  />
+                </View>
+              )}
+            </Card>
+            {page.blocks.filter((block) => !isBeside(block)).map(draw)}
+          </>
+        }
+        end={beside.length === 0 ? null : beside.map(draw)}
+      />
 
-      {page.blocks.map((block, i) => (
-        <Fragment key={block.id}>
-          <Block
-            block={block}
-            action={i === first ? page.secondary : null}
-            onMove={onMove}
-            testID={testID}
-          />
-        </Fragment>
-      ))}
-
-      <Text style={styles.recorded}>{page.recorded}</Text>
+      {page.recorded === null ? null : <Text style={styles.recorded}>{page.recorded}</Text>}
 
       {page.last.length === 0 ? null : (
         <View style={styles.last}>
           {page.last.map((action) => (
-            <ActionLink key={action.id} action={action} onMove={onMove} testID={testID} />
+            <ActionLink key={action.id} action={action} {...drawing} />
           ))}
         </View>
       )}
@@ -91,21 +273,27 @@ export function RecordView<Move>({
   );
 }
 
+const sectionAction = <Move,>(block: RecordBlock<Move>): RecordAction<Move> | null =>
+  block.kind === 'text' ? null : (block.action ?? null);
+
 function ActionLink<Move>({
   action,
   onMove,
+  busy,
+  edge,
   testID,
-}: {
+}: Drawing<Move> & {
   readonly action: RecordAction<Move>;
-  readonly onMove: (move: Move) => void;
-  readonly testID: string;
+  readonly edge?: 'end';
 }): React.JSX.Element {
   return (
     <TextButton
       label={action.label}
       {...(action.spoken === undefined ? {} : { accessibilityLabel: action.spoken })}
       {...(action.danger === true ? { tone: 'danger' as const } : {})}
+      edge={edge}
       onPress={() => onMove(action.move)}
+      disabled={busy}
       testID={`${testID}.${action.id}`}
     />
   );
@@ -114,14 +302,12 @@ function ActionLink<Move>({
 function Block<Move>({
   block,
   action,
-  onMove,
-  testID,
-}: {
+  ...drawing
+}: Drawing<Move> & {
   readonly block: RecordBlock<Move>;
   readonly action: RecordAction<Move> | null;
-  readonly onMove: (move: Move) => void;
-  readonly testID: string;
 }): React.JSX.Element {
+  const { onBack, testID } = drawing;
   if (block.kind === 'text') {
     return (
       <Text style={styles.meta} testID={`${testID}.${block.id}`}>
@@ -132,82 +318,154 @@ function Block<Move>({
   return (
     <Section
       title={block.title}
-      action={
-        action === null ? undefined : <ActionLink action={action} onMove={onMove} testID={testID} />
-      }
+      action={action === null ? undefined : <ActionLink action={action} {...drawing} />}
       testID={`${testID}.${block.id}`}
     >
-      <Rows>
-        {block.rows.map((row) => (
-          <Row key={row.id} row={row} onMove={onMove} testID={testID} />
-        ))}
-      </Rows>
-      {block.totals.length === 0 ? null : (
-        <View style={styles.totals}>
-          {block.totals.map((total) => (
-            <Fragment key={total.id}>
-              {total.ruled === true ? <RowDivider /> : null}
-              <AmountRow
-                label={total.label}
-                value={total.amount}
-                strong={total.strong}
-                tone={total.struck === true ? 'struck' : total.strong === true ? 'text' : 'muted'}
-                testID={`${testID}.${total.id}`}
-              />
-            </Fragment>
-          ))}
-        </View>
+      {block.kind === 'unread' ? (
+        <QueryView
+          query={block.query}
+          onBack={onBack}
+          onRetry={block.onRetry}
+          testID={`${testID}.${block.id}`}
+        >
+          {() => null}
+        </QueryView>
+      ) : block.kind === 'history' ? (
+        <Timeline entries={block.events} testID={`${testID}.timeline`} />
+      ) : (
+        <>
+          {block.rows.length === 0 && block.empty !== undefined ? (
+            <Text style={styles.detail}>{block.empty}</Text>
+          ) : (
+            <Rows>
+              {block.rows.map((row) => (
+                <Row key={row.id} row={row} {...drawing} />
+              ))}
+            </Rows>
+          )}
+          {block.totals.length === 0 ? null : (
+            <View style={styles.totals}>
+              {block.totals.map((total) => (
+                <Fragment key={total.id}>
+                  {total.ruled === true ? <RowDivider /> : null}
+                  <AmountRow
+                    label={total.label}
+                    value={total.amount}
+                    strong={total.strong}
+                    tone={
+                      total.struck === true ? 'struck' : total.strong === true ? 'text' : 'muted'
+                    }
+                    testID={`${testID}.${total.id}`}
+                  />
+                </Fragment>
+              ))}
+            </View>
+          )}
+          {block.note === undefined ? null : (
+            <Text style={[styles.warning, styles.note]} testID={`${testID}.${block.note.id}`}>
+              {block.note.text}
+            </Text>
+          )}
+        </>
       )}
     </Section>
   );
 }
 
-/** The title takes the full width; the detail and the amount share the line under it. */
+/**
+ * The title takes the full width; the detail and the amount share the line under it. A row that
+ * opens another record, or whose one move is not a cancel, is a button as a whole.
+ */
 function Row<Move>({
   row,
-  onMove,
-  testID,
-}: {
-  readonly row: RecordRow<Move>;
-  readonly onMove: (move: Move) => void;
-  readonly testID: string;
-}): React.JSX.Element {
-  const amount = (
-    <Text style={[styles.amount, row.struck === true ? styles.struck : null]}>
-      {formatMoney(row.amount)}
-    </Text>
-  );
+  ...drawing
+}: Drawing<Move> & { readonly row: RecordRow<Move> }): React.JSX.Element {
+  const { onMove, busy, testID } = drawing;
+  const id = `${testID}.${row.id}`;
   const action = row.action ?? null;
+  const whole = row.open ?? (action === null || action.danger === true ? undefined : action.move);
+  const content = <RowContent row={row} {...drawing} />;
+  if (whole === undefined) {
+    return (
+      <View style={styles.row} testID={id}>
+        {content}
+      </View>
+    );
+  }
   return (
-    <View style={styles.row} testID={`${testID}.${row.id}`}>
-      {row.detail === null || row.struck === true || action !== null ? (
+    <Pressable
+      style={[styles.row, styles.pressable]}
+      onPress={() => onMove(whole)}
+      disabled={busy}
+      accessibilityRole="button"
+      {...(row.open !== undefined || action === null
+        ? {}
+        : { accessibilityLabel: action.spoken ?? action.label })}
+      testID={id}
+    >
+      {content}
+    </Pressable>
+  );
+}
+
+function RowContent<Move>({
+  row,
+  ...drawing
+}: Drawing<Move> & { readonly row: RecordRow<Move> }): React.JSX.Element {
+  const id = `${drawing.testID}.${row.id}`;
+  const action = row.action == null || row.action.quiet === true ? null : row.action;
+  const name = <Text style={styles.name}>{keepCodeWhole(row.title)}</Text>;
+  const detail = row.detail === null ? null : <Text style={styles.detail}>{row.detail}</Text>;
+  const end =
+    row.count !== undefined ? (
+      <Text style={[styles.detail, row.count.over ? styles.over : null]} testID={`${id}.qty`}>
+        {row.count.text}
+      </Text>
+    ) : row.amount === null ? null : (
+      <Text style={[styles.amount, row.struck === true ? styles.struck : null]}>
+        {formatMoney(row.amount)}
+      </Text>
+    );
+  return (
+    <>
+      {end === null ? (
+        // Nothing at its end yet: the way to fill it in sits there, under the name's full width.
+        <>
+          {name}
+          <InlineAction
+            action={action === null ? null : <ActionLink action={action} edge="end" {...drawing} />}
+          >
+            {detail}
+          </InlineAction>
+        </>
+      ) : detail === null || row.struck === true || action !== null ? (
         <View style={styles.beside}>
           <View style={styles.words}>
-            <Text style={styles.name}>{row.title}</Text>
-            {row.detail === null ? null : <Text style={styles.detail}>{row.detail}</Text>}
+            {name}
+            {detail}
             {action === null ? null : (
               <View style={styles.action}>
-                <ActionLink action={action} onMove={onMove} testID={testID} />
+                <ActionLink action={action} {...drawing} />
               </View>
             )}
           </View>
-          {amount}
+          {end}
         </View>
       ) : (
         <>
-          <Text style={styles.name}>{row.title}</Text>
+          {name}
           <View style={styles.under}>
-            <Text style={styles.detail}>{row.detail}</Text>
-            <View style={styles.end}>{amount}</View>
+            {detail}
+            <View style={styles.end}>{end}</View>
           </View>
         </>
       )}
       {row.warning === null ? null : (
-        <Text style={styles.warning} testID={`${testID}.${row.id}.hint`}>
+        <Text style={styles.warning} testID={`${id}.hint`}>
           {row.warning}
         </Text>
       )}
-    </View>
+    </>
   );
 }
 
@@ -217,7 +475,10 @@ const styles = StyleSheet.create({
   lead: { ...type.title, color: color.text, ...numeric, marginTop: space.md },
   meta: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
   fact: { ...type.body, color: color.text, marginTop: space.sm },
+  // At the end of the card, as an action under its text sits (`InlineAction`).
+  send: { marginTop: space.sm, alignItems: 'flex-end' },
   row: { gap: space.xs, paddingVertical: space.sm },
+  pressable: { minHeight: touch.min, justifyContent: 'center' },
   beside: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
   words: { flex: 1, gap: space.xs },
   under: {
@@ -232,6 +493,8 @@ const styles = StyleSheet.create({
   name: { ...type.body, color: color.text },
   detail: { ...type.bodySm, color: color.textMuted, ...numeric },
   warning: { ...type.bodySm, color: color.warning },
+  over: { color: color.warning },
+  note: { marginTop: space.sm },
   amount: { ...type.body, color: color.text, ...numeric },
   struck: { color: color.textMuted, textDecorationLine: 'line-through' },
   action: { alignItems: 'flex-start', marginLeft: -space.sm },

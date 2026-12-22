@@ -3,8 +3,10 @@
 // (`desktop/record-view.tsx`) each draw the same description. What a page shows, in which state, and
 // which moves it offers is decided in one place, so the two cannot come to disagree.
 
+import type { QueryState } from './query-state.js';
+
 /** The status chip's mark, drawn from each app's own icons. */
-export type RecordChipIcon = 'pending' | 'check' | 'warning' | 'remove';
+export type RecordChipIcon = 'pending' | 'check' | 'warning' | 'remove' | 'edit';
 
 /** A move the page offers. `move` is what the app then does; the module names its own. */
 export interface RecordAction<Move> {
@@ -14,6 +16,8 @@ export interface RecordAction<Move> {
   /** Read out instead of the label where several rows offer the same move. */
   readonly spoken?: string;
   readonly danger?: boolean;
+  /** On a phone's row, the row itself is the button and this label is only read out. */
+  readonly quiet?: boolean;
   readonly move: Move;
 }
 
@@ -31,10 +35,15 @@ export interface RecordRow<Move> {
   readonly detail: string | null;
   /** What needs a look on this line ("2 lebih banyak dari pesanan"). */
   readonly warning: string | null;
-  readonly amount: number;
+  /** Null while nobody has typed it. */
+  readonly amount: number | null;
+  /** At its end instead of an amount: how many ("1 dari 4"), `over` when more than there should be. */
+  readonly count?: { readonly text: string; readonly over: boolean };
   /** Cancelled: its amount is struck through. */
   readonly struck?: boolean;
   readonly action?: RecordAction<Move> | null;
+  /** Another record the whole row opens. */
+  readonly open?: Move;
 }
 
 /** A line of the sum under a list. */
@@ -48,41 +57,80 @@ export interface RecordTotal {
   readonly ruled?: boolean;
 }
 
+/** Something that happened to the record, as its history lists it. */
+export interface RecordEvent {
+  readonly key: string;
+  readonly title: string;
+  readonly meta: string;
+  readonly detail?: string;
+  readonly badge?: string;
+  readonly tone?: 'danger';
+}
+
+interface RecordSection<Move> {
+  readonly id: string;
+  readonly title: string;
+  /** A move on this list, beside its title. */
+  readonly action?: RecordAction<Move>;
+  /** On a tablet it sits beside the record instead of under it. */
+  readonly beside?: boolean;
+}
+
 export type RecordBlock<Move> =
-  | {
+  | (RecordSection<Move> & {
       readonly kind: 'rows';
-      readonly id: string;
-      readonly title: string;
       readonly rows: readonly RecordRow<Move>[];
       readonly totals: readonly RecordTotal[];
-    }
+      /** Said in place of the rows when there are none. */
+      readonly empty?: string;
+      /** What the sum still leaves out, under it. */
+      readonly note?: { readonly id: string; readonly text: string };
+    })
+  /** A section read apart from the record: still loading, or not to be read here. */
+  | (RecordSection<Move> & {
+      readonly kind: 'unread';
+      readonly query: Exclude<QueryState<unknown>, { readonly status: 'ready' }>;
+      readonly onRetry: () => void;
+    })
+  | (RecordSection<Move> & {
+      readonly kind: 'history';
+      readonly events: readonly RecordEvent[];
+    })
   | { readonly kind: 'text'; readonly id: string; readonly text: string };
 
 export interface RecordPage<Move> {
   /** Whose or what it is: the page's heading. */
   readonly title: string;
   readonly number: string;
-  /** Read with the number: the supplier's own nota. */
-  readonly reference: string;
+  /** Read with the number: the supplier's own nota; null when the number is all it goes by. */
+  readonly reference: string | null;
   readonly chip: {
     readonly label: string;
     readonly icon: RecordChipIcon;
-    readonly tone: 'neutral' | 'warning' | 'success';
+    readonly tone: 'neutral' | 'warning' | 'success' | 'danger';
   };
   /** The figure the page is opened for, the largest on it; null when it has none left. */
   readonly lead: string | null;
-  /** When it is due, beside the chip; null when nothing is awaited. */
-  readonly due: string | null;
+  /** When: the day it is due, or was made, beside the chip; null when nothing is awaited. */
+  readonly when: string | null;
   readonly facts: readonly RecordFact[];
-  /** What someone should look at before going on, above the page. */
-  readonly warning: string | null;
+  /** What someone should look at before going on, above the page, and the move that settles it. */
+  readonly warning: {
+    readonly id: string;
+    readonly text: string;
+    readonly action: RecordAction<Move> | null;
+  } | null;
   /** The next step, the page's one main button. */
   readonly primary: RecordAction<Move> | null;
   /** A lesser move on an unfinished record. */
   readonly secondary: RecordAction<Move> | null;
+  /** Sends the record to someone outside the shop. */
+  readonly send: RecordAction<Move> | null;
+  /** The rarer moves, behind "Lainnya". */
+  readonly more: { readonly label: string; readonly moves: readonly RecordAction<Move>[] } | null;
   readonly blocks: readonly RecordBlock<Move>[];
-  /** Who recorded it and when. */
-  readonly recorded: string;
+  /** Who recorded it and when; null when the facts say it. */
+  readonly recorded: string | null;
   /** The final moves, apart at the end of the page. */
   readonly last: readonly RecordAction<Move>[];
 }

@@ -3,19 +3,14 @@
 import { useEffect, useRef, useState } from 'react';
 
 import { errorCodeOrUnexpected, isNotHereCode } from '@bolusi/core';
+import type { QueryState } from './query-state.js';
 
 /** Anything that can report projection changes. Every module runtime port has this. */
 export interface LiveSource {
   subscribe(listener: () => void): () => void;
 }
 
-/** The four screen states (design-system §5) a read can be in. */
-export type QueryState<TData> =
-  | { readonly status: 'loading' }
-  /** A `PERMISSION_DENIED` read: the Unauthorized state, never an empty list (FR-1036). */
-  | { readonly status: 'unauthorized' }
-  | { readonly status: 'error'; readonly code: string }
-  | { readonly status: 'ready'; readonly data: TData };
+export type { QueryState } from './query-state.js';
 
 /**
  * The read's data is not on this device: offline before it came down (`NOT_ON_DEVICE`), or

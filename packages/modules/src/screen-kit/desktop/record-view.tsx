@@ -1,63 +1,172 @@
 // A record's page as the PC draws it in the pane beside its list (screen-kit/record-page.ts): the
 // header with whose it is, where it stands and its moves, then its facts, its lists with their
 // sums, who recorded it, and its final moves apart at the end.
-import { formatMoney } from '@bolusi/i18n';
-import { Banner, Button, Chip, IconButton, RecordNumber, Section } from '@bolusi/ui-web';
-import { Ban, Check, Clock, TriangleAlert, X } from 'lucide-react';
+import { formatMoney, keepCodeWhole, t } from '@bolusi/i18n';
+import {
+  Banner,
+  Button,
+  Chip,
+  IconButton,
+  Menu,
+  RecordNumber,
+  Section,
+  StatePanel,
+  Timeline,
+} from '@bolusi/ui-web';
+import { Ellipsis, SearchX, Send, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 
+import type { ActionRunner } from '../action.js';
+import type { QueryState } from '../live.js';
 import type {
   RecordAction,
   RecordBlock,
-  RecordChipIcon,
   RecordPage,
+  RecordRow,
   RecordTotal,
 } from '../record-page.js';
+import { useRecordMove } from '../use-record-move.js';
+import { CHIP_ICON } from './chip-icon.js';
+import { ActionError, QueryPanel } from './index.js';
 
-const CHIP_ICON = {
-  pending: Clock,
-  check: Check,
-  warning: TriangleAlert,
-  remove: Ban,
-} as const satisfies Record<RecordChipIcon, unknown>;
-
-export interface RecordViewProps<Move> {
-  readonly page: RecordPage<Move>;
+export interface RecordPaneProps<Move> {
+  /** What kind of record it is, read out until its number is here. */
+  readonly title: string;
+  /** The record's read, and its page once it is here; a record that is gone has none. */
+  readonly query: QueryState<unknown>;
+  readonly page: RecordPage<Move> | undefined;
+  readonly onRetry: () => void;
   readonly onMove: (move: Move) => void;
   readonly onClose: () => void;
   readonly closeLabel: string;
+  /** Runs the moves made on the page itself. */
+  readonly runner?: ActionRunner;
   /** What a finished move left to say, above the page. */
-  readonly notice?: ReactNode;
+  readonly notice: { readonly text: string; readonly tone: 'success' | 'danger' } | null;
+  readonly onClearNotice: () => void;
+  /** The dialog a move opened. */
+  readonly children?: ReactNode;
   readonly testId: string;
 }
 
-export function RecordView<Move>({
+export function RecordPane<Move>({
+  title,
+  query,
+  page,
+  onRetry,
+  onMove,
+  onClose,
+  closeLabel,
+  runner,
+  notice,
+  onClearNotice,
+  children,
+  testId,
+}: RecordPaneProps<Move>): React.JSX.Element {
+  const move = useRecordMove(page, onMove);
+  return (
+    <section
+      aria-label={page?.number ?? title}
+      data-testid={testId}
+      // Focusable so Enter on the list can move the keyboard here.
+      tabIndex={-1}
+      className="flex min-h-0 flex-1 flex-col border-l border-border bg-surface focus:outline-none"
+    >
+      <QueryPanel query={query} onRetry={onRetry}>
+        {() =>
+          page === undefined ? (
+            <StatePanel
+              icon={SearchX}
+              title={t('core.errors.ENTITY_NOT_FOUND')}
+              action={<Button label={t('core.action.close')} onClick={onClose} />}
+              testId={`${testId}.missing`}
+            />
+          ) : (
+            <RecordView
+              page={page}
+              onMove={move}
+              onClose={onClose}
+              closeLabel={closeLabel}
+              busy={runner?.busy === true}
+              notice={
+                runner !== undefined && runner.errorCode !== null ? (
+                  <ActionError errorCode={runner.errorCode} onDismiss={runner.clearError} />
+                ) : notice === null ? null : (
+                  <Banner
+                    tone={notice.tone}
+                    message={notice.text}
+                    onDismiss={onClearNotice}
+                    dismissLabel={t('core.action.close')}
+                  />
+                )
+              }
+              testId={testId}
+            />
+          )
+        }
+      </QueryPanel>
+      {children}
+    </section>
+  );
+}
+
+interface MoveButtonProps<Move> {
+  readonly action: RecordAction<Move>;
+  readonly onMove: (move: Move) => void;
+  readonly busy: boolean;
+  readonly testId: string;
+}
+
+/** A move among the page's own words: a list's, a row's, or a final one. */
+function MoveLink<Move>({
+  action,
+  onMove,
+  busy,
+  edge = false,
+  testId,
+}: MoveButtonProps<Move> & {
+  /** Small, its words on the right edge of the column. */
+  readonly edge?: boolean;
+}): React.JSX.Element {
+  return (
+    <Button
+      label={action.label}
+      {...(action.spoken === undefined ? {} : { 'aria-label': action.spoken })}
+      variant={action.danger === true ? 'dangerText' : 'text'}
+      {...(edge ? { size: 'sm' as const, edge: 'end' as const, className: '-my-1' } : {})}
+      onClick={() => onMove(action.move)}
+      disabled={busy}
+      data-testid={`${testId}.${action.id}`}
+    />
+  );
+}
+
+function RecordView<Move>({
   page,
   onMove,
   onClose,
   closeLabel,
-  notice = null,
+  busy,
+  notice,
   testId,
-}: RecordViewProps<Move>): React.JSX.Element {
-  const button = (
-    action: RecordAction<Move>,
-    variant?: 'primary' | 'text' | 'dangerText',
-  ): React.JSX.Element => (
-    <Button
-      key={action.id}
-      label={action.label}
-      {...(action.spoken === undefined ? {} : { 'aria-label': action.spoken })}
-      {...(variant === undefined ? {} : { variant })}
-      onClick={() => onMove(action.move)}
-      data-testid={`${testId}.${action.id}`}
-    />
-  );
+}: {
+  readonly page: RecordPage<Move>;
+  readonly onMove: (move: Move) => void;
+  readonly onClose: () => void;
+  readonly closeLabel: string;
+  readonly busy: boolean;
+  readonly notice: ReactNode;
+  readonly testId: string;
+}): React.JSX.Element {
+  const { primary, secondary, send, more, warning } = page;
   return (
     <>
       <header className="flex flex-col gap-4 border-b border-border px-6 pb-4 pt-4">
         <div className="flex items-start gap-2">
           <div className="min-w-0 flex-1">
-            <h2 className="text-title font-bold text-text">{page.title}</h2>
+            <h2 className="text-title font-bold text-text" data-testid={`${testId}.title`}>
+              {page.title}
+            </h2>
             <p>
               <RecordNumber value={page.number} muted testId={`${testId}.number`} />
             </p>
@@ -70,27 +179,79 @@ export function RecordView<Move>({
               </p>
             )}
           </div>
-          <IconButton
-            icon={X}
-            label={closeLabel}
-            className="-mr-2 shrink-0"
-            onClick={onClose}
-            data-testid={`${testId}.close`}
-          />
+          {/* The rarer moves ("Lainnya") wait quietly beside close, as on a servisan. */}
+          <div className="-mr-2 flex shrink-0 items-center gap-1">
+            {more === null ? null : (
+              <Menu
+                trigger={
+                  <Button
+                    size="sm"
+                    icon={Ellipsis}
+                    label={more.label}
+                    disabled={busy}
+                    data-testid={`${testId}.more`}
+                  />
+                }
+                items={more.moves.map((action) => ({
+                  key: action.id,
+                  label: action.label,
+                  ...(action.danger === true ? { tone: 'danger' as const } : {}),
+                  onSelect: () => onMove(action.move),
+                }))}
+              />
+            )}
+            <IconButton
+              icon={X}
+              label={closeLabel}
+              onClick={onClose}
+              data-testid={`${testId}.close`}
+            />
+          </div>
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
-            <Chip label={page.chip.label} icon={CHIP_ICON[page.chip.icon]} tone={page.chip.tone} />
-            {page.due === null ? null : (
-              <span className="text-small text-text-muted" data-testid={`${testId}.due`}>
-                {page.due}
+            <span data-testid={`${testId}.stage`}>
+              <Chip
+                label={page.chip.label}
+                icon={CHIP_ICON[page.chip.icon]}
+                tone={page.chip.tone}
+              />
+            </span>
+            {page.when === null ? null : (
+              <span className="text-small text-text-muted" data-testid={`${testId}.when`}>
+                {page.when}
               </span>
             )}
           </div>
-          {page.primary === null && page.secondary === null ? null : (
+          {primary === null && secondary === null && send === null ? null : (
             <div className="flex flex-wrap gap-2">
-              {page.secondary === null ? null : button(page.secondary)}
-              {page.primary === null ? null : button(page.primary, 'primary')}
+              {send === null ? null : (
+                <Button
+                  label={send.label}
+                  icon={Send}
+                  onClick={() => onMove(send.move)}
+                  disabled={busy}
+                  data-testid={`${testId}.${send.id}`}
+                />
+              )}
+              {secondary === null ? null : (
+                <Button
+                  label={secondary.label}
+                  onClick={() => onMove(secondary.move)}
+                  disabled={busy}
+                  data-testid={`${testId}.${secondary.id}`}
+                />
+              )}
+              {primary === null ? null : (
+                <Button
+                  label={primary.label}
+                  variant="primary"
+                  onClick={() => onMove(primary.move)}
+                  busy={busy}
+                  disabled={busy}
+                  data-testid={`${testId}.${primary.id}`}
+                />
+              )}
             </div>
           )}
         </div>
@@ -98,35 +259,64 @@ export function RecordView<Move>({
       <div className="min-h-0 flex-1 overflow-y-auto">
         <div className="flex flex-col gap-8 px-6 pb-10 pt-4">
           {notice}
-          {page.warning === null ? null : (
-            <div data-testid={`${testId}.check`}>
-              <Banner tone="warning" message={page.warning} />
+          {warning === null ? null : (
+            <div data-testid={`${testId}.${warning.id}`}>
+              <Banner
+                tone="warning"
+                message={warning.text}
+                action={
+                  warning.action === null ? undefined : (
+                    <Button
+                      label={warning.action.label}
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => onMove(warning.action!.move)}
+                      disabled={busy}
+                      data-testid={`${testId}.${warning.action.id}`}
+                    />
+                  )
+                }
+              />
             </div>
           )}
-          <div className="flex flex-col gap-1">
-            <p className="text-body text-text">{page.reference}</p>
-            {page.facts.map((fact) => (
-              <p
-                key={fact.id}
-                className={
-                  fact.tone === 'text' ? 'text-body text-text' : 'tabular text-body text-text-muted'
-                }
-                data-testid={`${testId}.${fact.id}`}
-              >
-                {fact.text}
-              </p>
-            ))}
-          </div>
+          {page.reference === null && page.facts.length === 0 ? null : (
+            <div className="flex flex-col gap-1">
+              {page.reference === null ? null : (
+                <p className="text-body text-text">{page.reference}</p>
+              )}
+              {page.facts.map((fact) => (
+                <p
+                  key={fact.id}
+                  className={
+                    fact.tone === 'text'
+                      ? 'text-body text-text'
+                      : 'tabular text-body text-text-muted'
+                  }
+                  data-testid={`${testId}.${fact.id}`}
+                >
+                  {fact.text}
+                </p>
+              ))}
+            </div>
+          )}
           {page.blocks.map((block) => (
-            <Block key={block.id} block={block} button={button} testId={testId} />
+            <Block key={block.id} block={block} onMove={onMove} busy={busy} testId={testId} />
           ))}
-          <p className="text-small text-text-muted">{page.recorded}</p>
+          {page.recorded === null ? null : (
+            <p className="text-small text-text-muted">{page.recorded}</p>
+          )}
           {page.last.length === 0 ? null : (
             // Apart and centred at the end, as every pane's final moves.
             <div className="flex flex-col items-center gap-1 pt-4">
-              {page.last.map((action) =>
-                button(action, action.danger === true ? 'dangerText' : 'text'),
-              )}
+              {page.last.map((action) => (
+                <MoveLink
+                  key={action.id}
+                  action={action}
+                  onMove={onMove}
+                  busy={busy}
+                  testId={testId}
+                />
+              ))}
             </div>
           )}
         </div>
@@ -135,18 +325,17 @@ export function RecordView<Move>({
   );
 }
 
+interface DrawingProps<Move> {
+  readonly onMove: (move: Move) => void;
+  readonly busy: boolean;
+  readonly testId: string;
+}
+
 function Block<Move>({
   block,
-  button,
-  testId,
-}: {
-  readonly block: RecordBlock<Move>;
-  readonly button: (
-    action: RecordAction<Move>,
-    variant?: 'text' | 'dangerText',
-  ) => React.JSX.Element;
-  readonly testId: string;
-}): React.JSX.Element {
+  ...drawing
+}: DrawingProps<Move> & { readonly block: RecordBlock<Move> }): React.JSX.Element {
+  const { testId } = drawing;
   if (block.kind === 'text') {
     return (
       <p className="text-body text-text-muted" data-testid={`${testId}.${block.id}`}>
@@ -155,46 +344,118 @@ function Block<Move>({
     );
   }
   return (
-    <Section title={block.title} testId={`${testId}.${block.id}`}>
-      <ul>
-        {block.rows.map((row) => (
-          <li
-            key={row.id}
-            className="flex items-baseline gap-4 border-b border-border py-2"
-            data-testid={`${testId}.${row.id}`}
-          >
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="text-body text-text">{row.title}</span>
-              {row.detail === null ? null : (
-                <span className="tabular text-small text-text-muted">{row.detail}</span>
-              )}
-              {row.warning === null ? null : (
-                <span className="text-small font-semibold text-warning">{row.warning}</span>
-              )}
-            </span>
-            {row.action == null
-              ? null
-              : button(row.action, row.action.danger === true ? 'dangerText' : 'text')}
-            <span
-              className={
-                row.struck === true
-                  ? 'tabular shrink-0 text-body text-text-muted line-through'
-                  : 'tabular shrink-0 text-body text-text'
-              }
-            >
-              {formatMoney(row.amount)}
-            </span>
-          </li>
-        ))}
-      </ul>
-      {block.totals.length === 0 ? null : (
-        <dl className="mt-2 flex flex-col gap-1">
-          {block.totals.map((total) => (
-            <TotalLine key={total.id} total={total} testId={`${testId}.${total.id}`} />
-          ))}
-        </dl>
+    <Section
+      title={block.title}
+      action={
+        block.action === undefined ? undefined : (
+          <MoveLink action={block.action} edge {...drawing} />
+        )
+      }
+      testId={`${testId}.${block.id}`}
+    >
+      {block.kind === 'unread' ? (
+        <QueryPanel query={block.query} onRetry={block.onRetry}>
+          {() => null}
+        </QueryPanel>
+      ) : block.kind === 'history' ? (
+        <Timeline entries={block.events} testId={`${testId}.timeline`} />
+      ) : block.rows.length === 0 && block.empty !== undefined ? (
+        <p className="text-body text-text-muted">{block.empty}</p>
+      ) : (
+        <>
+          <ul>
+            {block.rows.map((row) => (
+              <Row key={row.id} row={row} {...drawing} />
+            ))}
+          </ul>
+          {block.totals.length === 0 ? null : (
+            <dl className="mt-2 flex flex-col gap-1">
+              {block.totals.map((total) => (
+                <TotalLine key={total.id} total={total} testId={`${testId}.${total.id}`} />
+              ))}
+            </dl>
+          )}
+          {block.note === undefined ? null : (
+            <p className="pt-2 text-small text-warning" data-testid={`${testId}.${block.note.id}`}>
+              {block.note.text}
+            </p>
+          )}
+        </>
       )}
     </Section>
+  );
+}
+
+function Row<Move>({
+  row,
+  ...drawing
+}: DrawingProps<Move> & { readonly row: RecordRow<Move> }): React.JSX.Element {
+  const { onMove, testId } = drawing;
+  const id = `${testId}.${row.id}`;
+  const open = row.open;
+  const action = row.action ?? null;
+  const words = (
+    <span className="flex min-w-0 flex-1 flex-col">
+      <span className="text-body text-text">{keepCodeWhole(row.title)}</span>
+      {row.detail === null ? null : (
+        <span className="tabular text-small text-text-muted">{row.detail}</span>
+      )}
+      {row.warning === null ? null : (
+        <span className="text-small font-semibold text-warning">{row.warning}</span>
+      )}
+    </span>
+  );
+  const end =
+    row.count !== undefined ? (
+      <span
+        className={
+          row.count.over
+            ? 'tabular shrink-0 text-body font-semibold text-warning'
+            : 'tabular shrink-0 text-body text-text-muted'
+        }
+        data-testid={`${id}.qty`}
+      >
+        {row.count.text}
+      </span>
+    ) : row.amount === null ? null : (
+      <span
+        className={
+          row.struck === true
+            ? 'tabular shrink-0 text-body text-text-muted line-through'
+            : 'tabular shrink-0 text-body text-text'
+        }
+      >
+        {formatMoney(row.amount)}
+      </span>
+    );
+  if (open !== undefined) {
+    return (
+      <li className="border-b border-border last:border-b-0">
+        <button
+          type="button"
+          onClick={() => onMove(open)}
+          className="-mx-2 flex w-[calc(100%+1rem)] cursor-pointer items-baseline gap-4 px-2 py-2 text-left hover:bg-surface-alt focus-visible:bg-surface-alt focus-visible:outline-none"
+          data-testid={id}
+        >
+          {words}
+          {end}
+        </button>
+      </li>
+    );
+  }
+  return (
+    <li
+      className="flex items-start gap-4 border-b border-border py-2 last:border-b-0"
+      data-testid={id}
+    >
+      {words}
+      {/* The amount on the right edge, with its move under it, so every amount lines up; both start
+          on the name's line, as an amount sits beside its description. */}
+      <div className="flex shrink-0 flex-col items-end">
+        {end}
+        {action === null ? null : <MoveLink action={action} edge {...drawing} />}
+      </div>
+    </li>
   );
 }
 

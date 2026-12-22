@@ -46,14 +46,16 @@ export function billPage(
       : owing
         ? tp('purchasing.bill.balanceDue', { amount: formatMoney(bill.balance) })
         : tp('purchasing.bill.totalLine', { amount: formatMoney(bill.total) }),
-    due: owing ? dueText(bill) : null,
+    when: owing ? dueText(bill) : null,
     facts: billFacts(bill),
-    warning: check === null ? null : tp(check),
+    warning: check === null ? null : { id: 'check', text: tp(check), action: null },
     primary:
       owing && pays
         ? { id: 'pay', label: tp('purchasing.pay.action'), move: { kind: 'pay' } }
         : null,
     secondary: owing && editable ? edit(tp('purchasing.action.edit')) : null,
+    send: null,
+    more: null,
     blocks: [partsBlock(bill), ...paymentBlocks(bill, pays && open)],
     recorded:
       bill.createdByName === null
