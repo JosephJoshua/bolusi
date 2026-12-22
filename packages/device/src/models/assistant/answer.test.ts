@@ -280,6 +280,38 @@ test('a row the server words says what its number counts and what the list is of
   expect(plain(moves.sections[0]!.rows[0]!.details[0]!)).toBe('Agus · 27 Nov');
 });
 
+test('a change says when to the minute, and a customer when they last came', () => {
+  const plain = (text: string) => text.replaceAll('\u00A0', ' ').replaceAll('\u2060', '');
+  const entry = {
+    id: 'c-1',
+    storeId: 's-1',
+    storeName: 'Sorong',
+    title: 'Harga jual diatur',
+    customerName: null,
+    at: Date.UTC(2026, 10, 27, 3, 40),
+    value: null,
+    status: null,
+    facts: ['Joseph'],
+    lines: ['Harga jual: Rp 450.000 → Rp 475.000'],
+    figures: [],
+    record: null,
+  };
+  const row = (source: AskSource) => listOf(source).sections[0]!.rows[0]!;
+  const change = row({ ref: 'S1', kind: 'changes', rows: [entry], found: 1 });
+  expect(change.details.map(plain)).toEqual(['Joseph · 27 Nov 12.40']);
+  expect(plain(change.words!)).toBe('Harga jual: Rp 450.000 → Rp 475.000');
+  // Their name is the title, so it is not said again.
+  const customer = {
+    ...entry,
+    title: 'Maria Kambu',
+    customerName: 'Maria Kambu',
+    facts: [],
+    lines: [],
+  };
+  const came = row({ ref: 'S1', kind: 'customers', rows: [customer], found: 1 });
+  expect(came.details.map(plain)).toEqual(['Terakhir datang 27 Nov']);
+});
+
 test('a message says who wrote it, where and when, and opens at its place', () => {
   const plain = (text: string) => text.replaceAll('\u00A0', ' ').replaceAll('\u2060', '');
   const message = {

@@ -212,6 +212,67 @@ const GOODS: AskRes = {
   ],
 };
 
+const CHANGED: AskRes = {
+  answer:
+    'Harga jual LCD Samsung A14 diubah **Joseph** pada 28 November, dari Rp 450.000 menjadi **Rp 475.000**. Budi mencoba mengubahnya hari ini, tetapi ditolak.\n[[S1]]\n' +
+    'Pelanggan yang paling lama tidak datang adalah **Maria Kambu**.\n[[S2]]',
+  sources: [
+    {
+      ref: 'S1',
+      kind: 'changes',
+      found: 4,
+      rows: [
+        entry('c1', 'Harga jual diatur: LCD Samsung Galaxy A14/A14 5G Original + frame', {
+          ...SORONG,
+          at: on(30),
+          status: { text: 'Ditolak', alert: true },
+          facts: ['Oleh Budi Santoso', 'Pembuat perubahan ini tidak memiliki izin'],
+        }),
+        entry('c2', 'Harga jual diatur: LCD Samsung Galaxy A14/A14 5G Original + frame', {
+          storeId: '',
+          storeName: '',
+          at: on(28),
+          facts: ['Oleh Joseph'],
+          lines: ['Harga jual · Umum: Rp\u00A0450.000 → Rp\u00A0475.000'],
+        }),
+        entry('c3', 'Servisan dibatalkan: K7Q-0038', {
+          ...ABEPURA,
+          at: on(27),
+          facts: ['Oleh Yohana Wenda', 'Catatan: HP tidak jadi diperbaiki'],
+        }),
+        entry('c4', 'Jabatan diubah: Kasir', {
+          storeId: '',
+          storeName: '',
+          at: on(25),
+          facts: ['Oleh Joseph'],
+          lines: ['Jumlah hak: 21 → 23', 'Batas diskon: Rp\u00A025.000 → Rp\u00A050.000'],
+        }),
+      ],
+    },
+    {
+      ref: 'S2',
+      kind: 'customers',
+      found: 2,
+      rows: [
+        entry('k1', 'Maria Kambu', {
+          ...SORONG,
+          customerName: 'Maria Kambu',
+          at: on(2) - 90 * 86_400_000,
+          facts: ['0813-9998-8877'],
+          figures: [count('Servisan', 4), count('Pembelian', 2)],
+        }),
+        entry('k2', 'Yakobus Wenda', {
+          ...ABEPURA,
+          customerName: 'Yakobus Wenda',
+          at: on(9) - 60 * 86_400_000,
+          facts: ['0812-3456-7890'],
+          figures: [count('Servisan', 1), rp('Belum dibayar', 350_000), rp('Titipan', 100_000)],
+        }),
+      ],
+    },
+  ],
+};
+
 /** Messages of the demo's own chats, found by how they begin, so they open where they stand. */
 function said(begins: string, more: Partial<AskMessage>): AskMessage {
   const now = on(30) + 3 * 3_600_000;
@@ -293,6 +354,7 @@ export function demoRecordAnswer(question: string): AskRes | null {
   if (/gaji|kasbon/i.test(question)) return PAY;
   if (/absen|absensi/i.test(question)) return ATTENDANCE;
   if (/kiriman/i.test(question)) return GOODS;
+  if (/diubah|mengubah/i.test(question)) return CHANGED;
   if (/chat/i.test(question)) return chats();
   return null;
 }

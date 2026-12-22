@@ -38,6 +38,8 @@ export interface CustomerListRow {
   readonly purchases: number;
   /** Their last servisan or purchase here, else when they were added. */
   readonly lastAt: number;
+  /** Their last servisan here, else when they were added: for who may not read sales. */
+  readonly lastRepairAt: number;
   /** What they still owe on bon here. */
   readonly bonOwed: number;
   /** Everything they still owe here: bon and servisan taken home unpaid. */
@@ -165,6 +167,7 @@ async function customersHandler(
       repairs: repair?.n ?? 0,
       purchases: sale?.n ?? 0,
       lastAt: Math.max(Number(row.createdAt), repair?.last ?? 0, sale?.last ?? 0),
+      lastRepairAt: Math.max(Number(row.createdAt), repair?.last ?? 0),
       bonOwed: terms.get(row.id)?.bonOwed ?? 0,
       owed: (terms.get(row.id)?.bonOwed ?? 0) + (repairOwed.get(row.id) ?? 0),
       bonLimit: terms.get(row.id)?.bonLimit ?? 0,

@@ -10,12 +10,24 @@ import APPROVALS_ID from '@bolusi/modules/approvals/i18n/id.json' with { type: '
 import { registerInventoryCatalog } from '@bolusi/modules/inventory';
 import INVENTORY_EN from '@bolusi/modules/inventory/i18n/en.json' with { type: 'json' };
 import INVENTORY_ID from '@bolusi/modules/inventory/i18n/id.json' with { type: 'json' };
+import { registerMoneyCatalog } from '@bolusi/modules/money';
+import MONEY_EN from '@bolusi/modules/money/i18n/en.json' with { type: 'json' };
+import MONEY_ID from '@bolusi/modules/money/i18n/id.json' with { type: 'json' };
+import { registerNotesCatalog } from '@bolusi/modules/notes';
+import NOTES_EN from '@bolusi/modules/notes/i18n/en.json' with { type: 'json' };
+import NOTES_ID from '@bolusi/modules/notes/i18n/id.json' with { type: 'json' };
 import { PAY_PERMISSION, registerPayCatalog } from '@bolusi/modules/pay';
 import PAY_EN from '@bolusi/modules/pay/i18n/en.json' with { type: 'json' };
 import PAY_ID from '@bolusi/modules/pay/i18n/id.json' with { type: 'json' };
 import { registerPurchasingCatalog } from '@bolusi/modules/purchasing';
 import PURCHASING_EN from '@bolusi/modules/purchasing/i18n/en.json' with { type: 'json' };
 import PURCHASING_ID from '@bolusi/modules/purchasing/i18n/id.json' with { type: 'json' };
+import { registerRepairCatalog } from '@bolusi/modules/repair';
+import REPAIR_EN from '@bolusi/modules/repair/i18n/en.json' with { type: 'json' };
+import REPAIR_ID from '@bolusi/modules/repair/i18n/id.json' with { type: 'json' };
+import { registerSalesCatalog } from '@bolusi/modules/sales';
+import SALES_EN from '@bolusi/modules/sales/i18n/en.json' with { type: 'json' };
+import SALES_ID from '@bolusi/modules/sales/i18n/id.json' with { type: 'json' };
 import { storeDayOf } from '@bolusi/schemas';
 import type { z } from 'zod';
 
@@ -40,6 +52,10 @@ function wordsReady(): void {
   registerInventoryCatalog({ id: INVENTORY_ID, en: INVENTORY_EN });
   registerPayCatalog({ id: PAY_ID, en: PAY_EN });
   registerPurchasingCatalog({ id: PURCHASING_ID, en: PURCHASING_EN });
+  registerSalesCatalog({ id: SALES_ID, en: SALES_EN });
+  registerRepairCatalog({ id: REPAIR_ID, en: REPAIR_EN });
+  registerNotesCatalog({ id: NOTES_ID, en: NOTES_EN });
+  registerMoneyCatalog({ id: MONEY_ID, en: MONEY_EN });
 }
 
 /** A module's query as its manifest declares it. */
