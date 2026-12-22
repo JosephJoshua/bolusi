@@ -960,6 +960,7 @@ function ModelField({
             <li
               key={row.key}
               id={`${listId}.${String(index)}`}
+              data-testid={`${listId}.${String(index)}`}
               role="option"
               aria-selected={index === active}
               // Keeps the focus in the field, so picking does not count as leaving it.

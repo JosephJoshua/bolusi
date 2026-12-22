@@ -10,6 +10,7 @@ import {
   mayCheckConflict,
   type CommandFrom,
   type ConflictRow,
+  type PracticeMarkRow,
 } from '@bolusi/core';
 import {
   QRIS_TTL_MS,
@@ -1388,10 +1389,13 @@ export function demoCountConflicts(options: {
     /** For a change flagged for arriving late, when its phone had last synced before. */
     readonly deviceSyncedAt?: number;
   }[];
+  /** What each person has done of Latihan. */
+  readonly practised: readonly PracticeMarkRow[];
   readonly actor: () => string;
   readonly hasPermission: (permission: string) => boolean;
   readonly notify: () => void;
 }): ConflictsPort {
+  const practised = [...options.practised];
   const rows: ConflictRow[] = options.flagged.map((flag, n) => ({
     id: `c-demo-${String(n + 1)}`,
     storeId: null,
@@ -1414,6 +1418,7 @@ export function demoCountConflicts(options: {
     name: string,
     input: { conflictKey?: string; status?: string; limit?: number },
   ) => {
+    if (name === 'practiceMarks') return { rows: practised, nextCursor: null };
     if (name !== 'listConflicts') throw new Error(`demo conflicts: no query ${name}`);
     // The real query's limits hold here too, so a screen that asks too much fails in the demo.
     listConflictsInput.parse(input);
@@ -1424,7 +1429,11 @@ export function demoCountConflicts(options: {
     );
     return { rows: shown.slice(0, input.limit ?? shown.length), nextCursor: null };
   }) as unknown as ConflictsPort['query'];
-  const run = (async (name: string, input: { conflictId: string }) => {
+  const run = (async (name: string, input: { conflictId: string; mark: string }) => {
+    if (name === 'markPractice') {
+      practised.push({ userId: options.actor(), mark: input.mark, markedAt: Date.now() });
+      return { mark: input.mark };
+    }
     if (name !== 'acknowledgeConflict') throw new Error(`demo conflicts: no command ${name}`);
     const at = rows.findIndex((row) => row.id === input.conflictId && row.status === 'surfaced');
     if (at < 0) throw new DomainError('ENTITY_NOT_FOUND');

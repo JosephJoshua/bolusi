@@ -74,12 +74,15 @@ export function orderPage(
     bills,
     costs,
     sendLeads,
+    oneButton,
   }: {
     readonly who: Who;
     readonly bills: OrderPart<BillRow>;
     readonly costs: OrderPart<ReceiptCostRow>;
-    /** Sending it to the supplier comes first: placed just now, where one button leads. */
+    /** Sending it to the supplier comes first: it was placed just now. */
     readonly sendLeads: boolean;
+    /** Only the leading button shows (a phone), so receiving waits until it is sent. */
+    readonly oneButton: boolean;
   },
 ): RecordPage<OrderMove> {
   const actions = offeredOrderActions(order.stage, who);
@@ -91,13 +94,15 @@ export function orderPage(
     label: tp('purchasing.action.send'),
     move: { kind: 'send' },
   });
+  const receive: RecordAction<OrderMove> | null = offers('receive')
+    ? { id: 'receive', label: tp('purchasing.action.receive'), move: { kind: 'receive' } }
+    : null;
+  const sends = sendLeads && offers('send');
   const primary: RecordAction<OrderMove> | null = offers('place')
     ? { id: 'place', label: tp('purchasing.action.place'), move: { kind: 'place' } }
-    : sendLeads && offers('send')
-      ? send('sendPrimary')
-      : offers('receive')
-        ? { id: 'receive', label: tp('purchasing.action.receive'), move: { kind: 'receive' } }
-        : followUp(order, who, bills, costs);
+    : sends
+      ? send(oneButton ? 'sendPrimary' : 'send')
+      : (receive ?? followUp(order, who, bills, costs));
   return {
     title: order.supplierName,
     number: order.orderNumber,
@@ -122,7 +127,9 @@ export function orderPage(
     primary,
     secondary: offers('edit')
       ? { id: 'edit', label: tp('purchasing.action.edit'), move: { kind: 'edit' } }
-      : null,
+      : sends && !oneButton
+        ? receive
+        : null,
     send: offers('send') && primary?.move.kind !== 'send' ? send('send') : null,
     more:
       voidable.length === 0

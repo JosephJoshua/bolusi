@@ -219,7 +219,8 @@
     "reason": "Alasan",
     "reasonHint": "Tulis alasan terlebih dahulu.",
     "keptAt": "Dihitung {time} · tidak dapat diubah",
-    "keptAtOpen": "Dihitung {time}"
+    "keptAtOpen": "Dihitung {time}",
+    "recountOrReason": "Hitung ulang, atau tulis alasannya."
   },
   "move": {
     "drawerUntouched": "Uang di laci tidak berubah.",

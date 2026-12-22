@@ -20,8 +20,10 @@ import {
   NO_SYNONYMS,
   AUTH_PERMISSION,
   PLATFORM_PERMISSION,
+  PRACTICE_LATER,
   shopWordsSchema,
   type PaperSettings,
+  type PracticeMarkRow,
 } from '@bolusi/core';
 import type { ReadPriceListRes } from '@bolusi/schemas';
 import type {
@@ -1106,6 +1108,11 @@ export function demoTicketCount(search: string): number {
   return Number.isInteger(count) && count > 0 ? count : 0;
 }
 
+/** Whether a preview URL makes everyone new here (`?newcomer=1`), so Latihan is offered. */
+export function demoNewHere(search: string): boolean {
+  return new URLSearchParams(search).get('newcomer') === '1';
+}
+
 /** Whether a preview URL asks for a full Perlu dicek (`?busy=1`): many requests and flagged records. */
 export function demoBusy(search: string): boolean {
   return new URLSearchParams(search).get('busy') === '1';
@@ -1247,6 +1254,8 @@ export interface DemoRepairOptions {
   readonly busyAttention?: boolean | undefined;
   /** A store before its first day: no items, no money yet, for "Siapkan toko" (store-setup.tsx). */
   readonly newStore?: boolean | undefined;
+  /** Nobody has been offered Latihan yet, so it is offered at once. */
+  readonly newHere?: boolean | undefined;
   /**
    * Which permissions' actions the screens are offered, as the core's `offers` on a store visit;
    * every one when left out.
@@ -1264,6 +1273,32 @@ export function demoRoleOf(userId: string): DemoRepairRole | undefined {
   );
 }
 
+/** What a colleague may do: their demo role's, a technician's for the rest of the repair staff. */
+function demoMay(userId: string, permission: string): boolean {
+  const role = demoRoleOf(userId) ?? (TECHNICIANS.includes(userId) ? 'technician' : undefined);
+  if (role === undefined) return false;
+  const permissions: readonly string[] = DEMO_REPAIR_ROLES[role].permissions;
+  return permissions.includes(permission);
+}
+
+/** Everyone has answered the offer of Latihan, and two of Karyawan have done some lessons. */
+function demoPractised(now: number): readonly PracticeMarkRow[] {
+  const mark = (role: DemoRepairRole, what: string): PracticeMarkRow => ({
+    userId: DEMO_REPAIR_ROLES[role].userId,
+    mark: what,
+    markedAt: now,
+  });
+  return [
+    ...(Object.keys(DEMO_REPAIR_ROLES) as DemoRepairRole[]).map((role) =>
+      mark(role, PRACTICE_LATER),
+    ),
+    mark('technician', 'take'),
+    mark('manager', 'decide'),
+    mark('manager', 'handover'),
+    mark('manager', 'receive'),
+  ];
+}
+
 export function demoRepairRuntime(
   role: DemoRepairRole = 'owner',
   {
@@ -1273,6 +1308,7 @@ export function demoRepairRuntime(
     flaggedCash = ['m-1'],
     busyAttention = false,
     newStore = false,
+    newHere = false,
     offers = () => true,
   }: DemoRepairOptions = {},
 ): DemoRepairRuntime {
@@ -2695,6 +2731,7 @@ export function demoRepairRuntime(
   // Last night's float came in after the count it is dated before, and yesterday's count found a
   // screen fewer: Perlu dicek asks an owner to look at both.
   const conflicts = demoCountConflicts({
+    practised: newHere ? [] : demoPractised(now),
     flagged: [
       ...flaggedCash.map((entryId) => ({
         entryId,
@@ -3192,8 +3229,7 @@ export function demoRepairRuntime(
     hasPermission: (id: string) => permitted.has(id),
     limitOf: (id: string) => demoLimitOf(actor, permitted, id),
     newId: () => `t-new-${String(counter)}-${String(Math.random()).slice(2, 8)}`,
-    colleagueHasPermission: (userId: string, id: string) =>
-      id === P.work ? TECHNICIANS.includes(userId) : false,
+    colleagueHasPermission: (userId: string, id: string) => demoMay(userId, id),
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       return () => listeners.delete(listener);

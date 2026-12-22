@@ -209,6 +209,7 @@ import {
   parseIntakeDraft,
   parseRepairDraft,
   placeMap,
+  jobsOf,
   placesAt,
   sectionsOf,
   shows,
@@ -237,6 +238,9 @@ import {
   type RepairRuntime,
   type StoreSetup,
   type StoreSetupStep,
+  PracticeOffer,
+  PracticeProgress,
+  RepairRuntimeProvider,
   StartScreen,
   type StartJob,
   type PracticeStart,
@@ -1649,14 +1653,33 @@ export default function App(props: AppProps): React.JSX.Element {
     [selectTab],
   );
   const { onPractice, repair: practisedFrom } = props;
-  const openPractice =
-    onPractice === undefined || practisedFrom === undefined
+  const practiceStart =
+    practisedFrom === undefined
       ? undefined
-      : (): void =>
-          onPractice({
-            tasks: sectionsOf(placesShown, 'start'),
-            hasPermission: practisedFrom.hasPermission,
-          });
+      : {
+          tasks: jobsOf(placesShown, practisedFrom),
+          hasPermission: practisedFrom.hasPermission,
+        };
+  const openPractice =
+    onPractice === undefined || practiceStart === undefined
+      ? undefined
+      : (): void => onPractice(practiceStart);
+  const practiceOffer =
+    openPractice === undefined ||
+    practiceStart === undefined ||
+    practisedFrom === undefined ? null : (
+      <RepairRuntimeProvider key={practisedFrom.userId} runtime={practisedFrom}>
+        <PracticeOffer start={practiceStart} onPractice={openPractice} />
+      </RepairRuntimeProvider>
+    );
+  const practiceOf =
+    practisedFrom === undefined
+      ? undefined
+      : (userId: string) => (
+          <RepairRuntimeProvider runtime={practisedFrom}>
+            <PracticeProgress userId={userId} />
+          </RepairRuntimeProvider>
+        );
   const openStartJob = useCallback(
     (job: StartJob): void => {
       switch (job) {
@@ -3199,6 +3222,7 @@ export default function App(props: AppProps): React.JSX.Element {
                               : undefined
                           }
                           webLogin={props.canReset ? staff.webLogin : undefined}
+                          practiceOf={practiceOf}
                           onClose={backToTeam}
                           onRegisterSurfaceNav={registerSurfaceNav}
                         />
@@ -3728,21 +3752,22 @@ export default function App(props: AppProps): React.JSX.Element {
           </ToastHost>
         </ToastProvider>
       </View>
-      {/* Asked once a day of whoever signs in here without having clocked in. */}
-      {showsClock &&
-      payRuntime !== null &&
-      currentUser !== null &&
-      zone.kind === 'shell' &&
-      zone.route === 'home' &&
-      !accountMenu ? (
+      {/* Asked once a day of whoever signs in here without having clocked in; then, once, Latihan. */}
+      {currentUser === null ||
+      zone.kind !== 'shell' ||
+      zone.route !== 'home' ||
+      accountMenu ? null : showsClock && payRuntime !== null ? (
         <PayRuntimeProvider runtime={payRuntime}>
           <ClockAsk
             key={currentUser.id}
             now={props.clock ?? systemClock.now}
             onClock={() => setRoute('clock')}
+            next={practiceOffer}
           />
         </PayRuntimeProvider>
-      ) : null}
+      ) : (
+        practiceOffer
+      )}
       {accountMenu && currentUser !== null && zone.kind === 'shell' ? (
         <Sheet
           title={currentUser.name}
@@ -3804,6 +3829,17 @@ export default function App(props: AppProps): React.JSX.Element {
                   leaveHome(() => setRoute('team'));
                 }}
                 testID="account-menu-team"
+              />
+            )}
+            {openPractice === undefined ? null : (
+              <ListRow
+                leading={<Icon name="practice" size={size.iconInline} color={color.text} />}
+                primaryText={tn('repair.practice.title')}
+                onPress={() => {
+                  setAccountMenu(false);
+                  leaveHome(openPractice);
+                }}
+                testID="account-menu-practice"
               />
             )}
             <ListRow
@@ -4027,7 +4063,7 @@ function androidStatusBarInset(): number {
  * (a header launched in landscape slid under the taller portrait status bar). The status-bar read is
  * the fallback for a render before the insets arrive, and where there is no provider.
  */
-function topInset(safeArea: EdgeInsets | null): number {
+export function topInset(safeArea: EdgeInsets | null): number {
   if (safeArea !== null && safeArea.top > 0) return safeArea.top;
   return androidStatusBarInset();
 }

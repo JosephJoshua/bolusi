@@ -32,7 +32,7 @@ import {
   type ListState,
   Text,
 } from '@bolusi/ui';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { useLatestCallback } from '../../hooks/useLatestCallback.js';
@@ -68,6 +68,8 @@ export interface StaffScreenProps {
   readonly onMakePin?: ((userId: string) => void) | undefined;
   /** "Akses web": absent when the owner may not reset this store's PINs. */
   readonly webLogin?: WebLoginControls | undefined;
+  /** What someone has done of Latihan, on their page. */
+  readonly practiceOf?: ((userId: string) => ReactNode) | undefined;
   readonly onClose: () => void;
   /** Publishes this screen's own back, so Android's back button steps back inside the flow. */
   readonly onRegisterSurfaceNav?: ((nav: SurfaceNav | null) => void) | undefined;
@@ -87,6 +89,7 @@ export function StaffScreen({
   unsyncedDevices,
   onMakePin,
   webLogin,
+  practiceOf,
   onClose,
   onRegisterSurfaceNav,
 }: StaffScreenProps): React.JSX.Element {
@@ -215,6 +218,7 @@ export function StaffScreen({
         directory={directory}
         actor={actor}
         editing={editing ?? null}
+        practice={editing === undefined ? null : practiceOf?.(editing.id)}
         onRegisterBack={setStepBack}
         onCancel={() => finish(null)}
         onCreate={async (draft) => {

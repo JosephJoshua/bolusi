@@ -15,6 +15,7 @@
  * draws its icon alone, so the placeholder keeps one line beside it. A list typed in from paper
  * may also be filled from a photo of it (`photo`), a second chip beside the first.
  */
+import { useCoachTarget, useTypedAnswer } from '../coach.js';
 import { NativeTextInput as RNTextInput, Text } from '../text.js';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -172,8 +173,13 @@ function Field({
 }: Omit<SearchFieldProps, 'scan' | 'testID'> & { readonly testID: string }): React.JSX.Element {
   const reveal = useRevealOnFocus();
   const [focused, setFocused] = useState(false);
+  const coached = useCoachTarget(testID, {
+    filled: useTypedAnswer(value, focused),
+    value,
+    field: true,
+  });
   return (
-    <View testID={testID} style={[styles.box, focused ? styles.focused : null]}>
+    <View ref={coached} testID={testID} style={[styles.box, focused ? styles.focused : null]}>
       <Icon name="search" size={size.iconInline} color={color.textMuted} />
       <View style={styles.field}>
         {value === '' ? (

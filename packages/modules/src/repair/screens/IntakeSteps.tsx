@@ -6,6 +6,7 @@ import type { PaymentDeposit } from '../../money/payment-entry.js';
 import { formatMoney, formatNumber, formatPhone, keepNumbersWhole, t } from '@bolusi/i18n';
 import {
   Card,
+  CoachedView,
   ChipRow,
   ListRow,
   PatternLock,
@@ -1002,12 +1003,12 @@ export function PriceStep({
           testID={`${testID}.addRow`}
         />
       </View>
-      <View style={[repairStyles.row, styles.total]}>
+      <CoachedView style={[repairStyles.row, styles.total]} testID={`${testID}.toPay`}>
         <Text style={styles.reviewStrong}>{tn('repair.price.total')}</Text>
         <Text style={repairStyles.heading} testID={`${testID}.total`}>
           {formatMoney(intakeTotal(draft.lines))}
         </Text>
-      </View>
+      </CoachedView>
       <View style={repairStyles.gap}>
         <TextInput
           label={tn('repair.price.downPaymentInput')}
@@ -1155,7 +1156,7 @@ export function ReviewStep({
       {section(
         'device',
         <>
-          <View style={styles.reviewDevice}>
+          <CoachedView style={styles.reviewDevice} testID={`${testID}.phone`}>
             <CatalogPhoto
               brand={draft.device.brand}
               model={draft.device.model}
@@ -1169,7 +1170,7 @@ export function ReviewStep({
                 .filter((s) => s.trim() !== '')
                 .join(' ')}
             </Text>
-          </View>
+          </CoachedView>
           {draft.device.imei === '' ? null : (
             <Field label={tn('repair.device.imei')} value={keepNumbersWhole(draft.device.imei)} />
           )}
@@ -1239,12 +1240,12 @@ export function ReviewStep({
                 </Text>
               </View>
             ))}
-          <View style={[repairStyles.row, styles.reviewTotal]}>
+          <CoachedView style={[repairStyles.row, styles.reviewTotal]} testID={`${testID}.toPay`}>
             <Text style={styles.reviewStrong}>{tn('repair.price.total')}</Text>
             <Text style={repairStyles.heading} testID={`${testID}.total`}>
               {formatMoney(intakeTotal(draft.lines))}
             </Text>
-          </View>
+          </CoachedView>
           <DownPaymentRows
             total={intakeTotal(draft.lines)}
             downPayment={intakeDownPayment(draft)}

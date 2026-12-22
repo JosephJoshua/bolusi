@@ -114,6 +114,13 @@ export {
   type PhotoViewerLabels,
   type ViewerPhoto,
 } from './components/Photo.js';
+export {
+  Confetti,
+  LessonHelper,
+  LessonScene,
+  type LessonSceneKind,
+} from './components/LessonArt.js';
+export { CoachPointer, type CoachRect } from './components/CoachPointer.js';
 export { PageView, type PageViewLabels } from './components/PageView.js';
 export { PickButton, type PickButtonOption } from './components/PickButton.js';
 export { Pagination, pageWindow, type PaginationLabels } from './components/Pagination.js';

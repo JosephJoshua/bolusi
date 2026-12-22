@@ -43,6 +43,7 @@ export function GradePicker({
                 }))}
                 value={picked?.id ?? null}
                 onChange={(gradeId) => onPick(type.id, gradeId)}
+                testId={`${testId}.${type.id}.grade`}
               />
               {picked !== undefined ? (
                 <span className="shrink-0 text-small text-text-muted">

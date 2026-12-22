@@ -10,6 +10,7 @@ import type { ReactNode } from 'react';
 import { Text } from '../text.js';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { useCoachTarget } from '../coach.js';
 import { border, color, radius, size, space, touch, type } from '../tokens.js';
 import { bleedPadding, type Bleed } from '../layout.js';
 import { Icon } from './Icon.js';
@@ -128,6 +129,7 @@ export function ListRow({
   bleed,
   testID = 'ui.listRow',
 }: ListRowProps): React.JSX.Element {
+  const coached = useCoachTarget(testID, { filled: (selected ?? checked) === true });
   const content = (
     <>
       {freshId === undefined ? null : <FreshGlow id={freshId} testID={`${testID}.fresh`} />}
@@ -216,6 +218,7 @@ export function ListRow({
 
   return (
     <Pressable
+      ref={coached}
       testID={testID}
       accessibilityRole={
         checked !== undefined ? 'checkbox' : selected === undefined ? 'button' : 'radio'

@@ -268,6 +268,8 @@ export interface VoiceDeckState {
   readonly uri: string | null;
   readonly playing: boolean;
   readonly progress: number;
+  /** It has just played to its end, not been stopped. */
+  readonly ended: boolean;
 }
 
 /** Each voice note's own view of the one deck: it plays, or it is at rest. */
@@ -292,7 +294,7 @@ export function voicePlaybackOf(deck: VoiceDeck): UseVoicePlayback {
 
 /** A deck with no sound that only counts the seconds: the demo's, where no file is real. */
 export function createSilentVoiceDeck(lengthMs: number): VoiceDeck {
-  let state: VoiceDeckState = { uri: null, playing: false, progress: 0 };
+  let state: VoiceDeckState = { uri: null, playing: false, progress: 0, ended: false };
   let timer: ReturnType<typeof setInterval> | null = null;
   const listeners = new Set<() => void>();
   const put = (next: VoiceDeckState): void => {
@@ -306,13 +308,13 @@ export function createSilentVoiceDeck(lengthMs: number): VoiceDeck {
   return {
     play(uri) {
       halt();
-      put({ uri, playing: true, progress: state.uri === uri ? state.progress : 0 });
+      put({ uri, playing: true, progress: state.uri === uri ? state.progress : 0, ended: false });
       timer = setInterval(() => {
         const progress = state.progress + 100 / lengthMs;
         if (progress < 1) put({ ...state, progress });
         else {
           halt();
-          put({ ...state, playing: false, progress: 0 });
+          put({ ...state, playing: false, progress: 0, ended: true });
         }
       }, 100);
     },

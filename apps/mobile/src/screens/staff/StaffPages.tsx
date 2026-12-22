@@ -28,7 +28,7 @@ import {
   Text,
   Rows,
 } from '@bolusi/ui';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { useLatestCallback } from '../../hooks/useLatestCallback.js';
@@ -60,6 +60,7 @@ export function PersonForm({
   onUpdate,
   onDeactivate,
   onMakePin,
+  practice,
   web,
   unsyncedDevices,
 }: {
@@ -75,6 +76,8 @@ export function PersonForm({
   ) => Promise<void>;
   readonly onDeactivate: (member: StaffMember) => Promise<void>;
   readonly onMakePin?: ((userId: string) => void) | undefined;
+  /** What they have done of Latihan. */
+  readonly practice?: ReactNode;
   /** The "Akses web" row: its state line, and opening its page once the state is known. */
   readonly web?: { readonly status: string; readonly onOpen: (() => void) | null } | undefined;
   /** Asked as the confirm opens: store devices that may still hold their unsynced changes. */
@@ -273,6 +276,7 @@ export function PersonForm({
                 </View>
               </View>
             )}
+            {practice}
             {web === undefined ? null : (
               <View>
                 <Text style={styles.label}>{t('auth.staff.webTitle')}</Text>

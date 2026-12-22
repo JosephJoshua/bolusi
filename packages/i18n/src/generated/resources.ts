@@ -2434,11 +2434,12 @@ const source = {
         conflictAcknowledged: 'Ditandai sudah dicek',
         userLocaleChanged: 'Bahasa diubah',
         searchWordsChanged: 'Kata pencarian diubah',
+        practiceMarked: 'Latihan dicatat',
       },
       refusal: {
         conflictNotFound: 'Data bentrok ini tidak ditemukan.',
         ownConflict: 'Perubahan Anda sendiri harus dicek oleh pemilik lain.',
-        notYourPreference: 'Bahasa hanya dapat diubah oleh pemilik akun.',
+        notYourPreference: 'Ini hanya dapat diubah oleh pemilik akun.',
         idTaken: 'Data ini belum dapat disimpan. Silakan buat ulang.',
         decisionNeedsPin:
           'Belum disetujui. Masukkan PIN persetujuan saat terhubung internet, atau setujui di HP Anda sendiri.',
@@ -4982,11 +4983,12 @@ export const resources = {
           conflictAcknowledged: 'Mark as checked',
           userLocaleChanged: 'Language changed',
           searchWordsChanged: 'Search words changed',
+          practiceMarked: 'Practice noted',
         },
         refusal: {
           conflictNotFound: 'This conflict wasn’t found.',
           ownConflict: 'Another owner must check your own change.',
-          notYourPreference: 'Only the account’s owner can change its language.',
+          notYourPreference: 'Only the account’s owner can change this.',
           idTaken: 'This couldn’t be saved. Create it again.',
           decisionNeedsPin:
             'Not approved. This needs your approval PIN, checked online, or approve it on your own phone.',

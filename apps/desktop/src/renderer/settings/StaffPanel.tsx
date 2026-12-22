@@ -5,6 +5,7 @@
 //
 // A new person has no PIN. Right after adding, the owner is offered "Buat PIN", the same new-PIN
 // dialog as "PIN karyawan": one PIN flow, not two.
+import { PracticeProgress } from '@bolusi/modules/repair/desktop';
 import { useDoneNote, useRecordHistory, useToastScope } from '@bolusi/modules/screen-kit';
 import {
   staffAdminFailure,
@@ -494,7 +495,8 @@ function PersonDialog({
         onRequestClose={leave}
         title={t(editing === null ? 'auth.staff.addTitle' : 'auth.staff.editTitle')}
         closeLabel={t('core.action.close')}
-        size="md"
+        // Wide enough for all its buttons beside each other.
+        size={editing === null ? 'md' : 'lg'}
         testId={testId}
         banner={
           failure === null ? undefined : (
@@ -638,6 +640,7 @@ function PersonDialog({
               />
             </div>
           )}
+          {editing === null ? null : <PracticeProgress userId={editing.id} />}
           {web.row}
           {/* Enter in the name field saves, as in any form. */}
           <button type="submit" hidden />

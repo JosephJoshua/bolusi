@@ -27,6 +27,7 @@ import {
   type RefObject,
 } from 'react';
 import {
+  type FlatList,
   Keyboard,
   Platform,
   type KeyboardEvent,
@@ -40,7 +41,7 @@ import {
 
 import { space } from '../tokens.js';
 
-export type RevealMode = 'into-view' | 'to-top';
+export type RevealMode = 'into-view' | 'to-top' | 'middle';
 
 /** A focused field: its input, and the box to bring into sight (the input with its label). */
 interface Focused {
@@ -53,7 +54,9 @@ interface RevealPort {
   /** A field was focused: scroll it into sight now, and again when the visible area changes. */
   focused(field: Focused): void;
   /** Something just appeared (a stepper under a picked row): scroll it into sight once. */
-  show(anchor: View): void;
+  show(anchor: View, mode?: RevealMode): void;
+  /** The scrolling area, outside which a control is not seen. */
+  scroller(): View | null;
 }
 
 const RevealContext = createContext<RevealPort | null>(null);
@@ -105,6 +108,7 @@ export function revealOffset(box: {
 }): number | null {
   const { y, height, mode, visible, offset } = box;
   const tall = height + 2 * MARGIN > visible;
+  if (mode === 'middle' && !tall) return Math.max(0, y - (visible - height) / 2);
   if (mode === 'to-top' || tall || y - MARGIN < offset) return Math.max(0, y - MARGIN);
   if (y + height + MARGIN > offset + visible) return Math.max(0, y + height + MARGIN - visible);
   return null;
@@ -143,9 +147,10 @@ export function useRevealingScroll(): {
         last.current = field;
         reveal(field);
       },
-      show(anchor) {
-        reveal({ anchor, mode: 'into-view' });
+      show(anchor, mode = 'into-view') {
+        reveal({ anchor, mode });
       },
+      scroller: () => (scroll.current?.getNativeScrollRef() ?? null) as View | null,
     }),
     [reveal],
   );
@@ -174,6 +179,40 @@ export function useRevealingScroll(): {
   }, []);
 
   return { port, scrollRef, contentRef, onLayout, onScroll };
+}
+
+/** The same for a list, which scrolls its own rows. */
+export function useRevealingList(): {
+  readonly port: RevealPort;
+  readonly listRef: RefObject<FlatList | null>;
+  readonly onScroll: (event: NativeSyntheticEvent<NativeScrollEvent>) => void;
+} {
+  const listRef = useRef<FlatList | null>(null);
+  const offset = useRef(0);
+  const port = useMemo<RevealPort>(() => {
+    const scroller = (): View | null =>
+      (listRef.current?.getNativeScrollRef() ?? null) as View | null;
+    const show = (anchor: View | TextInput, mode: RevealMode): void => {
+      const list = listRef.current;
+      scroller()?.measureInWindow((_x, top, _width, visible) => {
+        anchor.measureInWindow((_left, y, _w, height) => {
+          const inContent = y - top + offset.current;
+          const box = { y: inContent, height, mode, visible, offset: offset.current };
+          const target = revealOffset(box);
+          if (target !== null) list?.scrollToOffset({ offset: target, animated: true });
+        });
+      });
+    };
+    return {
+      focused: ({ anchor, mode }) => show(anchor, mode),
+      show: (anchor, mode = 'into-view') => show(anchor, mode),
+      scroller,
+    };
+  }, []);
+  const onScroll = useCallback((event: NativeSyntheticEvent<NativeScrollEvent>) => {
+    offset.current = event.nativeEvent.contentOffset.y;
+  }, []);
+  return { port, listRef, onScroll };
 }
 
 export function RevealProvider({
@@ -210,6 +249,18 @@ export function useRevealOnFocus(mode: RevealMode = 'into-view'): {
     else reveal();
   }, [port, mode]);
   return { ref, anchorRef, onFocus };
+}
+
+/** Scrolls a given box to the middle of the page; outside a scrollable shell it does nothing. */
+export function useRevealBox(): (box: View) => void {
+  const port = useContext(RevealContext);
+  return useCallback((box: View) => port?.show(box, 'middle'), [port]);
+}
+
+/** The scrolling area a control is in; null outside one. */
+export function useScroller(): () => View | null {
+  const port = useContext(RevealContext);
+  return useCallback(() => port?.scroller() ?? null, [port]);
 }
 
 /**

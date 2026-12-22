@@ -81,6 +81,7 @@ describe('the PC over the offline core', () => {
     );
     renderApp();
     fireEvent.click(await screen.findByTestId('repair.desk.start.practice'));
+    fireEvent.click(await screen.findByTestId('repair.desk.lessons.try'));
     await screen.findByTestId('repair.desk.practice');
     // Whatever the real pages were still asking for is asked.
     await screen.findByTestId('repair.desk.start.take');
@@ -88,6 +89,8 @@ describe('the PC over the offline core', () => {
     fireEvent.click(screen.getByTestId('repair.desk.start.take'));
     await screen.findByTestId('repair.desk.ticket');
     expect(core.calls.slice(asked)).toEqual([]);
+    fireEvent.click(screen.getByTestId('repair.desk.practice.leave'));
+    await screen.findByTestId('repair.desk.lessons');
     fireEvent.click(screen.getByTestId('repair.desk.practice.leave'));
     await waitFor(() => expect(screen.queryByTestId('repair.desk.practice')).toBeNull());
     await screen.findByTestId('repair.desk.start');

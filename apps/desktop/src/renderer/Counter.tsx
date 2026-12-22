@@ -53,6 +53,7 @@ import {
   placeMap,
   placesAt,
   sameIntakeSource,
+  jobsOf,
   sectionsOf,
   shows,
   REPAIR_DOCUMENT_KIND,
@@ -84,6 +85,7 @@ import {
   customerCardHit,
   customerSearchSources,
   openLink,
+  PracticeOffer,
   type PracticeStart,
   repairSearchSources,
   ticketCardHit,
@@ -185,6 +187,7 @@ import {
   MessagesSquare,
   ChartColumn,
   FileClock,
+  GraduationCap,
 } from 'lucide-react';
 import {
   useCallback,
@@ -965,6 +968,16 @@ function CounterPages({
   // A destructive item (the web app's "Keluar") goes last, apart from the rest.
   const leaving = (item: MenuItem): MenuItem =>
     item.key === 'lock' ? item : { ...item, onSelect: () => leave(item.onSelect) };
+  // Offered to everyone: whoever has no Mulai learns their jobs from here.
+  const practiceStart: PracticeStart = {
+    tasks: jobsOf(placesShown, repair),
+    hasPermission: repair.hasPermission,
+  };
+  const openPractice = (): void => onPractice?.(practiceStart);
+  const practiceOffer =
+    onPractice === undefined ? null : (
+      <PracticeOffer key={person.userId} start={practiceStart} onPractice={openPractice} />
+    );
   const personMenu: readonly MenuItem[] = [
     ...menuItems.filter((item) => item.tone !== 'danger').map(leaving),
     ...(showsClock
@@ -989,11 +1002,22 @@ function CounterPages({
           },
         ]
       : []),
+    ...(onPractice === undefined
+      ? []
+      : [
+          {
+            key: 'practice',
+            label: tn('repair.practice.title'),
+            icon: GraduationCap,
+            separated: !showsOwnPay && !showsClock,
+            onSelect: () => leave(openPractice),
+          },
+        ]),
     {
       key: 'settings',
       label: t('core.settings.title'),
       icon: Settings,
-      separated: !showsOwnPay && !showsClock,
+      separated: onPractice === undefined && !showsOwnPay && !showsClock,
       onSelect: () => go({ kind: 'settings' }),
     },
     ...menuItems
@@ -1659,15 +1683,7 @@ function CounterPages({
           onJob={openStartJob}
           onOpenTicket={openTicket}
           onMine={() => openBoardOn('mine')}
-          onPractice={
-            onPractice === undefined
-              ? undefined
-              : () =>
-                  onPractice({
-                    tasks: sectionsOf(placesShown, 'start'),
-                    hasPermission: repair.hasPermission,
-                  })
-          }
+          onPractice={onPractice === undefined ? undefined : openPractice}
         />
       ) : page.kind === 'beranda' && overview !== undefined ? (
         <BerandaPage
@@ -2024,12 +2040,20 @@ function CounterPages({
           <ClockDialog now={Date.now} onClose={() => setClockOpen(false)} />
         </PayRuntimeProvider>
       ) : null}
-      {/* Asked once a day of whoever signs in here without having clocked in, after this PC's setup. */}
-      {!inBrowser && showsClock && pay !== null && !clockOpen && page.kind !== 'setup' ? (
+      {/* Asked once a day of whoever signs in here without having clocked in, after this PC's setup;
+          then, once, Latihan. */}
+      {clockOpen || page.kind === 'setup' ? null : !inBrowser && showsClock && pay !== null ? (
         <PayRuntimeProvider runtime={pay}>
-          <ClockAsk key={person.userId} now={Date.now} onClock={() => setClockOpen(true)} />
+          <ClockAsk
+            key={person.userId}
+            now={Date.now}
+            onClock={() => setClockOpen(true)}
+            next={practiceOffer}
+          />
         </PayRuntimeProvider>
-      ) : null}
+      ) : (
+        practiceOffer
+      )}
     </AppShell>
   );
   return (

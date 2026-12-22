@@ -20,6 +20,7 @@ import {
   Text,
   touch,
   type,
+  useCoachTarget,
 } from '@bolusi/ui';
 import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -364,8 +365,10 @@ function Tile({
   readonly children?: ReactNode;
   readonly testID: string;
 }): React.JSX.Element {
+  const coached = useCoachTarget(testID, { ready: !busy });
   return (
     <Pressable
+      ref={coached}
       accessibilityRole="button"
       accessibilityState={{ busy }}
       disabled={busy}

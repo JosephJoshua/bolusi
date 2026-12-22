@@ -20,6 +20,8 @@ import { LimitsScreen } from '../screens/staff/LimitsScreen.js';
 import { RolesScreen } from '../screens/staff/RolesScreen.js';
 import { StaffScreen } from '../screens/staff/StaffScreen.js';
 import { StoresScreen } from '../screens/staff/StoresScreen.js';
+import { demoRepairRuntime } from '@bolusi/modules/repair/demo';
+import { PracticeProgress, RepairRuntimeProvider } from '@bolusi/modules/repair/screens';
 import { PRESET_ROLE_ABILITIES, permissionsFor } from '@bolusi/modules/roles';
 
 const ROLES: readonly StaffRole[] = [
@@ -196,6 +198,7 @@ export function StaffDemo({
   });
   const [pinFor, setPinFor] = useState<string | null>(null);
   // The latest directory for the screen's re-read after a change, ahead of React's next render.
+  const [practised] = useState(() => demoRepairRuntime('owner'));
   const latest = useRef(directory);
   const change = (next: (members: readonly StaffMember[]) => readonly StaffMember[]): void => {
     latest.current = { ...latest.current, members: sortMembers(next(latest.current.members)) };
@@ -266,6 +269,11 @@ export function StaffDemo({
         change((all) => all.map((m) => (m.id === userId ? { ...m, active } : m)));
       }}
       onMakePin={setPinFor}
+      practiceOf={(userId) => (
+        <RepairRuntimeProvider runtime={practised}>
+          <PracticeProgress userId={userId} />
+        </RepairRuntimeProvider>
+      )}
       webLogin={{
         read: (userId) => Promise.resolve(webLogins.get(userId) ?? null),
         set: async (userId, login) => {

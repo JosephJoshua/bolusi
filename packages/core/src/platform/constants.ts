@@ -18,6 +18,8 @@ export const PLATFORM_OP = {
   userLocaleChanged: 'platform.user_locale_changed',
   /** Command `platform.changeSearchWords`: the main owner's own search words, tenant-wide. */
   searchWordsChanged: 'platform.search_words_changed',
+  /** Command `platform.markPractice`: a lesson of Latihan done, or its offer put off. */
+  practiceMarked: 'platform.practice_marked',
 } as const;
 
 /** The entity types the platform ops carry (01 §6). */
@@ -28,6 +30,8 @@ export const PLATFORM_ENTITY = {
   userPref: 'user_pref',
   /** `search_words_changed` — entityId is the tenant: one set of words per business. */
   searchWords: 'search_words',
+  /** `practice_marked` — entityId is the acting user. */
+  practice: 'practice',
 } as const;
 
 /** The permission ids the platform surfaces require (02-permissions §11.3). */
@@ -56,6 +60,7 @@ export const PLATFORM_PERMISSION = {
 export const CONFLICTS_TABLE = 'conflicts';
 export const USER_PREFS_TABLE = 'user_prefs';
 export const SEARCH_WORDS_TABLE = 'search_words';
+export const PRACTICE_MARKS_TABLE = 'practice_marks';
 
 /**
  * Conflict severity (01 §8.3). Static per op type — declared, never derived from a payload.

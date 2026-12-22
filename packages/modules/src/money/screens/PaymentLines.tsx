@@ -21,6 +21,7 @@ import {
   TextButton,
   TextInput,
   type,
+  CoachedView,
 } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
@@ -206,7 +207,7 @@ export function PaymentLines({
                 {/* Handed over exactly: no change to give, so nothing to say. */}
                 {line.tendered !== '' && tendered > amount && amount > 0 ? (
                   <View>
-                    <View style={styles.changeRow}>
+                    <CoachedView style={styles.changeRow} testID={`${id}.changeRow`}>
                       <Text style={[styles.changeLabel, big && styles.changeWarn]}>
                         {tm('money.pay.change')}
                       </Text>
@@ -216,7 +217,7 @@ export function PaymentLines({
                       >
                         {formatMoney(tendered - amount)}
                       </Text>
-                    </View>
+                    </CoachedView>
                     {/* Change of a whole note or more is far more often a mistyped zero. */}
                     {big ? (
                       <Text style={styles.changeBig} testID={`${id}.changeBig`}>

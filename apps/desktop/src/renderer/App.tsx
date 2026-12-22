@@ -62,6 +62,7 @@ import { withDraft, type UserWorkspace } from '@bolusi/device/state/user-workspa
 import { getLocale, setLocale, t, translateRoleKey } from '@bolusi/i18n';
 import { REPAIR_MODULE_ID, parseIntakeDraft } from '@bolusi/modules/repair';
 import {
+  LessonSpeakerProvider,
   RepairRuntimeProvider,
   type IntakeDraft,
   type PracticeStart,
@@ -104,6 +105,7 @@ import type { SettingsAccess } from './settings/access.js';
 import { createWindowChat } from './chat/controller.js';
 import { createWindowChatFiles } from './chat/files.js';
 import { Counter, type CounterPerson } from './Counter.js';
+import { lessonVoice } from './lesson-recordings.js';
 import { PracticeCounter, useWindowDrafts } from './practice.js';
 import {
   DEMO_PEOPLE,
@@ -121,7 +123,9 @@ import { useReportBusy } from './updates.js';
 import { useCore } from './use-core.js';
 
 /** The window's one player for voice notes. */
-const WINDOW_VOICE_PLAYBACK = voicePlaybackOf(createDomVoiceDeck());
+const WINDOW_VOICE_DECK = createDomVoiceDeck();
+const WINDOW_VOICE_PLAYBACK = voicePlaybackOf(WINDOW_VOICE_DECK);
+const LESSON_VOICE = lessonVoice(WINDOW_VOICE_DECK);
 
 /** The demo's documents: a made-up PDF chosen at once, and a save that writes nothing. */
 const DEMO_CHAT_FILES: StaffChatFiles = {
@@ -172,11 +176,11 @@ export function App(): React.JSX.Element {
   );
   useReportBusy();
   return (
-    <>
+    <LessonSpeakerProvider voice={LESSON_VOICE}>
       <Gate dialogs={dialogs} />
       <dialogs.Host />
       <CloseGuard />
-    </>
+    </LessonSpeakerProvider>
   );
 }
 
@@ -792,7 +796,12 @@ function LiveCounter({
   // A clicked notification is about the real store, so it ends a practice.
   if (practising !== null && pushOpened === null) {
     return (
-      <PracticeCounter start={practising} person={person} onLeave={() => setPractising(null)} />
+      <PracticeCounter
+        records={runtime.conflicts}
+        start={practising}
+        person={person}
+        onLeave={() => setPractising(null)}
+      />
     );
   }
 
@@ -1155,7 +1164,12 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
   };
   if (practising !== null) {
     return (
-      <PracticeCounter start={practising} person={shownAs} onLeave={() => setPractising(null)} />
+      <PracticeCounter
+        records={runtime.conflicts}
+        start={practising}
+        person={shownAs}
+        onLeave={() => setPractising(null)}
+      />
     );
   }
   return (

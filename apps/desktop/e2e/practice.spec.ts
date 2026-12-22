@@ -76,6 +76,7 @@ for (const [width, height] of [
     await check(`${size}-kasir-mulai`);
     await page.getByTestId('repair.desk.start.practice').click();
     await expect(bar).toContainText('Bukan toko asli');
+    await page.getByTestId('repair.desk.lessons.try').click();
     await expect(start).toContainText('Halo, Siti');
     // The person, this PC and its settings are real, so practice offers nothing about them.
     await expect(page.getByTestId('desktop.person')).toHaveCount(0);
@@ -102,6 +103,9 @@ for (const [width, height] of [
     expect(app.windows()).toHaveLength(1);
     await check(`${size}-message-held`);
 
+    // Out of the made-up store to its lessons, then out of Latihan.
+    await page.getByTestId('repair.desk.practice.leave').click();
+    await page.getByTestId('repair.desk.lessons').waitFor();
     await page.getByTestId('repair.desk.practice.leave').click();
     await expect(bar).toHaveCount(0);
     await expect(page.getByTestId('repair.desk.start.closeKas')).toContainText('Hitung uang');
@@ -114,9 +118,11 @@ for (const [width, height] of [
     const mine = page.getByTestId('repair.desk.start.mine');
     const before = [await taking.textContent(), await mine.textContent()] as const;
     await page.getByTestId('repair.desk.start.practice').click();
+    await page.getByTestId('repair.desk.lessons.try').click();
     await check(`${size}-teknisi`);
     await taking.click();
     await expect(page.getByTestId('repair.desk.ticket')).toBeVisible();
+    await page.getByTestId('repair.desk.practice.leave').click();
     await page.getByTestId('repair.desk.practice.leave').click();
     await expect(taking).toHaveText(before[0] ?? '');
     await expect(mine).toHaveText(before[1] ?? '');

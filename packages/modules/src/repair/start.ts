@@ -46,3 +46,9 @@ export function startTasks({
 export function workNowFilter(userId: string): ListTicketsInput['filter'] {
   return { ...boardFilter('mine', userId, 0), outcomes: [...LATE_OUTCOMES] };
 }
+
+/** What opened a practice: the jobs on this person's Mulai, and what their role lets them do. */
+export interface PracticeStart {
+  readonly tasks: readonly StartTask[];
+  readonly hasPermission: (permission: string) => boolean;
+}

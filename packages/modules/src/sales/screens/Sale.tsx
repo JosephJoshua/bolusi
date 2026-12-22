@@ -41,6 +41,7 @@ import {
   type,
   ValueText,
   useViewport,
+  CoachedPressable,
 } from '@bolusi/ui';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -770,7 +771,8 @@ const ProductRow = memo(function ProductRow({
   );
   if (lone) {
     return (
-      <Pressable
+      <CoachedPressable
+        filled={loneCount > 0}
         onPress={() => onAdd({ itemId: product.key, name: product.name, onHand: product.onHand })}
         accessibilityRole="button"
         accessibilityLabel={tsales('sales.sell.add', { name: product.name })}
@@ -778,7 +780,7 @@ const ProductRow = memo(function ProductRow({
         testID={testID}
       >
         {body}
-      </Pressable>
+      </CoachedPressable>
     );
   }
   return (

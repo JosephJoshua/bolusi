@@ -2,6 +2,7 @@
 export { repairModule, repairModuleManifest } from './manifest.js';
 export { placesAt, type StorePlaces } from './places.js';
 export {
+  jobsOf,
   placeMap,
   sectionsOf,
   shows,
