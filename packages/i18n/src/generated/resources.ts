@@ -92,6 +92,7 @@ const source = {
         notifyPart: 'Sparepart yang ditunggu',
         notifyPrice: 'Jawaban harga dari pelanggan',
         notifyOrder: 'Pesanan dari link pelanggan',
+        notifyBooking: 'Permintaan janji servis',
         deviceName: 'Nama HP',
         store: 'Toko',
         business: 'Usaha',
@@ -2468,6 +2469,10 @@ const source = {
         agreedTitle: 'Pelanggan setuju penawaran',
         agreedBody: 'Pelanggan sudah menyetujui penawaran. Ketuk untuk melihat.',
       },
+      booking: {
+        title: 'Pelanggan meminta janji servis',
+        body: 'Ada pelanggan yang menunggu jawaban. Ketuk untuk menjawab.',
+      },
       permission: {
         title: 'Aktifkan notifikasi?',
         message: 'Agar Anda tahu jika ada yang perlu diperiksa, meski aplikasi ditutup.',
@@ -2595,6 +2600,7 @@ export const resources = {
           notifyPart: 'Parts you wait for',
           notifyPrice: 'Customer price answers',
           notifyOrder: 'Orders from customer links',
+          notifyBooking: 'Booking requests',
           deviceName: 'Phone name',
           store: 'Store',
           business: 'Business',
@@ -4957,6 +4963,10 @@ export const resources = {
           body: 'A customer ordered from their order link. Tap to view.',
           agreedTitle: 'Customer agreed to a quotation',
           agreedBody: 'A customer agreed to a quotation. Tap to view.',
+        },
+        booking: {
+          title: 'A customer asks for a booking',
+          body: 'A customer waits for an answer. Tap to answer.',
         },
         permission: {
           title: 'Turn on notifications?',

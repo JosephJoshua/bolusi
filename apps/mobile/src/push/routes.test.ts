@@ -85,6 +85,16 @@ describe('resolvePushRoute (api/04-push §4)', () => {
     expect(resolvePushRoute({ route: 'quotes', params: { quoteId: 7 } })).toBeNull();
   });
 
+  test('an ask for a booking opens Janji servis on it; one with no id is ignored', () => {
+    const data = { category: 'booking', route: 'bookings', params: { bookingId: DEVICE_ID } };
+    expect(resolvePushRoute(data)).toEqual({
+      screen: 'bookings',
+      params: { bookingId: DEVICE_ID },
+    });
+    expect(resolvePushRequest(data)).toEqual({ route: 'home', bookingId: DEVICE_ID });
+    expect(resolvePushRoute({ route: 'bookings', params: {} })).toBeNull();
+  });
+
   test('parts to order open Perlu dipesan of the store; one with no store is ignored', () => {
     const data = { category: 'reorder', route: 'reorder', params: { storeId: DEVICE_ID } };
     expect(resolvePushRoute(data)).toEqual({ screen: 'reorder', params: { storeId: DEVICE_ID } });

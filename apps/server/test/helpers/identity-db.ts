@@ -97,6 +97,13 @@ export async function makeIdentityDb(): Promise<IdentityDb> {
       }>`SELECT * FROM public_find_order_link(${code})`.execute(db);
       return rows.length === 1 ? rows[0] : undefined;
     },
+    async findBookingLink(code) {
+      const { rows } = await sql<{
+        tenantId: string;
+        storeId: string;
+      }>`SELECT * FROM public_find_booking_link(${code})`.execute(db);
+      return rows.length === 1 ? rows[0] : undefined;
+    },
     async findUnpaidQrisCharges(expiresAfter, settleMs) {
       const { rows } = await sql<{
         tenantId: string;

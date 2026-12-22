@@ -11,6 +11,11 @@ const OrderPage = lazy(async () => ({
   default: (await import('./order/OrderPage.js')).OrderPage,
 }));
 
+// So does a store's booking page.
+const BookingPage = lazy(async () => ({
+  default: (await import('./booking/BookingPage.js')).BookingPage,
+}));
+
 const LookupPage = lazy(async () => ({
   default: (await import('./status/LookupPage.js')).LookupPage,
 }));
@@ -20,6 +25,8 @@ export function App({ path }: { readonly path: string }): React.JSX.Element {
   const match = new RegExp(`^${STATUS_PATH_PREFIX}([^/]+)/?$`, 'i').exec(path);
   // The order link opens /p/<code> (sales ORDER_PATH_PREFIX).
   const order = /^\/p\/([^/]+)\/?$/i.exec(path);
+  // The booking link opens /j/<code> (repair BOOKING_PATH_PREFIX).
+  const booking = /^\/j\/([^/]+)\/?$/i.exec(path);
   return (
     <div className="customer-type contents">
       {match !== null ? (
@@ -27,6 +34,10 @@ export function App({ path }: { readonly path: string }): React.JSX.Element {
       ) : order !== null ? (
         <Suspense fallback={null}>
           <OrderPage code={decoded(order[1] ?? '')} />
+        </Suspense>
+      ) : booking !== null ? (
+        <Suspense fallback={null}>
+          <BookingPage code={decoded(booking[1] ?? '')} />
         </Suspense>
       ) : (
         <Suspense fallback={null}>

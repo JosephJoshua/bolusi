@@ -18,7 +18,7 @@ import { ApiError, respondError } from './errors.js';
 import { PermissionDeniedError, recordPermissionDenial } from './identity/denial-audit.js';
 import { sendDeviceAlert, startApprovalPushSweep } from './push/fanout.js';
 import { startRunoutPush } from './push/runout-push.js';
-import { accessLog } from './middleware/access-log.js';
+import { accessLog, loggedPath } from './middleware/access-log.js';
 import { bearerAuth } from './middleware/auth.js';
 import { gzipDecompress } from './middleware/gzip-decompress.js';
 import { perDeviceRateLimit, perIpRateLimit } from './middleware/rate-limit.js';
@@ -35,6 +35,7 @@ import { createPushRouter } from './routes/push.js';
 import { createPayRouter } from './routes/pay.js';
 import { createQrisRouter, createXenditCallbackRouter } from './routes/qris.js';
 import { createRealtimeRouter } from './routes/realtime.js';
+import { createPublicBookingRouter } from './routes/public-booking.js';
 import { createPublicOrderRouter } from './routes/public-order.js';
 import { createPublicStatusRouter } from './routes/public-status.js';
 import { createSyncRouter } from './routes/sync.js';
@@ -147,7 +148,7 @@ export function createApp(overrides: Partial<ServerDeps> = {}) {
     }
     console.error(
       'unhandled request error',
-      { requestId: c.get('requestId'), method: c.req.method, path: c.req.path },
+      { requestId: c.get('requestId'), method: c.req.method, path: loggedPath(c.req.path) },
       err,
     );
     return respondError(c, 'INTERNAL', { requestId: c.get('requestId') });
@@ -243,6 +244,7 @@ export function createApp(overrides: Partial<ServerDeps> = {}) {
       .route('/v1/catalog', createCatalogRouter(deps))
       .route('/v1/handoff', createHandoffRouter(deps))
       .route('/v1/public/status', createPublicStatusRouter(deps))
+      .route('/v1/public/booking', createPublicBookingRouter(deps))
       .route('/v1/public/order', createPublicOrderRouter(deps))
       // Uptime checks and the deploy script: answers once the server is listening.
       .get('/v1/public/health', (c) => c.text('ok'))

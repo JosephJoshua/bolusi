@@ -64,6 +64,16 @@ describe('InMemoryRateLimitStore eviction', () => {
   });
 });
 
+test('a bucket with a longer window refills over all of it', () => {
+  const store = new InMemoryRateLimitStore();
+  const hour = 3_600_000;
+  const take = (at: number) => store.consume('hour', 2, at, hour).allowed;
+  expect([take(T0), take(T0), take(T0)]).toEqual([true, true, false]);
+  // Still held after the sweep that drops full buckets.
+  expect(take(T0 + 10 * 60_000)).toBe(false);
+  expect(take(T0 + hour / 2)).toBe(true);
+});
+
 describe('ipRateKey', () => {
   test('IPv6 addresses in one /64 share a key; another /64 does not', () => {
     const a = ipRateKey('2001:db8:0:0:1::1');

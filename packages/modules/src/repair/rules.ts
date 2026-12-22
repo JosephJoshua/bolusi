@@ -63,10 +63,18 @@ import {
   storeUncollectedDays,
   type CancelFees,
 } from './queries.js';
-import { bookingStepRefusal, slotRefusal, type BookingStep } from './booking-machine.js';
+import { bookingCodeFor } from './booking-link.js';
+import {
+  bookingStatus,
+  bookingStepRefusal,
+  slotRefusal,
+  type BookingStep,
+} from './booking-machine.js';
 import type {
   bookingArrivedPayload,
   bookingDetailsPayload,
+  bookingLinkSetPayload,
+  bookingTimePayload,
   cancelFeeChangedPayload,
   changeRevertedPayload,
   deviceReturnedPayload,
@@ -196,6 +204,11 @@ export const REPAIR_REFUSALS = defineRefusals(
     'bookingTooFar',
     'bookingCancelled',
     'bookingArrived',
+    'bookingAgreed',
+    'bookingUnanswered',
+    'bookingOnlyByServer',
+    'bookingLinkOff',
+    'bookingLinkCode',
   ] as const,
   // Flow guards on the device: a bill that would not change, and the down payment dialog, which
   // corrects only an open servisan's DP that was never handed back. The server judges the ledger
@@ -1442,7 +1455,7 @@ async function requireBookingStep(
 ): Promise<{ readonly slotAt: number }> {
   const booking = await db
     .selectFrom('repairBookings')
-    .select(['slotAt', 'cancelledAt', 'arrivedAt'])
+    .select(['slotAt', 'cancelledAt', 'arrivedAt', 'requestedAt', 'confirmedAt'])
     .where('id', '=', op.entityId)
     .where('tenantId', '=', op.tenantId)
     .where('storeId', '=', storeOf(op))
@@ -1453,7 +1466,7 @@ async function requireBookingStep(
     throw refuse(refusal, {
       details: {
         machine: REPAIR_BOOKING_ENTITY,
-        from: refusal === 'bookingArrived' ? 'arrived' : 'cancelled',
+        from: bookingStatus({ ...booking, at: Number(booking.slotAt) }, op.timestamp),
         event: op.type,
         entityId: op.entityId,
       },
@@ -1482,6 +1495,50 @@ export function bookingStepRule(step: BookingStep): Rule {
     await requireBookingStep(db, op, step);
   };
 }
+
+/** "Setujui" and "Usulkan jam lain" on a customer's request, each for a time still ahead. */
+export function bookingAnsweredRule(step: 'confirm' | 'propose'): Rule {
+  return async (op, { db }) => {
+    await requireBookingStep(db, op, step);
+    requireSlot(op, payloadOf<Payload<typeof bookingTimePayload>>(op).at);
+  };
+}
+
+/** A customer's request from the store's page: written only by the server, while the page is on. */
+export const bookingRequestedRule: Rule = async (op, ctx) => {
+  if (ctx.bySystem !== true) {
+    throw refuse('bookingOnlyByServer', {
+      code: 'PERMISSION_DENIED',
+      details: { field: 'type', issue: 'written only by the server' },
+    });
+  }
+  const link = await ctx.db
+    .selectFrom('repairBookingLinks')
+    .select('code')
+    .where('storeId', '=', storeOf(op))
+    .where('tenantId', '=', op.tenantId)
+    .executeTakeFirst();
+  if (link?.code == null) {
+    throw refuse('bookingLinkOff', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'storeId', issue: 'no booking page on' },
+    });
+  }
+  await bookingMadeRule(op, ctx);
+};
+
+/** A code is the hash of its nonce and the store, so another page's code cannot be recorded here. */
+export const bookingLinkSetRule: Rule = async (op, ctx) => {
+  await ownStoreSettingRule(op, ctx);
+  const { nonce, code } = payloadOf<Payload<typeof bookingLinkSetPayload>>(op);
+  if (nonce === null) return;
+  if (code !== bookingCodeFor({ tenantId: op.tenantId, storeId: storeOf(op) }, nonce, ctx.sha256)) {
+    throw refuse('bookingLinkCode', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'code', issue: 'not the code of this nonce here' },
+    });
+  }
+};
 
 /** The customer came: the booking becomes one servisan of this store, which came from no other. */
 export const bookingArrivedRule: Rule = async (op, { db }) => {
