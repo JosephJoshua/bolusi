@@ -260,6 +260,14 @@ const STEPS: Steps<TwinStore> = {
       name: 'Laci uji',
       roleIds: [w.technicians],
     }),
+  'deposit from it': (w, s) =>
+    owner(w).run('moveCash', {
+      kind: 'deposit',
+      amount: 15_000,
+      reason: 'Setor laci uji',
+      account: `account:${s['bank'].accountId}`,
+      drawer: s['second'].drawer,
+    }),
   rent: (w) =>
     owner(w).run('saveRecurringCost', {
       name: 'Sewa uji',

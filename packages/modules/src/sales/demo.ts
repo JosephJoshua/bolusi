@@ -584,6 +584,10 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   const bonNow = clock.now();
   const openedAt = bonNow - 12 * DAY_MS;
   const longAgo = bonNow - 40 * DAY_MS;
+  const glass = deps.itemNamed?.('Tempered glass 9D') ?? {
+    id: 'demo-tempered-9h',
+    name: 'Tempered glass 9H',
+  };
   (deps.customers?.() ?? [])
     .filter((row) => demoCategoryOf(row.id) === 'c-reseller')
     .sort((a, b) => a.createdAt - b.createdAt)
@@ -596,7 +600,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         soldAt:
           n === 0 ? longAgo : Math.min(bonNow - 60_000, Math.max(openedAt, row.createdAt + DAY_MS)),
       };
-      sold.push({ ...bon, pieces: 10, items: ['Tempered glass 9H'] });
+      sold.push({ ...bon, pieces: 10, items: [glass.name] });
       recorded.set(bon.id, {
         id: bon.id,
         saleNumber: bon.saleNumber,
@@ -619,8 +623,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         cancelled: null,
         lines: [
           {
-            itemId: 'demo-tempered-9h',
-            name: 'Tempered glass 9H',
+            itemId: glass.id,
+            name: glass.name,
             qty: 10,
             unitPrice: 35_000,
             returned: 0,

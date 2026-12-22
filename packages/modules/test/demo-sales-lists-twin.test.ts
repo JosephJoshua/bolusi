@@ -459,3 +459,9 @@ test('every read of Jual is watched, and shows something', () => {
   const shown = new Set([...NUMBERS, ...Object.keys(real).map((read) => WATCHED[read]?.query)]);
   expect(Object.keys(salesModule.queries).filter((query) => !shown.has(query))).toEqual([]);
 });
+
+test('a sale the made-up store starts with is found by what was sold', async () => {
+  const store = await madeUpStore(false, Date.now());
+  const { rows } = await store.sales('owner').query('findSales', { text: 'tempered', limit: 200 });
+  expect(rows.map((row) => row.pieces)).toContain(10);
+});

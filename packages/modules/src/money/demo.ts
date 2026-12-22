@@ -869,22 +869,25 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     voidReason: row.voidReason,
     ownersOnly: true,
   });
-  /** Every record of the store this person may read: the drawers they use, and no owners' own. */
-  const readable = (): readonly DemoEntry[] => {
-    const closed = drawerRows.filter((row) => !uses(row)).map((row) => row.ref);
-    const isClosed = (ref: string | null) => ref !== null && closed.includes(ref);
+  /** Every record of the store but the owners' own, for who does not keep those. */
+  const notTheOwners = (): readonly DemoEntry[] => {
     const owners = options.holds(MONEY_PERMISSION.recordAccountMoney);
     const throughAccount = (e: DemoEntry) =>
       e.kind === 'cash_moved' && !drawerRows.some((row) => row.ref === inDrawer(e));
     return [
-      ...entries.filter(
-        (e) =>
-          (owners || (e.ownersOnly !== true && !throughAccount(e))) &&
-          (!isClosed(e.drawer) || (e.subKind === 'transfer' && !isClosed(e.account))) &&
-          (e.drawer !== null || !isClosed(e.account)),
-      ),
+      ...entries.filter((e) => owners || (e.ownersOnly !== true && !throughAccount(e))),
       ...(owners ? books.filter((row) => row.account.startsWith('account:')).map(bookRow) : []),
     ];
+  };
+  /** Of those, the records of the drawers this person uses, as Kas lists them. */
+  const readable = (): readonly DemoEntry[] => {
+    const closed = drawerRows.filter((row) => !uses(row)).map((row) => row.ref);
+    const isClosed = (ref: string | null) => ref !== null && closed.includes(ref);
+    return notTheOwners().filter(
+      (e) =>
+        (!isClosed(e.drawer) || (e.subKind === 'transfer' && !isClosed(e.account))) &&
+        (e.drawer !== null || !isClosed(e.account)),
+    );
   };
 
   return {
@@ -1140,7 +1143,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           // period; an account only what came in and went out.
           const from = Number(input['from']);
           const to = Number(input['to']);
-          const inPeriod = readable().filter(
+          const inPeriod = notTheOwners().filter(
             (e) =>
               e.createdAt >= from &&
               e.createdAt < to &&
