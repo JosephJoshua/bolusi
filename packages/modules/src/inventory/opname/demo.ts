@@ -12,6 +12,7 @@ import { reviewed, sheetCounts, toReviewLine, toSheetLine } from './queries.js';
 import {
   adjustmentOf,
   foldOpnameLines,
+  inScope,
   latestCounts,
   lossValue,
   unpricedLoss,
@@ -54,6 +55,9 @@ interface DemoOpname {
 
 export interface DemoOpnamesOptions {
   readonly now: number;
+  /** Up to what the acting person may; null for no limit, 0 for not at all. */
+  readonly limitOf: (permission: string) => number | null;
+  readonly categoryExists: (categoryId: string) => boolean;
   readonly storeId: string;
   readonly actor: () => Who;
   readonly require: (permission: string) => Who;
@@ -105,13 +109,7 @@ export function demoOpnames(options: DemoOpnamesOptions) {
   const isOpen = (opname: DemoOpname): boolean =>
     opname.head.stage === 'counting' || opname.head.stage === 'submitted';
   const scope = (opname: DemoOpname): DemoItem[] =>
-    options
-      .items()
-      .filter(
-        (item) =>
-          opname.head.categoryIds === null ||
-          (item.categoryId !== null && opname.head.categoryIds.includes(item.categoryId)),
-      );
+    options.items().filter((item) => inScope(opname.head.categoryIds, item));
   const movementsOf = (itemId: string): Movement[] =>
     options.movements().filter((m) => m.itemId === itemId);
   /** The moves of each counted part, as the sheet's changed lines read them. */
@@ -296,9 +294,12 @@ export function demoOpnames(options: DemoOpnamesOptions) {
       const who = require(P.manage);
       remember(who);
       if (opnames.some(isOpen)) throw INVENTORY_REFUSALS.refuse('opnameAlreadyOpen');
+      const categoryIds = (input['categoryIds'] as string[] | null) ?? null;
+      if (categoryIds?.every(options.categoryExists) === false) {
+        throw INVENTORY_REFUSALS.refuse('categoryNotFound', { code: 'ENTITY_NOT_FOUND' });
+      }
       numbers += 1;
       const id = options.newId('opname');
-      const categoryIds = (input['categoryIds'] as string[] | null) ?? null;
       opnames.push({
         head: {
           id,
@@ -339,6 +340,10 @@ export function demoOpnames(options: DemoOpnamesOptions) {
       const sheet = opname.sheets.find((one) => one.id === sheetId);
       const latest = latestCounts(opname.counts, null);
       const counts = input['counts'] as { itemId: string; counted: number; rusak?: boolean }[];
+      const inOpname = new Set(scope(opname).map((item) => item.id));
+      if (counts.some((count) => !inOpname.has(count.itemId))) {
+        throw INVENTORY_REFUSALS.refuse('notInOpname', { code: 'VALIDATION_FAILED' });
+      }
       const ids: string[] = [];
       for (const count of counts) {
         const recount = opname.recounts.get(count.itemId);
@@ -402,8 +407,19 @@ export function demoOpnames(options: DemoOpnamesOptions) {
       if (partsAwaitingRecount(opname.recounts, opname.counts, movesOf(opname.counts)).length > 0) {
         throw INVENTORY_REFUSALS.refuse('recountPending');
       }
+      const limit = options.limitOf(P.approve);
+      if (limit !== null && opname.counts.some((count) => count.userId === who.userId)) {
+        throw INVENTORY_REFUSALS.refuse('countedInOpname');
+      }
       const missingAsZero = input['missingAsZero'] === true;
       const adjustments = plan(opname, missingAsZero);
+      const averages = new Map(adjustments.map(({ itemId }) => [itemId, average(itemId)]));
+      if (
+        limit !== null &&
+        (unpricedLoss(adjustments, averages) || lossValue(adjustments, averages) > limit)
+      ) {
+        throw INVENTORY_REFUSALS.refuse('overStockLossLimit', { code: 'PERMISSION_DENIED' });
+      }
       for (const one of adjustments) {
         options.record(one.itemId, 'counted', one.counted - one.expected, {
           place: one.place,
@@ -494,16 +510,16 @@ export function demoOpnames(options: DemoOpnamesOptions) {
           at: when,
         });
       });
-    const inScope = scope(open).filter((item) => !item.archived);
+    const openParts = scope(open).filter((item) => !item.archived);
     const stock = (itemId: string): number =>
       stockAt(movementsOf(itemId), now - 3_600_000, open.head.id);
     // A sale of the paper-counted part between the sheet's printing and its typing in.
-    const paper = inScope[3];
+    const paper = openParts[3];
     if (paper !== undefined && stock(paper.id) > 0) {
       options.record(paper.id, 'taken', -1, { at: now - 90 * 60_000, useLabel: 'K7Q-0041' });
     }
     // Counted as the shelf was: the first two right, the third one short.
-    inScope.slice(0, 4).forEach((item, at) => {
+    openParts.slice(0, 4).forEach((item, at) => {
       const expected =
         at === 3
           ? stockAt(movementsOf(item.id), open.sheets[0]!.printedAt, open.head.id)

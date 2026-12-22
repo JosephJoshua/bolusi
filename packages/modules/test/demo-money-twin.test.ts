@@ -3,22 +3,15 @@
  * written there a second time (money/demo-rules.ts). Each step here is done in both, by the same
  * person: they refuse for the same reason, or both let it through and the drawer moves the same.
  */
-import { bindModulePort, refusalKeyOf } from '@bolusi/core';
 import { storeMonth } from '@bolusi/schemas';
 import { expect, test } from 'vitest';
 
-import { moneyModule } from '../src/index.js';
-import { demoRepairRuntime, demoMedia, type DemoRepairRole } from '../src/repair/demo.js';
-import { intake, openRepairHarness, type RepairHarness } from './support/repair-harness.js';
-
-/* eslint-disable @typescript-eslint/no-explicit-any -- each step reads its own command's answer */
-interface Port {
-  run(name: string, input: unknown): Promise<any>;
-  query(name: string, input: unknown): Promise<{ readonly rows: readonly any[] }>;
-}
+import type { DemoRepairRole } from '../src/repair/demo.js';
+import { intake } from './support/repair-harness.js';
+import { ending, madeUpStore, NOBODY, realStore, type TwinPort } from './support/twin-stores.js';
 
 interface World {
-  readonly money: (role: DemoRepairRole) => Port;
+  readonly money: (role: DemoRepairRole) => TwinPort;
   readonly receipt: () => unknown;
   readonly now: () => number;
   readonly bank: string;
@@ -29,8 +22,6 @@ interface World {
   readonly ticket: { readonly kind: string; readonly id: string; readonly label: string };
   readonly close: () => Promise<void>;
 }
-
-const NOBODY = '01920000-0000-7000-8000-0000000fffff';
 
 /** The store's accounts, made by its owner in both. */
 async function accounts(money: World['money']) {
@@ -43,56 +34,28 @@ async function accounts(money: World['money']) {
   };
 }
 
-async function realStore(seed: number): Promise<World> {
-  const h: RepairHarness = await openRepairHarness(seed);
-  const people: Record<DemoRepairRole, string> = {
-    owner: h.ownerId,
-    storeOwner: h.storeOwnerId,
-    manager: h.managerId,
-    counter: h.cashierId,
-    technician: h.technicianId,
-  };
-  const money = (role: DemoRepairRole) =>
-    bindModulePort(moneyModule, h.runtime, {
-      tenantId: h.tenantId,
-      storeId: h.storeId,
-      deviceId: h.deviceId,
-      userId: people[role],
-    }) as unknown as Port;
-  const { ticketId, ticketNumber } = (await h.run('openTicket', intake(h), h.cashierId)) as {
-    ticketId: string;
-    ticketNumber: string;
-  };
-  await h.money('moveCash', { kind: 'float', amount: 2_000_000, reason: 'Modal' }, h.ownerId);
+async function realWorld(seed: number): Promise<World> {
+  const { store, harness } = await realStore(seed);
+  const { ticketId, ticketNumber } = (await harness.run(
+    'openTicket',
+    intake(harness),
+    harness.cashierId,
+  )) as { ticketId: string; ticketNumber: string };
   return {
-    money,
-    receipt: () => h.photo(1),
+    ...store,
     technicians: 'role-technician',
-    now: h.now,
-    ...(await accounts(money)),
+    ...(await accounts(store.money)),
     ticket: { kind: 'repair.ticket', id: ticketId, label: ticketNumber },
-    close: h.close,
   };
 }
 
-async function madeUpStore(): Promise<World> {
-  const now = Date.now();
-  const demo = demoRepairRuntime('owner', { now }) as unknown as {
-    readonly money: Port;
-    actAs(role: DemoRepairRole): void;
-  };
-  const money = (role: DemoRepairRole): Port => ({
-    run: (name, input) => (demo.actAs(role), demo.money.run(name, input)),
-    query: (name, input) => (demo.actAs(role), demo.money.query(name, input)),
-  });
+async function madeUpWorld(): Promise<World> {
+  const store = await madeUpStore();
   return {
-    money,
-    receipt: () => demoMedia(),
+    ...store,
     technicians: 'role-teknisi',
-    now: () => now,
-    ...(await accounts(money)),
+    ...(await accounts(store.money)),
     ticket: { kind: 'repair.ticket', id: 't-1', label: 'K7Q-0001' },
-    close: () => Promise.resolve(),
   };
 }
 
@@ -449,20 +412,9 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     w.money('owner').run('voidBookEntry', { entryId: NOBODY, reason: 'x' }),
 };
 
-/** How a step ended: why it was refused, or what it did to the main drawer. */
-async function ending(w: World, step: (w: World) => Promise<unknown>): Promise<string> {
-  const before = await held(w);
-  try {
-    await step(w);
-    return `the drawer moved ${String((await held(w)) - before)}`;
-  } catch (error) {
-    return refusalKeyOf(error) ?? (error as { readonly code?: string }).code ?? String(error);
-  } finally {
-    await w.close();
-  }
-}
+const read = async (w: World) => ({ drawer: await held(w) });
 
 test.each(Object.entries(STEPS))('%s', async (name, step) => {
-  const real = await ending(await realStore(Object.keys(STEPS).indexOf(name) + 1), step);
-  expect(await ending(await madeUpStore(), step)).toBe(real);
+  const real = await ending(await realWorld(Object.keys(STEPS).indexOf(name) + 1), step, read);
+  expect(await ending(await madeUpWorld(), step, read)).toBe(real);
 });

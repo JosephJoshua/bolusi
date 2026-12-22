@@ -29,8 +29,10 @@ import {
   demoCashedOutToday,
   demoVoidLock,
   judgeMoney,
+  judgePayment,
   type DemoBook,
   type DemoEntry,
+  type DemoPayment,
 } from './demo-rules.js';
 import {
   CASH_ACCOUNT,
@@ -139,6 +141,10 @@ export interface DemoMoneyLedger {
     /** When the new sale was rung up, which its payment is part of. */
     readonly at: number;
   }): void;
+  /** Refuses what the rules refuse of a payment by itself: its account, code or cash handed over. */
+  judgePayments(payments: readonly DemoPayment[]): void;
+  /** Whether a drawer this document was paid into was counted since `at`; any one without cash. */
+  countedSince(documentId: string, at: number): boolean;
   /** One document's money, as `documentMoney` reads it; null for a document it never saw. */
   documentMoney(documentId: string): DocumentMoney | null;
   /** The QRIS account's ref, where a QR payment lands. */
@@ -681,6 +687,23 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
   };
 
   return {
+    judgePayments: (payments) => {
+      for (const payment of payments) judgePayment(ledgerBook, payment);
+    },
+    countedSince: (documentId, at) => {
+      const paid = entries.filter(
+        (e) => e.documentId === documentId && e.kind === 'payment_received' && e.voidedAt === null,
+      );
+      const drawers = drawerRows
+        .map((row) => row.ref)
+        .filter((ref) => paid.some((e) => e.account === ref));
+      return entries.some(
+        (e) =>
+          e.kind === 'cash_counted' &&
+          e.createdAt > at &&
+          (drawers.length === 0 || drawers.includes(inDrawer(e))),
+      );
+    },
     documentMoney,
     depositLeft,
     openedDeposits: () =>
@@ -762,6 +785,13 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         }
         case 'paymentAccounts':
           return page(accounts.filter((row) => input['includeInactive'] === true || row.active));
+        case 'countDrawer': {
+          const count = entries.find((e) => e.id === input['countId'] && e.kind === 'cash_counted');
+          return page(
+            count === undefined ? [] : [{ drawer: inDrawer(count), countedAt: count.createdAt }],
+          );
+        }
+        case 'drawerForMove':
         case 'cashDrawer':
           return page([drawer(String(input['drawer'] ?? CASH_ACCOUNT))]);
         case 'cashedOutToday':

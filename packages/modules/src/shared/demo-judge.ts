@@ -1,13 +1,35 @@
 /**
  * The made-up store's ports, held to what the real module says of each command and query: its name,
- * its input and the permission it asks for. What the core would refuse before a handler runs, the
- * previews and Latihan refuse too, from the same declaration.
+ * its input, the permission it asks for, and what the command itself refuses. What the core would
+ * refuse before anything is recorded, the previews and Latihan refuse too, from the same code.
  */
-import { DomainError, describeParseFailure, type ModuleOperations } from '@bolusi/core';
+import {
+  DomainError,
+  describeParseFailure,
+  type CommandContext,
+  type ModuleOperations,
+} from '@bolusi/core';
 
 interface Declared {
   readonly permission: string;
   readonly input: { parse(value: unknown): unknown };
+}
+
+interface DeclaredCommand extends Declared {
+  readonly handler: (input: unknown, ctx: CommandContext) => unknown;
+}
+
+/** A query as a command's handler names it. */
+type Read = (
+  query: { readonly name: string; readonly permission: string },
+  input: unknown,
+) => Promise<unknown>;
+
+/** Who acts in the made-up store, and how a command reads it. */
+export interface DemoCommands {
+  readonly context: () => Pick<CommandContext, 'tenantId' | 'storeId' | 'deviceId' | 'userId'>;
+  readonly holds: (userId: string, permission: string) => boolean;
+  readonly read: Read;
 }
 
 type Call = (name: string, input: unknown, ...rest: unknown[]) => Promise<unknown>;
@@ -22,6 +44,7 @@ interface Issue {
 const MADE_UP_ID = /^(?:account:)?[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const realIds = new Map<string, string>();
+const madeUpIds = new Map<string, string>();
 const REAL_ID = '01920000-0000-7000-8000-d';
 /** The real id that stands for a made-up one while its input is judged, always the same. */
 function realId(madeUp: string): string {
@@ -29,7 +52,20 @@ function realId(madeUp: string): string {
   if (known !== undefined) return known;
   const id = `${REAL_ID}${String(realIds.size).padStart(11, '0')}`;
   realIds.set(madeUp, id);
+  madeUpIds.set(id, madeUp);
   return id;
+}
+
+/** `value` with every real id that stood for a made-up one written as the made-up one again. */
+function withMadeUpIds(value: unknown): unknown {
+  if (typeof value === 'string') {
+    const at = value.indexOf(REAL_ID);
+    if (at === -1) return value;
+    return value.slice(0, at) + (madeUpIds.get(value.slice(at)) ?? value.slice(at));
+  }
+  if (Array.isArray(value)) return value.map(withMadeUpIds);
+  if (typeof value !== 'object' || value === null) return value;
+  return Object.fromEntries(Object.entries(value).map(([key, one]) => [key, withMadeUpIds(one)]));
 }
 
 function issuesOf(error: unknown): readonly Issue[] {
@@ -64,13 +100,12 @@ function withRealId(value: unknown, path: readonly PropertyKey[]): unknown {
   return { ...value, [key]: inner };
 }
 
-/** The input judged by the declaration's own schema; the made-up store's ids may be its own. */
-function judgeInput(declared: Declared, input: unknown): void {
+/** The input as the declaration's own schema reads it; the made-up store's ids may be its own. */
+function judgeInput(declared: Declared, input: unknown): unknown {
   let judged = input;
   for (;;) {
     try {
-      declared.input.parse(judged);
-      return;
+      return withMadeUpIds(declared.input.parse(judged));
     } catch (error) {
       const next = badFormats(issuesOf(error)).reduce<unknown>(
         (value, path) => withRealId(value, path) ?? value,
@@ -83,6 +118,34 @@ function judgeInput(declared: Declared, input: unknown): void {
 }
 
 /**
+ * What the real command refuses, asked of its own handler: it reads the made-up store, and what it
+ * would record is dropped. What a rule judges from what is already recorded is not asked here: the
+ * made-up command refuses that itself, and the twin tests hold it to the real module.
+ */
+async function judgeCommand(
+  { handler }: DeclaredCommand,
+  input: unknown,
+  { context, holds, read }: DemoCommands,
+): Promise<void> {
+  const who = context();
+  let ids = 0;
+  const ctx = {
+    ...who,
+    op: (draft: object) => draft,
+    newId: () => `${REAL_ID}f${String((ids += 1)).padStart(10, '0')}`,
+    randomBytes: (length: number) => new Uint8Array(length),
+    sha256: () => new Uint8Array(32),
+    requirePermission: (permission: string) =>
+      holds(who.userId, permission)
+        ? Promise.resolve()
+        : Promise.reject(new DomainError('PERMISSION_DENIED', { permission })),
+    colleagueHasPermission: holds,
+    query: read,
+  } as unknown as CommandContext;
+  await handler(input, ctx);
+}
+
+/**
  * `port` with each call judged by `module`'s own declaration before the made-up store runs it.
  * `holds` is what the person may do, not what a store visit offers: the core judges the same.
  */
@@ -90,14 +153,16 @@ export function judgedPort<P extends object>(
   module: ModuleOperations,
   port: P,
   holds: (permission: string) => boolean,
+  commands?: DemoCommands,
 ): P {
   const judged =
-    (declarations: object, call: Call): Call =>
+    (declarations: object, call: Call, handled?: DemoCommands): Call =>
     (name, input, ...rest) => {
       const declared = (declarations as Readonly<Record<string, Declared>>)[name];
       if (declared === undefined) return Promise.reject(new Error(`the module has no ${name}`));
+      let parsed: unknown;
       try {
-        judgeInput(declared, input);
+        parsed = judgeInput(declared, input);
       } catch (error) {
         return Promise.reject(
           new DomainError('VALIDATION_FAILED', {
@@ -109,12 +174,15 @@ export function judgedPort<P extends object>(
       if (!holds(declared.permission)) {
         return Promise.reject(new DomainError('PERMISSION_DENIED', { target: name }));
       }
-      return call(name, input, ...rest);
+      if (handled === undefined) return call(name, input, ...rest);
+      return judgeCommand(declared as DeclaredCommand, parsed, handled).then(() =>
+        call(name, input, ...rest),
+      );
     };
   const { query, run } = port as unknown as { readonly query: Call; readonly run: Call };
   return Object.defineProperties({} as P, {
     ...Object.getOwnPropertyDescriptors(port),
     query: { value: judged(module.queries, query), enumerable: true, writable: true },
-    run: { value: judged(module.commands, run), enumerable: true, writable: true },
+    run: { value: judged(module.commands, run, commands), enumerable: true, writable: true },
   });
 }
