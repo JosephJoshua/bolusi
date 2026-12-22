@@ -35,9 +35,23 @@ echo "== installing units and the Caddyfile"
 install -m 0644 "$APP_DIR"/deploy/systemd/* /etc/systemd/system/
 install -m 0644 "$APP_DIR/deploy/Caddyfile" /etc/caddy/Caddyfile
 systemctl daemon-reload
-systemctl enable --quiet bolusi-server.service bolusi-backup.timer bolusi-restore-drill.timer
-systemctl start bolusi-backup.timer bolusi-restore-drill.timer
+systemctl enable --quiet bolusi-server.service bolusi-backup.timer \
+  bolusi-history-check.timer bolusi-restore-drill.timer
+systemctl start bolusi-backup.timer bolusi-history-check.timer bolusi-restore-drill.timer
 systemctl reload-or-restart caddy
+
+# The bucket takes every change from here on. One restored from a nightly archive starts a history of
+# its own there; any other database the bucket does not know must not take the old one's place.
+if grep -q '^BACKUP_S3_BUCKET=.' "$ETC_DIR/backup.env" 2>/dev/null; then
+  load_backup_env
+  write_pgbackrest_conf
+  if [ -e "$RESTORED_MARK" ]; then
+    pgbackrest_run stanza-create 2>/dev/null || pgbackrest_run stanza-upgrade
+  else
+    pgbackrest_run stanza-create ||
+      die "cannot keep this database's changes in the backup bucket. If it holds another server's backups, restore them first (restore.sh latest) or name an empty bucket"
+  fi
+fi
 
 tables=$(psql_value "SELECT count(*) FROM pg_tables WHERE schemaname = 'public'")
 if [ "$tables" != 0 ]; then
@@ -51,6 +65,14 @@ echo "== migrating"
 (cd "$APP_DIR/packages/db-server" &&
   runuser -u postgres -- env DATABASE_URL="postgresql://postgres@/$DB_NAME?host=/var/run/postgresql" \
     ./node_modules/.bin/kysely migrate latest)
+
+# Devices synced past the end of the backup: the server tells them what to send again
+# (docs/architecture.md "A restored server").
+if [ -e "$RESTORED_MARK" ]; then
+  echo "== marking the log as restored"
+  psql_value "SELECT record_log_restore($(date -u +%s%3N))" > /dev/null
+  rm "$RESTORED_MARK"
+fi
 
 # The server's own login (bolusi_app exists once the first migration ran): a password is set and
 # DATABASE_URL written the first time only.
@@ -67,6 +89,12 @@ systemctl restart bolusi-server.service
 for _ in $(seq 1 60); do
   if curl -fsS --max-time 2 -o /dev/null http://127.0.0.1:3000/v1/public/health; then
     echo "deployed $(as_app git log -1 --format='%h %s')"
+    if [ ! -e "$PGBACKREST_CONF" ]; then
+      echo "warning: $ETC_DIR/backup.env names no bucket, so nothing is backed up yet" >&2
+    elif ! has_history; then
+      echo "== first copy for the minute-by-minute history"
+      systemctl start bolusi-backup.service
+    fi
     exit 0
   fi
   sleep 1

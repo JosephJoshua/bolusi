@@ -40,6 +40,7 @@ function harness(
   let visitRefused = false;
   const visitPulls: (string | undefined)[] = [];
   let pinPending = false;
+  let inTransaction = false;
   let pinsSent = 0;
   let pinsStuck = false;
   let now = 0;
@@ -124,7 +125,9 @@ function harness(
     db: {
       db: {},
       transaction: (fn: () => Promise<unknown>) => fn(),
-      inTransaction: false,
+      get inTransaction() {
+        return inTransaction;
+      },
     } as never,
     registry: { projections: {}, operations: registry } as never,
     invalidation: new InvalidationBus(),
@@ -179,6 +182,7 @@ function harness(
     failOpen: (code: string | null) => (openFails = code),
     failPull: (code: string | null) => (pullFails = code),
     serverGrants: (reads: readonly string[]) => (serverReads = reads),
+    openTransaction: (open: boolean) => (inTransaction = open),
     pinChangeQueued: (queued: boolean) => (pinPending = queued),
     sendPins: () => transport.sendPendingPins(),
     pinsStuck: (stuck: boolean) => (pinsStuck = stuck),
@@ -577,6 +581,21 @@ describe('what the device holds itself can change under a signed-in person', () 
     await settle();
     await settle();
     expect(h.access.readHere(COSTS)).toBe(true);
+  });
+
+  test('a screen that asks while the device is still letting go of a read waits for the extra', async () => {
+    const h = harness([REPAIR, COSTS]);
+    await h.access.begin(owner);
+    await h.access.sync();
+    h.serverGrants([COSTS]);
+
+    // The first staff person was just added: the device drops the read inside its transaction.
+    h.openTransaction(true);
+    h.deviceReads.set([REPAIR]);
+    h.access.afterDeviceShrinks([COSTS]);
+    const asked = h.access.whenHere(COSTS);
+    h.openTransaction(false);
+    await expect(asked).resolves.toBe(true);
   });
 
   test('a shrink of reads they may not have starts nothing', async () => {

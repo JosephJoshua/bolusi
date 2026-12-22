@@ -133,7 +133,7 @@ export function ClockDialog({
                   : clockTimes(mine)}
               </p>
               {mine !== null && mine.late > 0 ? (
-                <p className="text-body text-warning-text" data-testid={`${testId}.late`}>
+                <p className="text-body text-warning" data-testid={`${testId}.late`}>
                   {lateText(mine.late)}
                 </p>
               ) : null}
@@ -285,7 +285,7 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
                     key={line.text}
                     className={
                       line.warns
-                        ? 'whitespace-nowrap text-body font-semibold text-warning-text'
+                        ? 'whitespace-nowrap text-body font-semibold text-warning'
                         : 'whitespace-nowrap text-body text-text-muted'
                     }
                   >
@@ -451,7 +451,7 @@ function attendanceColumns(): Column[] {
       cell: ({ row: { original: row } }) => (
         <span className="flex flex-col gap-1">
           {row.person.absent ? (
-            <span className="flex items-center gap-1 text-body font-semibold text-warning-text">
+            <span className="flex items-center gap-1 text-body font-semibold text-warning">
               <UserX size={14} aria-hidden className="shrink-0" />
               {tpay('pay.attendance.absent')}
             </span>
@@ -463,7 +463,7 @@ function attendanceColumns(): Column[] {
             </span>
           )}
           {flagNotes(row.person).map((note) => (
-            <span key={note} className="flex items-center gap-1 text-body text-warning-text">
+            <span key={note} className="flex items-center gap-1 text-body text-warning">
               <MapPin size={14} aria-hidden className="shrink-0" />
               {note}
             </span>
@@ -592,7 +592,7 @@ function PersonDayDialog({
             {notes.map((note) => (
               <li
                 key={note}
-                className="flex items-center gap-2 text-body font-semibold text-warning-text"
+                className="flex items-center gap-2 text-body font-semibold text-warning"
               >
                 <TriangleAlert size={16} aria-hidden className="shrink-0" />
                 {note}
@@ -612,7 +612,7 @@ function PersonDayDialog({
                 <span
                   className={
                     clock.distance?.far === true
-                      ? 'text-body font-semibold text-warning-text'
+                      ? 'text-body font-semibold text-warning'
                       : 'text-body font-semibold text-text'
                   }
                 >

@@ -34,7 +34,6 @@ import { payLaterLines } from '../handover-payment.js';
 import {
   useActionRunner,
   useCapture,
-  useSubmitAfterCapture,
   type ActionRunner,
   type BulkOutcome,
   type BulkRow,
@@ -227,17 +226,17 @@ export function WorkPhotosDialog({
   const testId = `repair.desk.work.${stage}`;
 
   const media = useCapture(runner);
-  const submitting = useSubmitAfterCapture(media, submit);
   const take = (index: number): void => {
-    void media.capture(
-      () => runtime.capturePhoto({ title: tn(copy.shot, { n: index + 1 }) }),
-      (captured) =>
+    void media
+      .capture(() => runtime.capturePhoto({ title: tn(copy.shot, { n: index + 1 }) }))
+      .then((captured) => {
+        if (captured === undefined || captured === null) return;
         setPhotos((current) =>
           index < current.length
             ? current.map((photo, i) => (i === index ? captured.mediaRef : photo))
             : [...current, captured.mediaRef],
-        ),
-    );
+        );
+      });
   };
 
   return (
@@ -259,8 +258,8 @@ export function WorkPhotosDialog({
             <Button
               label={tn(copy.submit)}
               variant="primary"
-              onClick={submitting.submit}
-              busy={submitting.busy}
+              onClick={submit}
+              busy={media.busy}
               disabled={photos.length === 0 || stale !== null}
               data-testid={`${testId}.submit`}
             />
@@ -720,10 +719,11 @@ export function ReleaseDeviceDialog({
   const photoState = usePhotoState(photo === null ? null : capturedThumbnailRef(photo));
   const media = useCapture(runner);
   const takePhoto = (): void => {
-    void media.capture(
-      () => runtime.capturePhoto({ title: tn('repair.release.photo') }),
-      (captured) => setPhoto(captured.mediaRef),
-    );
+    void media
+      .capture(() => runtime.capturePhoto({ title: tn('repair.release.photo') }))
+      .then((captured) => {
+        if (captured !== undefined && captured !== null) setPhoto(captured.mediaRef);
+      });
   };
   return (
     <>
@@ -1615,10 +1615,12 @@ export function HandoverDialog({
     take: () => Promise<{ readonly mediaRef: MediaRef } | null>,
     keep: (ref: MediaRef) => void,
   ): void => {
-    void media.capture(take, (captured) => keep(captured.mediaRef));
+    void media.capture(take).then((captured) => {
+      if (captured !== undefined && captured !== null) keep(captured.mediaRef);
+    });
   };
   const complete = handover.ready;
-  const submitting = useSubmitAfterCapture(media, handover.submit);
+  const submit = handover.submit;
 
   return (
     <>
@@ -1643,8 +1645,8 @@ export function HandoverDialog({
             <Button
               label={tn('repair.action.handover')}
               variant="primary"
-              onClick={submitting.submit}
-              busy={submitting.busy}
+              onClick={submit}
+              busy={media.busy}
               disabled={!complete || stale !== null}
               data-testid="repair.desk.handover.submit"
             />

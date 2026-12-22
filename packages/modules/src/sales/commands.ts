@@ -31,6 +31,7 @@ import {
   SALES_RETURN_ENTITY,
   MAX_PRICE_CATEGORIES,
   SALES_CUSTOMER_ENTITY,
+  SALES_CUSTOMER_KTP_ENTITY,
   SALES_OP,
   SALES_PRICE_CATEGORIES_ENTITY,
   SALES_PRICES_ENTITY,
@@ -47,6 +48,7 @@ import {
   SALES_ORDER_LINK_ENTITY,
 } from './constants.js';
 import {
+  customerKtpRecordedPayload,
   openingBonRecordedPayload,
   openingBonVoidedPayload,
   orderWordLearnedPayload,
@@ -220,6 +222,37 @@ export function setCustomerBonLimitHandler(
         entityType: SALES_CUSTOMER_ENTITY,
         entityId: input.customerId,
         payload: { bonLimit: input.bonLimit },
+      }),
+    ],
+    result: null,
+  };
+}
+
+export const keepCustomerKtpInput = customerKtpRecordedPayload
+  .extend({ customerId: zUuid })
+  .strict();
+export type KeepCustomerKtpInput = z.input<typeof keepCustomerKtpInput>;
+
+/** "Simpan KTP": the KTP for owners, and for the counter only that there is one. */
+export function keepCustomerKtpHandler(
+  input: z.output<typeof keepCustomerKtpInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<null> {
+  requireStore(ctx, 'customerId');
+  const { customerId, ...ktp } = input;
+  return {
+    ops: [
+      ctx.op({
+        type: SALES_OP.customerKtpRecorded,
+        entityType: SALES_CUSTOMER_KTP_ENTITY,
+        entityId: customerId,
+        payload: ktp,
+      }),
+      ctx.op({
+        type: SALES_OP.customerKtpMarked,
+        entityType: SALES_CUSTOMER_ENTITY,
+        entityId: customerId,
+        payload: {},
       }),
     ],
     result: null,

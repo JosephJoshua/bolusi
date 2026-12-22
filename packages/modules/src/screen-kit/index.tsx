@@ -6,7 +6,6 @@ export {
   useActionRunner,
   useCapture,
   usePlaceOpen,
-  useSubmitAfterCapture,
   type ActionRunner,
   type DiscardGuard,
   type PlaceOpen,
@@ -147,6 +146,8 @@ export {
 } from './reports.js';
 export {
   useChat,
+  useLeftChat,
+  type LeftChat,
   useChatHistory,
   useFindingVerdicts,
   useOpenAttempt,
@@ -160,6 +161,7 @@ export {
   type ChatFollow,
   type ChatTurn,
 } from './chat.js';
+export { useHeldRecords, type HeldRecords, type NamedRecord } from './held-records.js';
 export {
   useStaffChat,
   useStaffChatPhoto,

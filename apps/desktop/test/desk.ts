@@ -1,7 +1,7 @@
 // Shared steps for the PC tests: after a sign-in, the board. Whoever answers requests opens on
 // Perlu dicek (Beranda's first section for owners), other owners on Beranda, so the tests that work
 // the board go there through the sidebar, as the person would.
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 
 export async function onBoard(): Promise<void> {
   await waitFor(() => {
@@ -17,6 +17,14 @@ export async function onBoard(): Promise<void> {
   await screen.findByTestId('repair.desk.board');
 }
 
+/** The sidebar's name for a place or section; what waits there may follow it ("Servisan, 2 janji"). */
+const navName = (name: string): RegExp => new RegExp(`^${name}(,? \\d.*)?$`);
+
+/** The sidebar's button for a place or section. */
+export function navButton(name: string): HTMLElement {
+  return within(screen.getByTestId('nav.sidebar')).getByRole('button', { name: navName(name) });
+}
+
 /**
  * Opens a folded place in the sidebar (by its name) so its sections show, as a person would before
  * picking one; an open place stays as it is.
@@ -24,7 +32,7 @@ export async function onBoard(): Promise<void> {
 export async function openPlace(name: string): Promise<void> {
   await screen.findByTestId('nav.sidebar');
   const folded = screen
-    .queryAllByRole('button', { name })
+    .queryAllByRole('button', { name: navName(name) })
     .find((button) => button.getAttribute('aria-expanded') === 'false');
   if (folded !== undefined) fireEvent.click(folded);
 }

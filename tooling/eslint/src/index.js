@@ -171,6 +171,9 @@ export default tseslint.config(
       'packages/db-server/migrations/0003_operations.ts',
       'packages/db-server/test/append-only.test.ts',
       'apps/server/test/integration/oplog/sec-oplog-07.test.ts',
+      // These take the log back to a backup, as losing the server does.
+      'apps/server/test/integration/sync/restored-server.test.ts',
+      'packages/core/test/sync/restored.test.ts',
     ],
     rules: {
       'bolusi/no-op-table-update': [
@@ -180,6 +183,9 @@ export default tseslint.config(
             'packages/db-server/migrations/0003_operations.ts',
             'packages/db-server/test/append-only.test.ts',
             'apps/server/test/integration/oplog/sec-oplog-07.test.ts',
+            // These take the log back to a backup, as losing the server does.
+            'apps/server/test/integration/sync/restored-server.test.ts',
+            'packages/core/test/sync/restored.test.ts',
           ],
         },
       ],

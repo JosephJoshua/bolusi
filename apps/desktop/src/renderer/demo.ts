@@ -150,25 +150,21 @@ export function demoRuntimeFor(
   });
   return {
     ...runtime,
-    capturePhoto: async (request) => {
-      const photo = await capture.photo(request);
-      if (photo === null) return null;
-      const jpeg = await compressPhoto(photo);
-      return keepDemo(jpeg.bytes, jpeg.mime, 'image');
-    },
-    captureSignature: async (request) => {
-      const signature = await capture.signature(request);
-      return signature === null
-        ? null
-        : keepDemo(await signaturePng(signature), 'image/png', 'signature');
-    },
-    recordVideo: async (request) => {
-      const video = await capture.video(request);
-      if (video === null) return null;
-      const videoRef = await demoRef(video.bytes, video.mime, 'video' as const);
-      clips.set(videoRef.mediaId, new Blob([video.bytes], { type: video.mime }));
-      return { videoRef, durationMs: video.durationMs };
-    },
+    capturePhoto: (request) =>
+      capture.photo(request, async (photo) => {
+        const jpeg = await compressPhoto(photo);
+        return keepDemo(jpeg.bytes, jpeg.mime, 'image');
+      }),
+    captureSignature: (request) =>
+      capture.signature(request, async (signature) =>
+        keepDemo(await signaturePng(signature), 'image/png', 'signature'),
+      ),
+    recordVideo: (request) =>
+      capture.video(request, async (video) => {
+        const videoRef = await demoRef(video.bytes, video.mime, 'video' as const);
+        clips.set(videoRef.mediaId, new Blob([video.bytes], { type: video.mime }));
+        return { videoRef, durationMs: video.durationMs };
+      }),
     // A clip recorded here plays; the seeded ones have none to show.
     playVideo: (ref, request) =>
       capture.play(request, () => {

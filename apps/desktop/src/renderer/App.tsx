@@ -479,6 +479,10 @@ function LiveCounter({
   readonly onReenrol: () => void;
 }): React.JSX.Element {
   const storeName = state.deviceInfo?.storeName ?? '';
+  // The counter picks where the person starts when it opens, so it opens once what they may do is
+  // read. It then stays: the core reading it again never takes their screen away.
+  const [entered, setEntered] = useState(session.rightsRead);
+  if (session.rightsRead && !entered) setEntered(true);
   // The back office in a browser: one person's own, signed out with "Keluar".
   const web = state.platform === 'web';
   const [signingOut, setSigningOut] = useState(false);
@@ -766,6 +770,7 @@ function LiveCounter({
     [deviceSales, client],
   );
 
+  if (!entered) return <BootScreen failed={false} />;
   return (
     <SignInAgainContext.Provider value={signInAgain}>
       <RepairRuntimeProvider runtime={runtime}>

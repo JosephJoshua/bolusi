@@ -35,6 +35,11 @@ export interface AiRequest<T> {
   /** What the model may ask to look up; its calls come to `parse`, and the caller runs them. */
   readonly tools?: { readonly list: readonly AiTool[]; readonly closed?: boolean };
   readonly maxOutputTokens: number;
+  /**
+   * Never sent on a free key, whose provider may train on it and have people read it: for a
+   * customer's identity document.
+   */
+  readonly paidOnly?: true;
   /** Turn the reply into what the caller needs, or throw saying why it cannot be used. */
   readonly parse: (text: string, calls: readonly AiToolCall[]) => T;
 }
@@ -162,7 +167,9 @@ export function createAiGateway(deps: AiGatewayDeps): AiGateway {
       // route already trusts with this feature, so a free answer is never a worse one.
       const models = tier === 'usual' ? route.models : route.economy;
       const attempts = [
-        ...models.map((id) => ({ id, account: 'free' as const })),
+        ...(request.paidOnly === true
+          ? []
+          : models.map((id) => ({ id, account: 'free' as const }))),
         ...models.map((id) => ({ id, account: 'paid' as const })),
       ];
       for (const { id: modelId, account } of attempts) {

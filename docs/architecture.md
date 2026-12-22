@@ -121,8 +121,21 @@ behind adapters. Node tests do not establish native performance or correctness.
   `duplicate` and still uses up its chain position. A value an earlier registration
   minted offline (a ticket number) stays valid: rules ask `carriedRegistrations`,
   which follows the transfer records. The open session ends before the bind, and
-  sync restarts under the new device as soon as the bind succeeds. Synced changes a
-  restored server lost are not re-sent.
+  sync restarts under the new device as soon as the bind succeeds.
+- **A restored server.** A backup ends before the last changes the devices synced. The deploy after
+  a restore records where (`log_restores`) and numbers new changes from a million higher, so a pull
+  cursor from the lost stretch is recognisable. Such a device is told where the backup ended and how
+  far it holds each device's chain: it drops the pulled changes the server lost, puts its own back on
+  the queue with their files, and pulls again from there (`packages/core/src/sync/restored.ts`). A
+  push that meets a shorter chain does the same from `CHAIN_GAP`'s `lastSeq`. Refused changes are
+  sent only to fill their chain positions, never judged again. For two hours after the first device
+  sends to the restored server, an older change that breaks a rule waits on its device, since what
+  it builds on may still be on another one; after that the oldest such change is refused first, and
+  what its device holds behind it comes in before the others are judged. What only the server had is gone: its own records are written anew, a QRIS payment's
+  notice and work done in the web app's online calls are not. A shared device clears the text of an
+  owner's change (least-privilege sync) an hour after sending it, and cannot send it again after that; it stops pushing and asks to be
+  enrolled again, which carries the rest over. An owner's decision whose approval session the server
+  lost is refused and shows as such.
 - Every date and time a screen shows or computes is store time (WIT, UTC+9), whatever the
   device's own time zone: formatters in `@bolusi/i18n` format on the store clock, and day math
   uses `storeClock`, `storeTime`, `storeDayBounds` and `storeDayOf` from `@bolusi/schemas`.
@@ -175,6 +188,8 @@ fails a build, a boot or a test rather than waiting for review:
   (`apps/server/src/media/reads.ts`). Citing another device's media id opens nothing. A
   download only the person's extra allowed comes back `X-Media-Read: person`, and the
   device shows it from memory, never its media cache (`device media/remote-cache.ts`).
+  A photo of a change the device may not hold, such as a customer's KTP, is deleted from
+  it right after upload (`device media/pruning.ts`).
 - Someone who may read more than the device holds (an owner on the counter PC) gets
   the rest only while signed in: the server checks their PIN (`POST
 /v1/sync/person-session`, a `bps_` token bound to device and person), and their

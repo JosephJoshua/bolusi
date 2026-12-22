@@ -33,12 +33,7 @@ import {
 import { Camera, Check, Plus, Trash2, UserRound, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import {
-  useActionRunner,
-  useCapture,
-  useSubmitAfterCapture,
-  type VideoMediaRef,
-} from '../../screen-kit/index.js';
+import { useActionRunner, useCapture, type VideoMediaRef } from '../../screen-kit/index.js';
 import { PATTERN_MIN_DOTS, SCREEN_LOCK_KINDS } from '../screen-lock.js';
 import type { DeviceModelRow } from '../device-models.js';
 import { modelCaption, useModelPicker, type ModelPicker } from '../model-picker.js';
@@ -254,9 +249,8 @@ export function IntakePage({
     }
     openTicket(draft, options, accounts);
   };
-  const saving = useSubmitAfterCapture(media, save);
-  const saveRef = useRef(saving.submit);
-  saveRef.current = saving.submit;
+  const saveRef = useRef(save);
+  saveRef.current = save;
   useEffect(() => {
     const onKey = (event: KeyboardEvent): void => {
       // Not under a dialog (the discard question): its own buttons answer it.
@@ -271,14 +265,15 @@ export function IntakePage({
   }, []);
 
   const takePhoto = (angle: IntakeOption): void => {
-    void media.capture(
-      () => runtime.capturePhoto({ title: optionLabel('photoAngles', angle) }),
-      (captured) =>
+    void media
+      .capture(() => runtime.capturePhoto({ title: optionLabel('photoAngles', angle) }))
+      .then((captured) => {
+        if (captured === undefined || captured === null) return;
         setDraft((current) => ({
           ...current,
           photos: { ...current.photos, [angle.id]: captured.mediaRef },
-        })),
-    );
+        }));
+      });
   };
 
   const video = useOwnershipVideo();
@@ -288,9 +283,10 @@ export function IntakePage({
       ? undefined
       : (): void => {
           const record = video.record!;
-          void media.capture(record, (captured) =>
-            setDraft((current) => ({ ...current, ownershipVideo: captured.videoRef })),
-          );
+          void media.capture(record).then((captured) => {
+            if (captured === undefined || captured === null) return;
+            setDraft((current) => ({ ...current, ownershipVideo: captured.videoRef }));
+          });
         };
   const playVideo =
     video.play === undefined
@@ -478,8 +474,8 @@ export function IntakePage({
               problemsBy={problemsBy}
               showProblems={showProblems}
               onJump={focusProblem}
-              onSave={saving.submit}
-              busy={saving.busy}
+              onSave={save}
+              busy={media.busy}
               error={<ActionError errorCode={runner.errorCode} onDismiss={runner.clearError} />}
             />
           </div>

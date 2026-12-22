@@ -1,7 +1,7 @@
 // One Tanya AI figure as a card on the PC (docs/ai.md): what it counts, over which days and
 // stores, its total, and its breakdown drawn as a ranking or a day chart. Tanya AI and Beranda show it.
 import { clsx } from 'clsx';
-import type { AssistantFigure } from '@bolusi/device/models/assistant/model';
+import type { AssistantFigure } from '@bolusi/device/models/assistant/figure';
 import { t } from '@bolusi/i18n';
 import { ChevronDown, ChevronUp, TriangleAlert } from 'lucide-react';
 import { RankChart, TrendChart } from '@bolusi/ui-web';

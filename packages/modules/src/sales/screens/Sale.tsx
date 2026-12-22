@@ -67,6 +67,7 @@ import { QUOTE_DAY_CHOICES, quoteCartLine, quoteValidUntil, useQuoteView } from 
 import { QuoteActions } from './QuoteActions.js';
 import { ReceiptActions } from './ReceiptActions.js';
 import { BonSection } from './BonSection.js';
+import { KtpStep } from './CustomerKtp.js';
 import { CustomerPayStep } from './CustomerPayStep.js';
 import { DiscountOpener, DiscountRows, DiscountSection } from './DiscountSection.js';
 import { ListSearchBar } from '../../screen-kit/screens/list-tools.js';
@@ -132,6 +133,8 @@ type SaleStep =
   | 'newPrice'
   /** "Terima pembayaran" for the customer's old bon, from the checkout. */
   | 'payBon'
+  /** "Baca KTP" for the customer taking a bon, from the checkout. */
+  | 'ktp'
   /** "Simpan penawaran": how long the cart's prices hold, and a note for the buyer. */
   | 'quote'
   /** The quote just saved: print it or send it. */
@@ -330,6 +333,16 @@ export function SaleSurface({
       />
     );
   }
+  if (shown === 'ktp' && sale.customer !== null) {
+    return (
+      <KtpStep
+        chrome={chrome}
+        customerId={sale.customer.id}
+        onDone={() => setView('checkout')}
+        testID={`${testID}.ktp`}
+      />
+    );
+  }
   if (shown === 'checkout') {
     return (
       <CheckoutStep
@@ -337,6 +350,7 @@ export function SaleSurface({
         sale={sale}
         onBack={toList}
         onPayBon={canTake && sale.customer !== null ? () => setView('payBon') : null}
+        onReadKtp={() => setView('ktp')}
         onPickCustomer={() => {
           setPickFrom('checkout');
           setView('customer');
@@ -1098,6 +1112,7 @@ function CheckoutStep({
   sale,
   onBack,
   onPayBon,
+  onReadKtp,
   onPickCustomer,
   onQuote,
   testID,
@@ -1106,6 +1121,8 @@ function CheckoutStep({
   readonly sale: Sale;
   readonly onBack: () => void;
   readonly onPayBon: (() => void) | null;
+  /** "Baca KTP" for the customer taking a bon. */
+  readonly onReadKtp: () => void;
   readonly onPickCustomer: () => void;
   /** "Simpan penawaran": the cart kept as a quote for its customer instead of sold. */
   readonly onQuote: () => void;
@@ -1338,7 +1355,7 @@ function CheckoutStep({
         onClose={() => setDiscounting(false)}
         testID={`${testID}.discount`}
       />
-      <BonSection sale={sale} onPayBon={onPayBon} testID={`${testID}.bon`} />
+      <BonSection sale={sale} onPayBon={onPayBon} onReadKtp={onReadKtp} testID={`${testID}.bon`} />
       {sale.total !== null && sale.total > sale.bon.applied ? (
         <Section title={tsales('sales.checkout.payment')} testID={`${testID}.payment`}>
           <PaymentLines

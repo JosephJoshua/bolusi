@@ -146,6 +146,11 @@ export interface SyncLoopOptions<DB> {
    */
   readonly onPushed?: (settled: PushSettled) => void;
   /**
+   * Changes a server restored from a backup had lost are waiting to be sent again, with their files
+   * (restored.ts): their sync status changed and the media queue has work.
+   */
+  readonly onRequeued?: () => void;
+  /**
    * Called when the backoff timer starts a retry. Nobody asked for that cycle, so nobody is
    * waiting on it: the caller uses this to hear when it ends, as it does for the cycles it asks for.
    */
@@ -303,6 +308,12 @@ export class SyncLoop<DB> {
     this.cancelBackoff = null;
   }
 
+  /** Nothing after a broken link can be checked: push stops until the device is enrolled again. */
+  private async haltPush(): Promise<void> {
+    this.pushHalted = true;
+    await this.persist({ pushHalted: true });
+  }
+
   private async runCycle(): Promise<void> {
     this.rerun = false;
     this.manualRerun = false;
@@ -324,11 +335,12 @@ export class SyncLoop<DB> {
           onBatchSettled: (settled) => this.notifyPushed(settled),
           transaction: this.options.transaction,
           refoldRefused: this.options.refoldRefused,
+          ...(this.options.refoldReinstated === undefined
+            ? {}
+            : { refoldReinstated: this.options.refoldReinstated }),
           unitOf: this.options.unitOf,
-          onChainBroken: async () => {
-            this.pushHalted = true;
-            await this.persist({ pushHalted: true });
-          },
+          onRequeued: () => this.notifyRequeued(),
+          onChainBroken: () => this.haltPush(),
           ...(this.options.pushBatchSize === undefined
             ? {}
             : { batchSize: this.options.pushBatchSize }),
@@ -374,7 +386,16 @@ export class SyncLoop<DB> {
           ? {}
           : { onBatchCommitted: this.options.onPullBatch }),
         shouldContinue: () => !this.pauseRequested,
+        own: {
+          deviceId: this.options.deviceId,
+          onUnsendable: () => this.haltPush(),
+        },
       });
+      // A restored server lost changes this device had sent: they are pushed right after this cycle.
+      if (pull.requeued) {
+        this.rerun = true;
+        this.notifyRequeued();
+      }
       this.stats = {
         ...this.stats,
         pulled: this.stats.pulled + pull.applied,
@@ -445,8 +466,7 @@ export class SyncLoop<DB> {
       this.bundleRefreshedAt === null ||
       refreshStartedAt - this.bundleRefreshedAt >= BUNDLE_REFRESH_INTERVAL_MS
     ) {
-      // Taken before the request goes: one asked for while it is under way may be about a change its
-      // answer missed (a PIN set a moment ago), so the follow-up cycle refreshes again.
+      // Taken before the refresh starts: a press while it runs asks for another one.
       const wanted = this.bundleWanted;
       this.bundleWanted = false;
       try {
@@ -555,6 +575,14 @@ export class SyncLoop<DB> {
       backoffUntil: null,
     });
     this.emit({ kind: 'sync_disabled', reason, labelKey });
+  }
+
+  private notifyRequeued(): void {
+    try {
+      this.options.onRequeued?.();
+    } catch {
+      // A notification only, as below.
+    }
   }
 
   private notifyPushed(settled: PushSettled): void {
