@@ -1,8 +1,8 @@
 // A sale's receipt (product-scope.md, "POS: selling goods", receipts): the same sale as a thermal
 // receipt and as a WhatsApp message, built from what was recorded, so a reprint is the receipt the
 // customer got.
-import type { PrintHeader, ReceiptDocument } from '@bolusi/core';
-import { formatMoney } from '@bolusi/i18n';
+import { toPrinterAscii, type PrintHeader, type ReceiptDocument } from '@bolusi/core';
+import { formatMoney, formatNumber } from '@bolusi/i18n';
 
 import { RETURN_DAYS } from './constants.js';
 import { tsales } from './i18n.js';
@@ -28,6 +28,8 @@ export interface ReceiptSale {
     readonly name: string;
     readonly qty: number;
     readonly unitPrice: number;
+    /** "Jasa": work, not a piece to take home. */
+    readonly service: boolean;
   }[];
   /** What the customer paid: the lines less the discount, with its rounding. */
   readonly total: number;
@@ -129,7 +131,34 @@ function discountRows(sale: ReceiptSale): { label: string; amount: string }[] {
   ];
 }
 
-export function receiptDocument(sale: ReceiptSale, header: PrintHeader): ReceiptDocument {
+/** "Jumlah barang": how many pieces the customer takes home, to count over the counter. */
+function pieceRows(sale: Pick<ReceiptSale, 'lines'>): { label: string; amount: string }[] {
+  const pieces = sale.lines.reduce((sum, line) => sum + (line.service ? 0 : line.qty), 0);
+  return pieces === 0
+    ? []
+    : [{ label: tsales('sales.receipt.pieces'), amount: formatNumber(pieces) }];
+}
+
+/**
+ * How long goods may come back, always said, then the store's own closing text or a thanks.
+ * `written` is what the medium can carry of a line: one it leaves empty is left out.
+ */
+function closingLines(receiptNote: string | null, written = (line: string) => line): string[] {
+  const own = (receiptNote ?? '')
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => written(line).trim() !== '');
+  return [
+    tsales('sales.receipt.returnPolicy', { days: RETURN_DAYS }),
+    ...(own.length > 0 ? ['', ...own] : [tsales('sales.receipt.thanks')]),
+  ];
+}
+
+export function receiptDocument(
+  sale: ReceiptSale,
+  header: PrintHeader,
+  receiptNote: string | null,
+): ReceiptDocument {
   return {
     jobName: tsales('sales.receipt.jobName', { number: sale.saleNumber }),
     header,
@@ -149,6 +178,7 @@ export function receiptDocument(sale: ReceiptSale, header: PrintHeader): Receipt
       amount: formatMoney(line.qty * line.unitPrice),
     })),
     totals: [
+      ...pieceRows(sale),
       ...discountRows(sale),
       { label: tsales('sales.receipt.total'), amount: formatMoney(sale.total), strong: true },
       ...sale.payments.map((payment) => ({
@@ -157,15 +187,16 @@ export function receiptDocument(sale: ReceiptSale, header: PrintHeader): Receipt
       })),
       ...backRows(sale),
     ],
-    footer: [
-      tsales('sales.receipt.returnPolicy', { days: RETURN_DAYS }),
-      tsales('sales.receipt.thanks'),
-    ],
+    footer: closingLines(receiptNote, toPrinterAscii),
   };
 }
 
 /** The receipt as a WhatsApp message to the customer. */
-export function receiptMessage(sale: ReceiptSale, storeName: string): string {
+export function receiptMessage(
+  sale: ReceiptSale,
+  storeName: string,
+  receiptNote: string | null,
+): string {
   return [
     ...(sale.customerName === null
       ? []
@@ -181,15 +212,14 @@ export function receiptMessage(sale: ReceiptSale, storeName: string): string {
       }),
     ),
     '',
-    ...discountRows(sale).map((row) => `${row.label}: ${row.amount}`),
+    ...[...pieceRows(sale), ...discountRows(sale)].map((row) => `${row.label}: ${row.amount}`),
     `${tsales('sales.receipt.total')}: ${formatMoney(sale.total)}`,
     ...sale.payments.map(
       (payment) => `${payment.method}: ${formatMoney(payment.tendered ?? payment.amount)}`,
     ),
     ...backRows(sale).map((row) => `${row.label}: ${row.amount}`),
     '',
-    tsales('sales.receipt.returnPolicy', { days: RETURN_DAYS }),
-    tsales('sales.receipt.thanks'),
+    ...closingLines(receiptNote),
   ].join('\n');
 }
 

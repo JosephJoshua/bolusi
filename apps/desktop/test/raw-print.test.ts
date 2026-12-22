@@ -84,13 +84,14 @@ describe('device settings file', () => {
       labelPrinter: null,
       receiptPrinter: null,
       receiptWidth: 80,
+      opensDrawer: false,
       camera: null,
       microphone: null,
     });
     await Promise.all([
       settings.update({ printer: 'EPSON LX-310' }),
       settings.update({ labelPrinter: 'Xprinter XP-365B' }),
-      settings.update({ receiptPrinter: 'Xprinter XP-Q80A', receiptWidth: 58 }),
+      settings.update({ receiptPrinter: 'Xprinter XP-Q80A', receiptWidth: 58, opensDrawer: true }),
       settings.update({ paper: { preset: 'a4', widthMm: 210, heightMm: 297 } }),
       settings.update({ camera: { deviceId: 'cam-2', label: 'Logitech C270' } }),
     ]);
@@ -100,6 +101,7 @@ describe('device settings file', () => {
       labelPrinter: 'Xprinter XP-365B',
       receiptPrinter: 'Xprinter XP-Q80A',
       receiptWidth: 58,
+      opensDrawer: true,
       camera: { deviceId: 'cam-2', label: 'Logitech C270' },
       microphone: null,
     });
@@ -113,6 +115,7 @@ describe('device settings file', () => {
       labelPrinter: null,
       receiptPrinter: null,
       receiptWidth: 80,
+      opensDrawer: false,
       camera: null,
       microphone: null,
     });
@@ -126,6 +129,7 @@ describe('device settings file', () => {
       labelPrinter: null,
       receiptPrinter: null,
       receiptWidth: 80,
+      opensDrawer: false,
       camera: null,
       microphone: null,
     });

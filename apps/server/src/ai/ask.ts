@@ -3,6 +3,7 @@
 // then it words the answer from what came back. It never sees SQL, a customer's name, or what the
 // person may not read, and it changes nothing: work it is asked for is filled in for the person.
 import {
+  AI_DRAFT_MAX_REPLACED,
   AI_FOLLOW_UPS_MAX,
   ASK_SOURCE_MARK,
   AskSource,
@@ -54,13 +55,16 @@ export interface AskTurn {
   /** Null when nothing answered it, or the person may no longer read it. */
   readonly answer: string | null;
   readonly trace: AskTrace | null;
+  /** The answer it was kept as, and the work it filled in. */
+  readonly turnId: string;
+  readonly drafts: readonly AiDraft[];
 }
 
 /** What each kind of filled-in work says over it, by where it is saved. */
 const DRAFT_ANSWER: Readonly<Record<AiDraft['kind'], string>> = {
-  'money.cost': 'Sudah saya siapkan. Periksa, lalu simpan di Kas.',
-  'purchasing.order': 'Sudah saya siapkan. Periksa jumlahnya, lalu tekan Pesan.',
-  'repair.message': 'Sudah saya tulis. Periksa, lalu kirim lewat WhatsApp.',
+  'money.cost': 'Sudah saya siapkan. Periksa dahulu isinya.',
+  'purchasing.order': 'Sudah saya siapkan. Periksa dahulu jumlahnya.',
+  'repair.message': 'Sudah saya tulis. Periksa dahulu pesannya.',
 };
 
 const list = (rows: readonly { readonly id: string; readonly name: string }[]): string =>
@@ -303,6 +307,29 @@ export interface AskHooks {
   readonly now: () => number;
 }
 
+/**
+ * The draft with the store it is for and, when it corrects an earlier one, every answer it stands
+ * in for: a correction of a correction still knows the first.
+ */
+function placedDraft(
+  draft: AiDraft,
+  corrects: boolean,
+  { history, person }: { readonly history: readonly AskTurn[]; readonly person: AskPerson },
+): AiDraft {
+  if (draft.kind === 'repair.message') return draft;
+  const store = person.stores.find((one) => one.id === person.storeId);
+  const placed = store === undefined ? draft : { ...draft, store: { ...store } };
+  if (!corrects) return placed;
+  for (const turn of [...history].reverse()) {
+    for (const earlier of turn.drafts) {
+      if (earlier.kind !== draft.kind) continue;
+      const replaces = [turn.turnId, ...(earlier.replaces ?? [])].slice(0, AI_DRAFT_MAX_REPLACED);
+      return { ...placed, replaces };
+    }
+  }
+  return placed;
+}
+
 /** Answers one question of a conversation. */
 export async function answerQuestion(
   asked: {
@@ -393,8 +420,9 @@ export async function answerQuestion(
     rounds.push(calls.map(({ name, args }, i) => ({ name, args, result: outcomes[i]!.result })));
     given.push(...results.map((one) => JSON.stringify(one.result)));
 
-    const draft = outcomes.find((one) => one.draft !== undefined)?.draft;
-    if (draft !== undefined) {
+    const filled = outcomes.find((one) => one.draft !== undefined);
+    if (filled?.draft !== undefined) {
+      const draft = placedDraft(filled.draft, filled.corrects === true, asked);
       return done({ answer: DRAFT_ANSWER[draft.kind], followUps: [] }, [draft]);
     }
     const back = outcomes.find((one) => one.ask !== undefined)?.ask;

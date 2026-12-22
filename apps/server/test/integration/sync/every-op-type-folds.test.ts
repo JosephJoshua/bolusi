@@ -12,7 +12,7 @@
 import { type DB, type ForTenant, type TenantDb } from '@bolusi/db-server';
 import { createTestDatabase } from '@bolusi/db-server/testing';
 import { shopBarcode } from '@bolusi/modules/inventory';
-import { formatTicketNumber, statusCodeFor } from '@bolusi/modules/repair';
+import { bookingCodeFor, formatTicketNumber, statusCodeFor } from '@bolusi/modules/repair';
 import { orderCodeFor } from '@bolusi/modules/sales';
 import { ChainBuilder, makeWorld, type ChainWorld, type OpSpec } from '@bolusi/test-support';
 import { findUnits } from '@bolusi/core';
@@ -52,14 +52,25 @@ function orderLink(world: ChainWorld, customerId: string): { code: string; nonce
 
 /**
  * Built by the server itself (conflict detection; whose goods a Titip jual movement was; a reseller's order and "Setuju" from their link,
- * routes/public-order.ts, folded in public-order.test.ts); a device that pushes it is refused.
+ * routes/public-order.ts, folded in public-order.test.ts; a customer's ask for a booking,
+ * routes/public-booking.ts); a device that pushes it is refused.
  */
 const SERVER_WRITTEN = new Set([
   'platform.conflict_detected',
   'sales.quote_ordered',
   'sales.quote_agreed',
   'inventory.stock_owned',
+  'repair.booking_requested',
 ]);
+
+/** The store's answers to an ask only the server writes: folded in public-booking.test.ts. */
+const ANSWERS_SERVER_WRITTEN = ['repair.booking_proposed', 'repair.booking_confirmed'];
+
+/** The store's booking page as a phone makes it. */
+function bookingPage(world: ChainWorld): { code: string; nonce: string } {
+  const nonce = '89abcdef01234567'.repeat(2);
+  return { code: bookingCodeFor(world, nonce, (data) => serverCryptoPort.sha256(data)), nonce };
+}
 
 let db: Kysely<DB>;
 let appForTenant: ForTenant;
@@ -1254,6 +1265,7 @@ function journey(world: ChainWorld): OpSpec[] {
       type: 'repair.store_print_settings_changed',
       entityType: 'repair_store_print_settings',
       entityId: world.storeId,
+      schemaVersion: 2,
       payload: {
         name: 'Bolusi Cell Sorong',
         address: 'Jl. Basuki Rahmat No. 12',
@@ -1262,6 +1274,7 @@ function journey(world: ChainWorld): OpSpec[] {
         logoOnDotMatrix: false,
         intakeTerms: 'Bawa nota ini saat ambil HP.',
         handoverTerms: null,
+        receiptNote: 'Follow IG @bolusicell.',
       },
     },
     {
@@ -1423,6 +1436,12 @@ function journey(world: ChainWorld): OpSpec[] {
     onBooking(0xb01, 'repair.booking_arrived', { ticketId: ticket }),
     onBooking(0xb02, 'repair.booking_made', booking),
     onBooking(0xb02, 'repair.booking_cancelled'),
+    {
+      type: 'repair.booking_link_set',
+      entityType: 'repair_booking_link',
+      entityId: world.storeId,
+      payload: bookingPage(world),
+    },
     onTicket('repair.work_photos_added', { stage: 'after', photos: [photo(8)] }),
     { ...onTicket('repair.marked_repaired', { note: '' }), schemaVersion: 2 },
     onTicket('repair.pickup_reminded', {}),
@@ -2295,6 +2314,18 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId: customer,
       payload: orderLink(world, customer),
     },
+    // A cart emptied before it was paid, one of its items without a price.
+    {
+      type: 'sales.cart_emptied',
+      entityType: 'sales_emptied_cart',
+      entityId: id(0x9ee),
+      payload: {
+        lines: [
+          { itemId: id(0x9ef), name: 'LCD Oppo A3s', qty: 2, unitPrice: 250_000 },
+          { itemId: id(0x9f0), name: 'Tempered glass', qty: 1, unitPrice: null },
+        ],
+      },
+    },
     // "Mulai pakai Bolusi": the owner copies a bon from the paper book, cancels it as entered on
     // the wrong customer, and enters the customer's old Titipan, then cancels that too.
     {
@@ -2680,7 +2711,7 @@ test('the journey covers every op type a device can push, across every registere
   const sampled = new Set(['auth.device_enrolled', ...journey(world).map((spec) => spec.type)]);
 
   expect(pushable.length).toBeGreaterThan(20);
-  expect([...sampled].sort()).toEqual(pushable);
+  expect([...sampled, ...ANSWERS_SERVER_WRITTEN].sort()).toEqual(pushable);
   for (const type of SERVER_WRITTEN) expect(declared).toContain(type);
 });
 

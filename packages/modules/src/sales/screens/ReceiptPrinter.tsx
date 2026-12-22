@@ -13,6 +13,7 @@ import {
   Rows,
   SegmentedControl,
   space,
+  SwitchRow,
   Text,
   TextButton,
   type,
@@ -109,6 +110,15 @@ export function ReceiptPrinterScreen({
               />
             )}
           </View>
+          {settings.opensDrawer === null ? null : (
+            <SwitchRow
+              label={tsales('sales.receipt.drawer')}
+              caption={tsales('sales.receipt.drawerHint')}
+              value={settings.opensDrawer}
+              onValueChange={settings.setOpensDrawer}
+              testID={`${testID}.drawer`}
+            />
+          )}
           <InlineAction
             action={
               <Button

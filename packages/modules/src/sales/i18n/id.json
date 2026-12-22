@@ -25,7 +25,8 @@
     "quoteAgreed": "Penawaran disetujui pelanggan",
     "orderLinkSet": "Link pesanan diubah",
     "customerKtpRecorded": "KTP pelanggan disimpan",
-    "customerKtpMarked": "KTP pelanggan tersimpan"
+    "customerKtpMarked": "KTP pelanggan tersimpan",
+    "cartEmptied": "Keranjang dikosongkan"
   },
   "refusal": {
     "otherBusiness": "Daftar ini milik usaha lain.",
@@ -131,7 +132,7 @@
     "confirm": "Keluar",
     "keep": "Tetap di sini",
     "saleTitle": "Kosongkan keranjang?",
-    "saleMessage": "Semua barang dan pembayaran yang sudah diisi akan dihapus.",
+    "saleMessage": "Semua barang dan pembayaran yang sudah diisi akan dihapus. Keranjang ini tetap tercatat di laporan.",
     "saleConfirm": "Kosongkan",
     "saleKeep": "Jangan"
   },
@@ -390,6 +391,10 @@
     "width": "Lebar kertas",
     "width58": "58 mm",
     "width80": "80 mm",
+    "pieces": "Jumlah barang",
+    "drawer": "Buka laci kas saat dibayar tunai",
+    "drawerHint": "Untuk laci kas yang terhubung ke printer struk ini.",
+    "drawerJob": "Buka laci kas",
     "printerHint": "Struk penjualan dicetak di printer termal ini.",
     "failed": "Struk tidak tercetak. Coba lagi.",
     "printerGone": "{name} sudah tidak terpasang di komputer ini. Pilih printer struk lain.",

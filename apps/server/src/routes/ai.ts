@@ -819,7 +819,13 @@ export function createAiRouter(deps: ServerDeps) {
               today,
               now,
             });
-            const conversation = await readConversation(db, scope.userId, id, scope.readable);
+            const conversation = await readConversation(
+              db,
+              scope.userId,
+              id,
+              scope.readable,
+              requireDevice(c).storeId,
+            );
             if (conversation === null) throw new ApiError('NOT_FOUND');
             return c.json(conversation);
           }),
@@ -1057,7 +1063,13 @@ export function createAiRouter(deps: ServerDeps) {
             const scope = await askingScope(c, db);
             const id = c.req.param('id');
             if (!UUID.test(id)) throw new ApiError('NOT_FOUND');
-            const conversation = await readConversation(db, scope.userId, id, scope.readable);
+            const conversation = await readConversation(
+              db,
+              scope.userId,
+              id,
+              scope.readable,
+              requireDevice(c).storeId,
+            );
             if (conversation === null) throw new ApiError('NOT_FOUND');
             return c.json(conversation);
           }),

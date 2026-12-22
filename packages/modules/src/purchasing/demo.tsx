@@ -973,7 +973,11 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       return Promise.resolve({ supplierId: supplier.id });
     },
     draftOrder: async (input, from) => {
-      const id = newId('po');
+      const asked = input['orderId'];
+      if (typeof asked === 'string' && orders.some((one) => one.id === asked)) {
+        throw invalid('orderId', 'already exists');
+      }
+      const id = typeof asked === 'string' ? asked : newId('po');
       const order: DemoOrder = {
         id,
         orderNumber: nextNumber(),

@@ -19,6 +19,12 @@ const zCartLine = z
   })
   .strict();
 
+const zTakenOffLine = zCartLine
+  .omit({ onHand: true })
+  .extend({ unitPrice: z.number().int().nullable() })
+  .strict();
+export type TakenOffLine = z.infer<typeof zTakenOffLine>;
+
 const zCart = z
   .object({
     /** The cart's own key on this device. */
@@ -67,6 +73,10 @@ const zCart = z
     quoteId: z.string().min(1).max(64).nullable().default(null),
     /** Its total when it was set aside, so the list tells carts apart; null while prices load. */
     total: z.number().int().nullable().default(null),
+    /** When its first item was rung up; null for a cart kept by an earlier build. */
+    rungAt: z.number().int().nullable().default(null),
+    /** Taken off it since then, whole or in part, as they were: its record names them if emptied. */
+    removed: z.array(zTakenOffLine).max(MAX_SALE_LINES).default([]),
     /** When it was set aside; null for the cart being rung up. */
     heldAt: z.number().int().nullable(),
   })
@@ -80,6 +90,28 @@ const zSalesDraft = z
 export interface SalesDraft {
   readonly current: CartDraft | null;
   readonly held: readonly CartDraft[];
+}
+
+/**
+ * How soon after its first item a cart emptied by taking its items off is a slip of the finger,
+ * which nobody needs on record.
+ */
+export const EMPTIED_AFTER_MS = 10_000;
+
+/**
+ * Everything an emptied cart held: its last lines, then those taken off before, each item once at
+ * the most it had, so cutting a quantity before wiping the cart hides nothing.
+ */
+export function heldLines(
+  last: readonly TakenOffLine[],
+  before: readonly TakenOffLine[],
+): TakenOffLine[] {
+  const most = new Map<string, TakenOffLine>();
+  for (const line of [...last, ...before]) {
+    const known = most.get(line.itemId);
+    if (known === undefined || known.qty < line.qty) most.set(line.itemId, line);
+  }
+  return [...most.values()].slice(0, MAX_SALE_LINES);
 }
 
 function parseCart(value: unknown): CartDraft | null {

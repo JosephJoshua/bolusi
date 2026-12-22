@@ -17,18 +17,21 @@ export interface RateLimitDecision {
   readonly retryAfterSeconds: number;
 }
 
+const MINUTE_MS = 60_000;
+
 /**
- * A rate-limit store. `consume` attempts to take one token from the bucket named by `key`
- * whose burst capacity is `capacityPerMinute`, at wall-clock `nowMs`.
+ * A rate-limit store. `consume` attempts to take one token from the bucket named by `key`, which
+ * holds `capacity` tokens and refills in `windowMs` (a minute by default), at wall-clock `nowMs`.
  */
 export interface RateLimitStore {
-  consume(key: string, capacityPerMinute: number, nowMs: number): RateLimitDecision;
+  consume(key: string, capacity: number, nowMs: number, windowMs?: number): RateLimitDecision;
 }
 
 interface Bucket {
   tokens: number;
   updatedAt: number;
   capacity: number;
+  windowMs: number;
 }
 
 /** How often (by the caller's clock) a `consume` sweeps out buckets that have fully refilled. */
@@ -38,13 +41,13 @@ const MAX_BUCKETS = 100_000;
 
 /** True when `bucket` has refilled to capacity by `nowMs`, so it says nothing a new one would not. */
 function isFull(bucket: Bucket, nowMs: number): boolean {
-  const refillPerMs = bucket.capacity / 60_000;
+  const refillPerMs = bucket.capacity / bucket.windowMs;
   return bucket.tokens + Math.max(0, nowMs - bucket.updatedAt) * refillPerMs >= bucket.capacity;
 }
 
 /** True when `bucket` has not refilled one token by `nowMs`: its key is being refused. */
 function isDrained(bucket: Bucket, nowMs: number): boolean {
-  const refillPerMs = bucket.capacity / 60_000;
+  const refillPerMs = bucket.capacity / bucket.windowMs;
   return bucket.tokens + Math.max(0, nowMs - bucket.updatedAt) * refillPerMs < 1;
 }
 
@@ -71,33 +74,34 @@ export class InMemoryRateLimitStore implements RateLimitStore {
     return this.#buckets.size;
   }
 
-  consume(key: string, capacityPerMinute: number, nowMs: number): RateLimitDecision {
+  consume(key: string, capacity: number, nowMs: number, windowMs = MINUTE_MS): RateLimitDecision {
     this.#sweep(nowMs);
-    const refillPerMs = capacityPerMinute / 60_000;
+    const refillPerMs = capacity / windowMs;
     const existing = this.#buckets.get(key);
     // Full of drained buckets: refuse a new key rather than lift another key's limit.
     if (existing === undefined && !this.#makeRoom(nowMs)) {
       return { allowed: false, retryAfterSeconds: SWEEP_INTERVAL_MS / 1000 };
     }
     const bucket = existing ?? {
-      tokens: capacityPerMinute,
+      tokens: capacity,
       updatedAt: nowMs,
-      capacity: capacityPerMinute,
+      capacity,
+      windowMs,
     };
 
     // Continuous refill since last touch, capped at burst capacity.
     const refilled = Math.min(
-      capacityPerMinute,
+      capacity,
       bucket.tokens + Math.max(0, nowMs - bucket.updatedAt) * refillPerMs,
     );
 
     if (refilled >= 1) {
-      this.#put(key, { tokens: refilled - 1, updatedAt: nowMs, capacity: capacityPerMinute });
+      this.#put(key, { tokens: refilled - 1, updatedAt: nowMs, capacity, windowMs });
       return { allowed: true, retryAfterSeconds: 0 };
     }
 
     // Not enough for one token: time to accrue the shortfall.
-    this.#put(key, { tokens: refilled, updatedAt: nowMs, capacity: capacityPerMinute });
+    this.#put(key, { tokens: refilled, updatedAt: nowMs, capacity, windowMs });
     const retryAfterSeconds = Math.max(1, Math.ceil((1 - refilled) / refillPerMs / 1000));
     return { allowed: false, retryAfterSeconds };
   }

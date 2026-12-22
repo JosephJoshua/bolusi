@@ -665,6 +665,11 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`reports-records-${size}`);
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('desktop.reports.records')).toHaveCount(0);
+    await page.getByTestId('desktop.reports.open.staff.s1.emptiedCarts').click();
+    await expect(page.getByTestId('desktop.reports.records')).toContainText('LCD Oppo A3s');
+    await check(`reports-emptied-carts-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('desktop.reports.records')).toHaveCount(0);
     // Laba rugi: each line beside the period before, the profit under them; a line opens its records.
     await page.getByRole('tab', { name: 'Untung rugi' }).click();
     await page.getByTestId('desktop.reports.table.profit').waitFor();
@@ -689,6 +694,48 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByRole('tab', { name: 'Stok' }).click();
     await page.getByTestId('desktop.reports.table.slowItems').waitFor();
     await check(`reports-stock-${size}`);
+    // Kartu stok: one store's parts over any days picked, searched, and a figure's own records.
+    const card = page.getByTestId('desktop.reports.table.stockCard');
+    await expect(card).toContainText('Pilih satu toko');
+    await page.getByTestId('desktop.reports.store').getByText('Toko Abepura').click();
+    await expect(card).toContainText('20 dari 64');
+    await page.getByTestId('desktop.reports.month').click();
+    await page.getByRole('menuitem', { name: 'Pilih tanggal' }).click();
+    const daysDialog = page.getByTestId('desktop.reports.days');
+    await daysDialog.waitFor();
+    await daysDialog.getByTestId('desktop.reports.days.from').click();
+    await check(`reports-days-${size}`);
+    // Last month, so both days are past on any day this runs.
+    await daysDialog.getByTestId('desktop.reports.days.from.month.previous').click();
+    await daysDialog.locator('[role="grid"] button').filter({ hasText: /^3$/ }).first().click();
+    await daysDialog.getByTestId('desktop.reports.days.to').click();
+    await daysDialog.getByTestId('desktop.reports.days.to.month.previous').click();
+    await daysDialog.locator('[role="grid"] button').filter({ hasText: /^10$/ }).first().click();
+    await check(`reports-days-picked-${size}`);
+    await daysDialog.getByTestId('desktop.reports.days.show').click();
+    await expect(daysDialog).toHaveCount(0);
+    await expect(page.getByTestId('desktop.reports.range')).toContainText(/^3\u2060–\u206010\s/);
+    await card.getByText('Speaker Samsung A15').scrollIntoViewIfNeeded();
+    await expect(card.locator('thead')).toBeInViewport();
+    await check(`reports-stock-card-${size}`);
+    await card.getByTestId('desktop.reports.table.stockCard.more').click();
+    await expect(card).not.toContainText('dari 64');
+    await card.getByTestId('desktop.reports.table.stockCard.search').fill('lcd samsung');
+    await expect(card).toContainText('LCD Samsung A55 OLED');
+    await expect(card).not.toContainText('Kabel data');
+    await check(`reports-stock-card-search-${size}`);
+    await page.getByTestId('desktop.reports.open.stockCard.c1.wentOut').click();
+    await expect(page.getByTestId('desktop.reports.records')).toContainText('Terjual');
+    await check(`reports-stock-card-records-${size}`);
+    await page.keyboard.press('Escape');
+    await page.getByTestId('desktop.reports.store').getByText('Semua toko').click();
+    // The search over the parts leaves with them: the stores' total is there.
+    await expect(card).toContainText('Pilih satu toko');
+    await expect(card.locator('tfoot')).toContainText('Total');
+    await page
+      .getByTestId('desktop.reports.period')
+      .getByText('Bulan ini', { exact: true })
+      .click();
     await page.getByRole('tab', { name: 'Posisi uang' }).click();
     await page.getByTestId('desktop.reports.table.suppliers').waitFor();
     await check(`reports-money-${size}`);
@@ -1670,20 +1717,35 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`assistant-delete-${size}`);
     await page.getByRole('button', { name: 'Hapus', exact: true }).last().click();
     await expect(page.getByTestId('desktop.assistant.examples')).toBeVisible();
-    // A store cost asked for is drafted; it opens filled on Kas, saved only from there.
+    // A store cost asked for is drafted, and changed, photographed and saved on its card.
     await field.locator('textarea').or(field).first().fill('Catat biaya token listrik 350 ribu');
     await page.getByTestId('desktop.assistant.composer.send').click();
     await expect(page.getByTestId('desktop.assistant.draft')).toContainText('Rp\u00a0350.000');
     await check(`assistant-draft-${size}`);
-    await page.getByTestId('desktop.assistant.draftOpen').click();
-    const amount = page.getByTestId('money.desk.move.amount');
+    await page.getByTestId('money.desk.draft.edit').click();
+    const amount = page.getByTestId('money.desk.draft.amount');
     await expect(amount.locator('input').or(amount).first()).toHaveValue('350.000');
-    await check(`assistant-draft-kas-${size}`);
-    await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Keluar', exact: true }).last().click();
+    await check(`assistant-draft-edit-${size}`);
+    // The one button is the next step: the receipt's photo, then saving.
+    await page.getByTestId('money.desk.draft.primary').click();
+    await page.getByTestId('desktop.camera.shoot').click();
+    await page.getByTestId('desktop.camera.use').click();
+    await expect(page.getByTestId('money.desk.draft.receipt').locator('img')).toBeVisible();
+    await check(`assistant-draft-photo-${size}`);
+    await page.getByTestId('money.desk.draft.primary').click();
+    await expect(page.getByTestId('money.desk.draft.outcome')).toContainText('Tersimpan');
+    await check(`assistant-draft-saved-${size}`);
+    // Corrected after it was saved: the new amount waits until the first is cancelled in Kas.
+    await field.locator('textarea').or(field).first().fill('Jadi 400 ribu');
+    await page.getByTestId('desktop.assistant.composer.send').click();
+    await expect(page.getByTestId('desktop.assistant.draft')).toHaveCount(2);
+    await expect(page.getByTestId('desktop.assistant.draft').last()).toContainText(
+      'sudah ada di Kas',
+    );
+    await check(`assistant-draft-earlier-${size}`);
     await openPlace(page, 'Beranda');
     await page.getByTestId('nav.beranda').click();
-    // A supplier order asked for is drafted, and opens filled on Belanja to check and place.
+    // A supplier order asked for is drafted, and changed and placed on its card.
     // Tanya AI opens on a fresh conversation.
     await page.getByTestId('desktop.beranda.ask').click();
     const orderField = page.getByTestId('desktop.assistant.composer.field');
@@ -1695,11 +1757,13 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('desktop.assistant.composer.send').click();
     await expect(page.getByTestId('desktop.assistant.draft')).toContainText('Tidak ikut dipesan');
     await check(`assistant-draft-order-${size}`);
-    await page.getByTestId('desktop.assistant.draftOpen').click();
-    await expect(page.getByText('Sumber Jaya Sparepart').first()).toBeVisible();
-    await check(`assistant-draft-belanja-${size}`);
-    // Placed from the filled form, the order says Tanya AI drafted it.
-    await page.getByRole('button', { name: 'Pesan', exact: true }).last().click();
+    await page.getByTestId('purchasing.desk.draft.edit').click();
+    await check(`assistant-draft-order-edit-${size}`);
+    await page.getByTestId('purchasing.desk.draft.primary').click();
+    await expect(page.getByTestId('purchasing.desk.draft.outcome')).toContainText('Tercatat');
+    await check(`assistant-draft-order-saved-${size}`);
+    // The order it became says Tanya AI drafted it.
+    await page.getByTestId('purchasing.desk.draft.open').click();
     await expect(page.getByText('Diisi Tanya AI').first()).toBeVisible();
     await check(`assistant-draft-order-placed-${size}`);
     await page.keyboard.press('Escape');
@@ -1716,7 +1780,9 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
         return Promise.resolve();
       };
     });
+    // Opened again, Tanya AI goes on in that conversation, and its card says what was done with it.
     await page.getByTestId('desktop.beranda.ask').click();
+    await expect(page.getByTestId('purchasing.desk.draft.outcome')).toContainText('Tercatat');
     const messageField = page.getByTestId('desktop.assistant.composer.field');
     await messageField
       .locator('textarea')
@@ -1724,9 +1790,9 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
       .first()
       .fill('Kabari pelanggan servisan 12, LCD masih dikirim supplier');
     await page.getByTestId('desktop.assistant.composer.send').click();
-    await expect(page.getByTestId('desktop.assistant.draft')).toContainText('Yohanis Wenda');
+    await expect(page.getByTestId('desktop.assistant.draft').last()).toContainText('Yohanis Wenda');
     await check(`assistant-draft-message-${size}`);
-    await page.getByTestId('desktop.assistant.draftOpen').click();
+    await page.getByTestId('repair.desk.messageDraft.primary').click();
     await expect
       .poll(() => app.evaluate(() => (globalThis as { opened?: string[] }).opened ?? []))
       .toEqual([expect.stringMatching(/^https:\/\/wa\.me\/6281244556677\?text=Halo%20Yohanis/)]);

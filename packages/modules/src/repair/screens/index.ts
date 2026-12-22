@@ -6,7 +6,7 @@ export { PracticeBar } from './PracticeBar.js';
 export type { PracticeStart } from '../practice.js';
 export type { StartJob } from '../start.js';
 export { BookingsSurface, type BookingsSurfaceProps } from './Bookings.js';
-export { useBookingsToday } from '../bookings-view.js';
+export { bookingsCount, useBookingsToday } from '../bookings-view.js';
 export { AssignManyStep } from './TicketSteps.js';
 export { PricesSurface, type PricesSurfaceProps } from './PricesSurface.js';
 export { TicketDetail, type TicketDetailProps } from './TicketDetail.js';
@@ -46,7 +46,7 @@ export {
   type SlipOutput,
 } from '../runtime.js';
 // A message drafted in Tanya AI, opened to the servisan's customer.
-export { customerNoteUrl } from '../customer-reminder.js';
+export { MessageDraftCard } from './MessageDraftCard.js';
 export { whatsAppAppUrl, whatsAppUrl } from '../../shared/whatsapp.js';
 export { registerRepairCatalog, tn, type RepairKey } from '../i18n.js';
 export { AttentionList, type AttentionListProps } from './AttentionList.js';

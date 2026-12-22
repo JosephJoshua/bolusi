@@ -1,7 +1,8 @@
 // "Janji" on the counter PC: the customers who will come, in the shared table, the next one first.
-// A row takes the customer in on their day, or opens the WhatsApp message a booking is due; one
-// picked opens beside the table, to change, remind or cancel. "Janji baru" asks when, who and which
-// phone in one dialog. The rules live in `bookings-view`; this only draws them.
+// A row takes the customer in on their day, answers one who asked on the store's page, or opens the
+// WhatsApp message a booking is due; one picked opens beside the table, to answer, change, remind or
+// cancel. "Janji baru" asks when, who and which phone in one dialog; "Link janji" is the page
+// customers ask on. The rules live in `bookings-view`; this only draws them.
 import { formatPhone, formatTime, t } from '@bolusi/i18n';
 import {
   Button,
@@ -16,6 +17,7 @@ import {
   Menu,
   OverflowText,
   PageHeader,
+  QrCode,
   SearchField,
   Segmented,
   StatePanel,
@@ -25,10 +27,13 @@ import {
   CalendarClock,
   CalendarPlus,
   Check,
+  Clock,
+  Copy,
   Ellipsis,
   LogIn,
   MessageCircle,
   Pencil,
+  Share2,
   TriangleAlert,
   Wrench,
   X,
@@ -39,11 +44,10 @@ import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { DayField } from '../../screen-kit/desktop/day-field.js';
 import { openLink } from '../../screen-kit/desktop/open-link.js';
 import { TableFrame } from '../../screen-kit/desktop/table.js';
-import { useToastScope } from '../../screen-kit/index.js';
+import { useDoneNote, useToastScope } from '../../screen-kit/index.js';
 import { useShopSynonyms } from '../../screen-kit/shop-words.js';
 import { changeView, tableView, useTableView, viewRows } from '../../screen-kit/table-view.js';
 import {
-  BOOKING_FILTERS,
   BOOKING_ROWS,
   bookingDayLabel,
   bookingFilterLabel,
@@ -53,15 +57,19 @@ import {
   bookingStepLabel,
   bookingTime,
   bookingTimeInText,
+  bookingWaitsReply,
   useBookingForm,
   useBookingView,
   useBookings,
+  useProposeTime,
   type BookingFilter,
   type BookingFlag,
   type BookingHour,
   type BookingMove,
+  type BookingTimePick,
   type ListedBooking,
 } from '../bookings-view.js';
+import { bookingLinkShown, useBookingLinkForm } from '../booking-link-form.js';
 import { INTAKE_PROBLEM_KEY, type IntakeDraft, type IntakeProblem } from '../flows.js';
 import { tn } from '../i18n.js';
 import { ConditionFields, CustomerFields, DeviceFields } from './Intake.js';
@@ -82,7 +90,7 @@ export interface BookingsPageProps {
 
 /** The order a filter opens in: the next to come first, or the latest first once past. */
 const sortOf = (filter: BookingFilter) =>
-  ({ column: 'time', descending: filter !== 'upcoming' }) as const;
+  ({ column: 'time', descending: filter === 'missed' || filter === 'done' }) as const;
 
 export function BookingsPage({
   trail,
@@ -94,6 +102,8 @@ export function BookingsPage({
   const { filter, canBook } = bookings;
   const [selected, setSelected] = useState<string | null>(null);
   const [form, setForm] = useState<{ readonly booking: ListedBooking | null } | null>(null);
+  const [proposing, setProposing] = useState<ListedBooking | null>(null);
+  const [linkOpen, setLinkOpen] = useState(false);
   useToastScope(selected);
   const [view, setView] = useTableView('repair.bookings', () => tableView({}), {
     sortable: SORTABLE,
@@ -103,6 +113,8 @@ export function BookingsPage({
   const shown = viewRows(bookings.inFilter, sorted, BOOKING_ROWS, synonyms);
   const act = (row: ListedBooking): void => {
     if (row.next === 'arrive') onArrive?.(bookings.intake(row));
+    else if (row.next === 'propose') setProposing(row);
+    else if (row.next === 'confirm') void bookings.confirm(row, openLink);
     else void bookings.remind(row, openLink);
   };
   const columns: ColumnDef<ListedBooking, unknown>[] = [
@@ -167,7 +179,7 @@ export function BookingsPage({
               (original.next === 'arrive' && onArrive === undefined) ? null : (
                 <Button
                   size="sm"
-                  icon={original.next === 'arrive' ? LogIn : MessageCircle}
+                  icon={MOVE_ICON[original.next]}
                   label={bookingStepLabel(original)}
                   aria-label={`${bookingStepLabel(original)}: ${original.customerName}`}
                   disabled={bookings.runner.busy}
@@ -192,14 +204,22 @@ export function BookingsPage({
           trailLabel={t('core.nav.trail')}
           actions={
             canBook ? (
-              <Button
-                label={tn('repair.booking.new')}
-                icon={CalendarPlus}
-                // One filled button on screen: with a booking open, its own next step leads.
-                variant={selected === null ? 'primary' : 'secondary'}
-                onClick={() => setForm({ booking: null })}
-                data-testid={`${testId}.new`}
-              />
+              <>
+                <Button
+                  label={tn('repair.booking.link.title')}
+                  icon={Share2}
+                  onClick={() => setLinkOpen(true)}
+                  data-testid={`${testId}.openLink`}
+                />
+                <Button
+                  label={tn('repair.booking.new')}
+                  icon={CalendarPlus}
+                  // One filled button on screen: with a booking open, its own next step leads.
+                  variant={selected === null ? 'primary' : 'secondary'}
+                  onClick={() => setForm({ booking: null })}
+                  data-testid={`${testId}.new`}
+                />
+              </>
             ) : undefined
           }
         >
@@ -228,7 +248,7 @@ export function BookingsPage({
           lead={
             <Tabs
               label={tn('repair.booking.title')}
-              items={BOOKING_FILTERS.map((value) => ({
+              items={bookings.filters.map((value) => ({
                 value,
                 label: bookingFilterLabel(value),
                 count: value === 'done' ? undefined : bookings.counts[value],
@@ -287,8 +307,13 @@ export function BookingsPage({
           onArrive={onArrive}
           onOpenTicket={onOpenTicket}
           onChange={(booking) => setForm({ booking })}
+          onPropose={setProposing}
           onClose={() => setSelected(null)}
         />
+      )}
+      {linkOpen ? <BookingLinkDialog onClose={() => setLinkOpen(false)} /> : null}
+      {proposing === null ? null : (
+        <ProposeDialog booking={proposing} now={now} onClose={() => setProposing(null)} />
       )}
       {form === null ? null : (
         <BookingFormDialog
@@ -308,14 +333,17 @@ export function BookingsPage({
 }
 
 const MOVE_ICON = {
+  confirm: Check,
+  propose: CalendarClock,
   arrive: LogIn,
   remind: MessageCircle,
   rebook: CalendarPlus,
   change: Pencil,
   ticket: Wrench,
+  resend: MessageCircle,
 } as const;
 
-const FLAG_ICON = { check: Check, close: X, warning: TriangleAlert } as const;
+const FLAG_ICON = { clock: Clock, check: Check, close: X, warning: TriangleAlert } as const;
 
 function Flag({ flag }: { readonly flag: BookingFlag | null }): React.JSX.Element | null {
   return flag === null ? null : (
@@ -330,6 +358,7 @@ function BookingPane({
   onArrive,
   onOpenTicket,
   onChange,
+  onPropose,
   onClose,
 }: {
   readonly bookingId: string;
@@ -337,6 +366,7 @@ function BookingPane({
   readonly onArrive: ((draft: IntakeDraft) => void) | undefined;
   readonly onOpenTicket: (ticketId: string) => void;
   readonly onChange: (booking: ListedBooking) => void;
+  readonly onPropose: (booking: ListedBooking) => void;
   readonly onClose: () => void;
 }): React.JSX.Element {
   const view = useBookingView(bookingId, now, onArrive !== undefined);
@@ -357,11 +387,20 @@ function BookingPane({
       case 'ticket':
         if (row.ticketId !== null) onOpenTicket(row.ticketId);
         return;
+      case 'propose':
+        onPropose(row);
+        return;
+      case 'confirm':
+        void view.confirm(row, openLink);
+        return;
       case 'remind':
-        void view.remind(row, openLink);
+      case 'resend':
+        void view[move](row, openLink);
     }
   };
   const flag = booking === null ? null : bookingFlag(booking);
+  const asked = booking?.status === 'requested';
+  const cancelLabel = tn(asked ? 'repair.booking.decline' : 'repair.booking.cancel');
   return (
     <aside
       className="flex w-[360px] shrink-0 flex-col border-l border-border bg-surface xl:w-[400px]"
@@ -405,7 +444,7 @@ function BookingPane({
                 ? [
                     {
                       key: 'cancel',
-                      label: tn('repair.booking.cancel'),
+                      label: cancelLabel,
                       icon: X,
                       tone: 'danger' as const,
                       separated: moves.others.length > 0,
@@ -433,6 +472,9 @@ function BookingPane({
                   <Flag flag={flag} />
                 </div>
               )}
+              {bookingWaitsReply(row) ? (
+                <p className="text-small text-text-muted">{tn('repair.booking.replyHint')}</p>
+              ) : null}
               {moves.lead === null ? null : (
                 <Button
                   label={bookingMoveLabel(moves.lead.move, row)}
@@ -441,6 +483,16 @@ function BookingPane({
                   disabled={view.runner.busy}
                   onClick={() => perform(moves.lead!.move, row)}
                   data-testid={`${pane}.${moves.lead.move}`}
+                />
+              )}
+              {moves.beside === null ? null : (
+                <Button
+                  label={bookingMoveLabel(moves.beside, row)}
+                  icon={MOVE_ICON[moves.beside]}
+                  variant="secondary"
+                  disabled={view.runner.busy}
+                  onClick={() => perform('propose', row)}
+                  data-testid={`${pane}.${moves.beside}`}
                 />
               )}
               <FactGrid>
@@ -457,16 +509,25 @@ function BookingPane({
               </ul>
               <ConfirmDialog
                 open={cancelling}
-                title={tn('repair.booking.cancelTitle', { name: row.customerName })}
-                message={tn('repair.booking.cancelMessage', {
-                  time: bookingTimeInText(row.at, now()),
+                title={tn(asked ? 'repair.booking.declineTitle' : 'repair.booking.cancelTitle', {
+                  name: row.customerName,
                 })}
-                confirmLabel={tn('repair.booking.cancel')}
+                message={tn(
+                  asked ? 'repair.booking.declineMessage' : 'repair.booking.cancelMessage',
+                  {
+                    time: bookingTimeInText(row.at, now()),
+                  },
+                )}
+                confirmLabel={cancelLabel}
                 cancelLabel={t('core.action.back')}
                 closeLabel={t('core.action.close')}
                 destructive
                 onConfirm={() => {
                   setCancelling(false);
+                  if (asked) {
+                    void view.decline(row, openLink);
+                    return;
+                  }
                   void view.cancel().then((done) => {
                     if (done) onClose();
                   });
@@ -552,39 +613,7 @@ function BookingFormDialog({
       <div ref={body} className="@container flex flex-col gap-6">
         <section className="flex flex-col gap-3" data-part="time">
           <h3 className="text-heading font-semibold text-text">{tn('repair.booking.when')}</h3>
-          <div className="flex flex-wrap items-end gap-3">
-            <Segmented
-              label={tn('repair.booking.when')}
-              options={form.dayPicks}
-              value={form.dayPick}
-              onChange={form.pickDay}
-              testId={`${id}.day`}
-            />
-            {form.dayPick === 'other' ? (
-              <DayField
-                label={tn('repair.booking.date')}
-                value={form.day}
-                onChange={form.setDay}
-                now={now()}
-                min={now()}
-                max={form.lastDay}
-                say={(at) => bookingDayLabel(at, now())}
-                startOpen={form.day === null}
-                error={form.day === null ? form.timeProblem : undefined}
-                className="w-56"
-                testId={`${id}.date`}
-              />
-            ) : null}
-          </div>
-          {form.day === null ? null : (
-            <HourGrid
-              hours={form.hours}
-              value={form.at}
-              onChange={form.setAt}
-              error={form.timeProblem}
-              testId={`${id}.hour`}
-            />
-          )}
+          <TimeFields time={form} now={now} testId={id} />
         </section>
         <section className="flex flex-col gap-3" data-part="customer">
           <h3 className="text-heading font-semibold text-text">{tn('repair.booking.who')}</h3>
@@ -622,6 +651,226 @@ function BookingFormDialog({
         onCancel={() => setLeaving(false)}
         testId={`${id}.discard`}
       />
+    </Dialog>
+  );
+}
+
+/** Which day, then which hour. */
+function TimeFields({
+  time,
+  now,
+  testId: id,
+}: {
+  readonly time: BookingTimePick;
+  readonly now: () => number;
+  readonly testId: string;
+}): React.JSX.Element {
+  return (
+    <>
+      <div className="flex flex-wrap items-end gap-3">
+        <Segmented
+          label={tn('repair.booking.when')}
+          options={time.dayPicks}
+          value={time.dayPick}
+          onChange={time.pickDay}
+          testId={`${id}.day`}
+        />
+        {time.dayPick === 'other' ? (
+          <DayField
+            label={tn('repair.booking.date')}
+            value={time.day}
+            onChange={time.setDay}
+            now={now()}
+            min={now()}
+            max={time.lastDay}
+            say={(at) => bookingDayLabel(at, now())}
+            startOpen={time.day === null}
+            error={time.day === null ? time.timeProblem : undefined}
+            className="w-56"
+            testId={`${id}.date`}
+          />
+        ) : null}
+      </div>
+      {time.day === null ? null : (
+        <HourGrid
+          hours={time.hours}
+          value={time.at}
+          onChange={time.setAt}
+          error={time.timeProblem}
+          testId={`${id}.hour`}
+        />
+      )}
+    </>
+  );
+}
+
+/** "Usulkan jam lain": a day and an hour, asked of the customer on WhatsApp. */
+function ProposeDialog({
+  booking,
+  now,
+  onClose,
+}: {
+  readonly booking: ListedBooking;
+  readonly now: () => number;
+  readonly onClose: () => void;
+}): React.JSX.Element {
+  const propose = useProposeTime(booking, now, { open: openLink }, onClose);
+  const id = `${testId}.propose`;
+  return (
+    <Dialog
+      open
+      onRequestClose={onClose}
+      title={tn('repair.booking.propose')}
+      closeLabel={t('core.action.close')}
+      banner={
+        <ActionError errorCode={propose.runner.errorCode} onDismiss={propose.runner.clearError} />
+      }
+      footer={
+        <>
+          <Button
+            label={t('core.action.back')}
+            variant="secondary"
+            onClick={onClose}
+            data-testid={`${id}.close`}
+          />
+          <Button
+            label={tn('repair.booking.proposeSend')}
+            icon={MessageCircle}
+            variant="primary"
+            busy={propose.runner.busy}
+            onClick={propose.send}
+            data-testid={`${id}.primary`}
+          />
+        </>
+      }
+      testId={id}
+    >
+      <div className="flex flex-col gap-4">
+        <p className="text-body text-text-muted">
+          {tn('repair.booking.proposeHint', {
+            name: booking.customerName,
+            time: bookingTimeInText(booking.at, now()),
+          })}
+        </p>
+        <TimeFields time={propose.time} now={now} testId={id} />
+      </div>
+    </Dialog>
+  );
+}
+
+/** "Link janji": the store's booking page as a QR code to scan and a link to send. */
+function BookingLinkDialog({ onClose }: { readonly onClose: () => void }): React.JSX.Element {
+  const link = useBookingLinkForm();
+  const [asking, setAsking] = useState<'replace' | 'turnOff' | null>(null);
+  const { say } = useDoneNote();
+  const { url, message } = link;
+  const id = `${testId}.link`;
+  useToastScope(`dialog:${id}`, { over: true });
+  return (
+    <Dialog
+      open
+      onRequestClose={onClose}
+      title={tn('repair.booking.link.title')}
+      closeLabel={t('core.action.close')}
+      banner={<ActionError errorCode={link.runner.errorCode} onDismiss={link.runner.clearError} />}
+      footer={
+        <>
+          <Button
+            label={t('core.action.close')}
+            variant="secondary"
+            onClick={onClose}
+            data-testid={`${id}.close`}
+          />
+          {link.state === 'off' && link.canManage ? (
+            <Button
+              label={tn('repair.booking.link.make')}
+              variant="primary"
+              busy={link.runner.busy}
+              onClick={() => link.make()}
+              data-testid={`${id}.make`}
+            />
+          ) : message === null ? null : (
+            <Button
+              label={tn('repair.booking.link.copy')}
+              icon={Copy}
+              variant="primary"
+              onClick={() => {
+                void navigator.clipboard.writeText(message).then(
+                  () => say(tn('repair.booking.link.copied')),
+                  () => undefined,
+                );
+              }}
+              data-testid={`${id}.copy`}
+            />
+          )}
+        </>
+      }
+      testId={id}
+    >
+      {link.state === null ? null : link.state === 'off' ? (
+        <StatePanel
+          icon={Share2}
+          title={tn('repair.booking.link.off')}
+          hint={tn(link.canManage ? 'repair.booking.link.offHint' : 'repair.booking.link.offAsk')}
+          testId={`${id}.off`}
+        />
+      ) : (
+        <div className="flex items-center gap-6">
+          {url === null ? null : (
+            <QrCode value={url} label={tn('repair.booking.link.qr')} testId={`${id}.qr`} />
+          )}
+          <div className="flex min-w-0 flex-1 flex-col gap-3">
+            <p className="text-body text-text-muted">{tn('repair.booking.link.intro')}</p>
+            {url === null ? (
+              <p className="text-body text-danger">{tn('repair.booking.link.noSite')}</p>
+            ) : (
+              <div className="flex flex-col gap-1">
+                <p className="text-small text-text-muted">{tn('repair.booking.link.qrHint')}</p>
+                <p
+                  className="select-text break-all text-body font-semibold"
+                  data-testid={`${id}.url`}
+                >
+                  {bookingLinkShown(url)}
+                </p>
+              </div>
+            )}
+            {link.canManage ? (
+              <div className="-ml-2 flex flex-wrap gap-x-2">
+                <Button
+                  variant="text"
+                  label={tn('repair.booking.link.replace')}
+                  onClick={() => setAsking('replace')}
+                  data-testid={`${id}.replace`}
+                />
+                <Button
+                  variant="dangerText"
+                  label={tn('repair.booking.link.turnOff')}
+                  onClick={() => setAsking('turnOff')}
+                  data-testid={`${id}.turnOff`}
+                />
+              </div>
+            ) : null}
+          </div>
+        </div>
+      )}
+      {asking === null ? null : (
+        <ConfirmDialog
+          open
+          title={tn(`repair.booking.link.${asking}Title`)}
+          message={tn(`repair.booking.link.${asking}Hint`)}
+          confirmLabel={tn(`repair.booking.link.${asking}`)}
+          cancelLabel={t('core.action.back')}
+          closeLabel={t('core.action.close')}
+          destructive
+          onConfirm={() => {
+            setAsking(null);
+            if (asking === 'replace') link.make();
+            else link.turnOff();
+          }}
+          onCancel={() => setAsking(null)}
+          testId={`${id}.confirm`}
+        />
+      )}
     </Dialog>
   );
 }

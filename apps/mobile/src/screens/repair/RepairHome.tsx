@@ -27,6 +27,7 @@ import {
   RepairRuntimeProvider,
   TicketDetail,
   tn,
+  bookingsCount,
   useBookingsToday,
   type BoardBulk,
   type DiscardGuard,
@@ -79,10 +80,11 @@ type RepairView =
   /** Walking the shelves, ticking off the phones in the store. */
   | { readonly kind: 'check' };
 
-/** What another place may open here: a servisan (on one of its requests), or a board queue. */
+/** What another place may open here: a servisan (on one of its requests), a booking, or a board queue. */
 export type RepairOpenTarget =
   | { readonly kind: 'request'; readonly ticketId: string; readonly requestId: string }
   | { readonly kind: 'ticket'; readonly ticketId: string }
+  | { readonly kind: 'booking'; readonly bookingId: string }
   | { readonly kind: 'board'; readonly view: BoardView }
   /** Terima HP, carrying on with an intake that waits on this device. */
   | { readonly kind: 'intake' };
@@ -190,6 +192,12 @@ export function RepairHome({
   }, []);
 
   // An ask from another place. A half-done step here asks before it is replaced.
+  const [bookingOpen, setBookingOpen] = useState<{ nonce: number; bookingId: string } | null>(null);
+  const leaveSection = (proceed: () => void): void => {
+    const guard = section === 'board' ? null : sectionGuard.current;
+    if (guard === null) runLeave(proceed);
+    else guard(proceed);
+  };
   usePlaceOpen(open, (target) => {
     // Terima HP while an intake is already open here: it is simply shown again.
     if (target.kind === 'intake' && view.kind === 'intake') {
@@ -197,7 +205,12 @@ export function RepairHome({
       setView({ ...view, returns: true });
       return;
     }
-    runLeave(() => {
+    leaveSection(() => {
+      if (target.kind === 'booking') {
+        setSection('bookings');
+        setBookingOpen((last) => ({ nonce: (last?.nonce ?? 0) + 1, bookingId: target.bookingId }));
+        return;
+      }
       setSection('board');
       if (target.kind === 'intake') {
         setView({ kind: 'intake', returns: true });
@@ -424,6 +437,7 @@ export function RepairHome({
           <BookingsSurface
             {...surface}
             onArrive={startIntakeFrom}
+            openBooking={bookingOpen}
             onOpenTicket={(ticketId) => {
               setSection('board');
               setView({ kind: 'ticket', ticketId });
@@ -487,7 +501,7 @@ export function RepairHome({
 
 type RepairSection = 'board' | 'bookings' | 'prices';
 
-/** The place's sections; "Janji" counts the customers still to come today. */
+/** The place's sections; "Janji" counts the customers to answer and those still to come today. */
 function RepairSections({
   value,
   onChange,
@@ -497,7 +511,7 @@ function RepairSections({
   readonly onChange: (section: RepairSection) => void;
   readonly now: () => number;
 }): React.JSX.Element {
-  const today = useBookingsToday(now);
+  const waiting = bookingsCount(useBookingsToday(now));
   return (
     <View style={styles.sections}>
       <SegmentedControl<RepairSection>
@@ -506,7 +520,7 @@ function RepairSections({
           {
             value: 'bookings',
             label: tn('repair.booking.section'),
-            count: today.count === 0 ? undefined : today.count,
+            count: waiting?.count,
           },
           { value: 'prices', label: tn('repair.prices.section') },
         ]}

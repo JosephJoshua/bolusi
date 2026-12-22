@@ -14,6 +14,8 @@ import { BleManager, State, type Characteristic, type Device } from 'react-nativ
 export const SCAN_MS = 4_000;
 /** How long a printer may take to answer a connect. */
 const CONNECT_MS = 8_000;
+/** How long a printer may take over a job once connected: some time, and more for a longer one. */
+const jobMs = (bytes: Uint8Array): number => 10_000 + bytes.length * 5;
 /** The link size asked for: Android starts at 23 bytes, which makes a receipt slow to send. */
 const WANTED_MTU = 185;
 /** The pause after each write a printer does not acknowledge. */
@@ -90,7 +92,7 @@ export const blePrinterPort: BluetoothPort = {
     } catch (error) {
       throw error instanceof PrinterProblem ? error : new PrinterProblem('printerMissing');
     }
-    try {
+    const write = async (): Promise<void> => {
       await device.discoverAllServicesAndCharacteristics();
       const channel = await printChannel(device);
       for (const chunk of bluetoothChunks(bytes, device.mtu)) {
@@ -105,6 +107,10 @@ export const blePrinterPort: BluetoothPort = {
           await new Promise((resolve) => setTimeout(resolve, UNACKED_GAP_MS));
         }
       }
+    };
+    try {
+      // A printer that stops answering mid-job lets go, so the next job is not kept waiting.
+      await within(write(), jobMs(bytes), new PrinterProblem('failed'));
     } catch (error) {
       throw error instanceof PrinterProblem ? error : new PrinterProblem('failed');
     } finally {

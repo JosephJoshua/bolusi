@@ -3,7 +3,6 @@
  * delivery. A draft is finished and placed from here; a placed order is received and sent to the
  * supplier on WhatsApp; either can be cancelled. What arrived stays in stock whatever happens next.
  */
-import { openLink, shareText } from '../../screen-kit/screens/open-link.js';
 import { t } from '@bolusi/i18n';
 import {
   AppShell,
@@ -25,7 +24,7 @@ import {
   Rows,
 } from '@bolusi/ui';
 import { useState } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { useDoneNote, useJustReplaced } from '../../screen-kit/index.js';
 import {
@@ -38,8 +37,7 @@ import {
 } from '../../screen-kit/screens/views.js';
 import { useOrderActions, useVoidReceipt } from '../actions.js';
 import { tp, type PurchasingKey } from '../i18n.js';
-import { orderMessage, orderMessageUrl } from '../order-message.js';
-import { whatsAppAppUrl, whatsAppUrl } from '../../shared/whatsapp.js';
+import { sendOrder } from './send-order.js';
 import {
   orderChip,
   offeredOrderActions,
@@ -158,16 +156,12 @@ export function OrderDetail({
   // What the screen says stays until something new replaces it, so the button does not jump out
   // from under the tap.
   const send = (row: OrderDetailRow): void => {
-    const url = orderMessageUrl(
-      row,
-      storeName,
-      Platform.OS === 'web' ? whatsAppUrl : whatsAppAppUrl,
-    );
-    const opened = url === null ? shareText(orderMessage(row, storeName)) : openLink(url);
     // Sent or not (no WhatsApp here), receiving leads after this press; the order's own "Kirim ke
     // supplier" stays for another try.
     setSendNext(false);
-    opened.catch(() => setDone('purchasing.message.sendFailed'));
+    void sendOrder(row, storeName).then((said) => {
+      if (said !== null) setDone(said);
+    });
   };
 
   const primary =

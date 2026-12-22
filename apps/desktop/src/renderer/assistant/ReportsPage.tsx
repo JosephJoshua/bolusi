@@ -14,6 +14,7 @@ import {
   reportPeriodKey,
   reportPeriodLabel,
   reportPeriodOf,
+  reportTakesDays,
   taxYearOf,
   taxYears,
   type ReportFigure,
@@ -26,15 +27,18 @@ import {
 import { formatTime, t } from '@bolusi/i18n';
 import {
   reportDownload,
+  useDaysForm,
   useListDownload,
   useMonthForm,
   useReport,
   useReportRecords,
+  useReportRows,
   useTaxForm,
   type MonthForm,
   type TaxForm,
   type ReportRecords,
 } from '@bolusi/modules/screen-kit';
+import { DayField } from '@bolusi/modules/screen-kit/desktop/day-field';
 import { REPORT_MAX_RECORDS, REPORTS, TAX_FORMS, storeDayOf, type ReportId } from '@bolusi/schemas';
 import {
   Banner,
@@ -42,6 +46,7 @@ import {
   Dialog,
   Menu,
   PageHeader,
+  SearchField,
   Section,
   Segmented,
   Skeleton,
@@ -87,6 +92,7 @@ export function ReportsPage({
   const failed =
     report.state.kind === 'listed' || report.state.kind === 'loading' ? null : report.state.kind;
   const months = reportMonths(storeDayOf(Date.now()));
+  const [pickingDays, setPickingDays] = useState(false);
   const period = reportPeriodOf(report.period);
   const loadRecords = useCallback(
     (figure: ReportFigure) =>
@@ -94,6 +100,10 @@ export function ReportsPage({
     [load, report.report, report.period, report.storeId],
   );
   const records = useReportRecords<ReportFigure, ReportModel, ChartsFailure>(loadRecords);
+  // The last report stays while the next loads: its rows are not the new store's or days' to open.
+  const openFigure = (figure: ReportFigure) => {
+    if (report.state.kind === 'listed') records.open(figure);
+  };
   const monthForm = useMonthForm(controls.month, report.reload);
   const taxForm = useTaxForm(controls.tax, shown?.tax?.settings ?? null, report.reload);
   return (
@@ -155,21 +165,33 @@ export function ReportsPage({
                 align="start"
                 trigger={
                   <Button
-                    variant={period.kind === 'month' ? 'secondary' : 'text'}
+                    variant={period.kind === 'preset' ? 'text' : 'secondary'}
                     icon={CalendarDays}
                     label={
-                      period.kind === 'month'
-                        ? reportPeriodLabel(report.period)
-                        : t('auth.reports.period.pickMonth')
+                      period.kind === 'preset'
+                        ? t('auth.reports.period.pickOther')
+                        : reportPeriodLabel(report.period)
                     }
                     data-testid={`${TEST_ID}.month`}
                   />
                 }
-                items={months.map((month) => ({
-                  key: month.month,
-                  label: month.label,
-                  onSelect: () => report.setPeriod(reportPeriodKey({ kind: 'month', ...month })),
-                }))}
+                items={[
+                  // Any days first: under twelve months it would sit past the menu's edge.
+                  ...(reportTakesDays(report.report)
+                    ? [
+                        {
+                          key: 'days',
+                          label: t('auth.reports.period.days'),
+                          onSelect: () => setPickingDays(true),
+                        },
+                      ]
+                    : []),
+                  ...months.map((month) => ({
+                    key: month.month,
+                    label: month.label,
+                    onSelect: () => report.setPeriod(reportPeriodKey({ kind: 'month', ...month })),
+                  })),
+                ]}
               />
               {stores.length > 1 ? (
                 <Segmented
@@ -248,7 +270,7 @@ export function ReportsPage({
                 <ReportTable
                   key={`${shown.report}.${table.id}`}
                   table={table}
-                  onOpen={records.open}
+                  onOpen={openFigure}
                   fileTitle={`${t(`auth.reports.file.${shown.report}`)} ${table.title} ${shown.range}`}
                 />
               ))}
@@ -260,7 +282,72 @@ export function ReportsPage({
         <RecordsDialog figure={records.figure} records={records} range={shown.range} />
       )}
       <MonthDialog form={monthForm} />
+      {pickingDays ? (
+        <DaysDialog
+          onClose={() => setPickingDays(false)}
+          onShow={(days) => {
+            setPickingDays(false);
+            report.setPeriod(reportPeriodKey({ kind: 'days', ...days }));
+          }}
+        />
+      ) : null}
     </div>
+  );
+}
+
+/** Any days for a report, picked on the calendar: the first and the last. */
+function DaysDialog({
+  onClose,
+  onShow,
+}: {
+  readonly onClose: () => void;
+  readonly onShow: (days: { readonly from: string; readonly to: string }) => void;
+}): React.JSX.Element {
+  const form = useDaysForm();
+  const [now] = useState(() => Date.now());
+  const { days } = form;
+  return (
+    <Dialog
+      open
+      onRequestClose={onClose}
+      title={t('auth.reports.period.days')}
+      closeLabel={t('core.action.close')}
+      size="md"
+      footer={
+        <div className="flex w-full justify-end gap-3">
+          <Button label={t('core.action.back')} onClick={onClose} />
+          <Button
+            label={t('auth.reports.period.show')}
+            variant="primary"
+            disabled={days === null}
+            onClick={() => (days === null ? undefined : onShow(days))}
+            data-testid={`${TEST_ID}.days.show`}
+          />
+        </div>
+      }
+      testId={`${TEST_ID}.days`}
+    >
+      <div className="grid gap-4 sm:grid-cols-2">
+        <DayField
+          label={t('auth.reports.period.from')}
+          value={form.from}
+          onChange={form.setFrom}
+          now={now}
+          max={now}
+          testId={`${TEST_ID}.days.from`}
+        />
+        <DayField
+          label={t('auth.reports.period.to')}
+          value={form.to}
+          onChange={form.setTo}
+          now={now}
+          min={form.from}
+          max={now}
+          error={form.error ?? undefined}
+          testId={`${TEST_ID}.days.to`}
+        />
+      </div>
+    </Dialog>
   );
 }
 
@@ -469,18 +556,20 @@ function RecordsDialog({
       testId={testId}
     >
       <div className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center justify-between gap-3">
           {others.length > 1 ? (
-            <Segmented
-              options={others.map((column) => ({ value: column.id, label: column.header }))}
-              value={figure.column.id}
-              onChange={(id) => {
-                const column = others.find((one) => one.id === id);
-                if (column !== undefined) records.open({ ...figure, column });
-              }}
-              label={title}
-              testId={`${testId}.figures`}
-            />
+            <div className="min-w-0 flex-1">
+              <Tabs
+                items={others.map((column) => ({ value: column.id, label: column.header }))}
+                value={figure.column.id}
+                onChange={(id) => {
+                  const column = others.find((one) => one.id === id);
+                  if (column !== undefined) records.open({ ...figure, column });
+                }}
+                label={title}
+                testId={`${testId}.figures`}
+              />
+            </div>
           ) : (
             <span />
           )}
@@ -551,10 +640,13 @@ function RecordsDialog({
                     className={clsx(index < table.rows.length - 1 && 'border-b border-border')}
                     data-testid={`${testId}.${row.key}`}
                   >
-                    {/* A record's number is a code: never split at its hyphen. */}
+                    {/* A record's number is a code: never split at its hyphen. Names wrap. */}
                     <th
                       scope="row"
-                      className="px-3 py-2 text-left align-top font-normal whitespace-nowrap"
+                      className={clsx(
+                        'px-3 py-2 text-left align-top font-normal',
+                        row.label.includes(' ') ? 'min-w-48' : 'whitespace-nowrap',
+                      )}
                     >
                       {row.label}
                     </th>
@@ -616,6 +708,10 @@ function ReportTable({
   const download = useListDownload(reportDownload(table, fileTitle), false);
   const testId = `${TEST_ID}.table.${table.id}`;
   const narrow = table.columns.length <= 2;
+  const listed = useReportRows(table.rows);
+  // Its headings stay in view: a table that always fits its column (Kartu stok's short counts too).
+  const pinned = narrow || table.leadNamed;
+  const noteFirst = table.leadNamed && table.note !== null;
   // A narrow table keeps its figures near their names on a wide screen: a method and its amount
   // never sit a screen apart.
   return (
@@ -641,63 +737,107 @@ function ReportTable({
           </div>
         }
       >
+        {noteFirst ? <p className="mb-3 text-small text-text-muted">{table.note}</p> : null}
         {table.rows.length === 0 ? (
           <p className="text-body text-text-muted">{t('auth.reports.emptyTable')}</p>
         ) : (
           // A narrow table (a name and two figures, as Neraca saldo) never runs wider than its
           // column, so it scrolls with the page and its headings stay in view; a wide one scrolls
           // sideways in its own box on a small window.
-          <div
-            className={clsx(
-              'rounded-sm border border-border bg-surface',
-              narrow ? 'overflow-x-clip' : 'overflow-x-auto',
-            )}
-          >
-            <table className="w-full border-collapse text-body">
-              <thead className={narrow ? 'sticky -top-4 z-10' : undefined}>
-                <tr className="border-b border-border bg-surface-alt">
-                  <th
-                    scope="col"
-                    className="px-3 py-2 text-left text-small font-semibold text-text-muted"
-                  >
-                    {table.label.header}
-                  </th>
-                  {table.columns.map((column) => (
-                    <th
-                      key={column.id}
-                      scope="col"
-                      className="px-3 py-2 text-right text-small font-semibold text-text-muted"
-                    >
-                      {column.header}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {table.rows.map((row, index) => (
-                  <Row
-                    key={row.key}
-                    table={table}
-                    row={row}
-                    onOpen={onOpen}
-                    last={index === table.rows.length - 1}
-                  />
-                ))}
-              </tbody>
-              {table.total === null ? null : (
-                <tfoot>
-                  <Row table={table} row={table.total} onOpen={onOpen} total last />
-                </tfoot>
+          <div className="flex flex-col gap-3">
+            {listed.long ? (
+              <SearchField
+                value={listed.query}
+                onChange={listed.setQuery}
+                placeholder={t('auth.reports.search', { what: table.label.header.toLowerCase() })}
+                label={t('auth.reports.search', { what: table.label.header.toLowerCase() })}
+                clearLabel={t('core.table.clearSearch')}
+                className="max-w-sm"
+                testId={`${testId}.search`}
+              />
+            ) : null}
+            {listed.total === 0 ? (
+              <p className="text-body text-text-muted">{t('core.table.noMatches')}</p>
+            ) : null}
+            <div
+              className={clsx(
+                'rounded-sm border border-border bg-surface',
+                listed.total === 0 && 'hidden',
+                pinned ? 'overflow-x-clip' : 'overflow-x-auto',
               )}
-            </table>
+            >
+              <table className="w-full border-collapse text-body">
+                <thead className={pinned ? 'sticky -top-4 z-10' : undefined}>
+                  <tr className="border-b border-border bg-surface-alt">
+                    <th
+                      scope="col"
+                      className={clsx(
+                        cellPad(table),
+                        'text-left text-small font-semibold text-text-muted',
+                      )}
+                    >
+                      {table.label.header}
+                    </th>
+                    {table.columns.map((column) => (
+                      <th
+                        key={column.id}
+                        scope="col"
+                        className={clsx(
+                          cellPad(table),
+                          'text-right text-small font-semibold text-text-muted',
+                        )}
+                      >
+                        {column.header}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {listed.shown.map((row, index) => (
+                    <Row
+                      key={row.key}
+                      table={table}
+                      row={row}
+                      onOpen={onOpen}
+                      last={index === listed.shown.length - 1}
+                    />
+                  ))}
+                </tbody>
+                {table.total === null || listed.searching ? null : (
+                  <tfoot>
+                    <Row table={table} row={table.total} onOpen={onOpen} total last />
+                  </tfoot>
+                )}
+              </table>
+            </div>
+            {listed.more === null ? null : (
+              <div className="flex items-center gap-3">
+                <Button
+                  label={t('auth.reports.showMore')}
+                  onClick={listed.more}
+                  data-testid={`${testId}.more`}
+                />
+                <span className="text-small text-text-muted">
+                  {t('auth.reports.shownOf', {
+                    shown: listed.shown.length,
+                    total: listed.total,
+                  })}
+                </span>
+              </div>
+            )}
           </div>
         )}
-        {table.note === null ? null : (
+        {table.note === null || noteFirst ? null : (
           <p className="mt-2 text-small text-text-muted">{table.note}</p>
         )}
       </Section>
     </div>
   );
+}
+
+/** A table of many figures sits closer, so all of them fit the smallest counter screen. */
+function cellPad(table: ReportTableModel): string {
+  return table.columns.length > 7 ? 'px-1.5 py-2' : 'px-3 py-2';
 }
 
 function Row({
@@ -722,14 +862,16 @@ function Row({
       <th
         scope="row"
         className={clsx(
-          'min-w-40 px-3 py-2 text-left align-top text-body',
+          cellPad(table),
+          table.columns.length > 7 ? 'min-w-28' : 'min-w-40',
+          'text-left align-top text-body',
           total ? 'font-semibold text-text' : 'font-normal text-text',
         )}
       >
         {row.label}
       </th>
       {row.cells.map((cell, index) => (
-        <td key={index} className="px-3 py-2 text-right align-top whitespace-nowrap">
+        <td key={index} className={clsx(cellPad(table), 'text-right align-top whitespace-nowrap')}>
           {table.columns[index]!.opens && row.opens && cell.value !== null ? (
             // A figure that opens its records reads as a link to them.
             <button

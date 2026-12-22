@@ -45,6 +45,7 @@ export const MUTABLE_PUSH_CATEGORIES = [
   'part',
   'price',
   'order',
+  'booking',
   'reorder',
   'chat',
 ] as const;
@@ -58,8 +59,8 @@ export function defaultMuteState(): PushMuteState {
   // Nothing is muted by default: a conflict needing the owner's decision, a device anomaly, the
   // owner's evening summary, a request waiting for their decision and the part a technician waits
   // for, a customer's answer to a price change, parts that will run out before an order arrives,
-  // and a reseller's order from their link, are worth the interruption; each can be muted in the
-  // phone's own settings.
+  // a reseller's order from their link, and a customer's ask for a booking, are worth the
+  // interruption; each can be muted in the phone's own settings.
   return {
     conflict: false,
     device: false,
@@ -68,6 +69,7 @@ export function defaultMuteState(): PushMuteState {
     part: false,
     price: false,
     order: false,
+    booking: false,
     reorder: false,
     chat: false,
   };

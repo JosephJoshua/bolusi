@@ -22,6 +22,7 @@ import { StyleSheet, View } from 'react-native';
 import type { MediaRefMime } from '@bolusi/schemas';
 
 import { type DiscardGuard } from '../../screen-kit/index.js';
+import { MAX_RECEIPT_NOTE } from '../constants.js';
 import { tn } from '../i18n.js';
 import { type PrintSettingsLogo } from '../print-settings-form.js';
 import type { PrintSettings } from '../queries.js';
@@ -203,6 +204,17 @@ function SettingsForm({
             testID={`${testID}.handoverTerms`}
           />
         </View>
+      </Section>
+      <Section title={tn('repair.printSettings.receipt')} testID={`${testID}.receipt`}>
+        <TextInput
+          label={tn('repair.printSettings.receiptNote')}
+          value={form.receiptNote}
+          onChangeText={(receiptNote) => edit({ receiptNote })}
+          maxLength={MAX_RECEIPT_NOTE}
+          multiline
+          testID={`${testID}.receiptNote`}
+        />
+        <Text style={repairStyles.caption}>{tn('repair.printSettings.receiptNoteHint')}</Text>
       </Section>
     </FlowScreen>
   );

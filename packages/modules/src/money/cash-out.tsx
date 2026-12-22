@@ -88,6 +88,8 @@ export interface CashOutRequest {
   readonly status: ApprovalRow['status'];
   readonly decidedByName: string | null;
   readonly requestedAt: number;
+  /** Asked from a cost Tanya AI filled in. */
+  readonly aiDrafted: boolean;
 }
 
 /** The month of a monthly cost an asked store cost pays, as asked; null when none. */
@@ -97,7 +99,7 @@ function recurringOf(value: unknown): { readonly id: string; readonly month: str
   return typeof id === 'string' && typeof month === 'string' ? { id, month } : null;
 }
 
-function requestOf(row: ApprovalRow): CashOutRequest | null {
+export function requestOf(row: ApprovalRow): CashOutRequest | null {
   const input = row.input as {
     entryId?: unknown;
     kind?: unknown;
@@ -130,6 +132,7 @@ function requestOf(row: ApprovalRow): CashOutRequest | null {
     status: row.status,
     decidedByName: row.decidedByName,
     requestedAt: row.requestedAt,
+    aiDrafted: row.aiDrafted,
   };
 }
 
@@ -188,12 +191,14 @@ export function cashOutRequest(
     readonly account: string | null;
     readonly category: string | null;
     readonly recurring: { readonly id: string; readonly month: string } | null;
+    /** The id it is recorded under once approved; a new one when absent. */
+    readonly entryId?: string | undefined;
   },
 ) {
   return {
     kind: MONEY_APPROVAL_KIND.cashOut,
     input: {
-      entryId: runtime.newId(),
+      entryId: move.entryId ?? runtime.newId(),
       kind: move.kind,
       amount: move.amount,
       reason: move.reason,
@@ -226,7 +231,7 @@ export function useRecordCashOut() {
         if (captured === null) return null;
         receipt = captured.mediaRef;
       }
-      return runtime.run('moveCash', {
+      const move = {
         kind: request.kind,
         amount: request.amount,
         reason: request.reason,
@@ -236,7 +241,13 @@ export function useRecordCashOut() {
         entryId: request.entryId,
         receipt,
         recurring: request.kind === 'expense' ? request.recurring : null,
-      });
+      };
+      // One Tanya AI filled in is asked for under its answer's id, so that is the draft it came from.
+      return runtime.run(
+        'moveCash',
+        move,
+        request.aiDrafted ? { aiTurnId: request.entryId } : undefined,
+      );
     });
   };
   /** What the confirmation says: the amount, and that a store cost is photographed to record it. */

@@ -66,6 +66,15 @@ for (const [width, height] of [
         : { executablePath: INSTALLED, args, env },
     );
     page = await app.firstWindow();
+    // Stands in for the OS: a real browser started here would outlive the app and hold it open.
+    await app.evaluate(({ shell }) => {
+      const opened: string[] = [];
+      (globalThis as { opened?: string[] }).opened = opened;
+      shell.openExternal = (url: string) => {
+        opened.push(url);
+        return Promise.resolve();
+      };
+    });
     page.on('dialog', (dialog) => void dialog.dismiss().catch(() => undefined));
     await page.setViewportSize({ width, height });
     await toBoard(page);
@@ -77,9 +86,54 @@ for (const [width, height] of [
     const id = 'repair.desk.bookings';
     const tap = (name: string) => page.getByTestId(name).first().click();
 
-    // The sidebar counts who still comes today.
-    await expect(page.getByTestId('nav.bookings')).toContainText('2');
+    // The sidebar counts who still comes today and who waits for an answer.
+    await expect(page.getByTestId('nav.bookings')).toContainText('3');
     await tap('nav.bookings');
+    // One who asked on the store's page is proposed another time, then agreed to.
+    await expect(page.getByTestId(id)).toContainText('Ruth Wanimbo');
+    await check(`${size}-requests`);
+    await page.getByText('Ruth Wanimbo').first().click();
+    await check(`${size}-request`);
+    await tap(`${id}.booking.propose`);
+    await page.getByTestId(`${id}.propose`).getByText('Besok', { exact: true }).click();
+    await tap(`${id}.propose.hour.15.00`);
+    await check(`${size}-propose`);
+    await tap(`${id}.propose.primary`);
+    await expect(page.getByTestId(`${id}.booking.when`)).toHaveText('Besok jam 15.00');
+    await check(`${size}-proposed`);
+    await tap(`${id}.booking.confirm`);
+    await expect(page.getByTestId(`${id}.booking.remind`)).toBeVisible();
+    // Both answers were written to the customer: the other time, then that it is agreed.
+    await expect
+      .poll(() => app.evaluate(() => (globalThis as { opened?: string[] }).opened ?? []))
+      .toEqual([
+        expect.stringMatching(/^https:\/\/wa\.me\/6281355512308\?text=/),
+        expect.stringMatching(/^https:\/\/wa\.me\/6281355512308\?text=/),
+      ]);
+    await tap(`${id}.booking.close`);
+
+    // The page itself: anyone at the counter shows it, the owner replaces it or turns it off.
+    await tap(`${id}.openLink`);
+    await expect(page.getByTestId(`${id}.link.url`)).toContainText('/j/');
+    await expect(page.getByTestId(`${id}.link.turnOff`)).toHaveCount(0);
+    await tap(`${id}.link.close`);
+    await page.getByTestId('desktop.person').click();
+    await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+    await tap('nav.repair');
+    await tap('nav.bookings');
+    await tap(`${id}.openLink`);
+    await expect(page.getByTestId(`${id}.link.url`)).toContainText('/j/');
+    await check(`${size}-link`);
+    await tap(`${id}.link.turnOff`);
+    await check(`${size}-link-turn-off`);
+    await tap(`${id}.link.confirm.confirm`);
+    await expect(page.getByTestId(`${id}.link.off`)).toBeVisible();
+    await check(`${size}-link-off`);
+    await tap(`${id}.link.make`);
+    await expect(page.getByTestId(`${id}.link.url`)).toBeVisible();
+    await tap(`${id}.link.close`);
+
+    await tap(`${id}.filter.upcoming`);
     await expect(page.getByTestId(id)).toContainText('Yohana Wenda');
     await check(`${size}-list`);
 

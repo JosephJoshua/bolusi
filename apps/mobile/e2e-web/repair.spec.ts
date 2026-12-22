@@ -1301,9 +1301,12 @@ test('the owner sets what the slips print at the top', async ({ page }) => {
   await shoot(page, 'print-settings-logo');
   await page.getByTestId('repair.printSettings.handoverTerms').scrollIntoViewIfNeeded();
   await shoot(page, 'print-settings-terms');
+  await fill(page, 'repair.printSettings.receiptNote', 'Follow IG @bolusicell\nWA 0812-4800-1234');
+  await page.getByTestId('repair.printSettings.receipt').scrollIntoViewIfNeeded();
+  await shoot(page, 'print-settings-receipt');
   await tap(page, 'repair.printSettings.primary');
   await expect(
-    page.getByText('Tampilan nota disimpan.').filter({ visible: true }).first(),
+    page.getByText('Tampilan nota dan struk disimpan.').filter({ visible: true }).first(),
   ).toBeVisible();
 });
 

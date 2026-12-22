@@ -13,7 +13,7 @@ export { PracticeBar } from './PracticeBar.js';
 export type { PracticeStart } from '../practice.js';
 export type { StartJob } from '../start.js';
 export { BookingsPage, type BookingsPageProps } from './BookingsPage.js';
-export { useBookingsToday } from '../bookings-view.js';
+export { bookingsCount, useBookingsToday } from '../bookings-view.js';
 export { PhoneCheckPage, type PhoneCheckPageProps } from './PhoneCheck.js';
 export { AttentionPage, type AttentionPageProps } from './Attention.js';
 export type { HeldWorkPort } from '../held-work.js';
@@ -66,7 +66,7 @@ export {
   type SlipOutput,
 } from '../runtime.js';
 // A message drafted in Tanya AI, opened to the servisan's customer.
-export { customerNoteUrl } from '../customer-reminder.js';
+export { MessageDraftCard } from './MessageDraftCard.js';
 export { registerRepairCatalog } from '../i18n.js';
 export { tn } from '../i18n.js';
 export type { BoardView, IntakeDraft } from '../flows.js';
@@ -81,3 +81,4 @@ export {
 } from '../everywhere.js';
 export { OpeningKitPanel } from './OpeningKit.js';
 export { canUseOpeningKit } from '../opening-kit.js';
+export { whatsAppUrl } from '../../shared/whatsapp.js';

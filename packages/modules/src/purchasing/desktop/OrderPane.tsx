@@ -1,7 +1,6 @@
 // One order beside the orders list: the supplier, each part with how many came, and every delivery.
 // A draft is finished and placed from here; a placed order is received and sent to the supplier;
 // either can be cancelled. Live like the phone's: a sync redraws it.
-import { openLink } from '../../screen-kit/desktop/open-link.js';
 import { t } from '@bolusi/i18n';
 import {
   Banner,
@@ -22,7 +21,7 @@ import { useDoneNote } from '../../screen-kit/index.js';
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { useOrderActions } from '../actions.js';
 import { tp, type PurchasingKey } from '../i18n.js';
-import { orderMessage, orderMessageUrl } from '../order-message.js';
+import { sendOrder } from './send-order.js';
 import {
   orderChip,
   offeredOrderActions,
@@ -116,19 +115,11 @@ export function OrderPane({
     say(null);
     actionsFor.cancel(row);
   };
-  // Opens WhatsApp on the supplier's number with the order written; without a number the message is
-  // copied, to paste into whatever chat the supplier uses.
   // What the pane says stays until something new replaces it, so the button does not jump.
   const send = (row: OrderDetailRow): void => {
-    const url = orderMessageUrl(row, storeName);
-    if (url !== null) {
-      openLink(url);
-      return;
-    }
-    navigator.clipboard.writeText(orderMessage(row, storeName)).then(
-      () => setDone('purchasing.desk.copied'),
-      () => setDone('purchasing.desk.copyFailed'),
-    );
+    void sendOrder(row, storeName).then((said) => {
+      if (said !== null) setDone(said);
+    });
   };
 
   const banner =
