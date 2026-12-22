@@ -13,7 +13,9 @@ import { namesOf } from '@bolusi/device/models/chat/rules';
 import type { ChatState } from '@bolusi/device/models/chat/state';
 import { t } from '@bolusi/i18n';
 import {
+  ARRIVED_MS,
   useStaffChatOversight,
+  type OverseenStart,
   type StaffChatOversightRoom,
   type StaffChatOversightStage,
   type ThumbnailLoader,
@@ -31,7 +33,7 @@ import {
   TriangleAlert,
   WifiOff,
 } from 'lucide-react';
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { ChatFaceMark, MessagePhotoViewer } from './parts.js';
 
@@ -43,13 +45,17 @@ export interface ChatAllPageProps {
   readonly controller: ChatController;
   readonly state: ChatState;
   readonly now: number;
-  /** Back to the person's own chats. */
+  /** Back to the person's own chats, or to what `backLabel` says. */
   readonly onBack: () => void;
+  readonly backLabel?: string | undefined;
+  /** A message of one of them to open at. */
+  readonly start?: OverseenStart | undefined;
   readonly loadPhoto: ThumbnailLoader | undefined;
   /** Draws one message as Chat draws it, with nothing on it to press. */
   readonly bubble: (
     entry: OverseenMessageEntry,
     onOpenPhoto: (entry: OverseenMessageEntry, index: number) => void,
+    marked: boolean,
   ) => ReactNode;
 }
 
@@ -58,12 +64,15 @@ export function ChatAllPage({
   state,
   now,
   onBack,
+  backLabel,
+  start,
   loadPhoto,
   bubble,
 }: ChatAllPageProps): React.JSX.Element {
   const all = useStaffChatOversight({
     oversee: controller.oversee,
     overseeHistory: controller.overseeHistory,
+    start,
   });
   const names = useMemo(() => namesOf(state), [state]);
   const rows = useMemo(
@@ -78,7 +87,7 @@ export function ChatAllPage({
           <div className="flex items-center gap-1">
             <IconButton
               icon={ArrowLeft}
-              label={t('auth.chat.all.toChat')}
+              label={backLabel ?? t('auth.chat.all.toChat')}
               size="sm"
               className="shrink-0"
               onClick={onBack}
@@ -280,6 +289,17 @@ function Reading({
     const node = lines.current;
     if (node !== null) node.scrollTop = node.scrollHeight;
   }, [newest, room.stage]);
+  // The message it was opened at is brought into view and marked for a moment.
+  const foundLine = useRef<HTMLDivElement>(null);
+  const [marked, setMarked] = useState<string | null>(null);
+  const { found } = room;
+  useEffect(() => {
+    if (found === null) return undefined;
+    foundLine.current?.scrollIntoView({ block: 'center' });
+    setMarked(found);
+    const timer = setTimeout(() => setMarked(null), ARRIVED_MS);
+    return () => clearTimeout(timer);
+  }, [found]);
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col" data-testid={`${TEST_ID}.room`}>
       <header className="flex items-center gap-3 border-b border-border px-6 py-3">
@@ -317,8 +337,12 @@ function Reading({
                   {entry.text}
                 </p>
               ) : (
-                <div key={entry.key} className="flex flex-col gap-1">
-                  {bubble(entry, openPhoto)}
+                <div
+                  key={entry.key}
+                  ref={entry.line.id === room.found ? foundLine : undefined}
+                  className="flex flex-col gap-1"
+                >
+                  {bubble(entry, openPhoto, entry.line.id === marked)}
                   {entry.mark === undefined || entry.mark.earlier.length === 0 ? null : (
                     <div
                       className={clsx(

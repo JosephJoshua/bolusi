@@ -441,7 +441,7 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
 
 /** A controller over a state that only this screen changes. */
 /** A one-to-one chat the demo's person is not in, as an owner reads it: one message deleted, one edited. */
-function demoOverseen(now: number): {
+export function demoOverseen(now: number): {
   readonly conversation: ChatOverseenConversation;
   readonly messages: readonly ChatOverseenMessage[];
 } {

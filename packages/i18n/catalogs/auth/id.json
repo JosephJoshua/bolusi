@@ -814,7 +814,8 @@
       "month": "Berapa pembayaran masuk bulan ini?",
       "costs": "Biaya toko bulan ini untuk apa saja?",
       "parts": "Sparepart apa yang paling banyak terpakai bulan ini?",
-      "stock": "Berapa stok LCD iPhone 11 di tiap toko?"
+      "stock": "Berapa stok LCD iPhone 11 di tiap toko?",
+      "chat": "Apa saja yang dibahas di chat toko hari ini?"
     },
     "dayRows": "Rincian per hari",
     "dayRowsHide": "Tutup rincian",
@@ -835,7 +836,7 @@
     "helpful": "Jawaban membantu",
     "notHelpful": "Jawaban kurang membantu",
     "rated": "Terima kasih.",
-    "hidden": "Jawaban ini tidak ditampilkan lagi karena Anda tidak lagi diizinkan melihat angkanya.",
+    "hidden": "Jawaban ini tidak ditampilkan lagi karena Anda tidak lagi diizinkan melihat datanya.",
     "history": {
       "title": "Riwayat",
       "open": "Buka riwayat",
@@ -1007,9 +1008,13 @@
       "transfers": "Kiriman antar toko",
       "opnames": "stok opname",
       "orders": "pesanan ke supplier",
-      "returns": "retur ke supplier"
+      "returns": "retur ke supplier",
+      "messages": "chat",
+      "chatTasks": "tugas di Chat"
     },
     "list": {
+      "inChat": "chat {name}",
+      "toYou": "kepada Anda",
       "pieces": "{count} buah",
       "owed": "Belum dibayar {amount}",
       "received": "Masuk {day}",
@@ -1043,8 +1048,11 @@
         "transfers": "Kiriman",
         "opnames": "Stok opname",
         "orders": "Pesanan ke supplier",
-        "returns": "Retur ke supplier"
-      }
+        "returns": "Retur ke supplier",
+        "messages": "Pesan chat",
+        "chatTasks": "Tugas"
+      },
+      "done": "Selesai"
     },
     "otherSources": "Data lain ({count})"
   },
@@ -1987,6 +1995,7 @@
       "refusedHint": "Jabatan Anda tidak dapat membuka semua percakapan.",
       "readOnly": "Anda hanya dapat membaca percakapan ini.",
       "back": "Kembali ke daftar",
+      "toAnswer": "Kembali ke Tanya AI",
       "toChat": "Kembali ke Chat",
       "pickOne": "Pilih percakapan untuk dibaca",
       "meta": "{count} · {time}"

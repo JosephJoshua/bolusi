@@ -169,6 +169,7 @@ function ListCard({
     [shown],
   );
   const pressOf = useHeldRecords(records, named);
+  const openMessage = records?.openMessage;
   const Glyph = open ? ChevronUp : ChevronDown;
   return (
     <section
@@ -180,7 +181,15 @@ function ListCard({
         {list.meta === '' ? null : <p className="text-small text-text-muted">{list.meta}</p>}
       </header>
       {shown.sections.map((section) => (
-        <Section key={section.key} section={section} pressOf={pressOf} />
+        <Section
+          key={section.key}
+          section={section}
+          pressOf={({ record, message }) =>
+            message === undefined || openMessage === undefined
+              ? pressOf(record)
+              : () => openMessage(message)
+          }
+        />
       ))}
       {open && list.cut !== null ? (
         <p className="px-4 py-2 text-small text-text-muted">{list.cut}</p>
@@ -208,9 +217,10 @@ function Section({
   pressOf,
 }: {
   readonly section: AnswerSection;
-  readonly pressOf: ReturnType<typeof useHeldRecords>;
+  /** What opens a row; undefined where it does not. */
+  readonly pressOf: (row: AnswerRow) => (() => void) | undefined;
 }): React.JSX.Element {
-  const opens = section.rows.map((row) => pressOf(row.record));
+  const opens = section.rows.map((row) => pressOf(row));
   // Not every row may open (another store's does not): those that do are marked, and the others
   // keep the mark's room, so every amount ends on one line.
   const marked = opens.some((open) => open !== undefined);
@@ -291,6 +301,14 @@ function Row({
           {detail}
         </span>
       ))}
+      {row.words === undefined ? null : (
+        <span
+          className="pt-0.5 text-body break-words whitespace-pre-line text-text"
+          data-testid={`${TEST_ID}.listWords`}
+        >
+          {row.words}
+        </span>
+      )}
       {row.figures.length === 0 ? null : (
         // Each figure under its own name, in columns that line up from row to row.
         <span className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-x-4 gap-y-2 pt-0.5">

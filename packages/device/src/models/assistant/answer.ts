@@ -2,7 +2,14 @@
 // paragraphs and points, and where it says so (`[[S2]]`) the figure, records or report they came
 // from. Phone and PC draw these blocks, so an answer reads the same on both. NODE-SAFE.
 import { statusLabel } from '@bolusi/modules/repair';
-import { formatMoney, formatNumber, joinFactsWhole, keepNumbersWhole, t } from '@bolusi/i18n';
+import {
+  formatDayTime,
+  formatMoney,
+  formatNumber,
+  joinFactsWhole,
+  keepNumbersWhole,
+  t,
+} from '@bolusi/i18n';
 import {
   storeDayOf,
   type AskBill,
@@ -10,6 +17,7 @@ import {
   type AskEntry,
   type AskEntryKind,
   type AskItem,
+  type AskMessage,
   type AskOwing,
   type AskRepair,
   type AskRepairPrice,
@@ -20,6 +28,7 @@ import {
 } from '@bolusi/schemas';
 
 import { aiDayName } from '../ai-limits/model.js';
+import { taskDue } from '../chat/tasks.js';
 import { reportModel, type ReportTableModel } from '../reports/model.js';
 
 import { assistantFigure, type AnsweredFigure } from './figure.js';
@@ -35,6 +44,12 @@ export interface AnswerSpan {
 export interface AnswerRecord extends ChatCardRef {
   /** When it happened, for places that open by day (Riwayat penjualan). */
   readonly at: number;
+}
+
+/** The message a row is; it opens in Chat, at its place in the conversation. */
+export interface AnswerMessage {
+  readonly conversationId: string;
+  readonly messageId: string;
 }
 
 /** What stands out about a row: its status, what is still owed. */
@@ -61,10 +76,13 @@ export interface AnswerRow {
   readonly value: string | null;
   /** Under the title, quieter, one line of facts each. */
   readonly details: readonly string[];
+  /** What someone wrote, in their words; absent when the row is no message. */
+  readonly words?: string | undefined;
   readonly notes: readonly AnswerNote[];
   /** A report's figures for this row, each under its own name; empty for a record. */
   readonly figures: readonly AnswerFigure[];
   readonly record: AnswerRecord | null;
+  readonly message?: AnswerMessage;
 }
 
 /** Rows under one heading: a report has one for each of its tables, records just one. */
@@ -410,6 +428,86 @@ function entryRow(row: AskEntry, kind: AskEntryKind, storeOf: StoreOf, today: st
   };
 }
 
+/** What a message carries besides its words: "Foto", "S1A-0100". */
+const carried = (row: AskMessage): string =>
+  facts(
+    ...row.carries.filter((kind) => kind !== 'card').map((kind) => t(`auth.chat.find.${kind}`)),
+    row.card,
+  );
+
+/** Where a message stands, when its list does not say it: "chat Belanja", or a one-to-one's reader. */
+function chatOf(row: AskMessage, storeOf: StoreOf): string | null {
+  const chat = storeOf(row.chat);
+  if (chat === null) return null;
+  // Someone's own chat with the person asking is called by their name.
+  return !row.mine && row.chat === row.sender
+    ? t('auth.assistant.list.toYou')
+    : t('auth.assistant.list.inChat', { name: chat });
+}
+
+/** A message of Chat: who wrote it, where and when, and their words. */
+function messageRow(row: AskMessage, storeOf: StoreOf, now: number): AnswerRow {
+  const what = carried(row);
+  return {
+    key: row.id,
+    title: row.mine ? t('auth.chat.you') : row.sender,
+    value: null,
+    details: [
+      facts(
+        formatDayTime(row.at, now).replaceAll(' ', '\u00A0'),
+        chatOf(row, storeOf),
+        what === '' ? null : what,
+      ),
+    ],
+    ...(row.text === '' ? {} : { words: keepNumbersWhole(row.text) }),
+    notes: [],
+    figures: [],
+    record: null,
+    message: { conversationId: row.conversationId, messageId: row.id },
+  };
+}
+
+/** What a task's day asks for: red once late, amber on the day itself. */
+function dueNote(task: NonNullable<AskMessage['task']>, now: number): AnswerNote[] {
+  if (task.done) return [{ text: t('auth.assistant.list.done'), tone: 'success' }];
+  if (task.dueOn === null) return [];
+  const day = taskDue(task.dueOn, now).text;
+  if (task.overdue) return [{ text: t('auth.chat.task.overdue', { day }), tone: 'danger' }];
+  return task.dueOn === storeDayOf(now)
+    ? [{ text: t('auth.chat.task.due', { day }), tone: 'warning' }]
+    : [];
+}
+
+/** A task given in Chat: what it is, for whom, who gave it, and by when. */
+function taskRow(row: AskMessage, storeOf: StoreOf, now: number): AnswerRow {
+  const { task } = row;
+  const notes = task === null ? [] : dueNote(task, now);
+  return {
+    ...messageRow(row, storeOf, now),
+    title: row.text === '' ? t('auth.chat.task.wordless') : keepNumbersWhole(row.text),
+    words: undefined,
+    details: [
+      ...(task === null
+        ? []
+        : [
+            facts(
+              task.yours
+                ? t('auth.chat.task.mine')
+                : t('auth.chat.task.to', { name: task.assignee }),
+              notes.length > 0 || task.dueOn === null
+                ? null
+                : t('auth.chat.task.due', { day: taskDue(task.dueOn, now).text }),
+            ),
+          ]),
+      facts(
+        t('auth.chat.task.from', { name: row.mine ? t('auth.chat.you') : row.sender }),
+        !row.mine && row.chat === row.sender ? null : chatOf(row, storeOf),
+      ),
+    ],
+    notes,
+  };
+}
+
 /** Columns where a fall is bad news, so it stands out. */
 const FALL_IS_BAD: ReadonlySet<ReportColumnId> = new Set([
   'payments',
@@ -467,18 +565,20 @@ function reportList(source: Extract<AskSource, { kind: 'report' }>, today: strin
 
 type Records = Exclude<AskSource, { kind: 'figure' } | { kind: 'report' }>;
 
-/** The names of the stores the rows are of. */
+/** The names of the stores the rows are of, or of the conversations. */
 function storeNames(source: Records): string[] {
   const names =
     source.kind === 'owing'
       ? source.rows.flatMap((row) => row.records.map((one) => one.storeName))
       : source.kind === 'items' || source.kind === 'repairPrices'
         ? []
-        : source.rows.map((row) => row.storeName);
+        : source.kind === 'messages' || source.kind === 'chatTasks'
+          ? source.rows.map((row) => row.chat)
+          : source.rows.map((row) => row.storeName);
   return [...new Set(names)];
 }
 
-function recordList(source: Records, today: string): AnswerList {
+function recordList(source: Records, today: string, now: number): AnswerList {
   const stores = storeNames(source);
   const storeOf: StoreOf = (name) => (stores.length > 1 ? name : null);
   const rows = ((): AnswerRow[] => {
@@ -497,6 +597,10 @@ function recordList(source: Records, today: string): AnswerList {
         return source.rows.map((row) => cashMoveRow(row, storeOf, today));
       case 'repairPrices':
         return source.rows.map(repairPriceRow);
+      case 'messages':
+        return source.rows.map((row) => messageRow(row, storeOf, now));
+      case 'chatTasks':
+        return source.rows.map((row) => taskRow(row, storeOf, now));
       default:
         return source.rows.map((row) => entryRow(row, source.kind, storeOf, today));
     }
@@ -504,7 +608,7 @@ function recordList(source: Records, today: string): AnswerList {
   return {
     title: t(`auth.assistant.list.title.${source.kind}`),
     count: formatNumber(source.found),
-    meta: [source.about, ...(stores.length === 1 ? stores : [])]
+    meta: [...new Set([source.about, ...(stores.length === 1 ? stores : [])])]
       .filter((one) => one !== undefined)
       .map((one) => keepNumbersWhole(one))
       .join('\u00A0· '),
@@ -544,7 +648,11 @@ export function shownList(list: AnswerList, open: boolean): ShownList {
 }
 
 /** Everything an answer was worded from, as cards; what holds no row is left out. */
-export function answerSources(sources: readonly AskSource[], today: string): AnswerSource[] {
+export function answerSources(
+  sources: readonly AskSource[],
+  today: string,
+  now: number = Date.now(),
+): AnswerSource[] {
   return sources.flatMap((source, index): AnswerSource[] => {
     if (source.kind === 'figure') {
       const figure = {
@@ -553,7 +661,8 @@ export function answerSources(sources: readonly AskSource[], today: string): Ans
       };
       return [{ kind: 'figure', ref: source.ref, figure }];
     }
-    const list = source.kind === 'report' ? reportList(source, today) : recordList(source, today);
+    const list =
+      source.kind === 'report' ? reportList(source, today) : recordList(source, today, now);
     return list.sections.every((section) => section.rows.length === 0)
       ? []
       : [{ kind: 'list', ref: source.ref, list }];

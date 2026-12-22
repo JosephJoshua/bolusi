@@ -14,6 +14,7 @@ import {
 } from '../test/helpers/identity-app.js';
 
 import { seedAppRecords } from './app-records.js';
+import { seedChats } from './chats.js';
 
 const HOUR = 3_600_000;
 export const DAY = 24 * HOUR;
@@ -609,6 +610,16 @@ export async function seedWorld(h: IdentityHarness, shop: Shop): Promise<World> 
     })),
   );
   h.clock.set(NOW);
+  await seedChats((work) => h.idb.forTenant(tenantId, work), {
+    tenantId,
+    owner,
+    manager,
+    andi: technicians[0]![0]!,
+    beni: technicians[0]![1]!,
+    citra: technicians[1]![0]!,
+    stores: [storeIds[0]!, storeIds[1]!],
+    now: NOW,
+  });
   return {
     shop,
     h,

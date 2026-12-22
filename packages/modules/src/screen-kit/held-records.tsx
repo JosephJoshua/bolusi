@@ -7,7 +7,16 @@ import { recordPress } from './record-opener.js';
 import type { StaffChatCards } from './staff-chat.js';
 
 /** How the app finds a record here and opens it; the chat's cards do both. */
-export type HeldRecords = Pick<StaffChatCards, 'lookup' | 'opener'>;
+export interface HeldRecords extends Pick<StaffChatCards, 'lookup' | 'opener'> {
+  /** Opens a message of Chat at its place in its conversation; absent where Chat is not. */
+  readonly openMessage?: ((message: MessagePlace) => void) | undefined;
+}
+
+/** Where a message stands. */
+export interface MessagePlace {
+  readonly conversationId: string;
+  readonly messageId: string;
+}
 
 export interface NamedRecord extends ChatCardRef {
   readonly at: number;

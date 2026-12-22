@@ -50,10 +50,19 @@ export interface AskPerson {
 }
 
 /** A permission an answer was read with, in the stores it covered. */
-export interface AskRead {
+export interface PermissionRead {
   readonly permission: string;
   readonly storeIds: readonly string[];
 }
+
+/** The conversations of Chat an answer was read from, and the messages of them it was told. */
+export interface ChatRead {
+  readonly chats: readonly string[];
+  readonly messages: readonly string[];
+}
+
+/** What an answer was read with: it is shown again only to someone who may still read all of it. */
+export type AskRead = PermissionRead | ChatRead;
 
 type SourceOf<T> = T extends unknown ? Omit<T, 'ref'> : never;
 
@@ -90,7 +99,7 @@ export interface ToolRun {
 export interface Tool<A> {
   readonly description: string;
   readonly args: z.ZodType<A>;
-  /** Reads what is about people (pay, attendance): only a paid key's model may be sent it. */
+  /** Reads what is about people (pay, attendance, chats): only a paid key's model may be sent it. */
   readonly private?: true;
   /** What the person sees it is doing. */
   readonly look: (args: A) => AskLook | null;
@@ -98,7 +107,15 @@ export interface Tool<A> {
 }
 
 /** A tool said no: the model is told why, and can try another way or say so. */
-export class ToolRefusal extends Error {}
+export class ToolRefusal extends Error {
+  /** `reads`: what the reason itself was worded from, when it names what the person may read. */
+  constructor(
+    message: string,
+    readonly reads?: readonly AskRead[],
+  ) {
+    super(message);
+  }
+}
 
 export const day = z
   .string()
@@ -165,3 +182,47 @@ export const looks = (kind: AskRecordKind, words?: string): AskLook => ({
   kind,
   ...(words === undefined || words.trim() === '' ? {} : { words: words.trim().slice(0, 80) }),
 });
+
+/** Every word of `words` is in `text`; no words match everything. */
+export function says(text: string, words: string | undefined): boolean {
+  const lower = text.toLowerCase();
+  return (words ?? '')
+    .toLowerCase()
+    .split(/[^\p{L}\d]+/u)
+    .filter((word) => word !== '' && !HONORIFICS.has(word))
+    .every((word) => lower.includes(word));
+}
+const HONORIFICS: ReadonlySet<string> = new Set([
+  'pak',
+  'bapak',
+  'bu',
+  'ibu',
+  'kak',
+  'mas',
+  'mbak',
+]);
+
+const wordsIn = (text: string): string[] =>
+  text
+    .toLowerCase()
+    .split(/[^\p{L}\d]+/u)
+    .filter((word) => word !== '' && !HONORIFICS.has(word));
+
+/**
+ * The ones a name means: those named exactly so, else those holding each of its words whole, else
+ * those with words starting so. "Ani" is never Rani, and no Anita while there is an Ani.
+ */
+export function namedSo<T extends { readonly name: string }>(
+  all: readonly T[],
+  asked: string,
+): T[] {
+  const words = wordsIn(asked);
+  if (words.length === 0) return [];
+  const exact = all.filter((one) => wordsIn(one.name).join(' ') === words.join(' '));
+  if (exact.length > 0) return exact;
+  const whole = all.filter((one) => words.every((word) => wordsIn(one.name).includes(word)));
+  if (whole.length > 0) return whole;
+  return all.filter((one) =>
+    words.every((word) => wordsIn(one.name).some((part) => part.startsWith(word))),
+  );
+}

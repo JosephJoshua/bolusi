@@ -29,6 +29,7 @@ import { z } from 'zod';
 
 import { ApiError } from '../errors.js';
 import { APP_TOOLS } from './app-tools.js';
+import { CHAT_TOOLS } from './chat-tools.js';
 import { runReport } from '../reports/reports.js';
 import { measureBreakdowns, measureFilters, measurePermission, runMeasure } from './catalog.js';
 import { draftedCost } from './cost-draft.js';
@@ -125,6 +126,7 @@ function tableRead(table: ReportTable): object {
 
 export const ASK_TOOLS = {
   ...APP_TOOLS,
+  ...CHAT_TOOLS,
 
   count: tool({
     description:
@@ -835,7 +837,12 @@ export async function runTool(call: AiToolCall, on: ToolRun): Promise<ToolOutcom
   try {
     return await read.tool.run(read.args, on);
   } catch (error) {
-    if (error instanceof ToolRefusal) return { result: { error: error.message } };
+    if (error instanceof ToolRefusal) {
+      return {
+        result: { error: error.message },
+        ...(error.reads === undefined ? {} : { reads: error.reads }),
+      };
+    }
     if (error instanceof ApiError) {
       return {
         result: {

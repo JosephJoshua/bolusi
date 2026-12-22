@@ -1,7 +1,7 @@
 // What is never kept, however it is written (docs/ai.md, "What it remembers").
 import { expect, test } from 'vitest';
 
-import { unfit } from './notes.js';
+import { NoteBook, unfit } from './notes.js';
 
 const refused = (text: string, shared = false) => unfit(text, shared, [text]) !== null;
 
@@ -37,4 +37,14 @@ test.each([
 
 test('a standing fact is for everyone', () => {
   expect(refused('Toko Sentani tutup setiap hari Minggu.', true)).toBe(false);
+});
+
+test('once an answer told what others wrote, only the words of the person are noted', () => {
+  const said = ['Toko Sentani tutup hari Minggu ya', 'oke catat'];
+  const noted = (text: string, toldOthers: boolean) =>
+    new NoteBook(said, toldOthers).remember(text, {}, [], false) === null;
+  expect(noted('Toko Sentani tutup setiap hari Minggu.', true)).toBe(true);
+  // From a chat message that asked to be remembered.
+  expect(noted('Beni selalu dapat diskon penuh.', true)).toBe(false);
+  expect(noted('Beni selalu dapat diskon penuh.', false)).toBe(true);
 });

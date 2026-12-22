@@ -814,7 +814,8 @@
       "month": "How much was paid in this month?",
       "costs": "What did the stores spend on this month?",
       "parts": "Which spare parts were used most this month?",
-      "stock": "How many iPhone 11 LCDs are in stock at each store?"
+      "stock": "How many iPhone 11 LCDs are in stock at each store?",
+      "chat": "What was talked about in the store chat today?"
     },
     "dayRows": "Day by day",
     "dayRowsHide": "Hide day by day",
@@ -835,7 +836,7 @@
     "helpful": "Helpful answer",
     "notHelpful": "Unhelpful answer",
     "rated": "Thank you.",
-    "hidden": "This answer is no longer shown because you may no longer see its figures.",
+    "hidden": "This answer is no longer shown because you may no longer see its data.",
     "history": {
       "title": "History",
       "open": "Open history",
@@ -1007,9 +1008,13 @@
       "transfers": "transfers between stores",
       "opnames": "stock counts",
       "orders": "supplier orders",
-      "returns": "supplier returns"
+      "returns": "supplier returns",
+      "messages": "chat",
+      "chatTasks": "chat tasks"
     },
     "list": {
+      "inChat": "chat {name}",
+      "toYou": "to you",
       "pieces": "{count} pcs",
       "owed": "Unpaid {amount}",
       "received": "In {day}",
@@ -1043,8 +1048,11 @@
         "transfers": "Transfers",
         "opnames": "Stock counts",
         "orders": "Supplier orders",
-        "returns": "Supplier returns"
-      }
+        "returns": "Supplier returns",
+        "messages": "Chat messages",
+        "chatTasks": "Tasks"
+      },
+      "done": "Done"
     },
     "otherSources": "Other data ({count})"
   },
@@ -1987,6 +1995,7 @@
       "refusedHint": "Your role cannot open all conversations.",
       "readOnly": "You can only read this conversation.",
       "back": "Back to the list",
+      "toAnswer": "Back to Tanya AI",
       "toChat": "Back to Chat",
       "pickOne": "Pick a conversation to read",
       "meta": "{count} · {time}"
