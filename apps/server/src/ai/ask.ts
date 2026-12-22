@@ -330,27 +330,124 @@ export interface AskHooks {
   readonly now: () => number;
 }
 
+/** Work saved for a store: a message is not, and each one asked for is written anew. */
+type StoreDraft = Exclude<AiDraft, { kind: 'repair.message' }>;
+
+interface OpenDraft {
+  readonly turnId: string;
+  readonly draft: StoreDraft;
+}
+
+/** The work of one kind filled in here that no later work stands in for, newest first. */
+function openDrafts(history: readonly AskTurn[], kind: AiDraft['kind']): OpenDraft[] {
+  const all = history.flatMap(({ turnId, drafts }) =>
+    drafts.flatMap((draft): OpenDraft[] =>
+      draft.kind === kind && draft.kind !== 'repair.message' ? [{ turnId, draft }] : [],
+    ),
+  );
+  const replaced = new Set(all.flatMap(({ draft }) => draft.replaces ?? []));
+  return all.filter(({ turnId }) => !replaced.has(turnId)).reverse();
+}
+
+/** Words that say what a cost is for only together with others. */
+const GENERIC = new Set(['beli', 'biaya', 'bayar', 'untuk', 'buat', 'toko', 'uang', 'dan', 'yang']);
+const wordsOf = (text: string): string[] =>
+  (text.toLowerCase().match(/[\p{L}\d]{3,}/gu) ?? []).filter((word) => !GENERIC.has(word));
+
+/** How much two pieces of work are about the same thing: words of the costs, parts of the orders. */
+function likeness(a: StoreDraft, b: StoreDraft): number {
+  if (a.kind === 'money.cost' && b.kind === 'money.cost') {
+    const words = new Set(wordsOf(a.reason));
+    return new Set(wordsOf(b.reason).filter((word) => words.has(word))).size;
+  }
+  return a.kind === 'purchasing.order' && b.kind === 'purchasing.order'
+    ? a.lines.filter((line) => b.lines.some((other) => other.itemId === line.itemId)).length
+    : 0;
+}
+
+/** Of the work open here, the one a correction is about: most alike, the newest of those. */
+function correctedBy(draft: StoreDraft, open: readonly OpenDraft[]): OpenDraft | undefined {
+  const most = Math.max(0, ...open.map((one) => likeness(one.draft, draft)));
+  return open.find((one) => likeness(one.draft, draft) === most);
+}
+
+/** A change and nothing else: "jadi 90 ribu", "eh, 5 aja". Anything more may name something new. */
+const ONLY_A_CHANGE =
+  /^\W*(?:(?:eh|jadi|jadikan|ganti|ubah|bukan|salah|harusnya|seharusnya)\W+)+(?:rp\.?\s*)?\d[\d.,]*\s*(?:rb|ribu|jt|juta|k|buah|biji|pcs)?\W*(?:aja|saja|deh|ya)?\W*$/i;
+const CHANGE = /\b(?:eh|jadi|jadikan|ganti|ubah|bukan|salah|harusnya|seharusnya|aja|saja)\b/i;
+const ANOTHER = /\b(?:juga|terpisah)\b/i;
+const ASKS_FOR_WORK = /^\W*(?:tolong\s+)?(?:catat|pesan|order|tambah)/i;
+
+/** An amount of money as people write it: "10rb", "1,5 juta", "Rp 5000". */
+const SAYS_AMOUNT = /\d\s*(?:rb|ribu|jt|juta|k)\b|\brp\.?\s*\d|\d{4,}|\d\.\d{3}/i;
+
+interface Asking {
+  readonly question: string;
+  readonly history: readonly AskTurn[];
+}
+
+/** Whether work filled in changes what was filled in before: two cards for one cost save it twice. */
+const isChange = (filled: ToolOutcome, question: string): boolean =>
+  filled.corrects === true || ONLY_A_CHANGE.test(question);
+
+/** Why work filled in should be read again before it is shown; null when the words bear it out. */
+function doubtAbout(filled: ToolOutcome, { question, history }: Asking): string | null {
+  const { draft } = filled;
+  if (draft === undefined || draft.kind === 'repair.message') return null;
+  const doubts: string[] = [];
+  if (filled.amountLeftOut === true && SAYS_AMOUNT.test(question)) {
+    doubts.push('The person said the amount: pass amountRp.');
+  }
+  if (openDrafts(history, draft.kind).length > 0) {
+    const another = ANOTHER.test(question);
+    const asksAnew = another || (ASKS_FOR_WORK.test(question) && !CHANGE.test(question));
+    if (isChange(filled, question) ? another : !asksAnew) {
+      doubts.push(
+        'You filled one in earlier here. If this changes it, pass "corrects" true; if it is another one beside it, pass false.',
+      );
+    }
+  }
+  return doubts.length === 0 ? null : `${doubts.join(' ')} Then call this again.`;
+}
+
+/**
+ * A corrected cost with no amount said again keeps the one it had, when only one cost can be meant.
+ * An amount said but not usable stays empty, for the person to fill in.
+ */
+function withAmountKept(
+  draft: StoreDraft,
+  filled: ToolOutcome,
+  open: readonly OpenDraft[],
+): StoreDraft {
+  if (draft.kind !== 'money.cost' || filled.amountLeftOut !== true) return draft;
+  const [only, ...others] = open;
+  return only?.draft.kind === 'money.cost' && others.length === 0
+    ? { ...draft, amountRp: only.draft.amountRp }
+    : draft;
+}
+
 /**
  * The draft with the store it is for and, when it corrects an earlier one, every answer it stands
  * in for: a correction of a correction still knows the first.
  */
 function placedDraft(
-  draft: AiDraft,
-  corrects: boolean,
-  { history, person }: { readonly history: readonly AskTurn[]; readonly person: AskPerson },
+  filled: ToolOutcome & { readonly draft: AiDraft },
+  { question, history, person }: Asking & { readonly person: AskPerson },
 ): AiDraft {
+  const { draft } = filled;
   if (draft.kind === 'repair.message') return draft;
   const store = person.stores.find((one) => one.id === person.storeId);
   const placed = store === undefined ? draft : { ...draft, store: { ...store } };
-  if (!corrects) return placed;
-  for (const turn of [...history].reverse()) {
-    for (const earlier of turn.drafts) {
-      if (earlier.kind !== draft.kind) continue;
-      const replaces = [turn.turnId, ...(earlier.replaces ?? [])].slice(0, AI_DRAFT_MAX_REPLACED);
-      return { ...placed, replaces };
-    }
-  }
-  return placed;
+  if (!isChange(filled, question)) return placed;
+  const open = openDrafts(history, draft.kind);
+  const earlier = correctedBy(draft, open);
+  if (earlier === undefined) return placed;
+  const replaces = [earlier.turnId, ...(earlier.draft.replaces ?? [])];
+  return withAmountKept(
+    { ...placed, replaces: replaces.slice(0, AI_DRAFT_MAX_REPLACED) },
+    filled,
+    open,
+  );
 }
 
 /** Answers one question of a conversation. */
@@ -387,10 +484,14 @@ export async function answerQuestion(
     memory: notes.changes,
   });
 
+  // Work filled in is sent back to be read again once.
+  let returned = false;
   const started = Date.now();
+  const isLast = (round: number): boolean =>
+    round >= MAX_ROUNDS || Date.now() - started > LOOK_UP_MS;
   for (let round = 0; ; round += 1) {
     hooks.step({ kind: 'thinking' });
-    const last = round >= MAX_ROUNDS || Date.now() - started > LOOK_UP_MS;
+    const last = isLast(round);
     let doubted = false;
     const reply = await hooks.call<{ calls: readonly AiToolCall[]; worded: WordedAnswer | null }>(
       {
@@ -437,7 +538,15 @@ export async function answerQuestion(
     const calls = reply.calls.slice(0, MAX_CALLS);
     const at = calls.map(lookOf).filter((look): look is AskLook => look !== null);
     if (at.length > 0) hooks.step({ kind: 'looking', at });
-    const outcomes = await hooks.runTools(calls, names, notes);
+    const ran = await hooks.runTools(calls, names, notes);
+    // Read again once, and only while there is a round left to fill it in.
+    const canReturn = !returned && !isLast(round + 1);
+    const outcomes = ran.map((outcome): ToolOutcome => {
+      const doubt = canReturn ? doubtAbout(outcome, asked) : null;
+      if (doubt === null) return outcome;
+      returned = true;
+      return { result: { error: doubt } };
+    });
     const results = outcomes.map((outcome, i) => {
       const { id, name } = calls[i]!;
       if (outcome.source === undefined) return { id, name, result: outcome.result };
@@ -455,9 +564,11 @@ export async function answerQuestion(
     if (looked.length > 0) rounds.push(looked);
     given.push(...results.map((one) => JSON.stringify(one.result)));
 
-    const filled = outcomes.find((one) => one.draft !== undefined);
+    // Filled in more than once: the one the person's words bear out.
+    const drafted = outcomes.filter((one) => one.draft !== undefined);
+    const filled = drafted.find((one) => doubtAbout(one, asked) === null) ?? drafted[0];
     if (filled?.draft !== undefined) {
-      const draft = placedDraft(filled.draft, filled.corrects === true, asked);
+      const draft = placedDraft({ ...filled, draft: filled.draft }, asked);
       const answer = `${DRAFT_ANSWER[draft.kind]}${notes.refused ? ' Yang Anda minta untuk diingat belum saya catat.' : ''}`;
       return done({ answer, followUps: [] }, [draft]);
     }
