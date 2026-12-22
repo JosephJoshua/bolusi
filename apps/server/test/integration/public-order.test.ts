@@ -88,6 +88,7 @@ interface Shop {
   readonly code: string;
   readonly id: (n: number) => string;
   readonly customer: string;
+  readonly category: string;
   readonly lcd: string;
   readonly batre: string;
   readonly kabel: string;
@@ -173,7 +174,7 @@ async function openShop(seed: number): Promise<Shop> {
     entityId: id(0x40 + n),
     payload: { itemId, counted, expected, note: counted < expected ? 'Terjual habis' : null },
   });
-  const shop = { world, builder, code, id, customer, lcd, batre, kabel, quote };
+  const shop = { world, builder, code, id, customer, category, lcd, batre, kabel, quote };
   const result = await push(
     shop,
     [
@@ -332,6 +333,40 @@ test('the link shows the reseller the store’s goods at their price and their p
   const text = JSON.stringify(body);
   expect(text).not.toContain('450000');
   expect(text).not.toContain('"onHand"');
+});
+
+test('goods with no price of the reseller’s own come at the rule for their category', async () => {
+  const shop = await openShop(5110);
+  const reseller = shop.id(0x900);
+  const pushed = await push(shop, [
+    {
+      type: 'sales.price_rules_set',
+      entityType: 'sales_price_rule',
+      entityId: shop.world.tenantId,
+      storeId: null,
+      payload: { rules: [{ categoryId: reseller, percent: 50 }] },
+    },
+    {
+      type: 'sales.price_rules_set',
+      entityType: 'sales_price_rule',
+      entityId: shop.category,
+      storeId: null,
+      payload: { rules: [{ categoryId: reseller, percent: 10 }] },
+    },
+    {
+      type: 'sales.prices_set',
+      entityType: 'sales_prices',
+      entityId: shop.batre,
+      storeId: null,
+      payload: { prices: [{ categoryId: reseller, price: null }] },
+    },
+  ]);
+  expect(pushed.results.map((r) => r.status)).toEqual(['accepted', 'accepted', 'accepted']);
+  const page = zPublicOrderPage.parse(
+    await (await app().server.request(`${BASE}/${shop.code}`)).json(),
+  );
+  // Rp 150.000 less 10%; the LCD keeps the Reseller price of its own.
+  expect(page.items.map((one) => one.price)).toEqual([135_000, 400_000]);
 });
 
 test('a code typed from paper reads, an unknown one is not found', async () => {

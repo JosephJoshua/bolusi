@@ -33,6 +33,7 @@ import {
   priceCategoriesSetApplier,
   pricesSetApplier,
   storePricesSetApplier,
+  priceRulesSetApplier,
 } from './applier.js';
 import { MAX_KTP_NAME } from './ktp.js';
 import {
@@ -48,6 +49,7 @@ import {
   MAX_CATEGORY_NAME,
   MAX_PRICE_CATEGORIES,
   MAX_PRICES_PER_SAVE,
+  MAX_RULE_PERCENT,
   MAX_SELL_PRICE,
   SALES_CUSTOMER_ENTITY,
   SALES_CUSTOMER_KTP_ENTITY,
@@ -55,6 +57,7 @@ import {
   SALES_PERMISSION,
   SALES_PRICE_CATEGORIES_ENTITY,
   SALES_PRICES_ENTITY,
+  SALES_PRICE_RULE_ENTITY,
   SALES_STORE_PRICES_ENTITY,
   SALES_WARRANTY_CLAIM_ENTITY,
   SALES_WARRANTY_ENTITY,
@@ -93,6 +96,7 @@ import {
   priceCategoriesSetRule,
   pricesSetRule,
   storePricesSetRule,
+  priceRulesSetRule,
   paketSetRule,
   quoteWrittenRule,
   quoteCancelledRule,
@@ -205,6 +209,30 @@ export const storePricesSetPayload = z
   })
   .strict();
 export type StorePricesSetPayload = z.infer<typeof storePricesSetPayload>;
+
+/**
+ * What one item category's goods cost under Umum's price, by price category, in whole percent. Null
+ * takes the rule off: that category then buys at Umum's price. Categories left out keep theirs.
+ */
+export const priceRulesSetPayload = z
+  .object({
+    rules: z
+      .array(
+        z
+          .object({
+            categoryId: zUuid,
+            percent: z.number().int().min(1).max(MAX_RULE_PERCENT).nullable(),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(MAX_PRICE_CATEGORIES)
+      .refine((rules) => new Set(rules.map((rule) => rule.categoryId)).size === rules.length, {
+        message: 'a category is listed twice',
+      }),
+  })
+  .strict();
+export type PriceRulesSetPayload = z.infer<typeof priceRulesSetPayload>;
 
 /** An amount off a whole sale, and why. */
 export const zSaleDiscount = z
@@ -600,6 +628,27 @@ export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<Sale
     permission: P.setStorePrices,
     read: P.read,
     entityType: SALES_STORE_PRICES_ENTITY,
+  },
+  [SALES_OP.priceRulesSet]: {
+    schemaVersion: 1,
+    payload: priceRulesSetPayload,
+    scope: 'tenant',
+    reversal: 'Reversed by setting the earlier percents again, or null to take one off.',
+    apply: priceRulesSetApplier,
+    rule: priceRulesSetRule,
+    permission: P.setPrices,
+    read: P.read,
+    entityType: SALES_PRICE_RULE_ENTITY,
+    audit: {
+      fields: [
+        {
+          field: 'underUmum',
+          after: 'percent',
+          before: { previous: [SALES_OP.priceRulesSet] },
+          list: { key: 'rules', by: 'categoryId', names: SALES_PRICE_CATEGORIES_ENTITY },
+        },
+      ],
+    },
   },
   [SALES_OP.checkoutOpened]: {
     schemaVersion: 2,

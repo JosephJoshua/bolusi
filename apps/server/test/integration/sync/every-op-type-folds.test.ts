@@ -1378,6 +1378,13 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId: world.storeId,
       payload: { prices: [{ itemId: part, categoryId: world.tenantId, price: 475_000 }] },
     },
+    {
+      type: 'sales.price_rules_set',
+      entityType: 'sales_price_rule',
+      entityId: world.tenantId,
+      storeId: null,
+      payload: { rules: [{ categoryId: id(0x900), percent: 10 }] },
+    },
     ...purchasing(),
     ...transfers(),
     ...opname(),
@@ -3093,6 +3100,7 @@ test('every report agrees with the others on the folded journey, and each figure
  */
 const SHARED_ACROSS_STORES = new Set([
   'projection_watermarks',
+  'inventory_item_categories',
   'purchasing_suppliers',
   'purchasing_item_warranties',
   'purchasing_supplier_words',

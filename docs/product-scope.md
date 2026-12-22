@@ -1094,7 +1094,10 @@ checked by the server, and the whole sale works offline.
   price and option stock without a click. Services ("Pasang tempered glass",
   "Ongkir") are Jasa items with no stock.
 - **Prices:** one business-wide list of 2 to 3 price categories (Umum, Reseller,
-  Grosir). Every product has a price per category; an empty one falls back to Umum.
+  Grosir). Every product has a price per category; an empty one follows the category's
+  rule for that kind of goods ("LCD 10% di bawah Umum", owner, 2026-12-21), or Umum with
+  no rule. New items follow it at once; the price is rounded to Rp 500 (Rp 100 under
+  Rp 10.000), and the owner is told which goods it would sell under cost.
   The main owner sets business prices and a store owner may override them for the
   store; Manajer and Kasir cannot. Every change keeps who and when. No quantity
   breaks. "Cek harga" shows all category prices and highlights a customer's.

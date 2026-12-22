@@ -1,5 +1,5 @@
 // Customers ask for a booking on the store's page (product-scope.md, "Bookings and the technician
-// queue"). Mirrors client migration 117.
+// queue"). Mirrors client migration 118.
 //
 // The page arrives with only its code, before any tenant is known, so it resolves the code through
 // one SECURITY DEFINER lookup, as a reseller's order link does (0163): the function's fixed body

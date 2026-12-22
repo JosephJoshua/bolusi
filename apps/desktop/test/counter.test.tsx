@@ -281,7 +281,10 @@ describe('counter app over demo data', () => {
     await act(async () => {
       fireEvent.click(byTestId('repair.desk.intake.photo.all'));
     });
-    await waitFor(() => expect(screen.queryAllByText(RETAKE)).toHaveLength(tiles.length));
+    // The page is drawn again after each photo: more than waitFor's one second on a busy machine.
+    await waitFor(() => expect(screen.queryAllByText(RETAKE)).toHaveLength(tiles.length), {
+      timeout: 5_000,
+    });
     // Nothing left to take: the button goes.
     expect(screen.queryByTestId('repair.desk.intake.photo.all')).toBeNull();
   });

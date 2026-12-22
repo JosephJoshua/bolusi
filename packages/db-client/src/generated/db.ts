@@ -143,6 +143,14 @@ export interface InventoryCosts {
   userId: string;
 }
 
+export interface InventoryItemCategories {
+  categoryId: string | null;
+  id: string;
+  itemId: string;
+  setAt: number;
+  tenantId: string;
+}
+
 export interface InventoryItemFacets {
   facet: string;
   itemId: string;
@@ -1549,6 +1557,16 @@ export interface SalesPriceHistory {
   tenantId: string;
 }
 
+export interface SalesPriceRules {
+  categoryId: string;
+  id: string;
+  itemCategoryId: string;
+  percent: number | null;
+  setAt: number;
+  setBy: string;
+  tenantId: string;
+}
+
 export interface SalesPrices {
   categoryId: string;
   itemId: string;
@@ -1777,6 +1795,7 @@ export interface DB {
   inventoryCategories: InventoryCategories;
   inventoryConsignmentTerms: InventoryConsignmentTerms;
   inventoryCosts: InventoryCosts;
+  inventoryItemCategories: InventoryItemCategories;
   inventoryItemFacets: InventoryItemFacets;
   inventoryItemFits: InventoryItemFits;
   inventoryItems: InventoryItems;
@@ -1892,6 +1911,7 @@ export interface DB {
   salesPaketVersions: SalesPaketVersions;
   salesPriceCategories: SalesPriceCategories;
   salesPriceHistory: SalesPriceHistory;
+  salesPriceRules: SalesPriceRules;
   salesPrices: SalesPrices;
   salesQuoteLines: SalesQuoteLines;
   salesQuotes: SalesQuotes;

@@ -47,19 +47,15 @@ export function bonLimitText(bonLimit: number): string {
   return bonLimit === 0 ? tsales('sales.categories.noBon') : formatMoney(bonLimit);
 }
 
-/**
- * What a category changes, under its name: Umum is the base price, the others their own; with bon,
- * how many days it may stay unpaid.
- */
+/** Under a category's name: Umum is the base price; with bon, how many days it may stay unpaid. */
 export function categoryEffect(
   row: Pick<PriceCategoryRow, 'isUmum' | 'bonLimit' | 'bonDays'>,
-): string {
-  const effect = tsales(
-    row.isUmum ? 'sales.categories.effectUmum' : 'sales.categories.effectOther',
-  );
-  return row.bonLimit === 0
-    ? effect
-    : `${effect} · ${tsales('sales.categories.bonDaysShort', { days: row.bonDays })}`;
+): string | null {
+  const parts = [
+    ...(row.isUmum ? [tsales('sales.categories.effectUmum')] : []),
+    ...(row.bonLimit === 0 ? [] : [tsales('sales.categories.bonDaysShort', { days: row.bonDays })]),
+  ];
+  return parts.length === 0 ? null : parts.join(' · ');
 }
 
 /** The category being edited. `id` null for one being added. */

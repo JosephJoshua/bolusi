@@ -114,7 +114,7 @@ export async function findOrderLink(code: string): Promise<OrderLinkRecord | und
   return rows.length === 1 ? rows[0] : undefined;
 }
 
-/** Where a booking page belongs: its store and tenant (migration 0171). */
+/** Where a booking page belongs: its store and tenant (migration 0172). */
 export interface BookingLinkRecord {
   readonly tenantId: string;
   readonly storeId: string;

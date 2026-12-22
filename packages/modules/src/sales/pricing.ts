@@ -2,7 +2,8 @@
 // harga, the sale screen and the sale rule all use (product-scope.md, "POS: selling goods").
 //
 // A store's own price stands over the business's list; an option of a product falls back to the
-// product's prices; a category with neither buys at Umum's price.
+// product's prices; a category with neither pays Umum's price less its rule for the item's
+// category ("LCD 10% di bawah Umum"), or Umum's price where it has no rule.
 import type { ReadonlyProjectionDb } from '@bolusi/core';
 
 import type { SalesDatabase } from './schema.js';
@@ -19,10 +20,45 @@ export interface ResolvedPrices {
   readonly list: ReadonlyMap<string, number>;
   /** `item:category` to this store's own price. */
   readonly store: ReadonlyMap<string, number>;
+  /** `itemId` to the item category its rules are under: the tenant id when it is in none. */
+  readonly ruledBy: ReadonlyMap<string, string>;
+  /** `item category:price category` to the percent under Umum's price it buys at. */
+  readonly rules: ReadonlyMap<string, number>;
 }
 
 export function priceKey(itemId: string, categoryId: string): string {
   return `${itemId}:${categoryId}`;
+}
+
+/**
+ * Umum's price less `percent`, to a figure a shop would ask: the nearest Rp 500 from Rp 10.000 up,
+ * the nearest Rp 100 below. Never over Umum's price, and never nothing.
+ */
+export function underUmum(umum: number, percent: number): number {
+  const exact = (umum * (100 - percent)) / 100;
+  const step = exact >= 10_000 ? 500 : 100;
+  const rounded = Math.round(exact / step) * step;
+  return Math.min(umum, rounded === 0 ? Math.max(1, Math.round(exact)) : rounded);
+}
+
+/** Each price category's rule per item category, now or as it stood at `at` (ms). */
+export async function priceRulesAt(
+  db: ReadonlyProjectionDb<SalesDatabase>,
+  tenantId: string,
+  at?: number,
+): Promise<Map<string, number>> {
+  let query = db
+    .selectFrom('salesPriceRules')
+    .select(['itemCategoryId', 'categoryId', 'percent'])
+    .where('tenantId', '=', tenantId);
+  if (at !== undefined) query = query.where('setAt', '<=', at);
+  return foldHistory(
+    (await query.orderBy('setAt').orderBy('id').execute()).map((row) => ({
+      itemId: row.itemCategoryId,
+      categoryId: row.categoryId,
+      price: row.percent,
+    })),
+  );
 }
 
 /** Each price's history in order, folded to what stood at the end: a null clears it. */
@@ -49,15 +85,33 @@ export async function loadPrices(
   at?: number,
 ): Promise<ResolvedPrices> {
   const productOf = new Map<string, string>();
-  if (itemIds.length === 0) return { productOf, list: new Map(), store: new Map() };
+  const ruledBy = new Map<string, string>();
+  if (itemIds.length === 0) {
+    return { productOf, list: new Map(), store: new Map(), ruledBy, rules: new Map() };
+  }
   for (const row of await db
     .selectFrom('inventoryItems')
-    .select(['id', 'productId'])
+    .select(['id', 'productId', 'categoryId'])
     .where('tenantId', '=', scope.tenantId)
     .where('id', 'in', [...itemIds])
-    .where('productId', 'is not', null)
     .execute()) {
-    productOf.set(row.id, row.productId!);
+    if (row.productId !== null) productOf.set(row.id, row.productId);
+    ruledBy.set(row.id, row.categoryId ?? scope.tenantId);
+  }
+  const rules = await priceRulesAt(db, scope.tenantId, at);
+  if (at !== undefined && rules.size > 0) {
+    // The category each item was in then.
+    for (const row of await db
+      .selectFrom('inventoryItemCategories')
+      .select(['itemId', 'categoryId'])
+      .where('tenantId', '=', scope.tenantId)
+      .where('itemId', 'in', [...itemIds])
+      .where('setAt', '<=', at)
+      .orderBy('setAt')
+      .orderBy('id')
+      .execute()) {
+      ruledBy.set(row.itemId, row.categoryId ?? scope.tenantId);
+    }
   }
   const priced = [...new Set([...itemIds, ...productOf.values()])];
   if (at !== undefined) {
@@ -87,7 +141,7 @@ export async function loadPrices(
               .orderBy('id')
               .execute(),
           );
-    return { productOf, list, store };
+    return { productOf, list, store, ruledBy, rules };
   }
   const list = new Map<string, number>();
   const store = new Map<string, number>();
@@ -110,7 +164,7 @@ export async function loadPrices(
       store.set(priceKey(row.itemId, row.categoryId), Number(row.price));
     }
   }
-  return { productOf, list, store };
+  return { productOf, list, store, ruledBy, rules };
 }
 
 /** This item's own price in a category here (store over list, option over product), or null. */
@@ -167,16 +221,53 @@ export async function pricesSince(
         .execute();
       for (const row of rows) moments.add(Number(row.setAt));
     }
+    const rules = await db
+      .selectFrom('salesPriceRules')
+      .select('setAt')
+      .distinct()
+      .where('tenantId', '=', scope.tenantId)
+      .where('setAt', '>', from)
+      .where('setAt', '<', at)
+      .execute();
+    const moved = await db
+      .selectFrom('inventoryItemCategories')
+      .select('setAt')
+      .distinct()
+      .where('tenantId', '=', scope.tenantId)
+      .where('itemId', 'in', [...itemIds])
+      .where('setAt', '>', from)
+      .where('setAt', '<', at)
+      .execute();
+    for (const row of [...rules, ...moved]) moments.add(Number(row.setAt));
   }
   return Promise.all([...moments].map((moment) => loadPrices(db, scope, itemIds, moment)));
 }
 
-/** What a customer in `categoryId` pays for the item here: its own price, else Umum's; or null. */
+/** The percent under Umum's price a category buys the item at; null when it has no rule. */
+export function rulePercent(
+  prices: ResolvedPrices,
+  itemId: string,
+  categoryId: string,
+): number | null {
+  const itemCategory = prices.ruledBy.get(itemId);
+  return itemCategory === undefined
+    ? null
+    : (prices.rules.get(priceKey(itemCategory, categoryId)) ?? null);
+}
+
+/**
+ * What a customer in `categoryId` pays for the item here: its own price, else Umum's less its rule
+ * for the item's category; null with neither.
+ */
 export function sellPrice(
   prices: ResolvedPrices,
   itemId: string,
   categoryId: string,
   umumId: string,
 ): number | null {
-  return ownPrice(prices, itemId, categoryId) ?? ownPrice(prices, itemId, umumId);
+  const own = ownPrice(prices, itemId, categoryId);
+  if (own !== null) return own;
+  const umum = ownPrice(prices, itemId, umumId);
+  const percent = rulePercent(prices, itemId, categoryId);
+  return umum === null || percent === null ? umum : underUmum(umum, percent);
 }
