@@ -91,3 +91,4 @@ export { canUseOpeningKit } from '../opening-kit.js';
 export type { StoreSetup, StoreSetupStep } from '../store-setup.js';
 export { StoreSetupList } from './StoreSetupList.js';
 export { whatsAppUrl } from '../../shared/whatsapp.js';
+export { WhatsAppNumberSettings } from './WhatsAppNumber.js';

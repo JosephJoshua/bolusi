@@ -41,8 +41,11 @@ const PAGE_HEADERS = {
   'X-Robots-Tag': 'noindex',
 } as const;
 
-/** The server's own top-level paths (app.ts): the API, the phone handoff and the phones' updates. */
-const SERVER_PATHS = ['/v1', '/h', '/updates'] as const;
+/**
+ * The server's own top-level paths (app.ts): the API, the phone handoff, the phones' updates,
+ * and what WhatsApp and Xendit post.
+ */
+const SERVER_PATHS = ['/v1', '/h', '/updates', '/whatsapp', '/xendit'] as const;
 
 function isApi(path: string): boolean {
   return SERVER_PATHS.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));

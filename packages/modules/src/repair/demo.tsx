@@ -30,7 +30,7 @@ import {
   type PaperSettings,
   type PracticeMarkRow,
 } from '@bolusi/core';
-import type { ReadPriceListRes } from '@bolusi/schemas';
+import type { ReadPriceListRes, WhatsAppNumber } from '@bolusi/schemas';
 import type {
   AnyMediaRef,
   MediaRef,
@@ -172,6 +172,7 @@ import type {
 } from './queries.js';
 import { standardCancelFee } from './queries.js';
 import type { RepairPrinting, RepairRuntime } from './runtime.js';
+import type { WhatsAppNumberPort } from './whatsapp-number.js';
 import { refundsFor } from './commands.js';
 import { amountOwed } from './flows.js';
 import { REPAIR_DOCUMENT_KIND } from './money-document.js';
@@ -1283,6 +1284,55 @@ export interface DemoRepairOptions {
   readonly offers?: ((permission: string) => boolean) | undefined;
   /** Barcode labels print as a phone's: A4 sheets, not the counter PC's label roll. */
   readonly labelSheets?: boolean | undefined;
+}
+
+/**
+ * Linking a number in the demo: the first look after it starts hears from another number, and once
+ * that is corrected the next hears from the store's.
+ */
+function demoNumber(linked: boolean): WhatsAppNumberPort {
+  const OTHER = '6281148001235';
+  let looks = 0;
+  let number: WhatsAppNumber | null = linked
+    ? {
+        id: '0193b7de-5a0c-7f16-8e2b-c94d17fa60e2',
+        phoneNumber: '6281148001234',
+        step: 'linked',
+        setup: null,
+        otherNumber: null,
+        healthy: true,
+      }
+    : null;
+  const done = (next: WhatsAppNumber | null) => {
+    number = next;
+    return Promise.resolve({ kind: 'done' as const, number });
+  };
+  return {
+    read: () => {
+      if (number?.step !== 'address') return done(number);
+      looks += 1;
+      if (number.phoneNumber === OTHER) return done({ ...number, step: 'key', otherNumber: null });
+      return done(looks > 1 ? { ...number, otherNumber: OTHER } : number);
+    },
+    begin: (phone) =>
+      done({
+        id: '0193b7de-5a0c-7f16-8e2b-c94d17fa60e3',
+        phoneNumber: whatsAppNumber(phone) ?? OTHER,
+        step: 'address',
+        setup: {
+          address:
+            'https://api.example.com/whatsapp/0192f3a1-7c4e-7b2a-9d51-3e8fa6c2d7b4/0193b7de-5a0c-7f16-8e2b-c94d17fa60e3/contoh-alamat-rahasia-nomor-toko-sorong-0001',
+          verifyToken: 'contoh-token-periksa-nomor-toko-sorong-0001',
+        },
+        otherNumber: null,
+        healthy: false,
+      }),
+    saveKey: (_id, apiKey) =>
+      apiKey.endsWith('salah')
+        ? Promise.resolve({ kind: 'failed' as const, reason: 'keyRefused' as const })
+        : done({ ...number!, step: 'linked', setup: null, healthy: true }),
+    unlink: () => done(null),
+  };
 }
 
 /** The messages a store that sends them (`messaging`) could not deliver, by servisan. */
@@ -3628,6 +3678,7 @@ export function demoRepairRuntime(
             }
           : { phoneNumber: null, connected: false, messages: 0, spent: 0, nextCost: 357 },
       }),
+    whatsAppNumber: demoNumber(messaging),
     // One phone waiting for pickup looks damaged in its handover photo, so the warning shows.
     checkHandoverPhoto: (ticketId: string) =>
       Promise.resolve(ticketId === 't-11' ? ('newDamage' as const) : ('fine' as const)),

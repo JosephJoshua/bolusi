@@ -28,6 +28,9 @@ import { serverCryptoPort } from './oplog/index.js';
 import { pushPortFromConfig } from './push/expo-transport.js';
 import { WebPushSender, withWebPush } from './push/web-push.js';
 import { qrisFromConfig } from './qris/config.js';
+import { createSecretSealer } from './qris/seal.js';
+import { createDualhookClient, dualhookHealth } from './whatsapp/dualhook.js';
+import { dualhookAccount } from './whatsapp/linking.js';
 import { serveWithRealtime } from './realtime/serve.js';
 import {
   assertSystemKeys,
@@ -86,6 +89,23 @@ await assertSystemKeys({
 // Integrated QRIS (qris/service.ts): on when PAYMENT_SECRETS_KEY and PUBLIC_URL are both set.
 const qris = qrisFromConfig(config);
 
+// WhatsApp through Dualhook (whatsapp/): on with the same two, which seal each number's keys and make
+// its address.
+const sealer =
+  config.paymentSecretsKey === undefined ? undefined : createSecretSealer(config.paymentSecretsKey);
+const whatsapp =
+  sealer === undefined || config.publicUrl === undefined
+    ? {}
+    : {
+        whatsappSealer: sealer,
+        whatsappHealth: dualhookHealth,
+        whatsappLinkChecks: true,
+        whatsapp: createDualhookClient({
+          accountOf: (connection) =>
+            dualhookAccount({ forTenant: dbForTenant, sealer }, connection),
+        }),
+      };
+
 // The AI gateway (docs/ai.md): on when at least one AI provider key is set.
 const ai = aiGatewayFromConfig(config, { forTenant: dbForTenant, now: () => Date.now() });
 
@@ -121,6 +141,7 @@ const app = createApp({
     : { appUpdates: gitHubReleaseSource({ repo: config.appUpdatesRepo }) }),
   ...(qris === undefined ? {} : { qris, qrisSweep: true }),
   ...(ai === undefined ? {} : { ai }),
+  ...whatsapp,
 });
 
 // Attaches the `ws` server for the GET /v1/realtime upgrade (api/00 §12.1).

@@ -101,7 +101,10 @@ import {
   type PackedChatState,
 } from '@bolusi/device/models/chat/pack';
 import type { AiLimitRow } from '@bolusi/device/models/ai-limits/model';
-import { createFetchAutomaticStatus } from '@bolusi/device/bootstrap/whatsapp-transport';
+import {
+  createFetchAutomaticStatus,
+  createFetchWhatsAppNumber,
+} from '@bolusi/device/bootstrap/whatsapp-transport';
 import { createFetchQris } from '@bolusi/device/bootstrap/qris-transport';
 import { createFetchStaffAdmin } from '@bolusi/device/bootstrap/staff-transport';
 import { resolveShellInputs } from '@bolusi/device/bootstrap/shell-inputs';
@@ -146,7 +149,7 @@ import {
   purchasingModule,
 } from '@bolusi/modules';
 import { QrisError, type QrisPort } from '@bolusi/modules/money';
-import { repairModule } from '@bolusi/modules/repair';
+import { repairModule, type WhatsAppNumberPort } from '@bolusi/modules/repair';
 import {
   searchWordsOperations,
   type ThumbnailRef,
@@ -435,6 +438,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     ...fetchOptions,
   });
   const automaticStatusFor = createFetchAutomaticStatus({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
+  const whatsAppNumberFor = createFetchWhatsAppNumber({
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
     personSession,
@@ -776,6 +785,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       readReceipt: receiptReaderFor,
       readPriceList: priceListReaderFor,
       automaticStatus: automaticStatusFor,
+      whatsAppNumber: whatsAppNumberFor,
       checkHandoverPhoto: handoverPhotoCheckFor,
       readOrder: orderReaderFor,
       statusSite: deps.apiBaseUrl,
@@ -795,6 +805,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
   }
 
   /** QRIS for the person signed in now; a call for anyone else is refused like a repair call. */
+  function numberOf(userId: string): WhatsAppNumberPort {
+    const port = repairFor(userId).whatsAppNumber;
+    if (port === undefined) throw new Error('this session is at no store');
+    return port;
+  }
+
   function qrisOf(userId: string): QrisPort {
     const port = repairFor(userId).money.qris;
     if (port === undefined) throw new QrisError('unavailable');
@@ -1981,6 +1997,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       const ask = repairFor(userId).automaticStatus;
       return ask === undefined ? Promise.resolve({ kind: 'unavailable' }) : ask();
     },
+    'repair.number.read': (userId: string) => numberOf(userId).read(),
+    'repair.number.begin': (userId: string, phoneNumber: string) =>
+      numberOf(userId).begin(phoneNumber),
+    'repair.number.saveKey': (userId: string, id: string, apiKey: string) =>
+      numberOf(userId).saveKey(id, apiKey),
+    'repair.number.unlink': (userId: string, id: string) => numberOf(userId).unlink(id),
     // A handover photo held against the intake photo by the server's AI, as the person.
     'repair.checkHandoverPhoto': (userId: string, ticketId: string, mediaId: string) => {
       const check = repairFor(userId).checkHandoverPhoto;

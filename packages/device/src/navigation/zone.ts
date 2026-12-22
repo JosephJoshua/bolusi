@@ -46,6 +46,7 @@ export const SHELL_ROUTES = [
   'uncollectedDays',
   // "WhatsApp otomatis": whether the store messages customers by itself, from Settings.
   'automaticMessages',
+  'whatsAppNumber',
   'technicianSkills',
   'printSettings',
   'printPaper',
@@ -230,6 +231,7 @@ export function backTarget(zone: Zone): BackTarget | null {
       if (zone.route === 'cancelFees') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'uncollectedDays') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'automaticMessages') return { kind: 'shellRoute', route: 'settings' };
+      if (zone.route === 'whatsAppNumber') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'technicianSkills') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'printSettings') return { kind: 'shellRoute', route: 'settings' };
       if (zone.route === 'printPaper') return { kind: 'shellRoute', route: 'settings' };

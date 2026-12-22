@@ -1,7 +1,8 @@
 /**
  * The repair settings reached from Settings: the intake lists (`intakeOptions` route), the
  * cancellation fees (`cancelFees`), when a phone left in the store is flagged (`uncollectedDays`),
- * the automatic WhatsApp messages (`automaticMessages`), which repairs each technician does (`technicianSkills`),
+ * the automatic WhatsApp messages (`automaticMessages`), the store's WhatsApp number
+ * (`whatsAppNumber`), which repairs each technician does (`technicianSkills`),
  * what the slips print (`printSettings`), this phone's paper (`printPaper`, anyone who prints),
  * its Bluetooth receipt printer (`receiptPrinter`),
  * the main owner's search words (`searchWords`), and "Mulai menggunakan Bolusi" (`openingKit`, opened
@@ -19,6 +20,7 @@ import {
   RepairRuntimeProvider,
   TechnicianSkillsScreen,
   UncollectedDaysScreen,
+  WhatsAppNumberScreen,
   type RepairRuntime,
 } from '@bolusi/modules/repair/screens';
 import { ReceiptPrinterScreen } from '@bolusi/modules/sales/screens';
@@ -33,6 +35,7 @@ export type RepairSettingsPage =
   | 'cancelFees'
   | 'uncollectedDays'
   | 'automaticMessages'
+  | 'whatsAppNumber'
   | 'technicianSkills'
   | 'printSettings'
   | 'printPaper'
@@ -93,6 +96,8 @@ export function RepairSettingsRoute({
           onClose={onClose}
           onRegisterDiscardGuard={registerDiscardGuard}
         />
+      ) : page === 'whatsAppNumber' ? (
+        <WhatsAppNumberScreen chrome={{ syncChip, avatar: null }} onClose={onClose} />
       ) : page === 'technicianSkills' ? (
         <TechnicianSkillsScreen
           chrome={{ syncChip, avatar: null }}

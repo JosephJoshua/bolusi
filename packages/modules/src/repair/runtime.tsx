@@ -2,6 +2,7 @@
 // through a small typed port the platform binds, never the database or the op log. The commands and
 // queries come straight from the module through `ModulePort`, so a new command needs no new wiring.
 import type { AutomaticStatus, AutomaticStatusOutcome } from './automatic-status.js';
+import type { WhatsAppNumberPort } from './whatsapp-number.js';
 import type { HandoverPhotoAnswer } from './handover-photo.js';
 import type { PriceListReadOutcome } from './price-read.js';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -211,6 +212,8 @@ export interface RepairRuntime extends ModulePort<typeof repairModule>, LiveSour
   readonly readPriceList?: ((mediaId: string) => Promise<PriceListReadOutcome>) | undefined;
   /** Ask the server for this store's WhatsApp number and this month's cost; absent ⇒ unknown. */
   readonly automaticStatus?: (() => Promise<AutomaticStatusOutcome>) | undefined;
+  /** Linking this store's WhatsApp number, for the main owner; absent ⇒ it cannot be done here. */
+  readonly whatsAppNumber?: WhatsAppNumberPort | undefined;
   /**
    * Where the device is, asked for in context ("Absen"). Absent ⇒ this device has no location (a
    * PC), and clocks are recorded without one.
