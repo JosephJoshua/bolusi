@@ -281,6 +281,15 @@ test.each([
   expect((await s.pushPc(50, august))[0]).toBe(`pay.refusal.${why}`);
 });
 
+test('a salary nobody ever set is refused, whatever the device had not heard', async () => {
+  const s = await store(7507);
+  await s.pushPc(1, [terms(2_000_000)]);
+  await s.pushPhone(10, [terms(1_500_000)]);
+  expect((await s.pushPc(30, paid(0x21, 3_000_000)))[0]).toBe('pay.refusal.salaryAboveTerms');
+  expect(await standing('payPayouts')).toEqual([]);
+  expect(await flags()).toEqual([]);
+});
+
 test('kasbon that passes a Manajer’s limit only with one given elsewhere stands; alone it is refused', async () => {
   const s = await store(7506);
   const roleId = id(2);

@@ -603,6 +603,19 @@ export async function currentSalary(db: Db, op: SignedOperation, userId: string)
   return Math.max(await salaryOf(op.timestamp), await salaryOf(null));
 }
 
+/** The most this store ever set as the person's salary: the most a device could have read. */
+async function highestSalarySet(db: Db, op: SignedOperation, userId: string): Promise<number> {
+  const row = await db
+    .selectFrom('payTerms')
+    .select('salary')
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .where('userId', '=', userId)
+    .orderBy('salary', 'desc')
+    .executeTakeFirst();
+  return row === undefined ? 0 : Number(row.salary);
+}
+
 /**
  * Whether the paying device had not heard of something another device of the store recorded
  * before it paid: a refund, a cancelled payment, a handover taken back or a part's price, each of
@@ -695,7 +708,8 @@ export const paidRule: Rule = async (op, ctx) => {
         code: 'VALIDATION_FAILED',
         details: { field: 'salary', issue: `at most ${salary}` },
       }),
-      [payload.userId],
+      // A device behind on a pay cut pays what was set before it, never what nobody ever set.
+      payload.salary <= (await highestSalarySet(db, op, payload.userId)) ? [payload.userId] : [],
     );
   }
   // Less than the set salary (a month started late, days off unpaid) says why, so the shortfall is
