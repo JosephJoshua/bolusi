@@ -2,7 +2,6 @@
 // memory, so "Siap diklaim" and a return's shipping can be walked through without a database. The
 // lots are seeded, not worked out from the inventory preview's stock; a return sent from Rusak uses
 // up a supplier's oldest lots of the part, as claimable.ts does.
-import { DomainError } from '@bolusi/core';
 import type { MediaRef } from '@bolusi/schemas';
 
 import { PURCHASING_REFUSALS } from '../rules.js';
