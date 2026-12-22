@@ -61,11 +61,7 @@ test('the owner sees it in Perlu dicek and approves it on Perangkat', async () =
   await ownerPage.getByRole('button', { name: /Daftarkan ke/ }).click();
   await ownerPage.getByRole('button', { name: 'Lanjut' }).click();
   await unlock(ownerPage, /Pemilik/);
-  // Perlu dicek, under Beranda, lists the browser waiting, and opens Perangkat on it.
-  await ownerPage
-    .getByRole('navigation', { name: 'Menu utama' })
-    .getByRole('button', { name: 'Beranda' })
-    .click();
+  // The owner starts on Perlu dicek, which lists the browser waiting and opens Perangkat on it.
   const notice = ownerPage.getByTestId('repair.desk.attention.browsers');
   await expect(notice).toBeVisible({ timeout: 30_000 });
   await shot(ownerPage, 'request-3a-perlu-dicek');

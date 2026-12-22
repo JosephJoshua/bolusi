@@ -32,7 +32,8 @@ vi.mock('../src/renderer/capture-dialogs.js', async (importOriginal) => {
         ...dialogs,
         capture: {
           ...dialogs.capture,
-          photo: () => Promise.resolve({ bytes: new Uint8Array([0xff, 0xd8]), mime: 'image/jpeg' }),
+          photo: (_request, store) =>
+            store({ bytes: new Uint8Array([0xff, 0xd8]), mime: 'image/jpeg' }),
         },
       };
     },

@@ -3,7 +3,7 @@
  * handing back what is left (sales/customer-deposit.tsx), on the Kas the customer pays into.
  */
 import { formatMoney } from '@bolusi/i18n';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 
 import { depositDocument } from '../../money/constants.js';
 import { RefundDialog } from '../../money/desktop/KasDialogs.js';
@@ -13,6 +13,7 @@ import { TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js'
 import { useCustomerMoneyRuntime } from '../customer-owed.js';
 import { useDepositTake } from '../customer-deposit.js';
 import { tsales } from '../i18n.js';
+import { KtpDialog, KtpLine } from './CustomerKtp.js';
 
 interface DepositDialogProps {
   readonly customer: { readonly id: string; readonly name: string };
@@ -47,6 +48,17 @@ export function DepositDialog({
 
 function TakeDialog({ customer, onClose, onDone }: DepositDialogProps): React.JSX.Element {
   const form = useDepositTake(customer.id, onDone);
+  // In place of the deposit being filled in, which is there again after it.
+  const [readingKtp, setReadingKtp] = useState(false);
+  if (readingKtp) {
+    return (
+      <KtpDialog
+        customer={customer}
+        onClose={() => setReadingKtp(false)}
+        onDone={() => setReadingKtp(false)}
+      />
+    );
+  }
   return (
     <TaskDialog
       title={tsales('sales.deposit.title')}
@@ -73,6 +85,11 @@ function TakeDialog({ customer, onClose, onDone }: DepositDialogProps): React.JS
         onChange={form.setLines}
         newKey={form.newKey}
         testId={`${testId}.pay`}
+      />
+      <KtpLine
+        customerId={customer.id}
+        onRead={() => setReadingKtp(true)}
+        testId={`${testId}.ktp`}
       />
       <ChangeCheckDialog check={form.changeCheck} testId={testId} />
     </TaskDialog>

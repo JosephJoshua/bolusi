@@ -954,7 +954,7 @@ describe('bundle refresh throttle (busy devices stay under the 120-per-hour serv
     expect(harness.bundleRefreshes()).toBe(2);
   });
 
-  it('a sync asked for while the bundle is being read reads it again', async () => {
+  it('a press while the bundle is being fetched fetches it once more', async () => {
     const loop = await harness.makeLoop({ deviceId: device.id });
     harness.duringBundle(() => loop.requestSync('manual'));
     loop.requestSync('periodic');

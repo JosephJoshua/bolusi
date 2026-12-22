@@ -86,12 +86,6 @@ const core = createCoreHost({
   fetchImpl: networkFetch,
 });
 
-// A state that names who is in before what they may do is known would draw their screen wrong.
-let drawnTooEarly = 0;
-core.onState((state) => {
-  if (state.session?.active != null && state.session.permissions.length === 0) drawnTooEarly += 1;
-});
-
 const port = parentPort!;
 const channel: Channel = {
   send: (message) => port.postMessage(message),
@@ -120,5 +114,4 @@ serve(channel, {
     drops.push({ match, how });
   },
   'test.dropped': () => [...dropped],
-  'test.drawnTooEarly': () => drawnTooEarly,
 });

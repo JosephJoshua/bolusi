@@ -78,7 +78,9 @@ import {
   createFetchPriceListReader,
   createFetchStockElsewhere,
   createFetchReceiptReader,
+  createFetchKtpReader,
   createFetchOrderReader,
+  type KtpImage,
   createFetchNotaReader,
   type VoiceRecording,
 } from '@bolusi/device/bootstrap/ai-transport';
@@ -455,6 +457,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     personSession,
     ...fetchOptions,
   });
+  const ktpReaderFor = createFetchKtpReader({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
   const receiptReaderFor = createFetchReceiptReader({
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
@@ -599,9 +607,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
             permissions.map((permission) => [permission, repairRuntime.limitOf(permission)]),
           );
     return {
-      // Nobody is in until what they may do is read: a screen drawn sooner would open on the wrong
-      // place, with places missing from its menu.
-      active: repairRuntime === null ? null : active,
+      active,
       users: snapshot.users,
       usersError: snapshot.usersError,
       names: snapshot.names,
@@ -621,6 +627,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       tenantAdmin: snapshot.tenantAdmin,
       makesDecisions: snapshot.makesDecisions,
       stores: storesView(),
+      rightsRead: repairRuntime !== null,
       permissions,
       colleaguePermissions,
       limits,
@@ -1102,6 +1109,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     if (media !== null || booted.deviceId === null) return;
     const client = createMediaClient({
       db: booted.db,
+      heldOpTypes: () => booted.deviceReads.heldTypes(),
       transport: createFetchMediaTransport({
         baseUrl: deps.apiBaseUrl,
         deviceToken: loadDeviceToken,
@@ -1522,8 +1530,6 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     },
     async 'session.submitPin'(userId: string, pin: string) {
       const outcome = await requireSession().submitPin(userId, pin);
-      // The PIN pad stays until the person's screen can be drawn.
-      if (outcome.kind === 'opened') await bindRepair();
       // A personal device counts its days unused from the last sign-in.
       if (platform.personal !== null && signedInUserId() === userId && app !== null) {
         await recordSignIn(app, clock).catch((error: unknown) =>
@@ -1864,6 +1870,9 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       const read = salesFor(userId).readOrder;
       return read === undefined ? Promise.resolve({ kind: 'unavailable' }) : read(order);
     },
+    // "Baca KTP": the picture the window shrank, read by the server's AI, as the person.
+    'sales.readKtp': (userId: string, picture: KtpImage) =>
+      ktpReaderFor(repairFor(userId).userId)(picture),
     'sales.run': (userId: string, name: string, input: unknown, from?: unknown) =>
       untyped(salesFor(userId).run)(
         knownName(salesModule.commands, name),

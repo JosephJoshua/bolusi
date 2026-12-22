@@ -12,6 +12,8 @@
 import { PERSON_SESSION_HEADER } from '@bolusi/schemas';
 import type { PinVerifier, PinVerifierUploadPort, PinVerifierUploadResult } from '@bolusi/core';
 
+import { toTransportError } from './transport.js';
+
 export interface PinVerifierTransportConfig {
   /** Base URL of the server, no trailing slash (08 §6.1's `EXPO_PUBLIC_API_URL`). */
   readonly baseUrl: string;
@@ -63,10 +65,14 @@ export function createFetchPinVerifierUpload(
         body: JSON.stringify({ verifierRef, verifier }),
       });
       if (!response.ok) {
-        // Nothing here proves who made the change yet (an owner reset a PIN offline and left): it
-        // goes once they sign in here again.
-        if (response.status === 403 && proof === null) {
-          throw new Error('pin-verifier upload waits for the person who made it to sign in');
+        // Nothing here proves who made the change: nobody has signed in since (an owner reset a PIN
+        // offline and left), or the server has ended the session sent (they changed their own PIN on
+        // another device). It goes once they sign in here again.
+        if (response.status === 403) {
+          const { code } = await toTransportError(response);
+          if (proof === null || code === 'ACTING_USER_INVALID') {
+            throw new Error('pin-verifier upload waits for the person who made it to sign in');
+          }
         }
         // 403 (acting user not permitted), 404 (target not in the server's directory) and 422 (the
         // server refuses the verifier itself, e.g. an `asOf` it will never accept) are PERMANENT for

@@ -152,6 +152,8 @@ describe('download is limited to who may read a change naming it (audit 2026-12-
     const owners = await photo('dl-read-owners');
     await named(owners.mediaId, 'money.cash_moved');
     expect((await h.app.request(downloadReq(owners.mediaId, other.auth))).status).toBe(404);
+    // Not even by the device that took it: a counter phone does not open a KTP it has sent.
+    expect((await h.app.request(downloadReq(owners.mediaId, uploader.auth))).status).toBe(404);
     // A session that proves nobody adds nothing.
     const forged = downloadReq(owners.mediaId, other.auth, { 'X-Person-Session': 'bps_nobody' });
     expect((await h.app.request(forged)).status).toBe(404);

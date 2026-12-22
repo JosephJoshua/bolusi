@@ -319,6 +319,8 @@ export const OWNER_ONLY_PERMISSIONS: readonly string[] = [
   SALES_PERMISSION.setStorePrices,
   // Goods back after the 7 return days: an owner allows it (owner decision 2026-11-29).
   SALES_PERMISSION.returnLate,
+  // The NIK and photo of a customer's KTP (owner decision 2026-12-22).
+  SALES_PERMISSION.readKtp,
   // Every conversation of the store's people, deleted messages included (owner decision 2026-12-16).
   PLATFORM_PERMISSION.chatReadAll,
 ];

@@ -466,8 +466,7 @@ export class SyncLoop<DB> {
       this.bundleRefreshedAt === null ||
       refreshStartedAt - this.bundleRefreshedAt >= BUNDLE_REFRESH_INTERVAL_MS
     ) {
-      // Cleared before the read: a sync asked for while it runs wants what changed since it began
-      // (a PIN set just now), so that request must survive this one.
+      // Taken before the refresh starts: a press while it runs asks for another one.
       const wanted = this.bundleWanted;
       this.bundleWanted = false;
       try {

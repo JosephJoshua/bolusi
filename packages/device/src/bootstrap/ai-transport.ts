@@ -9,7 +9,7 @@ import type { NotaReadOutcome } from '@bolusi/modules/purchasing';
 import type { CountSheetReadOutcome, StockElsewhereOutcome } from '@bolusi/modules/inventory';
 import type { ReceiptReadOutcome } from '@bolusi/modules/money';
 import type { HandoverPhotoAnswer, PriceListReadOutcome } from '@bolusi/modules/repair';
-import type { OrderReader } from '@bolusi/modules/sales';
+import type { KtpReadOutcome, OrderReader } from '@bolusi/modules/sales';
 import type { AssistantFailure, TranscribeOutcome } from '../models/assistant/model.js';
 
 export type { TranscribeOutcome };
@@ -30,6 +30,7 @@ import {
   ConversationsRes,
   PERSON_SESSION_HEADER,
   ReadCountSheetRes,
+  ReadKtpRes,
   ReadPriceListRes,
   ReadNotaRes,
   ReadOrderRes,
@@ -40,6 +41,7 @@ import {
   type AiVoiceMimeType,
   type ChartSpec,
   type PutAiLimitReq,
+  type ReadKtpReq,
   type ReceiptCategoryChoice,
 } from '@bolusi/schemas';
 import { decisionRefusal } from './decision-refusal.js';
@@ -131,6 +133,24 @@ export function createFetchOrderReader(
 ) => Promise<OrderReadOutcome> {
   const read = aiReader(config, '/v1/ai/read/order', ReadOrderRes);
   return (actingUserId) => (order) => read(actingUserId)({ ...order });
+}
+
+/** A KTP's picture as the server takes it: a JPEG of at most `KTP_IMAGE_MAX_BYTES`, in base64. */
+export type KtpImage = Pick<ReadKtpReq, 'mimeType' | 'image'>;
+
+/** The server reading a KTP for a device that cannot read text itself, for one signed-in person. */
+export function createFetchKtpReader(
+  config: AiTransportConfig,
+): (actingUserId: string) => (picture: KtpImage) => Promise<KtpReadOutcome> {
+  const read = aiReader(config, '/v1/ai/read/ktp', ReadKtpRes);
+  return (actingUserId) => async (picture) => {
+    const outcome = await read(actingUserId)({ ...picture });
+    if (outcome.kind === 'read') {
+      const { nik, name } = outcome.result;
+      return nik === null && name === null ? { kind: 'unread' } : outcome;
+    }
+    return { kind: outcome.kind === 'notYet' ? 'offline' : 'unavailable' };
+  };
 }
 
 function paperReader<R>(

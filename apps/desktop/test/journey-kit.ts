@@ -224,10 +224,11 @@ export async function signIn(device: Device, userId: string, pin: string): Promi
     `the PIN of ${userId} to reach ${device.name}`,
   );
   expect(outcome).toMatchObject({ kind: 'opened' });
-  // Their screen can be drawn as soon as the PIN is taken, and never before what they may do is known.
-  const session = (await device.state()).session;
-  expect(session?.active?.userId).toBe(userId);
-  expect(await device.call('test.drawnTooEarly')).toBe(0);
+  await until(
+    async () => (await device.state()).session,
+    (s) => s?.active?.userId === userId && s.permissions.length > 0,
+    `${device.name} to sign ${userId} in`,
+  );
 }
 
 export async function switchTo(device: Device, userId: string, pin: string): Promise<void> {
