@@ -17,6 +17,7 @@ import {
   wornDown,
 } from '@bolusi/modules/money';
 import { heldIn } from '@bolusi/modules/inventory';
+import { keptCustomerSql } from '@bolusi/modules/repair';
 import { sql } from 'kysely';
 
 import { gudangBalances, standingBills, supplierCreditAt } from '../ai/catalog.js';
@@ -87,7 +88,8 @@ async function receivablesAt(db: TenantDb, ids: readonly string[], moments: read
     .where('storeId', 'in', [...ids])
     .where('account', '=', SYSTEM_ACCOUNT.receivable)
     .where('at', '<', String(Math.max(...moments)))
-    .groupBy(['storeId', 'documentKind', sql`COALESCE(document_id, entry_id)`])
+    // A customer recorded twice and joined has one Titipan over all their records.
+    .groupBy(['storeId', 'documentKind', sql`COALESCE(${keptCustomerSql('documentId')}, entry_id)`])
     .as('d');
   const row = await db
     .selectFrom(documents)

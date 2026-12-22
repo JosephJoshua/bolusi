@@ -103,3 +103,4 @@ export {
   type FollowUpKind,
   type FollowUpRow,
 } from './follow-ups.js';
+export { keptCustomerSql } from '../shared/same-customer.js';

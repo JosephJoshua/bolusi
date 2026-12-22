@@ -55,6 +55,7 @@ import type {
 import type { MoneyPayoutSource, MoneyPayoutSources, PayoutKind } from './payouts.js';
 import { isOpenCheck, type OpenCheckFacts } from './count-checks.js';
 import type { MoneyDatabase } from './schema.js';
+import { customerRecords } from '../shared/same-customer.js';
 
 type Rule = OpRule<MoneyDatabase>;
 type Db = Pick<Kysely<MoneyDatabase>, 'selectFrom'>;
@@ -319,12 +320,26 @@ async function paymentAwaitsOwner(
   return entry !== undefined;
 }
 
+/** What these customer records hold as a deposit ("Titipan"), summed; below zero when overspent. */
+export async function depositHeld(
+  db: Db,
+  storeId: string,
+  customerIds: readonly string[],
+): Promise<number> {
+  let held = 0;
+  for (const id of customerIds) {
+    held -= await documentBalance(db, storeId, { kind: DEPOSIT_DOCUMENT_KIND, id });
+  }
+  return held;
+}
+
 /**
  * What a customer still has with a store as a deposit ("Titipan"): paid in, less what paid their
- * sales and what was given back, as the lines of their deposit document say.
+ * sales and what was given back, as the lines of their deposit documents say. A customer recorded
+ * twice and joined has one Titipan.
  */
 export async function depositLeft(db: Db, storeId: string, customerId: string): Promise<number> {
-  return -(await documentBalance(db, storeId, { kind: DEPOSIT_DOCUMENT_KIND, id: customerId }));
+  return depositHeld(db, storeId, (await customerRecords(db, storeId)).all(customerId));
 }
 
 /** The total of one kind of record on a document. */

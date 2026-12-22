@@ -68,6 +68,9 @@ export const REPAIR_OP = {
   customerDetailsCorrected: 'repair.customer_details_corrected',
   /** An owner or Manajer fixes a customer's name or number on Pelanggan, whatever their servisan. */
   customerEdited: 'repair.customer_edited',
+  /** An owner or Manajer joins a customer recorded twice into the record they keep. */
+  customerJoined: 'repair.customer_joined',
+  customerSeparated: 'repair.customer_separated',
   ticketOpened: 'repair.ticket_opened',
   ticketRepairTypesChanged: 'repair.ticket_repair_types_changed',
   ticketClaimed: 'repair.ticket_claimed',

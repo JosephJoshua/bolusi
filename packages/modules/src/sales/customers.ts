@@ -19,6 +19,8 @@ import { REPAIR_PERMISSION } from '../repair/constants.js';
 import { REPAIR_DOCUMENT_KIND } from '../repair/money-document.js';
 import { userNames } from '../shared/user-names.js';
 import { OPENING_BON_DOCUMENT_KIND, SALES_DOCUMENT_KIND, SALES_PERMISSION } from './constants.js';
+import type { JoinedRecord } from '../repair/queries.js';
+import { customerRecords, underKept, type CustomerRecords } from '../shared/same-customer.js';
 import { termsOfCustomers, type CustomerTermsRow } from './queries.js';
 import type { SalesDatabase } from './schema.js';
 
@@ -79,6 +81,20 @@ async function repairOwedOf(qctx: Qctx, storeId: string): Promise<ReadonlyMap<st
   return owed;
 }
 
+/** How often each customer came and when last, under the record they are kept under. */
+function visitsUnderKept(
+  records: CustomerRecords,
+  rows: readonly { readonly id: string; readonly n: number; readonly last: number }[],
+): ReadonlyMap<string, { readonly n: number; readonly last: number }> {
+  const visits = new Map<string, { n: number; last: number }>();
+  for (const row of rows) {
+    const kept = records.kept(row.id);
+    const seen = visits.get(kept);
+    visits.set(kept, { n: (seen?.n ?? 0) + row.n, last: Math.max(seen?.last ?? 0, row.last) });
+  }
+  return visits;
+}
+
 export const customersInput = z.object({}).strict();
 
 async function customersHandler(
@@ -91,9 +107,12 @@ async function customersHandler(
     .select(['id', 'name', 'phone', 'createdAt'])
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', storeId)
+    .where('joinedInto', 'is', null)
     .execute();
   if (customers.length === 0) return { rows: [], nextCursor: null };
-  const repairs = new Map(
+  const records = await customerRecords(qctx.db, storeId);
+  const repairs = visitsUnderKept(
+    records,
     (
       await qctx.db
         .selectFrom('repairTickets')
@@ -106,9 +125,10 @@ async function customersHandler(
         .where('storeId', '=', storeId)
         .groupBy('customerId')
         .execute()
-    ).map((row) => [row.customerId, { n: Number(row.n), last: Number(row.last) }]),
+    ).map((row) => ({ id: row.customerId, n: Number(row.n), last: Number(row.last) })),
   );
-  const purchases = new Map(
+  const purchases = visitsUnderKept(
+    records,
     (
       await qctx.db
         .selectFrom('salesSales')
@@ -123,13 +143,13 @@ async function customersHandler(
         .where('cancelledAt', 'is', null)
         .groupBy('customerId')
         .execute()
-    ).map((row) => [row.customerId ?? '', { n: Number(row.n), last: Number(row.last) }]),
+    ).map((row) => ({ id: row.customerId ?? '', n: Number(row.n), last: Number(row.last) })),
   );
   const terms = await termsOf(
     qctx,
     customers.map((row) => row.id),
   );
-  const repairOwed = await repairOwedOf(qctx, storeId);
+  const repairOwed = underKept(await repairOwedOf(qctx, storeId), records);
   const rows = customers.map((row): CustomerListRow => {
     const repair = repairs.get(row.id);
     const sale = purchases.get(row.id);
@@ -169,6 +189,8 @@ export interface CustomerRow extends CustomerTermsRow {
   readonly updatedAt: number | null;
   /** The code of their standing order link; null while they have none. */
   readonly orderCode: string | null;
+  /** Other records of this customer, joined into this one ("Gabungkan pelanggan"). */
+  readonly joined: readonly JoinedRecord[];
   /** When their KTP was last kept here; null while none is. */
   readonly ktpAt: number | null;
 }
@@ -179,14 +201,25 @@ async function customerHandler(
   input: z.output<typeof customerInput>,
   qctx: Qctx,
 ): Promise<QueryPage<CustomerRow>> {
+  const records = await customerRecords(qctx.db, qctx.storeId ?? '');
   const row = await qctx.db
     .selectFrom('repairCustomers')
     .select(['id', 'name', 'phone', 'createdBy', 'createdAt', 'updatedBy', 'updatedAt'])
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', qctx.storeId ?? '')
-    .where('id', '=', input.customerId)
+    .where('id', '=', records.kept(input.customerId))
     .executeTakeFirst();
   if (row === undefined) return { rows: [], nextCursor: null };
+  const others = records.all(row.id).slice(1);
+  const joined =
+    others.length === 0
+      ? []
+      : await qctx.db
+          .selectFrom('repairCustomers')
+          .select(['id', 'name', 'phone'])
+          .where('id', 'in', others)
+          .orderBy('id')
+          .execute();
   const terms = (await termsOf(qctx, [row.id])).get(row.id)!;
   const link = await qctx.db
     .selectFrom('salesOrderLinks')
@@ -215,6 +248,7 @@ async function customerHandler(
         updatedBy: changed ? row.updatedBy : null,
         updatedAt: changed ? Number(row.updatedAt) : null,
         orderCode: link?.code ?? null,
+        joined,
         ktpAt: ktpAt === null ? null : Number(ktpAt),
       },
     ],
@@ -246,12 +280,13 @@ async function customerKtpHandler(
   input: z.output<typeof customerInput>,
   qctx: Qctx,
 ): Promise<QueryPage<CustomerKtpRow>> {
+  const mine = (await customerRecords(qctx.db, qctx.storeId ?? '')).all(input.customerId);
   const rows = await qctx.db
     .selectFrom('salesCustomerKtps')
     .select(['id', 'nik', 'name', 'photoJson', 'recordedBy', 'recordedAt'])
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', qctx.storeId ?? '')
-    .where('customerId', '=', input.customerId)
+    .where('customerId', 'in', [...mine])
     .orderBy('recordedAt', 'desc')
     .orderBy('id', 'desc')
     .execute();
@@ -298,12 +333,13 @@ async function customerSalesHandler(
   qctx: Qctx,
 ): Promise<QueryPage<CustomerSaleRow>> {
   const storeId = qctx.storeId ?? '';
+  const mine = (await customerRecords(qctx.db, storeId)).all(input.customerId);
   const sales = await qctx.db
     .selectFrom('salesSales')
     .select(['id', 'saleNumber', 'total', 'pieces', 'soldAt'])
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', storeId)
-    .where('customerId', '=', input.customerId)
+    .where('customerId', 'in', [...mine])
     .where('cancelledAt', 'is', null)
     .orderBy('soldAt', 'desc')
     .orderBy('id')
@@ -364,19 +400,20 @@ async function customerBonsHandler(
   qctx: Qctx,
 ): Promise<QueryPage<CustomerBonRow>> {
   const storeId = qctx.storeId ?? '';
+  const mine = (await customerRecords(qctx.db, storeId)).all(input.customerId);
   const sales = await qctx.db
     .selectFrom('salesSales')
     .select('id')
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', storeId)
-    .where('customerId', '=', input.customerId)
+    .where('customerId', 'in', [...mine])
     .execute();
   const opening = await qctx.db
     .selectFrom('salesOpeningBons')
     .select(['id', 'dueOn'])
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', storeId)
-    .where('customerId', '=', input.customerId)
+    .where('customerId', 'in', [...mine])
     .execute();
   return {
     rows: [
@@ -390,7 +427,7 @@ async function customerBonsHandler(
         documentId: bon.id,
         dueOn: Number(bon.dueOn),
       })),
-      { documentKind: DEPOSIT_DOCUMENT_KIND, documentId: input.customerId, dueOn: null },
+      { documentKind: DEPOSIT_DOCUMENT_KIND, documentId: mine[0] ?? input.customerId, dueOn: null },
     ],
     nextCursor: null,
   };

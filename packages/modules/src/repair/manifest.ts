@@ -51,6 +51,10 @@ import {
   claimTicketInput,
   correctCustomerDetailsHandler,
   editCustomerHandler,
+  joinCustomersHandler,
+  joinCustomersInput,
+  separateCustomerHandler,
+  separateCustomerInput,
   correctCustomerDetailsInput,
   correctTicketDetailsHandler,
   correctTicketDetailsInput,
@@ -353,6 +357,16 @@ export const repairModuleManifest = {
       permission: REPAIR_PERMISSION.editCustomer,
       input: correctCustomerDetailsInput,
       handler: editCustomerHandler,
+    },
+    joinCustomers: {
+      permission: REPAIR_PERMISSION.editCustomer,
+      input: joinCustomersInput,
+      handler: joinCustomersHandler,
+    },
+    separateCustomer: {
+      permission: REPAIR_PERMISSION.editCustomer,
+      input: separateCustomerInput,
+      handler: separateCustomerHandler,
     },
     openTicket: {
       permission: REPAIR_PERMISSION.intake,

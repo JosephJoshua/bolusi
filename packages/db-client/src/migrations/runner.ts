@@ -114,6 +114,7 @@ import { receiptNoteMigration } from './118-receipt-note.js';
 import { salesEmptiedCartsMigration } from './119-sales-emptied-carts.js';
 import { repairBookingRequestsMigration } from './120-repair-booking-requests.js';
 import { salesExchangeMigration } from './121-sales-exchange.js';
+import { repairJoinedCustomersMigration } from './122-repair-joined-customers.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -232,6 +233,7 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   salesEmptiedCartsMigration,
   repairBookingRequestsMigration,
   salesExchangeMigration,
+  repairJoinedCustomersMigration,
 ];
 
 export interface RunMigrationsOptions {

@@ -378,7 +378,9 @@ async function customerByPhone(
   if (rt.sales === undefined) return found;
   for (const phone of new Set(phones.map(phoneKey))) {
     const page = await rt.sales.query('saleCustomers', { text: phone, limit: 50 });
-    const match = page.rows.find((row) => row.phone !== null && phoneKey(row.phone) === phone);
+    const match = page.rows.find((row) =>
+      [row, ...row.joined].some((one) => one.phone !== null && phoneKey(one.phone) === phone),
+    );
     if (match !== undefined) found.set(phone, match);
   }
   return found;

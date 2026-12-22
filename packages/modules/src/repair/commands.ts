@@ -96,7 +96,7 @@ import { REPAIR_DOCUMENT_KIND, ticketCharge } from './money-document.js';
 import { REPAIR_REFUSALS, checkDownPayment, requireProposal, requireStep } from './rules.js';
 import { STATUS_NONCE_BYTES, statusCodeFor, statusNonceFrom } from './status-link.js';
 import { formatTicketNumber } from './ticket-number.js';
-import { imeiInvalid, normalizeImei, sameCustomer } from './contact.js';
+import { imeiInvalid, normalizeImei, recordedAs } from './contact.js';
 import { zPhone } from './phone-input.js';
 import { bookingOp, loadBooking } from './bookings.commands.js';
 
@@ -169,7 +169,7 @@ async function findSameCustomer(
 ): Promise<{ readonly id: string; readonly name: string; readonly phone: string | null } | null> {
   if (customer.phone === null) return null;
   const found = await ctx.query(searchCustomersQuery, { text: customer.phone, limit: 20 });
-  return found.rows.find((row) => sameCustomer(row, customer)) ?? null;
+  return found.rows.find((row) => recordedAs(row, customer)) ?? null;
 }
 
 export const registerCustomerInput = z
@@ -253,6 +253,48 @@ export async function editCustomerHandler(
         entityType: REPAIR_CUSTOMER_ENTITY,
         entityId: input.customerId,
         payload: { name: input.name, phone: input.phone },
+      }),
+    ],
+    result: { customerId: input.customerId },
+  };
+}
+
+export const joinCustomersInput = z
+  .object({ customerId: z.string().min(1), into: z.string().min(1) })
+  .strict();
+
+/** Pelanggan: `customerId` is the same person as `into`, whose record is kept. */
+export function joinCustomersHandler(
+  input: z.output<typeof joinCustomersInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<{ customerId: string }> {
+  return {
+    ops: [
+      ctx.op({
+        type: REPAIR_OP.customerJoined,
+        entityType: REPAIR_CUSTOMER_ENTITY,
+        entityId: input.customerId,
+        payload: { into: input.into },
+      }),
+    ],
+    result: { customerId: input.into },
+  };
+}
+
+export const separateCustomerInput = z.object({ customerId: z.string().min(1) }).strict();
+
+/** Take a join back: the record stands on its own again, with everything recorded under it. */
+export function separateCustomerHandler(
+  input: z.output<typeof separateCustomerInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<{ customerId: string }> {
+  return {
+    ops: [
+      ctx.op({
+        type: REPAIR_OP.customerSeparated,
+        entityType: REPAIR_CUSTOMER_ENTITY,
+        entityId: input.customerId,
+        payload: {},
       }),
     ],
     result: { customerId: input.customerId },

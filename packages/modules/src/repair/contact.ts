@@ -136,6 +136,18 @@ export function normalizeImei(text: string): string | null {
   return digits === '' ? null : digits;
 }
 
+/** Whether a customer found is the one typed, under any of the records joined into theirs. */
+export function recordedAs(
+  row: {
+    readonly name: string;
+    readonly phone: string | null;
+    readonly joined: readonly { readonly name: string; readonly phone: string | null }[];
+  },
+  typed: { readonly name: string; readonly phone: string | null },
+): boolean {
+  return [row, ...row.joined].some((record) => sameCustomer(record, typed));
+}
+
 /** Whether two customer records name the same person: the same number and the same name. */
 export function sameCustomer(
   a: { readonly name: string; readonly phone: string | null },

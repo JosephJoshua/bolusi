@@ -23,7 +23,7 @@ import { SYSTEM_ACCOUNT } from '../money/constants.js';
 import { documentMoneyQuery } from '../money/queries.js';
 import { zPhone } from '../repair/phone-input.js';
 import { REPAIR_CUSTOMER_ENTITY, REPAIR_OP } from '../repair/constants.js';
-import { sameCustomer } from '../repair/contact.js';
+import { recordedAs } from '../repair/contact.js';
 import { canonicalJson } from '../shared/canonical-json.js';
 import {
   DEFAULT_BON_DAYS,
@@ -872,7 +872,7 @@ export async function addSaleCustomerHandler(
   requireStore(ctx, 'name');
   if (input.phone !== null) {
     const found = (await ctx.query(saleCustomersQuery, { text: input.phone, limit: 20 })).rows.find(
-      (row) => sameCustomer(row, input),
+      (row) => recordedAs(row, input),
     );
     if (found !== undefined) return { ops: [], result: { customerId: found.id } };
   }

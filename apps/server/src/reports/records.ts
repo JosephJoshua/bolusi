@@ -23,7 +23,7 @@ import {
   type ProfitLine,
 } from '@bolusi/modules/money';
 import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
-import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
+import { REPAIR_PERMISSION, keptCustomerSql } from '@bolusi/modules/repair';
 import { SALES_PERMISSION, type CartEmptiedPayload } from '@bolusi/modules/sales';
 import { sql, type SelectQueryBuilder } from 'kysely';
 
@@ -305,7 +305,9 @@ function saleRowOf(
       case 'items':
         return is(itemColumn);
       case 'customers':
-        return is('s.customer_id');
+        return open.row === NONE
+          ? is('s.customer_id')
+          : sql<boolean>`${keptCustomerSql('s.customer_id')} = ${open.row}`;
       case 'cashiers':
         return is('s.sold_by');
       case 'hours':

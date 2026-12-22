@@ -18,7 +18,7 @@ import type { TenantDb } from '@bolusi/db-server';
 import { INVENTORY_PERMISSION } from '@bolusi/modules/inventory';
 import { MONEY_PERMISSION, SYSTEM_ACCOUNT, type ProfitLine } from '@bolusi/modules/money';
 import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
-import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
+import { REPAIR_PERMISSION, keptCustomerSql } from '@bolusi/modules/repair';
 import { sql } from 'kysely';
 
 import { MOVED_MONEY, measureRows, standingBills } from '../ai/catalog.js';
@@ -233,14 +233,14 @@ export async function customersOwing(
     .selectFrom('moneyLines')
     .select([
       'storeId',
-      sql<string>`COALESCE(document_id, entry_id)`.as('key'),
+      sql<string>`COALESCE(${keptCustomerSql('documentId')}, entry_id)`.as('key'),
       sql<string>`MIN(CASE WHEN debit > 0 THEN at END)`.as('firstAt'),
       sql<string>`SUM(debit - credit)`.as('owed'),
     ])
     .where('storeId', 'in', [...storeIds])
     .where('account', '=', SYSTEM_ACCOUNT.receivable)
     .where('at', '<', String(beforeMs))
-    .groupBy(['storeId', sql`COALESCE(document_id, entry_id)`])
+    .groupBy(['storeId', sql`COALESCE(${keptCustomerSql('documentId')}, entry_id)`])
     .having(sql<boolean>`SUM(debit - credit) > 0`)
     .execute();
   return rows.map((row) => ({

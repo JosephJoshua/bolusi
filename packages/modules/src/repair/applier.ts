@@ -986,7 +986,26 @@ export const customerRegisteredApplier: ProjectionApplier<RepairDatabase> = asyn
       createdAt: op.timestamp,
       updatedBy: op.userId,
       updatedAt: op.timestamp,
+      joinedInto: null,
     })
+    .execute();
+};
+
+export const customerJoinedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  await db
+    .updateTable('repairCustomers')
+    .set({ joinedInto: payloadOf<{ into: string }>(op).into })
+    .where('id', '=', op.entityId)
+    .where('storeId', '=', storeIdOf(op))
+    .execute();
+};
+
+export const customerSeparatedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  await db
+    .updateTable('repairCustomers')
+    .set({ joinedInto: null })
+    .where('id', '=', op.entityId)
+    .where('storeId', '=', storeIdOf(op))
     .execute();
 };
 
