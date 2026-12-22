@@ -267,7 +267,7 @@ const styles = StyleSheet.create({
     backgroundColor: color.border,
   },
   mapRow: { flexDirection: 'row', gap: border.hairline },
-  cell: { width: space.xl, height: space.md, backgroundColor: color.surface },
+  cell: { width: space.lg, height: space.md, backgroundColor: color.surface },
   used: { backgroundColor: color.textDisabled },
   filled: { backgroundColor: color.primary },
 });
