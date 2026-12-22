@@ -67,6 +67,8 @@ export interface PartListProps {
   readonly place: PlaceHeader;
   readonly onOpenPart: (itemId: string) => void;
   readonly onAddPart: () => void;
+  /** Brings in the product list exported from Olsera, offered while there is no item yet. */
+  readonly onImportOlsera?: (() => void) | undefined;
   /**
    * "Pesan semua" on Perlu dipesan: one step that drafts the supplier orders and asks the Gudang
    * (Belanja's restock step). Absent for whoever may not buy.
@@ -113,6 +115,7 @@ export function PartList({
   place,
   onOpenPart,
   onAddPart,
+  onImportOlsera,
   onOrderLow,
   selectedId = null,
   ticks,
@@ -194,7 +197,18 @@ export function PartList({
             empty: searching
               ? { title: ti('inventory.list.noMatches') }
               : !narrowed
-                ? { title: t('core.status.empty'), hint: ti(EMPTY_VIEW_KEY.active) }
+                ? {
+                    title: ti('inventory.list.emptyTitle'),
+                    hint: ti(EMPTY_VIEW_KEY.active),
+                    ...(onImportOlsera === undefined
+                      ? {}
+                      : {
+                          createLabel: ti('inventory.olsera.open'),
+                          onCreate: onImportOlsera,
+                          // Adding an item is the page's main button.
+                          ctaVariant: 'secondary' as const,
+                        }),
+                  }
                 : onlyStock
                   ? { title: ti(EMPTY_VIEW_KEY[filter.stock]) }
                   : { title: ti('inventory.list.noFilterMatches') },
@@ -202,7 +216,7 @@ export function PartList({
         }
         return { kind: 'ready', items: query.data.rows };
     }
-  }, [query, searching, narrowed, filter, place.onOpenSyncStatus]);
+  }, [query, searching, narrowed, filter, place.onOpenSyncStatus, onImportOlsera]);
 
   const loaded = query.status === 'ready' ? query.data : null;
   const requested = loaded?.requested ?? NOTHING_REQUESTED;

@@ -78,6 +78,7 @@ import {
   createOpenBalancesQuery,
   paymentAccountsQuery,
   paymentChecksQuery,
+  storeStartQuery,
 } from './queries.js';
 import { MONEY_REFUSALS } from './rules.js';
 import {
@@ -325,6 +326,7 @@ function moneyManifest(sources: MoneyDocumentSources, payouts: MoneyPayoutSource
       openBalances: createOpenBalancesQuery(sources),
       voidCount: createVoidCountQuery(sources),
       bookEntries: bookEntriesQuery,
+      storeStart: storeStartQuery,
     },
   } as const satisfies ModuleManifest<MoneyDatabase>;
 }

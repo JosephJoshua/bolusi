@@ -6,7 +6,12 @@ import { useEffect, useState } from 'react';
 import { SYSTEM_ACCOUNT } from '../money/constants.js';
 import { useMoneyQuery } from '../money/runtime.js';
 import { accountLabel } from '../money/kas.js';
-import { useDoneNote, type DocumentPrinter, type ReceiptPrinter } from '../screen-kit/index.js';
+import {
+  useDoneNote,
+  type DocumentPrinter,
+  type ReceiptPrinter,
+  type ReceiptStore,
+} from '../screen-kit/index.js';
 import { whatsAppNumber } from '../shared/whatsapp.js';
 import { SALES_DOCUMENT_KIND } from './constants.js';
 import { bonDueAt } from './customer-owed.js';
@@ -101,11 +106,11 @@ export function useSaleReceipt(
         : ((await rt.query('customerTerms', { customerIds: [customerId] })).rows[0] ?? null),
     `saleTerms:${customerId ?? ''}`,
   );
-  const [storeName, setStoreName] = useState('');
+  const [store, setStore] = useState<ReceiptStore>({ name: '', receiptNote: null });
   useEffect(() => {
     let live = true;
-    void printer?.storeName().then((name) => {
-      if (live) setStoreName(name);
+    void printer?.store().then((read) => {
+      if (live) setStore(read);
     });
     return () => {
       live = false;
@@ -166,7 +171,7 @@ export function useSaleReceipt(
     setPrinting(true);
     setProblem(null);
     printer
-      .print((header) => receiptDocument(sale, header))
+      .print((header, receiptNote) => receiptDocument(sale, header, receiptNote))
       .then(
         (result) => {
           if (result.kind === 'problem') setProblem(result.message);
@@ -241,7 +246,7 @@ export function useSaleReceipt(
       sale === null
         ? null
         : {
-            text: receiptMessage(sale, storeName),
+            text: receiptMessage(sale, store.name, store.receiptNote),
             number: whatsAppNumber(read?.customerPhone ?? null),
           },
     invoice:

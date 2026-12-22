@@ -11,12 +11,13 @@ import { sql, type Kysely } from 'kysely';
 import { z } from 'zod';
 
 import type { QueryContext, QueryPage } from '@bolusi/core';
-import { zUuid } from '@bolusi/schemas';
+import { zMediaRef, zUuid, type MediaRef } from '@bolusi/schemas';
 
 import { DEPOSIT_DOCUMENT_KIND, SYSTEM_ACCOUNT } from '../money/constants.js';
 import type { MoneyDatabase } from '../money/schema.js';
 import { REPAIR_PERMISSION } from '../repair/constants.js';
 import { REPAIR_DOCUMENT_KIND } from '../repair/money-document.js';
+import { userNames } from '../shared/user-names.js';
 import { OPENING_BON_DOCUMENT_KIND, SALES_DOCUMENT_KIND, SALES_PERMISSION } from './constants.js';
 import { termsOfCustomers, type CustomerTermsRow } from './queries.js';
 import type { SalesDatabase } from './schema.js';
@@ -168,6 +169,8 @@ export interface CustomerRow extends CustomerTermsRow {
   readonly updatedAt: number | null;
   /** The code of their standing order link; null while they have none. */
   readonly orderCode: string | null;
+  /** When their KTP was last kept here; null while none is. */
+  readonly ktpAt: number | null;
 }
 
 export const customerInput = z.object({ customerId: zUuid }).strict();
@@ -192,6 +195,14 @@ async function customerHandler(
     .where('storeId', '=', qctx.storeId ?? '')
     .where('customerId', '=', row.id)
     .executeTakeFirst();
+  const ktp = await qctx.db
+    .selectFrom('salesCustomerKtpMarks')
+    .select((eb) => eb.fn.max('markedAt').as('at'))
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId ?? '')
+    .where('customerId', '=', row.id)
+    .executeTakeFirst();
+  const ktpAt = ktp?.at ?? null;
   const changed = Number(row.updatedAt) !== Number(row.createdAt);
   return {
     rows: [
@@ -204,6 +215,7 @@ async function customerHandler(
         updatedBy: changed ? row.updatedBy : null,
         updatedAt: changed ? Number(row.updatedAt) : null,
         orderCode: link?.code ?? null,
+        ktpAt: ktpAt === null ? null : Number(ktpAt),
       },
     ],
     nextCursor: null,
@@ -215,6 +227,58 @@ export const customerQuery = {
   permission: REPAIR_PERMISSION.read,
   input: customerInput,
   handler: customerHandler,
+} as const;
+
+/** One KTP kept for a customer, as an owner sees it. */
+export interface CustomerKtpRow {
+  readonly id: string;
+  readonly nik: string;
+  /** The name as the KTP has it. */
+  readonly name: string;
+  /** Null for a photo this version cannot read. */
+  readonly photo: MediaRef | null;
+  readonly recordedBy: string;
+  readonly recordedByName: string | null;
+  readonly recordedAt: number;
+}
+
+async function customerKtpHandler(
+  input: z.output<typeof customerInput>,
+  qctx: Qctx,
+): Promise<QueryPage<CustomerKtpRow>> {
+  const rows = await qctx.db
+    .selectFrom('salesCustomerKtps')
+    .select(['id', 'nik', 'name', 'photoJson', 'recordedBy', 'recordedAt'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId ?? '')
+    .where('customerId', '=', input.customerId)
+    .orderBy('recordedAt', 'desc')
+    .orderBy('id', 'desc')
+    .execute();
+  const people = await userNames(
+    qctx.db,
+    rows.map((row) => row.recordedBy),
+  );
+  return {
+    rows: rows.map(({ photoJson, recordedAt, ...row }) => {
+      const photo = zMediaRef.safeParse(JSON.parse(photoJson));
+      return {
+        ...row,
+        recordedByName: people.get(row.recordedBy) ?? null,
+        photo: photo.success ? photo.data : null,
+        recordedAt: Number(recordedAt),
+      };
+    }),
+    nextCursor: null,
+  };
+}
+
+/** Every KTP kept for a customer, the one in force first, so a swapped one is not hidden. */
+export const customerKtpQuery = {
+  name: 'customerKtp',
+  permission: SALES_PERMISSION.readKtp,
+  input: customerInput,
+  handler: customerKtpHandler,
 } as const;
 
 export interface CustomerSaleRow {

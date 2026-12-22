@@ -1227,6 +1227,7 @@ describe('a cash-out request as a line', () => {
       recurring: null,
       decidedByName: 'Andi Pratama',
       requestedAt: new Date(2026, 6, 21, 3, 0).getTime(),
+      aiDrafted: false,
     } as const;
     expect(cashOutLine({ ...request, status: 'approved' }).detail).toBe(
       'Servis AC toko\u00A0· Disetujui\u00A0Andi\u00A0Pratama',

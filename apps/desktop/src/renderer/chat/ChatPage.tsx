@@ -20,6 +20,7 @@ import {
   type ChatFind,
 } from '@bolusi/device/models/chat/search';
 import { chatNaming } from '@bolusi/device/models/chat/mentions';
+import { refusedNotices } from '@bolusi/device/models/chat/refusals';
 import {
   openTaskCount,
   taskActionLabel,
@@ -220,6 +221,7 @@ export function ChatPage({
   const state = useStaffChat(controller);
   const at = now();
   const names = useMemo(() => namesOf(state), [state]);
+  const refused = useMemo(() => refusedNotices(state, names)[0], [state, names]);
   const [openId, setOpenId] = useState<string | null>(initialOpen ?? null);
   const stateNow = useRef(state);
   stateNow.current = state;
@@ -308,8 +310,24 @@ export function ChatPage({
   }
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={TEST_ID}>
-      {offline && held > 0 ? (
-        <div className="px-6 pt-3">
+      {refused !== undefined ? (
+        <div className="p-3" data-testid={`${TEST_ID}.notDone`}>
+          <Banner
+            tone="danger"
+            message={refused.text}
+            action={
+              <Button
+                label={t('auth.chat.notDone.seen')}
+                variant="secondary"
+                size="sm"
+                onClick={() => controller.discard(refused.changeId)}
+                data-testid={`${TEST_ID}.notDoneSeen`}
+              />
+            }
+          />
+        </div>
+      ) : offline && held > 0 ? (
+        <div className="p-3">
           <Banner
             tone="warning"
             icon={WifiOff}

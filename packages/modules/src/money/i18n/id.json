@@ -792,5 +792,24 @@
       "nov": "November {year}",
       "dec": "Desember {year}"
     }
+  },
+  "aiDraft": {
+    "title": "Biaya toko · belum disimpan",
+    "savedTitle": "Biaya toko",
+    "edit": "Ubah",
+    "photo": "Foto nota",
+    "saved": "Tersimpan",
+    "voided": "Sudah dibatalkan di Kas",
+    "asked": "Menunggu persetujuan pemilik",
+    "approved": "Sudah disetujui. Catat di Kas saat uang diambil.",
+    "open": "Buka Kas",
+    "photoFirst": "Foto nota dahulu, lalu simpan.",
+    "cancelEdit": "Kembali",
+    "corrected": "Sudah diganti catatan di bawah",
+    "elsewhere": "Disiapkan untuk {store}. Simpan di perangkat toko itu.",
+    "earlier": "Catatan sebelumnya, {amount}, sudah ada di Kas. Batalkan dahulu di Kas, lalu simpan yang ini.",
+    "refused": "Pemilik tidak menyetujui biaya ini.",
+    "returned": "Tidak jadi tersimpan. Periksa lagi sebelum menyimpan.",
+    "unreadable": "Belum dapat dibaca di perangkat ini. Buka lagi percakapan ini."
   }
 }

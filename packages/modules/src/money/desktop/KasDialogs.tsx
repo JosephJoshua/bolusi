@@ -45,7 +45,7 @@ import { ChangeCheckDialog, PaymentLines } from './PaymentLines.js';
 import { QrisDialog } from './QrisDialog.js';
 
 /** The option standing for "no category" (Lainnya) in a choice that needs a value. */
-const OTHER_CATEGORY = 'other';
+export const OTHER_CATEGORY = 'other';
 
 interface TaskProps {
   /** The task landed. */
@@ -53,7 +53,7 @@ interface TaskProps {
   readonly onClose: () => void;
 }
 
-function ReasonField({
+export function ReasonField({
   label,
   value,
   onChange,
@@ -392,7 +392,7 @@ export function MoveCashDialog({
 }
 
 /** A store cost's receipt: a place to photograph it, or the photo taken, hash-checked. */
-function ReceiptTile({
+export function ReceiptTile({
   receipt,
   onCapture,
   testId,

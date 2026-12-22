@@ -2,6 +2,7 @@
 // seen first, searched by name or number; a customer opens beside it with their servisan, what
 // they bought, and the price category and bon limit they buy at, which an owner or Manajer changes
 // there. The rules are the phone's (customer-page.tsx).
+import { openLink } from '../../screen-kit/desktop/open-link.js';
 import {
   formatDay,
   formatDayInText,
@@ -95,6 +96,7 @@ import { MoneyRuntimeProvider } from '../../money/runtime.js';
 import { ReceiveDebtDialog } from '../../money/desktop/KasDialogs.js';
 import { depositAccess } from '../customer-deposit.js';
 import { DepositDialog } from './CustomerDeposit.js';
+import { KtpDialog, KtpFact, KtpViewDialog } from './CustomerKtp.js';
 import { useRepairRuntime } from '../../repair/runtime.js';
 import type { FollowUpRow } from '../../repair/follow-ups.js';
 import { useFollowUps } from '../../repair/follow-ups-view.js';
@@ -232,7 +234,7 @@ export function CustomersPage({
             onClick={(event) => {
               event.stopPropagation();
               void followUps.send(row.original, (url) => {
-                window.open(url, '_blank', 'noopener');
+                openLink(url);
                 return Promise.resolve();
               });
             }}
@@ -504,7 +506,7 @@ function CustomerPane({
   // The debts as the payment opened on them: a payment saved drops what it paid off the list.
   const [paying, setPaying] = useState<readonly CustomerDebt[] | null>(null);
   const [task, setTask] = useState<
-    'none' | 'category' | 'bon' | 'edit' | 'depositTake' | 'depositBack'
+    'none' | 'category' | 'bon' | 'edit' | 'depositTake' | 'depositBack' | 'ktp' | 'ktpView'
   >('none');
   const deposits = depositAccess(useRepairRuntime().hasPermission);
   const { note, say } = useDoneNote<string>((text) => text);
@@ -694,6 +696,18 @@ function CustomerPane({
                         testId={`${pane}.deposit`}
                       />
                     ) : null}
+                    <KtpFact
+                      row={row}
+                      onRead={() => {
+                        say(null);
+                        setTask('ktp');
+                      }}
+                      onSee={() => {
+                        say(null);
+                        setTask('ktpView');
+                      }}
+                      testId={`${pane}.ktp`}
+                    />
                     <OrderLinkFact
                       link={link}
                       onAsk={(ask) => {
@@ -721,9 +735,7 @@ function CustomerPane({
                             label={tsales('sales.customerList.sendBill')}
                             variant="text"
                             edge="end"
-                            onClick={() =>
-                              window.open(whatsAppUrl(bill.number, bill.text), '_blank', 'noopener')
-                            }
+                            onClick={() => openLink(whatsAppUrl(bill.number, bill.text))}
                             data-testid={`${pane}.sendBill`}
                           />
                         )
@@ -890,6 +902,19 @@ function CustomerPane({
                   }}
                 />
               ) : null}
+              {task === 'ktp' ? (
+                <KtpDialog
+                  customer={row}
+                  onClose={() => setTask('none')}
+                  onDone={() => {
+                    setTask('none');
+                    say(tsales('sales.ktp.saved'));
+                  }}
+                />
+              ) : null}
+              {task === 'ktpView' ? (
+                <KtpViewDialog customer={row} onClose={() => setTask('none')} />
+              ) : null}
               {task === 'edit' ? (
                 <EditDialog
                   row={row}
@@ -1028,9 +1053,7 @@ function OrderLinkFact({
               <Button
                 variant="text"
                 label={tsales('sales.orderLink.send')}
-                onClick={() =>
-                  window.open(whatsAppUrl(message.number!, message.text), '_blank', 'noopener')
-                }
+                onClick={() => openLink(whatsAppUrl(message.number!, message.text))}
                 data-testid={`${id}.send`}
               />
             )}

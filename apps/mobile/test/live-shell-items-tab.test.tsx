@@ -1,7 +1,7 @@
 /**
  * The Barang tab: the store's stock, with Belanja beside it for whoever buys from suppliers. Shown
  * to whoever may read the stock and to nobody else; the tabs give way to an open form, and hardware
- * back closes the form first, then returns to Servisan instead of leaving the app.
+ * back closes the form first, then returns to the first place instead of leaving the app.
  *
  * Drives the real `Root` with the real repair runtime over the live shell's database.
  */
@@ -168,7 +168,8 @@ describe('at a Gudang', () => {
 describe('the Barang tab', () => {
   test('is not there for someone who may not read the stock', async () => {
     const shown = await signedIn(REPAIR_ONLY);
-    expect(shown.query('shell-tabs')).toBeNull();
+    expect(shown.query('shell-tabs.repair')).not.toBeNull();
+    expect(shown.query('shell-tabs.items')).toBeNull();
   });
 
   test('shows a technician the stock alone, with no Belanja and no back arrow', async () => {
@@ -196,7 +197,7 @@ describe('the Barang tab', () => {
     expect(selected(shown, 'items.sections.orders')).toMatchObject({ selected: true });
   });
 
-  test('gives an open form the whole screen; hardware back closes it, then goes to Servisan', async () => {
+  test('gives an open form the whole screen; hardware back closes it, then goes to Mulai', async () => {
     const shown = await signedIn(KEEPS_AND_BUYS);
     await press(shown, 'shell-tabs.items');
     await waitUntil(() => shown.query('inventory.list.add') !== null);
@@ -212,7 +213,7 @@ describe('the Barang tab', () => {
 
     expect(__emitHardwareBack()).toBe(true);
     await settle();
-    expect(selected(shown, 'shell-tabs.repair')).toEqual({ selected: true });
+    expect(selected(shown, 'shell-tabs.start')).toEqual({ selected: true });
   });
 
   test('gives the Belanja filter the whole screen; hardware back closes it, not the list', async () => {

@@ -820,5 +820,24 @@
     "settled": "Paid in full",
     "neverPaid": "Never paid yet.",
     "dateField": "From"
+  },
+  "aiDraft": {
+    "title": "Supplier order · not placed yet",
+    "savedTitle": "Order {number}",
+    "noSupplier": "No supplier picked yet",
+    "line": "{qty} × {name}",
+    "unmatched": "Not ordered, not on the parts list yet:",
+    "finish": "Add in Belanja",
+    "placed": "Recorded",
+    "kept": "Kept as a draft",
+    "cancelled": "Cancelled",
+    "open": "Open the order",
+    "sendNext": "Send it to the supplier on WhatsApp.",
+    "cancelEdit": "Back",
+    "corrected": "Replaced by the order below",
+    "elsewhere": "Prepared for {store}. Order it on that store’s device.",
+    "earlier": "The earlier order, {number}, already exists. Cancel it first, then place this one.",
+    "unreadable": "It cannot be read on this device yet. Open this conversation again.",
+    "closedTitle": "Supplier order"
   }
 }

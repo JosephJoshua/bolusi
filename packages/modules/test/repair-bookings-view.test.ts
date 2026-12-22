@@ -6,14 +6,21 @@ import { initI18n } from '@bolusi/i18n';
 
 import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
-import { bookingMessage, bookingMessageUrl } from '../src/repair/booking-message.js';
+import {
+  bookingAnswerMessage,
+  lastAnswer,
+  bookingMessage,
+  bookingMessageUrl,
+} from '../src/repair/booking-message.js';
 import type { BookingRow } from '../src/repair/bookings.queries.js';
 import {
   bookingDays,
   bookingFlag,
+  bookingLog,
   bookingMoves,
   bookingMoveLabel,
   bookingTimeInText,
+  bookingsCount,
   listedBooking,
 } from '../src/repair/bookings-view.js';
 import {
@@ -47,6 +54,12 @@ const booking = (more: Partial<BookingRow> = {}): BookingRow => ({
   at: NOON + 2 * HOUR,
   madeAt: NOON - DAY,
   madeByName: 'Siti',
+  requestedAt: null,
+  requestedSlotAt: null,
+  proposedAt: null,
+  proposedByName: null,
+  confirmedAt: null,
+  confirmedByName: null,
   remindedAt: null,
   remindedByName: null,
   cancelledAt: null,
@@ -88,7 +101,7 @@ describe('the step a row offers', () => {
 });
 
 describe('the moves an opened booking offers', () => {
-  const all = { arrive: true, change: true, remind: true };
+  const all = { answer: false, arrive: true, change: true, remind: true, resend: false };
   const moves = (more: Partial<BookingRow>, may = all) => {
     const row = listedBooking(booking(more), NOON);
     const { lead, others } = bookingMoves(row, may);
@@ -111,7 +124,7 @@ describe('the moves an opened booking offers', () => {
 
   test('with no step due, the likeliest other move, not as the next step', () => {
     expect(moves({ at: NOON + 5 * DAY })).toMatchObject({ lead: 'change', next: false });
-    const none = { arrive: false, change: false, remind: false };
+    const none = { answer: false, arrive: false, change: false, remind: false, resend: false };
     expect(moves({ arrivedAt: NOON, ticketId: 't-1', ticketNumber: '1' }, none)).toEqual({
       lead: 'ticket',
       next: false,
@@ -173,6 +186,97 @@ describe('the WhatsApp message', () => {
   test('a number WhatsApp cannot reach has no link', () => {
     expect(bookingMessageUrl(booking({ customerPhone: null }), null, NOON)).toBeNull();
     expect(bookingMessageUrl(booking(), null, NOON)).toContain('6281344556601');
+  });
+});
+
+describe('a request from the store page', () => {
+  const asked = { at: NOON + DAY, requestedAt: NOON - HOUR };
+  const row = (more: Partial<BookingRow> = {}) =>
+    listedBooking(booking({ ...asked, ...more }), NOON);
+  const may = { answer: true, arrive: true, change: false, remind: false, resend: false };
+
+  test('is agreed to while its hour is ahead, else another is proposed', () => {
+    expect(row().next).toBe('confirm');
+    expect(bookingMoves(row(), may)).toEqual({
+      lead: { move: 'confirm', next: true },
+      beside: 'propose',
+      others: ['arrive'],
+    });
+    const passed = row({ at: NOON - DAY });
+    expect(passed.next).toBe('propose');
+    expect(bookingMoves(passed, may)).toEqual({
+      lead: { move: 'propose', next: true },
+      beside: null,
+      others: ['arrive'],
+    });
+    expect(bookingFlag(passed)?.text).toBe('Jam sudah lewat');
+  });
+
+  test('waits on the customer once another time was proposed', () => {
+    const proposed = row({ proposedAt: NOON });
+    expect(proposed.next).toBeNull();
+    expect(bookingFlag(proposed)?.text).toBe('Menunggu balasan');
+    const { lead } = bookingMoves(proposed, may);
+    expect(lead).toEqual({ move: 'confirm', next: false });
+    expect(bookingMoveLabel('confirm', proposed)).toBe('Pelanggan setuju');
+  });
+
+  test('is told apart, once declined, from a booking that was cancelled', () => {
+    const over = { cancelledAt: NOON, cancelledByName: 'Siti' };
+    expect(bookingFlag(row(over))?.text).toBe('Ditolak');
+    expect(bookingLog(row(over), NOON).at(-1)).toMatch(/^Ditolak Siti/);
+    const agreed = row({ ...over, confirmedAt: NOON - HOUR });
+    expect(bookingFlag(agreed)?.text).toBe('Dibatalkan');
+    expect(bookingLog(agreed, NOON).at(-1)).toMatch(/^Dibatalkan Siti/);
+  });
+
+  test('is counted with the customers who come today', () => {
+    expect(bookingsCount({ requests: 0, count: 0, next: null })).toBeNull();
+    expect(bookingsCount({ requests: 2, count: 3, next: null })).toEqual({
+      count: 5,
+      label: '2 permintaan janji, 3 janji hari ini',
+    });
+  });
+
+  test('each answer has its message, with the hour asked for and the one proposed', () => {
+    const say = (answer: Parameters<typeof bookingAnswerMessage>[1], store: string | null = null) =>
+      plain(bookingAnswerMessage(booking(asked), answer, store));
+    expect(say({ kind: 'agreed' }, 'Toko Sorong')).toContain('Halo Yohana, kami dari Toko Sorong.');
+    expect(say({ kind: 'agreed' })).toMatch(/pada Rabu, 22.* jam 12\.00 sudah kami setujui/);
+    const proposed = say({ kind: 'proposed', at: NOON + 2 * DAY });
+    expect(proposed).toMatch(/belum dapat menerima HP Samsung Galaxy A14 pada Rabu, 22/);
+    expect(proposed).toMatch(/dapat datang pada Kamis, 23.* jam 12\.00\?/);
+    expect(say({ kind: 'declined' })).toContain('tidak dapat menerima permintaan');
+  });
+
+  test('an answer they never got is sent again as it was given', () => {
+    expect(lastAnswer(booking(asked))).toBeNull();
+    const at = NOON + 2 * DAY;
+    const proposed = booking({ ...asked, requestedSlotAt: NOON + DAY, proposedAt: NOON, at });
+    expect(lastAnswer(proposed)).toEqual({ kind: 'proposed', at });
+    // The hour turned down is still the one they asked for.
+    const again = plain(bookingAnswerMessage(proposed, lastAnswer(proposed)!, null));
+    expect(again).toMatch(/belum dapat menerima HP .* pada Rabu, 22/);
+    expect(again).toMatch(/dapat datang pada Kamis, 23/);
+    expect(lastAnswer(booking({ ...asked, cancelledAt: NOON }))).toEqual({ kind: 'declined' });
+    const agreed = { ...asked, confirmedAt: NOON };
+    expect(lastAnswer(booking(agreed))).toEqual({ kind: 'agreed' });
+    expect(lastAnswer(booking({ ...agreed, cancelledAt: NOON }))).toBeNull();
+    expect(lastAnswer(booking({ ...agreed, remindedAt: NOON }))).toBeNull();
+    // Declined, telling them is all that is left; the phone may still be taken in.
+    expect(
+      bookingMoves(row({ cancelledAt: NOON }), { ...may, answer: false, resend: true }),
+    ).toEqual({ lead: { move: 'resend', next: false }, beside: null, others: ['arrive'] });
+  });
+
+  test('what a customer typed never becomes a link in the store’s message', () => {
+    const typed = booking({
+      ...asked,
+      customerName: 'https://jahat.example/x M.Yusuf',
+      deviceModel: 'www.jahat.example',
+    });
+    const text = bookingAnswerMessage(typed, { kind: 'agreed' }, null);
+    expect(text).not.toMatch(/:\/\/|\.\p{L}/u);
   });
 });
 

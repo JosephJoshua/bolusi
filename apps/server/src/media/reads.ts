@@ -17,13 +17,15 @@ export async function mayReadMedia(
   media: { readonly id: string; readonly deviceId: string },
   reader: { readonly deviceId: string; readonly readSet: readonly string[] },
 ): Promise<boolean> {
-  if (media.deviceId === reader.deviceId) return true;
   const rows = await db
     .selectFrom('mediaReads')
     .select('opType')
     .where('mediaId', '=', media.id)
     .where('deviceId', '=', media.deviceId)
     .execute();
+  // Once a change names the item, the device that took it follows the same reads: a counter device
+  // does not open a customer's KTP again after sending it.
+  if (rows.length === 0) return media.deviceId === reader.deviceId;
   const held = new Set(reader.readSet);
   return rows.some(({ opType }) => {
     const read = registry.readPermissionFor(opType);

@@ -636,3 +636,39 @@ export function costOnUse(
   }
   return { out, cost };
 }
+
+/** What one movement changed a store's usable stock of a part by. */
+export interface StockChange<M> {
+  readonly movement: M;
+  /** Never 0: a count that matched, or a move inside Rusak, changes nothing. */
+  readonly pieces: number;
+}
+
+/**
+ * A part's usable stock over a stretch of days: what was there just before `fromMs`, and every
+ * change to it before `beforeMs`, oldest first. A count changes it by what it found against what
+ * was there, so opening plus the changes is always what is left (as `heldBefore` reads it).
+ */
+export function stockFlow<M extends CostMovement>(
+  movements: readonly M[],
+  fromMs: number,
+  beforeMs: number,
+): { readonly opening: number; readonly changes: readonly StockChange<M>[] } {
+  const ordered = inTimeOrder(movements) ? movements : [...movements].sort(byTime);
+  let held = 0;
+  let opening = 0;
+  const changes: StockChange<M>[] = [];
+  for (const movement of ordered) {
+    if (movement.at >= beforeMs) break;
+    const pieces =
+      movement.kind === 'counted' && movement.counted !== null
+        ? movement.place === 'stock'
+          ? movement.counted - held
+          : 0
+        : placeQty(movement, 'stock');
+    held += pieces;
+    if (movement.at < fromMs) opening = held;
+    else if (pieces !== 0) changes.push({ movement, pieces });
+  }
+  return { opening, changes };
+}

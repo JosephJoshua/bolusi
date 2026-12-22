@@ -7,6 +7,7 @@
 import type { Page } from '@playwright/test';
 
 import { expect, sheetUp, shoot as check, test } from './qa';
+import { toServisan } from './shell.js';
 
 const shoot = (page: Page, name: string) => check(page, 'attention', name);
 
@@ -41,6 +42,7 @@ test('an owner opens on Perlu dicek, answers a request on its servisan, and come
 test('a counter has no Perlu dicek and opens on Servisan', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await page.goto('/?screen=repair&state=counter');
+  await toServisan(page);
   await expect(page.getByTestId('repair.board')).toBeVisible();
   await expect(page.getByTestId('shell-tabs.attention')).toHaveCount(0);
 });
@@ -403,7 +405,7 @@ test('an owner answers a cash-out in Perlu dicek itself, with its drawer, kind a
   // The counter asks for a store cost above the drawer's limit.
   await page.goto('/');
   await tap('preview.role.counter');
-  await expect(page.getByTestId('repair.board')).toBeVisible();
+  await toServisan(page);
   await tap('shell-tabs.kas');
   await tap('money.kas.move');
   await tap('money.move.kind.expense');
@@ -507,6 +509,29 @@ test('an owner sees a month of pay that paid more commission than was owed', asy
     'Oleh',
   );
   await shoot(page, 'phone-commission-overpaid-open');
+});
+
+test('an owner sees pay and kasbon recorded offline over what another device changed', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await open(page, 'owner');
+  const section = page.getByTestId('attention.payOfflines');
+  await section.scrollIntoViewIfNeeded();
+  await expect(section).toContainText('Gaji dan kasbon perlu dicek');
+  // Siti was paid before her new salary reached the office PC.
+  const pay = page.getByTestId('attention.payOffline.po-1');
+  await expect(pay).toContainText('dibayar Rp\u00a02.000.000');
+  await expect(pay).toContainText('Lebih\u00a0Rp\u00a0200.000');
+  // Yohan's kasbon went past the limit with one given on another phone.
+  const kasbon = page.getByTestId('attention.payOffline.kb-2');
+  await expect(kasbon).toContainText('melebihi batas Manajer');
+  await kasbon.scrollIntoViewIfNeeded();
+  await shoot(page, 'phone-pay-offline');
+  await pay.click();
+  await sheetUp(page, 'attention.payOfflines.open');
+  await expect(page.getByTestId('attention.payOfflines.open').first()).toContainText('Oleh');
+  await shoot(page, 'phone-pay-offline-open');
 });
 
 test('an owner sees a Kiriman written off as lost and an arrival voided, and marks them checked', async ({

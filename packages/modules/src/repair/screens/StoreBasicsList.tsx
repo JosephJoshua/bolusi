@@ -1,25 +1,65 @@
 /**
- * StoreBasicsList — what the store still lacks (store-basics.tsx), each row opening the setting that
- * fills it. Nothing when nothing is missing or it is still loading.
+ * What the store still lacks, each row opening the place that fills it: the slips and payment
+ * methods at the end of a new phone's setup (store-basics.tsx), and everything before a store's
+ * first day on an owner's Perlu dicek (store-setup.tsx).
  */
-import { Icon, ListRow, color, size, type IconName, Rows } from '@bolusi/ui';
+import {
+  Icon,
+  ListRow,
+  Rows,
+  bleedMargins,
+  color,
+  size,
+  useBleed,
+  type IconName,
+} from '@bolusi/ui';
 
 import { tn } from '../i18n.js';
-import {
-  STORE_BASIC_KEY,
-  STORE_BASIC_SETTING,
-  useMissingStoreBasics,
-  type StoreBasic,
-} from '../store-basics.js';
+import { STORE_BASIC_SETTING, useMissingStoreBasics, type StoreBasic } from '../store-basics.js';
+import { STORE_SETUP_KEY, type StoreSetupStep } from '../store-setup.js';
 import { Section } from './parts.js';
 
-const ICON: Readonly<Record<StoreBasic, IconName>> = {
+const ICON: Readonly<Record<StoreSetupStep, IconName>> = {
+  staff: 'staff',
+  limits: 'limits',
+  items: 'parts',
+  resellerPrices: 'markup',
+  cash: 'money',
+  oldDebts: 'bill',
   slipHeader: 'store',
   logo: 'photos',
-  terms: 'list',
+  terms: 'document',
   paymentMethods: 'paymentMethods',
 };
 
+export function StoreSetupRows<Step extends StoreSetupStep>({
+  steps,
+  onOpen,
+  testID,
+}: {
+  readonly steps: readonly Step[];
+  readonly onOpen: (step: Step) => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const bleed = useBleed();
+  return (
+    <Rows style={bleedMargins(bleed)}>
+      {steps.map((step) => (
+        <ListRow
+          key={step}
+          leading={<Icon name={ICON[step]} size={size.iconInline} color={color.textMuted} />}
+          primaryText={tn(STORE_SETUP_KEY[step].title)}
+          secondaryText={tn(STORE_SETUP_KEY[step].summary)}
+          onPress={() => onOpen(step)}
+          bleed={bleed}
+          testID={`${testID}.${step}`}
+        />
+      ))}
+    </Rows>
+  );
+}
+
+/** The store basics alone; nothing when none is missing or they are still loading. */
 export function StoreBasicsList({
   onOpen,
   testID,
@@ -31,18 +71,11 @@ export function StoreBasicsList({
   if (missing === null || missing.length === 0) return null;
   return (
     <Section title={tn('repair.basics.title')} testID={testID}>
-      <Rows>
-        {missing.map((basic) => (
-          <ListRow
-            key={basic}
-            leading={<Icon name={ICON[basic]} size={size.iconInline} color={color.textMuted} />}
-            primaryText={tn(STORE_BASIC_KEY[basic].title)}
-            secondaryText={tn(STORE_BASIC_KEY[basic].summary)}
-            onPress={() => onOpen(STORE_BASIC_SETTING[basic])}
-            testID={`${testID}.${basic}`}
-          />
-        ))}
-      </Rows>
+      <StoreSetupRows
+        steps={missing}
+        onOpen={(basic) => onOpen(STORE_BASIC_SETTING[basic])}
+        testID={testID}
+      />
     </Section>
   );
 }

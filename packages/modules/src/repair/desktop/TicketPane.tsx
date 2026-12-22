@@ -2,6 +2,7 @@
 // changes, every photo, the condition at intake and the history. Steps that need input open a
 // dialog; the rest run in place. Live like the phone's ticket: a change synced in from another
 // device redraws it, and an open dialog says when that change means it can no longer finish.
+import { openLink } from '../../screen-kit/desktop/open-link.js';
 import {
   formatDayTime,
   formatDayTimeInText,
@@ -284,7 +285,7 @@ export function TicketPane({
     const url = customerMessageUrl(kind, row, storeName, runtime.statusSite, undefined, reviewLink);
     if (url === null) return;
     setDone(null);
-    window.open(url, '_blank', 'noopener');
+    openLink(url);
     recordMessage(kind, row.id);
   };
 

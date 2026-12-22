@@ -792,5 +792,24 @@
       "nov": "November {year}",
       "dec": "December {year}"
     }
+  },
+  "aiDraft": {
+    "title": "Store cost · not saved yet",
+    "savedTitle": "Store cost",
+    "edit": "Change",
+    "photo": "Photograph the receipt",
+    "saved": "Saved",
+    "voided": "Cancelled in Kas",
+    "asked": "Waiting for the owner’s approval",
+    "approved": "Approved. Record it in Kas when the money is taken.",
+    "open": "Open Kas",
+    "photoFirst": "Photograph the receipt first, then save.",
+    "cancelEdit": "Back",
+    "corrected": "Replaced by the one below",
+    "elsewhere": "Prepared for {store}. Save it on that store’s device.",
+    "earlier": "The earlier one, {amount}, is already in Kas. Cancel it in Kas first, then save this one.",
+    "refused": "The owner did not approve this cost.",
+    "returned": "This was not saved after all. Check it before saving again.",
+    "unreadable": "It cannot be read on this device yet. Open this conversation again."
   }
 }

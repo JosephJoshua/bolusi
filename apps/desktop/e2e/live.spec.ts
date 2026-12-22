@@ -16,7 +16,7 @@ import {
   type Page,
 } from '@playwright/test';
 
-import { openPlace } from './sidebar.js';
+import { navButton, openPlace, toBoard } from './sidebar.js';
 import { shoot } from './shoot.js';
 
 const ROOT = join(import.meta.dirname, '../../..');
@@ -531,6 +531,7 @@ test('the owner enters 300 parts at once from a pasted sheet, saved in the core 
 test('the cashier counts deliveries in on the store PC; only the owner buys', async () => {
   const belanja = counter.getByRole('button', { name: 'Belanja', exact: true });
   // The cashier receives what suppliers deliver: Belanja is there, without ordering or suppliers.
+  await toBoard(counter);
   await expect(counter.getByTestId('repair.desk.board.newIntake')).toBeVisible();
   await openPlace(counter, 'Barang');
   await belanja.click();
@@ -540,6 +541,8 @@ test('the cashier counts deliveries in on the store PC; only the owner buys', as
 
   // The owner orders and keeps the supplier list.
   await signInAs(null, '246802');
+  // The owner's sidebar is drawn a moment after the shell: looked at sooner, nothing seems folded.
+  await expect(navButton(counter, 'Barang')).toBeVisible();
   await openPlace(counter, 'Barang');
   await belanja.click();
   await expect(counter.getByTestId('purchasing.desk.table')).toBeVisible({ timeout: 15_000 });

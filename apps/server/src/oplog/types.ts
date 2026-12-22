@@ -8,7 +8,7 @@ import type {
   ProjectionRegistry,
 } from '@bolusi/core';
 import type { DB, ForTenant, TenantDb } from '@bolusi/db-server';
-import type { RejectionCode, SignedOperation, StoreKind } from '@bolusi/schemas';
+import type { PushRequest, RejectionCode, SignedOperation, StoreKind } from '@bolusi/schemas';
 
 import type { DetectConflictsResult, SurfacedConflict } from '../sync/conflict-detection.js';
 
@@ -114,6 +114,8 @@ export interface OplogPipelineDeps {
     db: TenantDb,
     tenantId: string,
     accepted: readonly SignedOperation[],
+    /** By op id: the refusal an accepted op stands despite (core `refuseUnlessUnheard`). */
+    stands?: ReadonlyMap<string, string>,
   ) => Promise<DetectConflictsResult>;
   /**
    * Records the server writes itself (sync/system-writes.ts): run after the acceptance loop inside
@@ -154,6 +156,8 @@ export interface PushIdentity {
    * checked by PIN on this device, for the decisions they made on it (steps/decision.ts).
    */
   readonly personSessions?: readonly string[];
+  /** Ops the server refused before it was restored from a backup (`PushRequest.refused`). */
+  readonly refused?: PushRequest['refused'];
 }
 
 /**
@@ -168,6 +172,8 @@ export type PushOpResult =
       readonly status: 'rejected';
       readonly code: RejectionCode;
       readonly reason: string;
+      /** With `CHAIN_GAP`: the last position held of the device's chain. */
+      readonly lastSeq?: number;
     };
 
 export interface ProcessPushResult {

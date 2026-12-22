@@ -18,12 +18,16 @@ import {
   type FuzzyIndex,
   type QueryContext,
   type QueryPage,
+  type ReadonlyProjectionDb,
   type Synonyms,
 } from '@bolusi/core';
 import { ORDER_READ_MAX_LINES, zMsEpoch, zUuid } from '@bolusi/schemas';
 
+import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { stockHere } from '../inventory/queries.js';
+import type { InventoryDatabase } from '../inventory/schema.js';
 import { itemSearchFor } from '../inventory/search.js';
+import { costedItems } from '../inventory/use-costs.js';
 import { customerSearchFor } from '../repair/search.js';
 import { deviceCode } from '../shared/device-code.js';
 import { userNames } from '../shared/user-names.js';
@@ -33,6 +37,7 @@ import {
   DAY_MS,
   DEFAULT_BON_DAYS,
   MAX_ORDER_WORDS,
+  MAX_RULE_PERCENT,
   MAX_SALE_LINES,
   SALE_NUMBER_PREFIX,
   OPENING_BON_DOCUMENT_KIND,
@@ -40,7 +45,15 @@ import {
   SALES_PERMISSION,
   type CashRoundingStep,
 } from './constants.js';
-import { loadPrices, ownPrice, priceKey } from './pricing.js';
+import {
+  loadPrices,
+  ownPrice,
+  priceKey,
+  priceRulesAt,
+  rulePercent,
+  sellPrice,
+  underUmum,
+} from './pricing.js';
 import type { SaleDiscount } from './operations.js';
 import type { SalesDatabase } from './schema.js';
 import { NOW, warrantyDaysAt } from './warranty-days.js';
@@ -487,8 +500,10 @@ export interface CategoryPrice {
   readonly listPrice: number | null;
   /** This store's own price for this category, or null when it follows the list. */
   readonly storePrice: number | null;
-  /** True when this category has no price of its own and buys at Umum's. */
+  /** True when this category has no price of its own and no rule, so it buys at Umum's. */
   readonly fromUmum: boolean;
+  /** The percent under Umum's price it buys at where it has no price of its own; null: no rule. */
+  readonly rulePercent: number | null;
   /** For an option of a product: its own list price, apart from the product's; else null. */
   readonly optionList: number | null;
   /** For an option of a product: this store's own price for it alone; else null. */
@@ -532,15 +547,21 @@ async function itemPricesHandler(
       itemId,
       prices: categories.map((category) => {
         const price = own(category.id);
+        const percent = rulePercent(prices, itemId, category.id);
         return {
           categoryId: category.id,
-          price: price ?? umum,
+          price: sellPrice(prices, itemId, category.id, qctx.tenantId),
           listPrice: of(list, category.id),
           storePrice: of(store, category.id),
-          fromUmum: price === null && !category.isUmum && umum !== null,
+          fromUmum: price === null && percent === null && !category.isUmum && umum !== null,
+          rulePercent: percent,
           optionList: product === undefined ? null : (list.get(key(itemId, category.id)) ?? null),
           optionStore: product === undefined ? null : (store.get(key(itemId, category.id)) ?? null),
-          productPrice: ofProduct(category.id) ?? productUmum,
+          productPrice:
+            ofProduct(category.id) ??
+            (productUmum === null || percent === null
+              ? productUmum
+              : underUmum(productUmum, percent)),
         };
       }),
     };
@@ -553,6 +574,219 @@ export const itemPricesQuery = {
   permission: SALES_PERMISSION.read,
   input: itemPricesInput,
   handler: itemPricesHandler,
+} as const;
+
+/** One item category, or the items in none, and how far under Umum each price category buys it. */
+export interface PriceRuleRow {
+  /** `inventory_categories.id`, or the business's id for items filed under none. */
+  readonly itemCategoryId: string;
+  /** Null for the items filed under none. */
+  readonly name: string | null;
+  /** Jasa: what is in it is a service, not goods. */
+  readonly service: boolean;
+  /** Items on the list in it. */
+  readonly items: number;
+  /** Price category to its percent under Umum; absent where it buys at Umum's price. */
+  readonly percents: ReadonlyMap<string, number>;
+  /** An item in it with a price, to show what a percent comes to; null when none has one. */
+  readonly example: { readonly name: string; readonly umum: number } | null;
+}
+
+export const priceRulesInput = z.object({}).strict();
+
+/** An item on the list with what Umum pays for it here, or null. */
+interface UmumPriced {
+  readonly id: string;
+  readonly name: string;
+  readonly itemCategoryId: string;
+  readonly umum: number | null;
+}
+
+/** Every item still sold, by name, at Umum's price here. */
+async function umumPriced(qctx: Qctx): Promise<UmumPriced[]> {
+  const items = await qctx.db
+    .selectFrom('inventoryItems')
+    .select(['id', 'name', 'productId', 'categoryId'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('archived', '=', 0)
+    .orderBy('name')
+    .execute();
+  const list = new Map<string, number>();
+  const store = new Map<string, number>();
+  for (const row of await qctx.db
+    .selectFrom('salesPrices')
+    .select(['itemId', 'price'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('categoryId', '=', qctx.tenantId)
+    .execute()) {
+    list.set(row.itemId, Number(row.price));
+  }
+  for (const row of await qctx.db
+    .selectFrom('salesStorePrices')
+    .select(['itemId', 'price'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId ?? '')
+    .where('categoryId', '=', qctx.tenantId)
+    .execute()) {
+    store.set(row.itemId, Number(row.price));
+  }
+  return items.map((item) => {
+    const of = (map: ReadonlyMap<string, number>): number | undefined =>
+      map.get(item.id) ?? (item.productId === null ? undefined : map.get(item.productId));
+    return {
+      id: item.id,
+      name: item.name,
+      itemCategoryId: item.categoryId ?? qctx.tenantId,
+      umum: of(store) ?? of(list) ?? null,
+    };
+  });
+}
+
+/** The item categories in use, by name, then the items in none, each with its rules. */
+async function priceRulesHandler(
+  _input: z.output<typeof priceRulesInput>,
+  qctx: Qctx,
+): Promise<QueryPage<PriceRuleRow>> {
+  const categories = await qctx.db
+    .selectFrom('inventoryCategories')
+    .select(['id', 'name', 'service'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('archived', '=', 0)
+    .orderBy('name')
+    .execute();
+  const rules = await priceRulesAt(qctx.db, qctx.tenantId);
+  const priceCategories = await listCategories(qctx);
+  const byCategory = new Map<string, UmumPriced[]>();
+  for (const item of await umumPriced(qctx)) {
+    const held = byCategory.get(item.itemCategoryId);
+    if (held === undefined) byCategory.set(item.itemCategoryId, [item]);
+    else held.push(item);
+  }
+  const rows = [
+    ...categories.map((row) => ({
+      id: row.id,
+      name: row.name as string | null,
+      service: Number(row.service) === 1,
+    })),
+    { id: qctx.tenantId, name: null, service: false },
+  ].map(({ id, name, service }): PriceRuleRow => {
+    const items = byCategory.get(id) ?? [];
+    const priced = items.filter((item) => item.umum !== null).sort((a, b) => a.umum! - b.umum!);
+    // The one in the middle by price stands for the rest.
+    const middle = priced[Math.floor(priced.length / 2)];
+    return {
+      itemCategoryId: id,
+      name,
+      service,
+      items: items.length,
+      percents: new Map(
+        priceCategories.flatMap((category) => {
+          const percent = rules.get(priceKey(id, category.id));
+          return percent === undefined ? [] : [[category.id, percent] as const];
+        }),
+      ),
+      example: middle === undefined ? null : { name: middle.name, umum: middle.umum! },
+    };
+  });
+  return {
+    rows: rows.filter((row) => row.name !== null || row.items > 0 || row.percents.size > 0),
+    nextCursor: null,
+  };
+}
+
+export const priceRulesQuery = {
+  name: 'priceRules',
+  permission: SALES_PERMISSION.read,
+  input: priceRulesInput,
+  handler: priceRulesHandler,
+} as const;
+
+/**
+ * Whether every price category beside Umum has prices of its own, by a rule or by an item. Not set
+ * while Umum is the only one: a reseller then pays what everyone pays.
+ */
+export const resellerPricesSetQuery = {
+  name: 'resellerPricesSet',
+  permission: SALES_PERMISSION.read,
+  input: priceRulesInput,
+  handler: async (
+    _input: z.output<typeof priceRulesInput>,
+    qctx: Qctx,
+  ): Promise<QueryPage<{ readonly set: boolean }>> => {
+    const others = (await listCategories(qctx)).filter((row) => !row.isUmum);
+    const rules = [...(await priceRulesAt(qctx.db, qctx.tenantId)).keys()];
+    let set = others.length > 0;
+    for (const { id } of others) {
+      if (!set) break;
+      if (rules.some((key) => key.endsWith(priceKey('', id)))) continue;
+      const own = await qctx.db
+        .selectFrom('salesPrices')
+        .select('itemId')
+        .where('tenantId', '=', qctx.tenantId)
+        .where('categoryId', '=', id)
+        .limit(1)
+        .executeTakeFirst();
+      const here = await qctx.db
+        .selectFrom('salesStorePrices')
+        .select('itemId')
+        .where('tenantId', '=', qctx.tenantId)
+        .where('storeId', '=', qctx.storeId ?? '')
+        .where('categoryId', '=', id)
+        .limit(1)
+        .executeTakeFirst();
+      set = own !== undefined || here !== undefined;
+    }
+    return { rows: [{ set }], nextCursor: null };
+  },
+} as const;
+
+/** The items of one item category that a rule would sell under what they cost this store. */
+export interface PriceRuleCostRow {
+  readonly itemCategoryId: string;
+  /** Each item with a cost, and the smallest percent that sells it under that cost. */
+  readonly belowFrom: readonly { readonly name: string; readonly percent: number }[];
+}
+
+/** The smallest whole percent off `umum` that comes to less than `cost`; null up to the most. */
+function belowCostFrom(umum: number, cost: number): number | null {
+  for (let percent = 1; percent <= MAX_RULE_PERCENT; percent += 1) {
+    if (underUmum(umum, percent) < cost) return percent;
+  }
+  return null;
+}
+
+async function priceRuleCostsHandler(
+  _input: z.output<typeof priceRulesInput>,
+  qctx: Qctx,
+): Promise<QueryPage<PriceRuleCostRow>> {
+  const costed = await costedItems(
+    qctx.db as unknown as ReadonlyProjectionDb<InventoryDatabase>,
+    { tenantId: qctx.tenantId, storeId: qctx.storeId ?? '' },
+    'all',
+  );
+  const below = new Map<string, { name: string; percent: number }[]>();
+  for (const item of await umumPriced(qctx)) {
+    const cost = costed.get(item.id)?.fold.average ?? null;
+    if (item.umum === null || cost === null) continue;
+    const percent = belowCostFrom(item.umum, cost);
+    if (percent === null) continue;
+    const from = { name: item.name, percent };
+    const held = below.get(item.itemCategoryId);
+    if (held === undefined) below.set(item.itemCategoryId, [from]);
+    else held.push(from);
+  }
+  return {
+    rows: [...below].map(([itemCategoryId, belowFrom]) => ({ itemCategoryId, belowFrom })),
+    nextCursor: null,
+  };
+}
+
+/** For people who may see buy prices, as the warning under a typed price is. */
+export const priceRuleCostsQuery = {
+  name: 'priceRuleCosts',
+  permission: INVENTORY_PERMISSION.readCost,
+  input: priceRulesInput,
+  handler: priceRuleCostsHandler,
 } as const;
 
 // ── sales ──────────────────────────────────────────────────────────────────────────────────────

@@ -484,6 +484,8 @@ test('Tanya AI: an example question is answered beside the figures it came from'
   const answer = () => page.getByTestId('assistant-answer').last();
   await expect(answer()).toContainText('Rp\u00A05.185.000');
   await check(page, 'screens', 'assistant-answered');
+  // The figure the answer does not name waits behind its name.
+  await page.getByTestId('assistant-other-sources').click();
   await page.locator('[data-testid^="assistant-figure-"]').last().scrollIntoViewIfNeeded();
   await check(page, 'screens', 'assistant-figures');
   // Questions to ask next, under the answer.
@@ -534,6 +536,32 @@ test('Tanya AI: an example question is answered beside the figures it came from'
   await expect(page.getByTestId('assistant-turn')).toHaveCount(5);
 });
 
+test('Tanya AI: records and a report are read in the answer that names them', async ({ page }) => {
+  await open(page, 'assistant', 'ready');
+  for (const [question, name] of [
+    ['Servisan mana yang terlambat?', 'records'],
+    ['Bagaimana usaha saya bulan ini?', 'report'],
+  ] as const) {
+    await page.getByTestId('assistant-composer.field').first().fill(question);
+    await page.getByTestId('assistant-composer.send').click();
+    const turn = page.getByTestId('assistant-turn').last();
+    await expect(turn.getByTestId('assistant-list')).toBeVisible();
+    await check(page, 'screens', `assistant-${name}`);
+    if (name === 'records') {
+      // The first few, the rest behind "Lihat semua (7)".
+      await expect(turn.getByTestId('assistant-list-row')).toHaveCount(4);
+      await turn.getByTestId('assistant-list-more').click();
+      await expect(turn.getByTestId('assistant-list-row')).toHaveCount(7);
+      await turn.getByTestId('assistant-list-more').scrollIntoViewIfNeeded();
+    } else {
+      await turn.getByTestId('assistant-other-sources').click();
+      await expect(turn.getByTestId('assistant-list')).toHaveCount(2);
+      await turn.getByTestId('assistant-list').last().scrollIntoViewIfNeeded();
+    }
+    await check(page, 'screens', `assistant-${name}-open`);
+  }
+});
+
 test('Tanya AI: asking back, stopping, rating and the history of conversations', async ({
   page,
 }) => {
@@ -571,6 +599,41 @@ test('Tanya AI: asking back, stopping, rating and the history of conversations',
   await check(page, 'screens', 'assistant-delete');
   await page.getByTestId('assistant-confirm-delete.confirm').click();
   await expect(page.getByTestId('assistant-conversation')).toHaveCount(2);
+});
+
+test('Tanya AI: what it is told to remember shows under the answer and in its list, and is forgotten', async ({
+  page,
+}) => {
+  await open(page, 'assistant', 'ready');
+  const ask = async (question: string) => {
+    await page.getByTestId('assistant-composer.field').first().fill(question);
+    await page.getByTestId('assistant-composer.send').click();
+  };
+  await ask('Ingat, toko pusat berarti Toko Sorong Kota');
+  await expect(page.getByTestId('assistant-remembered')).toContainText(
+    'Toko pusat berarti Toko Sorong Kota.',
+  );
+  await check(page, 'screens', 'assistant-remembered');
+  // Everything it remembers is a tap from the history; forgetting asks first.
+  await page.getByTestId('assistant-history').click();
+  await page.getByTestId('assistant-memories-open').click();
+  await expect(page.getByTestId('assistant-memory')).toHaveCount(2);
+  await check(page, 'screens', 'assistant-memories');
+  await page.getByTestId('assistant-forget').first().click();
+  await expect(page.getByTestId('assistant-confirm-forget')).toBeVisible();
+  await check(page, 'screens', 'assistant-memory-forget');
+  await page.getByTestId('assistant-confirm-forget.confirm').click();
+  await expect(page.getByTestId('assistant-memory')).toHaveCount(1);
+  await page.getByTestId('assistant-forget').click();
+  await page.getByTestId('assistant-confirm-forget.confirm').click();
+  await expect(page.getByTestId('assistant-memories-empty')).toBeVisible();
+  await check(page, 'screens', 'assistant-memories-empty');
+  // Back through the history to the conversation, whose answer says it is forgotten.
+  await page.getByRole('button', { name: 'Kembali' }).click();
+  await expect(page.getByTestId('assistant-conversation').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Kembali' }).click();
+  await expect(page.getByTestId('assistant-remembered')).toContainText('Dilupakan');
+  await check(page, 'screens', 'assistant-forgotten');
 });
 
 test("Tanya AI: today's summary opens as a conversation, what needs a look first", async ({
@@ -731,6 +794,49 @@ test('Pajak: off until the owner turns it on, then each month’s omzet and PPh 
   // Last year, whole.
   await page.getByTestId('reports-tax-year').getByText('2025').click();
   await expect(page.getByTestId('reports-range')).toContainText('Desember 2025');
+});
+
+test('Kartu stok: one store’s parts over any days, searched, and a figure’s records', async ({
+  page,
+}) => {
+  await open(page, 'reports', 'stock');
+  const card = page.getByTestId('reports-table-stockCard');
+  // Every store together says how each moved, and to pick one for its parts.
+  await expect(card).toContainText('Pilih satu toko');
+  await card.scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'reports-stock-card-stores');
+  await page.getByTestId('reports-store').click();
+  await page.getByTestId('reports-stores').getByText('Toko Abepura').click();
+  await page.getByTestId('reports-period').click();
+  await page.getByTestId('reports-period-days').scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'reports-periods-days');
+  await page.getByTestId('reports-period-days').click();
+  await expect(page.getByTestId('reports-days-show')).toBeDisabled();
+  await page.getByTestId('reports-days-from.field').click();
+  await check(page, 'screens', 'reports-days');
+  // Last month, so both days are past on any day the test runs.
+  await page.getByTestId('reports-days-from.month.previous').click();
+  await page.getByTestId('reports-days-from.month.day.3').click();
+  await page.getByTestId('reports-days-to.field').click();
+  await page.getByTestId('reports-days-to.month.previous').click();
+  await page.getByTestId('reports-days-to.month.day.10').click();
+  await check(page, 'screens', 'reports-days-picked');
+  await page.getByTestId('reports-days-show').click();
+  await expect(page.getByTestId('reports-range')).toContainText(/^3\u2060–\u206010\u00a0/);
+  await expect(card).toContainText('20 dari 64');
+  await card.scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'reports-stock-card');
+  await page.getByTestId('reports-table-stockCard-more').scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'reports-stock-card-more');
+  await page.getByTestId('reports-table-stockCard-more').click();
+  await expect(page.getByTestId('reports-table-stockCard-more')).toHaveCount(0);
+  await page.getByTestId('reports-table-stockCard-search').locator('input').fill('lcd samsung');
+  await expect(card).toContainText('LCD Samsung A55 OLED');
+  await expect(card).not.toContainText('Kabel data');
+  await check(page, 'screens', 'reports-stock-card-search');
+  await page.getByTestId('reports-table-stockCard-c1').click();
+  await expect(page.getByTestId('reports-records')).toContainText('Barang diterima');
+  await check(page, 'screens', 'reports-stock-card-records');
 });
 
 test('Tutup bulan: an owner closes the first open month, and opens it again with a reason', async ({
@@ -927,7 +1033,26 @@ test('Batas biaya AI: a row opens its limit, and the saved amount is what the ro
   await expect(page.getByText('Batas seluruh usaha disimpan.').first()).toBeVisible();
 });
 
-test('Tanya AI: a store cost asked for is drafted, and opens filled on Kas to check and save', async ({
+test('Tanya AI: a servisan in an answer opens, and back returns to the conversation', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=owner-ai');
+  await page.getByTestId('beranda-sections.summary').first().click();
+  await page.getByTestId('beranda-ask').click();
+  await page.getByTestId('assistant-composer.field').first().fill('Servisan mana yang terlambat?');
+  await page.getByTestId('assistant-composer.send').click();
+  // Only the servisan this phone holds opens; the others are read in the list.
+  await expect(page.getByTestId('assistant-list-open')).toHaveCount(1);
+  await check(page, 'screens', 'assistant-records-held');
+  await page.getByTestId('assistant-list-open').click();
+  await expect(page.getByTestId('assistant-screen')).toHaveCount(0);
+  await expect(page.getByText('K7Q-0012').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Kembali', exact: true }).first().click();
+  await expect(page.getByTestId('assistant-turn')).toHaveCount(1);
+  await expect(page.getByTestId('assistant-answer')).toContainText('7 servisan');
+});
+
+test('Tanya AI: a store cost asked for is photographed and saved inside the chat, once', async ({
   page,
 }) => {
   await page.goto('/?screen=repair&state=owner-ai');
@@ -944,14 +1069,54 @@ test('Tanya AI: a store cost asked for is drafted, and opens filled on Kas to ch
   await expect(draft).toContainText('Token listrik');
   await expect(draft).toContainText('Listrik & air');
   await check(page, 'screens', 'assistant-draft');
-  await page.getByTestId('assistant-draft-open').click();
-  // The filled form, nothing saved: the person checks it and presses its own button.
-  await expect(page.getByTestId('money.move.amount.field')).toHaveValue('350.000');
-  await expect(page.getByTestId('money.move.reason.field')).toHaveValue('Token listrik');
-  await check(page, 'screens', 'assistant-draft-kas');
+  // "Ubah" opens its fields in place.
+  await page.getByTestId('money.draft.edit').click();
+  await expect(page.getByTestId('money.draft.amount.field')).toHaveValue('350.000');
+  await page.getByTestId('money.draft.amount.field').fill('345000');
+  await check(page, 'screens', 'assistant-draft-edit');
+  // The one button is the next step: the receipt's photo, then saving.
+  await page.getByTestId('money.draft.primary').click();
+  await expect(page.getByTestId('money.draft.receipt')).toBeVisible();
+  await check(page, 'screens', 'assistant-draft-photo');
+  await page.getByTestId('money.draft.primary').click();
+  await expect(page.getByTestId('money.draft.outcome')).toContainText('Tersimpan');
+  await expect(draft).toContainText('Rp 345.000');
+  await check(page, 'screens', 'assistant-draft-saved');
+  // Kas holds it, and the conversation opened again says it is saved instead of offering it again.
+  await page.getByTestId('money.draft.open').click();
+  await expect(page.getByText('Token listrik').first()).toBeVisible();
+  await page.goBack().catch(() => undefined);
 });
 
-test('Tanya AI: a supplier order asked for is drafted, and opens filled on Belanja to check and place', async ({
+test('Tanya AI: a corrected store cost takes the place of the first, so one is saved', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=owner-ai');
+  await page.getByTestId('beranda-sections.summary').first().click();
+  await page.getByTestId('beranda-ask').click();
+  const ask = async (words: string) => {
+    await page.getByTestId('assistant-composer.field').first().fill(words);
+    await page.getByTestId('assistant-composer.send').click();
+  };
+  const drafts = page.getByTestId('assistant-draft');
+  await ask('Catat biaya token listrik 350 ribu');
+  await expect(drafts).toHaveCount(1);
+  await ask('Jadi 400 ribu');
+  await expect(drafts).toHaveCount(2);
+  await expect(drafts.first()).toContainText('Sudah diganti');
+  await expect(page.getByTestId('money.draft.primary')).toHaveCount(1);
+  await check(page, 'screens', 'assistant-draft-corrected');
+  await page.getByTestId('money.draft.primary').click();
+  await page.getByTestId('money.draft.primary').click();
+  await expect(page.getByTestId('money.draft.outcome').last()).toContainText('Tersimpan');
+  // Corrected once more: the saved one is cancelled in Kas first.
+  await ask('Jadi 450 ribu');
+  await expect(drafts).toHaveCount(3);
+  await expect(drafts.last()).toContainText('sudah ada di Kas');
+  await check(page, 'screens', 'assistant-draft-earlier');
+});
+
+test('Tanya AI: a supplier order asked for is checked and placed inside the chat', async ({
   page,
 }) => {
   await page.goto('/?screen=repair&state=owner-ai');
@@ -965,16 +1130,16 @@ test('Tanya AI: a supplier order asked for is drafted, and opens filled on Belan
   await page.getByTestId('assistant-composer.send').click();
   const draft = page.getByTestId('assistant-draft');
   await expect(draft).toContainText('Sumber Jaya Sparepart');
-  await expect(draft).toContainText(
-    'Tidak ikut dipesan, belum ada di daftar barang: LCD iPhone 11, baterai Vivo Y12',
-  );
+  await expect(draft).toContainText('Tidak ikut dipesan, belum ada di daftar barang:');
+  await expect(draft).toContainText('2 × LCD iPhone 11');
   await check(page, 'screens', 'assistant-draft-order');
-  await page.getByTestId('assistant-draft-open').click();
-  // The order form, filled, nothing placed: the person checks it and presses its own button.
-  await expect(page.getByText('Sumber Jaya Sparepart').first()).toBeVisible();
-  await check(page, 'screens', 'assistant-draft-belanja');
-  // Placed from the filled form, the order says Tanya AI drafted it.
-  await page.getByRole('button', { name: 'Pesan', exact: true }).last().click();
+  await page.getByTestId('purchasing.draft.edit').click();
+  await check(page, 'screens', 'assistant-draft-order-edit');
+  await page.getByTestId('purchasing.draft.primary').click();
+  await expect(page.getByTestId('purchasing.draft.outcome')).toContainText('Tercatat');
+  await check(page, 'screens', 'assistant-draft-order-saved');
+  // The order it became says Tanya AI drafted it.
+  await page.getByTestId('purchasing.draft.open').click();
   await expect(page.getByText('Diisi Tanya AI').first()).toBeVisible();
   await check(page, 'screens', 'assistant-draft-order-placed');
 });
@@ -993,7 +1158,10 @@ test('Tanya AI: a message to a customer is written, and opens in WhatsApp on the
   await page.getByTestId('assistant-composer.send').click();
   const draft = page.getByTestId('assistant-draft');
   await expect(draft).toContainText('Yohanis Wenda');
-  await expect(draft).toContainText('Servisan K7Q-0012 · Samsung\u00a0Galaxy\u00a0A14');
+  await expect(draft).toContainText('Servisan K7Q-0012');
+  // The whole message as the customer reads it, and the number it goes to.
+  await expect(draft).toContainText('Halo Yohanis');
+  await expect(draft).toContainText('0812');
   await check(page, 'screens', 'assistant-draft-message');
   // WhatsApp opens on the customer's number with the greeting, the news and the servisan number;
   // nothing is sent until the person presses send there.
@@ -1001,7 +1169,7 @@ test('Tanya AI: a message to a customer is written, and opens in WhatsApp on the
   const opened = page
     .context()
     .waitForEvent('request', (r) => r.url().startsWith('https://wa.me/'));
-  await page.getByTestId('assistant-draft-open').click();
+  await page.getByTestId('repair.messageDraft.primary').click();
   const url = decodeURIComponent((await opened).url());
   expect(url).toContain('6281244556677');
   expect(url).toContain('Halo Yohanis');

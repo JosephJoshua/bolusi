@@ -4,6 +4,7 @@
  * category and bon limit they buy at, which an owner or Manajer changes there. The rules are shared
  * with the PC (customer-page.tsx).
  */
+import { openLink } from '../../screen-kit/screens/open-link.js';
 import { HistoryRow } from '../../screen-kit/screens/history-row.js';
 import {
   formatDayInText,
@@ -36,7 +37,7 @@ import {
   type ListState,
 } from '@bolusi/ui';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, Platform, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { PastRepairs } from '../../repair/screens/PastRepairs.js';
 import { useDoneNote, type PlaceStep } from '../../screen-kit/index.js';
@@ -95,6 +96,7 @@ import {
 import type { DocumentPrinter, ReceiptPrinter } from '../../screen-kit/index.js';
 import { CustomerPayStep } from './CustomerPayStep.js';
 import { DepositBackStep, DepositTakeStep } from './CustomerDeposit.js';
+import { KtpFact, KtpStep, KtpViewStep } from './CustomerKtp.js';
 import { depositAccess } from '../customer-deposit.js';
 import { sendByWhatsApp } from './ReceiptActions.js';
 import type { ExchangeStart } from '../sale-exchange.js';
@@ -140,6 +142,8 @@ type Shown =
   | { readonly kind: 'category'; readonly id: string }
   | { readonly kind: 'bon'; readonly id: string }
   | { readonly kind: 'edit'; readonly id: string }
+  | { readonly kind: 'ktp'; readonly id: string }
+  | { readonly kind: 'ktpView'; readonly id: string }
   | {
       readonly kind: 'sale';
       readonly id: string;
@@ -224,6 +228,7 @@ export function CustomersSurface({
           onCategory={() => setShown({ kind: 'category', id: shown.id })}
           onBon={() => setShown({ kind: 'bon', id: shown.id })}
           onEdit={() => setShown({ kind: 'edit', id: shown.id })}
+          onKtp={(kind) => setShown({ kind, id: shown.id })}
           onPay={() => setShown({ kind: 'pay', id: shown.id })}
           onDepositTake={() => setShown({ kind: 'depositTake', id: shown.id })}
           onDepositBack={() => setShown({ kind: 'depositBack', id: shown.id })}
@@ -275,6 +280,24 @@ export function CustomersSurface({
           customerId={shown.id}
           onDone={() => setShown({ kind: 'customer', id: shown.id })}
           testID={`${testID}.depositBack`}
+        />
+      );
+    case 'ktp':
+      return (
+        <KtpStep
+          chrome={chrome}
+          customerId={shown.id}
+          onDone={() => setShown({ kind: 'customer', id: shown.id })}
+          testID={`${testID}.ktp`}
+        />
+      );
+    case 'ktpView':
+      return (
+        <KtpViewStep
+          chrome={chrome}
+          customerId={shown.id}
+          onBack={() => setShown({ kind: 'customer', id: shown.id })}
+          testID={`${testID}.ktpView`}
         />
       );
     case 'edit':
@@ -517,11 +540,7 @@ function FollowUpList({
   const send = (row: FollowUpRow): void => {
     setFailed(false);
     void view
-      .send(
-        row,
-        (url) => Linking.openURL(url),
-        Platform.OS === 'web' ? whatsAppUrl : whatsAppAppUrl,
-      )
+      .send(row, (url) => openLink(url), Platform.OS === 'web' ? whatsAppUrl : whatsAppAppUrl)
       .then((opened) => setFailed(!opened));
   };
   return (
@@ -626,6 +645,7 @@ function CustomerPage({
   onCategory,
   onBon,
   onEdit,
+  onKtp,
   onPay,
   onDepositTake,
   onDepositBack,
@@ -642,6 +662,7 @@ function CustomerPage({
   readonly onCategory: () => void;
   readonly onBon: () => void;
   readonly onEdit: () => void;
+  readonly onKtp: (step: 'ktp' | 'ktpView') => void;
   readonly onPay: () => void;
   readonly onDepositTake: () => void;
   readonly onDepositBack: () => void;
@@ -737,6 +758,7 @@ function CustomerPage({
               onCategory={onCategory}
               onBon={onBon}
               onEdit={canEdit ? onEdit : undefined}
+              onKtp={onKtp}
               owedRows={owedRows}
               onDepositTake={onDepositTake}
               onDepositBack={onDepositBack}
@@ -762,6 +784,7 @@ function CustomerBody({
   onCategory,
   onBon,
   onEdit,
+  onKtp,
   owedRows,
   onDepositTake,
   onDepositBack,
@@ -780,6 +803,7 @@ function CustomerBody({
   readonly onBon: () => void;
   /** Absent for someone who may not fix their name or number. */
   readonly onEdit?: (() => void) | undefined;
+  readonly onKtp: (step: 'ktp' | 'ktpView') => void;
   readonly owedRows: readonly CustomerDebt[];
   readonly onDepositTake: () => void;
   readonly onDepositBack: () => void;
@@ -799,9 +823,9 @@ function CustomerBody({
   const sendBill = (): void => {
     if (bill === null) return;
     setBillFailed(false);
-    Linking.openURL(
-      (Platform.OS === 'web' ? whatsAppUrl : whatsAppAppUrl)(bill.number, bill.text),
-    ).catch(() => setBillFailed(true));
+    openLink((Platform.OS === 'web' ? whatsAppUrl : whatsAppAppUrl)(bill.number, bill.text)).catch(
+      () => setBillFailed(true),
+    );
   };
   const now = clock();
   const change = (onPress: () => void, id: string) => (
@@ -892,6 +916,12 @@ function CustomerBody({
             ) : null}
           </Fact>
         ) : null}
+        <KtpFact
+          row={row}
+          onRead={() => onKtp('ktp')}
+          onSee={() => onKtp('ktpView')}
+          testID={`${testID}.ktp`}
+        />
         <OrderLinkFact link={link} onAsk={onLinkAsk} testID={`${testID}.link`} />
       </FactGrid>
       {owedRows.length === 0 ? null : (

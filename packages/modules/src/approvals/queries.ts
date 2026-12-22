@@ -13,6 +13,7 @@ import { userNames } from '../shared/user-names.js';
 import { APPROVAL_PERMISSION, type ApprovalStatus } from './constants.js';
 import { decisionLimit, decisionPermissions, requestStands } from './deciders.js';
 import type { ApprovalKind, ApprovalKinds, ApprovalSubject } from './kinds.js';
+import { aiDraftedIds } from '../shared/ai-drafted.js';
 import type { ApprovalRequestsTable, ApprovalsDatabase } from './schema.js';
 
 type Qctx = QueryContext<ApprovalsDatabase>;
@@ -53,6 +54,8 @@ export interface ApprovalRow {
    */
   readonly counted: number;
   readonly limitedBy: string | null;
+  /** Asked from work Tanya AI filled in: what is recorded on it carries the same mark. */
+  readonly aiDrafted: boolean;
 }
 
 function storeOf(qctx: Qctx): string {
@@ -83,6 +86,10 @@ async function rowsOf(
   const names = await userNames(
     qctx.db,
     rows.flatMap((row) => [row.requestedBy, row.decidedBy, row.targetId]),
+  );
+  const drafted = await aiDraftedIds(
+    qctx.db,
+    rows.map((row) => row.id),
   );
   const out: ApprovalRow[] = [];
   for (const row of rows) {
@@ -134,6 +141,7 @@ async function rowsOf(
       canDecide,
       counted,
       limitedBy: kind === undefined ? null : decisionLimit(kind),
+      aiDrafted: drafted.has(row.id),
       subject:
         kind?.subject === undefined || parsed?.success !== true
           ? null

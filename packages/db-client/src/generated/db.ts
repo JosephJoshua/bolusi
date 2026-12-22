@@ -143,6 +143,14 @@ export interface InventoryCosts {
   userId: string;
 }
 
+export interface InventoryItemCategories {
+  categoryId: string | null;
+  id: string;
+  itemId: string;
+  setAt: number;
+  tenantId: string;
+}
+
 export interface InventoryItemFacets {
   facet: string;
   itemId: string;
@@ -1122,10 +1130,21 @@ export interface QuarantinedOps {
   signedCoreJcs: string;
 }
 
+export interface RepairBookingLinks {
+  code: string | null;
+  nonce: string | null;
+  setAt: number;
+  setBy: string;
+  storeId: string | null;
+  tenantId: string;
+}
+
 export interface RepairBookings {
   arrivedAt: number | null;
   cancelledAt: number | null;
   cancelledBy: string | null;
+  confirmedAt: number | null;
+  confirmedBy: string | null;
   customerName: string;
   customerPhone: string | null;
   deviceBrand: string;
@@ -1134,9 +1153,13 @@ export interface RepairBookings {
   madeAt: number;
   madeBy: string;
   problem: string;
+  proposedAt: number | null;
+  proposedBy: string | null;
   remindedAt: number | null;
   remindedBy: string | null;
   repairTypesJson: string;
+  requestedAt: number | null;
+  requestedSlotAt: number | null;
   slotAt: number;
   storeId: string;
   tenantId: string;
@@ -1281,6 +1304,7 @@ export interface RepairStorePrintSettings {
   logoSha256: string | null;
   name: string | null;
   phone: string;
+  receiptNote: string | null;
   storeId: string | null;
   tenantId: string;
   updatedAt: number;
@@ -1444,6 +1468,37 @@ export interface SalesCustomerCategories {
   tenantId: string;
 }
 
+export interface SalesCustomerKtpMarks {
+  customerId: string;
+  id: string | null;
+  markedAt: number;
+  markedBy: string;
+  storeId: string;
+  tenantId: string;
+}
+
+export interface SalesCustomerKtps {
+  customerId: string;
+  id: string | null;
+  name: string;
+  nik: string;
+  photoJson: string;
+  recordedAt: number;
+  recordedBy: string;
+  storeId: string;
+  tenantId: string;
+}
+
+export interface SalesEmptiedCarts {
+  emptiedAt: number;
+  emptiedBy: string;
+  id: string;
+  lines: string;
+  storeId: string;
+  tenantId: string;
+  total: number | null;
+}
+
 export interface SalesOpeningBons {
   amount: number;
   customerId: string;
@@ -1508,6 +1563,16 @@ export interface SalesPriceHistory {
   id: string;
   itemId: string;
   price: number | null;
+  setAt: number;
+  setBy: string;
+  tenantId: string;
+}
+
+export interface SalesPriceRules {
+  categoryId: string;
+  id: string;
+  itemCategoryId: string;
+  percent: number | null;
   setAt: number;
   setBy: string;
   tenantId: string;
@@ -1685,6 +1750,7 @@ export interface SyncState {
   pullCursor: Generated<number>;
   pushHalted: Generated<number>;
   readSet: string | null;
+  resendRefusedAfter: number | null;
   syncDisabled: Generated<number>;
   syncDisabledReason: string | null;
   tokenRejectedCount: Generated<number>;
@@ -1740,6 +1806,7 @@ export interface DB {
   inventoryCategories: InventoryCategories;
   inventoryConsignmentTerms: InventoryConsignmentTerms;
   inventoryCosts: InventoryCosts;
+  inventoryItemCategories: InventoryItemCategories;
   inventoryItemFacets: InventoryItemFacets;
   inventoryItemFits: InventoryItemFits;
   inventoryItems: InventoryItems;
@@ -1818,6 +1885,7 @@ export interface DB {
   purchasingSuppliers: PurchasingSuppliers;
   purchasingSupplierWords: PurchasingSupplierWords;
   quarantinedOps: QuarantinedOps;
+  repairBookingLinks: RepairBookingLinks;
   repairBookings: RepairBookings;
   repairCustomers: RepairCustomers;
   repairIntakeOptions: RepairIntakeOptions;
@@ -1846,12 +1914,16 @@ export interface DB {
   salesCheckouts: SalesCheckouts;
   salesCustomerBonLimits: SalesCustomerBonLimits;
   salesCustomerCategories: SalesCustomerCategories;
+  salesCustomerKtpMarks: SalesCustomerKtpMarks;
+  salesCustomerKtps: SalesCustomerKtps;
+  salesEmptiedCarts: SalesEmptiedCarts;
   salesOpeningBons: SalesOpeningBons;
   salesOrderLinks: SalesOrderLinks;
   salesOrderWords: SalesOrderWords;
   salesPaketVersions: SalesPaketVersions;
   salesPriceCategories: SalesPriceCategories;
   salesPriceHistory: SalesPriceHistory;
+  salesPriceRules: SalesPriceRules;
   salesPrices: SalesPrices;
   salesQuoteLines: SalesQuoteLines;
   salesQuotes: SalesQuotes;

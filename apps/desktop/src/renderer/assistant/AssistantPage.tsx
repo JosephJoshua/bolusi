@@ -16,30 +16,34 @@ import {
   askStepText,
   assistantFailure,
   assistantKept,
+  correctedAnswers,
+  forgottenLater,
   transcribedText,
-  draftOpener,
   type AnsweredDraft,
-  type DraftOpeners,
   voiceFailure,
   voiceListening,
   type AssistantConversation,
+  type AssistantMemory,
   type AssistantOutcome,
-  plainAnswer,
 } from '@bolusi/device/models/assistant/model';
-import { AI_CONVERSATION_KEEP_DAYS } from '@bolusi/schemas';
+import { answerBlocks } from '@bolusi/device/models/assistant/answer';
+import { AI_CONVERSATION_KEEP_DAYS, type AiMemory } from '@bolusi/schemas';
 import { t } from '@bolusi/i18n';
 import {
   useChartSaves,
   useChat,
-  useChatHistory,
+  useKeptList,
+  useMemories,
+  type ChatMemories,
   useFindingVerdicts,
-  useOpenAttempt,
   useVoice,
   useVoiceLevel,
   type ChartSaveState,
   type ChatState,
   type ChatTurn,
   type FindingVerdicts,
+  type HeldRecords,
+  type LeftChat,
   type Voice,
 } from '@bolusi/modules/screen-kit';
 import {
@@ -60,24 +64,36 @@ import {
   CornerDownRight,
   MessageCircleQuestion,
   MessageSquarePlus,
+  Bookmark,
+  BookmarkX,
   Plus,
   RotateCcw,
   ThumbsDown,
   ThumbsUp,
   Trash2,
   WifiOff,
-  ArrowRight,
   ClipboardCheck,
   TriangleAlert,
   Sparkles,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { FigureCard } from './FigureCard.js';
+import { AnswerBlocks, AnswerFoot, type SourceProps } from './AnswerView.js';
 
 const TEST_ID = 'desktop.assistant';
-/** Nowhere to open drafted work: its card shows without the button. */
-const NO_OPENERS: DraftOpeners = {};
+/**
+ * The card for a drafted piece of work, or null where this person or device cannot save it.
+ * `leave` before going to its record, so Tanya AI opened next goes on in this conversation.
+ */
+export type DraftCards = (
+  draft: AnsweredDraft,
+  leave: () => void,
+  /** A later answer here changed it: only that one is saved. */
+  corrected: boolean,
+) => ReactNode;
+
+/** Nowhere to save drafted work: it shows no card. */
+const NO_CARDS: DraftCards = () => null;
 
 /** What `opening` holds while today's summary is being counted. */
 const SUMMARY_OPENING = 'summary';
@@ -85,7 +101,9 @@ const SUMMARY_OPENING = 'summary';
 export function AssistantPage({
   controls,
   onBack,
-  draftOpeners = NO_OPENERS,
+  draftCards = NO_CARDS,
+  records,
+  left,
   summaryDay,
   offline = false,
 }: {
@@ -94,8 +112,12 @@ export function AssistantPage({
   readonly offline?: boolean | undefined;
   /** Back to Beranda, where Tanya AI opens from. */
   readonly onBack: () => void;
-  /** Opens a drafted piece of work filled on its usual page; absent where it cannot open. */
-  readonly draftOpeners?: DraftOpeners | undefined;
+  /** The card a drafted piece of work is checked and saved on; absent where none can be. */
+  readonly draftCards?: DraftCards | undefined;
+  /** Finds the records an answer lists on this PC and opens them; absent, they are only read. */
+  readonly records?: HeldRecords | undefined;
+  /** The conversation left to open a record from it, to go on in. */
+  readonly left?: LeftChat | undefined;
   /** Opens on this store day's summary (from the evening notification or Beranda). */
   readonly summaryDay?: string | undefined;
 }): React.JSX.Element {
@@ -106,7 +128,7 @@ export function AssistantPage({
     maxLength: ASSISTANT_QUESTION_MAX,
   });
   const verdicts = useFindingVerdicts(controls.judgeFinding);
-  const history = useChatHistory<AssistantConversation, ChartsFailure>(
+  const history = useKeptList<AssistantConversation, ChartsFailure>(
     controls.conversations as () => Promise<ConversationsOutcome>,
     controls.removeConversation,
   );
@@ -116,16 +138,26 @@ export function AssistantPage({
   const [opening, setOpening] = useState<string | null>(null);
   const [openFailed, setOpenFailed] = useState<string | null>(null);
   const [removing, setRemoving] = useState<AssistantConversation | null>(null);
+  const memories = useMemories<AssistantMemory, ChartsFailure>(
+    controls.memories,
+    controls.forgetMemory,
+  );
+  const { state: memoryState, open: openMemories, close: closeMemories } = memories.list;
+  const inMemories = memoryState.kind !== 'closed';
+  const [forgetting, setForgetting] = useState<AiMemory | null>(null);
   const saves = useChartSaves(controls.saveChart);
 
   const load = useCallback(
     (id: string, opened: Promise<OpenConversationOutcome>) => {
       setOpening(id);
       setOpenFailed(null);
+      closeMemories();
+      const kept = chat.opening();
       void opened.then((outcome) => {
-        setOpening(null);
+        setOpening((now) => (now === id ? null : now));
+        if (!kept.wanted()) return;
         if (outcome.kind === 'opened') {
-          chat.load(
+          kept.show(
             outcome.id,
             outcome.turns.map((turn) => ({ ...turn, stopped: false, step: null, written: '' })),
           );
@@ -139,7 +171,7 @@ export function AssistantPage({
         }
       });
     },
-    [chat, openHistory],
+    [chat, closeMemories, openHistory],
   );
   const open = useCallback(
     (id: string) => load(id, controls.openConversation(id)),
@@ -151,10 +183,29 @@ export function AssistantPage({
   );
   const started = useRef(false);
   useEffect(() => {
-    if (summaryDay === undefined || started.current) return;
+    if (started.current) return;
     started.current = true;
-    openSummary(summaryDay);
-  }, [openSummary, summaryDay]);
+    const last = left?.take() ?? null;
+    if (summaryDay !== undefined) openSummary(summaryDay);
+    else if (last !== null) open(last);
+  }, [left, open, openSummary, summaryDay]);
+  const { conversationId } = chat;
+  const corrected = useMemo(() => correctedAnswers(chat.turns), [chat.turns]);
+  const later = useMemo(() => forgottenLater(chat.turns), [chat.turns]);
+  const heldRecords = useMemo((): HeldRecords | undefined => {
+    const opener = records?.opener;
+    if (records === undefined || opener === undefined) return records;
+    return {
+      lookup: records.lookup,
+      opener: {
+        kinds: opener.kinds,
+        open: (record) => {
+          left?.keep(conversationId);
+          opener.open(record);
+        },
+      },
+    };
+  }, [conversationId, left, records]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={TEST_ID}>
@@ -173,8 +224,11 @@ export function AssistantPage({
             variant="secondary"
             icon={MessageSquarePlus}
             label={t('auth.assistant.newChat')}
-            disabled={chat.turns.length === 0}
-            onClick={chat.reset}
+            disabled={chat.turns.length === 0 && !inMemories}
+            onClick={() => {
+              chat.reset();
+              closeMemories();
+            }}
             data-testid={`${TEST_ID}.new`}
           />
           <Button
@@ -185,12 +239,24 @@ export function AssistantPage({
             onClick={() => openSummary()}
             data-testid={`${TEST_ID}.summaryOpen`}
           />
+          <button
+            type="button"
+            aria-current={inMemories ? 'true' : undefined}
+            className={`-mx-2 flex items-center gap-2 rounded-md p-2 text-left text-small font-medium text-text hover:bg-surface-alt focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
+              inMemories ? 'bg-surface-alt' : ''
+            }`}
+            onClick={openMemories}
+            data-testid={`${TEST_ID}.memoriesOpen`}
+          >
+            <Bookmark size={16} className="shrink-0 text-primary" aria-hidden />
+            {t('auth.assistant.memory.title')}
+          </button>
           <h2 className="text-small font-semibold text-text-muted">
             {t('auth.assistant.history.title')}
           </h2>
           <History
             state={history.state}
-            current={chat.conversationId}
+            current={inMemories ? null : chat.conversationId}
             opening={opening}
             onOpen={open}
             onRemove={setRemoving}
@@ -199,17 +265,36 @@ export function AssistantPage({
             {t('auth.assistant.history.kept', { days: AI_CONVERSATION_KEEP_DAYS })}
           </p>
         </aside>
-        <Conversation
-          chat={chat}
-          transcribe={controls.transcribe}
-          draftOpeners={draftOpeners}
-          openFailed={openFailed}
-          offline={offline}
-          verdicts={verdicts}
-          figureFooter={(key, spec) => (
-            <SaveChart state={saves.state(key)} onSave={() => saves.save(key, spec)} />
-          )}
-        />
+        {inMemories ? (
+          <Memories memories={memories} onForget={setForgetting} />
+        ) : (
+          <Conversation
+            chat={chat}
+            remembered={(one) => (
+              <Remembered
+                memory={one}
+                memories={memories}
+                gone={later.has(one.id)}
+                onForget={() => setForgetting(one)}
+              />
+            )}
+            transcribe={controls.transcribe}
+            draftCards={(draft) =>
+              draftCards(
+                draft,
+                () => left?.keep(conversationId),
+                draft.turnId !== null && corrected.has(draft.turnId),
+              )
+            }
+            openFailed={openFailed}
+            offline={offline}
+            verdicts={verdicts}
+            records={heldRecords}
+            figureAction={(key, spec) => (
+              <SaveChart state={saves.state(key)} onSave={() => saves.save(key, spec)} />
+            )}
+          />
+        )}
       </div>
       <ConfirmDialog
         open={removing !== null}
@@ -229,6 +314,145 @@ export function AssistantPage({
         onCancel={() => setRemoving(null)}
         testId={`${TEST_ID}.confirmDelete`}
       />
+      <ConfirmDialog
+        open={forgetting !== null}
+        title={t('auth.assistant.memory.confirm')}
+        message={t('auth.assistant.memory.confirmBody', { text: quoted(forgetting?.text ?? '') })}
+        confirmLabel={t('auth.assistant.memory.forget')}
+        cancelLabel={t('core.action.back')}
+        closeLabel={t('core.action.close')}
+        destructive
+        onConfirm={() => {
+          if (forgetting !== null) memories.forget(forgetting.id);
+          setForgetting(null);
+        }}
+        onCancel={() => setForgetting(null)}
+        testId={`${TEST_ID}.confirmForget`}
+      />
+    </div>
+  );
+}
+
+type Remembering = ChatMemories<AssistantMemory, ChartsFailure>;
+
+/** A note as it stands inside a sentence. */
+const quoted = (text: string): string => text.replace(/\.$/, '');
+
+/** Everything Tanya AI remembers for the person, each to be forgotten. */
+function Memories({
+  memories,
+  onForget,
+}: {
+  readonly memories: Remembering;
+  readonly onForget: (memory: AiMemory) => void;
+}): React.JSX.Element {
+  const { state } = memories.list;
+  const empty = state.kind === 'listed' && state.items.length === 0;
+  return (
+    <section
+      className="min-h-0 flex-1 overflow-y-auto px-6 pb-6 [scrollbar-gutter:stable_both-edges]"
+      data-testid={`${TEST_ID}.memories`}
+    >
+      <div className="mx-auto flex max-w-[45rem] flex-col gap-4">
+        <div className="flex flex-col gap-1">
+          <h2 className="text-heading font-semibold text-text">
+            {t('auth.assistant.memory.title')}
+          </h2>
+          {empty ? null : (
+            <p className="text-body text-text-muted">{t('auth.assistant.memory.intro')}</p>
+          )}
+        </div>
+        {state.kind === 'closed' || state.kind === 'loading' ? (
+          <p className="flex items-center gap-2 text-small text-text-muted" role="status">
+            <Spinner size={14} />
+            {t('auth.assistant.memory.loading')}
+          </p>
+        ) : state.kind !== 'listed' ? (
+          <Banner
+            tone={state.kind === 'offline' ? 'warning' : 'danger'}
+            icon={state.kind === 'offline' ? WifiOff : CircleAlert}
+            message={assistantFailure(state.kind)}
+          />
+        ) : state.items.length === 0 ? (
+          <div data-testid={`${TEST_ID}.memoriesEmpty`}>
+            <p className="text-body text-text">{t('auth.assistant.memory.empty')}</p>
+            <p className="text-body text-text-muted">{t('auth.assistant.memory.example')}</p>
+          </div>
+        ) : (
+          <ul className="flex flex-col divide-y divide-border">
+            {state.items.map((memory) => (
+              <li
+                key={memory.id}
+                className="flex items-center gap-4 py-3"
+                data-testid={`${TEST_ID}.memory`}
+              >
+                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                  <span className="break-words text-body text-text">{memory.text}</span>
+                  <span className="text-small text-text-muted">{memory.when}</span>
+                  {memories.failed(memory.id) ? (
+                    <span className="text-small text-danger" role="status">
+                      {t('auth.assistant.memory.failed')}
+                    </span>
+                  ) : null}
+                </span>
+                <Button
+                  variant="dangerText"
+                  edge="end"
+                  label={t('auth.assistant.memory.forget')}
+                  aria-label={t('auth.assistant.memory.forgetOne', { text: memory.text })}
+                  onClick={() => onForget(memory)}
+                  data-testid={`${TEST_ID}.forget`}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/** What an answer remembered, said under it so nothing is kept unseen, with a way to take it back. */
+function Remembered({
+  memory,
+  memories,
+  gone,
+  onForget,
+}: {
+  readonly memory: AiMemory;
+  readonly memories: Remembering;
+  /** A later answer here forgot it, or remembered it anew. */
+  readonly gone: boolean;
+  readonly onForget: () => void;
+}): React.JSX.Element {
+  const forgotten = gone || memories.forgotten(memory.id);
+  return (
+    <div
+      className="flex items-center gap-2 text-small text-text-muted"
+      data-testid={`${TEST_ID}.remembered`}
+    >
+      {forgotten ? (
+        <BookmarkX size={16} className="shrink-0" aria-hidden />
+      ) : (
+        <Bookmark size={16} className="shrink-0 text-primary" aria-hidden />
+      )}
+      <p className="min-w-0 break-words" role="status">
+        <span className="font-semibold">
+          {forgotten ? t('auth.assistant.memory.forgotten') : t('auth.assistant.memory.kept')}
+        </span>
+        {` · ${memory.text}`}
+        {!forgotten && memories.failed(memory.id) ? (
+          <span className="block text-danger">{t('auth.assistant.memory.failed')}</span>
+        ) : null}
+      </p>
+      {forgotten ? null : (
+        <Button
+          variant="text"
+          label={t('auth.assistant.memory.forget')}
+          onClick={onForget}
+          data-testid={`${TEST_ID}.rememberedForget`}
+        />
+      )}
     </div>
   );
 }
@@ -240,7 +464,7 @@ function History({
   onOpen,
   onRemove,
 }: {
-  readonly state: ReturnType<typeof useChatHistory<AssistantConversation, ChartsFailure>>['state'];
+  readonly state: ReturnType<typeof useKeptList<AssistantConversation, ChartsFailure>>['state'];
   readonly current: string | null;
   readonly opening: string | null;
   readonly onOpen: (id: string) => void;
@@ -257,12 +481,12 @@ function History({
   if (state.kind !== 'listed') {
     return <p className="text-small text-text-muted">{assistantFailure(state.kind)}</p>;
   }
-  if (state.conversations.length === 0) {
+  if (state.items.length === 0) {
     return <p className="text-small text-text-muted">{t('auth.assistant.history.empty')}</p>;
   }
   return (
     <ul className="-mx-2 flex min-h-0 flex-col gap-1 overflow-y-auto">
-      {state.conversations.map((conversation) => (
+      {state.items.map((conversation) => (
         <li key={conversation.id} className="group relative">
           <button
             type="button"
@@ -296,23 +520,22 @@ function History({
 
 function Conversation({
   chat,
+  remembered,
   transcribe,
-  draftOpeners,
+  draftCards,
   openFailed,
   offline,
   verdicts,
-  figureFooter,
-}: {
+  records,
+  figureAction,
+}: SourceProps & {
   readonly chat: ChatState<AssistantOutcome>;
   readonly offline: boolean;
   readonly verdicts: FindingVerdicts;
   readonly transcribe: AssistantControls['transcribe'];
-  readonly draftOpeners: DraftOpeners;
+  readonly draftCards: (draft: AnsweredDraft) => ReactNode;
+  readonly remembered: (memory: AiMemory) => ReactNode;
   readonly openFailed: string | null;
-  readonly figureFooter: (
-    key: string,
-    spec: Extract<AssistantOutcome, { kind: 'answered' }>['answer']['figures'][number]['spec'],
-  ) => React.ReactNode;
 }): React.JSX.Element {
   const scroller = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -355,7 +578,7 @@ function Conversation({
     if (at instanceof HTMLElement) at.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }, [asked]);
   const last = chat.turns[chat.turns.length - 1];
-  // An answer that drafted work is read to its end, so the button that opens the draft is in view.
+  // An answer that drafted work is read to its end, so the button that saves the draft is in view.
   const drafted =
     last?.outcome?.kind === 'answered' && !last.hidden && last.outcome.answer.drafts.length > 0
       ? last.key
@@ -434,9 +657,11 @@ function Conversation({
                   asking={chat.asking}
                   onAsk={chat.ask}
                   onRate={(helpful) => chat.rate(turn.key, helpful)}
-                  draftOpeners={draftOpeners}
+                  draftCards={draftCards}
+                  remembered={remembered}
                   verdicts={verdicts}
-                  figureFooter={figureFooter}
+                  records={records}
+                  figureAction={figureAction}
                 />
                 {latest ? followUpList : null}
               </div>
@@ -546,17 +771,19 @@ function Turn({
   asking,
   onAsk,
   onRate,
-  draftOpeners,
+  draftCards,
+  remembered,
   verdicts,
-  figureFooter,
-}: {
+  records,
+  figureAction,
+}: SourceProps & {
   readonly turn: ChatTurn<AssistantOutcome>;
   readonly asking: boolean;
   readonly onAsk: (question: string) => void;
   readonly onRate: (helpful: boolean) => void;
-  readonly draftOpeners: DraftOpeners;
+  readonly draftCards: (draft: AnsweredDraft) => ReactNode;
+  readonly remembered: (memory: AiMemory) => ReactNode;
   readonly verdicts: FindingVerdicts;
-  readonly figureFooter: Parameters<typeof Conversation>[0]['figureFooter'];
 }): React.JSX.Element {
   const outcome = turn.outcome;
   const summary = outcome?.kind === 'answered' && !turn.hidden ? outcome.answer.summary : null;
@@ -609,13 +836,14 @@ function Turn({
             {turn.step === null ? t('auth.assistant.asking') : askStepText(turn.step)}
           </p>
         ) : (
-          <p className="whitespace-pre-wrap text-body text-text" data-testid={`${TEST_ID}.writing`}>
-            {plainAnswer(turn.written)}
-            <span
-              className="ml-px inline-block h-[1.1em] w-0.5 translate-y-[0.2em] animate-pulse rounded-full bg-primary"
-              aria-hidden
+          <div className="flex flex-col gap-3" data-testid={`${TEST_ID}.writing`}>
+            <AnswerBlocks
+              blocks={answerBlocks(turn.written, [])}
+              writing
+              records={undefined}
+              figureAction={() => null}
             />
-          </p>
+          </div>
         )
       ) : outcome.kind !== 'answered' ? (
         <Banner
@@ -627,34 +855,39 @@ function Turn({
         <p className="text-small italic text-text-muted">{t('auth.assistant.hidden')}</p>
       ) : (
         <>
-          <section className="flex flex-col gap-2" data-testid={`${TEST_ID}.answer`}>
-            <p className="whitespace-pre-wrap text-body text-text">
-              {outcome.answer.answer ?? t('auth.assistant.noAnswer')}
-            </p>
+          <section className="flex flex-col gap-3" data-testid={`${TEST_ID}.answer`}>
+            {outcome.answer.blocks.length === 0 ? (
+              <p className="text-body text-text">{t('auth.assistant.noAnswer')}</p>
+            ) : (
+              <AnswerBlocks
+                blocks={outcome.answer.blocks}
+                records={records}
+                figureAction={(key, spec) => figureAction(`${turn.key}:${key}`, spec)}
+              />
+            )}
           </section>
-          {outcome.answer.drafts.map((draft) => (
-            <DraftCard key={draft.key} draft={draft} openers={draftOpeners} />
-          ))}
-          {outcome.answer.figures.length === 0 ? null : (
-            <section className="flex flex-col gap-2">
-              <h3 className="text-small font-semibold text-text-muted">
-                {t('auth.assistant.figures')}
-              </h3>
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] gap-3">
-                {outcome.answer.figures.map((figure) => (
-                  <FigureCard
-                    key={figure.key}
-                    figure={figure}
-                    footer={figureFooter(`${turn.key}:${figure.key}`, figure.spec)}
-                  />
-                ))}
+          {outcome.answer.drafts.map((draft) => {
+            const card = draftCards(draft);
+            return card === null ? null : (
+              <div key={draft.key} data-testid={`${TEST_ID}.draft`}>
+                {card}
               </div>
-            </section>
-          )}
-          {/* Rated once the whole answer, its figures too, has been read. */}
-          {outcome.answer.turnId === null ? null : (
-            <Rating helpful={turn.helpful} onRate={onRate} />
-          )}
+            );
+          })}
+          {outcome.answer.remembered.map((one) => (
+            <Fragment key={one.id}>{remembered(one)}</Fragment>
+          ))}
+          {/* Rated once the whole answer, its lists and charts too, has been read. */}
+          <AnswerFoot
+            sources={outcome.answer.others}
+            rating={
+              outcome.answer.turnId === null ? null : (
+                <Rating helpful={turn.helpful} onRate={onRate} />
+              )
+            }
+            records={records}
+            figureAction={(key, spec) => figureAction(`${turn.key}:${key}`, spec)}
+          />
         </>
       )}
     </article>
@@ -818,63 +1051,6 @@ function SummaryCard({
   );
 }
 
-/** Work the answer filled in, and the button that opens it on its usual page to save. */
-function DraftCard({
-  draft,
-  openers,
-}: {
-  readonly draft: AnsweredDraft;
-  readonly openers: DraftOpeners;
-}): React.JSX.Element {
-  const opening = useOpenAttempt(draftOpener(openers, draft));
-  const warning = opening.failed ? draft.openFailed : draft.warning;
-  return (
-    <section
-      className="flex max-w-xl items-end gap-4 rounded-md border border-border bg-surface p-4"
-      data-testid={`${TEST_ID}.draft`}
-    >
-      <div className="flex min-w-0 flex-1 flex-col gap-3">
-        <div className="flex flex-col">
-          <p className="text-small font-semibold text-text-muted">{draft.title}</p>
-          <p className="text-heading font-semibold tabular-nums text-text">{draft.headline}</p>
-        </div>
-        {draft.lines.length === 0 ? null : (
-          <div className="flex flex-col gap-1">
-            {draft.lines.map((line, i) => (
-              <p key={i} className="text-body text-text">
-                {line}
-              </p>
-            ))}
-          </div>
-        )}
-        {draft.quote === null ? null : (
-          <p className="whitespace-pre-line rounded-md bg-surface-alt px-3 py-2 text-body text-text">
-            {draft.quote}
-          </p>
-        )}
-        {warning === null ? null : (
-          <p
-            className="flex items-start gap-1.5 text-small font-semibold text-warning"
-            aria-live="polite"
-          >
-            <TriangleAlert size={14} aria-hidden className="mt-0.5 shrink-0" />
-            {warning}
-          </p>
-        )}
-      </div>
-      {opening.open === null ? null : (
-        <Button
-          variant="primary"
-          icon={ArrowRight}
-          label={draft.open}
-          onClick={opening.open}
-          data-testid={`${TEST_ID}.draftOpen`}
-        />
-      )}
-    </section>
-  );
-}
-
 /** Thumbs up or down on an answer; once given, a short thanks beside them. */
 function Rating({
   helpful,
@@ -923,7 +1099,7 @@ function SaveChart({
   if (state === 'saved') {
     return (
       <p
-        className="flex items-center gap-2 border-t border-border pt-2 text-small text-text-muted"
+        className="flex items-center gap-2 py-2 text-small text-text-muted"
         data-testid={`${TEST_ID}.saved`}
       >
         <CircleCheck size={16} className="text-success" aria-hidden />
@@ -932,7 +1108,7 @@ function SaveChart({
     );
   }
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border pt-2">
+    <div className="-mr-2 flex flex-col items-end">
       <Button
         variant="text"
         icon={Plus}
@@ -942,7 +1118,9 @@ function SaveChart({
         data-testid={`${TEST_ID}.save`}
       />
       {state === 'idle' || state === 'saving' ? null : (
-        <p className="text-small text-danger">{t(`auth.charts.saveFailed.${state}`)}</p>
+        <p className="max-w-xs pb-2 pr-2 text-right text-small text-danger">
+          {t(`auth.charts.saveFailed.${state}`)}
+        </p>
       )}
     </div>
   );

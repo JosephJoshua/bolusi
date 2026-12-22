@@ -128,6 +128,7 @@
     "searchHint": "Search name, code, phone",
     "searchShort": "Search items",
     "clearSearch": "Clear search",
+    "emptyTitle": "No items yet",
     "emptyHint": "Items you add will show here.",
     "noMatches": "No items found. Try other words.",
     "noBelowZero": "No stock below zero.",

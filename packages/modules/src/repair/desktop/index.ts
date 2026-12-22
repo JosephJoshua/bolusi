@@ -8,8 +8,12 @@ export {
   type BoardFilters,
   type RepairBoardPageProps,
 } from './Board.js';
+export { StartPage, type StartPageProps } from './Start.js';
+export { PracticeBar } from './PracticeBar.js';
+export type { PracticeStart } from '../practice.js';
+export type { StartJob } from '../start.js';
 export { BookingsPage, type BookingsPageProps } from './BookingsPage.js';
-export { useBookingsToday } from '../bookings-view.js';
+export { bookingsCount, useBookingsToday } from '../bookings-view.js';
 export { PhoneCheckPage, type PhoneCheckPageProps } from './PhoneCheck.js';
 export { AttentionPage, type AttentionPageProps } from './Attention.js';
 export type { HeldWorkPort } from '../held-work.js';
@@ -21,6 +25,7 @@ export { PricesPage, type PricesPageProps } from './PricesPage.js';
 export { PrintSettings } from './PrintSettings.js';
 export { deskPapers, PAPER_KEY, paperLabel, useDevicePaper, useDevicePrinters } from '../paper.js';
 export { MoneyField } from './parts.js';
+export { openLink } from '../../screen-kit/desktop/open-link.js';
 export { saveAsDownload } from '../../screen-kit/desktop/save-file.js';
 export { deskDocumentPrinter } from '../document-printer.js';
 export {
@@ -61,10 +66,10 @@ export {
   type SlipOutput,
 } from '../runtime.js';
 // A message drafted in Tanya AI, opened to the servisan's customer.
-export { customerNoteUrl } from '../customer-reminder.js';
+export { MessageDraftCard } from './MessageDraftCard.js';
 export { registerRepairCatalog } from '../i18n.js';
 export { tn } from '../i18n.js';
-export type { IntakeDraft } from '../flows.js';
+export type { BoardView, IntakeDraft } from '../flows.js';
 export { EverywhereDialog } from '../../screen-kit/desktop/everywhere.js';
 export { overlayOpen } from '../../screen-kit/desktop/index.js';
 export {
@@ -76,3 +81,6 @@ export {
 } from '../everywhere.js';
 export { OpeningKitPanel } from './OpeningKit.js';
 export { canUseOpeningKit } from '../opening-kit.js';
+export type { StoreSetup, StoreSetupStep } from '../store-setup.js';
+export { StoreSetupList } from './StoreSetupList.js';
+export { whatsAppUrl } from '../../shared/whatsapp.js';

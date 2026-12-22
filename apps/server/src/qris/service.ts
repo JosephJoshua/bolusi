@@ -569,7 +569,7 @@ export async function createCharge(
       hash: GENESIS_PREVIOUS_HASH,
       signature: '',
     };
-    const refused = await checkRules(
+    const { refused } = await checkRules(
       db,
       op,
       { storeId },
@@ -578,7 +578,7 @@ export async function createCharge(
       ready.serverCrypto,
       op.timestamp,
     );
-    if (refused !== null) throw new ApiError('CHANGE_REFUSED', { reason: refused.reason });
+    if (refused !== null) throw new ApiError('CHANGE_REFUSED', { reason: refused });
     const key = await connectionOf(ready, db, acting.tenantId, body.accountId);
     if (key === undefined) throw new ApiError('QRIS_NOT_CONNECTED');
     if (key.environment === 'test') requireTestAllowed(ready, acting.tenantId);

@@ -2,7 +2,7 @@
  * One Tanya AI figure as a card (docs/ai.md): what it counts, over which days and stores, its total,
  * and its breakdown drawn as a ranking or a day chart (`TrendChart`, `RankChart`). The answer screen and Beranda both show it.
  */
-import type { AssistantFigure } from '@bolusi/device/models/assistant/model';
+import type { AssistantFigure } from '@bolusi/device/models/assistant/figure';
 import { t } from '@bolusi/i18n';
 import {
   Icon,

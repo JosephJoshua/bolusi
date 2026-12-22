@@ -31,6 +31,7 @@ describe('the store basics a new store still lacks', () => {
           phone: '0812 3456 7890',
           logo: { mediaId: 'm1', sha256: 'x', mime: 'image/png' },
           handoverTerms: 'Garansi 7 hari',
+          receiptNote: null,
         },
         [QRIS],
       ),

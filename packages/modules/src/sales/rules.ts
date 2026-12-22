@@ -70,6 +70,7 @@ import type {
   CheckoutOpenedPayload,
   PriceCategoriesSetPayload,
   PricesSetPayload,
+  PriceRulesSetPayload,
   SaleRecordedPayload,
   SaleExchangedPayload,
   SaleReturnedPayload,
@@ -80,9 +81,11 @@ import type {
   QuoteWrittenPayload,
   QuoteOrderedPayload,
   OrderLinkSetPayload,
+  CustomerKtpRecordedPayload,
 } from './operations.js';
 import { orderCodeFor } from './order-link.js';
 import type { SalesDatabase } from './schema.js';
+import { isNik } from './ktp.js';
 import { warrantyDaysAt } from './warranty-days.js';
 import { cashRoundingSince, roundingAllowed } from './cash-rounding.js';
 import {
@@ -162,6 +165,8 @@ export const SALES_REFUSALS = defineRefusals('sales', [
   'wrongLinkCode',
   'quoteNotAgreeable',
   'quoteClosed',
+  'wrongNik',
+  'ktpNotKept',
 ] as const);
 const { refuse } = SALES_REFUSALS;
 
@@ -270,6 +275,36 @@ export const customerBonLimitSetRule: Rule = async (op, { db }) => {
   const customer = await requireCustomer(db, op);
   const { bonLimit } = payloadOf<{ bonLimit: number | null }>(op);
   if (bonLimit !== null && bonLimit > 0) requirePhone(customer, 'bonLimit');
+};
+
+/** A KTP is kept for a customer of this store, with a number a KTP can carry. */
+export const customerKtpRecordedRule: Rule = async (op, { db }) => {
+  await requireCustomer(db, op);
+  if (!isNik(payloadOf<CustomerKtpRecordedPayload>(op).nik)) {
+    throw refuse('wrongNik', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'nik', issue: 'not a NIK' },
+    });
+  }
+};
+
+/**
+ * "KTP tersimpan" stands only on a KTP the same person kept, so the counter is not told of one that
+ * is not there. A store device does not keep KTPs, so it leaves this to the server.
+ */
+export const customerKtpMarkedRule: Rule = async (op, { db, readHere }) => {
+  await requireCustomer(db, op);
+  if (readHere?.(SALES_PERMISSION.readKtp) === false) return;
+  const kept = await db
+    .selectFrom('salesCustomerKtps')
+    .select('id')
+    .where('tenantId', '=', op.tenantId)
+    .where('customerId', '=', op.entityId)
+    .where('recordedBy', '=', op.userId)
+    .where('recordedAt', '<=', op.timestamp)
+    .limit(1)
+    .executeTakeFirst();
+  if (kept === undefined) throw refuse('ktpNotKept');
 };
 
 /**
@@ -430,6 +465,24 @@ export const storePricesSetRule: Rule = async (op, { db }) => {
   const { prices } = payloadOf<StorePricesSetPayload>(op);
   await requireItems(db, op, prices);
   await requireCategories(db, op, prices);
+};
+
+/** A rule is on an item category of this business (or its goods in none), for a category under Umum. */
+export const priceRulesSetRule: Rule = async (op, { db }) => {
+  if (op.entityId !== op.tenantId) await requireItemCategory(db, op);
+  const { rules } = payloadOf<PriceRulesSetPayload>(op);
+  // Umum is what the others are taken off.
+  if (rules.some((rule) => rule.categoryId === op.tenantId)) {
+    throw refuse('categoryNotFound', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'rules', issue: 'Umum has no rule' },
+    });
+  }
+  await requireCategories(
+    db,
+    op,
+    rules.map((rule) => ({ categoryId: rule.categoryId, price: rule.percent })),
+  );
 };
 
 /** "Pembulatan tunai" is each store's own: set at that store. */
@@ -1885,9 +1938,9 @@ export const serviceTakenBackRule: Rule = async (op, { db }) => {
   }
 };
 
-/** A warranty is set on an item category of this business. */
-export const warrantySetRule: Rule = async (op, ctx) => {
-  const category = await ctx.db
+/** The op's entity is an item category of this business. */
+async function requireItemCategory(db: Db, op: SignedOperation): Promise<void> {
+  const category = await db
     .selectFrom('inventoryCategories')
     .select('id')
     .where('id', '=', op.entityId)
@@ -1899,7 +1952,10 @@ export const warrantySetRule: Rule = async (op, ctx) => {
       details: { field: 'categoryId', entityId: op.entityId },
     });
   }
-};
+}
+
+/** A warranty is set on an item category of this business. */
+export const warrantySetRule: Rule = (op, { db }) => requireItemCategory(db, op);
 
 /** A buyer's words are learned only for an item of the business. */
 export const orderWordLearnedRule: Rule = async (op, ctx) => {

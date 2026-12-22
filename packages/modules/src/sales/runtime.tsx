@@ -13,6 +13,7 @@ import {
   type ThumbnailLoader,
 } from '../screen-kit/index.js';
 
+import type { KtpReader } from './ktp.js';
 import type { SalesModule } from './manifest.js';
 import type { OrderReader } from './order-match.js';
 
@@ -29,6 +30,10 @@ export interface SalesRuntime extends SalesPort, LiveSource {
   readonly pickPhoto?: PhotoCapture | undefined;
   /** A picked screenshot's thumbnail. Absent ⇒ none is shown. */
   readonly loadThumbnail?: ThumbnailLoader | undefined;
+  /** The in-app camera, for a customer's KTP. Absent ⇒ none is offered. */
+  readonly capturePhoto?: PhotoCapture | undefined;
+  /** Reads the NIK and name off a KTP just photographed. Absent ⇒ both are typed. */
+  readonly readKtp?: KtpReader | undefined;
   /** The site that serves customers' order pages; null where this app has none. */
   readonly site?: string | null | undefined;
 }

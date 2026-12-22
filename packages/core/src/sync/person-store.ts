@@ -103,8 +103,8 @@ export interface PersonStoreDeps<DB> {
 }
 
 /**
- * How a person pull ended. `reopen`: what the person may read here changed (a role edit), so the
- * store must start over with `reads`.
+ * How a person pull ended. `reopen`: what the person may read here changed (a role edit), or the
+ * server was restored, so the store must start over with `reads`.
  */
 export type PersonPullOutcome =
   { readonly kind: 'current' } | { readonly kind: 'reopen'; readonly reads: readonly string[] };
@@ -220,7 +220,10 @@ export class PersonStore<DB> {
       });
       const parsed = parsePullResponse(response);
       const reads = parsed.envelope.readSet ?? [];
-      if (!sameReads(reads, this.reads)) return { kind: 'reopen', reads };
+      // A server restored from a backup lost some of what this store holds: it starts over too.
+      if (!sameReads(reads, this.reads) || parsed.envelope.restored !== undefined) {
+        return { kind: 'reopen', reads };
+      }
       const unknown =
         this.deps.knowsOp === undefined ? undefined : firstUnknownOp(parsed.ops, this.deps.knowsOp);
       if (unknown !== undefined)

@@ -19,7 +19,12 @@ import {
   type RepairPrinting,
   type RepairRuntime,
 } from '@bolusi/modules/repair/desktop';
-import type { CapturedMedia, CaptureRequest } from '@bolusi/modules/screen-kit';
+import {
+  capturedThumbnailRef,
+  type CapturedMedia,
+  type CaptureRequest,
+} from '@bolusi/modules/screen-kit';
+import { KTP_IMAGE_MAX_BYTES } from '@bolusi/schemas';
 
 import type {
   CoreCaptureOutcome,
@@ -30,7 +35,13 @@ import type {
 import { CORE_EVENTS } from '../core/api.js';
 import type { Client } from '../main/rpc.js';
 
-import { compressPhoto, pickPhotoFile, playableVideo, type PcCapture } from './capture.js';
+import {
+  compressPhoto,
+  pickPhotoFile,
+  playableVideo,
+  smallPicture,
+  type PcCapture,
+} from './capture.js';
 import { desktopPrinting, labelPrinting } from './print.js';
 
 // The ids a form takes up front (a new ticket's) are UUIDv7 like every other id; the window mints
@@ -267,31 +278,35 @@ export function createCoreRepairRuntime(deps: {
     readPriceList: (mediaId) => call('repair.readPriceList', mediaId),
     checkHandoverPhoto: (ticketId, mediaId) => call('repair.checkHandoverPhoto', ticketId, mediaId),
     loadThumbnail: (ref) => call('repair.loadThumbnail', ref),
+    // A PC has no text reader of its own: the server reads the KTP, from a picture made small here.
+    async readKtp(photo) {
+      const file = await runtime.loadThumbnail(capturedThumbnailRef(photo));
+      if (file.kind !== 'ready') return { kind: 'unavailable' };
+      const image = await smallPicture(file.uri, KTP_IMAGE_MAX_BYTES);
+      return call('sales.readKtp', { mimeType: 'image/jpeg', image });
+    },
     loadModelPhoto: (photo) => call('repair.loadModelPhoto', photo),
     statusSite: deps.statusSite,
-    async capturePhoto(request?: CaptureRequest) {
-      const photo = await capture.photo(request);
-      if (photo === null) return null;
-      return captured(await call('media.importImage', await compressPhoto(photo)));
-    },
+    capturePhoto: (request?: CaptureRequest) =>
+      capture.photo(request, async (photo) =>
+        captured(await call('media.importImage', await compressPhoto(photo))),
+      ),
     // A picture from this PC's files, such as the store's logo.
     async pickPhoto() {
       const photo = await pickPhotoFile();
       if (photo === null) return null;
       return captured(await call('media.importImage', await compressPhoto(photo)));
     },
-    async captureSignature(request?: CaptureRequest) {
-      const signature = await capture.signature(request);
-      if (signature === null) return null;
-      return captured(await call('media.captureSignature', signature.strokes, signature.pad));
-    },
-    async recordVideo(request) {
-      const video = await capture.video(request);
-      if (video === null) return null;
-      const outcome = await call<CoreVideoOutcome>('media.importVideo', video);
-      if (outcome.kind !== 'captured') throw new CaptureRefused(outcome.kind);
-      return { videoRef: outcome.videoRef, durationMs: video.durationMs };
-    },
+    captureSignature: (request?: CaptureRequest) =>
+      capture.signature(request, async (signature) =>
+        captured(await call('media.captureSignature', signature.strokes, signature.pad)),
+      ),
+    recordVideo: (request) =>
+      capture.video(request, async (video) => {
+        const outcome = await call<CoreVideoOutcome>('media.importVideo', video);
+        if (outcome.kind !== 'captured') throw new CaptureRefused(outcome.kind);
+        return { videoRef: outcome.videoRef, durationMs: video.durationMs };
+      }),
     videoKept: (ref) => call<boolean>('media.hasLocal', ref.mediaId),
     playVideo: (ref, request) =>
       capture.play(request, async () =>

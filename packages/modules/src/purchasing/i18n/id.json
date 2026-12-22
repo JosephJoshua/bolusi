@@ -820,5 +820,24 @@
     "settled": "Lunas",
     "neverPaid": "Belum pernah dibayar.",
     "dateField": "Mulai tanggal"
+  },
+  "aiDraft": {
+    "title": "Pesanan ke supplier · belum dipesan",
+    "savedTitle": "Pesanan {number}",
+    "noSupplier": "Supplier belum dipilih",
+    "line": "{qty} × {name}",
+    "unmatched": "Tidak ikut dipesan, belum ada di daftar barang:",
+    "finish": "Tambah di Belanja",
+    "placed": "Tercatat",
+    "kept": "Disimpan sebagai draf",
+    "cancelled": "Sudah dibatalkan",
+    "open": "Buka pesanan",
+    "sendNext": "Kirim ke supplier melalui WhatsApp.",
+    "cancelEdit": "Kembali",
+    "corrected": "Sudah diganti pesanan di bawah",
+    "elsewhere": "Disiapkan untuk {store}. Pesan dari perangkat toko itu.",
+    "earlier": "Pesanan sebelumnya, {number}, sudah ada. Batalkan dahulu, lalu pesan yang ini.",
+    "unreadable": "Belum dapat dibaca di perangkat ini. Buka lagi percakapan ini.",
+    "closedTitle": "Pesanan ke supplier"
   }
 }

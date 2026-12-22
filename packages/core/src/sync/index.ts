@@ -49,6 +49,7 @@ export {
   type PullReadScope,
   type PulledBatch,
 } from './pull.js';
+export { requeueOwnChanges, type RequeueDeps, type RequeueResult } from './restored.js';
 export {
   readPushBatch,
   rejectionLabelKey,
@@ -96,7 +97,7 @@ export {
   type VisitScopeRegistry,
 } from './read-scope.js';
 export { purgePulledOps, type PurgeDeps, type PurgedRecord } from './read-purge.js';
-export { clearHeldText, DeviceReads, isClearedOp } from './device-reads.js';
+export { clearHeldText, DeviceReads, HELD_TEXT_KEPT_MS, isClearedOp } from './device-reads.js';
 export {
   dropPersonStoreTables,
   PersonStore,

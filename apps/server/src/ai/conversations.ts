@@ -16,7 +16,9 @@ import { z } from 'zod';
 
 import { ASK_HISTORY_TURNS, AskTrace, type AskTurn } from './ask.js';
 import type { AskRead } from './ask-tools.js';
+import type { MemoryChange } from './notes.js';
 import { recheckFindings } from './look.js';
+import { changeMemories, rememberedIn, type MemoriesChanged } from './memories.js';
 import { measurePermission } from './catalog.js';
 import { uuidv7 } from '../uuidv7.js';
 
@@ -109,7 +111,7 @@ export async function conversationHistory(
   if (!(await owns(db, userId, id))) return null;
   const rows = await db
     .selectFrom('aiTurns')
-    .select(['question', 'answer', 'reads', 'trace', 'summary'])
+    .select(['id', 'question', 'answer', 'reads', 'trace', 'drafts', 'summary'])
     .where('conversationId', '=', id)
     .orderBy('createdAt', 'desc')
     .limit(ASK_HISTORY_TURNS)
@@ -125,6 +127,8 @@ export async function conversationHistory(
       question: row.question,
       answer: hidden ? null : row.answer,
       trace: hidden ? null : StoredTrace.catch(null).parse(row.trace),
+      turnId: row.id,
+      drafts: StoredDrafts.catch([]).parse(row.drafts),
     });
   }
   return turns;
@@ -142,6 +146,7 @@ export interface NewTurn {
   readonly trace: AskTrace | null;
   readonly followUps: readonly string[];
   readonly drafts: readonly AiDraft[];
+  readonly memory: readonly MemoryChange[];
   readonly today: string;
   readonly now: number;
 }
@@ -153,7 +158,7 @@ export interface NewTurn {
 export async function keepTurn(
   db: TenantDb,
   turn: NewTurn,
-): Promise<{ conversationId: string; turnId: string }> {
+): Promise<{ conversationId: string; turnId: string } & MemoriesChanged> {
   await db
     .deleteFrom('aiConversations')
     .where('userId', '=', turn.userId)
@@ -198,7 +203,7 @@ export async function keepTurn(
       createdAt: String(turn.now),
     })
     .execute();
-  return { conversationId, turnId };
+  return { conversationId, turnId, ...(await changeMemories(db, { ...turn, turnId })) };
 }
 
 /** The person's own conversations, newest first. */
@@ -225,6 +230,8 @@ export async function readConversation(
   userId: string,
   id: string,
   readable: Readable,
+  /** The reading device's store: work filled in for another is not saved on it. */
+  storeId: string | null,
 ): Promise<ConversationRes | null> {
   const conversation = await db
     .selectFrom('aiConversations')
@@ -252,10 +259,21 @@ export async function readConversation(
     .orderBy('createdAt')
     .execute();
   const isHidden = hiddenCheck(db, userId, readable);
+  const remembered = await rememberedIn(
+    db,
+    userId,
+    rows.map((row) => row.id),
+  );
   const turns: ConversationTurn[] = [];
   for (const row of rows) {
     const sources = StoredSources.catch([]).parse(row.sources);
-    const drafts = StoredDrafts.catch([]).parse(row.drafts);
+    const drafts = StoredDrafts.catch([])
+      .parse(row.drafts)
+      .map((draft) =>
+        draft.kind === 'repair.message' || draft.store === undefined || draft.store.id === storeId
+          ? draft
+          : { ...draft, elsewhere: true },
+      );
     const summary = StoredSummary.catch(null).parse(row.summary);
     const hidden = await isHidden(StoredReads.catch(null).parse(row.reads), summary);
     turns.push({
@@ -267,6 +285,7 @@ export async function readConversation(
       today: row.today,
       followUps: hidden ? [] : StoredFollowUps.catch([]).parse(row.followUps),
       ...(drafts.length === 0 ? {} : { drafts }),
+      ...(!hidden && remembered.has(row.id) ? { remembered: remembered.get(row.id)! } : {}),
       ...(summary === null || hidden ? {} : { summary }),
       helpful: row.helpful,
       askedAt: Number(row.createdAt),
@@ -361,6 +380,7 @@ export async function keepSummary(
     trace: null,
     followUps: [],
     drafts: [],
+    memory: [],
     today: args.today,
     now: args.now,
   });

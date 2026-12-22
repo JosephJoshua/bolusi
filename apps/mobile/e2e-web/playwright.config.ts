@@ -20,8 +20,8 @@ export default defineConfig<{ fontScale: number }>({
   testDir: __dirname,
   outputDir: path.join(__dirname, 'test-results'),
   // A phone-shaped viewport at the 360 dp floor the screens target (design-system §0). Each page runs
-  // its own demo with its own fixed clock, so files run side by side; tests in a file stay in order.
-  fullyParallel: false,
+  // its own demo with its own fixed clock, so all tests run side by side and `--shard` deals tests.
+  fullyParallel: true,
   workers: 4,
   timeout: 30_000,
   reporter: [['list']],

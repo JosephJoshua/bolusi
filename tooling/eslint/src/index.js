@@ -171,6 +171,9 @@ export default tseslint.config(
       'packages/db-server/migrations/0003_operations.ts',
       'packages/db-server/test/append-only.test.ts',
       'apps/server/test/integration/oplog/sec-oplog-07.test.ts',
+      // These take the log back to a backup, as losing the server does.
+      'apps/server/test/integration/sync/restored-server.test.ts',
+      'packages/core/test/sync/restored.test.ts',
     ],
     rules: {
       'bolusi/no-op-table-update': [
@@ -180,6 +183,9 @@ export default tseslint.config(
             'packages/db-server/migrations/0003_operations.ts',
             'packages/db-server/test/append-only.test.ts',
             'apps/server/test/integration/oplog/sec-oplog-07.test.ts',
+            // These take the log back to a backup, as losing the server does.
+            'apps/server/test/integration/sync/restored-server.test.ts',
+            'packages/core/test/sync/restored.test.ts',
           ],
         },
       ],
@@ -362,6 +368,27 @@ export default tseslint.config(
         })),
       ],
     },
+  },
+  {
+    // Nothing reaches a customer's WhatsApp or a share sheet from Latihan (shared/outside.ts).
+    name: 'bolusi/open-through-seam',
+    files: [
+      'packages/modules/src/**/*.{ts,tsx}',
+      'packages/device/src/**/*.{ts,tsx}',
+      'apps/mobile/**/*.{ts,tsx}',
+      'apps/desktop/src/renderer/**/*.{ts,tsx}',
+    ],
+    ignores: [
+      'packages/modules/src/screen-kit/**/open-link.{ts,tsx}',
+      // The made-up store itself; practice replaces the printing that opens a window.
+      'packages/modules/src/repair/demo.tsx',
+      // The phone's own notification settings.
+      'apps/mobile/src/push/notification-settings.ts',
+      '**/*.test.{ts,tsx}',
+      '**/test/**',
+      '**/e2e-web/**',
+    ],
+    rules: { 'bolusi/open-through-seam': 'error' },
   },
   {
     // Where `bolusi/store-clock` does not reach: a test's today comes from the store clock too.

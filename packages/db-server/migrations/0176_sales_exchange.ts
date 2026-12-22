@@ -1,5 +1,5 @@
 // "Tukar barang" (product-scope.md, "POS: selling goods"): the sale of the goods taken instead of a
-// return's pieces, whose value paid it. Mirrors client migration 115.
+// return's pieces, whose value paid it. Mirrors client migration 121.
 import { sql, type Kysely } from 'kysely';
 
 export async function up(db: Kysely<unknown>): Promise<void> {

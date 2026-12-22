@@ -24,7 +24,7 @@ import {
   useTabsAsRail,
 } from '../src/shell/TabBar.js';
 import { useViewport } from '../src/viewport.js';
-import { size, space } from '../src/tokens.js';
+import { size, space, touch, type } from '../src/tokens.js';
 import { __windowMetrics } from './doubles/react-native.js';
 import { fire, render, type RenderResult } from './render.js';
 
@@ -345,6 +345,18 @@ describe('how far the bottom tab labels grow with the system font', () => {
     expect(letters * 0.65 * 14 * scale + owner.length * 2 * space.xs).toBeLessThanOrEqual(
       360 - 2 * space.xs,
     );
+  });
+
+  test('short labels keep a whole touch target, which the long ones cannot take', () => {
+    const kasir = ['Mulai', 'Jual', 'Servisan', 'Kas', 'Barang', 'Chat'];
+    const scale = barLabelMaxScale(kasir, 360);
+    const taken = kasir.reduce(
+      (sum, label) =>
+        sum +
+        Math.max(touch.min, label.length * 0.65 * type.caption.fontSize * scale + 2 * space.xs),
+      0,
+    );
+    expect(taken).toBeLessThanOrEqual(360 - 2 * space.xs);
   });
 
   test('never below the type scale', () => {

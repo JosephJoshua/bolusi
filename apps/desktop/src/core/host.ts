@@ -78,7 +78,9 @@ import {
   createFetchPriceListReader,
   createFetchStockElsewhere,
   createFetchReceiptReader,
+  createFetchKtpReader,
   createFetchOrderReader,
+  type KtpImage,
   createFetchNotaReader,
   type VoiceRecording,
 } from '@bolusi/device/bootstrap/ai-transport';
@@ -455,6 +457,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     personSession,
     ...fetchOptions,
   });
+  const ktpReaderFor = createFetchKtpReader({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
   const receiptReaderFor = createFetchReceiptReader({
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
@@ -619,6 +627,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       tenantAdmin: snapshot.tenantAdmin,
       makesDecisions: snapshot.makesDecisions,
       stores: storesView(),
+      rightsRead: repairRuntime !== null,
       permissions,
       colleaguePermissions,
       limits,
@@ -1100,6 +1109,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     if (media !== null || booted.deviceId === null) return;
     const client = createMediaClient({
       db: booted.db,
+      heldOpTypes: () => booted.deviceReads.heldTypes(),
       transport: createFetchMediaTransport({
         baseUrl: deps.apiBaseUrl,
         deviceToken: loadDeviceToken,
@@ -1703,6 +1713,8 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       assistantFor(userId).openSummary(day),
     'assistant.removeConversation': (userId: string, id: string) =>
       assistantFor(userId).removeConversation(id),
+    'assistant.memories': (userId: string) => assistantFor(userId).memories(),
+    'assistant.forgetMemory': (userId: string, id: string) => assistantFor(userId).forgetMemory(id),
     'assistant.rateTurn': (
       userId: string,
       conversationId: string,
@@ -1860,6 +1872,9 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       const read = salesFor(userId).readOrder;
       return read === undefined ? Promise.resolve({ kind: 'unavailable' }) : read(order);
     },
+    // "Baca KTP": the picture the window shrank, read by the server's AI, as the person.
+    'sales.readKtp': (userId: string, picture: KtpImage) =>
+      ktpReaderFor(repairFor(userId).userId)(picture),
     'sales.run': (userId: string, name: string, input: unknown, from?: unknown) =>
       untyped(salesFor(userId).run)(
         knownName(salesModule.commands, name),

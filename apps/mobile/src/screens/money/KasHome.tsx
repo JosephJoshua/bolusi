@@ -32,7 +32,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import { useListFilterStep, usePlaceOpen, type PlaceOpen } from '@bolusi/modules/screen-kit';
-import type { CostPrefill } from '@bolusi/modules/money';
+import type { CostPrefill, KasOpenTarget } from '@bolusi/modules/money';
 
 import { ta } from '@bolusi/modules/approvals/screens';
 import type { DiscardGuard } from '@bolusi/modules/screen-kit';
@@ -41,7 +41,11 @@ import type { SurfaceNav } from '../../navigation/surface.js';
 
 type KasView =
   | { readonly kind: 'board' }
-  | { readonly kind: 'count' }
+  | {
+      readonly kind: 'count';
+      /** Done or left, it goes back to the place that opened it (Mulai), not to the board. */
+      readonly returns?: true;
+    }
   | { readonly kind: 'move'; readonly prefill?: CostPrefill | undefined }
   | {
       readonly kind: 'settle';
@@ -67,8 +71,10 @@ export interface KasHomeProps {
   readonly avatar: ReactNode;
   /** Published while a step is open, so hardware back closes it; null on the board. */
   readonly onRegisterSurfaceNav?: ((nav: SurfaceNav | null) => void) | undefined;
-  /** Opens Uang keluar filled in elsewhere (a Tanya AI draft), to check and save. */
-  readonly open?: PlaceOpen<CostPrefill> | null | undefined;
+  /** Another place asks to open a step here; a new nonce is a new ask. */
+  readonly open?: PlaceOpen<KasOpenTarget> | null | undefined;
+  /** Done with a step another place opened: the shell goes back to that place. */
+  readonly onReturn?: (() => void) | undefined;
   /**
    * Another store's Kas, opened from this phone (a store visit): its differences to settle, its
    * records, its payments to check and where its money sits, nothing of a drawer.
@@ -93,6 +99,7 @@ export function KasHome({
   avatar,
   onRegisterSurfaceNav,
   open,
+  onReturn,
   visiting = false,
   banner,
   openDocument,
@@ -114,9 +121,16 @@ export function KasHome({
     guardRef.current = guard;
   }, []);
   const toBoard = (): void => setView({ kind: 'board' });
-  usePlaceOpen(open, (prefill) => {
-    setView({ kind: 'move', prefill });
-  });
+  usePlaceOpen(open, (target) =>
+    setView(target.kind === 'count' ? { kind: 'count', returns: true } : target),
+  );
+  const returnRef = useRef(onReturn);
+  returnRef.current = onReturn;
+  /** Leaves an open step: to the place that opened it, or to the board. */
+  const closeStep = useCallback((step: KasView): void => {
+    setView({ kind: step.kind === 'void' ? 'history' : 'board' });
+    if (step.kind === 'count' && step.returns === true) returnRef.current?.();
+  }, []);
   const askedFromBoard = (): void => {
     setBoardNotice(ta('approvals.done.asked'));
     toBoard();
@@ -143,13 +157,13 @@ export function KasHome({
       handleBack: () => {
         // Riwayat's filter is a step of its own: back closes it first.
         if (view.kind === 'history' && historyFilter.close !== null) historyFilter.close();
-        else leave(() => setView({ kind: view.kind === 'void' ? 'history' : 'board' }));
+        else leave(() => closeStep(view));
         return true;
       },
       requestLeave: leave,
     });
     return () => onRegisterSurfaceNav?.(null);
-  }, [view, onRegisterSurfaceNav, leave, historyFilter.close]);
+  }, [view, onRegisterSurfaceNav, leave, closeStep, historyFilter.close]);
 
   const screen = (() => {
     switch (view.kind) {
@@ -198,8 +212,8 @@ export function KasHome({
             cartsLeft={cartsLeft}
             onOpenSell={onOpenSell}
             onRegisterDiscardGuard={registerGuard}
-            onDone={toBoard}
-            onCancel={toBoard}
+            onDone={() => closeStep(view)}
+            onCancel={() => closeStep(view)}
           />
         );
       case 'move':

@@ -12,6 +12,8 @@ import type { Kysely } from 'kysely';
 export const BLUETOOTH_PRINTER_META_KEY = 'print.receipt.bluetooth';
 /** Device-local: the roll in that printer. */
 export const RECEIPT_WIDTH_META_KEY = 'print.receipt.width';
+/** Device-local: '1' when a sale paid in cash opens the drawer wired to that printer. */
+export const OPENS_DRAWER_META_KEY = 'print.receipt.opensDrawer';
 
 /** A phone's printer takes a 58 mm roll unless someone picks 80. */
 const DEFAULT_WIDTH: ReceiptWidth = 58;
@@ -67,6 +69,13 @@ export function bluetoothReceipts<DB>(deps: {
   };
   // The last scan's names, so a pick saves the name the person saw.
   let found: readonly BluetoothPrinter[] = [];
+  // A printer takes one connection at a time: a receipt asked for while the drawer opens waits.
+  let sending: Promise<unknown> = Promise.resolve();
+  const send = (id: string, bytes: Uint8Array): Promise<void> => {
+    const next = sending.then(() => deps.port.send(id, bytes));
+    sending = next.catch(() => undefined);
+    return next;
+  };
   return {
     async width() {
       const saved = await readMeta(deps.db, RECEIPT_WIDTH_META_KEY);
@@ -75,7 +84,7 @@ export function bluetoothReceipts<DB>(deps: {
     async print(job) {
       const printer = await chosen();
       if (printer === null) return deps.dialog(job);
-      await deps.port.send(printer.id, job.bytes);
+      await send(printer.id, job.bytes);
       return 'done';
     },
     printers: {
@@ -97,6 +106,12 @@ export function bluetoothReceipts<DB>(deps: {
         await writeMeta(deps.db, BLUETOOTH_PRINTER_META_KEY, JSON.stringify({ id, name }));
       },
       setWidth: (width) => writeMeta(deps.db, RECEIPT_WIDTH_META_KEY, String(width)),
+      opensDrawer: async () => (await readMeta(deps.db, OPENS_DRAWER_META_KEY)) === '1',
+      setOpensDrawer: (on) => writeMeta(deps.db, OPENS_DRAWER_META_KEY, on ? '1' : '0'),
+      async pulseDrawer(bytes) {
+        const printer = await chosen();
+        if (printer !== null) await send(printer.id, bytes);
+      },
     },
   };
 }

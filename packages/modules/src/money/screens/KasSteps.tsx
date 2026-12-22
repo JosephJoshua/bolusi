@@ -314,7 +314,7 @@ export function CountCashStep({
 // ── cash out or in ─────────────────────────────────────────────────────────────────────────────
 
 /** "Lainnya" on the category choices: a record with no category. Never a category's id. */
-const OTHER_CATEGORY = 'other';
+export const OTHER_CATEGORY = 'other';
 
 /** Cash taken out of the drawer or put in, with a reason; a bank deposit names its account. */
 export function MoveCashStep({
