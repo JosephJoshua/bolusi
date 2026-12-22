@@ -179,6 +179,44 @@ describe('an order from draft to received', () => {
     expect(next.orderNumber).toBe(orderNumber.replace(/0001$/, '0002'));
   });
 
+  test('an order saved under a Tanya AI draft’s id is one order, however often it is placed', async () => {
+    const h = await harness(7121);
+    const supplierId = await addSupplier(h);
+    const lcd = await addItem(h, 'LCD A');
+    const draft = {
+      orderId: '01920000-0000-7000-8000-0000000a7121',
+      supplierId,
+      note: null,
+      lines: [{ itemId: lcd, qty: 5 }],
+      place: true,
+    };
+    await h.purchasing('draftOrder', draft, h.storeOwnerId);
+    expect((await order(h, draft.orderId)).stage).toBe('ordered');
+    await expect(h.purchasing('draftOrder', draft, h.storeOwnerId)).rejects.toThrow();
+    const open = (await h.purchasingQuery('listOrders', {}, h.storeOwnerId)).rows;
+    expect(open.map((row) => row.id)).toEqual([draft.orderId]);
+  });
+
+  test('placing an order written at once is not taken for the same draft kept on another device', async () => {
+    const h = await harness(7123);
+    const { supplierId, lcd } = await placed(h);
+    const orderId = '01920000-0000-7000-8000-0000000a7123';
+    await h.purchasing(
+      'draftOrder',
+      { orderId, supplierId, note: null, lines: [{ itemId: lcd, qty: 5 }], place: false },
+      h.storeOwnerId,
+    );
+    const place = (await h.ownOps()).find((op) => op.type === 'purchasing.order_placed')!;
+    const placing = (orderNumber: string) =>
+      ({ ...place, entityId: orderId, payload: { orderNumber } }) as SignedOperation;
+    await expectRefused(
+      h.checkRule(placing('PO-ZZZ-0009')),
+      'VALIDATION_FAILED',
+      'purchasing.refusal.alreadyRecorded',
+    );
+    await h.checkRule(placing((await order(h, orderId)).orderNumber));
+  });
+
   test('the server refuses an edit to a placed order, whatever the phone sends', async () => {
     const h = await harness(7104);
     const { orderId, lcd, supplierId } = await placed(h);

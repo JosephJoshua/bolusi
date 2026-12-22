@@ -22,6 +22,7 @@ const SPEC_TABLES = [
   'inventory_categories',
   'inventory_consignment_terms',
   'inventory_costs',
+  'inventory_item_categories',
   'inventory_item_facets',
   'inventory_item_fits',
   'inventory_items',
@@ -137,6 +138,7 @@ const SPEC_TABLES = [
   'sales_paket_versions',
   'sales_price_categories',
   'sales_price_history',
+  'sales_price_rules',
   'sales_prices',
   'sales_quote_lines',
   'sales_quotes',
@@ -165,6 +167,7 @@ const SPEC_INDEXES = [
   'idx_conflicts_surfaced',
   'idx_inventory_consignment_terms_item',
   'idx_inventory_costs_item',
+  'idx_inventory_item_categories_item',
   'idx_inventory_item_facets_value',
   'idx_inventory_item_fits_model',
   'idx_inventory_items_category',
@@ -264,6 +267,7 @@ const SPEC_INDEXES = [
   'idx_sales_paket_versions_paket',
   'idx_sales_price_categories_tenant',
   'idx_sales_price_history_item',
+  'idx_sales_price_rules_tenant',
   'idx_sales_quotes_number',
   'idx_sales_quotes_written',
   'idx_sales_return_lines_sale',
@@ -361,7 +365,7 @@ describe('runClientMigrations against a fresh database', () => {
       34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56,
       57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79,
       80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102,
-      103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118,
+      103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119,
     ]);
 
     const rows = await driver.execute(`SELECT version, name, applied_at FROM migrations`);
@@ -477,8 +481,9 @@ describe('runClientMigrations against a fresh database', () => {
       { version: 114, name: 'repair_bookings', applied_at: 1_700_000_000_000 },
       { version: 115, name: 'restored_server', applied_at: 1_700_000_000_000 },
       { version: 116, name: 'sales_customer_ktps', applied_at: 1_700_000_000_000 },
-      { version: 117, name: 'receipt_note', applied_at: 1_700_000_000_000 },
-      { version: 118, name: 'sales_emptied_carts', applied_at: 1_700_000_000_000 },
+      { version: 117, name: 'sales_price_rules', applied_at: 1_700_000_000_000 },
+      { version: 118, name: 'receipt_note', applied_at: 1_700_000_000_000 },
+      { version: 119, name: 'sales_emptied_carts', applied_at: 1_700_000_000_000 },
     ]);
   });
 });
@@ -493,12 +498,12 @@ describe('runner is idempotent', () => {
       34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56,
       57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74, 75, 76, 77, 78, 79,
       80, 81, 82, 83, 84, 85, 86, 87, 88, 89, 90, 91, 92, 93, 94, 95, 96, 97, 98, 99, 100, 101, 102,
-      103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118,
+      103, 104, 105, 106, 107, 108, 109, 110, 111, 112, 113, 114, 115, 116, 117, 118, 119,
     ]);
     expect(second.applied).toEqual([]);
 
     const rows = await driver.execute(`SELECT COUNT(*) AS c FROM migrations`);
-    expect(rows.rows).toEqual([{ c: 111 }]);
+    expect(rows.rows).toEqual([{ c: 112 }]);
     // Re-running must not re-seed the singleton either.
     const state = await driver.execute(`SELECT COUNT(*) AS c FROM sync_state`);
     expect(state.rows).toEqual([{ c: 1 }]);

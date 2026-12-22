@@ -255,3 +255,4 @@ export {
   type HistoryRecord,
   type OpenRecordHistory,
 } from './record-history.js';
+export type { DraftStanding } from './draft.js';

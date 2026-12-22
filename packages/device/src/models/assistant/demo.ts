@@ -595,6 +595,9 @@ const DEMO_SUMMARY_ANSWER = [
 ].join('\n');
 
 /** The canned answer a question gets; "gaji" it cannot answer, "servisan" alone it asks back. */
+/** The store the demo device is at. */
+const DEMO_DRAFT_STORE = { id: STORE, name: 'Toko Sorong Kota' };
+
 function demoAnswer(question: string): AskRes {
   if (/gaji/i.test(question)) {
     return { answer: 'Gaji karyawan belum bisa ditanyakan ke asisten.', sources: [] };
@@ -612,7 +615,7 @@ function demoAnswer(question: string): AskRes {
   }
   if (/^\s*catat/i.test(question)) {
     return {
-      answer: 'Sudah saya siapkan. Periksa, lalu simpan di Kas.',
+      answer: 'Sudah saya siapkan. Periksa dahulu isinya.',
       sources: [],
       drafts: [
         {
@@ -621,13 +624,14 @@ function demoAnswer(question: string): AskRes {
           reason: 'Token listrik',
           categoryId: 'utilities',
           categoryName: 'Listrik & air',
+          store: DEMO_DRAFT_STORE,
         },
       ],
     };
   }
   if (/^\s*pesan/i.test(question)) {
     return {
-      answer: 'Sudah saya siapkan. Periksa jumlahnya, lalu tekan Pesan.',
+      answer: 'Sudah saya siapkan. Periksa dahulu jumlahnya.',
       sources: [],
       drafts: [
         {
@@ -642,14 +646,15 @@ function demoAnswer(question: string): AskRes {
               qty: 5,
             },
           ],
-          unmatched: ['LCD iPhone 11', 'baterai Vivo Y12'],
+          unmatched: ['2 × LCD iPhone 11', '3 × baterai Vivo Y12'],
+          store: DEMO_DRAFT_STORE,
         },
       ],
     };
   }
   if (/^\s*kabari/i.test(question)) {
     return {
-      answer: 'Sudah saya tulis. Periksa, lalu kirim lewat WhatsApp.',
+      answer: 'Sudah saya tulis. Periksa dahulu pesannya.',
       sources: [],
       drafts: [
         {
@@ -726,17 +731,39 @@ export function createDemoAssistantControls({
       sources: turn.res.sources,
       today: DEMO_TODAY,
       followUps: turn.res.followUps ?? [],
+      ...(turn.res.drafts === undefined ? {} : { drafts: turn.res.drafts }),
       ...(turn.summary === undefined ? {} : { summary: turn.summary }),
       helpful: null,
       askedAt: one.updatedAt,
     })),
   });
+  /** "Jadi 400 ribu": the conversation's last cost again with the new amount, in place of it. */
+  const demoCorrection = (question: string, conversationId: string | undefined) => {
+    const said = /^\s*jadi (\d+) ribu/i.exec(question);
+    if (said === null) return null;
+    const last = conversations
+      .find((one) => one.id === conversationId)
+      ?.turns.filter((turn) => turn.res.drafts?.[0]?.kind === 'money.cost')
+      .at(-1);
+    const draft = last?.res.drafts?.[0];
+    if (last === undefined || draft?.kind !== 'money.cost') return null;
+    return {
+      ...last.res,
+      drafts: [
+        {
+          ...draft,
+          amountRp: Number(said[1]) * 1_000,
+          replaces: [last.id, ...(draft.replaces ?? [])],
+        },
+      ],
+    };
+  };
   return {
     ask: async (question, conversationId, follow = {}) => {
       // As the server does: choosing, counting, then the answer written a few words at a time.
       const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
       const stopped = () => follow.signal?.aborted === true;
-      const res = demoAnswer(question);
+      const res = demoCorrection(question, conversationId) ?? demoAnswer(question);
       follow.onStep?.({ kind: 'thinking' });
       await wait(500);
       if (res.sources.length > 0) {

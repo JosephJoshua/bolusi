@@ -16,6 +16,7 @@ import {
   SALES_RETURN_ENTITY,
   SALES_PRICE_CATEGORIES_ENTITY,
   SALES_PRICES_ENTITY,
+  SALES_PRICE_RULE_ENTITY,
   SALES_STORE_PRICES_ENTITY,
   SALES_WARRANTY_CLAIM_ENTITY,
   SALES_ORDER_WORD_ENTITY,
@@ -30,6 +31,7 @@ import {
 import type {
   PriceCategoriesSetPayload,
   PricesSetPayload,
+  PriceRulesSetPayload,
   CheckoutOpenedPayload,
   CheckoutOpenedPayloadV1,
   SaleRecordedPayload,
@@ -345,6 +347,22 @@ export const salesReturnLinesTable: ProjectionTableManifest = {
   projectionVersion: 1,
 };
 
+export const salesPriceRulesTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    item_category_id: 'text',
+    category_id: 'text',
+    percent: 'integer',
+    set_by: 'text',
+    set_at: 'integer',
+  },
+  primaryKey: ['id', 'category_id'],
+  entityType: SALES_PRICE_RULE_ENTITY,
+  entityIdColumn: 'item_category_id',
+  projectionVersion: 1,
+};
+
 export const salesWarrantiesTable: ProjectionTableManifest = {
   columns: {
     id: 'text',
@@ -609,6 +627,25 @@ export const pricesSetApplier: Applier = async (db, op) => {
       })
       .execute();
   }
+};
+
+/** What each price category listed buys this item category's goods at, from the op's time on. */
+export const priceRulesSetApplier: Applier = async (db, op) => {
+  const { rules } = payloadOf<PriceRulesSetPayload>(op);
+  await db
+    .insertInto('salesPriceRules')
+    .values(
+      rules.map(({ categoryId, percent }) => ({
+        id: op.id,
+        tenantId: op.tenantId,
+        itemCategoryId: op.entityId,
+        categoryId,
+        percent,
+        setBy: op.userId,
+        setAt: op.timestamp,
+      })),
+    )
+    .execute();
 };
 
 /**

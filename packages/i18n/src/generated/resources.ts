@@ -1231,27 +1231,6 @@ const source = {
             unavailable: 'Ucapan belum dapat ditulis. Coba lagi sebentar lagi.',
           },
         },
-        draft: {
-          cost: {
-            title: 'Biaya toko · belum disimpan',
-            noAmount: 'Jumlah belum diisi',
-            open: 'Buka di Kas',
-          },
-          order: {
-            title: 'Pesanan ke supplier · belum dipesan',
-            noSupplier: 'Supplier belum dipilih',
-            line: '{qty} × {name}',
-            unmatched: 'Tidak ikut dipesan, belum ada di daftar barang: {parts}',
-            open: 'Buka di Belanja',
-          },
-          message: {
-            title: 'Pesan ke pelanggan · belum dikirim',
-            servisan: 'Servisan {number} · {device}',
-            open: 'Buka WhatsApp',
-            failed:
-              'WhatsApp belum dapat dibuka untuk pelanggan ini. Buka servisannya dan kirim dari sana.',
-          },
-        },
         summary: {
           label: 'Ringkasan hari ini',
           open: 'Ringkasan hari ini',
@@ -1947,6 +1926,7 @@ const source = {
           minimum: 'Stok minimum',
           cashCount: 'Uang di laci',
           sellPrice: 'Harga jual',
+          underUmum: 'Potongan dari harga Umum',
           bonLimit: 'Batas bon',
           salary: 'Gaji',
           commissionPercent: 'Komisi',
@@ -3751,27 +3731,6 @@ export const resources = {
               unavailable: 'The speech could not be written down. Try again shortly.',
             },
           },
-          draft: {
-            cost: {
-              title: 'Store cost · not saved yet',
-              noAmount: 'Amount not filled in',
-              open: 'Open in Kas',
-            },
-            order: {
-              title: 'Supplier order · not placed yet',
-              noSupplier: 'No supplier picked',
-              line: '{qty} × {name}',
-              unmatched: 'Not in this order, not in the parts list yet: {parts}',
-              open: 'Open in Belanja',
-            },
-            message: {
-              title: 'Message to the customer · not sent yet',
-              servisan: 'Repair {number} · {device}',
-              open: 'Open WhatsApp',
-              failed:
-                'WhatsApp could not be opened for this customer. Open the repair and send it from there.',
-            },
-          },
           summary: {
             label: 'Today’s summary',
             open: 'Today’s summary',
@@ -4462,6 +4421,7 @@ export const resources = {
             minimum: 'Minimum stock',
             cashCount: 'Cash in drawer',
             sellPrice: 'Selling price',
+            underUmum: 'Discount from the Umum price',
             bonLimit: 'Bon limit',
             salary: 'Pay',
             commissionPercent: 'Commission',

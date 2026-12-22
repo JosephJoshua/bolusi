@@ -2,7 +2,7 @@
 // and the two forms that change them. The main owner keeps the business's list; a store owner sets
 // what this store charges apart from it. Each app only draws them.
 //
-// A category left empty on the list buys at Umum's price; a store price left empty follows the
+// A category left empty on the list buys at Umum's price, less its rule for the item's category; a store price left empty follows the
 // list again. Nothing is ever saved as Rp 0.
 import { formatMoney } from '@bolusi/i18n';
 import { useMemo, useState } from 'react';
@@ -13,6 +13,7 @@ import { parseRupiah } from '../shared/rupiah.js';
 import { categoryName } from './category-settings.js';
 import { MAX_SELL_PRICE, SALES_PERMISSION } from './constants.js';
 import { tsales } from './i18n.js';
+import { underUmum } from './pricing.js';
 import type { CategoryPrice, PriceCategoryRow } from './queries.js';
 import { useSalesQuery, useSalesRuntime, type SalesRuntime } from './runtime.js';
 
@@ -118,6 +119,9 @@ export function priceNote(line: PriceLine): string | null {
     return tsales('sales.prices.storeOverList', { list: formatMoney(line.listPrice) });
   }
   if (line.storePrice !== null) return tsales('sales.prices.storeOwn');
+  if (line.listPrice === null && line.rulePercent !== null && !line.isUmum) {
+    return tsales('sales.prices.fromRule', { percent: line.rulePercent });
+  }
   if (line.fromUmum) return tsales('sales.prices.fromUmum');
   return null;
 }
@@ -168,6 +172,7 @@ function startOf(list: PriceList, lines: readonly PriceLine[], option: boolean):
       digits: own === null ? '' : String(own),
       listPrice: line.listPrice,
       productPrice: line.productPrice,
+      rulePercent: line.rulePercent,
       storeNow: list === 'list' && !option ? line.storePrice : null,
     };
   });
@@ -177,11 +182,12 @@ function startOf(list: PriceList, lines: readonly PriceLine[], option: boolean):
 interface Draft extends Omit<PriceDraft, 'emptyMeans' | 'belowCost'> {
   readonly listPrice: number | null;
   readonly productPrice: number | null;
+  readonly rulePercent: number | null;
 }
 
 /**
- * What an empty field means with the form as typed. On the list: Umum's price. In a store: the
- * list's price for that category, else Umum's as this store charges it. For an option: the
+ * What an empty field means with the form as typed. On the list: Umum's price less the category's
+ * rule. In a store: the list's price for that category, else the same from what Umum pays here. For an option: the
  * product's price here.
  */
 function withEmptyMeans(
@@ -195,17 +201,20 @@ function withEmptyMeans(
     umum === undefined
       ? null
       : (priceOf(umum.digits) ?? (list === 'store' ? umum.listPrice : null));
-  return rows.map(({ listPrice, productPrice, ...row }) => ({
+  // What a category pays with no price of its own, its rule taken off Umum's.
+  const following = (percent: number | null): number | null =>
+    umumNow === null || percent === null ? umumNow : underUmum(umumNow, percent);
+  return rows.map(({ listPrice, productPrice, rulePercent, ...row }) => ({
     ...row,
     belowCost: costWarning(priceOf(row.digits), cost),
     // An option's own price left empty follows what its product charges here.
     emptyMeans: option
       ? productPrice
       : list === 'store'
-        ? (listPrice ?? (row.isUmum ? null : umumNow))
+        ? (listPrice ?? (row.isUmum ? null : following(rulePercent)))
         : row.isUmum
           ? null
-          : umumNow,
+          : following(rulePercent),
   }));
 }
 

@@ -160,6 +160,18 @@ export interface InventoryItemFacetsTable {
   valueKey: string;
 }
 
+/**
+ * The category an item was filed under by each op that wrote its details, keyed by the op, so a sale
+ * is judged at the price rule of the category the item was in when it was made (sales/pricing.ts).
+ */
+export interface InventoryItemCategoriesTable {
+  id: string;
+  tenantId: string;
+  itemId: string;
+  categoryId: string | null;
+  setAt: number;
+}
+
 /** A category of the list, tenant-wide. */
 export interface InventoryCategoriesTable {
   id: string;
@@ -465,6 +477,7 @@ export interface InventoryDatabase {
   inventoryTransferArrivalLines: InventoryTransferArrivalLinesTable;
   inventoryTransferSettlements: InventoryTransferSettlementsTable;
   inventoryTransferSettlementLines: InventoryTransferSettlementLinesTable;
+  inventoryItemCategories: InventoryItemCategoriesTable;
   inventoryCategories: InventoryCategoriesTable;
   inventoryCosts: InventoryCostsTable;
   inventoryItemFacets: InventoryItemFacetsTable;

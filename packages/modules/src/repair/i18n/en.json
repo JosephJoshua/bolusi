@@ -1904,5 +1904,14 @@
     "remindAgain": "Remind again on WhatsApp",
     "contactAgain": "Contact again on WhatsApp",
     "pickDay": "Pick the day they come."
+  },
+  "aiMessage": {
+    "title": "Message to the customer · not sent yet",
+    "servisan": "Repair {number}",
+    "words": "Message",
+    "edit": "Change",
+    "open": "Open WhatsApp",
+    "failed": "WhatsApp could not be opened for this customer. Open the repair and send it from there.",
+    "cancelEdit": "Back"
   }
 }
