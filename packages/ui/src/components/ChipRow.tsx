@@ -169,7 +169,11 @@ export function ChipRow({
       // start fade, so a first chip there is in sight as it is.
       const shownFrom = left > 1 ? left + FADE : left;
       if (x >= shownFrom && x + itemWidth + FADE <= right) return;
-      const to = Math.max(0, x < shownFrom ? x - FADE : x + itemWidth + FADE - width.current);
+      // A chip too wide for the room between the fades shows its start: its label reads from there.
+      const to = Math.max(
+        0,
+        x < shownFrom ? x - FADE : Math.min(x - FADE, x + itemWidth + FADE - width.current),
+      );
       jumped.current = to;
       scroller.current?.scrollTo({ x: to, animated: false });
       // A jump made here may not report a scroll (react-native-web), so the start fade would stay

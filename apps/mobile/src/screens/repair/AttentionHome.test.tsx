@@ -150,7 +150,7 @@ describe('Perlu dicek', () => {
     const screen = await mount(h, h.storeOwnerId);
     expect(text(screen, 'attention.empty.title')).toBe(tn('repair.attention.empty'));
     expect(screen.query('attention.requests')).toBeNull();
-    expect(screen.query('attention.lists')).toBeNull();
+    expect(screen.query('attention.band.waiting')).toBeNull();
   });
 
   test('a new phone still bringing in the store data does not say nothing waits', async () => {
@@ -204,8 +204,7 @@ describe('Perlu dicek', () => {
     // The counter asked it: theirs to wait on, not to answer.
     const counter = await mount(h, h.cashierId, { refused: 2 });
     expect(counter.query(`attention.request.${requestId}`)).toBeNull();
-    // Only the lists wait for them: one quiet line says so, over "Masih menunggu".
-    expect(text(counter, 'attention.onlyLists')).toBe(tn('repair.attention.onlyLists'));
+    expect(counter.query('attention.list.refused')).not.toBeNull();
     counter.unmount();
 
     const other = vi.fn();
@@ -215,12 +214,12 @@ describe('Perlu dicek', () => {
     expect(other).toHaveBeenCalledWith({ place: 'syncStatus' });
   });
 
-  test('says nothing else waits when only the lists below do', async () => {
+  test('a list alone waits under its band, with no kinds to choose between', async () => {
     h = await openRepairScreenHarness(7309);
     const owner = await mount(h, h.storeOwnerId, { refused: 1 });
     expect(await waitUntil(() => owner.query('attention.list.refused') !== null)).toBe(true);
-    expect(text(owner, 'attention.onlyLists')).toBe(tn('repair.attention.onlyLists'));
-    expect(text(owner, 'attention.lists')).toContain(tn('repair.attention.stillWaiting'));
+    expect(text(owner, 'attention.band.waiting')).toContain(tn('repair.attention.band.waiting'));
+    expect(owner.query('attention.kinds')).toBeNull();
     expect(owner.query('attention.empty')).toBeNull();
   });
 

@@ -1,0 +1,166 @@
+/**
+ * Perlu dicek as one list: what waits on this person first, then money and stock that may be lost,
+ * then the rest. In the first and last band the oldest leads; among possible losses the most rupiah
+ * leads. Every kind of row and every list counted here has its band, so a new one cannot be left out.
+ */
+import { formatMoney } from '@bolusi/i18n';
+
+import {
+  ATTENTION_COUNTS,
+  ATTENTION_COUNT_KEY,
+  attentionCount,
+  type Attention,
+  type AttentionCount,
+  type AttentionGroup,
+  type AttentionItem,
+  type AttentionLine,
+  type AttentionSection,
+} from './attention.js';
+import { tn, type RepairKey } from './i18n.js';
+
+export const ATTENTION_BANDS = ['waiting', 'loss', 'other'] as const;
+export type AttentionBand = (typeof ATTENTION_BANDS)[number];
+
+export const ATTENTION_BAND_TITLE: Readonly<Record<AttentionBand, RepairKey>> = {
+  waiting: 'repair.attention.band.waiting',
+  loss: 'repair.attention.band.loss',
+  other: 'repair.attention.band.other',
+};
+
+const SECTION_BAND: Readonly<Record<AttentionSection, AttentionBand>> = {
+  requests: 'waiting',
+  wrongGrades: 'loss',
+  bon: 'loss',
+  recurring: 'other',
+  claimSoon: 'loss',
+  unanswered: 'loss',
+  paidAfterCancel: 'loss',
+  cash: 'loss',
+  countRedone: 'loss',
+  accountClosed: 'loss',
+  nota: 'loss',
+  stock: 'loss',
+  rusak: 'loss',
+  price: 'loss',
+  noRepairType: 'other',
+  cancelFee: 'loss',
+  partAfterCancel: 'loss',
+  margins: 'loss',
+  accessory: 'other',
+  handoverPhoto: 'loss',
+  order: 'other',
+  billPrice: 'loss',
+  clock: 'other',
+  kasbonOverpaid: 'loss',
+  commissionOverpaid: 'loss',
+  payOffline: 'loss',
+  transferLost: 'loss',
+  arrivalVoided: 'other',
+  arrivedLate: 'other',
+};
+
+const COUNT_BAND: Readonly<Record<AttentionCount, AttentionBand>> = {
+  // The customer has paid and has no receipt yet.
+  lostCarts: 'waiting',
+  opnameWaiting: 'waiting',
+  refused: 'waiting',
+  missing: 'loss',
+  kasDifference: 'loss',
+  belowZero: 'loss',
+  transfersOver: 'loss',
+  uncollected: 'other',
+  ordersOverdue: 'other',
+  partlyReceived: 'other',
+  transfersLate: 'other',
+  opnameUnapplied: 'other',
+};
+
+/** A list worked off in its own place, as a row: what waits there and how many. */
+export interface AttentionListRow {
+  readonly section: 'list';
+  readonly id: AttentionCount;
+  /** The rupiah that may be lost over it, where the list has one figure. */
+  readonly stake: number | null;
+  readonly line: AttentionLine;
+}
+
+export type RankedRow = AttentionItem | AttentionListRow;
+
+export interface RankedBand {
+  readonly band: AttentionBand;
+  readonly rows: readonly RankedRow[];
+}
+
+export function bandOf(row: RankedRow): AttentionBand {
+  return row.section === 'list' ? COUNT_BAND[row.id] : SECTION_BAND[row.section];
+}
+
+/** The lists with something in them, as rows. */
+export function attentionLists(attention: Attention, refused: number): readonly AttentionListRow[] {
+  return ATTENTION_COUNTS.flatMap((key) => {
+    const count = attentionCount(key, attention, refused);
+    const stake = key === 'kasDifference' ? attention.kasDifferenceAmount : null;
+    return count === 0
+      ? []
+      : [
+          {
+            section: 'list' as const,
+            id: key,
+            stake,
+            line: {
+              what: tn(ATTENTION_COUNT_KEY[key]),
+              // What the drawer is off by says more than how many drawers are.
+              value: stake === null ? String(count) : formatMoney(stake),
+              on: null,
+              note: null,
+              meta: '',
+              tone: 'text' as const,
+            },
+          },
+        ];
+  });
+}
+
+/**
+ * Rupiah known to be at stake leads a possible loss. A list with no single amount follows them,
+ * ahead of the rows whose loss no one can put a figure on.
+ */
+function lossOrder(a: RankedRow, b: RankedRow): number {
+  const rank = (row: RankedRow): number =>
+    row.stake !== null ? 0 : row.section === 'list' ? 1 : 2;
+  const byRank = rank(a) - rank(b);
+  if (byRank !== 0) return byRank;
+  return (b.stake ?? 0) - (a.stake ?? 0) || oldestFirst(a, b);
+}
+
+/** Oldest first; a list, whose age is not read, after the rows that have one. */
+function oldestFirst(a: RankedRow, b: RankedRow): number {
+  const since = (row: RankedRow): number =>
+    row.section === 'list' ? Number.MAX_SAFE_INTEGER : row.since;
+  return since(a) - since(b);
+}
+
+/** A band's rows in the order it shows them. */
+function inOrder<Row extends RankedRow>(band: AttentionBand, rows: readonly Row[]): readonly Row[] {
+  return [...rows].sort(band === 'loss' ? lossOrder : oldestFirst);
+}
+
+/** The kinds with their rows in the order they have among all of them. */
+export function rankedKinds(groups: readonly AttentionGroup[]): readonly AttentionGroup[] {
+  return groups.map(({ section, items }) => ({
+    section,
+    items: inOrder(SECTION_BAND[section], items),
+  }));
+}
+
+/** Every row in the one order both apps show, by band; a band with nothing in it is left out. */
+export function rankedAttention(
+  groups: readonly AttentionGroup[],
+  lists: readonly AttentionListRow[],
+): readonly RankedBand[] {
+  const rows: readonly RankedRow[] = [...groups.flatMap((group) => group.items), ...lists];
+  return ATTENTION_BANDS.flatMap((band) => {
+    const own = rows.filter((row) => bandOf(row) === band);
+    return own.length === 0 ? [] : [{ band, rows: inOrder(band, own) }];
+  });
+}

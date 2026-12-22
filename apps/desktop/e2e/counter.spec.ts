@@ -1295,11 +1295,12 @@ test('a store owner closes a servisan whose phone is lost (HP hilang)', async ()
   await shoot(page, { path: join(import.meta.dirname, 'artifacts', 'lost', 'lost-small.png') });
 });
 
-test('an owner answers a request on its Perlu dicek row, without opening it', async () => {
+test('an owner answers a request on its row under Persetujuan, without opening it', async () => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.getByTestId('desktop.person').click();
   await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
   await page.getByTestId('nav.attention').click();
+  await page.getByRole('tab', { name: /^Persetujuan/ }).click();
   await page.getByTestId('repair.desk.attention.requests').waitFor();
   const answers = page.locator(
     '[data-testid^="repair.desk.attention.answer."][data-testid$=".approve"]',

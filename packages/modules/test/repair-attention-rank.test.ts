@@ -1,0 +1,120 @@
+/**
+ * Perlu dicek as one list: what waits on the reader leads, oldest first; then possible losses, most
+ * rupiah first; then the rest. No record a store has is left out of it.
+ */
+import { beforeAll, describe, expect, test } from 'vitest';
+
+import { initI18n } from '@bolusi/i18n';
+
+import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
+import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
+import {
+  attentionGroups,
+  readAttention,
+  type AttentionGroup,
+  type AttentionItem,
+  type AttentionSection,
+} from '../src/repair/attention.js';
+import {
+  attentionLists,
+  rankedAttention,
+  rankedKinds,
+  type AttentionListRow,
+  type RankedRow,
+} from '../src/repair/attention-rank.js';
+import { DEMO_NOW, demoRepairRuntime } from '../src/repair/demo.js';
+import { registerRepairCatalog } from '../src/repair/i18n.js';
+
+function group(
+  section: AttentionSection,
+  rows: readonly (readonly [id: string, stake: number | null, since: number])[],
+): AttentionGroup {
+  return {
+    section,
+    items: rows.map(
+      ([id, stake, since]) => ({ section, id, stake, since }) as unknown as AttentionItem,
+    ),
+  };
+}
+const list = (id: AttentionListRow['id'], stake: number | null = null): AttentionListRow =>
+  ({ section: 'list', id, stake }) as AttentionListRow;
+const order = (groups: readonly AttentionGroup[], lists: readonly AttentionListRow[] = []) =>
+  rankedAttention(groups, lists).map(({ band, rows }) => [band, rows.map((row) => row.id)]);
+
+describe('one ranked list', () => {
+  test('a request waits ahead of any loss, however large, the longest asked first', () => {
+    expect(
+      order([
+        group('cash', [['big', 9_000_000, 1]]),
+        group('requests', [
+          ['new', null, 20],
+          ['old', null, 10],
+        ]),
+      ]),
+    ).toEqual([
+      ['waiting', ['old', 'new']],
+      ['loss', ['big']],
+    ]);
+  });
+
+  test('losses of every kind mix by rupiah, then lists, then what has no figure', () => {
+    expect(
+      order(
+        [
+          group('stock', [
+            ['no cost', null, 1],
+            ['lcd', 430_000, 5],
+          ]),
+          group('bon', [['bon', 1_200_000, 9]]),
+          group('cash', [
+            ['later', 50_000, 8],
+            ['earlier', 50_000, 3],
+          ]),
+        ],
+        [list('missing'), list('kasDifference', 500_000)],
+      ),
+    ).toEqual([
+      ['loss', ['bon', 'kasDifference', 'lcd', 'earlier', 'later', 'missing', 'no cost']],
+    ]);
+  });
+
+  test('one kind read alone keeps the order it has among all', () => {
+    const cash = group('cash', [
+      ['old', 50_000, 1],
+      ['large', 3_250_000, 9],
+    ]);
+    expect(rankedKinds([cash])[0]?.items.map((row) => row.id)).toEqual(['large', 'old']);
+  });
+
+  test('the rest comes last, oldest first, and an empty band is left out', () => {
+    expect(
+      order(
+        [group('clock', [['clock', null, 5]]), group('accessory', [['case', null, 2]])],
+        [list('uncollected')],
+      ),
+    ).toEqual([['other', ['case', 'clock', 'uncollected']]]);
+    expect(order([])).toEqual([]);
+  });
+});
+
+describe('a store’s own records', () => {
+  beforeAll(() => {
+    initI18n({ locale: 'id' });
+    registerRepairCatalog({ id: idCatalog, en: enCatalog });
+  });
+
+  test('each is ranked once, and stock counted short carries what it cost', async () => {
+    const attention = await readAttention(demoRepairRuntime('owner'), DEMO_NOW);
+    const groups = attentionGroups(attention, DEMO_NOW);
+    const lists = attentionLists(attention, 2);
+    const rows = rankedAttention(groups, lists).flatMap((band) => band.rows);
+    const name = (row: RankedRow): string => `${row.section}.${row.id}`;
+    expect(rows.map(name).sort()).toEqual(
+      [...groups.flatMap((one) => one.items), ...lists].map(name).sort(),
+    );
+    expect(lists.find((row) => row.id === 'refused')?.line.value).toBe('2');
+    const short = rows.find((row) => row.section === 'stock');
+    expect(short).toMatchObject({ stake: expect.any(Number) });
+    expect(short?.line.on).toMatch(/^Dihitung 2 dari 3 · nilai Rp/);
+  });
+});

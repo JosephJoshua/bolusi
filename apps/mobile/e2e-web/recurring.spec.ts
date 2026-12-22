@@ -6,6 +6,7 @@
 import type { Page } from '@playwright/test';
 
 import { expect, sheetUp, shoot as check, test } from './qa';
+import { readKind } from './shell';
 
 const tap = (page: Page, testID: string) => page.getByTestId(testID).first().click();
 const fill = (page: Page, testID: string, text: string) =>
@@ -21,9 +22,8 @@ test('a month of rent waits in Perlu dicek, is recorded on Kas, and a late bill 
   await page.setViewportSize({ width: 360, height: 760 });
   await page.goto('/?screen=repair&state=owner');
   await expect(page.getByTestId('attention')).toBeVisible();
-  const section = page.getByTestId('attention.recurringCosts');
-  await section.scrollIntoViewIfNeeded();
-  await expect(section).toContainText('Biaya rutin belum dicatat');
+  await readKind(page, 'recurring', 'Biaya rutin belum dicatat');
+  await expect(page.getByTestId('attention.recurringCosts')).toBeVisible();
   const rentRow = page.locator(rent).first();
   await expect(rentRow).toContainText('Sewa ruko');
   await expect(rentRow).toContainText('Rp 3.000.000');
