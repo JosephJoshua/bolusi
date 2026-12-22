@@ -7,7 +7,7 @@ import { PAY_PERMISSION } from '../pay/constants.js';
 import { PURCHASING_PERMISSION } from '../purchasing/constants.js';
 import { opensAttention } from './flows.js';
 import type { RepairKey } from './i18n.js';
-import { LESSON_READ, type Lesson, type LessonScreen, type LessonStep } from './lesson.js';
+import { inOrder, LESSON_READ, type Lesson, type LessonScreen, type LessonStep } from './lesson.js';
 import type { PracticeStart, StartTask } from './start.js';
 
 const INTAKE = 'repair.intake';
@@ -1100,10 +1100,19 @@ const MORE: readonly { readonly lesson: Lesson; readonly may: (may: May) => bool
   },
 ];
 
-/**
- * The lessons for what this person may do. The jobs of their Mulai come first; whoever answers
- * requests starts with the work only they do, as their own day does.
- */
+/** All of them, whoever each is for: what has to be recorded. */
+export const EVERY_LESSON: readonly Lesson[] = [
+  clock,
+  ...Object.values(LESSONS).flat(),
+  ...MORE.map(({ lesson }) => lesson),
+];
+
+/** A shop day, from coming in to closing the kas, and then what is done now and then. */
+const SHOP_DAY = ['open', 'repair', 'sell', 'stock', 'team', 'decide'] as const;
+/** Whoever answers requests starts with the work only they do, as their own day does. */
+const DECIDING_DAY = ['decide', 'open', 'stock', 'team', 'sell', 'repair'] as const;
+
+/** The lessons for what this person may do, in the order to go through them. */
 export function lessonsFor({ tasks, hasPermission }: PracticeStart): readonly Lesson[] {
   const parts =
     hasPermission(INVENTORY_PERMISSION.read) && hasPermission(INVENTORY_PERMISSION.useParts);
@@ -1114,5 +1123,5 @@ export function lessonsFor({ tasks, hasPermission }: PracticeStart): readonly Le
     ...tasks.flatMap((task) => LESSONS[task]).filter((lesson) => lesson !== part || parts),
   ];
   const more = MORE.filter(({ may }) => may(hasPermission)).map(({ lesson }) => lesson);
-  return opensAttention({ hasPermission }) ? [...more, ...daily] : [...daily, ...more];
+  return inOrder([...daily, ...more], opensAttention({ hasPermission }) ? DECIDING_DAY : SHOP_DAY);
 }

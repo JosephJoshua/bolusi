@@ -14,6 +14,7 @@ import {
 } from 'react';
 import {
   Animated,
+  Easing,
   Pressable,
   StyleSheet,
   useWindowDimensions,
@@ -24,8 +25,17 @@ import {
 import { Svg } from 'react-native-svg';
 
 import { LESSON_PENS } from './components/LessonArt.js';
+import {
+  FLIGHT_MS,
+  HAND_REACH,
+  handStand,
+  type HandTarget,
+  LINGER_MS,
+  nearestTurn,
+  TAP,
+} from './coach-hand.js';
 import { HAND, HandDrawing, LessonPensProvider } from './lesson-scenes.js';
-import { easeEnter, NATIVE_DRIVER, useLoop, useReducedMotion } from './motion.js';
+import { NATIVE_DRIVER, useLoop, useReducedMotion } from './motion.js';
 import { useRevealBox, useScroller } from './shell/keyboard.js';
 import { art, border, radius, size } from './tokens.js';
 
@@ -174,18 +184,19 @@ export function CoachedPressable({
 }
 
 /** How long a typed answer rests before the lesson moves on from it. */
-const TYPED_REST_MS = 1_200;
+const TYPED_REST_MS = 1_800;
 
 /** For a field: answered once the person has left it or stopped typing, not at the first letter. */
 export function useTypedAnswer(value: string, focused: boolean): boolean {
   const coached = useContext(CoachContext) !== null;
+  // What was once answered stays so while it is added to, so the hand does not go back and forth.
   const [rested, setRested] = useState(value);
   useEffect(() => {
     if (!coached) return undefined;
     const timer = setTimeout(() => setRested(value), TYPED_REST_MS);
     return () => clearTimeout(timer);
   }, [coached, value]);
-  return value !== '' && (!focused || rested === value);
+  return value !== '' && (!focused || rested !== '');
 }
 
 const RING_GAP = 5;
@@ -195,90 +206,98 @@ const RING_GAP_PLAIN = 10;
 
 /** What the hand taps, in window coordinates. */
 export interface CoachPoint {
+  /** The control it is; the hand keeps its place on it for as long as it is the same one. */
+  readonly id: string;
   readonly at: CoachRect;
   /** It is typed in, not pressed. */
   readonly field?: boolean | undefined;
+  /** Only words, with no edge of its own. */
+  readonly plain?: boolean | undefined;
 }
 
-/** Narrower than this, a hand on the end of a control would lie over its words. */
-const NARROW = 180;
-/** Narrower than this a control is only an icon, and the finger comes to it from right below. */
-const ICON_ONLY = 64;
-
-interface HandPlace {
-  readonly x: number;
-  readonly y: number;
-  readonly above: boolean;
-  readonly left: boolean;
-}
-
-/** How much of the other controls a hand standing here lies over. */
-const covers = ({ x, y }: HandPlace, beside: readonly CoachRect[]): number =>
-  beside.reduce((sum, one) => {
-    const width = Math.min(x + HAND.width, one.x + one.width) - Math.max(x, one.x);
-    const height = Math.min(y + HAND.height, one.y + one.height) - Math.max(y, one.y);
-    return sum + Math.max(0, width) * Math.max(0, height);
-  }, 0);
+const EASE = Easing.bezier(0.45, 0, 0.2, 1);
 
 /**
- * Where the hand stands for a control: beside or below its words, whole on the screen, and where it
- * lies least over the other controls.
+ * The hand's place, moving. It flies from one control to the next, follows one that shifts, and
+ * where the page takes longer to come to rest it goes out and comes in again on the new control.
  */
-export function handAt(
-  { at, field = false }: CoachPoint,
-  layer: { readonly width: number; readonly height: number },
-  plain: boolean,
-  beside: readonly CoachRect[] = [],
-): HandPlace {
-  const icon = at.width < ICON_ONLY;
-  const narrow = at.width < NARROW && !field;
-  const roomBelow = at.y + at.height + HAND.height <= layer.height;
-  const tile = narrow && at.height > size.control * 2;
-  // A narrow button low on the page is pointed at from above, clear of the tabs under it.
-  const usualAbove = !roomBelow || (narrow && !tile && !icon && at.y > layer.height / 2);
-  // A field is typed in from its start, so the finger comes in where the words will be.
-  const usualShare = field ? 0.2 : narrow && !tile ? 0.5 : 0.84;
-  const standing = (share: number, above: boolean, other: boolean): HandPlace => {
-    const tip = at.x + at.width * share;
-    // The other hand where this one would leave the screen.
-    const left = other || tip - HAND.tip.x + HAND.width > layer.width;
-    return {
-      x: tip - (left ? HAND.width - HAND.tip.x : HAND.tip.x),
-      y: above
-        ? // Bare words have no edge to press on, so the finger stops short of them.
-          at.y - HAND.height + (plain ? -4 : narrow ? 2 : 14)
-        : // A photo tile has its name under it, so the hand stays up beside the camera.
-          at.y +
-          at.height *
-            (tile
-              ? 0.3
-              : at.height <= size.control
-                ? 1.1
-                : narrow
-                  ? 0.88
-                  : at.height > 110
-                    ? 0.84
-                    : 0.66),
-      above,
-      left,
-    };
-  };
-  const usual = standing(usualShare, usualAbove, false);
-  const places = [usualAbove, !usualAbove].flatMap((above) =>
-    [usualShare, 0.5, 0.84, 0.16].flatMap((share) =>
-      [false, true].map((other) => standing(share, above, other)),
-    ),
-  );
-  return places.reduce(
-    (best, place) =>
-      place.x >= 0 &&
-      place.y >= 0 &&
-      place.y + HAND.height <= layer.height &&
-      covers(place, beside) < covers(best, beside)
-        ? place
-        : best,
-    usual,
-  );
+function useHand(
+  target: (HandTarget & { readonly id: string }) | null,
+  window: { readonly width: number; readonly height: number },
+  beside: readonly CoachRect[],
+): {
+  readonly opacity: Animated.Value;
+  readonly x: Animated.Value;
+  readonly y: Animated.Value;
+  readonly turn: Animated.Value;
+} {
+  const still = useReducedMotion();
+  const [moved] = useState(() => ({
+    opacity: new Animated.Value(0),
+    x: new Animated.Value(0),
+    y: new Animated.Value(0),
+    turn: new Animated.Value(0),
+  }));
+  // Where it stands: on which control, how, and whether it is in sight.
+  const stood = useRef<{
+    readonly id: string;
+    readonly share: number;
+    readonly turn: number;
+  } | null>(null);
+  const seen = useRef(false);
+  const place =
+    target === null
+      ? null
+      : handStand(
+          target,
+          window,
+          beside,
+          stood.current?.id === target.id ? stood.current : undefined,
+        );
+  const [x, y, facing] = [place?.tip.x, place?.tip.y, place?.turn];
+  const id = target?.id;
+  useEffect(() => {
+    const to = (value: Animated.Value, toValue: number, duration: number) =>
+      Animated.timing(value, {
+        toValue,
+        duration: still ? 0 : duration,
+        easing: EASE,
+        useNativeDriver: NATIVE_DRIVER,
+      });
+    if (id === undefined || place === null) {
+      const leaving = setTimeout(() => {
+        // Called back in on its way out, it still flies from where it is.
+        to(moved.opacity, 0, 140).start(({ finished }) => {
+          if (finished) seen.current = false;
+        });
+      }, LINGER_MS);
+      return () => clearTimeout(leaving);
+    }
+    const turn = nearestTurn(stood.current?.turn ?? place.turn, place.turn);
+    const same = stood.current?.id === id;
+    stood.current = { id, share: place.share, turn };
+    const flying = seen.current && !still;
+    if (!flying) {
+      moved.x.setValue(place.tip.x);
+      moved.y.setValue(place.tip.y);
+      moved.turn.setValue(turn);
+    }
+    seen.current = true;
+    const flight = Animated.parallel([
+      to(moved.opacity, 1, 180),
+      ...(flying
+        ? [
+            to(moved.x, place.tip.x, same ? FLIGHT_MS / 2 : FLIGHT_MS),
+            to(moved.y, place.tip.y, same ? FLIGHT_MS / 2 : FLIGHT_MS),
+            to(moved.turn, turn, same ? FLIGHT_MS / 2 : FLIGHT_MS),
+          ]
+        : []),
+    ]);
+    // Not stopped when the next one starts: that one takes over from where this has come to.
+    flight.start();
+    return undefined;
+  }, [moved, still, id, x, y, facing]);
+  return moved;
 }
 
 /**
@@ -323,34 +342,15 @@ export function CoachPointer({
         );
   const start = at === null ? 0 : Math.max(RING_EDGE, at.x - across);
   const end = at === null ? 0 : Math.min(box.width - RING_EDGE, at.x + at.width + across);
-  const still = useReducedMotion();
-  const loop = useLoop(1_300);
-  // It stays where it was while the choice is the person's, and is not drawn.
-  const last = useRef<CoachPoint>({ at: { x: 0, y: 0, width: 0, height: 0 } });
-  if (hand !== null) last.current = hand;
-  const pressed = last.current;
-  const { x, y, above, left } = handAt(
-    { ...pressed, at: inLayer(pressed.at) },
+  const { opacity, x, y, turn } = useHand(
+    hand === null ? null : { ...hand, at: inLayer(hand.at) },
     box,
-    plain,
     beside.map(inLayer),
   );
-  const place = useRef(new Animated.ValueXY({ x, y })).current;
-  useEffect(() => {
-    if (still) {
-      place.setValue({ x, y });
-      return undefined;
-    }
-    const glide = Animated.timing(place, {
-      toValue: { x, y },
-      duration: 560,
-      easing: easeEnter,
-      useNativeDriver: NATIVE_DRIVER,
-    });
-    glide.start();
-    return () => glide.stop();
-  }, [place, still, x, y]);
-  const tap = loop.interpolate({ inputRange: [0, 0.3, 0.55, 1], outputRange: [0, 1, 0, 0] });
+  const pulse = useLoop(1_300);
+  const tap = useLoop(TAP.ms);
+  const tapped = (outputRange: readonly number[], inputRange: readonly number[] = TAP.at) =>
+    tap.interpolate({ inputRange: [...inputRange], outputRange: [...outputRange] });
   return (
     <View
       ref={layer}
@@ -373,39 +373,58 @@ export function CoachPointer({
               height: at.height + 2 * gap,
               // A pill's ring is a pill.
               borderRadius: at.height === size.control ? radius.full : radius.md,
-              opacity: loop.interpolate({ inputRange: [0, 0.6, 1], outputRange: [1, 0.7, 1] }),
+              opacity: pulse.interpolate({ inputRange: [0, 0.6, 1], outputRange: [1, 0.7, 1] }),
             },
           ]}
         />
       )}
+      {/* A box with the fingertip in its middle, so every turn and press is about the tip. */}
       <Animated.View
         testID="ui.coach.hand"
         style={[
           styles.hand,
-          { transform: place.getTranslateTransform(), opacity: hand === null ? 0 : 1 },
+          {
+            opacity,
+            transform: [
+              { translateX: x },
+              { translateY: y },
+              {
+                rotate: turn.interpolate({
+                  inputRange: [-360, 360],
+                  outputRange: ['-360deg', '360deg'],
+                }),
+              },
+            ],
+          },
         ]}
       >
         <Animated.View
-          style={{
-            transform: [
-              {
-                translateY: tap.interpolate({
-                  inputRange: [0, 1],
-                  outputRange: [0, above ? 8 : -8],
-                }),
-              },
-              { scale: tap.interpolate({ inputRange: [0, 1], outputRange: [1, 0.9] }) },
-              { scaleX: left ? -1 : 1 },
-              { scaleY: above ? -1 : 1 },
-            ],
-          }}
+          style={[
+            styles.ripple,
+            {
+              opacity: tapped(TAP.ripple.opacity, TAP.ripple.at),
+              transform: [{ scale: tapped(TAP.ripple.scale, TAP.ripple.at) }],
+            },
+          ]}
+        />
+        <Animated.View
+          style={[
+            StyleSheet.absoluteFill,
+            { transform: [{ translateY: tapped(TAP.away) }, { scale: tapped(TAP.scale) }] },
+          ]}
         >
-          <Svg width={HAND.width} height={HAND.height} viewBox={`0 0 ${HAND.width} ${HAND.height}`}>
+          <Svg
+            style={styles.drawing}
+            width={HAND.width}
+            height={HAND.height}
+            viewBox={`0 0 ${HAND.width} ${HAND.height}`}
+          >
             <LessonPensProvider value={LESSON_PENS}>
               <HandDrawing />
             </LessonPensProvider>
           </Svg>
         </Animated.View>
+        <View style={styles.tip} testID="ui.coach.tip" />
       </Animated.View>
     </View>
   );
@@ -417,5 +436,22 @@ const styles = StyleSheet.create({
     borderWidth: border.coach,
     borderColor: art.ring,
   },
-  hand: { position: 'absolute', left: 0, top: 0 },
+  hand: {
+    position: 'absolute',
+    left: -HAND_REACH,
+    top: -HAND_REACH,
+    width: HAND_REACH * 2,
+    height: HAND_REACH * 2,
+  },
+  drawing: { position: 'absolute', left: HAND_REACH - HAND.tip.x, top: HAND_REACH - HAND.tip.y },
+  ripple: {
+    position: 'absolute',
+    left: HAND_REACH - TAP.rippleSize / 2,
+    top: HAND_REACH - TAP.rippleSize / 2,
+    width: TAP.rippleSize,
+    height: TAP.rippleSize,
+    borderRadius: radius.full,
+    backgroundColor: art.ring,
+  },
+  tip: { position: 'absolute', left: HAND_REACH - 1, top: HAND_REACH - 1, width: 2, height: 2 },
 });

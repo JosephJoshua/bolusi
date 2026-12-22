@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useMemo, useRef } from 'react';
 import { Animated, Easing, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Circle, G, Path, Rect, Svg } from 'react-native-svg';
 
+import { CONFETTI_MS, confettiPieces, RAYS, RAYS_MS } from '../confetti.js';
 import {
   HELPER_BOX,
   HELPER_MS,
@@ -114,69 +115,84 @@ export function LessonScene({
   );
 }
 
-const PIECES = 40;
+const PIECES = 130;
 
-/** Paper pieces falling once down the screen; none under reduced motion. */
+/** The paper of a finished lesson, thrown once; none under reduced motion. */
 export function Confetti(): React.JSX.Element | null {
   const { width, height } = useWindowDimensions();
   const still = useReducedMotion();
-  const fall = useRef(new Animated.Value(0)).current;
-  const pieces = useMemo(
-    () =>
-      Array.from({ length: PIECES }, (_, index) => ({
-        left: ((index + 0.5) / PIECES) * width,
-        // Fixed spreads rather than chance, so a screenshot is the same every time.
-        delay: ((index * 7) % PIECES) / PIECES / 2,
-        turn: `${360 + ((index * 97) % 360)}deg`,
-        fill: art.confetti[index % art.confetti.length]!,
-      })),
-    [width],
-  );
+  const play = useRef(new Animated.Value(0)).current;
+  const pieces = useMemo(() => confettiPieces(PIECES, width, height), [width, height]);
   useEffect(() => {
     if (still) return undefined;
-    const animation = Animated.timing(fall, {
+    const animation = Animated.timing(play, {
       toValue: 1,
-      duration: 3_800,
+      duration: CONFETTI_MS,
       easing: Easing.linear,
       useNativeDriver: NATIVE_DRIVER,
     });
     animation.start();
     return () => animation.stop();
-  }, [fall, still]);
+  }, [play, still]);
   if (still) return null;
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
-      {pieces.map((piece) => {
-        const range = [piece.delay, piece.delay + 0.5];
+      {pieces.map(({ at, x, y, turn, face, opacity, ...piece }, index) => {
+        const over = (outputRange: readonly number[]) =>
+          play.interpolate({ inputRange: [...at], outputRange: [...outputRange] });
         return (
           <Animated.View
-            key={piece.left}
+            key={index}
             style={{
               position: 'absolute',
-              left: piece.left,
-              top: -20,
-              width: 10,
-              height: 16,
+              left: 0,
+              top: 0,
+              width: piece.width,
+              height: piece.height,
+              borderRadius: piece.round ? piece.width / 2 : 1,
               backgroundColor: piece.fill,
+              opacity: over(opacity),
               transform: [
+                { translateX: over(x) },
+                { translateY: over(y) },
                 {
-                  translateY: fall.interpolate({
-                    inputRange: range,
-                    outputRange: [0, height + 40],
-                    extrapolate: 'clamp',
+                  rotate: play.interpolate({
+                    inputRange: [...at],
+                    outputRange: turn.map((degrees) => `${degrees}deg`),
                   }),
                 },
-                {
-                  rotate: fall.interpolate({
-                    inputRange: range,
-                    outputRange: ['0deg', piece.turn],
-                  }),
-                },
+                { scaleY: over(face) },
               ],
             }}
           />
         );
       })}
     </View>
+  );
+}
+
+/** Drawn at this size and stretched, so a phone keeps no picture larger than its screen. */
+const RAYS_SIZE = 400;
+
+/** Light turning slowly behind the praise, past the edges of the page. */
+export function LessonRays(): React.JSX.Element {
+  const loop = useLoop(RAYS_MS);
+  return (
+    <Animated.View
+      pointerEvents="none"
+      style={{
+        position: 'absolute',
+        width: RAYS_SIZE,
+        height: RAYS_SIZE,
+        transform: [
+          { scale: 4 },
+          { rotate: loop.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) },
+        ],
+      }}
+    >
+      <Svg width={RAYS_SIZE} height={RAYS_SIZE} viewBox="0 0 200 200">
+        <Path d={RAYS} fill={art.ray} />
+      </Svg>
+    </Animated.View>
   );
 }

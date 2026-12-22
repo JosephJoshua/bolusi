@@ -64,7 +64,11 @@ export function PracticeCounter({
   onLeave,
   records,
 }: PractisingProps): React.JSX.Element {
-  const { page, lessons, finished, show, back, end } = useLessonPages(start, onLeave, records);
+  const { page, lessons, finished, after, show, back, end } = useLessonPages(
+    start,
+    onLeave,
+    records,
+  );
   if (page.kind === 'store') {
     return (
       <PracticeStore
@@ -97,6 +101,8 @@ export function PracticeCounter({
         <LessonDone
           lesson={page.lesson}
           saved={page.saved}
+          next={after(page.lesson)}
+          onContinue={again}
           onNext={back}
           onAgain={() => again(page.lesson)}
         />

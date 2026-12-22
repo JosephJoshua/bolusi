@@ -1,12 +1,22 @@
 // What a guided lesson points with on the PC: a ring round the control, a hand on it, and a bubble
 // beside it that says what to do. It lies over everything, dialogs too, and only the bubble's own
 // button takes a click.
+import {
+  covered,
+  FLIGHT_MS,
+  HAND_REACH,
+  handStand,
+  LINGER_MS,
+  nearestTurn,
+  TAP,
+} from '@bolusi/ui/coach-hand';
 import { HAND } from '@bolusi/ui/lesson-scenes';
 import { art } from '@bolusi/ui/tokens';
 import { clsx } from 'clsx';
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
+import { desktopType } from '../theme.js';
 import { LessonHand } from './LessonArt.js';
 
 export interface CoachRect {
@@ -26,26 +36,18 @@ const EDGE = 12;
 /** Narrower than this, a control is one of a row. */
 const SMALL = 130;
 /** The bubble's widest, and its narrowest where only that fits beside the control. */
-const WIDEST = 320;
+const WIDEST = 360;
 const NARROWEST = 212;
 const TAIL = 14;
+/** In the bubble beside its words: its edges and padding, the helper, and a control's picture. */
+const AROUND = 88;
+const PICTURE = 48;
+const SAY_SIZE = desktopType.heading.size;
 /** An overlap too small to hide a word. */
 const SLIVER = 120;
 
 const overlaps = (a: CoachRect, b: CoachRect): boolean =>
   a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
-
-/** How much of what stands beside the control a box lies over. */
-const covered = (box: CoachRect, beside: readonly CoachRect[]): number =>
-  beside.reduce(
-    (sum, one) =>
-      overlaps(box, one)
-        ? sum +
-          (Math.min(box.x + box.width, one.x + one.width) - Math.max(box.x, one.x)) *
-            (Math.min(box.y + box.height, one.y + one.height) - Math.max(box.y, one.y))
-        : sum,
-    0,
-  );
 
 /** The first of the places in order that lies over hardly more than the clearest of them. */
 function clearest<P extends CoachRect>(
@@ -59,40 +61,6 @@ function clearest<P extends CoachRect>(
 
 const clamp = (value: number, least: number, most: number): number =>
   Math.max(least, Math.min(value, Math.max(least, most)));
-
-/**
- * Where the hand stands: its finger on the control, from below unless the window ends there, and
- * where it hides least of what stands beside.
- */
-export function handOn(
-  at: CoachRect,
-  field: boolean,
-  window: { readonly width: number; readonly height: number },
-  beside: readonly CoachRect[] = [],
-): CoachRect & { readonly above: boolean; readonly left: boolean } {
-  // A field is typed in from its start; a wide row or tile is pressed clear of its first words.
-  const usual = at.x + (field ? Math.min(at.width * 0.3, 120) : Math.min(at.width * 0.6, 420));
-  const reach = Math.min(at.height * 0.3, 18);
-  const down = at.y + at.height - reach + HAND.height <= window.height;
-  const up = at.y + reach - HAND.height >= 0;
-  const standing = (tip: number, above: boolean, other: boolean) => {
-    const left = other || tip - HAND.tip.x + HAND.width > window.width - EDGE;
-    return {
-      x: clamp(tip - (left ? HAND.width - HAND.tip.x : HAND.tip.x), 0, window.width - HAND.width),
-      y: above ? at.y + reach - HAND.height : at.y + at.height - reach,
-      width: HAND.width,
-      height: HAND.height,
-      above,
-      left,
-    };
-  };
-  const places = [...(down || !up ? [false] : []), ...(up ? [true] : [])].flatMap((above) =>
-    [usual, at.x + at.width * 0.5, at.x + at.width * 0.84, at.x + at.width * 0.16].flatMap((tip) =>
-      [false, true].map((other) => standing(tip, above, other)),
-    ),
-  );
-  return clearest(places, beside)!;
-}
 
 /**
  * Beside the control: right of it, else under, left of or over it, and never on it or the hand. A
@@ -219,22 +187,112 @@ function tailAt(
   };
 }
 
+const FADE_MS = 160;
+
+interface HandOn {
+  /** The control it is; the hand keeps its place on it for as long as it is the same one. */
+  readonly id: string;
+  readonly at: CoachRect;
+  readonly field: boolean;
+  readonly plain?: boolean | undefined;
+}
+
+/**
+ * The hand, which flies from one control to the next and follows one that shifts. Where the page
+ * takes longer to come to rest it goes out, and comes in again on the new control.
+ */
+function FlyingHand({
+  id,
+  tip,
+  turn,
+}: {
+  /** Null while there is nothing to press. */
+  readonly id: string | null;
+  readonly tip: { readonly x: number; readonly y: number };
+  readonly turn: number;
+}): React.JSX.Element {
+  const [shown, setShown] = useState(false);
+  // Once in sight it moves; coming back into sight it is simply there.
+  const [flies, setFlies] = useState(false);
+  const last = useRef<{ readonly id: string | null; readonly turn: number }>({ id: null, turn });
+  const facing = nearestTurn(last.current.turn, turn);
+  const same = last.current.id === id;
+  useEffect(() => {
+    last.current = { id: id ?? last.current.id, turn: facing };
+  }, [id, facing]);
+  useEffect(() => {
+    if (id === null) {
+      const leaving = setTimeout(() => setShown(false), LINGER_MS);
+      // Called back in on its way out, it still flies from where it is.
+      const gone = setTimeout(() => setFlies(false), LINGER_MS + FADE_MS);
+      return () => {
+        clearTimeout(leaving);
+        clearTimeout(gone);
+      };
+    }
+    setShown(true);
+    const placed = requestAnimationFrame(() => setFlies(true));
+    return () => cancelAnimationFrame(placed);
+  }, [id]);
+  const flight = flies ? (same ? FLIGHT_MS / 2 : FLIGHT_MS) : 0;
+  return (
+    <div
+      aria-hidden
+      // A box with the fingertip in its middle, so every turn and press is about the tip.
+      className="absolute motion-reduce:transition-none"
+      style={{
+        left: -HAND_REACH,
+        top: -HAND_REACH,
+        width: HAND_REACH * 2,
+        height: HAND_REACH * 2,
+        opacity: shown ? 1 : 0,
+        transform: `translate(${String(tip.x)}px, ${String(tip.y)}px) rotate(${String(facing)}deg)`,
+        transition: `transform ${String(flight)}ms cubic-bezier(0.45, 0, 0.2, 1), opacity ${String(FADE_MS)}ms ease-out`,
+      }}
+      data-testid="ui.coach.hand"
+    >
+      <span
+        className="absolute animate-coach-ripple rounded-full"
+        style={{
+          inset: HAND_REACH - TAP.rippleSize / 2,
+          backgroundColor: art.ring,
+        }}
+      />
+      <div className="absolute inset-0 animate-coach-tap">
+        <div
+          className="absolute"
+          style={{ left: HAND_REACH - HAND.tip.x, top: HAND_REACH - HAND.tip.y }}
+        >
+          <LessonHand />
+        </div>
+      </div>
+      <span
+        className="absolute left-1/2 top-1/2 size-0.5 -translate-1/2"
+        data-testid="ui.coach.tip"
+      />
+    </div>
+  );
+}
+
 export function CoachPointer({
   ring,
   plain = false,
   hand,
   say,
+  setIn,
   helper,
   picture,
   action,
 }: {
-  /** The control, in the window. */
-  readonly ring: CoachRect;
+  /** The control, in the window; null while the page under it is still moving. */
+  readonly ring: CoachRect | null;
   /** It is bare words, with no edge of its own, so the ring keeps clear of them. */
   readonly plain?: boolean | undefined;
   /** What to press; null for a choice, or for something only to be read. */
-  readonly hand: { readonly at: CoachRect; readonly field: boolean } | null;
+  readonly hand: HandOn | null;
   readonly say: string;
+  /** Sets what is said in lines for a box this wide, at this text size. */
+  readonly setIn: (say: string, width: number, fontSize: number) => string;
   /** Who says it, with their own speaker. */
   readonly helper: ReactNode;
   /** The control's own picture, where that is all it shows. */
@@ -255,27 +313,43 @@ export function CoachPointer({
   });
   const view = { width: window.innerWidth, height: window.innerHeight };
   const gap = plain ? RING_GAP_PLAIN : RING_GAP;
-  const at = {
-    x: ring.x - gap,
-    y: ring.y - gap,
-    width: ring.width + 2 * gap,
-    height: ring.height + 2 * gap,
-  };
+  const { x = 0, y = 0, width = 0, height = 0 } = ring ?? {};
+  const at = { x: x - gap, y: y - gap, width: width + 2 * gap, height: height + 2 * gap };
   // The bubble's own button stands in it, so the hand on that is no reason to move the bubble.
   const inBubble = action !== undefined;
   const beside = useMemo(
-    () => standingRound({ x: ring.x, y: ring.y, width: ring.width, height: ring.height }),
-    [ring.x, ring.y, ring.width, ring.height, say],
+    () => (width === 0 ? [] : standingRound({ x, y, width, height })),
+    [x, y, width, height, say],
   );
+  // Where it last stood: kept while it goes out, and while it is on the same control.
+  const stood = useRef<(ReturnType<typeof handStand> & { readonly id: string }) | null>(null);
   const finger =
     hand === null
       ? null
-      : inBubble
-        ? // From below even at the window's edge, as over the button it would hide the sentence.
-          handOn(hand.at, hand.field, { ...view, height: Infinity })
-        : handOn(hand.at, hand.field, view, beside);
-  const place = bubbleBeside(at, inBubble ? null : finger, size, view, hand?.field, beside);
+      : {
+          ...handStand(
+            hand,
+            // From below even at the window's edge, as over the button it would hide the sentence.
+            inBubble ? { ...view, height: Infinity } : view,
+            inBubble ? [] : beside,
+            stood.current?.id === hand.id ? stood.current : undefined,
+          ),
+          id: hand.id,
+        };
+  useEffect(() => {
+    if (finger !== null) stood.current = finger;
+  });
+  const resting = finger ?? stood.current;
+  const place = bubbleBeside(
+    at,
+    inBubble ? null : (finger?.box ?? null),
+    size,
+    view,
+    hand?.field,
+    beside,
+  );
   const room = view.width - EDGE - BUBBLE_GAP - at.x - at.width;
+  const widest = room >= NARROWEST ? Math.min(room, WIDEST) : WIDEST;
   return createPortal(
     // Said aloud as it changes, and so left reachable while a dialog hides the page behind it.
     <div
@@ -283,77 +357,68 @@ export function CoachPointer({
       className="pointer-events-none fixed inset-0 z-60"
       data-testid="ui.coach"
     >
-      <div
-        className="absolute animate-coach-ring rounded-md border-3"
-        style={{
-          left: at.x,
-          top: at.y,
-          width: at.width,
-          height: at.height,
-          borderColor: art.ring,
-        }}
-        data-testid="ui.coach.ring"
-      />
-      <div
-        ref={bubble}
-        key={say}
-        className="absolute flex w-max animate-pop-in items-center gap-3 rounded-md border-2 bg-surface p-3 shadow-2xl"
-        style={{
-          left: place.x,
-          top: place.y,
-          maxWidth: room >= NARROWEST ? Math.min(room, WIDEST) : WIDEST,
-          borderColor: art.ring,
-        }}
-        data-testid="ui.coach.bubble"
-      >
-        <span
-          aria-hidden
-          className={clsx('absolute rotate-45 bg-surface', TAIL_SIDE[place.side])}
-          style={{
-            width: TAIL,
-            height: TAIL,
-            borderColor: art.ring,
-            ...tailAt(place.side, at, { ...place, ...size }),
-          }}
-        />
-        {helper}
-        {picture}
-        <div className="flex min-w-0 flex-col items-start gap-2">
-          <p
-            className="whitespace-pre-line text-heading font-semibold text-text"
-            data-testid="ui.coach.say"
+      {ring === null ? null : (
+        <>
+          <div
+            className="absolute animate-coach-ring rounded-md border-3"
+            style={{
+              left: at.x,
+              top: at.y,
+              width: at.width,
+              height: at.height,
+              borderColor: art.ring,
+            }}
+            data-testid="ui.coach.ring"
+          />
+          <div
+            ref={bubble}
+            key={say}
+            className="absolute flex w-max animate-pop-in items-center gap-3 rounded-md border-2 bg-surface p-3 shadow-2xl"
+            style={{
+              left: place.x,
+              top: place.y,
+              maxWidth: widest,
+              borderColor: art.ring,
+            }}
+            data-testid="ui.coach.bubble"
           >
-            {say}
-          </p>
-          {action === undefined ? null : (
             <span
-              className="pointer-events-auto [-webkit-app-region:no-drag]"
-              // Pressed without taking the focus, which a dialog would take straight back.
-              onMouseDown={(event) => event.preventDefault()}
-            >
-              {action}
-            </span>
-          )}
-        </div>
-      </div>
-      {finger === null ? null : (
-        <div
-          aria-hidden
-          className="absolute left-0 top-0 transition-transform duration-500 ease-out"
-          style={{ transform: `translate(${String(finger.x)}px, ${String(finger.y)}px)` }}
-          data-testid="ui.coach.hand"
-        >
-          <div className={finger.above ? 'animate-coach-tap-down' : 'animate-coach-tap'}>
-            <div
+              aria-hidden
+              className={clsx('absolute rotate-45 bg-surface', TAIL_SIDE[place.side])}
               style={{
-                transform: `scale(${finger.left ? '-1' : '1'}, ${finger.above ? '-1' : '1'})`,
+                width: TAIL,
+                height: TAIL,
+                borderColor: art.ring,
+                ...tailAt(place.side, at, { ...place, ...size }),
               }}
-            >
-              <LessonHand />
+            />
+            {helper}
+            {picture}
+            <div className="flex min-w-0 flex-col items-start gap-2">
+              <p
+                className="whitespace-pre-line text-heading font-semibold text-text"
+                data-testid="ui.coach.say"
+              >
+                {setIn(say, widest - AROUND - (picture === undefined ? 0 : PICTURE), SAY_SIZE)}
+              </p>
+              {action === undefined ? null : (
+                <span
+                  className="pointer-events-auto [-webkit-app-region:no-drag]"
+                  // Pressed without taking the focus, which a dialog would take straight back.
+                  onMouseDown={(event) => event.preventDefault()}
+                >
+                  {action}
+                </span>
+              )}
             </div>
           </div>
-        </div>
+        </>
       )}
+      <FlyingHand
+        id={finger?.id ?? null}
+        tip={resting?.tip ?? { x: 0, y: 0 }}
+        turn={resting?.turn ?? 0}
+      />
     </div>,
     document.body,
   );

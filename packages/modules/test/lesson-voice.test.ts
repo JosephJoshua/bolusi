@@ -8,7 +8,7 @@ import catalog from '../src/repair/i18n/id.json' with { type: 'json' };
 import type { RepairKey } from '../src/repair/i18n.js';
 import { createLessonSpeaker } from '../src/repair/lesson-speaker.js';
 import { linesOf, recordingOf } from '../src/repair/lesson-voice.js';
-import { lessonsFor } from '../src/repair/lessons.js';
+import { EVERY_LESSON } from '../src/repair/lessons.js';
 import { createSilentVoiceDeck } from '../src/screen-kit/staff-chat.js';
 
 const words = (key: RepairKey): string =>
@@ -17,10 +17,9 @@ const words = (key: RepairKey): string =>
     .slice(1)
     .reduce<unknown>((at, part) => (at as Record<string, unknown>)[part], catalog) as string;
 
-const sentences = lessonsFor({
-  tasks: ['receive', 'handover', 'sell', 'closeKas', 'work'],
-  hasPermission: () => true,
-}).flatMap((lesson) => linesOf(lesson).map((line) => line.map(words).join(' ')));
+const sentences = EVERY_LESSON.flatMap((lesson) =>
+  linesOf(lesson).map((line) => line.map(words).join(' ')),
+);
 
 test('every sentence of a lesson has its recording, and no recording is left over', () => {
   // Another sentence is another recording: scripts/voice/record.py makes it.

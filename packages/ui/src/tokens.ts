@@ -177,7 +177,16 @@ export const art = Object.freeze({
   /** A repair mat, a banknote. */
   leaf: '#4D9A6A',
   screen: '#60A5FA',
-  confetti: Object.freeze(['#FBBF24', '#93C5FD', '#FB7185', '#4ADE80'] as const),
+  confetti: Object.freeze([
+    '#FBBF24',
+    '#93C5FD',
+    '#FB7185',
+    '#4ADE80',
+    '#FDE68A',
+    '#C4B5FD',
+  ] as const),
+  /** Light on the blue behind a finished lesson. */
+  ray: 'rgba(255, 255, 255, 0.1)',
 } as const);
 
 /**
