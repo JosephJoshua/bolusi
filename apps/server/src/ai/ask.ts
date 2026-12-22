@@ -3,6 +3,7 @@
 // then it words the answer from what came back. It never sees SQL, a customer's name, or what the
 // person may not read, and it changes nothing in the business: work it is asked for is filled in for
 // the person, and only what it remembers for them is kept.
+import { priceModelsText } from '@bolusi/modules/repair';
 import {
   AI_DRAFT_MAX_REPLACED,
   AI_FOLLOW_UPS_MAX,
@@ -11,6 +12,7 @@ import {
   storeDayOf,
   type AiDraft,
   type NewServisanDraft,
+  type RepairPricesDraft,
   type ReminderDraft,
   type AskLook,
   type AskStep,
@@ -70,6 +72,8 @@ const DRAFT_ANSWER: Readonly<Record<AiDraft['kind'], string>> = {
   'money.cost': 'Sudah saya siapkan. Periksa dahulu isinya.',
   'purchasing.order': 'Sudah saya siapkan. Periksa dahulu jumlahnya.',
   'repair.intake': 'Sudah saya siapkan. Periksa, lalu tambahkan foto HP.',
+  'repair.prices': 'Begini perubahan harganya. Simpan jika sudah benar.',
+  'sales.prices': 'Begini perubahan harganya. Simpan jika sudah benar.',
   'repair.message': 'Sudah saya tulis. Periksa dahulu pesannya.',
   'assistant.reminder': 'Begini pengingatnya. Aktifkan jika sudah benar.',
 };
@@ -80,6 +84,8 @@ const ATTENDED_TOOLS: ReadonlySet<string> = new Set([
   'draft_order',
   'draft_message',
   'draft_intake',
+  'draft_repair_prices',
+  'draft_goods_prices',
   'draft_reminder',
   'my_reminders',
   'ask_back',
@@ -286,7 +292,7 @@ ${list(person.stores)}
 ${rememberedText(person)}
 
 Their own device is at ${person.stores.find((one) => one.id === person.storeId)?.name ?? 'another store'}; work you fill in is for that store.
-${person.costCategories === null ? '' : `\nCOST CATEGORIES\n${list(person.costCategories)}\n`}${person.suppliers === null ? '' : `\nSUPPLIERS\n${list(person.suppliers)}\n`}${person.repairs === null ? '' : `\nREPAIRS THIS STORE OFFERS (for draft_intake)\n${repairsText(person.repairs)}\n`}`;
+${person.costCategories === null ? '' : `\nCOST CATEGORIES\n${list(person.costCategories)}\n`}${person.suppliers === null ? '' : `\nSUPPLIERS\n${list(person.suppliers)}\n`}${person.repairs === null ? '' : `\nREPAIRS THIS STORE OFFERS (for draft_intake and draft_repair_prices)\n${repairsText(person.repairs)}\n`}`;
 }
 
 /** Earlier turns as the model reads them: the last ones with what was looked up. */
@@ -486,6 +492,14 @@ function likeness(a: StoreDraft, b: StoreDraft): number {
     const told = (one: NewServisanDraft): string => `${one.customerName} ${one.brand} ${one.model}`;
     return wordsShared(told(a), told(b));
   }
+  if (a.kind === 'repair.prices' && b.kind === 'repair.prices') {
+    const told = (one: RepairPricesDraft): string =>
+      one.rows.map((row) => `${row.name} ${priceModelsText(row.models)}`).join(' ');
+    return wordsShared(told(a), told(b));
+  }
+  if (a.kind === 'sales.prices' && b.kind === 'sales.prices') {
+    return a.rows.filter((row) => b.rows.some((other) => other.itemId === row.itemId)).length;
+  }
   return a.kind === 'purchasing.order' && b.kind === 'purchasing.order'
     ? a.lines.filter((line) => b.lines.some((other) => other.itemId === line.itemId)).length
     : 0;
@@ -532,8 +546,10 @@ function doubtAbout(filled: ToolOutcome, { question, history }: Asking): string 
   }
   const readings = filled.readings ?? [];
   if (readings.length > 1 && !justAsked(history)) {
-    return `That part may be any of these: ${readings.join('; ')}. Ask back which one.`;
+    return `That may be any of these: ${readings.join('; ')}. Ask back which one.`;
   }
+  // A price is set, not added: the same change filled in twice still saves it once.
+  if (draft.kind === 'repair.prices' || draft.kind === 'sales.prices') return null;
   if (filled.insteadOf === undefined && openDrafts(history, draft.kind).length > 0) {
     const another = ANOTHER.test(question);
     const asksAnew = another || (ASKS_FOR_WORK.test(question) && !CHANGE.test(question));

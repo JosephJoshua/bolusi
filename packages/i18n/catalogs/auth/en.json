@@ -766,6 +766,22 @@
     "unlimited": "spent · no limit of its own"
   },
   "assistant": {
+    "prices": {
+      "title": "{name} · not saved yet",
+      "count": "{count} prices",
+      "everyStore": "Every store",
+      "new": "New price {after}",
+      "fromTo": "From {before} to {after}",
+      "showAll": "Show all ({count})",
+      "apart": "The own prices of {stores} stay as they are.",
+      "belowCost": "Below cost",
+      "save": "Save prices",
+      "saved": "Prices saved",
+      "corrected": "Replaced by the prices below",
+      "elsewhere": "Prepared for {store}. Save it on that store’s device.",
+      "moved": "A price changed since this was prepared. Ask for the new prices again.",
+      "unreadable": "It cannot be read on this device yet. Open this conversation again."
+    },
     "title": "Ask AI",
     "field": "Question",
     "placeholder": "Type your question",

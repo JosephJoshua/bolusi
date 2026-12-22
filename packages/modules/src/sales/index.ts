@@ -14,7 +14,7 @@ export { priceCategoriesBasisOf } from './queries.js';
 export { claimArrivedLate, returnArrivedLate } from './arrived-late.js';
 export { opensSale, opensSalesRecords } from './sale-access.js';
 export { cartsLeft, parseSalesDraft, type SalesDraft } from './cart-draft.js';
-export { loadPrices, ownPrice, rulePercent, sellPrice } from './pricing.js';
+export { loadPrices, ownPrice, priceKey, rulePercent, sellPrice } from './pricing.js';
 export { SALES_MODULE_ID } from './constants.js';
 export { registerSalesCatalog } from './i18n.js';
 export {

@@ -766,6 +766,22 @@
     "unlimited": "terpakai · tanpa batas sendiri"
   },
   "assistant": {
+    "prices": {
+      "title": "{name} · belum disimpan",
+      "count": "{count} harga",
+      "everyStore": "Semua toko",
+      "new": "Harga baru {after}",
+      "fromTo": "Dari {before} menjadi {after}",
+      "showAll": "Lihat semua ({count})",
+      "apart": "Harga sendiri di {stores} tidak berubah.",
+      "belowCost": "Di bawah modal",
+      "save": "Simpan harga",
+      "saved": "Harga tersimpan",
+      "corrected": "Sudah diganti harga di bawah",
+      "elsewhere": "Disiapkan untuk {store}. Simpan di perangkat toko itu.",
+      "moved": "Harga sudah berubah sejak ini disiapkan. Minta lagi harga yang baru.",
+      "unreadable": "Belum dapat dibaca di perangkat ini. Buka lagi percakapan ini."
+    },
     "title": "Tanya AI",
     "field": "Pertanyaan",
     "placeholder": "Tulis pertanyaan",

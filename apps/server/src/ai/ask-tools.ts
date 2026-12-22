@@ -40,6 +40,7 @@ import { draftedCost } from './cost-draft.js';
 import { draftedIntake } from './intake-draft.js';
 import { draftedMessage } from './message-draft.js';
 import { keeps, type Memory } from './memories.js';
+import { draftedGoodsPrices, draftedRepairPrices } from './price-draft.js';
 import { draftedOrder } from './order-draft.js';
 import type { AiTool, AiToolCall } from './providers.js';
 import {
@@ -81,6 +82,25 @@ const changeable = (person: AskPerson): Memory[] =>
 
 /** What the model reads when its question back was put to the person. */
 export const ASKED = 'asked';
+
+/** How a price moves; the server works out what it becomes. */
+const PRICE_STEP = {
+  how: z.enum(['set', 'raise', 'lower']).describe('set = the new price itself'),
+  amountRp: z
+    .number()
+    .int()
+    .optional()
+    .describe('the new price, or by how much it moves; "450rb" = 450000'),
+  percent: z
+    .number()
+    .int()
+    .optional()
+    .describe('by how many percent it moves, instead of amountRp'),
+};
+const THIS_STORE_ONLY = z
+  .boolean()
+  .optional()
+  .describe('true only when they say the price is for this store alone');
 
 const CORRECTS = z
   .boolean()
@@ -652,6 +672,81 @@ export const ASK_TOOLS = {
     },
   }),
 
+  draft_repair_prices: tool({
+    description:
+      'Fill in new prices of the servisan price list (Daftar harga) for the person to check and save, when they ask to change or add one ("ganti layar A14 original jadi 500rb", "naikkan semua harga baterai 10%"). A follow-up passes the whole change again.',
+    args: z.object({
+      changes: z
+        .array(
+          z.object({
+            repairId: z
+              .string()
+              .optional()
+              .describe('the id of the repair; leave out only when they mean every repair'),
+            gradeId: z.string().optional().describe('the id of its part grade, if they said one'),
+            phones: z
+              .array(
+                z.object({
+                  brand: z.string().max(100).describe('the maker ("A14" = Samsung)'),
+                  model: z.string().max(100).describe('as it is sold, such as "Galaxy A14"'),
+                }),
+              )
+              .max(20)
+              .optional()
+              .describe('leave out only when they mean every phone'),
+            ...PRICE_STEP,
+          }),
+        )
+        .min(1)
+        .max(20),
+      thisStoreOnly: THIS_STORE_ONLY,
+      corrects: CORRECTS,
+    }),
+    look: () => ({ kind: 'draft' }),
+    async run(args, { db, person }) {
+      const draft = await draftedRepairPrices(
+        db,
+        args.changes,
+        args.thisStoreOnly === true,
+        person,
+        person.repairs ?? [],
+      );
+      return { result: { filledIn: draft }, draft, corrects: args.corrects };
+    },
+  }),
+
+  draft_goods_prices: tool({
+    description:
+      'Fill in new selling prices of goods or parts (Barang) for the person to check and save ("casing A14 jadi 60rb", "naikkan harga semua charger 5 ribu"). A follow-up passes the whole change again.',
+    args: z.object({
+      changes: z
+        .array(
+          z.object({
+            item: z.string().max(200).describe('the item in their words'),
+            every: z
+              .boolean()
+              .optional()
+              .describe('true when they mean every item these words fit'),
+            category: z
+              .string()
+              .max(200)
+              .optional()
+              .describe('the price category they said, such as "Reseller"; leave out for Umum'),
+            ...PRICE_STEP,
+          }),
+        )
+        .min(1)
+        .max(20),
+      thisStoreOnly: THIS_STORE_ONLY,
+      corrects: CORRECTS,
+    }),
+    look: () => ({ kind: 'draft' }),
+    async run(args, { db, person }) {
+      const draft = await draftedGoodsPrices(db, args.changes, args.thisStoreOnly === true, person);
+      return { result: { filledIn: draft }, draft, corrects: args.corrects };
+    },
+  }),
+
   draft_intake: tool({
     description:
       'Fill in a new servisan, when they tell you a customer brings a phone to repair ("Yohana, A14 layar retak, ganti layar original 450rb") or ask to take one in. Fill in only what they said or their photo shows; leave out the rest, never ask for it. A follow-up passes the whole servisan again with the change.',
@@ -696,7 +791,7 @@ export const ASK_TOOLS = {
     }),
     look: () => ({ kind: 'draft' }),
     run(args, { person, names }) {
-      if (person.repairs === null) {
+      if (!person.takesIn || person.repairs === null) {
         throw new ToolRefusal('This person is not allowed to take a phone in.');
       }
       const draft = draftedIntake(

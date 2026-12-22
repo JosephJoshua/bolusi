@@ -41,7 +41,12 @@ export interface AskPerson {
   readonly costCategories: readonly { readonly id: string; readonly name: string }[] | null;
   /** The suppliers, or null when they may not order parts in this store. */
   readonly suppliers: readonly { readonly id: string; readonly name: string }[] | null;
-  /** The repairs this store offers, or null when they may not take a phone in there. */
+  /** Whether they may take a phone in at this store. */
+  readonly takesIn: boolean;
+  /** Whether they may change the prices of servisan, or of goods: the business's or this store's. */
+  readonly pricesRepairs: boolean;
+  readonly pricesGoods: boolean;
+  /** The repairs this store offers, or null when they neither take a phone in nor price one. */
   readonly repairs: readonly OfferedRepair[] | null;
   /** Whether they may message this store's servisan customers. */
   readonly messagesCustomers: boolean;
