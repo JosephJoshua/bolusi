@@ -1,42 +1,36 @@
-// Approval requests in the browser harness: an in-memory stand-in for the approvals module over a
-// demo runtime's own commands, so the gallery and the PC demo can ask, approve, reject and
-// withdraw. Approving runs the demo command as whoever is acting, as the real module does.
+// Approval requests in the made-up store (the previews and Latihan), over the real kinds: who may
+// ask and who decides, what is asked, and what approving runs are the module's own. The made-up
+// store says only what a request comes to there (repair/demo-approval-kinds.ts). Judged in the order
+// commands.ts and rules.ts judge it; `test/demo-approvals-twin.test.ts` holds it to the real module.
 import { DomainError } from '@bolusi/core';
 
-import { APPROVAL_REFUSALS } from './rules.js';
-import type { ApprovalRow } from './queries.js';
+import { judgeCommand, judgeInput, type DemoCommands } from '../shared/demo-judge.js';
 import type { ApprovalStatus } from './constants.js';
-import type { ApprovalSubject } from './kinds.js';
+import { decisionLimit, decisionPermissions } from './deciders.js';
+import type { ApprovalKind, ApprovalKinds, ApprovalSubject } from './kinds.js';
+import type { ApprovalRow } from './queries.js';
+import { APPROVAL_REFUSALS, requireWaiting, requireWithdrawable } from './rules.js';
+
+const { refuse } = APPROVAL_REFUSALS;
 
 type Input = Readonly<Record<string, unknown>>;
 
-/** What the demo knows of a kind: who decides it, what it costs and how it is applied. */
-export interface DemoApprovalKind {
-  readonly permission: string;
-  readonly commandPermission: string;
-  /** The limit an approver is held to, when not `permission`'s own. */
-  readonly limitPermission?: string;
-  readonly amount: (input: Input) => number;
-  readonly targetId: (input: Input) => string;
-  /** The target's kind when not a servisan, and its name when it is a person. */
-  readonly targetType?: string;
-  readonly targetName?: (input: Input) => string | null;
-  /** What it is about by name, as the real kind's `subject`. */
+/** What a kind's request comes to in the made-up store, as the real kind's readers of it. */
+export interface DemoDecision {
+  readonly amount: (input: Input) => number | null;
+  readonly basis: (input: Input) => string | null;
+  readonly counted?: (input: Input) => number | null;
+  readonly open?: (input: Input) => boolean | null;
   readonly subject?: (input: Input) => ApprovalSubject | null;
-  readonly apply: (input: Input) => unknown;
-  /**
-   * What the request depends on, as the real kind's `basis`: once it moves (the servisan cancelled,
-   * lost or repriced), a waiting request closes and approving it is refused as changed.
-   */
-  readonly basis?: (input: Input) => string | null;
-  /** Approving decides nothing yet: the asker uses the approval later, and may take it back. */
-  readonly permit?: true;
+  /** The made-up store's own command, which approving runs; absent for a permit. */
+  readonly apply?: (input: Input) => unknown;
 }
 
 export interface DemoActor {
   readonly userId: string;
   readonly name: string;
   readonly can: (permissionId: string) => boolean;
+  readonly limitOf: (permissionId: string) => number | null;
 }
 
 interface DemoRequest {
@@ -44,11 +38,11 @@ interface DemoRequest {
   readonly kind: string;
   readonly input: Input;
   readonly amount: number;
+  readonly basis: string;
   readonly reason: string;
   readonly requestedBy: string;
   readonly requestedByName: string;
   readonly requestedAt: number;
-  readonly basis: string | null;
   status: ApprovalStatus;
   decidedBy: string | null;
   decidedByName: string | null;
@@ -67,32 +61,64 @@ export interface DemoApprovalSeed {
 }
 
 export function demoApprovals(options: {
-  readonly kinds: Readonly<Record<string, DemoApprovalKind>>;
+  readonly kinds: ApprovalKinds;
+  readonly decisions: Readonly<Record<string, DemoDecision>>;
   readonly actor: () => DemoActor;
+  readonly nameOf: (userId: string) => string | null;
+  /** How the real decision's command reads the made-up store when it is judged. */
+  readonly commands: () => DemoCommands;
   readonly now: () => number;
   readonly notify: () => void;
   readonly seed?: readonly DemoApprovalSeed[];
 }) {
-  const { kinds, actor, now, notify } = options;
+  const { kinds, decisions, actor, nameOf, commands, now, notify } = options;
+  for (const id of Object.keys(kinds)) {
+    if (decisions[id] === undefined) throw new Error(`the made-up store cannot decide ${id}`);
+  }
   let ids = 0;
   const requests: DemoRequest[] = [];
-  const kindOf = (id: string): DemoApprovalKind => {
+
+  const kindOf = (id: string): ApprovalKind => {
     const kind = kinds[id];
-    if (kind === undefined) throw APPROVAL_REFUSALS.refuse('unknownKind');
+    if (kind === undefined) throw new DomainError('VALIDATION_FAILED', { field: 'kind' });
     return kind;
   };
-  const add = (seed: DemoApprovalSeed): DemoRequest => {
+  const decisionOf = (kind: ApprovalKind): DemoDecision => decisions[kind.id]!;
+  const inputOf = (kind: ApprovalKind, input: unknown): Input => {
+    try {
+      return judgeInput({ input: kind.input }, input) as Input;
+    } catch {
+      throw new DomainError('VALIDATION_FAILED', { field: 'input' });
+    }
+  };
+  const targetOf = (kind: ApprovalKind, input: Input) => kind.target(input as never);
+  /** What a request for `input` is asked against now; null when its record is gone. */
+  const asked = (kind: ApprovalKind, input: Input) => {
+    const { basis: basisOf, amount: amountOf } = decisionOf(kind);
+    const basis = basisOf(input);
+    const amount = amountOf(input);
+    return basis === null || amount === null ? null : { basis, amount };
+  };
+  const countedOf = (kind: ApprovalKind, input: Input, amount: number): number => {
+    const { counted } = decisionOf(kind);
+    return counted === undefined ? amount : (counted(input) ?? 0);
+  };
+
+  const add = (
+    seed: DemoApprovalSeed,
+    { basis, amount }: { readonly basis: string; readonly amount: number },
+  ): DemoRequest => {
     ids += 1;
     const request: DemoRequest = {
       id: `ap-${String(ids)}`,
       kind: seed.kind,
       input: seed.input,
-      amount: kindOf(seed.kind).amount(seed.input),
+      amount,
+      basis,
       reason: seed.reason,
       requestedBy: seed.by.userId,
       requestedByName: seed.by.name,
       requestedAt: seed.at,
-      basis: kindOf(seed.kind).basis?.(seed.input) ?? null,
       status: seed.approvedBy === undefined ? 'waiting' : 'approved',
       decidedBy: seed.approvedBy?.userId ?? null,
       decidedByName: seed.approvedBy?.name ?? null,
@@ -102,32 +128,49 @@ export function demoApprovals(options: {
     requests.unshift(request);
     return request;
   };
-  for (const seed of options.seed ?? []) add(seed);
+  for (const seed of options.seed ?? []) {
+    const kind = kindOf(seed.kind);
+    const input = inputOf(kind, seed.input);
+    const against = asked(kind, input);
+    if (against === null) throw new Error(`nothing to ask with ${seed.kind}`);
+    add({ ...seed, input }, against);
+  }
 
-  /** Whether what the request was asked against still stands. */
+  /** As `requestStands`: a permit keeps while what it allows is enough. */
   const stands = (request: DemoRequest): boolean => {
-    const basis = kindOf(request.kind).basis;
-    return basis === undefined || basis(request.input) === request.basis;
+    const kind = kindOf(request.kind);
+    const against = asked(kind, request.input);
+    if (against === null || against.basis !== request.basis) return false;
+    return kind.handler === undefined
+      ? against.amount <= request.amount
+      : against.amount === request.amount;
   };
+  const statusOf = (request: DemoRequest): ApprovalRow['status'] =>
+    request.status === 'waiting' && !stands(request) ? 'closed' : request.status;
+  const openPermit = (request: DemoRequest): boolean =>
+    request.status === 'approved' && kindOf(request.kind).handler === undefined && stands(request);
+
   const rowOf = (request: DemoRequest): ApprovalRow => {
     const me = actor();
     const kind = kindOf(request.kind);
-    const mine = request.requestedBy === me.userId;
-    // Closed exactly when approving would be refused as changed, as the real module reads it.
-    const status = request.status === 'waiting' && !stands(request) ? 'closed' : request.status;
+    const { input, amount, reason, requestedBy, requestedByName, requestedAt } = request;
+    const target = targetOf(kind, input);
+    const mine = requestedBy === me.userId;
+    const status = statusOf(request);
+    const canDecide = status === 'waiting' && !mine && decisionPermissions(kind).every(me.can);
     return {
       id: request.id,
       kind: request.kind,
-      targetType: kind.targetType ?? 'repair_ticket',
-      targetId: kind.targetId(request.input),
-      targetName: kind.targetName?.(request.input) ?? null,
-      subject: kind.subject?.(request.input) ?? null,
-      input: request.input,
-      amount: request.amount,
-      reason: request.reason,
-      requestedBy: request.requestedBy,
-      requestedByName: request.requestedByName,
-      requestedAt: request.requestedAt,
+      targetType: target.entityType,
+      targetId: target.entityId,
+      targetName: nameOf(target.entityId),
+      subject: decisionOf(kind).subject?.(input) ?? null,
+      input,
+      amount,
+      reason,
+      requestedBy,
+      requestedByName,
+      requestedAt,
       status,
       decidedBy: request.decidedBy,
       decidedByName: request.decidedByName,
@@ -135,32 +178,127 @@ export function demoApprovals(options: {
       note: request.note,
       mine,
       aiDrafted: false,
-      openPermit: request.status === 'approved' && kind.permit === true && stands(request),
-      canDecide:
-        status === 'waiting' && !mine && me.can(kind.permission) && me.can(kind.commandPermission),
-      counted: request.amount,
-      limitedBy: kind.limitPermission ?? kind.permission,
+      openPermit: openPermit(request),
+      canDecide,
+      counted: canDecide ? countedOf(kind, input, amount) : amount,
+      limitedBy: decisionLimit(kind),
     };
   };
-  const find = (id: string, open: 'waiting' | 'withdrawable' = 'waiting'): DemoRequest => {
-    const request = requests.find((candidate) => candidate.id === id);
-    if (request === undefined) throw APPROVAL_REFUSALS.refuse('requestNotFound');
-    const taken = open === 'withdrawable' && rowOf(request).openPermit;
-    if (request.status !== 'waiting' && !taken) throw APPROVAL_REFUSALS.refuse('alreadyAnswered');
-    if (request.status === 'waiting' && !stands(request)) throw APPROVAL_REFUSALS.refuse('changed');
+  const find = (input: Input): DemoRequest => {
+    const request = requests.find((candidate) => candidate.id === input['requestId']);
+    if (request === undefined) throw new DomainError('ENTITY_NOT_FOUND');
     return request;
   };
-  const answer = (request: DemoRequest, status: ApprovalStatus, note: unknown): void => {
-    const me = actor();
+  const waiting = (input: Input): DemoRequest => {
+    const request = find(input);
+    requireWaiting(statusOf(request));
+    return request;
+  };
+  const answer = (
+    request: DemoRequest,
+    status: ApprovalStatus,
+    by: DemoActor,
+    note: unknown = null,
+  ): { readonly requestId: string } => {
     request.status = status;
-    request.decidedBy = me.userId;
-    request.decidedByName = me.name;
+    request.decidedBy = by.userId;
+    request.decidedByName = by.name;
     request.decidedAt = now();
     request.note = typeof note === 'string' && note.trim() !== '' ? note.trim() : null;
     notify();
+    return { requestId: request.id };
+  };
+  /** What the decision's own command refuses, as it is judged when asked and when approved. */
+  const judgeDecision = async (kind: ApprovalKind, input: Input): Promise<void> => {
+    const { handler } = kind;
+    if (handler !== undefined) await judgeCommand(handler as never, input, commands());
+  };
+  const requireDecider = (me: DemoActor, request: DemoRequest): void => {
+    if (me.userId === request.requestedBy)
+      throw refuse('ownRequest', { code: 'PERMISSION_DENIED' });
+    if (!me.can(kindOf(request.kind).permission)) {
+      throw refuse('cannotDecide', { code: 'PERMISSION_DENIED' });
+    }
   };
 
-  const page = <T>(rows: readonly T[]) => Promise.resolve({ rows, nextCursor: null });
+  const run: Readonly<Record<string, (input: Input, me: DemoActor) => Promise<unknown>>> = {
+    requestApproval: async (given, me) => {
+      const kind = kindOf(String(given['kind']));
+      const input = inputOf(kind, given['input']);
+      const against = asked(kind, input);
+      if (against === null) throw new DomainError('ENTITY_NOT_FOUND');
+      await judgeDecision(kind, input);
+      if (!kind.fits(input as never)) throw refuse('notNeeded', { code: 'VALIDATION_FAILED' });
+      if (!me.can(kind.askPermission) && !me.can(kind.permission)) {
+        throw refuse('cannotAsk', { code: 'PERMISSION_DENIED' });
+      }
+      if (decisionOf(kind).open?.(input) === false) {
+        throw refuse('targetNotFound', { code: 'ENTITY_NOT_FOUND' });
+      }
+      const target = targetOf(kind, input).entityId;
+      const twice = requests.some(
+        (other) =>
+          other.status === 'waiting' &&
+          other.kind === kind.id &&
+          stands(other) &&
+          targetOf(kind, other.input).entityId === target,
+      );
+      if (twice) throw refuse('alreadyAsked');
+      const reason = String(given['reason']);
+      const request = add({ kind: kind.id, input, reason, by: me, at: now() }, against);
+      notify();
+      return { requestId: request.id };
+    },
+    approveRequest: async (given, me) => {
+      const request = waiting(given);
+      const kind = kindOf(request.kind);
+      if (!me.can(kind.commandPermission)) throw new DomainError('PERMISSION_DENIED');
+      await judgeDecision(kind, request.input);
+      requireDecider(me, request);
+      const limit = me.limitOf(decisionLimit(kind));
+      if (limit !== null && countedOf(kind, request.input, request.amount) > limit) {
+        throw refuse('overLimit', { code: 'PERMISSION_DENIED' });
+      }
+      // The decision's own rules may still refuse it: then the request goes on waiting.
+      await decisionOf(kind).apply?.(request.input);
+      return answer(request, 'approved', me, given['note']);
+    },
+    rejectRequest: async (given, me) => {
+      const request = waiting(given);
+      requireDecider(me, request);
+      return answer(request, 'rejected', me, given['note']);
+    },
+    withdrawRequest: async (given, me) => {
+      const request = find(given);
+      const permit = kindOf(request.kind).handler === undefined;
+      requireWithdrawable({ status: statusOf(request), permit }, openPermit(request));
+      if (request.requestedBy !== me.userId)
+        throw refuse('notYours', { code: 'PERMISSION_DENIED' });
+      return answer(request, 'withdrawn', me);
+    },
+  };
+
+  /** Newest first; asked at one moment, the last one asked. */
+  const listed = (input: Input): readonly ApprovalRow[] => {
+    const rows = [...requests].sort((a, b) => b.requestedAt - a.requestedAt).map(rowOf);
+    if (input['mine'] === true) return rows.filter((row) => row.mine);
+    const targetId = input['targetId'];
+    return typeof targetId === 'string'
+      ? rows.filter((row) => row.targetId === targetId)
+      : rows.filter((row) => row.status === 'waiting' && (row.mine || row.canDecide));
+  };
+  const queries: Readonly<Record<string, (input: Input) => readonly unknown[]>> = {
+    approvalRequests: listed,
+    approvalRequest: (input) => [rowOf(find(input))],
+    approvalBasis: (given) => {
+      const kind = kindOf(String(given['kind']));
+      const input = inputOf(kind, given['input']);
+      const against = asked(kind, input);
+      return [
+        against === null ? null : { ...against, counted: countedOf(kind, input, against.amount) },
+      ];
+    },
+  };
 
   return {
     /** What the acting person was approved under this record's id, as the rules read a permit. */
@@ -171,82 +309,13 @@ export function demoApprovals(options: {
             request.kind === kind &&
             request.status === 'approved' &&
             request.requestedBy === actor().userId &&
-            kindOf(kind).targetId(request.input) === targetId,
+            targetOf(kindOf(kind), request.input).entityId === targetId,
         )
         .map((request) => request.input),
-    query(name: string, input: Input): Promise<unknown> {
-      if (name === 'approvalRequests') {
-        const targetId = input['targetId'];
-        const rows = requests.map(rowOf);
-        return page(
-          input['mine'] === true
-            ? rows.filter((row) => row.mine)
-            : typeof targetId === 'string'
-              ? rows.filter((row) => row.targetId === targetId)
-              : rows.filter((row) => row.status === 'waiting' && (row.mine || row.canDecide)),
-        );
-      }
-      if (name === 'approvalRequest') return page([rowOf(find(String(input['requestId'])))]);
-      if (name === 'approvalBasis') {
-        const asked = (input['input'] ?? {}) as Input;
-        const amount = kindOf(String(input['kind'])).amount(asked);
-        return page([{ basis: 'demo', amount, counted: amount }]);
-      }
-      return Promise.reject(new DomainError('VALIDATION_FAILED', { query: name }));
-    },
-    run(name: string, input: Input): Promise<unknown> {
-      try {
-        const me = actor();
-        switch (name) {
-          case 'requestApproval': {
-            const kind = String(input['kind']);
-            const asked = input['input'] as Input;
-            const target = kindOf(kind).targetId(asked);
-            if (
-              requests.some(
-                (r) =>
-                  r.status === 'waiting' &&
-                  stands(r) &&
-                  r.kind === kind &&
-                  kindOf(kind).targetId(r.input) === target,
-              )
-            ) {
-              throw APPROVAL_REFUSALS.refuse('alreadyAsked');
-            }
-            const request = add({
-              kind,
-              input: asked,
-              reason: String(input['reason']),
-              by: me,
-              at: now(),
-            });
-            notify();
-            return Promise.resolve({ requestId: request.id });
-          }
-          case 'approveRequest': {
-            const request = find(String(input['requestId']));
-            if (request.requestedBy === me.userId) throw APPROVAL_REFUSALS.refuse('ownRequest');
-            kindOf(request.kind).apply(request.input);
-            answer(request, 'approved', input['note']);
-            return Promise.resolve({ requestId: request.id });
-          }
-          case 'rejectRequest': {
-            const request = find(String(input['requestId']));
-            if (request.requestedBy === me.userId) throw APPROVAL_REFUSALS.refuse('ownRequest');
-            answer(request, 'rejected', input['note']);
-            return Promise.resolve({ requestId: request.id });
-          }
-          case 'withdrawRequest': {
-            const request = find(String(input['requestId']), 'withdrawable');
-            if (request.requestedBy !== me.userId) throw APPROVAL_REFUSALS.refuse('notYours');
-            answer(request, 'withdrawn', null);
-            return Promise.resolve({ requestId: request.id });
-          }
-        }
-        throw new DomainError('VALIDATION_FAILED', { command: name });
-      } catch (error) {
-        return Promise.reject(error);
-      }
-    },
+    query: async (name: string, input: Input) => ({
+      rows: queries[name]!(input),
+      nextCursor: null,
+    }),
+    run: (name: string, input: Input): Promise<unknown> => run[name]!(input, actor()),
   };
 }
