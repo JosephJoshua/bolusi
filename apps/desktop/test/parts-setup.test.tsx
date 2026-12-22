@@ -19,7 +19,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import { App } from '../src/renderer/App.js';
-import { onBoard } from './desk.js';
+import { navButton, onBoard } from './desk.js';
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -222,7 +222,7 @@ describe('many items at once on the PC', () => {
     await screen.findByTestId('inventory.desk.bulk.grid');
     paste('Lem B7000 50 ml');
     expect(byTestId('inventory.desk.bulk').getAttribute('data-unsaved')).toBe('true');
-    fireEvent.click(screen.getByRole('button', { name: /^Servisan/ }));
+    fireEvent.click(navButton('Servisan'));
     expect(await screen.findByTestId('inventory.desk.bulk.leave')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Tetap di sini' }));
     expect(byTestId('inventory.desk.bulk.grid.cell.0.name').textContent).toBe('Lem B7000 50 ml');

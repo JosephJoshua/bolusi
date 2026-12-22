@@ -265,6 +265,8 @@ export interface SyncHarness {
   }): Promise<SyncLoop<ClientDatabase>>;
   bundleRefreshes(): number;
   failBundle(times: number): void;
+  /** Runs once, while the next bundle refresh is under way. */
+  duringBundle(act: () => void): void;
   close(): Promise<void>;
 }
 
@@ -290,6 +292,7 @@ export async function openSyncHarness(): Promise<SyncHarness> {
   const surface = new FakeSurface();
   let bundleCalls = 0;
   let bundleFailures = 0;
+  let whileRefreshing: (() => void) | null = null;
 
   const transaction = async <T>(fn: () => Promise<T>): Promise<T> => {
     await driver.begin();
@@ -317,6 +320,9 @@ export async function openSyncHarness(): Promise<SyncHarness> {
     failBundle: (times: number) => {
       bundleFailures = times;
     },
+    duringBundle: (act) => {
+      whileRefreshing = act;
+    },
     makeLoop: async (options = {}) => {
       const loop = new SyncLoop<ClientDatabase>({
         db,
@@ -334,6 +340,9 @@ export async function openSyncHarness(): Promise<SyncHarness> {
         bundle: {
           refresh: async () => {
             bundleCalls += 1;
+            const act = whileRefreshing;
+            whileRefreshing = null;
+            act?.();
             if (bundleFailures > 0) {
               bundleFailures -= 1;
               throw new Error('bundle refresh failed');

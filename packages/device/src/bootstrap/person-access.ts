@@ -383,6 +383,8 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
     }
   };
   let running: Promise<void> | null = null;
+  /** A sync due once the device's transaction is done (`syncAfterDevice`), until it has run. */
+  let due: Promise<void> | null = null;
   /** When a read missing its data may next ask the server, and the gap after that. */
   let retryAt = 0;
   let retryGap = RETRY_FIRST_MS;
@@ -676,6 +678,19 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
     return decision !== null && decision.until > deps.clock.now() ? decision.token : null;
   };
 
+  /**
+   * What the device holds itself is changing, inside its transaction: the person's extra opens
+   * again right after. Known at once (`due`), so a read asked for meanwhile waits for it.
+   */
+  const syncAfterDevice = (): void => {
+    const mine = new Promise<void>((resolve) => setTimeout(resolve, 0))
+      .then(() => access.sync())
+      .finally(() => {
+        if (due === mine) due = null;
+      });
+    due = mine;
+  };
+
   const access: PersonAccess = {
     bindTransport(port) {
       transport = port;
@@ -826,13 +841,12 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
       // than at the next sync cycle, backing off while it keeps failing. Not waited for, so a slow
       // network never holds the screen: the store's tables changing runs the read again once the
       // data is here. Never for a refused PIN or an ended session (signing in again does it).
-      if (running === null) {
+      if (running === null && due === null) {
         const now = deps.clock.now();
         if (
           person !== null &&
           person.status !== 'refused' &&
           person.status !== 'ended' &&
-          !deps.db.inTransaction &&
           now >= retryAt &&
           !access.readHere(permissionId)
         ) {
@@ -843,11 +857,11 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
         return access.readHere(permissionId);
       }
       // A sync pulls to the end or fails (offline), so at most two rounds: the one running when
-      // asked, and the one it started again for a request that came in meanwhile. Never from
-      // inside a transaction, which the pull would wait behind.
+      // asked, and the one it started again for a request that came in meanwhile. A transaction
+      // open now is another task's (a query never runs inside its own), so it is waited out too.
       for (let round = 0; round < 2 && !access.readHere(permissionId); round += 1) {
-        const pending = running;
-        if (pending === null || person === null || deps.db.inTransaction) break;
+        const pending = due ?? running;
+        if (pending === null || person === null) break;
         await pending;
       }
       return access.readHere(permissionId);
@@ -881,7 +895,7 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
       await store.close({ withinTransaction: true });
       notify();
       // After the device's transaction: the store opens again with what is still extra.
-      setTimeout(() => void access.sync(), 0);
+      syncAfterDevice();
     },
 
     afterDeviceShrinks(removed) {
@@ -891,7 +905,7 @@ export function createPersonAccess(deps: PersonAccessDeps): PersonAccess {
       retryAt = 0;
       retryGap = RETRY_FIRST_MS;
       // After the device's transaction, like `beforeDeviceGrows`.
-      setTimeout(() => void access.sync(), 0);
+      syncAfterDevice();
     },
 
     async applyAppended(op) {
