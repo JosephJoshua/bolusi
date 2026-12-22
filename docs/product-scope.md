@@ -833,6 +833,9 @@ Agreed with the owner on 2026-12-09.
   recorded as it prints, which every store can then scan. The server takes only
   that code, only on a part with no barcode. "Cetak harga" adds the item's Umum price
   at this store as a shelf label; it starts on at a store and off at a Gudang.
+  In a browser and on a phone the same labels print on A4 sheets (36 a sheet, "Mulai dari label
+  nomor" skips stickers already used) through the print dialog, so whoever works on only a phone
+  prints them too.
 - **Built (Satuan beli, Joseph 2026-12-11: buy by the box, sell by the piece):** a
   part may have one supplier pack ("Dus" of 12), set on its pane by whoever keeps
   the part list. A supplier nota line for it may be written in packs: count and
@@ -1755,6 +1758,10 @@ unread message that names the reader marks its chat in the list and counts on th
 Chat place even where the chat is muted. A rewrite keeps the names a message went
 out with.
 
+The counter PC has no server push. While its window is behind another program it raises a
+Windows notification when a chat, a request to decide, an order from a link or a booking
+request comes in, naming no customer or amount; a click opens it.
+
 A new message sends a notification to the others in its chat, on their own phones,
 browsers and the device they are signed in on. It carries no word of the message,
 its writer or the chat's name, only "Pesan baru di Chat", and opens that chat. A
@@ -1776,6 +1783,20 @@ removes it. The task stands under its message, and "Tugas" in Chat lists a
 person's own open tasks, the ones they asked of others, and what was finished in
 the last 7 days. The person it is for is notified once. The server keeps tasks
 and applies these rules; a deleted message's task leaves the lists.
+
+## What Tanya AI may read (2026-12-22)
+
+Agreed with the owner on 2026-12-22:
+
+- Tanya AI may read nearly everything the person's own role can open, and never more.
+- Chats: the same as Chat already allows. Owners may ask about every conversation, others only
+  about their own.
+- Every photo sent in a chat may be described once by AI, so it can be found by what it shows.
+- Conversations with Tanya AI are kept forever, until the person deletes them. Internal chat
+  messages are already kept forever.
+- WhatsApp: people should be able to connect their own number, and each store its own, wherever
+  Meta officially allows it; otherwise through a Meta partner. One store tries it first.
+- DeepSeek answers first in Tanya AI only; the other AI features keep their order.
 
 ## Open product choices
 

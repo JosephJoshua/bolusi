@@ -30,7 +30,7 @@ import {
   type AskEvent,
   type AskStep,
   type AskRes,
-  type ConversationsRes,
+  ConversationsReq,
   LearningReq,
   MemoriesSeenReq,
   type MemoriesRes,
@@ -1096,14 +1096,12 @@ export function createAiRouter(deps: ServerDeps) {
           });
         }),
       )
-      // The person's own conversations with Tanya AI, newest first (ai/conversations.ts).
-      .get('/conversations', (c) =>
+      // The person's own conversations with Tanya AI, newest first, or those a search finds (ai/conversations.ts).
+      .get('/conversations', zQuery(ConversationsReq), (c) =>
         withIdentityErrors(c, () =>
           withTenant(c, async (db) => {
             const scope = await askingScope(c, db);
-            return c.json({
-              conversations: await listConversations(db, scope.userId),
-            } satisfies ConversationsRes);
+            return c.json(await listConversations(db, scope.userId, c.req.valid('query')));
           }),
         ),
       )

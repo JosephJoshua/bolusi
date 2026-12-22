@@ -3,6 +3,8 @@
 // the counter a way into the developer tools (a console on the page could drive `window.bolusi` and
 // the core directly, also behind the PIN screen): no Toggle Developer Tools or reload in the menu
 // and devtools off in every window, while F11, zoom and the editing keys keep working.
+import { readFileSync } from 'node:fs';
+
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 interface FakeWindow {
@@ -14,6 +16,7 @@ const electron = vi.hoisted(() => ({
   isPackaged: true,
   windows: [] as FakeWindow[],
   menus: [] as unknown[],
+  appIds: [] as string[],
   handlers: new Map<string, (event: unknown, ...args: unknown[]) => Promise<unknown>>(),
 }));
 
@@ -54,6 +57,9 @@ vi.mock('electron', () => {
     setPath: (): void => undefined,
     getVersion: (): string => '0.0.0',
     quit: (): void => undefined,
+    setAppUserModelId: (id: string): void => {
+      electron.appIds.push(id);
+    },
   };
   const session = {
     defaultSession: {
@@ -87,6 +93,7 @@ vi.mock('../src/main/device-settings.js', () => ({
   },
 }));
 vi.mock('../src/main/window-chrome.js', () => ({
+  bringForward: (): void => undefined,
   frameOptions: () => ({}),
   registerWindowChrome: (): void => undefined,
   reportFullscreen: (): void => undefined,
@@ -117,6 +124,7 @@ function roles(menu: unknown): string[] {
 afterEach(() => {
   electron.windows.length = 0;
   electron.menus.length = 0;
+  electron.appIds.length = 0;
   electron.handlers.clear();
 });
 
@@ -131,6 +139,12 @@ describe('the installed counter app', () => {
     expect(kept).toEqual(
       expect.arrayContaining(['editMenu', 'togglefullscreen', 'zoomIn', 'zoomOut', 'resetZoom']),
     );
+  });
+
+  it('carries the id of its Start menu shortcut, or Windows drops its notifications', async () => {
+    await start(true);
+    const builder = readFileSync(new URL('../electron-builder.yml', import.meta.url), 'utf8');
+    expect(electron.appIds).toEqual([/^appId: (.+)$/m.exec(builder)?.[1]]);
   });
 
   it('turns devtools off in the counter window, which stays locked down', async () => {

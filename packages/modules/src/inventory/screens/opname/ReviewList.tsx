@@ -23,6 +23,7 @@ import {
 import { memo, useCallback, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { ListDownloadButton } from '../../../screen-kit/screens/list-tools.js';
 import { TickMark, type RowTick } from '../../../screen-kit/screens/ticking.js';
 import type { ScreenChrome } from '../../../screen-kit/screens/views.js';
 import { INVENTORY_PERMISSION } from '../../constants.js';
@@ -40,6 +41,8 @@ import {
   type ReviewFilter,
 } from '../../opname/view.js';
 import { useInventoryQuery, useInventoryRuntime } from '../../runtime.js';
+import { listDownload } from '../../../screen-kit/sheet.js';
+import { opnameReviewSheet } from '../../sheets.js';
 
 export interface ReviewListProps {
   readonly chrome: ScreenChrome;
@@ -167,17 +170,28 @@ export function ReviewList({
       testID={testID}
     >
       <View style={styles.filters}>
-        <SegmentedControl<ReviewFilter>
-          options={REVIEW_FILTERS.map((value) => ({
-            value,
-            label: `${ti(`inventory.opname.review.filter.${value}`)} (${String(reviewFilterCount(lines, value))})`,
-          }))}
-          value={filter}
-          onChange={setFilter}
-          layout="scroll"
-          size="compact"
-          bleed
-          testID={`${testID}.filter`}
+        <View style={styles.filterStrip}>
+          <SegmentedControl<ReviewFilter>
+            options={REVIEW_FILTERS.map((value) => ({
+              value,
+              label: `${ti(`inventory.opname.review.filter.${value}`)} (${String(reviewFilterCount(lines, value))})`,
+            }))}
+            value={filter}
+            onChange={setFilter}
+            layout="scroll"
+            size="compact"
+            bleed
+            testID={`${testID}.filter`}
+          />
+        </View>
+        <ListDownloadButton
+          download={
+            review === null
+              ? null
+              : listDownload(opnameReviewSheet(opname, filter), () => Promise.resolve(shown))
+          }
+          narrowed={filter !== 'all'}
+          testID={testID}
         />
       </View>
       <List
@@ -321,7 +335,8 @@ const ReviewRow = memo(function ReviewRow({
 });
 
 const styles = StyleSheet.create({
-  filters: { marginBottom: space.xs },
+  filters: { flexDirection: 'row', alignItems: 'center', gap: space.lg, marginBottom: space.xs },
+  filterStrip: { flex: 1, minWidth: 0 },
   row: {
     minHeight: touch.rowMin,
     flexDirection: 'row',

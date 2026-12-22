@@ -31,6 +31,16 @@ export function dayOf(at: number): string {
 export const DAY_PRESETS = ['today', 'last7', 'last30', 'thisMonth'] as const;
 export type DayPreset = (typeof DAY_PRESETS)[number];
 
+/**
+ * The quick choices each held by the next, for a phone's filter step where several may be ticked:
+ * the widest ticked is the one that counts.
+ */
+export const NESTED_DAY_PRESETS = ['today', 'last7', 'last30'] as const satisfies DayPreset[];
+
+export function widestPreset(picked: readonly string[]): DayPreset | null {
+  return [...NESTED_DAY_PRESETS].reverse().find((preset) => picked.includes(preset)) ?? null;
+}
+
 /** The day range a quick choice stands for, counted from `now`. */
 export function presetRange(preset: DayPreset, now: number): DayRange {
   const today = dayOf(now);

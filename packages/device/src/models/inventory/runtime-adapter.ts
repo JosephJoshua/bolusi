@@ -37,6 +37,8 @@ export interface InventoryRuntimeDeps {
   readonly loadPhoto?: InventoryRuntime['loadPhoto'];
   /** The system file picker for an Excel workbook; absent where there is none. */
   readonly pickSpreadsheet?: InventoryRuntime['pickSpreadsheet'];
+  /** Where barcode labels print; absent where this device prints none. */
+  readonly labelPrinter?: InventoryRuntime['labelPrinter'];
 }
 
 export function createInventoryRuntime(deps: InventoryRuntimeDeps): InventoryRuntime {
@@ -51,6 +53,7 @@ export function createInventoryRuntime(deps: InventoryRuntimeDeps): InventoryRun
     stockElsewhere: elsewhereOf(deps.stockElsewhere, deps.identity.storeId),
     loadPhoto: deps.loadPhoto,
     pickSpreadsheet: deps.pickSpreadsheet,
+    labelPrinter: deps.labelPrinter,
     storeKind: () => readStoreKind(deps.db),
     otherStores: async () =>
       (await readStores(deps.db)).filter((store) => store.id !== deps.identity.storeId),

@@ -472,6 +472,16 @@ export const stateRegistry: Record<InventoryName, readonly GalleryState[]> = {
     { id: 'default', render: () => <componentInventory.CountBadge count={12} /> },
     { id: 'selected', render: () => <componentInventory.CountBadge count={3} selected /> },
   ],
+  Section: [
+    {
+      id: 'default',
+      render: (l) => (
+        <componentInventory.Section title={l.primaryText} count={3}>
+          <componentInventory.ListRow primaryText={l.secondaryText} />
+        </componentInventory.Section>
+      ),
+    },
+  ],
   DateField: [
     {
       id: 'empty',

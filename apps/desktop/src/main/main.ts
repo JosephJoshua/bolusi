@@ -26,6 +26,7 @@ import { serverAddress } from './server-address.js';
 import { registerStartup } from './startup.js';
 import { registerUpdates } from './updater.js';
 import {
+  bringForward,
   frameOptions,
   registerWindowChrome,
   reportFullscreen,
@@ -34,7 +35,10 @@ import {
 
 // The dev server is for development only; an installed app never loads a page from elsewhere.
 const DEV_SERVER_URL = app.isPackaged ? undefined : process.env['BOLUSI_DESKTOP_DEV_URL'];
-const ALLOWED_PERMISSIONS: ReadonlySet<string> = new Set(['clipboard-sanitized-write']);
+const ALLOWED_PERMISSIONS: ReadonlySet<string> = new Set([
+  'clipboard-sanitized-write',
+  'notifications',
+]);
 const RENDERER_INDEX = fileURLToPath(new URL('../renderer/index.html', import.meta.url));
 const PRELOAD = fileURLToPath(new URL('./preload.cjs', import.meta.url));
 const BUILD_CONFIG = fileURLToPath(new URL('./build-config.json', import.meta.url));
@@ -130,21 +134,24 @@ const INSTALLED_MENU: Electron.MenuItemConstructorOptions[] = [
 // Indonesian for what Chromium draws itself, such as a date field's dd/mm/yyyy order.
 app.commandLine.appendSwitch('lang', 'id');
 
+// Windows shows an app's notifications only under the id its Start menu shortcut carries
+// (electron-builder.yml `appId`).
+app.setAppUserModelId('id.bolusi.counter');
+
 // One counter window per PC: a second launch (a double click on the shortcut) brings the open one
 // forward instead of starting a second copy over the same local data.
 const primary = app.requestSingleInstanceLock();
 if (!primary) app.quit();
 app.on('second-instance', () => {
   const [window] = BrowserWindow.getAllWindows();
-  if (window === undefined) return;
-  if (window.isMinimized()) window.restore();
-  window.focus();
+  if (window !== undefined) bringForward(window);
 });
 
 void app.whenReady().then(() => {
   if (!primary) return;
   if (app.isPackaged) Menu.setApplicationMenu(Menu.buildFromTemplate(INSTALLED_MENU));
-  // Only copying (a phone number), the webcam and its microphone are allowed: no location, screen
+  // Only copying (a phone number), Windows notifications (the renderer's `window-alerts.ts`), the
+  // webcam and its microphone are allowed: no location, screen
   // capture or other device.
   const counter = (contents: Electron.WebContents | null): boolean =>
     contents !== null && [...counterWindows].some((window) => window.webContents === contents);

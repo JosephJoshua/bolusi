@@ -70,6 +70,8 @@ for (const [width, height] of [
     const size = `${String(width)}x${String(height)}`;
 
     await expect(start).toContainText('Halo, Siti');
+    // Windows may be asked to say what comes in while the window is behind (window-alerts.ts).
+    expect(await page.evaluate(() => Notification.permission)).toBe('granted');
     await expect(page.getByTestId('repair.desk.start.handover')).toContainText('HP siap');
     await check(`${size}-kasir`);
 

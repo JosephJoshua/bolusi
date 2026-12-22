@@ -1708,7 +1708,11 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'assistant.stopAsk': (askId: string) => {
       asking.get(askId)?.abort();
     },
-    'assistant.conversations': (userId: string) => assistantFor(userId).conversations(),
+    'assistant.conversations': (
+      userId: string,
+      search: string,
+      after: Parameters<AssistantControls['conversations']>[1],
+    ) => assistantFor(userId).conversations(search, after),
     'assistant.openConversation': (userId: string, id: string) =>
       assistantFor(userId).openConversation(id),
     'assistant.openSummary': (userId: string, day?: string) =>

@@ -1,8 +1,9 @@
 // Deep-link route map (api/04-push §4). Pure resolver over an untrusted payload — no native module.
 import { describe, expect, test } from 'vitest';
 
+import { resolvePushRoute } from '@bolusi/device/push/routes';
+
 import { resolvePushRequest } from './router.js';
-import { resolvePushRoute } from './routes.js';
 
 const CONFLICT_ID = '018f4e2a-1111-7abc-8def-000000000001';
 const DEVICE_ID = '018f4e2a-2222-7abc-8def-000000000002';

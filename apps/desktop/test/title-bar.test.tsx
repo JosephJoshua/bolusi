@@ -14,6 +14,7 @@ function fakeWindow(fullscreen: boolean): WindowBridge & { emit: (next: boolean)
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
+    bringForward: () => undefined,
     emit: (next) => listeners.forEach((listener) => listener(next)),
   };
 }

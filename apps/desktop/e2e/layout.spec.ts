@@ -1601,6 +1601,12 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
       page.getByTestId('desktop.assistant.learned').getByTestId('desktop.assistant.remembered'),
     ).toHaveCount(1);
     await check(`assistant-empty-${size}`);
+    await page.getByTestId('desktop.assistant.historySearch').fill('sparepart');
+    await expect(page.getByTestId('desktop.assistant.conversation')).toHaveCount(1);
+    await page.getByTestId('desktop.assistant.example').last().scrollIntoViewIfNeeded();
+    await check(`assistant-empty-end-${size}`);
+    await page.getByTestId('desktop.assistant.historySearch').fill('');
+    await expect(page.getByTestId('desktop.assistant.conversation')).toHaveCount(2);
     const lastTurn = () => page.getByTestId('desktop.assistant.turn').last();
     await page.getByTestId('desktop.assistant.example').first().click();
     await expect(lastTurn().getByTestId('desktop.assistant.answer')).toContainText(
