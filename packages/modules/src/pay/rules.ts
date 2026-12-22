@@ -7,6 +7,10 @@
 //   owners record a repayment into a bank (no count checks it). An installment is never more
 //   than its kasbon. A Manajer lets a person owe at most the store's kasbon limit, all their kasbon
 //   together. Kasbon comes back only up to what is open; writing it off is the owners'.
+// - Pay and kasbon are cash handed over, so what another device changed that the paying one had not
+//   heard of (the month paid there too, terms or a setting changed, kasbon given that takes the
+//   person past the limit) does not refuse them: they stand and an owner sees them in Perlu dicek
+//   (core `refuseUnlessUnheard`, stands-flags.ts).
 // - One payout per person per month, for a month around now. Its salary is never more than the set
 //   salary; its commission never more than the server's own figure (commission.ts), and a take-back
 //   never more than what is owed back, unless the paying phone had not heard of a change made on
@@ -19,7 +23,7 @@
 //   cancelled once a later count of that drawer was settled: the owner already put that book right.
 import type { Kysely } from 'kysely';
 
-import { defineRefusals, type OpRule } from '@bolusi/core';
+import { defineRefusals, refuseUnlessUnheard, type OpRule } from '@bolusi/core';
 import { storeMonth, type SignedOperation } from '@bolusi/schemas';
 
 import { CLOCK_PHOTO_MAX_AGE_MS, CLOCK_PHOTO_MAX_AHEAD_MS } from './attendance.js';
@@ -344,6 +348,28 @@ export const taxSetRule: Rule = bpjsSetRule;
 
 export const taxTermsSetRule: Rule = bpjsTermsSetRule;
 
+/** What a person was handed out as kasbon that the op's device had not heard of. */
+async function unheardAdvances(
+  ctx: Parameters<Rule>[1],
+  op: SignedOperation,
+  userId: string,
+): Promise<{ readonly ids: readonly string[]; readonly amount: number }> {
+  const standing = await ctx.db
+    .selectFrom('payAdvances')
+    .select(['id', 'amount'])
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .where('userId', '=', userId)
+    .where('voidedAt', 'is', null)
+    .execute();
+  const unheard = (await ctx.unheard?.(standing.map((row) => row.id))) ?? new Set<string>();
+  const found = standing.filter((row) => unheard.has(row.id));
+  return {
+    ids: found.map((row) => row.id),
+    amount: found.reduce((sum, row) => sum + Number(row.amount), 0),
+  };
+}
+
 // ── kasbon ───────────────────────────────────────────────────────────────────────────────────
 
 export const advanceGrantedRule: Rule = async (op, ctx) => {
@@ -384,16 +410,23 @@ export const advanceGrantedRule: Rule = async (op, ctx) => {
   }
   // A Manajer lets a person owe up to the store's limit, this kasbon with what they owe already, so
   // kasbon in pieces does not get past it; above it an owner decides (approval-kinds.ts).
+  // One within the limit but for kasbon the device had not heard of was handed out: it stands.
   const { balance } = await advanceBalance(ctx.db, scopeOf(op), payload.userId);
   const owed = balance + payload.amount;
-  if (!(await ctx.withinLimit(op.userId, PAY_PERMISSION.advances, owed))) {
-    throw refuse('overLimit', {
-      code: 'PERMISSION_DENIED',
-      details: {
-        permissionId: PAY_PERMISSION.advances,
-        issue: `above the limit for ${owed} owed`,
-      },
-    });
+  const within = (amount: number) => ctx.withinLimit(op.userId, PAY_PERMISSION.advances, amount);
+  if (!(await within(owed))) {
+    const elsewhere = await unheardAdvances(ctx, op, payload.userId);
+    await refuseUnlessUnheard(
+      ctx,
+      refuse('overLimit', {
+        code: 'PERMISSION_DENIED',
+        details: {
+          permissionId: PAY_PERMISSION.advances,
+          issue: `above the limit for ${owed} owed`,
+        },
+      }),
+      (await within(owed - elsewhere.amount)) ? elsewhere.ids : [],
+    );
   }
   await requireMoney(ctx.db, op, {
     kind: 'kasbon_granted',
@@ -570,6 +603,19 @@ export async function currentSalary(db: Db, op: SignedOperation, userId: string)
   return Math.max(await salaryOf(op.timestamp), await salaryOf(null));
 }
 
+/** The most this store ever set as the person's salary: the most a device could have read. */
+async function highestSalarySet(db: Db, op: SignedOperation, userId: string): Promise<number> {
+  const row = await db
+    .selectFrom('payTerms')
+    .select('salary')
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .where('userId', '=', userId)
+    .orderBy('salary', 'desc')
+    .executeTakeFirst();
+  return row === undefined ? 0 : Number(row.salary);
+}
+
 /**
  * Whether the paying device had not heard of something another device of the store recorded
  * before it paid: a refund, a cancelled payment, a handover taken back or a part's price, each of
@@ -644,24 +690,39 @@ export const paidRule: Rule = async (op, ctx) => {
     .where('voidedAt', 'is', null)
     .executeTakeFirst();
   if (paidAlready !== undefined) {
-    throw refuse('monthPaid', {
-      details: { entityType: PAY_PAYOUT_ENTITY, entityId: paidAlready.id },
-    });
+    await refuseUnlessUnheard(
+      ctx,
+      refuse('monthPaid', {
+        details: { entityType: PAY_PAYOUT_ENTITY, entityId: paidAlready.id },
+      }),
+      [paidAlready.id],
+    );
   }
+  // The salary, BPJS and PPh 21 it was paid on, as the paying device had them set.
+  const setFor = [payload.userId, op.tenantId];
   const salary = await currentSalary(db, op, payload.userId);
   if (payload.salary > salary) {
-    throw refuse('salaryAboveTerms', {
-      code: 'VALIDATION_FAILED',
-      details: { field: 'salary', issue: `at most ${salary}` },
-    });
+    await refuseUnlessUnheard(
+      ctx,
+      refuse('salaryAboveTerms', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'salary', issue: `at most ${salary}` },
+      }),
+      // A device behind on a pay cut pays what was set before it, never what nobody ever set.
+      payload.salary <= (await highestSalarySet(db, op, payload.userId)) ? [payload.userId] : [],
+    );
   }
   // Less than the set salary (a month started late, days off unpaid) says why, so the shortfall is
   // on record rather than lost.
   if (payload.salary < salary && (payload.note ?? '').trim() === '') {
-    throw refuse('salaryBelowTermsNote', {
-      code: 'VALIDATION_FAILED',
-      details: { field: 'note', issue: 'required below the set salary' },
-    });
+    await refuseUnlessUnheard(
+      ctx,
+      refuse('salaryBelowTermsNote', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'note', issue: 'required below the set salary' },
+      }),
+      [payload.userId],
+    );
   }
   const { owed } = await commissionBalance(
     db as unknown as CommissionDb,
@@ -695,10 +756,14 @@ export const paidRule: Rule = async (op, ctx) => {
   const bpjs = await bpjsMonthAt(db, scopeOf(op), payload.userId, op.timestamp);
   const held = heldBpjs(bpjs.worker, payload.salary + payload.commission);
   if (payload.bpjs !== held || payload.bpjsStore !== bpjs.store) {
-    throw refuse('bpjsNotAsSet', {
-      code: 'VALIDATION_FAILED',
-      details: { field: 'bpjs', issue: `worker ${held}, store ${bpjs.store}` },
-    });
+    await refuseUnlessUnheard(
+      ctx,
+      refuse('bpjsNotAsSet', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'bpjs', issue: `worker ${held}, store ${bpjs.store}` },
+      }),
+      setFor,
+    );
   }
   // PPh 21 as the business has it set: the TER rate, or December settling the year. A leaver's
   // last payout may settle it too; anyone still working here waits for December.
@@ -727,10 +792,14 @@ export const paidRule: Rule = async (op, ctx) => {
     payload.taxPension !== tax.pension ||
     (tax.gross > 0 && payload.taxMethod !== tax.method)
   ) {
-    throw refuse('taxNotAsSet', {
-      code: 'VALIDATION_FAILED',
-      details: { field: 'pph21', issue: `PPh 21 ${taxHeld} on ${tax.gross} (${tax.method})` },
-    });
+    await refuseUnlessUnheard(
+      ctx,
+      refuse('taxNotAsSet', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'pph21', issue: `PPh 21 ${taxHeld} on ${tax.gross} (${tax.method})` },
+      }),
+      setFor,
+    );
   }
   if (
     payload.paid !==

@@ -1130,10 +1130,21 @@ export interface QuarantinedOps {
   signedCoreJcs: string;
 }
 
+export interface RepairBookingLinks {
+  code: string | null;
+  nonce: string | null;
+  setAt: number;
+  setBy: string;
+  storeId: string | null;
+  tenantId: string;
+}
+
 export interface RepairBookings {
   arrivedAt: number | null;
   cancelledAt: number | null;
   cancelledBy: string | null;
+  confirmedAt: number | null;
+  confirmedBy: string | null;
   customerName: string;
   customerPhone: string | null;
   deviceBrand: string;
@@ -1142,9 +1153,13 @@ export interface RepairBookings {
   madeAt: number;
   madeBy: string;
   problem: string;
+  proposedAt: number | null;
+  proposedBy: string | null;
   remindedAt: number | null;
   remindedBy: string | null;
   repairTypesJson: string;
+  requestedAt: number | null;
+  requestedSlotAt: number | null;
   slotAt: number;
   storeId: string;
   tenantId: string;
@@ -1289,6 +1304,7 @@ export interface RepairStorePrintSettings {
   logoSha256: string | null;
   name: string | null;
   phone: string;
+  receiptNote: string | null;
   storeId: string | null;
   tenantId: string;
   updatedAt: number;
@@ -1471,6 +1487,16 @@ export interface SalesCustomerKtps {
   recordedBy: string;
   storeId: string;
   tenantId: string;
+}
+
+export interface SalesEmptiedCarts {
+  emptiedAt: number;
+  emptiedBy: string;
+  id: string;
+  lines: string;
+  storeId: string;
+  tenantId: string;
+  total: number | null;
 }
 
 export interface SalesOpeningBons {
@@ -1859,6 +1885,7 @@ export interface DB {
   purchasingSuppliers: PurchasingSuppliers;
   purchasingSupplierWords: PurchasingSupplierWords;
   quarantinedOps: QuarantinedOps;
+  repairBookingLinks: RepairBookingLinks;
   repairBookings: RepairBookings;
   repairCustomers: RepairCustomers;
   repairIntakeOptions: RepairIntakeOptions;
@@ -1889,6 +1916,7 @@ export interface DB {
   salesCustomerCategories: SalesCustomerCategories;
   salesCustomerKtpMarks: SalesCustomerKtpMarks;
   salesCustomerKtps: SalesCustomerKtps;
+  salesEmptiedCarts: SalesEmptiedCarts;
   salesOpeningBons: SalesOpeningBons;
   salesOrderLinks: SalesOrderLinks;
   salesOrderWords: SalesOrderWords;

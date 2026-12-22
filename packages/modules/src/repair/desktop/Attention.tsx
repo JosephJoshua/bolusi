@@ -205,6 +205,8 @@ export function AttentionPage({
       on: sectionItems?.some((item) => item.line.on !== null) ?? false,
       note: sectionItems?.some((item) => item.line.note !== null) ?? false,
       meta: sectionItems?.some((item) => item.line.meta !== '') ?? false,
+      wideValue:
+        sectionItems?.some((item) => (item.line.value?.length ?? 0) > PLAIN_AMOUNT) ?? false,
     }),
     [sectionItems],
   );
@@ -1155,7 +1157,12 @@ function NoteChip({
  */
 function attentionColumns(
   hidden: readonly string[],
-  filled: { readonly on: boolean; readonly note: boolean; readonly meta: boolean },
+  filled: {
+    readonly on: boolean;
+    readonly note: boolean;
+    readonly meta: boolean;
+    readonly wideValue: boolean;
+  },
   answer: ((item: AttentionItem) => ReactNode) | null,
 ): ColumnDef<AttentionItem, unknown>[] {
   const columns: ColumnDef<AttentionItem, unknown>[] = [
@@ -1221,7 +1228,10 @@ function attentionColumns(
       id: 'value',
       header: tn('repair.attention.col.value'),
       enableSorting: false,
-      meta: { track: 'minmax(120px, 1fr)', align: 'end' },
+      meta: {
+        track: filled.wideValue ? 'minmax(184px, 1fr)' : 'minmax(120px, 1fr)',
+        align: 'end',
+      },
       cell: ({ row: { original: item } }) =>
         item.line.value === null ? null : (
           <span className="tabular text-body font-semibold text-text">{item.line.value}</span>
@@ -1247,6 +1257,9 @@ function attentionColumns(
       (column.id !== 'meta' || filled.meta),
   );
 }
+
+/** A value longer than an amount in the millions ("Lebih Rp 200.000") never wraps, so its column is wider. */
+const PLAIN_AMOUNT = 13;
 
 /** Text longer than this may wrap in its column at the narrowest width, so its rows get two lines. */
 const ONE_LINE = 26;

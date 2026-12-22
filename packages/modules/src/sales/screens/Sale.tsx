@@ -151,7 +151,7 @@ export function SaleSurface({
   sellTo = null,
   testID = 'sales.sell',
 }: SaleSurfaceProps): React.JSX.Element {
-  const sale = useSale(keeping, now);
+  const sale = useSale(receiptPrinter, keeping, now);
   const fill = useOrderFill(sale);
   const newItem = useNewItem(sale);
   const [view, setView] = useState<SaleStep>('list');
@@ -1174,7 +1174,7 @@ function CheckoutStep({
               tone="destructive"
               onConfirm={() => {
                 setClearing(false);
-                sale.startNew();
+                sale.emptyCart();
                 onBack();
               }}
               cancelLabel={tsales('sales.discard.saleKeep')}

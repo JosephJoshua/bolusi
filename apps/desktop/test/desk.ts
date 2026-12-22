@@ -8,9 +8,10 @@ export async function onBoard(): Promise<void> {
     if (
       screen.queryByTestId('repair.desk.board') === null &&
       screen.queryByTestId('repair.desk.attention') === null &&
-      screen.queryByTestId('desktop.beranda') === null
+      screen.queryByTestId('desktop.beranda') === null &&
+      screen.queryByTestId('repair.desk.start') === null
     )
-      throw new Error('neither the board, Perlu dicek nor Beranda is showing');
+      throw new Error('neither the board, Mulai, Perlu dicek nor Beranda is showing');
   });
   if (screen.queryByTestId('repair.desk.board') === null)
     fireEvent.click(screen.getByTestId('nav.repair'));

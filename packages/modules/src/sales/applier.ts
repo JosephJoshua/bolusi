@@ -26,6 +26,7 @@ import {
   SALES_OPENING_BON_ENTITY,
   SALES_QUOTE_ENTITY,
   SALES_ORDER_LINK_ENTITY,
+  SALES_EMPTIED_CART_ENTITY,
 } from './constants.js';
 import type {
   PriceCategoriesSetPayload,
@@ -46,6 +47,7 @@ import type {
   QuoteOrderedPayload,
   OrderLinkSetPayload,
   CustomerKtpRecordedPayload,
+  CartEmptiedPayload,
 } from './operations.js';
 import { orderWordKey } from './order-words.js';
 import type { SalesDatabase, SalesQuotesTable } from './schema.js';
@@ -1194,5 +1196,45 @@ export const quoteCancelledApplier: Applier = async (db, op) => {
     .set({ cancelledBy: op.userId, cancelledAt: op.timestamp, cancelReason: reason })
     .where('id', '=', op.entityId)
     .where('tenantId', '=', op.tenantId)
+    .execute();
+};
+
+export const salesEmptiedCartsTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    lines: 'text',
+    total: 'integer',
+    emptied_by: 'text',
+    emptied_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: SALES_EMPTIED_CART_ENTITY,
+  entityIdColumn: 'id',
+  projectionVersion: 1,
+};
+
+/**
+ * A cart emptied before it was paid, with what its items came to before any paket or discount; null
+ * when one had no price.
+ */
+export const cartEmptiedApplier: Applier = async (db, op) => {
+  const { lines } = payloadOf<CartEmptiedPayload>(op);
+  await db
+    .insertInto('salesEmptiedCarts')
+    .values({
+      id: op.entityId,
+      tenantId: op.tenantId,
+      storeId: storeOf(op),
+      lines: canonicalJson(lines),
+      total: lines.reduce<number | null>(
+        (sum, line) =>
+          sum === null || line.unitPrice === null ? null : sum + line.qty * line.unitPrice,
+        0,
+      ),
+      emptiedBy: op.userId,
+      emptiedAt: op.timestamp,
+    })
     .execute();
 };

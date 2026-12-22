@@ -33,6 +33,10 @@
     "agreedTitle": "Customer agreed to a quotation",
     "agreedBody": "A customer agreed to a quotation. Tap to view."
   },
+  "booking": {
+    "title": "A customer asks for a booking",
+    "body": "A customer waits for an answer. Tap to answer."
+  },
   "permission": {
     "title": "Turn on notifications?",
     "message": "So you know when something needs a look, even when the app is closed.",

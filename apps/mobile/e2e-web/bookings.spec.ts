@@ -27,12 +27,17 @@ const fill = (page: Page, testID: string, text: string) =>
   page.getByTestId(`${testID}.field`).first().fill(text);
 
 test('the board says who comes today, and the list has every day', async ({ page }) => {
-  await expect(page.getByTestId('repair.board.today')).toContainText('2 janji hari ini');
-  await expect(page.getByTestId('repair.board.today')).toContainText('jam 14.00: Yohana Wenda');
+  await expect(page.getByTestId('repair.board.today')).toContainText(
+    '1 permintaan janji, 2 janji hari ini',
+  );
   await shoot(page, 'board-today');
 
   await tap(page, 'repair.board.today');
   const list = page.getByTestId('repair.bookings');
+  // Customers who asked on the store's page wait for an answer, so theirs come first.
+  await expect(page.getByTestId('repair.bookings.row.b-8')).toContainText('Ruth Wanimbo');
+  await shoot(page, 'requests');
+  await tap(page, 'repair.bookings.filter.upcoming');
   await expect(list).toContainText('Hari ini');
   await expect(list).toContainText('Besok');
   await shoot(page, 'list');
@@ -112,6 +117,7 @@ test('one opened is changed, one who did not come is booked again, one is cancel
   page,
 }) => {
   await tap(page, 'repair.sections.bookings');
+  await tap(page, 'repair.bookings.filter.upcoming');
   await tap(page, 'repair.bookings.row.b-1');
   await shoot(page, 'booking');
   await tap(page, 'repair.bookings.booking.more.open');
@@ -146,6 +152,7 @@ test('one opened is changed, one who did not come is booked again, one is cancel
 
 test('a customer who comes is taken in from their booking', async ({ page }) => {
   await tap(page, 'repair.sections.bookings');
+  await tap(page, 'repair.bookings.filter.upcoming');
   await tap(page, 'repair.bookings.row.b-1.act');
   await expect(page.getByTestId('repair.intake.booking')).toBeVisible();
   await expect(page.getByTestId('repair.intake.customer.name.field')).toHaveValue('Yohana Wenda');
@@ -156,4 +163,56 @@ test('a customer who comes is taken in from their booking', async ({ page }) => 
   await expect(page.getByTestId('repair.intake.condition.complaint.field')).toHaveValue(
     'Layar retak, sentuhan tidak jalan',
   );
+});
+
+test('a customer who asked on the store page is answered', async ({ page, context }) => {
+  // WhatsApp opens in a tab of its own; its pages never load here.
+  await context.route(/wa\.me|whatsapp/, (route) => route.fulfill({ body: 'WhatsApp' }));
+  await tap(page, 'repair.sections.bookings');
+  await tap(page, 'repair.bookings.row.b-8');
+  await shoot(page, 'request');
+  await tap(page, 'repair.bookings.booking.propose');
+  await expect(page.getByTestId('repair.bookings.propose')).toContainText('13.00');
+  await tap(page, 'repair.bookings.propose.primary');
+  await shoot(page, 'propose-problems');
+  await tap(page, 'repair.bookings.propose.day.tomorrow');
+  await tap(page, 'repair.bookings.propose.hour.15.00');
+  await shoot(page, 'propose');
+  await tap(page, 'repair.bookings.propose.primary');
+  await expect(page.getByTestId('repair.bookings.booking.when')).toContainText('15.00');
+  await shoot(page, 'proposed');
+  // The customer says yes, and it is a booking like any other.
+  await tap(page, 'repair.bookings.booking.confirm');
+  await expect(page.getByTestId('repair.bookings.booking.remind')).toBeVisible();
+  await shoot(page, 'agreed');
+  await tap(page, 'repair.bookings.booking.back');
+
+  await tap(page, 'repair.bookings.row.b-9');
+  await shoot(page, 'request-proposed');
+  await tap(page, 'repair.bookings.booking.cancel');
+  await shoot(page, 'decline');
+  await tap(page, 'repair.bookings.booking.cancelConfirm.confirm');
+  // Told already, and once more if WhatsApp was closed before it was sent.
+  await expect(page.getByTestId('repair.bookings.booking.resend')).toBeVisible();
+  await shoot(page, 'declined');
+  await tap(page, 'repair.bookings.booking.back');
+  await expect(page.getByTestId('repair.bookings.row.b-9')).toHaveCount(0);
+});
+
+test('the store page is shared, replaced and turned off', async ({ page }) => {
+  await tap(page, 'repair.sections.bookings');
+  await tap(page, 'repair.bookings.openLink');
+  await expect(page.getByTestId('repair.bookings.link.url')).toContainText('/j/');
+  const first = await page.getByTestId('repair.bookings.link.url').textContent();
+  await shoot(page, 'link');
+  await tap(page, 'repair.bookings.link.replace');
+  await shoot(page, 'link-replace');
+  await tap(page, 'repair.bookings.link.confirm.confirm');
+  await expect(page.getByTestId('repair.bookings.link.url')).not.toHaveText(first ?? '');
+  await tap(page, 'repair.bookings.link.turnOff');
+  await tap(page, 'repair.bookings.link.confirm.confirm');
+  await expect(page.getByTestId('repair.bookings.link.url')).toHaveCount(0);
+  await shoot(page, 'link-off');
+  await tap(page, 'repair.bookings.link.primary');
+  await expect(page.getByTestId('repair.bookings.link.url')).toBeVisible();
 });

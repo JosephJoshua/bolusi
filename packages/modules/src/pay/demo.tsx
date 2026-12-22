@@ -82,6 +82,12 @@ export const DEMO_OVERPAID_REPAYMENT_ID = 'kr-over';
 /** Budi's last month's pay, made before a return reached the office PC, which Perlu dicek flags. */
 export const DEMO_OVERPAID_PAYOUT_ID = 'po-2';
 
+/** Siti's last month's pay, made before a new salary reached the office PC: flagged likewise. */
+export const DEMO_OFFLINE_PAYOUT_ID = 'po-1';
+
+/** Yohan's kasbon, past the limit with one another phone had just given: flagged likewise. */
+export const DEMO_OFFLINE_ADVANCE_ID = 'kb-2';
+
 export {
   DEMO_FAR_CLOCK_ID,
   DEMO_TIME_OFF_CLOCK_ID,
@@ -167,13 +173,13 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     },
     // A technician who left last week, still owing part of a kasbon.
     {
-      id: 'kb-2',
+      id: DEMO_OFFLINE_ADVANCE_ID,
       userId: 'u-yohan',
       amount: 600_000,
       account: 'cash',
       reason: 'Sewa kos',
       installment: 300_000,
-      createdBy: 'u-andi',
+      createdBy: 'u-yosua',
       createdAt: now - 20 * DAY,
       voidedAt: null,
       voidReason: null,
@@ -241,7 +247,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
   const lastMonth = monthOf(storeTime(today.year, today.month, 0));
   const payouts: Mutable<PayoutRow & { userId: string; taxGross: number; taxPension: number }>[] = [
     {
-      id: 'po-1',
+      id: DEMO_OFFLINE_PAYOUT_ID,
       userId: 'u-siti',
       month: lastMonth,
       salary: 2_500_000,
@@ -255,7 +261,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       paid: 2_000_000,
       account: 'cash',
       note: null,
-      createdBy: 'u-andi',
+      createdBy: 'u-yosua',
       createdAt: now - 28 * DAY,
       voidedAt: null,
       voidReason: null,
@@ -556,6 +562,27 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
           balance: kasbon(row.userId).balance,
         }));
     },
+    advancesById: (input) => {
+      require(PAY_PERMISSION.advances);
+      const ids = new Set(input['ids'] as string[]);
+      const nameOf = (id: string) =>
+        [...options.staff, ...(options.former ?? [])].find((person) => person.id === id)?.name ??
+        null;
+      return advances
+        .filter((row) => ids.has(row.id))
+        .map((row) => ({
+          id: row.id,
+          userId: row.userId,
+          name: nameOf(row.userId),
+          amount: row.amount,
+          createdBy: row.createdBy,
+          createdByName: nameOf(row.createdBy),
+          createdAt: row.createdAt,
+          voidedAt: row.voidedAt,
+          // The demo's flagged kasbon reads as it does beside the one from another phone.
+          balance: row.id === DEMO_OFFLINE_ADVANCE_ID ? 1_100_000 : kasbon(row.userId).balance,
+        }));
+    },
     payoutsById: (input) => {
       require(PAY_PERMISSION.read);
       const ids = new Set(input['ids'] as string[]);
@@ -570,6 +597,9 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
           name: nameOf(row.userId),
           month: row.month,
           commission: row.commission,
+          paid: row.paid,
+          salary: row.salary,
+          salarySet: row.id === DEMO_OFFLINE_PAYOUT_ID ? 2_300_000 : row.salary,
           createdBy: row.createdBy,
           createdByName: nameOf(row.createdBy),
           createdAt: row.createdAt,

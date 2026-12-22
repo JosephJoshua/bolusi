@@ -109,7 +109,7 @@ export async function conversationHistory(
   if (!(await owns(db, userId, id))) return null;
   const rows = await db
     .selectFrom('aiTurns')
-    .select(['question', 'answer', 'reads', 'trace', 'summary'])
+    .select(['id', 'question', 'answer', 'reads', 'trace', 'drafts', 'summary'])
     .where('conversationId', '=', id)
     .orderBy('createdAt', 'desc')
     .limit(ASK_HISTORY_TURNS)
@@ -125,6 +125,8 @@ export async function conversationHistory(
       question: row.question,
       answer: hidden ? null : row.answer,
       trace: hidden ? null : StoredTrace.catch(null).parse(row.trace),
+      turnId: row.id,
+      drafts: StoredDrafts.catch([]).parse(row.drafts),
     });
   }
   return turns;
@@ -225,6 +227,8 @@ export async function readConversation(
   userId: string,
   id: string,
   readable: Readable,
+  /** The reading device's store: work filled in for another is not saved on it. */
+  storeId: string | null,
 ): Promise<ConversationRes | null> {
   const conversation = await db
     .selectFrom('aiConversations')
@@ -255,7 +259,13 @@ export async function readConversation(
   const turns: ConversationTurn[] = [];
   for (const row of rows) {
     const sources = StoredSources.catch([]).parse(row.sources);
-    const drafts = StoredDrafts.catch([]).parse(row.drafts);
+    const drafts = StoredDrafts.catch([])
+      .parse(row.drafts)
+      .map((draft) =>
+        draft.kind === 'repair.message' || draft.store === undefined || draft.store.id === storeId
+          ? draft
+          : { ...draft, elsewhere: true },
+      );
     const summary = StoredSummary.catch(null).parse(row.summary);
     const hidden = await isHidden(StoredReads.catch(null).parse(row.reads), summary);
     turns.push({

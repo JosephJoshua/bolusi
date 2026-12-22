@@ -997,7 +997,10 @@ with BPJS and PPh 21 comes later and builds on these records.
   kept on a store device, so it needs internet.
 - **Server-enforced:** commission paid is never more than the server's own
   figure, salary never more than the set salary (less only with a note), one
-  payout per person per month, and the ledger posts each step.
+  payout per person per month, and the ledger posts each step. Pay or kasbon handed
+  over on a device that had not heard of a change elsewhere (the month paid there too,
+  a new salary, BPJS or PPh 21 setting, kasbon given that passes the limit) is kept
+  and shown to an owner in Perlu dicek, not refused (2026-12-21).
 - **In Kas:** a kasbon leaving the drawer, an installment paid back into it and
   a month's pay going out each show in Kas and its books (kasbon as money the
   staff owe; an installment held back from pay and a write-off move no cash).
@@ -1228,6 +1231,17 @@ checked by the server, and the whole sale works offline.
   the store's slip printer and paper (A4 or dot-matrix): buyer, lines, total, paid, what is
   still owed and its due date (sale date + the buyer's category bon days). Built on the
   coordinator's recommendation 2026-12-10 while Joseph's answer was pending.
+- **Receipt text and drawer** (Joseph, 2026-12-22): the owner sets each store's closing text in
+  Pengaturan > Tampilan nota dan struk; it follows the 7-day return terms, which always stay, on
+  paper and in WhatsApp. "Jumlah barang" counts the pieces, without Jasa. A device can open the
+  cash drawer wired to its receipt printer (Printer struk, off at first): only as a sale paid in
+  cash is saved, never on a reprint, and with no button to open it by hand.
+- **Emptied carts** (Joseph, 2026-12-22): a cart emptied before it is paid stays on record with who
+  emptied it, when, all it held at its most and what that
+  came to before any discount, whether wiped at once or item by item. Kontrol staf
+  counts them per person. An item taken off a cart that is still sold is not recorded, nor is a
+  cart emptied item by item within 10 seconds of its first item. Holding a cart or keeping it as a
+  penawaran does not empty it, and a cart left behind stays on the device for whoever comes next.
 - **Corrections:** a sale is never edited. "Batalkan penjualan" works until that
   drawer's Tutup kas and always needs Manajer or owner approval; later it is a
   return. Returns refund or exchange with approval, within 7 days unless an owner
@@ -1399,6 +1413,12 @@ Agreed with the owner on 2026-12-16.
   a booking still open at store close is "Tidak datang" and can be booked again. No DP; a
   booking may raise a Permintaan for a missing part and shows when it arrived. Hours run
   08.00 to 21.00, up to 90 days ahead, and a day closes at 22.00 store time.
+- **"Link janji":** one page per store, shared as a link or a QR code by anyone who takes phones
+  in; an owner or Manajer turns it on, replaces it or turns it off. It shows the store's name,
+  address and number, never how busy an hour is, and offers the next 14 days. Requests come first
+  under "Perlu dijawab" and tell the staff by notification: "Setujui", "Usulkan jam lain" or
+  "Tolak", each opening WhatsApp with the answer written. After another time is proposed, staff
+  tap "Pelanggan setuju" once the customer agrees. One number has at most 3 requests waiting.
 
 ## Laporan and Pembukuan (2026-12-09)
 
@@ -1406,9 +1426,10 @@ Owner decision 2026-12-09: fixed reports and full bookkeeping in plain words, al
 server from what the stores already record, never kept on a device.
 
 - Laporan has six fixed reports, no report builder: Perbandingan toko; Penjualan dan laba per barang
-  and kategori, and per pelanggan, kasir and jam (Joseph 2026-12-22); Servisan per teknisi and jenis servis; Kontrol staf (discounts, voids, returns, Kas
-  differences, stock corrections per person); Stok (value, slow movers, losses); Uang (payment method
-  mix, Bayar nanti still owed and supplier debt by age). Any period beside the one before; every
+  and kategori, and per pelanggan, kasir and jam (Joseph 2026-12-22); Servisan per teknisi and jenis servis; Kontrol staf (discounts, voids, emptied carts, returns, Kas
+  differences, stock corrections per person); Stok (value, slow movers, losses, and Kartu stok: opening, in, out, count difference and
+  closing pieces per item for one store, Joseph 2026-12-22); Uang (payment method
+  mix, Bayar nanti still owed and supplier debt by age). Any month or picked days beside the period before; every
   figure opens its records; owners download Excel. A Manajer sees only their stores and no costs.
   Reports need internet.
 - One set of books per business. Each store has its own Laba rugi; Neraca ("Harta, utang dan
@@ -1592,6 +1613,25 @@ Agreed with the owner on 2026-12-16:
 - It is read live from the server after the PIN check and is never kept on the device, so it needs
   internet. Owners can download it as Excel. There is no typed search: a record is found with its
   own search, then opened from there.
+
+## New staff: Mulai and Latihan (2026-12-22)
+
+Agreed with the owner: someone with no primary schooling can do the job unaided.
+
+- **Mulai** is where every Kasir's and Teknisi's day starts, new or not: the few jobs they do,
+  as large buttons in shop words. A Kasir has Terima HP, Serahkan HP, Jual barang and Tutup
+  kas; a Teknisi has the servisan to repair now (a customer waiting in the shop first, never one
+  that waits for a part) and Ambil servisan. A made role gets the jobs its permissions allow.
+  Every other place stays as it was. Whoever decides (owners, Manajer) still opens on Beranda.
+- Their own half-done intake, handover or cart comes before Mulai after the app was closed.
+- **Latihan** guides a person through each job on the real screens one step at a time, then lets
+  them try freely. It runs in a made-up store that lives only in memory: no database, key or
+  connection, new each time, with the places the person's own role has. WhatsApp and printing are
+  held back too, and the strip on top says so. A lock ends it. So practice never reaches real
+  stock, money, customers or reports. Every
+  instruction can be played aloud, from recordings in the app, so it works offline.
+- Latihan is offered at the first sign-in, can be skipped and never blocks work. Owners see in
+  Karyawan who finished which job; that mark is the only thing practice saves.
 
 ## Internal chat (2026-12-16)
 

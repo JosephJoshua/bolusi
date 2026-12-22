@@ -12,6 +12,7 @@ import { awaitedPart } from './awaited-part.js';
 import { FOLLOW_UP_OP, followUpDue, type FollowUpRow } from './follow-ups.js';
 import { warrantyUntil } from './intake-options.js';
 import { whatsAppNumber } from '../shared/whatsapp.js';
+import { standsKey } from '../pay/stands-flags.js';
 import {
   cleanShopWords,
   DomainError,
@@ -101,12 +102,15 @@ import {
   PAY_ATTENDANCE_ENTITY,
   PAY_CONFLICT_KEY,
   PAY_EMPLOYEE_ENTITY,
+  PAY_ADVANCE_ENTITY,
   PAY_PAYOUT_ENTITY,
   PAY_PERMISSION,
   PAY_REPAYMENT_ENTITY,
 } from '../pay/constants.js';
 import {
   DEMO_FAR_CLOCK_ID,
+  DEMO_OFFLINE_ADVANCE_ID,
+  DEMO_OFFLINE_PAYOUT_ID,
   DEMO_OVERPAID_PAYOUT_ID,
   DEMO_OVERPAID_REPAYMENT_ID,
   DEMO_TIME_OFF_CLOCK_ID,
@@ -1292,6 +1296,7 @@ export function demoRepairRuntime(
     logoOnDotMatrix: false,
     intakeTerms: null,
     handoverTerms: null,
+    receiptNote: null,
   };
   let paper: PaperSettings | null = null;
   const listeners = new Set<() => void>();
@@ -2150,6 +2155,7 @@ export function demoRepairRuntime(
         logoOnDotMatrix: input['logoOnDotMatrix'] === true,
         intakeTerms: (input['intakeTerms'] as string | null | undefined) ?? null,
         handoverTerms: (input['handoverTerms'] as string | null | undefined) ?? null,
+        receiptNote: String(input['receiptNote'] ?? '').trim() || null,
       };
       notify();
       return printSettings;
@@ -2428,6 +2434,7 @@ export function demoRepairRuntime(
   // The browser stand-in for the print dialog: the slip opens in a new tab, ready for Ctrl+P, so a
   // reviewer sees the very page a phone would print. "Share" downloads the same page.
   let receiptPrinterId: string | null = null;
+  let opensDrawer = false;
   let receiptWidth: 58 | 80 = 58;
   const printing: RepairPrinting = {
     storeName: () => Promise.resolve('Bolusi Wamena'),
@@ -2480,6 +2487,12 @@ export function demoRepairRuntime(
           receiptWidth = width;
           return Promise.resolve();
         },
+        opensDrawer: () => Promise.resolve(opensDrawer),
+        setOpensDrawer: (on) => {
+          opensDrawer = on;
+          return Promise.resolve();
+        },
+        pulseDrawer: () => Promise.resolve(),
       },
     },
   };
@@ -2741,6 +2754,21 @@ export function demoRepairRuntime(
         detectedAt: now - 27 * 24 * 60 * 60 * 1000,
         conflictKey: PAY_CONFLICT_KEY.commissionOverpaid,
         entityType: PAY_PAYOUT_ENTITY,
+        authors: ['u-yosua'],
+      },
+      // Siti's pay went out on her old salary, and Yohan's kasbon beside one from another phone.
+      {
+        entryId: DEMO_OFFLINE_PAYOUT_ID,
+        detectedAt: now - 27 * 24 * 60 * 60 * 1000,
+        conflictKey: standsKey('salaryAboveTerms'),
+        entityType: PAY_PAYOUT_ENTITY,
+        authors: ['u-yosua'],
+      },
+      {
+        entryId: DEMO_OFFLINE_ADVANCE_ID,
+        detectedAt: now - 19 * 24 * 60 * 60 * 1000,
+        conflictKey: standsKey('overLimit'),
+        entityType: PAY_ADVANCE_ENTITY,
         authors: ['u-yosua'],
       },
       // A delivery that brought a part in over its order.

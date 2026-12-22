@@ -37,6 +37,14 @@
       "types": "./dist/repair/customer-page.d.ts",
       "default": "./dist/repair/customer-page.js"
     },
+    "./repair/practice": {
+      "types": "./dist/repair/practice.d.ts",
+      "default": "./dist/repair/practice.js"
+    },
+    "./repair/booking-page": {
+      "types": "./dist/repair/booking-page.d.ts",
+      "default": "./dist/repair/booking-page.js"
+    },
     "./repair/demo": {
       "types": "./dist/repair/demo.d.ts",
       "default": "./dist/repair/demo.js"
@@ -136,6 +144,14 @@
     "./screen-kit": {
       "types": "./dist/screen-kit/index.d.ts",
       "default": "./dist/screen-kit/index.js"
+    },
+    "./screen-kit/screens/day-field": {
+      "types": "./dist/screen-kit/screens/day-field.d.ts",
+      "default": "./dist/screen-kit/screens/day-field.js"
+    },
+    "./screen-kit/desktop/day-field": {
+      "types": "./dist/screen-kit/desktop/day-field.d.ts",
+      "default": "./dist/screen-kit/desktop/day-field.js"
     },
     "./search-words": {
       "types": "./dist/search-words/index.d.ts",

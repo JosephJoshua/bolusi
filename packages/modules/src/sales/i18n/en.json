@@ -25,7 +25,8 @@
     "quoteAgreed": "Quotation agreed by the customer",
     "orderLinkSet": "Order link changed",
     "customerKtpRecorded": "Customer KTP kept",
-    "customerKtpMarked": "Customer KTP on file"
+    "customerKtpMarked": "Customer KTP on file",
+    "cartEmptied": "Cart emptied"
   },
   "refusal": {
     "otherBusiness": "This list belongs to another business.",
@@ -131,7 +132,7 @@
     "confirm": "Leave",
     "keep": "Stay here",
     "saleTitle": "Empty the cart?",
-    "saleMessage": "Every item and payment entered is removed.",
+    "saleMessage": "Every item and payment entered is removed. This cart stays on record in the reports.",
     "saleConfirm": "Empty cart",
     "saleKeep": "Keep"
   },
@@ -390,6 +391,10 @@
     "width": "Paper width",
     "width58": "58 mm",
     "width80": "80 mm",
+    "pieces": "Items",
+    "drawer": "Open the cash drawer on a cash sale",
+    "drawerHint": "For a cash drawer connected to this receipt printer.",
+    "drawerJob": "Open cash drawer",
     "printerHint": "Sale receipts print on this thermal printer.",
     "failed": "The receipt did not print. Try again.",
     "printerGone": "{name} is no longer installed on this computer. Choose another receipt printer.",

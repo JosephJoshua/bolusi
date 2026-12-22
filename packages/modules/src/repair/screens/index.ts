@@ -1,8 +1,12 @@
 // The `repair` module's phone screens, importable only from apps (08 §3.2): the board, ticket detail
 // with its action steps, the intake wizard, the handover and the owner's settings, over a `RepairRuntime` the app binds.
 export { NoTicketOpen, RepairBoard, type BoardBulk, type RepairBoardProps } from './RepairBoard.js';
+export { StartScreen, type StartScreenProps } from './StartScreen.js';
+export { PracticeBar } from './PracticeBar.js';
+export type { PracticeStart } from '../practice.js';
+export type { StartJob } from '../start.js';
 export { BookingsSurface, type BookingsSurfaceProps } from './Bookings.js';
-export { useBookingsToday } from '../bookings-view.js';
+export { bookingsCount, useBookingsToday } from '../bookings-view.js';
 export { AssignManyStep } from './TicketSteps.js';
 export { PricesSurface, type PricesSurfaceProps } from './PricesSurface.js';
 export { TicketDetail, type TicketDetailProps } from './TicketDetail.js';
@@ -42,7 +46,7 @@ export {
   type SlipOutput,
 } from '../runtime.js';
 // A message drafted in Tanya AI, opened to the servisan's customer.
-export { customerNoteUrl } from '../customer-reminder.js';
+export { MessageDraftCard } from './MessageDraftCard.js';
 export { whatsAppAppUrl, whatsAppUrl } from '../../shared/whatsapp.js';
 export { registerRepairCatalog, tn, type RepairKey } from '../i18n.js';
 export { AttentionList, type AttentionListProps } from './AttentionList.js';
@@ -58,6 +62,7 @@ export type { WaitingBrowsersPort } from '../waiting-browsers.js';
 export type { StoreSetup, StoreSetupStep } from '../store-setup.js';
 export { answersInPlace } from '../approval-copy.js';
 export { EverywhereSearch } from '../../screen-kit/screens/Everywhere.js';
+export { openLink } from '../../screen-kit/screens/open-link.js';
 export { ThumbnailView } from '../../screen-kit/screens/photo-thumb.js';
 export {
   CUSTOMER_RECORD_KIND,

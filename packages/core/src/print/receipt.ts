@@ -131,6 +131,12 @@ function pushAscii(value: string, out: number[]): void {
   }
 }
 
+/**
+ * Opens a cash drawer wired to the printer: reset, then ESC p on pin 2, where drawers are wired,
+ * for 50 ms with 500 ms before the next. A printer with no drawer prints nothing for it.
+ */
+export const DRAWER_PULSE: Uint8Array = Uint8Array.from([ESC, 0x40, ESC, 0x70, 0, 25, 250]);
+
 /** GS v 0: a raster image, 8 dots per byte, top row first, centred by ESC a 1. */
 function rasterBytes(bitmap: MonoBitmap, maxDots: number, out: number[]): void {
   const width = Math.min(bitmap.width, maxDots);

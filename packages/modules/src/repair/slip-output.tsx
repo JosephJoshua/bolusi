@@ -217,7 +217,7 @@ export async function outputReceipt(
   runtime: Pick<RepairRuntime, 'query'>,
   printing: RepairPrinting,
   receipt: ReceiptOutput,
-  build: (header: PrintHeader) => ReceiptDocument,
+  build: (header: PrintHeader, receiptNote: string | null) => ReceiptDocument,
 ): Promise<SlipOutcome> {
   const [settings, storeName, width] = await Promise.all([
     runtime.query('printSettings', {}),
@@ -248,7 +248,7 @@ export async function outputReceipt(
                   THERMAL_DPI,
                 ),
         };
-  const doc = build(storeHeader(sources, storeName, logo));
+  const doc = build(storeHeader(sources, storeName, logo), sources.receiptNote);
   return receipt.print({
     bytes: renderEscPos(doc, width),
     html: renderReceiptHtml(doc, width),

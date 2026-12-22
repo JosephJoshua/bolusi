@@ -41,6 +41,7 @@ async function setup(paper: PaperSettings, logoOnDotMatrix: boolean) {
     logoOnDotMatrix,
     intakeTerms: null,
     handoverTerms: null,
+    receiptNote: null,
   });
   const output = vi.fn<RepairPrinting['output']>(() => Promise.resolve('done'));
   const decodeImage = vi.fn(() => Promise.resolve(PIXELS));
