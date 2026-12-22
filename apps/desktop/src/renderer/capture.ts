@@ -133,6 +133,37 @@ export async function compressPhoto(photo: PcPhoto): Promise<CompressedPhoto> {
   return { bytes: new Uint8Array(await compressed.arrayBuffer()), mime: 'image/jpeg' };
 }
 
+/** The longest edges and qualities tried, in order, until a picture is small enough to send. */
+const SMALLER = [
+  [1280, 0.7],
+  [1024, 0.7],
+  [1024, 0.5],
+  [800, 0.5],
+] as const;
+
+/** A stored picture as a JPEG of at most `maxBytes`, in base64, for the server to read. */
+export async function smallPicture(dataUri: string, maxBytes: number): Promise<string> {
+  const comma = dataUri.indexOf(',');
+  const bytes = Uint8Array.from(atob(dataUri.slice(comma + 1)), (char) => char.charCodeAt(0));
+  const picture = new Blob([bytes], { type: dataUri.slice(5, dataUri.indexOf(';')) });
+  const size = await createImageBitmap(picture);
+  const { width, height } = size;
+  size.close();
+  const blobs = new Map([['source', picture]]);
+  const compressor = canvasCompressor(blobs);
+  for (const [edge, quality] of SMALLER) {
+    const target =
+      Math.max(width, height) <= edge ? null : width >= height ? { width: edge } : { height: edge };
+    const made = await compressor.compress('source', target, quality);
+    if (made.sizeBytes > maxBytes) continue;
+    const small = new Uint8Array(await blobs.get(made.uri)!.arrayBuffer());
+    let text = '';
+    for (const byte of small) text += String.fromCharCode(byte);
+    return btoa(text);
+  }
+  throw new Error('the picture does not get small enough to send');
+}
+
 /** A picture chosen from this PC's files; null when the picker is closed. */
 export function pickPhotoFile(): Promise<PcPhoto | null> {
   return new Promise((resolve, reject) => {

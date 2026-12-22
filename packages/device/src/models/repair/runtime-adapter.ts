@@ -61,6 +61,7 @@ export type RepairMediaSeams = Pick<
   | 'saveFile'
   | 'loadModelPhoto'
   | 'pickPhoto'
+  | 'readKtp'
   | 'recordVideo'
   | 'playVideo'
   | 'videoKept'

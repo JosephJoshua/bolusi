@@ -92,6 +92,7 @@ function buildRig(overrides: Partial<MediaClientDeps> = {}): Rig {
 
   const client = createMediaClient({
     db,
+    heldOpTypes: () => [],
     transport,
     files: fs.port,
     compressor,
