@@ -1,4 +1,8 @@
-// Where work Tanya AI filled in stands in its conversation, the same for every kind that is saved.
+// Work Tanya AI filled in, as every kind's card shares it.
+/** A line of the card: plain words, or ones that stand back or want a look. */
+export type DraftLine = string | { readonly said: string; readonly tone: 'muted' | 'warning' };
+
+/** Where it stands in its conversation, the same for every kind that is saved. */
 export interface DraftStanding {
   /** The answer that drafted it, and the id it is saved under; null for one the server did not keep. */
   readonly turnId: string | null;

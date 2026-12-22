@@ -120,7 +120,8 @@
     "notConsigned": "Barang ini bukan titip jual.",
     "notConsignedHere": "Barang ini bukan titip jual dari supplier ini.",
     "consignmentBackdated": "Jam perangkat ini tertinggal. Periksa jam, lalu coba lagi.",
-    "ownerNotYours": "Catatan pemilik barang hanya dibuat oleh server."
+    "ownerNotYours": "Catatan pemilik barang hanya dibuat oleh server.",
+    "replacedStands": "Kiriman yang digantikannya belum dibatalkan."
   },
   "list": {
     "requested": "{count} sudah diminta",
@@ -606,6 +607,29 @@
       "reason": "Alasan",
       "reasonFirst": "Tulis alasan terlebih dahulu.",
       "confirm": "Batalkan penerimaan"
+    },
+    "ai": {
+      "title": "Kirim barang · belum dikirim",
+      "closedTitle": "Kirim barang",
+      "savedTitle": "Kiriman {number}",
+      "from": "Dari {store}",
+      "line": "{qty} × {name}",
+      "unmatched": "Tidak ikut dikirim, barangnya belum jelas:",
+      "notSent": "Belum dikirim: {items}",
+      "short": "Stok di sini hanya {count}",
+      "none": "Tidak ada stok di sini",
+      "went": "Sudah dikirim",
+      "send": "Kirim barang",
+      "edit": "Ubah",
+      "cancelEdit": "Kembali",
+      "open": "Buka kiriman",
+      "corrected": "Sudah diganti kiriman di bawah",
+      "elsewhere": "Disiapkan untuk {store}. Kirim dari perangkat toko itu.",
+      "earlier": "Kiriman sebelumnya, {number}, sudah dikirim. Batalkan dahulu, lalu kirim yang ini.",
+      "unreadable": "Belum dapat dibaca di perangkat ini. Buka lagi percakapan ini.",
+      "earlierArrived": "Kiriman sebelumnya, {number}, sudah diterima. Minta kiriman baru untuk kekurangannya.",
+      "requested": "{store} sudah meminta {items}. Kirim dari permintaannya agar tidak terkirim dua kali.",
+      "openRequest": "Buka permintaan"
     }
   },
   "pick": {

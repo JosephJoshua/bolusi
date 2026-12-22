@@ -3,6 +3,7 @@
 // reminder that comes while nobody is there (reminder-run.ts).
 import { PLATFORM_PERMISSION, rolesHeld } from '@bolusi/core';
 import type { ForTenant, TenantDb } from '@bolusi/db-server';
+import { INVENTORY_PERMISSION } from '@bolusi/modules/inventory';
 import { MONEY_PERMISSION } from '@bolusi/modules/money';
 import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
 import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
@@ -28,6 +29,7 @@ import { offeredRepairs } from './intake-draft.js';
 import { activeSuppliers } from './order-draft.js';
 import type { AskPerson, ToolOutcome } from './tool-kit.js';
 import type { Unattended } from './trace.js';
+import { otherStores } from './transfer-draft.js';
 
 /** The stores a person may ask AI about, and what they may read in each of them. */
 export interface AskingScope {
@@ -101,6 +103,7 @@ export async function askPerson(
     // The Kas and Belanja forms judge the rest when they are saved.
     costCategories: (await holds(MONEY_PERMISSION.moveCash)) ? await costCategories(db) : null,
     suppliers: (await holds(PURCHASING_PERMISSION.buy)) ? await activeSuppliers(db) : null,
+    sendsTo: (await holds(INVENTORY_PERMISSION.transfer)) ? await otherStores(db, storeId) : null,
     takesIn,
     pricesRepairs,
     pricesGoods:

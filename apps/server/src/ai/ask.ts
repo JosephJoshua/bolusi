@@ -71,6 +71,7 @@ const MEMORY_TOOLS: ReadonlySet<string> = new Set(['remember', 'forget']);
 const DRAFT_ANSWER: Readonly<Record<AiDraft['kind'], string>> = {
   'money.cost': 'Sudah saya siapkan. Periksa dahulu isinya.',
   'purchasing.order': 'Sudah saya siapkan. Periksa dahulu jumlahnya.',
+  'inventory.transfer': 'Sudah saya siapkan. Periksa dahulu jumlahnya.',
   'repair.intake': 'Sudah saya siapkan. Periksa, lalu tambahkan foto HP.',
   'repair.prices': 'Begini perubahan harganya. Simpan jika sudah benar.',
   'sales.prices': 'Begini perubahan harganya. Simpan jika sudah benar.',
@@ -82,6 +83,7 @@ const DRAFT_ANSWER: Readonly<Record<AiDraft['kind'], string>> = {
 const ATTENDED_TOOLS: ReadonlySet<string> = new Set([
   'draft_cost',
   'draft_order',
+  'draft_transfer',
   'draft_message',
   'draft_intake',
   'draft_repair_prices',
@@ -213,8 +215,8 @@ HOW TO WORK
 - A follow-up is about the last answer: keep its store, period and figure, and change only what the
   person says. After "kalau bulan lalu?", "yang Samsung saja" is about last month only; after "kalau
   toko B?", it is about toko B only, not the store asked before it.
-- You cannot save, change, delete or send anything. You can fill in a store cost, a supplier order, a
-  new servisan, a customer message or a reminder for the person to check (the draft tools). Asked for anything else, say so in their
+- You cannot save, change, delete or send anything. You can fill in a store cost, a supplier order, goods to
+  send to another store, new prices, a new servisan, a customer message or a reminder for the person to check (the draft tools). Asked for anything else, say so in their
   language ("Saya tidak dapat menghapus servisan.") and where in the app they can.
 - "ingatkan saya ...", "setiap Senin ...", "tiap pagi kirim ...", "kabari kalau ...", "kasih tahu begitu ..." =
   draft_reminder, at once and without looking anything up: it is told to this person later, as a
@@ -292,7 +294,7 @@ ${list(person.stores)}
 ${rememberedText(person)}
 
 Their own device is at ${person.stores.find((one) => one.id === person.storeId)?.name ?? 'another store'}; work you fill in is for that store.
-${person.costCategories === null ? '' : `\nCOST CATEGORIES\n${list(person.costCategories)}\n`}${person.suppliers === null ? '' : `\nSUPPLIERS\n${list(person.suppliers)}\n`}${person.repairs === null ? '' : `\nREPAIRS THIS STORE OFFERS (for draft_intake and draft_repair_prices)\n${repairsText(person.repairs)}\n`}`;
+${person.costCategories === null ? '' : `\nCOST CATEGORIES\n${list(person.costCategories)}\n`}${person.suppliers === null ? '' : `\nSUPPLIERS\n${list(person.suppliers)}\n`}${person.sendsTo === null ? '' : `\nSTORES GOODS CAN GO TO (for draft_transfer)\n${list(person.sendsTo)}\n`}${person.repairs === null ? '' : `\nREPAIRS THIS STORE OFFERS (for draft_intake and draft_repair_prices)\n${repairsText(person.repairs)}\n`}`;
 }
 
 /** Earlier turns as the model reads them: the last ones with what was looked up. */
@@ -500,6 +502,10 @@ function likeness(a: StoreDraft, b: StoreDraft): number {
   if (a.kind === 'sales.prices' && b.kind === 'sales.prices') {
     return a.rows.filter((row) => b.rows.some((other) => other.itemId === row.itemId)).length;
   }
+  if (a.kind === 'inventory.transfer' && b.kind === 'inventory.transfer') {
+    const items = a.lines.filter((line) => b.lines.some((other) => other.itemId === line.itemId));
+    return 2 * items.length + (a.toStoreId === b.toStoreId ? 1 : 0);
+  }
   return a.kind === 'purchasing.order' && b.kind === 'purchasing.order'
     ? a.lines.filter((line) => b.lines.some((other) => other.itemId === line.itemId)).length
     : 0;
@@ -515,12 +521,26 @@ function correctedBy(draft: StoreDraft, open: readonly OpenDraft[]): OpenDraft |
   return open.find((one) => likeness(one.draft, draft) === most);
 }
 
+/** Goods for more stores than the one filled in: said, so the rest is asked for and not forgotten. */
+function leftForLater(draft: AiDraft, drafted: readonly ToolOutcome[]): string {
+  if (draft.kind !== 'inventory.transfer') return '';
+  const others = drafted.flatMap(({ draft: one }) =>
+    one?.kind === 'inventory.transfer' && one.toStoreId !== draft.toStoreId
+      ? [one.toStoreName]
+      : [],
+  );
+  return others.length === 0
+    ? ''
+    : ` Kiriman ke ${[...new Set(others)].join(' dan ')} belum saya siapkan. Minta setelah yang ini.`;
+}
+
 /** A change and nothing else: "jadi 90 ribu", "eh, 5 aja". Anything more may name something new. */
 const ONLY_A_CHANGE =
   /^\W*(?:(?:eh|jadi|jadikan|ganti|ubah|bukan|salah|harusnya|seharusnya)\W+)+(?:rp\.?\s*)?\d[\d.,]*\s*(?:rb|ribu|jt|juta|k|buah|biji|pcs)?\W*(?:aja|saja|deh|ya)?\W*$/i;
 const CHANGE = /\b(?:eh|jadi|jadikan|ganti|ubah|bukan|salah|harusnya|seharusnya|aja|saja)\b/i;
 const ANOTHER = /\b(?:juga|terpisah)\b/i;
-const ASKS_FOR_WORK = /^\W*(?:tolong\s+)?(?:catat|pesan|order|tambah|ingatkan|kabari)/i;
+const ASKS_FOR_WORK =
+  /^\W*(?:tolong\s+)?(?:catat|pesan|order|kirim|pindah|tambah|ingatkan|kabari)/i;
 
 /** An amount of money as people write it: "10rb", "1,5 juta", "Rp 5000". */
 const SAYS_AMOUNT = /\d\s*(?:rb|ribu|jt|juta|k)\b|\brp\.?\s*\d|\d{4,}|\d\.\d{3}/i;
@@ -868,7 +888,7 @@ export async function answerQuestion(
     const filled = drafted.find((one) => doubtAbout(one, asked) === null) ?? drafted[0];
     if (filled?.draft !== undefined) {
       const draft = placedDraft({ ...filled, draft: filled.draft }, asked);
-      const answer = `${DRAFT_ANSWER[draft.kind]}${notes.refused ? ' Yang Anda minta untuk diingat belum saya catat.' : ''}`;
+      const answer = `${DRAFT_ANSWER[draft.kind]}${leftForLater(draft, drafted)}${notes.refused ? ' Yang Anda minta untuk diingat belum saya catat.' : ''}`;
       return done({ answer, followUps: [] }, { drafts: [draft] });
     }
     if (back !== undefined) {

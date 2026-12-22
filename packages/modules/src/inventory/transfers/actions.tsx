@@ -34,7 +34,16 @@ export function useSendTransfer(onDone: (transferId: string) => void): {
     runner,
     send: (draft) => {
       void runner
-        .run(async () => (await runtime.run('sendTransfer', sendInput(draft))).transferId)
+        .run(
+          async () =>
+            (
+              await runtime.run(
+                'sendTransfer',
+                sendInput(draft),
+                draft.aiTurnId === undefined ? undefined : { aiTurnId: draft.aiTurnId },
+              )
+            ).transferId,
+        )
         .then((transferId) => {
           if (transferId !== undefined) onDone(transferId);
         });

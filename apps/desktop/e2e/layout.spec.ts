@@ -2012,7 +2012,19 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await askNow('Harga reseller kabel data Vivan naik 5 ribu');
     await page.getByTestId('sales.desk.aiPrices.primary').click();
     await expect(page.getByTestId('sales.desk.aiPrices.outcome')).toContainText('Harga tersimpan');
-    await check(`assistant-draft-prices-saved-${size}`);
+    await check(`assistant-draft-prices-saved-${size}`, ['stranded-action']);
+    // Goods for another store are checked and sent in the chat.
+    await askNow('Kirim 2 LCD A14, 2 LCD A57 dan 1 baterai Vivo Y12 ke Manokwari');
+    await expect(page.getByTestId('inventory.desk.aiTransfer')).toContainText('Ke Toko Manokwari');
+    await check(`assistant-draft-transfer-${size}`);
+    await page.getByTestId('inventory.desk.aiTransfer.edit').click();
+    await check(`assistant-draft-transfer-edit-${size}`);
+    await page.getByTestId('inventory.desk.aiTransfer.line.item-1.remove').click();
+    await page.getByTestId('inventory.desk.aiTransfer.primary').click();
+    await expect(page.getByTestId('inventory.desk.aiTransfer.outcome')).toContainText(
+      'Sudah dikirim',
+    );
+    await check(`assistant-draft-transfer-sent-${size}`);
     // A new servisan told in a sentence is finished on the usual form.
     await messageField
       .locator('textarea')

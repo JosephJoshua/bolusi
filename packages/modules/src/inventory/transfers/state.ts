@@ -79,6 +79,10 @@ export function transferActions(state: Pick<TransferState, 'stage' | 'lines' | '
   };
 }
 
+/** Whether nothing of it is at the other store or may still get there: all of it came back. */
+export const transferUndone = (lines: readonly TransferLineState[]): boolean =>
+  lines.every((line) => line.arrived === 0 && line.back >= line.sent);
+
 /** One part's state from what was sent and what its arrivals and settlements add up to. */
 export function lineState(
   line: Pick<TransferLineState, 'itemId' | 'name' | 'listed' | 'sent'>,

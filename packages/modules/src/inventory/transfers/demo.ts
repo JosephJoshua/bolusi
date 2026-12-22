@@ -141,10 +141,11 @@ export function demoTransfers(options: DemoTransfersOptions) {
     note: string | null,
     at: number,
     by: Who,
+    id = newId('tr'),
   ): DemoTransfer => {
     counter += 1;
     const t: DemoTransfer = {
-      id: newId('tr'),
+      id,
       number: `TR-K7Q-${String(counter).padStart(4, '0')}`,
       from: DEMO_STORE_ID,
       to,
@@ -606,7 +607,15 @@ export function demoTransfers(options: DemoTransfersOptions) {
       if (answered !== null && answered.asker !== to) {
         throw INVENTORY_REFUSALS.refuse('requestMismatch', { code: 'VALIDATION_FAILED' });
       }
-      const sent = send(to, lines, note, clock(), who);
+      const drafted = input['transferId'];
+      const sent = send(
+        to,
+        lines,
+        note,
+        clock(),
+        who,
+        typeof drafted === 'string' ? drafted : undefined,
+      );
       if (answered !== null) {
         answered.closed = {
           as: 'sent',

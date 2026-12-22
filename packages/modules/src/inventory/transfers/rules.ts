@@ -20,7 +20,13 @@ import {
 import { INVENTORY_REFUSALS } from '../refusals.js';
 import { requireReversed, requireVoidReason, takenOffList } from '../rules.js';
 import type { InventoryDatabase } from '../schema.js';
-import { loadTransferState, settlementFits, transferActions, type TransferState } from './state.js';
+import {
+  loadTransferState,
+  settlementFits,
+  transferActions,
+  transferUndone,
+  type TransferState,
+} from './state.js';
 import type { OpRule } from '@bolusi/core';
 
 type Rule = OpRule<InventoryDatabase>;
@@ -105,6 +111,7 @@ export const transferSentRule: Rule = async (op, ctx) => {
     transferNumber: string;
     toStoreId: string;
     lines: readonly { itemId: string }[];
+    replaces?: readonly string[];
   }>(op);
   // The server also refuses another business's store (scope); a phone knows only its own.
   if (payload.toStoreId === op.storeId) {
@@ -118,6 +125,16 @@ export const transferSentRule: Rule = async (op, ctx) => {
     op,
     payload.lines.map((line) => line.itemId),
   );
+  // Whatever the sending device had heard: goods sent again in place of others never leave twice.
+  for (const transferId of payload.replaces ?? []) {
+    const earlier = await loadTransferState(db, op.tenantId, transferId);
+    if (earlier !== undefined && !transferUndone(earlier.lines)) {
+      throw refuse('replacedStands', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'replaces', issue: 'not cancelled' },
+      });
+    }
+  }
   await requireDeviceNumber(db, op, {
     number: payload.transferNumber,
     prefix: 'TR-',
