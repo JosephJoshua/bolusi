@@ -580,6 +580,7 @@ function PersonDialog({
                       busy && 'pointer-events-none opacity-60',
                     )}
                     data-testid={`${testId}.role.${role.key}`}
+                    data-filled={checked}
                   >
                     <input
                       type="checkbox"

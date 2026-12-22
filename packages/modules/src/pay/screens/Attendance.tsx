@@ -348,6 +348,15 @@ function AttendanceList({
       backLabel={t('core.action.back')}
       syncChip={chrome.syncChip}
       avatar={chrome.avatar}
+      bottomAction={
+        attendance.canRecordLeave && attendance.leavePeople.length > 0 ? (
+          <Button
+            label={tpay('pay.leave.add')}
+            onPress={() => onLeave({ userId: null, day: null }, attendance.leavePeople)}
+            testID={`${testID}.leave`}
+          />
+        ) : undefined
+      }
       banner={
         notice === null ? (
           chrome.banner
@@ -434,16 +443,6 @@ function AttendanceList({
           ) : null}
         </View>
       )}
-      {attendance.canRecordLeave && attendance.leavePeople.length > 0 ? (
-        <View style={styles.leaveRow}>
-          <TextButton
-            label={tpay('pay.leave.add')}
-            onPress={() => onLeave({ userId: null, day: null }, attendance.leavePeople)}
-            edge="start"
-            testID={`${testID}.leave`}
-          />
-        </View>
-      ) : null}
       {read.status === 'loading' ? (
         <LoadingState variant="skeleton" />
       ) : read.status !== 'ready' ? (
@@ -1054,7 +1053,6 @@ const styles = StyleSheet.create({
   tallyValue: { ...type.bodySm, fontWeight: '600', color: color.warning },
   tallyQuiet: { fontWeight: '400', color: color.textMuted },
   removeRow: { marginTop: space.lg, alignItems: 'flex-start' },
-  leaveRow: { alignItems: 'flex-start', minHeight: touch.min, justifyContent: 'center' },
   leave: { ...type.bodySm, color: color.text },
   fieldLabel: { ...type.caption, color: color.textMuted, marginBottom: space.xs },
   group: { marginTop: space.xl },

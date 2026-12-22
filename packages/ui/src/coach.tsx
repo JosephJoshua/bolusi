@@ -103,12 +103,15 @@ export function useCoachTarget(
     ready = true,
     field = false,
     plain = false,
+    revealAcross,
   }: {
     readonly filled?: boolean | undefined;
     readonly value?: string | null | undefined;
     readonly ready?: boolean | undefined;
     readonly field?: boolean | undefined;
     readonly plain?: boolean | undefined;
+    /** Brings it into sight in a row that scrolls sideways. Kept the same between renders. */
+    readonly revealAcross?: (() => void) | undefined;
   } = {},
 ): RefObject<View | null> {
   const registry = useContext(CoachContext);
@@ -130,9 +133,10 @@ export function useCoachTarget(
               inSight(...(await Promise.all([measured(ref.current), measured(scroller())]))),
             reveal: () => {
               if (ref.current !== null) reveal(ref.current);
+              revealAcross?.();
             },
           },
-    [registry, id, filled, value, field, plain, ready, reveal, scroller],
+    [registry, id, filled, value, field, plain, ready, reveal, revealAcross, scroller],
   );
   useEffect(
     () => (registry === null || control === null ? undefined : registry.add(control)),

@@ -1,6 +1,8 @@
 /** "Latihan" on the PC: the same counter over the made-up store, with nothing kept when it is left. */
-import { practiceNameOf, PRACTICE_STORE_NAME, usePractice } from '@bolusi/modules/repair/practice';
+import { practiceControls } from '@bolusi/device/practice';
+import { practiceNames, PRACTICE_STORE_NAME, usePractice } from '@bolusi/modules/repair/practice';
 import {
+  LESSON_READ,
   LessonCoach,
   LessonDone,
   LessonIntro,
@@ -122,9 +124,18 @@ function PracticeStore({
   const { ended, hear } = useLessonOutcome(lesson, onEnd);
   const practice = usePractice(start, Date.now, hear, lesson?.as);
   const drafts = useWindowDrafts();
-  const nameOf = useMemo(
-    () => practiceNameOf(practice.userId, person.name),
+  const names = useMemo(
+    () => practiceNames(practice.userId, person.name),
     [practice.userId, person.name],
+  );
+  const [{ staff, overview }] = useState(() =>
+    practiceControls({
+      hasPermission: start.hasPermission,
+      names,
+      storeName: PRACTICE_STORE_NAME,
+      now: Date.now(),
+      hear,
+    }),
   );
   return (
     <RepairRuntimeProvider runtime={practice.runtime}>
@@ -132,12 +143,16 @@ function PracticeStore({
         storeName={PRACTICE_STORE_NAME}
         storeKind="store"
         person={{ ...person, userId: practice.userId }}
-        nameOf={nameOf}
+        nameOf={(userId) => names[userId] ?? null}
+        settings={{ staff }}
+        overview={overview}
         menuItems={[]}
         {...drafts}
         practiceBar={<PracticeBar practice={practice} onLeave={onLeave} />}
       />
-      {lesson === null || ended ? null : <LessonCoach lesson={lesson} />}
+      {lesson === null || ended ? null : (
+        <LessonCoach lesson={lesson} onRead={(say) => hear(LESSON_READ, { say })} />
+      )}
     </RepairRuntimeProvider>
   );
 }

@@ -56,6 +56,7 @@ export function PartChoice({
       accessibilityState={selected === undefined ? undefined : { selected }}
       accessibilityLabel={[row.name, note, stock, rusak].filter(Boolean).join(', ')}
       onPress={onPress}
+      filled={selected}
       style={({ pressed }) => [
         styles.row,
         bleedPadding(bleed),

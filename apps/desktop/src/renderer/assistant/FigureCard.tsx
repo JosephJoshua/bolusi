@@ -63,6 +63,7 @@ export function FigureCard({
           'tabular text-title font-semibold',
           figure.totalDanger === true ? 'text-danger' : 'text-text',
         )}
+        data-testid={testId === undefined ? undefined : `${testId}.total`}
       >
         {figure.totalText}
       </p>

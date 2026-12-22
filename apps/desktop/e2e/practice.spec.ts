@@ -78,8 +78,10 @@ for (const [width, height] of [
     await expect(bar).toContainText('Bukan toko asli');
     await page.getByTestId('repair.desk.lessons.try').click();
     await expect(start).toContainText('Halo, Siti');
-    // The person, this PC and its settings are real, so practice offers nothing about them.
-    await expect(page.getByTestId('desktop.person')).toHaveCount(0);
+    // Switching person and the settings are the real store's, so only Absen is offered.
+    await page.getByTestId('desktop.person').click();
+    await expect(page.getByRole('menuitem')).toHaveText(['Absen']);
+    await page.keyboard.press('Escape');
     await expect(page.getByTestId('nav.settings')).toHaveCount(0);
     await expect(page.getByTestId('repair.desk.start.practice')).toHaveCount(0);
     await check(`${size}-kasir`);

@@ -25,8 +25,14 @@ test('a Teknisi practises taking a servisan, and the real one still waits', asyn
   await tap(page, 'repair.lessons.try');
   await expect(page.getByTestId('repair.practice')).toContainText('Bukan toko asli');
   await expect(start).toContainText('Halo, Budi');
-  // The person and this phone are real, so practice offers nothing about them, nor a second practice.
-  await expect(page.getByRole('button', { name: 'Menu akun' })).toHaveCount(0);
+  // Switching person and this phone's settings are the real store's, so only Absen is offered.
+  await tap(page, 'ui.avatarButton');
+  await expect(page.getByTestId('account-menu-clock')).toBeVisible();
+  for (const real of ['switch-user', 'assistant', 'practice']) {
+    await expect(page.getByTestId(`account-menu-${real}`)).toHaveCount(0);
+  }
+  await tap(page, 'account-menu.close');
+  // Nor is a second practice.
   await expect(page.getByTestId('repair.start.practice')).toHaveCount(0);
   await shoot(page, 'teknisi-practising');
 

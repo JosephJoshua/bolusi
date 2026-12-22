@@ -10,7 +10,7 @@ import { heldInPractice, holdOutside, type HeldOutside } from '../shared/outside
 
 import { useEffect, useRef, useState } from 'react';
 
-import { DEMO_REPAIR_ROLES, demoRepairRuntime, type DemoRepairRole } from './demo.js';
+import { DEMO_NAMES, DEMO_REPAIR_ROLES, demoRepairRuntime, type DemoRepairRole } from './demo.js';
 import { opensAttention } from './flows.js';
 import type { RepairKey } from './i18n.js';
 import { PRACTICE_PHOTO, PRACTICE_RECEIPT, PRACTICE_SIGNATURE } from './practice-photo.js';
@@ -39,15 +39,12 @@ export interface Practice {
   readonly held: boolean;
 }
 
-/** A made-up colleague's name; the person practising goes by their own. */
-export function practiceNameOf(
+/** Everyone's name in the made-up store, by id; the person practising goes by their own. */
+export function practiceNames(
   practisingAs: string,
   name: string,
-): (userId: string) => string | null {
-  return (userId) =>
-    userId === practisingAs
-      ? name
-      : (Object.values(DEMO_REPAIR_ROLES).find((person) => person.userId === userId)?.name ?? null);
+): Readonly<Record<string, string>> {
+  return { ...Object.fromEntries(DEMO_NAMES), [practisingAs]: name };
 }
 
 /**
@@ -97,11 +94,11 @@ export function practiceRuntime(
   const { hasPermission } = start;
   const demo = demoRepairRuntime(as, {
     now,
+    settled: true,
     offers: (permission) =>
       hasPermission(permission) &&
-      // Absen and the person's own pay are about them, not about a job to learn.
-      permission !== PAY_PERMISSION.own &&
-      permission !== PAY_PERMISSION.clock,
+      // The person's own pay is about them, not about a job to learn.
+      permission !== PAY_PERMISSION.own,
   });
   /** The pictures that are not of a phone. */
   const pictures = new Map<string, string>();
@@ -171,6 +168,7 @@ export function usePractice(
     return {
       ...heard(made, hear),
       money: heard(made.money, hear),
+      pay: made.pay === undefined ? undefined : heard(made.pay, hear),
       approvals: heard(made.approvals, hear),
       sales: made.sales === undefined ? undefined : heard(made.sales, hear),
       inventory: made.inventory === undefined ? undefined : heard(made.inventory, hear),

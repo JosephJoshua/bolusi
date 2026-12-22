@@ -2,6 +2,8 @@
 // the server does, so the cards, comparisons and day charts draw real shapes. NODE-SAFE.
 import type { MeasureRes, OverviewCard, OverviewPeriod, OverviewRes } from '@bolusi/schemas';
 
+import { demoReport } from '../reports/demo.js';
+
 const STORES = [
   { id: '01920000-0000-7000-8000-00000000d002', name: 'Toko Abepura' },
   { id: '01920000-0000-7000-8000-00000000d001', name: 'Toko Sorong Kota' },
@@ -345,4 +347,59 @@ export function demoOverview(
   ];
   // The demo device is in Toko Sorong Kota.
   return { today, from: days.from, to: days.to, deviceStoreId: STORES[1].id, cards };
+}
+
+/**
+ * The cards with the payments and the profit Laporan counts over the same days, for whoever reads
+ * one after the other. The canned answers of Tanya AI do not hold for these.
+ */
+export function asReported(res: OverviewRes, storeId: string | null): OverviewRes {
+  const counted = ({ from, to }: MeasureRes) => {
+    const { columns, rows } = demoReport('stores', { from, to }, storeId, res.today).tables[0]!;
+    return (column: 'payments' | 'income' | 'profit') => {
+      const at = columns.findIndex(({ id }) => id === column) - 1;
+      return rows.map(({ key, label, values }) => ({ key, label, value: values[at] ?? 0 }));
+    };
+  };
+  const sum = (rows: readonly { readonly value: number }[]): number =>
+    rows.reduce((all, { value }) => all + value, 0);
+  const paid = (figure: MeasureRes): MeasureRes => {
+    const total = sum(counted(figure)('payments'));
+    const rows = figure.rows.map((row) => ({
+      ...row,
+      value: Math.round((row.value * total) / figure.total / 1_000) * 1_000,
+    }));
+    // The first takes what the rounding left.
+    rows[0]!.value += total - sum(rows);
+    return { ...figure, rows, total };
+  };
+  const earned = (figure: MeasureRes): MeasureRes => {
+    const of = counted(figure);
+    const total = sum(of('profit'));
+    const income = sum(of('income'));
+    return {
+      ...figure,
+      rows:
+        storeId === null
+          ? [...of('profit')].sort((a, b) => b.value - a.value)
+          : [
+              { key: 'revenue', label: 'Pendapatan', value: income },
+              { key: 'costs', label: 'Modal dan biaya', value: total - income },
+            ],
+      total,
+    };
+  };
+  return {
+    ...res,
+    cards: res.cards.map((card) => {
+      const as = card.id === 'payments' ? paid : card.id === 'profit' ? earned : null;
+      return as === null
+        ? card
+        : {
+            ...card,
+            current: as(card.current),
+            previous: card.previous === null ? null : as(card.previous),
+          };
+    }),
+  };
 }

@@ -41,7 +41,12 @@ export type LessonPicture =
   | 'spend'
   | 'delivery'
   | 'shelf'
-  | 'request';
+  | 'request'
+  | 'clock'
+  | 'pay'
+  | 'calendar'
+  | 'badge'
+  | 'chart';
 
 export interface LessonScreen {
   /** A control only this screen has: it is the one being looked at while that is drawn. */
@@ -60,7 +65,22 @@ export type LessonId =
   | 'cost'
   | 'arrive'
   | 'count'
-  | 'order';
+  | 'order'
+  | 'part'
+  | 'wait'
+  | 'price'
+  | 'send'
+  | 'unpack'
+  | 'clock'
+  | 'leave'
+  | 'kasbon'
+  | 'salary'
+  | 'hire'
+  | 'limits'
+  | 'figures';
+
+/** Told when something only to be read was read. */
+export const LESSON_READ = 'lessonRead';
 
 export interface Lesson {
   readonly id: LessonId;
@@ -84,7 +104,10 @@ export interface Lesson {
   readonly missed: RepairKey;
   /** The screens it is done on, on the phone; the PC's are in `lessons-desk.ts`. */
   readonly screens: readonly LessonScreen[];
-  /** The commands that mean the job is done, and for one saved on the way, which one. */
+  /**
+   * The commands that mean the job is done, and for one saved on the way, which one. A lesson that
+   * only reads is done with `LESSON_READ`, told the sentence (`say`) just read.
+   */
   readonly done: {
     readonly command: string | readonly string[];
     /** Saved with another answer, whether the job can be done over in the same store. */

@@ -187,6 +187,8 @@ async function follow(page: Page, state: string, id: string, steps: readonly Do[
   await shoot(page, `${id}-99-done`);
 }
 
+/** The made-up store's bank account. */
+const BRI = 'account:01920000-0000-7000-8000-00000000a003';
 /** A step only to read: its button is in the strip. */
 const READ = 'repair.practice.read';
 /** The one step with two right answers, both ringed. */
@@ -311,7 +313,7 @@ test('an owner learns Terima barang datang', async ({ page }) => {
     ['Tekan Belanja.', 'items.sections.orders'],
     ['Pilih Sumber Jaya Sparepart.', 'purchasing.orders.row.po-5'],
     ['Tekan Terima barang.', 'purchasing.order.receive'],
-    ['Yang datang hanya 1 charger. Tekan −.', 'purchasing.receive.line.item-40.qty.decrease'],
+    ['Yang datang hanya 1 charger. Tekan\u00a0−.', 'purchasing.receive.line.item-40.qty.decrease'],
     [
       'Di nota, harga satu charger Rp\u00a090.000. Tulis harganya.',
       'purchasing.receive.line.item-40.price',
@@ -335,6 +337,148 @@ test('an owner learns Pesan ke supplier', async ({ page }) => {
     ['Terlalu banyak. Tekan − sampai 5.', 'purchasing.form.line.item-42.qty.decrease', times(2)],
     ['Tekan Pesan.', 'purchasing.form.primary'],
     ['Tekan Kirim ke supplier.', 'purchasing.order.sendPrimary'],
+  ]);
+});
+
+test('a Teknisi learns Ambil sparepart', async ({ page }) => {
+  await follow(page, 'technician', 'part', [
+    ['Tekan Buka servisan.', 'repair.start.now.open'],
+    ['Di bagian Sparepart, tekan Ambil.', 'repair.ticket.parts.take'],
+    ['Pilih konektor cas untuk Oppo A57.', 'inventory.take.choice.item-20'],
+    ['Tekan Ambil sparepart.', 'inventory.take.primary'],
+  ]);
+});
+
+test('a Teknisi learns Tunggu sparepart', async ({ page }) => {
+  await follow(page, 'technician', 'wait', [
+    ['Tekan Buka servisan.', 'repair.start.now.open'],
+    ['Tekan Lainnya.', 'repair.ticket.more.open'],
+    ['Tekan Tunggu sparepart.', 'repair.ticket.action.waitForParts'],
+    ['Tekan Pilih sparepart.', 'repair.note.waitForParts.part.pick'],
+    ['Pilih Baterai Oppo A57.', 'repair.note.waitForParts.pick.choice.item-demo-baterai-a57'],
+    ['Tekan Tunggu sparepart.', 'repair.note.waitForParts.primary'],
+  ]);
+});
+
+test('a Teknisi learns Harga berubah', async ({ page }) => {
+  await follow(page, 'technician', 'price', [
+    ['Tekan Buka servisan.', 'repair.start.now.open'],
+    ['Tekan Ajukan perubahan harga.', 'repair.ticket.action.proposePrice'],
+    ['Tulis keterangan: speaker', 'repair.price.propose.description', 'speaker'],
+    ['Tulis harganya: Rp\u00a075.000', 'repair.price.propose.amount', '75000'],
+    ['Tulis alasannya: speaker rusak', 'repair.price.propose.reason', 'speaker rusak'],
+    ['Tekan Ajukan perubahan harga.', 'repair.price.propose.primary'],
+  ]);
+});
+
+test('an owner learns Kirim ke toko lain', async ({ page }) => {
+  await follow(page, 'owner', 'send', [
+    ['Tekan Barang.', 'shell-tabs.items'],
+    ['Tekan Kiriman.', 'items.sections.transfers'],
+    ['Tekan Kirim ke toko lain.', 'inventory.transfers.new'],
+    ['Pilih Toko Jayapura.', 'inventory.send.store.store-jayapura'],
+    ['Tekan Tambah barang.', 'inventory.send.addPart'],
+    ['Tulis nama barang: charger', 'inventory.send.pick.search', 'charger'],
+    ['Pilih Charger Robot.', 'inventory.send.pick.choice.item-42'],
+    ['Tekan + sampai 3.', 'inventory.send.line.item-42.qty.increase', times(2)],
+    ['Tekan Kirim.', 'inventory.send.primary'],
+  ]);
+});
+
+test('an owner learns Terima kiriman', async ({ page }) => {
+  await follow(page, 'owner', 'unpack', [
+    ['Tekan Barang.', 'shell-tabs.items'],
+    ['Tekan Kiriman.', 'items.sections.transfers'],
+    ['Pilih kiriman dari Toko Manokwari.', 'inventory.transfers.row.tr-101'],
+    ['Tekan Terima barang.', 'inventory.transfer.receive'],
+    ['LCD yang datang 2. Jumlahnya benar.', READ],
+    [
+      'Yang datang hanya 4 konektor cas. Tekan\u00a0−.',
+      'inventory.receiveTransfer.line.item-22.qty.decrease',
+    ],
+    ['Tekan Masukkan ke stok.', 'inventory.receiveTransfer.primary'],
+  ]);
+});
+
+test('a Kasir learns Absen', async ({ page }) => {
+  await follow(page, 'counter', 'clock', [
+    ['Tekan lingkaran di kanan atas.', 'ui.avatarButton'],
+    ['Tekan Absen.', 'account-menu-clock'],
+    ['Tekan Absen masuk. Wajah Anda difoto.', 'pay.clock.primary'],
+  ]);
+});
+
+test('a Manajer learns Cuti atau izin', async ({ page }) => {
+  await follow(page, 'manager', 'leave', [
+    ['Tekan lingkaran di kanan atas.', 'ui.avatarButton'],
+    ['Tekan Tim.', 'account-menu-team'],
+    ['Tekan Catat cuti atau izin.', 'pay.attendance.leave'],
+    ['Pilih Budi Santoso.', 'pay.leave.person.u-budi'],
+    ['Pilih Sakit.', 'pay.leave.kind.sakit'],
+    ['Budi sakit 1 hari. Jumlah harinya benar.', READ],
+    ['Tekan Simpan.', 'pay.leave.primary'],
+  ]);
+});
+
+test('a Manajer learns Beri kasbon', async ({ page }) => {
+  await follow(page, 'manager', 'kasbon', [
+    ['Tekan lingkaran di kanan atas.', 'ui.avatarButton'],
+    ['Tekan Tim.', 'account-menu-team'],
+    ['Tekan Gaji.', 'team.sections.pay'],
+    ['Tekan Beri kasbon.', 'pay.list.giveKasbon'],
+    ['Pilih Budi Santoso.', 'pay.kasbon.person.u-budi'],
+    ['Tulis jumlahnya: Rp\u00a0200.000', 'pay.kasbon.amount', '200000'],
+    ['Tulis cicilan per bulan: Rp\u00a0100.000', 'pay.kasbon.installment', '100000'],
+    ['Uangnya diambil dari laci kas.', READ],
+    ['Tulis keperluannya: sekolah anak', 'pay.kasbon.reason', 'sekolah anak'],
+    ['Semua benar. Tekan Beri kasbon.', 'pay.kasbon.primary'],
+  ]);
+});
+
+test('an owner learns Bayar gaji', async ({ page }) => {
+  await follow(page, 'owner', 'salary', [
+    ['Tekan lingkaran di kanan atas.', 'ui.avatarButton'],
+    ['Tekan Tim.', 'account-menu-team'],
+    ['Tekan Gaji.', 'team.sections.pay'],
+    ['Pilih Maria Kogoya.', 'pay.list.row.u-maria'],
+    ['Periksa jumlah gajinya.', READ],
+    ['Tekan Bayar gaji.', 'pay.person.pay'],
+    ['Pilih Transfer BRI.', `pay.payout.accounts.${BRI}`],
+    ['Transfer dulu uangnya. Setelah itu, tekan Bayar.', 'pay.payout.primary'],
+  ]);
+});
+
+test('an owner learns Tambah karyawan', async ({ page }) => {
+  await follow(page, 'owner', 'hire', [
+    ['Tekan lingkaran di kanan atas.', 'ui.avatarButton'],
+    ['Tekan Tim.', 'account-menu-team'],
+    ['Tekan Karyawan.', 'team.sections.staff'],
+    ['Sekali lagi, tekan Karyawan.', 'team.staff.people'],
+    ['Tekan Tambah karyawan.', 'staff-add'],
+    ['Tulis namanya: Naomi Wanggai', 'staff-add-form-name', 'Naomi Wanggai'],
+    ['Pilih Kasir.', 'staff-add-form-role-cashier'],
+    ['Semua benar. Tekan Tambah karyawan.', 'staff-add-form-save'],
+  ]);
+});
+
+test('an owner learns Batas wewenang', async ({ page }) => {
+  await follow(page, 'owner', 'limits', [
+    ['Tekan lingkaran di kanan atas.', 'ui.avatarButton'],
+    ['Tekan Tim.', 'account-menu-team'],
+    ['Tekan Karyawan.', 'team.sections.staff'],
+    ['Tekan Batas wewenang.', 'team.staff.limits'],
+    ['Ganti batas diskon: Rp\u00a0100.000', 'limits-priceDrop', '100000'],
+    ['Tekan Simpan.', 'limits-save'],
+  ]);
+});
+
+test('an owner learns Baca Beranda', async ({ page }) => {
+  await follow(page, 'owner', 'figures', [
+    ['Tekan Ringkasan.', 'beranda-sections.summary'],
+    ['Tekan Bulan ini.', 'beranda-period.month'],
+    ['Ini uang yang masuk dari pelanggan.', READ],
+    ['Tekan Untung rugi.', 'beranda-sections.profit'],
+    ['Bulan ini toko untung. Ini untungnya setelah semua biaya.', READ],
   ]);
 });
 

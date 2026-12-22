@@ -43,6 +43,18 @@ const ICON: Readonly<Record<LessonId, IconName>> = {
   arrive: 'parts',
   count: 'count',
   order: 'buy',
+  part: 'repair',
+  wait: 'clock',
+  price: 'money',
+  send: 'shipping',
+  unpack: 'unpacked',
+  clock: 'clock',
+  leave: 'calendar',
+  kasbon: 'money',
+  salary: 'bill',
+  hire: 'staff',
+  limits: 'limits',
+  figures: 'report',
 };
 
 /** The drawing's widest, so on a tablet it leaves room for the words. */
@@ -58,6 +70,11 @@ const ALONE: ReadonlySet<Lesson['scene']> = new Set([
   'delivery',
   'shelf',
   'request',
+  'clock',
+  'pay',
+  'calendar',
+  'badge',
+  'chart',
 ]);
 
 /** What stands round the words and the picture of an opening: the strip, the title, the button. */

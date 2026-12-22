@@ -988,6 +988,7 @@ function CounterPages({
             icon: UserCheck,
             separated: true,
             onSelect: () => setClockOpen(true),
+            testId: 'desktop.person.clock',
           },
         ]
       : []),
@@ -1386,8 +1387,13 @@ function CounterPages({
               <EverywhereControl sources={searchSources} onOpen={openHit} />
             )}
             {sync}
-            {practising ? null : (
-              <PersonMenu person={person} header={menuHeader} items={personMenu} />
+            {practising && !showsClock ? null : (
+              <PersonMenu
+                person={person}
+                header={menuHeader}
+                // Settings and the way back to Latihan are the real store's; Absen is practised.
+                items={practising ? personMenu.filter((item) => item.key === 'clock') : personMenu}
+              />
             )}
           </TitleBar>
           {practiceBar}

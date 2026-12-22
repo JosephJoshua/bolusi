@@ -1660,6 +1660,9 @@ Agreed with the owner: someone with no primary schooling can do the job unaided.
   permissions. Everyone finds Latihan in the account menu, a Kasir and a Teknisi on Mulai too. A
   lesson ends when the job is really saved in the made-up store with the answers it asked for; a
   save with other answers is not praised but done over.
+- Beyond the daily jobs there are lessons for a servisan's parts, waiting for a part, asking a new
+  price, Kiriman, Absen, Cuti atau izin, kasbon, paying salaries, adding staff, their limits and
+  reading Beranda. Reading Beranda saves nothing, so it ends when each figure has been looked at.
 - Every instruction can be played aloud, from recordings in the app, so it works offline.
 - Latihan is offered at the first sign-in, can be skipped and never blocks work. Owners see in
   Karyawan who finished which job; that mark is the only thing practice saves.

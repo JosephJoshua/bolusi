@@ -292,7 +292,12 @@ export type LessonSceneKind =
   | 'spend'
   | 'delivery'
   | 'shelf'
-  | 'request';
+  | 'request'
+  | 'clock'
+  | 'pay'
+  | 'calendar'
+  | 'badge'
+  | 'chart';
 
 /** The picture a lesson opens on: the job going on at the counter, over and over. */
 export function LessonPicture({ scene }: { readonly scene: LessonSceneKind }): React.JSX.Element {
@@ -335,6 +340,11 @@ export function LessonPicture({ scene }: { readonly scene: LessonSceneKind }): R
       {scene === 'delivery' ? <Delivery /> : null}
       {scene === 'shelf' ? <Shelving /> : null}
       {scene === 'request' ? <Requesting /> : null}
+      {scene === 'clock' ? <ClockingIn /> : null}
+      {scene === 'pay' ? <Paying /> : null}
+      {scene === 'calendar' ? <MarkingDay /> : null}
+      {scene === 'badge' ? <Welcoming /> : null}
+      {scene === 'chart' ? <Charting /> : null}
     </>
   );
 }
@@ -597,6 +607,143 @@ function Approving(): React.JSX.Element {
   );
 }
 
+/** A selfie at the door, and the clock on the wall that keeps the hour. */
+function ClockingIn(): React.JSX.Element {
+  const near: Track = { at: [0, 0.3, 0.6, 1], to: [6, 0, 0, 6], ease: 'both' };
+  const flash: Track = { at: [0, 0.4, 0.43, 0.55, 1], to: [0, 0, 0.9, 0, 0] };
+  return (
+    <>
+      <Layer>
+        <Circle cx={270} cy={104} r={36} fill={color.primary} />
+        <Circle cx={270} cy={104} r={29} fill={color.surface} />
+        <Path
+          d="M270 80v5M270 123v5M246 104h5M289 104h5"
+          stroke={art.shelf}
+          strokeWidth={4}
+          strokeLinecap="round"
+        />
+        <Path
+          d="M270 86v18l-11 13"
+          stroke={art.uniformShade}
+          strokeWidth={5}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          fill="none"
+        />
+        <G strokeLinecap="round" fill="none">
+          <Path d="M210 200l10 24" stroke={art.uniformShade} strokeWidth={24} />
+          <Path d="M219 226l-20 10" stroke={art.skinDeep} strokeWidth={14} />
+        </G>
+      </Layer>
+      <Layer opacity={from(0.55)}>
+        <Tick x={297} y={130} r={15} />
+      </Layer>
+      <Layer y={near}>
+        <G strokeLinecap="round" fill="none">
+          <Path d="M130 200l-20 12" stroke={art.uniformShade} strokeWidth={24} />
+          <Path d="M106 210l-14-26" stroke={art.skinDeep} strokeWidth={14} />
+        </G>
+        <Rect x={66} y={122} width={40} height={66} rx={7} fill={art.hair} />
+        <Rect x={70} y={127} width={32} height={54} rx={4} fill={art.screen} />
+        <Circle cx={86} cy={148} r={9} fill={art.skinDeep} />
+        <Path d="M72 178q2-17 14-17t14 17Z" fill={color.primary} />
+        <Path d="M77 146q1-9 9-9t9 9Z" fill={art.uniformShade} />
+      </Layer>
+      <Layer opacity={flash}>
+        <Path d="M104 126l52-26v92l-52-10Z" fill={color.surface} />
+      </Layer>
+    </>
+  );
+}
+
+/** Notes go into the envelope one after the other, and it is ticked. */
+function Paying(): React.JSX.Element {
+  return (
+    <>
+      {NOTES.map((fill, index) => {
+        const start = index * 0.16;
+        return (
+          <Layer
+            key={fill}
+            opacity={{
+              at: [0, start + 0.01, start + 0.04, start + 0.24, start + 0.26, 1],
+              to: [0, 0, 1, 1, 0, 0],
+            }}
+            y={{ at: [0, start + 0.05, start + 0.24, 1], to: [-34, -34, 26, 26], ease: 'in' }}
+          >
+            <Rect x={142} y={214} width={56} height={32} rx={3} fill={fill} />
+            <Circle cx={170} cy={230} r={8} fill={color.surface} />
+          </Layer>
+        );
+      })}
+      <Layer>
+        <Rect x={126} y={240} width={88} height={56} rx={5} fill={color.surface} />
+        <Path
+          d="M128 243l42 27 42-27"
+          stroke={art.shelf}
+          strokeWidth={4}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          fill="none"
+        />
+        <G strokeLinecap="round" fill="none">
+          <Path d="M130 200l-12 26M210 200l12 26" stroke={art.uniformShade} strokeWidth={24} />
+          <Path d="M117 234l12 28M223 234l-12 28" stroke={art.skinDeep} strokeWidth={14} />
+        </G>
+      </Layer>
+      <Layer opacity={from(0.62)}>
+        <Tick x={208} y={286} r={14} />
+      </Layer>
+    </>
+  );
+}
+
+/** The month on paper, and the day someone is away marked on it. */
+function MarkingDay(): React.JSX.Element {
+  const press: Track = { at: [0, 0.25, 0.4, 0.55, 1], to: [-14, -14, 0, -14, -14], ease: 'both' };
+  return (
+    <>
+      <Layer>
+        <Rect x={112} y={236} width={116} height={64} rx={5} fill={color.surface} />
+        <Path d="M112 241q0-5 5-5h106q5 0 5 5v8H112Z" fill={art.shirt} />
+        {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((day) => (
+          <Rect
+            key={day}
+            x={121 + (day % 5) * 21}
+            y={day < 5 ? 256 : 277}
+            width={14}
+            height={14}
+            rx={3}
+            fill={art.sky}
+          />
+        ))}
+      </Layer>
+      <Layer opacity={from(0.38)}>
+        <Rect x={181} y={253} width={20} height={20} rx={5} fill={art.sun} />
+        <Path
+          d="M187 259l8 8M195 259l-8 8"
+          stroke={art.uniformShade}
+          strokeWidth={3}
+          strokeLinecap="round"
+        />
+      </Layer>
+      <Layer>
+        <G strokeLinecap="round" fill="none">
+          <Path d="M130 200l-12 26" stroke={art.uniformShade} strokeWidth={24} />
+          <Path d="M117 230l6 22" stroke={art.skinDeep} strokeWidth={14} />
+        </G>
+      </Layer>
+      <Layer y={press}>
+        <Path d="M192 262l4-12 14-18 8 6-14 18Z" fill={art.sun} />
+        <G strokeLinecap="round" fill="none">
+          <Path d="M210 200l14 16" stroke={art.uniformShade} strokeWidth={24} />
+          <Path d="M224 222l-12 10" stroke={art.skinDeep} strokeWidth={14} />
+        </G>
+      </Layer>
+    </>
+  );
+}
+
 /** Money leaves the counter, and its receipt stays. */
 function Spending(): React.JSX.Element {
   const away: Track = {
@@ -752,6 +899,85 @@ function Requesting(): React.JSX.Element {
         />
         <Rect x={256} y={134} width={42} height={32} rx={3} fill={art.shirt} />
         <Rect x={272} y={134} width={10} height={32} fill={art.sun} />
+      </Layer>
+    </>
+  );
+}
+
+/** A name badge for whoever starts tomorrow, their picture and name coming onto it. */
+function Welcoming(): React.JSX.Element {
+  const lift: Track = { at: [0, 0.4, 0.8, 1], to: [0, -6, 0, 0], ease: 'both' };
+  return (
+    <>
+      <Layer y={lift}>
+        <Path d="M154 206l16-20 16 20" stroke={art.shirt} strokeWidth={5} fill="none" />
+        <Rect x={112} y={206} width={116} height={78} rx={8} fill={color.surface} />
+        <Path d="M112 224v-10q0-8 8-8h100q8 0 8 8v10Z" fill={color.primary} />
+        <Rect x={124} y={233} width={36} height={42} rx={4} fill={art.sky} />
+        <G strokeLinecap="round" fill="none">
+          <Path d="M130 200l-20 28M210 200l20 28" stroke={art.uniformShade} strokeWidth={24} />
+          <Path d="M106 236l8 14M234 236l-8 14" stroke={art.skinDeep} strokeWidth={14} />
+        </G>
+      </Layer>
+      <Layer y={lift} opacity={from(0.2)}>
+        <Path d="M127 275q0-16 15-16t15 16Z" fill={art.shirt} />
+        <Circle cx={142} cy={249} r={9} fill={art.skin} />
+        <Path d="M132 249q0-11 10-11t10 11q-10-7-20 0Z" fill={art.hair} />
+      </Layer>
+      <Layer y={lift} opacity={from(0.38)}>
+        <Path d="M172 242h40M172 256h24" stroke={art.shelf} strokeWidth={6} strokeLinecap="round" />
+      </Layer>
+      <Layer y={lift} opacity={from(0.56)}>
+        <Tick x={212} y={270} r={11} />
+      </Layer>
+    </>
+  );
+}
+
+/** Five days of takings, as the bars stand. */
+const DAYS = [16, 24, 21, 34, 46] as const;
+
+/** A tablet whose bars come up one by one, and the arrow that follows them. */
+function Charting(): React.JSX.Element {
+  return (
+    <>
+      <Layer>
+        <Rect x={92} y={206} width={156} height={86} rx={9} fill={art.hair} />
+        <Rect x={98} y={212} width={144} height={74} rx={5} fill={color.surface} />
+        <Path d="M108 277h124" stroke={art.shelf} strokeWidth={4} strokeLinecap="round" />
+        <G strokeLinecap="round" fill="none">
+          <Path d="M130 200l-30 24M210 200l30 24" stroke={art.uniformShade} strokeWidth={24} />
+          <Path d="M94 232l2 18M246 232l-2 18" stroke={art.skinDeep} strokeWidth={14} />
+        </G>
+      </Layer>
+      {DAYS.map((height, index) => {
+        const start = 0.08 + index * 0.1;
+        return (
+          <Layer
+            key={height}
+            opacity={from(start)}
+            y={{ at: [0, start, start + 0.1, 1], to: [12, 12, 0, 0], ease: 'out' }}
+          >
+            <Rect
+              x={113 + index * 24}
+              y={275 - height}
+              width={17}
+              height={height}
+              rx={3}
+              fill={index === DAYS.length - 1 ? art.leaf : color.primary}
+            />
+          </Layer>
+        );
+      })}
+      <Layer opacity={from(0.64)}>
+        <Path
+          d="M112 246l28-10 22 6 24-16 20-6M194 215l14 3-5 13"
+          stroke={art.sun}
+          strokeWidth={5}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          fill="none"
+        />
       </Layer>
     </>
   );
