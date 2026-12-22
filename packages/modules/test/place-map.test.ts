@@ -61,7 +61,7 @@ describe('placeMap', () => {
     expect(mapOf('owner')).toEqual({
       beranda: ['attention', 'summary', 'reports'],
       sell: ['sale', 'quotes', 'prices', 'history', 'customers'],
-      repair: ['board', 'prices'],
+      repair: ['board', 'bookings', 'prices'],
       kas: ['kas'],
       items: ['stock', 'orders', 'transfers', 'opname'],
       team: ['attendance', 'pay', 'staff', 'audit'],
@@ -80,7 +80,7 @@ describe('placeMap', () => {
     expect(mapOf('cashier')).toEqual({
       start: ['receive', 'handover', 'sell', 'closeKas'],
       sell: ['sale', 'quotes', 'prices', 'history', 'customers'],
-      repair: ['board', 'prices'],
+      repair: ['board', 'bookings', 'prices'],
       kas: ['kas'],
       items: ['stock', 'orders', 'transfers'],
     });
@@ -89,7 +89,7 @@ describe('placeMap', () => {
   test('a Teknisi has Servisan and the stock alone', () => {
     expect(mapOf('technician')).toEqual({
       start: ['work'],
-      repair: ['board', 'prices'],
+      repair: ['board', 'bookings', 'prices'],
       items: ['stock'],
     });
   });

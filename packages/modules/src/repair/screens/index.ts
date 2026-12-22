@@ -5,6 +5,8 @@ export { StartScreen, type StartScreenProps } from './StartScreen.js';
 export { PracticeBar } from './PracticeBar.js';
 export type { PracticeStart } from '../practice.js';
 export type { StartJob } from '../start.js';
+export { BookingsSurface, type BookingsSurfaceProps } from './Bookings.js';
+export { useBookingsToday } from '../bookings-view.js';
 export { AssignManyStep } from './TicketSteps.js';
 export { PricesSurface, type PricesSurfaceProps } from './PricesSurface.js';
 export { TicketDetail, type TicketDetailProps } from './TicketDetail.js';

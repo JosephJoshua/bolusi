@@ -30,8 +30,8 @@ export interface PlaceSections {
   readonly attention: never;
   /** Jual: the counter, Cek harga, the day's sales (Riwayat), and Pelanggan. */
   readonly sell: 'sale' | 'quotes' | 'prices' | 'history' | 'customers';
-  /** Servisan: the board, and Daftar harga. */
-  readonly repair: 'board' | 'prices';
+  /** Servisan: the board, Janji (the customers who will come), and Daftar harga. */
+  readonly repair: 'board' | 'bookings' | 'prices';
   /** Kas: the drawer. */
   readonly kas: 'kas';
   /** Barang: Stok, Belanja, Kiriman and Stok opname. */
@@ -132,7 +132,7 @@ export function placeMap({
         ...(readsSales ? (['history', 'customers'] as const) : []),
       ],
     },
-    { key: 'repair', sections: places.servisan ? ['board', 'prices'] : [] },
+    { key: 'repair', sections: places.servisan ? ['board', 'bookings', 'prices'] : [] },
     {
       key: 'kas',
       sections: [

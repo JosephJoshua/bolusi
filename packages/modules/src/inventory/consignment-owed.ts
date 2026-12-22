@@ -1,6 +1,6 @@
 // What a store owes its Titip jual suppliers, piece by piece (owner decision 2026-12-16). Nothing
 // is stored: it is read from the same movements, terms and fold as the item's cost (cost.ts), and
-// from the very lines Laba rugi counts (stock-profit.ts), so what the books show as cost of a
+// from the very fold Laba rugi counts (stock-journal.ts), so what the books show as cost of a
 // supplier's goods is exactly what the store came to owe for them.
 //
 // - A piece sold, used on a servisan or missing at a count is owed to the supplier whose goods the
@@ -14,7 +14,6 @@ import type { ReadonlyProjectionDb } from '@bolusi/core';
 
 import { chunks } from '../shared/chunks.js';
 import type { InventoryDatabase } from './schema.js';
-import { stockProfitOfItem } from './stock-profit.js';
 import { costedItems, type CostScope } from './use-costs.js';
 
 export interface ConsignmentEntry {
@@ -68,27 +67,21 @@ export async function consignmentEntries(
   const costed = await costedItems(db, scope, itemIds);
   const entries: ConsignmentEntry[] = [];
   for (const [itemId, { rows, fold }] of costed) {
-    stockProfitOfItem(
-      rows,
-      fold,
-      { fromMs: Number.NEGATIVE_INFINITY, beforeMs },
-      (movement, line) => {
-        // A late price on a priced receipt; Titip jual pieces never come in priced.
-        if (line === 'repriced') return;
-        for (const part of fold.owed.get(movement.id) ?? []) {
-          if (!wanted(part.supplierId) || part.pieces === 0) continue;
-          entries.push({
-            id: movement.id,
-            itemId,
-            supplierId: part.supplierId,
-            at: movement.at,
-            kind: line,
-            pieces: part.pieces,
-            amount: part.amount,
-          });
-        }
-      },
-    );
+    for (const { id, at, kind } of rows) {
+      if (at >= beforeMs) continue;
+      for (const part of fold.owed.get(id) ?? []) {
+        if (!wanted(part.supplierId) || part.pieces === 0) continue;
+        entries.push({
+          id,
+          itemId,
+          supplierId: part.supplierId,
+          at,
+          kind: kind === 'sold' || kind === 'counted' ? kind : 'used',
+          pieces: part.pieces,
+          amount: part.amount,
+        });
+      }
+    }
   }
   // Kiriman this store sent: pieces an owner wrote off as lost on the way, or found again.
   for (const ids of chunks(itemIds)) {

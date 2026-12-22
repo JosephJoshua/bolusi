@@ -9,9 +9,15 @@
  * the list. The intake is one task from start to finish and keeps the whole screen. Navigation is
  * the same state either way: turning the tablet only changes how it is drawn.
  */
-import type { BoardView, IntakeDraft, RepairDraft } from '@bolusi/modules/repair';
+import {
+  sameIntakeSource,
+  type BoardView,
+  type IntakeDraft,
+  type RepairDraft,
+} from '@bolusi/modules/repair';
 import {
   AssignManyStep,
+  BookingsSurface,
   Handover,
   IntakeWizard,
   NoTicketOpen,
@@ -21,6 +27,7 @@ import {
   RepairRuntimeProvider,
   TicketDetail,
   tn,
+  useBookingsToday,
   type BoardBulk,
   type DiscardGuard,
   type RepairRuntime,
@@ -35,7 +42,8 @@ import {
   type PlaceStep,
   useToastScope,
 } from '@bolusi/modules/screen-kit';
-import { ListDetail, SegmentedControl, space, useListDetailSplit } from '@bolusi/ui';
+import { t } from '@bolusi/i18n';
+import { ConfirmSheet, ListDetail, SegmentedControl, space, useListDetailSplit } from '@bolusi/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -44,7 +52,7 @@ import type { SurfaceNav } from '../../navigation/surface.js';
 
 type RepairView =
   | { readonly kind: 'board' }
-  /** A warranty claim's intake starts from a draft made from the servisan it claims on. */
+  /** An intake filled in beforehand: from the servisan a claim is on, or from a booking. */
   | {
       readonly kind: 'intake';
       readonly draft?: IntakeDraft;
@@ -172,12 +180,13 @@ export function RepairHome({
     else proceed();
   }, []);
 
-  // The place's two sections: the servisan, and the price list everyone quotes from.
-  const [section, setSection] = useState<'board' | 'prices'>('board');
-  const [priceStep, setPriceStep] = useState<PlaceStep | null>(null);
-  const priceGuard = useRef<DiscardGuard | null>(null);
-  const registerPriceGuard = useCallback((guard: DiscardGuard | null): void => {
-    priceGuard.current = guard;
+  // The place's sections: the servisan, who will come, and the price list everyone quotes from.
+  const [section, setSection] = useState<RepairSection>('board');
+  // The step open in a section other than the board, which keeps its own navigation.
+  const [sectionStep, setSectionStep] = useState<PlaceStep | null>(null);
+  const sectionGuard = useRef<DiscardGuard | null>(null);
+  const registerSectionGuard = useCallback((guard: DiscardGuard | null): void => {
+    sectionGuard.current = guard;
   }, []);
 
   // An ask from another place. A half-done step here asks before it is replaced.
@@ -207,6 +216,43 @@ export function RepairHome({
   });
   const returnRef = useRef(onReturn);
   returnRef.current = onReturn;
+  // A colleague's intake waits on this device while a claim or a booking asks for its own.
+  const [intakeAsked, setIntakeAsked] = useState<IntakeDraft | null>(null);
+  const startIntakeFrom = (draft: IntakeDraft): void => {
+    const waiting = restoredDraft?.kind === 'intake' ? restoredDraft : null;
+    if (waiting !== null && sameIntakeSource(waiting, draft)) {
+      setSection('board');
+      setView({ kind: 'intake' });
+    } else if (waiting !== null) setIntakeAsked(draft);
+    else {
+      setSection('board');
+      setView({ kind: 'intake', draft });
+    }
+  };
+  const replaceSheet =
+    intakeAsked === null ? null : (
+      <ConfirmSheet
+        title={tn(
+          intakeAsked.bookingId === null
+            ? 'repair.warrantyClaim.replaceTitle'
+            : 'repair.booking.replaceTitle',
+        )}
+        message={tn('repair.warrantyClaim.replaceMessage')}
+        confirmLabel={tn(
+          intakeAsked.bookingId === null
+            ? 'repair.warrantyClaim.replaceConfirm'
+            : 'repair.booking.replaceConfirm',
+        )}
+        cancelLabel={t('core.action.back')}
+        onConfirm={() => {
+          setIntakeAsked(null);
+          setSection('board');
+          setView({ kind: 'intake', draft: intakeAsked });
+        }}
+        onCancel={() => setIntakeAsked(null)}
+        testID="repair.replaceIntake"
+      />
+    );
   /** Leaves the open servisan or intake: to the place that opened it, or to the board. */
   const closeTicket = useCallback((returns: boolean): void => {
     setView({ kind: 'board' });
@@ -214,18 +260,18 @@ export function RepairHome({
   }, []);
 
   useEffect(() => {
-    if (section === 'prices') {
-      if (priceStep === null) {
+    if (section !== 'board') {
+      if (sectionStep === null) {
         onRegisterSurfaceNav?.(null);
         return;
       }
       onRegisterSurfaceNav?.({
         handleBack: () => {
-          priceStep.back();
+          sectionStep.back();
           return true;
         },
         requestLeave: (proceed) => {
-          const guard = priceGuard.current;
+          const guard = sectionGuard.current;
           if (guard === null) proceed();
           else guard(proceed);
         },
@@ -268,7 +314,7 @@ export function RepairHome({
     view,
     split,
     section,
-    priceStep,
+    sectionStep,
     anyTicked,
     clearTicks,
     onRegisterSurfaceNav,
@@ -276,20 +322,7 @@ export function RepairHome({
     closeTicket,
   ]);
 
-  const sections = (
-    <View style={styles.sections}>
-      <SegmentedControl<'board' | 'prices'>
-        options={[
-          { value: 'board', label: tn('repair.board.title') },
-          { value: 'prices', label: tn('repair.prices.section') },
-        ]}
-        value={section}
-        onChange={setSection}
-        layout="sections"
-        testID="repair.sections"
-      />
-    </View>
-  );
+  const sections = <RepairSections value={section} onChange={setSection} now={now} />;
   const place = useMemo(
     () => ({ title: tn('repair.board.title'), sections, onOpenSyncStatus }),
     [section, onOpenSyncStatus],
@@ -323,6 +356,7 @@ export function RepairHome({
       onOpenSyncStatus={onOpenSyncStatus}
       onEmptyChange={setBoardEmpty}
       sections={sections}
+      onOpenBookings={() => runLeave(() => setSection('bookings'))}
       bulk={bulk}
     />
   );
@@ -341,7 +375,7 @@ export function RepairHome({
         justOpened={view.justOpened === true}
         onBack={() => closeTicket(view.returns === true)}
         onHandover={(ticketId) => setView({ kind: 'handover', ticketId })}
-        onStartClaim={(draft) => setView({ kind: 'intake', draft })}
+        onStartClaim={startIntakeFrom}
         onOpenTicket={(ticketId) => setView({ kind: 'ticket', ticketId })}
         onOpenPart={onOpenPart}
         onOpenSyncStatus={onOpenSyncStatus}
@@ -374,16 +408,29 @@ export function RepairHome({
       />
     ) : null;
 
-  if (section === 'prices') {
+  if (section !== 'board') {
+    const surface = {
+      chrome: sectionStep === null ? { syncChip, avatar } : { syncChip, avatar: null },
+      place,
+      now,
+      onRegisterPlaceStep: setSectionStep,
+      onRegisterDiscardGuard: registerSectionGuard,
+    };
     return (
       <RepairRuntimeProvider runtime={runtime}>
-        <PricesSurface
-          chrome={priceStep === null ? { syncChip, avatar } : { syncChip, avatar: null }}
-          place={place}
-          now={now}
-          onRegisterPlaceStep={setPriceStep}
-          onRegisterDiscardGuard={registerPriceGuard}
-        />
+        {section === 'prices' ? (
+          <PricesSurface {...surface} />
+        ) : (
+          <BookingsSurface
+            {...surface}
+            onArrive={startIntakeFrom}
+            onOpenTicket={(ticketId) => {
+              setSection('board');
+              setView({ kind: 'ticket', ticketId });
+            }}
+          />
+        )}
+        {replaceSheet}
       </RepairRuntimeProvider>
     );
   }
@@ -433,7 +480,42 @@ export function RepairHome({
           />
         ) : null}
       </ListDetail>
+      {replaceSheet}
     </RepairRuntimeProvider>
+  );
+}
+
+type RepairSection = 'board' | 'bookings' | 'prices';
+
+/** The place's sections; "Janji" counts the customers still to come today. */
+function RepairSections({
+  value,
+  onChange,
+  now,
+}: {
+  readonly value: RepairSection;
+  readonly onChange: (section: RepairSection) => void;
+  readonly now: () => number;
+}): React.JSX.Element {
+  const today = useBookingsToday(now);
+  return (
+    <View style={styles.sections}>
+      <SegmentedControl<RepairSection>
+        options={[
+          { value: 'board', label: tn('repair.board.title') },
+          {
+            value: 'bookings',
+            label: tn('repair.booking.section'),
+            count: today.count === 0 ? undefined : today.count,
+          },
+          { value: 'prices', label: tn('repair.prices.section') },
+        ]}
+        value={value}
+        onChange={onChange}
+        layout="sections"
+        testID="repair.sections"
+      />
+    </View>
   );
 }
 

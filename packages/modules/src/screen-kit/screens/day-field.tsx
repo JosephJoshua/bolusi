@@ -10,6 +10,8 @@ export function DayField({
   now,
   min,
   max,
+  say,
+  startOpen,
   errorMessage,
   testID,
 }: {
@@ -20,6 +22,10 @@ export function DayField({
   readonly now: number;
   readonly min?: number | null | undefined;
   readonly max?: number | null | undefined;
+  /** How the day reads; "Kemarin", "14 Des" unless said otherwise. */
+  readonly say?: ((at: number) => string) | undefined;
+  /** Shows the month at once, once the person asked for another day. */
+  readonly startOpen?: boolean | undefined;
   readonly errorMessage?: string | undefined;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
@@ -31,7 +37,8 @@ export function DayField({
       now={now}
       min={min}
       max={max}
-      say={(at) => formatDay(at, now)}
+      say={say ?? ((at) => formatDay(at, now))}
+      startOpen={startOpen}
       labels={{
         choose: t('core.datePicker.choose'),
         previous: t('core.datePicker.previous'),

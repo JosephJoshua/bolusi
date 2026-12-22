@@ -1,0 +1,159 @@
+/**
+ * "Janji" on the phone over the demo: today's bookings on the board and in the list, a new booking,
+ * one changed, one who did not come, one cancelled, and the customer taken in from their booking.
+ * Screenshots go to `artifacts/<project>/bookings/`, each checked against the design guide.
+ *
+ * HONEST CEILING: a browser approximation of the phone. WhatsApp opening is device QA; the rules
+ * are unit tested (packages/modules/test/repair-bookings.test.ts).
+ */
+import type { Page } from '@playwright/test';
+
+import { expect, shoot as check, test } from './qa';
+import { toServisan } from './shell.js';
+
+// The demo's own clock: the hours still open today are counted from it.
+const DEMO_NOW = Date.UTC(2026, 6, 21, 3, 0, 0);
+
+test.beforeEach(async ({ page }) => {
+  await page.clock.install({ time: DEMO_NOW });
+  await page.goto('/?screen=repair&state=owner');
+  await toServisan(page);
+});
+
+const shoot = (page: Page, name: string, fullPage = false) =>
+  check(page, 'bookings', name, { fullPage });
+const tap = (page: Page, testID: string) => page.getByTestId(testID).first().click();
+const fill = (page: Page, testID: string, text: string) =>
+  page.getByTestId(`${testID}.field`).first().fill(text);
+
+test('the board says who comes today, and the list has every day', async ({ page }) => {
+  await expect(page.getByTestId('repair.board.today')).toContainText('2 janji hari ini');
+  await expect(page.getByTestId('repair.board.today')).toContainText('jam 14.00: Yohana Wenda');
+  await shoot(page, 'board-today');
+
+  await tap(page, 'repair.board.today');
+  const list = page.getByTestId('repair.bookings');
+  await expect(list).toContainText('Hari ini');
+  await expect(list).toContainText('Besok');
+  await shoot(page, 'list');
+
+  await fill(page, 'repair.bookings.search', 'markus');
+  await expect(page.getByTestId('repair.bookings.row.b-2')).toBeVisible();
+  await expect(page.getByTestId('repair.bookings.row.b-1')).toHaveCount(0);
+  await fill(page, 'repair.bookings.search', '');
+
+  await tap(page, 'repair.bookings.filter.missed');
+  await expect(page.getByTestId('repair.bookings.row.b-6')).toContainText('Hubungi');
+  await shoot(page, 'missed');
+  await tap(page, 'repair.bookings.filter.done');
+  await expect(page.getByTestId('repair.bookings.row.b-7')).toContainText('Dibatalkan');
+  await shoot(page, 'history');
+});
+
+test('a booking is made: the hour, who comes, and which phone', async ({ page }) => {
+  await tap(page, 'repair.sections.bookings');
+  await tap(page, 'repair.bookings.new');
+  await shoot(page, 'form-empty');
+  await tap(page, 'repair.bookings.form.primary');
+  await expect(page.getByTestId('repair.bookings.form.hour.error')).toBeVisible();
+  await shoot(page, 'form-problems');
+
+  await tap(page, 'repair.bookings.form.day.tomorrow');
+  // Two customers already come at 10.00 tomorrow.
+  await expect(page.getByTestId('repair.bookings.form.hour.10.00')).toContainText('2 orang');
+  await tap(page, 'repair.bookings.form.hour.11.00');
+  await shoot(page, 'form-hours');
+  await tap(page, 'repair.bookings.form.primary');
+  await expect(page.getByTestId('repair.bookings.form.step.who')).toBeVisible();
+  await fill(page, 'repair.bookings.form.customer.name', 'Naomi Tabuni');
+  await fill(page, 'repair.bookings.form.customer.phone', '081344229900');
+  await shoot(page, 'form-customer');
+  await tap(page, 'repair.bookings.form.primary');
+  // Refused until the phone and the problem are known.
+  await tap(page, 'repair.bookings.form.primary');
+  await shoot(page, 'form-phone-problems');
+  await fill(page, 'repair.bookings.form.device.model', 'Redmi 9');
+  await fill(page, 'repair.bookings.form.device.brand', 'Xiaomi');
+  await fill(page, 'repair.bookings.form.condition.complaint', 'Layar gelap');
+  await tap(page, 'repair.bookings.form.condition.repairType.screen');
+  await shoot(page, 'form-filled');
+  await tap(page, 'repair.bookings.form.primary');
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText('Naomi Tabuni');
+  // It opens as saved, and is among the days ahead.
+  await expect(page.getByTestId('repair.bookings.booking.when')).toContainText('Besok jam 11.00');
+  await shoot(page, 'saved');
+  await tap(page, 'repair.bookings.booking.back');
+  await expect(page.getByTestId('repair.bookings')).toContainText('Naomi Tabuni');
+});
+
+test('a half-filled booking asks before it is left', async ({ page }) => {
+  await tap(page, 'repair.sections.bookings');
+  await tap(page, 'repair.bookings.new');
+  await tap(page, 'repair.bookings.form.day.other');
+  // No day is taken for them: the month is open and no hour is offered yet.
+  await expect(page.getByTestId('repair.bookings.form.hour')).toHaveCount(0);
+  await tap(page, 'repair.bookings.form.primary');
+  await shoot(page, 'form-other-day');
+  await tap(page, 'repair.bookings.form.date.month.day.24');
+  await tap(page, 'repair.bookings.form.hour.10.00');
+  await shoot(page, 'form-other-day-picked');
+  // Back goes to the step before, and only leaves from the first.
+  await tap(page, 'repair.bookings.form.primary');
+  await tap(page, 'repair.bookings.form.back');
+  await expect(page.getByTestId('repair.bookings.form.step.when')).toBeVisible();
+  await tap(page, 'repair.bookings.form.back');
+  await expect(page.getByTestId('repair.bookings.form.discard')).toBeVisible();
+  await shoot(page, 'form-discard');
+  await tap(page, 'repair.bookings.form.discard.confirm');
+  await expect(page.getByTestId('repair.bookings.new')).toBeVisible();
+});
+
+test('one opened is changed, one who did not come is booked again, one is cancelled', async ({
+  page,
+}) => {
+  await tap(page, 'repair.sections.bookings');
+  await tap(page, 'repair.bookings.row.b-1');
+  await shoot(page, 'booking');
+  await tap(page, 'repair.bookings.booking.more.open');
+  await shoot(page, 'booking-more');
+  await tap(page, 'repair.bookings.booking.more.change');
+  await shoot(page, 'change');
+  await tap(page, 'repair.bookings.form.hour.15.00');
+  await tap(page, 'repair.bookings.form.primary');
+  await expect(page.getByTestId('repair.bookings.booking.when')).toContainText('15.00');
+  // Moved, so the reminder already sent no longer holds.
+  await expect(page.getByTestId('repair.bookings.booking')).not.toContainText('Sudah diingatkan');
+
+  await tap(page, 'repair.bookings.booking.cancel');
+  await shoot(page, 'cancel');
+  await tap(page, 'repair.bookings.booking.cancelConfirm.confirm');
+  await expect(page.getByTestId('repair.bookings.row.b-2')).toBeVisible();
+  await expect(page.getByTestId('repair.bookings.row.b-1')).toHaveCount(0);
+
+  await tap(page, 'repair.bookings.filter.missed');
+  await tap(page, 'repair.bookings.row.b-6');
+  // The note about the booking cancelled before does not follow onto this one.
+  await expect(page.getByTestId('toast').filter({ visible: true })).toHaveCount(0);
+  await expect(page.getByTestId('repair.bookings.booking.remind')).toContainText('Hubungi');
+  await shoot(page, 'booking-missed');
+  await tap(page, 'repair.bookings.booking.more.open');
+  await tap(page, 'repair.bookings.booking.more.rebook');
+  await tap(page, 'repair.bookings.form.day.tomorrow');
+  await tap(page, 'repair.bookings.form.hour.09.00');
+  await tap(page, 'repair.bookings.form.primary');
+  await expect(page.getByTestId('repair.bookings.booking.when')).toContainText('Besok jam 09.00');
+});
+
+test('a customer who comes is taken in from their booking', async ({ page }) => {
+  await tap(page, 'repair.sections.bookings');
+  await tap(page, 'repair.bookings.row.b-1.act');
+  await expect(page.getByTestId('repair.intake.booking')).toBeVisible();
+  await expect(page.getByTestId('repair.intake.customer.name.field')).toHaveValue('Yohana Wenda');
+  await shoot(page, 'intake-from-booking');
+  await tap(page, 'repair.intake.primary');
+  await expect(page.getByTestId('repair.intake.device.model.field')).toHaveValue('Galaxy A14');
+  await tap(page, 'repair.intake.primary');
+  await expect(page.getByTestId('repair.intake.condition.complaint.field')).toHaveValue(
+    'Layar retak, sentuhan tidak jalan',
+  );
+});
