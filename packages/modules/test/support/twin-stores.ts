@@ -102,6 +102,52 @@ export async function realStore(
   };
 }
 
+/** What a step reads back once done, for `ending` to compare: both stores must say the same. */
+export class Told {
+  readonly what: string;
+  constructor(value: unknown) {
+    this.what = JSON.stringify(value);
+  }
+}
+
+/** The business's other store as `realStore` has it: a phone of its own, pulling what reaches it. */
+export async function otherStore(home: RepairHarness, seed: number) {
+  const away = await openRepairHarness(seed, {
+    tenantId: home.tenantId,
+    storeId: '01920000-0000-7000-8000-00000000b0b0',
+    users: [
+      home.cashierId,
+      home.technicianId,
+      home.technician2Id,
+      home.zeroUserId,
+      home.ownerId,
+      home.storeOwnerId,
+    ],
+  });
+  const seen = new Set<string>();
+  let arrival = 1;
+  const pull = async (to: RepairHarness, from: RepairHarness): Promise<void> => {
+    for (const op of await from.ownOps()) {
+      const other = inventoryModule.operations[op.type]?.otherStore?.(op.payload);
+      if (seen.has(op.id) || (op.storeId !== null && other !== to.storeId)) continue;
+      seen.add(op.id);
+      await to.deliverPulled(op, arrival++);
+    }
+  };
+  return {
+    storeId: away.storeId,
+    run: async (name: string, input: unknown): Promise<unknown> => {
+      await pull(away, home);
+      away.advance(Math.max(0, home.now() - away.now()));
+      const answer = await away.runInventory(name as never, input as never, home.storeOwnerId);
+      await pull(home, away);
+      home.advance(Math.max(0, away.now() - home.now()));
+      return answer;
+    },
+    close: away.close,
+  };
+}
+
 /** `settled` as Latihan has it, where the technician has no kasbon. */
 export async function madeUpStore(settled = false): Promise<TwinStore> {
   const now = Date.now();
@@ -157,7 +203,8 @@ export async function ending<W extends { readonly close: () => Promise<void> }>(
   const before = await read(world);
   let end = 'done';
   try {
-    await step(world);
+    const said = await step(world);
+    if (said instanceof Told) end = `done: ${said.what}`;
   } catch (error) {
     const { code, details } = error as {
       readonly code?: string;

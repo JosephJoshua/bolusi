@@ -41,7 +41,7 @@ interface DemoTransfer {
   readonly note: string | null;
   readonly sentAt: number;
   readonly sentBy: Who;
-  cancelled: { at: number; by: Who } | null;
+  cancelled: { at: number; by: Who; reason: string | null } | null;
   /** How it travels, as its sender noted it. */
   tracking?: {
     carrier: string | null;
@@ -89,7 +89,13 @@ export interface DemoTransfersOptions {
     qty: number,
     extra: Partial<MovementRow> & { at?: number },
   ) => string;
-  readonly item: (itemId: string) => { readonly id: string; readonly name: string };
+  readonly item: (itemId: string) => {
+    readonly id: string;
+    readonly name: string;
+    readonly archived: boolean;
+  };
+  /** The item, refused when it is a Jasa, which keeps no stock. */
+  readonly stocked: (itemId: string) => unknown;
   /** The seeded parts the demo transfers carry, by position on the demo shelf. */
   readonly seedItems: readonly string[];
   readonly newId: (prefix: string) => string;
@@ -224,7 +230,7 @@ export function demoTransfers(options: DemoTransfersOptions) {
       boxes: t.tracking?.boxes ?? null,
       cancelledAt: t.cancelled?.at ?? null,
       cancelledByName: t.cancelled?.by.name ?? null,
-      cancelReason: null,
+      cancelReason: t.cancelled?.reason ?? null,
       lines: state.lines,
       arrivals: newest(t.arrivals).map((a) => ({
         id: a.id,
@@ -253,6 +259,13 @@ export function demoTransfers(options: DemoTransfersOptions) {
     const t = transfers.find((one) => one.id === transferId);
     if (t === undefined) throw new DomainError('ENTITY_NOT_FOUND', { entity: 'transfer' });
     return t;
+  };
+
+  /** As the rule: each part is on the list. */
+  const requireParts = (lines: readonly { itemId: string }[]): void => {
+    for (const { itemId } of lines) {
+      if (item(itemId).archived) throw INVENTORY_REFUSALS.refuse('itemArchived');
+    }
   };
 
   // ── the seeded ones ──
@@ -362,7 +375,7 @@ export function demoTransfers(options: DemoTransfersOptions) {
   });
   record(flex, 'received', 2, {
     useKind: 'transfer_settlement',
-    useId: over.id,
+    useId: over.settlements[0]!.id,
     useLabel: over.number,
     transferId: over.id,
     at: now - 30 * hour,
@@ -411,7 +424,7 @@ export function demoTransfers(options: DemoTransfersOptions) {
     now - 120 * hour,
     owner,
   );
-  cancelled.cancelled = { at: now - 119 * hour, by: owner };
+  cancelled.cancelled = { at: now - 119 * hour, by: owner, reason: null };
   record(glass, 'received', 2, {
     useKind: 'transfer_cancel',
     useId: cancelled.id,
@@ -585,6 +598,8 @@ export function demoTransfers(options: DemoTransfersOptions) {
         throw invalid('toStoreId', 'unknown');
       const lines = (input['lines'] as { itemId: string; qty: number }[]).filter((l) => l.qty > 0);
       if (lines.length === 0) throw invalid('lines', 'empty');
+      requireParts(lines);
+      for (const line of lines) options.stocked(line.itemId);
       const note = (input['note'] as string | null | undefined) ?? null;
       const requestId = input['requestId'];
       const answered = typeof requestId === 'string' ? findRequest(requestId, 'in') : null;
@@ -610,6 +625,7 @@ export function demoTransfers(options: DemoTransfersOptions) {
         throw invalid('fromStoreId', 'unknown');
       const lines = (input['lines'] as { itemId: string; qty: number }[]).filter((l) => l.qty > 0);
       if (lines.length === 0) throw invalid('lines', 'empty');
+      requireParts(lines);
       const r: DemoRequest = {
         id: newId('rq'),
         asker: DEMO_STORE_ID,
@@ -717,7 +733,7 @@ export function demoTransfers(options: DemoTransfersOptions) {
       for (const line of settled) {
         const extra = {
           useKind: 'transfer_settlement' as const,
-          useId: t.id,
+          useId: settlement.id,
           useLabel: t.number,
           transferId: t.id,
         };
@@ -730,7 +746,11 @@ export function demoTransfers(options: DemoTransfersOptions) {
       const who = require(allow.transfer);
       const t = find(input['transferId']);
       if (!transferActions(states(t)).cancel) throw invalid('transferId', 'not cancellable');
-      t.cancelled = { at: clock(), by: who };
+      t.cancelled = {
+        at: clock(),
+        by: who,
+        reason: (input['reason'] as string | null | undefined) ?? null,
+      };
       for (const line of t.lines.filter((one) => one.sent > 0)) {
         record(line.itemId, 'received', line.sent, {
           useKind: 'transfer_cancel',
@@ -775,10 +795,25 @@ export function demoTransfers(options: DemoTransfersOptions) {
       .filter((line) => line.itemId === itemId)
       .reduce((sum, line) => sum + line.missing, 0);
 
+  /** A part on a Kiriman this store sent, as the rule on its harga kirim finds it. */
+  const sentLine = (transferId: string, itemId: string): { readonly arrived: number } => {
+    const t = transfers.find((one) => one.id === transferId);
+    if (t === undefined || t.from !== DEMO_STORE_ID) {
+      throw INVENTORY_REFUSALS.refuse('transferNotFound', { code: 'ENTITY_NOT_FOUND' });
+    }
+    if (t.cancelled !== null) throw INVENTORY_REFUSALS.refuse('transferCancelled');
+    const line = states(t).lines.find((one) => one.itemId === itemId);
+    if (line === undefined || line.sent === 0) {
+      throw INVENTORY_REFUSALS.refuse('notOnTransfer', { code: 'VALIDATION_FAILED' });
+    }
+    return line;
+  };
+
   return {
     queries,
     commands,
     onTheWay,
+    sentLine,
     otherStores: () => Promise.resolve(DEMO_OTHER_STORES),
   };
 }
