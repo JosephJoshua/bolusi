@@ -484,6 +484,8 @@ test('Tanya AI: an example question is answered beside the figures it came from'
   const answer = () => page.getByTestId('assistant-answer').last();
   await expect(answer()).toContainText('Rp\u00A05.185.000');
   await check(page, 'screens', 'assistant-answered');
+  // The figure the answer does not name waits behind its name.
+  await page.getByTestId('assistant-other-sources').click();
   await page.locator('[data-testid^="assistant-figure-"]').last().scrollIntoViewIfNeeded();
   await check(page, 'screens', 'assistant-figures');
   // Questions to ask next, under the answer.
@@ -532,6 +534,32 @@ test('Tanya AI: an example question is answered beside the figures it came from'
     }
   }
   await expect(page.getByTestId('assistant-turn')).toHaveCount(5);
+});
+
+test('Tanya AI: records and a report are read in the answer that names them', async ({ page }) => {
+  await open(page, 'assistant', 'ready');
+  for (const [question, name] of [
+    ['Servisan mana yang terlambat?', 'records'],
+    ['Bagaimana usaha saya bulan ini?', 'report'],
+  ] as const) {
+    await page.getByTestId('assistant-composer.field').first().fill(question);
+    await page.getByTestId('assistant-composer.send').click();
+    const turn = page.getByTestId('assistant-turn').last();
+    await expect(turn.getByTestId('assistant-list')).toBeVisible();
+    await check(page, 'screens', `assistant-${name}`);
+    if (name === 'records') {
+      // The first few, the rest behind "Lihat semua (7)".
+      await expect(turn.getByTestId('assistant-list-row')).toHaveCount(4);
+      await turn.getByTestId('assistant-list-more').click();
+      await expect(turn.getByTestId('assistant-list-row')).toHaveCount(7);
+      await turn.getByTestId('assistant-list-more').scrollIntoViewIfNeeded();
+    } else {
+      await turn.getByTestId('assistant-other-sources').click();
+      await expect(turn.getByTestId('assistant-list')).toHaveCount(2);
+      await turn.getByTestId('assistant-list').last().scrollIntoViewIfNeeded();
+    }
+    await check(page, 'screens', `assistant-${name}-open`);
+  }
 });
 
 test('Tanya AI: asking back, stopping, rating and the history of conversations', async ({
@@ -925,6 +953,25 @@ test('Batas biaya AI: a row opens its limit, and the saved amount is what the ro
     'terpakai dari Rp\u00a0750.000 · 55%',
   );
   await expect(page.getByText('Batas seluruh usaha disimpan.').first()).toBeVisible();
+});
+
+test('Tanya AI: a servisan in an answer opens, and back returns to the conversation', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=owner-ai');
+  await page.getByTestId('beranda-sections.summary').first().click();
+  await page.getByTestId('beranda-ask').click();
+  await page.getByTestId('assistant-composer.field').first().fill('Servisan mana yang terlambat?');
+  await page.getByTestId('assistant-composer.send').click();
+  // Only the servisan this phone holds opens; the others are read in the list.
+  await expect(page.getByTestId('assistant-list-open')).toHaveCount(1);
+  await check(page, 'screens', 'assistant-records-held');
+  await page.getByTestId('assistant-list-open').click();
+  await expect(page.getByTestId('assistant-screen')).toHaveCount(0);
+  await expect(page.getByText('K7Q-0012').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Kembali', exact: true }).first().click();
+  await expect(page.getByTestId('assistant-turn')).toHaveCount(1);
+  await expect(page.getByTestId('assistant-answer')).toContainText('7 servisan');
 });
 
 test('Tanya AI: a store cost asked for is drafted, and opens filled on Kas to check and save', async ({
