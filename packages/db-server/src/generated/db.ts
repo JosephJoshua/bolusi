@@ -2123,6 +2123,7 @@ export interface SalesReturnLines {
 
 export interface SalesReturns {
   amount: Int8;
+  exchangeSaleId: string | null;
   id: string;
   reason: string;
   returnedAt: Int8;
