@@ -7,7 +7,7 @@ import { z } from 'zod';
 import type { Kysely } from 'kysely';
 
 import { entityUnit, type OperationDeclaration } from '@bolusi/core';
-import { zUuidV7, type SignedOperation } from '@bolusi/schemas';
+import { AI_DRAFT_MAX_REPLACED, zUuidV7, type SignedOperation } from '@bolusi/schemas';
 
 import { zOptionalPayloadText } from '../../shared/optional-text.js';
 import {
@@ -64,6 +64,8 @@ export const transferSentPayload = z
       .min(1)
       .max(MAX_TRANSFER_LINES)
       .refine(onePerPart, { message: 'a part twice' }),
+    /** The transfers this one was sent in place of, which must be back first (Tanya AI). */
+    replaces: z.array(zUuidV7).min(1).max(AI_DRAFT_MAX_REPLACED).optional(),
   })
   .strict();
 

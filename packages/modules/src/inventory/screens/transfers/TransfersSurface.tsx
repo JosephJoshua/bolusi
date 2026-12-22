@@ -73,6 +73,8 @@ export interface TransfersSurfaceProps {
   readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
   /** Another place asks for one Kiriman (an item's stock history). */
   readonly showTransfer?: PlaceOpen<string> | null | undefined;
+  /** Another place asks for one request of another store (Tanya AI). */
+  readonly showRequest?: PlaceOpen<string> | null | undefined;
   /** A part's page asks another store for it: Minta barang opens filled with that store and part. */
   readonly askStock?: PlaceOpen<SendDraft> | null | undefined;
 }
@@ -96,6 +98,7 @@ export function TransfersSurface({
   onRegisterPlaceStep,
   onRegisterDiscardGuard,
   showTransfer,
+  showRequest,
   askStock,
 }: TransfersSurfaceProps): React.JSX.Element {
   const [view, setView] = useState<View>({ kind: 'list' });
@@ -109,6 +112,12 @@ export function TransfersSurface({
   useToastScope(shownTransfer(view));
   const [listView, setListView] = useState<KirimanView>('open');
   const { note: notice, say: setNotice } = useDoneNote<InventoryKey>((key) => ti(key));
+  usePlaceOpen(showRequest, (requestId) => {
+    if (view.kind === 'list' || view.kind === 'transfer' || view.kind === 'request') {
+      setListView('requests');
+      setView({ kind: 'request', requestId });
+    }
+  });
   const [draft, setDraft] = useState<SendDraft>(EMPTY_SEND);
   const [askDraft, setAskDraft] = useState<SendDraft>(EMPTY_SEND);
   // Asked from a part's page: a form being filled in stays, as nothing typed is thrown away unasked.

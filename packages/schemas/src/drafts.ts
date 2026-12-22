@@ -71,6 +71,23 @@ export const SupplierOrderDraft = z
   .strict();
 export type SupplierOrderDraft = z.infer<typeof SupplierOrderDraft>;
 
+/**
+ * Goods sent to another store ("Kirim ke toko lain") drafted from the person's words: where they go
+ * and the parts of the business's own list, sent from the store it was filled in for only when the
+ * person presses the button.
+ */
+export const StockTransferDraft = z
+  .object({
+    kind: z.literal('inventory.transfer'),
+    toStoreId: z.string().uuid(),
+    toStoreName: z.string().max(200),
+    lines: SupplierOrderDraft.shape.lines.min(1),
+    unmatched: SupplierOrderDraft.shape.unmatched,
+    ...DRAFT_PLACE,
+  })
+  .strict();
+export type StockTransferDraft = z.infer<typeof StockTransferDraft>;
+
 /** The longest news a drafted customer message carries; the greeting and number are added. */
 export const AI_MESSAGE_NOTE_MAX = 600;
 
@@ -213,6 +230,7 @@ export type SalesPricesDraft = z.infer<typeof SalesPricesDraft>;
 export const AiDraft = z.discriminatedUnion('kind', [
   CostDraft,
   SupplierOrderDraft,
+  StockTransferDraft,
   CustomerMessageDraft,
   NewServisanDraft,
   RepairPricesDraft,

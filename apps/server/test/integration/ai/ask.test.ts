@@ -91,7 +91,11 @@ test('the model looks up as the person: their stores only, and what does not fit
   expect(res.body.sources).toHaveLength(1);
   // The Manajer's store is all the model is told of.
   expect(model.calls[0]!.system).toContain('Sorong Kota');
-  expect(JSON.stringify(model.calls)).not.toContain('Sentani');
+  // The store's name is there only as one goods can be sent to, as Kirim barang names it.
+  expect(JSON.stringify(model.calls.map((call) => call.messages))).not.toContain('Sentani');
+  expect(model.calls[0]!.system.replace(/STORES GOODS CAN GO TO[^]*?\n\n/, '')).not.toContain(
+    'Sentani',
+  );
   const [counted, ...refused] = toolResults(model.calls[1]!);
   expect(counted).toMatchObject({ ref: 'S1', total: 1 });
   expect(refused).toHaveLength(5);

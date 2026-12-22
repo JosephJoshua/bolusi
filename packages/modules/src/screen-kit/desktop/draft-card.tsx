@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 
+import type { DraftLine } from '../draft.js';
 import { ActionError } from './index.js';
 
 export interface DraftAction {
@@ -25,7 +26,7 @@ export interface DraftCardProps {
   readonly headline: string | null;
   /** The headline is the amount being decided: larger than a name. */
   readonly amount?: boolean | undefined;
-  readonly lines: readonly string[];
+  readonly lines: readonly DraftLine[];
   /** The store it is for. */
   readonly place?: string | undefined;
   /** Beside the words: the receipt photo. */
@@ -39,6 +40,8 @@ export interface DraftCardProps {
   readonly onClearError?: (() => void) | undefined;
   /** What still stops the button, said over it. */
   readonly hint?: string | null | undefined;
+  /** The hint is something to see to first, not only what the button does. */
+  readonly hintWarns?: boolean | undefined;
   /** The buttons end the line, under a list whose amounts end there too. */
   readonly actionsAtEnd?: boolean | undefined;
   readonly primary?:
@@ -68,6 +71,29 @@ const OUTCOME = {
   muted: { icon: CircleMinus, className: 'text-text-muted' },
 } as const;
 
+/** Something to look at, marked, with what it is about under it. */
+export function Warned({
+  said,
+  items = [],
+}: {
+  readonly said: string;
+  readonly items?: readonly string[] | undefined;
+}): React.JSX.Element {
+  return (
+    <div className="flex items-start gap-1.5 text-small">
+      <TriangleAlert size={14} aria-hidden className="mt-0.5 shrink-0 text-warning" />
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <p className="font-semibold text-warning">{said}</p>
+        {items.map((item) => (
+          <p key={item} className="text-text">
+            {item}
+          </p>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function DraftCard({
   title,
   headline,
@@ -80,6 +106,7 @@ export function DraftCard({
   errorCode = null,
   onClearError,
   hint = null,
+  hintWarns = false,
   actionsAtEnd = false,
   primary,
   secondary = [],
@@ -118,11 +145,19 @@ export function DraftCard({
           </div>
           {lines.length === 0 && place === undefined ? null : (
             <div className="flex flex-col gap-1">
-              {lines.map((line, i) => (
-                <p key={i} className="text-body text-text">
-                  {line}
-                </p>
-              ))}
+              {lines.map((line, i) =>
+                typeof line === 'string' ? (
+                  <p key={i} className="text-body text-text">
+                    {line}
+                  </p>
+                ) : line.tone === 'muted' ? (
+                  <p key={i} className="text-small text-text-muted">
+                    {line.said}
+                  </p>
+                ) : (
+                  <Warned key={i} said={line.said} />
+                ),
+              )}
               {place === undefined ? null : <p className="text-small text-text-muted">{place}</p>}
             </div>
           )}
@@ -133,16 +168,8 @@ export function DraftCard({
       </div>
       {children}
       {warned === null ? null : (
-        <div className="flex items-start gap-1.5 text-small" aria-live="polite">
-          <TriangleAlert size={14} aria-hidden className="mt-0.5 shrink-0 text-warning" />
-          <div className="flex min-w-0 flex-col gap-0.5">
-            <p className="font-semibold text-warning">{warned.said}</p>
-            {warned.items.map((item) => (
-              <p key={item} className="text-text">
-                {item}
-              </p>
-            ))}
-          </div>
+        <div aria-live="polite">
+          <Warned {...warned} />
         </div>
       )}
       {onClearError === undefined ? null : (
@@ -165,7 +192,11 @@ export function DraftCard({
       )}
       {primary === undefined && secondary.length === 0 ? null : (
         <div className="flex flex-col gap-2">
-          {hint === null ? null : (
+          {hint === null ? null : hintWarns ? (
+            <div data-testid={`${testId}.hint`}>
+              <Warned said={hint} />
+            </div>
+          ) : (
             <p className="text-small font-semibold text-text-muted" data-testid={`${testId}.hint`}>
               {hint}
             </p>
