@@ -17,6 +17,7 @@ import {
   checkUnusedLabels,
 } from './gates.mjs';
 import { RESOURCES_PATH, renderResources } from './gen.mjs';
+import { SCREENS_PATH, renderScreens } from './screens.mjs';
 import { REPO_ROOT, loadModuleCatalogs, loadReservedCatalogs } from './catalog.mjs';
 
 /** Directories scanned for `t()` call sites by the extraction gate. */
@@ -128,20 +129,19 @@ function collectUsedKeys() {
 function collectCode() {
   return ['apps', 'packages']
     .flatMap((root) => collectSourceFiles(join(REPO_ROOT, root), []))
-    .filter((file) => file !== RESOURCES_PATH)
+    .filter((file) => file !== RESOURCES_PATH && file !== SCREENS_PATH)
     .map((file) => readFileSync(file, 'utf8'))
     .join('\n');
 }
 
 /**
- * Ensure the bundled resources match the editable JSON catalogs.
+ * Ensure a generated file matches what it is made from.
  * @returns {string[]}
  */
-async function checkGenerated() {
-  const expected = await renderResources();
-  if (existsSync(RESOURCES_PATH) && readFileSync(RESOURCES_PATH, 'utf8') === expected) return [];
+async function checkGenerated(path, render) {
+  if (existsSync(path) && readFileSync(path, 'utf8') === (await render())) return [];
   return [
-    `${relative(REPO_ROOT, RESOURCES_PATH)} is missing or stale; run \`pnpm --filter @bolusi/i18n i18n:gen\``,
+    `${relative(REPO_ROOT, path)} is missing or stale; run \`pnpm --filter @bolusi/i18n i18n:gen\``,
   ];
 }
 
@@ -179,7 +179,8 @@ async function main() {
     { name: 'error-code coverage', errors: checkErrorCodeCoverage(sources) },
     { name: 'extraction', errors: extraction },
     { name: 'unused labels', errors: checkUnusedLabels(collectCode(), sources) },
-    { name: 'bundled resources', errors: await checkGenerated() },
+    { name: 'bundled resources', errors: await checkGenerated(RESOURCES_PATH, renderResources) },
+    { name: 'screen labels', errors: await checkGenerated(SCREENS_PATH, renderScreens) },
   ];
 
   let failed = 0;

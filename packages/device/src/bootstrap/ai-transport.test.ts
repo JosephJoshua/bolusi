@@ -200,18 +200,22 @@ describe('Tanya AI', () => {
     const doFetch = vi.fn(async () => jsonResponse(200, RES));
     const outcome = await ask(doFetch as unknown as typeof fetch)({
       actingUserId: 'u-owner',
+      app: 'pc',
       question: 'Berapa servisan hari ini?',
     });
     expect(outcome).toEqual({ kind: 'answered', res: RES });
     const [url, init] = (doFetch.mock.calls[0] as unknown as [string, RequestInit])!;
     expect(url).toBe('https://api.example.com/v1/ai/ask');
-    expect(JSON.parse(String(init.body))).toEqual({ question: 'Berapa servisan hari ini?' });
+    expect(JSON.parse(String(init.body))).toEqual({
+      app: 'pc',
+      question: 'Berapa servisan hari ini?',
+    });
     expect((init.headers as Record<string, string>)['X-Acting-User']).toBe('u-owner');
   });
 
   test('no connection, a refusal, a spent budget and a broken answer each say why', async () => {
     const run = (fetchImpl: () => Promise<Response>) =>
-      ask(fetchImpl as unknown as typeof fetch)({ actingUserId: 'u', question: 'q' });
+      ask(fetchImpl as unknown as typeof fetch)({ actingUserId: 'u', app: 'pc', question: 'q' });
     expect(
       await run(async () => {
         throw new TypeError('network');
@@ -253,7 +257,7 @@ describe('Tanya AI', () => {
     const steps: unknown[] = [];
     const texts: string[] = [];
     const outcome = await ask(doFetch as unknown as typeof fetch)(
-      { actingUserId: 'u-owner', question: 'Berapa servisan hari ini?' },
+      { actingUserId: 'u-owner', app: 'pc', question: 'Berapa servisan hari ini?' },
       { onStep: (step) => steps.push(step), onText: (text) => texts.push(text) },
     );
     expect(outcome).toEqual({ kind: 'answered', res: RES });
@@ -274,7 +278,11 @@ describe('Tanya AI', () => {
       ]),
     );
     expect(
-      await ask(failing as unknown as typeof fetch)({ actingUserId: 'u', question: 'q' }),
+      await ask(failing as unknown as typeof fetch)({
+        actingUserId: 'u',
+        app: 'pc',
+        question: 'q',
+      }),
     ).toEqual({ kind: 'budget' });
 
     const stop = new AbortController();
@@ -286,7 +294,7 @@ describe('Tanya AI', () => {
       });
     });
     const asked = ask(hanging as unknown as typeof fetch)(
-      { actingUserId: 'u', question: 'q' },
+      { actingUserId: 'u', app: 'pc', question: 'q' },
       { signal: stop.signal },
     );
     await vi.waitFor(() => expect(hanging).toHaveBeenCalled());

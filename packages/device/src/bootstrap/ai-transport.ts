@@ -14,7 +14,7 @@ import type { AssistantFailure, TranscribeOutcome } from '../models/assistant/mo
 
 export type { TranscribeOutcome };
 import { StaffAdminError } from '@bolusi/core';
-import type { MonthCloseReq, ReportReq, TaxSettings } from '@bolusi/schemas';
+import type { App, MonthCloseReq, ReportReq, TaxSettings } from '@bolusi/schemas';
 import {
   AiUsageRes,
   type AskPhoto,
@@ -307,6 +307,7 @@ export interface AskFollow {
 export type AssistantPort = (
   input: {
     readonly actingUserId: string;
+    readonly app: App;
     readonly question: string;
     /** The conversation it follows on from; absent, it starts one. */
     readonly conversationId?: string;
@@ -372,7 +373,7 @@ const PHOTO_UPLOAD_MS = 20_000;
 
 export function createFetchAssistant(config: AiTransportConfig): AssistantPort {
   const doFetch = config.fetchImpl ?? fetch;
-  return async ({ actingUserId, question, conversationId }, follow = {}) => {
+  return async ({ actingUserId, app, question, conversationId }, follow = {}) => {
     const token = await config.deviceToken();
     if (token === null) return { kind: 'denied' };
     const proof = (await config.personSession?.(actingUserId)) ?? null;
@@ -404,6 +405,7 @@ export function createFetchAssistant(config: AiTransportConfig): AssistantPort {
           },
           body: JSON.stringify({
             question,
+            app,
             ...(follow?.offered === true ? { offered: true } : {}),
             ...(photos.length === 0 ? {} : { photos }),
             ...(conversationId === undefined ? {} : { conversationId }),

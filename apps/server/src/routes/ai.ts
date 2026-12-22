@@ -912,7 +912,13 @@ export function createAiRouter(deps: ServerDeps) {
           const tenantId = tenantIdFromContext(c);
           const storeId = requireDevice(c).storeId;
           if (storeId === null) throw new ApiError('PERMISSION_DENIED');
-          const { question, conversationId, offered, photos = [] } = c.req.valid('json');
+          const {
+            app = 'phone',
+            question,
+            conversationId,
+            offered,
+            photos = [],
+          } = c.req.valid('json');
           const sent = photoParts(photos);
           const { person, turns } = await withTenant(c, async (db) => {
             const scope = await askingScope(c, db);
@@ -922,7 +928,8 @@ export function createAiRouter(deps: ServerDeps) {
                 ? []
                 : await conversationHistory(db, scope.actor, conversationId, scope.readable);
             if (earlier === null) throw new ApiError('NOT_FOUND');
-            return { person: await askPerson(db, scope, storeId, deps.now()), turns: earlier };
+            const person = await askPerson(db, scope, storeId, deps.now(), app);
+            return { person, turns: earlier };
           });
           const again = await photosAgain(blobStore, tenantId, turns);
           const history = turns.map((turn) => ({ ...turn, photos: again.get(turn.turnId) ?? [] }));

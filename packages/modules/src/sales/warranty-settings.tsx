@@ -5,15 +5,10 @@ import { useState } from 'react';
 
 import { useActionRunner, type ActionRunner, type QueryState } from '../screen-kit/index.js';
 
-import { MAX_WARRANTY_DAYS, SALES_PERMISSION } from './constants.js';
+import { MAX_WARRANTY_DAYS } from './constants.js';
 import { tsales } from './i18n.js';
 import type { WarrantyRow } from './queries.js';
-import { useSalesQuery, useSalesRuntime, type SalesRuntime } from './runtime.js';
-
-/** Whether this person sets the warranties (the main owner, with the price list). */
-export function managesWarranties(runtime: Pick<SalesRuntime, 'hasPermission'>): boolean {
-  return runtime.hasPermission(SALES_PERMISSION.setPrices);
-}
+import { useSalesQuery, useSalesRuntime } from './runtime.js';
 
 /** A category's warranty as a list shows it. */
 export function warrantyText(days: number): string {

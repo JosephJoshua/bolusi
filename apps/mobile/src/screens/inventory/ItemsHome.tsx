@@ -61,7 +61,7 @@ export type ItemsOpenTarget =
       /** One supplier's bill (a card in the chat). */
       readonly billId?: string | undefined;
     }
-  | { readonly section: 'opname'; readonly show: OpnameShow }
+  | { readonly section: 'opname'; readonly show?: OpnameShow }
   | {
       readonly section: 'transfers';
       /** One Kiriman (an item's stock history). */
@@ -171,7 +171,7 @@ export function ItemsHome({
   );
   const showOpname = useMemo(
     () =>
-      open !== null && open.target.section === 'opname'
+      open !== null && open.target.section === 'opname' && open.target.show !== undefined
         ? { nonce: open.nonce, target: open.target.show }
         : null,
     [open],

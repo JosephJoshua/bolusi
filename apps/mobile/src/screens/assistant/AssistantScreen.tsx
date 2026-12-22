@@ -63,6 +63,7 @@ import {
   type Voice,
   type VoiceRecorder,
 } from '@bolusi/modules/screen-kit';
+import type { ScreenOpener } from '@bolusi/modules/repair';
 import { type AiMemory, type AskChoice } from '@bolusi/schemas';
 import {
   ActionChip,
@@ -121,6 +122,8 @@ export interface AssistantScreenProps {
   readonly draftCards?: DraftCards | undefined;
   /** Finds the records an answer lists on this phone and opens them; absent, they are only read. */
   readonly records?: HeldRecords | undefined;
+  /** Opens the screen an answer is about; absent, it is only told where that is. */
+  readonly screenOpener?: ScreenOpener | undefined;
   /** The conversation left to open a record from it, to go on in. */
   readonly left?: LeftChat | undefined;
   /** Opens on this store day's summary (from the evening notification or Beranda). */
@@ -156,6 +159,7 @@ export function AssistantScreen({
   photoParts,
   draftCards = NO_CARDS,
   records,
+  screenOpener,
   left,
   summaryDay,
   toldIn,
@@ -302,6 +306,18 @@ export function AssistantScreen({
           }),
     };
   }, [conversationId, left, records]);
+  // Back from a screen an answer opened is on that answer again.
+  const openingScreen = useMemo((): ScreenOpener | undefined => {
+    if (screenOpener === undefined) return undefined;
+    return (screen) => {
+      const open = screenOpener(screen);
+      if (open === undefined) return undefined;
+      return () => {
+        left?.keep(conversationId);
+        open();
+      };
+    };
+  }, [conversationId, left, screenOpener]);
 
   return (
     <AppShell
@@ -553,6 +569,7 @@ export function AssistantScreen({
           summaryOpening={opening === SUMMARY_OPENING}
           verdicts={verdicts}
           records={heldRecords}
+          screenOpener={openingScreen}
           figureFooter={(key, spec) => (
             <SaveChart
               state={saves.state(key)}
@@ -723,6 +740,7 @@ function Conversation({
   summaryOpening,
   verdicts,
   records,
+  screenOpener,
   figureFooter,
 }: SourceProps & {
   readonly turns: readonly ChatTurn<AssistantOutcome>[];
@@ -820,6 +838,7 @@ function Conversation({
               remembered={remembered}
               verdicts={verdicts}
               records={records}
+              screenOpener={screenOpener}
               figureFooter={figureFooter}
             />
             {!latest || choices.length === 0 ? null : (
@@ -959,6 +978,7 @@ function Turn({
   remembered,
   verdicts,
   records,
+  screenOpener,
   figureFooter,
 }: SourceProps & {
   readonly turn: ChatTurn<AssistantOutcome>;
@@ -1047,6 +1067,7 @@ function Turn({
               <AnswerBlocks
                 blocks={outcome.answer.blocks}
                 records={records}
+                screenOpener={screenOpener}
                 figureFooter={(key, spec) => figureFooter(`${turn.key}:${key}`, spec)}
               />
             )}
@@ -1078,6 +1099,7 @@ function Turn({
               )
             }
             records={records}
+            screenOpener={screenOpener}
             figureFooter={(key, spec) => figureFooter(`${turn.key}:${key}`, spec)}
           />
         </>
@@ -1110,9 +1132,10 @@ function StreamingAnswer({
   return (
     <View style={styles.blocks} testID="assistant-writing">
       <AnswerBlocks
-        blocks={answerBlocks(turn.written, [])}
+        blocks={answerBlocks(turn.written, [], true)}
         writing
         records={undefined}
+        screenOpener={undefined}
         figureFooter={() => null}
       />
     </View>

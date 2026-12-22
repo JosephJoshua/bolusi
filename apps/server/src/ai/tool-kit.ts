@@ -2,11 +2,13 @@
 // is and answers with, and the stores and days it reads.
 import type { TenantDb } from '@bolusi/db-server';
 import {
+  type App,
   storeDayOf,
   type AiDraft,
   type AskChoice,
   type AskLook,
   type AskRecordKind,
+  type AppScreen,
   type AskSource,
 } from '@bolusi/schemas';
 import { z } from 'zod';
@@ -28,6 +30,8 @@ export interface AskPerson {
   readonly userId: string;
   /** The store the asking device belongs to: work is filled in for it. */
   readonly storeId: string;
+  /** What they ask on: the screens differ a little. */
+  readonly app: App;
   /** The stores they may ask about, by name. */
   readonly stores: readonly { readonly id: string; readonly name: string }[];
   /** Of those, the stores where they hold a permission. */
@@ -88,6 +92,8 @@ type SourceOf<T> = T extends unknown ? Omit<T, 'ref'> : never;
 export interface ToolOutcome {
   readonly result: unknown;
   readonly source?: SourceOf<AskSource>;
+  /** With a screen as its source: every screen found that they may open, the likeliest first. */
+  readonly screens?: readonly AppScreen[];
   readonly reads?: readonly AskRead[];
   /** Work filled in: the answer is this, for the person to check. */
   readonly draft?: AiDraft;

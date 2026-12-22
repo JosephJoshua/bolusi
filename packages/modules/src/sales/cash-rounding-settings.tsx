@@ -6,14 +6,9 @@ import { useState } from 'react';
 
 import { useActionRunner, type ActionRunner, type QueryState } from '../screen-kit/index.js';
 
-import { CASH_ROUNDING_STEPS, SALES_PERMISSION, type CashRoundingStep } from './constants.js';
+import { CASH_ROUNDING_STEPS, type CashRoundingStep } from './constants.js';
 import { tsales } from './i18n.js';
-import { useSalesQuery, useSalesRuntime, type SalesRuntime } from './runtime.js';
-
-/** Whether this person sets this store's rounding (store owners). */
-export function managesCashRounding(runtime: Pick<SalesRuntime, 'hasPermission'>): boolean {
-  return runtime.hasPermission(SALES_PERMISSION.setStorePrices);
-}
+import { useSalesQuery, useSalesRuntime } from './runtime.js';
 
 /** A step as the choice names it: "Tanpa pembulatan" or "Rp 100". */
 export function cashRoundingLabel(step: CashRoundingStep): string {

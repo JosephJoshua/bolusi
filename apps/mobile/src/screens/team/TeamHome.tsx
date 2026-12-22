@@ -30,6 +30,8 @@ type Section = PlaceSections['team'];
 export interface TeamHomeProps {
   /** The sections the place map shows here. */
   readonly sections: readonly Section[];
+  /** The section to start on; the first when none is asked for. */
+  readonly opensOn?: Section | null | undefined;
   /** Absensi's and Gaji's runtime; null where the build has no pay. */
   readonly pay: PayRuntime | null;
   readonly staff: StaffPages;
@@ -45,6 +47,7 @@ export interface TeamHomeProps {
 
 export function TeamHome({
   sections: shown,
+  opensOn = null,
   pay,
   staff,
   audit,
@@ -54,7 +57,7 @@ export function TeamHome({
   onOpenSyncStatus,
   onRegisterSurfaceNav,
 }: TeamHomeProps): React.JSX.Element {
-  const [picked, setPicked] = useState<Section>(shown[0] ?? 'staff');
+  const [picked, setPicked] = useState<Section>(opensOn ?? shown[0] ?? 'staff');
   // A section taken away (a grant changed) falls back to one still here.
   const section: Section = shown.includes(picked) ? picked : (shown[0] ?? 'staff');
   useToastScope(section);

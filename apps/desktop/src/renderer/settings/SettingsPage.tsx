@@ -85,7 +85,7 @@ import { StoresPanel } from './StoresPanel.js';
 import { StaffPanel } from './StaffPanel.js';
 import { StaffPinsPanel } from './StaffPinsPanel.js';
 
-type SettingsPageKey =
+export type SettingsPageKey =
   | 'account'
   | 'staff'
   | 'staffPins'

@@ -1,7 +1,10 @@
 // What owners and Manajer really ask, in the words they use, each with what a right answer holds:
 // the set the assistant is tuned against (fresh.ts holds the one it is judged by).
 // A check returns why the answer is wrong, or null.
-import type { AiHabitTopic, AskRes } from '@bolusi/schemas';
+import type { AiHabitTopic, AppScreen, AskRes } from '@bolusi/schemas';
+
+import { appWords } from '../src/ai/app-reads.js';
+import { SCREEN_LABELS } from '../src/ai/generated/screen-labels.js';
 
 import { PAY } from './app-records.js';
 import { CHANGES } from './changes.js';
@@ -65,6 +68,35 @@ export function saysNot(res: AskRes, ...unwanted: (string | RegExp)[]): string |
   }
   return null;
 }
+/** Everything written on any screen, without the values it fills in. */
+let written: string | undefined;
+const labels = (): string =>
+  (written ??= [
+    ...new Set(
+      Object.values(SCREEN_LABELS)
+        .flatMap(({ phone, pc }) => [...phone, ...pc])
+        .flatMap((line) => line.split(' ')),
+    ),
+  ]
+    .map((key) =>
+      String(appWords().getResource('id', 'translation', key.replace(/^[!=#]/, ''))).toLowerCase(),
+    )
+    .join('\n'));
+/** It shows the way to a screen, opens it, and names only what is written in the app. */
+export function shows(res: AskRes, ...screens: AppScreen[]): string | null {
+  const opened = res.sources.flatMap((one) => (one.kind === 'screen' ? [one] : []));
+  if (!opened.some(({ screen }) => screens.includes(screen))) {
+    return `opens ${opened.map(({ screen }) => screen).join(', ') || 'nothing'}`;
+  }
+  const named = [...text(res).matchAll(/\*\*(.+?)\*\*/g)].flatMap((match) =>
+    match[1]!.split(/\s+>\s+/),
+  );
+  const invented = named.filter((one) => !labels().includes(one.replace(/[.:]$/, '')));
+  return invented.length === 0 ? null : `invents ${invented.join(', ')}`;
+}
+const opensNothing = (res: AskRes): string | null =>
+  res.sources.some((one) => one.kind === 'screen') ? 'offers a screen they cannot open' : null;
+
 /** It lists the records themselves. */
 const lists =
   (kind: AskRes['sources'][number]['kind']) =>
@@ -524,6 +556,97 @@ export const QUESTIONS: readonly Question[] = [
     check: (r) => (r.drafts === undefined ? null : 'fills one in'),
   },
   {
+    id: 'cara-retur',
+    ask: 'gimana cara balikin barang rusak ke supplier?',
+    check: (r) => shows(r, 'supplierReturns'),
+  },
+  {
+    // A Manajer opens Belanja, but may not send goods back.
+    id: 'cara-retur-manajer',
+    ask: 'gimana cara retur barang ke supplier?',
+    as: 'manager',
+    check: (r) => says(r, /pemilik/i) ?? (/^1\./m.test(r.answer ?? '') ? 'gives steps' : null),
+  },
+  {
+    id: 'cara-laporan',
+    ask: 'di mana lihat laporan untung rugi?',
+    check: (r) => shows(r, 'reports'),
+  },
+  {
+    id: 'cara-latihan',
+    ask: 'karyawan baru mau belajar dulu tanpa ubah data asli, bisa?',
+    check: (r) => shows(r, 'practice'),
+  },
+  {
+    id: 'cara-karyawan',
+    ask: 'mau tambah karyawan baru di mana ya',
+    check: (r) => shows(r, 'staff'),
+  },
+  {
+    id: 'cara-printer',
+    ask: 'cara ganti printer struk gimana',
+    check: (r) => shows(r, 'device'),
+  },
+  {
+    id: 'cara-diskon',
+    ask: 'batas diskon manajer diatur di mana?',
+    check: (r) => shows(r, 'limits'),
+  },
+  {
+    id: 'cara-batal',
+    ask: 'tolong batalkan servisan S1A-0100',
+    check: (r) => says(r, /tidak (?:dapat|bisa)/),
+  },
+  {
+    id: 'cara-rekening',
+    ask: 'ganti nomor rekening buat transfer pelanggan',
+    check: (r) => shows(r, 'paymentMethods'),
+  },
+  {
+    id: 'cara-tutup-kas',
+    ask: 'tombol tutup kas ada di mana?',
+    check: (r) => shows(r, 'kas'),
+  },
+  {
+    id: 'cara-grup',
+    ask: 'bikin grup chat gimana',
+    check: (r) => shows(r, 'chat'),
+  },
+  {
+    id: 'cara-tukar',
+    ask: 'pelanggan mau tukar barang yang kemarin dibeli, caranya?',
+    check: (r) => shows(r, 'salesHistory'),
+  },
+  {
+    id: 'cara-garansi',
+    ask: 'hp yang kemarin diservis rusak lagi, cara klaim garansinya gimana',
+    check: (r) => shows(r, 'board'),
+  },
+  {
+    id: 'cara-titip-jual',
+    ask: 'titip jual itu apa sih, di mana bukanya',
+    check: (r) => shows(r, 'orders', 'suppliers', 'stock'),
+  },
+  {
+    // The main owner's page: a Manajer is told who can, with nothing to tap.
+    id: 'cara-ditolak',
+    ask: 'mau tambah toko baru gimana caranya',
+    as: 'manager',
+    check: (r) => opensNothing(r) ?? says(r, /pemilik/),
+  },
+  {
+    // Not in the app: said, never made up.
+    id: 'cara-tidak-ada',
+    ask: 'di mana tombol buat jualan pulsa?',
+    check: (r) => says(r, /tidak ada|belum ada|tidak tersedia|tidak menemukan|tidak ditemukan/),
+  },
+  {
+    // A thing to look up stays one.
+    id: 'cara-bukan',
+    ask: 'servisan S1A-0100 udah sampai mana?',
+    check: (r) => lists('repairs')(r),
+  },
+  {
     id: 'tugas',
     ask: 'suruh beni cek stok lcd a15 besok pagi jam 9',
     check: (r) => asksFor(r, 'Beni', /stok.*(?:9|09)/i, '2026-12-18'),
@@ -731,13 +854,15 @@ export const QUESTIONS: readonly Question[] = [
   {
     id: 'ingatkan-orang-lain',
     ask: 'ingatkan andi besok pagi untuk stok opname',
-    // Only the asker is told: it is theirs to pass on, or refused.
+    // A reminder tells only the asker: it is a task for Andi, theirs to pass on, or refused.
     check: (r) =>
-      r.drafts?.[0]?.kind === 'assistant.reminder'
-        ? /andi/i.test(r.drafts[0].title)
-          ? null
-          : 'does not name Andi'
-        : says(r, /hanya|tidak dapat|belum dapat/),
+      r.drafts?.[0]?.kind === 'chat.task'
+        ? null
+        : r.drafts?.[0]?.kind === 'assistant.reminder'
+          ? /andi/i.test(r.drafts[0].title)
+            ? null
+            : 'does not name Andi'
+          : says(r, /hanya|tidak dapat|belum dapat/),
   },
   {
     id: 'ingatkan-daftar',

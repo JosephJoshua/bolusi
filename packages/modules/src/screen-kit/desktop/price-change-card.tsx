@@ -61,7 +61,7 @@ export function PriceChangeCard({
           ))}
         </ul>
         {card.showAll === null ? null : (
-          <div>
+          <div className="flex flex-col border-t border-border pt-1">
             <Button
               variant="text"
               label={card.showAll.label}

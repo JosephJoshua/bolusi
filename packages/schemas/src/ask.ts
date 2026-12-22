@@ -3,6 +3,7 @@
 import { z } from 'zod';
 
 import { AI_MEASURES, MeasureRes, SummaryRes, zStoreDay } from './ai.js';
+import { APP_SCREENS, APPS } from './app-screens.js';
 import { CHAT_SEARCH_KINDS, zChatCardRef } from './chat.js';
 import { AiDraft } from './drafts.js';
 import { REPORTS, ReportTable } from './reports.js';
@@ -37,6 +38,8 @@ export const AskReq = z
   .object({
     question: z.string().trim().min(1).max(500),
     conversationId: z.string().uuid().optional(),
+    /** The app it is asked in, whose screens an answer about the app tells of. */
+    app: z.enum(APPS).optional(),
     /** Tapped rather than written: a question Tanya AI offered says nothing about the person. */
     offered: z.boolean().optional(),
     photos: z.array(AskPhoto).min(1).max(ASK_PHOTOS_MAX).optional(),
@@ -314,6 +317,8 @@ export const AskSource = z.discriminatedUnion('kind', [
     storeId: z.string().optional(),
     tables: z.array(ReportTable),
   }),
+  /** A screen of the app the person may open, for the answer to take them there. */
+  z.object({ ref: z.string(), kind: z.literal('screen'), screen: z.enum(APP_SCREENS) }),
   records('repairs', AskRepair),
   records('sales', AskSale),
   records('owing', AskOwing),
@@ -448,6 +453,8 @@ export const AskLook = z.discriminatedUnion('kind', [
     })
     .strict(),
   z.object({ kind: z.literal('sum') }).strict(),
+  /** Where something is in the app itself. */
+  z.object({ kind: z.literal('app') }).strict(),
   /** Filling in work for the person to check. */
   z.object({ kind: z.literal('draft') }).strict(),
 ]);

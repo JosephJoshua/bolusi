@@ -1384,6 +1384,33 @@ test('Tanya AI: goods for another store are checked and sent in the chat', async
   await check(page, 'screens', 'assistant-draft-transfer-opened');
 });
 
+test('Tanya AI: how something is done opens its screen, and back from a page returns to the answer', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=owner-ai');
+  await page.getByTestId('beranda-sections.summary').first().click();
+  await page.getByTestId('beranda-ask').click();
+  const ask = async (question: string): Promise<void> => {
+    await page.getByTestId('assistant-composer.field').first().fill(question);
+    await page.getByTestId('assistant-composer.send').click();
+  };
+  await ask('Bagaimana cara ganti printer struk?');
+  await page.getByTestId('assistant-open-device').click();
+  await expect(page.getByTestId('assistant-open-device')).not.toBeVisible();
+  await check(page, 'screens', 'assistant-app-help-page');
+  await page.getByRole('button', { name: 'Kembali' }).first().click();
+  await expect(page.getByTestId('assistant-open-device')).toBeVisible();
+  await ask('Bagaimana cara retur barang ke supplier?');
+  await expect(page.getByTestId('assistant-open-supplierReturns')).toContainText('Buka Retur');
+  await check(page, 'screens', 'assistant-app-help');
+  // A place has no back of its own: the way back stands over it.
+  await page.getByTestId('assistant-open-supplierReturns').click();
+  await expect(page.getByText('Retur baru').first()).toBeVisible();
+  await check(page, 'screens', 'assistant-app-help-opened');
+  await page.getByTestId('assistant-back-to').click();
+  await expect(page.getByTestId('assistant-open-supplierReturns')).toBeVisible();
+});
+
 test('Tanya AI: a task for a colleague is checked and sent to their chat', async ({ page }) => {
   await page.goto('/?screen=repair&state=owner-ai');
   await page.getByTestId('beranda-sections.summary').first().click();
