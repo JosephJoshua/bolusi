@@ -571,6 +571,7 @@ test('Tanya AI: pay, attendance, goods on their way, changes and chats are read 
     ['Siapa yang terlambat absen?', 'attendance', 2],
     ['Kiriman mana yang belum sampai?', 'goods', 3],
     ['Siapa yang mengubah harga LCD?', 'changes', 2],
+    ['Siapa yang belum dibalas di WhatsApp?', 'whatsapp', 2],
     ['Apa kata chat soal LCD?', 'chat', 2],
   ] as const) {
     await page.getByTestId('assistant-composer.field').first().fill(question);

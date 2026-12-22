@@ -62,8 +62,14 @@ export interface ChatRead {
   readonly messages: readonly string[];
 }
 
+/** The linked WhatsApp numbers an answer was read from, and the messages of them it was told. */
+export interface WhatsAppRead {
+  readonly numbers: readonly string[];
+  readonly whatsApp: readonly string[];
+}
+
 /** What an answer was read with: it is shown again only to someone who may still read all of it. */
-export type AskRead = PermissionRead | ChatRead;
+export type AskRead = PermissionRead | ChatRead | WhatsAppRead;
 
 type SourceOf<T> = T extends unknown ? Omit<T, 'ref'> : never;
 
@@ -186,6 +192,8 @@ export const looks = (kind: AskRecordKind, words?: string): AskLook => ({
   kind,
   ...(words === undefined || words.trim() === '' ? {} : { words: words.trim().slice(0, 80) }),
 });
+
+export const digits = (text: string): string => text.replace(/\D/g, '');
 
 /** Every word of `words` is in `text`; no words match everything. */
 export function says(text: string, words: string | undefined): boolean {

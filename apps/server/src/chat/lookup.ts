@@ -226,7 +226,7 @@ const TIMED_OUT = '57014';
 export class SearchTooLong extends Error {}
 
 /** Runs a read that may take long; past its time only the read is undone, not the transaction. */
-async function inTime<T>(db: TenantDb, read: () => Promise<T>): Promise<T> {
+export async function inTime<T>(db: TenantDb, read: () => Promise<T>): Promise<T> {
   const { before } = await sql<{
     before: string;
   }>`SELECT current_setting('statement_timeout') AS before`

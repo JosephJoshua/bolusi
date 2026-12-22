@@ -1013,7 +1013,8 @@
       "messages": "chat",
       "chatTasks": "chat tasks",
       "changes": "change history",
-      "customers": "customers"
+      "customers": "customers",
+      "whatsApp": "customers’ WhatsApp"
     },
     "list": {
       "inChat": "chat {name}",
@@ -1056,10 +1057,30 @@
         "messages": "Chat messages",
         "chatTasks": "Tasks",
         "changes": "Change history",
-        "customers": "Customers"
+        "customers": "Customers",
+        "whatsApp": "Customer WhatsApp"
       },
       "done": "Done",
-      "lastHere": "Last here {day}"
+      "lastHere": "Last here {day}",
+      "ownWhatsApp": "Your WhatsApp",
+      "hiddenNumber": "Hidden number",
+      "toCustomer": "{from} to {name}",
+      "whatsApp": {
+        "image": "Photo",
+        "video": "Video",
+        "audio": "Voice message",
+        "document": "Document",
+        "sticker": "Sticker",
+        "location": "Location",
+        "contacts": "Contact",
+        "other": "Unreadable message"
+      },
+      "from": {
+        "store": "Store",
+        "you": "You"
+      },
+      "unanswered": "Unanswered on WhatsApp",
+      "chatWith": "WhatsApp with {name}"
     },
     "otherSources": "Other data ({count})"
   },

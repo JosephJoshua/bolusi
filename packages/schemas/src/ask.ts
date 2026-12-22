@@ -220,6 +220,34 @@ export const AskMessage = z.object({
 });
 export type AskMessage = z.infer<typeof AskMessage>;
 
+/** What a WhatsApp message can be besides its words; `other` cannot be read here. */
+export const ASK_WHATSAPP_CARRIES = [
+  'image',
+  'video',
+  'audio',
+  'document',
+  'sticker',
+  'location',
+  'contacts',
+  'other',
+] as const;
+export type AskWhatsAppCarry = (typeof ASK_WHATSAPP_CARRIES)[number];
+
+/** One message written with a customer on a linked WhatsApp number. */
+export const AskWhatsApp = z.object({
+  id: z.string(),
+  /** Their name, else their number; null when they hide both. */
+  customerName: z.string().nullable(),
+  /** The store the number is of; null for the person's own number. */
+  storeName: z.string().nullable(),
+  fromCustomer: z.boolean(),
+  at: zAt,
+  /** Cut when long. */
+  text: z.string(),
+  carries: z.enum(ASK_WHATSAPP_CARRIES).nullable(),
+});
+export type AskWhatsApp = z.infer<typeof AskWhatsApp>;
+
 /** The kinds of records an answer can list. */
 export const ASK_RECORD_KINDS = [
   ...ASK_ENTRY_KINDS,
@@ -232,6 +260,7 @@ export const ASK_RECORD_KINDS = [
   'repairPrices',
   'messages',
   'chatTasks',
+  'whatsApp',
 ] as const;
 export type AskRecordKind = (typeof ASK_RECORD_KINDS)[number];
 
@@ -284,6 +313,8 @@ export const AskSource = z.discriminatedUnion('kind', [
   records('customers', AskEntry),
   records('messages', AskMessage),
   records('chatTasks', AskMessage),
+  /** `unanswered`: each row is a chat whose last message is the customer's. */
+  records('whatsApp', AskWhatsApp).extend({ unanswered: z.literal(true).optional() }),
 ]);
 export type AskSource = z.infer<typeof AskSource>;
 

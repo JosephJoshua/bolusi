@@ -23,6 +23,7 @@ import {
   type AskRepairPrice,
   type AskSale,
   type AskSource,
+  type AskWhatsApp,
   type ChatCardRef,
   type ReportColumnId,
 } from '@bolusi/schemas';
@@ -450,6 +451,10 @@ function entryRow(
   };
 }
 
+/** What someone typed, their amounts kept on one line: "Rp 450.000". */
+const writtenWhole = (text: string): string =>
+  countsWhole(text).replace(/\b(Rp\.?) (?=\d)/gi, '$1\u00A0');
+
 /** What a message carries besides its words: "Foto", "S1A-0100". */
 const carried = (row: AskMessage): string =>
   facts(
@@ -483,7 +488,7 @@ function messageRow(row: AskMessage, storeOf: StoreOf, now: number): AnswerRow {
         what === '' ? null : what,
       ),
     ],
-    ...(row.text === '' ? {} : { words: keepNumbersWhole(row.text) }),
+    ...(row.text === '' ? {} : { words: writtenWhole(row.text) }),
     ...(row.photo === null
       ? {}
       : { seen: t('auth.assistant.list.photo', { text: keepNumbersWhole(row.photo) }) }),
@@ -491,6 +496,56 @@ function messageRow(row: AskMessage, storeOf: StoreOf, now: number): AnswerRow {
     figures: [],
     record: null,
     message: { conversationId: row.conversationId, messageId: row.id },
+  };
+}
+
+/** Whose WhatsApp it was written on. */
+const whatsAppOf = (row: AskWhatsApp): string =>
+  row.storeName ?? t('auth.assistant.list.ownWhatsApp');
+
+const customerOf = (row: AskWhatsApp): string =>
+  keepNumbersWhole(row.customerName ?? t('auth.assistant.list.hiddenNumber'));
+
+/** The one customer a list is the chat with; null when it is of several, or of who waits. */
+function oneCustomer(source: Extract<Records, { kind: 'whatsApp' }>): string | null {
+  const [first, second] = new Set(source.rows.map(customerOf));
+  return source.unanswered === true || first === undefined || second !== undefined ? null : first;
+}
+
+/**
+ * A WhatsApp message with a customer: theirs under their name, ours under the store's own word, and
+ * whom it went to where the list is not of one chat.
+ */
+function whatsAppRow(
+  row: AskWhatsApp,
+  storeOf: StoreOf,
+  now: number,
+  chat: string | null,
+): AnswerRow {
+  const name = customerOf(row);
+  const us = t(`auth.assistant.list.from.${row.storeName === null ? 'you' : 'store'}`);
+  const carries = row.carries === null ? null : t(`auth.assistant.list.whatsApp.${row.carries}`);
+  // With no words of its own, what it is is what there is to read.
+  const words = row.text === '' ? carries : writtenWhole(row.text);
+  return {
+    key: row.id,
+    title: row.fromCustomer
+      ? name
+      : chat !== null
+        ? us
+        : t('auth.assistant.list.toCustomer', { from: us, name }),
+    value: null,
+    details: [
+      facts(
+        formatDayTime(row.at, now).replaceAll(' ', '\u00A0'),
+        storeOf(whatsAppOf(row)),
+        row.text === '' ? null : carries,
+      ),
+    ],
+    ...(words === null ? {} : { words }),
+    notes: [],
+    figures: [],
+    record: null,
   };
 }
 
@@ -511,7 +566,7 @@ function taskRow(row: AskMessage, storeOf: StoreOf, now: number): AnswerRow {
   const notes = task === null ? [] : dueNote(task, now);
   return {
     ...messageRow(row, storeOf, now),
-    title: row.text === '' ? t('auth.chat.task.wordless') : keepNumbersWhole(row.text),
+    title: row.text === '' ? t('auth.chat.task.wordless') : writtenWhole(row.text),
     words: undefined,
     details: [
       ...(task === null
@@ -601,8 +656,19 @@ function storeNames(source: Records): string[] {
         ? []
         : source.kind === 'messages' || source.kind === 'chatTasks'
           ? source.rows.map((row) => row.chat)
-          : source.rows.map((row) => row.storeName);
+          : source.kind === 'whatsApp'
+            ? source.rows.map(whatsAppOf)
+            : source.rows.map((row) => row.storeName);
   return [...new Set(names)];
+}
+
+function recordTitle(source: Records): string {
+  if (source.kind === 'whatsApp') {
+    if (source.unanswered === true) return t('auth.assistant.list.unanswered');
+    const name = oneCustomer(source);
+    if (name !== null) return t('auth.assistant.list.chatWith', { name });
+  }
+  return t(`auth.assistant.list.title.${source.kind}`);
 }
 
 function recordList(source: Records, today: string, now: number): AnswerList {
@@ -628,12 +694,14 @@ function recordList(source: Records, today: string, now: number): AnswerList {
         return source.rows.map((row) => messageRow(row, storeOf, now));
       case 'chatTasks':
         return source.rows.map((row) => taskRow(row, storeOf, now));
+      case 'whatsApp':
+        return source.rows.map((row) => whatsAppRow(row, storeOf, now, oneCustomer(source)));
       default:
         return source.rows.map((row) => entryRow(row, source.kind, storeOf, today, now));
     }
   })();
   return {
-    title: t(`auth.assistant.list.title.${source.kind}`),
+    title: recordTitle(source),
     count: formatNumber(source.found),
     meta: [...new Set([source.about, ...(stores.length === 1 ? stores : [])])]
       .filter((one) => one !== undefined)
