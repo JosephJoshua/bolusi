@@ -25,6 +25,7 @@
 // banner clears from the real column (T-19), never a `?? Date.now()`.
 import {
   clearHeldText,
+  HELD_TEXT_KEPT_MS,
   drainPendingVerifiers,
   mediaRefsInPayload,
   OP_SYNC_STATUS_TABLE,
@@ -127,6 +128,8 @@ export interface SyncClientDeps {
   readonly pullLimit?: number;
   /** After a push changed ops' sync status (see `SyncLoopOptions.onPushed`). */
   readonly onPushed?: () => void;
+  /** See `SyncLoopOptions.onRequeued`. */
+  readonly onRequeued?: () => void;
   /** After each cycle settles, through or backed off (the person store follows the device's). */
   readonly onCycleSettled?: () => void;
   /**
@@ -287,6 +290,7 @@ class SyncClientImpl implements SyncClient {
             },
           }),
       ...(deps.onPushed === undefined ? {} : { onPushed: deps.onPushed }),
+      ...(deps.onRequeued === undefined ? {} : { onRequeued: deps.onRequeued }),
       // A retry after a failed cycle reports its end like any requested cycle, or the screens keep
       // showing "sending" and the old counts until the next trigger.
       onRetry: () => void this.afterCycle(),
@@ -564,7 +568,10 @@ export interface SyncClientForAppConfig {
   readonly onBundleChecked?: () => void | Promise<void>;
   /** Trigger (d)'s native binding and the module-scope host (index.ts). */
   readonly background?: BackgroundBinding;
-  /** Captures went back on the upload queue (a refused change taken in): the media drain may run. */
+  /**
+   * Captures went back on the upload queue (a refused change taken in, or files a restored server
+   * lost): the media drain may run.
+   */
   readonly onMediaRequeued?: () => void;
 }
 
@@ -737,7 +744,15 @@ export function createSyncClientForApp(
     // Own changes of types the device does not hold keep only their chain links once sent.
     onPushed: () => {
       app.invalidation.emit(new Set([OP_SYNC_STATUS_TABLE]));
-      void clearHeldText(app.db.db, app.deviceReads.heldTypes()).catch(() => undefined);
+      void clearHeldText(
+        app.db.db,
+        app.deviceReads.heldTypes(),
+        config.clock.now() - HELD_TEXT_KEPT_MS,
+      ).catch(() => undefined);
+    },
+    onRequeued: () => {
+      app.invalidation.emit(new Set([OP_SYNC_STATUS_TABLE]));
+      config.onMediaRequeued?.();
     },
     // The person's store follows the device's after every cycle: a poke, the connection coming
     // back (which is also when a PIN checked offline goes to the server) and the periodic one.

@@ -186,7 +186,13 @@ describe('chain continuity (05 §4, §8)', () => {
 
     expect(first.results[0]).toMatchObject({ status: 'accepted' });
     expect(gapped.results).toEqual([
-      { id: op3.id, status: 'rejected', code: 'CHAIN_GAP', reason: expect.any(String) },
+      {
+        id: op3.id,
+        status: 'rejected',
+        code: 'CHAIN_GAP',
+        reason: expect.any(String),
+        lastSeq: 1,
+      },
     ]);
     void op2;
   });
