@@ -128,8 +128,10 @@ export function customerSearch(): RowsHow<CustomerListRow, Record<string, never>
   return {
     id: (row) => row.id,
     document: (row) => ({
-      text: [row.name],
-      codes: row.phone === null ? [] : [row.phone, row.phone.replace(/\D/g, '')],
+      text: [row.name, ...row.joined.map((one) => one.name)],
+      codes: [row, ...row.joined].flatMap((one) =>
+        one.phone === null ? [] : [one.phone, one.phone.replace(/\D/g, '')],
+      ),
     }),
     value: (row, column) => {
       switch (column) {
@@ -162,7 +164,7 @@ function visitFacts(row: Pick<CustomerListRow, 'repairs' | 'purchases'>): string
 
 /** A list row's line under the name: each fact kept whole, the line wrapping between them. */
 export function customerRowDetails(
-  row: Pick<CustomerListRow, 'phone' | 'categoryId' | 'repairs' | 'purchases' | 'deposit' | 'owed'>,
+  row: CustomerListRow,
   categories: readonly PriceCategoryRow[],
 ): string {
   // What they owe sits beside the name, else what they left with the store; a deposit beside
@@ -173,7 +175,14 @@ export function customerRowDetails(
       ? [tsales('sales.customerList.depositShort', { amount: formatMoney(row.deposit) })]
       : []),
     ...visitFacts(row),
+    ...joinedFacts(row),
   ]);
+}
+
+/** The other names a customer goes by, so a search for one shows why this row came up. */
+export function joinedFacts(row: Pick<CustomerListRow, 'name' | 'joined'>): string[] {
+  const names = new Set(row.joined.map((one) => one.name).filter((name) => name !== row.name));
+  return names.size === 0 ? [] : [tsales('sales.join.also', { names: [...names].join(', ') })];
 }
 
 function detailFacts(

@@ -46,6 +46,8 @@ export interface CustomerListRow {
   readonly bonLimit: number;
   /** What they left with the store as a deposit and have not spent or taken back. */
   readonly deposit: number;
+  /** Other records of theirs, joined into this one: searched by those names and numbers too. */
+  readonly joined: readonly JoinedRecord[];
 }
 
 async function termsOf(qctx: Qctx, ids: readonly string[]): Promise<Map<string, CustomerTermsRow>> {
@@ -102,13 +104,15 @@ async function customersHandler(
   qctx: Qctx,
 ): Promise<QueryPage<CustomerListRow>> {
   const storeId = qctx.storeId ?? '';
-  const customers = await qctx.db
+  const recorded = await qctx.db
     .selectFrom('repairCustomers')
-    .select(['id', 'name', 'phone', 'createdAt'])
+    .select(['id', 'name', 'phone', 'createdAt', 'joinedInto'])
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', storeId)
-    .where('joinedInto', 'is', null)
+    .orderBy('id')
     .execute();
+  const customers = recorded.filter((row) => row.joinedInto === null);
+  const joined = recorded.filter((row) => row.joinedInto !== null);
   if (customers.length === 0) return { rows: [], nextCursor: null };
   const records = await customerRecords(qctx.db, storeId);
   const repairs = visitsUnderKept(
@@ -165,6 +169,9 @@ async function customersHandler(
       owed: (terms.get(row.id)?.bonOwed ?? 0) + (repairOwed.get(row.id) ?? 0),
       bonLimit: terms.get(row.id)?.bonLimit ?? 0,
       deposit: terms.get(row.id)?.deposit ?? 0,
+      joined: joined
+        .filter((one) => one.joinedInto === row.id)
+        .map(({ id, name, phone }) => ({ id, name, phone })),
     };
   });
   // The ones seen last come first.

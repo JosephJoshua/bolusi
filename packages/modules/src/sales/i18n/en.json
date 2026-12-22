@@ -368,6 +368,22 @@
     "noneFollowUp": "No customers to contact today.",
     "pickedUp": "Handed over {date}"
   },
+  "join": {
+    "action": "Join duplicate records",
+    "pickHint": "Pick the other record of {name}.",
+    "noneLikely": "No similar name or number yet. Search by name.",
+    "noneFound": "Customer not found.",
+    "askTitle": "Join {other} into {name}?",
+    "askHint": "Servisan, purchases, bon and deposits of both show under {name}. They can be separated later.",
+    "confirm": "Join",
+    "joined": "Customer records joined.",
+    "alsoAs": "Also recorded as",
+    "also": "also {names}",
+    "separate": "Separate",
+    "separateTitle": "Separate {name}?",
+    "separateHint": "Their servisan, purchases, bon and deposit return to their own page.",
+    "separated": "Customer records separated."
+  },
   "receipt": {
     "bon": "Bon",
     "jobName": "Receipt {number}",

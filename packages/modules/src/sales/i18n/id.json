@@ -368,6 +368,22 @@
     "noneFollowUp": "Tidak ada pelanggan yang perlu dihubungi hari ini.",
     "pickedUp": "Diserahkan {date}"
   },
+  "join": {
+    "action": "Gabungkan data ganda",
+    "pickHint": "Pilih data lain milik {name} yang tercatat terpisah.",
+    "noneLikely": "Belum ada nama atau nomor HP yang mirip. Cari namanya.",
+    "noneFound": "Pelanggan tidak ditemukan.",
+    "askTitle": "Gabungkan {other} ke {name}?",
+    "askHint": "Servisan, pembelian, bon, dan titipan keduanya tampil di {name}. Dapat dipisahkan lagi nanti.",
+    "confirm": "Gabungkan",
+    "joined": "Data pelanggan digabungkan.",
+    "alsoAs": "Juga tercatat sebagai",
+    "also": "juga {names}",
+    "separate": "Pisahkan",
+    "separateTitle": "Pisahkan {name}?",
+    "separateHint": "Servisan, pembelian, bon, dan titipannya kembali ke halamannya sendiri.",
+    "separated": "Data pelanggan dipisahkan."
+  },
   "receipt": {
     "bon": "Bon",
     "jobName": "Struk {number}",

@@ -27,6 +27,7 @@ import {
   List,
   ListRow,
   Rows,
+  SearchField,
   SegmentedControl,
   Text,
   TextButton,
@@ -106,7 +107,9 @@ import type { FollowUpRow } from '../../repair/follow-ups.js';
 import { useFollowUps, type FollowUpsView } from '../../repair/follow-ups-view.js';
 import { tn } from '../../repair/i18n.js';
 import { tsales } from '../i18n.js';
+import { joinedLine, useJoinCustomers, useJoinPicker } from '../join-customers.js';
 import { useOrderLinkForm, type OrderLinkForm } from '../order-link-form.js';
+import type { JoinedRecord } from '../../repair/queries.js';
 import type { PriceCategoryRow, SaleCustomerRow } from '../queries.js';
 
 export interface CustomersSurfaceProps {
@@ -142,6 +145,7 @@ type Shown =
   | { readonly kind: 'category'; readonly id: string }
   | { readonly kind: 'bon'; readonly id: string }
   | { readonly kind: 'edit'; readonly id: string }
+  | { readonly kind: 'join'; readonly id: string }
   | { readonly kind: 'ktp'; readonly id: string }
   | { readonly kind: 'ktpView'; readonly id: string }
   | {
@@ -228,6 +232,7 @@ export function CustomersSurface({
           onCategory={() => setShown({ kind: 'category', id: shown.id })}
           onBon={() => setShown({ kind: 'bon', id: shown.id })}
           onEdit={() => setShown({ kind: 'edit', id: shown.id })}
+          onJoin={() => setShown({ kind: 'join', id: shown.id })}
           onKtp={(kind) => setShown({ kind, id: shown.id })}
           onPay={() => setShown({ kind: 'pay', id: shown.id })}
           onDepositTake={() => setShown({ kind: 'depositTake', id: shown.id })}
@@ -307,6 +312,16 @@ export function CustomersSurface({
           customerId={shown.id}
           onDone={() => setShown({ kind: 'customer', id: shown.id })}
           testID={`${testID}.edit`}
+        />
+      );
+    case 'join':
+      return (
+        <JoinStep
+          chrome={chrome}
+          customerId={shown.id}
+          categories={categoryRows}
+          onDone={() => setShown({ kind: 'customer', id: shown.id })}
+          testID={`${testID}.join`}
         />
       );
     case 'category':
@@ -645,6 +660,7 @@ function CustomerPage({
   onCategory,
   onBon,
   onEdit,
+  onJoin,
   onKtp,
   onPay,
   onDepositTake,
@@ -662,6 +678,7 @@ function CustomerPage({
   readonly onCategory: () => void;
   readonly onBon: () => void;
   readonly onEdit: () => void;
+  readonly onJoin: () => void;
   readonly onKtp: (step: 'ktp' | 'ktpView') => void;
   readonly onPay: () => void;
   readonly onDepositTake: () => void;
@@ -684,6 +701,10 @@ function CustomerPage({
   const canTake = takesPayments(useRepairRuntime().hasPermission);
   const link = useOrderLinkForm(found);
   const [linkAsk, setLinkAsk] = useState<'replace' | 'off' | null>(null);
+  const joining = useJoinCustomers();
+  const { say } = useDoneNote();
+  // The joined record asked to stand on its own again.
+  const [parting, setParting] = useState<JoinedRecord | null>(null);
   return (
     <FlowScreen
       chrome={chrome}
@@ -691,7 +712,21 @@ function CustomerPage({
       title={title}
       onBack={onBack}
       overlay={
-        linkAsk === null ? undefined : (
+        parting !== null ? (
+          <ConfirmSheet
+            title={tsales('sales.join.separateTitle', { name: parting.name })}
+            message={tsales('sales.join.separateHint')}
+            confirmLabel={tsales('sales.join.separate')}
+            tone="primary"
+            onConfirm={() => {
+              setParting(null);
+              joining.separate(parting.id, () => say(tsales('sales.join.separated')));
+            }}
+            cancelLabel={t('core.action.back')}
+            onCancel={() => setParting(null)}
+            testID={`${testID}.separate.confirm`}
+          />
+        ) : linkAsk === null ? undefined : (
           <ConfirmSheet
             title={tsales(
               linkAsk === 'replace' ? 'sales.orderLink.replaceTitle' : 'sales.orderLink.offTitle',
@@ -735,9 +770,12 @@ function CustomerPage({
                 })
             : undefined
       }
-      busy={link.runner.busy}
-      errorCode={link.runner.errorCode}
-      onClearError={link.runner.clearError}
+      busy={link.runner.busy || joining.runner.busy}
+      errorCode={link.runner.errorCode ?? joining.runner.errorCode}
+      onClearError={() => {
+        link.runner.clearError();
+        joining.runner.clearError();
+      }}
       testID={testID}
     >
       <QueryView
@@ -758,6 +796,8 @@ function CustomerPage({
               onCategory={onCategory}
               onBon={onBon}
               onEdit={canEdit ? onEdit : undefined}
+              onJoin={joining.canJoin ? onJoin : undefined}
+              onSeparate={setParting}
               onKtp={onKtp}
               owedRows={owedRows}
               onDepositTake={onDepositTake}
@@ -784,6 +824,8 @@ function CustomerBody({
   onCategory,
   onBon,
   onEdit,
+  onJoin,
+  onSeparate,
   onKtp,
   owedRows,
   onDepositTake,
@@ -803,6 +845,9 @@ function CustomerBody({
   readonly onBon: () => void;
   /** Absent for someone who may not fix their name or number. */
   readonly onEdit?: (() => void) | undefined;
+  /** Absent for someone who may not join records of the same customer. */
+  readonly onJoin?: (() => void) | undefined;
+  readonly onSeparate: (record: JoinedRecord) => void;
   readonly onKtp: (step: 'ktp' | 'ktpView') => void;
   readonly owedRows: readonly CustomerDebt[];
   readonly onDepositTake: () => void;
@@ -861,6 +906,25 @@ function CustomerBody({
         </Text>
       </View>
       <FactGrid>
+        {row.joined.map((record) => (
+          <Fact
+            key={record.id}
+            label={tsales('sales.join.alsoAs')}
+            value={joinedLine(record)}
+            action={
+              onJoin === undefined ? undefined : (
+                <TextButton
+                  label={tsales('sales.join.separate')}
+                  accessibilityLabel={tsales('sales.join.separateTitle', { name: record.name })}
+                  onPress={() => onSeparate(record)}
+                  testID={`${testID}.joined.${record.id}.separate`}
+                />
+              )
+            }
+            wide
+            testID={`${testID}.joined.${record.id}`}
+          />
+        ))}
         <Fact
           label={tsales('sales.customerList.category')}
           value={categoryLabel(categories, row.categoryId) ?? categoryNameOf(categories, row)}
@@ -1010,6 +1074,16 @@ function CustomerBody({
         </Section>
       ) : null}
       <HistoryRow record={{ id: row.id, name: row.name }} testID={`${testID}.history`} />
+      {onJoin === undefined ? null : (
+        <View style={styles.clear}>
+          <TextButton
+            label={tsales('sales.join.action')}
+            onPress={onJoin}
+            edge="start"
+            testID={`${testID}.join`}
+          />
+        </View>
+      )}
     </View>
   );
 }
@@ -1122,6 +1196,95 @@ function categoryNameOf(categories: readonly PriceCategoryRow[], row: CustomerRo
 }
 
 /** Fixing their name or number. */
+/** "Gabungkan data ganda": pick the other record of the same person, then a yes. */
+function JoinStep({
+  chrome,
+  customerId,
+  categories,
+  onDone,
+  testID,
+}: {
+  readonly chrome: ScreenChrome;
+  readonly customerId: string;
+  readonly categories: readonly PriceCategoryRow[];
+  readonly onDone: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const customer = useCustomer(customerId);
+  const row = customer.status === 'ready' ? customer.data : null;
+  const picker = useJoinPicker(row ?? { id: customerId, name: '', phone: null });
+  const joining = useJoinCustomers();
+  const { say } = useDoneNote();
+  const [other, setOther] = useState<CustomerListRow | null>(null);
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tsales('sales.join.action')}
+      onBack={onDone}
+      busy={joining.runner.busy}
+      errorCode={joining.runner.errorCode}
+      onClearError={joining.runner.clearError}
+      overlay={
+        other === null || row === null ? undefined : (
+          <ConfirmSheet
+            title={tsales('sales.join.askTitle', { other: other.name, name: row.name })}
+            message={tsales('sales.join.askHint', { name: row.name })}
+            confirmLabel={tsales('sales.join.confirm')}
+            tone="primary"
+            onConfirm={() => {
+              setOther(null);
+              joining.join(other.id, row.id, () => {
+                say(tsales('sales.join.joined'));
+                onDone();
+              });
+            }}
+            cancelLabel={t('core.action.back')}
+            onCancel={() => setOther(null)}
+            testID={`${testID}.confirm`}
+          />
+        )
+      }
+      testID={testID}
+    >
+      <Text style={styles.note}>{tsales('sales.join.pickHint', { name: row?.name ?? '' })}</Text>
+      <SearchField
+        placeholder={tsales('sales.customerList.search')}
+        accessibilityLabel={t('core.action.search')}
+        clearLabel={t('core.action.clearSearch')}
+        value={picker.text}
+        onChangeText={picker.setText}
+        testID={`${testID}.search`}
+      />
+      <QueryView
+        query={picker.found}
+        onBack={onDone}
+        onRetry={picker.retry}
+        testID={`${testID}.query`}
+      >
+        {(rows) =>
+          rows.length === 0 ? (
+            <Text style={styles.joinNone} testID={`${testID}.none`}>
+              {picker.none}
+            </Text>
+          ) : (
+            <Rows style={[styles.bleed, styles.joinRows]}>
+              {rows.map((found) => (
+                <ListRow
+                  key={found.id}
+                  primaryText={found.name}
+                  secondaryText={customerRowDetails(found, categories)}
+                  onPress={() => setOther(found)}
+                  testID={`${testID}.option.${found.id}`}
+                />
+              ))}
+            </Rows>
+          )
+        }
+      </QueryView>
+    </FlowScreen>
+  );
+}
+
 function EditStep({
   chrome,
   customerId,
@@ -1311,6 +1474,8 @@ const styles = StyleSheet.create({
   since: { ...type.bodySm, color: color.textMuted },
   clear: { marginTop: space.md, alignItems: 'flex-start' },
   fields: { gap: space.lg },
+  joinNone: { ...type.body, color: color.textMuted, marginTop: space.lg },
+  joinRows: { marginTop: space.sm },
   note: { ...type.body, color: color.textMuted, marginBottom: space.md },
   warning: { ...type.caption, color: color.warning, marginTop: space.xs },
   depositActions: { flexDirection: 'row', marginTop: space.xs },
