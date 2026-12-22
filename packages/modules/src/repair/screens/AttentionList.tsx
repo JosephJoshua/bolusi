@@ -37,6 +37,7 @@ import {
   type,
   useBleed,
   useDataArriving,
+  CoachedPressable,
 } from '@bolusi/ui';
 import {
   capturedThumbnailRef,
@@ -861,7 +862,7 @@ function AttentionRow({
 }): React.JSX.Element {
   const bleed = useBleed();
   return (
-    <Pressable
+    <CoachedPressable
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={[kind ?? null, line.what, line.value, line.on, line.note, line.meta]
@@ -878,7 +879,7 @@ function AttentionRow({
       <FreshGlow id={freshId} testID={`${testID}.fresh`} />
       {kind === undefined ? null : <Text style={styles.meta}>{kind}</Text>}
       <LineText line={line} testID={testID} />
-    </Pressable>
+    </CoachedPressable>
   );
 }
 

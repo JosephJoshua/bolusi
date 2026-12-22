@@ -147,6 +147,37 @@ export const radius = Object.freeze({
 export const border = Object.freeze({
   hairline: 1,
   focus: 2,
+  /** The ring round what a lesson points at. */
+  coach: 4,
+} as const);
+
+/**
+ * Paints for the drawings of Latihan (people, the counter, the pointing hand). Never text or a
+ * control: those keep the semantic colours.
+ */
+export const art = Object.freeze({
+  sun: '#FBBF24',
+  /** The ring round what a lesson points at: 3:1 on white, and set apart from every control. */
+  ring: '#D97706',
+  apron: '#F4F4F5',
+  bun: '#3F2A1D',
+  skin: '#8D5A3B',
+  skinShade: '#5F3820',
+  skinDeep: '#6F4329',
+  hair: '#241510',
+  shirt: '#D97706',
+  shirtShade: '#B45309',
+  uniform: '#1E40AF',
+  uniformShade: '#1E3A8A',
+  wood: '#B45309',
+  woodShade: '#92400E',
+  woodDeep: '#7C3A0A',
+  sky: '#DBEAFE',
+  shelf: '#93B4FF',
+  /** A repair mat, a banknote. */
+  leaf: '#4D9A6A',
+  screen: '#60A5FA',
+  confetti: Object.freeze(['#FBBF24', '#93C5FD', '#FB7185', '#4ADE80'] as const),
 } as const);
 
 /**

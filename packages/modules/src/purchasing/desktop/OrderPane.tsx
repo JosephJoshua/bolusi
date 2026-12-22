@@ -32,6 +32,8 @@ export interface OrderPaneProps {
   readonly onClearNotice: () => void;
   /** Opens on Terima barang: the order was just read from a nota, whose goods are here. */
   readonly receiving?: boolean | undefined;
+  /** It was placed a moment ago, so telling the supplier leads. */
+  readonly justPlaced?: boolean | undefined;
 }
 
 type Task =
@@ -48,12 +50,13 @@ export function OrderPane({
   notice,
   onClearNotice,
   receiving = false,
+  justPlaced = false,
 }: OrderPaneProps): React.JSX.Element {
   const runtime = usePurchasingRuntime();
   const inventory = useInventoryRuntime();
   const { query, order, page, runner, retry, shown, say, place, send, cancel } = useOrderPage({
     orderId,
-    justPlaced: false,
+    justPlaced,
     oneButton: false,
     sendToSupplier,
     notice,

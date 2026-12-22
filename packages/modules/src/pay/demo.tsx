@@ -50,6 +50,8 @@ type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
 export interface DemoPayOptions {
   readonly now: number;
+  /** Budi, whom the lessons are about, has no kasbon and is not in the store today. */
+  readonly settled?: boolean | undefined;
   readonly actor: () => {
     readonly userId: string;
     readonly permissions: readonly string[];
@@ -97,7 +99,7 @@ export {
 export function demoPayRuntime(options: DemoPayOptions): PayPort & {
   subscribe: (listener: () => void) => () => void;
 } {
-  const { now, actor, staff, owners, notify } = options;
+  const { now, actor, staff, owners, notify, settled = false } = options;
   let ids = 0;
   let ticks = 0;
   const clock = (): number => now + (ticks += 1) * 60_000;
@@ -157,7 +159,9 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     ['u-maria', { salary: 6_500_000, commissionPercent: null }],
     ['u-yohan', { salary: 2_000_000, commissionPercent: null }],
   ]);
-  const advances: Mutable<AdvanceRow & { userId: string }>[] = [
+  const known = <T extends { readonly userId: string }>(rows: T[]): T[] =>
+    settled ? rows.filter((row) => row.userId !== 'u-budi') : rows;
+  const advances: Mutable<AdvanceRow & { userId: string }>[] = known([
     {
       id: 'kb-1',
       userId: 'u-siti',
@@ -200,8 +204,8 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       voidReason: null,
       drawerSettled: false,
     },
-  ];
-  const repayments: Mutable<RepaymentRow & { userId: string }>[] = [
+  ]);
+  const repayments: Mutable<RepaymentRow & { userId: string }>[] = known([
     {
       id: 'kr-2',
       userId: 'u-budi',
@@ -241,7 +245,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       voidReason: null,
       drawerSettled: false,
     },
-  ];
+  ]);
   // The calendar month before now's: 28 days back is still this month on its last days.
   const today = storeClock(now);
   const lastMonth = monthOf(storeTime(today.year, today.month, 0));
@@ -494,7 +498,12 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     return Math.max(...times);
   };
 
-  const attendance = demoAttendance({ now, actor, notify });
+  const attendance = demoAttendance({
+    now,
+    actor,
+    notify,
+    notInYet: settled ? ['u-siti', 'u-yosua', 'u-budi'] : undefined,
+  });
 
   const queries: Record<string, (input: Input) => unknown> = {
     ...attendance.queries,

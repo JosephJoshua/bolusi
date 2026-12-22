@@ -18,6 +18,8 @@ export interface RepairCustomersTable {
   createdAt: number;
   updatedBy: string;
   updatedAt: number;
+  /** The record this one was joined into: the same customer, recorded twice. Null when it stands. */
+  joinedInto: string | null;
 }
 
 export interface RepairTicketsTable {

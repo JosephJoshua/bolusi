@@ -165,7 +165,7 @@ for (const [size, viewport] of Object.entries(SIZES)) {
     await shoot(page, `${size}-10-scan-unclear`);
     await tap(page, 'inventory.opname.scan.row.5.confirm');
     await expect(page.getByTestId('inventory.opname.scan.primary')).toContainText(
-      'Simpan 11 baris',
+      'Simpan 12 baris',
     );
     await tap(page, 'inventory.opname.scan.primary');
     await expect(

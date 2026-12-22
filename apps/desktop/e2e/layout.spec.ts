@@ -1594,6 +1594,12 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('desktop.assistant.conversation')).toHaveCount(2);
     // It speaks first: what needs a look now, each a tap from its question.
     await expect(page.getByTestId('desktop.assistant.point')).toHaveCount(3);
+    await expect(
+      page.getByTestId('desktop.assistant.proposals').getByTestId('desktop.assistant.share'),
+    ).toHaveCount(1);
+    await expect(
+      page.getByTestId('desktop.assistant.learned').getByTestId('desktop.assistant.remembered'),
+    ).toHaveCount(1);
     await check(`assistant-empty-${size}`);
     const lastTurn = () => page.getByTestId('desktop.assistant.turn').last();
     await page.getByTestId('desktop.assistant.example').first().click();
@@ -1690,21 +1696,28 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     );
     await check(`assistant-remembered-${size}`);
     await page.getByTestId('desktop.assistant.memoriesOpen').click();
-    await expect(page.getByTestId('desktop.assistant.memory')).toHaveCount(2);
+    await expect(page.getByTestId('desktop.assistant.memory')).toHaveCount(5);
     await check(`assistant-memories-${size}`);
     await page.getByTestId('desktop.assistant.forget').first().click();
     await expect(page.getByTestId('desktop.assistant.confirmForget')).toBeVisible();
     await check(`assistant-memory-forget-${size}`);
     await page
       .getByTestId('desktop.assistant.confirmForget')
-      .getByRole('button', { name: 'Lupakan' })
+      .getByRole('button', { name: 'Kembali' })
       .click();
-    await expect(page.getByTestId('desktop.assistant.memory')).toHaveCount(1);
-    await page.getByTestId('desktop.assistant.forget').click();
-    await page
-      .getByTestId('desktop.assistant.confirmForget')
-      .getByRole('button', { name: 'Lupakan' })
-      .click();
+    // A note for everyone waits for the owner's yes, and learning can be switched off.
+    await page.getByTestId('desktop.assistant.share').click();
+    await expect(page.getByTestId('desktop.assistant.share')).toHaveCount(0);
+    await page.getByTestId('desktop.assistant.learns').click();
+    await check(`assistant-memories-agreed-${size}`);
+    for (let left = 4; left >= 0; left -= 1) {
+      await page.getByTestId('desktop.assistant.forget').first().click();
+      await page
+        .getByTestId('desktop.assistant.confirmForget')
+        .getByRole('button', { name: 'Lupakan' })
+        .click();
+      await expect(page.getByTestId('desktop.assistant.memory')).toHaveCount(left);
+    }
     await expect(page.getByTestId('desktop.assistant.memoriesEmpty')).toBeVisible();
     await check(`assistant-memories-empty-${size}`);
     await page.getByTestId('desktop.assistant.conversation').first().click();
@@ -1716,13 +1729,11 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     const field = page.getByTestId('desktop.assistant.composer.field');
     await field.locator('textarea').or(field).first().fill('Servisan?');
     await page.getByTestId('desktop.assistant.composer.send').click();
-    await expect(lastTurn().getByTestId('desktop.assistant.answer')).toContainText(
-      'Servisan yang mana',
-    );
-    await expect(page.getByTestId('desktop.assistant.followUp')).toHaveCount(3);
+    await expect(lastTurn().getByTestId('desktop.assistant.answer')).toContainText('Servisan mana');
+    await expect(page.getByTestId('desktop.assistant.choice')).toHaveCount(3);
     await check(`assistant-clarify-${size}`);
     // A question stopped before its answer never gets one.
-    await page.getByTestId('desktop.assistant.followUp').first().click();
+    await page.getByTestId('desktop.assistant.choice').first().click();
     await page.getByTestId('desktop.assistant.composer.stop').click();
     await expect(lastTurn().getByTestId('desktop.assistant.stopped')).toBeVisible();
     await page.waitForTimeout(800);
@@ -1961,7 +1972,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     // The row read unclearly, picked: banded on its page, with why it is marked.
     await page
       .getByTestId('inventory.desk.scan.review.row.5')
-      .getByText('LCD Apple iPhone 11 OEM')
+      .getByText(/^(Baterai|LCD) /)
       .click();
     await check(`opname-scan-${size}`);
     await page.getByTestId('inventory.desk.scan.review.row.5.confirm').click();

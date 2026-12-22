@@ -69,8 +69,10 @@ export function demoAttendance(options: {
   readonly now: number;
   readonly actor: () => { readonly userId: string; readonly permissions: readonly string[] };
   readonly notify: () => void;
+  /** Whoever has not clocked in today. */
+  readonly notInYet?: readonly string[] | undefined;
 }) {
-  const { now, actor, notify } = options;
+  const { now, actor, notify, notInYet = ['u-siti', 'u-yosua'] } = options;
   let photos = 0;
   const photoOf = (userId: string, at: number): MediaRef => {
     photos += 1;
@@ -142,7 +144,7 @@ export function demoAttendance(options: {
       // Today only the early ones are in yet (the counter clocks in in the demo), and nobody has
       // gone home.
       const came = day + 8 * 60 * MINUTE + (habit.came[n % habit.came.length] ?? 0) * MINUTE;
-      if (isToday && (came > now || habit.userId === 'u-yosua' || habit.userId === 'u-siti')) {
+      if (isToday && (came > now || notInYet.includes(habit.userId))) {
         continue;
       }
       // Yesterday Siti's clock in was stamped by a phone set back (below).

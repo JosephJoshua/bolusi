@@ -4,7 +4,7 @@
 // erases it. A browser with no private storage says so.
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
-import { startLane, type Lane, type RunningLane } from './lane.js';
+import { putOffPractice, startLane, type Lane, type RunningLane } from './lane.js';
 
 let running: RunningLane;
 let lane: Lane;
@@ -60,6 +60,7 @@ async function signIn(target: Page): Promise<void> {
 test('the owner signs in, and a PIN opens Beranda with nothing to set up', async ({ browser }) => {
   context = await browser.newContext();
   page = await context.newPage();
+  await putOffPractice(page);
   await page.goto(appUrl);
   await signIn(page);
   await expect(page.getByText('Semua sudah disinkronkan')).toBeVisible({ timeout: 30_000 });
@@ -75,6 +76,7 @@ test('a reload opens the same data without registering again', async () => {
 
 test('a second tab leaves the data to the first', async () => {
   const second = await context.newPage();
+  await putOffPractice(second);
   await second.goto(appUrl);
   await expect(second.getByTestId('boot.otherTab')).toBeVisible({ timeout: 30_000 });
   await expect(second.getByText('Bolusi sudah terbuka di tab lain')).toBeVisible();

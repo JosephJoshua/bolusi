@@ -1354,6 +1354,11 @@ Agreed with the owner on 2026-12-09.
 - **Tukar barang** (2026-12-22): in one step the goods brought back pay for the goods taken.
   A Kasir may do it alone within the store's 7 days for returns when the new goods cost the
   same or more; when money goes back it needs the owner or a Manajer.
+- **Gabungkan pelanggan yang sama** (2026-12-22): the owner and a Manajer may join two records of the
+  same customer in Pelanggan. Nothing is deleted or rewritten: the other record is read under the
+  one kept, its bon, Titipan, servisan and purchases add up there, and its name and number still
+  find it. "Pisahkan" undoes it, except once Titipan of the two was spent together. The price
+  category, bon limit and order link are those of the record kept; the other's order link stops.
 - **No loyalty:** no points, stamps or vouchers. Regular buyers get Reseller or Grosir
   prices instead; points would let staff put sales on their own number.
 - **Sales commission** is an optional store setting, off by default, with the
@@ -1654,8 +1659,16 @@ Agreed with the owner: someone with no primary schooling can do the job unaided.
   them try freely. It runs in a made-up store that lives only in memory: no database, key or
   connection, new each time, with the places the person's own role has. WhatsApp and printing are
   held back too, and the strip on top says so. A lock ends it. So practice never reaches real
-  stock, money, customers or reports. Every
-  instruction can be played aloud, from recordings in the app, so it works offline.
+  stock, money, customers or reports.
+- Every role has lessons, owners and Manajer included (owner, 2026-12-22): "proper, comprehensive,
+  but also easy to understand", interactive and animated. Which ones a person sees follows their
+  permissions. Everyone finds Latihan in the account menu, a Kasir and a Teknisi on Mulai too. A
+  lesson ends when the job is really saved in the made-up store with the answers it asked for; a
+  save with other answers is not praised but done over.
+- Beyond the daily jobs there are lessons for a servisan's parts, waiting for a part, asking a new
+  price, Kiriman, Absen, Cuti atau izin, kasbon, paying salaries, adding staff, their limits and
+  reading Beranda. Reading Beranda saves nothing, so it ends when each figure has been looked at.
+- Every instruction can be played aloud, from recordings in the app, so it works offline.
 - Latihan is offered at the first sign-in, can be skipped and never blocks work. Owners see in
   Karyawan who finished which job; that mark is the only thing practice saves.
 

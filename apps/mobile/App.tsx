@@ -209,6 +209,7 @@ import {
   parseIntakeDraft,
   parseRepairDraft,
   placeMap,
+  jobsOf,
   placesAt,
   sectionsOf,
   shows,
@@ -237,6 +238,9 @@ import {
   type RepairRuntime,
   type StoreSetup,
   type StoreSetupStep,
+  PracticeOffer,
+  PracticeProgress,
+  RepairRuntimeProvider,
   StartScreen,
   type StartJob,
   type PracticeStart,
@@ -304,8 +308,8 @@ export interface AppProps {
   /** Opens Latihan from Mulai; absent while practising. */
   readonly onPractice?: ((start: PracticeStart) => void) | undefined;
   /**
-   * This is the practice: its strip stays over every screen, and nothing about the person, this
-   * phone or its settings is offered, because those are real.
+   * This is the practice: its strip stays over every screen, and switching person, Tanya AI and the
+   * settings are not offered, because those are real. Absen and Tim are the made-up store's.
    */
   readonly practice?:
     | { readonly bar: (topInset: number) => React.JSX.Element; readonly onLeave: () => void }
@@ -1649,14 +1653,33 @@ export default function App(props: AppProps): React.JSX.Element {
     [selectTab],
   );
   const { onPractice, repair: practisedFrom } = props;
-  const openPractice =
-    onPractice === undefined || practisedFrom === undefined
+  const practiceStart =
+    practisedFrom === undefined
       ? undefined
-      : (): void =>
-          onPractice({
-            tasks: sectionsOf(placesShown, 'start'),
-            hasPermission: practisedFrom.hasPermission,
-          });
+      : {
+          tasks: jobsOf(placesShown, practisedFrom),
+          hasPermission: practisedFrom.hasPermission,
+        };
+  const openPractice =
+    onPractice === undefined || practiceStart === undefined
+      ? undefined
+      : (): void => onPractice(practiceStart);
+  const practiceOffer =
+    openPractice === undefined ||
+    practiceStart === undefined ||
+    practisedFrom === undefined ? null : (
+      <RepairRuntimeProvider key={practisedFrom.userId} runtime={practisedFrom}>
+        <PracticeOffer start={practiceStart} onPractice={openPractice} />
+      </RepairRuntimeProvider>
+    );
+  const practiceOf =
+    practisedFrom === undefined
+      ? undefined
+      : (userId: string) => (
+          <RepairRuntimeProvider runtime={practisedFrom}>
+            <PracticeProgress userId={userId} />
+          </RepairRuntimeProvider>
+        );
   const openStartJob = useCallback(
     (job: StartJob): void => {
       switch (job) {
@@ -3199,6 +3222,7 @@ export default function App(props: AppProps): React.JSX.Element {
                               : undefined
                           }
                           webLogin={props.canReset ? staff.webLogin : undefined}
+                          practiceOf={practiceOf}
                           onClose={backToTeam}
                           onRegisterSurfaceNav={registerSurfaceNav}
                         />
@@ -3280,7 +3304,10 @@ export default function App(props: AppProps): React.JSX.Element {
                           />
                         );
                       const homeAvatar =
-                        currentUser === null || props.practice !== undefined ? (
+                        currentUser === null ||
+                        (props.practice !== undefined &&
+                          !showsClock &&
+                          teamSections.length === 0) ? (
                           <View testID="notes-no-avatar" />
                         ) : (
                           // THE HEADER CHROME (§8.1): the avatar, which opens the account menu: switch user
@@ -3728,21 +3755,22 @@ export default function App(props: AppProps): React.JSX.Element {
           </ToastHost>
         </ToastProvider>
       </View>
-      {/* Asked once a day of whoever signs in here without having clocked in. */}
-      {showsClock &&
-      payRuntime !== null &&
-      currentUser !== null &&
-      zone.kind === 'shell' &&
-      zone.route === 'home' &&
-      !accountMenu ? (
+      {/* Asked once a day of whoever signs in here without having clocked in; then, once, Latihan. */}
+      {currentUser === null ||
+      zone.kind !== 'shell' ||
+      zone.route !== 'home' ||
+      accountMenu ? null : showsClock && payRuntime !== null ? (
         <PayRuntimeProvider runtime={payRuntime}>
           <ClockAsk
             key={currentUser.id}
             now={props.clock ?? systemClock.now}
             onClock={() => setRoute('clock')}
+            next={practiceOffer}
           />
         </PayRuntimeProvider>
-      ) : null}
+      ) : (
+        practiceOffer
+      )}
       {accountMenu && currentUser !== null && zone.kind === 'shell' ? (
         <Sheet
           title={currentUser.name}
@@ -3760,18 +3788,20 @@ export default function App(props: AppProps): React.JSX.Element {
           testID="account-menu"
         >
           <Rows style={styles.menuRows}>
-            <ListRow
-              leading={<Icon name="switchUser" size={size.iconInline} color={color.text} />}
-              primaryText={t('core.account.switchUser')}
-              onPress={() => {
-                setAccountMenu(false);
-                // An intake carries on for whoever signs in next, so handing the phone over asks
-                // nothing; anything else asks before it is dropped.
-                if (surfaceNavRef.current?.keepsWorkOnSwitch === true) setSwitching(true);
-                else leaveHome(() => setSwitching(true));
-              }}
-              testID="account-menu-switch-user"
-            />
+            {props.practice !== undefined ? null : (
+              <ListRow
+                leading={<Icon name="switchUser" size={size.iconInline} color={color.text} />}
+                primaryText={t('core.account.switchUser')}
+                onPress={() => {
+                  setAccountMenu(false);
+                  // An intake carries on for whoever signs in next, so handing the phone over asks
+                  // nothing; anything else asks before it is dropped.
+                  if (surfaceNavRef.current?.keepsWorkOnSwitch === true) setSwitching(true);
+                  else leaveHome(() => setSwitching(true));
+                }}
+                testID="account-menu-switch-user"
+              />
+            )}
             {showsClock ? (
               <ListRow
                 leading={<Icon name="clock" size={size.iconInline} color={color.text} />}
@@ -3806,15 +3836,28 @@ export default function App(props: AppProps): React.JSX.Element {
                 testID="account-menu-team"
               />
             )}
-            <ListRow
-              leading={<Icon name="settings" size={size.iconInline} color={color.text} />}
-              primaryText={t('core.settings.title')}
-              onPress={() => {
-                setAccountMenu(false);
-                leaveHome(() => setRoute('settings'));
-              }}
-              testID="shell-open-settings"
-            />
+            {openPractice === undefined ? null : (
+              <ListRow
+                leading={<Icon name="practice" size={size.iconInline} color={color.text} />}
+                primaryText={tn('repair.practice.title')}
+                onPress={() => {
+                  setAccountMenu(false);
+                  leaveHome(openPractice);
+                }}
+                testID="account-menu-practice"
+              />
+            )}
+            {props.practice !== undefined ? null : (
+              <ListRow
+                leading={<Icon name="settings" size={size.iconInline} color={color.text} />}
+                primaryText={t('core.settings.title')}
+                onPress={() => {
+                  setAccountMenu(false);
+                  leaveHome(() => setRoute('settings'));
+                }}
+                testID="shell-open-settings"
+              />
+            )}
           </Rows>
         </Sheet>
       ) : null}
@@ -4027,7 +4070,7 @@ function androidStatusBarInset(): number {
  * (a header launched in landscape slid under the taller portrait status bar). The status-bar read is
  * the fallback for a render before the insets arrive, and where there is no provider.
  */
-function topInset(safeArea: EdgeInsets | null): number {
+export function topInset(safeArea: EdgeInsets | null): number {
   if (safeArea !== null && safeArea.top > 0) return safeArea.top;
   return androidStatusBarInset();
 }

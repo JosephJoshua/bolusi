@@ -191,6 +191,8 @@ export function OrdersPage({
   const [returnStart, setReturnStart] = useState<ReturnDraft | undefined>(undefined);
   // The order just read from a nota, which opens on Terima barang.
   const [receivingId, setReceivingId] = useState<string | null>(null);
+  /** The order just placed here, which the supplier is told of next. */
+  const [placedId, setPlacedId] = useState<string | null>(null);
   // The day the list was read on: overdue counts from its start.
   const today = dayStart(Date.now());
   const runtime = usePurchasingRuntime();
@@ -720,6 +722,7 @@ export function OrdersPage({
                   notice={notice}
                   onClearNotice={() => setNotice(null)}
                   receiving={receivingId === selectedId}
+                  justPlaced={placedId === selectedId}
                 />
               )}
             </div>
@@ -740,6 +743,7 @@ export function OrdersPage({
             onFilterChange('open');
             setSelectedId(orderId);
             setReceivingId(receive ? orderId : null);
+            setPlacedId(placed && !receive ? orderId : null);
             setNotice(
               receive ? null : placed ? 'purchasing.done.placed' : 'purchasing.done.drafted',
             );

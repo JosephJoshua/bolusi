@@ -161,6 +161,8 @@ export const ICON_GLYPHS = Object.freeze({
   conceal: 'eye-off-outline',
   /** Sparepart and stock: the parts list. */
   parts: 'package-variant-closed',
+  /** A parcel opened to count what came in it. */
+  unpacked: 'package-variant',
   /** A supplier's bill ("Tagihan supplier"). */
   bill: 'receipt-text-outline',
   /** Buying parts from suppliers ("Belanja"). */
@@ -190,6 +192,9 @@ export const ICON_GLYPHS = Object.freeze({
   myList: 'format-list-checks',
   /** Latihan: trying the jobs in a made-up store. */
   practice: 'school-outline',
+  /** Latihan said aloud: press to hear it, or it is off. */
+  voice: 'volume-high',
+  voiceOff: 'volume-off',
   /** Tutup kas: counting the drawer. */
   closeKas: 'cash-register',
   /** Laporan: which report is open. */

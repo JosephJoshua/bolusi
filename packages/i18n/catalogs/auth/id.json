@@ -732,6 +732,7 @@
       "router": "Memilah permintaan",
       "writing": "Menulis pesan dan ringkasan",
       "nightlyLook": "Pemeriksaan malam",
+      "learning": "Belajar dari pertanyaan",
       "voice": "Pertanyaan dengan suara"
     },
     "months": {
@@ -848,9 +849,12 @@
       "gone": "Percakapan ini sudah dihapus.",
       "loading": "Memuat riwayat…"
     },
+    "choice": {
+      "suggested": "Disarankan",
+      "own": "Atau tulis jawaban lain"
+    },
     "memory": {
       "title": "Yang diingat",
-      "intro": "Digunakan saat menjawab Anda. Hanya Anda yang dapat melihatnya.",
       "empty": "Belum ada yang diingat",
       "loading": "Memuat catatan…",
       "kept": "Diingat",
@@ -859,9 +863,31 @@
       "failed": "Belum dilupakan. Coba lagi.",
       "confirm": "Lupakan catatan ini?",
       "confirmBody": "“{text}” tidak akan digunakan lagi saat menjawab Anda.",
-      "example": "Contoh: tulis “Ingat, toko pusat berarti Sorong Kota”.",
+      "example": "Contoh: tulis di Tanya AI, “Ingat, toko pusat berarti Toko Sorong Kota”.",
       "forgetOne": "Lupakan: {text}",
-      "entry": "Catatan Tanya AI tentang Anda"
+      "entry": "Yang diingat tentang Anda dan usaha",
+      "yours": "Tentang Anda",
+      "yoursHint": "Hanya untuk Anda.",
+      "business": "Tentang usaha",
+      "businessHint": "Untuk semua pemilik dan Manajer.",
+      "proposed": "Ingat untuk semua pemilik dan Manajer?",
+      "proposedHint": "Dari pertanyaan Anda. Belum digunakan sebelum Anda setujui.",
+      "share": "Setujui",
+      "shareOne": "Setujui: {text}",
+      "keptAll": "Diingat untuk semua pemilik dan Manajer",
+      "shareFailed": "Belum disetujui. Coba lagi.",
+      "learns": "Belajar dari pertanyaan Anda",
+      "learnsHint": "Setiap malam, hal penting dari pertanyaan Anda dicatat.",
+      "learnsFailed": "Pengaturan belum tersimpan. Coba lagi.",
+      "habit": "Dari {count} pertanyaan Anda",
+      "until": "Sampai {date}",
+      "learned": "Baru diingat dari pertanyaan Anda",
+      "confirmBodyAll": "“{text}” tidak akan digunakan lagi saat menjawab siapa pun.",
+      "confirmBodyHabit": "“{text}” tidak akan digunakan lagi, dan tidak ditebak lagi selama {days} hari.",
+      "learnsOff": "Tidak ada catatan baru dari pertanyaan Anda, kecuali yang Anda minta.",
+      "decline": "Jangan ingat",
+      "declineOne": "Jangan ingat: {text}",
+      "declined": "Tidak diingat"
     },
     "opening": {
       "morning": "Selamat pagi",

@@ -551,6 +551,33 @@ test('a link turned off or replaced stops working at once', async () => {
   expect(order.status).toBe(404);
 });
 
+test('the link of a record joined into another stops until the two are separated', async () => {
+  const shop = await openShop(5114);
+  const { server } = app(await seedSystem(shop.world, 5114));
+  const kept = shop.id(2);
+  const about = { entityType: 'repair_customer', entityId: shop.customer };
+  await push(shop, [
+    {
+      type: 'repair.customer_registered',
+      entityType: 'repair_customer',
+      entityId: kept,
+      payload: { name: 'Maju Jaya', phone: '081298765432' },
+    },
+    { ...about, type: 'repair.customer_joined', payload: { into: kept } },
+  ]);
+  expect((await server.request(`${BASE}/${shop.code}`)).status).toBe(404);
+  const order = await post(server, `${shop.code}/orders`, {
+    lines: [{ itemId: shop.lcd, qty: 1 }],
+    delivery: 'pickup',
+    note: null,
+    total: 400_000,
+  });
+  expect(order.status).toBe(404);
+
+  await push(shop, [{ ...about, type: 'repair.customer_separated', payload: {} }]);
+  expect((await server.request(`${BASE}/${shop.code}`)).status).toBe(200);
+});
+
 test('a code copied from another customer’s link is refused, and only the server writes orders', async () => {
   const shop = await openShop(5107);
   const other = shop.id(2);

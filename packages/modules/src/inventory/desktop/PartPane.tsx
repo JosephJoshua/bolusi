@@ -149,7 +149,8 @@ export function PartPane({
       data-testid="inventory.desk.part"
       // Focusable so Enter on the list can move the keyboard here.
       tabIndex={-1}
-      className="flex min-h-0 flex-1 flex-col border-l border-border bg-surface focus:outline-none"
+      // In a short window the facts would fill the pane, so there they scroll with the rest.
+      className="flex min-h-0 flex-1 flex-col border-l border-border bg-surface focus:outline-none [@media(max-height:700px)]:overflow-y-auto"
     >
       <QueryPanel query={query} onRetry={() => setReloadNonce((n) => n + 1)}>
         {(row) =>
@@ -163,7 +164,7 @@ export function PartPane({
           ) : (
             <>
               {renderHeader(row)}
-              <div className="min-h-0 flex-1 overflow-y-auto">
+              <div className="min-h-0 flex-1 overflow-y-auto [@media(max-height:700px)]:flex-none [@media(max-height:700px)]:overflow-visible">
                 <div className="flex flex-col gap-8 px-6 pb-10 pt-4">
                   {banner}
                   {renderBody(row)}

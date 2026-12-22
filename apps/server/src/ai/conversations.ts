@@ -10,6 +10,7 @@ import {
   type ConversationRes,
   type ConversationTurn,
   type ConversationsRes,
+  AskChoice,
 } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
 import { z } from 'zod';
@@ -18,7 +19,7 @@ import { ASK_HISTORY_TURNS, AskTrace, type AskTurn } from './ask.js';
 import type { AskRead } from './ask-tools.js';
 import type { MemoryChange } from './notes.js';
 import { recheckFindings } from './look.js';
-import { changeMemories, rememberedIn, type MemoriesChanged } from './memories.js';
+import { changeMemories, rememberedIn, type Keeper, type MemoriesChanged } from './memories.js';
 import { measurePermission } from './catalog.js';
 import { uuidv7 } from '../uuidv7.js';
 
@@ -33,6 +34,7 @@ const StoredReads = z
   .nullable();
 const StoredTrace = AskTrace.nullable();
 const StoredFollowUps = z.array(z.string());
+const StoredChoices = z.array(AskChoice);
 const StoredDrafts = z.array(AiDraft);
 const StoredSummary = SummaryRes.nullable();
 
@@ -136,15 +138,18 @@ export async function conversationHistory(
 
 export interface NewTurn {
   readonly tenantId: string;
-  readonly userId: string;
+  readonly keeper: Keeper;
   /** Absent: the question starts a conversation. */
   readonly conversationId: string | undefined;
   readonly question: string;
+  /** One Tanya AI offered, tapped. */
+  readonly offered?: boolean | undefined;
   readonly answer: string | null;
   readonly sources: readonly AskSource[];
   readonly reads: readonly AskRead[];
   readonly trace: AskTrace | null;
   readonly followUps: readonly string[];
+  readonly choices?: readonly AskChoice[];
   readonly drafts: readonly AiDraft[];
   readonly memory: readonly MemoryChange[];
   readonly today: string;
@@ -161,7 +166,7 @@ export async function keepTurn(
 ): Promise<{ conversationId: string; turnId: string } & MemoriesChanged> {
   await db
     .deleteFrom('aiConversations')
-    .where('userId', '=', turn.userId)
+    .where('userId', '=', turn.keeper.userId)
     .where('updatedAt', '<', String(turn.now - AI_CONVERSATION_KEEP_DAYS * DAY_MS))
     .execute();
   const conversationId = turn.conversationId ?? uuidv7(turn.now);
@@ -171,7 +176,7 @@ export async function keepTurn(
       .values({
         tenantId: turn.tenantId,
         id: conversationId,
-        userId: turn.userId,
+        userId: turn.keeper.userId,
         title: titleOf(turn.question),
         createdAt: String(turn.now),
         updatedAt: String(turn.now),
@@ -182,7 +187,7 @@ export async function keepTurn(
       .updateTable('aiConversations')
       .set({ updatedAt: String(turn.now) })
       .where('id', '=', conversationId)
-      .where('userId', '=', turn.userId)
+      .where('userId', '=', turn.keeper.userId)
       .execute();
   }
   const turnId = uuidv7(turn.now);
@@ -193,11 +198,13 @@ export async function keepTurn(
       id: turnId,
       conversationId,
       question: turn.question,
+      offered: turn.offered === true,
       answer: turn.answer,
       sources: JSON.stringify(turn.sources),
       reads: JSON.stringify(turn.reads),
       trace: turn.trace === null ? null : JSON.stringify(turn.trace),
       followUps: JSON.stringify(turn.followUps),
+      choices: JSON.stringify(turn.choices ?? []),
       drafts: JSON.stringify(turn.drafts),
       today: turn.today,
       createdAt: String(turn.now),
@@ -249,6 +256,7 @@ export async function readConversation(
       'sources',
       'reads',
       'followUps',
+      'choices',
       'drafts',
       'summary',
       'today',
@@ -275,6 +283,7 @@ export async function readConversation(
           : { ...draft, elsewhere: true },
       );
     const summary = StoredSummary.catch(null).parse(row.summary);
+    const choices = StoredChoices.catch([]).parse(row.choices);
     const hidden = await isHidden(StoredReads.catch(null).parse(row.reads), summary);
     turns.push({
       id: row.id,
@@ -284,6 +293,7 @@ export async function readConversation(
       ...(hidden ? { hidden: true } : {}),
       today: row.today,
       followUps: hidden ? [] : StoredFollowUps.catch([]).parse(row.followUps),
+      ...(choices.length === 0 || hidden ? {} : { choices }),
       ...(drafts.length === 0 ? {} : { drafts }),
       ...(!hidden && remembered.has(row.id) ? { remembered: remembered.get(row.id)! } : {}),
       ...(summary === null || hidden ? {} : { summary }),
@@ -371,7 +381,7 @@ export async function keepSummary(
   }
   const { conversationId } = await keepTurn(db, {
     tenantId: args.tenantId,
-    userId: args.userId,
+    keeper: { userId: args.userId, owner: false },
     conversationId: undefined,
     question: args.title,
     answer: args.answer,

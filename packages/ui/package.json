@@ -48,6 +48,10 @@
     "./arrival": {
       "types": "./dist/arrival.d.ts",
       "default": "./dist/arrival.js"
+    },
+    "./lesson-scenes": {
+      "types": "./dist/lesson-scenes.d.ts",
+      "default": "./dist/lesson-scenes.js"
     }
   },
   "files": [

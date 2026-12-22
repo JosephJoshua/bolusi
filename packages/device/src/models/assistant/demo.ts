@@ -15,7 +15,7 @@ import type { AssistantControls, OverviewControls } from '../../bootstrap/assist
 import type { VoiceRecorder } from '@bolusi/modules/screen-kit';
 
 import { savedCharts } from './charts.js';
-import { DEMO_NOVEMBER_PAYMENTS, demoOverview } from './demo-overview.js';
+import { asReported, DEMO_NOVEMBER_PAYMENTS, demoOverview } from './demo-overview.js';
 import { overviewModel } from './overview.js';
 import { DEMO_CLOSED_MONTHS, demoRecords, demoReport } from '../reports/demo.js';
 import { reportModel } from '../reports/model.js';
@@ -607,12 +607,12 @@ function demoAnswer(question: string): AskRes {
   }
   if (/^\s*servisan\s*\??\s*$/i.test(question)) {
     return {
-      answer: 'Servisan yang mana yang Anda maksud?',
+      answer: 'Servisan mana yang Anda maksud?',
       sources: [],
-      followUps: [
-        'Berapa servisan masuk minggu ini?',
-        'Berapa servisan yang masih di toko?',
-        'Berapa servisan batal bulan ini?',
+      choices: [
+        { label: 'Masuk minggu ini', why: 'Baru diterima di toko' },
+        { label: 'Masih di toko', why: 'Belum diserahkan ke pelanggan' },
+        { label: 'Dibatalkan bulan ini', why: 'Tidak jadi dikerjakan' },
       ],
     };
   }
@@ -687,7 +687,12 @@ function demoAnswer(question: string): AskRes {
  */
 export function createDemoAssistantControls({
   charts = 'some',
-}: { readonly charts?: 'some' | 'none' } = {}): AssistantControls & OverviewControls {
+  today = DEMO_TODAY,
+}: {
+  readonly charts?: 'some' | 'none';
+  /** The store day Beranda and Laporan are read on. */
+  readonly today?: string;
+} = {}): AssistantControls & OverviewControls {
   let next = 0;
   let saved: { id: string; spec: ChartSpec }[] =
     charts === 'none'
@@ -734,6 +739,7 @@ export function createDemoAssistantControls({
       sources: turn.res.sources,
       today: DEMO_TODAY,
       followUps: turn.res.followUps ?? [],
+      ...(turn.res.choices === undefined ? {} : { choices: turn.res.choices }),
       ...(turn.res.drafts === undefined ? {} : { drafts: turn.res.drafts }),
       ...(turn.res.remembered === undefined
         ? {}
@@ -753,16 +759,42 @@ export function createDemoAssistantControls({
       id: '01920000-0000-7000-8000-0000000f0001',
       text: 'Jika toko tidak disebut, yang dimaksud adalah Toko Sorong Kota.',
       keptAt: now - 2 * 86_400_000,
+      forgettable: true,
+    },
+    {
+      id: '01920000-0000-7000-8000-0000000f0002',
+      text: 'Anda biasanya bertanya tentang uang masuk per minggu.',
+      keptAt: now - 86_400_000,
+      habitTimes: 4,
+      fresh: true,
+      forgettable: true,
+    },
+    {
+      id: '01920000-0000-7000-8000-0000000f0003',
+      text: 'Toko Abepura tutup setiap hari Minggu.',
+      keptAt: now - 86_400_000,
+      shared: true,
+      proposed: true,
+      fresh: true,
+      forgettable: true,
+    },
+    {
+      id: '01920000-0000-7000-8000-0000000f0004',
+      text: '“Kios pasar” berarti Toko Abepura.',
+      keptAt: now - 9 * 86_400_000,
+      shared: true,
+      forgettable: true,
     },
   ];
+  let learns = true;
   const demoRemember = (question: string): AskRes | null => {
     const said = /^\s*ingat,?\s+(.+)$/i.exec(question)?.[1];
     if (said === undefined) return null;
     const memory = {
-      id: `01920000-0000-7000-8000-0000000f${String(memories.length + 2).padStart(4, '0')}`,
+      id: `01920000-0000-7000-8000-0000000f${String(memories.length + 5).padStart(4, '0')}`,
       text: `${said.charAt(0).toUpperCase()}${said.slice(1).replace(/\.$/, '')}.`,
     };
-    memories = [{ ...memory, keptAt: Date.now() }, ...memories];
+    memories = [{ ...memory, keptAt: Date.now(), forgettable: true }, ...memories];
     return { answer: 'Baik, saya ingat untuk seterusnya.', sources: [], remembered: [memory] };
   };
   /** "Jadi 400 ribu": the conversation's last cost again with the new amount, in place of it. */
@@ -894,11 +926,22 @@ export function createDemoAssistantControls({
     },
     memories: async () => {
       await new Promise((resolve) => setTimeout(resolve, 300));
-      return { kind: 'listed', items: assistantMemories({ memories }, Date.now()) };
+      return { kind: 'listed', ...assistantMemories({ memories, learns }, Date.now()) };
     },
     forgetMemory: async (id) => {
       memories = memories.filter((one) => one.id !== id);
       return 'removed';
+    },
+    shareMemory: async (id) => {
+      memories = memories.map((one) => (one.id === id ? { ...one, proposed: false } : one));
+      return 'shared';
+    },
+    sawMemories: async (ids) => {
+      memories = memories.map((one) => (ids.includes(one.id) ? { ...one, fresh: false } : one));
+    },
+    setLearning: async (next) => {
+      learns = next;
+      return 'saved';
     },
     rateTurn: async () => 'rated',
     judgeFinding: async () => {
@@ -933,7 +976,12 @@ export function createDemoAssistantControls({
       await new Promise((resolve) => setTimeout(resolve, 400));
       return {
         kind: 'listed',
-        overview: overviewModel(demoOverview(period, storeId), period),
+        overview: overviewModel(
+          today === DEMO_TODAY
+            ? demoOverview(period, storeId)
+            : asReported(demoOverview(period, storeId, today), storeId),
+          period,
+        ),
         at: Date.now(),
       };
     },
@@ -943,8 +991,8 @@ export function createDemoAssistantControls({
         kind: 'listed',
         overview: reportModel(
           open === null
-            ? demoReport(report, range, storeId, DEMO_TODAY, closed, tax)
-            : demoRecords(report, range, storeId, open, DEMO_TODAY),
+            ? demoReport(report, range, storeId, today, closed, tax)
+            : demoRecords(report, range, storeId, open, today),
         ),
         at: Date.now(),
       };

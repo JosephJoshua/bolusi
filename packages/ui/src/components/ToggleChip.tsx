@@ -10,6 +10,7 @@ import { Text } from '../text.js';
 import { useEffect, useRef } from 'react';
 import { Pressable, StyleSheet, type LayoutChangeEvent } from 'react-native';
 
+import { useCoachTarget } from '../coach.js';
 import { border, color, radius, size, space, touch, type } from '../tokens.js';
 import { useRevealInRow } from './ChipRow.js';
 import { Icon, type IconName } from './Icon.js';
@@ -59,6 +60,7 @@ export function ToggleChip({
   testID = 'ui.toggleChip',
 }: ToggleChipProps): React.JSX.Element {
   const reveal = useRevealInRow();
+  const coached = useCoachTarget(testID, { filled: selected });
   const box = useRef<{ x: number; width: number } | null>(null);
   const was = useRef(selected);
   useEffect(() => {
@@ -68,6 +70,7 @@ export function ToggleChip({
   }, [selected, reveal]);
   return (
     <Pressable
+      ref={coached}
       testID={testID}
       accessibilityRole="checkbox"
       accessibilityLabel={label}

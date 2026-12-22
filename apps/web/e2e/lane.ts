@@ -62,6 +62,13 @@ export async function shot(target: Page, name: string): Promise<void> {
   await target.screenshot({ path: `${dir}/${name}.png` });
 }
 
+/** Latihan is offered once to each person who signs in; from here on whoever is asked works on. */
+export async function putOffPractice(target: Page): Promise<void> {
+  await target.addLocatorHandler(target.getByTestId('repair.desk.practice.offer'), () =>
+    target.getByTestId('repair.desk.practice.offer.later').click(),
+  );
+}
+
 /** Signs in to the back office with an account name and password, up to the next step. */
 export async function signIn(
   target: Page,
@@ -69,6 +76,7 @@ export async function signIn(
   login: string,
   password: string,
 ): Promise<void> {
+  await putOffPractice(target);
   await target.goto(appUrl);
   await expect(target.getByRole('heading', { name: 'Masuk ke Bolusi' })).toBeVisible({
     timeout: 30_000,

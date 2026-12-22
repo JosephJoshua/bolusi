@@ -22,10 +22,17 @@ test('a Teknisi practises taking a servisan, and the real one still waits', asyn
   await page.getByTestId('repair.start.practice').scrollIntoViewIfNeeded();
   await shoot(page, 'teknisi-mulai');
   await tap(page, 'repair.start.practice');
+  await tap(page, 'repair.lessons.try');
   await expect(page.getByTestId('repair.practice')).toContainText('Bukan toko asli');
   await expect(start).toContainText('Halo, Budi');
-  // The person and this phone are real, so practice offers nothing about them, nor a second practice.
-  await expect(page.getByRole('button', { name: 'Menu akun' })).toHaveCount(0);
+  // Switching person and this phone's settings are the real store's, so only Absen is offered.
+  await tap(page, 'ui.avatarButton');
+  await expect(page.getByTestId('account-menu-clock')).toBeVisible();
+  for (const real of ['switch-user', 'assistant', 'practice']) {
+    await expect(page.getByTestId(`account-menu-${real}`)).toHaveCount(0);
+  }
+  await tap(page, 'account-menu.close');
+  // Nor is a second practice.
   await expect(page.getByTestId('repair.start.practice')).toHaveCount(0);
   await shoot(page, 'teknisi-practising');
 
@@ -35,6 +42,9 @@ test('a Teknisi practises taking a servisan, and the real one still waits', asyn
   await back(page);
   await expect(page.getByTestId('repair.start.mine')).toContainText('2 HP');
 
+  // Back to the lessons, then out.
+  await tap(page, 'repair.practice.leave');
+  await expect(page.getByTestId('repair.lessons')).toBeVisible();
   await tap(page, 'repair.practice.leave');
   await expect(page.getByTestId('repair.practice')).toHaveCount(0);
   await expect(page.getByTestId('repair.start.take')).toHaveText(waiting ?? '');
@@ -46,6 +56,7 @@ test('a Kasir practises: a message to a customer is not sent', async ({ page }) 
   await page.getByTestId('repair.start.practice').scrollIntoViewIfNeeded();
   await shoot(page, 'kasir-mulai');
   await tap(page, 'repair.start.practice');
+  await tap(page, 'repair.lessons.try');
   await shoot(page, 'kasir-practising');
 
   await tap(page, 'repair.start.handover');

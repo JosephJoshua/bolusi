@@ -18,6 +18,8 @@
  * second, invisible view hierarchy to reason about. Android hardware-back → cancel is navigation
  * wiring (§8.1), and belongs to the screen (task 24), not here.
  */
+import type { ReactNode } from 'react';
+
 import { Text } from '../text.js';
 import { Animated, StyleSheet, View } from 'react-native';
 
@@ -29,6 +31,8 @@ import { Button } from './Button.js';
 
 export interface ConfirmSheetProps {
   /** Already-localized. */
+  /** Drawn over the title, for an ask that is easier seen than read. */
+  readonly picture?: ReactNode;
   readonly title: string;
   /** Already-localized consequence text, short (§3.10). Never cut off: at a large font it wraps. */
   readonly message?: string | undefined;
@@ -79,6 +83,7 @@ const styles = StyleSheet.create({
 });
 
 export function ConfirmSheet({
+  picture,
   title,
   message,
   confirmLabel,
@@ -98,6 +103,7 @@ export function ConfirmSheet({
         testID={`${testID}.sheet`}
         style={[styles.sheet, { paddingBottom: space.lg + bottomInset }, entrance.sheet]}
       >
+        {picture}
         <Text testID={`${testID}.title`} style={styles.title}>
           {title}
         </Text>

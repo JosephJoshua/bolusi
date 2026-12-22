@@ -87,6 +87,7 @@ export async function askShop(h: IdentityHarness) {
     storeA,
     storeB,
     device,
+    person,
     manager: await person('M', 'manager'),
     cashier: await person('K', 'cashier'),
   };
@@ -98,6 +99,7 @@ export async function askIn(
   userId: string,
   question: string,
   conversationId?: string,
+  offered = false,
 ): Promise<{ status: number; body: AskRes }> {
   const res = await h.app.request('http://srv.test/v1/ai/ask', {
     method: 'POST',
@@ -106,7 +108,11 @@ export async function askIn(
       Authorization: `Bearer ${token}`,
       ...(await asPerson(h, token, userId)),
     },
-    body: JSON.stringify({ question, ...(conversationId === undefined ? {} : { conversationId }) }),
+    body: JSON.stringify({
+      question,
+      ...(conversationId === undefined ? {} : { conversationId }),
+      ...(offered ? { offered } : {}),
+    }),
   });
   return { status: res.status, body: (await res.json()) as AskRes };
 }

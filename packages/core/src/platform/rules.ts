@@ -60,8 +60,11 @@ export const conflictAcknowledgedRule: Rule = async (op, ctx) => {
   }
 };
 
-/** A user sets only their own preferences; the command cannot aim elsewhere, a tampered app can. */
-export const userLocaleChangedRule: Rule = (op) =>
+/**
+ * A user sets only their own preferences, and marks only their own practice; the command cannot aim
+ * elsewhere, a tampered app can.
+ */
+export const ownPreferenceRule: Rule = (op) =>
   op.entityId === op.userId
     ? Promise.resolve()
     : Promise.reject(

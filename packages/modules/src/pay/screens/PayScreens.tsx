@@ -11,6 +11,7 @@ import {
   BottomActions,
   Banner,
   Button,
+  CoachedView,
   Chip,
   color,
   ConfirmSheet,
@@ -353,7 +354,9 @@ function MonthSummary({
         </>
       ) : (
         <>
-          <Amount value={figures.paid} size="title" testID={`${testID}.total`} />
+          <CoachedView testID={`${testID}.total`}>
+            <Amount value={figures.paid} size="title" />
+          </CoachedView>
           {paid !== null ? (
             <Text style={styles.status} testID={`${testID}.paidOn`}>
               {tpay('pay.person.paidOn', {

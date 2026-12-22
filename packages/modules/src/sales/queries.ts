@@ -28,8 +28,10 @@ import { stockHere } from '../inventory/queries.js';
 import type { InventoryDatabase } from '../inventory/schema.js';
 import { itemSearchFor } from '../inventory/search.js';
 import { costedItems } from '../inventory/use-costs.js';
+import { keptCustomers, type JoinedRecord } from '../repair/queries.js';
 import { customerSearchFor } from '../repair/search.js';
 import { deviceCode } from '../shared/device-code.js';
+import { customerRecords, underKept } from '../shared/same-customer.js';
 import { userNames } from '../shared/user-names.js';
 import { DEPOSIT_DOCUMENT_KIND, MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
 import type { MoneyDatabase } from '../money/schema.js';
@@ -227,12 +229,22 @@ export async function termsOfCustomers(
   for (const row of await limitRows.execute()) {
     limitOf.set(row.customerId, row.bonLimit === null ? null : Number(row.bonLimit));
   }
-  const { open, deposits } = ledger ?? (await termsLedgerOf(qctx, scope));
+  const records = await customerRecords(qctx.db, storeId);
+  // Price category and limit are each record's own, as the server judges a sale under it; what is
+  // owed and left counts over every record of the customer.
+  const { open, deposits } =
+    ledger ??
+    (await termsLedgerOf(
+      qctx,
+      scope === null ? null : [...new Set(scope.flatMap((id) => records.all(id)))],
+    ));
+  const held = underKept(deposits, records);
   return customerIds.map((customerId) => {
     // A category taken off the list since puts its customers back at Umum.
     const category = categories.get(categoryOf.get(customerId) ?? '') ?? umum;
     const ownBonLimit = limitOf.get(customerId) ?? null;
-    const sales = open.get(customerId) ?? [];
+    const sales = records.all(customerId).flatMap((id) => open.get(id) ?? []);
+    const deposit = held.get(records.kept(customerId)) ?? 0;
     const dueAt = (sale: OpenBon): number => sale.dueOn ?? sale.soldAt + category.bonDays * DAY_MS;
     return {
       customerId,
@@ -240,16 +252,14 @@ export async function termsOfCustomers(
       ownBonLimit,
       bonLimit: ownBonLimit ?? category.bonLimit,
       // A deposit two phones spent offline past what was in it: the customer owes the rest.
-      bonOwed:
-        sales.reduce((sum, sale) => sum + sale.owed, 0) +
-        Math.max(0, -(deposits.get(customerId) ?? 0)),
+      bonOwed: sales.reduce((sum, sale) => sum + sale.owed, 0) + Math.max(0, -deposit),
       bonDays: category.bonDays,
       bonOverdue:
         now === undefined
           ? 0
           : sales.filter((sale) => dueAt(sale) <= now).reduce((sum, sale) => sum + sale.owed, 0),
       bonDueAt: sales.length === 0 ? null : Math.min(...sales.map(dueAt)),
-      deposit: Math.max(0, deposits.get(customerId) ?? 0),
+      deposit: Math.max(0, deposit),
     };
   });
 }
@@ -395,11 +405,14 @@ export async function bonOverLimitHandler(
   qctx: Qctx,
 ): Promise<QueryPage<BonOverLimitRow>> {
   const ledger = await termsLedgerOf(qctx, null);
+  const records = await customerRecords(qctx.db, qctx.storeId ?? '');
   const owing = [
-    ...new Set([
-      ...ledger.open.keys(),
-      ...[...ledger.deposits].filter(([, left]) => left < 0).map(([customerId]) => customerId),
-    ]),
+    ...new Set(
+      [
+        ...ledger.open.keys(),
+        ...[...ledger.deposits].filter(([, left]) => left < 0).map(([customerId]) => customerId),
+      ].map((id) => records.kept(id)),
+    ),
   ];
   const rows: BonOverLimitRow[] = [];
   for (const row of await termsOfCustomers(qctx, owing, undefined, ledger)) {
@@ -463,8 +476,10 @@ export async function bonOverdueHandler(
   qctx: Qctx,
 ): Promise<QueryPage<BonOverdueRow>> {
   const ledger = await termsLedgerOf(qctx, null);
+  const records = await customerRecords(qctx.db, qctx.storeId ?? '');
+  const owing = [...new Set([...ledger.open.keys()].map((id) => records.kept(id)))];
   const rows: BonOverdueRow[] = [];
-  for (const row of await termsOfCustomers(qctx, [...ledger.open.keys()], input.now, ledger)) {
+  for (const row of await termsOfCustomers(qctx, owing, input.now, ledger)) {
     if (row.bonOverdue > 0 && row.bonDueAt !== null) {
       rows.push({
         customerId: row.customerId,
@@ -1664,6 +1679,11 @@ export interface SaleCustomerRow {
   readonly categoryId: string;
 }
 
+/** A customer found, with the other records joined into theirs. */
+export interface FoundSaleCustomer extends SaleCustomerRow {
+  readonly joined: readonly JoinedRecord[];
+}
+
 export const saleCustomersInput = z
   .object({ text: z.string().trim().max(100), limit: z.number().int().min(1).max(50).default(20) })
   .strict();
@@ -1675,31 +1695,38 @@ export const saleCustomersInput = z
 async function saleCustomersHandler(
   input: z.output<typeof saleCustomersInput>,
   qctx: Qctx,
-): Promise<QueryPage<SaleCustomerRow>> {
-  const base = qctx.db
-    .selectFrom('repairCustomers')
-    .select(['id', 'name', 'phone'])
-    .where('tenantId', '=', qctx.tenantId)
-    .where('storeId', '=', qctx.storeId ?? '');
-  let rows: { id: string; name: string; phone: string | null }[];
-  if (input.text === '') {
-    rows = await base.orderBy('createdAt', 'desc').orderBy('id').limit(input.limit).execute();
-  } else {
-    const index = await searchIndexFor(qctx, customerSearchFor<SalesDatabase>());
-    const ids = index.search(input.text, input.limit, NO_SYNONYMS).map((hit) => hit.id);
-    if (ids.length === 0) return { rows: [], nextCursor: null };
-    const found = new Map(
-      (await base.where('id', 'in', ids).execute()).map((row) => [row.id, row]),
-    );
-    rows = ids.map((id) => found.get(id)).filter((row) => row !== undefined);
-  }
+): Promise<QueryPage<FoundSaleCustomer>> {
+  const ids =
+    input.text === ''
+      ? (
+          await qctx.db
+            .selectFrom('repairCustomers')
+            .select('id')
+            .where('tenantId', '=', qctx.tenantId)
+            .where('storeId', '=', qctx.storeId ?? '')
+            .where('joinedInto', 'is', null)
+            .orderBy('createdAt', 'desc')
+            .orderBy('id')
+            .limit(input.limit)
+            .execute()
+        ).map((row) => row.id)
+      : (await searchIndexFor(qctx, customerSearchFor<SalesDatabase>()))
+          .search(input.text, input.limit, NO_SYNONYMS)
+          .map((hit) => hit.id);
+  const rows = await keptCustomers(qctx.db, qctx.storeId ?? '', ids);
   const terms = new Map(
     (await customerTermsHandler({ customerIds: rows.map((row) => row.id) }, qctx)).rows.map(
       (row) => [row.customerId, row.categoryId],
     ),
   );
   return {
-    rows: rows.map((row) => ({ ...row, categoryId: terms.get(row.id) ?? qctx.tenantId })),
+    rows: rows.map(({ id, name, phone, joined }) => ({
+      id,
+      name,
+      phone,
+      joined,
+      categoryId: terms.get(id) ?? qctx.tenantId,
+    })),
     nextCursor: null,
   };
 }

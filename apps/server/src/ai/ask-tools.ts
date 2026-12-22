@@ -5,8 +5,10 @@
 import {
   ASK_RECORDS_MAX,
   AI_BREAKDOWNS,
+  AI_CHOICE_LABEL_MAX,
+  AI_CHOICES_MAX,
+  AI_CHOICES_MIN,
   AI_FILTERS,
-  AI_FOLLOW_UPS_MAX,
   AI_MEASURES,
   AI_MEMORY_TEXT_MAX,
   AI_MESSAGE_NOTE_MAX,
@@ -16,7 +18,7 @@ import {
   storeDayOf,
   type AiDraft,
   type AiFilter,
-  type AiMemory,
+  type AskChoice,
   type AskLook,
   type AskRecordKind,
   type AskSource,
@@ -41,6 +43,7 @@ import {
 } from './catalog.js';
 import { draftedCost } from './cost-draft.js';
 import { draftedMessage } from './message-draft.js';
+import { keeps, type Memory } from './memories.js';
 import type { NameBook } from './names.js';
 import type { NoteBook } from './notes.js';
 import { draftedOrder } from './order-draft.js';
@@ -80,9 +83,17 @@ export interface AskPerson {
   readonly suppliers: readonly { readonly id: string; readonly name: string }[] | null;
   /** Whether they may message this store's servisan customers. */
   readonly messagesCustomers: boolean;
-  /** What is remembered for them, oldest first. */
-  readonly memories: readonly AiMemory[];
+  /** Whether they hold an owner's powers: what everyone should know is theirs to say. */
+  readonly owner: boolean;
+  /** Whether what they ask is learned from without being told to. */
+  readonly learns: boolean;
+  /** What is remembered for them and for the business, oldest first. */
+  readonly memories: readonly Memory[];
 }
+
+/** The remembered things they may change: their own, and an owner the business's. */
+const changeable = (person: AskPerson): Memory[] =>
+  person.memories.filter((one) => keeps(person, one) && !one.proposed);
 
 /** A permission an answer was read with, in the stores it covered. */
 export interface AskRead {
@@ -103,8 +114,10 @@ export interface ToolOutcome {
   readonly corrects?: boolean;
   /** The model gave no amount at all, rather than one that cannot be used. */
   readonly amountLeftOut?: boolean;
+  /** The parts of the list the one part of an order may be, when it is not clear which. */
+  readonly readings?: readonly string[];
   /** The question reads two ways: this is asked back, with choices to tap. */
-  readonly ask?: { readonly question: string; readonly choices: readonly string[] };
+  readonly ask?: { readonly question: string; readonly choices: readonly AskChoice[] };
 }
 
 export interface ToolRun {
@@ -125,6 +138,9 @@ interface Tool<A> {
 
 /** A tool said no: the model is told why, and can try another way or say so. */
 class ToolRefusal extends Error {}
+
+/** What the model reads when its question back was put to the person. */
+export const ASKED = 'asked';
 
 const day = z
   .string()
@@ -747,9 +763,10 @@ export const ASK_TOOLS = {
       if (person.suppliers === null) {
         throw new ToolRefusal('This person is not allowed to order parts.');
       }
-      const draft = await draftedOrder(db, args, person.suppliers);
-      if (draft === null) throw new ToolRefusal('Name at least one part.');
-      return { result: { filledIn: draft }, draft, corrects: args.corrects };
+      const order = await draftedOrder(db, args, person.suppliers);
+      if (order === null) throw new ToolRefusal('Name at least one part.');
+      const { draft, readings } = order;
+      return { result: { filledIn: draft }, draft, corrects: args.corrects, readings };
     },
   }),
 
@@ -799,7 +816,7 @@ export const ASK_TOOLS = {
 
   remember: tool({
     description:
-      'Remember one lasting thing the person tells you about themselves or how they want to be answered, for every later conversation. Never for one-off requests or anything you looked up.',
+      'Remember one lasting thing the person tells you, for every later conversation: about themselves, how they want to be answered, or a standing fact about the business. Never for one-off requests or anything you looked up.',
     args: z.object({
       text: z
         .string()
@@ -813,12 +830,23 @@ export const ASK_TOOLS = {
         .string()
         .optional()
         .describe('the id of the remembered thing this changes or contradicts'),
+      shared: z
+        .boolean()
+        .optional()
+        .describe(
+          'true only when an owner states a standing fact about the business that everyone\u2019s answers should use, such as "Toko Abepura tutup hari Minggu."; their own words, habits and targets are not',
+        ),
     }),
     look: () => null,
-    run({ text, replaces }, { person, notes }) {
-      const refused = notes.remember(text, replaces, person.memories);
+    run({ text, ...options }, { person, notes }) {
+      const refused = notes.remember(text, options, changeable(person), person.owner);
       if (refused !== null) throw new ToolRefusal(refused);
-      return Promise.resolve({ result: 'remembered' });
+      return Promise.resolve({
+        result:
+          options.shared === true
+            ? 'Waiting for their "Setujui" below your answer; only then is it used for everyone. Say so.'
+            : 'remembered',
+      });
     },
   }),
 
@@ -827,7 +855,7 @@ export const ASK_TOOLS = {
     args: z.object({ id: z.string().describe('the id of the remembered thing') }),
     look: () => null,
     run({ id }, { person, notes }) {
-      const refused = notes.forget(id, person.memories);
+      const refused = notes.forget(id, changeable(person));
       if (refused !== null) throw new ToolRefusal(refused);
       return Promise.resolve({ result: 'forgotten' });
     },
@@ -835,16 +863,44 @@ export const ASK_TOOLS = {
 
   ask_back: tool({
     description:
-      'Ask one short question back, only when the question reads two clearly different ways that no sensible default settles.',
+      'Ask the person one question back, answered with a tap. Only when what they mean would change the result and nothing here settles it: no default, no habit, nothing said before.',
     args: z.object({
-      question: z.string().max(300).describe('formal Indonesian'),
+      question: z
+        .string()
+        .trim()
+        .min(1)
+        .max(160)
+        .describe('one short question in formal Indonesian, without listing the choices'),
       choices: z
-        .array(z.string().max(200))
-        .max(AI_FOLLOW_UPS_MAX)
-        .describe('each a whole question the person would ask'),
+        .array(
+          z.object({
+            label: z
+              .string()
+              .trim()
+              .min(1)
+              .max(AI_CHOICE_LABEL_MAX)
+              .describe('the answer in a few words, such as "Bulan lalu"'),
+            why: z
+              .string()
+              .trim()
+              .max(80)
+              .optional()
+              .describe(
+                'a few words on what this choice shows, such as "belum diserahkan ke pelanggan"; for every choice or for none, never what the label says already',
+              ),
+          }),
+        )
+        .min(AI_CHOICES_MIN)
+        .max(AI_CHOICES_MAX)
+        .refine((all) => new Set(all.map((one) => one.label.toLowerCase())).size === all.length, {
+          message: 'each choice must differ',
+        })
+        .describe(
+          'the answer you would guess first; no "lainnya", they can always write their own',
+        ),
     }),
     look: () => null,
-    run: (args) => Promise.resolve({ result: 'asked', ask: args }),
+    run: (args) => Promise.resolve({ result: ASKED, ask: args }),
   }),
 } as const;
 

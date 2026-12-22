@@ -2,8 +2,10 @@
 // worded, and beside it each figure the answer came from, so every number can be checked. Both apps
 // draw these; the wording of periods, stores and amounts lives here once.
 import {
+  AI_HABIT_QUIET_DAYS,
   type AiDraft,
   type AiMemory,
+  type AskChoice,
   type AskLook,
   type AskRes,
   type AskStep,
@@ -38,8 +40,10 @@ export interface AssistantAnswer {
   readonly blocks: readonly AnswerBlock[];
   /** What else it was worded from, waiting behind "Sumber lain": each number can be checked. */
   readonly others: readonly AnswerSource[];
-  /** Questions to ask next, or the choices of a question back; tapping one asks it. */
+  /** Questions to ask next; tapping one asks it. */
   readonly followUps: readonly string[];
+  /** What answers it when it is a question back, its best guess first; tapping one says it. */
+  readonly choices: readonly AskChoice[];
   /** Work filled in from the question, for the person to check and save on its card. */
   readonly drafts: readonly AnsweredDraft[];
   /** What it remembered from the question, for the person to see and take back. */
@@ -51,6 +55,20 @@ export interface AssistantAnswer {
   /** The conversation and turn it was kept as, when the server kept it. */
   readonly conversationId: string | null;
   readonly turnId: string | null;
+}
+
+/**
+ * The choices still to tap: of the last question answered, so one that failed or was stopped after a
+ * tap leaves them there to tap again.
+ */
+export function openChoices(
+  turns: readonly {
+    readonly outcome: AssistantOutcome | null;
+    readonly hidden: boolean;
+  }[],
+): readonly AskChoice[] {
+  const last = [...turns].reverse().find((one) => one.hidden || one.outcome?.kind === 'answered');
+  return last?.outcome?.kind === 'answered' && !last.hidden ? last.outcome.answer.choices : [];
 }
 
 /** A drafted piece of work, shown under the answer as the card that saves it. */
@@ -142,6 +160,7 @@ export function assistantAnswer(res: AskRes, summary?: SummaryRes): AssistantAns
         : [...words, { kind: 'source', key: `source:${last.ref}`, source: last }],
     others: sources.filter((source) => !shown.includes(source)),
     followUps: res.followUps ?? [],
+    choices: res.choices ?? [],
     drafts: (res.drafts ?? []).map((draft, index) => ({
       key: `${draft.kind}:${String(index)}`,
       draft,
@@ -203,16 +222,93 @@ export function assistantConversations(
 export interface AssistantMemory {
   readonly id: string;
   readonly text: string;
-  /** "Hari ini", "Kemarin" or "28 November 2026": when it was told. */
+  /** When it was kept, then the questions it was seen in or the last day it holds. */
   readonly when: string;
+  /** For everyone in the business. */
+  readonly shared: boolean;
+  /** Not used for everyone until this owner says so. */
+  readonly proposed: boolean;
+  /** Seen in their questions, rather than told. */
+  readonly habit: boolean;
+  /** Learned at night and not shown to them yet. */
+  readonly fresh: boolean;
+  readonly forgettable: boolean;
 }
 
-export function assistantMemories(res: MemoriesRes, now: number): readonly AssistantMemory[] {
-  return res.memories.map(({ id, text, keptAt }) => ({
-    id,
-    text,
-    when: conversationWhen(keptAt, now),
-  }));
+/** What it remembers, and whether it learns by itself. */
+export interface AssistantMemories {
+  readonly items: readonly AssistantMemory[];
+  readonly learns: boolean;
+}
+
+export function assistantMemories(res: MemoriesRes, now: number): AssistantMemories {
+  return {
+    items: res.memories.map((one) => ({
+      id: one.id,
+      text: one.text,
+      when: [
+        conversationWhen(one.keptAt, now),
+        ...(one.habitTimes === undefined
+          ? []
+          : [t('auth.assistant.memory.habit', { count: one.habitTimes })]),
+        ...(one.until === undefined
+          ? []
+          : [t('auth.assistant.memory.until', { date: aiDayName(one.until) })]),
+      ].join(' · '),
+      shared: one.shared === true,
+      proposed: one.proposed === true,
+      habit: one.habitTimes !== undefined,
+      fresh: one.fresh === true,
+      forgettable: one.forgettable,
+    })),
+    learns: res.learns,
+  };
+}
+
+export interface MemoryGroup {
+  readonly key: 'proposed' | 'yours' | 'business';
+  readonly title: string;
+  readonly hint: string;
+  readonly items: readonly AssistantMemory[];
+}
+
+/** "Yang diingat" in the order it matters: what waits for a yes, the person's own, the business's. */
+export function memoryGroups(items: readonly AssistantMemory[]): readonly MemoryGroup[] {
+  const groups: readonly MemoryGroup[] = [
+    {
+      key: 'proposed',
+      title: t('auth.assistant.memory.proposed'),
+      hint: t('auth.assistant.memory.proposedHint'),
+      items: items.filter((one) => one.proposed),
+    },
+    {
+      key: 'yours',
+      title: t('auth.assistant.memory.yours'),
+      hint: t('auth.assistant.memory.yoursHint'),
+      items: items.filter((one) => !one.shared),
+    },
+    {
+      key: 'business',
+      title: t('auth.assistant.memory.business'),
+      hint: t('auth.assistant.memory.businessHint'),
+      items: items.filter((one) => one.shared && !one.proposed),
+    },
+  ];
+  return groups.filter((group) => group.items.length > 0);
+}
+
+/** What forgetting a note means, asked before it is done. */
+export function forgetQuestion(memory: {
+  readonly text: string;
+  readonly shared?: boolean | undefined;
+  readonly habit?: boolean | undefined;
+}): string {
+  const text = memory.text.replace(/\.$/, '');
+  return memory.shared === true
+    ? t('auth.assistant.memory.confirmBodyAll', { text })
+    : memory.habit === true
+      ? t('auth.assistant.memory.confirmBodyHabit', { text, days: AI_HABIT_QUIET_DAYS })
+      : t('auth.assistant.memory.confirmBody', { text });
 }
 
 /** A reopened conversation's turns, each answered as it was then. */
@@ -228,6 +324,7 @@ export function conversationTurns(res: ConversationRes): readonly AssistantTurn[
           sources: turn.sources,
           today: turn.today,
           followUps: turn.followUps,
+          ...(turn.choices === undefined ? {} : { choices: turn.choices }),
           ...(turn.drafts === undefined ? {} : { drafts: turn.drafts }),
           ...(turn.remembered === undefined ? {} : { remembered: turn.remembered }),
           conversationId: res.id,

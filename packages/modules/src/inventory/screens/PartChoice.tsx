@@ -13,8 +13,9 @@ import {
   touch,
   type,
   useBleed,
+  CoachedPressable,
 } from '@bolusi/ui';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { ti } from '../i18n.js';
 import { stockText } from '../labels.js';
@@ -50,11 +51,12 @@ export function PartChoice({
   const rusak =
     withRusak && row.rusak > 0 ? ti('inventory.pick.rusak', { count: stockText(row.rusak) }) : null;
   return (
-    <Pressable
+    <CoachedPressable
       accessibilityRole={selected === undefined ? 'button' : 'radio'}
       accessibilityState={selected === undefined ? undefined : { selected }}
       accessibilityLabel={[row.name, note, stock, rusak].filter(Boolean).join(', ')}
       onPress={onPress}
+      filled={selected}
       style={({ pressed }) => [
         styles.row,
         bleedPadding(bleed),
@@ -74,7 +76,7 @@ export function PartChoice({
         <Text style={[styles.count, row.onHand < 0 ? styles.out : null]}>{stock}</Text>
         {rusak === null ? null : <Text style={styles.count}>{rusak}</Text>}
       </View>
-    </Pressable>
+    </CoachedPressable>
   );
 }
 

@@ -118,7 +118,14 @@ const pageOf = (
   row: OrderDetailRow,
   over: Partial<Parameters<typeof orderPage>[1]> = {},
 ): RecordPage<OrderMove> =>
-  orderPage(row, { who: everything, bills: read(), costs: read(), sendLeads: false, ...over });
+  orderPage(row, {
+    who: everything,
+    bills: read(),
+    costs: read(),
+    sendLeads: false,
+    oneButton: false,
+    ...over,
+  });
 const ids = (page: RecordPage<OrderMove>) => ({
   primary: page.primary?.id ?? null,
   secondary: page.secondary?.id ?? null,
@@ -152,7 +159,7 @@ test('a draft is placed or changed, with nothing to bill, send or receive yet', 
   expect(block(page, 'lines', 'rows').rows[0]?.count).toEqual({ text: '4 pcs', over: false });
 });
 
-test('a placed order is received, and sent; where one button leads, sent first', () => {
+test('a placed order is received, and sent; placed just now, sent first', () => {
   expect(ids(pageOf(order()))).toEqual({
     primary: 'receive',
     secondary: null,
@@ -161,9 +168,10 @@ test('a placed order is received, and sent; where one button leads, sent first',
     last: ['cancel'],
     blocks: ['lines', 'bills'],
   });
-  const justPlaced = pageOf(order(), { sendLeads: true });
-  expect(justPlaced.primary?.move.kind).toBe('send');
-  expect(justPlaced.send).toBeNull();
+  const phone = pageOf(order(), { sendLeads: true, oneButton: true });
+  expect(ids(phone)).toMatchObject({ primary: 'sendPrimary', secondary: null, send: null });
+  const pc = pageOf(order(), { sendLeads: true });
+  expect(ids(pc)).toMatchObject({ primary: 'send', secondary: 'receive', send: null });
 });
 
 test('a Kasir only receives, and is told nothing of prices or notas', () => {

@@ -9,6 +9,7 @@ import type {
   Opening as OpeningListed,
   SaveChartOutcome,
 } from '@bolusi/device/bootstrap/assistant';
+import { clsx } from 'clsx';
 import type { SummaryFindingView, SummaryView } from '@bolusi/device/models/assistant/summary';
 import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
 import {
@@ -18,7 +19,10 @@ import {
   assistantFailure,
   assistantKept,
   correctedAnswers,
+  forgetQuestion,
   forgottenLater,
+  memoryGroups,
+  openChoices,
   transcribedText,
   type AnsweredDraft,
   voiceFailure,
@@ -29,7 +33,7 @@ import {
 } from '@bolusi/device/models/assistant/model';
 import { openingGreeting } from '@bolusi/device/models/assistant/opening';
 import { answerBlocks } from '@bolusi/device/models/assistant/answer';
-import { AI_CONVERSATION_KEEP_DAYS, type AiMemory } from '@bolusi/schemas';
+import { AI_CONVERSATION_KEEP_DAYS, type AiMemory, type AskChoice } from '@bolusi/schemas';
 import { t } from '@bolusi/i18n';
 import {
   useChartSaves,
@@ -38,6 +42,7 @@ import {
   useLoaded,
   useHeld,
   useMemories,
+  useLearned,
   type ChatMemories,
   useFindingVerdicts,
   useVoice,
@@ -57,6 +62,7 @@ import {
   IconButton,
   PageHeader,
   Spinner,
+  Switch,
   ToggleChip,
   ChatComposer,
   useWebVoiceRecorder,
@@ -142,13 +148,10 @@ export function AssistantPage({
   const [opening, setOpening] = useState<string | null>(null);
   const [openFailed, setOpenFailed] = useState<string | null>(null);
   const [removing, setRemoving] = useState<AssistantConversation | null>(null);
-  const memories = useMemories<AssistantMemory, ChartsFailure>(
-    controls.memories,
-    controls.forgetMemory,
-  );
+  const memories = useMemories<AssistantMemory, ChartsFailure>(controls);
   const { state: memoryState, open: openMemories, close: closeMemories } = memories.list;
   const inMemories = memoryState.kind !== 'closed';
-  const [forgetting, setForgetting] = useState<AiMemory | null>(null);
+  const [forgetting, setForgetting] = useState<Note | null>(null);
   const loadOpening = useHeld<OpeningListed, ChartsFailure>(controls.opening);
   const saves = useChartSaves(controls.saveChart);
 
@@ -276,6 +279,8 @@ export function AssistantPage({
           <Conversation
             chat={chat}
             loadOpening={loadOpening}
+            loadLearned={controls.memories}
+            onSawLearned={controls.sawMemories}
             loading={opening !== null}
             onOpenSummary={() => openSummary()}
             remembered={(one) => (
@@ -325,7 +330,7 @@ export function AssistantPage({
       <ConfirmDialog
         open={forgetting !== null}
         title={t('auth.assistant.memory.confirm')}
-        message={t('auth.assistant.memory.confirmBody', { text: quoted(forgetting?.text ?? '') })}
+        message={forgetting === null ? '' : forgetQuestion(forgetting)}
         confirmLabel={t('auth.assistant.memory.forget')}
         cancelLabel={t('core.action.back')}
         closeLabel={t('core.action.close')}
@@ -343,33 +348,89 @@ export function AssistantPage({
 
 type Remembering = ChatMemories<AssistantMemory, ChartsFailure>;
 
-/** A note as it stands inside a sentence. */
-const quoted = (text: string): string => text.replace(/\.$/, '');
+/** A note as an answer or the list has it. */
+type Note = AiMemory & {
+  readonly habit?: boolean;
+  /** Said under "Baru diingat", which names what it is. */
+  readonly fresh?: boolean;
+};
 
-/** Everything Tanya AI remembers for the person, each to be forgotten. */
+/** What can be done with a note: a yes or no to one for everyone, else having it forgotten. */
+function NoteActions({
+  note,
+  memories,
+  onForget,
+}: {
+  readonly note: Note;
+  readonly memories: Remembering;
+  readonly onForget: () => void;
+}): React.JSX.Element {
+  if (!isAsked(note, memories)) {
+    return (
+      <Button
+        variant="text"
+        edge="end"
+        label={t('auth.assistant.memory.forget')}
+        aria-label={t('auth.assistant.memory.forgetOne', { text: note.text })}
+        onClick={onForget}
+        data-testid={`${TEST_ID}.forget`}
+      />
+    );
+  }
+  return (
+    <span className="flex shrink-0 items-center gap-2">
+      <Button
+        variant="secondary"
+        size="sm"
+        label={t('auth.assistant.memory.decline')}
+        aria-label={t('auth.assistant.memory.declineOne', { text: note.text })}
+        onClick={() => memories.forget(note.id)}
+        data-testid={`${TEST_ID}.decline`}
+      />
+      <Button
+        size="sm"
+        label={t('auth.assistant.memory.share')}
+        aria-label={t('auth.assistant.memory.shareOne', { text: note.text })}
+        onClick={() => memories.share(note.id)}
+        data-testid={`${TEST_ID}.share`}
+      />
+    </span>
+  );
+}
+
+/** Why a note stands as it was. */
+function NoteFailure({
+  id,
+  memories,
+}: {
+  readonly id: string;
+  readonly memories: Remembering;
+}): React.JSX.Element | null {
+  const failed = memories.failed(id);
+  if (failed === null) return null;
+  return (
+    <span className="block text-small text-danger" role="status">
+      {t(failed === 'share' ? 'auth.assistant.memory.shareFailed' : 'auth.assistant.memory.failed')}
+    </span>
+  );
+}
+
+/** Everything Tanya AI remembers for the person and the business, and whether it learns by itself. */
 function Memories({
   memories,
   onForget,
 }: {
   readonly memories: Remembering;
-  readonly onForget: (memory: AiMemory) => void;
+  readonly onForget: (memory: Note) => void;
 }): React.JSX.Element {
   const { state } = memories.list;
-  const empty = state.kind === 'listed' && state.items.length === 0;
   return (
     <section
       className="min-h-0 flex-1 overflow-y-auto px-6 pb-6 [scrollbar-gutter:stable_both-edges]"
       data-testid={`${TEST_ID}.memories`}
     >
-      <div className="mx-auto flex max-w-[45rem] flex-col gap-4">
-        <div className="flex flex-col gap-1">
-          <h2 className="text-heading font-semibold text-text">
-            {t('auth.assistant.memory.title')}
-          </h2>
-          {empty ? null : (
-            <p className="text-body text-text-muted">{t('auth.assistant.memory.intro')}</p>
-          )}
-        </div>
+      <div className="mx-auto flex max-w-[45rem] flex-col gap-6">
+        <h2 className="text-heading font-semibold text-text">{t('auth.assistant.memory.title')}</h2>
         {state.kind === 'closed' || state.kind === 'loading' ? (
           <p className="flex items-center gap-2 text-small text-text-muted" role="status">
             <Spinner size={14} />
@@ -381,59 +442,85 @@ function Memories({
             icon={state.kind === 'offline' ? WifiOff : CircleAlert}
             message={assistantFailure(state.kind)}
           />
-        ) : state.items.length === 0 ? (
-          <div data-testid={`${TEST_ID}.memoriesEmpty`}>
-            <p className="text-body text-text">{t('auth.assistant.memory.empty')}</p>
-            <p className="text-body text-text-muted">{t('auth.assistant.memory.example')}</p>
-          </div>
         ) : (
-          <ul className="flex flex-col divide-y divide-border">
-            {state.items.map((memory) => (
-              <li
-                key={memory.id}
-                className="flex items-center gap-4 py-3"
-                data-testid={`${TEST_ID}.memory`}
-              >
-                <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                  <span className="break-words text-body text-text">{memory.text}</span>
-                  <span className="text-small text-text-muted">{memory.when}</span>
-                  {memories.failed(memory.id) ? (
-                    <span className="text-small text-danger" role="status">
-                      {t('auth.assistant.memory.failed')}
-                    </span>
-                  ) : null}
-                </span>
-                <Button
-                  variant="dangerText"
-                  edge="end"
-                  label={t('auth.assistant.memory.forget')}
-                  aria-label={t('auth.assistant.memory.forgetOne', { text: memory.text })}
-                  onClick={() => onForget(memory)}
-                  data-testid={`${TEST_ID}.forget`}
+          <>
+            {memories.learns === null ? null : (
+              <div className="flex flex-col gap-1">
+                <Switch
+                  label={t('auth.assistant.memory.learns')}
+                  caption={t(
+                    memories.learns
+                      ? 'auth.assistant.memory.learnsHint'
+                      : 'auth.assistant.memory.learnsOff',
+                  )}
+                  checked={memories.learns}
+                  onChange={memories.setLearns}
+                  testId={`${TEST_ID}.learns`}
                 />
-              </li>
-            ))}
-          </ul>
+                {memories.learnsFailed ? (
+                  <p className="text-small text-danger" role="status">
+                    {t('auth.assistant.memory.learnsFailed')}
+                  </p>
+                ) : null}
+              </div>
+            )}
+            {state.items.length === 0 ? (
+              <div data-testid={`${TEST_ID}.memoriesEmpty`}>
+                <p className="text-body text-text">{t('auth.assistant.memory.empty')}</p>
+                <p className="text-body text-text-muted">{t('auth.assistant.memory.example')}</p>
+              </div>
+            ) : (
+              memoryGroups(state.items).map((group) => (
+                <section key={group.key} className="flex flex-col gap-1">
+                  <h3 className="text-body font-semibold text-text">{group.title}</h3>
+                  <p className="text-small text-text-muted">{group.hint}</p>
+                  <ul className="flex flex-col divide-y divide-border">
+                    {group.items.map((memory) => (
+                      <li
+                        key={memory.id}
+                        className="flex items-center gap-4 py-3"
+                        data-testid={`${TEST_ID}.memory`}
+                      >
+                        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                          <span className="break-words text-body text-text">{memory.text}</span>
+                          <span className="text-small text-text-muted">{memory.when}</span>
+                          <NoteFailure id={memory.id} memories={memories} />
+                        </span>
+                        {memory.forgettable ? (
+                          <NoteActions
+                            note={memory}
+                            memories={memories}
+                            onForget={() => onForget(memory)}
+                          />
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              ))
+            )}
+          </>
         )}
       </div>
     </section>
   );
 }
 
-/** What an answer remembered, said under it so nothing is kept unseen, with a way to take it back. */
+/** What was remembered, said where it was, so nothing is kept unseen, with a way to take it back. */
 function Remembered({
   memory,
   memories,
-  gone,
+  gone = false,
   onForget,
 }: {
-  readonly memory: AiMemory;
+  readonly memory: Note;
   readonly memories: Remembering;
   /** A later answer here forgot it, or remembered it anew. */
-  readonly gone: boolean;
+  readonly gone?: boolean | undefined;
   readonly onForget: () => void;
 }): React.JSX.Element {
   const forgotten = gone || memories.forgotten(memory.id);
+  const label = rememberedLabel(memory, memories, forgotten);
   return (
     <div
       className="flex items-center gap-2 text-small text-text-muted"
@@ -441,29 +528,34 @@ function Remembered({
     >
       {forgotten ? (
         <BookmarkX size={16} className="shrink-0" aria-hidden />
+      ) : isAsked(memory, memories) ? (
+        <MessageCircleQuestion size={16} className="shrink-0 text-primary" aria-hidden />
       ) : (
         <Bookmark size={16} className="shrink-0 text-primary" aria-hidden />
       )}
-      <p className="min-w-0 break-words" role="status">
-        <span className="font-semibold">
-          {forgotten ? t('auth.assistant.memory.forgotten') : t('auth.assistant.memory.kept')}
-        </span>
-        {` · ${memory.text}`}
-        {!forgotten && memories.failed(memory.id) ? (
-          <span className="block text-danger">{t('auth.assistant.memory.failed')}</span>
-        ) : null}
-      </p>
-      {forgotten ? null : (
-        <Button
-          variant="text"
-          label={t('auth.assistant.memory.forget')}
-          onClick={onForget}
-          data-testid={`${TEST_ID}.rememberedForget`}
-        />
-      )}
+      <div className="min-w-0 flex-1 break-words" role="status">
+        {label === null ? null : <span className="font-semibold">{`${label} · `}</span>}
+        <span className={forgotten ? 'line-through' : ''}>{memory.text}</span>
+        {forgotten ? null : <NoteFailure id={memory.id} memories={memories} />}
+      </div>
+      {forgotten ? null : <NoteActions note={memory} memories={memories} onForget={onForget} />}
     </div>
   );
 }
+
+/** Waiting for this owner's yes before it is used for everyone. */
+const isAsked = (note: Note, memories: Remembering): boolean =>
+  note.proposed === true && !memories.shared(note.id);
+
+const rememberedLabel = (note: Note, memories: Remembering, forgotten: boolean): string | null => {
+  const asked = isAsked(note, memories);
+  if (forgotten) {
+    return t(asked ? 'auth.assistant.memory.declined' : 'auth.assistant.memory.forgotten');
+  }
+  if (asked) return t('auth.assistant.memory.proposed');
+  if (note.shared === true) return t('auth.assistant.memory.keptAll');
+  return note.fresh === true ? null : t('auth.assistant.memory.kept');
+};
 
 function History({
   state,
@@ -532,14 +624,23 @@ function History({
  */
 function Opening({
   load,
+  loadLearned,
+  onSawLearned,
+  learnedNote,
   onAsk,
   onOpenSummary,
 }: {
   readonly load: AssistantControls['opening'];
+  readonly loadLearned: AssistantControls['memories'];
+  readonly onSawLearned: AssistantControls['sawMemories'];
+  readonly learnedNote: (memory: Note) => ReactNode;
   readonly onAsk: (question: string) => void;
   readonly onOpenSummary: () => void;
 }): React.JSX.Element {
   const { state } = useLoaded<OpeningListed, ChartsFailure>(load);
+  const { loading, learned } = useLearned(loadLearned, onSawLearned, state.kind !== 'loading');
+  const proposals = learned.filter((one) => one.proposed);
+  const news = learned.filter((one) => !one.proposed);
   const opening = state.kind === 'listed' ? state.opening : null;
   const points = opening?.points ?? [];
   return (
@@ -601,7 +702,24 @@ function Opening({
           )}
         </div>
       </div>
-      {state.kind === 'loading' ? null : (
+      {state.kind === 'loading' || proposals.length === 0 ? null : (
+        <div className="flex flex-col gap-2 pl-[3.25rem]" data-testid={`${TEST_ID}.proposals`}>
+          {proposals.map((one) => (
+            <div key={one.id}>{learnedNote(one)}</div>
+          ))}
+        </div>
+      )}
+      {state.kind === 'loading' || news.length === 0 ? null : (
+        <div className="flex flex-col gap-2 pl-[3.25rem]" data-testid={`${TEST_ID}.learned`}>
+          <p className="text-small font-semibold text-text-muted">
+            {t('auth.assistant.memory.learned')}
+          </p>
+          {news.map((one) => (
+            <div key={one.id}>{learnedNote(one)}</div>
+          ))}
+        </div>
+      )}
+      {state.kind === 'loading' || loading ? null : (
         <div className="flex flex-col gap-2 pl-[3.25rem]">
           {points.length === 0 ? null : (
             <p className="text-small font-semibold text-text-muted">
@@ -628,6 +746,8 @@ function Opening({
 function Conversation({
   chat,
   loadOpening,
+  loadLearned,
+  onSawLearned,
   loading,
   onOpenSummary,
   remembered,
@@ -641,6 +761,8 @@ function Conversation({
 }: SourceProps & {
   readonly chat: ChatState<AssistantOutcome>;
   readonly loadOpening: AssistantControls['opening'];
+  readonly loadLearned: AssistantControls['memories'];
+  readonly onSawLearned: AssistantControls['sawMemories'];
   /** A kept conversation is on its way: nothing is said before it. */
   readonly loading: boolean;
   readonly onOpenSummary: () => void;
@@ -648,7 +770,7 @@ function Conversation({
   readonly verdicts: FindingVerdicts;
   readonly transcribe: AssistantControls['transcribe'];
   readonly draftCards: (draft: AnsweredDraft) => ReactNode;
-  readonly remembered: (memory: AiMemory) => ReactNode;
+  readonly remembered: (memory: Note) => ReactNode;
   readonly openFailed: string | null;
 }): React.JSX.Element {
   const scroller = useRef<HTMLDivElement>(null);
@@ -705,8 +827,11 @@ function Conversation({
   }, [drafted]);
   const followUps =
     last?.outcome?.kind === 'answered' && !last.hidden ? last.outcome.answer.followUps : [];
+  const choices = chat.asking ? [] : openChoices(chat.turns);
   const followUpList =
-    followUps.length === 0 || chat.asking ? null : (
+    choices.length > 0 ? (
+      <Choices choices={choices} onAnswer={chat.ask} disabled={offline} />
+    ) : followUps.length === 0 || chat.asking ? null : (
       <div className="flex flex-col gap-2" data-testid={`${TEST_ID}.followUps`}>
         <p className="text-small font-semibold text-text-muted">{t('auth.assistant.followUp')}</p>
         <div className="flex flex-wrap gap-2">
@@ -735,7 +860,14 @@ function Conversation({
             <Banner tone="warning" icon={WifiOff} message={assistantFailure('offline')} />
           ) : null}
           {chat.turns.length > 0 || loading ? null : (
-            <Opening load={loadOpening} onAsk={chat.ask} onOpenSummary={onOpenSummary} />
+            <Opening
+              load={loadOpening}
+              loadLearned={loadLearned}
+              onSawLearned={onSawLearned}
+              learnedNote={remembered}
+              onAsk={chat.ask}
+              onOpenSummary={onOpenSummary}
+            />
           )}
           {chat.turns.map((turn, index) => {
             const latest = index === chat.turns.length - 1;
@@ -790,7 +922,9 @@ function Conversation({
                 chat.setQuestion(text);
                 voice.dismiss();
               }}
-              placeholder={t('auth.assistant.placeholder')}
+              placeholder={t(
+                choices.length > 0 ? 'auth.assistant.choice.own' : 'auth.assistant.placeholder',
+              )}
               label={t('auth.assistant.field')}
               maxLength={ASSISTANT_QUESTION_MAX}
               onSend={chat.submit}
@@ -836,6 +970,55 @@ function VoiceBar({ voice }: { readonly voice: Voice<unknown> }): React.JSX.Elem
   );
 }
 
+/** The answers to a question back, each a tap: its best guess first. Writing one's own always works. */
+function Choices({
+  choices,
+  onAnswer,
+  disabled,
+}: {
+  readonly choices: readonly AskChoice[];
+  readonly onAnswer: (label: string) => void;
+  readonly disabled: boolean;
+}): React.JSX.Element {
+  return (
+    <ul className="-mt-2 flex max-w-[30rem] flex-col gap-2" data-testid={`${TEST_ID}.choices`}>
+      {choices.map((choice, at) => (
+        <li key={choice.label}>
+          <button
+            type="button"
+            disabled={disabled}
+            className={clsx(
+              'flex w-full items-start gap-3 rounded-lg border px-4 py-3 text-left hover:border-primary active:bg-border focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:pointer-events-none disabled:opacity-50',
+              at === 0
+                ? 'border-primary bg-info-bg'
+                : 'border-border bg-surface hover:bg-surface-alt',
+            )}
+            onClick={() => onAnswer(choice.label)}
+            data-testid={`${TEST_ID}.choice`}
+          >
+            <CornerDownRight className="mt-1 size-4 shrink-0 text-primary" aria-hidden />
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="flex flex-wrap items-center gap-x-2">
+                <span className="break-words text-body font-semibold text-text">
+                  {choice.label}
+                </span>
+                {at > 0 ? null : (
+                  <span className="rounded-full bg-surface px-2 py-0.5 text-small font-semibold text-primary">
+                    {t('auth.assistant.choice.suggested')}
+                  </span>
+                )}
+              </span>
+              {choice.why === undefined ? null : (
+                <span className="break-words text-small text-text-muted">{choice.why}</span>
+              )}
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function Suggestion({
   icon,
   label,
@@ -877,7 +1060,7 @@ function Turn({
   readonly onAsk: (question: string) => void;
   readonly onRate: (helpful: boolean) => void;
   readonly draftCards: (draft: AnsweredDraft) => ReactNode;
-  readonly remembered: (memory: AiMemory) => ReactNode;
+  readonly remembered: (memory: Note) => ReactNode;
   readonly verdicts: FindingVerdicts;
 }): React.JSX.Element {
   const outcome = turn.outcome;
@@ -976,7 +1159,8 @@ function Turn({
           <AnswerFoot
             sources={outcome.answer.others}
             rating={
-              outcome.answer.turnId === null ? null : (
+              // A question back is answered, not rated.
+              outcome.answer.turnId === null || outcome.answer.choices.length > 0 ? null : (
                 <Rating helpful={turn.helpful} onRate={onRate} />
               )
             }

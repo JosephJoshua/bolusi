@@ -5,6 +5,7 @@
 import type { AssistantFigure } from '@bolusi/device/models/assistant/figure';
 import { t } from '@bolusi/i18n';
 import {
+  CoachedView,
   Icon,
   RankChart,
   Text,
@@ -47,10 +48,12 @@ export function FigureCard({
   return (
     <View style={styles.figure} testID={`assistant-figure-${figure.key}`}>
       {/* The total on its own line under the title, the same on every card. */}
-      <Text style={styles.figureName}>{figure.title}</Text>
-      <Text style={[styles.total, figure.totalDanger === true && styles.danger]}>
-        {figure.totalText}
-      </Text>
+      <CoachedView testID={`assistant-total-${figure.key}`}>
+        <Text style={styles.figureName}>{figure.title}</Text>
+        <Text style={[styles.total, figure.totalDanger === true && styles.danger]}>
+          {figure.totalText}
+        </Text>
+      </CoachedView>
       {/* The days it counts, right under the total they date: its own line, the full width. */}
       <Text style={styles.figureMeta}>{figure.meta}</Text>
       {comparison === null ? null : (

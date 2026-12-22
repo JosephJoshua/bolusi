@@ -10,6 +10,7 @@ import type { ReactNode } from 'react';
 import { Text } from '../text.js';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { useCoachTarget } from '../coach.js';
 import { border, color, radius, size, space, touch, type } from '../tokens.js';
 import { bleedPadding, type Bleed } from '../layout.js';
 import { Icon } from './Icon.js';
@@ -40,6 +41,8 @@ export interface ListRowProps {
    * only one may be picked. Only meaningful with `onPress`.
    */
   readonly checked?: boolean | undefined;
+  /** The row opens a list to pick from, and something of it is picked: a lesson goes on from it. */
+  readonly filled?: boolean | undefined;
   /** The primary text is the thing to find (a person's name), so it is bold. */
   readonly emphasis?: boolean | undefined;
   /** The row starts something destructive (cancelling a ticket), so its text is red. */
@@ -120,6 +123,7 @@ export function ListRow({
   showChevron = false,
   selected,
   checked,
+  filled,
   emphasis = false,
   danger = false,
   below,
@@ -128,6 +132,9 @@ export function ListRow({
   bleed,
   testID = 'ui.listRow',
 }: ListRowProps): React.JSX.Element {
+  const coached = useCoachTarget(testID, {
+    filled: (selected ?? checked ?? filled) === true,
+  });
   const content = (
     <>
       {freshId === undefined ? null : <FreshGlow id={freshId} testID={`${testID}.fresh`} />}
@@ -216,6 +223,7 @@ export function ListRow({
 
   return (
     <Pressable
+      ref={coached}
       testID={testID}
       accessibilityRole={
         checked !== undefined ? 'checkbox' : selected === undefined ? 'button' : 'radio'

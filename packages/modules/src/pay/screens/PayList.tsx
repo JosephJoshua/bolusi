@@ -9,6 +9,7 @@ import {
   Banner,
   Button,
   Chip,
+  CoachedPressable,
   color,
   Icon,
   InlineAction,
@@ -23,7 +24,7 @@ import {
   ValueText,
 } from '@bolusi/ui';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { type PlaceHeader, type ScreenChrome } from '../../screen-kit/screens/views.js';
 
@@ -279,7 +280,7 @@ const PayListRow = memo(function PayListRow({
   // Gone from the store, still listed while their last pay or kasbon is settled.
   const former = row.former ? tpay('pay.board.former') : null;
   return (
-    <Pressable
+    <CoachedPressable
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={[
@@ -330,7 +331,7 @@ const PayListRow = memo(function PayListRow({
           <Text style={styles.asked}>{asked}</Text>
         </View>
       )}
-    </Pressable>
+    </CoachedPressable>
   );
 });
 

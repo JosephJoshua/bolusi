@@ -4,8 +4,9 @@
  * field for a count of 40 that nobody wants to tap out. The label sits above, as on every field.
  */
 import { useEffect, useState } from 'react';
+import { CoachedPressable, useCoachTarget, useTypedAnswer } from '../coach.js';
 import { Text, NativeTextInput as RNTextInput } from '../text.js';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { border, color, numeric, radius, size, space, touch, type } from '../tokens.js';
 import { Icon } from './Icon.js';
@@ -83,15 +84,20 @@ export function QuantityStepper({
   useEffect(() => {
     setText((current) => (current === '' && value === min ? current : String(value)));
   }, [value, min]);
+  const shown = String(value);
+  // Asked about once the pressing rests, so a lesson does not move on in the middle of it.
+  const answer = { filled: useTypedAnswer(shown, true), value: shown };
+  const coached = useCoachTarget(testID, { ...answer, plain: true });
   const clamp = (next: number): number => Math.min(max, Math.max(min, next));
   const step = (by: number): void => onChange(clamp(value + by));
   const canDecrease = value > min;
   const canIncrease = value < max;
   return (
-    <View testID={testID}>
+    <View ref={coached} testID={testID} collapsable={false}>
       {labelShown ? <Text style={styles.label}>{label}</Text> : null}
       <View style={styles.row}>
-        <Pressable
+        <CoachedPressable
+          {...answer}
           accessibilityRole="button"
           accessibilityLabel={decreaseLabel}
           accessibilityState={{ disabled: !canDecrease }}
@@ -105,7 +111,7 @@ export function QuantityStepper({
             size={size.iconInline}
             color={canDecrease ? color.text : color.textDisabled}
           />
-        </Pressable>
+        </CoachedPressable>
         <RNTextInput
           accessibilityLabel={label}
           keyboardType="number-pad"
@@ -133,7 +139,8 @@ export function QuantityStepper({
           style={styles.input}
           testID={`${testID}.input`}
         />
-        <Pressable
+        <CoachedPressable
+          {...answer}
           accessibilityRole="button"
           accessibilityLabel={increaseLabel}
           accessibilityState={{ disabled: !canIncrease }}
@@ -147,7 +154,7 @@ export function QuantityStepper({
             size={size.iconInline}
             color={canIncrease ? color.text : color.textDisabled}
           />
-        </Pressable>
+        </CoachedPressable>
       </View>
       {caption === undefined ? null : (
         <Text

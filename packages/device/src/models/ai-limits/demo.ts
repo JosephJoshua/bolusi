@@ -26,6 +26,7 @@ export function createDemoAiLimitControls(storesOnly: boolean): AiLimitControls 
       { feature: 'router', limitRp: null, spentRp: 6_500 },
       { feature: 'writing', limitRp: null, spentRp: 12_000 },
       { feature: 'nightlyLook', limitRp: null, spentRp: 9_000 },
+      { feature: 'learning', limitRp: null, spentRp: 1_500 },
     ],
     users: [
       { userId: person(1), name: 'Andi Pratama', limitRp: null, spentRp: 186_000 },

@@ -1154,6 +1154,13 @@ function journey(world: ChainWorld): OpSpec[] {
       storeId: null,
       payload: { groups: [['aki', 'baterai']] },
     },
+    {
+      type: 'platform.practice_marked',
+      entityType: 'practice',
+      entityId: world.userId,
+      storeId: null,
+      payload: { mark: 'receive' },
+    },
 
     // notes
     {
@@ -1294,6 +1301,25 @@ function journey(world: ChainWorld): OpSpec[] {
       entityType: 'repair_customer',
       entityId: customer,
       payload: { name: 'Yohanis Wenda Kogoya', phone: '081234567890' },
+    },
+    // The same person recorded once more, joined, then on their own again.
+    {
+      type: 'repair.customer_registered',
+      entityType: 'repair_customer',
+      entityId: id(0x9f8),
+      payload: { name: 'Pak Yohanis', phone: null },
+    },
+    {
+      type: 'repair.customer_joined',
+      entityType: 'repair_customer',
+      entityId: id(0x9f8),
+      payload: { into: customer },
+    },
+    {
+      type: 'repair.customer_separated',
+      entityType: 'repair_customer',
+      entityId: id(0x9f8),
+      payload: {},
     },
     // sales: the business's price categories, then the customer at Reseller with their own bon
     // limit

@@ -569,14 +569,13 @@ test('Tanya AI: asking back, stopping, rating and the history of conversations',
   // A question that could be read several ways is asked back, its choices to tap.
   await page.getByTestId('assistant-composer.field').first().fill('Servisan?');
   await page.getByTestId('assistant-composer.send').click();
-  await expect(page.getByTestId('assistant-answer').last()).toContainText('Servisan yang mana');
-  await expect(page.getByTestId('assistant-follow-up-2')).toBeVisible();
+  await expect(page.getByTestId('assistant-answer').last()).toContainText('Servisan mana');
+  await expect(page.getByTestId('assistant-choice-2')).toBeVisible();
+  // It is answered, not rated.
+  await expect(page.getByTestId('assistant-helpful')).toHaveCount(0);
   await check(page, 'screens', 'assistant-clarify');
-  // Thumbs up, thanked once.
-  await page.getByTestId('assistant-helpful').last().click();
-  await expect(page.getByText('Terima kasih.')).toBeVisible();
   // A question stopped before its answer never gets one.
-  await page.getByTestId('assistant-follow-up-0').click();
+  await page.getByTestId('assistant-choice-0').click();
   await expect(page.getByTestId('assistant-composer.stop')).toBeVisible();
   await check(page, 'screens', 'assistant-asking');
   await page.getByTestId('assistant-composer.stop').click();
@@ -592,6 +591,9 @@ test('Tanya AI: asking back, stopping, rating and the history of conversations',
   await expect(page.getByTestId('assistant-turn')).toHaveCount(2);
   await expect(page.getByTestId('assistant-answer').last()).toContainText('Baterai Samsung A55');
   await check(page, 'screens', 'assistant-reopened');
+  // Thumbs up, thanked once.
+  await page.getByTestId('assistant-helpful').last().click();
+  await expect(page.getByText('Terima kasih.')).toBeVisible();
   // Deleting one asks first.
   await page.getByTestId('assistant-history').click();
   await page.getByTestId('assistant-delete').first().click();
@@ -609,7 +611,16 @@ test('Tanya AI: it speaks first, and what needs a look is asked about with a tap
     /Selamat (pagi|siang|sore|malam)/,
   );
   await expect(page.getByTestId('assistant-point')).toHaveCount(3);
+  // What it learned by itself is said here, to keep or to have forgotten.
+  await expect(
+    page.getByTestId('assistant-learned').getByTestId('assistant-remembered'),
+  ).toHaveCount(1);
   await check(page, 'screens', 'assistant-opening');
+  await page.getByTestId('assistant-share').click();
+  await expect(page.getByTestId('assistant-proposals')).toContainText(
+    'Diingat untuk semua pemilik',
+  );
+  await check(page, 'screens', 'assistant-opening-agreed');
   await page.getByTestId('assistant-point').first().click();
   await expect(page.getByTestId('assistant-asked')).toHaveText('Servisan mana yang terlambat?');
   await expect(page.getByTestId('assistant-answer')).toBeVisible();
@@ -631,15 +642,22 @@ test('Tanya AI: what it is told to remember shows under the answer and in its li
   // Everything it remembers is a tap from the history; forgetting asks first.
   await page.getByTestId('assistant-history').click();
   await page.getByTestId('assistant-memories-open').click();
-  await expect(page.getByTestId('assistant-memory')).toHaveCount(2);
+  await expect(page.getByTestId('assistant-memory')).toHaveCount(5);
   await check(page, 'screens', 'assistant-memories');
   await page.getByTestId('assistant-forget').first().click();
   await expect(page.getByTestId('assistant-confirm-forget')).toBeVisible();
   await check(page, 'screens', 'assistant-memory-forget');
-  await page.getByTestId('assistant-confirm-forget.confirm').click();
-  await expect(page.getByTestId('assistant-memory')).toHaveCount(1);
-  await page.getByTestId('assistant-forget').click();
-  await page.getByTestId('assistant-confirm-forget.confirm').click();
+  await page.getByRole('button', { name: 'Kembali' }).last().click();
+  // A note for everyone waits for the owner's yes, and learning can be switched off.
+  await page.getByTestId('assistant-share').click();
+  await expect(page.getByTestId('assistant-share')).toHaveCount(0);
+  await page.getByTestId('assistant-learns').click();
+  await check(page, 'screens', 'assistant-memories-agreed');
+  for (let left = 4; left >= 0; left -= 1) {
+    await page.getByTestId('assistant-forget').first().click();
+    await page.getByTestId('assistant-confirm-forget.confirm').click();
+    await expect(page.getByTestId('assistant-memory')).toHaveCount(left);
+  }
   await expect(page.getByTestId('assistant-memories-empty')).toBeVisible();
   await check(page, 'screens', 'assistant-memories-empty');
   // Back through the history to the conversation, whose answer says it is forgotten.

@@ -128,8 +128,10 @@ export function customerSearch(): RowsHow<CustomerListRow, Record<string, never>
   return {
     id: (row) => row.id,
     document: (row) => ({
-      text: [row.name],
-      codes: row.phone === null ? [] : [row.phone, row.phone.replace(/\D/g, '')],
+      text: [row.name, ...row.joined.map((one) => one.name)],
+      codes: [row, ...row.joined].flatMap((one) =>
+        one.phone === null ? [] : [one.phone, one.phone.replace(/\D/g, '')],
+      ),
     }),
     value: (row, column) => {
       switch (column) {
@@ -165,15 +167,28 @@ export function customerRowDetails(
   row: Pick<CustomerListRow, 'phone' | 'categoryId' | 'repairs' | 'purchases' | 'deposit' | 'owed'>,
   categories: readonly PriceCategoryRow[],
 ): string {
+  return joinFactsWhole(customerRowFacts(row, categories));
+}
+
+export function customerRowFacts(
+  row: Pick<CustomerListRow, 'phone' | 'categoryId' | 'repairs' | 'purchases' | 'deposit' | 'owed'>,
+  categories: readonly PriceCategoryRow[],
+): string[] {
   // What they owe sits beside the name, else what they left with the store; a deposit beside
   // a debt goes on the line under it.
-  return joinFactsWhole([
+  return [
     ...detailFacts({ ...row, owed: 0 }, categories),
     ...(row.deposit > 0 && row.owed > 0
       ? [tsales('sales.customerList.depositShort', { amount: formatMoney(row.deposit) })]
       : []),
     ...visitFacts(row),
-  ]);
+  ];
+}
+
+/** The other names a customer goes by, so a search for one shows why this row came up. */
+export function joinedFacts(row: Pick<CustomerListRow, 'name' | 'joined'>): string[] {
+  const names = new Set(row.joined.map((one) => one.name).filter((name) => name !== row.name));
+  return names.size === 0 ? [] : [tsales('sales.join.also', { names: [...names].join(', ') })];
 }
 
 function detailFacts(

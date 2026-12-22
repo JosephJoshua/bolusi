@@ -15,9 +15,10 @@ import {
   touch,
   type,
   useViewport,
+  CoachedPressable,
 } from '@bolusi/ui';
 import type { ComponentProps, ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 export interface RecordRowProps {
   /** Who or what the record is: the supplier, the other store, what was counted. */
@@ -56,7 +57,7 @@ export function RecordRow({
   const { textScale } = useViewport();
   const stacked = trailing !== undefined && textScale >= STACK_AMOUNT_SCALE;
   return (
-    <Pressable
+    <CoachedPressable
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={[
@@ -97,7 +98,7 @@ export function RecordRow({
         </View>
       )}
       <Text style={styles.meta}>{meta}</Text>
-    </Pressable>
+    </CoachedPressable>
   );
 }
 

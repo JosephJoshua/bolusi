@@ -37,6 +37,7 @@ import {
   type ActionRunner,
   type BulkOutcome,
   type BulkRow,
+  useToastScope,
 } from '../../screen-kit/index.js';
 import { WORK_PHOTOS_MAX, type SlipKind, type WorkPhotoStage } from '../constants.js';
 import { useChangeCancelFee, type CancelFeeTicket } from '../cancel-fee-ask.js';
@@ -126,6 +127,8 @@ function StepDialog({
   readonly children: ReactNode;
   readonly testId: string;
 }): React.JSX.Element {
+  // A step opened over the servisan is a place of its own: what the last one said goes.
+  useToastScope(`step:${testId}`, { over: true });
   const banner =
     stale !== null && !runner.busy ? (
       <StaleNotice stale={stale} />
@@ -393,6 +396,7 @@ export function WaitForPartsDialog({
                   variant="secondary"
                   size="sm"
                   onClick={() => setPicking(true)}
+                  data-filled={part !== null}
                   data-testid="repair.desk.waitForParts.part.pick"
                 />
               </div>
@@ -1783,6 +1787,7 @@ export function HandoverDialog({
                 const line = checks.lines.find((l) => `${l.kind}:${l.item}` === key);
                 if (line !== undefined) checks.toggle(line);
               }}
+              testIdOf={(key) => `repair.desk.handover.check.${key.replace(':', '.')}`}
             />
           </section>
         )}

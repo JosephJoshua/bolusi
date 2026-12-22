@@ -8,17 +8,16 @@ import {
   StaffAdminError,
   type DeviceRequest,
   type RegisteredDevice,
-  type StaffDirectory,
 } from '@bolusi/core';
 import type { ProofKind } from '@bolusi/device/models/approval-pin/model';
 import type { DeviceControls } from '@bolusi/device/bootstrap/devices';
 import { deviceList } from '@bolusi/device/models/devices/model';
-import type { HeldWorkControls, StaffControls } from '@bolusi/device/bootstrap/staff';
-import { createDemoHeldWork, createDemoStores } from '@bolusi/device/models/staff/demo';
-import { createDemoAuditLog } from '@bolusi/device/models/staff/audit-demo';
+import type { StaffControls } from '@bolusi/device/bootstrap/staff';
+import { createDemoStaff } from '@bolusi/device/models/staff/demo';
 import {
   demoBusy,
   demoNewStore,
+  demoNewHere,
   demoRepairRuntime,
   type DemoRepairRole,
 } from '@bolusi/modules/repair/demo';
@@ -32,7 +31,6 @@ import type { ApprovalPinPort, ConfirmingOwner } from './approval-pin.js';
 import { compressPhoto, type PcCapture } from './capture.js';
 import { desktopPrinting } from './print.js';
 import { offeredOnVisit } from '@bolusi/modules';
-import { PRESET_ROLE_ABILITIES, permissionsFor } from '@bolusi/modules/roles';
 
 export const DEMO_STORE_NAME = 'Toko Sorong Kota';
 
@@ -135,6 +133,8 @@ async function signaturePng({ strokes, pad }: DrawnSignature): Promise<Uint8Arra
 
 /** The page setting that fills the demo's Perlu dicek (`busy=1`), set by the layout check. */
 export const DEMO_BUSY_KEY = 'bolusi.demo.attention';
+/** Set to `?newcomer=1`, everyone is new here and is offered Latihan. */
+export const DEMO_NEW_KEY = 'bolusi.demo.new';
 
 /** A fresh store's worth of servisan for this person; switching people starts over. */
 /** `visiting`: another store open, read-only but for its decisions, as the core runs a visit. */
@@ -148,6 +148,7 @@ export function demoRuntimeFor(
     ...(visiting ? { offers: offeredOnVisit } : {}),
     volume: 'store',
     newStore: demoNewStore(window.localStorage.getItem(DEMO_BUSY_KEY) ?? ''),
+    newHere: demoNewHere(window.localStorage.getItem(DEMO_NEW_KEY) ?? window.location.search),
     // The layout check fills Perlu dicek, to see it at volume: the file page keeps no query, so it
     // asks through a page setting.
     ...(demoBusy(window.localStorage.getItem(DEMO_BUSY_KEY) ?? '')
@@ -195,234 +196,21 @@ export function demoRuntimeFor(
   };
 }
 
-const DEMO_ROLES: StaffDirectory['roles'] = [
-  {
-    id: 'r-cashier',
-    key: 'cashier',
-    custom: false,
-    permissionIds: permissionsFor(new Set(PRESET_ROLE_ABILITIES.cashier)),
-    ownerRole: false,
-    limits: null,
-  },
-  {
-    id: 'r-technician',
-    key: 'technician',
-    custom: false,
-    permissionIds: permissionsFor(new Set(PRESET_ROLE_ABILITIES.technician)),
-    ownerRole: false,
-    limits: null,
-  },
-  {
-    id: 'r-manager',
-    key: 'manager',
-    custom: false,
-    permissionIds: permissionsFor(new Set(PRESET_ROLE_ABILITIES.manager)),
-    ownerRole: false,
-    limits: {
-      priceDrop: 50_000,
-      refund: 30_000,
-      credit: 100_000,
-      stockLoss: 0,
-      advance: 1_000_000,
-    },
-  },
-  {
-    id: 'r-store_owner',
-    key: 'store_owner',
-    custom: false,
-    permissionIds: [],
-    ownerRole: true,
-    limits: null,
-  },
-];
-
-/** The demo store's people over an in-memory server, for an owner's "Karyawan" and limits. */
-let demoDirectory: StaffDirectory = {
-  roles: DEMO_ROLES,
-  members: DEMO_PEOPLE.map((person) => ({
-    id: person.userId,
-    name: person.name,
-    active: true,
-    roleKeys: [person.roleKey],
-    roleIds: [`r-${person.roleKey}`],
-    owner: person.roleKey.endsWith('owner'),
-    hasPin: true,
-  })),
-};
-
-/** A former cashier's changes waiting for an owner, made once per page. */
-let demoHeld: HeldWorkControls | undefined;
-/** The business's stores for the main owner's "Toko & Gudang", made once per page. */
-let demoStores: ReturnType<typeof createDemoStores> | undefined;
-
-/** The demo's web sign-ins, by person. */
-const webLogins = new Map<string, string>();
+/** Staff controls for the demo's owners, over the demo's own people; made once per page. */
+let demoStaff: StaffControls | undefined;
 
 /** Staff controls for the demo's owners; others manage no one. Changes last until reload. */
-/** The demo's "Riwayat perubahan", read relative to when the page opened. */
-let demoAudit: StaffControls['auditLog'] | undefined;
-
 export function demoStaffFor(person: DemoPerson): StaffControls | undefined {
   if (person.role !== 'owner' && person.role !== 'storeOwner') return undefined;
-  const server = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 400));
-  return {
-    tenantAdmin: person.role === 'owner',
-    load: () => Promise.resolve(demoDirectory),
-    onCreate: async (draft) => {
-      await server();
-      const id = `u-demo-${String(demoDirectory.members.length)}`;
-      demoDirectory = {
-        ...demoDirectory,
-        members: [
-          ...demoDirectory.members,
-          {
-            id,
-            name: draft.name,
-            active: true,
-            roleKeys: keysOf(draft.roleIds),
-            roleIds: draft.roleIds,
-            owner: false,
-            hasPin: false,
-          },
-        ],
-      };
-      return { userId: id };
-    },
-    onUpdate: async (userId, change) => {
-      await server();
-      demoDirectory = {
-        ...demoDirectory,
-        members: demoDirectory.members.map((member) =>
-          member.id === userId
-            ? {
-                ...member,
-                ...(change.name === undefined ? {} : { name: change.name }),
-                ...(change.roleIds === undefined
-                  ? {}
-                  : {
-                      roleIds: change.roleIds,
-                      roleKeys: keysOf(change.roleIds),
-                    }),
-              }
-            : member,
-        ),
-      };
-    },
-    onSetActive: async (userId, active) => {
-      await server();
-      demoDirectory = {
-        ...demoDirectory,
-        members: demoDirectory.members.map((member) =>
-          member.id === userId ? { ...member, active } : member,
-        ),
-      };
-    },
+  demoStaff ??= createDemoStaff({
+    people: DEMO_PEOPLE,
+    home: { id: 's-demo', name: DEMO_STORE.name, kind: DEMO_STORE.kind },
+    now: Date.now(),
+    wait: () => new Promise((resolve) => setTimeout(resolve, 400)),
     // The counter PC itself has not reached the server since this morning.
-    unsyncedDevices: () =>
-      Promise.resolve([
-        { id: 'd-pc', name: 'Komputer Kasir', lastContactAt: Date.now() - 3 * HOUR },
-      ]),
-    heldWork: (demoHeld ??= createDemoHeldWork(Date.now(), server)),
-    auditLog: (demoAudit ??= createDemoAuditLog(Date.now(), server)),
-    webLogin: {
-      read: async (userId) => {
-        await server();
-        return webLogins.get(userId) ?? null;
-      },
-      set: async (userId, login) => {
-        await server();
-        webLogins.set(userId, login);
-      },
-      clear: async (userId) => {
-        await server();
-        webLogins.delete(userId);
-      },
-    },
-    ...(demoStores ??= createDemoStores(
-      { id: 's-demo', name: DEMO_STORE.name, kind: DEMO_STORE.kind },
-      server,
-    )),
-    canSetLimits: true,
-    onSetLimits: async (roleId, limits) => {
-      await server();
-      demoDirectory = {
-        ...demoDirectory,
-        roles: demoDirectory.roles.map((role) => (role.id === roleId ? { ...role, limits } : role)),
-      };
-    },
-    onCreateRole: async (name, copyFromRoleId) => {
-      await server();
-      const source = demoDirectory.roles.find((role) => role.id === copyFromRoleId);
-      if (source === undefined) throw new StaffAdminError('denied');
-      const roleId = `r-made-${String(demoDirectory.roles.length)}`;
-      demoDirectory = {
-        ...demoDirectory,
-        roles: [
-          ...demoDirectory.roles,
-          {
-            ...source,
-            id: roleId,
-            key: name,
-            custom: true,
-            limits:
-              source.limits === null
-                ? null
-                : { priceDrop: 0, refund: 0, credit: 0, stockLoss: 0, advance: 0 },
-          },
-        ],
-      };
-      return { roleId };
-    },
-    onUpdateRole: async (roleId, change) => {
-      await server();
-      demoDirectory = {
-        ...demoDirectory,
-        roles: demoDirectory.roles.map((role) =>
-          role.id !== roleId
-            ? role
-            : {
-                ...role,
-                ...(change.name === undefined ? {} : { key: change.name }),
-                ...(change.permissionIds === undefined
-                  ? {}
-                  : { permissionIds: change.permissionIds }),
-                ...(change.limited === undefined
-                  ? {}
-                  : {
-                      limits: change.limited
-                        ? (role.limits ?? {
-                            priceDrop: 0,
-                            refund: 0,
-                            credit: 0,
-                            stockLoss: 0,
-                            advance: 0,
-                          })
-                        : null,
-                    }),
-              },
-        ),
-      };
-      // A renamed role shows its new name on everyone holding it.
-      demoDirectory = {
-        ...demoDirectory,
-        members: demoDirectory.members.map((member) => ({
-          ...member,
-          roleKeys: keysOf(member.roleIds),
-        })),
-      };
-    },
-    onDeleteRole: async (roleId) => {
-      await server();
-      demoDirectory = {
-        ...demoDirectory,
-        roles: demoDirectory.roles.filter((role) => role.id !== roleId),
-      };
-    },
-  };
-}
-
-function keysOf(roleIds: readonly string[]): string[] {
-  return roleIds.flatMap((id) => demoDirectory.roles.find((role) => role.id === id)?.key ?? []);
+    unsynced: [{ id: 'd-pc', name: 'Komputer Kasir', lastContactAt: Date.now() - 3 * HOUR }],
+  });
+  return { ...demoStaff, tenantAdmin: person.role === 'owner' };
 }
 
 const HOUR = 3_600_000;

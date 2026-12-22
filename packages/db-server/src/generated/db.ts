@@ -79,6 +79,15 @@ export interface AiFindings {
   verdictBy: string | null;
 }
 
+export interface AiLearning {
+  learns: Generated<boolean>;
+  learnsFrom: Generated<Int8>;
+  quiet: Generated<Json>;
+  readTo: Generated<Int8>;
+  tenantId: string;
+  userId: string;
+}
+
 export interface AiLimits {
   monthlyRp: Int8;
   scope: string;
@@ -91,9 +100,15 @@ export interface AiLimits {
 export interface AiMemories {
   createdAt: Int8;
   id: string;
+  proposed: Generated<boolean>;
+  seenAt: Int8 | null;
+  shared: Generated<boolean>;
   tenantId: string;
   text: string;
-  turnId: string;
+  times: number | null;
+  topic: string | null;
+  turnId: string | null;
+  until: string | null;
   userId: string;
 }
 
@@ -116,12 +131,14 @@ export interface AiSummaryPushes {
 
 export interface AiTurns {
   answer: string | null;
+  choices: Generated<Json>;
   conversationId: string;
   createdAt: Int8;
   drafts: Generated<Json>;
   followUps: Json;
   helpful: boolean | null;
   id: string;
+  offered: Generated<boolean>;
   question: string;
   reads: Json | null;
   sources: Generated<Json>;
@@ -1240,6 +1257,13 @@ export interface PinLockoutEvents {
   userId: string;
 }
 
+export interface PracticeMarks {
+  mark: string;
+  markedAt: Int8;
+  tenantId: string;
+  userId: string;
+}
+
 export interface ProjectionWatermarks {
   appliedServerSeq: Generated<Int8>;
   moduleId: string;
@@ -1622,6 +1646,7 @@ export interface RepairCustomers {
   createdAt: Int8;
   createdBy: string;
   id: string;
+  joinedInto: string | null;
   name: string;
   phone: string | null;
   storeId: string;
@@ -2347,6 +2372,7 @@ export interface DB {
   aiCharts: AiCharts;
   aiConversations: AiConversations;
   aiFindings: AiFindings;
+  aiLearning: AiLearning;
   aiLimits: AiLimits;
   aiMemories: AiMemories;
   aiReads: AiReads;
@@ -2444,6 +2470,7 @@ export interface DB {
   phoneModelPhotos: PhoneModelPhotos;
   phoneModels: PhoneModels;
   pinLockoutEvents: PinLockoutEvents;
+  practiceMarks: PracticeMarks;
   projectionWatermarks: ProjectionWatermarks;
   purchasingBillLines: PurchasingBillLines;
   purchasingBills: PurchasingBills;

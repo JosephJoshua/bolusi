@@ -48,6 +48,7 @@ import {
   type IntakeOptionSettings,
   type RecordedRepairType,
 } from './intake-options.js';
+import { customerRecords, sameCustomerSql } from '../shared/same-customer.js';
 import { userNames } from '../shared/user-names.js';
 import { paidOnDocumentSql, reducedOnDocumentSql } from '../money/queries.js';
 import {
@@ -71,11 +72,20 @@ type Qctx = QueryContext<RepairDatabase>;
 
 // ── rows ─────────────────────────────────────────────────────────────────────────────────────
 
+/** A record joined into a customer's kept one, as it was written down. */
+export interface JoinedRecord {
+  readonly id: string;
+  readonly name: string;
+  readonly phone: string | null;
+}
+
 export interface CustomerRow {
   readonly id: string;
   readonly name: string;
   readonly phone: string | null;
   readonly createdAt: number;
+  /** Other records of this customer, joined into this one. */
+  readonly joined: readonly JoinedRecord[];
 }
 
 export interface TicketSummaryRow {
@@ -558,7 +568,9 @@ function filteredSummaries(qctx: Qctx, filter: TicketFilter, cancelledOnly: bool
   } else if (unassigned === true) {
     query = query.where('t.technicianId', 'is', null);
   }
-  if (filter.customerId !== undefined) query = query.where('t.customerId', '=', filter.customerId);
+  if (filter.customerId !== undefined) {
+    query = query.where(sameCustomerSql('t.customerId', sql.val(filter.customerId)));
+  }
   if (filter.ids !== undefined) query = query.where('t.id', 'in', filter.ids);
   if (filter.hasPendingProposals === true) {
     query = query.where((eb) =>
@@ -627,7 +639,7 @@ function filteredSummaries(qctx: Qctx, filter: TicketFilter, cancelledOnly: bool
               .selectFrom('repairTicketEvents as a')
               .innerJoin('repairTickets as o', 'o.id', 'a.ticketId')
               .select('a.id')
-              .whereRef('o.customerId', '=', 't.customerId')
+              .where(sameCustomerSql('o.customerId', sql.ref('t.customerId')))
               .where('a.kind', '=', REPAIR_OP.reviewAsked),
           ),
         ),
@@ -860,18 +872,44 @@ export async function searchCustomersHandler(
   // People by name: no shop word stands in for a name.
   const ids = index.search(input.text, input.limit, NO_SYNONYMS).map((hit) => hit.id);
   if (ids.length === 0) return { rows: [], nextCursor: null };
-  const rows = await qctx.db
-    .selectFrom('repairCustomers')
-    .select(['id', 'name', 'phone', 'createdAt'])
-    .where('tenantId', '=', qctx.tenantId)
-    .where('storeId', '=', qctx.storeId)
-    .where('id', 'in', ids)
-    .execute();
-  const found = new Map(rows.map((row) => [row.id, { ...row, createdAt: Number(row.createdAt) }]));
-  return {
-    rows: ids.map((id) => found.get(id)).filter((row) => row !== undefined),
-    nextCursor: null,
-  };
+  return { rows: await keptCustomers(qctx.db, qctx.storeId ?? '', ids), nextCursor: null };
+}
+
+/**
+ * The customers these records belong to, each once and in the order given, with the records joined
+ * into theirs.
+ */
+export async function keptCustomers(
+  db: Pick<Kysely<Pick<RepairDatabase, 'repairCustomers'>>, 'selectFrom'>,
+  storeId: string,
+  ids: readonly string[],
+): Promise<CustomerRow[]> {
+  if (ids.length === 0) return [];
+  const records = await customerRecords(db, storeId);
+  const kept = [...new Set(ids.map((id) => records.kept(id)))];
+  const rows = new Map(
+    (
+      await db
+        .selectFrom('repairCustomers')
+        .select(['id', 'name', 'phone', 'createdAt'])
+        .where('storeId', '=', storeId)
+        .where(
+          'id',
+          'in',
+          kept.flatMap((id) => records.all(id)),
+        )
+        .execute()
+    ).map((row) => [row.id, row]),
+  );
+  return kept.flatMap((id) => {
+    const row = rows.get(id);
+    if (row === undefined) return [];
+    const joined = records.all(id).flatMap((one): JoinedRecord[] => {
+      const other = one === id ? undefined : rows.get(one);
+      return other === undefined ? [] : [{ id: one, name: other.name, phone: other.phone }];
+    });
+    return [{ ...row, createdAt: Number(row.createdAt), joined }];
+  });
 }
 
 export const searchCustomersQuery = {
@@ -902,7 +940,7 @@ export async function getCustomerHandler(
       `no customer ${input.customerId} is visible in this scope`,
     );
   }
-  return { rows: [{ ...row, createdAt: Number(row.createdAt) }], nextCursor: null };
+  return { rows: [{ ...row, createdAt: Number(row.createdAt), joined: [] }], nextCursor: null };
 }
 
 export const getCustomerQuery = {

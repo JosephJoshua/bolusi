@@ -1004,7 +1004,7 @@ describe('no cascade — platform ops never produce Conflict rows (01 §8.1)', (
     expect(prefs).toEqual([{ userId: member.userId, locale: 'id' }]);
   });
 
-  test('none of the four platform op types declares a conflict key (the T-14 denominator)', () => {
+  test('none of the five platform op types declares a conflict key (the T-14 denominator)', () => {
     // The absence, asserted directly and exhaustively — 01 §8.1: "Ops without a `conflict`
     // declaration never generate Conflict records." Behavioural coverage above proves it for the
     // one type a test can drive today; this covers the CLASS (T-12), including
@@ -1014,9 +1014,9 @@ describe('no cascade — platform ops never produce Conflict rows (01 §8.1)', (
       ([, d]) => (d as { conflict?: unknown }).conflict !== undefined,
     );
     expect(declared).toEqual([]);
-    // … and the denominator: four types were examined, not zero (an empty operations block would
+    // … and the denominator: five types were examined, not zero (an empty operations block would
     // also produce an empty `declared`).
-    expect(Object.keys(platformModule.operations)).toHaveLength(4);
+    expect(Object.keys(platformModule.operations)).toHaveLength(5);
   });
 });
 

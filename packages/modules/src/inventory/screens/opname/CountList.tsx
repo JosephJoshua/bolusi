@@ -20,9 +20,10 @@ import {
   Text,
   touch,
   type,
+  CoachedPressable,
 } from '@bolusi/ui';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import type { ScreenChrome } from '../../../screen-kit/screens/views.js';
 import { INVENTORY_PERMISSION } from '../../constants.js';
@@ -320,7 +321,8 @@ const CountRow = memo(function CountRow({
     );
   }
   return (
-    <Pressable
+    <CoachedPressable
+      filled={line.counted !== null}
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={`${line.name}, ${line.counted === null ? ti('inventory.opname.sheet.filter.uncounted') : String(line.counted)}`}
@@ -332,7 +334,7 @@ const CountRow = memo(function CountRow({
       ]}
     >
       {body}
-    </Pressable>
+    </CoachedPressable>
   );
 });
 

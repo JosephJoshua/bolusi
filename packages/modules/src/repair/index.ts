@@ -2,6 +2,7 @@
 export { repairModule, repairModuleManifest } from './manifest.js';
 export { placesAt, type StorePlaces } from './places.js';
 export {
+  jobsOf,
   placeMap,
   sectionsOf,
   shows,
@@ -103,3 +104,4 @@ export {
   type FollowUpKind,
   type FollowUpRow,
 } from './follow-ups.js';
+export { keptCustomerSql } from '../shared/same-customer.js';

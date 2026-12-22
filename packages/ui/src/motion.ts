@@ -320,3 +320,26 @@ export function useSheetEntrance(): SheetEntrance {
     [progress],
   );
 }
+
+/** Runs 0 to 1 and round again; still under reduced motion. */
+export function useLoop(duration: number): Animated.Value {
+  const still = useReducedMotion();
+  const loop = useRef(new Animated.Value(0)).current;
+  useEffect(() => {
+    if (still) {
+      loop.setValue(0);
+      return undefined;
+    }
+    const animation = Animated.loop(
+      Animated.timing(loop, {
+        toValue: 1,
+        duration,
+        easing: Easing.linear,
+        useNativeDriver: NATIVE_DRIVER,
+      }),
+    );
+    animation.start();
+    return () => animation.stop();
+  }, [loop, still, duration]);
+  return loop;
+}
