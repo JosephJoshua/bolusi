@@ -1000,7 +1000,11 @@ with BPJS and PPh 21 comes later and builds on these records.
   payout per person per month, and the ledger posts each step. Pay or kasbon handed
   over on a device that had not heard of a change elsewhere (the month paid there too,
   a new salary, BPJS or PPh 21 setting, kasbon given that passes the limit) is kept
-  and shown to an owner in Perlu dicek, not refused (2026-12-21).
+  and shown to an owner in Perlu dicek, not refused (2026-12-21). The same holds in every
+  module (Joseph, 2026-12-22): money through a payment method or drawer turned off meanwhile is kept and
+  shown there; goods sold, used or sent after they left the list, a sale at the category
+  the phone knew for its customer, and a payment on a bill voided meanwhile (it becomes
+  the supplier's credit) are kept. A right lost meanwhile is still refused (2026-12-14).
 - **In Kas:** a kasbon leaving the drawer, an installment paid back into it and
   a month's pay going out each show in Kas and its books (kasbon as money the
   staff owe; an installment held back from pay and a write-off move no cash).

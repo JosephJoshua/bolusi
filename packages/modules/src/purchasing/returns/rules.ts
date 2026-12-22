@@ -211,7 +211,8 @@ export const returnSettledRule: Rule = async (op, { db, holdsPermission }) => {
   }
 };
 
-export const supplierCreditedRule: Rule = async (op, { db }) => {
+export const supplierCreditedRule: Rule = async (op, ctx) => {
+  const { db } = ctx;
   const taken = await db
     .selectFrom('purchasingCredits')
     .select('id')
@@ -220,7 +221,7 @@ export const supplierCreditedRule: Rule = async (op, { db }) => {
   if (taken !== undefined) throw alreadyRecorded('creditId');
   const payload = payloadOf<SupplierCredited>(op);
   await requireSupplier(db, op, payload.supplierId);
-  if (payload.billId !== null) await requireBill(db, op, payload.billId, payload.supplierId);
+  if (payload.billId !== null) await requireBill(ctx, op, payload.billId, payload.supplierId);
   if (payload.returnId === null) return;
   const state = await requireReturn(db, op, payload.returnId);
   if (state.supplierId !== payload.supplierId) {

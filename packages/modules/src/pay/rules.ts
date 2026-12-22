@@ -42,7 +42,7 @@ import {
   payoutEntryMatches,
   requireDrawerUse,
   settledCountAfter,
-  usableAccount,
+  accountUsed,
 } from '../money/rules.js';
 import type { MoneyDatabase } from '../money/schema.js';
 import { advanceBalance } from './advances.js';
@@ -187,22 +187,22 @@ export async function requirePayAccount(
   }
   const moneyCtx = { ...ctx, db: ctx.db as unknown as Kysely<MoneyDatabase> };
   const accountId = paymentAccountIdOf(account);
+  const notUsable = refuse('accountNotUsable', {
+    code: 'VALIDATION_FAILED',
+    details: { field: 'account', issue: 'not a drawer or a bank account this store uses' },
+  });
+  // An account closed unheard is flagged once, on the ledger's side of this payment (money rules.ts).
   const found =
     account === CASH_ACCOUNT
       ? ({ kind: DRAWER_KIND } as const)
       : accountId === null
         ? null
-        : await usableAccount(moneyCtx.db, op.tenantId, op.storeId ?? '', accountId);
+        : await accountUsed({ ...moneyCtx, stands: () => undefined }, op, accountId, notUsable);
   if (found?.kind === DRAWER_KIND) {
     await requireDrawerUse(moneyCtx, op, account);
     return;
   }
-  if (found?.kind !== 'transfer') {
-    throw refuse('accountNotUsable', {
-      code: 'VALIDATION_FAILED',
-      details: { field: 'account', issue: 'not a drawer or a bank account this store uses' },
-    });
-  }
+  if (found?.kind !== 'transfer') throw notUsable;
   if (
     direction === 'in' &&
     !(await ctx.holdsPermission(op.userId, MONEY_PERMISSION.recordAccountMoney))

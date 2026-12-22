@@ -1,0 +1,686 @@
+// Pay and kasbon are cash handed over: recorded on a device that had not heard of what another one
+// changed (the month paid there too, new terms, kasbon given), they stand and an owner is told, never
+// refused. A device that had heard is refused as before, and so is a limit passed on its own. Real
+// Postgres, the production modules.
+import { type DB, type ForTenant, type TenantDb } from '@bolusi/db-server';
+import { createTestDatabase } from '@bolusi/db-server/testing';
+import { MONEY_PERMISSION } from '@bolusi/modules/money';
+import { standsKey } from '@bolusi/modules/pay';
+import { formatTicketNumber } from '@bolusi/modules/repair';
+import { ChainBuilder, makeWorld, type ChainWorld, type OpSpec } from '@bolusi/test-support';
+import { sql, type Kysely } from 'kysely';
+import { afterEach, beforeEach, expect, inject, test } from 'vitest';
+
+import { resolveDeps, SERVER_MODULES } from '../../../src/deps.js';
+import { serverCryptoPort } from '../../../src/oplog/crypto.js';
+import { processPushBatch } from '../../../src/oplog/pipeline.js';
+import type { OplogPipelineDeps } from '../../../src/oplog/types.js';
+import { buildConflictDetection } from '../../../src/sync/conflict-wiring.js';
+import { grantRole, provenIdentity, seedDevice, seedUser, seedWorld } from '../oplog/helpers.js';
+
+let db: Kysely<DB>;
+let closeDb: (() => Promise<void>) | undefined;
+
+function forTenantOn(handle: Kysely<DB>): ForTenant {
+  return <T>(tenantId: string, fn: (tdb: TenantDb) => Promise<T>) =>
+    handle.transaction().execute(async (trx) => {
+      await sql`SET LOCAL ROLE bolusi_app`.execute(trx);
+      await sql`SELECT set_config('app.tenant_id', ${tenantId}, true)`.execute(trx);
+      return fn(trx);
+    });
+}
+
+beforeEach(async () => {
+  const handle = await createTestDatabase(
+    {
+      maintenanceUri: inject('pgMaintenanceUri'),
+      baseUri: inject('pgBaseUri'),
+      owner: inject('pgOwner'),
+    },
+    expect.getState().testPath,
+  );
+  db = handle.db;
+  closeDb = handle.close;
+}, 120_000);
+
+afterEach(async () => {
+  await closeDb?.();
+  closeDb = undefined;
+});
+
+const T0 = 1_726_000_100_000;
+const MINUTE = 60_000;
+const MONTH = '2024-09';
+const id = (n: number): string =>
+  `01920000-0000-7000-8000-0000000e${n.toString(16).padStart(4, '0')}`;
+const STAFF = id(0x1ff);
+
+/**
+ * A counter PC and an owner's phone of one store, both last synced at T0. Each push arrives at the
+ * minute it names; neither pulls again unless the test says so.
+ */
+async function store(seed: number) {
+  const pc = makeWorld(seed, serverCryptoPort);
+  const pcChain = new ChainBuilder(pc, serverCryptoPort, T0 - MINUTE);
+  await seedWorld(db, pc, { lastSeq: 1, lastHash: pcChain.genesis().hash, grants: 'none' });
+  await grantRole(db, {
+    tenantId: pc.tenantId,
+    userId: pc.userId,
+    roleId: id(1),
+    roleName: 'store_owner',
+    permissionIds: SERVER_MODULES.flatMap((module) => Object.keys(module.permissions ?? {})),
+  });
+  const ownerId = id(0x1fd);
+  await seedUser(db, pc.tenantId, ownerId);
+  await grantRole(db, {
+    tenantId: pc.tenantId,
+    userId: ownerId,
+    roleId: id(1),
+    roleName: 'store_owner',
+    permissionIds: [],
+  });
+  const phone: ChainWorld = {
+    ...makeWorld(seed + 100, serverCryptoPort),
+    tenantId: pc.tenantId,
+    storeId: pc.storeId,
+    userId: ownerId,
+  };
+  const phoneChain = new ChainBuilder(phone, serverCryptoPort, T0 - MINUTE);
+  await seedDevice(db, phone, { lastSeq: 1, lastHash: phoneChain.genesis().hash });
+  const system: ChainWorld = {
+    ...makeWorld(seed + 500, serverCryptoPort),
+    tenantId: pc.tenantId,
+    storeId: pc.storeId,
+    userId: id(0x1fc),
+  };
+  await seedUser(db, pc.tenantId, system.userId);
+  await db.updateTable('users').set({ isSystem: true }).where('id', '=', system.userId).execute();
+  await seedDevice(db, system, { deviceKind: 'system' });
+  await db
+    .insertInto('systemDeviceChainState')
+    .values({ tenantId: pc.tenantId, deviceId: system.deviceId })
+    .execute();
+  await seedUser(db, pc.tenantId, STAFF);
+  await grantRole(db, {
+    tenantId: pc.tenantId,
+    userId: STAFF,
+    roleId: id(0x1fe),
+    roleName: 'technician',
+    permissionIds: ['pay.own'],
+  });
+  // As a real pull leaves it: the cursor on the newest op the server held then.
+  const heardUntil = async (world: ChainWorld, at: number) => {
+    const { seq } = await db
+      .selectFrom('operations')
+      .select((eb) => eb.fn.coalesce(eb.fn.max('serverSeq'), eb.lit(0)).as('seq'))
+      .where('receivedAt', '<=', String(at))
+      .executeTakeFirstOrThrow();
+    await db
+      .updateTable('devices')
+      .set({ lastSyncAt: BigInt(at), lastPullCursor: BigInt(seq) })
+      .where('id', '=', world.deviceId)
+      .execute();
+  };
+  await heardUntil(pc, T0);
+  await heardUntil(phone, T0);
+
+  const push = async (
+    world: ChainWorld,
+    chain: ChainBuilder,
+    minute: number,
+    specs: readonly OpSpec[],
+  ) => {
+    const now = T0 + minute * MINUTE;
+    const base = resolveDeps({ forTenant: forTenantOn(db), now: () => now });
+    const deps: OplogPipelineDeps = {
+      forTenant: base.forTenant,
+      crypto: base.serverCrypto,
+      now: base.now,
+      newId: base.newOpLogId,
+      registry: base.opRegistry,
+      projections: base.projections,
+      detectConflicts: buildConflictDetection({
+        modules: SERVER_MODULES,
+        keyStore: {
+          getSystemSigner: () => (hash) => serverCryptoPort.sign(hash, system.secretKey),
+        },
+        crypto: serverCryptoPort,
+        now: base.now,
+        newId: base.newOpLogId,
+      }),
+    };
+    const ops = specs.map((spec) => chain.append({ timestamp: now - 1_000, ...spec }));
+    const { results } = await processPushBatch(deps, await provenIdentity(db, world), ops);
+    return results.map((result) =>
+      result.status === 'rejected' ? (result.reason ?? result.code) : result.status,
+    );
+  };
+  return {
+    pc,
+    phone,
+    pushPc: (minute: number, specs: readonly OpSpec[]) => push(pc, pcChain, minute, specs),
+    pushPhone: (minute: number, specs: readonly OpSpec[]) => push(phone, phoneChain, minute, specs),
+    /** The PC pulls everything there is at `minute`. */
+    pcHears: (minute: number) => heardUntil(pc, T0 + minute * MINUTE),
+  };
+}
+
+const terms = (salary: number): OpSpec => ({
+  type: 'pay.terms_set',
+  entityType: 'pay_employee',
+  entityId: STAFF,
+  payload: { salary, commissionPercent: null },
+});
+
+/** A month's pay in cash and its side of Kas, as Bayar gaji records it. */
+function paid(n: number, salary: number, over: Record<string, unknown> = {}): OpSpec[] {
+  const payload = {
+    userId: STAFF,
+    month: MONTH,
+    salary,
+    commission: 0,
+    bpjs: 0,
+    bpjsStore: 0,
+    pph21: 0,
+    taxGross: 0,
+    taxPension: 0,
+    taxMethod: 'ter',
+    deduction: 0,
+    repaymentId: null,
+    paid: salary,
+    account: 'cash',
+    note: null,
+    ...over,
+  };
+  return [
+    {
+      type: 'pay.salary_paid',
+      entityType: 'pay_payout',
+      entityId: id(n),
+      schemaVersion: 4,
+      payload,
+    },
+    {
+      type: 'money.salary_paid',
+      entityType: 'money_entry',
+      entityId: id(n),
+      payload: { amount: payload.paid, account: 'cash' },
+    },
+  ];
+}
+
+const kasbon = (n: number, amount: number, account = 'cash'): OpSpec[] => [
+  {
+    type: 'money.kasbon_granted',
+    entityType: 'money_entry',
+    entityId: id(n),
+    schemaVersion: 2,
+    payload: { amount, account },
+  },
+  {
+    type: 'pay.advance_granted',
+    entityType: 'pay_advance',
+    entityId: id(n),
+    schemaVersion: 2,
+    payload: { userId: STAFF, amount, account, reason: 'Sewa', installment: 100_000 },
+  },
+];
+
+const ACCEPTED = ['accepted', 'accepted'];
+
+async function flags(): Promise<{ key: string; entityId: string }[]> {
+  const rows = await db
+    .selectFrom('conflicts')
+    .select(['conflictKey', 'entityId', 'severity'])
+    .orderBy('detectedAt')
+    .execute();
+  expect(rows.every((row) => row.severity === 'significant')).toBe(true);
+  return rows.map((row) => ({ key: row.conflictKey, entityId: row.entityId }));
+}
+
+async function standing(table: 'payPayouts' | 'payAdvances'): Promise<string[]> {
+  const rows = await db.selectFrom(table).select('id').where('voidedAt', 'is', null).execute();
+  return rows.map((row) => row.id).sort();
+}
+
+test('a month another device had paid, unheard: both stand and the late one is flagged', async () => {
+  const s = await store(7501);
+  expect(await s.pushPc(1, [terms(2_000_000)])).toEqual(['accepted']);
+  expect(await s.pushPhone(10, paid(0x20, 2_000_000))).toEqual(ACCEPTED);
+  expect(await s.pushPc(30, paid(0x21, 2_000_000))).toEqual(ACCEPTED);
+  expect(await standing('payPayouts')).toEqual([id(0x20), id(0x21)]);
+  expect(await flags()).toEqual([{ key: standsKey('monthPaid'), entityId: id(0x21) }]);
+});
+
+test('a month already paid is refused on a device that had heard of it', async () => {
+  const s = await store(7502);
+  await s.pushPc(1, [terms(2_000_000)]);
+  await s.pushPhone(10, paid(0x20, 2_000_000));
+  await s.pcHears(20);
+  expect((await s.pushPc(30, paid(0x21, 2_000_000)))[0]).toBe('pay.refusal.monthPaid');
+  expect(await standing('payPayouts')).toEqual([id(0x20)]);
+  expect(await flags()).toEqual([]);
+});
+
+test('a second payout from the same device is refused, however long it was offline', async () => {
+  const s = await store(7503);
+  await s.pushPc(1, [terms(2_000_000)]);
+  await s.pushPc(10, paid(0x20, 2_000_000));
+  // Something else of the store it had not heard of is no excuse.
+  await s.pushPhone(12, kasbon(0x30, 100_000));
+  expect((await s.pushPc(30, paid(0x21, 2_000_000)))[0]).toBe('pay.refusal.monthPaid');
+  expect(await flags()).toEqual([]);
+});
+
+test.each([
+  ['cut', 1_500_000, 'salaryAboveTerms'],
+  ['raised', 2_500_000, 'salaryBelowTermsNote'],
+] as const)('a salary %s elsewhere before it was paid stands as paid', async (_, now, why) => {
+  const s = await store(now === 1_500_000 ? 7504 : 7505);
+  await s.pushPc(1, [terms(2_000_000)]);
+  // The PC has its own terms op; the owner's change reaches the server while it is offline.
+  await s.pushPhone(10, [terms(now)]);
+  expect(await s.pushPc(30, paid(0x21, 2_000_000))).toEqual(ACCEPTED);
+  expect(await flags()).toEqual([{ key: standsKey(why), entityId: id(0x21) }]);
+  // Once heard, the same pay is refused.
+  await s.pcHears(40);
+  const august = paid(0x22, 2_000_000, { month: '2024-08' });
+  expect((await s.pushPc(50, august))[0]).toBe(`pay.refusal.${why}`);
+});
+
+test('a salary nobody ever set is refused, whatever the device had not heard', async () => {
+  const s = await store(7507);
+  await s.pushPc(1, [terms(2_000_000)]);
+  await s.pushPhone(10, [terms(1_500_000)]);
+  expect((await s.pushPc(30, paid(0x21, 3_000_000)))[0]).toBe('pay.refusal.salaryAboveTerms');
+  expect(await standing('payPayouts')).toEqual([]);
+  expect(await flags()).toEqual([]);
+});
+
+test('kasbon that passes a Manajer’s limit only with one given elsewhere stands; alone it is refused', async () => {
+  const s = await store(7506);
+  const roleId = id(2);
+  await db.deleteFrom('userRoles').where('userId', '=', s.pc.userId).execute();
+  await grantRole(db, {
+    tenantId: s.pc.tenantId,
+    userId: s.pc.userId,
+    roleId,
+    roleName: 'manager',
+    permissionIds: ['pay.advances', 'pay.own', MONEY_PERMISSION.read, MONEY_PERMISSION.moveCash],
+  });
+  await db.updateTable('roles').set({ limited: true }).where('id', '=', roleId).execute();
+  await db
+    .insertInto('roleLimits')
+    .values({
+      tenantId: s.pc.tenantId,
+      roleId,
+      storeId: s.pc.storeId,
+      kind: 'advance',
+      amount: 1_000_000n,
+      updatedBy: s.pc.userId,
+      updatedAt: 1n,
+    })
+    .execute();
+  await s.pushPhone(10, kasbon(0x30, 600_000));
+  expect(await s.pushPc(30, kasbon(0x31, 600_000))).toEqual(ACCEPTED);
+  expect(await flags()).toEqual([{ key: standsKey('overLimit'), entityId: id(0x31) }]);
+  // Its own kasbon already takes the person past the limit, whatever the phone gave.
+  expect(await s.pushPc(40, kasbon(0x32, 600_000))).toContain('pay.refusal.overLimit');
+  expect(await standing('payAdvances')).toEqual([id(0x30), id(0x31)]);
+  expect(await flags()).toHaveLength(1);
+});
+
+const BANK = id(0x70);
+const bank = (active: boolean): OpSpec => ({
+  type: 'money.account_saved',
+  entityType: 'money_account',
+  entityId: BANK,
+  payload: { kind: 'transfer', name: 'BRI toko', active },
+});
+const deposited = (n: number): OpSpec => ({
+  type: 'money.cash_moved',
+  entityType: 'money_entry',
+  entityId: id(n),
+  schemaVersion: 3,
+  payload: {
+    kind: 'deposit',
+    amount: 500_000,
+    reason: 'Setor',
+    account: `account:${BANK}`,
+    category: null,
+    receipt: null,
+  },
+});
+
+test('money through an account another device closed, unheard, stands with one flag each', async () => {
+  const s = await store(7511);
+  expect(await s.pushPc(1, [bank(true)])).toEqual(['accepted']);
+  expect(await s.pushPhone(10, [bank(false)])).toEqual(['accepted']);
+  expect(
+    await s.pushPc(30, [deposited(0x30), ...kasbon(0x31, 100_000, `account:${BANK}`)]),
+  ).toEqual(['accepted', 'accepted', 'accepted']);
+  expect(await standing('payAdvances')).toEqual([id(0x31)]);
+  const key = 'money.refusal.accountNotUsable';
+  const flagged = await flags();
+  expect(flagged).toHaveLength(2);
+  expect(flagged).toEqual(
+    expect.arrayContaining([
+      { key, entityId: id(0x30) },
+      { key, entityId: id(0x31) },
+    ]),
+  );
+});
+
+test('a month paid through an account closed unheard stands, flagged on the money', async () => {
+  const s = await store(7514);
+  await s.pushPc(1, [terms(2_000_000), bank(true)]);
+  await s.pushPhone(10, [bank(false)]);
+  const account = `account:${BANK}`;
+  const [pay, money] = paid(0x32, 2_000_000, { account });
+  expect(
+    await s.pushPc(30, [pay!, { ...money!, payload: { amount: 2_000_000, account } }]),
+  ).toEqual(ACCEPTED);
+  expect(await flags()).toEqual([{ key: 'money.refusal.accountNotUsable', entityId: id(0x32) }]);
+});
+
+test('cash is not moved into a drawer closed meanwhile', async () => {
+  const s = await store(7515);
+  const drawer = (active: boolean): OpSpec => ({
+    ...bank(active),
+    payload: { kind: 'drawer', name: 'Laci 2', active, roleIds: [], cashOutLimit: null },
+  });
+  allAccepted(await s.pushPc(1, [drawer(true)]));
+  allAccepted(await s.pushPhone(10, [drawer(false)]));
+  const into = deposited(0x33);
+  expect(await s.pushPc(30, [{ ...into, payload: { ...into.payload, kind: 'transfer' } }])).toEqual(
+    ['money.refusal.accountNotUsable'],
+  );
+});
+
+test('money through a closed account is refused on a device that had heard', async () => {
+  const s = await store(7512);
+  await s.pushPc(1, [bank(true)]);
+  await s.pushPhone(10, [bank(false)]);
+  await s.pcHears(20);
+  expect(await s.pushPc(30, [deposited(0x30)])).toEqual(['money.refusal.accountNotUsable']);
+  expect(await flags()).toEqual([]);
+});
+
+test('work recorded after its author lost the right is refused, whatever the device had not heard', async () => {
+  const s = await store(7513);
+  await s.pushPc(1, [terms(2_000_000), bank(true)]);
+  await s.pushPhone(10, [bank(false), ...paid(0x20, 2_000_000)]);
+  // Another role now: neither pay nor the bank is theirs, and the PC has not heard of any of it.
+  await db.deleteFrom('userRoles').where('userId', '=', s.pc.userId).execute();
+  await grantRole(db, {
+    tenantId: s.pc.tenantId,
+    userId: s.pc.userId,
+    roleId: id(0x1fb),
+    roleName: 'technician',
+    permissionIds: ['pay.own'],
+  });
+  const results = await s.pushPc(30, [
+    ...paid(0x21, 2_000_000),
+    deposited(0x30),
+    ...kasbon(0x31, 100_000, `account:${BANK}`),
+  ]);
+  expect(results).toHaveLength(5);
+  expect(results.filter((result) => result === 'accepted' || result === 'duplicate')).toEqual([]);
+  expect(await standing('payPayouts')).toEqual([id(0x20)]);
+  expect(await standing('payAdvances')).toEqual([]);
+  expect(await flags()).toEqual([]);
+});
+
+const CASE = id(0x80);
+const BUYER = id(0x81);
+const RESELLER = id(0x82);
+const GROSIR = id(0x83);
+const item = { name: 'Softcase', nameAuto: false, code: null, barcode: null, categoryId: null };
+const itemOp = (archived?: boolean): OpSpec => ({
+  type: archived === undefined ? 'inventory.item_added' : 'inventory.item_edited',
+  entityType: 'inventory_item',
+  entityId: CASE,
+  storeId: null,
+  payload: {
+    ...item,
+    values: {},
+    tags: [],
+    fits: [],
+    ...(archived === undefined ? {} : { archived }),
+  },
+});
+const categorySet = (categoryId: string | null): OpSpec => ({
+  type: 'sales.customer_category_set',
+  entityType: 'sales_customer',
+  entityId: BUYER,
+  payload: { categoryId },
+});
+
+/** A case at Rp 50.000 (Reseller 40.000, Grosir 30.000), and a customer at Reseller. */
+const shelf = (world: ChainWorld): OpSpec[] => [
+  itemOp(),
+  {
+    type: 'inventory.stock_counted',
+    entityType: 'inventory_movement',
+    entityId: id(0x84),
+    payload: { itemId: CASE, counted: 5, expected: 0, note: null },
+  },
+  {
+    type: 'sales.price_categories_set',
+    entityType: 'sales_price_categories',
+    entityId: world.tenantId,
+    storeId: null,
+    schemaVersion: 2,
+    payload: {
+      basis: null,
+      umum: { name: 'Umum', bonLimit: 0 },
+      others: [
+        { id: RESELLER, name: 'Reseller', bonLimit: 0 },
+        { id: GROSIR, name: 'Grosir', bonLimit: 0 },
+      ],
+    },
+  },
+  {
+    type: 'sales.prices_set',
+    entityType: 'sales_prices',
+    entityId: CASE,
+    storeId: null,
+    payload: {
+      prices: [
+        { categoryId: world.tenantId, price: 50_000 },
+        { categoryId: RESELLER, price: 40_000 },
+        { categoryId: GROSIR, price: 30_000 },
+      ],
+    },
+  },
+  {
+    type: 'repair.customer_registered',
+    entityType: 'repair_customer',
+    entityId: BUYER,
+    payload: { name: 'Konter Maju', phone: '081234567890' },
+  },
+  categorySet(RESELLER),
+];
+
+/** One case sold for cash, whole as the app sends it. */
+function sold(
+  world: ChainWorld,
+  customerId: string | null,
+  categoryId: string,
+  price: number,
+  n = 0x90,
+): OpSpec[] {
+  const label = `J-${formatTicketNumber(world.deviceId, n - 0x8f)}`;
+  const document = { kind: 'sales.sale', id: id(n), label };
+  const sale = (type: string, payload: Record<string, unknown>): OpSpec => ({
+    type,
+    entityType: 'sales_sale',
+    entityId: id(n),
+    payload,
+  });
+  const money = (type: string, at: number, payload: Record<string, unknown>): OpSpec => ({
+    type,
+    entityType: 'money_entry',
+    entityId: id(at),
+    payload: { document, amount: price, ...payload },
+  });
+  return [
+    sale('sales.sale_recorded', {
+      saleNumber: label,
+      customerId,
+      categoryId,
+      lines: [{ itemId: CASE, name: 'Softcase', qty: 1, unitPrice: price }],
+      total: price,
+    }),
+    {
+      type: 'inventory.item_sold',
+      entityType: 'inventory_movement',
+      entityId: id(n + 0x100),
+      payload: { itemId: CASE, qty: 1, sink: { kind: 'sale', id: id(n), label } },
+    },
+    money('money.charge_recorded', n + 0x200, { account: 'sales_revenue' }),
+    money('money.payment_received', n + 0x300, {
+      account: 'cash',
+      reference: null,
+      tendered: price,
+    }),
+    sale('sales.sale_settled', {}),
+  ];
+}
+const allAccepted = (results: readonly string[]) =>
+  expect(results.filter((result) => result !== 'accepted')).toEqual([]);
+
+test('an item another device took off the list still sells on a phone that had not heard', async () => {
+  const s = await store(7521);
+  allAccepted(await s.pushPc(1, shelf(s.pc)));
+  await s.pcHears(2);
+  allAccepted(await s.pushPhone(10, [itemOp(true)]));
+  allAccepted(await s.pushPc(30, sold(s.pc, null, s.pc.tenantId, 50_000)));
+  // Nothing for an owner to put right: the goods and the money are both recorded.
+  expect(await flags()).toEqual([]);
+});
+
+test('an item off the list does not sell once the phone had heard', async () => {
+  const s = await store(7522);
+  allAccepted(await s.pushPc(1, shelf(s.pc)));
+  await s.pcHears(2);
+  allAccepted(await s.pushPhone(10, [itemOp(true)]));
+  await s.pcHears(20);
+  expect((await s.pushPc(30, sold(s.pc, null, s.pc.tenantId, 50_000)))[0]).toBe(
+    'sales.refusal.itemArchived',
+  );
+});
+
+test('a customer moved to another category still buys at the one the phone knew, never at a third', async () => {
+  const s = await store(7523);
+  allAccepted(await s.pushPc(1, shelf(s.pc)));
+  await s.pcHears(2);
+  allAccepted(await s.pushPhone(10, [categorySet(null)]));
+  const results = await s.pushPc(30, [
+    ...sold(s.pc, BUYER, GROSIR, 30_000),
+    ...sold(s.pc, BUYER, RESELLER, 40_000, 0x91),
+  ]);
+  expect(results[0]).toBe('sales.refusal.wrongCategory');
+  allAccepted(results.slice(5));
+});
+
+test('the old category is refused once the phone had heard of the new one', async () => {
+  const s = await store(7524);
+  allAccepted(await s.pushPc(1, shelf(s.pc)));
+  await s.pcHears(2);
+  allAccepted(await s.pushPhone(10, [categorySet(null)]));
+  await s.pcHears(20);
+  expect((await s.pushPc(30, sold(s.pc, BUYER, RESELLER, 40_000)))[0]).toBe(
+    'sales.refusal.wrongCategory',
+  );
+});
+
+const SUPPLIER = id(0xa0);
+const BILL = id(0xa1);
+const billed = (world: ChainWorld): OpSpec[] => [
+  {
+    type: 'purchasing.supplier_added',
+    entityType: 'purchasing_supplier',
+    entityId: SUPPLIER,
+    storeId: null,
+    payload: { name: 'Sumber Jaya', phone: null, note: null },
+  },
+  {
+    type: 'purchasing.opening_bill_recorded',
+    entityType: 'purchasing_bill',
+    entityId: BILL,
+    payload: {
+      billNumber: `TG-${formatTicketNumber(world.deviceId, 1)}`,
+      supplierId: SUPPLIER,
+      supplierRef: 'INV-1',
+      billedOn: T0 - 86_400_000,
+      dueOn: null,
+      amount: 300_000,
+      note: null,
+    },
+  },
+];
+const billVoided: OpSpec = {
+  type: 'purchasing.bill_voided',
+  entityType: 'purchasing_bill',
+  entityId: BILL,
+  payload: { reason: 'Nota dobel' },
+};
+const billPaid: OpSpec[] = [
+  {
+    type: 'money.supplier_paid',
+    entityType: 'money_entry',
+    entityId: id(0xa2),
+    schemaVersion: 2,
+    payload: { amount: 300_000, account: 'cash' },
+  },
+  {
+    type: 'purchasing.supplier_paid',
+    entityType: 'purchasing_payment',
+    entityId: id(0xa2),
+    schemaVersion: 2,
+    payload: {
+      supplierId: SUPPLIER,
+      billId: BILL,
+      amount: 300_000,
+      source: 'cash',
+      reference: null,
+      note: null,
+    },
+  },
+];
+
+test('a supplier paid on a bill voided unheard keeps the payment', async () => {
+  const s = await store(7525);
+  allAccepted(await s.pushPc(1, billed(s.pc)));
+  await s.pcHears(2);
+  allAccepted(await s.pushPhone(10, [billVoided]));
+  expect(await s.pushPc(30, billPaid)).toEqual(ACCEPTED);
+});
+
+test('a supplier is not paid on a bill the phone knew was void', async () => {
+  const s = await store(7526);
+  allAccepted(await s.pushPc(1, billed(s.pc)));
+  await s.pcHears(2);
+  allAccepted(await s.pushPhone(10, [billVoided]));
+  await s.pcHears(20);
+  expect(await s.pushPc(30, billPaid)).toContain('purchasing.refusal.billVoid');
+});
+
+test('a price changed unheard still sells at the old one, however long before the change was made', async () => {
+  const s = await store(7527);
+  allAccepted(await s.pushPc(1, shelf(s.pc)));
+  await s.pcHears(2);
+  const raised = shelf(s.pc)[3]!;
+  // Made at minute 5 on a phone that was offline itself until minute 10.
+  allAccepted(
+    await s.pushPhone(10, [
+      {
+        ...raised,
+        timestamp: T0 + 5 * MINUTE,
+        payload: { prices: [{ categoryId: s.pc.tenantId, price: 60_000 }] },
+      },
+    ]),
+  );
+  allAccepted(await s.pushPc(30, sold(s.pc, null, s.pc.tenantId, 50_000)));
+});

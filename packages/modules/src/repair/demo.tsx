@@ -54,6 +54,8 @@ import {
   MONEY_PERMISSION,
 } from '../money/constants.js';
 import {
+  DEMO_CLOSED_ACCOUNT_ENTRY_ID,
+  DEMO_CLOSED_ACCOUNT_ID,
   DEMO_COST_ENTRY_ID,
   DEMO_COST_NOTA_ID,
   demoCountConflicts,
@@ -365,6 +367,14 @@ const DEMO_ACCOUNTS = [
     name: 'Transfer BRI',
     active: true,
     central: true,
+    storeIds: [],
+  },
+  {
+    id: DEMO_CLOSED_ACCOUNT_ID,
+    kind: 'transfer',
+    name: 'Transfer BNI',
+    active: false,
+    central: false,
     storeIds: [],
   },
 ] as const;
@@ -2717,6 +2727,13 @@ export function demoRepairRuntime(
         entryId: DEMO_PAID_AFTER_CANCEL_ID,
         detectedAt: now - 16 * 60 * 60 * 1000,
         conflictKey: MONEY_CONFLICT_KEY.paidAfterCancel,
+        authors: [DEMO_REPAIR_ROLES.counter.userId],
+      },
+      // A transfer taken on a phone that had not heard the account was turned off.
+      {
+        entryId: DEMO_CLOSED_ACCOUNT_ENTRY_ID,
+        detectedAt: now - 40 * 60 * 60 * 1000,
+        conflictKey: MONEY_CONFLICT_KEY.accountClosed,
         authors: [DEMO_REPAIR_ROLES.counter.userId],
       },
       // Today's fuel was recorded above what its nota says.

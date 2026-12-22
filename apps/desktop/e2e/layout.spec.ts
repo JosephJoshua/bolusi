@@ -898,6 +898,10 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('repair.desk.attention.flagged')).toContainText('bayar ulang');
     await check(`perlu-dicek-pay-offline-open-${size}`);
     await page.getByTestId('repair.desk.attention.flagged.close').click();
+    // Money recorded offline through an account turned off meanwhile.
+    await page.getByRole('tab', { name: /Metode atau laci nonaktif/ }).click();
+    await page.getByTestId('repair.desk.attention.accountCloseds').waitFor();
+    await check(`perlu-dicek-account-closed-${size}`);
     // A month of a monthly cost waits: "Catat" opens Kas's store-cost form filled in.
     await page.getByRole('tab', { name: /Biaya rutin belum dicatat/ }).click();
     await page.getByTestId('repair.desk.attention.recurringCosts').waitFor();

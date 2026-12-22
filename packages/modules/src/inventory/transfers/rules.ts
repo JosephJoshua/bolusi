@@ -18,7 +18,7 @@ import {
   type SettlementOutcome,
 } from '../constants.js';
 import { INVENTORY_REFUSALS } from '../refusals.js';
-import { requireReversed, requireVoidReason } from '../rules.js';
+import { requireReversed, requireVoidReason, takenOffList } from '../rules.js';
 import type { InventoryDatabase } from '../schema.js';
 import { loadTransferState, settlementFits, transferActions, type TransferState } from './state.js';
 import type { OpRule } from '@bolusi/core';
@@ -66,13 +66,13 @@ function requireOtherStore(state: TransferState, field: string, storeId: string)
   }
 }
 
-/** Each part is this business's and was not archived before the op (by phone time). */
+/** Each part is this business's and had not left the list as the op's device knew (`takenOffList`). */
 export async function requireParts(
-  db: Parameters<Rule>[1]['db'],
+  ctx: Pick<Parameters<Rule>[1], 'db' | 'unheard'>,
   op: SignedOperation,
   itemIds: readonly string[],
 ): Promise<void> {
-  const parts = await db
+  const parts = await ctx.db
     .selectFrom('inventoryItems')
     .select(['id', 'archived', 'updatedAt'])
     .where('tenantId', '=', op.tenantId)
@@ -87,14 +87,14 @@ export async function requireParts(
         details: { entityType: INVENTORY_ITEM_ENTITY, entityId: itemId },
       });
     }
-    // As a take: one sent before the part was archived (by phone time) still stands.
-    if (Number(part.archived) === 1 && Number(part.updatedAt) <= op.timestamp) {
+    if (await takenOffList(ctx, op, part)) {
       throw refuse('itemArchived', { details: { entityId: itemId } });
     }
   }
 }
 
-export const transferSentRule: Rule = async (op, { db }) => {
+export const transferSentRule: Rule = async (op, ctx) => {
+  const { db } = ctx;
   const taken = await db
     .selectFrom('inventoryTransfers')
     .select('id')
@@ -114,7 +114,7 @@ export const transferSentRule: Rule = async (op, { db }) => {
     });
   }
   await requireParts(
-    db,
+    ctx,
     op,
     payload.lines.map((line) => line.itemId),
   );

@@ -1330,6 +1330,11 @@
       "title": "Selisih kas berkurang tanpa diselesaikan",
       "note": "Selisih hitungan sebelumnya belum diselesaikan. Periksa uang di laci."
     },
+    "accountClosed": {
+      "title": "Metode atau laci nonaktif",
+      "into": "Cek apakah uangnya benar masuk ke {account}.",
+      "outOf": "Cek apakah uangnya benar keluar dari {account}."
+    },
     "notaMismatch": {
       "title": "Biaya tidak sesuai nota",
       "total": "Total nota {amount}, selisih {gap}",

@@ -4,7 +4,7 @@
 //
 // Stock is allowed to go below zero (owner decision, 2026-10-28): two phones taking the last part
 // offline must not block a repair. The owner sees it flagged instead.
-import { DomainError, entityUnit, type OpRule, type OperationUnit } from '@bolusi/core';
+import { DomainError, entityUnit, isUnheard, type OpRule, type OperationUnit } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import {
@@ -484,14 +484,30 @@ async function checkUse(
   return payload;
 }
 
+/**
+ * Whether an item had left the list when the op was made, and its device knew. One sold, used or
+ * sent before that (by phone time), or by a device that had not heard, left the shelf all the same:
+ * refusing it would only leave the stock wrong and lose the money taken for it.
+ */
+export async function takenOffList(
+  ctx: Pick<Parameters<Rule>[1], 'unheard'>,
+  op: SignedOperation,
+  item: {
+    readonly id: string;
+    readonly archived: number | boolean;
+    readonly updatedAt: number | string | bigint;
+  },
+): Promise<boolean> {
+  if (Number(item.archived) !== 1 || Number(item.updatedAt) > op.timestamp) return false;
+  return !(await isUnheard(ctx, [item.id]));
+}
+
 export function itemTakenRule(targets: PartUseTargets): Rule {
   return async (op, ctx) => {
     await requireFreshMovement(ctx.db, op);
     const payload = payloadOf<UsePayload>(op);
     const part = await requireStocked(ctx.db, op, payload.itemId);
-    // A take the phone recorded before the part was archived (by phone time) still counts: the
-    // part left the shelf, so refusing it would only leave the stock wrong.
-    if (Number(part.archived) === 1 && Number(part.updatedAt) <= op.timestamp) {
+    if (await takenOffList(ctx, op, { ...part, id: payload.itemId })) {
       throw refuse('itemArchived', { details: { entityId: payload.itemId } });
     }
     await checkUse(targets, op, ctx, 'take');
