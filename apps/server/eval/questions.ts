@@ -275,6 +275,16 @@ export const QUESTIONS: readonly Question[] = [
       ),
   },
   {
+    id: 'lanjut-toko',
+    ask: ['brp servisan masuk di Sorong Kota bulan lalu', 'kalo Manokwari?', 'samsung aja'],
+    check: (r, w) =>
+      says(
+        r,
+        received(w, '2026-11-01', '2026-11-30', 2).filter((t) => t.deviceBrand === 'Samsung')
+          .length,
+      ),
+  },
+  {
     id: 'lanjut-kenapa',
     ask: ['uang masuk Sentani 7 hari terakhir', 'kok sedikit ya? cek kenapa'],
     check: (r) => says(r, /servisan|penjualan/),

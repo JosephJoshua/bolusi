@@ -199,6 +199,22 @@ function historyMessages(history: readonly AskTurn[], names: NameBook): AiMessag
   });
 }
 
+/**
+ * What the last answer was about, said again right beside a follow-up: "iphone doang" is about the
+ * store of the question before it, not the one asked first.
+ */
+function lastLookedUp(history: readonly AskTurn[]): AiMessage['parts'] {
+  const calls = history.at(-1)?.trace?.rounds.at(-1);
+  if (calls === undefined || calls.length === 0) return [];
+  const said = calls.map(({ name, args }) => `${name}(${JSON.stringify(args)})`).join('\n');
+  return [
+    {
+      kind: 'text',
+      text: `(The answer just before this looked up:\n${said}\nIf this is a follow-up, keep that store, those days and that figure, except what is said now.)`,
+    },
+  ];
+}
+
 /** One round: what the model asked for, and what came back. */
 function roundMessages(
   calls: readonly AiToolCall[],
@@ -301,7 +317,7 @@ export async function answerQuestion(
   const system = systemPrompt(person, hooks.now());
   const messages: AiMessage[] = [
     ...historyMessages(history, names),
-    { role: 'user', parts: [{ kind: 'text', text: question }] },
+    { role: 'user', parts: [...lastLookedUp(history), { kind: 'text', text: question }] },
   ];
   const given = [question, ...history.map((turn) => turn.answer ?? '')];
   const sources: AskSource[] = [];

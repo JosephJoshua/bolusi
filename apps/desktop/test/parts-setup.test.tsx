@@ -222,8 +222,7 @@ describe('many items at once on the PC', () => {
     await screen.findByTestId('inventory.desk.bulk.grid');
     paste('Lem B7000 50 ml');
     expect(byTestId('inventory.desk.bulk').getAttribute('data-unsaved')).toBe('true');
-    // Its name ends with the bookings still to come today, when there are any.
-    fireEvent.click(screen.getByRole('button', { name: /^Servisan(,|$)/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Servisan/ }));
     expect(await screen.findByTestId('inventory.desk.bulk.leave')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Tetap di sini' }));
     expect(byTestId('inventory.desk.bulk.grid.cell.0.name').textContent).toBe('Lem B7000 50 ml');
