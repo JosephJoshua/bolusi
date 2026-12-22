@@ -3,12 +3,14 @@
 # customer status page (/c/...), the realtime socket and the back office (/app/) on every name.
 {
 	# A request Caddy could not pass on is logged with its headers; Caddy leaves out Authorization
-	# and cookies by itself, and this one is a person's session.
+	# and cookies by itself, and this one is a person's session. A WhatsApp number's address ends in
+	# its secret.
 	log {
 		format filter {
 			wrap json
 			fields {
 				request>headers>X-Person-Session delete
+				request>uri regexp "^(/whatsapp/[^/]+/[^/]+)/.*" "$1/:secret"
 			}
 		}
 	}

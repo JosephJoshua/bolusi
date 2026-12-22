@@ -2415,12 +2415,24 @@ export interface WhatsappConnections {
   connectedAt: Int8;
   connectedBy: string;
   disconnectedAt: Int8 | null;
+  healthAt: Int8 | null;
   healthy: boolean;
   id: string;
   phoneNumber: string;
   storeId: string | null;
   tenantId: string;
   userId: string | null;
+  webhookSecretSealed: string | null;
+}
+
+export interface WhatsappContacts {
+  connectionId: string;
+  customer: string;
+  ownAt: Int8 | null;
+  ownName: string | null;
+  savedAt: Int8 | null;
+  savedName: string | null;
+  tenantId: string;
 }
 
 export interface WhatsappLimitAlerts {
@@ -2430,6 +2442,24 @@ export interface WhatsappLimitAlerts {
   sentAt: Int8;
   storeId: string;
   tenantId: string;
+}
+
+export interface WhatsappMessages {
+  aboutMessageId: string | null;
+  connectionId: string;
+  customer: string;
+  deletedAt: Int8 | null;
+  editedAt: Int8 | null;
+  fromCustomer: boolean;
+  id: string;
+  kind: string;
+  mediaId: string | null;
+  providerMessageId: string;
+  receivedAt: Int8;
+  searchText: string;
+  sentAt: Int8;
+  tenantId: string;
+  words: string;
 }
 
 export interface WhatsappSends {
@@ -2652,6 +2682,8 @@ export interface DB {
   webPushSubscriptions: WebPushSubscriptions;
   whatsappAutomatic: WhatsappAutomatic;
   whatsappConnections: WhatsappConnections;
+  whatsappContacts: WhatsappContacts;
   whatsappLimitAlerts: WhatsappLimitAlerts;
+  whatsappMessages: WhatsappMessages;
   whatsappSends: WhatsappSends;
 }

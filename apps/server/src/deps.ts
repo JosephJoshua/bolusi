@@ -62,6 +62,7 @@ import {
 } from './sync/conflict-wiring.js';
 import { buildSystemWrites, type SystemWritesFn } from './sync/system-writes.js';
 import { uuidv7 } from './uuidv7.js';
+import type { SecretSealer } from './qris/seal.js';
 import type { WhatsAppPort } from './whatsapp/port.js';
 import { chatPhotoDescriber } from './ai/chat-photos.js';
 import { costNotaChecker } from './ai/cost-nota-check.js';
@@ -372,6 +373,8 @@ export interface ServerDeps {
   /** Tell whoever buys each morning when parts will run out before an order arrives
    *  (push/runout-push.ts); production only, since tests send it by hand. */
   readonly runoutPush?: boolean;
+  /** Opens each linked number's webhook secret (whatsapp/incoming.ts). Absent ⇒ no event is taken. */
+  readonly whatsappSealer?: SecretSealer;
   /** Where automatic WhatsApp messages go out (whatsapp/port.ts). Absent ⇒ none can be sent, and
    *  each one due is recorded on its servisan as not sent. */
   readonly whatsapp?: WhatsAppPort;
@@ -568,6 +571,7 @@ export function resolveDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
     ...(overrides.approvalPushSweep === true ? { approvalPushSweep: true } : {}),
     ...(overrides.runoutPush === true ? { runoutPush: true } : {}),
     ...(overrides.whatsapp === undefined ? {} : { whatsapp: overrides.whatsapp }),
+    ...(overrides.whatsappSealer === undefined ? {} : { whatsappSealer: overrides.whatsappSealer }),
     ...(overrides.publicUrl === undefined ? {} : { publicUrl: overrides.publicUrl }),
     ...(overrides.automaticMessages === true ? { automaticMessages: true } : {}),
     ...(overrides.webPushPublicKey === undefined

@@ -556,14 +556,24 @@ export function startAutomaticMessages(deps: AutomaticDeps, everyMs = LOOK_EVERY
  */
 export async function stopIfAsked(
   deps: AutomaticDeps,
-  message: Store & { readonly from: string; readonly text: string },
+  message: Store & {
+    readonly from: string;
+    readonly text: string;
+    /** When they wrote it: it does not undo a Ya said later, however late it arrives. */
+    readonly writtenAt: number;
+  },
 ): Promise<number> {
-  const { tenantId, storeId, from, text } = message;
+  const { tenantId, storeId, from, text, writtenAt } = message;
   if (!asksToStop(text)) return 0;
   const stopped = await deps.tenantPushQueue(tenantId, () =>
     deps.forTenant(tenantId, async (db) => {
       await lockTenantCounter(db, tenantId);
-      const tickets = await ticketsMessagedAt(repairReads(db), { tenantId, storeId }, from);
+      const tickets = await ticketsMessagedAt(
+        repairReads(db),
+        { tenantId, storeId },
+        from,
+        writtenAt,
+      );
       for (const entityId of tickets) {
         const taken = await recordPublicWrite(deps, db, tenantId, {
           storeId,

@@ -2215,6 +2215,40 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     },
     unauthenticatedRequest: unauthLeg('POST', (ctx) => `/xendit/qr/${ctx.tenantBTenantId}`),
   },
+  'GET /whatsapp/:tenantId/:connectionId/:secret': {
+    crossTenant: {
+      kind: 'absent',
+      reason:
+        'no bearer: it answers only the challenge it was sent, and only when the path ends in the named number’s own secret (apps/server whatsapp-incoming.test.ts)',
+    },
+    unassignedStore: { kind: 'absent', reason: 'same — WhatsApp carries no store scope' },
+    unauthenticated: {
+      kind: 'absent',
+      reason:
+        'bearer-exempt by design: WhatsApp has no device token, so the secret address is its only credential',
+    },
+    unauthenticatedRequest: unauthLeg(
+      'GET',
+      (ctx) => `/whatsapp/${ctx.tenantBTenantId}/${ctx.tenantBTenantId}/x`,
+    ),
+  },
+  'POST /whatsapp/:tenantId/:connectionId/:secret': {
+    crossTenant: {
+      kind: 'absent',
+      reason:
+        'no bearer: the path ends in the named number’s own secret, read from that tenant’s own row, and any other ending is one bare 401 (apps/server whatsapp-incoming.test.ts)',
+    },
+    unassignedStore: { kind: 'absent', reason: 'same — WhatsApp carries no store scope' },
+    unauthenticated: {
+      kind: 'absent',
+      reason:
+        'bearer-exempt by design: WhatsApp has no device token, so the secret address is its only credential',
+    },
+    unauthenticatedRequest: unauthLeg(
+      'POST',
+      (ctx) => `/whatsapp/${ctx.tenantBTenantId}/${ctx.tenantBTenantId}/x`,
+    ),
+  },
 
   // ── realtime ──────────────────────────────────────────────────────────────────────────────────
   'GET /v1/realtime': {

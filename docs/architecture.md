@@ -355,6 +355,13 @@ it, keeps to the hours and the monthly limit, and records on the servisan whethe
 customer was told. The port names no partner, and no
 partner is wired yet, so nothing is sent in production.
 
+What happens on a linked number comes in at `POST /whatsapp/:tenantId/:connectionId/:secret`
+(`whatsapp/incoming.ts`). The address ends in that number's own secret, kept sealed and never
+logged, since Meta signs its posts with the partner's app secret, which we cannot check.
+`events.ts` reads WhatsApp's format; messages both ways, edits, deletions and contact names are
+kept once each in `whatsapp_messages` and `whatsapp_contacts`, whatever order they arrive in. A
+deleted message loses its words. Devices never hold any of it. No number can be linked yet.
+
 ## Current limits
 
 - Every op type declares the permission its author needs and the record kind it

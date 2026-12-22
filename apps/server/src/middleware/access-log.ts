@@ -24,11 +24,13 @@ export const consoleAccessLogSink: AccessLogSink = (record) => {
 
 /**
  * Paths that carry a credential, never logged: a phone handoff's pairing key, a customer's status
- * link code, a reseller's order link code and a store's booking page code (pages and data).
+ * link code, a reseller's order link code, a store's booking page code (pages and data) and the
+ * secret end of a WhatsApp number's address.
  */
 export const loggedPath = (path: string): string =>
   path
     .replace(/^\/h\/[^/]+/, '/h/:key')
+    .replace(/^(\/whatsapp\/[^/]*\/[^/]*)\/.*/i, '$1/:secret')
     .replace(/^\/c\/[^/]+/i, '/c/:code')
     .replace(/^\/j\/[^/]+/i, '/j/:code')
     .replace(/^\/p\/[^/]+/i, '/p/:code')

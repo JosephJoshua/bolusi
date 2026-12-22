@@ -47,7 +47,7 @@ import { createAuditRouter } from './routes/audit.js';
 import { createHeldWorkRouter } from './routes/held-work.js';
 import { createUsersRouter } from './routes/users.js';
 import { createWebLoginRouter } from './routes/web-logins.js';
-import { createWhatsAppRouter } from './routes/whatsapp.js';
+import { createWhatsAppRouter, createWhatsAppWebhookRouter } from './routes/whatsapp.js';
 import { webSite } from './web.js';
 import { startAutomaticMessages } from './whatsapp/automatic.js';
 
@@ -262,6 +262,8 @@ export function createApp(overrides: Partial<ServerDeps> = {}) {
       .route('/updates', createAppUpdatesRouter(deps.appUpdates))
       // Xendit's payment callbacks: no bearer token (the account's callback token), so outside /v1.
       .route('/xendit', createXenditCallbackRouter(deps))
+      // WhatsApp's events about linked numbers: proven by the number's own address, so outside /v1.
+      .route('/whatsapp', createWhatsAppWebhookRouter(deps))
   );
 }
 
