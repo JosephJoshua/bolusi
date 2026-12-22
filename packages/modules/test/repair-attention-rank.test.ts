@@ -5,6 +5,7 @@
 import { beforeAll, describe, expect, test } from 'vitest';
 
 import { initI18n } from '@bolusi/i18n';
+import { storeTime } from '@bolusi/schemas';
 
 import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
@@ -101,6 +102,17 @@ describe('a store’s own records', () => {
   beforeAll(() => {
     initI18n({ locale: 'id' });
     registerRepairCatalog({ id: idCatalog, en: enCatalog });
+  });
+
+  test('the busy demo store is read in the first minutes of a day, to the millisecond', async () => {
+    const justAfterMidnight = storeTime(2026, 12, 23) + 2 * 60_000;
+    for (const now of [justAfterMidnight, justAfterMidnight + 1]) {
+      const attention = await readAttention(
+        demoRepairRuntime('owner', { now, busyAttention: true }),
+        now,
+      );
+      expect(attentionGroups(attention, now).map((one) => one.section)).toContain('requests');
+    }
   });
 
   test('each is ranked once, and stock counted short carries what it cost', async () => {
