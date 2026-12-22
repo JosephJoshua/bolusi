@@ -140,9 +140,9 @@ test('each state offers its own moves, and paying only to whoever pays suppliers
 
 test('a paid bill shows what it came to; a void one why, struck through, with no figure due', () => {
   expect(page(paid).lead).toContain(formatMoney(520_000));
-  expect(page(paid).due).toBeNull();
+  expect(page(paid).when).toBeNull();
   const shown = page(voided);
-  expect([shown.lead, shown.due, shown.warning]).toEqual([null, null, null]);
+  expect([shown.lead, shown.when, shown.warning]).toEqual([null, null, null]);
   expect(shown.facts.map((fact) => fact.id)).toEqual(['voided', 'voidedAt']);
   expect(shown.facts[0]?.text).toBe('Alasan: Salah supplier');
   // What had been paid for it became the supplier's credit.

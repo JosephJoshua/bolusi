@@ -37,7 +37,7 @@ import type { CategoryRow } from '../queries.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
 import { StartOpnameDialog } from './opname-dialogs.js';
 import { OpnameWork } from './OpnameWork.js';
-import { STAGE_ICON } from './stage.js';
+import { CHIP_ICON } from '../../screen-kit/desktop/chip-icon.js';
 import { useShopSynonyms } from '../../screen-kit/shop-words.js';
 
 export interface OpnamePageProps {
@@ -353,7 +353,7 @@ function historyColumns(categories: readonly CategoryRow[]): Column[] {
         return (
           <Chip
             label={ti(`inventory.opname.stage.${row.stage}`)}
-            icon={STAGE_ICON[chip.icon]}
+            icon={CHIP_ICON[chip.icon]}
             tone={chip.tone}
           />
         );
