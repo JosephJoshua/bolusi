@@ -1,3 +1,4 @@
+import { holdLastWord } from '@bolusi/i18n';
 // One line of data that may not fit, such as a long complaint in a table cell: cut with an ellipsis,
 // and the whole text in a tooltip, offered only when something was actually cut off.
 import * as RadixTooltip from '@radix-ui/react-tooltip';
@@ -40,7 +41,7 @@ export function OverflowText({
           data-ellipsis="value"
           className={clsx(lines === 1 ? 'block truncate' : 'line-clamp-2 break-words', className)}
         >
-          {children ?? text}
+          {children ?? (lines === 1 ? text : holdLastWord(text))}
         </span>
       </RadixTooltip.Trigger>
       <RadixTooltip.Portal>

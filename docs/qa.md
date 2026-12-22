@@ -33,6 +33,8 @@ the design guide that a machine can see:
   `ChipRow`, `PhotoStrip` and the photo viewer scroll sideways on purpose (`SCROLLS_SIDEWAYS`); on the
   PC, a row meant to scroll (view tabs, a filter row) carries `data-scroll-x`
 - an amount, a code (`K7Q-0012`), a phone number or a date split across lines
+- a short word alone on the last line, or a sentence squeezed into three lines or more by the button
+  beside it
 - a font size off the type ladder, text under 4.5:1 contrast, a control under its minimum size
 - two filled primary buttons in view
 

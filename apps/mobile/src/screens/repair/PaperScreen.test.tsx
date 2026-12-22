@@ -99,13 +99,13 @@ describe('the phone slip paper', () => {
     typeInto(screen, 'repair.paper.size.width', '30');
     await settle();
     // Not red while it could still be the start of a good number.
-    expect(screen.get('repair.paper.size.range').props.style).not.toContainEqual({
+    expect([screen.get('repair.paper.size.range').props.style].flat(3)).not.toContainEqual({
       color: color.danger,
     });
     fire(screen.get('repair.paper.size.width.field'), 'onBlur');
     await settle();
     expect(printing.saved).toHaveLength(before);
-    expect(screen.get('repair.paper.size.range').props.style).toContainEqual({
+    expect([screen.get('repair.paper.size.range').props.style].flat(3)).toContainEqual({
       color: color.danger,
     });
 

@@ -1611,7 +1611,7 @@ test('the counter checks the phones on the shelves, and the ones not found are f
   await shoot(page, 'check-typed');
   await rows.first().click();
   await expect(page.getByTestId('repair.check.search').locator('input')).toHaveValue('');
-  await expect(page.getByText(/^3 dari \d+ HP ada di rak$/)).toBeVisible();
+  await expect(page.getByText(/^3 dari \d+ HP ada di\srak$/)).toBeVisible();
   await shoot(page, 'check-ticked');
 
   await page.getByText('Simpan hasil cek').first().click();
@@ -1654,7 +1654,7 @@ test('an owner reopens a cancelled servisan still in the store (Buka lagi), with
   await tap(page, 'repair.ticket.action.reopenCancelled');
   // A step that names the bill it removes and where the servisan goes back to, and asks why.
   await expect(page.getByTestId('repair.reopenCancelled.explain')).toContainText(
-    /Biaya pembatalan Rp.50\.000 dihapus dan status servisan menjadi Dikerjakan\./,
+    /Biaya pembatalan Rp.50\.000 dihapus dan status servisan menjadi\sDikerjakan\./,
   );
   await expect(page.getByTestId('repair.reopenCancelled.primary')).toBeDisabled();
   await page.waitForTimeout(600);
@@ -1712,7 +1712,7 @@ test('HP hilang on a servisan holding a DP says the DP goes back through Kas', a
   await tap(page, 'repair.ticket.more.open');
   await tap(page, 'repair.ticket.more.markLost');
   await expect(page.getByTestId('repair.lost.downPayment')).toContainText(
-    /Ada DP Rp.50\.000\. Kembalikan uang pelanggan melalui Kas\./,
+    /Ada DP Rp.50\.000\. Kembalikan uang pelanggan melalui\sKas\./,
   );
   await shoot(page, 'lost-step-dp');
 });

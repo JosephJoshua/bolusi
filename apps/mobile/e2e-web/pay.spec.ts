@@ -252,11 +252,11 @@ test('a Manajer over the store limit asks an owner', async ({ page }) => {
   // No longer needed: whoever asked takes it back, after a confirm.
   await tap(page, 'pay.person.asked.action');
   const confirm = page.getByTestId('pay.person.withdrawConfirm.sheet');
-  await expect(confirm).toContainText(/Tarik permintaan kasbon Rp.2\.000\.000\?/);
+  await expect(confirm).toContainText(/Tarik permintaan kasbon\sRp.2\.000\.000\?/);
   await sheetUp(page, 'pay.person.withdrawConfirm');
   await shoot(page, '13c-manager-withdraw-confirm');
   await tap(page, 'pay.person.withdrawConfirm.confirm');
-  await expect(toast(page)).toContainText(/Permintaan kasbon Rp.2\.000\.000 ditarik\./);
+  await expect(toast(page)).toContainText(/Permintaan kasbon Rp.2\.000\.000\sditarik\./);
   await expect(page.getByTestId('pay.person.asked')).toHaveCount(0);
   await expect(
     page.getByRole('button', { name: 'Beri kasbon', exact: true }).filter({ visible: true }),

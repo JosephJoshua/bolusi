@@ -230,24 +230,24 @@ function DetailDialog({
               {payments.map((payment) => (
                 <li
                   key={payment.entry.id}
-                  className="flex items-center justify-between gap-4 border-b border-border px-4 py-2 last:border-b-0"
+                  className="border-b border-border px-4 py-2 last:border-b-0"
                   data-testid={`${testId}.payment.${payment.entry.id}`}
                 >
-                  <span className="flex min-w-0 flex-col">
-                    <span className="text-body text-text">{payment.date}</span>
-                    {payment.split === null ? null : (
-                      <span className="text-caption text-text-muted">{payment.split}</span>
-                    )}
-                  </span>
-                  <span className="tabular ml-auto text-body font-semibold text-text">
-                    {payment.total}
-                  </span>
-                  <Button
-                    label={tm('money.book.voidKind.payment')}
-                    variant="dangerText"
-                    onClick={() => onVoid(payment.entry.id)}
-                    data-testid={`${testId}.payment.${payment.entry.id}.void`}
-                  />
+                  <div className="flex items-center gap-4">
+                    <span className="min-w-0 flex-1 text-body text-text">{payment.date}</span>
+                    <span className="tabular text-body font-semibold text-text">
+                      {payment.total}
+                    </span>
+                    <Button
+                      label={tm('money.book.voidKind.payment')}
+                      variant="dangerText"
+                      onClick={() => onVoid(payment.entry.id)}
+                      data-testid={`${testId}.payment.${payment.entry.id}.void`}
+                    />
+                  </div>
+                  {payment.split === null ? null : (
+                    <p className="text-caption text-text-muted">{payment.split}</p>
+                  )}
                 </li>
               ))}
             </ul>

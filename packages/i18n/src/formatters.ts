@@ -143,6 +143,15 @@ export function keepNumbersWhole(text: string): string {
 }
 
 /**
+ * Text long enough to wrap whose last word is short, held to the word before it by a no-break
+ * space, so the word never stands alone on the last line ("Samsung Galaxy" / "A12"). Shared text
+ * components apply it. Screen text only, as for `keepNumbersWhole`.
+ */
+export function holdLastWord(text: string): string {
+  return text.length < 18 ? text : text.replace(/ (\S{1,10})$/u, '\u00A0$1');
+}
+
+/**
  * A code written on screen (an order number such as `PO-W4M-0002`) that never wraps inside
  * itself: its hyphens become non-breaking, and a word joiner follows each slash (a supplier's
  * `INV/TSJ-ABP/2026/11/000123`). Screen text only, as for `keepNumbersWhole`.

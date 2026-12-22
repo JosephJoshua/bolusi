@@ -35,7 +35,7 @@ import {
   taskDueChoice,
   type ChatTaskAction,
 } from '@bolusi/device/models/chat/tasks';
-import { formatDayTime, t } from '@bolusi/i18n';
+import { formatDayTime, holdLastWord, t } from '@bolusi/i18n';
 import {
   useStaffChatRoom,
   useStaffChatTask,
@@ -1405,6 +1405,8 @@ export const Entry = memo(function Entry({
                     <Text key={at} style={[styles.mention, part.me ? styles.mentionMe : null]}>
                       {part.text}
                     </Text>
+                  ) : at === entry.parts.length - 1 ? (
+                    holdLastWord(part.text)
                   ) : (
                     part.text
                   ),

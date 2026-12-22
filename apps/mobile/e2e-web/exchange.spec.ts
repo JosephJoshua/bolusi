@@ -117,7 +117,7 @@ test('a Kasir cannot save a cheaper swap, and may drop it', async ({ page }) => 
   await add(page, 'charger robot');
   await tap(page, 'sales.sell.cart.pay');
   await expect(page.getByTestId('sales.sell.checkout.primary').first()).toBeDisabled();
-  await expect(page.getByText(/Barang baru lebih murah/).first()).toBeVisible();
+  await expect(page.getByText(/Barang baru lebih\smurah/).first()).toBeVisible();
   await shoot(page, 'cheaper-counter');
   await page
     .getByTestId('sales.sell.checkout.exchange')

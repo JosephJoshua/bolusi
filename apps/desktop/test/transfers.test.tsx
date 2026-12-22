@@ -125,7 +125,9 @@ describe('Kiriman on the PC', () => {
         'Terlambat 1 hari',
       ),
     );
-    expect(byTestId('inventory.desk.transfer.lateHint').textContent).toContain('toko pengirim');
+    expect(
+      byTestId('inventory.desk.transfer.lateHint').textContent?.replaceAll('\u00a0', ' '),
+    ).toContain('toko pengirim');
     expect(byTestId('inventory.desk.transfer.stage').textContent).toBe('Dalam perjalanan');
     fireEvent.click(byTestId('inventory.desk.transfer.receive'));
     await screen.findByTestId('inventory.desk.receiveTransfer');

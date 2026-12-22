@@ -167,8 +167,18 @@ function OpenOrder({
           <Rows>
             {order.lines.map((line) => (
               <View key={line.itemId} style={styles.line}>
-                <View style={styles.lineTop}>
-                  <Text style={styles.lineName}>{line.name}</Text>
+                <Text style={styles.lineName}>{line.name}</Text>
+                <View style={styles.lineQty}>
+                  <QuantityStepper
+                    label={lineQtyLabel(line)}
+                    value={line.qty}
+                    onChange={(qty) => setOrder(setQty(order, line.itemId, qty))}
+                    min={1}
+                    max={MAX_LINE_QTY}
+                    decreaseLabel={tp('purchasing.form.decrease')}
+                    increaseLabel={tp('purchasing.form.increase')}
+                    testID={`${TEST_ID}.line.${line.itemId}.qty`}
+                  />
                   <TextButton
                     label={tp('purchasing.form.remove')}
                     accessibilityLabel={`${tp('purchasing.form.remove')} ${line.name}`}
@@ -178,16 +188,6 @@ function OpenOrder({
                     testID={`${TEST_ID}.line.${line.itemId}.remove`}
                   />
                 </View>
-                <QuantityStepper
-                  label={lineQtyLabel(line)}
-                  value={line.qty}
-                  onChange={(qty) => setOrder(setQty(order, line.itemId, qty))}
-                  min={1}
-                  max={MAX_LINE_QTY}
-                  decreaseLabel={tp('purchasing.form.decrease')}
-                  increaseLabel={tp('purchasing.form.increase')}
-                  testID={`${TEST_ID}.line.${line.itemId}.qty`}
-                />
               </View>
             ))}
           </Rows>
@@ -202,6 +202,12 @@ const styles = StyleSheet.create({
   field: { gap: space.xs },
   fieldLabel: { ...type.caption, color: color.textMuted },
   line: { paddingVertical: space.sm, gap: space.sm },
-  lineTop: { flexDirection: 'row', alignItems: 'baseline', gap: space.md },
-  lineName: { ...type.bodyBold, color: color.text, flex: 1 },
+  lineName: { ...type.bodyBold, color: color.text },
+  lineQty: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'flex-end',
+    justifyContent: 'space-between',
+    gap: space.sm,
+  },
 });

@@ -34,7 +34,7 @@ import {
 import { openingGreeting } from '@bolusi/device/models/assistant/opening';
 import { answerBlocks } from '@bolusi/device/models/assistant/answer';
 import { AI_CONVERSATION_KEEP_DAYS, type AiMemory, type AskChoice } from '@bolusi/schemas';
-import { t } from '@bolusi/i18n';
+import { holdLastWord, t } from '@bolusi/i18n';
 import {
   useChartSaves,
   useChat,
@@ -535,7 +535,7 @@ function Remembered({
       )}
       <div className="min-w-0 flex-1 break-words" role="status">
         {label === null ? null : <span className="font-semibold">{`${label} · `}</span>}
-        <span className={forgotten ? 'line-through' : ''}>{memory.text}</span>
+        <span className={forgotten ? 'line-through' : ''}>{holdLastWord(memory.text)}</span>
         {forgotten ? null : <NoteFailure id={memory.id} memories={memories} />}
       </div>
       {forgotten ? null : <NoteActions note={memory} memories={memories} onForget={onForget} />}
