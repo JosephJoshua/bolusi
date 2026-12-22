@@ -599,7 +599,9 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
             permissions.map((permission) => [permission, repairRuntime.limitOf(permission)]),
           );
     return {
-      active,
+      // Nobody is in until what they may do is read: a screen drawn sooner would open on the wrong
+      // place, with places missing from its menu.
+      active: repairRuntime === null ? null : active,
       users: snapshot.users,
       usersError: snapshot.usersError,
       names: snapshot.names,
@@ -1520,6 +1522,8 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     },
     async 'session.submitPin'(userId: string, pin: string) {
       const outcome = await requireSession().submitPin(userId, pin);
+      // The PIN pad stays until the person's screen can be drawn.
+      if (outcome.kind === 'opened') await bindRepair();
       // A personal device counts its days unused from the last sign-in.
       if (platform.personal !== null && signedInUserId() === userId && app !== null) {
         await recordSignIn(app, clock).catch((error: unknown) =>
