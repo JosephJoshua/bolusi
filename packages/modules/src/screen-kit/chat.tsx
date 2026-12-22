@@ -233,9 +233,126 @@ export interface KeptList<C, F extends string> {
   readonly close: () => void;
   /** Takes one off at once; if the server refuses, the list is read again. */
   readonly remove: (id: string) => void;
+  /** Changes the list shown; nothing while none is. */
+  readonly show: (change: (items: readonly C[]) => readonly C[]) => void;
 }
 
-/** What the server keeps for the person (their earlier conversations), read each time it opens. */
+/** The pause after the last key before a list is searched. */
+export const KEPT_SEARCH_PAUSE_MS = 300;
+
+type Page<C, F extends string> =
+  | { readonly kind: 'listed'; readonly items: readonly C[]; readonly more: boolean }
+  | { readonly kind: F };
+
+export interface KeptHistory<C, F extends string> extends KeptList<C, F> {
+  readonly search: string;
+  readonly setSearch: (text: string) => void;
+  /** The words the list shown was found by; '' for the whole list. */
+  readonly searched: string;
+  /** Older ones remain on the server. */
+  readonly hasMore: boolean;
+  readonly loadingMore: boolean;
+  readonly more: () => void;
+  /** It turned out to be deleted elsewhere: off the list. */
+  readonly gone: (id: string) => void;
+}
+
+/** The person's earlier conversations: every one, a page at a time, or those a search finds. */
+export function useKeptHistory<C extends { readonly id: string }, F extends string>(
+  page: (search: string, after: C | null) => Promise<Page<C, F>>,
+  remove: (id: string) => Promise<'removed' | F>,
+): KeptHistory<C, F> {
+  const [search, setText] = useState('');
+  const [searched, setSearched] = useState('');
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const words = useRef('');
+  const shown = useRef<{ readonly search: string; readonly items: readonly C[]; more: boolean }>({
+    search: '',
+    items: [],
+    more: false,
+  });
+  const read = useCallback(async () => {
+    const asked = words.current;
+    const outcome = await page(asked, null);
+    if (!('items' in outcome) || words.current !== asked) return outcome;
+    // Read again, the older pages already loaded stay below the newest one.
+    const fresh = new Set(outcome.items.map((one) => one.id));
+    const older =
+      outcome.more && shown.current.search === asked
+        ? shown.current.items.filter((one) => !fresh.has(one.id))
+        : [];
+    const more = older.length > 0 ? shown.current.more : outcome.more;
+    setSearched(asked);
+    setHasMore(more);
+    shown.current = { search: asked, items: [...outcome.items, ...older], more };
+    return { kind: 'listed' as const, items: shown.current.items };
+  }, [page]);
+  const list = useKeptList<C, F>(read, remove);
+  const { state, open, close, show } = list;
+  const items = 'items' in state ? state.items : null;
+  if (items !== null && shown.current.search === searched) {
+    shown.current = { ...shown.current, items };
+  }
+  const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const live = useLive();
+  const setSearch = useCallback(
+    (text: string) => {
+      setText(text);
+      clearTimeout(timer.current);
+      const next = text.trim();
+      if (next === words.current) return;
+      timer.current = setTimeout(
+        () => {
+          words.current = next;
+          open();
+        },
+        next === '' ? 0 : KEPT_SEARCH_PAUSE_MS,
+      );
+    },
+    [open],
+  );
+  const more = () => {
+    const last = items?.[items.length - 1];
+    if (last === undefined || !hasMore || loadingMore) return;
+    const asked = words.current;
+    setLoadingMore(true);
+    void page(asked, last).then((outcome) => {
+      if (!live.current) return;
+      setLoadingMore(false);
+      if (!('items' in outcome) || words.current !== asked) return;
+      setHasMore(outcome.more);
+      shown.current = { ...shown.current, more: outcome.more };
+      show((now) => {
+        const have = new Set(now.map((one) => one.id));
+        return [...now, ...outcome.items.filter((one) => !have.has(one.id))];
+      });
+    });
+  };
+  const gone = useCallback(
+    (id: string) => show((now) => now.filter((one) => one.id !== id)),
+    [show],
+  );
+  return {
+    ...list,
+    close: () => {
+      clearTimeout(timer.current);
+      words.current = '';
+      setText('');
+      close();
+    },
+    search,
+    setSearch,
+    searched,
+    hasMore,
+    loadingMore,
+    more,
+    gone,
+  };
+}
+
+/** What the server keeps for the person, read each time it opens. */
 export function useKeptList<C extends { readonly id: string }, F extends string>(
   list: () => Promise<
     { readonly kind: 'listed'; readonly items: readonly C[] } | { readonly kind: F }
@@ -259,14 +376,18 @@ export function useKeptList<C extends { readonly id: string }, F extends string>
     opened.current += 1;
     setState({ kind: 'closed' });
   }, []);
+  const show = useCallback(
+    (change: (items: readonly C[]) => readonly C[]) =>
+      setState((now) => ('items' in now ? { kind: 'listed', items: change(now.items) } : now)),
+    [],
+  );
   return {
     state,
     open,
     close,
+    show,
     remove: (id) => {
-      setState((now) =>
-        'items' in now ? { kind: 'listed', items: now.items.filter((one) => one.id !== id) } : now,
-      );
+      show((now) => now.filter((one) => one.id !== id));
       void remove(id).then((outcome) => {
         if (live.current && outcome !== 'removed') open();
       });

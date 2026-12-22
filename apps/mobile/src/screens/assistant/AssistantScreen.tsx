@@ -6,7 +6,6 @@
  */
 import type {
   AssistantControls,
-  ConversationsOutcome,
   OpenConversationOutcome,
   Opening as OpeningListed,
   SaveChartOutcome,
@@ -32,13 +31,13 @@ import {
   type AssistantMemory,
   type AssistantOutcome,
 } from '@bolusi/device/models/assistant/model';
-import { openingGreeting } from '@bolusi/device/models/assistant/opening';
+import { openingGreeting, type OpeningPoint } from '@bolusi/device/models/assistant/opening';
 import { answerBlocks } from '@bolusi/device/models/assistant/answer';
 import { t } from '@bolusi/i18n';
 import {
   useChartSaves,
   useChat,
-  useKeptList,
+  useKeptHistory,
   useLoaded,
   useHeld,
   useMemories,
@@ -48,7 +47,7 @@ import {
   useVoice,
   useVoiceLevel,
   type ChartSaveState,
-  type KeptList,
+  type KeptHistory,
   type ChatTurn,
   type FindingVerdicts,
   type HeldRecords,
@@ -56,7 +55,7 @@ import {
   type Voice,
   type VoiceRecorder,
 } from '@bolusi/modules/screen-kit';
-import { AI_CONVERSATION_KEEP_DAYS, type AiMemory, type AskChoice } from '@bolusi/schemas';
+import { type AiMemory, type AskChoice } from '@bolusi/schemas';
 import {
   ActionChip,
   AppShell,
@@ -64,6 +63,7 @@ import {
   ChatComposer,
   ConfirmSheet,
   Icon,
+  type IconName,
   InlineAction,
   ListRow,
   EmptyState,
@@ -72,6 +72,8 @@ import {
   useBleed,
   RowDivider,
   Rows,
+  SearchField,
+  Section,
   SwitchRow,
   Text,
   TextButton,
@@ -163,8 +165,8 @@ export function AssistantScreen({
             voice.state.outcome.kind === 'written' ? 'unavailable' : voice.state.outcome.kind,
           )
         : null;
-  const history = useKeptList<AssistantConversation, ChartsFailure>(
-    controls.conversations as () => Promise<ConversationsOutcome>,
+  const history = useKeptHistory<AssistantConversation, ChartsFailure>(
+    controls.conversations,
     controls.removeConversation,
   );
   const memories = useMemories<AssistantMemory, ChartsFailure>(controls);
@@ -198,7 +200,10 @@ export function AssistantScreen({
               ? t('auth.assistant.history.gone')
               : assistantFailure(outcome.kind),
           );
-          if (outcome.kind === 'gone') history.open();
+          if (outcome.kind === 'gone') {
+            history.gone(id);
+            history.open();
+          }
         }
       });
     },
@@ -392,10 +397,12 @@ export function AssistantScreen({
               draft.turnId !== null && corrected.has(draft.turnId),
             )
           }
-          remembered={(one) => (
+          isWaiting={(one) => isAsked(one, memories)}
+          remembered={(one, main) => (
             <Remembered
               memory={one}
               memories={memories}
+              main={main}
               gone={later.has(one.id)}
               onForget={() => setForgetting(one)}
             />
@@ -421,15 +428,24 @@ export function AssistantScreen({
   );
 }
 
+const TOPIC_ICONS = {
+  repair: 'repair',
+  purchasing: 'bill',
+  inventory: 'parts',
+  money: 'money',
+} as const satisfies Record<OpeningPoint['topic'], IconName>;
+
 /**
- * What Tanya AI says first: what needs a look in the stores now, each a tap from its question, then
- * questions to start from. Where it cannot be counted, only the questions.
+ * What Tanya AI says first, a titled section for each kind: what needs a look in the stores now,
+ * each a tap from its question, what waits for this owner's yes, what was just remembered, then
+ * questions to start from. Where nothing can be counted, only the questions.
  */
 function Opening({
   load,
   loadLearned,
   onSawLearned,
   learnedNote,
+  isWaiting,
   onAsk,
   onOpenSummary,
   summaryOpening,
@@ -437,19 +453,30 @@ function Opening({
   readonly load: AssistantControls['opening'];
   readonly loadLearned: AssistantControls['memories'];
   readonly onSawLearned: AssistantControls['sawMemories'];
-  readonly learnedNote: (memory: Note) => ReactNode;
+  readonly learnedNote: (memory: Note, main: boolean) => ReactNode;
+  /** Not answered yet by this owner. */
+  readonly isWaiting: (memory: Note) => boolean;
   readonly onAsk: (question: string) => void;
   readonly onOpenSummary: () => void;
   readonly summaryOpening: boolean;
 }): React.JSX.Element {
   const { state } = useLoaded<OpeningListed, ChartsFailure>(load);
   const { loading, learned } = useLearned(loadLearned, onSawLearned, state.kind !== 'loading');
-  const proposals = learned.filter((one) => one.proposed);
-  const news = learned.filter((one) => !one.proposed);
+  const proposals = learned.filter(isWaiting);
+  const news = learned.filter((one) => !isWaiting(one));
   const opening = state.kind === 'listed' ? state.opening : null;
   const points = opening?.points ?? [];
+  const summary = (
+    <Suggestion
+      icon="summary"
+      label={t('auth.assistant.summary.open')}
+      onPress={onOpenSummary}
+      busy={summaryOpening}
+      testID="assistant-summary-open"
+    />
+  );
   return (
-    <View style={styles.opening} testID="assistant-examples">
+    <View testID="assistant-examples">
       <View style={styles.openingSaid} accessibilityLiveRegion="polite">
         <Text style={styles.openingGreeting} accessibilityRole="header">
           {openingGreeting(Date.now())}
@@ -459,72 +486,76 @@ function Opening({
             <ActivityIndicator size="small" color={color.primary} />
             <Text style={styles.muted}>{t('auth.assistant.opening.checking')}</Text>
           </View>
-        ) : (
+        ) : points.length > 0 ? null : (
           <Text style={styles.answer}>
-            {points.length > 0
-              ? t('auth.assistant.opening.look')
-              : opening?.quiet === true
-                ? t('auth.assistant.opening.nothing')
-                : t('auth.assistant.welcome')}
+            {opening?.quiet === true
+              ? t('auth.assistant.opening.nothing')
+              : t('auth.assistant.welcome')}
           </Text>
         )}
+        {state.kind === 'loading' ? null : <View style={styles.openingSummary}>{summary}</View>}
       </View>
       {points.length === 0 ? null : (
-        <Rows style={styles.points}>
-          {points.map((point) => (
-            <Pressable
-              key={point.key}
-              accessibilityRole="button"
-              onPress={() => onAsk(point.question)}
-              style={({ pressed }) => [styles.point, pressed ? styles.pressed : null]}
-              testID="assistant-point"
-            >
-              <Icon name="warning" size={size.iconInline} color={color.warning} />
-              <View style={styles.summaryLookText}>
-                <Text style={styles.summaryLookValue}>{point.text}</Text>
-                {point.detail === null ? null : <Text style={styles.muted}>{point.detail}</Text>}
-              </View>
-            </Pressable>
-          ))}
-        </Rows>
+        <Section title={t('auth.assistant.summary.looks')} testID="assistant-points">
+          <Rows style={styles.card}>
+            {points.map((point) => (
+              <Pressable
+                key={point.key}
+                accessibilityRole="button"
+                onPress={() => onAsk(point.question)}
+                style={({ pressed }) => [styles.point, pressed ? styles.pressed : null]}
+                testID="assistant-point"
+              >
+                <Icon
+                  name={TOPIC_ICONS[point.topic]}
+                  size={size.iconInline}
+                  color={color.warning}
+                />
+                <View style={styles.summaryLookText}>
+                  <Text style={styles.summaryLookValue}>{point.text}</Text>
+                  {point.detail === null ? null : <Text style={styles.muted}>{point.detail}</Text>}
+                </View>
+              </Pressable>
+            ))}
+          </Rows>
+        </Section>
       )}
       {state.kind === 'loading' || proposals.length === 0 ? null : (
-        <View style={styles.learned} testID="assistant-proposals">
-          {proposals.map((one) => (
-            <View key={one.id}>{learnedNote(one)}</View>
-          ))}
-        </View>
+        <Section title={t('auth.assistant.opening.approval')} testID="assistant-proposals">
+          <Rows style={styles.card}>
+            {proposals.map((one) => (
+              <View key={one.id} style={styles.noteRow}>
+                {learnedNote(one, true)}
+              </View>
+            ))}
+          </Rows>
+        </Section>
       )}
       {state.kind === 'loading' || news.length === 0 ? null : (
-        <View style={styles.learned} testID="assistant-learned">
-          <Text style={styles.followUpsLabel}>{t('auth.assistant.memory.learned')}</Text>
-          {news.map((one) => (
-            <View key={one.id}>{learnedNote(one)}</View>
-          ))}
-        </View>
+        <Section title={t('auth.assistant.opening.learned')} testID="assistant-learned">
+          <Rows style={styles.card}>
+            {news.map((one) => (
+              <View key={one.id} style={styles.noteRow}>
+                {learnedNote(one, true)}
+              </View>
+            ))}
+          </Rows>
+        </Section>
       )}
       {state.kind === 'loading' || loading ? null : (
-        <View style={styles.suggestions}>
-          <Suggestion
-            icon="summary"
-            label={t('auth.assistant.summary.open')}
-            onPress={onOpenSummary}
-            busy={summaryOpening}
-            testID="assistant-summary-open"
-          />
-          {points.length === 0 ? null : (
-            <Text style={styles.followUpsLabel}>{t('auth.assistant.opening.other')}</Text>
-          )}
-          {ASSISTANT_EXAMPLES.map((example) => (
-            <Suggestion
-              key={example.id}
-              icon="ask"
-              label={example.question()}
-              onPress={() => onAsk(example.question())}
-              testID={`assistant-example-${example.id}`}
-            />
-          ))}
-        </View>
+        <Section title={t('auth.assistant.opening.examples')}>
+          <View style={styles.suggestions}>
+            {ASSISTANT_EXAMPLES.map((example) => (
+              <Suggestion
+                key={example.id}
+                icon="ask"
+                label={example.question()}
+                onPress={() => onAsk(example.question())}
+                testID={`assistant-example-${example.id}`}
+              />
+            ))}
+          </View>
+        </Section>
       )}
     </View>
   );
@@ -542,6 +573,7 @@ function Conversation({
   onRate,
   draftCards,
   remembered,
+  isWaiting,
   onOpenSummary,
   summaryOpening,
   verdicts,
@@ -554,7 +586,8 @@ function Conversation({
   readonly onAsk: (question: string) => void;
   readonly onRate: (key: string, helpful: boolean) => void;
   readonly draftCards: (draft: AnsweredDraft) => ReactNode;
-  readonly remembered: (memory: Note) => ReactNode;
+  readonly remembered: (memory: Note, main: boolean) => ReactNode;
+  readonly isWaiting: (memory: Note) => boolean;
   readonly loadOpening: AssistantControls['opening'];
   readonly loadLearned: AssistantControls['memories'];
   readonly onSawLearned: AssistantControls['sawMemories'];
@@ -606,6 +639,7 @@ function Conversation({
           loadLearned={loadLearned}
           onSawLearned={onSawLearned}
           learnedNote={remembered}
+          isWaiting={isWaiting}
           onAsk={onAsk}
           onOpenSummary={onOpenSummary}
           summaryOpening={summaryOpening}
@@ -780,7 +814,7 @@ function Turn({
   readonly onAsk: (question: string) => void;
   readonly onRate: (helpful: boolean) => void;
   readonly draftCards: (draft: AnsweredDraft) => ReactNode;
-  readonly remembered: (memory: Note) => ReactNode;
+  readonly remembered: (memory: Note, main: boolean) => ReactNode;
   readonly verdicts: FindingVerdicts;
 }): React.JSX.Element {
   const outcome = turn.outcome;
@@ -859,7 +893,7 @@ function Turn({
             );
           })}
           {outcome.answer.remembered.map((one) => (
-            <Fragment key={one.id}>{remembered(one)}</Fragment>
+            <Fragment key={one.id}>{remembered(one, false)}</Fragment>
           ))}
           {/* Rated once the whole answer, its lists and charts too, has been read. */}
           <AnswerFoot
@@ -1263,17 +1297,20 @@ function Remembered({
   memory,
   memories,
   gone = false,
+  main,
   onForget,
 }: {
   readonly memory: Note;
   readonly memories: Remembering;
   /** A later answer here forgot it, or remembered it anew. */
   readonly gone?: boolean | undefined;
+  /** Whether a yes to it is the page's main action. */
+  readonly main: boolean;
   readonly onForget: () => void;
 }): React.JSX.Element {
   const forgotten = gone || memories.forgotten(memory.id);
   const label = rememberedLabel(memory, memories, forgotten);
-  const asked = isAsked(memory, memories) && !forgotten;
+  const asked = isAsked(memory, memories) && !gone;
   return (
     <View style={styles.learned} testID="assistant-remembered">
       <InlineAction
@@ -1283,7 +1320,7 @@ function Remembered({
           <View style={styles.summaryLookIcon}>
             <Icon
               name={forgotten ? 'forgotten' : asked ? 'ask' : 'remembered'}
-              size={size.iconChip}
+              size={size.iconInline}
               color={forgotten ? color.textMuted : color.primary}
             />
           </View>
@@ -1294,21 +1331,24 @@ function Remembered({
         </View>
         {forgotten ? null : <NoteFailure id={memory.id} memories={memories} />}
       </InlineAction>
-      {asked ? <ProposalAnswer note={memory} memories={memories} /> : null}
+      {asked ? <ProposalAnswer note={memory} memories={memories} main={main} /> : null}
     </View>
   );
 }
 
 /** Waiting for this owner's yes before it is used for everyone. */
 const isAsked = (note: Note, memories: Remembering): boolean =>
-  note.proposed === true && !memories.shared(note.id);
+  note.proposed === true && !memories.shared(note.id) && !memories.forgotten(note.id);
 
 const rememberedLabel = (note: Note, memories: Remembering, forgotten: boolean): string | null => {
-  const asked = isAsked(note, memories);
   if (forgotten) {
-    return t(asked ? 'auth.assistant.memory.declined' : 'auth.assistant.memory.forgotten');
+    return t(
+      note.proposed === true && !memories.shared(note.id)
+        ? 'auth.assistant.memory.declined'
+        : 'auth.assistant.memory.forgotten',
+    );
   }
-  if (asked) return t('auth.assistant.memory.proposed');
+  if (isAsked(note, memories)) return t('auth.assistant.memory.proposed');
   if (note.shared === true) return t('auth.assistant.memory.keptAll');
   return note.fresh === true ? null : t('auth.assistant.memory.kept');
 };
@@ -1320,7 +1360,7 @@ function HistoryList({
   onRemove,
   onOpenMemories,
 }: {
-  readonly history: KeptList<AssistantConversation, ChartsFailure>;
+  readonly history: KeptHistory<AssistantConversation, ChartsFailure>;
   readonly opening: string | null;
   readonly onOpen: (id: string) => void;
   readonly onRemove: (conversation: AssistantConversation) => void;
@@ -1336,6 +1376,7 @@ function HistoryList({
     >
       <View style={bleedMargins(bleed)}>
         <ListRow
+          leading={<Icon name="remembered" size={size.iconInline} color={color.primary} />}
           primaryText={t('auth.assistant.memory.title')}
           secondaryText={t('auth.assistant.memory.entry')}
           emphasis
@@ -1346,50 +1387,80 @@ function HistoryList({
         />
         <RowDivider />
       </View>
-      {state.kind === 'closed' || state.kind === 'loading' ? (
-        <View style={styles.asking}>
-          <ActivityIndicator size="small" color={color.primary} />
-          <Text style={styles.muted}>{t('auth.assistant.history.loading')}</Text>
-        </View>
-      ) : state.kind !== 'listed' ? (
-        <Banner
-          variant={state.kind === 'offline' ? 'warning' : 'danger'}
-          message={assistantFailure(state.kind)}
-        />
-      ) : state.items.length === 0 ? (
-        <Text style={styles.muted}>{t('auth.assistant.history.empty')}</Text>
-      ) : (
-        <View style={bleedMargins(bleed)}>
-          {state.items.map((conversation) => (
-            <ListRow
-              bleed={bleed}
-              key={conversation.id}
-              primaryText={conversation.title}
-              secondaryText={conversation.when}
-              onPress={() => onOpen(conversation.id)}
-              trailing={
-                opening === conversation.id ? (
-                  <ActivityIndicator size="small" color={color.primary} />
-                ) : (
-                  <Pressable
-                    accessibilityRole="button"
-                    accessibilityLabel={t('auth.assistant.history.delete')}
-                    onPress={() => onRemove(conversation)}
-                    style={({ pressed }) => [styles.thumb, pressed ? styles.pressed : null]}
-                    testID="assistant-delete"
-                  >
-                    <Icon name="discard" size={size.iconInline} color={color.textMuted} />
-                  </Pressable>
-                )
-              }
-              testID="assistant-conversation"
+      <Section first title={t('auth.assistant.history.list')}>
+        <View style={styles.historyList}>
+          {history.search === '' && state.kind === 'listed' && state.items.length === 0 ? null : (
+            <SearchField
+              value={history.search}
+              onChangeText={history.setSearch}
+              placeholder={t('auth.assistant.history.search')}
+              accessibilityLabel={t('auth.assistant.history.search')}
+              clearLabel={t('core.action.clearSearch')}
+              testID="assistant-history-search"
             />
-          ))}
+          )}
+          {state.kind === 'closed' || state.kind === 'loading' ? (
+            <View style={styles.asking}>
+              <ActivityIndicator size="small" color={color.primary} />
+              <Text style={styles.muted}>{t('auth.assistant.history.loading')}</Text>
+            </View>
+          ) : state.kind !== 'listed' ? (
+            <Banner
+              variant={state.kind === 'offline' ? 'warning' : 'danger'}
+              message={assistantFailure(state.kind)}
+            />
+          ) : state.items.length === 0 ? (
+            <Text style={styles.muted} testID="assistant-history-empty">
+              {t(
+                history.searched === ''
+                  ? 'auth.assistant.history.empty'
+                  : 'auth.assistant.history.noMatch',
+              )}
+            </Text>
+          ) : (
+            <Rows style={bleedMargins(bleed)}>
+              {state.items.map((conversation) => (
+                <ListRow
+                  bleed={bleed}
+                  key={conversation.id}
+                  primaryText={conversation.title}
+                  secondaryText={
+                    conversation.found === null
+                      ? conversation.when
+                      : `${conversation.found}\n${conversation.when}`
+                  }
+                  onPress={() => onOpen(conversation.id)}
+                  trailing={
+                    opening === conversation.id ? (
+                      <ActivityIndicator size="small" color={color.primary} />
+                    ) : (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={t('auth.assistant.history.delete')}
+                        onPress={() => onRemove(conversation)}
+                        style={({ pressed }) => [styles.thumb, pressed ? styles.pressed : null]}
+                        testID="assistant-delete"
+                      >
+                        <Icon name="discard" size={size.iconInline} color={color.textMuted} />
+                      </Pressable>
+                    )
+                  }
+                  testID="assistant-conversation"
+                />
+              ))}
+            </Rows>
+          )}
+          {state.kind === 'listed' && history.hasMore ? (
+            <Button
+              variant="secondary"
+              label={t('auth.assistant.history.more')}
+              busy={history.loadingMore}
+              onPress={history.more}
+              testID="assistant-history-more"
+            />
+          ) : null}
         </View>
-      )}
-      <Text style={styles.kept}>
-        {t('auth.assistant.history.kept', { days: AI_CONVERSATION_KEEP_DAYS })}
-      </Text>
+      </Section>
     </ScrollView>
   );
 }
@@ -1431,21 +1502,22 @@ function SaveChart({
 
 const styles = StyleSheet.create({
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
-  scroll: { flex: 1 },
+  // To the shell's lines, its room inside, so what scrolls is cut at the line, not short of it.
+  scroll: { flex: 1, marginVertical: -space.lg },
   // A readable column on a tablet; the phone fills it.
   page: {
-    paddingTop: space.md,
-    paddingBottom: space.lg,
+    paddingTop: space.lg + space.md,
+    paddingBottom: space.lg * 2,
     gap: space.xl,
     width: '100%',
     maxWidth: 720,
     alignSelf: 'center',
   },
   composerStack: { gap: space.sm },
-  opening: { gap: space.lg },
   openingSaid: { gap: space.xs },
   openingGreeting: { ...type.title, color: color.text },
-  points: {
+  openingSummary: { marginTop: space.md },
+  card: {
     borderRadius: radius.md,
     borderWidth: 1,
     borderColor: color.border,
@@ -1460,6 +1532,8 @@ const styles = StyleSheet.create({
     paddingVertical: space.md,
     paddingHorizontal: space.md,
   },
+  historyList: { gap: space.md },
+  noteRow: { paddingVertical: space.md, paddingHorizontal: space.md },
   // Close under the question they answer.
   choices: { gap: space.sm, marginTop: space.md - space.xl },
   choice: {
@@ -1591,9 +1665,9 @@ const styles = StyleSheet.create({
   memoryTitle: { ...type.body, color: color.text, fontWeight: '700' },
   learned: { gap: space.sm },
   struck: { textDecorationLine: 'line-through' },
-  remembered: { flexDirection: 'row', gap: space.sm },
-  rememberedText: { ...type.bodySm, color: color.textMuted, flexShrink: 1 },
-  rememberedLabel: { ...type.bodySm, color: color.textMuted, fontWeight: '700' },
+  remembered: { flexDirection: 'row', gap: space.md },
+  rememberedText: { ...type.bodySm, color: color.text, flexShrink: 1 },
+  rememberedLabel: { ...type.bodySm, color: color.text, fontWeight: '700' },
   save: { alignItems: 'flex-start', gap: space.xs, paddingTop: space.xs },
   saveFailed: { ...type.bodySm, color: color.danger },
   saved: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: touch.min },

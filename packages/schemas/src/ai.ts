@@ -748,10 +748,21 @@ export const TranscribeRes = z.object({
 export type TranscribeRes = z.infer<typeof TranscribeRes>;
 
 // ============ /v1/ai/conversations ============
-/** How long a conversation is kept after its last question. */
-export const AI_CONVERSATION_KEEP_DAYS = 90;
-/** The most conversations listed, newest first. */
+/** The most conversations listed at a time, newest first. */
 export const AI_CONVERSATIONS_LISTED = 50;
+
+/** GET /v1/ai/conversations: which of the person's own conversations, from where in the list. */
+export const ConversationsReq = z
+  .object({
+    /** Only those with every one of these words in one question. */
+    search: z.string().trim().min(1).max(100).optional(),
+    /** Only those older than this one, the last listed: its `updatedAt` and id. */
+    before: z.coerce.number().int().nonnegative().optional(),
+    beforeId: z.string().uuid().optional(),
+  })
+  .strict()
+  .refine((asked) => (asked.before === undefined) === (asked.beforeId === undefined));
+export type ConversationsReq = z.infer<typeof ConversationsReq>;
 
 /** GET /v1/ai/conversations: the person's own conversations, newest first. */
 export const ConversationsRes = z.object({
@@ -762,8 +773,12 @@ export const ConversationsRes = z.object({
       title: z.string(),
       /** Epoch ms of its last question. */
       updatedAt: z.number().int(),
+      /** The question a search found it by, where its title does not say. */
+      found: z.string().nullable(),
     }),
   ),
+  /** Older ones remain. */
+  more: z.boolean(),
 });
 export type ConversationsRes = z.infer<typeof ConversationsRes>;
 

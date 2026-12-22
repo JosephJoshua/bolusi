@@ -192,6 +192,10 @@ export interface AssistantConversation {
   readonly title: string;
   /** "Hari ini", "Kemarin" or "28 November 2026", by the store day. */
   readonly when: string;
+  /** Epoch ms of its last question. */
+  readonly updatedAt: number;
+  /** The question a search found it by, where its title does not say; null otherwise. */
+  readonly found: string | null;
 }
 
 /** The store day of an epoch-ms time, `2026-11-30`. */
@@ -215,6 +219,8 @@ export function assistantConversations(
     id: one.id,
     title: one.title,
     when: conversationWhen(one.updatedAt, now),
+    updatedAt: one.updatedAt,
+    found: one.found === null ? null : t('auth.assistant.history.found', { question: one.found }),
   }));
 }
 

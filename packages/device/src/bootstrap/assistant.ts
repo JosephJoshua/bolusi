@@ -85,7 +85,12 @@ export type OpeningOutcome = Opening | { readonly kind: ChartsFailure };
 export type LatestSummary = Extract<LatestSummaryOutcome, { readonly kind: 'listed' }>;
 
 export type ConversationsOutcome =
-  | { readonly kind: 'listed'; readonly items: readonly AssistantConversation[] }
+  | {
+      readonly kind: 'listed';
+      readonly items: readonly AssistantConversation[];
+      /** Older ones remain. */
+      readonly more: boolean;
+    }
   | { readonly kind: ChartsFailure };
 
 export type MemoriesListed = { readonly kind: 'listed' } & AssistantMemories;
@@ -110,8 +115,14 @@ export interface AssistantControls {
     conversationId?: string,
     follow?: AskFollow,
   ) => Promise<AssistantOutcome>;
-  /** The person's own conversations, newest first. Never rejects. */
-  readonly conversations: () => Promise<ConversationsOutcome>;
+  /**
+   * The person's own conversations, newest first: those with the words of `search` in a question
+   * ('' for all), from after the last one listed. Never rejects.
+   */
+  readonly conversations: (
+    search: string,
+    after: AssistantConversation | null,
+  ) => Promise<ConversationsOutcome>;
   /** A kept conversation, to read and ask on in. Never rejects. */
   readonly openConversation: (id: string) => Promise<OpenConversationOutcome>;
   /**
@@ -207,12 +218,22 @@ export function createAssistantControls(deps: {
         ? { kind: 'answered', answer: assistantAnswer(outcome.res) }
         : outcome;
     },
-    conversations: async () => {
+    conversations: async (search, after) => {
       const actingUserId = acting();
       if (actingUserId === null) return { kind: 'denied' };
-      const outcome = await deps.conversations.list({ actingUserId });
+      const outcome = await deps.conversations.list({
+        actingUserId,
+        asked: {
+          ...(search === '' ? {} : { search }),
+          ...(after === null ? {} : { before: after.updatedAt, beforeId: after.id }),
+        },
+      });
       return outcome.kind === 'listed'
-        ? { kind: 'listed', items: assistantConversations(outcome.res, Date.now()) }
+        ? {
+            kind: 'listed',
+            items: assistantConversations(outcome.res, Date.now()),
+            more: outcome.res.more,
+          }
         : outcome;
     },
     openConversation: async (id) => {

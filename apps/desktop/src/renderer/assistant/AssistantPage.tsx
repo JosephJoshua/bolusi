@@ -4,7 +4,6 @@
 // from the server. Online only; the shared hooks hold the conversation, the shared model the words.
 import type {
   AssistantControls,
-  ConversationsOutcome,
   OpenConversationOutcome,
   Opening as OpeningListed,
   SaveChartOutcome,
@@ -31,14 +30,14 @@ import {
   type AssistantMemory,
   type AssistantOutcome,
 } from '@bolusi/device/models/assistant/model';
-import { openingGreeting } from '@bolusi/device/models/assistant/opening';
+import { openingGreeting, type OpeningPoint } from '@bolusi/device/models/assistant/opening';
 import { answerBlocks } from '@bolusi/device/models/assistant/answer';
-import { AI_CONVERSATION_KEEP_DAYS, type AiMemory, type AskChoice } from '@bolusi/schemas';
+import { type AiMemory, type AskChoice } from '@bolusi/schemas';
 import { holdLastWord, t } from '@bolusi/i18n';
 import {
   useChartSaves,
   useChat,
-  useKeptList,
+  useKeptHistory,
   useLoaded,
   useHeld,
   useMemories,
@@ -52,6 +51,7 @@ import {
   type ChatTurn,
   type FindingVerdicts,
   type HeldRecords,
+  type KeptHistory,
   type LeftChat,
   type Voice,
 } from '@bolusi/modules/screen-kit';
@@ -61,6 +61,8 @@ import {
   ConfirmDialog,
   IconButton,
   PageHeader,
+  SearchField,
+  Section,
   Spinner,
   Switch,
   ToggleChip,
@@ -85,6 +87,11 @@ import {
   ClipboardCheck,
   TriangleAlert,
   Sparkles,
+  Banknote,
+  Package,
+  ReceiptText,
+  Wrench,
+  type LucideIcon,
 } from 'lucide-react';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
@@ -138,11 +145,11 @@ export function AssistantPage({
     maxLength: ASSISTANT_QUESTION_MAX,
   });
   const verdicts = useFindingVerdicts(controls.judgeFinding);
-  const history = useKeptList<AssistantConversation, ChartsFailure>(
-    controls.conversations as () => Promise<ConversationsOutcome>,
+  const history = useKeptHistory<AssistantConversation, ChartsFailure>(
+    controls.conversations,
     controls.removeConversation,
   );
-  const { open: openHistory } = history;
+  const { open: openHistory, gone: historyGone } = history;
   // The history is always beside the conversation on a PC, read again whenever one is kept.
   useEffect(openHistory, [openHistory, chat.conversationId]);
   const [opening, setOpening] = useState<string | null>(null);
@@ -175,11 +182,11 @@ export function AssistantPage({
               ? t('auth.assistant.history.gone')
               : assistantFailure(outcome.kind),
           );
-          if (outcome.kind === 'gone') openHistory();
+          if (outcome.kind === 'gone') historyGone(id);
         }
       });
     },
-    [chat, closeMemories, openHistory],
+    [chat, closeMemories, historyGone],
   );
   const open = useCallback(
     (id: string) => load(id, controls.openConversation(id)),
@@ -263,15 +270,12 @@ export function AssistantPage({
             {t('auth.assistant.history.title')}
           </h2>
           <History
-            state={history.state}
+            history={history}
             current={inMemories ? null : chat.conversationId}
             opening={opening}
             onOpen={open}
             onRemove={setRemoving}
           />
-          <p className="mt-auto text-small text-text-muted">
-            {t('auth.assistant.history.kept', { days: AI_CONVERSATION_KEEP_DAYS })}
-          </p>
         </aside>
         {inMemories ? (
           <Memories memories={memories} onForget={setForgetting} />
@@ -283,10 +287,12 @@ export function AssistantPage({
             onSawLearned={controls.sawMemories}
             loading={opening !== null}
             onOpenSummary={() => openSummary()}
-            remembered={(one) => (
+            isWaiting={(one) => isAsked(one, memories)}
+            remembered={(one, main) => (
               <Remembered
                 memory={one}
                 memories={memories}
+                main={main}
                 gone={later.has(one.id)}
                 onForget={() => setForgetting(one)}
               />
@@ -359,10 +365,13 @@ type Note = AiMemory & {
 function NoteActions({
   note,
   memories,
+  main = false,
   onForget,
 }: {
   readonly note: Note;
   readonly memories: Remembering;
+  /** Whether a yes is the page's main action; in the chat, sending is. */
+  readonly main?: boolean;
   readonly onForget: () => void;
 }): React.JSX.Element {
   if (!isAsked(note, memories)) {
@@ -388,6 +397,7 @@ function NoteActions({
         data-testid={`${TEST_ID}.decline`}
       />
       <Button
+        variant={main ? 'primary' : 'secondary'}
         size="sm"
         label={t('auth.assistant.memory.share')}
         aria-label={t('auth.assistant.memory.shareOne', { text: note.text })}
@@ -511,31 +521,34 @@ function Remembered({
   memory,
   memories,
   gone = false,
+  main,
   onForget,
 }: {
   readonly memory: Note;
   readonly memories: Remembering;
   /** A later answer here forgot it, or remembered it anew. */
   readonly gone?: boolean | undefined;
+  /** Whether a yes to it is the page's main action. */
+  readonly main: boolean;
   readonly onForget: () => void;
 }): React.JSX.Element {
   const forgotten = gone || memories.forgotten(memory.id);
   const label = rememberedLabel(memory, memories, forgotten);
+  const asked = isAsked(memory, memories) && !gone;
   return (
     <div
-      className="flex items-center gap-2 text-small text-text-muted"
+      className="flex items-center gap-3 text-small text-text"
       data-testid={`${TEST_ID}.remembered`}
     >
       {forgotten ? (
-        <BookmarkX size={16} className="shrink-0" aria-hidden />
-      ) : isAsked(memory, memories) ? (
-        <MessageCircleQuestion size={16} className="shrink-0 text-primary" aria-hidden />
+        <BookmarkX size={18} className="shrink-0" aria-hidden />
+      ) : asked ? (
+        <MessageCircleQuestion size={18} className="shrink-0 text-primary" aria-hidden />
       ) : (
-        <Bookmark size={16} className="shrink-0 text-primary" aria-hidden />
+        <Bookmark size={18} className="shrink-0 text-primary" aria-hidden />
       )}
       <div className="min-w-0 flex-1 break-words" role="status">
-        {label === null ? null : isAsked(memory, memories) ? (
-          // A question on its own line, what it asks about under it.
+        {label === null ? null : asked ? (
           <span className="block font-semibold">{label}</span>
         ) : (
           <span className="font-semibold">{`${label} · `}</span>
@@ -543,38 +556,76 @@ function Remembered({
         <span className={forgotten ? 'line-through' : ''}>{holdLastWord(memory.text)}</span>
         {forgotten ? null : <NoteFailure id={memory.id} memories={memories} />}
       </div>
-      {forgotten ? null : <NoteActions note={memory} memories={memories} onForget={onForget} />}
+      {forgotten ? null : (
+        <NoteActions note={memory} memories={memories} main={main} onForget={onForget} />
+      )}
     </div>
   );
 }
 
 /** Waiting for this owner's yes before it is used for everyone. */
 const isAsked = (note: Note, memories: Remembering): boolean =>
-  note.proposed === true && !memories.shared(note.id);
+  note.proposed === true && !memories.shared(note.id) && !memories.forgotten(note.id);
 
 const rememberedLabel = (note: Note, memories: Remembering, forgotten: boolean): string | null => {
-  const asked = isAsked(note, memories);
   if (forgotten) {
-    return t(asked ? 'auth.assistant.memory.declined' : 'auth.assistant.memory.forgotten');
+    return t(
+      note.proposed === true && !memories.shared(note.id)
+        ? 'auth.assistant.memory.declined'
+        : 'auth.assistant.memory.forgotten',
+    );
   }
-  if (asked) return t('auth.assistant.memory.proposed');
+  if (isAsked(note, memories)) return t('auth.assistant.memory.proposed');
   if (note.shared === true) return t('auth.assistant.memory.keptAll');
   return note.fresh === true ? null : t('auth.assistant.memory.kept');
 };
 
 function History({
-  state,
+  history,
   current,
   opening,
   onOpen,
   onRemove,
 }: {
-  readonly state: ReturnType<typeof useKeptList<AssistantConversation, ChartsFailure>>['state'];
+  readonly history: KeptHistory<AssistantConversation, ChartsFailure>;
   readonly current: string | null;
   readonly opening: string | null;
   readonly onOpen: (id: string) => void;
   readonly onRemove: (conversation: AssistantConversation) => void;
 }): React.JSX.Element {
+  const { state } = history;
+  const none = state.kind === 'listed' && state.items.length === 0;
+  return (
+    <>
+      {none && history.search === '' ? null : (
+        <SearchField
+          value={history.search}
+          onChange={history.setSearch}
+          placeholder={t('auth.assistant.history.search')}
+          label={t('auth.assistant.history.search')}
+          clearLabel={t('core.action.clearSearch')}
+          testId={`${TEST_ID}.historySearch`}
+        />
+      )}
+      <HistoryRows
+        history={history}
+        current={current}
+        opening={opening}
+        onOpen={onOpen}
+        onRemove={onRemove}
+      />
+    </>
+  );
+}
+
+function HistoryRows({
+  history,
+  current,
+  opening,
+  onOpen,
+  onRemove,
+}: Parameters<typeof History>[0]): React.JSX.Element {
+  const { state } = history;
   if (state.kind === 'closed' || state.kind === 'loading') {
     return (
       <p className="flex items-center gap-2 text-small text-text-muted">
@@ -587,7 +638,15 @@ function History({
     return <p className="text-small text-text-muted">{assistantFailure(state.kind)}</p>;
   }
   if (state.items.length === 0) {
-    return <p className="text-small text-text-muted">{t('auth.assistant.history.empty')}</p>;
+    return (
+      <p className="text-small text-text-muted">
+        {t(
+          history.searched === ''
+            ? 'auth.assistant.history.empty'
+            : 'auth.assistant.history.noMatch',
+        )}
+      </p>
+    );
   }
   return (
     <ul className="-mx-2 flex min-h-0 flex-col gap-1 overflow-y-auto">
@@ -603,6 +662,9 @@ function History({
             data-testid={`${TEST_ID}.conversation`}
           >
             <span className="text-small font-medium text-text">{conversation.title}</span>
+            {conversation.found === null ? null : (
+              <span className="text-small text-text">{conversation.found}</span>
+            )}
             <span className="flex items-center gap-1.5 text-small text-text-muted">
               {opening === conversation.id ? <Spinner size={12} /> : null}
               {conversation.when}
@@ -619,131 +681,169 @@ function History({
           </span>
         </li>
       ))}
+      {history.hasMore ? (
+        <li className="px-2 py-1">
+          <Button
+            variant="text"
+            edge="start"
+            label={t('auth.assistant.history.more')}
+            busy={history.loadingMore}
+            onClick={history.more}
+            data-testid={`${TEST_ID}.historyMore`}
+          />
+        </li>
+      ) : null}
     </ul>
   );
 }
 
+const TOPIC_ICONS = {
+  repair: Wrench,
+  purchasing: ReceiptText,
+  inventory: Package,
+  money: Banknote,
+} as const satisfies Record<OpeningPoint['topic'], LucideIcon>;
+
+/** One section's rows, as one group. */
+const CARD =
+  'flex flex-col divide-y divide-border overflow-hidden rounded-lg border border-border bg-surface';
+
 /**
- * What Tanya AI says first: what needs a look in the stores now, each a tap from its question, then
- * questions to start from. Where it cannot be counted, only the questions.
+ * What Tanya AI says first, a titled section for each kind: what needs a look in the stores now,
+ * each a tap from its question, what waits for this owner's yes, what was just remembered, then
+ * questions to start from. Where nothing can be counted, only the questions.
  */
 function Opening({
   load,
   loadLearned,
   onSawLearned,
   learnedNote,
+  isWaiting,
   onAsk,
   onOpenSummary,
 }: {
   readonly load: AssistantControls['opening'];
   readonly loadLearned: AssistantControls['memories'];
   readonly onSawLearned: AssistantControls['sawMemories'];
-  readonly learnedNote: (memory: Note) => ReactNode;
+  readonly learnedNote: (memory: Note, main: boolean) => ReactNode;
+  /** Not answered yet by this owner. */
+  readonly isWaiting: (memory: Note) => boolean;
   readonly onAsk: (question: string) => void;
   readonly onOpenSummary: () => void;
 }): React.JSX.Element {
   const { state } = useLoaded<OpeningListed, ChartsFailure>(load);
   const { loading, learned } = useLearned(loadLearned, onSawLearned, state.kind !== 'loading');
-  const proposals = learned.filter((one) => one.proposed);
-  const news = learned.filter((one) => !one.proposed);
+  const proposals = learned.filter(isWaiting);
+  const news = learned.filter((one) => !isWaiting(one));
   const opening = state.kind === 'listed' ? state.opening : null;
   const points = opening?.points ?? [];
   return (
-    <div className="flex flex-col gap-6 pt-[6vh]" data-testid={`${TEST_ID}.examples`}>
-      <div className="flex items-start gap-3">
-        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-info-bg text-primary">
-          <Sparkles size={20} aria-hidden />
-        </span>
-        <div className="flex min-w-0 flex-1 flex-col gap-3" aria-live="polite">
-          <div className="flex min-h-10 flex-col justify-center">
-            <h2 className="text-heading font-semibold text-text">{openingGreeting(Date.now())}</h2>
-            {state.kind === 'loading' ? (
-              <p className="flex items-center gap-2 text-body text-text-muted">
-                <Spinner size={14} />
-                {t('auth.assistant.opening.checking')}
-              </p>
-            ) : (
-              <p className="text-body text-text-muted">
-                {points.length > 0
-                  ? t('auth.assistant.opening.look')
-                  : opening?.quiet === true
-                    ? t('auth.assistant.opening.nothing')
-                    : t('auth.assistant.welcome')}
-              </p>
-            )}
-          </div>
-          {points.length === 0 ? null : (
-            <ul className="flex flex-col divide-y divide-border rounded-lg border border-border bg-surface">
-              {points.map((point) => (
-                <li key={point.key}>
+    <div className="flex items-start gap-3 pt-[6vh]" data-testid={`${TEST_ID}.examples`}>
+      <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-info-bg text-primary">
+        <Sparkles size={20} aria-hidden />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-8">
+        <div className="flex min-h-10 flex-col justify-center" aria-live="polite">
+          <h2 className="text-title font-bold text-text">{openingGreeting(Date.now())}</h2>
+          {state.kind === 'loading' ? (
+            <p className="flex items-center gap-2 text-body text-text-muted">
+              <Spinner size={14} />
+              {t('auth.assistant.opening.checking')}
+            </p>
+          ) : points.length > 0 ? null : (
+            <p className="text-body text-text-muted">
+              {opening?.quiet === true
+                ? t('auth.assistant.opening.nothing')
+                : t('auth.assistant.welcome')}
+            </p>
+          )}
+        </div>
+        {points.length === 0 ? null : (
+          <Section
+            title={t('auth.assistant.summary.looks')}
+            action={
+              opening?.more !== true ? null : (
+                <Button
+                  variant="text"
+                  edge="end"
+                  label={t('auth.assistant.opening.more')}
+                  onClick={onOpenSummary}
+                  data-testid={`${TEST_ID}.openingMore`}
+                />
+              )
+            }
+          >
+            <ul className={CARD}>
+              {points.map((point) => {
+                const Glyph = TOPIC_ICONS[point.topic];
+                return (
+                  <li key={point.key}>
+                    <button
+                      type="button"
+                      className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-surface-alt focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+                      onClick={() => onAsk(point.question)}
+                      data-testid={`${TEST_ID}.point`}
+                    >
+                      <Glyph size={18} className="shrink-0 text-warning" aria-hidden />
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="text-body font-semibold text-text">{point.text}</span>
+                        {point.detail === null ? null : (
+                          <span className="text-small text-text-muted">{point.detail}</span>
+                        )}
+                      </span>
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </Section>
+        )}
+        {state.kind === 'loading' || proposals.length === 0 ? null : (
+          <Section title={t('auth.assistant.opening.approval')} testId={`${TEST_ID}.proposals`}>
+            <ul className={CARD}>
+              {proposals.map((one) => (
+                <li key={one.id} className="px-4 py-3">
+                  {learnedNote(one, true)}
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
+        {state.kind === 'loading' || news.length === 0 ? null : (
+          <Section title={t('auth.assistant.opening.learned')} testId={`${TEST_ID}.learned`}>
+            <ul className={CARD}>
+              {news.map((one) => (
+                <li key={one.id} className="px-4 py-3">
+                  {learnedNote(one, true)}
+                </li>
+              ))}
+            </ul>
+          </Section>
+        )}
+        {state.kind === 'loading' || loading ? null : (
+          <Section title={t('auth.assistant.opening.examples')}>
+            <ul className={CARD}>
+              {ASSISTANT_EXAMPLES.map((example) => (
+                <li key={example.id}>
                   <button
                     type="button"
-                    className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-surface-alt focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
-                    onClick={() => onAsk(point.question)}
-                    data-testid={`${TEST_ID}.point`}
+                    className="flex w-full items-center gap-3 px-4 py-3 text-left text-body text-text hover:bg-surface-alt focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+                    onClick={() => onAsk(example.question())}
+                    data-testid={`${TEST_ID}.example`}
                   >
-                    <TriangleAlert size={18} className="shrink-0 text-warning" aria-hidden />
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="text-body font-semibold text-text">{point.text}</span>
-                      {point.detail === null ? null : (
-                        <span className="text-small text-text-muted">{point.detail}</span>
-                      )}
-                    </span>
+                    <MessageCircleQuestion
+                      size={18}
+                      className="shrink-0 text-primary"
+                      aria-hidden
+                    />
+                    {example.question()}
                   </button>
                 </li>
               ))}
             </ul>
-          )}
-          {opening?.more !== true ? null : (
-            <div>
-              <Button
-                variant="text"
-                edge="start"
-                label={t('auth.assistant.opening.more')}
-                onClick={onOpenSummary}
-                data-testid={`${TEST_ID}.openingMore`}
-              />
-            </div>
-          )}
-        </div>
+          </Section>
+        )}
       </div>
-      {state.kind === 'loading' || proposals.length === 0 ? null : (
-        <div className="flex flex-col gap-2 pl-[3.25rem]" data-testid={`${TEST_ID}.proposals`}>
-          {proposals.map((one) => (
-            <div key={one.id}>{learnedNote(one)}</div>
-          ))}
-        </div>
-      )}
-      {state.kind === 'loading' || news.length === 0 ? null : (
-        <div className="flex flex-col gap-2 pl-[3.25rem]" data-testid={`${TEST_ID}.learned`}>
-          <p className="text-small font-semibold text-text-muted">
-            {t('auth.assistant.memory.learned')}
-          </p>
-          {news.map((one) => (
-            <div key={one.id}>{learnedNote(one)}</div>
-          ))}
-        </div>
-      )}
-      {state.kind === 'loading' || loading ? null : (
-        <div className="flex flex-col gap-2 pl-[3.25rem]">
-          {points.length === 0 ? null : (
-            <p className="text-small font-semibold text-text-muted">
-              {t('auth.assistant.opening.other')}
-            </p>
-          )}
-          <div className="flex flex-wrap gap-2">
-            {ASSISTANT_EXAMPLES.map((example) => (
-              <Suggestion
-                key={example.id}
-                icon="ask"
-                label={example.question()}
-                onAsk={onAsk}
-                testId={`${TEST_ID}.example`}
-              />
-            ))}
-          </div>
-        </div>
-      )}
     </div>
   );
 }
@@ -756,6 +856,7 @@ function Conversation({
   loading,
   onOpenSummary,
   remembered,
+  isWaiting,
   transcribe,
   draftCards,
   openFailed,
@@ -775,7 +876,8 @@ function Conversation({
   readonly verdicts: FindingVerdicts;
   readonly transcribe: AssistantControls['transcribe'];
   readonly draftCards: (draft: AnsweredDraft) => ReactNode;
-  readonly remembered: (memory: Note) => ReactNode;
+  readonly remembered: (memory: Note, main: boolean) => ReactNode;
+  readonly isWaiting: (memory: Note) => boolean;
   readonly openFailed: string | null;
 }): React.JSX.Element {
   const scroller = useRef<HTMLDivElement>(null);
@@ -843,7 +945,6 @@ function Conversation({
           {followUps.map((question) => (
             <Suggestion
               key={question}
-              icon="next"
               label={question}
               onAsk={chat.ask}
               testId={`${TEST_ID}.followUp`}
@@ -870,6 +971,7 @@ function Conversation({
               loadLearned={loadLearned}
               onSawLearned={onSawLearned}
               learnedNote={remembered}
+              isWaiting={isWaiting}
               onAsk={chat.ask}
               onOpenSummary={onOpenSummary}
             />
@@ -1025,17 +1127,14 @@ function Choices({
 }
 
 function Suggestion({
-  icon,
   label,
   onAsk,
   testId,
 }: {
-  readonly icon: 'ask' | 'next';
   readonly label: string;
   readonly onAsk: (question: string) => void;
   readonly testId: string;
 }): React.JSX.Element {
-  const Glyph = icon === 'ask' ? MessageCircleQuestion : CornerDownRight;
   return (
     <button
       type="button"
@@ -1043,7 +1142,7 @@ function Suggestion({
       onClick={() => onAsk(label)}
       data-testid={testId}
     >
-      <Glyph className="mr-1.5 inline size-3.5 align-[-2px] text-primary" aria-hidden />
+      <CornerDownRight className="mr-1.5 inline size-3.5 align-[-2px] text-primary" aria-hidden />
       {label}
     </button>
   );
@@ -1065,7 +1164,7 @@ function Turn({
   readonly onAsk: (question: string) => void;
   readonly onRate: (helpful: boolean) => void;
   readonly draftCards: (draft: AnsweredDraft) => ReactNode;
-  readonly remembered: (memory: Note) => ReactNode;
+  readonly remembered: (memory: Note, main: boolean) => ReactNode;
   readonly verdicts: FindingVerdicts;
 }): React.JSX.Element {
   const outcome = turn.outcome;
@@ -1158,7 +1257,7 @@ function Turn({
             );
           })}
           {outcome.answer.remembered.map((one) => (
-            <Fragment key={one.id}>{remembered(one)}</Fragment>
+            <Fragment key={one.id}>{remembered(one, false)}</Fragment>
           ))}
           {/* Rated once the whole answer, its lists and charts too, has been read. */}
           <AnswerFoot

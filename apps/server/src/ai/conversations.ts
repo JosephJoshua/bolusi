@@ -2,17 +2,18 @@
 // worded then, kept on the server only, so a follow-up reads the earlier questions and a
 // conversation can be opened again. Another person's conversation is never found.
 import {
-  AI_CONVERSATION_KEEP_DAYS,
   AI_CONVERSATIONS_LISTED,
   AiDraft,
   AskSource,
   SummaryRes,
   type ConversationRes,
   type ConversationTurn,
+  type ConversationsReq,
   type ConversationsRes,
   AskChoice,
 } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
+import { sql } from 'kysely';
 import { z } from 'zod';
 
 import { ASK_HISTORY_TURNS, AskTrace, type AskTurn } from './ask.js';
@@ -20,10 +21,9 @@ import type { AskRead } from './tool-kit.js';
 import type { MemoryChange } from './notes.js';
 import { recheckFindings } from './look.js';
 import { changeMemories, rememberedIn, type Keeper, type MemoriesChanged } from './memories.js';
-import { measurePermission } from './catalog.js';
+import { measurePermission, wordsIn } from './catalog.js';
 import { uuidv7 } from '../uuidv7.js';
 
-const DAY_MS = 86_400_000;
 /** A conversation's title: its first question, cut at a word. */
 const TITLE_MAX = 80;
 
@@ -168,18 +168,13 @@ export interface NewTurn {
 }
 
 /**
- * Keeps a question and its answer, starting its conversation when it has none, and lets go of the
- * person's conversations untouched for longer than they are kept.
+ * Keeps a question and its answer, starting its conversation when it has none. Conversations are
+ * kept until the person deletes them.
  */
 export async function keepTurn(
   db: TenantDb,
   turn: NewTurn,
 ): Promise<{ conversationId: string; turnId: string } & MemoriesChanged> {
-  await db
-    .deleteFrom('aiConversations')
-    .where('userId', '=', turn.keeper.userId)
-    .where('updatedAt', '<', String(turn.now - AI_CONVERSATION_KEEP_DAYS * DAY_MS))
-    .execute();
   const conversationId = turn.conversationId ?? uuidv7(turn.now);
   if (turn.conversationId === undefined) {
     await db
@@ -224,19 +219,59 @@ export async function keepTurn(
   return { conversationId, turnId, ...(await changeMemories(db, { ...turn, turnId })) };
 }
 
-/** The person's own conversations, newest first. */
+/**
+ * The person's own conversations, newest first, a page at a time. A search looks in what the
+ * person asked, never in the answers: some may be worded from what they may no longer read.
+ */
 export async function listConversations(
   db: TenantDb,
   userId: string,
-): Promise<ConversationsRes['conversations']> {
+  { search, before, beforeId }: ConversationsReq,
+): Promise<ConversationsRes> {
+  const said = (column: string) => wordsIn(sql.ref(column), search ?? '');
   const rows = await db
-    .selectFrom('aiConversations')
-    .select(['id', 'title', 'updatedAt'])
-    .where('userId', '=', userId)
-    .orderBy('updatedAt', 'desc')
-    .limit(AI_CONVERSATIONS_LISTED)
+    .selectFrom('aiConversations as c')
+    .leftJoinLateral(
+      (eb) =>
+        eb
+          .selectFrom('aiTurns as t')
+          .select('t.question')
+          .whereRef('t.conversationId', '=', 'c.id')
+          .where(search === undefined ? sql<boolean>`false` : said('t.question'))
+          .orderBy('t.createdAt')
+          .limit(1)
+          .as('hit'),
+      (join) => join.onTrue(),
+    )
+    .select([
+      'c.id',
+      'c.title',
+      'c.updatedAt',
+      'hit.question',
+      (search === undefined ? sql<boolean>`true` : said('c.title')).as('titled'),
+    ])
+    .where('c.userId', '=', userId)
+    .$if(search !== undefined, (query) =>
+      query.where((eb) => eb.or([said('c.title'), eb('hit.question', 'is not', null)])),
+    )
+    .$if(before !== undefined && beforeId !== undefined, (query) =>
+      query.where(
+        sql<boolean>`(c.updated_at, c.id) < (${String(before)}::bigint, ${beforeId}::uuid)`,
+      ),
+    )
+    .orderBy('c.updatedAt', 'desc')
+    .orderBy('c.id', 'desc')
+    .limit(AI_CONVERSATIONS_LISTED + 1)
     .execute();
-  return rows.map((row) => ({ id: row.id, title: row.title, updatedAt: Number(row.updatedAt) }));
+  return {
+    conversations: rows.slice(0, AI_CONVERSATIONS_LISTED).map((row) => ({
+      id: row.id,
+      title: row.title,
+      updatedAt: Number(row.updatedAt),
+      found: row.titled ? null : row.question,
+    })),
+    more: rows.length > AI_CONVERSATIONS_LISTED,
+  };
 }
 
 /**

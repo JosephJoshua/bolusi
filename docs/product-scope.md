@@ -1777,6 +1777,20 @@ person's own open tasks, the ones they asked of others, and what was finished in
 the last 7 days. The person it is for is notified once. The server keeps tasks
 and applies these rules; a deleted message's task leaves the lists.
 
+## What Tanya AI may read (2026-12-22)
+
+Agreed with the owner on 2026-12-22:
+
+- Tanya AI may read nearly everything the person's own role can open, and never more.
+- Chats: the same as Chat already allows. Owners may ask about every conversation, others only
+  about their own.
+- Every photo sent in a chat may be described once by AI, so it can be found by what it shows.
+- Conversations with Tanya AI are kept forever, until the person deletes them. Internal chat
+  messages are already kept forever.
+- WhatsApp: people should be able to connect their own number, and each store its own, wherever
+  Meta officially allows it; otherwise through a Meta partner. One store tries it first.
+- DeepSeek answers first in Tanya AI only; the other AI features keep their order.
+
 ## Open product choices
 
 - **Going live:** server hosting, Windows installer signing, phone release accounts
