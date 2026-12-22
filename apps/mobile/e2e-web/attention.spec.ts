@@ -518,6 +518,7 @@ test('an owner sees pay and kasbon recorded offline over what another device cha
 test('an owner sees money recorded through an account turned off meanwhile', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await open(page, 'owner');
+  await readKind(page, 'accountClosed', 'Metode atau laci nonaktif');
   const row = page.getByTestId('attention.accountClosed.m-closed-account');
   await row.scrollIntoViewIfNeeded();
   await expect(row).toContainText('Transfer BNI');
