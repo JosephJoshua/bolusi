@@ -485,6 +485,7 @@ describe('cash differences to settle', () => {
     const attention = await readAttention(rt, 0);
     expect(attention.kasDifference).toBe(1);
     expect(attentionCount('kasDifference', attention, 0)).toBe(1);
+    expect(attention.kasDifferenceAmount).toBe(10_000);
   });
 
   test('is not asked of someone who cannot settle a difference', async () => {

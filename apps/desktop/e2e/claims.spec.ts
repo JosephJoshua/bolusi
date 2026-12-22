@@ -90,7 +90,7 @@ for (const [width, height] of [
     await page.getByTestId('desktop.person').click();
     await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
 
-    // Perlu dicek, where an owner opens: both reminders, each a section of its own.
+    // Perlu dicek, where an owner opens: both reminders, each a kind of its own.
     await expect(page.getByTestId('repair.desk.attention')).toBeVisible();
     await page.getByRole('tab', { name: /Klaim garansi supplier/ }).click();
     await check(`attention-claim-soon-${size}`);

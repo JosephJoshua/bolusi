@@ -35,8 +35,8 @@ function group(
     ),
   };
 }
-const list = (id: AttentionListRow['id']): AttentionListRow =>
-  ({ section: 'list', id }) as AttentionListRow;
+const list = (id: AttentionListRow['id'], stake: number | null = null): AttentionListRow =>
+  ({ section: 'list', id, stake }) as AttentionListRow;
 const order = (groups: readonly AttentionGroup[], lists: readonly AttentionListRow[] = []) =>
   rankedAttention(groups, lists).map(({ band, rows }) => [band, rows.map((row) => row.id)]);
 
@@ -70,9 +70,11 @@ describe('one ranked list', () => {
             ['earlier', 50_000, 3],
           ]),
         ],
-        [list('missing')],
+        [list('missing'), list('kasDifference', 500_000)],
       ),
-    ).toEqual([['loss', ['bon', 'lcd', 'earlier', 'later', 'missing', 'no cost']]]);
+    ).toEqual([
+      ['loss', ['bon', 'kasDifference', 'lcd', 'earlier', 'later', 'missing', 'no cost']],
+    ]);
   });
 
   test('the rest comes last, oldest first, and an empty band is left out', () => {

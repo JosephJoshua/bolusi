@@ -3,6 +3,8 @@
  * then the rest. In the first and last band the oldest leads; among possible losses the most rupiah
  * leads. Every kind of row and every list counted here has its band, so a new one cannot be left out.
  */
+import { formatMoney } from '@bolusi/i18n';
+
 import {
   ATTENTION_COUNTS,
   ATTENTION_COUNT_KEY,
@@ -75,6 +77,8 @@ const COUNT_BAND: Readonly<Record<AttentionCount, AttentionBand>> = {
 export interface AttentionListRow {
   readonly section: 'list';
   readonly id: AttentionCount;
+  /** The rupiah that may be lost over it, where the list has one figure. */
+  readonly stake: number | null;
   readonly line: AttentionLine;
 }
 
@@ -93,15 +97,18 @@ export function bandOf(row: RankedRow): AttentionBand {
 export function attentionLists(attention: Attention, refused: number): readonly AttentionListRow[] {
   return ATTENTION_COUNTS.flatMap((key) => {
     const count = attentionCount(key, attention, refused);
+    const stake = key === 'kasDifference' ? attention.kasDifferenceAmount : null;
     return count === 0
       ? []
       : [
           {
             section: 'list' as const,
             id: key,
+            stake,
             line: {
               what: tn(ATTENTION_COUNT_KEY[key]),
-              value: String(count),
+              // What the drawer is off by says more than how many drawers are.
+              value: stake === null ? String(count) : formatMoney(stake),
               on: null,
               note: null,
               meta: '',
@@ -113,15 +120,14 @@ export function attentionLists(attention: Attention, refused: number): readonly 
 }
 
 /**
- * Rupiah known to be at stake leads a possible loss. A list has no single amount: it follows them,
+ * Rupiah known to be at stake leads a possible loss. A list with no single amount follows them,
  * ahead of the rows whose loss no one can put a figure on.
  */
 function lossOrder(a: RankedRow, b: RankedRow): number {
   const rank = (row: RankedRow): number =>
-    row.section === 'list' ? 1 : row.stake === null ? 2 : 0;
+    row.stake !== null ? 0 : row.section === 'list' ? 1 : 2;
   const byRank = rank(a) - rank(b);
   if (byRank !== 0) return byRank;
-  if (a.section === 'list' || b.section === 'list') return 0;
   return (b.stake ?? 0) - (a.stake ?? 0) || oldestFirst(a, b);
 }
 

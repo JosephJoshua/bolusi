@@ -282,6 +282,8 @@ export interface Attention {
   readonly recurring: readonly RecurringDue[] | null;
   /** Drawers whose last count is off and not settled yet, for whoever settles a difference. */
   readonly kasDifference: number | null;
+  /** What those counts are off by together, over or short; null with `kasDifference`. */
+  readonly kasDifferenceAmount: number | null;
   /**
    * Claim deadlines about to pass and returns a supplier has not answered; null for whoever does
    * not buy parts. States like `bon`: each leaves once sent or settled.
@@ -1550,7 +1552,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
       : null;
 
   const kasDifference = rt.money.hasPermission(MONEY_PERMISSION.adjustCash)
-    ? await countKasDifferences(rt.money)
+    ? await readKasDifferences(rt.money)
     : null;
 
   const wrongGrades = can.warrantyException ? await readWrongGrades(rt, now) : null;
@@ -1572,7 +1574,8 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     lostCarts,
     bon,
     recurring,
-    kasDifference,
+    kasDifference: kasDifference?.drawers ?? null,
+    kasDifferenceAmount: kasDifference?.amount ?? null,
     claims: await readClaimReminders(inventory, purchasing, now),
     flagged,
     margins,
@@ -1613,15 +1616,21 @@ async function readBon(
   return rows;
 }
 
-/** The store's drawers whose latest count is off and still waits to be settled. */
-async function countKasDifferences(money: RepairRuntime['money']): Promise<number> {
+/** The store's drawers whose latest count is off and still waits to be settled, and by how much. */
+async function readKasDifferences(
+  money: RepairRuntime['money'],
+): Promise<{ readonly drawers: number; readonly amount: number }> {
   const drawers = (await money.query('drawers', {})).rows.filter((row) => row.active);
   let waiting = 0;
+  let amount = 0;
   for (const drawer of drawers) {
     const read = (await money.query('cashDrawer', { drawer: drawer.ref })).rows[0];
-    if (read !== undefined && differenceToSettle(read.counts) !== null) waiting += 1;
+    const count = read === undefined ? null : differenceToSettle(read.counts);
+    if (count === null) continue;
+    waiting += 1;
+    amount += Math.abs(count.difference);
   }
-  return waiting;
+  return { drawers: waiting, amount };
 }
 
 /** 1 when the store's open opname waits on this approver, else 0. */

@@ -10,3 +10,10 @@ export async function toServisan(page: Page): Promise<void> {
     await page.getByTestId('shell-tabs.repair').first().click();
   await expect(page.getByTestId('repair.board')).toBeVisible();
 }
+
+/** Reads one kind of Perlu dicek alone, picked by its pill as the person would. */
+export async function readKind(page: Page, kind: string, title: string): Promise<void> {
+  const pill = page.getByTestId(`attention.kinds.${kind}`);
+  await expect(pill).toContainText(title);
+  await pill.click();
+}

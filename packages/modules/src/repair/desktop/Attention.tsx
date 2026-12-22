@@ -346,7 +346,7 @@ export function AttentionPage({
         className={`flex items-center gap-6 overflow-x-auto whitespace-nowrap px-6 py-3 ${ranked.length === 0 ? '' : 'border-t border-border'} [mask-image:linear-gradient(to_right,black_calc(100%-32px),transparent)] [scrollbar-width:none]`}
         data-testid={`${TEST_ID}.lists`}
       >
-        {waiting.length === 0 ? null : (
+        {waiting.length === 0 || ranked.length === 0 ? null : (
           <span className="shrink-0 text-small font-semibold text-text-muted">
             {tn('repair.attention.elsewhere')}
           </span>
