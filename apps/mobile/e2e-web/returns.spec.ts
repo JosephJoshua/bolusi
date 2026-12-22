@@ -48,6 +48,8 @@ test('the Retur list, and recording a credit for what is still out', async ({ pa
   await tap(page, 'purchasing.return.settle');
   await expect(page.getByText('Pilih hasil retur terlebih dahulu.')).toBeVisible();
   await shoot(page, '03-settle');
+  await page.getByTestId('purchasing.returnSettle.note').first().scrollIntoViewIfNeeded();
+  await shoot(page, '03-settle-lines');
   await tap(page, 'purchasing.returnSettle.outcome.credited');
   await expect(page.getByText('Isi nilai kredit terlebih dahulu.')).toBeVisible();
   await page.getByTestId('purchasing.returnSettle.amount.field').first().fill('250000');

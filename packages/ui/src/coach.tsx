@@ -311,9 +311,18 @@ export function CoachPointer({
   });
   const at = ringed === null ? null : inLayer(ringed);
   const gap = plain ? RING_GAP_PLAIN : RING_GAP;
-  // A row that runs to the screen's edges is ringed inside them, all four sides in sight.
-  const start = at === null ? 0 : Math.max(RING_EDGE, at.x - gap);
-  const end = at === null ? 0 : Math.min(box.width - RING_EDGE, at.x + at.width + gap);
+  // A row that runs to the screen's edges is ringed inside them, all four sides in sight. One that
+  // reaches a single edge (the last place tab) gives up as much on its other side, so the ring
+  // stays in the middle of it.
+  const across =
+    at === null
+      ? 0
+      : Math.max(
+          -RING_EDGE,
+          Math.min(gap, at.x - RING_EDGE, box.width - RING_EDGE - (at.x + at.width)),
+        );
+  const start = at === null ? 0 : Math.max(RING_EDGE, at.x - across);
+  const end = at === null ? 0 : Math.min(box.width - RING_EDGE, at.x + at.width + across);
   const still = useReducedMotion();
   const loop = useLoop(1_300);
   // It stays where it was while the choice is the person's, and is not drawn.

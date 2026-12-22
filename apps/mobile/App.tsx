@@ -3589,6 +3589,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                             onOpenTicket={openTicketFromSell}
                                             openSale={saleOpen}
                                             openCustomer={customerOpen}
+                                            onReturn={returnToOpener}
                                             openQuote={quoteOpen}
                                             ordersWaiting={ordersWaiting}
                                             syncChip={homeSyncChip}

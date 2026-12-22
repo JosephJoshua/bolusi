@@ -56,7 +56,7 @@ import {
 import {
   SALE_ROWS,
   saleFlag,
-  saleWhoLine,
+  saleWhoLines,
   useSalesDay,
   useSalesSearch,
   type SaleFlag,
@@ -526,7 +526,11 @@ function SalePane({
               {formatDayTime(sale.soldAt, now())}
               <br />
               {receipt.customerId === null || onOpenCustomer === undefined ? (
-                saleWhoLine(sale)
+                saleWhoLines(sale).map((line) => (
+                  <span key={line} className="block">
+                    {line}
+                  </span>
+                ))
               ) : (
                 <>
                   {/* The buyer on a line of their own, so a narrow pane never leaves the name alone. */}

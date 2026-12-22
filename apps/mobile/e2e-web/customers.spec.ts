@@ -146,6 +146,8 @@ test('a purchase opens its sale, and a sale in Riwayat opens its buyer', async (
   await purchase.scrollIntoViewIfNeeded();
   await purchase.click();
   await expect(page.getByTestId('sales.customers.sale.facts').first()).toContainText('Pelanggan');
+  // Seller and buyer each start a line: no separator is left hanging where a line breaks.
+  await expect(page.getByTestId('sales.customers.sale.facts').first()).not.toContainText('·');
   // Opened from the buyer's own page: no way back to it but back.
   await expect(page.getByTestId('sales.customers.sale.customer')).toHaveCount(0);
   await shoot(page, 'purchase-sale');
