@@ -190,6 +190,20 @@ describe('a sale at the counter', () => {
       itemNames: ['Softcase iPhone 13', 'Charger Samsung 25W'],
     });
     expect((await h.salesQuery('daySales', { from: 0, to: 1 }, h.cashierId)).rows).toEqual([]);
+
+    // A search finds a sale of any day by what was sold (typos too), its number or its total.
+    const find = async (text: string): Promise<string[]> =>
+      (
+        (await h.salesQuery('findSales', { text }, h.cashierId)).rows as { saleNumber: string }[]
+      ).map((row) => row.saleNumber);
+    expect(await find('softcase')).toEqual([sale.saleNumber]);
+    expect(await find('sofcase ipone')).toEqual([sale.saleNumber]);
+    expect(await find('charger samsung')).toEqual([next.saleNumber, sale.saleNumber]);
+    // Both words fit only the first sale; the second, a charger alone, is left out.
+    expect(await find('charger softcase')).toEqual([sale.saleNumber]);
+    expect(await find(sale.saleNumber.toLowerCase())).toEqual([sale.saleNumber]);
+    expect(await find('225.000')).toEqual([sale.saleNumber]);
+    expect(await find('zzzzzz')).toEqual([]);
   });
 
   test("a named customer buys at their category's price", async () => {
@@ -220,7 +234,53 @@ describe('a sale at the counter', () => {
     // What its receipt names, and where it is sent.
     expect(row.customerName).toBe('Konter Maju');
     expect(row.customerPhone).toBe('081234567890');
+    // Searched by who bought, and by who bought what.
+    for (const text of ['konter maju', 'maju charger']) {
+      expect((await h.salesQuery('findSales', { text }, h.cashierId)).rows).toMatchObject([
+        { saleNumber: sale.saleNumber },
+      ]);
+    }
     expect(row.lines.map((line) => line.unitPrice)).toEqual([25_000, 120_000]);
+  });
+
+  test('Jual lists what sold most first, less what came back, then the rest by name', async () => {
+    const h = await harness(104);
+    const { softcase, charger } = await shop(h);
+    const { itemId: earphone } = (await h.runInventory(
+      'addItem',
+      { name: 'Anker Earphone', code: null, fits: [] },
+      h.storeOwnerId,
+    )) as { itemId: string };
+    const listed = async (input: Record<string, unknown> = {}) =>
+      (
+        (await h.queryInventory('listItems', { bestSellersAt: h.now(), ...input }, h.cashierId))
+          .rows as { id: string }[]
+      ).map((item) => item.id);
+    // Nothing sold yet: by name.
+    expect(await listed()).toEqual([earphone, charger, softcase]);
+    const back = await sell(h, {
+      lines: [{ itemId: charger, qty: 2 }],
+      payments: [{ account: 'cash', amount: 240_000 }],
+    });
+    await sell(h, {
+      lines: [{ itemId: softcase, qty: 1 }],
+      payments: [{ account: 'cash', amount: 35_000 }],
+    });
+    h.advance(1);
+    expect(await listed()).toEqual([charger, softcase, earphone]);
+    expect(await listed({ bestSellersAt: null })).toEqual([earphone, charger, softcase]);
+    expect(await listed({ sort: 'name.asc' })).toEqual([earphone, charger, softcase]);
+    // Page by page keeps the order.
+    expect(await listed({ limit: 1, offset: 1 })).toEqual([softcase]);
+    // Two months on, what sold then says nothing.
+    expect(await listed({ bestSellersAt: h.now() + 61 * 86_400_000 })).toEqual([
+      earphone,
+      charger,
+      softcase,
+    ]);
+    await h.sales('cancelSale', { saleId: back.saleId, reason: 'Batal' }, h.storeOwnerId);
+    h.advance(1);
+    expect(await listed()).toEqual([softcase, earphone, charger]);
   });
 
   test('selling past the stock shown is allowed: the count can be wrong', async () => {

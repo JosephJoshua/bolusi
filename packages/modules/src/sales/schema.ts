@@ -6,7 +6,11 @@
 // customer to Grosir and when stays on record.
 
 import type { ApprovalRequestsTable } from '../approvals/schema.js';
-import type { InventoryCategoriesTable, InventoryItemsTable } from '../inventory/schema.js';
+import type {
+  InventoryCategoriesTable,
+  InventoryItemFacetsTable,
+  InventoryItemsTable,
+} from '../inventory/schema.js';
 import type { RepairCustomersTable, RepairTicketsTable } from '../repair/schema.js';
 
 /** One price category as the list was last saved. Umum's id is the tenant id. */
@@ -412,6 +416,8 @@ export interface SalesDatabase {
   inventoryCategories: InventoryCategoriesTable;
   /** Read only: what is priced is the business's item list (inventory owns it). */
   inventoryItems: InventoryItemsTable;
+  /** Read only: an item's tags and field values, which the search finds it by. */
+  inventoryItemFacets: InventoryItemFacetsTable;
   /** Read only: the store's customers are the list Servisan keeps (repair owns it). */
   repairCustomers: RepairCustomersTable;
   /** Read only: how often each customer brought a phone in (Pelanggan). */

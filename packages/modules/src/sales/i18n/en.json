@@ -433,7 +433,7 @@
     "today": "Today",
     "previousDay": "Previous",
     "nextDay": "Next",
-    "search": "Search sales",
+    "search": "Search item, customer, number",
     "noneToday": "No sales yet today.",
     "noneDay": "No sales on that day.",
     "noMatches": "No sales match.",
@@ -461,7 +461,9 @@
     "andMore": "{name} and {count} more",
     "summary": "{count} sales · {amount}",
     "actions": "More",
-    "foundOn": "Sale {number} from {date}."
+    "allDays": "All days",
+    "allDaysFound": "All days · {count} sales",
+    "foundMore": "Only the newest {count} sales are shown. Type more to narrow it down."
   },
   "discount": {
     "open": "Add discount",
