@@ -372,3 +372,28 @@ test('money through a closed account is refused on a device that had heard', asy
   expect(await s.pushPc(30, [deposited(0x30)])).toEqual(['money.refusal.accountNotUsable']);
   expect(await flags()).toEqual([]);
 });
+
+test('work recorded after its author lost the right is refused, whatever the device had not heard', async () => {
+  const s = await store(7513);
+  await s.pushPc(1, [terms(2_000_000), bank(true)]);
+  await s.pushPhone(10, [bank(false), ...paid(0x20, 2_000_000)]);
+  // Another role now: neither pay nor the bank is theirs, and the PC has not heard of any of it.
+  await db.deleteFrom('userRoles').where('userId', '=', s.pc.userId).execute();
+  await grantRole(db, {
+    tenantId: s.pc.tenantId,
+    userId: s.pc.userId,
+    roleId: id(0x1fb),
+    roleName: 'technician',
+    permissionIds: ['pay.own'],
+  });
+  const results = await s.pushPc(30, [
+    ...paid(0x21, 2_000_000),
+    deposited(0x30),
+    ...kasbon(0x31, 100_000, `account:${BANK}`),
+  ]);
+  expect(results).toHaveLength(5);
+  expect(results.filter((result) => result === 'accepted' || result === 'duplicate')).toEqual([]);
+  expect(await standing('payPayouts')).toEqual([id(0x20)]);
+  expect(await standing('payAdvances')).toEqual([]);
+  expect(await flags()).toEqual([]);
+});
