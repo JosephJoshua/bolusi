@@ -4,7 +4,6 @@
  * sent to the supplier. The rules and the words live in consignment-page.tsx and
  * consignment-message.ts; these only draw them.
  */
-import { openLink, shareText } from '../../screen-kit/screens/open-link.js';
 import { formatMoney } from '@bolusi/i18n';
 import {
   Button,
@@ -21,7 +20,7 @@ import {
   type,
 } from '@bolusi/ui';
 import { useEffect, useState } from 'react';
-import { Platform, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import type { DiscardGuard } from '../../screen-kit/index.js';
 import { DayField } from '../../screen-kit/screens/day-field.js';
@@ -32,9 +31,10 @@ import {
   Section,
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
-import { whatsAppAppUrl, whatsAppUrl } from '../../shared/whatsapp.js';
+import { whatsAppNumber } from '../../shared/whatsapp.js';
+import { sendToSupplier } from './send-message.js';
 import type { ConsignmentItemRow, SupplierConsignmentRow } from '../consignment/queries.js';
-import { statementMessage, statementMessageUrl } from '../consignment-message.js';
+import { statementMessage } from '../consignment-message.js';
 import {
   STATEMENT_START_KEY,
   consignmentItemFacts,
@@ -315,25 +315,19 @@ export function ConsignmentReportStep({
           today: Date.now(),
           statement,
         };
-  // As an order's message: a phone opens WhatsApp itself on the supplier's number, the share sheet
-  // without one; the web preview keeps wa.me.
-  const url =
-    input === null
-      ? null
-      : statementMessageUrl(input, Platform.OS === 'web' ? whatsAppUrl : whatsAppAppUrl);
+  const reachable = whatsAppNumber(supplier.phone) !== null;
   const send = (): void => {
     if (input === null) return;
-    const opened = url === null ? shareText(statementMessage(input)) : openLink(url);
-    opened.catch(() => setFailed(true));
+    void sendToSupplier(supplier.phone, statementMessage(input)).then((said) => {
+      if (said !== null) setFailed(true);
+    });
   };
   return (
     <FlowScreen
       chrome={chrome}
       title={tp('purchasing.consignment.reportTitle')}
       onBack={onCancel}
-      primaryLabel={tp(
-        url === null ? 'purchasing.consignment.share' : 'purchasing.consignment.send',
-      )}
+      primaryLabel={tp(reachable ? 'purchasing.consignment.send' : 'purchasing.consignment.share')}
       onPrimary={send}
       primaryDisabled={input === null}
       busy={false}

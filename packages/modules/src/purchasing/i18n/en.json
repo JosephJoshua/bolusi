@@ -560,7 +560,7 @@
     "voidCredit": "Void credit",
     "voidCreditTitle": "Void credit",
     "voidCreditHint": "The return result is voided too and the items count as at the supplier again. Record it again with the right credit.",
-    "creditVoided": "Credit {amount} voided",
+    "creditVoided": "Credit voided",
     "creditRecorded": "Recorded by {name}, {date}",
     "creditVoidedBy": "Voided by {name}, {date}"
   },

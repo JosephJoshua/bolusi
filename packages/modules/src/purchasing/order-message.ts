@@ -3,14 +3,16 @@
 // checks it and presses send. Parts only, never prices: the supplier quotes those.
 //
 // Platform-free, so the phone and the counter PC write the same words.
-import { whatsAppNumber, whatsAppUrl } from '../shared/whatsapp.js';
-import { tp } from './i18n.js';
+import { tp, type PurchasingKey } from './i18n.js';
 import type { OrderDetailRow } from './queries.js';
 
 export type MessageOrder = Pick<
   OrderDetailRow,
   'orderNumber' | 'supplierName' | 'note' | 'lines' | 'supplierPhone'
 >;
+
+/** Puts a message in the supplier's chat, as each app can; gives what to say after, if anything. */
+export type SendToSupplier = (phone: string | null, text: string) => Promise<PurchasingKey | null>;
 
 /** "Halo Sumber Jaya, kami mau pesan:", the numbered parts, the note, and who is asking. */
 export function orderMessage(order: MessageOrder, storeName: string | null): string {
@@ -36,15 +38,4 @@ export function orderMessage(order: MessageOrder, storeName: string | null): str
       : `${storeName.trim()} (${order.orderNumber})`,
   );
   return lines.join('\n');
-}
-
-/** The WhatsApp link that opens this order to the supplier, or null without a usable number. */
-export function orderMessageUrl(
-  order: MessageOrder,
-  storeName: string | null,
-  /** wa.me on the PC and the web; a phone opens the app itself (`whatsAppAppUrl`). */
-  link: (number: string, text: string) => string = whatsAppUrl,
-): string | null {
-  const number = whatsAppNumber(order.supplierPhone);
-  return number === null ? null : link(number, orderMessage(order, storeName));
 }

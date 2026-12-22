@@ -560,7 +560,7 @@
     "voidCredit": "Batalkan kredit",
     "voidCreditTitle": "Batalkan kredit",
     "voidCreditHint": "Hasil retur ikut dibatalkan dan barang kembali tercatat di supplier. Catat ulang dengan kredit yang benar.",
-    "creditVoided": "Kredit {amount} dibatalkan",
+    "creditVoided": "Kredit dibatalkan",
     "creditRecorded": "Dicatat {name}, {date}",
     "creditVoidedBy": "Dibatalkan {name}, {date}"
   },

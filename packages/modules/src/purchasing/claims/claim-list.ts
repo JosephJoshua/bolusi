@@ -3,10 +3,10 @@
 // Platform-free; the lots themselves come from the `claimable` query (claimable.ts works them out).
 import { formatDayInText } from '@bolusi/i18n';
 
-import { whatsAppNumber, whatsAppUrl } from '../../shared/whatsapp.js';
 import { MAX_LINE_QTY } from '../constants.js';
 import { tp } from '../i18n.js';
-import type { ReturnDetailRow } from '../returns/queries.js';
+import { returnAllows, returnStage } from '../returns/machine.js';
+import type { ReturnDetailRow, ReturnRow } from '../returns/queries.js';
 import type { ReturnDraft, ReturnLine } from '../returns/return-form.js';
 import { claimDaysLeft, claimUrgency, type ClaimUrgency } from './claimable.js';
 import type { ClaimLotRow, ReturnShippingRow } from './queries.js';
@@ -173,13 +173,21 @@ export function returnMessage(
   return lines.join('\n');
 }
 
-/** The WhatsApp link that opens the message to the supplier, or null without a usable number. */
-export function returnMessageUrl(
-  text: string,
-  supplierPhone: string | null,
-  /** wa.me on the PC and the web; a phone opens the app itself (`whatsAppAppUrl`). */
-  link: (number: string, text: string) => string = whatsAppUrl,
-): string | null {
-  const number = whatsAppNumber(supplierPhone);
-  return number === null ? null : link(number, text);
+/**
+ * Whether the return's shipping can still be noted: its courier and resi while the parts are out,
+ * or its cost while none is paid (machine.ts).
+ */
+export function shippingEditable(
+  row: Pick<ReturnRow, 'open'>,
+  shipping: Pick<ReturnShippingRow, 'paid'>,
+): boolean {
+  const stage = returnStage(row);
+  return (
+    returnAllows(stage, 'track') || (returnAllows(stage, 'payShipping') && shipping.paid === null)
+  );
+}
+
+/** Whether the supplier can be sent the return's WhatsApp text: while it still holds parts. */
+export function returnMessageOffered(row: Pick<ReturnRow, 'open'>): boolean {
+  return returnAllows(returnStage(row), 'message');
 }

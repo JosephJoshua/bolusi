@@ -2,7 +2,8 @@
 // shelf, what the pieces gone come to, the visits) and its dialogs: "Terima barang titip jual",
 // "Ambil kembali" and the statement sent to the supplier. The rules and words are the phone's
 // (consignment-page.tsx, consignment-message.ts).
-import { openLink } from '../../screen-kit/desktop/open-link.js';
+import { whatsAppNumber } from '../../shared/whatsapp.js';
+import { sendToSupplier } from './send-message.js';
 import { formatMoney, t } from '@bolusi/i18n';
 import { Button, Dialog, Segmented, TextArea } from '@bolusi/ui-web';
 import { useEffect, useState } from 'react';
@@ -12,7 +13,7 @@ import { DayField } from '../../screen-kit/desktop/day-field.js';
 import { QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
 import { useToastScope } from '../../screen-kit/toast.js';
 import type { ConsignmentItemRow, SupplierConsignmentRow } from '../consignment/queries.js';
-import { statementMessage, statementMessageUrl } from '../consignment-message.js';
+import { statementMessage } from '../consignment-message.js';
 import {
   STATEMENT_START_KEY,
   consignmentItemFacts,
@@ -300,19 +301,12 @@ export function ConsignmentReportDialog({
           today: Date.now(),
           statement,
         };
-  const url = input === null ? null : statementMessageUrl(input);
-  // As an order's message: WhatsApp on the supplier's number; without one the statement is copied,
-  // to paste into whatever chat the supplier uses.
+  const reachable = whatsAppNumber(supplier.phone) !== null;
   const send = (): void => {
     if (input === null) return;
-    if (url !== null) {
-      openLink(url);
-      return;
-    }
-    navigator.clipboard.writeText(statementMessage(input)).then(
-      () => onSaid(tp('purchasing.desk.copied')),
-      () => onSaid(tp('purchasing.desk.copyFailed')),
-    );
+    void sendToSupplier(supplier.phone, statementMessage(input)).then((said) => {
+      if (said !== null) onSaid(tp(said));
+    });
   };
   return (
     <Dialog
@@ -327,7 +321,7 @@ export function ConsignmentReportDialog({
         <>
           <Button label={t('core.action.back')} onClick={onClose} data-testid={`${testId}.back`} />
           <Button
-            label={tp(url === null ? 'purchasing.consignment.copy' : 'purchasing.consignment.send')}
+            label={tp(reachable ? 'purchasing.consignment.send' : 'purchasing.consignment.copy')}
             variant="primary"
             onClick={send}
             disabled={input === null}

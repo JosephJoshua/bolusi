@@ -20,7 +20,7 @@ import {
 import { removeLine, setQty, supplierOptions, type OrderDraft } from '../order-form.js';
 
 import type { OrderDetailRow } from '../queries.js';
-import { sendOrder } from './send-order.js';
+import { sendToSupplier } from './send-message.js';
 
 const TEST_ID = 'purchasing.desk.draft';
 
@@ -84,7 +84,7 @@ function SavedOrder({
   readonly order: OrderDetailRow;
   readonly onOpenOrder: (orderId: string) => void;
 }): React.JSX.Element {
-  const { outcome, hint, send } = useSavedOrder(order, sendOrder);
+  const { outcome, hint, send } = useSavedOrder(order, sendToSupplier);
   return (
     <DraftCard
       title={tp('purchasing.aiDraft.savedTitle', { number: order.orderNumber })}

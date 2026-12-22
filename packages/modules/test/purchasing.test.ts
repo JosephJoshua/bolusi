@@ -15,7 +15,6 @@ import {
   MAX_ORDER_LINES,
   PURCHASING_OP,
   orderMessage,
-  orderMessageUrl,
   orderStage,
   receiptMakesOrderOver,
   type OrderDetailRow,
@@ -23,7 +22,7 @@ import {
 } from '../src/purchasing/index.js';
 import { receiveHint, showsReceived, unpricedCount } from '../src/purchasing/order-form.js';
 import { loadOrderPages, type PurchasingRuntime } from '../src/purchasing/runtime.js';
-import { whatsAppAppUrl } from '../src/shared/whatsapp.js';
+import { whatsAppAppUrl, whatsAppLink } from '../src/shared/whatsapp.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
 beforeAll(() => {
@@ -884,12 +883,14 @@ describe('the order on WhatsApp', () => {
   });
 
   test('opens WhatsApp on the supplier’s number, or nothing without one', () => {
-    const url = orderMessageUrl(long, null)!;
+    const url = whatsAppLink(long.supplierPhone, orderMessage(long, null))!;
     expect(url.startsWith('https://wa.me/6281234567890?text=')).toBe(true);
     expect(decodeURIComponent(url.split('?text=')[1]!)).toBe(orderMessage(long, null));
-    expect(orderMessageUrl({ ...long, supplierPhone: null }, null)).toBeNull();
+    expect(whatsAppLink(null, orderMessage(long, null))).toBeNull();
     // A phone opens WhatsApp itself, so one without it can say so instead of opening a browser.
-    expect(orderMessageUrl(long, null, whatsAppAppUrl)).toMatch(/^whatsapp:\/\/send\?phone=62/);
+    expect(whatsAppLink(long.supplierPhone, 'halo', whatsAppAppUrl)).toMatch(
+      /^whatsapp:\/\/send\?phone=62/,
+    );
   });
 });
 

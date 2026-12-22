@@ -77,25 +77,6 @@ export interface ShippingForm {
 
 export const SHIPPING_MAX = { courier: MAX_COURIER, resi: MAX_RESI } as const;
 
-/**
- * Whether the return's shipping can still be noted: its courier and resi while the parts are out,
- * or its cost while none is paid (machine.ts).
- */
-export function shippingEditable(
-  row: Pick<ReturnRow, 'open'>,
-  shipping: Pick<ReturnShippingRow, 'paid'>,
-): boolean {
-  const stage = returnStage(row);
-  return (
-    returnAllows(stage, 'track') || (returnAllows(stage, 'payShipping') && shipping.paid === null)
-  );
-}
-
-/** Whether the supplier can be sent the return's WhatsApp text: while it still holds parts. */
-export function returnMessageOffered(row: Pick<ReturnRow, 'open'>): boolean {
-  return returnAllows(returnStage(row), 'message');
-}
-
 export function useShippingForm(
   row: Pick<ReturnRow, 'id' | 'returnNumber' | 'open'>,
   shipping: ReturnShippingRow,

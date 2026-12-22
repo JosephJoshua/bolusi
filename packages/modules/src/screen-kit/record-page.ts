@@ -32,7 +32,10 @@ export interface RecordFact {
 export interface RecordRow<Move> {
   readonly id: string;
   readonly title: string;
+  /** One fact a line. */
   readonly detail: string | null;
+  /** Where it stands now, while something is awaited on it ("2 masih di supplier"). */
+  readonly standing?: string | undefined;
   /** What needs a look on this line ("2 lebih banyak dari pesanan"). */
   readonly warning: string | null;
   /** Null while nobody has typed it. */

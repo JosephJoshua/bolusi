@@ -1,10 +1,9 @@
 /**
  * Supplier claims on the phone: the suppliers with parts ready to claim above the returns (two at
  * most, the rest a tap away), one supplier's lots with their proof and the step that makes the
- * return, a return's shipping on its page, and the step that notes its courier, resi and shipping
- * cost. The rules live in claims/claim-hooks.tsx and claims/claim-list.ts; these only draw them.
+ * return, and the step that notes a return's courier, resi and shipping cost. The rules live in
+ * claims/claim-hooks.tsx and claims/claim-list.ts; these only draw them.
  */
-import { openLink, shareText } from '../../screen-kit/screens/open-link.js';
 import { formatDay, formatDayInText, t } from '@bolusi/i18n';
 import {
   AmountRow,
@@ -16,7 +15,6 @@ import {
   Fact,
   FactGrid,
   Icon,
-  InlineAction,
   PhotoSlot,
   Rows,
   SegmentedControl,
@@ -33,7 +31,7 @@ import {
   type,
 } from '@bolusi/ui';
 import { useState } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import type { RecordOpener } from '../../screen-kit/index.js';
 import { recordPress } from '../../screen-kit/record-opener.js';
@@ -44,22 +42,12 @@ import {
   Section,
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
-import { whatsAppAppUrl, whatsAppUrl } from '../../shared/whatsapp.js';
-import {
-  SHIPPING_MAX,
-  useClaimable,
-  useReturnShipping,
-  returnMessageOffered,
-  shippingEditable,
-  useShippingForm,
-} from '../claims/claim-hooks.js';
+import { SHIPPING_MAX, useClaimable, useShippingForm } from '../claims/claim-hooks.js';
 import {
   claimChip,
   claimDraft,
   claimLateNote,
   claimSourceLine,
-  returnMessage,
-  returnMessageUrl,
   type ClaimGroup,
 } from '../claims/claim-list.js';
 import type { ClaimLotRow, ReturnShippingRow } from '../claims/queries.js';
@@ -68,7 +56,7 @@ import { tp } from '../i18n.js';
 import { digitsText } from '../../money/payment-entry.js';
 import type { ReturnDetailRow } from '../returns/queries.js';
 import type { ReturnDraft } from '../returns/return-form.js';
-import { useOrderStoreName, usePurchasingRuntime } from '../runtime.js';
+import { usePurchasingRuntime } from '../runtime.js';
 
 const CHIP_ICON = { neutral: 'calendar', warning: 'clock', danger: 'warning' } as const;
 
@@ -455,111 +443,6 @@ function ClaimLotSheet({
   );
 }
 
-// ── a return's shipping, on its page ───────────────────────────────────────────────────────────
-
-/**
- * "Pengiriman" on a return: its courier, resi and shipping cost, the step that notes them, and the
- * message about the return for the supplier's WhatsApp.
- */
-export function ReturnShippingSection({
-  row,
-  nonce,
-  onEdit,
-  onSendFailed,
-  testID,
-}: {
-  readonly row: ReturnDetailRow;
-  /** Read again after the shipping is noted. */
-  readonly nonce: number;
-  readonly onEdit: (shipping: ReturnShippingRow) => void;
-  /** The device has no WhatsApp to open. */
-  readonly onSendFailed: () => void;
-  readonly testID: string;
-}): React.JSX.Element | null {
-  const runtime = usePurchasingRuntime();
-  const storeName = useOrderStoreName();
-  const query = useReturnShipping(row.id, nonce);
-  if (query.status !== 'ready') return null;
-  const shipping = query.data;
-  const noted = shipping.courier !== null || shipping.resi !== null || shipping.photo !== null;
-  const sends = sendsReturns(runtime);
-
-  // Opens WhatsApp on the supplier's number with the return written, or the share sheet without
-  // one; the sender checks it and sends.
-  const send = (): void => {
-    const text = returnMessage(row, shipping, storeName);
-    const url = returnMessageUrl(
-      text,
-      shipping.supplierPhone,
-      Platform.OS === 'web' ? whatsAppUrl : whatsAppAppUrl,
-    );
-    (url === null ? shareText(text) : openLink(url)).catch(onSendFailed);
-  };
-
-  return (
-    <Section
-      title={tp('purchasing.shipping.title')}
-      action={
-        sends && returnMessageOffered(row) ? (
-          <TextButton
-            label={tp('purchasing.claim.whatsapp')}
-            onPress={send}
-            testID={`${testID}.whatsapp`}
-          />
-        ) : undefined
-      }
-      testID={testID}
-    >
-      <Rows>
-        <View style={styles.travel}>
-          <InlineAction
-            action={
-              sends && shippingEditable(row, shipping) ? (
-                <TextButton
-                  label={tp(noted ? 'purchasing.shipping.edit' : 'purchasing.shipping.add')}
-                  onPress={() => onEdit(shipping)}
-                  edge="end"
-                  testID={`${testID}.edit`}
-                />
-              ) : null
-            }
-          >
-            {noted ? (
-              // The courier, then the resi under it: two facts, no dot to dangle at a line's end.
-              <View testID={`${testID}.travel`}>
-                {shipping.courier === null ? null : (
-                  <Text style={styles.lineName}>{shipping.courier}</Text>
-                )}
-                {shipping.resi === null ? null : (
-                  <Text style={shipping.courier === null ? styles.lineName : styles.resi}>
-                    {shipping.resi}
-                  </Text>
-                )}
-                {shipping.photo === null ? null : (
-                  <View style={styles.photoLine}>
-                    <Icon name="attachment" size={size.iconInline} color={color.textMuted} />
-                    <Text style={styles.meta}>{tp('purchasing.shipping.photo')}</Text>
-                  </View>
-                )}
-              </View>
-            ) : (
-              <Text style={styles.meta}>{tp('purchasing.shipping.none')}</Text>
-            )}
-          </InlineAction>
-        </View>
-        {shipping.paid === null ? null : (
-          <AmountRow
-            label={tp('purchasing.shipping.cost')}
-            detail={tp('purchasing.shipping.paidFrom')}
-            value={shipping.paid.amount}
-            testID={`${testID}.paid`}
-          />
-        )}
-      </Rows>
-    </Section>
-  );
-}
-
 // ── noting the shipping ────────────────────────────────────────────────────────────────────────
 
 export interface ShippingStepProps {
@@ -700,9 +583,6 @@ const styles = StyleSheet.create({
   sheet: { gap: space.md },
   chipLine: { flexDirection: 'row' },
   photoLine: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginTop: space.xs },
-  travel: { paddingBottom: space.md },
-  lineName: { ...type.bodySm, fontWeight: '600', color: color.text },
-  resi: { ...type.bodySm, color: color.text },
   fields: { gap: space.lg, marginTop: space.lg },
   photoRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
   // About a third of a phone's row: a thumbnail, as photos are everywhere else.
