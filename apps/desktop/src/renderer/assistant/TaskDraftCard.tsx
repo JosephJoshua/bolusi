@@ -5,8 +5,8 @@ import {
   taskChat,
   taskDayStands,
   taskDueLine,
+  taskDueOptions,
 } from '@bolusi/device/models/assistant/task-draft';
-import { taskDueChoice } from '@bolusi/device/models/chat/tasks';
 import { t } from '@bolusi/i18n';
 import { useStaffChat, useStaffTaskDraft } from '@bolusi/modules/screen-kit';
 import { DraftCard } from '@bolusi/modules/screen-kit/desktop/draft-card';
@@ -44,9 +44,11 @@ export function TaskDraftCard({
   return (
     <DraftCard
       title={card.title}
-      headline={card.name}
-      lines={editing ? [] : [unsent ? taskDueLine(form.dueDay, now) : card.due]}
-      place={card.place}
+      headline={card.to}
+      lines={[
+        ...(card.place === null ? [] : [{ said: card.place, tone: 'muted' as const }]),
+        ...(editing ? [] : [unsent ? taskDueLine(form.dueDay, now) : card.due]),
+      ]}
       warning={
         unsent && !card.gone && card.takesOver.length > 0
           ? t('auth.assistant.task.takesOver')
@@ -109,21 +111,19 @@ export function TaskDraftCard({
             value={form.text}
             onChange={(event) => form.setText(event.target.value)}
             maxLength={AI_TASK_TEXT_MAX}
-            rows={3}
+            rows={2}
             data-testid={`${TEST_ID}.text`}
           />
           <section className="flex flex-col gap-2">
             <h3 className="text-small font-bold text-text-muted">{t('auth.chat.task.when')}</h3>
             <Segmented
-              options={form.dues.map((choice) => ({
-                value: choice.key,
-                label: taskDueChoice(choice, now),
-              }))}
+              options={taskDueOptions(form.dues, now)}
               value={form.due}
               onChange={form.setDue}
               label={t('auth.chat.task.when')}
               testId={`${TEST_ID}.due`}
             />
+            <p className="text-body text-text">{taskDueLine(form.dueDay, now)}</p>
           </section>
         </div>
       ) : (

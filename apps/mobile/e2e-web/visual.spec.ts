@@ -1400,7 +1400,7 @@ test('Tanya AI: a task for a colleague is checked and sent to their chat', async
   await page.getByTestId('assistant-task-card.edit').click();
   await check(page, 'screens', 'assistant-draft-task-edit');
   await page.getByTestId('assistant-task-card.primary').click();
-  await expect(page.getByTestId('assistant-task-card.outcome')).toContainText('terkirim');
+  await expect(page.getByTestId('assistant-task-card.outcome')).toContainText('dikirim');
   await check(page, 'screens', 'assistant-draft-task-sent');
   await page.getByTestId('assistant-task-card.open').click();
   await expect(page.getByText('Tugas untuk Ani Wijayanti').first()).toBeVisible();

@@ -1115,6 +1115,7 @@
       "edit": "Edit",
       "cancelEdit": "Back",
       "waiting": "Waiting to be sent",
+      "noDay": "No limit",
       "sent": "Sent in Chat",
       "done": "Done",
       "refused": "Not sent. Check it in Chat.",

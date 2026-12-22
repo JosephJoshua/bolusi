@@ -5,8 +5,8 @@ import {
   taskChat,
   taskDayStands,
   taskDueLine,
+  taskDueOptions,
 } from '@bolusi/device/models/assistant/task-draft';
-import { taskDueChoice } from '@bolusi/device/models/chat/tasks';
 import { t } from '@bolusi/i18n';
 import { useStaffChat, useStaffTaskDraft } from '@bolusi/modules/screen-kit';
 import { DraftCard } from '@bolusi/modules/screen-kit/screens/draft-card';
@@ -44,9 +44,11 @@ export function TaskDraftCard({
   return (
     <DraftCard
       title={card.title}
-      headline={card.name}
-      lines={editing ? [] : [unsent ? taskDueLine(form.dueDay, now) : card.due]}
-      place={card.place}
+      headline={card.to}
+      lines={[
+        ...(card.place === null ? [] : [{ said: card.place, tone: 'muted' as const }]),
+        ...(editing ? [] : [unsent ? taskDueLine(form.dueDay, now) : card.due]),
+      ]}
       warning={
         unsent && !card.gone && card.takesOver.length > 0
           ? t('auth.assistant.task.takesOver')
@@ -116,14 +118,12 @@ export function TaskDraftCard({
               {t('auth.chat.task.when')}
             </Text>
             <SegmentedControl
-              options={form.dues.map((choice) => ({
-                value: choice.key,
-                label: taskDueChoice(choice, now),
-              }))}
+              options={taskDueOptions(form.dues, now)}
               value={form.due}
               onChange={form.setDue}
               testID={`${TEST_ID}.due`}
             />
+            <Text style={styles.day}>{taskDueLine(form.dueDay, now)}</Text>
           </View>
         </View>
       ) : (
@@ -138,6 +138,7 @@ export function TaskDraftCard({
 const styles = StyleSheet.create({
   fields: { gap: space.md },
   when: { gap: space.sm },
+  day: { ...type.bodySm, color: color.text },
   ask: { ...type.bodySm, color: color.textMuted, fontWeight: '700' },
   // The words as the colleague will read them, set apart from what the card says about them.
   quote: { padding: space.md, borderRadius: radius.md, backgroundColor: color.surfaceAlt },

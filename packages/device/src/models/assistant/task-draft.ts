@@ -9,7 +9,7 @@ import {
 } from '@bolusi/schemas';
 
 import type { ChatState } from '../chat/state.js';
-import { taskDue, taskWithWaiting } from '../chat/tasks.js';
+import { taskDue, taskDueChoice, taskWithWaiting } from '../chat/tasks.js';
 
 /** A message of the person's this device knows: held, on their list of tasks, or waiting to go. */
 interface SentMessage {
@@ -65,12 +65,14 @@ export interface TaskCard {
   /** "Tugas · belum dikirim". */
   readonly title: string;
   readonly name: string;
+  /** "Untuk Ani". */
+  readonly to: string;
   readonly text: string;
   readonly dueDay: string | null;
   /** "Paling lambat besok"; "Tanpa batas waktu". */
   readonly due: string;
   /** Where they work. */
-  readonly place: string | undefined;
+  readonly place: string | null;
   /** Nothing is left to send: what became of it, and the message it is about. */
   readonly outcome: {
     readonly said: string;
@@ -88,6 +90,27 @@ export const taskDueLine = (dueDay: string | null, now: number): string =>
   dueDay === null
     ? t('auth.chat.task.noDay')
     : t('auth.chat.task.due', { day: taskDue(dueDay, now).text });
+
+/**
+ * The days its card offers, in few words so several stand on one row: the soonest first and "Tanpa
+ * batas" last. The card says the date of the one chosen under them.
+ */
+export function taskDueOptions<K extends string>(
+  dues: readonly { readonly key: K; readonly day: string | null }[],
+  now: number,
+): { readonly value: K; readonly label: string }[] {
+  const said = ({ key, day }: { readonly key: K; readonly day: string | null }): string =>
+    day === null
+      ? t('auth.assistant.task.noDay')
+      : key === 'in3'
+        ? t('auth.chat.task.in3')
+        : key === 'in7'
+          ? t('auth.chat.task.in7')
+          : taskDueChoice({ key, day }, now);
+  return [...dues.filter(({ day }) => day !== null), ...dues.filter(({ day }) => day === null)].map(
+    (one) => ({ value: one.key, label: said(one) }),
+  );
+}
 
 /** Whether a day to be done by is one that can still be met. */
 export const taskDayStands = (dueDay: string | null, now: number): boolean =>
@@ -137,10 +160,11 @@ export function taskCard(
   return {
     title: t(outcome === null ? 'auth.assistant.task.unsent' : 'auth.assistant.task.one'),
     name: draft.assigneeName,
+    to: t('auth.chat.task.to', { name: draft.assigneeName }),
     text: own?.text ?? draft.sent?.text ?? draft.text,
     dueDay,
     due: taskDueLine(dueDay, now),
-    place: draft.assigneeStore,
+    place: draft.assigneeStore ?? null,
     outcome,
     takesOver,
     gone: state.people.get(draft.assigneeId)?.active === false,

@@ -803,7 +803,7 @@ function demoAnswer(question: string): AskRes {
   }
   if (/^\s*suruh/i.test(question)) {
     return {
-      answer: 'Sudah saya siapkan. Periksa dahulu tugasnya.',
+      answer: 'Ini tugasnya. Kirim jika sudah benar.',
       sources: [],
       drafts: [
         {

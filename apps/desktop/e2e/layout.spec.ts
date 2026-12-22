@@ -2032,7 +2032,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('desktop.assistant.task.edit').click();
     await check(`assistant-draft-task-edit-${size}`);
     await page.getByTestId('desktop.assistant.task.primary').click();
-    await expect(page.getByTestId('desktop.assistant.task.outcome')).toContainText('terkirim');
+    await expect(page.getByTestId('desktop.assistant.task.outcome')).toContainText('dikirim');
     await check(`assistant-draft-task-sent-${size}`);
     // A new servisan told in a sentence is finished on the usual form.
     await messageField

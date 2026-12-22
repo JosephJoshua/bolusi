@@ -72,7 +72,7 @@ const DRAFT_ANSWER: Readonly<Record<AiDraft['kind'], string>> = {
   'money.cost': 'Sudah saya siapkan. Periksa dahulu isinya.',
   'purchasing.order': 'Sudah saya siapkan. Periksa dahulu jumlahnya.',
   'inventory.transfer': 'Sudah saya siapkan. Periksa dahulu jumlahnya.',
-  'chat.task': 'Sudah saya siapkan. Periksa dahulu tugasnya.',
+  'chat.task': 'Ini tugasnya. Kirim jika sudah benar.',
   'repair.intake': 'Sudah saya siapkan. Periksa, lalu tambahkan foto HP.',
   'repair.prices': 'Begini perubahan harganya. Simpan jika sudah benar.',
   'sales.prices': 'Begini perubahan harganya. Simpan jika sudah benar.',
