@@ -33,7 +33,7 @@ import {
   type WorkPhotoStage,
 } from './constants.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
-import { documentBalance, documentTotal } from '../money/rules.js';
+import { depositHeld, depositLeft, documentBalance, documentTotal } from '../money/rules.js';
 import {
   handoverProblem,
   intakeListProblems,
@@ -105,7 +105,9 @@ import {
 import { pricesForModels, type PriceRow } from './price-rows.js';
 import type { RepairDatabase } from './schema.js';
 import { statusCodeFor } from './status-link.js';
+import type { MoneyDatabase } from '../money/schema.js';
 import { requireDeviceNumber } from '../shared/device-number.js';
+import { sameCustomerSql } from '../shared/same-customer.js';
 
 type Rule = OpRule<RepairDatabase>;
 type Db = Parameters<Rule>[1]['db'];
@@ -181,6 +183,11 @@ export const REPAIR_REFUSALS = defineRefusals(
     'handedOverBefore',
     'customerShared',
     'customerMismatch',
+    'joinSelf',
+    'joinedAlready',
+    'joinHasOthers',
+    'notJoined',
+    'depositSpentTogether',
     'cancelFeeChanged',
     'repairTypeTerms',
     'intakePhotoMissing',
@@ -939,6 +946,62 @@ export const customerEditedRule: Rule = async (op, { db }) => {
     throw refuse('phoneKept', {
       code: 'VALIDATION_FAILED',
       details: { field: 'phone', issue: 'a number is changed, never removed' },
+    });
+  }
+};
+
+/**
+ * A customer recorded twice is joined into the record that is kept, which stands on its own, so
+ * every joined record names the kept one directly.
+ */
+export const customerJoinedRule: Rule = async (op, { db }) => {
+  const { into } = payloadOf<{ into: string }>(op);
+  const invalid = (reason: 'joinSelf' | 'joinedAlready' | 'joinHasOthers', issue: string) =>
+    refuse(reason, { code: 'INVALID_TRANSITION', details: { field: 'into', issue } });
+  if (into === op.entityId) throw invalid('joinSelf', 'the same record');
+  const rows = await db
+    .selectFrom('repairCustomers')
+    .select(['id', 'joinedInto'])
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', storeOf(op))
+    .where((eb) => eb.or([eb('id', 'in', [op.entityId, into]), eb('joinedInto', '=', op.entityId)]))
+    .execute();
+  for (const id of [op.entityId, into]) {
+    const row = rows.find((one) => one.id === id);
+    if (row === undefined) throw notFound(REPAIR_CUSTOMER_ENTITY, id);
+    if (row.joinedInto !== null) throw invalid('joinedAlready', `${id} is joined into another`);
+  }
+  if (rows.some((row) => row.joinedInto === op.entityId)) {
+    throw invalid('joinHasOthers', 'other records are joined into this one');
+  }
+};
+
+/**
+ * Two records are separated while each still covers what was spent from its own Titipan: money of
+ * one that paid for the other cannot be told apart again.
+ */
+export const customerSeparatedRule: Rule = async (op, { db }) => {
+  const row = await db
+    .selectFrom('repairCustomers')
+    .select(['joinedInto'])
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', storeOf(op))
+    .executeTakeFirst();
+  if (row === undefined) throw notFound(REPAIR_CUSTOMER_ENTITY, op.entityId);
+  if (row.joinedInto === null) {
+    throw refuse('notJoined', {
+      code: 'INVALID_TRANSITION',
+      details: { entityType: REPAIR_CUSTOMER_ENTITY, entityId: op.entityId },
+    });
+  }
+  const money = db as unknown as Kysely<MoneyDatabase>;
+  const own = await depositHeld(money, storeOf(op), [op.entityId]);
+  const together = await depositLeft(money, storeOf(op), op.entityId);
+  if ((own < 0 && together - own > 0) || (own > 0 && together - own < 0)) {
+    throw refuse('depositSpentTogether', {
+      code: 'INVALID_TRANSITION',
+      details: { entityType: REPAIR_CUSTOMER_ENTITY, entityId: op.entityId },
     });
   }
 };
@@ -2629,10 +2692,8 @@ export const reviewAskedRule: Rule = async (op, { db }) => {
   const asked = await db
     .selectFrom('repairTicketEvents as a')
     .innerJoin('repairTickets as o', 'o.id', 'a.ticketId')
-    .innerJoin('repairTickets as t', 't.customerId', 'o.customerId')
     .select('a.id')
-    .where('t.id', '=', op.entityId)
-    .where('t.storeId', '=', storeOf(op))
+    .where(sameCustomerSql('o.customerId', sql.val(ticket.customerId)))
     .where('o.storeId', '=', storeOf(op))
     .where('a.kind', '=', REPAIR_OP.reviewAsked)
     .executeTakeFirst();

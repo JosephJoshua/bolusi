@@ -6,6 +6,7 @@ import type { ReportColumn, ReportColumnId, ReportTable, ReportTerm } from '@bol
 import type { TenantDb } from '@bolusi/db-server';
 import { INVENTORY_PERMISSION } from '@bolusi/modules/inventory';
 import { MONEY_PERMISSION } from '@bolusi/modules/money';
+import { keptCustomerSql } from '@bolusi/modules/repair';
 
 import { costedMovements } from '../ai/profit.js';
 import { groupBy } from '../group-by.js';
@@ -69,7 +70,7 @@ async function soldParts(
         'l.unitPrice',
         's.total',
         's.soldAt',
-        's.customerId',
+        keptCustomerSql<string | null>('s.customerId').as('customerId'),
         's.soldBy',
       ])
       .where('s.storeId', 'in', [...moneyIds])
@@ -110,7 +111,7 @@ async function soldParts(
         'rl.itemId',
         'rl.qty',
         'l.unitPrice',
-        's.customerId',
+        keptCustomerSql<string | null>('s.customerId').as('customerId'),
         's.soldBy',
       ])
       .where('s.storeId', 'in', [...moneyIds])
@@ -164,13 +165,17 @@ async function salesOfUses(
   const ids = [...new Set(useIds)];
   const sales = await db
     .selectFrom('salesSales')
-    .select(['id', 'customerId', 'soldBy'])
+    .select([
+      'id',
+      keptCustomerSql<string | null>('salesSales.customerId').as('customerId'),
+      'soldBy',
+    ])
     .where('id', 'in', ids)
     .execute();
   const claims = await db
     .selectFrom('salesWarrantyClaims as c')
     .innerJoin('salesSales as s', 's.id', 'c.saleId')
-    .select(['c.id', 's.customerId', 's.soldBy'])
+    .select(['c.id', keptCustomerSql<string | null>('s.customerId').as('customerId'), 's.soldBy'])
     .where('c.id', 'in', ids)
     .execute();
   return new Map([...sales, ...claims].map((one) => [one.id, one] as const));

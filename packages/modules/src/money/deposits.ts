@@ -7,6 +7,7 @@ import type { SignedOperation } from '@bolusi/schemas';
 
 import { DEPOSIT_DOCUMENT_KIND, MONEY_OP, SYSTEM_ACCOUNT } from './constants.js';
 import type { MoneyDatabase } from './schema.js';
+import { customerRecords } from '../shared/same-customer.js';
 
 type Db = Pick<Kysely<MoneyDatabase>, 'selectFrom'>;
 
@@ -61,7 +62,7 @@ export async function depositTakenUnseen(
     .where('l.storeId', '=', op.storeId ?? '')
     .where('l.account', '=', SYSTEM_ACCOUNT.receivable)
     .where('l.documentKind', '=', DEPOSIT_DOCUMENT_KIND)
-    .where('l.documentId', '=', customerId)
+    .where('l.documentId', 'in', [...(await customerRecords(db, op.storeId ?? '')).all(customerId)])
     .where('e.voidedAt', 'is', null)
     .where((eb) =>
       eb.or([

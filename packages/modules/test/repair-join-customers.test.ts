@@ -1,0 +1,183 @@
+// "Gabungkan pelanggan": a customer recorded twice is read as one, nothing of theirs is rewritten,
+// and the join can be taken back while their Titipan can still be told apart.
+import { sql } from 'kysely';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+
+import { DomainError, refusalKeyOf } from '@bolusi/core';
+
+import { DEPOSIT_DOCUMENT_KIND, depositDocument } from '../src/money/constants.js';
+import type { CustomerRow as FoundCustomer } from '../src/repair/queries.js';
+import type { CustomerListRow, CustomerRow } from '../src/sales/customers.js';
+import { intake, openRepairHarness, type RepairHarness } from './support/repair-harness.js';
+
+const PRICE = 120_000;
+
+let h: RepairHarness;
+let itemId: string;
+/** The record kept, and the same person written down again. */
+let kept: string;
+let twice: string;
+
+const register = async (name: string, phone: string | null): Promise<string> =>
+  ((await h.run('registerCustomer', { name, phone }, h.cashierId)) as { customerId: string })
+    .customerId;
+
+beforeEach(async () => {
+  h = await openRepairHarness(61);
+  ({ itemId } = (await h.runInventory(
+    'addItem',
+    { name: 'Charger Samsung 25W', code: null, fits: [] },
+    h.storeOwnerId,
+  )) as { itemId: string });
+  await h.sales(
+    'setPrices',
+    { itemId, prices: [{ categoryId: h.tenantId, price: PRICE }] },
+    h.ownerId,
+  );
+  kept = await register('Yohanis Kogoya', '081234567890');
+  twice = await register('Pak Yohanis', '085298765432');
+});
+
+afterEach(async () => {
+  const net = await sql<{ net: number }>`
+    SELECT COALESCE(SUM(debit) - SUM(credit), 0) AS net FROM money_lines
+  `.execute(h.db);
+  await h.close();
+  expect(Number(net.rows[0]!.net)).toBe(0);
+});
+
+async function expectRefused(p: Promise<unknown>, refusal: string): Promise<void> {
+  const err = await p.then(
+    () => new Error(`expected ${refusal}, but the call resolved`),
+    (e: unknown) => e,
+  );
+  expect(err).toBeInstanceOf(DomainError);
+  expect(refusalKeyOf(err)).toBe(refusal);
+}
+
+const join = (customerId = twice, into = kept, by = h.managerId) =>
+  h.run('joinCustomers', { customerId, into }, by);
+const separate = (customerId = twice) => h.run('separateCustomer', { customerId }, h.managerId);
+
+const leave = (customerId: string, amount: number) =>
+  h.money(
+    'receivePayments',
+    { document: depositDocument(customerId), payments: [{ account: 'cash', amount }] },
+    h.cashierId,
+  );
+
+const sell = (customerId: string, payment: Record<string, unknown>) =>
+  h.sales(
+    'recordSale',
+    { customerId, lines: [{ itemId, qty: 1 }], payments: [payment] },
+    h.cashierId,
+  );
+const fromTitipan = (depositOf: string) => ({
+  account: 'customer_deposits',
+  amount: PRICE,
+  depositOf,
+});
+
+const list = async (): Promise<readonly CustomerListRow[]> =>
+  (await h.salesQuery('customers', {}, h.managerId)).rows as CustomerListRow[];
+const page = async (customerId: string): Promise<CustomerRow> =>
+  (await h.salesQuery('customer', { customerId }, h.managerId)).rows[0] as CustomerRow;
+
+describe('a customer recorded twice', () => {
+  test('reads as one: servisan, purchases and Titipan together, and stands apart again', async () => {
+    await h.run('openTicket', { ...intake(h), customer: { customerId: twice } }, h.cashierId);
+    await sell(kept, { account: 'cash', amount: PRICE });
+    await sell(twice, { account: 'cash', amount: PRICE });
+    await leave(kept, 100_000);
+    await leave(twice, 50_000);
+    await join();
+
+    const rows = await list();
+    expect(rows.map((row) => row.id)).toEqual([kept]);
+    expect(rows[0]).toMatchObject({ repairs: 1, purchases: 2, deposit: 150_000 });
+    // Either record opens the one page, which names the other.
+    for (const id of [kept, twice]) {
+      expect(await page(id)).toMatchObject({
+        id: kept,
+        name: 'Yohanis Kogoya',
+        deposit: 150_000,
+        joined: [{ id: twice, name: 'Pak Yohanis', phone: '085298765432' }],
+      });
+      expect(
+        (await h.salesQuery('customerSales', { customerId: id }, h.managerId)).rows,
+      ).toHaveLength(2);
+      expect(
+        (await h.query('listTickets', { filter: { customerId: id }, limit: 10 }, h.managerId)).rows,
+      ).toHaveLength(1);
+    }
+    expect((await h.moneyQuery('depositsHeld', {}, h.managerId)).rows).toEqual([
+      { total: 150_000, customers: 1 },
+    ]);
+
+    await separate();
+    expect((await list()).map((row) => [row.id, row.purchases, row.deposit]).sort()).toEqual(
+      [
+        [kept, 1, 100_000],
+        [twice, 1, 50_000],
+      ].sort(),
+    );
+  });
+
+  test('is found by the other name or number, and not recorded a third time', async () => {
+    await join();
+    const found = (
+      await h.query('searchCustomers', { text: '085298765432', limit: 5 }, h.cashierId)
+    ).rows as FoundCustomer[];
+    expect(found.map((row) => row.id)).toEqual([kept]);
+    const sold = (
+      await h.salesQuery('saleCustomers', { text: 'Pak Yohanis', limit: 5 }, h.cashierId)
+    ).rows as { id: string }[];
+    expect(sold.map((row) => row.id)).toEqual([kept]);
+    const again = (await h.sales(
+      'addSaleCustomer',
+      { name: 'Pak Yohanis', phone: '085298765432' },
+      h.cashierId,
+    )) as { customerId: string };
+    expect(again.customerId).toBe(kept);
+  });
+
+  test('pays from one Titipan, which then keeps the records together', async () => {
+    await leave(twice, PRICE + 30_000);
+    await expectRefused(sell(kept, fromTitipan(kept)), 'money.refusal.aboveDeposit');
+    await join();
+    await sell(kept, fromTitipan(kept));
+    expect((await page(kept)).deposit).toBe(30_000);
+    // Nothing is owed: the money was theirs, whichever record held it.
+    const open = (await h.moneyQuery('openBalances', {}, h.managerId)).rows as {
+      documentKind: string;
+    }[];
+    expect(open.filter((row) => row.documentKind === DEPOSIT_DOCUMENT_KIND)).toEqual([]);
+    await expectRefused(sell(kept, fromTitipan(kept)), 'money.refusal.aboveDeposit');
+    await expectRefused(separate(), 'repair.refusal.depositSpentTogether');
+    // Put back in, each record covers its own again.
+    await leave(kept, PRICE);
+    await separate();
+    expect((await page(twice)).deposit).toBe(PRICE + 30_000);
+  });
+
+  test('a sale saved offline under the joined record still counts for the customer', async () => {
+    await join();
+    await sell(twice, { account: 'cash', amount: PRICE });
+    expect((await list())[0]).toMatchObject({ id: kept, purchases: 1 });
+  });
+
+  test('is joined by an owner or Manajer, into a record that stands on its own', async () => {
+    const third = await register('Yohanis K.', null);
+    await expect(join(twice, kept, h.cashierId)).rejects.toMatchObject({
+      code: 'PERMISSION_DENIED',
+    });
+    await expectRefused(join(kept, kept), 'repair.refusal.joinSelf');
+    await expectRefused(separate(), 'repair.refusal.notJoined');
+    await join();
+    await expectRefused(join(twice, third), 'repair.refusal.joinedAlready');
+    await expectRefused(join(third, twice), 'repair.refusal.joinedAlready');
+    await expectRefused(join(kept, third), 'repair.refusal.joinHasOthers');
+    await join(third, kept);
+    expect((await page(kept)).joined.map((row) => row.id).sort()).toEqual([twice, third].sort());
+  });
+});

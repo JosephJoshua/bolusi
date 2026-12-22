@@ -227,7 +227,7 @@ export function TaskDialog({
               />
             )}
             {summary === undefined || summary === null ? null : (
-              <div className="shrink-0" data-testid={`${testId}.summary`}>
+              <div className="max-w-full shrink-0" data-testid={`${testId}.summary`}>
                 {summary}
               </div>
             )}

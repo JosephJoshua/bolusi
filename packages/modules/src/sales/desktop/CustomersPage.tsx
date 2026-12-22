@@ -63,6 +63,7 @@ import {
   bonLimitText,
   categoryBonOption,
   categoryBonText,
+  joinedFacts,
   customerSaleLine,
   customerSearch,
   customerSheet,
@@ -103,6 +104,14 @@ import { useFollowUps } from '../../repair/follow-ups-view.js';
 import { tn } from '../../repair/i18n.js';
 
 import { tsales } from '../i18n.js';
+import {
+  joinAsk,
+  joinedLine,
+  joinOptionFacts,
+  useJoinCustomers,
+  useJoinPicker,
+} from '../join-customers.js';
+import type { JoinedRecord } from '../../repair/queries.js';
 import type { PriceCategoryRow, SaleCustomerRow } from '../queries.js';
 
 const NO_FACETS: Readonly<Record<string, never>> = {};
@@ -258,13 +267,20 @@ export function CustomersPage({
         enableSorting: true,
         meta: { track: 'minmax(200px, 3fr)' },
         cell: ({ row }) => (
-          <span className="flex min-w-0 flex-col">
+          <span
+            className={`flex min-w-0 flex-col ${row.original.joined.length > 0 ? 'py-1.5' : ''}`}
+          >
             <span className="break-words text-body font-semibold text-text">
               {row.original.name}
             </span>
             {row.original.phone === null ? null : (
               <span className="text-small text-text-muted">{formatPhone(row.original.phone)}</span>
             )}
+            {joinedFacts(row.original).map((names) => (
+              <span key={names} className="break-words text-small text-text-muted">
+                {names}
+              </span>
+            ))}
           </span>
         ),
       },
@@ -506,12 +522,23 @@ function CustomerPane({
   // The debts as the payment opened on them: a payment saved drops what it paid off the list.
   const [paying, setPaying] = useState<readonly CustomerDebt[] | null>(null);
   const [task, setTask] = useState<
-    'none' | 'category' | 'bon' | 'edit' | 'depositTake' | 'depositBack' | 'ktp' | 'ktpView'
+    | 'none'
+    | 'category'
+    | 'bon'
+    | 'edit'
+    | 'join'
+    | 'depositTake'
+    | 'depositBack'
+    | 'ktp'
+    | 'ktpView'
   >('none');
   const deposits = depositAccess(useRepairRuntime().hasPermission);
   const { note, say } = useDoneNote<string>((text) => text);
   const link = useOrderLinkForm(query.status === 'ready' ? query.data : null);
   const [linkAsk, setLinkAsk] = useState<'replace' | 'off' | null>(null);
+  const joining = useJoinCustomers();
+  // The joined record asked to stand on its own again.
+  const [parting, setParting] = useState<JoinedRecord | null>(null);
   const pane = `${testId}.pane`;
 
   return (
@@ -605,6 +632,29 @@ function CustomerPane({
                     />
                   )}
                   <FactGrid>
+                    {row.joined.map((record) => (
+                      <Fact
+                        key={record.id}
+                        label={tsales('sales.join.alsoAs')}
+                        value={joinedLine(record)}
+                        action={
+                          joining.canJoin ? (
+                            <Button
+                              variant="text"
+                              label={tsales('sales.join.separate')}
+                              aria-label={tsales('sales.join.separateTitle', { name: record.name })}
+                              onClick={() => {
+                                say(null);
+                                setParting(record);
+                              }}
+                              data-testid={`${pane}.joined.${record.id}.separate`}
+                            />
+                          ) : undefined
+                        }
+                        wide
+                        testId={`${pane}.joined.${record.id}`}
+                      />
+                    ))}
                     <Fact
                       label={tsales('sales.customerList.category')}
                       value={nameOf(categories, row.categoryId)}
@@ -722,6 +772,10 @@ function CustomerPane({
                       testId={`${pane}.link`}
                     />
                   </FactGrid>
+                  <ActionError
+                    errorCode={joining.runner.errorCode}
+                    onDismiss={joining.runner.clearError}
+                  />
                   <ActionError
                     errorCode={link.runner.errorCode}
                     onDismiss={link.runner.clearError}
@@ -857,8 +911,55 @@ function CustomerPane({
                       </ul>
                     </Section>
                   ) : null}
+                  {joining.canJoin ? (
+                    <Button
+                      variant="text"
+                      edge="start"
+                      className="self-start"
+                      label={tsales('sales.join.action')}
+                      onClick={() => {
+                        joining.runner.clearError();
+                        say(null);
+                        setTask('join');
+                      }}
+                      data-testid={`${pane}.join`}
+                    />
+                  ) : null}
                 </div>
               </div>
+              {task === 'join' ? (
+                <JoinDialog
+                  row={row}
+                  categories={categories}
+                  onClose={() => setTask('none')}
+                  onDone={(other) => {
+                    setTask('none');
+                    say(tsales('sales.join.joined', { other, name: row.name }));
+                  }}
+                />
+              ) : null}
+              <ConfirmDialog
+                open={parting !== null}
+                title={tsales('sales.join.separateTitle', { name: parting?.name ?? '' })}
+                message={tsales('sales.join.separateHint', {
+                  name: parting?.name ?? '',
+                  kept: row.name,
+                })}
+                confirmLabel={tsales('sales.join.separate')}
+                cancelLabel={t('core.action.back')}
+                closeLabel={t('core.action.close')}
+                onConfirm={() => {
+                  const record = parting;
+                  setParting(null);
+                  if (record !== null) {
+                    joining.separate(record.id, () =>
+                      say(tsales('sales.join.separated', { name: record.name })),
+                    );
+                  }
+                }}
+                onCancel={() => setParting(null)}
+                testId={`${pane}.separate.confirm`}
+              />
               {task === 'category' ? (
                 <CategoryDialog
                   row={row}
@@ -1072,6 +1173,90 @@ const discard = (): DiscardCopy => ({
   confirm: tsales('sales.customerList.discard.confirm'),
   keep: tsales('sales.customerList.discard.keep'),
 });
+
+/** "Gabungkan pelanggan yang sama": pick the other record of the same person; it is read under this one. */
+function JoinDialog({
+  row,
+  categories,
+  onClose,
+  onDone,
+}: {
+  readonly row: CustomerRow;
+  readonly categories: readonly PriceCategoryRow[];
+  readonly onClose: () => void;
+  readonly onDone: (other: string) => void;
+}): React.JSX.Element {
+  const joining = useJoinCustomers();
+  const picker = useJoinPicker(row);
+  const [picked, setPicked] = useState<CustomerListRow | null>(null);
+  const ask = picked === null || picker.mine === null ? null : joinAsk(picker.mine, picked);
+  return (
+    <TaskDialog
+      title={tsales('sales.join.action')}
+      description={tsales('sales.join.pickHint', { name: row.name })}
+      runner={joining.runner}
+      dirty={picked !== null}
+      discard={discard()}
+      onClose={onClose}
+      submitLabel={tsales('sales.join.confirm')}
+      onSubmit={() => {
+        if (picked !== null) joining.join(picked.id, row.id, () => onDone(picked.name));
+      }}
+      submitDisabled={picked === null}
+      summary={
+        ask === null ? undefined : (
+          <div className="flex flex-col gap-1" data-testid={`${testId}.join.summary`}>
+            <p className="text-body font-semibold text-text">{ask.title}</p>
+            <p className="text-small text-text-muted">{ask.effect}</p>
+          </div>
+        )
+      }
+      testId={`${testId}.join`}
+    >
+      <div className="flex flex-col gap-3">
+        <SearchField
+          value={picker.text}
+          onChange={(text) => {
+            picker.setText(text);
+            setPicked(null);
+          }}
+          placeholder={tsales('sales.customerList.search')}
+          label={t('core.action.search')}
+          clearLabel={t('core.table.clearSearch')}
+          testId={`${testId}.join.search`}
+        />
+        <QueryPanel query={picker.found} onRetry={picker.retry}>
+          {(rows) =>
+            rows.length === 0 ? (
+              <p className="text-body text-text-muted" data-testid={`${testId}.join.none`}>
+                {picker.none}
+              </p>
+            ) : (
+              <>
+                {picker.heading === null ? null : (
+                  <p className="text-body font-semibold text-text">{picker.heading}</p>
+                )}
+                <ChoiceList
+                  label={tsales('sales.join.action')}
+                  options={rows.map((one) => ({
+                    value: one.id,
+                    label: one.name,
+                    detail: joinOptionFacts(one, categories),
+                  }))}
+                  value={picked?.id ?? null}
+                  onChange={(id) => setPicked(rows.find((one) => one.id === id) ?? null)}
+                  visibleRows={6}
+                  testIdPerOption
+                  testId={`${testId}.join.option`}
+                />
+              </>
+            )
+          }
+        </QueryPanel>
+      </div>
+    </TaskDialog>
+  );
+}
 
 function EditDialog({
   row,

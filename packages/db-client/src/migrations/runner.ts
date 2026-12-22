@@ -116,6 +116,7 @@ import { repairBookingRequestsMigration } from './120-repair-booking-requests.js
 import { repairBookingPartsMigration } from './121-repair-booking-parts.js';
 import { salesExchangeMigration } from './122-sales-exchange.js';
 import { practiceMarksMigration } from './123-practice-marks.js';
+import { repairJoinedCustomersMigration } from './124-repair-joined-customers.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -236,6 +237,7 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   repairBookingPartsMigration,
   salesExchangeMigration,
   practiceMarksMigration,
+  repairJoinedCustomersMigration,
 ];
 
 export interface RunMigrationsOptions {

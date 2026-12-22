@@ -302,11 +302,12 @@ export async function findOwing(
     customerId: string;
     name: string;
   }>`
-    SELECT d.id, d.kind, d.number, c.id AS "customerId", c.name FROM (
+    SELECT d.id, d.kind, d.number, k.id AS "customerId", k.name FROM (
       SELECT id, customer_id, 'repair' AS kind, ticket_number AS number FROM repair_tickets
       UNION ALL SELECT id, customer_id, 'sale', sale_number FROM sales_sales
       UNION ALL SELECT id, customer_id, 'bon', '' FROM sales_opening_bons
     ) d JOIN repair_customers c ON c.id = d.customer_id
+      JOIN repair_customers k ON k.id = COALESCE(c.joined_into, c.id)
     WHERE d.id::text IN (${sql.join(keys)})`.execute(db);
   for (const row of records.rows) named.set(row.id, row);
   const people = new Map<string, AskOwing>();

@@ -1338,6 +1338,9 @@ export function demoRepairRuntime(
   HARNESS_NOW = now;
   let actor: (typeof DEMO_REPAIR_ROLES)[DemoRepairRole] = DEMO_REPAIR_ROLES[role];
   const seeded = [...seedTickets(settled), ...(volume === 'store' ? storeTickets() : [])];
+  /** Customers recorded twice, joined into the record kept ("Gabungkan pelanggan yang sama"). */
+  const joinedInto = new Map<string, string>();
+  const keptOf = (customerId: string): string => joinedInto.get(customerId) ?? customerId;
   let tickets = [...seeded, ...historyTickets(Math.max(0, ticketCount - seeded.length))];
   let counter = 13;
   let options: IntakeOptionSettings = { lists: DEFAULT_INTAKE_OPTIONS, hidden: NOTHING_HIDDEN };
@@ -1580,7 +1583,8 @@ export function demoRepairRuntime(
         (outcomes === undefined || outcomes.includes(t.outcome)) &&
         (f['location'] === undefined || t.location === f['location']) &&
         (ids === undefined || ids.includes(t.id)) &&
-        (f['customerId'] === undefined || t.customerId === f['customerId']) &&
+        (f['customerId'] === undefined ||
+          keptOf(t.customerId) === keptOf(String(f['customerId']))) &&
         (f['technicianId'] === undefined || t.technicianId === f['technicianId']) &&
         (technicianIds === undefined
           ? f['unassigned'] !== true || t.technicianId === null
@@ -1821,6 +1825,16 @@ export function demoRepairRuntime(
       );
       notify();
       return { customerId };
+    },
+    joinCustomers: (input) => {
+      joinedInto.set(String(input['customerId']), String(input['into']));
+      notify();
+      return { customerId: input['into'] };
+    },
+    separateCustomer: (input) => {
+      joinedInto.delete(String(input['customerId']));
+      notify();
+      return { customerId: input['customerId'] };
     },
     openTicket: (input) => {
       // The wizard mints the id when intake starts (so a double submit opens one ticket).
@@ -3359,6 +3373,7 @@ export function demoRepairRuntime(
         hasPermission: (id) => permitted.has(id),
         productOf: inventory.demoProductOf,
         notify,
+        joinedInto: (id) => joinedInto.get(id) ?? null,
         customers: () => {
           const byCustomer = new Map<string, DemoCustomer>();
           for (const t of tickets) {

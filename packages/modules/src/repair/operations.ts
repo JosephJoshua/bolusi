@@ -35,7 +35,9 @@ import {
   storeRemindersChangedApplier,
   customerRemindedApplier,
   customerDetailsCorrectedApplier,
+  customerJoinedApplier,
   customerRegisteredApplier,
+  customerSeparatedApplier,
   deviceReturnedApplier,
   cancelFeeChangedApplier,
   handoverReversedApplier,
@@ -112,7 +114,9 @@ import {
 import {
   customerDetailsCorrectedRule,
   customerEditedRule,
+  customerJoinedRule,
   customerRegisteredRule,
+  customerSeparatedRule,
   deviceReturnedRule,
   cancelFeeChangedRule,
   handoverReversedRule,
@@ -285,6 +289,9 @@ export const customerRegisteredPayload = z
   .strict();
 
 export const customerDetailsCorrectedPayload = customerRegisteredPayload;
+/** The customer is the one recorded twice; `into` is their record that is kept. */
+export const customerJoinedPayload = z.object({ into: zUuid }).strict();
+export const customerSeparatedPayload = z.object({}).strict();
 
 /** `repair.ticket_opened` v1, before intake lists were editable: six fixed photos, keys only. */
 export const ticketOpenedPayloadV1 = z
@@ -834,6 +841,28 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     places: CUSTOMER_PLACES,
     entityType: REPAIR_CUSTOMER_ENTITY,
     conflict: { key: REPAIR_CONFLICT_KEY.customer, severity: 'minor' },
+  },
+  [REPAIR_OP.customerJoined]: {
+    schemaVersion: 1,
+    payload: customerJoinedPayload,
+    reversal: 'Reversed by repair.customer_separated; no record of theirs is rewritten.',
+    apply: customerJoinedApplier,
+    rule: customerJoinedRule,
+    permission: REPAIR_PERMISSION.editCustomer,
+    read: REPAIR_PERMISSION.read,
+    places: CUSTOMER_PLACES,
+    entityType: REPAIR_CUSTOMER_ENTITY,
+  },
+  [REPAIR_OP.customerSeparated]: {
+    schemaVersion: 1,
+    payload: customerSeparatedPayload,
+    reversal: 'Reversed by another repair.customer_joined.',
+    apply: customerSeparatedApplier,
+    rule: customerSeparatedRule,
+    permission: REPAIR_PERMISSION.editCustomer,
+    read: REPAIR_PERMISSION.read,
+    places: CUSTOMER_PLACES,
+    entityType: REPAIR_CUSTOMER_ENTITY,
   },
   [REPAIR_OP.ticketOpened]: {
     schemaVersion: 5,

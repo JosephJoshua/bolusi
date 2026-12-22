@@ -57,6 +57,7 @@ function readContext(db: Db, link: OrderPageLink): QueryContext<SalesDatabase> {
 }
 
 /** The customer of the link, or null once they are gone from the store. */
+/** The link's customer while the store keeps this record: one joined into another has no page of its own. */
 async function customerOf(
   db: Db,
   link: OrderPageLink,
@@ -67,6 +68,7 @@ async function customerOf(
     .where('id', '=', link.customerId)
     .where('tenantId', '=', link.tenantId)
     .where('storeId', '=', link.storeId)
+    .where('joinedInto', 'is', null)
     .executeTakeFirst();
 }
 
@@ -325,6 +327,7 @@ async function nextServerQuoteNumber(
 
 /** "Setuju" may be asked only on a quote of this link's customer in its store. */
 export async function quoteOfLink(db: Db, link: OrderPageLink, quoteId: string): Promise<boolean> {
+  if ((await customerOf(db, link)) === undefined) return false;
   const quote = await db
     .selectFrom('salesQuotes')
     .select('id')

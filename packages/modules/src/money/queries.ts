@@ -55,6 +55,7 @@ import {
 import { zAccountRef } from './operations.js';
 import type { MoneyDatabase } from './schema.js';
 import { aiDraftedIds } from '../shared/ai-drafted.js';
+import { customerRecords, underKept } from '../shared/same-customer.js';
 import { userNames } from '../shared/user-names.js';
 
 type Qctx = QueryContext<MoneyDatabase>;
@@ -363,29 +364,10 @@ async function paymentLocks(
     )
     .groupBy(['documentKind', 'documentId', 'account', 'kind'])
     .execute();
-  const depositIds = [
-    ...new Set(
-      payments
-        .filter((payment) => payment.documentKind === DEPOSIT_DOCUMENT_KIND)
-        .map((payment) => payment.documentId),
-    ),
-  ];
-  const deposits =
-    depositIds.length === 0
-      ? []
-      : await qctx.db
-          .selectFrom('moneyLines')
-          .select([
-            'documentId',
-            sql<string | number>`COALESCE(SUM(debit - credit), 0)`.as('balance'),
-          ])
-          .where('storeId', '=', store)
-          .where('account', '=', SYSTEM_ACCOUNT.receivable)
-          .where('documentKind', '=', DEPOSIT_DOCUMENT_KIND)
-          .where('documentId', 'in', depositIds)
-          .groupBy('documentId')
-          .execute();
-  const left = new Map(deposits.map((row) => [row.documentId, -Number(row.balance)]));
+  const deposits = payments.some((payment) => payment.documentKind === DEPOSIT_DOCUMENT_KIND)
+    ? await depositsByCustomer(qctx)
+    : new Map<string, number>();
+  const records = await customerRecords(qctx.db, store);
   const total = (
     payment: (typeof payments)[number],
     kind: 'refund_paid' | 'payment_received',
@@ -410,7 +392,7 @@ async function paymentLocks(
         paidInThrough: total(payment, 'payment_received', true),
         depositLeft:
           payment.documentKind === DEPOSIT_DOCUMENT_KIND
-            ? (left.get(payment.documentId) ?? 0)
+            ? (deposits.get(records.kept(payment.documentId ?? '')) ?? 0)
             : null,
         byExchange: payment.account === SYSTEM_ACCOUNT.exchangedSale,
       }),
@@ -1031,7 +1013,16 @@ async function depositsHeldHandler(
   _input: z.output<typeof depositsHeldInput>,
   qctx: Qctx,
 ): Promise<QueryPage<DepositsHeldRow>> {
-  const left = await qctx.db
+  const held = [...(await depositsByCustomer(qctx)).values()].filter((amount) => amount > 0);
+  return {
+    rows: [{ total: held.reduce((sum, amount) => sum + amount, 0), customers: held.length }],
+    nextCursor: null,
+  };
+}
+
+/** What each customer of the store has left as a deposit, under the record they are kept under. */
+async function depositsByCustomer(qctx: Qctx): Promise<ReadonlyMap<string, number>> {
+  const byRecord = await qctx.db
     .selectFrom('moneyLines')
     .select(['documentId', sql<string | number>`COALESCE(SUM(credit - debit), 0)`.as('left')])
     .where('storeId', '=', storeOf(qctx))
@@ -1039,11 +1030,10 @@ async function depositsHeldHandler(
     .where('documentKind', '=', DEPOSIT_DOCUMENT_KIND)
     .groupBy('documentId')
     .execute();
-  const held = left.map((row) => Number(row.left)).filter((amount) => amount > 0);
-  return {
-    rows: [{ total: held.reduce((sum, amount) => sum + amount, 0), customers: held.length }],
-    nextCursor: null,
-  };
+  return underKept(
+    new Map(byRecord.map((row) => [row.documentId ?? '', Number(row.left)])),
+    await customerRecords(qctx.db, storeOf(qctx)),
+  );
 }
 
 export const depositsHeldQuery = {
@@ -1502,15 +1492,21 @@ export function createOpenBalancesQuery(sources: MoneyDocumentSources) {
       for (let at = 0; at < candidates.length; at += 400) {
         groups.push(...(await balancesOf(qctx, store, candidates.slice(at, at + 400))));
       }
+      const records = await customerRecords(qctx.db, store);
+      const deposits = await depositsByCustomer(qctx);
+      const overspent = new Set<string>();
       const rows: OpenBalanceRow[] = [];
       for (const group of groups) {
         const documentKind = group.documentKind ?? '';
-        const documentId = group.documentId ?? '';
+        let documentId = group.documentId ?? '';
         let balance = Number(group.balance);
         if (documentKind === DEPOSIT_DOCUMENT_KIND) {
           // A deposit is the store's to hold; only one spent past what was in it (two phones
-          // offline) is listed, as the customer owes it.
-          if (balance <= 0) continue;
+          // offline) is listed, as the customer owes it: once, over all their records.
+          documentId = records.kept(documentId);
+          balance = -(deposits.get(documentId) ?? 0);
+          if (balance <= 0 || overspent.has(documentId)) continue;
+          overspent.add(documentId);
         } else if (group.chargedAt === null) {
           // Uncharged: a DP on an unfinished repair is money paid ahead, not a debt. Only a
           // delivered document counts, against the charge it should have had.

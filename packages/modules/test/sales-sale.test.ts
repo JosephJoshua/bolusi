@@ -359,6 +359,7 @@ describe('a customer added at the till', () => {
         id: first.customerId,
         name: 'Yakobus Wenda',
         phone: '081234567890',
+        joined: [],
         categoryId: h.tenantId,
       },
     ]);
