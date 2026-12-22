@@ -1635,6 +1635,7 @@ export interface SalesReturnLines {
 
 export interface SalesReturns {
   amount: number;
+  exchangeSaleId: string | null;
   id: string | null;
   reason: string;
   returnedAt: number;
