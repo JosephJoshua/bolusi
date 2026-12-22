@@ -28,14 +28,7 @@ export {
   type ReceiptRow,
   type SupplierRow,
 } from './queries.js';
-export {
-  allocate,
-  consignmentBalance,
-  consignmentBalances,
-  type ConsignmentBalance,
-  type BillToPay,
-  type PaymentPart,
-} from './payments/balances.js';
+export { consignmentBalances, storeBalances } from './payments/balances.js';
 export type {
   ConsignmentItemRow,
   ConsignmentVisitRow,
