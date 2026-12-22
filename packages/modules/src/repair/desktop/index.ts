@@ -47,6 +47,7 @@ export {
   SaveBar,
   IntakeListSettings,
   SlipSettings,
+  MessagesSettings,
   UncollectedSettings,
   SkillsSettings,
   type RepairSettingsProps,

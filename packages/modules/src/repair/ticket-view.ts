@@ -224,6 +224,11 @@ export interface TicketPageActions {
   /** The next step leads; a correction stays beside what it corrects (the price, the technician). */
   readonly layout: TicketActionLayout;
   readonly messageKind: CustomerMessageKind | null;
+  /**
+   * What the customer still has to hear because the automatic message about it failed
+   * (`failedMessage`): offered beside that news, so `messageKind` is null then.
+   */
+  readonly untold: 'ready' | 'priceChange' | null;
   readonly claimAction: ReturnType<typeof warrantyClaimAction> | null;
 }
 
@@ -249,6 +254,7 @@ export function ticketPageActions(
       actions: [],
       layout: { next: null, alternative: null, more: [] },
       messageKind: null,
+      untold: null,
       claimAction: null,
     };
   }
@@ -260,10 +266,14 @@ export function ticketPageActions(
     scope.uncollectedLimit,
     scope.waitingAsks,
   );
+  const kind = customerMessageKind(ticket, can, scope.statusSite, scope.reviewLink ?? null);
+  const untold =
+    ticket.failedMessage !== null && (kind === 'ready' || kind === 'priceChange') ? kind : null;
   return {
     actions,
     layout: arrangeTicketActions(actions, ticket, scope.userId),
-    messageKind: customerMessageKind(ticket, can, scope.statusSite, scope.reviewLink ?? null),
+    messageKind: untold === null ? kind : null,
+    untold,
     claimAction: scope.offersClaim ? warrantyClaimAction(ticket, can, scope.now) : null,
   };
 }

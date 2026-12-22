@@ -16,6 +16,7 @@ import type { StaffControls } from '@bolusi/device/bootstrap/staff';
 import { createDemoStaff } from '@bolusi/device/models/staff/demo';
 import {
   demoBusy,
+  demoMessaging,
   demoNewStore,
   demoNewHere,
   demoRepairRuntime,
@@ -147,6 +148,7 @@ export function demoRuntimeFor(
     now: Date.now(),
     ...(visiting ? { offers: offeredOnVisit } : {}),
     volume: 'store',
+    messaging: demoMessaging(window.localStorage.getItem(DEMO_BUSY_KEY) ?? ''),
     newStore: demoNewStore(window.localStorage.getItem(DEMO_BUSY_KEY) ?? ''),
     newHere: demoNewHere(window.localStorage.getItem(DEMO_NEW_KEY) ?? window.location.search),
     // The layout check fills Perlu dicek, to see it at volume: the file page keeps no query, so it

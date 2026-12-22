@@ -101,6 +101,7 @@ import {
   type PackedChatState,
 } from '@bolusi/device/models/chat/pack';
 import type { AiLimitRow } from '@bolusi/device/models/ai-limits/model';
+import { createFetchAutomaticStatus } from '@bolusi/device/bootstrap/whatsapp-transport';
 import { createFetchQris } from '@bolusi/device/bootstrap/qris-transport';
 import { createFetchStaffAdmin } from '@bolusi/device/bootstrap/staff-transport';
 import { resolveShellInputs } from '@bolusi/device/bootstrap/shell-inputs';
@@ -428,6 +429,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     ...fetchOptions,
   });
   const priceListReaderFor = createFetchPriceListReader({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
+  const automaticStatusFor = createFetchAutomaticStatus({
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
     personSession,
@@ -768,6 +775,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       stockElsewhere: stockElsewhereFor,
       readReceipt: receiptReaderFor,
       readPriceList: priceListReaderFor,
+      automaticStatus: automaticStatusFor,
       checkHandoverPhoto: handoverPhotoCheckFor,
       readOrder: orderReaderFor,
       statusSite: deps.apiBaseUrl,
@@ -1967,6 +1975,11 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'repair.readPriceList': (userId: string, mediaId: string) => {
       const read = repairFor(userId).readPriceList;
       return read === undefined ? Promise.resolve({ kind: 'unavailable' }) : read(mediaId);
+    },
+    // The store's WhatsApp number and this month's cost, from the server.
+    'repair.automaticStatus': (userId: string) => {
+      const ask = repairFor(userId).automaticStatus;
+      return ask === undefined ? Promise.resolve({ kind: 'unavailable' }) : ask();
     },
     // A handover photo held against the intake photo by the server's AI, as the person.
     'repair.checkHandoverPhoto': (userId: string, ticketId: string, mediaId: string) => {

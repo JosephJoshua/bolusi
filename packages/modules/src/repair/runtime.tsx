@@ -1,6 +1,7 @@
 // The repair screens' runtime port (04 §7), the same pattern as notes: screens (phone and counter PC) read and write
 // through a small typed port the platform binds, never the database or the op log. The commands and
 // queries come straight from the module through `ModulePort`, so a new command needs no new wiring.
+import type { AutomaticStatus, AutomaticStatusOutcome } from './automatic-status.js';
 import type { HandoverPhotoAnswer } from './handover-photo.js';
 import type { PriceListReadOutcome } from './price-read.js';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -9,7 +10,7 @@ import type { ModulePort, PaperSettings, PrintDocument, ReceiptWidth } from '@bo
 
 import type { IntakeOptionSettings } from './intake-options.js';
 import type { DeviceModelPhoto } from './device-models.js';
-import type { CancelFees, PrintSettings, TicketSummaryRow } from './queries.js';
+import type { CancelFees, PrintSettings, StoreMessages, TicketSummaryRow } from './queries.js';
 import { PAST_REPAIRS_LIMIT, otherRepairs } from './customer-repairs.js';
 import { dayClock, type ReminderSettings } from './reminders.js';
 import type { ApprovalsPort } from '../approvals/runtime.js';
@@ -208,6 +209,8 @@ export interface RepairRuntime extends ModulePort<typeof repairModule>, LiveSour
     ((ticketId: string, mediaId: string) => Promise<HandoverPhotoAnswer>) | undefined;
   /** Ask the server to read a photo of the shop's own price list (docs/ai.md); absent ⇒ none is read. */
   readonly readPriceList?: ((mediaId: string) => Promise<PriceListReadOutcome>) | undefined;
+  /** Ask the server for this store's WhatsApp number and this month's cost; absent ⇒ unknown. */
+  readonly automaticStatus?: (() => Promise<AutomaticStatusOutcome>) | undefined;
   /**
    * Where the device is, asked for in context ("Absen"). Absent ⇒ this device has no location (a
    * PC), and clocks are recorded without one.
@@ -334,6 +337,38 @@ export function useLateLimit(reloadKey = 0): QueryState<{ readonly days: number 
     async (rt) => (await rt.query('lateDays', {})).rows[0]!,
     `lateDays:${String(reloadKey)}`,
   );
+}
+
+/** Whether this store sends automatic WhatsApp messages; `reloadKey` re-reads after a failure. */
+export function useStoreMessages(reloadKey = 0): QueryState<StoreMessages> {
+  return useRepairQuery(
+    async (rt) => (await rt.query('storeMessages', {})).rows[0]!,
+    `storeMessages:${String(reloadKey)}`,
+  );
+}
+
+/** The store's WhatsApp number and this month's cost, asked of the server once per opening. */
+export function useAutomaticStatus(): AutomaticStatus {
+  const { automaticStatus } = useRepairRuntime();
+  const [status, setStatus] = useState<AutomaticStatus>({ kind: 'loading' });
+  useEffect(() => {
+    let live = true;
+    void (automaticStatus?.() ?? Promise.resolve({ kind: 'unavailable' as const }))
+      .catch(() => ({ kind: 'unavailable' as const }))
+      .then((next) => {
+        if (live) setStatus(next);
+      });
+    return () => {
+      live = false;
+    };
+  }, [automaticStatus]);
+  return status;
+}
+
+/** Whether intake asks and servisan show automatic messages here; false until known. */
+export function useSendsMessages(): boolean {
+  const settings = useStoreMessages();
+  return settings.status === 'ready' && settings.data.sends;
 }
 
 /** When this store reminds customers; `reloadKey` re-reads them after a failure. */

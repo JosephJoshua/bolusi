@@ -1,7 +1,7 @@
 import { DEMO_CHAT_GROUP, DEMO_CHAT_STORE } from '@bolusi/device/models/chat/demo';
 import { initI18n } from '@bolusi/i18n';
 import { TooltipProvider } from '@bolusi/ui-web';
-import { act, cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 import type { BrowserPushBridge } from '../src/main/bridge.js';
@@ -56,6 +56,17 @@ describe('a clicked notification', () => {
     const first = await heading();
     clicked('chat', { conversationId: DEMO_CHAT_STORE });
     expect(await heading()).not.toBe(first);
+  });
+
+  it('opens the WhatsApp limit an alert is about', async () => {
+    fireEvent.pointerDown(screen.getByTestId('desktop.person'), {
+      button: 0,
+      pointerType: 'mouse',
+    });
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Andi Pratama' }));
+    await waitFor(() => expect(screen.getByTestId('desktop.person').textContent).toContain('Andi'));
+    clicked('messages', { storeId: 's-elsewhere' });
+    expect(await screen.findByTestId('repair.desk.messages')).toBeTruthy();
   });
 
   it('opens nothing for one it cannot place', () => {

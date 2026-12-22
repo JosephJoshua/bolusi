@@ -47,6 +47,7 @@ export const MUTABLE_PUSH_CATEGORIES = [
   'order',
   'booking',
   'reorder',
+  'messages',
   'chat',
 ] as const;
 
@@ -71,6 +72,7 @@ export function defaultMuteState(): PushMuteState {
     order: false,
     booking: false,
     reorder: false,
+    messages: false,
     chat: false,
   };
 }

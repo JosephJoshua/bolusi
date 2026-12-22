@@ -14,9 +14,12 @@ import {
   Chip,
   ChipGrid,
   ConfirmDialog,
+  Fact,
+  FactGrid,
   IconButton,
   Section,
   SettingsPanel,
+  Skeleton,
   SortableList,
   Switch,
   TextArea,
@@ -24,7 +27,15 @@ import {
   ToggleChip,
   Tooltip,
 } from '@bolusi/ui-web';
-import { CircleCheck, ImagePlus, Plus, Sparkles, Trash2 } from 'lucide-react';
+import {
+  CircleCheck,
+  ImagePlus,
+  OctagonX,
+  Plus,
+  Sparkles,
+  Trash2,
+  TriangleAlert,
+} from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { ReminderSettings } from '../reminders.js';
@@ -52,11 +63,18 @@ import {
 } from '../options-editor.js';
 import { MAX_RECEIPT_NOTE } from '../constants.js';
 import { useOptionsEditor } from '../options-editor-form.js';
-import { useCancelFeesForm, usePrintSettingsForm, useRemindersForm } from '../settings-forms.js';
+import {
+  useCancelFeesForm,
+  useMessagesForm,
+  usePrintSettingsForm,
+  useRemindersForm,
+} from '../settings-forms.js';
+import { monthView, offersSwitch, sentRows, type MonthView } from '../automatic-status.js';
 import { useSkillsForm } from '../queue-hooks.js';
 import { type PrintSettingsForm } from '../print-settings-form.js';
-import type { CancelFees, PrintSettings } from '../queries.js';
+import type { CancelFees, PrintSettings, StoreMessages } from '../queries.js';
 import {
+  useAutomaticStatus,
   useCancelFees,
   useIntakeOptionSettings,
   usePrintSettings,
@@ -65,6 +83,7 @@ import {
   useRepairThumbnail,
   useLateLimit,
   useReminderSettings,
+  useStoreMessages,
   useUncollectedLimit,
 } from '../runtime.js';
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
@@ -811,6 +830,171 @@ function UncollectedForm({
           testId={testId}
         />
       </FormFooter>
+    </div>
+  );
+}
+
+// ── WhatsApp otomatis ─────────────────────────────────────────────────────────────────────────────
+
+/** Whether the store sends WhatsApp messages by itself, what it may cost, and this month so far. */
+export function MessagesSettings({ onDirtyChange }: RepairSettingsProps): React.JSX.Element {
+  const [reload, setReload] = useState(0);
+  const messages = useStoreMessages(reload);
+  const reminders = useReminderSettings(reload);
+  const both =
+    messages.status !== 'ready'
+      ? messages
+      : reminders.status !== 'ready'
+        ? reminders
+        : {
+            status: 'ready' as const,
+            data: { messages: messages.data, reminders: reminders.data },
+          };
+  return (
+    <SettingsPanel
+      title={tn('repair.messages.title')}
+      lead={tn('repair.messages.summary')}
+      testId="repair.desk.messages"
+    >
+      <QueryPanel query={both} onRetry={() => setReload((n) => n + 1)}>
+        {(saved) => (
+          <MessagesForm
+            saved={saved.messages}
+            reminders={saved.reminders}
+            onDirtyChange={onDirtyChange}
+          />
+        )}
+      </QueryPanel>
+    </SettingsPanel>
+  );
+}
+
+const LEVEL_FILL: Readonly<Record<MonthView['level'], string>> = {
+  ok: 'bg-primary',
+  near: 'bg-warning',
+  usedUp: 'bg-danger',
+};
+
+function MessagesForm({
+  saved,
+  reminders,
+  onDirtyChange,
+}: {
+  readonly saved: StoreMessages;
+  readonly reminders: ReminderSettings;
+  readonly onDirtyChange: RepairSettingsProps['onDirtyChange'];
+}): React.JSX.Element {
+  const form = useMessagesForm(saved);
+  const status = useAutomaticStatus();
+  const month = monthView(saved, status);
+  const { runner, dirty } = form;
+  useReportDirty(dirty, onDirtyChange);
+  const testId = 'repair.desk.messages';
+  const offered = offersSwitch(saved, status);
+
+  return (
+    <div className="flex flex-1 flex-col gap-6">
+      {offered ? (
+        <Card>
+          <div className="flex flex-col gap-4">
+            <Switch
+              label={tn('repair.messages.sends')}
+              caption={tn('repair.messages.sendsHint')}
+              checked={form.sends}
+              onChange={form.setSends}
+              testId={`${testId}.sends`}
+            />
+            <div className="max-w-xs">
+              <MoneyField
+                label={tn('repair.messages.limit')}
+                hint={tn('repair.messages.limitHint')}
+                value={form.limit}
+                onChange={form.setLimit}
+                error={form.limitError}
+                data-testid={`${testId}.limit`}
+              />
+            </div>
+          </div>
+        </Card>
+      ) : status.kind === 'loading' ? (
+        <Skeleton className="h-14" />
+      ) : (
+        <div data-testid={`${testId}.blocked`}>
+          <Banner
+            tone="info"
+            message={tn(
+              status.kind === 'read'
+                ? 'repair.messages.needsNumber'
+                : 'repair.messages.needsInternet',
+            )}
+          />
+        </div>
+      )}
+      {offered ? (
+        <Card>
+          <Section title={tn('repair.messages.month')} testId={`${testId}.month`}>
+            {month === null ? (
+              status.kind === 'loading' ? (
+                <Skeleton className="h-14" />
+              ) : (
+                <p className="text-body text-text-muted">{tn('repair.messages.offline')}</p>
+              )
+            ) : (
+              <div className="flex flex-col gap-4">
+                {month.problem === null ? null : <Banner tone="danger" message={month.problem} />}
+                <div className="flex flex-col gap-2">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <p className="tabular text-body text-text-muted">
+                      <span className="text-title font-semibold text-text">{month.spentText}</span>{' '}
+                      {month.ofText}
+                    </p>
+                    {month.levelText === null ? null : (
+                      <Chip
+                        label={month.levelText}
+                        icon={month.level === 'usedUp' ? OctagonX : TriangleAlert}
+                        tone={month.level === 'usedUp' ? 'danger' : 'warning'}
+                      />
+                    )}
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-border" aria-hidden>
+                    <div
+                      className={`h-full rounded-full ${LEVEL_FILL[month.level]}`}
+                      style={{ width: `${String(Math.round(month.share * 100))}%` }}
+                    />
+                  </div>
+                </div>
+                <FactGrid>
+                  <Fact label={tn('repair.messages.sent')} value={month.countText} />
+                  <Fact label={tn('repair.messages.number')} value={month.numberText} />
+                </FactGrid>
+              </div>
+            )}
+          </Section>
+        </Card>
+      ) : null}
+      <Card>
+        <Section title={tn('repair.messages.what')} testId={`${testId}.what`}>
+          <dl className="grid grid-cols-1 gap-x-6 gap-y-4 @lg:grid-cols-2">
+            {sentRows(reminders).map((row) => (
+              <Fact key={row.key} label={row.label} value={row.when} />
+            ))}
+          </dl>
+        </Section>
+      </Card>
+      <ActionError errorCode={runner.errorCode} onDismiss={runner.clearError} />
+      {offered ? (
+        <FormFooter>
+          <SaveBar
+            dirty={dirty}
+            busy={runner.busy}
+            saved={form.notice}
+            onSave={() => form.save()}
+            onDiscard={form.discard}
+            saveLabel={tn('repair.messages.save')}
+            testId={testId}
+          />
+        </FormFooter>
+      ) : null}
     </div>
   );
 }

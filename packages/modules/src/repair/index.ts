@@ -68,6 +68,9 @@ export {
   type CustomerStatusRead,
   type StatusNoteSource,
 } from './customer-status.js';
+export { asksToStop, dueMessages, ticketsMessagedAt, type DueMessage } from './auto-messages.js';
+export type { AutomaticStatus, AutomaticStatusOutcome } from './automatic-status.js';
+export { toStoreMessages, type StoreMessages } from './queries.js';
 export type { PriceListReadOutcome, PriceReadRow } from './price-read.js';
 export type { HandoverPhotoAnswer } from './handover-photo.js';
 export type {

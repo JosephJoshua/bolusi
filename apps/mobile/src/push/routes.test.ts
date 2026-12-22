@@ -101,6 +101,9 @@ describe('resolvePushRoute (api/04-push §4)', () => {
     expect(resolvePushRoute(data)).toEqual({ screen: 'reorder', params: { storeId: DEVICE_ID } });
     expect(resolvePushRequest(data)).toEqual({ route: 'home', reorderStoreId: DEVICE_ID });
     expect(resolvePushRoute({ route: 'reorder', params: {} })).toBeNull();
+    const limit = { category: 'messages', route: 'messages', params: { storeId: DEVICE_ID } };
+    expect(resolvePushRequest(limit)).toEqual({ route: 'automaticMessages' });
+    expect(resolvePushRoute({ route: 'messages', params: {} })).toBeNull();
   });
 
   test('a new chat message opens its conversation; one with no conversation is ignored', () => {

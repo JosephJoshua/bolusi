@@ -17,6 +17,7 @@ export type PushNavigation =
   | { readonly screen: 'bookings'; readonly params: { readonly bookingId: string } }
   | { readonly screen: 'quotes'; readonly params: { readonly quoteId: string } }
   | { readonly screen: 'reorder'; readonly params: { readonly storeId: string } }
+  | { readonly screen: 'messages'; readonly params: { readonly storeId: string } }
   | { readonly screen: 'chat'; readonly params: { readonly conversationId: string } };
 
 const STORE_DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -67,6 +68,9 @@ export function resolvePushRoute(data: unknown): PushNavigation | null {
   }
   if (d['route'] === 'reorder' && typeof params['storeId'] === 'string') {
     return { screen: 'reorder', params: { storeId: params['storeId'] } };
+  }
+  if (d['route'] === 'messages' && typeof params['storeId'] === 'string') {
+    return { screen: 'messages', params: { storeId: params['storeId'] } };
   }
   if (d['route'] === 'chat' && typeof params['conversationId'] === 'string') {
     return { screen: 'chat', params: { conversationId: params['conversationId'] } };

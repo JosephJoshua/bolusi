@@ -215,6 +215,7 @@ export const REPAIR_REFUSALS = defineRefusals(
     'bookingAgreed',
     'bookingUnanswered',
     'bookingOnlyByServer',
+    'messageOnlyByServer',
     'bookingLinkOff',
     'bookingLinkCode',
   ] as const,
@@ -1498,6 +1499,36 @@ export const technicianAssignedRule: Rule = async (op, { db, holdsPermission }) 
 export const customerWaitingSetRule: Rule = async (op, { db }) => {
   const ticket = await loadTicket(db, op);
   requireStep(ticket, 'waiting', ticket, op.type);
+};
+
+/** The customer's yes or no to automatic messages, while the phone is in the store. */
+export const messagesAgreedSetRule: Rule = async (op, { db }) => {
+  const ticket = await loadTicket(db, op);
+  requireStep(ticket, 'agreeMessages', ticket, op.type);
+};
+
+/** The customer is asked about a price that waits for them. */
+export const priceChangeAskedRule: Rule = async (op, { db }) => {
+  const ticket = await loadTicket(db, op);
+  const waiting = await db
+    .selectFrom('repairQuoteLines')
+    .select('id')
+    .where('ticketId', '=', op.entityId)
+    .where('storeId', '=', storeOf(op))
+    .where('status', '=', 'proposed')
+    .execute();
+  requireStep(ticket, 'askPrice', { ...ticket, pendingProposals: waiting.length }, op.type);
+};
+
+/** An automatic message that failed: only the server sends those, so only it knows. */
+export const messageFailedRule: Rule = async (op, { db, bySystem }) => {
+  if (bySystem !== true) {
+    throw refuse('messageOnlyByServer', {
+      code: 'PERMISSION_DENIED',
+      details: { field: 'type', issue: 'written only by the server' },
+    });
+  }
+  await loadTicket(db, op);
 };
 
 // ── bookings (Janji servis) ─────────────────────────────────────────────────────────────────────

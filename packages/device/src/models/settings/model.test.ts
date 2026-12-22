@@ -52,6 +52,7 @@ describe('one mute toggle per api/04-push §3 VISIBLE category', () => {
       'order',
       'booking',
       'reorder',
+      'messages',
       'chat',
     ]);
   });
@@ -73,6 +74,7 @@ describe('one mute toggle per api/04-push §3 VISIBLE category', () => {
       order: false,
       booking: false,
       reorder: false,
+      messages: false,
       chat: false,
     });
   });

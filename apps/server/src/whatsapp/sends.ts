@@ -16,6 +16,22 @@ import {
   type WhatsAppTemplateMessage,
 } from './port.js';
 
+/** How long WhatsApp may take to answer; after that the message's fate is unknown. */
+const ANSWER_WITHIN_MS = 30_000;
+
+/** `answer`, or a rejection once it took too long. */
+async function inTime<T>(answer: Promise<T>): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const late = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(() => reject(new Error('WhatsApp took too long')), ANSWER_WITHIN_MS);
+  });
+  try {
+    return await Promise.race([answer, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 export interface WhatsAppSendDeps {
   readonly forTenant: ForTenant;
   readonly now: () => number;
@@ -166,13 +182,15 @@ export async function sendFromStore(
   const { connectionId } = claim;
   let providerMessageId: string;
   try {
-    providerMessageId = await deps.whatsapp.sendTemplate(connectionId, {
-      reference: id,
-      to,
-      template,
-      language,
-      values,
-    });
+    providerMessageId = await inTime(
+      deps.whatsapp.sendTemplate(connectionId, {
+        reference: id,
+        to,
+        template,
+        language,
+        values,
+      }),
+    );
   } catch (error) {
     if (!(error instanceof WhatsAppRefusal)) return { status: 'unconfirmed' };
     const { failure } = error;

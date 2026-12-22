@@ -20,6 +20,7 @@ import {
   REPAIR_OP,
   type ChecklistState,
   type IntakePhotoSlot,
+  type MessageFailure,
   type QuoteLineKind,
 } from './constants.js';
 
@@ -455,6 +456,9 @@ export function eventNote(detail: Readonly<Record<string, unknown>>): string | n
       break;
     }
   }
+  // Why an automatic message did not reach the customer.
+  const failure = detail['failure'];
+  if (typeof failure === 'string') lines.push(tn(MESSAGE_FAILURE_KEY[failure as MessageFailure]));
   // How the customer was settled for a phone the store lost (HP hilang).
   const settlement = detail['settlement'];
   if (typeof settlement === 'string')
@@ -491,11 +495,26 @@ export function historyEntry(event: TicketEventRow): {
         ? tn('repair.price.waitingEvent')
         : event.kind === REPAIR_OP.customerWaitingSet
           ? tn(event.detail['waiting'] === true ? 'repair.history.waiting' : 'repair.history.left')
-          : translateOpType(event.kind),
-    // A price the customer agreed to or declined on their status page is theirs, not the server's.
+          : event.kind === REPAIR_OP.messagesAgreedSet
+            ? tn(
+                event.detail['agreed'] === true
+                  ? 'repair.history.agreedYes'
+                  : 'repair.history.agreedNo',
+              )
+            : translateOpType(event.kind),
+    // A price the customer agreed to or declined on their status page is theirs, not the server's;
+    // a message the server sent names no person.
     meta: [
       paperDateTime(event.at),
-      event.detail['byCustomer'] === true ? tn('repair.history.byCustomer') : event.actorName,
+      event.detail['byCustomer'] === true
+        ? tn(
+            event.kind === REPAIR_OP.messagesAgreedSet
+              ? 'repair.history.byReply'
+              : 'repair.history.byCustomer',
+          )
+        : event.detail['automatic'] === true
+          ? tn('repair.history.automatic')
+          : event.actorName,
     ]
       .filter((part) => part !== null)
       .join(' · '),
@@ -589,9 +608,10 @@ export function downPaymentTitleKey(mode: 'record' | 'correct', holds: boolean):
 /** "Dikabari 2 kali, terakhir 28/11/2026 10.15 oleh Rina": how often the customer was reminded. */
 export function remindedLine(reminded: ReminderSummary): string {
   const date = paperDateTime(reminded.lastAt);
-  return reminded.lastBy === null
+  const name = reminded.automatic ? tn('repair.history.automatic') : reminded.lastBy;
+  return name === null
     ? tn('repair.ticket.remindedNoName', { count: reminded.count, date })
-    : tn('repair.ticket.reminded', { count: reminded.count, date, name: reminded.lastBy });
+    : tn('repair.ticket.reminded', { count: reminded.count, date, name });
 }
 
 /** What a problem with a typed reminder setting says, under its box. */
@@ -616,6 +636,33 @@ const REMINDER_NTH_KEY = [
 export function reminderNthLine(step: ReminderStep): string {
   const index = Math.min(Math.max(step.nth, 1), MAX_PICKUP_REMINDERS) - 1;
   return tn(REMINDER_NTH_KEY[index]!);
+}
+
+/** The customer's answer to automatic messages; null while nobody asked. */
+export function messagesAnswerKey(agreed: boolean | null): RepairKey {
+  if (agreed === null) return 'repair.messages.notAsked';
+  return agreed ? 'repair.messages.yes' : 'repair.messages.no';
+}
+
+/** Why an automatic message did not reach the customer, in a few words. */
+export const MESSAGE_FAILURE_KEY = {
+  unreachable: 'repair.messages.failed.unreachable',
+  notConnected: 'repair.messages.failed.notConnected',
+  limit: 'repair.messages.failed.limit',
+  payment: 'repair.messages.failed.payment',
+  noAnswer: 'repair.messages.failed.noAnswer',
+  refused: 'repair.messages.failed.refused',
+} as const satisfies Record<MessageFailure, RepairKey>;
+
+/** What to do about a message that did not reach the customer, as the servisan says it. */
+export function failedMessageNote(reason: MessageFailure): string {
+  return tn(
+    reason === 'unreachable'
+      ? 'repair.messages.failedNote.unreachable'
+      : reason === 'limit'
+        ? 'repair.messages.failedNote.limit'
+        : 'repair.messages.failedNote.other',
+  );
 }
 
 /** "Sudah siap 15 hari · Pengingat kedua", wrapping only between the two. */

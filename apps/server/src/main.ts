@@ -111,6 +111,8 @@ const app = createApp({
   summaryPush: true,
   approvalPushSweep: true,
   runoutPush: true,
+  automaticMessages: true,
+  ...(config.publicUrl === undefined ? {} : { publicUrl: config.publicUrl }),
   ...(config.webDir === undefined ? {} : { webDir: resolve(config.webDir) }),
   ...(config.copyDir === undefined ? {} : { copyDir: resolve(config.copyDir) }),
   systemKeyStore,

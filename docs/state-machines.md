@@ -127,6 +127,13 @@ that went home; it runs the same machine.
 **Price lines:** `intake` at opening; a technician's proposal or a counter
 change waiting for the customer is `proposed`, then `applied` or `declined`.
 A proposal holds back the handover of a repaired phone, not of a cancelled one.
+A `proposed` line also says whether the customer was asked about it (`asked_at`) or
+an automatic message about it failed (`ask_failed`); asking them clears the failure.
+
+**Automatic WhatsApp** (`whatsapp_automatic`, one row per message): claimed before it
+is sent, then `told` or `failed` as WhatsApp reports, either of which later news can
+turn into the other, or `dropped` when a new try replaces it. `told` is recorded on
+the servisan as if staff had told the customer; `failed` puts them in Perlu dikabari.
 
 ## Approval request
 

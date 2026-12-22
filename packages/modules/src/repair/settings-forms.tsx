@@ -4,8 +4,15 @@
 // another device, and the save itself. The screens only draw the fields.
 import { useEffect, useRef, useState } from 'react';
 
+import { formatMoney } from '@bolusi/i18n';
+
 import { type ActionRunner, useActionRunner, useDoneNote } from '../screen-kit/index.js';
-import { parseLateDays, parseUncollectedDays } from './constants.js';
+import {
+  MAX_MESSAGE_LIMIT,
+  MIN_MESSAGE_LIMIT,
+  parseLateDays,
+  parseUncollectedDays,
+} from './constants.js';
 import { rebaseForm } from './form-rebase.js';
 import { tn } from './i18n.js';
 import { reminderProblemKey } from './labels.js';
@@ -16,7 +23,7 @@ import {
   samePrintSettingsForm,
   type PrintSettingsForm,
 } from './print-settings-form.js';
-import type { CancelFees, PrintSettings } from './queries.js';
+import type { CancelFees, PrintSettings, StoreMessages } from './queries.js';
 import {
   parseReminderDraft,
   reminderDraft,
@@ -277,6 +284,84 @@ export function useRemindersForm(
       setDaysTextState(String(baseline.days));
       setLateTextState(String(baseline.late));
       setDraft(reminderDraft(baseline.reminders));
+    },
+    save,
+  };
+}
+
+export interface MessagesFormState extends SettingsFormBase {
+  readonly sends: boolean;
+  readonly setSends: (sends: boolean) => void;
+  readonly limit: number | null;
+  readonly setLimit: (limit: number | null) => void;
+  /** Why the limit cannot be saved, once a save was tried. */
+  readonly limitError: string | undefined;
+}
+
+/** "WhatsApp otomatis": whether this store sends, and what it may cost a month. */
+export function useMessagesForm(saved: StoreMessages): MessagesFormState {
+  const runtime = useRepairRuntime();
+  const runner = useActionRunner();
+  const [baseline, setBaseline] = useState(saved);
+  const [sends, setSends] = useState(saved.sends);
+  const [limit, setLimit] = useState<number | null>(saved.monthlyLimit);
+  const [attempted, setAttempted] = useState(false);
+  const { note: notice, say: setNotice } = useDoneNote();
+  const dirty = sends !== baseline.sends || limit !== baseline.monthlyLimit;
+  useFollowSaved(saved, (next) => {
+    if (sends === baseline.sends) setSends(next.sends);
+    if (limit === baseline.monthlyLimit) setLimit(next.monthlyLimit);
+    setBaseline(next);
+  });
+  const valid = limit !== null && limit >= MIN_MESSAGE_LIMIT && limit <= MAX_MESSAGE_LIMIT;
+
+  const save = (onUnchanged?: () => void): void => {
+    if (runner.busy) return;
+    if (!dirty) {
+      onUnchanged?.();
+      return;
+    }
+    if (!valid) {
+      setAttempted(true);
+      return;
+    }
+    const sent = { sends, monthlyLimit: limit };
+    void runner
+      .run(() => runtime.run('setStoreMessages', sent))
+      .then((result) => {
+        if (result === undefined) return;
+        setBaseline(sent);
+        setAttempted(false);
+        setNotice(tn('repair.messages.saved'));
+      });
+  };
+
+  return {
+    runner,
+    sends,
+    setSends: (next) => {
+      setNotice(null);
+      setSends(next);
+    },
+    limit,
+    setLimit: (next) => {
+      setNotice(null);
+      setLimit(next);
+    },
+    limitError:
+      attempted && !valid
+        ? tn('repair.messages.badLimit', {
+            min: formatMoney(MIN_MESSAGE_LIMIT),
+            max: formatMoney(MAX_MESSAGE_LIMIT),
+          })
+        : undefined,
+    dirty,
+    notice,
+    clearNotice: () => setNotice(null),
+    discard: () => {
+      setAttempted(false);
+      setSends(baseline.sends);
+      setLimit(baseline.monthlyLimit);
     },
     save,
   };

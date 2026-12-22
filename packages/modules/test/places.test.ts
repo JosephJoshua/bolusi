@@ -54,6 +54,7 @@ describe('places', () => {
     expect(access).toEqual({
       intakeOptions: true,
       cancelFees: false,
+      messages: false,
       uncollected: false,
       printSettings: false,
       skills: false,
@@ -74,6 +75,7 @@ describe('places', () => {
     expect(repairSettingsAccess(everything, placesAt('warehouse'))).toEqual({
       intakeOptions: false,
       cancelFees: false,
+      messages: false,
       uncollected: false,
       printSettings: false,
       skills: false,

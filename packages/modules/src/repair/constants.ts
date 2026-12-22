@@ -30,6 +30,8 @@ export const REPAIR_PHONE_CHECK_ENTITY = 'repair_phone_check' as const;
 export const REPAIR_STORE_REMINDERS_ENTITY = 'repair_store_reminders' as const;
 /** One store's late-servisan limit; the entity id is the store id. */
 export const REPAIR_STORE_LATE_ENTITY = 'repair_store_late' as const;
+/** Whether one store's WhatsApp sends by itself, and its monthly limit; the entity id is the store id. */
+export const REPAIR_STORE_MESSAGES_ENTITY = 'repair_store_messages' as const;
 /** Which repairs each of one store's technicians takes: one entity per store, keyed by the store id. */
 export const REPAIR_STORE_SKILLS_ENTITY = 'repair_store_skills' as const;
 /** A customer coming with a phone at an agreed date and hour (`Janji servis`). */
@@ -59,6 +61,8 @@ export const REPAIR_TABLE = {
   storeLate: 'repair_store_late',
   storeSkills: 'repair_store_skills',
   waiting: 'repair_ticket_waiting',
+  storeMessages: 'repair_store_messages',
+  ticketMessages: 'repair_ticket_messages',
   bookings: 'repair_bookings',
   bookingLinks: 'repair_booking_links',
 } as const;
@@ -151,6 +155,14 @@ export const REPAIR_OP = {
   storeSkillsChanged: 'repair.store_skills_changed',
   /** The customer waits in the store for the phone, or no longer does: such work goes first. */
   customerWaitingSet: 'repair.customer_waiting_set',
+  /** The store's automatic WhatsApp turned on or off, and what it may cost a month. */
+  storeMessagesChanged: 'repair.store_messages_changed',
+  /** The customer agreed to automatic WhatsApp messages about this servisan, or no longer does. */
+  messagesAgreedSet: 'repair.messages_agreed_set',
+  /** The customer was asked about a waiting price: someone opened WhatsApp, or the server sent it. */
+  priceChangeAsked: 'repair.price_change_asked',
+  /** An automatic message did not reach the customer: the counter tells them. Server only. */
+  messageFailed: 'repair.message_failed',
   /** The counter books a customer in for a date and hour. */
   bookingMade: 'repair.booking_made',
   /** Its details or its time changed; a missed one is booked again this way. */
@@ -328,6 +340,43 @@ export function parseUncollectedDays(text: string): number | null {
  */
 export const DEFAULT_LATE_DAYS = 3;
 export const MAX_LATE_DAYS = 60;
+
+/** What a store's automatic WhatsApp may cost a month until it sets one (owner, 2026-12-22). */
+export const DEFAULT_MESSAGE_LIMIT = 500_000;
+export const MIN_MESSAGE_LIMIT = 10_000;
+export const MAX_MESSAGE_LIMIT = 10_000_000;
+
+/** How long after a phone is ready its customer is told automatically, unless staff did. */
+export const AUTO_READY_AFTER_MS = 2 * 3_600_000;
+/** The store hours automatic messages go out in (WIT): from the first until before the second. */
+export const AUTO_MESSAGE_HOURS = { from: 8, until: 20 } as const;
+
+/** Whoever sets the monthly limit is warned once this much of it is used. */
+export const LIMIT_WARNING_PERCENT = 80;
+
+/** The most price changes one record of asking the customer names. */
+export const MAX_ASKED_LINES = 50;
+
+/** What an automatic message was about. */
+export const MESSAGE_ABOUT = ['price', 'pickup'] as const;
+export type MessageAbout = (typeof MESSAGE_ABOUT)[number];
+
+/** Why an automatic message did not reach the customer. */
+export const MESSAGE_FAILURES = [
+  /** The number has no WhatsApp, or cannot take messages. */
+  'unreachable',
+  /** The store's WhatsApp is not linked, or its link was cut. */
+  'notConnected',
+  /** The month's limit is used up. */
+  'limit',
+  /** The WhatsApp account's bill was not paid. */
+  'payment',
+  /** WhatsApp never said whether it arrived. */
+  'noAnswer',
+  /** WhatsApp refused it for another reason. */
+  'refused',
+] as const;
+export type MessageFailure = (typeof MESSAGE_FAILURES)[number];
 
 /** Typed digits as a late limit within the allowed range; null when empty or out of range. */
 export function parseLateDays(text: string): number | null {

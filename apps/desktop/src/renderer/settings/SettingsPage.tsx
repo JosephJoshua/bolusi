@@ -26,6 +26,7 @@ import {
   salesRuntimeOf,
   SkillsSettings,
   SlipSettings,
+  MessagesSettings,
   UncollectedSettings,
   tn,
   useRepairRuntime,
@@ -94,6 +95,7 @@ type SettingsPageKey =
   | 'stores'
   | 'fees'
   | 'uncollected'
+  | 'messages'
   | 'skills'
   | 'slip'
   | 'paymentMethods'
@@ -222,6 +224,9 @@ export function SettingsPage({
             : []),
           ...(repair.uncollected
             ? [{ value: 'uncollected' as const, label: tn('repair.uncollected.title') }]
+            : []),
+          ...(repair.messages
+            ? [{ value: 'messages' as const, label: tn('repair.messages.title') }]
             : []),
           ...(repair.skills
             ? [{ value: 'skills' as const, label: tn('repair.skills.title') }]
@@ -480,6 +485,8 @@ function Page({
       return <CancelFeesSettings onDirtyChange={onDirtyChange} />;
     case 'uncollected':
       return <UncollectedSettings onDirtyChange={onDirtyChange} />;
+    case 'messages':
+      return <MessagesSettings onDirtyChange={onDirtyChange} />;
     case 'skills':
       return <SkillsSettings onDirtyChange={onDirtyChange} />;
     case 'slip':
