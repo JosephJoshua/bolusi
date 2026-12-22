@@ -131,8 +131,10 @@ async function stockedPart(
       tenantId,
       storeId,
       itemId,
-      kind: 'received',
+      // Counted onto the shelf as Bolusi started, at its Modal awal: owed to nobody.
+      kind: 'counted',
       qty: 10,
+      counted: 10,
       at: String(OCT15 - 14 * DAY),
       userId: by,
     })
@@ -1761,6 +1763,56 @@ test('Neraca of the whole business holds a Gudang’s parts at its cost, on the 
   expect((await trialOf(storeA))['acct.opening']).toBeUndefined();
 });
 
+test('a Gudang alone counts what another Gudang owes it for a Kiriman once', async () => {
+  h.clock.set(Date.UTC(2026, 11, 5));
+  const { p, report } = await setup();
+  const by = p.ownerUserId;
+  const [sender, taker] = [uuidv7(OCT15 + 7), uuidv7(OCT15 + 8)] as const;
+  await h.idb.db
+    .insertInto('stores')
+    .values(
+      [sender, taker].map((id, n) => ({
+        id,
+        tenantId: p.tenantId,
+        name: `Gudang ${String(n + 1)}`,
+        kind: 'warehouse_only',
+        createdAt: String(OCT15),
+      })),
+    )
+    .execute();
+  const part = await stockedPart(p.tenantId, sender, by, 'LCD Oppo A5s');
+  const transferId = await kiriman(p.tenantId, by, part, sender, taker, 3, NOV15, {
+    came: 3,
+    at: NOV15 + DAY,
+    price: 100_000,
+  });
+  // What the pieces cost, frozen as they left.
+  const sent = await h.idb.db
+    .selectFrom('inventoryMovements')
+    .select('id')
+    .where('useId', '=', transferId)
+    .where('kind', '=', 'sent')
+    .executeTakeFirstOrThrow();
+  await h.idb.db
+    .insertInto('inventoryCosts')
+    .values({
+      movementId: sent.id,
+      tenantId: p.tenantId,
+      storeId: sender,
+      itemId: part,
+      unitCost: '100000',
+      userId: by,
+      at: String(NOV15),
+    })
+    .execute();
+  const november = { from: '2026-11-01', to: '2026-11-30' } as const;
+  const own = async (storeId: string) =>
+    (await report(by, { report: 'balance', ...november, storeId })).body.tables[2]!.total!
+      .values[0];
+  expect(await own(sender)).toBe(1_000_000);
+  expect(await own(taker)).toBe(0);
+});
+
 test('a Kiriman cancelled after the buy price moved keeps Neraca and Laba rugi together', async () => {
   h.clock.set(Date.UTC(2026, 11, 5));
   const { p, storeA, storeB, report } = await setup();
@@ -1912,8 +1964,8 @@ test('Neraca holds money, what customers owe, kasbon and stock against bills, DP
     ['acct.stock', [1_000_000, 0]],
     ['acct.deposits', [0, 100_000]],
     ['acct.customerDeposits', [0, 75_000]],
-    ['line.revenue', [0, 500_000]],
     ['acct.opening', [0, 1_000_000]],
+    ['line.revenue', [0, 500_000]],
   ]);
   expect(accounts!.total!.values).toStrictEqual([1_675_000, 1_675_000]);
 
@@ -2072,6 +2124,11 @@ test('credits taken a few pieces at a time cost what the return held them at, to
   const { p, storeA, report } = await setup();
   // Ten parts that cost Rp 333.335 in all, all sent back in November.
   const itemId = await stockedPart(p.tenantId, storeA, p.ownerUserId, 'LCD Vivo Y12', 33_334);
+  await h.idb.db
+    .updateTable('inventoryMovements')
+    .set({ kind: 'received', counted: null })
+    .where('itemId', '=', itemId)
+    .execute();
   await h.idb.db
     .updateTable('inventoryCosts')
     .set({ totalCost: '333335' })
@@ -2333,7 +2390,7 @@ test('parts used below zero cost what the next delivery cost, in Laba rugi and i
   expect(equity!.total).toMatchObject({ values: [-206_000], before: [1_000_000] });
 });
 
-test('Neraca owes parts counted in before their bill at what they added, then the bill', async () => {
+test('Neraca owes parts counted in before their bill at what they added, then the bill, and holds what it still awaits', async () => {
   h.clock.set(Date.UTC(2026, 11, 5));
   const { p, storeA, report } = await setup();
   const itemId = await stockedPart(p.tenantId, storeA, p.ownerUserId, 'LCD Oppo A3s');
@@ -2469,6 +2526,67 @@ test('Neraca owes parts counted in before their bill at what they added, then th
     debts: [['debt.suppliers', 450_000]],
     equity: 1_000_000,
   });
+  // The nota was for eight: three are owed for and still to come, which costs the owner nothing.
+  await h.idb.db
+    .updateTable('purchasingBillLines')
+    .set({ qty: 8 })
+    .where('billId', '=', billId)
+    .execute();
+  expect(await standing()).toStrictEqual({
+    stock: 1_450_000,
+    debts: [['debt.suppliers', 720_000]],
+    equity: 1_000_000,
+  });
+  // The neraca saldo opens with the stock counted at the start, and nothing is left over.
+  const sides = async () => {
+    const [trial] = (await report(by, { report: 'accountant', ...november })).body.tables;
+    return Object.fromEntries(trial!.rows.map((row) => [row.term, row.values]));
+  };
+  expect(await sides()).toStrictEqual({
+    'acct.stock': [1_450_000, 0],
+    'acct.awaited': [270_000, 0],
+    'acct.suppliers': [0, 720_000],
+    'acct.opening': [0, 1_000_000],
+  });
+  // A nota for no order has no delivery to stand against: what it costs is said, not hidden.
+  await h.idb.db
+    .updateTable('purchasingBills')
+    .set({ orderId: null })
+    .where('id', '=', billId)
+    .execute();
+  expect(await sides()).toMatchObject({
+    'acct.opening': [0, 1_000_000],
+    'acct.noOrder': [720_000, 0],
+  });
+  await h.idb.db.updateTable('purchasingBills').set({ orderId }).where('id', '=', billId).execute();
+  // The delivery is voided on 4 December: what it was before that day stays as it was.
+  const voidedAt = String(Date.UTC(2026, 11, 4));
+  await h.idb.db
+    .updateTable('purchasingReceipts')
+    .set({ voidedAt, voidedBy: by })
+    .where('id', '=', receiptId)
+    .execute();
+  await h.idb.db
+    .insertInto('inventoryMovements')
+    .values({
+      id: uuidv7(Date.UTC(2026, 11, 4)),
+      tenantId: p.tenantId,
+      storeId: storeA,
+      itemId,
+      kind: 'reversed',
+      qty: -5,
+      at: voidedAt,
+      userId: by,
+      useKind: 'purchase_receipt',
+      useId: receiptId,
+    })
+    .execute();
+  const [assets] = (
+    await report(by, { report: 'balance', from: '2026-12-04', to: '2026-12-05', storeId: storeA })
+  ).body.tables;
+  const awaited = assets!.rows.find((row) => row.term === 'asset.awaited')!;
+  expect(awaited.values).toStrictEqual([720_000]);
+  expect(awaited.before[0]).toBeLessThan(720_000);
 });
 
 test('Pembukuan reads the owners’ equipment, loans and starting balances in every report', async () => {

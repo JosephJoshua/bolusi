@@ -1,16 +1,28 @@
 // Pembukuan › Untuk akuntan: the neraca saldo an accountant asks for, read only, from the same
 // figures as Neraca and Laba rugi. Harta, utang and the owner's money in and out stand at the end
-// of the days; income and costs are those of the days. What is left balances it: the owner's
-// opening money, the profit of earlier days, and the balances entered as Bolusi started.
+// of the days; income and costs are those of the days. The opening line is read from the records
+// too: what the stores held and owed as Bolusi started, and the profit of earlier days. So the two
+// sides meet on their own, and whatever keeps them apart has a line that says so, never hidden in
+// the opening.
 import type { ReportTable, ReportTerm } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
 import { CASH_ACCOUNT, PROFIT_LINES, SYSTEM_ACCOUNT } from '@bolusi/modules/money';
+import { heldIn } from '@bolusi/modules/inventory';
 import { sql } from 'kysely';
 
+import { stockJournalOf } from '../ai/profit.js';
 import { standingsAt } from './balance.js';
 import { ledgerLines } from './ledger.js';
 import { profitStores, summed } from './profit.js';
 import { tableOf, type ReportScope } from './tables.js';
+
+/** The accounts read for the owner's side: none is a drawer, a bank or a line of its own. */
+const OWNER_ACCOUNTS: ReadonlySet<string> = new Set([
+  SYSTEM_ACCOUNT.ownerCapital,
+  SYSTEM_ACCOUNT.ownerDraw,
+  SYSTEM_ACCOUNT.openingBalance,
+  SYSTEM_ACCOUNT.gudangPayable,
+]);
 
 interface Line {
   readonly key: string;
@@ -20,7 +32,7 @@ interface Line {
   readonly balance: number;
 }
 
-/** Each drawer and account's balance, and the owner's money in and out, at `at`. */
+/** Each drawer and account's balance, and `OWNER_ACCOUNTS`', at `at`. */
 async function ledgerBalances(db: TenantDb, ids: readonly string[], at: number) {
   const rows = await db
     .selectFrom(ledgerLines(db))
@@ -33,7 +45,7 @@ async function ledgerBalances(db: TenantDb, ids: readonly string[], at: number) 
       eb.or([
         eb('l.account', '=', CASH_ACCOUNT),
         eb('l.account', 'like', 'account:%'),
-        eb('l.account', 'in', [SYSTEM_ACCOUNT.ownerCapital, SYSTEM_ACCOUNT.ownerDraw]),
+        eb('l.account', 'in', [...OWNER_ACCOUNTS]),
       ]),
     )
     .where('l.at', '<', String(at))
@@ -64,6 +76,29 @@ async function paidToGudangs(db: TenantDb, ids: readonly string[], at: number): 
   return Number(row?.paid ?? 0);
 }
 
+/**
+ * Notas for no order: those of what the stores already owed as Bolusi started, which name no parts,
+ * and those of parts bought without an order, which no delivery ever stands against.
+ */
+async function notasWithoutOrder(db: TenantDb, ids: readonly string[], at: number) {
+  const rows = await db
+    .selectFrom('purchasingBills as b')
+    .leftJoin('purchasingBillLines as l', 'l.billId', 'b.id')
+    .select(['b.charges', sql<string | null>`SUM(l.qty * l.unit_price)`.as('parts')])
+    .where('b.storeId', 'in', [...ids])
+    .where('b.status', '=', 'open')
+    .where('b.orderId', 'is', null)
+    .where('b.billedOn', '<', String(at))
+    .groupBy(['b.id', 'b.charges'])
+    .execute();
+  const total = (of: typeof rows) =>
+    of.reduce((sum, row) => sum + Number(row.charges) + Number(row.parts ?? 0), 0);
+  return {
+    opening: total(rows.filter((row) => row.parts === null)),
+    bought: total(rows.filter((row) => row.parts !== null)),
+  };
+}
+
 /** Neraca saldo: every account with its debit or credit; both columns add up the same. */
 export async function accountantReport(db: TenantDb, scope: ReportScope): Promise<ReportTable[]> {
   const { ids, combined } = await profitStores(scope);
@@ -74,9 +109,7 @@ export async function accountantReport(db: TenantDb, scope: ReportScope): Promis
   const ledger = await ledgerBalances(db, ids, at);
   const lines: Line[] = [];
   for (const row of ledger) {
-    if (row.account === SYSTEM_ACCOUNT.ownerCapital || row.account === SYSTEM_ACCOUNT.ownerDraw) {
-      continue;
-    }
+    if (OWNER_ACCOUNTS.has(row.account)) continue;
     lines.push(
       row.account === CASH_ACCOUNT
         ? { key: row.account, label: '', term: 'acct.cash', balance: row.balance }
@@ -98,6 +131,7 @@ export async function accountantReport(db: TenantDb, scope: ReportScope): Promis
       term: 'acct.supplierCredit',
       balance: asset('asset.suppliers'),
     },
+    { key: 'awaited', label: '', term: 'acct.awaited', balance: asset('asset.awaited') },
     { key: 'equipment', label: '', term: 'acct.equipment', balance: asset('asset.equipment') },
     { key: 'gudangOwed', label: '', term: 'acct.gudangOwed', balance: asset('asset.gudang') },
     { key: 'suppliers', label: '', term: 'acct.suppliers', balance: -debt('debt.suppliers') },
@@ -113,6 +147,15 @@ export async function accountantReport(db: TenantDb, scope: ReportScope): Promis
     { key: 'gudang', label: '', term: 'acct.gudang', balance: -debt('debt.gudang') },
   );
   const owner = (account: string) => ledger.find((row) => row.account === account)?.balance ?? 0;
+  const { entries } = await stockJournalOf(db, ids, { combined });
+  const notas = await notasWithoutOrder(db, ids, at);
+  const paidIn = await paidToGudangs(db, ids, at);
+  const earlier = await summed(db, ids, combined, {
+    ...scope.now,
+    fromMs: 0,
+    beforeMs: scope.now.fromMs,
+  });
+  const earned = [...earlier.lines.values()].reduce((sum, amount) => sum + amount, 0);
   lines.push(
     {
       key: 'capital',
@@ -124,7 +167,30 @@ export async function accountantReport(db: TenantDb, scope: ReportScope): Promis
       key: 'draw',
       label: '',
       term: 'acct.draw',
-      balance: owner(SYSTEM_ACCOUNT.ownerDraw) + (await paidToGudangs(db, ids, at)),
+      balance: owner(SYSTEM_ACCOUNT.ownerDraw) + paidIn,
+    },
+    {
+      key: 'opening',
+      label: '',
+      term: 'acct.opening',
+      balance:
+        owner(SYSTEM_ACCOUNT.openingBalance) +
+        heldIn(entries, 'opening', at) +
+        notas.opening -
+        earned,
+    },
+    { key: 'noOrder', label: '', term: 'acct.noOrder', balance: notas.bought },
+    {
+      // Parts between two stores that owe each other nothing for them: a Gudang's are owed for.
+      key: 'transfers',
+      label: '',
+      term: 'acct.transfers',
+      balance:
+        heldIn(entries, 'between', at) +
+        debt('debt.gudang') -
+        asset('asset.gudang') +
+        owner(SYSTEM_ACCOUNT.gudangPayable) -
+        paidIn,
     },
   );
   // Income is a credit, a cost a debit: a line's profit, the other way round.
@@ -138,7 +204,7 @@ export async function accountantReport(db: TenantDb, scope: ReportScope): Promis
     });
   }
   const unbalanced = lines.reduce((sum, line) => sum + line.balance, 0);
-  lines.push({ key: 'opening', label: '', term: 'acct.opening', balance: -unbalanced });
+  lines.push({ key: 'unexplained', label: '', term: 'acct.unexplained', balance: -unbalanced });
   const shown = lines.filter((line) => line.balance !== 0);
   const side = (pick: (balance: number) => number) =>
     new Map(shown.map((line) => [line.key, pick(line.balance)] as const));

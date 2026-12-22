@@ -20,7 +20,7 @@ import { heldIn } from '@bolusi/modules/inventory';
 import { sql } from 'kysely';
 
 import { gudangBalances, standingBills, supplierCreditAt } from '../ai/catalog.js';
-import { equipmentOf, heldPartsAt, stockJournalOf, unbilledDeliveriesAt } from '../ai/profit.js';
+import { equipmentOf, heldPartsAt, stockJournalOf, openDeliveriesAt } from '../ai/profit.js';
 import { ledgerLines } from './ledger.js';
 import { profitStores } from './profit.js';
 import { tableOf, type Period, type ReportScope } from './tables.js';
@@ -128,7 +128,7 @@ export async function standingsAt(
   const ledgers = await ledgerAt(db, ids, moments);
   const customers = await receivablesAt(db, ids, moments);
   const helds = await heldPartsAt(db, ids, moments, { combined });
-  const unbilled = await unbilledDeliveriesAt(db, ids, moments, { combined });
+  const deliveries = await openDeliveriesAt(db, ids, moments, { combined });
   const { entries } = await stockJournalOf(db, ids, { combined });
   const out: Standing[] = [];
   for (const [index, period] of periods.entries()) {
@@ -160,6 +160,8 @@ export async function standingsAt(
         // Paid to suppliers ahead of their bills or of Titip jual pieces going, and credit notes not
         // used yet: theirs to deliver.
         ['asset.suppliers', await supplierCreditAt(db, ids, at)],
+        // On a nota but not counted in yet: owed for among the bills, so theirs to receive.
+        ['asset.awaited', deliveries[index]!.awaited],
         // Equipment at what it cost, less what it has worn down so far.
         ['asset.equipment', (ledger.get(SYSTEM_ACCOUNT.equipment) ?? 0) - worn],
         // Owed to the stores' Gudang, plus what the stores paid other Gudangs ahead of their goods.
@@ -168,7 +170,7 @@ export async function standingsAt(
       debts: new Map<ReportTerm, number>([
         ['debt.suppliers', bills],
         // Parts counted in whose nota is not recorded yet: bought, so owed, at what they added.
-        ['debt.unbilled', unbilled[index]!],
+        ['debt.unbilled', deliveries[index]!.unbilled],
         ['debt.loans', -(ledger.get(SYSTEM_ACCOUNT.loanPayable) ?? 0)],
         ['debt.deposits', owedBy.ahead],
         ['debt.customerDeposits', owedBy.held],

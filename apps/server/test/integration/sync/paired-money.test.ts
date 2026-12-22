@@ -10,6 +10,7 @@ import { ChainBuilder, makeWorld, type ChainWorld, type OpSpec } from '@bolusi/t
 import { sql, type Kysely } from 'kysely';
 import { afterEach, beforeEach, expect, inject, test } from 'vitest';
 
+import { supplierCreditAt } from '../../../src/ai/catalog.js';
 import { resolveDeps } from '../../../src/deps.js';
 import { serverCryptoPort } from '../../../src/oplog/crypto.js';
 import { processPushBatch, UNIT_REFUSED_REASON } from '../../../src/oplog/pipeline.js';
@@ -265,6 +266,13 @@ test('money a supplier gives back needs its money in Kas and stays within their 
   ]);
   expect(await s.push([refund(0x62, 100_000)[1]!])).toEqual([noMoney('purchasing')]);
   expect(await s.push(refund(0x63, 200_000))).toEqual([accepted, accepted]);
+  // Neraca holds only what the supplier still has, or the same 200.000 would be Harta twice: in the
+  // drawer and with them.
+  const credit = (beforeMs: number) =>
+    forTenantOn(db)(s.world.tenantId, (tdb) => supplierCreditAt(tdb, [s.world.storeId], beforeMs));
+  expect(await credit(NOW)).toBe(50_000);
+  // And at a moment before the money came back, all of it.
+  expect(await credit(stamp)).toBe(250_000);
   // 50.000 is left: the same credit is never taken twice.
   expect(await s.push(refund(0x64, 50_001))).toEqual([
     withIt(above),

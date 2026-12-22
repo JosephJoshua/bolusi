@@ -181,6 +181,8 @@ export const REPORT_TERMS = [
   'asset.returns',
   /** Paid to suppliers ahead of their bills, and their credit notes not used yet. */
   'asset.suppliers',
+  /** On a supplier's nota already, not counted in yet. */
+  'asset.awaited',
   'asset.equipment',
   /** Parts sent to another store that are not counted in there yet: the sender's, at its cost. */
   'asset.transit',
@@ -218,6 +220,12 @@ export const REPORT_TERMS = [
   'acct.capital',
   'acct.draw',
   'acct.opening',
+  /** Parts sent to or from stores that owe each other nothing for them. */
+  'acct.transfers',
+  /** Notas for parts bought without an order, which no delivery stands against. */
+  'acct.noOrder',
+  /** What keeps the two sides apart, when something does. */
+  'acct.unexplained',
   'acct.receivable',
   'acct.advances',
   'acct.stock',
@@ -225,6 +233,7 @@ export const REPORT_TERMS = [
   'acct.returns',
   'acct.transit',
   'acct.supplierCredit',
+  'acct.awaited',
   'acct.equipment',
   'acct.gudangOwed',
   'acct.suppliers',
