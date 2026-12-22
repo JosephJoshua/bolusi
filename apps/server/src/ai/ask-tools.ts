@@ -8,6 +8,7 @@ import {
   AI_FILTERS,
   AI_FOLLOW_UPS_MAX,
   AI_MEASURES,
+  AI_MEMORY_TEXT_MAX,
   AI_MESSAGE_NOTE_MAX,
   AI_ORDER_DRAFT_MAX_LINES,
   MeasureReq,
@@ -15,6 +16,7 @@ import {
   storeDayOf,
   type AiDraft,
   type AiFilter,
+  type AiMemory,
   type AskLook,
   type AskRecordKind,
   type AskSource,
@@ -40,6 +42,7 @@ import {
 import { draftedCost } from './cost-draft.js';
 import { draftedMessage } from './message-draft.js';
 import type { NameBook } from './names.js';
+import type { NoteBook } from './notes.js';
 import { draftedOrder } from './order-draft.js';
 import type { AiTool, AiToolCall } from './providers.js';
 import {
@@ -77,6 +80,8 @@ export interface AskPerson {
   readonly suppliers: readonly { readonly id: string; readonly name: string }[] | null;
   /** Whether they may message this store's servisan customers. */
   readonly messagesCustomers: boolean;
+  /** What is remembered for them, oldest first. */
+  readonly memories: readonly AiMemory[];
 }
 
 /** A permission an answer was read with, in the stores it covered. */
@@ -104,6 +109,7 @@ export interface ToolRun {
   readonly db: TenantDb;
   readonly person: AskPerson;
   readonly names: NameBook;
+  readonly notes: NoteBook;
   readonly now: number;
 }
 
@@ -781,6 +787,42 @@ export const ASK_TOOLS = {
             `The customer's number on servisan ${written.ticketNumber} cannot take WhatsApp; it must be corrected on that servisan first.`,
           );
       }
+    },
+  }),
+
+  remember: tool({
+    description:
+      'Remember one lasting thing the person tells you about themselves or how they want to be answered, for every later conversation. Never for one-off requests or anything you looked up.',
+    args: z.object({
+      text: z
+        .string()
+        .trim()
+        .min(1)
+        .max(AI_MEMORY_TEXT_MAX)
+        .describe(
+          'one short formal Indonesian sentence that makes sense on its own, such as "Toko pusat berarti Sorong Kota."',
+        ),
+      replaces: z
+        .string()
+        .optional()
+        .describe('the id of the remembered thing this changes or contradicts'),
+    }),
+    look: () => null,
+    run({ text, replaces }, { person, notes }) {
+      const refused = notes.remember(text, replaces, person.memories);
+      if (refused !== null) throw new ToolRefusal(refused);
+      return Promise.resolve({ result: 'remembered' });
+    },
+  }),
+
+  forget: tool({
+    description: 'Forget something remembered, when the person asks you to.',
+    args: z.object({ id: z.string().describe('the id of the remembered thing') }),
+    look: () => null,
+    run({ id }, { person, notes }) {
+      const refused = notes.forget(id, person.memories);
+      if (refused !== null) throw new ToolRefusal(refused);
+      return Promise.resolve({ result: 'forgotten' });
     },
   }),
 

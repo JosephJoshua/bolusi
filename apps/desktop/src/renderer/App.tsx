@@ -33,6 +33,7 @@ import type {
   OverviewControls,
   ChartsOutcome,
   ConversationsOutcome,
+  MemoriesOutcome,
   OpenConversationOutcome,
   LatestSummaryOutcome,
   OverviewOutcome,
@@ -620,6 +621,14 @@ function LiveCounter({
             removeConversation: (id) =>
               client
                 .call<'removed' | ChartsFailure>('assistant.removeConversation', userId, id)
+                .catch((): ChartsFailure => 'unavailable'),
+            memories: () =>
+              client
+                .call<MemoriesOutcome>('assistant.memories', userId)
+                .catch((): MemoriesOutcome => ({ kind: 'unavailable' })),
+            forgetMemory: (id) =>
+              client
+                .call<'removed' | ChartsFailure>('assistant.forgetMemory', userId, id)
                 .catch((): ChartsFailure => 'unavailable'),
             rateTurn: (conversationId, turnId, helpful) =>
               client

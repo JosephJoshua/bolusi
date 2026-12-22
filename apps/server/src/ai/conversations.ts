@@ -16,7 +16,9 @@ import { z } from 'zod';
 
 import { ASK_HISTORY_TURNS, AskTrace, type AskTurn } from './ask.js';
 import type { AskRead } from './ask-tools.js';
+import type { MemoryChange } from './notes.js';
 import { recheckFindings } from './look.js';
+import { changeMemories, rememberedIn, type MemoriesChanged } from './memories.js';
 import { measurePermission } from './catalog.js';
 import { uuidv7 } from '../uuidv7.js';
 
@@ -144,6 +146,7 @@ export interface NewTurn {
   readonly trace: AskTrace | null;
   readonly followUps: readonly string[];
   readonly drafts: readonly AiDraft[];
+  readonly memory: readonly MemoryChange[];
   readonly today: string;
   readonly now: number;
 }
@@ -155,7 +158,7 @@ export interface NewTurn {
 export async function keepTurn(
   db: TenantDb,
   turn: NewTurn,
-): Promise<{ conversationId: string; turnId: string }> {
+): Promise<{ conversationId: string; turnId: string } & MemoriesChanged> {
   await db
     .deleteFrom('aiConversations')
     .where('userId', '=', turn.userId)
@@ -200,7 +203,7 @@ export async function keepTurn(
       createdAt: String(turn.now),
     })
     .execute();
-  return { conversationId, turnId };
+  return { conversationId, turnId, ...(await changeMemories(db, { ...turn, turnId })) };
 }
 
 /** The person's own conversations, newest first. */
@@ -256,6 +259,11 @@ export async function readConversation(
     .orderBy('createdAt')
     .execute();
   const isHidden = hiddenCheck(db, userId, readable);
+  const remembered = await rememberedIn(
+    db,
+    userId,
+    rows.map((row) => row.id),
+  );
   const turns: ConversationTurn[] = [];
   for (const row of rows) {
     const sources = StoredSources.catch([]).parse(row.sources);
@@ -277,6 +285,7 @@ export async function readConversation(
       today: row.today,
       followUps: hidden ? [] : StoredFollowUps.catch([]).parse(row.followUps),
       ...(drafts.length === 0 ? {} : { drafts }),
+      ...(!hidden && remembered.has(row.id) ? { remembered: remembered.get(row.id)! } : {}),
       ...(summary === null || hidden ? {} : { summary }),
       helpful: row.helpful,
       askedAt: Number(row.createdAt),
@@ -371,6 +380,7 @@ export async function keepSummary(
     trace: null,
     followUps: [],
     drafts: [],
+    memory: [],
     today: args.today,
     now: args.now,
   });

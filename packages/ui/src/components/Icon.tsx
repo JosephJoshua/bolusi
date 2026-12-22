@@ -218,6 +218,9 @@ export const ICON_GLYPHS = Object.freeze({
   ban: 'cancel',
   /** The evening summary: what the nightly AI look found, written by a model, not counted. */
   aiFinding: 'creation-outline',
+  /** What Tanya AI remembers for the person. */
+  remembered: 'bookmark-outline',
+  forgotten: 'bookmark-off-outline',
   /** Tanya AI: an answer helped, not yet said / said. */
   helpful: 'thumb-up-outline',
   helpfulChosen: 'thumb-up',

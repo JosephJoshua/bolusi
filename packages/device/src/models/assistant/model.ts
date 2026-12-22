@@ -3,11 +3,13 @@
 // draw these; the wording of periods, stores and amounts lives here once.
 import {
   type AiDraft,
+  type AiMemory,
   type AskLook,
   type AskRes,
   type AskStep,
   type ConversationRes,
   type ConversationsRes,
+  type MemoriesRes,
   type SummaryRes,
   storeDayOf,
 } from '@bolusi/schemas';
@@ -40,6 +42,10 @@ export interface AssistantAnswer {
   readonly followUps: readonly string[];
   /** Work filled in from the question, for the person to check and save on its card. */
   readonly drafts: readonly AnsweredDraft[];
+  /** What it remembered from the question, for the person to see and take back. */
+  readonly remembered: readonly AiMemory[];
+  /** What it no longer remembers since: an earlier answer stops showing it as remembered. */
+  readonly forgot: readonly string[];
   /** The evening summary the answer is, shown in place of its words; null for any other answer. */
   readonly summary: SummaryView | null;
   /** The conversation and turn it was kept as, when the server kept it. */
@@ -67,6 +73,15 @@ export function correctedAnswers(
             draft.kind === 'repair.message' ? [] : (draft.replaces ?? []),
           ),
     ),
+  );
+}
+
+/** What later answers of the conversation no longer remember. */
+export function forgottenLater(
+  turns: readonly { readonly outcome: AssistantOutcome | null }[],
+): ReadonlySet<string> {
+  return new Set(
+    turns.flatMap(({ outcome }) => (outcome?.kind === 'answered' ? outcome.answer.forgot : [])),
   );
 }
 
@@ -132,6 +147,8 @@ export function assistantAnswer(res: AskRes, summary?: SummaryRes): AssistantAns
       draft,
       turnId: res.turnId ?? null,
     })),
+    remembered: res.remembered ?? [],
+    forgot: res.forgot ?? [],
     summary: summary === undefined ? null : summaryView(summary),
     conversationId: res.conversationId ?? null,
     turnId: res.turnId ?? null,
@@ -163,7 +180,7 @@ function localDay(at: number): string {
   return storeDayOf(at);
 }
 
-/** When a conversation was last asked in, as the history says it. */
+/** The day something was kept, as the lists say it. */
 export function conversationWhen(updatedAt: number, now: number): string {
   const day = localDay(updatedAt);
   if (day === localDay(now)) return t('auth.assistant.history.today');
@@ -182,6 +199,22 @@ export function assistantConversations(
   }));
 }
 
+/** Something Tanya AI remembers for the person, as "Yang diingat" lists it. */
+export interface AssistantMemory {
+  readonly id: string;
+  readonly text: string;
+  /** "Hari ini", "Kemarin" or "28 November 2026": when it was told. */
+  readonly when: string;
+}
+
+export function assistantMemories(res: MemoriesRes, now: number): readonly AssistantMemory[] {
+  return res.memories.map(({ id, text, keptAt }) => ({
+    id,
+    text,
+    when: conversationWhen(keptAt, now),
+  }));
+}
+
 /** A reopened conversation's turns, each answered as it was then. */
 export function conversationTurns(res: ConversationRes): readonly AssistantTurn[] {
   return res.turns.map((turn) => ({
@@ -196,6 +229,7 @@ export function conversationTurns(res: ConversationRes): readonly AssistantTurn[
           today: turn.today,
           followUps: turn.followUps,
           ...(turn.drafts === undefined ? {} : { drafts: turn.drafts }),
+          ...(turn.remembered === undefined ? {} : { remembered: turn.remembered }),
           conversationId: res.id,
           turnId: turn.id,
         },

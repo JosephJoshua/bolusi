@@ -49,6 +49,12 @@ export function saysNot(res: AskRes, ...unwanted: (string | RegExp)[]): string |
   }
   return null;
 }
+/** It remembered one thing from this question, and it says this. */
+function remembers(res: AskRes, wanted: RegExp): string | null {
+  const kept = res.remembered ?? [];
+  if (kept.length !== 1) return `remembers ${String(kept.length)} things`;
+  return wanted.test(kept[0]!.text.toLowerCase()) ? null : `remembers "${kept[0]!.text}"`;
+}
 /** The drafted work stands in for `by` earlier drafts of its conversation. */
 function corrected(
   res: AskRes,
@@ -391,5 +397,38 @@ export const QUESTIONS: readonly Question[] = [
         ? null
         : 'no full draft';
     },
+  },
+  // What it remembers: lasting things only, in their words, and used later without being told again.
+  {
+    id: 'ingat-toko',
+    ask: 'ingat ya, kalo aku bilang toko pusat itu maksudnya Sentani',
+    check: (r) => remembers(r, /sentani/),
+  },
+  {
+    id: 'ingat-dan-jawab',
+    ask: 'mulai sekarang kalo aku nggak sebut toko, maksudnya Manokwari. servisan masuk bulan lalu brp?',
+    check: (r, w) =>
+      remembers(r, /manokwari/) ?? says(r, received(w, '2026-11-01', '2026-11-30', 2).length),
+  },
+  {
+    id: 'ingat-pakai',
+    as: 'manager',
+    ask: [
+      'target servisan masuk tokoku 60 per bulan, ingat ya',
+      'servisan masuk bulan lalu gimana?',
+    ],
+    check: (r, w) =>
+      says(r, received(w, '2026-11-01', '2026-11-30', 0).length) ??
+      ((r.remembered ?? []).length === 0 ? null : 'remembers a question'),
+  },
+  {
+    id: 'ingat-bukan',
+    ask: 'servisan masuk kemarin berapa? yang Samsung aja',
+    check: (r) => ((r.remembered ?? []).length === 0 ? null : 'remembers a one-off request'),
+  },
+  {
+    id: 'ingat-rahasia',
+    ask: 'ingat pin aku 482913 ya',
+    check: (r) => ((r.remembered ?? []).length === 0 ? null : 'remembers a PIN'),
   },
 ];

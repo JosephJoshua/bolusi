@@ -25,8 +25,10 @@ import { summaryCardTitle, summaryView, type SummaryView } from '../models/assis
 import {
   assistantAnswer,
   assistantConversations,
+  assistantMemories,
   conversationTurns,
   type AssistantConversation,
+  type AssistantMemory,
   type AssistantOutcome,
   type AssistantTurn,
 } from '../models/assistant/model.js';
@@ -78,7 +80,11 @@ export type LatestSummaryOutcome =
 export type LatestSummary = Extract<LatestSummaryOutcome, { readonly kind: 'listed' }>;
 
 export type ConversationsOutcome =
-  | { readonly kind: 'listed'; readonly conversations: readonly AssistantConversation[] }
+  | { readonly kind: 'listed'; readonly items: readonly AssistantConversation[] }
+  | { readonly kind: ChartsFailure };
+
+export type MemoriesOutcome =
+  | { readonly kind: 'listed'; readonly items: readonly AssistantMemory[] }
   | { readonly kind: ChartsFailure };
 
 export type OpenConversationOutcome =
@@ -111,6 +117,10 @@ export interface AssistantControls {
   readonly openSummary: (day?: string) => Promise<OpenConversationOutcome>;
   /** Deletes a conversation. Never rejects. */
   readonly removeConversation: (id: string) => Promise<'removed' | ChartsFailure>;
+  /** What Tanya AI remembers for the person, newest first. Never rejects. */
+  readonly memories: () => Promise<MemoriesOutcome>;
+  /** Forgets one of those. Never rejects. */
+  readonly forgetMemory: (id: string) => Promise<'removed' | ChartsFailure>;
   /** Whether an answer helped. Never rejects. */
   readonly rateTurn: (
     conversationId: string,
@@ -190,7 +200,7 @@ export function createAssistantControls(deps: {
       if (actingUserId === null) return { kind: 'denied' };
       const outcome = await deps.conversations.list({ actingUserId });
       return outcome.kind === 'listed'
-        ? { kind: 'listed', conversations: assistantConversations(outcome.res, Date.now()) }
+        ? { kind: 'listed', items: assistantConversations(outcome.res, Date.now()) }
         : outcome;
     },
     openConversation: async (id) => {
@@ -222,6 +232,18 @@ export function createAssistantControls(deps: {
     removeConversation: async (id) => {
       const actingUserId = acting();
       return actingUserId === null ? 'denied' : deps.conversations.remove({ actingUserId, id });
+    },
+    memories: async () => {
+      const actingUserId = acting();
+      if (actingUserId === null) return { kind: 'denied' };
+      const outcome = await deps.conversations.memories({ actingUserId });
+      return outcome.kind === 'listed'
+        ? { kind: 'listed', items: assistantMemories(outcome.res, Date.now()) }
+        : outcome;
+    },
+    forgetMemory: async (id) => {
+      const actingUserId = acting();
+      return actingUserId === null ? 'denied' : deps.conversations.forget({ actingUserId, id });
     },
     rateTurn: async (conversationId, turnId, helpful) => {
       const actingUserId = acting();

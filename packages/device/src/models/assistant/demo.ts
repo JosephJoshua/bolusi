@@ -3,6 +3,7 @@
 import {
   AI_CHARTS_MAX,
   type AskRes,
+  type MemoriesRes,
   type ChartSpec,
   type MeasureRes,
   type SummaryRes,
@@ -21,6 +22,7 @@ import { reportModel } from '../reports/model.js';
 import {
   assistantAnswer,
   assistantConversations,
+  assistantMemories,
   conversationTurns,
   type AssistantOutcome,
 } from './model.js';
@@ -732,11 +734,36 @@ export function createDemoAssistantControls({
       today: DEMO_TODAY,
       followUps: turn.res.followUps ?? [],
       ...(turn.res.drafts === undefined ? {} : { drafts: turn.res.drafts }),
+      ...(turn.res.remembered === undefined
+        ? {}
+        : {
+            remembered: turn.res.remembered.filter((one) =>
+              memories.some((kept) => kept.id === one.id),
+            ),
+          }),
       ...(turn.summary === undefined ? {} : { summary: turn.summary }),
       helpful: null,
       askedAt: one.updatedAt,
     })),
   });
+  // What it remembers, newest first: one from earlier, and what "ingat …" adds.
+  let memories: MemoriesRes['memories'] = [
+    {
+      id: '01920000-0000-7000-8000-0000000f0001',
+      text: 'Jika toko tidak disebut, yang dimaksud adalah Toko Sorong Kota.',
+      keptAt: now - 2 * 86_400_000,
+    },
+  ];
+  const demoRemember = (question: string): AskRes | null => {
+    const said = /^\s*ingat,?\s+(.+)$/i.exec(question)?.[1];
+    if (said === undefined) return null;
+    const memory = {
+      id: `01920000-0000-7000-8000-0000000f${String(memories.length + 2).padStart(4, '0')}`,
+      text: `${said.charAt(0).toUpperCase()}${said.slice(1).replace(/\.$/, '')}.`,
+    };
+    memories = [{ ...memory, keptAt: Date.now() }, ...memories];
+    return { answer: 'Baik, saya ingat untuk seterusnya.', sources: [], remembered: [memory] };
+  };
   /** "Jadi 400 ribu": the conversation's last cost again with the new amount, in place of it. */
   const demoCorrection = (question: string, conversationId: string | undefined) => {
     const said = /^\s*jadi (\d+) ribu/i.exec(question);
@@ -763,7 +790,8 @@ export function createDemoAssistantControls({
       // As the server does: choosing, counting, then the answer written a few words at a time.
       const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
       const stopped = () => follow.signal?.aborted === true;
-      const res = demoCorrection(question, conversationId) ?? demoAnswer(question);
+      const res =
+        demoCorrection(question, conversationId) ?? demoRemember(question) ?? demoAnswer(question);
       follow.onStep?.({ kind: 'thinking' });
       await wait(500);
       if (res.sources.length > 0) {
@@ -817,7 +845,7 @@ export function createDemoAssistantControls({
       await new Promise((resolve) => setTimeout(resolve, 300));
       return {
         kind: 'listed',
-        conversations: assistantConversations(
+        items: assistantConversations(
           {
             conversations: conversations.map((one) => ({
               id: one.id,
@@ -861,6 +889,14 @@ export function createDemoAssistantControls({
     removeConversation: async (id) => {
       const at = conversations.findIndex((one) => one.id === id);
       if (at >= 0) conversations.splice(at, 1);
+      return 'removed';
+    },
+    memories: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      return { kind: 'listed', items: assistantMemories({ memories }, Date.now()) };
+    },
+    forgetMemory: async (id) => {
+      memories = memories.filter((one) => one.id !== id);
       return 'removed';
     },
     rateTurn: async () => 'rated',

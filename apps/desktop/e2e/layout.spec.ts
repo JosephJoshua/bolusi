@@ -1652,6 +1652,39 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('desktop.beranda.ask').click();
     await expect(page.getByTestId('desktop.assistant.turn')).toHaveCount(2);
     await expect(lastTurn().getByTestId('desktop.assistant.answer')).toContainText('naik 12%');
+    // What it is told to remember shows under the answer and in its list, and is forgotten there.
+    await page.getByTestId('desktop.assistant.new').click();
+    await listAsk
+      .locator('textarea')
+      .or(listAsk)
+      .first()
+      .fill('Ingat, toko pusat berarti Toko Sorong Kota');
+    await page.getByTestId('desktop.assistant.composer.send').click();
+    await expect(lastTurn().getByTestId('desktop.assistant.remembered')).toContainText(
+      'Toko pusat berarti Toko Sorong Kota.',
+    );
+    await check(`assistant-remembered-${size}`);
+    await page.getByTestId('desktop.assistant.memoriesOpen').click();
+    await expect(page.getByTestId('desktop.assistant.memory')).toHaveCount(2);
+    await check(`assistant-memories-${size}`);
+    await page.getByTestId('desktop.assistant.forget').first().click();
+    await expect(page.getByTestId('desktop.assistant.confirmForget')).toBeVisible();
+    await check(`assistant-memory-forget-${size}`);
+    await page
+      .getByTestId('desktop.assistant.confirmForget')
+      .getByRole('button', { name: 'Lupakan' })
+      .click();
+    await expect(page.getByTestId('desktop.assistant.memory')).toHaveCount(1);
+    await page.getByTestId('desktop.assistant.forget').click();
+    await page
+      .getByTestId('desktop.assistant.confirmForget')
+      .getByRole('button', { name: 'Lupakan' })
+      .click();
+    await expect(page.getByTestId('desktop.assistant.memoriesEmpty')).toBeVisible();
+    await check(`assistant-memories-empty-${size}`);
+    await page.getByTestId('desktop.assistant.conversation').first().click();
+    await expect(lastTurn()).toContainText('Baik, saya ingat');
+    await expect(lastTurn().getByTestId('desktop.assistant.remembered')).toHaveCount(0);
     // A question that could be read several ways is asked back, its choices to tap.
     await page.getByTestId('desktop.assistant.new').click();
     await expect(page.getByTestId('desktop.assistant.examples')).toBeVisible();

@@ -192,6 +192,24 @@ export type AskSource = z.infer<typeof AskSource>;
 /** `[[S2]]`: where in the answer a source is shown. */
 export const ASK_SOURCE_MARK = /\[\[(S\d+)\]\]/g;
 
+// ── what it remembers ──────────────────────────────────────────────────────────────────────────
+
+/** The longest thing remembered: one short sentence. */
+export const AI_MEMORY_TEXT_MAX = 200;
+/** The most remembered for one person: all of it is read with every question. */
+export const AI_MEMORIES_MAX = 50;
+
+/** Something Tanya AI remembers for the person, in their words. */
+export const AiMemory = z.object({ id: z.string().uuid(), text: z.string() });
+export type AiMemory = z.infer<typeof AiMemory>;
+
+/** GET /v1/ai/memories: everything it remembers for the person, newest first. */
+export const MemoriesRes = z.object({
+  /** `keptAt` in epoch ms. */
+  memories: z.array(AiMemory.extend({ keptAt: z.number().int() })),
+});
+export type MemoriesRes = z.infer<typeof MemoriesRes>;
+
 export const AskRes = z.object({
   /**
    * The answer in Indonesian, or a question back when the question could be read two ways. Light
@@ -211,6 +229,10 @@ export const AskRes = z.object({
   followUps: z.array(z.string()).max(AI_FOLLOW_UPS_MAX).optional(),
   /** Work drafted from the question, to open filled on its usual screen; never saved here. */
   drafts: z.array(AiDraft).max(1).optional(),
+  /** What it remembered from this question, for the person to see and take back. */
+  remembered: z.array(AiMemory).optional(),
+  /** What it no longer remembers since this question: forgotten, or remembered anew. */
+  forgot: z.array(z.string().uuid()).optional(),
 });
 export type AskRes = z.infer<typeof AskRes>;
 
@@ -274,6 +296,8 @@ export const ConversationTurn = z.object({
   followUps: z.array(z.string()).max(AI_FOLLOW_UPS_MAX),
   /** Work drafted from it, to open filled again. */
   drafts: z.array(AiDraft).max(1).optional(),
+  /** What it remembered from it and still does. */
+  remembered: z.array(AiMemory).optional(),
   /** The evening summary this turn shows: the store day's figures beside the usual day. */
   summary: SummaryRes.optional(),
   /** The person's thumbs up (true) or down (false), if given. */

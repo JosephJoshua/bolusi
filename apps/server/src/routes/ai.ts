@@ -31,6 +31,7 @@ import {
   type AskStep,
   type AskRes,
   type ConversationsRes,
+  type MemoriesRes,
   TurnFeedbackReq,
   FindingVerdictReq,
   ReadKtpReq,
@@ -65,6 +66,7 @@ import type { z } from 'zod';
 import { requireDevice } from '../auth/principal.js';
 import { AiBudgetError, limitKey, loadLimits, monthOf, monthSpend } from '../ai/budget.js';
 import { answerQuestion } from '../ai/ask.js';
+import { forgetMemory, memoriesOf } from '../ai/memories.js';
 import { runTool, type AskPerson, type ToolOutcome } from '../ai/ask-tools.js';
 import { costCategories, runMeasure } from '../ai/catalog.js';
 import { activeSuppliers } from '../ai/order-draft.js';
@@ -189,6 +191,7 @@ export function createAiRouter(deps: ServerDeps) {
       costCategories: (await holds(MONEY_PERMISSION.moveCash)) ? await costCategories(db) : null,
       suppliers: (await holds(PURCHASING_PERMISSION.buy)) ? await activeSuppliers(db) : null,
       messagesCustomers: await holds(REPAIR_PERMISSION.intake),
+      memories: await memoriesOf(db, scope.userId),
     };
   }
 
@@ -966,13 +969,15 @@ export function createAiRouter(deps: ServerDeps) {
                     ...(follow.signal === undefined ? {} : { signal: follow.signal }),
                   }),
                 // Every round is read as the person stands then, not as they stood when they asked.
-                runTools: (calls, names) =>
+                runTools: (calls, names, notes) =>
                   withTenant(c, async (db) => {
                     const scope = await askingScope(c, db);
                     const now = await askPerson(db, scope, tenantId, storeId);
                     const out: ToolOutcome[] = [];
                     for (const one of calls) {
-                      out.push(await runTool(one, { db, person: now, names, now: deps.now() }));
+                      out.push(
+                        await runTool(one, { db, person: now, names, notes, now: deps.now() }),
+                      );
                     }
                     return out;
                   }),
@@ -981,6 +986,8 @@ export function createAiRouter(deps: ServerDeps) {
                 now: deps.now,
               },
             );
+            // Stopped as the last tool ran: nothing is kept of it.
+            if (follow.signal?.aborted === true) throw new AiAbortedError();
             const today = storeDayOf(deps.now());
             const kept = await withTenant(c, (db) =>
               keepTurn(db, {
@@ -1002,6 +1009,8 @@ export function createAiRouter(deps: ServerDeps) {
               turnId: kept.turnId,
               followUps: [...answered.followUps],
               ...(answered.drafts.length === 0 ? {} : { drafts: [...answered.drafts] }),
+              ...(kept.remembered.length === 0 ? {} : { remembered: [...kept.remembered] }),
+              ...(kept.forgot.length === 0 ? {} : { forgot: [...kept.forgot] }),
             } satisfies AskRes;
           };
 
@@ -1081,6 +1090,28 @@ export function createAiRouter(deps: ServerDeps) {
             const scope = await askingScope(c, db);
             const id = c.req.param('id');
             if (!UUID.test(id) || !(await deleteConversation(db, scope.userId, id))) {
+              throw new ApiError('NOT_FOUND');
+            }
+            return c.body(null, 204);
+          }),
+        ),
+      )
+      // What Tanya AI remembers for the person (ai/memories.ts), newest first.
+      .get('/memories', (c) =>
+        withIdentityErrors(c, () =>
+          withTenant(c, async (db) => {
+            const scope = await askingScope(c, db);
+            const memories = await memoriesOf(db, scope.userId);
+            return c.json({ memories: memories.reverse() } satisfies MemoriesRes);
+          }),
+        ),
+      )
+      .delete('/memories/:id', (c) =>
+        withIdentityErrors(c, () =>
+          withTenant(c, async (db) => {
+            const scope = await askingScope(c, db);
+            const id = c.req.param('id');
+            if (!UUID.test(id) || !(await forgetMemory(db, scope.userId, id))) {
               throw new ApiError('NOT_FOUND');
             }
             return c.body(null, 204);
