@@ -538,7 +538,8 @@ export function AssistantScreen({
             <Remembered
               memory={one}
               memories={memories}
-              main={main}
+              // Once something waits to be sent, sending it is.
+              main={main && !chat.canAsk}
               gone={later.has(one.id)}
               onForget={() => setForgetting(one)}
             />
