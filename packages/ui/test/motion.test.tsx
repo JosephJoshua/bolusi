@@ -210,7 +210,9 @@ describe('stamped title', () => {
   test('every other title is the plain one', () => {
     const r = render(shell(false));
     expect(r.styleOf('ui.appShell.title')['transform']).toBeUndefined();
-    expect(r.styleOf('ui.appShell.title')['flex']).toBe(1);
+    // It hugs its words, so a lesson rings the number and not the whole bar.
+    expect(r.styleOf('ui.appShell.title')['flex']).toBe(0);
+    expect(r.styleOf('ui.appShell.title')['maxWidth']).toBe('100%');
   });
 });
 
