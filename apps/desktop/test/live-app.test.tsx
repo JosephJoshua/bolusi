@@ -30,7 +30,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CoreView } from '../src/renderer/use-core.js';
 
 import { ALL, FakeCore, OWNER, ready, session, signedIn, TECH } from './fake-core.js';
-import { onBoard, openPlace } from './desk.js';
+import { navButton, onBoard, openPlace } from './desk.js';
 
 let core: FakeCore;
 
@@ -73,6 +73,25 @@ describe('the PC over the offline core', () => {
     expect(screen.getByTestId('boot.failed').textContent).toContain('belum dapat dibuka');
     // The reason is for support, not for the counter.
     expect(screen.getByTestId('boot.failed').textContent).not.toContain('SQLITE');
+  });
+
+  it('opens where the person starts once their rights are read, not on the page of someone with none', async () => {
+    core = new FakeCore(
+      ready({
+        session: session({ ...signedIn(OWNER, []), rightsRead: false, canSeeOverview: true }),
+      }),
+    );
+    renderApp();
+    expect(screen.getByTestId('boot')).toBeTruthy();
+    core.set({ session: session({ ...signedIn(OWNER, ALL), canSeeOverview: true }) });
+    expect(await screen.findByTestId('repair.desk.attention')).toBeTruthy();
+
+    // The core reading them again (its photo client starting) leaves the screen where it is.
+    core.set({
+      session: session({ ...signedIn(OWNER, []), rightsRead: false, canSeeOverview: true }),
+    });
+    expect(screen.queryByTestId('boot')).toBeNull();
+    expect(screen.getByTestId('desktop.shell')).toBeTruthy();
   });
 
   it('registers an unregistered PC, keeping the owner sign-in in the core', async () => {
@@ -553,10 +572,9 @@ describe('the PC over the offline core', () => {
       expect(JSON.stringify(core.state.session?.deviceDrafts?.['sales'])).toContain('held-'),
     );
 
-    // Its name ends with the bookings still to come today, when there are any.
-    fireEvent.click(screen.getByRole('button', { name: /^Servisan(,|$)/ }));
+    fireEvent.click(navButton('Servisan'));
     await onBoard();
-    fireEvent.click(screen.getByRole('button', { name: 'Jual' }));
+    fireEvent.click(navButton('Jual'));
     // The held cart is still there: the button counts the same carts as before leaving.
     expect((await screen.findByTestId('sales.desk.sell.heldOpen')).getAttribute('aria-label')).toBe(
       carts,

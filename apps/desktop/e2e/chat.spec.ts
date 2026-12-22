@@ -71,6 +71,11 @@ for (const [width, height] of [
     await expect(page.getByTestId('nav.chat.count')).toHaveText('3');
     await page.getByTestId('nav.chat').click();
     await expect(page.getByTestId('desktop.chat.none')).toBeVisible();
+    // A change the server turned down is said until the person has read it.
+    await expect(page.getByTestId('desktop.chat.notDone')).toContainText('tidak disimpan');
+    await check(page, `not-done-${size}`);
+    await page.getByTestId('desktop.chat.notDoneSeen').click();
+    await expect(page.getByTestId('desktop.chat.notDone')).toHaveCount(0);
     await check(page, `list-${size}`);
 
     // The store's chat: reading it clears its count.
