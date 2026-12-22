@@ -1273,6 +1273,14 @@ export function demoRoleOf(userId: string): DemoRepairRole | undefined {
   );
 }
 
+/** What a colleague may do: their demo role's, a technician's for the rest of the repair staff. */
+function demoMay(userId: string, permission: string): boolean {
+  const role = demoRoleOf(userId) ?? (TECHNICIANS.includes(userId) ? 'technician' : undefined);
+  if (role === undefined) return false;
+  const permissions: readonly string[] = DEMO_REPAIR_ROLES[role].permissions;
+  return permissions.includes(permission);
+}
+
 /** Everyone has answered the offer of Latihan, and two of Karyawan have done some lessons. */
 function demoPractised(now: number): readonly PracticeMarkRow[] {
   const mark = (role: DemoRepairRole, what: string): PracticeMarkRow => ({
@@ -1286,7 +1294,7 @@ function demoPractised(now: number): readonly PracticeMarkRow[] {
     ),
     mark('technician', 'take'),
     mark('manager', 'decide'),
-    mark('manager', 'arrive'),
+    mark('manager', 'handover'),
     mark('manager', 'receive'),
   ];
 }
@@ -3221,8 +3229,7 @@ export function demoRepairRuntime(
     hasPermission: (id: string) => permitted.has(id),
     limitOf: (id: string) => demoLimitOf(actor, permitted, id),
     newId: () => `t-new-${String(counter)}-${String(Math.random()).slice(2, 8)}`,
-    colleagueHasPermission: (userId: string, id: string) =>
-      id === P.work ? TECHNICIANS.includes(userId) : false,
+    colleagueHasPermission: (userId: string, id: string) => demoMay(userId, id),
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
