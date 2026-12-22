@@ -768,10 +768,10 @@
   "assistant": {
     "title": "Tanya AI",
     "field": "Pertanyaan",
-    "placeholder": "Tulis pertanyaan Anda",
+    "placeholder": "Tulis pertanyaan",
     "photo": {
       "reading": "Menyiapkan foto",
-      "placeholder": "Tanyakan foto ini",
+      "most": "Paling banyak {count} foto.",
       "question": "Tolong jelaskan foto ini."
     },
     "send": "Kirim pertanyaan",

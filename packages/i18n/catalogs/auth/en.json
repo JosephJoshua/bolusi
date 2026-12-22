@@ -771,7 +771,7 @@
     "placeholder": "Type your question",
     "photo": {
       "reading": "Preparing the photo",
-      "placeholder": "Ask about this photo",
+      "most": "At most {count} photos.",
       "question": "Please explain this photo."
     },
     "send": "Send question",

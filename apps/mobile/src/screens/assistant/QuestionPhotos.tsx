@@ -11,7 +11,6 @@ import {
 } from '@bolusi/modules/screen-kit';
 import { ThumbnailView } from '@bolusi/modules/repair/screens';
 import {
-  ActionChip,
   Icon,
   type IconName,
   ListRow,
@@ -22,14 +21,24 @@ import {
   radius,
   size,
   space,
+  touch,
   type,
 } from '@bolusi/ui';
+import { ASK_PHOTOS_MAX } from '@bolusi/schemas';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 const STAGED = 72;
 /** Wide enough to make out a nota beside the question, narrow enough for any phone. */
-const ONE = 200;
+const ONE = 136;
 const SEVERAL = 96;
+/** The mark that takes one out: small on the photo, with room around it for a finger. */
+const CROSS = 24;
+const CROSS_ICON = 16;
+/** The rest of a full target reaches outward, so a tap on the photo's middle opens it. */
+const REMOVE = 40;
+
+const openLabel = (index: number, total: number): string =>
+  `${t('auth.chat.photo.open')}, ${t('auth.chat.photo.position', { index: index + 1, total })}`;
 
 function Photo({
   photo,
@@ -40,14 +49,18 @@ function Photo({
   readonly full?: boolean;
   readonly testID: string;
 }): React.JSX.Element {
-  return <ThumbnailView state={useQuestionPhoto(photo)} full={full} testID={testID} />;
+  return (
+    <ThumbnailView state={useQuestionPhoto(photo)} full={full} fromTop={!full} testID={testID} />
+  );
 }
 
-/** The photos going with the next question, each with a way to leave it out. */
+/** The photos going with the next question: each opens whole, or is left out. */
 export function StagedPhotos({
   photos,
+  onOpen,
 }: {
   readonly photos: ChatPhotos;
+  readonly onOpen: (index: number) => void;
 }): React.JSX.Element | null {
   return (
     <>
@@ -61,16 +74,26 @@ export function StagedPhotos({
         >
           {photos.staged.map((photo, index) => (
             <View key={photo.key} style={styles.stagedTile}>
-              <Photo photo={photo} testID={`assistant-staged-${String(index)}`} />
-              <View style={styles.stagedRemove}>
-                <ActionChip
-                  icon="close"
-                  label={t('auth.chat.photo.remove')}
-                  labelShown={false}
-                  onPress={() => photos.remove(photo.key)}
-                  testID={`assistant-staged-remove-${String(index)}`}
-                />
-              </View>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={openLabel(index, photos.staged.length)}
+                onPress={() => onOpen(index)}
+                testID={`assistant-staged-open-${String(index)}`}
+              >
+                <Photo photo={photo} testID={`assistant-staged-${String(index)}`} />
+              </Pressable>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={t('auth.chat.photo.remove')}
+                onPress={() => photos.remove(photo.key)}
+                style={styles.stagedRemove}
+                hitSlop={{ top: touch.min - REMOVE, right: touch.min - REMOVE }}
+                testID={`assistant-staged-remove-${String(index)}`}
+              >
+                <View style={styles.stagedCross}>
+                  <Icon name="close" size={CROSS_ICON} color={color.onPrimary} />
+                </View>
+              </Pressable>
             </View>
           ))}
           {photos.reading ? (
@@ -84,6 +107,9 @@ export function StagedPhotos({
           ) : null}
         </ScrollView>
       )}
+      {photos.staged.length === ASK_PHOTOS_MAX ? (
+        <Text style={styles.most}>{t('auth.assistant.photo.most', { count: ASK_PHOTOS_MAX })}</Text>
+      ) : null}
       {photos.failed ? (
         <Text
           style={styles.failed}
@@ -113,10 +139,7 @@ export function AskedPhotos({
         <Pressable
           key={photo.key}
           accessibilityRole="button"
-          accessibilityLabel={`${t('auth.chat.photo.open')}, ${t('auth.chat.photo.position', {
-            index: index + 1,
-            total: photos.length,
-          })}`}
+          accessibilityLabel={openLabel(index, photos.length)}
           onPress={() => onOpen(index)}
           style={({ pressed }) => [{ width }, pressed ? styles.pressed : null]}
           testID={`assistant-asked-photo-${String(index)}`}
@@ -201,9 +224,25 @@ export function PhotoSourceSheet({
 }
 
 const styles = StyleSheet.create({
-  staged: { gap: space.md, paddingTop: space.sm, paddingRight: space.sm },
+  staged: { gap: space.lg, paddingTop: space.sm, paddingRight: space.sm },
   stagedTile: { width: STAGED, height: STAGED },
-  stagedRemove: { position: 'absolute', top: -space.sm, right: -space.sm },
+  stagedRemove: {
+    position: 'absolute',
+    top: -space.sm,
+    right: -space.md,
+    width: REMOVE,
+    height: REMOVE,
+    alignItems: 'flex-end',
+  },
+  stagedCross: {
+    width: CROSS,
+    height: CROSS,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.full,
+    backgroundColor: color.text,
+  },
+  most: { ...type.bodySm, color: color.textMuted },
   reading: {
     alignItems: 'center',
     justifyContent: 'center',

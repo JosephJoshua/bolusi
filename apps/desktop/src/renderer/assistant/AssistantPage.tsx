@@ -1181,11 +1181,7 @@ function Conversation({
                 voice.dismiss();
               }}
               placeholder={t(
-                chat.photos.staged.length > 0
-                  ? 'auth.assistant.photo.placeholder'
-                  : choices.length > 0
-                    ? 'auth.assistant.choice.own'
-                    : 'auth.assistant.placeholder',
+                choices.length > 0 ? 'auth.assistant.choice.own' : 'auth.assistant.placeholder',
               )}
               label={t('auth.assistant.field')}
               leading={

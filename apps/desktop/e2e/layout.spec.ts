@@ -1788,6 +1788,13 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await pasteNota();
     await expect(staged).toHaveCount(2);
     await check(`assistant-photo-staged-${size}`);
+    await pasteNota();
+    await expect(staged).toHaveCount(3);
+    await check(`assistant-photo-most-${size}`);
+    await page.getByTestId('desktop.assistant.staged.open').nth(1).click();
+    await expect(page.getByRole('dialog')).toContainText('2 dari 3');
+    await page.keyboard.press('Escape');
+    await page.getByTestId('desktop.assistant.staged.remove').last().click();
     await page.getByTestId('desktop.assistant.staged.remove').last().click();
     await expect(staged).toHaveCount(1);
     await page.getByTestId('desktop.assistant.composer.send').click();

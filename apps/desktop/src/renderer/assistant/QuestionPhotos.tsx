@@ -16,6 +16,7 @@ import {
   Spinner,
   type PhotoLabels,
 } from '@bolusi/ui-web';
+import { ASK_PHOTOS_MAX } from '@bolusi/schemas';
 import { clsx } from 'clsx';
 import { Camera, ImagePlus, X, type LucideIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
@@ -30,6 +31,13 @@ const labels = (): PhotoLabels => ({
 const positionOf = (index: number, total: number): string =>
   t('auth.chat.photo.position', { index, total });
 
+const openLabel = (index: number, total: number): string =>
+  `${t('auth.chat.photo.open')}: ${positionOf(index + 1, total)}`;
+
+/** A photo that opens whole. */
+const OPENS =
+  'cursor-zoom-in overflow-hidden rounded-md border border-border bg-surface-alt transition-[filter] hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary';
+
 function Photo({
   photo,
   alt,
@@ -37,7 +45,7 @@ function Photo({
   readonly photo: QuestionPhoto;
   readonly alt: string;
 }): React.JSX.Element {
-  return <PhotoFace state={useQuestionPhoto(photo)} labels={labels()} alt={alt} />;
+  return <PhotoFace state={useQuestionPhoto(photo)} labels={labels()} alt={alt} fromTop />;
 }
 
 const SOURCE: Record<ChatPhotoSource, { icon: LucideIcon; label: () => string }> = {
@@ -92,24 +100,31 @@ export function StagedPhotos({
 }: {
   readonly photos: ChatPhotos;
 }): React.JSX.Element | null {
+  const [viewing, setViewing] = useState<number | null>(null);
   return (
     <>
       {photos.staged.length === 0 && !photos.reading ? null : (
-        <ul className="flex flex-wrap gap-3 pt-2" data-testid={`${TEST_ID}.staged`}>
+        <ul className="flex flex-wrap gap-4 pt-2" data-testid={`${TEST_ID}.staged`}>
           {photos.staged.map((photo, index) => (
             <li key={photo.key} className="relative">
-              <span className="block size-16 overflow-hidden rounded-md border border-border bg-surface-alt">
+              <button
+                type="button"
+                aria-label={openLabel(index, photos.staged.length)}
+                onClick={() => setViewing(index)}
+                className={clsx(OPENS, 'block size-16')}
+                data-testid={`${TEST_ID}.staged.open`}
+              >
                 <Photo photo={photo} alt={positionOf(index + 1, photos.staged.length)} />
-              </span>
-              <span className="absolute -right-2 -top-2 rounded-full bg-surface shadow-sm">
-                <IconButton
-                  icon={X}
-                  label={t('auth.chat.photo.remove')}
-                  size="sm"
-                  onClick={() => photos.remove(photo.key)}
-                  data-testid={`${TEST_ID}.staged.remove`}
-                />
-              </span>
+              </button>
+              <button
+                type="button"
+                aria-label={t('auth.chat.photo.remove')}
+                onClick={() => photos.remove(photo.key)}
+                className="absolute -right-2 -top-2 flex size-6 cursor-pointer items-center justify-center rounded-full bg-text text-surface transition-[filter] hover:brightness-125 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                data-testid={`${TEST_ID}.staged.remove`}
+              >
+                <X size={14} aria-hidden />
+              </button>
             </li>
           ))}
           {photos.reading ? (
@@ -122,6 +137,19 @@ export function StagedPhotos({
             </li>
           ) : null}
         </ul>
+      )}
+      {photos.staged.length === ASK_PHOTOS_MAX ? (
+        <p className="text-small text-text-muted">
+          {t('auth.assistant.photo.most', { count: ASK_PHOTOS_MAX })}
+        </p>
+      ) : null}
+      {viewing === null || photos.staged[viewing] === undefined ? null : (
+        <Viewer
+          photos={photos.staged}
+          index={viewing}
+          onIndexChange={setViewing}
+          onClose={() => setViewing(null)}
+        />
       )}
       {photos.failed ? (
         <p className="text-small text-danger" role="status" data-testid={`${TEST_ID}.photo.failed`}>
@@ -151,12 +179,9 @@ export function AskedPhotos({
           <button
             key={photo.key}
             type="button"
-            aria-label={`${t('auth.chat.photo.open')}: ${position}`}
+            aria-label={openLabel(index, photos.length)}
             onClick={() => setViewing(index)}
-            className={clsx(
-              'aspect-square cursor-zoom-in overflow-hidden rounded-md border border-border bg-surface-alt transition-[filter] hover:brightness-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-              photos.length === 1 ? 'w-56' : 'w-32',
-            )}
+            className={clsx(OPENS, 'size-32')}
             data-testid={`${TEST_ID}.askedPhoto`}
           >
             <Photo photo={photo} alt={position} />

@@ -37,12 +37,15 @@ export function PhotoFace({
   labels,
   alt,
   whole = false,
+  fromTop = false,
 }: {
   readonly state: PhotoState;
   readonly labels: PhotoLabels;
   readonly alt: string;
   /** Shows all of it rather than filling the frame, as a signature needs. */
   readonly whole?: boolean;
+  /** Crops from the top, where paper says whose it is. */
+  readonly fromTop?: boolean;
 }): React.JSX.Element {
   switch (state.kind) {
     case 'loading':
@@ -53,7 +56,11 @@ export function PhotoFace({
           src={state.uri}
           alt={alt}
           draggable={false}
-          className={clsx('size-full', whole ? 'bg-white object-contain' : 'object-cover')}
+          className={clsx(
+            'size-full',
+            whole ? 'bg-white object-contain' : 'object-cover',
+            fromTop && 'object-top',
+          )}
         />
       );
     case 'unavailable':
@@ -255,7 +262,8 @@ export function PhotoViewer({
                     {photo.caption}
                   </RadixDialog.Title>
                   <p className="text-small text-white/70">
-                    {photo.group} · {labels.position(index + 1, photos.length)}
+                    {photo.group}
+                    {photos.length === 1 ? '' : ` · ${labels.position(index + 1, photos.length)}`}
                   </p>
                 </div>
                 {notice === null ? null : (

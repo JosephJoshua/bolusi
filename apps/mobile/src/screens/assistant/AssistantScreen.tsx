@@ -376,7 +376,10 @@ export function AssistantScreen({
                 testID="assistant-voice-problem"
               />
             )}
-            <StagedPhotos photos={photos} />
+            <StagedPhotos
+              photos={photos}
+              onOpen={(index) => setViewing({ photos: photos.staged, index })}
+            />
             {voice.busy ? (
               <VoicePanel voice={voice} />
             ) : (
@@ -387,11 +390,9 @@ export function AssistantScreen({
                   voice.dismiss();
                 }}
                 placeholder={t(
-                  photos.staged.length > 0
-                    ? 'auth.assistant.photo.placeholder'
-                    : !chat.asking && openChoices(chat.turns).length > 0
-                      ? 'auth.assistant.choice.own'
-                      : 'auth.assistant.placeholder',
+                  !chat.asking && openChoices(chat.turns).length > 0
+                    ? 'auth.assistant.choice.own'
+                    : 'auth.assistant.placeholder',
                 )}
                 accessibilityLabel={t('auth.assistant.field')}
                 maxLength={ASSISTANT_QUESTION_MAX}

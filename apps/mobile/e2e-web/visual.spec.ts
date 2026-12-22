@@ -599,6 +599,15 @@ test('Tanya AI: a photo goes with the question and opens whole from it', async (
   await add('file');
   await expect(page.getByTestId('assistant-staged-remove-1')).toBeVisible();
   await check(page, 'screens', 'assistant-photo-staged');
+  // The most a question holds, said; one opens whole before it is sent.
+  await add('file');
+  await expect(page.getByTestId('assistant-staged-remove-2')).toBeVisible();
+  await expect(page.getByTestId('assistant-composer.attach')).toHaveCount(0);
+  await check(page, 'screens', 'assistant-photo-most');
+  await page.getByTestId('assistant-staged-open-1').click();
+  await expect(page.getByTestId('assistant-viewer.position')).toHaveText('2 dari 3');
+  await page.getByTestId('assistant-viewer').getByRole('button', { name: 'Tutup' }).click();
+  await page.getByTestId('assistant-staged-remove-2').click();
   await page.getByTestId('assistant-staged-remove-1').click();
   await expect(page.getByTestId('assistant-staged-remove-1')).toHaveCount(0);
   // The photo alone is a question.
