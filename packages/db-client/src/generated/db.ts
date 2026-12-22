@@ -1685,6 +1685,7 @@ export interface SyncState {
   pullCursor: Generated<number>;
   pushHalted: Generated<number>;
   readSet: string | null;
+  resendRefusedAfter: number | null;
   syncDisabled: Generated<number>;
   syncDisabledReason: string | null;
   tokenRejectedCount: Generated<number>;
