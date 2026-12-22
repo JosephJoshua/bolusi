@@ -627,6 +627,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       tenantAdmin: snapshot.tenantAdmin,
       makesDecisions: snapshot.makesDecisions,
       stores: storesView(),
+      rightsRead: repairRuntime !== null,
       permissions,
       colleaguePermissions,
       limits,

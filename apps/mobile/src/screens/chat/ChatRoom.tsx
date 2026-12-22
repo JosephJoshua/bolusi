@@ -15,6 +15,7 @@ import {
   type ChatLineAction,
 } from '@bolusi/device/models/chat/rules';
 import { chatNaming } from '@bolusi/device/models/chat/mentions';
+import { refusedNotices } from '@bolusi/device/models/chat/refusals';
 import type { ChatState } from '@bolusi/device/models/chat/state';
 import { conversationsOf } from '@bolusi/device/models/chat/view';
 import {
@@ -258,6 +259,11 @@ export function ChatRoom({
       change.conversationId === conversationId,
   ).length;
 
+  const refused = useMemo(
+    () => refusedNotices(state, names, conversationId)[0],
+    [state, names, conversationId],
+  );
+
   const targetOf = (entry: MessageEntry): StaffChatTarget => ({
     messageId: entry.line.id,
     author: entry.line.mine ? t('auth.chat.you') : (names.person(entry.line.authorId) ?? '…'),
@@ -486,7 +492,15 @@ export function ChatRoom({
         </View>
       }
       banner={
-        waiting > 0 && offline ? (
+        refused !== undefined ? (
+          <Banner
+            variant="danger"
+            message={refused.text}
+            actionLabel={t('auth.chat.notDone.seen')}
+            onAction={() => controller.discard(refused.changeId)}
+            testID="chat-not-done"
+          />
+        ) : waiting > 0 && offline ? (
           <Banner
             variant="warning"
             message={t('auth.chat.waitingNote', { count: waiting })}

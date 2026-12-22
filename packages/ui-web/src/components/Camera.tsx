@@ -100,6 +100,8 @@ export function CameraDialog({
     setSaving(true);
     setSaveFailed(false);
     void onUse(shot.blob)
+      // The next photo asked for may open this same dialog: it starts from the live camera.
+      .then(() => setShot(null))
       .catch(() => setSaveFailed(true))
       .finally(() => setSaving(false));
   };
