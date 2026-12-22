@@ -56,26 +56,28 @@ import {
 } from '../../screen-kit/screens/views.js';
 
 import {
+  type AttendanceDay,
+  type PersonDay,
   clockTimes,
+  lateText,
+  leaveKindText,
+  tallyLines,
+} from '../attendance-days.js';
+import {
   dayHeading,
   dayNotes,
   distanceText,
   filterEmpty,
   filterOptions,
-  lateText,
   leaveDaysText,
-  leaveKindText,
   leaveText,
   placeText,
-  tallyLines,
   startLine,
   useAttendance,
   useAttendanceForm,
   useClock,
-  type AttendanceDay,
   type AttendanceFilter,
   type DayCheck,
-  type PersonDay,
 } from '../attendance-view.js';
 import { FAR_METERS, type LeaveKind } from '../attendance.js';
 import type { AttendanceSetting, ClockRow, LeaveRow } from '../attendance-queries.js';

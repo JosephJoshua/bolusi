@@ -16,6 +16,7 @@ import type { VoiceRecorder } from '@bolusi/modules/screen-kit';
 
 import { savedCharts } from './charts.js';
 import { asReported, DEMO_NOVEMBER_PAYMENTS, demoOverview } from './demo-overview.js';
+import { demoRecordAnswer } from './demo-records.js';
 import { overviewModel } from './overview.js';
 import { DEMO_CLOSED_MONTHS, demoRecords, demoReport } from '../reports/demo.js';
 import { reportModel } from '../reports/model.js';
@@ -597,14 +598,13 @@ const DEMO_SUMMARY_ANSWER = [
   'Toko Abepura: 12 servisan masuk, 9 diambil, pembayaran Rp\u00a03.450.000.',
 ].join('\n');
 
-/** The canned answer a question gets; "gaji" it cannot answer, "servisan" alone it asks back. */
 /** The store the demo device is at. */
 const DEMO_DRAFT_STORE = { id: STORE, name: 'Toko Sorong Kota' };
 
+/** The canned answer a question gets; "servisan" alone it asks back. */
 function demoAnswer(question: string): AskRes {
-  if (/gaji/i.test(question)) {
-    return { answer: 'Gaji karyawan belum bisa ditanyakan ke asisten.', sources: [] };
-  }
+  const records = demoRecordAnswer(question);
+  if (records !== null) return records;
   if (/^\s*servisan\s*\??\s*$/i.test(question)) {
     return {
       answer: 'Servisan mana yang Anda maksud?',
@@ -682,7 +682,7 @@ function demoAnswer(question: string): AskRes {
 }
 
 /**
- * Answers every question with one week of two stores; "gaji" is a question it cannot answer.
+ * Answers every question with one week of two stores, but for those `demoAnswer` knows.
  * Beranda starts with `charts` saved (the month's payments, the costs), or none.
  */
 export function createDemoAssistantControls({

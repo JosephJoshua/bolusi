@@ -47,7 +47,7 @@ import {
   purchasingModule,
   salesModule,
 } from '../index.js';
-import { ROLE_BASE_PERMISSIONS } from '../role-abilities.js';
+import { permissionsFor, PRESET_ROLE_ABILITIES, ROLE_BASE_PERMISSIONS } from '../role-abilities.js';
 import { judgedPort } from '../shared/demo-judge.js';
 import { repairModule } from './manifest.js';
 import type { SavedFile } from '../screen-kit/download.js';
@@ -64,6 +64,7 @@ import {
 } from '../inventory/constants.js';
 import {
   CASH_ACCOUNT,
+  DEPOSIT_DOCUMENT_KIND,
   HANDOVER_REFUND_REASON,
   MONEY_APPROVAL_KIND,
   MONEY_PERMISSION,
@@ -215,6 +216,10 @@ const P = REPAIR_PERMISSION;
 const I = INVENTORY_PERMISSION;
 const M = MONEY_PERMISSION;
 
+/** What a preset role may do in a new business, so the made-up staff can do no more or less. */
+const presetPermissions = (role: keyof typeof PRESET_ROLE_ABILITIES): readonly string[] =>
+  permissionsFor(new Set(PRESET_ROLE_ABILITIES[role]));
+
 /** Who the harness can act as: the owner (everything), the counter and a technician. */
 export const DEMO_REPAIR_ROLES = {
   owner: {
@@ -246,80 +251,18 @@ export const DEMO_REPAIR_ROLES = {
     userId: 'u-siti',
     name: 'Siti Rahayu',
     // No cancel or discount: only owners lower what a customer pays (how counter staff kept cash).
-    permissions: [
-      ...ROLE_BASE_PERMISSIONS,
-      P.read,
-      P.intake,
-      P.assign,
-      P.quoteChange,
-      P.handover,
-      I.read,
-      I.useParts,
-      // Counts in what arrives when no Manajer is on shift (preset, owner decision 2026-12-01).
-      I.receive,
-      M.read,
-      M.receive,
-      M.moveCash,
-      M.countCash,
-      PAY_PERMISSION.own,
-      PAY_PERMISSION.clock,
-      SALES_PERMISSION.read,
-      SALES_PERMISSION.sell,
-    ],
+    permissions: presetPermissions('cashier'),
   },
   technician: {
     userId: 'u-budi',
     name: 'Budi Santoso',
-    permissions: [
-      ...ROLE_BASE_PERMISSIONS,
-      P.read,
-      P.work,
-      I.read,
-      I.useParts,
-      PAY_PERMISSION.own,
-      PAY_PERMISSION.clock,
-    ],
+    permissions: presetPermissions('technician'),
   },
   /** A manager: counter and repair work, plus the owners' money decisions up to a limit. */
   manager: {
     userId: 'u-maria',
     name: 'Maria Kogoya',
-    permissions: [
-      ...ROLE_BASE_PERMISSIONS,
-      P.read,
-      P.intake,
-      P.assign,
-      P.quoteChange,
-      P.handover,
-      P.work,
-      P.cancel,
-      P.discount,
-      P.correctDownPayment,
-      P.warrantyException,
-      I.read,
-      I.useParts,
-      I.correctUse,
-      I.count,
-      I.manageOpname,
-      I.approveOpname,
-      M.read,
-      M.receive,
-      M.moveCash,
-      M.countCash,
-      M.recordIncome,
-      M.adjustCash,
-      M.refund,
-      M.voidPayment,
-      M.extendCredit,
-      PAY_PERMISSION.own,
-      PAY_PERMISSION.clock,
-      PAY_PERMISSION.advances,
-      PAY_PERMISSION.attendance,
-      SALES_PERMISSION.read,
-      SALES_PERMISSION.setCustomerCategory,
-      SALES_PERMISSION.sell,
-      SALES_PERMISSION.discount,
-    ],
+    permissions: presetPermissions('manager'),
     /** Per servisan (kasbon: per kasbon), as the store owner set them in "Batas wewenang". */
     limits: {
       [P.discount]: 50_000,
@@ -434,9 +377,9 @@ const DEMO_STORES = [
 
 /** The roles a drawer can be limited to, as the staff list names them. */
 const DEMO_ROLES = [
-  { id: 'role-kasir', name: 'Kasir' },
-  { id: 'role-teknisi', name: 'Teknisi' },
-  { id: 'role-manajer', name: 'Manajer' },
+  { id: 'role-kasir', name: 'Kasir', heldBy: 'u-siti' },
+  { id: 'role-teknisi', name: 'Teknisi', heldBy: 'u-budi' },
+  { id: 'role-manajer', name: 'Manajer', heldBy: 'u-maria' },
 ];
 
 /** The `window` key of the colleague hook `demoRepairRuntime` installs (browser tests only). */
@@ -2702,6 +2645,24 @@ export function demoRepairRuntime(
       accounts: DEMO_ACCOUNTS,
       actor: () => actor.userId,
       nameOf: (userId) => DEMO_NAMES.get(userId) ?? null,
+      holds: (permission) => (actor.permissions as readonly string[]).includes(permission),
+      limitOf: (permission) => demoLimitOf(actor, new Set(actor.permissions), permission),
+      rolesHeld: () => DEMO_ROLES.filter((row) => row.heldBy === actor.userId).map((row) => row.id),
+      priceOf: ({ kind, id }) => {
+        const ticket = tickets.find((t) => t.id === id);
+        if (ticket !== undefined) return amountOwed(ticket);
+        return kind === DEPOSIT_DOCUMENT_KIND || ledger.documentMoney(id) !== null ? 0 : null;
+      },
+      approvedCashOut: ({ entryId, kind, drawer }) =>
+        Math.max(
+          0,
+          ...approvals
+            .approvedInputs(MONEY_APPROVAL_KIND.cashOut, entryId)
+            .filter(
+              (asked) => asked['kind'] === kind && (asked['drawer'] ?? CASH_ACCOUNT) === drawer,
+            )
+            .map((asked) => Number(asked['amount'])),
+        ),
       mayRefund: () => permitted.has(MONEY_PERMISSION.refund),
       seesPay: () => permitted.has(PAY_PERMISSION.read),
       customerOf: (documentId) =>

@@ -25,13 +25,8 @@ import {
   parseStartTime,
   spotText,
 } from '../src/pay/attendance.js';
-import {
-  attendanceDays,
-  dayNotes,
-  lateTallies,
-  parseGrace,
-  spotMapUrl,
-} from '../src/pay/attendance-view.js';
+import { attendanceDays, lateTallies } from '../src/pay/attendance-days.js';
+import { dayNotes, parseGrace, spotMapUrl } from '../src/pay/attendance-view.js';
 import type { AttendanceRead, ClockRow } from '../src/pay/attendance-queries.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 

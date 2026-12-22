@@ -1,0 +1,206 @@
+// What the app's own screens read, read on the server for Tanya AI: a module's query runs here as
+// the person asking, so what they may see and how it is counted is the screen's by construction
+// (docs/ai.md, "What it can look up").
+import { readOnlyDb, type QueryContext, type QueryPage } from '@bolusi/core';
+import type { TenantDb } from '@bolusi/db-server';
+import { getI18nInstance, initI18n } from '@bolusi/i18n';
+import { registerApprovalsCatalog } from '@bolusi/modules/approvals';
+import APPROVALS_EN from '@bolusi/modules/approvals/i18n/en.json' with { type: 'json' };
+import APPROVALS_ID from '@bolusi/modules/approvals/i18n/id.json' with { type: 'json' };
+import { registerInventoryCatalog } from '@bolusi/modules/inventory';
+import INVENTORY_EN from '@bolusi/modules/inventory/i18n/en.json' with { type: 'json' };
+import INVENTORY_ID from '@bolusi/modules/inventory/i18n/id.json' with { type: 'json' };
+import { PAY_PERMISSION, registerPayCatalog } from '@bolusi/modules/pay';
+import PAY_EN from '@bolusi/modules/pay/i18n/en.json' with { type: 'json' };
+import PAY_ID from '@bolusi/modules/pay/i18n/id.json' with { type: 'json' };
+import { registerPurchasingCatalog } from '@bolusi/modules/purchasing';
+import PURCHASING_EN from '@bolusi/modules/purchasing/i18n/en.json' with { type: 'json' };
+import PURCHASING_ID from '@bolusi/modules/purchasing/i18n/id.json' with { type: 'json' };
+import { storeDayOf } from '@bolusi/schemas';
+import type { z } from 'zod';
+
+import { dayStart } from './catalog.js';
+import { ToolRefusal, type AskRead, type ToolRun } from './tool-kit.js';
+
+const DAY_MS = 86_400_000;
+
+/**
+ * The modules word their own records. The server never switches language, so they come out in
+ * Indonesian, as the answers they stand under do.
+ */
+function wordsReady(): void {
+  let words;
+  try {
+    words = getI18nInstance();
+  } catch {
+    words = initI18n();
+  }
+  if (words.exists('pay.leave.kind.cuti')) return;
+  registerApprovalsCatalog({ id: APPROVALS_ID, en: APPROVALS_EN });
+  registerInventoryCatalog({ id: INVENTORY_ID, en: INVENTORY_EN });
+  registerPayCatalog({ id: PAY_ID, en: PAY_EN });
+  registerPurchasingCatalog({ id: PURCHASING_ID, en: PURCHASING_EN });
+}
+
+/** A module's query as its manifest declares it. */
+interface AppQuery<In, Out, Page extends QueryPage<unknown>, DB> {
+  readonly name: string;
+  readonly permission: string;
+  readonly input: z.ZodType<Out, In>;
+  readonly handler: (input: Out, qctx: QueryContext<DB>) => Promise<Page>;
+}
+
+/**
+ * The server's tables as a module's query reads a device's: the same, but for the names of people,
+ * which a device keeps in a directory of its own.
+ */
+function asDevice(db: TenantDb): unknown {
+  return new Proxy(db, {
+    get(target, property) {
+      if (property === 'selectFrom') {
+        return (from: unknown) =>
+          from === 'usersDirectory'
+            ? target.selectFrom(
+                target.selectFrom('users').select(['id', 'name']).as('usersDirectory'),
+              )
+            : target.selectFrom(from as 'users');
+      }
+      const value = Reflect.get(target, property) as unknown;
+      return typeof value === 'function' ? (value.bind(target) as unknown) : value;
+    },
+  });
+}
+
+/** The app's reads for one call of a tool, and every permission they used. */
+export interface AppReads {
+  /** Whether the person holds a permission in a store; the answer then stands on it. */
+  readonly holds: (permission: string, storeId: string) => boolean;
+  /** Reads one of the app's queries in a store, as the person. */
+  readonly read: <In, Out, Page extends QueryPage<unknown>, DB>(
+    query: AppQuery<In, Out, Page, DB>,
+    storeId: string,
+    input: In,
+  ) => Promise<Page>;
+  /** What the answer was read with. */
+  readonly reads: () => AskRead[];
+}
+
+export function appReads({ db, person }: ToolRun): AppReads {
+  wordsReady();
+  const used = new Map<string, Set<string>>();
+  const holds = (permission: string, storeId: string): boolean => {
+    if (!person.holds(permission, storeId)) return false;
+    const stores = used.get(permission) ?? new Set();
+    used.set(permission, stores.add(storeId));
+    return true;
+  };
+  return {
+    holds,
+    async read(query, storeId, input) {
+      if (!holds(query.permission, storeId)) {
+        throw new ToolRefusal('This person is not allowed to read this.');
+      }
+      return query.handler(query.input.parse(input), {
+        db: readOnlyDb(asDevice(db) as Parameters<typeof readOnlyDb>[0]) as never,
+        tenantId: person.tenantId,
+        storeId,
+        userId: person.userId,
+        hasPermission: (permission) => holds(permission, storeId),
+        rolesHeld: () => person.rolesIn(storeId),
+      });
+    },
+    reads: () => [...used].map(([permission, ids]) => ({ permission, storeIds: [...ids] })),
+  };
+}
+
+/** People no longer active, as Gaji and a past month's Absensi still name them. */
+export async function formerStaff(db: TenantDb): Promise<Staff[]> {
+  return db
+    .selectFrom('users')
+    .select(['id', 'name'])
+    .where('status', '=', 'deactivated')
+    .where('isSystem', '=', false)
+    .orderBy('name')
+    .execute();
+}
+
+/** What each person's monthly salary at a store was at a moment; who had none yet is left out. */
+export async function salariesAt(
+  db: TenantDb,
+  storeId: string,
+  moment: number,
+): Promise<ReadonlyMap<string, number>> {
+  const rows = await db
+    .selectFrom('payTerms')
+    .distinctOn('userId')
+    .select(['userId', 'salary'])
+    .where('storeId', '=', storeId)
+    .where('setAt', '<=', String(moment))
+    .orderBy('userId')
+    .orderBy('setAt', 'desc')
+    .orderBy('id', 'desc')
+    .execute();
+  return new Map(rows.map((row) => [row.userId, Number(row.salary)]));
+}
+
+/**
+ * The days each person clocked in or had leave at any store of the business, so nobody at work in
+ * one store is called missing in another. It says only that they were not missing.
+ */
+export async function accountedFor(
+  db: TenantDb,
+  userIds: readonly string[],
+  during: { readonly from: string; readonly to: string },
+): Promise<(userId: string, day: string) => boolean> {
+  if (userIds.length === 0) return () => false;
+  const clocks = await db
+    .selectFrom('payAttendance')
+    .select(['userId', 'at'])
+    .where('userId', 'in', userIds)
+    .where('at', '>=', String(dayStart(during.from)))
+    .where('at', '<', String(dayStart(during.to) + DAY_MS))
+    .execute();
+  const leaves = await db
+    .selectFrom('payLeaves')
+    .select(['userId', 'fromDay', 'toDay'])
+    .where('userId', 'in', userIds)
+    .where('voidedAt', 'is', null)
+    .where('fromDay', '<=', during.to)
+    .where('toDay', '>=', during.from)
+    .execute();
+  const clocked = new Set(clocks.map((row) => `${row.userId}|${storeDayOf(Number(row.at))}`));
+  return (userId, day) =>
+    clocked.has(`${userId}|${day}`) ||
+    leaves.some((row) => row.userId === userId && row.fromDay <= day && row.toDay >= day);
+}
+
+/** Someone paid at a store. */
+export interface Staff {
+  readonly id: string;
+  readonly name: string;
+}
+
+/**
+ * Who is paid at a store, by name, as Gaji and Absensi list them: active people who hold their own
+ * pay there, without its owners.
+ */
+export async function staffOf(db: TenantDb, storeId: string): Promise<Staff[]> {
+  const holding = (permission: string) =>
+    db
+      .selectFrom('userRoles as g')
+      .innerJoin('rolePermissions as p', 'p.roleId', 'g.roleId')
+      .select('g.userId')
+      .where('p.permissionId', '=', permission)
+      .where((eb) => eb.or([eb('g.storeId', 'is', null), eb('g.storeId', '=', storeId)]));
+  return db
+    .selectFrom('users as u')
+    .innerJoin('userStores as s', 's.userId', 'u.id')
+    .select(['u.id', 'u.name'])
+    .where('s.storeId', '=', storeId)
+    .where('u.status', '=', 'active')
+    .where('u.isSystem', '=', false)
+    .where('u.id', 'in', holding(PAY_PERMISSION.own))
+    .where('u.id', 'not in', holding(PAY_PERMISSION.manage))
+    .orderBy('u.name')
+    .execute();
+}
