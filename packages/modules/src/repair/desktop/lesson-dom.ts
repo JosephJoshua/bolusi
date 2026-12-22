@@ -30,10 +30,27 @@ function boxOf(element: Element): LessonRect | null {
   return bottom <= top ? { x, y, width, height } : { x, y: top, width, height: bottom - top };
 }
 
+/** Whether a row that scrolls sideways hides part of it. */
+function cutAcross(element: Element): boolean {
+  const { left, right } = element.getBoundingClientRect();
+  for (let above = element.parentElement; above !== null; above = above.parentElement) {
+    if (!/auto|scroll/.test(getComputedStyle(above).overflowX)) continue;
+    const area = above.getBoundingClientRect();
+    if (left < area.left - 1 || right > area.right + 1) return true;
+  }
+  return false;
+}
+
 function reveal(element: Element): void {
   const { top, bottom } = shownOf(element);
-  if (bottom - top < element.getBoundingClientRect().height - 1) {
-    element.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  const cut = bottom - top < element.getBoundingClientRect().height - 1;
+  const across = cutAcross(element);
+  if (cut || across) {
+    element.scrollIntoView({
+      block: cut ? 'center' : 'nearest',
+      inline: across ? 'center' : 'nearest',
+      behavior: 'smooth',
+    });
   }
 }
 

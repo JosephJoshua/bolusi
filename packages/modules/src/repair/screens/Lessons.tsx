@@ -56,6 +56,11 @@ const ICON: Readonly<Record<LessonId, IconName>> = {
   hire: 'staff',
   limits: 'limits',
   figures: 'report',
+  tell: 'chat',
+  ask: 'money',
+  claim: 'repair',
+  check: 'count',
+  deposit: 'buy',
 };
 
 /** A stop on the way. */
