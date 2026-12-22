@@ -26,6 +26,7 @@ import { recheckFindings } from './look.js';
 import { changeMemories, rememberedIn, type Keeper, type MemoriesChanged } from './memories.js';
 import { measurePermission, wordsIn } from './catalog.js';
 import { stillReadable } from '../chat/lookup.js';
+import { sentTasks, taskAsSent } from './task-draft.js';
 import { whatsAppStillReadable } from '../whatsapp/lookup.js';
 import type { ChatReader } from '../chat/service.js';
 import { uuidv7 } from '../uuidv7.js';
@@ -365,13 +366,24 @@ export async function readConversation(
     db,
     rows.map((row) => row.id),
   );
+  const draftsOf = new Map(
+    rows.map((row) => [row.id, StoredDrafts.catch([]).parse(row.drafts)] as const),
+  );
+  const sent = await sentTasks(
+    db,
+    person.userId,
+    [...draftsOf].flatMap(([turnId, drafts]) =>
+      drafts.some((draft) => draft.kind === 'chat.task') ? [turnId] : [],
+    ),
+  );
   const turns: ConversationTurn[] = [];
   for (const row of rows) {
     const sources = StoredSources.catch([]).parse(row.sources);
-    const drafts = StoredDrafts.catch([])
-      .parse(row.drafts)
+    const drafts = (draftsOf.get(row.id) ?? [])
+      .map((draft) => (draft.kind === 'chat.task' ? taskAsSent(draft, row.id, sent) : draft))
       .map((draft) =>
         draft.kind === 'repair.message' ||
+        draft.kind === 'chat.task' ||
         draft.kind === 'assistant.reminder' ||
         draft.store === undefined ||
         ('of' in draft && draft.of === 'business') ||

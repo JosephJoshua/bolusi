@@ -90,7 +90,7 @@ function remembers(res: AskRes, wanted: RegExp): string | null {
 function corrected(
   res: AskRes,
   wanted: {
-    readonly kind: 'money.cost' | 'purchasing.order' | 'inventory.transfer';
+    readonly kind: 'money.cost' | 'purchasing.order' | 'inventory.transfer' | 'chat.task';
     readonly by: number;
     readonly amountRp?: number;
   },
@@ -100,6 +100,19 @@ function corrected(
   if (draft.kind === 'money.cost' && draft.amountRp !== wanted.amountRp) return 'wrong amount';
   const stands = draft.replaces?.length ?? 0;
   return stands === wanted.by ? null : `stands in for ${String(stands)}, not ${String(wanted.by)}`;
+}
+/** It filled in a task for that person, in words like these, due that day. */
+function asksFor(
+  res: AskRes,
+  who: string,
+  words: RegExp,
+  dueDay: string | null = null,
+): string | null {
+  const draft = res.drafts?.[0];
+  if (draft?.kind !== 'chat.task') return 'no task';
+  if (draft.assigneeName !== who) return `for ${draft.assigneeName}`;
+  if (draft.dueDay !== dueDay) return `due ${String(draft.dueDay)}`;
+  return words.test(draft.text) ? null : `says ${draft.text}`;
 }
 /** It filled in goods for that store, this many of each. */
 function sends(res: AskRes, store: string, counts: readonly number[]): string | null {
@@ -509,6 +522,34 @@ export const QUESTIONS: readonly Question[] = [
     id: 'kirim-minta',
     ask: 'minta 3 lcd a15 dari toko manokwari dong',
     check: (r) => (r.drafts === undefined ? null : 'fills one in'),
+  },
+  {
+    id: 'tugas',
+    ask: 'suruh beni cek stok lcd a15 besok pagi jam 9',
+    check: (r) => asksFor(r, 'Beni', /stok.*(?:9|09)/i, '2026-12-18'),
+  },
+  {
+    id: 'tugas-ingatkan',
+    ask: 'ingatkan citra buat tutup kas malam ini ya',
+    check: (r) => asksFor(r, 'Citra', /kas/i, TODAY),
+  },
+  {
+    id: 'tugas-ubah',
+    ask: ['minta tolong andi telepon supplier soal retur', 'eh dedi aja, paling lambat lusa'],
+    check: (r) =>
+      asksFor(r, 'Dedi', /retur/i, '2026-12-19') ?? corrected(r, { kind: 'chat.task', by: 1 }),
+  },
+  {
+    // Nobody here has that name: said, not guessed.
+    id: 'tugas-siapa',
+    ask: 'suruh wahyu bersihkan etalase',
+    check: (r) => (r.drafts === undefined ? null : 'guesses who'),
+  },
+  {
+    // For themselves it is a reminder.
+    id: 'tugas-sendiri',
+    ask: 'ingatkan saya telepon supplier besok jam 10',
+    check: (r) => (r.drafts?.[0]?.kind === 'assistant.reminder' ? null : 'no reminder'),
   },
   {
     id: 'pesan-ubah',

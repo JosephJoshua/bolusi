@@ -70,6 +70,8 @@ export interface ChatSendMore {
   readonly mentions?: readonly string[] | undefined;
   /** It goes out as an announcement, which each reader confirms. */
   readonly announcement?: boolean | undefined;
+  /** The message's own id, where it is written once whoever sends it again; else a new one. */
+  readonly messageId?: string | undefined;
 }
 
 export interface ChatController {
@@ -274,7 +276,7 @@ export function createChatController(deps: ChatControllerDeps): ChatController {
       act((changeId) => ({ changeId, type: 'members.remove', conversationId, userId }));
     },
     send(conversationId, body, replyTo = null, media = [], card = null, more = {}) {
-      const messageId = deps.newId();
+      const messageId = more.messageId ?? deps.newId();
       if (media.length > 0) deps.holdMedia?.(messageId, media);
       act((changeId) => ({
         changeId,

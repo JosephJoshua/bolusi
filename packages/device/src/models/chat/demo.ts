@@ -30,7 +30,9 @@ import { heldFinds } from './search.js';
 const id = (n: number): string => `018f0000-0000-7000-8000-${String(n).padStart(12, '0')}`;
 
 export const DEMO_CHAT_ME = id(1);
-const ANI = id(2);
+/** Ani, who works at the demo person's own store. */
+export const DEMO_CHAT_ANI = id(2);
+const ANI = DEMO_CHAT_ANI;
 const CITRA = id(3);
 const JOSEPH = id(4);
 const DEWI = id(5);
@@ -547,7 +549,7 @@ export function createDemoChatController(initial: ChatState, now: () => number):
     addMembers: () => undefined,
     removeMember: () => undefined,
     send(conversationId, body, replyTo = null, media = [], card = null, more = {}) {
-      const messageId = next();
+      const messageId = more.messageId ?? next();
       set(
         withChange(state, {
           changeId: next(),

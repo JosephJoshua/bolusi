@@ -13,6 +13,7 @@ import {
   AI_MEMORY_TEXT_MAX,
   AI_MESSAGE_NOTE_MAX,
   AI_ORDER_DRAFT_MAX_LINES,
+  AI_TASK_TEXT_MAX,
   MeasureReq,
   REPORTS,
   storeDayOf,
@@ -42,6 +43,7 @@ import { draftedMessage } from './message-draft.js';
 import { keeps, type Memory } from './memories.js';
 import { draftedGoodsPrices, draftedRepairPrices } from './price-draft.js';
 import { draftedOrder } from './order-draft.js';
+import { draftedTask } from './task-draft.js';
 import { draftedTransfer } from './transfer-draft.js';
 import type { AiTool, AiToolCall } from './providers.js';
 import {
@@ -891,6 +893,35 @@ export const ASK_TOOLS = {
             `The customer's number on servisan ${written.ticketNumber} cannot take WhatsApp; it must be corrected on that servisan first.`,
           );
       }
+    },
+  }),
+
+  draft_task: tool({
+    description:
+      'Fill in a task for a colleague, for the person to check and send to them in Chat, when they ask to have someone do something ("suruh Ani hitung stok LCD besok", "minta Budi telepon supplier", "ingatkan Rudi tutup kas"). One person each; never a customer, and never the person asking. A follow-up passes the whole task again with the change.',
+    args: z.object({
+      who: z.string().max(200).describe("the colleague's name, as the person said it"),
+      text: z
+        .string()
+        .max(AI_TASK_TEXT_MAX)
+        .describe(
+          'what is to be done, written to the colleague in one or two short, polite, formal Indonesian sentences: "Tolong hitung stok LCD di etalase." Keep an hour they said; leave out the name and a greeting, and add nothing they did not say',
+        ),
+      dueDay: day.optional().describe('YYYY-MM-DD, the last day for it; leave out when not said'),
+      corrects: CORRECTS,
+    }),
+    look: () => ({ kind: 'draft' }),
+    async run(args, { db, person, names, now }) {
+      const draft = await draftedTask(
+        db,
+        { ...args, who: names.reveal(args.who), text: names.reveal(args.text) },
+        { userId: person.userId, now },
+      );
+      return {
+        result: { filledIn: { ...draft, text: args.text } },
+        draft,
+        corrects: args.corrects,
+      };
     },
   }),
 

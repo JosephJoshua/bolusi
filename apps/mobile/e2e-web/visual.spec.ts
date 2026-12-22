@@ -1384,6 +1384,29 @@ test('Tanya AI: goods for another store are checked and sent in the chat', async
   await check(page, 'screens', 'assistant-draft-transfer-opened');
 });
 
+test('Tanya AI: a task for a colleague is checked and sent to their chat', async ({ page }) => {
+  await page.goto('/?screen=repair&state=owner-ai');
+  await page.getByTestId('beranda-sections.summary').first().click();
+  await page.getByTestId('beranda-ask').click();
+  await page
+    .getByTestId('assistant-composer.field')
+    .first()
+    .fill('Suruh Ani hitung stok LCD besok');
+  await page.getByTestId('assistant-composer.send').click();
+  const card = page.getByTestId('assistant-task-card');
+  await expect(card).toContainText('Ani Wijayanti');
+  await expect(card).toContainText('Paling lambat besok');
+  await check(page, 'screens', 'assistant-draft-task');
+  await page.getByTestId('assistant-task-card.edit').click();
+  await check(page, 'screens', 'assistant-draft-task-edit');
+  await page.getByTestId('assistant-task-card.primary').click();
+  await expect(page.getByTestId('assistant-task-card.outcome')).toContainText('dikirim');
+  await check(page, 'screens', 'assistant-draft-task-sent');
+  await page.getByTestId('assistant-task-card.open').click();
+  await expect(page.getByText('Tugas untuk Ani Wijayanti').first()).toBeVisible();
+  await check(page, 'screens', 'assistant-draft-task-opened');
+});
+
 test('Tanya AI: new prices stand beside the old ones, and are saved in the chat', async ({
   page,
 }) => {
