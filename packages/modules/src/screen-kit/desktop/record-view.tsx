@@ -264,7 +264,8 @@ function RecordView<Move>({
               <Banner
                 tone="warning"
                 message={warning.text}
-                action={
+                // Under the words: the pane is too narrow for both side by side.
+                footer={
                   warning.action === null ? undefined : (
                     <Button
                       label={warning.action.label}
@@ -368,17 +369,17 @@ function Block<Move>({
               <Row key={row.id} row={row} {...drawing} />
             ))}
           </ul>
+          {block.note === undefined ? null : (
+            <p className="pt-2 text-small text-warning" data-testid={`${testId}.${block.note.id}`}>
+              {block.note.text}
+            </p>
+          )}
           {block.totals.length === 0 ? null : (
             <dl className="mt-2 flex flex-col gap-1">
               {block.totals.map((total) => (
                 <TotalLine key={total.id} total={total} testId={`${testId}.${total.id}`} />
               ))}
             </dl>
-          )}
-          {block.note === undefined ? null : (
-            <p className="pt-2 text-small text-warning" data-testid={`${testId}.${block.note.id}`}>
-              {block.note.text}
-            </p>
           )}
         </>
       )}

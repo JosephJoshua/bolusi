@@ -148,7 +148,7 @@ test('a draft is placed or changed, with nothing to bill, send or receive yet', 
     blocks: ['lines'],
   });
   expect(page.last[0]?.label).toBe('Hapus draf');
-  expect(page.facts.map((fact) => fact.text)).toEqual(['Cepat']);
+  expect(page.facts.map((fact) => fact.text)).toEqual(['Catatan: Cepat']);
   expect(block(page, 'lines', 'rows').rows[0]?.count).toEqual({ text: '4 pcs', over: false });
 });
 
@@ -211,6 +211,19 @@ test('a voided delivery alone leaves no price to fill in and no next step', () =
   expect(block(page, 'lines', 'rows').rows[0]?.count?.text).toBe('0 dari 4');
 });
 
+test('once some of it came, each short line says how many are still to come', () => {
+  const rows = (row: OrderDetailRow) =>
+    block(pageOf(row), 'lines', 'rows').rows.map((line) => line.warning);
+  const partial = {
+    lines: [lineOf(4, 1), lineOf(2, 2), lineOf(1, 2)],
+    receipts: [receipt('r-1')],
+  };
+  expect(rows(order({ ...partial, stage: 'partial' }))).toEqual(['3 belum datang', null, null]);
+  // Nothing is awaited on a cancelled one, and all of it on one only just placed.
+  expect(rows(order({ ...partial, stage: 'cancelled' }))).toEqual([null, null, null]);
+  expect(rows(order())).toEqual([null]);
+});
+
 test('a cancelled order says why, when a reason was given', () => {
   const page = pageOf(order({ stage: 'cancelled', cancelReason: 'Supplier tutup' }));
   expect(page.facts.map((fact) => fact.text)).toEqual(['Supplier tutup']);
@@ -266,6 +279,16 @@ test('the costs add up what is priced and say how many are not', () => {
   ]);
   expect(costs.totals).toMatchObject([{ amount: 100_000 }]);
   expect(costs.note?.id).toBe('costUnpriced');
+});
+
+test('the same part from two deliveries is told apart by when it came', () => {
+  const again = { ...cost('m-2', null), receiptId: 'r-2', at: TODAY - 2 * DAY };
+  const details = (...rows: readonly ReceiptCostRow[]) =>
+    block(pageOf(received(), { costs: read(...rows) }), 'costs', 'rows').rows.map((r) => r.detail);
+  const [first, second] = details(cost('m-1', null), again);
+  expect(first).toMatch(/^2\u00a0barang\u00a0· ./);
+  expect(second).not.toBe(first);
+  expect(details(cost('m-1', null))).toEqual(['2\u00a0barang']);
 });
 
 test('what this device cannot read is said in its own section, not in place of the order', () => {

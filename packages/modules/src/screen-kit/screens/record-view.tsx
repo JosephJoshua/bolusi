@@ -343,6 +343,11 @@ function Block<Move>({
               ))}
             </Rows>
           )}
+          {block.note === undefined ? null : (
+            <Text style={[styles.warning, styles.note]} testID={`${testID}.${block.note.id}`}>
+              {block.note.text}
+            </Text>
+          )}
           {block.totals.length === 0 ? null : (
             <View style={styles.totals}>
               {block.totals.map((total) => (
@@ -360,11 +365,6 @@ function Block<Move>({
                 </Fragment>
               ))}
             </View>
-          )}
-          {block.note === undefined ? null : (
-            <Text style={[styles.warning, styles.note]} testID={`${testID}.${block.note.id}`}>
-              {block.note.text}
-            </Text>
           )}
         </>
       )}
@@ -493,8 +493,8 @@ const styles = StyleSheet.create({
   name: { ...type.body, color: color.text },
   detail: { ...type.bodySm, color: color.textMuted, ...numeric },
   warning: { ...type.bodySm, color: color.warning },
-  over: { color: color.warning },
-  note: { marginTop: space.sm },
+  over: { color: color.warning, fontWeight: '600' },
+  note: { marginTop: space.lg },
   amount: { ...type.body, color: color.text, ...numeric },
   struck: { color: color.textMuted, textDecorationLine: 'line-through' },
   action: { alignItems: 'flex-start', marginLeft: -space.sm },

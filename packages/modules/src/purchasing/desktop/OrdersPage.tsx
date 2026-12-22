@@ -851,7 +851,8 @@ function orderColumns(): Column[] {
       id: 'stage',
       accessorFn: (row) => row.stage,
       header: tp('purchasing.desk.col.stage'),
-      meta: { track: 'minmax(170px, auto)' },
+      // Room for the longest chip ("Belum datang 12 hari"): a wider one would shift its own row.
+      meta: { track: 'minmax(196px, auto)' },
       enableSorting: false,
       cell: ({ row: { original: row } }) => {
         const chip = orderChip(row);

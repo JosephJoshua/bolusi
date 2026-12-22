@@ -1,7 +1,7 @@
 // One order's page, described once for the phone and the PC (screen-kit/record-page.ts): who it is
 // from, each part with how many have come, its supplier's notas, what its deliveries cost, every
 // delivery, and what may be done with it next.
-import { formatMoney } from '@bolusi/i18n';
+import { formatDayInText, formatMoney } from '@bolusi/i18n';
 
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import type { QueryState } from '../screen-kit/query-state.js';
@@ -223,7 +223,15 @@ function followUp(
 
 function orderFacts(order: OrderDetailRow): readonly RecordFact[] {
   return [
-    ...(order.note === null ? [] : [{ id: 'note', text: order.note, tone: 'text' as const }]),
+    ...(order.note === null
+      ? []
+      : [
+          {
+            id: 'note',
+            text: tp('purchasing.bill.noteLine', { note: order.note }),
+            tone: 'text' as const,
+          },
+        ]),
     ...(order.stage === 'cancelled' && order.cancelReason !== null
       ? [{ id: 'cancelReason', text: order.cancelReason, tone: 'muted' as const }]
       : []),
@@ -240,7 +248,11 @@ function linesBlock(order: OrderDetailRow): RecordBlock<OrderMove> {
       id: `line.${line.itemId}`,
       title: line.name,
       detail: null,
-      warning: null,
+      // As on its bill: what is still to come, once some of the order has.
+      warning:
+        counted && order.stage !== 'cancelled' && line.received < line.qty
+          ? tp('purchasing.bill.notArrived', { count: line.qty - line.received })
+          : null,
       amount: null,
       count: {
         text: counted
@@ -292,10 +304,11 @@ function costsBlock({ query, onRetry }: OrderPart<ReceiptCostRow>): RecordBlock<
   if (query.status !== 'ready') return { ...section, kind: 'unread', query, onRetry };
   const total = pricedTotal(query.data);
   const unpriced = unpricedCount(query.data);
+  const several = new Set(query.data.map((line) => line.receiptId)).size > 1;
   return {
     ...section,
     kind: 'rows',
-    rows: query.data.map(costRow),
+    rows: query.data.map((line) => costRow(line, several)),
     totals:
       total === null
         ? []
@@ -318,24 +331,28 @@ function costsBlock({ query, onRetry }: OrderPart<ReceiptCostRow>): RecordBlock<
   };
 }
 
-/** One part of one delivery at its price, with the way to fill it in or fix it. */
-function costRow(line: ReceiptCostRow): RecordRow<OrderMove> {
+/**
+ * One part of one delivery at its price, with the way to fill it in or fix it. `dated`: with when it
+ * came, as the same part may have come in several deliveries.
+ */
+function costRow(line: ReceiptCostRow, dated: boolean): RecordRow<OrderMove> {
   const { unitCost } = line;
+  const priced =
+    unitCost === null
+      ? tp('purchasing.order.items', { count: line.qty })
+      : tp(
+          line.totalCost === null
+            ? 'purchasing.order.costLine'
+            : 'purchasing.order.costLineAverage',
+          { qty: line.qty, price: formatMoney(unitCost) },
+        );
   const label = tp(
     unitCost === null ? 'purchasing.action.fillPrice' : 'purchasing.action.fixPrice',
   );
   return {
     id: `cost.${line.movementId}`,
     title: line.name,
-    detail:
-      unitCost === null
-        ? tp('purchasing.order.items', { count: line.qty })
-        : tp(
-            line.totalCost === null
-              ? 'purchasing.order.costLine'
-              : 'purchasing.order.costLineAverage',
-            { qty: line.qty, price: formatMoney(unitCost) },
-          ),
+    detail: dated ? wholeParts([priced, formatDayInText(line.at)]) : priced,
     warning: null,
     amount: unitCost === null ? null : lineCost({ ...line, unitCost }),
     action: {

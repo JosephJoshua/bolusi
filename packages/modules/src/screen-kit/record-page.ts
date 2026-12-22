@@ -83,7 +83,7 @@ export type RecordBlock<Move> =
       readonly totals: readonly RecordTotal[];
       /** Said in place of the rows when there are none. */
       readonly empty?: string;
-      /** What the sum still leaves out, under it. */
+      /** What the sum still leaves out, above it. */
       readonly note?: { readonly id: string; readonly text: string };
     })
   /** A section read apart from the record: still loading, or not to be read here. */
