@@ -63,6 +63,7 @@ import {
 import { buildSystemWrites, type SystemWritesFn } from './sync/system-writes.js';
 import { uuidv7 } from './uuidv7.js';
 import type { WhatsAppPort } from './whatsapp/port.js';
+import { chatPhotoDescriber } from './ai/chat-photos.js';
 import { costNotaChecker } from './ai/cost-nota-check.js';
 import { handoverPhotoChecker } from './ai/handover-photo-check.js';
 import { mediaBlobStore } from './media/config.js';
@@ -393,6 +394,11 @@ export interface ServerDeps {
    * handover. Absent ⇒ AI or the system key is missing, and nothing is checked.
    */
   readonly handoverPhotoCheck?: (tenantId: string) => void;
+  /**
+   * Starts describing the tenant's chat photos that have no description yet (ai/chat-photos.ts):
+   * called after an upload completes and after a message with photos arrives. Absent without AI.
+   */
+  readonly describeChatPhotos?: (tenantId: string) => void;
   /** TEST-ONLY observability: called with a route key when a stub handler executes. */
   readonly onStub?: (routeKey: string) => void;
   /** TEST-ONLY observability: cumulative decompressed bytes per gzip request (bound witness). */
@@ -593,8 +599,15 @@ export function resolveDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
           ...resolved,
           blobStore: mediaBlobStore(),
         }));
+  // Every photo sent in Chat, described once (ai/chat-photos.ts).
+  const describeChatPhotos =
+    overrides.describeChatPhotos ??
+    (resolved.ai === undefined
+      ? undefined
+      : chatPhotoDescriber({ ...resolved, blobStore: mediaBlobStore() }));
   return {
     ...resolved,
+    ...(describeChatPhotos === undefined ? {} : { describeChatPhotos }),
     ...(costNotaCheck === undefined ? {} : { costNotaCheck }),
     ...(handoverPhotoCheck === undefined ? {} : { handoverPhotoCheck }),
   };

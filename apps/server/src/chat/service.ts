@@ -1957,8 +1957,8 @@ export async function syncChat(
 /** An older page of a conversation the person may read, newest first. */
 /**
  * What a message is found by: its words, the name of a file it carries, the number or name of a
- * record it carries, in lowercase letters and digits. Written again whenever the message changes;
- * a deleted message is found by nothing.
+ * record it carries, in lowercase letters and digits; and, apart from it, what its photos show.
+ * Written again whenever the message changes; a deleted message is found by nothing.
  */
 async function keepSearchText(db: TenantDb, messageId: string): Promise<void> {
   await sql`
@@ -1976,9 +1976,40 @@ async function keepSearchText(db: TenantDb, messageId: string): Promise<void> {
           SELECT x.transfer_number FROM inventory_transfers x WHERE x.id = m.card_id
         ), '')
       ), '[^a-z0-9]+', ' ', 'g'))
-    END
+    END,
+    photo_text = CASE WHEN m.deleted_at IS NOT NULL THEN '' ELSE coalesce((
+      SELECT trim(regexp_replace(lower(string_agg(p.text, ' ')), '[^a-z0-9]+', ' ', 'g'))
+      FROM chat_message_media a
+      JOIN chat_photo_texts p ON p.media_id = a.media_id AND p.device_id = a.device_id
+      WHERE a.message_id = m.id
+    ), '') END
     WHERE m.id = ${messageId}
   `.execute(db);
+}
+
+/** Keeps what a photo shows, for every message it was sent with. */
+export async function describeChatPhoto(
+  db: TenantDb,
+  tenantId: string,
+  photo: { readonly mediaId: string; readonly deviceId: string },
+  text: string,
+  now: number,
+): Promise<void> {
+  // A message sending the photo again is either seen here, or sees the description.
+  await lockFeed(db, tenantId);
+  await db
+    .updateTable('chatPhotoTexts')
+    .set({ state: 'done', text, at: String(now) })
+    .where('mediaId', '=', photo.mediaId)
+    .execute();
+  const sentWith = await db
+    .selectFrom('chatMessageMedia')
+    .select('messageId')
+    .distinct()
+    .where('mediaId', '=', photo.mediaId)
+    .where('deviceId', '=', photo.deviceId)
+    .execute();
+  for (const { messageId } of sentWith) await keepSearchText(db, messageId);
 }
 
 /** How alike a typed word and a word of a message must be to count (pg_trgm word similarity). */
@@ -2008,6 +2039,13 @@ const spellingsOf = (word: string): string[] => [...new Set([word, foldWord(word
 export const hasWordExactly = (word: string) =>
   sql<boolean>`(${sql.join(
     spellingsOf(word).map((one) => sql`m.search_text LIKE ${`%${one}%`}`),
+    sql` OR `,
+  )})`;
+
+/** Whether the word is in what the photos of a message `m` show. */
+export const showsWord = (word: string) =>
+  sql<boolean>`(${sql.join(
+    spellingsOf(word).map((one) => sql`m.photo_text LIKE ${`%${one}%`}`),
     sql` OR `,
   )})`;
 

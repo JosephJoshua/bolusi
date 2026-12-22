@@ -174,6 +174,12 @@ export const AI_ROUTES: Record<AiFeature, AiRoute> = {
     economy: ['qwen3.7-flash', 'deepseek-flash'],
     timeoutMs: 60_000,
   },
+  // Paid keys only (chat-photo.ts); about Rp 10 a photo.
+  chatPhotos: {
+    models: ['gemini-3.1-flash-lite', 'gemini-3.5-flash-lite', 'deepseek-flash'],
+    economy: ['gemini-3.1-flash-lite', 'deepseek-flash'],
+    timeoutMs: 30_000,
+  },
   // Nobody waits for it, and thinking first is what keeps wrong notes out (eval/learning.eval.ts).
   learning: {
     models: ['deepseek-flash', 'qwen3.7-plus'],

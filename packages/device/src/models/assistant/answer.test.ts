@@ -291,6 +291,7 @@ test('a message says who wrote it, where and when, and opens at its place', () =
     at: Date.UTC(2026, 10, 27, 3, 40),
     text: 'sy pinjam 50rb',
     carries: ['image' as const],
+    photo: 'Layar HP retak.',
     card: null,
     task: null,
   };
@@ -308,12 +309,17 @@ test('a message says who wrote it, where and when, and opens at its place', () =
     words: 'sy pinjam 50rb',
     message: { conversationId: 'c-1', messageId: 'm-1' },
   });
-  expect(theirs!.details.map(plain)).toEqual(['27 Nov 12.40 · chat Andi dan Beni · Foto']);
+  // What its photo shows is said under their own words, so that it carries one need not be.
+  expect(theirs!.details.map(plain)).toEqual(['27 Nov 12.40 · chat Andi dan Beni']);
+  expect(plain(theirs!.seen!)).toBe('Isi foto: Layar HP retak.');
   expect(mine!.title).toBe('Anda');
   // One chat only is said once, over the list.
   const one = listOf({ ref: 'S1', kind: 'messages', about: 'Sorong', rows: [own], found: 1 });
   expect(one.meta).toBe('Sorong');
-  expect(one.sections[0]!.rows[0]!.details.map(plain)).toEqual(['27 Nov 12.40 · Foto']);
+  expect(one.sections[0]!.rows[0]!.details.map(plain)).toEqual(['27 Nov 12.40']);
+  // Not described yet, it is still said to carry one.
+  const bare = listOf({ ref: 'S1', kind: 'messages', rows: [{ ...own, photo: null }], found: 1 });
+  expect(bare.sections[0]!.rows[0]!.details.map(plain)).toEqual(['27 Nov 12.40 · Foto']);
 });
 
 test('a chat task says for whom and by when, late ones in red', () => {
@@ -326,6 +332,7 @@ test('a chat task says for whom and by when, late ones in red', () => {
     at: Date.UTC(2026, 10, 27, 3, 40),
     text: 'Hitung casing',
     carries: [],
+    photo: null,
     card: null,
     task: {
       assignee: 'Andi',
@@ -365,6 +372,7 @@ test('days are said as in Chat, against the day the answer is read', () => {
     at,
     text: 'Hitung casing',
     carries: [],
+    photo: null,
     card: null,
     task: null,
   };

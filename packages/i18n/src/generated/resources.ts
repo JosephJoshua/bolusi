@@ -1093,6 +1093,7 @@ const source = {
           router: 'Memilah permintaan',
           writing: 'Menulis pesan dan ringkasan',
           nightlyLook: 'Pemeriksaan malam',
+          chatPhotos: 'Foto di chat',
           learning: 'Belajar dari pertanyaan',
           voice: 'Pertanyaan dengan suara',
         },
@@ -1366,6 +1367,7 @@ const source = {
         },
         list: {
           inChat: 'chat {name}',
+          photo: 'Isi foto: {text}',
           toYou: 'kepada Anda',
           pieces: '{count} buah',
           owed: 'Belum dibayar {amount}',
@@ -3715,6 +3717,7 @@ export const resources = {
             router: 'Sorting requests',
             writing: 'Writing messages and summaries',
             nightlyLook: 'Nightly check',
+            chatPhotos: 'Photos in chat',
             learning: 'Learning from questions',
             voice: 'Questions by voice',
           },
@@ -3987,6 +3990,7 @@ export const resources = {
           },
           list: {
             inChat: 'chat {name}',
+            photo: 'The photo shows: {text}',
             toYou: 'to you',
             pieces: '{count} pcs',
             owed: 'Unpaid {amount}',

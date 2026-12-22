@@ -201,6 +201,8 @@ export const AskMessage = z.object({
   /** Cut when long. */
   text: z.string(),
   carries: z.array(z.enum(CHAT_SEARCH_KINDS)),
+  /** What its photos show, as AI described them; cut when long. */
+  photo: z.string().nullable(),
   /** The record sent as a card, by its number or name. */
   card: z.string().nullable(),
   task: z

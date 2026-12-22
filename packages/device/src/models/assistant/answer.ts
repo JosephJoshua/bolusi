@@ -78,6 +78,8 @@ export interface AnswerRow {
   readonly details: readonly string[];
   /** What someone wrote, in their words; absent when the row is no message. */
   readonly words?: string | undefined;
+  /** Under their words, quieter: what AI saw in their photo. */
+  readonly seen?: string | undefined;
   readonly notes: readonly AnswerNote[];
   /** A report's figures for this row, each under its own name; empty for a record. */
   readonly figures: readonly AnswerFigure[];
@@ -431,7 +433,9 @@ function entryRow(row: AskEntry, kind: AskEntryKind, storeOf: StoreOf, today: st
 /** What a message carries besides its words: "Foto", "S1A-0100". */
 const carried = (row: AskMessage): string =>
   facts(
-    ...row.carries.filter((kind) => kind !== 'card').map((kind) => t(`auth.chat.find.${kind}`)),
+    ...row.carries
+      .filter((kind) => kind !== 'card' && !(kind === 'image' && row.photo !== null))
+      .map((kind) => t(`auth.chat.find.${kind}`)),
     row.card,
   );
 
@@ -460,6 +464,9 @@ function messageRow(row: AskMessage, storeOf: StoreOf, now: number): AnswerRow {
       ),
     ],
     ...(row.text === '' ? {} : { words: keepNumbersWhole(row.text) }),
+    ...(row.photo === null
+      ? {}
+      : { seen: t('auth.assistant.list.photo', { text: keepNumbersWhole(row.photo) }) }),
     notes: [],
     figures: [],
     record: null,

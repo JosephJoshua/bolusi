@@ -732,6 +732,7 @@
       "router": "Memilah permintaan",
       "writing": "Menulis pesan dan ringkasan",
       "nightlyLook": "Pemeriksaan malam",
+      "chatPhotos": "Foto di chat",
       "learning": "Belajar dari pertanyaan",
       "voice": "Pertanyaan dengan suara"
     },
@@ -1014,6 +1015,7 @@
     },
     "list": {
       "inChat": "chat {name}",
+      "photo": "Isi foto: {text}",
       "toYou": "kepada Anda",
       "pieces": "{count} buah",
       "owed": "Belum dibayar {amount}",

@@ -20,6 +20,7 @@ import {
 } from './models.js';
 import {
   AiProviderError,
+  AiRefusedError,
   AiReplyError,
   schemaInstruction,
   type AiCall,
@@ -54,7 +55,14 @@ export interface AiResult<T> {
 
 /** No model could answer: none configured, all failing, or every reply unusable. */
 export class AiUnavailableError extends Error {
-  constructor(readonly lastError: string | undefined) {
+  /**
+   * `answered`: a model was reached and could not do this request, so asking again may well fail
+   * again; false when none was reached (no key, no balance, an outage).
+   */
+  constructor(
+    readonly lastError: string | undefined,
+    readonly answered = false,
+  ) {
     super(`AI unavailable${lastError === undefined ? '' : `: ${lastError}`}`);
     this.name = 'AiUnavailableError';
   }
@@ -170,6 +178,7 @@ export function createAiGateway(deps: AiGatewayDeps): AiGateway {
       const needsAudio = request.messages.some((m) => m.parts.some((p) => p.kind === 'audio'));
       let spent = 0;
       let lastError: string | undefined;
+      let answered = false;
 
       // The route's `paidFirst`, then the free keys in its order, then the other paid ones: every
       // model tried is one the route already trusts with this feature.
@@ -300,6 +309,7 @@ export function createAiGateway(deps: AiGatewayDeps): AiGateway {
               spent += cost;
               const failure = `${model.id}: ${(error as Error).message}`;
               lastError = failure;
+              answered ||= error instanceof AiReplyError || error instanceof AiRefusedError;
               await deps.forTenant(caller.tenantId, (db) =>
                 settleCall(db, id, {
                   costMilliRp: cost,
@@ -328,6 +338,7 @@ export function createAiGateway(deps: AiGatewayDeps): AiGateway {
             } catch (error) {
               const failure = `${model.id}: unusable reply: ${(error as Error).message}`;
               lastError = failure;
+              answered = true;
               await deps.forTenant(caller.tenantId, (db) =>
                 settleCall(db, id, {
                   costMilliRp: cost,
@@ -382,7 +393,7 @@ export function createAiGateway(deps: AiGatewayDeps): AiGateway {
           else breakers.release(breaker);
         }
       }
-      throw noRoom ?? new AiUnavailableError(lastError);
+      throw noRoom ?? new AiUnavailableError(lastError, answered);
     },
   };
 }

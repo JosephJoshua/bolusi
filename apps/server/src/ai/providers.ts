@@ -73,6 +73,14 @@ export class AiProviderError extends Error {
   }
 }
 
+/** The provider would not take what was asked: a picture it cannot read, a request too large. */
+export class AiRefusedError extends AiProviderError {
+  constructor(message: string) {
+    super(message, false);
+    this.name = 'AiRefusedError';
+  }
+}
+
 export interface AiProvider {
   complete(model: AiModel, call: AiCall, signal: AbortSignal): Promise<AiReply>;
   /**
@@ -111,6 +119,7 @@ async function post(
     throw new AiProviderError(`network: ${(error as Error).message}`, true);
   }
   if (!res.ok) {
+    if ([400, 413, 422].includes(res.status)) throw new AiRefusedError(`HTTP ${res.status}`);
     // 429 and 5xx pass, and 402 is an account with no balance: the model is down. Anything
     // else is this request's fault, which another model may not share.
     const retryable = res.status === 402 || res.status === 429 || res.status >= 500;

@@ -43,6 +43,9 @@ const AROUND = 12;
 /** A message longer than this is cut: for the model, and in the list under an answer. */
 const TEXT_READ_MAX = 700;
 const TEXT_SHOWN_MAX = 280;
+const PHOTO_SHOWN_MAX = 160;
+/** What the photos of one message show, together, for the model. */
+const PHOTOS_READ_MAX = 400;
 /** The conversations named to a model that asked for one there is not. */
 const CHATS_NAMED = 30;
 const STORE_OFFSET_MS = 9 * 3_600_000;
@@ -113,6 +116,7 @@ function shownMessage(
     at: one.at,
     text: cut(one.text, TEXT_SHOWN_MAX),
     carries: [...new Set(one.media.map((item) => item.kind))],
+    photo: one.photos.length === 0 ? null : cut(one.photos.join(' '), PHOTO_SHOWN_MAX),
     card: one.card === null || one.card.title === '' ? null : one.card.title,
     task:
       one.task === null
@@ -147,6 +151,9 @@ function readMessage(
     from: one.authorId === person.userId ? `${one.sender} (the person asking)` : one.sender,
     ...(one.text === '' ? {} : { text: names.hide(cut(one.text, TEXT_READ_MAX)) }),
     ...(files.length === 0 ? {} : { sent: files }),
+    ...(one.photos.length === 0
+      ? {}
+      : { photosShow: names.hide(cut(one.photos.join(' '), PHOTOS_READ_MAX)) }),
     ...(one.card === null ? {} : { card: names.hide(one.card.title) }),
     ...(one.announcement ? { announcement: true } : {}),
     ...(one.task === null
@@ -202,7 +209,7 @@ const chatName = z
 export const CHAT_TOOLS = {
   find_messages: tool({
     description:
-      'Search the messages of Chat (staff chat of the business) this person may read, newest first. Each search is a few words that must all be in one message; give 2 to 5 searches that say the same in other words, short forms or slang ("lcd belum datang", "layar blm dtg"), since people write as they speak. Spelling slips are found by themselves.',
+      'Search the messages of Chat (staff chat of the business) this person may read, newest first. Each search is a few words that must all be in one message; give 2 to 5 searches that say the same in other words, short forms or slang ("lcd belum datang", "layar blm dtg"), since people write as they speak. Spelling slips are found by themselves. Photos are found by what they show: a phone and its damage, a nota with its shop and total, goods.',
     args: z.object({
       searches: z
         .array(z.string().max(100))
@@ -301,7 +308,9 @@ export const CHAT_TOOLS = {
         );
         let chars = 0;
         const fits = read.rows.filter((one) => {
-          chars += Math.min(one.text.length, TEXT_READ_MAX);
+          chars +=
+            Math.min(one.text.length, TEXT_READ_MAX) +
+            Math.min(one.photos.join(' ').length, PHOTOS_READ_MAX);
           return chars <= READ_CHARS_MAX;
         });
         older = read.found - fits.length;

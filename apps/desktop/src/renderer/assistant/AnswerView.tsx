@@ -309,6 +309,9 @@ function Row({
           {row.words}
         </span>
       )}
+      {row.seen === undefined ? null : (
+        <span className="text-small text-text-muted">{row.seen}</span>
+      )}
       {row.figures.length === 0 ? null : (
         // Each figure under its own name, in columns that line up from row to row.
         <span className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-x-4 gap-y-2 pt-0.5">
