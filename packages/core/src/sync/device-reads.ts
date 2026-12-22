@@ -2,8 +2,8 @@
 // decisions 2026-10-31 and 2026-11-01). A device holds on disk only what its read set covers. Its
 // own changes of other types (an owner ordering parts on the store's counter PC) stay in its log,
 // because its signed chain runs through them, but they fold only in that person's in-memory store,
-// and once the server has them their text is cleared: the hash and chain links stay, the content
-// goes. A change still waiting to be sent keeps its text, the one exception, since it must be sent.
+// and `HELD_TEXT_KEPT_MS` after the server has them their text is cleared: the hash and chain links
+// stay, the content goes. A change still waiting to be sent keeps its text, since it must be sent.
 //
 // This file is the one place a device's own op-log rows lose and regain their text (lint
 // allowlist `bolusi/oplog-held-text-allowlist`): never their id, hash, chain links or signature,
@@ -72,15 +72,26 @@ export class DeviceReads {
 }
 
 /**
- * Clear the text of this device's own changes of held types once the server has them. Run after
- * every push and whenever the read set shrinks.
+ * How long a device keeps the text of its own change of a held type after the server took it. A
+ * server restored from its backup may lack the last minutes, and the device can send again only
+ * what it still has the text of (restored.ts).
  */
-export async function clearHeldText<DB>(db: Kysely<DB>, types: readonly string[]): Promise<void> {
+export const HELD_TEXT_KEPT_MS = 60 * 60_000;
+
+/**
+ * Clear the text of this device's own changes of held types that the server had by `syncedBy`. Run
+ * after every push, and whenever the read set shrinks.
+ */
+export async function clearHeldText<DB>(
+  db: Kysely<DB>,
+  types: readonly string[],
+  syncedBy: number,
+): Promise<void> {
   if (types.length === 0) return;
   await sql`
     UPDATE operations SET signed_core_jcs = ''
     WHERE arrival_seq IS NULL AND sync_status = 'synced' AND signed_core_jcs <> ''
-      AND type IN (${sql.join(types)})
+      AND synced_at <= ${syncedBy} AND type IN (${sql.join(types)})
   `.execute(db);
 }
 

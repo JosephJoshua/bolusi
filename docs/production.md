@@ -8,10 +8,10 @@ One Ubuntu 24.04 VPS (2 vCPU, 4 GB, Jakarta or Singapore) runs everything. The k
   crashes in five minutes.
 - **PostgreSQL 16** runs on the same machine, reachable from localhost only.
 - **Media** (photos, videos) goes to an S3-compatible bucket.
-- **Backups** run every night at 03:00 WIT. Each one is encrypted and uploaded to a second bucket.
-  A restore drill runs every Monday at 04:00 WIT.
+- **Backups** go to a second bucket, encrypted: every change within about a minute, and a full
+  archive every night at 03:00 WIT. A restore drill runs every Monday at 04:00 WIT.
 - **Alerts** go to one URL, such as an [ntfy](https://ntfy.sh) topic on the owner's phone. They cover
-  server errors, crashes, failed backups and failed drills. A passed drill also sends a quiet note
+  server errors, crashes, failed backups, changes that do not reach the bucket and failed drills. A passed drill also sends a quiet note
   each week, so a silent week means something is wrong.
 
 ## What the owner sets up
@@ -90,20 +90,36 @@ deploy just made. Logs: `journalctl -u bolusi-server -f`.
 
 ## Backups
 
-Each nightly archive holds the database dump, its roles, `server.env` and the system keys,
-encrypted with the passphrase (`deploy/backup.sh`). It is kept 14 days, and the first backup of
-each month is kept for a year. The drill (`deploy/restore.sh drill`) restores the newest backup
-into a scratch database and checks it against the counts taken at backup time. It fails if the
-newest backup is over 26 hours old. Run either by hand with `systemctl start bolusi-backup` or
-`systemctl start bolusi-restore-drill`.
+Two kinds, both in the backup bucket and both encrypted with the passphrase:
+
+- **The history** ([pgBackRest](https://pgbackrest.org)). PostgreSQL sends every change within a
+  minute, on top of a copy made each night (full once a week). Two weeks are kept. Losing the
+  machine loses at most the last minute, and the devices send that again. While the bucket is out
+  of reach the changes wait on the disk, up to 8 GB (more than eight hours); `bolusi-history-check`
+  alerts every hour until they go through.
+- **The nightly archive** (`deploy/backup.sh`): the database dump, its roles, `server.env` and the
+  system keys. It is kept 14 days, and the first of each month for a year. It is also made before
+  every migration and after a new business is set up.
+
+The drill (`deploy/restore.sh drill`) restores the newest archive into a scratch database and checks
+it against the counts taken at backup time, then replays the history up to that minute in a scratch
+server and checks it against the live database. It fails if the newest archive is over 26 hours old.
+Run either by hand with `systemctl start bolusi-backup` or `systemctl start bolusi-restore-drill`.
 
 To move to a new host, or recover from a lost one:
 
 1. Run `setup-host.sh` on the new VPS, then `deploy.sh <ref> --build-only`.
 2. Put the saved `backup.env` and passphrase in `/etc/bolusi/`.
-3. Run `restore.sh latest` (or `restore.sh <key>` for an older one). It brings back the database,
-   `server.env` and the system keys.
-4. Run `deploy.sh <ref>`, then point DNS at the new host.
+3. Make sure the old server is off, so that no device still sends to it.
+4. Run `restore.sh latest`. It brings back the database up to the last change in the bucket,
+   `server.env` and the system keys. To go back to an earlier night instead, name its archive:
+   `restore.sh <key>`.
+5. Point DNS at the new host, then run `deploy.sh <ref>`.
+
+Devices then send again what they had synced after that backup, by themselves
+([A restored server](architecture.md#invariants)). Leave them on and online for the first hour.
+What only the server knew in the lost minute is gone: a decision made with the approval PIN has to be
+made again, and shows as refused to whoever made it.
 
 ## Alerts
 

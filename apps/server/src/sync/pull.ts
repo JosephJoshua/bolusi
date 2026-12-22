@@ -195,6 +195,54 @@ function conflictAbout(types: readonly string[]): RawBuilder<boolean> {
   )`;
 }
 
+/**
+ * What a reader at `cursor` must put right when the server was restored from a backup that ends
+ * before it (migration 0169): numbers between a restore's `kept_through` and `resumed_from` were only
+ * ever given to changes the restore lost. The earliest such restore answers first; the reader's next
+ * page starts where that backup ended, and meets a later restore from there.
+ */
+async function restoredSince(
+  db: TenantDb,
+  tenantId: string,
+  deviceId: string | undefined,
+  cursor: number,
+): Promise<{
+  readonly keptThrough: number;
+  readonly answer: NonNullable<PullResponse['restored']>;
+} | null> {
+  const restore = await db
+    .selectFrom('logRestores')
+    .select(['keptThrough', 'lastOpAt'])
+    .where('tenantId', '=', tenantId)
+    .where('keptThrough', '<', String(cursor))
+    .where('resumedFrom', '>', String(cursor))
+    .orderBy('resumedFrom')
+    .executeTakeFirst();
+  if (restore === undefined) return null;
+  const chains = await db
+    .selectFrom('operations')
+    .select((eb) => ['deviceId', eb.fn.max('seq').as('seq')])
+    .where('serverSeq', '<=', restore.keptThrough)
+    .groupBy('deviceId')
+    .execute();
+  const own =
+    deviceId === undefined
+      ? undefined
+      : await db
+          .selectFrom('devices')
+          .select('lastSeq')
+          .where('id', '=', deviceId)
+          .executeTakeFirst();
+  return {
+    keptThrough: Number(restore.keptThrough),
+    answer: {
+      lastSeq: Number(own?.lastSeq ?? 0),
+      kept: Object.fromEntries(chains.map((chain) => [chain.deviceId, Number(chain.seq)])),
+      lastOpAt: Number(restore.lastOpAt),
+    },
+  };
+}
+
 export async function runPull(
   deps: PullDeps,
   identity: PullIdentity | CopyPullIdentity,
@@ -271,6 +319,21 @@ export async function runPull(
             ),
             through: request.backfill.through,
           };
+    // This server was restored from a backup, and the reader had pulled past what the backup holds.
+    const restored =
+      backfill === undefined
+        ? await restoredSince(db, identity.tenantId, pulling?.deviceId, request.cursor)
+        : null;
+    if (restored !== null) {
+      return {
+        ops: [],
+        nextCursor: restored.keptThrough,
+        hasMore: true,
+        serverTime: deps.now(),
+        readSet: [...readSet],
+        restored: restored.answer,
+      };
+    }
     // The v0 pull scope (api/01-sync §4.3): `serverSeq > cursor AND (storeId = device.storeId OR
     // storeId IS NULL)`, ORDER BY serverSeq. Fetch one MORE than the page: the extra row answers "is
     // there a next page?" without a second COUNT, and pins nextCursor to the last SERVED op.

@@ -27,6 +27,7 @@ function syncState(over: Partial<SyncState> = {}): SyncState {
     tokenRejectedCount: 0,
     readSet: null,
     backfill: null,
+    resendRefusedAfter: null,
     ...over,
   };
 }
