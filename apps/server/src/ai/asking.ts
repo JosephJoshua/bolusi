@@ -23,6 +23,7 @@ import { runTool } from './ask-tools.js';
 import { costCategories } from './catalog.js';
 import type { AiGateway } from './gateway.js';
 import { learningOf, memoriesOf, type Keeper } from './memories.js';
+import { offeredRepairs } from './intake-draft.js';
 import { activeSuppliers } from './order-draft.js';
 import type { AskPerson, ToolOutcome } from './tool-kit.js';
 import type { Unattended } from './trace.js';
@@ -76,6 +77,7 @@ export async function askPerson(
   const holds = async (permission: string) => (await scope.readable(permission)).includes(storeId);
   const keeper = await keeperOf(db, userId);
   const directory = await loadUserDirectory(db, tenantId, userId);
+  const takesIn = await holds(REPAIR_PERMISSION.intake);
   return {
     tenantId,
     userId,
@@ -95,7 +97,8 @@ export async function askPerson(
     // The Kas and Belanja forms judge the rest when they are saved.
     costCategories: (await holds(MONEY_PERMISSION.moveCash)) ? await costCategories(db) : null,
     suppliers: (await holds(PURCHASING_PERMISSION.buy)) ? await activeSuppliers(db) : null,
-    messagesCustomers: await holds(REPAIR_PERMISSION.intake),
+    repairs: takesIn ? await offeredRepairs(db, tenantId, storeId) : null,
+    messagesCustomers: takesIn,
     owner: keeper.owner,
     learns: (await learningOf(db, userId)).learns,
     memories: await memoriesOf(db, keeper, now),

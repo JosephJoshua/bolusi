@@ -1096,12 +1096,30 @@ export function bookingIntakeDraft(
   };
 }
 
-/** Whether both drafts were started from one servisan's claim, or from one booking. */
+/** Whether both drafts were started from one servisan's claim, one booking or one answer (whose id it takes). */
 export function sameIntakeSource(a: IntakeDraft, b: IntakeDraft): boolean {
   return (
     (a.claimOf !== null && a.claimOf.ticketId === b.claimOf?.ticketId) ||
-    (a.bookingId !== null && a.bookingId === b.bookingId)
+    (a.bookingId !== null && a.bookingId === b.bookingId) ||
+    (a.ticketId !== undefined && a.ticketId === b.ticketId)
   );
+}
+
+/** What is asked before this draft takes the place of an intake waiting unsaved. */
+export function replacesIntakeText(draft: IntakeDraft): {
+  readonly title: RepairKey;
+  readonly confirm: RepairKey;
+} {
+  if (draft.bookingId !== null) {
+    return { title: 'repair.booking.replaceTitle', confirm: 'repair.booking.replaceConfirm' };
+  }
+  if (draft.claimOf !== null) {
+    return {
+      title: 'repair.warrantyClaim.replaceTitle',
+      confirm: 'repair.warrantyClaim.replaceConfirm',
+    };
+  }
+  return { title: 'repair.aiIntake.replaceTitle', confirm: 'repair.aiIntake.replaceConfirm' };
 }
 
 // ── correcting what intake wrote down ───────────────────────────────────────────────────────
@@ -1674,6 +1692,8 @@ const zLineDraft = z.strictObject({
   amount: z.number().int(),
   /** The repair and grade (`type|grade`) whose list price filled this line; absent when typed in. */
   listed: z.string().optional(),
+  /** It holds the price told to Tanya AI (`toldPrice`), which the list's price does not replace. */
+  told: z.literal(true).optional(),
 });
 
 /** The ready-by answers drafts held before the choices were editable, as their option ids. */
@@ -1764,6 +1784,10 @@ const zIntakeDraft = z.strictObject({
   technicianId: z.string().nullable().default(null),
   /** The booking this customer came for; null for one who came without. */
   bookingId: z.string().nullable().default(null),
+  /** The Tanya AI answer that filled it in; null for one started by hand. */
+  aiTurnId: z.string().nullable().default(null),
+  /** The whole price that was told to it; null when none was. */
+  toldPrice: z.number().int().nullable().default(null),
 });
 
 export type IntakeDraft = z.infer<typeof zIntakeDraft>;
@@ -1860,7 +1884,16 @@ export function emptyIntakeDraft(): IntakeDraft {
     messagesAgreed: null,
     technicianId: null,
     bookingId: null,
+    aiTurnId: null,
+    toldPrice: null,
   };
+}
+
+/** The price told to Tanya AI, while the lines come to another total: the price step says it. */
+export function toldPriceLeft(draft: Pick<IntakeDraft, 'lines' | 'toldPrice'>): number | null {
+  return draft.toldPrice === null || intakeTotal(draft.lines) === draft.toldPrice
+    ? null
+    : draft.toldPrice;
 }
 
 /** Whether the draft holds anything worth keeping or asking before discarding. */

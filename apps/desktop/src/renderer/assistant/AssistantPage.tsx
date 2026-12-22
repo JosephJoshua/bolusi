@@ -1068,10 +1068,18 @@ function Conversation({
       ? last.key
       : null;
   useEffect(() => {
-    if (drafted === null) return;
+    if (drafted === null) return undefined;
     const cards = scroller.current?.querySelectorAll(`[data-testid="${TEST_ID}.draft"]`);
     const card = cards?.[cards.length - 1];
-    if (card instanceof HTMLElement) card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (!(card instanceof HTMLElement)) return undefined;
+    // The card takes its height once this device has read what became of the draft.
+    const observer = new ResizeObserver(() => {
+      if (card.offsetHeight === 0) return;
+      observer.disconnect();
+      card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    });
+    observer.observe(card);
+    return () => observer.disconnect();
   }, [drafted]);
   const followUps =
     last?.outcome?.kind === 'answered' && !last.hidden ? last.outcome.answer.followUps : [];

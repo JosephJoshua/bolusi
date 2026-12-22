@@ -52,6 +52,8 @@ import {
   keptIntakeDraft,
   placeMap,
   placesAt,
+  emptyIntakeDraft,
+  replacesIntakeText,
   sameIntakeSource,
   jobsOf,
   sectionsOf,
@@ -136,6 +138,7 @@ import {
   RepairBoardPage,
   BOARD_SORTABLE,
   MessageDraftCard,
+  NewServisanCard,
   boardFilters,
   onQueue,
   moneyRuntimeOf,
@@ -659,7 +662,7 @@ function CounterPages({
     else if (sameIntakeSource(restoredDraft, draft)) setPage({ kind: 'intake' });
     else setIntakeAsked(draft);
   };
-  const fromBooking = intakeAsked !== null && intakeAsked.bookingId !== null;
+  const replaceText = replacesIntakeText(intakeAsked ?? emptyIntakeDraft());
   // Customers who asked for a booking, and those who booked for today and are still to come.
   const bookingsToday = useBookingsToday(Date.now);
   const bookingsWaiting = bookingsCount(bookingsToday);
@@ -711,14 +714,17 @@ function CounterPages({
   const showsSalesRecords = shows(placesShown, 'sell', 'history');
   // A cart left open at Jual (an idle lock, a restart) is where the counter carries on.
   const cartOpen = showsSale && (salesKeeping?.restored?.current?.lines.length ?? 0) > 0;
+  // A visit opens where it was asked to, whatever waits unfinished at this PC's own counter.
   const [chosen, setPage] = useState<Page>(() =>
-    setupPending
-      ? { kind: 'setup' }
-      : ownDraft && showsRepair
-        ? { kind: 'intake' }
-        : cartOpen
-          ? { kind: 'sell' }
-          : home,
+    visiting
+      ? home
+      : setupPending
+        ? { kind: 'setup' }
+        : ownDraft && showsRepair
+          ? { kind: 'intake' }
+          : cartOpen
+            ? { kind: 'sell' }
+            : home,
   );
   // A servisan page asked for at a Gudang (a kept intake, a stale link) shows its first place.
   const page: Page =
@@ -1277,6 +1283,20 @@ function CounterPages({
               }}
             />
           </PurchasingRuntimeProvider>
+        ) : null;
+      case 'repair.intake':
+        return showsRepair && repairAbilities(repair.hasPermission).intake ? (
+          <NewServisanCard
+            draft={{ ...draft, turnId, corrected }}
+            onOpenForm={(intake) => {
+              leave();
+              startIntakeFrom(intake);
+            }}
+            onOpenTicket={(ticketId) => {
+              selectTicket(ticketId);
+              open({ kind: 'board' });
+            }}
+          />
         ) : null;
       case 'repair.message':
         return (
@@ -2097,13 +2117,9 @@ function CounterPages({
       )}
       <ConfirmDialog
         open={intakeAsked !== null}
-        title={tn(
-          fromBooking ? 'repair.booking.replaceTitle' : 'repair.warrantyClaim.replaceTitle',
-        )}
+        title={tn(replaceText.title)}
         message={tn('repair.warrantyClaim.replaceMessage')}
-        confirmLabel={tn(
-          fromBooking ? 'repair.booking.replaceConfirm' : 'repair.warrantyClaim.replaceConfirm',
-        )}
+        confirmLabel={tn(replaceText.confirm)}
         cancelLabel={t('core.action.back')}
         closeLabel={t('core.action.close')}
         destructive

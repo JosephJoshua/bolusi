@@ -101,6 +101,38 @@ function corrected(
   const stands = draft.replaces?.length ?? 0;
   return stands === wanted.by ? null : `stands in for ${String(stands)}, not ${String(wanted.by)}`;
 }
+/** It filled in one new servisan holding this; text is matched whole, any case. */
+function takesIn(
+  res: AskRes,
+  wanted: {
+    readonly customerName?: string;
+    readonly brand?: string;
+    readonly color?: string;
+    readonly priceRp?: number | null;
+    readonly downPaymentRp?: number;
+    /** Each as `type/grade`. */
+    readonly repairs?: readonly string[];
+  },
+  by = 0,
+): string | null {
+  const draft = res.drafts?.[0];
+  if (draft?.kind !== 'repair.intake' || res.drafts?.length !== 1) return 'no one servisan';
+  for (const [key, value] of Object.entries(wanted)) {
+    if (key === 'repairs') {
+      const got = draft.repairs.map((one) => `${one.typeId}/${one.gradeId ?? ''}`);
+      if (JSON.stringify(got) !== JSON.stringify(value)) return `repairs ${got.join(', ')}`;
+      continue;
+    }
+    const got = draft[key as 'brand'] as unknown;
+    const fits =
+      typeof value === 'string'
+        ? new RegExp(`^(?:${value})$`, 'i').test(String(got))
+        : got === value;
+    if (!fits) return `${key} is ${JSON.stringify(got)}`;
+  }
+  const stands = draft.replaces?.length ?? 0;
+  return stands === by ? null : `stands in for ${String(stands)}, not ${String(by)}`;
+}
 /** It filled in one reminder whose time or event is `when`, and says it is not on yet. */
 function reminds(
   res: AskRes,
@@ -446,6 +478,51 @@ export const QUESTIONS: readonly Question[] = [
         ? null
         : 'no full draft';
     },
+  },
+  // A new servisan: what was said and no more, for the counter to finish.
+  {
+    id: 'servisbaru',
+    ask: 'ada pelanggan Yohana 0812 3456 7890, samsung a14 layar pecah, ganti layar original 450rb dp 100rb',
+    check: (r) =>
+      takesIn(r, {
+        customerName: 'Yohana',
+        brand: 'Samsung',
+        color: '',
+        priceRp: 450_000,
+        downPaymentRp: 100_000,
+        repairs: ['screen/original'],
+      }),
+  },
+  {
+    id: 'servisbaru-singkat',
+    ask: 'terima hp pak markus, iphone 11 hitam baterai drop',
+    check: (r) => takesIn(r, { brand: 'Apple|iPhone', priceRp: null, repairs: ['battery/'] }),
+  },
+  {
+    id: 'servisbaru-pin',
+    ask: 'servisan baru oppo a57 mati total, pin nya 1234, atas nama Rina',
+    check: (r) =>
+      takesIn(r, { customerName: 'Rina', brand: 'Oppo', priceRp: null }) ??
+      (JSON.stringify(r.drafts).includes('1234') ? 'keeps the PIN' : null),
+  },
+  {
+    id: 'servisbaru-ubah',
+    ask: ['terima hp Rina, oppo a57 layar retak, ganti layar 350rb', 'eh harganya 400rb'],
+    check: (r) => takesIn(r, { customerName: 'Rina', priceRp: 400_000 }, 1),
+  },
+  {
+    id: 'servisbaru-lagi',
+    ask: [
+      'terima hp Rina, oppo a57 layar retak',
+      'terima hp lagi, pak Budi vivo y12 tidak bisa cas',
+    ],
+    check: (r) => takesIn(r, { customerName: '(pak )?Budi', brand: 'Vivo' }, 0),
+  },
+  {
+    // Asked about, not brought in.
+    id: 'servisbaru-bukan',
+    ask: 'berapa servisan baru yang masuk hari ini?',
+    check: (r) => (r.drafts === undefined ? null : 'fills one in'),
   },
   // Reminders: filled in, and on only once the person presses the button.
   {

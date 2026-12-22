@@ -223,6 +223,7 @@ import {
 } from '@bolusi/modules/repair';
 import {
   CUSTOMER_RECORD_KIND,
+  NewServisanCard,
   MessageDraftCard,
   EverywhereSearch,
   repairSearchSources,
@@ -1999,6 +2000,25 @@ export default function App(props: AppProps): React.JSX.Element {
             />
           </PurchasingRuntimeProvider>
         ) : null;
+      case 'repair.intake': {
+        const { repair } = props;
+        const open = (target: RepairOpenTarget): void => {
+          leave();
+          askNonce.current += 1;
+          setRepairOpen({ nonce: askNonce.current, target });
+          setRoute('home');
+          selectTab('repair');
+        };
+        return repair === undefined || !repairAbilities(repair.hasPermission).intake ? null : (
+          <RepairRuntimeProvider runtime={repair}>
+            <NewServisanCard
+              draft={{ ...draft, turnId, corrected }}
+              onOpenForm={(intake) => open({ kind: 'newIntake', draft: intake })}
+              onOpenTicket={(ticketId) => open({ kind: 'ticket', ticketId })}
+            />
+          </RepairRuntimeProvider>
+        );
+      }
       case 'repair.message': {
         const { repair } = props;
         return repair === undefined ? null : (
@@ -3426,6 +3446,7 @@ export default function App(props: AppProps): React.JSX.Element {
                             onRegisterSurfaceNav={registerRepairNav}
                             // A visit starts no intake: a half-done one stays with the home store.
                             restoredDraft={visiting ? null : restoredRepairDraft}
+                            waitingIntake={visiting ? null : deviceIntake}
                             intakeStartedBy={visiting ? null : intakeStartedBy}
                             onDraftChange={visiting ? ignoreRepairDraft : publishRepairDraft}
                             onOpenSyncStatus={openSyncStatus}

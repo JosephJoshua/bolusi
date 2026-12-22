@@ -55,6 +55,8 @@ export function useListedQuote(
   draft: IntakeDraft,
   setDraft: (change: (draft: IntakeDraft) => IntakeDraft) => void,
   options: IntakeOptionLists,
+  /** The store's own lists are read (or cannot be), rather than the built-in ones standing in. */
+  optionsRead: boolean,
 ): ListedQuote {
   const brand = useSettledValue(draft.device.brand.trim());
   const model = useSettledValue(draft.device.model.trim());
@@ -79,8 +81,8 @@ export function useListedQuote(
   }, [rows, picked]);
 
   useEffect(() => {
-    // Until the list is read the lines stay as they are, so a slow read never drops a line.
-    if (rows === null) return;
+    // Until both lists are read the lines stay as they are, so a slow read never drops a line.
+    if (rows === null || !optionsRead) return;
     setDraft((current) => {
       const unlisted = current.unlisted.filter((key) => quote.listed.has(key));
       const wanted = [...quote.listed.values()].filter((line) => !unlisted.includes(line.key));
@@ -89,7 +91,7 @@ export function useListedQuote(
         ? current
         : { ...current, lines, unlisted };
     });
-  }, [rows, quote, setDraft]);
+  }, [rows, quote, setDraft, optionsRead]);
 
   return quote;
 }

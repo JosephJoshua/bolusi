@@ -68,6 +68,7 @@ import {
   toggled,
   signedAmount,
   listedAsDiscount,
+  toldPriceLeft,
   withoutLine,
   type IntakeDraft,
   type IntakeStep,
@@ -967,6 +968,7 @@ export function PriceStep({
 }): React.JSX.Element {
   const kinds = usePriceKinds();
   const lines = draft.lines.length === 0 ? [EMPTY_LINE] : draft.lines;
+  const toldPrice = toldPriceLeft(draft);
   const setLine = (index: number, patch: Partial<QuoteLineDraft>): void =>
     update({ lines: lines.map((line, i) => (i === index ? { ...line, ...patch } : line)) });
   // Lines opened with "Ubah": the rest of the list's lines stay one row each.
@@ -1082,6 +1084,11 @@ export function PriceStep({
           {formatMoney(intakeTotal(draft.lines))}
         </Text>
       </CoachedView>
+      {toldPrice === null ? null : (
+        <Text style={styles.toldPrice} testID={`${testID}.toldPrice`}>
+          {tn('repair.aiIntake.toldPrice', { amount: formatMoney(toldPrice) })}
+        </Text>
+      )}
       <View style={repairStyles.gap}>
         <TextInput
           label={tn('repair.price.downPaymentInput')}
@@ -1413,6 +1420,7 @@ const styles = StyleSheet.create({
   reviewDeviceName: { flexShrink: 1 },
   remove: { alignSelf: 'flex-end', marginTop: space.md },
   total: { marginTop: space.lg },
+  toldPrice: { ...type.bodySm, color: color.warning, textAlign: 'right' },
   reviewLine: { marginBottom: space.sm },
   reviewTotal: {
     paddingTop: space.md,

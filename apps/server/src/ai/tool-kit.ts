@@ -12,6 +12,7 @@ import {
 import { z } from 'zod';
 
 import { dayStart } from './catalog.js';
+import type { OfferedRepair } from './intake-draft.js';
 import type { Memory } from './memories.js';
 import type { NameBook } from './names.js';
 import type { NoteBook } from './notes.js';
@@ -40,6 +41,8 @@ export interface AskPerson {
   readonly costCategories: readonly { readonly id: string; readonly name: string }[] | null;
   /** The suppliers, or null when they may not order parts in this store. */
   readonly suppliers: readonly { readonly id: string; readonly name: string }[] | null;
+  /** The repairs this store offers, or null when they may not take a phone in there. */
+  readonly repairs: readonly OfferedRepair[] | null;
   /** Whether they may message this store's servisan customers. */
   readonly messagesCustomers: boolean;
   /** Whether they hold an owner's powers: what everyone should know is theirs to say. */

@@ -676,6 +676,29 @@ function demoAnswer(question: string): AskRes {
       ],
     };
   }
+  if (/^\s*servisan baru/i.test(question)) {
+    return {
+      answer: 'Sudah saya siapkan. Periksa, lalu tambahkan foto HP.',
+      sources: [],
+      drafts: [
+        {
+          kind: 'repair.intake',
+          customerName: 'Yohana Rumbiak',
+          customerPhone: '0812 3456 7890',
+          brand: 'Samsung',
+          model: 'Galaxy A14',
+          color: 'Hitam',
+          complaint: 'Layar retak, sentuhan tidak merespons',
+          repairs: [
+            { typeId: 'screen', name: 'Ganti layar', gradeId: 'original', gradeName: 'Original' },
+          ],
+          priceRp: 450_000,
+          downPaymentRp: 100_000,
+          store: DEMO_DRAFT_STORE,
+        },
+      ],
+    };
+  }
   if (/^\s*pesan/i.test(question)) {
     return {
       answer: 'Sudah saya siapkan. Periksa dahulu jumlahnya.',

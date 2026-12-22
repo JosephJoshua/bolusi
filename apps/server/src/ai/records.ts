@@ -44,7 +44,7 @@ import type { AskPerson } from './tool-kit.js';
 const DAY_MS = 86_400_000;
 
 /** A built-in repair type's or part grade's Indonesian name; an owner's own keeps its label. */
-function builtInName(id: string): string {
+export function builtInName(id: string): string {
   const names: Record<string, string | undefined> = {
     ...REPAIR_ID_CATALOG.repairType,
     ...REPAIR_ID_CATALOG.grade,
