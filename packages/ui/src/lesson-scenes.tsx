@@ -209,7 +209,9 @@ function Staff(): React.JSX.Element {
 
 const PHONE_CRACKS = 'M164 158l-10 20 10 8-12 28M154 178l-11-6M164 186l9-4';
 
-function Held({ thing }: { readonly thing: 'cracked' | 'whole' | 'goods' }): React.JSX.Element {
+type Thing = 'cracked' | 'dark' | 'whole' | 'goods';
+
+function Held({ thing }: { readonly thing: Thing }): React.JSX.Element {
   if (thing === 'goods') {
     return (
       <G strokeLinecap="round" fill="none">
@@ -225,9 +227,23 @@ function Held({ thing }: { readonly thing: 'cracked' | 'whole' | 'goods' }): Rea
   return (
     <G transform="rotate(10 160 190)">
       <Rect x={140} y={154} width={36} height={64} rx={7} fill={art.hair} />
-      <Rect x={143} y={158} width={30} height={56} rx={4} fill={art.screen} />
+      <Rect
+        x={143}
+        y={158}
+        width={30}
+        height={56}
+        rx={4}
+        fill={thing === 'dark' ? color.textMuted : art.screen}
+      />
       {thing === 'cracked' ? (
         <Path d={PHONE_CRACKS} stroke={color.surface} strokeWidth={2.4} fill="none" />
+      ) : thing === 'dark' ? (
+        <Path
+          d="M151 179l14 14M165 179l-14 14"
+          stroke={color.surface}
+          strokeWidth={4}
+          strokeLinecap="round"
+        />
       ) : (
         <Path
           d="M150 186l6 7 11-14"
@@ -283,6 +299,7 @@ const MIRROR = `matrix(-1 0 0 1 ${SCENE.width} 0)`;
 
 export type LessonSceneKind =
   | 'receive'
+  | 'claim'
   | 'handover'
   | 'sell'
   | 'count'
@@ -302,7 +319,8 @@ export type LessonSceneKind =
 /** The picture a lesson opens on: the job going on at the counter, over and over. */
 export function LessonPicture({ scene }: { readonly scene: LessonSceneKind }): React.JSX.Element {
   const breathe: Track = { at: [0, 0.5, 1], to: [0, -2, 0] };
-  const between = scene === 'receive' || scene === 'handover' || scene === 'sell';
+  const brought = scene === 'receive' || scene === 'claim';
+  const between = brought || scene === 'handover' || scene === 'sell';
   return (
     <>
       <Layer>
@@ -311,7 +329,10 @@ export function LessonPicture({ scene }: { readonly scene: LessonSceneKind }): R
       <Layer y={breathe}>
         {between ? (
           <>
-            <Customer happy={scene !== 'receive'} hair={scene === 'handover' ? 'short' : 'bun'} />
+            <Customer
+              happy={!brought}
+              hair={scene === 'handover' || scene === 'claim' ? 'short' : 'bun'}
+            />
             <Staff />
           </>
         ) : (
@@ -322,8 +343,16 @@ export function LessonPicture({ scene }: { readonly scene: LessonSceneKind }): R
       </Layer>
       {between ? (
         <Handing
-          thing={scene === 'receive' ? 'cracked' : scene === 'sell' ? 'goods' : 'whole'}
-          fromStaff={scene !== 'receive'}
+          thing={
+            scene === 'receive'
+              ? 'cracked'
+              : scene === 'claim'
+                ? 'dark'
+                : scene === 'sell'
+                  ? 'goods'
+                  : 'whole'
+          }
+          fromStaff={!brought}
         />
       ) : null}
       <Layer>
@@ -354,7 +383,7 @@ function Handing({
   thing,
   fromStaff,
 }: {
-  readonly thing: 'cracked' | 'whole' | 'goods';
+  readonly thing: Thing;
   readonly fromStaff: boolean;
 }): React.JSX.Element {
   const slide = (from: number, to: number): Track => {

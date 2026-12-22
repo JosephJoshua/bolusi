@@ -29,6 +29,7 @@ import {
   FLIGHT_MS,
   HAND_REACH,
   handStand,
+  type HandBeside,
   type HandTarget,
   LINGER_MS,
   nearestTurn,
@@ -224,7 +225,7 @@ const EASE = Easing.bezier(0.45, 0, 0.2, 1);
 function useHand(
   target: (HandTarget & { readonly id: string }) | null,
   window: { readonly width: number; readonly height: number },
-  beside: readonly CoachRect[],
+  beside: readonly HandBeside[],
 ): {
   readonly opacity: Animated.Value;
   readonly x: Animated.Value;
@@ -317,7 +318,7 @@ export function CoachPointer({
   /** What to press, which for something only to be read is not what is ringed; null for a choice. */
   readonly hand: CoachPoint | null;
   /** The other controls in sight, in window coordinates, which it keeps clear of where it can. */
-  readonly beside?: readonly CoachRect[] | undefined;
+  readonly beside?: readonly HandBeside[] | undefined;
 }): React.JSX.Element {
   // Where this layer itself is, which need not be the whole window.
   const layer = useRef<View | null>(null);
@@ -345,7 +346,7 @@ export function CoachPointer({
   const { opacity, x, y, turn } = useHand(
     hand === null ? null : { ...hand, at: inLayer(hand.at) },
     box,
-    beside.map(inLayer),
+    beside.map((one) => ({ ...inLayer(one), plain: one.plain })),
   );
   const pulse = useLoop(1_300);
   const tap = useLoop(TAP.ms);

@@ -26,6 +26,9 @@ import {
   UserPlus,
   Wallet,
   type LucideIcon,
+  Landmark,
+  MessageCircle,
+  Phone,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
 
@@ -65,6 +68,11 @@ const ICON: Readonly<Record<LessonId, LucideIcon>> = {
   hire: UserPlus,
   limits: ShieldCheck,
   figures: ChartColumn,
+  tell: MessageCircle,
+  ask: Phone,
+  claim: ShieldCheck,
+  check: ListChecks,
+  deposit: Landmark,
 };
 
 export function LessonList({
@@ -325,14 +333,14 @@ export function LessonDone({
   return (
     <Ending testId={`${TEST_ID}.done`} onPrimary>
       {/* On white, where no falling paper takes a letter away. */}
-      <div className="relative flex w-full animate-stamp flex-col gap-4 rounded-lg bg-surface p-5 text-text [@media(max-height:600px)]:gap-3 [@media(max-height:600px)]:p-4">
+      <div className="relative flex w-full animate-stamp flex-col gap-4 rounded-lg bg-surface p-5 text-text [@media(max-height:600px)]:gap-2 [@media(max-height:600px)]:p-3">
         <div className="flex flex-col gap-1">
           <h1 className="text-display font-bold">{tn('repair.practice.praise')}</h1>
           <p className="whitespace-pre-line text-heading">
             {lessonLines(tn(lesson.able), 470, desktopType.heading.size)}
           </p>
         </div>
-        <div className="flex items-center gap-4 rounded-md bg-success-bg p-4 text-left">
+        <div className="flex items-center gap-4 rounded-md bg-success-bg p-4 text-left [@media(max-height:600px)]:py-2">
           <div className="min-w-0 flex-1">
             {first === undefined ? null : <p className="text-title font-bold">{first}</p>}
             {rest.map((line) => (

@@ -30,6 +30,7 @@ import { Pressable, ScrollView, StyleSheet, View, type TextStyle } from 'react-n
 
 import { Icon } from '../components/Icon.js';
 import { Sheet } from '../components/Sheet.js';
+import { useCoachTarget } from '../coach.js';
 import { useStamp } from '../motion.js';
 import { border, color, size, space, touch, type } from '../tokens.js';
 import { RevealProvider, useKeyboardLift, useRevealingScroll } from './keyboard.js';
@@ -179,6 +180,7 @@ const styles = StyleSheet.create({
   // the content under it (the bar's 4 plus 12 is the screen's 16).
   titleAfterEdge: { marginLeft: space.md },
   titleBeforeEdge: { marginRight: space.md },
+  titleHug: { flex: 0 },
   stampSlot: { flex: 1, alignItems: 'flex-start' },
   // The titles above without `flex`: a stamped title hugs its words inside `stampSlot`.
   // Grown from its leading edge, so the big first frame of the stamp never covers the back button.
@@ -245,9 +247,10 @@ function StampedTitle({
   readonly testID: string;
 }): React.JSX.Element {
   const stamp = useStamp();
+  const coached = useCoachTarget(testID, { plain: true });
   return (
     <View style={[styles.stampSlot, ...edges]}>
-      <AnimatedText testID={testID} style={[style, stamp]}>
+      <AnimatedText ref={coached} testID={testID} style={[style, stamp]}>
         {title}
       </AnimatedText>
     </View>
@@ -343,6 +346,8 @@ export function AppShell({
   }, []);
   const overlayToast = useMemo(() => ({ toast, take: takeToast }), [toast, takeToast]);
   const docked = sheets > 0 ? null : toast;
+  // A lesson points at a record's number.
+  const coachedTitle = useCoachTarget(stampTitle ? undefined : `${testID}.title`, { plain: true });
   const titleEdges = [
     onBack === undefined ? styles.titleAfterEdge : null,
     help === undefined && syncChip == null && avatar == null ? styles.titleBeforeEdge : null,
@@ -382,13 +387,16 @@ export function AppShell({
                     testID={`${testID}.title`}
                   />
                 ) : titleChip === undefined || titleChip === null ? (
-                  <Text
-                    accessibilityRole="header"
-                    testID={`${testID}.title`}
-                    style={[titleStyle, ...titleEdges]}
-                  >
-                    {title}
-                  </Text>
+                  <View style={[styles.stampSlot, ...titleEdges]}>
+                    <Text
+                      ref={coachedTitle}
+                      accessibilityRole="header"
+                      testID={`${testID}.title`}
+                      style={[titleStyle, styles.titleHug]}
+                    >
+                      {title}
+                    </Text>
+                  </View>
                 ) : (
                   <View style={[styles.titleWithChip, ...titleEdges]}>
                     <Text
