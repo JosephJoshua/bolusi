@@ -7,7 +7,19 @@ import { demoMoneyLedger } from '../src/money/demo.js';
 test('its cash is still to count today, at any hour', async () => {
   for (let hour = 0; hour < 24; hour += 1) {
     const now = new Date(2026, 11, 22, hour, 30).getTime();
-    const demo = demoMoneyLedger({ now, accounts: [], actor: () => 'u-siti' }, () => undefined);
+    const demo = demoMoneyLedger(
+      {
+        now,
+        accounts: [],
+        actor: () => 'u-siti',
+        holds: () => true,
+        limitOf: () => null,
+        rolesHeld: () => [],
+        priceOf: () => null,
+        approvedCashOut: () => 0,
+      },
+      () => undefined,
+    );
     const [drawer] = (await demo.query('cashDrawer', {})).rows as {
       counts: Parameters<typeof countToday>[0];
     }[];

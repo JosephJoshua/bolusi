@@ -163,6 +163,17 @@ export function demoApprovals(options: {
   const page = <T>(rows: readonly T[]) => Promise.resolve({ rows, nextCursor: null });
 
   return {
+    /** What the acting person was approved under this record's id, as the rules read a permit. */
+    approvedInputs: (kind: string, targetId: string): readonly Input[] =>
+      requests
+        .filter(
+          (request) =>
+            request.kind === kind &&
+            request.status === 'approved' &&
+            request.requestedBy === actor().userId &&
+            kindOf(kind).targetId(request.input) === targetId,
+        )
+        .map((request) => request.input),
     query(name: string, input: Input): Promise<unknown> {
       if (name === 'approvalRequests') {
         const targetId = input['targetId'];
