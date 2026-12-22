@@ -1,0 +1,9 @@
+[Unit]
+Description=Hourly check that every change reaches the backup bucket
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+
+[Install]
+WantedBy=timers.target

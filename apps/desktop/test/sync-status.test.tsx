@@ -36,6 +36,7 @@ function input(): SyncStatusInput {
     tokenRejectedCount: 0,
     readSet: null,
     backfill: null,
+    resendRefusedAfter: null,
     lastServerTime: NOW,
     lastServerTimeReceivedAt: NOW,
   };

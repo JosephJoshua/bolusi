@@ -15,7 +15,7 @@ REPO_URL=${BOLUSI_REPO:-https://github.com/JosephJoshua/bolusi.git}
 echo "== packages"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -q
-apt-get install -yq postgresql-16 caddy git curl gnupg openssl xz-utils ufw unattended-upgrades
+apt-get install -yq postgresql-16 pgbackrest caddy git curl gnupg openssl xz-utils ufw unattended-upgrades
 
 echo "== Node.js $NODE_MAJOR (nodejs.org build, checksum verified)"
 if ! node --version 2>/dev/null | grep -q "^v$NODE_MAJOR\."; then

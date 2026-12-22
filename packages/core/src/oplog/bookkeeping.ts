@@ -224,3 +224,54 @@ export async function settleHeldRefusals(
   }
   return settled;
 }
+
+/** The structural view `requeueLostOps` reads and writes. */
+export interface OpRequeueRow extends OpBookkeepingRow {
+  deviceId: string;
+  seq: number;
+  signedCoreJcs: string;
+  rejectionHandledAt: number | null;
+}
+export interface OpRequeueDatabase {
+  operations: OpRequeueRow;
+}
+
+/**
+ * The server, restored from a backup, no longer holds this device's chain past `afterSeq`
+ * (sync/restored.ts): the changes it had taken are unsent again (`lost`), and so are refused ones
+ * that waited for the owner, since what the owner would have decided on is gone too. A settled
+ * refusal stays one. A change held only as a chain link (its text cleared) cannot be sent, so it
+ * stays as it is.
+ */
+export async function requeueLostOps(
+  db: Kysely<OpRequeueDatabase>,
+  input: { readonly deviceId: string; readonly afterSeq: number },
+): Promise<{ readonly sent: number; readonly held: readonly string[]; readonly refused: number }> {
+  const rows = await db
+    .selectFrom('operations')
+    .select(['id', 'syncStatus', 'rejectionReason'])
+    .where('deviceId', '=', input.deviceId)
+    .where('seq', '>', input.afterSeq)
+    .where('syncStatus', '!=', 'local')
+    .where('signedCoreJcs', '!=', '')
+    .execute();
+  const sent = rows.filter((row) => row.syncStatus === 'synced').map((row) => row.id);
+  const held = rows
+    .filter((row) => row.syncStatus === 'rejected' && row.rejectionReason === HELD_FOR_OWNER_REASON)
+    .map((row) => row.id);
+  const lost = [...sent, ...held];
+  for (let at = 0; at < lost.length; at += 500) {
+    await db
+      .updateTable('operations')
+      .set({
+        syncStatus: 'local' satisfies OpSyncStatus,
+        syncedAt: null,
+        rejectionCode: null,
+        rejectionReason: null,
+        rejectionHandledAt: null,
+      })
+      .where('id', 'in', lost.slice(at, at + 500))
+      .execute();
+  }
+  return { sent: sent.length, held, refused: rows.length - lost.length };
+}

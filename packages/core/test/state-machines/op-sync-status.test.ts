@@ -22,6 +22,7 @@ const EVENTS: readonly OpSyncEvent[] = [
   'rejected',
   'chain_gap',
   'reinstated',
+  'lost',
 ];
 
 // 03 §3, transcribed independently. `null` = INVALID_TRANSITION (no table entry).
@@ -33,6 +34,7 @@ const ORACLE: Record<OpSyncStatus, Record<OpSyncEvent, OpSyncStatus | null>> = {
     rejected: 'rejected',
     chain_gap: 'local',
     reinstated: null,
+    lost: null,
   },
   synced: {
     accepted: 'synced',
@@ -40,14 +42,17 @@ const ORACLE: Record<OpSyncStatus, Record<OpSyncEvent, OpSyncStatus | null>> = {
     rejected: null,
     chain_gap: null,
     reinstated: null,
+    lost: 'local',
   },
-  // A push never moves a refused op; only the server taking it in later does (`reinstated`).
+  // A push never moves a refused op; only the server does, taking it in later (`reinstated`)
+  // or forgetting it with the backup it was restored from (`lost`).
   rejected: {
     accepted: null,
     duplicate: null,
     rejected: null,
     chain_gap: null,
     reinstated: 'synced',
+    lost: 'local',
   },
 };
 
@@ -121,8 +126,8 @@ describe('runTransition executor over op_sync_status', () => {
         invalidChecked += 1;
       }
     }
-    // The invalid set is fixed at 8 (local×reinstated, synced×{rejected,chain_gap,reinstated},
+    // The invalid set is fixed at 9 (local×reinstated and ×lost, synced×{rejected,chain_gap,reinstated},
     // rejected×the four push events).
-    expect(invalidChecked).toBe(8);
+    expect(invalidChecked).toBe(9);
   });
 });

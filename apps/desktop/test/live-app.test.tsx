@@ -165,6 +165,7 @@ describe('the PC over the offline core', () => {
         tokenRejectedCount: 3,
         readSet: null,
         backfill: null,
+        resendRefusedAfter: null,
       },
       loopState: 'idle',
       pendingOperationCount: 4,
@@ -225,6 +226,7 @@ describe('the PC over the offline core', () => {
             tokenRejectedCount: 0,
             readSet: null,
             backfill: null,
+            resendRefusedAfter: null,
           },
           loopState: 'idle',
           pendingOperationCount: 0,
@@ -551,7 +553,7 @@ describe('the PC over the offline core', () => {
       expect(JSON.stringify(core.state.session?.deviceDrafts?.['sales'])).toContain('held-'),
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Servisan' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Servisan/ }));
     await onBoard();
     fireEvent.click(screen.getByRole('button', { name: 'Jual' }));
     // The held cart is still there: the button counts the same carts as before leaving.
