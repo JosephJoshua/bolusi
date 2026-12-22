@@ -2781,6 +2781,17 @@ export default function App(props: AppProps): React.JSX.Element {
                                       },
                                     ]
                                   : []),
+                                ...(repairSettings.whatsAppNumber
+                                  ? [
+                                      {
+                                        icon: 'phone' as const,
+                                        title: tn('repair.number.title'),
+                                        summary: tn('repair.number.summary'),
+                                        onOpen: () => setRoute('whatsAppNumber'),
+                                        testID: 'settings-whatsapp-number',
+                                      },
+                                    ]
+                                  : []),
                                 ...(repairSettings.skills
                                   ? [
                                       {
@@ -2966,6 +2977,7 @@ export default function App(props: AppProps): React.JSX.Element {
                         shellZone.route === 'cancelFees' ||
                         shellZone.route === 'uncollectedDays' ||
                         shellZone.route === 'automaticMessages' ||
+                        shellZone.route === 'whatsAppNumber' ||
                         shellZone.route === 'technicianSkills' ||
                         shellZone.route === 'printSettings' ||
                         shellZone.route === 'printPaper' ||
@@ -4045,6 +4057,7 @@ const MODULE_SURFACE_ROUTES: ReadonlySet<ShellRoute> = new Set([
   'cancelFees',
   'uncollectedDays',
   'automaticMessages',
+  'whatsAppNumber',
   'technicianSkills',
   'staff',
   'staffPins',

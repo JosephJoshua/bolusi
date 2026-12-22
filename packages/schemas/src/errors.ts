@@ -43,6 +43,12 @@ export const HTTP_ERROR_CODES = [
   'QRIS_KEY_REFUSED',
   'QRIS_AMOUNT_REFUSED',
   'QRIS_CHARGE_OPEN',
+  // Linking a store's WhatsApp number (./whatsapp.ts).
+  'WHATSAPP_NOT_SET_UP',
+  'WHATSAPP_UNAVAILABLE',
+  'WHATSAPP_ALREADY_LINKED',
+  'WHATSAPP_NOT_HEARD',
+  'WHATSAPP_KEY_REFUSED',
   'CHANGE_REFUSED',
   'PERSON_SESSION_INVALID',
   // A browser of one's own is asked for by someone with no sign-in PIN yet: it could never be opened.

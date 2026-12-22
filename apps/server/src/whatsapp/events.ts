@@ -6,6 +6,7 @@
 // the rest of its event.
 import { z } from 'zod';
 
+import { failureOfMetaCode } from './meta-errors.js';
 import type { WhatsAppFailure } from './port.js';
 import type { DeliveryEvent } from './sends.js';
 
@@ -80,7 +81,7 @@ const zRevoke = z.object({ original_message_id: zId });
 const zStatus = z.object({
   id: zId,
   status: z.enum(['sent', 'delivered', 'read', 'failed']),
-  biz_opaque_callback_data: z.uuid(),
+  biz_opaque_callback_data: maybe(z.uuid()),
   pricing: maybe(z.object({ billable: z.boolean(), category: z.string() })),
   errors: maybe(z.array(z.object({ code: z.number() }))),
 });
@@ -107,7 +108,10 @@ const zThread = z.object({
 
 const list = z.array(z.unknown()).catch([]);
 const zValue = z.looseObject({
-  metadata: z.object({ display_phone_number: zNumber }).optional().catch(undefined),
+  metadata: z
+    .object({ display_phone_number: zNumber, phone_number_id: maybe(z.string()) })
+    .optional()
+    .catch(undefined),
   contacts: list,
   messages: list,
   message_echoes: list,
@@ -120,6 +124,7 @@ const zBody = z.object({
   object: z.literal('whatsapp_business_account'),
   entry: z.array(
     z.object({
+      id: maybe(z.string()),
       time: maybe(zTime),
       changes: z.array(z.object({ field: z.string(), value: zValue })),
     }),
@@ -194,25 +199,9 @@ function said(content: z.infer<typeof zContent>): Said {
   };
 }
 
-/** https://developers.facebook.com/docs/whatsapp/cloud-api/support/error-codes */
-const FAILURES: Readonly<Record<number, WhatsAppFailure>> = {
-  131026: 'unreachable',
-  131042: 'payment',
-  368: 'connection',
-  131031: 'connection',
-  131045: 'connection',
-  133010: 'connection',
-  4: 'tryLater',
-  80007: 'tryLater',
-  130429: 'tryLater',
-  131000: 'tryLater',
-  131016: 'tryLater',
-  131056: 'tryLater',
-  131057: 'tryLater',
-};
 function failureOf(code: number | undefined): WhatsAppFailure {
-  if (code === undefined) return 'other';
-  return FAILURES[code] ?? (code >= 132000 && code < 133000 ? 'template' : 'other');
+  const failure = code === undefined ? 'other' : failureOfMetaCode(code);
+  return failure === 'unknown' ? 'other' : failure;
 }
 
 function each<T>(items: readonly unknown[], schema: z.ZodType<T>): T[] {
@@ -292,7 +281,9 @@ function deliveries(items: readonly unknown[]): WhatsAppEvent[] {
   return each(items, zStatus).map((status) => ({
     type: 'delivery',
     event: {
-      reference: status.biz_opaque_callback_data,
+      ...(status.biz_opaque_callback_data === undefined
+        ? {}
+        : { reference: status.biz_opaque_callback_data }),
       providerMessageId: status.id,
       state:
         status.status === 'failed'
@@ -342,15 +333,54 @@ function accountEvents(event: string | undefined, at: number | undefined): Whats
   return [];
 }
 
-/** The events in one post about the number `own`; anything about another number is left out. */
-export function readEvents(body: unknown, own: string): readonly WhatsAppEvent[] {
+/** A number a post is about, as Meta knows it. */
+export interface NamedNumber {
+  readonly phoneNumber: string;
+  readonly phoneNumberId: string | undefined;
+  readonly businessId: string | undefined;
+}
+
+/** The number in the example posts Meta's and a partner's "test" buttons send. */
+const EXAMPLE_NUMBER = '16505551111';
+
+/** The numbers one post is about. */
+export function numbersIn(body: unknown): readonly NamedNumber[] {
+  const read = zBody.safeParse(body);
+  if (!read.success) return [];
+  return read.data.entry.flatMap(({ id: businessId, changes }) =>
+    changes.flatMap(({ value: { metadata } }) => {
+      const phoneNumber = metadata?.display_phone_number;
+      const phoneNumberId = metadata?.phone_number_id;
+      return !phoneNumber || phoneNumber === EXAMPLE_NUMBER
+        ? []
+        : [{ phoneNumber, phoneNumberId, businessId }];
+    }),
+  );
+}
+
+/**
+ * The events in one post about the number `own`; anything about another number is left out. What
+ * happened to a WhatsApp account counts only for `businessId`, the one the number is in: null while
+ * that is not known, when another number may have been linked by mistake.
+ */
+export function readEvents(
+  body: unknown,
+  own: string,
+  businessId: string | null,
+): readonly WhatsAppEvent[] {
   const read = zBody.safeParse(body);
   if (!read.success) return [];
   return read.data.entry
-    .flatMap((entry) => entry.changes.map((change) => ({ ...change, time: entry.time })))
-    .flatMap(({ field, value, time }): WhatsAppEvent[] => {
-      if (field === 'account_update') return accountEvents(value.event, time);
-      if (value.metadata?.display_phone_number?.replace(/\D/g, '') !== own) return [];
+    .flatMap((entry) =>
+      entry.changes.map((change) => ({ ...change, time: entry.time, account: entry.id })),
+    )
+    .flatMap(({ field, value, time, account }): WhatsAppEvent[] => {
+      if (field === 'account_update') {
+        return businessId !== null && account === businessId
+          ? accountEvents(value.event, time)
+          : [];
+      }
+      if (value.metadata?.display_phone_number !== own) return [];
       switch (field) {
         case 'messages':
           return [

@@ -27,6 +27,7 @@ import {
   SkillsSettings,
   SlipSettings,
   MessagesSettings,
+  WhatsAppNumberSettings,
   UncollectedSettings,
   tn,
   useRepairRuntime,
@@ -96,6 +97,7 @@ type SettingsPageKey =
   | 'fees'
   | 'uncollected'
   | 'messages'
+  | 'whatsAppNumber'
   | 'skills'
   | 'slip'
   | 'paymentMethods'
@@ -227,6 +229,9 @@ export function SettingsPage({
             : []),
           ...(repair.messages
             ? [{ value: 'messages' as const, label: tn('repair.messages.title') }]
+            : []),
+          ...(repair.whatsAppNumber
+            ? [{ value: 'whatsAppNumber' as const, label: tn('repair.number.title') }]
             : []),
           ...(repair.skills
             ? [{ value: 'skills' as const, label: tn('repair.skills.title') }]
@@ -487,6 +492,8 @@ function Page({
       return <UncollectedSettings onDirtyChange={onDirtyChange} />;
     case 'messages':
       return <MessagesSettings onDirtyChange={onDirtyChange} />;
+    case 'whatsAppNumber':
+      return <WhatsAppNumberSettings />;
     case 'skills':
       return <SkillsSettings onDirtyChange={onDirtyChange} />;
     case 'slip':

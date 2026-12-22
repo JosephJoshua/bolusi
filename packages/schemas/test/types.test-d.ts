@@ -107,6 +107,12 @@ export type AssertHttpErrorCodeUnion = Expect<
     // AI: no model could answer, or a monthly AI limit is used up.
     | 'AI_UNAVAILABLE'
     | 'AI_BUDGET_USED'
+    // A store's or person's WhatsApp number linked through Dualhook.
+    | 'WHATSAPP_NOT_SET_UP'
+    | 'WHATSAPP_UNAVAILABLE'
+    | 'WHATSAPP_ALREADY_LINKED'
+    | 'WHATSAPP_NOT_HEARD'
+    | 'WHATSAPP_KEY_REFUSED'
   >
 >;
 export type AssertSyncStatusUnion = Expect<Equal<SyncStatus, 'local' | 'synced' | 'rejected'>>;

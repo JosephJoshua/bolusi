@@ -31,6 +31,7 @@ export { StoreBasicsList } from './StoreBasicsList.js';
 export { PAPER_KEY, PHONE_PAPERS, paperLabel, useDevicePaper } from '../paper.js';
 export { phoneDocumentPrinter } from '../document-printer.js';
 export { MessagesScreen, type MessagesScreenProps } from './MessagesScreen.js';
+export { WhatsAppNumberScreen } from './WhatsAppNumberScreen.js';
 export { UncollectedDaysScreen, type UncollectedDaysScreenProps } from './UncollectedDaysScreen.js';
 export {
   TechnicianSkillsScreen,
