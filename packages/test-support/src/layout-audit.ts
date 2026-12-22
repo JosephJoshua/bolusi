@@ -673,9 +673,15 @@ export function auditLayout(options: LayoutAuditOptions): LayoutIssue[] {
     if (texts.some((other) => other !== el && other.contains(el))) continue;
     const last = lines.at(-1)!;
     const widest = Math.max(...lines.map((line) => line.width));
-    // Two words longer together than a narrow column can hold may part (`holdLastWord`).
-    const ending = textOf(el).trim().split(/\s+/).slice(-2).join('');
-    if (last.words === 1 && last.width < widest * 0.3 && ending.length <= 14) {
+    // Two words longer together than a narrow column can hold may part, and so may
+    // two facts (`holdLastWord`).
+    const ending = textOf(el).trim().split(/\s+/).slice(-2);
+    if (
+      last.words === 1 &&
+      last.width < widest * 0.3 &&
+      ending[0] !== '·' &&
+      ending.join('').length <= 14
+    ) {
       report('word-alone', name(el), `${String(lines.length)} lines, the last one word`);
     }
     // Large text needs one line more before the button is in its way.

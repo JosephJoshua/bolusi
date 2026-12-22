@@ -11,6 +11,10 @@ describe('holdLastWord', () => {
     expect(holdLastWord('Ganti layar (Original)')).toBe('Ganti layar (Original)');
   });
 
+  it('lets the last fact of a line stand alone', () => {
+    expect(holdLastWord('Yohanis Mandowen · K7Q-0031')).toBe('Yohanis Mandowen · K7Q-0031');
+  });
+
   it('leaves short labels and long last words free to wrap', () => {
     expect(holdLastWord('Tutup kas')).toBe('Tutup kas');
     expect(holdLastWord('Belum dapat disinkronkan')).toBe('Belum dapat disinkronkan');
