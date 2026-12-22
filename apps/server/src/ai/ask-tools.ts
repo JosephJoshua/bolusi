@@ -31,6 +31,7 @@ import { ApiError } from '../errors.js';
 import { APP_TOOLS } from './app-tools.js';
 import { CHAT_TOOLS } from './chat-tools.js';
 import { RECORD_TOOLS } from './record-tools.js';
+import { WHATSAPP_TOOLS } from './whatsapp-tools.js';
 import { runReport } from '../reports/reports.js';
 import { measureBreakdowns, measureFilters, measurePermission, runMeasure } from './catalog.js';
 import { draftedCost } from './cost-draft.js';
@@ -129,6 +130,7 @@ export const ASK_TOOLS = {
   ...APP_TOOLS,
   ...CHAT_TOOLS,
   ...RECORD_TOOLS,
+  ...WHATSAPP_TOOLS,
 
   count: tool({
     description:

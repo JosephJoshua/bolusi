@@ -460,6 +460,14 @@ rounds or about 25 seconds, then writes the answer. The tools (`ai/ask-tools.ts`
   side of one), `find_chat_tasks` lists the tasks. The model writes two to five searches in other words
   and short forms, so there is no index of meanings (embeddings): on the shop chat of the eval it
   finds every answer without one;
+- WhatsApp with customers (`ai/whatsapp-tools.ts`, `whatsapp/lookup.ts`): `find_whatsapp` searches
+  what was written on the linked numbers, or lists the chats whose last message is the customer's
+  (the last 14 days unless days are asked for), and `read_whatsapp` reads one chat in order. A
+  customer goes by the name saved on the phone, else as the Pelanggan of that number's store have them, else as they call
+  themselves, else their number, and two of one name are told apart by their numbers. In a message,
+  its customer's name, a part of it too, and every mobile number are marks. Messages Bolusi sent by
+  itself are not found. Reactions are left out, and a photo or voice message is only said to
+  be one;
 - `calculate`: the server does the sums, the model never adds up;
 - fill in work (see "Drafted actions") or ask one question back.
 
@@ -476,7 +484,10 @@ Rules that hold whatever the model writes:
   the person may no longer read that conversation, or a message it was told is deleted (an owner, who
   reads deleted messages in Chat, keeps it). Reading marks nothing as read. A message is sent to the model as it was written,
   so a customer named in one is not a mark unless the conversation already knows the name.
-- Pay, kasbon, attendance, requests to approve, the change history and chats are **private** tools. From the moment one is read,
+- WhatsApp on a person's own number is read by them alone, not by the owner. A store's number is read
+  by whoever may take in servisan there (`repair.intake`), and by the owner. An answer from it hides
+  once that is no longer so, or once a message it was told is deleted.
+- Pay, kasbon, attendance, requests to approve, the change history, chats and WhatsApp are **private** tools. From the moment one is read,
   every model that question is sent to is on a paid key, and so is every later question of the
   conversation: a free key's provider may learn from what it is sent. With no paid key they are
   refused. A question Tanya AI offered in such a conversation is not learned from at night.

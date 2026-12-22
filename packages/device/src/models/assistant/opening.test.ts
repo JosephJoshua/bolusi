@@ -64,11 +64,11 @@ test('late work leads as one line over its stores; a slow start of the day is no
 
 test('the greeting follows the hour at the stores', () => {
   expect([3, 9, 12, 16, 19].map((hour) => openingGreeting(at(hour)))).toStrictEqual([
-    'Selamat malam',
-    'Selamat pagi',
-    'Selamat siang',
-    'Selamat sore',
-    'Selamat malam',
+    'Selamat malam!',
+    'Selamat pagi!',
+    'Selamat siang!',
+    'Selamat sore!',
+    'Selamat malam!',
   ]);
 });
 
