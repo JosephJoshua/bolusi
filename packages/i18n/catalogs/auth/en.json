@@ -769,7 +769,6 @@
     "placeholder": "Type your question",
     "send": "Send question",
     "asking": "Counting…",
-    "figures": "Where the figures come from",
     "noStores": "No stores yet",
     "noAnswer": "No answer for this question yet.",
     "measure": {
@@ -943,7 +942,36 @@
       "repairPrices": "repair prices",
       "sum": "the sums",
       "draft": "the form for you"
-    }
+    },
+    "list": {
+      "owed": "Unpaid {amount}",
+      "received": "In {day}",
+      "returned": "Picked up {day}",
+      "late": "Late, {days} days in store",
+      "unpaid": "Not paid yet",
+      "noCustomer": "No customer name",
+      "bon": "Tab",
+      "repair": "Repair {number}",
+      "sale": "Sale {number}",
+      "since": "since {day}",
+      "out": "Out of stock",
+      "overdue": "Overdue since {day}",
+      "due": "Due {day}",
+      "report": "{report} report",
+      "cut": "Showing {shown} of {found}",
+      "all": "See all ({count})",
+      "less": "Show less",
+      "title": {
+        "repairs": "Repairs",
+        "sales": "Sales",
+        "owing": "Unpaid",
+        "items": "Items",
+        "bills": "Supplier bills",
+        "cashMoves": "Cash records",
+        "repairPrices": "Repair price list"
+      }
+    },
+    "otherSources": "Other data ({count})"
   },
   "charts": {
     "title": "Home",

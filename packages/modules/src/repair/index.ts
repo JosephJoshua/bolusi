@@ -12,7 +12,7 @@ export {
 } from './place-map.js';
 export * from './constants.js';
 export * from './intake-options.js';
-export { builtInLabel } from './labels.js';
+export { builtInLabel, statusLabel } from './labels.js';
 export * from './options-editor.js';
 export * from './screen-lock.js';
 export type * from './schema.js';

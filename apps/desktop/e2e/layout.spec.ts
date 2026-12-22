@@ -1558,6 +1558,9 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(lastTurn().getByTestId('desktop.assistant.answer')).toContainText(
       'Rp\u00A05.185.000',
     );
+    // The chart stands where the answer names it; the other figure waits behind its name.
+    await expect(lastTurn().getByTestId('desktop.assistant.figure')).toHaveCount(1);
+    await lastTurn().getByTestId('desktop.assistant.otherSources').click();
     await expect(lastTurn().getByTestId('desktop.assistant.figure')).toHaveCount(2);
     await expect(page.getByTestId('desktop.assistant.followUp')).toHaveCount(3);
     // The conversation is kept, at the top of the history.
@@ -1604,6 +1607,34 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await lastTurn().getByTestId('desktop.assistant.save').first().click();
     await expect(page.getByTestId('desktop.assistant.saved')).toContainText('Tersimpan di Beranda');
     await check(`assistant-saved-${size}`);
+    // Records are listed in the answer, the first few of them until all are asked for; a report
+    // reads the same way, and what the answer does not name waits under it.
+    await page.getByTestId('desktop.assistant.new').click();
+    const listAsk = page.getByTestId('desktop.assistant.composer.field');
+    for (const [question, name, rows] of [
+      ['Servisan mana yang terlambat?', 'records', 7],
+      ['Bagaimana usaha saya bulan ini?', 'report', 3],
+    ] as const) {
+      await listAsk.locator('textarea').or(listAsk).first().fill(question);
+      await page.getByTestId('desktop.assistant.composer.send').click();
+      await expect(lastTurn().getByTestId('desktop.assistant.list')).toBeVisible();
+      await check(`assistant-${name}-${size}`);
+      const more = lastTurn().getByTestId('desktop.assistant.listMore');
+      if (name === 'records') await more.click();
+      else await lastTurn().getByTestId('desktop.assistant.otherSources').click();
+      await expect(
+        lastTurn().getByTestId('desktop.assistant.list').first().locator('li'),
+      ).toHaveCount(rows);
+      await check(`assistant-${name}-open-${size}`);
+    }
+    // A servisan this PC holds opens from the answer; Tanya AI then goes on where it was left.
+    await page.getByTestId('desktop.assistant.listOpen').first().click();
+    await expect(page.getByTestId('repair.desk.ticket.customer')).toContainText('Yohanis Wenda');
+    await openPlace(page, 'Beranda');
+    await page.getByTestId('nav.beranda').click();
+    await page.getByTestId('desktop.beranda.ask').click();
+    await expect(page.getByTestId('desktop.assistant.turn')).toHaveCount(2);
+    await expect(lastTurn().getByTestId('desktop.assistant.answer')).toContainText('naik 12%');
     // A question that could be read several ways is asked back, its choices to tap.
     await page.getByTestId('desktop.assistant.new').click();
     await expect(page.getByTestId('desktop.assistant.examples')).toBeVisible();
