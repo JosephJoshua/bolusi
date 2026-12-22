@@ -7,6 +7,7 @@
  * wrap, never truncate; one that may not wrap at all (a date with its time, kept whole) takes the
  * whole row by itself once a large font leaves half a row too narrow for it.
  */
+import { useCoachTarget } from '../coach.js';
 import type { ReactNode } from 'react';
 import { Text } from '../text.js';
 import { StyleSheet, View } from 'react-native';
@@ -70,9 +71,10 @@ export function Fact({
   testID,
 }: FactProps): React.JSX.Element {
   const { textScale } = useViewport();
+  const coached = useCoachTarget(testID, { plain: true });
   const whole = wide || outgrowsHalf(value, textScale);
   return (
-    <View style={[styles.fact, whole ? styles.wide : null]}>
+    <View ref={coached} collapsable={false} style={[styles.fact, whole ? styles.wide : null]}>
       {action === undefined || action === null ? (
         <Text style={styles.label}>{label}</Text>
       ) : (

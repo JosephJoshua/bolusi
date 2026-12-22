@@ -12,6 +12,12 @@ export interface HandRect {
   readonly height: number;
 }
 
+/** What stands beside it. */
+export interface HandBeside extends HandRect {
+  /** Only words: all of it is read, where a control has its words at its start. */
+  readonly plain?: boolean | undefined;
+}
+
 /** What the finger points at. */
 export interface HandTarget {
   readonly at: HandRect;
@@ -76,8 +82,8 @@ function boxAt(tip: HandStand['tip'], turn: number): HandRect {
 }
 
 /** Where a wide answer has its words: at its start. The hand may lie over the rest. */
-const wordsOf = (one: HandRect): HandRect =>
-  one.width < NARROW ? one : { ...one, width: one.width * WORDY };
+const wordsOf = (one: HandBeside): HandRect =>
+  one.plain === true || one.width < NARROW ? one : { ...one, width: one.width * WORDY };
 
 /** How much of the boxes one lies over. */
 export const covered = (box: HandRect, others: readonly HandRect[]): number =>
@@ -106,7 +112,7 @@ function stand({ at, plain = false }: HandTarget, share: number, turn: number): 
 export function handStand(
   target: HandTarget,
   window: { readonly width: number; readonly height: number },
-  beside: readonly HandRect[] = [],
+  beside: readonly HandBeside[] = [],
   before?: { readonly share: number; readonly turn: number } | undefined,
 ): HandStand & { readonly share: number } {
   const { at, field = false } = target;

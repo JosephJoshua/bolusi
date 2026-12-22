@@ -3,23 +3,30 @@ import { CoachPointer, type CoachRegistry } from '@bolusi/ui';
 import { useCallback } from 'react';
 
 import type { RepairKey } from '../i18n.js';
-import type { Lesson } from '../lesson.js';
+import type { Lesson, LessonProgress } from '../lesson.js';
 import { useLessonWalk, type LessonSaid } from '../lesson-walk.js';
 
 export function LessonCoach({
   lesson,
+  progress,
   registry,
   onSay,
   onRead,
 }: {
   readonly lesson: Lesson;
+  readonly progress: LessonProgress;
   readonly registry: CoachRegistry;
   readonly onSay: (said: LessonSaid) => void;
   /** Told each sentence read that asked only for that. */
   readonly onRead: (say: RepairKey) => void;
 }): React.JSX.Element | null {
   const controls = useCallback(() => registry.controls(), [registry]);
-  const pointing = useLessonWalk(lesson.screens, controls, onSay, onRead);
+  const pointing = useLessonWalk(
+    progress === 0 ? lesson.screens : lesson.then![progress - 1]!.screens,
+    controls,
+    onSay,
+    onRead,
+  );
   return pointing === null ? null : (
     <CoachPointer
       ring={pointing.ring}

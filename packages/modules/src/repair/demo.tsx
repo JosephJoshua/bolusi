@@ -983,7 +983,20 @@ function seedTickets(settled = false): TicketDetailRow[] {
         complaint: 'Tidak bisa mengisi daya',
         outcome: 'in_repair',
         technicianId: 'u-yosua',
-        lines: [line('part', 'Konektor cas A57', 60_000), line('labour', 'Ganti konektor', 50_000)],
+        lines: [
+          line('part', 'Konektor cas A57', 60_000),
+          line('labour', 'Ganti konektor', 50_000),
+          // Practice asks the customer about it.
+          ...(settled
+            ? [
+                line('part', 'Baterai A57', 180_000, {
+                  status: 'proposed',
+                  reason: 'Baterai kembung, harus diganti',
+                  createdBy: 'u-yosua',
+                }),
+              ]
+            : []),
+        ],
         repairTypes: ['chargingPort'],
         hoursAgo: 5 * 24 + 4,
         extraPhotos: [photoRow('before:m18')],
@@ -991,7 +1004,7 @@ function seedTickets(settled = false): TicketDetailRow[] {
       // Repaired at Rp 0 for a regular customer: it goes home free only with an owner's yes.
       ticket({
         id: 't-13',
-        number: 'K7Q-0010',
+        number: 'K7Q-0013',
         customer: 'Paulus Rumbiak',
         phone: '0812-7788-9900',
         brand: 'Samsung',
@@ -1405,7 +1418,7 @@ export function demoRepairRuntime(
   const joinedInto = new Map<string, string>();
   const keptOf = (customerId: string): string => joinedInto.get(customerId) ?? customerId;
   let tickets = [...seeded, ...historyTickets(Math.max(0, ticketCount - seeded.length))];
-  let counter = 13;
+  let counter = 14;
   let options: IntakeOptionSettings = { lists: DEFAULT_INTAKE_OPTIONS, hidden: NOTHING_HIDDEN };
   let optionIds = 0;
   let cancelFees = { beforeWork: 0, afterWork: 50_000 };
