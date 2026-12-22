@@ -11,6 +11,7 @@ import { canonicalJson } from '../shared/canonical-json.js';
 import {
   DEFAULT_BON_DAYS,
   SALES_CUSTOMER_ENTITY,
+  SALES_CUSTOMER_KTP_ENTITY,
   SALES_SALE_ENTITY,
   SALES_RETURN_ENTITY,
   SALES_PRICE_CATEGORIES_ENTITY,
@@ -43,6 +44,7 @@ import type {
   QuoteWrittenPayload,
   QuoteOrderedPayload,
   OrderLinkSetPayload,
+  CustomerKtpRecordedPayload,
   CartEmptiedPayload,
 } from './operations.js';
 import { orderWordKey } from './order-words.js';
@@ -93,6 +95,39 @@ export const salesCustomerBonLimitsTable: ProjectionTableManifest = {
     bon_limit: 'integer',
     set_by: 'text',
     set_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: SALES_CUSTOMER_ENTITY,
+  entityIdColumn: 'customer_id',
+  projectionVersion: 1,
+};
+
+export const salesCustomerKtpsTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    customer_id: 'text',
+    nik: 'text',
+    name: 'text',
+    photo_json: 'text',
+    recorded_by: 'text',
+    recorded_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: SALES_CUSTOMER_KTP_ENTITY,
+  entityIdColumn: 'customer_id',
+  projectionVersion: 1,
+};
+
+export const salesCustomerKtpMarksTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    customer_id: 'text',
+    marked_by: 'text',
+    marked_at: 'integer',
   },
   primaryKey: ['id'],
   entityType: SALES_CUSTOMER_ENTITY,
@@ -490,6 +525,38 @@ export const customerBonLimitSetApplier: Applier = async (db, op) => {
       bonLimit,
       setBy: op.userId,
       setAt: op.timestamp,
+    })
+    .execute();
+};
+
+export const customerKtpRecordedApplier: Applier = async (db, op) => {
+  const { nik, name, photo } = payloadOf<CustomerKtpRecordedPayload>(op);
+  await db
+    .insertInto('salesCustomerKtps')
+    .values({
+      id: op.id,
+      tenantId: op.tenantId,
+      storeId: storeOf(op),
+      customerId: op.entityId,
+      nik,
+      name,
+      photoJson: canonicalJson(photo),
+      recordedBy: op.userId,
+      recordedAt: op.timestamp,
+    })
+    .execute();
+};
+
+export const customerKtpMarkedApplier: Applier = async (db, op) => {
+  await db
+    .insertInto('salesCustomerKtpMarks')
+    .values({
+      id: op.id,
+      tenantId: op.tenantId,
+      storeId: storeOf(op),
+      customerId: op.entityId,
+      markedBy: op.userId,
+      markedAt: op.timestamp,
     })
     .execute();
 };

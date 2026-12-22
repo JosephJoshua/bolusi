@@ -26,12 +26,15 @@ import {
   salesQuotesTable,
   salesQuoteLinesTable,
   salesOrderLinksTable,
+  salesCustomerKtpMarksTable,
+  salesCustomerKtpsTable,
   salesEmptiedCartsTable,
 } from './applier.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
 import { REPAIR_PERMISSION } from '../repair/constants.js';
 import {
   customerBonsQuery,
+  customerKtpQuery,
   customerQuery,
   customerSalesQuery,
   customersQuery,
@@ -59,6 +62,8 @@ import {
   setCustomerCategoryInput,
   setOrderLinkHandler,
   setOrderLinkInput,
+  keepCustomerKtpHandler,
+  keepCustomerKtpInput,
   setPriceCategoriesHandler,
   setPriceCategoriesInput,
   setPricesHandler,
@@ -165,6 +170,13 @@ export const SALES_PERMISSIONS = {
     decision: true,
     description: 'Can take goods back after the return days are over.',
   },
+  [SALES_PERMISSION.readKtp]: {
+    scope: 'store',
+    isDangerous: true,
+    // Reading changes nothing, so it asks for no approval PIN.
+    decision: false,
+    description: 'Can see the NIK and photo of the KTP kept for a customer.',
+  },
 } as const;
 
 const P = SALES_PERMISSION;
@@ -201,6 +213,8 @@ export const salesModuleManifest = {
       [SALES_TABLE.quotes]: salesQuotesTable,
       [SALES_TABLE.quoteLines]: salesQuoteLinesTable,
       [SALES_TABLE.orderLinks]: salesOrderLinksTable,
+      [SALES_TABLE.customerKtps]: salesCustomerKtpsTable,
+      [SALES_TABLE.customerKtpMarks]: salesCustomerKtpMarksTable,
       [SALES_TABLE.emptiedCarts]: salesEmptiedCartsTable,
     },
   },
@@ -233,6 +247,11 @@ export const salesModuleManifest = {
       permission: P.setBonLimit,
       input: setCustomerBonLimitInput,
       handler: setCustomerBonLimitHandler,
+    },
+    keepCustomerKtp: {
+      permission: P.sell,
+      input: keepCustomerKtpInput,
+      handler: keepCustomerKtpHandler,
     },
     recordOpeningBon: {
       permission: MONEY_PERMISSION.recordAccountMoney,
@@ -335,6 +354,7 @@ export const salesModuleManifest = {
     saleCustomers: saleCustomersQuery,
     customers: customersQuery,
     customer: customerQuery,
+    customerKtp: customerKtpQuery,
     customerSales: customerSalesQuery,
     customerBons: customerBonsQuery,
     warranties: warrantiesQuery,

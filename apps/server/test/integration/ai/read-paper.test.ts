@@ -514,3 +514,34 @@ test('the counter’s handover photo is held against the intake photo once, char
   expect((await check(cashier, await ticket(storeA, false), other)).status).toBe(404);
   expect(calls).toHaveLength(1);
 });
+
+test('whoever sells may have a KTP read, with nothing of it kept and no AI scan switch needed', async () => {
+  const { p, device, cashier } = await setup();
+  const technician = await seedUser(h, {
+    tenantId: p.tenantId,
+    name: 'T',
+    storeIds: [p.storeIds[0]!],
+    roleKeys: ['technician'],
+  });
+  answer = () => Promise.resolve({ nik: '9271011203900001', name: 'YOHANIS CONTOH' } as never);
+  const ask = async (userId: string, body: unknown) =>
+    h.app.request('http://srv.test/v1/ai/read/ktp', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${device.token}`,
+        ...(await asPerson(h, device.token, userId)),
+      },
+      body: JSON.stringify(body),
+    });
+  const picture = { mimeType: 'image/jpeg', image: 'AAAA' };
+  const res = await ask(cashier, picture);
+  expect(res.status).toBe(200);
+  expect(await res.json()).toEqual({ nik: '9271011203900001', name: 'YOHANIS CONTOH' });
+  expect(calls.map((call) => call.request.paidOnly)).toEqual([true]);
+  expect(await h.idb.db.selectFrom('aiReads').selectAll().execute()).toHaveLength(0);
+
+  expect((await ask(technician, picture)).status).toBe(403);
+  expect((await ask(cashier, { ...picture, image: 'not base64!' })).status).toBe(422);
+  expect(calls).toHaveLength(1);
+});

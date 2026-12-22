@@ -159,6 +159,26 @@ export async function selectPrunable<DB>(db: Kysely<DB>): Promise<readonly Pruna
 }
 
 /**
+ * Files already on the server that an op of one of `types` names: evidence this device sent but may
+ * not keep (a customer's KTP on the counter's phone). `types` are the ones the device holds only as
+ * chain links (core `DeviceReads.heldTypes`).
+ */
+export async function selectHeldFiles<DB>(
+  db: Kysely<DB>,
+  types: readonly string[],
+): Promise<readonly { readonly id: string; readonly localPath: string }[]> {
+  if (types.length === 0) return [];
+  const result = await sql<{ id: string; localPath: string }>`
+    SELECT media_items.id AS "id", media_items.local_path AS "localPath"
+    FROM media_items
+    JOIN operations ON operations.id = media_items.attached_to_operation_id
+    WHERE media_items.local_path IS NOT NULL AND media_items.upload_status = 'uploaded'
+      AND operations.type IN (${sql.join(types)})
+  `.execute(db);
+  return result.rows;
+}
+
+/**
  * 06 §7's `delete_file` half: "the local file deleted 7 days after `uploadedAt`; the `MediaItem`
  * row is kept forever with `localPath = null` (the record is the index into server media; deleting
  * rows would orphan `mediaRef`s)."

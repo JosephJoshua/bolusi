@@ -74,9 +74,11 @@ import type {
   QuoteWrittenPayload,
   QuoteOrderedPayload,
   OrderLinkSetPayload,
+  CustomerKtpRecordedPayload,
 } from './operations.js';
 import { orderCodeFor } from './order-link.js';
 import type { SalesDatabase } from './schema.js';
+import { isNik } from './ktp.js';
 import { warrantyDaysAt } from './warranty-days.js';
 import { cashRoundingSince, roundingAllowed } from './cash-rounding.js';
 import {
@@ -156,6 +158,8 @@ export const SALES_REFUSALS = defineRefusals('sales', [
   'wrongLinkCode',
   'quoteNotAgreeable',
   'quoteClosed',
+  'wrongNik',
+  'ktpNotKept',
 ] as const);
 const { refuse } = SALES_REFUSALS;
 
@@ -264,6 +268,36 @@ export const customerBonLimitSetRule: Rule = async (op, { db }) => {
   const customer = await requireCustomer(db, op);
   const { bonLimit } = payloadOf<{ bonLimit: number | null }>(op);
   if (bonLimit !== null && bonLimit > 0) requirePhone(customer, 'bonLimit');
+};
+
+/** A KTP is kept for a customer of this store, with a number a KTP can carry. */
+export const customerKtpRecordedRule: Rule = async (op, { db }) => {
+  await requireCustomer(db, op);
+  if (!isNik(payloadOf<CustomerKtpRecordedPayload>(op).nik)) {
+    throw refuse('wrongNik', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'nik', issue: 'not a NIK' },
+    });
+  }
+};
+
+/**
+ * "KTP tersimpan" stands only on a KTP the same person kept, so the counter is not told of one that
+ * is not there. A store device does not keep KTPs, so it leaves this to the server.
+ */
+export const customerKtpMarkedRule: Rule = async (op, { db, readHere }) => {
+  await requireCustomer(db, op);
+  if (readHere?.(SALES_PERMISSION.readKtp) === false) return;
+  const kept = await db
+    .selectFrom('salesCustomerKtps')
+    .select('id')
+    .where('tenantId', '=', op.tenantId)
+    .where('customerId', '=', op.entityId)
+    .where('recordedBy', '=', op.userId)
+    .where('recordedAt', '<=', op.timestamp)
+    .limit(1)
+    .executeTakeFirst();
+  if (kept === undefined) throw refuse('ktpNotKept');
 };
 
 /**

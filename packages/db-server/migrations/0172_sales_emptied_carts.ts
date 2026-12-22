@@ -1,5 +1,5 @@
 // Carts emptied before they were paid, with what they held, for Kontrol staf. Mirrors client
-// migration 117.
+// migration 118.
 import { sql, type Kysely } from 'kysely';
 
 import { secureTenantTable } from '../src/schema/security.js';

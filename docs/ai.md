@@ -15,12 +15,12 @@ is the Claude Doc "AI assistant and AI features: design proposal".
   records behind them.
 - Owners and Manajer use the assistant. AI scanning of paper is a per-role switch,
   on for owners and Manajer, off for Kasir and technicians.
-- IMEI and KTP are read on the device (barcode, then on-device text recognition,
-  then Luhn and NIK checks), never by a cloud model. The intake's IMEI field scans
+- IMEI is read on the device (barcode, then on-device text recognition, then the
+  Luhn check), never by a cloud model. The intake's IMEI field scans
   the box or *#06# barcode with the phone camera, and "Baca angka IMEI" reads the
   IMEI printed beside it (ML Kit on Android, Vision on iOS, `apps/mobile/modules/text-reader`);
-  the counter PC takes a USB scanner or a paste. No screen asks for a KTP yet, so KTP reading waits for the
-  screen that will.
+  the counter PC takes a USB scanner or a paste. A KTP is read
+  the same way on the phone; see "KTP" below for the PC.
 - Findings about a specific staff member go to owners only.
 - Every store job works without AI and without internet; scans taken offline wait
   in the media queue.
@@ -119,8 +119,10 @@ Joseph agreed to these on 2026-12-16; a store takes in about 100 servisan a day.
   (see "Diagnosis hints" below).
 - **Handwritten price lists** are read from a photo into the price list, reviewed
   line by line like a nota.
-- **KTP** is read on the device, on an unpaid bon and Titipan. The PC, which has no
-  text reader, may use the free Gemini key.
+- **KTP** is read on the phone itself, on an unpaid bon, a Titipan and the customer's
+  page. The PC and the web app have no text reader, so the server reads it
+  (`POST /v1/ai/read/ktp`, about Rp 10), on a paid key only: a free key's provider may
+  train on it and have people read it. Nothing of that request or reply is kept.
 - **Slow items** are a counted measure in Tanya AI and the evening summary: parts on
   the shelf that nothing was taken from, sold, received or sent for 90 days; a count
   alone does not wake a part (`inventory/slow-items.ts`, one definition for Barang and AI). They and

@@ -2,6 +2,7 @@
 // categories and item sell prices as a shop might set them. Commands change what the screens read; the rules that refuse
 // a change are the real module's job and are tested there.
 import { DomainError } from '@bolusi/core';
+import type { MediaRef } from '@bolusi/schemas';
 
 import type { ApprovalSubject } from '../approvals/kinds.js';
 import { DEMO_ACCESSORY_PRICES, DEMO_SERVICES } from '../inventory/demo-services.js';
@@ -14,6 +15,8 @@ import {
   SALES_DOCUMENT_KIND,
   SALES_PERMISSION,
 } from './constants.js';
+import type { CustomerKtpRow } from './customers.js';
+import { isNik } from './ktp.js';
 import { learnedItems, orderWordKey } from './order-words.js';
 import { SALES_REFUSALS } from './rules.js';
 import { paketSaving, paketsSaving, type PaketItem, type SalePaket } from './paket.js';
@@ -460,6 +463,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   // this morning: glass and chargers, to be sent, waiting in Pesanan for the counter. Seeded on the
   // first read, once the preview's customers are all there.
   const orderLinks = new Map<string, string>();
+  /** Each customer's kept KTPs, newest first. */
+  const ktps = new Map<string, readonly CustomerKtpRow[]>();
   let linkSeeded = false;
   const seedLinkOrder = (): void => {
     if (linkSeeded) return;
@@ -853,8 +858,18 @@ export function demoSalesPort(deps: DemoSalesDeps): {
                     updatedBy: null,
                     updatedAt: null,
                     orderCode: orderLinks.get(row.id) ?? null,
+                    ktpAt: ktps.get(row.id)?.[0]?.recordedAt ?? null,
                   },
                 ],
+          nextCursor: null,
+        });
+      }
+      if (name === 'customerKtp') {
+        if (!deps.hasPermission(SALES_PERMISSION.readKtp)) {
+          return Promise.reject(new DomainError('PERMISSION_DENIED'));
+        }
+        return Promise.resolve({
+          rows: ktps.get(String(input['customerId'])) ?? [],
           nextCursor: null,
         });
       }
@@ -997,6 +1012,28 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         }
         const categoryId = input['categoryId'] as string | null;
         categorySet.set(input['customerId'] as string, categoryId ?? deps.tenantId);
+        deps.notify();
+        return Promise.resolve(null);
+      }
+      if (name === 'keepCustomerKtp') {
+        if (!deps.hasPermission(SALES_PERMISSION.sell)) {
+          return Promise.reject(new DomainError('PERMISSION_DENIED'));
+        }
+        if (!isNik(String(input['nik']))) return Promise.reject(SALES_REFUSALS.refuse('wrongNik'));
+        const customerId = input['customerId'] as string;
+        const before = ktps.get(customerId) ?? [];
+        ktps.set(customerId, [
+          {
+            id: `ktp-${customerId}-${String(before.length)}`,
+            nik: input['nik'] as string,
+            name: input['name'] as string,
+            photo: input['photo'] as MediaRef,
+            recordedBy: 'u-demo',
+            recordedByName: deps.sellerName?.() ?? null,
+            recordedAt: (deps.now ?? Date.now)(),
+          },
+          ...before,
+        ]);
         deps.notify();
         return Promise.resolve(null);
       }

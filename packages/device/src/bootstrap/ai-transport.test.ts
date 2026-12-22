@@ -9,6 +9,7 @@ import {
   createFetchCharts,
   createFetchConversations,
   createFetchCountSheetReader,
+  createFetchKtpReader,
   createFetchNotaReader,
   createFetchReceiptReader,
 } from './ai-transport.js';
@@ -366,5 +367,39 @@ describe('Tutup bulan', () => {
       jsonResponse(403, { error: { code: 'DECISION_PIN_REQUIRED' } }),
     ).catch((error: unknown) => error);
     expect(needsApprovalPin(failure)).toBe(true);
+  });
+});
+
+describe('reading a KTP', () => {
+  const picture = { mimeType: 'image/jpeg', image: 'AAAA' } as const;
+  const ktp = (fetchImpl: () => Promise<Response>) =>
+    createFetchKtpReader({
+      baseUrl: 'https://api.example.com',
+      deviceToken: () => Promise.resolve('bdt_secret'),
+      personSession: () => Promise.resolve('bps_proof'),
+      fetchImpl: fetchImpl as unknown as typeof fetch,
+    })('u-kasir')(picture);
+
+  test('sends the picture itself and hands back what was read', async () => {
+    const doFetch = vi.fn(async () => jsonResponse(200, { nik: '9271011203900001', name: null }));
+    expect(await ktp(doFetch)).toEqual({
+      kind: 'read',
+      result: { nik: '9271011203900001', name: null },
+    });
+    const [url, init] = doFetch.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://api.example.com/v1/ai/read/ktp');
+    expect(JSON.parse(init.body as string)).toEqual(picture);
+  });
+
+  test('says when nothing was legible, there is no connection, or it is not offered', async () => {
+    expect(await ktp(async () => jsonResponse(200, { nik: null, name: null }))).toEqual({
+      kind: 'unread',
+    });
+    expect(await ktp(async () => Promise.reject(new TypeError('Network request failed')))).toEqual({
+      kind: 'offline',
+    });
+    expect(await ktp(async () => jsonResponse(503, { error: { code: 'AI_UNAVAILABLE' } }))).toEqual(
+      { kind: 'unavailable' },
+    );
   });
 });

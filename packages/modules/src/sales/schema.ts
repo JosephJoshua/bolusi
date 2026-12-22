@@ -54,6 +54,31 @@ export interface SalesCustomerBonLimitsTable {
   setAt: number;
 }
 
+/** One KTP kept for a customer; the latest is in force. Keyed by the op; the entity is the customer. */
+export interface SalesCustomerKtpsTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  customerId: string;
+  nik: string;
+  /** The name as the KTP has it, which may differ from the customer's in the list. */
+  name: string;
+  /** A `MediaRef` in canonical JSON. */
+  photoJson: string;
+  recordedBy: string;
+  recordedAt: number;
+}
+
+/** That a KTP was kept for a customer, and when. Keyed by the op; the entity is the customer. */
+export interface SalesCustomerKtpMarksTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  customerId: string;
+  markedBy: string;
+  markedAt: number;
+}
+
 /**
  * One category's bon limit as a list save set it, keyed by the op: what a customer in it could owe
  * from `setAt` on, so a sale on bon is judged by the limit in force when it was made.
@@ -424,6 +449,8 @@ export interface SalesDatabase {
   salesOpeningBons: SalesOpeningBonsTable;
   salesQuotes: SalesQuotesTable;
   salesOrderLinks: SalesOrderLinksTable;
+  salesCustomerKtps: SalesCustomerKtpsTable;
+  salesCustomerKtpMarks: SalesCustomerKtpMarksTable;
   salesEmptiedCarts: SalesEmptiedCartsTable;
   salesQuoteLines: SalesQuoteLinesTable;
   /** Read only: a warranty is set per item category (inventory owns the list). */

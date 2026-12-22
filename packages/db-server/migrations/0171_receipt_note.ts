@@ -1,5 +1,5 @@
 // The store's own closing text on its sale receipts, beside the rest of what its papers print; null
-// prints the app's thanks. Mirrors client migration 116.
+// prints the app's thanks. Mirrors client migration 117.
 import { sql, type Kysely } from 'kysely';
 
 export async function up(db: Kysely<unknown>): Promise<void> {

@@ -1323,6 +1323,13 @@ Agreed with the owner on 2026-12-09.
 - **Pelanggan:** a customer list (search by name or number) and a customer page with
   all their servisan, purchases and bon owed. Owner or Manajer sets the price category
   and bon limit there and fixes the name or number. Each store keeps its own list.
+- **KTP** (2026-12-22): on an unpaid bon, while taking a Titipan, and on the customer's
+  page, "Baca KTP" photographs the customer's KTP, fills in the NIK and name to check
+  against the card, and keeps all three on the customer as proof. It is optional and
+  never blocks the bon or Titipan. Whoever may sell can keep one; only owners can open
+  one, and everyone else sees that one is kept and when. A shop device drops the photo
+  once it is uploaded. A new KTP takes the old one's place, and owners still see the
+  earlier ones. The KTP's name does not change the customer's name.
 - **No loyalty:** no points, stamps or vouchers. Regular buyers get Reseller or Grosir
   prices instead; points would let staff put sales on their own number.
 - **Sales commission** is an optional store setting, off by default, with the

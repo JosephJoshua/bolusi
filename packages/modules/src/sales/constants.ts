@@ -13,6 +13,11 @@ export const SALES_MODULE_ID = 'sales' as const;
 export const SALES_PRICE_CATEGORIES_ENTITY = 'sales_price_categories' as const;
 /** What one customer buys at: their category and their bon limit. Id = customer id. */
 export const SALES_CUSTOMER_ENTITY = 'sales_customer' as const;
+/**
+ * A customer's KTP: NIK, name and photo. Id = customer id. Its own entity and table, read only with
+ * `sales.read_ktp`, so a store device never keeps an identity document it has sent.
+ */
+export const SALES_CUSTOMER_KTP_ENTITY = 'sales_customer_ktp' as const;
 /** One item's sell prices on the business's list. Id = the item (inventory_items) id. */
 export const SALES_PRICES_ENTITY = 'sales_prices' as const;
 /** The sell prices one store charges apart from the business's list. Id = the store id. */
@@ -96,6 +101,8 @@ export const SALES_TABLE = {
   quotes: 'sales_quotes',
   quoteLines: 'sales_quote_lines',
   orderLinks: 'sales_order_links',
+  customerKtps: 'sales_customer_ktps',
+  customerKtpMarks: 'sales_customer_ktp_marks',
   emptiedCarts: 'sales_emptied_carts',
 } as const;
 
@@ -181,6 +188,10 @@ export const SALES_OP = {
   quoteAgreed: 'sales.quote_agreed',
   /** "Link pesanan": a customer's order link made, replaced, or turned off. */
   orderLinkSet: 'sales.order_link_set',
+  /** "Simpan KTP": the NIK, name and photo of a customer's KTP. Only owners see it. */
+  customerKtpRecorded: 'sales.customer_ktp_recorded',
+  /** That a KTP is kept, and since when, without anything on it: what the counter sees. */
+  customerKtpMarked: 'sales.customer_ktp_marked',
   /**
    * A cart emptied before it was paid, all at once or item by item, with what it held: Kontrol staf
    * counts them, since goods rung up and wiped can be a sale kept off the books.
@@ -213,6 +224,8 @@ export const SALES_PERMISSION = {
    * decision 2026-11-29: 7 days unless an owner allows later).
    */
   returnLate: 'sales.return_late',
+  /** "Lihat KTP pelanggan": the NIK and photo kept on a customer. Owners only (2026-12-22). */
+  readKtp: 'sales.read_ktp',
 } as const;
 
 /** What can be asked of an approver about a sale. */
