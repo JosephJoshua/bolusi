@@ -31,6 +31,9 @@ const WAIT = 'repair.desk.waitForParts';
 const PRICE = 'repair.desk.price.propose';
 const SEND = 'inventory.desk.send';
 const UNPACK = 'inventory.desk.receiveTransfer';
+const LEAVE = 'pay.attendance.desk.leaveForm';
+const KASBON = 'pay.desk.kasbon';
+const PAYOUT = 'pay.desk.payout';
 
 export const DESK_SCREENS: Readonly<Record<LessonId, readonly LessonScreen[]>> = {
   receive: [
@@ -326,6 +329,57 @@ export const DESK_SCREENS: Readonly<Record<LessonId, readonly LessonScreen[]>> =
           say: 'repair.lesson.unpack.more',
         },
         { target: `${UNPACK}.submit`, say: 'repair.lesson.unpack.save' },
+      ],
+    },
+  ],
+  clock: [
+    press('desktop.person', 'repair.lesson.clock.person'),
+    press('desktop.person.clock', 'repair.lesson.clock.open'),
+    press('pay.desk.clock.submit', 'repair.lesson.clock.save'),
+  ],
+  leave: [
+    press('nav.attendance', 'repair.lesson.leave.team'),
+    press('pay.attendance.desk.leave', 'repair.lesson.leave.open'),
+    {
+      on: LEAVE,
+      steps: [
+        { target: `${LEAVE}.person.u-budi`, say: 'repair.lesson.leave.person' },
+        { target: `${LEAVE}.kind.sakit`, say: 'repair.lesson.leave.kind' },
+        { target: `${LEAVE}.submit`, say: 'repair.lesson.leave.save' },
+      ],
+    },
+  ],
+  kasbon: [
+    press('nav.attendance', 'repair.lesson.leave.team'),
+    press('nav.pay', 'repair.lesson.kasbon.pay'),
+    press('pay.desk.giveKasbon', 'repair.lesson.kasbon.open'),
+    {
+      on: KASBON,
+      steps: [
+        { target: `${KASBON}.person.u-budi`, say: 'repair.lesson.leave.person' },
+        { target: `${KASBON}.amount`, is: '200.000', say: 'repair.lesson.kasbon.amount' },
+        { target: `${KASBON}.installment`, is: '100.000', say: 'repair.lesson.kasbon.installment' },
+        { target: `${KASBON}.reason`, say: 'repair.lesson.kasbon.reason' },
+        { target: `${KASBON}.submit`, say: 'repair.lesson.kasbon.save' },
+      ],
+    },
+  ],
+  salary: [
+    press('nav.attendance', 'repair.lesson.leave.team'),
+    press('nav.pay', 'repair.lesson.kasbon.pay'),
+    press('pay.desk.table.row.u-maria', 'repair.lesson.salary.person'),
+    {
+      on: 'pay.desk.person.pay',
+      steps: [
+        { target: 'pay.desk.person.total', look: true, say: 'repair.lesson.salary.check' },
+        { target: 'pay.desk.person.pay', say: 'repair.lesson.salary.open' },
+      ],
+    },
+    {
+      on: PAYOUT,
+      steps: [
+        { target: `${PAYOUT}.accounts.choice.account:*`, say: 'repair.lesson.salary.account' },
+        { target: `${PAYOUT}.submit`, say: 'repair.lesson.salary.save' },
       ],
     },
   ],

@@ -1,5 +1,5 @@
 /** The app, and "Latihan" in its place while the person signed in is practising. */
-import { practiceNameOf, PRACTICE_STORE_NAME, usePractice } from '@bolusi/modules/repair/practice';
+import { practiceNames, PRACTICE_STORE_NAME, usePractice } from '@bolusi/modules/repair/practice';
 import {
   LessonCoach,
   LessonDone,
@@ -146,10 +146,10 @@ function PracticeApp({
     () => (me === undefined ? [] : [{ ...me, id: practice.userId }]),
     [me, practice.userId],
   );
-  const names = useMemo(() => {
-    const nameOf = practiceNameOf(practice.userId, me?.name ?? '');
-    return { [practice.userId]: nameOf(practice.userId) ?? '' };
-  }, [practice.userId, me?.name]);
+  const names = useMemo(
+    () => practiceNames(practice.userId, me?.name ?? ''),
+    [practice.userId, me?.name],
+  );
   const [deviceDrafts, setDeviceDrafts] = useState<Readonly<Record<string, unknown>>>({});
   const app = (
     <App

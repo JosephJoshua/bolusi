@@ -1,6 +1,7 @@
 /** The lessons of Latihan on the phone, as steps over the controls of the real screens. */
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
-import { MONEY_PERMISSION } from '../money/constants.js';
+import { CASH_ACCOUNT, MONEY_PERMISSION } from '../money/constants.js';
+import { PAY_PERMISSION } from '../pay/constants.js';
 import { PURCHASING_PERMISSION } from '../purchasing/constants.js';
 import { opensAttention } from './flows.js';
 import type { RepairKey } from './i18n.js';
@@ -801,6 +802,148 @@ const unpack: Lesson = {
   ],
 };
 
+/** One thing to press that leads to the next screen. */
+const press = (target: string, say: RepairKey): LessonScreen => ({
+  on: target,
+  steps: [{ target, say }],
+});
+
+/** Tim, from the face at the top. */
+const OPEN_TEAM: readonly LessonScreen[] = [
+  press('ui.avatarButton', 'repair.lesson.clock.menu'),
+  press('account-menu-team', 'repair.lesson.leave.team'),
+];
+
+const clock: Lesson = {
+  id: 'clock',
+  done: { command: 'clock', when: ({ kind }) => kind === 'in' },
+  scene: 'clock',
+  as: 'counter',
+  title: 'repair.lesson.clock.title',
+  hint: 'repair.lesson.clock.hint',
+  asks: 'repair.lesson.clock.asks',
+  intro: 'repair.lesson.clock.intro',
+  able: 'repair.lesson.clock.able',
+  result: ['repair.lesson.clock.resultWhat', 'repair.lesson.clock.resultState'],
+  missed: 'repair.lesson.clock.missed',
+  screens: [
+    press('ui.avatarButton', 'repair.lesson.clock.menu'),
+    press('account-menu-clock', 'repair.lesson.clock.open'),
+    press('pay.clock.primary', 'repair.lesson.clock.save'),
+  ],
+};
+
+const leave: Lesson = {
+  id: 'leave',
+  done: {
+    command: 'recordLeave',
+    when: ({ userId, kind, days }) => userId === 'u-budi' && kind === 'sakit' && days === 1,
+  },
+  scene: 'calendar',
+  as: 'manager',
+  title: 'repair.lesson.leave.title',
+  hint: 'repair.lesson.leave.hint',
+  asks: 'repair.lesson.leave.asks',
+  intro: 'repair.lesson.leave.intro',
+  able: 'repair.lesson.leave.able',
+  result: ['repair.lesson.leave.resultWho', 'repair.lesson.leave.resultWhat'],
+  missed: 'repair.lesson.leave.missed',
+  screens: [
+    ...OPEN_TEAM,
+    press('pay.attendance.leave', 'repair.lesson.leave.open'),
+    {
+      on: 'pay.leave.primary',
+      steps: [
+        { target: 'pay.leave.person.u-budi', say: 'repair.lesson.leave.person' },
+        { target: 'pay.leave.kind.sakit', say: 'repair.lesson.leave.kind' },
+        { target: 'pay.leave.days.decrease', atMost: 1, say: 'repair.lesson.leave.fewer' },
+        { target: 'pay.leave.primary', say: 'repair.lesson.leave.save' },
+      ],
+    },
+  ],
+};
+
+const kasbon: Lesson = {
+  id: 'kasbon',
+  done: {
+    command: 'giveAdvance',
+    when: ({ userId, amount, installment }) =>
+      userId === 'u-budi' && amount === 200_000 && installment === 100_000,
+  },
+  scene: 'spend',
+  as: 'manager',
+  title: 'repair.lesson.kasbon.title',
+  hint: 'repair.lesson.kasbon.hint',
+  asks: 'repair.lesson.kasbon.asks',
+  intro: 'repair.lesson.kasbon.intro',
+  able: 'repair.lesson.kasbon.able',
+  result: [
+    'repair.lesson.kasbon.resultWho',
+    'repair.lesson.kasbon.resultWhat',
+    'repair.lesson.kasbon.resultHow',
+  ],
+  missed: 'repair.lesson.kasbon.missed',
+  screens: [
+    ...OPEN_TEAM,
+    press('team.sections.pay', 'repair.lesson.kasbon.pay'),
+    press('pay.list.giveKasbon', 'repair.lesson.kasbon.open'),
+    {
+      on: 'pay.kasbon.primary',
+      steps: [
+        { target: 'pay.kasbon.person.u-budi', say: 'repair.lesson.leave.person' },
+        { target: 'pay.kasbon.amount', is: '200.000', say: 'repair.lesson.kasbon.amount' },
+        {
+          target: 'pay.kasbon.installment',
+          is: '100.000',
+          say: 'repair.lesson.kasbon.installment',
+        },
+        { target: 'pay.kasbon.reason', say: 'repair.lesson.kasbon.reason' },
+        { target: 'pay.kasbon.primary', say: 'repair.lesson.kasbon.save' },
+      ],
+    },
+  ],
+};
+
+const salary: Lesson = {
+  id: 'salary',
+  done: {
+    command: 'payMonth',
+    when: ({ userId, account }) => userId === 'u-maria' && account !== CASH_ACCOUNT,
+  },
+  scene: 'pay',
+  as: 'owner',
+  title: 'repair.lesson.salary.title',
+  hint: 'repair.lesson.salary.hint',
+  asks: 'repair.lesson.salary.asks',
+  intro: 'repair.lesson.salary.intro',
+  able: 'repair.lesson.salary.able',
+  result: [
+    'repair.lesson.salary.resultWho',
+    'repair.lesson.salary.resultSum',
+    'repair.lesson.salary.resultHow',
+  ],
+  missed: 'repair.lesson.salary.missed',
+  screens: [
+    ...OPEN_TEAM,
+    press('team.sections.pay', 'repair.lesson.kasbon.pay'),
+    press('pay.list.row.u-maria', 'repair.lesson.salary.person'),
+    {
+      on: 'pay.person.pay',
+      steps: [
+        { target: 'pay.person.total', look: true, say: 'repair.lesson.salary.check' },
+        { target: 'pay.person.pay', say: 'repair.lesson.salary.open' },
+      ],
+    },
+    {
+      on: 'pay.payout.primary',
+      steps: [
+        { target: 'pay.payout.accounts.account:*', say: 'repair.lesson.salary.account' },
+        { target: 'pay.payout.primary', say: 'repair.lesson.salary.save' },
+      ],
+    },
+  ],
+};
+
 const LESSONS: Readonly<Record<StartTask, readonly Lesson[]>> = {
   work: [take, part, wait, price, finish],
   receive: [receive],
@@ -832,6 +975,9 @@ const MORE: readonly { readonly lesson: Lesson; readonly may: (may: May) => bool
     may: (may) => may(INVENTORY_PERMISSION.read) && may(INVENTORY_PERMISSION.count),
   },
   { lesson: cost, may: (may) => may(MONEY_PERMISSION.read) && may(MONEY_PERMISSION.moveCash) },
+  { lesson: leave, may: (may) => may(PAY_PERMISSION.attendance) },
+  { lesson: kasbon, may: (may) => may(PAY_PERMISSION.advances) },
+  { lesson: salary, may: (may) => may(PAY_PERMISSION.read) && may(PAY_PERMISSION.pay) },
 ];
 
 /**
@@ -841,7 +987,12 @@ const MORE: readonly { readonly lesson: Lesson; readonly may: (may: May) => bool
 export function lessonsFor({ tasks, hasPermission }: PracticeStart): readonly Lesson[] {
   const parts =
     hasPermission(INVENTORY_PERMISSION.read) && hasPermission(INVENTORY_PERMISSION.useParts);
-  const daily = tasks.flatMap((task) => LESSONS[task]).filter((lesson) => lesson !== part || parts);
+  // Whoever sets the rules of Absen does not clock in themselves.
+  const clocks = hasPermission(PAY_PERMISSION.clock) && !hasPermission(PAY_PERMISSION.manage);
+  const daily = [
+    ...(clocks ? [clock] : []),
+    ...tasks.flatMap((task) => LESSONS[task]).filter((lesson) => lesson !== part || parts),
+  ];
   const more = MORE.filter(({ may }) => may(hasPermission)).map(({ lesson }) => lesson);
   return opensAttention({ hasPermission }) ? [...more, ...daily] : [...daily, ...more];
 }

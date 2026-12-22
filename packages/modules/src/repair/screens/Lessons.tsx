@@ -48,6 +48,10 @@ const ICON: Readonly<Record<LessonId, IconName>> = {
   price: 'money',
   send: 'shipping',
   unpack: 'unpacked',
+  clock: 'clock',
+  leave: 'calendar',
+  kasbon: 'money',
+  salary: 'bill',
 };
 
 /** The drawing's widest, so on a tablet it leaves room for the words. */

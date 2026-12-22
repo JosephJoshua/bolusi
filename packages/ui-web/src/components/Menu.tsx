@@ -16,6 +16,7 @@ export interface MenuItem {
   readonly disabled?: boolean;
   /** Draws a separator above this item. */
   readonly separated?: boolean;
+  readonly testId?: string | undefined;
 }
 
 /** A dropdown of actions under a trigger, such as the user menu. */
@@ -60,6 +61,7 @@ export function Menu({
               <RadixMenu.Item
                 disabled={item.disabled === true}
                 onSelect={item.onSelect}
+                data-testid={item.testId}
                 className={clsx(
                   'flex min-h-9 cursor-pointer select-none items-center gap-3 rounded-xs px-3 text-body outline-none data-[disabled]:cursor-not-allowed data-[disabled]:text-text-disabled',
                   item.tone === 'danger'

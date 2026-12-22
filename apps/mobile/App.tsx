@@ -308,8 +308,8 @@ export interface AppProps {
   /** Opens Latihan from Mulai; absent while practising. */
   readonly onPractice?: ((start: PracticeStart) => void) | undefined;
   /**
-   * This is the practice: its strip stays over every screen, and nothing about the person, this
-   * phone or its settings is offered, because those are real.
+   * This is the practice: its strip stays over every screen, and switching person, Tanya AI and the
+   * settings are not offered, because those are real. Absen and Tim are the made-up store's.
    */
   readonly practice?:
     | { readonly bar: (topInset: number) => React.JSX.Element; readonly onLeave: () => void }
@@ -3304,7 +3304,10 @@ export default function App(props: AppProps): React.JSX.Element {
                           />
                         );
                       const homeAvatar =
-                        currentUser === null || props.practice !== undefined ? (
+                        currentUser === null ||
+                        (props.practice !== undefined &&
+                          !showsClock &&
+                          teamSections.length === 0) ? (
                           <View testID="notes-no-avatar" />
                         ) : (
                           // THE HEADER CHROME (§8.1): the avatar, which opens the account menu: switch user
@@ -3785,18 +3788,20 @@ export default function App(props: AppProps): React.JSX.Element {
           testID="account-menu"
         >
           <Rows style={styles.menuRows}>
-            <ListRow
-              leading={<Icon name="switchUser" size={size.iconInline} color={color.text} />}
-              primaryText={t('core.account.switchUser')}
-              onPress={() => {
-                setAccountMenu(false);
-                // An intake carries on for whoever signs in next, so handing the phone over asks
-                // nothing; anything else asks before it is dropped.
-                if (surfaceNavRef.current?.keepsWorkOnSwitch === true) setSwitching(true);
-                else leaveHome(() => setSwitching(true));
-              }}
-              testID="account-menu-switch-user"
-            />
+            {props.practice !== undefined ? null : (
+              <ListRow
+                leading={<Icon name="switchUser" size={size.iconInline} color={color.text} />}
+                primaryText={t('core.account.switchUser')}
+                onPress={() => {
+                  setAccountMenu(false);
+                  // An intake carries on for whoever signs in next, so handing the phone over asks
+                  // nothing; anything else asks before it is dropped.
+                  if (surfaceNavRef.current?.keepsWorkOnSwitch === true) setSwitching(true);
+                  else leaveHome(() => setSwitching(true));
+                }}
+                testID="account-menu-switch-user"
+              />
+            )}
             {showsClock ? (
               <ListRow
                 leading={<Icon name="clock" size={size.iconInline} color={color.text} />}
@@ -3842,15 +3847,17 @@ export default function App(props: AppProps): React.JSX.Element {
                 testID="account-menu-practice"
               />
             )}
-            <ListRow
-              leading={<Icon name="settings" size={size.iconInline} color={color.text} />}
-              primaryText={t('core.settings.title')}
-              onPress={() => {
-                setAccountMenu(false);
-                leaveHome(() => setRoute('settings'));
-              }}
-              testID="shell-open-settings"
-            />
+            {props.practice !== undefined ? null : (
+              <ListRow
+                leading={<Icon name="settings" size={size.iconInline} color={color.text} />}
+                primaryText={t('core.settings.title')}
+                onPress={() => {
+                  setAccountMenu(false);
+                  leaveHome(() => setRoute('settings'));
+                }}
+                testID="shell-open-settings"
+              />
+            )}
           </Rows>
         </Sheet>
       ) : null}

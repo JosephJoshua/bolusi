@@ -57,6 +57,8 @@ async function check(page: Page, name: string): Promise<void> {
 type Do = readonly [say: string, testId: string, type?: string];
 
 /** A step only to read: its button is in the bubble. */
+/** The made-up store's bank account. */
+const BRI = 'account:01920000-0000-7000-8000-00000000a003';
 const READ = 'repair.practice.read';
 /** The one step with two right answers, both ringed. */
 const CHOOSE = 'Setuju? Tekan Setujui. Tidak? Tekan Tolak.';
@@ -351,6 +353,52 @@ const LESSONS: readonly {
         times(1),
       ],
       ['Tekan Masukkan ke stok.', 'inventory.desk.receiveTransfer.submit'],
+    ],
+  },
+  {
+    id: 'clock',
+    steps: [
+      ['Tekan nama Anda di kanan atas.', 'desktop.person'],
+      ['Tekan Absen.', 'desktop.person.clock'],
+      ['Tekan Absen masuk.', 'pay.desk.clock.submit'],
+    ],
+  },
+  {
+    id: 'leave',
+    person: 'Andi Pratama',
+    steps: [
+      ['Tekan Tim.', 'nav.attendance'],
+      ['Tekan Catat cuti atau izin.', 'pay.attendance.desk.leave'],
+      ['Pilih Budi Santoso.', 'pay.attendance.desk.leaveForm.person.u-budi'],
+      ['Pilih Sakit.', 'pay.attendance.desk.leaveForm.kind.sakit'],
+      ['Tekan Simpan.', 'pay.attendance.desk.leaveForm.submit'],
+    ],
+  },
+  {
+    id: 'kasbon',
+    person: 'Andi Pratama',
+    steps: [
+      ['Tekan Tim.', 'nav.attendance'],
+      ['Tekan Gaji.', 'nav.pay'],
+      ['Tekan Beri kasbon.', 'pay.desk.giveKasbon'],
+      ['Pilih Budi Santoso.', 'pay.desk.kasbon.person.u-budi'],
+      ['Tulis jumlahnya: Rp\u00a0200.000', 'pay.desk.kasbon.amount', '200000'],
+      ['Tulis cicilan per bulan: Rp\u00a0100.000', 'pay.desk.kasbon.installment', '100000'],
+      ['Tulis keperluannya: sekolah anak', 'pay.desk.kasbon.reason', 'sekolah anak'],
+      ['Semua benar. Tekan Beri kasbon.', 'pay.desk.kasbon.submit'],
+    ],
+  },
+  {
+    id: 'salary',
+    person: 'Andi Pratama',
+    steps: [
+      ['Tekan Tim.', 'nav.attendance'],
+      ['Tekan Gaji.', 'nav.pay'],
+      ['Pilih Maria Kogoya.', 'pay.desk.table.row.u-maria'],
+      ['Periksa jumlah gajinya.', READ],
+      ['Tekan Bayar gaji.', 'pay.desk.person.pay'],
+      ['Pilih Transfer BRI.', `pay.desk.payout.accounts.choice.${BRI}`],
+      ['Tekan Bayar.', 'pay.desk.payout.submit'],
     ],
   },
 ];

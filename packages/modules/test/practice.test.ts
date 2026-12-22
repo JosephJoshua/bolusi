@@ -38,7 +38,7 @@ describe('the practice store', () => {
     expect(await count(next)).toBe(seeded);
   });
 
-  test('offers only what the person may do for real, and nothing about the person', () => {
+  test('offers only what the person may do for real, and not the person’s own pay', () => {
     const cashier = practiceRuntime(
       {
         tasks: ['receive', 'handover', 'sell'],
@@ -49,7 +49,7 @@ describe('the practice store', () => {
     expect(cashier.hasPermission(REPAIR_PERMISSION.intake)).toBe(true);
     expect(cashier.hasPermission(MONEY_PERMISSION.countCash)).toBe(false);
     expect(cashier.hasPermission(PAY_PERMISSION.own)).toBe(false);
-    expect(cashier.hasPermission(PAY_PERMISSION.clock)).toBe(false);
+    expect(cashier.hasPermission(PAY_PERMISSION.clock)).toBe(true);
   });
 
   test('someone who works the counter and the bench practises both', () => {

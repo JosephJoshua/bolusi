@@ -1,5 +1,5 @@
 /** "Latihan" on the PC: the same counter over the made-up store, with nothing kept when it is left. */
-import { practiceNameOf, PRACTICE_STORE_NAME, usePractice } from '@bolusi/modules/repair/practice';
+import { practiceNames, PRACTICE_STORE_NAME, usePractice } from '@bolusi/modules/repair/practice';
 import {
   LessonCoach,
   LessonDone,
@@ -122,10 +122,10 @@ function PracticeStore({
   const { ended, hear } = useLessonOutcome(lesson, onEnd);
   const practice = usePractice(start, Date.now, hear, lesson?.as);
   const drafts = useWindowDrafts();
-  const nameOf = useMemo(
-    () => practiceNameOf(practice.userId, person.name),
-    [practice.userId, person.name],
-  );
+  const nameOf = useMemo(() => {
+    const names = practiceNames(practice.userId, person.name);
+    return (userId: string) => names[userId] ?? null;
+  }, [practice.userId, person.name]);
   return (
     <RepairRuntimeProvider runtime={practice.runtime}>
       <Counter

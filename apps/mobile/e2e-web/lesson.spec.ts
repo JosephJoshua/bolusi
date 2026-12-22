@@ -187,6 +187,8 @@ async function follow(page: Page, state: string, id: string, steps: readonly Do[
   await shoot(page, `${id}-99-done`);
 }
 
+/** The made-up store's bank account. */
+const BRI = 'account:01920000-0000-7000-8000-00000000a003';
 /** A step only to read: its button is in the strip. */
 const READ = 'repair.practice.read';
 /** The one step with two right answers, both ringed. */
@@ -393,6 +395,52 @@ test('an owner learns Terima kiriman', async ({ page }) => {
       'inventory.receiveTransfer.line.item-22.qty.decrease',
     ],
     ['Tekan Masukkan ke stok.', 'inventory.receiveTransfer.primary'],
+  ]);
+});
+
+test('a Kasir learns Absen', async ({ page }) => {
+  await follow(page, 'counter', 'clock', [
+    ['Tekan lingkaran di kanan atas.', 'ui.avatarButton'],
+    ['Tekan Absen.', 'account-menu-clock'],
+    ['Tekan Absen masuk.', 'pay.clock.primary'],
+  ]);
+});
+
+test('a Manajer learns Cuti atau izin', async ({ page }) => {
+  await follow(page, 'manager', 'leave', [
+    ['Tekan lingkaran di kanan atas.', 'ui.avatarButton'],
+    ['Tekan Tim.', 'account-menu-team'],
+    ['Tekan Catat cuti atau izin.', 'pay.attendance.leave'],
+    ['Pilih Budi Santoso.', 'pay.leave.person.u-budi'],
+    ['Pilih Sakit.', 'pay.leave.kind.sakit'],
+    ['Tekan Simpan.', 'pay.leave.primary'],
+  ]);
+});
+
+test('a Manajer learns Beri kasbon', async ({ page }) => {
+  await follow(page, 'manager', 'kasbon', [
+    ['Tekan lingkaran di kanan atas.', 'ui.avatarButton'],
+    ['Tekan Tim.', 'account-menu-team'],
+    ['Tekan Gaji.', 'team.sections.pay'],
+    ['Tekan Beri kasbon.', 'pay.list.giveKasbon'],
+    ['Pilih Budi Santoso.', 'pay.kasbon.person.u-budi'],
+    ['Tulis jumlahnya: Rp\u00a0200.000', 'pay.kasbon.amount', '200000'],
+    ['Tulis cicilan per bulan: Rp\u00a0100.000', 'pay.kasbon.installment', '100000'],
+    ['Tulis keperluannya: sekolah anak', 'pay.kasbon.reason', 'sekolah anak'],
+    ['Semua benar. Tekan Beri kasbon.', 'pay.kasbon.primary'],
+  ]);
+});
+
+test('an owner learns Bayar gaji', async ({ page }) => {
+  await follow(page, 'owner', 'salary', [
+    ['Tekan lingkaran di kanan atas.', 'ui.avatarButton'],
+    ['Tekan Tim.', 'account-menu-team'],
+    ['Tekan Gaji.', 'team.sections.pay'],
+    ['Pilih Maria Kogoya.', 'pay.list.row.u-maria'],
+    ['Periksa jumlah gajinya.', READ],
+    ['Tekan Bayar gaji.', 'pay.person.pay'],
+    ['Pilih Transfer BRI.', `pay.payout.accounts.${BRI}`],
+    ['Tekan Bayar.', 'pay.payout.primary'],
   ]);
 });
 

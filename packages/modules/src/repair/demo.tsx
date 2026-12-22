@@ -410,7 +410,8 @@ const DEMO_ROLES = [
 /** The `window` key of the colleague hook `demoRepairRuntime` installs (browser tests only). */
 export const DEMO_COLLEAGUE_HOOK = '__repairDemoColleague';
 
-const NAMES = new Map<string, string>([
+/** Everyone in the made-up store. */
+export const DEMO_NAMES: ReadonlyMap<string, string> = new Map<string, string>([
   ['u-andi', 'Andi Pratama'],
   ['u-siti', 'Siti Rahayu'],
   ['u-budi', 'Budi Santoso'],
@@ -534,7 +535,7 @@ function ticket(spec: {
     outcome: spec.outcome,
     location: spec.location ?? 'in_store',
     technicianId: spec.technicianId,
-    technicianName: spec.technicianId === null ? null : (NAMES.get(spec.technicianId) ?? null),
+    technicianName: spec.technicianId === null ? null : (DEMO_NAMES.get(spec.technicianId) ?? null),
     quoteTotal: 0,
     estimatedReadyAt: createdAt + 30 * HOUR,
     pendingProposals: 0,
@@ -543,7 +544,7 @@ function ticket(spec: {
     cancelFee: spec.cancel?.fee ?? null,
     cancelStandardFee: spec.cancel?.standardFee ?? null,
     cancelledBy: spec.cancel?.by ?? null,
-    cancelledByName: spec.cancel === undefined ? null : (NAMES.get(spec.cancel.by) ?? null),
+    cancelledByName: spec.cancel === undefined ? null : (DEMO_NAMES.get(spec.cancel.by) ?? null),
     cancelledAt: spec.cancel === undefined ? null : HARNESS_NOW - spec.cancel.hoursAgo * HOUR,
     readyAt:
       spec.cancel !== undefined
@@ -586,7 +587,8 @@ function ticket(spec: {
     createdBy: 'u-siti',
     createdByName: 'Siti Rahayu',
     returnedBy: spec.returnedBy ?? null,
-    returnedByName: spec.returnedBy === undefined ? null : (NAMES.get(spec.returnedBy) ?? null),
+    returnedByName:
+      spec.returnedBy === undefined ? null : (DEMO_NAMES.get(spec.returnedBy) ?? null),
     returnedAt:
       spec.returnedBy === undefined
         ? null
@@ -669,7 +671,7 @@ function withFlaggedChanges(tickets: TicketDetailRow[]): TicketDetailRow[] {
             id: DEMO_FINISHED_UNTYPED_EVENT,
             kind: 'repair.marked_repaired',
             actorId: 'u-budi',
-            actorName: NAMES.get('u-budi') ?? null,
+            actorName: DEMO_NAMES.get('u-budi') ?? null,
             technicianName: null,
             at,
             detail: { note: '' },
@@ -687,7 +689,7 @@ function withFlaggedChanges(tickets: TicketDetailRow[]): TicketDetailRow[] {
             id: 'ev-t-3-paused',
             kind: 'repair.work_paused',
             actorId: 'u-yosua',
-            actorName: NAMES.get('u-yosua') ?? null,
+            actorName: DEMO_NAMES.get('u-yosua') ?? null,
             technicianName: null,
             at: t.createdAt + 3 * HOUR,
             detail: {
@@ -708,7 +710,7 @@ function withFlaggedChanges(tickets: TicketDetailRow[]): TicketDetailRow[] {
             id: DEMO_ACCESSORY_REMOVED_EVENT,
             kind: 'repair.ticket_details_corrected',
             actorId: 'u-siti',
-            actorName: NAMES.get('u-siti') ?? null,
+            actorName: DEMO_NAMES.get('u-siti') ?? null,
             technicianName: null,
             at: t.createdAt + 2 * HOUR,
             detail: {
@@ -1908,7 +1910,9 @@ export function demoRepairRuntime(
       const technicianId = (input['technicianId'] ?? null) as string | null;
       if (technicianId !== null) {
         tickets = tickets.map((t) =>
-          t.id === id ? { ...t, technicianId, technicianName: NAMES.get(technicianId) ?? null } : t,
+          t.id === id
+            ? { ...t, technicianId, technicianName: DEMO_NAMES.get(technicianId) ?? null }
+            : t,
         );
       }
       // As the real intake: a DP comes into Kas through the method the counter picked.
@@ -1932,7 +1936,7 @@ export function demoRepairRuntime(
     assignTechnician: (input) =>
       update(String(input['ticketId']), 'repair.technician_assigned', {
         technicianId: String(input['technicianId']),
-        technicianName: NAMES.get(String(input['technicianId'])) ?? null,
+        technicianName: DEMO_NAMES.get(String(input['technicianId'])) ?? null,
       }),
     startWork: (input) => {
       const t = find(String(input['ticketId']));
@@ -2619,7 +2623,7 @@ export function demoRepairRuntime(
       now,
       accounts: DEMO_ACCOUNTS,
       actor: () => actor.userId,
-      nameOf: (userId) => NAMES.get(userId) ?? null,
+      nameOf: (userId) => DEMO_NAMES.get(userId) ?? null,
       mayRefund: () => permitted.has(MONEY_PERMISSION.refund),
       seesPay: () => permitted.has(PAY_PERMISSION.read),
       customerOf: (documentId) =>
@@ -2962,7 +2966,7 @@ export function demoRepairRuntime(
         amount: (input) => Number(input['amount'] ?? 0),
         targetId: (input) => String(input['userId']),
         targetType: PAY_EMPLOYEE_ENTITY,
-        targetName: (input) => NAMES.get(String(input['userId'])) ?? null,
+        targetName: (input) => DEMO_NAMES.get(String(input['userId'])) ?? null,
         apply: (input) => pay?.run('giveAdvance', input as never),
       },
       'repair.discount': {
@@ -3184,7 +3188,7 @@ export function demoRepairRuntime(
       permissions: [...permitted],
       limits: (actor as { readonly limits?: Readonly<Record<string, number>> }).limits ?? {},
     }),
-    staff: [...NAMES].map(([id, name]) => ({ id, name })),
+    staff: [...DEMO_NAMES].map(([id, name]) => ({ id, name })),
     former: [{ id: 'u-yohan', name: 'Yohan Tabuni' }],
     owners: [DEMO_REPAIR_ROLES.owner.userId, DEMO_REPAIR_ROLES.storeOwner.userId],
     subscribe: (listener) => {
@@ -3475,7 +3479,7 @@ export function demoRepairRuntime(
       },
     },
     technicians: () =>
-      Promise.resolve(TECHNICIANS.map((id) => ({ id, name: NAMES.get(id) ?? id }))),
+      Promise.resolve(TECHNICIANS.map((id) => ({ id, name: DEMO_NAMES.get(id) ?? id }))),
     capturePhoto: () => Promise.resolve({ mediaRef: demoMedia() }),
     readPriceList: (mediaId: string) => {
       const page = priceListPages.get(mediaId) ?? demoPriceListPage(priceListPages.size);

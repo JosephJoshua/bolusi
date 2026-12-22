@@ -4,12 +4,14 @@ import { Button, Chip, Confetti, LessonScene } from '@bolusi/ui-web';
 import {
   ArrowDownToLine,
   BadgeCheck,
+  CalendarX2,
   Check,
   CircleCheck,
   ClipboardList,
   Cpu,
   GraduationCap,
   Hand,
+  HandCoins,
   Hourglass,
   ListChecks,
   PackageOpen,
@@ -18,6 +20,8 @@ import {
   ShoppingCart,
   Tag,
   Truck,
+  UserCheck,
+  Wallet,
   type LucideIcon,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -50,6 +54,10 @@ const ICON: Readonly<Record<LessonId, LucideIcon>> = {
   price: Tag,
   send: Truck,
   unpack: PackageOpen,
+  clock: UserCheck,
+  leave: CalendarX2,
+  kasbon: HandCoins,
+  salary: Wallet,
 };
 
 export function LessonList({

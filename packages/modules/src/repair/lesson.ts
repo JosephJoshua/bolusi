@@ -41,7 +41,10 @@ export type LessonPicture =
   | 'spend'
   | 'delivery'
   | 'shelf'
-  | 'request';
+  | 'request'
+  | 'clock'
+  | 'pay'
+  | 'calendar';
 
 export interface LessonScreen {
   /** A control only this screen has: it is the one being looked at while that is drawn. */
@@ -65,7 +68,11 @@ export type LessonId =
   | 'wait'
   | 'price'
   | 'send'
-  | 'unpack';
+  | 'unpack'
+  | 'clock'
+  | 'leave'
+  | 'kasbon'
+  | 'salary';
 
 export interface Lesson {
   readonly id: LessonId;
