@@ -92,6 +92,8 @@ export interface ItemTicks extends ListTicks {
   readonly onArchive: (items: readonly BulkRow[], archived: boolean) => void;
   /** "Jangan dipesan lagi" (`never`), or "Pesan lagi" on the parts no longer ordered. */
   readonly onNeverOrdered: (items: readonly BulkRow[], never: boolean) => void;
+  /** Cetak label for these; absent where labels do not print, or for whoever may not print them. */
+  readonly onLabels?: ((items: readonly BulkRow[]) => void) | undefined;
   /** True while a bulk step runs. */
   readonly busy: boolean;
 }
@@ -245,15 +247,17 @@ export function PartList({
             );
           },
         );
+  const archivedView = filter.stock === 'archived';
+  // An archived item is no longer sold, so it gets no label.
+  const printsLabels = ticks?.onLabels !== undefined && !archivedView;
   const ticking = useListTicking(ticks, {
-    enabled: canManage,
+    enabled: canManage || printsLabels,
     rows: loaded?.rows ?? null,
     scope: `${searchText}:${filterKey}`,
     idOf: (row) => row.id,
     nameOf: (row) => row.name,
   });
   const { tickedRows, selecting, tickOf, toggle: toggleTick } = ticking;
-  const archivedView = filter.stock === 'archived';
   // On the slow view and Tidak dipesan lagi, ordering is the step to take, in place of a move.
   const orderingView =
     filter.stock === 'slow' || filter.stock === 'notOrdered' ? filter.stock : null;
@@ -304,36 +308,53 @@ export function PartList({
             testID={`${testID}.many`}
           >
             <View style={styles.manyActions}>
-              <View style={styles.manyAction}>
-                <Button
-                  label={ti(archivedView ? 'inventory.action.restore' : 'inventory.action.archive')}
-                  variant="secondary"
-                  busy={ticks.busy}
-                  onPress={() =>
-                    archivedView ? ticks.onArchive(tickedRows, false) : setAskingArchive(true)
-                  }
-                  testID={`${testID}.many.${archivedView ? 'restore' : 'archive'}`}
-                />
-              </View>
-              <View style={styles.manyAction}>
-                {orderingView === null ? (
-                  <Button
-                    label={ti('inventory.many.move')}
-                    disabled={ticks.busy}
-                    onPress={() => ticks.onMove(tickedRows)}
-                    testID={`${testID}.many.move`}
-                  />
-                ) : (
+              {canManage ? (
+                <View style={styles.manyAction}>
                   <Button
                     label={ti(
-                      orderingView === 'slow' ? 'inventory.many.never' : 'inventory.many.again',
+                      archivedView ? 'inventory.action.restore' : 'inventory.action.archive',
                     )}
-                    disabled={ticks.busy}
-                    onPress={() => ticks.onNeverOrdered(tickedRows, orderingView === 'slow')}
-                    testID={`${testID}.many.${orderingView === 'slow' ? 'never' : 'again'}`}
+                    variant="secondary"
+                    busy={ticks.busy}
+                    onPress={() =>
+                      archivedView ? ticks.onArchive(tickedRows, false) : setAskingArchive(true)
+                    }
+                    testID={`${testID}.many.${archivedView ? 'restore' : 'archive'}`}
                   />
-                )}
-              </View>
+                </View>
+              ) : null}
+              {printsLabels ? (
+                <View style={styles.manyAction}>
+                  <Button
+                    label={ti('inventory.label.action')}
+                    variant={canManage ? 'secondary' : 'primary'}
+                    disabled={ticks.busy}
+                    onPress={() => ticks.onLabels?.(tickedRows)}
+                    testID={`${testID}.many.labels`}
+                  />
+                </View>
+              ) : null}
+              {canManage ? (
+                <View style={styles.manyAction}>
+                  {orderingView === null ? (
+                    <Button
+                      label={ti('inventory.many.move')}
+                      disabled={ticks.busy}
+                      onPress={() => ticks.onMove(tickedRows)}
+                      testID={`${testID}.many.move`}
+                    />
+                  ) : (
+                    <Button
+                      label={ti(
+                        orderingView === 'slow' ? 'inventory.many.never' : 'inventory.many.again',
+                      )}
+                      disabled={ticks.busy}
+                      onPress={() => ticks.onNeverOrdered(tickedRows, orderingView === 'slow')}
+                      testID={`${testID}.many.${orderingView === 'slow' ? 'never' : 'again'}`}
+                    />
+                  )}
+                </View>
+              ) : null}
             </View>
           </BulkBar>
         ) : onOrderLow !== undefined && filter.stock === 'low' && (loaded?.rows.length ?? 0) > 0 ? (

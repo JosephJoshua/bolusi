@@ -1197,7 +1197,8 @@
     "problem": {
       "noPrinter": "Pilih printer label terlebih dahulu.",
       "printerMissing": "Printer label tidak ditemukan. Periksa kabel dan dayanya, lalu coba lagi.",
-      "failed": "Label gagal dicetak. Periksa printer, lalu coba lagi."
+      "failed": "Label gagal dicetak. Periksa printer, lalu coba lagi.",
+      "stuck": "Lembar label belum dapat disiapkan. Coba lagi."
     },
     "discard": {
       "title": "Batalkan cetak label?",

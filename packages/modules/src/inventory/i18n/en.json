@@ -1197,7 +1197,8 @@
     "problem": {
       "noPrinter": "Choose the label printer first.",
       "printerMissing": "The label printer was not found. Check its cable and power, then try again.",
-      "failed": "The labels did not print. Check the printer, then try again."
+      "failed": "The labels did not print. Check the printer, then try again.",
+      "stuck": "The label sheet could not be prepared. Try again."
     },
     "discard": {
       "title": "Discard these labels?",

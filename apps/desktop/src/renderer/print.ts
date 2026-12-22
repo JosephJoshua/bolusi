@@ -55,7 +55,9 @@ export function printHtml(html: string): Promise<void> {
 export function labelPrinting(
   printers: PrintersBridge | undefined = printersBridge(),
 ): LabelPrinter {
-  if (printers === undefined) return { kind: 'sheet', print: printHtml };
+  if (printers === undefined) {
+    return { kind: 'sheet', print: (html) => printHtml(html).then(() => 'opened' as const) };
+  }
   return {
     kind: 'roll',
     list: async () =>

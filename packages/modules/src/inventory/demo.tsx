@@ -81,6 +81,8 @@ export interface DemoInventoryActor {
 
 export interface DemoInventoryOptions {
   readonly now: number;
+  /** Where labels print; the counter PC's label roll when left out. */
+  readonly labelPrinter?: LabelPrinter | undefined;
   /** The file the preview "picks" for the sheet of debts from before Bolusi. */
   readonly openingSheet?: (() => PickedFile) | undefined;
   /** Who is acting now (the preview can switch user). */
@@ -1719,7 +1721,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     otherStores: transfers.otherStores,
     stockElsewhere: (itemIds: readonly string[]) => Promise.resolve(demoStockElsewhere(itemIds)),
     storeKind: () => Promise.resolve(demoStoreKind()),
-    labelPrinter: demoLabelPrinter(),
+    labelPrinter: options.labelPrinter ?? demoLabelPrinter(),
     capturePhoto: options.capturePhoto,
     readCountSheet: async (): Promise<CountSheetReadOutcome> => {
       const read = opnames.readSheet();
