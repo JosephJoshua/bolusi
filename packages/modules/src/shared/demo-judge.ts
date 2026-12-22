@@ -178,7 +178,7 @@ export function judgedPort<P extends object>(
       if (!holds(declared.permission)) {
         return Promise.reject(new DomainError('PERMISSION_DENIED', { target: name }));
       }
-      if (handled === undefined) return call(name, input, ...rest);
+      if (handled === undefined) return call(name, parsed, ...rest);
       return judgeCommand((declared as DeclaredCommand).handler, parsed, handled).then((types) => {
         // Each record asks for its own permission besides the command's, as the core's do.
         for (const type of types) {
@@ -186,7 +186,7 @@ export function judgedPort<P extends object>(
           if (typeof permission !== 'string') throw new Error(`${type} declares no permission`);
           if (!holds(permission)) throw new DomainError('PERMISSION_DENIED', { permission });
         }
-        return call(name, input, ...rest);
+        return call(name, parsed, ...rest);
       });
     };
   const { query, run } = port as unknown as { readonly query: Call; readonly run: Call };

@@ -552,7 +552,7 @@ export type DemoInventoryRuntime = InventoryRuntime & {
   /** An item as a sale reads it; null for one the store does not have. */
   readonly demoItem: (
     itemId: string,
-  ) => { readonly name: string; readonly archived: boolean } | null;
+  ) => { readonly name: string; readonly archived: boolean; readonly cost: number | null } | null;
   /** An item, or a product by its options: archived once none is sold; null when there is none. */
   readonly demoPriced: (id: string) => { readonly archived: boolean } | null;
   readonly demoIsCategory: (categoryId: string) => boolean;
@@ -1976,7 +1976,9 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     },
     demoItem: (itemId: string) => {
       const item = items.find((p) => p.id === itemId);
-      return item === undefined ? null : { name: item.name, archived: item.archived };
+      return item === undefined
+        ? null
+        : { name: item.name, archived: item.archived, cost: costed(itemId).fold.average };
     },
     demoPriced: (id: string) => {
       const under = items.filter((p) => p.id === id || p.productId === id);

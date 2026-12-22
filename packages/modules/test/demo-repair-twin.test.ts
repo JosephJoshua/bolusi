@@ -8,12 +8,15 @@ import { storeDayBounds } from '@bolusi/schemas';
 import { expect, test } from 'vitest';
 
 import type { DemoRepairRole } from '../src/repair/demo.js';
+import { repairModule } from '../src/repair/index.js';
 import {
   ending,
   madeUpStore,
   NOBODY,
   realStore,
   settledCount,
+  noting,
+  Told,
   type TwinStore,
 } from './support/twin-stores.js';
 
@@ -61,6 +64,13 @@ async function taken(store: TwinStore): Promise<World> {
   const { ticketId, customerId } = await open(store);
   return { ...store, ticketId, customerId };
 }
+
+const ran = new Set<string>();
+/** The store, noting each command its steps run. */
+const noted = (store: TwinStore): TwinStore => {
+  const note = noting(ran);
+  return { ...store, repair: (role) => note(store.repair(role)) };
+};
 
 const OUTCOMES = ['received', 'in_repair', 'waiting_for_parts', 'repaired', 'cancelled'];
 const LOCATIONS = ['in_store', 'returned', 'released', 'lost'];
@@ -226,6 +236,113 @@ const onBooking = async (w: World, name: string, more: Fields = {}) => {
   const { bookingId } = await book(w);
   return w.repair('counter').run(name, { bookingId, ...more });
 };
+
+/** What a setting of the store reads once `name` ran. */
+const setting = async (
+  w: World,
+  [name, input]: readonly [string, Fields],
+  query: string,
+  role: DemoRepairRole = 'owner',
+) => {
+  await w.repair(role).run(name, input);
+  return new Told((await w.repair('owner').query(query, {})).rows);
+};
+
+/** A row of the price list for the screen of an Oppo A57, saved; its id. */
+const priced = async (w: World, over: Fields = {}, role: DemoRepairRole = 'owner') =>
+  (
+    await w.repair(role).run('savePrices', {
+      rows: [
+        {
+          repairType: 'screen',
+          models: [{ brand: 'Oppo', model: 'Uji 57' }],
+          grade: 'original',
+          amount: 900_000,
+          ...over,
+        },
+      ],
+    })
+  ).priceIds[0] as string;
+/** That phone's prices now: the list's and the store's own. */
+const pricesNow = async (w: World) =>
+  new Told(
+    (
+      await w.repair('owner').query('pricesForModels', {
+        models: [{ brand: 'Oppo', model: 'Uji 57' }],
+        repairType: null,
+      })
+    ).rows.map((row) => [row.repairType, row.grade, row.listAmount, row.storeAmount, row.amount]),
+  );
+/** A part of the store's, on its list or since taken off. */
+const part = async (w: World, archived = false): Promise<string> => {
+  const { itemId } = await w.inventory('owner').run('addItem', { name: 'LCD Uji 57', fits: [] });
+  if (archived) {
+    const off = { itemId, name: 'LCD Uji 57', fits: [], archived: true };
+    await w.inventory('owner').run('editItem', off);
+  }
+  return itemId;
+};
+/** The part a row watches. */
+const partNow = async (w: World, priceId: string) =>
+  new Told(
+    (await w.repair('owner').query('pricePart', { priceId, since: 0 })).rows.map((row) => [
+      row.partName,
+      row.uses,
+    ]),
+  );
+
+/** A booking as its row reads: its phone, its hour, its part and what was answered. */
+const bookingNow = async (w: World, bookingId: string) =>
+  new Told(
+    (await w.repair('counter').query('getBooking', { bookingId })).rows.map((row) => [
+      row.customerName,
+      row.customerPhone,
+      row.deviceModel,
+      row.at === hourOn(w, 2),
+      row.part?.name ?? null,
+      row.confirmedAt !== null,
+      row.proposedAt !== null,
+      row.remindedAt !== null,
+    ]),
+  );
+/** The booking changed by `more`, the rest as `book` wrote it. */
+const rebook = (w: World, bookingId: string, more: Fields = {}) =>
+  w.repair('counter').run('changeBooking', {
+    bookingId,
+    customerName: 'Uji Coba',
+    customerPhone: '081299001122',
+    device: { brand: 'Samsung', model: 'Galaxy A14' },
+    repairTypes: [],
+    problem: 'Layar retak',
+    at: hourOn(w, 2),
+    ...more,
+  });
+
+const NAMED = { id: null, label: 'Uji' };
+/** One list of the intake as the store has it, with what it hides. */
+const listNow = async (w: World, list: string) => {
+  const [{ lists, hidden }] = (await w.repair('owner').query('intakeOptionSettings', {})).rows;
+  return new Told([
+    lists[list].map(({ label, id }: { label: string; id: string }) => label ?? id),
+    hidden[list],
+  ]);
+};
+const relist = (w: World, list: string, items: readonly Fields[], role: DemoRepairRole = 'owner') =>
+  w.repair(role).run('changeIntakeOptions', { list, items });
+const CHARGER_ONLY = [{ id: 'charger', label: null }];
+const hide = (w: World, list: string, hidden: readonly string[], role?: DemoRepairRole) =>
+  w.repair(role ?? 'owner').run('hideIntakeOptions', { list, hidden });
+
+const PRINT = {
+  name: ' Toko Uji ',
+  address: 'Jl. Uji',
+  phone: '0812',
+  logoOnDotMatrix: true,
+  intakeTerms: ' ',
+  handoverTerms: 'Garansi 30 hari',
+  receiptNote: null,
+};
+const REMINDERS = { pickupDays: [3, 9], reviewDays: 4, reviewLink: 'https://uji.id/ulas' };
 
 const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   // ── taking a phone in ──
@@ -697,7 +814,277 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   'a customer never joined separated': (w) =>
     w.repair('owner').run('separateCustomer', { customerId: w.customerId }),
 
+  // ── the price list ──
+  'a price saved': async (w) => (await priced(w), pricesNow(w)),
+  'a price saved by a manager': (w) => priced(w, {}, 'manager'),
+  'a price for a repair never on the list': (w) => priced(w, { repairType: NOBODY }),
+  'a price for a grade never on the list': (w) => priced(w, { grade: NOBODY }),
+  'a price for a repair since taken off the list': async (w) => {
+    await relist(w, 'repairTypes', [{ ...NAMED, warrantyDays: 7, needsVideo: false }]);
+    await priced(w);
+    return pricesNow(w);
+  },
+  'a price that is not there changed': (w) => priced(w, { priceId: NOBODY }),
+  'a price changed': async (w) => {
+    await priced(w, { priceId: await priced(w), amount: 950_000 });
+    return pricesNow(w);
+  },
+  'a price taken off': async (w) => {
+    await w.repair('owner').run('removePrices', { priceIds: [await priced(w)] });
+    return pricesNow(w);
+  },
+  'a price taken off twice': async (w) => {
+    const priceIds = [await priced(w)];
+    return twice(() => w.repair('owner').run('removePrices', { priceIds }));
+  },
+  'a price taken off by a manager': async (w) =>
+    w.repair('manager').run('removePrices', { priceIds: [await priced(w)] }),
+  'a price taken off, then changed': async (w) => {
+    const priceId = await priced(w);
+    await w.repair('owner').run('removePrices', { priceIds: [priceId] });
+    await priced(w, { priceId });
+    return pricesNow(w);
+  },
+  "the store's own price": async (w) => {
+    const prices = [{ priceId: await priced(w), amount: 990_000 }];
+    await w.repair('storeOwner').run('setStorePrices', { prices });
+    return pricesNow(w);
+  },
+  "the store's own price given twice at once": async (w) => {
+    const priceId = await priced(w);
+    const prices = [990_000, 970_000].map((amount) => ({ priceId, amount }));
+    await w.repair('owner').run('setStorePrices', { prices });
+    return pricesNow(w);
+  },
+  "the store's own price taken back": async (w) => {
+    const priceId = await priced(w);
+    await w.repair('owner').run('setStorePrices', { prices: [{ priceId, amount: 990_000 }] });
+    await w.repair('owner').run('setStorePrices', { prices: [{ priceId, amount: null }] });
+    return pricesNow(w);
+  },
+  "the store's own price by the counter": async (w) =>
+    w.repair('counter').run('setStorePrices', {
+      prices: [{ priceId: await priced(w), amount: 990_000 }],
+    }),
+  "the store's own price for a row that is not there": (w) =>
+    w.repair('owner').run('setStorePrices', { prices: [{ priceId: NOBODY, amount: 990_000 }] }),
+  "the store's own price for a row taken off": async (w) => {
+    const priceId = await priced(w);
+    await w.repair('owner').run('removePrices', { priceIds: [priceId] });
+    return w.repair('owner').run('setStorePrices', { prices: [{ priceId, amount: 990_000 }] });
+  },
+  'the margin set': (w) => setting(w, ['setPriceMargin', { percent: 40 }], 'priceMargin'),
+  'the margin no longer kept': (w) =>
+    setting(w, ['setPriceMargin', { percent: null }], 'priceMargin'),
+  'the margin set by a manager': (w) =>
+    setting(w, ['setPriceMargin', { percent: 40 }], 'priceMargin', 'manager'),
+  'a cost kept': async (w) =>
+    w.repair('owner').run('keepPriceCost', { priceId: await priced(w), cost: 500_000 }),
+  'a cost kept for a row that is not there': (w) =>
+    w.repair('owner').run('keepPriceCost', { priceId: NOBODY, cost: 500_000 }),
+  'a cost kept for a row taken off': async (w) => {
+    const priceId = await priced(w);
+    await w.repair('owner').run('removePrices', { priceIds: [priceId] });
+    return w.repair('owner').run('keepPriceCost', { priceId, cost: 500_000 });
+  },
+  'a cost kept by the counter': async (w) =>
+    w.repair('counter').run('keepPriceCost', { priceId: await priced(w), cost: 500_000 }),
+  'a part named for a price': async (w) => {
+    const priceId = await priced(w);
+    await w.repair('owner').run('setPricePart', { priceId, itemId: await part(w) });
+    return partNow(w, priceId);
+  },
+  'a part named for a price, then none': async (w) => {
+    const priceId = await priced(w);
+    await w.repair('owner').run('setPricePart', { priceId, itemId: await part(w) });
+    await w.repair('owner').run('setPricePart', { priceId, itemId: null });
+    return partNow(w, priceId);
+  },
+  'a part that is not there named for a price': async (w) =>
+    w.repair('owner').run('setPricePart', { priceId: await priced(w), itemId: NOBODY }),
+  'a part no longer kept named for a price': async (w) =>
+    w
+      .repair('owner')
+      .run('setPricePart', { priceId: await priced(w), itemId: await part(w, true) }),
+  'a part named for a price that is not there': async (w) =>
+    w.repair('owner').run('setPricePart', { priceId: NOBODY, itemId: await part(w) }),
+  'a part named for a price by a manager': async (w) =>
+    w.repair('manager').run('setPricePart', { priceId: await priced(w), itemId: await part(w) }),
+
+  // ── the store's settings ──
+  'a list changed': async (w) => {
+    await relist(w, 'accessories', [NAMED, ...CHARGER_ONLY]);
+    return listNow(w, 'accessories');
+  },
+  'a list changed twice to the same': (w) => twice(() => relist(w, 'accessories', CHARGER_ONLY)),
+  'a list with one name twice': (w) => relist(w, 'accessories', [NAMED, NAMED]),
+  'a list left with nothing': (w) => relist(w, 'accessories', []),
+  'the photo angles left with nothing': (w) => relist(w, 'photoAngles', []),
+  'a list changed by a manager': (w) => relist(w, 'accessories', CHARGER_ONLY, 'manager'),
+  "a list changed by the store's owner": (w) =>
+    relist(w, 'accessories', CHARGER_ONLY, 'storeOwner'),
+  'two items hidden, one of them not there': async (w) => {
+    await hide(w, 'accessories', ['case', NOBODY, 'charger']);
+    return listNow(w, 'accessories');
+  },
+  'an item hidden twice': (w) => twice(() => hide(w, 'accessories', ['charger'])),
+  'an item hidden, then taken off the list': async (w) => {
+    await hide(w, 'accessories', ['charger', 'case']);
+    await relist(w, 'accessories', CHARGER_ONLY);
+    return listNow(w, 'accessories');
+  },
+  'every photo angle hidden': (w) =>
+    hide(w, 'photoAngles', ['front', 'back', 'left', 'right', 'top', 'bottom']),
+  'an item hidden by a manager': (w) => hide(w, 'accessories', ['charger'], 'manager'),
+  'an item hidden by the counter': (w) => hide(w, 'accessories', ['charger'], 'counter'),
+  'a phone taken in with a hidden repair': async (w) => {
+    await hide(w, 'repairTypes', ['screen']);
+    return open(w, { device: OTHER_PHONE });
+  },
+  'the late days set': (w) => setting(w, ['setLateDays', { days: 9 }], 'lateDays'),
+  'the late days set twice': (w) => twice(() => w.repair('owner').run('setLateDays', { days: 9 })),
+  'the late days set by the counter': (w) =>
+    setting(w, ['setLateDays', { days: 9 }], 'lateDays', 'counter'),
+  'the uncollected days set': (w) =>
+    setting(w, ['setUncollectedDays', { days: 21 }], 'uncollectedDays'),
+  'the uncollected days set twice': (w) =>
+    twice(() => w.repair('owner').run('setUncollectedDays', { days: 21 })),
+  'the uncollected days set by the counter': (w) =>
+    setting(w, ['setUncollectedDays', { days: 21 }], 'uncollectedDays', 'counter'),
+  'the automatic messages set': (w) =>
+    setting(w, ['setStoreMessages', { sends: true, monthlyLimit: 50_000 }], 'storeMessages'),
+  'the automatic messages set twice': (w) =>
+    twice(() => w.repair('owner').run('setStoreMessages', { sends: true, monthlyLimit: 50_000 })),
+  'the automatic messages set by a manager': (w) =>
+    setting(
+      w,
+      ['setStoreMessages', { sends: true, monthlyLimit: 50_000 }],
+      'storeMessages',
+      'manager',
+    ),
+  'the reminders set': (w) => setting(w, ['setReminderSettings', REMINDERS], 'reminderSettings'),
+  'the reminders set twice': (w) =>
+    twice(() => w.repair('owner').run('setReminderSettings', REMINDERS)),
+  'the reminders set by the counter': (w) =>
+    setting(w, ['setReminderSettings', REMINDERS], 'reminderSettings', 'counter'),
+  'the print settings set': (w) => setting(w, ['setPrintSettings', PRINT], 'printSettings'),
+  'the print settings set twice': (w) =>
+    twice(() => w.repair('owner').run('setPrintSettings', PRINT)),
+  'the print settings set by the counter': (w) =>
+    setting(w, ['setPrintSettings', PRINT], 'printSettings', 'counter'),
+  "a technician's repairs set": async (w) => {
+    const technicians = [{ userId: w.userOf('technician'), repairTypes: ['screen', 'battery'] }];
+    await w.repair('owner').run('setTechnicianSkills', { technicians });
+    const { rows } = await w.repair('owner').query('technicianSkills', {});
+    return new Told(rows.map((row) => row.repairTypes));
+  },
+  "a technician's repairs set twice, in another order": async (w) => {
+    const userId = w.userOf('technician');
+    const set = (repairTypes: readonly string[]) =>
+      w.repair('owner').run('setTechnicianSkills', { technicians: [{ userId, repairTypes }] });
+    await set(['screen', 'battery']);
+    return set(['battery', 'screen']);
+  },
+  "a technician's repairs set by the counter": (w) =>
+    w.repair('counter').run('setTechnicianSkills', {
+      technicians: [{ userId: w.userOf('technician'), repairTypes: ['screen'] }],
+    }),
+
+  // ── messages to the customer ──
+  'messages agreed': (w) =>
+    w.repair('counter').run('setMessagesAgreed', { ticketId: w.ticketId, agreed: true }),
+  'messages agreed twice': (w) =>
+    twice(() =>
+      w.repair('counter').run('setMessagesAgreed', { ticketId: w.ticketId, agreed: true }),
+    ),
+  'messages agreed once the phone went home': async (w) => {
+    await collected(w);
+    return w.repair('counter').run('setMessagesAgreed', { ticketId: w.ticketId, agreed: true });
+  },
+  'messages agreed on a servisan that is not there': (w) =>
+    w.repair('counter').run('setMessagesAgreed', { ticketId: NOBODY, agreed: true }),
+  'the customer asked about a price': async (w) => {
+    await start(w);
+    await propose(w);
+    return w.repair('counter').run('recordPriceAsked', { ticketId: w.ticketId });
+  },
+  'the customer asked with no price waiting': (w) =>
+    w.repair('counter').run('recordPriceAsked', { ticketId: w.ticketId }),
+  'the customer asked about a price by a technician': async (w) => {
+    await start(w);
+    await propose(w);
+    return w.repair('technician').run('recordPriceAsked', { ticketId: w.ticketId });
+  },
+  'the part grades checked': (w) =>
+    w.repair('owner').run('markPartGradesChecked', { ticketId: w.ticketId }),
+  'the part grades checked by the counter': (w) =>
+    w.repair('counter').run('markPartGradesChecked', { ticketId: w.ticketId }),
+  'the part grades checked on a servisan that is not there': (w) =>
+    w.repair('owner').run('markPartGradesChecked', { ticketId: NOBODY }),
+
   // ── bookings ──
+  'a booking moved to another hour once reminded': async (w) => {
+    const { bookingId } = await book(w);
+    await w.repair('counter').run('recordBookingReminder', { bookingId });
+    await rebook(w, bookingId, { at: hourOn(w, 3) });
+    return bookingNow(w, bookingId);
+  },
+  'a booking changed to the same': async (w) => rebook(w, (await book(w)).bookingId),
+  'a booking moved to the past': async (w) =>
+    rebook(w, (await book(w)).bookingId, { at: hourOn(w, -2) }),
+  'a booking that is not there changed': (w) => rebook(w, NOBODY),
+  'a cancelled booking changed': async (w) => {
+    const { bookingId } = await book(w);
+    await w.repair('counter').run('cancelBooking', { bookingId });
+    return rebook(w, bookingId, { problem: 'Mati' });
+  },
+  'a part picked for a booking': async (w) => {
+    const { bookingId } = await book(w);
+    const needed = { itemId: await part(w), name: 'LCD Uji 57' };
+    await w.repair('counter').run('setBookingPart', { bookingId, part: needed });
+    return bookingNow(w, bookingId);
+  },
+  'a part picked for a booking, then another phone': async (w) => {
+    const { bookingId } = await book(w);
+    const needed = { itemId: await part(w), name: 'LCD Uji 57' };
+    await w.repair('counter').run('setBookingPart', { bookingId, part: needed });
+    await rebook(w, bookingId, { device: { brand: 'Oppo', model: 'A57' } });
+    return bookingNow(w, bookingId);
+  },
+  'a part picked for a booking, then another problem': async (w) => {
+    const { bookingId } = await book(w);
+    const needed = { itemId: await part(w), name: 'LCD Uji 57' };
+    await w.repair('counter').run('setBookingPart', { bookingId, part: needed });
+    await rebook(w, bookingId, { problem: 'Mati' });
+    return bookingNow(w, bookingId);
+  },
+  'a part that is not there picked for a booking': (w) =>
+    onBooking(w, 'setBookingPart', { part: { itemId: NOBODY, name: 'LCD' } }),
+  'a part no longer kept picked for a booking': async (w) =>
+    onBooking(w, 'setBookingPart', { part: { itemId: await part(w, true), name: 'LCD Uji 57' } }),
+  'a part picked for a cancelled booking': async (w) => {
+    const { bookingId } = await book(w);
+    await w.repair('counter').run('cancelBooking', { bookingId });
+    return w.repair('counter').run('setBookingPart', { bookingId, part: null });
+  },
+  'another hour proposed for a booking the counter made': (w) =>
+    onBooking(w, 'proposeBookingTime', { at: hourOn(w, 3) }),
+  'a booking that is not there confirmed': (w) =>
+    w.repair('counter').run('confirmBooking', { bookingId: NOBODY, at: hourOn(w, 2) }),
+  'a cancelled booking reminded': async (w) => {
+    const { bookingId } = await book(w);
+    await w.repair('counter').run('cancelBooking', { bookingId });
+    return w.repair('counter').run('recordBookingReminder', { bookingId });
+  },
+  'the booking page turned off': (w) =>
+    setting(w, ['setBookingLink', { on: false }], 'bookingLink'),
+  'the booking page turned on': async (w) => {
+    const { code } = await w.repair('owner').run('setBookingLink', { on: true });
+    const [link] = (await w.repair('owner').query('bookingLink', {})).rows;
+    return new Told([typeof code, link.code === code]);
+  },
+  'the booking page turned on by the counter': (w) =>
+    w.repair('counter').run('setBookingLink', { on: true }),
   'a booking': (w) => book(w),
   'a booking in the past': (w) => book(w, { at: hourOn(w, -2) }),
   'a booking cancelled': (w) => onBooking(w, 'cancelBooking'),
@@ -734,6 +1121,13 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
 
 test.each(Object.entries(STEPS))('%s', async (name, step) => {
   const { store } = await realStore(Object.keys(STEPS).indexOf(name) + 1);
-  const real = await ending(await taken(store), step, read);
-  expect(await ending(await taken(await madeUpStore()), step, read)).toBe(real);
+  const real = await ending(await taken(noted(store)), step, read);
+  expect(await ending(await taken(noted(await madeUpStore())), step, read)).toBe(real);
+});
+
+/** Commands no screen sends: intake, Jual and a servisan's details write a customer themselves. */
+const NO_SCREEN = ['correctCustomerDetails', 'registerCustomer'];
+
+test('every command of Servisan is done in both stores', () => {
+  expect([...ran, ...NO_SCREEN].sort()).toEqual(Object.keys(repairModule.commands).sort());
 });

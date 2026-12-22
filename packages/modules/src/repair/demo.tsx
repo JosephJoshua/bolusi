@@ -102,7 +102,7 @@ import {
   type MessageFailure,
   type RepairOutcome,
 } from './constants.js';
-import { replacedPayment } from './commands.js';
+import { replacedPayment, sortedSkills } from './commands.js';
 import { normalizePhone, recordedAs } from './contact.js';
 import { partsInWork, reopenTarget, ticketMoneyTarget, uncollectedBefore } from './flows.js';
 import { catalogModelSearch } from './model-picker.js';
@@ -1442,6 +1442,8 @@ export function demoRepairRuntime(
   let counter = 14;
   let options: IntakeOptionSettings = { lists: DEFAULT_INTAKE_OPTIONS, hidden: NOTHING_HIDDEN };
   let optionIds = 0;
+  /** Each list the business saved, for what an earlier version of it had. */
+  const savedLists: { readonly list: string; readonly items: readonly IntakeOption[] }[] = [];
   let cancelFees = { beforeWork: 0, afterWork: 50_000 };
   let uncollectedLimit = DEFAULT_UNCOLLECTED_DAYS;
   let lateLimit = DEFAULT_LATE_DAYS;
@@ -1477,17 +1479,28 @@ export function demoRepairRuntime(
     for (const listener of listeners) listener();
   };
   // The business's price list and this store's own prices.
+  const partInBarang = (itemId: string) => {
+    const item = inventory.demoItem(itemId);
+    return item === null || item.archived ? null : item;
+  };
   const prices = demoPrices({
     now,
     notify,
     typeOrder: () => options.lists.repairTypes.map((type) => type.id),
     gradeOrder: () => options.lists.grades.map((grade) => grade.id),
+    everListed: (list, id) =>
+      [
+        DEFAULT_INTAKE_OPTIONS[list],
+        ...savedLists.filter((saved) => saved.list === list).map((saved) => saved.items),
+      ].some((items) => items.some((item) => item.id === id)),
+    partInBarang,
   });
   const bookings = demoBookings({
     now,
     notify,
     actorName: () => actor.name,
     neededPart: { itemId: DEMO_BOOKED_PART, name: 'Baterai Xiaomi Redmi Note 12 Original' },
+    isPart: (itemId) => partInBarang(itemId) !== null,
   });
 
   // Recorded as the command does: the store's list now, a kept type keeps its terms.
@@ -2373,7 +2386,7 @@ export function demoRepairRuntime(
       return update(ticketId, 'repair.price_change_asked', { failedMessage: null }, {});
     },
     setTechnicianSkills: (input) => {
-      skills = input['technicians'] as typeof skills;
+      skills = sortedSkills(input['technicians'] as typeof skills);
       notify();
       return { technicians: skills.length };
     },
@@ -2451,13 +2464,17 @@ export function demoRepairRuntime(
         optionIds += 1;
         return { ...item, id: item.id ?? `opt-${String(optionIds)}` };
       });
+      savedLists.push({ list, items });
       options = { ...options, lists: { ...options.lists, [list]: items } };
       notify();
       return { list };
     },
     hideIntakeOptions: (input) => {
       const list = input['list'] as keyof IntakeOptionSettings['lists'];
-      options = { ...options, hidden: { ...options.hidden, [list]: input['hidden'] as string[] } };
+      // Only items on the business's list, in its order.
+      const wanted = new Set(input['hidden'] as string[]);
+      const hidden = options.lists[list].map(({ id }) => id).filter((id) => wanted.has(id));
+      options = { ...options, hidden: { ...options.hidden, [list]: hidden } };
       notify();
       return { list };
     },

@@ -1,5 +1,6 @@
 // The demo shop's bookings ("Janji"): who asked on the store's page, who still comes today and the next days, who did not come,
 // and what became of others. Its steps are refused by the bookings' own machine, as the rules do.
+import { DomainError } from '@bolusi/core';
 import { storeDayBounds } from '@bolusi/schemas';
 
 import {
@@ -46,12 +47,15 @@ export function demoBookings({
   notify,
   actorName,
   neededPart,
+  isPart,
 }: {
   readonly now: number;
   readonly notify: () => void;
   readonly actorName: () => string;
   /** The part Markus's booking needs, which the demo shelf has run out of. */
   readonly neededPart: BookingRow['part'];
+  /** Whether the store keeps this part, still on its list. */
+  readonly isPart: (itemId: string) => boolean;
 }): DemoBookings {
   let rows = seedBookings(now, neededPart);
   let made = 0;
@@ -98,8 +102,12 @@ export function demoBookings({
           ),
           nextCursor: null,
         }),
-      getBooking: (input) =>
-        Promise.resolve({ rows: [find(String(input['bookingId']))], nextCursor: null }),
+      getBooking: (input) => {
+        const found = rows.find((row) => row.id === input['bookingId']);
+        return found === undefined
+          ? Promise.reject(new DomainError('ENTITY_NOT_FOUND'))
+          : Promise.resolve({ rows: [found], nextCursor: null });
+      },
       bookingLink: () =>
         Promise.resolve({ rows: link === null ? [] : [{ code: link }], nextCursor: null }),
     },
@@ -127,7 +135,11 @@ export function demoBookings({
       setBookingPart: (input) => {
         const booking = find(String(input['bookingId']));
         requireStep('part', booking);
-        return patch(booking.id, { part: input['part'] as BookingRow['part'] });
+        const part = input['part'] as BookingRow['part'];
+        if (part !== null && !isPart(part.itemId)) {
+          throw REPAIR_REFUSALS.refuse('pricePartNotFound', { code: 'ENTITY_NOT_FOUND' });
+        }
+        return patch(booking.id, { part });
       },
       makeBooking: (input) => {
         const booking = details(input);
@@ -146,6 +158,11 @@ export function demoBookings({
         return patch(booking.id, {
           ...changed,
           ...(changed.at === booking.at ? {} : { remindedAt: null, remindedByName: null }),
+          // The part was picked for the phone it named before.
+          ...(changed.deviceBrand === booking.deviceBrand &&
+          changed.deviceModel === booking.deviceModel
+            ? {}
+            : { part: null }),
         });
       },
       cancelBooking: (input) => {
