@@ -129,6 +129,7 @@ export function useReceiptPrintSettings(): ReceiptPrintSettings | null {
               rounding: 0,
               pakets: [],
               bon: 0,
+              depositLeft: null,
               payments: [
                 { method: tsales('sales.receipt.sampleMethod'), amount: 50_000, tendered: null },
               ],

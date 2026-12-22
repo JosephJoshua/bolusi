@@ -21,7 +21,7 @@ function ticketQuery(
 ) {
   return (db as unknown as Kysely<RepairDatabase>)
     .selectFrom('repairTickets')
-    .select(['outcome', 'quoteTotal', 'cancelFee', 'location', 'ticketNumber'])
+    .select(['outcome', 'quoteTotal', 'cancelFee', 'location', 'ticketNumber', 'customerId'])
     .where('id', '=', lookup.documentId)
     .where('tenantId', '=', lookup.tenantId)
     .where('storeId', '=', lookup.storeId)
@@ -71,6 +71,11 @@ export const repairMoneyDocument: MoneyDocumentSource = {
   async delivered(db, lookup) {
     const location = (await ticketQuery(db, lookup))?.location;
     return location === 'returned' || location === 'lost';
+  },
+
+  // The phone's owner may pay its DP, its pickup and what they still owe on it from their deposit.
+  async customer(db, lookup) {
+    return (await ticketQuery(db, lookup))?.customerId ?? null;
   },
 };
 

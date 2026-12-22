@@ -44,6 +44,8 @@ export interface ReceiptSale {
   /** Left owing on bon; 0 when paid in full. */
   readonly bon: number;
   readonly payments: readonly ReceiptPayment[];
+  /** What the buyer has left in their deposit ("Titipan"); null unless it paid for the sale. */
+  readonly depositLeft: number | null;
 }
 
 /** A payment record on a sale, as Kas keeps it. */
@@ -100,6 +102,14 @@ function backRows(sale: ReceiptSale): { label: string; amount: string }[] {
       ? [{ label: tsales('sales.receipt.bon'), amount: formatMoney(sale.bon) }]
       : []),
     ...(refund > 0 ? [{ label: tsales('sales.receipt.refund'), amount: formatMoney(refund) }] : []),
+    ...(sale.depositLeft === null
+      ? []
+      : [
+          {
+            label: tsales('sales.receipt.depositLeft'),
+            amount: formatMoney(Math.max(0, sale.depositLeft)),
+          },
+        ]),
   ];
 }
 

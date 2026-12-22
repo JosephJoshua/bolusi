@@ -494,6 +494,7 @@ export function TicketDetail({
       return (
         <DownPaymentStep
           {...stepProps}
+          customerId={ticket?.customerId ?? null}
           mode={step.mode}
           current={ticket?.downPayment ?? null}
           total={ticket === undefined ? 0 : amountOwed(ticket)}

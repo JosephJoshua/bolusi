@@ -3,6 +3,7 @@
 // opening WhatsApp (or copying the text) is the screen's own.
 import { useEffect, useState } from 'react';
 
+import { SYSTEM_ACCOUNT } from '../money/constants.js';
 import { useMoneyQuery } from '../money/runtime.js';
 import { accountLabel } from '../money/kas.js';
 import {
@@ -123,8 +124,10 @@ export function useSaleReceipt(
   const { atSale, later } = splitSalePayments(paid?.entries ?? [], read?.settledAt ?? null);
   const methodOf = (account: string | null): string =>
     paid === null ? '' : accountLabel(account ?? '', paid.accounts, paid.drawers);
+  const fromDeposit = atSale.some((entry) => entry.account === SYSTEM_ACCOUNT.customerDeposits);
+  const depositLeft = terms.status === 'ready' ? (terms.data?.deposit ?? null) : null;
   const sale: ReceiptSale | null =
-    read === null || paid === null
+    read === null || paid === null || (fromDeposit && terms.status === 'loading')
       ? null
       : {
           saleNumber: read.saleNumber,
@@ -143,6 +146,7 @@ export function useSaleReceipt(
             amount: entry.amount,
             tendered: entry.tendered,
           })),
+          depositLeft: fromDeposit ? depositLeft : null,
         };
   const refunds = (paid?.entries ?? [])
     .filter((entry) => entry.kind === 'refund_paid' && entry.voidedAt === null)

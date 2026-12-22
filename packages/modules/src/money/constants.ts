@@ -373,7 +373,7 @@ export const PAYMENT_PROVIDERS = ['xendit'] as const;
 export type PaymentProvider = (typeof PAYMENT_PROVIDERS)[number];
 
 /** EDC slips carry an approval code, the one thing that ties the payment to the bank's record. */
-export function referenceRequired(kind: PaymentAccountKind | 'cash'): boolean {
+export function referenceRequired(kind: PaymentAccountKind | 'cash' | 'deposit'): boolean {
   return kind === 'edc';
 }
 

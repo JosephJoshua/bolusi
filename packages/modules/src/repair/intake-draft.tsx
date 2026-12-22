@@ -4,6 +4,7 @@
 // refers to that no longer load are dropped, so they are taken again; so is a technician who left.
 import { useEffect, useRef, useState } from 'react';
 
+import type { PaymentDeposit } from '../money/payment-entry.js';
 import type { PaymentAccountRow } from '../money/queries.js';
 import type { ActionRunner } from '../screen-kit/index.js';
 
@@ -16,7 +17,7 @@ import {
 } from './flows.js';
 import type { IntakeOptionLists } from './intake-options.js';
 import { useRestoredVideoCheck } from './ownership-video.js';
-import { useRepairCashDrawer, useRepairRuntime } from './runtime.js';
+import { useCustomerDeposit, useRepairCashDrawer, useRepairRuntime } from './runtime.js';
 
 /** `onOpenedAlready` gets the id of a kept draft's servisan that was opened before the app died. */
 export function useIntakeDraft(
@@ -108,6 +109,11 @@ export function useIntakeDraft(
   return { draft, setDraft, photosExpired, videoExpired };
 }
 
+/** The deposit ("Titipan") of a customer who came before, which may pay the DP; null for a new one. */
+export function useIntakeDeposit(draft: IntakeDraft): PaymentDeposit | null {
+  return useCustomerDeposit(draft.customer.kind === 'existing' ? draft.customer.customerId : null);
+}
+
 /**
  * Opens the servisan the draft describes, dated when it is saved (`now`), under the step's own
  * runner so the save shows busy and refused where the step shows it.
@@ -124,10 +130,14 @@ export function useOpenTicket(
     draft: IntakeDraft,
     options: IntakeOptionLists,
     accounts: readonly PaymentAccountRow[],
+    deposit: PaymentDeposit | null,
   ): void => {
     void runner
       .run(() =>
-        runtime.run('openTicket', toOpenTicketInput(draft, options, now(), accounts, cash.ref)),
+        runtime.run(
+          'openTicket',
+          toOpenTicketInput(draft, options, now(), accounts, cash.ref, deposit),
+        ),
       )
       .then((opened) => {
         if (opened !== undefined) onOpened(opened.ticketId);

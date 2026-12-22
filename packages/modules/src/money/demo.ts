@@ -81,6 +81,8 @@ export interface DemoMoneyOptions {
    * with an accessories counter. None by default, which reads as a store with one drawer.
    */
   readonly drawers?: readonly { readonly id: string; readonly name: string }[] | undefined;
+  /** The customer a document is for, whose deposit ("Titipan") may pay it. */
+  readonly customerOf?: ((documentId: string) => string | null) | undefined;
   /** A finished servisan the customer took home unpaid. */
   readonly debt?:
     { readonly id: string; readonly label: string; readonly amount: number } | undefined;
@@ -654,7 +656,10 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
       add({ id, kind: 'kasbon_granted', amount, account, relatedEntryId: depositId });
     },
     recordPayment: ({ id, document: doc, account, amount, at, provider, tendered, depositOf }) => {
-      if (depositOf !== undefined) spentFrom.set(id, depositOf);
+      const spender =
+        depositOf ??
+        (account === SYSTEM_ACCOUNT.customerDeposits ? options.customerOf?.(doc.id) : null);
+      if (spender != null) spentFrom.set(id, spender);
       add({
         id,
         kind: 'payment_received',
@@ -687,6 +692,17 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
               ? [{ balance: 0, charged: 0, reduced: 0, paid: 0, entries: [] }]
               : [found],
           );
+        }
+        case 'customerDeposit': {
+          const documents = input['documents'] as readonly { readonly id: string }[] | undefined;
+          const payers = new Set(
+            documents === undefined
+              ? [String(input['customerId'])]
+              : documents.map(({ id }) => options.customerOf?.(id) ?? null),
+          );
+          const customerId = payers.size === 1 ? ([...payers][0] ?? null) : null;
+          const left = customerId === null ? 0 : depositLeft(customerId);
+          return page(left > 0 ? [{ customerId, left }] : []);
         }
         case 'paymentAccounts':
           return page(accounts.filter((row) => input['includeInactive'] === true || row.active));
@@ -806,6 +822,28 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             { total: held.reduce((sum, left) => sum + left, 0), customers: held.length },
           ]);
         }
+        case 'depositUses':
+          return page(
+            entries
+              .filter(
+                (e) =>
+                  e.kind === 'payment_received' &&
+                  e.voidedAt === null &&
+                  e.account === SYSTEM_ACCOUNT.customerDeposits &&
+                  e.createdAt >= Number(input['from']) &&
+                  e.createdAt < Number(input['to']),
+              )
+              .sort((a, b) => b.createdAt - a.createdAt)
+              .map((e) => ({
+                id: e.id,
+                documentKind: e.documentKind,
+                documentId: e.documentId,
+                documentLabel: e.documentLabel,
+                amount: e.amount,
+                createdAt: e.createdAt,
+                createdByName: e.createdByName,
+              })),
+          );
         case 'openBalances':
           return page(openBalances());
         case 'voidCount': {
@@ -1007,7 +1045,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         case 'receivePayments': {
           const doc = input['document'] as { kind: string; id: string; label: string };
           for (const payment of input['payments'] as { account: string; amount: number }[]) {
-            add({
+            const entry = add({
               kind: 'payment_received',
               account: payment.account,
               amount: payment.amount,
@@ -1015,6 +1053,10 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
               documentId: doc.id,
               documentLabel: doc.label,
             });
+            const customerId = options.customerOf?.(doc.id) ?? null;
+            if (payment.account === SYSTEM_ACCOUNT.customerDeposits && customerId !== null) {
+              spentFrom.set(entry, customerId);
+            }
           }
           return Promise.resolve(null);
         }
