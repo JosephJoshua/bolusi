@@ -160,6 +160,8 @@ export async function answerAs(
                 person: now,
                 names,
                 notes,
+                said: [...history.slice(-1).map((turn) => turn.question), question].join('\n'),
+                earlier: history.flatMap((turn) => turn.drafts ?? []).reverse(),
                 now: deps.now(),
                 paidKey: deps.ai?.paidKeyFor?.('assistant') === true,
               }),

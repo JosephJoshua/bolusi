@@ -1998,6 +1998,19 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect
       .poll(() => app.evaluate(() => (globalThis as { opened?: string[] }).opened ?? []))
       .toEqual([expect.stringMatching(/^https:\/\/wa\.me\/6281244556677\?text=Halo%20Yohanis/)]);
+    // New prices stand beside the old ones, and are saved in the chat.
+    const askNow = async (question: string): Promise<void> => {
+      await messageField.locator('textarea').or(messageField).first().fill(question);
+      await page.getByTestId('desktop.assistant.composer.send').click();
+    };
+    await askNow('Naikkan harga semua ganti layar 10%');
+    await page.getByTestId('repair.desk.aiPrices.all').click();
+    await expect(page.getByTestId('repair.desk.aiPrices')).toContainText('Galaxy A14');
+    await check(`assistant-draft-prices-${size}`);
+    await askNow('Harga reseller kabel data Vivan naik 5 ribu');
+    await page.getByTestId('sales.desk.aiPrices.primary').click();
+    await expect(page.getByTestId('sales.desk.aiPrices.outcome')).toContainText('Harga tersimpan');
+    await check(`assistant-draft-prices-saved-${size}`);
     // A new servisan told in a sentence is finished on the usual form.
     await messageField
       .locator('textarea')

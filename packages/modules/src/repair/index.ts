@@ -37,6 +37,7 @@ export {
   PHONE_MODELS_TABLE,
   catalogKeys,
   sameDeviceModel,
+  sameModelAnySpelling,
   deviceModelSearchSource,
   type DeviceModelKind,
   type DeviceModelPhoto,
@@ -53,7 +54,7 @@ export {
   type PriceModel,
 } from './price-rows.js';
 export { priceModelsText } from './price-terms.js';
-export { adjustAmount, adjustReady, type PriceAdjust } from './price-bulk.js';
+export { adjustAmount, adjustReady, PERCENT_ROUNDING, type PriceAdjust } from './price-bulk.js';
 export { deviceCode, formatTicketNumber, ticketCounter } from './ticket-number.js';
 // Whether a customer's number can take a WhatsApp message, for the server's drafted messages.
 export { whatsAppNumber } from '../shared/whatsapp.js';

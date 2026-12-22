@@ -42,14 +42,14 @@ export function priceChangeState(
   if (now === null) {
     return { kind: 'closed', said: t('auth.assistant.prices.unreadable'), tone: 'warning' };
   }
+  if (draft.elsewhere === true) {
+    const said = t('auth.assistant.prices.elsewhere', { store: draft.store?.name ?? '' });
+    return { kind: 'closed', said, tone: 'warning' };
+  }
   const priceOf = (step: PriceStep): number | null => now.get(step.key) ?? null;
   if (steps.every((step) => priceOf(step) === step.afterRp)) return { kind: 'saved' };
   if (draft.corrected === true) {
     return { kind: 'closed', said: t('auth.assistant.prices.corrected'), tone: 'muted' };
-  }
-  if (draft.elsewhere === true) {
-    const said = t('auth.assistant.prices.elsewhere', { store: draft.store?.name ?? '' });
-    return { kind: 'closed', said, tone: 'warning' };
   }
   const waiting = steps.filter((step) => priceOf(step) !== step.afterRp);
   if (waiting.some((step) => priceOf(step) !== step.beforeRp)) {

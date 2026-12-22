@@ -1357,6 +1357,30 @@ test('Tanya AI: a supplier order asked for is checked and placed inside the chat
   await check(page, 'screens', 'assistant-draft-order-placed');
 });
 
+test('Tanya AI: new prices stand beside the old ones, and are saved in the chat', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=owner-ai');
+  await page.getByTestId('beranda-sections.summary').first().click();
+  await page.getByTestId('beranda-ask').click();
+  const ask = async (question: string): Promise<void> => {
+    await page.getByTestId('assistant-composer.field').first().fill(question);
+    await page.getByTestId('assistant-composer.send').click();
+  };
+  await ask('Harga reseller kabel data Vivan naik 5 ribu');
+  await expect(page.getByTestId('sales.aiPrices')).toContainText('Reseller');
+  await check(page, 'screens', 'assistant-draft-price');
+  await page.getByTestId('sales.aiPrices.primary').click();
+  await expect(page.getByTestId('sales.aiPrices.outcome')).toContainText('Harga tersimpan');
+  await check(page, 'screens', 'assistant-draft-price-saved');
+  await ask('Naikkan harga semua ganti layar 10%');
+  await page.getByTestId('repair.aiPrices.all').click();
+  await expect(page.getByTestId('repair.aiPrices')).toContainText('A16');
+  await check(page, 'screens', 'assistant-draft-prices');
+  await page.getByTestId('repair.aiPrices.primary').click();
+  await expect(page.getByTestId('repair.aiPrices.outcome')).toContainText('Harga tersimpan');
+});
+
 test('Tanya AI: a new servisan told in a sentence is finished on the usual form', async ({
   page,
 }) => {

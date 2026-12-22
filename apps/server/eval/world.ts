@@ -1,6 +1,7 @@
 // The business the Tanya AI eval asks about (docs/ai.md, "Measuring the answers"): three stores and
 // sixty days of servisan, sales, payments, costs, stock and supplier bills, the same on every run,
 // written straight into the server's tables. The expected answers are counted from what it returns.
+import { catalogKeys } from '@bolusi/modules/repair';
 import type { Insertable } from 'kysely';
 
 import type { DB } from '@bolusi/db-server';
@@ -50,6 +51,13 @@ export interface Shop {
   readonly costs: readonly (readonly [category: string, reason: string, amount: number])[];
   /** The store that took in and sold far less this last week. */
   readonly slowStore: number;
+  /** The servisan price list: repair type, part grade, phone (an index of `phones`), price. */
+  readonly prices?: readonly (readonly [
+    type: string,
+    grade: string | null,
+    phone: number,
+    price: number,
+  ])[];
   readonly suppliers: readonly string[];
   readonly bills: readonly {
     readonly supplier: number;
@@ -115,6 +123,14 @@ export const SHOP: Shop = {
     ['meals', 'Makan siang karyawan', 90_000],
   ],
   slowStore: 1,
+  prices: [
+    ['screen', 'original', 0, 650_000],
+    ['screen', 'kw', 0, 350_000],
+    ['screen', 'original', 1, 1_100_000],
+    ['battery', null, 0, 200_000],
+    ['battery', null, 2, 180_000],
+    ['battery', null, 5, 450_000],
+  ],
   suppliers: ['Sumber Jaya', 'Papua Cellular'],
   bills: [
     { supplier: 0, part: 'LCD iPhone 11', qty: 10, price: 420_000, dueInDays: -4 },
@@ -331,6 +347,43 @@ export async function seedWorld(h: IdentityHarness, shop: Shop): Promise<World> 
         updatedAt: String(NOW - 60 * DAY),
         updatedBy: owner,
       })
+      .execute();
+  }
+  const pricedAt = String(NOW - 60 * DAY);
+  await db
+    .insertInto('salesPrices')
+    .values(
+      goods.map(([name, price]) => ({
+        tenantId,
+        itemId: items.get(name)!,
+        categoryId: tenantId,
+        price: String(price),
+        setBy: owner,
+        setAt: pricedAt,
+      })),
+    )
+    .execute();
+  for (const [repairType, grade, phone, amount] of shop.prices ?? []) {
+    const [brand, model] = shop.phones[phone]!;
+    const priceId = id(NOW - 60 * DAY);
+    await db
+      .insertInto('repairPrices')
+      .values({
+        id: priceId,
+        tenantId,
+        repairType,
+        grade,
+        amount: String(amount),
+        modelsJson: JSON.stringify([{ brand, model }]),
+        removed: 0,
+        createdAt: pricedAt,
+        updatedBy: owner,
+        updatedAt: pricedAt,
+      })
+      .execute();
+    await db
+      .insertInto('repairPriceModels')
+      .values(catalogKeys(brand, model).map((modelKey) => ({ priceId, modelKey, tenantId })))
       .execute();
   }
   const move = (

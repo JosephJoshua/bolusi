@@ -703,15 +703,13 @@ export const ASK_TOOLS = {
       corrects: CORRECTS,
     }),
     look: () => ({ kind: 'draft' }),
-    async run(args, { db, person }) {
-      const draft = await draftedRepairPrices(
-        db,
-        args.changes,
-        args.thisStoreOnly === true,
-        person,
-        person.repairs ?? [],
-      );
-      return { result: { filledIn: draft }, draft, corrects: args.corrects };
+    async run(args, on) {
+      const draft = await draftedRepairPrices(on, args);
+      return {
+        result: { filledIn: draft },
+        draft,
+        corrects: args.corrects,
+      };
     },
   }),
 
@@ -741,9 +739,13 @@ export const ASK_TOOLS = {
       corrects: CORRECTS,
     }),
     look: () => ({ kind: 'draft' }),
-    async run(args, { db, person }) {
-      const draft = await draftedGoodsPrices(db, args.changes, args.thisStoreOnly === true, person);
-      return { result: { filledIn: draft }, draft, corrects: args.corrects };
+    async run(args, on) {
+      const draft = await draftedGoodsPrices(on, args);
+      return {
+        result: { filledIn: draft },
+        draft,
+        corrects: args.corrects,
+      };
     },
   }),
 

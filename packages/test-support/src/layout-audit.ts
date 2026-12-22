@@ -383,6 +383,8 @@ export function auditLayout(options: LayoutAuditOptions): LayoutIssue[] {
     if (prev === undefined || textOf(prev) === '' || prev.matches('button, [role=button]'))
       continue;
     if (prev.querySelector('button, [role=button], input, textarea') !== null) continue;
+    // Under a list the button acts on all of it: it belongs to no row, so it has none to share.
+    if (prev.querySelector('li') !== null) continue;
     // A list row's description column (a payment line with its amount beside it) carries its own
     // row action under the description; the row is as tall as its two lines either way.
     const outer = parent.parentElement;

@@ -32,7 +32,7 @@ export function PriceChangeCard({
       <div className="flex flex-col gap-3">
         <ul className="flex flex-col divide-y divide-border border-y border-border">
           {card.rows.map((row) => (
-            <li key={row.key} className="flex items-center justify-between gap-4 py-2">
+            <li key={row.key} className="relative flex items-center justify-between gap-4 py-2">
               <div className="flex min-w-0 flex-col">
                 {row.title === null ? null : (
                   <span className="text-body font-semibold text-text">{row.title}</span>

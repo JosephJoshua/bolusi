@@ -167,7 +167,7 @@ export const RepairPricesDraft = z
             /** "Ganti layar (Original)", as it was named when drafted. */
             name: z.string().max(400),
             models: z
-              .array(z.object({ brand: z.string().max(100), model: z.string().max(100) }).strict())
+              .array(z.object({ brand: z.string().max(200), model: z.string().max(200) }).strict())
               .min(1),
             ...PRICE_STEP,
           })

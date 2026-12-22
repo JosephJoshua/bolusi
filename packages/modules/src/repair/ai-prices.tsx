@@ -22,14 +22,20 @@ type Row = RepairPricesDraft['rows'][number];
 const keyOf = (row: Row): string =>
   row.priceId ?? [row.typeId, row.gradeId ?? '', priceModelsText(row.models)].join(':');
 
-/** The list's row a drafted price is about: its own, or for a new one the row that came since. */
+/**
+ * The list's row a drafted price is about: its own, as long as it still prices the same repair of
+ * the same phones, or for a new one the row that came since.
+ */
 const listedAs = (row: Row, list: readonly PriceRow[]): PriceRow | undefined =>
   list.find((one) =>
     row.priceId === null
       ? one.repairType === row.typeId &&
         one.grade === row.gradeId &&
         one.models.some((model) => row.models.some((asked) => sameModelAnySpelling(model, asked)))
-      : one.id === row.priceId,
+      : one.id === row.priceId &&
+        one.repairType === row.typeId &&
+        one.grade === row.gradeId &&
+        priceModelsText(one.models) === priceModelsText(row.models),
   );
 
 /** The card's side of it; null for a person who may not change these prices. */

@@ -101,6 +101,10 @@ export interface ToolOutcome {
 }
 
 export interface ToolRun {
+  /** The person's own words: the question, after the one it answers a question back to. */
+  readonly said: string;
+  /** What was filled in earlier in this conversation, newest first. */
+  readonly earlier: readonly AiDraft[];
   readonly db: TenantDb;
   readonly person: AskPerson;
   readonly names: NameBook;

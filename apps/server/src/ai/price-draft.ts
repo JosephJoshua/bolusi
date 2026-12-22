@@ -7,14 +7,17 @@ import {
   adjustAmount,
   adjustReady,
   parseModels,
+  PERCENT_ROUNDING,
   priceModelsText,
   pricesForModels,
   REPAIR_PERMISSION,
+  sameModelAnySpelling,
   type PriceAdjust,
   type PriceModel,
 } from '@bolusi/modules/repair';
 import { loadPrices, priceKey, SALES_PERMISSION } from '@bolusi/modules/sales';
 import {
+  AI_DRAFT_MAX_RP,
   AI_PRICES_DRAFT_MAX_ROWS,
   type RepairPricesDraft,
   type SalesPricesDraft,
@@ -22,8 +25,8 @@ import {
 import { sql } from 'kysely';
 
 import { wordsIn } from './catalog.js';
-import type { OfferedRepair } from './intake-draft.js';
-import { ToolRefusal, type AskPerson } from './tool-kit.js';
+import { offeredRepairs } from './intake-draft.js';
+import { ToolRefusal, type AskPerson, type ToolRun } from './tool-kit.js';
 
 /** How one price moves, as the model passes it. */
 export interface AskedStep {
@@ -46,17 +49,31 @@ export interface AskedGoodsPrice extends AskedStep {
 
 type PricesOf = 'business' | 'store';
 
+/** What a price change is worked out with: who asks, their words, and the changes made before. */
+export type PricesRun = Pick<ToolRun, 'db' | 'person' | 'said' | 'earlier'>;
+export interface PricesAsked<C> {
+  readonly changes: readonly C[];
+  readonly thisStoreOnly?: boolean | undefined;
+  readonly corrects: boolean;
+}
+
+/** Words that keep a price to one store, and those that name every one of them. */
+const SAYS_STORE = /\b(?:toko|cabang|sini|store|outlet)\b/i;
+const EVERY_STORE =
+  /\b(?:semua|seluruh|setiap|tiap|all|every)\s+(?:toko|cabang|store|outlet)s?\b/gi;
+
 /**
  * Whose prices the person changes: the business's list where they may, unless they said only this
- * store; else what their store charges.
+ * store; else what their store charges. The model saying so is not enough.
  */
 function pricesOf(
-  person: AskPerson,
+  { person, said }: PricesRun,
   permissions: { readonly business: string; readonly store: string },
-  thisStoreOnly: boolean,
+  storeAlone: boolean,
 ): PricesOf {
   const business = person.holds(permissions.business, person.storeId);
   const store = person.holds(permissions.store, person.storeId);
+  const thisStoreOnly = storeAlone && SAYS_STORE.test(said.replace(EVERY_STORE, ''));
   if (business && !(thisStoreOnly && store)) {
     if (thisStoreOnly) {
       throw new ToolRefusal('This person may change the price of every store, not of one store.');
@@ -85,10 +102,43 @@ function stepOf(asked: AskedStep): PriceAdjust {
   return step;
 }
 
-function moved(before: number, step: PriceAdjust, name: string): number {
-  const after = adjustAmount(before, step);
-  if (after === null) throw new ToolRefusal(`${name} would cost nothing, or more than allowed.`);
+/** Goods are cheaper than repairs, so a percentage of one lands on smaller steps, as Umum's do. */
+const goodsStep = (exact: number): number => (exact >= 10_000 ? 500 : 100);
+const repairStep = (): number => PERCENT_ROUNDING;
+
+/** What a price becomes. A percentage is rounded, but never the other way or to no change. */
+function moved(
+  before: number,
+  step: PriceAdjust,
+  name: string,
+  roundTo: (exact: number) => number,
+): number {
+  let after = adjustAmount(before, step);
+  if (step.mode !== 'set' && step.unit === 'percent') {
+    const up = step.mode === 'raise';
+    const exact = (before * (100 + (up ? step.value : -step.value))) / 100;
+    const to = roundTo(exact);
+    const nearest = Math.round(exact / to) * to;
+    const kept = up ? nearest > before : nearest < before;
+    after = kept ? nearest : (up ? Math.ceil(exact / to) : Math.floor(exact / to)) * to;
+  }
+  if (after === null || after < 1 || after > AI_DRAFT_MAX_RP) {
+    throw new ToolRefusal(`${name} would cost nothing, or more than allowed.`);
+  }
   return after;
+}
+
+/**
+ * What a change counts from: the price now, but a correction of a change already saved ("eh, 15%
+ * saja") counts from the price before that one, never on top of it.
+ */
+function countedFrom(
+  now: number,
+  corrects: boolean,
+  earlier: readonly { readonly beforeRp: number | null; readonly afterRp: number }[],
+): number {
+  const saved = corrects ? earlier.find((row) => row.afterRp === now) : undefined;
+  return saved?.beforeRp ?? now;
 }
 
 /** The rows a change leaves different, refused where there are none or too many to read through. */
@@ -127,20 +177,22 @@ function phoneOf({ brand, model }: PriceModel): PriceModel {
 
 /** Prices of the servisan price list, changed as asked. */
 export async function draftedRepairPrices(
-  db: TenantDb,
-  asked: readonly AskedRepairPrice[],
-  thisStoreOnly: boolean,
-  person: AskPerson,
-  repairs: readonly OfferedRepair[],
+  on: PricesRun,
+  asked: PricesAsked<AskedRepairPrice>,
 ): Promise<RepairPricesDraft> {
+  const { db, person } = on;
   const of = pricesOf(
-    person,
+    on,
     { business: REPAIR_PERMISSION.managePrices, store: REPAIR_PERMISSION.setStorePrices },
-    thisStoreOnly,
+    asked.thisStoreOnly === true,
   );
+  // A store prices the repairs it offers; the business's list holds those a store hides too.
+  const repairs =
+    of === 'store' ? (person.repairs ?? []) : await offeredRepairs(db, person.tenantId, null);
+  const before = on.earlier.flatMap((draft) => (draft.kind === 'repair.prices' ? draft.rows : []));
   const scope = { db: db as never, tenantId: person.tenantId, storeId: person.storeId };
   const rows = new Map<string, RepairPricesDraft['rows'][number]>();
-  for (const one of asked) {
+  for (const one of asked.changes) {
     const step = stepOf(one);
     const type = repairs.find((repair) => repair.id === one.repairId);
     if (one.repairId !== undefined && type === undefined) {
@@ -155,7 +207,11 @@ export async function draftedRepairPrices(
       phones.length > 0
         ? await pricesForModels(scope, phones, type?.id ?? null)
         : await everyPrice(db, person, type?.id ?? null);
-    const found = all.filter((row) => grade === undefined || row.grade === grade.id);
+    const found = all.filter(
+      (row) =>
+        (grade === undefined || row.grade === grade.id) &&
+        (of === 'business' || repairs.some((repair) => repair.id === row.repairType)),
+    );
     const nameOf = (typeId: string, gradeId: string | null): string => {
       const repair = repairs.find((each) => each.id === typeId);
       const graded = repair?.grades.find((each) => each.id === gradeId);
@@ -164,29 +220,40 @@ export async function draftedRepairPrices(
     };
     // One new price for a phone whose repair is priced by grade: which grade is the person's to say.
     if (one.how === 'set' && phones.length > 0 && one.gradeId === undefined) {
-      const readings = [...new Set(found.map((row) => nameOf(row.repairType, row.grade)))];
-      if (readings.length > 1) throw whichOf(readings);
+      const graded = found.some((row) => row.grade !== null) ? (type?.grades ?? []) : [];
+      const readings = new Set([
+        ...found.map((row) => nameOf(row.repairType, row.grade)),
+        ...graded.map((each) => nameOf(type!.id, each.id)),
+      ]);
+      if (readings.size > 1) throw whichOf([...readings]);
     }
-    if (found.length === 0) {
-      if (one.how !== 'set') throw new ToolRefusal('The price list has no such price to change.');
-      if (type === undefined || phones.length === 0) {
-        throw new ToolRefusal('Name the phone and the repair this price is for.');
+    const missing = phones.filter(
+      (phone) =>
+        !found.some((row) => row.models.some((model) => sameModelAnySpelling(model, phone))),
+    );
+    if (found.length === 0 && missing.length === 0) {
+      throw new ToolRefusal('The price list has no such price to change.');
+    }
+    if (missing.length > 0) {
+      const unpriced = priceModelsText(missing);
+      if (one.how !== 'set') {
+        throw new ToolRefusal(`The price list has no such price for ${unpriced} to change.`);
       }
+      if (type === undefined) throw new ToolRefusal('Name the repair this price is for.');
       if (of === 'store') {
         throw new ToolRefusal(
-          'The price list has no such price yet, and only the main owner may add one.',
+          `The price list has no such price for ${unpriced} yet, and only the main owner may add one.`,
         );
       }
-      rows.set(`${type.id}:${grade?.id ?? ''}:${priceModelsText(phones)}`, {
+      rows.set(`${type.id}:${grade?.id ?? ''}:${unpriced}`, {
         priceId: null,
         typeId: type.id,
         gradeId: grade?.id ?? null,
         name: nameOf(type.id, grade?.id ?? null),
-        models: phones,
+        models: missing,
         beforeRp: null,
-        afterRp: moved(1, step, type.name),
+        afterRp: moved(1, step, type.name, repairStep),
       });
-      continue;
     }
     for (const row of found) {
       const name = nameOf(row.repairType, row.grade);
@@ -198,7 +265,16 @@ export async function draftedRepairPrices(
         name,
         models: row.models.map(({ brand, model }) => ({ brand, model })),
         beforeRp,
-        afterRp: moved(beforeRp, step, name),
+        afterRp: moved(
+          countedFrom(
+            beforeRp,
+            asked.corrects,
+            before.filter((earlier) => earlier.priceId === row.id),
+          ),
+          step,
+          name,
+          repairStep,
+        ),
       });
     }
   }
@@ -250,16 +326,16 @@ const READINGS = 5;
 
 /** Sell prices of goods, changed as asked. An option is priced with the rest of its product. */
 export async function draftedGoodsPrices(
-  db: TenantDb,
-  asked: readonly AskedGoodsPrice[],
-  thisStoreOnly: boolean,
-  person: AskPerson,
+  on: PricesRun,
+  asked: PricesAsked<AskedGoodsPrice>,
 ): Promise<SalesPricesDraft> {
+  const { db, person } = on;
   const of = pricesOf(
-    person,
+    on,
     { business: SALES_PERMISSION.setPrices, store: SALES_PERMISSION.setStorePrices },
-    thisStoreOnly,
+    asked.thisStoreOnly === true,
   );
+  const before = on.earlier.flatMap((draft) => (draft.kind === 'sales.prices' ? draft.rows : []));
   const saved = await db
     .selectFrom('salesPriceCategories')
     .select(['id', 'name'])
@@ -273,7 +349,7 @@ export async function draftedGoodsPrices(
   };
   const categories = [umum, ...saved.filter((each) => each !== umum)];
   const rows = new Map<string, SalesPricesDraft['rows'][number]>();
-  for (const one of asked) {
+  for (const one of asked.changes) {
     const step = stepOf(one);
     const wanted = one.category?.trim().toLowerCase() ?? '';
     const category =
@@ -296,8 +372,8 @@ export async function draftedGoodsPrices(
             .orderBy(sql`length(name)`)
             .orderBy('name')
             .execute();
-    const exact = items.find((item) => item.name.toLowerCase() === words.toLowerCase());
-    const meant = one.every === true ? items : exact !== undefined ? [exact] : items;
+    const exact = items.filter((item) => item.name.toLowerCase() === words.toLowerCase());
+    const meant = one.every === true || exact.length === 0 ? items : exact;
     if (meant.length === 0) throw new ToolRefusal(`No item is called "${words}".`);
     const prices = await loadPrices(
       db as never,
@@ -307,7 +383,16 @@ export async function draftedGoodsPrices(
     // The options of one product share its price, but for one the business prices apart.
     const pricedAs = new Map<string, { itemId: string; productId: string | null; name: string }>();
     for (const { id, name, productId } of meant) {
-      const apart = of === 'business' && prices.list.has(priceKey(id, category.id));
+      const apart =
+        productId !== null &&
+        [prices.list, prices.store].some((own) => own.has(priceKey(id, category.id)));
+      if (apart && of === 'store') {
+        // A store's price of the product would stand over this option's own.
+        if (one.every === true) continue;
+        throw new ToolRefusal(
+          `${name} is priced apart from its other options: its price is changed in Barang.`,
+        );
+      }
       const shared = productId === null || apart ? null : productId;
       const key = shared ?? id;
       if (!pricedAs.has(key)) pricedAs.set(key, { itemId: id, productId: shared, name });
@@ -329,7 +414,19 @@ export async function draftedGoodsPrices(
         categoryId: category.id,
         categoryName: category.name,
         beforeRp,
-        afterRp: moved(beforeRp ?? 1, step, item.name),
+        afterRp: moved(
+          countedFrom(
+            beforeRp ?? 1,
+            asked.corrects,
+            before.filter(
+              (earlier) =>
+                (earlier.productId ?? earlier.itemId) === key && earlier.categoryId === category.id,
+            ),
+          ),
+          step,
+          item.name,
+          goodsStep,
+        ),
       });
     }
   }
