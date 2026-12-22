@@ -45,6 +45,8 @@ export interface PushRouteRequest {
   readonly route: ShellRoute;
   /** The evening summary's store day, which Tanya AI opens on (route `assistant`). */
   readonly summaryDay?: string;
+  /** Where a reminder was told, which Tanya AI opens (route `assistant`). */
+  readonly toldConversationId?: string;
   /** A request waiting for a decision, which Perlu dicek opens on (route `home`). */
   readonly approvalRequestId?: string;
   /** That request's store: Perlu dicek opens it first when another one is shown (a store visit). */
@@ -72,6 +74,8 @@ export function resolvePushRequest(data: unknown): PushRouteRequest | null {
   switch (nav.screen) {
     case 'summary':
       return { route: 'assistant', summaryDay: nav.params.day };
+    case 'assistant':
+      return { route: 'assistant', toldConversationId: nav.params.conversationId };
     case 'approvals': {
       const { requestId, storeId } = nav.params;
       return {

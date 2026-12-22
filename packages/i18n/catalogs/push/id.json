@@ -66,5 +66,9 @@
     "announcedBody": "Ada pengumuman untuk Anda. Ketuk untuk membaca.",
     "taskTitle": "Tugas baru untuk Anda",
     "taskBody": "Ada tugas untuk Anda di Chat. Ketuk untuk melihat."
+  },
+  "reminder": {
+    "title": "Kabar dari Tanya AI",
+    "body": "Ada yang Anda minta untuk dikabari. Ketuk untuk membaca."
   }
 }

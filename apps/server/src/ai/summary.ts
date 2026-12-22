@@ -304,7 +304,7 @@ export function summaryAnswer(summary: SummaryRes): string {
     return `- ${name === undefined ? '' : `${name}: `}${finding.text}`;
   });
   return [
-    looks.length === 0 ? 'Tidak ada yang menonjol.' : ['Perlu dilihat:', ...looks].join('\n'),
+    looks.length === 0 ? 'Tidak ada yang menonjol.' : ['Perlu perhatian:', ...looks].join('\n'),
     ...(found.length === 0 ? [] : [['Temuan AI:', ...found].join('\n')]),
     ...(days.length === 0 ? [] : [days.join('\n')]),
   ].join('\n\n');

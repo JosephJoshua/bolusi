@@ -1832,6 +1832,12 @@ Agreed with the owner on 2026-12-22:
   are for the staff who handle that store's customers and for the owner. Linking a number stops
   WhatsApp for Windows on it, so the page explains the switch to WhatsApp Web before it is linked.
 - DeepSeek answers first in Tanya AI only; the other AI features keep their order.
+- Next skills, one at a time: reminders, a photo or file in a question, more kinds of work filled
+  in, and help with every screen and button of Bolusi.
+- Reminders: anyone who may use Tanya AI can ask to be told something at a time or when something
+  happens. It repeats what it understood, and one tap switches it on. Only that person is told, only
+  what their role may see, and it never changes anything. News comes between 08.00 and 22.00 WIT.
+  One list shows them all, and any can be switched off.
 
 ## Open product choices
 

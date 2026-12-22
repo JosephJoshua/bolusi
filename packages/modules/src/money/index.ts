@@ -23,6 +23,7 @@ export {
   documentBalance,
   documentPaidIn,
   documentTotal,
+  drawerOpenTo,
   overpaidByAccount,
   type OverpaymentEntry,
 } from './rules.js';

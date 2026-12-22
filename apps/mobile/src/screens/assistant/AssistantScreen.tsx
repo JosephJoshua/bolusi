@@ -11,7 +11,7 @@ import type {
   SaveChartOutcome,
 } from '@bolusi/device/bootstrap/assistant';
 import type { SummaryFindingView, SummaryView } from '@bolusi/device/models/assistant/summary';
-import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
+import type { ChartsFailure, ReminderRefusal } from '@bolusi/device/bootstrap/ai-transport';
 import {
   ASSISTANT_EXAMPLES,
   ASSISTANT_QUESTION_MAX,
@@ -25,6 +25,7 @@ import {
   openChoices,
   transcribedText,
   type AnsweredDraft,
+  type AnsweredWork,
   voiceFailure,
   voiceListening,
   type AssistantConversation,
@@ -33,6 +34,7 @@ import {
 } from '@bolusi/device/models/assistant/model';
 import { openingGreeting, type OpeningPoint } from '@bolusi/device/models/assistant/opening';
 import { answerBlocks } from '@bolusi/device/models/assistant/answer';
+import type { AssistantReminder } from '@bolusi/device/models/assistant/reminders';
 import { t } from '@bolusi/i18n';
 import {
   useChartSaves,
@@ -41,6 +43,7 @@ import {
   useLoaded,
   useHeld,
   useMemories,
+  useReminders,
   useLearned,
   type ChatMemories,
   useFindingVerdicts,
@@ -93,6 +96,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type React
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { AnswerBlocks, AnswerFoot, type SourceProps } from './AnswerView.js';
+import { ReminderDraftCard, ReminderHeading, ReminderList, ReminderNews } from './Reminders.js';
 
 export interface AssistantScreenProps {
   readonly controls: AssistantControls;
@@ -107,6 +111,8 @@ export interface AssistantScreenProps {
   readonly left?: LeftChat | undefined;
   /** Opens on this store day's summary (from the evening notification or Beranda). */
   readonly summaryDay?: string | undefined;
+  /** Opens the conversation a reminder was told in (from its notification). */
+  readonly toldIn?: string | undefined;
   /** The phone has no connection now: said as the screen opens, and asking waits for one. */
   readonly offline?: boolean | undefined;
 }
@@ -117,7 +123,7 @@ const NO_RECORDER = (): undefined => undefined;
  * `leave` before going to its record, so Tanya AI opened next goes on in this conversation.
  */
 export type DraftCards = (
-  draft: AnsweredDraft,
+  draft: AnsweredWork,
   leave: () => void,
   /** A later answer here changed it: only that one is saved. */
   corrected: boolean,
@@ -137,6 +143,7 @@ export function AssistantScreen({
   records,
   left,
   summaryDay,
+  toldIn,
   offline = false,
 }: AssistantScreenProps): React.JSX.Element {
   const chat = useChat<AssistantOutcome>({
@@ -177,8 +184,13 @@ export function AssistantScreen({
   const [openFailed, setOpenFailed] = useState<string | null>(null);
   const [removing, setRemoving] = useState<AssistantConversation | null>(null);
   const inMemories = memories.list.state.kind !== 'closed';
-  const inHistory = history.state.kind !== 'closed' && !inMemories;
-  const reading = inHistory || inMemories;
+  const reminders = useReminders<AssistantReminder, ChartsFailure, ReminderRefusal>(controls);
+  const { close: closeReminders } = reminders.list;
+  const { saw: sawTold } = reminders;
+  const [dropping, setDropping] = useState<AssistantReminder | null>(null);
+  const inReminders = reminders.list.state.kind !== 'closed';
+  const inHistory = history.state.kind !== 'closed' && !inMemories && !inReminders;
+  const reading = inHistory || inMemories || inReminders;
 
   const load = useCallback(
     (id: string, opened: Promise<OpenConversationOutcome>) => {
@@ -194,6 +206,8 @@ export function AssistantScreen({
             outcome.turns.map((turn) => ({ ...turn, stopped: false, step: null, written: '' })),
           );
           history.close();
+          closeReminders();
+          sawTold(outcome.id);
         } else {
           setOpenFailed(
             outcome.kind === 'gone'
@@ -207,7 +221,7 @@ export function AssistantScreen({
         }
       });
     },
-    [chat, history],
+    [chat, closeReminders, history, sawTold],
   );
   const open = useCallback(
     (id: string) => load(id, controls.openConversation(id)),
@@ -223,8 +237,9 @@ export function AssistantScreen({
     started.current = true;
     const last = left?.take() ?? null;
     if (summaryDay !== undefined) openSummary(summaryDay);
+    else if (toldIn !== undefined) open(toldIn);
     else if (last !== null) open(last);
-  }, [left, open, openSummary, summaryDay]);
+  }, [left, open, openSummary, summaryDay, toldIn]);
   const { conversationId } = chat;
   const corrected = useMemo(() => correctedAnswers(chat.turns), [chat.turns]);
   const later = useMemo(() => forgottenLater(chat.turns), [chat.turns]);
@@ -260,12 +275,22 @@ export function AssistantScreen({
       title={
         inMemories
           ? t('auth.assistant.memory.title')
-          : inHistory
-            ? t('auth.assistant.history.title')
-            : t('auth.assistant.title')
+          : inReminders
+            ? t('auth.assistant.reminder.title')
+            : inHistory
+              ? t('auth.assistant.history.title')
+              : t('auth.assistant.title')
       }
       titleVariant="detail"
-      onBack={inMemories ? memories.list.close : inHistory ? history.close : onClose}
+      onBack={
+        inMemories
+          ? memories.list.close
+          : inReminders
+            ? closeReminders
+            : inHistory
+              ? history.close
+              : onClose
+      }
       backLabel={t('core.action.back')}
       syncChip={null}
       avatar={
@@ -366,6 +391,20 @@ export function AssistantScreen({
             onCancel={() => setForgetting(null)}
             testID="assistant-confirm-forget"
           />
+        ) : dropping !== null ? (
+          <ConfirmSheet
+            title={t('auth.assistant.reminder.confirm')}
+            message={t('auth.assistant.reminder.confirmBody', { title: dropping.title })}
+            confirmLabel={t('core.action.delete')}
+            tone="destructive"
+            onConfirm={() => {
+              reminders.remove(dropping.id);
+              setDropping(null);
+            }}
+            cancelLabel={t('core.action.back')}
+            onCancel={() => setDropping(null)}
+            testID="assistant-confirm-reminder"
+          />
         ) : removing === null ? undefined : (
           <ConfirmSheet
             title={t('auth.assistant.history.confirmDelete')}
@@ -387,6 +426,19 @@ export function AssistantScreen({
     >
       {inMemories ? (
         <MemoryList memories={memories} onForget={setForgetting} />
+      ) : inReminders ? (
+        <ReminderList
+          reminders={reminders}
+          opening={opening}
+          onAsk={(question) => {
+            closeReminders();
+            history.close();
+            chat.reset();
+            chat.ask(question);
+          }}
+          onOpenTold={open}
+          onRemove={setDropping}
+        />
       ) : inHistory ? (
         <HistoryList
           history={history}
@@ -394,6 +446,7 @@ export function AssistantScreen({
           onOpen={open}
           onRemove={setRemoving}
           onOpenMemories={memories.list.open}
+          onOpenReminders={reminders.list.open}
         />
       ) : (
         <Conversation
@@ -402,13 +455,22 @@ export function AssistantScreen({
           offline={offline}
           onAsk={chat.ask}
           onRate={chat.rate}
-          draftCards={(draft) =>
-            draftCards(
-              draft,
-              () => left?.keep(conversationId),
-              draft.turnId !== null && corrected.has(draft.turnId),
-            )
-          }
+          draftCards={(answered) => {
+            const { draft, turnId } = answered;
+            const replaced = turnId !== null && corrected.has(turnId);
+            if (draft.kind !== 'assistant.reminder') {
+              return draftCards({ ...answered, draft }, () => left?.keep(conversationId), replaced);
+            }
+            return turnId === null ? null : (
+              <ReminderDraftCard
+                draft={draft}
+                turnId={turnId}
+                corrected={replaced}
+                reminders={reminders}
+              />
+            );
+          }}
+          news={<ReminderNews news={reminders.news} onOpen={open} />}
           isWaiting={(one) => isAsked(one, memories)}
           remembered={(one, main) => (
             <Remembered
@@ -449,8 +511,8 @@ const TOPIC_ICONS = {
 
 /**
  * What Tanya AI says first, a titled section for each kind: what needs a look in the stores now,
- * each a tap from its question, what waits for this owner's yes, what was just remembered, then
- * questions to start from. Where nothing can be counted, only the questions.
+ * each a tap from its question, what their reminders told, what waits for this owner's yes, what was
+ * just remembered, then questions to start from. Where nothing can be counted, only the questions.
  */
 function Opening({
   load,
@@ -458,6 +520,7 @@ function Opening({
   onSawLearned,
   learnedNote,
   isWaiting,
+  news: told,
   onAsk,
   onOpenSummary,
   summaryOpening,
@@ -468,6 +531,8 @@ function Opening({
   readonly learnedNote: (memory: Note, main: boolean) => ReactNode;
   /** Not answered yet by this owner. */
   readonly isWaiting: (memory: Note) => boolean;
+  /** What their reminders told since they last looked. */
+  readonly news: ReactNode;
   readonly onAsk: (question: string) => void;
   readonly onOpenSummary: () => void;
   readonly summaryOpening: boolean;
@@ -507,6 +572,7 @@ function Opening({
         )}
         {state.kind === 'loading' ? null : <View style={styles.openingSummary}>{summary}</View>}
       </View>
+      {state.kind === 'loading' ? null : told}
       {points.length === 0 ? null : (
         <Section title={t('auth.assistant.summary.looks')} testID="assistant-points">
           <Rows style={styles.card}>
@@ -586,6 +652,7 @@ function Conversation({
   draftCards,
   remembered,
   isWaiting,
+  news,
   onOpenSummary,
   summaryOpening,
   verdicts,
@@ -600,6 +667,7 @@ function Conversation({
   readonly draftCards: (draft: AnsweredDraft) => ReactNode;
   readonly remembered: (memory: Note, main: boolean) => ReactNode;
   readonly isWaiting: (memory: Note) => boolean;
+  readonly news: ReactNode;
   readonly loadOpening: AssistantControls['opening'];
   readonly loadLearned: AssistantControls['memories'];
   readonly onSawLearned: AssistantControls['sawMemories'];
@@ -652,6 +720,7 @@ function Conversation({
           onSawLearned={onSawLearned}
           learnedNote={remembered}
           isWaiting={isWaiting}
+          news={news}
           onAsk={onAsk}
           onOpenSummary={onOpenSummary}
           summaryOpening={summaryOpening}
@@ -850,11 +919,15 @@ function Turn({
   }
   return (
     <View style={styles.turn} testID="assistant-turn">
-      <View style={styles.asked}>
-        <Text style={styles.askedText} testID="assistant-asked">
-          {turn.question}
-        </Text>
-      </View>
+      {turn.reminded !== null ? (
+        <ReminderHeading title={turn.question} at={turn.reminded} />
+      ) : (
+        <View style={styles.asked}>
+          <Text style={styles.askedText} testID="assistant-asked">
+            {turn.question}
+          </Text>
+        </View>
+      )}
       {outcome === null ? (
         turn.stopped ? (
           <InlineAction
@@ -1371,12 +1444,14 @@ function HistoryList({
   onOpen,
   onRemove,
   onOpenMemories,
+  onOpenReminders,
 }: {
   readonly history: KeptHistory<AssistantConversation, ChartsFailure>;
   readonly opening: string | null;
   readonly onOpen: (id: string) => void;
   readonly onRemove: (conversation: AssistantConversation) => void;
   readonly onOpenMemories: () => void;
+  readonly onOpenReminders: () => void;
 }): React.JSX.Element {
   const state = history.state;
   const bleed = useBleed();
@@ -1387,6 +1462,17 @@ function HistoryList({
       testID="assistant-history-list"
     >
       <View style={bleedMargins(bleed)}>
+        <ListRow
+          leading={<Icon name="notifications" size={size.iconInline} color={color.primary} />}
+          primaryText={t('auth.assistant.reminder.title')}
+          secondaryText={t('auth.assistant.reminder.entry')}
+          emphasis
+          onPress={onOpenReminders}
+          showChevron
+          bleed={bleed}
+          testID="assistant-reminders-open"
+        />
+        <RowDivider />
         <ListRow
           leading={<Icon name="remembered" size={size.iconInline} color={color.primary} />}
           primaryText={t('auth.assistant.memory.title')}

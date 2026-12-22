@@ -1750,6 +1750,13 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       assistantFor(userId).sawMemories(ids),
     'assistant.setLearning': (userId: string, learns: boolean) =>
       assistantFor(userId).setLearning(learns),
+    'assistant.reminders': (userId: string) => assistantFor(userId).reminders(),
+    'assistant.startReminder': (userId: string, turnId: string) =>
+      assistantFor(userId).startReminder(turnId),
+    'assistant.switchReminder': (userId: string, id: string, active: boolean) =>
+      assistantFor(userId).switchReminder(id, active),
+    'assistant.removeReminder': (userId: string, id: string) =>
+      assistantFor(userId).removeReminder(id),
     'assistant.rateTurn': (
       userId: string,
       conversationId: string,

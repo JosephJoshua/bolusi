@@ -34,6 +34,7 @@ import type {
   ChartsOutcome,
   ConversationsOutcome,
   MemoriesOutcome,
+  RemindersOutcome,
   OpeningOutcome,
   OpenConversationOutcome,
   LatestSummaryOutcome,
@@ -44,6 +45,7 @@ import type {
 } from '@bolusi/device/bootstrap/assistant';
 import type {
   ChartsFailure,
+  ReminderRefusal,
   MonthOutcome,
   TranscribeOutcome,
 } from '@bolusi/device/bootstrap/ai-transport';
@@ -645,6 +647,31 @@ function LiveCounter({
             setLearning: (learns) =>
               client
                 .call<'saved' | ChartsFailure>('assistant.setLearning', userId, learns)
+                .catch((): ChartsFailure => 'unavailable'),
+            reminders: () =>
+              client
+                .call<RemindersOutcome>('assistant.reminders', userId)
+                .catch((): RemindersOutcome => ({ kind: 'unavailable' })),
+            startReminder: (turnId) =>
+              client
+                .call<'started' | ReminderRefusal | ChartsFailure>(
+                  'assistant.startReminder',
+                  userId,
+                  turnId,
+                )
+                .catch((): ChartsFailure => 'unavailable'),
+            switchReminder: (id, active) =>
+              client
+                .call<'switched' | ReminderRefusal | ChartsFailure>(
+                  'assistant.switchReminder',
+                  userId,
+                  id,
+                  active,
+                )
+                .catch((): ChartsFailure => 'unavailable'),
+            removeReminder: (id) =>
+              client
+                .call<'removed' | ChartsFailure>('assistant.removeReminder', userId, id)
                 .catch((): ChartsFailure => 'unavailable'),
             rateTurn: (conversationId, turnId, helpful) =>
               client

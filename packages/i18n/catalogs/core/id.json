@@ -101,7 +101,8 @@
     "team": "Tim toko",
     "notifyReorder": "Barang yang perlu dipesan",
     "notifyMessages": "Batas biaya WhatsApp otomatis",
-    "notifyChat": "Pesan baru di Chat"
+    "notifyChat": "Pesan baru di Chat",
+    "notifyReminder": "Pengingat dari Tanya AI"
   },
   "language": {
     "id": "Bahasa Indonesia",

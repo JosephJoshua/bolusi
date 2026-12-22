@@ -17,7 +17,8 @@ import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
 import { sql } from 'kysely';
 import { z } from 'zod';
 
-import { ASK_HISTORY_TURNS, AskTrace, type AskTurn } from './ask.js';
+import { ASK_HISTORY_TURNS, type AskTurn } from './ask.js';
+import { AskTrace } from './trace.js';
 import type { AskRead } from './tool-kit.js';
 import type { MemoryChange } from './notes.js';
 import { recheckFindings } from './look.js';
@@ -177,6 +178,8 @@ export interface NewTurn {
   readonly question: string;
   /** One Tanya AI offered, tapped. */
   readonly offered?: boolean | undefined;
+  /** Nobody asked it: a reminder of theirs came. */
+  readonly reminded?: true;
   readonly answer: string | null;
   readonly sources: readonly AskSource[];
   readonly reads: readonly AskRead[];
@@ -227,6 +230,7 @@ export async function keepTurn(
       conversationId,
       question: turn.question,
       offered: turn.offered === true,
+      reminded: turn.reminded === true,
       answer: turn.answer,
       sources: JSON.stringify(turn.sources),
       reads: JSON.stringify(turn.reads),
@@ -329,6 +333,7 @@ export async function readConversation(
       'summary',
       'today',
       'helpful',
+      'reminded',
       'createdAt',
     ])
     .where('conversationId', '=', id)
@@ -346,7 +351,10 @@ export async function readConversation(
     const drafts = StoredDrafts.catch([])
       .parse(row.drafts)
       .map((draft) =>
-        draft.kind === 'repair.message' || draft.store === undefined || draft.store.id === storeId
+        draft.kind === 'repair.message' ||
+        draft.kind === 'assistant.reminder' ||
+        draft.store === undefined ||
+        draft.store.id === storeId
           ? draft
           : { ...draft, elsewhere: true },
       );
@@ -366,6 +374,7 @@ export async function readConversation(
       ...(!hidden && remembered.has(row.id) ? { remembered: remembered.get(row.id)! } : {}),
       ...(summary === null || hidden ? {} : { summary }),
       helpful: row.helpful,
+      ...(row.reminded ? { reminded: true } : {}),
       askedAt: Number(row.createdAt),
     });
   }

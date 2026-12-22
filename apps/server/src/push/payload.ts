@@ -13,16 +13,11 @@
 // fallback `id` — the compose functions take a resolved `Locale`, never an `Accept-Language` header
 // (07-i18n §9: the server never negotiates locale). Locale resolution from a projection row lives in
 // `resolveLocale` below so the fanout can pass what it read.
-import {
-  DEFAULT_LOCALE,
-  getI18nInstance,
-  initI18n,
-  isLocale,
-  type Locale,
-  type TranslationKey,
-} from '@bolusi/i18n';
+import { DEFAULT_LOCALE, isLocale, type Locale, type TranslationKey } from '@bolusi/i18n';
 import { pushChannelId } from '@bolusi/schemas';
 import { z } from 'zod';
+
+import { serverWords } from '../words.js';
 
 /** v0 category set (api/04-push §3). Closed — new categories are additive `/v1` changes. */
 export const PUSH_CATEGORIES = [
@@ -38,6 +33,7 @@ export const PUSH_CATEGORIES = [
   'reorder',
   'messages',
   'chat',
+  'reminder',
 ] as const;
 
 /**
@@ -130,6 +126,13 @@ export type ChatPushData = {
   readonly params: { readonly conversationId: string };
 };
 
+/** A reminder of the person's came: opens it in Tanya AI. Its conversation's id, never what it says. */
+export type ReminderPushData = {
+  readonly category: 'reminder';
+  readonly route: 'assistant';
+  readonly params: { readonly conversationId: string };
+};
+
 /**
  * A composed push MINUS the recipient token (`to`), which the fanout attaches per device. `sync` is
  * data-only — no `title`, `body`, or `channelId`; the visible categories carry all three, and
@@ -204,6 +207,12 @@ export type ComposedPush =
       readonly title: string;
       readonly body: string;
       readonly channelId: 'bolusi.chat';
+    }
+  | {
+      readonly data: ReminderPushData;
+      readonly title: string;
+      readonly body: string;
+      readonly channelId: 'bolusi.reminder';
     };
 
 /** A composed push addressed to a device — what the `PushPort` sends. Carries `deviceId` so tickets
@@ -289,6 +298,12 @@ const zChatData = z.strictObject({
   params: z.strictObject({ conversationId: z.uuid() }),
 });
 
+const zReminderData = z.strictObject({
+  category: z.literal('reminder'),
+  route: z.literal('assistant'),
+  params: z.strictObject({ conversationId: z.uuid() }),
+});
+
 export const zComposedPush = z.discriminatedUnion('__kind', [
   z.strictObject({ __kind: z.literal('sync'), data: zSyncData }),
   z.strictObject({
@@ -368,6 +383,13 @@ export const zComposedPush = z.discriminatedUnion('__kind', [
     body: z.string().min(1),
     channelId: z.literal('bolusi.chat'),
   }),
+  z.strictObject({
+    __kind: z.literal('reminder'),
+    data: zReminderData,
+    title: z.string().min(1),
+    body: z.string().min(1),
+    channelId: z.literal('bolusi.reminder'),
+  }),
 ]);
 
 /** Tag a `ComposedPush` with its discriminant for the audit schema. Kept out of `ComposedPush`
@@ -397,24 +419,12 @@ export function resolveLocale(row: { readonly locale: string } | undefined): Loc
 
 // ── Composition ────────────────────────────────────────────────────────────────────────────────
 
-/** Ensure the shared i18n instance exists (initI18n is idempotent by intent — the server composes
- *  push copy across many recipients from ONE catalog, 07-i18n §8). Lazy so no boot ordering is
- *  imposed on callers/tests. */
-function ensureI18n(): void {
-  try {
-    getI18nInstance();
-  } catch {
-    initI18n();
-  }
-}
-
 /** Render a `push.*` catalog key in a specific locale WITHOUT mutating the global active locale —
  *  the server renders for many recipients concurrently, so `setLocale`+`t` would race. i18next's
  *  per-call `{ lng }` override is stateless. Keys are the typed union, so a typo is a compile error;
  *  the string itself never appears literally here (07-i18n §8). */
 function pushString(locale: Locale, key: TranslationKey): string {
-  ensureI18n();
-  return getI18nInstance().t(key, { lng: locale });
+  return serverWords().t(key, { lng: locale });
 }
 
 /** `sync` — data-only wake (api/04-push §3/§4). No title, body, route, params, or channel. */
@@ -565,5 +575,15 @@ export function composeChat(
     title: pushString(locale, words[about][0]),
     body: pushString(locale, words[about][1]),
     channelId: pushChannelId('chat'),
+  };
+}
+
+/** `reminder` — visible; a reminder of the person's came, deep link to it in Tanya AI. */
+export function composeReminder(conversationId: string, locale: Locale): ComposedPush {
+  return {
+    data: { category: 'reminder', route: 'assistant', params: { conversationId } },
+    title: pushString(locale, 'push.reminder.title'),
+    body: pushString(locale, 'push.reminder.body'),
+    channelId: pushChannelId('reminder'),
   };
 }

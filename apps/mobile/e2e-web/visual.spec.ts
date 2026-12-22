@@ -608,7 +608,7 @@ test('Tanya AI: asking back, stopping, rating and the history of conversations',
   await check(page, 'screens', 'assistant-stopped');
   // Earlier conversations, newest first; one opens with its questions and answers.
   await page.getByTestId('assistant-history').click();
-  await expect(page.getByTestId('assistant-conversation')).toHaveCount(3);
+  await expect(page.getByTestId('assistant-conversation')).toHaveCount(4);
   await check(page, 'screens', 'assistant-history');
   // Found by a question inside it, which is said under its title.
   await page.getByTestId('assistant-history-search.field').fill('sparepart');
@@ -616,7 +616,7 @@ test('Tanya AI: asking back, stopping, rating and the history of conversations',
   await expect(page.getByTestId('assistant-conversation')).toContainText('Di dalamnya');
   await check(page, 'screens', 'assistant-history-search');
   await page.getByTestId('assistant-history-search.field').fill('');
-  await expect(page.getByTestId('assistant-conversation')).toHaveCount(3);
+  await expect(page.getByTestId('assistant-conversation')).toHaveCount(4);
   await page.getByTestId('assistant-conversation').last().click();
   await expect(page.getByTestId('assistant-turn')).toHaveCount(2);
   await expect(page.getByTestId('assistant-answer').last()).toContainText('Baterai Samsung A55');
@@ -630,7 +630,62 @@ test('Tanya AI: asking back, stopping, rating and the history of conversations',
   await expect(page.getByTestId('assistant-confirm-delete')).toBeVisible();
   await check(page, 'screens', 'assistant-delete');
   await page.getByTestId('assistant-confirm-delete.confirm').click();
-  await expect(page.getByTestId('assistant-conversation')).toHaveCount(2);
+  await expect(page.getByTestId('assistant-conversation')).toHaveCount(3);
+});
+
+test('Tanya AI: a reminder is switched on under its answer, told as news, and switched off in its list', async ({
+  page,
+}) => {
+  await open(page, 'assistant', 'ready');
+  const ask = async (question: string) => {
+    await page.getByTestId('assistant-composer.field').first().fill(question);
+    await page.getByTestId('assistant-composer.send').click();
+  };
+  // What one told since they last looked stands first, and opens on its words.
+  await expect(page.getByTestId('assistant-news')).toContainText('Pengembalian dana besar');
+  await check(page, 'screens', 'assistant-reminder-news');
+  await page.getByTestId('assistant-news-item').click();
+  await expect(page.getByTestId('assistant-reminded')).toContainText('Pengingat · ');
+  await expect(page.getByTestId('assistant-asked')).toHaveCount(0);
+  await check(page, 'screens', 'assistant-reminder-told');
+  await page.getByTestId('assistant-new').click();
+  await expect(page.getByTestId('assistant-points')).toBeVisible();
+  await expect(page.getByTestId('assistant-news')).toHaveCount(0);
+  for (const [question, name] of [
+    ['Kabari jika ada pengembalian dana di atas 500 ribu', 'event'],
+    ['Setiap Senin pagi, kirim pembayaran masuk minggu lalu', 'week'],
+  ] as const) {
+    await ask(question);
+    await expect(page.getByTestId('assistant-reminder-card.primary').last()).toBeVisible();
+    await page.waitForTimeout(400);
+    await check(page, 'screens', `assistant-reminder-${name}`);
+  }
+  await page.getByTestId('assistant-reminder-card.primary').last().click();
+  await expect(page.getByTestId('assistant-reminder-card.outcome')).toContainText('Aktif');
+  await page.waitForTimeout(400);
+  await check(page, 'screens', 'assistant-reminder-on');
+  await page.getByTestId('assistant-reminder-card.open').click();
+  await expect(page.getByTestId('assistant-reminder')).toHaveCount(4);
+  await check(page, 'screens', 'assistant-reminders');
+  await page.getByTestId('assistant-reminder-switch').first().click();
+  await expect(page.getByTestId('assistant-reminder').first()).not.toContainText('Berikutnya');
+  await page.getByTestId('assistant-reminder-delete').first().click();
+  await check(page, 'screens', 'assistant-reminder-delete');
+  await page.getByTestId('assistant-confirm-reminder.confirm').click();
+  for (let left = 3; left > 0; left -= 1) {
+    await expect(page.getByTestId('assistant-reminder')).toHaveCount(left);
+    await page.getByTestId('assistant-reminder-delete').first().click();
+    await page.getByTestId('assistant-confirm-reminder.confirm').click();
+  }
+  await expect(page.getByTestId('assistant-reminders-empty')).toBeVisible();
+  await check(page, 'screens', 'assistant-reminders-empty');
+  await page.getByTestId('assistant-reminder-example-week').click();
+  await expect(page.getByTestId('assistant-reminder-card.primary')).toBeVisible();
+  // The list is a tap from the history too.
+  await page.getByTestId('assistant-history').click();
+  await check(page, 'screens', 'assistant-history-entries');
+  await page.getByTestId('assistant-reminders-open').click();
+  await expect(page.getByTestId('assistant-reminders-empty')).toBeVisible();
 });
 
 test('Tanya AI: it speaks first, and what needs a look is asked about with a tap', async ({

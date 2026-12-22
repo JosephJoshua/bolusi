@@ -865,13 +865,14 @@ export default function App(props: AppProps): React.JSX.Element {
   const switchingRef = useRef(switching);
   switchingRef.current = switching;
   const pushRoute = props.pushRoute;
-  // The evening summary (its notification, or Beranda's card) opens Tanya AI on its store day,
-  // once per tap.
-  const [summaryOpen, setSummaryOpen] = useState<{
-    readonly day: string;
+  // The evening summary (its notification, or Beranda's card) opens Tanya AI on its store day, and
+  // a reminder's notification on what it told, once per tap.
+  const [assistantOpen, setAssistantOpen] = useState<{
+    readonly summaryDay?: string | undefined;
+    readonly toldIn?: string | undefined;
     readonly tap: number;
   } | null>(null);
-  const summaryTaps = useRef(0);
+  const assistantTaps = useRef(0);
   // An approval request's notification opens Perlu dicek on that request, once per tap.
   const [approvalOpen, setApprovalOpen] = useState<{
     readonly requestId: string;
@@ -903,9 +904,10 @@ export default function App(props: AppProps): React.JSX.Element {
   const chatTaps = useRef(0);
   useEffect(() => {
     if (pushRoute !== undefined && pushRoute !== null && !switchingRef.current) {
-      const day = pushRoute.summaryDay;
-      if (day !== undefined) summaryTaps.current += 1;
-      setSummaryOpen(day === undefined ? null : { day, tap: summaryTaps.current });
+      const { summaryDay, toldConversationId: toldIn } = pushRoute;
+      const opensOn = summaryDay !== undefined || toldIn !== undefined;
+      if (opensOn) assistantTaps.current += 1;
+      setAssistantOpen(opensOn ? { summaryDay, toldIn, tap: assistantTaps.current } : null);
       const requestId = pushRoute.approvalRequestId;
       setApprovalOpen(
         requestId === undefined ? null : { requestId, storeId: pushRoute.approvalStoreId },
@@ -932,6 +934,10 @@ export default function App(props: AppProps): React.JSX.Element {
       );
     }
   }, [pushRoute]);
+  // However Tanya AI is left (its back, Android's, a record it opens), what was tapped is done with.
+  useEffect(() => {
+    if (route !== 'assistant') setAssistantOpen(null);
+  }, [route]);
 
   /**
    * Load the owner-Unlock target list (task 186b). A closed CODE on failure, never a raw string — the
@@ -3147,17 +3153,15 @@ export default function App(props: AppProps): React.JSX.Element {
                       // "Tanya AI": a question about the figures, answered on the server.
                       return (
                         <AssistantScreen
-                          key={`summary-${String(summaryOpen?.tap ?? 0)}`}
+                          key={`open-${String(assistantOpen?.tap ?? 0)}`}
                           controls={props.assistant}
                           useVoiceRecorder={props.useVoiceRecorder}
-                          summaryDay={summaryOpen?.day}
+                          summaryDay={assistantOpen?.summaryDay}
+                          toldIn={assistantOpen?.toldIn}
                           offline={props.sync.isOffline}
                           records={answerRecords}
                           left={leftAssistant}
-                          onClose={() => {
-                            setSummaryOpen(null);
-                            setRoute('home');
-                          }}
+                          onClose={() => setRoute('home')}
                           draftCards={draftCards}
                         />
                       );
@@ -3570,8 +3574,11 @@ export default function App(props: AppProps): React.JSX.Element {
                                             visit={storeSwitch}
                                             onOpenSummary={(day) =>
                                               leaveHome(() => {
-                                                summaryTaps.current += 1;
-                                                setSummaryOpen({ day, tap: summaryTaps.current });
+                                                assistantTaps.current += 1;
+                                                setAssistantOpen({
+                                                  summaryDay: day,
+                                                  tap: assistantTaps.current,
+                                                });
                                                 setRoute('assistant');
                                               })
                                             }
