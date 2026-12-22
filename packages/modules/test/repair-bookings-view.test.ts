@@ -67,6 +67,7 @@ const booking = (more: Partial<BookingRow> = {}): BookingRow => ({
   arrivedAt: null,
   ticketId: null,
   ticketNumber: null,
+  part: null,
   ...more,
 });
 

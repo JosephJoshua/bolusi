@@ -10,11 +10,17 @@ import {
   useActionRunner,
   useDoneNote,
   useShopSynonyms,
+  useLiveQuery,
   useTick,
   type ActionRunner,
+  type LiveSource,
   type QueryState,
 } from '../screen-kit/index.js';
 import { everyRow, tableView, viewRows, type RowsHow } from '../screen-kit/table-view.js';
+import { DomainError, isNotHereCode } from '@bolusi/core';
+import { INVENTORY_PERMISSION } from '../inventory/constants.js';
+import { reordersOf } from '../inventory/reorder-view.js';
+import type { InventoryRuntime } from '../inventory/runtime.js';
 import { whatsAppNumber, whatsAppUrl } from '../shared/whatsapp.js';
 import {
   HOUR_MS,
@@ -36,6 +42,7 @@ import {
   lastAnswer,
 } from './booking-message.js';
 import type { BookingRow } from './bookings.queries.js';
+import { bookingPartStandings, type BookingPartStanding } from './booking-part.js';
 import { REPAIR_PERMISSION } from './constants.js';
 import {
   bookingIntakeDraft,
@@ -97,7 +104,61 @@ export interface ListedBooking extends BookingRow {
   readonly next: 'confirm' | 'propose' | 'arrive' | 'remind' | null;
   /** Their hour passed: they have not come yet, or nobody answered what they asked for in time. */
   readonly late: boolean;
+  /** Whether the part its repair needs is there; null for none needed, or none this person sees. */
+  readonly partStanding: BookingPartStanding | null;
 }
+
+/** How the part of each booking still to come stands (`bookingPartStandings`). */
+export async function readPartStandings(
+  inventory: Pick<InventoryRuntime, 'query'>,
+  now: number,
+): Promise<ReadonlyMap<string, BookingPartStanding>> {
+  const waited = (await inventory.query('waitedItems', { now })).rows;
+  const itemIds = waited.filter((item) => item.bookings.length > 0).map((item) => item.id);
+  const reorders = await reordersOf(inventory, itemIds, now).catch((cause: unknown) => {
+    // What is ordered is kept only on devices whose staff take deliveries in.
+    if (cause instanceof DomainError && isNotHereCode(cause.code)) return null;
+    throw cause;
+  });
+  return bookingPartStandings(waited, reorders);
+}
+
+const NO_STANDINGS: ReadonlyMap<string, BookingPartStanding> = new Map();
+
+/**
+ * `bookings`, each with whether its part is there, for whoever reads the store's Barang. Read apart
+ * from the bookings, as it changes with the stock and with what is asked for.
+ */
+function useWithParts(
+  bookings: readonly ListedBooking[],
+  now: () => number,
+): readonly ListedBooking[] {
+  const { inventory } = useRepairRuntime();
+  const source = inventory?.hasPermission(INVENTORY_PERMISSION.read) === true ? inventory : null;
+  const tick = useTick(CLOCK_MS);
+  const wanted = bookings.flatMap(({ id, part, at, status }) =>
+    part === null ? [] : [`${id}:${part.itemId}:${String(at)}:${status}`],
+  );
+  const read = useLiveQuery(
+    source ?? NOTHING_LIVE,
+    async () =>
+      source === null || wanted.length === 0 ? NO_STANDINGS : readPartStandings(source, now()),
+    `bookingParts:${wanted.join(',')}:${String(tick)}`,
+  );
+  const standings = read.status === 'ready' ? read.data : NO_STANDINGS;
+  return useMemo(
+    () =>
+      bookings.map((booking) => {
+        const standing = standings.get(booking.id);
+        return standing === undefined || standing.itemId !== booking.part?.itemId
+          ? booking
+          : { ...booking, partStanding: standing };
+      }),
+    [bookings, standings],
+  );
+}
+
+const NOTHING_LIVE: LiveSource = { subscribe: () => () => undefined };
 
 export function listedBooking(booking: BookingRow, now: number): ListedBooking {
   const status = bookingStatus(booking, now);
@@ -111,6 +172,7 @@ export function listedBooking(booking: BookingRow, now: number): ListedBooking {
         : booking.repairTypes.map((type) => repairTypeLabel({ ...type, grade: null })).join(', '),
     next: nextStep(booking, status, now),
     late: (status === 'booked' || status === 'requested') && now >= booking.at + HOUR_MS,
+    partStanding: null,
   };
 }
 
@@ -241,7 +303,7 @@ export function useBookings(now: () => number): Bookings {
     },
     `bookings:${String(nonce)}:${String(tick)}`,
   );
-  const all = query.status === 'ready' ? query.data : NONE;
+  const all = useWithParts(query.status === 'ready' ? query.data : NONE, now);
   const count = (one: BookingFilter): number =>
     all.filter((row) => FILTER_OF[row.status] === one).length;
   // Customers waiting for an answer come first, until someone looks elsewhere.
@@ -521,9 +583,112 @@ export interface BookingView {
   readonly decline: SendMessage;
   /** "Batalkan janji"; true once done. */
   readonly cancel: () => Promise<boolean>;
+  readonly part: BookingPartSteps;
   /** The intake filled in from the booking, for the phone the customer brought. */
   readonly intake: () => IntakeDraft | null;
   readonly runner: ActionRunner;
+}
+
+/** The sparepart the repair needs: picked from the store's Barang, and asked for at once. */
+export interface BookingPartSteps {
+  /** This person may pick it, or take it off. */
+  readonly canSet: boolean;
+  readonly set: (part: BookingRow['part']) => void;
+  /** Asks the store it is restocked from for what is missing; null when there is nothing to ask. */
+  readonly ask: { readonly label: string; readonly run: () => void } | null;
+  /** Where a missing part is got in when no store can be asked for it here. */
+  readonly hint: string | null;
+}
+
+/** The chip under the part a booking needs, and on its row, where it also says what it is about. */
+export function bookingPartFlag(
+  row: Pick<ListedBooking, 'partStanding'>,
+  where: 'row' | 'page',
+): BookingFlag | null {
+  const page = where === 'page';
+  switch (row.partStanding?.state) {
+    case undefined:
+      return null;
+    case 'here':
+      return {
+        text: tn(page ? 'repair.booking.part.here' : 'repair.booking.part.hereRow'),
+        tone: 'success',
+        icon: 'check',
+      };
+    case 'coming':
+      return {
+        text: tn(page ? 'repair.booking.part.coming' : 'repair.booking.part.comingRow'),
+        tone: 'neutral',
+        icon: 'clock',
+      };
+    case 'drafted':
+      return { text: tn('repair.booking.part.drafted'), tone: 'warning', icon: 'warning' };
+    case 'missing':
+      return {
+        text: tn(page ? 'repair.booking.part.missing' : 'repair.booking.part.missingRow'),
+        tone: 'warning',
+        icon: 'warning',
+      };
+  }
+}
+
+function useBookingPart(
+  booking: ListedBooking | null,
+  canSet: boolean,
+  runner: ActionRunner,
+): BookingPartSteps {
+  const runtime = useRepairRuntime();
+  const { say } = useDoneNote();
+  // The shortage already asked for: it is not asked for again before a new one is read.
+  const [asked, setAsked] = useState<BookingPartStanding | null>(null);
+  const { inventory } = runtime;
+  const may = (permission: string): boolean => inventory?.hasPermission(permission) === true;
+  const part = booking?.part ?? null;
+  const standing = booking?.partStanding ?? null;
+  const missing = standing?.state === 'missing' ? standing : null;
+  const source = missing?.source ?? null;
+  const asks = source !== null && may(INVENTORY_PERMISSION.transfer) && !missing!.consigned;
+  return {
+    canSet: canSet && may(INVENTORY_PERMISSION.read),
+    set: (picked) => {
+      if (booking === null) return;
+      void runner.run(() => runtime.run('setBookingPart', { bookingId: booking.id, part: picked }));
+    },
+    ask:
+      !asks || part === null || inventory === undefined || asked === missing
+        ? null
+        : {
+            label: tn('repair.booking.part.ask', {
+              count: missing!.short,
+              store: source.name ?? tn('repair.booking.part.store'),
+            }),
+            run: () => {
+              setAsked(missing);
+              void runner
+                .run(() =>
+                  inventory.run('requestStock', {
+                    fromStoreId: source.id,
+                    note: null,
+                    lines: [{ itemId: part.itemId, qty: missing!.short }],
+                  }),
+                )
+                .then((sent) => {
+                  if (sent === undefined) setAsked(null);
+                  else say(tn('repair.booking.part.asked', { part: part.name }));
+                });
+            },
+          },
+    hint:
+      missing === null || asks
+        ? null
+        : tn(
+            missing.consigned
+              ? 'repair.booking.part.hintConsigned'
+              : source !== null
+                ? 'repair.booking.part.hintAsk'
+                : 'repair.booking.part.hint',
+          ),
+  };
 }
 
 /** `canArrive`: phones are taken in here, not on a visit to another store. */
@@ -539,15 +704,15 @@ export function useBookingView(
   const [nonce, setNonce] = useState(0);
   const tick = useTick(CLOCK_MS);
   const query = useRepairQuery(
-    async (rt) => listedBooking((await rt.query('getBooking', { bookingId })).rows[0]!, now()),
+    async (rt) => [listedBooking((await rt.query('getBooking', { bookingId })).rows[0]!, now())],
     `booking:${bookingId}:${String(nonce)}:${String(tick)}`,
   );
-  const booking = query.status === 'ready' ? query.data : null;
+  const booking = useWithParts(query.status === 'ready' ? query.data : NONE, now)[0] ?? null;
   const canBook = runtime.hasPermission(REPAIR_PERMISSION.intake);
   const allows = (step: BookingStep): boolean =>
     canBook && booking !== null && bookingAllows(step, booking);
   return {
-    query,
+    query: query.status === 'ready' ? { status: 'ready', data: booking! } : query,
     retry: () => setNonce((n) => n + 1),
     booking,
     moves:
@@ -564,6 +729,7 @@ export function useBookingView(
               whatsAppNumber(booking.customerPhone) !== null,
           }),
     canCancel: allows('cancel'),
+    part: useBookingPart(booking, allows('part'), runner),
     remind,
     resend,
     confirm,

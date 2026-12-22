@@ -292,8 +292,11 @@ export function WaitForPartsStep({
   );
 }
 
-/** The part a servisan waits for, picked from the store's spareparts; tapping one picks it. */
-function AwaitedPartPicker({
+/**
+ * The part a servisan waits for or a booking needs, picked from the store's spareparts; tapping one
+ * picks it.
+ */
+export function AwaitedPartPicker({
   chrome,
   device,
   pickedId,

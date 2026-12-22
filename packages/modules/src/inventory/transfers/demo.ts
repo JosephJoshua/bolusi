@@ -754,8 +754,13 @@ export function demoTransfers(options: DemoTransfersOptions) {
     },
   };
 
-  /** What is on its way here of a part, as `onTheWay` counts it on a device. */
+  /** What is on its way here of a part, or still asked for, as `transferSupplies` counts it. */
   const onTheWay = (itemId: string): number =>
+    requests
+      .filter((r) => r.asker === DEMO_STORE_ID && r.closed === null)
+      .flatMap((r) => r.lines)
+      .filter((line) => line.itemId === itemId)
+      .reduce((sum, line) => sum + line.qty, 0) +
     transfers
       .filter((t) => t.to === DEMO_STORE_ID)
       .map(states)

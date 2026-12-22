@@ -1936,7 +1936,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     // The row read unclearly, picked: banded on its page, with why it is marked.
     await page
       .getByTestId('inventory.desk.scan.review.row.5')
-      .getByText('LCD Oppo A16/A16s KW')
+      .getByText('LCD Apple iPhone 11 OEM')
       .click();
     await check(`opname-scan-${size}`);
     await page.getByTestId('inventory.desk.scan.review.row.5.confirm').click();

@@ -383,6 +383,9 @@ export interface RepairBookingsTable {
   proposedAt: number | null;
   confirmedBy: string | null;
   confirmedAt: number | null;
+  /** The part from the store's Barang its repair needs, and the name it showed when picked. */
+  partItemId: string | null;
+  partName: string | null;
 }
 
 /** The web page where a store's customers ask for a booking; no code while it is off. */
