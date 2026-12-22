@@ -1376,15 +1376,28 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
       },
     },
     {
-      name: 'a supplier gives money back',
+      // Money the owner paid ahead or a credit note left: part of it comes back.
+      name: 'pay ahead, or get it back',
       weight: 2,
       async run() {
         await asOwner();
         const book = (await read(counter, 'purchasing', 'supplierCredit', { supplierId }))[0]!;
         const left = Number(book['credit']);
-        if (left <= 0) return false;
-        const amount = rnd.chance(0.5) ? left : rnd.int(1, left);
         const account = rnd.chance(0.5) ? 'cash' : bank;
+        if (left <= 0) {
+          // Past what the notas come to, so some of it is left with the supplier.
+          const ahead = Number(book['owed']) + rnd.int(1, 20) * 10_000;
+          await ownerAt('purchasing')('paySupplier', {
+            supplierId,
+            billId: null,
+            amount: ahead,
+            source: bank,
+          });
+          credit(bank, -ahead);
+          note(`  paid ${String(ahead)} ahead`);
+          return true;
+        }
+        const amount = rnd.chance(0.5) ? left : rnd.int(1, left);
         await ownerAt('purchasing')('receiveSupplierRefund', { supplierId, amount, account });
         credit(account, amount);
         note(`  ${String(amount)} back to ${account === 'cash' ? 'cash' : 'bank'}`);
