@@ -36,6 +36,7 @@ const REQUEST: ApprovalRow = {
   counted: 60_000,
   limitedBy: 'money.void_payment',
   openPermit: false,
+  aiDrafted: false,
   subject: null,
 };
 

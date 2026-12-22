@@ -37,6 +37,14 @@ export interface ChatKept {
   readonly turnId: string;
 }
 
+/** A kept conversation on its way. */
+export interface ChatOpening<O> {
+  /** False once the person has asked something, started afresh or opened another meanwhile. */
+  readonly wanted: () => boolean;
+  /** Shows it with its turns as they were answered; nothing where it is no longer wanted. */
+  readonly show: (conversationId: string, turns: readonly ChatTurn<O>[]) => void;
+}
+
 export interface ChatState<O> {
   readonly question: string;
   readonly setQuestion: (text: string) => void;
@@ -55,8 +63,8 @@ export interface ChatState<O> {
   readonly stop: () => void;
   /** Starts a new conversation. */
   readonly reset: () => void;
-  /** Continues a kept conversation, with its turns as they were answered. */
-  readonly load: (conversationId: string, turns: readonly ChatTurn<O>[]) => void;
+  /** Starts opening a kept conversation, to show once it has been read. */
+  readonly opening: () => ChatOpening<O>;
   /** Thumbs up or down on a kept answer; pressing the same again takes nothing back. */
   readonly rate: (key: string, helpful: boolean) => void;
 }
@@ -81,7 +89,7 @@ export function useChat<O>({
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const live = useLive();
-  // Bumped by stop, reset and load: an answer asked under an older one is dropped.
+  // Bumped by asking, stop, reset and opening: what was started under an older one is dropped.
   const generation = useRef(0);
   const keys = useRef(0);
   // The question being answered, to stop on the server too.
@@ -93,6 +101,7 @@ export function useChat<O>({
     (text: string) => {
       const trimmed = text.trim().slice(0, maxLength);
       if (asking || trimmed === '') return;
+      generation.current += 1;
       const asked = generation.current;
       keys.current += 1;
       const key = `asked:${String(keys.current)}`;
@@ -159,15 +168,25 @@ export function useChat<O>({
     setText('');
   }, []);
 
-  const load = useCallback((id: string, kept: readonly ChatTurn<O>[]) => {
+  const opening = useCallback(() => {
     generation.current += 1;
+    const opened = generation.current;
     pending.current?.abort();
     pending.current = null;
-    setTurns(kept);
-    setConversationId(id);
     setAsking(false);
-    setText('');
-  }, []);
+    setTurns((now) =>
+      now.map((turn) => (turn.outcome === null ? { ...turn, stopped: true } : turn)),
+    );
+    const wanted = () => live.current && generation.current === opened;
+    return {
+      wanted,
+      show: (id: string, kept: readonly ChatTurn<O>[]) => {
+        if (!wanted()) return;
+        setTurns(kept);
+        setConversationId(id);
+      },
+    };
+  }, [live]);
 
   const rateTurn = useCallback(
     (key: string, helpful: boolean) => {
@@ -191,7 +210,7 @@ export function useChat<O>({
     ask: askNow,
     stop,
     reset,
-    load,
+    opening,
     rate: rateTurn,
   };
 }
