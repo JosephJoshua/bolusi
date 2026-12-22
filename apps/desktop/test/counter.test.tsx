@@ -320,9 +320,12 @@ describe('counter app over demo data', () => {
       target: { value: 'Layar bergaris lagi' },
     });
     const reopened = async (): Promise<void> => {
-      expect((await screen.findByTestId('repair.desk.intake.claim')).textContent).toContain(
-        'mengikuti K7Q-0005',
-      );
+      expect(
+        (await screen.findByTestId('repair.desk.intake.claim')).textContent?.replaceAll(
+          '\u00a0',
+          ' ',
+        ),
+      ).toContain('mengikuti K7Q-0005');
       expect((byTestId('repair.desk.intake.complaint') as HTMLTextAreaElement).value).toBe(
         'Layar bergaris lagi',
       );

@@ -107,54 +107,61 @@ export function UsedPartsSection({
                     return (
                       <li
                         key={part.itemId}
-                        className="flex items-center gap-4 py-2"
+                        className="py-2"
                         data-testid={`${testId}.part.${part.itemId}`}
                       >
-                        <div className="min-w-0 flex-1">
-                          {onOpenPart === undefined ? (
-                            <p className="text-body font-semibold text-text">{part.name}</p>
+                        <div className="flex items-start gap-4">
+                          <div className="min-w-0 flex-1">
+                            {onOpenPart === undefined ? (
+                              <p className="text-body font-semibold text-text">{part.name}</p>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => onOpenPart(part.itemId)}
+                                className="rounded-xs text-left text-body font-semibold text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+                                data-testid={`${testId}.open.${part.itemId}`}
+                              >
+                                {part.name}
+                              </button>
+                            )}
+                          </div>
+                          {partCost === undefined ? null : partCost === null ? (
+                            <span className="shrink-0 text-body text-text-muted">
+                              {ti('inventory.useCost.missing')}
+                            </span>
                           ) : (
-                            <button
-                              type="button"
-                              onClick={() => onOpenPart(part.itemId)}
-                              className="rounded-xs text-left text-body font-semibold text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary"
-                              data-testid={`${testId}.open.${part.itemId}`}
+                            <span
+                              className="tabular shrink-0 text-right text-body font-semibold text-text"
+                              data-testid={`${testId}.cost.${part.itemId}`}
                             >
-                              {part.name}
-                            </button>
+                              {formatMoney(partCost)}
+                            </span>
                           )}
-                          <p className="text-small text-text-muted">
-                            {ti('inventory.use.out', { count: part.out })}
-                          </p>
-                          {flagUnreturned ? (
-                            <p className="mt-1 flex items-center gap-1 text-small font-semibold text-warning">
-                              <TriangleAlert size={14} aria-hidden />
-                              {ti('inventory.use.notReturned')}
+                        </div>
+                        {/* Putting it back sits under the cost, so a long name keeps its width. */}
+                        <div className="flex items-start gap-4">
+                          <div className="min-w-0 flex-1">
+                            <p className="text-small text-text-muted">
+                              {ti('inventory.use.out', { count: part.out })}
                             </p>
+                            {flagUnreturned ? (
+                              <p className="mt-1 flex items-center gap-1 text-small font-semibold text-warning">
+                                <TriangleAlert size={14} aria-hidden />
+                                {ti('inventory.use.notReturned')}
+                              </p>
+                            ) : null}
+                          </div>
+                          {editable ? (
+                            <Button
+                              label={ti('inventory.use.putBack')}
+                              aria-label={`${ti('inventory.use.putBack')} ${part.name}`}
+                              variant="text"
+                              size="sm"
+                              onClick={() => setTask({ kind: 'putBack', part })}
+                              data-testid={`${testId}.putBack.${part.itemId}`}
+                            />
                           ) : null}
                         </div>
-                        {partCost === undefined ? null : partCost === null ? (
-                          <span className="shrink-0 text-body text-text-muted">
-                            {ti('inventory.useCost.missing')}
-                          </span>
-                        ) : (
-                          <span
-                            className="tabular shrink-0 text-right text-body font-semibold text-text"
-                            data-testid={`${testId}.cost.${part.itemId}`}
-                          >
-                            {formatMoney(partCost)}
-                          </span>
-                        )}
-                        {editable ? (
-                          <Button
-                            label={ti('inventory.use.putBack')}
-                            aria-label={`${ti('inventory.use.putBack')} ${part.name}`}
-                            variant="text"
-                            size="sm"
-                            onClick={() => setTask({ kind: 'putBack', part })}
-                            data-testid={`${testId}.putBack.${part.itemId}`}
-                          />
-                        ) : null}
                       </li>
                     );
                   })}

@@ -143,6 +143,20 @@ export function keepNumbersWhole(text: string): string {
 }
 
 /**
+ * Text long enough to wrap whose last word is short, held to the word before it by a no-break
+ * space, so the word never stands alone on the last line ("Samsung Galaxy" / "A12"). Shared text
+ * components apply it. The two together are no longer than one long word, so they still fit a narrow
+ * column. A fact after a "·" may stand alone, as `joinFactsWhole` has it. Screen text only, as for
+ * `keepNumbersWhole`.
+ */
+export function holdLastWord(text: string): string {
+  if (text.length < 16) return text;
+  return text.replace(/(?<=(?:^|\s)(\S+)) (\S{1,10})$/u, (space, before: string, last: string) =>
+    before !== '·' && before.length + last.length <= 14 ? `\u00A0${last}` : space,
+  );
+}
+
+/**
  * A code written on screen (an order number such as `PO-W4M-0002`) that never wraps inside
  * itself: its hyphens become non-breaking, and a word joiner follows each slash (a supplier's
  * `INV/TSJ-ABP/2026/11/000123`). Screen text only, as for `keepNumbersWhole`.
@@ -158,11 +172,12 @@ export function keepCodeWhole(code: string): string {
  * fact before it, so a broken line ends with "·" and the next never starts with one. Screen text
  * only, as for `keepNumbersWhole`.
  */
-export function joinFactsWhole(facts: readonly string[], longest = Infinity): string {
+export function joinFactsWhole(facts: readonly string[], longest = 27): string {
   return facts
     .filter((fact) => fact !== '')
     .map((fact) =>
-      // A fact longer than `longest` (a reason someone typed) still wraps between its words.
+      // A fact longer than `longest` (a reason, a phrase) may not fit a narrow column: it still
+      // wraps between its words.
       fact.length > longest
         ? keepNumbersWhole(fact)
         : keepNumbersWhole(fact).replace(/ /g, (space, at: number, whole: string) =>

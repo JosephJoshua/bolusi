@@ -3,7 +3,7 @@
 // list; the history stays either way. Live like the phone's: a sync redraws it.
 import { useDoneNote } from '../../screen-kit/index.js';
 import { recordPress, type RecordOpener } from '../../screen-kit/record-opener.js';
-import { formatDayTime, joinFactsWhole, t } from '@bolusi/i18n';
+import { formatDayTime, holdLastWord, joinFactsWhole, t } from '@bolusi/i18n';
 import {
   Banner,
   Button,
@@ -188,7 +188,7 @@ export function PartPane({
             className="min-w-0 flex-1 text-title font-bold text-text"
             data-testid="inventory.desk.part.name"
           >
-            {row.name}
+            {holdLastWord(row.name)}
           </h2>
           <HistoryButton
             record={{ id: row.id, name: row.name }}

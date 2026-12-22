@@ -382,12 +382,20 @@ export function AppShell({
                     testID={`${testID}.title`}
                   />
                 ) : titleChip === undefined || titleChip === null ? (
-                  <Text testID={`${testID}.title`} style={[titleStyle, ...titleEdges]}>
+                  <Text
+                    accessibilityRole="header"
+                    testID={`${testID}.title`}
+                    style={[titleStyle, ...titleEdges]}
+                  >
                     {title}
                   </Text>
                 ) : (
                   <View style={[styles.titleWithChip, ...titleEdges]}>
-                    <Text testID={`${testID}.title`} style={[titleStyle, styles.titleBesideChip]}>
+                    <Text
+                      accessibilityRole="header"
+                      testID={`${testID}.title`}
+                      style={[titleStyle, styles.titleBesideChip]}
+                    >
                       {title}
                     </Text>
                     {titleChip}

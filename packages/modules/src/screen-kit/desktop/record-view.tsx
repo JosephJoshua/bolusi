@@ -415,9 +415,11 @@ function Row<Move>({
   const id = `${testId}.${row.id}`;
   const open = row.open;
   const action = row.action ?? null;
-  const words = (
-    <span className="flex min-w-0 flex-1 flex-col">
-      <span className="text-body text-text">{keepCodeWhole(row.title)}</span>
+  const title = (
+    <span className="min-w-0 flex-1 text-body text-text">{keepCodeWhole(row.title)}</span>
+  );
+  const under = (
+    <>
       {row.detail === null ? null : (
         <span className="tabular whitespace-pre-line text-small text-text-muted">{row.detail}</span>
       )}
@@ -427,7 +429,7 @@ function Row<Move>({
       {row.warning === null ? null : (
         <span className="text-small font-semibold text-warning">{row.warning}</span>
       )}
-    </span>
+    </>
   );
   const end =
     row.count !== undefined ? (
@@ -461,23 +463,29 @@ function Row<Move>({
           className="-mx-2 flex w-[calc(100%+1rem)] cursor-pointer items-baseline gap-4 px-2 py-2 text-left hover:bg-surface-alt focus-visible:bg-surface-alt focus-visible:outline-none"
           data-testid={id}
         >
-          {words}
+          <span className="flex min-w-0 flex-1 flex-col">
+            {title}
+            {under}
+          </span>
           {end}
         </button>
       </li>
     );
   }
   return (
-    <li
-      className="flex items-start gap-4 border-b border-border py-2 last:border-b-0"
-      data-testid={id}
-    >
-      {words}
-      {/* The amount on the right edge, with its move under it, so every amount lines up; both start
-          on the name's line, as an amount sits beside its description. */}
-      <div className="flex shrink-0 flex-col items-end">
+    <li className="border-b border-border py-2 last:border-b-0" data-testid={id}>
+      <div className="flex items-start gap-4">
+        {title}
         {end}
-        {action === null ? null : <MoveLink action={action} edge {...drawing} />}
+      </div>
+      {/* The move ends under the amount, and goes under the details where it would squeeze them. */}
+      <div className="flex flex-wrap items-start gap-x-4">
+        <span className="flex min-w-0 flex-auto flex-col">{under}</span>
+        {action === null ? null : (
+          <div className="ml-auto">
+            <MoveLink action={action} edge {...drawing} />
+          </div>
+        )}
       </div>
     </li>
   );

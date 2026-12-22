@@ -50,6 +50,7 @@ export {
   formatShortAmount,
   keepCodeWhole,
   joinFactsWhole,
+  holdLastWord,
   keepNumbersWhole,
   formatRelative,
   formatTime,

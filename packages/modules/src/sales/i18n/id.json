@@ -754,7 +754,7 @@
     "said": "Dibaca: {said}",
     "saidColour": "Dibaca: {said}, {colour}",
     "learned": "Sama seperti pesanan sebelumnya",
-    "overStock": "{stock}, kurang dari pesanan",
+    "overStock": "{stock}, tidak cukup",
     "notFound": "Barang tidak ditemukan",
     "leftOut": "Tidak dimasukkan",
     "change": "Ganti",

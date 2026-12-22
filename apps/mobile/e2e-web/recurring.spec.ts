@@ -27,7 +27,7 @@ test('a month of rent waits in Perlu dicek, is recorded on Kas, and a late bill 
   const rentRow = page.locator(rent).first();
   await expect(rentRow).toContainText('Sewa ruko');
   await expect(rentRow).toContainText('Rp 3.000.000');
-  await expect(rentRow).toContainText(/Jatuh tempo 1 \w+ 20\d\d/);
+  await expect(rentRow).toContainText(/Jatuh tempo 1 \w+\s20\d\d/);
   await shoot(page, 'attention');
 
   await rentRow.click();

@@ -33,6 +33,7 @@ export default defineConfig({
     name: 'ui',
     environment: 'node',
     server: loadCompiled,
+    setupFiles: ['./test/setup.ts'],
     include: ['src/**/*.test.{ts,tsx}', 'test/**/*.test.{ts,tsx}'],
   },
 });

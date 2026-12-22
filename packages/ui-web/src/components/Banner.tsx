@@ -1,3 +1,4 @@
+import { holdLastWord } from '@bolusi/i18n';
 import { clsx } from 'clsx';
 import { CircleAlert, CircleCheck, Info, TriangleAlert, X, type LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -37,6 +38,15 @@ export function Banner({
   readonly className?: string | undefined;
 }): React.JSX.Element {
   const Icon = icon ?? ICON[tone];
+  // The button goes under the words where beside them it would squeeze them into a narrow column.
+  const words = (
+    <div className="flex min-w-0 flex-1 flex-wrap items-start gap-x-3 gap-y-2">
+      <p className={clsx('min-w-0', message.length > 60 ? 'flex-[1_1_18rem]' : 'flex-[1_1_12rem]')}>
+        {holdLastWord(message)}
+      </p>
+      {action === undefined || action === null ? null : <div className="ml-auto">{action}</div>}
+    </div>
+  );
   return (
     <div
       role={tone === 'danger' ? 'alert' : 'status'}
@@ -48,14 +58,13 @@ export function Banner({
     >
       <Icon size={20} aria-hidden className="mt-px shrink-0" />
       {footer === undefined || footer === null ? (
-        <p className="min-w-0 flex-1">{message}</p>
+        words
       ) : (
         <div className="min-w-0 flex-1">
-          <p>{message}</p>
+          {words}
           <div className="mt-1 flex">{footer}</div>
         </div>
       )}
-      {action}
       {onDismiss === undefined ? null : (
         <Tooltip label={dismissLabel ?? ''} disabled={dismissLabel === undefined}>
           <button

@@ -19,7 +19,7 @@ test('owner lists offer Unduh Excel', async ({ page }) => {
   await expect(download).toBeVisible();
   await shoot(page, 'excel', 'owner-board');
   await download.click();
-  await expect(page.getByText(/disimpan di Unduhan/).first()).toBeVisible();
+  await expect(page.getByText(/disimpan di\sUnduhan/).first()).toBeVisible();
   // The toast settles before the shot, so it is taken at its final colours.
   await page.waitForTimeout(400);
   await shoot(page, 'excel', 'owner-board-saved');

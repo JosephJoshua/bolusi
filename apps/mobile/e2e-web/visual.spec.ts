@@ -635,7 +635,7 @@ test('Tanya AI: it speaks first, and what needs a look is asked about with a tap
 }) => {
   await open(page, 'assistant', 'ready');
   await expect(page.getByTestId('assistant-examples')).toContainText(
-    /Selamat (pagi|siang|sore|malam)/,
+    /Selamat\s(pagi|siang|sore|malam)/,
   );
   await expect(page.getByTestId('assistant-point')).toHaveCount(3);
   // What it learned by itself is said here, to keep or to have forgotten.
@@ -854,7 +854,7 @@ test('Pajak: off until the owner turns it on, then each month’s omzet and PPh 
   await expect(page.getByTestId('reports-table-tax')).toContainText('PPh final');
   await check(page, 'screens', 'reports-tax-on');
   // The end of the year so far: the last month, then what the figures count and when PPh is paid.
-  await page.getByText(/tanggal 15 bulan berikutnya/).scrollIntoViewIfNeeded();
+  await page.getByText(/tanggal 15 bulan\sberikutnya/).scrollIntoViewIfNeeded();
   await check(page, 'screens', 'reports-tax-total');
   // Last year, whole.
   await page.getByTestId('reports-tax-year').getByText('2025').click();

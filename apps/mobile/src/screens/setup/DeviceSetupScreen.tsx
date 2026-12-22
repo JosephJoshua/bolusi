@@ -252,8 +252,7 @@ function PermissionRow({
       leading={<Icon name={icon} size={size.iconInline} color={color.textMuted} />}
       primaryText={title}
       secondaryText={answer === 'blocked' ? t('auth.setup.blockedHint') : why}
-      // A short answer sits beside what it asks for, so the permission is one row; the way to the
-      // phone's settings is long, and goes under its explanation instead of squeezing it.
+      // Asking goes under its explanation, which keeps the whole width of the row.
       trailing={
         answer === 'granted' ? (
           <Chip
@@ -262,7 +261,10 @@ function PermissionRow({
             tone="success"
             testID={`${testID}.allowed`}
           />
-        ) : answer === 'ask' ? (
+        ) : null
+      }
+      below={
+        answer === 'ask' ? (
           <Button
             label={t('auth.setup.allow')}
             onPress={state.request}
@@ -270,10 +272,7 @@ function PermissionRow({
             size="compact"
             testID={`${testID}.allow`}
           />
-        ) : null
-      }
-      below={
-        answer === 'blocked' ? (
+        ) : answer === 'blocked' ? (
           <Button
             label={t('auth.setup.openSettings')}
             onPress={onOpenSystemSettings}
