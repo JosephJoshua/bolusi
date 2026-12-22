@@ -5,12 +5,16 @@
  */
 import type { Page } from '@playwright/test';
 
-import { expect, shoot as check, test } from './qa';
+import { expect, shoot as check, test, type ShootOptions } from './qa';
+import { toServisan } from './shell';
 
-const tap = (page: Page, testID: string) => page.getByTestId(testID).first().click();
-const fill = (page: Page, testID: string, text: string) =>
-  page.getByTestId(`${testID}.field`).first().fill(text);
-const shoot = (page: Page, name: string) => check(page, 'deposits', name);
+/** What shows: screens of a place opened before stay mounted, hidden, with the same ids. */
+const seen = (page: Page, testID: string | RegExp) =>
+  page.getByTestId(testID).filter({ visible: true }).first();
+const tap = (page: Page, testID: string) => seen(page, testID).click();
+const fill = (page: Page, testID: string, text: string) => seen(page, `${testID}.field`).fill(text);
+const shoot = (page: Page, name: string, options?: ShootOptions) =>
+  check(page, 'deposits', name, options);
 
 async function openCustomer(page: Page, name: string): Promise<void> {
   await page.setViewportSize({ width: 360, height: 760 });
@@ -124,4 +128,98 @@ test('the Pelanggan list names each deposit and narrows to those who left one', 
   await expect(rows.first()).toContainText('Rp\u00a0150.000');
   await expect(rows.first()).toContainText('Titipan');
   await shoot(page, 'list-deposits');
+});
+
+test('a servisan is paid from Titipan: its DP, then the owner reads what was used', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=owner');
+  await toServisan(page);
+  await tap(page, 'repair.board.row.t-1');
+  await tap(page, 'repair.ticket.downPayment.record');
+  const titipan = 'repair.downPayment.method.method.customer_deposits';
+  await expect(page.getByTestId(titipan).first()).toContainText('Titipan (Rp');
+  await tap(page, titipan);
+  // More than the customer has left is stopped before it is saved.
+  await fill(page, 'repair.downPayment.amount', '200000');
+  await expect(page.getByTestId('repair.downPayment.primary')).toBeDisabled();
+  await shoot(page, 'servisan-dp-over');
+  await fill(page, 'repair.downPayment.amount', '100000');
+  await shoot(page, 'servisan-dp');
+  await tap(page, 'repair.downPayment.primary');
+  await expect(page.getByTestId('repair.ticket.downPayment')).toHaveText('−Rp 100.000');
+  await page.getByTestId('repair.ticket.downPayment').scrollIntoViewIfNeeded();
+  await shoot(page, 'servisan-dp-done');
+  // A fix may use what the DP took as well as what is left.
+  await tap(page, 'repair.ticket.downPayment.correct');
+  await fill(page, 'repair.downPayment.amount', '50000');
+  await expect(page.getByTestId(titipan).first()).toBeVisible();
+  await shoot(page, 'servisan-dp-correct');
+});
+
+/** A customer leaves money in cash from their page, then the store's tabs show again. */
+async function leaveCash(page: Page, name: string, amount: string): Promise<void> {
+  await tap(page, 'shell-tabs.sell');
+  await tap(page, 'sell.sections.customers');
+  await fill(page, 'sales.customers.search', name);
+  await seen(page, /^sales\.customers\.row\./).click();
+  await tap(page, 'sales.customers.page.deposit.take');
+  await tap(page, 'sales.customers.depositTake.pay.line0.method.cash');
+  await fill(page, 'sales.customers.depositTake.pay.line0.amount', amount);
+  await tap(page, 'sales.customers.depositTake.primary');
+  await expect(page.getByTestId('toast.message').first()).toContainText('diterima');
+  await expect(page.getByTestId('sales.customers.depositTake')).toHaveCount(0);
+  await tap(page, 'sales.customers.page.back');
+}
+
+test('pickup and an old debt are paid from Titipan, and Posisi kas lists each use', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=owner');
+  await leaveCash(page, 'ester', '10000');
+  await leaveCash(page, 'yulianus', '500000');
+
+  // ── Pickup: Rp 15.000 left to pay, 10.000 of it from Titipan ───────────────────────────────
+  await tap(page, 'shell-tabs.repair');
+  await tap(page, 'repair.board.views.pickup');
+  await tap(page, 'repair.board.row.t-4');
+  await tap(page, 'repair.ticket.action.handover');
+  await tap(page, 'repair.handover.pay.line0.method.customer_deposits');
+  // Picking it fills in only what they have left.
+  await expect(page.getByTestId('repair.handover.pay.line0.amount.field')).toHaveValue('10.000');
+  // Nothing is handed over: no "Uang diterima" to type.
+  await expect(page.getByTestId('repair.handover.pay.line0.tendered.field')).toHaveCount(0);
+  await tap(page, 'repair.handover.pay.add');
+  await tap(page, 'repair.handover.pay.line1.method.cash');
+  await shoot(page, 'servisan-pickup');
+  const lines = page.getByTestId('repair.handover.checkList').getByRole('checkbox');
+  for (const line of await lines.all()) await line.click();
+  await tap(page, 'repair.handover.photo.press');
+  await tap(page, 'repair.handover.signature.press');
+  await tap(page, 'repair.handover.primary');
+  await expect(page.getByTestId('repair.print')).toBeVisible();
+  // What Titipan paid and what is left of it are on the slip the customer signs.
+  await expect(page.getByText('Sisa titipan').first()).toBeAttached();
+  await page.getByText('Sisa titipan').first().scrollIntoViewIfNeeded();
+  // Paper: at 1.3x one signature's caption wraps and the other's does not, as on the page itself.
+  await shoot(page, 'servisan-slip', { allow: ['row-misaligned'] });
+  await tap(page, 'repair.print.back');
+  await tap(page, 'repair.ticket.back');
+
+  // ── A phone that went home unpaid ──────────────────────────────────────────────────────────
+  await tap(page, 'shell-tabs.kas');
+  await tap(page, 'money.kas.owed.t-9');
+  await tap(page, 'money.receive.pay.line0.method.customer_deposits');
+  await shoot(page, 'servisan-debt');
+  await tap(page, 'money.receive.primary');
+
+  // ── The owner reads each use ───────────────────────────────────────────────────────────────
+  await tap(page, 'money.kas.positions');
+  const uses = page.getByTestId('money.positions.uses').first();
+  await expect(uses).toContainText('Yulianus Wenda');
+  await expect(uses).toContainText('Ester Mandowen');
+  await uses.scrollIntoViewIfNeeded();
+  await shoot(page, 'positions-uses');
 });

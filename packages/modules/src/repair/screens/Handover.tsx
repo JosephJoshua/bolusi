@@ -410,6 +410,7 @@ export function Handover({
                   <PaymentLines
                     lines={payment.lines}
                     entry={payment.entry}
+                    deposit={payment.deposit}
                     accounts={accounts}
                     onChange={payment.setLines}
                     newKey={payment.newKey}

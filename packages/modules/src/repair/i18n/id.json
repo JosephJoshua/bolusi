@@ -375,11 +375,13 @@
     "waitingEvent": "Perubahan harga menunggu pelanggan",
     "waitsHint": "Pilih Belum jika pelanggan belum setuju. Total berubah setelah pelanggan setuju.",
     "downPayment": "DP",
+    "downPaymentDeposit": "DP dari titipan",
     "downPaymentInput": "DP (jika ada)",
     "balance": "Sisa bayar",
     "refundDue": "Kembalikan uang",
     "refundVia": "Kembalikan melalui {method}",
     "refundCash": "Kembalikan tunai",
+    "refundDeposit": "Kembalikan ke titipan",
     "newTotal": "Total {from} → {to}",
     "reduced": "Tagihan dikurangi",
     "billed": "Tagihan",
@@ -410,6 +412,7 @@
     "negativeTotal": "Diskon lebih besar dari total biaya.",
     "downPaymentAboveTotal": "DP lebih besar dari total biaya.",
     "downPaymentMethod": "Pilih metode pembayaran DP.",
+    "downPaymentDeposit": "DP melebihi sisa titipan pelanggan.",
     "downPaymentReference": "Isi kode approval dari struk EDC.",
     "screenLock": "Isi kunci layar, atau pilih Tidak ada.",
     "ownershipVideo": "Video kepemilikan belum direkam.",
@@ -676,6 +679,8 @@
     "total": "Total",
     "downPayment": "DP",
     "paid": "Sudah dibayar",
+    "fromDeposit": "Dari titipan",
+    "depositLeft": "Sisa titipan",
     "balance": "Sisa bayar",
     "sign": {
       "customer": "Pelanggan",
@@ -693,6 +698,7 @@
     "refund": "Perlu dikembalikan",
     "refundVia": "Dikembalikan melalui {method}",
     "refundCash": "Dikembalikan tunai",
+    "refundDeposit": "Dikembalikan ke titipan",
     "link": "Cek status servisan"
   },
   "print": {
@@ -744,6 +750,8 @@
     "removeHint": "Isi 0 jika DP dibatalkan.",
     "raised": "Tambahan {added} dicatat melalui {method}. DP {current} tetap.",
     "replaced": "DP {current} dibatalkan, lalu {amount} dicatat melalui {method}.",
+    "replacedDeposit": "DP {current} dibatalkan, lalu {amount} diambil dari titipan.",
+    "raisedDeposit": "Tambahan {added} diambil dari titipan. DP {current} tetap.",
     "askTitle": "Minta ubah DP"
   },
   "printSettings": {
@@ -941,6 +949,7 @@
     "total": "Total: {amount}",
     "fee": "Biaya pembatalan: {amount}",
     "downPayment": "DP: {amount}",
+    "fromDeposit": "Dibayar dari titipan: {paid}. Sisa titipan: {left}.",
     "due": "Sisa bayar: {amount}",
     "refund": "DP dikembalikan: {amount}",
     "newTotal": "Total menjadi {amount}.",

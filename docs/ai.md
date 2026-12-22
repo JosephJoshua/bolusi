@@ -515,7 +515,9 @@ or "Tercatat", with the way there, instead of offering it again.
 Three things keep one ask from becoming two records:
 
 - A follow-up ("jadi 400 ribu") is told apart from a new ask by the model
-  (`corrects`), and the server names every answer the new draft stands in for
+  (`corrects`). Words that are only a change settle it whatever the model says, and work
+  whose words do not bear the model out goes back to it once, as does a cost without the
+  amount the person said. The server then names every answer the new draft stands in for
   (`replaces`). The earlier card says it was replaced and has no button. Where the
   earlier one is already saved, or waits for an owner, the new card opens only once
   that is cancelled.

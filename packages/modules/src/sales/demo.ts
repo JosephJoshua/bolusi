@@ -184,6 +184,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   run: (name: string, input: Input) => Promise<unknown>;
   /** A cancel's or return's sale and pieces by name, as the real approval kinds read them. */
   subject: (input: Input) => ApprovalSubject | null;
+  /** The customer a sale or an opening bon is for, as its money document names them. */
+  customerOf: (documentId: string) => string | null;
 } {
   let categories: PriceCategoryRow[] = [
     {
@@ -578,6 +580,10 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   });
 
   return {
+    customerOf: (documentId) =>
+      recorded.get(documentId)?.customerId ??
+      openingBons.find((bon) => bon.id === documentId)?.customerId ??
+      null,
     subject: (input) => {
       const sale = recorded.get(String(input['saleId']));
       if (sale === undefined) return null;

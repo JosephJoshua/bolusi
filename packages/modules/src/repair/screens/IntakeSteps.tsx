@@ -2,6 +2,7 @@
  * The six intake steps the wizard walks through (IntakeWizard.tsx): each edits its part of the one
  * draft through `update` and shows the problems the wizard hands it.
  */
+import type { PaymentDeposit } from '../../money/payment-entry.js';
 import { formatMoney, formatNumber, formatPhone, keepNumbersWhole, t } from '@bolusi/i18n';
 import {
   Card,
@@ -871,6 +872,7 @@ export function PriceStep({
   options,
   lineError,
   downPaymentError,
+  deposit,
   accounts,
   referenceError,
   listed,
@@ -883,6 +885,8 @@ export function PriceStep({
   readonly listed: ReadonlyMap<string, ListedLine>;
   readonly lineError: string | undefined;
   readonly downPaymentError: string | undefined;
+  /** The customer's deposit ("Titipan"), offered for the DP while something is left. */
+  readonly deposit: PaymentDeposit | null;
   /** The store's payment methods besides cash, for how the DP came in. */
   readonly accounts: readonly PaymentAccountRow[];
   readonly referenceError: string | undefined;
@@ -1022,6 +1026,7 @@ export function PriceStep({
         <View style={repairStyles.gap}>
           <PaymentMethodField
             accounts={accounts}
+            deposit={deposit}
             account={draft.downPaymentAccount}
             reference={draft.downPaymentReference}
             onChange={({ account, reference }) =>

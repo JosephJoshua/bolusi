@@ -1333,6 +1333,10 @@ Agreed with the owner on 2026-12-09.
 - **Pelanggan:** a customer list (search by name or number) and a customer page with
   all their servisan, purchases and bon owed. Owner or Manajer sets the price category
   and bon limit there and fixes the name or number. Each store keeps its own list.
+- **Titipan pays for servisan** (2026-12-22): a customer's Titipan can pay the DP, the
+  pickup and anything still owed on their own servisan, at the store that holds the money,
+  never past what is left. The slip and the WhatsApp text show it, and Kas lists every use
+  for the owner.
 - **KTP** (2026-12-22): on an unpaid bon, while taking a Titipan, and on the customer's
   page, "Baca KTP" photographs the customer's KTP, fills in the NIK and name to check
   against the card, and keeps all three on the customer as proof. It is optional and

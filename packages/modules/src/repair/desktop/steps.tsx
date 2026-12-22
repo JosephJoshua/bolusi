@@ -1583,6 +1583,7 @@ export function HandoverDialog({
     | 'cancelFee'
     | 'reduced'
     | 'downPayment'
+    | 'customerId'
     | 'refunds'
     | 'claimOfTicketId'
     | 'ticketNumber'
@@ -1837,6 +1838,7 @@ export function HandoverDialog({
               <PaymentLines
                 lines={payment.lines}
                 entry={payment.entry}
+                deposit={payment.deposit}
                 accounts={accounts}
                 onChange={payment.setLines}
                 newKey={payment.newKey}
@@ -1917,6 +1919,7 @@ export function HandoverDialog({
 export function DownPaymentDialog({
   ticketId,
   stale,
+  customerId,
   mode,
   current,
   total,
@@ -1924,6 +1927,7 @@ export function DownPaymentDialog({
   onAsked,
   onClose,
 }: StepDialogProps & {
+  readonly customerId: string | null;
   readonly mode: 'record' | 'correct';
   /** The down payment recorded now; null when none is. */
   readonly current: number | null;
@@ -1934,7 +1938,7 @@ export function DownPaymentDialog({
   const [typed, setTyped] = useState<number | null>(null);
   const [reason, setReason] = useState('');
   const form = useDownPaymentForm(
-    { ticketId, mode, current, total },
+    { ticketId, customerId, mode, current, total },
     { typed, reason },
     { onDone, onAsked },
   );
@@ -1952,8 +1956,8 @@ export function DownPaymentDialog({
         testId={testId}
         footer={
           <>
-            {/* Above the total is said under the amount; anything else missing is said here. */}
-            {form.gapHint === null || form.aboveTotal ? null : (
+            {/* A wrong amount is said under the amount; anything else missing is said here. */}
+            {form.gapHint === null || form.amountError !== undefined ? null : (
               <p className="mr-auto text-small text-text-muted">{form.gapHint}</p>
             )}
             <CancelButton onClick={leave.requestClose} />
@@ -1986,7 +1990,7 @@ export function DownPaymentDialog({
           <MoneyField
             label={tn(correcting ? 'repair.downPayment.newAmount' : 'repair.downPayment.amount')}
             hint={
-              form.aboveTotal
+              form.amountError !== undefined
                 ? undefined
                 : [
                     tn('repair.downPayment.ofTotal', { amount: formatMoney(total) }),
@@ -1995,7 +1999,7 @@ export function DownPaymentDialog({
                     .filter((line) => line !== null)
                     .join('. ')
             }
-            error={form.aboveTotal ? tn('repair.problem.downPaymentAboveTotal') : undefined}
+            error={form.amountError}
             value={typed}
             onChange={setTyped}
             autoFocus
@@ -2004,6 +2008,7 @@ export function DownPaymentDialog({
           {form.asksMethod ? (
             <PaymentMethodField
               accounts={form.accounts}
+              deposit={form.deposit}
               account={form.method.account}
               reference={form.method.reference}
               onChange={form.setMethod}

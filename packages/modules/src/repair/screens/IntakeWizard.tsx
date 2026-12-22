@@ -5,7 +5,7 @@
  * (SEC-AUTH-08, the same retention notes uses) and released only when the user saves or discards.
  */
 
-import { useIntakeDraft, useOpenTicket } from '../intake-draft.js';
+import { useIntakeDeposit, useIntakeDraft, useOpenTicket } from '../intake-draft.js';
 import { useIntakeHints } from '../intake-hints-view.js';
 import { useListedQuote } from '../intake-prices.js';
 import {
@@ -32,7 +32,7 @@ import {
 
 import { tn } from '../i18n.js';
 import { usePriceKinds } from '../price-change.js';
-import { INTAKE_STEP_KEY, optionLabel } from '../labels.js';
+import { INTAKE_STEP_KEY, optionLabel, intakeDownPaymentError } from '../labels.js';
 import {
   INTAKE_STEPS,
   capturedThumbnailRef,
@@ -69,6 +69,7 @@ const FIELD_PROBLEMS: ReadonlySet<IntakeProblem> = new Set([
   'incompleteLine',
   'belowList',
   'downPaymentAboveTotal',
+  'downPaymentDeposit',
   'downPaymentReference',
 ]);
 
@@ -128,9 +129,10 @@ export function IntakeWizard({
   // Null while loading: a restored draft's DP method waits for them rather than becoming cash.
   const loadedAccounts = usePaymentAccounts();
   const accounts = loadedAccounts ?? [];
+  const deposit = useIntakeDeposit(draft);
   const quote = useListedQuote(draft, setDraft, options);
   const hints = useIntakeHints(draft, options, now);
-  const problems = stepProblems(draft, step, options, accounts, quote.floor);
+  const problems = stepProblems(draft, step, options, accounts, quote.floor, deposit);
   // The line under the list says why; the button says what to do about it.
   const mayDiscount = usePriceKinds().includes('discount');
   const dirty = intakeDirty(draft);
@@ -254,7 +256,7 @@ export function IntakeWizard({
       return;
     }
     if (loadedAccounts === null) return;
-    openTicket(draft, options, accounts);
+    openTicket(draft, options, accounts, deposit);
   };
 
   // Help for the step sits behind the header's info button, never as a line on the page.
@@ -454,13 +456,10 @@ export function IntakeWizard({
             now={now()}
             lineError={problemText('incompleteLine')}
             accounts={accounts}
+            deposit={deposit}
             referenceError={problemText('downPaymentReference')}
             // Wrong as soon as it is typed, not merely unfinished, so it shows straight away.
-            downPaymentError={
-              problems.includes('downPaymentAboveTotal')
-                ? tn(INTAKE_PROBLEM_KEY.downPaymentAboveTotal)
-                : undefined
-            }
+            downPaymentError={intakeDownPaymentError(problems, deposit)}
             testID={`${testID}.price`}
           />
         );

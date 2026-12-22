@@ -1285,6 +1285,7 @@ export function TicketPane({
         return (
           <DownPaymentDialog
             {...common}
+            customerId={row.customerId}
             mode={step.mode}
             current={row.downPayment}
             total={amountOwed(row)}

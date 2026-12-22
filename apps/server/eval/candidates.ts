@@ -37,6 +37,8 @@ export const CANDIDATES: Readonly<Record<string, Candidate>> = {
     usd: [1.32, 0.044, 3.96],
     thinking: { thinking: { type: 'disabled' } },
   },
+  // The app's own first model, for when DeepSeek's key has no balance.
+  'deepseek-flash-router': router('~deepseek/deepseek-flash-latest', [0.3, 0.006, 1.2], OFF),
   'claude-haiku-5.5': router('anthropic/claude-haiku-5.5', [0.1, 0.01, 0.5], { ...OFF, ...KEEP }),
   'claude-haiku-5.5-low': router('anthropic/claude-haiku-5.5', [0.1, 0.01, 0.5], {
     ...LOW,
