@@ -283,7 +283,7 @@ async function answered(
       const scope = await scopeOf(db, { userId: due.userId, tenantId, provesDecisions: false });
       // Set at a store they left since, it is asked at one where they work.
       const storeId = scope.storeIds.includes(due.storeId) ? due.storeId : scope.storeIds[0]!;
-      return askPerson(db, scope, storeId, deps.now());
+      return askPerson(db, scope, storeId, deps.now(), 'phone');
     });
     const caller = { tenantId, storeId: person.storeId, userId: due.userId };
     return await answerAs(

@@ -78,14 +78,50 @@ test('an answer reads as paragraphs and points, each source once where it is nam
   ]);
 });
 
+test('steps are numbered, apart from points, and a screen is a button where it is named', () => {
+  const sources = answerSources([{ ref: 'S1', kind: 'screen', screen: 'orders' }], TODAY);
+  const view = assistantAnswer({
+    answer: 'Buka **Belanja**.\n1. Tekan **Retur**.\n2) Pilih supplier.\n- Catatan\n[[S1]]',
+    sources: [{ ref: 'S1', kind: 'screen', screen: 'orders' }],
+  });
+  expect(sources).toEqual([{ kind: 'screen', ref: 'S1', screen: 'orders' }]);
+  expect(view.blocks.map((block) => (block.kind === 'points' ? block.start : block.kind))).toEqual([
+    'text',
+    1,
+    null,
+    'source',
+  ]);
+  // Steps written apart are one list, and one cut by its button goes on from its number.
+  const lists = (answer: string) =>
+    answerBlocks(answer, sources).map((block) =>
+      block.kind === 'points' ? [block.start, block.points.length] : block.kind,
+    );
+  expect(lists('1. Satu\n\n2. Dua\n\n3. Tiga')).toEqual([[1, 3]]);
+  expect(lists('1. Satu\n[[S1]]\n2. Dua')).toEqual([[1, 1], 'source', [2, 1]]);
+  expect(lists('1. Satu\n\n1. Satu lagi')).toEqual([
+    [1, 1],
+    [1, 1],
+  ]);
+  // A finished answer that is only a number keeps it.
+  expect(short(answerBlocks('Jumlah servisan:\n12.', []))).toEqual(['Jumlah servisan:\n12.']);
+  // One the text names nowhere is still offered, and never folded away as data.
+  const unnamed = assistantAnswer({
+    answer: 'Buka **Belanja**.',
+    sources: [{ ref: 'S1', kind: 'screen', screen: 'orders' }],
+  });
+  expect(short(unnamed.blocks)).toEqual(['Buka *Belanja*.', { source: 'S1' }]);
+  expect(unnamed.others).toEqual([]);
+});
+
 test('an answer still being written shows no half marks', () => {
-  const half = (text: string) => short(answerBlocks(text, []));
+  const half = (text: string) => short(answerBlocks(text, [], true));
   expect(half('Sentani turun.\n[[S')).toEqual(['Sentani turun.']);
   expect(half('Sentani turun.\n[[S1]]\n')).toEqual(['Sentani turun.']);
   expect(half('Total **Rp 5.0')).toEqual(['Total *Rp\u00A05.0*']);
   expect(half('Total **')).toEqual(['Total']);
   expect(half('Total **Rp 5.000*')).toEqual(['Total *Rp\u00A05.000*']);
   expect(half('Sebabnya:\n-')).toEqual(['Sebabnya:']);
+  expect(half('Caranya:\n1.')).toEqual(['Caranya:']);
   expect(half('')).toEqual([]);
 });
 
@@ -237,7 +273,10 @@ test('a long list waits behind "Lihat semua"; one row more is simply shown', () 
 });
 
 test('one source left aside is offered by its name, several by how many', () => {
-  const [one, two] = answerSources([repairs('S1', [repair()]), repairs('S2', [repair()])], TODAY);
+  const [one, two] = answerSources(
+    [repairs('S1', [repair()]), repairs('S2', [repair()])],
+    TODAY,
+  ).filter((source) => source.kind !== 'screen');
   expect(otherSourcesLabel([one!])).toBe('Servisan (1)');
   expect(otherSourcesLabel([one!, two!])).toBe('Data lain (2)');
 });

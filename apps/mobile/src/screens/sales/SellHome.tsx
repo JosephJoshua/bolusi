@@ -17,8 +17,10 @@ import type { PlaceSections } from '@bolusi/modules/repair';
 import { MoneyRuntimeProvider, type MoneyRuntime } from '@bolusi/modules/money/screens';
 import {
   type DocumentPrinter,
+  type PlaceOpen,
   type PlaceStep,
   type ReceiptPrinter,
+  usePlaceOpen,
   useToastScope,
 } from '@bolusi/modules/screen-kit';
 import { RepairRuntimeProvider, type RepairRuntime } from '@bolusi/modules/repair/screens';
@@ -61,6 +63,8 @@ export interface SellHomeProps {
   readonly onReturn?: (() => void) | undefined;
   /** A quote to open in Pesanan, once per nonce (a tapped link-order notification). */
   readonly openQuote?: { readonly nonce: number; readonly quoteId: string } | null | undefined;
+  /** A section another place asks for. */
+  readonly openSection?: PlaceOpen<Section> | null | undefined;
   /** Link orders and agreed quotes waiting in Pesanan, counted on its section. */
   readonly ordersWaiting?: number | undefined;
   readonly onOpenTicket: (ticketId: string) => void;
@@ -98,6 +102,7 @@ export function SellHome({
   avatar,
   onOpenSyncStatus,
   onRegisterSurfaceNav,
+  openSection = null,
   keeping,
   receiptPrinter = null,
   documentPrinter = null,
@@ -113,6 +118,7 @@ export function SellHome({
     setSaleNonce(openSale.nonce);
     setSection('history');
   }
+  usePlaceOpen(openSection, setSection);
   const [quoteNonce, setQuoteNonce] = useState<number | null>(null);
   if (openQuote !== null && openQuote.nonce !== quoteNonce && shown.includes('quotes')) {
     setQuoteNonce(openQuote.nonce);

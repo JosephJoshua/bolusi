@@ -6,17 +6,12 @@ import { useState } from 'react';
 
 import { useActionRunner, type ActionRunner, type QueryState } from '../screen-kit/index.js';
 
-import { MAX_SALE_QTY, SALES_PERMISSION } from './constants.js';
+import { MAX_SALE_QTY } from './constants.js';
 import { tsales } from './i18n.js';
 import { MAX_PAKET_ITEMS, MAX_PAKET_NAME } from './paket.js';
 import type { CartPick } from './order-match.js';
 import type { CategoryPrice, PaketRow, PriceCategoryRow } from './queries.js';
-import { useSalesQuery, useSalesRuntime, type SalesRuntime } from './runtime.js';
-
-/** Whether this person sets the business's pakets (the main owner, who sets the sell prices). */
-export function managesPakets(runtime: Pick<SalesRuntime, 'hasPermission'>): boolean {
-  return runtime.hasPermission(SALES_PERMISSION.setPrices);
-}
+import { useSalesQuery, useSalesRuntime } from './runtime.js';
 
 /** "Tempered glass 9D ×2 · Softcase": a paket's items in one line, a count only above one. */
 export function paketItemsText(

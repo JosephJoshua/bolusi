@@ -8,7 +8,7 @@ import { MONEY_PERMISSION } from '@bolusi/modules/money';
 import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
 import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
 import { SALES_PERMISSION } from '@bolusi/modules/sales';
-import type { AskStep } from '@bolusi/schemas';
+import type { App, AskStep } from '@bolusi/schemas';
 
 import {
   evaluateWithDirectory,
@@ -74,6 +74,7 @@ export async function askPerson(
   scope: AskingScope,
   storeId: string,
   now: number,
+  app: App,
 ): Promise<AskPerson> {
   const { userId } = scope;
   const { tenantId } = scope.actor;
@@ -88,6 +89,7 @@ export async function askPerson(
     tenantId,
     userId,
     storeId,
+    app,
     stores: await db
       .selectFrom('stores')
       .select(['id', 'name'])
@@ -154,7 +156,13 @@ export async function answerAs(
       ...follow,
       runTools: (calls, names, notes) =>
         deps.forTenant(person.tenantId, async (db) => {
-          const now = await askPerson(db, await asked.scope(db), person.storeId, deps.now());
+          const now = await askPerson(
+            db,
+            await asked.scope(db),
+            person.storeId,
+            deps.now(),
+            person.app,
+          );
           const out: ToolOutcome[] = [];
           for (const one of calls) {
             out.push(

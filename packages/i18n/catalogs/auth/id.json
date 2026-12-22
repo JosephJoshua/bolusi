@@ -1025,6 +1025,7 @@
       "cashMoves": "catatan Kas",
       "repairPrices": "daftar harga servis",
       "sum": "hitungan",
+      "app": "petunjuk di Bolusi",
       "draft": "formulir untuk Anda",
       "pay": "gaji dan kasbon",
       "attendance": "absensi",
@@ -1106,6 +1107,8 @@
       "unanswered": "Belum dibalas di WhatsApp",
       "chatWith": "WhatsApp dengan {name}"
     },
+    "openScreen": "Buka {name}",
+    "backTo": "Kembali ke Tanya AI",
     "otherSources": "Data lain ({count})",
     "task": {
       "unsent": "Tugas · belum dikirim",

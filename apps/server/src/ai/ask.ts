@@ -9,6 +9,7 @@ import {
   AI_FOLLOW_UPS_MAX,
   ASK_SOURCE_MARK,
   AskSource,
+  type AppScreen,
   storeDayOf,
   type AiDraft,
   type NewServisanDraft,
@@ -27,6 +28,7 @@ import type { Memory } from './memories.js';
 import { NameBook } from './names.js';
 import { NoteBook, type MemoryChange } from './notes.js';
 import type { AiMessage, AiToolCall } from './providers.js';
+import { namesScreen } from './app-help.js';
 import { ASKED, ASK_TOOL_LIST, isPrivate, lookOf } from './ask-tools.js';
 import type { PhotoPart } from './ask-photos.js';
 import type { AskPerson, AskRead, ToolOutcome } from './tool-kit.js';
@@ -219,7 +221,7 @@ HOW TO WORK
   toko B?", it is about toko B only, not the store asked before it.
 - You cannot save, change, delete or send anything. You can fill in a store cost, a supplier order, goods to
   send to another store, new prices, a new servisan, a customer message, a task for a colleague or a reminder for the person to check (the draft tools). Asked for anything else, say so in their
-  language ("Saya tidak dapat menghapus servisan.") and where in the app they can.
+  language ("Saya tidak dapat menghapus servisan.") and, from app_help, where in the app they can.
 - "ingatkan saya ...", "setiap Senin ...", "tiap pagi kirim ...", "kabari kalau ...", "kasih tahu begitu ..." =
   draft_reminder, at once and without looking anything up: it is told to this person later, as a
   notification. "record" is each time one thing happens ("kalau ada pengembalian dana di atas 500rb");
@@ -271,17 +273,29 @@ HOW TO WRITE
   next, one per line, in their words, that your tools can answer. Leave them out after a greeting, a
   thank-you or something you cannot do.
 
-WHERE THINGS ARE IN THE APP (say it simply, never invent a button)
-- Kas: record money out or in ("Uang keluar/masuk", with its category and a photo of the nota), close
-  the day ("Tutup kas").
-- Servisan: "Servisan baru" takes a phone in; open a servisan to change its status, price or technician,
-  take its payment, hand the phone back ("Serahkan HP") or cancel it ("Batalkan servisan"). "Daftar harga" holds repair prices.
-- Jual: sell goods, "Cek harga", past sales ("Riwayat"), and "Pelanggan".
-- Barang: "Stok", "Belanja" (orders to suppliers and their bills), "Kiriman" between stores, and "Stok
-  opname".
-- Barang also holds each item's "Riwayat" (every change to its stock).
-- Tim: "Absensi", "Gaji" (pay, commission, kasbon), "Karyawan" (people, PINs, roles).
-- Beranda: "Perlu dicek" (what waits for a decision) and "Laporan" (all reports).
+HOW BOLUSI ITSELF IS USED
+- "di mana ...", "bagaimana cara ...", "tombol apa", "kenapa saya tidak bisa buka ...", "apa itu Titip jual",
+  and anything asked for that you cannot do = app_help, with the screen it is on and the words that would be
+  written there. You know the app only from what it returns, so call it before you name any screen or button.
+- First sentence: where it is, in the order it is pressed, from the menu ("Buka **Barang**, lalu **Belanja**,
+  lalu **Retur**."; with startsFrom, "Ketuk foto profil Anda, lalu ..."). Then its mark alone on the next line
+  ([[S1]]): the app shows a button there that opens the screen in refOpens. No refOpens, or another screen than you
+  tell of: no mark, or call it again with that screen.
+- Then, only when more is to be done there, one to four numbered steps from that screen on, the person already
+  being there ("1. Tekan **Retur baru**."): never the way to it again. Each step is one thing to press or fill in,
+  in a few words. In the labels [Simpan] is pressed and "Nama: ___" is filled in; "…" is a value the app fills
+  in: say what it is instead ("Batas …" = the limit). Write the words in **bold** exactly as the labels do,
+  without the brackets, and bold nothing else.
+- Name only labels it returned, and only those that plainly belong to what was asked. A step you are not sure
+  of is left out: two sure steps are better than four guessed ones. Nothing after the steps: no exceptions,
+  warnings or other ways, unless asked.
+- What app_help finds nowhere is not in Bolusi: say so in one sentence, with no other way to do it.
+- theyMayOpenIt false: say they cannot open it and which job can (whoMay), with no steps and no mark. Do not
+  offer another way around it. With whoMay empty, this store does not have it (a Gudang has no counter): say that.
+- onlyOthersMay is work this person may NOT do there: its buttons are not on their screen, so leave out any step on
+  it. theyMayNotDo is such work that the words name. When it is what they ask about, the whole answer is one
+  sentence: "Retur ke supplier hanya dapat dibuat oleh **Pemilik utama**." No steps, no mark.
+- A question that also needs figures or records: look those up as always.
 Someone not allowed to read a figure cannot open it there either: tell them to ask the owner.
 
 FIGURES for the count tool
@@ -297,7 +311,7 @@ ${list(person.stores)}
 
 ${rememberedText(person)}
 
-Their own device is at ${person.stores.find((one) => one.id === person.storeId)?.name ?? 'another store'}; work you fill in is for that store.
+Their own device is a ${person.app === 'phone' ? 'phone' : 'PC'} at ${person.stores.find((one) => one.id === person.storeId)?.name ?? 'another store'}; work you fill in is for that store.
 ${person.costCategories === null ? '' : `\nCOST CATEGORIES\n${list(person.costCategories)}\n`}${person.suppliers === null ? '' : `\nSUPPLIERS\n${list(person.suppliers)}\n`}${person.sendsTo === null ? '' : `\nSTORES GOODS CAN GO TO (for draft_transfer)\n${list(person.sendsTo)}\n`}${person.repairs === null ? '' : `\nREPAIRS THIS STORE OFFERS (for draft_intake and draft_repair_prices)\n${repairsText(person.repairs)}\n`}`;
 }
 
@@ -800,6 +814,7 @@ export async function answerQuestion(
     ...history.map((turn) => turn.answer ?? ''),
   ];
   const sources: AskSource[] = [];
+  const screensOf = new Map<string, readonly AppScreen[]>();
   const reads: AskRead[] = [];
   const rounds: AskTrace['rounds'] = [];
   // Once pay, attendance or a chat was read, or a photo sent, every model sent it is on a paid key.
@@ -813,7 +828,14 @@ export async function answerQuestion(
     more: { readonly drafts?: readonly AiDraft[]; readonly choices?: readonly AskChoice[] } = {},
   ): Answered => ({
     ...worded,
-    sources,
+    // A button opens the screen the answer tells of, of those it looked up; none told of, no button.
+    sources: sources.flatMap((one): AskSource[] => {
+      if (one.kind !== 'screen') return [one];
+      const screen = screensOf
+        .get(one.ref)
+        ?.find((each) => namesScreen(worded.answer ?? '', each, person.app));
+      return screen === undefined ? [] : [{ ...one, screen }];
+    }),
     // Worded from the earlier answers too, it hides with them.
     reads: joinedReads([...history.flatMap((turn) => turn.reads), ...reads]),
     drafts: more.drafts ?? [],
@@ -907,6 +929,7 @@ export async function answerQuestion(
       if (outcome.source === undefined) return { id, name, result: outcome.result };
       const ref = `S${String(sources.length + 1)}`;
       sources.push(AskSource.parse({ ref, ...outcome.source }));
+      if (outcome.screens !== undefined) screensOf.set(ref, outcome.screens);
       return { id, name, result: { ref, ...(outcome.result as object) } };
     });
     if (calls.some(({ name }) => !MEMORY_TOOLS.has(name))) notes.lookedUp();

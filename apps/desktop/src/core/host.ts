@@ -926,7 +926,13 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
   function assistantFor(userId: string): AssistantControls {
     const current = actingSession(session, userId);
     if (!current.snapshot().canAskAi) throw new StaffAdminError('denied');
-    return createAssistantControls({ port: assistant, charts, conversations, session: current });
+    return createAssistantControls({
+      app: 'pc',
+      port: assistant,
+      charts,
+      conversations,
+      session: current,
+    });
   }
 
   /** Beranda's cards as the person signed in now: someone who may open Beranda. */

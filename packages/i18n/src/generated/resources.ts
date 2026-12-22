@@ -1378,6 +1378,7 @@ const source = {
           cashMoves: 'catatan Kas',
           repairPrices: 'daftar harga servis',
           sum: 'hitungan',
+          app: 'petunjuk di Bolusi',
           draft: 'formulir untuk Anda',
           pay: 'gaji dan kasbon',
           attendance: 'absensi',
@@ -1456,6 +1457,8 @@ const source = {
           unanswered: 'Belum dibalas di WhatsApp',
           chatWith: 'WhatsApp dengan {name}',
         },
+        openScreen: 'Buka {name}',
+        backTo: 'Kembali ke Tanya AI',
         otherSources: 'Data lain ({count})',
         task: {
           unsent: 'Tugas · belum dikirim',
@@ -4141,6 +4144,7 @@ export const resources = {
             cashMoves: 'cash records',
             repairPrices: 'repair prices',
             sum: 'the sums',
+            app: 'how Bolusi works',
             draft: 'the form for you',
             pay: 'pay and salary advances',
             attendance: 'attendance',
@@ -4219,6 +4223,8 @@ export const resources = {
             unanswered: 'Unanswered on WhatsApp',
             chatWith: 'WhatsApp with {name}',
           },
+          openScreen: 'Open {name}',
+          backTo: 'Back to Tanya AI',
           otherSources: 'Other data ({count})',
           task: {
             unsent: 'Task · not sent yet',

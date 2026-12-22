@@ -5,6 +5,7 @@ import {
   latestSummaryDay,
   storeDayOf,
   type AiFindingVerdict,
+  type App,
   type ChartSpec,
   type MonthCloseReq,
   type OverviewPeriod,
@@ -217,6 +218,8 @@ export interface OverviewControls {
 
 export function createAssistantControls(deps: {
   readonly port: AssistantPort;
+  /** The app these are used in. */
+  readonly app: App;
   readonly charts: ChartsPort;
   readonly conversations: ConversationsPort;
   readonly session: Pick<AppSessionController, 'staffContext'>;
@@ -230,6 +233,7 @@ export function createAssistantControls(deps: {
       const outcome = await deps.port(
         {
           actingUserId,
+          app: deps.app,
           question,
           ...(conversationId === undefined ? {} : { conversationId }),
         },

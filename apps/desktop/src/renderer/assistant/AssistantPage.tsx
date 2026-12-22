@@ -36,6 +36,7 @@ import {
 import { openingGreeting, type OpeningPoint } from '@bolusi/device/models/assistant/opening';
 import { answerBlocks } from '@bolusi/device/models/assistant/answer';
 import type { AssistantReminder } from '@bolusi/device/models/assistant/reminders';
+import type { ScreenOpener } from '@bolusi/modules/repair';
 import { type AiMemory, type AskChoice } from '@bolusi/schemas';
 import { holdLastWord, t } from '@bolusi/i18n';
 import {
@@ -132,6 +133,7 @@ export function AssistantPage({
   photoParts,
   draftCards = NO_CARDS,
   records,
+  screenOpener,
   left,
   summaryDay,
   toldIn,
@@ -148,6 +150,8 @@ export function AssistantPage({
   readonly draftCards?: DraftCards | undefined;
   /** Finds the records an answer lists on this PC and opens them; absent, they are only read. */
   readonly records?: HeldRecords | undefined;
+  /** Opens the screen an answer is about; absent, it is only told where that is. */
+  readonly screenOpener?: ScreenOpener | undefined;
   /** The conversation left to open a record from it, to go on in. */
   readonly left?: LeftChat | undefined;
   /** Opens on this store day's summary (from the evening notification or Beranda). */
@@ -268,6 +272,18 @@ export function AssistantPage({
           }),
     };
   }, [conversationId, left, records]);
+  // Back from a screen an answer opened is on that answer again.
+  const openingScreen = useMemo((): ScreenOpener | undefined => {
+    if (screenOpener === undefined) return undefined;
+    return (screen) => {
+      const open = screenOpener(screen);
+      if (open === undefined) return undefined;
+      return () => {
+        left?.keep(conversationId);
+        open();
+      };
+    };
+  }, [conversationId, left, screenOpener]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={TEST_ID}>
@@ -396,6 +412,7 @@ export function AssistantPage({
             offline={offline}
             verdicts={verdicts}
             records={heldRecords}
+            screenOpener={openingScreen}
             figureAction={(key, spec) => (
               <SaveChart state={saves.state(key)} onSave={() => saves.save(key, spec)} />
             )}
@@ -1003,6 +1020,7 @@ function Conversation({
   offline,
   verdicts,
   records,
+  screenOpener,
   figureAction,
 }: SourceProps & {
   readonly chat: ChatState<AssistantOutcome>;
@@ -1145,6 +1163,7 @@ function Conversation({
                   remembered={remembered}
                   verdicts={verdicts}
                   records={records}
+                  screenOpener={screenOpener}
                   figureAction={figureAction}
                 />
                 {latest ? followUpList : null}
@@ -1321,6 +1340,7 @@ function Turn({
   remembered,
   verdicts,
   records,
+  screenOpener,
   figureAction,
 }: SourceProps & {
   readonly turn: ChatTurn<AssistantOutcome>;
@@ -1391,9 +1411,10 @@ function Turn({
         ) : (
           <div className="flex flex-col gap-3" data-testid={`${TEST_ID}.writing`}>
             <AnswerBlocks
-              blocks={answerBlocks(turn.written, [])}
+              blocks={answerBlocks(turn.written, [], true)}
               writing
               records={undefined}
+              screenOpener={undefined}
               figureAction={() => null}
             />
           </div>
@@ -1426,6 +1447,7 @@ function Turn({
               <AnswerBlocks
                 blocks={outcome.answer.blocks}
                 records={records}
+                screenOpener={screenOpener}
                 figureAction={(key, spec) => figureAction(`${turn.key}:${key}`, spec)}
               />
             )}
@@ -1451,6 +1473,7 @@ function Turn({
               )
             }
             records={records}
+            screenOpener={screenOpener}
             figureAction={(key, spec) => figureAction(`${turn.key}:${key}`, spec)}
           />
         </>
