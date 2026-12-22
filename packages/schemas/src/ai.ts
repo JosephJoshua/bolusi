@@ -17,6 +17,8 @@ export const AI_FEATURES = [
   'writing',
   /** The nightly look for anything unusual. */
   'nightlyLook',
+  /** Learning at night from what each person asked. */
+  'learning',
   /** Writing down a question asked out loud, for the person to check before it is asked. */
   'voice',
 ] as const;

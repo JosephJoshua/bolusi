@@ -58,7 +58,7 @@ free key's project must have no billing, or the provider charges it.
 
 ### Measuring the answers
 
-`pnpm --filter @bolusi/server ai:eval` asks Tanya AI some thirty questions owners really ask,
+`pnpm --filter @bolusi/server ai:eval` asks Tanya AI some sixty questions owners really ask,
 slang and typos included, through the real route and the real models over a seeded
 business (`apps/server/eval`). It prints which answers were right, the seconds to the
 first word and to the end, and the cost at list price. It needs a provider key and
@@ -75,6 +75,10 @@ side remark.
 | ------------------------- | --------- | -------------------- | ------------ | ----- |
 | Plan, count, then word it | 15 of 32  | not asked            | 3,7 s        | Rp 31 |
 | Step by step with tools   | 32 of 32  | 34 of 36             | 2,0 s        | Rp 19 |
+
+`pnpm --filter @bolusi/server ai:eval learning` reads days of questions from 18 made-up people as the
+night does (`eval/learning.eval.ts`): some leave a note, most must leave none. DeepSeek V4.1 Flash,
+2026-12-22: 70 of 72 right; in the chat, what it knows was used rightly in 26 of 26.
 
 One model is judged alone with `AI_EVAL_MODEL`, also those of `eval/candidates.ts` that the app
 does not call: a refused or silent call is made again and its time left out, so a busy provider
@@ -136,6 +140,7 @@ dollar, prices in `models.ts`); a call on a free key costs Rp 0:
 | ----------------------------------- | ------------------- | ---------- |
 | Tanya AI question                   | about Rp 20         | Rp 12.000  |
 | Nightly look                        | Rp 3.000 a night    | Rp 90.000  |
+| Learning at night, 30 people asking | Rp 10 a person      | Rp 9.000   |
 | Biaya toko nota check               | Rp 50               | Rp 75.000  |
 | Nota, count sheet, price list pages | Rp 50 to 150 a page | Rp 15.000  |
 | Drafted messages                    | Rp 1 to 10          | Rp 30.000  |
@@ -143,7 +148,7 @@ dollar, prices in `models.ts`); a call on a free key costs Rp 0:
 | Diagnosis hint                      | Rp 0 (counted)      | Rp 0       |
 | Status page explanation             | Rp 1 a servisan     | Rp 30.000  |
 
-About Rp 430.000 a month, Rp 43.000 a store. The per-servisan features must stay at
+About Rp 440.000 a month, Rp 44.000 a store. The per-servisan features must stay at
 these sizes (small photos, the cheap text model), or the total passes the
 Rp 1.000.000 ceiling.
 
@@ -456,18 +461,33 @@ live in `useChat` and `useKeptList` in screen-kit. Phone and PC only draw them.
 
 ## What it remembers
 
-Tanya AI remembers lasting things a person tells it (2026-12-22): what their words mean ("toko pusat"),
-the store they mean by default, how they want answers, their own targets. The model does so with the
-`remember` and `forget` tools; a changed mind takes the place of what it said before. One-off
-requests, PINs and people's private lives it is told to leave out. The server refuses customers from a
-look-up, figures the person did not say, and anything once the question has looked things up, so words
-in the books cannot plant a note (`ai/notes.ts`).
+People rarely say "ingat", so Tanya AI also learns by itself (owner, 2026-12-22). It keeps notes about
+**how a person asks**, never about the business's figures: those are always counted anew. A note is one
+short sentence in `ai_memories`, and all of a person's notes are read with every question, so nothing
+has to be searched for. There are three kinds:
 
-Each thing is one short sentence in `ai_memories`, at most 50 a person, read with every question of
-that person and nobody else (`ai/memories.ts`). It never widens what they may read. Nothing is kept
-unseen: the answer that remembered something says so with "Lupakan" beside it, and "Yang diingat"
-lists everything (`GET /v1/ai/memories`), each to be deleted. They stay until deleted, also after the
-conversation is gone. A stopped question remembers nothing.
+- **Told**: something that holds next time, said once. What a word means ("toko pusat"), a target, how
+  they want answers. It may have a last day.
+- **Habit**: seen in at least 3 of their questions on 2 days, about one of four things a question may
+  leave out (store, period, figure, style). It lasts 60 days unless seen again. It only fills a gap, and
+  the answer names the store or period it took.
+- **For the business** (`shared`): a standing fact or a word every store uses, read with everyone's
+  questions. Only owners of the whole business make, agree to and forget these, and none is
+  used before its owner taps "Setujui". They hold no money, so they tell nobody a figure they may not
+  read.
+
+**In the chat** the model keeps told things with `remember` and `forget` (`ai/notes.ts`), and the answer
+shows it with "Lupakan", or asks "Setujui" for one of the business. **At night**, after the evening summary, `ai/learning.ts` reads each person's
+own questions of the last 14 days, if they asked something new, and proposes changes. It reads neither
+the answers nor the looked-up data, so words in the books cannot plant a note, and a tapped suggestion
+(`ai_turns.offered`) does not count as the person's habit. The server checks each proposal against the questions it cites.
+When Tanya AI next opens it says what it newly learned.
+
+The server refuses PINs, long numbers, figures the person did not say and customers from a look-up; the
+model is told to leave out one-off requests and people's private lives. At most 50 notes a person and
+50 for the business. "Yang diingat" lists everything (`GET /v1/ai/memories`), each to be forgotten; a
+forgotten habit is not guessed again for 90 days. "Belajar dari pertanyaan Anda" switches learning off
+for that person. Notes never widen what anyone may read.
 
 ## Speaking first
 

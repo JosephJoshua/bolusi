@@ -31,6 +31,8 @@ import {
   type AskStep,
   type AskRes,
   type ConversationsRes,
+  LearningReq,
+  MemoriesSeenReq,
   type MemoriesRes,
   TurnFeedbackReq,
   FindingVerdictReq,
@@ -66,7 +68,16 @@ import type { z } from 'zod';
 import { requireDevice } from '../auth/principal.js';
 import { AiBudgetError, limitKey, loadLimits, monthOf, monthSpend } from '../ai/budget.js';
 import { answerQuestion } from '../ai/ask.js';
-import { forgetMemory, memoriesOf } from '../ai/memories.js';
+import {
+  forgetMemory,
+  keeps,
+  learningOf,
+  memoriesOf,
+  sawMemories,
+  shareMemory,
+  switchLearning,
+  type Keeper,
+} from '../ai/memories.js';
 import { runTool, type AskPerson, type ToolOutcome } from '../ai/ask-tools.js';
 import { costCategories, runMeasure } from '../ai/catalog.js';
 import { activeSuppliers } from '../ai/order-draft.js';
@@ -102,6 +113,7 @@ import { ktpRequest } from '../ai/ktp.js';
 import { transcribeRequest } from '../ai/voice.js';
 import { resolveActingUser } from '../auth/acting-user.js';
 import {
+  ownsBusiness,
   requireDecisionProof,
   requirePermission,
   requirePermissionInStores,
@@ -166,6 +178,12 @@ export function createAiRouter(deps: ServerDeps) {
     };
   }
 
+  /** Whose notes the person keeps: their own, and an owner the business's. */
+  const keeperOf = async (db: TenantDb, userId: string): Promise<Keeper> => ({
+    userId,
+    owner: await ownsBusiness(db, userId),
+  });
+
   /** Who asks Tanya AI, with the lists the assistant fills work in from. */
   async function askPerson(
     db: TenantDb,
@@ -175,6 +193,7 @@ export function createAiRouter(deps: ServerDeps) {
   ): Promise<AskPerson> {
     const holds = async (permission: string) =>
       (await scope.readable(permission)).includes(storeId);
+    const keeper = await keeperOf(db, scope.userId);
     return {
       tenantId,
       userId: scope.userId,
@@ -191,7 +210,9 @@ export function createAiRouter(deps: ServerDeps) {
       costCategories: (await holds(MONEY_PERMISSION.moveCash)) ? await costCategories(db) : null,
       suppliers: (await holds(PURCHASING_PERMISSION.buy)) ? await activeSuppliers(db) : null,
       messagesCustomers: await holds(REPAIR_PERMISSION.intake),
-      memories: await memoriesOf(db, scope.userId),
+      owner: keeper.owner,
+      learns: (await learningOf(db, scope.userId)).learns,
+      memories: await memoriesOf(db, keeper, deps.now()),
     };
   }
 
@@ -941,7 +962,7 @@ export function createAiRouter(deps: ServerDeps) {
           const tenantId = tenantIdFromContext(c);
           const storeId = requireDevice(c).storeId;
           if (storeId === null) throw new ApiError('PERMISSION_DENIED');
-          const { question, conversationId } = c.req.valid('json');
+          const { question, conversationId, offered } = c.req.valid('json');
           const { person, history } = await withTenant(c, async (db) => {
             const scope = await askingScope(c, db);
             // A follow-up reads its conversation's earlier questions; another person's is not found.
@@ -989,12 +1010,13 @@ export function createAiRouter(deps: ServerDeps) {
             // Stopped as the last tool ran: nothing is kept of it.
             if (follow.signal?.aborted === true) throw new AiAbortedError();
             const today = storeDayOf(deps.now());
-            const kept = await withTenant(c, (db) =>
+            const kept = await withTenant(c, async (db) =>
               keepTurn(db, {
                 tenantId,
-                userId: person.userId,
+                keeper: await keeperOf(db, person.userId),
                 conversationId,
                 question,
+                offered,
                 answer: words,
                 ...answered,
                 today,
@@ -1101,8 +1123,55 @@ export function createAiRouter(deps: ServerDeps) {
         withIdentityErrors(c, () =>
           withTenant(c, async (db) => {
             const scope = await askingScope(c, db);
-            const memories = await memoriesOf(db, scope.userId);
-            return c.json({ memories: memories.reverse() } satisfies MemoriesRes);
+            const keeper = await keeperOf(db, scope.userId);
+            const memories = await memoriesOf(db, keeper, deps.now());
+            return c.json({
+              memories: memories.reverse().map((one) => ({
+                id: one.id,
+                text: one.text,
+                keptAt: one.keptAt,
+                forgettable: keeps(keeper, one),
+                ...(one.shared ? { shared: true } : {}),
+                ...(one.proposed ? { proposed: true } : {}),
+                ...(one.fresh ? { fresh: true } : {}),
+                ...(one.times === null ? {} : { habitTimes: one.times }),
+                ...(one.until === null || one.topic !== null ? {} : { until: one.until }),
+              })),
+              learns: (await learningOf(db, scope.userId)).learns,
+            } satisfies MemoriesRes);
+          }),
+        ),
+      )
+      // Whether it learns from the person's own questions at night (ai/learning.ts).
+      .put('/memories/learning', zJson(LearningReq), (c) =>
+        withIdentityErrors(c, () =>
+          withTenant(c, async (db) => {
+            const scope = await askingScope(c, db);
+            const { learns } = c.req.valid('json');
+            await switchLearning(db, tenantIdFromContext(c), scope.userId, learns, deps.now());
+            return c.body(null, 204);
+          }),
+        ),
+      )
+      .post('/memories/seen', zJson(MemoriesSeenReq), (c) =>
+        withIdentityErrors(c, () =>
+          withTenant(c, async (db) => {
+            const scope = await askingScope(c, db);
+            await sawMemories(db, scope.userId, c.req.valid('json').ids, deps.now());
+            return c.body(null, 204);
+          }),
+        ),
+      )
+      // An owner says a fact found in their own questions is for everyone.
+      .post('/memories/:id/share', (c) =>
+        withIdentityErrors(c, () =>
+          withTenant(c, async (db) => {
+            const scope = await askingScope(c, db);
+            const id = c.req.param('id');
+            if (!UUID.test(id) || !(await shareMemory(db, await keeperOf(db, scope.userId), id))) {
+              throw new ApiError('NOT_FOUND');
+            }
+            return c.body(null, 204);
           }),
         ),
       )
@@ -1111,7 +1180,11 @@ export function createAiRouter(deps: ServerDeps) {
           withTenant(c, async (db) => {
             const scope = await askingScope(c, db);
             const id = c.req.param('id');
-            if (!UUID.test(id) || !(await forgetMemory(db, scope.userId, id))) {
+            const keeper = await keeperOf(db, scope.userId);
+            if (
+              !UUID.test(id) ||
+              !(await forgetMemory(db, tenantIdFromContext(c), keeper, id, deps.now()))
+            ) {
               throw new ApiError('NOT_FOUND');
             }
             return c.body(null, 204);

@@ -161,6 +161,13 @@ export const AI_ROUTES: Record<AiFeature, AiRoute> = {
     economy: ['qwen3.7-flash', 'deepseek-flash'],
     timeoutMs: 60_000,
   },
+  // Nobody waits for it, and thinking first is what keeps wrong notes out (eval/learning.eval.ts).
+  learning: {
+    models: ['deepseek-flash', 'qwen3.7-plus'],
+    economy: ['deepseek-flash', 'qwen3.7-flash'],
+    timeoutMs: 90_000,
+    thinking: 'usual',
+  },
 };
 
 /** The price that applies at `at` (epoch ms). */

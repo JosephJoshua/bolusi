@@ -1686,6 +1686,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       question: string,
       conversationId?: string,
       askId?: string,
+      offered = false,
     ) => {
       if (askId === undefined) return assistantFor(userId).ask(question, conversationId);
       const abort = new AbortController();
@@ -1695,6 +1696,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       };
       try {
         return await assistantFor(userId).ask(question, conversationId, {
+          offered,
           signal: abort.signal,
           onStep: (step) => tell({ askId, step }),
           onText: (text) => tell({ askId, text }),
@@ -1715,6 +1717,11 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       assistantFor(userId).removeConversation(id),
     'assistant.memories': (userId: string) => assistantFor(userId).memories(),
     'assistant.forgetMemory': (userId: string, id: string) => assistantFor(userId).forgetMemory(id),
+    'assistant.shareMemory': (userId: string, id: string) => assistantFor(userId).shareMemory(id),
+    'assistant.sawMemories': (userId: string, ids: readonly string[]) =>
+      assistantFor(userId).sawMemories(ids),
+    'assistant.setLearning': (userId: string, learns: boolean) =>
+      assistantFor(userId).setLearning(learns),
     'assistant.rateTurn': (
       userId: string,
       conversationId: string,

@@ -20,7 +20,7 @@ import {
 import { candidate } from './candidates.js';
 import { FRESH_QUESTIONS } from './fresh.js';
 import { clockWithoutLostTime, patient, withLostTime, type Try } from './patient.js';
-import { QUESTIONS } from './questions.js';
+import { QUESTIONS, type Question } from './questions.js';
 import { FRESH_SHOP, SHOP, seedWorld } from './world.js';
 
 const RP_PER_USD = 17_000;
@@ -186,35 +186,56 @@ test('Tanya AI answers the shop’s questions', async () => {
       })
       .execute();
     const asked: Asked[] = [];
-    const waiting = questions.filter((one) => only === undefined || one.id.includes(only));
-    await Promise.all(
-      Array.from({ length: AT_ONCE }, async () => {
-        for (let one = waiting.shift(); one !== undefined; one = waiting.shift()) {
-          const person = one.as === 'manager' ? world.manager : world.owner;
-          let conversationId: string | undefined;
-          let last: Awaited<ReturnType<typeof askOnce>> | undefined;
-          const turns = typeof one.ask === 'string' ? [one.ask] : one.ask;
-          for (const question of turns) {
-            last = await askOnce(h, world.token, person, question, conversationId);
-            conversationId = last.res?.conversationId;
-          }
-          const why =
-            last!.res === null
-              ? `failed: ${last!.error ?? ''}`
-              : (one.check(last!.res, world) ?? '');
-          asked.push({
-            id: one.id,
-            question: turns.join(' → '),
-            ok: why === '',
-            why,
-            firstWordS: last!.firstWordS,
-            totalS: last!.totalS,
-            res: last!.res,
-            steps: last!.steps,
-          });
-        }
-      }),
+    const wanted = questions.filter(
+      (one) => only === undefined || only.split(',').some((part) => one.id.includes(part)),
     );
+    const askAll = async (waiting: Question[]) => {
+      for (let one = waiting.shift(); one !== undefined; one = waiting.shift()) {
+        const person = one.as === 'manager' ? world.manager : world.owner;
+        if (one.knows !== undefined) {
+          await h.idb.db.deleteFrom('aiMemories').execute();
+          for (const { text, shared = false, topic = null } of one.knows) {
+            await h.idb.db
+              .insertInto('aiMemories')
+              .values({
+                id: uuidv7(h.clock.now()),
+                tenantId: world.tenantId,
+                userId: person,
+                text,
+                shared,
+                proposed: false,
+                topic,
+                times: topic === null ? null : 4,
+                until: topic === null ? null : '2027-02-01',
+                createdAt: String(h.clock.now()),
+              })
+              .execute();
+          }
+        }
+        let conversationId: string | undefined;
+        let last: Awaited<ReturnType<typeof askOnce>> | undefined;
+        const turns = typeof one.ask === 'string' ? [one.ask] : one.ask;
+        for (const question of turns) {
+          last = await askOnce(h, world.token, person, question, conversationId);
+          conversationId = last.res?.conversationId;
+        }
+        const why =
+          last!.res === null ? `failed: ${last!.error ?? ''}` : (one.check(last!.res, world) ?? '');
+        asked.push({
+          id: one.id,
+          question: turns.join(' → '),
+          ok: why === '',
+          why,
+          firstWordS: last!.firstWordS,
+          totalS: last!.totalS,
+          res: last!.res,
+          steps: last!.steps,
+        });
+      }
+    };
+    const sharing = wanted.filter((one) => one.knows === undefined);
+    await Promise.all(Array.from({ length: AT_ONCE }, () => askAll(sharing)));
+    await askAll(wanted.filter((one) => one.knows !== undefined));
     const calls = await h.idb.db
       .selectFrom('aiCalls')
       .select([
