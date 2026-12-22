@@ -87,6 +87,7 @@ interface Shop {
   readonly code: string;
   readonly id: (n: number) => string;
   readonly customer: string;
+  readonly category: string;
   readonly lcd: string;
   readonly batre: string;
   readonly kabel: string;
