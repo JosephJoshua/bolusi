@@ -1,6 +1,7 @@
 /** The app, and "Latihan" in its place while the person signed in is practising. */
 import { practiceNames, PRACTICE_STORE_NAME, usePractice } from '@bolusi/modules/repair/practice';
 import {
+  LESSON_READ,
   LessonCoach,
   LessonDone,
   LessonIntro,
@@ -17,6 +18,7 @@ import {
   useLessonPages,
 } from '@bolusi/modules/repair/screens';
 import { CoachProvider, CoachRegistry } from '@bolusi/ui';
+import { practiceControls } from '@bolusi/device/practice';
 import { systemClock } from '@bolusi/device/ports/clock';
 import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
@@ -150,6 +152,15 @@ function PracticeApp({
     () => practiceNames(practice.userId, me?.name ?? ''),
     [practice.userId, me?.name],
   );
+  const [{ staff, overview }] = useState(() =>
+    practiceControls({
+      hasPermission: start.hasPermission,
+      names,
+      storeName: PRACTICE_STORE_NAME,
+      now: (real.clock ?? systemClock.now)(),
+      hear,
+    }),
+  );
   const [deviceDrafts, setDeviceDrafts] = useState<Readonly<Record<string, unknown>>>({});
   const app = (
     <App
@@ -174,6 +185,8 @@ function PracticeApp({
       session={{ userId: practice.userId }}
       locked={false}
       repair={practice.runtime}
+      staff={staff}
+      overview={overview}
       deviceDrafts={deviceDrafts}
       onDeviceDraftChange={(moduleId, draft) =>
         setDeviceDrafts((drafts) => ({ ...drafts, [moduleId]: draft }))
@@ -199,7 +212,14 @@ function PracticeApp({
   return (
     <CoachProvider value={registry}>
       {app}
-      {ended ? null : <LessonCoach lesson={lesson} registry={registry} onSay={say} />}
+      {ended ? null : (
+        <LessonCoach
+          lesson={lesson}
+          registry={registry}
+          onSay={say}
+          onRead={(read) => hear(LESSON_READ, { say: read })}
+        />
+      )}
     </CoachProvider>
   );
 }

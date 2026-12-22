@@ -5,6 +5,7 @@ import {
   ArrowDownToLine,
   BadgeCheck,
   CalendarX2,
+  ChartColumn,
   Check,
   CircleCheck,
   ClipboardList,
@@ -16,11 +17,13 @@ import {
   ListChecks,
   PackageOpen,
   ReceiptText,
+  ShieldCheck,
   ShoppingBag,
   ShoppingCart,
   Tag,
   Truck,
   UserCheck,
+  UserPlus,
   Wallet,
   type LucideIcon,
 } from 'lucide-react';
@@ -58,6 +61,9 @@ const ICON: Readonly<Record<LessonId, LucideIcon>> = {
   leave: CalendarX2,
   kasbon: HandCoins,
   salary: Wallet,
+  hire: UserPlus,
+  limits: ShieldCheck,
+  figures: ChartColumn,
 };
 
 export function LessonList({

@@ -6,7 +6,7 @@ export { PracticeBar } from './PracticeBar.js';
 export { LessonCoach } from './LessonCoach.js';
 export type { LessonSaid } from '../lesson-walk.js';
 export { LessonDone, LessonIntro, LessonList, LessonMissed } from './Lessons.js';
-export type { Lesson } from '../lesson.js';
+export { LESSON_READ, type Lesson } from '../lesson.js';
 export { LessonSpeakerProvider, type LessonVoice } from '../lesson-speaker.js';
 export { useLessonOutcome, useLessonPages, type LessonPages } from '../lesson-pages.js';
 export { PracticeOffer, PracticeProgress } from './PracticeOffer.js';

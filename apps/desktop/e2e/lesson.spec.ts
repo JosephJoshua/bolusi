@@ -401,6 +401,45 @@ const LESSONS: readonly {
       ['Tekan Bayar.', 'pay.desk.payout.submit'],
     ],
   },
+  {
+    id: 'hire',
+    person: 'Andi Pratama',
+    steps: [
+      ['Tekan Tim.', 'nav.attendance'],
+      ['Tekan Karyawan.', 'nav.team'],
+      ['Tekan Tambah karyawan.', 'desktop.settings.staff.add'],
+      ['Tulis namanya: Yohana Tabuni', 'desktop.staff.add.name', 'Yohana Tabuni'],
+      ['Pilih Kasir.', 'desktop.staff.add.role.cashier'],
+      ['Semua benar. Tekan Tambah karyawan.', 'desktop.staff.add.save'],
+    ],
+  },
+  {
+    id: 'limits',
+    person: 'Andi Pratama',
+    steps: [
+      ['Tekan Tim.', 'nav.attendance'],
+      ['Tekan Karyawan.', 'nav.team'],
+      ['Tekan Batas wewenang.', 'desktop.settings.nav.limits'],
+      [
+        'Ganti batas diskon: Rp\u00a0100.000',
+        'desktop.settings.limits.manager.priceDrop',
+        '100000',
+      ],
+      ['Tekan Simpan.', 'desktop.settings.limits.save'],
+    ],
+  },
+  {
+    id: 'figures',
+    person: 'Andi Pratama',
+    steps: [
+      ['Tekan Ringkasan.', 'nav.beranda'],
+      ['Tekan Bulan ini.', 'desktop.beranda.period.month'],
+      ['Ini uang yang masuk dari pelanggan.', READ],
+      ['Tekan Laporan.', 'nav.reports'],
+      ['Tekan Untung rugi.', 'desktop.reports.tabs.profit'],
+      ['Ini untung toko setelah semua biaya.', READ],
+    ],
+  },
 ];
 
 async function openLessons(size: { width: number; height: number }, person?: string) {

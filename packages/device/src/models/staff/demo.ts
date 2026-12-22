@@ -1,10 +1,20 @@
-// The staff demos of the visual harnesses (PC demo, phone web gallery): "Catatan menunggu
+// The staff demos of the visual harnesses (PC demo, phone web gallery) and of Latihan: "Karyawan" and
+// "Jabatan" over a directory in memory; "Catatan menunggu
 // diterima", a former cashier's changes from a store device and a sale made on the counter before
-// the owner moved its cashier to the bench, held in memory until the owner answers; and "Toko & Gudang", the business's stores, added and renamed in memory. NODE-SAFE.
-import { StaffAdminError, type StoreName } from '@bolusi/core';
+// the owner moved its cashier to the bench, held in memory until the owner answers; and "Toko & Gudang", the business's stores, added and
+// renamed in memory. NODE-SAFE.
+import {
+  StaffAdminError,
+  type StaffDirectory,
+  type StoreName,
+  type UnsyncedDevice,
+} from '@bolusi/core';
+import { PRESET_ROLE_ABILITIES, permissionsFor } from '@bolusi/modules/roles';
 import type { HeldWorkDecided, HeldWorkGroup } from '@bolusi/schemas';
 
 import type { HeldWorkControls, StaffControls } from '../../bootstrap/staff.js';
+
+import { createDemoAuditLog } from './audit-demo.js';
 
 const MINUTE = 60 * 1000;
 
@@ -116,6 +126,157 @@ export function createDemoStores(
       await wait();
       if (!stores.some((store) => store.id === storeId)) throw new StaffAdminError('denied');
       stores = stores.map((store) => (store.id === storeId ? { ...store, name } : store));
+    },
+  };
+}
+
+const NO_LIMITS = { priceDrop: 0, refund: 0, credit: 0, stockLoss: 0, advance: 0 };
+
+const DEMO_ROLES: StaffDirectory['roles'] = [
+  ...(['cashier', 'technician', 'manager'] as const).map((key) => ({
+    id: `r-${key}`,
+    key,
+    custom: false,
+    permissionIds: permissionsFor(new Set(PRESET_ROLE_ABILITIES[key])),
+    ownerRole: false,
+    limits:
+      key === 'manager'
+        ? { priceDrop: 50_000, refund: 30_000, credit: 100_000, stockLoss: 0, advance: 1_000_000 }
+        : null,
+  })),
+  {
+    id: 'r-store_owner',
+    key: 'store_owner',
+    custom: false,
+    permissionIds: [],
+    ownerRole: true,
+    limits: null,
+  },
+];
+
+/** The staff controls of a main owner over a directory in memory, kept as long as they are held. */
+export function createDemoStaff({
+  people,
+  home,
+  now,
+  wait = () => Promise.resolve(),
+  unsynced = [],
+}: {
+  readonly people: readonly {
+    readonly userId: string;
+    readonly name: string;
+    /** The role catalog key they hold. */
+    readonly roleKey: string;
+  }[];
+  readonly home: StoreName;
+  readonly now: number;
+  /** How long the server takes. */
+  readonly wait?: (() => Promise<void>) | undefined;
+  /** Store devices that may still hold the work of whoever is deactivated. */
+  readonly unsynced?: readonly UnsyncedDevice[] | undefined;
+}): StaffControls {
+  let roles = DEMO_ROLES;
+  let members: StaffDirectory['members'] = people.map(({ userId, name, roleKey }) => ({
+    id: userId,
+    name,
+    active: true,
+    roleKeys: [roleKey],
+    roleIds: [`r-${roleKey}`],
+    owner: roleKey.endsWith('owner'),
+    hasPin: true,
+  }));
+  const webLogins = new Map<string, string>();
+  const keysOf = (roleIds: readonly string[]): string[] =>
+    roleIds.flatMap((id) => roles.find((role) => role.id === id)?.key ?? []);
+  const changeMember = (
+    userId: string,
+    change: Partial<StaffDirectory['members'][number]>,
+  ): void => {
+    members = members.map((member) => (member.id === userId ? { ...member, ...change } : member));
+  };
+  return {
+    tenantAdmin: true,
+    load: () => Promise.resolve({ roles, members }),
+    onCreate: async ({ name, roleIds }) => {
+      await wait();
+      const userId = `u-demo-${String(members.length)}`;
+      members = [
+        ...members,
+        {
+          id: userId,
+          name,
+          active: true,
+          roleKeys: keysOf(roleIds),
+          roleIds,
+          owner: false,
+          hasPin: false,
+        },
+      ];
+      return { userId };
+    },
+    onUpdate: async (userId, { name, roleIds }) => {
+      await wait();
+      changeMember(userId, {
+        ...(name === undefined ? {} : { name }),
+        ...(roleIds === undefined ? {} : { roleIds, roleKeys: keysOf(roleIds) }),
+      });
+    },
+    onSetActive: async (userId, active) => {
+      await wait();
+      changeMember(userId, { active });
+    },
+    unsyncedDevices: () => Promise.resolve(unsynced),
+    heldWork: createDemoHeldWork(now, wait),
+    auditLog: createDemoAuditLog(now, wait),
+    webLogin: {
+      read: async (userId) => {
+        await wait();
+        return webLogins.get(userId) ?? null;
+      },
+      set: async (userId, login) => {
+        await wait();
+        webLogins.set(userId, login);
+      },
+      clear: async (userId) => {
+        await wait();
+        webLogins.delete(userId);
+      },
+    },
+    ...createDemoStores(home, wait),
+    canSetLimits: true,
+    onSetLimits: async (roleId, limits) => {
+      await wait();
+      roles = roles.map((role) => (role.id === roleId ? { ...role, limits } : role));
+    },
+    onCreateRole: async (name, copyFromRoleId) => {
+      await wait();
+      const source = roles.find((role) => role.id === copyFromRoleId);
+      if (source === undefined) throw new StaffAdminError('denied');
+      const roleId = `r-made-${String(roles.length)}`;
+      const limits = source.limits === null ? null : NO_LIMITS;
+      roles = [...roles, { ...source, id: roleId, key: name, custom: true, limits }];
+      return { roleId };
+    },
+    onUpdateRole: async (roleId, { name, permissionIds, limited }) => {
+      await wait();
+      roles = roles.map((role) =>
+        role.id !== roleId
+          ? role
+          : {
+              ...role,
+              ...(name === undefined ? {} : { key: name }),
+              ...(permissionIds === undefined ? {} : { permissionIds }),
+              ...(limited === undefined
+                ? {}
+                : { limits: limited ? (role.limits ?? NO_LIMITS) : null }),
+            },
+      );
+      // A renamed role shows its new name on everyone holding it.
+      members = members.map((member) => ({ ...member, roleKeys: keysOf(member.roleIds) }));
+    },
+    onDeleteRole: async (roleId) => {
+      await wait();
+      roles = roles.filter((role) => role.id !== roleId);
     },
   };
 }

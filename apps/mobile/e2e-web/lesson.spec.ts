@@ -444,6 +444,40 @@ test('an owner learns Bayar gaji', async ({ page }) => {
   ]);
 });
 
+test('an owner learns Tambah karyawan', async ({ page }) => {
+  await follow(page, 'owner', 'hire', [
+    ['Tekan lingkaran di kanan atas.', 'ui.avatarButton'],
+    ['Tekan Tim.', 'account-menu-team'],
+    ['Tekan Karyawan.', 'team.sections.staff'],
+    ['Tekan Karyawan.', 'team.staff.people'],
+    ['Tekan Tambah karyawan.', 'staff-add'],
+    ['Tulis namanya: Yohana Tabuni', 'staff-add-form-name', 'Yohana Tabuni'],
+    ['Pilih Kasir.', 'staff-add-form-role-cashier'],
+    ['Semua benar. Tekan Tambah karyawan.', 'staff-add-form-save'],
+  ]);
+});
+
+test('an owner learns Batas wewenang', async ({ page }) => {
+  await follow(page, 'owner', 'limits', [
+    ['Tekan lingkaran di kanan atas.', 'ui.avatarButton'],
+    ['Tekan Tim.', 'account-menu-team'],
+    ['Tekan Karyawan.', 'team.sections.staff'],
+    ['Tekan Batas wewenang.', 'team.staff.limits'],
+    ['Ganti batas diskon: Rp\u00a0100.000', 'limits-priceDrop', '100000'],
+    ['Tekan Simpan.', 'limits-save'],
+  ]);
+});
+
+test('an owner learns Baca Beranda', async ({ page }) => {
+  await follow(page, 'owner', 'figures', [
+    ['Tekan Ringkasan.', 'beranda-sections.summary'],
+    ['Tekan Bulan ini.', 'beranda-period.month'],
+    ['Ini uang yang masuk dari pelanggan.', READ],
+    ['Tekan Untung rugi.', 'beranda-sections.profit'],
+    ['Ini untung toko setelah semua biaya.', READ],
+  ]);
+});
+
 test('a delivery saved without counting is not praised but done over', async ({ page }) => {
   await page.goto('/?screen=repair&state=owner');
   await page.getByRole('button', { name: 'Menu akun' }).filter({ visible: true }).click();

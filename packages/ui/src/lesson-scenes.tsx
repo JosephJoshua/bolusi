@@ -295,7 +295,9 @@ export type LessonSceneKind =
   | 'request'
   | 'clock'
   | 'pay'
-  | 'calendar';
+  | 'calendar'
+  | 'badge'
+  | 'chart';
 
 /** The picture a lesson opens on: the job going on at the counter, over and over. */
 export function LessonPicture({ scene }: { readonly scene: LessonSceneKind }): React.JSX.Element {
@@ -341,6 +343,8 @@ export function LessonPicture({ scene }: { readonly scene: LessonSceneKind }): R
       {scene === 'clock' ? <ClockingIn /> : null}
       {scene === 'pay' ? <Paying /> : null}
       {scene === 'calendar' ? <MarkingDay /> : null}
+      {scene === 'badge' ? <Welcoming /> : null}
+      {scene === 'chart' ? <Charting /> : null}
     </>
   );
 }
@@ -895,6 +899,85 @@ function Requesting(): React.JSX.Element {
         />
         <Rect x={256} y={134} width={42} height={32} rx={3} fill={art.shirt} />
         <Rect x={272} y={134} width={10} height={32} fill={art.sun} />
+      </Layer>
+    </>
+  );
+}
+
+/** A name badge for whoever starts tomorrow, their picture and name coming onto it. */
+function Welcoming(): React.JSX.Element {
+  const lift: Track = { at: [0, 0.4, 0.8, 1], to: [0, -6, 0, 0], ease: 'both' };
+  return (
+    <>
+      <Layer y={lift}>
+        <Path d="M154 206l16-20 16 20" stroke={art.shirt} strokeWidth={5} fill="none" />
+        <Rect x={112} y={206} width={116} height={78} rx={8} fill={color.surface} />
+        <Path d="M112 224v-10q0-8 8-8h100q8 0 8 8v10Z" fill={color.primary} />
+        <Rect x={124} y={233} width={36} height={42} rx={4} fill={art.sky} />
+        <G strokeLinecap="round" fill="none">
+          <Path d="M130 200l-20 28M210 200l20 28" stroke={art.uniformShade} strokeWidth={24} />
+          <Path d="M106 236l8 14M234 236l-8 14" stroke={art.skinDeep} strokeWidth={14} />
+        </G>
+      </Layer>
+      <Layer y={lift} opacity={from(0.2)}>
+        <Path d="M127 275q0-16 15-16t15 16Z" fill={art.shirt} />
+        <Circle cx={142} cy={249} r={9} fill={art.skin} />
+        <Path d="M132 249q0-11 10-11t10 11q-10-7-20 0Z" fill={art.hair} />
+      </Layer>
+      <Layer y={lift} opacity={from(0.38)}>
+        <Path d="M172 242h40M172 256h24" stroke={art.shelf} strokeWidth={6} strokeLinecap="round" />
+      </Layer>
+      <Layer y={lift} opacity={from(0.56)}>
+        <Tick x={212} y={270} r={11} />
+      </Layer>
+    </>
+  );
+}
+
+/** Five days of takings, as the bars stand. */
+const DAYS = [16, 24, 21, 34, 46] as const;
+
+/** A tablet whose bars come up one by one, and the arrow that follows them. */
+function Charting(): React.JSX.Element {
+  return (
+    <>
+      <Layer>
+        <Rect x={92} y={206} width={156} height={86} rx={9} fill={art.hair} />
+        <Rect x={98} y={212} width={144} height={74} rx={5} fill={color.surface} />
+        <Path d="M108 277h124" stroke={art.shelf} strokeWidth={4} strokeLinecap="round" />
+        <G strokeLinecap="round" fill="none">
+          <Path d="M130 200l-30 24M210 200l30 24" stroke={art.uniformShade} strokeWidth={24} />
+          <Path d="M94 232l2 18M246 232l-2 18" stroke={art.skinDeep} strokeWidth={14} />
+        </G>
+      </Layer>
+      {DAYS.map((height, index) => {
+        const start = 0.08 + index * 0.1;
+        return (
+          <Layer
+            key={height}
+            opacity={from(start)}
+            y={{ at: [0, start, start + 0.1, 1], to: [12, 12, 0, 0], ease: 'out' }}
+          >
+            <Rect
+              x={113 + index * 24}
+              y={275 - height}
+              width={17}
+              height={height}
+              rx={3}
+              fill={index === DAYS.length - 1 ? art.leaf : color.primary}
+            />
+          </Layer>
+        );
+      })}
+      <Layer opacity={from(0.64)}>
+        <Path
+          d="M112 246l28-10 22 6 24-16 20-6M194 215l14 3-5 13"
+          stroke={art.sun}
+          strokeWidth={5}
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          fill="none"
+        />
       </Layer>
     </>
   );

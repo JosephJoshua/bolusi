@@ -222,6 +222,10 @@ export const DEMO_REPAIR_ROLES = {
       ...Object.values(SALES_PERMISSION),
       // Riwayat perubahan, where the demo has the owner's staff controls to read it with.
       AUTH_PERMISSION.auditView,
+      AUTH_PERMISSION.userCreate,
+      AUTH_PERMISSION.roleManage,
+      AUTH_PERMISSION.limitManage,
+      PLATFORM_PERMISSION.viewOverview,
     ],
   },
   counter: {
@@ -329,6 +333,9 @@ export const DEMO_REPAIR_ROLES = {
       ),
       // BPJS for the business is the business owner's alone.
       ...Object.values(PAY_PERMISSION).filter((id) => id !== PAY_PERMISSION.managePayroll),
+      AUTH_PERMISSION.userCreate,
+      AUTH_PERMISSION.limitManage,
+      PLATFORM_PERMISSION.viewOverview,
       // Price categories are the business owner's alone.
       ...Object.values(SALES_PERMISSION).filter((id) => id !== SALES_PERMISSION.manageCategories),
     ],

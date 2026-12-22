@@ -383,4 +383,55 @@ export const DESK_SCREENS: Readonly<Record<LessonId, readonly LessonScreen[]>> =
       ],
     },
   ],
+  hire: [
+    press('nav.attendance', 'repair.lesson.leave.team'),
+    press('nav.team', 'repair.lesson.hire.staff'),
+    press('desktop.settings.staff.add', 'repair.lesson.hire.open'),
+    {
+      on: 'desktop.staff.add.save',
+      steps: [
+        { target: 'desktop.staff.add.name', say: 'repair.lesson.hire.name' },
+        { target: 'desktop.staff.add.role.cashier', say: 'repair.lesson.hire.role' },
+        { target: 'desktop.staff.add.save', say: 'repair.lesson.hire.save' },
+      ],
+    },
+  ],
+  limits: [
+    press('nav.attendance', 'repair.lesson.leave.team'),
+    press('nav.team', 'repair.lesson.hire.staff'),
+    press('desktop.settings.nav.limits', 'repair.lesson.limits.open'),
+    {
+      on: 'desktop.settings.limits.manager.priceDrop',
+      steps: [
+        {
+          target: 'desktop.settings.limits.manager.priceDrop',
+          is: '100.000',
+          say: 'repair.lesson.limits.amount',
+        },
+        { target: 'desktop.settings.limits.save', say: 'repair.lesson.limits.save' },
+      ],
+    },
+  ],
+  figures: [
+    press('nav.beranda', 'repair.lesson.figures.open'),
+    {
+      on: 'desktop.beranda.card.payments.total',
+      steps: [
+        { target: 'desktop.beranda.period.month', say: 'repair.lesson.figures.month' },
+        {
+          target: 'desktop.beranda.card.payments.total',
+          look: true,
+          say: 'repair.lesson.figures.payments',
+        },
+        { target: 'nav.reports', say: 'repair.lesson.figures.reports' },
+      ],
+    },
+    press('desktop.reports.tabs.profit', 'repair.lesson.figures.report'),
+    {
+      on: 'desktop.reports.headline',
+      steps: [
+        { target: 'desktop.reports.headline', look: true, say: 'repair.lesson.figures.profit' },
+      ],
+    },
+  ],
 };

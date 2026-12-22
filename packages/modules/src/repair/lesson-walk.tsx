@@ -91,6 +91,7 @@ export function useLessonWalk(
   screens: readonly LessonScreen[],
   controls: () => readonly WalkControl[],
   onSay: (said: LessonSaid) => void,
+  onRead?: (say: RepairKey) => void,
 ): LessonPointing | null {
   const [pointing, setPointing] = useState<LessonPointing | null>(null);
   useEffect(() => {
@@ -130,7 +131,13 @@ export function useLessonWalk(
       if (looks < REVEALS) control.reveal();
       onSay({
         say: step.say,
-        onRead: step.look === true ? () => void seen.add(step) : undefined,
+        onRead:
+          step.look === true
+            ? () => {
+                seen.add(step);
+                onRead?.(step.say);
+              }
+            : undefined,
       });
       const beside = drawn.flatMap((other) =>
         other === control || other === pressed || inside(other.at!, at) || inside(at, other.at!)

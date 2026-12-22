@@ -51,6 +51,7 @@ import {
   AppShell,
   Banner,
   Button,
+  CoachedView,
   EmptyState,
   Icon,
   ListRow,
@@ -283,13 +284,13 @@ export function ReportsScreen({
         )}
         {shown?.month == null ? null : <MonthBar month={shown.month} form={monthForm} />}
         {shown?.headline == null ? null : (
-          <View testID="reports-headline">
+          <CoachedView testID="reports-headline">
             <Text style={styles.compared}>{shown.headline.label}</Text>
             <Text style={styles.headline}>{shown.headline.cell.text}</Text>
             {shown.headline.cell.change === null ? null : (
               <Text style={styles.compared}>{shown.headline.cell.change}</Text>
             )}
-          </View>
+          </CoachedView>
         )}
         {shown?.tax == null ? null : <TaxCard tax={shown.tax} form={taxForm} />}
         {shown === null ? (

@@ -1,11 +1,13 @@
 /** The lessons of Latihan on the phone, as steps over the controls of the real screens. */
+import { AUTH_PERMISSION, PLATFORM_PERMISSION } from '@bolusi/core';
+
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { CASH_ACCOUNT, MONEY_PERMISSION } from '../money/constants.js';
 import { PAY_PERMISSION } from '../pay/constants.js';
 import { PURCHASING_PERMISSION } from '../purchasing/constants.js';
 import { opensAttention } from './flows.js';
 import type { RepairKey } from './i18n.js';
-import type { Lesson, LessonScreen, LessonStep } from './lesson.js';
+import { LESSON_READ, type Lesson, type LessonScreen, type LessonStep } from './lesson.js';
 import type { PracticeStart, StartTask } from './start.js';
 
 const INTAKE = 'repair.intake';
@@ -814,6 +816,11 @@ const OPEN_TEAM: readonly LessonScreen[] = [
   press('account-menu-team', 'repair.lesson.leave.team'),
 ];
 
+/** Tim's Karyawan section, with the colleagues' pages. */
+const OPEN_STAFF: readonly LessonScreen[] = [
+  press('team.sections.staff', 'repair.lesson.hire.staff'),
+];
+
 const clock: Lesson = {
   id: 'clock',
   done: { command: 'clock', when: ({ kind }) => kind === 'in' },
@@ -944,6 +951,100 @@ const salary: Lesson = {
   ],
 };
 
+const hire: Lesson = {
+  id: 'hire',
+  done: {
+    command: 'addStaff',
+    when: ({ roleIds }) => Array.isArray(roleIds) && roleIds.join() === 'r-cashier',
+  },
+  scene: 'badge',
+  as: 'owner',
+  title: 'repair.lesson.hire.title',
+  hint: 'repair.lesson.hire.hint',
+  asks: 'repair.lesson.hire.asks',
+  intro: 'repair.lesson.hire.intro',
+  able: 'repair.lesson.hire.able',
+  result: [({ name }) => String(name), 'repair.lesson.hire.resultRole'],
+  missed: 'repair.lesson.hire.missed',
+  screens: [
+    ...OPEN_TEAM,
+    ...OPEN_STAFF,
+    press('team.staff.people', 'repair.lesson.hire.staff'),
+    press('staff-add', 'repair.lesson.hire.open'),
+    {
+      on: 'staff-add-form-save',
+      steps: [
+        { target: 'staff-add-form-name', say: 'repair.lesson.hire.name' },
+        { target: 'staff-add-form-role-cashier', say: 'repair.lesson.hire.role' },
+        { target: 'staff-add-form-save', say: 'repair.lesson.hire.save' },
+      ],
+    },
+  ],
+};
+
+const limits: Lesson = {
+  id: 'limits',
+  done: {
+    command: 'setLimits',
+    when: ({ priceDrop }) => priceDrop === 100_000,
+    retry: () => true,
+  },
+  scene: 'approve',
+  as: 'owner',
+  title: 'repair.lesson.limits.title',
+  hint: 'repair.lesson.limits.hint',
+  asks: 'repair.lesson.limits.asks',
+  intro: 'repair.lesson.limits.intro',
+  able: 'repair.lesson.limits.able',
+  result: ['repair.lesson.limits.resultWho', 'repair.lesson.limits.resultWhat'],
+  missed: 'repair.lesson.limits.missed',
+  screens: [
+    ...OPEN_TEAM,
+    ...OPEN_STAFF,
+    press('team.staff.limits', 'repair.lesson.limits.open'),
+    {
+      on: 'limits-save',
+      steps: [
+        { target: 'limits-priceDrop', is: '100.000', say: 'repair.lesson.limits.amount' },
+        { target: 'limits-save', say: 'repair.lesson.limits.save' },
+      ],
+    },
+  ],
+};
+
+const figures: Lesson = {
+  id: 'figures',
+  done: {
+    command: LESSON_READ,
+    when: ({ say }) => say === 'repair.lesson.figures.profit',
+    retry: () => true,
+  },
+  scene: 'chart',
+  as: 'owner',
+  title: 'repair.lesson.figures.title',
+  hint: 'repair.lesson.figures.hint',
+  asks: 'repair.lesson.figures.asks',
+  intro: 'repair.lesson.figures.intro',
+  able: 'repair.lesson.figures.able',
+  result: ['repair.lesson.figures.resultIn', 'repair.lesson.figures.resultProfit'],
+  missed: 'repair.lesson.figures.missed',
+  screens: [
+    press('beranda-sections.summary', 'repair.lesson.figures.open'),
+    {
+      on: 'assistant-total-payments',
+      steps: [
+        { target: 'beranda-period.month', say: 'repair.lesson.figures.month' },
+        { target: 'assistant-total-payments', look: true, say: 'repair.lesson.figures.payments' },
+        { target: 'beranda-sections.profit', say: 'repair.lesson.figures.report' },
+      ],
+    },
+    {
+      on: 'reports-headline',
+      steps: [{ target: 'reports-headline', look: true, say: 'repair.lesson.figures.profit' }],
+    },
+  ],
+};
+
 const LESSONS: Readonly<Record<StartTask, readonly Lesson[]>> = {
   work: [take, part, wait, price, finish],
   receive: [receive],
@@ -978,6 +1079,12 @@ const MORE: readonly { readonly lesson: Lesson; readonly may: (may: May) => bool
   { lesson: leave, may: (may) => may(PAY_PERMISSION.attendance) },
   { lesson: kasbon, may: (may) => may(PAY_PERMISSION.advances) },
   { lesson: salary, may: (may) => may(PAY_PERMISSION.read) && may(PAY_PERMISSION.pay) },
+  { lesson: figures, may: (may) => may(PLATFORM_PERMISSION.viewOverview) },
+  { lesson: hire, may: (may) => may(AUTH_PERMISSION.userCreate) },
+  {
+    lesson: limits,
+    may: (may) => may(AUTH_PERMISSION.userCreate) && may(AUTH_PERMISSION.limitManage),
+  },
 ];
 
 /**

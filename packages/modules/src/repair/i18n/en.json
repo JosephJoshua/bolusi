@@ -2498,6 +2498,49 @@
       "resultSum": "Salary of Rp 6.500.000",
       "resultHow": "Paid by Transfer BRI",
       "missed": "Maria’s salary is paid by Transfer BRI. Try once more."
+    },
+    "hire": {
+      "title": "Add staff",
+      "hint": "Someone new starts work",
+      "asks": "Yohana starts tomorrow as a cashier.",
+      "intro": "Write their name and pick their role.",
+      "able": "You can add staff now.",
+      "staff": "Press Staff.",
+      "open": "Press Add staff.",
+      "name": "Write their name: Yohana Tabuni",
+      "role": "Pick Cashier.",
+      "save": "All correct. Press Add staff.",
+      "resultRole": "Cashier",
+      "missed": "Yohana works only as a cashier. Try once more."
+    },
+    "limits": {
+      "title": "Limits",
+      "hint": "A manager’s largest discount",
+      "asks": "Customers often ask for Rp 100.000 off. I have to wait for you.",
+      "intro": "Raise the manager’s discount limit, so they can decide themselves.",
+      "able": "You can set limits now.",
+      "open": "Press Limits.",
+      "amount": "Change the discount limit: Rp 100.000",
+      "save": "Press Save.",
+      "resultWho": "Manager",
+      "resultWhat": "Discounts up to Rp 100.000",
+      "missed": "The discount limit is Rp 100.000. Try once more."
+    },
+    "figures": {
+      "title": "Read Home",
+      "hint": "Money in and the store’s profit",
+      "asks": "Did the store make a profit this month?",
+      "intro": "See the money that came in, then the profit in the reports.",
+      "able": "You can read Home now.",
+      "open": "Press Summary.",
+      "month": "Press This month.",
+      "payments": "This is the money customers paid.",
+      "reports": "Press Reports.",
+      "report": "Press Profit.",
+      "profit": "This is the store’s profit after all costs.",
+      "resultIn": "Money in has been read",
+      "resultProfit": "The store’s profit has been read",
+      "missed": "Try once more."
     }
   }
 }

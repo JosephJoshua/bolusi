@@ -22,7 +22,7 @@
  */
 import { Text } from '../text.js';
 import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 
 import { ChipRow, useRevealInRow } from './ChipRow.js';
 import { CountBadge } from './CountBadge.js';
@@ -196,9 +196,12 @@ function Option({
   selected,
   ...props
 }: React.ComponentProps<typeof Pressable> & { readonly selected: boolean }): React.JSX.Element {
-  const coached = useCoachTarget(props.testID, { filled: selected });
   const reveal = useRevealInRow();
   const box = useRef<{ x: number; width: number } | null>(null);
+  const revealAcross = useCallback(() => {
+    if (reveal !== null && box.current !== null) reveal(box.current.x, box.current.width, true);
+  }, [reveal]);
+  const coached = useCoachTarget(props.testID, { filled: selected, revealAcross });
   useEffect(() => {
     if (selected && reveal !== null && box.current !== null)
       reveal(box.current.x, box.current.width, true);

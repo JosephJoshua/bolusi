@@ -2498,6 +2498,49 @@
       "resultSum": "Gaji Rp 6.500.000",
       "resultHow": "Dibayar lewat Transfer BRI",
       "missed": "Gaji Maria dibayar lewat Transfer BRI. Coba sekali lagi."
+    },
+    "hire": {
+      "title": "Tambah karyawan",
+      "hint": "Orang baru mulai bekerja",
+      "asks": "Yohana mulai bekerja besok sebagai Kasir.",
+      "intro": "Tulis namanya dan pilih jabatannya.",
+      "able": "Anda sudah dapat menambah karyawan.",
+      "staff": "Tekan Karyawan.",
+      "open": "Tekan Tambah karyawan.",
+      "name": "Tulis namanya: Yohana Tabuni",
+      "role": "Pilih Kasir.",
+      "save": "Semua benar. Tekan Tambah karyawan.",
+      "resultRole": "Kasir",
+      "missed": "Yohana hanya bekerja sebagai Kasir. Coba sekali lagi."
+    },
+    "limits": {
+      "title": "Batas wewenang",
+      "hint": "Diskon terbesar dari Manajer",
+      "asks": "Pelanggan sering meminta diskon Rp 100.000. Saya harus menunggu Anda.",
+      "intro": "Naikkan batas diskon Manajer, supaya ia dapat memutuskan sendiri.",
+      "able": "Anda sudah dapat mengatur batas wewenang.",
+      "open": "Tekan Batas wewenang.",
+      "amount": "Ganti batas diskon: Rp 100.000",
+      "save": "Tekan Simpan.",
+      "resultWho": "Manajer",
+      "resultWhat": "Diskon sampai Rp 100.000",
+      "missed": "Batas diskonnya Rp 100.000. Coba sekali lagi."
+    },
+    "figures": {
+      "title": "Baca Beranda",
+      "hint": "Uang masuk dan untung toko",
+      "asks": "Bulan ini toko untung atau rugi?",
+      "intro": "Lihat uang yang masuk, lalu untungnya di laporan.",
+      "able": "Anda sudah dapat membaca Beranda.",
+      "open": "Tekan Ringkasan.",
+      "month": "Tekan Bulan ini.",
+      "payments": "Ini uang yang masuk dari pelanggan.",
+      "reports": "Tekan Laporan.",
+      "report": "Tekan Untung rugi.",
+      "profit": "Ini untung toko setelah semua biaya.",
+      "resultIn": "Uang masuk sudah dibaca",
+      "resultProfit": "Untung toko sudah dibaca",
+      "missed": "Coba sekali lagi."
     }
   }
 }
