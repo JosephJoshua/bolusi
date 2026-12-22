@@ -1276,6 +1276,7 @@
         "returns": "Barang retur di supplier",
         "transit": "Persediaan dalam perjalanan",
         "supplierCredit": "DP pembelian (supplier)",
+        "awaited": "Barang ditagih, belum diterima",
         "gudangOwed": "Piutang ke toko",
         "suppliers": "Utang usaha (supplier)",
         "unbilled": "Utang barang belum ditagih",
@@ -1313,6 +1314,7 @@
         "returns": "Barang diretur, belum selesai",
         "transit": "Kiriman belum sampai",
         "suppliers": "DP ke supplier",
+        "awaited": "Barang ditagih, belum diterima",
         "gudang": "Piutang dari toko",
         "equipment": "Peralatan (setelah penyusutan)"
       },

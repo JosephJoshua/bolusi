@@ -181,6 +181,8 @@ export const REPORT_TERMS = [
   'asset.returns',
   /** Paid to suppliers ahead of their bills, and their credit notes not used yet. */
   'asset.suppliers',
+  /** On a supplier's nota already, not counted in yet. */
+  'asset.awaited',
   'asset.equipment',
   /** Parts sent to another store that are not counted in there yet: the sender's, at its cost. */
   'asset.transit',
@@ -225,6 +227,7 @@ export const REPORT_TERMS = [
   'acct.returns',
   'acct.transit',
   'acct.supplierCredit',
+  'acct.awaited',
   'acct.equipment',
   'acct.gudangOwed',
   'acct.suppliers',

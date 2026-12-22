@@ -404,6 +404,8 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
     qty: number;
     unit: number;
   }[] = [];
+  /** Parts on a nota that came before them, still to be counted in. */
+  const awaited: { orderId: string; itemId: string; left: number }[] = [];
   /** Damaged pieces set aside, per part, and parts out with the supplier on a return. */
   const rusak = new Map<string, number>();
   const returns: { id: string; itemId: string; open: number; shipping: string | null }[] = [];
@@ -693,7 +695,17 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
 
   /** The nota comes: the owner records the bill of a delivery counted in before. */
   async function recordBill(index: number): Promise<void> {
-    const delivery = unbilled[index]!;
+    await billOrder(unbilled[index]!);
+    unbilled.splice(index, 1);
+  }
+
+  /** The owner records the nota of one order's part, whether or not it has come. */
+  async function billOrder(delivery: {
+    readonly orderId: string;
+    readonly itemId: string;
+    readonly qty: number;
+    readonly unit: number;
+  }): Promise<void> {
     const value = delivery.qty * delivery.unit;
     const charges = rnd.chance(0.3) ? rnd.pick([5_000, 12_500, 15_000]) : 0;
     const discount = rnd.chance(0.4) ? rnd.int(1, Math.max(1, Math.floor(value / 10))) : 0;
@@ -711,7 +723,6 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
     })) as { billId: string };
     const total = delivery.qty * delivery.unit + charges - discount;
     bills.push({ id: billId, owed: total });
-    unbilled.splice(index, 1);
     note(`  bill ${String(total)} (ongkir ${String(charges)}, discount ${String(discount)})`);
   }
 
@@ -1317,6 +1328,66 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
         unbilled.push({ orderId, receiptId, itemId: item.id, qty, unit });
         if (rnd.chance(0.7)) await recordBill(unbilled.length - 1);
         note(`  ${item.name} +${qty} at ${unit}${priced ? '' : ' (no price yet)'}`);
+        return true;
+      },
+    },
+    {
+      // Paid ahead or sent ahead: the nota is recorded first, and the parts come later or never.
+      name: 'a nota before its parts',
+      weight: 2,
+      async run() {
+        const item = rnd.pick(ownItems);
+        const qty = rnd.int(2, 6);
+        await asOwner();
+        const { orderId } = (await ownerAt('purchasing')('draftOrder', {
+          supplierId,
+          note: null,
+          lines: [{ itemId: item.id, qty }],
+          place: true,
+        })) as { orderId: string };
+        await settle(counter);
+        const unit = item.cost + rnd.int(-2, 3) * 1_000;
+        await billOrder({ orderId, itemId: item.id, qty, unit });
+        awaited.push({ orderId, itemId: item.id, left: qty });
+        note(`  ${item.name} ${String(qty)} billed, none here yet`);
+        return true;
+      },
+    },
+    {
+      name: 'parts of a nota come',
+      weight: 3,
+      async run() {
+        const open = awaited.filter((one) => one.left > 0);
+        if (open.length === 0) return false;
+        const one = rnd.pick(open);
+        const qty = rnd.int(1, one.left);
+        // The Kasir's device holds no bills: the server prices what they count in.
+        const byOwner = rnd.chance(0.5);
+        await (byOwner ? asOwner() : asCashier());
+        await act(counter, 'purchasing')('receiveOrder', {
+          orderId: one.orderId,
+          lines: [{ itemId: one.itemId, qty, unitCost: null }],
+          note: null,
+        });
+        one.left -= qty;
+        stock.set(one.itemId, stock.get(one.itemId)! + qty);
+        note(`  +${String(qty)}, ${String(one.left)} still to come`);
+        return true;
+      },
+    },
+    {
+      name: 'a supplier gives money back',
+      weight: 2,
+      async run() {
+        await asOwner();
+        const book = (await read(counter, 'purchasing', 'supplierCredit', { supplierId }))[0]!;
+        const left = Number(book['credit']);
+        if (left <= 0) return false;
+        const amount = rnd.chance(0.5) ? left : rnd.int(1, left);
+        const account = rnd.chance(0.5) ? 'cash' : bank;
+        await ownerAt('purchasing')('receiveSupplierRefund', { supplierId, amount, account });
+        credit(account, amount);
+        note(`  ${String(amount)} back to ${account === 'cash' ? 'cash' : 'bank'}`);
         return true;
       },
     },

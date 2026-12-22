@@ -1276,6 +1276,7 @@
         "returns": "Parts out on supplier returns",
         "transit": "Inventory in transit",
         "supplierCredit": "Supplier advances",
+        "awaited": "Billed not received",
         "gudangOwed": "Owed by stores",
         "suppliers": "Accounts payable",
         "unbilled": "Received not billed",
@@ -1313,6 +1314,7 @@
         "returns": "Parts out on supplier returns",
         "transit": "Kiriman not arrived yet",
         "suppliers": "Paid ahead to suppliers",
+        "awaited": "Parts billed, not received",
         "gudang": "Owed by stores",
         "equipment": "Equipment (after depreciation)"
       },

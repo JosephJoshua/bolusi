@@ -2333,7 +2333,7 @@ test('parts used below zero cost what the next delivery cost, in Laba rugi and i
   expect(equity!.total).toMatchObject({ values: [-206_000], before: [1_000_000] });
 });
 
-test('Neraca owes parts counted in before their bill at what they added, then the bill', async () => {
+test('Neraca owes parts counted in before their bill at what they added, then the bill, and holds what it still awaits', async () => {
   h.clock.set(Date.UTC(2026, 11, 5));
   const { p, storeA, report } = await setup();
   const itemId = await stockedPart(p.tenantId, storeA, p.ownerUserId, 'LCD Oppo A3s');
@@ -2467,6 +2467,17 @@ test('Neraca owes parts counted in before their bill at what they added, then th
   expect(await standing()).toStrictEqual({
     stock: 1_450_000,
     debts: [['debt.suppliers', 450_000]],
+    equity: 1_000_000,
+  });
+  // The nota was for eight: three are owed for and still to come, which costs the owner nothing.
+  await h.idb.db
+    .updateTable('purchasingBillLines')
+    .set({ qty: 8 })
+    .where('billId', '=', billId)
+    .execute();
+  expect(await standing()).toStrictEqual({
+    stock: 1_450_000,
+    debts: [['debt.suppliers', 720_000]],
     equity: 1_000_000,
   });
 });
