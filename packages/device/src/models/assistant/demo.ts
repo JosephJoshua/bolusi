@@ -874,17 +874,27 @@ export function createDemoAssistantControls({
       await new Promise((resolve) => setTimeout(resolve, 900));
       return { kind: 'written', text: 'Berapa servisan masuk minggu ini?' };
     },
-    conversations: async () => {
+    conversations: async (search) => {
       await new Promise((resolve) => setTimeout(resolve, 300));
+      const says = (text: string) => text.toLowerCase().includes(search.toLowerCase());
       return {
+        more: false,
         kind: 'listed',
         items: assistantConversations(
           {
-            conversations: conversations.map((one) => ({
-              id: one.id,
-              title: one.turns[0]?.question ?? '',
-              updatedAt: one.updatedAt,
-            })),
+            more: false,
+            conversations: conversations.flatMap((one) => {
+              const hit = one.turns.findIndex(({ question }) => says(question));
+              if (hit === -1) return [];
+              return [
+                {
+                  id: one.id,
+                  title: one.turns[0]?.question ?? '',
+                  updatedAt: one.updatedAt,
+                  found: hit === 0 ? null : (one.turns[hit]?.question ?? null),
+                },
+              ];
+            }),
           },
           Date.now(),
         ),

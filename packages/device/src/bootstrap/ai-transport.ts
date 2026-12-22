@@ -27,6 +27,7 @@ import {
   StockElsewhereRes,
   type OverviewReq,
   ConversationRes,
+  type ConversationsReq,
   ConversationsRes,
   MemoriesRes,
   PERSON_SESSION_HEADER,
@@ -688,6 +689,7 @@ export function createFetchCharts(config: AiTransportConfig): ChartsPort {
 export interface ConversationsPort {
   list(input: {
     readonly actingUserId: string;
+    readonly asked: ConversationsReq;
   }): Promise<
     { readonly kind: 'listed'; readonly res: ConversationsRes } | { readonly kind: ChartsFailure }
   >;
@@ -748,8 +750,16 @@ export function createFetchConversations(config: AiTransportConfig): Conversatio
   const call = (actingUserId: string, init: RequestInit, path: string) =>
     personCall(config, actingUserId, `/conversations${path}`, init);
   return {
-    list: async ({ actingUserId }) => {
-      const response = await call(actingUserId, { method: 'GET' }, '');
+    list: async ({ actingUserId, asked }) => {
+      const query = new URLSearchParams();
+      for (const [key, value] of Object.entries(asked)) {
+        if (value !== undefined) query.set(key, String(value));
+      }
+      const response = await call(
+        actingUserId,
+        { method: 'GET' },
+        query.size === 0 ? '' : `?${query.toString()}`,
+      );
       if (typeof response === 'string') return { kind: response };
       if (!response.ok) return { kind: 'unavailable' };
       const parsed = ConversationsRes.safeParse(await response.json().catch(() => null));

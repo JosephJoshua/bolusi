@@ -403,9 +403,15 @@ test('a follow-up reads its conversation, which only its person can open, rate o
   const remove = (userId: string) =>
     conversations(h, device.token, userId, `/${conversationId}`, 'DELETE');
   expect((await remove(owner)).status).toBe(404);
-  expect((await conversations(h, device.token, owner)).body).toStrictEqual({ conversations: [] });
+  expect((await conversations(h, device.token, owner)).body).toStrictEqual({
+    conversations: [],
+    more: false,
+  });
   expect((await remove(manager)).status).toBe(204);
-  expect((await conversations(h, device.token, manager)).body).toStrictEqual({ conversations: [] });
+  expect((await conversations(h, device.token, manager)).body).toStrictEqual({
+    conversations: [],
+    more: false,
+  });
 });
 
 test('an answer from what the person may no longer read is not shown again, nor sent to the model', async () => {
@@ -864,4 +870,68 @@ test('work the person may not do is not filled in for them', async () => {
   expect(toolResults(model.calls[1]!)).toStrictEqual(
     Array.from({ length: 5 }, () => ({ error: expect.stringContaining('not allowed') })),
   );
+});
+
+test('conversations are kept for good, listed a page at a time and found by any question in them', async () => {
+  const { tenantId, owner, device, manager } = await askShop(h);
+  const keep = async (userId: string, title: string, at: number, questions = [title]) => {
+    const id = uuidv7(at);
+    await h.idb.db
+      .insertInto('aiConversations')
+      .values({ tenantId, id, userId, title, createdAt: String(at), updatedAt: String(at) })
+      .execute();
+    for (const [index, question] of questions.entries()) {
+      await h.idb.db
+        .insertInto('aiTurns')
+        .values({
+          tenantId,
+          id: uuidv7(at + index),
+          conversationId: id,
+          question,
+          answer: 'Baterai Vivo.',
+          sources: '[]',
+          followUps: '[]',
+          today: '2024-11-30',
+          createdAt: String(at + index),
+        })
+        .execute();
+    }
+    return id;
+  };
+  // Two years back, all in the same moment: the pages neither repeat nor skip one.
+  const old = NOV30 - 730 * DAY;
+  const lcd = await keep(manager, 'Stok sparepart', old - DAY, [
+    'Stok sparepart',
+    'LCD 100% habis?',
+  ]);
+  for (let index = 0; index < 55; index += 1) await keep(manager, `Servisan ${index}`, old);
+  await keep(owner, 'LCD milik pemilik', old);
+
+  // A question asked now lets go of none of them.
+  model.script.push([received('total')]);
+  await askIn(h, device.token, manager, 'Berapa servisan masuk hari ini?');
+
+  type Listed = {
+    conversations: { id: string; title: string; updatedAt: number; found: string | null }[];
+    more: boolean;
+  };
+  const list = async (query: string) =>
+    (await conversations(h, device.token, manager, query)).body as Listed;
+  const first = await list('');
+  expect([first.conversations.length, first.more]).toStrictEqual([50, true]);
+  const last = first.conversations.at(-1)!;
+  const second = await list(`?before=${last.updatedAt}&beforeId=${last.id}`);
+  expect([second.conversations.length, second.more]).toStrictEqual([7, false]);
+  expect(second.conversations.at(-1)!.id).toBe(lcd);
+  const all = [...first.conversations, ...second.conversations].map((one) => one.id);
+  expect(new Set(all).size).toBe(57);
+
+  // Found by a later question, which is said; never another person's, and never by an answer.
+  expect((await list('?search=100%25%20lcd')).conversations).toMatchObject([
+    { id: lcd, title: 'Stok sparepart', found: 'LCD 100% habis?' },
+  ]);
+  expect((await list('?search=stok')).conversations).toMatchObject([{ id: lcd, found: null }]);
+  expect((await list('?search=vivo')).conversations).toStrictEqual([]);
+  expect((await list('?search=100_')).conversations).toStrictEqual([]);
+  expect((await conversations(h, device.token, manager, '?before=1')).status).toBe(422);
 });

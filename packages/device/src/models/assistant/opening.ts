@@ -13,6 +13,8 @@ import { checkValue, shown, usualText } from './summary.js';
 
 export interface OpeningPoint {
   readonly key: string;
+  /** The part of the business it is about, for its icon. */
+  readonly topic: OpeningTopic;
   /** "9 servisan terlambat". */
   readonly text: string;
   /** The stores it is in, "Sorong Kota 5 · Sentani 4", or one store's usual day; null for neither. */
@@ -47,6 +49,19 @@ const FIGURES = [
 ] as const satisfies readonly AiSummaryMeasure[];
 
 type Asked = (typeof CHECKS)[keyof typeof CHECKS][number] | (typeof FIGURES)[number];
+
+export type OpeningTopic = Asked extends `${infer Topic}.${string}` ? Topic : never;
+
+const TOPICS = {
+  'repair.late': 'repair',
+  'repair.cancelled': 'repair',
+  'repair.received': 'repair',
+  'purchasing.overdue': 'purchasing',
+  'inventory.low': 'inventory',
+  'money.refunds': 'money',
+  'money.costs': 'money',
+  'money.payments': 'money',
+} as const satisfies Record<Asked, OpeningTopic>;
 
 interface InStore {
   readonly name: string;
@@ -85,6 +100,7 @@ function point(
   return [
     {
       key: measure,
+      topic: TOPICS[measure],
       text: t(`auth.assistant.summary.look.${measure}`, {
         value: say(stores.reduce((sum, { value }) => sum + value, 0)),
       }),
