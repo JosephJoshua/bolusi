@@ -1332,7 +1332,7 @@
     },
     "accountClosed": {
       "title": "Money through an inactive account",
-      "note": "This account was already turned off. Check the money really went through it."
+      "note": "Check the money really went through it."
     },
     "notaMismatch": {
       "title": "Costs their nota does not match",

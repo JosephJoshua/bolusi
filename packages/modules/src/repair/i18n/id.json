@@ -1332,7 +1332,7 @@
     },
     "accountClosed": {
       "title": "Uang lewat akun nonaktif",
-      "note": "Akun ini sudah dinonaktifkan. Pastikan uangnya benar lewat akun ini."
+      "note": "Pastikan uangnya benar lewat akun ini."
     },
     "notaMismatch": {
       "title": "Biaya tidak sesuai nota",
