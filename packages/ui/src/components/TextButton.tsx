@@ -46,7 +46,7 @@ const styles = StyleSheet.create({
   start: { marginLeft: -space.sm },
   end: { marginRight: -space.sm },
   // Wraps rather than cut when the room beside it runs out (a large font): labels never truncate.
-  label: { ...type.bodySm, fontWeight: '600', flexShrink: 1 },
+  label: { ...type.bodySm, fontWeight: '600', flexShrink: 1, textAlign: 'center' },
 });
 
 const TONE = { primary: color.primary, danger: color.danger } as const;

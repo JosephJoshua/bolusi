@@ -31,6 +31,7 @@ import type { ReactNode } from 'react';
 
 import { tn } from '../i18n.js';
 import type { Lesson, LessonId, Saved } from '../lesson.js';
+import { sentenceLines } from '../lesson-lines.js';
 import { resultOf } from '../lesson-pages.js';
 import { useSpoken } from '../lesson-speaker.js';
 import { ableLine, chooseLines, missedLine } from '../lesson-voice.js';
@@ -156,13 +157,15 @@ export function LessonIntro({
         </div>
         <div className="flex min-w-0 flex-1 flex-col items-start gap-6">
           <h1 className="text-display font-bold text-text">{tn(lesson.title)}</h1>
-          <p className="relative animate-pop-in rounded-md bg-info-bg p-4 text-title font-semibold text-text">
+          <p className="relative animate-pop-in whitespace-pre-line rounded-md bg-info-bg p-4 text-title font-semibold text-text">
             <span aria-hidden className="absolute -left-2 top-1/2 size-4 rotate-45 bg-info-bg" />
-            {tn(lesson.asks)}
+            {sentenceLines(tn(lesson.asks))}
           </p>
           <div className="flex items-center gap-3">
             <SpeakingHelper size={48} />
-            <p className="text-heading text-text">{tn(lesson.intro)}</p>
+            <p className="whitespace-pre-line text-heading text-text">
+              {sentenceLines(tn(lesson.intro))}
+            </p>
           </div>
           <Button
             label={tn('repair.practice.begin')}

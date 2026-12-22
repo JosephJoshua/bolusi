@@ -171,11 +171,12 @@ export function keepCodeWhole(code: string): string {
  * fact before it, so a broken line ends with "·" and the next never starts with one. Screen text
  * only, as for `keepNumbersWhole`.
  */
-export function joinFactsWhole(facts: readonly string[], longest = Infinity): string {
+export function joinFactsWhole(facts: readonly string[], longest = 27): string {
   return facts
     .filter((fact) => fact !== '')
     .map((fact) =>
-      // A fact longer than `longest` (a reason someone typed) still wraps between its words.
+      // A fact longer than `longest` (a reason, a phrase) may not fit a narrow column: it still
+      // wraps between its words.
       fact.length > longest
         ? keepNumbersWhole(fact)
         : keepNumbersWhole(fact).replace(/ /g, (space, at: number, whole: string) =>
