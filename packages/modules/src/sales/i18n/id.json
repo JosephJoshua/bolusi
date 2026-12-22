@@ -23,7 +23,9 @@
     "quoteCancelled": "Penawaran dibatalkan",
     "quoteOrdered": "Pesanan dari link",
     "quoteAgreed": "Penawaran disetujui pelanggan",
-    "orderLinkSet": "Link pesanan diubah"
+    "orderLinkSet": "Link pesanan diubah",
+    "customerKtpRecorded": "KTP pelanggan disimpan",
+    "customerKtpMarked": "KTP pelanggan tersimpan"
   },
   "refusal": {
     "otherBusiness": "Daftar ini milik usaha lain.",
@@ -85,7 +87,9 @@
     "orderLinkOff": "Link pesanan pelanggan ini sudah dimatikan.",
     "wrongLinkCode": "Kode link ini bukan untuk pelanggan ini di toko ini.",
     "quoteNotAgreeable": "Penawaran ini tidak lagi menunggu persetujuan pelanggan.",
-    "quoteClosed": "Penawaran ini sudah terjual atau lewat masa berlakunya."
+    "quoteClosed": "Penawaran ini sudah terjual atau lewat masa berlakunya.",
+    "wrongNik": "NIK ini tidak benar. Cocokkan 16 angka dengan KTP.",
+    "ktpNotKept": "KTP pelanggan ini belum tersimpan. Ambil foto KTP lagi."
   },
   "category": {
     "umum": "Umum"
@@ -927,5 +931,39 @@
     "turnedOff": "Link pesanan dimatikan.",
     "copy": "Salin link",
     "copied": "Link disalin."
+  },
+  "ktp": {
+    "label": "KTP",
+    "title": "KTP pelanggan",
+    "none": "Belum ada",
+    "notYet": "Belum ada KTP untuk pelanggan ini.",
+    "kept": "Tersimpan {date}",
+    "keptBy": "Disimpan oleh {name}, {date}",
+    "read": "Baca KTP",
+    "replace": "Ganti KTP",
+    "see": "Lihat KTP",
+    "photo": "Foto KTP",
+    "takePhoto": "Ambil foto",
+    "takeAgain": "Ambil ulang",
+    "reading": "KTP sedang dibaca…",
+    "check": "Cocokkan NIK dan nama dengan KTP.",
+    "partly": "Sebagian belum terbaca. Lengkapi dari KTP.",
+    "unread": "KTP belum terbaca. Isi dari KTP, atau ambil ulang fotonya.",
+    "offline": "Tidak ada internet. Isi NIK dan nama dari KTP.",
+    "type": "Isi NIK dan nama dari KTP.",
+    "nik": "NIK",
+    "name": "Nama di KTP",
+    "save": "Simpan KTP",
+    "saved": "KTP disimpan.",
+    "private": "Hanya dapat dibuka pemilik.",
+    "needPhoto": "Ambil foto KTP terlebih dahulu.",
+    "needNik": "Isi NIK 16 angka.",
+    "fixNik": "Perbaiki NIK terlebih dahulu.",
+    "otherName": "Nama di KTP berbeda dengan nama pelanggan ini.",
+    "optional": "KTP: belum ada (boleh dilewati)",
+    "needName": "Isi nama di KTP.",
+    "discard": "KTP ini belum disimpan.",
+    "photoUnavailable": "Foto belum dapat dibuka",
+    "photoMismatch": "Foto tidak cocok dengan catatan"
   }
 }

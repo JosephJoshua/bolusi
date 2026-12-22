@@ -1,4 +1,4 @@
-// Client migration 116 — what a price category pays under Umum's price by item category (`sales`),
+// Client migration 117 — what a price category pays under Umum's price by item category (`sales`),
 // and the category an item was filed under by each write of its details (`inventory`), so a sale is
 // judged at the rule in force when it was made. Mirrors server migration 0170.
 //
@@ -7,7 +7,7 @@
 import type { ClientMigration } from './types.js';
 
 export const salesPriceRulesMigration: ClientMigration = {
-  version: 116,
+  version: 117,
   name: 'sales_price_rules',
   statements: [
     `CREATE TABLE sales_price_rules (

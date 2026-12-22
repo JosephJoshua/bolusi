@@ -3,7 +3,7 @@
 // kept on the server only. One question at a time; a stopped question, or one from a conversation
 // the person has left, never lands. Phone and PC draw this state; the rules live here once.
 import type { AskStep } from '@bolusi/schemas';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 
 import { useLive } from './charts.js';
 
@@ -322,4 +322,33 @@ export function useOpenAttempt(open: (() => void | Promise<boolean>) | null): Op
           },
     failed,
   };
+}
+
+/**
+ * The conversation a person left to open a record from it: Tanya AI opened next goes on in it.
+ * Kept while the app runs, for that person only.
+ */
+export interface LeftChat {
+  readonly keep: (conversationId: string | null) => void;
+  /** The conversation to go on in, once; null to start a new one. */
+  readonly take: () => string | null;
+}
+
+export function useLeftChat(personId: string | null): LeftChat {
+  const left = useRef<{ readonly personId: string | null; readonly id: string | null } | null>(
+    null,
+  );
+  return useMemo(
+    () => ({
+      keep: (id) => {
+        left.current = { personId, id };
+      },
+      take: () => {
+        const last = left.current;
+        left.current = null;
+        return last === null || last.personId !== personId ? null : last.id;
+      },
+    }),
+    [personId],
+  );
 }

@@ -327,6 +327,10 @@ test('a follow-up reads its conversation, which only its person can open, rate o
   expect(history).toContain('Berapa servisan masuk hari ini?');
   expect(history).toContain('"by":"total"');
   expect(history).toContain('Jawaban.');
+  // What the last answer looked up is said again beside the new question.
+  const asked = JSON.stringify(model.calls[0]!.messages.at(-1));
+  expect(asked).toContain('Per toko?');
+  expect(asked).toContain('repair.received');
 
   // A question that reads two ways is asked back, its choices to tap.
   model.calls.length = 0;

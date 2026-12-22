@@ -769,7 +769,6 @@
     "placeholder": "Tulis pertanyaan Anda",
     "send": "Kirim pertanyaan",
     "asking": "Menghitung…",
-    "figures": "Sumber angka",
     "noStores": "Belum ada toko",
     "noAnswer": "Belum ada jawaban untuk pertanyaan ini.",
     "measure": {
@@ -943,7 +942,36 @@
       "repairPrices": "daftar harga servis",
       "sum": "hitungan",
       "draft": "formulir untuk Anda"
-    }
+    },
+    "list": {
+      "owed": "Belum dibayar {amount}",
+      "received": "Masuk {day}",
+      "returned": "Diambil {day}",
+      "late": "Terlambat, {days} hari di toko",
+      "unpaid": "Belum dibayar",
+      "noCustomer": "Tanpa nama pelanggan",
+      "bon": "Bon",
+      "repair": "Servisan {number}",
+      "sale": "Penjualan {number}",
+      "since": "sejak {day}",
+      "out": "Habis",
+      "overdue": "Lewat jatuh tempo {day}",
+      "due": "Jatuh tempo {day}",
+      "report": "Laporan {report}",
+      "cut": "Ditampilkan {shown} dari {found}",
+      "all": "Lihat semua ({count})",
+      "less": "Tampilkan lebih sedikit",
+      "title": {
+        "repairs": "Servisan",
+        "sales": "Penjualan",
+        "owing": "Belum lunas",
+        "items": "Barang",
+        "bills": "Tagihan supplier",
+        "cashMoves": "Catatan Kas",
+        "repairPrices": "Daftar harga servis"
+      }
+    },
+    "otherSources": "Data lain ({count})"
   },
   "charts": {
     "title": "Beranda",

@@ -512,3 +512,17 @@ test('a tool call the caller refuses goes back answered, then the corrected one 
     { role: 'user', parts: [{ kind: 'toolResult', id: 'c1', name: 'count' }] },
   ]);
 });
+
+test('an identity document is never sent on a free key', async () => {
+  const { caller } = await setup();
+  const free = scripted(() => '{"free":true}');
+  const qwen = scripted(() => '{"paid":true}');
+  const request = { ...ask(), paidOnly: true as const };
+  const result = await gateway({ qwen }, { gemini: free }).run(caller, 'assistant', request);
+  expect(result.value).toStrictEqual({ paid: true });
+  // With no paid key there is no reading at all.
+  await expect(
+    gateway({}, { gemini: free }).run(caller, 'assistant', request),
+  ).rejects.toBeInstanceOf(AiUnavailableError);
+  expect(free.calls).toHaveLength(0);
+});

@@ -16,6 +16,14 @@ export { cartsLeft, parseSalesDraft, type SalesDraft } from './cart-draft.js';
 export { loadPrices, ownPrice, rulePercent, sellPrice } from './pricing.js';
 export { SALES_MODULE_ID } from './constants.js';
 export { registerSalesCatalog } from './i18n.js';
+export {
+  isNik,
+  nikDigits,
+  readKtpLines,
+  type KtpReader,
+  type KtpReading,
+  type KtpReadOutcome,
+} from './ktp.js';
 export type { OrderReader } from './order-match.js';
 export { splitSalePayments } from './receipt.js';
 export { refusedDepositSubject, refusedSaleSubject } from './refused-subject.js';

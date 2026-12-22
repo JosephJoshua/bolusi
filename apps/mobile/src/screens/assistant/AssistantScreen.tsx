@@ -26,8 +26,8 @@ import {
   voiceListening,
   type AssistantConversation,
   type AssistantOutcome,
-  plainAnswer,
 } from '@bolusi/device/models/assistant/model';
+import { answerBlocks } from '@bolusi/device/models/assistant/answer';
 import { t } from '@bolusi/i18n';
 import {
   useChartSaves,
@@ -41,10 +41,12 @@ import {
   type ChatHistory,
   type ChatTurn,
   type FindingVerdicts,
+  type HeldRecords,
+  type LeftChat,
   type Voice,
   type VoiceRecorder,
 } from '@bolusi/modules/screen-kit';
-import { AI_CONVERSATION_KEEP_DAYS, type ChartSpec } from '@bolusi/schemas';
+import { AI_CONVERSATION_KEEP_DAYS } from '@bolusi/schemas';
 import {
   ActionChip,
   AppShell,
@@ -67,10 +69,10 @@ import {
   touch,
   type,
 } from '@bolusi/ui';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
-import { FigureCard } from './FigureCard.js';
+import { AnswerBlocks, AnswerFoot, type SourceProps } from './AnswerView.js';
 
 export interface AssistantScreenProps {
   readonly controls: AssistantControls;
@@ -79,6 +81,10 @@ export interface AssistantScreenProps {
   readonly onClose: () => void;
   /** Opens a drafted piece of work filled on its usual screen; absent where it cannot open. */
   readonly draftOpeners?: DraftOpeners | undefined;
+  /** Finds the records an answer lists on this phone and opens them; absent, they are only read. */
+  readonly records?: HeldRecords | undefined;
+  /** The conversation left to open a record from it, to go on in. */
+  readonly left?: LeftChat | undefined;
   /** Opens on this store day's summary (from the evening notification or Beranda). */
   readonly summaryDay?: string | undefined;
   /** The phone has no connection now: said as the screen opens, and asking waits for one. */
@@ -97,6 +103,8 @@ export function AssistantScreen({
   useVoiceRecorder = NO_RECORDER,
   onClose,
   draftOpeners = NO_OPENERS,
+  records,
+  left,
   summaryDay,
   offline = false,
 }: AssistantScreenProps): React.JSX.Element {
@@ -170,10 +178,27 @@ export function AssistantScreen({
   );
   const started = useRef(false);
   useEffect(() => {
-    if (summaryDay === undefined || started.current) return;
+    if (started.current) return;
     started.current = true;
-    openSummary(summaryDay);
-  }, [openSummary, summaryDay]);
+    const last = left?.take() ?? null;
+    if (summaryDay !== undefined) openSummary(summaryDay);
+    else if (last !== null) open(last);
+  }, [left, open, openSummary, summaryDay]);
+  const { conversationId } = chat;
+  const heldRecords = useMemo((): HeldRecords | undefined => {
+    const opener = records?.opener;
+    if (records === undefined || opener === undefined) return records;
+    return {
+      lookup: records.lookup,
+      opener: {
+        kinds: opener.kinds,
+        open: (record) => {
+          left?.keep(conversationId);
+          opener.open(record);
+        },
+      },
+    };
+  }, [conversationId, left, records]);
 
   return (
     <AppShell
@@ -293,6 +318,7 @@ export function AssistantScreen({
           onOpenSummary={() => openSummary()}
           summaryOpening={opening === SUMMARY_OPENING}
           verdicts={verdicts}
+          records={heldRecords}
           figureFooter={(key, spec) => (
             <SaveChart
               state={saves.state(key)}
@@ -315,8 +341,9 @@ function Conversation({
   onOpenSummary,
   summaryOpening,
   verdicts,
+  records,
   figureFooter,
-}: {
+}: SourceProps & {
   readonly turns: readonly ChatTurn<AssistantOutcome>[];
   readonly asking: boolean;
   readonly onAsk: (question: string) => void;
@@ -325,7 +352,6 @@ function Conversation({
   readonly onOpenSummary: () => void;
   readonly summaryOpening: boolean;
   readonly verdicts: FindingVerdicts;
-  readonly figureFooter: (key: string, spec: ChartSpec) => React.ReactNode;
 }): React.JSX.Element {
   const scroller = useRef<ScrollView>(null);
   // The latest question and its answer take at least the whole view, so a new question can sit at
@@ -414,6 +440,7 @@ function Conversation({
               onRate={(helpful) => onRate(turn.key, helpful)}
               draftOpeners={draftOpeners}
               verdicts={verdicts}
+              records={records}
               figureFooter={figureFooter}
             />
             {!latest || followUps.length === 0 || asking ? null : (
@@ -499,15 +526,15 @@ function Turn({
   onRate,
   draftOpeners,
   verdicts,
+  records,
   figureFooter,
-}: {
+}: SourceProps & {
   readonly turn: ChatTurn<AssistantOutcome>;
   readonly asking: boolean;
   readonly onAsk: (question: string) => void;
   readonly onRate: (helpful: boolean) => void;
   readonly draftOpeners: DraftOpeners;
   readonly verdicts: FindingVerdicts;
-  readonly figureFooter: (key: string, spec: ChartSpec) => React.ReactNode;
 }): React.JSX.Element {
   const outcome = turn.outcome;
   const summary = outcome?.kind === 'answered' && !turn.hidden ? outcome.answer.summary : null;
@@ -565,30 +592,31 @@ function Turn({
         <Text style={styles.muted}>{t('auth.assistant.hidden')}</Text>
       ) : (
         <>
-          <View style={styles.answerBlock} testID="assistant-result">
-            <Text style={styles.answer} testID="assistant-answer">
-              {outcome.answer.answer ?? t('auth.assistant.noAnswer')}
-            </Text>
+          <View style={styles.blocks} testID="assistant-answer">
+            {outcome.answer.blocks.length === 0 ? (
+              <Text style={styles.answer}>{t('auth.assistant.noAnswer')}</Text>
+            ) : (
+              <AnswerBlocks
+                blocks={outcome.answer.blocks}
+                records={records}
+                figureFooter={(key, spec) => figureFooter(`${turn.key}:${key}`, spec)}
+              />
+            )}
           </View>
           {outcome.answer.drafts.map((draft) => (
             <DraftCard key={draft.key} draft={draft} openers={draftOpeners} />
           ))}
-          {outcome.answer.figures.length === 0 ? null : (
-            <Text style={styles.sources} accessibilityRole="header">
-              {t('auth.assistant.figures')}
-            </Text>
-          )}
-          {outcome.answer.figures.map((figure) => (
-            <FigureCard
-              key={figure.key}
-              figure={figure}
-              footer={figureFooter(`${turn.key}:${figure.key}`, figure.spec)}
-            />
-          ))}
-          {/* Rated once the whole answer, its figures too, has been read. */}
-          {outcome.answer.turnId === null ? null : (
-            <Rating helpful={turn.helpful} onRate={onRate} />
-          )}
+          {/* Rated once the whole answer, its lists and charts too, has been read. */}
+          <AnswerFoot
+            sources={outcome.answer.others}
+            rating={
+              outcome.answer.turnId === null ? null : (
+                <Rating helpful={turn.helpful} onRate={onRate} />
+              )
+            }
+            records={records}
+            figureFooter={(key, spec) => figureFooter(`${turn.key}:${key}`, spec)}
+          />
         </>
       )}
     </View>
@@ -617,10 +645,14 @@ function StreamingAnswer({
     );
   }
   return (
-    <Text style={styles.answer} testID="assistant-writing">
-      {plainAnswer(turn.written)}
-      <Text style={styles.caret}>{'\u258f'}</Text>
-    </Text>
+    <View style={styles.blocks} testID="assistant-writing">
+      <AnswerBlocks
+        blocks={answerBlocks(turn.written, [])}
+        writing
+        records={undefined}
+        figureFooter={() => null}
+      />
+    </View>
   );
 }
 
@@ -1071,7 +1103,7 @@ const styles = StyleSheet.create({
   summaryUsualStands: { ...type.bodySm, color: color.warning },
   // An answer reads on the page itself, as a chat answers: no box around it.
   answerBlock: { gap: space.sm },
-  caret: { color: color.primary },
+  blocks: { gap: space.md },
   answer: { ...type.body, color: color.text },
   rating: {
     flexDirection: 'row',
@@ -1087,7 +1119,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
   },
   rated: { ...type.bodySm, color: color.textMuted, flexShrink: 1 },
-  sources: { ...type.caption, color: color.textMuted, fontWeight: '700', marginBottom: -space.xs },
   kept: { ...type.bodySm, color: color.textMuted },
   save: { alignItems: 'flex-start', gap: space.xs, paddingTop: space.xs },
   saveFailed: { ...type.bodySm, color: color.danger },

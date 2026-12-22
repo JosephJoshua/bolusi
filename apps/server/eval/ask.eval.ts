@@ -7,8 +7,9 @@ import { expect, test } from 'vitest';
 
 import type { AskEvent, AskRes } from '@bolusi/schemas';
 
+import { CircuitBreakers } from '../src/ai/breaker.js';
 import { createAiGateway } from '../src/ai/gateway.js';
-import { AI_MODELS, AI_ROUTES, type AiModelId } from '../src/ai/models.js';
+import { AI_MODELS, AI_ROUTES, type AiModelId, type AiRoute } from '../src/ai/models.js';
 import { geminiProvider, openAiFormatProvider, type AiProviders } from '../src/ai/providers.js';
 import { uuidv7 } from '../src/uuidv7.js';
 import {
@@ -16,20 +17,22 @@ import {
   makeIdentityHarness,
   type IdentityHarness,
 } from '../test/helpers/identity-app.js';
+import { candidate } from './candidates.js';
 import { FRESH_QUESTIONS } from './fresh.js';
+import { clockWithoutLostTime, patient, withLostTime, type Try } from './patient.js';
 import { QUESTIONS } from './questions.js';
 import { FRESH_SHOP, SHOP, seedWorld } from './world.js';
 
 const RP_PER_USD = 17_000;
 /** Questions asked at the same time. */
-const AT_ONCE = 8;
+const AT_ONCE = Number(process.env['AI_EVAL_AT_ONCE'] ?? 8);
 
 const env = (...names: string[]): string | undefined =>
   names.map((name) => process.env[name]).find((value) => value !== undefined && value !== '');
 const gemini = env('AI_GEMINI_API_KEY', 'GEMINI_API_KEY');
 const deepseek = env('AI_DEEPSEEK_API_KEY', 'DEEPSEEK_API_KEY');
 const qwen = env('AI_QWEN_API_KEY');
-const providers: AiProviders = {
+const keyed: AiProviders = {
   ...(gemini === undefined ? {} : { gemini: geminiProvider(gemini) }),
   ...(deepseek === undefined
     ? {}
@@ -41,16 +44,32 @@ const providers: AiProviders = {
       }),
 };
 
-/** `AI_EVAL_MODEL=gemini-3.8-flash` puts one model in front; `AI_EVAL_ONLY=stok` picks questions. */
+/** `AI_EVAL_MODEL=gemini-3.8-flash` judges that model alone, waiting out a busy provider; `AI_EVAL_ONLY=stok` picks questions. */
 const only = process.env['AI_EVAL_ONLY'];
 /** `AI_EVAL_SET=fresh` asks another shop's questions, never tuned against: the honest score. */
 const fresh = process.env['AI_EVAL_SET'] === 'fresh';
 const questions = fresh ? FRESH_QUESTIONS : QUESTIONS;
 const first = process.env['AI_EVAL_MODEL'] as AiModelId | undefined;
+const tries: Try[] = [];
+const outside = first === undefined ? null : candidate(first);
 if (first !== undefined) {
+  if (outside !== null) Object.assign(AI_MODELS, { [first]: outside.model });
   if (!(first in AI_MODELS)) throw new Error(`no such model: ${first}`);
-  (AI_ROUTES.assistant as { models: readonly AiModelId[] }).models = [first];
+  (AI_ROUTES as { assistant: AiRoute }).assistant = {
+    models: [first],
+    economy: [first],
+    timeoutMs: 900_000,
+  };
+  Date.now = clockWithoutLostTime();
 }
+const providers: AiProviders =
+  first === undefined
+    ? keyed
+    : Object.fromEntries(
+        Object.entries(outside === null ? keyed : { deepseek: outside.provider }).map(
+          ([id, provider]) => [id, patient(provider, tries)],
+        ),
+      );
 
 interface Asked {
   readonly id: string;
@@ -63,19 +82,32 @@ interface Asked {
   readonly steps: readonly unknown[];
 }
 
+interface Reply {
+  readonly res: AskRes | null;
+  readonly firstWordS: number | null;
+  readonly totalS: number;
+  readonly steps: unknown[];
+  readonly error?: string;
+}
+
 async function askOnce(
   h: IdentityHarness,
   token: string,
   userId: string,
   question: string,
   conversationId: string | undefined,
-): Promise<{
-  res: AskRes | null;
-  firstWordS: number | null;
-  totalS: number;
-  steps: unknown[];
-  error?: string;
-}> {
+): Promise<Reply> {
+  return withLostTime((lostMs) => read(h, token, userId, question, conversationId, lostMs));
+}
+
+async function read(
+  h: IdentityHarness,
+  token: string,
+  userId: string,
+  question: string,
+  conversationId: string | undefined,
+  lostMs: () => number,
+): Promise<Reply> {
   const started = performance.now();
   const response = await h.app.request('http://srv.test/v1/ai/ask', {
     method: 'POST',
@@ -87,7 +119,7 @@ async function askOnce(
     },
     body: JSON.stringify({ question, ...(conversationId === undefined ? {} : { conversationId }) }),
   });
-  const seconds = () => (performance.now() - started) / 1000;
+  const seconds = () => (performance.now() - started - lostMs()) / 1000;
   if (response.status !== 200) {
     return {
       res: null,
@@ -133,6 +165,8 @@ test('Tanya AI answers the shop’s questions', async () => {
       return {
         ai: createAiGateway({
           ...deps,
+          // The harness's clock stands still; a model that failed is tried again in real time.
+          breakers: new CircuitBreakers(() => performance.now()),
           forTenant: (tenantId, run) => h.idb.forTenant(tenantId, run),
         }),
       };
@@ -204,11 +238,11 @@ test('Tanya AI answers the shop’s questions', async () => {
       (one) =>
         `${one.ok ? 'ok  ' : 'MISS'} ${one.id.padEnd(22)} ${(one.firstWordS ?? 0).toFixed(1)}s ${one.totalS.toFixed(1)}s  ${one.question}\n       ${(one.res?.answer ?? '(none)').replace(/\n/g, '\n       ')}${one.ok ? '' : `\n     ! ${one.why}`}`,
     );
-    const summary = `${String(asked.filter((one) => one.ok).length)}/${String(asked.length)} right, first word ${median(asked.flatMap((one) => (one.firstWordS === null ? [] : [one.firstWordS]))).toFixed(1)}s, whole answer ${median(asked.map((one) => one.totalS)).toFixed(1)}s (medians), Rp ${(rupiah / asked.length).toFixed(0)} a question over ${String(calls.length)} calls`;
+    const summary = `${String(asked.filter((one) => one.ok).length)}/${String(asked.length)} right, first word ${median(asked.flatMap((one) => (one.firstWordS === null ? [] : [one.firstWordS]))).toFixed(1)}s, whole answer ${median(asked.map((one) => one.totalS)).toFixed(1)}s (medians), Rp ${(rupiah / asked.length).toFixed(0)} a question over ${String(calls.length)} calls${first === undefined ? '' : `; ${String(tries.filter((one) => one.error !== null).length)} of ${String(tries.length)} tries refused or silent`}`;
     console.log(`${lines.join('\n')}\n\n${summary}`);
     writeFileSync(
       process.env['AI_EVAL_OUT'] ?? '/tmp/ai-eval.json',
-      JSON.stringify({ summary, asked, calls }, null, 1),
+      JSON.stringify({ summary, asked, calls, tries }, null, 1),
     );
     expect(asked.length).toBeGreaterThan(0);
   } finally {
