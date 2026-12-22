@@ -1211,6 +1211,7 @@ const source = {
           gone: 'Percakapan ini sudah dihapus.',
           loading: 'Memuat riwayat…',
         },
+        choice: { suggested: 'Disarankan', own: 'Atau tulis jawaban lain' },
         memory: {
           title: 'Yang diingat',
           empty: 'Belum ada yang diingat',
@@ -3787,6 +3788,7 @@ export const resources = {
             gone: 'This conversation was deleted.',
             loading: 'Loading history…',
           },
+          choice: { suggested: 'Suggested', own: 'Or write another answer' },
           memory: {
             title: 'Remembered',
             empty: 'Nothing remembered yet',

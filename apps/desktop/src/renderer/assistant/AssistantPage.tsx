@@ -9,6 +9,7 @@ import type {
   Opening as OpeningListed,
   SaveChartOutcome,
 } from '@bolusi/device/bootstrap/assistant';
+import { clsx } from 'clsx';
 import type { SummaryFindingView, SummaryView } from '@bolusi/device/models/assistant/summary';
 import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
 import {
@@ -21,6 +22,7 @@ import {
   forgetQuestion,
   forgottenLater,
   memoryGroups,
+  openChoices,
   transcribedText,
   type AnsweredDraft,
   voiceFailure,
@@ -31,7 +33,7 @@ import {
 } from '@bolusi/device/models/assistant/model';
 import { openingGreeting } from '@bolusi/device/models/assistant/opening';
 import { answerBlocks } from '@bolusi/device/models/assistant/answer';
-import { AI_CONVERSATION_KEEP_DAYS, type AiMemory } from '@bolusi/schemas';
+import { AI_CONVERSATION_KEEP_DAYS, type AiMemory, type AskChoice } from '@bolusi/schemas';
 import { t } from '@bolusi/i18n';
 import {
   useChartSaves,
@@ -825,8 +827,11 @@ function Conversation({
   }, [drafted]);
   const followUps =
     last?.outcome?.kind === 'answered' && !last.hidden ? last.outcome.answer.followUps : [];
+  const choices = chat.asking ? [] : openChoices(chat.turns);
   const followUpList =
-    followUps.length === 0 || chat.asking ? null : (
+    choices.length > 0 ? (
+      <Choices choices={choices} onAnswer={chat.ask} disabled={offline} />
+    ) : followUps.length === 0 || chat.asking ? null : (
       <div className="flex flex-col gap-2" data-testid={`${TEST_ID}.followUps`}>
         <p className="text-small font-semibold text-text-muted">{t('auth.assistant.followUp')}</p>
         <div className="flex flex-wrap gap-2">
@@ -917,7 +922,9 @@ function Conversation({
                 chat.setQuestion(text);
                 voice.dismiss();
               }}
-              placeholder={t('auth.assistant.placeholder')}
+              placeholder={t(
+                choices.length > 0 ? 'auth.assistant.choice.own' : 'auth.assistant.placeholder',
+              )}
               label={t('auth.assistant.field')}
               maxLength={ASSISTANT_QUESTION_MAX}
               onSend={chat.submit}
@@ -960,6 +967,55 @@ function VoiceBar({ voice }: { readonly voice: Voice<unknown> }): React.JSX.Elem
       done={{ label: t('auth.assistant.voice.done'), onClick: voice.finish }}
       testId={`${TEST_ID}.voice`}
     />
+  );
+}
+
+/** The answers to a question back, each a tap: its best guess first. Writing one's own always works. */
+function Choices({
+  choices,
+  onAnswer,
+  disabled,
+}: {
+  readonly choices: readonly AskChoice[];
+  readonly onAnswer: (label: string) => void;
+  readonly disabled: boolean;
+}): React.JSX.Element {
+  return (
+    <ul className="-mt-2 flex max-w-[30rem] flex-col gap-2" data-testid={`${TEST_ID}.choices`}>
+      {choices.map((choice, at) => (
+        <li key={choice.label}>
+          <button
+            type="button"
+            disabled={disabled}
+            className={clsx(
+              'flex w-full items-start gap-3 rounded-lg border px-4 py-3 text-left hover:border-primary active:bg-border focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:pointer-events-none disabled:opacity-50',
+              at === 0
+                ? 'border-primary bg-info-bg'
+                : 'border-border bg-surface hover:bg-surface-alt',
+            )}
+            onClick={() => onAnswer(choice.label)}
+            data-testid={`${TEST_ID}.choice`}
+          >
+            <CornerDownRight className="mt-1 size-4 shrink-0 text-primary" aria-hidden />
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="flex flex-wrap items-center gap-x-2">
+                <span className="break-words text-body font-semibold text-text">
+                  {choice.label}
+                </span>
+                {at > 0 ? null : (
+                  <span className="rounded-full bg-surface px-2 py-0.5 text-small font-semibold text-primary">
+                    {t('auth.assistant.choice.suggested')}
+                  </span>
+                )}
+              </span>
+              {choice.why === undefined ? null : (
+                <span className="break-words text-small text-text-muted">{choice.why}</span>
+              )}
+            </span>
+          </button>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -1103,7 +1159,8 @@ function Turn({
           <AnswerFoot
             sources={outcome.answer.others}
             rating={
-              outcome.answer.turnId === null ? null : (
+              // A question back is answered, not rated.
+              outcome.answer.turnId === null || outcome.answer.choices.length > 0 ? null : (
                 <Rating helpful={turn.helpful} onRate={onRate} />
               )
             }

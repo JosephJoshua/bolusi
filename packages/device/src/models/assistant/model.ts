@@ -5,6 +5,7 @@ import {
   AI_HABIT_QUIET_DAYS,
   type AiDraft,
   type AiMemory,
+  type AskChoice,
   type AskLook,
   type AskRes,
   type AskStep,
@@ -39,8 +40,10 @@ export interface AssistantAnswer {
   readonly blocks: readonly AnswerBlock[];
   /** What else it was worded from, waiting behind "Sumber lain": each number can be checked. */
   readonly others: readonly AnswerSource[];
-  /** Questions to ask next, or the choices of a question back; tapping one asks it. */
+  /** Questions to ask next; tapping one asks it. */
   readonly followUps: readonly string[];
+  /** What answers it when it is a question back, its best guess first; tapping one says it. */
+  readonly choices: readonly AskChoice[];
   /** Work filled in from the question, for the person to check and save on its card. */
   readonly drafts: readonly AnsweredDraft[];
   /** What it remembered from the question, for the person to see and take back. */
@@ -52,6 +55,20 @@ export interface AssistantAnswer {
   /** The conversation and turn it was kept as, when the server kept it. */
   readonly conversationId: string | null;
   readonly turnId: string | null;
+}
+
+/**
+ * The choices still to tap: of the last question answered, so one that failed or was stopped after a
+ * tap leaves them there to tap again.
+ */
+export function openChoices(
+  turns: readonly {
+    readonly outcome: AssistantOutcome | null;
+    readonly hidden: boolean;
+  }[],
+): readonly AskChoice[] {
+  const last = [...turns].reverse().find((one) => one.hidden || one.outcome?.kind === 'answered');
+  return last?.outcome?.kind === 'answered' && !last.hidden ? last.outcome.answer.choices : [];
 }
 
 /** A drafted piece of work, shown under the answer as the card that saves it. */
@@ -143,6 +160,7 @@ export function assistantAnswer(res: AskRes, summary?: SummaryRes): AssistantAns
         : [...words, { kind: 'source', key: `source:${last.ref}`, source: last }],
     others: sources.filter((source) => !shown.includes(source)),
     followUps: res.followUps ?? [],
+    choices: res.choices ?? [],
     drafts: (res.drafts ?? []).map((draft, index) => ({
       key: `${draft.kind}:${String(index)}`,
       draft,
@@ -306,6 +324,7 @@ export function conversationTurns(res: ConversationRes): readonly AssistantTurn[
           sources: turn.sources,
           today: turn.today,
           followUps: turn.followUps,
+          ...(turn.choices === undefined ? {} : { choices: turn.choices }),
           ...(turn.drafts === undefined ? {} : { drafts: turn.drafts }),
           ...(turn.remembered === undefined ? {} : { remembered: turn.remembered }),
           conversationId: res.id,

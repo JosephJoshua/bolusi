@@ -196,6 +196,19 @@ export const ASK_SOURCE_MARK = /\[\[(S\d+)\]\]/g;
 
 // ── what it remembers ──────────────────────────────────────────────────────────────────────────
 
+/** The choices of a question back: enough to read at a glance. */
+export const AI_CHOICES_MIN = 2;
+export const AI_CHOICES_MAX = 4;
+export const AI_CHOICE_LABEL_MAX = 60;
+
+/** One answer to a question back, in the person's own words; tapping it says it. */
+export const AskChoice = z.object({
+  label: z.string(),
+  /** A few words on why it is likely, or what it means. */
+  why: z.string().optional(),
+});
+export type AskChoice = z.infer<typeof AskChoice>;
+
 /** The longest thing remembered: one short sentence. */
 export const AI_MEMORY_TEXT_MAX = 200;
 /** The most remembered for one person, and for the business: all of it is read with a question. */
@@ -263,8 +276,10 @@ export const AskRes = z.object({
   conversationId: z.string().uuid().optional(),
   /** This question and answer within it. */
   turnId: z.string().uuid().optional(),
-  /** Questions to ask next, or the choices of a question back; tapping one asks it. */
+  /** Questions to ask next; tapping one asks it. */
   followUps: z.array(z.string()).max(AI_FOLLOW_UPS_MAX).optional(),
+  /** The answer is a question back, and these answer it: its best guess first. */
+  choices: z.array(AskChoice).max(AI_CHOICES_MAX).optional(),
   /** Work drafted from the question, to open filled on its usual screen; never saved here. */
   drafts: z.array(AiDraft).max(1).optional(),
   /** What it remembered from this question, for the person to see and take back. */
@@ -332,6 +347,7 @@ export const ConversationTurn = z.object({
   hidden: z.literal(true).optional(),
   today: zStoreDay,
   followUps: z.array(z.string()).max(AI_FOLLOW_UPS_MAX),
+  choices: z.array(AskChoice).max(AI_CHOICES_MAX).optional(),
   /** Work drafted from it, to open filled again. */
   drafts: z.array(AiDraft).max(1).optional(),
   /** What it remembered from it and still does. */

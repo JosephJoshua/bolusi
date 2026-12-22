@@ -235,11 +235,39 @@ test('customers reach the model as marks, never by name or number, and people re
   expect(first.body.sources).toMatchObject([
     { ref: 'S1', kind: 'repairs', found: 1, rows: [{ customerName: 'Yakobus Mandowen' }] },
   ]);
-  await askIn(h, device.token, owner, 'sudah selesai?', first.body.conversationId!);
+  const { conversationId } = first.body;
+  await askIn(h, device.token, owner, 'sudah selesai?', conversationId!);
+  // A customer among the choices, tapped: a mark to the model, a name to the look-up. Asking a
+  // second time is refused.
+  model.script.push(
+    [['ask_back', { question: 'Yang mana?', choices: [{ label: '[[P1]]' }, { label: 'Lain' }] }]],
+    [['ask_back', { question: 'Lagi?', choices: [{ label: 'Ya' }, { label: 'Tidak' }] }]],
+    [['find_repairs', { words: '[[P1]]' }]],
+    'Ada.',
+  );
+  const back = await askIn(h, device.token, owner, 'yang tadi?', conversationId!);
+  expect(back.body.choices).toStrictEqual([{ label: 'Yakobus Mandowen' }, { label: 'Lain' }]);
+  const tapped = await askIn(h, device.token, owner, 'Yakobus Mandowen', conversationId!);
+  expect(tapped.body.sources).toMatchObject([{ kind: 'repairs', found: 1 }]);
+  await askIn(h, device.token, owner, 'terima kasih', conversationId!);
   const sent = JSON.stringify(model.calls);
   expect(sent).toContain('[[P1]]');
   expect(sent).not.toContain('Mandowen');
   expect(sent).not.toContain('3456');
+});
+
+test('a question back with a figure nobody looked up, or with choices that read the same, is not asked', async () => {
+  const { device, owner } = await askShop(h);
+  const back = (...labels: string[]): [string, unknown][] => [
+    ['ask_back', { question: 'Yang mana?', choices: labels.map((label) => ({ label })) }],
+  ];
+  model.script.push(back('LCD Rp 450.000', 'LCD biasa'), back('[[P8]]', '[[P9]]'), 'Belum ada.');
+  const res = await askIn(h, device.token, owner, 'pesan lcd');
+  expect(res.body).toMatchObject({ answer: 'Belum ada.' });
+  expect(res.body.choices ?? []).toStrictEqual([]);
+  await askIn(h, device.token, owner, 'servisan masuk?', res.body.conversationId!);
+  // Nothing was asked back, so the next question is not taken as an answer.
+  expect(JSON.stringify(model.calls.at(-1)!.messages)).not.toContain('answers your question back');
 });
 
 test('a figure no look-up gave is sent back once; the total shown is one the server counted', async () => {
@@ -333,16 +361,20 @@ test('a follow-up reads its conversation, which only its person can open, rate o
   expect(asked).toContain('Per toko?');
   expect(asked).toContain('repair.received');
 
-  // A question that reads two ways is asked back, its choices to tap.
+  // A question that reads two ways is asked back, its choices to tap; a reason with a figure nobody
+  // looked up is left out.
+  const CHOICES = [
+    { label: 'Bulan ini', why: 'paling sering' },
+    { label: 'Bulan lalu', why: 'Rp 9.000.000' },
+  ];
   model.calls.length = 0;
-  model.script.push([
-    ['ask_back', { question: 'Bulan ini atau bulan lalu?', choices: ['Bulan ini', 'Bulan lalu'] }],
-  ]);
+  model.script.push([['ask_back', { question: 'Bulan ini atau bulan lalu?', choices: CHOICES }]]);
   const back = await askIn(h, device.token, manager, 'Berapa biayanya?', conversationId);
   expect(back.body).toMatchObject({
     answer: 'Bulan ini atau bulan lalu?',
     sources: [],
-    followUps: ['Bulan ini', 'Bulan lalu'],
+    followUps: [],
+    choices: [{ label: 'Bulan ini', why: 'paling sering' }, { label: 'Bulan lalu' }],
   });
   expect(model.calls).toHaveLength(1);
 
@@ -357,6 +389,7 @@ test('a follow-up reads its conversation, which only its person can open, rate o
     'Berapa biayanya?',
   ]);
   expect(turns[0]!.sources).toStrictEqual(first.body.sources);
+  expect(turns[2]).toMatchObject({ choices: back.body.choices });
 
   const rated = `/${conversationId}/turns/${first.body.turnId!}/feedback`;
   const rate = (userId: string) =>
@@ -525,7 +558,7 @@ test('a store cost asked for is drafted as the Kas form to check, for whoever ma
 
 test('a corrected draft names every one it stands in for, and is not saved from another store', async () => {
   const { tenantId, device, owner, storeB } = await askShop(h);
-  const cost = (amountRp: number, corrects: boolean) =>
+  const cost = (amountRp: number | undefined, corrects: boolean) =>
     model.script.push([
       ['draft_cost', { amountRp, reason: 'token listrik', categoryId: 'utilities', corrects }],
     ]);
@@ -543,19 +576,32 @@ test('a corrected draft names every one it stands in for, and is not saved from 
   cost(450_000, true);
   const third = await drafted('eh 450 ribu', first.conversationId!);
   expect(third.draft).toMatchObject({ replaces: [second.turnId, first.turnId] });
+  // No amount said again: it stays. One that cannot be used is left for the person.
+  cost(undefined, true);
+  const kept = await drafted('kategorinya listrik saja', first.conversationId!);
+  expect(kept.draft).toMatchObject({ amountRp: 450_000, replaces: { length: 3 } });
+  cost(-5, true);
+  const unusable = await drafted('jadi minus 5', first.conversationId!);
+  expect(unusable.draft).toMatchObject({ amountRp: null });
+  cost(450_000, true);
+  const again = await drafted('450 ribu', first.conversationId!);
   cost(10_000, false);
   const other = await drafted('catat juga parkir 10 ribu', first.conversationId!);
   expect(other.draft).not.toHaveProperty('replaces');
+  // Two costs are open now: neither's amount is guessed.
+  cost(undefined, true);
+  const either = await drafted('yang listrik, kategorinya lain', first.conversationId!);
+  expect(either.draft).toMatchObject({ amountRp: null });
 
   const readOn = async (token: string) => {
     const { body } = await conversations(h, token, owner, `/${first.conversationId!}`);
     return (body as Conversation).turns.map((turn) => turn.drafts![0]!);
   };
   expect(await readOn(device.token)).toStrictEqual(
-    [first, second, third, other].map((one) => one.draft),
+    [first, second, third, kept, unusable, again, other, either].map((one) => one.draft),
   );
   const away = await seedDevice(h, { tenantId, storeId: storeB });
-  expect(await readOn(away.token)).toMatchObject(Array(4).fill({ elsewhere: true }));
+  expect(await readOn(away.token)).toMatchObject(Array(8).fill({ elsewhere: true }));
 });
 
 test('a change leaves one card to save, and another cost leaves both', async () => {
@@ -691,6 +737,41 @@ test('a supplier order asked for is drafted with the parts of the list, for whoe
     },
   ]);
   expect(model.calls[0]!.system).toContain('Sumber Jaya');
+
+  // One part that may be two: the model hears which, to ask back, instead of an empty order.
+  model.script.push(
+    [['draft_order', { lines: [{ part: 'baterai iphone', qty: 2 }], corrects: false }]],
+    [
+      [
+        'ask_back',
+        {
+          question: 'Baterai mana?',
+          choices: [{ label: 'Baterai iPhone 11' }, { label: 'Baterai iPhone 11 Pro' }],
+        },
+      ],
+    ],
+  );
+  const which = await askIn(h, device.token, owner, 'pesan 2 baterai iphone');
+  expect(which.body.choices).toHaveLength(2);
+  expect(JSON.stringify(model.calls.at(-1)!.messages)).toContain(
+    'any of these: Baterai iPhone 11; Baterai iPhone 11 Pro',
+  );
+});
+
+test('a cost filled in without the amount the person said is sent back once', async () => {
+  const { device, owner } = await askShop(h);
+  const cost = (amountRp?: number): [string, unknown][] => [
+    ['draft_cost', { amountRp, reason: 'parkir', corrects: false }],
+  ];
+  model.script.push(cost(), cost(10_000));
+  const put = await askIn(h, device.token, owner, 'catat parkir 10rb');
+  expect(put.body.drafts).toMatchObject([{ amountRp: 10_000 }]);
+  model.script.push(cost(), cost());
+  const still = await askIn(h, device.token, owner, 'catat parkir 10rb');
+  expect(still.body.drafts).toMatchObject([{ amountRp: null }]);
+  model.script.push(cost());
+  const unsaid = await askIn(h, device.token, owner, 'catat parkir 2 motor');
+  expect(unsaid.body.drafts).toMatchObject([{ amountRp: null }]);
 });
 
 test('a message to a customer is drafted for a servisan of this store, by its number or name', async () => {

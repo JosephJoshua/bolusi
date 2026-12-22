@@ -32,7 +32,8 @@ async function partsNamed(
 
 /**
  * The order as the Belanja form takes it; null when it names no part. A name that matches no part,
- * or several equally, is left unmatched.
+ * or several equally, is left unmatched. `readings`: when the one part asked for is several in the
+ * list, their names.
  */
 export async function draftedOrder(
   db: TenantDb,
@@ -41,10 +42,11 @@ export async function draftedOrder(
     readonly lines: readonly { readonly part: string; readonly qty: number }[];
   },
   suppliers: readonly { readonly id: string; readonly name: string }[],
-): Promise<SupplierOrderDraft | null> {
+): Promise<{ readonly draft: SupplierOrderDraft; readonly readings: readonly string[] } | null> {
   const supplier = suppliers.find((one) => one.id === asked.supplierId) ?? null;
   const lines: { itemId: string; name: string; qty: number }[] = [];
   const unmatched: string[] = [];
+  let readings: readonly string[] = [];
   for (const line of asked.lines.slice(0, AI_ORDER_DRAFT_MAX_LINES)) {
     const said = line.part.trim().replace(/\s+/g, ' ').slice(0, 200);
     if (said === '') continue;
@@ -54,6 +56,7 @@ export async function draftedOrder(
     const part = exact ?? (found.length === 1 ? found[0] : undefined);
     if (part === undefined) {
       unmatched.push(`${String(qty)} × ${said}`);
+      readings = found.map((one) => one.name);
       continue;
     }
     // The same part named twice is one line.
@@ -63,11 +66,14 @@ export async function draftedOrder(
   }
   if (lines.length === 0 && unmatched.length === 0) return null;
   return {
-    kind: 'purchasing.order',
-    supplierId: supplier?.id ?? null,
-    supplierName: supplier?.name ?? null,
-    lines,
-    unmatched,
+    draft: {
+      kind: 'purchasing.order',
+      supplierId: supplier?.id ?? null,
+      supplierName: supplier?.name ?? null,
+      lines,
+      unmatched,
+    },
+    readings: lines.length === 0 && unmatched.length === 1 ? readings : [],
   };
 }
 

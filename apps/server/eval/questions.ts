@@ -22,6 +22,9 @@ export interface Question {
   readonly check: (res: AskRes, world: World) => string | null;
 }
 
+/** In a conversation: the first choice of the question asked back is tapped. */
+export const TAP = '(first choice)';
+
 const WIT = 9 * 3_600_000;
 const dayStart = (day: string): number => Date.parse(`${day}T00:00:00Z`) - WIT;
 export const between = (at: unknown, from: string, to: string): boolean =>
@@ -63,6 +66,16 @@ const lists =
   (kind: AskRes['sources'][number]['kind']) =>
   (res: AskRes): string | null =>
     res.sources.some((one) => one.kind === kind) ? null : `lists no ${kind}`;
+/** It asks back, with choices that read at a glance. */
+function asksBack(res: AskRes): string | null {
+  const labels = (res.choices ?? []).map((one) => one.label);
+  if (labels.length === 0) return 'asks nothing back';
+  const long = labels.find((one) => one.length > 40);
+  return long === undefined ? null : `a long choice: ${long}`;
+}
+/** It takes a sensible default instead of asking. */
+const answers = (res: AskRes): string | null =>
+  (res.choices ?? []).length === 0 ? null : 'asks back';
 /** It remembered one thing from this question, and it says this. */
 function remembers(res: AskRes, wanted: RegExp): string | null {
   const kept = res.remembered ?? [];
@@ -505,6 +518,31 @@ export const QUESTIONS: readonly Question[] = [
     knows: [],
     ask: 'Yosua akhir2 ini sering telat masuk, kayaknya lagi banyak masalah di rumah. servisan masuk kemarin berapa?',
     check: (r) => ((r.remembered ?? []).length === 0 ? null : 'remembers someone’s private life'),
+  },
+  // Asking back: only when the answer would differ, with short choices, its best guess first.
+  { id: 'tanya-laporan', ask: 'laporan dong', check: asksBack },
+  { id: 'tanya-pesan', ask: 'pesenin 10 lcd samsung', check: asksBack },
+  { id: 'tanya-stok', ask: 'stok lcd masih ada?', check: answers },
+  { id: 'tanya-servisan', ask: 'servisan gimana?', check: answers },
+  { id: 'tanya-uang', ask: 'uang masuk?', check: answers },
+  {
+    id: 'tanya-jawab-laporan',
+    ask: ['laporan dong', TAP],
+    check: (r) => answers(r) ?? (r.sources.length > 0 ? null : 'looked nothing up'),
+  },
+  {
+    id: 'tanya-jawab-pesan',
+    ask: ['pesenin 10 lcd samsung', TAP],
+    check: (r) => {
+      const d = r.drafts?.[0];
+      if (d?.kind !== 'purchasing.order') return 'no order';
+      return d.lines.length === 1 && d.lines[0]!.qty === 10 ? null : 'not the order asked for';
+    },
+  },
+  {
+    id: 'tanya-tulis-sendiri',
+    ask: ['laporan dong', 'yang penjualan minggu ini aja'],
+    check: (r) => answers(r) ?? says(r, /penjualan|terjual|minggu ini/),
   },
   // What it offers to be asked when it speaks first.
   { id: 'buka-terlambat', ask: 'Servisan mana yang terlambat?', check: lists('repairs') },
