@@ -209,7 +209,8 @@ export function demoOpnames(options: DemoOpnamesOptions) {
     // As the query: what the approval would write, made since or not.
     const uncountedAt = uncountedAtOf(opname);
     const adjustments = lines(opname, uncountedAt).flatMap((line) => {
-      const adjustment = adjustmentOf(line, missingAsZero, uncountedAt);
+      const zeroed = opname.head.stage === 'approved' ? opname.head.missingAsZero : missingAsZero;
+      const adjustment = adjustmentOf(line, zeroed, uncountedAt);
       return adjustment === null ? [] : [{ itemId: line.itemId, ...adjustment }];
     });
     const averages = new Map(reviewLines.map((line) => [line.itemId, line.unitCost]));
