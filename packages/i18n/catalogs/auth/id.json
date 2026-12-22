@@ -1269,6 +1269,8 @@
         "capital": "Modal disetor",
         "draw": "Prive (ambilan pemilik)",
         "opening": "Modal awal dan laba sebelumnya",
+        "transfers": "Kiriman dengan toko lain",
+        "unexplained": "Selisih belum dijelaskan",
         "receivable": "Piutang pelanggan",
         "advances": "Piutang karyawan (kasbon)",
         "stock": "Persediaan barang",

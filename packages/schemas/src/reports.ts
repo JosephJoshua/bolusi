@@ -220,6 +220,10 @@ export const REPORT_TERMS = [
   'acct.capital',
   'acct.draw',
   'acct.opening',
+  /** Parts sent to or from stores that owe each other nothing for them. */
+  'acct.transfers',
+  /** What keeps the two sides apart, when something does. */
+  'acct.unexplained',
   'acct.receivable',
   'acct.advances',
   'acct.stock',

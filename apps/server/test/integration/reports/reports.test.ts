@@ -131,8 +131,10 @@ async function stockedPart(
       tenantId,
       storeId,
       itemId,
-      kind: 'received',
+      // Counted onto the shelf as Bolusi started, at its Modal awal: owed to nobody.
+      kind: 'counted',
       qty: 10,
+      counted: 10,
       at: String(OCT15 - 14 * DAY),
       userId: by,
     })
@@ -1912,8 +1914,8 @@ test('Neraca holds money, what customers owe, kasbon and stock against bills, DP
     ['acct.stock', [1_000_000, 0]],
     ['acct.deposits', [0, 100_000]],
     ['acct.customerDeposits', [0, 75_000]],
-    ['line.revenue', [0, 500_000]],
     ['acct.opening', [0, 1_000_000]],
+    ['line.revenue', [0, 500_000]],
   ]);
   expect(accounts!.total!.values).toStrictEqual([1_675_000, 1_675_000]);
 
@@ -2072,6 +2074,11 @@ test('credits taken a few pieces at a time cost what the return held them at, to
   const { p, storeA, report } = await setup();
   // Ten parts that cost Rp 333.335 in all, all sent back in November.
   const itemId = await stockedPart(p.tenantId, storeA, p.ownerUserId, 'LCD Vivo Y12', 33_334);
+  await h.idb.db
+    .updateTable('inventoryMovements')
+    .set({ kind: 'received', counted: null })
+    .where('itemId', '=', itemId)
+    .execute();
   await h.idb.db
     .updateTable('inventoryCosts')
     .set({ totalCost: '333335' })
@@ -2479,6 +2486,27 @@ test('Neraca owes parts counted in before their bill at what they added, then th
     stock: 1_450_000,
     debts: [['debt.suppliers', 720_000]],
     equity: 1_000_000,
+  });
+  // The neraca saldo opens with the stock counted at the start, and nothing is left over.
+  const sides = async () => {
+    const [trial] = (await report(by, { report: 'accountant', ...november })).body.tables;
+    return Object.fromEntries(trial!.rows.map((row) => [row.term, row.values]));
+  };
+  expect(await sides()).toStrictEqual({
+    'acct.stock': [1_450_000, 0],
+    'acct.awaited': [270_000, 0],
+    'acct.suppliers': [0, 720_000],
+    'acct.opening': [0, 1_000_000],
+  });
+  // A nota for no order has no parts to stand against: what it costs is said, not hidden.
+  await h.idb.db
+    .updateTable('purchasingBills')
+    .set({ orderId: null })
+    .where('id', '=', billId)
+    .execute();
+  expect(await sides()).toMatchObject({
+    'acct.opening': [0, 1_000_000],
+    'acct.unexplained': [720_000, 0],
   });
 });
 

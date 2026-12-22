@@ -2588,6 +2588,12 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
       breakdown,
     },
   ];
+  // Untuk akuntan meets on its own, with nothing left to explain.
+  for (const storeId of [null, lane.storeId, gudangId]) {
+    const trial = rowsOf((await report('accountant', storeId))[0]);
+    expect(trial['unexplained'], `${why} ${JSON.stringify(trial, null, 1)}`).toBeUndefined();
+    expect(trial['transfers'], `${why} ${JSON.stringify(trial, null, 1)}`).toBeUndefined();
+  }
   // Each on its own: the store's Neraca moves by its own Laba rugi and owner's money; the Gudang's
   // by its harga kirim margins and losses, less what it was paid (the owner's).
   for (const [who, storeId, opening, fromOwner] of [

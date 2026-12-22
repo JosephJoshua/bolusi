@@ -1451,7 +1451,10 @@ server from what the stores already record, never kept on a device.
   Neraca is the next tab: money in drawers and accounts, Bayar nanti owed, kasbon and stock value
   against supplier bills and DP; until opening balances are entered, what is left is the owner's.
   Arus kas follows (money at the start, each flow by purpose, money at the end), then Untuk akuntan:
-  a neraca saldo whose last line, until opening balances exist, is opening equity and earlier profit.
+  a neraca saldo whose opening line is what the stores started with and earlier profit, both read
+  from the records. Anything that keeps its two sides apart has its own line, "Selisih belum
+  dijelaskan" (2026-12-22). Parts on a nota that have not come yet are Harta, "Barang ditagih,
+  belum diterima", so recording the nota first costs the owner nothing.
 - What the stores do not record is entered through guided forms, never debit or credit: opening
   balances, equipment (its cost spread over its life by Bolusi), loans, and owner money put in or
   taken out. An accountant reads a read-only "Untuk akuntan" view (jurnal, buku besar, neraca
