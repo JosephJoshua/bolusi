@@ -3,6 +3,7 @@
 import { z } from 'zod';
 
 import { AI_MEASURES, AiDraft, MeasureRes, SummaryRes, zStoreDay } from './ai.js';
+import { zChatCardRef } from './chat.js';
 import { REPORTS, ReportTable } from './reports.js';
 
 // ============ POST /v1/ai/ask ============
@@ -141,8 +142,55 @@ export const AskRepairPrice = z.object({
 });
 export type AskRepairPrice = z.infer<typeof AskRepairPrice>;
 
+/** The records whose rows say themselves in words ({@link AskEntry}). */
+export const ASK_ENTRY_KINDS = [
+  'pay',
+  'attendance',
+  'approvals',
+  'stockMoves',
+  'transfers',
+  'opnames',
+  'orders',
+  'returns',
+] as const;
+export type AskEntryKind = (typeof ASK_ENTRY_KINDS)[number];
+
+/** A number of an entry: rupiah, pieces, a change in stock (+3), or how many. */
+const zEntryNumber = z.object({
+  value: z.number().int(),
+  unit: z.enum(['rp', 'pieces', 'change', 'count']),
+});
+
+/**
+ * One record as the app's own screens word it (someone's pay, a Kiriman, a request to approve),
+ * in Indonesian like the answer it stands under.
+ */
+export const AskEntry = z.object({
+  id: z.string(),
+  ...zStore,
+  title: z.string(),
+  /** The customer it is about, apart from the words: the model is never told the name. */
+  customerName: z.string().nullable(),
+  /** The day it is of; null when the row is no one day's. */
+  at: zAt.nullable(),
+  /** The number it is read by. */
+  value: zEntryNumber.nullable(),
+  /** Where it stands; `alert` when somebody has to do something about it, `good` when it is done. */
+  status: z
+    .object({ text: z.string(), alert: z.boolean(), good: z.literal(true).optional() })
+    .nullable(),
+  facts: z.array(z.string()),
+  /** The goods on it, or the largest differences of a count. */
+  lines: z.array(z.string()),
+  figures: z.array(zEntryNumber.extend({ label: z.string() })),
+  /** The record it opens; null when it has no page of its own. */
+  record: zChatCardRef.nullable(),
+});
+export type AskEntry = z.infer<typeof AskEntry>;
+
 /** The kinds of records an answer can list. */
 export const ASK_RECORD_KINDS = [
+  ...ASK_ENTRY_KINDS,
   'repairs',
   'sales',
   'owing',
@@ -161,6 +209,8 @@ const records = <K extends AskRecordKind, T extends z.ZodType>(kind: K, row: T) 
     rows: z.array(row).max(ASK_RECORDS_MAX),
     /** How many there are, those not listed included. */
     found: z.number().int(),
+    /** What every row is of, when they do not say it: the item, the month, the day. */
+    about: z.string().optional(),
   });
 
 /** One thing the answer was worded from, for the person to check it against. */
@@ -188,6 +238,14 @@ export const AskSource = z.discriminatedUnion('kind', [
   records('bills', AskBill),
   records('cashMoves', AskCashMove),
   records('repairPrices', AskRepairPrice),
+  records('pay', AskEntry),
+  records('attendance', AskEntry),
+  records('approvals', AskEntry),
+  records('stockMoves', AskEntry),
+  records('transfers', AskEntry),
+  records('opnames', AskEntry),
+  records('orders', AskEntry),
+  records('returns', AskEntry),
 ]);
 export type AskSource = z.infer<typeof AskSource>;
 

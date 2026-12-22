@@ -28,6 +28,8 @@ export interface ScriptedAi {
   readonly calls: AiRequest<unknown>[];
   /** What it replies, in turn. */
   readonly script: Scripted[];
+  /** Whether a model on a paid key can answer. */
+  paid: boolean;
 }
 
 export function scriptedAi(): ScriptedAi {
@@ -39,8 +41,10 @@ export function scriptedAi(): ScriptedAi {
     return ['', reply.map(([name, args], at) => ({ id: `c${String(at)}`, name, args }))];
   };
   const ai: AiGateway = {
+    paidKeyFor: () => scripted.paid,
     run(_caller, feature, request, options) {
       if (feature !== 'assistant') throw new Error(`not scripted: ${feature}`);
+      if (request.paidOnly === true && !scripted.paid) throw new Error('no paid key');
       // The messages as they stood: the loop adds to them as it goes.
       calls.push({ ...request, messages: [...request.messages] } as AiRequest<unknown>);
       // A reply that cannot be used is asked for again, as the gateway does with its next model.
@@ -60,7 +64,8 @@ export function scriptedAi(): ScriptedAi {
       }
     },
   };
-  return { ai, calls, script };
+  const scripted: ScriptedAi = { ai, calls, script, paid: true };
+  return scripted;
 }
 
 /** What the tools answered the model, as it read them. */

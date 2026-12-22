@@ -82,6 +82,8 @@ export {
   type ReorderRow,
   type ReorderScope,
 } from './reorder-plan.js';
+export { registerInventoryCatalog, ti } from './i18n.js';
+export { movementChange, movementTitle } from './labels.js';
 export { SLOW_DAYS, slowItems, type SlowItem, type SlowScope } from './slow-items.js';
 export {
   REORDER_SOURCE_KINDS,

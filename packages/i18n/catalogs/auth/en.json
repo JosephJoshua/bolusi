@@ -995,9 +995,18 @@
       "cashMoves": "cash records",
       "repairPrices": "repair prices",
       "sum": "the sums",
-      "draft": "the form for you"
+      "draft": "the form for you",
+      "pay": "pay and salary advances",
+      "attendance": "attendance",
+      "approvals": "approval requests",
+      "stockMoves": "stock history",
+      "transfers": "transfers between stores",
+      "opnames": "stock counts",
+      "orders": "supplier orders",
+      "returns": "supplier returns"
     },
     "list": {
+      "pieces": "{count} pcs",
       "owed": "Unpaid {amount}",
       "received": "In {day}",
       "returned": "Picked up {day}",
@@ -1022,7 +1031,15 @@
         "items": "Items",
         "bills": "Supplier bills",
         "cashMoves": "Cash records",
-        "repairPrices": "Repair price list"
+        "repairPrices": "Repair price list",
+        "pay": "Pay and salary advances",
+        "attendance": "Attendance",
+        "approvals": "Approval requests",
+        "stockMoves": "Stock history",
+        "transfers": "Transfers",
+        "opnames": "Stock counts",
+        "orders": "Supplier orders",
+        "returns": "Supplier returns"
       }
     },
     "otherSources": "Other data ({count})"

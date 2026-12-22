@@ -241,3 +241,41 @@ test('one source left aside is offered by its name, several by how many', () => 
   expect(otherSourcesLabel([one!])).toBe('Servisan (1)');
   expect(otherSourcesLabel([one!, two!])).toBe('Data lain (2)');
 });
+
+test('a row the server words says what its number counts and what the list is of', () => {
+  const kiriman = {
+    id: 't-1',
+    storeId: 's-1',
+    storeName: 'Toko Sentani',
+    title: 'Toko Sentani ke Toko Abepura',
+    customerName: null,
+    at: Date.UTC(2026, 10, 27),
+    value: { value: 5, unit: 'pieces' as const },
+    status: { text: 'Selesai', alert: false, good: true as const },
+    facts: ['KR-A1-0012', 'Dikirim 27 Nov'],
+    lines: ['3 buah LCD A14', '2 buah Baterai Y12'],
+    figures: [],
+    record: null,
+  };
+  const other = { ...kiriman, id: 't-2', storeId: 's-2', storeName: 'Toko Abepura' };
+  const list = listOf({ ref: 'S1', kind: 'transfers', rows: [kiriman, other], found: 2 });
+  // The date is said once, by what happened on it, and its stores by the title.
+  const plain = (text: string) => text.replaceAll('\u00A0', ' ').replaceAll('\u2060', '');
+  const [row] = list.sections[0]!.rows;
+  expect(row!.value).toBe('5\u00A0buah');
+  expect(row!.notes).toEqual([{ text: 'Selesai', tone: 'success' }]);
+  expect(row!.details.map(plain)).toEqual([
+    'KR-A1-0012 · Dikirim 27 Nov',
+    '3 buah LCD A14',
+    '2 buah Baterai Y12',
+  ]);
+  const moves = listOf({
+    ref: 'S1',
+    kind: 'stockMoves',
+    about: 'LCD A14',
+    rows: [{ ...kiriman, value: { value: -3, unit: 'change' }, facts: ['Agus'], lines: [] }],
+    found: 1,
+  });
+  expect(plain(moves.meta)).toBe('LCD A14 · Toko Sentani');
+  expect(plain(moves.sections[0]!.rows[0]!.details[0]!)).toBe('Agus · 27 Nov');
+});

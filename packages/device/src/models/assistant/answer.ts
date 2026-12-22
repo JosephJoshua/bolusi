@@ -2,11 +2,13 @@
 // paragraphs and points, and where it says so (`[[S2]]`) the figure, records or report they came
 // from. Phone and PC draw these blocks, so an answer reads the same on both. NODE-SAFE.
 import { statusLabel } from '@bolusi/modules/repair';
-import { formatMoney, formatNumber, joinFactsWhole, t } from '@bolusi/i18n';
+import { formatMoney, formatNumber, joinFactsWhole, keepNumbersWhole, t } from '@bolusi/i18n';
 import {
   storeDayOf,
   type AskBill,
   type AskCashMove,
+  type AskEntry,
+  type AskEntryKind,
   type AskItem,
   type AskOwing,
   type AskRepair,
@@ -38,7 +40,7 @@ export interface AnswerRecord extends ChatCardRef {
 /** What stands out about a row: its status, what is still owed. */
 export interface AnswerNote {
   readonly text: string;
-  readonly tone: 'plain' | 'warning' | 'danger';
+  readonly tone: 'plain' | 'success' | 'warning' | 'danger';
 }
 
 /** One figure of a report's row: "Pembayaran masuk", "Rp 12.480.000", "↑ naik 14%". */
@@ -103,6 +105,10 @@ export type AnswerBlock =
 
 // ── the words ───────────────────────────────────────────────────────────────────────────────────
 
+/** A count and what it counts stay on one line: "2 buah". */
+const COUNTED = /(\d) (?=(?:buah|kali|hari|menit)\b)/g;
+const countsWhole = (text: string): string => keepNumbersWhole(text).replace(COUNTED, '$1\u00A0');
+
 const POINT = /^\s*[-•*]\s+/;
 
 /** `**Rp 1.250.000**` apart from the words around it; a mark left open stresses to the line's end. */
@@ -139,7 +145,8 @@ export function answerBlocks(answer: string, sources: readonly AnswerSource[]): 
       (all.slice(0, at).split('**').length - 1) % 2 === 1 ? mark : '',
     )
     // An amount never breaks after "Rp", however the model spaced it.
-    .replace(/\bRp\s+(?=\d)/g, 'Rp\u00A0');
+    .replace(/\bRp\s+(?=\d)/g, 'Rp\u00A0')
+    .replace(COUNTED, '$1\u00A0');
   for (const raw of text.split('\n')) {
     const refs = [...raw.matchAll(/\[\[(S\d+)\]\]/g)].map((match) => match[1]!);
     const line = raw
@@ -361,6 +368,48 @@ function repairPriceRow(row: AskRepairPrice): AnswerRow {
   };
 }
 
+/** A number of an entry as it is read: "Rp 250.000", "3 buah", "3", or "+3" for a change in stock. */
+function entryNumber({ value, unit }: Pick<AskEntry['figures'][number], 'value' | 'unit'>): string {
+  if (unit === 'rp') return formatMoney(value);
+  const count = formatNumber(Math.abs(value));
+  if (unit === 'pieces') return t('auth.assistant.list.pieces', { count });
+  if (value < 0) return `\u2212${count}`;
+  return unit === 'change' && value > 0 ? `+${count}` : count;
+}
+
+/** A record the server words itself: pay, attendance, a Kiriman, a request. */
+function entryRow(row: AskEntry, kind: AskEntryKind, storeOf: StoreOf, today: string): AnswerRow {
+  // The others say in their own words what happened on which day.
+  const when = kind === 'stockMoves' && row.at !== null ? dayOf(row.at, today) : null;
+  // A Kiriman names both its stores.
+  const store = kind === 'transfers' ? null : storeOf(row.storeName);
+  return {
+    key: row.id,
+    title: keepNumbersWhole(row.title),
+    value: row.value === null ? null : entryNumber(row.value),
+    details: [
+      facts(row.customerName, ...row.facts, when, store),
+      ...row.lines.map(countsWhole),
+    ].filter((line) => line !== ''),
+    notes:
+      row.status === null
+        ? []
+        : [
+            {
+              text: keepNumbersWhole(row.status.text),
+              tone: row.status.alert ? 'warning' : row.status.good === true ? 'success' : 'plain',
+            },
+          ],
+    figures: row.figures.map((one) => ({
+      label: one.label,
+      value: entryNumber(one),
+      change: null,
+      bad: false,
+    })),
+    record: row.record === null ? null : { ...row.record, at: row.at ?? 0 },
+  };
+}
+
 /** Columns where a fall is bad news, so it stands out. */
 const FALL_IS_BAD: ReadonlySet<ReportColumnId> = new Set([
   'payments',
@@ -448,12 +497,17 @@ function recordList(source: Records, today: string): AnswerList {
         return source.rows.map((row) => cashMoveRow(row, storeOf, today));
       case 'repairPrices':
         return source.rows.map(repairPriceRow);
+      default:
+        return source.rows.map((row) => entryRow(row, source.kind, storeOf, today));
     }
   })();
   return {
     title: t(`auth.assistant.list.title.${source.kind}`),
     count: formatNumber(source.found),
-    meta: stores.length === 1 ? stores[0]! : '',
+    meta: [source.about, ...(stores.length === 1 ? stores : [])]
+      .filter((one) => one !== undefined)
+      .map((one) => keepNumbersWhole(one))
+      .join('\u00A0· '),
     sections: [{ key: source.kind, title: null, rows, total: null }],
     cut:
       source.found > rows.length

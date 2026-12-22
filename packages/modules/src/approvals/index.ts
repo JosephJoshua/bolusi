@@ -14,6 +14,7 @@ export {
 } from './deciders.js';
 export { createApprovalsModule, type ApprovalsModule } from './manifest.js';
 export type { ApprovalRow } from './queries.js';
+export { approvalStatusLabel } from './copy.js';
 export { APPROVAL_REFUSALS } from './rules.js';
 export type { ApprovalsDatabase, ApprovalRequestsTable } from './schema.js';
 export type { ApprovalsPort } from './runtime.js';

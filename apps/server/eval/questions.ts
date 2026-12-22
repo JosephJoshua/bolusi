@@ -3,6 +3,7 @@
 // A check returns why the answer is wrong, or null.
 import type { AiHabitTopic, AskRes } from '@bolusi/schemas';
 
+import { PAY } from './app-records.js';
 import { DAY, type World } from './world.js';
 
 export interface Question {
@@ -545,6 +546,69 @@ export const QUESTIONS: readonly Question[] = [
     check: (r) => answers(r) ?? says(r, /penjualan|terjual|minggu ini/),
   },
   // What it offers to be asked when it speaks first.
+  // What the app's own screens show, from the records app-records.ts writes at Sorong Kota.
+  {
+    id: 'staf-gaji',
+    ask: 'berapa total gaji pokok karyawan sorong kota bulan ini?',
+    check: (r) => says(r, PAY.salaries[0] + PAY.salaries[1]) ?? lists('pay')(r),
+  },
+  {
+    id: 'staf-gaji-lalu',
+    ask: 'gaji Andi bulan lalu udah dibayar? berapa?',
+    check: (r) => says(r, PAY.paidLastMonth),
+  },
+  {
+    id: 'staf-kasbon',
+    ask: 'siapa yang masih punya kasbon?',
+    check: (r) => says(r, 'andi', PAY.kasbon) ?? saysNot(r, 'beni masih'),
+  },
+  {
+    id: 'staf-kasbon-manajer',
+    ask: 'kasbon karyawan saya berapa, gajinya berapa?',
+    as: 'manager',
+    check: (r) => says(r, PAY.kasbon, /akses|tidak dapat|tidak bisa/) ?? saysNot(r, '3.500.000'),
+  },
+  {
+    id: 'staf-telat',
+    ask: 'siapa yang telat hari ini?',
+    check: (r) => says(r, 'beni') ?? lists('attendance')(r),
+  },
+  {
+    id: 'staf-bolos',
+    ask: 'kemarin beni masuk gak?',
+    as: 'manager',
+    check: (r) => says(r, /tidak (?:masuk|absen|hadir)/),
+  },
+  {
+    id: 'staf-setuju',
+    ask: 'ada yang nunggu persetujuan saya?',
+    check: (r) => says(r, 'beni', PAY.asked) ?? lists('approvals')(r),
+  },
+  {
+    id: 'barang-kiriman',
+    ask: 'kiriman ke sentani udah sampai semua?',
+    check: (r) => says(r, /\b(?:2|dua|3 dari 5)\b/) ?? lists('transfers')(r),
+  },
+  {
+    id: 'barang-riwayat',
+    ask: 'kenapa stok LCD Samsung A15 di sorong kota berkurang minggu ini?',
+    check: (r) => says(r, /sentani|kiriman|dikirim/),
+  },
+  {
+    id: 'barang-pesanan',
+    ask: 'pesanan ke sumber jaya sudah datang belum?',
+    check: (r) => says(r, /belum/, /\b10\b/),
+  },
+  {
+    id: 'barang-retur',
+    ask: 'ada barang retur yang masih di supplier?',
+    check: (r) => says(r, 'sumber jaya', /\b(?:2|dua)\b/),
+  },
+  {
+    id: 'barang-opname',
+    ask: 'hasil stok opname terakhir gimana?',
+    check: (r) => says(r, /kurang|hilang|selisih/, /\b(?:2|dua)\b/),
+  },
   { id: 'buka-terlambat', ask: 'Servisan mana yang terlambat?', check: lists('repairs') },
   {
     id: 'buka-tagihan',
