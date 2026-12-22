@@ -1291,6 +1291,25 @@ const UNDELIVERED: ReadonlyMap<string, MessageFailure> = new Map([
   ['t-4', 'unreachable'],
 ]);
 
+/** What customers of a store that sends messages (`messaging`) wrote back: hours ago, kind, words. */
+const REPLIES: ReadonlyMap<string, readonly (readonly [number, string, string])[]> = new Map([
+  [
+    't-2',
+    [
+      [19, 'text', 'Selamat siang kak, HP saya Oppo biru'],
+      [18, 'audio', ''],
+      [3, 'image', 'Kemarin baterainya sudah kembung begini'],
+      [
+        2,
+        'text',
+        'Kalau ganti baterai, berapa lama selesai? Saya perlu HP ini untuk kerja besok pagi',
+      ],
+      [1, 'text', 'Setuju kak'],
+    ],
+  ],
+  ['t-1', [[1, 'text', 'Saya tunggu di depan toko']]],
+]);
+
 /** The demo runtime, plus switching who acts, so "switch user" in the preview keeps the same tickets. */
 export type DemoRepairRuntime = RepairRuntime & { actAs(role: DemoRepairRole): void };
 
@@ -3795,6 +3814,15 @@ export function demoRepairRuntime(
             }
           : { phoneNumber: null, connected: false, messages: 0, spent: 0, nextCost: 357 },
       }),
+    customerReplies: (ticketId: string) =>
+      Promise.resolve(
+        (messaging ? (REPLIES.get(ticketId) ?? []) : []).map(([hoursAgo, kind, words], at) => ({
+          id: `${ticketId}-reply-${String(at)}`,
+          kind,
+          words,
+          sentAt: HARNESS_NOW - hoursAgo * HOUR,
+        })),
+      ),
     // One phone waiting for pickup looks damaged in its handover photo, so the warning shows.
     checkHandoverPhoto: (ticketId: string) =>
       Promise.resolve(ticketId === 't-11' ? ('newDamage' as const) : ('fine' as const)),

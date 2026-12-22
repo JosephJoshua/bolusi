@@ -2628,5 +2628,20 @@
     "needsNumber": "Belum dapat dinyalakan karena nomor WhatsApp toko belum tersambung.",
     "needsInternet": "Perlu internet untuk menyalakan WhatsApp otomatis.",
     "sent": "Terkirim"
+  },
+  "replies": {
+    "title": "Balasan pelanggan",
+    "earlier": "Lihat {count} pesan sebelumnya",
+    "priceNote": "Harga baru belum dikonfirmasi. Catat jawaban pelanggan lewat “Konfirmasi harga”.",
+    "kind": {
+      "image": "Foto",
+      "video": "Video",
+      "audio": "Pesan suara",
+      "document": "Dokumen",
+      "sticker": "Stiker",
+      "location": "Lokasi",
+      "contacts": "Kontak",
+      "other": "Pesan ini hanya dapat dibuka di WhatsApp"
+    }
   }
 }

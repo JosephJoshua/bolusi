@@ -2116,6 +2116,25 @@ export const PROBE_REGISTRY: ProbeRegistry = {
       () => '/v1/whatsapp/automatic?storeId=01920000-0000-7000-8000-000000000001',
     ),
   },
+  'GET /v1/whatsapp/replies': {
+    crossTenant: { kind: 'denied', verdict: NOT_FOUND, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: `/v1/whatsapp/replies?ticketId=${ctx.tenantBTicketId}`,
+      init: { method: 'GET', headers: actingHeaders(ctx, ctx.tenantAUserId) },
+      foreignId: ctx.tenantBTicketId,
+    }),
+    unassignedStore: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_UNASSIGNED_STORE },
+    unassignedStoreRequest: (ctx) => ({
+      path: `/v1/whatsapp/replies?ticketId=${ctx.tenantAStore2TicketId}`,
+      init: { method: 'GET', headers: actingHeaders(ctx, ctx.tenantAUserId) },
+      foreignId: ctx.tenantAStore2TicketId,
+    }),
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg(
+      'GET',
+      () => '/v1/whatsapp/replies?ticketId=01920000-0000-7000-8000-000000000001',
+    ),
+  },
   // ── QRIS through Xendit ───────────────────────────────────────────────────────────────────────
   'GET /v1/money/qris/accounts': {
     crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },

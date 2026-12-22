@@ -360,7 +360,9 @@ What happens on a linked number comes in at `POST /whatsapp/:tenantId/:connectio
 logged, since Meta signs its posts with the partner's app secret, which we cannot check.
 `events.ts` reads WhatsApp's format; messages both ways, edits, deletions and contact names are
 kept once each in `whatsapp_messages` and `whatsapp_contacts`, whatever order they arrive in. A
-deleted message loses its words. Devices never hold any of it. No number can be linked yet.
+deleted message loses its words. Devices never hold any of it: a servisan's page reads what its
+customer wrote back live, from the store's number only (`GET /v1/whatsapp/replies`,
+`whatsapp/replies.ts`). No number can be linked yet.
 
 ## Current limits
 

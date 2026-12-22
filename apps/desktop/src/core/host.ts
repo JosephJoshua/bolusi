@@ -101,7 +101,10 @@ import {
   type PackedChatState,
 } from '@bolusi/device/models/chat/pack';
 import type { AiLimitRow } from '@bolusi/device/models/ai-limits/model';
-import { createFetchAutomaticStatus } from '@bolusi/device/bootstrap/whatsapp-transport';
+import {
+  createFetchAutomaticStatus,
+  createFetchCustomerReplies,
+} from '@bolusi/device/bootstrap/whatsapp-transport';
 import { createFetchQris } from '@bolusi/device/bootstrap/qris-transport';
 import { createFetchStaffAdmin } from '@bolusi/device/bootstrap/staff-transport';
 import { resolveShellInputs } from '@bolusi/device/bootstrap/shell-inputs';
@@ -435,6 +438,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     ...fetchOptions,
   });
   const automaticStatusFor = createFetchAutomaticStatus({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
+  const customerRepliesFor = createFetchCustomerReplies({
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
     personSession,
@@ -776,6 +785,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       readReceipt: receiptReaderFor,
       readPriceList: priceListReaderFor,
       automaticStatus: automaticStatusFor,
+      customerReplies: customerRepliesFor,
       checkHandoverPhoto: handoverPhotoCheckFor,
       readOrder: orderReaderFor,
       statusSite: deps.apiBaseUrl,
@@ -1980,6 +1990,11 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'repair.automaticStatus': (userId: string) => {
       const ask = repairFor(userId).automaticStatus;
       return ask === undefined ? Promise.resolve({ kind: 'unavailable' }) : ask();
+    },
+    // What a servisan's customer wrote back on WhatsApp, from the server.
+    'repair.customerReplies': (userId: string, ticketId: string) => {
+      const read = repairFor(userId).customerReplies;
+      return read === undefined ? Promise.resolve(null) : read(ticketId);
     },
     // A handover photo held against the intake photo by the server's AI, as the person.
     'repair.checkHandoverPhoto': (userId: string, ticketId: string, mediaId: string) => {

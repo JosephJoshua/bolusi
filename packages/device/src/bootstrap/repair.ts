@@ -19,6 +19,7 @@ import {
 } from '@bolusi/modules/sales';
 import type { OwnPayResult } from '@bolusi/modules/pay';
 import {
+  type CustomerRepliesReader,
   REPAIR_DOCUMENT_KIND,
   REPAIR_PERMISSION,
   REPAIR_TICKET_ENTITY,
@@ -126,6 +127,8 @@ export function createSessionRepairRuntime(deps: {
   readonly automaticStatus?:
     | ((userId: string, storeId: string) => NonNullable<RepairRuntime['automaticStatus']>)
     | undefined;
+  /** What customers wrote back, read for a user (`whatsapp-transport.ts`); absent ⇒ none is shown. */
+  readonly customerReplies?: ((userId: string) => CustomerRepliesReader) | undefined;
   /** The server's handover photo check for a user (`ai-transport.ts`); absent ⇒ none is asked. */
   readonly checkHandoverPhoto?:
     ((userId: string) => NonNullable<RepairRuntime['checkHandoverPhoto']>) | undefined;
@@ -227,6 +230,7 @@ export function createSessionRepairRuntime(deps: {
       identity.storeId === null
         ? undefined
         : deps.automaticStatus?.(identity.userId, identity.storeId),
+    customerReplies: deps.customerReplies?.(identity.userId),
     checkHandoverPhoto: deps.checkHandoverPhoto?.(identity.userId),
     readOrder: deps.readOrder?.(identity.userId),
     ownPay: deps.ownPay?.(identity.userId),

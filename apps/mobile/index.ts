@@ -55,7 +55,10 @@ import {
   createFetchNotaReader,
   createFetchOrderReader,
 } from '@bolusi/device/bootstrap/ai-transport';
-import { createFetchAutomaticStatus } from '@bolusi/device/bootstrap/whatsapp-transport';
+import {
+  createFetchAutomaticStatus,
+  createFetchCustomerReplies,
+} from '@bolusi/device/bootstrap/whatsapp-transport';
 import { createFetchQris } from '@bolusi/device/bootstrap/qris-transport';
 import { createFetchStaffAdmin } from '@bolusi/device/bootstrap/staff-transport';
 import type { PushResponse, PushRouterPort } from './src/push/router.js';
@@ -619,6 +622,12 @@ function createRepair(
     }),
     // The store's WhatsApp number and this month's cost, read live as the person.
     automaticStatus: createFetchAutomaticStatus({
+      baseUrl: apiBaseUrl(),
+      deviceToken: () => keystore.loadDeviceToken(),
+      personSession: (userId) => app.person.sessionFor(userId),
+    }),
+    // What a servisan's customer wrote back on WhatsApp, read live as the person.
+    customerReplies: createFetchCustomerReplies({
       baseUrl: apiBaseUrl(),
       deviceToken: () => keystore.loadDeviceToken(),
       personSession: (userId) => app.person.sessionFor(userId),

@@ -277,6 +277,7 @@ export function createCoreRepairRuntime(deps: {
     technicians: () => call('repair.technicians'),
     readPriceList: (mediaId) => call('repair.readPriceList', mediaId),
     automaticStatus: () => call('repair.automaticStatus'),
+    customerReplies: (ticketId) => call('repair.customerReplies', ticketId),
     checkHandoverPhoto: (ticketId, mediaId) => call('repair.checkHandoverPhoto', ticketId, mediaId),
     loadThumbnail: (ref) => call('repair.loadThumbnail', ref),
     // A PC has no text reader of its own: the server reads the KTP, from a picture made small here.

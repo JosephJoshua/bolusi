@@ -1,7 +1,10 @@
 // The repair screens' runtime port (04 §7), the same pattern as notes: screens (phone and counter PC) read and write
 // through a small typed port the platform binds, never the database or the op log. The commands and
 // queries come straight from the module through `ModulePort`, so a new command needs no new wiring.
+import type { CustomerReply } from '@bolusi/schemas';
+
 import type { AutomaticStatus, AutomaticStatusOutcome } from './automatic-status.js';
+import type { CustomerRepliesReader } from './customer-replies.js';
 import type { HandoverPhotoAnswer } from './handover-photo.js';
 import type { PriceListReadOutcome } from './price-read.js';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -35,6 +38,7 @@ import {
   createRuntimeContext,
   useLiveQuery,
   useThumbnailState,
+  useTick,
   type EntitySyncStatuses,
   type LiveSource,
   type LocationAccess,
@@ -211,6 +215,8 @@ export interface RepairRuntime extends ModulePort<typeof repairModule>, LiveSour
   readonly readPriceList?: ((mediaId: string) => Promise<PriceListReadOutcome>) | undefined;
   /** Ask the server for this store's WhatsApp number and this month's cost; absent ⇒ unknown. */
   readonly automaticStatus?: (() => Promise<AutomaticStatusOutcome>) | undefined;
+  /** Ask the server what a servisan's customer wrote back on WhatsApp; absent ⇒ none is shown. */
+  readonly customerReplies?: CustomerRepliesReader | undefined;
   /**
    * Where the device is, asked for in context ("Absen"). Absent ⇒ this device has no location (a
    * PC), and clocks are recorded without one.
@@ -363,6 +369,35 @@ export function useAutomaticStatus(): AutomaticStatus {
     };
   }, [automaticStatus]);
   return status;
+}
+
+/** How often an open servisan asks for new replies. */
+const REPLIES_EVERY_MS = 60_000;
+
+/**
+ * What a servisan's customer wrote back, asked of the server on opening and each minute after; empty
+ * until known. One failed asking keeps what was read before.
+ */
+export function useCustomerReplies(ticketId: string, asks: boolean): readonly CustomerReply[] {
+  const { customerReplies } = useRepairRuntime();
+  const minute = useTick(REPLIES_EVERY_MS);
+  const [read, setRead] = useState<{
+    readonly ticketId: string;
+    readonly replies: readonly CustomerReply[];
+  } | null>(null);
+  useEffect(() => {
+    if (!asks || customerReplies === undefined) return undefined;
+    let live = true;
+    void customerReplies(ticketId)
+      .catch(() => null)
+      .then((replies) => {
+        if (live && replies !== null) setRead({ ticketId, replies });
+      });
+    return () => {
+      live = false;
+    };
+  }, [asks, customerReplies, ticketId, minute]);
+  return asks && read?.ticketId === ticketId ? read.replies : [];
 }
 
 /** Whether intake asks and servisan show automatic messages here; false until known. */

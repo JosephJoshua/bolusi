@@ -63,6 +63,7 @@ import {
 import { useRecordCustomerMessage } from '../customer-reminder.js';
 import { reminderSummary } from '../reminders.js';
 import { decodeScreenLock, patternSteps } from '../screen-lock.js';
+import { CustomerReplies } from './CustomerReplies.js';
 import { PastRepairs } from './PastRepairs.js';
 import { whatsAppAppUrl, whatsAppUrl } from '../../shared/whatsapp.js';
 import type { QuoteLineRow, TicketDetailRow } from '../queries.js';
@@ -255,6 +256,8 @@ export function TicketDetail({
     setWaiting,
     setMessagesAgreed,
     sendsMessages,
+    replies,
+    priceWaits,
   } = useTicketPage(ticketId, 'ticket');
   const [step, setStep] = useState<Step>(() =>
     answerRequestId !== undefined
@@ -1297,6 +1300,12 @@ export function TicketDetail({
                 )}
               </View>
 
+              <CustomerReplies
+                key={row.id}
+                replies={replies}
+                priceWaits={priceWaits}
+                testID={`${testID}.replies`}
+              />
               {renderPrice(
                 row,
                 contextual('changePrice') ??
