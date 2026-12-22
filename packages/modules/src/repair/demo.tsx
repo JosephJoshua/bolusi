@@ -3245,7 +3245,7 @@ export function demoRepairRuntime(
       return () => listeners.delete(listener);
     },
     notify,
-    recordDepositKasbon: (kasbon) => ledger.recordDepositKasbon(kasbon),
+    money: ledger,
   });
   const runtime = {
     inventory: newStore

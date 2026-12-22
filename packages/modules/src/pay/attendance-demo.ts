@@ -22,6 +22,7 @@ import type {
   StartTimeSet,
 } from './attendance-queries.js';
 import { PAY_PERMISSION } from './constants.js';
+import { PAY_REFUSALS } from './rules.js';
 
 /** The demo's clock out made far from the store, which its Perlu dicek flags. */
 export const DEMO_FAR_CLOCK_ID = 'att-far';
@@ -69,10 +70,11 @@ export function demoAttendance(options: {
   readonly now: number;
   readonly actor: () => { readonly userId: string; readonly permissions: readonly string[] };
   readonly notify: () => void;
+  readonly worksHere?: ((userId: string) => boolean) | undefined;
   /** Whoever has not clocked in today. */
   readonly notInYet?: readonly string[] | undefined;
 }) {
-  const { now, actor, notify, notInYet = ['u-siti', 'u-yosua'] } = options;
+  const { now, actor, notify, worksHere, notInYet = ['u-siti', 'u-yosua'] } = options;
   let photos = 0;
   const photoOf = (userId: string, at: number): MediaRef => {
     photos += 1;
@@ -199,6 +201,12 @@ export function demoAttendance(options: {
   const require = (permission: string): void => {
     if (!can(permission)) throw new DomainError('PERMISSION_DENIED', { permission });
   };
+  /** Nobody records or cancels their own leave. */
+  const requireOther = (userId: string): void => {
+    if (userId !== actor().userId) return;
+    throw PAY_REFUSALS.refuse('ownLeave', { code: 'PERMISSION_DENIED' });
+  };
+  const cancelled = new Set<string>();
   const rowOf = (clock: DemoClock): ClockRow => ({
     ...clock,
     name: null,
@@ -284,12 +292,17 @@ export function demoAttendance(options: {
     },
     recordLeave: (input) => {
       require(PAY_PERMISSION.attendance);
+      const userId = input['userId'] as string;
+      requireOther(userId);
+      if (worksHere?.(userId) === false) {
+        throw PAY_REFUSALS.refuse('notStaff', { code: 'VALIDATION_FAILED' });
+      }
       const fromDay = input['fromDay'] as string;
       const days = input['days'] as number;
       const id = `leave-new-${String((n += 1))}`;
       leaves.push({
         id,
-        userId: input['userId'] as string,
+        userId,
         kind: input['kind'] as LeaveKind,
         fromDay,
         toDay: leaveLastDay({ fromDay, days }),
@@ -302,8 +315,13 @@ export function demoAttendance(options: {
     },
     voidLeave: (input) => {
       require(PAY_PERMISSION.attendance);
-      const at = leaves.findIndex((leave) => leave.id === input['id']);
-      if (at >= 0) leaves.splice(at, 1);
+      const id = input['id'] as string;
+      if (cancelled.has(id)) throw PAY_REFUSALS.refuse('alreadyVoided');
+      const at = leaves.findIndex((leave) => leave.id === id);
+      if (at === -1) throw PAY_REFUSALS.refuse('leaveNotFound', { code: 'ENTITY_NOT_FOUND' });
+      requireOther(leaves[at]!.userId);
+      leaves.splice(at, 1);
+      cancelled.add(id);
       notify();
       return null;
     },
