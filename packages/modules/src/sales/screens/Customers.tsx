@@ -96,6 +96,7 @@ import {
 import type { DocumentPrinter, ReceiptPrinter } from '../../screen-kit/index.js';
 import { CustomerPayStep } from './CustomerPayStep.js';
 import { DepositBackStep, DepositTakeStep } from './CustomerDeposit.js';
+import { KtpFact, KtpStep, KtpViewStep } from './CustomerKtp.js';
 import { depositAccess } from '../customer-deposit.js';
 import { sendByWhatsApp } from './ReceiptActions.js';
 import { SaleDetailStep, type SaleStep } from './SalesHistory.js';
@@ -138,6 +139,8 @@ type Shown =
   | { readonly kind: 'category'; readonly id: string }
   | { readonly kind: 'bon'; readonly id: string }
   | { readonly kind: 'edit'; readonly id: string }
+  | { readonly kind: 'ktp'; readonly id: string }
+  | { readonly kind: 'ktpView'; readonly id: string }
   | {
       readonly kind: 'sale';
       readonly id: string;
@@ -221,6 +224,7 @@ export function CustomersSurface({
           onCategory={() => setShown({ kind: 'category', id: shown.id })}
           onBon={() => setShown({ kind: 'bon', id: shown.id })}
           onEdit={() => setShown({ kind: 'edit', id: shown.id })}
+          onKtp={(kind) => setShown({ kind, id: shown.id })}
           onPay={() => setShown({ kind: 'pay', id: shown.id })}
           onDepositTake={() => setShown({ kind: 'depositTake', id: shown.id })}
           onDepositBack={() => setShown({ kind: 'depositBack', id: shown.id })}
@@ -270,6 +274,24 @@ export function CustomersSurface({
           customerId={shown.id}
           onDone={() => setShown({ kind: 'customer', id: shown.id })}
           testID={`${testID}.depositBack`}
+        />
+      );
+    case 'ktp':
+      return (
+        <KtpStep
+          chrome={chrome}
+          customerId={shown.id}
+          onDone={() => setShown({ kind: 'customer', id: shown.id })}
+          testID={`${testID}.ktp`}
+        />
+      );
+    case 'ktpView':
+      return (
+        <KtpViewStep
+          chrome={chrome}
+          customerId={shown.id}
+          onBack={() => setShown({ kind: 'customer', id: shown.id })}
+          testID={`${testID}.ktpView`}
         />
       );
     case 'edit':
@@ -617,6 +639,7 @@ function CustomerPage({
   onCategory,
   onBon,
   onEdit,
+  onKtp,
   onPay,
   onDepositTake,
   onDepositBack,
@@ -633,6 +656,7 @@ function CustomerPage({
   readonly onCategory: () => void;
   readonly onBon: () => void;
   readonly onEdit: () => void;
+  readonly onKtp: (step: 'ktp' | 'ktpView') => void;
   readonly onPay: () => void;
   readonly onDepositTake: () => void;
   readonly onDepositBack: () => void;
@@ -728,6 +752,7 @@ function CustomerPage({
               onCategory={onCategory}
               onBon={onBon}
               onEdit={canEdit ? onEdit : undefined}
+              onKtp={onKtp}
               owedRows={owedRows}
               onDepositTake={onDepositTake}
               onDepositBack={onDepositBack}
@@ -753,6 +778,7 @@ function CustomerBody({
   onCategory,
   onBon,
   onEdit,
+  onKtp,
   owedRows,
   onDepositTake,
   onDepositBack,
@@ -771,6 +797,7 @@ function CustomerBody({
   readonly onBon: () => void;
   /** Absent for someone who may not fix their name or number. */
   readonly onEdit?: (() => void) | undefined;
+  readonly onKtp: (step: 'ktp' | 'ktpView') => void;
   readonly owedRows: readonly CustomerDebt[];
   readonly onDepositTake: () => void;
   readonly onDepositBack: () => void;
@@ -883,6 +910,12 @@ function CustomerBody({
             ) : null}
           </Fact>
         ) : null}
+        <KtpFact
+          row={row}
+          onRead={() => onKtp('ktp')}
+          onSee={() => onKtp('ktpView')}
+          testID={`${testID}.ktp`}
+        />
         <OrderLinkFact link={link} onAsk={onLinkAsk} testID={`${testID}.link`} />
       </FactGrid>
       {owedRows.length === 0 ? null : (

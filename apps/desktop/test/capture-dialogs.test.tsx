@@ -21,6 +21,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** Stores nothing: hands back what was taken. */
+const asIs = <T,>(taken: T): Promise<T> => Promise.resolve(taken);
+
 function mount(handoff?: HandoffBridge): CaptureDialogs & { unmount: () => void } {
   const dialogs = createCaptureDialogs(handoff);
   const { unmount } = render(
@@ -49,7 +52,7 @@ describe('signature pad', () => {
     const dialogs = mount();
     let signature: unknown;
     act(() => {
-      void dialogs.capture.signature({ title: 'Tanda tangan pelanggan' }).then((s) => {
+      void dialogs.capture.signature({ title: 'Tanda tangan pelanggan' }, asIs).then((s) => {
         signature = s;
       });
     });
@@ -76,9 +79,40 @@ describe('signature pad', () => {
     expect(screen.queryByTestId('desktop.signature')).toBeNull();
   });
 
+  it('stays open until what was taken is stored, then closes; a failed store is told', async () => {
+    const dialogs = mount();
+    const draw = async (): Promise<void> => {
+      const pad = await screen.findByTestId('desktop.signature.pad');
+      fireEvent.pointerDown(pad, { pointerId: 1, clientX: 10, clientY: 20 });
+      fireEvent.pointerUp(pad, { pointerId: 1 });
+      fireEvent.click(screen.getByTestId('desktop.signature.use'));
+    };
+    let finish: (ref: string) => void = () => undefined;
+    const store = vi.fn(() => new Promise<string>((resolve) => (finish = resolve)));
+    let kept: Promise<string | null> = Promise.resolve(null);
+    act(() => void (kept = dialogs.capture.signature({ title: 'Tanda tangan' }, store)));
+    await draw();
+    await waitFor(() => expect(store).toHaveBeenCalledTimes(1));
+    // Being stored: the page under it cannot be pressed yet.
+    expect(screen.queryByTestId('desktop.signature')).not.toBeNull();
+    await act(async () => finish('ref-1'));
+    await expect(kept).resolves.toBe('ref-1');
+    await waitFor(() => expect(screen.queryByTestId('desktop.signature')).toBeNull());
+
+    let failed: Promise<unknown> = Promise.resolve();
+    act(() => {
+      failed = dialogs.capture
+        .signature({ title: 'Tanda tangan' }, () => Promise.reject(new Error('penuh')))
+        .catch((error: unknown) => error);
+    });
+    await draw();
+    expect(await failed).toEqual(new Error('penuh'));
+    await waitFor(() => expect(screen.queryByTestId('desktop.signature')).toBeNull());
+  });
+
   it('starts again on clear', async () => {
     const dialogs = mount();
-    act(() => void dialogs.capture.signature({ title: 'Tanda tangan' }));
+    act(() => void dialogs.capture.signature({ title: 'Tanda tangan' }, asIs));
     const pad = await screen.findByTestId('desktop.signature.pad');
     fireEvent.pointerDown(pad, { pointerId: 1, clientX: 10, clientY: 20 });
     fireEvent.pointerUp(pad, { pointerId: 1 });
@@ -93,7 +127,7 @@ describe('webcam', () => {
     const dialogs = mount();
     let photo: unknown = 'pending';
     act(() => {
-      void dialogs.capture.photo({ title: 'Depan' }).then((p) => {
+      void dialogs.capture.photo({ title: 'Depan' }, asIs).then((p) => {
         photo = p;
       });
     });
@@ -107,7 +141,7 @@ describe('webcam', () => {
   it('tells a refused camera apart from a missing one', async () => {
     cameras([{ kind: 'videoinput', deviceId: 'cam' }], 'NotAllowedError');
     const dialogs = mount();
-    act(() => void dialogs.capture.photo({ title: 'Depan' }));
+    act(() => void dialogs.capture.photo({ title: 'Depan' }, asIs));
     const problem = await screen.findByTestId('desktop.camera.problem');
     expect(problem.textContent).toContain('belum diizinkan');
     expect(screen.queryByTestId('desktop.camera.shoot')).toBeNull();
@@ -116,10 +150,10 @@ describe('webcam', () => {
   it('cancels the open capture when another is asked for, or the app closes', async () => {
     cameras([]);
     const dialogs = mount();
-    const first = dialogs.capture.photo({ title: 'Depan' });
+    const first = dialogs.capture.photo({ title: 'Depan' }, asIs);
     let second: unknown = 'pending';
     act(() => {
-      void dialogs.capture.signature({ title: 'Tanda tangan' }).then((s) => {
+      void dialogs.capture.signature({ title: 'Tanda tangan' }, asIs).then((s) => {
         second = s;
       });
     });
@@ -186,7 +220,7 @@ describe('video recorder', () => {
   it('records with the microphone, then keeps the clip as MP4 once watched back', async () => {
     const camera = liveCamera();
     const dialogs = mount();
-    const video = track(dialogs.capture.video(VIDEO));
+    const video = track(dialogs.capture.video(VIDEO, asIs));
     expect((await screen.findByTestId('desktop.video.hint')).textContent).toBe(VIDEO.hint);
     const start = await screen.findByTestId('desktop.video.start');
     await waitFor(() => expect(start.hasAttribute('disabled')).toBe(false));
@@ -212,7 +246,7 @@ describe('video recorder', () => {
   it('stops by itself at the limit', async () => {
     const camera = liveCamera();
     const dialogs = mount();
-    void dialogs.capture.video({ ...VIDEO, maxMs: 50 });
+    void dialogs.capture.video({ ...VIDEO, maxMs: 50 }, asIs);
     const start = await screen.findByTestId('desktop.video.start');
     await waitFor(() => expect(start.hasAttribute('disabled')).toBe(false));
     fireEvent.click(start);
@@ -223,7 +257,7 @@ describe('video recorder', () => {
   it('closing while recording keeps nothing', async () => {
     liveCamera();
     const dialogs = mount();
-    const video = track(dialogs.capture.video(VIDEO));
+    const video = track(dialogs.capture.video(VIDEO, asIs));
     const start = await screen.findByTestId('desktop.video.start');
     await waitFor(() => expect(start.hasAttribute('disabled')).toBe(false));
     fireEvent.click(start);
@@ -235,7 +269,7 @@ describe('video recorder', () => {
   it('says when the camera or microphone is refused', async () => {
     cameras([{ kind: 'videoinput', deviceId: 'cam' }], 'NotAllowedError');
     const dialogs = mount();
-    act(() => void dialogs.capture.video(VIDEO));
+    act(() => void dialogs.capture.video(VIDEO, asIs));
     const problem = await screen.findByTestId('desktop.video.problem');
     expect(problem.textContent).toContain('mikrofon');
   });
@@ -333,7 +367,7 @@ describe('phone handoff', () => {
     const dialogs = mount(handoff);
     let front!: { value: unknown };
     await act(async () => {
-      front = track(dialogs.capture.photo({ title: 'Depan' }));
+      front = track(dialogs.capture.photo({ title: 'Depan' }, asIs));
       await Promise.resolve();
     });
     // No camera problem first: the QR straight away.
@@ -361,7 +395,7 @@ describe('phone handoff', () => {
     // The next photo goes to the same phone: no new code.
     let back!: { value: unknown };
     await act(async () => {
-      back = track(dialogs.capture.photo({ title: 'Belakang' }));
+      back = track(dialogs.capture.photo({ title: 'Belakang' }, asIs));
       await Promise.resolve();
     });
     expect(await screen.findByTestId('desktop.handoff.onPhone')).toBeTruthy();
@@ -381,7 +415,7 @@ describe('phone handoff', () => {
     const dialogs = mount(handoff);
     let signature!: { value: unknown };
     await act(async () => {
-      signature = track(dialogs.capture.signature({ title: 'Tanda tangan' }));
+      signature = track(dialogs.capture.signature({ title: 'Tanda tangan' }, asIs));
       await Promise.resolve();
     });
     await screen.findByTestId('desktop.handoff.qr');
@@ -412,7 +446,7 @@ describe('phone handoff', () => {
     cameras([]);
     const handoff = fakeHandoff({ ok: true, id: 'h3', urls: [PHONE_PAGE] });
     const dialogs = mount(handoff);
-    act(() => void dialogs.capture.photo({ title: 'Depan' }));
+    act(() => void dialogs.capture.photo({ title: 'Depan' }, asIs));
     await screen.findByTestId('desktop.handoff.qr');
     act(() => handoff.emit({ id: 'h3', type: 'paired' }));
     fireEvent.click(await screen.findByTestId('desktop.handoff.newCode'));
@@ -429,7 +463,7 @@ describe('phone handoff', () => {
     const dialogs = mount(handoff);
     let photo!: { value: unknown };
     await act(async () => {
-      photo = track(dialogs.capture.photo({ title: 'Depan' }));
+      photo = track(dialogs.capture.photo({ title: 'Depan' }, asIs));
       await Promise.resolve();
     });
     expect((await screen.findByTestId('desktop.handoff.problem')).textContent).toContain(
@@ -444,7 +478,7 @@ describe('phone handoff', () => {
     const handoff = fakeHandoff({ ok: true, id: 'h4', urls: [PHONE_PAGE] });
     const dialogs = mount(handoff);
     await act(async () => {
-      void dialogs.capture.photo({ title: 'Depan' });
+      void dialogs.capture.photo({ title: 'Depan' }, asIs);
       await Promise.resolve();
     });
     await screen.findByTestId('desktop.camera.problem');
@@ -458,7 +492,7 @@ describe('phone handoff', () => {
     const dialogs = mount(handoff);
     let video!: { value: unknown };
     await act(async () => {
-      video = track(dialogs.capture.video(VIDEO));
+      video = track(dialogs.capture.video(VIDEO, asIs));
       await Promise.resolve();
     });
     await screen.findByTestId('desktop.handoff.qr');
@@ -486,7 +520,7 @@ describe('phone handoff', () => {
     const dialogs = mount(handoff);
     let video!: { value: unknown };
     await act(async () => {
-      video = track(dialogs.capture.video(VIDEO));
+      video = track(dialogs.capture.video(VIDEO, asIs));
       await Promise.resolve();
     });
     act(() => handoff.emit({ id: 'h6', type: 'paired' }));
@@ -517,7 +551,7 @@ describe('phone handoff', () => {
     const handoff = fakeHandoff({ ok: true, id: 'h6', urls: [PHONE_PAGE] });
     const dialogs = mount(handoff);
     await act(async () => {
-      void dialogs.capture.video(VIDEO);
+      void dialogs.capture.video(VIDEO, asIs);
       await Promise.resolve();
     });
     await screen.findByTestId('desktop.video.problem');
@@ -530,7 +564,7 @@ describe('phone handoff', () => {
     cameras([]);
     const dialogs = mount();
     await act(async () => {
-      void dialogs.capture.photo({ title: 'Depan' });
+      void dialogs.capture.photo({ title: 'Depan' }, asIs);
       await Promise.resolve();
     });
     await screen.findByTestId('desktop.camera.problem');
@@ -544,7 +578,7 @@ describe('waiting and locking', () => {
     expect(dialogs.waitingSince()).toBeNull();
     let signature: unknown = 'pending';
     act(() => {
-      void dialogs.capture.signature({ title: 'Tanda tangan' }).then((s) => {
+      void dialogs.capture.signature({ title: 'Tanda tangan' }, asIs).then((s) => {
         signature = s;
       });
     });

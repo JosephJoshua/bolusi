@@ -14,9 +14,15 @@ test('the list shows who wrote last, what is unread and what still waits', async
   await open(page, 'ready');
   await expect(page.getByTestId('chat-inbox').first()).toContainText('Bolusi Sorong');
   await expect(page.getByTestId('chat-unread').first()).toBeVisible();
+  // A change the server turned down is said until the person has read it.
+  await expect(page.getByTestId('chat-not-done').first()).toContainText('tidak disimpan');
+  await shoot(page, 'inbox-not-done');
+  await page.getByRole('button', { name: 'Mengerti' }).first().click();
+  await expect(page.getByTestId('chat-not-done')).toHaveCount(0);
   await shoot(page, 'inbox');
 
   await open(page, 'offline');
+  await page.getByRole('button', { name: 'Mengerti' }).first().click();
   await expect(page.getByTestId('chat-waiting').first()).toBeVisible();
   await shoot(page, 'inbox-offline');
 
@@ -27,6 +33,10 @@ test('the list shows who wrote last, what is unread and what still waits', async
 
 test('a message is written, answered and waits with a clock until it is sent', async ({ page }) => {
   await open(page, 'direct');
+  await expect(page.getByTestId('chat-not-done').first()).toContainText('tidak disimpan');
+  await shoot(page, 'direct-not-done');
+  await page.getByRole('button', { name: 'Mengerti' }).first().click();
+  await expect(page.getByTestId('chat-not-done')).toHaveCount(0);
   await expect(page.getByTestId('chat-room').first()).toContainText('QRIS');
   await shoot(page, 'direct');
 
@@ -479,6 +489,7 @@ test('a message is answered with one reaction, which shows under it with who gav
   page,
 }) => {
   await open(page, 'ready');
+  await page.getByRole('button', { name: 'Mengerti' }).first().click();
   await page.getByTestId('chat-inbox').first().getByText('Bolusi Sorong').first().click();
   // Others' reactions are counted under the message they were given to.
   const counted = page.getByTestId('chat-reactions').filter({ hasText: '👍 2' }).first();
@@ -524,6 +535,7 @@ test('a chat is muted from its row or its info, marked in the list and left off 
   await page.goto('/?screen=repair&state=owner');
   await expect(page.getByTestId('shell-tabs.chat.count').first()).toHaveText('3');
   await tap(page, 'shell-tabs.chat');
+  await page.getByRole('button', { name: 'Mengerti' }).first().click();
   // A long press on a row offers what can be done with the whole chat.
   const row = page
     .locator('[data-testid^="chat-row-"]')

@@ -13,7 +13,7 @@ import type {
 
 import { aiMonthName } from '../ai-limits/model.js';
 
-import { assistantFigure, type AssistantFigure } from './model.js';
+import { assistantFigure, type AssistantFigure } from './figure.js';
 
 /** One card as Beranda shows it. */
 export interface OverviewCardModel {

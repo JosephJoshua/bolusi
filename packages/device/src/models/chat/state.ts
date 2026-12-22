@@ -209,8 +209,13 @@ export function withSyncResponse(
     if (answer === undefined) outbox.push(item);
     // A refused reaction or step on a task (the message was deleted meanwhile) or mute or read
     // mark (the person left the conversation) needs nobody's attention: it goes.
+    // So does a delete of a message that is gone already.
     else if (
       answer.status === 'refused' &&
+      !(
+        item.change.type === 'message.delete' &&
+        (answer.reason === 'deleted' || answer.reason === 'notFound')
+      ) &&
       item.change.type !== 'read' &&
       item.change.type !== 'message.react' &&
       item.change.type !== 'message.ack' &&

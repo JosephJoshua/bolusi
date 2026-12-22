@@ -96,6 +96,7 @@ import { MoneyRuntimeProvider } from '../../money/runtime.js';
 import { ReceiveDebtDialog } from '../../money/desktop/KasDialogs.js';
 import { depositAccess } from '../customer-deposit.js';
 import { DepositDialog } from './CustomerDeposit.js';
+import { KtpDialog, KtpFact, KtpViewDialog } from './CustomerKtp.js';
 import { useRepairRuntime } from '../../repair/runtime.js';
 import type { FollowUpRow } from '../../repair/follow-ups.js';
 import { useFollowUps } from '../../repair/follow-ups-view.js';
@@ -505,7 +506,7 @@ function CustomerPane({
   // The debts as the payment opened on them: a payment saved drops what it paid off the list.
   const [paying, setPaying] = useState<readonly CustomerDebt[] | null>(null);
   const [task, setTask] = useState<
-    'none' | 'category' | 'bon' | 'edit' | 'depositTake' | 'depositBack'
+    'none' | 'category' | 'bon' | 'edit' | 'depositTake' | 'depositBack' | 'ktp' | 'ktpView'
   >('none');
   const deposits = depositAccess(useRepairRuntime().hasPermission);
   const { note, say } = useDoneNote<string>((text) => text);
@@ -695,6 +696,18 @@ function CustomerPane({
                         testId={`${pane}.deposit`}
                       />
                     ) : null}
+                    <KtpFact
+                      row={row}
+                      onRead={() => {
+                        say(null);
+                        setTask('ktp');
+                      }}
+                      onSee={() => {
+                        say(null);
+                        setTask('ktpView');
+                      }}
+                      testId={`${pane}.ktp`}
+                    />
                     <OrderLinkFact
                       link={link}
                       onAsk={(ask) => {
@@ -888,6 +901,19 @@ function CustomerPane({
                     setTask('none');
                   }}
                 />
+              ) : null}
+              {task === 'ktp' ? (
+                <KtpDialog
+                  customer={row}
+                  onClose={() => setTask('none')}
+                  onDone={() => {
+                    setTask('none');
+                    say(tsales('sales.ktp.saved'));
+                  }}
+                />
+              ) : null}
+              {task === 'ktpView' ? (
+                <KtpViewDialog customer={row} onClose={() => setTask('none')} />
               ) : null}
               {task === 'edit' ? (
                 <EditDialog
