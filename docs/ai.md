@@ -690,6 +690,12 @@ The cards live in their modules (`money/cost-draft.tsx`, `purchasing/order-draft
   Permintaan barang of that store answer it; others it asked for are pointed out. A correction of one
   already sent waits until that one is back, which the server checks too. Drafted only for someone who may send goods from
   this store (`inventory.transfer`); at most 20 items.
+- **Tugas** (2026-12-23): "suruh Ani hitung stok LCD besok" writes a task for one colleague who
+  works in the business now, found by the name said (`ai/task-draft.ts`); a name that may be
+  several people is asked back. "Kirim tugas" sends it as a message in their one-to-one chat and
+  makes it a task there, exactly as "Jadikan tugas" does, under the answer's id, so one ask is one
+  message whatever the device. The card then follows it: waiting, sent, done. Its words and day can
+  be changed before it goes; once it went, it is changed in Chat. Anyone who has Chat may.
 - **Pesan ke pelanggan** (2026-12-06): "kabari servisan 12, LCD masih dikirim"
   writes the news for the customer and names the servisan as the person did (its
   number, its counter, or the customer's name among phones still in the store);

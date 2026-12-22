@@ -199,6 +199,7 @@ export {
   useStaffChatPicker,
   useStaffChatRoom,
   useStaffChatTask,
+  useStaffTaskDraft,
   type StaffChatOlder,
   type StaffChatPhotoSource,
   type StaffChatPhotos,

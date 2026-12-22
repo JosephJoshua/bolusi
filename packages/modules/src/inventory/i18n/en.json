@@ -614,9 +614,11 @@
       "savedTitle": "Transfer {number}",
       "from": "From {store}",
       "line": "{qty} × {name}",
-      "unmatched": "Not sent, check the name:",
-      "short": "More than the stock here.",
-      "shortLine": "{line} ({extra} more than the stock)",
+      "unmatched": "Not sent, unclear which item:",
+      "notSent": "Not sent yet: {items}",
+      "short": "Only {count} in stock here",
+      "none": "None in stock here",
+      "went": "Sent",
       "send": "Send items",
       "edit": "Edit",
       "cancelEdit": "Back",
@@ -626,7 +628,8 @@
       "earlier": "The earlier transfer, {number}, was already sent. Cancel it first, then send this one.",
       "unreadable": "It cannot be read on this device yet. Open this conversation again.",
       "earlierArrived": "The earlier transfer, {number}, has arrived. Ask for a new one with what is missing.",
-      "requested": "{store} already asked for this. Answer it in Kiriman, under Requests, so it is not sent twice."
+      "requested": "{store} already asked for {items}. Send from that request so it does not go twice.",
+      "openRequest": "Open the request"
     }
   },
   "pick": {

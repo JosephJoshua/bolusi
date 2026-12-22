@@ -4,7 +4,7 @@
 import type { StockTransferDraft } from '@bolusi/schemas';
 import { useState } from 'react';
 
-import type { DraftStanding } from '../../screen-kit/draft.js';
+import type { DraftLine, DraftStanding } from '../../screen-kit/draft.js';
 import { ti } from '../i18n.js';
 import { useInventoryQuery } from '../runtime.js';
 import { useSendTransfer } from './actions.js';
@@ -122,7 +122,7 @@ export function useTransferCard(draft: DraftedTransfer): TransferCardState {
 /** What a draft not sent from here still shows: where it goes and its parts. */
 export const draftedTransferText = (draft: DraftedTransfer) => ({
   headline: headingTo(draft.toStoreName),
-  lines: draft.lines.map(transferLineText),
+  lines: [...sentFrom(draft), ...draft.lines.map(transferLineText)],
 });
 
 /** What was asked for and is not going, for as long as nothing says otherwise. */
@@ -132,19 +132,42 @@ export const notSent = (draft: DraftedTransfer) =>
     : { said: ti('inventory.transfer.ai.unmatched'), items: draft.unmatched };
 
 /** Where the goods come from: the store the draft was filled in for. */
-export const sentFrom = (draft: DraftedTransfer): string | undefined =>
+const sentFrom = (draft: DraftedTransfer): readonly DraftLine[] =>
   draft.store === undefined
-    ? undefined
-    : ti('inventory.transfer.ai.from', { store: draft.store.name });
+    ? []
+    : [{ said: ti('inventory.transfer.ai.from', { store: draft.store.name }), tone: 'muted' }];
+
+/** What the stock here does not reach for, or null where it does. */
+export function shortOf(line: Pick<SendLine, 'qty' | 'onHand'>): string | null {
+  const count = Math.max(0, line.onHand);
+  if (line.qty <= count) return null;
+  return count === 0
+    ? ti('inventory.transfer.ai.none')
+    : ti('inventory.transfer.ai.short', { count });
+}
 
 /** What the card says of the transfer it became. */
 export function useSentTransfer(draft: DraftedTransfer, transfer: TransferDetailRow) {
   const cancelled = transfer.stage === 'cancelled';
   return {
     headline: headingTo(draft.toStoreName),
-    lines: transfer.lines.map((line) => transferLineText({ name: line.name, qty: line.sent })),
+    lines: [
+      ...sentFrom(draft),
+      ...transfer.lines.map((line) => transferLineText({ name: line.name, qty: line.sent })),
+      ...(draft.unmatched.length === 0
+        ? []
+        : [
+            {
+              said: ti('inventory.transfer.ai.notSent', { items: draft.unmatched.join(', ') }),
+              tone: 'muted' as const,
+            },
+          ]),
+    ],
     outcome: {
-      said: ti(`inventory.transfer.stage.${transfer.stage}`),
+      said:
+        transfer.stage === 'sent'
+          ? ti('inventory.transfer.ai.went')
+          : ti(`inventory.transfer.stage.${transfer.stage}`),
       tone: cancelled ? ('muted' as const) : ('success' as const),
     },
   };
@@ -171,13 +194,14 @@ export function useTransferDraftForm(
   // Goods within what that store asked for answer its request, which closes it.
   const answers = about.find((one) => send.lines.every((line) => line.qty <= askedFor(one, line)));
 
+  const asked = answers === undefined ? about[0] : undefined;
+
   // Kept until the card has read the transfer back, so its button is never pressable in between.
   const [landed, setLanded] = useState(false);
   const sending = useSendTransfer(() => setLanded(true));
   const [editing, setEditing] = useState(false);
   // What it held as its fields were opened, to go back to.
   const [before, setBefore] = useState(start);
-  const isShort = (line: SendLine): boolean => line.qty > Math.max(0, line.onHand);
   return {
     runner: sending.runner,
     draft: send,
@@ -200,17 +224,13 @@ export function useTransferDraftForm(
           },
         },
     headline: headingTo(draft.toStoreName),
-    lines: send.lines.map((line) =>
-      isShort(line)
-        ? ti('inventory.transfer.ai.shortLine', {
-            line: transferLineText(line),
-            extra: line.qty - Math.max(0, line.onHand),
-          })
-        : transferLineText(line),
-    ),
-    /** What was not found, else that more goes than the stock here. */
-    warning:
-      notSent(draft) ?? (send.lines.some(isShort) ? ti('inventory.transfer.ai.short') : null),
+    from: sentFrom(draft),
+    lines: send.lines.flatMap((line): readonly DraftLine[] => {
+      const short = shortOf(line);
+      return short === null
+        ? [transferLineText(line)]
+        : [transferLineText(line), { said: short, tone: 'warning' }];
+    }),
     /** The request of that store it answers, or null. */
     answers:
       answers === undefined
@@ -220,9 +240,17 @@ export function useTransferDraftForm(
           ]),
     /** Goods that store asked for apart from this, else what the button does. */
     hint:
-      about.length > 0 && answers === undefined
-        ? ti('inventory.transfer.ai.requested', { store: draft.toStoreName })
-        : ti('inventory.transfer.form.stockLeaves'),
+      asked === undefined
+        ? ti('inventory.transfer.form.stockLeaves')
+        : ti('inventory.transfer.ai.requested', {
+            store: draft.toStoreName,
+            items: send.lines
+              .filter((line) => askedFor(asked, line) > 0)
+              .map((line) => line.name)
+              .join(', '),
+          }),
+    /** The request to send from instead. */
+    requestId: asked?.id ?? null,
     ready: canSend(send),
     send: () => sending.send({ ...send, requestId: answers?.id ?? null }),
     busy: sending.runner.busy || landed,

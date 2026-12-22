@@ -2,14 +2,13 @@
 import { color, QuantityStepper, Rows, space, Text, TextButton, type } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
-import { DraftCard } from '../../../screen-kit/screens/draft-card.js';
+import { DraftCard, Warned } from '../../../screen-kit/screens/draft-card.js';
 import { MAX_MOVEMENT_QTY } from '../../constants.js';
 import { ti } from '../../i18n.js';
-import { overStockHint } from '../../take-part.js';
 import {
   draftedTransferText,
   notSent,
-  sentFrom,
+  shortOf,
   useSentTransfer,
   useTransferCard,
   useTransferDraftForm,
@@ -25,18 +24,28 @@ export interface TransferDraftCardProps {
   readonly draft: DraftedTransfer;
   /** Opens the transfer it became. */
   readonly onOpenTransfer: (transferId: string) => void;
+  /** Opens what the other store asked for. */
+  readonly onOpenRequest: (requestId: string) => void;
 }
 
 export function TransferDraftCard({
   draft,
   onOpenTransfer,
+  onOpenRequest,
 }: TransferDraftCardProps): React.JSX.Element | null {
   const card = useTransferCard(draft);
   switch (card.kind) {
     case 'reading':
       return null;
     case 'open':
-      return <OpenTransfer draft={draft} start={card.start} requests={card.requests} />;
+      return (
+        <OpenTransfer
+          draft={draft}
+          start={card.start}
+          requests={card.requests}
+          onOpenRequest={onOpenRequest}
+        />
+      );
     case 'sent':
       return <SentTransfer draft={draft} transfer={card.transfer} onOpen={onOpenTransfer} />;
     case 'closed': {
@@ -45,7 +54,6 @@ export function TransferDraftCard({
         <DraftCard
           title={ti('inventory.transfer.ai.closedTitle')}
           {...draftedTransferText(draft)}
-          place={sentFrom(draft)}
           warning={tone === 'warning' ? said : null}
           outcome={tone === 'muted' ? { said, tone } : undefined}
           primary={
@@ -78,8 +86,6 @@ function SentTransfer({
       title={ti('inventory.transfer.ai.savedTitle', { number: transfer.transferNumber })}
       headline={headline}
       lines={lines}
-      place={sentFrom(draft)}
-      warning={notSent(draft)}
       outcome={{
         ...outcome,
         open: { label: ti('inventory.transfer.ai.open'), onPress: () => onOpen(transfer.id) },
@@ -93,10 +99,12 @@ function OpenTransfer({
   draft,
   start,
   requests,
+  onOpenRequest,
 }: {
   readonly draft: DraftedTransfer;
   readonly start: SendDraft;
   readonly requests: readonly StockRequestDetailRow[];
+  readonly onOpenRequest: (requestId: string) => void;
 }): React.JSX.Element {
   const form = useTransferDraftForm(draft, start, requests);
   return (
@@ -104,31 +112,43 @@ function OpenTransfer({
       title={ti('inventory.transfer.ai.title')}
       headline={form.headline}
       lines={[
+        ...form.from,
         ...(form.answers === null ? [] : [form.answers]),
         ...(form.editing ? [] : form.lines),
       ]}
-      place={sentFrom(draft)}
-      warning={form.warning}
+      warning={form.editing ? null : notSent(draft)}
       errorCode={form.runner.errorCode}
       onClearError={form.runner.clearError}
       hint={form.hint}
+      hintWarns={form.requestId !== null}
       primary={{
         label: ti('inventory.transfer.ai.send'),
         onPress: form.send,
         disabled: !form.ready,
         busy: form.busy,
       }}
-      secondary={[{ label: form.turn.label, onPress: form.turn.press, testID: `${TEST_ID}.edit` }]}
+      secondary={[
+        { label: form.turn.label, onPress: form.turn.press, testID: `${TEST_ID}.edit` },
+        ...(form.requestId === null
+          ? []
+          : [
+              {
+                label: ti('inventory.transfer.ai.openRequest'),
+                onPress: () => onOpenRequest(form.requestId!),
+                testID: `${TEST_ID}.request`,
+              },
+            ]),
+      ]}
       testID={TEST_ID}
     >
       {form.editing ? (
         <Rows>
           {form.draft.lines.map((line) => {
-            const over = overStockHint(line, line.qty);
+            const short = shortOf(line);
             return (
               <View key={line.itemId} style={styles.line}>
                 <Text style={styles.name}>{line.name}</Text>
-                {over === null ? null : <Text style={styles.over}>{over}</Text>}
+                {short === null ? null : <Warned said={short} />}
                 <View style={styles.qty}>
                   {form.draft.lines.length === 1 ? (
                     <View />
@@ -172,5 +192,4 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: space.md,
   },
-  over: { ...type.bodySm, color: color.warning },
 });

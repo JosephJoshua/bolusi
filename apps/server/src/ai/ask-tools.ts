@@ -905,7 +905,7 @@ export const ASK_TOOLS = {
         .string()
         .max(AI_TASK_TEXT_MAX)
         .describe(
-          'what is to be done, written to the colleague in one or two short, polite, formal Indonesian sentences: "Tolong hitung stok LCD di etalase." Keep an hour they said; leave out the name, a greeting and the day it is due, and add nothing they did not say',
+          'what is to be done, written to the colleague in one or two short, polite, formal Indonesian sentences: "Tolong hitung stok LCD di etalase." Keep an hour they said; leave out the name and a greeting, and add nothing they did not say',
         ),
       dueDay: day.optional().describe('YYYY-MM-DD, the last day for it; leave out when not said'),
       corrects: CORRECTS,

@@ -30,6 +30,7 @@ function show(
 ) {
   const run = vi.fn(() => Promise.resolve({ transferId: FIRST }));
   const onOpenTransfer = vi.fn();
+  const onOpenRequest = vi.fn();
   const runtime = {
     subscribe: () => () => undefined,
     hasPermission: () => true,
@@ -92,11 +93,12 @@ function show(
             ...draft,
           }}
           onOpenTransfer={onOpenTransfer}
+          onOpenRequest={onOpenRequest}
         />
       </InventoryRuntimeProvider>
     </TooltipProvider>,
   );
-  return { run, onOpenTransfer };
+  return { run, onOpenTransfer, onOpenRequest };
 }
 
 const id = 'inventory.desk.aiTransfer';
@@ -107,7 +109,7 @@ describe('goods for another store filled in by Tanya AI', () => {
   it('are sent under the answer, less what the person took off', async () => {
     const { run } = show();
     expect(await text()).toContain('belum dikirim');
-    expect(await text()).toContain('5 × Barang b (lebih 3 dari stok)');
+    expect(await text()).toContain('Stok di sini hanya 2');
     fireEvent.click(screen.getByTestId(`${id}.edit`));
     fireEvent.click(screen.getByTestId(`${id}.line.b.remove`));
     fireEvent.click(primary()!);
@@ -124,7 +126,7 @@ describe('goods for another store filled in by Tanya AI', () => {
 
   it('once sent say so, and open the transfer', async () => {
     const { onOpenTransfer } = show({ corrected: true }, { [FIRST]: 'sent' });
-    expect(await text()).toContain('Dalam perjalanan');
+    expect(await text()).toContain('Sudah dikirim');
     expect(primary()).toBeNull();
     fireEvent.click(screen.getByTestId(`${id}.open`));
     expect(onOpenTransfer).toHaveBeenCalledWith(FIRST);
@@ -163,7 +165,9 @@ describe('goods for another store filled in by Tanya AI', () => {
     );
     cleanup();
     const more = show({}, {}, { a: 1 });
-    expect(await text()).toContain('Toko Manokwari sudah meminta barang ini');
+    expect(await text()).toContain('Toko Manokwari sudah meminta');
+    fireEvent.click(await screen.findByTestId('inventory.desk.aiTransfer.request'));
+    expect(more.onOpenRequest).toHaveBeenCalledWith('request');
     fireEvent.click(primary()!);
     await waitFor(() => expect(more.run).toHaveBeenCalledOnce());
     expect(more.run).toHaveBeenCalledWith(

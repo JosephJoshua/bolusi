@@ -264,7 +264,7 @@ export function timelineOf(state: ChatState, conversationId: string): readonly C
       deleted: false,
       reactions: [],
       mentions: change.mentions,
-      task: null,
+      task: refused === null ? taskWithWaiting(state, change.messageId, null) : null,
       announcement: change.announcement,
       acks: [],
       tick: refused === null ? 'waiting' : 'refused',
