@@ -47,7 +47,12 @@ export { whatsAppAppUrl, whatsAppUrl } from '../../shared/whatsapp.js';
 export { registerRepairCatalog, tn, type RepairKey } from '../i18n.js';
 export { AttentionList, type AttentionListProps } from './AttentionList.js';
 export type { AttentionCount, AttentionRequest } from '../attention.js';
-export { attentionTime, describeAttentionRequest, readAttention } from '../attention.js';
+export {
+  attentionTime,
+  describeAttentionRequest,
+  readAttention,
+  useRequestsWaiting,
+} from '../attention.js';
 export type { HeldWorkPort } from '../held-work.js';
 export type { WaitingBrowsersPort } from '../waiting-browsers.js';
 export { answersInPlace } from '../approval-copy.js';

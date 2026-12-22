@@ -18,7 +18,7 @@ import {
 import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
-import { openPlace } from './sidebar.js';
+import { navButton, openPlace } from './sidebar.js';
 import { shoot } from './shoot.js';
 
 const DATA_DIR = mkdtempSync(path.join(tmpdir(), 'bolusi-e2e-'));
@@ -63,11 +63,7 @@ async function leave(testId: string): Promise<void> {
 
 async function toBelanja(): Promise<void> {
   await openPlace(page, 'Barang');
-  await page
-    .getByRole('navigation')
-    .getByRole('button', { name: 'Belanja', exact: true })
-    .first()
-    .click();
+  await navButton(page, 'Belanja').first().click();
 }
 
 for (const [width, height] of [

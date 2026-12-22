@@ -1210,6 +1210,7 @@
     "atStore": "Settled on the store’s own devices",
     "uncollected": "Phones not collected",
     "belowZero": "Stock below zero",
+    "ordersOverdue": "Orders overdue",
     "partlyReceived": "Orders partly received",
     "transfersOver": "Transfers to check",
     "opnameWaiting": "Stock opname waiting for approval",
@@ -1430,7 +1431,8 @@
     },
     "unanswered": {
       "title": "Returns not answered"
-    }
+    },
+    "requestsWaiting": "{count, plural, one {# approval is waiting for you} other {# approvals are waiting for you}}"
   },
   "bulk": {
     "assignTitle": "Choose a technician for {count} repairs",
