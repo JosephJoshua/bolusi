@@ -126,7 +126,8 @@ function partsBlock(bill: BillDetailRow): RecordBlock<BillMove> {
       id: `line.${line.itemId}`,
       title: line.name,
       detail: billLineText(line),
-      warning: billLineHint(line),
+      // A voided bill waits for nothing.
+      warning: open ? billLineHint(line) : null,
       amount: line.amount,
     })),
     totals: [

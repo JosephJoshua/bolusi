@@ -1255,6 +1255,18 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('purchasing.desk.pay').getByText('Laci utama').click();
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('purchasing.desk.pay')).toHaveCount(0);
+    // One entered twice and voided, with why.
+    await page.getByTestId('purchasing.desk.billFilter.all').click();
+    await page
+      .getByTestId('purchasing.desk.bills')
+      .getByText(/INV\/\u2060?MP\/\u2060?2611-/)
+      .first()
+      .click();
+    await expect(page.getByTestId('purchasing.desk.bill')).toContainText('Nota dicatat dua kali');
+    await expect(page.getByTestId('purchasing.desk.bill')).not.toContainText('belum datang');
+    await pointerAway(page);
+    await expect(page.getByRole('tooltip')).toHaveCount(0);
+    await check(`bill-void-${size}`);
 
     // A new bill: seven suppliers, so a search above them finds one, typos and all.
     await page.getByTestId('purchasing.desk.newBill').click();
