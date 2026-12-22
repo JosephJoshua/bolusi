@@ -14,6 +14,10 @@ const ASKED_BY: Readonly<Record<string, 'woman' | 'man'>> = {
   cost: 'woman',
   order: 'woman',
   clock: 'man',
+  tell: 'man',
+  ask: 'man',
+  claim: 'man',
+  deposit: 'woman',
 };
 
 const words = (key: RepairKey): string => {

@@ -5,6 +5,7 @@
  */
 import { formatMoney, t } from '@bolusi/i18n';
 import {
+  CoachedView,
   color,
   Fact,
   FactGrid,
@@ -1438,18 +1439,20 @@ export function ProposalStep({
       testID={testID}
     >
       <View style={styles.proposal}>
-        <Text style={repairStyles.caption}>{tn(PRICE_KIND_KEY[line.kind])}</Text>
-        <Text style={styles.proposalDescription}>{line.description}</Text>
-        <Text style={styles.proposalAmount} testID={`${testID}.amount`}>
-          {formatMoney(line.amount)}
-        </Text>
-        {/* An extra zero shows here, where the customer hears it: 1.500.000 → 3.500.000. */}
-        <Text style={repairStyles.body} testID={`${testID}.newTotal`}>
-          {tn('repair.price.newTotal', {
-            from: formatMoney(total),
-            to: formatMoney(total + line.amount),
-          })}
-        </Text>
+        <CoachedView testID={`${testID}.price`}>
+          <Text style={repairStyles.caption}>{tn(PRICE_KIND_KEY[line.kind])}</Text>
+          <Text style={styles.proposalDescription}>{line.description}</Text>
+          <Text style={styles.proposalAmount} testID={`${testID}.amount`}>
+            {formatMoney(line.amount)}
+          </Text>
+          {/* An extra zero shows here, where the customer hears it: 1.500.000 → 3.500.000. */}
+          <Text style={repairStyles.body} testID={`${testID}.newTotal`}>
+            {tn('repair.price.newTotal', {
+              from: formatMoney(total),
+              to: formatMoney(total + line.amount),
+            })}
+          </Text>
+        </CoachedView>
         {line.reason === null ? null : (
           <>
             <Text style={styles.proposalLabel}>{tn('repair.price.changeReason')}</Text>

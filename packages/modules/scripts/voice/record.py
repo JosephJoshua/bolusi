@@ -70,6 +70,8 @@ def spoken(text: str) -> str:
     text = re.sub(r"\b0\d{3} \d{4} \d{4}\b", lambda m: ", ".join(" ".join(UNITS[int(d)] for d in part) for part in m[0].split()), text)
     text = re.sub(r"Rp ([\d.]*\d)", lambda m: f"{in_words(int(m[1].replace('.', '')))} rupiah", text)
     text = re.sub(r"\b([A-Z])(\d+)\b", lambda m: f"{m[1]} {in_words(int(m[2]))}", text)
+    # A servisan's number is read digit by digit.
+    text = re.sub(r"\b0\d+\b", lambda m: " ".join(UNITS[int(d)] for d in m[0]), text)
     text = re.sub(r"\d+", lambda m: in_words(int(m[0])), text)
     return text if text[-1] in ".?!" else f"{text}."
 

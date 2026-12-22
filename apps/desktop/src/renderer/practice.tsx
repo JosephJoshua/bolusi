@@ -127,7 +127,7 @@ function PracticeStore({
   readonly onLeave: () => void;
   readonly onEnd: LessonPages['end'];
 }): React.JSX.Element {
-  const { ended, hear } = useLessonOutcome(lesson, onEnd);
+  const { ended, progress, hear } = useLessonOutcome(lesson, onEnd);
   const practice = usePractice(start, Date.now, hear, lesson?.as);
   const drafts = useWindowDrafts();
   const names = useMemo(
@@ -154,10 +154,20 @@ function PracticeStore({
         overview={overview}
         menuItems={[]}
         {...drafts}
-        practiceBar={<PracticeBar practice={practice} onLeave={onLeave} />}
+        practiceBar={
+          // In a lesson what was printed or sent is part of the story, so the strip does not deny it.
+          <PracticeBar
+            practice={lesson === null ? practice : { said: 'repair.practice.safe' }}
+            onLeave={onLeave}
+          />
+        }
       />
       {lesson === null || ended ? null : (
-        <LessonCoach lesson={lesson} onRead={(say) => hear(LESSON_READ, { say })} />
+        <LessonCoach
+          lesson={lesson}
+          progress={progress}
+          onRead={(say) => hear(LESSON_READ, { say })}
+        />
       )}
     </RepairRuntimeProvider>
   );

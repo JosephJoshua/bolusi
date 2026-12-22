@@ -63,7 +63,13 @@ export const DESK_SCREENS: Readonly<Record<LessonId, readonly LessonScreen[]>> =
   ],
   handover: [
     press('repair.desk.start.handover', 'repair.lesson.handover.open'),
-    press('repair.desk.board.table.row.t-7', 'repair.lesson.handover.pick'),
+    {
+      on: 'repair.desk.board.table.row.*',
+      steps: [
+        { target: 'repair.desk.board.search', is: '0006', say: 'repair.lesson.handover.number' },
+        { target: 'repair.desk.board.table.row.t-7', say: 'repair.lesson.handover.pick' },
+      ],
+    },
     press('repair.desk.ticket.action.handover', 'repair.lesson.handover.start'),
     {
       on: HANDOVER,
@@ -117,6 +123,77 @@ export const DESK_SCREENS: Readonly<Record<LessonId, readonly LessonScreen[]>> =
       steps: [
         { target: `${COUNT}.recount`, say: 'repair.lesson.closeKas.recount' },
         { target: `${COUNT}.submit`, say: 'repair.lesson.closeKas.save' },
+      ],
+    },
+  ],
+  tell: [
+    press('nav.repair', 'repair.lesson.tell.tab'),
+    press('repair.desk.board.views.pickup', 'repair.lesson.tell.ready'),
+    press('repair.desk.board.table.row.t-4', 'repair.lesson.tell.pick'),
+    press('repair.desk.ticket.action.message', 'repair.lesson.tell.send'),
+  ],
+  ask: [
+    press('nav.repair', 'repair.lesson.tell.tab'),
+    press('repair.desk.board.table.row.t-12', 'repair.lesson.ask.pick'),
+    press('repair.desk.ticket.action.decidePrice', 'repair.lesson.ask.open'),
+    {
+      on: 'repair.desk.proposal.agree',
+      steps: [
+        { target: 'repair.desk.proposal.price', look: true, say: 'repair.lesson.ask.call' },
+        { target: 'repair.desk.proposal.agree', say: 'repair.lesson.ask.agree' },
+      ],
+    },
+  ],
+  claim: [
+    press('nav.repair', 'repair.lesson.tell.tab'),
+    {
+      on: 'repair.desk.board.search',
+      steps: [
+        { target: 'repair.desk.board.search', is: '0005', say: 'repair.lesson.claim.number' },
+        { target: 'repair.desk.board.table.row.t-8', say: 'repair.lesson.claim.pick' },
+      ],
+    },
+    {
+      on: 'repair.desk.ticket.action.warrantyClaim',
+      steps: [
+        { target: 'repair.desk.ticket.repairTypes', look: true, say: 'repair.lesson.claim.valid' },
+        { target: 'repair.desk.ticket.action.warrantyClaim', say: 'repair.lesson.claim.start' },
+      ],
+    },
+    {
+      on: `${INTAKE}.complaint`,
+      steps: [
+        { target: `${INTAKE}.complaint`, say: 'repair.lesson.claim.complaint' },
+        { target: `${INTAKE}.check.screen.issue`, say: 'repair.lesson.claim.broken' },
+        { target: `${INTAKE}.photo.all`, say: 'repair.lesson.receive.photoAll' },
+        { target: `${INTAKE}.photo.*`, each: true, say: 'repair.lesson.receive.photo' },
+        { target: `${INTAKE}.total`, look: true, say: 'repair.lesson.claim.free' },
+        { target: `${INTAKE}.save`, say: 'repair.lesson.receive.save' },
+      ],
+    },
+  ],
+  check: [
+    press('nav.repair', 'repair.lesson.tell.tab'),
+    press('repair.desk.board.views.inStore', 'repair.lesson.check.view'),
+    press('repair.desk.board.check.start', 'repair.lesson.check.start'),
+    {
+      on: 'repair.desk.check.tick.*',
+      steps: [
+        { target: 'repair.desk.check.tick.*', each: true, say: 'repair.lesson.check.tick' },
+        { target: 'repair.desk.check.save', say: 'repair.lesson.check.save' },
+      ],
+    },
+  ],
+  deposit: [
+    press('nav.kas', 'repair.lesson.cost.tab'),
+    press('money.desk.kas.move', 'repair.lesson.cost.open'),
+    {
+      on: `${MOVE}.amount`,
+      steps: [
+        { target: `${MOVE}.amount`, is: '1.000.000', say: 'repair.lesson.deposit.amount' },
+        { target: `${MOVE}.reason`, say: 'repair.lesson.deposit.reason' },
+        { target: `${MOVE}.kind.deposit`, say: 'repair.lesson.deposit.kind' },
+        { target: `${MOVE}.submit`, say: 'repair.lesson.cost.save' },
       ],
     },
   ],
