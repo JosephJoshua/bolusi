@@ -22,7 +22,10 @@ export function describePayApproval(row: ApprovalRow): ApprovalDescription {
         ? [tpay('pay.approval.balanceAfter', { amount: formatMoney(row.counted) })]
         : []),
       tpay('pay.approval.installment', { amount: formatMoney(Number(input['installment'] ?? 0)) }),
-      tpay('pay.approval.reason', { reason: String(input['reason'] ?? '') }),
+      // Asked from the kasbon form the two are the same words, which the request shows itself.
+      ...(input['reason'] === row.reason
+        ? []
+        : [tpay('pay.approval.reason', { reason: String(input['reason'] ?? '') })]),
     ],
   };
 }

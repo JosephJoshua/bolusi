@@ -240,7 +240,7 @@ export function demoApprovals(options: {
         (other) =>
           other.status === 'waiting' &&
           other.kind === kind.id &&
-          other.basis === against.basis &&
+          stands(other) &&
           targetOf(kind, other.input).entityId === target,
       );
       if (twice) throw refuse('alreadyAsked');

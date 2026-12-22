@@ -1277,7 +1277,7 @@ describe('a kasbon asked on top of one', () => {
     expect(row).toMatchObject({ amount: 300_000, counted: 1_100_000 });
     const { amount, notes } = describeRepairApproval(row);
     expect(amount).toBe(formatMoney(300_000));
-    expect(notes[0]).toBe(`Sisa kasbon menjadi ${formatMoney(1_100_000)}`);
+    expect(notes[0]).toBe(`Total kasbon jika disetujui: ${formatMoney(1_100_000)}`);
     // The limit is on all of it.
     await refused(
       h.approvals('approveRequest', { requestId }, h.managerId),

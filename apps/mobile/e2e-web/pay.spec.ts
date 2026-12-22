@@ -293,7 +293,7 @@ test('an owner asked for a kasbon reads what was asked and what it comes to', as
   // Siti owes Rp 1.000.000 already.
   const asked = page.getByTestId('approvals.step').filter({ visible: true });
   await expect(asked).toContainText(/Rp.2\.000\.000/);
-  await expect(asked).toContainText(/Sisa kasbon menjadi\sRp.3\.000\.000/);
+  await expect(asked).toContainText(/Total kasbon jika disetujui:\sRp.3\.000\.000/);
   await shoot(page, '14-owner-decides');
 });
 

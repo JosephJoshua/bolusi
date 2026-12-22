@@ -539,7 +539,7 @@ function refundMoney(book: DemoBook, input: Input): void {
   const amount = Number(input['amount']);
   const money = book.documentMoney(document.id);
   const credit = Math.max(0, -(money?.balance ?? 0));
-  if (money === null || amount > credit + money.charged - money.reduced) {
+  if (money === null || amount > money.paid) {
     throw MONEY_REFUSALS.refuse('refundAbovePaid', { code: 'VALIDATION_FAILED' });
   }
   const decides = book.holds(MONEY_PERMISSION.refund);

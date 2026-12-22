@@ -202,17 +202,22 @@ export function createApprovalRules(kinds: ApprovalKinds) {
       throw refuse('targetNotFound', { code: 'ENTITY_NOT_FOUND' });
     }
     // One open question per decision on a record: a second would be answered twice.
-    const open = await ctx.db
+    const waiting = await ctx.db
       .selectFrom('approvalRequests')
-      .select('id')
+      .select(['inputJson', 'basis', 'amount'])
       .where('storeId', '=', storeOf(op))
       .where('kind', '=', kind.id)
       .where('targetId', '=', target.entityId)
       .where('status', '=', 'waiting')
       .where('basis', '=', payload.basis)
       .where('id', '!=', op.entityId)
-      .executeTakeFirst();
-    if (open !== undefined) throw refuse('alreadyAsked');
+      .execute();
+    for (const row of waiting) {
+      // One that no longer stands (the store's cancel fee moved) reads closed, so it holds nothing.
+      if (await requestStands(asNever(ctx.db), scope, kind, JSON.parse(row.inputJson), row)) {
+        throw refuse('alreadyAsked');
+      }
+    }
   };
 
   const approvedRule: Rule = async (op, ctx) => {

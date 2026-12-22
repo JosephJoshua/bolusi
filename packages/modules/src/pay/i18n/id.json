@@ -292,7 +292,7 @@
   },
   "approval": {
     "title": "Kasbon untuk {name}",
-    "balanceAfter": "Sisa kasbon menjadi {amount}",
+    "balanceAfter": "Total kasbon jika disetujui: {amount}",
     "installment": "Cicilan {amount} per bulan",
     "reason": "Keperluan: {reason}"
   },

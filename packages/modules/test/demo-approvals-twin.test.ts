@@ -464,6 +464,11 @@ const STEPS: Readonly<Record<string, Step>> = {
   'a cancel asked on a cancelled servisan': then(cancel, askCancel),
   'a cancel asked on one collected': then(collected, askCancel),
   'a cancel asked on one taken back': then(collected, takeBack, askCancel),
+  'a cancel asked again after the store changed its fee': then(
+    over(askCancel, { fee: 4_000 }),
+    (w) => w.repair('owner').run('setCancelFees', { beforeWork: 20_000, afterWork: 100_000 }),
+    over(askCancel, { fee: 4_000 }),
+  ),
   'a cancel approved': then(askCancel, approve),
   'a cancel approved by a manager': then(askCancel, by(approve, 'manager')),
   'a cancel approved after the work started': then(askCancel, start, approve),
@@ -666,6 +671,11 @@ const STEPS: Readonly<Record<string, Step>> = {
   ),
   'money back by a manager beyond their limit': then(collected, (w) =>
     refund(w, 50_000, 'manager'),
+  ),
+  'money back beyond what was paid of a debt': then(
+    repaired,
+    (w) => unpaid(w, { payments: [{ account: 'cash', amount: 100_000 }] }, 'owner'),
+    (w) => refund(w, 200_000),
   ),
   'money back by a manager within it': then(collected, (w) => refund(w, 20_000, 'manager')),
   'money back by a manager in two parts': then(
