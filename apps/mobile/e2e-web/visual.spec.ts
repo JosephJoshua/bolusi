@@ -106,7 +106,7 @@ const MATRIX: readonly Row[] = [
   },
   { screen: 'assistant', state: 'offline', testId: 'assistant-screen', text: 'Tanya AI' },
   // Opened from the evening summary's notification: the summary first.
-  { screen: 'assistant', state: 'summary', testId: 'assistant-summary', text: 'Perlu dilihat' },
+  { screen: 'assistant', state: 'summary', testId: 'assistant-summary', text: 'Perlu perhatian' },
   // Beranda: the cards and saved charts counted now; no chart kept yet; with no connection it says so.
   { screen: 'beranda', state: 'ready', testId: 'beranda-screen', text: 'Pembayaran masuk' },
   {
@@ -571,6 +571,7 @@ test('Tanya AI: pay, attendance, goods on their way, changes and chats are read 
     ['Siapa yang terlambat absen?', 'attendance', 2],
     ['Kiriman mana yang belum sampai?', 'goods', 3],
     ['Siapa yang mengubah harga LCD?', 'changes', 2],
+    ['Siapa yang belum dibalas di WhatsApp?', 'whatsapp', 2],
     ['Apa kata chat soal LCD?', 'chat', 2],
   ] as const) {
     await page.getByTestId('assistant-composer.field').first().fill(question);

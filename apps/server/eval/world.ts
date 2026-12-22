@@ -16,6 +16,7 @@ import {
 import { seedAppRecords } from './app-records.js';
 import { seedChanges } from './changes.js';
 import { seedChats } from './chats.js';
+import { seedWhatsApp } from './whatsapp.js';
 
 const HOUR = 3_600_000;
 export const DAY = 24 * HOUR;
@@ -636,6 +637,9 @@ export async function seedWorld(h: IdentityHarness, shop: Shop): Promise<World> 
     stores: [storeIds[0]!, storeIds[1]!],
     now: NOW,
   });
+  await h.idb.forTenant(tenantId, (work) =>
+    seedWhatsApp(work, { tenantId, owner, storeId: storeIds[0]!, now: NOW }),
+  );
   return {
     shop,
     h,

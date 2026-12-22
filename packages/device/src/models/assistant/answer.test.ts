@@ -1,7 +1,7 @@
 // A Tanya AI answer as blocks: its words, and the records and reports it names where it names them.
 import { REPAIR_DOCUMENT_KIND } from '@bolusi/modules/repair';
 import { SALES_DOCUMENT_KIND } from '@bolusi/modules/sales';
-import { storeTime, type AskMessage, type AskSource } from '@bolusi/schemas';
+import { storeTime, type AskMessage, type AskSource, type AskWhatsApp } from '@bolusi/schemas';
 import { expect, test } from 'vitest';
 
 import {
@@ -426,4 +426,41 @@ test('days are said as in Chat, against the day the answer is read', () => {
   expect(ahead!.notes).toEqual([]);
   const [due] = read('chatTasks', [{ ...row, task }, elsewhere], at + DAY);
   expect(due!.notes).toEqual([{ text: 'Paling lambat hari ini', tone: 'warning' }]);
+});
+
+test('WhatsApp tells who wrote, and a list of who waits is called so', () => {
+  const row = {
+    id: 'w1',
+    customerName: 'Yohanis',
+    storeName: 'Sorong',
+    fromCustomer: true,
+    at: Date.UTC(2026, 10, 30, 1),
+    text: 'jadi Rp 450.000?',
+    carries: null,
+  };
+  const ours = { ...row, id: 'w2', fromCustomer: false, text: '', carries: 'image' as const };
+  const listOf = (rows: AskWhatsApp[], unanswered?: true) => {
+    const source = { ref: 'S1', kind: 'whatsApp' as const, rows, found: rows.length };
+    const [shown] = answerSources(
+      [unanswered ? { ...source, unanswered } : source],
+      '2026-11-30',
+      row.at,
+    );
+    if (shown?.kind !== 'list') throw new Error('no list');
+    return { title: shown.list.title, rows: shown.list.sections[0]!.rows };
+  };
+  const chat = listOf([row, ours]);
+  expect(chat.title).toBe('WhatsApp dengan Yohanis');
+  expect(chat.rows.map((one) => [one.title, one.words])).toEqual([
+    ['Yohanis', 'jadi Rp\u00a0450.000?'],
+    ['Toko', 'Foto'],
+  ]);
+  const several = listOf([{ ...row, customerName: null }, ours]);
+  expect(several.title).toBe('WhatsApp pelanggan');
+  expect(several.rows.map((one) => one.title)).toEqual([
+    'Nomor disembunyikan',
+    'Toko kepada Yohanis',
+  ]);
+  expect(listOf([{ ...ours, storeName: null }, row]).rows[0]!.title).toBe('Anda');
+  expect(listOf([row], true).title).toBe('Belum dibalas di WhatsApp');
 });

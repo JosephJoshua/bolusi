@@ -158,6 +158,12 @@ HOW TO WORK
   people said, not what the books show: "X bilang sudah lunas" is checked with the records when they
   ask whether it is so. photosShow is what a photo seems to show: "di fotonya terlihat ...", and a total
   read there may be misread. Found nothing: search once more in other words, then say so.
+- "WA", "WhatsApp", "pelanggan bilang apa", "chat sama pak X" with a customer = find_whatsapp and
+  read_whatsapp; "siapa yang belum dibalas?" = find_whatsapp with unanswered. Chat is staff only,
+  WhatsApp is with customers: asked for "chat" with neither said, look in both. The rules for chats
+  above hold for it too: read around a message before you say what was agreed. A last message that
+  asks nothing ("ok makasih") does not wait for an answer: leave it out when you say who does. A
+  customer's word is not what the books show, and a "setuju" there approves nothing by itself.
 - Say of staff only what the records show, plainly and without judging anyone.
 - omset, omzet, pemasukan, uang masuk = money.payments. laba, untung = money.profit. penjualan
   barang/aksesoris, barang laku = the sales report or find_sales, never inventory.used, which is parts
@@ -549,39 +555,43 @@ function placedDraft(
   );
 }
 
-/** The tools that look for a customer by the words given, and the field that holds them. */
-const NAME_FIELD: ReadonlyMap<string, string> = new Map([
-  ['find_repairs', 'words'],
-  ['find_sales', 'words'],
-  ['who_owes', 'words'],
-  ['find_messages', 'searches'],
-  ['find_customers', 'words'],
-  ['find_changes', 'record'],
+/** The tools that look for a customer by the words given, and the fields that hold them. */
+const NAME_FIELDS: ReadonlyMap<string, readonly string[]> = new Map([
+  ['find_repairs', ['words']],
+  ['find_sales', ['words']],
+  ['who_owes', ['words']],
+  ['find_messages', ['searches']],
+  ['find_customers', ['words']],
+  ['find_changes', ['record']],
+  ['find_whatsapp', ['customer', 'searches']],
+  ['read_whatsapp', ['customer']],
 ]);
 
 /** A search for a customer the model knows by a mark looks for the name; the model never reads it. */
 function searchedByName(call: AiToolCall, names: NameBook): AiToolCall {
-  const field = NAME_FIELD.get(call.name);
-  if (field === undefined) return call;
-  const words = (call.args as Record<string, unknown> | null)?.[field];
+  const args = call.args as Record<string, unknown> | null;
   const revealed = (one: unknown): unknown => (typeof one === 'string' ? names.reveal(one) : one);
-  return typeof words === 'string' || Array.isArray(words)
-    ? {
-        ...call,
-        args: {
-          ...(call.args as object),
-          [field]: Array.isArray(words) ? words.map(revealed) : revealed(words),
-        },
-      }
-    : call;
+  const looked = (NAME_FIELDS.get(call.name) ?? []).flatMap((field) => {
+    const words = args?.[field];
+    if (typeof words === 'string') return [[field, revealed(words)] as const];
+    return Array.isArray(words) ? [[field, words.map(revealed)] as const] : [];
+  });
+  return looked.length === 0 ? call : { ...call, args: { ...args, ...Object.fromEntries(looked) } };
 }
 
-/** Each permission once, with every store it was read in, and every chat once. */
+/** Each permission once, with every store it was read in, and every chat and WhatsApp number once. */
 function joinedReads(all: readonly AskRead[]): AskRead[] {
   const stores = new Map<string, Set<string>>();
   const chats = new Set<string>();
   const messages = new Set<string>();
+  const numbers = new Set<string>();
+  const whatsApp = new Set<string>();
   for (const read of all) {
+    if ('numbers' in read) {
+      for (const id of read.numbers) numbers.add(id);
+      for (const id of read.whatsApp) whatsApp.add(id);
+      continue;
+    }
     if ('chats' in read) {
       for (const id of read.chats) chats.add(id);
       for (const id of read.messages) messages.add(id);
@@ -594,6 +604,7 @@ function joinedReads(all: readonly AskRead[]): AskRead[] {
   return [
     ...[...stores].map(([permission, ids]) => ({ permission, storeIds: [...ids] })),
     ...(chats.size === 0 ? [] : [{ chats: [...chats], messages: [...messages] }]),
+    ...(numbers.size === 0 ? [] : [{ numbers: [...numbers], whatsApp: [...whatsApp] }]),
   ];
 }
 
