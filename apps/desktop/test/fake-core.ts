@@ -1,6 +1,6 @@
 // The stand-in core the window tests run against: a state the test sets, repair calls answered
 // from the seeded demo, and a log of every call.
-import type { ActiveSession } from '@bolusi/core';
+import { PRACTICE_LATER, type ActiveSession } from '@bolusi/core';
 import type { SwitcherUser } from '@bolusi/device/models/switcher/model';
 import { demoRepairRuntime } from '@bolusi/modules/repair/demo';
 import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
@@ -38,6 +38,13 @@ export class FakeCore {
     'staff.unsyncedDevices': () => [],
     // The business's Gudangs, read where Belanja lists what the store owes them: none.
     'purchasing.gudangs': () => [],
+    // Nothing in conflict, and Latihan already put off, so its offer covers no screen.
+    'conflicts.query': (_userId, name) => ({
+      rows:
+        name === 'practiceMarks'
+          ? [OWNER, TECH].map(({ id }) => ({ userId: id, mark: PRACTICE_LATER }))
+          : [],
+    }),
   };
   private readonly listeners = new Set<() => void>();
   /** The seeded repair data the core's repair calls answer from; a test can change it directly. */

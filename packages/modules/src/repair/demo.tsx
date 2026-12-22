@@ -1108,12 +1108,12 @@ export function demoTicketCount(search: string): number {
   return Number.isInteger(count) && count > 0 ? count : 0;
 }
 
-/** Whether a preview URL asks for a full Perlu dicek (`?busy=1`): many requests and flagged records. */
-/** Opened with `?new=1`: everyone is new here, so Latihan is offered. */
+/** Whether a preview URL makes everyone new here (`?newcomer=1`), so Latihan is offered. */
 export function demoNewHere(search: string): boolean {
-  return new URLSearchParams(search).get('new') === '1';
+  return new URLSearchParams(search).get('newcomer') === '1';
 }
 
+/** Whether a preview URL asks for a full Perlu dicek (`?busy=1`): many requests and flagged records. */
 export function demoBusy(search: string): boolean {
   return new URLSearchParams(search).get('busy') === '1';
 }

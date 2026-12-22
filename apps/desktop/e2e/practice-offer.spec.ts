@@ -50,7 +50,7 @@ for (const [width, height] of [
       });
     };
     await page.getByTestId('repair.desk.start').waitFor();
-    await page.evaluate(() => window.localStorage.setItem('bolusi.demo.new', '?new=1'));
+    await page.evaluate(() => window.localStorage.setItem('bolusi.demo.new', '?newcomer=1'));
     await page.reload();
     const offer = page.getByTestId('repair.desk.practice.offer');
 

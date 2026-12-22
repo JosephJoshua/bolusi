@@ -5,7 +5,7 @@
 import { expect, shoot, test } from './qa';
 
 test('someone new is offered Latihan once, and may put it off', async ({ page }) => {
-  await page.goto('/?screen=repair&state=counter&new=1');
+  await page.goto('/?screen=repair&state=counter&newcomer=1');
   const offer = page.getByTestId('repair.practice.offer');
   await expect(offer).toContainText('Ingin belajar dulu?');
   await shoot(page, 'practice-offer', 'offer');
@@ -13,7 +13,7 @@ test('someone new is offered Latihan once, and may put it off', async ({ page })
   await expect(offer).toHaveCount(0);
   await expect(page.getByTestId('repair.start')).toBeVisible();
 
-  await page.goto('/?screen=repair&state=counter&new=1');
+  await page.goto('/?screen=repair&state=counter&newcomer=1');
   await page.getByTestId('repair.practice.offer.confirm').click();
   await expect(page.getByTestId('repair.lessons')).toBeVisible();
   await page.getByTestId('repair.practice.leave').click();
