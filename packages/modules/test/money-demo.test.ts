@@ -6,7 +6,7 @@ import { demoMoneyLedger } from '../src/money/demo.js';
 
 test('its cash is still to count today, at any hour', async () => {
   for (let hour = 0; hour < 24; hour += 1) {
-    const now = new Date(2026, 11, 22, hour, 30).getTime();
+    const now = new Date(2026, 11, 22, hour, 30, 0, 1).getTime();
     const demo = demoMoneyLedger(
       {
         now,
@@ -23,6 +23,9 @@ test('its cash is still to count today, at any hour', async () => {
     const [drawer] = (await demo.query('cashDrawer', {})).rows as {
       counts: Parameters<typeof countToday>[0];
     }[];
+    // Times are whole milliseconds, as a device records them: queries refuse anything else.
+    expect(JSON.stringify(demo.documentMoney('t-demo-a'))).toContain('"paid":350000');
+    expect(JSON.stringify(demo.documentMoney('t-demo-a'))).not.toMatch(/\d\.\d/);
     expect(drawer!.counts.length).toBeGreaterThan(0);
     expect(countToday(drawer!.counts, now), `at ${String(hour)}.30`).toBeNull();
   }

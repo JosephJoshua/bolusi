@@ -198,6 +198,43 @@ describe('what became of a message', () => {
     expect(await send(id)).toEqual({ status: 'delivered' });
   });
 
+  test('without our id an event finds its message by WhatsApp’s, once that is known', async () => {
+    const id = nextId();
+    const delivered = () =>
+      recordDelivery(deps(), tenantId, connectionId, {
+        providerMessageId: `wamid.${id}`,
+        state: { status: 'delivered' },
+      });
+    let overtaking: unknown;
+    whatsapp.beforeAnswer = async () => {
+      overtaking = await delivered();
+    };
+    await send(id);
+    expect(overtaking).toBe('notYet');
+    expect(await row(id)).toMatchObject({ status: 'accepted' });
+    expect(await delivered()).toEqual({ status: 'delivered' });
+    expect(await row(id)).toMatchObject({ status: 'delivered' });
+  });
+
+  test('without our id, a message staff sent from the phone is nobody’s', async () => {
+    const id = nextId();
+    const byStaff = () =>
+      recordDelivery(deps(), tenantId, connectionId, {
+        providerMessageId: 'wamid.staff',
+        state: { status: 'delivered' },
+      });
+    await send(id);
+    expect(await byStaff()).toBeNull();
+    // A message that never got its answer does not hold such events up for good.
+    whatsapp.error = new Error('timeout');
+    const lost = nextId();
+    await send(lost);
+    expect(await byStaff()).toBe('notYet');
+    h.clock.advance(60_000);
+    expect(await byStaff()).toBeNull();
+    expect(await row(lost)).toMatchObject({ status: 'unconfirmed' });
+  });
+
   test('an event for a message this connection did not send changes nothing', async () => {
     const id = nextId();
     await send(id);
