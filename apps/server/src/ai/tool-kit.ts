@@ -82,6 +82,8 @@ export interface ToolOutcome {
   readonly draft?: AiDraft;
   /** The work filled in changes what was filled in earlier here, rather than adding to it. */
   readonly corrects?: boolean;
+  /** The answer that filled in the reminder, already on, that this one takes the place of. */
+  readonly insteadOf?: string;
   /** The model gave no amount at all, rather than one that cannot be used. */
   readonly amountLeftOut?: boolean;
   /** The parts of the list the one part of an order may be, when it is not clear which. */

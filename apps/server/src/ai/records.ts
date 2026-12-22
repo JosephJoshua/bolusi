@@ -32,7 +32,14 @@ import { sql } from 'kysely';
 
 import { customersOwing } from '../reports/reports.js';
 import { stockElsewhere } from '../stock/elsewhere.js';
-import { cashMovesReadable, categoryLabels, standingBills, wordsIn } from './catalog.js';
+import {
+  cashMovesReadable,
+  categoryLabels,
+  openDrawers,
+  standingBills,
+  wordsIn,
+} from './catalog.js';
+import type { AskPerson } from './tool-kit.js';
 
 const DAY_MS = 86_400_000;
 
@@ -469,12 +476,13 @@ export async function findCashMoves(
     readonly over: FoundOver;
     readonly direction: 'out' | 'in';
     readonly words?: string;
-    readonly readable: (permission: string) => Promise<readonly string[]>;
+    readonly person: Pick<AskPerson, 'readable' | 'rolesIn'>;
   },
 ): Promise<FoundRecords<AskCashMove> & { readonly totalRp: number }> {
   if (where.storeIds.length === 0) return { ...none<AskCashMove>(), totalRp: 0 };
   const labels = await categoryLabels(db, where.direction === 'out' ? 'expense' : 'income');
-  const readable = await cashMovesReadable(db, where.readable);
+  const readable = await cashMovesReadable(db, where.person.readable);
+  const inOpenDrawers = await openDrawers(db, where.storeIds, where.person);
   const rows = await db
     .selectFrom('moneyEntries as e')
     .select(['e.id', 'e.storeId', 'e.createdAt', 'e.amount', 'e.category', 'e.reason'])
@@ -485,6 +493,7 @@ export async function findCashMoves(
     .where('e.createdAt', '>=', String(where.over.fromMs))
     .where('e.createdAt', '<', String(where.over.beforeMs))
     .where(readable)
+    .where(inOpenDrawers)
     .orderBy('e.amount', 'desc')
     .orderBy('e.createdAt', 'desc')
     .execute();

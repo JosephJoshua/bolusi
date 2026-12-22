@@ -17,6 +17,8 @@ export interface ChatTurn<O> {
   readonly hidden: boolean;
   /** The person's thumbs up (true) or down (false), if given. */
   readonly helpful: boolean | null;
+  /** When a reminder said it by itself; null where the person asked. */
+  readonly reminded: string | null;
   /** While it is answered: what the assistant is doing now; null before it says. */
   readonly step: AskStep | null;
   /** While it is answered: the answer written so far ('' before the first word). */
@@ -116,6 +118,7 @@ export function useChat<O>({
           stopped: false,
           hidden: false,
           helpful: null,
+          reminded: null,
           step: null,
           written: '',
         },
@@ -650,4 +653,176 @@ export function useLeftChat(personId: string | null): LeftChat {
     }),
     [personId],
   );
+}
+
+/** What a reminder needs for it to be switched, deleted and found under its answer. */
+interface Kept {
+  readonly id: string;
+  readonly turnId: string;
+  /** The answers whose reminders this one took the place of. */
+  readonly replaces: readonly string[];
+  readonly active: boolean;
+  readonly last: {
+    readonly conversationId: string;
+    readonly at: number;
+    readonly unseen: boolean;
+  } | null;
+}
+
+export interface ChatReminders<R, F extends string, W extends string> {
+  /** The list, once it is opened; `closed` while the conversation shows. */
+  readonly list: Pick<KeptList<R, F>, 'state' | 'open' | 'close'>;
+  /** Told since the person last looked, latest first. */
+  readonly news: readonly R[];
+  /**
+   * What the draft of this answer became: a reminder, or one that another took the place of; null
+   * while it was not switched on. The list may still be on its way, or could not be read.
+   */
+  readonly of: (turnId: string) => R | 'replaced' | 'reading' | 'unread' | null;
+  /** Switches on what an answer filled in. */
+  readonly start: (turnId: string) => void;
+  readonly starting: (turnId: string) => boolean;
+  readonly switchTo: (id: string, active: boolean) => void;
+  readonly remove: (id: string) => void;
+  /** Why the last change to it (by its id, or its answer's) did not stand. */
+  readonly failed: (id: string) => F | W | null;
+  /** The person opened this conversation: what was told in it is no longer new. */
+  readonly saw: (conversationId: string) => void;
+}
+
+/**
+ * What Tanya AI tells the person later (docs/ai.md, "Reminders"): read as the page opens, so a card
+ * in the conversation knows whether it is on. A switch or a delete shows at once; one the server
+ * refuses goes back and says why. Every change is followed by a fresh read, for its next time.
+ */
+export function useReminders<R extends Kept, F extends string, W extends string>(controls: {
+  readonly reminders: () => Promise<
+    { readonly kind: 'listed'; readonly items: readonly R[] } | { readonly kind: F }
+  >;
+  readonly startReminder: (turnId: string) => Promise<'started' | W | F>;
+  readonly switchReminder: (id: string, active: boolean) => Promise<'switched' | W | F>;
+  readonly removeReminder: (id: string) => Promise<'removed' | F>;
+}): ChatReminders<R, F, W> {
+  const { reminders, startReminder, switchReminder, removeReminder } = controls;
+  const live = useLive();
+  const [state, setState] = useState<KeptListState<R, F>>({ kind: 'loading' });
+  const [shown, setShown] = useState(false);
+  const [starting, setStarting] = useState<ReadonlySet<string>>(new Set());
+  const [failures, setFailures] = useState<ReadonlyMap<string, F | W>>(new Map());
+  // Bumped by every change and read: only the latest list, with no change on its way, is shown.
+  const changes = useRef(0);
+  const pending = useRef(0);
+  const read = useCallback(async () => {
+    changes.current += 1;
+    const asked = changes.current;
+    const outcome = await reminders();
+    if (!live.current || changes.current !== asked || pending.current > 0) return;
+    // What is listed already stands over a read that failed.
+    setState((now) => ('items' in outcome || !('items' in now) ? outcome : now));
+  }, [live, reminders]);
+  useEffect(() => void read(), [read]);
+  // What each switch is asked to be and what the server last said it is, while a change is on its way:
+  // pressed again meanwhile, the last press is sent after it, so they never arrive out of turn.
+  const switching = useRef(new Map<string, { wanted: boolean; stands: boolean }>());
+  const show = (change: (items: readonly R[]) => readonly R[]) =>
+    setState((now) => ('items' in now ? { kind: 'listed', items: change(now.items) } : now));
+  /** `id` names it in `failed`; `undo` puts back what the change showed. */
+  const tryOn = async (id: string, done: Promise<F | W | null>, undo: () => void) => {
+    changes.current += 1;
+    pending.current += 1;
+    setFailures((now) => new Map([...now].filter(([one]) => one !== id)));
+    const failed = await done;
+    pending.current -= 1;
+    if (!live.current) return;
+    if (failed !== null) {
+      undo();
+      setFailures((now) => new Map(now).set(id, failed));
+    }
+    if (pending.current === 0) await read();
+  };
+  const items = 'items' in state ? state.items : [];
+  return {
+    list: {
+      state: shown ? state : { kind: 'closed' },
+      open: () => {
+        setShown(true);
+        setFailures(new Map());
+        void read();
+      },
+      close: () => setShown(false),
+    },
+    news: items
+      .filter((one) => one.last?.unseen === true)
+      .sort((a, b) => (b.last?.at ?? 0) - (a.last?.at ?? 0)),
+    of: (turnId) => {
+      const became = items.find((one) => one.turnId === turnId);
+      if (became !== undefined) return became;
+      if (items.some((one) => one.replaces.includes(turnId))) return 'replaced';
+      return state.kind === 'loading' ? 'reading' : 'items' in state ? null : 'unread';
+    },
+    start: (turnId) => {
+      if (starting.has(turnId)) return;
+      setStarting((now) => new Set(now).add(turnId));
+      void tryOn(
+        turnId,
+        startReminder(turnId).then((outcome) =>
+          outcome === 'started' ? null : (outcome as F | W),
+        ),
+        () => undefined,
+      ).then(() => {
+        if (live.current) {
+          setStarting((now) => new Set([...now].filter((one) => one !== turnId)));
+        }
+      });
+    },
+    starting: (turnId) => starting.has(turnId),
+    switchTo: (id, active) => {
+      const to = (next: boolean) =>
+        show((now) => now.map((one) => (one.id === id ? { ...one, active: next } : one)));
+      to(active);
+      const underway = switching.current.get(id);
+      if (underway !== undefined) {
+        underway.wanted = active;
+        return;
+      }
+      const one = { wanted: active, stands: !active };
+      switching.current.set(id, one);
+      const send = async (): Promise<F | W | null> => {
+        while (one.wanted !== one.stands) {
+          const { wanted } = one;
+          const outcome = await switchReminder(id, wanted);
+          if (outcome !== 'switched') return outcome as F | W;
+          one.stands = wanted;
+        }
+        return null;
+      };
+      void tryOn(
+        id,
+        send().finally(() => switching.current.delete(id)),
+        () => to(one.stands),
+      );
+    },
+    remove: (id) => {
+      const before = items;
+      show((now) => now.filter((one) => one.id !== id));
+      void tryOn(
+        id,
+        removeReminder(id).then((outcome) => (outcome === 'removed' ? null : (outcome as F))),
+        () => show((now) => before.filter((one) => one.id === id || now.includes(one))),
+      );
+    },
+    failed: (id) => failures.get(id) ?? null,
+    saw: (conversationId) => {
+      const isNews = (one: R) => one.last?.conversationId === conversationId && one.last.unseen;
+      // A list asked for before the conversation was opened still calls it new.
+      if (state.kind === 'loading' || items.some(isNews)) void read();
+      show((now) =>
+        now.map((one) =>
+          one.last?.conversationId === conversationId
+            ? { ...one, last: { ...one.last, unseen: false } }
+            : one,
+        ),
+      );
+    },
+  };
 }

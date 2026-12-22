@@ -451,6 +451,7 @@ const NOTIFICATION_KEY = {
   reorder: 'core.settings.notifyReorder',
   messages: 'core.settings.notifyMessages',
   chat: 'core.settings.notifyChat',
+  reminder: 'core.settings.notifyReminder',
 } as const satisfies Record<MutablePushCategory, string>;
 
 /** Brand names, the same in every language. */

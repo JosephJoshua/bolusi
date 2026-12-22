@@ -1408,6 +1408,80 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     unauthenticated: UNAUTH_DENIED,
     unauthenticatedRequest: unauthLeg('PUT', () => '/v1/ai/memories/learning'),
   },
+  'GET /v1/ai/reminders': {
+    // The acting person's own; another business's person is not one of this device's.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/ai/reminders',
+      init: {
+        method: 'GET',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: "no store parameter: a reminder is the person's own",
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('GET', () => '/v1/ai/reminders'),
+  },
+  'POST /v1/ai/reminders': {
+    // The acting person's own; another business's person is not one of this device's.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/ai/reminders',
+      init: {
+        method: 'POST',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+        body: JSON.stringify({ turnId: ctx.tenantBUserId }),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: "no store parameter: a reminder is the person's own",
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('POST', () => '/v1/ai/reminders'),
+  },
+  'PUT /v1/ai/reminders/:id': {
+    // The acting person's own; another business's person is not one of this device's.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: `/v1/ai/reminders/${ctx.tenantBUserId}`,
+      init: {
+        method: 'PUT',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+        body: JSON.stringify({ active: false }),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: "no store parameter: a reminder is the person's own",
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('PUT', (ctx) => `/v1/ai/reminders/${ctx.tenantBUserId}`),
+  },
+  'DELETE /v1/ai/reminders/:id': {
+    // The acting person's own; another business's person is not one of this device's.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: `/v1/ai/reminders/${ctx.tenantBUserId}`,
+      init: {
+        method: 'DELETE',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: "no store parameter: a reminder is the person's own",
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('DELETE', (ctx) => `/v1/ai/reminders/${ctx.tenantBUserId}`),
+  },
   'POST /v1/ai/memories/seen': {
     // The acting person's own; another business's person is not one of this device's.
     crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },

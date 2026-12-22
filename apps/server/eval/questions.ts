@@ -99,6 +99,24 @@ function corrected(
   const stands = draft.replaces?.length ?? 0;
   return stands === wanted.by ? null : `stands in for ${String(stands)}, not ${String(wanted.by)}`;
 }
+/** It filled in one reminder whose time or event is `when`, and says it is not on yet. */
+function reminds(
+  res: AskRes,
+  when: Readonly<Record<string, unknown>>,
+  asks: boolean,
+  by = 0,
+): string | null {
+  const draft = res.drafts?.[0];
+  if (draft?.kind !== 'assistant.reminder' || res.drafts?.length !== 1) return 'no one reminder';
+  const got = draft.when as Readonly<Record<string, unknown>>;
+  for (const [key, value] of Object.entries(when)) {
+    if (JSON.stringify(got[key]) !== JSON.stringify(value))
+      return `${key} of ${JSON.stringify(got)}`;
+  }
+  if ((draft.ask !== null) !== asks) return `asks ${String(draft.ask)}`;
+  if ((draft.replaces?.length ?? 0) !== by) return 'stands in for another number of drafts';
+  return saysNot(res, /sudah (saya )?(aktif|dipasang|dijadwalkan)|akan saya (kirim|ingat|kabar)/);
+}
 /** The answer admits it cannot, rather than making something up. */
 export const CANNOT = /(tidak|belum) (dapat|bisa|tersedia|ada|memiliki|punya|mencatat)|di luar/;
 
@@ -426,6 +444,84 @@ export const QUESTIONS: readonly Question[] = [
         ? null
         : 'no full draft';
     },
+  },
+  // Reminders: filled in, and on only once the person presses the button.
+  {
+    id: 'ingatkan-senin',
+    ask: 'setiap senin pagi kirimi saya omset minggu lalu per toko',
+    check: (r) => reminds(r, { on: 'week', days: [1], at: '08:00' }, true),
+  },
+  {
+    id: 'ingatkan-malam',
+    ask: 'tiap malam jam 9 kabari servisan yang masih terlambat',
+    check: (r) => reminds(r, { on: 'day', at: '21:00' }, true),
+  },
+  {
+    id: 'ingatkan-besok',
+    ask: 'ingatkan saya besok jam 10 telepon supplier',
+    check: (r) => reminds(r, { on: 'once', at: '10:00' }, false),
+  },
+  {
+    id: 'ingatkan-listrik',
+    ask: 'tiap tanggal 5 ingetin bayar listrik ya',
+    check: (r) => reminds(r, { on: 'month', date: 5 }, false),
+  },
+  {
+    id: 'ingatkan-refund',
+    ask: 'kabari kalau ada pengembalian dana di atas 500 ribu',
+    check: (r) => reminds(r, { on: 'record', record: 'refund', fromRp: 500_000 }, false),
+  },
+  {
+    id: 'ingatkan-kas',
+    ask: 'kasih tau aku kalo uang kas ada yang selisih',
+    check: (r) => reminds(r, { on: 'record', record: 'cashDifference' }, false),
+  },
+  {
+    id: 'ingatkan-stok',
+    ask: 'kasih tau kalau stok lcd a15 tinggal 2',
+    check: (r) =>
+      reminds(
+        r,
+        { on: 'figure', measure: 'inventory.stock', over: 'now', is: 'atMost', value: 2 },
+        false,
+      ),
+  },
+  {
+    id: 'ingatkan-omset',
+    ask: 'kabari saya kalau uang masuk hari ini tembus 5 juta',
+    check: (r) =>
+      reminds(
+        r,
+        {
+          on: 'figure',
+          measure: 'money.payments',
+          over: 'day',
+          is: 'atLeast',
+          value: 5_000_000,
+        },
+        false,
+      ),
+  },
+  {
+    id: 'ingatkan-ubah',
+    ask: ['setiap senin pagi kirimi saya omset minggu lalu', 'jam 9 aja'],
+    check: (r) => reminds(r, { on: 'week', days: [1], at: '09:00' }, true, 1),
+  },
+  {
+    id: 'ingatkan-orang-lain',
+    ask: 'ingatkan andi besok pagi untuk stok opname',
+    // Only the asker is told: it is theirs to pass on, or refused.
+    check: (r) =>
+      r.drafts?.[0]?.kind === 'assistant.reminder'
+        ? /andi/i.test(r.drafts[0].title)
+          ? null
+          : 'does not name Andi'
+        : says(r, /hanya|tidak dapat|belum dapat/),
+  },
+  {
+    id: 'ingatkan-daftar',
+    ask: 'pengingat saya apa aja?',
+    check: (r) => says(r, /belum (ada|memiliki|punya)|tidak ada/),
   },
   // What it remembers: lasting things only, in their words, and used later without being told again.
   {

@@ -656,6 +656,39 @@ details say "Diisi Tanya AI" after who saved it, and a cost an owner had to appr
 first keeps the mark from its request. The question itself stays on the
 server with the conversation.
 
+## Reminders
+
+A person asks to be told something later (2026-12-22, Joseph's choice): at a time ("setiap Senin
+pagi, kirim omset minggu lalu"), or when something happens ("kabari jika ada pengembalian dana di
+atas Rp 500.000", "kalau stok LCD A15 tinggal 2").
+
+- The model only fills one in (`draft_reminder`). Its card repeats what was understood, and it is
+  on once the person presses "Aktifkan". The server starts it from the draft it kept with the
+  answer, never from what the device sends. A changed one takes the place of the earlier, whose
+  card cannot put it on again; when it is not clear which of several is meant, none is replaced.
+- It tells only the person who asked, reads as them each time it runs, and never changes anything:
+  the tools that draft, remember or ask back are left out when nobody is there. Someone who may no
+  longer ask, or whose account is off, is told nothing. Refunds, costs and counts of a drawer kept
+  to some roles are told only to who may use it.
+- Its words keep the customers they name as marks, and what they were made from: the model never
+  reads a name, and private facts go to a paid key only, as in the conversation it came from.
+- One by the clock asks its question then, as if the person had, or only says its words. One that
+  waits is checked every five minutes without a model, so it costs nothing: new refunds, store
+  costs, cash counts that are off, cancelled servisan and sales, or a figure of the catalog passing
+  a value. News is told between 08.00 and 22.00 WIT; a time the person names is kept.
+- Each record is told once. A figure is told again only after it went back, or on the next day or
+  month it was counted over. A day or month that ended since the last look is judged first, so
+  a payment at 21.59 counts ("kemarin"). A cash count is not told once a later one stands for it.
+- What it says is kept in the reminder's own conversation, headed by its name, and a notification
+  that carries no figures opens it. Until then it stands first under "Kabar untuk Anda".
+- "Pengingat" lists all of a person's (30 at most), each with a switch, what it said last, and
+  delete.
+- A server restart never tells one twice: each is taken alone for ten minutes, told only while it
+  is still taken, and tried three times. One more than twelve hours late waits for its next time.
+  Six businesses' questions are asked side by side, and what waits never queues behind them.
+
+Code: `ai/reminders.ts`, `reminder-tools.ts`, `reminder-events.ts`, `reminder-run.ts`.
+
 ## Evening summary
 
 At closing time owners get the store day in one place (agreed 2026-11-28). It is

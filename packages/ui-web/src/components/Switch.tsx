@@ -6,6 +6,7 @@ import { useId } from 'react';
 
 export function Switch({
   label,
+  emphasis = false,
   caption,
   warning,
   checked,
@@ -15,6 +16,8 @@ export function Switch({
   testId,
 }: {
   readonly label: string;
+  /** The label names a record in a list, over its details: bold. */
+  readonly emphasis?: boolean | undefined;
   readonly caption?: string | undefined;
   /**
    * A warning word ("Berisiko") that starts the caption in the warning colour, for a setting that
@@ -37,7 +40,9 @@ export function Switch({
           disabled ? 'cursor-default' : 'cursor-pointer',
         )}
       >
-        <span className="break-words text-body text-text">{label}</span>
+        <span className={clsx('break-words text-body text-text', emphasis && 'font-semibold')}>
+          {label}
+        </span>
         {caption === undefined ? null : (
           <span className="break-words text-small text-text-muted">
             {warning === undefined ? null : (

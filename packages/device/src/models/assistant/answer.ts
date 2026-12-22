@@ -167,7 +167,9 @@ export function answerBlocks(answer: string, sources: readonly AnswerSource[]): 
     )
     // An amount never breaks after "Rp", however the model spaced it.
     .replace(/\bRp\s+(?=\d)/g, 'Rp\u00A0')
-    .replace(COUNTED, '$1\u00A0');
+    .replace(COUNTED, '$1\u00A0')
+    // A document's number, S1A-0098.
+    .replace(/(?<=\b[A-Z][A-Z0-9]*)-(?=\d)/g, '\u2011');
   for (const raw of text.split('\n')) {
     const refs = [...raw.matchAll(/\[\[(S\d+)\]\]/g)].map((match) => match[1]!);
     const line = raw

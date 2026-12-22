@@ -816,7 +816,9 @@
       "costs": "What did the stores spend on this month?",
       "parts": "Which spare parts were used most this month?",
       "stock": "How many iPhone 11 LCDs are in stock at each store?",
-      "chat": "What was talked about in the store chat today?"
+      "chat": "What was talked about in the store chat today?",
+      "reminder": "Every Monday morning, send last week’s payments",
+      "reminderRefund": "Tell me when a refund is above Rp 500.000"
     },
     "dayRows": "Day by day",
     "dayRowsHide": "Hide day by day",
@@ -1082,7 +1084,74 @@
       "unanswered": "Unanswered on WhatsApp",
       "chatWith": "WhatsApp with {name}"
     },
-    "otherSources": "Other data ({count})"
+    "otherSources": "Other data ({count})",
+    "reminder": {
+      "title": "Reminders",
+      "entry": "What you will be told",
+      "one": "Reminder",
+      "waiting": "Reminder · not on yet",
+      "changing": "Reminder change · not saved yet",
+      "start": "Switch on",
+      "change": "Save change",
+      "on": "On",
+      "off": "Off",
+      "told": "Already told",
+      "past": "This time has passed",
+      "corrected": "Changed below",
+      "replaced": "Already replaced",
+      "open": "See reminders",
+      "two": "{first} and {last}",
+      "many": "{first}, and {last}",
+      "once": "{day} at {at}",
+      "day": "Every day at {at}",
+      "week": "Every {days} at {at}",
+      "weekBut": "Every day except {day}, at {at}",
+      "month": "On day {date} of each month at {at}",
+      "monthEnd": "At the end of each month at {at}",
+      "from": "{each} from {amount}",
+      "record": {
+        "refund": "Each time there is a refund",
+        "cost": "Each time there is a store cost",
+        "cashDifference": "Each time counted cash is off",
+        "repairCancelled": "Each time a repair is cancelled",
+        "saleCancelled": "Each time a sale is cancelled"
+      },
+      "figure": {
+        "now": {
+          "atLeast": "When {what} reaches {value} or more",
+          "atMost": "When {what} is down to {value} or less"
+        },
+        "day": {
+          "atLeast": "When {what} in one day reaches {value} or more",
+          "atMost": "When {what} in one day is only {value} or less"
+        },
+        "month": {
+          "atLeast": "When {what} in one month reaches {value} or more",
+          "atMost": "When {what} in one month is only {value} or less"
+        }
+      },
+      "hours": "Told between 08.00 and 22.00",
+      "next": "Next {time}",
+      "asks": "Answers: “{question}”",
+      "onlyYou": "Only you are told",
+      "loading": "Loading reminders…",
+      "empty": "No reminders yet",
+      "emptyHint": "Ask Tanya AI, for example:",
+      "latestOne": "Open latest news: {title}",
+      "toldAt": "Last told {time}",
+      "news": "News for you",
+      "deleteOne": "Delete: {title}",
+      "confirm": "Delete this reminder?",
+      "confirmBody": "You will not be told about “{title}” again. What was already told stays in History.",
+      "failure": {
+        "over": "This time has passed. Ask for a new one.",
+        "full": "Your reminders are full. Delete those you no longer need.",
+        "offline": "Not connected to the internet. Try again once connected.",
+        "denied": "You are not allowed to use Tanya AI. Ask the owner.",
+        "unavailable": "Not saved yet. Try again."
+      },
+      "everyStore": "Every store"
+    }
   },
   "charts": {
     "title": "Home",

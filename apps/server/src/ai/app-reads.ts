@@ -3,7 +3,6 @@
 // (docs/ai.md, "What it can look up").
 import { readOnlyDb, type QueryContext, type QueryPage } from '@bolusi/core';
 import type { TenantDb } from '@bolusi/db-server';
-import { getI18nInstance, initI18n } from '@bolusi/i18n';
 import { registerApprovalsCatalog } from '@bolusi/modules/approvals';
 import APPROVALS_EN from '@bolusi/modules/approvals/i18n/en.json' with { type: 'json' };
 import APPROVALS_ID from '@bolusi/modules/approvals/i18n/id.json' with { type: 'json' };
@@ -33,6 +32,7 @@ import type { z } from 'zod';
 
 import { dayStart } from './catalog.js';
 import { ToolRefusal, type AskRead, type ToolRun } from './tool-kit.js';
+import { serverWords } from '../words.js';
 
 const DAY_MS = 86_400_000;
 
@@ -41,13 +41,7 @@ const DAY_MS = 86_400_000;
  * Indonesian, as the answers they stand under do.
  */
 function wordsReady(): void {
-  let words;
-  try {
-    words = getI18nInstance();
-  } catch {
-    words = initI18n();
-  }
-  if (words.exists('pay.leave.kind.cuti')) return;
+  if (serverWords().exists('pay.leave.kind.cuti')) return;
   registerApprovalsCatalog({ id: APPROVALS_ID, en: APPROVALS_EN });
   registerInventoryCatalog({ id: INVENTORY_ID, en: INVENTORY_EN });
   registerPayCatalog({ id: PAY_ID, en: PAY_EN });

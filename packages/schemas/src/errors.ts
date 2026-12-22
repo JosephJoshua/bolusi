@@ -66,6 +66,9 @@ export const HTTP_ERROR_CODES = [
   // AI (server ai/): no model could answer now, or a monthly AI limit is used up (`details.scope`).
   'AI_UNAVAILABLE',
   'AI_BUDGET_USED',
+  // A reminder of Tanya AI: its time is past, or the person keeps the most they may.
+  'REMINDER_OVER',
+  'REMINDERS_FULL',
 ] as const;
 
 export const zHttpErrorCode = z.enum(HTTP_ERROR_CODES);

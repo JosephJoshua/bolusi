@@ -12,10 +12,11 @@ import {
   type ConversationRes,
   type ConversationsRes,
   type MemoriesRes,
+  type ReminderDraft,
   type SummaryRes,
   storeDayOf,
 } from '@bolusi/schemas';
-import { t } from '@bolusi/i18n';
+import { formatDayTime, t } from '@bolusi/i18n';
 
 import { aiDayName } from '../ai-limits/model.js';
 
@@ -34,6 +35,7 @@ export const ASSISTANT_EXAMPLES = [
   { id: 'parts', question: () => t('auth.assistant.example.parts') },
   { id: 'stock', question: () => t('auth.assistant.example.stock') },
   { id: 'chat', question: () => t('auth.assistant.example.chat') },
+  { id: 'reminder', question: () => t('auth.assistant.example.reminder') },
 ] as const;
 
 export interface AssistantAnswer {
@@ -78,6 +80,11 @@ export interface AnsweredDraft {
   readonly draft: AiDraft;
   /** The answer that drafted it; what is saved from it carries the AI mark. Null if not kept. */
   readonly turnId: string | null;
+}
+
+/** One that is saved in the app itself, on its module's own card. */
+export interface AnsweredWork extends AnsweredDraft {
+  readonly draft: Exclude<AiDraft, ReminderDraft>;
 }
 
 /** The answers whose drafts a later answer of the conversation corrected: those are not saved. */
@@ -185,6 +192,8 @@ export interface AssistantTurn {
   readonly hidden: boolean;
   /** The person's thumbs up (true) or down (false), if given. */
   readonly helpful: boolean | null;
+  /** When a reminder said it by itself ("Hari ini 08.00"); null where the person asked. */
+  readonly reminded: string | null;
 }
 
 /** A kept conversation, as the history lists it. */
@@ -342,6 +351,7 @@ export function conversationTurns(res: ConversationRes): readonly AssistantTurn[
     },
     hidden: turn.hidden === true,
     helpful: turn.helpful,
+    reminded: turn.reminded === true ? formatDayTime(turn.askedAt) : null,
   }));
 }
 

@@ -1588,7 +1588,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     // Tanya AI: a conversation. An example asks at once, answered beside the figures it came from,
     // with earlier conversations listed beside it.
     await expect(page.getByTestId('desktop.assistant')).toBeVisible();
-    await expect(page.getByTestId('desktop.assistant.conversation')).toHaveCount(2);
+    await expect(page.getByTestId('desktop.assistant.conversation')).toHaveCount(3);
     // It speaks first: what needs a look now, each a tap from its question.
     await expect(page.getByTestId('desktop.assistant.point')).toHaveCount(3);
     await expect(
@@ -1603,7 +1603,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('desktop.assistant.example').last().scrollIntoViewIfNeeded();
     await check(`assistant-empty-end-${size}`);
     await page.getByTestId('desktop.assistant.historySearch').fill('');
-    await expect(page.getByTestId('desktop.assistant.conversation')).toHaveCount(2);
+    await expect(page.getByTestId('desktop.assistant.conversation')).toHaveCount(3);
     const lastTurn = () => page.getByTestId('desktop.assistant.turn').last();
     await page.getByTestId('desktop.assistant.example').first().click();
     await expect(lastTurn().getByTestId('desktop.assistant.answer')).toContainText(
@@ -1615,7 +1615,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(lastTurn().getByTestId('desktop.assistant.figure')).toHaveCount(2);
     await expect(page.getByTestId('desktop.assistant.followUp')).toHaveCount(3);
     // The conversation is kept, at the top of the history.
-    await expect(page.getByTestId('desktop.assistant.conversation')).toHaveCount(3);
+    await expect(page.getByTestId('desktop.assistant.conversation')).toHaveCount(4);
     await check(`assistant-${size}`);
     // A month's costs by category, and the parts used most, each one figure with its rows, asked
     // on in the same conversation.
@@ -1716,6 +1716,41 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('desktop.chat')).toContainText('Masih dua.');
     await check(`assistant-chat-own-${size}`);
     await page.getByTestId('desktop.chat.back').click();
+    // A reminder is switched on under its answer, told as news, and switched off in its list.
+    await page.getByTestId('desktop.assistant.new').click();
+    await expect(page.getByTestId('desktop.assistant.news')).toContainText('Pengembalian dana');
+    await check(`assistant-reminder-news-${size}`);
+    await page.getByTestId('desktop.assistant.newsItem').click();
+    await expect(page.getByTestId('desktop.assistant.reminded')).toContainText('Pengingat');
+    await check(`assistant-reminder-told-${size}`);
+    await page.getByTestId('desktop.assistant.new').click();
+    await listAsk
+      .locator('textarea')
+      .or(listAsk)
+      .first()
+      .fill('Setiap Senin pagi, kirim pembayaran masuk minggu lalu');
+    await page.getByTestId('desktop.assistant.composer.send').click();
+    await expect(page.getByTestId('desktop.assistant.reminderCard.primary')).toBeVisible();
+    await page.waitForTimeout(400);
+    await check(`assistant-reminder-card-${size}`);
+    await page.getByTestId('desktop.assistant.reminderCard.primary').click();
+    await expect(page.getByTestId('desktop.assistant.reminderCard.outcome')).toContainText('Aktif');
+    await check(`assistant-reminder-on-${size}`);
+    await page.getByTestId('desktop.assistant.reminderCard.open').click();
+    await expect(page.getByTestId('desktop.assistant.reminder')).toHaveCount(4);
+    await check(`assistant-reminders-${size}`);
+    await page.getByTestId('desktop.assistant.reminderSwitch').first().click();
+    for (let left = 3; left >= 0; left -= 1) {
+      await page.getByTestId('desktop.assistant.reminderDelete').first().click();
+      if (left === 3) await check(`assistant-reminder-delete-${size}`);
+      await page
+        .getByTestId('desktop.assistant.confirmReminder')
+        .getByRole('button', { name: 'Hapus' })
+        .click();
+      await expect(page.getByTestId('desktop.assistant.reminder')).toHaveCount(left);
+    }
+    await expect(page.getByTestId('desktop.assistant.remindersEmpty')).toBeVisible();
+    await check(`assistant-reminders-empty-${size}`);
     // What it is told to remember shows under the answer and in its list, and is forgotten there.
     await page.getByTestId('desktop.assistant.new').click();
     await listAsk

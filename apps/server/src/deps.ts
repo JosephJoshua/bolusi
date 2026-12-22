@@ -365,6 +365,9 @@ export interface ServerDeps {
   /** Tell the owners' phones at closing that the evening summary is ready (ai/summary-push.ts);
    *  production only, since tests send it by hand. */
   readonly summaryPush?: boolean;
+  /** Tell people what they asked Tanya AI to be told later (ai/reminder-run.ts); production only,
+   *  since tests tell it by hand. */
+  readonly reminders?: boolean;
   /** This server's VAPID public key (push/web-push.ts), which browsers subscribe with; absent ⇒
    *  Web Push is off and the web app offers no notifications. */
   readonly webPushPublicKey?: string;
@@ -574,6 +577,7 @@ export function resolveDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
     ...(overrides.qris === undefined ? {} : { qris: overrides.qris }),
     ...(overrides.qrisSweep === true ? { qrisSweep: true } : {}),
     ...(overrides.summaryPush === true ? { summaryPush: true } : {}),
+    ...(overrides.reminders === true ? { reminders: true } : {}),
     ...(overrides.approvalPushSweep === true ? { approvalPushSweep: true } : {}),
     ...(overrides.runoutPush === true ? { runoutPush: true } : {}),
     ...(overrides.whatsapp === undefined ? {} : { whatsapp: overrides.whatsapp }),

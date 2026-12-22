@@ -30,6 +30,7 @@ import {
   type ConversationsReq,
   ConversationsRes,
   MemoriesRes,
+  RemindersRes,
   PERSON_SESSION_HEADER,
   ReadCountSheetRes,
   ReadKtpRes,
@@ -43,6 +44,8 @@ import {
   type AiVoiceMimeType,
   type LearningReq,
   type MemoriesSeenReq,
+  type ReminderReq,
+  type ReminderSwitchReq,
   type ChartSpec,
   type PutAiLimitReq,
   type ReadKtpReq,
@@ -742,8 +745,43 @@ export interface ConversationsPort {
     readonly actingUserId: string;
     readonly learns: boolean;
   }): Promise<'saved' | ChartsFailure>;
+  /** What the person asked to be told later. */
+  reminders(input: {
+    readonly actingUserId: string;
+  }): Promise<
+    { readonly kind: 'listed'; readonly res: RemindersRes } | { readonly kind: ChartsFailure }
+  >;
+  /** Switches on the one an answer filled in. */
+  startReminder(input: {
+    readonly actingUserId: string;
+    readonly turnId: string;
+  }): Promise<'started' | ReminderRefusal | ChartsFailure>;
+  switchReminder(input: {
+    readonly actingUserId: string;
+    readonly id: string;
+    readonly active: boolean;
+  }): Promise<'switched' | ReminderRefusal | ChartsFailure>;
+  removeReminder(input: {
+    readonly actingUserId: string;
+    readonly id: string;
+  }): Promise<'removed' | ChartsFailure>;
   /** Writes down a question asked out loud, to check before it is asked. */
   transcribe: TranscriberPort;
+}
+
+/** Why a reminder is not switched on: its one time is past, or the person keeps the most. */
+export type ReminderRefusal = 'over' | 'full';
+
+const REMINDER_REFUSAL: Readonly<Record<string, ReminderRefusal>> = {
+  REMINDER_OVER: 'over',
+  REMINDERS_FULL: 'full',
+};
+
+async function reminderRefusal(response: Response): Promise<ReminderRefusal | ChartsFailure> {
+  const json = (await response.json().catch(() => null)) as {
+    readonly error?: { readonly code?: unknown };
+  } | null;
+  return REMINDER_REFUSAL[String(json?.error?.code)] ?? 'unavailable';
 }
 
 export function createFetchConversations(config: AiTransportConfig): ConversationsPort {
@@ -845,6 +883,42 @@ export function createFetchConversations(config: AiTransportConfig): Conversatio
       });
       if (typeof response === 'string') return response;
       return response.ok ? 'saved' : 'unavailable';
+    },
+    reminders: async ({ actingUserId }) => {
+      const response = await personCall(config, actingUserId, '/reminders', { method: 'GET' });
+      if (typeof response === 'string') return { kind: response };
+      if (!response.ok) return { kind: 'unavailable' };
+      const parsed = RemindersRes.safeParse(await response.json().catch(() => null));
+      return parsed.success ? { kind: 'listed', res: parsed.data } : { kind: 'unavailable' };
+    },
+    startReminder: async ({ actingUserId, turnId }) => {
+      const response = await personCall(config, actingUserId, '/reminders', {
+        method: 'POST',
+        body: JSON.stringify({ turnId } satisfies ReminderReq),
+      });
+      if (typeof response === 'string') return response;
+      return response.ok ? 'started' : reminderRefusal(response);
+    },
+    switchReminder: async ({ actingUserId, id, active }) => {
+      const response = await personCall(
+        config,
+        actingUserId,
+        `/reminders/${encodeURIComponent(id)}`,
+        { method: 'PUT', body: JSON.stringify({ active } satisfies ReminderSwitchReq) },
+      );
+      if (typeof response === 'string') return response;
+      return response.ok ? 'switched' : reminderRefusal(response);
+    },
+    removeReminder: async ({ actingUserId, id }) => {
+      const response = await personCall(
+        config,
+        actingUserId,
+        `/reminders/${encodeURIComponent(id)}`,
+        { method: 'DELETE' },
+      );
+      if (typeof response === 'string') return response;
+      // Already gone is what was asked.
+      return response.ok || response.status === 404 ? 'removed' : 'unavailable';
     },
     transcribe: fetchTranscriber(config),
   };

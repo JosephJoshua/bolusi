@@ -11,6 +11,8 @@ import { color, space, touch, type } from '../tokens.js';
 export interface SwitchRowProps {
   /** Already-localized. */
   readonly label: string;
+  /** The label names a record in a list, over its details: bold. */
+  readonly emphasis?: boolean | undefined;
   /** Already-localized, under the label (what the setting does, or why it is off). */
   readonly caption?: string | undefined;
   /**
@@ -39,6 +41,7 @@ const styles = StyleSheet.create({
   // The switch sits on the title's first line, not halfway down a title or caption that wraps.
   top: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
   label: { ...type.bodySm, color: color.text, flex: 1 },
+  emphasis: { fontWeight: '700' },
   slot: { width: SWITCH_SLOT, alignItems: 'flex-end', justifyContent: 'center' },
   warning: { color: color.warning, fontWeight: '600' },
   caption: {
@@ -51,6 +54,7 @@ const styles = StyleSheet.create({
 
 export function SwitchRow({
   label,
+  emphasis = false,
   caption,
   warning,
   value,
@@ -71,7 +75,7 @@ export function SwitchRow({
       style={styles.row}
     >
       <View style={styles.top}>
-        <Text style={styles.label}>{label}</Text>
+        <Text style={[styles.label, emphasis ? styles.emphasis : null]}>{label}</Text>
         {/* The row is the control; the switch only shows the state, so it takes no touches itself. */}
         <View
           style={[styles.slot, firstLine]}

@@ -6,6 +6,8 @@ import {
   type MemoriesRes,
   type ChartSpec,
   type MeasureRes,
+  nextReminderAt,
+  type RemindersRes,
   type SummaryRes,
   type TaxSettings,
   storeTime,
@@ -28,6 +30,7 @@ import {
   type AssistantOutcome,
 } from './model.js';
 import { openingView } from './opening.js';
+import { assistantReminders } from './reminders.js';
 import { chartSpec } from './spec.js';
 import { summaryCardTitle, summaryView } from './summary.js';
 
@@ -424,6 +427,7 @@ interface DemoConversation {
     readonly question: string;
     readonly res: AskRes;
     readonly summary?: SummaryRes;
+    readonly reminded?: true;
   }[];
 }
 
@@ -588,7 +592,7 @@ const DEMO_SUMMARY: SummaryRes = {
 };
 
 const DEMO_SUMMARY_ANSWER = [
-  'Perlu dilihat:',
+  'Perlu perhatian:',
   '- Toko Sorong Kota: hanya 2 servisan masuk, biasanya sekitar 9.',
   '- Toko Sorong Kota: 1 barang perlu dipesan.',
   '- Toko Abepura: pengembalian dana Rp\u00a0750.000, biasanya paling banyak Rp\u00a0300.000.',
@@ -628,6 +632,36 @@ function demoAnswer(question: string): AskRes {
           categoryId: 'utilities',
           categoryName: 'Listrik & air',
           store: DEMO_DRAFT_STORE,
+        },
+      ],
+    };
+  }
+  if (/^\s*setiap senin/i.test(question)) {
+    return {
+      answer: 'Sudah saya siapkan. Tekan **Aktifkan** agar mulai berjalan.',
+      sources: [],
+      drafts: [
+        {
+          kind: 'assistant.reminder',
+          title: 'Pembayaran masuk minggu lalu',
+          when: { on: 'week', days: [1], at: '08:00' },
+          ask: 'Berapa pembayaran masuk minggu lalu per toko, dibanding minggu sebelumnya?',
+          stores: null,
+        },
+      ],
+    };
+  }
+  if (/^\s*kabari (jika|kalau)\b/i.test(question)) {
+    return {
+      answer: 'Sudah saya siapkan. Tekan **Aktifkan** agar mulai berjalan.',
+      sources: [],
+      drafts: [
+        {
+          kind: 'assistant.reminder',
+          title: 'Pengembalian dana besar',
+          when: { on: 'record', record: 'refund', fromRp: 500_000 },
+          ask: null,
+          stores: [DEMO_SORONG],
         },
       ],
     };
@@ -712,6 +746,25 @@ export function createDemoAssistantControls({
   const now = Date.now();
   const conversations: DemoConversation[] = [
     {
+      id: '01920000-0000-7000-8000-0000000a0003',
+      updatedAt: now - 2 * 3_600_000,
+      turns: [
+        {
+          id: demoTurnId(),
+          question: 'Pengembalian dana besar',
+          reminded: true,
+          res: {
+            answer: 'Pengembalian dana **Rp\u00a0650.000**, S1A-0098, di Toko Sorong Kota.',
+            sources: [],
+            followUps: [
+              'Berapa pengembalian dana bulan ini?',
+              'Apa saja pengembalian dana minggu ini?',
+            ],
+          },
+        },
+      ],
+    },
+    {
       id: '01920000-0000-7000-8000-0000000a0002',
       updatedAt: now - 86_400_000,
       turns: [{ id: demoTurnId(), question: 'Berapa pembayaran masuk bulan ini?', res: MONTH }],
@@ -749,6 +802,7 @@ export function createDemoAssistantControls({
             ),
           }),
       ...(turn.summary === undefined ? {} : { summary: turn.summary }),
+      ...(turn.reminded === undefined ? {} : { reminded: turn.reminded }),
       helpful: null,
       askedAt: one.updatedAt,
     })),
@@ -787,6 +841,56 @@ export function createDemoAssistantControls({
     },
   ];
   let learns = true;
+  // What they are told later, newest first: news not read yet, one by the clock, one switched off.
+  let reminders: RemindersRes['reminders'] = [
+    {
+      id: '01920000-0000-7000-8000-000000100001',
+      turnId: '01920000-0000-7000-8000-000000110001',
+      replaces: [],
+      title: 'Pengembalian dana besar',
+      when: { on: 'record', record: 'refund', fromRp: 500_000 },
+      ask: null,
+      stores: null,
+      active: true,
+      nextAt: null,
+      last: {
+        conversationId: '01920000-0000-7000-8000-0000000a0003',
+        at: now - 2 * 3_600_000,
+        unseen: true,
+      },
+    },
+    {
+      id: '01920000-0000-7000-8000-000000100002',
+      turnId: '01920000-0000-7000-8000-000000110002',
+      replaces: [],
+      title: 'Bayar listrik dan internet toko',
+      when: { on: 'month', date: 5, at: '09:00' },
+      ask: null,
+      stores: null,
+      active: true,
+      nextAt: nextReminderAt({ on: 'month', date: 5, at: '09:00' }, now),
+      last: null,
+    },
+    {
+      id: '01920000-0000-7000-8000-000000100003',
+      turnId: '01920000-0000-7000-8000-000000110003',
+      replaces: [],
+      title: 'Stok LCD Samsung A15 menipis',
+      when: {
+        on: 'figure',
+        measure: 'inventory.stock',
+        filter: { part: 'LCD Samsung A15' },
+        over: 'now',
+        is: 'atMost',
+        value: 2,
+      },
+      ask: null,
+      stores: [DEMO_SORONG],
+      active: false,
+      nextAt: null,
+      last: null,
+    },
+  ];
   const demoRemember = (question: string): AskRes | null => {
     const said = /^\s*ingat,?\s+(.+)$/i.exec(question)?.[1];
     if (said === undefined) return null;
@@ -904,6 +1008,11 @@ export function createDemoAssistantControls({
       await new Promise((resolve) => setTimeout(resolve, 300));
       const one = conversations.find((each) => each.id === id);
       if (one === undefined) return { kind: 'gone' };
+      reminders = reminders.map((each) =>
+        each.last?.conversationId === id
+          ? { ...each, last: { ...each.last, unseen: false } }
+          : each,
+      );
       const res = conversationRes(one);
       return { kind: 'opened', id: res.id, title: res.title, turns: conversationTurns(res) };
     },
@@ -952,6 +1061,50 @@ export function createDemoAssistantControls({
     setLearning: async (next) => {
       learns = next;
       return 'saved';
+    },
+    reminders: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      return { kind: 'listed', items: assistantReminders({ reminders }, Date.now()) };
+    },
+    startReminder: async (turnId) => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const draft = conversations
+        .flatMap((one) => one.turns)
+        .find((turn) => turn.id === turnId)
+        ?.res.drafts?.find((one) => one.kind === 'assistant.reminder');
+      if (draft === undefined) return 'unavailable';
+      if (reminders.some((one) => one.turnId === turnId || one.replaces.includes(turnId))) {
+        return 'started';
+      }
+      const replaces = [...(draft.replaces ?? [])];
+      reminders = [
+        {
+          id: `01920000-0000-7000-8000-00000010${String(reminders.length + 1).padStart(4, '0')}`,
+          turnId,
+          replaces,
+          title: draft.title,
+          when: draft.when,
+          ask: draft.ask,
+          stores: draft.stores,
+          active: true,
+          nextAt: nextReminderAt(draft.when, Date.now()),
+          last: null,
+        },
+        ...reminders.filter((one) => !replaces.includes(one.turnId)),
+      ];
+      return 'started';
+    },
+    switchReminder: async (id, active) => {
+      reminders = reminders.map((one) =>
+        one.id === id
+          ? { ...one, active, nextAt: active ? nextReminderAt(one.when, Date.now()) : null }
+          : one,
+      );
+      return 'switched';
+    },
+    removeReminder: async (id) => {
+      reminders = reminders.filter((one) => one.id !== id);
+      return 'removed';
     },
     rateTurn: async () => 'rated',
     judgeFinding: async () => {

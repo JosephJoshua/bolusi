@@ -56,6 +56,9 @@ const CODE_STATUS: Record<HttpErrorCode, ContentfulStatusCode> = {
   DECISION_PIN_REQUIRED: 403,
   AI_UNAVAILABLE: 503,
   AI_BUDGET_USED: 409,
+  // Switching on a reminder of Tanya AI (ai/reminders.ts).
+  REMINDER_OVER: 409,
+  REMINDERS_FULL: 409,
 };
 
 /** Static English developer messages (api/00 §6). Not localized, not user-facing. */
@@ -99,6 +102,8 @@ const CODE_MESSAGE: Record<HttpErrorCode, string> = {
   DECISION_PIN_REQUIRED: 'This change is a decision: open a decision session with the approval PIN',
   AI_UNAVAILABLE: 'No AI model can answer right now',
   AI_BUDGET_USED: 'A monthly AI limit is used up',
+  REMINDER_OVER: 'The time of this reminder is already past',
+  REMINDERS_FULL: 'This person keeps as many reminders as they may',
 };
 
 export type ErrorDetails = Record<string, unknown>;

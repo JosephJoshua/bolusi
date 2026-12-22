@@ -66,5 +66,9 @@
     "announcedBody": "There is an announcement for you. Tap to read.",
     "taskTitle": "New task for you",
     "taskBody": "There is a task for you in Chat. Tap to see it."
+  },
+  "reminder": {
+    "title": "News from Tanya AI",
+    "body": "There is something you asked to be told. Tap to read it."
   }
 }

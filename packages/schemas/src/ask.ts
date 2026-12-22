@@ -2,8 +2,9 @@
 // while it works, the answer with everything it was worded from, and the conversation it is kept in.
 import { z } from 'zod';
 
-import { AI_MEASURES, AiDraft, MeasureRes, SummaryRes, zStoreDay } from './ai.js';
+import { AI_MEASURES, MeasureRes, SummaryRes, zStoreDay } from './ai.js';
 import { CHAT_SEARCH_KINDS, zChatCardRef } from './chat.js';
+import { AiDraft } from './drafts.js';
 import { REPORTS, ReportTable } from './reports.js';
 
 // ============ POST /v1/ai/ask ============
@@ -483,6 +484,8 @@ export const ConversationTurn = z.object({
   summary: SummaryRes.optional(),
   /** The person's thumbs up (true) or down (false), if given. */
   helpful: z.boolean().nullable(),
+  /** Nobody asked it: a reminder of the person's came (reminders.ts). */
+  reminded: z.literal(true).optional(),
   /** Epoch ms. */
   askedAt: z.number().int(),
 });

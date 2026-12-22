@@ -312,7 +312,7 @@ type Page =
     }
   // "Tanya AI", and Beranda's saved charts, for an owner or Manajer.
   // Tanya AI, opened on a store day's evening summary from Beranda's card.
-  | { readonly kind: 'assistant'; readonly summaryDay?: string }
+  | { readonly kind: 'assistant'; readonly summaryDay?: string; readonly toldIn?: string }
   | { readonly kind: 'beranda' }
   // Laporan, beside Beranda for whoever may open it.
   | { readonly kind: 'reports' }
@@ -1147,6 +1147,11 @@ function CounterPages({
       case 'summary':
         if (assistant !== undefined) go({ kind: 'assistant', summaryDay: place.params.day });
         return;
+      case 'assistant':
+        if (assistant !== undefined) {
+          go({ kind: 'assistant', toldIn: place.params.conversationId });
+        }
+        return;
       case 'servisan':
         if (showsRepair) openTicket(place.params.ticketId);
         return;
@@ -1730,8 +1735,10 @@ function CounterPages({
         />
       ) : page.kind === 'assistant' && assistant !== undefined ? (
         <AssistantPage
+          key={visit}
           controls={assistant}
           summaryDay={page.summaryDay}
+          toldIn={page.toldIn}
           offline={offline}
           records={
             chat === undefined

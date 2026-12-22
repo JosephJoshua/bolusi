@@ -816,7 +816,9 @@
       "costs": "Biaya toko bulan ini untuk apa saja?",
       "parts": "Sparepart apa yang paling banyak terpakai bulan ini?",
       "stock": "Berapa stok LCD iPhone 11 di tiap toko?",
-      "chat": "Apa saja yang dibahas di chat toko hari ini?"
+      "chat": "Apa saja yang dibahas di chat toko hari ini?",
+      "reminder": "Setiap Senin pagi, kirim pembayaran masuk minggu lalu",
+      "reminderRefund": "Kabari jika ada pengembalian dana di atas Rp 500.000"
     },
     "dayRows": "Rincian per hari",
     "dayRowsHide": "Tutup rincian",
@@ -1082,7 +1084,74 @@
       "unanswered": "Belum dibalas di WhatsApp",
       "chatWith": "WhatsApp dengan {name}"
     },
-    "otherSources": "Data lain ({count})"
+    "otherSources": "Data lain ({count})",
+    "reminder": {
+      "title": "Pengingat",
+      "entry": "Yang akan dikabarkan kepada Anda",
+      "one": "Pengingat",
+      "waiting": "Pengingat · belum aktif",
+      "changing": "Perubahan pengingat · belum disimpan",
+      "start": "Aktifkan",
+      "change": "Simpan perubahan",
+      "on": "Aktif",
+      "off": "Tidak aktif",
+      "told": "Sudah disampaikan",
+      "past": "Waktunya sudah lewat",
+      "corrected": "Sudah diganti pengingat di bawah",
+      "replaced": "Sudah diganti",
+      "open": "Lihat pengingat",
+      "two": "{first} dan {last}",
+      "many": "{first}, dan {last}",
+      "once": "{day} pukul {at}",
+      "day": "Setiap hari pukul {at}",
+      "week": "Setiap {days} pukul {at}",
+      "weekBut": "Setiap hari kecuali {day}, pukul {at}",
+      "month": "Setiap tanggal {date} pukul {at}",
+      "monthEnd": "Setiap akhir bulan pukul {at}",
+      "from": "{each} mulai dari {amount}",
+      "record": {
+        "refund": "Setiap ada pengembalian dana",
+        "cost": "Setiap ada biaya toko",
+        "cashDifference": "Setiap ada selisih uang kas",
+        "repairCancelled": "Setiap ada servisan yang dibatalkan",
+        "saleCancelled": "Setiap ada penjualan yang dibatalkan"
+      },
+      "figure": {
+        "now": {
+          "atLeast": "Saat {what} mencapai {value} atau lebih",
+          "atMost": "Saat {what} tinggal {value} atau kurang"
+        },
+        "day": {
+          "atLeast": "Saat {what} dalam sehari mencapai {value} atau lebih",
+          "atMost": "Saat {what} dalam sehari hanya {value} atau kurang"
+        },
+        "month": {
+          "atLeast": "Saat {what} dalam sebulan mencapai {value} atau lebih",
+          "atMost": "Saat {what} dalam sebulan hanya {value} atau kurang"
+        }
+      },
+      "hours": "Dikabari antara pukul 08.00 dan 22.00",
+      "next": "Berikutnya {time}",
+      "asks": "Dijawab: “{question}”",
+      "onlyYou": "Hanya Anda yang dikabari",
+      "loading": "Memuat pengingat…",
+      "empty": "Belum ada pengingat",
+      "emptyHint": "Minta di Tanya AI, misalnya:",
+      "latestOne": "Buka kabar terakhir: {title}",
+      "toldAt": "Kabar terakhir {time}",
+      "news": "Kabar untuk Anda",
+      "deleteOne": "Hapus: {title}",
+      "confirm": "Hapus pengingat ini?",
+      "confirmBody": "“{title}” tidak akan dikabarkan lagi. Kabar yang sudah ada tetap di Riwayat.",
+      "failure": {
+        "over": "Waktunya sudah lewat. Minta waktu yang baru.",
+        "full": "Pengingat Anda sudah penuh. Hapus yang tidak diperlukan lagi.",
+        "offline": "Belum terhubung internet. Coba lagi setelah terhubung.",
+        "denied": "Anda belum diizinkan menggunakan Tanya AI. Minta pemilik.",
+        "unavailable": "Belum tersimpan. Coba lagi."
+      },
+      "everyStore": "Semua toko"
+    }
   },
   "charts": {
     "title": "Beranda",

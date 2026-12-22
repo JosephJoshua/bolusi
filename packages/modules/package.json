@@ -149,6 +149,14 @@
       "types": "./dist/screen-kit/screens/day-field.d.ts",
       "default": "./dist/screen-kit/screens/day-field.js"
     },
+    "./screen-kit/screens/draft-card": {
+      "types": "./dist/screen-kit/screens/draft-card.d.ts",
+      "default": "./dist/screen-kit/screens/draft-card.js"
+    },
+    "./screen-kit/desktop/draft-card": {
+      "types": "./dist/screen-kit/desktop/draft-card.d.ts",
+      "default": "./dist/screen-kit/desktop/draft-card.js"
+    },
     "./screen-kit/desktop/day-field": {
       "types": "./dist/screen-kit/desktop/day-field.d.ts",
       "default": "./dist/screen-kit/desktop/day-field.js"
