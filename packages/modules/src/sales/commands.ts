@@ -48,10 +48,12 @@ import {
   SALES_QUOTE_ENTITY,
   MAX_QUOTE_NOTE,
   SALES_ORDER_LINK_ENTITY,
+  SALES_EMPTIED_CART_ENTITY,
 } from './constants.js';
 import {
   customerKtpRecordedPayload,
   openingBonRecordedPayload,
+  cartEmptiedPayload,
   openingBonVoidedPayload,
   orderWordLearnedPayload,
   priceRulesSetPayload,
@@ -573,6 +575,27 @@ async function paidOnCheckout(ctx: CommandContext, checkoutId: string): Promise<
     (await ctx.query(documentMoneyQuery, { kind: SALES_DOCUMENT_KIND, id: checkoutId })).rows[0]
       ?.paid ?? 0
   );
+}
+
+export const recordEmptiedCartInput = cartEmptiedPayload;
+
+/** Keep on record a cart emptied before it was paid. */
+export function recordEmptiedCartHandler(
+  input: z.output<typeof recordEmptiedCartInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<Record<string, never>> {
+  requireStore(ctx, 'lines');
+  return {
+    ops: [
+      ctx.op({
+        type: SALES_OP.cartEmptied,
+        entityType: SALES_EMPTIED_CART_ENTITY,
+        entityId: ctx.newId(),
+        payload: input,
+      }),
+    ],
+    result: {},
+  };
 }
 
 export const openCheckoutInput = z

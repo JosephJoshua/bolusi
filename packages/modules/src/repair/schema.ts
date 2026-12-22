@@ -179,6 +179,8 @@ export interface RepairStorePrintSettingsTable {
   /** One term per line; null prints the app's default terms. */
   intakeTerms: string | null;
   handoverTerms: string | null;
+  /** The closing text of the store's sale receipts; null prints the app's thanks. */
+  receiptNote: string | null;
   updatedBy: string;
   updatedAt: number;
 }

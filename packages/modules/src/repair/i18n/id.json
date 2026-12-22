@@ -23,7 +23,7 @@
     "partGradesChecked": "Kualitas sparepart sudah dicek",
     "slipPrinted": "Nota dicetak",
     "statusLinkMade": "Link status dibuat",
-    "storePrintSettingsChanged": "Tampilan nota diubah",
+    "storePrintSettingsChanged": "Tampilan nota dan struk diubah",
     "storeUncollectedDaysChanged": "Batas HP belum diambil diubah",
     "ticketRepairTypesChanged": "Jenis servisan diubah",
     "handoverReversed": "Penyerahan dibatalkan",
@@ -746,9 +746,9 @@
     "askTitle": "Minta ubah DP"
   },
   "printSettings": {
-    "title": "Tampilan nota",
-    "summary": "Nama toko, logo dan ketentuan di nota",
-    "header": "Kepala nota",
+    "title": "Tampilan nota dan struk",
+    "summary": "Nama toko, logo, ketentuan dan penutup struk",
+    "header": "Kepala nota dan struk",
     "name": "Nama toko",
     "nameHint": "Kosongkan untuk menggunakan “{name}”.",
     "address": "Alamat",
@@ -764,8 +764,11 @@
     "handoverTerms": "Di nota servisan",
     "terms": "Ketentuan",
     "termsHint": "Satu ketentuan per baris.",
+    "receipt": "Struk penjualan",
+    "receiptNote": "Teks penutup",
+    "receiptNoteHint": "Tampil di bawah ketentuan retur, di struk dan pesan WhatsApp. Kosongkan untuk menulis “Terima kasih.”",
     "save": "Simpan",
-    "saved": "Tampilan nota disimpan."
+    "saved": "Tampilan nota dan struk disimpan."
   },
   "desk": {
     "checksOk": "Berfungsi normal",

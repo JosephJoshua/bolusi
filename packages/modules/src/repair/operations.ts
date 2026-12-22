@@ -94,6 +94,7 @@ import {
   REPAIR_BOOKING_LINK_ENTITY,
   REPAIR_PHONE_CHECK_ENTITY,
   MAX_CHECKED_PHONES,
+  MAX_RECEIPT_NOTE,
   REPAIR_TICKET_ENTITY,
   SLIP_KINDS,
   WORK_PHOTO_STAGES,
@@ -725,8 +726,15 @@ export const storePrintSettingsChangedPayload = z
     logoOnDotMatrix: z.boolean(),
     intakeTerms: zTerms,
     handoverTerms: zTerms,
+    /** The closing text of the store's sale receipts; null prints the app's thanks. */
+    receiptNote: z.string().trim().min(1).max(MAX_RECEIPT_NOTE).nullable(),
   })
   .strict();
+
+/** Before the receipt text; its applier keeps the text already set. */
+const storePrintSettingsChangedPayloadV1 = storePrintSettingsChangedPayload.omit({
+  receiptNote: true,
+});
 
 /** Phones one price row may cover, as many as a part may fit. */
 export const MAX_PRICE_MODELS = MAX_PART_FITS;
@@ -1219,8 +1227,9 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     entityType: REPAIR_TICKET_ENTITY,
   },
   [REPAIR_OP.storePrintSettingsChanged]: {
-    schemaVersion: 1,
+    schemaVersion: 2,
     payload: storePrintSettingsChangedPayload,
+    payloadByVersion: { 1: storePrintSettingsChangedPayloadV1 },
     reversal: 'Reversed by saving the previous settings again; printed paper keeps what it said.',
     apply: storePrintSettingsChangedApplier,
     rule: ownStoreSettingRule,

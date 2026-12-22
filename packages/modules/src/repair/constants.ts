@@ -426,3 +426,6 @@ export const REPAIR_APPROVAL_KIND = {
   /** A handover taken back by a manager, when the bill is beyond their cancel limit. */
   undoHandover: 'repair.undoHandover',
 } as const;
+
+/** Longest closing text a sale receipt prints: about 16 lines on a 58 mm roll. */
+export const MAX_RECEIPT_NOTE = 500;

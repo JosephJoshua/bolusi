@@ -665,6 +665,11 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`reports-records-${size}`);
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('desktop.reports.records')).toHaveCount(0);
+    await page.getByTestId('desktop.reports.open.staff.s1.emptiedCarts').click();
+    await expect(page.getByTestId('desktop.reports.records')).toContainText('LCD Oppo A3s');
+    await check(`reports-emptied-carts-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('desktop.reports.records')).toHaveCount(0);
     // Laba rugi: each line beside the period before, the profit under them; a line opens its records.
     await page.getByRole('tab', { name: 'Untung rugi' }).click();
     await page.getByTestId('desktop.reports.table.profit').waitFor();
@@ -689,6 +694,48 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByRole('tab', { name: 'Stok' }).click();
     await page.getByTestId('desktop.reports.table.slowItems').waitFor();
     await check(`reports-stock-${size}`);
+    // Kartu stok: one store's parts over any days picked, searched, and a figure's own records.
+    const card = page.getByTestId('desktop.reports.table.stockCard');
+    await expect(card).toContainText('Pilih satu toko');
+    await page.getByTestId('desktop.reports.store').getByText('Toko Abepura').click();
+    await expect(card).toContainText('20 dari 64');
+    await page.getByTestId('desktop.reports.month').click();
+    await page.getByRole('menuitem', { name: 'Pilih tanggal' }).click();
+    const daysDialog = page.getByTestId('desktop.reports.days');
+    await daysDialog.waitFor();
+    await daysDialog.getByTestId('desktop.reports.days.from').click();
+    await check(`reports-days-${size}`);
+    // Last month, so both days are past on any day this runs.
+    await daysDialog.getByTestId('desktop.reports.days.from.month.previous').click();
+    await daysDialog.locator('[role="grid"] button').filter({ hasText: /^3$/ }).first().click();
+    await daysDialog.getByTestId('desktop.reports.days.to').click();
+    await daysDialog.getByTestId('desktop.reports.days.to.month.previous').click();
+    await daysDialog.locator('[role="grid"] button').filter({ hasText: /^10$/ }).first().click();
+    await check(`reports-days-picked-${size}`);
+    await daysDialog.getByTestId('desktop.reports.days.show').click();
+    await expect(daysDialog).toHaveCount(0);
+    await expect(page.getByTestId('desktop.reports.range')).toContainText(/^3\u2060–\u206010\s/);
+    await card.getByText('Speaker Samsung A15').scrollIntoViewIfNeeded();
+    await expect(card.locator('thead')).toBeInViewport();
+    await check(`reports-stock-card-${size}`);
+    await card.getByTestId('desktop.reports.table.stockCard.more').click();
+    await expect(card).not.toContainText('dari 64');
+    await card.getByTestId('desktop.reports.table.stockCard.search').fill('lcd samsung');
+    await expect(card).toContainText('LCD Samsung A55 OLED');
+    await expect(card).not.toContainText('Kabel data');
+    await check(`reports-stock-card-search-${size}`);
+    await page.getByTestId('desktop.reports.open.stockCard.c1.wentOut').click();
+    await expect(page.getByTestId('desktop.reports.records')).toContainText('Terjual');
+    await check(`reports-stock-card-records-${size}`);
+    await page.keyboard.press('Escape');
+    await page.getByTestId('desktop.reports.store').getByText('Semua toko').click();
+    // The search over the parts leaves with them: the stores' total is there.
+    await expect(card).toContainText('Pilih satu toko');
+    await expect(card.locator('tfoot')).toContainText('Total');
+    await page
+      .getByTestId('desktop.reports.period')
+      .getByText('Bulan ini', { exact: true })
+      .click();
     await page.getByRole('tab', { name: 'Posisi uang' }).click();
     await page.getByTestId('desktop.reports.table.suppliers').waitFor();
     await check(`reports-money-${size}`);

@@ -1024,6 +1024,30 @@ test('Kontrol staf counts what each person did that an owner checks; a Manajer s
   await entry(OCT15, 'charge_reduced', 5_000, manager);
   // At Sentani, which a Manajer of Sorong Kota does not read, the owner took 30.000 off.
   await entry(NOV15, 'charge_reduced', 30_000, p.ownerUserId, { storeId: storeB });
+  // They emptied two carts, one with an item that has no price; the owner emptied one at Sentani.
+  const emptied = (at: number, by: string, storeId: string, prices: readonly (number | null)[]) =>
+    h.idb.db
+      .insertInto('salesEmptiedCarts')
+      .values({
+        id: uuidv7(at + (n += 1)),
+        tenantId: p.tenantId,
+        storeId,
+        lines: JSON.stringify(
+          prices.map((unitPrice, i) => ({
+            itemId: uuidv7(at),
+            name: `Barang ${String(i + 1)}`,
+            qty: i + 1,
+            unitPrice,
+          })),
+        ),
+        total: prices.includes(null) ? null : '100000',
+        emptiedBy: by,
+        emptiedAt: String(at),
+      })
+      .execute();
+  await emptied(NOV15, manager, storeA, [100_000]);
+  await emptied(NOV15 + HOUR, manager, storeA, [1000, null, 1000, 1000, 1000, 1000, 1000]);
+  await emptied(NOV15, p.ownerUserId, storeB, [100_000]);
   // They put one part into Rusak, and their count found one fewer than the phone showed.
   const itemId = await stockedPart(p.tenantId, storeA, p.ownerUserId, 'LCD Oppo A3s');
   for (const [kind, qty, place, fromPlace] of [
@@ -1060,6 +1084,7 @@ test('Kontrol staf counts what each person did that an owner checks; a Manajer s
     'cashDifference',
     'discounts',
     'voided',
+    'emptiedCarts',
     'cancelled',
     'damaged',
     'countedShort',
@@ -1067,15 +1092,34 @@ test('Kontrol staf counts what each person did that an owner checks; a Manajer s
   ]);
   // Most to look at first.
   expect(staff!.rows.map((row) => [row.label, row.values, row.before])).toStrictEqual([
-    ['M', [-50_000, 20_000, 1, 0, 1, 1, 0], [0, 5_000, 0, 0, 0, 0, 0]],
-    ['O', [0, 30_000, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0]],
+    ['M', [-50_000, 20_000, 1, 2, 0, 1, 1, 0], [0, 5_000, 0, 0, 0, 0, 0, 0]],
+    ['O', [0, 30_000, 0, 1, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0]],
   ]);
-  expect(staff!.total!.values).toStrictEqual([-50_000, 50_000, 1, 0, 1, 1, 0]);
+  expect(staff!.total!.values).toStrictEqual([-50_000, 50_000, 1, 3, 0, 1, 1, 0]);
 
   // The Manajer reads Sorong Kota only: the owner's discount at Sentani is not theirs to see.
   const theirs = await report(manager, { report: 'staff', from: '2026-11-01', to: '2026-11-30' });
   expect(theirs.status).toBe(200);
   expect(theirs.body.tables[0]!.rows.map((row) => row.label)).toStrictEqual(['M']);
+
+  // Opened, each emptied cart says what it held and came to, only in the stores they read.
+  const carts = await report(manager, {
+    report: 'staff',
+    from: '2026-11-01',
+    to: '2026-11-30',
+    open: { table: 'staff', column: 'emptiedCarts', row: '' },
+  });
+  expect(carts.status).toBe(200);
+  expect(
+    carts.body.tables[0]!.rows.map((row) => [row.label, row.detail, row.values]),
+  ).toStrictEqual([
+    [
+      '1\u00a0×\u00a0Barang 1, 2\u00a0×\u00a0Barang 2, 3\u00a0×\u00a0Barang 3, 4\u00a0×\u00a0Barang 4, 5\u00a0×\u00a0Barang 5, +2',
+      'M',
+      [NOV15 + HOUR, null],
+    ],
+    ['1\u00a0×\u00a0Barang 1', 'M', [NOV15, 100_000]],
+  ]);
 });
 
 test('Stok holds each store at its moving average, counts what went missing, and names slow parts', async () => {
@@ -1196,12 +1240,137 @@ test('Stok holds each store at its moving average, counts what went missing, and
       })
     ).status,
   ).toBe(403);
-  expect(theirs.body.tables.map((table) => table.id)).toStrictEqual(['stockStores', 'slowItems']);
+  expect(theirs.body.tables.map((table) => table.id)).toStrictEqual([
+    'stockStores',
+    'stockCard',
+    'slowItems',
+  ]);
   expect(theirs.body.tables[0]!.columns.map((column) => column.id)).toStrictEqual([
     'store',
     'pieces',
     'rusakPieces',
   ]);
+});
+
+test('Kartu stok adds up per part: before the days, in, out, corrected by counts, and left', async () => {
+  h.clock.set(Date.UTC(2026, 11, 5));
+  const { p, storeA, storeB, manager, report } = await setup();
+  const lcd = await stockedPart(p.tenantId, storeA, p.ownerUserId, 'LCD Samsung A55');
+  const idle = await stockedPart(p.tenantId, storeA, p.ownerUserId, 'Baterai iPhone 7');
+  const there = await stockedPart(p.tenantId, storeB, p.ownerUserId, 'Kaca kamera Vivo Y12');
+  let n = 0;
+  const change = async (
+    kind: string,
+    qty: number,
+    at: number,
+    more: Partial<{
+      place: string;
+      fromPlace: string;
+      counted: number;
+      useKind: string;
+      useId: string;
+      useLabel: string;
+    }> = {},
+  ) => {
+    n += 1;
+    const id = uuidv7(at + n);
+    await h.idb.db
+      .insertInto('inventoryMovements')
+      .values({
+        id,
+        tenantId: p.tenantId,
+        storeId: storeA,
+        itemId: lcd,
+        kind,
+        qty,
+        at: String(at),
+        userId: manager,
+        ...more,
+      })
+      .execute();
+    return id;
+  };
+  // One used in October, before the days asked.
+  await change('taken', -1, OCT15);
+  const day = (d: number) => Date.UTC(2026, 10, d, 1);
+  await change('received', 5, day(3), {
+    useKind: 'transfer_arrival',
+    useId: uuidv7(1),
+    useLabel: 'KRM-7',
+  });
+  const sold = await change('sold', -3, day(4), {
+    useKind: 'sale',
+    useId: uuidv7(2),
+    useLabel: 'J-12',
+  });
+  // Back from that sale; one set aside as Rusak; another found broken inside Rusak's own count.
+  await change('sold', 1, day(5), { useKind: 'sale', useId: uuidv7(2), useLabel: 'J-12' });
+  await change('moved', 1, day(6), { place: 'rusak', fromPlace: 'stock' });
+  await change('counted', 1, day(6), { place: 'rusak', counted: 2 });
+  // The shelf holds 9 + 5 - 3 + 1 - 1 = 11. The counting phone thought 12, so its own difference
+  // says 3 gone; against what was really there, 2 are.
+  await change('counted', -3, day(7), { place: 'stock', counted: 9 });
+  // After the days asked: not counted.
+  await change('taken', -4, day(20));
+
+  const days = { report: 'stock', from: '2026-11-01', to: '2026-11-10', storeId: storeA } as const;
+  const card = (body: ReportRes) => body.tables.find((table) => table.id === 'stockCard')!;
+  const read = card((await report(p.ownerUserId, days)).body);
+  expect(read.columns.map((column) => column.id)).toStrictEqual([
+    'item',
+    'opening',
+    'cameIn',
+    'wentOut',
+    'recounted',
+    'closing',
+  ]);
+  // What moved most first; a part that never moved is still held, so it is listed too.
+  expect(read.rows.map((row) => [row.key, row.label, row.values])).toStrictEqual([
+    [lcd, 'LCD Samsung A55', [9, 6, 4, -2, 9]],
+    [idle, 'Baterai iPhone 7', [10, 0, 0, 0, 10]],
+  ]);
+  expect(read.total!.values).toStrictEqual([19, 6, 4, -2, 19]);
+  // What is left is what Stok per toko says the store held then.
+  const stores = (await report(p.ownerUserId, days)).body.tables[0]!;
+  expect(stores.rows[0]!.values[0]).toBe(19);
+
+  // Out, opened: each change with what it was, its paper and who; in and corrected likewise.
+  const opened = async (column: string, row: string) =>
+    (await report(manager, { ...days, open: { table: 'stockCard', column, row } })).body.tables[0]!;
+  const out = await opened('wentOut', lcd);
+  expect(out.rows.map((row) => [row.term, row.values, row.detail])).toStrictEqual([
+    ['record.toRusak', [day(6), 1], 'M'],
+    ['record.sold', [day(4), 3], 'J-12 · M'],
+  ]);
+  expect(out.rows[1]!.key).toBe(sold);
+  expect((await opened('cameIn', '')).rows.map((row) => [row.term, row.detail])).toStrictEqual([
+    ['record.unsold', 'LCD Samsung A55 · J-12 · M'],
+    ['record.transferIn', 'LCD Samsung A55 · KRM-7 · M'],
+  ]);
+  expect((await opened('recounted', lcd)).rows.map((row) => [row.term, row.values])).toStrictEqual([
+    ['record.count', [day(7), -2]],
+  ]);
+
+  // Every store together: a row each, and a store's figure opens its own changes only.
+  const all = { report: 'stock', from: '2026-11-01', to: '2026-11-10' } as const;
+  const both = card((await report(p.ownerUserId, all)).body);
+  expect(both.columns[0]!.id).toBe('store');
+  expect(new Map(both.rows.map((row) => [row.key, row.values]))).toStrictEqual(
+    new Map([
+      [storeA, [19, 6, 4, -2, 19]],
+      [storeB, [10, 0, 0, 0, 10]],
+    ]),
+  );
+  const theirOut = await report(p.ownerUserId, {
+    ...all,
+    open: { table: 'stockCard', column: 'wentOut', row: storeB },
+  });
+  expect(theirOut.body.tables[0]!.rows).toStrictEqual([]);
+
+  // A Manajer of one store never reads the other's, asked for outright or by a part's id.
+  expect((await report(manager, { ...days, storeId: storeB })).status).toBe(403);
+  expect(card((await report(manager, all)).body).rows.map((row) => row.key)).not.toContain(there);
+  expect((await opened('wentOut', there)).rows).toStrictEqual([]);
 });
 
 test('a figure opens the records it counts, newest first, as the person may read them', async () => {

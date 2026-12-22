@@ -2,7 +2,7 @@
 // version cannot read is dropped on its own, never half-read, and never takes the others with it.
 import { describe, expect, test } from 'vitest';
 
-import { cartsLeft, MAX_HELD_CARTS, parseSalesDraft } from '../src/sales/cart-draft.js';
+import { cartsLeft, heldLines, MAX_HELD_CARTS, parseSalesDraft } from '../src/sales/cart-draft.js';
 
 const cart = (key: string, heldAt: number | null) => ({
   key,
@@ -89,5 +89,16 @@ describe('cartsLeft, for Tutup kas', () => {
       lines: [{ itemId: 'jasa-1', name: 'Ongkir', qty: 1, onHand: null }],
     };
     expect(parseSalesDraft({ current: jasa, held: [] })?.current?.lines[0]?.onHand).toBeNull();
+  });
+});
+
+describe('heldLines', () => {
+  const line = (itemId: string, qty: number) => ({ itemId, name: itemId, qty, unitPrice: 1000 });
+
+  test('names an item once, at the most it had before it was cut or taken off', () => {
+    expect(heldLines([line('a', 1)], [line('a', 10), line('b', 2)])).toEqual([
+      line('a', 10),
+      line('b', 2),
+    ]);
   });
 });
