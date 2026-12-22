@@ -607,6 +607,13 @@ test('Tanya AI: asking back, stopping, rating and the history of conversations',
   await page.getByTestId('assistant-history').click();
   await expect(page.getByTestId('assistant-conversation')).toHaveCount(3);
   await check(page, 'screens', 'assistant-history');
+  // Found by a question inside it, which is said under its title.
+  await page.getByTestId('assistant-history-search.field').fill('sparepart');
+  await expect(page.getByTestId('assistant-conversation')).toHaveCount(1);
+  await expect(page.getByTestId('assistant-conversation')).toContainText('Di dalamnya');
+  await check(page, 'screens', 'assistant-history-search');
+  await page.getByTestId('assistant-history-search.field').fill('');
+  await expect(page.getByTestId('assistant-conversation')).toHaveCount(3);
   await page.getByTestId('assistant-conversation').last().click();
   await expect(page.getByTestId('assistant-turn')).toHaveCount(2);
   await expect(page.getByTestId('assistant-answer').last()).toContainText('Baterai Samsung A55');
@@ -636,10 +643,16 @@ test('Tanya AI: it speaks first, and what needs a look is asked about with a tap
     page.getByTestId('assistant-learned').getByTestId('assistant-remembered'),
   ).toHaveCount(1);
   await check(page, 'screens', 'assistant-opening');
+  await page.getByTestId('assistant-learned').scrollIntoViewIfNeeded();
+  await page.mouse.move(180, 400);
+  await page.mouse.wheel(0, 2000);
+  await check(page, 'screens', 'assistant-opening-end');
+  await page.getByTestId('assistant-share').scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'assistant-opening-asked');
   await page.getByTestId('assistant-share').click();
-  await expect(page.getByTestId('assistant-proposals')).toContainText(
-    'Diingat untuk semua pemilik',
-  );
+  // Answered, it is one of the things just remembered.
+  await expect(page.getByTestId('assistant-proposals')).toHaveCount(0);
+  await expect(page.getByTestId('assistant-learned')).toContainText('Diingat untuk semua pemilik');
   await check(page, 'screens', 'assistant-opening-agreed');
   await page.getByTestId('assistant-point').first().click();
   await expect(page.getByTestId('assistant-asked')).toHaveText('Servisan mana yang terlambat?');
