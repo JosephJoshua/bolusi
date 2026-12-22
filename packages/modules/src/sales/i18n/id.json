@@ -144,6 +144,8 @@
     "currency": "Rp"
   },
   "prices": {
+    "aiName": "Harga jual",
+    "allOptions": "{name}, semua pilihan",
     "title": "Harga jual",
     "notSet": "Belum diatur",
     "fromUmum": "Mengikuti harga Umum",

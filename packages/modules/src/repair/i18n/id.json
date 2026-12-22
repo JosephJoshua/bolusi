@@ -1526,6 +1526,7 @@
     "check": "Tandai sudah dicek"
   },
   "prices": {
+    "aiName": "Harga servisan",
     "section": "Harga",
     "title": "Daftar harga",
     "searchHint": "Cari tipe HP",

@@ -1526,6 +1526,7 @@
     "check": "Mark as checked"
   },
   "prices": {
+    "aiName": "Servisan prices",
     "section": "Prices",
     "title": "Price list",
     "searchHint": "Search a phone, e.g. A12",

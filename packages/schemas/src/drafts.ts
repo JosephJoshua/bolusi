@@ -130,12 +130,93 @@ export const NewServisanDraft = z
   .strict();
 export type NewServisanDraft = z.infer<typeof NewServisanDraft>;
 
+/** The most prices one draft changes; a bigger change is made on the price list itself. */
+export const AI_PRICES_DRAFT_MAX_ROWS = 50;
+
+/** Whose price changes: the business's list, or what the draft's own store charges apart from it. */
+const PRICES_OF = z.enum(['business', 'store']);
+
+/**
+ * What a price is when drafted, null when none of its own is set, and what it becomes. The device
+ * saves it only while the old one still stands.
+ */
+const PRICE_STEP = {
+  beforeRp: z.number().int().positive().max(AI_DRAFT_MAX_RP).nullable(),
+  afterRp: z.number().int().positive().max(AI_DRAFT_MAX_RP),
+};
+
+/** The stores whose own price stands over a business price the draft changes. */
+const PRICES_APART = z.array(z.string().max(200)).max(100);
+
+/**
+ * Prices of the servisan price list (Daftar harga) changed from the person's words, each with its
+ * old price beside the new one. Saved in the chat, only while every old price still stands.
+ */
+export const RepairPricesDraft = z
+  .object({
+    kind: z.literal('repair.prices'),
+    of: PRICES_OF,
+    rows: z
+      .array(
+        z
+          .object({
+            /** The list's row; null for a repair of a phone the list does not price yet. */
+            priceId: z.string().uuid().nullable(),
+            typeId: z.string().max(100),
+            gradeId: z.string().max(100).nullable(),
+            /** "Ganti layar (Original)", as it was named when drafted. */
+            name: z.string().max(400),
+            models: z
+              .array(z.object({ brand: z.string().max(200), model: z.string().max(200) }).strict())
+              .min(1),
+            ...PRICE_STEP,
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(AI_PRICES_DRAFT_MAX_ROWS),
+    apart: PRICES_APART,
+    ...DRAFT_PLACE,
+  })
+  .strict();
+export type RepairPricesDraft = z.infer<typeof RepairPricesDraft>;
+
+/** Sell prices of goods (Barang, "Harga jual") changed from the person's words, the same way. */
+export const SalesPricesDraft = z
+  .object({
+    kind: z.literal('sales.prices'),
+    of: PRICES_OF,
+    rows: z
+      .array(
+        z
+          .object({
+            itemId: z.string().uuid(),
+            /** The product the item is an option of, when the price is that of all its options. */
+            productId: z.string().uuid().nullable(),
+            name: z.string().max(300),
+            /** The price category; the business's own id is Umum. */
+            categoryId: z.string().uuid(),
+            categoryName: z.string().max(200),
+            ...PRICE_STEP,
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(AI_PRICES_DRAFT_MAX_ROWS),
+    apart: PRICES_APART,
+    ...DRAFT_PLACE,
+  })
+  .strict();
+export type SalesPricesDraft = z.infer<typeof SalesPricesDraft>;
+
 /** Work the assistant filled in for the person to check and save on the usual screen. */
 export const AiDraft = z.discriminatedUnion('kind', [
   CostDraft,
   SupplierOrderDraft,
   CustomerMessageDraft,
   NewServisanDraft,
+  RepairPricesDraft,
+  SalesPricesDraft,
   ReminderDraft,
 ]);
 export type AiDraft = z.infer<typeof AiDraft>;

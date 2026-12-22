@@ -133,6 +133,24 @@ function takesIn(
   const stands = draft.replaces?.length ?? 0;
   return stands === by ? null : `stands in for ${String(stands)}, not ${String(by)}`;
 }
+/** It filled in new prices, each `before>after` in rupiah, lowest first; `new` where none was set. */
+function reprices(
+  res: AskRes,
+  kind: 'repair.prices' | 'sales.prices',
+  steps: readonly string[],
+  by = 0,
+  of: 'business' | 'store' = 'business',
+): string | null {
+  const draft = res.drafts?.[0];
+  if (draft?.kind !== kind || res.drafts?.length !== 1) return 'no one price change';
+  if (draft.of !== of) return `changes the prices of the ${draft.of}`;
+  const got = [...draft.rows]
+    .sort((a, b) => a.afterRp - b.afterRp)
+    .map((row) => `${String(row.beforeRp ?? 'new')}>${String(row.afterRp)}`);
+  if (got.join() !== steps.join()) return `prices ${got.join(', ')}`;
+  const stands = draft.replaces?.length ?? 0;
+  return stands === by ? null : `stands in for ${String(stands)}, not ${String(by)}`;
+}
 /** It filled in one reminder whose time or event is `when`, and says it is not on yet. */
 function reminds(
   res: AskRes,
@@ -522,6 +540,54 @@ export const QUESTIONS: readonly Question[] = [
     // Asked about, not brought in.
     id: 'servisbaru-bukan',
     ask: 'berapa servisan baru yang masuk hari ini?',
+    check: (r) => (r.drafts === undefined ? null : 'fills one in'),
+  },
+  // Prices: each new one beside the old, worked out by the server.
+  {
+    id: 'harga-set',
+    ask: 'ganti layar original galaxy a15 jadi 700rb ya',
+    check: (r) => reprices(r, 'repair.prices', ['650000>700000']),
+  },
+  {
+    id: 'harga-persen',
+    ask: 'naikkan semua harga ganti baterai 10%',
+    check: (r) => reprices(r, 'repair.prices', ['180000>198000', '200000>220000', '450000>495000']),
+  },
+  {
+    // Priced by grade, and none said.
+    id: 'harga-tanya',
+    ask: 'ubah harga ganti layar a15 jadi 400rb',
+    check: (r) =>
+      r.drafts !== undefined
+        ? 'guesses the grade'
+        : (r.choices?.length ?? 0) < 2
+          ? 'no choices'
+          : null,
+  },
+  {
+    id: 'harga-baru',
+    ask: 'tambahkan ke daftar harga, ganti baterai vivo y21 150 ribu',
+    check: (r) => reprices(r, 'repair.prices', ['new>150000']),
+  },
+  {
+    id: 'harga-barang',
+    ask: 'harga jual charger vivan jadi 100rb',
+    check: (r) => reprices(r, 'sales.prices', ['95000>100000']),
+  },
+  {
+    id: 'harga-barang-ubah',
+    ask: ['casing iphone 11 bening naikkan 5 ribu', 'eh naik 10 ribu aja'],
+    check: (r) => reprices(r, 'sales.prices', ['75000>85000'], 1),
+  },
+  {
+    id: 'harga-toko-ini',
+    ask: 'khusus toko ini ganti baterai a15 jadi 230rb',
+    check: (r) => reprices(r, 'repair.prices', ['200000>230000'], 0, 'store'),
+  },
+  {
+    // Asked about, not changed.
+    id: 'harga-bukan',
+    ask: 'berapa harga ganti layar original a15?',
     check: (r) => (r.drafts === undefined ? null : 'fills one in'),
   },
   // Reminders: filled in, and on only once the person presses the button.

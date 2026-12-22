@@ -613,6 +613,43 @@ const DEMO_SUMMARY_ANSWER = [
 ].join('\n');
 
 /** The store the demo device is at. */
+/** A screen of the demo's own price list (repair price-demo), its price raised by a tenth. */
+const screenPrice = (
+  priceId: string,
+  gradeId: string | null,
+  grade: string | null,
+  beforeRp: number,
+  [brand = '', ...models]: readonly string[],
+) => ({
+  priceId,
+  typeId: 'screen',
+  gradeId,
+  name: grade === null ? 'Ganti layar' : `Ganti layar (${grade})`,
+  models: models.map((model) => ({ brand, model })),
+  beforeRp,
+  afterRp: Math.round((beforeRp * 1.1) / 1_000) * 1_000,
+});
+const DEMO_SCREEN_PRICES = [
+  screenPrice('p-1', 'original', 'Original', 450000, [
+    'Samsung',
+    'Galaxy A12',
+    'Galaxy A12s',
+    'Galaxy M12',
+  ]),
+  screenPrice('p-2', 'kw', 'KW', 275000, ['Samsung', 'Galaxy A12', 'Galaxy A12s', 'Galaxy M12']),
+  screenPrice('p-3', 'original', 'Original', 520000, ['Samsung', 'Galaxy A14', 'Galaxy A14 5G']),
+  screenPrice('p-4', 'original', 'Original', 380000, [
+    'Samsung',
+    'Galaxy A04',
+    'Galaxy A04s',
+    'Galaxy A04e',
+  ]),
+  screenPrice('p-5', 'original', 'Original', 650000, ['Xiaomi', 'Redmi Note 10', 'Redmi Note 10S']),
+  screenPrice('p-6', 'kw', 'KW', 350000, ['Xiaomi', 'Redmi Note 10', 'Redmi Note 10S']),
+  screenPrice('p-7', null, null, 250000, ['Xiaomi', 'Redmi 9A', 'Redmi 9C', 'Redmi 10A']),
+  screenPrice('p-8', 'original', 'Original', 400000, ['Oppo', 'A16', 'A16s', 'A16k', 'A54s']),
+];
+
 const DEMO_DRAFT_STORE = { id: STORE, name: 'Toko Sorong Kota' };
 
 /** The canned answer a question gets; "servisan" alone it asks back. */
@@ -672,6 +709,46 @@ function demoAnswer(question: string): AskRes {
           when: { on: 'record', record: 'refund', fromRp: 500_000 },
           ask: null,
           stores: [DEMO_SORONG],
+        },
+      ],
+    };
+  }
+  if (/^\s*naikkan harga/i.test(question)) {
+    return {
+      answer: 'Begini perubahan harganya. Simpan jika sudah benar.',
+      sources: [],
+      drafts: [
+        {
+          kind: 'repair.prices',
+          of: 'business',
+          rows: DEMO_SCREEN_PRICES,
+          apart: ['Toko Abepura'],
+          store: DEMO_DRAFT_STORE,
+        },
+      ],
+    };
+  }
+  if (/^\s*harga reseller/i.test(question)) {
+    return {
+      answer: 'Begini perubahan harganya. Simpan jika sudah benar.',
+      sources: [],
+      drafts: [
+        {
+          kind: 'sales.prices',
+          of: 'business',
+          rows: [
+            {
+              itemId: 'item-demo-titip-kabel',
+              productId: null,
+              name: 'Kabel data Vivan Type-C 1 m',
+              categoryId: 'c-reseller',
+              categoryName: 'Reseller',
+              beforeRp: 23_000,
+              afterRp: 28_000,
+            },
+          ],
+          apart: [],
+          store: DEMO_DRAFT_STORE,
         },
       ],
     };

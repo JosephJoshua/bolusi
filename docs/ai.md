@@ -671,6 +671,16 @@ The cards live in their modules (`money/cost-draft.tsx`, `purchasing/order-draft
   price takes the place of the one repair's, whatever grade is picked; the price step says it
   wherever the lines come to another total. An intake waiting unsaved on the device is replaced only once the
   person agrees. Drafted only for someone who takes phones in at this store (`repair.intake`).
+- **Harga** (2026-12-22): "naikkan harga ganti layar 10%" or "casing A14 jadi 60 ribu" fills in new
+  prices of servisan or goods, each beside its old one. The model only says which prices and what
+  change; the server finds them and works out the amounts (`ai/price-draft.ts`). A percentage is
+  rounded to Rp 1.000 for a servisan, and to Rp 500 or Rp 100 for goods, never the other way than
+  asked. Several grades or goods that fit are asked about, never guessed. It changes the business's
+  list for whoever may (`repair.manage_prices`, `sales.set_prices`), or one store's own price
+  when they said so or may change only that; the card names whose prices they are, and the stores
+  that keep their own. "Simpan harga" runs the price list's own command, and only while every old
+  price still stands. A correction of a change already saved counts from the price before it. At
+  most 50 prices.
 - **Pesan ke pelanggan** (2026-12-06): "kabari servisan 12, LCD masih dikirim"
   writes the news for the customer and names the servisan as the person did (its
   number, its counter, or the customer's name among phones still in the store);

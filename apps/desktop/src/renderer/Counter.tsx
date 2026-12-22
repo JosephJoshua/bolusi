@@ -31,6 +31,7 @@ import {
   useOrdersWaiting,
   SalePage,
   SalesHistoryPage,
+  SalesPricesCard,
   SalesRuntimeProvider,
   tsales,
   type SaleDraftKeeping,
@@ -139,6 +140,7 @@ import {
   BOARD_SORTABLE,
   MessageDraftCard,
   NewServisanCard,
+  RepairPricesCard,
   boardFilters,
   onQueue,
   moneyRuntimeOf,
@@ -1298,6 +1300,16 @@ function CounterPages({
             }}
           />
         ) : null;
+      case 'repair.prices':
+        return showsRepair ? <RepairPricesCard draft={{ ...draft, turnId, corrected }} /> : null;
+      case 'sales.prices':
+        return sales === null || inventory === undefined ? null : (
+          <InventoryRuntimeProvider runtime={inventory}>
+            <SalesRuntimeProvider runtime={sales}>
+              <SalesPricesCard draft={{ ...draft, turnId, corrected }} />
+            </SalesRuntimeProvider>
+          </InventoryRuntimeProvider>
+        );
       case 'repair.message':
         return (
           <MessageDraftCard

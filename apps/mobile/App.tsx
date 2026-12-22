@@ -64,6 +64,8 @@ import {
   SALES_MODULE_ID,
   tsales,
   type SaleDraftKeeping,
+  SalesPricesCard,
+  SalesRuntimeProvider,
 } from '@bolusi/modules/sales/screens';
 import { cartsLeft, SALES_DOCUMENT_KIND, SALES_PERMISSION } from '@bolusi/modules/sales';
 import { saleCardHit, salesCardSources, salesSearchSources } from '@bolusi/modules/sales/screens';
@@ -224,6 +226,7 @@ import {
 import {
   CUSTOMER_RECORD_KIND,
   NewServisanCard,
+  RepairPricesCard,
   MessageDraftCard,
   EverywhereSearch,
   repairSearchSources,
@@ -300,7 +303,7 @@ import {
   SUPPLIER_RECORD_KIND,
 } from '@bolusi/modules/purchasing/screens';
 import { managesSearchWords } from '@bolusi/modules/search-words';
-import { ti } from '@bolusi/modules/inventory/screens';
+import { InventoryRuntimeProvider, ti } from '@bolusi/modules/inventory/screens';
 import { parseNoteDraft, type NoteDraft, type NotesRuntime } from '@bolusi/modules/notes/screens';
 import { formatRelative, t, type Locale } from '@bolusi/i18n';
 
@@ -2019,6 +2022,20 @@ export default function App(props: AppProps): React.JSX.Element {
           </RepairRuntimeProvider>
         );
       }
+      case 'repair.prices':
+        return props.repair === undefined ? null : (
+          <RepairRuntimeProvider runtime={props.repair}>
+            <RepairPricesCard draft={{ ...draft, turnId, corrected }} />
+          </RepairRuntimeProvider>
+        );
+      case 'sales.prices':
+        return salesRuntime === null || itemsRuntime === undefined ? null : (
+          <InventoryRuntimeProvider runtime={itemsRuntime}>
+            <SalesRuntimeProvider runtime={salesRuntime}>
+              <SalesPricesCard draft={{ ...draft, turnId, corrected }} />
+            </SalesRuntimeProvider>
+          </InventoryRuntimeProvider>
+        );
       case 'repair.message': {
         const { repair } = props;
         return repair === undefined ? null : (
