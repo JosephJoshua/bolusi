@@ -1312,6 +1312,8 @@ anything wrong, where is the money. Plan: https://claude.ai/artifact/65QoXxfPWzz
 - A Manajer sees Uang masuk and Kas balances for their own stores. Buy prices, stock value
   and supplier debt stay owner-only.
 - Owners open the app on Beranda; Manajer keep opening on Perlu dicek; staff are unchanged.
+- Perlu dicek is one ranked list (2026-12-22): people waiting come first, then money at risk
+  (the largest first), then the rest.
 - Figures are counted on the server for what the person may read, never stored on the
   device. Offline, Beranda says so and the real lists still work.
 - Owners of several stores act on every store from one phone (2026-12-09): a store
