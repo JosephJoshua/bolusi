@@ -895,10 +895,10 @@
       "declined": "Not remembered"
     },
     "opening": {
-      "morning": "Good morning",
-      "day": "Good day",
-      "afternoon": "Good afternoon",
-      "evening": "Good evening",
+      "morning": "Good morning!",
+      "day": "Good day!",
+      "afternoon": "Good afternoon!",
+      "evening": "Good evening!",
       "checking": "Checking your stores…",
       "nothing": "Nothing urgent right now.",
       "more": "See all in the summary",
@@ -949,7 +949,7 @@
     "summary": {
       "label": "Today’s summary",
       "open": "Today’s summary",
-      "looks": "Worth a look",
+      "looks": "Needs attention",
       "found": "AI findings",
       "foundNote": "Written by AI, check first",
       "useful": "Useful",

@@ -895,10 +895,10 @@
       "declined": "Tidak diingat"
     },
     "opening": {
-      "morning": "Selamat pagi",
-      "day": "Selamat siang",
-      "afternoon": "Selamat sore",
-      "evening": "Selamat malam",
+      "morning": "Selamat pagi!",
+      "day": "Selamat siang!",
+      "afternoon": "Selamat sore!",
+      "evening": "Selamat malam!",
       "checking": "Memeriksa toko Anda…",
       "nothing": "Tidak ada yang mendesak sekarang.",
       "more": "Lihat semua di ringkasan",
@@ -949,7 +949,7 @@
     "summary": {
       "label": "Ringkasan hari ini",
       "open": "Ringkasan hari ini",
-      "looks": "Perlu dilihat",
+      "looks": "Perlu perhatian",
       "found": "Temuan AI",
       "foundNote": "Ditulis AI, periksa terlebih dahulu",
       "useful": "Berguna",
