@@ -215,6 +215,7 @@ import { ChatPage } from './chat/ChatPage.js';
 import type { ChatController } from '@bolusi/device/bootstrap/chat';
 import { unreadTotal } from '@bolusi/device/models/chat/view';
 import { BrowserAlertsOffer } from './browser-push.js';
+import { useWindowAlerts } from './window-alerts.js';
 import { ReportsPage } from './assistant/ReportsPage.js';
 import { BerandaPage } from './assistant/BerandaPage.js';
 import type { OverviewPlace } from '@bolusi/device/models/assistant/overview';
@@ -647,7 +648,8 @@ function CounterPages({
   };
   const fromBooking = intakeAsked !== null && intakeAsked.bookingId !== null;
   // Customers who asked for a booking, and those who booked for today and are still to come.
-  const bookingsWaiting = bookingsCount(useBookingsToday(Date.now));
+  const bookingsToday = useBookingsToday(Date.now);
+  const bookingsWaiting = bookingsCount(bookingsToday);
   // The queue and search the person was on are still there when they come back from an intake.
   const [filters, setFilters] = useTableView<BoardFilters>(
     'repair.board',
@@ -1153,6 +1155,32 @@ function CounterPages({
         place satisfies never;
     }
   };
+  // What came in while Bolusi was behind another program, said by Windows.
+  useWindowAlerts(
+    {
+      approval: showsAttention ? requestsWaiting : 0,
+      order: showsQuotes ? ordersWaiting : 0,
+      booking: showsRepair ? bookingsToday.requests : 0,
+      chat: unreadChats,
+    },
+    (kind) => {
+      switch (kind) {
+        case 'approval':
+          go({ kind: 'attention' });
+          return;
+        case 'order':
+          go({ kind: 'quotes' });
+          return;
+        case 'booking':
+          go({ kind: 'bookings' });
+          return;
+        case 'chat':
+          go({ kind: 'chat' });
+          return;
+      }
+    },
+    practising,
+  );
   const pushNonce = pushOpened?.nonce ?? null;
   const storesReady = storeSwitch.list.status === 'ready';
   useEffect(() => {

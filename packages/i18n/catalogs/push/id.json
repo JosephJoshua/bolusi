@@ -17,7 +17,8 @@
   },
   "approval": {
     "title": "Permintaan persetujuan baru",
-    "body": "Ada permintaan yang menunggu keputusan Anda. Ketuk untuk melihat."
+    "body": "Ada permintaan yang menunggu keputusan Anda. Ketuk untuk melihat.",
+    "desk": "Ada permintaan yang menunggu keputusan Anda."
   },
   "part": {
     "title": "Sparepart sudah datang",
@@ -30,12 +31,15 @@
   "order": {
     "title": "Pesanan baru dari link",
     "body": "Ada pelanggan yang memesan dari link pesanan. Ketuk untuk melihat.",
+    "deskTitle": "Ada yang baru di Pesanan",
+    "desk": "Ada pesanan dari link atau penawaran yang disetujui pelanggan.",
     "agreedTitle": "Pelanggan setuju penawaran",
     "agreedBody": "Pelanggan sudah menyetujui penawaran. Ketuk untuk melihat."
   },
   "booking": {
     "title": "Pelanggan meminta janji servis",
-    "body": "Ada pelanggan yang menunggu jawaban. Ketuk untuk menjawab."
+    "body": "Ada pelanggan yang menunggu jawaban. Ketuk untuk menjawab.",
+    "desk": "Ada pelanggan yang menunggu jawaban."
   },
   "permission": {
     "title": "Aktifkan notifikasi?",
@@ -50,6 +54,7 @@
   "chat": {
     "title": "Pesan baru di Chat",
     "body": "Ada pesan baru untuk Anda. Ketuk untuk membaca.",
+    "desk": "Ada pesan baru untuk Anda.",
     "namedTitle": "Anda disebut di Chat",
     "namedBody": "Ada pesan yang menyebut nama Anda. Ketuk untuk membaca.",
     "announcedTitle": "Pengumuman baru di Chat",
