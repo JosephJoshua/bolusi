@@ -4,12 +4,16 @@
 import { formatMoney } from '@bolusi/i18n';
 
 import { ta } from '../approvals/i18n.js';
+import { tm } from '../money/i18n.js';
 import { accountLabel } from '../money/kas.js';
 import {
   chosenMethod,
+  depositExceeded,
   methodMissing,
   offeredAccount,
+  type PaymentDeposit,
   referenceMissing,
+  DEPOSIT_METHOD,
 } from '../money/payment-entry.js';
 import { useActionRunner } from '../screen-kit/index.js';
 
@@ -19,7 +23,9 @@ import { downPaymentEntry } from './flows.js';
 import { tn } from './i18n.js';
 import { DOWN_PAYMENT_GAP_KEY, downPaymentChangeLine, downPaymentTitleKey } from './labels.js';
 import {
+  useCustomerDeposit,
   useDownPaymentMethod,
+  usePaidFromDeposit,
   usePaymentAccounts,
   useRepairCashDrawer,
   useRepairRuntime,
@@ -27,6 +33,8 @@ import {
 
 export interface DownPaymentFacts {
   readonly ticketId: string;
+  /** Whose servisan it is: their deposit ("Titipan") may pay it. */
+  readonly customerId: string | null;
   readonly mode: 'record' | 'correct';
   /** The down payment recorded now; null when none is. */
   readonly current: number | null;
@@ -48,6 +56,17 @@ export function useDownPaymentForm(
   // Until the store's methods load, a method picked earlier would read as cash.
   const loadedAccounts = usePaymentAccounts();
   const accounts = loadedAccounts ?? [];
+  const left = useCustomerDeposit(facts.customerId)?.left ?? 0;
+  const paidFromDeposit = usePaidFromDeposit(ticketId);
+  // More is taken on top of what was recorded; less puts what was recorded back first.
+  const raising = mode === 'record' || (typed !== null && typed > (current ?? 0));
+  const fromDeposit = raising
+    ? (typed ?? 0) - (mode === 'record' ? 0 : (current ?? 0))
+    : (typed ?? 0);
+  const deposit: PaymentDeposit | null =
+    facts.customerId === null
+      ? null
+      : { customerId: facts.customerId, left: raising ? left : left + paidFromDeposit };
   const correcting = mode === 'correct';
   const { amount, aboveTotal, gap } = downPaymentEntry({
     mode,
@@ -55,13 +74,20 @@ export function useDownPaymentForm(
     reason,
     current,
     total,
-    methodMissing: methodMissing(method.account, accounts),
-    referenceMissing: referenceMissing(method.account, method.reference, accounts),
+    methodMissing: methodMissing(method.account, accounts, deposit),
+    depositExceeded: depositExceeded(method.account, fromDeposit, accounts, deposit),
+    referenceMissing: referenceMissing(method.account, method.reference, accounts, deposit),
   });
+  // Wrong as typed, not merely unfinished, so it is said under the amount straight away.
+  const amountError = aboveTotal
+    ? tn('repair.problem.downPaymentAboveTotal')
+    : gap === 'deposit' && deposit !== null
+      ? tm('money.pay.problem.deposit', { amount: formatMoney(deposit.left) })
+      : undefined;
   const complete = gap === null && loadedAccounts !== null;
   const cash = useRepairCashDrawer();
   const drawers = cash.drawers;
-  const through = chosenMethod(method.account, method.reference, accounts, cash.ref);
+  const through = chosenMethod(method.account, method.reference, accounts, cash.ref, deposit);
   const fix =
     correcting && complete && amount !== null ? { ticketId, amount, reason, ...through } : null;
   // Whether it goes to an owner shows as soon as the new amount is typed, before the reason.
@@ -96,8 +122,9 @@ export function useDownPaymentForm(
     method,
     setMethod,
     accounts,
+    deposit,
     correcting,
-    aboveTotal,
+    amountError,
     /** What is still missing, null once it can be saved. */
     gap,
     complete,
@@ -111,12 +138,13 @@ export function useDownPaymentForm(
     gapHint: gap === null ? null : tn(DOWN_PAYMENT_GAP_KEY[gap]),
     /** What a fix changes, through which method, once one is picked. */
     changeLine:
-      !correcting || methodMissing(method.account, accounts)
+      !correcting || methodMissing(method.account, accounts, deposit)
         ? null
         : downPaymentChangeLine(
             current,
             amount,
-            accountLabel(offeredAccount(method.account, accounts), accounts, drawers),
+            accountLabel(offeredAccount(method.account, accounts, deposit), accounts, drawers),
+            through.account === DEPOSIT_METHOD,
           ),
     limitLine:
       !correcting || ask.limit === null

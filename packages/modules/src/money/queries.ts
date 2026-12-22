@@ -50,6 +50,7 @@ import {
   settledCountsThrough,
   settledDeposits,
   voidCounted,
+  depositLeft,
 } from './rules.js';
 import { zAccountRef } from './operations.js';
 import type { MoneyDatabase } from './schema.js';
@@ -474,6 +475,67 @@ export const documentMoneyQuery = {
   input: documentMoneyInput,
   handler: documentMoneyHandler,
 } as const;
+
+// ── customerDeposit (whose "Titipan" may pay, and what is left of it) ──────────────────────────
+
+/** A customer, or the bills one customer pays together. */
+export const customerDepositInput = z.union([
+  z.object({ customerId: zUuid }).strict(),
+  z
+    .object({
+      documents: z
+        .array(z.object({ kind: z.string().min(1).max(40), id: zUuid }).strict())
+        .min(1)
+        .max(200),
+    })
+    .strict(),
+]);
+
+export interface CustomerDepositRow {
+  readonly customerId: string;
+  readonly left: number;
+}
+
+/** The customer every one of `documents` is for; null when one names nobody, or another person. */
+async function customerOfAll(
+  sources: MoneyDocumentSources,
+  qctx: Qctx,
+  documents: readonly { readonly kind: string; readonly id: string }[],
+): Promise<string | null> {
+  const scope = { tenantId: qctx.tenantId, storeId: storeOf(qctx) };
+  let customer: string | null = null;
+  for (const { kind, id } of documents) {
+    const found =
+      (await sources[kind]?.customer?.(qctx.db as unknown as Kysely<never>, {
+        ...scope,
+        documentId: id,
+      })) ?? null;
+    if (found === null || (customer !== null && customer !== found)) return null;
+    customer = found;
+  }
+  return customer;
+}
+
+/** What the customer has left with this store, while something is: the counter's "Titipan" method. */
+export function createCustomerDepositQuery(sources: MoneyDocumentSources) {
+  return {
+    name: 'customerDeposit',
+    permission: MONEY_PERMISSION.receive,
+    input: customerDepositInput,
+    handler: async (
+      input: z.output<typeof customerDepositInput>,
+      qctx: Qctx,
+    ): Promise<QueryPage<CustomerDepositRow>> => {
+      const customerId =
+        'customerId' in input
+          ? input.customerId
+          : await customerOfAll(sources, qctx, input.documents);
+      if (customerId === null) return { rows: [], nextCursor: null };
+      const left = await depositLeft(qctx.db, storeOf(qctx), customerId);
+      return { rows: left > 0 ? [{ customerId, left }] : [], nextCursor: null };
+    },
+  } as const;
+}
 
 // ── cashDrawer (what should be in the drawer, and the counts) ──────────────────────────────────
 
@@ -942,6 +1004,76 @@ export const depositsHeldQuery = {
   permission: MONEY_PERMISSION.read,
   input: depositsHeldInput,
   handler: depositsHeldHandler,
+} as const;
+
+// ── depositUses (what customers' deposits paid over a period) ─────────────────────────────────
+
+/** The newest uses `depositUses` reads; a store's month is far below it. */
+const DEPOSIT_USES_MAX = 500;
+
+export const depositUsesInput = z.object({ from: zMsEpoch, to: zMsEpoch }).strict();
+
+export interface DepositUseRow {
+  readonly id: string;
+  readonly documentKind: string;
+  readonly documentId: string;
+  /** The servisan or sale it paid. */
+  readonly documentLabel: string;
+  readonly amount: number;
+  readonly createdAt: number;
+  /** Who recorded it at the counter. */
+  readonly createdByName: string | null;
+}
+
+/** Every payment out of a customer's deposit, newest first, so an owner can check each one. */
+async function depositUsesHandler(
+  input: z.output<typeof depositUsesInput>,
+  qctx: Qctx,
+): Promise<QueryPage<DepositUseRow>> {
+  const rows = await qctx.db
+    .selectFrom('moneyEntries')
+    .select([
+      'id',
+      'documentKind',
+      'documentId',
+      'documentLabel',
+      'amount',
+      'createdAt',
+      'createdBy',
+    ])
+    .where('storeId', '=', storeOf(qctx))
+    .where('kind', '=', 'payment_received')
+    .where('account', '=', SYSTEM_ACCOUNT.customerDeposits)
+    .where('voidedAt', 'is', null)
+    .where('createdAt', '>=', input.from)
+    .where('createdAt', '<', input.to)
+    .orderBy('createdAt', 'desc')
+    .orderBy('id', 'desc')
+    .limit(DEPOSIT_USES_MAX)
+    .execute();
+  const names = await userNames(
+    qctx.db,
+    rows.map((row) => row.createdBy),
+  );
+  return {
+    rows: rows.map((row) => ({
+      id: row.id,
+      documentKind: row.documentKind ?? '',
+      documentId: row.documentId ?? '',
+      documentLabel: row.documentLabel ?? '',
+      amount: Number(row.amount),
+      createdAt: Number(row.createdAt),
+      createdByName: names.get(row.createdBy) ?? null,
+    })),
+    nextCursor: null,
+  };
+}
+
+export const depositUsesQuery = {
+  name: 'depositUses',
+  permission: MONEY_PERMISSION.read,
+  input: depositUsesInput,
+  handler: depositUsesHandler,
 } as const;
 
 // ── moneyCategories (the business's lists of costs and other income) ──────────────────────────

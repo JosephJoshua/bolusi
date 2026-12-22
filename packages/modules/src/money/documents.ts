@@ -65,7 +65,7 @@ export interface MoneyDocumentSource {
   calledOff?(db: Kysely<never>, lookup: DocumentLookup): Promise<boolean>;
   /**
    * The customer the document is for, whose deposit ("Titipan") may pay it; null, or absent, when
-   * no deposit may (an anonymous sale, a cart before it is rung up, a servisan).
+   * no deposit may (an anonymous sale, a cart before it is rung up).
    */
   customer?(db: Kysely<never>, lookup: DocumentLookup): Promise<string | null>;
   /**

@@ -2,7 +2,7 @@
 // the cash in it now; then every drawer and QRIS, EDC or bank account shows what came in and went
 // out over the period. An account has no balance, since Bolusi never sees the bank's own side of
 // it (fees, the owner's own transfers). Each app only draws the rows.
-import { formatSignedMoney } from '@bolusi/i18n';
+import { formatDayTime, formatSignedMoney, joinFactsWhole } from '@bolusi/i18n';
 import { useState } from 'react';
 
 import type { QueryState } from '../screen-kit/index.js';
@@ -11,7 +11,7 @@ import { DRAWER_KIND } from './constants.js';
 import { shiftDay } from './day-records.js';
 import { tm, type MoneyKey } from './i18n.js';
 import { dayStart } from './kas.js';
-import type { DepositsHeldRow, MoneyPositionRow } from './queries.js';
+import type { DepositUseRow, DepositsHeldRow, MoneyPositionRow } from './queries.js';
 import { useMoneyQuery } from './runtime.js';
 
 export const POSITION_PERIODS = ['today', 'week', 'month'] as const;
@@ -86,6 +86,32 @@ export interface PositionsRead {
   readonly rows: readonly MoneyPositionRow[];
   /** Null when no customer has a deposit left: nothing is said then. */
   readonly deposits: DepositsHeldRow | null;
+  /** What their deposits paid over the period, newest first. */
+  readonly uses: readonly DepositUse[];
+}
+
+/** One payment out of a deposit, as its row reads. */
+export interface DepositUse {
+  readonly id: string;
+  /** Whose it is, or the servisan or sale it paid where nobody can be named. */
+  readonly title: string;
+  /** What it paid, who recorded it and when. */
+  readonly detail: string;
+  readonly amount: number;
+}
+
+function depositUse(row: DepositUseRow, customers: ReadonlyMap<string, string>): DepositUse {
+  const customer = customers.get(row.documentId) ?? null;
+  return {
+    id: row.id,
+    title: customer ?? row.documentLabel,
+    detail: joinFactsWhole([
+      ...(customer === null ? [] : [row.documentLabel]),
+      ...(row.createdByName === null ? [] : [row.createdByName]),
+      formatDayTime(row.createdAt),
+    ]),
+    amount: row.amount,
+  };
 }
 
 export interface MoneyPositions {
@@ -104,14 +130,19 @@ export function useMoneyPositions(now: () => number, again = 0): MoneyPositions 
   const { from, to } = periodRange(period, now());
   const query = useMoneyQuery(
     async (rt): Promise<PositionsRead> => {
-      const [positions, held] = await Promise.all([
+      const [positions, held, uses] = await Promise.all([
         rt.query('moneyPositions', { from, to }),
         rt.query('depositsHeld', {}),
+        rt.query('depositUses', { from, to }),
       ]);
       const deposits = held.rows[0] ?? null;
+      const customers = await rt.customersOf(
+        uses.rows.map((row) => ({ kind: row.documentKind, id: row.documentId })),
+      );
       return {
         rows: positions.rows,
         deposits: deposits === null || deposits.total === 0 ? null : deposits,
+        uses: uses.rows.map((row) => depositUse(row, customers)),
       };
     },
     `positions:${String(from)}:${String(to)}:${String(again)}`,

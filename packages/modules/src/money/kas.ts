@@ -24,7 +24,13 @@ import type { PaymentInput } from './commands.js';
 import type { MoneyDocument } from './documents.js';
 import type { PayoutKind } from './payouts.js';
 import { tm, type MoneyKey } from './i18n.js';
-import { paymentEntry, rupiah, type PaymentEntry, type PaymentLine } from './payment-entry.js';
+import {
+  type PaymentDeposit,
+  paymentEntry,
+  rupiah,
+  type PaymentEntry,
+  type PaymentLine,
+} from './payment-entry.js';
 import type {
   CashCountRow,
   DrawerRow,
@@ -903,11 +909,12 @@ export function debtPayment(
   drawer: string,
   qrAccounts?: ReadonlySet<string>,
   openQrs = 0,
+  deposit: PaymentDeposit | null = null,
 ): DebtPayment {
-  const entry = paymentEntry(owed, lines, accounts, drawer, qrAccounts, openQrs);
+  const entry = paymentEntry(owed, lines, accounts, drawer, qrAccounts, openQrs, deposit);
   const taken =
     entry.paid > 0 && entry.overpaid === 0
-      ? paymentEntry(entry.paid, lines, accounts, drawer, qrAccounts, openQrs)
+      ? paymentEntry(entry.paid, lines, accounts, drawer, qrAccounts, openQrs, deposit)
       : null;
   return { entry, taken };
 }
@@ -1165,4 +1172,13 @@ export function opensDocument(
   opener: DocumentOpener | undefined,
 ): opener is DocumentOpener {
   return opensRecord(entry.documentKind, entry.documentId, opener);
+}
+
+/** The button that saves a debt's payment: money taken in, or the customer's Titipan used. */
+export function receiveLabel(paid: number, lines: readonly PaymentLine[]): string {
+  if (paid <= 0) return tm('money.receive.saveEmpty');
+  const fromDeposit = lines.every((line) => line.account === SYSTEM_ACCOUNT.customerDeposits);
+  return tm(fromDeposit ? 'money.receive.saveDeposit' : 'money.receive.save', {
+    amount: formatMoney(paid),
+  });
 }

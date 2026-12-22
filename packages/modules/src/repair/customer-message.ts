@@ -106,6 +106,18 @@ function device(ticket: Pick<TicketDetailRow, 'deviceBrand' | 'deviceModel'>): s
   return [ticket.deviceBrand.trim(), ticket.deviceModel.trim()].filter((s) => s !== '').join(' ');
 }
 
+/** What their deposit ("Titipan") paid and what is left, so the customer can check it. */
+function depositLines({ deposit }: TicketDetailRow): string[] {
+  return deposit === null
+    ? []
+    : [
+        tn('repair.message.fromDeposit', {
+          paid: formatMoney(deposit.paid),
+          left: formatMoney(deposit.left),
+        }),
+      ];
+}
+
 /** The money lines of a ready message: what is owed, and the down payment taken off it. */
 function owedLines(ticket: TicketDetailRow): string[] {
   const owed = amountOwed(ticket);
@@ -123,7 +135,7 @@ function owedLines(ticket: TicketDetailRow): string[] {
       balance.kind === 'refund' ? 'repair.message.refund' : 'repair.message.due';
     lines.push(tn(key, { amount: formatMoney(balance.amount) }));
   }
-  return lines;
+  return [...lines, ...depositLines(ticket)];
 }
 
 function priceLine(line: QuoteLineRow): string {
@@ -154,6 +166,7 @@ export function customerMessage(
         ? tn('repair.message.received', { name, device: phone })
         : tn('repair.message.receivedAt', { name, device: phone, store: storeName }),
       number,
+      ...depositLines(ticket),
       ...track,
       tn('repair.message.thanks'),
     ].join('\n');

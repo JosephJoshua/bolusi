@@ -99,9 +99,9 @@
     "aboveLoan": "The principal paid is more than what is left on the loan.",
     "openingRecorded": "This account’s starting balance is already recorded. Cancel the old one first.",
     "loanHasPayments": "This loan already has payments. Cancel them first.",
-    "notDepositCustomer": "A deposit pays only for sales to the customer who left it.",
+    "notDepositCustomer": "A deposit pays only for the customer who left it.",
     "aboveDeposit": "More than this customer has left on deposit.",
-    "depositSpent": "This deposit has already paid for a sale, so it cannot be cancelled.",
+    "depositSpent": "This deposit has already been used, so it cannot be cancelled.",
     "depositOpenedTwice": "A deposit from before Bolusi is already recorded for this customer.",
     "recurringNotFound": "This monthly cost was not found.",
     "recurringEntryMismatch": "The store cost does not match this monthly cost.",
@@ -260,6 +260,7 @@
     "title": "Take payment",
     "owed": "Unpaid",
     "save": "Take {amount}",
+    "saveDeposit": "Use the deposit {amount}",
     "saveEmpty": "Take payment",
     "hint": "Enter what was paid, up to what is left.",
     "waitQr": "Wait for the customer to pay the QR.",
@@ -556,7 +557,8 @@
     "openHint": "Drawers, QRIS, EDC and transfer",
     "deposits": "Customer deposits",
     "depositsHeld": "{count} customers",
-    "depositsHint": "Already inside the money in the drawers and accounts."
+    "depositsHint": "Already inside the money in the drawers and accounts.",
+    "depositUses": "Deposits used"
   },
   "checks": {
     "title": "Check statement",

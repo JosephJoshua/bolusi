@@ -36,7 +36,13 @@ import {
   statusLabel,
   warrantyTerms,
 } from './labels.js';
-import type { PrintSettings, QuoteLineRow, TicketDetailRow, TicketRefund } from './queries.js';
+import type {
+  PrintSettings,
+  QuoteLineRow,
+  TicketDeposit,
+  TicketDetailRow,
+  TicketRefund,
+} from './queries.js';
 import { statusAddress, statusQrText } from './status-link.js';
 import { paperDate, paperDateTime } from '../screen-kit/paper-dates.js';
 
@@ -170,11 +176,25 @@ function totals(
   refunds: readonly TicketRefund[] = [],
   /** What already went back once the phone went home (`TicketDetailRow.givenBack`). */
   givenBack: readonly TicketRefund[] = [],
+  /** What their deposit paid of it, and what is left there (`TicketDetailRow.deposit`). */
+  deposit: TicketDeposit | null = null,
 ): PrintAmountRow[] {
   const net = paidSoFar ?? 0;
   const back = givenBack.reduce((sum, refund) => sum + refund.amount, 0);
   // What came in: the net paid plus what was handed back out of it.
   const paid = net + back;
+  // Paid from their deposit, on its own row with what is left of it: the customer checks both.
+  const fromDeposit = Math.min(deposit?.paid ?? 0, paid);
+  const paidRows: PrintAmountRow[] = [
+    ...(paid > fromDeposit ? [{ label: paidLabel, amount: formatMoney(fromDeposit - paid) }] : []),
+    ...(fromDeposit > 0
+      ? [{ label: tn('repair.slip.fromDeposit'), amount: formatMoney(-fromDeposit) }]
+      : []),
+  ];
+  const leftRows: PrintAmountRow[] =
+    deposit === null
+      ? []
+      : [{ label: tn('repair.slip.depositLeft'), amount: formatMoney(deposit.left) }];
   const rows: PrintAmountRow[] = [
     {
       label: totalLabel,
@@ -183,14 +203,13 @@ function totals(
     },
   ];
   if (!withBalance) {
-    if (paid > 0) rows.push({ label: paidLabel, amount: formatMoney(-paid) });
-    return rows;
+    return [...rows, ...paidRows, ...leftRows];
   }
   if (back > 0) {
     if (reduced > 0) {
       rows.push({ label: tn('repair.price.reduced'), amount: formatMoney(-reduced) });
     }
-    rows.push({ label: paidLabel, amount: formatMoney(-paid) });
+    rows.push(...paidRows);
     for (const refund of givenBack) {
       rows.push({
         label: refundLabel(refund, 'slip'),
@@ -202,13 +221,13 @@ function totals(
     if (due > 0) {
       rows.push({ label: tn('repair.slip.balance'), amount: formatMoney(due), strong: true });
     }
-    return rows;
+    return [...rows, ...leftRows];
   }
   // What an owner took off once charged, so the rest adds up to what the customer owes.
   if (reduced > 0) rows.push({ label: tn('repair.price.reduced'), amount: formatMoney(-reduced) });
   if (paid > 0 || reduced > 0) {
     const balance = balanceAfterDownPayment(total - reduced, paid);
-    if (paid > 0) rows.push({ label: paidLabel, amount: formatMoney(-paid) });
+    rows.push(...paidRows);
     if (balance.kind === 'refund' && refunds.length > 0) {
       for (const refund of refunds) {
         rows.push({
@@ -217,7 +236,7 @@ function totals(
           strong: true,
         });
       }
-      return rows;
+      return [...rows, ...leftRows];
     }
     rows.push({
       label: tn(balance.kind === 'due' ? 'repair.slip.balance' : 'repair.slip.refund'),
@@ -225,7 +244,7 @@ function totals(
       strong: true,
     });
   }
-  return rows;
+  return [...rows, ...leftRows];
 }
 
 function termsBlocks(terms: string | null, fallback: string): PrintBlock[] {
@@ -306,6 +325,9 @@ export function intakeSlip(ticket: TicketDetailRow, ctx: SlipContext): PrintDocu
         tn(ticket.location === 'returned' ? 'repair.slip.paid' : 'repair.slip.downPayment'),
         0,
         estimateStands,
+        [],
+        [],
+        ticket.deposit,
       ),
     },
     ...termsBlocks(ctx.terms, tn('repair.slip.terms.intake')),
@@ -365,6 +387,7 @@ export function handoverSlip(ticket: TicketDetailRow, ctx: HandoverSlipContext):
           true,
           ticket.refunds,
           ticket.givenBack,
+          ticket.deposit,
         ),
       }
     : {
@@ -382,6 +405,7 @@ export function handoverSlip(ticket: TicketDetailRow, ctx: HandoverSlipContext):
           true,
           ticket.refunds,
           ticket.givenBack,
+          ticket.deposit,
         ),
       };
   const aside: PrintBlock[] = [

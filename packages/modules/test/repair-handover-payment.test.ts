@@ -526,6 +526,7 @@ describe('the DP once the phone went home', () => {
       location: 'returned';
       outcome: 'repaired';
       downPayment: number;
+      deposit: null;
     };
     expect(ticket.downPayment).toBe(TOTAL);
     expect(paidLabelKey(ticket)).toBe('repair.price.paid');

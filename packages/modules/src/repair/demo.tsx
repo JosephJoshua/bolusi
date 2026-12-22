@@ -60,7 +60,7 @@ import {
   demoMoneyLedger,
   demoQris,
 } from '../money/demo.js';
-import { MONEY_CONFLICT_KEY, depositDocument } from '../money/constants.js';
+import { MONEY_CONFLICT_KEY, SYSTEM_ACCOUNT, depositDocument } from '../money/constants.js';
 import { memoryDrawerChoice } from '../money/drawer-choice.js';
 import { dayOf } from '../screen-kit/days.js';
 import {
@@ -581,6 +581,7 @@ function ticket(spec: {
     reduced: 0,
     slipPrints: { intake: 1, handover: 0 },
     refunds: spec.refunds ?? [],
+    deposit: null,
     givenBack: [],
     quoteLines: spec.lines,
     photos: [...INTAKE_SLOTS.map((slot) => photoRow(slot)), ...(spec.extraPhotos ?? [])],
@@ -1324,10 +1325,23 @@ export function demoRepairRuntime(
     return found;
   };
   // The links between a claim and its servisan, read as the device's query joins them.
+  /** As getTicket reads it: what the customer's deposit paid on it, and what is left there. */
+  const ticketDeposit = (t: TicketDetailRow): TicketDetailRow['deposit'] => {
+    const paid = (ledger.documentMoney(t.id)?.entries ?? [])
+      .filter(
+        (e) =>
+          e.kind === 'payment_received' &&
+          e.voidedAt === null &&
+          e.account === SYSTEM_ACCOUNT.customerDeposits,
+      )
+      .reduce((sum, e) => sum + e.amount, 0);
+    return paid === 0 ? null : { paid, left: Math.max(0, ledger.depositLeft(t.customerId)) };
+  };
   const withClaims = (t: TicketDetailRow): TicketDetailRow => {
     const claimed = tickets.find((other) => other.id === t.claimOfTicketId);
     return {
       ...t,
+      deposit: ticketDeposit(t),
       claimOf:
         claimed === undefined
           ? null
@@ -1811,6 +1825,7 @@ export function demoRepairRuntime(
         slipPrints: { intake: 0, handover: 0 },
         refunds: [],
         givenBack: [],
+        deposit: null,
         quoteLines: lines.map((l) =>
           line(l.kind, l.description, l.amount, { createdAt: HARNESS_NOW }),
         ),
@@ -2533,6 +2548,10 @@ export function demoRepairRuntime(
       nameOf: (userId) => NAMES.get(userId) ?? null,
       mayRefund: () => permitted.has(MONEY_PERMISSION.refund),
       seesPay: () => permitted.has(PAY_PERMISSION.read),
+      customerOf: (documentId) =>
+        tickets.find((t) => t.id === documentId)?.customerId ??
+        salesDemo?.customerOf(documentId) ??
+        null,
       debt:
         unpaid === undefined
           ? undefined

@@ -370,11 +370,13 @@
     "waitingEvent": "Price change waiting for the customer",
     "waitsHint": "Pick Not yet if the customer has not agreed. The total changes once they agree.",
     "downPayment": "Down payment",
+    "downPaymentDeposit": "Down payment from deposit",
     "downPaymentInput": "Down payment (if any)",
     "balance": "Left to pay",
     "refundDue": "To give back",
     "refundVia": "Give back by {method}",
     "refundCash": "Give back in cash",
+    "refundDeposit": "Back to the deposit",
     "newTotal": "Total {from} → {to}",
     "reduced": "Bill reduced",
     "billed": "Bill",
@@ -405,6 +407,7 @@
     "negativeTotal": "The discounts are larger than the price. The total cannot go below zero.",
     "downPaymentAboveTotal": "The down payment is more than the total.",
     "downPaymentMethod": "Pick how the DP was paid.",
+    "downPaymentDeposit": "The down payment is more than the customer has left in their deposit.",
     "downPaymentReference": "Enter the approval code from the EDC slip.",
     "screenLock": "Enter the screen lock, or choose None.",
     "ownershipVideo": "The ownership video isn’t recorded yet.",
@@ -671,6 +674,8 @@
     "total": "Total",
     "downPayment": "Down payment",
     "paid": "Paid",
+    "fromDeposit": "From the deposit",
+    "depositLeft": "Left in the deposit",
     "balance": "Balance due",
     "sign": {
       "customer": "Customer",
@@ -688,6 +693,7 @@
     "refund": "Still to give back",
     "refundVia": "Refunded by {method}",
     "refundCash": "Refunded in cash",
+    "refundDeposit": "Returned to the deposit",
     "link": "Track your repair"
   },
   "print": {
@@ -739,6 +745,8 @@
     "removeHint": "Enter 0 if the down payment is void.",
     "raised": "The extra {added} is recorded as {method}. The {current} DP stays as recorded.",
     "replaced": "The {current} DP is voided, then {amount} is recorded as {method}.",
+    "replacedDeposit": "The {current} DP is voided, then {amount} comes out of the deposit.",
+    "raisedDeposit": "The extra {added} comes out of the deposit. The {current} DP stays as recorded.",
     "askTitle": "Ask to change the down payment"
   },
   "printSettings": {
@@ -928,6 +936,7 @@
     "total": "Total: {amount}",
     "fee": "Cancellation fee: {amount}",
     "downPayment": "Down payment: {amount}",
+    "fromDeposit": "Paid from the deposit: {paid}. Left in the deposit: {left}.",
     "due": "Left to pay: {amount}",
     "refund": "Down payment returned: {amount}",
     "newTotal": "New total: {amount}.",

@@ -49,6 +49,7 @@ import {
   differenceTone,
   settleSum,
   type NamedBalance,
+  receiveLabel,
 } from '../kas.js';
 import { digitsOf, digitsText, rupiah } from '../payment-entry.js';
 import { canSimulateQris } from '../qris.js';
@@ -680,11 +681,7 @@ export function ReceiveDebtStep({
         </>
       }
       primaryLabel={
-        receipt.paidByQr
-          ? tm('money.qris.done')
-          : entry.paid > 0
-            ? tm('money.receive.save', { amount: formatMoney(entry.paid) })
-            : tm('money.receive.saveEmpty')
+        receipt.paidByQr ? tm('money.qris.done') : receiveLabel(entry.paid, receipt.lines)
       }
       onPrimary={submit}
       primaryDisabled={!receipt.paidByQr && inputs === null}
@@ -709,6 +706,7 @@ export function ReceiveDebtStep({
           lines={receipt.lines}
           entry={entry}
           accounts={receipt.accounts}
+          deposit={receipt.deposit}
           onChange={receipt.setLines}
           newKey={receipt.newKey}
           qris={qris}

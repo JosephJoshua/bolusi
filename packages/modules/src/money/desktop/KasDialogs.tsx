@@ -21,6 +21,7 @@ import {
   differenceTone,
   settleSum,
   type NamedBalance,
+  receiveLabel,
 } from '../kas.js';
 import { rupiah } from '../payment-entry.js';
 import type { CashCountRow, DrawerRow, MoneyEntryRow, PaymentAccountRow } from '../queries.js';
@@ -525,11 +526,7 @@ export function ReceiveDebtDialog({
         dirty={receipt.dirty && !receipt.paidByQr}
         onClose={onClose}
         submitLabel={
-          receipt.paidByQr
-            ? tm('money.qris.done')
-            : entry.paid > 0
-              ? tm('money.receive.save', { amount: formatMoney(entry.paid) })
-              : tm('money.receive.saveEmpty')
+          receipt.paidByQr ? tm('money.qris.done') : receiveLabel(entry.paid, receipt.lines)
         }
         onSubmit={submit}
         submitDisabled={!receipt.paidByQr && inputs === null}
@@ -549,6 +546,7 @@ export function ReceiveDebtDialog({
           lines={receipt.lines}
           entry={entry}
           accounts={receipt.accounts}
+          deposit={receipt.deposit}
           onChange={receipt.setLines}
           newKey={receipt.newKey}
           qris={qris}

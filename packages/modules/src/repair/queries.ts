@@ -50,8 +50,13 @@ import {
 } from './intake-options.js';
 import { userNames } from '../shared/user-names.js';
 import { paidOnDocumentSql, reducedOnDocumentSql } from '../money/queries.js';
-import { CASH_ACCOUNT, MONEY_PERMISSION, paymentAccountIdOf } from '../money/constants.js';
-import { refundSplit } from '../money/rules.js';
+import {
+  CASH_ACCOUNT,
+  MONEY_PERMISSION,
+  paymentAccountIdOf,
+  SYSTEM_ACCOUNT,
+} from '../money/constants.js';
+import { depositLeft, refundSplit } from '../money/rules.js';
 import { amountOwed } from './flows.js';
 import type { MoneyDatabase } from '../money/schema.js';
 import { REPAIR_DOCUMENT_KIND } from './money-document.js';
@@ -185,6 +190,12 @@ export interface ClaimedTicket {
   readonly returnedAt: number | null;
 }
 
+/** What a customer's deposit paid on a servisan, and what is left in it now. */
+export interface TicketDeposit {
+  readonly paid: number;
+  readonly left: number;
+}
+
 export interface TicketRefund {
   readonly account: string;
   readonly name: string | null;
@@ -232,6 +243,11 @@ export interface TicketDetailRow extends TicketSummaryRow {
    * it, so a handover slip adds it back to show what was paid and what went back.
    */
   readonly givenBack: readonly TicketRefund[];
+  /**
+   * What the customer's deposit ("Titipan") paid on it, and what they have left there now, for the
+   * slip and the message to say; null when it paid nothing, or to whoever may not read money.
+   */
+  readonly deposit: TicketDeposit | null;
   readonly quoteLines: readonly QuoteLineRow[];
   readonly photos: readonly TicketPhotoRow[];
   readonly events: readonly TicketEventRow[];
@@ -924,10 +940,10 @@ function intakePhotoAngles(json: string | null): readonly IntakePhotoAngle[] {
  * What a servisan's handover would give back through each method: what was paid beyond the bill
  * (`amountOwed`), split as `returnDevice` records it.
  */
-async function ticketRefunds(
+async function ticketMoney(
   qctx: Qctx,
   ticket: TicketSummaryRow,
-): Promise<{ refunds: TicketRefund[]; givenBack: TicketRefund[] }> {
+): Promise<Pick<TicketDetailRow, 'refunds' | 'givenBack' | 'deposit'>> {
   const db = qctx.db as unknown as Kysely<MoneyDatabase>;
   const entries = (
     await db
@@ -972,7 +988,25 @@ async function ticketRefunds(
       names.find((row) => row.id === paymentAccountIdOf(refund.account))?.name ??
       (refund.account === CASH_ACCOUNT ? null : refund.account),
   });
-  return { refunds: split.map(named), givenBack: back.map(named) };
+  const fromDeposit = entries
+    .filter(
+      (entry) =>
+        entry.kind === 'payment_received' &&
+        entry.voidedBy === null &&
+        entry.account === SYSTEM_ACCOUNT.customerDeposits,
+    )
+    .reduce((sum, entry) => sum + entry.amount, 0);
+  return {
+    refunds: split.map(named),
+    givenBack: back.map(named),
+    deposit:
+      fromDeposit === 0
+        ? null
+        : {
+            paid: fromDeposit,
+            left: Math.max(0, await depositLeft(db, qctx.storeId ?? '', ticket.customerId)),
+          },
+  };
 }
 
 export async function getTicketHandler(
@@ -1064,9 +1098,9 @@ export async function getTicketHandler(
   ]);
   // Money records are read with money.read: a technician's servisan shows none, and a store device
   // whose people may not read them may not hold them.
-  const { refunds, givenBack } = qctx.hasPermission(MONEY_PERMISSION.read)
-    ? await ticketRefunds(qctx, toSummary(summary, names))
-    : { refunds: [], givenBack: [] };
+  const { refunds, givenBack, deposit } = qctx.hasPermission(MONEY_PERMISSION.read)
+    ? await ticketMoney(qctx, toSummary(summary, names))
+    : { refunds: [], givenBack: [], deposit: null };
   const undone = new Set(
     events
       .filter((event) => event.kind === REPAIR_OP.changeReverted)
@@ -1119,6 +1153,7 @@ export async function getTicketHandler(
         slipPrints,
         refunds,
         givenBack,
+        deposit,
         quoteLines: lines.map((line) => ({
           id: line.id,
           kind: line.kind as QuoteLineKind,

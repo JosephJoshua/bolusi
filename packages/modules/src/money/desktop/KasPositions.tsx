@@ -42,7 +42,7 @@ export function KasPositions({
     <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6" data-testid={testId}>
       <div className="flex max-w-5xl flex-col gap-6">
         <QueryPanel query={query} onRetry={() => setNonce((n) => n + 1)}>
-          {({ rows, deposits }) => {
+          {({ rows, deposits, uses }) => {
             if (rows.length === 0) {
               return (
                 <StatePanel
@@ -144,6 +144,30 @@ export function KasPositions({
                     </p>
                   ) : null}
                 </Section>
+                {/* Over the same period: each time a customer's money paid for something. */}
+                {uses.length === 0 ? null : (
+                  <Section title={tm('money.positions.depositUses')} testId={`${testId}.uses`}>
+                    <ul className="rounded-md border border-border bg-surface">
+                      {uses.map((use) => (
+                        <li
+                          key={use.id}
+                          className={`${NOW_GRID} border-b border-border py-3 last:border-b-0`}
+                          data-testid={`${testId}.use.${use.id}`}
+                        >
+                          <span className="flex min-w-0 flex-col">
+                            <span className="break-words text-body text-text">{use.title}</span>
+                            <span className="break-words text-small text-text-muted">
+                              {use.detail}
+                            </span>
+                          </span>
+                          <span className="tabular text-right text-body text-text">
+                            {formatMoney(use.amount)}
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </Section>
+                )}
               </>
             );
           }}

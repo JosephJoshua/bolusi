@@ -8,8 +8,11 @@ import {
   changeLooksWrong,
   changeToCheck,
   chosenMethod,
+  DEPOSIT_METHOD,
+  depositExceeded,
   lastLineNumber,
   LARGEST_NOTE,
+  lineKind,
   methodMissing,
   newPaymentLine,
   NO_METHOD,
@@ -97,6 +100,24 @@ describe('the method is picked by the counter, never guessed', () => {
     expect(methodMissing(`account:${QRIS.id}`, [{ ...QRIS, id: OTHER }])).toBe(true);
     expect(chosenMethod(NO_METHOD, '', [], CASH_ACCOUNT).account).toBe(CASH_ACCOUNT);
     expect(offeredAccount(`account:${QRIS.id}`, [QRIS])).toBe(`account:${QRIS.id}`);
+  });
+
+  test('a DP may come from Titipan only while the customer has something left, and up to it', () => {
+    const deposit = { customerId: OTHER, left: 150_000 };
+    // Even where cash is all the store takes.
+    expect(offeredAccount(DEPOSIT_METHOD, [], deposit)).toBe(DEPOSIT_METHOD);
+    expect(chosenMethod(DEPOSIT_METHOD, 'x', [QRIS], CASH_ACCOUNT, deposit)).toEqual({
+      account: DEPOSIT_METHOD,
+      reference: null,
+    });
+    expect(depositExceeded(DEPOSIT_METHOD, 150_000, [QRIS], deposit)).toBe(false);
+    expect(depositExceeded(DEPOSIT_METHOD, 150_001, [QRIS], deposit)).toBe(true);
+    expect(depositExceeded(CASH_ACCOUNT, 150_001, [QRIS], deposit)).toBe(false);
+    // No cash changes hands: nothing to type as received, no change to give.
+    expect(lineKind(DEPOSIT_METHOD, [QRIS])).toBe('deposit');
+    // Spent meanwhile, or another customer picked: the counter picks again.
+    expect(methodMissing(DEPOSIT_METHOD, [QRIS], null)).toBe(true);
+    expect(methodMissing(DEPOSIT_METHOD, [QRIS], { ...deposit, left: 0 })).toBe(true);
   });
 });
 

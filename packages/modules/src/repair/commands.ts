@@ -76,17 +76,18 @@ import {
   type PrintSettings,
   type TicketDetailRow,
 } from './queries.js';
-import { CASH_ACCOUNT, HANDOVER_REFUND_REASON } from '../money/constants.js';
+import { CASH_ACCOUNT, HANDOVER_REFUND_REASON, SYSTEM_ACCOUNT } from '../money/constants.js';
 import {
   chargeOp,
   paymentOp,
   reduceChargeOp,
+  type PaymentDraft,
   refundOp,
   voidOp,
   zPaymentInput,
   zReference,
 } from '../money/commands.js';
-import { zAccountRef } from '../money/operations.js';
+import { zPaymentAccountRef } from '../money/operations.js';
 import { documentMoneyQuery, type DocumentMoney } from '../money/queries.js';
 import { refundSplit } from '../money/rules.js';
 import { readyToCollect } from './machine.js';
@@ -314,7 +315,7 @@ export const openTicketInput = z
     /** Integer IDR the customer paid up front; 0 when nothing was. */
     downPayment: z.number().int().min(0).max(MAX_LINE_AMOUNT).default(0),
     /** How the DP was paid: the drawer or one of the store's accounts. */
-    downPaymentAccount: zAccountRef.default(CASH_ACCOUNT),
+    downPaymentAccount: zPaymentAccountRef.default(CASH_ACCOUNT),
     /** An EDC approval code, or a transfer's reference. */
     downPaymentReference: zReference,
     /** The customer waits in the store for the phone, so the work goes first in the queue. */
@@ -331,6 +332,16 @@ export interface OpenTicketResult {
   readonly ticketId: string;
   readonly ticketNumber: string;
   readonly customerId: string;
+}
+
+/** A payment's method; "Titipan" is the deposit of the servisan's own customer. */
+function paidThrough(
+  account: string,
+  customerId: string,
+): Pick<PaymentDraft, 'account' | 'depositOf'> {
+  return account === SYSTEM_ACCOUNT.customerDeposits
+    ? { account, depositOf: customerId }
+    : { account };
 }
 
 export async function openTicketHandler(
@@ -432,7 +443,7 @@ export async function openTicketHandler(
     checkDownPayment(input.downPayment, total);
     ops.push(
       paymentOp(ctx, ticketDocument(ticketId, ticketNumber), {
-        account: input.downPaymentAccount,
+        ...paidThrough(input.downPaymentAccount, customerId),
         amount: input.downPayment,
         reference: input.downPaymentReference,
         tendered: null,
@@ -1465,7 +1476,8 @@ export const recordDownPaymentInput = z
   .object({
     ticketId: z.string().min(1),
     amount: z.number().int().min(1).max(MAX_LINE_AMOUNT),
-    account: zAccountRef.default(CASH_ACCOUNT),
+    /** `customerDeposits`: from the deposit of the servisan's customer. */
+    account: zPaymentAccountRef.default(CASH_ACCOUNT),
     reference: zReference,
   })
   .strict();
@@ -1484,7 +1496,7 @@ export async function recordDownPaymentHandler(
   return {
     ops: [
       paymentOp(ctx, ticketDocument(ticket.id, ticket.ticketNumber), {
-        account: input.account,
+        ...paidThrough(input.account, ticket.customerId),
         amount: input.amount,
         reference: input.reference,
         tendered: null,
@@ -1496,11 +1508,13 @@ export async function recordDownPaymentHandler(
 
 /**
  * The payment a down payment fix records its new one in place of: the largest live one through the
- * same account (`correctDownPaymentHandler`, and what an approval of the fix counts).
+ * same account (`correctDownPaymentHandler`, and what an approval of the fix counts). None through a
+ * deposit: the money goes back to it before the right amount is taken out.
  */
 export function replacedPayment<
   Entry extends { readonly account: string | null; readonly amount: number },
 >(live: readonly Entry[], account: string): Entry | undefined {
+  if (account === SYSTEM_ACCOUNT.customerDeposits) return undefined;
   return live
     .filter((entry) => entry.account === account)
     .reduce<Entry | undefined>(
@@ -1518,7 +1532,7 @@ export const correctDownPaymentInput = z
     // The voids carry it, and a money reason is at most 500.
     reason: zRequiredText(500),
     /** How the right amount came in; the first payment's method when not said. */
-    account: zAccountRef.optional(),
+    account: zPaymentAccountRef.optional(),
     reference: zReference,
   })
   .strict();
@@ -1555,8 +1569,11 @@ export async function correctDownPaymentHandler(
   const first = live[0];
   const method =
     input.account === undefined
-      ? { account: first?.account ?? CASH_ACCOUNT, reference: first?.reference ?? null }
-      : { account: input.account, reference: input.reference };
+      ? {
+          ...paidThrough(first?.account ?? CASH_ACCOUNT, ticket.customerId),
+          reference: first?.reference ?? null,
+        }
+      : { ...paidThrough(input.account, ticket.customerId), reference: input.reference };
   const recorded = ticket.downPayment ?? 0;
   if (input.amount > recorded) {
     // The customer paid more: what was taken stays where it is.
@@ -1564,6 +1581,19 @@ export async function correctDownPaymentHandler(
       paymentOp(ctx, ticketDocument(ticket.id, ticket.ticketNumber), {
         ...method,
         amount: input.amount - recorded,
+        tendered: null,
+      }),
+    );
+    return { ops, result: { ticketId: ticket.id } };
+  }
+  const voids = live.map((entry) => voidOp(ctx, entry.id, input.reason));
+  if (method.account === SYSTEM_ACCOUNT.customerDeposits && input.amount > 0) {
+    // What the deposit paid goes back to it first, then the right amount is taken out.
+    ops.push(
+      ...voids,
+      paymentOp(ctx, ticketDocument(ticket.id, ticket.ticketNumber), {
+        ...method,
+        amount: input.amount,
         tendered: null,
       }),
     );
@@ -1582,8 +1612,7 @@ export async function correctDownPaymentHandler(
       }),
     );
   }
-  for (const entry of live) ops.push(voidOp(ctx, entry.id, input.reason));
-  return { ops, result: { ticketId: ticket.id } };
+  return { ops: [...ops, ...voids], result: { ticketId: ticket.id } };
 }
 
 export const recordSlipPrintedInput = z

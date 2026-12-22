@@ -99,9 +99,9 @@
     "aboveLoan": "Cicilan pokok lebih besar dari sisa pinjaman.",
     "openingRecorded": "Saldo awal rekening ini sudah dicatat. Batalkan dulu yang lama.",
     "loanHasPayments": "Pinjaman ini sudah ada pembayarannya. Batalkan pembayarannya dulu.",
-    "notDepositCustomer": "Titipan hanya dapat digunakan untuk penjualan ke pelanggan yang menitipkannya.",
+    "notDepositCustomer": "Titipan hanya dapat digunakan untuk pelanggan yang menitipkannya.",
     "aboveDeposit": "Melebihi sisa titipan pelanggan ini.",
-    "depositSpent": "Titipan ini sudah digunakan untuk belanja, jadi tidak dapat dibatalkan.",
+    "depositSpent": "Titipan ini sudah digunakan, jadi tidak dapat dibatalkan.",
     "depositOpenedTwice": "Titipan sebelum Bolusi untuk pelanggan ini sudah dicatat.",
     "recurringNotFound": "Biaya rutin ini tidak ditemukan.",
     "recurringEntryMismatch": "Biaya toko untuk tagihan ini tidak cocok.",
@@ -260,6 +260,7 @@
     "title": "Terima pembayaran",
     "owed": "Belum lunas",
     "save": "Terima {amount}",
+    "saveDeposit": "Gunakan titipan {amount}",
     "saveEmpty": "Terima pembayaran",
     "hint": "Isi jumlah yang dibayar, maksimal sisa tagihan.",
     "waitQr": "Tunggu pelanggan membayar QR.",
@@ -556,7 +557,8 @@
     "openHint": "Laci, QRIS, EDC, dan transfer",
     "deposits": "Titipan pelanggan",
     "depositsHeld": "{count} pelanggan",
-    "depositsHint": "Sudah termasuk dalam uang di laci dan rekening."
+    "depositsHint": "Sudah termasuk dalam uang di laci dan rekening.",
+    "depositUses": "Titipan yang digunakan"
   },
   "checks": {
     "title": "Cocokkan mutasi",

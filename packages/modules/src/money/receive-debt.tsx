@@ -10,7 +10,7 @@ import { useChangeCheck } from './change-check.js';
 import type { NamedBalance } from './kas.js';
 import { allocatePayments, debtPayment, type DebtPayment } from './kas.js';
 import { tm } from './i18n.js';
-import { newPaymentLine, type PaymentLine } from './payment-entry.js';
+import { newPaymentLine, type PaymentDeposit, type PaymentLine } from './payment-entry.js';
 import { pendingQrPayments, useQrisCheckout, type QrisCheckout } from './qris-hooks.js';
 import type { PaymentAccountRow } from './queries.js';
 import { useCashDrawer } from './drawers.js';
@@ -19,6 +19,8 @@ import type { ReceivePaymentsInput } from './commands.js';
 
 export interface DebtReceipt extends DebtPayment {
   readonly accounts: readonly PaymentAccountRow[];
+  /** The customer's deposit ("Titipan"), offered as a method while something is left. */
+  readonly deposit: PaymentDeposit | null;
   readonly lines: readonly PaymentLine[];
   readonly setLines: (lines: readonly PaymentLine[]) => void;
   readonly newKey: () => string;
@@ -61,6 +63,15 @@ export function useDebtReceipt(balances: readonly NamedBalance[]): DebtReceipt {
       (await rt.query('documentMoney', { kind: document.kind, id: document.id })).rows[0] ?? null,
     `documentMoney:${document.id}`,
   );
+  const documents = useMemo(
+    () => balances.map((one) => ({ kind: one.documentKind, id: one.documentId })),
+    [balances],
+  );
+  const deposits = useMoneyQuery(
+    async (rt) => (await rt.query('customerDeposit', { documents })).rows[0] ?? null,
+    `customerDeposit:${documents.map((one) => one.id).join()}`,
+  );
+  const deposit = deposits.status === 'ready' ? deposits.data : null;
   const ledger = money.status === 'ready' ? money.data : null;
   const recorded = useMemo(
     () => (ledger === null ? null : new Set(ledger.entries.map((entry) => entry.id))),
@@ -91,6 +102,7 @@ export function useDebtReceipt(balances: readonly NamedBalance[]): DebtReceipt {
     cash.ref,
     qris.qrAccounts,
     qris.blocking,
+    deposit,
   );
   const ready = accounts.status === 'ready' && payment.taken !== null && payment.taken.complete;
   const paidByQr = qris.received > 0 && qris.lines.length === 0;
@@ -109,6 +121,7 @@ export function useDebtReceipt(balances: readonly NamedBalance[]): DebtReceipt {
   return {
     ...payment,
     accounts: accountRows,
+    deposit,
     lines: qris.lines,
     setLines,
     newKey: () => `line${String((keys.current += 1))}`,
