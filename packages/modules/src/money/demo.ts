@@ -26,6 +26,7 @@ import { bookAccountOf, type BookKind } from './books.js';
 import type { MoneyCategory } from './categories.js';
 import type { ConflictsPort } from './count-changes.js';
 import {
+  demoAccountVisible,
   demoCashedOutToday,
   demoSettledAfter,
   demoTakenOff,
@@ -94,6 +95,11 @@ export interface DemoMoneyOptions {
   /** What a servisan or sale costs; null for one the made-up store does not have. */
   readonly priceOf: (document: MoneyDocument) => number | null;
   readonly depositorsWith: DemoBook['depositorsWith'];
+  /** Every record of the customer this one belongs to, the kept one first; itself by default. */
+  readonly recordsOf?: ((customerId: string) => readonly string[]) | undefined;
+  /** The store itself, which a shared account may leave out. */
+  readonly storeId: string;
+  readonly isOwner: DemoBook['isOwner'];
   readonly reducible?: DemoBook['reducible'] | undefined;
   /** The most an owner approved for a cash-out, under the id it was asked with; 0 for none. */
   readonly approvedCashOut: DemoBook['approvedCashOut'];
@@ -146,6 +152,8 @@ export interface DemoMoneyLedger {
   }): void;
   /** What a customer has left with the store as a deposit, as `customerTerms` reads it. */
   depositLeft(customerId: string): number;
+  /** The same of these customer records alone, whoever they are joined with. */
+  depositOf(records: readonly string[]): number;
   /** Deposits owed from before Bolusi ("Mulai menggunakan Bolusi"), cancelled ones too. */
   openedDeposits(): readonly DemoOpenedDeposit[];
   /** What a document charges once it is settled (a servisan handed back). */
@@ -618,24 +626,27 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
 
   /** Payments out of a deposit, by entry id: whose deposit paid. */
   const spentFrom = new Map<string, string>();
-  const depositLeft = (customerId: string): number =>
+  /** What these customer records hold together, by themselves. */
+  const depositOf = (records: readonly string[]): number =>
     entries
       .filter((e) => e.voidedAt === null)
       .reduce((left, e) => {
-        if (e.documentKind === DEPOSIT_DOCUMENT_KIND && e.documentId === customerId) {
+        if (e.documentKind === DEPOSIT_DOCUMENT_KIND && records.includes(e.documentId ?? '')) {
           if (e.kind === 'payment_received' || e.kind === 'deposit_opened') return left + e.amount;
           if (e.kind === 'refund_paid') return left - e.amount;
         }
-        if (e.kind === 'payment_received' && spentFrom.get(e.id) === customerId) {
+        if (e.kind === 'payment_received' && records.includes(spentFrom.get(e.id) ?? '')) {
           return left - e.amount;
         }
         // Given back through "Titipan": to the deposit that paid the document, as the applier.
         return e.kind === 'refund_paid' &&
           e.account === SYSTEM_ACCOUNT.customerDeposits &&
-          paidFrom(e.documentId) === customerId
+          records.includes(paidFrom(e.documentId) ?? '')
           ? left + e.amount
           : left;
       }, 0);
+  const recordsOf = options.recordsOf ?? ((customerId: string) => [customerId]);
+  const depositLeft = (customerId: string): number => depositOf(recordsOf(customerId));
   /** The customer whose deposit first paid this document, as `depositThatPaid` reads it. */
   const paidFrom = (documentId: string | null): string | null => {
     const paid = entries.find(
@@ -649,7 +660,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     if (mine.length === 0) return null;
     // A deposit's "paid" is what is left of it: what it paid for has gone to that sale.
     if (mine[0]!.documentKind === DEPOSIT_DOCUMENT_KIND) {
-      const left = depositLeft(documentId);
+      const left = depositOf([documentId]);
       return { balance: -left, charged: 0, reduced: 0, paid: left, entries: mine };
     }
     const total = (kind: EntryKind) =>
@@ -748,6 +759,9 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     depositId: string,
     settles: { readonly amount: number; readonly account: string },
   ): DemoEntry => {
+    if (!options.isOwner(options.actor())) {
+      throw MONEY_REFUSALS.refuse('depositOwnersOnly', { code: 'PERMISSION_DENIED' });
+    }
     const deposit = entries.find((e) => e.id === depositId);
     if (
       deposit?.kind !== 'cash_moved' ||
@@ -782,6 +796,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     limitOf: options.limitOf,
     priceOf: options.priceOf,
     depositorsWith: options.depositorsWith,
+    storeId: options.storeId,
+    isOwner: options.isOwner,
     reducible: options.reducible ?? (() => true),
     approvedCashOut: options.approvedCashOut,
     entries,
@@ -816,6 +832,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     },
     documentMoney,
     depositLeft,
+    depositOf,
     openedDeposits: () =>
       entries
         .filter((e) => e.kind === 'deposit_opened')
@@ -954,7 +971,15 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           return page(left > 0 ? [{ customerId, left }] : []);
         }
         case 'paymentAccounts':
-          return page(accounts.filter((row) => input['includeInactive'] === true || row.active));
+          return page(
+            accounts.filter(
+              (row) =>
+                (input['includeInactive'] === true || row.active) &&
+                (demoAccountVisible(options, row) ||
+                  (input['everyStore'] === true &&
+                    options.holds(MONEY_PERMISSION.manageCentralAccounts))),
+            ),
+          );
         case 'payoutBook':
           return page([
             {
@@ -1069,7 +1094,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             ...new Set(
               entries.flatMap((e) =>
                 e.documentKind === DEPOSIT_DOCUMENT_KIND && e.documentId !== null
-                  ? [e.documentId]
+                  ? [recordsOf(e.documentId)[0]!]
                   : [],
               ),
             ),

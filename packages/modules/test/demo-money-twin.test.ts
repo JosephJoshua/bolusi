@@ -23,6 +23,7 @@ interface World {
   readonly money: (role: DemoRepairRole) => TwinPort;
   readonly sales: (role: DemoRepairRole) => TwinPort;
   readonly inventory: (role: DemoRepairRole) => TwinPort;
+  readonly repair: (role: DemoRepairRole) => TwinPort;
   readonly storeId: string;
   readonly tenantId: string;
   readonly receipt: () => unknown;
@@ -134,8 +135,24 @@ const writeOff = (w: World, depositId: string, over: object = {}, role: DemoRepa
     reason: 'Hilang',
     ...over,
   });
-const customer = async (w: World, phone: string | null = '081234567890'): Promise<string> =>
-  (await w.sales('counter').run('addSaleCustomer', { name: 'Uji Coba', phone })).customerId;
+const customer = async (
+  w: World,
+  phone: string | null = '081234567890',
+  name = 'Uji Coba',
+): Promise<string> => (await w.sales('counter').run('addSaleCustomer', { name, phone })).customerId;
+/** Two customers with a Titipan of 80.000 each, the first joined into the second. */
+const joinedDeposits = async (w: World) => {
+  const joined = await customer(w);
+  const kept = await customer(w, '081234567891', 'Uji Dua');
+  const entryId = await oldDeposit(w, joined);
+  await oldDeposit(w, kept);
+  await w.repair('owner').run('joinCustomers', { customerId: joined, into: kept });
+  return { joined, kept, entryId };
+};
+const separate = (w: World, customerId: string) =>
+  w.repair('owner').run('separateCustomer', { customerId });
+/** An account shared with another store only. */
+const elsewhere = (w: World) => central(w, { storeIds: [NOBODY] });
 const oldDeposit = async (
   w: World,
   customerId: string,
@@ -373,6 +390,54 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     await central(w);
     return accountsNow(w);
   },
+  'an account for another store only': async (w) => {
+    await elsewhere(w);
+    return accountsNow(w);
+  },
+  'an account for another store only, in the settings': async (w) => {
+    await elsewhere(w);
+    const all = await w.money('owner').query('paymentAccounts', { everyStore: true });
+    return new Told(all.rows.filter((row) => row.name === 'BCA pusat').length);
+  },
+  'money through an account for another store only': async (w) => {
+    const { accountId } = await elsewhere(w);
+    return w.money('counter').run('receivePayments', {
+      document: w.ticket,
+      payments: [{ account: `account:${accountId}`, amount: 10_000, reference: '123' }],
+    });
+  },
+  'money through an account for more stores': async (w) => {
+    const { accountId } = await central(w);
+    return w.money('counter').run('receivePayments', {
+      document: w.ticket,
+      payments: [{ account: `account:${accountId}`, amount: 10_000, reference: '123' }],
+    });
+  },
+  'money given back through an account for another store only': async (w) => {
+    const { accountId } = await elsewhere(w);
+    await dp(w);
+    return w.money('owner').run('refund', {
+      document: w.ticket,
+      account: `account:${accountId}`,
+      amount: 5_000,
+      reason: 'Diminta',
+    });
+  },
+  'money given back through the account it came in by, no longer shared': async (w) => {
+    const { accountId } = await central(w);
+    const account = `account:${accountId}`;
+    await w.money('counter').run('receivePayments', {
+      document: w.ticket,
+      payments: [{ account, amount: 10_000, reference: '123' }],
+    });
+    await central(w, { accountId, storeIds: [NOBODY] });
+    return w.money('owner').run('refund', {
+      document: w.ticket,
+      account,
+      amount: 5_000,
+      reason: 'Diminta',
+    });
+  },
   'an account for more stores by a manager': (w) => central(w, {}, 'manager'),
   "an account for more stores by the store's owner": (w) => central(w, {}, 'storeOwner'),
   'an account for more stores, its kind changed': async (w) => {
@@ -428,9 +493,37 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     await oldDeposit(w, customerId);
     return oldDeposit(w, customerId);
   },
-  'an old Titipan for the same number written down twice': async (w) => {
+  'an old Titipan for the same number under two names': async (w) => {
     await oldDeposit(w, await customer(w));
-    return oldDeposit(w, await customer(w));
+    return oldDeposit(w, await customer(w, '+62 812-3456-7890', 'Orang Lain'));
+  },
+  'one customer written down twice': async (w) =>
+    new Told((await customer(w)) === (await customer(w, '+62 812-3456-7890', ' uji  COBA '))),
+  'two customers with one name and no number': async (w) =>
+    new Told((await customer(w, null)) === (await customer(w, null))),
+  'the Titipan of two joined customers': async (w) => depositNow(w, (await joinedDeposits(w)).kept),
+  'an old Titipan of a joined customer cancelled, some of the other given back': async (w) => {
+    const { kept, entryId } = await joinedDeposits(w);
+    await givenBack(w, kept, 80_000);
+    await voidDeposit(w, entryId);
+    return depositNow(w, kept);
+  },
+  'more than one of two joined customers left given back': async (w) => {
+    const { kept } = await joinedDeposits(w);
+    await givenBack(w, kept, 120_000);
+    return depositNow(w, kept);
+  },
+  'more than two joined customers left given back': async (w) =>
+    givenBack(w, (await joinedDeposits(w)).kept, 170_000),
+  'a joined customer separated, each Titipan whole': async (w) => {
+    const { joined, kept } = await joinedDeposits(w);
+    await separate(w, joined);
+    return depositNow(w, kept);
+  },
+  'a joined customer separated once one Titipan paid for the other': async (w) => {
+    const { joined, kept } = await joinedDeposits(w);
+    await givenBack(w, kept, 120_000);
+    return separate(w, joined);
   },
   'an old Titipan for two with no number': async (w) => {
     await oldDeposit(w, await customer(w, null)).catch(() => undefined);

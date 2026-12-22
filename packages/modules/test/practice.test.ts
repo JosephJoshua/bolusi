@@ -2,6 +2,8 @@
 // (src/shared/outside.ts).
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
+import { OWNER_POWER_PERMISSIONS } from '@bolusi/core';
+
 import { MONEY_PERMISSION } from '../src/money/constants.js';
 import { PAY_PERMISSION } from '../src/pay/constants.js';
 import { REPAIR_PERMISSION } from '../src/repair/constants.js';
@@ -56,6 +58,28 @@ describe('the practice store', () => {
     const both = practiceRuntime({ tasks: ['receive', 'work'], hasPermission: everything }, NOW);
     expect(both.hasPermission(REPAIR_PERMISSION.intake)).toBe(true);
     expect(both.hasPermission(REPAIR_PERMISSION.work)).toBe(true);
+  });
+
+  test('keeps what an owner decides from someone who only stands in for one', async () => {
+    const settle = async (hasPermission: (permission: string) => boolean) => {
+      const { money } = practiceRuntime({ tasks: [], hasPermission }, NOW);
+      const { entryId } = (await money!.run('moveCash', {
+        kind: 'deposit',
+        amount: 50_000,
+        account: 'account:01920000-0000-7000-8000-00000000a003',
+        reason: 'Setor',
+      })) as { entryId: string };
+      const settled = {
+        depositId: entryId,
+        amount: 50_000,
+        account: 'account:01920000-0000-7000-8000-00000000a003',
+      };
+      return money!.run('writeOffDeposit', { ...settled, reason: 'Hilang' });
+    };
+    const manager = (permission: string) => !OWNER_POWER_PERMISSIONS.includes(permission);
+    await expect(settle(manager)).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    // The owner is only told that this deposit is not missing.
+    await expect(settle(everything)).rejects.toMatchObject({ code: 'INVALID_TRANSITION' });
   });
 
   test('prints nothing and says so', async () => {

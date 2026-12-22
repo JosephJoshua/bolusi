@@ -138,8 +138,11 @@ const discounted = (w: World, amount: number, role: DemoRepairRole, more: object
     { discount: { amount, reason: 'Langganan' }, payments: cash(2 * PRICE - amount), ...more },
     role,
   );
-const buyer = async (w: World, phone: string | null = '081234567890'): Promise<string> =>
-  (await w.sales('counter').run('addSaleCustomer', { name: 'Uji Coba', phone })).customerId;
+const buyer = async (
+  w: World,
+  phone: string | null = '081234567890',
+  name = 'Uji Coba',
+): Promise<string> => (await w.sales('counter').run('addSaleCustomer', { name, phone })).customerId;
 /** A buyer who may owe up to `bonLimit`. */
 const owing = async (w: World, bonLimit: number): Promise<string> => {
   const customerId = await buyer(w);
@@ -897,9 +900,9 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     await oldBon(w, customerId);
     return bonsNow(w, customerId);
   },
-  'an old bon for the same number written down twice': async (w) => {
+  'an old bon for the same number under two names': async (w) => {
     await oldBon(w, await buyer(w));
-    return oldBon(w, await buyer(w));
+    return oldBon(w, await buyer(w, '+62 812-3456-7890', 'Orang Lain'));
   },
   'an old bon for another number': async (w) => {
     await oldBon(w, await buyer(w));

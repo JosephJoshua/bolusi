@@ -22,6 +22,7 @@ import {
   DomainError,
   FuzzyIndex,
   NO_SYNONYMS,
+  OWNER_POWER_PERMISSIONS,
   AUTH_PERMISSION,
   PLATFORM_PERMISSION,
   PRACTICE_LATER,
@@ -393,9 +394,9 @@ const DEMO_TENANT_ID = '01920000-0000-7000-8000-0000000000de';
 
 /** The business's stores, for picking which ones share a central payment method. */
 const DEMO_STORES = [
-  { id: '01920000-0000-7000-8000-0000000005a1', name: 'Bolusi Jayapura' },
-  { id: '01920000-0000-7000-8000-0000000005a2', name: 'Bolusi Sorong' },
-  { id: '01920000-0000-7000-8000-0000000005a3', name: 'Bolusi Manokwari' },
+  { id: 'store-jayapura', name: 'Bolusi Jayapura' },
+  { id: DEMO_STORE_ID, name: 'Bolusi Sorong' },
+  { id: 'store-manokwari', name: 'Bolusi Manokwari' },
 ];
 
 /** The roles a drawer can be limited to, as the staff list names them. */
@@ -1299,6 +1300,11 @@ export interface DemoRepairOptions {
    * every one when left out.
    */
   readonly offers?: ((permission: string) => boolean) | undefined;
+  /**
+   * For Latihan: whether the person practising is an owner for real. Someone who is not can stand
+   * in for the made-up owner, and what only an owner decides stays closed to them.
+   */
+  readonly practisingOwner?: boolean | undefined;
   /** Barcode labels print as a phone's: A4 sheets, not the counter PC's label roll. */
   readonly labelSheets?: boolean | undefined;
 }
@@ -1376,6 +1382,11 @@ function demoMay(userId: string, permission: string): boolean {
   return permissions.includes(permission);
 }
 
+/** Whether they hold an owner's power, as the rules ask it (money/rules.ts). */
+function demoOwner(userId: string): boolean {
+  return OWNER_POWER_PERMISSIONS.some((permission) => demoMay(userId, permission));
+}
+
 /** Everyone has answered the offer of Latihan, and two of Karyawan have done some lessons. */
 function demoPractised(now: number): readonly PracticeMarkRow[] {
   const mark = (role: DemoRepairRole, what: string): PracticeMarkRow => ({
@@ -1408,6 +1419,7 @@ export function demoRepairRuntime(
     settled = false,
     messaging = false,
     offers = () => true,
+    practisingOwner = true,
   }: DemoRepairOptions = {},
 ): DemoRepairRuntime {
   HARNESS_NOW = now;
@@ -1421,6 +1433,11 @@ export function demoRepairRuntime(
   /** Customers recorded twice, joined into the record kept ("Gabungkan pelanggan yang sama"). */
   const joinedInto = new Map<string, string>();
   const keptOf = (customerId: string): string => joinedInto.get(customerId) ?? customerId;
+  /** Every record of the customer this one belongs to, the kept one first. */
+  const recordsOf = (customerId: string): readonly string[] => {
+    const kept = keptOf(customerId);
+    return [kept, ...[...joinedInto].filter(([, into]) => into === kept).map(([id]) => id)];
+  };
   let tickets = [...seeded, ...historyTickets(Math.max(0, ticketCount - seeded.length))];
   let counter = 14;
   let options: IntakeOptionSettings = { lists: DEFAULT_INTAKE_OPTIONS, hidden: NOTHING_HIDDEN };
@@ -1916,15 +1933,26 @@ export function demoRepairRuntime(
     },
     joinCustomers: (input) => {
       const join = { customerId: String(input['customerId']), into: String(input['into']) };
-      judgeJoin(join, (id) => tickets.some((t) => t.customerId === id), joinedInto);
+      judgeJoin(
+        join,
+        (id) => tickets.some((t) => t.customerId === id) || salesDemo?.isCustomer(id) === true,
+        joinedInto,
+      );
       joinedInto.set(join.customerId, join.into);
       notify();
       return { customerId: input['into'] };
     },
     separateCustomer: (input) => {
-      if (!joinedInto.delete(String(input['customerId']))) {
+      const customerId = String(input['customerId']);
+      if (!joinedInto.has(customerId)) {
         throw REPAIR_REFUSALS.refuse('notJoined', { code: 'INVALID_TRANSITION' });
       }
+      const own = ledger.depositOf([customerId]);
+      const others = ledger.depositLeft(customerId) - own;
+      if ((own < 0 && others > 0) || (own > 0 && others < 0)) {
+        throw REPAIR_REFUSALS.refuse('depositSpentTogether', { code: 'INVALID_TRANSITION' });
+      }
+      joinedInto.delete(customerId);
       notify();
       return { customerId: input['customerId'] };
     },
@@ -2985,6 +3013,9 @@ export function demoRepairRuntime(
       reducible: ({ kind, id }) =>
         kind !== OPENING_BON_DOCUMENT_KIND || salesDemo?.openingBonStands(id) !== true,
       depositorsWith: (customerId) => salesDemo?.depositorsWith(customerId) ?? [],
+      recordsOf,
+      storeId: DEMO_STORE_ID,
+      isOwner: (userId) => demoOwner(userId) && (userId !== actor.userId || practisingOwner),
       approvedCashOut: ({ entryId, kind, drawer }) =>
         Math.max(
           0,
@@ -3599,7 +3630,7 @@ export function demoRepairRuntime(
           });
         },
         owedOn: (saleId) => ledger.documentMoney(saleId)?.balance ?? 0,
-        depositLeft: (customerId) => ledger.depositLeft(customerId),
+        depositOf: ledger.depositOf,
         openedDeposits: () => ledger.openedDeposits(),
         openingBonCharge: ({ id, amount, cancelled }) => {
           const document = openingBonDocument(id);
@@ -3757,6 +3788,7 @@ export function demoRepairRuntime(
     [moneyModule, runtime.money],
     [approvalsModule, runtime.approvals],
   ] as const;
+  type Declarations = Readonly<Record<string, { readonly permission: string | null }>>;
   type Ask = (name: string, input: unknown) => Promise<unknown>;
   // Kept before the ports are judged: a command's reads are judged by the permission they need.
   const asks = modules.map(([module, port]) => ({
@@ -3772,6 +3804,10 @@ export function demoRepairRuntime(
       userId: actor.userId,
     }),
     holds: demoMay,
+    permissionOf: (opType) =>
+      modules
+        .map(([{ operations }]) => (operations as Declarations)[opType])
+        .find((declared) => declared !== undefined)?.permission,
     read: (query, input) => {
       if (!demoMay(actor.userId, query.permission)) {
         return Promise.reject(new DomainError('PERMISSION_DENIED', { target: query.name }));

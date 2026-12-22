@@ -19,6 +19,8 @@ const kas = (now: number) =>
       rolesHeld: () => [],
       priceOf: () => null,
       depositorsWith: (customerId) => [customerId],
+      storeId: 'store-sorong',
+      isOwner: () => true,
       approvedCashOut: () => 0,
     },
     () => undefined,

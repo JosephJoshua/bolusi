@@ -41,6 +41,7 @@ import type {
 } from './queries.js';
 import { recurringMonthStepRefusal, type RecurringMonthStage } from './recurring-machine.js';
 import {
+  accountVisibleTo,
   cashMoveDrawers,
   cashMoveLock,
   MONEY_REFUSALS,
@@ -80,6 +81,10 @@ export interface DemoBook {
   readonly priceOf: (document: MoneyDocument) => number | null;
   /** False for a charge only its own cancel takes off, as an old bon's while it stands. */
   readonly reducible: (document: Pick<MoneyDocument, 'kind' | 'id'>) => boolean;
+  /** The store itself, which a shared account may leave out. */
+  readonly storeId: string;
+  /** Whether they hold an owner's power. */
+  readonly isOwner: (userId: string) => boolean;
   /** Every record of a customer Titipan is kept for, by their number; none without a number. */
   readonly depositorsWith: (customerId: string) => readonly string[];
   /** Where a month of a monthly cost stands; null for a cost it does not have. */
@@ -99,6 +104,8 @@ const CODES: Partial<Record<Refusal, string>> = {
   accountMoneyNotAllowed: 'PERMISSION_DENIED',
   documentNotFound: 'ENTITY_NOT_FOUND',
   notThisStore: 'PERMISSION_DENIED',
+  ownEntry: 'PERMISSION_DENIED',
+  checkedByOwner: 'PERMISSION_DENIED',
   paymentNotFound: 'ENTITY_NOT_FOUND',
   cashMoveNotFound: 'ENTITY_NOT_FOUND',
   countNotFound: 'ENTITY_NOT_FOUND',
@@ -112,12 +119,21 @@ function refuse(reason: Refusal): RuleRefusal {
   return MONEY_REFUSALS.refuse(reason, { code: code as never });
 }
 
+/** Whether the store sees an account: its own, or one shared with it (rules.ts). */
+export function demoAccountVisible(
+  { storeId }: Pick<DemoBook, 'storeId'>,
+  { central, storeIds }: PaymentAccountRow,
+): boolean {
+  return accountVisibleTo({ storeId: central ? null : storeId, storeIds }, storeId);
+}
+
 /** What money through `ref` is: drawer cash, a method's kind, or null for one not in use. */
 function kindOf(book: DemoBook, ref: string, closedToo = false): string | null {
   const drawer = book.drawers.find((row) => row.ref === ref);
   if (drawer !== undefined) return drawer.active || closedToo ? DRAWER_KIND : null;
   const account = book.accounts.find((row) => row.id === paymentAccountIdOf(ref));
-  return account !== undefined && (account.active || closedToo) ? account.kind : null;
+  if (account === undefined || !demoAccountVisible(book, account)) return null;
+  return account.active || closedToo ? account.kind : null;
 }
 
 function requireDrawer(book: DemoBook, ref: string): void {
@@ -549,11 +565,27 @@ function refundMoney(book: DemoBook, input: Input): void {
   const account = String(input['account']);
   const amount = Number(input['amount']);
   const money = book.documentMoney(document.id);
-  const credit = Math.max(0, -(money?.balance ?? 0));
-  if (document.kind === DEPOSIT_DOCUMENT_KIND && amount > book.depositLeft(document.id)) {
-    throw refuse('aboveDeposit');
+  // An account it was paid through gives it back, even one no longer shared with this store.
+  const paidThrough = book.entries.some(
+    (e) =>
+      e.documentId === document.id &&
+      e.kind === 'payment_received' &&
+      e.voidedBy === null &&
+      e.account === account,
+  );
+  if (
+    !paidThrough &&
+    account !== SYSTEM_ACCOUNT.customerDeposits &&
+    kindOf(book, account, true) === null
+  ) {
+    throw refuse('accountNotUsable');
   }
-  if (money === null || amount > money.paid) {
+  requireUse(book, account);
+  // A deposit gives back what is left of it, over every record of the customer.
+  const deposit = document.kind === DEPOSIT_DOCUMENT_KIND ? book.depositLeft(document.id) : null;
+  const credit = Math.max(0, deposit ?? -(money?.balance ?? 0));
+  if (deposit !== null && amount > deposit) throw refuse('aboveDeposit');
+  if (deposit === null && (money === null || amount > money.paid)) {
     throw MONEY_REFUSALS.refuse('refundAbovePaid', { code: 'VALIDATION_FAILED' });
   }
   const decides = book.holds(MONEY_PERMISSION.refund);
@@ -564,7 +596,7 @@ function refundMoney(book: DemoBook, input: Input): void {
     judgeReduction(book, document, amount - credit);
   }
   const charged = chargedInFull(book, document);
-  const bill = money.charged - money.reduced - Math.max(0, amount - credit);
+  const bill = (money?.charged ?? 0) - (money?.reduced ?? 0) - Math.max(0, amount - credit);
   const mine = book.entries
     .filter((e) => e.documentId === document.id)
     .sort((a, b) => a.createdAt - b.createdAt);
@@ -595,6 +627,17 @@ function checkPayment(book: DemoBook, input: Input): void {
   if (entry.checkedOutcome === input['outcome']) throw MONEY_REFUSALS.refuse('alreadyChecked');
   if (settledDeposits(book).has(entry.id)) {
     throw MONEY_REFUSALS.refuse('depositSettled', { code: 'INVALID_TRANSITION' });
+  }
+  if (book.isOwner(book.actor())) return;
+  if (entry.createdBy === book.actor()) throw refuse('ownEntry');
+  const { checkedBy } = entry;
+  if (
+    entry.checkedOutcome !== null &&
+    checkedBy != null &&
+    checkedBy !== book.actor() &&
+    book.isOwner(checkedBy)
+  ) {
+    throw refuse('checkedByOwner');
   }
 }
 

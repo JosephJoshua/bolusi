@@ -697,13 +697,13 @@ describe('payment methods in PC Settings', () => {
     expect((await screen.findByTestId('money.desk.methodForm.storeError')).textContent).toBe(
       'Pilih minimal satu toko.',
     );
-    fireEvent.click(byTestId('money.desk.methodForm.store.01920000-0000-7000-8000-0000000005a2'));
-    fireEvent.click(byTestId('money.desk.methodForm.store.01920000-0000-7000-8000-0000000005a3'));
+    fireEvent.click(byTestId('money.desk.methodForm.store.store-sorong'));
+    fireEvent.click(byTestId('money.desk.methodForm.store.store-manokwari'));
     fireEvent.click(byTestId('money.desk.methodForm.submit'));
     await waitFor(() => expect(screen.queryByTestId('money.desk.methodForm')).toBeNull());
     expect(await screen.findByText('QRIS Pusat disimpan.')).toBeTruthy();
     const row = within(byTestId('money.desk.methods.list')).getByText('QRIS Pusat').closest('li')!;
-    expect(row.textContent).toContain('Bolusi Sorong, Bolusi Manokwari');
+    expect(row.textContent).toContain('Bolusi Manokwari, Bolusi Sorong');
   });
 
   it('connects a QRIS method to Xendit with its secret key, and disconnects it after asking', async () => {

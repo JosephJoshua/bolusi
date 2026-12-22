@@ -49,6 +49,7 @@ import {
 import { quoteStatus, quoteStepRefusal } from './machine.js';
 import type { QuoteDetail, QuoteRow } from './quotes.js';
 import { underUmum } from './pricing.js';
+import { normalizePhone, sameCustomer } from '../repair/contact.js';
 import { canonicalJson } from '../shared/canonical-json.js';
 import { returnAmount, saleSubjectOf } from './returns.js';
 import { saleAllows, saleStage } from './machine.js';
@@ -146,7 +147,7 @@ export interface DemoSalesDeps {
   /** Money a regular left with the store before the preview ("Titipan"), taken in cash. */
   readonly openDeposit?: ((deposit: { customerId: string; amount: number }) => void) | undefined;
   /** What a customer left with the store as a deposit ("Titipan") and has not spent. */
-  readonly depositLeft?: ((customerId: string) => number) | undefined;
+  readonly depositOf?: ((records: readonly string[]) => number) | undefined;
   /** A reseller's bon from before the preview, charged in Kas as the sale would have been. */
   readonly openBon?: ((sale: DemoOpeningBon) => void) | undefined;
   /** Titipan entered on "Mulai menggunakan Bolusi", as Kas keeps them (cancelled ones too). */
@@ -255,6 +256,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   rungUp: (saleId: string) => boolean;
   /** Whether a cart was opened under this id for a QR payment, which money may then name. */
   readonly openedCart: (id: string) => boolean;
+  /** Whether the store knows them, added at the till or not. */
+  readonly isCustomer: (id: string) => boolean;
   readonly openingBonStands: (bonId: string) => boolean;
   /** A customer's records, all of one number: who Titipan is kept for. None without a number. */
   readonly depositorsWith: (customerId: string) => readonly string[];
@@ -816,6 +819,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     },
     rungUp: (saleId) => recorded.has(saleId),
     openedCart: (id) => checkouts.has(id),
+    isCustomer: (id) => book.buyer(id) !== null,
     openingBonStands: (bonId) =>
       openingBons.some((bon) => bon.id === bonId && bon.voidedAt === null),
     depositorsWith: (customerId) => {
@@ -959,7 +963,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           name: person(row.customerId)?.name ?? '',
           phone: person(row.customerId)?.phone ?? null,
           amount: row.amount,
-          left: row.voidedAt === null ? (deps.depositLeft?.(row.customerId) ?? 0) : 0,
+          left: row.voidedAt === null ? Math.max(0, deps.depositOf?.([row.customerId]) ?? 0) : 0,
           dueOn: null,
           note: row.note,
           recordedAt: row.recordedAt,
@@ -1071,8 +1075,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
                   ...openBon(customerId).map((sale) => sale.soldAt + category.bonDays * DAY_MS),
                 ),
           deposit: Math.max(
-            deps.depositLeft?.(customerId) ?? 0,
-            recordsOf(customerId).reduce((sum, one) => sum + (deps.depositLeft?.(one.id) ?? 0), 0),
+            0,
+            deps.depositOf?.([customerId, ...recordsOf(customerId).map((one) => one.id)]) ?? 0,
           ),
         };
       };
@@ -1461,10 +1465,19 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         return Promise.resolve(null);
       }
       if (name === 'addSaleCustomer') {
+        const typed = {
+          name: String(input['name']).trim(),
+          phone: normalizePhone(String(input['phone'] ?? '')),
+        };
+        const found = [...added, ...(deps.customers?.() ?? [])].find((row) =>
+          sameCustomer(row, typed),
+        );
+        if (found !== undefined) {
+          return Promise.resolve({ customerId: deps.joinedInto?.(found.id) ?? found.id });
+        }
         const customer = {
           id: `cust-new-${String(added.length + 1)}`,
-          name: String(input['name']),
-          phone: (input['phone'] as string | null) ?? null,
+          ...typed,
           createdAt: deps.now?.() ?? Date.now(),
         };
         added.push(customer);
