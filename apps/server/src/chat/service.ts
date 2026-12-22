@@ -1995,6 +1995,8 @@ export async function searchChat(
     .split(' ')
     .filter((word) => word !== '')
     .slice(0, SEARCH_WORDS_MAX);
+  // Only marks were typed ("?"): no word to look for, so nothing fits (as on the device, heldFinds).
+  if (typed.length === 0 && request.kinds.length === 0) return { messages: [], hasMore: false };
   await sql`SELECT set_config('pg_trgm.word_similarity_threshold', ${String(SEARCH_ALIKE)}, true)`.execute(
     db,
   );
