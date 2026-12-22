@@ -1149,14 +1149,29 @@
   },
   "basics": {
     "title": "Lengkapi data toko",
-    "slipHeader": "Alamat dan nomor toko",
+    "slipHeader": "Isi alamat dan nomor toko",
     "slipHeaderSummary": "Belum ada di nota",
-    "logo": "Logo toko",
+    "logo": "Pasang logo toko",
     "logoSummary": "Belum ada di nota",
-    "terms": "Ketentuan di nota",
+    "terms": "Tulis ketentuan nota",
     "termsSummary": "Masih ketentuan bawaan",
-    "paymentMethods": "Metode pembayaran",
+    "paymentMethods": "Tambah metode pembayaran",
     "paymentMethodsSummary": "Hanya tunai"
+  },
+  "setup": {
+    "title": "Siapkan toko",
+    "staff": "Tambah karyawan",
+    "staffSummary": "Belum ada karyawan",
+    "limits": "Atur batas Manajer",
+    "limitsSummary": "Masih Rp 0, semua perlu persetujuan Anda",
+    "items": "Isi daftar barang",
+    "itemsSummary": "Belum ada barang",
+    "resellerPrices": "Atur harga reseller",
+    "resellerPricesSummary": "Masih sama dengan harga Umum",
+    "cash": "Hitung uang di laci",
+    "cashSummary": "Belum dihitung",
+    "oldDebts": "Catat utang dan bon lama",
+    "oldDebtsSummary": "Belum dicatat"
   },
   "correct": {
     "title": "Ubah data servisan",

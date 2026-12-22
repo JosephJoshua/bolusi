@@ -701,6 +701,45 @@ export const priceRulesQuery = {
   handler: priceRulesHandler,
 } as const;
 
+/**
+ * Whether every price category beside Umum has prices of its own, by a rule or by an item. Not set
+ * while Umum is the only one: a reseller then pays what everyone pays.
+ */
+export const resellerPricesSetQuery = {
+  name: 'resellerPricesSet',
+  permission: SALES_PERMISSION.read,
+  input: priceRulesInput,
+  handler: async (
+    _input: z.output<typeof priceRulesInput>,
+    qctx: Qctx,
+  ): Promise<QueryPage<{ readonly set: boolean }>> => {
+    const others = (await listCategories(qctx)).filter((row) => !row.isUmum);
+    const rules = [...(await priceRulesAt(qctx.db, qctx.tenantId)).keys()];
+    let set = others.length > 0;
+    for (const { id } of others) {
+      if (!set) break;
+      if (rules.some((key) => key.endsWith(priceKey('', id)))) continue;
+      const own = await qctx.db
+        .selectFrom('salesPrices')
+        .select('itemId')
+        .where('tenantId', '=', qctx.tenantId)
+        .where('categoryId', '=', id)
+        .limit(1)
+        .executeTakeFirst();
+      const here = await qctx.db
+        .selectFrom('salesStorePrices')
+        .select('itemId')
+        .where('tenantId', '=', qctx.tenantId)
+        .where('storeId', '=', qctx.storeId ?? '')
+        .where('categoryId', '=', id)
+        .limit(1)
+        .executeTakeFirst();
+      set = own !== undefined || here !== undefined;
+    }
+    return { rows: [{ set }], nextCursor: null };
+  },
+} as const;
+
 /** The items of one item category that a rule would sell under what they cost this store. */
 export interface PriceRuleCostRow {
   readonly itemCategoryId: string;

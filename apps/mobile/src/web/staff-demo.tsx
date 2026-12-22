@@ -126,6 +126,22 @@ export function heldWorkStaff(now: number): StaffControls {
   };
 }
 
+/** An owner's staff controls before a store's first day (`?new=1`): its Manajer still at Rp 0. */
+export function newStoreStaff(now: number): StaffControls {
+  const roles = ROLES.map((role) =>
+    role.limits === null
+      ? role
+      : { ...role, limits: { priceDrop: 0, refund: 0, credit: 0, stockLoss: 0, advance: 0 } },
+  );
+  const staff = heldWorkStaff(now);
+  return {
+    ...staff,
+    load: () => Promise.resolve({ roles, members: STAFF_DEMO }),
+    canSetLimits: true,
+    heldWork: { ...staff.heldWork, list: () => Promise.resolve([]) },
+  };
+}
+
 /** The demo's web sign-ins, kept while the page is open. */
 const webLogins = new Map<string, string>();
 

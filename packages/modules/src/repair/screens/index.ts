@@ -59,6 +59,7 @@ export {
 } from '../attention.js';
 export type { HeldWorkPort } from '../held-work.js';
 export type { WaitingBrowsersPort } from '../waiting-browsers.js';
+export type { StoreSetup, StoreSetupStep } from '../store-setup.js';
 export { answersInPlace } from '../approval-copy.js';
 export { EverywhereSearch } from '../../screen-kit/screens/Everywhere.js';
 export { openLink } from '../../screen-kit/screens/open-link.js';

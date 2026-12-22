@@ -127,6 +127,7 @@
     "searchHint": "Cari nama, kode, HP",
     "searchShort": "Cari barang",
     "clearSearch": "Hapus pencarian",
+    "emptyTitle": "Belum ada barang",
     "emptyHint": "Barang yang ditambahkan akan muncul di sini.",
     "noMatches": "Barang tidak ditemukan. Coba kata lain.",
     "noBelowZero": "Tidak ada stok di bawah 0.",

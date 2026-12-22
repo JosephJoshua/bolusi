@@ -141,6 +141,7 @@ import {
   deskDocumentPrinter,
   repairAbilities,
   canUseOpeningKit,
+  type StoreSetupStep,
   OpeningKitPanel,
   tn,
   useRepairRuntime,
@@ -284,15 +285,20 @@ type Page =
       readonly kind: 'kas';
       /** Tutup kas from Mulai, or a monthly cost's Uang keluar, filled in to check and save. */
       readonly open?: PlaceOpen<KasOpenTarget> | undefined;
+      /** Opens on where the money sits, with what the store owed before Bolusi under it. */
+      readonly positions?: true;
     }
   | { readonly kind: 'pay' }
   | { readonly kind: 'attendance' }
   // Tim's Karyawan: the store's people, their PINs, jabatan and limits.
-  | { readonly kind: 'team' }
+  | { readonly kind: 'team'; readonly page?: 'limits' }
   // Tim's Riwayat perubahan: who changed what and when, read live from the server; opened from a
   // record, that record's lines, with the page it came from to go back to.
   | { readonly kind: 'audit'; readonly record?: HistoryRecord; readonly back?: Page }
-  | { readonly kind: 'settings'; readonly section?: 'computer' | 'devices' | StoreBasicSetting }
+  | {
+      readonly kind: 'settings';
+      readonly section?: 'computer' | 'devices' | 'priceCategories' | StoreBasicSetting;
+    }
   // "Tanya AI", and Beranda's saved charts, for an owner or Manajer.
   // Tanya AI, opened on a store day's evening summary from Beranda's card.
   | { readonly kind: 'assistant'; readonly summaryDay?: string }
@@ -1011,6 +1017,36 @@ function CounterPages({
       inBrowser={inBrowser}
     />
   );
+  // "Siapkan toko" on Perlu dicek: each step opens the page that does it.
+  const openSetupStep = (step: StoreSetupStep): void => {
+    switch (step) {
+      case 'staff':
+        go({ kind: 'team' });
+        return;
+      case 'limits':
+        go({ kind: 'team', page: 'limits' });
+        return;
+      case 'items':
+        go({ kind: 'parts' });
+        return;
+      case 'cash':
+        go({ kind: 'kas' });
+        return;
+      case 'oldDebts':
+        go({ kind: 'kas', positions: true });
+        return;
+      case 'resellerPrices':
+        go({ kind: 'settings', section: 'priceCategories' });
+        return;
+      case 'paymentMethods':
+        go({ kind: 'settings', section: 'paymentMethods' });
+        return;
+      case 'slipHeader':
+      case 'logo':
+      case 'terms':
+        go({ kind: 'settings', section: 'slip' });
+    }
+  };
   const openTicket = (ticketId: string): void => {
     setSelectedTicketId(ticketId);
     go({ kind: 'board' });
@@ -1815,6 +1851,27 @@ function CounterPages({
                   onOpen: () => go({ kind: 'settings', section: 'devices' }),
                 }
           }
+          setup={
+            visiting
+              ? undefined
+              : {
+                  port: {
+                    places,
+                    staff:
+                      settings.staff === undefined
+                        ? undefined
+                        : {
+                            actor: {
+                              userId: person.userId,
+                              tenantAdmin: settings.staff.tenantAdmin,
+                            },
+                            canSetLimits: settings.staff.canSetLimits,
+                            load: settings.staff.load,
+                          },
+                  },
+                  onOpen: openSetupStep,
+                }
+          }
           notice={visiting ? undefined : <BrowserAlertsOffer alerts={settings.browserAlerts} />}
         />
       ) : page.kind === 'bookings' ? (
@@ -1834,7 +1891,7 @@ function CounterPages({
           beforeBolusi={canUseOpeningKit(repair) ? <OpeningKitPanel /> : undefined}
           open={page.open}
           visiting={visiting}
-          onPositions={landsOnKas}
+          onPositions={landsOnKas || page.positions === true}
           openDocument={{
             kinds: showsSalesRecords
               ? [REPAIR_DOCUMENT_KIND, SALES_DOCUMENT_KIND]
@@ -1864,7 +1921,9 @@ function CounterPages({
         />
       ) : page.kind === 'team' && showsStaff && settings !== undefined ? (
         <SettingsPage
+          key={page.page ?? 'staff'}
           scope="staff"
+          initialPage={page.page}
           trail={teamTrail}
           person={person}
           access={settings}

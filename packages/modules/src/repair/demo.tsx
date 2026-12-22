@@ -1100,6 +1100,11 @@ export function demoBusy(search: string): boolean {
   return new URLSearchParams(search).get('busy') === '1';
 }
 
+/** Whether a preview URL opens a store before its first day (`?new=1`). */
+export function demoNewStore(search: string): boolean {
+  return new URLSearchParams(search).get('new') === '1';
+}
+
 /** The cash entries a preview URL flags as come in after a count (`?flagged=m-1,m-5`), if any. */
 export function demoFlaggedCash(search: string): readonly string[] | undefined {
   const flagged = new URLSearchParams(search).get('flagged');
@@ -1229,6 +1234,8 @@ export interface DemoRepairOptions {
   readonly flaggedCash?: readonly string[] | undefined;
   /** A dozen more requests waiting on an owner, with long reasons, so Perlu dicek is seen full. */
   readonly busyAttention?: boolean | undefined;
+  /** A store before its first day: no items, no money yet, for "Siapkan toko" (store-setup.tsx). */
+  readonly newStore?: boolean | undefined;
   /**
    * Which permissions' actions the screens are offered, as the core's `offers` on a store visit;
    * every one when left out.
@@ -1254,6 +1261,7 @@ export function demoRepairRuntime(
     tickets: ticketCount = 0,
     flaggedCash = ['m-1'],
     busyAttention = false,
+    newStore = false,
     offers = () => true,
   }: DemoRepairOptions = {},
 ): DemoRepairRuntime {
@@ -3107,7 +3115,17 @@ export function demoRepairRuntime(
     recordDepositKasbon: (kasbon) => ledger.recordDepositKasbon(kasbon),
   });
   const runtime = {
-    inventory,
+    inventory: newStore
+      ? {
+          ...inventory,
+          query: ((name, input) =>
+            name === 'countItems'
+              ? Promise.resolve({ rows: [{ count: 0 }], nextCursor: null })
+              : name === 'listItems'
+                ? Promise.resolve({ rows: [], nextCursor: null })
+                : inventory.query(name, input as never)) as typeof inventory.query,
+        }
+      : inventory,
     purchasing,
     pay,
     // The demo keeps no log; the apps wire their diagnostics channel.
@@ -3141,6 +3159,16 @@ export function demoRepairRuntime(
     // The ledger as the screens read it: the store's methods, a servisan's payments and the Kas.
     money: {
       query: (name: string, input: Input) => {
+        if (name === 'storeStart') {
+          return Promise.resolve({
+            rows: [
+              newStore
+                ? { firstPaidAt: null, cashCounted: false }
+                : { firstPaidAt: HARNESS_NOW - 90 * 86_400_000, cashCounted: true },
+            ],
+            nextCursor: null,
+          });
+        }
         if (name === 'documentMoney') {
           const id = String(input['id']);
           const recorded = ledger.documentMoney(id);

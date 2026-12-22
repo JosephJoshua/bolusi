@@ -237,6 +237,10 @@ export function PartsSurface({
   const paneChrome: ScreenChrome = split ? { syncChip: null, avatar: null } : chrome;
   const openId = view.kind === 'part' ? view.itemId : null;
 
+  const importOlsera =
+    canImportOlsera(runtime) && runtime.pickSpreadsheet !== undefined
+      ? () => setView({ kind: 'olsera' })
+      : undefined;
   const list = (
     <PartList
       chrome={chrome}
@@ -247,6 +251,7 @@ export function PartsSurface({
         if (itemId !== openId) openPart(itemId);
       }}
       onAddPart={() => setView({ kind: 'add' })}
+      onImportOlsera={importOlsera}
       onOrderLow={onOrderLow}
       selectedId={split ? openId : null}
       ticks={ticks}
@@ -378,11 +383,7 @@ export function PartsSurface({
             onDone={(itemId) => openPart(itemId, 'inventory.done.added')}
             onCancel={() => setView({ kind: 'list' })}
             onRegisterDiscardGuard={registerGuard}
-            onImportOlsera={
-              canImportOlsera(runtime) && runtime.pickSpreadsheet !== undefined
-                ? () => setView({ kind: 'olsera' })
-                : undefined
-            }
+            onImportOlsera={importOlsera}
           />
         );
       case 'olsera':

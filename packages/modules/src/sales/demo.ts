@@ -634,6 +634,18 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           nextCursor: null,
         });
       }
+      if (name === 'resellerPricesSet') {
+        const others = categories.filter((one) => !one.isUmum);
+        const ruled = [...priceRules.keys()];
+        const set =
+          others.length > 0 &&
+          others.every(
+            ({ id }) =>
+              ruled.some((one) => one.endsWith(key('', id))) ||
+              [...list.keys(), ...store.keys()].some((one) => one.endsWith(key('', id))),
+          );
+        return Promise.resolve({ rows: [{ set }], nextCursor: null });
+      }
       if (name === 'priceRules') {
         return Promise.resolve({
           rows: (deps.categories?.() ?? [])

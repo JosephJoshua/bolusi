@@ -1489,6 +1489,11 @@ of each entry is the opening balance (equity).
   (else the row is sent back). A row already in Bolusi is not entered twice.
 - An entry is cancelled with a reason while nothing has been paid or spent on it.
 
+An owner's Perlu dicek lists what a store still lacks before its first day ("Siapkan toko",
+2026-12-22): karyawan, a Manajer still at Rp 0, items, reseller prices, the first cash count, the
+debts above, then its slips and payment methods. A step leaves once done, "Utang dan bon lama" at
+the first payment, and the whole list two weeks after that payment.
+
 ## Supplier warranty claims and Titip jual (2026-12-16)
 
 Agreed with the owner 2026-12-16 ("yes to all"). Claims build on Rusak and "Retur ke supplier"

@@ -7,8 +7,8 @@ import {
   deskPapers,
   paperLabel,
   PrintSettings,
-  STORE_BASIC_KEY,
   STORE_BASIC_SETTING,
+  StoreSetupList,
   tn,
   useDevicePaper,
   useDevicePrinters,
@@ -24,7 +24,7 @@ import {
   Section,
   type WebcamState,
 } from '@bolusi/ui-web';
-import { ChevronRight, CircleCheck, PenLine, Smartphone } from 'lucide-react';
+import { CircleCheck, PenLine, Smartphone } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 
 import { hasTouch, hasWebcam } from '../capture-dialogs.js';
@@ -254,30 +254,13 @@ function StoreBasics({
       className="w-full pt-4 text-left"
       testId="desktop.setup.basics"
     >
-      <ul className="divide-y divide-border overflow-hidden rounded-md border border-border bg-surface">
-        {missing.map((basic) => (
-          <li key={basic}>
-            <button
-              type="button"
-              onClick={() =>
-                onOpen(STORE_BASIC_SETTING[basic] === 'printSettings' ? 'slip' : 'paymentMethods')
-              }
-              data-testid={`desktop.setup.basics.${basic}`}
-              className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-surface-alt focus-visible:bg-surface-alt focus-visible:outline-none"
-            >
-              <span className="min-w-0 flex-1">
-                <span className="block text-body text-text">
-                  {tn(STORE_BASIC_KEY[basic].title)}
-                </span>
-                <span className="block text-small text-text-muted">
-                  {tn(STORE_BASIC_KEY[basic].summary)}
-                </span>
-              </span>
-              <ChevronRight size={16} aria-hidden className="shrink-0 text-text-muted" />
-            </button>
-          </li>
-        ))}
-      </ul>
+      <StoreSetupList
+        steps={missing}
+        onOpen={(basic) =>
+          onOpen(STORE_BASIC_SETTING[basic] === 'printSettings' ? 'slip' : 'paymentMethods')
+        }
+        testId="desktop.setup.basics"
+      />
     </Section>
   );
 }
