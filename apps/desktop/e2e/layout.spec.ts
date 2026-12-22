@@ -1683,6 +1683,18 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('desktop.beranda.ask').click();
     await expect(page.getByTestId('desktop.assistant.turn')).toHaveCount(2);
     await expect(lastTurn().getByTestId('desktop.assistant.answer')).toContainText('naik 12%');
+    // Pay, attendance and goods on their way are listed the same way.
+    for (const [question, name, lists] of [
+      ['Gaji karyawan bulan ini?', 'pay', 1],
+      ['Siapa yang terlambat absen?', 'attendance', 2],
+      ['Kiriman mana yang belum sampai?', 'goods', 3],
+    ] as const) {
+      await listAsk.locator('textarea').or(listAsk).first().fill(question);
+      await page.getByTestId('desktop.assistant.composer.send').click();
+      await expect(lastTurn().getByTestId('desktop.assistant.list')).toHaveCount(lists);
+      await lastTurn().getByTestId('desktop.assistant.list').last().scrollIntoViewIfNeeded();
+      await check(`assistant-${name}-${size}`);
+    }
     // What it is told to remember shows under the answer and in its list, and is forgotten there.
     await page.getByTestId('desktop.assistant.new').click();
     await listAsk

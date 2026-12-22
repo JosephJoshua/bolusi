@@ -13,6 +13,8 @@ import {
   type IdentityHarness,
 } from '../test/helpers/identity-app.js';
 
+import { seedAppRecords } from './app-records.js';
+
 const HOUR = 3_600_000;
 export const DAY = 24 * HOUR;
 
@@ -594,6 +596,17 @@ export async function seedWorld(h: IdentityHarness, shop: Shop): Promise<World> 
   await inBatches(
     saleLines.map((sold) => sold.line),
     (some) => db.insertInto('salesSaleLines').values(some).execute(),
+  );
+  movements.push(
+    ...(await seedAppRecords(db, tenantId, {
+      stores: [storeIds[0]!, storeIds[1]!],
+      owner,
+      asker: manager,
+      staff: [technicians[0]![0]!, technicians[0]![1]!],
+      item: { id: items.get(parts[0]!)!, name: parts[0]! },
+      supplier: suppliers[0]!.id,
+      now: NOW,
+    })),
   );
   h.clock.set(NOW);
   return {

@@ -6,7 +6,7 @@
 // is read by a model into a form for the person to check. It needs the "read paper with AI" switch
 // at the store, spends the business's AI budget, and is kept, so the same photo read again costs
 // nothing.
-import { PLATFORM_PERMISSION } from '@bolusi/core';
+import { PLATFORM_PERMISSION, rolesHeld } from '@bolusi/core';
 import { INVENTORY_PERMISSION } from '@bolusi/modules/inventory';
 import { SALES_PERMISSION } from '@bolusi/modules/sales';
 import { MONEY_PERMISSION } from '@bolusi/modules/money';
@@ -78,7 +78,8 @@ import {
   switchLearning,
   type Keeper,
 } from '../ai/memories.js';
-import { runTool, type AskPerson, type ToolOutcome } from '../ai/ask-tools.js';
+import { runTool } from '../ai/ask-tools.js';
+import type { AskPerson, ToolOutcome } from '../ai/tool-kit.js';
 import { costCategories, runMeasure } from '../ai/catalog.js';
 import { activeSuppliers } from '../ai/order-draft.js';
 import { chartQuery } from '../ai/charts.js';
@@ -113,6 +114,8 @@ import { ktpRequest } from '../ai/ktp.js';
 import { transcribeRequest } from '../ai/voice.js';
 import { resolveActingUser } from '../auth/acting-user.js';
 import {
+  evaluateWithDirectory,
+  loadUserDirectory,
   ownsBusiness,
   requireDecisionProof,
   requirePermission,
@@ -194,6 +197,7 @@ export function createAiRouter(deps: ServerDeps) {
     const holds = async (permission: string) =>
       (await scope.readable(permission)).includes(storeId);
     const keeper = await keeperOf(db, scope.userId);
+    const directory = await loadUserDirectory(db, tenantId, scope.userId);
     return {
       tenantId,
       userId: scope.userId,
@@ -205,6 +209,15 @@ export function createAiRouter(deps: ServerDeps) {
         .orderBy('name')
         .execute(),
       readable: scope.readable,
+      holds: (permissionId, at) =>
+        scope.storeIds.includes(at) &&
+        evaluateWithDirectory(directory, {
+          userId: scope.userId,
+          tenantId,
+          storeId: at,
+          permissionId,
+        }).allowed,
+      rolesIn: (at) => rolesHeld(directory, { userId: scope.userId, tenantId, storeId: at }),
       reportStoreIds: await scope.readable(PLATFORM_PERMISSION.viewOverview),
       // The Kas and Belanja forms judge the rest when they are saved.
       costCategories: (await holds(MONEY_PERMISSION.moveCash)) ? await costCategories(db) : null,
@@ -997,7 +1010,14 @@ export function createAiRouter(deps: ServerDeps) {
                     const out: ToolOutcome[] = [];
                     for (const one of calls) {
                       out.push(
-                        await runTool(one, { db, person: now, names, notes, now: deps.now() }),
+                        await runTool(one, {
+                          db,
+                          person: now,
+                          names,
+                          notes,
+                          now: deps.now(),
+                          paidKey: deps.ai?.paidKeyFor?.('assistant') === true,
+                        }),
                       );
                     }
                     return out;

@@ -14,7 +14,7 @@ import { t } from '@bolusi/i18n';
 import { useHeldRecords, type HeldRecords } from '@bolusi/modules/screen-kit';
 import type { ChartSpec } from '@bolusi/schemas';
 import { clsx } from 'clsx';
-import { ChevronDown, ChevronRight, ChevronUp, TriangleAlert } from 'lucide-react';
+import { Check, ChevronDown, ChevronRight, ChevronUp, TriangleAlert } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { FigureCard } from './FigureCard.js';
@@ -229,12 +229,18 @@ function Section({
   );
 }
 
-const TONE = { plain: 'text-text', warning: 'text-warning', danger: 'text-danger' } as const;
+const TONE = {
+  plain: 'text-text',
+  success: 'text-success',
+  warning: 'text-warning',
+  danger: 'text-danger',
+} as const;
 
 function Note({ note }: { readonly note: AnswerNote }): React.JSX.Element {
   return (
     <span className={clsx('inline-flex items-center gap-1 font-medium', TONE[note.tone])}>
       {note.tone === 'danger' ? <TriangleAlert size={14} aria-hidden className="shrink-0" /> : null}
+      {note.tone === 'success' ? <Check size={14} aria-hidden className="shrink-0" /> : null}
       {note.text}
     </span>
   );

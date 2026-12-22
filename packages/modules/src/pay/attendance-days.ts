@@ -1,0 +1,315 @@
+// Who was at a store each day, worked out from its clocks and leave ("Absen"): the days as Absensi
+// lists them and each person's month. The screens and Tanya AI (server) read the same. NODE-SAFE.
+import { formatTime } from '@bolusi/i18n';
+import { STORE_UTC_OFFSET_MS, storeDayOf } from '@bolusi/schemas';
+
+import { LEAVE_KINDS, addStoreDays, lateMinutes, startAt, type LeaveKind } from './attendance.js';
+import type { FarClock } from './attendance-flags.js';
+import type { AttendanceRead, ClockRow, LeaveRow } from './attendance-queries.js';
+import { tpay } from './i18n.js';
+
+// ── one person's day ───────────────────────────────────────────────────────────────────────────
+
+/** One person's clocks on one store day. */
+export interface PersonDay {
+  readonly userId: string;
+  readonly name: string;
+  /** Their first clock in; null when the day has only a clock out. */
+  readonly firstIn: ClockRow | null;
+  /** Their last clock out after it; null while they are still in. */
+  readonly lastOut: ClockRow | null;
+  /** Whether their latest clock is a clock in. */
+  readonly inNow: boolean;
+  /** Minutes their first clock in came after the start time (0: on time, or no start time). */
+  readonly late: number;
+  /** Their clocks made far from the store's spot. */
+  readonly far: readonly ClockRow[];
+  /**
+   * Their clocks the server flagged (far, or stamped long before they arrived) that are still to be
+   * checked by whoever reads this: empty for someone who cannot check them, and for one's own.
+   */
+  readonly open: readonly FarClock[];
+  /** Every clock of theirs that day, oldest first. */
+  readonly clocks: readonly ClockRow[];
+  /** Their leave on that day; null without one. */
+  readonly leave: LeaveRow | null;
+  /**
+   * Missing: the store was open (someone clocked), the day is over, they had clocked here before,
+   * and they neither clocked nor had leave. Nothing comes off pay for it.
+   */
+  readonly absent: boolean;
+}
+
+/** One store day of clocks, its people in the order they came in. */
+export interface AttendanceDay {
+  /** `2026-12-10`, store time. */
+  readonly day: string;
+  /** The day's first moment, store time. */
+  readonly start: number;
+  readonly people: readonly PersonDay[];
+}
+
+/** How late a first clock in was, by the start time in force when it was made. */
+function lateOf(firstIn: ClockRow | null, starts: AttendanceRead['starts']): number {
+  if (firstIn === null) return 0;
+  const start = startAt(starts, firstIn.at);
+  return start === null ? 0 : lateMinutes(firstIn.at, start);
+}
+
+function personDay(
+  userId: string,
+  name: string,
+  clocks: readonly ClockRow[],
+  starts: AttendanceRead['starts'],
+  open: ReadonlyMap<string, FarClock>,
+  leave: LeaveRow | null,
+): PersonDay {
+  const firstIn = clocks.find((clock) => clock.kind === 'in') ?? null;
+  const last = clocks[clocks.length - 1];
+  const lastOut = last?.kind === 'out' && (firstIn === null || last.at >= firstIn.at) ? last : null;
+  return {
+    userId,
+    name,
+    firstIn,
+    lastOut,
+    inNow: last?.kind === 'in',
+    late: lateOf(firstIn, starts),
+    far: clocks.filter((clock) => clock.distance?.far === true),
+    open: clocks.flatMap((clock) => {
+      const flag = open.get(clock.id);
+      return flag === undefined ? [] : [flag];
+    }),
+    clocks,
+    leave,
+    absent: false,
+  };
+}
+
+/** Someone away on a day: on leave, or missing. */
+function awayDay(userId: string, name: string, leave: LeaveRow | null): PersonDay {
+  return {
+    userId,
+    name,
+    firstIn: null,
+    lastOut: null,
+    inNow: false,
+    late: 0,
+    far: [],
+    open: [],
+    clocks: [],
+    leave,
+    absent: leave === null,
+  };
+}
+
+/**
+ * The month a list covers, and who is expected to come: the store's staff now (without its owners)
+ * and today's store day, before which a day is over.
+ */
+export interface AttendanceMonth {
+  readonly firstDay: string;
+  readonly lastDay: string;
+  readonly today: string;
+  readonly staff: readonly { readonly id: string; readonly name: string }[];
+}
+
+/** The leave standing for someone on a day: the one recorded last, where two cover it. */
+function leaveOn(leaves: readonly LeaveRow[], userId: string, day: string): LeaveRow | null {
+  let found: LeaveRow | null = null;
+  for (const leave of leaves) {
+    if (leave.userId !== userId || leave.fromDay > day || leave.toDay < day) continue;
+    if (found === null || leave.createdAt >= found.createdAt) found = leave;
+  }
+  return found;
+}
+
+/**
+ * The clocks read, by store day (newest first) and person (first in first), with the flags still to
+ * be checked among them. With the month, each day also lists who was away: on leave, or missing on a
+ * day the store was open; and days with only leave are listed too.
+ */
+export function attendanceDays(
+  read: AttendanceRead,
+  nameOf: (userId: string) => string | null,
+  flags: readonly FarClock[] = [],
+  month: AttendanceMonth | null = null,
+): readonly AttendanceDay[] {
+  const open = new Map(flags.map((flag) => [flag.clock.id, flag]));
+  const byDay = new Map<string, Map<string, ClockRow[]>>();
+  for (const clock of read.clocks) {
+    const day = storeDayOf(clock.at);
+    const people = byDay.get(day) ?? new Map<string, ClockRow[]>();
+    byDay.set(day, people);
+    const clocks = people.get(clock.userId) ?? [];
+    people.set(clock.userId, clocks);
+    clocks.push(clock);
+  }
+  const leaves = month === null ? [] : read.leaves;
+  const days = new Set(byDay.keys());
+  if (month !== null) {
+    for (const leave of leaves) {
+      const from = leave.fromDay < month.firstDay ? month.firstDay : leave.fromDay;
+      const to = leave.toDay > month.lastDay ? month.lastDay : leave.toDay;
+      for (let day = from; day <= to; day = addStoreDays(day, 1)) days.add(day);
+    }
+  }
+  const firstClock = new Map(read.firstClocks.map((first) => [first.userId, first.at]));
+  const named = (userId: string, fallback: string | null | undefined): string =>
+    nameOf(userId) ?? fallback ?? tpay('pay.attendance.someone');
+  return [...days]
+    .sort((a, b) => b.localeCompare(a))
+    .map((day) => {
+      const clocked = byDay.get(day) ?? new Map<string, ClockRow[]>();
+      const people = [...clocked.entries()]
+        .map(([userId, clocks]) =>
+          personDay(
+            userId,
+            named(userId, clocks[0]?.name),
+            clocks,
+            read.starts,
+            open,
+            leaveOn(leaves, userId, day),
+          ),
+        )
+        .sort((a, b) => (a.clocks[0]?.at ?? 0) - (b.clocks[0]?.at ?? 0));
+      const here = new Set(clocked.keys());
+      const away: PersonDay[] = [];
+      for (const leave of leaves) {
+        if (here.has(leave.userId) || leave.fromDay > day || leave.toDay < day) continue;
+        here.add(leave.userId);
+        away.push(
+          awayDay(leave.userId, named(leave.userId, null), leaveOn(leaves, leave.userId, day)),
+        );
+      }
+      // Missing only on a day that is over and that the store was open, for someone who had
+      // started clocking here before it.
+      if (month !== null && clocked.size > 0 && day < month.today) {
+        for (const person of month.staff) {
+          const first = firstClock.get(person.id);
+          if (here.has(person.id) || first === undefined || storeDayOf(first) >= day) continue;
+          away.push(awayDay(person.id, person.name, null));
+        }
+      }
+      away.sort(
+        (a, b) => Number(a.absent) - Number(b.absent) || a.name.localeCompare(b.name, 'id'),
+      );
+      return {
+        day,
+        start: Date.parse(`${day}T00:00:00Z`) - STORE_UTC_OFFSET_MS,
+        people: [...people, ...away],
+      };
+    });
+}
+
+/**
+ * Each person's month: how often they came late and for how long in all, the days they were missing,
+ * and their days of each kind of leave. Those with most to look at first.
+ */
+export interface LateTally {
+  readonly userId: string;
+  readonly name: string;
+  readonly times: number;
+  readonly minutes: number;
+  readonly absent: number;
+  readonly leave: Readonly<Record<LeaveKind, number>>;
+}
+
+const NO_LEAVE: Readonly<Record<LeaveKind, number>> = { cuti: 0, izin: 0, sakit: 0, libur: 0 };
+
+export function lateTallies(days: readonly AttendanceDay[]): readonly LateTally[] {
+  const tallies = new Map<string, LateTally>();
+  for (const day of days) {
+    for (const person of day.people) {
+      if (person.late === 0 && !person.absent && person.leave === null) continue;
+      const tally = tallies.get(person.userId) ?? {
+        userId: person.userId,
+        name: person.name,
+        times: 0,
+        minutes: 0,
+        absent: 0,
+        leave: NO_LEAVE,
+      };
+      tallies.set(person.userId, {
+        ...tally,
+        times: tally.times + (person.late > 0 ? 1 : 0),
+        minutes: tally.minutes + person.late,
+        absent: tally.absent + (person.absent ? 1 : 0),
+        leave:
+          person.leave === null
+            ? tally.leave
+            : { ...tally.leave, [person.leave.kind]: tally.leave[person.leave.kind] + 1 },
+      });
+    }
+  }
+  return [...tallies.values()].sort(
+    (a, b) =>
+      b.absent - a.absent ||
+      b.times - a.times ||
+      b.minutes - a.minutes ||
+      a.name.localeCompare(b.name, 'id'),
+  );
+}
+
+// ── in words ───────────────────────────────────────────────────────────────────────────────────
+
+/** "Masuk 08.05 · Pulang 17.02", or what there is of it. */
+export function clockTimes(person: PersonDay): string {
+  const parts = [
+    ...(person.firstIn === null
+      ? []
+      : [tpay('pay.clock.inAt', { time: formatTime(person.firstIn.at) })]),
+    ...(person.lastOut === null
+      ? []
+      : [tpay('pay.clock.outAt', { time: formatTime(person.lastOut.at) })]),
+  ];
+  return parts.map((part) => part.replace(' ', ' ')).join(' · ');
+}
+
+/** "25 menit", or "4 jam 1 menit" from an hour on. */
+export function durationText(minutes: number): string {
+  if (minutes < 60) return tpay('pay.attendance.minutes', { count: minutes });
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return rest === 0
+    ? tpay('pay.attendance.hours', { hours })
+    : tpay('pay.attendance.hoursMinutes', { hours, minutes: rest });
+}
+
+/** "Terlambat 25 menit". */
+export function lateText(minutes: number): string {
+  return tpay('pay.clock.late', { duration: durationText(minutes) });
+}
+
+/**
+ * A person's month in lines: "Terlambat 3 kali, 1 jam 5 menit", "Tidak masuk 1 hari", then each kind
+ * of leave they had ("Sakit 2 hari · Cuti 1 hari").
+ */
+export function tallyLines(
+  tally: LateTally,
+): readonly { readonly text: string; readonly warns: boolean }[] {
+  const leave = LEAVE_KINDS.filter((kind) => tally.leave[kind] > 0).map((kind) =>
+    tpay('pay.attendance.tallyLeave', { kind: leaveKindText(kind), count: tally.leave[kind] }),
+  );
+  return [
+    ...(tally.times > 0
+      ? [
+          {
+            text: tpay('pay.attendance.tallyLate', {
+              count: tally.times,
+              duration: durationText(tally.minutes),
+            }),
+            warns: true,
+          },
+        ]
+      : []),
+    ...(tally.absent > 0
+      ? [{ text: tpay('pay.attendance.tallyAbsent', { count: tally.absent }), warns: true }]
+      : []),
+    ...(leave.length > 0 ? [{ text: leave.join(' · '), warns: false }] : []),
+  ];
+}
+
+/** "Sakit". */
+export function leaveKindText(kind: LeaveKind): string {
+  return tpay(`pay.leave.kind.${kind}`);
+}
