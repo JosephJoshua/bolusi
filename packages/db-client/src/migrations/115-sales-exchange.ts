@@ -1,9 +1,9 @@
-// Client migration 114: "Tukar barang" (`sales`): the sale of the goods taken instead of a return's
-// pieces. Mirrors server migration 0168.
+// Client migration 115: "Tukar barang" (`sales`): the sale of the goods taken instead of a return's
+// pieces. Mirrors server migration 0169.
 import type { ClientMigration } from './types.js';
 
 export const salesExchangeMigration: ClientMigration = {
-  version: 114,
+  version: 115,
   name: 'sales_exchange',
   statements: [
     `ALTER TABLE sales_returns ADD COLUMN exchange_sale_id TEXT`,

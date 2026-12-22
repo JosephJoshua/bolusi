@@ -58,6 +58,7 @@ type NameTable = {
 const RECORD_NAMES: Readonly<Record<string, NameTable>> = {
   repair_ticket: { table: 'repairTickets', label: 'ticketNumber' },
   repair_customer: { table: 'repairCustomers', label: 'name' },
+  repair_booking: { table: 'repairBookings', label: 'customerName' },
   sales_customer: { table: 'repairCustomers', label: 'name' },
   inventory_item: { table: 'inventoryItems', label: 'name' },
   inventory_minimum: { table: 'inventoryItems', label: 'name' },

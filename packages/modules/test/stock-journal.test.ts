@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'vitest';
 
 import { foldCost, OWN_ITEM, type CostMovement } from '../src/inventory/cost.js';
-import { stockProfitOfItem } from '../src/inventory/stock-profit.js';
+import { heldIn, stockJournal, type Lot, type StockEntry } from '../src/inventory/stock-journal.js';
 
 const DAY = 86_400_000;
 const DEC1 = Date.UTC(2026, 11, 1);
@@ -27,8 +27,34 @@ function movement(
   };
 }
 
+function journalOf(movements: CostMovement[], lots: Lot[] = []) {
+  const rows = [...movements].sort((a, b) => a.at - b.at);
+  const fold = foldCost(rows, OWN_ITEM);
+  return stockJournal({
+    items: [{ storeId: 's', itemId: 'i', rows, fold }],
+    lots,
+    credits: [],
+  });
+}
+
+/** What the month's entries did to Laba rugi, by how they are read there. */
 function profitOf(movements: CostMovement[]) {
-  return stockProfitOfItem(movements, foldCost(movements, OWN_ITEM), range);
+  const { entries, unpriced } = journalOf(movements);
+  const within = (one: { at: number }) => one.at >= range.fromMs && one.at < range.beforeMs;
+  const line = (kind: StockEntry['kind'], account: 'parts' | 'goods' | 'stock') =>
+    0 -
+    heldIn(
+      entries.filter((entry) => within(entry) && entry.kind === kind),
+      account,
+      Infinity,
+    );
+  return {
+    used: line('used', 'parts'),
+    sold: line('sold', 'goods'),
+    counted: line('counted', 'stock'),
+    repriced: line('repriced', 'stock'),
+    unpriced: unpriced.filter(within).reduce((sum, one) => sum + one.pieces, 0),
+  };
 }
 
 describe('stock in Laba rugi', () => {
@@ -289,5 +315,150 @@ describe('stock in Laba rugi', () => {
     });
     // What was paid is what was sold, what the supplier holds, and the difference.
     expect(6_500 + 5_000 + 1_500).toBe(5_000 + 8_000);
+  });
+});
+
+describe('stock on its way', () => {
+  const T = DEC1 + DAY;
+  const bought = (id: string, at: number, qty: number, unitCost: number) =>
+    movement(id, at, {
+      kind: 'received',
+      qty,
+      unitCost,
+      useKind: 'purchase_receipt',
+      useId: `r-${id}`,
+    });
+  const kiriman = (events: Lot['events']): Lot => ({
+    account: 'transit',
+    storeId: 's',
+    itemId: 'i',
+    sent: ['sent'],
+    events,
+  });
+  /** Two pieces at 100, one sent on, then two more bought at 400: the average is 300. */
+  const history = [
+    bought('a', T, 2, 100),
+    movement('sent', T + 1, {
+      kind: 'sent',
+      qty: -1,
+      unitCost: 100,
+      useKind: 'transfer',
+      useId: 'k1',
+    }),
+    bought('b', T + 2, 2, 400),
+  ];
+  const profit = (entries: readonly StockEntry[]) => 0 - heldIn(entries, 'stock', Infinity);
+
+  test('a Kiriman cancelled after the average moved books what its pieces came back at past their cost', () => {
+    const back = movement('back', T + 3, {
+      kind: 'received',
+      qty: 1,
+      useKind: 'transfer_cancel',
+      useId: 'k1',
+    });
+    const { entries } = journalOf(
+      [...history, back],
+      [
+        kiriman([
+          {
+            kind: 'shelf',
+            id: 'k1',
+            at: T + 3,
+            pieces: 1,
+            source: { kind: 'transfer_cancel', id: 'k1' },
+          },
+        ]),
+      ],
+    );
+    expect(heldIn(entries, 'transit', T + 3)).toBe(100);
+    expect(heldIn(entries, 'transit', Infinity)).toBe(0);
+    // It left at 100 and is back at the average, 300: 200 more on the shelf, 200 in Laba rugi.
+    expect(heldIn(entries, 'shelf', Infinity)).toBe(1_200);
+    expect(profit(entries)).toBe(200);
+  });
+
+  test('a piece lost on the way costs what it left at, and one found again gives it back', () => {
+    const { entries } = journalOf(history, [
+      kiriman([{ kind: 'lost', id: 'x1', at: T + 3, pieces: 1 }]),
+    ]);
+    expect(profit(entries)).toBe(-100);
+    const found = journalOf(history, [
+      kiriman([
+        { kind: 'found', id: 'x2', at: T + 4, pieces: -1 },
+        { kind: 'lost', id: 'x1', at: T + 3, pieces: 1 },
+      ]),
+    ]);
+    expect(profit(found.entries)).toBe(0);
+    expect(heldIn(found.entries, 'transit', Infinity)).toBe(100);
+  });
+
+  test('a Titip jual piece lost on the way is owed its supplier at the payout it left at', () => {
+    const rows = [
+      movement('in', T, {
+        kind: 'received',
+        qty: 2,
+        useKind: 'consignment_receipt',
+        useId: 'c1',
+        consignedBy: 'sup',
+      }),
+      movement('sent', T + 1, {
+        kind: 'sent',
+        qty: -1,
+        useKind: 'transfer',
+        useId: 'k1',
+        consignedBy: 'sup',
+      }),
+    ];
+    const fold = foldCost(rows, [{ id: 't', at: T, supplierId: 'sup', payout: 7_000 }]);
+    const { entries } = stockJournal({
+      items: [{ storeId: 's', itemId: 'i', rows, fold }],
+      lots: [kiriman([{ kind: 'lost', id: 'x1', at: T + 3, pieces: 1 }])],
+      credits: [],
+    });
+    expect(profit(entries)).toBe(-7_000);
+    expect(heldIn(entries, 'suppliers', Infinity)).toBe(-7_000);
+    expect(heldIn(entries, 'transit', Infinity)).toBe(0);
+  });
+
+  test('a harga kirim margin is the sender’s, and earns nothing while both stores read as one', () => {
+    const arrival = {
+      kind: 'arrival',
+      id: 'in',
+      at: T + 3,
+      pieces: 1,
+      movementId: 'in',
+      price: 130,
+      inside: false,
+      voided: false,
+    } as const;
+    const { entries } = journalOf(history, [kiriman([arrival])]);
+    expect(0 - heldIn(entries, 'shipped', Infinity)).toBe(30);
+    expect(heldIn(entries, 'between', Infinity)).toBe(130);
+    const voided = journalOf(history, [
+      kiriman([
+        { ...arrival, voided: true },
+        { ...arrival, voided: true, at: T + 4, pieces: -1 },
+      ]),
+    ]);
+    expect(0 - heldIn(voided.entries, 'shipped', Infinity)).toBe(0);
+    expect(heldIn(voided.entries, 'transit', Infinity)).toBe(100);
+  });
+
+  test('a delivery voided after the average moved counts what the shelf lost past it', () => {
+    const { entries } = journalOf([
+      bought('a', T, 1, 100),
+      bought('b', T + 1, 1, 300),
+      bought('c', T + 2, 2, 600),
+      movement('void', T + 3, {
+        kind: 'reversed',
+        qty: -1,
+        useKind: 'purchase_receipt',
+        useId: 'r-b',
+      }),
+    ]);
+    const shelf = heldIn(entries, 'shelf', Infinity);
+    // Bought for 100 and 1.200; whatever the shelf holds, the rest is in Laba rugi.
+    expect(heldIn(entries, 'suppliers', Infinity)).toBe(-1_300);
+    expect(shelf - profit(entries)).toBe(1_300);
   });
 });

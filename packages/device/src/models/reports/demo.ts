@@ -735,7 +735,107 @@ function salesTables({ stores, scale }: Counted): ReportTable[] {
       key === 'none' ? ('noCategory' as const) : undefined,
     ] as const;
   });
-  return [soldTable('items', items), soldTable('categories', categories)];
+  return [
+    soldTable('items', items),
+    soldTable('categories', categories),
+    ...soldByTables(now.income, now.cost, before.income, before.cost, scale * stores.length),
+  ];
+}
+
+const BUYERS = [
+  ['none', 'none', 610, 640, 'noCustomer'],
+  ['b1', 'Konter Berkah Cell', 180, 120, undefined],
+  ['b2', 'Papua Phone Service', 112, 118, undefined],
+  ['b3', 'Yuliana Rumbewas', 38, 12, undefined],
+  ['b4', 'Konter Jaya Abadi', 24, 41, undefined],
+  ['otherCustomers', 'otherCustomers', 36, 29, 'otherCustomers'],
+] as const;
+const SELLERS = [
+  ['t1', 'Yohanis Wenda', 420, 390],
+  ['t2', 'Maria Kaisiepo', 340, 372],
+  ['t3', 'Ferdinand Rumbiak', 240, 238],
+] as const;
+/** What each hour takes, from opening at 08.00 to closing at 21.00. */
+const HOURS = [22, 41, 63, 88, 74, 58, 66, 92, 118, 131, 104, 72, 31] as const;
+
+/** Penjualan by customer, by cashier and by hour: the same money and cost as its parts. */
+function soldByTables(
+  incomeNow: readonly number[],
+  costNow: readonly number[],
+  incomeBefore: readonly number[],
+  costBefore: readonly number[],
+  size: number,
+): ReportTable[] {
+  const whole = (parts: readonly number[]) => parts.reduce((all, one) => all + one, 0);
+  const salesNow = Math.max(40, Math.round(118 * size));
+  const salesBefore = Math.max(40, Math.round(112 * size));
+  const table = (
+    id: 'customers' | 'cashiers' | 'hours',
+    lines: readonly {
+      readonly key: string;
+      readonly label: string;
+      readonly now: number;
+      readonly before: number;
+      readonly term?: ReportTerm | undefined;
+    }[],
+  ): ReportTable => {
+    const priced = id !== 'hours';
+    const figures = (when: 'now' | 'before') => {
+      const weights = lines.map((line) => line[when]);
+      const income = split(whole(when === 'now' ? incomeNow : incomeBefore), weights);
+      const cost = split(whole(when === 'now' ? costNow : costBefore), weights);
+      const sales = split(when === 'now' ? salesNow : salesBefore, weights, Math.round);
+      return lines.map((_, i) => [
+        sales[i]!,
+        income[i]!,
+        ...(priced ? [cost[i]!, income[i]! - cost[i]!] : []),
+      ]);
+    };
+    const now = figures('now');
+    const before = figures('before');
+    const total = (rows: readonly (readonly number[])[]) =>
+      rows[0]!.map((_, i) => rows.reduce((all, one) => all + one[i]!, 0));
+    return {
+      id,
+      columns: [
+        {
+          id: id === 'customers' ? 'customer' : id === 'cashiers' ? 'person' : 'hour',
+          unit: 'text',
+          compares: false,
+        },
+        { id: 'sales', unit: 'count', compares: true },
+        { id: 'income', unit: 'rupiah', compares: true },
+        ...(priced
+          ? [
+              { id: 'cost' as const, unit: 'rupiah' as const, compares: true },
+              { id: 'profit' as const, unit: 'rupiah' as const, compares: true },
+            ]
+          : []),
+      ],
+      rows: lines.map((line, i) => row(line.key, line.label, now[i]!, before[i]!, line.term)),
+      total: row('', 'Total', total(now), total(before), 'total'),
+      snapshot: false,
+    };
+  };
+  return [
+    table(
+      'customers',
+      BUYERS.map(([key, label, now, before, term]) => ({ key, label, now, before, term })),
+    ),
+    table(
+      'cashiers',
+      SELLERS.map(([key, label, now, before]) => ({ key, label, now, before })),
+    ),
+    table(
+      'hours',
+      HOURS.map((weight, i) => ({
+        key: String(8 + i).padStart(2, '0'),
+        label: '',
+        now: weight,
+        before: weight + (i % 3) * 5,
+      })),
+    ),
+  ];
 }
 
 /** Each store's technicians, with their weight of its servisan. */
@@ -1152,7 +1252,8 @@ export function demoRecords(
     !((open.table === 'stores' || open.table === 'stockLosses') && open.row !== '');
   // Debts name no person; a person's own list does not repeat them.
   const onePerson =
-    ((open.table === 'staff' || open.table === 'technicians') && open.row !== '') ||
+    ((open.table === 'staff' || open.table === 'technicians' || open.table === 'cashiers') &&
+      open.row !== '') ||
     open.table === 'owed' ||
     open.table === 'suppliers' ||
     open.table === 'stockLosses';
@@ -1202,7 +1303,9 @@ export function demoRecords(
   };
   const ticket = (i: number) => `K-${String(1290 - i * 3).padStart(5, '0')}`;
   let rows: ReportRow[];
-  switch (open.column) {
+  const countsSales =
+    open.table === 'customers' || open.table === 'cashiers' || open.table === 'hours';
+  switch (countsSales ? 'sold' : open.column) {
     case 'returned':
     case 'cancelled':
       rows = Array.from({ length: counted(cell) }, (_, i) =>
@@ -1258,7 +1361,8 @@ export function demoRecords(
         { id: 'sold', unit: 'count', compares: false },
         { id: 'income', unit: 'rupiah', compares: false },
       );
-      const sold = valueOf('sold');
+      // These tables count sales, not pieces: two pieces or so each.
+      const sold = countsSales ? valueOf('sales') * 2 : valueOf('sold');
       const many = Math.min(sold, 6);
       const pieces = split(
         sold,
@@ -1266,7 +1370,8 @@ export function demoRecords(
         Math.round,
       );
       const income = split(valueOf('income'), pieces);
-      const name = open.row === '' ? 'Tempered glass 9D Samsung A15' : (opened?.label ?? '');
+      const name =
+        open.row === '' || countsSales ? 'Tempered glass 9D Samsung A15' : (opened?.label ?? '');
       rows = pieces.map((piece, i) =>
         record(
           i,

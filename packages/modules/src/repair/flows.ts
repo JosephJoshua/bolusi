@@ -1,8 +1,9 @@
 // Pure decisions behind the repair screens on every client (phone today, desktop next): which
 // tickets a board view shows, what a user may do next on a ticket, and how an intake draft becomes
 // an `openTicket` input. Platform-free so each client reuses them and each rule is tested directly.
+import { formatPhone } from '@bolusi/i18n';
 import type { MediaRefMime, ThumbnailRef, VideoMime } from '@bolusi/schemas';
-import { storeClock, storeTime, zMediaRef, zVideoRef } from '@bolusi/schemas';
+import { storeClock, storeDayBounds, storeTime, zMediaRef, zVideoRef } from '@bolusi/schemas';
 import { z } from 'zod';
 
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
@@ -59,6 +60,7 @@ import {
 import { belowList } from './listed-quote.js';
 import { standingOf, stepAllowed } from './machine.js';
 import { SCREEN_LOCK_KINDS, decodeScreenLock, encodeScreenLock } from './screen-lock.js';
+import type { BookingRow } from './bookings.queries.js';
 import type {
   ListTicketsInput,
   QuoteLineRow,
@@ -344,6 +346,22 @@ export function waitingFact(
 ): { readonly waiting: boolean; readonly canChange: boolean } | null {
   if (!stepAllowed('waiting', standingOf(ticket)) || (!ticket.waiting && !canChange)) return null;
   return { waiting: ticket.waiting, canChange };
+}
+
+/**
+ * The hour the customer booked, said on a servisan still being worked on, since it decides its
+ * place in the queue; null when they did not book, waits in the store (which goes before it), or
+ * came on another day than booked.
+ */
+export function bookedHour(
+  ticket: Pick<TicketSummaryRow, 'waiting' | 'outcome' | 'location' | 'bookedAt' | 'createdAt'>,
+): number | null {
+  const { bookedAt } = ticket;
+  if (bookedAt === null || !stepAllowed('waiting', standingOf(ticket)) || ticket.waiting)
+    return null;
+  return storeDayBounds(bookedAt).start === storeDayBounds(ticket.createdAt).start
+    ? bookedAt
+    : null;
 }
 
 /** What a servisan row warns about time: work gone late, or a finished phone nobody collected. */
@@ -1019,6 +1037,40 @@ export function claimIntakeDraft(ticket: TicketDetailRow, lineDescription: strin
   };
 }
 
+/**
+ * The intake of a customer who booked: who they are, their phone, what is wrong and the repairs they
+ * asked for, all still open to change. Repairs the store no longer offers (`options`) are left out.
+ */
+export function bookingIntakeDraft(
+  booking: BookingRow,
+  options: Pick<IntakeOptionLists, 'repairTypes'> | null,
+): IntakeDraft {
+  const empty = emptyIntakeDraft();
+  const offered = options === null ? null : new Set(options.repairTypes.map((type) => type.id));
+  return {
+    ...empty,
+    customer: {
+      kind: 'new',
+      name: booking.customerName,
+      phone: booking.customerPhone === null ? '' : phoneText(formatPhone(booking.customerPhone)),
+    },
+    device: { ...empty.device, brand: booking.deviceBrand, model: booking.deviceModel },
+    complaint: booking.problem,
+    repairTypes: booking.repairTypes
+      .map((type) => type.item)
+      .filter((id) => offered === null || offered.has(id)),
+    bookingId: booking.id,
+  };
+}
+
+/** Whether both drafts were started from one servisan's claim, or from one booking. */
+export function sameIntakeSource(a: IntakeDraft, b: IntakeDraft): boolean {
+  return (
+    (a.claimOf !== null && a.claimOf.ticketId === b.claimOf?.ticketId) ||
+    (a.bookingId !== null && a.bookingId === b.bookingId)
+  );
+}
+
 // ── correcting what intake wrote down ───────────────────────────────────────────────────────
 
 /** The correction form, filled with the servisan as saved: intake's own fields, edited in place. */
@@ -1675,6 +1727,8 @@ const zIntakeDraft = z.strictObject({
   waiting: z.boolean().default(false),
   /** The technician the counter gives the work to; null leaves it to be taken. */
   technicianId: z.string().nullable().default(null),
+  /** The booking this customer came for; null for one who came without. */
+  bookingId: z.string().nullable().default(null),
 });
 
 export type IntakeDraft = z.infer<typeof zIntakeDraft>;
@@ -1769,6 +1823,7 @@ export function emptyIntakeDraft(): IntakeDraft {
     startedBy: null,
     waiting: false,
     technicianId: null,
+    bookingId: null,
   };
 }
 
@@ -2181,5 +2236,6 @@ export function toOpenTicketInput(
     downPaymentReference: method.reference,
     waiting: draft.waiting,
     technicianId: draft.technicianId,
+    bookingId: draft.bookingId,
   };
 }

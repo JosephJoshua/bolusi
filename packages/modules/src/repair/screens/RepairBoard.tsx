@@ -4,7 +4,14 @@
  * text the board shows one view of the queue. Technicians open on their own queue, everyone else on
  * all active repairs. A denied read is the Unauthorized state, never an empty board (FR-1036).
  */
-import { formatDayTime, formatMoney, keepNumbersWhole, t, translateErrorCode } from '@bolusi/i18n';
+import {
+  formatDayTime,
+  formatTime,
+  formatMoney,
+  keepNumbersWhole,
+  t,
+  translateErrorCode,
+} from '@bolusi/i18n';
 import {
   Amount,
   AppShell,
@@ -67,6 +74,7 @@ import {
   lateBefore,
   OVERDUE_KEY,
   overdue,
+  bookedHour,
   customerWaits,
   uncollectedBefore,
   boardReminderStep,
@@ -80,6 +88,7 @@ import { reminderStepLine, statusLabel } from '../labels.js';
 import { flaggedMissing, lastCheckText, showsPhoneCheck } from '../phone-check.js';
 import type { PhoneCheckRow } from '../queries.js';
 import { StatusChip, repairStyles } from './parts.js';
+import { BookingsTodayStrip } from './Bookings.js';
 import { TechnicianWorkSheet } from './TechnicianWorkSheet.js';
 import {
   TickMark,
@@ -123,8 +132,10 @@ export interface RepairBoardProps {
    */
   readonly view?: BoardView | null | undefined;
   readonly onViewChange?: ((view: BoardView) => void) | undefined;
-  /** The switch to the Servisan place's other section (Harga), above the search. */
+  /** The switch to the Servisan place's other sections (Janji, Harga), above the search. */
   readonly sections?: ReactNode;
+  /** Opens "Janji", from the line that says who booked for today. */
+  readonly onOpenBookings?: (() => void) | undefined;
   /**
    * Ticking servisan (a long press) to give them to one technician together. Held by the screen
    * above, so the ticks outlive the step that gives them. Left out, the board ticks nothing.
@@ -179,6 +190,7 @@ export function RepairBoard({
   view: heldView,
   onViewChange,
   sections,
+  onOpenBookings,
   bulk,
   onEmptyChange,
   testID = 'repair.board',
@@ -622,6 +634,9 @@ export function RepairBoard({
           testID={`${testID}.check`}
         />
       ) : null}
+      {onOpenBookings === undefined || !can.intake || searching ? null : (
+        <BookingsTodayStrip now={now} onOpen={onOpenBookings} testID={`${testID}.today`} />
+      )}
       <List
         // A new view or search starts at the top, not at the depth the last list was scrolled to.
         key={searching ? `q:${searchText}` : view}
@@ -752,6 +767,9 @@ const TicketRow = memo(function TicketRow({
   const syncKind = resolveSyncChip(syncStatuses);
   // A cancelled servisan costs the customer its fee, never the repair price (none before fees).
   const amount = amountOwed(row);
+  const bookedFor = bookedHour(row);
+  const booked =
+    bookedFor === null ? null : tn('repair.booking.queue', { time: formatTime(bookedFor) });
   const feeChanged =
     showCancel &&
     row.cancelFee !== null &&
@@ -768,6 +786,7 @@ const TicketRow = memo(function TicketRow({
     feeChanged ? tn('repair.board.feeChanged') : '',
     row.cancelledAt !== null && showCancel ? formatDayTime(row.cancelledAt) : '',
     customerWaits(row) ? tn('repair.board.waiting') : '',
+    booked ?? '',
     row.pendingProposals > 0 ? tn('repair.board.priceChangeWaiting') : '',
     approvalWaiting ? tn('repair.board.approvalWaiting') : '',
     missing ? tn('repair.board.missing') : '',
@@ -871,6 +890,9 @@ const TicketRow = memo(function TicketRow({
               testID={`${testID}.waiting`}
             />
           ) : null}
+          {booked === null ? null : (
+            <Chip label={booked} icon="calendar" testID={`${testID}.booked`} />
+          )}
           {feeChanged ? (
             <Chip
               label={tn('repair.board.feeChanged')}

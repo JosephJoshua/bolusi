@@ -684,6 +684,162 @@ test('Penjualan takes a sale’s discount off its parts by their value, as Laba 
   expect(items!.total!.values[income]).toBe(130_000);
 });
 
+test('Penjualan counts sales by customer, cashier and hour, each tying to its records', async () => {
+  const { p, storeA, manager, report } = await setup();
+  const glass = await stockedPart(p.tenantId, storeA, p.ownerUserId, 'Tempered glass A15');
+  const buyer = uuidv7(OCT15);
+  await h.idb.db
+    .insertInto('repairCustomers')
+    .values({
+      id: buyer,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      name: 'Konter Berkah',
+      createdAt: String(OCT15),
+      createdBy: p.ownerUserId,
+      updatedAt: String(OCT15),
+      updatedBy: p.ownerUserId,
+    })
+    .execute();
+  let n = 0;
+  // Two lines of 25.000 a piece, 5.000 off the whole sale.
+  const sale = async (at: number, by: string, customerId: string | null) => {
+    n += 1;
+    const saleId = uuidv7(at + n);
+    await h.idb.db
+      .insertInto('salesSales')
+      .values({
+        id: saleId,
+        tenantId: p.tenantId,
+        storeId: storeA,
+        saleNumber: `J-000${String(n)}`,
+        customerId,
+        categoryId: uuidv7(NOV15 + 1),
+        total: '45000',
+        discount: '5000',
+        pieces: 2,
+        soldBy: by,
+        soldAt: String(at),
+      })
+      .execute();
+    await h.idb.db
+      .insertInto('salesSaleLines')
+      .values({
+        saleId,
+        tenantId: p.tenantId,
+        storeId: storeA,
+        position: 0,
+        itemId: glass,
+        name: 'Tempered glass A15',
+        qty: 2,
+        unitPrice: '25000',
+      })
+      .execute();
+    await moved(p.tenantId, storeA, by, glass, 'sold', 2, at, 'sale', saleId);
+    return saleId;
+  };
+  const morning = Date.parse('2026-11-10T08:59:59+09:00');
+  const noon = Date.parse('2026-11-10T11:00:00+09:00');
+  const bought = await sale(morning, p.ownerUserId, buyer);
+  await sale(noon, manager, buyer);
+  await sale(noon, manager, null);
+  // A warranty swap costs a piece to the customer and the cashier of the sale it is claimed on.
+  const claimId = uuidv7(noon + 50);
+  await h.idb.db
+    .insertInto('salesWarrantyClaims')
+    .values({
+      id: claimId,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      saleId: bought,
+      itemId: glass,
+      qty: 1,
+      reason: 'Retak',
+      claimedAt: String(noon),
+      claimedBy: manager,
+    })
+    .execute();
+  await moved(p.tenantId, storeA, manager, glass, 'sold', 1, noon, 'warranty', claimId);
+  // One of the morning's two pieces came back at 11: off the buyer and the morning's cashier, in
+  // the hour it came back.
+  const returnId = uuidv7(noon + 60);
+  await h.idb.db
+    .insertInto('salesReturns')
+    .values({
+      id: returnId,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      saleId: bought,
+      amount: '22500',
+      reason: 'Salah tipe',
+      returnedAt: String(noon + 60),
+      returnedBy: manager,
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('salesReturnLines')
+    .values({
+      returnId,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      saleId: bought,
+      itemId: glass,
+      qty: 1,
+      damaged: 0,
+    })
+    .execute();
+
+  const asked = { report: 'sales', from: '2026-11-01', to: '2026-11-30', storeId: storeA };
+  const sales = await report(p.ownerUserId, asked);
+  expect(sales.status).toBe(200);
+  const table = (id: string) => sales.body.tables.find((one) => one.id === id)!;
+  const rowsOf = (id: string) => table(id).rows.map((row) => [row.term ?? row.key, row.values]);
+  expect(table('customers').columns.map((column) => column.id)).toStrictEqual([
+    'customer',
+    'sales',
+    'income',
+    'cost',
+    'profit',
+  ]);
+  expect(rowsOf('customers')).toStrictEqual([
+    [buyer, [2, 67_500, 500_000, -432_500]],
+    ['noCustomer', [1, 45_000, 200_000, -155_000]],
+  ]);
+  expect(table('customers').rows[0]!.label).toBe('Konter Berkah');
+  expect(rowsOf('cashiers')).toStrictEqual([
+    [manager, [2, 90_000, 400_000, -310_000]],
+    [p.ownerUserId, [1, 22_500, 300_000, -277_500]],
+  ]);
+  // Every hour between the first and the last shows, the quiet ones at nothing.
+  expect(table('hours').rows.map((row) => [row.key, row.values])).toStrictEqual([
+    ['08', [1, 45_000]],
+    ['09', [0, 0]],
+    ['10', [0, 0]],
+    ['11', [2, 67_500]],
+  ]);
+  const taken = (id: string) =>
+    table(id).total!.values[table(id).columns.findIndex((column) => column.id === 'income') - 1];
+  for (const id of ['customers', 'cashiers', 'hours']) expect(taken(id)).toBe(taken('items'));
+
+  // Each row opens the sale lines it counts, at what was charged: they add up to it.
+  for (const id of ['customers', 'cashiers', 'hours'] as const) {
+    for (const row of table(id).rows) {
+      if (row.values[1] === 0) continue;
+      const open = { table: id, column: 'income', row: row.key };
+      const records = (await report(p.ownerUserId, { ...asked, open })).body.tables[0]!;
+      expect(records.rows.reduce((sum, one) => sum + one.values[2]!, 0)).toBe(row.values[1]);
+    }
+  }
+  const bad = { table: 'hours', column: 'income', row: '24' };
+  expect((await report(p.ownerUserId, { ...asked, open: bad })).status).toBe(422);
+
+  // A Manajer reads what was taken, never what it cost.
+  const theirs = await report(manager, asked);
+  expect(
+    theirs.body.tables.find((one) => one.id === 'cashiers')!.columns.map((column) => column.id),
+  ).toStrictEqual(['person', 'sales', 'income']);
+});
+
 test('Penjualan takes a paket’s saving and the cash rounding off its parts too', async () => {
   const { p, storeA, report } = await setup();
   const glass = await stockedPart(p.tenantId, storeA, p.ownerUserId, 'Tempered glass A15');
@@ -1119,6 +1275,8 @@ test('a figure opens the records it counts, newest first, as the person may read
         repairTypes: 'lcd',
         methods: 'cash',
         categories: 'none',
+        customers: 'none',
+        hours: '10',
         technicians: 'none',
         owed: 'age.upTo30',
         profit: 'parts',
@@ -1228,7 +1386,7 @@ async function kiriman(
   sent: number,
   sentAt: number,
   arrival: { readonly came: number; readonly at: number; readonly price: number } | null,
-): Promise<void> {
+): Promise<string> {
   const transferId = uuidv7(sentAt + Math.floor(Math.random() * 1000));
   await h.idb.db
     .insertInto('inventoryTransfers')
@@ -1257,7 +1415,7 @@ async function kiriman(
       useId: transferId,
     })
     .execute();
-  if (arrival === null) return;
+  if (arrival === null) return transferId;
   const arrivalId = uuidv7(arrival.at + Math.floor(Math.random() * 1000));
   const receivedId = uuidv7(arrival.at + 1 + Math.floor(Math.random() * 1000));
   await h.idb.db
@@ -1304,6 +1462,7 @@ async function kiriman(
       at: String(arrival.at),
     })
     .execute();
+  return transferId;
 }
 
 test('Neraca of the whole business holds a Gudang’s parts at its cost, on the road too, as Laba rugi counts them', async () => {
@@ -1431,6 +1590,88 @@ test('Neraca of the whole business holds a Gudang’s parts at its cost, on the 
   expect(theStore[2]!.total).toMatchObject({ values: [-10_000], before: [100_000] });
   expect(await profitOf(storeA)).toBe(-110_000);
   expect((await trialOf(storeA))['acct.opening']).toBeUndefined();
+});
+
+test('a Kiriman cancelled after the buy price moved keeps Neraca and Laba rugi together', async () => {
+  h.clock.set(Date.UTC(2026, 11, 5));
+  const { p, storeA, storeB, report } = await setup();
+  const by = p.ownerUserId;
+  // Ten held at 100.000; two leave for the other store, and then eight more come in at 200.000.
+  const itemId = await stockedPart(p.tenantId, storeA, by, 'LCD Oppo A3s');
+  const transferId = await kiriman(p.tenantId, by, itemId, storeA, storeB, 2, NOV15, null);
+  const receiptId = uuidv7(NOV15 + DAY);
+  await h.idb.db
+    .insertInto('purchasingReceipts')
+    .values({
+      id: receiptId,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      orderId: uuidv7(NOV15),
+      at: String(NOV15 + DAY),
+      userId: by,
+    })
+    .execute();
+  const receivedId = uuidv7(NOV15 + DAY + 1);
+  const received = { tenantId: p.tenantId, storeId: storeA, itemId, kind: 'received', userId: by };
+  await h.idb.db
+    .insertInto('inventoryMovements')
+    .values([
+      {
+        ...received,
+        id: receivedId,
+        qty: 8,
+        at: String(NOV15 + DAY),
+        useKind: 'purchase_receipt',
+        useId: receiptId,
+      },
+      // Taken back whole: the two are on the shelf at the average by then, 150.000.
+      {
+        ...received,
+        id: uuidv7(NOV15 + 2 * DAY + 1),
+        qty: 2,
+        at: String(NOV15 + 2 * DAY),
+        useKind: 'transfer_cancel',
+        useId: transferId,
+      },
+    ])
+    .execute();
+  await h.idb.db
+    .insertInto('inventoryCosts')
+    .values({
+      movementId: receivedId,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      itemId,
+      unitCost: '200000',
+      userId: by,
+      at: String(NOV15 + DAY),
+    })
+    .execute();
+  await h.idb.db
+    .updateTable('inventoryTransfers')
+    .set({ cancelledAt: String(NOV15 + 2 * DAY), cancelledBy: by })
+    .where('id', '=', transferId)
+    .execute();
+  const november = { from: '2026-11-01', to: '2026-11-30', storeId: storeA } as const;
+  const [assets, debts, equity] = (await report(by, { report: 'balance', ...november })).body
+    .tables;
+  expect(assets!.rows.map((row) => [row.term, row.values[0]])).toStrictEqual([
+    ['asset.money', 0],
+    ['asset.stock', 2_700_000],
+  ]);
+  expect(debts!.total!.values).toStrictEqual([1_600_000]);
+  expect(equity!.total).toMatchObject({ values: [1_100_000], before: [1_000_000] });
+  // They left worth 200.000 and are back worth 300.000: Laba rugi counts what Neraca gained.
+  const [profit] = (await report(by, { report: 'profit', ...november })).body.tables;
+  expect(profit!.rows.map((row) => [row.key, row.values[0]])).toStrictEqual([['stock', 100_000]]);
+  const opened = await report(by, {
+    report: 'profit',
+    ...november,
+    open: { table: 'profit', column: 'amount', row: 'stock' },
+  });
+  expect(opened.body.tables[0]!.rows.map((row) => [row.term, row.values.at(-1)])).toStrictEqual([
+    ['record.repriced', 100_000],
+  ]);
 });
 
 test('Neraca holds money, what customers owe, kasbon and stock against bills, DP and deposits', async () => {
@@ -1633,8 +1874,8 @@ test('Neraca holds parts sent back to a supplier at their cost until the return 
       place: 'rusak',
       at: String(NOV15 + DAY),
       userId: p.ownerUserId,
-      useKind: 'supplier_return',
-      useId: returnId,
+      useKind: 'return_refused',
+      useId: settlementId,
     })
     .execute();
   const november = { from: '2026-11-01', to: '2026-11-30', storeId: storeA } as const;

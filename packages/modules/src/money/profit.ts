@@ -30,7 +30,7 @@ type SystemAccount = (typeof SYSTEM_ACCOUNT)[keyof typeof SYSTEM_ACCOUNT];
 
 /**
  * The line each ledger account's credit less debit goes to, or null for what the store holds or
- * owes. Stock is valued from its movements at average cost (inventory stock-profit.ts), so the
+ * owes. Stock is valued from its movements at average cost (inventory stock-journal.ts), so the
  * ledger's reserved stock accounts are not read here.
  */
 const LINE_OF_ACCOUNT = {
