@@ -1,17 +1,11 @@
-// Harga kirim on the PC, as on the phone (screens/transfers/ShippingPrices): a Gudang's Kiriman with
-// each part's price per piece and where it comes from, a dialog to set one line's price, and the
-// markup per category in one dialog.
+// Harga kirim on the PC: a dialog to set one part's price on a Gudang's Kiriman, and the markup per
+// category in one dialog.
 import { formatMoney } from '@bolusi/i18n';
-import { Button, TextField } from '@bolusi/ui-web';
+import { TextField } from '@bolusi/ui-web';
 
 import { QueryPanel, TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
 import { ti } from '../i18n.js';
-import {
-  shippingPriceLines,
-  useLinePriceForm,
-  useMarkupsForm,
-  type LinePrices,
-} from '../transfers/shipping-price-forms.js';
+import { useLinePriceForm, useMarkupsForm } from '../transfers/shipping-price-forms.js';
 import type { ShippingPriceRow } from '../transfers/shipping-price-queries.js';
 
 function discardCopy(): DiscardCopy {
@@ -21,83 +15,6 @@ function discardCopy(): DiscardCopy {
     confirm: ti('inventory.discard.confirm'),
     keep: ti('inventory.discard.keep'),
   };
-}
-
-/**
- * A sparepart's harga kirim under its line: the price per piece with "Ubah" at the end, and where
- * the price comes from in a quieter line, so no money value is split across a narrow column.
- */
-export function LinePrice({
-  row,
-  editable,
-  onEdit,
-  testId,
-}: {
-  readonly row: ShippingPriceRow;
-  readonly editable: boolean;
-  readonly onEdit: () => void;
-  readonly testId: string;
-}): React.JSX.Element {
-  const lines = shippingPriceLines(row);
-  return (
-    <div className="flex items-start justify-between gap-3" data-testid={testId}>
-      <div className="flex min-w-0 flex-col gap-0.5">
-        <span
-          className={
-            row.price === null
-              ? 'text-body text-text-muted'
-              : 'tabular text-body font-semibold text-text'
-          }
-          data-testid={`${testId}.value`}
-        >
-          {lines.value}
-        </span>
-        <span className="tabular text-small text-text-muted">{lines.source}</span>
-      </div>
-      {editable ? (
-        <Button
-          label={ti('inventory.shippingPrice.edit')}
-          variant="text"
-          size="sm"
-          className="-my-1 shrink-0"
-          onClick={onEdit}
-          data-testid={`${testId}.edit`}
-        />
-      ) : null}
-    </div>
-  );
-}
-
-/** What the receiving store pays for the whole Kiriman, under its lines; or the prices' read state. */
-export function ShippingTotal({
-  prices,
-  onRetry,
-  testId,
-}: {
-  readonly prices: LinePrices;
-  readonly onRetry: () => void;
-  readonly testId: string;
-}): React.JSX.Element | null {
-  if (!prices.shows) return null;
-  if (prices.query.status !== 'ready') {
-    return (
-      <QueryPanel query={prices.query} onRetry={onRetry}>
-        {() => null}
-      </QueryPanel>
-    );
-  }
-  if (prices.total === null) return null;
-  return (
-    <div
-      className="flex items-baseline justify-between gap-3 border-t border-border pt-2"
-      data-testid={`${testId}.shippingTotal`}
-    >
-      <span className="text-body font-semibold text-text">
-        {ti('inventory.shippingPrice.total')}
-      </span>
-      <span className="tabular text-body font-semibold text-text">{formatMoney(prices.total)}</span>
-    </div>
-  );
 }
 
 export function LinePriceDialog({

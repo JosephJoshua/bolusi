@@ -161,7 +161,7 @@ describe('Kiriman on the PC', () => {
 
     await waitFor(() => expect(screen.queryByTestId('inventory.desk.send')).toBeNull());
     await waitFor(() =>
-      expect(byTestId('inventory.desk.transfer.store').textContent).toBe('Ke Toko Jayapura'),
+      expect(byTestId('inventory.desk.transfer.title').textContent).toBe('Ke Toko Jayapura'),
     );
     expect(byTestId('inventory.desk.transfer.stage').textContent).toBe('Dalam perjalanan');
     expect(screen.getByText('Barang dikirim.')).toBeTruthy();

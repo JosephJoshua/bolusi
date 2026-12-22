@@ -16,6 +16,8 @@ import {
   color,
   Columns,
   EmptyState,
+  Fact,
+  FactGrid,
   InlineAction,
   numeric,
   RowDivider,
@@ -78,7 +80,8 @@ export function RecordScreen<Move>({
   const move = useRecordMove(page, onMove);
   const busy = runner?.busy === true;
   const primary = page?.primary ?? null;
-  const more = page?.more ?? null;
+  // "Lainnya" is never alone across the bar: with no next step its corrections end the page.
+  const more = primary === null ? null : (page?.more ?? null);
   const warning = page?.warning ?? null;
   const settles = warning?.action ?? null;
   return (
@@ -120,18 +123,16 @@ export function RecordScreen<Move>({
         ) : undefined
       }
       bottomAction={
-        primary === null && more === null ? undefined : (
+        primary === null ? undefined : (
           <BottomActions
             primary={
-              primary === null ? undefined : (
-                <Button
-                  label={primary.label}
-                  onPress={() => move(primary.move)}
-                  busy={busy}
-                  disabled={busy}
-                  testID={`${testID}.${primary.id}`}
-                />
-              )
+              <Button
+                label={primary.label}
+                onPress={() => move(primary.move)}
+                busy={busy}
+                disabled={busy}
+                testID={`${testID}.${primary.id}`}
+              />
             }
             more={
               more === null ? undefined : (
@@ -196,6 +197,7 @@ function RecordView<Move>({
 }: Drawing<Move> & { readonly page: RecordPage<Move> }): React.JSX.Element {
   const { onMove, busy, testID } = drawing;
   const send = page.send;
+  const last = [...(page.primary === null ? (page.more?.moves ?? []) : []), ...page.last];
   // A lesser move sits beside the first list, which is what it changes.
   const first = page.blocks.find((block) => block.kind === 'rows');
   const draw = (block: RecordBlock<Move>): React.JSX.Element => (
@@ -262,9 +264,9 @@ function RecordView<Move>({
 
       {page.recorded === null ? null : <Text style={styles.recorded}>{page.recorded}</Text>}
 
-      {page.last.length === 0 ? null : (
+      {last.length === 0 ? null : (
         <View style={styles.last}>
-          {page.last.map((action) => (
+          {last.map((action) => (
             <ActionLink key={action.id} action={action} {...drawing} />
           ))}
         </View>
@@ -332,6 +334,22 @@ function Block<Move>({
         </QueryView>
       ) : block.kind === 'history' ? (
         <Timeline entries={block.events} testID={`${testID}.timeline`} />
+      ) : block.kind === 'details' ? (
+        block.details.length === 0 ? (
+          <Text style={styles.detail}>{block.empty}</Text>
+        ) : (
+          <FactGrid>
+            {block.details.map((detail) => (
+              <Fact
+                key={detail.key}
+                label={detail.label}
+                value={detail.value}
+                wide={detail.wide}
+                testID={`${testID}.${block.id}.${detail.key}`}
+              />
+            ))}
+          </FactGrid>
+        )
       ) : (
         <>
           {block.rows.length === 0 && block.empty !== undefined ? (

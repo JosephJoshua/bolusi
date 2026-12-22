@@ -494,7 +494,7 @@
       "over": "Perlu diperiksa"
     },
     "detail": {
-      "sent": "Dikirim {date} oleh {name}",
+      "sending": "Dikirim",
       "sentAt": "Dikirim {date}",
       "lines": "Barang",
       "arrivedOf": "{arrived} dari {sent} sampai",
@@ -510,7 +510,8 @@
       "entry": "{label}: {count} pcs",
       "arrivalVoided": "Penerimaan dibatalkan",
       "voidedBadge": "Dibatalkan",
-      "voidReason": "Alasan: {reason}"
+      "voidReason": "Alasan: {reason}",
+      "note": "Catatan: {note}"
     },
     "outcome": {
       "back": "Kembali ke stok",
@@ -1028,7 +1029,7 @@
     "none": "Tanpa harga kirim",
     "fromAverage": "Modal {average}, tanpa markup",
     "fromMarkup": "Modal {average} + markup {percent}%",
-    "set": "Harga diubah · harga markup {price}",
+    "set": "Harga diubah dari {price} / pcs",
     "setNoAverage": "Harga diubah",
     "noAverage": "Modal gudang belum ada",
     "edit": "Ubah",

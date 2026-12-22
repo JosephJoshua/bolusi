@@ -16,7 +16,7 @@ import { foldCost, OWN_ITEM, type CostMovement } from '../src/inventory/cost.js'
 import { registerInventoryCatalog } from '../src/inventory/i18n.js';
 import type { TransferDetailRow } from '../src/inventory/index.js';
 import type { FlaggedTransferRecord } from '../src/inventory/transfers/flags.js';
-import { transferHistory, transferMoreMoves } from '../src/inventory/transfers/view.js';
+import { transferHistory, voidableArrival } from '../src/inventory/transfers/view.js';
 import { registerPurchasingCatalog } from '../src/purchasing/i18n.js';
 import {
   orderHistory,
@@ -436,10 +436,8 @@ describe('voiding a Kiriman arrival', () => {
   test('its parts leave the receiving store and the transfer waits for them on both sides', async () => {
     const { a, b, sync, lcd, transferId, arrivalId } = await sentTransfer(7811);
     expect((await transfer(b, transferId)).stage).toBe('done');
-    expect(transferMoreMoves(await transfer(b, transferId), owner).map((m) => m.key)).toEqual([
-      'voidArrival',
-    ]);
-    expect(transferMoreMoves(await transfer(a, transferId), owner)).toEqual([]);
+    expect(voidableArrival(await transfer(b, transferId), owner)?.id).toBe(arrivalId);
+    expect(voidableArrival(await transfer(a, transferId), owner)).toBeNull();
     await b.runInventory(
       'voidTransferArrival',
       { transferId, arrivalId, reason: 'Salah toko' },
@@ -473,7 +471,7 @@ describe('voiding a Kiriman arrival', () => {
       title: 'Diterima: 5 pcs',
       badge: 'Dibatalkan',
     });
-    expect(transferMoreMoves(voidedRow, owner)).toEqual([]);
+    expect(voidableArrival(voidedRow, owner)).toBeNull();
     // It can be counted in again, as it really arrives.
     await b.runInventory(
       'receiveTransfer',
