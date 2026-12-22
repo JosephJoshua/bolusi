@@ -653,9 +653,10 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     const opening = seed.category === null ? undefined : OPENING_COST[seed.category];
     if (opening !== undefined) costs.set(received, opening);
   });
-  // iPhone 11 screens went fast this month, before the day's count: that part now runs low.
+  // iPhone 11 screens went fast this month, before the day's count: that part now runs low, even with
+  // what is ordered and asked for.
   for (let i = 0; i < 13; i += 1) {
-    record(items[3]!.id, 'taken', -1, { at: now - (2 + i * 2) * 86_400_000 });
+    record(items[3]!.id, 'taken', -2, { at: now - (2 + i * 2) * 86_400_000 });
   }
   // The owner's own "Pesan saat sisa", by part, arrival days and sources; the rest use Bolusi's
   // (reorder.ts) over the demo's supplier orders (purchasing's demo) and Kiriman on their way.
