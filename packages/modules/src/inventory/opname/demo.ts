@@ -56,7 +56,9 @@ export interface DemoOpnamesOptions {
   readonly now: number;
   /** Up to what the acting person may; null for no limit, 0 for not at all. */
   readonly limitOf: (permission: string) => number | null;
-  readonly categoryExists: (categoryId: string) => boolean;
+  readonly category: (
+    categoryId: string | null,
+  ) => { readonly name: string; readonly service: boolean } | null;
   readonly storeId: string;
   readonly actor: () => Who;
   readonly require: (permission: string) => Who;
@@ -113,7 +115,12 @@ export function demoOpnames(options: DemoOpnamesOptions) {
   const isOpen = (opname: DemoOpname): boolean =>
     opname.head.stage === 'counting' || opname.head.stage === 'submitted';
   const scope = (opname: DemoOpname): DemoItem[] =>
-    options.items().filter((item) => inScope(opname.head.categoryIds, item));
+    options.items().filter(
+      (item) =>
+        // Jasa keeps no stock to count.
+        options.category(item.categoryId)?.service !== true &&
+        inScope(opname.head.categoryIds, item),
+    );
   const movementsOf = (itemId: string): Movement[] =>
     options.movements().filter((m) => m.itemId === itemId);
   /** The moves of each counted part, as the sheet's changed lines read them. */
@@ -253,13 +260,18 @@ export function demoOpnames(options: DemoOpnamesOptions) {
         .map((item) => toSheetLine(item, counts, opname.recounts, pending, nameOf))
         .sort(
           (a, b) =>
-            (a.categoryId ?? '').localeCompare(b.categoryId ?? '') || a.name.localeCompare(b.name),
+            // By category, the parts filed under none last.
+            Number(a.categoryId === null) - Number(b.categoryId === null) ||
+            (options.category(a.categoryId)?.name ?? '').localeCompare(
+              options.category(b.categoryId)?.name ?? '',
+            ) ||
+            a.name.localeCompare(b.name),
         );
       return page([{ opname: toRow(opname), lines: sheetLines }]);
     },
     opnameSheets: (input) => {
       return page(
-        (seek(input['opnameId'])?.sheets ?? []).map((sheet) => ({
+        [...(seek(input['opnameId'])?.sheets ?? [])].reverse().map((sheet) => ({
           sheetId: sheet.id,
           opnameId: String(input['opnameId']),
           printedAt: sheet.printedAt,
@@ -314,7 +326,7 @@ export function demoOpnames(options: DemoOpnamesOptions) {
       remember(who);
       if (opnames.some(isOpen)) throw INVENTORY_REFUSALS.refuse('opnameAlreadyOpen');
       const categoryIds = (input['categoryIds'] as string[] | null) ?? null;
-      if (categoryIds?.every(options.categoryExists) === false) {
+      if (categoryIds?.every((id) => options.category(id) !== null) === false) {
         throw INVENTORY_REFUSALS.refuse('categoryNotFound', { code: 'ENTITY_NOT_FOUND' });
       }
       numbers += 1;

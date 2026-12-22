@@ -694,6 +694,15 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     over(editItem, { name: 'LCD baru', values: { m: ['Robot'] } }),
     showing((w) => w.screen),
   ),
+  'an option taken out of its product': then(
+    over(editItem, (w) => ({
+      itemId: w.black,
+      name: 'Hitam lepas',
+      values: { w: ['Hitam'] },
+      productId: null,
+    })),
+    showing((w) => w.black),
+  ),
   'an item edited with nothing changed': over(editItem),
   'an item moved to Jasa': over(editItem, (w) => ({ categoryId: w.services })),
   'an option edited to one already there': async (w) => {
@@ -1129,7 +1138,26 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   'an opname started': onOpname(opnamed),
   'a second opname started': then(over(start), over(start)),
   'an opname started of a category that is not there': over(start, { categoryIds: [NOBODY] }),
+  'an opname of the whole store started': async (w) => {
+    const { opnameId } = await start(w, { categoryIds: null });
+    const [sheet] = (await w.inventory('owner').query('opnameSheet', { opnameId })).rows;
+    const ours = new Map([
+      [w.service, 'service'],
+      [w.screen, 'screen'],
+      [w.black, 'black'],
+      [w.named, 'named'],
+      [w.archived, 'archived'],
+    ]);
+    return told(
+      (sheet.lines as { itemId: string }[]).flatMap((line) => ours.get(line.itemId) ?? []),
+    );
+  },
   'a count sheet printed': onOpname(printSheet()),
+  'two count sheets printed, the last one first': onOpname(printSheet(), async (w, opnameId) => {
+    const { sheetId } = await printSheet()(w, opnameId);
+    const { rows } = await w.inventory('owner').query('opnameSheets', { opnameId });
+    return told((rows as { sheetId: string }[]).map((row) => row.sheetId === sheetId));
+  }),
   'a count sheet printed by a technician': onOpname(printSheet({}, 'technician')),
   'a count sheet printed once counting ended': onOpname(counted(), submit(), printSheet()),
   'a count sheet printed of a cancelled opname': onOpname(reject(), printSheet()),

@@ -1446,6 +1446,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
           if (unit.counted > 0 && category?.service !== true) {
             const counted = countIn(id, unit.counted);
             if (unit.unitCost !== null) {
+              require(I.readCost);
               const refusal = ownershipRefusal(find(id).consignedBy ?? null, { step: 'buy' });
               if (refusal !== null) {
                 throw INVENTORY_REFUSALS.refuse(refusal, { code: 'VALIDATION_FAILED' });
@@ -1540,7 +1541,8 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       if (service(item.categoryId) !== service(change.categoryId)) {
         throw INVENTORY_REFUSALS.refuse('serviceKindFixed', { code: 'VALIDATION_FAILED' });
       }
-      save(item, { ...change, archived: input['archived'] === true });
+      const productId = input['productId'] === undefined ? item.productId : productOf(input);
+      save(item, { ...change, productId, archived: input['archived'] === true });
       return { itemId: item.id };
     },
     setMinimum: (input) => {
@@ -1793,7 +1795,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
   const opnames = demoOpnames({
     now,
     limitOf: options.limitOf,
-    categoryExists: (id) => categoryOf(id) !== null,
+    category: categoryOf,
     storeId: DEMO_STORE_ID,
     actor,
     require,
