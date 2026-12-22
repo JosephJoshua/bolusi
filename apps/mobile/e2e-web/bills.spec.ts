@@ -181,7 +181,7 @@ test('paying what is left on an overdue bill, then cancelling that payment', asy
   await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
     'Pembayaran dicatat.',
   );
-  await expect(page.getByTestId('purchasing.bill.chip')).toContainText('Lunas');
+  await expect(page.getByTestId('purchasing.bill.stage')).toContainText('Lunas');
   await expect(page.getByTestId('purchasing.bill.pay')).toHaveCount(0);
   await shoot(page, '13-paid');
 

@@ -1,14 +1,10 @@
-// Supplier bills on the counter PC, for whoever reads them: the bill open beside the Tagihan list,
-// an order's bills in its pane, and the dialogs that record, correct or void one. The form's state
+// Supplier bills on the counter PC, for whoever reads them: the bill open beside the Tagihan list
+// and the dialogs that record, correct or void one. The form's state
 // and checks are the phone's (`bills/bill-form`).
-import { formatDay, formatMoney, t } from '@bolusi/i18n';
+import { formatDay, formatMoney } from '@bolusi/i18n';
 import {
-  Banner,
-  Button,
   Chip,
   IconButton,
-  Section,
-  StatePanel,
   TextArea,
   TextField,
   OverflowText,
@@ -16,7 +12,7 @@ import {
   type ColumnDef,
   RecordNumber,
 } from '@bolusi/ui-web';
-import { Ban, Check, SearchX, TriangleAlert, X } from 'lucide-react';
+import { Ban, Check, TriangleAlert, X } from 'lucide-react';
 import { useState } from 'react';
 
 import { useDoneNote } from '../../screen-kit/index.js';
@@ -56,14 +52,13 @@ import {
   type BilledDay,
 } from '../bills/bill-form.js';
 import type { BillDetailRow, BillRow } from '../bills/queries.js';
-import type { OrderDetailRow } from '../queries.js';
 import { usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
 import { PartSearch } from '../../inventory/desktop/PartSearch.js';
 import { discardCopy } from './dialogs.js';
 import { dayStart } from '../../money/kas.js';
 import { billStanding } from '../payments/pay-form.js';
 
-import { RecordView } from '../../screen-kit/desktop/record-view.js';
+import { RecordPane } from '../../screen-kit/desktop/record-view.js';
 import { billPage, type BillMove } from '../bills/bill-page.js';
 import { PayDialog, VoidPaymentDialog } from './payments.js';
 
@@ -193,45 +188,21 @@ export function BillPane({
   };
 
   return (
-    <section
-      aria-label={bill?.billNumber ?? tp('purchasing.bill.tab')}
-      data-testid={testId}
-      tabIndex={-1}
-      className="flex min-h-0 flex-1 flex-col border-l border-border bg-surface focus:outline-none"
+    <RecordPane
+      title={tp('purchasing.bill.tab')}
+      query={query}
+      page={bill === undefined ? undefined : billPage(bill, { pays, today: dayStart(Date.now()) })}
+      onRetry={() => setReloadNonce((n) => n + 1)}
+      onMove={(move) => {
+        say(null);
+        setTask(move);
+      }}
+      onClose={onClose}
+      closeLabel={tp('purchasing.desk.close')}
+      notice={shown === null ? null : { text: tp(shown), tone: 'success' }}
+      onClearNotice={() => say(null)}
+      testId={testId}
     >
-      <QueryPanel query={query} onRetry={() => setReloadNonce((n) => n + 1)}>
-        {(row) =>
-          row === undefined ? (
-            <StatePanel
-              icon={SearchX}
-              title={t('core.errors.ENTITY_NOT_FOUND')}
-              action={<Button label={t('core.action.close')} onClick={onClose} />}
-              testId={`${testId}.missing`}
-            />
-          ) : (
-            <RecordView
-              page={billPage(row, { pays, today: dayStart(Date.now()) })}
-              onMove={(move) => {
-                say(null);
-                setTask(move);
-              }}
-              onClose={onClose}
-              closeLabel={tp('purchasing.desk.close')}
-              notice={
-                shown === null ? null : (
-                  <Banner
-                    tone="success"
-                    message={tp(shown)}
-                    onDismiss={() => say(null)}
-                    dismissLabel={t('core.action.close')}
-                  />
-                )
-              }
-              testId={testId}
-            />
-          )
-        }
-      </QueryPanel>
       {bill === undefined ? null : task.kind === 'edit' ? (
         <BillDialog
           bill={bill}
@@ -271,77 +242,7 @@ export function BillPane({
           }}
         />
       ) : null}
-    </section>
-  );
-}
-
-// ── an order's bills, in its pane ──────────────────────────────────────────────────────────────
-
-export function OrderBillsSection({
-  order,
-  onNewBill,
-  onOpenBill,
-  testId,
-}: {
-  readonly order: OrderDetailRow;
-  readonly onNewBill: () => void;
-  readonly onOpenBill: (billId: string) => void;
-  readonly testId: string;
-}): React.JSX.Element {
-  const [reloadNonce, setReloadNonce] = useState(0);
-  const query = usePurchasingQuery(
-    async (rt) =>
-      (await rt.query('listBills', { filter: 'open', orderId: order.id, limit: 100, offset: 0 }))
-        .rows,
-    `desk.orderBills:${order.id}:${String(reloadNonce)}`,
-  );
-  return (
-    <Section
-      title={tp('purchasing.bill.orderBills')}
-      action={
-        <Button
-          label={tp('purchasing.bill.new')}
-          variant="text"
-          size="sm"
-          edge="end"
-          className="-my-1"
-          onClick={onNewBill}
-          data-testid={`${testId}.new`}
-        />
-      }
-      testId={testId}
-    >
-      <QueryPanel query={query} onRetry={() => setReloadNonce((n) => n + 1)}>
-        {(rows) =>
-          rows.length === 0 ? (
-            <p className="text-body text-text-muted">{tp('purchasing.bill.orderNoBills')}</p>
-          ) : (
-            <ul>
-              {rows.map((row) => (
-                <li key={row.id} className="border-b border-border last:border-b-0">
-                  <button
-                    type="button"
-                    onClick={() => onOpenBill(row.id)}
-                    className="-mx-2 flex w-[calc(100%+1rem)] cursor-pointer items-baseline gap-4 px-2 py-2 text-left hover:bg-surface-alt focus-visible:bg-surface-alt focus-visible:outline-none"
-                    data-testid={`${testId}.row.${row.id}`}
-                  >
-                    <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="text-body text-text">
-                        {row.billNumber} · {notaText(row)}
-                      </span>
-                      <span className="text-small text-text-muted">{dueText(row)}</span>
-                    </span>
-                    <span className="tabular shrink-0 text-body font-semibold text-text">
-                      {formatMoney(row.total)}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )
-        }
-      </QueryPanel>
-    </Section>
+    </RecordPane>
   );
 }
 

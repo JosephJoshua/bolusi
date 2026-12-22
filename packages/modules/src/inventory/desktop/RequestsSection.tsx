@@ -55,7 +55,7 @@ import {
   type StockRequestRow,
 } from '../transfers/requests.js';
 import { useStores } from '../transfers/stores.js';
-import { STAGE_ICON } from './stage.js';
+import { CHIP_ICON } from '../../screen-kit/desktop/chip-icon.js';
 import { SendDialog } from './transfer-dialogs.js';
 
 const SORTABLE = ['store', 'date'] as const;
@@ -249,7 +249,7 @@ function requestColumns(stores: readonly StoreChoice[]): Column[] {
         const chip = requestChip(row);
         return (
           <span data-testid={`inventory.desk.requests.table.state.${row.id}`}>
-            <Chip label={chip.label} icon={STAGE_ICON[chip.icon]} tone={chip.tone} />
+            <Chip label={chip.label} icon={CHIP_ICON[chip.icon]} tone={chip.tone} />
           </span>
         );
       },
@@ -354,7 +354,7 @@ function RequestPane({
         </div>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <span data-testid={`${testId}.state`}>
-            <Chip label={chip.label} icon={STAGE_ICON[chip.icon]} tone={chip.tone} />
+            <Chip label={chip.label} icon={CHIP_ICON[chip.icon]} tone={chip.tone} />
           </span>
           {moves.decline ? (
             <div className="flex flex-wrap items-center gap-2">

@@ -67,7 +67,7 @@ import {
 import { usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
 import { ReturnShippingBlock } from './claims.js';
 import { returnAllows, returnStage } from '../returns/machine.js';
-import { STAGE_ICON } from './stage.js';
+import { CHIP_ICON } from '../../screen-kit/desktop/chip-icon.js';
 
 /** The credit choice that lowers no bill: held as the supplier's credit. */
 const HELD = 'held';
@@ -128,7 +128,7 @@ export function returnColumns(): ColumnDef<ReturnRow, unknown>[] {
         const chip = returnChip(row);
         return (
           <span data-testid={`purchasing.desk.returns.stage.${row.id}`}>
-            <Chip label={tp(chip.key)} icon={STAGE_ICON[chip.icon]} tone={chip.tone} />
+            <Chip label={tp(chip.key)} icon={CHIP_ICON[chip.icon]} tone={chip.tone} />
           </span>
         );
       },
@@ -217,7 +217,7 @@ export function ReturnPane({
                   <span data-testid={`${testId}.stage`}>
                     <Chip
                       label={tp(returnChip(row).key)}
-                      icon={STAGE_ICON[returnChip(row).icon]}
+                      icon={CHIP_ICON[returnChip(row).icon]}
                       tone={returnChip(row).tone}
                     />
                   </span>

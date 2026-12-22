@@ -37,7 +37,7 @@ import {
   transferMoreMoves,
   voidableArrival,
 } from '../transfers/view.js';
-import { STAGE_ICON } from './stage.js';
+import { CHIP_ICON } from '../../screen-kit/desktop/chip-icon.js';
 import { ReceiveTransferDialog, SettleDialog, VoidArrivalDialog } from './transfer-dialogs.js';
 import { LinePrice, LinePriceDialog, ShippingTotal } from './ShippingPrices.js';
 import { TrackingDialog } from './TrackingDialog.js';
@@ -191,7 +191,7 @@ export function TransferPane({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <span data-testid={`${testId}.stage`}>
-              <Chip label={chip.label} icon={STAGE_ICON[chip.icon]} tone={chip.tone} />
+              <Chip label={chip.label} icon={CHIP_ICON[chip.icon]} tone={chip.tone} />
             </span>
             <span className="text-small text-text-muted">{sentLine(row)}</span>
           </div>
