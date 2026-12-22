@@ -2279,7 +2279,9 @@ export function demoRepairRuntime(
         judgeCancelFee(judged(), t, fee, standardCancelFee(t, cancelFees));
       }
       const more = billed === null && t.location !== 'returned' ? 0 : wanted - (billed ?? 0);
-      if (more > 0) ledger.recordCharge({ document, amount: more });
+      if (more > 0) {
+        ledger.recordCharge({ document, amount: more, account: SYSTEM_ACCOUNT.cancelFeeRevenue });
+      }
       return update(
         t.id,
         'repair.cancel_fee_changed',
@@ -3120,6 +3122,12 @@ export function demoRepairRuntime(
    * The handover as the ledger records it: the charge, a DP taken by hand before it (in cash) and
    * what was paid now, so money can go back or the bill come down afterwards.
    */
+  const chargedTo = (t: TicketDetailRow) =>
+    t.outcome === 'cancelled'
+      ? SYSTEM_ACCOUNT.cancelFeeRevenue
+      : t.location === 'released'
+        ? SYSTEM_ACCOUNT.keptDepositRevenue
+        : SYSTEM_ACCOUNT.serviceRevenue;
   function settleInLedger(
     t: TicketDetailRow,
     payments: readonly { readonly account: string; readonly amount: number }[],
@@ -3130,7 +3138,7 @@ export function demoRepairRuntime(
     // One handed over again after it was taken back is charged only what its price went up by.
     const charged = before?.charged ?? 0;
     const owed = amountOwed({ ...t, reduced: 0 }) - charged;
-    if (owed > 0) ledger.recordCharge({ document, amount: owed, at });
+    if (owed > 0) ledger.recordCharge({ document, amount: owed, at, account: chargedTo(t) });
     const byHand = charged > 0 ? 0 : (t.downPayment ?? 0) - (before?.paid ?? 0);
     const earlier = charged > 0 ? `${String(before?.entries.length)}-` : '';
     const all = byHand > 0 ? [{ account: CASH_ACCOUNT, amount: byHand }, ...payments] : payments;
@@ -3526,13 +3534,9 @@ export function demoRepairRuntime(
     // The ledger as the screens read it: the store's methods, a servisan's payments and the Kas.
     money: {
       query: (name: string, input: Input) => {
-        if (name === 'storeStart') {
+        if (newStore && name === 'storeStart') {
           return Promise.resolve({
-            rows: [
-              newStore
-                ? { firstPaidAt: null, cashCounted: false }
-                : { firstPaidAt: HARNESS_NOW - 90 * 86_400_000, cashCounted: true },
-            ],
+            rows: [{ firstPaidAt: null, cashCounted: false }],
             nextCursor: null,
           });
         }
@@ -3548,7 +3552,7 @@ export function demoRepairRuntime(
           return Promise.resolve({
             rows: [
               {
-                balance: -paid,
+                balance: 0 - paid,
                 charged: 0,
                 reduced: 0,
                 paid,
@@ -3679,7 +3683,7 @@ export function demoRepairRuntime(
           if (cancelled) {
             void ledger.run('reduceCharge', { document, amount, reason: 'Catatan dibatalkan' });
           } else {
-            ledger.recordCharge({ document, amount });
+            ledger.recordCharge({ document, amount, account: SYSTEM_ACCOUNT.openingBalance });
           }
         },
         openDeposit: ({ customerId, amount }) => {
@@ -3699,6 +3703,7 @@ export function demoRepairRuntime(
           ledger.recordCharge({
             document: { kind: SALES_DOCUMENT_KIND, id: bon.id, label: bon.saleNumber },
             amount: bon.total,
+            account: SYSTEM_ACCOUNT.salesRevenue,
             at: bon.soldAt,
           });
         },
@@ -3707,7 +3712,12 @@ export function demoRepairRuntime(
             inventory.sellDemoStock(line.itemId, line.qty, { id: sale.id, label: sale.saleNumber });
           }
           const document = { kind: SALES_DOCUMENT_KIND, id: sale.id, label: sale.saleNumber };
-          ledger.recordCharge({ document, amount: sale.total });
+          ledger.recordCharge({
+            document,
+            amount: sale.total,
+            account: SYSTEM_ACCOUNT.salesRevenue,
+            at: HARNESS_NOW,
+          });
           sale.payments.forEach((payment, i) => {
             ledger.recordPayment({
               id: `m-${sale.id}-${String(i)}`,

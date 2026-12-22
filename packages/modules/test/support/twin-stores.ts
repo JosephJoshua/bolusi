@@ -30,6 +30,8 @@ export interface TwinPort {
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
+export const ROLES = Object.keys(DEMO_REPAIR_ROLES) as readonly DemoRepairRole[];
+
 type ModuleName = 'repair' | 'money' | 'inventory' | 'sales' | 'purchasing' | 'pay' | 'approvals';
 type As = (role: DemoRepairRole) => TwinPort;
 
@@ -47,6 +49,8 @@ export interface TwinStore {
   /** The business, whose id is also its Umum price category's. */
   readonly tenantId: string;
   readonly storeId: string;
+  /** The role of whoever repairs phones. */
+  readonly technicians: string;
   /** A Gudang of the business: the real store takes any store it does not know for one. */
   readonly gudangId: string;
   readonly close: () => Promise<void>;
@@ -75,6 +79,17 @@ export async function realStore(
         deviceId: harness.deviceId,
         userId: people[role],
       }) as unknown as TwinPort;
+  await harness.db
+    .insertInto('usersDirectory')
+    .values(
+      ROLES.map((role) => ({
+        id: people[role],
+        name: DEMO_REPAIR_ROLES[role].name,
+        status: 'active',
+        photoMediaId: null,
+      })),
+    )
+    .execute();
   // The made-up store's drawer starts with money in it too.
   await as(moneyModule)('owner').run('moveCash', {
     kind: 'float',
@@ -96,6 +111,7 @@ export async function realStore(
       now: harness.now,
       tenantId: harness.tenantId,
       storeId: harness.storeId,
+      technicians: 'role-technician',
       gudangId: NOBODY,
       close: harness.close,
     },
@@ -157,8 +173,7 @@ export async function otherStore(home: RepairHarness, seed: number) {
 }
 
 /** `settled` as Latihan has it, where the technician has no kasbon. */
-export async function madeUpStore(settled = false): Promise<TwinStore> {
-  const now = Date.now();
+export async function madeUpStore(settled = false, now = Date.now()): Promise<TwinStore> {
   const demo = demoRepairRuntime('owner', { now, settled }) as unknown as Readonly<
     Record<Exclude<ModuleName, 'repair'>, TwinPort>
   > &
@@ -184,6 +199,7 @@ export async function madeUpStore(settled = false): Promise<TwinStore> {
     now: () => now,
     tenantId: categories.find((row) => row.isUmum).id,
     storeId: DEMO_STORE_ID,
+    technicians: 'role-teknisi',
     gudangId: DEMO_GUDANG_ID,
     close: () => Promise.resolve(),
   };

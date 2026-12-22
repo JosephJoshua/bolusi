@@ -22,7 +22,7 @@ import {
 } from '@bolusi/schemas';
 
 import type { BookEntryRow } from './book-entries.js';
-import { bookAccountOf, type BookKind } from './books.js';
+import { BOOK_DIRECTION, bookAccountOf, type BookKind } from './books.js';
 import type { MoneyCategory } from './categories.js';
 import type { ConflictsPort } from './count-changes.js';
 import {
@@ -57,6 +57,7 @@ import {
   type PAYOUT_KINDS,
   paymentAccountRef,
   type CashMoveKind,
+  type ChargeAccount,
   type CategoryKind,
   type EntryKind,
   type PaymentCheckOutcome,
@@ -67,12 +68,14 @@ import { drawerOpenTo, MONEY_REFUSALS } from './rules.js';
 import type { MoneyDocument } from './documents.js';
 import { QrisError, type QrisPort } from './qris.js';
 import { addMonths, recurringMonthStage, type RecurringSettled } from './recurring-machine.js';
+import { PAYOUT_BOOK_OPS } from './payout-book.js';
 import { dueMonths, type RecurringCost } from './recurring.js';
 import type {
   CashCountRow,
   CashDrawer,
   DocumentMoney,
   DrawerRow,
+  MoneyEntryRow,
   OpenBalanceRow,
   PaymentAccountRow,
 } from './queries.js';
@@ -161,6 +164,7 @@ export interface DemoMoneyLedger {
     readonly document: MoneyDocument;
     readonly amount: number;
     readonly at?: number | undefined;
+    readonly account: ChargeAccount;
   }): void;
   /** "Tukar barang": an exchange's value off one sale and into another, as the core records it. */
   recordExchange(exchange: {
@@ -250,8 +254,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
   // Settings renames and adds categories; the move form offers them.
   const categories: Record<CategoryKind, readonly MoneyCategory[]> = { ...BUILT_IN_CATEGORY_LISTS };
   let ids = 0;
-  const entry = (fields: Partial<DemoEntry> & { kind: EntryKind; amount: number }): DemoEntry => ({
-    id: `m-${String((ids += 1))}`,
+  const entryOf = (fields: Partial<DemoEntry> & { kind: EntryKind; amount: number }) => ({
+    id: '',
     account: null,
     subKind: null,
     reference: null,
@@ -282,6 +286,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     ...fields,
     createdByName: options.nameOf?.(fields.createdBy ?? 'u-siti') ?? null,
   });
+  const entry = (fields: Partial<DemoEntry> & { kind: EntryKind; amount: number }): DemoEntry =>
+    entryOf({ id: `m-${String((ids += 1))}`, ...fields });
   const qris = accounts.find((row) => row.kind === 'qris');
   const transfer = accounts.find((row) => row.kind === 'transfer');
   // The owners' book: equipment bought from the bank, a loan with a payment, the bank's balance.
@@ -294,7 +300,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     loanId: null,
     owed: null,
     createdAt: now - 3 * MONTH,
-    createdBy: 'u-owner',
+    createdBy: 'u-andi',
     voidedAt: null,
     voidReason: null,
     ...fields,
@@ -479,6 +485,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     entries.push(
       entry({
         kind: 'charge_recorded',
+        account: SYSTEM_ACCOUNT.serviceRevenue,
         amount: options.debt.amount,
         createdAt: now - 26 * HOUR,
         documentKind: 'repair.ticket',
@@ -655,8 +662,12 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     return paid === undefined ? null : (spentFrom.get(paid.id) ?? null);
   };
 
-  const documentMoney = (documentId: string): DocumentMoney | null => {
-    const mine = entries.filter((e) => e.documentId === documentId);
+  const documentMoney = (
+    documentId: string,
+  ): (DocumentMoney & { readonly entries: readonly DemoEntry[] }) | null => {
+    const mine = entries
+      .filter((e) => e.documentId === documentId)
+      .sort((a, b) => a.createdAt - b.createdAt);
     if (mine.length === 0) return null;
     // A deposit's "paid" is what is left of it: what it paid for has gone to that sale.
     if (mine[0]!.documentKind === DEPOSIT_DOCUMENT_KIND) {
@@ -675,7 +686,20 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
 
   const add = (fields: Partial<DemoEntry> & { kind: EntryKind; amount: number }): string => {
     // After the seeded records, in the order they were made: the preview's clock stands still.
-    const created = entry({ createdBy: options.actor(), createdAt: now + ids, ...fields });
+    const charged =
+      fields.kind === 'charge_reduced'
+        ? entries.find((e) => e.kind === 'charge_recorded' && e.documentId === fields.documentId)
+        : undefined;
+    const created = entry({
+      createdBy: options.actor(),
+      createdAt: now + ids,
+      // As the applier: goods sold come off the sales, a bon from before Bolusi off the opening.
+      ...(charged?.account === SYSTEM_ACCOUNT.salesRevenue ||
+      charged?.account === SYSTEM_ACCOUNT.openingBalance
+        ? { account: charged.account }
+        : {}),
+      ...fields,
+    });
     entries.push(created);
     notify();
     return created.id;
@@ -814,6 +838,45 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     recurringStage,
   };
 
+  /** An entry as the queries read it. */
+  const rowOf = ({ relatedEntryId, ownersOnly, ...e }: DemoEntry): MoneyEntryRow => ({
+    ...e,
+    checkedCount: e.kind === 'cash_counted' ? relatedEntryId : null,
+    voidLock: demoVoidLock(ledgerBook, { ...e, relatedEntryId, ownersOnly }),
+  });
+  /** A guided entry as Kas lists it: it moved store money only through a bank account. */
+  const bookRow = (row: BookEntryRow): DemoEntry => ({
+    ...entryOf({
+      kind: row.kind as EntryKind,
+      amount: row.amount + row.interest,
+      createdBy: row.createdBy,
+    }),
+    id: row.id,
+    account: row.account,
+    documentLabel: row.kind === 'loan_paid' ? null : row.name,
+    createdAt: row.createdAt,
+    voidedAt: row.voidedAt,
+    voidReason: row.voidReason,
+    ownersOnly: true,
+  });
+  /** Every record of the store this person may read: the drawers they use, and no owners' own. */
+  const readable = (): readonly DemoEntry[] => {
+    const closed = drawerRows.filter((row) => !uses(row)).map((row) => row.ref);
+    const isClosed = (ref: string | null) => ref !== null && closed.includes(ref);
+    const owners = options.holds(MONEY_PERMISSION.recordAccountMoney);
+    const throughAccount = (e: DemoEntry) =>
+      e.kind === 'cash_moved' && !drawerRows.some((row) => row.ref === inDrawer(e));
+    return [
+      ...entries.filter(
+        (e) =>
+          (owners || (e.ownersOnly !== true && !throughAccount(e))) &&
+          (!isClosed(e.drawer) || (e.subKind === 'transfer' && !isClosed(e.account))) &&
+          (e.drawer !== null || !isClosed(e.account)),
+      ),
+      ...(owners ? books.filter((row) => row.account.startsWith('account:')).map(bookRow) : []),
+    ];
+  };
+
   return {
     judgePayments: (payments, customerId, freed) =>
       judgePayments(ledgerBook, payments, customerId, freed),
@@ -865,9 +928,15 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         })),
     ],
     recordPayout: ({ id, kind, amount, account, own }) => {
-      if (own) return;
-      judgePayoutAccount(ledgerBook, kind, account);
-      if (drawerRows.some((row) => row.ref === account)) add({ id, kind, amount, account });
+      if (!own) judgePayoutAccount(ledgerBook, kind, account);
+      const ownersOnly = kind in PAYOUT_BOOK_OPS && !drawerRows.some((row) => row.ref === account);
+      add({
+        id,
+        kind,
+        amount,
+        account: own && ownersOnly ? SYSTEM_ACCOUNT.ownerCapital : account,
+        ownersOnly,
+      });
     },
     voidPayout: (id, reason) => {
       const at = entries.findIndex((e) => e.id === id);
@@ -928,9 +997,10 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         ...(at === undefined ? {} : { createdAt: at }),
       });
     },
-    recordCharge: ({ document: doc, amount, at }) => {
+    recordCharge: ({ document: doc, amount, at, account }) => {
       add({
         kind: 'charge_recorded',
+        account,
         amount,
         documentKind: doc.kind,
         documentId: doc.id,
@@ -957,7 +1027,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           return page(
             found === null
               ? [{ balance: 0, charged: 0, reduced: 0, paid: 0, entries: [] }]
-              : [found],
+              : [{ ...found, entries: found.entries.map(rowOf) }],
           );
         }
         case 'customerDeposit': {
@@ -970,6 +1040,17 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           const customerId = payers.size === 1 ? ([...payers][0] ?? null) : null;
           const left = customerId === null ? 0 : depositLeft(customerId);
           return page(left > 0 ? [{ customerId, left }] : []);
+        }
+        case 'storeStart': {
+          const first = (kind: EntryKind) =>
+            entries.filter((e) => e.kind === kind).map((e) => e.createdAt);
+          const paid = first('payment_received');
+          return page([
+            {
+              firstPaidAt: paid.length === 0 ? null : Math.min(...paid),
+              cashCounted: first('cash_counted').length > 0,
+            },
+          ]);
         }
         case 'paymentAccounts':
           return page(
@@ -1050,7 +1131,12 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           // period; an account only what came in and went out.
           const from = Number(input['from']);
           const to = Number(input['to']);
-          const inPeriod = entries.filter((e) => e.createdAt >= from && e.createdAt < to);
+          const inPeriod = readable().filter(
+            (e) =>
+              e.createdAt >= from &&
+              e.createdAt < to &&
+              (e.kind !== 'salary_paid' || options.seesPay?.() === true),
+          );
           const moved = (effect: (e: DemoEntry) => number) => ({
             in: inPeriod.reduce((sum, e) => sum + Math.max(0, effect(e)), 0),
             out: inPeriod.reduce((sum, e) => sum - Math.min(0, effect(e)), 0),
@@ -1063,13 +1149,17 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             }
             if (e.account !== ref) return 0;
             if (e.kind === 'payment_received') return e.amount;
-            if (e.kind === 'refund_paid') return -e.amount;
+            if (e.kind === 'refund_paid' || e.kind === 'deposit_loss_recorded') return -e.amount;
             if (e.kind === 'cash_moved' && e.subKind === 'deposit') return e.amount;
-            return 0;
+            const way =
+              e.kind in BOOK_DIRECTION
+                ? BOOK_DIRECTION[e.kind as BookKind]
+                : PAYOUT_DIRECTION[e.kind as keyof typeof PAYOUT_DIRECTION];
+            return way === undefined ? 0 : way === 'in' ? e.amount : -e.amount;
           };
           return page([
             ...drawerRows
-              .filter((row) => row.active && uses(row))
+              .filter((row) => (row.active || cashNow(row.ref) !== 0) && uses(row))
               .map((row) => ({
                 ref: row.ref,
                 kind: 'drawer',
@@ -1151,25 +1241,25 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           const from = Number(input['from']);
           const to = Number(input['to']);
           const ids = Array.isArray(input['ids']) ? new Set(input['ids'] as string[]) : null;
-          // As the query: a count names the check it follows and its difference (the screens
-          // keep that from whoever counts blind).
+          // As the query: a count's difference only for who sees the drawer's figure.
+          const seesDrawer =
+            options.holds(MONEY_PERMISSION.adjustCash) ||
+            options.holds(MONEY_PERMISSION.voidPayment);
           return page(
-            entries
+            readable()
               .filter((e) => e.createdAt >= from && e.createdAt < to)
               .filter((e) => ids === null || ids.has(e.id))
+              // Of one moment, the last made first.
+              .reverse()
               .sort((a, b) => b.createdAt - a.createdAt)
-              .map((e) => ({ ...e, voidLock: demoVoidLock(ledgerBook, e) }))
-              .map((e) =>
-                e.kind === 'cash_counted'
-                  ? {
-                      ...e,
-                      checkedCount: e.relatedEntryId,
-                      countDifference: e.amount - countExpected(e),
-                    }
-                  : e.kind === 'salary_paid' && options.seesPay?.() !== true
-                    ? { ...e, amount: 0, amountHidden: true }
-                    : e,
-              ),
+              .map((e) => {
+                if (e.kind === 'cash_counted' && seesDrawer) {
+                  return { ...rowOf(e), countDifference: e.amount - countExpected(e) };
+                }
+                return e.kind === 'salary_paid' && options.seesPay?.() !== true
+                  ? { ...rowOf(e), amount: 0, amountHidden: true }
+                  : rowOf(e);
+              }),
           );
         }
         case 'paymentChecks':
@@ -1182,13 +1272,15 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
                     (e.kind === 'cash_moved' && e.subKind === 'deposit')) &&
                   e.voidedAt === null &&
                   e.account?.startsWith('account:') === true &&
+                  !drawerRows.some((row) => row.ref === e.account) &&
                   e.provider === null &&
                   !depositSettled(e.id) &&
                   (typeof input['matchedSince'] === 'number'
                     ? e.checkedOutcome === 'matched' && (e.checkedAt ?? 0) >= input['matchedSince']
                     : input['open'] === false || e.checkedOutcome !== 'matched'),
               )
-              .sort((a, b) => a.createdAt - b.createdAt),
+              .sort((a, b) => a.createdAt - b.createdAt)
+              .map(rowOf),
           );
         default:
           return Promise.reject(new Error(`demo money: no query ${name}`));
@@ -1240,7 +1332,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
               interest: Number(typed['interest'] ?? 0),
               lifeMonths: (typed['lifeMonths'] as number | undefined) ?? null,
               loanId,
-              createdAt: now,
+              createdAt: now + ids,
+              createdBy: options.actor(),
             }),
           );
           notify();
@@ -1249,7 +1342,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         case 'voidBookEntry': {
           const at = books.findIndex((row) => row.id === input['entryId']);
           if (at >= 0) {
-            books[at] = { ...books[at]!, voidedAt: now, voidReason: String(input['reason']) };
+            books[at] = { ...books[at]!, voidedAt: now + ids, voidReason: String(input['reason']) };
           }
           notify();
           return Promise.resolve(null);
@@ -1319,11 +1412,19 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         }
         case 'receivePayments': {
           const doc = input['document'] as { kind: string; id: string; label: string };
-          for (const payment of input['payments'] as { account: string; amount: number }[]) {
+          const entryIds: string[] = [];
+          for (const payment of input['payments'] as readonly {
+            readonly account: string;
+            readonly amount: number;
+            readonly reference?: string | null;
+            readonly tendered?: number | null;
+          }[]) {
             const entry = add({
               kind: 'payment_received',
               account: payment.account,
               amount: payment.amount,
+              reference: payment.reference ?? null,
+              tendered: payment.tendered ?? null,
               documentKind: doc.kind,
               documentId: doc.id,
               documentLabel: doc.label,
@@ -1332,8 +1433,9 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             if (payment.account === SYSTEM_ACCOUNT.customerDeposits && customerId !== null) {
               spentFrom.set(entry, customerId);
             }
+            entryIds.push(entry);
           }
-          return Promise.resolve(null);
+          return Promise.resolve({ entryIds });
         }
         case 'refund': {
           // As refundHandler: an owner giving back beyond the overpayment lowers the bill first.
@@ -1446,7 +1548,6 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           const entryId = add({
             kind: 'deposit_opened',
             amount: Number(input['amount']),
-            account: SYSTEM_ACCOUNT.openingBalance,
             documentKind: DEPOSIT_DOCUMENT_KIND,
             documentId: customerId,
             documentLabel: depositDocument(customerId).label,
