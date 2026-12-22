@@ -7,12 +7,14 @@
 import { storeDayBounds } from '@bolusi/schemas';
 import { expect, test } from 'vitest';
 
+import { salesModule } from '../src/index.js';
 import { demoRepairRuntime, type DemoRepairRole } from '../src/repair/demo.js';
 import {
   ending,
   madeUpStore,
   NOBODY,
   realStore,
+  Told,
   type TwinPort,
   type TwinStore,
 } from './support/twin-stores.js';
@@ -40,7 +42,16 @@ interface World extends TwinStore {
   readonly bank: string;
 }
 
-async function stocked(store: TwinStore): Promise<Omit<World, 'old'>> {
+const ran = new Set<string>();
+
+async function stocked(from: TwinStore): Promise<Omit<World, 'old'>> {
+  const store: TwinStore = {
+    ...from,
+    sales: (role) => {
+      const port = from.sales(role);
+      return { query: port.query, run: (name, input) => (ran.add(name), port.run(name, input)) };
+    },
+  };
   const owner = store.inventory('owner');
   const { categoryId } = await owner.run('addCategory', {
     name: 'Uji',
@@ -208,6 +219,198 @@ const opname = async (w: World): Promise<{ port: TwinPort; opnameId: string }> =
     opnameId: (await port.run('startOpname', { categoryIds: [w.category] })).opnameId,
   };
 };
+
+/* eslint-disable @typescript-eslint/no-explicit-any -- each read has rows of its own */
+const rowsOf = async (w: World, query: string, input: object = {}): Promise<readonly any[]> =>
+  (await w.sales('owner').query(query, input)).rows;
+const CUSTOMER_CATEGORIES = [
+  { name: 'Langganan uji', bonLimit: 100_000, bonDays: 7 },
+  { name: 'Toko uji', bonLimit: 0, bonDays: 14 },
+];
+const categoriesNow = (w: World) => rowsOf(w, 'priceCategories');
+/** Saves the business's price categories from the list as it is now. */
+const setCategories = async (w: World, more: object = {}, role: DemoRepairRole = 'owner') => {
+  const umum = (await categoriesNow(w)).find((row) => row.isUmum);
+  return w.sales(role).run('setPriceCategories', {
+    basis: umum?.savedAt ?? null,
+    umum: { name: 'Umum', bonLimit: 0, bonDays: 30 },
+    others: CUSTOMER_CATEGORIES,
+    ...more,
+  });
+};
+/** The two categories of `CUSTOMER_CATEGORIES`, by id. */
+const twoCategories = async (w: World): Promise<readonly [string, string]> =>
+  (await setCategories(w)).categoryIds;
+const keeping = async (w: World, ids: readonly string[]) =>
+  setCategories(w, {
+    others: ids.map((id) => ({ id, ...CUSTOMER_CATEGORIES[ids.indexOf(id)]! })),
+  });
+const categoryList = async (w: World) =>
+  new Told(
+    (await categoriesNow(w)).map((row) => [row.name, row.isUmum, row.bonLimit, row.bonDays]),
+  );
+const nameOf = async (w: World, categoryId: string): Promise<string> =>
+  categoryId === w.tenantId
+    ? 'Umum'
+    : ((await categoriesNow(w)).find((row) => row.id === categoryId)?.name ?? 'dilepas');
+const pricesNow = async (w: World, itemId = w.glass) => {
+  const [{ prices }] = await rowsOf(w, 'itemPrices', { itemIds: [itemId] });
+  const shown = [];
+  for (const row of prices) {
+    shown.push([
+      await nameOf(w, row.categoryId),
+      row.price,
+      row.listPrice,
+      row.storePrice,
+      row.fromUmum,
+      row.rulePercent,
+    ]);
+  }
+  return new Told(shown);
+};
+const termsNow = async (w: World, customerId: string) => {
+  const [terms] = await rowsOf(w, 'customerTerms', { customerIds: [customerId] });
+  return new Told([await nameOf(w, terms.categoryId), terms.bonLimit, terms.bonDays]);
+};
+const setPrice = (w: World, itemId: string, price: number | null) =>
+  w.sales('owner').run('setPrices', { itemId, prices: [{ categoryId: w.tenantId, price }] });
+/** A product with two options, of a category whose colours are stocked apart. */
+const asProduct = async (
+  w: World,
+): Promise<{ readonly itemIds: readonly string[]; readonly productId: string }> => {
+  const { categoryId } = await w.inventory('owner').run('addCategory', {
+    name: 'Warna uji',
+    isPart: false,
+    fields: [
+      { id: 'm', label: 'Merek', kind: 'one', options: ['Robot'] },
+      { id: 'w', label: 'Warna', kind: 'one', options: ['Hitam', 'Putih'], stocked: true },
+    ],
+    nameFormat: 'Uji {Merek} {Warna}',
+  });
+  return w.inventory('owner').run('addOptions', {
+    nameAuto: true,
+    categoryId,
+    values: { m: ['Robot'] },
+    options: [{ value: 'Hitam' }, { value: 'Putih' }],
+  });
+};
+const takeOff = async (w: World, itemId: string) => {
+  const [item] = (await w.inventory('owner').query('getItem', { itemId })).rows;
+  return w.inventory('owner').run('editItem', {
+    itemId,
+    name: item.name,
+    categoryId: item.categoryId,
+    values: item.values,
+    fits: [],
+    archived: true,
+  });
+};
+const storePrice = (w: World, more: object = {}, role: DemoRepairRole = 'owner') =>
+  w.sales(role).run('setStorePrices', {
+    prices: [{ itemId: w.glass, categoryId: w.tenantId, price: 40_000, ...more }],
+  });
+const priceRule = (
+  w: World,
+  categoryId: string,
+  percent: number | null,
+  itemCategoryId = w.category,
+  role: DemoRepairRole = 'owner',
+) =>
+  w.sales(role).run('setPriceRules', {
+    rules: [{ itemCategoryId, rules: [{ categoryId, percent }] }],
+  });
+const NIK = '9201011508900001';
+const ktp = (w: World, customerId: string, more: object = {}, role: DemoRepairRole = 'counter') =>
+  w.sales(role).run('keepCustomerKtp', {
+    customerId,
+    nik: NIK,
+    name: 'Uji Coba',
+    photo: w.receipt(),
+    ...more,
+  });
+const customerNow = async (w: World, customerId: string) =>
+  (await rowsOf(w, 'customer', { customerId }))[0];
+const ktpsNow = async (w: World, customerId: string) =>
+  new Told([
+    (await customerNow(w, customerId)).ktpAt !== null,
+    (await rowsOf(w, 'customerKtp', { customerId })).map((row) => [row.nik, row.name]),
+  ]);
+const link = (w: World, customerId: string, on = true, role: DemoRepairRole = 'owner') =>
+  w.sales(role).run('setOrderLink', { customerId, on });
+const oldBon = async (w: World, customerId: string): Promise<string> =>
+  (
+    await w.sales('owner').run('recordOpeningBon', {
+      customerId,
+      amount: 50_000,
+      dueOn: w.now() + 30 * DAY,
+      note: null,
+    })
+  ).bonId;
+const voidBon = (w: World, bonId: string, role: DemoRepairRole = 'owner') =>
+  w.sales(role).run('voidOpeningBon', { bonId, reason: 'Salah catat' });
+const bonsNow = async (w: World, customerId: string) =>
+  new Told(
+    (await rowsOf(w, 'openingCustomers'))
+      .filter((row) => row.customerId === customerId)
+      .map((row) => [row.kind, row.amount, row.left, row.voidedAt !== null]),
+  );
+const checkout = (w: World, more: object = {}, role: DemoRepairRole = 'counter') =>
+  w.sales(role).run('openCheckout', {
+    checkoutId: CART,
+    customerId: null,
+    lines: [{ itemId: w.glass, qty: 2 }],
+    ...more,
+  });
+/** What opening a cart said and left: its total, and whether it kept the number `first` had. */
+const opened = async (w: World, first: { saleNumber: string }, again: { saleNumber: string }) => {
+  const [row] = await rowsOf(w, 'saleCheckout', { checkoutId: CART });
+  return new Told([
+    again.saleNumber === first.saleNumber,
+    row.saleNumber === first.saleNumber,
+    row.total,
+    row.customerId !== null,
+  ]);
+};
+const paket = (w: World, more: object = {}, role: DemoRepairRole = 'owner') =>
+  w.sales(role).run('setPaket', {
+    paketId: null,
+    name: 'Paket uji',
+    items: [
+      { itemId: w.glass, qty: 1 },
+      { itemId: w.charger, qty: 1 },
+    ],
+    price: 140_000,
+    ...more,
+  });
+const paketsNow = async (w: World, paketId: string) =>
+  new Told(
+    (await rowsOf(w, 'pakets', { withArchived: true }))
+      .filter((row) => row.id === paketId)
+      .map((row) => [
+        row.name,
+        row.price,
+        row.archived,
+        row.items.map((item: any) => [item.name, item.qty, item.onHand]),
+      ]),
+  );
+const learn = (
+  w: World,
+  lines: readonly { readonly said: string; readonly itemId: string }[],
+  customerId: string | null = null,
+  role: DemoRepairRole = 'counter',
+) => w.sales(role).run('learnOrderWords', { customerId, lines });
+/** What each of `said` is taken for. */
+const taken = async (w: World, said: readonly string[], customerId: string | null = null) =>
+  new Told(
+    (await rowsOf(w, 'orderWords', { said, customerId }))
+      .map((row) => [row.said, row.itemId === w.glass ? 'kaca' : 'charger'])
+      .sort(),
+  );
+const emptied = (w: World, itemId = w.glass, role: DemoRepairRole = 'counter') =>
+  w.sales(role).run('recordEmptiedCart', {
+    lines: [{ itemId, name: 'Kaca uji', qty: 2, unitPrice: PRICE }],
+  });
+/* eslint-enable @typescript-eslint/no-explicit-any */
 
 const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   'a cash sale': (w) => sell(w, 2),
@@ -481,11 +684,406 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     await port.run('submitOpname', { opnameId });
     return w.inventory('owner').run('approveOpname', { opnameId, missingAsZero: false });
   },
+  'a list of price categories': async (w) => {
+    await twoCategories(w);
+    return categoryList(w);
+  },
+  'price categories by a manager': (w) => setCategories(w, {}, 'manager'),
+  'price categories by the counter': (w) => setCategories(w, {}, 'counter'),
+  'two price categories of one name': (w) =>
+    setCategories(w, { others: [CUSTOMER_CATEGORIES[0], CUSTOMER_CATEGORIES[0]] }),
+  'a price category named as Umum': (w) =>
+    setCategories(w, { others: [{ ...CUSTOMER_CATEGORIES[0], name: ' umum ' }] }),
+  'one price category listed twice': async (w) => {
+    const [id] = await twoCategories(w);
+    return keeping(w, [id, id]);
+  },
+  'Umum listed among the others': (w) => keeping(w, [w.tenantId]),
+  'price categories saved from an old list': async (w) => {
+    const basis = (await categoriesNow(w)).find((row) => row.isUmum)?.savedAt ?? null;
+    await setCategories(w);
+    return setCategories(w, { basis });
+  },
+  'a price category taken off': async (w) => {
+    const [kept] = await twoCategories(w);
+    await keeping(w, [kept]);
+    return categoryList(w);
+  },
+  'a customer in a price category': async (w) => {
+    const [categoryId] = await twoCategories(w);
+    const customerId = await buyer(w);
+    await w.sales('owner').run('setCustomerCategory', { customerId, categoryId });
+    return termsNow(w, customerId);
+  },
+  'a customer whose price category was taken off': async (w) => {
+    const [categoryId] = await twoCategories(w);
+    const customerId = await buyer(w);
+    await w.sales('owner').run('setCustomerCategory', { customerId, categoryId });
+    await setCategories(w, { others: [] });
+    return termsNow(w, customerId);
+  },
+  'sold to a customer whose price category was taken off': async (w) => {
+    const [categoryId] = await twoCategories(w);
+    const customerId = await buyer(w);
+    await w.sales('owner').run('setCustomerCategory', { customerId, categoryId });
+    await setCategories(w, { others: [] });
+    return sell(w, 2, { customerId });
+  },
+  'a customer put in a price category taken off': async (w) => {
+    const [categoryId] = await twoCategories(w);
+    await setCategories(w, { others: [] });
+    return w.sales('owner').run('setCustomerCategory', { customerId: await buyer(w), categoryId });
+  },
+  'a customer put in Umum by its id': async (w) =>
+    w
+      .sales('owner')
+      .run('setCustomerCategory', { customerId: await buyer(w), categoryId: w.tenantId }),
+  'a price for a price category taken off': async (w) => {
+    const [categoryId] = await twoCategories(w);
+    await setCategories(w, { others: [] });
+    return w
+      .sales('owner')
+      .run('setPrices', { itemId: w.glass, prices: [{ categoryId, price: 1_000 }] });
+  },
+  'a price cleared for a price category taken off': async (w) => {
+    const [categoryId] = await twoCategories(w);
+    await setCategories(w, { others: [] });
+    return w
+      .sales('owner')
+      .run('setPrices', { itemId: w.glass, prices: [{ categoryId, price: null }] });
+  },
+  "a product's price": async (w) => {
+    const { itemIds, productId } = await asProduct(w);
+    await setPrice(w, productId, 50_000);
+    await twoCategories(w);
+    return pricesNow(w, itemIds[0]);
+  },
+  "a product's price once none of its options is sold": async (w) => {
+    const { itemIds, productId } = await asProduct(w);
+    for (const itemId of itemIds) await takeOff(w, itemId);
+    return setPrice(w, productId, 50_000);
+  },
+  "a product's price while one of its options is sold": async (w) => {
+    const { itemIds, productId } = await asProduct(w);
+    await takeOff(w, itemIds[0]!);
+    return setPrice(w, productId, 50_000);
+  },
+  'a warranty for an item category that is not there': (w) =>
+    w.sales('owner').run('setWarranties', { warranties: [{ categoryId: NOBODY, days: 7 }] }),
+  'a price for goods no longer sold': async (w) => {
+    await archive(w);
+    return w
+      .sales('owner')
+      .run('setPrices', { itemId: w.glass, prices: [{ categoryId: w.tenantId, price: 1_000 }] });
+  },
+  'a price cleared for goods no longer sold': async (w) => {
+    await archive(w);
+    await w
+      .sales('owner')
+      .run('setPrices', { itemId: w.glass, prices: [{ categoryId: w.tenantId, price: null }] });
+    await twoCategories(w);
+    return pricesNow(w);
+  },
+  "a store's own price": async (w) => {
+    await twoCategories(w);
+    await storePrice(w);
+    return pricesNow(w);
+  },
+  "a store's own price cleared": async (w) => {
+    await storePrice(w);
+    await storePrice(w, { price: null });
+    await twoCategories(w);
+    return pricesNow(w);
+  },
+  "a store's own price by a manager": (w) => storePrice(w, {}, 'manager'),
+  "a store's own price by the store's owner": (w) => storePrice(w, {}, 'storeOwner'),
+  "a store's own price by the counter": (w) => storePrice(w, {}, 'counter'),
+  "a store's own price for goods that are not there": (w) => storePrice(w, { itemId: NOBODY }),
+  "a store's own price for a category that is not there": (w) =>
+    storePrice(w, { categoryId: NOBODY }),
+  "a store's own price for goods no longer sold": async (w) => {
+    await archive(w);
+    return storePrice(w);
+  },
+  "sold at the store's own price": async (w) => {
+    await storePrice(w);
+    return sell(w, 2);
+  },
+  'a price rule': async (w) => {
+    const [categoryId] = await twoCategories(w);
+    await priceRule(w, categoryId, 10);
+    return pricesNow(w);
+  },
+  'a price rule cleared': async (w) => {
+    const [categoryId] = await twoCategories(w);
+    await priceRule(w, categoryId, 10);
+    await priceRule(w, categoryId, null);
+    return pricesNow(w);
+  },
+  'a price rule by a manager': async (w) =>
+    priceRule(w, (await twoCategories(w))[0], 10, w.category, 'manager'),
+  'a price rule for Umum': (w) => priceRule(w, w.tenantId, 10),
+  'a price rule for a category that is not there': (w) => priceRule(w, NOBODY, 10),
+  'a price rule for goods of no category': async (w) => {
+    const [categoryId] = await twoCategories(w);
+    return priceRule(w, categoryId, 10, w.tenantId);
+  },
+  'a price rule for an item category that is not there': async (w) =>
+    priceRule(w, (await twoCategories(w))[0], 10, NOBODY),
+  'a price rule for a price category taken off': async (w) => {
+    const [categoryId] = await twoCategories(w);
+    await setCategories(w, { others: [] });
+    return priceRule(w, categoryId, 10);
+  },
+  'a price rule cleared for a price category taken off': async (w) => {
+    const [categoryId] = await twoCategories(w);
+    await setCategories(w, { others: [] });
+    return priceRule(w, categoryId, null);
+  },
+  'one price rule of two not there': async (w) => {
+    const [categoryId] = await twoCategories(w);
+    await w
+      .sales('owner')
+      .run('setPriceRules', {
+        rules: [
+          { itemCategoryId: w.category, rules: [{ categoryId, percent: 10 }] },
+          { itemCategoryId: NOBODY, rules: [{ categoryId, percent: 10 }] },
+        ],
+      })
+      .catch(() => undefined);
+    return pricesNow(w);
+  },
+  'a KTP kept': async (w) => {
+    const customerId = await buyer(w);
+    await ktp(w, customerId);
+    return ktpsNow(w, customerId);
+  },
+  'a second KTP kept': async (w) => {
+    const customerId = await buyer(w);
+    await ktp(w, customerId);
+    await ktp(w, customerId, { nik: '9201011508900002', name: 'Uji Dua' });
+    return ktpsNow(w, customerId);
+  },
+  'a KTP of a customer who is not there': (w) => ktp(w, NOBODY),
+  'a KTP with a number no KTP carries': async (w) =>
+    ktp(w, await buyer(w), { nik: '0000000000000000' }),
+  'a KTP by a technician': async (w) => ktp(w, await buyer(w), {}, 'technician'),
+  'an order link': async (w) => {
+    const customerId = await buyer(w);
+    const { code } = await link(w, customerId);
+    const { orderCode } = await customerNow(w, customerId);
+    return new Told([code === orderCode, String(code).length]);
+  },
+  'an order link made new': async (w) => {
+    const customerId = await buyer(w);
+    const first = await link(w, customerId);
+    const second = await link(w, customerId);
+    const { orderCode } = await customerNow(w, customerId);
+    return new Told([first.code === second.code, second.code === orderCode]);
+  },
+  'an order link turned off': async (w) => {
+    const customerId = await buyer(w);
+    await link(w, customerId);
+    const { code } = await link(w, customerId, false);
+    return new Told([code, (await customerNow(w, customerId)).orderCode]);
+  },
+  'an order link never on turned off': async (w) => link(w, await buyer(w), false),
+  'an order link for a customer with no number': async (w) => link(w, await buyer(w, null)),
+  'an order link for a customer who is not there': (w) => link(w, NOBODY),
+  'an order link turned off for a customer who is not there': (w) => link(w, NOBODY, false),
+  'an order link by the counter': async (w) => link(w, await buyer(w), true, 'counter'),
+  'an old bon': async (w) => {
+    const customerId = await buyer(w);
+    await oldBon(w, customerId);
+    return bonsNow(w, customerId);
+  },
+  'an old bon for the same number written down twice': async (w) => {
+    await oldBon(w, await buyer(w));
+    return oldBon(w, await buyer(w));
+  },
+  'an old bon for another number': async (w) => {
+    await oldBon(w, await buyer(w));
+    return oldBon(w, await buyer(w, '081234567891'));
+  },
+  'an old bon for a customer with no number': async (w) => oldBon(w, await buyer(w, null)),
+  'an old bon for a customer who is not there': (w) => oldBon(w, NOBODY),
+  'an old bon cancelled': async (w) => {
+    const customerId = await buyer(w);
+    await voidBon(w, await oldBon(w, customerId));
+    return bonsNow(w, customerId);
+  },
+  'an old bon cancelled, then written again': async (w) => {
+    const customerId = await buyer(w);
+    await voidBon(w, await oldBon(w, customerId));
+    await oldBon(w, customerId);
+    return bonsNow(w, customerId);
+  },
+  'an old bon cancelled twice': async (w) => {
+    const bonId = await oldBon(w, await buyer(w));
+    return twice(() => voidBon(w, bonId));
+  },
+  'an old bon that is not there cancelled': (w) => voidBon(w, NOBODY),
+  'an old bon cancelled by the counter': async (w) =>
+    voidBon(w, await oldBon(w, await buyer(w)), 'counter'),
+  'an old bon cancelled after some was paid': async (w) => {
+    const bonId = await oldBon(w, await buyer(w));
+    await w.money('owner').run('receivePayments', {
+      document: { kind: 'sales.opening_bon', id: bonId, label: 'Bon sebelum Bolusi' },
+      payments: cash(20_000),
+    });
+    return voidBon(w, bonId);
+  },
+  'a cart opened for a QR': async (w) => {
+    const first = await checkout(w);
+    return opened(w, first, first);
+  },
+  'a cart opened again as it was': async (w) => opened(w, await checkout(w), await checkout(w)),
+  'a cart opened again with more in it': async (w) =>
+    opened(w, await checkout(w), await checkout(w, { lines: [{ itemId: w.glass, qty: 3 }] })),
+  'a cart opened again for a customer': async (w) => {
+    const first = await checkout(w);
+    return opened(w, first, await checkout(w, { customerId: await buyer(w) }));
+  },
+  'a cart opened again for less than was paid': async (w) => {
+    await checkout(w);
+    await w.money('counter').run('receivePayments', {
+      document: { kind: 'sales.sale', id: CART, label: 'Keranjang' },
+      payments: cash(50_000),
+    });
+    return checkout(w, { lines: [{ itemId: w.glass, qty: 1 }] });
+  },
+  'a cart opened, then sold': async (w) => {
+    const first = await checkout(w);
+    const sale = await sell(w, 2, { checkoutId: CART });
+    return new Told([sale.saleNumber === first.saleNumber, sale.saleId === CART]);
+  },
+  'a sale between a cart opened and sold': async (w) => {
+    const first = await checkout(w);
+    const other = await sell(w, 1);
+    const sale = await sell(w, 2, { checkoutId: CART });
+    return new Told([sale.saleNumber === first.saleNumber, other.saleNumber === first.saleNumber]);
+  },
+  'a cart opened once it was sold': async (w) => {
+    await checkout(w);
+    await sell(w, 2, { checkoutId: CART });
+    return checkout(w, { lines: [{ itemId: w.glass, qty: 3 }] });
+  },
+  'a cart opened as it was once it was sold': async (w) => {
+    await checkout(w);
+    await sell(w, 2, { checkoutId: CART });
+    return checkout(w);
+  },
+  'a cart opened by a technician': (w) => checkout(w, {}, 'technician'),
+  'a cart opened with goods that are not there': (w) =>
+    checkout(w, { lines: [{ itemId: NOBODY, qty: 1 }] }),
+  'a cart opened with goods with no price': (w) =>
+    checkout(w, { lines: [{ itemId: w.unpriced, qty: 1 }] }),
+  'a cart opened with goods no longer sold': async (w) => {
+    await archive(w);
+    return checkout(w);
+  },
+  'a cart opened for a customer who is not there': (w) => checkout(w, { customerId: NOBODY }),
+  'a cart opened with a discount past the limit': async (w) => {
+    const first = await checkout(w, { discount: { amount: 5_000, reason: 'Langganan' } });
+    return opened(w, first, first);
+  },
+  'a cart opened with a discount of all of it': (w) =>
+    checkout(w, { discount: { amount: 2 * PRICE, reason: 'Langganan' } }),
+  'a cart emptied': (w) => emptied(w),
+  'a cart emptied of goods that are not there': (w) => emptied(w, NOBODY),
+  'a cart emptied by a technician': (w) => emptied(w, w.glass, 'technician'),
+  'a paket': async (w) => paketsNow(w, (await paket(w)).paketId),
+  'a paket changed': async (w) => {
+    const { paketId } = await paket(w);
+    await paket(w, {
+      paketId,
+      name: '  Paket lain ',
+      price: 60_000,
+      items: [{ itemId: w.glass, qty: 2 }],
+    });
+    return paketsNow(w, paketId);
+  },
+  'a paket taken off the list': async (w) => {
+    const { paketId } = await paket(w);
+    await paket(w, { paketId, archived: true });
+    return paketsNow(w, paketId);
+  },
+  'a paket by a manager': (w) => paket(w, {}, 'manager'),
+  'a paket by the counter': (w) => paket(w, {}, 'counter'),
+  'a paket of goods that are not there': (w) => paket(w, { items: [{ itemId: NOBODY, qty: 2 }] }),
+  'a paket of goods no longer sold': async (w) => {
+    await archive(w);
+    return paket(w);
+  },
+  'a paket of goods no longer sold taken off the list': async (w) => {
+    const { paketId } = await paket(w);
+    await archive(w);
+    await paket(w, { paketId, archived: true });
+    return paketsNow(w, paketId);
+  },
+  'a paket sold': async (w) => {
+    const { paketId } = await paket(w);
+    return sell(w, 1, {
+      lines: [
+        { itemId: w.glass, qty: 1 },
+        { itemId: w.charger, qty: 1 },
+      ],
+      pakets: [{ paketId, count: 1 }],
+      payments: cash(140_000),
+    });
+  },
+  'a paket sold once it was taken off the list': async (w) => {
+    const { paketId } = await paket(w);
+    await paket(w, { paketId, archived: true });
+    return sell(w, 1, {
+      lines: [
+        { itemId: w.glass, qty: 1 },
+        { itemId: w.charger, qty: 1 },
+      ],
+      pakets: [{ paketId, count: 1 }],
+      payments: cash(140_000),
+    });
+  },
+  'words learned': async (w) => {
+    await learn(w, [{ said: 'Kaca Bening', itemId: w.glass }]);
+    return taken(w, ['kaca bening', 'casan']);
+  },
+  'words learned again for other goods': async (w) => {
+    await learn(w, [{ said: 'barang uji', itemId: w.glass }]);
+    await learn(w, [{ said: 'barang uji', itemId: w.charger }]);
+    return taken(w, ['barang uji']);
+  },
+  "a customer's own words": async (w) => {
+    const customerId = await buyer(w);
+    await learn(w, [{ said: 'barang uji', itemId: w.glass }], customerId);
+    await learn(w, [{ said: 'barang uji', itemId: w.charger }]);
+    return taken(w, ['barang uji'], customerId);
+  },
+  'words learned for goods no longer sold': async (w) => {
+    await learn(w, [{ said: 'kaca bening', itemId: w.glass }]);
+    await archive(w);
+    return taken(w, ['kaca bening']);
+  },
+  'words learned for goods that are not there': (w) =>
+    learn(w, [{ said: 'barang uji', itemId: NOBODY }]),
+  'words learned, some for goods that are not there': async (w) => {
+    await learn(w, [
+      { said: 'kaca bening', itemId: w.glass },
+      { said: 'barang uji', itemId: NOBODY },
+    ]).catch(() => undefined);
+    return taken(w, ['kaca bening', 'barang uji']);
+  },
+  'words learned by a technician': (w) =>
+    learn(w, [{ said: 'barang uji', itemId: w.glass }], null, 'technician'),
 };
 
 test.each(Object.entries(STEPS))('%s', async (name, step) => {
   const real = await ending(await realWorld(Object.keys(STEPS).indexOf(name) + 1), step, read);
   expect(await ending(await madeUpWorld(), step, read)).toBe(real);
+});
+
+test('every command of Jual is done in both stores', () => {
+  expect([...ran].sort()).toEqual(Object.keys(salesModule.commands).sort());
 });
 
 test('goods brought back past their days are refused, and nothing is recorded', async () => {

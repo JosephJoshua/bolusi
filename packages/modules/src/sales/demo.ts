@@ -19,7 +19,12 @@ import {
 import type { CustomerKtpRow } from './customers.js';
 import {
   judgeBuyerTerms,
+  judgeCheckout,
   judgeClaim,
+  judgeItemCategory,
+  judgePaket,
+  judgePriceRules,
+  judgePrices,
   judgeQuote,
   judgeSale,
   judgeSaleCancel,
@@ -28,7 +33,8 @@ import {
 } from './demo-rules.js';
 import { isNik } from './ktp.js';
 import { learnedItems, orderWordKey } from './order-words.js';
-import { SALES_REFUSALS } from './rules.js';
+import { checkoutCartOf } from './applier.js';
+import { checkCategoryList, SALES_REFUSALS, staleCategories } from './rules.js';
 import { paketSaving, paketsSaving, type PaketItem, type SalePaket } from './paket.js';
 import {
   priceCategoriesBasisOf,
@@ -43,6 +49,7 @@ import {
 import { quoteStatus, quoteStepRefusal } from './machine.js';
 import type { QuoteDetail, QuoteRow } from './quotes.js';
 import { underUmum } from './pricing.js';
+import { canonicalJson } from '../shared/canonical-json.js';
 import { returnAmount, saleSubjectOf } from './returns.js';
 import { saleAllows, saleStage } from './machine.js';
 
@@ -81,6 +88,9 @@ export interface DemoSalesDeps {
   /** An item as a sale reads it; null for one the store does not have. */
   readonly item?:
     ((itemId: string) => { readonly name: string; readonly archived: boolean } | null) | undefined;
+  /** An item, or a product by its options, as a price is set on it. */
+  readonly priced?: DemoSalesBook['priced'] | undefined;
+  readonly isItemCategory?: DemoSalesBook['isItemCategory'] | undefined;
   readonly approvedDiscounts?: DemoSalesBook['approvedDiscounts'] | undefined;
   readonly countedSince?: DemoSalesBook['countedSince'] | undefined;
   /** Refuses, as Kas does, what the sale is paid with. */
@@ -243,6 +253,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   subject: (input: Input) => ApprovalSubject | null;
   /** Whether this cart was rung up, cancelled since or not. */
   rungUp: (saleId: string) => boolean;
+  /** Whether a cart was opened under this id for a QR payment, which money may then name. */
+  readonly openedCart: (id: string) => boolean;
   /** A standing sale's total and what came back from it; null once cancelled or unknown. */
   standing: (saleId: string) => { readonly total: number; readonly returned: number } | null;
   /** What asked-for pieces are worth now; null when they cannot come back. */
@@ -278,6 +290,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       savedAt: 1,
     },
   ];
+  /** Every price category there ever was: a price left on one taken off can still be cleared. */
+  const everListed = new Set(categories.map((row) => row.id));
   let minted = 0;
   let sales = 0;
   // Bon entered on "Mulai menggunakan Bolusi", cancelled ones kept.
@@ -297,6 +311,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       readonly saleNumber: string;
       readonly total: number;
       readonly customerId: string | null;
+      readonly cart: Record<string, unknown> | null;
     }
   >();
   // Sales rung up, as the `sale` query reads them.
@@ -371,8 +386,11 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     for (const char of customerId) hash = (hash * 31 + char.charCodeAt(0)) % 997;
     return hash % 3 === 0 ? 'c-reseller' : deps.tenantId;
   };
-  const categoryOf = (customerId: string): string =>
-    categorySet.get(customerId) ?? demoCategoryOf(customerId);
+  /** A customer whose category was taken off the list buys at Umum. */
+  const categoryOf = (customerId: string): string => {
+    const set = categorySet.get(customerId) ?? demoCategoryOf(customerId);
+    return categories.some((row) => row.id === set) ? set : deps.tenantId;
+  };
   const bonLimitOf = (customerId: string): number =>
     bonSet.get(customerId) ??
     (categories.find((row) => row.id === categoryOf(customerId)) ?? categories[0]!).bonLimit;
@@ -383,6 +401,10 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     holds: deps.hasPermission,
     limitOf: deps.limitOf ?? (() => null),
     item: (itemId) => (deps.item === undefined ? { archived: false } : deps.item(itemId)),
+    priced: (id) => (deps.priced === undefined ? { archived: false } : deps.priced(id)),
+    priceCategory: (id) =>
+      categories.some((row) => row.id === id) ? 'listed' : everListed.has(id) ? 'off' : null,
+    isItemCategory: deps.isItemCategory ?? (() => true),
     buyer: (customerId) => {
       const found = [...added, ...(deps.customers?.() ?? [])].find((row) => row.id === customerId);
       return found === undefined ? null : { phone: found.phone, bonLimit: bonLimitOf(customerId) };
@@ -479,14 +501,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     if (!deps.hasPermission(permission)) {
       return Promise.reject(new DomainError('PERMISSION_DENIED'));
     }
-    for (const row of rows) {
-      if (!categories.some((one) => one.id === row.categoryId)) {
-        throw SALES_REFUSALS.refuse('categoryNotFound', { code: 'ENTITY_NOT_FOUND' });
-      }
-      if (book.item(row.itemId) === null) {
-        throw SALES_REFUSALS.refuse('itemNotFound', { code: 'ENTITY_NOT_FOUND' });
-      }
-    }
+    judgePrices(book, rows);
     for (const row of rows) {
       seedFor(row.itemId);
       if (row.price === null) into.delete(key(row.itemId, row.categoryId));
@@ -589,7 +604,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     };
   })();
   if (lostCart !== null) {
-    checkouts.set(lostCart.id, { ...lostCart, customerId: null });
+    checkouts.set(lostCart.id, { ...lostCart, customerId: null, cart: null });
     deps.paidCart?.(lostCart);
   }
 
@@ -797,6 +812,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       });
     },
     rungUp: (saleId) => recorded.has(saleId),
+    openedCart: (id) => checkouts.has(id),
     standing: (saleId) => {
       const sale = recorded.get(saleId);
       return sale === undefined || sale.cancelled !== null
@@ -1272,7 +1288,9 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         return Promise.resolve({
           rows: [
             ...learnedItems(
-              learnedWords.filter((row) => keys.has(row.said)),
+              learnedWords.filter(
+                (row) => keys.has(row.said) && book.item(row.itemId)?.archived === false,
+              ),
               customerId,
             ).values(),
           ],
@@ -1300,7 +1318,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         const id = String(input['checkoutId']);
         const opened = checkouts.get(id);
         return Promise.resolve({
-          rows: opened === undefined ? [] : [{ id, ...opened, cart: null }],
+          rows: opened === undefined ? [] : [{ id, ...opened }],
           nextCursor: null,
         });
       }
@@ -1322,7 +1340,14 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       seedLinkOrder();
       if (name === 'recordOpeningBon') {
         const customerId = String(input['customerId']);
-        if (openingBons.some((bon) => bon.customerId === customerId && bon.voidedAt === null)) {
+        judgeBuyerTerms(book, customerId, true);
+        // One number is one customer, however often they were written down.
+        const phone = book.buyer(customerId)?.phone;
+        if (
+          openingBons.some(
+            (bon) => bon.voidedAt === null && book.buyer(bon.customerId)?.phone === phone,
+          )
+        ) {
           return Promise.reject(SALES_REFUSALS.refuse('openingBonTwice'));
         }
         const bon = {
@@ -1352,7 +1377,11 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       }
       if (name === 'learnOrderWords') {
         const customerId = (input['customerId'] as string | null) ?? null;
-        for (const line of input['lines'] as { said: string; itemId: string }[]) {
+        const lines = input['lines'] as { said: string; itemId: string }[];
+        if (lines.some((line) => book.item(line.itemId) === null)) {
+          throw SALES_REFUSALS.refuse('itemNotFound', { code: 'ENTITY_NOT_FOUND' });
+        }
+        for (const line of lines) {
           learnedWords.push({ said: orderWordKey(line.said), itemId: line.itemId, customerId });
         }
         return Promise.resolve(null);
@@ -1363,8 +1392,12 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         }
         const categoryId = input['categoryId'] as string | null;
         judgeBuyerTerms(book, String(input['customerId']), categoryId !== null);
-        if (categoryId !== null && !categories.some((row) => row.id === categoryId)) {
-          throw SALES_REFUSALS.refuse('categoryNotFound', { code: 'ENTITY_NOT_FOUND' });
+        // Umum is given as null, never by its id.
+        if (
+          categoryId !== null &&
+          (categoryId === deps.tenantId || !categories.some((row) => row.id === categoryId))
+        ) {
+          throw SALES_REFUSALS.refuse('categoryNotFound', { code: 'VALIDATION_FAILED' });
         }
         categorySet.set(input['customerId'] as string, categoryId ?? deps.tenantId);
         deps.notify();
@@ -1374,6 +1407,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         if (!deps.hasPermission(SALES_PERMISSION.sell)) {
           return Promise.reject(new DomainError('PERMISSION_DENIED'));
         }
+        judgeBuyerTerms(book, String(input['customerId']), false);
         if (!isNik(String(input['nik']))) return Promise.reject(SALES_REFUSALS.refuse('wrongNik'));
         const customerId = input['customerId'] as string;
         const before = ktps.get(customerId) ?? [];
@@ -1397,6 +1431,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           return Promise.reject(new DomainError('PERMISSION_DENIED'));
         }
         const customerId = input['customerId'] as string;
+        judgeBuyerTerms(book, customerId, input['on'] === true);
         let code: string | null = null;
         if (input['on'] === true) {
           const letters = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
@@ -1551,14 +1586,22 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         }
         const id = input['checkoutId'] as string;
         const opened = checkouts.get(id);
+        const total = totalOf();
+        const customerId = input['customerId'] as string | null;
+        const cart = checkoutCartOf({
+          lines: [...(input['lines'] as readonly PaketItem[])],
+          discount: discountOf(),
+          quoteId: input['quoteId'] as string | null | undefined,
+        });
+        const same =
+          opened?.total === total &&
+          opened.customerId === customerId &&
+          canonicalJson(opened.cart) === canonicalJson(cart);
+        if (!same) judgeCheckout(recorded.has(id), total, -(deps.owedOn?.(id) ?? 0));
         if (opened === undefined) sales += 1;
         const saleNumber = opened?.saleNumber ?? `J-DEMO-${String(sales)}`;
-        checkouts.set(id, {
-          saleNumber,
-          total: totalOf(),
-          customerId: input['customerId'] as string | null,
-        });
-        return Promise.resolve({ saleNumber, total: totalOf() });
+        checkouts.set(id, { saleNumber, total, customerId, cart });
+        return Promise.resolve({ saleNumber, total });
       }
       if (name === 'cancelSale') {
         const sale = recorded.get(String(input['saleId']));
@@ -1602,6 +1645,11 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         }
         const paketId = (input['paketId'] as string | null) ?? `paket-${String(pakets.size + 1)}`;
         const items = input['items'] as readonly { itemId: string; qty: number }[];
+        judgePaket(
+          book,
+          items.map((item) => item.itemId),
+          input['archived'] === true,
+        );
         pakets.set(paketId, {
           id: paketId,
           name: String(input['name']).trim(),
@@ -1628,10 +1676,14 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         if (!deps.hasPermission(SALES_PERMISSION.setPrices)) {
           return Promise.reject(new DomainError('PERMISSION_DENIED'));
         }
-        for (const one of input['rules'] as readonly {
+        const rules = input['rules'] as readonly {
           itemCategoryId: string;
           rules: readonly { categoryId: string; percent: number | null }[];
-        }[]) {
+        }[];
+        for (const one of rules) {
+          judgePriceRules(book, deps.tenantId, one.itemCategoryId, one.rules);
+        }
+        for (const one of rules) {
           for (const { categoryId, percent } of one.rules) {
             if (percent === null) priceRules.delete(key(one.itemCategoryId, categoryId));
             else priceRules.set(key(one.itemCategoryId, categoryId), percent);
@@ -1644,10 +1696,9 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         if (!deps.hasPermission(SALES_PERMISSION.setPrices)) {
           return Promise.reject(new DomainError('PERMISSION_DENIED'));
         }
-        for (const one of input['warranties'] as readonly {
-          categoryId: string;
-          days: number | null;
-        }[]) {
+        const set = input['warranties'] as readonly { categoryId: string; days: number | null }[];
+        for (const one of set) judgeItemCategory(book, one.categoryId);
+        for (const one of set) {
           warranties.set(one.categoryId, one.days ?? 0);
         }
         deps.notify();
@@ -1821,11 +1872,10 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       if (!deps.hasPermission(SALES_PERMISSION.manageCategories)) {
         return Promise.reject(new DomainError('PERMISSION_DENIED'));
       }
-      if (input['basis'] !== priceCategoriesBasisOf(categories)) {
-        return Promise.reject(new DomainError('INVALID_TRANSITION'));
-      }
       const umum = input['umum'] as DraftRow;
       const others = input['others'] as readonly DraftRow[];
+      checkCategoryList(deps.tenantId, umum, others);
+      if (input['basis'] !== priceCategoriesBasisOf(categories)) throw staleCategories();
       const ids = others.map((row) => row.id ?? `c-new-${String(++minted)}`);
       const savedAt = (priceCategoriesBasisOf(categories) ?? 0) + 1;
       categories = [
@@ -1846,6 +1896,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           savedAt,
         })),
       ];
+      for (const id of ids) everListed.add(id);
       deps.notify();
       return Promise.resolve({ categoryIds: ids });
     },

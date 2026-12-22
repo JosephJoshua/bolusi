@@ -25,6 +25,11 @@ export interface DemoSalesBook {
   /** Up to what the acting person may; null for no limit, 0 for not at all. */
   readonly limitOf: (permission: string) => number | null;
   readonly item: (itemId: string) => { readonly archived: boolean } | null;
+  /** An item, or a product whose options share its price; archived once none of them is sold. */
+  readonly priced: (id: string) => { readonly archived: boolean } | null;
+  /** A price category on the list, one taken off it, or null for one that never was. */
+  readonly priceCategory: (categoryId: string) => 'listed' | 'off' | null;
+  readonly isItemCategory: (id: string) => boolean;
   readonly buyer: (customerId: string) => DemoBuyer | null;
   /** Discounts an approver allowed this person on this sale, each for a cart of `total`. */
   readonly approvedDiscounts: (
@@ -129,6 +134,68 @@ export function judgeBuyerTerms(book: DemoSalesBook, customerId: string, asks: b
   const buyer = book.buyer(customerId);
   if (buyer === null) throw refuse('customerNotFound', 'ENTITY_NOT_FOUND');
   if (asks && (buyer.phone ?? '').trim() === '') throw refuse('needsPhone');
+}
+
+interface PriceRow {
+  readonly categoryId: string;
+  /** Null clears it, which only needs what it was on to have existed. */
+  readonly price: number | null;
+}
+
+function judgePriceCategories(book: DemoSalesBook, rows: readonly PriceRow[]): void {
+  for (const { categoryId, price } of rows) {
+    const category = book.priceCategory(categoryId);
+    if (category === null || (category === 'off' && price !== null)) {
+      throw refuse('categoryNotFound');
+    }
+  }
+}
+
+export function judgePrices(
+  book: DemoSalesBook,
+  rows: readonly (PriceRow & { readonly itemId: string })[],
+): void {
+  for (const { itemId, price } of rows) {
+    const item = book.priced(itemId);
+    if (item === null || (item.archived && price !== null)) {
+      throw refuse('itemNotFound', 'ENTITY_NOT_FOUND');
+    }
+  }
+  judgePriceCategories(book, rows);
+}
+
+/** `itemCategoryId` is the business's id for goods in no category. */
+export function judgePriceRules(
+  book: DemoSalesBook,
+  tenantId: string,
+  itemCategoryId: string,
+  rules: readonly { readonly categoryId: string; readonly percent: number | null }[],
+): void {
+  if (itemCategoryId !== tenantId) judgeItemCategory(book, itemCategoryId);
+  if (rules.some((rule) => rule.categoryId === tenantId)) throw refuse('categoryNotFound');
+  judgePriceCategories(
+    book,
+    rules.map(({ categoryId, percent }) => ({ categoryId, price: percent })),
+  );
+}
+
+export function judgeItemCategory(book: DemoSalesBook, id: string): void {
+  if (!book.isItemCategory(id)) throw refuse('itemCategoryNotFound', 'ENTITY_NOT_FOUND');
+}
+
+/** A paket's items are all still sold; one taken off the list may hold any. */
+export function judgePaket(
+  book: DemoSalesBook,
+  itemIds: readonly string[],
+  archived: boolean,
+): void {
+  if (archived) return;
+  if (itemIds.some((id) => book.item(id)?.archived !== false)) throw refuse('wrongPaket');
+}
+
+export function judgeCheckout(sold: boolean, total: number, paid: number): void {
+  if (sold) throw refuse('saleRecordedTwice');
+  if (total < paid) throw refuse('belowPaid');
 }
 
 export function judgeClaim(book: DemoSalesBook, sale: SaleRow, warrantyDays: number): void {

@@ -553,6 +553,9 @@ export type DemoInventoryRuntime = InventoryRuntime & {
   readonly demoItem: (
     itemId: string,
   ) => { readonly name: string; readonly archived: boolean } | null;
+  /** An item, or a product by its options: archived once none is sold; null when there is none. */
+  readonly demoPriced: (id: string) => { readonly archived: boolean } | null;
+  readonly demoIsCategory: (categoryId: string) => boolean;
   /** Where Perlu dipesan reads the demo's supplier orders from (purchasing's demo sets it). */
   readonly setDemoReorderSupplies: (supplies: () => readonly ReorderSupply[]) => void;
 };
@@ -1975,6 +1978,11 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       const item = items.find((p) => p.id === itemId);
       return item === undefined ? null : { name: item.name, archived: item.archived };
     },
+    demoPriced: (id: string) => {
+      const under = items.filter((p) => p.id === id || p.productId === id);
+      return under.length === 0 ? null : { archived: under.every((p) => p.archived) };
+    },
+    demoIsCategory: (categoryId: string) => categories.some((c) => c.id === categoryId),
     demoItemName: (itemId: string) => find(itemId).name,
     demoItemNamed: (prefix: string) => {
       const item = items.find((p) => p.name.startsWith(prefix));

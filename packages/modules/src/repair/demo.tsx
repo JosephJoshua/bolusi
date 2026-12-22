@@ -2976,7 +2976,11 @@ export function demoRepairRuntime(
       priceOf: ({ kind, id }) => {
         const ticket = tickets.find((t) => t.id === id);
         if (ticket !== undefined) return amountOwed(ticket);
-        return kind === DEPOSIT_DOCUMENT_KIND || ledger.documentMoney(id) !== null ? 0 : null;
+        return kind === DEPOSIT_DOCUMENT_KIND ||
+          ledger.documentMoney(id) !== null ||
+          salesDemo?.openedCart(id) === true
+          ? 0
+          : null;
       },
       approvedCashOut: ({ entryId, kind, drawer }) =>
         Math.max(
@@ -3521,6 +3525,8 @@ export function demoRepairRuntime(
         hasPermission: (id) => permitted.has(id),
         limitOf: (id) => demoLimitOf(actor, permitted, id),
         item: inventory.demoItem,
+        priced: inventory.demoPriced,
+        isItemCategory: inventory.demoIsCategory,
         takeBack: inventory.takeBackDemoStock,
         judgePayments: (payments) => ledger.judgePayments(payments),
         countedSince: (saleId, at) => ledger.countedSince(saleId, at),
