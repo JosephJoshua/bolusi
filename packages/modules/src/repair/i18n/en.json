@@ -1330,6 +1330,10 @@
       "title": "Cash difference shrank unsettled",
       "note": "The count before it was off and not settled. Check the drawer."
     },
+    "accountClosed": {
+      "title": "Money through an inactive account",
+      "note": "This account was already turned off. Check the money really went through it."
+    },
     "notaMismatch": {
       "title": "Costs their nota does not match",
       "total": "Nota total {amount}, {gap} apart",

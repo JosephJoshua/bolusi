@@ -153,6 +153,11 @@ export const MONEY_CONFLICT_KEY = {
    * owner checks the drawer.
    */
   countRedone: 'money.count_redone',
+  /**
+   * Money recorded offline through an account or drawer another device had turned off meanwhile: it
+   * stands (rules.ts `accountUsed`), under the refusal's own key. An owner checks where it went.
+   */
+  accountClosed: 'money.refusal.accountNotUsable',
 } as const;
 
 /** A nota dated more than this many store days before its cost is flagged as old. */

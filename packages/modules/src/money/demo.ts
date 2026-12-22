@@ -387,6 +387,20 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     }),
   );
 
+  // Paid into an account the owner had turned off, on a phone that had not heard.
+  if (accounts.some((row) => row.id === DEMO_CLOSED_ACCOUNT_ID)) {
+    entries.push(
+      entry({
+        id: DEMO_CLOSED_ACCOUNT_ENTRY_ID,
+        kind: 'payment_received',
+        account: `account:${DEMO_CLOSED_ACCOUNT_ID}`,
+        amount: 275_000,
+        createdAt: now - 50 * HOUR,
+        ...document('t-demo-closed', 'K7Q-0003'),
+      }),
+    );
+  }
+
   const drawerRows: DrawerRow[] = [
     {
       ref: CASH_ACCOUNT,
@@ -1284,7 +1298,10 @@ export function demoQris(options: {
 export const DEMO_COST_ENTRY_ID = 'm-cost';
 /** A bill the demo's counter took on a servisan its owner had already cancelled. */
 export const DEMO_PAID_AFTER_CANCEL_ID = 'm-paid-cancelled';
-/** Its nota photo; the demo draws it as a small fuel nota. */
+/** A bank account the demo's owner turned off, and a payment a phone still took through it. */
+export const DEMO_CLOSED_ACCOUNT_ID = '01920000-0000-7000-8000-00000000a004';
+export const DEMO_CLOSED_ACCOUNT_ENTRY_ID = 'm-closed-account';
+/** The cost's nota photo; the demo draws it as a small fuel nota. */
 export const DEMO_COST_NOTA_ID = '0193a000-0000-7000-8000-00000000c057';
 
 /**
