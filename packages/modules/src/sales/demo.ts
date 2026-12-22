@@ -255,6 +255,9 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   rungUp: (saleId: string) => boolean;
   /** Whether a cart was opened under this id for a QR payment, which money may then name. */
   readonly openedCart: (id: string) => boolean;
+  readonly openingBonStands: (bonId: string) => boolean;
+  /** A customer's records, all of one number: who Titipan is kept for. None without a number. */
+  readonly depositorsWith: (customerId: string) => readonly string[];
   /** A standing sale's total and what came back from it; null once cancelled or unknown. */
   standing: (saleId: string) => { readonly total: number; readonly returned: number } | null;
   /** What asked-for pieces are worth now; null when they cannot come back. */
@@ -813,6 +816,15 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     },
     rungUp: (saleId) => recorded.has(saleId),
     openedCart: (id) => checkouts.has(id),
+    openingBonStands: (bonId) =>
+      openingBons.some((bon) => bon.id === bonId && bon.voidedAt === null),
+    depositorsWith: (customerId) => {
+      const phone = book.buyer(customerId)?.phone ?? '';
+      if (phone.trim() === '') return [];
+      return [...added, ...(deps.customers?.() ?? [])]
+        .filter((row) => row.phone === phone)
+        .map((row) => row.id);
+    },
     standing: (saleId) => {
       const sale = recorded.get(saleId);
       return sale === undefined || sale.cancelled !== null
@@ -1342,12 +1354,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         const customerId = String(input['customerId']);
         judgeBuyerTerms(book, customerId, true);
         // One number is one customer, however often they were written down.
-        const phone = book.buyer(customerId)?.phone;
-        if (
-          openingBons.some(
-            (bon) => bon.voidedAt === null && book.buyer(bon.customerId)?.phone === phone,
-          )
-        ) {
+        const same = port.depositorsWith(customerId);
+        if (openingBons.some((bon) => bon.voidedAt === null && same.includes(bon.customerId))) {
           return Promise.reject(SALES_REFUSALS.refuse('openingBonTwice'));
         }
         const bon = {

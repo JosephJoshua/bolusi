@@ -18,6 +18,7 @@ const kas = (now: number) =>
       limitOf: () => null,
       rolesHeld: () => [],
       priceOf: () => null,
+      depositorsWith: (customerId) => [customerId],
       approvedCashOut: () => 0,
     },
     () => undefined,

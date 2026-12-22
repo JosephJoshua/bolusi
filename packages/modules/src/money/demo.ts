@@ -93,6 +93,8 @@ export interface DemoMoneyOptions {
   readonly rolesHeld: () => readonly string[];
   /** What a servisan or sale costs; null for one the made-up store does not have. */
   readonly priceOf: (document: MoneyDocument) => number | null;
+  readonly depositorsWith: DemoBook['depositorsWith'];
+  readonly reducible?: DemoBook['reducible'] | undefined;
   /** The most an owner approved for a cash-out, under the id it was asked with; 0 for none. */
   readonly approvedCashOut: DemoBook['approvedCashOut'];
   /** Whether they see what one person was paid (`pay.read`); no by default, as the counter. */
@@ -645,6 +647,11 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
   const documentMoney = (documentId: string): DocumentMoney | null => {
     const mine = entries.filter((e) => e.documentId === documentId);
     if (mine.length === 0) return null;
+    // A deposit's "paid" is what is left of it: what it paid for has gone to that sale.
+    if (mine[0]!.documentKind === DEPOSIT_DOCUMENT_KIND) {
+      const left = depositLeft(documentId);
+      return { balance: -left, charged: 0, reduced: 0, paid: left, entries: mine };
+    }
     const total = (kind: EntryKind) =>
       mine
         .filter((e) => e.kind === kind && e.voidedAt === null)
@@ -774,6 +781,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     holds: options.holds,
     limitOf: options.limitOf,
     priceOf: options.priceOf,
+    depositorsWith: options.depositorsWith,
+    reducible: options.reducible ?? (() => true),
     approvedCashOut: options.approvedCashOut,
     entries,
     books,
@@ -1418,22 +1427,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           return Promise.resolve({ entryId });
         }
         case 'voidDepositOpening': {
-          const at = entries.findIndex(
-            (e) => e.id === input['entryId'] && e.kind === 'deposit_opened' && e.voidedAt === null,
-          );
-          const opened = entries[at];
-          if (opened === undefined) return Promise.reject(MONEY_REFUSALS.refuse('paymentNotFound'));
-          if (depositLeft(opened.documentId ?? '') < opened.amount) {
-            return Promise.reject(MONEY_REFUSALS.refuse('depositSpent'));
-          }
-          entries[at] = {
-            ...opened,
-            voidedBy: options.actor(),
-            voidedAt: now + ids,
-            voidReason: String(input['reason']),
-          };
-          ids += 1;
-          notify();
+          markVoided(String(input['entryId']), String(input['reason']));
           return Promise.resolve(null);
         }
         case 'voidPayment':

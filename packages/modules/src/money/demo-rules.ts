@@ -78,6 +78,10 @@ export interface DemoBook {
   readonly owedOn: (loanId: string) => number;
   /** What a document costs; null for one the made-up store does not have. */
   readonly priceOf: (document: MoneyDocument) => number | null;
+  /** False for a charge only its own cancel takes off, as an old bon's while it stands. */
+  readonly reducible: (document: Pick<MoneyDocument, 'kind' | 'id'>) => boolean;
+  /** Every record of a customer Titipan is kept for, by their number; none without a number. */
+  readonly depositorsWith: (customerId: string) => readonly string[];
   /** Where a month of a monthly cost stands; null for a cost it does not have. */
   readonly recurringStage: (id: string, month: string) => RecurringMonthStage | null;
   /** The most an owner approved for this cash-out, under the id it was asked with. */
@@ -94,6 +98,7 @@ const CODES: Partial<Record<Refusal, string>> = {
   incomeNotAllowed: 'PERMISSION_DENIED',
   accountMoneyNotAllowed: 'PERMISSION_DENIED',
   documentNotFound: 'ENTITY_NOT_FOUND',
+  notThisStore: 'PERMISSION_DENIED',
   paymentNotFound: 'ENTITY_NOT_FOUND',
   cashMoveNotFound: 'ENTITY_NOT_FOUND',
   countNotFound: 'ENTITY_NOT_FOUND',
@@ -384,6 +389,8 @@ export function demoVoidLock(book: DemoBook, entry: DemoEntry): MoneyEntryRow['v
 }
 
 function chargedInFull(book: DemoBook, document: Pick<MoneyDocument, 'kind' | 'id'>): boolean {
+  // A deposit is never charged: it is the customer's until they spend it.
+  if (document.kind === DEPOSIT_DOCUMENT_KIND) return false;
   const price = book.priceOf({ ...document, label: '' });
   return price !== null && (book.documentMoney(document.id)?.charged ?? 0) >= price;
 }
@@ -522,6 +529,10 @@ export function judgeReduction(
   amount: number,
 ): void {
   const money = book.documentMoney(document.id);
+  if (money === null && book.priceOf({ ...document, label: '' }) === null) {
+    throw refuse('documentNotFound');
+  }
+  if (!book.reducible(document)) throw refuse('notReducible');
   if (money === null || amount > money.charged - money.reduced) {
     throw MONEY_REFUSALS.refuse('aboveCharged', { code: 'VALIDATION_FAILED' });
   }
@@ -539,6 +550,9 @@ function refundMoney(book: DemoBook, input: Input): void {
   const amount = Number(input['amount']);
   const money = book.documentMoney(document.id);
   const credit = Math.max(0, -(money?.balance ?? 0));
+  if (document.kind === DEPOSIT_DOCUMENT_KIND && amount > book.depositLeft(document.id)) {
+    throw refuse('aboveDeposit');
+  }
   if (money === null || amount > money.paid) {
     throw MONEY_REFUSALS.refuse('refundAbovePaid', { code: 'VALIDATION_FAILED' });
   }
@@ -633,17 +647,28 @@ function saveCategory(book: DemoBook, input: Input): void {
   if (categoryListProblems(kind, items, before).length > 0) throw refuse('categoryListInvalid');
 }
 
-function saveAccount(book: DemoBook, input: Input): void {
+function saveAccount(book: DemoBook, input: Input, central: boolean): void {
   const saved = book.accounts.find((row) => row.id === input['accountId']);
+  if (saved !== undefined && saved.central !== central) throw refuse('notThisStore');
   if (saved !== undefined && saved.kind !== input['kind']) throw refuse('accountKindChanged');
 }
 
 function openDeposit(book: DemoBook, input: Input): void {
+  const same = book.depositorsWith(String(input['customerId']));
+  if (same.length === 0) throw refuse('documentNotFound');
   const standing = book.entries.some(
-    (e) =>
-      e.kind === 'deposit_opened' && e.documentId === input['customerId'] && e.voidedBy === null,
+    (e) => e.kind === 'deposit_opened' && same.includes(e.documentId ?? '') && e.voidedBy === null,
   );
   if (standing) throw refuse('depositOpenedTwice');
+}
+
+function voidDepositOpening(book: DemoBook, input: Input): void {
+  const opened = book.entries.find((e) => e.id === input['entryId'] && e.kind === 'deposit_opened');
+  if (opened === undefined) throw refuse('paymentNotFound');
+  if (opened.voidedBy !== null) throw MONEY_REFUSALS.refuse('alreadyVoided');
+  if (book.depositLeft(opened.documentId ?? '') < opened.amount) {
+    throw MONEY_REFUSALS.refuse('depositSpent');
+  }
 }
 
 /** Throws what the real module refuses `name` with, as the ledger stands. */
@@ -675,12 +700,14 @@ export function judgeMoney(book: DemoBook, name: string, input: Input): void {
       return saveCategory(book, input);
     case 'saveAccount':
     case 'saveCentralAccount':
-      return saveAccount(book, input);
+      return saveAccount(book, input, name === 'saveCentralAccount');
     case 'saveDrawer':
       if (input['drawer'] === CASH_ACCOUNT && input['active'] === false) {
         throw refuse('mainDrawerStays');
       }
       return undefined;
+    case 'voidDepositOpening':
+      return voidDepositOpening(book, input);
     case 'openDeposit':
       return openDeposit(book, input);
     case 'skipRecurringMonth':

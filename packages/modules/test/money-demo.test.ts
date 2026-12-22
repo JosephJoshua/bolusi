@@ -16,6 +16,7 @@ test('its cash is still to count today, at any hour', async () => {
         limitOf: () => null,
         rolesHeld: () => [],
         priceOf: () => null,
+        depositorsWith: (customerId) => [customerId],
         approvedCashOut: () => 0,
       },
       () => undefined,

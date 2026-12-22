@@ -144,6 +144,7 @@ import {
 import {
   SALES_APPROVAL_KIND,
   SALES_CONFLICT_KEY,
+  OPENING_BON_DOCUMENT_KIND,
   SALES_DOCUMENT_KIND,
   SALES_PERMISSION,
   SALES_RETURN_ENTITY,
@@ -2976,12 +2977,14 @@ export function demoRepairRuntime(
       priceOf: ({ kind, id }) => {
         const ticket = tickets.find((t) => t.id === id);
         if (ticket !== undefined) return amountOwed(ticket);
-        return kind === DEPOSIT_DOCUMENT_KIND ||
-          ledger.documentMoney(id) !== null ||
-          salesDemo?.openedCart(id) === true
-          ? 0
-          : null;
+        if (kind === DEPOSIT_DOCUMENT_KIND) {
+          return (salesDemo?.depositorsWith(id).length ?? 0) > 0 ? 0 : null;
+        }
+        return ledger.documentMoney(id) !== null || salesDemo?.openedCart(id) === true ? 0 : null;
       },
+      reducible: ({ kind, id }) =>
+        kind !== OPENING_BON_DOCUMENT_KIND || salesDemo?.openingBonStands(id) !== true,
+      depositorsWith: (customerId) => salesDemo?.depositorsWith(customerId) ?? [],
       approvedCashOut: ({ entryId, kind, drawer }) =>
         Math.max(
           0,

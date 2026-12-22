@@ -22,7 +22,9 @@ import {
 interface World {
   readonly money: (role: DemoRepairRole) => TwinPort;
   readonly sales: (role: DemoRepairRole) => TwinPort;
+  readonly inventory: (role: DemoRepairRole) => TwinPort;
   readonly storeId: string;
+  readonly tenantId: string;
   readonly receipt: () => unknown;
   readonly now: () => number;
   readonly bank: string;
@@ -158,6 +160,57 @@ const depositNow = async (w: World, customerId: string) => {
     terms.deposit,
     written.map((row) => [row.kind, row.amount, row.left, row.note, row.voidedAt !== null]),
   ]);
+};
+
+type Document = { readonly kind: string; readonly id: string };
+const lowered = (w: World, document: Document, amount: number, role: DemoRepairRole = 'owner') =>
+  w.money(role).run('reduceCharge', {
+    document: { ...document, label: 'Uji' },
+    amount,
+    reason: 'Potongan',
+  });
+const loweredBon = async (w: World) => {
+  const { bonId } = await w.sales('owner').run('recordOpeningBon', {
+    customerId: await customer(w),
+    amount: 80_000,
+    dueOn: w.now() + 86_400_000,
+    note: null,
+  });
+  return lowered(w, { kind: 'sales.opening_bon', id: bonId }, 20_000);
+};
+/** One thing of 40.000 sold to a customer: on bon, or paid from their Titipan. */
+const sold = async (w: World, customerId: string, by: 'bon' | 'deposit'): Promise<Document> => {
+  const { itemId } = await w.inventory('owner').run('addItem', { name: 'Kabel uji', fits: [] });
+  await w.inventory('owner').run('countStock', { counts: [{ itemId, counted: 2 }] });
+  await w
+    .sales('owner')
+    .run('setPrices', { itemId, prices: [{ categoryId: w.tenantId, price: 40_000 }] });
+  const { saleId } = await w.sales('counter').run('recordSale', {
+    customerId,
+    lines: [{ itemId, qty: 1 }],
+    ...(by === 'bon'
+      ? { payments: [], bon: 40_000 }
+      : { payments: [{ account: 'customer_deposits', amount: 40_000, depositOf: customerId }] }),
+  });
+  return { kind: 'sales.sale', id: saleId };
+};
+const onBon = async (w: World): Promise<Document> => {
+  const customerId = await customer(w);
+  await w.sales('owner').run('setCustomerBonLimit', { customerId, bonLimit: 100_000 });
+  return sold(w, customerId, 'bon');
+};
+const givenBack = (w: World, customerId: string, amount: number, role: DemoRepairRole = 'owner') =>
+  w.money(role).run('refund', {
+    document: { kind: 'customer_deposit', id: customerId, label: 'Titipan' },
+    account: 'cash',
+    amount,
+    reason: 'Diminta',
+  });
+const moneyOf = async (w: World, { kind, id }: Document) => {
+  const [{ balance, charged, reduced, paid }] = (
+    await w.money('owner').query('documentMoney', { kind, id })
+  ).rows;
+  return new Told([balance, charged, reduced, paid]);
 };
 
 const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
@@ -408,14 +461,73 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   'an old Titipan cancelled after some was given back': async (w) => {
     const customerId = await customer(w);
     const entryId = await oldDeposit(w, customerId);
-    await w.money('owner').run('refund', {
-      document: { kind: 'money.deposit', id: customerId, label: 'Titipan' },
-      account: 'cash',
-      amount: 10_000,
-      reason: 'Diminta',
-    });
+    await givenBack(w, customerId, 10_000);
     return voidDeposit(w, entryId);
   },
+  'an old Titipan given back': async (w) => {
+    const customerId = await customer(w);
+    await oldDeposit(w, customerId);
+    await givenBack(w, customerId, 30_000);
+    return moneyOf(w, { kind: 'customer_deposit', id: customerId });
+  },
+  'an old Titipan given back past what is left': async (w) => {
+    const customerId = await customer(w);
+    await oldDeposit(w, customerId);
+    await givenBack(w, customerId, 30_000);
+    return givenBack(w, customerId, 60_000);
+  },
+  'an old Titipan given back by the counter': async (w) => {
+    const customerId = await customer(w);
+    await oldDeposit(w, customerId);
+    return givenBack(w, customerId, 30_000, 'counter');
+  },
+  'an old Titipan given back by a manager': async (w) => {
+    const customerId = await customer(w);
+    await oldDeposit(w, customerId);
+    return givenBack(w, customerId, 30_000, 'manager');
+  },
+  'a Titipan taken in, then given back past what is left': async (w) => {
+    const customerId = await customer(w);
+    await w.money('counter').run('receivePayments', {
+      document: { kind: 'customer_deposit', id: customerId, label: 'Titipan' },
+      payments: [{ account: 'cash', amount: 50_000 }],
+    });
+    return givenBack(w, customerId, 60_000);
+  },
+  'a Titipan from a customer with no number': async (w) =>
+    w.money('counter').run('receivePayments', {
+      document: { kind: 'customer_deposit', id: await customer(w, null), label: 'Titipan' },
+      payments: [{ account: 'cash', amount: 50_000 }],
+    }),
+  'a Titipan that paid a sale, then given back past what is left': async (w) => {
+    const customerId = await customer(w);
+    await oldDeposit(w, customerId);
+    await sold(w, customerId, 'deposit');
+    return givenBack(w, customerId, 60_000);
+  },
+  'what a Titipan reads as once it paid a sale': async (w) => {
+    const customerId = await customer(w);
+    await oldDeposit(w, customerId);
+    await sold(w, customerId, 'deposit');
+    return moneyOf(w, { kind: 'customer_deposit', id: customerId });
+  },
+  'an old bon that stands lowered': (w) => loweredBon(w),
+  'a bill lowered': async (w) => {
+    const document = await onBon(w);
+    await lowered(w, document, 20_000);
+    return moneyOf(w, document);
+  },
+  'a bill lowered past what it charged': async (w) => lowered(w, await onBon(w), 90_000),
+  'a bill lowered by a manager': async (w) => lowered(w, await onBon(w), 20_000, 'manager'),
+  'a bill lowered by the counter': async (w) => lowered(w, await onBon(w), 20_000, 'counter'),
+  'a bill that is not there lowered': (w) =>
+    w.money('owner').run('reduceCharge', {
+      document: { ...w.ticket, id: NOBODY },
+      amount: 1_000,
+      reason: 'x',
+    }),
+  'a servisan not charged yet lowered': (w) =>
+    w.money('owner').run('reduceCharge', { document: w.ticket, amount: 1_000, reason: 'Potongan' }),
   'account kind changed': (w) =>
     w.money('owner').run('saveAccount', { accountId: w.bank.slice(8), kind: 'qris', name: 'BRI' }),
   'main drawer off': (w) =>
