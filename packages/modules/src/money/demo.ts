@@ -255,6 +255,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
   const start = dayStart(now);
   const today = (hoursAgo: number): number =>
     Math.max(now - hoursAgo * HOUR, start + ((now - start) * (4 - hoursAgo)) / 4);
+  // The last count, always before midnight, so today's cash is still to count at any hour.
+  const lastNight = Math.min(now - 14 * HOUR, start - HOUR);
   const entries: Stored[] = [
     entry({ kind: 'cash_moved', subKind: 'float', amount: 200_000, reason: 'Modal kembalian' }),
     // A month's pay out of the drawer: Kas names it "Gaji", its amount only to whoever reads pay.
@@ -270,7 +272,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
       amount: 190_000,
       // Counted again after a first check came out further off.
       firstCounted: 170_000,
-      createdAt: now - 14 * HOUR,
+      createdAt: lastNight,
     }),
     // A screen replaced in cash this morning: the drawer holds enough for a day's pay and kasbon.
     entry({
@@ -361,7 +363,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     }),
   ];
   // The float came in before last night's count, which found 10.000 short.
-  entries[0] = { ...entries[0]!, createdAt: now - 20 * HOUR };
+  entries[0] = { ...entries[0]!, createdAt: lastNight - 6 * HOUR };
   if (options.debt !== undefined) {
     entries.push(
       entry({
@@ -382,7 +384,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
       kind: 'payment_received',
       account: CASH_ACCOUNT,
       amount: 60_000,
-      createdAt: now - 18 * HOUR,
+      createdAt: lastNight - 4 * HOUR,
       ...document('t-demo-g', 'K7Q-0007'),
     }),
   );

@@ -41,7 +41,7 @@ import {
 import type { ClaimLotRow, ReturnShippingRow } from '../claims/queries.js';
 import { MAX_PAYMENT, sendsReturns } from '../constants.js';
 import { tp, type PurchasingKey } from '../i18n.js';
-import { wholeParts } from '../payments/pay-form.js';
+import { wholeParts } from '../../shared/whole-parts.js';
 import type { ReturnDetailRow } from '../returns/queries.js';
 import type { ReturnDraft } from '../returns/return-form.js';
 import { useOrderStoreName, usePurchasingRuntime } from '../runtime.js';
