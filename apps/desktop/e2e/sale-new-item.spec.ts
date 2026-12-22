@@ -16,7 +16,7 @@ import {
 import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
-import { openPlace, toBoard } from './sidebar.js';
+import { navButton, openPlace, toBoard } from './sidebar.js';
 import { shoot } from './shoot.js';
 
 const DATA_DIR = mkdtempSync(path.join(tmpdir(), 'bolusi-e2e-'));
@@ -77,11 +77,7 @@ for (const [width, height] of [
     await page.getByTestId('nav.beranda').click();
     await expect(page.getByTestId('desktop.beranda.card.payments')).toBeVisible();
 
-    await page
-      .getByRole('navigation')
-      .getByRole('button', { name: 'Jual', exact: true })
-      .first()
-      .click();
+    await navButton(page, 'Jual').first().click();
     await page.getByTestId('sales.desk.sell.search').fill('Holder HP motor');
     await expect(page.getByTestId('sales.desk.sell.addNew')).toContainText(
       'Tambah barang baru “Holder HP motor”',

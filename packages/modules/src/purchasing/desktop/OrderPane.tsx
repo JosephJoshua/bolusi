@@ -24,7 +24,7 @@ import { useOrderActions } from '../actions.js';
 import { tp, type PurchasingKey } from '../i18n.js';
 import { orderMessage, orderMessageUrl } from '../order-message.js';
 import {
-  STAGE_CHIP,
+  orderChip,
   offeredOrderActions,
   orderDates,
   orderHistory,
@@ -100,7 +100,7 @@ export function OrderPane({
     setDone(key);
   };
   const query = usePurchasingQuery(
-    async (rt) => (await rt.query('getOrder', { orderId })).rows[0],
+    async (rt) => (await rt.query('getOrder', { orderId, now: Date.now() })).rows[0],
     `desk.order:${orderId}:${String(reloadNonce)}`,
   );
   const order = query.status === 'ready' ? query.data : undefined;
@@ -181,7 +181,7 @@ export function OrderPane({
     const actions = offeredOrderActions(row.stage, runtime);
     // Cancel already ends the pane (below), so the menu does not offer it a second time.
     const more = orderMoreMoves(row, runtime).filter((move) => move.key !== 'cancel');
-    const chip = STAGE_CHIP[row.stage];
+    const chip = orderChip(row);
     return (
       <header className="flex flex-col gap-4 border-b border-border px-6 pb-4 pt-4">
         <div className="flex items-start gap-2">
@@ -230,11 +230,7 @@ export function OrderPane({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-2">
             <span data-testid={`${testId}.stage`}>
-              <Chip
-                label={tp(`purchasing.stage.${row.stage}`)}
-                icon={STAGE_ICON[chip.icon]}
-                tone={chip.tone}
-              />
+              <Chip label={chip.label} icon={STAGE_ICON[chip.icon]} tone={chip.tone} />
             </span>
             <span className="text-small text-text-muted">{orderDates(row).join(' · ')}</span>
           </div>

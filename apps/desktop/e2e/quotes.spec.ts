@@ -17,7 +17,7 @@ import {
 import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 import { shoot } from './shoot.js';
-import { toBoard } from './sidebar.js';
+import { navButton, toBoard } from './sidebar.js';
 
 const DATA_DIR = mkdtempSync(path.join(tmpdir(), 'bolusi-e2e-'));
 const ARTIFACTS = path.join(import.meta.dirname, 'artifacts', 'quotes');
@@ -70,8 +70,7 @@ for (const [width, height] of [
     await page.reload();
     await toBoard(page);
     const size = `${String(width)}x${String(height)}`;
-    const nav = (name: string) =>
-      page.getByRole('navigation').getByRole('button', { name, exact: true }).first().click();
+    const nav = (name: string) => navButton(page, name).first().click();
 
     const fillQuote = async (): Promise<void> => {
       await nav('Jual');

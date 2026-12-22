@@ -42,6 +42,16 @@ function isGroup(entry: NavItem | NavGroup): entry is NavGroup {
   return 'items' in entry;
 }
 
+/** What waits in any section of a folded place, so a count is never hidden by the fold. */
+function foldedCount(items: readonly NavItem[]): Pick<NavItem, 'count' | 'countLabel'> {
+  const waiting = items.filter((item) => item.count !== undefined);
+  if (waiting.length === 0) return { count: undefined, countLabel: undefined };
+  return {
+    count: waiting.reduce((sum, item) => sum + (item.count ?? 0), 0),
+    countLabel: waiting.flatMap((item) => item.countLabel ?? []).join(', '),
+  };
+}
+
 export function AppShell({
   titleBar,
   sidebar,
@@ -209,6 +219,7 @@ export function Sidebar({
                   icon: Icon,
                   active: false,
                   shortcut: placeKey(index),
+                  ...foldedCount(entry.items),
                 }}
                 collapsed={collapsed}
                 expanded={false}

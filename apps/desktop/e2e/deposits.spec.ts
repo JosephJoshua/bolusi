@@ -16,7 +16,7 @@ import {
 import { expectCleanLayout, settleAnimations } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
-import { openPlace, toBoard } from './sidebar.js';
+import { navButton, openPlace, toBoard } from './sidebar.js';
 import { shoot } from './shoot.js';
 
 const DATA_DIR = mkdtempSync(path.join(tmpdir(), 'bolusi-e2e-'));
@@ -106,11 +106,7 @@ for (const [width, height] of [
     await check(`pane-left-${size}`);
 
     // ── Posisi kas names the customers' money inside the drawers ───────────────────────────────
-    await page
-      .getByRole('navigation')
-      .getByRole('button', { name: 'Kas', exact: true })
-      .first()
-      .click();
+    await navButton(page, 'Kas').first().click();
     await page.getByTestId('money.desk.kas.tabs.positions').click();
     await expect(page.getByTestId('money.desk.positions.deposits.total')).toHaveText(
       'Rp\u00a0350.000',
@@ -139,11 +135,7 @@ for (const [width, height] of [
     await page.getByTestId('sales.desk.sell.cart.new').click();
 
     // ── Returned: the piece comes back and its money goes back onto the deposit ────────────────
-    await page
-      .getByRole('navigation')
-      .getByRole('button', { name: 'Riwayat penjualan', exact: true })
-      .first()
-      .click();
+    await navButton(page, 'Riwayat penjualan').first().click();
     await page.getByTestId('sales.desk.history.table').getByRole('row').nth(1).click();
     await page.getByTestId('sales.desk.history.sale.more').click();
     await page.getByRole('menuitem', { name: 'Retur barang' }).click();

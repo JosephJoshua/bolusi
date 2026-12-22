@@ -80,6 +80,7 @@ import {
   type PracticeStart,
   repairSearchSources,
   ticketCardHit,
+  useRequestsWaiting,
 } from '@bolusi/modules/repair/desktop';
 import { CHAT_VIDEO_MAX_SECONDS, type StoreKind } from '@bolusi/schemas';
 import {
@@ -639,6 +640,8 @@ function CounterPages({
   const sales = useMemo(() => salesRuntimeOf(repair), [repair]);
   // Orders from customers' links and quotes they agreed to, waiting in Pesanan.
   const ordersWaiting = useOrdersWaiting(sales, Date.now);
+  // Approvals waiting for this person, counted on Perlu dicek from every page.
+  const requestsWaiting = useRequestsWaiting(repair);
   // Other modules' pages (a stock count sheet, a sale's invoice) print as the slips do: this PC's printer and paper.
   const documentPrinter = useMemo(() => deskDocumentPrinter(repair), [repair]);
   const saleReceipts = useMemo(() => receiptPrinter(repair), [repair]);
@@ -688,6 +691,19 @@ function CounterPages({
       : showsRepair || !SERVISAN_PAGES.has(chosen.kind)
         ? chosen
         : firstPlace;
+  const attentionItem = {
+    key: 'attention',
+    label: tn('repair.attention.title'),
+    icon: ClipboardList,
+    active: page.kind === 'attention',
+    onSelect: () => go({ kind: 'attention' }),
+    ...(requestsWaiting > 0
+      ? {
+          count: requestsWaiting,
+          countLabel: tn('repair.attention.requestsWaiting', { count: requestsWaiting }),
+        }
+      : {}),
+  };
   // Tim: Absensi for owners and Manajer, Gaji for whoever reads pay or keeps kasbon, and Karyawan
   // for whoever looks after colleagues. Salary paid out still posts to Kas.
   const pay = useMemo(() => payRuntimeOf(repair, nameOf), [repair, nameOf]);
@@ -860,6 +876,7 @@ function CounterPages({
         );
         go({ kind: 'parts' });
         return;
+      case 'ordersOverdue':
       case 'partlyReceived':
         setOrdersFilter('open');
         go({ kind: 'purchasing' });
@@ -1286,17 +1303,7 @@ function CounterPages({
                     label: t('auth.charts.title'),
                     icon: LayoutDashboard,
                     items: [
-                      ...(attentionInBeranda
-                        ? [
-                            {
-                              key: 'attention',
-                              label: tn('repair.attention.title'),
-                              icon: ClipboardList,
-                              active: page.kind === 'attention',
-                              onSelect: () => go({ kind: 'attention' }),
-                            },
-                          ]
-                        : []),
+                      ...(attentionInBeranda ? [attentionItem] : []),
                       {
                         key: 'beranda',
                         label: t('auth.reports.summary'),
@@ -1329,17 +1336,7 @@ function CounterPages({
                         go(overview === undefined ? { kind: 'assistant' } : { kind: 'beranda' }),
                     },
                   ]),
-            ...(showsAttention && !attentionInBeranda
-              ? [
-                  {
-                    key: 'attention',
-                    label: tn('repair.attention.title'),
-                    icon: ClipboardList,
-                    active: page.kind === 'attention',
-                    onSelect: () => go({ kind: 'attention' }),
-                  },
-                ]
-              : []),
+            ...(showsAttention && !attentionInBeranda ? [attentionItem] : []),
             // Jual: the counter, Cek harga, Riwayat (the store's sales by day) and Pelanggan, as on
             // the phone. One of them alone is a single row named Jual.
             ...(sellItems.length > 1

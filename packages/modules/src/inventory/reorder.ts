@@ -12,6 +12,8 @@
 //   way, rounded up to whole packs. The owner's own number wins over the worked-out one, and 0 means
 //   the part is not ordered again.
 
+import { storeDayBounds } from '@bolusi/schemas';
+
 export const DAY_MS = 86_400_000;
 
 /** The days of use a part's speed is counted from. */
@@ -81,6 +83,16 @@ export function arrivalDays(past: readonly PastSupply[], set: number | null): Ar
     from: 'learned',
     supplies: took.length,
   };
+}
+
+/**
+ * How many whole days a supply asked for at `askedAt` has been waited for, once that is longer than
+ * the source needs with its safety days; null while it may still be on time.
+ */
+export function daysOverdue(askedAt: number, arrival: ArrivalDays, now: number): number | null {
+  // Store days, as the dates on screen count.
+  const waited = Math.round((storeDayBounds(now).start - storeDayBounds(askedAt).start) / DAY_MS);
+  return waited > arrival.days + arrival.safetyDays ? waited : null;
 }
 
 /** One change to a part's stock, in the order it happened, as stock is counted. */

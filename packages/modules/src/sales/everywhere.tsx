@@ -39,40 +39,14 @@ export async function saleCardHit(runtime: SalesRuntime, id: string): Promise<Se
   return row === undefined ? null : saleHit(row);
 }
 
-/** How far back the chat looks for a sale to send by its words. */
-const CARD_DAYS_MS = 14 * 86_400_000;
-
-/**
- * Where the chat finds a sale to send: the last two weeks by number, customer or what was sold,
- * and any older one by its whole number.
- */
-export function salesCardSources(
-  runtime: SalesRuntime,
-  now: () => number = Date.now,
-): readonly SearchSource[] {
+/** Where the chat finds a sale to send: any day's, by number, customer or what was sold. */
+export function salesCardSources(runtime: SalesRuntime): readonly SearchSource[] {
   return [
     {
       key: 'sales.sales',
       title: tsales('sales.everywhere.sales'),
-      find: async (text) => {
-        const words = text.toLowerCase().split(/\s+/).filter(Boolean);
-        const at = now();
-        const recent = (await runtime.query('daySales', { from: at - CARD_DAYS_MS, to: at })).rows
-          .filter((row) => {
-            const said = [row.saleNumber, row.customerName ?? '', ...row.itemNames]
-              .join(' ')
-              .toLowerCase();
-            return words.every((word) => said.includes(word));
-          })
-          .slice(0, 5)
-          .map(saleHit);
-        if (recent.length > 0 || !LOOKS_LIKE_NUMBER.test(text)) return recent;
-        const [older] = (await runtime.query('saleByNumber', { saleNumber: text.toUpperCase() }))
-          .rows;
-        return older === undefined
-          ? []
-          : [await saleCardHit(runtime, older.id)].flatMap((hit) => hit ?? []);
-      },
+      find: async (text) =>
+        (await runtime.query('findSales', { text, limit: 5 })).rows.map(saleHit),
     },
   ];
 }

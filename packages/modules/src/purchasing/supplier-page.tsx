@@ -52,7 +52,12 @@ export function useSupplierPage(supplierId: string, reloadNonce = 0): SupplierPa
       const supplierIds = [supplierId];
       const [suppliers, orders, returns, bills] = await Promise.all([
         rt.query('listSuppliers', { text: '', includeArchived: true }),
-        rt.query('listOrders', { filter: 'open', supplierIds, limit: SUPPLIER_PAGE_ROWS }),
+        rt.query('listOrders', {
+          filter: 'open',
+          supplierIds,
+          now: Date.now(),
+          limit: SUPPLIER_PAGE_ROWS,
+        }),
         rt.query('listReturns', { filter: 'open', supplierIds, limit: SUPPLIER_PAGE_ROWS }),
         readsBills
           ? rt.query('listBills', { filter: 'unpaid', supplierIds, today, limit: 500 })

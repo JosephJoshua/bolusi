@@ -16,7 +16,7 @@ import {
 import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
-import { openPlace, toBoard } from './sidebar.js';
+import { navButton, openPlace, toBoard } from './sidebar.js';
 import { shoot } from './shoot.js';
 
 const DATA_DIR = mkdtempSync(path.join(tmpdir(), 'bolusi-e2e-'));
@@ -78,11 +78,7 @@ for (const [width, height] of [
     await expect(page.getByTestId('desktop.beranda.card.payments')).toBeVisible();
 
     await openPlace(page, 'Barang');
-    await page
-      .getByRole('navigation')
-      .getByRole('button', { name: 'Stok', exact: true })
-      .first()
-      .click();
+    await navButton(page, 'Stok').first().click();
     await expect(page.getByTestId('inventory.desk.parts')).toBeVisible();
     await page.getByTestId('inventory.desk.search').fill('tempered');
     await expect(page.getByTestId('inventory.desk.table.stock.item-jasa-pasang-tg')).toHaveText(

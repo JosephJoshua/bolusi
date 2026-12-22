@@ -17,7 +17,7 @@ import {
 import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
-import { openPlace, toBoard } from './sidebar.js';
+import { navButton, openPlace, toBoard } from './sidebar.js';
 import { shoot } from './shoot.js';
 
 const DATA_DIR = mkdtempSync(path.join(tmpdir(), 'bolusi-e2e-'));
@@ -102,11 +102,7 @@ for (const [width, height] of [
 
     // A new supplier bill: the part goes on in packs, its pieces under the count.
     await openPlace(page, 'Barang');
-    await page
-      .getByRole('navigation')
-      .getByRole('button', { name: 'Belanja', exact: true })
-      .first()
-      .click();
+    await navButton(page, 'Belanja').first().click();
     // A new order: the part goes on in packs; the supplier is told "3 Pak (30 pcs)".
     await page.getByTestId('purchasing.desk.new').click();
     await fill('purchasing.desk.form.part.search', '9D');
