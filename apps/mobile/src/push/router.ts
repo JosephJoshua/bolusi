@@ -88,6 +88,9 @@ export function resolvePushRequest(data: unknown): PushRouteRequest | null {
       return { route: 'home', quoteId: nav.params.quoteId };
     case 'reorder':
       return { route: 'home', reorderStoreId: nav.params.storeId };
+    // Its limit is changed on "WhatsApp otomatis"; the shell shows home to someone who may not.
+    case 'messages':
+      return { route: 'automaticMessages' };
     case 'chat':
       return { route: 'home', chatConversationId: nav.params.conversationId };
     // A device alert (one blocked, or a new browser waiting for approval) opens Perangkat, where

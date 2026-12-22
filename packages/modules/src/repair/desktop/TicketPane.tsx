@@ -87,6 +87,7 @@ import {
   type TicketAction,
   type TicketStep,
   repairedDoneKey,
+  messagesFact,
   waitingFact,
   customerWaits,
 } from '../flows.js';
@@ -115,6 +116,8 @@ import {
   PRICE_KIND_KEY,
   optionLabel,
   paidRow,
+  failedMessageNote,
+  messagesAnswerKey,
   remindedLine,
   warrantyLine,
 } from '../labels.js';
@@ -218,6 +221,8 @@ export function TicketPane({
     runInPlace,
     markFound,
     setWaiting,
+    setMessagesAgreed,
+    sendsMessages,
   } = useTicketPage(ticketId, 'desk.ticket');
   const printing = runtime.printing;
   const [step, setStep] = useState<Step>(() =>
@@ -235,7 +240,7 @@ export function TicketPane({
   const reviewLink = useDueReviewLink(ticketId, now());
   const uncollectedLimit = useUncollectedLimit();
   const limitDays = uncollectedLimit.status === 'ready' ? uncollectedLimit.data.days : null;
-  const { actions, layout, messageKind, claimAction } = ticketPageActions(ticket, can, {
+  const { actions, layout, messageKind, untold, claimAction } = ticketPageActions(ticket, can, {
     userId: runtime.userId,
     now: now(),
     statusSite: runtime.statusSite,
@@ -637,11 +642,39 @@ export function TicketPane({
   function renderBody(row: TicketDetailRow): React.JSX.Element {
     const reminded = row.location === 'in_store' ? reminderSummary(row.events, row.readyAt) : null;
     const wait = waitingFact(row, can.intake);
+    const messages = messagesFact(row, sendsMessages, can.intake);
     // The phone's name reads as one; its colour is a line of its own, as on the phone.
     const device = [row.deviceBrand, row.deviceModel].filter((s) => s !== '').join(' ');
     const finals = finalActions(actions, 'page');
     return (
       <>
+        {row.failedMessage === null ? null : (
+          <Banner
+            tone="warning"
+            message={failedMessageNote(row.failedMessage)}
+            action={
+              untold === null ? undefined : row.failedMessage === 'unreachable' ? (
+                <Button
+                  label={tn('repair.messages.called')}
+                  size="sm"
+                  onClick={() => recordMessage(untold, row.id)}
+                  disabled={runner.busy}
+                  data-testid="repair.desk.ticket.called"
+                />
+              ) : (
+                <Button
+                  label={tn(MESSAGE_ACTION_KEY[untold])}
+                  size="sm"
+                  icon={MessageCircle}
+                  onClick={() => sendMessage(untold, row)}
+                  disabled={runner.busy}
+                  data-testid="repair.desk.ticket.tell"
+                />
+              )
+            }
+          />
+        )}
+
         <div className="flex items-start gap-4 rounded-sm bg-surface-alt px-4 py-3">
           <CatalogPhoto brand={row.deviceBrand} model={row.deviceModel} />
           <div className="min-w-0">
@@ -710,6 +743,40 @@ export function TicketPane({
               }
               wide
               testId="repair.desk.ticket.waiting"
+            />
+          )}
+          {messages === null ? null : (
+            <Fact
+              label={tn('repair.messages.fact')}
+              value={tn(messagesAnswerKey(messages.agreed))}
+              action={
+                messages.canChange ? (
+                  <Tooltip
+                    label={tn(
+                      messages.agreed === true
+                        ? 'repair.messages.markNo'
+                        : 'repair.messages.markYes',
+                    )}
+                  >
+                    <Button
+                      label={t('core.action.edit')}
+                      aria-label={tn(
+                        messages.agreed === true
+                          ? 'repair.messages.markNo'
+                          : 'repair.messages.markYes',
+                      )}
+                      variant="text"
+                      size="sm"
+                      className="-my-1"
+                      onClick={() => setMessagesAgreed(messages.agreed !== true)}
+                      disabled={runner.busy}
+                      data-testid="repair.desk.ticket.messages.change"
+                    />
+                  </Tooltip>
+                ) : undefined
+              }
+              wide
+              testId="repair.desk.ticket.messages"
             />
           )}
           {awaitedPart(row) === null ? null : (

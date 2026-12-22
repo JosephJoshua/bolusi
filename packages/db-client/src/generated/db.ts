@@ -1253,6 +1253,8 @@ export interface RepairPrices {
 
 export interface RepairQuoteLines {
   amount: number;
+  askedAt: number | null;
+  askFailed: string | null;
   createdAt: number;
   createdBy: string;
   customerAgreed: number | null;
@@ -1289,6 +1291,15 @@ export interface RepairStoreIntakeOptions {
 
 export interface RepairStoreLate {
   days: number;
+  storeId: string | null;
+  tenantId: string;
+  updatedAt: number;
+  updatedBy: string;
+}
+
+export interface RepairStoreMessages {
+  monthlyLimit: number;
+  sends: number;
   storeId: string | null;
   tenantId: string;
   updatedAt: number;
@@ -1356,6 +1367,15 @@ export interface RepairTicketEvents {
   storeId: string;
   tenantId: string;
   ticketId: string;
+}
+
+export interface RepairTicketMessages {
+  agreed: number | null;
+  failedAt: number | null;
+  failedReason: string | null;
+  storeId: string;
+  tenantId: string;
+  ticketId: string | null;
 }
 
 export interface RepairTicketPhotos {
@@ -1911,12 +1931,14 @@ export interface DB {
   repairStoreCancelFees: RepairStoreCancelFees;
   repairStoreIntakeOptions: RepairStoreIntakeOptions;
   repairStoreLate: RepairStoreLate;
+  repairStoreMessages: RepairStoreMessages;
   repairStorePrices: RepairStorePrices;
   repairStorePrintSettings: RepairStorePrintSettings;
   repairStoreReminders: RepairStoreReminders;
   repairStoreSkills: RepairStoreSkills;
   repairStoreUncollected: RepairStoreUncollected;
   repairTicketEvents: RepairTicketEvents;
+  repairTicketMessages: RepairTicketMessages;
   repairTicketPhotos: RepairTicketPhotos;
   repairTickets: RepairTickets;
   repairTicketWaiting: RepairTicketWaiting;

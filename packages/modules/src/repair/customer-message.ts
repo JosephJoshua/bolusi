@@ -1,7 +1,7 @@
 // WhatsApp messages from the counter to the customer (owner decision, 2026-10-28): the link to follow
 // the repair online, the phone is ready to collect, or a price change waits for the customer's yes. The app writes the message and opens
-// WhatsApp on the customer's number; the counter person checks it and presses send. No WhatsApp API:
-// it is free, works with the store's own WhatsApp, and nothing is sent without a person.
+// WhatsApp on the customer's number; the counter person checks it and presses send. The messages the server
+// sends by itself are templates of their own (apps/server/src/whatsapp/templates.ts).
 //
 // Platform-free, so the phone and the counter PC write the same words.
 import { formatMoney } from '@bolusi/i18n';

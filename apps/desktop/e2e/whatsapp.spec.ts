@@ -1,0 +1,119 @@
+// Automatic WhatsApp on the PC over the demo: the question at intake, a message that did not
+// arrive, what its servisan says, and the owner's settings with this month's cost. Each screen is
+// checked against the layout rules. Screenshots go to e2e/artifacts/whatsapp/.
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+
+import {
+  _electron as electron,
+  expect,
+  test,
+  type ElectronApplication,
+  type Page,
+} from '@playwright/test';
+
+import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
+import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
+
+import { shoot } from './shoot.js';
+import { toBoard } from './sidebar.js';
+
+const DATA_DIR = mkdtempSync(path.join(tmpdir(), 'bolusi-e2e-'));
+const ARTIFACTS = path.join(import.meta.dirname, 'artifacts', 'whatsapp');
+const LADDER = Object.values(desktopType).map((style) => style.size);
+const INSTALLED = process.env['BOLUSI_E2E_EXECUTABLE'];
+
+let app: ElectronApplication;
+let page: Page;
+
+test.afterEach(async () => {
+  await app
+    .evaluate(({ app: electronApp }) => setImmediate(() => electronApp.exit(0)))
+    .catch(() => undefined);
+  await app.close().catch(() => undefined);
+});
+
+async function check(name: string): Promise<void> {
+  await page.waitForTimeout(250);
+  await shoot(page, { path: path.join(ARTIFACTS, `${name}.png`) });
+  await expectCleanLayout(
+    page,
+    {
+      ladder: LADDER,
+      fontScale: 1,
+      minTarget: 24,
+      primaryFill: themeVariables()['--b-primary'] ?? '',
+      skip: [],
+    },
+    name,
+  );
+}
+
+for (const [width, height] of [
+  [1024, 520],
+  [1366, 768],
+] as const) {
+  test(`automatic WhatsApp at ${String(width)}×${String(height)}`, async () => {
+    const env = { ...process.env, BOLUSI_DESKTOP_DEMO: '1', BOLUSI_DESKTOP_DATA_DIR: DATA_DIR };
+    const args = ['--no-sandbox'];
+    app = await electron.launch(
+      INSTALLED === undefined
+        ? { args: [...args, `${import.meta.dirname}/..`], env }
+        : { executablePath: INSTALLED, args, env },
+    );
+    page = await app.firstWindow();
+    page.on('dialog', (dialog) => void dialog.dismiss().catch(() => undefined));
+    await page.setViewportSize({ width, height });
+    await toBoard(page);
+    await page.evaluate(() => {
+      window.localStorage.clear();
+      window.localStorage.setItem('bolusi.demo.attention', 'whatsapp=1');
+    });
+    await page.reload();
+    await toBoard(page);
+    const size = `${String(width)}x${String(height)}`;
+
+    // A new servisan at the counter: the question comes once the number can take WhatsApp.
+    await page.getByTestId('repair.desk.board.newIntake').click();
+    await page.getByTestId('repair.desk.intake.name').fill('Naomi Tabuni');
+    await page.getByTestId('repair.desk.intake.phone').fill('081344229900');
+    await expect(page.getByTestId('repair.desk.intake.messages')).toBeVisible();
+    await check(`${size}-intake`);
+    await page.getByTestId('repair.desk.intake.messages.yes').click();
+    await check(`${size}-intake-yes`);
+    await page.getByTestId('repair.desk.intake.name').fill('');
+    await page.getByTestId('repair.desk.intake.phone').fill('');
+    await page.getByTestId('nav.repair').click();
+    await toBoard(page);
+
+    await page.getByTestId('repair.desk.board').getByText('Perlu dikabari').first().click();
+    await expect(page.getByTestId('repair.desk.board')).toContainText('Pesan tidak terkirim');
+    await check(`${size}-not-delivered`);
+    await page.getByText('Ester Mandowen').first().click();
+    await expect(page.getByTestId('repair.desk.ticket.messages')).toContainText('Ya');
+    await check(`${size}-not-delivered-ticket`);
+    // Rung by hand: it is no longer news.
+    await page.getByTestId('repair.desk.ticket.called').click();
+    await expect(page.getByTestId('repair.desk.ticket.called')).toBeHidden();
+    await page.getByTestId('repair.desk.ticket.messages').scrollIntoViewIfNeeded();
+    await check(`${size}-ticket-answer`);
+
+    await page.getByTestId('desktop.person').click();
+    await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+    await page.getByTestId('nav.settings').click();
+    await page.getByTestId('desktop.settings.nav.messages').click();
+    await expect(page.getByTestId('repair.desk.messages.month')).toContainText(
+      'Batas hampir habis',
+    );
+    await check(`${size}-settings`);
+    await page.getByTestId('repair.desk.messages.what').scrollIntoViewIfNeeded();
+    await check(`${size}-settings-what`);
+    await page.getByTestId('repair.desk.messages.limit').fill('400000');
+    await page.getByTestId('repair.desk.messages.save').click();
+    await expect(page.getByTestId('repair.desk.messages.month')).toContainText(
+      'Habis, pesan berhenti',
+    );
+    await check(`${size}-settings-used-up`);
+  });
+}

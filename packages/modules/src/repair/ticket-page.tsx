@@ -12,7 +12,13 @@ import { repairAbilities, type TicketAction } from './flows.js';
 import type { UndoChangeInput } from './commands.js';
 import { tn } from './i18n.js';
 import type { TicketDetailRow } from './queries.js';
-import { moneyRuntimeOf, readApprovals, useRepairQuery, useRepairRuntime } from './runtime.js';
+import {
+  moneyRuntimeOf,
+  readApprovals,
+  useRepairQuery,
+  useRepairRuntime,
+  useSendsMessages,
+} from './runtime.js';
 import { TICKET_DONE_KEY } from './ticket-view.js';
 
 export interface LoadedTicket {
@@ -102,6 +108,23 @@ export function useTicketPage(ticketId: string, cacheKey: string) {
       });
   };
 
+  /** The customer wants automatic WhatsApp messages about it, or not: said with Batalkan. */
+  const setMessagesAgreed = (agreed: boolean): void => {
+    setDone(null);
+    void runner
+      .run(() => runtime.run('setMessagesAgreed', { ticketId, agreed }))
+      .then((result) => {
+        if (result === undefined) return;
+        say(
+          tn(agreed ? 'repair.done.messagesOn' : 'repair.done.messagesOff'),
+          async () => {
+            await runtime.run('setMessagesAgreed', { ticketId, agreed: !agreed });
+          },
+          [ticketId],
+        );
+      });
+  };
+
   return {
     runtime,
     can,
@@ -116,6 +139,8 @@ export function useTicketPage(ticketId: string, cacheKey: string) {
     runInPlace,
     markFound,
     setWaiting,
+    setMessagesAgreed,
+    sendsMessages: useSendsMessages(),
   };
 }
 

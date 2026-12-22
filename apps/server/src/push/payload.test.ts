@@ -13,6 +13,7 @@ import {
   composeChat,
   composeConflict,
   composeDevice,
+  composeMessageLimit,
   composeOrder,
   composePart,
   composePrice,
@@ -219,6 +220,7 @@ const PLACED: Record<Exclude<(typeof PUSH_CATEGORIES)[number], 'sync'>, Composed
   order: composeOrder(REQUEST_ID, 'ordered', 'id'),
   booking: composeBooking(REQUEST_ID, 'id'),
   reorder: composeReorder(STORE_ID, 'id'),
+  messages: composeMessageLimit(STORE_ID, false, 'id'),
   chat: composeChat(REQUEST_ID, 'message', 'id'),
 };
 

@@ -1,7 +1,8 @@
 // Reminding customers (owner decision, 2026-11-28, product-scope.md "Reminders and a customer's
 // past repairs"): a phone waiting to be collected is due a reminder some whole days after it was
-// ready, and a phone that went home repaired can be followed by a review ask. Nothing is sent by
-// the app: the counter opens WhatsApp and presses send, and that tap is recorded.
+// ready, and a phone that went home repaired can be followed by a review ask. The counter opens
+// WhatsApp and presses send, and that tap is recorded; a store that turned on "WhatsApp otomatis"
+// has the server send the pickup reminders instead (auto-messages.ts).
 //
 // Days are the store's days, counted on the store's clock (WIT) whatever the device's zone, so a phone ready at
 // 21:00 is due on the morning three days later, not at 21:00. Platform-free: the phone, the PC
@@ -90,12 +91,15 @@ interface ReminderEvent {
   readonly kind: string;
   readonly at: number;
   readonly actorName: string | null;
+  readonly detail?: Readonly<Record<string, unknown>> | undefined;
 }
 
 export interface ReminderSummary {
   readonly count: number;
   readonly lastAt: number;
   readonly lastBy: string | null;
+  /** The latest was the store's automatic message, by no one. */
+  readonly automatic: boolean;
 }
 
 /**
@@ -113,7 +117,12 @@ export function reminderSummary(
   const last = reminders.at(-1);
   return last === undefined
     ? null
-    : { count: reminders.length, lastAt: last.at, lastBy: last.actorName };
+    : {
+        count: reminders.length,
+        lastAt: last.at,
+        lastBy: last.actorName,
+        automatic: last.detail?.['automatic'] === true,
+      };
 }
 
 /** Whether the customer was already asked for a review on this servisan. */

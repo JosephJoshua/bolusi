@@ -59,7 +59,11 @@
     "bookingProposed": "Another time proposed to the customer",
     "bookingConfirmed": "Booking request agreed",
     "bookingPartSet": "Part for the booking changed",
-    "bookingLinkSet": "Booking link changed"
+    "bookingLinkSet": "Booking link changed",
+    "storeMessagesChanged": "Automatic WhatsApp changed",
+    "messagesAgreedSet": "WhatsApp permission changed",
+    "priceChangeAsked": "Customer asked about the price",
+    "messageFailed": "Automatic WhatsApp not sent"
   },
   "action": {
     "assign": "Assign technician",
@@ -421,7 +425,8 @@
     "customerPhone": "This phone number doesn’t look right. Check the digits.",
     "deviceImei": "This IMEI isn’t right. Check it against the 15 digits *#06# shows.",
     "grade": "Pick the part grade first.",
-    "belowList": "The price is below the price list."
+    "belowList": "The price is below the price list.",
+    "messagesAgreed": "Ask the customer, then choose Yes or No."
   },
   "ready": {
     "today": "Today",
@@ -487,7 +492,9 @@
     "assigned": "Technician assigned.",
     "partGradesChecked": "Marked as checked.",
     "waiting": "Customer waits in the store",
-    "notWaiting": "Customer comes back later"
+    "notWaiting": "Customer comes back later",
+    "messagesOn": "The customer gets automatic WhatsApp updates.",
+    "messagesOff": "The customer no longer gets automatic updates."
   },
   "passcode": {
     "show": "Show",
@@ -929,7 +936,8 @@
     "bookingUnanswered": "Agree to this request first.",
     "bookingOnlyByServer": "Booking requests only come from the store’s booking link.",
     "bookingLinkOff": "This store’s booking link is off.",
-    "bookingLinkCode": "This booking link is not this store’s."
+    "bookingLinkCode": "This booking link is not this store’s.",
+    "messageOnlyByServer": "Only the server records automatic messages."
   },
   "paper": {
     "title": "Slip paper",
@@ -1217,7 +1225,11 @@
     "reopenedTo": "Back to: {status}",
     "byCustomer": "Customer, on the status page",
     "waiting": "Customer waits in the store",
-    "left": "Customer no longer waits"
+    "left": "Customer no longer waits",
+    "automatic": "Automatic WhatsApp",
+    "agreedYes": "Agreed to WhatsApp updates",
+    "agreedNo": "No WhatsApp updates",
+    "byReply": "Customer, by WhatsApp reply"
   },
   "cancelFee": {
     "title": "Cancellation bill",
@@ -2554,5 +2566,67 @@
       "resultProfit": "The store made a profit this month",
       "missed": "Try once more."
     }
+  },
+  "messages": {
+    "title": "Automatic WhatsApp",
+    "summary": "Price changes and ready phones, told to customers",
+    "question": "May we update you on WhatsApp?",
+    "questionHint": "Ask the customer. If Yes, WhatsApp messages are sent automatically.",
+    "yes": "Yes",
+    "no": "No",
+    "notAsked": "Not asked yet",
+    "fact": "Updates on WhatsApp",
+    "markYes": "Mark that the customer wants automatic updates",
+    "markNo": "Mark that the customer does not want automatic updates",
+    "slip": "WhatsApp updates",
+    "slipYes": "Yes, reply BERHENTI to stop",
+    "failedNote": {
+      "unreachable": "This number is not on WhatsApp. Call the customer.",
+      "limit": "Not sent: this month’s WhatsApp cost limit is used up.",
+      "other": "The automatic message to the customer was not sent."
+    },
+    "untold": "Message not sent",
+    "call": "Call",
+    "called": "Called them",
+    "failed": {
+      "unreachable": "No WhatsApp on this number",
+      "notConnected": "Store WhatsApp disconnected",
+      "limit": "WhatsApp limit used up",
+      "payment": "WhatsApp bill unpaid",
+      "noAnswer": "No answer from WhatsApp",
+      "refused": "WhatsApp refused the message"
+    },
+    "sends": "Send automatically",
+    "sendsHint": "Only to customers who answered Yes at intake.",
+    "limit": "Monthly cost limit",
+    "limitHint": "Once reached, staff tell customers themselves until the month ends.",
+    "badLimit": "Enter {min} to {max}.",
+    "what": "What is sent",
+    "price": "Price changed",
+    "priceWhen": "Right away, between 08:00 and 20:00",
+    "ready": "Phone ready",
+    "readyWhen": "2 hours after it is ready, unless already told",
+    "reminder": "Phone not collected",
+    "reminderWhen": "{days} days after it is ready",
+    "reminderWhenMany": "{days} and {last} days after it is ready",
+    "reminderNone": "None",
+    "hours": "Sending hours",
+    "hoursWhen": "08:00 to 20:00 WIT",
+    "month": "This month",
+    "count": "{count} messages",
+    "number": "Sent from",
+    "notConnected": "Not connected",
+    "offline": "This month’s cost shows when there is internet.",
+    "save": "Save",
+    "saved": "Automatic WhatsApp saved.",
+    "ofLimit": "of {limit}",
+    "level": {
+      "near": "Limit almost used up",
+      "usedUp": "Used up, messages stopped"
+    },
+    "problem": "The store’s WhatsApp number is not connected. Messages are not sent.",
+    "needsNumber": "It cannot be turned on yet: the store’s WhatsApp number is not connected.",
+    "needsInternet": "Turning automatic WhatsApp on needs internet.",
+    "sent": "Sent"
   }
 }

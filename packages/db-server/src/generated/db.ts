@@ -1720,6 +1720,8 @@ export interface RepairPrices {
 
 export interface RepairQuoteLines {
   amount: Int8;
+  askedAt: Int8 | null;
+  askFailed: string | null;
   createdAt: Int8;
   createdBy: string;
   customerAgreed: number | null;
@@ -1765,6 +1767,15 @@ export interface RepairStoreIntakeOptions {
 
 export interface RepairStoreLate {
   days: number;
+  storeId: string;
+  tenantId: string;
+  updatedAt: Int8;
+  updatedBy: string;
+}
+
+export interface RepairStoreMessages {
+  monthlyLimit: Int8;
+  sends: number;
   storeId: string;
   tenantId: string;
   updatedAt: Int8;
@@ -1829,6 +1840,15 @@ export interface RepairTicketEvents {
   detailJson: string;
   id: string;
   kind: string;
+  storeId: string;
+  tenantId: string;
+  ticketId: string;
+}
+
+export interface RepairTicketMessages {
+  agreed: number | null;
+  failedAt: Int8 | null;
+  failedReason: string | null;
   storeId: string;
   tenantId: string;
   ticketId: string;
@@ -2367,6 +2387,19 @@ export interface WebPushSubscriptions {
   updatedAt: Int8;
 }
 
+export interface WhatsappAutomatic {
+  about: string;
+  attempt: number;
+  createdAt: Int8;
+  lineIds: Generated<string[]>;
+  occasion: string;
+  outcome: string | null;
+  sendId: string;
+  storeId: string;
+  tenantId: string;
+  ticketId: string;
+}
+
 export interface WhatsappConnections {
   connectedAt: Int8;
   connectedBy: string;
@@ -2377,6 +2410,15 @@ export interface WhatsappConnections {
   storeId: string | null;
   tenantId: string;
   userId: string | null;
+}
+
+export interface WhatsappLimitAlerts {
+  month: string;
+  monthlyLimit: Int8;
+  percent: number;
+  sentAt: Int8;
+  storeId: string;
+  tenantId: string;
 }
 
 export interface WhatsappSends {
@@ -2540,12 +2582,14 @@ export interface DB {
   repairStoreCancelFees: RepairStoreCancelFees;
   repairStoreIntakeOptions: RepairStoreIntakeOptions;
   repairStoreLate: RepairStoreLate;
+  repairStoreMessages: RepairStoreMessages;
   repairStorePrices: RepairStorePrices;
   repairStorePrintSettings: RepairStorePrintSettings;
   repairStoreReminders: RepairStoreReminders;
   repairStoreSkills: RepairStoreSkills;
   repairStoreUncollected: RepairStoreUncollected;
   repairTicketEvents: RepairTicketEvents;
+  repairTicketMessages: RepairTicketMessages;
   repairTicketPhotos: RepairTicketPhotos;
   repairTickets: RepairTickets;
   repairTicketWaiting: RepairTicketWaiting;
@@ -2594,6 +2638,8 @@ export interface DB {
   users: Users;
   userStores: UserStores;
   webPushSubscriptions: WebPushSubscriptions;
+  whatsappAutomatic: WhatsappAutomatic;
   whatsappConnections: WhatsappConnections;
+  whatsappLimitAlerts: WhatsappLimitAlerts;
   whatsappSends: WhatsappSends;
 }

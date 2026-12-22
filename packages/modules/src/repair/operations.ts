@@ -16,6 +16,10 @@ import {
   storeLateDaysChangedApplier,
   storeSkillsChangedApplier,
   customerWaitingSetApplier,
+  messageFailedApplier,
+  messagesAgreedSetApplier,
+  priceChangeAskedApplier,
+  storeMessagesChangedApplier,
   bookingArrivedApplier,
   bookingRequestedApplier,
   bookingProposedApplier,
@@ -73,7 +77,12 @@ import {
   MAX_PICKUP_REMINDERS,
   MAX_REVIEW_DAYS,
   MAX_REVIEW_LINK,
+  MAX_ASKED_LINES,
+  MESSAGE_ABOUT,
   MAX_LATE_DAYS,
+  MAX_MESSAGE_LIMIT,
+  MESSAGE_FAILURES,
+  MIN_MESSAGE_LIMIT,
   MAX_UNCOLLECTED_DAYS,
   MIN_UNCOLLECTED_DAYS,
   QUOTE_LINE_KINDS,
@@ -92,6 +101,7 @@ import {
   REPAIR_STORE_REMINDERS_ENTITY,
   REPAIR_STORE_UNCOLLECTED_ENTITY,
   REPAIR_STORE_LATE_ENTITY,
+  REPAIR_STORE_MESSAGES_ENTITY,
   REPAIR_STORE_SKILLS_ENTITY,
   REPAIR_BOOKING_ENTITY,
   REPAIR_BOOKING_LINK_ENTITY,
@@ -131,6 +141,9 @@ import {
   markedRepairedRule,
   ownStoreSettingRule,
   customerWaitingSetRule,
+  messageFailedRule,
+  messagesAgreedSetRule,
+  priceChangeAskedRule,
   bookingArrivedRule,
   bookingRequestedRule,
   bookingAnsweredRule,
@@ -515,6 +528,35 @@ export const storeSkillsChangedPayload = z
 
 /** Whether the customer waits in the store for the phone. */
 export const customerWaitingSetPayload = z.object({ waiting: z.boolean() }).strict();
+
+/** A store's automatic WhatsApp: on or off, and its limit in rupiah a month. */
+export const storeMessagesChangedPayload = z
+  .object({
+    sends: z.boolean(),
+    monthlyLimit: z.number().int().min(MIN_MESSAGE_LIMIT).max(MAX_MESSAGE_LIMIT),
+  })
+  .strict();
+
+/** The customer's yes or no to automatic WhatsApp messages about their servisan. */
+export const messagesAgreedSetPayload = z.object({ agreed: z.boolean() }).strict();
+
+/** An automatic message that did not reach the customer, and why. */
+/** The price changes a message asked the customer about. */
+const zAskedLines = z.array(zUuid).max(MAX_ASKED_LINES);
+
+export const priceChangeAskedPayload = z.object({ lineIds: zAskedLines.min(1) }).strict();
+
+export const messageFailedPayload = z
+  .object({
+    about: z.enum(MESSAGE_ABOUT),
+    reason: z.enum(MESSAGE_FAILURES),
+    /** Empty for a message about collecting the phone. */
+    lineIds: zAskedLines,
+    /** WhatsApp had said the message went out, so the servisan says the customer was told. */
+    takesBack: z.boolean(),
+  })
+  .strict();
+export type MessageFailedPayload = z.output<typeof messageFailedPayload>;
 
 /** Who comes, with which phone, for what, and when: `repair.booking_made` and its changes. */
 export const bookingDetailsPayload = z
@@ -1408,6 +1450,49 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     apply: customerWaitingSetApplier,
     rule: customerWaitingSetRule,
     permission: REPAIR_PERMISSION.intake,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_TICKET_ENTITY,
+  },
+  [REPAIR_OP.storeMessagesChanged]: {
+    schemaVersion: 1,
+    payload: storeMessagesChangedPayload,
+    reversal: 'Reversed by saving the previous settings again.',
+    apply: storeMessagesChangedApplier,
+    rule: ownStoreSettingRule,
+    // Who runs the store's other ways of reaching customers (its reminders) runs this one.
+    permission: REPAIR_PERMISSION.setUncollectedDays,
+    // The counter reads it too: intake asks the customer only while it is on.
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_STORE_MESSAGES_ENTITY,
+  },
+  [REPAIR_OP.messagesAgreedSet]: {
+    schemaVersion: 1,
+    payload: messagesAgreedSetPayload,
+    reversal: 'Reversed by repair.messages_agreed_set with the other answer.',
+    apply: messagesAgreedSetApplier,
+    rule: messagesAgreedSetRule,
+    permission: REPAIR_PERMISSION.intake,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_TICKET_ENTITY,
+  },
+  [REPAIR_OP.priceChangeAsked]: {
+    schemaVersion: 1,
+    payload: priceChangeAskedPayload,
+    reversal: 'Not reversible: the message may have been sent. The history keeps the ask.',
+    apply: priceChangeAskedApplier,
+    rule: priceChangeAskedRule,
+    permission: REPAIR_PERMISSION.quoteChange,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_TICKET_ENTITY,
+  },
+  [REPAIR_OP.messageFailed]: {
+    schemaVersion: 1,
+    payload: messageFailedPayload,
+    reversal: 'Answered by telling the customer another way, which takes it off the list.',
+    apply: messageFailedApplier,
+    rule: messageFailedRule,
+    // Written by the server alone (messageFailedRule).
+    permission: null,
     read: REPAIR_PERMISSION.read,
     entityType: REPAIR_TICKET_ENTITY,
   },

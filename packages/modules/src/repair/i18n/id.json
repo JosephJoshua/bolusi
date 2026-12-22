@@ -59,7 +59,11 @@
     "bookingProposed": "Jam lain diusulkan ke pelanggan",
     "bookingConfirmed": "Permintaan janji disetujui",
     "bookingPartSet": "Sparepart untuk janji diubah",
-    "bookingLinkSet": "Link janji diubah"
+    "bookingLinkSet": "Link janji diubah",
+    "storeMessagesChanged": "WhatsApp otomatis diubah",
+    "messagesAgreedSet": "Izin kabar WhatsApp diubah",
+    "priceChangeAsked": "Pelanggan ditanya soal harga",
+    "messageFailed": "WhatsApp otomatis tidak terkirim"
   },
   "action": {
     "assign": "Pilih teknisi",
@@ -421,7 +425,8 @@
     "customerPhone": "Nomor HP belum benar. Periksa kembali.",
     "deviceImei": "IMEI belum benar. Cocokkan dengan 15 angka di *#06#.",
     "grade": "Pilih kualitas sparepart terlebih dahulu.",
-    "belowList": "Harga di bawah harga daftar."
+    "belowList": "Harga di bawah harga daftar.",
+    "messagesAgreed": "Tanyakan kepada pelanggan, lalu pilih Ya atau Tidak."
   },
   "ready": {
     "today": "Hari ini",
@@ -487,7 +492,9 @@
     "assigned": "Teknisi ditunjuk.",
     "partGradesChecked": "Ditandai sudah dicek.",
     "waiting": "Pelanggan menunggu di toko",
-    "notWaiting": "Pelanggan kembali nanti"
+    "notWaiting": "Pelanggan kembali nanti",
+    "messagesOn": "Pelanggan dikabari otomatis lewat WhatsApp.",
+    "messagesOff": "Pelanggan tidak lagi dikabari otomatis."
   },
   "passcode": {
     "show": "Tampilkan",
@@ -929,7 +936,8 @@
     "bookingUnanswered": "Setujui permintaan ini terlebih dahulu.",
     "bookingOnlyByServer": "Permintaan janji hanya datang dari link janji toko.",
     "bookingLinkOff": "Link janji toko ini tidak aktif.",
-    "bookingLinkCode": "Link janji ini bukan milik toko ini."
+    "bookingLinkCode": "Link janji ini bukan milik toko ini.",
+    "messageOnlyByServer": "Pesan otomatis hanya dicatat oleh server."
   },
   "paper": {
     "title": "Kertas nota",
@@ -1217,7 +1225,11 @@
     "reopenedTo": "Kembali ke: {status}",
     "byCustomer": "Pelanggan, lewat halaman status",
     "waiting": "Pelanggan menunggu di toko",
-    "left": "Pelanggan tidak menunggu lagi"
+    "left": "Pelanggan tidak menunggu lagi",
+    "automatic": "WhatsApp otomatis",
+    "agreedYes": "Setuju dikabari lewat WhatsApp",
+    "agreedNo": "Tidak dikabari lewat WhatsApp",
+    "byReply": "Pelanggan, lewat balasan WhatsApp"
   },
   "cancelFee": {
     "title": "Biaya pembatalan",
@@ -2554,5 +2566,67 @@
       "resultProfit": "Bulan ini toko untung",
       "missed": "Coba sekali lagi."
     }
+  },
+  "messages": {
+    "title": "WhatsApp otomatis",
+    "summary": "Kabar harga dan HP siap diambil untuk pelanggan",
+    "question": "Boleh kami kabari lewat WhatsApp?",
+    "questionHint": "Tanyakan kepada pelanggan. Jika Ya, pesan WhatsApp dikirim otomatis.",
+    "yes": "Ya",
+    "no": "Tidak",
+    "notAsked": "Belum ditanya",
+    "fact": "Kabar lewat WhatsApp",
+    "markYes": "Tandai pelanggan ingin dikabari otomatis",
+    "markNo": "Tandai pelanggan tidak ingin dikabari otomatis",
+    "slip": "Kabar WhatsApp",
+    "slipYes": "Ya, balas BERHENTI untuk berhenti",
+    "failedNote": {
+      "unreachable": "Nomor ini tidak ada di WhatsApp. Telepon pelanggan.",
+      "limit": "Pesan tidak terkirim karena batas biaya WhatsApp bulan ini habis.",
+      "other": "Pesan otomatis ke pelanggan tidak terkirim."
+    },
+    "untold": "Pesan tidak terkirim",
+    "call": "Telepon",
+    "called": "Sudah ditelepon",
+    "failed": {
+      "unreachable": "Nomor tanpa WhatsApp",
+      "notConnected": "WhatsApp toko terputus",
+      "limit": "Batas WhatsApp habis",
+      "payment": "Tagihan WhatsApp menunggak",
+      "noAnswer": "WhatsApp tidak menjawab",
+      "refused": "WhatsApp menolak pesan"
+    },
+    "sends": "Kirim otomatis",
+    "sendsHint": "Hanya kepada pelanggan yang menjawab Ya saat HP diterima.",
+    "limit": "Batas biaya per bulan",
+    "limitHint": "Jika batas tercapai, karyawan mengabari pelanggan sendiri sampai akhir bulan.",
+    "badLimit": "Isi {min} sampai {max}.",
+    "what": "Yang dikirim",
+    "price": "Harga berubah",
+    "priceWhen": "Langsung, antara 08.00 dan 20.00",
+    "ready": "HP siap diambil",
+    "readyWhen": "2 jam setelah siap, jika belum dikabari",
+    "reminder": "Pengingat HP belum diambil",
+    "reminderWhen": "{days} hari setelah siap",
+    "reminderWhenMany": "{days} dan {last} hari setelah siap",
+    "reminderNone": "Tidak ada",
+    "hours": "Jam kirim",
+    "hoursWhen": "08.00 sampai 20.00 WIT",
+    "month": "Bulan ini",
+    "count": "{count} pesan",
+    "number": "Nomor pengirim",
+    "notConnected": "Belum tersambung",
+    "offline": "Biaya bulan ini terlihat saat ada internet.",
+    "save": "Simpan",
+    "saved": "WhatsApp otomatis disimpan.",
+    "ofLimit": "dari {limit}",
+    "level": {
+      "near": "Batas hampir habis",
+      "usedUp": "Habis, pesan berhenti"
+    },
+    "problem": "Nomor WhatsApp toko tidak tersambung. Pesan tidak terkirim.",
+    "needsNumber": "Belum dapat dinyalakan karena nomor WhatsApp toko belum tersambung.",
+    "needsInternet": "Perlu internet untuk menyalakan WhatsApp otomatis.",
+    "sent": "Terkirim"
   }
 }

@@ -8,6 +8,7 @@ import { DomainError, type CommandContext, type CommandHandlerResult } from '@bo
 import { zMediaRef, zVideoRef, type MediaRef } from '@bolusi/schemas';
 
 import {
+  MAX_ASKED_LINES,
   MAX_LINE_AMOUNT,
   MAX_UNCOLLECTED_DAYS,
   MIN_UNCOLLECTED_DAYS,
@@ -19,6 +20,7 @@ import {
   REPAIR_STORE_INTAKE_OPTIONS_ENTITY,
   REPAIR_STORE_PRINT_SETTINGS_ENTITY,
   REPAIR_STORE_LATE_ENTITY,
+  REPAIR_STORE_MESSAGES_ENTITY,
   REPAIR_STORE_REMINDERS_ENTITY,
   REPAIR_STORE_SKILLS_ENTITY,
   REPAIR_STORE_UNCOLLECTED_ENTITY,
@@ -56,6 +58,7 @@ import {
   zOptionId,
   zRecordedOption,
   storeLateDaysChangedPayload,
+  storeMessagesChangedPayload,
   storeSkillsChangedPayload,
   storeRemindersChangedPayload,
 } from './operations.js';
@@ -70,11 +73,13 @@ import {
   searchCustomersQuery,
   standardCancelFee,
   lateDaysQuery,
+  storeMessagesQuery,
   technicianSkillsQuery,
   uncollectedDaysQuery,
   reminderSettingsQuery,
   type CancelFees,
   type PrintSettings,
+  type StoreMessages,
   type TicketDetailRow,
 } from './queries.js';
 import { CASH_ACCOUNT, HANDOVER_REFUND_REASON, SYSTEM_ACCOUNT } from '../money/constants.js';
@@ -363,6 +368,8 @@ export const openTicketInput = z
     downPaymentReference: zReference,
     /** The customer waits in the store for the phone, so the work goes first in the queue. */
     waiting: z.boolean().default(false),
+    /** The customer's yes or no to automatic WhatsApp messages; null while the store sends none. */
+    messagesAgreed: z.boolean().nullable().default(null),
     /** The technician the counter gives the work to; null leaves it for a technician to take. */
     technicianId: z.uuid().nullable().default(null),
     /** The booking this customer came for; null for one who came without. */
@@ -473,6 +480,11 @@ export async function openTicketHandler(
   }
   if (input.waiting) {
     ops.push(ticketOp(ctx, ticketId, REPAIR_OP.customerWaitingSet, { waiting: true }));
+  }
+  if (input.messagesAgreed !== null) {
+    ops.push(
+      ticketOp(ctx, ticketId, REPAIR_OP.messagesAgreedSet, { agreed: input.messagesAgreed }),
+    );
   }
   if (input.technicianId !== null) {
     ops.push(
@@ -1005,6 +1017,80 @@ export async function setCustomerWaitingHandler(
   if (ticket.waiting === input.waiting) throw nothingChanged('waiting');
   return {
     ops: [ticketOp(ctx, ticket.id, REPAIR_OP.customerWaitingSet, { waiting: input.waiting })],
+    result: { ticketId: ticket.id },
+  };
+}
+
+export const setStoreMessagesInput = storeMessagesChangedPayload;
+
+/** Turn the store's automatic WhatsApp on or off, and set what it may cost a month. */
+export async function setStoreMessagesHandler(
+  input: z.output<typeof setStoreMessagesInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<StoreMessages>> {
+  if (ctx.storeId === null) {
+    throw new DomainError(
+      'VALIDATION_FAILED',
+      { field: 'sends', issue: 'this device has no store' },
+      'a store-less device cannot set its automatic messages',
+    );
+  }
+  const current = (await ctx.query(storeMessagesQuery, {})).rows[0]!;
+  if (current.sends === input.sends && current.monthlyLimit === input.monthlyLimit) {
+    throw nothingChanged('sends');
+  }
+  return {
+    ops: [
+      ctx.op({
+        type: REPAIR_OP.storeMessagesChanged,
+        entityType: REPAIR_STORE_MESSAGES_ENTITY,
+        entityId: ctx.storeId,
+        payload: { ...input },
+      }),
+    ],
+    result: input,
+  };
+}
+
+export const setMessagesAgreedInput = z
+  .object({ ticketId: z.string().min(1), agreed: z.boolean() })
+  .strict();
+
+/** The customer said yes or no to automatic messages after intake. */
+export async function setMessagesAgreedHandler(
+  input: z.output<typeof setMessagesAgreedInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ ticketId: string }>> {
+  const ticket = await loadTicket(ctx, input.ticketId);
+  if (ticket.messagesAgreed === input.agreed) throw nothingChanged('agreed');
+  return {
+    ops: [ticketOp(ctx, ticket.id, REPAIR_OP.messagesAgreedSet, { agreed: input.agreed })],
+    result: { ticketId: ticket.id },
+  };
+}
+
+export const recordPriceAskedInput = z.object({ ticketId: z.string().min(1) }).strict();
+
+/** Log that WhatsApp was opened to ask the customer about a price, so the server does not ask too. */
+export async function recordPriceAskedHandler(
+  input: z.output<typeof recordPriceAskedInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ ticketId: string }>> {
+  const ticket = await loadTicket(ctx, input.ticketId);
+  const { quoteLines } = ticket;
+  const lineIds = quoteLines
+    .filter((line) => line.status === 'proposed')
+    .slice(-MAX_ASKED_LINES)
+    .map((line) => line.id);
+  if (lineIds.length === 0) {
+    throw new DomainError(
+      'INVALID_TRANSITION',
+      { field: 'ticketId', issue: 'no price change waits for the customer' },
+      'nothing to ask the customer about',
+    );
+  }
+  return {
+    ops: [ticketOp(ctx, ticket.id, REPAIR_OP.priceChangeAsked, { lineIds })],
     result: { ticketId: ticket.id },
   };
 }

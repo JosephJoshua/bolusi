@@ -264,6 +264,7 @@ describe('counter intake', () => {
       downPaymentReference: '',
       ready: 'tomorrow',
       waiting: false,
+      messagesAgreed: null,
       technicianId: null,
       bookingId: null,
     };
@@ -1853,6 +1854,7 @@ describe('price and assignment details', () => {
       downPaymentReference: '',
       ready: 'tomorrow',
       waiting: false,
+      messagesAgreed: null,
       technicianId: null,
       bookingId: null,
     };
@@ -1891,6 +1893,7 @@ describe('price and assignment details', () => {
       downPaymentReference: '',
       ready: 'tomorrow',
       waiting: false,
+      messagesAgreed: null,
       technicianId: null,
       bookingId: null,
     };
@@ -1945,6 +1948,7 @@ describe('price and assignment details', () => {
       downPaymentReference: '',
       ready: 'tomorrow',
       waiting: false,
+      messagesAgreed: null,
       technicianId: null,
       bookingId: null,
     };

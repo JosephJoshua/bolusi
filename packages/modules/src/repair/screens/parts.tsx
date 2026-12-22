@@ -365,7 +365,30 @@ export const repairStyles = StyleSheet.create({
   /** Choice chips that wrap, where a whole screen holds them (not a strip in a long form). */
 });
 
+/** What a field that is not a text box still needs, as text boxes say theirs. */
+export function FieldError({
+  text,
+  testID,
+}: {
+  readonly text: string | undefined;
+  readonly testID: string;
+}): React.JSX.Element | null {
+  return text === undefined ? null : (
+    <View style={styles.errorRow} testID={testID}>
+      <Icon name="warning" size={size.iconChip} color={color.danger} />
+      <Text style={styles.errorText}>{text}</Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  errorRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: space.xs,
+    marginBottom: space.sm,
+  },
+  errorText: { ...type.bodySm, color: color.danger, marginLeft: space.xs, flex: 1 },
   // Room below "Sisa bayar" too, so the next row does not read as part of the sum.
   paidRows: { marginBottom: space.sm },
   paidRow: { marginTop: space.sm, minHeight: space['2xl'] },

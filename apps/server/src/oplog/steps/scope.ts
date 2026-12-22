@@ -187,6 +187,13 @@ export async function checkScope(
     return { reason: 'op tenantId does not match the device tenant' };
   }
 
+  // Only the server writes a business module's records as the system: `source` is what a servisan
+  // shows as the customer's own answer or an automatic message. A device writes its own auth
+  // records that way (enrolment, a lock, a lockout).
+  if (op.source === 'system' && !op.type.startsWith('auth.')) {
+    return { reason: `op type ${op.type} is written as the system only by the server` };
+  }
+
   // §9.2: op store is null (tenant-scoped) or a store of the tenant.
   if (op.storeId !== null) {
     if (!(await lookup.storeExists(op.storeId))) {

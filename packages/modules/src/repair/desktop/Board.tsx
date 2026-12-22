@@ -918,15 +918,17 @@ function boardColumns({
         const due = step(row);
         const warning = lost
           ? tn('repair.board.missing')
-          : approvalWaiting(row)
-            ? tn('repair.board.approvalWaiting')
-            : row.pendingProposals > 0
-              ? tn('repair.board.priceChangeWaiting')
-              : feeChanged
-                ? tn('repair.board.feeChanged')
-                : late !== null
-                  ? tn(OVERDUE_KEY[late.kind], { days: late.days })
-                  : null;
+          : row.failedMessage !== null
+            ? tn('repair.messages.untold')
+            : approvalWaiting(row)
+              ? tn('repair.board.approvalWaiting')
+              : row.pendingProposals > 0
+                ? tn('repair.board.priceChangeWaiting')
+                : feeChanged
+                  ? tn('repair.board.feeChanged')
+                  : late !== null
+                    ? tn(OVERDUE_KEY[late.kind], { days: late.days })
+                    : null;
         // The Siap column folded away, the days ready ride beside the status, as they read there.
         const folded = table.getColumn('received')?.getIsVisible() === false;
         const bookedFor = bookedHour(row);

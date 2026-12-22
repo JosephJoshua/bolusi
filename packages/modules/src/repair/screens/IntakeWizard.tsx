@@ -53,7 +53,12 @@ import {
 import { FlowScreen, repairStyles, type RepairChrome } from './parts.js';
 import { usePhotoBrowser } from './photos.js';
 import { useOwnershipVideo } from '../ownership-video.js';
-import { useIntakeOptionSettings, usePaymentAccounts, useRepairRuntime } from '../runtime.js';
+import {
+  useIntakeOptionSettings,
+  usePaymentAccounts,
+  useRepairRuntime,
+  useSendsMessages,
+} from '../runtime.js';
 
 import {
   ConditionStep,
@@ -104,6 +109,8 @@ export function IntakeWizard({
   const runtime = useRepairRuntime();
   const runner = useActionRunner();
   const [showProblems, setShowProblems] = useState(false);
+  /** New each time the step refuses to go on, so what it still needs comes into sight again. */
+  const [refused, setRefused] = useState<object | null>(null);
   const { draft, setDraft, photosExpired, videoExpired } = useIntakeDraft(
     restoredDraft,
     (ticketId) => {
@@ -132,7 +139,16 @@ export function IntakeWizard({
   const deposit = useIntakeDeposit(draft);
   const quote = useListedQuote(draft, setDraft, options);
   const hints = useIntakeHints(draft, options, now);
-  const problems = stepProblems(draft, step, options, accounts, quote.floor, deposit);
+  const sendsMessages = useSendsMessages();
+  const problems = stepProblems(
+    draft,
+    step,
+    options,
+    accounts,
+    quote.floor,
+    deposit,
+    sendsMessages,
+  );
   // The line under the list says why; the button says what to do about it.
   const mayDiscount = usePriceKinds().includes('discount');
   const dirty = intakeDirty(draft);
@@ -249,6 +265,7 @@ export function IntakeWizard({
     }
     if (problems.length > 0) {
       setShowProblems(true);
+      setRefused({});
       return;
     }
     if (step !== 'review') {
@@ -406,6 +423,12 @@ export function IntakeWizard({
             options={options}
             nameError={problemText('customerName')}
             phoneError={problemText('customerPhone')}
+            messages={{
+              sends: sendsMessages,
+              error: problemText('messagesAgreed'),
+              // A name or number still missing is above it, and first.
+              refused: problems[0] === 'messagesAgreed' ? refused : null,
+            }}
             testID={`${testID}.customer`}
           />
         );

@@ -291,6 +291,13 @@ export function intakeSlip(ticket: TicketDetailRow, ctx: SlipContext): PrintDocu
     label: tn('repair.slip.field.accessories'),
     value: accessories.length === 0 ? tn('repair.slip.noAccessories') : accessories.join(', '),
   });
+  // The answer the customer signs for, when they were asked.
+  if (ticket.messagesAgreed !== null) {
+    fields.push({
+      label: tn('repair.messages.slip'),
+      value: tn(ticket.messagesAgreed ? 'repair.messages.slipYes' : 'repair.messages.no'),
+    });
+  }
   const checks = conditionFields(ticket);
   // The price the customer left with; later changes belong on the handover slip.
   const lines = ticket.quoteLines.filter((line) => line.status === 'intake');

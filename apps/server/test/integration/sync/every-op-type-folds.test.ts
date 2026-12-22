@@ -53,7 +53,8 @@ function orderLink(world: ChainWorld, customerId: string): { code: string; nonce
 /**
  * Built by the server itself (conflict detection; whose goods a Titip jual movement was; a reseller's order and "Setuju" from their link,
  * routes/public-order.ts, folded in public-order.test.ts; a customer's ask for a booking,
- * routes/public-booking.ts); a device that pushes it is refused.
+ * routes/public-booking.ts; an automatic WhatsApp message that did not go out, folded in
+ * whatsapp-automatic.test.ts); a device that pushes it is refused.
  */
 const SERVER_WRITTEN = new Set([
   'platform.conflict_detected',
@@ -61,6 +62,7 @@ const SERVER_WRITTEN = new Set([
   'sales.quote_agreed',
   'inventory.stock_owned',
   'repair.booking_requested',
+  'repair.message_failed',
 ]);
 
 /** The store's answers to an ask only the server writes: folded in public-booking.test.ts. */
@@ -1249,6 +1251,12 @@ function journey(world: ChainWorld): OpSpec[] {
       payload: { pickupDays: [2, 7], reviewDays: 5, reviewLink: 'https://g.page/r/contoh' },
     },
     {
+      type: 'repair.store_messages_changed',
+      entityType: 'repair_store_messages',
+      entityId: world.storeId,
+      payload: { sends: true, monthlyLimit: 500_000 },
+    },
+    {
       type: 'repair.store_intake_options_changed',
       entityType: 'repair_store_intake_options',
       entityId: world.storeId,
@@ -1423,6 +1431,8 @@ function journey(world: ChainWorld): OpSpec[] {
       amount: 250_000,
       reason: 'Baterai kembung',
     }),
+    onTicket('repair.messages_agreed_set', { agreed: true }),
+    onTicket('repair.price_change_asked', { lineIds: [id(0x201)] }),
     onTicket('repair.quote_proposal_declined', { lineId: id(0x201), note: 'Tidak jadi' }),
     {
       ...onTicket('repair.quote_changed', {}),

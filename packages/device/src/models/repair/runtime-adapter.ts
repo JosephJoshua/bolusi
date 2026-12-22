@@ -82,6 +82,8 @@ export interface RepairRuntimeDeps {
   readonly readReceipt?: ReceiptReader | undefined;
   /** The server reading the shop's own price list, as this user; absent, none is read. */
   readonly readPriceList?: RepairRuntime['readPriceList'];
+  /** The store's WhatsApp number and this month's cost, as this user; absent, unknown. */
+  readonly automaticStatus?: RepairRuntime['automaticStatus'];
   /** The server's look at a handover photo, as this user; absent, none is asked. */
   readonly checkHandoverPhoto?: RepairRuntime['checkHandoverPhoto'];
   /** The server reading a buyer's order for the cart, as this user; absent, none is read. */
@@ -200,6 +202,7 @@ export function createRepairRuntime(deps: RepairRuntimeDeps): RepairRuntime {
     ...(deps.location === undefined ? {} : { location: deps.location }),
     statusSite: deps.statusSite ?? null,
     ...(deps.readPriceList === undefined ? {} : { readPriceList: deps.readPriceList }),
+    ...(deps.automaticStatus === undefined ? {} : { automaticStatus: deps.automaticStatus }),
     ...(deps.checkHandoverPhoto === undefined
       ? {}
       : { checkHandoverPhoto: deps.checkHandoverPhoto }),

@@ -10,6 +10,7 @@ import {
   ChipRow,
   ListRow,
   PatternLock,
+  RevealWhen,
   PhotoSlot,
   SegmentedControl,
   SwitchRow,
@@ -49,6 +50,7 @@ import {
 } from '../labels.js';
 import { useIntakeQueue } from '../intake-queue.js';
 import {
+  asksMessages,
   INTAKE_STEPS,
   capturedThumbnailRef,
   checksWithIssue,
@@ -83,6 +85,7 @@ import {
   FactGrid,
   Field,
   ModelPhoto,
+  FieldError,
   PhotoThumb,
   Section,
   repairStyles,
@@ -112,12 +115,22 @@ export function CustomerStep({
   nameError,
   phoneError,
   currentCustomerId,
+  messages,
   testID,
 }: StepProps & {
   readonly nameError: string | undefined;
   readonly phoneError: string | undefined;
   /** The customer a correction starts from, never offered as a match for itself. */
   readonly currentCustomerId?: string | undefined;
+  /** Asking about automatic WhatsApp messages; absent where it is not asked (a correction). */
+  readonly messages?:
+    | {
+        readonly sends: boolean;
+        readonly error: string | undefined;
+        /** New each time the step was refused for want of an answer: brings the question into sight. */
+        readonly refused: object | null;
+      }
+    | undefined;
 }): React.JSX.Element {
   const customer = draft.customer;
   const typed = customer.kind === 'new' ? [customer.name, customer.phone].join(' ').trim() : '';
@@ -135,26 +148,44 @@ export function CustomerStep({
   const offered =
     matches.status === 'ready' ? matches.data.filter((row) => row.id !== currentCustomerId) : [];
 
+  const question =
+    messages !== undefined && asksMessages(draft, messages.sends) ? (
+      <MessagesQuestion
+        agreed={draft.messagesAgreed}
+        onAnswer={(messagesAgreed) => update({ messagesAgreed })}
+        error={messages.error}
+        refused={messages.refused}
+        testID={`${testID}.messages`}
+      />
+    ) : null;
+
   if (customer.kind === 'existing') {
     return (
-      <Card testID={`${testID}.picked`}>
-        {/* The way back to typing a new customer sits beside the picked one, not a row under it. */}
-        <InlineAction
-          action={
-            <TextButton
-              label={tn('repair.customer.changeShort')}
-              accessibilityLabel={tn('repair.customer.change')}
-              onPress={() => update({ customer: { kind: 'new', name: '', phone: '' } })}
-              testID={`${testID}.change`}
-            />
-          }
-        >
-          <Text style={repairStyles.heading}>{customer.name}</Text>
-          {customer.phone === null ? null : (
-            <Text style={repairStyles.muted}>{keepNumbersWhole(formatPhone(customer.phone))}</Text>
-          )}
-        </InlineAction>
-      </Card>
+      <View>
+        <Card testID={`${testID}.picked`}>
+          {/* The way back to typing a new customer sits beside the picked one, not a row under it. */}
+          <InlineAction
+            action={
+              <TextButton
+                label={tn('repair.customer.changeShort')}
+                accessibilityLabel={tn('repair.customer.change')}
+                onPress={() =>
+                  update({ customer: { kind: 'new', name: '', phone: '' }, messagesAgreed: null })
+                }
+                testID={`${testID}.change`}
+              />
+            }
+          >
+            <Text style={repairStyles.heading}>{customer.name}</Text>
+            {customer.phone === null ? null : (
+              <Text style={repairStyles.muted}>
+                {keepNumbersWhole(formatPhone(customer.phone))}
+              </Text>
+            )}
+          </InlineAction>
+        </Card>
+        {question}
+      </View>
     );
   }
 
@@ -198,6 +229,8 @@ export function CustomerStep({
                       name: row.name,
                       phone: row.phone,
                     },
+                    // Typed for someone else, or for them: asked again of whoever it now is.
+                    messagesAgreed: null,
                   })
                 }
                 testID={`${testID}.match.${row.id}`}
@@ -206,7 +239,45 @@ export function CustomerStep({
           </Rows>
         </Section>
       ) : null}
+      {question}
     </View>
+  );
+}
+
+/** "Boleh kami kabari lewat WhatsApp?": the customer's Ya or Tidak, picked by neither until asked. */
+function MessagesQuestion({
+  agreed,
+  onAnswer,
+  error,
+  refused,
+  testID,
+}: {
+  readonly agreed: boolean | null;
+  readonly onAnswer: (agreed: boolean) => void;
+  readonly error: string | undefined;
+  readonly refused: object | null;
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <RevealWhen token={refused}>
+      <View style={styles.messages} testID={testID}>
+        <Text style={styles.messagesQuestion}>{tn('repair.messages.question')}</Text>
+        <SegmentedControl
+          options={[
+            { value: 'yes', label: tn('repair.messages.yes') },
+            { value: 'no', label: tn('repair.messages.no') },
+          ]}
+          value={agreed === null ? '' : agreed ? 'yes' : 'no'}
+          onChange={(answer) => onAnswer(answer === 'yes')}
+          testID={`${testID}.answer`}
+        />
+        {error === undefined ? (
+          <Text style={repairStyles.caption}>{tn('repair.messages.questionHint')}</Text>
+        ) : (
+          <FieldError text={error} testID={`${testID}.error`} />
+        )}
+      </View>
+    </RevealWhen>
   );
 }
 
@@ -1272,6 +1343,13 @@ const CHECK_ROW_TEXT = 340;
 const CHECK_ROW_CHROME = 2 * space.lg + space.md;
 
 const styles = StyleSheet.create({
+  messages: { marginTop: space.xl },
+  messagesQuestion: {
+    ...type.body,
+    fontWeight: '600',
+    color: color.text,
+    marginBottom: space.sm,
+  },
   // A quiet box: a suggestion to read, not a field to fill in.
   hints: {
     marginTop: space.md,

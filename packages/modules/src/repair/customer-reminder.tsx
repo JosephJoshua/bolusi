@@ -1,5 +1,6 @@
-// Messages to a customer, the same on the phone and the PC: opening WhatsApp with a pickup reminder
-// or a review ask is the reminder, so the board counts it from that tap; a message drafted in Tanya
+// Messages to a customer, the same on the phone and the PC: opening WhatsApp with a pickup reminder,
+// a review ask or a waiting price counts as telling them, so the board and the automatic messages
+// go by that tap; a message drafted in Tanya
 // AI is written from the servisan as this device holds it. Each app only opens WhatsApp its own way.
 import type { ActionRunner } from '../screen-kit/index.js';
 
@@ -13,6 +14,10 @@ export function useRecordCustomerMessage(
 ): (kind: CustomerMessageKind, ticketId: string) => void {
   const runtime = useRepairRuntime();
   return (kind, ticketId) => {
+    if (kind === 'priceChange') {
+      void runner.run(() => runtime.run('recordPriceAsked', { ticketId }));
+      return;
+    }
     const about = RECORDED_MESSAGE[kind];
     if (about === undefined) return;
     void runner.run(() => runtime.run('recordReminder', { ticketId, about }));

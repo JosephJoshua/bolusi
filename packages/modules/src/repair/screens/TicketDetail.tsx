@@ -82,6 +82,8 @@ import {
   LOCK_KIND_KEY,
   PRICE_KIND_KEY,
   optionLabel,
+  failedMessageNote,
+  messagesAnswerKey,
   remindedLine,
   warrantyLine,
 } from '../labels.js';
@@ -110,6 +112,7 @@ import {
   type TicketAction,
   type TicketStep,
   repairedDoneKey,
+  messagesFact,
   waitingFact,
   customerWaits,
 } from '../flows.js';
@@ -250,6 +253,8 @@ export function TicketDetail({
     runInPlace,
     markFound,
     setWaiting,
+    setMessagesAgreed,
+    sendsMessages,
   } = useTicketPage(ticketId, 'ticket');
   const [step, setStep] = useState<Step>(() =>
     answerRequestId !== undefined
@@ -637,7 +642,7 @@ export function TicketDetail({
   // The next step is the bottom action, in the thumb zone like every other flow, with "Lainnya"
   // beside it for its one real alternative and the rarer moves; cancelling is also kept apart at the
   // end of the page so it is never hit by habit.
-  const { actions, layout, messageKind, claimAction } = ticketPageActions(ticket, can, {
+  const { actions, layout, messageKind, untold, claimAction } = ticketPageActions(ticket, can, {
     userId: runtime.userId,
     now: now(),
     statusSite: runtime.statusSite,
@@ -675,6 +680,14 @@ export function TicketDetail({
     openLink(url).then(
       () => recordMessage(kind, row.id),
       () => setMessageFailed(true),
+    );
+  };
+  // Ringing the customer tells them as a message would.
+  const callAbout = (kind: CustomerMessageKind, row: TicketDetailRow): void => {
+    setDone(null);
+    openLink(`tel:${row.customerPhone ?? ''}`).then(
+      () => recordMessage(kind, row.id),
+      () => undefined,
     );
   };
   const label = (action: TicketAction): string =>
@@ -1002,6 +1015,7 @@ export function TicketDetail({
         />
       ) : null;
     const wait = waitingFact(row, can.intake);
+    const messages = messagesFact(row, sendsMessages, can.intake);
     // Who told the customer their phone waits, and when: so nobody messages them twice in a day.
     const reminded = row.location === 'in_store' ? reminderSummary(row.events, row.readyAt) : null;
     // The counter and owners call the customer about a phone left too long; technicians need not.
@@ -1017,6 +1031,26 @@ export function TicketDetail({
           testID={`${testID}.columns`}
           start={
             <>
+              {row.failedMessage === null ? null : (
+                <View style={styles.untold}>
+                  <Banner
+                    variant="warning"
+                    message={failedMessageNote(row.failedMessage)}
+                    {...(untold === null
+                      ? {}
+                      : row.failedMessage === 'unreachable'
+                        ? {
+                            actionLabel: tn('repair.messages.call'),
+                            onAction: () => callAbout(untold, row),
+                          }
+                        : {
+                            actionLabel: tn(MESSAGE_ACTION_KEY[untold]),
+                            onAction: () => sendMessage(untold, row),
+                          })}
+                    testID={`${testID}.untold`}
+                  />
+                </View>
+              )}
               <Card freshId={row.id} testID={`${testID}.summary`}>
                 <View style={styles.statusRow}>
                   <StatusChip status={ticketStatus(row)} testID={`${testID}.status`} />
@@ -1147,6 +1181,29 @@ export function TicketDetail({
                         ) : undefined
                       }
                       testID={`${testID}.waiting`}
+                      wide
+                    />
+                  )}
+                  {messages === null ? null : (
+                    <Fact
+                      label={tn('repair.messages.fact')}
+                      value={tn(messagesAnswerKey(messages.agreed))}
+                      action={
+                        messages.canChange ? (
+                          <TextButton
+                            label={t('core.action.edit')}
+                            accessibilityLabel={tn(
+                              messages.agreed === true
+                                ? 'repair.messages.markNo'
+                                : 'repair.messages.markYes',
+                            )}
+                            onPress={() => setMessagesAgreed(messages.agreed !== true)}
+                            disabled={runner.busy}
+                            testID={`${testID}.messages.change`}
+                          />
+                        ) : undefined
+                      }
+                      testID={`${testID}.messages`}
                       wide
                     />
                   )}
@@ -1617,6 +1674,7 @@ export function TicketDetail({
 const SHEET_BLEED = { left: space.lg, right: space.lg };
 
 const styles = StyleSheet.create({
+  untold: { marginBottom: space.md },
   // The name wraps and "Ubah" keeps the row's end: it never drops to a line of its own. Its short
   // label leaves the name room, so a long name at a large font wraps between words, not inside one.
   customerRow: {
