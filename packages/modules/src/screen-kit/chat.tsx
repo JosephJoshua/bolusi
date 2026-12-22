@@ -18,6 +18,8 @@ export interface ChatTurn<O> {
   readonly key: string;
   readonly question: string;
   readonly photos: readonly QuestionPhoto[];
+  /** Asked with a tap rather than written; one opened again no longer says. */
+  readonly offered: boolean;
   readonly outcome: O | null;
   readonly stopped: boolean;
   /** Not shown again: the person may no longer read a figure it was worded from. */
@@ -135,6 +137,7 @@ export function useChat<O>({
           key,
           question: trimmed,
           photos: sent,
+          offered,
           outcome: null,
           stopped: false,
           hidden: false,
@@ -179,14 +182,16 @@ export function useChat<O>({
   const askAgain = useCallback(
     (key: string) => {
       const turn = turns.find((one) => one.key === key);
-      if (turn !== undefined) askNow(turn.question, true, turn.photos);
+      if (turn !== undefined) askNow(turn.question, turn.offered, turn.photos);
     },
     [askNow, turns],
   );
   const hasPhotos = photos.staged.length > 0;
+  const canAsk = !asking && !photos.reading && (question.trim() !== '' || hasPhotos);
   const submit = () => {
-    if (asking || photos.reading) return;
-    askNow(question.trim() === '' && hasPhotos ? photoQuestion : question, false, photos.staged);
+    if (!canAsk) return;
+    const wordless = question.trim() === '';
+    askNow(wordless ? photoQuestion : question, wordless, photos.staged);
     clearPhotos();
   };
 
@@ -247,7 +252,7 @@ export function useChat<O>({
     question,
     setQuestion,
     photos,
-    canAsk: !asking && !photos.reading && (question.trim() !== '' || hasPhotos),
+    canAsk,
     asking,
     turns,
     conversationId,

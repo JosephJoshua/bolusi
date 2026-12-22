@@ -1,6 +1,6 @@
 // The cash drawer's own steps, the same on the phone and the PC: counting it, moving money in or
 // out of it, and settling a count that came out different. Each app only draws the form.
-import { PLATFORM_PERMISSION } from '@bolusi/core';
+import { ORPHAN_RETENTION_MS, PLATFORM_PERMISSION } from '@bolusi/core';
 import {
   formatDayInText,
   formatDayTime,
@@ -342,6 +342,11 @@ export function useCashMove(
       : { aiTurnId: prefill.aiTurnId };
   const submit = (): void => {
     if (missing !== null || amount === null || blocked) return;
+    // A photo saved with nothing is cleared from this device after a day: it is taken again.
+    if (receipt !== null && Date.now() - receipt.capturedAt >= ORPHAN_RETENTION_MS) {
+      setReceipt(null);
+      return;
+    }
     if (ask.asking) {
       void runner
         .run(() =>

@@ -553,14 +553,17 @@ function askedBack(
   back: NonNullable<ToolOutcome['ask']>,
   given: readonly string[],
   names: NameBook,
+  seesPhoto: boolean,
 ): { readonly question: string; readonly choices: AskChoice[] } | { readonly error: string } {
   const said = [back.question, ...back.choices.map((one) => one.label)].join('\n');
-  const unknown = unknownFigures(said, given);
+  // As in an answer, what is read off a photo is in no result.
+  const notGiven = (words: string) => (seesPhoto ? [] : unknownFigures(words, given));
+  const unknown = notGiven(said);
   if (unknown.length > 0) return { error: `these figures are in no result: ${unknown.join('; ')}` };
   const choices = back.choices.map(({ label, why }) => ({
     label: names.reveal(label).trim(),
     // A reason holding a figure nobody looked up is no reason.
-    ...(why === undefined || why === '' || unknownFigures(why, given).length > 0
+    ...(why === undefined || why === '' || notGiven(why).length > 0
       ? {}
       : { why: names.reveal(why) }),
   }));
@@ -806,7 +809,7 @@ export async function answerQuestion(
       if (outcome.ask === undefined) return outcome;
       const read = justAsked(history)
         ? { error: 'they have just answered your question back: do it with that, never ask again' }
-        : askedBack(outcome.ask, given, names);
+        : askedBack(outcome.ask, given, names, seesPhoto);
       if ('error' in read) return { result: read };
       back ??= read;
       return outcome;

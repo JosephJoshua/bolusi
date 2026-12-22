@@ -13,6 +13,7 @@ import type {
 import type { SummaryFindingView, SummaryView } from '@bolusi/device/models/assistant/summary';
 import type { ChartsFailure, ReminderRefusal } from '@bolusi/device/bootstrap/ai-transport';
 import {
+  askedBack,
   ASSISTANT_EXAMPLES,
   ASSISTANT_QUESTION_MAX,
   askStepText,
@@ -231,6 +232,7 @@ export function AssistantScreen({
             outcome.turns.map(({ photos, ...turn }) => ({
               ...turn,
               photos: keptPhotos(photos, (id) => controls.questionPhoto(outcome.id, id)),
+              offered: false,
               stopped: false,
               step: null,
               written: '',
@@ -511,7 +513,10 @@ export function AssistantScreen({
             const { draft, turnId } = answered;
             const replaced = turnId !== null && corrected.has(turnId);
             if (draft.kind !== 'assistant.reminder') {
-              const receipt = draftReceipt(chat.turns, answered);
+              const receipt = draftReceipt(
+                chat.turns.map((turn) => ({ ...turn, askedBack: askedBack(turn.outcome) })),
+                answered,
+              );
               return draftCards(
                 { ...answered, draft, receipt },
                 () => left?.keep(conversationId),

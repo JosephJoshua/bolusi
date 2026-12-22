@@ -72,6 +72,7 @@ import { AiBudgetError, limitKey, loadLimits, monthOf, monthSpend } from '../ai/
 import { answerAs, askPerson, keeperOf, scopeOf, type AskingScope } from '../ai/asking.js';
 import {
   dropPhotos,
+  dropUnkept,
   ownsPhoto,
   photoBytes,
   photoParts,
@@ -96,6 +97,7 @@ import { keepsAllBooks, saveTaxSettings, taxSettings } from '../reports/tax.js';
 import {
   conversationHistory,
   deleteConversation,
+  holdConversation,
   keepSummary,
   keepTurn,
   listConversations,
@@ -969,7 +971,7 @@ export function createAiRouter(deps: ServerDeps) {
                 now: deps.now(),
               }),
             ).catch(async (error: unknown) => {
-              await dropPhotos(blobStore, tenantId, photoIds);
+              await dropUnkept(blobStore, tenantId, photoIds);
               throw error;
             });
             return {
@@ -1057,15 +1059,17 @@ export function createAiRouter(deps: ServerDeps) {
       )
       .delete('/conversations/:id', (c) =>
         withIdentityErrors(c, async () => {
-          const photoIds = await withTenant(c, async (db) => {
+          await withTenant(c, async (db) => {
             const scope = await askingScope(c, db);
             const id = c.req.param('id');
-            if (!UUID.test(id)) throw new ApiError('NOT_FOUND');
+            if (!UUID.test(id) || !(await holdConversation(db, scope.userId, id))) {
+              throw new ApiError('NOT_FOUND');
+            }
+            // The files first: were one to stay, so does the conversation, to be deleted again.
             const photos = await photosIn(db, scope.userId, id);
-            if (!(await deleteConversation(db, scope.userId, id))) throw new ApiError('NOT_FOUND');
-            return photos;
+            await dropPhotos(blobStore, tenantIdFromContext(c), photos);
+            await deleteConversation(db, scope.userId, id);
           });
-          await dropPhotos(blobStore, tenantIdFromContext(c), photoIds);
           return c.body(null, 204);
         }),
       )

@@ -34,13 +34,15 @@ export async function storePhotos(
   photos: readonly PhotoPart[],
   now: number,
 ): Promise<string[]> {
-  return Promise.all(
-    photos.map(async ({ base64 }) => {
-      const id = uuidv7(now);
-      await store.put(keyOf(tenantId, id), Buffer.from(base64, 'base64'));
-      return id;
-    }),
+  const files = photos.map(({ base64 }) => ({ id: uuidv7(now), base64 }));
+  const ids = files.map(({ id }) => id);
+  const stored = await Promise.allSettled(
+    files.map(({ id, base64 }) => store.put(keyOf(tenantId, id), Buffer.from(base64, 'base64'))),
   );
+  const failed = stored.find((one) => one.status === 'rejected');
+  if (failed === undefined) return ids;
+  await dropUnkept(store, tenantId, ids);
+  throw failed.reason;
 }
 
 export async function dropPhotos(
@@ -49,6 +51,17 @@ export async function dropPhotos(
   ids: readonly string[],
 ): Promise<void> {
   await Promise.all(ids.map((id) => store.delete(keyOf(tenantId, id))));
+}
+
+/** Drops the files of a question that was not kept; what went wrong with it is what is told. */
+export async function dropUnkept(
+  store: BlobStore,
+  tenantId: string,
+  ids: readonly string[],
+): Promise<void> {
+  await dropPhotos(store, tenantId, ids).catch((error: unknown) => {
+    console.error('photos of a failed question not deleted', { tenantId, ids, error });
+  });
 }
 
 /** The photos of these questions, in the order they were sent. */
@@ -68,7 +81,7 @@ export async function photosOf(
   return of;
 }
 
-/** Every photo of a conversation of the person's, so its files go with it. */
+/** Every photo of a conversation of the person's. */
 export async function photosIn(
   db: TenantDb,
   userId: string,

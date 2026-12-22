@@ -1796,7 +1796,9 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`assistant-photo-answer-${size}`);
     await lastTurn().getByTestId('desktop.assistant.askedPhoto').click();
     await expect(page.getByRole('dialog').locator('img')).toBeVisible();
-    await check(`assistant-photo-open-${size}`);
+    // The shared viewer draws over a see-through backdrop, which the layout rules cannot measure.
+    await page.waitForTimeout(250);
+    await shoot(page, { path: path.join(ARTIFACTS, `assistant-photo-open-${size}.png`) });
     await page.keyboard.press('Escape');
     // What it is told to remember shows under the answer and in its list, and is forgotten there.
     await page.getByTestId('desktop.assistant.new').click();

@@ -92,6 +92,14 @@ test('a photo is read with its question and shown again in the person’s own co
   expect((await photo(device.token, cashier, id, photos[0]!)).status).toBe(403);
 });
 
+test('a question back may name what is read off the photo', async () => {
+  const { owner, device } = await askShop(h);
+  const choices = [{ label: 'Rp 150.000' }, { label: 'Rp 180.000' }];
+  model.script.push([['ask_back', { question: 'Totalnya yang mana?', choices }]]);
+  const { body } = await ask(device.token, owner, [jpeg('a')]);
+  expect(body.choices).toEqual(choices);
+});
+
 test('a follow-up is sent the latest photos again, on a paid key', async () => {
   const { owner, device } = await askShop(h);
   const [a, b, c, d] = ['a', 'b', 'c', 'd'].map((mark) => jpeg(mark));
@@ -124,6 +132,22 @@ test('deleting the conversation deletes its photos, and nobody else can', async 
   expect((await remove(owner)).status).toBe(204);
   expect(await files()).toHaveLength(1);
   expect(await h.idb.db.selectFrom('aiTurnPhotos').select('id').execute()).toHaveLength(1);
+});
+
+test('a photo whose file cannot be deleted keeps its conversation, to be deleted again', async () => {
+  const { owner, device } = await askShop(h);
+  const { conversationId } = (await ask(device.token, owner, [jpeg('a')])).body;
+  const [file] = await files();
+  const stuck = path.join(file!.parentPath, file!.name);
+  await fs.rm(stuck);
+  await fs.mkdir(stuck);
+  const remove = () =>
+    conversations(h, device.token, owner, `/${conversationId!}`, 'DELETE').catch(() => null);
+  expect((await remove())?.status).not.toBe(204);
+  expect(await h.idb.db.selectFrom('aiTurnPhotos').select('id').execute()).toHaveLength(1);
+  await fs.rmdir(stuck);
+  expect((await remove())?.status).toBe(204);
+  expect(await h.idb.db.selectFrom('aiTurnPhotos').select('id').execute()).toEqual([]);
 });
 
 test('what is not a small JPEG is refused, and nothing is kept of a question that failed', async () => {

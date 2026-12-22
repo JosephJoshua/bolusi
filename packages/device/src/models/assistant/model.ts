@@ -75,6 +75,10 @@ export function openChoices(
   return last?.outcome?.kind === 'answered' && !last.hidden ? last.outcome.answer.choices : [];
 }
 
+/** Whether what came back is a question to the person. */
+export const askedBack = (outcome: AssistantOutcome | null): boolean =>
+  outcome?.kind === 'answered' && outcome.answer.choices.length > 0;
+
 /** A drafted piece of work, shown under the answer as the card that saves it. */
 export interface AnsweredDraft {
   readonly key: string;

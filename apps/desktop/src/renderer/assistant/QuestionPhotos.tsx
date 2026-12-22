@@ -203,7 +203,7 @@ function Viewer({
     <PhotoViewer
       photos={photos.map(({ key }) => ({
         key,
-        caption: t('auth.chat.photo.one'),
+        caption: t('auth.assistant.title'),
         group: t('auth.chat.photo.one'),
         state: states[key] ?? { kind: 'loading' },
       }))}

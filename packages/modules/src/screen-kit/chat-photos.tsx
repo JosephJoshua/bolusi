@@ -45,7 +45,7 @@ export interface ChatPhotos {
   /** Takes in a pasted picture; false where the device or the question has no room for it. */
   readonly paste: (picture: Blob) => boolean;
   readonly remove: (key: string) => void;
-  /** One is being made ready to send. */
+  /** One is being taken in: the question waits for it. */
   readonly reading: boolean;
   /** The last photo could not be taken in: said by the field until the next try. */
   readonly failed: boolean;
@@ -54,7 +54,8 @@ export interface ChatPhotos {
 
 export function useChatPhotos(parts: ChatPhotoParts | undefined): ChatPhotos {
   const [staged, setStaged] = useState<readonly QuestionPhoto[]>([]);
-  const [reading, setReading] = useState(false);
+  // Those being taken, picked or made ready; each has its place among the most a question holds.
+  const [coming, setComing] = useState(0);
   const [failed, setFailed] = useState(false);
   const live = useLive();
   // Bumped when the photos are cleared: one still being read then belongs to no question.
@@ -66,14 +67,13 @@ export function useChatPhotos(parts: ChatPhotoParts | undefined): ChatPhotos {
       const asked = generation.current;
       const current = () => live.current && generation.current === asked;
       setFailed(false);
+      setComing((was) => was + 1);
       void (async () => {
         const taken = await take();
         if (taken === null || !current()) return;
-        setReading(true);
         const ref = taken.mediaRef;
         const sent = await parts.read(ref);
         if (!current()) return;
-        setReading(false);
         if (sent === null) {
           setFailed(true);
           return;
@@ -83,12 +83,14 @@ export function useChatPhotos(parts: ChatPhotoParts | undefined): ChatPhotos {
           load: () => parts.load(capturedThumbnailRef(ref)),
           own: { ref, source, sent },
         };
-        setStaged((was) => (was.length >= ASK_PHOTOS_MAX ? was : [...was, photo]));
-      })().catch(() => {
-        if (!current()) return;
-        setReading(false);
-        setFailed(true);
-      });
+        setStaged((was) => [...was, photo]);
+      })()
+        .catch(() => {
+          if (current()) setFailed(true);
+        })
+        .finally(() => {
+          if (current()) setComing((was) => was - 1);
+        });
     },
     [live, parts],
   );
@@ -106,11 +108,11 @@ export function useChatPhotos(parts: ChatPhotoParts | undefined): ChatPhotos {
   const clear = useCallback(() => {
     generation.current += 1;
     setStaged([]);
-    setReading(false);
+    setComing(0);
     setFailed(false);
   }, []);
 
-  const full = staged.length >= ASK_PHOTOS_MAX || reading;
+  const full = staged.length + coming >= ASK_PHOTOS_MAX;
   const keep = parts?.keep;
   return {
     staged,
@@ -127,7 +129,7 @@ export function useChatPhotos(parts: ChatPhotoParts | undefined): ChatPhotos {
       return true;
     },
     remove,
-    reading,
+    reading: coming > 0,
     failed,
     clear,
   };
@@ -155,11 +157,16 @@ export function keptPhotos(
 
 /**
  * The photo a drafted cost can be saved with: the one taken by the camera with the question that
- * drafted it, or with an earlier one it corrects. One picked from the device's files is no receipt,
+ * drafted it, with the one before when that was asked back first, or with an earlier one it
+ * corrects. One picked from the device's files is no receipt,
  * and of two it is not known which.
  */
 export function draftReceipt(
-  turns: readonly { readonly key: string; readonly photos: readonly QuestionPhoto[] }[],
+  turns: readonly {
+    readonly key: string;
+    readonly photos: readonly QuestionPhoto[];
+    readonly askedBack: boolean;
+  }[],
   {
     turnId,
     draft,
@@ -169,7 +176,9 @@ export function draftReceipt(
   },
 ): MediaRef | null {
   const earlier = draft.kind === 'repair.message' ? [] : (draft.replaces ?? []);
-  for (const id of [turnId, ...earlier]) {
+  const before = turns[turns.findIndex(({ key }) => key === turnId) - 1];
+  const askedOf = before?.askedBack === true ? [before.key] : [];
+  for (const id of [turnId, ...askedOf, ...earlier]) {
     const photos = turns.find(({ key }) => key === id)?.photos ?? [];
     const [only, ...others] = photos;
     if (only === undefined) continue;

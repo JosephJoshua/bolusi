@@ -403,17 +403,24 @@ export async function readConversation(
 }
 
 /** Removes one of the person's own conversations; false when not theirs. */
-export async function deleteConversation(
-  db: TenantDb,
-  userId: string,
-  id: string,
-): Promise<boolean> {
-  const removed = await db
+/** Holds the person's conversation until the transaction ends, so no question joins it meanwhile. */
+export async function holdConversation(db: TenantDb, userId: string, id: string): Promise<boolean> {
+  const held = await db
+    .selectFrom('aiConversations')
+    .select('id')
+    .where('id', '=', id)
+    .where('userId', '=', userId)
+    .forUpdate()
+    .executeTakeFirst();
+  return held !== undefined;
+}
+
+export async function deleteConversation(db: TenantDb, userId: string, id: string): Promise<void> {
+  await db
     .deleteFrom('aiConversations')
     .where('id', '=', id)
     .where('userId', '=', userId)
-    .executeTakeFirst();
-  return Number(removed.numDeletedRows) > 0;
+    .execute();
 }
 
 /** Records whether an answer helped; false when the turn is not in the person's conversation. */

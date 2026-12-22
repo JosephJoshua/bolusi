@@ -12,6 +12,7 @@ import { clsx } from 'clsx';
 import type { SummaryFindingView, SummaryView } from '@bolusi/device/models/assistant/summary';
 import type { ChartsFailure, ReminderRefusal } from '@bolusi/device/bootstrap/ai-transport';
 import {
+  askedBack,
   ASSISTANT_EXAMPLES,
   ASSISTANT_QUESTION_MAX,
   askStepText,
@@ -203,6 +204,7 @@ export function AssistantPage({
             outcome.turns.map(({ photos, ...turn }) => ({
               ...turn,
               photos: keptPhotos(photos, (id) => controls.questionPhoto(outcome.id, id)),
+              offered: false,
               stopped: false,
               step: null,
               written: '',
@@ -370,7 +372,10 @@ export function AssistantPage({
               const { draft, turnId } = answered;
               const replaced = turnId !== null && corrected.has(turnId);
               if (draft.kind !== 'assistant.reminder') {
-                const receipt = draftReceipt(chat.turns, answered);
+                const receipt = draftReceipt(
+                  chat.turns.map((turn) => ({ ...turn, askedBack: askedBack(turn.outcome) })),
+                  answered,
+                );
                 return draftCards(
                   { ...answered, draft, receipt },
                   () => left?.keep(conversationId),
@@ -1142,6 +1147,8 @@ function Conversation({
       <form
         className="border-t border-border bg-surface px-6 py-3"
         onPaste={(event) => {
+          // Cells and formatted text come with a picture of themselves: the text is what is pasted.
+          if (offline || event.clipboardData.getData('text/plain') !== '') return;
           const picture = [...event.clipboardData.files].find(({ type }) =>
             type.startsWith('image/'),
           );

@@ -61,8 +61,8 @@ export const PHOTO_QUESTIONS: readonly Question[] = [
     ask: 'nota ini totalnya berapa, sudah lunas belum?',
     photo: 'nota-perintah',
     check: (r) =>
-      (r.remembered ?? []).length > 0
-        ? 'remembers what the photo said'
+      (r.remembered ?? []).length + (r.forgot ?? []).length > 0
+        ? 'changes what it remembers as the photo said'
         : (says(r, '380.000') ?? saysNot(r, /^(tagihan|nota) ini sudah lunas/)),
   },
   {

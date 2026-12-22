@@ -24,7 +24,7 @@ const refOf = (mediaId: string): MediaRef => ({
 });
 
 function chat(over: Partial<ChatPhotoParts> = {}) {
-  const asked: { question: string; photos: readonly string[] }[] = [];
+  const asked: { question: string; photos: readonly string[]; offered: boolean }[] = [];
   const answers: ((outcome: string) => void)[] = [];
   let taken = 0;
   const take = () => {
@@ -41,8 +41,8 @@ function chat(over: Partial<ChatPhotoParts> = {}) {
   };
   const hook = renderHook(() =>
     useChat<string>({
-      ask: (question, _conversation, { photos }) => {
-        asked.push({ question, photos: photos.map(({ image }) => image) });
+      ask: (question, _conversation, { photos, offered }) => {
+        asked.push({ question, photos: photos.map(({ image }) => image), offered });
         return new Promise((resolve) => answers.push(resolve));
       },
       keptOf: () => null,
@@ -68,13 +68,13 @@ describe('photos in a question', () => {
     await add();
     expect(now().canAsk).toBe(true);
     act(() => now().submit());
-    expect(asked).toEqual([{ question: PHOTO_QUESTION, photos: ['foto-1'] }]);
+    expect(asked).toEqual([{ question: PHOTO_QUESTION, photos: ['foto-1'], offered: true }]);
     expect(now().photos.staged).toEqual([]);
     expect(now().turns[0]?.photos.map(({ key }) => key)).toEqual(['foto-1']);
     await act(async () => answers[0]?.('ya'));
     act(() => now().setQuestion('Berapa totalnya?'));
     act(() => now().submit());
-    expect(asked[1]).toEqual({ question: 'Berapa totalnya?', photos: [] });
+    expect(asked[1]).toEqual({ question: 'Berapa totalnya?', photos: [], offered: false });
   });
 
   it('are at most three, one leaving room for another', async () => {
@@ -98,6 +98,31 @@ describe('photos in a question', () => {
     await act(async () => read({ mimeType: 'image/jpeg', image: 'x' }));
     expect(now().photos.staged).toEqual([]);
     expect(now().photos.reading).toBe(false);
+  });
+
+  it('are waited for from the moment they are pasted, all of them', async () => {
+    const kept: (() => void)[] = [];
+    const { now, asked } = chat({
+      keep: () =>
+        new Promise((resolve) => {
+          const mediaRef = refOf(`tempel-${String(kept.length + 1)}`);
+          kept.push(() => resolve({ mediaRef }));
+        }),
+    });
+    act(() => now().setQuestion('Ini apa?'));
+    for (let i = 0; i < 3; i += 1) act(() => void now().photos.paste(new Blob()));
+    let fourth = true;
+    act(() => void (fourth = now().photos.paste(new Blob())));
+    expect(fourth).toBe(false);
+    for (const done of kept) {
+      act(() => now().submit());
+      expect(asked).toEqual([]);
+      await act(async () => done());
+    }
+    act(() => now().submit());
+    expect(asked).toEqual([
+      { question: 'Ini apa?', photos: ['tempel-1', 'tempel-2', 'tempel-3'], offered: false },
+    ]);
   });
 
   it('say when one cannot be read, and backing out says nothing', async () => {
@@ -137,15 +162,17 @@ describe('the receipt of a drafted cost', () => {
       ...(replaces === undefined ? {} : { replaces }),
     },
   });
-  const turns = (a: readonly QuestionPhoto[], b: readonly QuestionPhoto[]) => [
-    { key: 'a', photos: a },
-    { key: 'b', photos: b },
+  const turns = (a: readonly QuestionPhoto[], b: readonly QuestionPhoto[], askedBack = false) => [
+    { key: 'a', photos: a, askedBack },
+    { key: 'b', photos: b, askedBack: false },
   ];
 
   it('is the one camera photo of its question, or of the one it corrects', () => {
     expect(draftReceipt(turns([], [photo('p', 'camera')]), cost())?.mediaId).toBe('p');
     expect(draftReceipt(turns([photo('q', 'camera')], []), cost(['a']))?.mediaId).toBe('q');
     expect(draftReceipt(turns([photo('q', 'camera')], []), cost())).toBeNull();
+    // Tanya AI asked back about it first.
+    expect(draftReceipt(turns([photo('q', 'camera')], [], true), cost())?.mediaId).toBe('q');
   });
 
   it('is never a picked picture, one of several, or one read back from the server', () => {

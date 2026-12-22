@@ -12,6 +12,7 @@ const kept = (question: string): readonly ChatTurn<Answer>[] => [
     question,
     photos: [],
     outcome: { text: 'jawaban lama' },
+    offered: false,
     stopped: false,
     hidden: false,
     helpful: null,
