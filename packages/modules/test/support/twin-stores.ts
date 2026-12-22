@@ -18,6 +18,7 @@ import {
   demoMedia,
   type DemoRepairRole,
 } from '../../src/repair/demo.js';
+import { repairModule } from '../../src/repair/index.js';
 import { DEMO_STORE_ID } from '../../src/inventory/transfers/demo.js';
 import { openRepairHarness, type RepairHarness } from './repair-harness.js';
 
@@ -28,10 +29,11 @@ export interface TwinPort {
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
-type ModuleName = 'money' | 'inventory' | 'sales' | 'purchasing' | 'pay';
+type ModuleName = 'repair' | 'money' | 'inventory' | 'sales' | 'purchasing' | 'pay';
 type As = (role: DemoRepairRole) => TwinPort;
 
 export interface TwinStore {
+  readonly repair: As;
   readonly money: As;
   readonly inventory: As;
   readonly sales: As;
@@ -80,6 +82,7 @@ export async function realStore(
   return {
     harness,
     store: {
+      repair: as(repairModule),
       money: as(moneyModule),
       inventory: as(inventoryModule),
       sales: as(salesModule),
@@ -100,16 +103,19 @@ export async function realStore(
 export async function madeUpStore(settled = false): Promise<TwinStore> {
   const now = Date.now();
   const demo = demoRepairRuntime('owner', { now, settled }) as unknown as Readonly<
-    Record<ModuleName, TwinPort>
-  > & { actAs(role: DemoRepairRole): void };
-  const as =
-    (module: ModuleName): As =>
-    (role) => ({
-      run: (name, input) => (demo.actAs(role), demo[module].run(name, input)),
-      query: (name, input) => (demo.actAs(role), demo[module].query(name, input)),
+    Record<Exclude<ModuleName, 'repair'>, TwinPort>
+  > &
+    TwinPort & { actAs(role: DemoRepairRole): void };
+  const as = (module: ModuleName): As => {
+    const port = module === 'repair' ? demo : demo[module];
+    return (role) => ({
+      run: (name, input) => (demo.actAs(role), port.run(name, input)),
+      query: (name, input) => (demo.actAs(role), port.query(name, input)),
     });
+  };
   const categories = (await as('sales')('owner').query('priceCategories', {})).rows;
   return {
+    repair: as('repair'),
     money: as('money'),
     inventory: as('inventory'),
     sales: as('sales'),

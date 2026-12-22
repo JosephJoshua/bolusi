@@ -1045,8 +1045,8 @@ test("a colleague's change shows on the open ticket at once", async ({ page }) =
   await open(page, 'counter');
   await tap(page, 'repair.board.row.t-1');
   await expect(page.getByTestId('repair.ticket.technician')).toContainText('Belum ada teknisi');
-  await colleague(page, 'assignTechnician', { ticketId: 't-1', technicianId: 'u-yosua' });
-  await expect(page.getByTestId('repair.ticket.technician')).toContainText('Yosua Wonda');
+  await colleague(page, 'assignTechnician', { ticketId: 't-1', technicianId: 'u-budi' });
+  await expect(page.getByTestId('repair.ticket.technician')).toContainText('Budi Santoso');
   // It glows once, so the eye finds what changed.
   await expect(page.getByTestId('repair.ticket.summary.fresh')).toHaveCount(1);
   await shoot(page, 'live-assigned-elsewhere');
@@ -1055,7 +1055,7 @@ test("a colleague's change shows on the open ticket at once", async ({ page }) =
 test("a colleague's change glows on the board row, and only that row", async ({ page }) => {
   await open(page, 'counter');
   await expect(page.getByTestId('repair.board.row.t-1')).toBeVisible();
-  await colleague(page, 'assignTechnician', { ticketId: 't-1', technicianId: 'u-yosua' });
+  await colleague(page, 'assignTechnician', { ticketId: 't-1', technicianId: 'u-budi' });
   await expect(page.getByTestId('repair.board.row.t-1.fresh')).toHaveCount(1);
   await expect(page.locator('[data-testid$=".fresh"]')).toHaveCount(1);
 });
@@ -1118,6 +1118,7 @@ test('a phone handed back on another device stops the handover', async ({ page }
     ticketId: 't-4',
     handoverPhoto: shot('m-handover'),
     signature: shot('m-signature'),
+    payments: [{ account: 'cash', amount: 15_000 }],
     checklist: ['charger', 'case'].map((item) => ({
       kind: 'accessory',
       item,

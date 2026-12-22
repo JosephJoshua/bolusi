@@ -58,8 +58,9 @@ export function demoBookings({
   let link: string | null = 'K7M2Q9XA4BRS';
   const find = (bookingId: string): BookingRow => {
     const found = rows.find((row) => row.id === bookingId);
-    if (found === undefined)
-      throw Object.assign(new Error('not found'), { code: 'ENTITY_NOT_FOUND' });
+    if (found === undefined) {
+      throw REPAIR_REFUSALS.refuse('bookingNotFound', { code: 'ENTITY_NOT_FOUND' });
+    }
     return found;
   };
   const patch = (bookingId: string, changed: Partial<BookingRow>): { bookingId: string } => {

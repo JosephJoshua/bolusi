@@ -1,0 +1,209 @@
+/**
+ * What the real repair rules refuse because of what is already recorded, judged over the made-up
+ * store's servisan (demo.tsx) in the order the rules judge it (rules.ts). Every decision the module
+ * has as a function is that function here too. `test/demo-repair-twin.test.ts` does the same steps
+ * in the made-up store and in the real module and fails where one refuses and the other does not.
+ */
+import { MONEY_PERMISSION } from '../money/constants.js';
+import type { DocumentMoney } from '../money/queries.js';
+import { REPAIR_PERMISSION, type QuoteLineKind } from './constants.js';
+import { amountOwed, finishedRepair } from './flows.js';
+import { stepRefusal, type TicketStepFacts, type TicketStepName } from './machine.js';
+import { cancelDrop, type TicketDetailRow } from './queries.js';
+import {
+  checkLineSign,
+  checkTotal,
+  freeHandoverNeedsOwner,
+  REPAIR_REFUSALS,
+  UNDOABLE_CHANGES,
+} from './rules.js';
+
+const { refuse } = REPAIR_REFUSALS;
+const P = REPAIR_PERMISSION;
+
+/** Who takes a step in the made-up store: what they hold, and how far (null: no limit). */
+export interface DemoActor {
+  readonly userId: string;
+  readonly holds: (permission: string) => boolean;
+  readonly limitOf: (permission: string) => number | null;
+}
+
+interface PriceLine {
+  readonly kind: QuoteLineKind;
+  readonly amount: number;
+}
+
+/** Refuses a step the servisan's state does not allow, by the rules' own machine. */
+export function demoStep<S extends TicketStepName>(step: S, facts: TicketStepFacts[S]): void {
+  const refusal = stepRefusal(step, facts);
+  if (refusal !== null) throw refuse(refusal.reason);
+}
+
+function requireWithinLimit(actor: DemoActor, permission: string, amount: number): void {
+  const limit = actor.limitOf(permission);
+  if (limit !== null && amount > limit) throw refuse('overLimit', { code: 'PERMISSION_DENIED' });
+}
+
+/** What the discounts standing on a servisan take off, one line aside. */
+function discountsStanding(ticket: TicketDetailRow, exceptLineId?: string): number {
+  return ticket.quoteLines
+    .filter((l) => l.amount < 0 && l.status !== 'declined' && l.id !== exceptLineId)
+    .reduce((sum, l) => sum - l.amount, 0);
+}
+
+function requireDiscount(actor: DemoActor, amounts: readonly number[], earlier: number): void {
+  const drop = amounts.reduce((sum, amount) => (amount < 0 ? sum - amount : sum), 0);
+  if (drop === 0) return;
+  if (!actor.holds(P.discount)) throw refuse('discountOwnerOnly', { code: 'PERMISSION_DENIED' });
+  requireWithinLimit(actor, P.discount, earlier + drop);
+}
+
+/** The price a phone is taken in at. */
+export function judgeIntakePrice(actor: DemoActor, lines: readonly PriceLine[]): void {
+  for (const line of lines) checkLineSign(line.kind, line.amount);
+  requireDiscount(
+    actor,
+    lines.map((line) => line.amount),
+    0,
+  );
+  checkTotal(
+    0,
+    lines.reduce((sum, line) => sum + line.amount, 0),
+  );
+}
+
+/** A price change, proposed or made; `lineId` is the proposal being applied. */
+export function judgePrice(
+  actor: DemoActor,
+  ticket: TicketDetailRow,
+  line: PriceLine,
+  money: DocumentMoney | null,
+  { applies, lineId }: { readonly applies: boolean; readonly lineId?: string },
+): void {
+  checkLineSign(line.kind, line.amount);
+  requireDiscount(actor, [line.amount], discountsStanding(ticket, lineId));
+  demoStep('price', ticket);
+  checkTotal(ticket.quoteTotal, line.amount);
+  const billed = money === null || money.charged === 0 ? null : money.charged - money.reduced;
+  if (line.amount < 0 && billed !== null && ticket.quoteTotal + line.amount < billed) {
+    throw refuse('priceBelowCharged');
+  }
+  if (
+    applies &&
+    ticket.claimOfTicketId !== null &&
+    line.amount > 0 &&
+    !actor.holds(P.warrantyException)
+  ) {
+    throw refuse('claimChargeOwnerOnly', { code: 'PERMISSION_DENIED' });
+  }
+}
+
+/** A cancel at `fee`, or its fee lowered to it: how far below the bill a limited role may go. */
+export function judgeCancelFee(
+  actor: DemoActor,
+  ticket: TicketDetailRow,
+  fee: number,
+  standard: number,
+): void {
+  const basis = { standard, finished: finishedRepair(ticket), quoteTotal: ticket.quoteTotal };
+  requireWithinLimit(actor, P.cancel, cancelDrop(basis, fee, discountsStanding(ticket)));
+}
+
+/** "Buka lagi": an owner's, while the cancel is not charged. */
+export function judgeReopen(
+  actor: DemoActor,
+  ticket: TicketDetailRow,
+  money: DocumentMoney | null,
+): void {
+  demoStep('reopenCancelled', ticket);
+  requireWithinLimit(actor, P.cancel, Number.MAX_SAFE_INTEGER);
+  if ((money?.charged ?? 0) > 0) throw refuse('feeBelowCharged');
+}
+
+/** A handover taken back counts, as a cancel does, for the bill it takes back. */
+export function judgeHandoverUndo(
+  actor: DemoActor,
+  ticket: TicketDetailRow,
+  money: DocumentMoney | null,
+  { at, claimed }: { readonly at: number; readonly claimed: boolean },
+): void {
+  demoStep('undoHandover', { ...ticket, at, claimed });
+  requireWithinLimit(actor, P.cancel, money === null ? 0 : money.charged - money.reduced);
+}
+
+/** What is left to pay once `payments` came in, on the bill the handover charges. */
+export function handoverBalance(
+  ticket: TicketDetailRow,
+  money: DocumentMoney | null,
+  payments: readonly { readonly amount: number }[],
+): number {
+  const paidNow = payments.reduce((sum, payment) => sum + payment.amount, 0);
+  if (money === null || money.charged === 0) {
+    return amountOwed(ticket) - (ticket.downPayment ?? 0) - paidNow;
+  }
+  const bill = amountOwed({ ...ticket, reduced: 0 });
+  return money.balance + Math.max(0, bill - money.charged) - paidNow;
+}
+
+/** A phone goes home free, or unpaid, only with an owner; `permits` are what one approved. */
+export function judgeHandover(
+  actor: DemoActor,
+  ticket: TicketDetailRow,
+  handover: {
+    readonly balance: number;
+    readonly unpaidReason: string | null;
+    readonly permits: { readonly free: boolean; readonly later: number };
+  },
+): void {
+  if (
+    freeHandoverNeedsOwner(ticket) &&
+    !actor.holds(P.warrantyException) &&
+    !handover.permits.free
+  ) {
+    throw refuse('freeHandoverOwnerOnly', { code: 'PERMISSION_DENIED' });
+  }
+  const { balance } = handover;
+  if (balance <= 0) return;
+  if ((handover.unpaidReason ?? '').trim() === '') {
+    throw refuse('notPaid', { code: 'VALIDATION_FAILED' });
+  }
+  if (handover.permits.later >= balance) return;
+  if (!actor.holds(MONEY_PERMISSION.extendCredit)) {
+    throw refuse('unpaidOwnerOnly', { code: 'PERMISSION_DENIED' });
+  }
+  requireWithinLimit(actor, MONEY_PERMISSION.extendCredit, balance);
+}
+
+/** "Batalkan" takes back the person's own last change, `change`. */
+export function judgeUndo(actor: DemoActor, ticket: TicketDetailRow, change: unknown): void {
+  demoStep('undo', ticket);
+  const latest = ticket.events.at(-1);
+  if (latest === undefined || latest.kind !== change) throw refuse('undoChangedSince');
+  if (latest.actorId !== actor.userId) throw refuse('undoNotYours');
+  const permission = UNDOABLE_CHANGES[latest.kind];
+  if (permission === undefined || !actor.holds(permission)) throw refuse('undoChangedSince');
+}
+
+/** Two records of one customer, joined: each stands on its own first. */
+export function judgeJoin(
+  { customerId, into }: { readonly customerId: string; readonly into: string },
+  exists: (customerId: string) => boolean,
+  joinedInto: ReadonlyMap<string, string>,
+): void {
+  const invalid = (reason: 'joinSelf' | 'joinedAlready' | 'joinHasOthers') =>
+    refuse(reason, { code: 'INVALID_TRANSITION' });
+  if (into === customerId) throw invalid('joinSelf');
+  for (const id of [customerId, into]) {
+    if (!exists(id)) throw refuse('customerNotFound', { code: 'ENTITY_NOT_FOUND' });
+    if (joinedInto.has(id)) throw invalid('joinedAlready');
+  }
+  if ([...joinedInto.values()].includes(customerId)) throw invalid('joinHasOthers');
+}
+
+/** A customer renamed from a servisan has only that one, never handed over. */
+export function judgeRename(tickets: readonly TicketDetailRow[]): void {
+  if (tickets.length > 1) throw refuse('customerShared', { code: 'INVALID_TRANSITION' });
+  if (tickets.some((t) => t.location === 'returned' || t.returnedAt !== null)) {
+    throw refuse('returned', { code: 'INVALID_TRANSITION' });
+  }
+}
