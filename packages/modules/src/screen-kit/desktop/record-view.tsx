@@ -264,17 +264,19 @@ function RecordView<Move>({
               <Banner
                 tone="warning"
                 message={warning.text}
-                // Under the words: the pane is too narrow for both side by side.
+                // Under the words, at their end: the pane is too narrow for both side by side.
                 footer={
                   warning.action === null ? undefined : (
-                    <Button
-                      label={warning.action.label}
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => onMove(warning.action!.move)}
-                      disabled={busy}
-                      data-testid={`${testId}.${warning.action.id}`}
-                    />
+                    <div className="ml-auto">
+                      <Button
+                        label={warning.action.label}
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => onMove(warning.action!.move)}
+                        disabled={busy}
+                        data-testid={`${testId}.${warning.action.id}`}
+                      />
+                    </div>
                   )
                 }
               />
