@@ -7,12 +7,17 @@ import {
   Check,
   CircleCheck,
   ClipboardList,
+  Cpu,
   GraduationCap,
   Hand,
+  Hourglass,
   ListChecks,
+  PackageOpen,
   ReceiptText,
   ShoppingBag,
   ShoppingCart,
+  Tag,
+  Truck,
   type LucideIcon,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -40,6 +45,11 @@ const ICON: Readonly<Record<LessonId, LucideIcon>> = {
   arrive: ArrowDownToLine,
   count: ClipboardList,
   order: ShoppingCart,
+  part: Cpu,
+  wait: Hourglass,
+  price: Tag,
+  send: Truck,
+  unpack: PackageOpen,
 };
 
 export function LessonList({

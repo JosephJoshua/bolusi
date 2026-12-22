@@ -60,7 +60,12 @@ export type LessonId =
   | 'cost'
   | 'arrive'
   | 'count'
-  | 'order';
+  | 'order'
+  | 'part'
+  | 'wait'
+  | 'price'
+  | 'send'
+  | 'unpack';
 
 export interface Lesson {
   readonly id: LessonId;

@@ -26,6 +26,11 @@ const COUNT = 'money.desk.count';
 const MOVE = 'money.desk.move';
 const RECEIVE = 'purchasing.desk.receive';
 const FORM = 'purchasing.desk.form';
+const TAKE = 'inventory.desk.take';
+const WAIT = 'repair.desk.waitForParts';
+const PRICE = 'repair.desk.price.propose';
+const SEND = 'inventory.desk.send';
+const UNPACK = 'inventory.desk.receiveTransfer';
 
 export const DESK_SCREENS: Readonly<Record<LessonId, readonly LessonScreen[]>> = {
   receive: [
@@ -239,6 +244,88 @@ export const DESK_SCREENS: Readonly<Record<LessonId, readonly LessonScreen[]>> =
         { target: `${FORM}.submit`, say: 'repair.lesson.order.place' },
         { target: `${FORM}.part.search`, say: 'repair.lesson.order.search' },
         { target: `${FORM}.part.choice.item-42`, say: 'repair.lesson.order.pickItem' },
+      ],
+    },
+  ],
+  part: [
+    press('repair.desk.start.now.open', 'repair.lesson.finish.open'),
+    press('repair.desk.ticket.parts.take', 'repair.lesson.part.take'),
+    {
+      on: TAKE,
+      steps: [
+        { target: `${TAKE}.choice.item-20`, say: 'repair.lesson.part.pick' },
+        { target: `${TAKE}.qty.decrease`, atMost: 1, say: 'repair.lesson.part.fewer' },
+        { target: `${TAKE}.submit`, say: 'repair.lesson.part.save' },
+      ],
+    },
+  ],
+  wait: [
+    press('repair.desk.start.now.open', 'repair.lesson.finish.open'),
+    press('repair.desk.ticket.action.waitForParts', 'repair.lesson.wait.open'),
+    {
+      on: WAIT,
+      steps: [
+        { target: `${WAIT}.note`, say: 'repair.lesson.wait.note' },
+        { target: `${WAIT}.submit`, say: 'repair.lesson.wait.open' },
+      ],
+    },
+  ],
+  price: [
+    press('repair.desk.start.now.open', 'repair.lesson.finish.open'),
+    press('repair.desk.ticket.action.proposePrice', 'repair.lesson.price.open'),
+    {
+      on: PRICE,
+      steps: [
+        { target: `${PRICE}.description`, say: 'repair.lesson.price.what' },
+        { target: `${PRICE}.amount`, is: '75.000', say: 'repair.lesson.price.amount' },
+        { target: `${PRICE}.reason`, say: 'repair.lesson.price.reason' },
+        { target: `${PRICE}.submit`, say: 'repair.lesson.price.open' },
+      ],
+    },
+  ],
+  send: [
+    press('nav.parts', 'repair.lesson.arrive.tab'),
+    press('nav.transfers', 'repair.lesson.send.transfers'),
+    press('inventory.desk.transfers.new', 'repair.lesson.send.open'),
+    {
+      on: SEND,
+      steps: [
+        { target: `${SEND}.store.store-jayapura`, say: 'repair.lesson.send.store' },
+        {
+          target: `${SEND}.line.item-42.qty.increase`,
+          atLeast: 3,
+          say: 'repair.lesson.send.qty',
+        },
+        {
+          target: `${SEND}.line.item-42.qty.decrease`,
+          atMost: 3,
+          say: 'repair.lesson.send.fewer',
+        },
+        { target: `${SEND}.submit`, say: 'repair.lesson.send.save' },
+        { target: `${SEND}.part.search`, say: 'repair.lesson.order.search' },
+        { target: `${SEND}.part.choice.item-42`, say: 'repair.lesson.order.pickItem' },
+      ],
+    },
+  ],
+  unpack: [
+    press('nav.parts', 'repair.lesson.arrive.tab'),
+    press('nav.transfers', 'repair.lesson.send.transfers'),
+    press('inventory.desk.transfers.table.row.tr-101', 'repair.lesson.unpack.pick'),
+    press('inventory.desk.transfer.receive', 'repair.lesson.arrive.open'),
+    {
+      on: UNPACK,
+      steps: [
+        {
+          target: `${UNPACK}.line.item-22.decrease`,
+          atMost: 4,
+          say: 'repair.lesson.unpack.fewer',
+        },
+        {
+          target: `${UNPACK}.line.item-22.increase`,
+          atLeast: 4,
+          say: 'repair.lesson.unpack.more',
+        },
+        { target: `${UNPACK}.submit`, say: 'repair.lesson.unpack.save' },
       ],
     },
   ],

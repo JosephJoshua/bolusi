@@ -161,6 +161,8 @@ export const ICON_GLYPHS = Object.freeze({
   conceal: 'eye-off-outline',
   /** Sparepart and stock: the parts list. */
   parts: 'package-variant-closed',
+  /** A parcel opened to count what came in it. */
+  unpacked: 'package-variant',
   /** A supplier's bill ("Tagihan supplier"). */
   bill: 'receipt-text-outline',
   /** Buying parts from suppliers ("Belanja"). */

@@ -4,7 +4,7 @@ import { MONEY_PERMISSION } from '../money/constants.js';
 import { PURCHASING_PERMISSION } from '../purchasing/constants.js';
 import { opensAttention } from './flows.js';
 import type { RepairKey } from './i18n.js';
-import type { Lesson, LessonStep } from './lesson.js';
+import type { Lesson, LessonScreen, LessonStep } from './lesson.js';
 import type { PracticeStart, StartTask } from './start.js';
 
 const INTAKE = 'repair.intake';
@@ -301,6 +301,12 @@ const take: Lesson = {
   ],
 };
 
+/** The servisan being worked on, opened from Mulai. */
+const OPEN_WORK: LessonScreen = {
+  on: 'repair.start.now.open',
+  steps: [{ target: 'repair.start.now.open', say: 'repair.lesson.finish.open' }],
+};
+
 const finish: Lesson = {
   id: 'finish',
   done: { command: 'markRepaired' },
@@ -314,10 +320,7 @@ const finish: Lesson = {
   result: ['repair.lesson.finish.resultPhone', 'repair.lesson.finish.resultState'],
   missed: 'repair.practice.missedHint',
   screens: [
-    {
-      on: 'repair.start.now.open',
-      steps: [{ target: 'repair.start.now.open', say: 'repair.lesson.finish.open' }],
-    },
+    OPEN_WORK,
     {
       on: 'repair.ticket.action.markRepaired',
       steps: [
@@ -586,8 +589,220 @@ const order: Lesson = {
   ],
 };
 
+const part: Lesson = {
+  id: 'part',
+  done: {
+    command: 'takePart',
+    when: ({ itemId, qty }) => itemId === 'item-20' && qty === 1,
+  },
+  scene: 'shelf',
+  as: 'technician',
+  title: 'repair.lesson.part.title',
+  hint: 'repair.lesson.part.hint',
+  asks: 'repair.lesson.part.asks',
+  intro: 'repair.lesson.part.intro',
+  able: 'repair.lesson.part.able',
+  result: ['repair.lesson.part.resultItem', 'repair.lesson.part.resultStock'],
+  missed: 'repair.lesson.part.missed',
+  screens: [
+    OPEN_WORK,
+    {
+      on: 'repair.ticket.parts.take',
+      steps: [{ target: 'repair.ticket.parts.take', say: 'repair.lesson.part.take' }],
+    },
+    {
+      on: 'inventory.take.primary',
+      steps: [
+        { target: 'inventory.take.choice.item-20', say: 'repair.lesson.part.pick' },
+        { target: 'inventory.take.qty.decrease', atMost: 1, say: 'repair.lesson.part.fewer' },
+        { target: 'inventory.take.primary', say: 'repair.lesson.part.save' },
+      ],
+    },
+  ],
+};
+
+const wait: Lesson = {
+  id: 'wait',
+  done: {
+    command: 'markWaitingForParts',
+    when: ({ note, part: awaited }) => (note as string).trim() !== '' || awaited !== null,
+  },
+  scene: 'request',
+  as: 'technician',
+  title: 'repair.lesson.wait.title',
+  hint: 'repair.lesson.wait.hint',
+  asks: 'repair.lesson.wait.asks',
+  intro: 'repair.lesson.wait.intro',
+  able: 'repair.lesson.wait.able',
+  result: ['repair.lesson.wait.resultPhone', 'repair.lesson.wait.resultState'],
+  missed: 'repair.lesson.wait.missed',
+  screens: [
+    OPEN_WORK,
+    {
+      on: 'repair.ticket.more.open',
+      steps: [{ target: 'repair.ticket.more.open', say: 'repair.lesson.wait.more' }],
+    },
+    {
+      on: 'repair.ticket.action.waitForParts',
+      steps: [{ target: 'repair.ticket.action.waitForParts', say: 'repair.lesson.wait.open' }],
+    },
+    {
+      on: 'repair.note.waitForParts.primary',
+      steps: [
+        { target: 'repair.note.waitForParts.text', say: 'repair.lesson.wait.note' },
+        { target: 'repair.note.waitForParts.primary', say: 'repair.lesson.wait.open' },
+      ],
+    },
+  ],
+};
+
+const price: Lesson = {
+  id: 'price',
+  done: { command: 'proposeQuoteChange', when: ({ amount }) => amount === 75_000 },
+  scene: 'photograph',
+  as: 'technician',
+  title: 'repair.lesson.price.title',
+  hint: 'repair.lesson.price.hint',
+  asks: 'repair.lesson.price.asks',
+  intro: 'repair.lesson.price.intro',
+  able: 'repair.lesson.price.able',
+  result: ['repair.lesson.price.resultWhat', 'repair.lesson.price.resultState'],
+  missed: 'repair.lesson.price.missed',
+  screens: [
+    OPEN_WORK,
+    {
+      on: 'repair.ticket.action.proposePrice',
+      steps: [{ target: 'repair.ticket.action.proposePrice', say: 'repair.lesson.price.open' }],
+    },
+    {
+      on: 'repair.price.propose.primary',
+      steps: [
+        { target: 'repair.price.propose.description', say: 'repair.lesson.price.what' },
+        { target: 'repair.price.propose.amount', is: '75.000', say: 'repair.lesson.price.amount' },
+        { target: 'repair.price.propose.reason', say: 'repair.lesson.price.reason' },
+        { target: 'repair.price.propose.primary', say: 'repair.lesson.price.open' },
+      ],
+    },
+  ],
+};
+
+const send: Lesson = {
+  id: 'send',
+  done: {
+    command: 'sendTransfer',
+    when: ({ toStoreId, lines }) =>
+      toStoreId === 'store-jayapura' &&
+      (lines as readonly unknown[]).length === 1 &&
+      has(lines, { itemId: 'item-42', qty: 3 }),
+  },
+  scene: 'request',
+  as: 'owner',
+  title: 'repair.lesson.send.title',
+  hint: 'repair.lesson.send.hint',
+  asks: 'repair.lesson.send.asks',
+  intro: 'repair.lesson.send.intro',
+  able: 'repair.lesson.send.able',
+  result: ['repair.lesson.send.resultItem', 'repair.lesson.send.resultWhere'],
+  missed: 'repair.lesson.send.missed',
+  screens: [
+    {
+      on: 'shell-tabs.items',
+      steps: [{ target: 'shell-tabs.items', say: 'repair.lesson.arrive.tab' }],
+    },
+    {
+      on: 'items.sections.transfers',
+      steps: [{ target: 'items.sections.transfers', say: 'repair.lesson.send.transfers' }],
+    },
+    {
+      on: 'inventory.transfers.new',
+      steps: [{ target: 'inventory.transfers.new', say: 'repair.lesson.send.open' }],
+    },
+    {
+      on: 'inventory.send.addPart',
+      steps: [
+        { target: 'inventory.send.store.store-jayapura', say: 'repair.lesson.send.store' },
+        {
+          target: 'inventory.send.line.item-42.qty.increase',
+          atLeast: 3,
+          say: 'repair.lesson.send.qty',
+        },
+        {
+          target: 'inventory.send.line.item-42.qty.decrease',
+          atMost: 3,
+          say: 'repair.lesson.send.fewer',
+        },
+        { target: 'inventory.send.primary', say: 'repair.lesson.send.save' },
+        { target: 'inventory.send.addPart', say: 'repair.lesson.order.add' },
+      ],
+    },
+    {
+      on: 'inventory.send.pick.search',
+      steps: [
+        { target: 'inventory.send.pick.search', say: 'repair.lesson.order.search' },
+        { target: 'inventory.send.pick.choice.item-42', say: 'repair.lesson.order.pickItem' },
+      ],
+    },
+  ],
+};
+
+const unpack: Lesson = {
+  id: 'unpack',
+  done: {
+    command: 'receiveTransfer',
+    when: ({ lines }) =>
+      has(lines, { itemId: 'item-1', qty: 2 }) && has(lines, { itemId: 'item-22', qty: 4 }),
+  },
+  scene: 'delivery',
+  as: 'owner',
+  title: 'repair.lesson.unpack.title',
+  hint: 'repair.lesson.unpack.hint',
+  asks: 'repair.lesson.unpack.asks',
+  intro: 'repair.lesson.arrive.intro',
+  able: 'repair.lesson.unpack.able',
+  result: [
+    'repair.lesson.unpack.resultScreens',
+    'repair.lesson.unpack.resultItem',
+    'repair.lesson.unpack.resultRest',
+  ],
+  missed: 'repair.lesson.unpack.missed',
+  screens: [
+    {
+      on: 'shell-tabs.items',
+      steps: [{ target: 'shell-tabs.items', say: 'repair.lesson.arrive.tab' }],
+    },
+    {
+      on: 'items.sections.transfers',
+      steps: [{ target: 'items.sections.transfers', say: 'repair.lesson.send.transfers' }],
+    },
+    {
+      on: 'inventory.transfers.row.*',
+      steps: [{ target: 'inventory.transfers.row.tr-101', say: 'repair.lesson.unpack.pick' }],
+    },
+    {
+      on: 'inventory.transfer.receive',
+      steps: [{ target: 'inventory.transfer.receive', say: 'repair.lesson.arrive.open' }],
+    },
+    {
+      on: 'inventory.receiveTransfer.primary',
+      steps: [
+        {
+          target: 'inventory.receiveTransfer.line.item-22.qty.decrease',
+          atMost: 4,
+          say: 'repair.lesson.unpack.fewer',
+        },
+        {
+          target: 'inventory.receiveTransfer.line.item-22.qty.increase',
+          atLeast: 4,
+          say: 'repair.lesson.unpack.more',
+        },
+        { target: 'inventory.receiveTransfer.primary', say: 'repair.lesson.unpack.save' },
+      ],
+    },
+  ],
+};
+
 const LESSONS: Readonly<Record<StartTask, readonly Lesson[]>> = {
-  work: [take, finish],
+  work: [take, part, wait, price, finish],
   receive: [receive],
   handover: [handover],
   sell: [sell],
@@ -603,6 +818,14 @@ const MORE: readonly { readonly lesson: Lesson; readonly may: (may: May) => bool
     lesson: arrive,
     may: (may) => may(INVENTORY_PERMISSION.read) && may(INVENTORY_PERMISSION.receive),
   },
+  {
+    lesson: unpack,
+    may: (may) => may(INVENTORY_PERMISSION.read) && may(INVENTORY_PERMISSION.receive),
+  },
+  {
+    lesson: send,
+    may: (may) => may(INVENTORY_PERMISSION.read) && may(INVENTORY_PERMISSION.transfer),
+  },
   { lesson: order, may: (may) => may(INVENTORY_PERMISSION.read) && may(PURCHASING_PERMISSION.buy) },
   {
     lesson: count,
@@ -616,7 +839,9 @@ const MORE: readonly { readonly lesson: Lesson; readonly may: (may: May) => bool
  * requests starts with the work only they do, as their own day does.
  */
 export function lessonsFor({ tasks, hasPermission }: PracticeStart): readonly Lesson[] {
-  const daily = tasks.flatMap((task) => LESSONS[task]);
+  const parts =
+    hasPermission(INVENTORY_PERMISSION.read) && hasPermission(INVENTORY_PERMISSION.useParts);
+  const daily = tasks.flatMap((task) => LESSONS[task]).filter((lesson) => lesson !== part || parts);
   const more = MORE.filter(({ may }) => may(hasPermission)).map(({ lesson }) => lesson);
   return opensAttention({ hasPermission }) ? [...more, ...daily] : [...daily, ...more];
 }

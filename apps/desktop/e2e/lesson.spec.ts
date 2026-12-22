@@ -263,7 +263,7 @@ const LESSONS: readonly {
       ['Pilih Sumber Jaya Sparepart.', 'purchasing.desk.table.row.po-5'],
       ['Tekan Terima barang.', 'purchasing.desk.order.receive'],
       [
-        'Yang datang hanya 1 charger. Tekan −.',
+        'Yang datang hanya 1 charger. Tekan\u00a0−.',
         'purchasing.desk.receive.line.item-40.decrease',
         times(1),
       ],
@@ -289,6 +289,68 @@ const LESSONS: readonly {
       ['Terlalu banyak. Tekan − sampai 5.', 'purchasing.desk.form.line.item-42.qty.decrease'],
       ['Tekan Pesan.', 'purchasing.desk.form.submit'],
       ['Tekan Kirim ke supplier.', 'purchasing.desk.order.send'],
+    ],
+  },
+  {
+    id: 'part',
+    person: 'Budi Santoso',
+    steps: [
+      ['Tekan Buka servisan.', 'repair.desk.start.now.open'],
+      ['Tekan Ambil.', 'repair.desk.ticket.parts.take'],
+      ['Pilih konektor cas untuk Oppo A57.', 'inventory.desk.take.choice.item-20'],
+      ['Tekan Ambil sparepart.', 'inventory.desk.take.submit'],
+    ],
+  },
+  {
+    id: 'wait',
+    person: 'Budi Santoso',
+    steps: [
+      ['Tekan Buka servisan.', 'repair.desk.start.now.open'],
+      ['Tekan Tunggu sparepart.', 'repair.desk.ticket.action.waitForParts'],
+      ['Tulis catatan: baterai', 'repair.desk.waitForParts.note', 'baterai'],
+      ['Tekan Tunggu sparepart.', 'repair.desk.waitForParts.submit'],
+    ],
+  },
+  {
+    id: 'price',
+    person: 'Budi Santoso',
+    steps: [
+      ['Tekan Buka servisan.', 'repair.desk.start.now.open'],
+      ['Tekan Ajukan perubahan harga.', 'repair.desk.ticket.action.proposePrice'],
+      ['Tulis sparepartnya: speaker', 'repair.desk.price.propose.description', 'speaker'],
+      ['Tulis harganya: Rp\u00a075.000', 'repair.desk.price.propose.amount', '75000'],
+      ['Tulis alasannya: speaker rusak', 'repair.desk.price.propose.reason', 'speaker rusak'],
+      ['Tekan Ajukan perubahan harga.', 'repair.desk.price.propose.submit'],
+    ],
+  },
+  {
+    id: 'send',
+    person: 'Andi Pratama',
+    steps: [
+      ['Tekan Barang.', 'nav.parts'],
+      ['Tekan Kiriman.', 'nav.transfers'],
+      ['Tekan Kirim ke toko lain.', 'inventory.desk.transfers.new'],
+      ['Pilih Toko Jayapura.', 'inventory.desk.send.store.store-jayapura'],
+      ['Tulis nama barang: charger', 'inventory.desk.send.part.search', 'charger'],
+      ['Pilih Charger Robot.', 'inventory.desk.send.part.choice.item-42'],
+      ['Tekan + sampai 3.', 'inventory.desk.send.line.item-42.qty.increase', times(2)],
+      ['Tekan Kirim.', 'inventory.desk.send.submit'],
+    ],
+  },
+  {
+    id: 'unpack',
+    person: 'Andi Pratama',
+    steps: [
+      ['Tekan Barang.', 'nav.parts'],
+      ['Tekan Kiriman.', 'nav.transfers'],
+      ['Pilih kiriman dari Toko Manokwari.', 'inventory.desk.transfers.table.row.tr-101'],
+      ['Tekan Terima barang.', 'inventory.desk.transfer.receive'],
+      [
+        'Yang datang hanya 4 konektor cas. Tekan\u00a0−.',
+        'inventory.desk.receiveTransfer.line.item-22.decrease',
+        times(1),
+      ],
+      ['Tekan Masukkan ke stok.', 'inventory.desk.receiveTransfer.submit'],
     ],
   },
 ];

@@ -2319,8 +2319,8 @@
       "save": "Tekan Terima barang.",
       "resultItem": "1 Charger Xiaomi",
       "resultStock": "Sudah masuk ke stok",
-      "fewer": "Yang datang hanya 1 charger. Tekan −.",
-      "more": "Yang datang 1 charger. Tekan +.",
+      "fewer": "Yang datang hanya 1 charger. Tekan −.",
+      "more": "Yang datang 1 charger. Tekan +.",
       "resultRest": "1 lagi belum datang",
       "missed": "Yang datang 1 charger, harganya Rp 90.000. Coba sekali lagi."
     },
@@ -2364,6 +2364,77 @@
       "fewer": "Terlalu banyak. Tekan − sampai 5.",
       "send": "Tekan Kirim ke supplier.",
       "resultSent": "Pesan WhatsApp sudah dibuat"
+    },
+    "part": {
+      "title": "Ambil sparepart",
+      "hint": "Catat sparepart yang dipasang",
+      "asks": "Konektor cas HP Maria rusak. Saya pasang yang baru.",
+      "intro": "Ambil satu konektor dari rak, lalu catat di sini.",
+      "able": "Anda sudah dapat mencatat sparepart.",
+      "take": "Tekan Ambil.",
+      "pick": "Pilih konektor cas untuk Oppo A57.",
+      "fewer": "Anda hanya perlu 1. Tekan −.",
+      "save": "Tekan Ambil sparepart.",
+      "resultItem": "1 konektor cas Oppo A57",
+      "resultStock": "Stok berkurang 1",
+      "missed": "Ambil 1 konektor cas untuk Oppo A57. Coba sekali lagi."
+    },
+    "wait": {
+      "title": "Tunggu sparepart",
+      "hint": "Sparepart belum ada di toko",
+      "asks": "Baterai untuk HP Maria belum ada di toko.",
+      "intro": "Tandai servisannya, supaya semua tahu HP ini menunggu baterai.",
+      "able": "Anda sudah dapat menandai servisan yang menunggu.",
+      "more": "Tekan Lainnya.",
+      "open": "Tekan Tunggu sparepart.",
+      "note": "Tulis catatan: baterai",
+      "resultPhone": "Oppo A57",
+      "resultState": "Menunggu baterai",
+      "missed": "Tulis bahwa HP ini menunggu baterai. Coba sekali lagi."
+    },
+    "price": {
+      "title": "Harga berubah",
+      "hint": "Tanya pelanggan lebih dulu",
+      "asks": "Speaker HP Maria juga rusak. Harganya bertambah.",
+      "intro": "Ajukan harga speaker. Kasir bertanya kepada Maria sebelum Anda memasangnya.",
+      "able": "Anda sudah dapat mengajukan perubahan harga.",
+      "open": "Tekan Ajukan perubahan harga.",
+      "what": "Tulis sparepartnya: speaker",
+      "amount": "Tulis harganya: Rp 75.000",
+      "reason": "Tulis alasannya: speaker rusak",
+      "resultWhat": "Speaker, Rp 75.000",
+      "resultState": "Menunggu jawaban Maria",
+      "missed": "Harga speaker Rp 75.000. Coba sekali lagi."
+    },
+    "send": {
+      "title": "Kirim ke toko lain",
+      "hint": "Barang dari toko ini",
+      "asks": "Toko Jayapura kehabisan charger. Kirim 3 ke sana.",
+      "intro": "Pilih tokonya dan barangnya, lalu kirim.",
+      "able": "Anda sudah dapat mengirim barang ke toko lain.",
+      "transfers": "Tekan Kiriman.",
+      "open": "Tekan Kirim ke toko lain.",
+      "store": "Pilih Toko Jayapura.",
+      "qty": "Tekan + sampai 3.",
+      "fewer": "Terlalu banyak. Tekan − sampai 3.",
+      "save": "Tekan Kirim.",
+      "resultItem": "3 Charger Robot",
+      "resultWhere": "Dikirim ke Toko Jayapura",
+      "missed": "Kirim 3 Charger Robot ke Toko Jayapura. Coba sekali lagi."
+    },
+    "unpack": {
+      "title": "Terima kiriman",
+      "hint": "Barang dari toko lain",
+      "asks": "Kiriman dari Toko Manokwari sudah datang.",
+      "able": "Anda sudah dapat menerima kiriman.",
+      "pick": "Pilih kiriman dari Toko Manokwari.",
+      "fewer": "Yang datang hanya 4 konektor cas. Tekan −.",
+      "more": "Yang datang 4 konektor cas. Tekan +.",
+      "save": "Tekan Masukkan ke stok.",
+      "resultScreens": "2 LCD Samsung A14",
+      "resultItem": "4 konektor cas",
+      "resultRest": "1 konektor cas belum datang",
+      "missed": "Yang datang 2 LCD dan 4 konektor cas. Coba sekali lagi."
     }
   }
 }

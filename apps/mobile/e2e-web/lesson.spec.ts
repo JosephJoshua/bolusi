@@ -311,7 +311,7 @@ test('an owner learns Terima barang datang', async ({ page }) => {
     ['Tekan Belanja.', 'items.sections.orders'],
     ['Pilih Sumber Jaya Sparepart.', 'purchasing.orders.row.po-5'],
     ['Tekan Terima barang.', 'purchasing.order.receive'],
-    ['Yang datang hanya 1 charger. Tekan −.', 'purchasing.receive.line.item-40.qty.decrease'],
+    ['Yang datang hanya 1 charger. Tekan\u00a0−.', 'purchasing.receive.line.item-40.qty.decrease'],
     [
       'Di nota, harga satu charger Rp\u00a090.000. Tulis harganya.',
       'purchasing.receive.line.item-40.price',
@@ -335,6 +335,64 @@ test('an owner learns Pesan ke supplier', async ({ page }) => {
     ['Terlalu banyak. Tekan − sampai 5.', 'purchasing.form.line.item-42.qty.decrease', times(2)],
     ['Tekan Pesan.', 'purchasing.form.primary'],
     ['Tekan Kirim ke supplier.', 'purchasing.order.sendPrimary'],
+  ]);
+});
+
+test('a Teknisi learns Ambil sparepart', async ({ page }) => {
+  await follow(page, 'technician', 'part', [
+    ['Tekan Buka servisan.', 'repair.start.now.open'],
+    ['Tekan Ambil.', 'repair.ticket.parts.take'],
+    ['Pilih konektor cas untuk Oppo A57.', 'inventory.take.choice.item-20'],
+    ['Tekan Ambil sparepart.', 'inventory.take.primary'],
+  ]);
+});
+
+test('a Teknisi learns Tunggu sparepart', async ({ page }) => {
+  await follow(page, 'technician', 'wait', [
+    ['Tekan Buka servisan.', 'repair.start.now.open'],
+    ['Tekan Lainnya.', 'repair.ticket.more.open'],
+    ['Tekan Tunggu sparepart.', 'repair.ticket.action.waitForParts'],
+    ['Tulis catatan: baterai', 'repair.note.waitForParts.text', 'baterai'],
+    ['Tekan Tunggu sparepart.', 'repair.note.waitForParts.primary'],
+  ]);
+});
+
+test('a Teknisi learns Harga berubah', async ({ page }) => {
+  await follow(page, 'technician', 'price', [
+    ['Tekan Buka servisan.', 'repair.start.now.open'],
+    ['Tekan Ajukan perubahan harga.', 'repair.ticket.action.proposePrice'],
+    ['Tulis sparepartnya: speaker', 'repair.price.propose.description', 'speaker'],
+    ['Tulis harganya: Rp\u00a075.000', 'repair.price.propose.amount', '75000'],
+    ['Tulis alasannya: speaker rusak', 'repair.price.propose.reason', 'speaker rusak'],
+    ['Tekan Ajukan perubahan harga.', 'repair.price.propose.primary'],
+  ]);
+});
+
+test('an owner learns Kirim ke toko lain', async ({ page }) => {
+  await follow(page, 'owner', 'send', [
+    ['Tekan Barang.', 'shell-tabs.items'],
+    ['Tekan Kiriman.', 'items.sections.transfers'],
+    ['Tekan Kirim ke toko lain.', 'inventory.transfers.new'],
+    ['Pilih Toko Jayapura.', 'inventory.send.store.store-jayapura'],
+    ['Tekan Tambah barang.', 'inventory.send.addPart'],
+    ['Tulis nama barang: charger', 'inventory.send.pick.search', 'charger'],
+    ['Pilih Charger Robot.', 'inventory.send.pick.choice.item-42'],
+    ['Tekan + sampai 3.', 'inventory.send.line.item-42.qty.increase', times(2)],
+    ['Tekan Kirim.', 'inventory.send.primary'],
+  ]);
+});
+
+test('an owner learns Terima kiriman', async ({ page }) => {
+  await follow(page, 'owner', 'unpack', [
+    ['Tekan Barang.', 'shell-tabs.items'],
+    ['Tekan Kiriman.', 'items.sections.transfers'],
+    ['Pilih kiriman dari Toko Manokwari.', 'inventory.transfers.row.tr-101'],
+    ['Tekan Terima barang.', 'inventory.transfer.receive'],
+    [
+      'Yang datang hanya 4 konektor cas. Tekan\u00a0−.',
+      'inventory.receiveTransfer.line.item-22.qty.decrease',
+    ],
+    ['Tekan Masukkan ke stok.', 'inventory.receiveTransfer.primary'],
   ]);
 });
 

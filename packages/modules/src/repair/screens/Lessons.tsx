@@ -43,6 +43,11 @@ const ICON: Readonly<Record<LessonId, IconName>> = {
   arrive: 'parts',
   count: 'count',
   order: 'buy',
+  part: 'repair',
+  wait: 'clock',
+  price: 'money',
+  send: 'shipping',
+  unpack: 'unpacked',
 };
 
 /** The drawing's widest, so on a tablet it leaves room for the words. */

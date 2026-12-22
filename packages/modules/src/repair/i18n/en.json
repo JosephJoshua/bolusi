@@ -2319,8 +2319,8 @@
       "save": "Press Receive goods.",
       "resultItem": "1 Xiaomi charger",
       "resultStock": "Added to stock",
-      "fewer": "Only 1 charger arrived. Press −.",
-      "more": "1 charger arrived. Press +.",
+      "fewer": "Only 1 charger arrived. Press −.",
+      "more": "1 charger arrived. Press +.",
       "resultRest": "1 more has not arrived",
       "missed": "1 charger came, at Rp 90.000. Try once more."
     },
@@ -2364,6 +2364,77 @@
       "fewer": "Too many. Press − down to 5.",
       "send": "Press Send to supplier.",
       "resultSent": "The WhatsApp message is ready"
+    },
+    "part": {
+      "title": "Use a part",
+      "hint": "Record the part you fit",
+      "asks": "The charging connector on Maria’s phone is broken. I am fitting a new one.",
+      "intro": "Take one connector from the shelf, then record it here.",
+      "able": "You can record parts now.",
+      "take": "Press Take.",
+      "pick": "Pick the charging connector for Oppo A57.",
+      "fewer": "You need only 1. Press −.",
+      "save": "Press Take part.",
+      "resultItem": "1 Oppo A57 charging connector",
+      "resultStock": "Stock down by 1",
+      "missed": "Take 1 charging connector for Oppo A57. Try once more."
+    },
+    "wait": {
+      "title": "Wait for a part",
+      "hint": "The part is not in the store yet",
+      "asks": "The battery for Maria’s phone is not in the store yet.",
+      "intro": "Mark the repair, so everyone knows this phone waits for a battery.",
+      "able": "You can mark a repair that waits for a part now.",
+      "more": "Press More.",
+      "open": "Press Wait for parts.",
+      "note": "Type a note: battery",
+      "resultPhone": "Oppo A57",
+      "resultState": "Waiting for a battery",
+      "missed": "Write that this phone waits for a battery. Try once more."
+    },
+    "price": {
+      "title": "The price changes",
+      "hint": "Ask the customer first",
+      "asks": "The speaker on Maria’s phone is broken too. It will cost more.",
+      "intro": "Propose the price of the speaker. The cashier asks Maria before you fit it.",
+      "able": "You can propose a price change now.",
+      "open": "Press Propose price change.",
+      "what": "Type the part: speaker",
+      "amount": "Type the price: Rp 75.000",
+      "reason": "Type the reason: speaker broken",
+      "resultWhat": "Speaker, Rp 75.000",
+      "resultState": "Waiting for Maria’s answer",
+      "missed": "The speaker costs Rp 75.000. Try once more."
+    },
+    "send": {
+      "title": "Send to another store",
+      "hint": "Goods from this store",
+      "asks": "Toko Jayapura has run out of chargers. Send 3 there.",
+      "intro": "Pick the store and the goods, then send them.",
+      "able": "You can send goods to another store now.",
+      "transfers": "Press Transfers.",
+      "open": "Press Send to another store.",
+      "store": "Pick Toko Jayapura.",
+      "qty": "Press + up to 3.",
+      "fewer": "Too many. Press − down to 3.",
+      "save": "Press Send.",
+      "resultItem": "3 Robot chargers",
+      "resultWhere": "Sent to Toko Jayapura",
+      "missed": "Send 3 Robot chargers to Toko Jayapura. Try once more."
+    },
+    "unpack": {
+      "title": "Receive a transfer",
+      "hint": "Goods from another store",
+      "asks": "The goods from Toko Manokwari have arrived.",
+      "able": "You can receive a transfer now.",
+      "pick": "Pick the transfer from Toko Manokwari.",
+      "fewer": "Only 4 charging connectors arrived. Press −.",
+      "more": "4 charging connectors arrived. Press +.",
+      "save": "Press Add to stock.",
+      "resultScreens": "2 Samsung A14 screens",
+      "resultItem": "4 charging connectors",
+      "resultRest": "1 charging connector has not arrived",
+      "missed": "2 screens and 4 charging connectors came. Try once more."
     }
   }
 }
