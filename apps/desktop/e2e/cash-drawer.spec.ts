@@ -32,6 +32,8 @@ async function launch(): Promise<Page> {
       ? { args: [...args, `${import.meta.dirname}/..`], env }
       : { executablePath: INSTALLED, args, env },
   );
+  // Its window is up only once the app has set its own printer handlers, so they can be replaced.
+  const page = await app.firstWindow();
   // A receipt printer stands in: it takes every job and keeps its name.
   await app.evaluate(({ ipcMain }) => {
     const jobs: string[] = [];
@@ -44,7 +46,6 @@ async function launch(): Promise<Page> {
       return { ok: true };
     });
   });
-  const page = await app.firstWindow();
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.getByTestId('repair.desk.board').waitFor();
   return page;
