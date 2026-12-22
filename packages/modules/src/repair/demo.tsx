@@ -2922,6 +2922,7 @@ export function demoRepairRuntime(
     openingSheet: demoOpeningSheet,
     actor: offeredActor,
     capturePhoto: () => Promise.resolve({ mediaRef: demoTaken() }),
+    takePrices: (prices) => salesDemo?.takePrices(prices),
     waited: () => ({
       tickets: [...tickets]
         .filter((t) => t.location === 'in_store')
@@ -2934,12 +2935,18 @@ export function demoRepairRuntime(
         }),
       bookings: bookings.needingParts(),
     }),
-    checkUse: (ticketId, who) => {
+    checkUse: (ticketId, who, action) => {
       const t = find(ticketId);
-      if (t.outcome === 'received') throw REPAIR_REFUSALS.refuse('partsNotInWork');
-      if (who.permissions.includes(I.correctUse)) return t.ticketNumber;
-      if (!partsInWork(t)) throw REPAIR_REFUSALS.refuse('partsNotInWork');
-      if (t.technicianId !== who.userId && !who.permissions.includes(P.assign)) {
+      const received = t.outcome === 'received';
+      const corrects = who.permissions.includes(I.correctUse);
+      if (action === 'take' && (received || t.outcome === 'cancelled')) {
+        throw REPAIR_REFUSALS.refuse('partsNotInWork');
+      }
+      if (!partsInWork(t) && !received) {
+        if (corrects) return t.ticketNumber;
+        throw REPAIR_REFUSALS.refuse('partsNotInWork');
+      }
+      if (t.technicianId !== who.userId && !who.permissions.includes(P.assign) && !corrects) {
         throw REPAIR_REFUSALS.refuse('partsNotYours', { code: 'PERMISSION_DENIED' });
       }
       return t.ticketNumber;

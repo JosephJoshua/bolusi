@@ -1639,7 +1639,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       itemId: pick(i).id,
       itemName: pick(i).name,
       qty,
-      at: day(into) + 14 * 3_600_000,
+      // Two in the afternoon, or a little ago when today has not come to it.
+      at: Math.min(day(into) + 14 * 3_600_000, now - 60_000),
       supplierId,
       deliveredAt: delivered === null ? null : day(delivered) + 9 * 3_600_000,
       source,

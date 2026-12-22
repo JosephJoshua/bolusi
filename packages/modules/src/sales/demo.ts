@@ -229,6 +229,13 @@ interface DraftRow {
   readonly bonDays?: number;
 }
 
+/** An Umum price an imported list names: the business's, or this store's own. */
+export interface DemoImportedPrice {
+  readonly itemId: string;
+  readonly price: number;
+  readonly own: boolean;
+}
+
 export function demoSalesPort(deps: DemoSalesDeps): {
   query: (name: string, input: Input) => Promise<{ rows: readonly unknown[]; nextCursor: null }>;
   run: (name: string, input: Input) => Promise<unknown>;
@@ -242,6 +249,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   returnable: (input: Input) => number | null;
   /** The customer a sale or an opening bon is for, as its money document names them. */
   customerOf: (documentId: string) => string | null;
+  /** Keeps the Umum prices an imported list names: the business's, and this store's own. */
+  takePrices: (prices: readonly DemoImportedPrice[]) => void;
 } {
   let categories: PriceCategoryRow[] = [
     {
@@ -412,11 +421,14 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     // Some items cost a little more in this store.
     if (hash % 3 === 0) store.set(key(itemId, deps.tenantId), umum + 10_000);
   };
+  /** An option's prices are its product's, seeded once for all; one joined later keeps its own. */
+  const seedFor = (itemId: string): void => {
+    const product = deps.productOf?.(itemId) ?? null;
+    seed(product === null || deps.isNew?.(product) === true ? itemId : product);
+  };
   const pricesOf = (itemId: string): CategoryPrice[] => {
     const product = deps.productOf?.(itemId) ?? null;
-    // An option's prices are its product's, seeded once for all of them.
-    if (product === null) seed(itemId);
-    else seed(product);
+    seedFor(itemId);
     const of = (prices: Map<string, number>, categoryId: string): number | undefined =>
       prices.get(key(itemId, categoryId)) ??
       (product === null ? undefined : prices.get(key(product, categoryId)));
@@ -447,6 +459,18 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       };
     });
   };
+  const takePrices = (prices: readonly DemoImportedPrice[]): void => {
+    for (const own of [false, true]) {
+      const permission = own ? SALES_PERMISSION.setStorePrices : SALES_PERMISSION.setPrices;
+      if (prices.some((one) => one.own === own) && !deps.hasPermission(permission)) {
+        throw new DomainError('PERMISSION_DENIED');
+      }
+    }
+    for (const { itemId, price, own } of prices) {
+      seedFor(itemId);
+      (own ? store : list).set(key(itemId, deps.tenantId), price);
+    }
+  };
   const setPrices = (
     into: Map<string, number>,
     permission: string,
@@ -464,7 +488,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       }
     }
     for (const row of rows) {
-      if (deps.productOf?.(row.itemId) == null) seed(row.itemId);
+      seedFor(row.itemId);
       if (row.price === null) into.delete(key(row.itemId, row.categoryId));
       else into.set(key(row.itemId, row.categoryId), row.price);
     }
@@ -756,6 +780,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   };
 
   const port: ReturnType<typeof demoSalesPort> = {
+    takePrices,
     customerOf: (documentId) =>
       recorded.get(documentId)?.customerId ??
       openingBons.find((bon) => bon.id === documentId)?.customerId ??
