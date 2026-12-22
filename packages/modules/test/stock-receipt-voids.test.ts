@@ -20,9 +20,6 @@ import { transferHistory, transferMoreMoves } from '../src/inventory/transfers/v
 import { registerPurchasingCatalog } from '../src/purchasing/i18n.js';
 import {
   orderHistory,
-  orderMoreMoves,
-  orderMoveId,
-  orderMoveLabel,
   receiptChoiceLabel,
   showsReceived,
   voidableReceipts,
@@ -169,16 +166,9 @@ describe('voiding a delivery', () => {
       badge: 'Dibatalkan',
     });
     expect(entries.find((entry) => entry.key === firstReceipt)?.badge).toBeUndefined();
-    // "Lainnya" holds one void, of the delivery that still stands, then cancelling, for an owner only.
-    expect(orderMoreMoves(after, owner)).toEqual([
-      { key: 'voidReceipt', receipts: [after.receipts.find((r) => r.id === firstReceipt)] },
-      { key: 'cancel' },
-    ]);
-    expect(orderMoreMoves(after, owner).map(orderMoveLabel)).toEqual([
-      'Batalkan penerimaan',
-      'Batalkan pesanan',
-    ]);
-    expect(orderMoreMoves(after, manager)).toEqual([]);
+    // An owner alone is offered to void the delivery that still stands.
+    expect(voidableReceipts(after, owner).map((r) => r.id)).toEqual([firstReceipt]);
+    expect(voidableReceipts(after, manager)).toEqual([]);
 
     // Voiding the first delivery too: the order waits for all of it, the average is the opening.
     await h.purchasing(
@@ -204,14 +194,6 @@ describe('voiding a delivery', () => {
     )) as { receiptId: string };
     const both = await order(h, orderId);
     expect(voidableReceipts(both, owner).map((r) => r.id)).toEqual([receiptId, firstReceipt]);
-    // One "Batalkan penerimaan" holds both, newest first, for a choice of which.
-    const moves = orderMoreMoves(both, owner);
-    expect(moves.map(orderMoveId)).toEqual(['voidReceipt']);
-    const [voids] = moves;
-    expect(voids?.key === 'voidReceipt' ? voids.receipts.map((r) => r.id) : []).toEqual([
-      receiptId,
-      firstReceipt,
-    ]);
     // The choice names each by when it came and how many it brought, the date and time unsplit.
     expect(both.receipts.map(receiptChoiceLabel)).toEqual([
       expect.stringMatching(/^[^ ]+\u00a0\d\d\.\d\d · 3\u00a0barang$/),
@@ -230,15 +212,14 @@ describe('voiding a delivery', () => {
       [receiptId, false],
       [firstReceipt, true],
     ]);
-    const [offered] = orderMoreMoves(counted, owner);
-    expect(offered).toMatchObject({ key: 'voidReceipt', receipts: [{ id: firstReceipt }] });
+    expect(voidableReceipts(counted, owner).map((r) => r.id)).toEqual([firstReceipt]);
     await h.purchasing(
       'voidReceipt',
       { orderId, receiptId: firstReceipt, reason: 'Salah catat' },
       h.storeOwnerId,
     );
     expect(await onHand(h, lcd)).toBe(0);
-    expect(orderMoreMoves(await order(h, orderId), owner)).toEqual([]);
+    expect(voidableReceipts(await order(h, orderId), owner)).toEqual([]);
   });
 
   test('refused once its parts moved on: reversing would leave stock below zero', async () => {

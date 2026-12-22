@@ -84,7 +84,7 @@ import { OrderPane } from './OrderPane.js';
 import { ClaimsPanel } from './claims.js';
 import type { ReturnDraft } from '../returns/return-form.js';
 import { ReturnDialog, ReturnPane, returnColumns } from './returns.js';
-import { STAGE_ICON } from './stage.js';
+import { CHIP_ICON } from '../../screen-kit/desktop/chip-icon.js';
 
 interface Facets {
   readonly suppliers: readonly string[];
@@ -851,13 +851,14 @@ function orderColumns(): Column[] {
       id: 'stage',
       accessorFn: (row) => row.stage,
       header: tp('purchasing.desk.col.stage'),
-      meta: { track: 'minmax(170px, auto)' },
+      // Room for the longest chip ("Belum datang 12 hari"): a wider one would shift its own row.
+      meta: { track: 'minmax(196px, auto)' },
       enableSorting: false,
       cell: ({ row: { original: row } }) => {
         const chip = orderChip(row);
         return (
           <span data-testid={`purchasing.desk.table.stage.${row.id}`}>
-            <Chip label={chip.label} icon={STAGE_ICON[chip.icon]} tone={chip.tone} />
+            <Chip label={chip.label} icon={CHIP_ICON[chip.icon]} tone={chip.tone} />
           </span>
         );
       },
