@@ -1,0 +1,9 @@
+[Unit]
+Description=Bolusi check that every change reaches the backup bucket
+After=postgresql.service
+Requires=postgresql.service
+OnFailure=bolusi-alert@%n.service
+
+[Service]
+Type=oneshot
+ExecStart=/srv/bolusi/app/deploy/history-check.sh

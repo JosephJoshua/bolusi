@@ -10,5 +10,7 @@ shift
 script="$APP_DIR/apps/server/dist/cli/$cli.js"
 [ -f "$script" ] || die "no such CLI: $cli"
 cd "$KEY_DIR"
-exec runuser -u "$APP_USER" -- bash -c 'set -a; . "$0"; set +a; exec node "$@"' \
+runuser -u "$APP_USER" -- bash -c 'set -a; . "$0"; set +a; exec node "$@"' \
   "$ETC_DIR/server.env" "$script" "$@"
+# A new business has a key of its own, which only the nightly archive holds.
+if [ "$cli" = provision-tenant ]; then systemctl start --no-block bolusi-backup.service || true; fi

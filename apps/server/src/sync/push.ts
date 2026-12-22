@@ -102,6 +102,7 @@ export async function runPush(
         deviceId: identity.deviceId,
         tenantId: identity.tenantId,
         personSessions: request.personSessions ?? [],
+        ...(request.refused === undefined ? {} : { refused: request.refused }),
       },
       request.ops,
     ),
@@ -129,7 +130,13 @@ export async function runPush(
         ? { id: result.id, status: 'accepted', serverSeq: result.serverSeq }
         : result.status === 'duplicate'
           ? { id: result.id, status: 'duplicate' }
-          : { id: result.id, status: 'rejected', code: result.code, reason: result.reason },
+          : {
+              id: result.id,
+              status: 'rejected',
+              code: result.code,
+              reason: result.reason,
+              ...(result.lastSeq === undefined ? {} : { lastSeq: result.lastSeq }),
+            },
     ),
     serverTime: deps.now(),
   };

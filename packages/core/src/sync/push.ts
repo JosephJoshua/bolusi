@@ -33,6 +33,8 @@ import {
 } from '../oplog/bookkeeping.js';
 import type { OpSyncStatus } from '../state-machines/op-sync-status.js';
 import type { SyncSurfacePort, SyncTransportPort } from './ports.js';
+import { requeueOwnChanges } from './restored.js';
+import { readSyncState, writeSyncState } from './state.js';
 
 /** A local op ready to push, reconstructed from its verbatim signed bytes. */
 interface LocalOpRow {
@@ -43,17 +45,32 @@ interface LocalOpRow {
   readonly signature: string;
 }
 
+/** Refused changes sent along again to a restored server (`SyncState.resendRefusedAfter`). */
+interface ResendRefused {
+  readonly deviceId: string;
+  readonly after: number;
+}
+
 /** The unit an op type belongs to (`ModuleRegistry.operations.unitFor`), if any. */
 export type UnitOf = (type: string) => OperationUnit | undefined;
 
-async function readLocalOps<DB>(db: Kysely<DB>, limit: number): Promise<SignedOperation[]> {
+async function readLocalOps<DB>(
+  db: Kysely<DB>,
+  limit: number,
+  resend: ResendRefused | null,
+): Promise<SignedOperation[]> {
   // `signed_core_jcs` is ALIASED to its result key rather than relying on `CamelCasePlugin` to
   // rewrite it (10-db §11.4; task 74): without the plugin a bare column would arrive as
   // `signed_core_jcs`, `row.signedCoreJcs` would be undefined, and `JSON.parse(undefined)` would
   // throw on every honest op. The quoted alias is inert whether or not the plugin is wired.
   const result = await sql<LocalOpRow>`
     SELECT id, seq, signed_core_jcs AS "signedCoreJcs", hash, signature FROM operations
-    WHERE sync_status = 'local' ORDER BY seq LIMIT ${limit}
+    WHERE ${
+      resend === null
+        ? sql`sync_status = 'local'`
+        : sql`device_id = ${resend.deviceId} AND seq > ${resend.after}
+              AND sync_status IN ('local', 'rejected')`
+    } ORDER BY seq LIMIT ${limit}
   `.execute(db);
   return result.rows.map((row) => operationFromSignedCoreJcs(row.signedCoreJcs, row));
 }
@@ -79,7 +96,7 @@ export async function readPushBatch<DB>(
   unitOf: UnitOf,
   limit: number = MAX_PUSH_OPS,
 ): Promise<SignedOperation[]> {
-  return (await nextPushBatch(db, unitOf, limit)).ops;
+  return (await nextPushBatch(db, unitOf, limit, null)).ops;
 }
 
 /** `readPushBatch`, and whether `local` ops may remain after it (a full read). */
@@ -87,15 +104,16 @@ async function nextPushBatch<DB>(
   db: Kysely<DB>,
   unitOf: UnitOf,
   limit: number,
+  resend: ResendRefused | null,
 ): Promise<{ readonly ops: SignedOperation[]; readonly more: boolean }> {
-  const ops = await readLocalOps(db, limit);
+  const ops = await readLocalOps(db, limit, resend);
   if (ops.length < limit) return { ops, more: false };
   let start = ops.length - 1;
   while (start > 0 && sameCommand(ops[start - 1]!, ops[start]!)) start -= 1;
   if (!ops.slice(start).some((op) => unitOf(op.type) !== undefined)) return { ops, more: true };
   if (start > 0) return { ops: ops.slice(0, start), more: true };
   // One command fills the whole batch: read on to its end, and send it whole.
-  const read = await readLocalOps(db, Math.max(limit, MAX_PUSH_REQUEST_OPS));
+  const read = await readLocalOps(db, Math.max(limit, MAX_PUSH_REQUEST_OPS), resend);
   let end = 1;
   while (end < read.length && sameCommand(read[end - 1]!, read[end]!)) end += 1;
   return { ops: read.slice(0, end), more: true };
@@ -131,9 +149,13 @@ export interface PushPhaseDeps<DB> {
    * device show.
    */
   readonly refoldRefused: (op: SignedOperation) => Promise<unknown>;
+  /** See `RequeueDeps.refoldReinstated`. */
+  readonly refoldReinstated?: (op: SignedOperation) => Promise<unknown>;
   /** Which unit each op type belongs to, so a batch never splits one (`readPushBatch`). */
   readonly unitOf: UnitOf;
   readonly batchSize?: number;
+  /** Changes a restored server lost went back on the queue (restored.ts), their files with them. */
+  readonly onRequeued?: () => void;
   /** Asked after each batch; `false` stops the phase there (the loop's `pause()`). Ops stay `local`. */
   readonly shouldContinue?: () => boolean;
   /**
@@ -179,24 +201,43 @@ export async function runPushPhase<DB>(deps: PushPhaseDeps<DB>): Promise<PushPha
     // connection runs a bare statement immediately, and it would see that command's uncommitted op:
     // pushed, then rolled back, the server would hold an op this device no longer has, and the next
     // command would re-sign the same seq (CHAIN_BROKEN, then a pull that can never insert it).
-    const { ops, more } = await deps.transaction(() =>
-      nextPushBatch(deps.db, deps.unitOf, batchSize),
-    );
+    const { ops, more, refused } = await deps.transaction(async () => {
+      const { resendRefusedAfter: after } = await readSyncState(deps.db);
+      const resend = after === null ? null : { deviceId: deps.deviceId, after };
+      const batch = await nextPushBatch(deps.db, deps.unitOf, batchSize, resend);
+      if (resend !== null && batch.ops.length === 0) {
+        await writeSyncState(deps.db, { resendRefusedAfter: null });
+      }
+      return { ...batch, refused: resend === null ? null : await refusalsOf(deps.db, batch.ops) };
+    });
     if (ops.length === 0) return { synced, rejected, halted: false, gapped: false, batches };
 
     batches += 1;
     // A throw here propagates: ops stay `local`, the same batch retries after backoff.
-    const response = await deps.transport.push({ deviceId: deps.deviceId, ops });
+    const response = await deps.transport.push({
+      deviceId: deps.deviceId,
+      ops,
+      ...(refused === null || refused.length === 0 ? {} : { refused: [...refused] }),
+    });
+    const refusedBefore = new Set(refused?.map((refusal) => refusal.id));
 
     const byId = new Map(ops.map((op) => [op.id, op]));
     let halted = false;
     let chainHalted = false;
     let gapped = false;
+    let serverSeq: number | undefined;
     const syncedBefore = synced;
     const rejectedBefore = rejected;
 
     for (const result of response.results) {
       if (!byId.has(result.id)) continue; // A result for an op we did not send: not ours to mark.
+      if (result.code === 'CHAIN_GAP') serverSeq = result.lastSeq ?? serverSeq;
+      if (refusedBefore.has(result.id)) {
+        // Already refused here: it only filled its place in the chain again.
+        if (result.code === 'CHAIN_GAP') gapped = true;
+        if (result.code === 'CHAIN_HALTED') chainHalted = true;
+        continue;
+      }
       const outcome = await applyPushResult(deps, result, byId.get(result.id)!);
       if (outcome === 'synced') synced += 1;
       if (outcome === 'rejected') rejected += 1;
@@ -222,18 +263,23 @@ export async function runPushPhase<DB>(deps: PushPhaseDeps<DB>): Promise<PushPha
     if (halted) return { synced, rejected, halted: true, gapped, batches };
 
     // `CHAIN_GAP` leaves the server's head UNCHANGED (apps/server pipeline.ts), so every later op
-    // of this device gaps identically. Pushing on would be pure noise on a 3G link (FR-1127). The
-    // ops stay `local`, so the next cycle re-sends from the same point — 03 §3's "client resends
-    // from the gap", which is a no-transition, not an error.
-    //
-    // KNOWN LIMIT, deliberately not papered over: the wire carries no server head (api/01 §3
-    // names N but `PushResult` has no field for it), so the client cannot widen the window BELOW
-    // its lowest `local` seq. A gap caused by ops that are `synced` locally but absent server-side
-    // therefore re-sends the same batch each cycle rather than converging. That state is not
-    // reachable from any v0 code path (the only writer of `synced` is an ack for that very op), so
-    // this is a latent protocol gap, not a live bug — recorded rather than speculatively coded
-    // against.
-    if (gapped) return { synced, rejected, halted: false, gapped: true, batches };
+    // of this device gaps identically and pushing on would be pure noise on a 3G link (FR-1127).
+    // The ops stay `local`. When the server's head is behind changes this device already sent, it
+    // was restored from a backup: those go back on the queue and the push goes on from there.
+    // Otherwise the next cycle re-sends from the same point.
+    if (gapped) {
+      const outcome = await requeueLost(deps, serverSeq);
+      if (outcome !== 'none') deps.onRequeued?.();
+      if (outcome === 'requeued') continue;
+      return { synced, rejected, halted: outcome === 'halted', gapped: true, batches };
+    }
+    if (refused !== null) {
+      // Every place in this batch is filled: later refusals are this server's own.
+      const last = ops[ops.length - 1]!.seq;
+      await deps.transaction(() =>
+        writeSyncState(deps.db, { resendRefusedAfter: more ? last : null }),
+      );
+    }
 
     // A short read means the queue is drained; a full one may have more behind it.
     if (!more) return { synced, rejected, halted: false, gapped: false, batches };
@@ -241,6 +287,39 @@ export async function runPushPhase<DB>(deps: PushPhaseDeps<DB>): Promise<PushPha
       return { synced, rejected, halted: false, gapped: false, batches };
     }
   }
+}
+
+/** The refusals of the ops among `ops` this device already has as refused. */
+async function refusalsOf<DB>(
+  db: Kysely<DB>,
+  ops: readonly SignedOperation[],
+): Promise<readonly { id: string; code: string; reason: string }[]> {
+  if (ops.length === 0) return [];
+  const rows = await sql<{ id: string; code: string | null; reason: string | null }>`
+    SELECT id, rejection_code AS code, rejection_reason AS reason FROM operations
+    WHERE sync_status = 'rejected' AND id IN (${sql.join(ops.map((op) => op.id))})
+  `.execute(db);
+  return rows.rows.map((row) => ({
+    id: row.id,
+    code: row.code ?? 'RULE_VIOLATED',
+    reason: (row.reason ?? '').slice(0, 512),
+  }));
+}
+
+/** Put back what a server whose copy of this chain ends at `lastSeq` has lost (sync/restored.ts). */
+async function requeueLost<DB>(
+  deps: PushPhaseDeps<DB>,
+  lastSeq: number | undefined,
+): Promise<'requeued' | 'halted' | 'none'> {
+  if (lastSeq === undefined) return 'none';
+  const { requeued, unsendable } = await deps.transaction(() =>
+    requeueOwnChanges(deps, { lastSeq }),
+  );
+  if (unsendable) {
+    await deps.onChainBroken();
+    return 'halted';
+  }
+  return requeued ? 'requeued' : 'none';
 }
 
 type PushOutcome = 'synced' | 'rejected' | 'chain_broken' | 'chain_halted' | 'gap' | 'ignored';

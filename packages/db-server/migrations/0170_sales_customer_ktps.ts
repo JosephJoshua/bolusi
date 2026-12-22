@@ -1,6 +1,6 @@
 // The KTP kept for a customer as proof on a bon or a Titipan (product-scope.md, "KTP"): its NIK, name
 // and photo, and apart from it the mark that tells the counter there is one. Mirrors client
-// migration 115.
+// migration 116.
 //
 // `sales.read_ktp` (seeing the NIK and the photo) is seeded and granted to the owners' roles of
 // existing tenants, as provisioning grants it to new ones (role-abilities.ts).
