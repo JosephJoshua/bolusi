@@ -893,7 +893,11 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByRole('tab', { name: /Gaji dan kasbon perlu dicek/ }).click();
     await page.getByTestId('repair.desk.attention.payOfflines').waitFor();
     await check(`perlu-dicek-pay-offline-${size}`);
-    await page.locator('[data-testid^="repair.desk.attention.payOfflines.row."]').first().click();
+    await page
+      .getByTestId('repair.desk.attention.payOfflines')
+      .getByText(/^Lebih/)
+      .first()
+      .click();
     await page.getByTestId('repair.desk.attention.flagged').waitFor();
     await expect(page.getByTestId('repair.desk.attention.flagged')).toContainText('bayar ulang');
     await check(`perlu-dicek-pay-offline-open-${size}`);
