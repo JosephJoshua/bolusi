@@ -79,12 +79,11 @@ test('an owner voids an arrival recorded by mistake, and the transfer waits agai
   await expect(page.getByTestId('inventory.transfer.stage')).toContainText('Selesai');
   const toast = page.getByTestId('toast').filter({ visible: true });
   await expect(toast).toContainText('Barang masuk ke stok.');
-  // The correction waits under "Lainnya"; no red link on the page.
-  await expect(page.getByTestId('inventory.transfer.voidArrival')).toHaveCount(0);
+  // No next step is left, so the correction ends the page: never a lone "Lainnya".
+  await expect(page.getByTestId('inventory.transfer.more.open')).toHaveCount(0);
   await page.getByTestId('inventory.transfer.history').first().scrollIntoViewIfNeeded();
   await shoot(page, 'phone-10-void-offered');
-  await tap(page, 'inventory.transfer.more.open');
-  await tap(page, 'inventory.transfer.more.voidArrival');
+  await tap(page, 'inventory.transfer.voidArrival');
   // Opening the step leaves the receive's toast behind.
   await expect(toast).toHaveCount(0);
   await page.getByTestId('inventory.voidArrival.reason.field').first().fill('Salah toko');
@@ -194,4 +193,25 @@ test('at the Gudang, the owner sets the harga kirim markup per category', async 
   await shoot(page, 'gudang-01-markups');
   await page.getByText('Simpan', { exact: true }).last().click();
   await expect(page.getByTestId('toast').filter({ visible: true })).toBeVisible();
+});
+
+test('at the Gudang, the owner sees what a store pays for a Kiriman and sets one price', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=owner&store=warehouse');
+  await tap(page, 'shell-tabs.items');
+  await tap(page, 'items.sections.transfers');
+  await rowWith(page, 'Dalam perjalanan').click();
+  await expect(page.getByTestId('inventory.transfer.lines')).toContainText('/ pcs');
+  await page.getByTestId('inventory.transfer.lines').scrollIntoViewIfNeeded();
+  await shoot(page, 'gudang-02-detail');
+  await page.locator('[data-testid^="inventory.transfer.shippingPrice."]').first().click();
+  await page.getByTestId('inventory.transfer.linePrice.amount.field').first().fill('75000');
+  await shoot(page, 'gudang-03-price');
+  await tap(page, 'inventory.transfer.linePrice.save');
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
+    'Harga kirim disimpan.',
+  );
+  await expect(page.getByTestId('inventory.transfer.lines')).toContainText('75.000 / pcs');
+  await shoot(page, 'gudang-04-priced');
 });

@@ -5,16 +5,11 @@ import { useState } from 'react';
 
 import { useActionRunner, type ActionRunner, type QueryState } from '../../screen-kit/index.js';
 import { acceptsRupiahText, groupedRupiah, parseRupiah } from '../../shared/rupiah.js';
-import {
-  INVENTORY_PERMISSION,
-  MAX_MARKUP_PERCENT,
-  MAX_UNIT_COST,
-  shippingPrice,
-} from '../constants.js';
+import { INVENTORY_PERMISSION, MAX_MARKUP_PERCENT, MAX_UNIT_COST } from '../constants.js';
 import { ti } from '../i18n.js';
 import { useInventoryQuery, useInventoryRuntime } from '../runtime.js';
-import type { TransferDetailRow } from './queries.js';
 import type { MarkupRow, ShippingPriceRow } from './shipping-price-queries.js';
+import { markupPriceOf } from './shipping-price-view.js';
 import { useAtGudang } from './stores.js';
 
 /** What this person may do with harga kirim here: see it, and set it. */
@@ -23,98 +18,6 @@ export function useShippingPriceAccess(): { readonly sees: boolean; readonly set
   const atGudang = useAtGudang();
   const sees = atGudang && runtime.hasPermission(INVENTORY_PERMISSION.readCost);
   return { sees, sets: sees && runtime.hasPermission(INVENTORY_PERMISSION.setShippingPrice) };
-}
-
-/** A Kiriman this Gudang sent, shown with its harga kirim to whoever sees it. */
-export function showsShippingPrices(
-  transfer: Pick<TransferDetailRow, 'direction'>,
-  access: { readonly sees: boolean },
-): boolean {
-  return access.sees && transfer.direction === 'out';
-}
-
-/** The markup's price for a line: the average when sent plus the category's markup; null without an average. */
-export function markupPriceOf(row: ShippingPriceRow): number | null {
-  return row.average === null ? null : shippingPrice(row.average, row.percent ?? 0);
-}
-
-/** A line's price in one line, and where it comes from in a quieter one. */
-export function shippingPriceLines(row: ShippingPriceRow): {
-  readonly value: string;
-  readonly source: string;
-} {
-  const value =
-    row.price === null
-      ? ti('inventory.shippingPrice.none')
-      : ti('inventory.shippingPrice.perPiece', { price: formatMoney(row.price) });
-  const markup = markupPriceOf(row);
-  const source =
-    row.setPrice !== null
-      ? markup === null
-        ? ti('inventory.shippingPrice.setNoAverage')
-        : ti('inventory.shippingPrice.set', { price: formatMoney(markup) })
-      : row.average === null
-        ? ti('inventory.shippingPrice.noAverage')
-        : row.percent === null
-          ? ti('inventory.shippingPrice.fromAverage', { average: formatMoney(row.average) })
-          : ti('inventory.shippingPrice.fromMarkup', {
-              average: formatMoney(row.average),
-              percent: row.percent,
-            });
-  return {
-    value,
-    source: row.arrived ? `${source} · ${ti('inventory.shippingPrice.arrived')}` : source,
-  };
-}
-
-/** Each part of a Kiriman at harga kirim, beside its line, and what the store pays for all of it. */
-export interface LinePrices {
-  /** This person sees harga kirim on this Kiriman. */
-  readonly shows: boolean;
-  readonly query: QueryState<readonly ShippingPriceRow[]>;
-  readonly of: (itemId: string) => ShippingPriceRow | undefined;
-  /** Every line's price times what was sent; null while a line has no price. */
-  readonly total: number | null;
-}
-
-/**
- * Harga kirim of a Gudang's outgoing Kiriman, for whoever sees it (nothing is read otherwise). Read
- * apart from the Kiriman, so on a device holding no costs only the prices need internet.
- */
-export function useLinePrices(
-  transfer: Pick<TransferDetailRow, 'id' | 'direction'> | undefined,
-  access: { readonly sees: boolean },
-  reloadNonce: number,
-): LinePrices {
-  const shows = transfer !== undefined && showsShippingPrices(transfer, access);
-  const transferId = transfer?.id ?? '';
-  const query = useInventoryQuery(
-    async (rt) => (shows ? (await rt.query('shippingPrices', { transferId })).rows : []),
-    `shippingPrices:${transferId}:${String(shows)}:${String(reloadNonce)}`,
-  );
-  const rows = query.status === 'ready' ? query.data : [];
-  const total =
-    rows.length === 0 || rows.some((row) => row.price === null)
-      ? null
-      : rows.reduce((sum, row) => sum + (row.price ?? 0) * row.qty, 0);
-  return {
-    shows,
-    query,
-    of: (itemId) => rows.find((row) => row.itemId === itemId),
-    total,
-  };
-}
-
-/**
- * The line can still take a price: none of it has arrived, or it arrived with no price, and this
- * person sets prices.
- */
-export function canPriceLine(
-  row: ShippingPriceRow,
-  transfer: Pick<TransferDetailRow, 'stage'>,
-  access: { readonly sets: boolean },
-): boolean {
-  return access.sets && (!row.arrived || row.price === null) && transfer.stage !== 'cancelled';
 }
 
 export interface LinePriceForm {

@@ -28,7 +28,7 @@ import {
 import type { TransferDetailRow } from '../src/inventory/index.js';
 import { settlesLost, type FlaggedTransferRecord } from '../src/inventory/transfers/flags.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
-import { transferLate } from '../src/inventory/transfers/tracking-forms.js';
+import { transferLate } from '../src/inventory/transfers/tracking-view.js';
 
 beforeAll(() => {
   initI18n({ locale: 'id' });
@@ -470,7 +470,7 @@ describe('settling what did not arrive', () => {
         entry.key.endsWith(':lost')
           ? [
               'Dicatat hilang: 1 pcs',
-              'LCD Redmi Note 10 + frame\u00a0×\u00a01\nSatu pecah di jalan',
+              'LCD Redmi Note 10 + frame\u00a0×\u00a01\nAlasan: Satu pecah di jalan',
             ]
           : ['Kembali ke stok: 1 pcs', 'LCD Redmi Note 10 + frame\u00a0×\u00a01'],
       ),
@@ -727,17 +727,15 @@ describe('how a part on a transfer reads', () => {
 
   test('parts on their way are not short: nothing warns until something arrives', () => {
     expect(lineStatus(line({}), 'sent')).toBeNull();
-    expect(lineStatus(line({ arrived: 2, missing: 1 }), 'partial')).toEqual({
-      text: '1 belum sampai',
-      tone: 'warning',
-    });
-    expect(lineStatus(line({ arrived: 5, missing: -2 }), 'over')?.tone).toBe('warning');
+    expect(lineStatus(line({ arrived: 2, missing: 1 }), 'partial')).toBe('1 belum sampai');
+    expect(lineStatus(line({ arrived: 5, missing: -2 }), 'over')).toBe('Lebih 2');
   });
 
   test('a settled part says what came of it, not only what arrived', () => {
-    expect(lineProgress(line({ arrived: 1, back: 1, lost: 1, missing: 0 }))).toBe(
-      '1 dari 3 sampai · 1 kembali ke stok · 1 hilang',
-    );
+    const settled = line({ arrived: 1, back: 1, lost: 1, missing: 0 });
+    expect(lineProgress(settled)).toBe('1 dari 3 sampai · 1 kembali ke stok');
+    // What was lost stays the thing to look at.
+    expect(lineStatus(settled, 'done')).toBe('1 hilang');
   });
 
   test('receiving counts against what was sent, then what is still to come', () => {

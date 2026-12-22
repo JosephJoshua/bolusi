@@ -1,0 +1,233 @@
+// One Kiriman's page, described once for the phone and the PC (screen-kit/record-page.ts): the other
+// store, how it travels, each part with how many arrived and its harga kirim, what happened since,
+// and the step that leads.
+import { formatDayInText, formatMoney } from '@bolusi/i18n';
+
+import type { QueryState } from '../../screen-kit/query-state.js';
+import type { RecordBlock, RecordPage, RecordRow } from '../../screen-kit/record-page.js';
+import { ti } from '../i18n.js';
+import { otherStoreText, type StoreChoice } from './form.js';
+import type { TransferArrivalRow, TransferDetailRow } from './queries.js';
+import { canPriceLine, shippingPriceLines } from './shipping-price-view.js';
+import type { ShippingPriceRow } from './shipping-price-queries.js';
+import type { TransferLineState } from './state.js';
+import { canTrack, lateHint, trackingFacts, transferChip } from './tracking-view.js';
+import {
+  lineProgress,
+  lineStatus,
+  noteLine,
+  overWarning,
+  transferHistory,
+  transferLead,
+  voidableArrival,
+} from './view.js';
+
+export type TransferMove =
+  | { readonly kind: 'receive' }
+  | { readonly kind: 'settle' }
+  | { readonly kind: 'track' }
+  | { readonly kind: 'cancel' }
+  | { readonly kind: 'voidArrival'; readonly arrival: TransferArrivalRow }
+  | { readonly kind: 'price'; readonly price: ShippingPriceRow };
+
+export function transferPage(
+  row: TransferDetailRow,
+  {
+    who,
+    stores,
+    now,
+    prices,
+    setsPrices,
+  }: {
+    readonly who: { hasPermission(permissionId: string): boolean };
+    readonly stores: readonly StoreChoice[];
+    readonly now: number;
+    /** Harga kirim, read apart from the Kiriman; null for whoever does not see it here. */
+    readonly prices: {
+      readonly query: QueryState<readonly ShippingPriceRow[]>;
+      readonly onRetry: () => void;
+    } | null;
+    readonly setsPrices: boolean;
+  },
+): RecordPage<TransferMove> {
+  const over = overWarning(row);
+  const late = lateHint(row, now);
+  // The late warning says "terlambat" once, unless the over warning took its place.
+  const chip = transferChip(row, now, over === null);
+  const { steps, primary, settleQuietly, settleLabel } = transferLead(row, who);
+  const arrival = voidableArrival(row, who);
+  const tracks = canTrack(row, who);
+  const travel = trackingFacts(row);
+  const note = noteLine(row.note);
+  return {
+    title: otherStoreText(row, stores),
+    number: row.transferNumber,
+    reference: null,
+    chip,
+    lead: null,
+    when: ti('inventory.transfer.detail.sentAt', { date: formatDayInText(row.sentAt) }),
+    facts: note === null ? [] : [{ id: 'note', text: note, tone: 'text' }],
+    warning:
+      over !== null
+        ? { id: 'overHint', text: ti(over), action: null }
+        : late !== null
+          ? { id: 'lateHint', text: late, action: null }
+          : null,
+    primary:
+      primary === null
+        ? null
+        : {
+            id: primary,
+            label: ti(primary === 'receive' ? 'inventory.transfer.action.receive' : settleLabel),
+            move: { kind: primary },
+          },
+    secondary: null,
+    send: null,
+    // An owner's correction. A transfer with an arrival can no longer be cancelled.
+    more:
+      arrival === null
+        ? null
+        : {
+            label: ti('inventory.transfer.action.more'),
+            moves: [
+              {
+                id: 'voidArrival',
+                label: ti('inventory.transfer.voidArrival.action'),
+                danger: true,
+                move: { kind: 'voidArrival', arrival },
+              },
+            ],
+          },
+    blocks: [
+      ...(travel.length === 0 && !tracks
+        ? []
+        : [
+            {
+              kind: 'details' as const,
+              id: 'tracking',
+              title: ti('inventory.tracking.section'),
+              details: travel,
+              empty: ti('inventory.tracking.empty'),
+              ...(tracks
+                ? {
+                    action: {
+                      id: 'track',
+                      label: ti(
+                        travel.length === 0 ? 'inventory.tracking.add' : 'inventory.tracking.edit',
+                      ),
+                      move: { kind: 'track' as const },
+                    },
+                  }
+                : {}),
+            },
+          ]),
+      {
+        ...linesBlock(row, prices?.query.status === 'ready' ? prices.query.data : [], setsPrices),
+        ...(settleQuietly
+          ? {
+              action: {
+                id: 'settleQuiet',
+                label: ti('inventory.transfer.action.settle'),
+                move: { kind: 'settle' },
+              },
+            }
+          : {}),
+      },
+      ...(prices === null || prices.query.status === 'ready'
+        ? []
+        : [
+            {
+              kind: 'unread' as const,
+              id: 'shippingPrice',
+              title: ti('inventory.shippingPrice.section'),
+              query: prices.query,
+              onRetry: prices.onRetry,
+            },
+          ]),
+      {
+        kind: 'history',
+        id: 'history',
+        title: ti('inventory.transfer.detail.history'),
+        events: transferHistory(row),
+        beside: true,
+      },
+    ],
+    // Its history says who sent it.
+    recorded: null,
+    last: steps.includes('cancel')
+      ? [
+          {
+            id: 'cancel',
+            label: ti('inventory.transfer.action.cancel'),
+            danger: true,
+            move: { kind: 'cancel' },
+          },
+        ]
+      : [],
+  };
+}
+
+/** Each part; for whoever sees harga kirim, what the store pays for it and for all of them. */
+function linesBlock(
+  row: TransferDetailRow,
+  prices: readonly ShippingPriceRow[],
+  setsPrices: boolean,
+): RecordBlock<TransferMove> {
+  const total = prices.reduce<number | null>(
+    (sum, { price, qty }) => (sum === null || price === null ? null : sum + price * qty),
+    0,
+  );
+  return {
+    kind: 'rows',
+    id: 'lines',
+    title: ti('inventory.transfer.detail.lines'),
+    rows: row.lines.map((line) =>
+      lineRow(
+        row,
+        line,
+        prices.find((price) => price.itemId === line.itemId),
+        setsPrices,
+      ),
+    ),
+    totals:
+      prices.length === 0 || total === null
+        ? []
+        : [
+            {
+              id: 'shippingTotal',
+              label: ti('inventory.shippingPrice.total'),
+              amount: total,
+              strong: true,
+              ruled: true,
+            },
+          ],
+  };
+}
+
+function lineRow(
+  row: TransferDetailRow,
+  line: TransferLineState,
+  price: ShippingPriceRow | undefined,
+  setsPrices: boolean,
+): RecordRow<TransferMove> {
+  const costs = price === undefined ? null : shippingPriceLines(price);
+  return {
+    id: `line.${line.itemId}`,
+    title: line.name,
+    detail: [lineProgress(line), ...(costs === null ? [] : [costs.value, costs.source])].join('\n'),
+    warning: lineStatus(line, row.stage),
+    amount: price == null || price.price === null ? null : price.price * price.qty,
+    ...(price !== undefined && canPriceLine(price, row, { sets: setsPrices })
+      ? {
+          action: {
+            id: `shippingPrice.${line.itemId}.edit`,
+            label: ti('inventory.shippingPrice.edit'),
+            spoken: `${ti('inventory.shippingPrice.edit')} ${ti('inventory.shippingPrice.section')}: ${line.name}${
+              price.price === null ? '' : `, ${formatMoney(price.price)}`
+            }`,
+            move: { kind: 'price' as const, price },
+          },
+        }
+      : {}),
+  };
+}
