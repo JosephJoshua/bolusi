@@ -24,8 +24,8 @@ import {
   voiceListening,
   type AssistantConversation,
   type AssistantOutcome,
-  plainAnswer,
 } from '@bolusi/device/models/assistant/model';
+import { answerBlocks } from '@bolusi/device/models/assistant/answer';
 import { AI_CONVERSATION_KEEP_DAYS } from '@bolusi/schemas';
 import { t } from '@bolusi/i18n';
 import {
@@ -40,6 +40,8 @@ import {
   type ChatState,
   type ChatTurn,
   type FindingVerdicts,
+  type HeldRecords,
+  type LeftChat,
   type Voice,
 } from '@bolusi/modules/screen-kit';
 import {
@@ -71,9 +73,9 @@ import {
   TriangleAlert,
   Sparkles,
 } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { FigureCard } from './FigureCard.js';
+import { AnswerBlocks, AnswerFoot, type SourceProps } from './AnswerView.js';
 
 const TEST_ID = 'desktop.assistant';
 /** Nowhere to open drafted work: its card shows without the button. */
@@ -86,6 +88,8 @@ export function AssistantPage({
   controls,
   onBack,
   draftOpeners = NO_OPENERS,
+  records,
+  left,
   summaryDay,
   offline = false,
 }: {
@@ -96,6 +100,10 @@ export function AssistantPage({
   readonly onBack: () => void;
   /** Opens a drafted piece of work filled on its usual page; absent where it cannot open. */
   readonly draftOpeners?: DraftOpeners | undefined;
+  /** Finds the records an answer lists on this PC and opens them; absent, they are only read. */
+  readonly records?: HeldRecords | undefined;
+  /** The conversation left to open a record from it, to go on in. */
+  readonly left?: LeftChat | undefined;
   /** Opens on this store day's summary (from the evening notification or Beranda). */
   readonly summaryDay?: string | undefined;
 }): React.JSX.Element {
@@ -151,10 +159,27 @@ export function AssistantPage({
   );
   const started = useRef(false);
   useEffect(() => {
-    if (summaryDay === undefined || started.current) return;
+    if (started.current) return;
     started.current = true;
-    openSummary(summaryDay);
-  }, [openSummary, summaryDay]);
+    const last = left?.take() ?? null;
+    if (summaryDay !== undefined) openSummary(summaryDay);
+    else if (last !== null) open(last);
+  }, [left, open, openSummary, summaryDay]);
+  const { conversationId } = chat;
+  const heldRecords = useMemo((): HeldRecords | undefined => {
+    const opener = records?.opener;
+    if (records === undefined || opener === undefined) return records;
+    return {
+      lookup: records.lookup,
+      opener: {
+        kinds: opener.kinds,
+        open: (record) => {
+          left?.keep(conversationId);
+          opener.open(record);
+        },
+      },
+    };
+  }, [conversationId, left, records]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={TEST_ID}>
@@ -206,7 +231,8 @@ export function AssistantPage({
           openFailed={openFailed}
           offline={offline}
           verdicts={verdicts}
-          figureFooter={(key, spec) => (
+          records={heldRecords}
+          figureAction={(key, spec) => (
             <SaveChart state={saves.state(key)} onSave={() => saves.save(key, spec)} />
           )}
         />
@@ -301,18 +327,15 @@ function Conversation({
   openFailed,
   offline,
   verdicts,
-  figureFooter,
-}: {
+  records,
+  figureAction,
+}: SourceProps & {
   readonly chat: ChatState<AssistantOutcome>;
   readonly offline: boolean;
   readonly verdicts: FindingVerdicts;
   readonly transcribe: AssistantControls['transcribe'];
   readonly draftOpeners: DraftOpeners;
   readonly openFailed: string | null;
-  readonly figureFooter: (
-    key: string,
-    spec: Extract<AssistantOutcome, { kind: 'answered' }>['answer']['figures'][number]['spec'],
-  ) => React.ReactNode;
 }): React.JSX.Element {
   const scroller = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -436,7 +459,8 @@ function Conversation({
                   onRate={(helpful) => chat.rate(turn.key, helpful)}
                   draftOpeners={draftOpeners}
                   verdicts={verdicts}
-                  figureFooter={figureFooter}
+                  records={records}
+                  figureAction={figureAction}
                 />
                 {latest ? followUpList : null}
               </div>
@@ -548,15 +572,15 @@ function Turn({
   onRate,
   draftOpeners,
   verdicts,
-  figureFooter,
-}: {
+  records,
+  figureAction,
+}: SourceProps & {
   readonly turn: ChatTurn<AssistantOutcome>;
   readonly asking: boolean;
   readonly onAsk: (question: string) => void;
   readonly onRate: (helpful: boolean) => void;
   readonly draftOpeners: DraftOpeners;
   readonly verdicts: FindingVerdicts;
-  readonly figureFooter: Parameters<typeof Conversation>[0]['figureFooter'];
 }): React.JSX.Element {
   const outcome = turn.outcome;
   const summary = outcome?.kind === 'answered' && !turn.hidden ? outcome.answer.summary : null;
@@ -609,13 +633,14 @@ function Turn({
             {turn.step === null ? t('auth.assistant.asking') : askStepText(turn.step)}
           </p>
         ) : (
-          <p className="whitespace-pre-wrap text-body text-text" data-testid={`${TEST_ID}.writing`}>
-            {plainAnswer(turn.written)}
-            <span
-              className="ml-px inline-block h-[1.1em] w-0.5 translate-y-[0.2em] animate-pulse rounded-full bg-primary"
-              aria-hidden
+          <div className="flex flex-col gap-3" data-testid={`${TEST_ID}.writing`}>
+            <AnswerBlocks
+              blocks={answerBlocks(turn.written, [])}
+              writing
+              records={undefined}
+              figureAction={() => null}
             />
-          </p>
+          </div>
         )
       ) : outcome.kind !== 'answered' ? (
         <Banner
@@ -627,34 +652,31 @@ function Turn({
         <p className="text-small italic text-text-muted">{t('auth.assistant.hidden')}</p>
       ) : (
         <>
-          <section className="flex flex-col gap-2" data-testid={`${TEST_ID}.answer`}>
-            <p className="whitespace-pre-wrap text-body text-text">
-              {outcome.answer.answer ?? t('auth.assistant.noAnswer')}
-            </p>
+          <section className="flex flex-col gap-3" data-testid={`${TEST_ID}.answer`}>
+            {outcome.answer.blocks.length === 0 ? (
+              <p className="text-body text-text">{t('auth.assistant.noAnswer')}</p>
+            ) : (
+              <AnswerBlocks
+                blocks={outcome.answer.blocks}
+                records={records}
+                figureAction={(key, spec) => figureAction(`${turn.key}:${key}`, spec)}
+              />
+            )}
           </section>
           {outcome.answer.drafts.map((draft) => (
             <DraftCard key={draft.key} draft={draft} openers={draftOpeners} />
           ))}
-          {outcome.answer.figures.length === 0 ? null : (
-            <section className="flex flex-col gap-2">
-              <h3 className="text-small font-semibold text-text-muted">
-                {t('auth.assistant.figures')}
-              </h3>
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(18rem,1fr))] gap-3">
-                {outcome.answer.figures.map((figure) => (
-                  <FigureCard
-                    key={figure.key}
-                    figure={figure}
-                    footer={figureFooter(`${turn.key}:${figure.key}`, figure.spec)}
-                  />
-                ))}
-              </div>
-            </section>
-          )}
-          {/* Rated once the whole answer, its figures too, has been read. */}
-          {outcome.answer.turnId === null ? null : (
-            <Rating helpful={turn.helpful} onRate={onRate} />
-          )}
+          {/* Rated once the whole answer, its lists and charts too, has been read. */}
+          <AnswerFoot
+            sources={outcome.answer.others}
+            rating={
+              outcome.answer.turnId === null ? null : (
+                <Rating helpful={turn.helpful} onRate={onRate} />
+              )
+            }
+            records={records}
+            figureAction={(key, spec) => figureAction(`${turn.key}:${key}`, spec)}
+          />
         </>
       )}
     </article>
@@ -923,7 +945,7 @@ function SaveChart({
   if (state === 'saved') {
     return (
       <p
-        className="flex items-center gap-2 border-t border-border pt-2 text-small text-text-muted"
+        className="flex items-center gap-2 py-2 text-small text-text-muted"
         data-testid={`${TEST_ID}.saved`}
       >
         <CircleCheck size={16} className="text-success" aria-hidden />
@@ -932,7 +954,7 @@ function SaveChart({
     );
   }
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-border pt-2">
+    <div className="-mr-2 flex flex-col items-end">
       <Button
         variant="text"
         icon={Plus}
@@ -942,7 +964,9 @@ function SaveChart({
         data-testid={`${TEST_ID}.save`}
       />
       {state === 'idle' || state === 'saving' ? null : (
-        <p className="text-small text-danger">{t(`auth.charts.saveFailed.${state}`)}</p>
+        <p className="max-w-xs pb-2 pr-2 text-right text-small text-danger">
+          {t(`auth.charts.saveFailed.${state}`)}
+        </p>
       )}
     </div>
   );

@@ -76,6 +76,33 @@ side remark.
 | Plan, count, then word it | 15 of 32  | not asked            | 3,7 s        | Rp 31 |
 | Step by step with tools   | 32 of 32  | 34 of 36             | 2,0 s        | Rp 19 |
 
+One model is judged alone with `AI_EVAL_MODEL`, also those of `eval/candidates.ts` that the app
+does not call: a refused or silent call is made again and its time left out, so a busy provider
+does not count as a wrong answer. Two runs of the fresh set, 2026-12-22, the answers that failed a
+check read by hand:
+
+| Model                    | Right of 36 | Whole answer | Cost   |
+| ------------------------ | ----------- | ------------ | ------ |
+| Gemini Helium            | 36, 36      | 4,6 s        | Rp 305 |
+| DeepSeek V4.1 Flash      | 36, 36      | 2,0 s        | Rp 15  |
+| Gemini 3.8 Flash         | 36, 35      | 4,5 s        | Rp 125 |
+| GLM 5.3 Flash            | 35, 34      | 2,1 s        | Rp 20  |
+| Qwen 3.8 Flash           | 34, 35      | 6,0 s        | Rp 23  |
+| Mistral 5 Flash          | 34, 34      | 4,0 s        | Rp 19  |
+| Claude Haiku 5.5, low    | 34, 34      | 2,8 s        | Rp 23  |
+| DeepSeek V4 Pro \*       | 35, 32      | 3,4 s        | Rp 60  |
+| Gemini 3.1 Flash-Lite \* | 32, 34      | 1,8 s        | Rp 31  |
+| GPT-6 Luna               | 32, 34      | 1,8 s        | Rp 5   |
+| Gemini 3.5 Flash-Lite \* | 32, 32      | 3,5 s        | Rp 61  |
+| Qwen 3.7 Plus            | 33, 31      | 4,5 s        | Rp 29  |
+| MiniMax M3.1 Flash       | 31, 33      | 2,4 s        | Rp 21  |
+| Qwen4 35B                | 31, 32      | 2,1 s        | Rp 8   |
+
+One or two questions apart is luck. The prompt was written while using DeepSeek Flash, and a
+follow-up it missed (another store, then a brand) was mended before these runs, except those marked
+\*; the fresh set no longer judges follow-ups blind. Gemini's free key takes 15 calls a minute for
+each model, about six questions.
+
 ## More features and the running cost (agreed 2026-12-16)
 
 Joseph agreed to these on 2026-12-16; a store takes in about 100 servisan a day.
@@ -403,14 +430,17 @@ Rules that hold whatever the model writes:
   percentage said between two amounts must be the change between them (`ai/figure-check.ts`). An
   answer that fails is asked for once more; a figure it keeps to after that is let through.
 - What the answer was made from comes back as `sources` beside it, each with a `ref` the text can
-  place (`[[S2]]`).
+  place (`[[S2]]`). The chat draws it there: a chart, the records found (those this device holds
+  open, and back returns to the conversation) or the report's figures, each under its own name. A
+  source the text does not name waits folded under the answer.
 
 ## Conversations
 
 Tanya AI is a conversation (Joseph, 2026-12-01). `POST /v1/ai/ask` takes an
 optional `conversationId`. The model then reads the last 6 questions of that
 conversation with their answers, and for the last 2 what was looked up, so "and last month?"
-and "the second one" work. A question that could be read two ways gets one question back, with up to 3
+and "the second one" work. What the last answer looked up is said again right beside the new question,
+so after "and Fakfak?", "iPhone only" stays about Fakfak. A question that could be read two ways gets one question back, with up to 3
 choices to tap. Every answer comes with up to 3 follow-up questions.
 
 Conversations live only on the server (`ai_conversations`, `ai_turns`), are kept
