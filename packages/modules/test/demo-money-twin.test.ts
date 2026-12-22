@@ -24,6 +24,7 @@ interface World {
   readonly sales: (role: DemoRepairRole) => TwinPort;
   readonly inventory: (role: DemoRepairRole) => TwinPort;
   readonly repair: (role: DemoRepairRole) => TwinPort;
+  readonly purchasing: (role: DemoRepairRole) => TwinPort;
   readonly storeId: string;
   readonly tenantId: string;
   readonly receipt: () => unknown;
@@ -399,6 +400,22 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     const all = await w.money('owner').query('paymentAccounts', { everyStore: true });
     return new Told(all.rows.filter((row) => row.name === 'BCA pusat').length);
   },
+  'an account for another store only, asked for every store by a manager': async (w) => {
+    await elsewhere(w);
+    const all = await w.money('manager').query('paymentAccounts', { everyStore: true });
+    return new Told(all.rows.filter((row) => row.name === 'BCA pusat').length);
+  },
+  'an account for another store only, where money stands': async (w) => {
+    await elsewhere(w);
+    const range = { from: w.now() - 3_600_000, to: w.now() + 3_600_000 };
+    const all = await w.money('owner').query('moneyPositions', range);
+    return new Told(all.rows.filter((row) => row.name === 'BCA pusat').length);
+  },
+  'an account for another store only, to pay a supplier from': async (w) => {
+    await elsewhere(w);
+    const all = await w.purchasing('owner').query('paymentSources', {});
+    return new Told(all.rows.filter((row) => row.name === 'BCA pusat').length);
+  },
   'money through an account for another store only': async (w) => {
     const { accountId } = await elsewhere(w);
     return w.money('counter').run('receivePayments', {
@@ -512,6 +529,61 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     const { kept } = await joinedDeposits(w);
     await givenBack(w, kept, 120_000);
     return depositNow(w, kept);
+  },
+  'what giving back over two joined customers wrote down': async (w) => {
+    const { kept } = await joinedDeposits(w);
+    await givenBack(w, kept, 120_000);
+    const [{ entries }] = (
+      await w.money('owner').query('documentMoney', { kind: 'customer_deposit', id: kept })
+    ).rows;
+    return new Told(
+      entries.map((e: { kind: string; amount: number }) => `${e.kind} ${String(e.amount)}`).sort(),
+    );
+  },
+  'the Titipan held for everyone, two of them one customer': async (w) => {
+    const heldNow = async () => (await w.money('owner').query('depositsHeld', {})).rows[0];
+    const before = await heldNow();
+    const { joined } = await joinedDeposits(w);
+    await givenBack(w, joined, 120_000);
+    const after = await heldNow();
+    return new Told([after.total - before.total, after.customers - before.customers]);
+  },
+  'a joined customer separated once their own Titipan paid for the other': async (w) => {
+    const { joined } = await joinedDeposits(w);
+    await givenBack(w, joined, 120_000);
+    return separate(w, joined);
+  },
+  'a customer who is not there separated': (w) => separate(w, NOBODY),
+  'a joined customer written down again': async (w) => {
+    const { kept } = await joinedDeposits(w);
+    return new Told((await customer(w)) === kept);
+  },
+  'joined customers found at the till': async (w) => {
+    await joinedDeposits(w);
+    const { rows } = await w.sales('counter').query('saleCustomers', { text: 'Uji' });
+    return new Told(
+      rows.map((row) => [row.name, row.joined.map((one: { name: string }) => one.name)]),
+    );
+  },
+  'a sale paid with more Titipan than is left': async (w) => {
+    const customerId = await customer(w);
+    await oldDeposit(w, customerId, { amount: 30_000 });
+    return sold(w, customerId, 'deposit');
+  },
+  'a sale paid with the Titipan of a joined customer': async (w) => {
+    const { joined, kept } = await joinedDeposits(w);
+    await givenBack(w, kept, 50_000);
+    await sold(w, kept, 'deposit');
+    return new Told([kept === joined, (await depositNow(w, kept)).what]);
+  },
+  'money given back into Titipan that paid nothing': async (w) => {
+    await dp(w);
+    return w.money('owner').run('refund', {
+      document: w.ticket,
+      account: 'customer_deposits',
+      amount: 5_000,
+      reason: 'Diminta',
+    });
   },
   'more than two joined customers left given back': async (w) =>
     givenBack(w, (await joinedDeposits(w)).kept, 170_000),

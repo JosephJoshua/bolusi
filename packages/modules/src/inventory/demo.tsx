@@ -529,6 +529,8 @@ export type DemoInventoryRuntime = InventoryRuntime & {
   readonly demoConsignment: DemoConsignment;
   /** Whether an item was added during the preview, so it has no made-up prices. */
   readonly demoIsNew: (itemId: string) => boolean;
+  /** The parts added during the preview, still on the list. */
+  readonly demoAddedParts: () => readonly (ItemRow & { readonly cost: number | null })[];
   /** An item's category, for its warranty; null when it has none. */
   readonly demoCategoryOf: (itemId: string) => string | null;
   /** The categories in use, for Garansi. */
@@ -2039,6 +2041,11 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     demoIsService: (itemId: string) =>
       categoryOf(items.find((p) => p.id === itemId)?.categoryId ?? null)?.service === true,
     demoIsNew: (itemId: string) => addedItems.has(itemId),
+    demoAddedParts: () =>
+      items
+        .filter((p) => addedItems.has(p.id) && !p.archived)
+        .filter((p) => !row(p).service)
+        .map((p) => ({ ...row(p), cost: costed(p.id).fold.average })),
     demoCategoryOf: (itemId: string) => items.find((p) => p.id === itemId)?.categoryId ?? null,
     demoCategories: () =>
       categories.filter((c) => !c.archived).map((c) => ({ id: c.id, name: c.name })),

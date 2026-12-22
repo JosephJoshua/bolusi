@@ -34,7 +34,7 @@ import {
   demoVoidCounted,
   demoVoidLock,
   judgeMoney,
-  judgePayment,
+  judgePayments,
   judgePaymentFix,
   judgePayoutAccount,
   judgeReduction,
@@ -172,7 +172,7 @@ export interface DemoMoneyLedger {
     readonly at: number;
   }): void;
   /** Refuses what the rules refuse of a payment by itself: its account, code or cash handed over. */
-  judgePayments(payments: readonly DemoPayment[]): void;
+  judgePayments(payments: readonly DemoPayment[], customerId: string | null, freed?: number): void;
   /** Whether a drawer this document was paid into was counted since `at`; any one without cash. */
   countedSince(documentId: string, at: number): boolean;
   /** The drawers and bank accounts another record's money may go through, closed ones too. */
@@ -795,6 +795,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     holds: options.holds,
     limitOf: options.limitOf,
     priceOf: options.priceOf,
+    customerOf: options.customerOf ?? (() => null),
+    depositThatPaid: paidFrom,
     depositorsWith: options.depositorsWith,
     storeId: options.storeId,
     isOwner: options.isOwner,
@@ -813,9 +815,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
   };
 
   return {
-    judgePayments: (payments) => {
-      for (const payment of payments) judgePayment(ledgerBook, payment);
-    },
+    judgePayments: (payments, customerId, freed) =>
+      judgePayments(ledgerBook, payments, customerId, freed),
     countedSince: (documentId, at) => {
       const paid = entries.filter(
         (e) => e.documentId === documentId && e.kind === 'payment_received' && e.voidedAt === null,
@@ -860,7 +861,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           kind: 'bank' as const,
           name: row.name,
           balance: null,
-          usable: row.active,
+          usable: row.active && demoAccountVisible(options, row),
         })),
     ],
     recordPayout: ({ id, kind, amount, account, own }) => {
@@ -1078,7 +1079,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
                 ...moved((e) => cashEffect(e, row.ref)),
               })),
             ...accounts
-              .filter((row) => row.active)
+              .filter((row) => row.active && demoAccountVisible(options, row))
               .map((row) => ({
                 ref: `account:${row.id}`,
                 kind: row.kind,
@@ -1338,15 +1339,17 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           // As refundHandler: an owner giving back beyond the overpayment lowers the bill first.
           const doc = input['document'] as MoneyDocument;
           const amount = Number(input['amount']);
-          const credit = Math.max(0, -(documentMoney(doc.id)?.balance ?? 0));
+          const money = documentMoney(doc.id);
+          const credit = Math.max(0, -(money?.balance ?? 0));
+          const backed = Math.min(amount, Math.max(0, money?.paid ?? 0));
           const fields = {
             reason: String(input['reason']),
             documentKind: doc.kind,
             documentId: doc.id,
             documentLabel: doc.label,
           };
-          if (amount > credit) {
-            add({ kind: 'charge_reduced', amount: amount - credit, ...fields });
+          if (backed > credit) {
+            add({ kind: 'charge_reduced', amount: backed - credit, ...fields });
           }
           add({
             kind: 'refund_paid',

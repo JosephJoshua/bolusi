@@ -2,7 +2,7 @@
 // fuzzy search, exact phone match and store prices the device's queries give, over seeded rows of
 // a real store's volume. Dev tooling only: no shipping screen imports it. Names here are seeded
 // data, not interface copy.
-import { marginOf, priceForMargin } from './price-margins.queries.js';
+import { marginOf, priceForMargin, type PricePartChoice } from './price-margins.queries.js';
 import { FuzzyIndex } from '@bolusi/core';
 import { demoSynonyms } from '../shared/demo-search-words.js';
 
@@ -104,6 +104,7 @@ export function demoPrices({
   gradeOrder,
   everListed,
   partInBarang,
+  addedParts,
 }: {
   readonly now: number;
   readonly notify: () => void;
@@ -113,10 +114,14 @@ export function demoPrices({
   readonly gradeOrder: () => readonly string[];
   /** Whether a version of the business's list ever had this repair type or grade. */
   readonly everListed: (list: 'repairTypes' | 'grades', id: string) => boolean;
-  /** A part of Barang still on its list; its cost is null while none was bought. */
-  readonly partInBarang: (
-    itemId: string,
-  ) => { readonly name: string; readonly cost: number | null } | null;
+  /** A part of Barang; its cost is null while none was bought. */
+  readonly partInBarang: (itemId: string) => {
+    readonly name: string;
+    readonly archived: boolean;
+    readonly cost: number | null;
+  } | null;
+  /** The parts added to Barang since the preview started, to pick beside the list's own. */
+  readonly addedParts: () => readonly PricePartChoice[];
 }): {
   readonly listPrice: (
     device: { readonly brand: string; readonly model: string },
@@ -323,7 +328,7 @@ export function demoPrices({
         }),
       pricePart: (input) => {
         const priceId = String(input['priceId']);
-        const part = partOf(priceId);
+        const part = prices.some((p) => p.id === priceId) ? partOf(priceId) : undefined;
         return Promise.resolve({
           rows:
             part === undefined
@@ -346,7 +351,7 @@ export function demoPrices({
         const text = String(input['text'] ?? '')
           .trim()
           .toLowerCase();
-        const rows = items.filter((item) =>
+        const rows = [...items, ...addedParts()].filter((item) =>
           text === ''
             ? p.models.some((model) => (item.fits ?? '').includes(model.model))
             : item.name.toLowerCase().includes(text),
@@ -418,7 +423,7 @@ export function demoPrices({
         const itemId = (input['itemId'] as string | null) ?? null;
         if (
           itemId !== null &&
-          partInBarang(itemId) === null &&
+          partInBarang(itemId)?.archived !== false &&
           !items.some((item) => item.id === itemId)
         ) {
           throw REPAIR_REFUSALS.refuse('pricePartNotFound', { code: 'ENTITY_NOT_FOUND' });

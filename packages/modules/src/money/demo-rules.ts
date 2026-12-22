@@ -85,6 +85,10 @@ export interface DemoBook {
   readonly storeId: string;
   /** Whether they hold an owner's power. */
   readonly isOwner: (userId: string) => boolean;
+  /** Who a document is for; null for nobody. */
+  readonly customerOf: (documentId: string) => string | null;
+  /** The customer whose Titipan first paid a document; null when none did. */
+  readonly depositThatPaid: (documentId: string) => string | null;
   /** Every record of a customer Titipan is kept for, by their number; none without a number. */
   readonly depositorsWith: (customerId: string) => readonly string[];
   /** Where a month of a monthly cost stands; null for a cost it does not have. */
@@ -105,7 +109,6 @@ const CODES: Partial<Record<Refusal, string>> = {
   documentNotFound: 'ENTITY_NOT_FOUND',
   notThisStore: 'PERMISSION_DENIED',
   ownEntry: 'PERMISSION_DENIED',
-  checkedByOwner: 'PERMISSION_DENIED',
   paymentNotFound: 'ENTITY_NOT_FOUND',
   cashMoveNotFound: 'ENTITY_NOT_FOUND',
   countNotFound: 'ENTITY_NOT_FOUND',
@@ -301,6 +304,8 @@ export interface DemoPayment {
   readonly amount: number;
   readonly reference?: string | null | undefined;
   readonly tendered?: number | null | undefined;
+  /** Whose Titipan pays it. */
+  readonly depositOf?: string | undefined;
 }
 
 /** Money another record pays out or takes back goes through a drawer or a bank account in use. */
@@ -328,10 +333,34 @@ export function demoSettledAfter(book: DemoBook, id: string): boolean {
   );
 }
 
-/** What each payment of a sale, servisan or debt is refused for by itself. */
-export function judgePayment(book: DemoBook, payment: DemoPayment): void {
+/**
+ * What each payment of a sale, servisan or debt is refused for by itself. Titipan pays only for the
+ * customer it is kept for, and never more than is left: `freed` is what a payment it replaces
+ * gives back to it.
+ */
+export function judgePayments(
+  book: DemoBook,
+  payments: readonly DemoPayment[],
+  customerId: string | null,
+  freed = 0,
+): void {
+  let left = customerId === null ? 0 : book.depositLeft(customerId) + freed;
+  for (const payment of payments) {
+    if (payment.account !== SYSTEM_ACCOUNT.customerDeposits) {
+      judgePayment(book, payment);
+      continue;
+    }
+    if (customerId === null || (payment.depositOf ?? customerId) !== customerId) {
+      throw refuse('notDepositCustomer');
+    }
+    if ((payment.tendered ?? null) !== null) throw refuse('tenderedTooLow');
+    if (payment.amount > left) throw refuse('aboveDeposit');
+    left -= payment.amount;
+  }
+}
+
+function judgePayment(book: DemoBook, payment: DemoPayment): void {
   const { account, amount } = payment;
-  if (account === SYSTEM_ACCOUNT.customerDeposits) return;
   const tendered = payment.tendered ?? null;
   const kind = kindOf(book, account);
   if (kind === null) throw refuse('accountNotUsable');
@@ -353,9 +382,9 @@ function receivePayments(book: DemoBook, input: Input): void {
   if (price === null) throw refuse('documentNotFound');
   const money = book.documentMoney(document.id);
   let paid = money?.paid ?? 0;
-  for (const payment of input['payments'] as readonly DemoPayment[]) {
-    const { amount } = payment;
-    judgePayment(book, payment);
+  const payments = input['payments'] as readonly DemoPayment[];
+  judgePayments(book, payments, book.customerOf(document.id));
+  for (const { amount } of payments) {
     // A DP is no more than the price still owes; once charged, what was really paid is recorded.
     if ((money?.charged ?? 0) === 0 && price > 0 && amount > price - paid) {
       throw refuse('aboveOwed');
@@ -573,11 +602,9 @@ function refundMoney(book: DemoBook, input: Input): void {
       e.voidedBy === null &&
       e.account === account,
   );
-  if (
-    !paidThrough &&
-    account !== SYSTEM_ACCOUNT.customerDeposits &&
-    kindOf(book, account, true) === null
-  ) {
+  if (account === SYSTEM_ACCOUNT.customerDeposits) {
+    if (book.depositThatPaid(document.id) === null) throw refuse('notDepositCustomer');
+  } else if (!paidThrough && kindOf(book, account, true) === null) {
     throw refuse('accountNotUsable');
   }
   requireUse(book, account);
@@ -630,15 +657,6 @@ function checkPayment(book: DemoBook, input: Input): void {
   }
   if (book.isOwner(book.actor())) return;
   if (entry.createdBy === book.actor()) throw refuse('ownEntry');
-  const { checkedBy } = entry;
-  if (
-    entry.checkedOutcome !== null &&
-    checkedBy != null &&
-    checkedBy !== book.actor() &&
-    book.isOwner(checkedBy)
-  ) {
-    throw refuse('checkedByOwner');
-  }
 }
 
 function recordBookEntry(book: DemoBook, input: Input): void {

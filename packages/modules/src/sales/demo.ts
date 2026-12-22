@@ -95,7 +95,10 @@ export interface DemoSalesDeps {
   readonly approvedDiscounts?: DemoSalesBook['approvedDiscounts'] | undefined;
   readonly countedSince?: DemoSalesBook['countedSince'] | undefined;
   /** Refuses, as Kas does, what the sale is paid with. */
-  readonly judgePayments?: ((payments: DemoSale['payments']) => void) | undefined;
+  readonly judgePayments?:
+    ((payments: DemoSale['payments'], customerId: string | null) => void) | undefined;
+  /** Customers added at the till, kept where Servisan reads them too. */
+  readonly added?: DemoCustomer[] | undefined;
   /** Pieces a return or cancel brings back: to stock, or to Rusak when damaged. */
   readonly takeBack?:
     | ((
@@ -256,8 +259,6 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   rungUp: (saleId: string) => boolean;
   /** Whether a cart was opened under this id for a QR payment, which money may then name. */
   readonly openedCart: (id: string) => boolean;
-  /** Whether the store knows them, added at the till or not. */
-  readonly isCustomer: (id: string) => boolean;
   readonly openingBonStands: (bonId: string) => boolean;
   /** A customer's records, all of one number: who Titipan is kept for. None without a number. */
   readonly depositorsWith: (customerId: string) => readonly string[];
@@ -369,7 +370,19 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   /** Buyers' words matched in this preview ("Isi dari pesan"), oldest first. */
   const learnedWords: { said: string; itemId: string; customerId: string | null }[] = [];
   /** Customers added at the till, before the demo's own. */
-  const added: DemoCustomer[] = [];
+  const added = deps.added ?? [];
+  /** Every customer the store knows, one row a record: a servisan of theirs says it best. */
+  const everyone = (): DemoCustomer[] => {
+    const known = deps.customers?.() ?? [];
+    return [...added.filter((one) => !known.some((row) => row.id === one.id)), ...known];
+  };
+  const keptOf = (customerId: string): string => deps.joinedInto?.(customerId) ?? customerId;
+  const recordsOf = (customerId: string): readonly DemoCustomer[] =>
+    everyone().filter((one) => keptOf(one.id) === keptOf(customerId));
+  const joinedTo = (customerId: string) =>
+    recordsOf(customerId)
+      .filter((one) => one.id !== keptOf(customerId))
+      .map(({ id, name, phone }) => ({ id, name, phone }));
   /** Categories and own bon limits set in this preview, over the demo's own. */
   const categorySet = new Map<string, string>();
   const bonSet = new Map<string, number | null>();
@@ -385,7 +398,9 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   }[] = [];
   /** Every third customer with a number buys at Reseller, as a shop's regular resellers would. */
   const demoCategoryOf = (customerId: string): string => {
-    const known = deps.customers?.().find((one) => one.id === customerId);
+    const known = added.some((one) => one.id === customerId)
+      ? undefined
+      : deps.customers?.().find((one) => one.id === customerId);
     // One with no number, or added at the till just now, buys at Umum.
     if (known === undefined || known.phone === null) return deps.tenantId;
     let hash = 0;
@@ -412,7 +427,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       categories.some((row) => row.id === id) ? 'listed' : everListed.has(id) ? 'off' : null,
     isItemCategory: deps.isItemCategory ?? (() => true),
     buyer: (customerId) => {
-      const found = [...added, ...(deps.customers?.() ?? [])].find((row) => row.id === customerId);
+      const found = everyone().find((row) => row.id === customerId);
       return found === undefined ? null : { phone: found.phone, bonLimit: bonLimitOf(customerId) };
     },
     approvedDiscounts: deps.approvedDiscounts ?? (() => []),
@@ -819,13 +834,12 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     },
     rungUp: (saleId) => recorded.has(saleId),
     openedCart: (id) => checkouts.has(id),
-    isCustomer: (id) => book.buyer(id) !== null,
     openingBonStands: (bonId) =>
       openingBons.some((bon) => bon.id === bonId && bon.voidedAt === null),
     depositorsWith: (customerId) => {
       const phone = book.buyer(customerId)?.phone ?? '';
       if (phone.trim() === '') return [];
-      return [...added, ...(deps.customers?.() ?? [])]
+      return everyone()
         .filter((row) => row.phone === phone)
         .map((row) => row.id);
     },
@@ -941,7 +955,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         });
       }
       if (name === 'openingCustomers') {
-        const people = [...added, ...(deps.customers?.() ?? [])];
+        const people = everyone();
         const person = (id: string) => people.find((row) => row.id === id);
         const bons = openingBons.map((bon) => ({
           kind: 'bon' as const,
@@ -977,9 +991,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       if (name === 'saleCustomers') {
         const text = String(input['text'] ?? '').toLowerCase();
         const digits = /^[\d\s+()-]+$/.test(text) ? text.replace(/\D/g, '') : '';
-        const all = [...added, ...(deps.customers?.() ?? [])].sort(
-          (a, b) => b.createdAt - a.createdAt,
-        );
+        const all = everyone().sort((a, b) => b.createdAt - a.createdAt);
         const found = all.filter(
           (row) =>
             text === '' ||
@@ -988,14 +1000,22 @@ export function demoSalesPort(deps: DemoSalesDeps): {
             (digits !== '' && (row.phone ?? '').replace(/\D/g, '').includes(digits)),
         );
         return Promise.resolve({
-          rows: found.slice(0, Number(input['limit'] ?? 20)).map((row) => ({
-            id: row.id,
-            name: row.name,
-            phone: row.phone,
-            joined: [],
-            // New customers start at Umum.
-            categoryId: added.includes(row) ? deps.tenantId : categoryOf(row.id),
-          })),
+          rows: [...new Set(found.map((row) => keptOf(row.id)))]
+            .slice(0, Number(input['limit'] ?? 20))
+            .flatMap((id) => {
+              const row = all.find((one) => one.id === id);
+              return row === undefined
+                ? []
+                : [
+                    {
+                      id,
+                      name: row.name,
+                      phone: row.phone,
+                      joined: joinedTo(id),
+                      categoryId: categoryOf(id),
+                    },
+                  ];
+            }),
           nextCursor: null,
         });
       }
@@ -1025,14 +1045,6 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           nextCursor: null,
         });
       }
-      const everyone = (): DemoCustomer[] => [...added, ...(deps.customers?.() ?? [])];
-      const keptOf = (customerId: string): string => deps.joinedInto?.(customerId) ?? customerId;
-      const recordsOf = (customerId: string): readonly DemoCustomer[] =>
-        everyone().filter((one) => keptOf(one.id) === keptOf(customerId));
-      const joinedTo = (customerId: string) =>
-        recordsOf(customerId)
-          .filter((one) => one.id !== keptOf(customerId))
-          .map(({ id, name, phone }) => ({ id, name, phone }));
       const nameOf = (customerId: string): string =>
         everyone().find((one) => one.id === customerId)?.name ?? '';
       // Bon still owed on this customer's sales: what Kas says each sale owes, so paying it
@@ -1469,11 +1481,9 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           name: String(input['name']).trim(),
           phone: normalizePhone(String(input['phone'] ?? '')),
         };
-        const found = [...added, ...(deps.customers?.() ?? [])].find((row) =>
-          sameCustomer(row, typed),
-        );
+        const found = everyone().find((row) => sameCustomer(row, typed));
         if (found !== undefined) {
-          return Promise.resolve({ customerId: deps.joinedInto?.(found.id) ?? found.id });
+          return Promise.resolve({ customerId: keptOf(found.id) });
         }
         const customer = {
           id: `cust-new-${String(added.length + 1)}`,
@@ -1522,9 +1532,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           return Promise.reject(new DomainError('PERMISSION_DENIED'));
         }
         const customerId = input['customerId'] as string;
-        const customer = [...added, ...(deps.customers?.() ?? [])].find(
-          (row) => row.id === customerId,
-        );
+        const customer = everyone().find((row) => row.id === customerId);
         const categoryId = categoryOf(customerId);
         const lines = input['lines'] as readonly { itemId: string; qty: number }[];
         const id = input['quoteId'] as string;
@@ -1791,7 +1799,10 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           discount,
           gross: totalOf() + discount,
         });
-        deps.judgePayments?.(input['payments'] as DemoSale['payments']);
+        deps.judgePayments?.(
+          input['payments'] as DemoSale['payments'],
+          input['customerId'] as string | null,
+        );
         const total = totalOf() + rounding;
         const checkoutId = (input['checkoutId'] as string | null | undefined) ?? null;
         const opened = checkoutId === null ? undefined : checkouts.get(checkoutId)?.saleNumber;
@@ -1806,9 +1817,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         };
         const customerId = (input['customerId'] as string | null) ?? null;
         const customer =
-          customerId === null
-            ? undefined
-            : [...added, ...(deps.customers?.() ?? [])].find((row) => row.id === customerId);
+          customerId === null ? undefined : everyone().find((row) => row.id === customerId);
         const categoryId = customerId === null ? deps.tenantId : categoryOf(customerId);
         recorded.set(sale.id, {
           id: sale.id,

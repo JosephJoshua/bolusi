@@ -1438,6 +1438,8 @@ export function demoRepairRuntime(
     const kept = keptOf(customerId);
     return [kept, ...[...joinedInto].filter(([, into]) => into === kept).map(([id]) => id)];
   };
+  /** Customers added at the till, whether a phone of theirs came in since or not. */
+  const tillCustomers: DemoCustomer[] = [];
   let tickets = [...seeded, ...historyTickets(Math.max(0, ticketCount - seeded.length))];
   let counter = 14;
   let options: IntakeOptionSettings = { lists: DEFAULT_INTAKE_OPTIONS, hidden: NOTHING_HIDDEN };
@@ -1479,10 +1481,6 @@ export function demoRepairRuntime(
     for (const listener of listeners) listener();
   };
   // The business's price list and this store's own prices.
-  const partInBarang = (itemId: string) => {
-    const item = inventory.demoItem(itemId);
-    return item === null || item.archived ? null : item;
-  };
   const prices = demoPrices({
     now,
     notify,
@@ -1493,14 +1491,15 @@ export function demoRepairRuntime(
         DEFAULT_INTAKE_OPTIONS[list],
         ...savedLists.filter((saved) => saved.list === list).map((saved) => saved.items),
       ].some((items) => items.some((item) => item.id === id)),
-    partInBarang,
+    partInBarang: (itemId) => inventory.demoItem(itemId),
+    addedParts: () => inventory.demoAddedParts(),
   });
   const bookings = demoBookings({
     now,
     notify,
     actorName: () => actor.name,
     neededPart: { itemId: DEMO_BOOKED_PART, name: 'Baterai Xiaomi Redmi Note 12 Original' },
-    isPart: (itemId) => partInBarang(itemId) !== null,
+    isPart: (itemId) => inventory.demoItem(itemId)?.archived === false,
   });
 
   // Recorded as the command does: the store's list now, a kept type keeps its terms.
@@ -1751,13 +1750,36 @@ export function demoRepairRuntime(
   };
 
   type Input = Record<string, unknown>;
-  const customerRow = (t: TicketDetailRow) => ({
-    id: t.customerId,
-    name: t.customerName,
-    phone: t.customerPhone,
-    createdAt: t.createdAt,
-    joined: [],
-  });
+  /** Everyone who brought a phone in, by record. */
+  const phoneCustomers = (): Map<string, DemoCustomer> => {
+    const byCustomer = new Map<string, DemoCustomer>();
+    for (const t of tickets) {
+      const seen = byCustomer.get(t.customerId);
+      byCustomer.set(t.customerId, {
+        id: t.customerId,
+        name: t.customerName,
+        phone: t.customerPhone,
+        createdAt: Math.min(seen?.createdAt ?? t.createdAt, t.createdAt),
+        repairs: (seen?.repairs ?? 0) + 1,
+        lastRepairAt: Math.max(seen?.lastRepairAt ?? 0, t.createdAt),
+      });
+    }
+    return byCustomer;
+  };
+  /** Every customer of the store, by record. */
+  const people = (): Map<string, DemoCustomer> =>
+    new Map([...tillCustomers.map((one) => [one.id, one] as const), ...phoneCustomers()]);
+  /** The customers these records belong to, each once, with the records joined into theirs. */
+  const keptCustomers = (all: ReadonlyMap<string, DemoCustomer>, ids: Iterable<string>) =>
+    [...new Set([...ids].map(keptOf))].flatMap((kept) => {
+      const row = all.get(kept);
+      if (row === undefined) return [];
+      const joined = recordsOf(kept).flatMap((id) => {
+        const other = id === kept ? undefined : all.get(id);
+        return other === undefined ? [] : [{ id, name: other.name, phone: other.phone }];
+      });
+      return [{ id: kept, name: row.name, phone: row.phone, createdAt: row.createdAt, joined }];
+    });
   const queries: Record<string, (input: Input) => Promise<unknown>> = {
     listTickets: (input) => {
       const sort = String(input['sort'] ?? 'createdAt.desc');
@@ -1802,25 +1824,28 @@ export function demoRepairRuntime(
     findDeviceModel: (input) =>
       page(demoFindDeviceModel(String(input['brand']), String(input['model']))),
     searchCustomers: (input) => {
-      const customers = new Map(tickets.map((t) => [t.customerId, t]));
+      const customers = people();
       const index = new FuzzyIndex(
-        [...customers.values()].map((t) => ({
-          id: t.customerId,
-          text: [t.customerName],
-          phones: [t.customerPhone],
-          rank: t.createdAt,
+        [...customers.values()].map(({ id, name, phone, createdAt }) => ({
+          id,
+          text: [name],
+          phones: [phone],
+          rank: createdAt,
         })),
       );
+      const found = index.search(String(input['text']), Number(input['limit'] ?? 10), NO_SYNONYMS);
       return page(
-        index
-          .search(String(input['text']), Number(input['limit'] ?? 10), NO_SYNONYMS)
-          .map((hit) => customerRow(customers.get(hit.id)!)),
+        keptCustomers(
+          customers,
+          found.map((hit) => hit.id),
+        ),
       );
     },
     getCustomer: (input) => {
-      const known = tickets.find((t) => t.customerId === input['customerId']);
+      const known = people().get(String(input['customerId']));
       if (known === undefined) return Promise.reject(new DomainError('ENTITY_NOT_FOUND'));
-      return page([customerRow(known)]);
+      const { id, name, phone, createdAt } = known;
+      return page([{ id, name, phone, createdAt, joined: [] }]);
     },
     getTicket: (input) => page([withClaims(find(String(input['ticketId'])))]),
     ticketGrades: (input) => {
@@ -1926,10 +1951,10 @@ export function demoRepairRuntime(
     // Pelanggan's fix: every servisan of theirs reads the new name and number.
     editCustomer: (input) => {
       const customerId = String(input['customerId']);
-      const known = tickets.find((t) => t.customerId === customerId);
+      const known = people().get(customerId);
       const phone = input['phone'] === null ? null : normalizePhone(String(input['phone']));
       // A number is changed, never taken away.
-      if (known !== undefined && known.customerPhone !== null && phone === null) {
+      if (known !== undefined && known.phone !== null && phone === null) {
         throw REPAIR_REFUSALS.refuse('phoneKept', { code: 'VALIDATION_FAILED' });
       }
       tickets = tickets.map((t) =>
@@ -1941,22 +1966,25 @@ export function demoRepairRuntime(
             }
           : t,
       );
+      const till = tillCustomers.findIndex((one) => one.id === customerId);
+      if (till !== -1) {
+        tillCustomers[till] = { ...tillCustomers[till]!, name: String(input['name']), phone };
+      }
       notify();
       return { customerId };
     },
     joinCustomers: (input) => {
       const join = { customerId: String(input['customerId']), into: String(input['into']) };
-      judgeJoin(
-        join,
-        (id) => tickets.some((t) => t.customerId === id) || salesDemo?.isCustomer(id) === true,
-        joinedInto,
-      );
+      judgeJoin(join, (id) => people().has(id), joinedInto);
       joinedInto.set(join.customerId, join.into);
       notify();
       return { customerId: input['into'] };
     },
     separateCustomer: (input) => {
       const customerId = String(input['customerId']);
+      if (!people().has(customerId)) {
+        throw REPAIR_REFUSALS.refuse('customerNotFound', { code: 'ENTITY_NOT_FOUND' });
+      }
       if (!joinedInto.has(customerId)) {
         throw REPAIR_REFUSALS.refuse('notJoined', { code: 'INVALID_TRANSITION' });
       }
@@ -1987,7 +2015,7 @@ export function demoRepairRuntime(
       const phone = customer.phone == null ? null : normalizePhone(customer.phone);
       const existing =
         customer.name === undefined
-          ? tickets.find((t) => t.customerId === customer.customerId)
+          ? people().get(String(customer.customerId))
           : typedBefore({ name: customer.name, phone });
       const device = input['device'] as {
         brand: string;
@@ -2017,7 +2045,7 @@ export function demoRepairRuntime(
         const problem = claimProblem(
           { ...find(claimOf), claimInStore },
           {
-            customerId: existing?.customerId ?? '',
+            customerId: existing?.id ?? '',
             imei: (input['device'] as { imei?: string | null }).imei ?? null,
             brand: device.brand,
             model: device.model,
@@ -2046,7 +2074,7 @@ export function demoRepairRuntime(
       const paidDown = Number(input['downPayment'] ?? 0);
       if (paidDown > 0) {
         const reference = (input['downPaymentReference'] ?? null) as string | null;
-        ledger.judgePayments([{ account, amount: paidDown, reference }]);
+        ledger.judgePayments([{ account, amount: paidDown, reference }], existing?.id ?? null);
       }
       const bookingId = (input['bookingId'] ?? null) as string | null;
       if (bookingId !== null) bookings.arrived(bookingId, { id, number });
@@ -2069,9 +2097,9 @@ export function demoRepairRuntime(
           },
         ],
         ticketNumber: number,
-        customerId: existing?.customerId ?? `c-${id}`,
-        customerName: existing?.customerName ?? customer.name ?? '',
-        customerPhone: existing?.customerPhone ?? phone,
+        customerId: existing?.id ?? `c-${id}`,
+        customerName: existing?.name ?? customer.name ?? '',
+        customerPhone: existing?.phone ?? phone,
         deviceBrand: device.brand,
         deviceModel: device.model,
         deviceColor: device.color,
@@ -2483,9 +2511,10 @@ export function demoRepairRuntime(
       const amount = Number(input['amount']);
       const account = String(input['account'] ?? CASH_ACCOUNT);
       demoStep('downPayment', t);
-      ledger.judgePayments([
-        { account, amount, reference: input['reference'] as string | null | undefined },
-      ]);
+      ledger.judgePayments(
+        [{ account, amount, reference: input['reference'] as string | null | undefined }],
+        t.customerId,
+      );
       takePayment(t, account, amount);
       return update(t.id, 'repair.down_payment_received', {
         downPayment: (t.downPayment ?? 0) + amount,
@@ -2503,7 +2532,16 @@ export function demoRepairRuntime(
       const account = String(input['account'] ?? live[0]?.account ?? CASH_ACCOUNT);
       const reference = (input['reference'] ?? live[0]?.reference ?? null) as string | null;
       const taken = amount > recorded ? amount - recorded : amount;
-      if (taken > 0) ledger.judgePayments([{ account, amount: taken, reference }]);
+      // Recorded again in place of what was taken, which goes back to the Titipan it came from.
+      const freed =
+        amount > recorded
+          ? 0
+          : live
+              .filter((e) => e.account === SYSTEM_ACCOUNT.customerDeposits)
+              .reduce((sum, e) => sum + e.amount, 0);
+      if (taken > 0) {
+        ledger.judgePayments([{ account, amount: taken, reference }], t.customerId, freed);
+      }
       if (t.quoteTotal > 0 && amount > t.quoteTotal) {
         throw MONEY_REFUSALS.refuse('aboveOwed', { code: 'VALIDATION_FAILED' });
       }
@@ -2569,7 +2607,7 @@ export function demoRepairRuntime(
       const t = find(String(input['ticketId']));
       demoStep('handover', t);
       const payments = (input['payments'] as DemoPayment[] | undefined) ?? [];
-      ledger.judgePayments(payments);
+      ledger.judgePayments(payments, t.customerId);
       const money = ledger.documentMoney(t.id);
       const permit = (kind: string) =>
         asked.rows.find((row) => row.kind === kind && row.openPermit)?.amount;
@@ -2749,9 +2787,10 @@ export function demoRepairRuntime(
   function typedBefore(typed: {
     readonly name: string;
     readonly phone: string | null;
-  }): TicketDetailRow | undefined {
+  }): Pick<DemoCustomer, 'id' | 'name' | 'phone'> | undefined {
     if (typed.phone === null) return undefined;
-    return tickets.find((t) => recordedAs(customerRow(t), typed));
+    const all = people();
+    return keptCustomers(all, all.keys()).find((row) => recordedAs(row, typed));
   }
 
   /**
@@ -2763,19 +2802,18 @@ export function demoRepairRuntime(
     given:
       { readonly name: string; readonly phone: string | null } | { readonly customerId: string },
   ): Pick<TicketDetailRow, 'customerId' | 'customerName' | 'customerPhone'> {
-    const of = ({ customerId, customerName, customerPhone }: TicketDetailRow) => ({
-      customerId,
-      customerName,
-      customerPhone,
+    const of = ({ id, name, phone }: Pick<DemoCustomer, 'id' | 'name' | 'phone'>) => ({
+      customerId: id,
+      customerName: name,
+      customerPhone: phone,
     });
-    if ('customerId' in given) {
-      return of(tickets.find((other) => other.customerId === given.customerId) ?? t);
-    }
+    const now = { id: t.customerId, name: t.customerName, phone: t.customerPhone };
+    if ('customerId' in given) return of(people().get(given.customerId) ?? now);
     const phone = given.phone === null ? null : normalizePhone(given.phone);
     const typed = { customerName: given.name, customerPhone: phone };
-    if (typed.customerName === t.customerName && phone === t.customerPhone) return of(t);
+    if (typed.customerName === t.customerName && phone === t.customerPhone) return of(now);
     const known = typedBefore({ name: given.name, phone });
-    if (known !== undefined && known.customerId !== t.customerId) return of(known);
+    if (known !== undefined && known.id !== t.customerId) return of(known);
     const theirs = tickets.filter((other) => other.customerId === t.customerId);
     if (known === undefined && theirs.length > 1) {
       customersMade += 1;
@@ -3579,7 +3617,7 @@ export function demoRepairRuntime(
         priced: inventory.demoPriced,
         isItemCategory: inventory.demoIsCategory,
         takeBack: inventory.takeBackDemoStock,
-        judgePayments: (payments) => ledger.judgePayments(payments),
+        judgePayments: ledger.judgePayments,
         countedSince: (saleId, at) => ledger.countedSince(saleId, at),
         approvedDiscounts: (saleId) =>
           approvals.approvedInputs(SALES_APPROVAL_KIND.discount, saleId).map((asked) => ({
@@ -3589,21 +3627,8 @@ export function demoRepairRuntime(
         productOf: inventory.demoProductOf,
         notify,
         joinedInto: (id) => joinedInto.get(id) ?? null,
-        customers: () => {
-          const byCustomer = new Map<string, DemoCustomer>();
-          for (const t of tickets) {
-            const seen = byCustomer.get(t.customerId);
-            byCustomer.set(t.customerId, {
-              id: t.customerId,
-              name: t.customerName,
-              phone: t.customerPhone,
-              createdAt: Math.min(seen?.createdAt ?? t.createdAt, t.createdAt),
-              repairs: (seen?.repairs ?? 0) + 1,
-              lastRepairAt: Math.max(seen?.lastRepairAt ?? 0, t.createdAt),
-            });
-          }
-          return [...byCustomer.values()];
-        },
+        added: tillCustomers,
+        customers: () => [...phoneCustomers().values()],
         itemName: inventory.demoItemName,
         itemNamed: inventory.demoItemNamed,
         paidCart: (cart) => {

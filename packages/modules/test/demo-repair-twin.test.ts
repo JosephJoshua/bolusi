@@ -276,12 +276,31 @@ const pricesNow = async (w: World) =>
 /** A part of the store's, on its list or since taken off. */
 const part = async (w: World, archived = false): Promise<string> => {
   const { itemId } = await w.inventory('owner').run('addItem', { name: 'LCD Uji 57', fits: [] });
-  if (archived) {
-    const off = { itemId, name: 'LCD Uji 57', fits: [], archived: true };
-    await w.inventory('owner').run('editItem', off);
-  }
+  if (archived) await takenOff(w, itemId);
   return itemId;
 };
+const takenOff = (w: World, itemId: string) =>
+  w.inventory('owner').run('editItem', { itemId, name: 'LCD Uji 57', fits: [], archived: true });
+/** A part the store has a piece of, at Rp 800.000. */
+const bought = async (w: World): Promise<string> => {
+  const itemId = await part(w);
+  await w.inventory('owner').run('countStock', { counts: [{ itemId, counted: 1 }] });
+  await w.inventory('owner').run('setOpeningCost', { itemId, unitCost: 800_000 });
+  return itemId;
+};
+/** A price of Rp 900.000 watching that part, with a margin of 30% to keep. */
+const costly = async (w: World): Promise<string> => {
+  const priceId = await priced(w);
+  await w.repair('owner').run('setPriceMargin', { percent: 30 });
+  await w.repair('owner').run('setPricePart', { priceId, itemId: await bought(w) });
+  return priceId;
+};
+const marginNow = async (w: World, priceId: string) =>
+  new Told(
+    (await w.repair('owner').query('priceMargins', { since: 0 })).rows
+      .filter((row) => row.id === priceId)
+      .map((row) => [row.cost, row.margin, row.suggested]),
+  );
 /** The part a row watches. */
 const partNow = async (w: World, priceId: string) =>
   new Told(
@@ -759,6 +778,35 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   ),
 
   // ── customers ──
+  'a customer added at the till, then a phone of theirs': async (w) => {
+    const typed = { name: 'Dari Kasir', phone: '081377778888' };
+    const added = await w.sales('counter').run('addSaleCustomer', typed);
+    const { customerId } = await open(w, { device: OTHER_PHONE, customer: typed });
+    return new Told(customerId === added.customerId);
+  },
+  'a phone of a customer picked who was added at the till': async (w) => {
+    const typed = { name: 'Dari Kasir', phone: '081377778888' };
+    const { customerId } = await w.sales('counter').run('addSaleCustomer', typed);
+    await open(w, { device: OTHER_PHONE, customer: { customerId } });
+    const { rows } = await w.repair('counter').query('searchCustomers', { text: 'Dari Kasir' });
+    return new Told(rows.map((row) => [row.name, row.phone, row.joined]));
+  },
+  'a customer added at the till renamed': async (w) => {
+    const typed = { name: 'Dari Kasir', phone: '081377778888' };
+    const { customerId } = await w.sales('counter').run('addSaleCustomer', typed);
+    await w
+      .repair('owner')
+      .run('editCustomer', { customerId, name: 'Kasir Baru', phone: '081377779999' });
+    const { rows } = await w.sales('counter').query('saleCustomers', { text: 'Kasir Baru' });
+    return new Told(rows.map((row) => [row.name, row.phone]));
+  },
+  'a joined customer looked for': (w) =>
+    joined(w, async () => {
+      const { rows } = await w.repair('counter').query('searchCustomers', { text: 'Orang Lain' });
+      return new Told(
+        rows.map((row) => [row.name, row.joined.map((one: { name: string }) => one.name)]),
+      );
+    }),
   'a customer renamed': (w) =>
     w.repair('owner').run('editCustomer', {
       customerId: w.customerId,
@@ -823,6 +871,16 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     await relist(w, 'repairTypes', [{ ...NAMED, warrantyDays: 7, needsVideo: false }]);
     await priced(w);
     return pricesNow(w);
+  },
+  'a price for a repair the owner added, then took off': async (w) => {
+    const list = async () =>
+      (await w.repair('owner').query('intakeOptionSettings', {})).rows[0].lists.repairTypes;
+    const before = await list();
+    await relist(w, 'repairTypes', [...before, { ...NAMED, warrantyDays: 7, needsVideo: false }]);
+    const { id: repairType } = (await list()).at(-1);
+    await relist(w, 'repairTypes', before);
+    await priced(w, { repairType, grade: null });
+    return new Told((await w.repair('owner').query('priceList', { repairType })).rows.length);
   },
   'a price that is not there changed': (w) => priced(w, { priceId: NOBODY }),
   'a price changed': async (w) => {
@@ -899,6 +957,48 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     await w.repair('owner').run('setPricePart', { priceId, itemId: await part(w) });
     await w.repair('owner').run('setPricePart', { priceId, itemId: null });
     return partNow(w, priceId);
+  },
+  'a part named for a price, then no longer kept': async (w) => {
+    const priceId = await priced(w);
+    const itemId = await part(w);
+    await w.repair('owner').run('setPricePart', { priceId, itemId });
+    await takenOff(w, itemId);
+    return partNow(w, priceId);
+  },
+  'a part named for a price since taken off': async (w) => {
+    const priceId = await priced(w);
+    await w.repair('owner').run('setPricePart', { priceId, itemId: await part(w) });
+    await w.repair('owner').run('removePrices', { priceIds: [priceId] });
+    return partNow(w, priceId);
+  },
+  'a part looked for by name': async (w) => {
+    const priceId = await priced(w);
+    await part(w);
+    const { rows } = await w
+      .repair('owner')
+      .query('pricePartChoices', { priceId, text: 'LCD Uji 57' });
+    return new Told(rows.map((row) => [row.name, row.cost]));
+  },
+  'a price below the margin over its part': async (w) => {
+    const priceId = await costly(w);
+    return marginNow(w, priceId);
+  },
+  'a price below the margin over a part never bought': async (w) => {
+    const priceId = await priced(w);
+    await w.repair('owner').run('setPriceMargin', { percent: 30 });
+    await w.repair('owner').run('setPricePart', { priceId, itemId: await part(w) });
+    return marginNow(w, priceId);
+  },
+  'a price below the margin, kept': async (w) => {
+    const priceId = await costly(w);
+    await w.repair('owner').run('keepPriceCost', { priceId, cost: 800_000 });
+    return marginNow(w, priceId);
+  },
+  'a price below the margin, kept, then its part named again': async (w) => {
+    const priceId = await costly(w);
+    await w.repair('owner').run('keepPriceCost', { priceId, cost: 800_000 });
+    await w.repair('owner').run('setPricePart', { priceId, itemId: await bought(w) });
+    return marginNow(w, priceId);
   },
   'a part that is not there named for a price': async (w) =>
     w.repair('owner').run('setPricePart', { priceId: await priced(w), itemId: NOBODY }),
