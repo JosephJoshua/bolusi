@@ -44,6 +44,7 @@ export {
   defineRefusals,
   needsApprovalPin,
   refusalKeyOf,
+  isUnheard,
   refuseUnlessUnheard,
   RuleRefusal,
   type OpRule,

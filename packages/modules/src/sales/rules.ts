@@ -56,6 +56,7 @@ import {
   DAY_MS,
   SALES_QUOTE_ENTITY,
 } from './constants.js';
+import { takenOffList } from '../inventory/rules.js';
 import { serviceItemIds } from '../inventory/service-items.js';
 import { customersSharingPhone } from './deposit-document.js';
 import { returnAmount, withinReturnDays } from './returns.js';
@@ -493,16 +494,38 @@ export const cashRoundingSetRule: Rule = (op) => {
 // ── sales ──────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * The category a customer bought at when the sale was made: the last change before it, else Umum.
- * A category taken off the list before then sold at Umum; one taken off after still stood.
+ * The categories a customer could buy at by what the selling phone knew, the one at the sale first:
+ * any that stood from when it last synced up to the sale, as for prices (Joseph 2026-12-10).
  */
-function categoryAt(db: Db, op: SignedOperation, customerId: string): Promise<string> {
-  return customerCategoryAt(
-    db,
-    { tenantId: op.tenantId, storeId: op.storeId ?? '' },
-    customerId,
-    op.timestamp,
-  );
+async function categoriesSince(
+  db: Db,
+  op: SignedOperation,
+  customerId: string,
+  since: number,
+): Promise<readonly string[]> {
+  const scope = { tenantId: op.tenantId, storeId: op.storeId ?? '' };
+  const changes = await db
+    .selectFrom('salesCustomerCategories')
+    .select('setAt')
+    .where('tenantId', '=', scope.tenantId)
+    .where('storeId', '=', scope.storeId)
+    .where('customerId', '=', customerId)
+    .where('setAt', '>', since)
+    .where('setAt', '<=', op.timestamp)
+    .execute();
+  const found = new Set<string>();
+  for (const at of [op.timestamp, ...changes.map((row) => Number(row.setAt)), since]) {
+    found.add(await customerCategoryAt(db, scope, customerId, at));
+  }
+  return [...found];
+}
+
+function requireCategoryIn(categories: readonly string[], categoryId: string): void {
+  if (categories.includes(categoryId)) return;
+  throw refuse('wrongCategory', {
+    code: 'VALIDATION_FAILED',
+    details: { field: 'categoryId', issue: `expected ${String(categories[0])}` },
+  });
 }
 
 /** A customer's price category at `at`: their own while it stood on the list, else Umum (the tenant id). */
@@ -658,26 +681,28 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
     });
   }
 
+  const since = Math.min(ctx.deviceSyncedAt ?? op.timestamp, op.timestamp);
   // The customer's category as it stood when the sale was made; anonymous buys at Umum.
-  let expected = op.tenantId;
+  let categories: readonly string[] = [op.tenantId];
   if (payload.customerId !== null) {
     await requireCustomer(db, { ...op, entityId: payload.customerId });
-    expected = await categoryAt(db, op, payload.customerId);
+    categories = await categoriesSince(db, op, payload.customerId, since);
   }
-  if (payload.categoryId !== expected) {
-    throw refuse('wrongCategory', {
-      code: 'VALIDATION_FAILED',
-      details: { field: 'categoryId', issue: `expected ${expected}` },
-    });
-  }
+  requireCategoryIn(categories, payload.categoryId);
 
   // A quote it was made from lends its prices while it holds ("Penawaran").
-  const since = Math.min(ctx.deviceSyncedAt ?? op.timestamp, op.timestamp);
   const quote =
     payload.quoteId == null
       ? null
       : await quoteHeld(db, op, payload.quoteId, payload.customerId, since);
-  await requireListedLines(db, op, payload.lines, payload.categoryId, since, quote?.prices ?? null);
+  await requireListedLines(
+    ctx,
+    op,
+    payload.lines,
+    payload.categoryId,
+    since,
+    quote?.prices ?? null,
+  );
   // An op from before pakets carries none.
   const pakets = payload.pakets ?? [];
   await requirePaketsHeld(db, op, payload.lines, pakets, since);
@@ -759,13 +784,14 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
  * 2026-12-10). `held` adds the prices a quote holds for its items.
  */
 async function requireListedLines(
-  db: Db,
+  ctx: Pick<Parameters<Rule>[1], 'db' | 'unheard'>,
   op: SignedOperation,
   lines: readonly { readonly itemId: string; readonly unitPrice: number }[],
   categoryId: string,
   since: number,
   held: ReadonlyMap<string, number> | null,
 ): Promise<void> {
+  const { db } = ctx;
   const itemIds = lines.map((line) => line.itemId);
   const items = new Map(
     (
@@ -785,8 +811,7 @@ async function requireListedLines(
         details: { field: 'lines', entityId: itemId },
       });
     }
-    // Sold before it was taken off the list (by the phone's time) still counts: it left the shelf.
-    if (Number(item.archived) === 1 && Number(item.updatedAt) <= op.timestamp) {
+    if (await takenOffList(ctx, op, item)) {
       throw refuse('itemArchived', { details: { field: 'lines', entityId: itemId } });
     }
   }
@@ -936,13 +961,14 @@ export const quoteOrderedRule: Rule = async (op, ctx) => {
 /** What a store's quote and a link order both hold to: their number, buyer, prices and last day. */
 async function requireQuoteHead(
   op: SignedOperation,
-  { db }: Parameters<Rule>[1],
+  ctx: Parameters<Rule>[1],
   payload: Pick<
     QuoteWrittenPayload,
     'quoteNumber' | 'customerId' | 'categoryId' | 'lines' | 'validUntil'
   >,
   since: number,
 ): Promise<void> {
+  const { db } = ctx;
   const written = await db
     .selectFrom('salesQuotes')
     .select('id')
@@ -972,14 +998,8 @@ async function requireQuoteHead(
       }),
   });
   await requireCustomer(db, op, payload.customerId);
-  const expected = await categoryAt(db, op, payload.customerId);
-  if (payload.categoryId !== expected) {
-    throw refuse('wrongCategory', {
-      code: 'VALIDATION_FAILED',
-      details: { field: 'categoryId', issue: `expected ${expected}` },
-    });
-  }
-  await requireListedLines(db, op, payload.lines, payload.categoryId, since, null);
+  requireCategoryIn(await categoriesSince(db, op, payload.customerId, since), payload.categoryId);
+  await requireListedLines(ctx, op, payload.lines, payload.categoryId, since, null);
   if (
     payload.validUntil <= op.timestamp ||
     payload.validUntil > op.timestamp + MAX_QUOTE_DAYS * DAY_MS

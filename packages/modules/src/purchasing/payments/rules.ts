@@ -13,7 +13,7 @@
 //   right, and the drawer's side (money.supplier_payment_voided) would be refused.
 import type { Kysely } from 'kysely';
 
-import type { OpRule } from '@bolusi/core';
+import { isUnheard, type OpRule } from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 
 import {
@@ -48,12 +48,12 @@ function payloadOf<T>(op: SignedOperation): T {
 }
 
 export async function requireBill(
-  db: Db,
+  ctx: Pick<Ctx, 'db' | 'unheard'>,
   op: SignedOperation,
   billId: string,
   supplierId: string,
 ): Promise<void> {
-  const bill = await db
+  const bill = await ctx.db
     .selectFrom('purchasingBills')
     .select(['status', 'billNumber', 'supplierId'])
     .where('id', '=', billId)
@@ -66,7 +66,9 @@ export async function requireBill(
       details: { entityType: PURCHASING_BILL_ENTITY, entityId: billId },
     });
   }
-  if (bill.status === 'void') {
+  // Money paid on a bill another device had voided unheard was handed over: it stands as the
+  // supplier's credit, as a payment does whose bill is voided after it (balances.ts).
+  if (bill.status === 'void' && !(await isUnheard(ctx, [billId]))) {
     throw refuse('billVoid', {
       details: { entityType: PURCHASING_BILL_ENTITY, entityId: billId },
       message: `bill ${bill.billNumber} is void`,
@@ -129,7 +131,7 @@ export const supplierPaidRule: Rule = async (op, ctx) => {
   if (taken !== undefined) throw alreadyRecorded('paymentId');
   const payload = payloadOf<PaymentDetails>(op);
   await requireSupplier(db, op, payload.supplierId);
-  if (payload.billId !== null) await requireBill(db, op, payload.billId, payload.supplierId);
+  if (payload.billId !== null) await requireBill(ctx, op, payload.billId, payload.supplierId);
   await requireSource(ctx, op, payload.source);
   await requireMoney(db, op, { amount: payload.amount, account: payoutAccountOf(payload.source) });
 };

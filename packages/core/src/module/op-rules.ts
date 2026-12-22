@@ -149,11 +149,23 @@ export async function refuseUnlessUnheard(
   refusal: RuleRefusal,
   because: readonly string[],
 ): Promise<void> {
-  if (because.length > 0 && ((await ctx.unheard?.(because))?.size ?? 0) > 0) {
+  if (await isUnheard(ctx, because)) {
     ctx.stands?.(refusal.refusal);
     return;
   }
   throw refusal;
+}
+
+/**
+ * Whether another device changed any of these records without the op's device having heard, by the
+ * server's word; never on a device. For what already happened and needs no owner after all: goods
+ * sold off the shelf after they left the list. Where one should look, `refuseUnlessUnheard`.
+ */
+export async function isUnheard(
+  ctx: Pick<OpRuleContext<never>, 'unheard'>,
+  entityIds: readonly string[],
+): Promise<boolean> {
+  return entityIds.length > 0 && ((await ctx.unheard?.(entityIds))?.size ?? 0) > 0;
 }
 
 interface RefuseOptions {
