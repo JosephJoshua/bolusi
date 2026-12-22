@@ -218,9 +218,10 @@ The app is organised by the job a person does, not by table (agreed with the own
 (`packages/modules/src/repair/place-map.ts`) says which places and sections exist and
 who sees them; both apps draw from it:
 
-- **Beranda**: Perlu dicek | Ringkasan | Laporan. Owners open here. Perlu dicek lists each
-  request waiting on the person, opening straight on its answer, and counts of what else
-  waits, each opening the list where it is worked off. Requests have no queue on the board.
+- **Beranda**: Perlu dicek | Ringkasan | Laporan. Owners open here. Perlu dicek is one
+  list ranked in three groups (`repair/attention-rank.tsx`): what waits on the person, oldest
+  first; money and stock that may be lost, most rupiah first; then the rest. A request opens
+  on its answer, a list worked off elsewhere opens there, and one kind can be read alone. Requests have no queue on the board.
 - **Jual** (with Cek harga), **Servisan** (intake to pickup), **Kas** (the drawer; Posisi kas
   also holds Peralatan dan pinjaman).
 - **Barang**: Stok | Belanja | Kiriman | Stok opname. Belanja's views are
