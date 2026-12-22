@@ -41,8 +41,8 @@ export function Banner({
   // The button goes under the words where beside them it would squeeze them into a narrow column.
   const words = (
     <div className="flex min-w-0 flex-1 flex-wrap items-start gap-x-3 gap-y-2">
-      <p className="min-w-0 flex-[1_1_16rem]">{holdLastWord(message)}</p>
-      {action}
+      <p className="min-w-0 flex-[1_1_12rem]">{holdLastWord(message)}</p>
+      {action === undefined || action === null ? null : <div className="ml-auto">{action}</div>}
     </div>
   );
   return (

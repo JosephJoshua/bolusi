@@ -43,7 +43,7 @@ test('renaming a field carries its place in the name format', async ({ page }) =
   await tap(page, 'inventory.categoryForm.primary');
   await expect(
     page
-      .getByText(/^Kategori disimpan\./)
+      .getByText(/^Kategori\sdisimpan\./)
       .filter({ visible: true })
       .first(),
   ).toBeVisible();

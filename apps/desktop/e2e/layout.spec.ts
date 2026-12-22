@@ -1008,7 +1008,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(orderLines).toHaveCount(4);
     // The lines to look at lead: nothing found first, then more than stock, said over the button.
     await expect(orderLines.first()).toContainText('kabel lightning');
-    await expect(orderLines.nth(1)).toContainText('kurang dari pesanan');
+    await expect(orderLines.nth(1)).toContainText('tidak cukup');
     await expect(page.getByTestId('sales.desk.sell.order.note')).toHaveText(
       '1 baris dilewati · 1 baris melebihi stok, tetap dimasukkan.',
     );

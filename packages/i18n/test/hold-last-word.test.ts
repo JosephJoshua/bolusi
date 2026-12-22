@@ -7,6 +7,10 @@ describe('holdLastWord', () => {
     expect(holdLastWord('Samsung Galaxy A12')).toBe('Samsung Galaxy\u00A0A12');
   });
 
+  it('leaves two words that would not fit a narrow column', () => {
+    expect(holdLastWord('Ganti layar (Original)')).toBe('Ganti layar (Original)');
+  });
+
   it('leaves short labels and long last words free to wrap', () => {
     expect(holdLastWord('Tutup kas')).toBe('Tutup kas');
     expect(holdLastWord('Belum dapat disinkronkan')).toBe('Belum dapat disinkronkan');

@@ -22,7 +22,9 @@ export function Section({
     <section data-testid={testId} className={clsx('flex flex-col gap-2', className)}>
       <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-3">
         <h3 className="text-heading font-semibold text-text">{title}</h3>
-        {action}
+        {action === undefined || action === null ? null : (
+          <div className="ml-auto flex items-center">{action}</div>
+        )}
       </div>
       {children}
     </section>

@@ -145,10 +145,14 @@ export function keepNumbersWhole(text: string): string {
 /**
  * Text long enough to wrap whose last word is short, held to the word before it by a no-break
  * space, so the word never stands alone on the last line ("Samsung Galaxy" / "A12"). Shared text
- * components apply it. Screen text only, as for `keepNumbersWhole`.
+ * components apply it. The two together are no longer than one long word, so they still fit a narrow
+ * column. Screen text only, as for `keepNumbersWhole`.
  */
 export function holdLastWord(text: string): string {
-  return text.length < 18 ? text : text.replace(/ (\S{1,10})$/u, '\u00A0$1');
+  if (text.length < 18) return text;
+  return text.replace(/(?<=(?:^|\s)(\S+)) (\S{1,10})$/u, (space, before: string, last: string) =>
+    before.length + last.length <= 13 ? `\u00A0${last}` : space,
+  );
 }
 
 /**
