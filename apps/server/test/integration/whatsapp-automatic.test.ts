@@ -1,6 +1,8 @@
 // WhatsApp that sends itself (whatsapp/automatic.ts) over PostgreSQL, with WhatsApp faked at its
 // port: who is messaged and when, once per moment, within the store's hours and monthly limit, and
 // what the servisan says afterwards.
+import { randomBytes } from 'node:crypto';
+
 import { createTestDatabase } from '@bolusi/db-server/testing';
 import type { DB, ForTenant, TenantDb } from '@bolusi/db-server';
 import {
@@ -16,6 +18,7 @@ import { afterEach, beforeEach, describe, expect, inject, test } from 'vitest';
 
 import type { AuthDirectory } from '../../src/auth/directory.js';
 import { resolveDeps, SERVER_MODULES } from '../../src/deps.js';
+import { createSecretSealer } from '../../src/qris/seal.js';
 import { serverCryptoPort } from '../../src/oplog/crypto.js';
 import { processPushBatch } from '../../src/oplog/pipeline.js';
 import {
@@ -25,6 +28,7 @@ import {
   type AutomaticDeps,
 } from '../../src/whatsapp/automatic.js';
 import { WhatsAppRefusal } from '../../src/whatsapp/port.js';
+import { takeIncoming, webhookSecretContext } from '../../src/whatsapp/incoming.js';
 import { recordDelivery, type DeliveryEvent } from '../../src/whatsapp/sends.js';
 import { FakeWhatsApp } from '../helpers/fake-whatsapp.js';
 import { grantRole, provenIdentity, seedDevice, seedUser, seedWorld } from './oplog/helpers.js';
@@ -473,7 +477,12 @@ describe('who is never messaged', () => {
   test('one who wrote BERHENTI, whatever else they write', async () => {
     const s = await shop();
     clock += MINUTE;
-    const from = { tenantId: s.world.tenantId, storeId: s.world.storeId, from: '6281234567890' };
+    const from = {
+      tenantId: s.world.tenantId,
+      storeId: s.world.storeId,
+      from: '6281234567890',
+      writtenAt: clock,
+    };
     expect(await stopIfAsked(s.deps, { ...from, text: 'setuju, jangan berhenti' })).toBe(0);
     expect(await stopIfAsked(s.deps, { ...from, from: '6289999999999', text: 'BERHENTI' })).toBe(0);
     expect(await stopIfAsked(s.deps, { ...from, text: ' Berhenti. ' })).toBe(1);
@@ -482,6 +491,86 @@ describe('who is never messaged', () => {
     clock += 3 * HOUR;
     await s.look();
     expect(whatsapp.sent).toEqual([]);
+  });
+
+  test('one whose BERHENTI arrives at the linked number, once, and not from an old chat', async () => {
+    const s = await shop();
+    const { tenantId } = s.world;
+    const sealer = createSecretSealer(randomBytes(32).toString('base64'));
+    await db
+      .updateTable('whatsappConnections')
+      .set({
+        webhookSecretSealed: sealer.seal('kunci', webhookSecretContext(tenantId, s.connectionId)),
+      })
+      .execute();
+    const arrives = (field: string, value: object) => {
+      const raw = JSON.stringify({
+        object: 'whatsapp_business_account',
+        entry: [
+          {
+            changes: [
+              { field, value: { metadata: { display_phone_number: '628111222333' }, ...value } },
+            ],
+          },
+        ],
+      });
+      return takeIncoming(
+        { ...s.deps, whatsappSealer: sealer },
+        { tenantId, connectionId: s.connectionId, secret: 'kunci' },
+        () => Promise.resolve(raw),
+      );
+    };
+    const stop = (id: string) => ({
+      from: '6281234567890',
+      id,
+      timestamp: String(Math.floor(clock / 1000)),
+      type: 'text',
+      text: { body: 'BERHENTI' },
+    });
+    const agreed = async () =>
+      (
+        await db
+          .selectFrom('repairTicketMessages')
+          .select('agreed')
+          .where('ticketId', '=', s.ticketId)
+          .executeTakeFirstOrThrow()
+      ).agreed;
+    const old = [{ threads: [{ id: '6281234567890', messages: [stop('old')] }] }];
+    clock += MINUTE;
+    expect(await arrives('history', { history: old })).toBe('taken');
+    expect(await agreed()).toBe(1);
+    const first = stop('new');
+    // A person's own number stops nothing.
+    await db
+      .updateTable('whatsappConnections')
+      .set({ storeId: null, userId: s.world.userId })
+      .execute();
+    expect(await arrives('messages', { messages: [stop('own')] })).toBe('taken');
+    expect(await agreed()).toBe(1);
+    await db
+      .updateTable('whatsappConnections')
+      .set({ storeId: s.world.storeId, userId: null })
+      .execute();
+    expect(await arrives('messages', { messages: [first] })).toBe('taken');
+    expect(await agreed()).toBe(0);
+    // They said Ya again at the counter: neither the same post again nor one written before it, but
+    // late, undoes that.
+    clock += MINUTE;
+    const before = stop('late');
+    clock += MINUTE;
+    await s.counter(s.onTicket(REPAIR_OP.messagesAgreedSet, { agreed: true }));
+    expect(await arrives('messages', { messages: [first] })).toBe('taken');
+    expect(await arrives('messages', { messages: [before] })).toBe('taken');
+    expect(await agreed()).toBe(1);
+    // Mistyped, then put right.
+    clock += MINUTE;
+    const edit = {
+      ...stop('e1'),
+      type: 'edit',
+      edit: { original_message_id: 'typo', message: { type: 'text', text: { body: 'berhenti' } } },
+    };
+    expect(await arrives('messages', { messages: [edit] })).toBe('taken');
+    expect(await agreed()).toBe(0);
   });
 
   test('anyone, once the store turned it off', async () => {

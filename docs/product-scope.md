@@ -1820,6 +1820,9 @@ Agreed with the owner on 2026-12-22:
   messages are already kept forever.
 - WhatsApp: people should be able to connect their own number, and each store its own, wherever
   Meta officially allows it; otherwise through a Meta partner. One store tries it first.
+  Chats on a person's own number are for that person only, not the owner. Chats on a store's number
+  are for the staff who handle that store's customers and for the owner. Linking a number stops
+  WhatsApp for Windows on it, so the page explains the switch to WhatsApp Web before it is linked.
 - DeepSeek answers first in Tanya AI only; the other AI features keep their order.
 
 ## Open product choices

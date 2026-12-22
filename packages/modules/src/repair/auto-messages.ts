@@ -182,11 +182,15 @@ export function asksToStop(text: string): boolean {
   return /^(berhenti|stop)$/i.test(text.replace(/[^\p{L}\s]/gu, '').trim());
 }
 
-/** The servisan in the store whose customer still gets automatic messages at `number`. */
+/**
+ * The servisan in the store whose customer still gets automatic messages at `number`, leaving out one
+ * whose customer said Ya after `writtenAt`.
+ */
 export async function ticketsMessagedAt(
   db: Db,
   store: { readonly tenantId: string; readonly storeId: string },
   number: string,
+  writtenAt: number,
 ): Promise<string[]> {
   const rows = await db
     .selectFrom('repairTicketMessages as m')
@@ -197,6 +201,18 @@ export async function ticketsMessagedAt(
     .where('m.tenantId', '=', store.tenantId)
     .where('m.storeId', '=', store.storeId)
     .where('t.location', '=', 'in_store')
+    .where((eb) =>
+      eb.not(
+        eb.exists(
+          eb
+            .selectFrom('repairTicketEvents as e')
+            .select('e.id')
+            .whereRef('e.ticketId', '=', 't.id')
+            .where('e.kind', '=', REPAIR_OP.messagesAgreedSet)
+            .where('e.at', '>', writtenAt),
+        ),
+      ),
+    )
     .orderBy('t.id')
     .execute();
   return rows.filter((row) => whatsAppNumber(row.phone) === number).map((row) => row.id);
