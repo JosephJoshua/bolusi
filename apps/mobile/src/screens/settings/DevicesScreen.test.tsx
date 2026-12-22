@@ -134,7 +134,7 @@ describe('DevicesScreen', () => {
         {
           id: 'r-rina',
           name: 'Chrome di Windows · Rina',
-          detail: 'Diminta Rina · 5 menit lalu',
+          detail: 'Diminta oleh Rina · 5 menit lalu',
           userName: 'Rina',
         },
       ],

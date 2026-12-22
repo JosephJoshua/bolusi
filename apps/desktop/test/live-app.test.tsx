@@ -287,7 +287,7 @@ describe('the PC over the offline core', () => {
     // Perlu dicek counts them first, for the owner signed in.
     const refusedLink = await screen.findByTestId('repair.desk.attention.all.row.refused');
     expect(refusedLink.textContent?.replaceAll('\u00a0', ' ')).toBe(
-      'Menunggu Anda 1Perubahan Anda ditolak2',
+      'Menunggu Anda 1Perubahan Anda ditolak2 perubahan',
     );
     await onBoard();
     fireEvent.click(await screen.findByText('Yohanis Wenda'));
@@ -347,7 +347,9 @@ describe('the PC over the offline core', () => {
   it('tells the owner in Perlu dicek that a browser waits, and opens Perangkat on it', async () => {
     core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
     core.answers['devices.list'] = () => ({
-      waiting: [{ id: 'r-1', name: 'Chrome di Windows', detail: 'Diminta Rina', userName: 'Rina' }],
+      waiting: [
+        { id: 'r-1', name: 'Chrome di Windows', detail: 'Diminta oleh Rina', userName: 'Rina' },
+      ],
       active: [],
       blocked: [],
     });

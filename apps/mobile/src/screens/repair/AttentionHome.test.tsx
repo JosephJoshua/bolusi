@@ -337,7 +337,7 @@ describe('Browsers waiting for approval', () => {
     waiting: names.map((name, n) => ({
       id: `r-${String(n)}`,
       name: `Chrome di Windows · ${name}`,
-      detail: `Diminta ${name} · 6 menit lalu`,
+      detail: `Diminta oleh ${name} · 6 menit lalu`,
     })),
   });
 
@@ -351,7 +351,7 @@ describe('Browsers waiting for approval', () => {
     expect(screen.query('attention.empty')).toBeNull();
     const label = String(screen.all('attention.browsers.r-0')[0]!.props['accessibilityLabel']);
     expect(label).toContain('Chrome di Windows · Rina');
-    expect(label).toContain('Diminta Rina');
+    expect(label).toContain('Diminta oleh Rina');
     await press(screen, 'attention.browsers.r-0');
     expect(onOpen).toHaveBeenCalledTimes(1);
   });

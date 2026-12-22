@@ -1348,6 +1348,16 @@
     "missing": "Phones not found",
     "opnameUnapplied": "Stock opname not fully applied",
     "lostCarts": "Paid by QRIS, sale not saved",
+    "counted": {
+      "phones": "{count, plural, one {# phone} other {# phones}}",
+      "items": "{count, plural, one {# item} other {# items}}",
+      "orders": "{count, plural, one {# order} other {# orders}}",
+      "transfers": "{count, plural, one {# transfer} other {# transfers}}",
+      "opnames": "{count, plural, one {# stock count} other {# stock counts}}",
+      "carts": "{count, plural, one {# cart} other {# carts}}",
+      "drawers": "{count, plural, one {# difference} other {# differences}}",
+      "changes": "{count, plural, one {# change} other {# changes}}"
+    },
     "kasDifference": "Cash differences to settle",
     "paidAfterCancel": {
       "title": "Paid after the cancel",

@@ -2542,6 +2542,14 @@ for (const [width, height] of [
     await expect(answer).toContainText(/Hari ini|Kemarin/);
     // Clear of the window's top bar, even at 1024 x 520.
     expect((await answer.boundingBox())?.y ?? 0).toBeGreaterThanOrEqual(40);
+    // Tolak and Setujui stand side by side.
+    const [reject, approve] = await Promise.all(
+      ['reject', 'approve'].map((id) =>
+        page.getByTestId(`approvals.desk.dialog.${id}`).boundingBox(),
+      ),
+    );
+    // The row may still be settling into place between the two readings.
+    expect(Math.abs((reject?.y ?? 0) - (approve?.y ?? Infinity))).toBeLessThan(2);
     await check(`perlu-dicek-cashout-${size}`);
     await answer.getByRole('button', { name: 'Setujui', exact: true }).click();
     await expect(answer).toHaveCount(0);
