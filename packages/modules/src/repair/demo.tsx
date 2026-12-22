@@ -44,6 +44,7 @@ import { markFresh } from '@bolusi/ui/fresh';
 
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
 import {
+  approvalKinds,
   approvalsModule,
   inventoryModule,
   moneyModule,
@@ -100,9 +101,11 @@ import {
   type MessageFailure,
   type RepairOutcome,
 } from './constants.js';
+import { replacedPayment } from './commands.js';
 import { normalizePhone, recordedAs } from './contact.js';
 import { partsInWork, reopenTarget, ticketMoneyTarget, uncollectedBefore } from './flows.js';
 import { catalogModelSearch } from './model-picker.js';
+import { demoApprovalKinds } from './demo-approval-kinds.js';
 import { demoBookings } from './booking-demo.js';
 import { demoPrices } from './price-demo.js';
 import { intakeHints, NO_HINTS, type HintTicket } from './intake-hints.js';
@@ -121,10 +124,8 @@ import {
   PURCHASING_RECEIPT_ENTITY,
 } from '../purchasing/constants.js';
 import {
-  PAY_APPROVAL_KIND,
   PAY_ATTENDANCE_ENTITY,
   PAY_CONFLICT_KEY,
-  PAY_EMPLOYEE_ENTITY,
   PAY_ADVANCE_ENTITY,
   PAY_PAYOUT_ENTITY,
   PAY_PERMISSION,
@@ -146,7 +147,6 @@ import {
   SALES_DOCUMENT_KIND,
   SALES_PERMISSION,
   SALES_RETURN_ENTITY,
-  SALES_SALE_ENTITY,
 } from '../sales/constants.js';
 import { DEMO_LATE_RETURN_ID, demoSalesPort, type DemoCustomer } from '../sales/demo.js';
 import { openingBonDocument } from '../sales/commands.js';
@@ -1577,6 +1577,8 @@ export function demoRepairRuntime(
       limitOf: (id) => demoLimitOf(actor, held, id),
     };
   };
+  const claimed = (ticketId: string): boolean =>
+    tickets.some((other) => other.claimOfTicketId === ticketId);
   const page = <T,>(rows: readonly T[]) => Promise.resolve({ rows, nextCursor: null });
   // Pages like the device's `listTickets`: `limit` rows, with the next offset as the cursor.
   const paged = <T,>(rows: readonly T[], input: Input) => {
@@ -2441,7 +2443,7 @@ export function demoRepairRuntime(
       });
     },
     // More keeps what was taken and takes the rest; less records the right amount in its place.
-    correctDownPayment: async (input) => {
+    correctDownPayment: (input) => {
       const t = find(String(input['ticketId']));
       demoStep('correctDownPayment', t);
       const amount = Number(input['amount']);
@@ -2457,11 +2459,19 @@ export function demoRepairRuntime(
         throw MONEY_REFUSALS.refuse('aboveOwed', { code: 'VALIDATION_FAILED' });
       }
       if (amount < recorded) {
-        for (const { id } of live) {
-          await ledger.run('voidPayment', { entryId: id, reason: String(input['reason']) });
-        }
+        const replaces = amount > 0 ? replacedPayment(live, account)?.id : undefined;
+        ledger.voidPayments({
+          documentId: t.id,
+          ids: live.map((entry) => entry.id),
+          reason: String(input['reason']),
+          ...(replaces === undefined ? {} : { paying: { replaces, amount } }),
+          pay: () => {
+            if (amount > 0) takePayment(t, account, amount, replaces);
+          },
+        });
+      } else {
+        takePayment(t, account, taken);
       }
-      if (taken > 0) takePayment(t, account, taken);
       return update(t.id, 'repair.down_payment_corrected', {
         downPayment: amount > 0 ? amount : null,
       });
@@ -2552,7 +2562,7 @@ export function demoRepairRuntime(
       const t = find(String(input['ticketId']));
       judgeHandoverUndo(judged(), t, ledger.documentMoney(t.id), {
         at: HARNESS_NOW,
-        claimed: tickets.some((other) => other.claimOfTicketId === t.id),
+        claimed: claimed(t.id),
       });
       return update(
         t.id,
@@ -2737,7 +2747,12 @@ export function demoRepairRuntime(
     throw REPAIR_REFUSALS.refuse('notTechnician', { code: 'VALIDATION_FAILED' });
   }
 
-  function takePayment(t: TicketDetailRow, account: string, amount: number): void {
+  function takePayment(
+    t: TicketDetailRow,
+    account: string,
+    amount: number,
+    replaces?: string,
+  ): void {
     paymentsTaken += 1;
     ledger.recordPayment({
       id: `m-${t.id}-dp-${String(paymentsTaken)}`,
@@ -2745,6 +2760,7 @@ export function demoRepairRuntime(
       account,
       amount,
       at: HARNESS_NOW,
+      replaces,
     });
   }
 
@@ -2962,7 +2978,6 @@ export function demoRepairRuntime(
             )
             .map((asked) => Number(asked['amount'])),
         ),
-      mayRefund: () => permitted.has(MONEY_PERMISSION.refund),
       seesPay: () => permitted.has(PAY_PERMISSION.read),
       customerOf: (documentId) =>
         tickets.find((t) => t.id === documentId)?.customerId ??
@@ -3054,7 +3069,7 @@ export function demoRepairRuntime(
   /** A servisan's money as the ledger has it now: Kas and refunds change it after pickup. */
   function syncTicketMoney(documentId: string): void {
     const recorded = ledger.documentMoney(documentId);
-    if (recorded === null || recorded.charged === 0) return;
+    if (recorded === null) return;
     tickets = tickets.map((t) =>
       t.id === documentId
         ? {
@@ -3064,6 +3079,15 @@ export function demoRepairRuntime(
           }
         : t,
     );
+  }
+  /** A Kas command, with the servisan it is about brought up to what the ledger now says. */
+  async function runMoney(name: string, input: Input): Promise<unknown> {
+    const result = await ledger.run(name, input);
+    const document = input['document'] as { readonly id: string } | undefined;
+    if (document !== undefined) syncTicketMoney(document.id);
+    else if (name === 'voidPayment') tickets.forEach((t) => syncTicketMoney(t.id));
+    notify();
+    return result;
   }
   // Everyone asks for and answers approvals; the decision's own permission says what.
   const offered = (permissions: readonly string[]): Set<string> =>
@@ -3260,218 +3284,32 @@ export function demoRepairRuntime(
     hasPermission: (id) => permitted.has(id),
     notify,
   });
-  // What a servisan's request depends on, as `ticketApprovalBasis` reads it: its status, where the
-  // phone is and its price. A cancel, HP hilang or a new price closes a request still waiting.
-  const ticketBasis = (input: Readonly<Record<string, unknown>>): string | null => {
-    const t = tickets.find((candidate) => candidate.id === String(input['ticketId']));
-    return t === undefined
-      ? null
-      : [t.outcome, t.location, t.quoteTotal, t.quoteLines.length, t.customerId].join('|');
-  };
   const approvals = demoApprovals({
-    kinds: {
-      // A sale's discount beyond the seller's own: a permit the cart's sale uses once approved.
-      [SALES_APPROVAL_KIND.discount]: {
-        permission: SALES_PERMISSION.discount,
-        commandPermission: SALES_PERMISSION.sell,
-        amount: (input) => Number(input['discount'] ?? 0),
-        targetId: (input) => String(input['saleId']),
-        targetType: SALES_SALE_ENTITY,
-        apply: () => undefined,
-        permit: true,
+    kinds: approvalKinds,
+    decisions: demoApprovalKinds({
+      now: () => HARNESS_NOW,
+      ticket: (ticketId) => tickets.find((t) => t.id === ticketId),
+      claimed,
+      cancelFees: () => cancelFees,
+      listPrice: (t) =>
+        prices.listPrice({ brand: t.deviceBrand, model: t.deviceModel }, t.repairTypes),
+      ledger: () => ledger,
+      methodName: (account) => ledger.methodName(account),
+      sales: () => salesDemo!,
+      kasbon: (userId) => pay!.owed(userId),
+      run: {
+        repair: (name, input) => commands[name]!(input),
+        money: runMoney,
+        sales: (name, input) => salesDemo!.run(name, input),
+        pay: (name, input) => pay!.run(name as 'giveAdvance', input as never),
       },
-      // "Batalkan penjualan" asked by the counter: approving cancels the sale.
-      [SALES_APPROVAL_KIND.cancel]: {
-        permission: MONEY_PERMISSION.refund,
-        commandPermission: MONEY_PERMISSION.refund,
-        amount: () => 0,
-        targetId: (input) => String(input['saleId']),
-        targetType: SALES_SALE_ENTITY,
-        subject: (input) => salesDemo?.subject(input) ?? null,
-        apply: (input) => salesDemo?.run('cancelSale', input as never),
-      },
-      // "Retur barang" asked by the counter: approving takes the pieces back.
-      [SALES_APPROVAL_KIND.return]: {
-        permission: MONEY_PERMISSION.refund,
-        commandPermission: MONEY_PERMISSION.refund,
-        amount: () => 0,
-        targetId: (input) => String(input['saleId']),
-        targetType: SALES_SALE_ENTITY,
-        subject: (input) => salesDemo?.subject(input) ?? null,
-        apply: (input) => salesDemo?.run('returnSale', input as never),
-      },
-      // A kasbon above the Manajer's limit, asked of an owner.
-      [PAY_APPROVAL_KIND.advance]: {
-        permission: PAY_PERMISSION.advances,
-        commandPermission: PAY_PERMISSION.advances,
-        amount: (input) => Number(input['amount'] ?? 0),
-        targetId: (input) => String(input['userId']),
-        targetType: PAY_EMPLOYEE_ENTITY,
-        targetName: (input) => DEMO_NAMES.get(String(input['userId'])) ?? null,
-        apply: (input) => pay?.run('giveAdvance', input as never),
-      },
-      'repair.discount': {
-        permission: P.discount,
-        commandPermission: P.quoteChange,
-        amount: (input) => -Number(input['amount']),
-        targetId: (input) => String(input['ticketId']),
-        basis: ticketBasis,
-        apply: (input) => commands['changeQuote']!(input),
-      },
-      'repair.cancel': {
-        permission: P.cancel,
-        commandPermission: P.cancel,
-        amount: (input) => {
-          const standard = standardCancelFee(find(String(input['ticketId'])), cancelFees);
-          return Math.max(0, standard - Number(input['fee'] ?? standard));
-        },
-        targetId: (input) => String(input['ticketId']),
-        basis: ticketBasis,
-        apply: (input) => commands['cancelTicket']!(input),
-      },
-      // A cancelled servisan's fee lowered before pickup, beyond a manager's limit.
-      'repair.cancelFee': {
-        permission: P.cancel,
-        commandPermission: P.cancel,
-        amount: (input) => {
-          const standard = standardCancelFee(find(String(input['ticketId'])), cancelFees);
-          return Math.max(0, standard - Number(input['fee']));
-        },
-        targetId: (input) => String(input['ticketId']),
-        basis: ticketBasis,
-        apply: (input) => commands['changeCancelFee']!(input),
-      },
-      // A handover taken back beyond a manager's cancel limit: counted as the bill.
-      'repair.undoHandover': {
-        permission: P.cancel,
-        commandPermission: P.cancel,
-        amount: (input) => {
-          const money = ledger.documentMoney(String(input['ticketId']));
-          return money === null ? 0 : money.charged - money.reduced;
-        },
-        targetId: (input) => String(input['ticketId']),
-        basis: ticketBasis,
-        apply: (input) => commands['undoHandover']!(input),
-      },
-      // The same once charged: the bill comes down to the fee, as the ledger takes it off.
-      'repair.cancelFeeCharged': {
-        permission: P.cancel,
-        commandPermission: P.cancel,
-        limitPermission: MONEY_PERMISSION.refund,
-        amount: (input) => {
-          const money = ledger.documentMoney(String(input['ticketId']));
-          return money === null
-            ? 0
-            : Math.max(0, money.charged - money.reduced - Number(input['fee']));
-        },
-        targetId: (input) => String(input['ticketId']),
-        basis: ticketBasis,
-        apply: async (input) => {
-          const t = find(String(input['ticketId']));
-          const money = ledger.documentMoney(t.id);
-          const result = await ledger.run('reduceCharge', {
-            document: ticketMoneyTarget(t).document,
-            amount: Math.max(
-              0,
-              (money?.charged ?? 0) - (money?.reduced ?? 0) - Number(input['fee']),
-            ),
-            reason: input['reason'],
-          });
-          syncTicketMoney(t.id);
-          return result;
-        },
-      },
-      // A permit: approving changes nothing until the counter hands the phone over.
-      // A repaired phone at Rp 0 let go free: worth what the list asks for its repairs.
-      'repair.freeHandover': {
-        permission: P.warrantyException,
-        commandPermission: P.warrantyException,
-        amount: (input) => {
-          const t = find(String(input['ticketId']));
-          return prices.listPrice({ brand: t.deviceBrand, model: t.deviceModel }, t.repairTypes);
-        },
-        targetId: (input) => String(input['ticketId']),
-        basis: ticketBasis,
-        apply: () => null,
-        permit: true,
-      },
-      'repair.payLater': {
-        permission: MONEY_PERMISSION.extendCredit,
-        commandPermission: MONEY_PERMISSION.extendCredit,
-        amount: (input) => {
-          const t = find(String(input['ticketId']));
-          return Math.max(0, amountOwed(t) - (t.downPayment ?? 0));
-        },
-        targetId: (input) => String(input['ticketId']),
-        basis: ticketBasis,
-        apply: () => null,
-        permit: true,
-      },
-      // The demo counts a fix through the same method: what the DP goes down by.
-      'repair.downPayment': {
-        permission: P.correctDownPayment,
-        commandPermission: P.correctDownPayment,
-        limitPermission: MONEY_PERMISSION.voidPayment,
-        amount: (input) =>
-          Math.max(0, (find(String(input['ticketId'])).downPayment ?? 0) - Number(input['amount'])),
-        targetId: (input) => String(input['ticketId']),
-        basis: ticketBasis,
-        apply: (input) => commands['correctDownPayment']!(input),
-      },
-      // A payment cancelled from Kas, asked about its servisan.
-      'money.voidPayment': {
-        permission: MONEY_PERMISSION.voidPayment,
-        commandPermission: MONEY_PERMISSION.voidPayment,
-        amount: (input) =>
-          ledger
-            .documentMoney(String((input['document'] as { id: string }).id))
-            ?.entries.find((e) => e.id === input['entryId'])?.amount ?? 0,
-        targetId: (input) => String((input['document'] as { id: string }).id),
-        apply: async (input) => {
-          const result = await ledger.run('voidPayment', {
-            entryId: input['entryId'],
-            reason: input['reason'],
-          });
-          syncTicketMoney(String((input['document'] as { id: string }).id));
-          return result;
-        },
-      },
-      // Money given back or taken off the bill beyond a manager's limit, asked on the servisan.
-      'money.refund': {
-        permission: MONEY_PERMISSION.refund,
-        commandPermission: MONEY_PERMISSION.receive,
-        amount: (input) => Number(input['amount'] ?? 0),
-        targetId: (input) => String((input['document'] as { id: string }).id),
-        apply: async (input) => {
-          const refund = { ...input };
-          delete refund['methodLabel'];
-          const result = await ledger.run('refund', refund);
-          syncTicketMoney(String((input['document'] as { id: string }).id));
-          return result;
-        },
-      },
-      // A permit: approving changes nothing until the asker records that very cash-out.
-      [MONEY_APPROVAL_KIND.cashOut]: {
-        permission: MONEY_PERMISSION.manageAccounts,
-        commandPermission: MONEY_PERMISSION.moveCash,
-        amount: (input) => Number(input['amount'] ?? 0),
-        targetId: (input) => String(input['entryId']),
-        apply: () => null,
-        permit: true,
-      },
-      'money.reduceCharge': {
-        permission: MONEY_PERMISSION.refund,
-        commandPermission: MONEY_PERMISSION.refund,
-        amount: (input) => Number(input['amount'] ?? 0),
-        targetId: (input) => String((input['document'] as { id: string }).id),
-        apply: async (input) => {
-          const result = await ledger.run('reduceCharge', input);
-          syncTicketMoney(String((input['document'] as { id: string }).id));
-          return result;
-        },
-      },
+    }),
+    nameOf: (userId) => DEMO_NAMES.get(userId) ?? null,
+    commands: () => asCommands,
+    actor: () => {
+      const { holds: can, limitOf } = judged();
+      return { userId: actor.userId, name: actor.name, can, limitOf };
     },
-    actor: () => ({ userId: actor.userId, name: actor.name, can: (id) => permitted.has(id) }),
     now: () => HARNESS_NOW,
     notify,
     // The counter asked for a discount on the first servisan, waiting for an owner.
@@ -3620,14 +3458,7 @@ export function demoRepairRuntime(
         return ledger.query(name, input);
       },
       qris,
-      run: async (name: string, input: Input) => {
-        const result = await ledger.run(name, input);
-        const document = input['document'] as { readonly id: string } | undefined;
-        if (document !== undefined) syncTicketMoney(document.id);
-        else if (name === 'voidPayment') tickets.forEach((t) => syncTicketMoney(t.id));
-        notify();
-        return result;
-      },
+      run: runMoney,
       hasPermission: (id: string) => permitted.has(id),
       colleagueHasPermission: () => false,
       limitOf: (id: string) => demoLimitOf(actor, permitted, id),
@@ -3725,6 +3556,8 @@ export function demoRepairRuntime(
         swap: inventory.swapDemoStock,
         sellerName: () => actor.name,
         now: () => HARNESS_NOW,
+        judgeReduction: ({ id, saleNumber, total }) =>
+          ledger.judgeReduction({ kind: SALES_DOCUMENT_KIND, id, label: saleNumber }, total),
         cancel: (sale) => {
           void ledger.run('reduceCharge', {
             document: { kind: SALES_DOCUMENT_KIND, id: sale.id, label: sale.saleNumber },
@@ -3906,13 +3739,13 @@ export function demoRepairRuntime(
     [approvalsModule, runtime.approvals],
   ] as const;
   type Ask = (name: string, input: unknown) => Promise<unknown>;
-  // Kept before the ports are judged: a command reads what its person may not list themselves.
+  // Kept before the ports are judged: a command's reads are judged by the permission they need.
   const asks = modules.map(([module, port]) => ({
     id: module.id as string,
     queries: module.queries as Readonly<Record<string, { readonly permission: string }>>,
     ask: (port as unknown as { readonly query: Ask }).query,
   }));
-  const run: DemoCommands = {
+  const asCommands: DemoCommands = {
     context: () => ({
       tenantId: DEMO_TENANT_ID,
       storeId: DEMO_STORE_ID,
@@ -3921,6 +3754,9 @@ export function demoRepairRuntime(
     }),
     holds: demoMay,
     read: (query, input) => {
+      if (!demoMay(actor.userId, query.permission)) {
+        return Promise.reject(new DomainError('PERMISSION_DENIED', { target: query.name }));
+      }
       // The module that declares it; one only commands ask goes by whose permission it needs.
       const owner =
         asks.find(({ queries }) => queries[query.name]?.permission === query.permission) ??
@@ -3932,17 +3768,17 @@ export function demoRepairRuntime(
   return judgedPort(
     repairModule,
     Object.assign(runtime, {
-      inventory: judgedPort(inventoryModule, runtime.inventory, holds, run),
-      purchasing: judgedPort(purchasingModule, runtime.purchasing, holds, run),
-      pay: judgedPort(payModule, runtime.pay, holds, run),
-      sales: judgedPort(salesModule, runtime.sales, holds, run),
-      money: judgedPort(moneyModule, runtime.money, holds, run),
+      inventory: judgedPort(inventoryModule, runtime.inventory, holds, asCommands),
+      purchasing: judgedPort(purchasingModule, runtime.purchasing, holds, asCommands),
+      pay: judgedPort(payModule, runtime.pay, holds, asCommands),
+      sales: judgedPort(salesModule, runtime.sales, holds, asCommands),
+      money: judgedPort(moneyModule, runtime.money, holds, asCommands),
       approvals: judgedPort(approvalsModule, runtime.approvals, holds),
       conflicts: judgedPort(platformModule, runtime.conflicts, holds),
       searchWords: judgedPort(platformModule, runtime.searchWords, holds),
     }),
     holds,
-    run,
+    asCommands,
   ) as unknown as DemoRepairRuntime;
 }
 

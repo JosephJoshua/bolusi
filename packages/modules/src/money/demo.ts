@@ -28,10 +28,15 @@ import type { ConflictsPort } from './count-changes.js';
 import {
   demoCashedOutToday,
   demoSettledAfter,
+  demoTakenOff,
+  demoTakenOffByVoids,
+  demoVoidCounted,
   demoVoidLock,
   judgeMoney,
   judgePayment,
+  judgePaymentFix,
   judgePayoutAccount,
+  judgeReduction,
   type DemoBook,
   type DemoEntry,
   type DemoPayment,
@@ -90,8 +95,6 @@ export interface DemoMoneyOptions {
   readonly priceOf: (document: MoneyDocument) => number | null;
   /** The most an owner approved for a cash-out, under the id it was asked with; 0 for none. */
   readonly approvedCashOut: DemoBook['approvedCashOut'];
-  /** Whether they give back beyond an overpayment (an owner); the counter by default. */
-  readonly mayRefund?: (() => boolean) | undefined;
   /** Whether they see what one person was paid (`pay.read`); no by default, as the counter. */
   readonly seesPay?: (() => boolean) | undefined;
   /**
@@ -125,6 +128,19 @@ export interface DemoMoneyLedger {
     readonly tendered?: number | null | undefined;
     /** Paid from this customer's deposit ("Titipan"). */
     readonly depositOf?: string | undefined;
+    /** The payment this one is recorded in place of, which is cancelled after it. */
+    readonly replaces?: string | undefined;
+  }): void;
+  /**
+   * Payments cancelled in one change with the one recorded in place of one of them (`pay`): all of
+   * it, or none when the rules refuse any part.
+   */
+  voidPayments(change: {
+    readonly documentId: string;
+    readonly ids: readonly string[];
+    readonly reason: string;
+    readonly paying?: { readonly replaces: string; readonly amount: number } | undefined;
+    readonly pay: () => void;
   }): void;
   /** What a customer has left with the store as a deposit, as `customerTerms` reads it. */
   depositLeft(customerId: string): number;
@@ -178,6 +194,22 @@ export interface DemoMoneyLedger {
   stands(id: string): boolean;
   /** Whether an owner settled a count made after this record moved its drawer: its cash is final. */
   settledAfter(id: string): boolean;
+  /** Refuses a cut off a document's bill, before the record that makes it moves anything. */
+  judgeReduction(document: MoneyDocument, amount: number): void;
+  /** The name the store gave a payment method, closed or not; undefined for none of its own. */
+  methodName(account: string): string | undefined;
+  /** An entry under this id, cancelled or not; null for none. */
+  entry(id: string): DemoEntry | null;
+  /** What a change takes off a document with all before it, as the refund limit counts it. */
+  readonly takenOff: {
+    readonly by: (
+      document: Pick<MoneyDocument, 'kind' | 'id'>,
+      change: Parameters<typeof demoTakenOff>[2],
+    ) => number;
+    readonly byVoid: (entry: DemoEntry) => number;
+    /** A down payment fixed: `voiding` cancelled, `paying` recorded in place of one. */
+    readonly byFix: (documentId: string, fix: Parameters<typeof demoTakenOffByVoids>[2]) => number;
+  };
   /** One document's money, as `documentMoney` reads it; null for a document it never saw. */
   documentMoney(documentId: string): DocumentMoney | null;
   /** The QRIS account's ref, where a QR payment lands. */
@@ -630,6 +662,19 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     return created.id;
   };
 
+  const markVoided = (id: string, reason: string): void => {
+    const at = entries.findIndex((e) => e.id === id);
+    if (at === -1) return;
+    entries[at] = {
+      ...entries[at]!,
+      voidedBy: options.actor(),
+      voidedAt: now + ids,
+      voidReason: reason,
+    };
+    ids += 1;
+    notify();
+  };
+
   // Monthly costs: rent waits this month, the internet bill from last month is late, water stopped.
   const recurring: RecurringCost[] = [
     {
@@ -804,13 +849,30 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
       };
       notify();
     },
+    judgeReduction: (document, amount) => judgeReduction(ledgerBook, document, amount),
+    methodName: (account) => accounts.find((row) => `account:${row.id}` === account)?.name,
+    entry: (id) => entries.find((e) => e.id === id) ?? null,
+    takenOff: {
+      by: (document, change) => demoTakenOff(ledgerBook, document, change),
+      byVoid: (entry) => demoVoidCounted(ledgerBook, entry),
+      byFix: (documentId, fix) => demoTakenOffByVoids(ledgerBook, documentId, fix),
+    },
     stands: (id) => entries.some((e) => e.id === id && e.voidedAt === null),
     settledAfter: (id) => demoSettledAfter(ledgerBook, id),
     recordDepositKasbon: ({ id, depositId, amount, account }) => {
       missingDeposit(depositId);
       add({ id, kind: 'kasbon_granted', amount, account, relatedEntryId: depositId });
     },
-    recordPayment: ({ id, document: doc, account, amount, at, provider, tendered, depositOf }) => {
+    voidPayments: ({ documentId, ids: voiding, reason, paying, pay }) => {
+      judgePaymentFix(ledgerBook, documentId, {
+        voiding: entries.filter((e) => voiding.includes(e.id)),
+        ...(paying === undefined ? {} : { paying }),
+      });
+      pay();
+      for (const id of voiding) markVoided(id, reason);
+    },
+    recordPayment: (payment) => {
+      const { id, document: doc, account, amount, at, provider, tendered, depositOf } = payment;
       const spender =
         depositOf ??
         (account === SYSTEM_ACCOUNT.customerDeposits ? options.customerOf?.(doc.id) : null);
@@ -821,6 +883,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         account,
         amount,
         tendered: tendered ?? null,
+        relatedEntryId: payment.replaces ?? null,
         provider: provider ?? null,
         documentKind: doc.kind,
         documentId: doc.id,
@@ -1231,14 +1294,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           // As refundHandler: an owner giving back beyond the overpayment lowers the bill first.
           const doc = input['document'] as MoneyDocument;
           const amount = Number(input['amount']);
-          const money = documentMoney(doc.id);
-          const credit = Math.max(0, -(money?.balance ?? 0));
-          // Refused as the rules refuse it, so the preview never shows what a store cannot do.
-          if (money === null || amount > credit + money.charged - money.reduced) {
-            return Promise.reject(
-              MONEY_REFUSALS.refuse('refundAbovePaid', { code: 'VALIDATION_FAILED' }),
-            );
-          }
+          const credit = Math.max(0, -(documentMoney(doc.id)?.balance ?? 0));
           const fields = {
             reason: String(input['reason']),
             documentKind: doc.kind,
@@ -1246,11 +1302,6 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             documentLabel: doc.label,
           };
           if (amount > credit) {
-            if (options.mayRefund?.() !== true) {
-              return Promise.reject(
-                MONEY_REFUSALS.refuse('refundAboveCredit', { code: 'PERMISSION_DENIED' }),
-              );
-            }
             add({ kind: 'charge_reduced', amount: amount - credit, ...fields });
           }
           add({
@@ -1264,18 +1315,6 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         }
         case 'reduceCharge': {
           const doc = input['document'] as MoneyDocument;
-          const money = documentMoney(doc.id);
-          if (options.mayRefund?.() !== true) {
-            // The command itself needs `money.refund`, as the runtime checks before any rule.
-            return Promise.reject(
-              Object.assign(new Error('permission'), { code: 'PERMISSION_DENIED' }),
-            );
-          }
-          if (money === null || Number(input['amount']) > money.charged - money.reduced) {
-            return Promise.reject(
-              MONEY_REFUSALS.refuse('aboveCharged', { code: 'VALIDATION_FAILED' }),
-            );
-          }
           add({
             kind: 'charge_reduced',
             amount: Number(input['amount']),
@@ -1386,17 +1425,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         }
         case 'voidPayment':
         case 'voidCashMove': {
-          const at = entries.findIndex((e) => e.id === input['entryId']);
-          if (at !== -1) {
-            entries[at] = {
-              ...entries[at]!,
-              voidedBy: options.actor(),
-              voidedAt: now + ids,
-              voidReason: String(input['reason']),
-            };
-            ids += 1;
-            notify();
-          }
+          markVoided(String(input['entryId']), String(input['reason']));
           return Promise.resolve(null);
         }
         default:

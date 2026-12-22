@@ -5,6 +5,7 @@
 import { bindModulePort, refusalKeyOf, type ModuleOperations } from '@bolusi/core';
 
 import {
+  approvalsModule,
   inventoryModule,
   moneyModule,
   payModule,
@@ -29,7 +30,7 @@ export interface TwinPort {
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
-type ModuleName = 'repair' | 'money' | 'inventory' | 'sales' | 'purchasing' | 'pay';
+type ModuleName = 'repair' | 'money' | 'inventory' | 'sales' | 'purchasing' | 'pay' | 'approvals';
 type As = (role: DemoRepairRole) => TwinPort;
 
 export interface TwinStore {
@@ -39,6 +40,7 @@ export interface TwinStore {
   readonly sales: As;
   readonly purchasing: As;
   readonly pay: As;
+  readonly approvals: As;
   readonly userOf: (role: DemoRepairRole) => string;
   readonly receipt: () => unknown;
   readonly now: () => number;
@@ -88,6 +90,7 @@ export async function realStore(
       sales: as(salesModule),
       purchasing: as(purchasingModule),
       pay: as(payModule),
+      approvals: as(approvalsModule),
       userOf: (role) => people[role],
       receipt: () => harness.photo(1),
       now: harness.now,
@@ -121,6 +124,7 @@ export async function madeUpStore(settled = false): Promise<TwinStore> {
     sales: as('sales'),
     purchasing: as('purchasing'),
     pay: as('pay'),
+    approvals: as('approvals'),
     userOf: (role) => DEMO_REPAIR_ROLES[role].userId,
     receipt: () => demoMedia(),
     now: () => now,
