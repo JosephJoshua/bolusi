@@ -342,6 +342,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     newId: (prefix) => newId(prefix),
     userName: () => actor().name,
     supplier: (supplierId) => suppliers.find((s) => s.id === supplierId) ?? null,
+    isItem: (itemId) => inventory.demoItem(itemId) !== null,
     stockOf: async (itemId) => {
       const item = (await inventory.query('getItem', { itemId })).rows[0];
       return { onHand: item?.onHand ?? 0, rusak: item?.rusak ?? 0 };

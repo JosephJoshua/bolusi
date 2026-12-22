@@ -778,12 +778,20 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     },
     kasbonFromDeposit: (input) => {
       require(PAY_PERMISSION.advances);
+      // Its money is an owner's to settle, as checking the statement is.
+      require(MONEY_PERMISSION.checkPayments);
       requireStaff(userId(input));
       const id = newId('kb');
       const amount = Number(input['amount']);
       const account = String(input['account']);
       // The money first, as the command records it: it refuses a deposit not missing or settled.
-      money.recordDepositKasbon({ id, depositId: String(input['depositId']), amount, account });
+      money.recordDepositKasbon({
+        id,
+        depositId: String(input['depositId']),
+        owedBy: userId(input),
+        amount,
+        account,
+      });
       advances.push({
         id,
         userId: userId(input),

@@ -996,7 +996,7 @@ export async function setTechnicianSkillsHandler(
   };
 }
 
-function sortedSkills(
+export function sortedSkills(
   rows: readonly { readonly userId: string; readonly repairTypes: readonly string[] }[],
 ): { userId: string; repairTypes: string[] }[] {
   return rows

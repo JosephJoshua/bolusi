@@ -261,6 +261,10 @@ export function demoAttendance(options: {
   const commands: Record<string, (input: Record<string, unknown>) => unknown> = {
     clock: (input) => {
       require(PAY_PERMISSION.clock);
+      const photo = input['photo'] as MediaRef;
+      if (clocks.some((clock) => clock.photo?.mediaId === photo.mediaId)) {
+        throw PAY_REFUSALS.refuse('stalePhoto', { code: 'VALIDATION_FAILED' });
+      }
       const id = `att-new-${String((n += 1))}`;
       clocks.push({
         id,
@@ -268,7 +272,7 @@ export function demoAttendance(options: {
         kind: input['kind'] as AttendanceKind,
         // The demo's own clock, so the clock lands on the day its screens read.
         at: now + (ticks += 1) * MINUTE,
-        photo: input['photo'] as MediaRef,
+        photo,
         // The demo device stands in the store.
         place: near(n),
       });

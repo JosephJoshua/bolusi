@@ -529,6 +529,8 @@ export type DemoInventoryRuntime = InventoryRuntime & {
   readonly demoConsignment: DemoConsignment;
   /** Whether an item was added during the preview, so it has no made-up prices. */
   readonly demoIsNew: (itemId: string) => boolean;
+  /** The parts added during the preview, still on the list. */
+  readonly demoAddedParts: () => readonly (ItemRow & { readonly cost: number | null })[];
   /** An item's category, for its warranty; null when it has none. */
   readonly demoCategoryOf: (itemId: string) => string | null;
   /** The categories in use, for Garansi. */
@@ -552,7 +554,10 @@ export type DemoInventoryRuntime = InventoryRuntime & {
   /** An item as a sale reads it; null for one the store does not have. */
   readonly demoItem: (
     itemId: string,
-  ) => { readonly name: string; readonly archived: boolean } | null;
+  ) => { readonly name: string; readonly archived: boolean; readonly cost: number | null } | null;
+  /** An item, or a product by its options: archived once none is sold; null when there is none. */
+  readonly demoPriced: (id: string) => { readonly archived: boolean } | null;
+  readonly demoIsCategory: (categoryId: string) => boolean;
   /** Where Perlu dipesan reads the demo's supplier orders from (purchasing's demo sets it). */
   readonly setDemoReorderSupplies: (supplies: () => readonly ReorderSupply[]) => void;
 };
@@ -1973,8 +1978,15 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     },
     demoItem: (itemId: string) => {
       const item = items.find((p) => p.id === itemId);
-      return item === undefined ? null : { name: item.name, archived: item.archived };
+      return item === undefined
+        ? null
+        : { name: item.name, archived: item.archived, cost: costed(itemId).fold.average };
     },
+    demoPriced: (id: string) => {
+      const under = items.filter((p) => p.id === id || p.productId === id);
+      return under.length === 0 ? null : { archived: under.every((p) => p.archived) };
+    },
+    demoIsCategory: (categoryId: string) => categories.some((c) => c.id === categoryId),
     demoItemName: (itemId: string) => find(itemId).name,
     demoItemNamed: (prefix: string) => {
       const item = items.find((p) => p.name.startsWith(prefix));
@@ -2029,6 +2041,11 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     demoIsService: (itemId: string) =>
       categoryOf(items.find((p) => p.id === itemId)?.categoryId ?? null)?.service === true,
     demoIsNew: (itemId: string) => addedItems.has(itemId),
+    demoAddedParts: () =>
+      items
+        .filter((p) => addedItems.has(p.id) && !p.archived)
+        .filter((p) => !row(p).service)
+        .map((p) => ({ ...row(p), cost: costed(p.id).fold.average })),
     demoCategoryOf: (itemId: string) => items.find((p) => p.id === itemId)?.categoryId ?? null,
     demoCategories: () =>
       categories.filter((c) => !c.archived).map((c) => ({ id: c.id, name: c.name })),

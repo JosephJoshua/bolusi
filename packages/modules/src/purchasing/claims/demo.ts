@@ -2,7 +2,6 @@
 // memory, so "Siap diklaim" and a return's shipping can be walked through without a database. The
 // lots are seeded, not worked out from the inventory preview's stock; a return sent from Rusak uses
 // up a supplier's oldest lots of the part, as claimable.ts does.
-import { DomainError } from '@bolusi/core';
 import type { MediaRef } from '@bolusi/schemas';
 
 import { PURCHASING_REFUSALS } from '../rules.js';
@@ -39,6 +38,7 @@ export interface DemoClaimsOptions {
     readonly phone: string | null;
     warrantyDays: number | null;
   } | null;
+  readonly isItem: (itemId: string) => boolean;
   /** What the made-up shelf holds of an item. */
   readonly stockOf: (
     itemId: string,
@@ -132,12 +132,17 @@ export function demoClaims(options: DemoClaimsOptions) {
       setSupplierWarranty: (input: Input) => {
         const supplierId = String(input['supplierId']);
         const supplier = options.supplier(supplierId);
-        if (supplier === null) throw new DomainError('ENTITY_NOT_FOUND', {});
+        if (supplier === null) {
+          throw PURCHASING_REFUSALS.refuse('supplierNotFound', { code: 'ENTITY_NOT_FOUND' });
+        }
         supplier.warrantyDays = (input['days'] as number | null) ?? null;
         return Promise.resolve({ supplierId });
       },
       setItemWarranty: (input: Input) => {
         const itemId = String(input['itemId']);
+        if (!options.isItem(itemId)) {
+          throw PURCHASING_REFUSALS.refuse('itemNotFound', { code: 'ENTITY_NOT_FOUND' });
+        }
         const days = (input['days'] as number | null) ?? null;
         if (days === null) itemDays.delete(itemId);
         else itemDays.set(itemId, days);

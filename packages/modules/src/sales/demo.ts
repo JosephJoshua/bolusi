@@ -19,7 +19,12 @@ import {
 import type { CustomerKtpRow } from './customers.js';
 import {
   judgeBuyerTerms,
+  judgeCheckout,
   judgeClaim,
+  judgeItemCategory,
+  judgePaket,
+  judgePriceRules,
+  judgePrices,
   judgeQuote,
   judgeSale,
   judgeSaleCancel,
@@ -28,7 +33,8 @@ import {
 } from './demo-rules.js';
 import { isNik } from './ktp.js';
 import { learnedItems, orderWordKey } from './order-words.js';
-import { SALES_REFUSALS } from './rules.js';
+import { checkoutCartOf } from './applier.js';
+import { checkCategoryList, SALES_REFUSALS, staleCategories } from './rules.js';
 import { paketSaving, paketsSaving, type PaketItem, type SalePaket } from './paket.js';
 import {
   priceCategoriesBasisOf,
@@ -43,6 +49,8 @@ import {
 import { quoteStatus, quoteStepRefusal } from './machine.js';
 import type { QuoteDetail, QuoteRow } from './quotes.js';
 import { underUmum } from './pricing.js';
+import { normalizePhone, sameCustomer } from '../repair/contact.js';
+import { canonicalJson } from '../shared/canonical-json.js';
 import { returnAmount, saleSubjectOf } from './returns.js';
 import { saleAllows, saleStage } from './machine.js';
 
@@ -81,10 +89,16 @@ export interface DemoSalesDeps {
   /** An item as a sale reads it; null for one the store does not have. */
   readonly item?:
     ((itemId: string) => { readonly name: string; readonly archived: boolean } | null) | undefined;
+  /** An item, or a product by its options, as a price is set on it. */
+  readonly priced?: DemoSalesBook['priced'] | undefined;
+  readonly isItemCategory?: DemoSalesBook['isItemCategory'] | undefined;
   readonly approvedDiscounts?: DemoSalesBook['approvedDiscounts'] | undefined;
   readonly countedSince?: DemoSalesBook['countedSince'] | undefined;
   /** Refuses, as Kas does, what the sale is paid with. */
-  readonly judgePayments?: ((payments: DemoSale['payments']) => void) | undefined;
+  readonly judgePayments?:
+    ((payments: DemoSale['payments'], customerId: string | null) => void) | undefined;
+  /** Customers added at the till, kept where Servisan reads them too. */
+  readonly added?: DemoCustomer[] | undefined;
   /** Pieces a return or cancel brings back: to stock, or to Rusak when damaged. */
   readonly takeBack?:
     | ((
@@ -136,7 +150,7 @@ export interface DemoSalesDeps {
   /** Money a regular left with the store before the preview ("Titipan"), taken in cash. */
   readonly openDeposit?: ((deposit: { customerId: string; amount: number }) => void) | undefined;
   /** What a customer left with the store as a deposit ("Titipan") and has not spent. */
-  readonly depositLeft?: ((customerId: string) => number) | undefined;
+  readonly depositOf?: ((records: readonly string[]) => number) | undefined;
   /** A reseller's bon from before the preview, charged in Kas as the sale would have been. */
   readonly openBon?: ((sale: DemoOpeningBon) => void) | undefined;
   /** Titipan entered on "Mulai menggunakan Bolusi", as Kas keeps them (cancelled ones too). */
@@ -243,6 +257,11 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   subject: (input: Input) => ApprovalSubject | null;
   /** Whether this cart was rung up, cancelled since or not. */
   rungUp: (saleId: string) => boolean;
+  /** Whether a cart was opened under this id for a QR payment, which money may then name. */
+  readonly openedCart: (id: string) => boolean;
+  readonly openingBonStands: (bonId: string) => boolean;
+  /** A customer's records, all of one number: who Titipan is kept for. None without a number. */
+  readonly depositorsWith: (customerId: string) => readonly string[];
   /** A standing sale's total and what came back from it; null once cancelled or unknown. */
   standing: (saleId: string) => { readonly total: number; readonly returned: number } | null;
   /** What asked-for pieces are worth now; null when they cannot come back. */
@@ -278,6 +297,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       savedAt: 1,
     },
   ];
+  /** Every price category there ever was: a price left on one taken off can still be cleared. */
+  const everListed = new Set(categories.map((row) => row.id));
   let minted = 0;
   let sales = 0;
   // Bon entered on "Mulai menggunakan Bolusi", cancelled ones kept.
@@ -297,6 +318,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       readonly saleNumber: string;
       readonly total: number;
       readonly customerId: string | null;
+      readonly cart: Record<string, unknown> | null;
     }
   >();
   // Sales rung up, as the `sale` query reads them.
@@ -348,7 +370,19 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   /** Buyers' words matched in this preview ("Isi dari pesan"), oldest first. */
   const learnedWords: { said: string; itemId: string; customerId: string | null }[] = [];
   /** Customers added at the till, before the demo's own. */
-  const added: DemoCustomer[] = [];
+  const added = deps.added ?? [];
+  /** Every customer the store knows, one row a record: a servisan of theirs says it best. */
+  const everyone = (): DemoCustomer[] => {
+    const known = deps.customers?.() ?? [];
+    return [...added.filter((one) => !known.some((row) => row.id === one.id)), ...known];
+  };
+  const keptOf = (customerId: string): string => deps.joinedInto?.(customerId) ?? customerId;
+  const recordsOf = (customerId: string): readonly DemoCustomer[] =>
+    everyone().filter((one) => keptOf(one.id) === keptOf(customerId));
+  const joinedTo = (customerId: string) =>
+    recordsOf(customerId)
+      .filter((one) => one.id !== keptOf(customerId))
+      .map(({ id, name, phone }) => ({ id, name, phone }));
   /** Categories and own bon limits set in this preview, over the demo's own. */
   const categorySet = new Map<string, string>();
   const bonSet = new Map<string, number | null>();
@@ -364,15 +398,20 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   }[] = [];
   /** Every third customer with a number buys at Reseller, as a shop's regular resellers would. */
   const demoCategoryOf = (customerId: string): string => {
-    const known = deps.customers?.().find((one) => one.id === customerId);
+    const known = added.some((one) => one.id === customerId)
+      ? undefined
+      : deps.customers?.().find((one) => one.id === customerId);
     // One with no number, or added at the till just now, buys at Umum.
     if (known === undefined || known.phone === null) return deps.tenantId;
     let hash = 0;
     for (const char of customerId) hash = (hash * 31 + char.charCodeAt(0)) % 997;
     return hash % 3 === 0 ? 'c-reseller' : deps.tenantId;
   };
-  const categoryOf = (customerId: string): string =>
-    categorySet.get(customerId) ?? demoCategoryOf(customerId);
+  /** A customer whose category was taken off the list buys at Umum. */
+  const categoryOf = (customerId: string): string => {
+    const set = categorySet.get(customerId) ?? demoCategoryOf(customerId);
+    return categories.some((row) => row.id === set) ? set : deps.tenantId;
+  };
   const bonLimitOf = (customerId: string): number =>
     bonSet.get(customerId) ??
     (categories.find((row) => row.id === categoryOf(customerId)) ?? categories[0]!).bonLimit;
@@ -383,8 +422,12 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     holds: deps.hasPermission,
     limitOf: deps.limitOf ?? (() => null),
     item: (itemId) => (deps.item === undefined ? { archived: false } : deps.item(itemId)),
+    priced: (id) => (deps.priced === undefined ? { archived: false } : deps.priced(id)),
+    priceCategory: (id) =>
+      categories.some((row) => row.id === id) ? 'listed' : everListed.has(id) ? 'off' : null,
+    isItemCategory: deps.isItemCategory ?? (() => true),
     buyer: (customerId) => {
-      const found = [...added, ...(deps.customers?.() ?? [])].find((row) => row.id === customerId);
+      const found = everyone().find((row) => row.id === customerId);
       return found === undefined ? null : { phone: found.phone, bonLimit: bonLimitOf(customerId) };
     },
     approvedDiscounts: deps.approvedDiscounts ?? (() => []),
@@ -479,14 +522,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     if (!deps.hasPermission(permission)) {
       return Promise.reject(new DomainError('PERMISSION_DENIED'));
     }
-    for (const row of rows) {
-      if (!categories.some((one) => one.id === row.categoryId)) {
-        throw SALES_REFUSALS.refuse('categoryNotFound', { code: 'ENTITY_NOT_FOUND' });
-      }
-      if (book.item(row.itemId) === null) {
-        throw SALES_REFUSALS.refuse('itemNotFound', { code: 'ENTITY_NOT_FOUND' });
-      }
-    }
+    judgePrices(book, rows);
     for (const row of rows) {
       seedFor(row.itemId);
       if (row.price === null) into.delete(key(row.itemId, row.categoryId));
@@ -589,7 +625,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     };
   })();
   if (lostCart !== null) {
-    checkouts.set(lostCart.id, { ...lostCart, customerId: null });
+    checkouts.set(lostCart.id, { ...lostCart, customerId: null, cart: null });
     deps.paidCart?.(lostCart);
   }
 
@@ -797,6 +833,16 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       });
     },
     rungUp: (saleId) => recorded.has(saleId),
+    openedCart: (id) => checkouts.has(id),
+    openingBonStands: (bonId) =>
+      openingBons.some((bon) => bon.id === bonId && bon.voidedAt === null),
+    depositorsWith: (customerId) => {
+      const phone = book.buyer(customerId)?.phone ?? '';
+      if (phone.trim() === '') return [];
+      return everyone()
+        .filter((row) => row.phone === phone)
+        .map((row) => row.id);
+    },
     standing: (saleId) => {
       const sale = recorded.get(saleId);
       return sale === undefined || sale.cancelled !== null
@@ -909,7 +955,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         });
       }
       if (name === 'openingCustomers') {
-        const people = [...added, ...(deps.customers?.() ?? [])];
+        const people = everyone();
         const person = (id: string) => people.find((row) => row.id === id);
         const bons = openingBons.map((bon) => ({
           kind: 'bon' as const,
@@ -931,7 +977,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           name: person(row.customerId)?.name ?? '',
           phone: person(row.customerId)?.phone ?? null,
           amount: row.amount,
-          left: row.voidedAt === null ? (deps.depositLeft?.(row.customerId) ?? 0) : 0,
+          left: row.voidedAt === null ? Math.max(0, deps.depositOf?.([row.customerId]) ?? 0) : 0,
           dueOn: null,
           note: row.note,
           recordedAt: row.recordedAt,
@@ -945,9 +991,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       if (name === 'saleCustomers') {
         const text = String(input['text'] ?? '').toLowerCase();
         const digits = /^[\d\s+()-]+$/.test(text) ? text.replace(/\D/g, '') : '';
-        const all = [...added, ...(deps.customers?.() ?? [])].sort(
-          (a, b) => b.createdAt - a.createdAt,
-        );
+        const all = everyone().sort((a, b) => b.createdAt - a.createdAt);
         const found = all.filter(
           (row) =>
             text === '' ||
@@ -956,14 +1000,22 @@ export function demoSalesPort(deps: DemoSalesDeps): {
             (digits !== '' && (row.phone ?? '').replace(/\D/g, '').includes(digits)),
         );
         return Promise.resolve({
-          rows: found.slice(0, Number(input['limit'] ?? 20)).map((row) => ({
-            id: row.id,
-            name: row.name,
-            phone: row.phone,
-            joined: [],
-            // New customers start at Umum.
-            categoryId: added.includes(row) ? deps.tenantId : categoryOf(row.id),
-          })),
+          rows: [...new Set(found.map((row) => keptOf(row.id)))]
+            .slice(0, Number(input['limit'] ?? 20))
+            .flatMap((id) => {
+              const row = all.find((one) => one.id === id);
+              return row === undefined
+                ? []
+                : [
+                    {
+                      id,
+                      name: row.name,
+                      phone: row.phone,
+                      joined: joinedTo(id),
+                      categoryId: categoryOf(id),
+                    },
+                  ];
+            }),
           nextCursor: null,
         });
       }
@@ -993,14 +1045,6 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           nextCursor: null,
         });
       }
-      const everyone = (): DemoCustomer[] => [...added, ...(deps.customers?.() ?? [])];
-      const keptOf = (customerId: string): string => deps.joinedInto?.(customerId) ?? customerId;
-      const recordsOf = (customerId: string): readonly DemoCustomer[] =>
-        everyone().filter((one) => keptOf(one.id) === keptOf(customerId));
-      const joinedTo = (customerId: string) =>
-        recordsOf(customerId)
-          .filter((one) => one.id !== keptOf(customerId))
-          .map(({ id, name, phone }) => ({ id, name, phone }));
       const nameOf = (customerId: string): string =>
         everyone().find((one) => one.id === customerId)?.name ?? '';
       // Bon still owed on this customer's sales: what Kas says each sale owes, so paying it
@@ -1043,8 +1087,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
                   ...openBon(customerId).map((sale) => sale.soldAt + category.bonDays * DAY_MS),
                 ),
           deposit: Math.max(
-            deps.depositLeft?.(customerId) ?? 0,
-            recordsOf(customerId).reduce((sum, one) => sum + (deps.depositLeft?.(one.id) ?? 0), 0),
+            0,
+            deps.depositOf?.([customerId, ...recordsOf(customerId).map((one) => one.id)]) ?? 0,
           ),
         };
       };
@@ -1272,7 +1316,9 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         return Promise.resolve({
           rows: [
             ...learnedItems(
-              learnedWords.filter((row) => keys.has(row.said)),
+              learnedWords.filter(
+                (row) => keys.has(row.said) && book.item(row.itemId)?.archived === false,
+              ),
               customerId,
             ).values(),
           ],
@@ -1300,7 +1346,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         const id = String(input['checkoutId']);
         const opened = checkouts.get(id);
         return Promise.resolve({
-          rows: opened === undefined ? [] : [{ id, ...opened, cart: null }],
+          rows: opened === undefined ? [] : [{ id, ...opened }],
           nextCursor: null,
         });
       }
@@ -1322,7 +1368,10 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       seedLinkOrder();
       if (name === 'recordOpeningBon') {
         const customerId = String(input['customerId']);
-        if (openingBons.some((bon) => bon.customerId === customerId && bon.voidedAt === null)) {
+        judgeBuyerTerms(book, customerId, true);
+        // One number is one customer, however often they were written down.
+        const same = port.depositorsWith(customerId);
+        if (openingBons.some((bon) => bon.voidedAt === null && same.includes(bon.customerId))) {
           return Promise.reject(SALES_REFUSALS.refuse('openingBonTwice'));
         }
         const bon = {
@@ -1352,7 +1401,11 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       }
       if (name === 'learnOrderWords') {
         const customerId = (input['customerId'] as string | null) ?? null;
-        for (const line of input['lines'] as { said: string; itemId: string }[]) {
+        const lines = input['lines'] as { said: string; itemId: string }[];
+        if (lines.some((line) => book.item(line.itemId) === null)) {
+          throw SALES_REFUSALS.refuse('itemNotFound', { code: 'ENTITY_NOT_FOUND' });
+        }
+        for (const line of lines) {
           learnedWords.push({ said: orderWordKey(line.said), itemId: line.itemId, customerId });
         }
         return Promise.resolve(null);
@@ -1363,8 +1416,12 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         }
         const categoryId = input['categoryId'] as string | null;
         judgeBuyerTerms(book, String(input['customerId']), categoryId !== null);
-        if (categoryId !== null && !categories.some((row) => row.id === categoryId)) {
-          throw SALES_REFUSALS.refuse('categoryNotFound', { code: 'ENTITY_NOT_FOUND' });
+        // Umum is given as null, never by its id.
+        if (
+          categoryId !== null &&
+          (categoryId === deps.tenantId || !categories.some((row) => row.id === categoryId))
+        ) {
+          throw SALES_REFUSALS.refuse('categoryNotFound', { code: 'VALIDATION_FAILED' });
         }
         categorySet.set(input['customerId'] as string, categoryId ?? deps.tenantId);
         deps.notify();
@@ -1374,6 +1431,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         if (!deps.hasPermission(SALES_PERMISSION.sell)) {
           return Promise.reject(new DomainError('PERMISSION_DENIED'));
         }
+        judgeBuyerTerms(book, String(input['customerId']), false);
         if (!isNik(String(input['nik']))) return Promise.reject(SALES_REFUSALS.refuse('wrongNik'));
         const customerId = input['customerId'] as string;
         const before = ktps.get(customerId) ?? [];
@@ -1397,6 +1455,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           return Promise.reject(new DomainError('PERMISSION_DENIED'));
         }
         const customerId = input['customerId'] as string;
+        judgeBuyerTerms(book, customerId, input['on'] === true);
         let code: string | null = null;
         if (input['on'] === true) {
           const letters = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
@@ -1418,10 +1477,17 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         return Promise.resolve(null);
       }
       if (name === 'addSaleCustomer') {
+        const typed = {
+          name: String(input['name']).trim(),
+          phone: normalizePhone(String(input['phone'] ?? '')),
+        };
+        const found = everyone().find((row) => sameCustomer(row, typed));
+        if (found !== undefined) {
+          return Promise.resolve({ customerId: keptOf(found.id) });
+        }
         const customer = {
           id: `cust-new-${String(added.length + 1)}`,
-          name: String(input['name']),
-          phone: (input['phone'] as string | null) ?? null,
+          ...typed,
           createdAt: deps.now?.() ?? Date.now(),
         };
         added.push(customer);
@@ -1466,9 +1532,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           return Promise.reject(new DomainError('PERMISSION_DENIED'));
         }
         const customerId = input['customerId'] as string;
-        const customer = [...added, ...(deps.customers?.() ?? [])].find(
-          (row) => row.id === customerId,
-        );
+        const customer = everyone().find((row) => row.id === customerId);
         const categoryId = categoryOf(customerId);
         const lines = input['lines'] as readonly { itemId: string; qty: number }[];
         const id = input['quoteId'] as string;
@@ -1551,14 +1615,22 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         }
         const id = input['checkoutId'] as string;
         const opened = checkouts.get(id);
+        const total = totalOf();
+        const customerId = input['customerId'] as string | null;
+        const cart = checkoutCartOf({
+          lines: [...(input['lines'] as readonly PaketItem[])],
+          discount: discountOf(),
+          quoteId: input['quoteId'] as string | null | undefined,
+        });
+        const same =
+          opened?.total === total &&
+          opened.customerId === customerId &&
+          canonicalJson(opened.cart) === canonicalJson(cart);
+        if (!same) judgeCheckout(recorded.has(id), total, -(deps.owedOn?.(id) ?? 0));
         if (opened === undefined) sales += 1;
         const saleNumber = opened?.saleNumber ?? `J-DEMO-${String(sales)}`;
-        checkouts.set(id, {
-          saleNumber,
-          total: totalOf(),
-          customerId: input['customerId'] as string | null,
-        });
-        return Promise.resolve({ saleNumber, total: totalOf() });
+        checkouts.set(id, { saleNumber, total, customerId, cart });
+        return Promise.resolve({ saleNumber, total });
       }
       if (name === 'cancelSale') {
         const sale = recorded.get(String(input['saleId']));
@@ -1602,6 +1674,11 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         }
         const paketId = (input['paketId'] as string | null) ?? `paket-${String(pakets.size + 1)}`;
         const items = input['items'] as readonly { itemId: string; qty: number }[];
+        judgePaket(
+          book,
+          items.map((item) => item.itemId),
+          input['archived'] === true,
+        );
         pakets.set(paketId, {
           id: paketId,
           name: String(input['name']).trim(),
@@ -1628,10 +1705,14 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         if (!deps.hasPermission(SALES_PERMISSION.setPrices)) {
           return Promise.reject(new DomainError('PERMISSION_DENIED'));
         }
-        for (const one of input['rules'] as readonly {
+        const rules = input['rules'] as readonly {
           itemCategoryId: string;
           rules: readonly { categoryId: string; percent: number | null }[];
-        }[]) {
+        }[];
+        for (const one of rules) {
+          judgePriceRules(book, deps.tenantId, one.itemCategoryId, one.rules);
+        }
+        for (const one of rules) {
           for (const { categoryId, percent } of one.rules) {
             if (percent === null) priceRules.delete(key(one.itemCategoryId, categoryId));
             else priceRules.set(key(one.itemCategoryId, categoryId), percent);
@@ -1644,10 +1725,9 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         if (!deps.hasPermission(SALES_PERMISSION.setPrices)) {
           return Promise.reject(new DomainError('PERMISSION_DENIED'));
         }
-        for (const one of input['warranties'] as readonly {
-          categoryId: string;
-          days: number | null;
-        }[]) {
+        const set = input['warranties'] as readonly { categoryId: string; days: number | null }[];
+        for (const one of set) judgeItemCategory(book, one.categoryId);
+        for (const one of set) {
           warranties.set(one.categoryId, one.days ?? 0);
         }
         deps.notify();
@@ -1719,7 +1799,10 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           discount,
           gross: totalOf() + discount,
         });
-        deps.judgePayments?.(input['payments'] as DemoSale['payments']);
+        deps.judgePayments?.(
+          input['payments'] as DemoSale['payments'],
+          input['customerId'] as string | null,
+        );
         const total = totalOf() + rounding;
         const checkoutId = (input['checkoutId'] as string | null | undefined) ?? null;
         const opened = checkoutId === null ? undefined : checkouts.get(checkoutId)?.saleNumber;
@@ -1734,9 +1817,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         };
         const customerId = (input['customerId'] as string | null) ?? null;
         const customer =
-          customerId === null
-            ? undefined
-            : [...added, ...(deps.customers?.() ?? [])].find((row) => row.id === customerId);
+          customerId === null ? undefined : everyone().find((row) => row.id === customerId);
         const categoryId = customerId === null ? deps.tenantId : categoryOf(customerId);
         recorded.set(sale.id, {
           id: sale.id,
@@ -1821,11 +1902,10 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       if (!deps.hasPermission(SALES_PERMISSION.manageCategories)) {
         return Promise.reject(new DomainError('PERMISSION_DENIED'));
       }
-      if (input['basis'] !== priceCategoriesBasisOf(categories)) {
-        return Promise.reject(new DomainError('INVALID_TRANSITION'));
-      }
       const umum = input['umum'] as DraftRow;
       const others = input['others'] as readonly DraftRow[];
+      checkCategoryList(deps.tenantId, umum, others);
+      if (input['basis'] !== priceCategoriesBasisOf(categories)) throw staleCategories();
       const ids = others.map((row) => row.id ?? `c-new-${String(++minted)}`);
       const savedAt = (priceCategoriesBasisOf(categories) ?? 0) + 1;
       categories = [
@@ -1846,6 +1926,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           savedAt,
         })),
       ];
+      for (const id of ids) everListed.add(id);
       deps.notify();
       return Promise.resolve({ categoryIds: ids });
     },
