@@ -502,6 +502,10 @@ export function demoTransfers(options: DemoTransfersOptions) {
 
   const OPEN = ['sent', 'partial', 'over'];
   const queries: Record<string, (input: Input) => unknown> = {
+    nextTransferNumber: () => ({
+      rows: [{ transferNumber: `TR-K7Q-${String(counter + 1).padStart(4, '0')}` }],
+      nextCursor: null,
+    }),
     listTransfers: (input) => ({
       rows: transfers
         .map(toRow)

@@ -7,7 +7,11 @@
  *
  * Photos resolve to a labelled grey placeholder image, never anything that looks like a real photo.
  */
-import { DEMO_LOST_SETTLEMENT_ID, DEMO_VOIDED_ARRIVAL_ID } from '../inventory/transfers/demo.js';
+import {
+  DEMO_LOST_SETTLEMENT_ID,
+  DEMO_STORE_ID,
+  DEMO_VOIDED_ARRIVAL_ID,
+} from '../inventory/transfers/demo.js';
 import { awaitedPart } from './awaited-part.js';
 import { FOLLOW_UP_OP, followUpDue, type FollowUpRow } from './follow-ups.js';
 import { warrantyUntil } from './intake-options.js';
@@ -48,7 +52,7 @@ import {
   salesModule,
 } from '../index.js';
 import { permissionsFor, PRESET_ROLE_ABILITIES, ROLE_BASE_PERMISSIONS } from '../role-abilities.js';
-import { judgedPort } from '../shared/demo-judge.js';
+import { judgedPort, type DemoCommands } from '../shared/demo-judge.js';
 import { repairModule } from './manifest.js';
 import type { SavedFile } from '../screen-kit/download.js';
 import { demoApprovals, type DemoApprovalSeed } from '../approvals/demo.js';
@@ -271,6 +275,7 @@ export const DEMO_REPAIR_ROLES = {
       [M.refund]: 30_000,
       [M.voidPayment]: 30_000,
       [M.extendCredit]: 100_000,
+      [INVENTORY_PERMISSION.approveOpname]: 200_000,
       [PAY_PERMISSION.advances]: 1_000_000,
     },
   },
@@ -366,6 +371,8 @@ function demoLimitOf(
   const limits = (actor as { readonly limits?: Readonly<Record<string, number>> }).limits ?? {};
   return limits[id] ?? null;
 }
+
+const DEMO_TENANT_ID = '01920000-0000-7000-8000-0000000000de';
 
 /** The business's stores, for picking which ones share a central payment method. */
 const DEMO_STORES = [
@@ -2586,6 +2593,7 @@ export function demoRepairRuntime(
   });
   const inventory = demoInventoryRuntime({
     now: HARNESS_NOW,
+    limitOf: (id) => demoLimitOf(actor, new Set(actor.permissions), id),
     openingSheet: demoOpeningSheet,
     actor: offeredActor,
     capturePhoto: () => Promise.resolve({ mediaRef: demoMedia() }),
@@ -3358,8 +3366,18 @@ export function demoRepairRuntime(
         return { kind: 'read' as const, result: { reading: DEMO_ORDER } };
       },
       ...(salesDemo = demoSalesPort({
-        tenantId: '01920000-0000-7000-8000-0000000000de',
+        tenantId: DEMO_TENANT_ID,
         hasPermission: (id) => permitted.has(id),
+        limitOf: (id) => demoLimitOf(actor, permitted, id),
+        item: inventory.demoItem,
+        takeBack: inventory.takeBackDemoStock,
+        judgePayments: (payments) => ledger.judgePayments(payments),
+        countedSince: (saleId, at) => ledger.countedSince(saleId, at),
+        approvedDiscounts: (saleId) =>
+          approvals.approvedInputs(SALES_APPROVAL_KIND.discount, saleId).map((asked) => ({
+            discount: Number(asked['discount']),
+            total: Number(asked['total']),
+          })),
         productOf: inventory.demoProductOf,
         notify,
         joinedInto: (id) => joinedInto.get(id) ?? null,
@@ -3554,14 +3572,45 @@ export function demoRepairRuntime(
     },
   };
   const holds = (id: string): boolean => actor.permissions.includes(id);
+  const modules = [
+    [repairModule, runtime],
+    [inventoryModule, runtime.inventory],
+    [purchasingModule, runtime.purchasing],
+    [payModule, runtime.pay],
+    [salesModule, runtime.sales],
+    [moneyModule, runtime.money],
+    [approvalsModule, runtime.approvals],
+  ] as const;
+  type Ask = (name: string, input: unknown) => Promise<unknown>;
+  // Kept before the ports are judged: a command reads what its person may not list themselves.
+  const asks = new Map<string, Ask>(
+    modules.map(([module, port]) => [
+      module.id,
+      (port as unknown as { readonly query: Ask }).query,
+    ]),
+  );
+  const run: DemoCommands = {
+    context: () => ({
+      tenantId: DEMO_TENANT_ID,
+      storeId: DEMO_STORE_ID,
+      deviceId: 'd-demo',
+      userId: actor.userId,
+    }),
+    holds: demoMay,
+    read: (query, input) => {
+      const ask = asks.get(query.permission.split('.')[0]!);
+      if (ask === undefined) throw new Error(`the made-up store has no ${query.name}`);
+      return ask(query.name, input);
+    },
+  };
   return judgedPort(
     repairModule,
     Object.assign(runtime, {
-      inventory: judgedPort(inventoryModule, runtime.inventory, holds),
+      inventory: judgedPort(inventoryModule, runtime.inventory, holds, run),
       purchasing: judgedPort(purchasingModule, runtime.purchasing, holds),
       pay: judgedPort(payModule, runtime.pay, holds),
-      sales: judgedPort(salesModule, runtime.sales, holds),
-      money: judgedPort(moneyModule, runtime.money, holds),
+      sales: judgedPort(salesModule, runtime.sales, holds, run),
+      money: judgedPort(moneyModule, runtime.money, holds, run),
       approvals: judgedPort(approvalsModule, runtime.approvals, holds),
       conflicts: judgedPort(platformModule, runtime.conflicts, holds),
       searchWords: judgedPort(platformModule, runtime.searchWords, holds),

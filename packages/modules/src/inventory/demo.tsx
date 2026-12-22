@@ -81,6 +81,8 @@ export interface DemoInventoryActor {
 
 export interface DemoInventoryOptions {
   readonly now: number;
+  /** Up to what the acting person may; null for no limit, 0 for not at all. */
+  readonly limitOf: (permission: string) => number | null;
   /** The file the preview "picks" for the sheet of debts from before Bolusi. */
   readonly openingSheet?: (() => PickedFile) | undefined;
   /** Who is acting now (the preview can switch user). */
@@ -508,6 +510,20 @@ export type DemoInventoryRuntime = InventoryRuntime & {
     qty: number,
     claim: { id: string; label: string },
   ) => void;
+  /** Pieces a returned or cancelled sale brings back: to stock, or to Rusak when damaged. */
+  readonly takeBackDemoStock: (
+    line: {
+      readonly itemId: string;
+      readonly qty: number;
+      readonly damaged: boolean;
+      readonly cause: RusakCause | null;
+    },
+    sale: { readonly id: string; readonly label: string },
+  ) => void;
+  /** An item as a sale reads it; null for one the store does not have. */
+  readonly demoItem: (
+    itemId: string,
+  ) => { readonly name: string; readonly archived: boolean } | null;
   /** Where Perlu dipesan reads the demo's supplier orders from (purchasing's demo sets it). */
   readonly setDemoReorderSupplies: (supplies: () => readonly ReorderSupply[]) => void;
 };
@@ -1017,6 +1033,14 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
         })),
       );
     },
+    itemsInCategory: (input) =>
+      page(items.filter((p) => p.categoryId === input['categoryId']).map((p) => ({ ...p }))),
+    receivedStock: (input) =>
+      page(
+        movements
+          .filter((m) => m.id === input['movementId'] && m.kind === 'received')
+          .map((m) => ({ movementId: m.id, itemId: m.itemId })),
+      ),
     productOptions: (input) =>
       page(
         items
@@ -1530,6 +1554,9 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     moveToRusak: (input) => {
       require(I.count);
       const item = find(String(input['itemId']));
+      if (Number(input['qty']) > inPlace(item.id, 'stock')) {
+        throw INVENTORY_REFUSALS.refuse('moreThanInStock', { code: 'VALIDATION_FAILED' });
+      }
       const movementId = record(item.id, 'moved', Number(input['qty']), {
         place: 'rusak',
         fromPlace: 'stock',
@@ -1552,7 +1579,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       require(I.restoreRusak);
       const item = find(String(input['itemId']));
       if (Number(input['qty']) > inPlace(item.id, 'rusak')) {
-        throw new DomainError('VALIDATION_FAILED', { field: 'qty' });
+        throw INVENTORY_REFUSALS.refuse('moreThanInRusak', { code: 'VALIDATION_FAILED' });
       }
       return {
         movementId: record(item.id, 'moved', Number(input['qty']), {
@@ -1656,6 +1683,8 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
   let ticks = 0;
   const opnames = demoOpnames({
     now,
+    limitOf: options.limitOf,
+    categoryExists: (id) => categoryOf(id) !== null,
     storeId: DEMO_STORE_ID,
     actor,
     require,
@@ -1702,7 +1731,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     },
     hasPermission: (id: string) => actor().permissions.includes(id),
     colleagueHasPermission: () => false,
-    limitOf: (id: string) => (actor().permissions.includes(id) ? null : 0),
+    limitOf: options.limitOf,
     newId: () => newId('new'),
     subscribe: options.subscribe,
     searchModels: options.searchModels,
@@ -1765,6 +1794,26 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       // As the sale: Jasa leaves no stock.
       if (categoryOf(find(itemId).categoryId)?.service === true) return;
       record(itemId, 'sold', -qty, { useKind: 'sale', useId: sale.id, useLabel: sale.label });
+    },
+    takeBackDemoStock: (
+      line: { itemId: string; qty: number; damaged: boolean; cause: RusakCause | null },
+      sale: { id: string; label: string },
+    ) => {
+      // As the return: Jasa brings nothing back.
+      const item = items.find((p) => p.id === line.itemId);
+      if (item === undefined || categoryOf(item.categoryId)?.service === true) return;
+      const id = record(item.id, 'sold', line.qty, {
+        useKind: 'sale',
+        useId: sale.id,
+        useLabel: sale.label,
+        place: line.damaged ? 'rusak' : 'stock',
+        rusakCause: line.cause,
+      });
+      if (line.damaged) intoRusak.push(id);
+    },
+    demoItem: (itemId: string) => {
+      const item = items.find((p) => p.id === itemId);
+      return item === undefined ? null : { name: item.name, archived: item.archived };
     },
     demoItemName: (itemId: string) => find(itemId).name,
     demoItemNamed: (prefix: string) => {

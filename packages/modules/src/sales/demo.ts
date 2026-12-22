@@ -1,11 +1,12 @@
 // The sales module in memory, for the preview and the screen harnesses: the business's price
-// categories and item sell prices as a shop might set them. Commands change what the screens read; the rules that refuse
-// a change are the real module's job and are tested there.
+// categories and item sell prices as a shop might set them. Commands change what the screens read and refuse what the
+// real module refuses for what is recorded (demo-rules.ts).
 import { DomainError } from '@bolusi/core';
 import type { MediaRef } from '@bolusi/schemas';
 
 import type { ApprovalSubject } from '../approvals/kinds.js';
 import { DEMO_ACCESSORY_PRICES, DEMO_SERVICES } from '../inventory/demo-services.js';
+import type { RusakCause } from '../inventory/constants.js';
 import { DEPOSIT_DOCUMENT_KIND } from '../money/constants.js';
 import {
   DAY_MS,
@@ -16,6 +17,15 @@ import {
   SALES_PERMISSION,
 } from './constants.js';
 import type { CustomerKtpRow } from './customers.js';
+import {
+  judgeBuyerTerms,
+  judgeClaim,
+  judgeQuote,
+  judgeSale,
+  judgeSaleCancel,
+  judgeSaleReturn,
+  type DemoSalesBook,
+} from './demo-rules.js';
 import { isNik } from './ktp.js';
 import { learnedItems, orderWordKey } from './order-words.js';
 import { SALES_REFUSALS } from './rules.js';
@@ -66,6 +76,27 @@ export interface DemoSalesDeps {
   /** The product an item is an option of: an option sells at the product's prices. */
   readonly productOf?: ((itemId: string) => string | null) | undefined;
   readonly notify: () => void;
+  /** Up to what the acting person may do something; null for no limit, 0 for not at all. */
+  readonly limitOf?: ((permission: string) => number | null) | undefined;
+  /** An item as a sale reads it; null for one the store does not have. */
+  readonly item?:
+    ((itemId: string) => { readonly name: string; readonly archived: boolean } | null) | undefined;
+  readonly approvedDiscounts?: DemoSalesBook['approvedDiscounts'] | undefined;
+  readonly countedSince?: DemoSalesBook['countedSince'] | undefined;
+  /** Refuses, as Kas does, what the sale is paid with. */
+  readonly judgePayments?: ((payments: DemoSale['payments']) => void) | undefined;
+  /** Pieces a return or cancel brings back: to stock, or to Rusak when damaged. */
+  readonly takeBack?:
+    | ((
+        line: {
+          readonly itemId: string;
+          readonly qty: number;
+          readonly damaged: boolean;
+          readonly cause: RusakCause | null;
+        },
+        sale: { readonly id: string; readonly label: string },
+      ) => void)
+    | undefined;
   /** The store's customers, for the sale's customer pick. */
   readonly customers?: (() => readonly DemoCustomer[]) | undefined;
   /** The record a customer recorded twice was joined into; null while it stands. */
@@ -242,7 +273,14 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     voidedAt: number | null;
   }[] = [];
   // Carts opened for a QR payment, with the number their sale will carry.
-  const checkouts = new Map<string, string>();
+  const checkouts = new Map<
+    string,
+    {
+      readonly saleNumber: string;
+      readonly total: number;
+      readonly customerId: string | null;
+    }
+  >();
   // Sales rung up, as the `sale` query reads them.
   const recorded = new Map<string, SaleRow>();
   // Warranty days by item category: glass a week, chargers a month, cases none.
@@ -309,13 +347,31 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   /** Every third customer with a number buys at Reseller, as a shop's regular resellers would. */
   const demoCategoryOf = (customerId: string): string => {
     const known = deps.customers?.().find((one) => one.id === customerId);
-    if (known !== undefined && known.phone === null) return deps.tenantId;
+    // One with no number, or added at the till just now, buys at Umum.
+    if (known === undefined || known.phone === null) return deps.tenantId;
     let hash = 0;
     for (const char of customerId) hash = (hash * 31 + char.charCodeAt(0)) % 997;
     return hash % 3 === 0 ? 'c-reseller' : deps.tenantId;
   };
   const categoryOf = (customerId: string): string =>
     categorySet.get(customerId) ?? demoCategoryOf(customerId);
+  const bonLimitOf = (customerId: string): number =>
+    bonSet.get(customerId) ??
+    (categories.find((row) => row.id === categoryOf(customerId)) ?? categories[0]!).bonLimit;
+  const book: DemoSalesBook = {
+    get now() {
+      return (deps.now ?? Date.now)();
+    },
+    holds: deps.hasPermission,
+    limitOf: deps.limitOf ?? (() => null),
+    item: (itemId) => (deps.item === undefined ? { archived: false } : deps.item(itemId)),
+    buyer: (customerId) => {
+      const found = [...added, ...(deps.customers?.() ?? [])].find((row) => row.id === customerId);
+      return found === undefined ? null : { phone: found.phone, bonLimit: bonLimitOf(customerId) };
+    },
+    approvedDiscounts: deps.approvedDiscounts ?? (() => []),
+    countedSince: deps.countedSince ?? (() => false),
+  };
   // Sell prices by `item:category`: the business's list, and this store's own.
   const list = new Map<string, number>();
   const store = new Map<string, number>();
@@ -389,6 +445,14 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   ): Promise<unknown> => {
     if (!deps.hasPermission(permission)) {
       return Promise.reject(new DomainError('PERMISSION_DENIED'));
+    }
+    for (const row of rows) {
+      if (!categories.some((one) => one.id === row.categoryId)) {
+        throw SALES_REFUSALS.refuse('categoryNotFound', { code: 'ENTITY_NOT_FOUND' });
+      }
+      if (book.item(row.itemId) === null) {
+        throw SALES_REFUSALS.refuse('itemNotFound', { code: 'ENTITY_NOT_FOUND' });
+      }
     }
     for (const row of rows) {
       if (deps.productOf?.(row.itemId) == null) seed(row.itemId);
@@ -492,7 +556,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     };
   })();
   if (lostCart !== null) {
-    checkouts.set(lostCart.id, lostCart.saleNumber);
+    checkouts.set(lostCart.id, { ...lostCart, customerId: null });
     deps.paidCart?.(lostCart);
   }
 
@@ -596,13 +660,16 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     }),
   });
 
-  /** Pieces off a recorded sale, for a return or an exchange; null when it takes none. */
-  const takeBack = (
-    input: Input,
-    exchange: SaleRef | null,
-  ): { sale: SaleRow; amount: number; returnId: string } | null => {
+  type LineBack = {
+    readonly itemId: string;
+    readonly qty: number;
+    readonly damaged: boolean;
+    readonly cause?: RusakCause | null;
+  };
+  /** The sale pieces come back to and what they are worth, once the rules let them. */
+  const judgeBack = (input: Input, forGoods: boolean) => {
     const sale = recorded.get(String(input['saleId']));
-    const lines = input['lines'] as readonly { itemId: string; qty: number; damaged: boolean }[];
+    const lines = input['lines'] as readonly LineBack[];
     if (
       sale === undefined ||
       !saleAllows(
@@ -610,10 +677,25 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         'return',
       )
     ) {
-      return null;
+      throw new DomainError('VALIDATION_FAILED');
     }
     const before = new Map(sale.lines.map((line) => [line.itemId, line.returned]));
     const amount = returnAmount(sale, before, lines, roundingStep, sale.returnedAmount);
+    judgeSaleReturn(book, sale, amount, forGoods);
+    return { sale, lines, amount };
+  };
+  /** Pieces off a recorded sale, for a return or an exchange. */
+  const takeBack = (
+    input: Input,
+    exchange: SaleRef | null,
+  ): { sale: SaleRow; amount: number; returnId: string } => {
+    const { sale, lines, amount } = judgeBack(input, exchange !== null);
+    for (const line of lines) {
+      deps.takeBack?.(
+        { ...line, cause: line.cause ?? null },
+        { id: sale.id, label: sale.saleNumber },
+      );
+    }
     const returnId = `return-${sale.id}-${String(sale.returns.length + 1)}`;
     recorded.set(sale.id, {
       ...sale,
@@ -647,6 +729,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
    * sale's own payments and bon left.
    */
   const exchange = async (back: Input, sale: Input): Promise<unknown> => {
+    judgeBack(back, true);
     const sold = (await port.run('recordSale', sale)) as {
       saleId: string;
       saleNumber: string;
@@ -654,7 +737,6 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     };
     const ref = { saleId: sold.saleId, saleNumber: sold.saleNumber };
     const taken = takeBack(back, ref);
-    if (taken === null) throw new DomainError('VALIDATION_FAILED');
     const from = { saleId: taken.sale.id, saleNumber: taken.sale.saleNumber };
     recorded.set(sold.saleId, { ...recorded.get(sold.saleId)!, exchangedFrom: from });
     const moved = Math.max(0, (deps.owedOn?.(sold.saleId) ?? 0) - Number(sale['bon'] ?? 0));
@@ -884,9 +966,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         openBon(customerId).reduce((sum, sale) => sum + owedOn(sale.id), 0);
       const now = input['now'] === undefined ? null : Number(input['now']);
       const termsOf = (customerId: string) => {
-        const categoryId = added.some((row) => row.id === customerId)
-          ? (categorySet.get(customerId) ?? deps.tenantId)
-          : categoryOf(customerId);
+        const categoryId = categoryOf(customerId);
         const ownBonLimit = bonSet.get(customerId) ?? null;
         const category = categories.find((row) => row.id === categoryId) ?? categories[0]!;
         return {
@@ -1153,6 +1233,35 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           nextCursor: null,
         });
       }
+      if (name === 'saleItems') {
+        return Promise.resolve({
+          rows: (input['itemIds'] as readonly string[]).flatMap((id) => {
+            const item = deps.item?.(id) ?? null;
+            return item === null ? [] : [{ id, ...item, service: deps.isService?.(id) ?? false }];
+          }),
+          nextCursor: null,
+        });
+      }
+      if (name === 'saleCheckout') {
+        const id = String(input['checkoutId']);
+        const opened = checkouts.get(id);
+        return Promise.resolve({
+          rows: opened === undefined ? [] : [{ id, ...opened, cart: null }],
+          nextCursor: null,
+        });
+      }
+      if (name === 'nextSaleNumber') {
+        return Promise.resolve({
+          rows: [{ saleNumber: `J-DEMO-${String(sales + 1)}` }],
+          nextCursor: null,
+        });
+      }
+      if (name === 'nextQuoteNumber') {
+        return Promise.resolve({
+          rows: [{ quoteNumber: `P-DEMO-${String(quoteCount + 1).padStart(4, '0')}` }],
+          nextCursor: null,
+        });
+      }
       return Promise.reject(new Error(`demo sales: no query ${name}`));
     },
     run: (name, input) => {
@@ -1199,6 +1308,10 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           return Promise.reject(new DomainError('PERMISSION_DENIED'));
         }
         const categoryId = input['categoryId'] as string | null;
+        judgeBuyerTerms(book, String(input['customerId']), categoryId !== null);
+        if (categoryId !== null && !categories.some((row) => row.id === categoryId)) {
+          throw SALES_REFUSALS.refuse('categoryNotFound', { code: 'ENTITY_NOT_FOUND' });
+        }
         categorySet.set(input['customerId'] as string, categoryId ?? deps.tenantId);
         deps.notify();
         return Promise.resolve(null);
@@ -1245,6 +1358,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         if (!deps.hasPermission(SALES_PERMISSION.setBonLimit)) {
           return Promise.reject(new DomainError('PERMISSION_DENIED'));
         }
+        judgeBuyerTerms(book, String(input['customerId']), Number(input['bonLimit'] ?? 0) > 0);
         bonSet.set(input['customerId'] as string, input['bonLimit'] as number | null);
         deps.notify();
         return Promise.resolve(null);
@@ -1304,6 +1418,18 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         const categoryId = categoryOf(customerId);
         const lines = input['lines'] as readonly { itemId: string; qty: number }[];
         const id = input['quoteId'] as string;
+        const discount = discountOf()?.amount ?? 0;
+        judgeQuote(
+          book,
+          {
+            id,
+            customerId,
+            itemIds: lines.map((line) => line.itemId),
+            discount,
+            gross: totalOf() + discount,
+          },
+          Number(input['validUntil']),
+        );
         quoteCount += 1;
         const quoteNumber = `P-DEMO-${String(quoteCount).padStart(4, '0')}`;
         const total = totalOf();
@@ -1370,12 +1496,14 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           return Promise.reject(new DomainError('PERMISSION_DENIED'));
         }
         const id = input['checkoutId'] as string;
-        let saleNumber = checkouts.get(id);
-        if (saleNumber === undefined) {
-          sales += 1;
-          saleNumber = `J-DEMO-${String(sales)}`;
-          checkouts.set(id, saleNumber);
-        }
+        const opened = checkouts.get(id);
+        if (opened === undefined) sales += 1;
+        const saleNumber = opened?.saleNumber ?? `J-DEMO-${String(sales)}`;
+        checkouts.set(id, {
+          saleNumber,
+          total: totalOf(),
+          customerId: input['customerId'] as string | null,
+        });
         return Promise.resolve({ saleNumber, total: totalOf() });
       }
       if (name === 'cancelSale') {
@@ -1388,6 +1516,14 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           )
         ) {
           return Promise.reject(new DomainError('VALIDATION_FAILED'));
+        }
+        judgeSaleCancel(book, sale);
+        for (const line of sale.lines) {
+          if (line.qty === line.returned) continue;
+          deps.takeBack?.(
+            { itemId: line.itemId, qty: line.qty - line.returned, damaged: false, cause: null },
+            { id: sale.id, label: sale.saleNumber },
+          );
         }
         deps.cancel?.({
           id: sale.id,
@@ -1474,12 +1610,11 @@ export function demoSalesPort(deps: DemoSalesDeps): {
             'claimWarranty',
           ) ||
           line === undefined ||
-          qty > line.qty - line.returned ||
-          warrantyOf(itemId) === 0 ||
-          (deps.now ?? Date.now)() - sale.soldAt > warrantyOf(itemId) * 86_400_000
+          qty > line.qty - line.returned
         ) {
           return Promise.reject(new DomainError('VALIDATION_FAILED'));
         }
+        judgeClaim(book, sale, warrantyOf(itemId));
         const claimId = `claim-${sale.id}-${String(sale.claims.length + 1)}`;
         deps.swap?.(itemId, qty, { id: claimId, label: sale.saleNumber });
         recorded.set(sale.id, {
@@ -1502,7 +1637,6 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       }
       if (name === 'returnSale') {
         const back = takeBack(input, null);
-        if (back === null) return Promise.reject(new DomainError('VALIDATION_FAILED'));
         deps.cancel?.({ id: back.sale.id, saleNumber: back.sale.saleNumber, total: back.amount });
         deps.notify();
         return Promise.resolve({ returnId: back.returnId, amount: back.amount });
@@ -1519,9 +1653,21 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         }
         const lines = input['lines'] as readonly { itemId: string; qty: number }[];
         const rounding = Number(input['rounding'] ?? 0);
+        const discount = discountOf()?.amount ?? 0;
+        judgeSale(book, {
+          id: ((input['checkoutId'] ?? input['saleId']) as string | null | undefined) ?? null,
+          customerId: input['customerId'] as string | null,
+          itemIds: lines.map((line) => line.itemId),
+          bon: Number(input['bon'] ?? 0),
+          rounding,
+          roundingStep,
+          discount,
+          gross: totalOf() + discount,
+        });
+        deps.judgePayments?.(input['payments'] as DemoSale['payments']);
         const total = totalOf() + rounding;
         const checkoutId = (input['checkoutId'] as string | null | undefined) ?? null;
-        const opened = checkoutId === null ? undefined : checkouts.get(checkoutId);
+        const opened = checkoutId === null ? undefined : checkouts.get(checkoutId)?.saleNumber;
         if (opened === undefined) sales += 1;
         const sale = {
           id:

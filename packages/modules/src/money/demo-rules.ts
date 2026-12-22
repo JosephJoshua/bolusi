@@ -270,34 +270,41 @@ function adjustCash(book: DemoBook, input: Input): void {
   }
 }
 
+export interface DemoPayment {
+  readonly account: string;
+  readonly amount: number;
+  readonly reference?: string | null | undefined;
+  readonly tendered?: number | null | undefined;
+}
+
+/** What each payment of a sale, servisan or debt is refused for by itself. */
+export function judgePayment(book: DemoBook, payment: DemoPayment): void {
+  const { account, amount } = payment;
+  if (account === SYSTEM_ACCOUNT.customerDeposits) return;
+  const tendered = payment.tendered ?? null;
+  const kind = kindOf(book, account);
+  if (kind === null) throw refuse('accountNotUsable');
+  const drawer = kind === DRAWER_KIND;
+  if (drawer) requireUse(book, account);
+  if (
+    !drawer &&
+    referenceRequired(kind as PaymentAccountKind) &&
+    (payment.reference ?? '').trim() === ''
+  ) {
+    throw refuse('referenceRequired');
+  }
+  if (tendered !== null && (!drawer || tendered < amount)) throw refuse('tenderedTooLow');
+}
+
 function receivePayments(book: DemoBook, input: Input): void {
   const document = input['document'] as MoneyDocument;
   const price = book.priceOf(document);
   if (price === null) throw refuse('documentNotFound');
   const money = book.documentMoney(document.id);
   let paid = money?.paid ?? 0;
-  for (const payment of input['payments'] as readonly {
-    readonly account: string;
-    readonly amount: number;
-    readonly reference?: string | null;
-    readonly tendered?: number | null;
-  }[]) {
-    const { account, amount } = payment;
-    const tendered = payment.tendered ?? null;
-    if (account !== SYSTEM_ACCOUNT.customerDeposits) {
-      const kind = kindOf(book, account);
-      if (kind === null) throw refuse('accountNotUsable');
-      const drawer = kind === DRAWER_KIND;
-      if (drawer) requireUse(book, account);
-      if (
-        !drawer &&
-        referenceRequired(kind as PaymentAccountKind) &&
-        (payment.reference ?? '').trim() === ''
-      ) {
-        throw refuse('referenceRequired');
-      }
-      if (tendered !== null && (!drawer || tendered < amount)) throw refuse('tenderedTooLow');
-    }
+  for (const payment of input['payments'] as readonly DemoPayment[]) {
+    const { amount } = payment;
+    judgePayment(book, payment);
     // A DP is no more than the price still owes; once charged, what was really paid is recorded.
     if ((money?.charged ?? 0) === 0 && price > 0 && amount > price - paid) {
       throw refuse('aboveOwed');
