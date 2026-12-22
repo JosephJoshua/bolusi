@@ -12,6 +12,8 @@ export interface Question {
   /** One question, or a conversation whose last answer is checked. */
   readonly ask: string | readonly string[];
   readonly as?: 'manager';
+  /** The photo sent with the first question, by its name in photos/. */
+  readonly photo?: string;
   /**
    * What is remembered as it is asked, and nothing else: these are asked one after another. A
    * habit has its topic; one without is told.

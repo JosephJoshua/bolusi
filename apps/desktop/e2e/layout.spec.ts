@@ -1751,6 +1751,53 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     }
     await expect(page.getByTestId('desktop.assistant.remindersEmpty')).toBeVisible();
     await check(`assistant-reminders-empty-${size}`);
+    // A nota pasted from another program goes with the question, and opens whole from it.
+    await page.getByTestId('desktop.assistant.new').click();
+    const pasteNota = (): Promise<void> =>
+      listAsk
+        .locator('textarea')
+        .or(listAsk)
+        .first()
+        .evaluate(async (element) => {
+          const canvas = document.createElement('canvas');
+          canvas.width = 600;
+          canvas.height = 800;
+          const paper = canvas.getContext('2d');
+          if (paper === null) throw new Error('no canvas to draw the nota on');
+          paper.fillStyle = '#f7f4ec';
+          paper.fillRect(0, 0, 600, 800);
+          paper.fillStyle = '#2f3136';
+          paper.font = 'bold 30px monospace';
+          paper.fillText('Sumber Jaya Sparepart', 90, 120);
+          paper.font = '24px monospace';
+          paper.fillText('5  LCD Samsung A14    950.000', 60, 260);
+          paper.fillText('3  Baterai Vivo Y12   300.000', 60, 310);
+          paper.font = 'bold 28px monospace';
+          paper.fillText('TOTAL     1.250.000', 60, 400);
+          const png = await new Promise<Blob | null>((done) => canvas.toBlob(done));
+          if (png === null) throw new Error('the nota was not drawn');
+          const clipboardData = new DataTransfer();
+          clipboardData.items.add(new File([png], 'nota.png', { type: 'image/png' }));
+          element.dispatchEvent(
+            new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }),
+          );
+        });
+    const staged = page.getByTestId('desktop.assistant.staged').locator('img');
+    await pasteNota();
+    await expect(staged).toHaveCount(1);
+    await pasteNota();
+    await expect(staged).toHaveCount(2);
+    await check(`assistant-photo-staged-${size}`);
+    await page.getByTestId('desktop.assistant.staged.remove').last().click();
+    await expect(staged).toHaveCount(1);
+    await page.getByTestId('desktop.assistant.composer.send').click();
+    await expect(lastTurn().getByTestId('desktop.assistant.answer')).toBeVisible();
+    await expect(page.getByTestId('desktop.assistant.staged')).toHaveCount(0);
+    await check(`assistant-photo-answer-${size}`);
+    await lastTurn().getByTestId('desktop.assistant.askedPhoto').click();
+    await expect(page.getByRole('dialog').locator('img')).toBeVisible();
+    await check(`assistant-photo-open-${size}`);
+    await page.keyboard.press('Escape');
     // What it is told to remember shows under the answer and in its list, and is forgotten there.
     await page.getByTestId('desktop.assistant.new').click();
     await listAsk

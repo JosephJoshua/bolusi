@@ -12,6 +12,8 @@ interface Candidate {
   readonly usd: readonly [number, number, number];
   /** What the call says about thinking and caching, in the endpoint's own words. */
   readonly thinking: Record<string, unknown>;
+  /** Known to read photos: the rest are asked none. */
+  readonly images?: true;
 }
 
 const OFF = { reasoning: { enabled: false } };
@@ -38,7 +40,10 @@ export const CANDIDATES: Readonly<Record<string, Candidate>> = {
     thinking: { thinking: { type: 'disabled' } },
   },
   // The app's own first model, for when DeepSeek's key has no balance.
-  'deepseek-flash-router': router('~deepseek/deepseek-flash-latest', [0.3, 0.006, 1.2], OFF),
+  'deepseek-flash-router': {
+    ...router('~deepseek/deepseek-flash-latest', [0.3, 0.006, 1.2], OFF),
+    images: true,
+  },
   'claude-haiku-5.5': router('anthropic/claude-haiku-5.5', [0.1, 0.01, 0.5], { ...OFF, ...KEEP }),
   'claude-haiku-5.5-low': router('anthropic/claude-haiku-5.5', [0.1, 0.01, 0.5], {
     ...LOW,
@@ -77,7 +82,7 @@ export function candidate(
       provider: one.name.startsWith('z-ai/') ? 'glm' : 'deepseek',
       prices: [{ inputUsd, cachedInputUsd, outputUsd }],
       maxInputTokens: 200_000,
-      images: false,
+      images: one.images === true,
       audio: false,
     },
     provider: openAiFormatProvider(URLS[one.key], key, (url, init) => {

@@ -1134,7 +1134,7 @@ const source = {
         placeholder: 'Tulis pertanyaan Anda',
         photo: {
           reading: 'Menyiapkan foto',
-          placeholder: 'Tanyakan tentang foto ini',
+          placeholder: 'Tanyakan foto ini',
           question: 'Tolong jelaskan foto ini.',
         },
         send: 'Kirim pertanyaan',
