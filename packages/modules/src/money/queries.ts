@@ -225,7 +225,12 @@ export interface MoneyEntryRow {
    * (`cashMoveLock`, `paymentVoidLock`); null for one that can and for every other record.
    */
   readonly voidLock:
-    'depositSettled' | 'laterCountSettled' | 'paymentRefunded' | 'depositSpent' | null;
+    | 'depositSettled'
+    | 'laterCountSettled'
+    | 'paymentRefunded'
+    | 'depositSpent'
+    | 'paidByExchange'
+    | null;
 }
 
 export interface DocumentMoney {
@@ -407,6 +412,7 @@ async function paymentLocks(
           payment.documentKind === DEPOSIT_DOCUMENT_KIND
             ? (left.get(payment.documentId) ?? 0)
             : null,
+        byExchange: payment.account === SYSTEM_ACCOUNT.exchangedSale,
       }),
     ]),
   );

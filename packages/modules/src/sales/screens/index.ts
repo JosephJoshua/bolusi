@@ -15,6 +15,7 @@ export { SaleSurface, type SaleSurfaceProps } from './Sale.js';
 export { opensSale, opensSalesRecords } from '../sale-access.js';
 export { parseSalesDraft, type SalesDraft } from '../cart-draft.js';
 export type { SaleDraftKeeping, SellTo } from '../sale.js';
+export type { ExchangeStart } from '../sale-exchange.js';
 export type { SaleCustomerRow } from '../queries.js';
 export { SALES_MODULE_ID } from '../constants.js';
 export { CustomersSurface, type CustomersSurfaceProps } from './Customers.js';

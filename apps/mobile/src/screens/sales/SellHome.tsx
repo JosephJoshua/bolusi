@@ -31,6 +31,7 @@ import {
   tsales,
   type QuoteDetail,
   type SaleCustomerRow,
+  type ExchangeStart,
   type SellTo,
   type SaleDraftKeeping,
   type SalesRuntime,
@@ -149,6 +150,11 @@ export function SellHome({
     setSellTo({ nonce: Date.now(), quote });
     setSection('sale');
   }, []);
+  // "Tukar barang" on a sale: Jual picks what replaces the pieces brought back.
+  const sellExchange = useCallback((exchange: ExchangeStart) => {
+    setSellTo({ nonce: Date.now(), exchange });
+    setSection('sale');
+  }, []);
   const [steps, setSteps] = useState<Readonly<Record<Section, PlaceStep | null>>>(NO_STEPS);
   const registerSaleStep = useCallback(
     (step: PlaceStep | null) =>
@@ -256,6 +262,7 @@ export function SellHome({
               documentPrinter={documentPrinter}
               onRegisterStep={registerHistoryStep}
               onOpenCustomer={openCustomer}
+              onExchange={sells ? sellExchange : undefined}
               open={openSale}
             />
           </View>
@@ -271,6 +278,7 @@ export function SellHome({
                 open={customerOpen}
                 onRegisterStep={registerCustomersStep}
                 onSell={sells ? sellToCustomer : undefined}
+                onExchange={sells ? sellExchange : undefined}
               />
             </RepairRuntimeProvider>
           </View>

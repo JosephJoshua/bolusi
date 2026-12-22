@@ -707,7 +707,13 @@ describe('history', () => {
   });
 
   test('a payment stays once its money went back or its deposit was spent', () => {
-    const none = { refunded: 0, paidIn: 100, refundedThrough: 0, paidInThrough: 100 };
+    const none = {
+      refunded: 0,
+      paidIn: 100,
+      refundedThrough: 0,
+      paidInThrough: 100,
+      byExchange: false,
+    };
     expect(paymentVoidLock(60, { ...none, depositLeft: null })).toBeNull();
     expect(paymentVoidLock(60, { ...none, refunded: 50, depositLeft: null })).toBe(
       'paymentRefunded',
@@ -717,6 +723,10 @@ describe('history', () => {
     ).toBe('paymentRefunded');
     expect(paymentVoidLock(60, { ...none, depositLeft: 60 })).toBeNull();
     expect(paymentVoidLock(60, { ...none, depositLeft: 59 })).toBe('depositSpent');
+    // Goods brought back stand behind it: only the sale's own cancel or return undoes it.
+    expect(paymentVoidLock(60, { ...none, byExchange: true, depositLeft: null })).toBe(
+      'paidByExchange',
+    );
   });
 
   test('a void limit of 0 cancels no payment, the same as not holding it', () => {

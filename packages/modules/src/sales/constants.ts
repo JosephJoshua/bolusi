@@ -153,6 +153,11 @@ export const SALES_OP = {
    */
   saleReturned: 'sales.sale_returned',
   /**
+   * "Tukar barang": pieces of a sale brought back and other goods taken for them in one step. What
+   * they were worth pays the new sale, so no money goes back and whoever sells may do it.
+   */
+  saleExchanged: 'sales.sale_exchanged',
+  /**
    * A Jasa line of a cancelled or returned sale taken back: nothing comes back to stock, so this
    * stands in its unit where a piece's `inventory.item_sale_reversed` would.
    */

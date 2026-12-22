@@ -11,7 +11,14 @@ import {
   RUSAK_CAUSES,
   type RusakCause,
 } from '../inventory/constants.js';
-import { chargeOp, paymentOp, reduceChargeOp, zPaymentInput } from '../money/commands.js';
+import {
+  chargeOp,
+  exchangeChargeOp,
+  paymentOp,
+  reduceChargeOp,
+  refundOp,
+  zPaymentInput,
+} from '../money/commands.js';
 import { SYSTEM_ACCOUNT } from '../money/constants.js';
 import { documentMoneyQuery } from '../money/queries.js';
 import { zPhone } from '../repair/phone-input.js';
@@ -89,7 +96,7 @@ import {
   zCartPakets,
   type SalePaket,
 } from './paket.js';
-import { returnAmount } from './returns.js';
+import { returnAmount, returnSplit } from './returns.js';
 import { checkoutCartOf } from './applier.js';
 import { saleAllows, saleStage } from './machine.js';
 
@@ -660,10 +667,28 @@ export async function openCheckoutHandler(
  * total charged and paid, then the sale settled. A cart paid by QR first is rung up under its own
  * id and number, its QR payments counted. Every op is judged again by its rule.
  */
-export async function recordSaleHandler(
+export function recordSaleHandler(
   input: z.output<typeof recordSaleInput>,
   ctx: CommandContext,
 ): Promise<CommandHandlerResult<{ saleId: string; saleNumber: string; total: number }>> {
+  return ringUp(input, ctx, null);
+}
+
+/** Pieces brought back from another sale that pay this one ("Tukar barang"). */
+interface ExchangeCredit {
+  /** The sale they came from, as money names it. */
+  readonly from: { readonly kind: string; readonly id: string; readonly label: string };
+  /** What they give back at most; the new sale takes no more than it costs. */
+  readonly amount: number;
+  readonly saleId: string;
+  readonly reason: string;
+}
+
+async function ringUp(
+  input: z.output<typeof recordSaleInput>,
+  ctx: CommandContext,
+  exchange: ExchangeCredit | null,
+) {
   requireStore(ctx, 'lines');
   const priced = await priceSale(input, ctx);
   const { categoryId, lines, services, pakets } = priced;
@@ -684,19 +709,20 @@ export async function recordSaleHandler(
   }
   const before = checkout === undefined ? 0 : await paidOnCheckout(ctx, checkout.id);
   const given = input.payments.reduce((sum, payment) => sum + payment.amount, 0);
+  const swapped = Math.min(exchange?.amount ?? 0, Math.max(0, total - before));
   if (before > total) {
     // A QR paid twice: the cart as it was opened is rung up, and the extra is given back from Kas.
     if (given > 0) throw invalid('payments', 'already paid in full');
     if (checkout!.total !== total) throw invalid('lines', `at least ${String(before)}`);
-  } else if (before + given + input.bon !== total) {
-    throw invalid('payments', `expected ${String(total - before - input.bon)}`);
+  } else if (before + given + swapped + input.bon !== total) {
+    throw invalid('payments', `expected ${String(total - before - swapped - input.bon)}`);
   }
   if (input.bon > 0 && input.customerId === null) throw invalid('bon', 'needs a customer');
 
   const saleNumber =
     checkout?.saleNumber ??
     (await ctx.query(nextSaleNumberQuery, { deviceId: ctx.deviceId })).rows[0]!.saleNumber;
-  const saleId = checkout?.id ?? input.saleId ?? ctx.newId();
+  const saleId = exchange?.saleId ?? checkout?.id ?? input.saleId ?? ctx.newId();
   const sink = { kind: SALE_SINK_KIND, id: saleId, label: saleNumber };
   const document = { kind: SALES_DOCUMENT_KIND, id: saleId, label: saleNumber };
   const saleOp = (type: string, payload: Record<string, unknown>) =>
@@ -736,6 +762,24 @@ export async function recordSaleHandler(
           ...(payment.depositOf === undefined ? {} : { depositOf: payment.depositOf }),
         }),
       ),
+      // The goods brought back pay last, so money back on the new sale is its own cash first.
+      ...(exchange === null || swapped === 0
+        ? []
+        : [
+            refundOp(ctx, exchange.from, {
+              account: SYSTEM_ACCOUNT.exchangedSale,
+              amount: swapped,
+              reason: exchange.reason,
+              reference: null,
+              exchangeTo: saleId,
+            }),
+            paymentOp(ctx, document, {
+              account: SYSTEM_ACCOUNT.exchangedSale,
+              amount: swapped,
+              reference: null,
+              tendered: null,
+            }),
+          ]),
       saleOp(SALES_OP.saleSettled, {}),
     ],
     result: { saleId, saleNumber, total },
@@ -959,16 +1003,8 @@ export const returnSaleInput = z
   })
   .strict();
 
-/**
- * "Retur barang": some of a sale's pieces brought back. Each goes back to stock, or to Rusak when
- * damaged, and its share of the sale comes off, so what was paid for it waits in Kas to be given
- * back (or lowers what is still owed on bon). The rules judge when (the return days, or an owner)
- * and who (a refund within limit).
- */
-export async function returnSaleHandler(
-  input: z.output<typeof returnSaleInput>,
-  ctx: CommandContext,
-): Promise<CommandHandlerResult<{ returnId: string; amount: number }>> {
+/** The pieces a return or an exchange brings back, checked against the sale, and their worth. */
+async function piecesBack(input: z.output<typeof returnSaleInput>, ctx: CommandContext) {
   requireStore(ctx, 'saleId');
   const sale = (await ctx.query(saleQuery, { saleId: input.saleId })).rows[0];
   if (sale === undefined) throw invalid('saleId', 'not found');
@@ -985,10 +1021,27 @@ export async function returnSaleHandler(
   }
   const { step } = (await ctx.query(cashRoundingQuery, {})).rows[0]!;
   const amount = returnAmount(sale, before, input.lines, step, sale.returnedAmount);
-  const services = new Set(sale.lines.filter((line) => line.service).map((line) => line.itemId));
+  return {
+    sale,
+    amount,
+    services: new Set(sale.lines.filter((line) => line.service).map((line) => line.itemId)),
+    sink: { kind: SALE_SINK_KIND, id: sale.id, label: sale.saleNumber } as const,
+    document: { kind: SALES_DOCUMENT_KIND, id: sale.id, label: sale.saleNumber },
+  };
+}
+
+/**
+ * "Retur barang": some of a sale's pieces brought back. Each goes back to stock, or to Rusak when
+ * damaged, and its share of the sale comes off, so what was paid for it waits in Kas to be given
+ * back (or lowers what is still owed on bon). The rules judge when (the return days, or an owner)
+ * and who (a refund within limit).
+ */
+export async function returnSaleHandler(
+  input: z.output<typeof returnSaleInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ returnId: string; amount: number }>> {
+  const { sale, amount, services, sink, document } = await piecesBack(input, ctx);
   const returnId = ctx.newId();
-  const sink = { kind: SALE_SINK_KIND, id: sale.id, label: sale.saleNumber };
-  const document = { kind: SALES_DOCUMENT_KIND, id: sale.id, label: sale.saleNumber };
   return {
     ops: [
       ctx.op({
@@ -1010,6 +1063,72 @@ export async function returnSaleHandler(
       ),
     ],
     result: { returnId, amount },
+  };
+}
+
+export const exchangeSaleInput = z
+  .object({
+    /** The pieces brought back, from which sale and why. */
+    back: returnSaleInput,
+    /** The goods taken instead, with the payments for what they cost beyond the pieces' worth. */
+    sale: recordSaleInput,
+  })
+  .strict();
+export type ExchangeSaleInput = z.input<typeof exchangeSaleInput>;
+
+/**
+ * "Tukar barang": pieces brought back and other goods sold for them, in one step that stands or
+ * falls whole. The pieces' worth lowers what is still owed on bon for them first; what was paid of
+ * it pays the new sale. Goods worth less leave the rest on the sale the pieces came from, for whoever may refund.
+ */
+export async function exchangeSaleHandler(
+  input: z.output<typeof exchangeSaleInput>,
+  ctx: CommandContext,
+): Promise<
+  CommandHandlerResult<{ saleId: string; saleNumber: string; total: number; left: number }>
+> {
+  const { sale: from, amount, services, sink, document } = await piecesBack(input.back, ctx);
+  if (input.back.lines.some((line) => services.has(line.itemId))) {
+    throw invalid('lines', 'a service cannot be handed back');
+  }
+  const { reason } = input.back;
+  const saleId = input.sale.checkoutId ?? input.sale.saleId ?? ctx.newId();
+  const money = (await ctx.query(documentMoneyQuery, { kind: SALES_DOCUMENT_KIND, id: from.id }))
+    .rows[0]!;
+  const { refunds } = returnSplit(amount, Math.max(0, money.balance));
+  const sold = await ringUp(input.sale, ctx, { from: document, amount: refunds, saleId, reason });
+  return {
+    ops: [
+      ctx.op({
+        type: SALES_OP.saleExchanged,
+        entityType: SALES_RETURN_ENTITY,
+        entityId: ctx.newId(),
+        payload: {
+          saleId: from.id,
+          reason,
+          lines: input.back.lines.map(({ itemId, qty, damaged }) => ({ itemId, qty, damaged })),
+          amount,
+          exchangeTo: saleId,
+        },
+      }),
+      ...(amount > 0 ? [exchangeChargeOp(ctx, document, amount, reason, saleId)] : []),
+      ...input.back.lines.map((line) =>
+        ctx.op({
+          type: INVENTORY_OP.itemExchanged,
+          entityType: INVENTORY_MOVEMENT_ENTITY,
+          entityId: ctx.newId(),
+          payload: {
+            itemId: line.itemId,
+            qty: line.qty,
+            sink,
+            exchangeTo: saleId,
+            ...(line.damaged ? { damaged: true, cause: line.cause } : {}),
+          },
+        }),
+      ),
+      ...sold.ops,
+    ],
+    result: { ...sold.result, left: Math.max(0, refunds - sold.result.total) },
   };
 }
 

@@ -53,8 +53,8 @@ export interface ReturnPickLine {
   readonly service: boolean;
 }
 
-export interface SaleReturn {
-  readonly status: SaleReturnStatus;
+/** Pieces of a sale picked to come back, for money (a return) or for other goods (an exchange). */
+export interface PiecesForm {
   readonly lines: readonly ReturnPickLine[];
   readonly setQty: (itemId: string, qty: number) => void;
   readonly setDamaged: (itemId: string, damaged: boolean) => void;
@@ -74,6 +74,10 @@ export interface SaleReturn {
   readonly setReason: (reason: string) => void;
   /** Some pieces and a reason. */
   readonly ready: boolean;
+}
+
+export interface SaleReturn extends PiecesForm {
+  readonly status: SaleReturnStatus;
   readonly runner: ActionRunner;
   /**
    * Takes the pieces back (own) or asks for it (ask, rejected); `onDone` after a return, and once
@@ -111,17 +115,29 @@ export interface ReturnTotal {
   readonly amount: number;
 }
 
+/** What a form calls the figures at its foot. */
+export interface ReturnTotalNames {
+  readonly worth: string;
+  readonly left: string;
+}
+
 /** A return's amount as its form shows it: split when part of it only lowers the bon. */
-export function returnTotals(amount: number, owed: number): readonly ReturnTotal[] {
+export function returnTotals(
+  amount: number,
+  owed: number,
+  /** The pieces' worth, and what is left of it once the bon is lowered: money back, or what pays. */
+  names: ReturnTotalNames = {
+    worth: tsales('sales.return.worth'),
+    left: tsales('sales.return.amount'),
+  },
+): readonly ReturnTotal[] {
   const { reduces, refunds } = returnSplit(amount, owed);
-  if (reduces === 0) return [{ key: 'amount', label: tsales('sales.return.amount'), amount }];
+  if (reduces === 0) return [{ key: 'amount', label: names.left, amount }];
   return [
-    { key: 'worth', label: tsales('sales.return.worth'), amount },
+    { key: 'worth', label: names.worth, amount },
     // Shown as taken off, so the lines read as a sum down to what goes back.
     { key: 'reduces', label: tsales('sales.return.reducesBon'), amount: -reduces },
-    ...(refunds > 0
-      ? [{ key: 'refunds' as const, label: tsales('sales.return.amount'), amount: refunds }]
-      : []),
+    ...(refunds > 0 ? [{ key: 'refunds' as const, label: names.left, amount: refunds }] : []),
   ];
 }
 
@@ -196,8 +212,22 @@ function askedPicks(input: Readonly<Record<string, unknown>>): {
   return { picks, reason: typeof input['reason'] === 'string' ? input['reason'] : '' };
 }
 
+/** What a sale's returns are listed under: some may be exchanges. */
+export function returnsTitle(rows: readonly Pick<SaleReturnRow, 'exchange'>[]): string {
+  const swaps = rows.filter((row) => row.exchange !== null).length;
+  if (swaps === 0) return tsales('sales.return.title');
+  return tsales(swaps === rows.length ? 'sales.exchange.title' : 'sales.exchange.titleBoth');
+}
+
 /** Who took a return, and who asked for it when an approver took it: the same on every screen. */
-export function returnByLine(row: Pick<SaleReturnRow, 'byName' | 'askedByName'>): string {
+export function returnByLine(
+  row: Pick<SaleReturnRow, 'byName' | 'askedByName' | 'exchange'>,
+): string {
+  if (row.exchange !== null) {
+    return row.byName === null
+      ? tsales('sales.exchange.byLineUnknown')
+      : tsales('sales.exchange.byLine', { name: row.byName });
+  }
   if (row.byName === null) return tsales('sales.return.byLineUnknown');
   if (row.askedByName === null) return tsales('sales.return.byLine', { name: row.byName });
   return tsales('sales.return.byAsked', { asker: row.askedByName, name: row.byName });
@@ -241,16 +271,10 @@ export function saleReturnStatus(
   return 'ask';
 }
 
-export function useSaleReturn(saleId: string, now: number): SaleReturn {
-  const sales = useSalesRuntime();
-  const money = useMoneyRuntime();
-  const runner = useActionRunner();
+/** The pieces picked on one sale, and what they are worth: what a return and an exchange share. */
+export function usePiecesBack(saleId: string, now: number, names?: ReturnTotalNames) {
   const [reason, setReason] = useState('');
   const [picked, setPicked] = useState<ReadonlyMap<string, ReturnPick>>(new Map());
-  const holds = money.hasPermission(MONEY_PERMISSION.refund);
-  const limit = holds ? money.limitOf(MONEY_PERMISSION.refund) : null;
-  const sells = sales.hasPermission(SALES_PERMISSION.sell);
-  const lateAllowed = sales.hasPermission(SALES_PERMISSION.returnLate);
   const read = useSalesQuery(
     async (rt) => (await rt.query('sale', { saleId })).rows[0] ?? null,
     `saleToReturn:${saleId}`,
@@ -266,6 +290,84 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
   // never paid, nor through a way it did not come.
   const returnsDone = sale?.returns.length ?? 0;
   const back = useMoneyBack(saleId, `return:${String(returnsDone)}`);
+  const set = (itemId: string, change: Partial<ReturnPick>) =>
+    setPicked((current) => {
+      const next = new Map(current);
+      const was = next.get(itemId) ?? { qty: 0, damaged: false, cause: null };
+      next.set(itemId, { ...was, ...change });
+      return next;
+    });
+  const start = (picks: ReadonlyMap<string, ReturnPick>, why: string): void => {
+    setPicked(picks);
+    setReason(why);
+  };
+  /** The form with `shown` in place of what is being picked here (an ask that waits). */
+  const form = (shown: { picks: ReadonlyMap<string, ReturnPick>; reason: string } | null) => {
+    const picks = shown?.picks ?? picked;
+    const lines: ReturnPickLine[] = (sale?.lines ?? []).map((line) => {
+      const pick = picks.get(line.itemId);
+      const pieces = Math.max(0, line.qty - line.returned);
+      return {
+        itemId: line.itemId,
+        name: line.name,
+        sold: line.qty,
+        returnedBefore: line.returned,
+        left: pieces,
+        qty: Math.min(pick?.qty ?? 0, pieces),
+        damaged: !line.service && (pick?.damaged ?? false),
+        cause: !line.service && pick?.damaged === true ? pick.cause : null,
+        service: line.service,
+      };
+    });
+    const chosen = lines
+      .filter((line) => line.qty > 0)
+      .map((line) => ({
+        itemId: line.itemId,
+        qty: line.qty,
+        damaged: line.damaged,
+        cause: line.damaged ? line.cause : null,
+      }));
+    const before = new Map((sale?.lines ?? []).map((line) => [line.itemId, line.returned]));
+    const amount =
+      sale === null ? 0 : returnAmount(sale, before, chosen, step, sale.returnedAmount);
+    const broken = sale === null ? { names: [], saving: 0 } : paketsBroken(sale, before, chosen);
+    const fields: PiecesForm = {
+      lines,
+      setQty: (itemId, qty) => set(itemId, { qty: Math.max(0, Math.floor(qty)) }),
+      setDamaged: (itemId, damaged) => set(itemId, { damaged }),
+      setCause: (itemId, cause) => set(itemId, { cause }),
+      amount,
+      totals: returnTotals(amount, back.owed, names),
+      paketNote:
+        broken.saving === 0
+          ? null
+          : tsales('sales.return.paketBroken', {
+              name: broken.names.join(', '),
+              amount: formatMoney(broken.saving),
+            }),
+      late: sale !== null && !withinReturnDays(sale.soldAt, now, RETURN_DAYS),
+      reason: shown?.reason ?? reason,
+      setReason: (next) => setReason(next.slice(0, MAX_DISCOUNT_REASON)),
+      ready:
+        chosen.length > 0 &&
+        reason.trim() !== '' &&
+        chosen.every((line) => !line.damaged || line.cause !== null),
+    };
+    return { fields, chosen };
+  };
+  return { sale, back, returnsDone, reason, start, form };
+}
+
+export function useSaleReturn(saleId: string, now: number): SaleReturn {
+  const sales = useSalesRuntime();
+  const money = useMoneyRuntime();
+  const runner = useActionRunner();
+  const pieces = usePiecesBack(saleId, now);
+  const { sale, back, returnsDone, reason, start } = pieces;
+  const holds = money.hasPermission(MONEY_PERMISSION.refund);
+  const limit = holds ? money.limitOf(MONEY_PERMISSION.refund) : null;
+  const sells = sales.hasPermission(SALES_PERMISSION.sell);
+  const lateAllowed = sales.hasPermission(SALES_PERMISSION.returnLate);
   const [confirmingRun, setConfirmingRun] = useState<(() => void) | null>(null);
   const requests = useMoneyQuery(
     async (rt): Promise<readonly ApprovalRow[]> =>
@@ -303,60 +405,21 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
       const was = asks.find((row) => row.id === watchedRef);
       if (was !== undefined) {
         const again = askedPicks(was.input);
-        setPicked(again.picks);
-        setReason(again.reason);
+        start(again.picks, again.reason);
       }
       return;
     }
-    setPicked(new Map());
-    setReason('');
+    start(new Map(), '');
     done?.();
   }, [loaded, waitingId, watchedStatus]);
   // While an ask waits, the form shows what it asked for, not a fresh pick.
   const asked = request?.status === 'waiting' ? askedPicks(request.input) : null;
-  const shownPicks = asked?.picks ?? picked;
   const withdraw = useWithdrawRequest(money.approvals, SALES_APPROVAL_KIND.return);
-  const lines: ReturnPickLine[] = (sale?.lines ?? []).map((line) => {
-    const pick = shownPicks.get(line.itemId);
-    const left = Math.max(0, line.qty - line.returned);
-    return {
-      itemId: line.itemId,
-      name: line.name,
-      sold: line.qty,
-      returnedBefore: line.returned,
-      left,
-      qty: Math.min(pick?.qty ?? 0, left),
-      damaged: !line.service && (pick?.damaged ?? false),
-      cause: !line.service && pick?.damaged === true ? pick.cause : null,
-      service: line.service,
-    };
-  });
-  const chosen = lines
-    .filter((line) => line.qty > 0)
-    .map((line) => ({
-      itemId: line.itemId,
-      qty: line.qty,
-      damaged: line.damaged,
-      cause: line.damaged ? line.cause : null,
-    }));
-  const amount =
-    sale === null
-      ? 0
-      : returnAmount(
-          sale,
-          new Map(sale.lines.map((line) => [line.itemId, line.returned])),
-          chosen,
-          step,
-          sale.returnedAmount,
-        );
-  const broken =
-    sale === null
-      ? { names: [], saving: 0 }
-      : paketsBroken(sale, new Map(sale.lines.map((line) => [line.itemId, line.returned])), chosen);
+  const { fields, chosen } = pieces.form(asked);
+  const { amount, late, ready } = fields;
   // What this return gives back, by way; money already waiting from an earlier return is not
   // counted again.
   const backBy = back.lines(amount);
-  const late = sale !== null && !withinReturnDays(sale.soldAt, now, RETURN_DAYS);
   // A limited person's return is weighed as the rules weigh it: with what already came off the sale.
   const weighed = useMoneyQuery(
     async (rt) =>
@@ -389,36 +452,9 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
           request,
           answerableAsk(asks, SALES_APPROVAL_KIND.return, money.limitOf) !== null,
         );
-  const ready =
-    chosen.length > 0 &&
-    reason.trim() !== '' &&
-    chosen.every((line) => !line.damaged || line.cause !== null);
-  const set = (itemId: string, change: Partial<ReturnPick>) =>
-    setPicked((current) => {
-      const next = new Map(current);
-      const was = next.get(itemId) ?? { qty: 0, damaged: false, cause: null };
-      next.set(itemId, { ...was, ...change });
-      return next;
-    });
   return {
     status,
-    lines,
-    setQty: (itemId, qty) => set(itemId, { qty: Math.max(0, Math.floor(qty)) }),
-    setDamaged: (itemId, damaged) => set(itemId, { damaged }),
-    setCause: (itemId, cause) => set(itemId, { cause }),
-    amount,
-    totals: returnTotals(amount, back.owed),
-    paketNote:
-      broken.saving === 0
-        ? null
-        : tsales('sales.return.paketBroken', {
-            name: broken.names.join(', '),
-            amount: formatMoney(broken.saving),
-          }),
-    late,
-    reason: asked?.reason ?? reason,
-    setReason: (next) => setReason(next.slice(0, MAX_DISCOUNT_REASON)),
-    ready,
+    ...fields,
     runner,
     note: status === 'rejected' ? (request?.note ?? null) : null,
     done: sale?.returns ?? [],
@@ -451,8 +487,7 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
           void runner.run(async () => {
             await sales.run('returnSale', input);
             await cashBackAfter(money, sale, false);
-            setPicked(new Map());
-            setReason('');
+            start(new Map(), '');
             onDone?.();
           });
         });

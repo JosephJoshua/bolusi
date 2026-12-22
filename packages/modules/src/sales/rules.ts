@@ -35,8 +35,13 @@ import {
 } from './machine.js';
 import { INVENTORY_OP } from '../inventory/constants.js';
 import type { StockSourceTarget } from '../inventory/stock-source.js';
-import { MONEY_PERMISSION } from '../money/constants.js';
-import { documentBalance, documentTotal, isDrawerAccount } from '../money/rules.js';
+import { MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
+import {
+  documentBalance,
+  documentTotal,
+  exchangeEntries,
+  isDrawerAccount,
+} from '../money/rules.js';
 import type { InventoryDatabase } from '../inventory/schema.js';
 import type { MoneyDatabase } from '../money/schema.js';
 import { approvedPermitInputs } from '../approvals/permits.js';
@@ -70,6 +75,7 @@ import type {
   PricesSetPayload,
   PriceRulesSetPayload,
   SaleRecordedPayload,
+  SaleExchangedPayload,
   SaleReturnedPayload,
   StorePricesSetPayload,
   WarrantyClaimedPayload,
@@ -1433,7 +1439,9 @@ export const saleSettledRule: Rule = async (op, { db }) => {
       code: 'VALIDATION_FAILED',
       details: { field: 'payments', issue: 'the sale is not paid in full' },
     });
-  } // A rounded sale was paid all in cash at the counter: no rounding on a transfer, QRIS or EDC.
+  }
+  // A rounded sale was paid all in cash at the counter, whatever goods brought back paid of it: no
+  // rounding on a transfer, QRIS or EDC.
   const rounded = await db
     .selectFrom('salesSales')
     .select('rounding')
@@ -1451,6 +1459,7 @@ export const saleSettledRule: Rule = async (op, { db }) => {
       .where('documentId', '=', document.id)
       .execute();
     for (const { account } of accounts) {
+      if (account === SYSTEM_ACCOUNT.exchangedSale) continue;
       if (account === null || !(await isDrawerAccount(money, op, account))) {
         throw refuse('wrongRounding', {
           code: 'VALIDATION_FAILED',
@@ -1615,6 +1624,38 @@ export function saleReturnWhole(
   return goodsBackWhole(op, db, (op.payload as { readonly saleId: string }).saleId);
 }
 
+/**
+ * An exchange's unit: its pieces back and off the sale they came from, the new sale rung up in the
+ * same step, and every rupiah of value that left the one paid into the other.
+ */
+export async function saleExchangeWhole(
+  op: SignedOperation,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the judging side's projection
+  db: Kysely<any>,
+): Promise<void> {
+  const { saleId, exchangeTo } = op.payload as SaleExchangedPayload;
+  await goodsBackWhole(op, db, saleId);
+  const sale = await requireSale(db as Kysely<SalesDatabase> as unknown as Db, op, exchangeTo);
+  const store = op.storeId ?? '';
+  const money = db as Parameters<typeof documentTotal>[0];
+  const moved = await exchangeEntries(money, store, 'refund_paid', exchangeTo);
+  const paid = await (db as Kysely<MoneyDatabase>)
+    .selectFrom('moneyEntries')
+    .select((eb) => eb.fn.coalesce(eb.fn.sum<number | string>('amount'), eb.lit(0)).as('paid'))
+    .where('storeId', '=', store)
+    .where('kind', '=', 'payment_received')
+    .where('account', '=', SYSTEM_ACCOUNT.exchangedSale)
+    .where('documentKind', '=', SALES_DOCUMENT_KIND)
+    .where('documentId', '=', exchangeTo)
+    .executeTakeFirst();
+  if (sale.settledAt === null || moved !== Number(paid?.paid ?? 0)) {
+    throw refuse('notPaid', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'payments', issue: 'the exchange did not pay the new sale' },
+    });
+  }
+}
+
 /** A warranty claim's unit: the claimed pieces moved from stock into Rusak under it. */
 export async function warrantyClaimWhole(
   op: SignedOperation,
@@ -1721,11 +1762,11 @@ export async function returnedFrom(
 }
 
 /**
- * "Retur barang": pieces of a settled, standing sale, no more of an item than it sold less what
- * already came back, within the return days unless an owner takes them, for exactly their share of
- * the sale, by an owner or a Manajer within their refund limit.
+ * Pieces brought back, whether for money or for other goods: of a settled, standing sale, no more
+ * of an item than it sold less what already came back, within the return days unless an owner takes
+ * them, for exactly their share of the sale, which it returns.
  */
-export const saleReturnedRule: Rule = async (op, ctx) => {
+async function requireReturnable(op: SignedOperation, ctx: Parameters<Rule>[1]): Promise<number> {
   const { db } = ctx;
   const payload = payloadOf<SaleReturnedPayload>(op);
   const twice = await db
@@ -1804,10 +1845,59 @@ export const saleReturnedRule: Rule = async (op, ctx) => {
       details: { field: 'amount', issue: `expected ${amount}` },
     });
   }
+  return amount;
+}
+
+/** "Retur barang": pieces back for money, by an owner or a Manajer within their refund limit. */
+export const saleReturnedRule: Rule = async (op, ctx) => {
+  const amount = await requireReturnable(op, ctx);
   if (!(await ctx.withinLimit(op.userId, MONEY_PERMISSION.refund, amount))) {
     throw refuse('returnOverLimit', {
       code: 'PERMISSION_DENIED',
       details: { permissionId: MONEY_PERMISSION.refund, issue: `above the limit for ${amount}` },
+    });
+  }
+};
+
+/**
+ * "Tukar barang": pieces back for other goods, by whoever sells. Their value only pays the new sale
+ * (money rules.ts `exchangedFrom`), and handing any of it out as money is a refund. Jasa cannot be
+ * handed back, so it is never swapped.
+ */
+export const saleExchangedRule: Rule = async (op, ctx) => {
+  await requireReturnable(op, ctx);
+  const { db } = ctx;
+  const { exchangeTo, lines } = payloadOf<SaleExchangedPayload>(op);
+  const services = await serviceItemIds(
+    db,
+    op.tenantId,
+    lines.map((line) => line.itemId),
+  );
+  if (services.size > 0) {
+    throw refuse('notReturnable', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'lines', entityId: [...services][0]! },
+    });
+  }
+  // One exchange a new sale, and never one already rung up.
+  const [sale, exchange] = await Promise.all([
+    db
+      .selectFrom('salesSales')
+      .select('id')
+      .where('id', '=', exchangeTo)
+      .where('tenantId', '=', op.tenantId)
+      .executeTakeFirst(),
+    db
+      .selectFrom('salesReturns')
+      .select('id')
+      .where('exchangeSaleId', '=', exchangeTo)
+      .where('tenantId', '=', op.tenantId)
+      .executeTakeFirst(),
+  ]);
+  if (sale !== undefined || exchange !== undefined) {
+    throw refuse('returnRecordedTwice', {
+      code: 'VALIDATION_FAILED',
+      details: { entityType: SALES_RETURN_ENTITY, entityId: op.entityId },
     });
   }
 };

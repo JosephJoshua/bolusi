@@ -324,6 +324,7 @@ export const salesReturnsTable: ProjectionTableManifest = {
     reason: 'text',
     returned_by: 'text',
     returned_at: 'integer',
+    exchange_sale_id: 'text',
   },
   primaryKey: ['id'],
   entityType: SALES_RETURN_ENTITY,
@@ -824,9 +825,12 @@ export const saleSettledApplier: Applier = async (db, op) => {
     .execute();
 };
 
-/** "Retur barang": who took which pieces back, when, why and for how much. */
+/**
+ * "Retur barang" and "Tukar barang": who took which pieces back, when, why and for how much, and
+ * the sale of the goods taken instead when they were swapped.
+ */
 export const saleReturnedApplier: Applier = async (db, op) => {
-  const payload = op.payload as unknown as SaleReturnedPayload;
+  const payload = op.payload as unknown as SaleReturnedPayload & { readonly exchangeTo?: string };
   const store = storeOf(op);
   await db
     .insertInto('salesReturns')
@@ -839,6 +843,7 @@ export const saleReturnedApplier: Applier = async (db, op) => {
       reason: payload.reason,
       returnedBy: op.userId,
       returnedAt: op.timestamp,
+      exchangeSaleId: payload.exchangeTo ?? null,
     })
     .execute();
   await db

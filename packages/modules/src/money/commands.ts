@@ -102,6 +102,17 @@ export function reduceChargeOp(
   return entryOp(ctx, MONEY_OP.chargeReduced, { document, amount, reason });
 }
 
+/** An exchange's pieces off the sale they came from (`money.charge_exchanged`). */
+export function exchangeChargeOp(
+  ctx: CommandContext,
+  document: MoneyDocument,
+  amount: number,
+  reason: string,
+  exchangeTo: string,
+): OpDraft {
+  return entryOp(ctx, MONEY_OP.chargeExchanged, { document, amount, reason, exchangeTo });
+}
+
 export function paymentOp(ctx: CommandContext, document: MoneyDocument, payment: PaymentDraft) {
   return entryOp(ctx, MONEY_OP.paymentReceived, {
     document,
@@ -122,7 +133,13 @@ export function voidOp(ctx: CommandContext, entryId: string, reason: string): Op
 export function refundOp(
   ctx: CommandContext,
   document: MoneyDocument,
-  refund: { account: string; amount: number; reason: string; reference: string | null },
+  refund: {
+    account: string;
+    amount: number;
+    reason: string;
+    reference: string | null;
+    exchangeTo?: string;
+  },
 ): OpDraft {
   return entryOp(ctx, MONEY_OP.refundPaid, { document, ...refund });
 }

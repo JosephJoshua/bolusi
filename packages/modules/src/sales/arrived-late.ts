@@ -60,7 +60,7 @@ export async function returnArrivedLate(
   db: Kysely<SalesDatabase & ReceivedDatabase>,
   op: SignedOperation,
 ): Promise<boolean> {
-  if (op.type !== SALES_OP.saleReturned) return false;
+  if (op.type !== SALES_OP.saleReturned && op.type !== SALES_OP.saleExchanged) return false;
   const { saleId } = op.payload as unknown as SaleReturnedPayload;
   return arrivedAfter(
     db as unknown as Kysely<ReceivedDatabase>,
