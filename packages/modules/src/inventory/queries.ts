@@ -48,6 +48,7 @@ import { costedItems } from './use-costs.js';
 import { packOf, type ItemPack } from './item-pack.js';
 import { slowItems, type SlowItem } from './slow-items.js';
 import { stockByPart } from './stock-sql.js';
+import { DAY_MS, REORDER_USE_DAYS } from './reorder.js';
 import {
   reorderPlan,
   reorderSources,
@@ -570,6 +571,11 @@ export const listItemsInput = itemsNarrowing
     sort: z.enum(ITEM_SORTS).nullable().default(null),
     limit: z.number().int().min(1).max(200).default(50),
     offset: z.number().int().min(0).default(0),
+    /**
+     * With nothing typed and no sort asked: what sold most in the `REORDER_USE_DAYS` before this
+     * time first, the rest by name. Null lists by name alone.
+     */
+    bestSellersAt: z.number().int().nonnegative().nullable().default(null),
   })
   .strict()
   .refine(lowNeedsNow.check, { message: lowNeedsNow.message });
@@ -707,6 +713,29 @@ async function filteredFor(
 
 /** Days left of a part that does not move, to order it last. */
 const NEVER_RUNS_OUT = 1_000_000;
+
+/** How many of the best sellers lead the list; past them the order says little. */
+const BEST_SELLERS_MAX = 100;
+
+/** This store's best sellers over the counter before `at`, most sold first. */
+async function bestSellers(qctx: Qctx, at: number): Promise<ReadonlyMap<string, number>> {
+  const rows = await qctx.db
+    .selectFrom('inventoryMovements')
+    .select('itemId')
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId ?? '')
+    .where('kind', '=', 'sold')
+    .where('at', '>=', at - REORDER_USE_DAYS * DAY_MS)
+    .where('at', '<', at)
+    .groupBy('itemId')
+    // Sold less what came back: a sale's pieces leave stock, a return's come in.
+    .having(sql<number>`sum(qty)`, '<', 0)
+    .orderBy(sql`sum(qty)`)
+    .orderBy('itemId')
+    .limit(BEST_SELLERS_MAX)
+    .execute();
+  return new Map(rows.map((row, place) => [row.itemId, place]));
+}
 
 /** Ids as literals in SQL (they are uuids): a list of any length, past SQLite's bound values. */
 function idList(ids: Iterable<string>) {
@@ -859,9 +888,12 @@ export async function listItemsHandler(
     'asc' | 'desc',
   ];
   const byStock = column === 'stock';
-  const { query, rank } = await filteredFor(qctx, input, supplies, byStock);
-  // "Perlu dipesan" lists what runs out first at the top, and the slow view what sat longest,
-  // unless asked for another order.
+  const { query, rank: filterRank } = await filteredFor(qctx, input, supplies, byStock);
+  const rank =
+    filterRank ??
+    (input.bestSellersAt === null ? null : await bestSellers(qctx, input.bestSellersAt));
+  // "Perlu dipesan" lists what runs out first at the top, the slow view what sat longest and Jual
+  // what sells most, unless asked for another order.
   const ordered =
     rank !== null && rank.size > 0 && input.sort === null ? query.orderBy(rankOf(rank)) : query;
   const rows = await ordered

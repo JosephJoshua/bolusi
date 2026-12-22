@@ -40,7 +40,7 @@ import { tp, type PurchasingKey } from '../i18n.js';
 import { orderMessage, orderMessageUrl } from '../order-message.js';
 import { whatsAppAppUrl, whatsAppUrl } from '../../shared/whatsapp.js';
 import {
-  STAGE_CHIP,
+  orderChip,
   offeredOrderActions,
   orderDates,
   orderHistory,
@@ -118,7 +118,7 @@ export function OrderDetail({
   const [voidChoice, setVoidChoice] = useState<readonly ReceiptRow[] | null>(null);
   const { note: done, say: setDone } = useDoneNote<PurchasingKey>((key) => tp(key));
   const query = usePurchasingQuery(
-    async (rt) => (await rt.query('getOrder', { orderId })).rows[0],
+    async (rt) => (await rt.query('getOrder', { orderId, now: Date.now() })).rows[0],
     `order:${orderId}:${String(reloadNonce)}`,
   );
   const order = query.status === 'ready' ? query.data : undefined;
@@ -352,7 +352,7 @@ export function OrderDetail({
   );
 
   function renderOrder(row: OrderDetailRow): React.JSX.Element {
-    const stage = STAGE_CHIP[row.stage];
+    const stage = orderChip(row);
     const draft = row.stage === 'draft';
     // A placed order's nota is billed by whoever reads bills; a draft has nothing to bill yet.
     const billable = opensBills(runtime) && !draft;
@@ -367,7 +367,7 @@ export function OrderDetail({
                 <View style={styles.summaryTop}>
                   <Text style={styles.number}>{row.supplierName}</Text>
                   <Chip
-                    label={tp(`purchasing.stage.${row.stage}`)}
+                    label={stage.label}
                     icon={stage.icon}
                     tone={stage.tone}
                     testID={`${testID}.stage`}
