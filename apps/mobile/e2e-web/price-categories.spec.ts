@@ -42,3 +42,39 @@ test('an owner adds a price category and removes one, each saved at once', async
   await expect(page.getByTestId('sales.categories.row.c-grosir')).toHaveCount(0);
   await shoot(page, 'removed');
 });
+
+test('an owner sets how far under Umum a category buys each item category', async ({ page }) => {
+  await page.goto('/?screen=repair&state=owner');
+  await toServisan(page);
+  await tap(page, 'ui.avatarButton');
+  await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-price-categories');
+  await expect(page.getByTestId('sales.categories.rules.c-reseller')).toContainText('Belum ada');
+  await tap(page, 'sales.categories.rules.c-reseller');
+  await expect(page.getByTestId('sales.rules.primary')).toBeDisabled();
+  await shoot(page, 'rules-empty');
+
+  // One percent for every category, then one of them apart; none passes 90%.
+  await page.getByTestId('sales.rules.all.field').fill('15');
+  await expect(page.getByTestId('sales.rules.percent.cat-chg.field')).toHaveValue('15');
+  await page.getByTestId('sales.rules.percent.cat-chg.field').fill('95');
+  await expect(page.getByTestId('sales.rules.percent.cat-chg.field')).toHaveValue('15');
+  await page.getByTestId('sales.rules.percent.cat-chg.field').fill('10');
+  await expect(page.getByTestId('sales.rules.all.field')).toHaveValue('');
+  // What it comes to, and the goods it would sell at a loss.
+  await expect(page.getByTestId('sales.rules')).toContainText('menjadi');
+  await shoot(page, 'rules-filled');
+  await page.getByTestId('sales.rules.belowCost.cat-lcd').scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('sales.rules.belowCost.cat-lcd')).toContainText('di bawah modal');
+  await shoot(page, 'rules-below-cost');
+  await page.getByTestId('sales.rules.back').click();
+  await expect(page.getByText('Potongan yang belum disimpan akan hilang.')).toBeVisible();
+  await shoot(page, 'rules-leave');
+  await page.getByRole('button', { name: 'Tetap di sini' }).click();
+  await tap(page, 'sales.rules.primary');
+  await expect(page.getByText('Potongan harga Reseller disimpan.')).toBeVisible();
+  await expect(page.getByTestId('sales.categories.rules.c-reseller')).toContainText(
+    '10% sampai 15%',
+  );
+  await shoot(page, 'rules-saved');
+});

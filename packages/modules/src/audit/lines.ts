@@ -147,12 +147,13 @@ const MONEY_FIELDS = new Set([
   'salary',
 ]);
 const SECONDS_FIELDS = new Set(['idleLockSeconds']);
-const PERCENT_FIELDS = new Set(['commissionPercent']);
+const PERCENT_FIELDS = new Set(['commissionPercent', 'underUmum']);
 /** What an empty value means where it is not simply none: the value it falls back to. */
 const NONE_WORDS: Readonly<Record<string, TranslationKey>> = {
   minimum: 'auth.audit.value.suggested',
   commissionPercent: 'auth.audit.value.storeRate',
   sellPrice: 'auth.audit.value.umumPrice',
+  underUmum: 'auth.audit.value.umumPrice',
   bonLimit: 'auth.audit.value.categoryLimit',
 };
 

@@ -472,31 +472,56 @@ screen-kit; each app only brings its recorder.
 
 ## Drafted actions
 
-Tanya AI can fill in work for the person to check and save on its usual screen
-(2026-12-05). The model calls a draft tool; the server checks it
-against the person's permission and the business's own lists, keeps it with the
-turn, and the answer shows it as a card. Its button opens the normal form already
-filled; nothing is saved until the person presses that form's own button, so the
-usual rules, limits and approvals apply.
+Tanya AI can fill in work for the person to check and save inside the chat
+(2026-12-22, Joseph's choice; before that its card opened the usual screen). The
+model calls a draft tool; the server checks it against the person's permission and
+the business's own lists, keeps it with the turn, and the answer shows it as a
+card. The card is the usual form in short: "Ubah" opens its fields in place, and
+its one button is the next step. Nothing is saved until the person presses it, and
+it runs the form's own command, so the usual rules, limits and approvals apply.
 
-- **Biaya toko**: "catat biaya token listrik 350 ribu" opens Kas'
-  Uang keluar/masuk as a store cost with the amount, what it was for and the
-  category. Drafted only for someone who may take money out of this store's
-  drawer (`money.move_cash`); a category the business does not have, or an amount
-  past Rp 1 miliar, is left for the person to fill in.
-- **Pesanan ke supplier** (2026-12-06): "pesan 5 LCD A55 ke Sumber Jaya" opens
-  Belanja's Pesanan baru with the supplier and the parts. The model picks the
-  supplier from the business's list and names each part in the person's words;
-  the server finds the part in the business's own parts list (its exact name, or
-  the one part holding those words). Anything else is named on the card ("Belum
-  ada di daftar barang") for the person to add. Drafted only for someone who may
-  order parts in this store (`purchasing.buy`); at most 20 parts.
+A draft is saved under its answer's turn id (`moveCash` `entryId`, `draftOrder`
+`orderId`), so the record rules refuse it a second time, on any device. The card
+reads the record back by that id: a conversation opened again says "Tersimpan"
+or "Tercatat", with the way there, instead of offering it again.
+
+Three things keep one ask from becoming two records:
+
+- A follow-up ("jadi 400 ribu") is told apart from a new ask by the model
+  (`corrects`), and the server names every answer the new draft stands in for
+  (`replaces`). The earlier card says it was replaced and has no button. Where the
+  earlier one is already saved, or waits for an owner, the new card opens only once
+  that is cancelled.
+- A draft names the store it was filled in for. Read on another store's device
+  (`elsewhere`) it is shown without a button.
+- Placing an order written at once names its order number, so it never places the
+  same draft kept with other counts on another device.
+
+The cards live in their modules (`money/cost-draft.tsx`, `purchasing/order-draft.tsx`,
+`repair/ai-message.tsx`) and stand on one frame (`screen-kit` `DraftCard`).
+
+- **Biaya toko**: "catat biaya token listrik 350 ribu" fills a store cost with the
+  amount, what it was for and the category; the card asks for the receipt's photo,
+  then saves. Above the drawer's limit it asks the owner instead. Drafted only for
+  someone who may take money out of this store's drawer (`money.move_cash`); a
+  category the business does not have, or an amount past Rp 1 miliar, is left for
+  the person to fill in.
+- **Pesanan ke supplier** (2026-12-06): "pesan 5 LCD A55 ke Sumber Jaya" fills an
+  order with the supplier and the parts, placed from the card. The model picks the
+  supplier from the business's list and names each part in the person's words; the
+  server finds the part in the business's own parts list (its exact name, or the
+  one part holding those words). Anything else is named on the card ("belum ada di
+  daftar barang") and added on Belanja's own form ("Tambah di Belanja"). Once placed,
+  the card's button sends it to the supplier on WhatsApp, as the order's page does. Drafted
+  only for someone who may order parts in this store (`purchasing.buy`); at most
+  20 parts.
 - **Pesan ke pelanggan** (2026-12-06): "kabari servisan 12, LCD masih dikirim"
   writes the news for the customer and names the servisan as the person did (its
   number, its counter, or the customer's name among phones still in the store);
-  the server finds it in this store. The card shows the news; "Buka WhatsApp"
-  opens it on the customer's number with the usual greeting, servisan number and
-  status link, and the person sends it there. The model never sees the customer's
+  the server finds it in this store. The card shows the whole message as
+  the customer reads it, written on the device with the usual greeting, servisan
+  number and status link, and the number it goes to; "Buka WhatsApp" opens it there
+  for the person to send. The model never sees the customer's
   number, and a follow-up does not send their name back. Drafted only for someone
   who takes phones in at this store (`repair.intake`).
 
@@ -505,7 +530,8 @@ command with `CommandFrom` (core `ModulePort.run`), so the op is signed with
 `agentInitiated` and the answer's turn id as `agentConversationId`, still as the
 person who pressed the button. History reads the mark from the op log
 (`aiDraftedIds`), not from a copy in each module: Kas Riwayat and an order's
-details say "Diisi Tanya AI" after who saved it. The question itself stays on the
+details say "Diisi Tanya AI" after who saved it, and a cost an owner had to approve
+first keeps the mark from its request. The question itself stays on the
 server with the conversation.
 
 ## Evening summary

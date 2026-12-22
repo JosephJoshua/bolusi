@@ -616,6 +616,22 @@ export const SummaryOpenReq = z.object({ day: zStoreDay.optional() }).strict();
 export type SummaryOpenReq = z.infer<typeof SummaryOpenReq>;
 
 // ============ Work an answer fills in (ask.ts) ============
+/** The most earlier drafts one draft stands in for: a conversation corrected this often is over. */
+export const AI_DRAFT_MAX_REPLACED = 50;
+
+/** Where filled-in work belongs and what it stands in for, on every draft that is saved. */
+const DRAFT_PLACE = {
+  /** The store it was filled in for, the asking device's; absent on drafts kept before it. */
+  store: z.object({ id: z.string().uuid(), name: z.string().max(200) }).optional(),
+  /** Set on reading: the device reading it belongs to another store, so it is not saved there. */
+  elsewhere: z.boolean().optional(),
+  /**
+   * The answers whose drafts this one corrects ("jadi 400 ribu"), newest first: of them all, only
+   * one is saved.
+   */
+  replaces: z.array(z.string().uuid()).max(AI_DRAFT_MAX_REPLACED).optional(),
+};
+
 /** The most rupiah a drafted store cost may hold; the Kas form judges the drawer. */
 export const AI_DRAFT_MAX_RP = 1_000_000_000;
 
@@ -632,6 +648,7 @@ export const CostDraft = z
     categoryId: z.string().max(100).nullable(),
     /** The category's name when drafted, to show on the card; absent on drafts kept before it. */
     categoryName: z.string().max(100).nullable().optional(),
+    ...DRAFT_PLACE,
   })
   .strict();
 export type CostDraft = z.infer<typeof CostDraft>;
@@ -660,8 +677,9 @@ export const SupplierOrderDraft = z
           .strict(),
       )
       .max(AI_ORDER_DRAFT_MAX_LINES),
-    /** What the person named that no part of the list matched. */
-    unmatched: z.array(z.string().max(200)).max(AI_ORDER_DRAFT_MAX_LINES),
+    /** What the person named that no part of the list matched, with how many ("2 × LCD A15"). */
+    unmatched: z.array(z.string().max(220)).max(AI_ORDER_DRAFT_MAX_LINES),
+    ...DRAFT_PLACE,
   })
   .strict();
 export type SupplierOrderDraft = z.infer<typeof SupplierOrderDraft>;

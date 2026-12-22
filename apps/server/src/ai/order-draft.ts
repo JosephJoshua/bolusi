@@ -53,7 +53,7 @@ export async function draftedOrder(
     const exact = found.find((part) => part.name.toLowerCase() === said.toLowerCase());
     const part = exact ?? (found.length === 1 ? found[0] : undefined);
     if (part === undefined) {
-      unmatched.push(said);
+      unmatched.push(`${String(qty)} × ${said}`);
       continue;
     }
     // The same part named twice is one line.

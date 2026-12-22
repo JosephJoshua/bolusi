@@ -71,7 +71,7 @@ export {
   type TableViewStore,
 } from './table-view.js';
 export { useTick } from './tick.js';
-export type { DocumentPrinter, PrintResult, ReceiptPrinter } from './print.js';
+export type { DocumentPrinter, PrintResult, ReceiptPrinter, ReceiptStore } from './print.js';
 export {
   refusedMessage,
   useBulkRunner,
@@ -129,8 +129,10 @@ export {
 } from './download.js';
 export {
   reportDownload,
+  useDaysForm,
   useMonthForm,
   useReport,
+  useReportRows,
   useReportRecords,
   useTaxForm,
   type TaxForm,
@@ -139,9 +141,11 @@ export {
   type MonthCallOutcome,
   type MonthForm,
   type MonthOfReport,
+  type DaysForm,
   type RecordsState,
   type Report,
   type ReportRecords,
+  type ReportRows,
   type ReportSheetTable,
 } from './reports.js';
 export {
@@ -251,3 +255,4 @@ export {
   type HistoryRecord,
   type OpenRecordHistory,
 } from './record-history.js';
+export type { DraftStanding } from './draft.js';

@@ -167,9 +167,15 @@ export const DRAWER_CHOICE = 'drawer';
  * cash-out above the drawer's limit is asked of a store owner instead: a toast says so, and the
  * request waits on the board, so `onDone` runs either way.
  */
-export function useCashMove(onDone: () => void, prefill?: CostPrefill | null) {
+export function useCashMove(
+  onDone: () => void,
+  prefill?: CostPrefill | null,
+  /** False where the form itself turns into what was saved, so no toast repeats it. */
+  tells = true,
+) {
   const runtime = useMoneyRuntime();
-  const toast = useToast();
+  const toasts = useToast();
+  const toast = tells ? toasts : null;
   const runner = useActionRunner();
   const accounts = useMoneyQuery(
     async (rt) => (await rt.query('paymentAccounts', {})).rows,
@@ -349,6 +355,7 @@ export function useCashMove(onDone: () => void, prefill?: CostPrefill | null) {
               account: target,
               category: category ?? null,
               recurring: kind === 'expense' ? (prefill?.recurring ?? null) : null,
+              entryId: prefill?.entryId,
             }),
             aiFrom,
           ),
@@ -374,6 +381,7 @@ export function useCashMove(onDone: () => void, prefill?: CostPrefill | null) {
             receipt: needsReceipt ? receipt : null,
             // A month of a monthly cost opened from Perlu dicek is done with the cost that pays it.
             recurring: kind === 'expense' ? (prefill?.recurring ?? null) : null,
+            entryId: prefill?.entryId,
           },
           aiFrom,
         ),

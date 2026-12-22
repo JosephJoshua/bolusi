@@ -143,6 +143,14 @@ export interface InventoryCosts {
   userId: string;
 }
 
+export interface InventoryItemCategories {
+  categoryId: string | null;
+  id: string;
+  itemId: string;
+  setAt: number;
+  tenantId: string;
+}
+
 export interface InventoryItemFacets {
   facet: string;
   itemId: string;
@@ -1281,6 +1289,7 @@ export interface RepairStorePrintSettings {
   logoSha256: string | null;
   name: string | null;
   phone: string;
+  receiptNote: string | null;
   storeId: string | null;
   tenantId: string;
   updatedAt: number;
@@ -1465,6 +1474,16 @@ export interface SalesCustomerKtps {
   tenantId: string;
 }
 
+export interface SalesEmptiedCarts {
+  emptiedAt: number;
+  emptiedBy: string;
+  id: string;
+  lines: string;
+  storeId: string;
+  tenantId: string;
+  total: number | null;
+}
+
 export interface SalesOpeningBons {
   amount: number;
   customerId: string;
@@ -1529,6 +1548,16 @@ export interface SalesPriceHistory {
   id: string;
   itemId: string;
   price: number | null;
+  setAt: number;
+  setBy: string;
+  tenantId: string;
+}
+
+export interface SalesPriceRules {
+  categoryId: string;
+  id: string;
+  itemCategoryId: string;
+  percent: number | null;
   setAt: number;
   setBy: string;
   tenantId: string;
@@ -1762,6 +1791,7 @@ export interface DB {
   inventoryCategories: InventoryCategories;
   inventoryConsignmentTerms: InventoryConsignmentTerms;
   inventoryCosts: InventoryCosts;
+  inventoryItemCategories: InventoryItemCategories;
   inventoryItemFacets: InventoryItemFacets;
   inventoryItemFits: InventoryItemFits;
   inventoryItems: InventoryItems;
@@ -1870,12 +1900,14 @@ export interface DB {
   salesCustomerCategories: SalesCustomerCategories;
   salesCustomerKtpMarks: SalesCustomerKtpMarks;
   salesCustomerKtps: SalesCustomerKtps;
+  salesEmptiedCarts: SalesEmptiedCarts;
   salesOpeningBons: SalesOpeningBons;
   salesOrderLinks: SalesOrderLinks;
   salesOrderWords: SalesOrderWords;
   salesPaketVersions: SalesPaketVersions;
   salesPriceCategories: SalesPriceCategories;
   salesPriceHistory: SalesPriceHistory;
+  salesPriceRules: SalesPriceRules;
   salesPrices: SalesPrices;
   salesQuoteLines: SalesQuoteLines;
   salesQuotes: SalesQuotes;

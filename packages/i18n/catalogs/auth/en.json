@@ -869,26 +869,6 @@
         "unavailable": "The speech could not be written down. Try again shortly."
       }
     },
-    "draft": {
-      "cost": {
-        "title": "Store cost · not saved yet",
-        "noAmount": "Amount not filled in",
-        "open": "Open in Kas"
-      },
-      "order": {
-        "title": "Supplier order · not placed yet",
-        "noSupplier": "No supplier picked",
-        "line": "{qty} × {name}",
-        "unmatched": "Not in this order, not in the parts list yet: {parts}",
-        "open": "Open in Belanja"
-      },
-      "message": {
-        "title": "Message to the customer · not sent yet",
-        "servisan": "Repair {number} · {device}",
-        "open": "Open WhatsApp",
-        "failed": "WhatsApp could not be opened for this customer. Open the repair and send it from there."
-      }
-    },
     "summary": {
       "label": "Today’s summary",
       "open": "Today’s summary",
@@ -1127,8 +1107,13 @@
       "lastMonth": "Last month",
       "last7": "7 days",
       "thisYear": "This year",
-      "pickMonth": "Other month",
-      "monthsTitle": "Pick a month"
+      "monthsTitle": "Pick a month",
+      "days": "Pick dates",
+      "from": "From",
+      "to": "To",
+      "show": "Show",
+      "tooLong": "{count} days at most.",
+      "pickOther": "Other period"
     },
     "compared": "Compared with {range}",
     "asOf": "As of {day}",
@@ -1138,7 +1123,9 @@
     "explain": {
       "profit": "Income counts when a servisan is handed over or goods are sold, including what is paid later.",
       "methods": "All money received from customers, DP included, before refunds.",
-      "cashflow": "Money from customers is after refunds."
+      "cashflow": "Money from customers is after refunds.",
+      "stockCard": "Damaged stock is not counted.",
+      "stockCardStores": "Damaged stock is not counted. Pick one store to see each item."
     },
     "fromTo": "from {before} to {now}",
     "new": "New",
@@ -1175,6 +1162,7 @@
       "person": "Staff",
       "discounts": "Discounts",
       "voided": "Voided Kas entries",
+      "emptiedCarts": "Carts emptied",
       "damaged": "To Rusak",
       "countedShort": "Short at count",
       "refused": "Refused changes",
@@ -1192,7 +1180,12 @@
       "pph": "PPh final",
       "customer": "Customer",
       "hour": "Hour",
-      "sales": "Sales"
+      "sales": "Sales",
+      "opening": "Opening stock",
+      "cameIn": "In",
+      "wentOut": "Out",
+      "recounted": "Count difference",
+      "closing": "Closing stock"
     },
     "table": {
       "trial": "Trial balance",
@@ -1218,7 +1211,8 @@
       "tax": "PPh final by month",
       "customers": "By customer",
       "cashiers": "By cashier",
-      "hours": "By hour"
+      "hours": "By hour",
+      "stockCard": "Stock card"
     },
     "row": {
       "total": "Total",
@@ -1326,7 +1320,22 @@
         "repriced": "Buying price difference",
         "lost": "Lost in transfer",
         "found": "Found again",
-        "credit": "Supplier credit"
+        "credit": "Supplier credit",
+        "sold": "Sold",
+        "unsold": "Back from a sale",
+        "warranty": "Warranty swap",
+        "used": "Used on a repair",
+        "putBack": "Back from a repair",
+        "received": "Received",
+        "receiptVoided": "Receipt voided",
+        "transferIn": "Transfer in",
+        "transferOut": "Transfer out",
+        "transferBack": "Transfer came back",
+        "supplierReturn": "Returned to supplier",
+        "returnBack": "Back from a return",
+        "consignmentOut": "Consignment taken back",
+        "toRusak": "Moved to Damaged",
+        "fromRusak": "Moved from Damaged"
       },
       "otherCustomers": "Other customers",
       "noCustomer": "Walk-in, no name"
@@ -1398,7 +1407,10 @@
         "omzet": "Turnover is repair income, goods sold and other income from every store."
       }
     },
-    "busiest": "Busiest at {hour}."
+    "busiest": "Busiest at {hour}.",
+    "search": "Search {what}",
+    "showMore": "Show more",
+    "shownOf": "{shown} of {total}"
   },
   "web": {
     "push": {
@@ -1568,6 +1580,7 @@
       "minimum": "Minimum stock",
       "cashCount": "Cash in drawer",
       "sellPrice": "Selling price",
+      "underUmum": "Discount from the Umum price",
       "bonLimit": "Bon limit",
       "salary": "Pay",
       "commissionPercent": "Commission"

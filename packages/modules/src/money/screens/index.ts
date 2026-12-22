@@ -7,6 +7,7 @@ export {
   type MoneyRuntime,
   type MoneyStore,
 } from '../runtime.js';
+export { CostDraftCard } from './CostDraftCard.js';
 export {
   KasBoard,
   KasVisitBoard,

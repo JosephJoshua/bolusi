@@ -1254,6 +1254,7 @@ function journey(world: ChainWorld): OpSpec[] {
       type: 'repair.store_print_settings_changed',
       entityType: 'repair_store_print_settings',
       entityId: world.storeId,
+      schemaVersion: 2,
       payload: {
         name: 'Bolusi Cell Sorong',
         address: 'Jl. Basuki Rahmat No. 12',
@@ -1262,6 +1263,7 @@ function journey(world: ChainWorld): OpSpec[] {
         logoOnDotMatrix: false,
         intakeTerms: 'Bawa nota ini saat ambil HP.',
         handoverTerms: null,
+        receiptNote: 'Follow IG @bolusicell.',
       },
     },
     {
@@ -1366,6 +1368,13 @@ function journey(world: ChainWorld): OpSpec[] {
       entityType: 'sales_store_prices',
       entityId: world.storeId,
       payload: { prices: [{ itemId: part, categoryId: world.tenantId, price: 475_000 }] },
+    },
+    {
+      type: 'sales.price_rules_set',
+      entityType: 'sales_price_rule',
+      entityId: world.tenantId,
+      storeId: null,
+      payload: { rules: [{ categoryId: id(0x900), percent: 10 }] },
     },
     ...purchasing(),
     ...transfers(),
@@ -2288,6 +2297,18 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId: customer,
       payload: orderLink(world, customer),
     },
+    // A cart emptied before it was paid, one of its items without a price.
+    {
+      type: 'sales.cart_emptied',
+      entityType: 'sales_emptied_cart',
+      entityId: id(0x9ee),
+      payload: {
+        lines: [
+          { itemId: id(0x9ef), name: 'LCD Oppo A3s', qty: 2, unitPrice: 250_000 },
+          { itemId: id(0x9f0), name: 'Tempered glass', qty: 1, unitPrice: null },
+        ],
+      },
+    },
     // "Mulai pakai Bolusi": the owner copies a bon from the paper book, cancels it as entered on
     // the wrong customer, and enters the customer's old Titipan, then cancels that too.
     {
@@ -3076,6 +3097,7 @@ test('every report agrees with the others on the folded journey, and each figure
  */
 const SHARED_ACROSS_STORES = new Set([
   'projection_watermarks',
+  'inventory_item_categories',
   'purchasing_suppliers',
   'purchasing_item_warranties',
   'purchasing_supplier_words',

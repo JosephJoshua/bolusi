@@ -46,6 +46,8 @@ export interface OrderDraft {
   readonly lines: readonly DraftLine[];
   /** The Tanya AI answer that drafted it, so the order carries the AI mark; absent otherwise. */
   readonly aiTurnId?: string | null;
+  /** The id a new order is saved under, so one draft never becomes two orders; else a new one. */
+  readonly orderId?: string | undefined;
   /**
    * The pages of the supplier's nota it was read from ("Isi dari foto nota"): kept on the order as
    * it is placed, and Terima barang opens on them. Absent otherwise.

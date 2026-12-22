@@ -5,7 +5,7 @@ import type { ActionRunner } from '../screen-kit/index.js';
 
 import { RECORDED_MESSAGE, customerNote, type CustomerMessageKind } from './customer-message.js';
 import { useRepairRuntime, type RepairRuntime } from './runtime.js';
-import { whatsAppNumber, whatsAppUrl } from '../shared/whatsapp.js';
+import { whatsAppNumber } from '../shared/whatsapp.js';
 
 /** Records that `kind` was opened for the servisan's customer, when it is a message that counts. */
 export function useRecordCustomerMessage(
@@ -19,22 +19,31 @@ export function useRecordCustomerMessage(
   };
 }
 
+/** A message as the customer gets it, and the number it goes to. */
+export interface CustomerNote {
+  /** As WhatsApp takes it, "62812…". */
+  readonly number: string;
+  /** As the servisan has it. */
+  readonly phone: string;
+  readonly text: string;
+}
+
 /**
- * The WhatsApp link that opens `note` to the servisan's customer, or null when this device does not
+ * `note` in the shop's usual message to the servisan's customer, or null when this device does not
  * hold the servisan or its customer's number cannot take a message.
  */
-export async function customerNoteUrl(
+export async function writtenCustomerNote(
   runtime: RepairRuntime,
   ticketId: string,
   note: string,
-  link: (number: string, text: string) => string = whatsAppUrl,
-): Promise<string | null> {
+): Promise<CustomerNote | null> {
   const ticket = (await runtime.query('getTicket', { ticketId })).rows[0];
-  const number = whatsAppNumber(ticket?.customerPhone ?? null);
-  if (ticket === undefined || number === null) return null;
+  const phone = ticket?.customerPhone ?? null;
+  const number = whatsAppNumber(phone);
+  if (ticket === undefined || phone === null || number === null) return null;
   const storeName =
     (await runtime.query('printSettings', {})).rows[0]?.name ??
     (await runtime.printing?.storeName()) ??
     null;
-  return link(number, customerNote(ticket, note, storeName, runtime.statusSite));
+  return { number, phone, text: customerNote(ticket, note, storeName, runtime.statusSite) };
 }

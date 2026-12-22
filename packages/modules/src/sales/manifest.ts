@@ -17,6 +17,7 @@ import {
   salesPriceCategoriesTable,
   salesPricesTable,
   salesStorePricesTable,
+  salesPriceRulesTable,
   salesWarrantiesTable,
   salesCashRoundingTable,
   salesPaketVersionsTable,
@@ -28,6 +29,7 @@ import {
   salesOrderLinksTable,
   salesCustomerKtpMarksTable,
   salesCustomerKtpsTable,
+  salesEmptiedCartsTable,
 } from './applier.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
 import { REPAIR_PERMISSION } from '../repair/constants.js';
@@ -43,6 +45,8 @@ import {
   addSaleCustomerInput,
   openCheckoutHandler,
   openCheckoutInput,
+  recordEmptiedCartHandler,
+  recordEmptiedCartInput,
   recordSaleHandler,
   recordSaleInput,
   cancelSaleHandler,
@@ -63,6 +67,8 @@ import {
   keepCustomerKtpInput,
   setPriceCategoriesHandler,
   setPriceCategoriesInput,
+  setPriceRulesHandler,
+  setPriceRulesInput,
   setPricesHandler,
   setPricesInput,
   setStorePricesHandler,
@@ -90,6 +96,8 @@ import {
   customerTermsQuery,
   openingCustomersQuery,
   itemPricesQuery,
+  priceRulesQuery,
+  priceRuleCostsQuery,
   nextSaleNumberQuery,
   saleCheckoutQuery,
   lostCartsQuery,
@@ -195,6 +203,7 @@ export const salesModuleManifest = {
       [SALES_TABLE.storePrices]: salesStorePricesTable,
       [SALES_TABLE.priceHistory]: salesPriceHistoryTable,
       [SALES_TABLE.storePriceHistory]: salesStorePriceHistoryTable,
+      [SALES_TABLE.priceRules]: salesPriceRulesTable,
       [SALES_TABLE.sales]: salesSalesTable,
       [SALES_TABLE.saleLines]: salesSaleLinesTable,
       [SALES_TABLE.checkouts]: salesCheckoutsTable,
@@ -212,6 +221,7 @@ export const salesModuleManifest = {
       [SALES_TABLE.orderLinks]: salesOrderLinksTable,
       [SALES_TABLE.customerKtps]: salesCustomerKtpsTable,
       [SALES_TABLE.customerKtpMarks]: salesCustomerKtpMarksTable,
+      [SALES_TABLE.emptiedCarts]: salesEmptiedCartsTable,
     },
   },
 
@@ -269,10 +279,20 @@ export const salesModuleManifest = {
       input: setStorePricesInput,
       handler: setStorePricesHandler,
     },
+    setPriceRules: {
+      permission: P.setPrices,
+      input: setPriceRulesInput,
+      handler: setPriceRulesHandler,
+    },
     openCheckout: {
       permission: P.sell,
       input: openCheckoutInput,
       handler: openCheckoutHandler,
+    },
+    recordEmptiedCart: {
+      permission: P.sell,
+      input: recordEmptiedCartInput,
+      handler: recordEmptiedCartHandler,
     },
     recordSale: {
       permission: P.sell,
@@ -335,6 +355,8 @@ export const salesModuleManifest = {
     customerTerms: customerTermsQuery,
     openingCustomers: openingCustomersQuery,
     itemPrices: itemPricesQuery,
+    priceRules: priceRulesQuery,
+    priceRuleCosts: priceRuleCostsQuery,
     nextSaleNumber: nextSaleNumberQuery,
     saleCheckout: saleCheckoutQuery,
     lostCarts: lostCartsQuery,

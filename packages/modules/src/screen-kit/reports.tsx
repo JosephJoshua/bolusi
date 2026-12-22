@@ -1,12 +1,14 @@
 // Laporan on both apps: which report and period are open, counted again on each change (as Beranda's
 // cards are), and each table as its own "Unduh Excel". The report's figures and words come from the
 // device model; this keeps what the screens share, so they only draw.
-import { needsApprovalPin } from '@bolusi/core';
+import { FuzzyIndex, needsApprovalPin } from '@bolusi/core';
 import { t } from '@bolusi/i18n';
-import { useCallback, useEffect, useState } from 'react';
+import { REPORT_MAX_DAYS, storeDayOf } from '@bolusi/schemas';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { useOverview, type Overview } from './charts.js';
 import { listDownload, type ListDownload, type SheetColumn } from './sheet.js';
+import { useShopSynonyms } from './shop-words.js';
 import { useDoneNote } from './toast.js';
 
 export interface Report<O, R extends string, F extends string> extends Overview<O, string, F> {
@@ -160,6 +162,105 @@ export function reportDownload(table: ReportSheetTable, title: string): ListDown
   ];
   const rows = table.total === null ? table.rows : [...table.rows, table.total];
   return listDownload({ title, columns }, () => Promise.resolve(rows));
+}
+
+/** Past this many rows a report table is searched and shown a part at a time. */
+const LONG_ROWS = 50;
+/** Rows of a long table shown at first, and added by each "Tampilkan lebih banyak". */
+const FIRST_ROWS = 20;
+const MORE_ROWS = 50;
+
+export interface ReportRows<R> {
+  /** The rows drawn now. */
+  readonly shown: readonly R[];
+  /** Whether the table is long enough to be searched and paged. */
+  readonly long: boolean;
+  /** Whether a search narrows it now, so its total no longer adds up what is drawn. */
+  readonly searching: boolean;
+  readonly query: string;
+  readonly setQuery: (query: string) => void;
+  /** How many rows the search leaves (all of them with none typed). */
+  readonly total: number;
+  /** Shows more of them; null when all are drawn. */
+  readonly more: (() => void) | null;
+}
+
+/**
+ * A report table's rows as a screen draws them: a short table whole; a long one (every part of a
+ * store) its first rows, more on asking, and searched by name with the app's typo-tolerant search.
+ * The Excel file always holds every row.
+ */
+export function useReportRows<R extends { readonly key: string; readonly label: string }>(
+  rows: readonly R[],
+): ReportRows<R> {
+  const [query, setQueryText] = useState('');
+  const [count, setCount] = useState(FIRST_ROWS);
+  const synonyms = useShopSynonyms();
+  const long = rows.length > LONG_ROWS;
+  const index = useMemo(
+    () =>
+      long
+        ? new FuzzyIndex(rows.map((row, i) => ({ id: row.key, text: [row.label], rank: -i })))
+        : null,
+    [long, rows],
+  );
+  // A search typed over a long table never narrows, or hides the total of, a short one after it.
+  const asked = long ? query.trim() : '';
+  const found = useMemo(() => {
+    if (index === null || asked === '') return rows;
+    const byKey = new Map(rows.map((row) => [row.key, row] as const));
+    return index.search(asked, rows.length, synonyms).map((hit) => byKey.get(hit.id)!);
+  }, [index, asked, rows, synonyms]);
+  const setQuery = useCallback((next: string) => {
+    setQueryText(next);
+    setCount(FIRST_ROWS);
+  }, []);
+  return {
+    shown: long ? found.slice(0, count) : rows,
+    long,
+    searching: asked !== '',
+    query,
+    setQuery,
+    total: found.length,
+    more: long && found.length > count ? () => setCount((now) => now + MORE_ROWS) : null,
+  };
+}
+
+const DAY_MS = 86_400_000;
+
+export interface DaysForm {
+  /** The days as the calendar holds them (each day's start), or null while not picked. */
+  readonly from: number | null;
+  readonly to: number | null;
+  readonly setFrom: (day: number) => void;
+  readonly setTo: (day: number) => void;
+  /** Why these days cannot be shown, or null. */
+  readonly error: string | null;
+  /** The store days picked (`YYYY-MM-DD`, both included); null until both are and may be shown. */
+  readonly days: { readonly from: string; readonly to: string } | null;
+}
+
+/** The days a report is asked for: a first and a last, at most as long as a report counts. */
+export function useDaysForm(): DaysForm {
+  const [from, setFrom] = useState<number | null>(null);
+  const [to, setTo] = useState<number | null>(null);
+  const picked = from !== null && to !== null;
+  const error =
+    picked && Math.round((to - from) / DAY_MS) + 1 > REPORT_MAX_DAYS
+      ? t('auth.reports.period.tooLong', { count: REPORT_MAX_DAYS })
+      : null;
+  return {
+    from,
+    to,
+    // A first day after the last starts the span over from it.
+    setFrom: useCallback((day: number) => {
+      setFrom(day);
+      setTo((last) => (last !== null && last < day ? null : last));
+    }, []),
+    setTo,
+    error,
+    days: picked && error === null ? { from: storeDayOf(from), to: storeDayOf(to) } : null,
+  };
 }
 
 /** The month a report shows, as the device model words it (`ReportMonthModel`). */

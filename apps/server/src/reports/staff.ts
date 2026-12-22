@@ -3,6 +3,7 @@
 // - Selisih kas: what the owner booked short or over against the counts this person made (money).
 // - Potongan: what this person took off customers' bills after they were charged (money).
 // - Kas dibatalkan: this person's Kas records that were voided (money).
+// - Keranjang dikosongkan: carts this person emptied before they were paid (sales).
 // - Batal: servisan this person cancelled (repair).
 // - Ke Rusak and Kurang saat dihitung: pieces this person put into Rusak, and pieces their stock
 //   counts found missing (inventory).
@@ -12,18 +13,26 @@ import type { TenantDb } from '@bolusi/db-server';
 import { INVENTORY_PERMISSION } from '@bolusi/modules/inventory';
 import { MONEY_PERMISSION, SYSTEM_ACCOUNT } from '@bolusi/modules/money';
 import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
+import { SALES_PERMISSION } from '@bolusi/modules/sales';
 import { sql } from 'kysely';
 
 import { tableOf, type Counted, type Period, type ReportScope } from './tables.js';
 
 type Figure =
-  'cashDifference' | 'discounts' | 'voided' | 'cancelled' | 'damaged' | 'countedShort' | 'refused';
+  | 'cashDifference'
+  | 'discounts'
+  | 'voided'
+  | 'emptiedCarts'
+  | 'cancelled'
+  | 'damaged'
+  | 'countedShort'
+  | 'refused';
 
 type Sums = Map<string, Map<Figure, number>>;
 
 async function countedBy(
   db: TenantDb,
-  ids: Record<'money' | 'repair' | 'stock' | 'all', readonly string[]>,
+  ids: Record<'money' | 'sales' | 'repair' | 'stock' | 'all', readonly string[]>,
   period: Period,
 ): Promise<Sums> {
   const out: Sums = new Map();
@@ -76,6 +85,17 @@ async function countedBy(
       .groupBy('createdBy')
       .execute();
     for (const row of voided) add(row.createdBy, 'voided', Number(row.value));
+  }
+  if (ids.sales.length > 0) {
+    const emptied = await db
+      .selectFrom('salesEmptiedCarts')
+      .select(['emptiedBy', sql<string>`COUNT(*)`.as('value')])
+      .where('storeId', 'in', [...ids.sales])
+      .where('emptiedAt', '>=', from)
+      .where('emptiedAt', '<', before)
+      .groupBy('emptiedBy')
+      .execute();
+    for (const row of emptied) add(row.emptiedBy, 'emptiedCarts', Number(row.value));
   }
   if (ids.repair.length > 0) {
     const cancelled = await db
@@ -133,6 +153,7 @@ export async function staffReport(db: TenantDb, scope: ReportScope): Promise<Rep
   };
   const ids = {
     money: await of(MONEY_PERMISSION.read),
+    sales: await of(SALES_PERMISSION.read),
     repair: await of(REPAIR_PERMISSION.read),
     stock: await of(INVENTORY_PERMISSION.read),
     all: scope.storeIds,
@@ -179,6 +200,7 @@ export async function staffReport(db: TenantDb, scope: ReportScope): Promise<Rep
     column('cashDifference', 'rupiah', 'cashDifference', ids.money),
     column('discounts', 'rupiah', 'discounts', ids.money),
     column('voided', 'count', 'voided', ids.money),
+    column('emptiedCarts', 'count', 'emptiedCarts', ids.sales),
     column('cancelled', 'count', 'cancelled', ids.repair),
     column('damaged', 'count', 'damaged', ids.stock),
     column('countedShort', 'count', 'countedShort', ids.stock),

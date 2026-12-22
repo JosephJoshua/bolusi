@@ -1,9 +1,18 @@
 // The counter app with the main process's printing behind it (a fake bridge): the printer picked
 // once in Settings, a test page, and slips that go straight to the printer without asking.
+import { DRAWER_PULSE } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
 import idRepairCatalog from '@bolusi/modules/repair/i18n/id.json';
 import enRepairCatalog from '@bolusi/modules/repair/i18n/en.json';
-import { registerRepairCatalog } from '@bolusi/modules/repair/desktop';
+import {
+  PrinterProblem,
+  registerRepairCatalog,
+  type RepairPrinting,
+  type RepairRuntime,
+} from '@bolusi/modules/repair/desktop';
+import { receiptPrinter, registerSalesCatalog } from '@bolusi/modules/sales/desktop';
+import enSalesCatalog from '@bolusi/modules/sales/i18n/en.json';
+import idSalesCatalog from '@bolusi/modules/sales/i18n/id.json';
 import { TooltipProvider } from '@bolusi/ui-web';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -16,7 +25,6 @@ import type {
 } from '../src/main/bridge.js';
 import { App } from '../src/renderer/App.js';
 import { desktopPrinting, labelPrinting } from '../src/renderer/print.js';
-import { PrinterProblem, type RepairPrinting } from '@bolusi/modules/repair/desktop';
 
 const ESC = 0x1b;
 
@@ -35,11 +43,20 @@ function fakePrinters(
   let labelPrinter: string | null = null;
   let receiptPrinter: string | null = null;
   let receiptWidth: 58 | 80 = 80;
+  let opensDrawer = false;
   const result = options.result ?? { ok: true };
   const installed = options.installed ?? ['EPSON LX-310', 'Microsoft Print to PDF'];
   return {
     list: () => Promise.resolve(installed.map((name) => ({ name, displayName: name }))),
-    settings: () => Promise.resolve({ printer, paper, labelPrinter, receiptPrinter, receiptWidth }),
+    settings: () =>
+      Promise.resolve({
+        printer,
+        paper,
+        labelPrinter,
+        receiptPrinter,
+        receiptWidth,
+        opensDrawer,
+      }),
     choose: (name) => {
       printer = name;
       return Promise.resolve();
@@ -61,6 +78,10 @@ function fakePrinters(
     },
     setReceiptWidth: (width) => {
       receiptWidth = width;
+      return Promise.resolve();
+    },
+    setOpensDrawer: (on) => {
+      opensDrawer = on;
       return Promise.resolve();
     },
     printReceipt: vi.fn<PrintersBridge['printReceipt']>(() => Promise.resolve(result)),
@@ -87,6 +108,7 @@ beforeEach(() => {
   window.localStorage.clear();
   initI18n({ locale: 'id' });
   registerRepairCatalog({ id: idRepairCatalog, en: enRepairCatalog });
+  registerSalesCatalog({ id: idSalesCatalog, en: enSalesCatalog });
 });
 afterEach(() => {
   cleanup();
@@ -327,6 +349,30 @@ describe('sale receipts', () => {
     expect(printers.printReceipt).toHaveBeenCalledWith(job.bytes, 'Struk J-K7Q-0042');
     expect(printers.printRaw).not.toHaveBeenCalled();
     expect(printers.printPage).not.toHaveBeenCalled();
+  });
+
+  it('open the cash drawer only once turned on with a printer picked, and never fail the sale', async () => {
+    const printers = fakePrinters();
+    const rt = (from: PrintersBridge) =>
+      receiptPrinter({
+        printing: desktopPrinting(base, 'Toko Sorong Kota', from),
+      } as unknown as RepairRuntime)!;
+    const direct = desktopPrinting(base, 'Toko Sorong Kota', printers).receipt!.printers!;
+    await direct.choose('Xprinter XP-Q80A');
+    await rt(printers).openDrawer();
+    expect(printers.printReceipt).not.toHaveBeenCalled();
+    await direct.setOpensDrawer(true);
+    await rt(printers).openDrawer();
+    expect(printers.printReceipt.mock.calls).toEqual([[DRAWER_PULSE, 'Buka laci kas']]);
+    await direct.choose(null);
+    await rt(printers).openDrawer();
+    expect(printers.printReceipt).toHaveBeenCalledTimes(1);
+
+    const away = fakePrinters({ result: { ok: false, problem: 'printerMissing' } });
+    await away.chooseReceipt('Xprinter XP-Q80A');
+    await away.setOpensDrawer(true);
+    await expect(rt(away).openDrawer()).resolves.toBeUndefined();
+    expect(away.printReceipt).toHaveBeenCalledTimes(1);
   });
 
   it('say why a receipt did not print', async () => {

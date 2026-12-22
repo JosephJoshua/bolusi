@@ -23,7 +23,7 @@
     "partGradesChecked": "Part grade checked",
     "slipPrinted": "Slip printed",
     "statusLinkMade": "Status link made",
-    "storePrintSettingsChanged": "Slip details changed",
+    "storePrintSettingsChanged": "Slip and receipt details changed",
     "storeUncollectedDaysChanged": "Not-collected limit changed",
     "ticketRepairTypesChanged": "Repair type changed",
     "handoverReversed": "Handover undone",
@@ -742,9 +742,9 @@
     "askTitle": "Ask to change the down payment"
   },
   "printSettings": {
-    "title": "Slip details",
-    "summary": "Store name, logo and terms on slips",
-    "header": "Slip header",
+    "title": "Slip and receipt details",
+    "summary": "Store name, logo, terms and receipt closing text",
+    "header": "Slip and receipt header",
     "name": "Store name",
     "nameHint": "Leave empty to use “{name}”.",
     "address": "Address",
@@ -760,8 +760,11 @@
     "handoverTerms": "On the repair bill",
     "terms": "Terms",
     "termsHint": "One term per line.",
+    "receipt": "Sale receipt",
+    "receiptNote": "Closing text",
+    "receiptNoteHint": "Shown below the return terms, on the receipt and in the WhatsApp message. Leave empty to write “Thank you.”",
     "save": "Save",
-    "saved": "Slip details saved."
+    "saved": "Slip and receipt details saved."
   },
   "desk": {
     "checksOk": "Working",
@@ -1901,5 +1904,14 @@
     "remindAgain": "Remind again on WhatsApp",
     "contactAgain": "Contact again on WhatsApp",
     "pickDay": "Pick the day they come."
+  },
+  "aiMessage": {
+    "title": "Message to the customer · not sent yet",
+    "servisan": "Repair {number}",
+    "words": "Message",
+    "edit": "Change",
+    "open": "Open WhatsApp",
+    "failed": "WhatsApp could not be opened for this customer. Open the repair and send it from there.",
+    "cancelEdit": "Back"
   }
 }

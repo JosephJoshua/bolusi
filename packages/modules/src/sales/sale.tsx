@@ -35,12 +35,21 @@ import {
   useToast,
   type ActionRunner,
   type QueryState,
+  type ReceiptPrinter,
 } from '../screen-kit/index.js';
 
-import { MAX_HELD_CARTS, type CartDraft, type SalesDraft } from './cart-draft.js';
+import {
+  EMPTIED_AFTER_MS,
+  MAX_HELD_CARTS,
+  heldLines,
+  type CartDraft,
+  type TakenOffLine,
+  type SalesDraft,
+} from './cart-draft.js';
 import { paidCartOf, type PaidCart } from './held.js';
 import { categoryName } from './category-settings.js';
 import {
+  MAX_SALE_LINE_NAME,
   MAX_SALE_LINES,
   MAX_SALE_QTY,
   SALES_DOCUMENT_KIND,
@@ -198,6 +207,8 @@ export interface Sale {
   readonly done: SaleDone | null;
   /** Clears everything for the next customer. */
   readonly startNew: () => void;
+  /** "Kosongkan keranjang": the cart wiped before it was paid, which stays on record. */
+  readonly emptyCart: () => void;
   /** Carts set aside on this device, oldest first. */
   readonly held: readonly CartDraft[];
   /**
@@ -282,7 +293,12 @@ export interface SaleBon extends BonState {
 }
 
 /** `now` is the device's clock (the demo's own on the phone preview), for when bon falls due. */
-export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now): Sale {
+export function useSale(
+  /** Where a cash sale opens the drawer; null where this device prints no receipts. */
+  printer: ReceiptPrinter | null,
+  keeping?: SaleDraftKeeping,
+  now: () => number = Date.now,
+): Sale {
   const runtime = useSalesRuntime();
   const runner = useActionRunner();
   const changeCheck = useChangeCheck();
@@ -302,6 +318,8 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
   const [cart, setCart] = useState<readonly CartLine[]>(restored?.current?.lines ?? []);
   // "Penawaran": the quote the cart was made from, whose prices it charges while it holds.
   const [quoteId, setQuoteId] = useState<string | null>(restored?.current?.quoteId ?? null);
+  // When the cart in hand was started and what was taken off it; null while it has nothing in it.
+  const rung = useRef<Rung | null>(rungOf(restored?.current ?? null));
   const [quoteSaved, setQuoteSaved] = useState<QuoteSaved | null>(null);
   const [held, setHeld] = useState<readonly CartDraft[]>(restored?.held ?? []);
   const [typedLines, setLines] = useState<readonly PaymentLine[] | null>(null);
@@ -511,7 +529,9 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
   // so what is saved is what the customer paid for and what the discount was asked on.
   const locked = heldByQr || discount.status === 'waiting';
   const editCart: typeof setCart = (update) => {
-    if (!locked) setCart(update);
+    if (locked) return;
+    rung.current ??= { at: Date.now(), removed: [] };
+    setCart(update);
   };
   const qrProblems = Object.entries(entry.problems);
   const nextQr =
@@ -549,7 +569,23 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     showQr(showing);
   }, [showing, checkout, total, showQr]);
 
+  /** Put the cart on record as it is emptied. It never waits for that, nor stops for it. */
+  const recordEmptied = (last: readonly PricedLine[]): void => {
+    const kept = rung.current;
+    rung.current = null;
+    if (kept === null || last.length === 0) return;
+    runtime
+      .run('recordEmptiedCart', {
+        lines: heldLines(last.map(takenOff), kept.removed).map((line) => ({
+          ...line,
+          name: line.name.slice(0, MAX_SALE_LINE_NAME),
+        })),
+      })
+      .catch(() => undefined);
+  };
+
   const clear = (): void => {
+    rung.current = null;
     setCustomer(null);
     setCart([]);
     setLines(null);
@@ -580,6 +616,8 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
             bon: bonDraft.on ? bonDraft : null,
             quoteId,
             total,
+            rungAt: rung.current?.at ?? null,
+            removed: [...(rung.current?.removed ?? [])],
             heldAt: null,
           };
     onDraft(current === null && held.length === 0 ? null : { current, held: [...held] });
@@ -595,9 +633,12 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     bon: bonDraft.on ? bonDraft : null,
     quoteId,
     total,
+    rungAt: rung.current?.at ?? null,
+    removed: [...(rung.current?.removed ?? [])],
     heldAt,
   });
   const take = (entry: CartDraft): void => {
+    rung.current = rungOf(entry);
     setCustomer(entry.customer);
     setCart(entry.lines);
     setLines(null);
@@ -620,7 +661,9 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     qris.open === null;
   const hold = (): void => {
     if (!canHold) return;
-    setHeld((all) => [...all, inHand(Date.now())]);
+    // Read now, not when React runs the update: `clear` lets go of what was taken off.
+    const aside = inHand(Date.now());
+    setHeld((all) => [...all, aside]);
     clear();
     runner.clearError();
   };
@@ -696,7 +739,8 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     if (qris.blocking > 0 || qris.pending > 0) return false;
     if (cart.length > 0) {
       if (!canHold) return false;
-      setHeld((all) => [...all, inHand(Date.now())]);
+      const aside = inHand(Date.now());
+      setHeld((all) => [...all, aside]);
     }
     clear();
     setCustomer({
@@ -713,6 +757,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
         onHand: line.onHand,
       })),
     );
+    rung.current = { at: Date.now(), removed: [] };
     setQuoteId(detail.id);
     if (detail.discount > 0) {
       setDiscountDraft({ amount: detail.discount, reason: detail.discountReason ?? '' });
@@ -728,6 +773,12 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     setDone(null);
     setQuoteSaved(null);
     runner.clearError();
+  };
+
+  const emptyCart = (): void => {
+    if (runner.busy) return;
+    recordEmptied(lines);
+    startNew();
   };
 
   /**
@@ -778,6 +829,8 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
         )
         .then((result) => {
           if (result === undefined) return;
+          // Only here, once per sale: a reprint opens nothing.
+          if (byCash) void printer?.openDrawer();
           setDone({
             saleId: result.saleId,
             saleNumber: result.saleNumber,
@@ -816,12 +869,38 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
       return next;
     });
 
-  const setQty = (itemId: string, qty: number): void =>
+  /** What is about to leave the cart stays in mind while the cart does. */
+  const remember = (line: PricedLine): void => {
+    const kept = rung.current;
+    if (kept === null) return;
+    rung.current = { ...kept, removed: heldLines(kept.removed, [takenOff(line)]) };
+  };
+
+  const setQty = (itemId: string, qty: number): void => {
+    const line = lines.find((one) => one.itemId === itemId);
+    if (!locked && line !== undefined && qty < line.qty) remember(line);
     editCart((all) =>
-      all.map((line) =>
-        line.itemId === itemId ? { ...line, qty: Math.max(1, Math.min(MAX_SALE_QTY, qty)) } : line,
+      all.map((one) =>
+        one.itemId === itemId ? { ...one, qty: Math.max(1, Math.min(MAX_SALE_QTY, qty)) } : one,
       ),
     );
+  };
+
+  const remove = (itemId: string): void => {
+    const line = lines.find((one) => one.itemId === itemId);
+    const kept = rung.current;
+    // While the sale is being saved the cart is no longer the counter's to empty.
+    if (locked || runner.busy || line === undefined || kept === null) return;
+    if (lines.length > 1) {
+      remember(line);
+    } else {
+      // A clock set back since then makes the age negative: no slip of the finger either.
+      const age = Date.now() - kept.at;
+      if (age >= 0 && age < EMPTIED_AFTER_MS) rung.current = null;
+      else recordEmptied([line]);
+    }
+    setCart((all) => all.filter((one) => one.itemId !== itemId));
+  };
 
   return {
     customer,
@@ -871,7 +950,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
       }),
     addLines,
     setQty,
-    remove: (itemId) => editCart((all) => all.filter((line) => line.itemId !== itemId)),
+    remove,
     full: cart.length >= MAX_SALE_LINES,
     pieces,
     total,
@@ -902,6 +981,7 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     submit,
     done,
     startNew,
+    emptyCart,
     held,
     paidCarts,
     canHold,
@@ -915,6 +995,21 @@ export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now
     quoteSaved,
     closeQuoteSaved: () => setQuoteSaved(null),
   };
+}
+
+/** The cart in hand since its first item: when that was, and what was taken off it. */
+interface Rung {
+  readonly at: number;
+  readonly removed: readonly TakenOffLine[];
+}
+
+function rungOf(cart: CartDraft | null): Rung | null {
+  if (cart === null || cart.lines.length === 0) return null;
+  return { at: cart.rungAt ?? 0, removed: cart.removed };
+}
+
+function takenOff(line: PricedLine): TakenOffLine {
+  return { itemId: line.itemId, name: line.name, qty: line.qty, unitPrice: line.unitPrice };
 }
 
 function keptCustomer(row: SaleCustomerRow): SaleCustomerRow {
