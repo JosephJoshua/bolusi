@@ -1368,14 +1368,14 @@ test('Tanya AI: goods for another store are checked and sent in the chat', async
   await page.getByTestId('assistant-composer.send').click();
   const draft = page.getByTestId('assistant-draft');
   await expect(draft).toContainText('Ke Toko Manokwari');
-  await expect(draft).toContainText('lebih 1 dari stok');
+  await expect(draft).toContainText('Stok di sini hanya 1');
   await expect(draft).toContainText('1 × baterai Vivo Y12');
   await check(page, 'screens', 'assistant-draft-transfer');
   await page.getByTestId('inventory.aiTransfer.edit').click();
   await check(page, 'screens', 'assistant-draft-transfer-edit');
   await page.getByTestId('inventory.aiTransfer.line.item-1.remove').click();
   await page.getByTestId('inventory.aiTransfer.primary').click();
-  await expect(page.getByTestId('inventory.aiTransfer.outcome')).toContainText('Dalam perjalanan');
+  await expect(page.getByTestId('inventory.aiTransfer.outcome')).toContainText('Sudah dikirim');
   await expect(draft).not.toContainText('LCD Samsung');
   await expect(draft).toContainText('2 × LCD Oppo A57');
   await check(page, 'screens', 'assistant-draft-transfer-sent');

@@ -298,6 +298,8 @@ type Page =
       readonly kind: 'transfers';
       /** A Kiriman opened beside the list (from an item's history). */
       readonly transferId?: string | undefined;
+      /** What another store asked for, opened beside the requests (from Tanya AI). */
+      readonly requestId?: string | undefined;
     }
   | { readonly kind: 'opname'; readonly unapplied?: boolean }
   | {
@@ -1295,7 +1297,14 @@ function CounterPages({
           <InventoryRuntimeProvider runtime={inventory}>
             <TransferDraftCard
               draft={{ ...draft, turnId, corrected }}
-              onOpenTransfer={(transferId) => open({ kind: 'transfers', transferId })}
+              onOpenTransfer={(transferId) => {
+                if (transfersFilter === 'requests') setTransfersFilter('all');
+                open({ kind: 'transfers', transferId });
+              }}
+              onOpenRequest={(requestId) => {
+                setTransfersFilter('requests');
+                open({ kind: 'transfers', requestId });
+              }}
             />
           </InventoryRuntimeProvider>
         ) : null;
@@ -1940,6 +1949,7 @@ function CounterPages({
           <TransfersPage
             key={visit}
             openTransferId={page.transferId}
+            openRequestId={page.requestId}
             filter={transfersFilter}
             onFilterChange={setTransfersFilter}
             place={{ title: ti('inventory.transfer.section'), trail: itemsTrail }}

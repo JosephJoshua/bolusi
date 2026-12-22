@@ -2022,7 +2022,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('inventory.desk.aiTransfer.line.item-1.remove').click();
     await page.getByTestId('inventory.desk.aiTransfer.primary').click();
     await expect(page.getByTestId('inventory.desk.aiTransfer.outcome')).toContainText(
-      'Dalam perjalanan',
+      'Sudah dikirim',
     );
     await check(`assistant-draft-transfer-sent-${size}`);
     // A new servisan told in a sentence is finished on the usual form.

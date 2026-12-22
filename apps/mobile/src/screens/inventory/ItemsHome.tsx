@@ -66,6 +66,8 @@ export type ItemsOpenTarget =
       readonly section: 'transfers';
       /** One Kiriman (an item's stock history). */
       readonly transferId?: string | undefined;
+      /** What another store asked for (Tanya AI). */
+      readonly requestId?: string | undefined;
     };
 
 export interface ItemsHomeProps {
@@ -217,6 +219,13 @@ export function ItemsHome({
         : null,
     [open],
   );
+  const showRequest = useMemo(
+    () =>
+      open !== null && open.target.section === 'transfers' && open.target.requestId !== undefined
+        ? { nonce: open.nonce, target: open.target.requestId }
+        : null,
+    [open],
+  );
   // "Minta" on a part's Stok di toko lain: Kiriman opens Minta barang filled for that store.
   const [askStock, setAskStock] = useState<PlaceOpen<StockAsk> | null>(null);
   const askFromPart = useCallback((ask: StockAsk) => {
@@ -329,6 +338,7 @@ export function ItemsHome({
           <TransfersSurface
             chrome={chrome}
             showTransfer={showTransfer}
+            showRequest={showRequest}
             askStock={askStock}
             place={place}
             onRegisterPlaceStep={registerTransfersStep}

@@ -2004,25 +2004,28 @@ export default function App(props: AppProps): React.JSX.Element {
             />
           </PurchasingRuntimeProvider>
         ) : null;
-      case 'inventory.transfer':
+      case 'inventory.transfer': {
+        const openKiriman = (target: {
+          readonly transferId?: string;
+          readonly requestId?: string;
+        }): void => {
+          leave();
+          askNonce.current += 1;
+          setItemsOpen({ nonce: askNonce.current, target: { section: 'transfers', ...target } });
+          setRoute('home');
+          selectTab('items');
+        };
         return itemsRuntime !== undefined &&
           itemsRuntime.hasPermission(INVENTORY_PERMISSION.transfer) ? (
           <InventoryRuntimeProvider runtime={itemsRuntime}>
             <TransferDraftCard
               draft={{ ...draft, turnId, corrected }}
-              onOpenTransfer={(transferId) => {
-                leave();
-                askNonce.current += 1;
-                setItemsOpen({
-                  nonce: askNonce.current,
-                  target: { section: 'transfers', transferId },
-                });
-                setRoute('home');
-                selectTab('items');
-              }}
+              onOpenTransfer={(transferId) => openKiriman({ transferId })}
+              onOpenRequest={(requestId) => openKiriman({ requestId })}
             />
           </InventoryRuntimeProvider>
         ) : null;
+      }
       case 'repair.intake': {
         const { repair } = props;
         const open = (target: RepairOpenTarget): void => {

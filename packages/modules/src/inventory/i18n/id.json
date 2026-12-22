@@ -614,9 +614,11 @@
       "savedTitle": "Kiriman {number}",
       "from": "Dari {store}",
       "line": "{qty} × {name}",
-      "unmatched": "Tidak ikut dikirim, periksa namanya:",
-      "short": "Lebih banyak dari stok di sini.",
-      "shortLine": "{line} (lebih {extra} dari stok)",
+      "unmatched": "Tidak ikut dikirim, barangnya belum jelas:",
+      "notSent": "Belum dikirim: {items}",
+      "short": "Stok di sini hanya {count}",
+      "none": "Tidak ada stok di sini",
+      "went": "Sudah dikirim",
       "send": "Kirim barang",
       "edit": "Ubah",
       "cancelEdit": "Kembali",
@@ -626,7 +628,8 @@
       "earlier": "Kiriman sebelumnya, {number}, sudah dikirim. Batalkan dahulu, lalu kirim yang ini.",
       "unreadable": "Belum dapat dibaca di perangkat ini. Buka lagi percakapan ini.",
       "earlierArrived": "Kiriman sebelumnya, {number}, sudah diterima. Minta kiriman baru untuk kekurangannya.",
-      "requested": "{store} sudah meminta barang ini. Jawab di Kiriman, bagian Permintaan, agar tidak terkirim dua kali."
+      "requested": "{store} sudah meminta {items}. Kirim dari permintaannya agar tidak terkirim dua kali.",
+      "openRequest": "Buka permintaan"
     }
   },
   "pick": {

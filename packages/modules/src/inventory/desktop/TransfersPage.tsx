@@ -85,6 +85,8 @@ export interface TransfersPageProps {
   readonly onFilterChange: (filter: KirimanView) => void;
   /** The Kiriman to open beside the list (an item's stock history). */
   readonly openTransferId?: string | undefined;
+  /** What another store asked for, to open beside the list of requests (Tanya AI). */
+  readonly openRequestId?: string | undefined;
 }
 
 const KIRIMAN_VIEWS: readonly KirimanView[] = [...TRANSFER_FILTERS, 'requests'];
@@ -102,6 +104,7 @@ export function TransfersPage({
   filter,
   onFilterChange,
   openTransferId,
+  openRequestId,
 }: TransfersPageProps): React.JSX.Element {
   const runtime = useInventoryRuntime();
   const stores = useStores();
@@ -118,8 +121,8 @@ export function TransfersPage({
   const [asking, setAsking] = useState(false);
   const [asked, setAsked] = useState<{
     readonly requestId: string;
-    readonly notice: InventoryKey;
-  } | null>(null);
+    readonly notice: InventoryKey | null;
+  } | null>(openRequestId === undefined ? null : { requestId: openRequestId, notice: null });
   const requests = filter === 'requests';
   // The transfer list's own filter: the requests tab reads the open transfers underneath.
   const transferFilter = requests ? 'open' : filter;
