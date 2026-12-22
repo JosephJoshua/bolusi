@@ -52,7 +52,7 @@ import { useStores } from '../transfers/stores.js';
 import { useShippingPriceAccess } from '../transfers/shipping-price-forms.js';
 import { MarkupsDialog } from './ShippingPrices.js';
 import { CHIP_ICON } from '../../screen-kit/desktop/chip-icon.js';
-import { transferChip } from '../transfers/tracking-forms.js';
+import { transferChip } from '../transfers/tracking-view.js';
 import { storeDayBounds } from '@bolusi/schemas';
 import { SendDialog } from './transfer-dialogs.js';
 import { TransferPane } from './TransferPane.js';

@@ -6,6 +6,8 @@ import {
   Banner,
   Button,
   Chip,
+  Fact,
+  FactGrid,
   IconButton,
   Menu,
   RecordNumber,
@@ -362,6 +364,22 @@ function Block<Move>({
         </QueryPanel>
       ) : block.kind === 'history' ? (
         <Timeline entries={block.events} testId={`${testId}.timeline`} />
+      ) : block.kind === 'details' ? (
+        block.details.length === 0 ? (
+          <p className="text-body text-text-muted">{block.empty}</p>
+        ) : (
+          <FactGrid>
+            {block.details.map((detail) => (
+              <Fact
+                key={detail.key}
+                label={detail.label}
+                value={detail.value}
+                wide={detail.wide}
+                testId={`${testId}.${block.id}.${detail.key}`}
+              />
+            ))}
+          </FactGrid>
+        )
       ) : block.rows.length === 0 && block.empty !== undefined ? (
         <p className="text-body text-text-muted">{block.empty}</p>
       ) : (

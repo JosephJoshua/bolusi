@@ -70,6 +70,14 @@ export interface RecordEvent {
   readonly tone?: 'danger';
 }
 
+export interface RecordDetail {
+  readonly key: string;
+  readonly label: string;
+  readonly value: string;
+  /** One long code takes the whole row, so it never breaks in two. */
+  readonly wide?: boolean;
+}
+
 interface RecordSection<Move> {
   readonly id: string;
   readonly title: string;
@@ -98,6 +106,13 @@ export type RecordBlock<Move> =
   | (RecordSection<Move> & {
       readonly kind: 'history';
       readonly events: readonly RecordEvent[];
+    })
+  /** Named details of the record, side by side: how a Kiriman travels. */
+  | (RecordSection<Move> & {
+      readonly kind: 'details';
+      readonly details: readonly RecordDetail[];
+      /** Said in place of the details when there are none. */
+      readonly empty: string;
     })
   | { readonly kind: 'text'; readonly id: string; readonly text: string };
 

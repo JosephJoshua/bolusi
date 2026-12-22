@@ -34,7 +34,7 @@ import {
 } from '../../transfers/form.js';
 import type { TransferFilter, TransferRow } from '../../transfers/queries.js';
 import { useStores } from '../../transfers/stores.js';
-import { transferChip } from '../../transfers/tracking-forms.js';
+import { transferChip } from '../../transfers/tracking-view.js';
 
 export interface TransferListProps {
   readonly chrome: ScreenChrome;

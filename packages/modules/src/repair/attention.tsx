@@ -62,7 +62,7 @@ import {
   NOTA_OLD_DAYS,
 } from '../money/constants.js';
 import { waitsOnApprover } from '../inventory/opname/view.js';
-import { transferLate } from '../inventory/transfers/tracking-forms.js';
+import { transferLate } from '../inventory/transfers/tracking-view.js';
 import type { TakenFieldValueRow } from '../inventory/queries.js';
 import { opensPurchasing } from '../purchasing/constants.js';
 import { readClaimReminders, type ClaimReminders } from '../purchasing/claims/attention.js';

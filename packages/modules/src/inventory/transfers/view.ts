@@ -1,7 +1,8 @@
 // How one transfer reads on the phone and the PC alike: the line beside each part, the sender line,
 // the hint under the summary, what happened since, and which step leads. Each screen only draws it.
-import { formatDayInText, formatDayTime } from '@bolusi/i18n';
+import { formatDayTime } from '@bolusi/i18n';
 
+import type { RecordEvent } from '../../screen-kit/record-page.js';
 import { INVENTORY_PERMISSION } from '../constants.js';
 import { ti, type InventoryKey } from '../i18n.js';
 import { stillToCome, transferSteps, type TransferStep } from './form.js';
@@ -9,35 +10,29 @@ import type { TransferArrivalRow, TransferDetailRow } from './queries.js';
 import type { TransferLineState } from './state.js';
 
 /**
- * "1 belum sampai", "Lebih 1" or "Tidak terkirim" beside a part, or null when it is settled or the
- * parts are simply still on their way (nothing has arrived yet, so nothing is short).
+ * What needs a look on a part: "1 belum sampai", "Lebih 1", "1 hilang" or "Tidak terkirim". Null when
+ * it all came or came back, or is simply still on its way (nothing has arrived, so nothing is short).
  */
 export function lineStatus(
   line: TransferLineState,
   stage: TransferDetailRow['stage'],
-): { readonly text: string; readonly tone: 'warning' | 'danger' } | null {
-  if (line.sent === 0) return { text: ti('inventory.transfer.detail.notSent'), tone: 'danger' };
-  if (line.missing > 0 && stage !== 'sent') {
-    return {
-      text: ti('inventory.transfer.detail.missing', { count: line.missing }),
-      tone: 'warning',
-    };
-  }
-  if (line.missing < 0) {
-    return {
-      text: ti('inventory.transfer.detail.extra', { count: -line.missing }),
-      tone: 'warning',
-    };
-  }
-  return null;
+): string | null {
+  if (line.sent === 0) return ti('inventory.transfer.detail.notSent');
+  const parts = [
+    ...(line.missing > 0 && stage !== 'sent'
+      ? [ti('inventory.transfer.detail.missing', { count: line.missing })]
+      : []),
+    ...(line.missing < 0 ? [ti('inventory.transfer.detail.extra', { count: -line.missing })] : []),
+    ...(line.lost > 0 ? [ti('inventory.transfer.detail.lostCount', { count: line.lost })] : []),
+  ];
+  return parts.length === 0 ? null : parts.join(' · ');
 }
 
-/** "3 dari 4 sampai · 1 kembali ke stok · 1 hilang": what came of a part, on one muted line. */
+/** "3 dari 4 sampai · 1 kembali ke stok": where a part's pieces are, on one muted line. */
 export function lineProgress(line: TransferLineState): string {
   return [
     ti('inventory.transfer.detail.arrivedOf', { arrived: line.arrived, sent: line.sent }),
     ...(line.back > 0 ? [ti('inventory.transfer.detail.backCount', { count: line.back })] : []),
-    ...(line.lost > 0 ? [ti('inventory.transfer.detail.lostCount', { count: line.lost })] : []),
   ].join(' · ');
 }
 
@@ -58,14 +53,9 @@ export function receiveCaption(line: TransferLineState, count: number): string {
 /** A name that never breaks between its words, so "Andi Pratama" never splits over two lines. */
 const unbroken = (name: string): string => name.replace(/ /g, '\u00a0');
 
-/** "Dikirim 20/07/2026 oleh Andi Pratama". */
-export function sentLine(row: TransferDetailRow): string {
-  return row.sentByName === null
-    ? ti('inventory.transfer.detail.sentAt', { date: formatDayInText(row.sentAt) })
-    : ti('inventory.transfer.detail.sent', {
-        date: formatDayInText(row.sentAt),
-        name: unbroken(row.sentByName),
-      });
+/** "Catatan: titipan untuk servisan Pak Daniel"; null with none. */
+export function noteLine(note: string | null): string | null {
+  return note === null ? null : ti('inventory.transfer.detail.note', { note });
 }
 
 /** The lasting warning on a transfer whose arrivals add up to more than was sent. */
@@ -122,32 +112,9 @@ export function voidableArrival(
   return transfer.arrivals.find((arrival) => arrival.voidedAt === null) ?? null;
 }
 
-/**
- * What "Lainnya" holds on a transfer, the same on phone and PC: voiding the newest arrival here (an
- * owner's correction). A transfer with an arrival can no longer be cancelled.
- */
-export function transferMoreMoves(
-  transfer: TransferDetailRow,
-  reader: { hasPermission(permissionId: string): boolean },
-): readonly { readonly key: 'voidArrival'; readonly arrival: TransferArrivalRow }[] {
-  const arrival = voidableArrival(transfer, reader);
-  return arrival === null ? [] : [{ key: 'voidArrival', arrival }];
-}
-
-export interface HistoryEntry {
-  readonly key: string;
-  readonly title: string;
-  readonly meta: string;
-  readonly detail?: string;
-  /** "Dibatalkan" after an arrival an owner voided since. */
-  readonly badge?: string;
-  /** The void itself, its dot in red. */
-  readonly tone?: 'danger';
-}
-
-/** Arrivals, settlements and a cancel, newest first. */
-export function transferHistory(row: TransferDetailRow): readonly HistoryEntry[] {
-  const entries: (HistoryEntry & { readonly at: number })[] = [];
+/** Its arrivals, settlements and cancel, newest first, down to its sending. */
+export function transferHistory(row: TransferDetailRow): readonly RecordEvent[] {
+  const entries: (RecordEvent & { readonly at: number })[] = [];
   const meta = (at: number, name: string | null) =>
     [formatDayTime(at), name === null ? null : unbroken(name)]
       .filter((part) => part !== null)
@@ -163,9 +130,18 @@ export function transferHistory(row: TransferDetailRow): readonly HistoryEntry[]
     [
       lines
         .map((line) => ti('inventory.transfer.detail.line', { name: line.name, qty: line.qty }))
-        .join(', '),
+        .join('\n'),
       ...(note === null ? [] : [note]),
     ].join('\n');
+  entries.push({
+    at: row.sentAt,
+    key: 'sent',
+    title: ti('inventory.transfer.detail.entry', {
+      label: ti('inventory.transfer.detail.sending'),
+      count: row.sentQty,
+    }),
+    meta: meta(row.sentAt, row.sentByName),
+  });
   for (const arrival of row.arrivals) {
     // A voided arrival keeps its entry, marked; the void is an entry of its own, when it was made.
     entries.push({
@@ -173,7 +149,7 @@ export function transferHistory(row: TransferDetailRow): readonly HistoryEntry[]
       key: arrival.id,
       title: title(ti('inventory.transfer.detail.arrival'), arrival.lines),
       meta: meta(arrival.at, arrival.userName),
-      detail: detail(arrival.lines, arrival.note),
+      detail: detail(arrival.lines, noteLine(arrival.note)),
       ...(arrival.voidedAt === null ? {} : { badge: ti('inventory.transfer.detail.voidedBadge') }),
     });
     if (arrival.voidedAt !== null) {
@@ -216,7 +192,12 @@ export function transferHistory(row: TransferDetailRow): readonly HistoryEntry[]
         key: `${settlement.id}:${group.label}`,
         title: title(ti(`inventory.transfer.outcome.${group.label}`), group.lines),
         meta: meta(settlement.at, settlement.userName),
-        detail: detail(group.lines, group.label === reasonOn ? settlement.reason : null),
+        detail: detail(
+          group.lines,
+          group.label === reasonOn && settlement.reason !== null
+            ? ti('inventory.transfer.detail.voidReason', { reason: settlement.reason })
+            : null,
+        ),
       });
     }
   }

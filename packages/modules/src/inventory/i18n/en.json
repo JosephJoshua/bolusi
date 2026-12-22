@@ -494,7 +494,7 @@
       "over": "Needs a check"
     },
     "detail": {
-      "sent": "Sent {date} by {name}",
+      "sending": "Sent",
       "sentAt": "Sent {date}",
       "lines": "Items",
       "arrivedOf": "{arrived} of {sent} arrived",
@@ -510,7 +510,8 @@
       "entry": "{label}: {count} pcs",
       "arrivalVoided": "Receipt voided",
       "voidedBadge": "Voided",
-      "voidReason": "Reason: {reason}"
+      "voidReason": "Reason: {reason}",
+      "note": "Note: {note}"
     },
     "outcome": {
       "back": "Back in stock",
@@ -1028,7 +1029,7 @@
     "none": "No transfer price",
     "fromAverage": "Cost {average}, no markup",
     "fromMarkup": "Cost {average} + {percent}% markup",
-    "set": "Price changed · markup price {price}",
+    "set": "Price changed from {price} / pc",
     "setNoAverage": "Price changed",
     "noAverage": "No warehouse cost yet",
     "edit": "Change",
