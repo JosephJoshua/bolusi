@@ -863,6 +863,36 @@
       "forgetOne": "Forget: {text}",
       "entry": "Tanya AI’s notes about you"
     },
+    "opening": {
+      "morning": "Good morning",
+      "day": "Good day",
+      "afternoon": "Good afternoon",
+      "evening": "Good evening",
+      "checking": "Checking your stores…",
+      "look": "This needs a look now:",
+      "nothing": "Nothing urgent right now.",
+      "more": "See all in the summary",
+      "other": "Or ask",
+      "ask": {
+        "repair": {
+          "late": "Which repairs are late?",
+          "cancelled": "Which repairs were cancelled today{where}?",
+          "received": "Why did few repairs come in today{where}?"
+        },
+        "purchasing": {
+          "overdue": "Which supplier bills are past due?"
+        },
+        "money": {
+          "refunds": "Why are refunds high today{where}?",
+          "costs": "What were today’s store costs{where} for?",
+          "payments": "Why are payments low today{where}?"
+        },
+        "inventory": {
+          "low": "Which items need ordering?"
+        }
+      },
+      "at": " at {store}"
+    },
     "askAgain": "Ask again",
     "welcome": "Ask about your business figures",
     "voice": {
@@ -913,6 +943,9 @@
         "inventory": {
           "low": "{value} items to order",
           "slow": "{value} items not moved for 90 days"
+        },
+        "purchasing": {
+          "overdue": "Supplier bills past due {value}"
         }
       },
       "usualNone": "usually none",

@@ -27,6 +27,7 @@ export function AssistantDemo({
         ? {
             ...createDemoAssistantControls(),
             ask: () => Promise.resolve({ kind: 'offline' as const }),
+            opening: () => Promise.resolve({ kind: 'offline' as const }),
           }
         : createDemoAssistantControls(),
     [offline],

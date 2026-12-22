@@ -6,6 +6,7 @@ import type {
   AssistantControls,
   ConversationsOutcome,
   OpenConversationOutcome,
+  Opening as OpeningListed,
   SaveChartOutcome,
 } from '@bolusi/device/bootstrap/assistant';
 import type { SummaryFindingView, SummaryView } from '@bolusi/device/models/assistant/summary';
@@ -26,6 +27,7 @@ import {
   type AssistantMemory,
   type AssistantOutcome,
 } from '@bolusi/device/models/assistant/model';
+import { openingGreeting } from '@bolusi/device/models/assistant/opening';
 import { answerBlocks } from '@bolusi/device/models/assistant/answer';
 import { AI_CONVERSATION_KEEP_DAYS, type AiMemory } from '@bolusi/schemas';
 import { t } from '@bolusi/i18n';
@@ -33,6 +35,8 @@ import {
   useChartSaves,
   useChat,
   useKeptList,
+  useLoaded,
+  useHeld,
   useMemories,
   type ChatMemories,
   useFindingVerdicts,
@@ -145,6 +149,7 @@ export function AssistantPage({
   const { state: memoryState, open: openMemories, close: closeMemories } = memories.list;
   const inMemories = memoryState.kind !== 'closed';
   const [forgetting, setForgetting] = useState<AiMemory | null>(null);
+  const loadOpening = useHeld<OpeningListed, ChartsFailure>(controls.opening);
   const saves = useChartSaves(controls.saveChart);
 
   const load = useCallback(
@@ -270,6 +275,9 @@ export function AssistantPage({
         ) : (
           <Conversation
             chat={chat}
+            loadOpening={loadOpening}
+            loading={opening !== null}
+            onOpenSummary={() => openSummary()}
             remembered={(one) => (
               <Remembered
                 memory={one}
@@ -518,8 +526,110 @@ function History({
   );
 }
 
+/**
+ * What Tanya AI says first: what needs a look in the stores now, each a tap from its question, then
+ * questions to start from. Where it cannot be counted, only the questions.
+ */
+function Opening({
+  load,
+  onAsk,
+  onOpenSummary,
+}: {
+  readonly load: AssistantControls['opening'];
+  readonly onAsk: (question: string) => void;
+  readonly onOpenSummary: () => void;
+}): React.JSX.Element {
+  const { state } = useLoaded<OpeningListed, ChartsFailure>(load);
+  const opening = state.kind === 'listed' ? state.opening : null;
+  const points = opening?.points ?? [];
+  return (
+    <div className="flex flex-col gap-6 pt-[6vh]" data-testid={`${TEST_ID}.examples`}>
+      <div className="flex items-start gap-3">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-info-bg text-primary">
+          <Sparkles size={20} aria-hidden />
+        </span>
+        <div className="flex min-w-0 flex-1 flex-col gap-3" aria-live="polite">
+          <div className="flex min-h-10 flex-col justify-center">
+            <h2 className="text-heading font-semibold text-text">{openingGreeting(Date.now())}</h2>
+            {state.kind === 'loading' ? (
+              <p className="flex items-center gap-2 text-body text-text-muted">
+                <Spinner size={14} />
+                {t('auth.assistant.opening.checking')}
+              </p>
+            ) : (
+              <p className="text-body text-text-muted">
+                {points.length > 0
+                  ? t('auth.assistant.opening.look')
+                  : opening?.quiet === true
+                    ? t('auth.assistant.opening.nothing')
+                    : t('auth.assistant.welcome')}
+              </p>
+            )}
+          </div>
+          {points.length === 0 ? null : (
+            <ul className="flex flex-col divide-y divide-border rounded-lg border border-border bg-surface">
+              {points.map((point) => (
+                <li key={point.key}>
+                  <button
+                    type="button"
+                    className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-surface-alt focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+                    onClick={() => onAsk(point.question)}
+                    data-testid={`${TEST_ID}.point`}
+                  >
+                    <TriangleAlert size={18} className="shrink-0 text-warning" aria-hidden />
+                    <span className="flex min-w-0 flex-1 flex-col">
+                      <span className="text-body font-semibold text-text">{point.text}</span>
+                      {point.detail === null ? null : (
+                        <span className="text-small text-text-muted">{point.detail}</span>
+                      )}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+          {opening?.more !== true ? null : (
+            <div>
+              <Button
+                variant="text"
+                edge="start"
+                label={t('auth.assistant.opening.more')}
+                onClick={onOpenSummary}
+                data-testid={`${TEST_ID}.openingMore`}
+              />
+            </div>
+          )}
+        </div>
+      </div>
+      {state.kind === 'loading' ? null : (
+        <div className="flex flex-col gap-2 pl-[3.25rem]">
+          {points.length === 0 ? null : (
+            <p className="text-small font-semibold text-text-muted">
+              {t('auth.assistant.opening.other')}
+            </p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            {ASSISTANT_EXAMPLES.map((example) => (
+              <Suggestion
+                key={example.id}
+                icon="ask"
+                label={example.question()}
+                onAsk={onAsk}
+                testId={`${TEST_ID}.example`}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Conversation({
   chat,
+  loadOpening,
+  loading,
+  onOpenSummary,
   remembered,
   transcribe,
   draftCards,
@@ -530,6 +640,10 @@ function Conversation({
   figureAction,
 }: SourceProps & {
   readonly chat: ChatState<AssistantOutcome>;
+  readonly loadOpening: AssistantControls['opening'];
+  /** A kept conversation is on its way: nothing is said before it. */
+  readonly loading: boolean;
+  readonly onOpenSummary: () => void;
   readonly offline: boolean;
   readonly verdicts: FindingVerdicts;
   readonly transcribe: AssistantControls['transcribe'];
@@ -620,27 +734,8 @@ function Conversation({
           ) : offline ? (
             <Banner tone="warning" icon={WifiOff} message={assistantFailure('offline')} />
           ) : null}
-          {chat.turns.length > 0 ? null : (
-            <div
-              className="flex flex-col items-center gap-4 pt-[12vh] text-center"
-              data-testid={`${TEST_ID}.examples`}
-            >
-              <span className="flex size-12 items-center justify-center rounded-full bg-info-bg text-primary">
-                <MessageCircleQuestion size={24} aria-hidden />
-              </span>
-              <p className="text-heading font-semibold text-text">{t('auth.assistant.welcome')}</p>
-              <div className="flex max-w-2xl flex-wrap justify-center gap-2">
-                {ASSISTANT_EXAMPLES.map((example) => (
-                  <Suggestion
-                    key={example.id}
-                    icon="ask"
-                    label={example.question()}
-                    onAsk={chat.ask}
-                    testId={`${TEST_ID}.example`}
-                  />
-                ))}
-              </div>
-            </div>
+          {chat.turns.length > 0 || loading ? null : (
+            <Opening load={loadOpening} onAsk={chat.ask} onOpenSummary={onOpenSummary} />
           )}
           {chat.turns.map((turn, index) => {
             const latest = index === chat.turns.length - 1;

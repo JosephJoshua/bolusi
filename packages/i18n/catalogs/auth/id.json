@@ -863,6 +863,36 @@
       "forgetOne": "Lupakan: {text}",
       "entry": "Catatan Tanya AI tentang Anda"
     },
+    "opening": {
+      "morning": "Selamat pagi",
+      "day": "Selamat siang",
+      "afternoon": "Selamat sore",
+      "evening": "Selamat malam",
+      "checking": "Memeriksa toko Anda…",
+      "look": "Ini yang perlu dilihat sekarang:",
+      "nothing": "Tidak ada yang mendesak sekarang.",
+      "more": "Lihat semua di ringkasan",
+      "other": "Atau tanyakan",
+      "ask": {
+        "repair": {
+          "late": "Servisan mana yang terlambat?",
+          "cancelled": "Servisan mana yang dibatalkan hari ini{where}?",
+          "received": "Kenapa servisan masuk hari ini{where} sedikit?"
+        },
+        "purchasing": {
+          "overdue": "Tagihan supplier mana yang lewat jatuh tempo?"
+        },
+        "money": {
+          "refunds": "Kenapa pengembalian dana hari ini{where} tinggi?",
+          "costs": "Biaya toko hari ini{where} untuk apa saja?",
+          "payments": "Kenapa pembayaran masuk hari ini{where} sedikit?"
+        },
+        "inventory": {
+          "low": "Barang apa yang perlu dipesan?"
+        }
+      },
+      "at": " di {store}"
+    },
     "askAgain": "Tanya lagi",
     "welcome": "Tanyakan angka usaha Anda",
     "voice": {
@@ -913,6 +943,9 @@
         "inventory": {
           "low": "{value} barang perlu dipesan",
           "slow": "{value} barang tidak bergerak 90 hari"
+        },
+        "purchasing": {
+          "overdue": "Utang supplier lewat jatuh tempo {value}"
         }
       },
       "usualNone": "biasanya tidak ada",

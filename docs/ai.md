@@ -469,6 +469,17 @@ unseen: the answer that remembered something says so with "Lupakan" beside it, a
 lists everything (`GET /v1/ai/memories`), each to be deleted. They stay until deleted, also after the
 conversation is gone. A stopped question remembers nothing.
 
+## Speaking first
+
+Opened fresh, Tanya AI greets and says what needs a look right now (2026-12-22), before it is asked:
+up to three things, the most pressing first (late servisan, supplier bills past due, refunds,
+cancellations or costs above the usual day, parts to order), each a tap from the question that asks
+more. It is today's summary counted as the person (`GET /v1/ai/summary`, `openingView` in the device
+models), so it costs nothing and shows only what they may read. A figure below the usual day is
+said only after closing. It says nothing is urgent only when everything watched could be counted and
+judged in every store; otherwise, and offline, it only offers questions. What was counted is kept for
+five minutes while the screen is open.
+
 ## Questions by voice
 
 A question can be asked out loud (2026-12-05). The person presses the microphone
@@ -556,7 +567,8 @@ At closing time owners get the store day in one place (agreed 2026-11-28). It is
 built in three layers; the first two are counted, never guessed:
 
 1. **Fixed checks** we already know: cheating rules from Perlu dicek, and, in the
-   summary's `checks`, servisan past the store's late days (`repair.late`) and
+   summary's `checks`, servisan past the store's late days (`repair.late`),
+   supplier bills past due (`purchasing.overdue`),
    parts to order, as Perlu dipesan counts them (`inventory.low`), and slow items
    (`inventory.slow`) on a day that ends with more of them than the day before, so the
    same slow parts are not repeated every evening.

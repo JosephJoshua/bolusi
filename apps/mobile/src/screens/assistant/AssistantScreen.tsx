@@ -8,6 +8,7 @@ import type {
   AssistantControls,
   ConversationsOutcome,
   OpenConversationOutcome,
+  Opening as OpeningListed,
   SaveChartOutcome,
 } from '@bolusi/device/bootstrap/assistant';
 import type { SummaryFindingView, SummaryView } from '@bolusi/device/models/assistant/summary';
@@ -28,12 +29,15 @@ import {
   type AssistantMemory,
   type AssistantOutcome,
 } from '@bolusi/device/models/assistant/model';
+import { openingGreeting } from '@bolusi/device/models/assistant/opening';
 import { answerBlocks } from '@bolusi/device/models/assistant/answer';
 import { t } from '@bolusi/i18n';
 import {
   useChartSaves,
   useChat,
   useKeptList,
+  useLoaded,
+  useHeld,
   useMemories,
   type ChatMemories,
   useFindingVerdicts,
@@ -161,6 +165,7 @@ export function AssistantScreen({
     controls.forgetMemory,
   );
   const [forgetting, setForgetting] = useState<AiMemory | null>(null);
+  const loadOpening = useHeld<OpeningListed, ChartsFailure>(controls.opening);
   const saves = useChartSaves(controls.saveChart);
   const [opening, setOpening] = useState<string | null>(null);
   const [openFailed, setOpenFailed] = useState<string | null>(null);
@@ -386,6 +391,8 @@ export function AssistantScreen({
               onForget={() => setForgetting(one)}
             />
           )}
+          loadOpening={loadOpening}
+          loading={opening !== null && opening !== SUMMARY_OPENING}
           onOpenSummary={() => openSummary()}
           summaryOpening={opening === SUMMARY_OPENING}
           verdicts={verdicts}
@@ -403,7 +410,94 @@ export function AssistantScreen({
   );
 }
 
+/**
+ * What Tanya AI says first: what needs a look in the stores now, each a tap from its question, then
+ * questions to start from. Where it cannot be counted, only the questions.
+ */
+function Opening({
+  load,
+  onAsk,
+  onOpenSummary,
+  summaryOpening,
+}: {
+  readonly load: AssistantControls['opening'];
+  readonly onAsk: (question: string) => void;
+  readonly onOpenSummary: () => void;
+  readonly summaryOpening: boolean;
+}): React.JSX.Element {
+  const { state } = useLoaded<OpeningListed, ChartsFailure>(load);
+  const opening = state.kind === 'listed' ? state.opening : null;
+  const points = opening?.points ?? [];
+  return (
+    <View style={styles.opening} testID="assistant-examples">
+      <View style={styles.openingSaid} accessibilityLiveRegion="polite">
+        <Text style={styles.openingGreeting} accessibilityRole="header">
+          {openingGreeting(Date.now())}
+        </Text>
+        {state.kind === 'loading' ? (
+          <View style={styles.asking}>
+            <ActivityIndicator size="small" color={color.primary} />
+            <Text style={styles.muted}>{t('auth.assistant.opening.checking')}</Text>
+          </View>
+        ) : (
+          <Text style={styles.answer}>
+            {points.length > 0
+              ? t('auth.assistant.opening.look')
+              : opening?.quiet === true
+                ? t('auth.assistant.opening.nothing')
+                : t('auth.assistant.welcome')}
+          </Text>
+        )}
+      </View>
+      {points.length === 0 ? null : (
+        <Rows style={styles.points}>
+          {points.map((point) => (
+            <Pressable
+              key={point.key}
+              accessibilityRole="button"
+              onPress={() => onAsk(point.question)}
+              style={({ pressed }) => [styles.point, pressed ? styles.pressed : null]}
+              testID="assistant-point"
+            >
+              <Icon name="warning" size={size.iconInline} color={color.warning} />
+              <View style={styles.summaryLookText}>
+                <Text style={styles.summaryLookValue}>{point.text}</Text>
+                {point.detail === null ? null : <Text style={styles.muted}>{point.detail}</Text>}
+              </View>
+            </Pressable>
+          ))}
+        </Rows>
+      )}
+      {state.kind === 'loading' ? null : (
+        <View style={styles.suggestions}>
+          <Suggestion
+            icon="summary"
+            label={t('auth.assistant.summary.open')}
+            onPress={onOpenSummary}
+            busy={summaryOpening}
+            testID="assistant-summary-open"
+          />
+          {points.length === 0 ? null : (
+            <Text style={styles.followUpsLabel}>{t('auth.assistant.opening.other')}</Text>
+          )}
+          {ASSISTANT_EXAMPLES.map((example) => (
+            <Suggestion
+              key={example.id}
+              icon="ask"
+              label={example.question()}
+              onPress={() => onAsk(example.question())}
+              testID={`assistant-example-${example.id}`}
+            />
+          ))}
+        </View>
+      )}
+    </View>
+  );
+}
+
 function Conversation({
+  loadOpening,
+  loading,
   turns,
   asking,
   onAsk,
@@ -422,6 +516,9 @@ function Conversation({
   readonly onRate: (key: string, helpful: boolean) => void;
   readonly draftCards: (draft: AnsweredDraft) => ReactNode;
   readonly remembered: (memory: AiMemory) => ReactNode;
+  readonly loadOpening: AssistantControls['opening'];
+  /** A kept conversation is on its way: nothing is said before it. */
+  readonly loading: boolean;
   readonly onOpenSummary: () => void;
   readonly summaryOpening: boolean;
   readonly verdicts: FindingVerdicts;
@@ -461,34 +558,13 @@ function Conversation({
       }}
       testID="assistant-conversation"
     >
-      {turns.length > 0 ? null : (
-        <View style={styles.welcome} testID="assistant-examples">
-          <View style={styles.welcomeIcon}>
-            <Icon name="ask" size={size.iconInline + 4} color={color.primary} />
-          </View>
-          <Text style={styles.welcomeText} accessibilityRole="header">
-            {t('auth.assistant.welcome')}
-          </Text>
-          <View style={styles.suggestions}>
-            {/* Today's summary first: what an owner most often opens Tanya AI for at closing. */}
-            <Suggestion
-              icon="summary"
-              label={t('auth.assistant.summary.open')}
-              onPress={onOpenSummary}
-              busy={summaryOpening}
-              testID="assistant-summary-open"
-            />
-            {ASSISTANT_EXAMPLES.map((example) => (
-              <Suggestion
-                key={example.id}
-                icon="ask"
-                label={example.question()}
-                onPress={() => onAsk(example.question())}
-                testID={`assistant-example-${example.id}`}
-              />
-            ))}
-          </View>
-        </View>
+      {turns.length > 0 || loading ? null : (
+        <Opening
+          load={loadOpening}
+          onAsk={onAsk}
+          onOpenSummary={onOpenSummary}
+          summaryOpening={summaryOpening}
+        />
       )}
       {turns.map((turn, index) => {
         const latest = index === turns.length - 1;
@@ -1167,16 +1243,24 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   composerStack: { gap: space.sm },
-  welcome: { alignItems: 'center', gap: space.md, paddingTop: space.md },
-  welcomeIcon: {
-    width: touch.min,
-    height: touch.min,
-    borderRadius: radius.full,
-    backgroundColor: color.infoBg,
-    alignItems: 'center',
-    justifyContent: 'center',
+  opening: { gap: space.lg },
+  openingSaid: { gap: space.xs },
+  openingGreeting: { ...type.title, color: color.text },
+  points: {
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: color.border,
+    backgroundColor: color.surface,
+    overflow: 'hidden',
   },
-  welcomeText: { ...type.heading, color: color.text, textAlign: 'center' },
+  point: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    minHeight: touch.min,
+    paddingVertical: space.md,
+    paddingHorizontal: space.md,
+  },
   suggestions: { alignSelf: 'stretch', gap: space.sm },
   suggestion: {
     flexDirection: 'row',

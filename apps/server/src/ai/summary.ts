@@ -257,6 +257,8 @@ function checked(check: SummaryRes['stores'][number]['checks'][number]): string 
   switch (check.measure) {
     case 'repair.late':
       return `${String(check.value)} servisan terlambat`;
+    case 'purchasing.overdue':
+      return `utang supplier lewat jatuh tempo ${formatMoney(check.value)}`;
     case 'inventory.low':
       return `${String(check.value)} barang perlu dipesan`;
     case 'inventory.slow':
