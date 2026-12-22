@@ -141,7 +141,7 @@ export interface ItemDetailRow extends ItemRow {
   readonly tags: readonly string[];
   /** The phone models it fits, in the order picked. */
   readonly models: readonly ItemFitRow[];
-  /** Newest first, at most `MOVEMENTS_SHOWN`. */
+  /** Newest first, at most as many as asked. */
   readonly movements: readonly MovementRow[];
 }
 
@@ -983,7 +983,16 @@ export const countBelowZeroQuery = {
 
 // ── getItem ────────────────────────────────────────────────────────────────────────────────────
 
-export const getItemInput = z.object({ itemId: z.string().min(1) }).strict();
+export const getItemInput = z
+  .object({
+    itemId: z.string().min(1),
+    /** Its movements from / before these times. */
+    movedFrom: z.number().int().optional(),
+    movedBefore: z.number().int().optional(),
+    /** The most movements read, newest first. */
+    movements: z.number().int().min(1).max(2000).optional(),
+  })
+  .strict();
 
 export async function getItemHandler(
   input: z.output<typeof getItemInput>,
@@ -1012,11 +1021,13 @@ export async function getItemHandler(
     .where('itemId', '=', input.itemId)
     .orderBy('position')
     .execute();
-  const movements = await storeMovements(qctx)
-    .where('itemId', '=', input.itemId)
+  let moved = storeMovements(qctx).where('itemId', '=', input.itemId);
+  if (input.movedFrom !== undefined) moved = moved.where('at', '>=', input.movedFrom);
+  if (input.movedBefore !== undefined) moved = moved.where('at', '<', input.movedBefore);
+  const movements = await moved
     .orderBy('at', 'desc')
     .orderBy('id', 'desc')
-    .limit(MOVEMENTS_SHOWN)
+    .limit(input.movements ?? MOVEMENTS_SHOWN)
     .execute();
   return {
     rows: [

@@ -423,6 +423,10 @@ rounds or about 25 seconds, then writes the answer. The tools (`ai/ask-tools.ts`
 - find records one by one (`ai/records.ts`): servisan, sales, customers who owe, parts and goods with
   their stock and price, repair prices, supplier bills, store costs; at most 20 listed, with how many
   there are;
+- what the app's own screens show (`ai/app-tools.ts`): pay and kasbon, attendance, requests to
+  approve, a part's stock history, Kiriman, Stok opname, supplier orders and returns. Each runs the
+  module's own query on the server as the person (`ai/app-reads.ts`), so the figures and what they may
+  see are the screen's, and a new rule there holds here too. The rows are worded by the module;
 - `calculate`: the server does the sums, the model never adds up;
 - fill in work (see "Drafted actions") or ask one question back.
 
@@ -434,6 +438,12 @@ Rules that hold whatever the model writes:
 - The model never sees a customer's name or number in what it looks up: names are marks such as
   `[[P1]]` that the server fills in before anyone reads the answer (`ai/names.ts`). A name the person
   types in their own question is sent as typed.
+- Pay, kasbon, attendance and requests to approve are **private** tools. From the moment one is read,
+  every model that question is sent to is on a paid key, and so is every later question of the
+  conversation: a free key's provider may learn from what it is sent. With no paid key they are
+  refused. A question Tanya AI offered in such a conversation is not learned from at night.
+- An answer keeps what it was read with, and what the answers before it were: a follow-up that looked
+  nothing up hides with them once the person may no longer read it.
 - Every rupiah amount, percentage and large number in an answer must stand in a result, and a
   percentage said between two amounts must be the change between them (`ai/figure-check.ts`). An
   answer that fails is asked for once more; a figure it keeps to after that is let through.
