@@ -2367,6 +2367,33 @@ export interface WebPushSubscriptions {
   updatedAt: Int8;
 }
 
+export interface WhatsappConnections {
+  connectedAt: Int8;
+  connectedBy: string;
+  disconnectedAt: Int8 | null;
+  healthy: boolean;
+  id: string;
+  phoneNumber: string;
+  storeId: string | null;
+  tenantId: string;
+  userId: string | null;
+}
+
+export interface WhatsappSends {
+  chargeCategory: string | null;
+  charged: boolean | null;
+  connectionId: string;
+  createdAt: Int8;
+  failure: string | null;
+  id: string;
+  providerMessageId: string | null;
+  status: string;
+  template: string;
+  tenantId: string;
+  toNumber: string;
+  updatedAt: Int8;
+}
+
 export interface DB {
   aiCalls: AiCalls;
   aiCharts: AiCharts;
@@ -2567,4 +2594,6 @@ export interface DB {
   users: Users;
   userStores: UserStores;
   webPushSubscriptions: WebPushSubscriptions;
+  whatsappConnections: WhatsappConnections;
+  whatsappSends: WhatsappSends;
 }
