@@ -1,10 +1,19 @@
 /**
  * Kategori harga in the PC's Settings: the business's price categories, one row each with its bon
  * limit. A row opens a dialog to rename it, change its limit or remove it; each is saved at once,
- * over the same edit as the phone (`usePriceCategoryEdit`).
+ * over the same edit as the phone (`usePriceCategoryEdit`). Under them, how far under Umum each other
+ * category buys, by item category (PriceRulesDialog).
  */
 import { t } from '@bolusi/i18n';
-import { Banner, Button, ConfirmDialog, Dialog, SettingsPanel, TextField } from '@bolusi/ui-web';
+import {
+  Banner,
+  Button,
+  ConfirmDialog,
+  Dialog,
+  Section,
+  SettingsPanel,
+  TextField,
+} from '@bolusi/ui-web';
 import { Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
@@ -22,7 +31,10 @@ import {
 } from '../category-settings.js';
 import { MAX_BON_LIMIT, MAX_CATEGORY_NAME } from '../constants.js';
 import { tsales } from '../i18n.js';
+import { managesPriceRules, rulesSummary, usePriceRules } from '../price-rules.js';
 import type { PriceCategoryRow } from '../queries.js';
+import { useSalesRuntime } from '../runtime.js';
+import { PriceRulesDialog } from './PriceRulesDialog.js';
 
 export interface PriceCategoriesSettingsProps {
   /** Says whether an open edit holds unsaved changes, so Settings asks before leaving it. */
@@ -36,6 +48,9 @@ export function PriceCategoriesSettings({
 }: PriceCategoriesSettingsProps): React.JSX.Element {
   const [retry, setRetry] = useState(0);
   const saved = usePriceCategories(retry);
+  const rules = usePriceRules(retry);
+  const setsRules = managesPriceRules(useSalesRuntime());
+  const [ruling, setRuling] = useState<PriceCategoryRow | null>(null);
   const [editing, setEditing] = useState<Editing>(null);
   const { note: notice, say: setNotice } = useDoneNote();
   const testId = 'sales.desk.categories';
@@ -73,7 +88,7 @@ export function PriceCategoriesSettings({
           <>
             <ul
               aria-label={tsales('sales.categories.title')}
-              className="rounded-md border border-border bg-surface"
+              className="overflow-hidden rounded-md border border-border bg-surface"
               data-testid={`${testId}.rows`}
             >
               {rows.map((row) => (
@@ -88,7 +103,9 @@ export function PriceCategoriesSettings({
                       <span className="break-words text-body font-semibold text-text">
                         {categoryName(row)}
                       </span>
-                      <span className="text-small text-text-muted">{categoryEffect(row)}</span>
+                      {categoryEffect(row) === null ? null : (
+                        <span className="text-small text-text-muted">{categoryEffect(row)}</span>
+                      )}
                     </span>
                     <span
                       className={
@@ -104,6 +121,68 @@ export function PriceCategoriesSettings({
                 </li>
               ))}
             </ul>
+            {setsRules && rows.length > 1 && rules.status === 'ready' && rules.data.length > 0 ? (
+              <Section title={tsales('sales.rules.section')}>
+                <ul
+                  aria-label={tsales('sales.rules.section')}
+                  className="overflow-hidden rounded-md border border-border bg-surface"
+                  data-testid={`${testId}.rules`}
+                >
+                  {rows
+                    .filter((row) => !row.isUmum)
+                    .map((row) => {
+                      const rule = rulesSummary(rules.data, row.id);
+                      return (
+                        <li key={row.id} className="border-b border-border last:border-b-0">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setNotice(null);
+                              setRuling(row);
+                            }}
+                            className="flex w-full cursor-pointer items-start gap-4 px-4 py-3 text-left hover:bg-surface-alt focus-visible:bg-surface-alt focus-visible:outline-none"
+                            data-testid={`${testId}.rules.${row.id}`}
+                          >
+                            <span className="flex min-w-0 flex-1 flex-col">
+                              <span className="break-words text-body font-semibold text-text">
+                                {categoryName(row)}
+                              </span>
+                              {rule === null ? null : (
+                                <span className="text-small text-text-muted">{rule.reach}</span>
+                              )}
+                            </span>
+                            <span
+                              className={
+                                rule === null
+                                  ? 'shrink-0 text-right text-small text-text-muted'
+                                  : 'tabular shrink-0 text-right text-body font-semibold text-text'
+                              }
+                            >
+                              {rule?.value ?? tsales('sales.rules.none')}
+                            </span>
+                          </button>
+                        </li>
+                      );
+                    })}
+                </ul>
+              </Section>
+            ) : null}
+            {ruling === null || rules.status !== 'ready' ? null : (
+              <PriceRulesDialog
+                category={ruling}
+                rows={rules.data}
+                onClose={() => {
+                  onDirtyChange?.(false);
+                  setRuling(null);
+                }}
+                onDone={(said) => {
+                  onDirtyChange?.(false);
+                  setRuling(null);
+                  setNotice(said);
+                }}
+                onDirtyChange={onDirtyChange}
+              />
+            )}
             {editing === null ? null : (
               <CategoryDialog
                 saved={rows}
