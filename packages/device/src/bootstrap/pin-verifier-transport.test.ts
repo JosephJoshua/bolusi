@@ -123,6 +123,18 @@ describe('the pin-verifier wire (api/02-auth §5.4)', () => {
     ).rejects.toThrow(/sign in/);
   });
 
+  test('a session the server has ended keeps the change for their next sign-in here', async () => {
+    // An owner still signed in here changed their own PIN on their phone, which ends this session.
+    const doFetch = vi.fn(async () =>
+      jsonResponse(403, { error: { code: 'ACTING_USER_INVALID' } }),
+    );
+    await expect(
+      port(doFetch as unknown as typeof fetch, undefined, () =>
+        Promise.resolve('bps_ended'),
+      ).upload('user-b', 'ref-9', VERIFIER, 'owner-a'),
+    ).rejects.toThrow(/sign in/);
+  });
+
   test('a 404 (target not in the server directory) is TERMINAL — returned, not thrown (186b-2)', async () => {
     const doFetch = vi.fn(async () => jsonResponse(404, { error: { code: 'ENTITY_NOT_FOUND' } }));
     const result = await port(doFetch as unknown as typeof fetch).upload(
