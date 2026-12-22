@@ -769,6 +769,11 @@
     "title": "Ask AI",
     "field": "Question",
     "placeholder": "Type your question",
+    "photo": {
+      "reading": "Preparing the photo",
+      "placeholder": "Ask about this photo",
+      "question": "Please explain this photo."
+    },
     "send": "Send question",
     "asking": "Counting…",
     "noStores": "No stores yet",

@@ -19,6 +19,8 @@ export interface CaptureRequest {
    * person holding the device (a photo of themselves at "Absen"). A PC has one camera.
    */
   readonly facing?: 'back' | 'front' | undefined;
+  /** Picks a logo: small, and a see-through one stays so. Any other picture is kept legible. */
+  readonly logo?: true | undefined;
 }
 
 /** Open the in-app camera (06 §2.1). */

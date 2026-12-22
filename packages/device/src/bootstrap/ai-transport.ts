@@ -17,6 +17,7 @@ import { StaffAdminError } from '@bolusi/core';
 import type { MonthCloseReq, ReportReq, TaxSettings } from '@bolusi/schemas';
 import {
   AiUsageRes,
+  type AskPhoto,
   AskEvent,
   AskRes,
   type AskStep,
@@ -291,6 +292,8 @@ export type AskOutcome =
 
 /** How a question being answered is followed: what it is doing now, and its answer as it is written. */
 export interface AskFollow {
+  /** The photos sent with the question, made small on this device. */
+  readonly photos?: readonly AskPhoto[];
   /** The question was offered and tapped, not written: nothing is learned from it. */
   readonly offered?: boolean;
   /** Aborted when the person stops waiting: the server stops the answer too. */
@@ -364,6 +367,9 @@ function askFailure(code: string): AskOutcome {
   }
 }
 
+/** How much longer an answer may take to start for each photo sent, on a store's slow connection. */
+const PHOTO_UPLOAD_MS = 20_000;
+
 export function createFetchAssistant(config: AiTransportConfig): AssistantPort {
   const doFetch = config.fetchImpl ?? fetch;
   return async ({ actingUserId, question, conversationId }, follow = {}) => {
@@ -372,7 +378,11 @@ export function createFetchAssistant(config: AiTransportConfig): AssistantPort {
     const proof = (await config.personSession?.(actingUserId)) ?? null;
     const abort = new AbortController();
     // Waiting ends when the person stops, or when no word has come for this long.
-    let timer = setTimeout(() => abort.abort(), AI_ASK_TIMEOUT_MS);
+    const photos = follow.photos ?? [];
+    let timer = setTimeout(
+      () => abort.abort(),
+      AI_ASK_TIMEOUT_MS + photos.length * PHOTO_UPLOAD_MS,
+    );
     const stillComing = () => {
       clearTimeout(timer);
       timer = setTimeout(() => abort.abort(), AI_ASK_TIMEOUT_MS);
@@ -395,6 +405,7 @@ export function createFetchAssistant(config: AiTransportConfig): AssistantPort {
           body: JSON.stringify({
             question,
             ...(follow?.offered === true ? { offered: true } : {}),
+            ...(photos.length === 0 ? {} : { photos }),
             ...(conversationId === undefined ? {} : { conversationId }),
           }),
         });
@@ -703,6 +714,12 @@ export interface ConversationsPort {
     | { readonly kind: 'opened'; readonly res: ConversationRes }
     | { readonly kind: ChartsFailure | 'gone' }
   >;
+  /** A photo sent with one of its questions; null when it cannot be read now. */
+  photo(input: {
+    readonly actingUserId: string;
+    readonly conversationId: string;
+    readonly photoId: string;
+  }): Promise<Uint8Array | null>;
   remove(input: {
     readonly actingUserId: string;
     readonly id: string;
@@ -810,6 +827,18 @@ export function createFetchConversations(config: AiTransportConfig): Conversatio
       if (!response.ok) return { kind: 'unavailable' };
       const parsed = ConversationRes.safeParse(await response.json().catch(() => null));
       return parsed.success ? { kind: 'opened', res: parsed.data } : { kind: 'unavailable' };
+    },
+    photo: async ({ actingUserId, conversationId, photoId }) => {
+      const response = await call(
+        actingUserId,
+        { method: 'GET' },
+        `/${encodeURIComponent(conversationId)}/photos/${encodeURIComponent(photoId)}`,
+      );
+      if (typeof response === 'string' || !response.ok) return null;
+      return response.arrayBuffer().then(
+        (bytes) => new Uint8Array(bytes),
+        () => null,
+      );
     },
     remove: async ({ actingUserId, id }) => {
       const response = await call(actingUserId, { method: 'DELETE' }, `/${encodeURIComponent(id)}`);

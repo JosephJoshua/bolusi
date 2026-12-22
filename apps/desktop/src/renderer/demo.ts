@@ -164,6 +164,11 @@ export function demoRuntimeFor(
         const jpeg = await compressPhoto(photo);
         return keepDemo(jpeg.bytes, jpeg.mime, 'image');
       }),
+    keepPhoto: async (picture) => {
+      const bytes = new Uint8Array(await picture.arrayBuffer());
+      const jpeg = await compressPhoto({ bytes, mime: picture.type });
+      return keepDemo(jpeg.bytes, jpeg.mime, 'image');
+    },
     captureSignature: (request) =>
       capture.signature(request, async (signature) =>
         keepDemo(await signaturePng(signature), 'image/png', 'signature'),

@@ -1,4 +1,4 @@
-// A picture chosen from the device's gallery (the store logo) entering the media pipeline: the same
+// A picture chosen from the device's gallery (a photo, the store logo) entering the media pipeline: the same
 // free-space refusal before anything is written and the same finalization tail as a camera capture
 // (06 §2.2 steps 5–8), so the signed ref describes the bytes actually on disk. The gallery port has
 // already resized the picture into the cache; a PNG stays a PNG so a logo keeps its transparency.
@@ -30,7 +30,7 @@ export interface PickedImage {
 
 /** The gallery seam: resolves null when the person backs out of the picker. */
 export interface GalleryPort {
-  pick(): Promise<PickedImage | null>;
+  pick(use: 'logo' | 'photo'): Promise<PickedImage | null>;
 }
 
 export interface ImportDeps<DB> extends FinalizeMediaDeps<DB> {

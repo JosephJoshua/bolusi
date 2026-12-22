@@ -22,7 +22,9 @@ import {
   type StaffChatFiles,
   type StaffChatPhotos,
   type StaffChatVideos,
+  type ChatPhotoParts,
 } from '@bolusi/modules/screen-kit';
+import { createAskPhotoReader } from '@bolusi/device/media/ask-photo';
 import { AvatarButton } from '@bolusi/ui';
 import { useState } from 'react';
 
@@ -52,6 +54,25 @@ export const DEMO_CHAT_PHOTOS: StaffChatPhotos = {
   capture: () => Promise.resolve({ mediaRef: demoMedia() }),
   pick: () => Promise.resolve({ mediaRef: demoMedia() }),
   load: (ref) => Promise.resolve({ kind: 'ready', uri: placeholderUri(ref.mediaId) }),
+};
+
+/** A picture as a JPEG in base64, as reading a photo's file gives it. */
+export async function demoJpeg(uri: string): Promise<string> {
+  const picture = new Image();
+  picture.src = uri;
+  await picture.decode();
+  const canvas = document.createElement('canvas');
+  canvas.width = picture.naturalWidth;
+  canvas.height = picture.naturalHeight;
+  canvas.getContext('2d')?.drawImage(picture, 0, 0);
+  const data = canvas.toDataURL('image/jpeg', 0.8);
+  return data.slice(data.indexOf(',') + 1);
+}
+
+/** The same camera and gallery for a question to Tanya AI. */
+export const DEMO_ASK_PHOTOS: ChatPhotoParts = {
+  ...DEMO_CHAT_PHOTOS,
+  read: createAskPhotoReader(DEMO_CHAT_PHOTOS.load, demoJpeg),
 };
 
 /** A recorder that hands over a made-up clip at once, and a player that shows nothing. */

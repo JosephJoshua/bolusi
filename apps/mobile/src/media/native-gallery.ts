@@ -1,16 +1,19 @@
-// The gallery binding for `GalleryPort` (the store logo): the system photo picker, then one resize
-// into the cache. Native only, and not device-verified here, like the rest of this folder's native
+// The gallery binding for `GalleryPort`: the system photo picker, then a resize into the cache, a
+// photo by the camera's own rule and a logo smaller. Native only, and not device-verified here, like the rest of this folder's native
 // files. Neither platform asks for photo permission: Android 13+ and iOS 14+ use the system picker.
 import * as ImagePicker from 'expo-image-picker';
 import { ImageManipulator, SaveFormat } from 'expo-image-manipulator';
 
+import { compressCapture } from '@bolusi/device/media/compression';
 import type { GalleryPort } from '@bolusi/device/media/import';
+
+import { expoImageCompressor } from './native.js';
 
 /** A logo prints a few centimetres wide; this keeps it sharp at 300 dpi without carrying a photo. */
 const LOGO_MAX_EDGE = 800;
 
 export const expoGallery: GalleryPort = {
-  async pick() {
+  async pick(use) {
     const result = await ImagePicker.launchImageLibraryAsync({
       mediaTypes: ['images'],
       allowsMultipleSelection: false,
@@ -18,6 +21,10 @@ export const expoGallery: GalleryPort = {
     });
     const asset = result.canceled ? undefined : result.assets[0];
     if (asset === undefined) return null;
+    if (use === 'photo') {
+      const { uri } = await compressCapture({ compressor: expoImageCompressor }, asset.uri, asset);
+      return { uri, mime: 'image/jpeg' };
+    }
     // A PNG stays a PNG so a logo on a transparent background does not turn black as a JPEG.
     const png = asset.mimeType === 'image/png';
     const context = ImageManipulator.manipulate(asset.uri);

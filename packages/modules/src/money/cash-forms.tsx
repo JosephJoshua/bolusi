@@ -262,7 +262,7 @@ export function useCashMove(
   );
   const blocked = ask.asking && !ask.mayAsk;
   // A store cost carries its receipt photo; one asked of the owner is photographed once approved.
-  const [receipt, setReceipt] = useState<MediaRef | null>(null);
+  const [receipt, setReceipt] = useState<MediaRef | null>(prefill?.receipt ?? null);
   const needsReceipt = kind === 'expense' && !ask.asking;
   const { depositAccount } = check;
   // Where the cost could go through a bank account instead, the drawer's shortfall says so.

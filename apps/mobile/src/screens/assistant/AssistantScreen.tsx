@@ -23,6 +23,7 @@ import {
   forgottenLater,
   memoryGroups,
   openChoices,
+  retriable,
   transcribedText,
   type AnsweredDraft,
   type AnsweredWork,
@@ -37,8 +38,11 @@ import { answerBlocks } from '@bolusi/device/models/assistant/answer';
 import type { AssistantReminder } from '@bolusi/device/models/assistant/reminders';
 import { t } from '@bolusi/i18n';
 import {
+  draftReceipt,
+  keptPhotos,
   useChartSaves,
   useChat,
+  type ChatPhotoParts,
   useKeptHistory,
   useLoaded,
   useHeld,
@@ -96,6 +100,13 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type React
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { AnswerBlocks, AnswerFoot, type SourceProps } from './AnswerView.js';
+import {
+  AskedPhotos,
+  AskedPhotoViewer,
+  PhotoSourceSheet,
+  StagedPhotos,
+  type PhotosOpen,
+} from './QuestionPhotos.js';
 import { ReminderDraftCard, ReminderHeading, ReminderList, ReminderNews } from './Reminders.js';
 
 export interface AssistantScreenProps {
@@ -103,6 +114,8 @@ export interface AssistantScreenProps {
   /** The phone's microphone, bound at index.ts; absent where nothing can record. */
   readonly useVoiceRecorder?: (() => VoiceRecorder | undefined) | undefined;
   readonly onClose: () => void;
+  /** The phone's camera and gallery; absent, a question carries no photo. */
+  readonly photoParts?: ChatPhotoParts | undefined;
   /** The card a drafted piece of work is checked and saved on; absent where none can be. */
   readonly draftCards?: DraftCards | undefined;
   /** Finds the records an answer lists on this phone and opens them; absent, they are only read. */
@@ -139,6 +152,7 @@ export function AssistantScreen({
   controls,
   useVoiceRecorder = NO_RECORDER,
   onClose,
+  photoParts,
   draftCards = NO_CARDS,
   records,
   left,
@@ -151,7 +165,18 @@ export function AssistantScreen({
     keptOf: assistantKept,
     rate: controls.rateTurn,
     maxLength: ASSISTANT_QUESTION_MAX,
+    photoQuestion: t('auth.assistant.photo.question'),
+    photoParts,
   });
+  const { photos } = chat;
+  const [choosingPhoto, setChoosingPhoto] = useState(false);
+  const [viewing, setViewing] = useState<PhotosOpen | null>(null);
+  const addPhoto = (): void => {
+    const [only, ...others] = photos.sources;
+    if (only === undefined) return;
+    if (others.length === 0) photos.add(only);
+    else setChoosingPhoto(true);
+  };
   const { question, setQuestion } = chat;
   const verdicts = useFindingVerdicts(controls.judgeFinding);
   const voice = useVoice({
@@ -203,7 +228,13 @@ export function AssistantScreen({
         if (outcome.kind === 'opened') {
           kept.show(
             outcome.id,
-            outcome.turns.map((turn) => ({ ...turn, stopped: false, step: null, written: '' })),
+            outcome.turns.map(({ photos, ...turn }) => ({
+              ...turn,
+              photos: keptPhotos(photos, (id) => controls.questionPhoto(outcome.id, id)),
+              stopped: false,
+              step: null,
+              written: '',
+            })),
           );
           history.close();
           closeReminders();
@@ -221,7 +252,7 @@ export function AssistantScreen({
         }
       });
     },
-    [chat, closeReminders, history, sawTold],
+    [chat, closeReminders, controls, history, sawTold],
   );
   const open = useCallback(
     (id: string) => load(id, controls.openConversation(id)),
@@ -343,6 +374,7 @@ export function AssistantScreen({
                 testID="assistant-voice-problem"
               />
             )}
+            <StagedPhotos photos={photos} />
             {voice.busy ? (
               <VoicePanel voice={voice} />
             ) : (
@@ -353,9 +385,11 @@ export function AssistantScreen({
                   voice.dismiss();
                 }}
                 placeholder={t(
-                  !chat.asking && openChoices(chat.turns).length > 0
-                    ? 'auth.assistant.choice.own'
-                    : 'auth.assistant.placeholder',
+                  photos.staged.length > 0
+                    ? 'auth.assistant.photo.placeholder'
+                    : !chat.asking && openChoices(chat.turns).length > 0
+                      ? 'auth.assistant.choice.own'
+                      : 'auth.assistant.placeholder',
                 )}
                 accessibilityLabel={t('auth.assistant.field')}
                 maxLength={ASSISTANT_QUESTION_MAX}
@@ -370,6 +404,11 @@ export function AssistantScreen({
                     ? { label: t('auth.assistant.voice.speak'), onPress: voice.start }
                     : undefined
                 }
+                attach={
+                  photos.sources.length === 0 || offline
+                    ? undefined
+                    : { icon: 'camera', label: t('auth.chat.photo.add'), onPress: addPhoto }
+                }
                 testID="assistant-composer"
               />
             )}
@@ -377,7 +416,18 @@ export function AssistantScreen({
         )
       }
       overlay={
-        forgetting !== null ? (
+        viewing !== null ? (
+          <AskedPhotoViewer open={viewing} onClose={() => setViewing(null)} />
+        ) : choosingPhoto ? (
+          <PhotoSourceSheet
+            sources={photos.sources}
+            onPick={(source) => {
+              setChoosingPhoto(false);
+              photos.add(source);
+            }}
+            onClose={() => setChoosingPhoto(false)}
+          />
+        ) : forgetting !== null ? (
           <ConfirmSheet
             title={t('auth.assistant.memory.confirm')}
             message={forgetQuestion(forgetting)}
@@ -454,12 +504,19 @@ export function AssistantScreen({
           asking={chat.asking}
           offline={offline}
           onAsk={chat.ask}
+          onAgain={chat.again}
+          onOpenPhotos={setViewing}
           onRate={chat.rate}
           draftCards={(answered) => {
             const { draft, turnId } = answered;
             const replaced = turnId !== null && corrected.has(turnId);
             if (draft.kind !== 'assistant.reminder') {
-              return draftCards({ ...answered, draft }, () => left?.keep(conversationId), replaced);
+              const receipt = draftReceipt(chat.turns, answered);
+              return draftCards(
+                { ...answered, draft, receipt },
+                () => left?.keep(conversationId),
+                replaced,
+              );
             }
             return turnId === null ? null : (
               <ReminderDraftCard
@@ -648,6 +705,8 @@ function Conversation({
   asking,
   offline,
   onAsk,
+  onAgain,
+  onOpenPhotos,
   onRate,
   draftCards,
   remembered,
@@ -663,6 +722,9 @@ function Conversation({
   readonly asking: boolean;
   readonly offline: boolean;
   readonly onAsk: (question: string) => void;
+  /** Asks one of the turns again, by its key. */
+  readonly onAgain: (key: string) => void;
+  readonly onOpenPhotos: (open: PhotosOpen) => void;
   readonly onRate: (key: string, helpful: boolean) => void;
   readonly draftCards: (draft: AnsweredDraft) => ReactNode;
   readonly remembered: (memory: Note, main: boolean) => ReactNode;
@@ -745,7 +807,8 @@ function Conversation({
             <Turn
               turn={turn}
               asking={asking}
-              onAsk={onAsk}
+              onAgain={() => onAgain(turn.key)}
+              onOpenPhotos={onOpenPhotos}
               onRate={(helpful) => onRate(turn.key, helpful)}
               draftCards={draftCards}
               remembered={remembered}
@@ -882,7 +945,8 @@ function Suggestion({
 function Turn({
   turn,
   asking,
-  onAsk,
+  onAgain,
+  onOpenPhotos,
   onRate,
   draftCards,
   remembered,
@@ -892,7 +956,8 @@ function Turn({
 }: SourceProps & {
   readonly turn: ChatTurn<AssistantOutcome>;
   readonly asking: boolean;
-  readonly onAsk: (question: string) => void;
+  readonly onAgain: () => void;
+  readonly onOpenPhotos: (open: PhotosOpen) => void;
   readonly onRate: (helpful: boolean) => void;
   readonly draftCards: (draft: AnsweredDraft) => ReactNode;
   readonly remembered: (memory: Note, main: boolean) => ReactNode;
@@ -922,11 +987,17 @@ function Turn({
       {turn.reminded !== null ? (
         <ReminderHeading title={turn.question} at={turn.reminded} />
       ) : (
-        <View style={styles.asked}>
-          <Text style={styles.askedText} testID="assistant-asked">
-            {turn.question}
-          </Text>
-        </View>
+        <>
+          <AskedPhotos
+            photos={turn.photos}
+            onOpen={(index) => onOpenPhotos({ photos: turn.photos, index })}
+          />
+          <View style={styles.asked}>
+            <Text style={styles.askedText} testID="assistant-asked">
+              {turn.question}
+            </Text>
+          </View>
+        </>
       )}
       {outcome === null ? (
         turn.stopped ? (
@@ -936,7 +1007,7 @@ function Turn({
                 <TextButton
                   label={t('auth.assistant.askAgain')}
                   icon="retry"
-                  onPress={() => onAsk(turn.question)}
+                  onPress={onAgain}
                   testID="assistant-ask-again"
                 />
               )
@@ -952,6 +1023,9 @@ function Turn({
         <Banner
           variant={outcome.kind === 'offline' ? 'warning' : 'danger'}
           message={assistantFailure(outcome.kind)}
+          {...(asking || !retriable(outcome.kind)
+            ? {}
+            : { actionLabel: t('auth.assistant.askAgain'), onAction: onAgain })}
           testID="assistant-failure"
         />
       ) : turn.hidden ? (

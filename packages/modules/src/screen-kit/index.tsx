@@ -149,6 +149,15 @@ export {
   type ReportSheetTable,
 } from './reports.js';
 export {
+  keptPhotos,
+  draftReceipt,
+  useQuestionPhoto,
+  type ChatPhotoParts,
+  type ChatPhotoSource,
+  type ChatPhotos,
+  type QuestionPhoto,
+} from './chat-photos.js';
+export {
   useChat,
   useLeftChat,
   type LeftChat,

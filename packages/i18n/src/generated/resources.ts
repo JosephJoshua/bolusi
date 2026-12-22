@@ -1132,6 +1132,11 @@ const source = {
         title: 'Tanya AI',
         field: 'Pertanyaan',
         placeholder: 'Tulis pertanyaan Anda',
+        photo: {
+          reading: 'Menyiapkan foto',
+          placeholder: 'Tanyakan tentang foto ini',
+          question: 'Tolong jelaskan foto ini.',
+        },
         send: 'Kirim pertanyaan',
         asking: 'Menghitung…',
         noStores: 'Belum ada toko',
@@ -3853,6 +3858,11 @@ export const resources = {
           title: 'Ask AI',
           field: 'Question',
           placeholder: 'Type your question',
+          photo: {
+            reading: 'Preparing the photo',
+            placeholder: 'Ask about this photo',
+            question: 'Please explain this photo.',
+          },
           send: 'Send question',
           asking: 'Counting…',
           noStores: 'No stores yet',

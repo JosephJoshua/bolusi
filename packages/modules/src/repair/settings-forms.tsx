@@ -397,7 +397,7 @@ export function usePrintSettingsForm(saved: PrintSettings): PrintSettingsFormSta
     const pick = runtime.pickPhoto;
     if (pick === undefined) return;
     void runner
-      .run(() => pick({ title: tn('repair.printSettings.logoTitle') }))
+      .run(() => pick({ title: tn('repair.printSettings.logoTitle'), logo: true }))
       .then((picked) => {
         if (picked !== undefined && picked !== null) edit({ logo: picked.mediaRef });
       });

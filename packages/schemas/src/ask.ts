@@ -13,8 +13,8 @@ export const AI_FOLLOW_UPS_MAX = 3;
 
 /** The most photos one question carries. */
 export const ASK_PHOTOS_MAX = 3;
-/** The largest of them, in bytes: a nota is legible at about 1600 px. */
-export const ASK_PHOTO_MAX_BYTES = 350_000;
+/** The largest of them, in bytes: above what a device's own photo rule makes (06 §2.2). */
+export const ASK_PHOTO_MAX_BYTES = 500_000;
 
 /** A photo sent with a question, made small on the device, in base64. */
 export const AskPhoto = z

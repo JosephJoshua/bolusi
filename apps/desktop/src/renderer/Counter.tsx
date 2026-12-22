@@ -112,6 +112,7 @@ import {
   type StaffChatCards,
   type StaffChatFiles,
   type StaffChatPhotos,
+  type ChatPhotoParts,
   type StaffChatVideos,
   type StaffChatVoices,
 } from '@bolusi/modules/screen-kit';
@@ -209,6 +210,7 @@ import { BAR_CONTROL, TitleBar } from './TitleBar.js';
 import { ToastHost } from './ToastHost.js';
 import { UpdateNotice } from './updates.js';
 import { EverywhereControl } from './Everywhere.js';
+import { askPhotoReader } from './capture.js';
 import { AssistantPage, type DraftCards } from './assistant/AssistantPage.js';
 import { PLATFORM_PERMISSION } from '@bolusi/core';
 import { ChatPage } from './chat/ChatPage.js';
@@ -559,6 +561,11 @@ function CounterPages({
       load: repair.loadThumbnail,
     }),
     [repair],
+  );
+  // And in a question to Tanya AI, sent as a small copy; the file stays on this PC.
+  const askPhotos = useMemo<ChatPhotoParts>(
+    () => ({ ...chatPhotos, keep: repair.keepPhoto, read: askPhotoReader(repair.loadThumbnail) }),
+    [chatPhotos, repair],
   );
   // Short videos in chat: the recorder and player the servisan ownership video uses.
   const chatVideos = useMemo<StaffChatVideos | undefined>(() => {
@@ -1242,7 +1249,7 @@ function CounterPages({
   // search, read by its own read, and opened where it lives.
   // What Tanya AI drafts is checked and saved on a card under its answer, by whoever could save it
   // on its own page: a store cost, a supplier order, a message to a customer.
-  const draftCards: DraftCards = ({ draft, turnId }, leave, corrected) => {
+  const draftCards: DraftCards = ({ draft, turnId, receipt }, leave, corrected) => {
     const open = (page: Page): void => {
       leave();
       go(page);
@@ -1251,7 +1258,7 @@ function CounterPages({
       case 'money.cost':
         return recordsCosts(money) ? (
           <CostDraftCard
-            draft={{ ...draft, turnId, corrected }}
+            draft={{ ...draft, turnId, corrected, receipt }}
             onOpenKas={() => open({ kind: 'kas' })}
           />
         ) : null;
@@ -1750,6 +1757,7 @@ function CounterPages({
                 }
           }
           left={leftAssistant}
+          photoParts={askPhotos}
           onBack={() => go(overview === undefined ? home : { kind: 'beranda' })}
           draftCards={draftCards}
         />

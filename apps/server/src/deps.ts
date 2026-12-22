@@ -80,7 +80,7 @@ export const DECOMPRESSED_CAP_SYNC_PUSH = 10 * 1024 * 1024; // 10 MiB
 
 /** A question to Tanya AI with its photos in base64 (`ASK_PHOTOS_MAX` of `ASK_PHOTO_MAX_BYTES`). */
 const ASK_PATH = '/v1/ai/ask';
-export const CAP_ASK = 1536 * 1024; // 1.5 MiB
+export const CAP_ASK = 2 * 1024 * 1024; // 2 MiB
 
 export interface BodyCaps {
   readonly wireBytes: number;

@@ -13,6 +13,8 @@ import {
   type ReportOpen,
 } from '@bolusi/schemas';
 
+import { bytesToBase64 } from '@bolusi/core';
+
 import { savedCharts, type SavedChart } from '../models/assistant/charts.js';
 import { overviewModel, type OverviewModel } from '../models/assistant/overview.js';
 import {
@@ -129,6 +131,8 @@ export interface AssistantControls {
     search: string,
     after: AssistantConversation | null,
   ) => Promise<ConversationsOutcome>;
+  /** A photo sent with a kept question, to show; null when it cannot be read now. Never rejects. */
+  readonly questionPhoto: (conversationId: string, photoId: string) => Promise<string | null>;
   /** A kept conversation, to read and ask on in. Never rejects. */
   readonly openConversation: (id: string) => Promise<OpenConversationOutcome>;
   /**
@@ -252,6 +256,12 @@ export function createAssistantControls(deps: {
             more: outcome.res.more,
           }
         : outcome;
+    },
+    questionPhoto: async (conversationId, photoId) => {
+      const actingUserId = acting();
+      if (actingUserId === null) return null;
+      const bytes = await deps.conversations.photo({ actingUserId, conversationId, photoId });
+      return bytes === null ? null : `data:image/jpeg;base64,${bytesToBase64(bytes)}`;
     },
     openConversation: async (id) => {
       const actingUserId = acting();

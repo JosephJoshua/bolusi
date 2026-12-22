@@ -22,6 +22,7 @@ import {
   forgottenLater,
   memoryGroups,
   openChoices,
+  retriable,
   transcribedText,
   type AnsweredDraft,
   type AnsweredWork,
@@ -37,8 +38,11 @@ import type { AssistantReminder } from '@bolusi/device/models/assistant/reminder
 import { type AiMemory, type AskChoice } from '@bolusi/schemas';
 import { holdLastWord, t } from '@bolusi/i18n';
 import {
+  draftReceipt,
+  keptPhotos,
   useChartSaves,
   useChat,
+  type ChatPhotoParts,
   useKeptHistory,
   useLoaded,
   useHeld,
@@ -100,6 +104,7 @@ import {
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { AnswerBlocks, AnswerFoot, type SourceProps } from './AnswerView.js';
+import { AddPhoto, AskedPhotos, StagedPhotos } from './QuestionPhotos.js';
 import { ReminderDraftCard, ReminderHeading, ReminderNews, Reminders } from './Reminders.js';
 
 const TEST_ID = 'desktop.assistant';
@@ -123,6 +128,7 @@ const SUMMARY_OPENING = 'summary';
 export function AssistantPage({
   controls,
   onBack,
+  photoParts,
   draftCards = NO_CARDS,
   records,
   left,
@@ -135,6 +141,8 @@ export function AssistantPage({
   readonly offline?: boolean | undefined;
   /** Back to Beranda, where Tanya AI opens from. */
   readonly onBack: () => void;
+  /** This PC's webcam and files; absent, a question carries no photo. */
+  readonly photoParts?: ChatPhotoParts | undefined;
   /** The card a drafted piece of work is checked and saved on; absent where none can be. */
   readonly draftCards?: DraftCards | undefined;
   /** Finds the records an answer lists on this PC and opens them; absent, they are only read. */
@@ -151,6 +159,8 @@ export function AssistantPage({
     keptOf: assistantKept,
     rate: controls.rateTurn,
     maxLength: ASSISTANT_QUESTION_MAX,
+    photoQuestion: t('auth.assistant.photo.question'),
+    photoParts,
   });
   const verdicts = useFindingVerdicts(controls.judgeFinding);
   const history = useKeptHistory<AssistantConversation, ChartsFailure>(
@@ -190,7 +200,13 @@ export function AssistantPage({
           sawTold(outcome.id);
           kept.show(
             outcome.id,
-            outcome.turns.map((turn) => ({ ...turn, stopped: false, step: null, written: '' })),
+            outcome.turns.map(({ photos, ...turn }) => ({
+              ...turn,
+              photos: keptPhotos(photos, (id) => controls.questionPhoto(outcome.id, id)),
+              stopped: false,
+              step: null,
+              written: '',
+            })),
           );
         } else {
           setOpenFailed(
@@ -202,7 +218,7 @@ export function AssistantPage({
         }
       });
     },
-    [chat, closeMemories, closeReminders, historyGone, sawTold],
+    [chat, closeMemories, closeReminders, controls, historyGone, sawTold],
   );
   const open = useCallback(
     (id: string) => load(id, controls.openConversation(id)),
@@ -354,8 +370,9 @@ export function AssistantPage({
               const { draft, turnId } = answered;
               const replaced = turnId !== null && corrected.has(turnId);
               if (draft.kind !== 'assistant.reminder') {
+                const receipt = draftReceipt(chat.turns, answered);
                 return draftCards(
-                  { ...answered, draft },
+                  { ...answered, draft, receipt },
                   () => left?.keep(conversationId),
                   replaced,
                 );
@@ -1108,7 +1125,7 @@ function Conversation({
                 <Turn
                   turn={turn}
                   asking={chat.asking}
-                  onAsk={chat.ask}
+                  onAgain={() => chat.again(turn.key)}
                   onRate={(helpful) => chat.rate(turn.key, helpful)}
                   draftCards={draftCards}
                   remembered={remembered}
@@ -1124,6 +1141,12 @@ function Conversation({
       </div>
       <form
         className="border-t border-border bg-surface px-6 py-3"
+        onPaste={(event) => {
+          const picture = [...event.clipboardData.files].find(({ type }) =>
+            type.startsWith('image/'),
+          );
+          if (picture !== undefined && chat.photos.paste(picture)) event.preventDefault();
+        }}
         onSubmit={(event) => {
           event.preventDefault();
           if (!voice.busy && !offline) chat.submit();
@@ -1138,6 +1161,7 @@ function Conversation({
               dismissLabel={t('core.action.close')}
             />
           )}
+          <StagedPhotos photos={chat.photos} />
           {voice.busy ? (
             <VoiceBar voice={voice} />
           ) : (
@@ -1149,9 +1173,18 @@ function Conversation({
                 voice.dismiss();
               }}
               placeholder={t(
-                choices.length > 0 ? 'auth.assistant.choice.own' : 'auth.assistant.placeholder',
+                chat.photos.staged.length > 0
+                  ? 'auth.assistant.photo.placeholder'
+                  : choices.length > 0
+                    ? 'auth.assistant.choice.own'
+                    : 'auth.assistant.placeholder',
               )}
               label={t('auth.assistant.field')}
+              leading={
+                offline || chat.photos.sources.length === 0 ? undefined : (
+                  <AddPhoto photos={chat.photos} onAdded={() => field.current?.focus()} />
+                )
+              }
               maxLength={ASSISTANT_QUESTION_MAX}
               onSend={chat.submit}
               canSend={chat.canAsk && !offline}
@@ -1270,7 +1303,7 @@ function Suggestion({
 function Turn({
   turn,
   asking,
-  onAsk,
+  onAgain,
   onRate,
   draftCards,
   remembered,
@@ -1280,7 +1313,7 @@ function Turn({
 }: SourceProps & {
   readonly turn: ChatTurn<AssistantOutcome>;
   readonly asking: boolean;
-  readonly onAsk: (question: string) => void;
+  readonly onAgain: () => void;
   readonly onRate: (helpful: boolean) => void;
   readonly draftCards: (draft: AnsweredDraft) => ReactNode;
   readonly remembered: (memory: Note, main: boolean) => ReactNode;
@@ -1310,12 +1343,15 @@ function Turn({
       {turn.reminded !== null ? (
         <ReminderHeading title={turn.question} at={turn.reminded} />
       ) : (
-        <p
-          className="max-w-[85%] self-end whitespace-pre-wrap rounded-lg rounded-br-sm bg-info-bg px-4 py-2 text-body text-text"
-          data-testid={`${TEST_ID}.asked`}
-        >
-          {turn.question}
-        </p>
+        <>
+          <AskedPhotos photos={turn.photos} />
+          <p
+            className="max-w-[85%] self-end whitespace-pre-wrap rounded-lg rounded-br-sm bg-info-bg px-4 py-2 text-body text-text"
+            data-testid={`${TEST_ID}.asked`}
+          >
+            {turn.question}
+          </p>
+        </>
       )}
       {outcome === null ? (
         turn.stopped ? (
@@ -1326,7 +1362,7 @@ function Turn({
                 variant="text"
                 icon={RotateCcw}
                 label={t('auth.assistant.askAgain')}
-                onClick={() => onAsk(turn.question)}
+                onClick={onAgain}
                 data-testid={`${TEST_ID}.askAgain`}
               />
             )}
@@ -1355,6 +1391,17 @@ function Turn({
           tone={outcome.kind === 'offline' ? 'warning' : 'danger'}
           icon={outcome.kind === 'offline' ? WifiOff : CircleAlert}
           message={assistantFailure(outcome.kind)}
+          action={
+            asking || !retriable(outcome.kind) ? null : (
+              <Button
+                variant="secondary"
+                size="sm"
+                label={t('auth.assistant.askAgain')}
+                onClick={onAgain}
+                data-testid={`${TEST_ID}.askAgain`}
+              />
+            )
+          }
         />
       ) : turn.hidden ? (
         <p className="text-small italic text-text-muted">{t('auth.assistant.hidden')}</p>
