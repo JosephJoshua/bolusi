@@ -6,6 +6,7 @@ export interface DomVoiceDeckState {
   readonly uri: string | null;
   readonly playing: boolean;
   readonly progress: number;
+  readonly ended: boolean;
 }
 
 export interface DomVoiceDeck {
@@ -28,7 +29,7 @@ function playable(uri: string): string {
 export function createDomVoiceDeck(): DomVoiceDeck {
   let audio: HTMLAudioElement | null = null;
   let url: string | null = null;
-  let state: DomVoiceDeckState = { uri: null, playing: false, progress: 0 };
+  let state: DomVoiceDeckState = { uri: null, playing: false, progress: 0, ended: false };
   const listeners = new Set<() => void>();
   const put = (next: DomVoiceDeckState): void => {
     state = next;
@@ -45,6 +46,7 @@ export function createDomVoiceDeck(): DomVoiceDeck {
         ended || !Number.isFinite(duration) || duration <= 0
           ? 0
           : Math.min(1, currentTime / duration),
+      ended,
     });
   };
   const ready = (): HTMLAudioElement => {
@@ -63,7 +65,7 @@ export function createDomVoiceDeck(): DomVoiceDeck {
         if (url?.startsWith('blob:') === true) URL.revokeObjectURL(url);
         url = playable(uri);
         deck.src = url;
-        put({ uri, playing: false, progress: 0 });
+        put({ uri, playing: false, progress: 0, ended: false });
       } else if (deck.ended) {
         deck.currentTime = 0;
       }

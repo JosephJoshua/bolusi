@@ -18,6 +18,7 @@ import {
   type,
   useBleed,
   Rows,
+  CoachedView,
 } from '@bolusi/ui';
 import { t } from '@bolusi/i18n';
 import { StyleSheet, View } from 'react-native';
@@ -223,7 +224,7 @@ export function ApprovalStep({
           </Text>
         ))}
       </View>
-      <View style={styles.reasonBlock}>
+      <CoachedView style={styles.reasonBlock} testID={`${testID}.why`}>
         <Text style={styles.label}>{ta('approvals.step.reason')}</Text>
         <Text style={styles.reason} testID={`${testID}.reason`}>
           {request.reason}
@@ -234,7 +235,7 @@ export function ApprovalStep({
             time: askedAt ?? formatRelative(Math.max(0, now - request.requestedAt)),
           })}
         </Text>
-      </View>
+      </CoachedView>
       {decides ? (
         <View style={styles.gap}>
           <TextInput

@@ -13,6 +13,7 @@ import { readOverDeliveries } from '../src/purchasing/over-orders.js';
 test('reads the over-delivery flags within the real query limit', async () => {
   const conflicts = demoCountConflicts({
     flagged: [],
+    practised: [],
     actor: () => 'u-owner',
     hasPermission: (id) => id === PLATFORM_PERMISSION.conflictAcknowledge,
     notify: () => undefined,

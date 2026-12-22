@@ -1,15 +1,28 @@
 /** "Latihan" on the PC: the same counter over the made-up store, with nothing kept when it is left. */
-import { practiceNameOf, PRACTICE_STORE_NAME, usePractice } from '@bolusi/modules/repair/practice';
+import { practiceControls } from '@bolusi/device/practice';
+import { practiceNames, PRACTICE_STORE_NAME, usePractice } from '@bolusi/modules/repair/practice';
 import {
+  LESSON_READ,
+  LessonCoach,
+  LessonDone,
+  LessonIntro,
+  LessonList,
+  LessonMissed,
   PracticeBar,
   RepairRuntimeProvider,
+  useLessonOutcome,
+  useLessonPages,
   type IntakeDraft,
+  type Lesson,
+  type LessonPages,
+  type PracticePort,
   type PracticeStart,
 } from '@bolusi/modules/repair/desktop';
 import { parseSalesDraft, type SaleDraftKeeping } from '@bolusi/modules/sales/desktop';
 import { useMemo, useRef, useState } from 'react';
 
 import { Counter, type CounterPerson } from './Counter.js';
+import { TitleBar } from './TitleBar.js';
 
 /** The unfinished intake and the carts at Jual, held only as long as this window shows them. */
 export function useWindowDrafts(): {
@@ -36,20 +49,93 @@ export function useWindowDrafts(): {
   return { restoredDraft, onDraftChange, salesKeeping };
 }
 
+interface PractisingProps {
+  readonly start: PracticeStart;
+  readonly person: CounterPerson;
+  readonly onLeave: () => void;
+  /** The real store's records, where a lesson done is noted. */
+  readonly records: PracticePort;
+}
+
+/** Latihan: its lessons, and the made-up store each is done in, as new each time. */
 export function PracticeCounter({
   start,
   person,
   onLeave,
+  records,
+}: PractisingProps): React.JSX.Element {
+  const { page, lessons, finished, show, back, end } = useLessonPages(start, onLeave, records);
+  if (page.kind === 'store') {
+    return (
+      <PracticeStore
+        start={start}
+        person={person}
+        lesson={page.lesson}
+        onLeave={back}
+        onEnd={end}
+      />
+    );
+  }
+  const again = (lesson: Lesson): void => show({ kind: 'intro', lesson });
+  return (
+    <div className="flex h-full flex-col bg-surface">
+      <TitleBar storeName={PRACTICE_STORE_NAME} />
+      <PracticeBar practice={{ said: 'repair.practice.safe' }} onLeave={back} />
+      {page.kind === 'list' ? (
+        <LessonList
+          lessons={lessons}
+          finished={finished}
+          onLesson={again}
+          onTry={() => show({ kind: 'store', lesson: null })}
+        />
+      ) : page.kind === 'intro' ? (
+        <LessonIntro
+          lesson={page.lesson}
+          onBegin={() => show({ kind: 'store', lesson: page.lesson })}
+        />
+      ) : page.kind === 'done' ? (
+        <LessonDone
+          lesson={page.lesson}
+          saved={page.saved}
+          onNext={back}
+          onAgain={() => again(page.lesson)}
+        />
+      ) : (
+        <LessonMissed lesson={page.lesson} onNext={back} onAgain={() => again(page.lesson)} />
+      )}
+    </div>
+  );
+}
+
+function PracticeStore({
+  start,
+  person,
+  lesson,
+  onLeave,
+  onEnd,
 }: {
   readonly start: PracticeStart;
   readonly person: CounterPerson;
+  /** The lesson being done here; null to do anything. */
+  readonly lesson: Lesson | null;
   readonly onLeave: () => void;
+  readonly onEnd: LessonPages['end'];
 }): React.JSX.Element {
-  const practice = usePractice(start, Date.now);
+  const { ended, hear } = useLessonOutcome(lesson, onEnd);
+  const practice = usePractice(start, Date.now, hear, lesson?.as);
   const drafts = useWindowDrafts();
-  const nameOf = useMemo(
-    () => practiceNameOf(practice.userId, person.name),
+  const names = useMemo(
+    () => practiceNames(practice.userId, person.name),
     [practice.userId, person.name],
+  );
+  const [{ staff, overview }] = useState(() =>
+    practiceControls({
+      hasPermission: start.hasPermission,
+      names,
+      storeName: PRACTICE_STORE_NAME,
+      now: Date.now(),
+      hear,
+    }),
   );
   return (
     <RepairRuntimeProvider runtime={practice.runtime}>
@@ -57,11 +143,16 @@ export function PracticeCounter({
         storeName={PRACTICE_STORE_NAME}
         storeKind="store"
         person={{ ...person, userId: practice.userId }}
-        nameOf={nameOf}
+        nameOf={(userId) => names[userId] ?? null}
+        settings={{ staff }}
+        overview={overview}
         menuItems={[]}
         {...drafts}
         practiceBar={<PracticeBar practice={practice} onLeave={onLeave} />}
       />
+      {lesson === null || ended ? null : (
+        <LessonCoach lesson={lesson} onRead={(say) => hear(LESSON_READ, { say })} />
+      )}
     </RepairRuntimeProvider>
   );
 }

@@ -22,11 +22,12 @@
  */
 import { Text } from '../text.js';
 import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
-import { useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 
 import { ChipRow, useRevealInRow } from './ChipRow.js';
 import { CountBadge } from './CountBadge.js';
 import { OptionGrid, type GridOption } from './OptionGrid.js';
+import { useCoachTarget } from '../coach.js';
 import { border, color, radius, size as sizes, space, touch, type } from '../tokens.js';
 
 /** Grows a compact pill's touch height to the §1.4 floor without growing what is drawn. */
@@ -197,6 +198,10 @@ function Option({
 }: React.ComponentProps<typeof Pressable> & { readonly selected: boolean }): React.JSX.Element {
   const reveal = useRevealInRow();
   const box = useRef<{ x: number; width: number } | null>(null);
+  const revealAcross = useCallback(() => {
+    if (reveal !== null && box.current !== null) reveal(box.current.x, box.current.width, true);
+  }, [reveal]);
+  const coached = useCoachTarget(props.testID, { filled: selected, revealAcross });
   useEffect(() => {
     if (selected && reveal !== null && box.current !== null)
       reveal(box.current.x, box.current.width, true);
@@ -209,5 +214,5 @@ function Option({
           box.current = { x, width };
           if (selected) reveal(x, width);
         };
-  return <Pressable {...props} onLayout={onLayout} />;
+  return <Pressable ref={coached} {...props} onLayout={onLayout} />;
 }

@@ -1,0 +1,192 @@
+/**
+ * A guided lesson in Latihan: one job done on the real screens, one sentence at a time. A lesson is
+ * data; what to point at is worked out from what is on screen, so a person who goes back, skips a
+ * field or answers in another order is still told the right next thing.
+ */
+
+import type { RepairKey } from './i18n.js';
+
+/** One thing to do: the control it is done on, and the sentence that says it. */
+export interface LessonStep {
+  /**
+   * The control's testID; a closing `*` takes any control that starts so (the first row of a list).
+   * Of several, any one answers the step and the first there is pointed at.
+   */
+  readonly target: string | readonly string[];
+  readonly say: RepairKey;
+  /** What it must hold to be right, as shown on it without its "Rp"; any answer will do when left out. */
+  readonly is?: string;
+  /** The least and the most a number may be to be right. */
+  readonly atLeast?: number;
+  readonly atMost?: number;
+  /** The other answer the person may choose: both are ringed, and the hand picks neither. */
+  readonly or?: string;
+  /** Every control of the target is to be done (all the photos), not just one. */
+  readonly each?: boolean;
+  /** What it holds counts only once sent with Enter, so it is never answered by standing there. */
+  readonly sent?: boolean;
+  /** Only to be read or said aloud: the person says when they have. */
+  readonly look?: boolean;
+}
+
+/** The picture a lesson opens on. */
+export type LessonPicture =
+  | 'receive'
+  | 'handover'
+  | 'sell'
+  | 'count'
+  | 'photograph'
+  | 'mended'
+  | 'approve'
+  | 'spend'
+  | 'delivery'
+  | 'shelf'
+  | 'request'
+  | 'clock'
+  | 'pay'
+  | 'calendar'
+  | 'badge'
+  | 'chart';
+
+export interface LessonScreen {
+  /** A control only this screen has: it is the one being looked at while that is drawn. */
+  readonly on: string;
+  readonly steps: readonly LessonStep[];
+}
+
+export type LessonId =
+  | 'receive'
+  | 'handover'
+  | 'sell'
+  | 'closeKas'
+  | 'take'
+  | 'finish'
+  | 'decide'
+  | 'cost'
+  | 'arrive'
+  | 'count'
+  | 'order'
+  | 'part'
+  | 'wait'
+  | 'price'
+  | 'send'
+  | 'unpack'
+  | 'clock'
+  | 'leave'
+  | 'kasbon'
+  | 'salary'
+  | 'hire'
+  | 'limits'
+  | 'figures';
+
+/** Told when something only to be read was read. */
+export const LESSON_READ = 'lessonRead';
+
+export interface Lesson {
+  readonly id: LessonId;
+  /** The job's name, as on Mulai. */
+  readonly title: RepairKey;
+  /** What the job is for, as on Mulai. */
+  readonly hint: RepairKey;
+  /** The picture it opens on. */
+  readonly scene: LessonPicture;
+  /** Who it is done as in the made-up store: whoever has that work waiting there. */
+  readonly as: 'counter' | 'technician' | 'manager' | 'owner';
+  /** What the customer or a colleague says over the opening picture. */
+  readonly asks: RepairKey;
+  /** What the person is about to do for them. */
+  readonly intro: RepairKey;
+  /** What they can do now, said at the finish. */
+  readonly able: RepairKey;
+  /** What stands finished at the end, the most telling line first. */
+  readonly result: readonly ResultLine[];
+  /** What the job had to be, said when it was saved with another answer. */
+  readonly missed: RepairKey;
+  /** The screens it is done on, on the phone; the PC's are in `lessons-desk.ts`. */
+  readonly screens: readonly LessonScreen[];
+  /**
+   * The commands that mean the job is done, and for one saved on the way, which one. A lesson that
+   * only reads is done with `LESSON_READ`, told the sentence (`say`) just read.
+   */
+  readonly done: {
+    readonly command: string | readonly string[];
+    /** Saved with another answer, whether the job can be done over in the same store. */
+    readonly retry?: (saved: Saved) => boolean;
+    readonly when?: (saved: Saved) => boolean;
+  };
+}
+
+/** What the command that ended a lesson was given. */
+export type Saved = Readonly<Record<string, unknown>>;
+
+/** A line of what was made: always the same words, or what the person wrote themselves. */
+export type ResultLine = RepairKey | ((saved: Saved) => string);
+
+/** A control on screen now, as the lesson needs it. */
+export interface LessonControl {
+  readonly id: string;
+  readonly filled: boolean;
+  readonly value?: string | null | undefined;
+  readonly ready: boolean;
+}
+
+/** Whether a control's testID is one the target names. */
+export const matchesTarget = (target: string, id: string): boolean =>
+  target.endsWith('*') ? id.startsWith(target.slice(0, -1)) : id === target;
+
+/** The controls of a step, in the order its targets are written. */
+function controlsOf<C extends LessonControl>(
+  { target }: LessonStep,
+  controls: readonly C[],
+): readonly C[] {
+  return [target].flat().flatMap((one) => controls.filter(({ id }) => matchesTarget(one, id)));
+}
+
+/** Whether an answer is the one the step asks for. */
+function right({ is, atLeast, atMost }: LessonStep, value: string): boolean {
+  if (is !== undefined && value.replace(/^Rp\s/, '') !== is) return false;
+  if (atLeast !== undefined && Number(value) < atLeast) return false;
+  return atMost === undefined || Number(value) <= atMost;
+}
+
+/**
+ * What to do next, among the controls drawn now: on the furthest screen of the lesson being shown,
+ * the first step still to answer. Null while nothing of the lesson is on screen.
+ */
+export function nextStep<C extends LessonControl>(
+  screens: readonly LessonScreen[],
+  controls: readonly C[],
+  /** The steps to read that the person has read. */
+  seen: ReadonlySet<LessonStep>,
+): { readonly step: LessonStep; readonly control: C } | null {
+  const screen = [...screens]
+    .reverse()
+    .find(({ on }) => controls.some(({ id }) => matchesTarget(on, id)));
+  for (const step of screen?.steps ?? []) {
+    const here = controlsOf(step, controls);
+    if (step.look === true) {
+      // Of a set, the answer picked is the one to read out.
+      const control = here.find(({ filled }) => filled) ?? here[0];
+      if (control === undefined || seen.has(step)) continue;
+      return { step, control };
+    }
+    const answered = (control: C): boolean =>
+      step.sent !== true && control.filled && right(step, control.value ?? '');
+    const filled = here.filter(answered);
+    if (step.each === true ? filled.length === here.length : filled.length > 0) continue;
+    const control = here.find((one) => one.ready && !answered(one));
+    if (control !== undefined) return { step, control };
+  }
+  return null;
+}
+
+/** What a command that went through means for the lesson; null when it is not about its job. */
+export function outcomeOf(
+  { done }: Pick<Lesson, 'done'>,
+  command: string,
+  saved: Saved,
+): 'done' | 'missed' | null {
+  if (![done.command].flat().includes(command)) return null;
+  if (done.when === undefined || done.when(saved)) return 'done';
+  return done.retry?.(saved) === true ? null : 'missed';
+}

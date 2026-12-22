@@ -143,7 +143,7 @@ export function StartPage({
   );
 }
 
-const TILES = 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,24rem),1fr))] gap-4';
+export const TILES = 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,24rem),1fr))] gap-4';
 
 /** The technician's work: the servisan to repair now, then the next one to take. */
 function Work({
@@ -311,13 +311,14 @@ function JobTile({
 }
 
 /** One job: its picture, its name, and what it is for. The leading one is filled. */
-function Tile({
+export function Tile({
   icon: Glyph,
   label,
   device,
   hint,
   lead = false,
   busy = false,
+  wide = false,
   onClick,
   children,
   testId,
@@ -329,6 +330,8 @@ function Tile({
   readonly hint?: string | undefined;
   readonly lead?: boolean | undefined;
   readonly busy?: boolean | undefined;
+  /** The whole row, where it has no neighbour. */
+  readonly wide?: boolean | undefined;
   readonly onClick: () => void;
   /** How it stands, as a chip under the words. */
   readonly children?: ReactNode;
@@ -340,7 +343,7 @@ function Tile({
       onClick={onClick}
       disabled={busy}
       data-testid={testId}
-      className={`flex min-h-30 items-center gap-4 rounded-md border p-4 text-left transition-colors ${
+      className={`flex min-h-30 items-center gap-4 rounded-md border p-4 text-left transition-colors ${wide ? 'col-span-full ' : ''}${
         lead
           ? 'border-primary bg-primary text-on-primary hover:bg-primary-pressed'
           : 'border-border bg-surface text-text hover:bg-surface-alt'

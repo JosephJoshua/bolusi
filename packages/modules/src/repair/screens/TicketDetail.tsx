@@ -40,6 +40,7 @@ import {
   touch,
   type,
   Rows,
+  CoachedView,
 } from '@bolusi/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
@@ -1095,10 +1096,10 @@ export function TicketDetail({
                         {row.deviceColor}
                       </Text>
                     )}
-                    <Text style={styles.complaintLabel}>{tn('repair.condition.complaint')}</Text>
-                    <Text style={styles.complaint} testID={`${testID}.complaint`}>
-                      {row.complaint}
-                    </Text>
+                    <CoachedView testID={`${testID}.complaint`}>
+                      <Text style={styles.complaintLabel}>{tn('repair.condition.complaint')}</Text>
+                      <Text style={styles.complaint}>{row.complaint}</Text>
+                    </CoachedView>
                   </View>
                 </View>
               </Card>

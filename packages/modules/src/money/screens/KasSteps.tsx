@@ -25,6 +25,7 @@ import {
   TextInput,
   TileGrid,
   type,
+  CoachedView,
 } from '@bolusi/ui';
 import type { MediaRef } from '@bolusi/schemas';
 import { type ReactNode } from 'react';
@@ -140,7 +141,7 @@ export function Line({
   readonly value: string;
   readonly strong?: boolean | undefined;
   /** `danger` for money short (a difference below zero). */
-  readonly tone?: 'text' | 'danger' | undefined;
+  readonly tone?: 'text' | 'danger' | 'success' | undefined;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
   return (
@@ -148,13 +149,18 @@ export function Line({
       <Text style={strong ? styles.lineLabelStrong : styles.lineLabel}>{label}</Text>
       {/* Money short reads by its mark as well as its red. */}
       <View style={styles.lineValueRow}>
-        {tone === 'danger' ? (
-          <Icon name="warning" size={size.iconChip} color={color.danger} />
-        ) : null}
+        {tone === 'text' ? null : (
+          <Icon
+            name={tone === 'danger' ? 'warning' : 'success'}
+            size={size.iconChip}
+            color={tone === 'danger' ? color.danger : color.success}
+          />
+        )}
         <Text
           style={[
             strong ? styles.lineValueStrong : styles.lineValue,
             tone === 'danger' && styles.danger,
+            tone === 'success' && styles.success,
           ]}
           testID={testID}
         >
@@ -213,7 +219,13 @@ export function CountCashStep({
       primaryLabel={tm(view.next === 'check' ? 'money.count.check' : 'money.count.save')}
       onPrimary={submit}
       primaryDisabled={amount === null || noteMissing}
-      primaryHint={tm(noteMissing ? 'money.count.reasonHint' : 'money.count.hint')}
+      primaryHint={tm(
+        !noteMissing
+          ? 'money.count.hint'
+          : view.mayRecount
+            ? 'money.count.recountOrReason'
+            : 'money.count.reasonHint',
+      )}
       question={view.mayRecount ? tm('money.count.recountHint') : undefined}
       busy={runner.busy}
       errorCode={runner.errorCode}
@@ -232,7 +244,7 @@ export function CountCashStep({
         </View>
       ) : null}
       {view.locked && amount !== null ? (
-        <View style={styles.sum}>
+        <CoachedView style={styles.sum} testID={`${testID}.checked`}>
           <Line
             label={tm('money.count.counted')}
             value={formatMoney(amount)}
@@ -261,7 +273,7 @@ export function CountCashStep({
               ) : null}
             </View>
           )}
-        </View>
+        </CoachedView>
       ) : (
         <AmountField
           label={tm('money.count.counted')}
@@ -276,6 +288,7 @@ export function CountCashStep({
             label={tm('money.count.outcome')}
             value={tm(view.outcome === 'exact' ? 'money.kas.exact' : 'money.count.off')}
             strong
+            tone={view.outcome === 'exact' ? 'success' : 'danger'}
             testID={`${testID}.outcome`}
           />
         </View>
@@ -1013,6 +1026,7 @@ const styles = StyleSheet.create({
     marginLeft: 'auto',
   },
   danger: { color: color.danger },
+  success: { color: color.success },
   lineValueRow: {
     flexDirection: 'row',
     alignItems: 'center',

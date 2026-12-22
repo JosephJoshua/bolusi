@@ -18,13 +18,10 @@ import { z } from 'zod';
 import type { OperationDeclaration } from '../module/define-module.js';
 import { PLATFORM_ENTITY, PLATFORM_OP, PLATFORM_PERMISSION } from './constants.js';
 import { conflictAcknowledgedApplier, conflictDetectedApplier } from './projections/conflicts.js';
+import { practiceMarkedApplier, practiceMark } from './projections/practice-marks.js';
 import { searchWordsChangedApplier } from './projections/search-words.js';
 import { userLocaleChangedApplier } from './projections/user-prefs.js';
-import {
-  conflictAcknowledgedRule,
-  searchWordsChangedRule,
-  userLocaleChangedRule,
-} from './rules.js';
+import { conflictAcknowledgedRule, ownPreferenceRule, searchWordsChangedRule } from './rules.js';
 import { shopWordsSchema } from '../search/shop-words.js';
 import type { PlatformDatabase } from './schema.js';
 
@@ -96,6 +93,9 @@ export const userLocaleChangedPayload = z.object({ locale: z.enum(SELECTABLE_LOC
 /** `platform.search_words_changed` payload: the owner's whole set of groups, as saved. */
 export const searchWordsChangedPayload = z.object({ groups: shopWordsSchema }).strict();
 
+/** `platform.practice_marked` payload. */
+export const practiceMarkedPayload = z.object({ mark: practiceMark }).strict();
+
 /** The platform op declarations (04 §3), keyed by op type. */
 export const platformOperations: Readonly<Record<string, OperationDeclaration<PlatformDatabase>>> =
   {
@@ -142,7 +142,7 @@ export const platformOperations: Readonly<Record<string, OperationDeclaration<Pl
       reversal:
         'Reversed by a subsequent platform.user_locale_changed carrying the previous locale (07-i18n §1.1).',
       apply: userLocaleChangedApplier,
-      rule: userLocaleChangedRule,
+      rule: ownPreferenceRule,
       permission: PLATFORM_PERMISSION.setLocale,
       read: null,
       entityType: PLATFORM_ENTITY.userPref,
@@ -162,6 +162,21 @@ export const platformOperations: Readonly<Record<string, OperationDeclaration<Pl
       read: null,
       entityType: PLATFORM_ENTITY.searchWords,
       // Every store of the business searches with the same words.
+      scope: 'tenant',
+    },
+
+    [PLATFORM_OP.practiceMarked]: {
+      schemaVersion: 1,
+      payload: practiceMarkedPayload,
+      reversal:
+        'NOT reversible: it records that a lesson was done once, which stays true. Nothing in the business depends on it.',
+      apply: practiceMarkedApplier,
+      rule: ownPreferenceRule,
+      // Everyone may practise, as everyone may choose their own language.
+      permission: PLATFORM_PERMISSION.setLocale,
+      read: null,
+      entityType: PLATFORM_ENTITY.practice,
+      // It follows the person to every device.
       scope: 'tenant',
     },
   };

@@ -12,6 +12,7 @@ import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { PURCHASING_REFUSALS } from './rules.js';
 import {
   DEMO_BOOKED_PART,
+  DEMO_LESSON_PART,
   DEMO_CONSIGNOR,
   DEMO_WAITED_PART,
   type DemoInventoryRuntime,
@@ -56,6 +57,13 @@ import type { PurchasingRuntime } from './runtime.js';
 import { notaWord, type NotaReadOutcome } from './nota-match.js';
 import type { PhotoCapture } from '../screen-kit/index.js';
 import { demoSynonyms } from '../shared/demo-search-words.js';
+
+/** Parts the preview's stories need short: none is on an order. */
+const NEVER_ORDERED: ReadonlySet<string> = new Set([
+  DEMO_WAITED_PART,
+  DEMO_BOOKED_PART,
+  DEMO_LESSON_PART,
+]);
 
 export interface DemoPurchasingOptions {
   readonly now: number;
@@ -577,7 +585,9 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
   const readLooseNota = async (mediaId: string): Promise<ReadNotaRes> => {
     const kept = looseNota.get(mediaId);
     if (kept !== undefined) return kept;
-    const parts = (await inventory.query('listItems', { limit: 50, stockOnly: true })).rows;
+    const parts = (await inventory.query('listItems', { limit: 50, stockOnly: true })).rows.filter(
+      ({ id }) => id !== DEMO_LESSON_PART,
+    );
     const page = demoLooseNota(
       parts.map((part) => part.name),
       looseNota.size,
@@ -1212,11 +1222,11 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
   const seeded = (async () => {
     // Orders are made of parts: someone who may not see parts has none to see.
     if (!inventory.hasPermission(INVENTORY_PERMISSION.read)) return;
-    // The part a waiting servisan named stays off these orders, so Belanja offers to order it;
+    // The parts a servisan waits for stay off these orders, so Belanja offers to order them;
     // a supplier's Titip jual is never ordered.
     const parts = (
       await inventory.query('listItems', { limit: 50, stockOnly: true, owner: 'own' })
-    ).rows.filter((row) => row.id !== DEMO_WAITED_PART && row.id !== DEMO_BOOKED_PART);
+    ).rows.filter(({ id }) => !NEVER_ORDERED.has(id));
     const pick = (i: number) => parts[i % Math.max(1, parts.length)]!;
     if (parts.length === 0) return;
     const make = async (

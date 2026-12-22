@@ -90,6 +90,7 @@ export function PickList({
           label={label}
           visibleRows={searchable ? LONG_LIST_ROWS : undefined}
           testId={testId}
+          testIdPerOption
         />
       )}
     </div>

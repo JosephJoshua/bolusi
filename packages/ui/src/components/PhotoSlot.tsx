@@ -8,6 +8,7 @@ import type { ReactNode } from 'react';
 import { Text } from '../text.js';
 import { Pressable, StyleSheet, View } from 'react-native';
 
+import { useCoachTarget } from '../coach.js';
 import { border, color, radius, size, space, touch, type } from '../tokens.js';
 import { Icon } from './Icon.js';
 
@@ -56,6 +57,7 @@ export function PhotoSlot({
   testID = 'ui.photoSlot',
 }: PhotoSlotProps): React.JSX.Element {
   const filled = image !== null;
+  const coached = useCoachTarget(testID, { filled, ready: onPress !== undefined });
   const body = (
     <>
       {filled ? (
@@ -80,7 +82,7 @@ export function PhotoSlot({
   ];
 
   return (
-    <View testID={testID}>
+    <View ref={coached} testID={testID}>
       {onPress === undefined ? (
         <View style={tileStyle}>{body}</View>
       ) : (

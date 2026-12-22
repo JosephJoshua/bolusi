@@ -1,17 +1,44 @@
 /** The app, and "Latihan" in its place while the person signed in is practising. */
-import { practiceNameOf, PRACTICE_STORE_NAME, usePractice } from '@bolusi/modules/repair/practice';
-import { PracticeBar, type PracticeStart } from '@bolusi/modules/repair/screens';
+import { practiceNames, PRACTICE_STORE_NAME, usePractice } from '@bolusi/modules/repair/practice';
+import {
+  LESSON_READ,
+  LessonCoach,
+  LessonDone,
+  LessonIntro,
+  LessonList,
+  LessonMissed,
+  PracticeBar,
+  type Lesson,
+  LessonSpeakerProvider,
+  type LessonVoice,
+  type LessonPages,
+  type LessonSaid,
+  type PracticeStart,
+  useLessonOutcome,
+  useLessonPages,
+} from '@bolusi/modules/repair/screens';
+import { CoachProvider, CoachRegistry } from '@bolusi/ui';
+import { practiceControls } from '@bolusi/device/practice';
 import { systemClock } from '@bolusi/device/ports/clock';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { View } from 'react-native';
+import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
-import App, { type AppProps } from '../../App.js';
+import App, { topInset, type AppProps } from '../../App.js';
+import { useHardwareBack } from '../navigation/useHardwareBack.js';
 
 interface Practising {
   readonly userId: string;
   readonly start: PracticeStart;
 }
 
-export function AppWithPractice(props: AppProps): React.JSX.Element {
+export function AppWithPractice({
+  lessonVoice,
+  ...props
+}: AppProps & {
+  /** The recordings of Latihan; absent where the app has no player. */
+  readonly lessonVoice?: LessonVoice | undefined;
+}): React.JSX.Element {
   const [practising, setPractising] = useState<Practising | null>(null);
   const signedIn = props.locked ? null : (props.session?.userId ?? null);
   // A lock, someone else signing in, or a tapped notification (it is about the real store) ends it.
@@ -22,21 +49,74 @@ export function AppWithPractice(props: AppProps): React.JSX.Element {
   useEffect(() => {
     if (!goesOn) setPractising(null);
   }, [goesOn]);
-  if (goesOn) {
-    return <PracticeApp {...props} start={practising.start} onLeave={() => setPractising(null)} />;
-  }
   return (
-    <App
-      {...props}
-      onPractice={
-        signedIn === null ? undefined : (start) => setPractising({ userId: signedIn, start })
-      }
-    />
+    // Round the app too, where Latihan is offered aloud.
+    <LessonSpeakerProvider voice={lessonVoice}>
+      {goesOn ? (
+        <Practice {...props} start={practising.start} onLeave={() => setPractising(null)} />
+      ) : (
+        <App
+          {...props}
+          onPractice={
+            signedIn === null ? undefined : (start) => setPractising({ userId: signedIn, start })
+          }
+        />
+      )}
+    </LessonSpeakerProvider>
   );
 }
 
 const nothing = (): void => undefined;
 const nothingDone = (): Promise<void> => Promise.resolve();
+
+/** Latihan: its lessons, and the made-up store each is done in, as new each time. */
+function Practice(
+  props: AppProps & { readonly start: PracticeStart; readonly onLeave: () => void },
+): React.JSX.Element {
+  const { page, lessons, finished, show, back, end } = useLessonPages(
+    props.start,
+    props.onLeave,
+    props.repair?.conflicts,
+  );
+  const top = topInset(useContext(SafeAreaInsetsContext));
+  // The made-up store's own app answers back while it is shown.
+  useHardwareBack(() => {
+    if (page.kind === 'store') return false;
+    back();
+    return true;
+  });
+  if (page.kind === 'store') {
+    return <PracticeApp {...props} lesson={page.lesson} onLeave={back} onEnd={end} />;
+  }
+  const again = (lesson: Lesson): void => show({ kind: 'intro', lesson });
+  return (
+    <View style={{ flex: 1 }}>
+      <PracticeBar practice={{ said: 'repair.practice.safe' }} topInset={top} onLeave={back} />
+      {page.kind === 'missed' ? (
+        <LessonMissed lesson={page.lesson} onNext={back} onAgain={() => again(page.lesson)} />
+      ) : page.kind === 'done' ? (
+        <LessonDone
+          lesson={page.lesson}
+          saved={page.saved}
+          onNext={back}
+          onAgain={() => again(page.lesson)}
+        />
+      ) : page.kind === 'list' ? (
+        <LessonList
+          lessons={lessons}
+          finished={finished}
+          onLesson={again}
+          onTry={() => show({ kind: 'store', lesson: null })}
+        />
+      ) : (
+        <LessonIntro
+          lesson={page.lesson}
+          onBegin={() => show({ kind: 'store', lesson: page.lesson })}
+        />
+      )}
+    </View>
+  );
+}
 
 /**
  * The same screens over the made-up store. Only what the phone itself is (its language, its state)
@@ -44,28 +124,54 @@ const nothingDone = (): Promise<void> => Promise.resolve();
  */
 function PracticeApp({
   start,
+  lesson,
   onLeave,
+  onEnd,
   ...real
 }: AppProps & {
   readonly start: PracticeStart;
+  /** The lesson being done here; null to do anything. */
+  readonly lesson: Lesson | null;
   readonly onLeave: () => void;
+  readonly onEnd: LessonPages['end'];
 }): React.JSX.Element {
-  const practice = usePractice(start, real.clock ?? systemClock.now);
+  const { ended, hear } = useLessonOutcome(lesson, onEnd);
+  const practice = usePractice(start, real.clock ?? systemClock.now, hear, lesson?.as);
+  const [registry] = useState(() => new CoachRegistry());
+  const [said, setSaid] = useState<LessonSaid | null>(null);
+  const say = useCallback(
+    (next: LessonSaid) => setSaid((before) => (before?.say === next.say ? before : next)),
+    [],
+  );
   const me = real.users?.find((user) => user.id === real.session?.userId);
   const users = useMemo(
     () => (me === undefined ? [] : [{ ...me, id: practice.userId }]),
     [me, practice.userId],
   );
-  const names = useMemo(() => {
-    const nameOf = practiceNameOf(practice.userId, me?.name ?? '');
-    return { [practice.userId]: nameOf(practice.userId) ?? '' };
-  }, [practice.userId, me?.name]);
+  const names = useMemo(
+    () => practiceNames(practice.userId, me?.name ?? ''),
+    [practice.userId, me?.name],
+  );
+  const [{ staff, overview }] = useState(() =>
+    practiceControls({
+      hasPermission: start.hasPermission,
+      names,
+      storeName: PRACTICE_STORE_NAME,
+      now: (real.clock ?? systemClock.now)(),
+      hear,
+    }),
+  );
   const [deviceDrafts, setDeviceDrafts] = useState<Readonly<Record<string, unknown>>>({});
-  return (
+  const app = (
     <App
       practice={{
         bar: (topInset) => (
-          <PracticeBar practice={practice} onLeave={onLeave} topInset={topInset} />
+          <PracticeBar
+            practice={practice}
+            onLeave={onLeave}
+            topInset={topInset}
+            lesson={practice.held ? null : said}
+          />
         ),
         onLeave,
       }}
@@ -79,6 +185,8 @@ function PracticeApp({
       session={{ userId: practice.userId }}
       locked={false}
       repair={practice.runtime}
+      staff={staff}
+      overview={overview}
       deviceDrafts={deviceDrafts}
       onDeviceDraftChange={(moduleId, draft) =>
         setDeviceDrafts((drafts) => ({ ...drafts, [moduleId]: draft }))
@@ -99,5 +207,19 @@ function PracticeApp({
       deviceInfo={{ ...real.deviceInfo, storeName: PRACTICE_STORE_NAME, storeKind: 'store' }}
       enrollment={real.enrollment}
     />
+  );
+  if (lesson === null) return app;
+  return (
+    <CoachProvider value={registry}>
+      {app}
+      {ended ? null : (
+        <LessonCoach
+          lesson={lesson}
+          registry={registry}
+          onSay={say}
+          onRead={(read) => hear(LESSON_READ, { say: read })}
+        />
+      )}
+    </CoachProvider>
   );
 }

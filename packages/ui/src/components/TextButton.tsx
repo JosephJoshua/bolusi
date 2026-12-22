@@ -10,6 +10,7 @@
 import { Text } from '../text.js';
 import { Pressable, StyleSheet } from 'react-native';
 
+import { useCoachTarget } from '../coach.js';
 import { color, size, space, touch, type } from '../tokens.js';
 import { Icon, type IconName } from './Icon.js';
 
@@ -60,9 +61,11 @@ export function TextButton({
   edge,
   testID,
 }: TextButtonProps): React.JSX.Element {
+  const coached = useCoachTarget(testID, { ready: !disabled });
   const fg = disabled ? color.textDisabled : TONE[tone];
   return (
     <Pressable
+      ref={coached}
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}

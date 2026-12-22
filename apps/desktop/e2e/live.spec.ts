@@ -74,7 +74,12 @@ async function launchPc(options: { webcam: boolean } = { webcam: true }): Promis
     env: { ...process.env, BOLUSI_API_URL: lane.url, BOLUSI_DESKTOP_DATA_DIR: dataDir },
   });
   apps.push(app);
-  return app.firstWindow();
+  const page = await app.firstWindow();
+  // Latihan is offered once to each person who signs in; everyone here works on.
+  await page.addLocatorHandler(page.getByTestId('repair.desk.practice.offer'), () =>
+    page.getByTestId('repair.desk.practice.offer.later').click(),
+  );
+  return page;
 }
 
 /**

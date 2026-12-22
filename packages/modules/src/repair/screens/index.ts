@@ -3,8 +3,15 @@
 export { NoTicketOpen, RepairBoard, type BoardBulk, type RepairBoardProps } from './RepairBoard.js';
 export { StartScreen, type StartScreenProps } from './StartScreen.js';
 export { PracticeBar } from './PracticeBar.js';
-export type { PracticeStart } from '../practice.js';
-export type { StartJob } from '../start.js';
+export { LessonCoach } from './LessonCoach.js';
+export type { LessonSaid } from '../lesson-walk.js';
+export { LessonDone, LessonIntro, LessonList, LessonMissed } from './Lessons.js';
+export { LESSON_READ, type Lesson } from '../lesson.js';
+export { LessonSpeakerProvider, type LessonVoice } from '../lesson-speaker.js';
+export { useLessonOutcome, useLessonPages, type LessonPages } from '../lesson-pages.js';
+export { PracticeOffer, PracticeProgress } from './PracticeOffer.js';
+export type { PracticePort } from '../practice-marks.js';
+export type { PracticeStart, StartJob } from '../start.js';
 export { BookingsSurface, type BookingsSurfaceProps } from './Bookings.js';
 export { bookingsCount, useBookingsToday } from '../bookings-view.js';
 export { AssignManyStep } from './TicketSteps.js';

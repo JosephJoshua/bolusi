@@ -210,3 +210,38 @@ export const searchWordsQuery = {
     nextCursor: null,
   }),
 } as const;
+
+// ── practiceMarks ──────────────────────────────────────────────────────────────────────────────
+
+export const practiceMarksInput = z.object({}).strict();
+
+export interface PracticeMarkRow {
+  readonly userId: string;
+  readonly mark: string;
+  readonly markedAt: number;
+}
+
+/** What the reader has practised, and everyone else too for whoever manages Karyawan. */
+export const practiceMarksQuery = {
+  name: 'practiceMarks',
+  permission: PLATFORM_PERMISSION.setLocale,
+  input: practiceMarksInput,
+  handler: async (
+    _input: z.infer<typeof practiceMarksInput>,
+    qctx: QueryContext<PlatformDatabase>,
+  ): Promise<QueryPage<PracticeMarkRow>> => {
+    const all = qctx.db
+      .selectFrom('practiceMarks')
+      .select(['userId', 'mark', 'markedAt'])
+      .where('tenantId', '=', qctx.tenantId)
+      .orderBy('markedAt')
+      .orderBy('mark');
+    const rows = await (
+      qctx.hasPermission(AUTH_PERMISSION.userEdit) ? all : all.where('userId', '=', qctx.userId)
+    ).execute();
+    return {
+      rows: rows.map((row) => ({ ...row, markedAt: Number(row.markedAt) })),
+      nextCursor: null,
+    };
+  },
+} as const;

@@ -1,10 +1,12 @@
 /** Virtualized list with shared loading, empty, error and unauthorized states.
  * Rows may have different heights; let FlatList measure them instead of supplying guessed offsets.
  */
-import { useCallback, type ReactElement } from 'react';
+import { useCallback, type ReactElement, type RefObject } from 'react';
 import { FlatList, ScrollView, StyleSheet, View, type ListRenderItem } from 'react-native';
 
 import { useDataArriving } from '../arrival.js';
+import { useCoached } from '../coach.js';
+import { RevealProvider, useRevealingList } from '../shell/keyboard.js';
 import { EmptyState, type EmptyStateProps } from './EmptyState.js';
 import { ErrorState, type ErrorStateProps } from './ErrorState.js';
 import { LoadingState } from './LoadingState.js';
@@ -73,6 +75,9 @@ export function List<TItem>({
 }: ListProps<TItem>): React.JSX.Element {
   // Stable while `renderRow` is, so a screen re-render with the same items re-renders no rows.
   const renderItem = useCallback<ListRenderItem<TItem>>(({ item }) => renderRow(item), [renderRow]);
+  // A lesson brings the row it points at into sight.
+  const coached = useCoached();
+  const reveal = useRevealingList();
   // A new device's first sync is still bringing the rows: an empty list then is loading, not news.
   const arriving = useDataArriving();
   const shown: ListState<TItem> = state.kind === 'empty' && arriving ? { kind: 'loading' } : state;
@@ -117,9 +122,12 @@ export function List<TItem>({
           <UnauthorizedState {...shown.unauthorized} />
         </ScrollView>
       );
-    case 'ready':
-      return (
+    case 'ready': {
+      const list = (
         <FlatList
+          ref={reveal.listRef as RefObject<FlatList<TItem> | null>}
+          onScroll={coached ? reveal.onScroll : undefined}
+          scrollEventThrottle={16}
           testID={testID}
           style={[styles.root, edgeToEdge ? styles.edge : null]}
           contentContainerStyle={edgeToEdge ? styles.edgeContent : undefined}
@@ -136,5 +144,7 @@ export function List<TItem>({
           onEndReachedThreshold={0.5}
         />
       );
+      return coached ? <RevealProvider port={reveal.port}>{list}</RevealProvider> : list;
+    }
   }
 }

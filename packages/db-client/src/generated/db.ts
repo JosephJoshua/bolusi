@@ -838,6 +838,13 @@ export interface PinLockoutEvents {
   userId: string;
 }
 
+export interface PracticeMarks {
+  mark: string;
+  markedAt: number;
+  tenantId: string;
+  userId: string;
+}
+
 export interface ProjectionWatermarks {
   appliedLocalSeq: Generated<number>;
   appliedServerSeq: Generated<number>;
@@ -1865,6 +1872,7 @@ export interface DB {
   phoneModels: PhoneModels;
   pinAttemptState: PinAttemptState;
   pinLockoutEvents: PinLockoutEvents;
+  practiceMarks: PracticeMarks;
   projectionWatermarks: ProjectionWatermarks;
   purchasingBillLines: PurchasingBillLines;
   purchasingBills: PurchasingBills;

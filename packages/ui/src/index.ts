@@ -12,6 +12,7 @@
 
 // ---- Tokens (design-system §1) -----------------------------------------------------------------
 export {
+  art,
   border,
   chart,
   color,
@@ -37,11 +38,23 @@ export {
   usePressScale,
   useReducedMotion,
   useReducedMotionAnswer,
+  useLoop,
   useSheetEntrance,
   useStamp,
   useWipe,
 } from './motion.js';
 export type { EntranceFrom, EntranceOptions, Wipe } from './motion.js';
+export {
+  CoachedPressable,
+  CoachedView,
+  CoachPointer,
+  CoachProvider,
+  CoachRegistry,
+  useCoachTarget,
+} from './coach.js';
+export { Confetti, LessonHelper, LessonScene } from './components/LessonArt.js';
+export type { LessonSceneKind } from './components/LessonArt.js';
+export type { CoachControl, CoachPoint, CoachRect } from './coach.js';
 export { FRESH_MS, markFresh, useFresh } from './fresh.js';
 export { PIN_REFUSED, SignInAgainContext, useSignInAgain } from './sign-in-again.js';
 export type { SignInAgain } from './sign-in-again.js';

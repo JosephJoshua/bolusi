@@ -20,8 +20,10 @@ import {
   NO_SYNONYMS,
   AUTH_PERMISSION,
   PLATFORM_PERMISSION,
+  PRACTICE_LATER,
   shopWordsSchema,
   type PaperSettings,
+  type PracticeMarkRow,
 } from '@bolusi/core';
 import type { ReadPriceListRes } from '@bolusi/schemas';
 import type {
@@ -220,6 +222,10 @@ export const DEMO_REPAIR_ROLES = {
       ...Object.values(SALES_PERMISSION),
       // Riwayat perubahan, where the demo has the owner's staff controls to read it with.
       AUTH_PERMISSION.auditView,
+      AUTH_PERMISSION.userCreate,
+      AUTH_PERMISSION.roleManage,
+      AUTH_PERMISSION.limitManage,
+      PLATFORM_PERMISSION.viewOverview,
     ],
   },
   counter: {
@@ -327,6 +333,9 @@ export const DEMO_REPAIR_ROLES = {
       ),
       // BPJS for the business is the business owner's alone.
       ...Object.values(PAY_PERMISSION).filter((id) => id !== PAY_PERMISSION.managePayroll),
+      AUTH_PERMISSION.userCreate,
+      AUTH_PERMISSION.limitManage,
+      PLATFORM_PERMISSION.viewOverview,
       // Price categories are the business owner's alone.
       ...Object.values(SALES_PERMISSION).filter((id) => id !== SALES_PERMISSION.manageCategories),
     ],
@@ -408,7 +417,8 @@ const DEMO_ROLES = [
 /** The `window` key of the colleague hook `demoRepairRuntime` installs (browser tests only). */
 export const DEMO_COLLEAGUE_HOOK = '__repairDemoColleague';
 
-const NAMES = new Map<string, string>([
+/** Everyone in the made-up store. */
+export const DEMO_NAMES: ReadonlyMap<string, string> = new Map<string, string>([
   ['u-andi', 'Andi Pratama'],
   ['u-siti', 'Siti Rahayu'],
   ['u-budi', 'Budi Santoso'],
@@ -532,7 +542,7 @@ function ticket(spec: {
     outcome: spec.outcome,
     location: spec.location ?? 'in_store',
     technicianId: spec.technicianId,
-    technicianName: spec.technicianId === null ? null : (NAMES.get(spec.technicianId) ?? null),
+    technicianName: spec.technicianId === null ? null : (DEMO_NAMES.get(spec.technicianId) ?? null),
     quoteTotal: 0,
     estimatedReadyAt: createdAt + 30 * HOUR,
     pendingProposals: 0,
@@ -541,7 +551,7 @@ function ticket(spec: {
     cancelFee: spec.cancel?.fee ?? null,
     cancelStandardFee: spec.cancel?.standardFee ?? null,
     cancelledBy: spec.cancel?.by ?? null,
-    cancelledByName: spec.cancel === undefined ? null : (NAMES.get(spec.cancel.by) ?? null),
+    cancelledByName: spec.cancel === undefined ? null : (DEMO_NAMES.get(spec.cancel.by) ?? null),
     cancelledAt: spec.cancel === undefined ? null : HARNESS_NOW - spec.cancel.hoursAgo * HOUR,
     readyAt:
       spec.cancel !== undefined
@@ -584,7 +594,8 @@ function ticket(spec: {
     createdBy: 'u-siti',
     createdByName: 'Siti Rahayu',
     returnedBy: spec.returnedBy ?? null,
-    returnedByName: spec.returnedBy === undefined ? null : (NAMES.get(spec.returnedBy) ?? null),
+    returnedByName:
+      spec.returnedBy === undefined ? null : (DEMO_NAMES.get(spec.returnedBy) ?? null),
     returnedAt:
       spec.returnedBy === undefined
         ? null
@@ -667,7 +678,7 @@ function withFlaggedChanges(tickets: TicketDetailRow[]): TicketDetailRow[] {
             id: DEMO_FINISHED_UNTYPED_EVENT,
             kind: 'repair.marked_repaired',
             actorId: 'u-budi',
-            actorName: NAMES.get('u-budi') ?? null,
+            actorName: DEMO_NAMES.get('u-budi') ?? null,
             technicianName: null,
             at,
             detail: { note: '' },
@@ -685,7 +696,7 @@ function withFlaggedChanges(tickets: TicketDetailRow[]): TicketDetailRow[] {
             id: 'ev-t-3-paused',
             kind: 'repair.work_paused',
             actorId: 'u-yosua',
-            actorName: NAMES.get('u-yosua') ?? null,
+            actorName: DEMO_NAMES.get('u-yosua') ?? null,
             technicianName: null,
             at: t.createdAt + 3 * HOUR,
             detail: {
@@ -706,7 +717,7 @@ function withFlaggedChanges(tickets: TicketDetailRow[]): TicketDetailRow[] {
             id: DEMO_ACCESSORY_REMOVED_EVENT,
             kind: 'repair.ticket_details_corrected',
             actorId: 'u-siti',
-            actorName: NAMES.get('u-siti') ?? null,
+            actorName: DEMO_NAMES.get('u-siti') ?? null,
             technicianName: null,
             at: t.createdAt + 2 * HOUR,
             detail: {
@@ -721,7 +732,7 @@ function withFlaggedChanges(tickets: TicketDetailRow[]): TicketDetailRow[] {
   });
 }
 
-function seedTickets(): TicketDetailRow[] {
+function seedTickets(settled = false): TicketDetailRow[] {
   return withFlaggedChanges(
     [
       ticket({
@@ -744,7 +755,8 @@ function seedTickets(): TicketDetailRow[] {
       ticket({
         id: 't-2',
         number: 'K7Q-0011',
-        customer: 'Maria Kogoya',
+        // In practice a Manajer is the Maria Kogoya there is.
+        customer: settled ? 'Maria Rumbiak' : 'Maria Kogoya',
         phone: '0813-9988-1122',
         brand: 'Oppo',
         model: 'A57',
@@ -755,11 +767,18 @@ function seedTickets(): TicketDetailRow[] {
         lines: [
           line('part', 'Konektor charger', 85_000),
           line('labour', 'Servis konektor', 50_000),
-          line('part', 'Baterai', 180_000, {
-            status: 'proposed',
-            reason: 'Baterai kembung, harus diganti',
-            createdBy: 'u-budi',
-          }),
+          line(
+            'part',
+            'Baterai',
+            180_000,
+            settled
+              ? {}
+              : {
+                  status: 'proposed',
+                  reason: 'Baterai kembung, harus diganti',
+                  createdBy: 'u-budi',
+                },
+          ),
         ],
         repairTypes: ['chargingPort', 'battery'],
         hoursAgo: 20,
@@ -1106,6 +1125,11 @@ export function demoTicketCount(search: string): number {
   return Number.isInteger(count) && count > 0 ? count : 0;
 }
 
+/** Whether a preview URL makes everyone new here (`?newcomer=1`), so Latihan is offered. */
+export function demoNewHere(search: string): boolean {
+  return new URLSearchParams(search).get('newcomer') === '1';
+}
+
 /** Whether a preview URL asks for a full Perlu dicek (`?busy=1`): many requests and flagged records. */
 export function demoBusy(search: string): boolean {
   return new URLSearchParams(search).get('busy') === '1';
@@ -1247,6 +1271,13 @@ export interface DemoRepairOptions {
   readonly busyAttention?: boolean | undefined;
   /** A store before its first day: no items, no money yet, for "Siapkan toko" (store-setup.tsx). */
   readonly newStore?: boolean | undefined;
+  /** Nobody has been offered Latihan yet, so it is offered at once. */
+  readonly newHere?: boolean | undefined;
+  /**
+   * For Latihan: without the previews' loose ends (a price still unanswered, a kasbon paid back
+   * twice), which would contradict what a lesson says of the same person.
+   */
+  readonly settled?: boolean | undefined;
   /**
    * Which permissions' actions the screens are offered, as the core's `offers` on a store visit;
    * every one when left out.
@@ -1264,6 +1295,32 @@ export function demoRoleOf(userId: string): DemoRepairRole | undefined {
   );
 }
 
+/** What a colleague may do: their demo role's, a technician's for the rest of the repair staff. */
+function demoMay(userId: string, permission: string): boolean {
+  const role = demoRoleOf(userId) ?? (TECHNICIANS.includes(userId) ? 'technician' : undefined);
+  if (role === undefined) return false;
+  const permissions: readonly string[] = DEMO_REPAIR_ROLES[role].permissions;
+  return permissions.includes(permission);
+}
+
+/** Everyone has answered the offer of Latihan, and two of Karyawan have done some lessons. */
+function demoPractised(now: number): readonly PracticeMarkRow[] {
+  const mark = (role: DemoRepairRole, what: string): PracticeMarkRow => ({
+    userId: DEMO_REPAIR_ROLES[role].userId,
+    mark: what,
+    markedAt: now,
+  });
+  return [
+    ...(Object.keys(DEMO_REPAIR_ROLES) as DemoRepairRole[]).map((role) =>
+      mark(role, PRACTICE_LATER),
+    ),
+    mark('technician', 'take'),
+    mark('manager', 'decide'),
+    mark('manager', 'handover'),
+    mark('manager', 'receive'),
+  ];
+}
+
 export function demoRepairRuntime(
   role: DemoRepairRole = 'owner',
   {
@@ -1273,12 +1330,14 @@ export function demoRepairRuntime(
     flaggedCash = ['m-1'],
     busyAttention = false,
     newStore = false,
+    newHere = false,
+    settled = false,
     offers = () => true,
   }: DemoRepairOptions = {},
 ): DemoRepairRuntime {
   HARNESS_NOW = now;
   let actor: (typeof DEMO_REPAIR_ROLES)[DemoRepairRole] = DEMO_REPAIR_ROLES[role];
-  const seeded = volume === 'store' ? [...seedTickets(), ...storeTickets()] : seedTickets();
+  const seeded = [...seedTickets(settled), ...(volume === 'store' ? storeTickets() : [])];
   /** Customers recorded twice, joined into the record kept ("Gabungkan pelanggan yang sama"). */
   const joinedInto = new Map<string, string>();
   const keptOf = (customerId: string): string => joinedInto.get(customerId) ?? customerId;
@@ -1886,7 +1945,9 @@ export function demoRepairRuntime(
       const technicianId = (input['technicianId'] ?? null) as string | null;
       if (technicianId !== null) {
         tickets = tickets.map((t) =>
-          t.id === id ? { ...t, technicianId, technicianName: NAMES.get(technicianId) ?? null } : t,
+          t.id === id
+            ? { ...t, technicianId, technicianName: DEMO_NAMES.get(technicianId) ?? null }
+            : t,
         );
       }
       // As the real intake: a DP comes into Kas through the method the counter picked.
@@ -1910,7 +1971,7 @@ export function demoRepairRuntime(
     assignTechnician: (input) =>
       update(String(input['ticketId']), 'repair.technician_assigned', {
         technicianId: String(input['technicianId']),
-        technicianName: NAMES.get(String(input['technicianId'])) ?? null,
+        technicianName: DEMO_NAMES.get(String(input['technicianId'])) ?? null,
       }),
     startWork: (input) => {
       const t = find(String(input['ticketId']));
@@ -2597,7 +2658,7 @@ export function demoRepairRuntime(
       now,
       accounts: DEMO_ACCOUNTS,
       actor: () => actor.userId,
-      nameOf: (userId) => NAMES.get(userId) ?? null,
+      nameOf: (userId) => DEMO_NAMES.get(userId) ?? null,
       mayRefund: () => permitted.has(MONEY_PERMISSION.refund),
       seesPay: () => permitted.has(PAY_PERMISSION.read),
       customerOf: (documentId) =>
@@ -2709,6 +2770,7 @@ export function demoRepairRuntime(
   // Last night's float came in after the count it is dated before, and yesterday's count found a
   // screen fewer: Perlu dicek asks an owner to look at both.
   const conflicts = demoCountConflicts({
+    practised: newHere ? [] : demoPractised(now),
     flagged: [
       ...flaggedCash.map((entryId) => ({
         entryId,
@@ -2939,7 +3001,7 @@ export function demoRepairRuntime(
         amount: (input) => Number(input['amount'] ?? 0),
         targetId: (input) => String(input['userId']),
         targetType: PAY_EMPLOYEE_ENTITY,
-        targetName: (input) => NAMES.get(String(input['userId'])) ?? null,
+        targetName: (input) => DEMO_NAMES.get(String(input['userId'])) ?? null,
         apply: (input) => pay?.run('giveAdvance', input as never),
       },
       'repair.discount': {
@@ -3156,12 +3218,13 @@ export function demoRepairRuntime(
   });
   pay = demoPayRuntime({
     now: HARNESS_NOW,
+    settled,
     actor: () => ({
       userId: actor.userId,
       permissions: [...permitted],
       limits: (actor as { readonly limits?: Readonly<Record<string, number>> }).limits ?? {},
     }),
-    staff: [...NAMES].map(([id, name]) => ({ id, name })),
+    staff: [...DEMO_NAMES].map(([id, name]) => ({ id, name })),
     former: [{ id: 'u-yohan', name: 'Yohan Tabuni' }],
     owners: [DEMO_REPAIR_ROLES.owner.userId, DEMO_REPAIR_ROLES.storeOwner.userId],
     subscribe: (listener) => {
@@ -3206,8 +3269,7 @@ export function demoRepairRuntime(
     hasPermission: (id: string) => permitted.has(id),
     limitOf: (id: string) => demoLimitOf(actor, permitted, id),
     newId: () => `t-new-${String(counter)}-${String(Math.random()).slice(2, 8)}`,
-    colleagueHasPermission: (userId: string, id: string) =>
-      id === P.work ? TECHNICIANS.includes(userId) : false,
+    colleagueHasPermission: (userId: string, id: string) => demoMay(userId, id),
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -3454,7 +3516,7 @@ export function demoRepairRuntime(
       },
     },
     technicians: () =>
-      Promise.resolve(TECHNICIANS.map((id) => ({ id, name: NAMES.get(id) ?? id }))),
+      Promise.resolve(TECHNICIANS.map((id) => ({ id, name: DEMO_NAMES.get(id) ?? id }))),
     capturePhoto: () => Promise.resolve({ mediaRef: demoMedia() }),
     readPriceList: (mediaId: string) => {
       const page = priceListPages.get(mediaId) ?? demoPriceListPage(priceListPages.size);

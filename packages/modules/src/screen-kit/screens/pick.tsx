@@ -19,9 +19,10 @@ import {
   space,
   touch,
   type,
+  CoachedPressable,
 } from '@bolusi/ui';
 import { useMemo, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { matchingOptions, picksInStep, type PickOption } from '../pick-options.js';
 import { useSettledValue } from '../settled.js';
@@ -74,7 +75,8 @@ export function PickField({
   // the whole row opens the step: the hint and a chevron before a pick, the pick and "Ganti" after.
   return (
     <View testID={`${testID}.picked`}>
-      <Pressable
+      <CoachedPressable
+        filled={picked !== undefined}
         accessibilityRole="button"
         accessibilityLabel={
           picked === undefined ? placeholder : `${t('core.action.change')}: ${picked.title}`
@@ -100,7 +102,7 @@ export function PickField({
         ) : (
           <Text style={styles.change}>{t('core.action.change')}</Text>
         )}
-      </Pressable>
+      </CoachedPressable>
     </View>
   );
 }

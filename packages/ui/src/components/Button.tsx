@@ -9,6 +9,7 @@
 import { Text } from '../text.js';
 import { ActivityIndicator, Animated, Pressable, StyleSheet, View } from 'react-native';
 
+import { useCoachTarget } from '../coach.js';
 import { usePressScale } from '../motion.js';
 import { border, color, radius, size as sizes, space, touch, type } from '../tokens.js';
 
@@ -105,6 +106,7 @@ export function Button({
   const inert = disabled || busy;
   const compact = size === 'compact';
   const press = usePressScale(!inert);
+  const coached = useCoachTarget(testID, { ready: !inert });
 
   return (
     // The scale lives on a wrapper because Pressable's style function cannot carry an animated value.
@@ -114,6 +116,7 @@ export function Button({
       style={[compact ? wrapStyles.compactWrap : null, fill ? wrapStyles.fill : null, press.style]}
     >
       <Pressable
+        ref={coached}
         testID={testID}
         accessibilityRole="button"
         accessibilityLabel={accessibilityLabel ?? label}

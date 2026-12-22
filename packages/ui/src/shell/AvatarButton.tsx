@@ -8,8 +8,9 @@
  *
  * All identity rendering lives in `Avatar` (§3.12) — this is only the 48 dp target around it.
  */
-import { Pressable, StyleSheet } from 'react-native';
+import { StyleSheet } from 'react-native';
 
+import { CoachedPressable } from '../coach.js';
 import { Avatar } from '../components/Avatar.js';
 import { radius, touch } from '../tokens.js';
 
@@ -43,7 +44,7 @@ export function AvatarButton({
   testID = 'ui.avatarButton',
 }: AvatarButtonProps): React.JSX.Element {
   return (
-    <Pressable
+    <CoachedPressable
       testID={testID}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
@@ -51,6 +52,6 @@ export function AvatarButton({
       style={styles.base}
     >
       <Avatar testID={`${testID}.avatar`} userId={userId} initials={initials} size="header" />
-    </Pressable>
+    </CoachedPressable>
   );
 }

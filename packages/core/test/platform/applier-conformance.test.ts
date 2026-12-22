@@ -123,6 +123,15 @@ async function createTables(db: Kysely<never>): Promise<void> {
     .addColumn('updated_by', 'text', (c) => c.notNull())
     .addColumn('updated_at', 'bigint', (c) => c.notNull())
     .execute();
+
+  await db.schema
+    .createTable('practice_marks')
+    .addColumn('user_id', 'text', (c) => c.notNull())
+    .addColumn('tenant_id', 'text', (c) => c.notNull())
+    .addColumn('mark', 'text', (c) => c.notNull())
+    .addColumn('marked_at', 'bigint', (c) => c.notNull())
+    .addPrimaryKeyConstraint('practice_marks_pk', ['user_id', 'mark'])
+    .execute();
 }
 
 async function insertOp(db: Kysely<never>, op: SignedOperation): Promise<void> {
@@ -141,10 +150,14 @@ async function countRows(db: Kysely<never>): Promise<number> {
   const words = await sql<{ c: number | string }>`SELECT COUNT(*) AS c FROM search_words`.execute(
     db,
   );
+  const marks = await sql<{ c: number | string }>`SELECT COUNT(*) AS c FROM practice_marks`.execute(
+    db,
+  );
   return (
     Number(conflicts.rows[0]?.c ?? 0) +
     Number(prefs.rows[0]?.c ?? 0) +
-    Number(words.rows[0]?.c ?? 0)
+    Number(words.rows[0]?.c ?? 0) +
+    Number(marks.rows[0]?.c ?? 0)
   );
 }
 
@@ -300,6 +313,19 @@ function script(): SignedOperation[] {
       },
       9,
     ),
+    // A lesson done twice is one row, from the first time.
+    ...[10, 11].map((at) =>
+      op(
+        {
+          type: 'platform.practice_marked',
+          entityType: 'practice',
+          entityId: 'user-7',
+          storeId: null,
+          payload: { mark: 'receive' },
+        },
+        at,
+      ),
+    ),
   ];
 }
 
@@ -347,13 +373,13 @@ describe('platform applier conformance: SQLite vs Postgres (T-8 / 04 §2)', () =
 
       // THE DENOMINATOR (T-14), pinned rather than assumed — two empty projections digest
       // identically, so equality alone would prove nothing.
-      expect(result.opsApplied).toBe(9);
-      // 2 conflicts + 1 user_pref + 1 search_words = 4 rows on each engine. NOT 9: three acks fold
+      expect(result.opsApplied).toBe(11);
+      // 2 conflicts + 1 user_pref + 1 search_words + 1 practice_mark = 5 rows on each engine. NOT 11: three acks fold
       // into existing rows (one updates, two are no-ops), the second locale change replaces the
-      // first, and the second set of words the first. The number encodes the fold's semantics,
+      // first, the second set of words the first, and a lesson done again adds nothing. The number encodes the fold's semantics,
       // which is why it is asserted rather than `> 0`.
-      expect(result.rowCounts.get('sqlite')).toBe(4);
-      expect(result.rowCounts.get('postgres')).toBe(4);
+      expect(result.rowCounts.get('sqlite')).toBe(5);
+      expect(result.rowCounts.get('postgres')).toBe(5);
 
       expect(result.digests.get('sqlite')).toBe(result.digests.get('postgres'));
       expect(result.digests.get('sqlite')).toMatch(/^[0-9a-f]{16,}/);

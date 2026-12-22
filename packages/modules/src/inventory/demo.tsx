@@ -291,6 +291,9 @@ export const DEMO_WAITED_PART = 'item-demo-ic-power';
 /** The part a demo booking needs, which this store does not have; Toko Jayapura restocks it. */
 export const DEMO_BOOKED_PART = 'item-demo-battery';
 
+/** The battery the lesson "Tunggu sparepart" waits for: none here, and never delivered or ordered. */
+export const DEMO_LESSON_PART = 'item-demo-baterai-a57';
+
 const SEED: readonly Seed[] = [
   {
     category: 'cat-lcd',
@@ -441,6 +444,14 @@ const SEED: readonly Seed[] = [
     phones: 'Xiaomi Redmi Note 12',
     values: { q: ['Original'] },
     code: 'BN5J',
+    stock: 0,
+  },
+  // What the lesson "Tunggu sparepart" waits for.
+  {
+    id: DEMO_LESSON_PART,
+    category: 'cat-bat',
+    phones: 'Oppo A57',
+    values: { q: ['Original'] },
     stock: 0,
   },
 ];

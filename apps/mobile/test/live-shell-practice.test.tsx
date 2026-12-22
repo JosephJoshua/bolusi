@@ -125,6 +125,7 @@ describe('Latihan', () => {
 
     await press(shown, 'repair.start.practice');
     expect(shown.query('repair.practice')).not.toBeNull();
+    await press(shown, 'repair.lessons.try');
     // The made-up store has phones to collect; this one has no servisan at all.
     expect(await waitUntil(() => shown.query('repair.start.handover.ready') !== null)).toBe(true);
     await press(shown, 'repair.start.closeKas');
@@ -133,6 +134,9 @@ describe('Latihan', () => {
     await settle();
     await press(shown, 'money.count.primary');
 
+    // Back to the lessons, then to work.
+    await press(shown, 'repair.practice.leave');
+    expect(shown.query('repair.lessons')).not.toBeNull();
     await press(shown, 'repair.practice.leave');
     expect(shown.query('repair.practice')).toBeNull();
     expect(await waitUntil(() => shown.query('repair.start') !== null)).toBe(true);
@@ -140,9 +144,13 @@ describe('Latihan', () => {
     expect(await written(fixture!)).toBe(before);
   });
 
-  test('is left by back from its first screen, and does not come back after a lock', async () => {
+  test('is left by back, page by page, and does not come back after a lock', async () => {
     const shown = await signedIn(COUNTER);
     await press(shown, 'repair.start.practice');
+    await press(shown, 'repair.lessons.try');
+    expect(__emitHardwareBack()).toBe(true);
+    await settle();
+    expect(shown.query('repair.lessons')).not.toBeNull();
     expect(__emitHardwareBack()).toBe(true);
     await settle();
     expect(shown.query('repair.practice')).toBeNull();

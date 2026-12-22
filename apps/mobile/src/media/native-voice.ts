@@ -101,13 +101,14 @@ export function useNativeVoiceRecorder(): VoiceRecorder | undefined {
  */
 export function createNativeVoiceDeck(): VoiceDeck {
   let player: AudioPlayer | null = null;
-  let state: VoiceDeckState = { uri: null, playing: false, progress: 0 };
+  let state: VoiceDeckState = { uri: null, playing: false, progress: 0, ended: false };
   const listeners = new Set<() => void>();
   const put = (next: VoiceDeckState): void => {
     if (
       next.uri === state.uri &&
       next.playing === state.playing &&
-      next.progress === state.progress
+      next.progress === state.progress &&
+      next.ended === state.ended
     ) {
       return;
     }
@@ -124,6 +125,7 @@ export function createNativeVoiceDeck(): VoiceDeck {
         playing: status.playing && !ended,
         progress:
           ended || status.duration <= 0 ? 0 : Math.min(1, status.currentTime / status.duration),
+        ended,
       });
     });
     player = made;
@@ -137,7 +139,7 @@ export function createNativeVoiceDeck(): VoiceDeck {
       );
       if (state.uri !== uri) {
         deck.replace(uri);
-        put({ uri, playing: false, progress: 0 });
+        put({ uri, playing: false, progress: 0, ended: false });
       } else if (deck.duration > 0 && deck.currentTime >= deck.duration) {
         void deck.seekTo(0);
       }

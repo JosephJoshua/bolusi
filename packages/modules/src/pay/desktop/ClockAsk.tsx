@@ -9,11 +9,15 @@ import { tpay } from '../i18n.js';
 export function ClockAsk({
   now,
   onClock,
+  next = null,
 }: {
   readonly now: () => number;
   readonly onClock: () => void;
+  /** What else may be asked at sign-in, once this is not. */
+  readonly next?: React.ReactNode;
 }): React.JSX.Element {
-  const { ask, answered } = useClockAsk(now);
+  const { ask, settled, answered } = useClockAsk(now);
+  if (settled) return <>{next}</>;
   return (
     <ConfirmDialog
       open={ask}

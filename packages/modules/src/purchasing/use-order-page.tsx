@@ -27,7 +27,7 @@ export function useOrderPage({
   readonly orderId: string;
   /** Placed just now from the order form: sending it to the supplier is the next step. */
   readonly justPlaced: boolean;
-  /** One button leads (a phone): sending comes before receiving there, not beside it. */
+  /** Only the leading button shows (a phone): receiving waits there until it is sent. */
   readonly oneButton: boolean;
   readonly sendToSupplier: SendToSupplier;
   readonly notice: PurchasingKey | null;
@@ -90,7 +90,8 @@ export function useOrderPage({
             who: runtime,
             bills: { query: asked(bills), onRetry: retry },
             costs: { query: asked(costs), onRetry: retry },
-            sendLeads: oneButton && sendNext,
+            sendLeads: sendNext,
+            oneButton,
           }),
     runner: actions.runner,
     retry,
