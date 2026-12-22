@@ -133,6 +133,10 @@ for (const [width, height] of [
     page = await app.firstWindow();
     await page.setViewportSize({ width, height });
     await toBoard(page);
+    // No number yet, whatever the walk before this one left in the same folder.
+    await page.evaluate(() => window.localStorage.clear());
+    await page.reload();
+    await toBoard(page);
     const size = `${String(width)}x${String(height)}`;
     const at = (testId: string) => page.getByTestId(`repair.desk.number${testId}`);
     await page.getByTestId('desktop.person').click();
