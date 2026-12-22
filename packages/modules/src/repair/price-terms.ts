@@ -37,6 +37,16 @@ export function priceGradeLabel(
   return id === null ? null : (grades?.find((grade) => grade.id === id)?.label ?? id);
 }
 
+/** The header over a grade's prices; for the row of any grade, just the price where it is alone. */
+export function priceGradeHeader(
+  grades: readonly PriceType[],
+  grade: string | null,
+  only: boolean,
+): string {
+  if (grade !== null) return priceGradeLabel(grades, grade) ?? grade;
+  return only ? tn('repair.prices.amount') : tn('repair.prices.noGrade');
+}
+
 /** "Ganti layar (KW)", as a servisan names a repair with its grade; the type alone without one. */
 export function priceTitle(typeLabel: string, gradeLabel: string | null): string {
   return gradeLabel === null

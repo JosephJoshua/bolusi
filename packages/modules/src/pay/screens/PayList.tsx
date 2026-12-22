@@ -26,6 +26,7 @@ import {
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { ListDownloadButton } from '../../screen-kit/screens/list-tools.js';
 import { type PlaceHeader, type ScreenChrome } from '../../screen-kit/screens/views.js';
 
 import {
@@ -46,6 +47,8 @@ import {
   kasbonBoardLine,
 } from '../statement-view.js';
 import type { BpjsSettingRow } from '../queries.js';
+import { listDownload } from '../../screen-kit/sheet.js';
+import { paySheet } from '../sheets.js';
 
 // ── the people ─────────────────────────────────────────────────────────────────────────────────
 
@@ -206,6 +209,13 @@ export function PayList({
                 <Text style={styles.month}>
                   {tpay('pay.board.heading', { month: monthText(ready.month) })}
                 </Text>
+                <ListDownloadButton
+                  download={listDownload(paySheet(ready.month, can), () =>
+                    Promise.resolve(ready.rows),
+                  )}
+                  narrowed={false}
+                  testID={testID}
+                />
                 <Text style={styles.column}>{tpay('pay.board.toPay')}</Text>
               </View>
             </View>
@@ -339,12 +349,11 @@ const styles = StyleSheet.create({
   chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs },
   asked: { ...type.bodySm, color: color.warning, flexShrink: 1 },
   askedRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
-  column: { ...type.caption, color: color.textMuted },
+  column: { ...type.caption, color: color.textMuted, marginLeft: 'auto' },
   headTop: {
     marginTop: space.md,
     flexDirection: 'row',
-    alignItems: 'flex-end',
-    justifyContent: 'space-between',
+    alignItems: 'center',
     gap: space.md,
   },
   header: { marginBottom: space.md, gap: space.xs },

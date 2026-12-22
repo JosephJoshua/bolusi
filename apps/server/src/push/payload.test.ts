@@ -2,20 +2,30 @@
 // transport, no DB — pure composition. Copy is never asserted literally (testing-guide §3.2): locale
 // selection is proven by comparing the composer's output to the SAME i18n instance rendered in the
 // target locale, and by proving `id` and `en` differ — never by pinning a Bahasa/English sentence.
+import { resolvePushRoute } from '@bolusi/device/push/routes';
 import { getI18nInstance, initI18n } from '@bolusi/i18n';
 import { pushChannelId } from '@bolusi/schemas';
 import { beforeAll, describe, expect, test } from 'vitest';
 
 import {
   composeApproval,
+  composeBooking,
+  composeChat,
   composeConflict,
   composeDevice,
+  composeMessageLimit,
+  composeOrder,
+  composePart,
+  composePrice,
+  composeReorder,
+  composeSummary,
   composeSync,
   resolveLocale,
   validateComposedPush,
   zComposedPush,
   auditView,
   type ComposedPush,
+  type PUSH_CATEGORIES,
 } from './payload.js';
 
 beforeAll(() => {
@@ -196,5 +206,27 @@ describe('SEC-RT-03 (push leg): payload audit (api/04-push §4; security-guide �
       expect(Object.keys(push.data.params)).toEqual(['conflictId']);
       expect(push.data.params.conflictId).toBe(entity.id);
     }
+  });
+});
+
+/** One of every notification with a place, so a new category cannot be left out here. */
+const PLACED: Record<Exclude<(typeof PUSH_CATEGORIES)[number], 'sync'>, ComposedPush> = {
+  conflict: composeConflict(CONFLICT_ID, 'id'),
+  device: composeDevice(DEVICE_ID, 'id'),
+  summary: composeSummary('2026-12-22', 'id'),
+  approval: composeApproval(REQUEST_ID, STORE_ID, 'id'),
+  part: composePart(REQUEST_ID, 'id'),
+  price: composePrice(REQUEST_ID, 'id'),
+  order: composeOrder(REQUEST_ID, 'ordered', 'id'),
+  booking: composeBooking(REQUEST_ID, 'id'),
+  reorder: composeReorder(STORE_ID, 'id'),
+  messages: composeMessageLimit(STORE_ID, false, 'id'),
+  chat: composeChat(REQUEST_ID, 'message', 'id'),
+};
+
+describe('a tapped notification', () => {
+  test.each(Object.entries(PLACED))('%s opens the place it names', (_category, { data }) => {
+    if (!('route' in data)) throw new Error('expected a notification with a place');
+    expect(resolvePushRoute(data)).toEqual({ screen: data.route, params: data.params });
   });
 });

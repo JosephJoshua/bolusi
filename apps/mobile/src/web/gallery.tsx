@@ -433,6 +433,7 @@ function AppMode({
       ? undefined
       : demoRepairRuntime(repairRole, {
           messaging: demoMessaging(typeof window === 'undefined' ? '' : window.location.search),
+          labelSheets: true,
           newStore: demoNewStore(typeof window === 'undefined' ? '' : window.location.search),
           newHere: demoNewHere(typeof window === 'undefined' ? '' : window.location.search),
           tickets: demoTicketCount(typeof window === 'undefined' ? '' : window.location.search),

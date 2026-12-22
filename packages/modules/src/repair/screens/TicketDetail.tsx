@@ -7,6 +7,7 @@
 import { openLink } from '../../screen-kit/screens/open-link.js';
 import {
   formatDayTime,
+  formatDayTimeInText,
   formatMoney,
   formatPhone,
   joinFactsWhole,
@@ -706,6 +707,21 @@ export function TicketDetail({
         testID={`${testID}.rejectedBanner`}
       />
     ) : null;
+  // The last check of the phones did not find it; whoever has it in hand says so there.
+  const missingSince =
+    ticket !== undefined && flagsMissing(can) && flaggedMissing(ticket)
+      ? ticket.missingSince
+      : null;
+  const missingBanner =
+    missingSince === null ? null : (
+      <Banner
+        variant="danger"
+        message={tn('repair.check.missingSince', { time: formatDayTimeInText(missingSince) })}
+        actionLabel={checksPhones(can) ? tn('repair.check.foundIt') : undefined}
+        onAction={checksPhones(can) ? markFound : undefined}
+        testID={`${testID}.missing`}
+      />
+    );
   const banner =
     runner.errorCode !== null ? (
       <ActionErrorBanner
@@ -742,7 +758,7 @@ export function TicketDetail({
       syncChip={chrome.syncChip}
       avatar={chrome.avatar}
       banner={banner}
-      pageBanner={rejectedBanner ?? undefined}
+      pageBanner={rejectedBanner ?? missingBanner ?? undefined}
       overlay={
         moreOpen && ticket !== undefined ? (
           <Sheet
@@ -878,12 +894,7 @@ export function TicketDetail({
     row: TicketDetailRow,
   ): readonly { key: string; label: string; onPress: () => void }[] {
     const alternative = layout.alternative;
-    // The phone the last check missed is in hand: whoever hands phones back clears the flag.
-    const foundIt = flagsMissing(can) && flaggedMissing(row) && checksPhones(can);
     return [
-      ...(foundIt
-        ? [{ key: 'foundIt', label: tn('repair.check.foundIt'), onPress: markFound }]
-        : []),
       ...(claimAction === null
         ? []
         : [
@@ -1012,8 +1023,6 @@ export function TicketDetail({
       flagsUncollected(can) && uncollectedLimit.status === 'ready'
         ? uncollectedDays(row, uncollectedLimit.data.days, now())
         : null;
-    // The last check of the phones did not find it; whoever hands phones back may clear that.
-    const missing = flagsMissing(can) && flaggedMissing(row);
     const cancelled = row.outcome === 'cancelled';
     return (
       <View testID={`${testID}.content`}>
@@ -1085,14 +1094,6 @@ export function TicketDetail({
                       testID={`${testID}.uncollected`}
                     />
                   )}
-                  {missing ? (
-                    <Chip
-                      label={tn('repair.board.missing')}
-                      icon="warning"
-                      tone="danger"
-                      testID={`${testID}.missing`}
-                    />
-                  ) : null}
                 </View>
                 <View style={styles.customerRow}>
                   <Text style={styles.customer} testID={`${testID}.customer`}>

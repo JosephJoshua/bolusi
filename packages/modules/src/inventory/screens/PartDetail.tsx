@@ -10,6 +10,7 @@ import { formatDayTime, joinFactsWhole, t } from '@bolusi/i18n';
 import {
   AppShell,
   Banner,
+  BottomActions,
   Button,
   Card,
   Chip,
@@ -83,6 +84,8 @@ export interface PartDetailProps {
   readonly openRecord?: RecordOpener | undefined;
   /** Opens Minta barang asking another store for this part; absent where it cannot open. */
   readonly onAskStock?: ((ask: StockAsk) => void) | undefined;
+  /** Cetak label for this part; absent where labels do not print. */
+  readonly onLabels?: ((part: ItemDetailRow) => void) | undefined;
   /** What the last step did ("Jumlah stok disimpan."), shown until dismissed. */
   readonly notice: InventoryKey | null;
   readonly onClearNotice: () => void;
@@ -104,6 +107,7 @@ export function PartDetail({
   onAddOption,
   openRecord,
   onAskStock,
+  onLabels,
   notice,
   onClearNotice,
   hideBack = false,
@@ -200,13 +204,29 @@ export function PartDetail({
         ) : undefined
       }
       bottomAction={
-        canCount && part !== undefined && !part.archived && !part.service ? (
-          <Button
-            label={ti('inventory.action.count')}
-            onPress={() => onCount(part)}
-            testID={`${testID}.count`}
+        part === undefined || part.archived ? undefined : (
+          <BottomActions
+            primary={
+              canCount && !part.service ? (
+                <Button
+                  label={ti('inventory.action.count')}
+                  onPress={() => onCount(part)}
+                  testID={`${testID}.count`}
+                />
+              ) : undefined
+            }
+            more={
+              onLabels === undefined ? undefined : (
+                <Button
+                  label={ti('inventory.label.action')}
+                  variant="secondary"
+                  onPress={() => onLabels(part)}
+                  testID={`${testID}.labels`}
+                />
+              )
+            }
           />
-        ) : undefined
+        )
       }
       overlay={
         confirmArchive && part !== undefined ? (

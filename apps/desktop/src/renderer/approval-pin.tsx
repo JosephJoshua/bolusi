@@ -153,7 +153,7 @@ function ApprovalPinAskDialog({
       <ApprovalPinSetupDialog
         person={person}
         port={port}
-        // They have none: their current one is no proof.
+        // They have none, or forgot it: their current one is no proof.
         proofKinds={proofKinds.filter((kind) => kind !== 'current')}
         owners={owners}
         openAfter
@@ -214,6 +214,16 @@ function ApprovalPinAskDialog({
             onComplete={(pin) => dispatch({ kind: 'entered', pin })}
             testId="desktop.approvalAsk"
           />
+          <div className="mt-3 flex justify-center">
+            <Button
+              label={t('auth.approval.ask.forgot')}
+              variant="text"
+              size="sm"
+              disabled={busy}
+              onClick={() => setSettingUp(true)}
+              data-testid="desktop.approvalAsk.forgot"
+            />
+          </div>
         </>
       )}
     </Dialog>

@@ -25,6 +25,7 @@ import type { PriceGapRow } from './price-gaps.queries.js';
 
 export {
   priceAbilities,
+  priceGradeHeader,
   priceGradeLabel,
   priceModelsText,
   priceTitle,

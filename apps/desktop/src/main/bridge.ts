@@ -79,6 +79,8 @@ export interface WindowBridge {
   fullscreen(): Promise<boolean>;
   /** Calls back on every change; returns the unsubscribe. */
   onFullscreenChange(listener: (fullscreen: boolean) => void): () => void;
+  /** Put the window back in front, from behind other programs or the taskbar. */
+  bringForward(): void;
 }
 
 /** Whether the app opens by itself when someone signs in to Windows. */

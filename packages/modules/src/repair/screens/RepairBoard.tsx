@@ -43,7 +43,7 @@ import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { pagesByOffset, type TicketSummaryRow } from '../queries.js';
+import { pagesByOffset, SEARCH_TICKETS_MAX, type TicketSummaryRow } from '../queries.js';
 import {
   refusedMessage,
   statusesFor,
@@ -98,10 +98,16 @@ import {
   type ListTicks,
   type RowTick,
 } from '../../screen-kit/screens/ticking.js';
-import { readApprovals, useRepairQuery, useRepairRuntime } from '../runtime.js';
+import { readApprovals, useRepairQuery, useRepairRuntime, type RepairRuntime } from '../runtime.js';
+import { facetCount, facetsFor, matchesFacets, tableFilter } from '../table.js';
+import { BoardFilterStep, facetsOf, NOT_NARROWED, type BoardNarrowing } from './BoardFilterStep.js';
 import { useNextTicket } from '../queue-hooks.js';
 import { ticketSheet } from '../sheets.js';
-import { ListSearchBar } from '../../screen-kit/screens/list-tools.js';
+import {
+  ListSearchBar,
+  useFilterStep,
+  type OnFilterStep,
+} from '../../screen-kit/screens/list-tools.js';
 import { listDownload, readEveryPage } from '../../screen-kit/sheet.js';
 import type { ReminderStep } from '../reminders.js';
 
@@ -133,6 +139,11 @@ export interface RepairBoardProps {
    */
   readonly view?: BoardView | null | undefined;
   readonly onViewChange?: ((view: BoardView) => void) | undefined;
+  /** What the board is narrowed to, kept by the same screen; without it the board keeps its own. */
+  readonly narrowing?: BoardNarrowing | undefined;
+  readonly onNarrow?: ((narrowing: BoardNarrowing) => void) | undefined;
+  /** Told while the filter step is open, so back closes it and the place hides its tabs. */
+  readonly onFilterStep?: OnFilterStep | undefined;
   /** The switch to the Servisan place's other sections (Janji, Harga), above the search. */
   readonly sections?: ReactNode;
   /** Opens "Janji", from the line that says who booked for today. */
@@ -190,6 +201,9 @@ export function RepairBoard({
   selectedTicketId = null,
   view: heldView,
   onViewChange,
+  narrowing: heldNarrowing,
+  onNarrow,
+  onFilterStep,
   sections,
   onOpenBookings,
   bulk,
@@ -207,13 +221,26 @@ export function RepairBoard({
       : null;
   const [ownView, setOwnView] = useState<BoardView>(() => kept ?? defaultBoardView(can));
   const view = kept ?? ownView;
+  const [ownNarrowing, setOwnNarrowing] = useState(NOT_NARROWED);
+  const narrowing = heldNarrowing ?? ownNarrowing;
+  const narrow = useCallback(
+    (next: BoardNarrowing) => {
+      setOwnNarrowing(next);
+      onNarrow?.(next);
+      setPages(1);
+    },
+    [onNarrow],
+  );
   const setView = useCallback(
     (next: BoardView) => {
       setOwnView(next);
       onViewChange?.(next);
+      // A queue is never narrowed by a choice its filter step does not show.
+      narrow(facetsFor(next, narrowing));
     },
-    [onViewChange],
+    [onViewChange, narrow, narrowing],
   );
+  const { open: filtering, show: showFilter, close: closeFilter } = useFilterStep(onFilterStep);
   const [text, setText] = useState('');
   const [pages, setPages] = useState(1);
   const [reloadNonce, setReloadNonce] = useState(0);
@@ -222,6 +249,20 @@ export function RepairBoard({
   const settledText = useSettledValue(typed);
   const searchText = typed === '' ? '' : settledText;
   const searching = searchText !== '';
+  const filterCount = facetCount(narrowing);
+  const narrowed = filterCount > 0;
+  const narrowKey = JSON.stringify(narrowing);
+  // The list shown: a new one starts at its top, with nothing ticked.
+  const scope = `${searching ? `q:${searchText}` : view}:${narrowed ? narrowKey : ''}`;
+  // Search ranks every servisan; the filters then apply to its matches.
+  const searched = async (rt: RepairRuntime): Promise<readonly TicketSummaryRow[]> => {
+    const found = await rt.query('searchTickets', {
+      text: searchText,
+      limit: narrowed ? SEARCH_TICKETS_MAX : SEARCH_LIMIT,
+    });
+    const facets = facetsOf(narrowing, now());
+    return found.rows.filter((row) => matchesFacets(row, facets));
+  };
   // Re-read now and then, so a phone passes into "not collected" on a board nobody touches.
   const hour = useTick(UNCOLLECTED_REFRESH_MS);
 
@@ -242,9 +283,7 @@ export function RepairBoard({
       const requests = await readApprovals(rt);
       const approvalWaiting = new Set(requests.map((row) => row.targetId));
       if (searching) {
-        rows = [
-          ...(await rt.query('searchTickets', { text: searchText, limit: SEARCH_LIMIT })).rows,
-        ];
+        rows = [...(await searched(rt))];
       } else {
         // Every page the user has scrolled to, re-read on each refresh so the live board stays whole.
         // The work queues page by place in the queue, every other list by cursor.
@@ -256,7 +295,13 @@ export function RepairBoard({
             readonly rows: readonly TicketSummaryRow[];
             readonly nextCursor: string | null;
           } = await rt.query('listTickets', {
-            filter: boardFilter(view, rt.userId, uncollectedBefore(uncollectedLimit, readAt), due),
+            filter: tableFilter(
+              view,
+              rt.userId,
+              uncollectedBefore(uncollectedLimit, readAt),
+              facetsOf(narrowing, readAt),
+              due,
+            ),
             sort,
             limit: PAGE,
             ...(byOffset ? { offset: n * PAGE } : cursor === null ? {} : { cursor }),
@@ -321,7 +366,7 @@ export function RepairBoard({
         due,
       };
     },
-    `board:${searching ? `q:${searchText}` : view}:${String(pages)}:${String(reloadNonce)}:${String(hour)}`,
+    `board:${scope}:${String(pages)}:${String(reloadNonce)}:${String(hour)}`,
   );
   // "Unduh Excel": the search's matches, or every servisan in the queue open, on all pages.
   const board = query.status === 'ready' ? query.data : null;
@@ -337,10 +382,11 @@ export function RepairBoard({
                   async (window) =>
                     (
                       await runtime.query('listTickets', {
-                        filter: boardFilter(
+                        filter: tableFilter(
                           view,
                           runtime.userId,
                           uncollectedBefore(board.uncollectedLimit, board.readAt),
+                          facetsOf(narrowing, board.readAt),
                           board.due,
                         ),
                         sort: boardSort(view),
@@ -379,6 +425,17 @@ export function RepairBoard({
         };
       case 'ready': {
         if (query.data.rows.length > 0) return { kind: 'ready', items: query.data.rows };
+        if (narrowed) {
+          return {
+            kind: 'empty',
+            empty: {
+              title: t('core.table.filter.empty'),
+              createLabel: t('core.list.clearFilters'),
+              onCreate: () => narrow(NOT_NARROWED),
+              ctaVariant: 'secondary',
+            },
+          };
+        }
         const { pickup, unassigned } = query.data;
         return {
           kind: 'empty',
@@ -413,7 +470,7 @@ export function RepairBoard({
         };
       }
     }
-  }, [query, searching, view, onOpenSyncStatus]);
+  }, [query, searching, narrowed, narrow, setView, view, onOpenSyncStatus]);
 
   const loaded = query.status === 'ready' ? query.data : null;
   const statuses = loaded?.statuses;
@@ -426,7 +483,7 @@ export function RepairBoard({
   const ticking = useListTicking(bulk, {
     enabled: assignsInBulk(can, view, searching),
     rows: loaded?.rows ?? null,
-    scope: searching ? `q:${searchText}` : view,
+    scope,
     idOf: (row) => row.id,
     nameOf: (row) => row.ticketNumber,
   });
@@ -508,6 +565,22 @@ export function RepairBoard({
       />
     );
 
+  if (filtering) {
+    return (
+      <BoardFilterStep
+        chrome={{ syncChip, avatar: null }}
+        view={searching ? 'search' : view}
+        narrowing={narrowing}
+        onApply={(next) => {
+          narrow(next);
+          closeFilter();
+        }}
+        onCancel={closeFilter}
+        testID={`${testID}.filter`}
+      />
+    );
+  }
+
   return (
     <AppShell
       title={tn('repair.board.title')}
@@ -572,20 +645,27 @@ export function RepairBoard({
           clearLabel={tn('repair.board.clearSearch')}
           value={text}
           onChangeText={setText}
-          actions={
-            can.assign
-              ? [
+          actions={[
+            {
+              icon: 'filter',
+              label: t('core.list.filter'),
+              onPress: showFilter,
+              badge: filterCount,
+              testID: `${testID}.filterOpen`,
+            },
+            ...(can.assign
+              ? ([
                   {
                     icon: 'staff',
                     label: tn('repair.team.title'),
                     onPress: () => setTeamOpen(true),
                     testID: `${testID}.team`,
                   },
-                ]
-              : []
-          }
+                ] as const)
+              : []),
+          ]}
           download={download}
-          narrowed={searching}
+          narrowed={searching || narrowed}
           testID={testID}
         />
       </View>
@@ -640,7 +720,7 @@ export function RepairBoard({
       )}
       <List
         // A new view or search starts at the top, not at the depth the last list was scrolled to.
-        key={searching ? `q:${searchText}` : view}
+        key={scope}
         state={listState}
         keyExtractor={(row) => row.id}
         onEndReached={

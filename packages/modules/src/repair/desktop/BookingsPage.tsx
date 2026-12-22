@@ -87,6 +87,8 @@ const BRIEF = new Set(['time', 'customer', 'act']);
 export interface BookingsPageProps {
   readonly trail: readonly Crumb[];
   readonly now: () => number;
+  /** The booking open at first, from its notification. */
+  readonly bookingId?: string | undefined;
   /** "Terima HP": the intake filled in from the booking. Absent on a store visit. */
   readonly onArrive?: ((draft: IntakeDraft) => void) | undefined;
   /** The servisan a booking became. */
@@ -100,12 +102,13 @@ const sortOf = (filter: BookingFilter) =>
 export function BookingsPage({
   trail,
   now,
+  bookingId,
   onArrive,
   onOpenTicket,
 }: BookingsPageProps): React.JSX.Element {
   const bookings = useBookings(now);
   const { filter, canBook } = bookings;
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(bookingId ?? null);
   const [form, setForm] = useState<{ readonly booking: ListedBooking | null } | null>(null);
   const [proposing, setProposing] = useState<ListedBooking | null>(null);
   const [linkOpen, setLinkOpen] = useState(false);

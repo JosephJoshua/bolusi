@@ -17,7 +17,8 @@
   },
   "approval": {
     "title": "New approval request",
-    "body": "A request is waiting for your decision. Tap to view."
+    "body": "A request is waiting for your decision. Tap to view.",
+    "desk": "A request is waiting for your decision."
   },
   "part": {
     "title": "Part arrived",
@@ -30,12 +31,15 @@
   "order": {
     "title": "New order from a link",
     "body": "A customer ordered from their order link. Tap to view.",
+    "deskTitle": "Something new in Orders",
+    "desk": "An order came in from a link, or a customer agreed to a quote.",
     "agreedTitle": "Customer agreed to a quotation",
     "agreedBody": "A customer agreed to a quotation. Tap to view."
   },
   "booking": {
     "title": "A customer asks for a booking",
-    "body": "A customer waits for an answer. Tap to answer."
+    "body": "A customer waits for an answer. Tap to answer.",
+    "desk": "A customer is waiting for an answer."
   },
   "permission": {
     "title": "Turn on notifications?",
@@ -55,6 +59,7 @@
   "chat": {
     "title": "New message in Chat",
     "body": "There is a new message for you. Tap to read it.",
+    "desk": "You have a new message.",
     "namedTitle": "You were mentioned in Chat",
     "namedBody": "A message mentions you. Tap to read it.",
     "announcedTitle": "New announcement in Chat",

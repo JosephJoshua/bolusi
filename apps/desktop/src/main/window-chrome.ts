@@ -7,6 +7,7 @@ import {
   BrowserWindow,
   ipcMain,
   type BrowserWindowConstructorOptions,
+  type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from 'electron';
 
@@ -43,11 +44,25 @@ export function frameOptions(
   return { titleBarStyle: 'hidden', titleBarOverlay: { ...TITLE_BAR } };
 }
 
-export function registerWindowChrome(trusted: (event: IpcMainInvokeEvent) => boolean): void {
+export function registerWindowChrome(
+  trusted: (event: IpcMainInvokeEvent | IpcMainEvent) => boolean,
+): void {
   ipcMain.handle('window:fullscreen', (event) => {
     if (!trusted(event)) throw new Error('window:fullscreen: refused');
     return BrowserWindow.fromWebContents(event.sender)?.isFullScreen() === true;
   });
+  ipcMain.on('window:bring-forward', (event) => {
+    if (!trusted(event)) return;
+    const window = BrowserWindow.fromWebContents(event.sender);
+    if (window !== null) bringForward(window);
+  });
+}
+
+/** Puts a window back in front, from behind other programs or the taskbar. */
+export function bringForward(window: BrowserWindow): void {
+  if (window.isMinimized()) window.restore();
+  window.show();
+  window.focus();
 }
 
 /** Tells the window's page each time it enters or leaves fullscreen. */

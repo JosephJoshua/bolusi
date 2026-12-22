@@ -13,7 +13,6 @@ import {
   List,
   type ListState,
   numeric,
-  SearchField,
   SegmentedControl,
   space,
   Text,
@@ -25,6 +24,7 @@ import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { useSettledValue } from '../../screen-kit/index.js';
+import { ListSearchBar, NO_ACTIONS } from '../../screen-kit/screens/list-tools.js';
 import type { PlaceHeader, ScreenChrome } from '../../screen-kit/screens/views.js';
 import { tn } from '../i18n.js';
 import {
@@ -37,10 +37,11 @@ import {
   usePriceTypes,
   type PriceType,
 } from '../price-list.js';
-import type { PriceRow } from '../prices.queries.js';
+import { MAX_PRICE_PAGE, type PriceRow } from '../prices.queries.js';
 import { usePriceGaps } from '../price-gaps.js';
 import { checksMargins, usePriceMargin } from '../price-margins.js';
 import { useRepairQuery, useRepairRuntime } from '../runtime.js';
+import { priceDownload } from '../sheets.js';
 
 const PAGE = 50;
 /** The type row's choice for every type; no repair type id is empty. */
@@ -246,19 +247,36 @@ export function PriceList({
           />
         </View>
       )}
-      <View style={styles.search}>
-        <SearchField
-          placeholder={tn('repair.prices.searchHint')}
-          accessibilityLabel={t('core.action.search')}
-          clearLabel={tn('repair.board.clearSearch')}
-          value={text}
-          onChangeText={(next) => {
-            setPages(1);
-            setText(next);
-          }}
-          testID={`${testID}.search`}
-        />
-      </View>
+      <ListSearchBar
+        placeholder={tn('repair.prices.searchHint')}
+        clearLabel={tn('repair.board.clearSearch')}
+        value={text}
+        onChangeText={(next) => {
+          setPages(1);
+          setText(next);
+        }}
+        actions={NO_ACTIONS}
+        download={
+          types === null || grades === null
+            ? null
+            : priceDownload(
+                async () =>
+                  (
+                    await runtime.query('priceList', {
+                      storeOnly: !can.edit,
+                      text: searchText,
+                      repairType,
+                      limit: MAX_PRICE_PAGE,
+                    })
+                  ).rows,
+                repairType,
+                types,
+                grades.all,
+              )
+        }
+        narrowed={searchText !== ''}
+        testID={testID}
+      />
       {types === null || types.length === 0 ? null : (
         <View style={styles.chips}>
           <SegmentedControl
@@ -411,7 +429,6 @@ const PriceListRow = memo(function PriceListRow({
 });
 
 const styles = StyleSheet.create({
-  search: { marginBottom: space.sm },
   chips: { marginBottom: space.xs },
   gaps: { marginBottom: space.sm },
   adjust: {

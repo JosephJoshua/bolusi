@@ -1629,11 +1629,9 @@ test('the counter checks the phones on the shelves, and the ones not found are f
   await page.getByText('Petrus Yikwa').first().click();
   await expect(page.getByTestId('repair.ticket.missing')).toBeVisible();
   await shoot(page, 'ticket-missing');
-  // With no next step waiting, clearing the flag stands in the bar itself, beside "Lainnya".
-  await tap(page, 'repair.ticket.more.open');
-  await shoot(page, 'ticket-missing-more');
-  await tap(page, 'repair.ticket.more.close');
-  await tap(page, 'repair.ticket.action.foundIt');
+  await expect(page.getByTestId('repair.ticket.missing')).toContainText('Tidak ditemukan saat cek');
+  // Clearing the flag stands with what it clears.
+  await tap(page, 'repair.ticket.missing.action');
   await expect(page.getByTestId('repair.ticket.missing')).toBeHidden();
   await expect(page.getByText('HP ditandai sudah ditemukan.')).toBeVisible();
 });

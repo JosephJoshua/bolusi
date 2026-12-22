@@ -30,7 +30,8 @@ export type LabelPrintProblem = 'noPrinter' | 'printerMissing' | 'failed';
 
 /**
  * Where barcode labels print: the PC's label printer, a 40 × 30 mm thermal roll apart from the
- * printer slips go to; or, in a browser, A4 sheets of the same labels through the print dialog.
+ * printer slips go to; or, in a browser and on a phone, A4 sheets of the same labels through the print
+ * dialog.
  */
 export type LabelPrinter = LabelRollPrinter | LabelSheetPrinter;
 
@@ -49,11 +50,17 @@ export interface LabelRollPrinter {
   ) => Promise<{ readonly ok: true } | { readonly ok: false; readonly problem: LabelPrintProblem }>;
 }
 
-/** A browser's printing: A4 sheets of labels (barcode-label.ts `labelSheetHtml`) to its print dialog. */
+/**
+ * A browser's or a phone's printing: A4 sheets of labels (barcode-label.ts `labelSheetHtml`) to its
+ * print dialog.
+ */
 export interface LabelSheetPrinter {
   readonly kind: 'sheet';
-  /** Opens the print dialog on the page; resolves once it is up or done. */
-  readonly print: (html: string) => Promise<void>;
+  /**
+   * Opens the print dialog on the page; resolves once it is up or done. `cancelled`: closed without
+   * printing, where the system says so; `stuck`: the dialog never came up.
+   */
+  readonly print: (html: string) => Promise<'opened' | 'cancelled' | 'stuck'>;
 }
 
 export type InventoryRuntime = ModulePort<InventoryModule> &
@@ -81,8 +88,7 @@ export type InventoryRuntime = ModulePort<InventoryModule> &
      */
     readonly storeKind?: (() => Promise<StoreKind>) | undefined;
     /**
-     * The barcode label printer, where this build can send to one (the counter PC). Absent: no
-     * labels are printed here.
+     * Where barcode labels print from here. Absent: no labels are printed here.
      */
     readonly labelPrinter?: LabelPrinter | undefined;
     /**
