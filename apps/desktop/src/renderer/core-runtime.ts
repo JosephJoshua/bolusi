@@ -287,29 +287,26 @@ export function createCoreRepairRuntime(deps: {
     },
     loadModelPhoto: (photo) => call('repair.loadModelPhoto', photo),
     statusSite: deps.statusSite,
-    async capturePhoto(request?: CaptureRequest) {
-      const photo = await capture.photo(request);
-      if (photo === null) return null;
-      return captured(await call('media.importImage', await compressPhoto(photo)));
-    },
+    capturePhoto: (request?: CaptureRequest) =>
+      capture.photo(request, async (photo) =>
+        captured(await call('media.importImage', await compressPhoto(photo))),
+      ),
     // A picture from this PC's files, such as the store's logo.
     async pickPhoto() {
       const photo = await pickPhotoFile();
       if (photo === null) return null;
       return captured(await call('media.importImage', await compressPhoto(photo)));
     },
-    async captureSignature(request?: CaptureRequest) {
-      const signature = await capture.signature(request);
-      if (signature === null) return null;
-      return captured(await call('media.captureSignature', signature.strokes, signature.pad));
-    },
-    async recordVideo(request) {
-      const video = await capture.video(request);
-      if (video === null) return null;
-      const outcome = await call<CoreVideoOutcome>('media.importVideo', video);
-      if (outcome.kind !== 'captured') throw new CaptureRefused(outcome.kind);
-      return { videoRef: outcome.videoRef, durationMs: video.durationMs };
-    },
+    captureSignature: (request?: CaptureRequest) =>
+      capture.signature(request, async (signature) =>
+        captured(await call('media.captureSignature', signature.strokes, signature.pad)),
+      ),
+    recordVideo: (request) =>
+      capture.video(request, async (video) => {
+        const outcome = await call<CoreVideoOutcome>('media.importVideo', video);
+        if (outcome.kind !== 'captured') throw new CaptureRefused(outcome.kind);
+        return { videoRef: outcome.videoRef, durationMs: video.durationMs };
+      }),
     videoKept: (ref) => call<boolean>('media.hasLocal', ref.mediaId),
     playVideo: (ref, request) =>
       capture.play(request, async () =>

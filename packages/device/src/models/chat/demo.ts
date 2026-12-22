@@ -407,6 +407,23 @@ export function demoChatState(now: number, size: 'some' | 'none' = 'some'): Chat
     ...state,
     outbox: state.outbox.map((pending) => ({ ...pending, refused: 'notFound' as const })),
   };
+  // And a rewrite of their own message that came too late.
+  state = {
+    ...state,
+    outbox: [
+      ...state.outbox,
+      {
+        change: {
+          changeId: id(903),
+          type: 'message.edit',
+          messageId: mine.id,
+          body: 'Sepuluh menit lagi, sedang saya pasang kembali.',
+          writtenAt: now - MIN,
+        },
+        refused: 'editWindowClosed',
+      },
+    ],
+  };
   return withChange(state, {
     changeId: id(902),
     type: 'message.send',

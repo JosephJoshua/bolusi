@@ -4,6 +4,7 @@
  */
 import { conversationsOf } from '@bolusi/device/models/chat/view';
 import { faceOf, namesOf, titleMatches } from '@bolusi/device/models/chat/rules';
+import { refusedNotices } from '@bolusi/device/models/chat/refusals';
 import { CHAT_SEARCH_FILTERS, findsOf, type ChatFind } from '@bolusi/device/models/chat/search';
 import type { ChatState } from '@bolusi/device/models/chat/state';
 import { openTaskCount } from '@bolusi/device/models/chat/tasks';
@@ -84,6 +85,8 @@ export interface ChatInboxProps {
   readonly onForget: () => void;
   /** Mutes a conversation or sounds it again. */
   readonly onMute: (conversationId: string, muted: boolean) => void;
+  /** The person has read that a change of theirs was refused. */
+  readonly onSeen: (changeId: string) => void;
   /** Searching one conversation only: the screen is that search and nothing else. */
   readonly scope?: { readonly title: string; readonly onBack: () => void } | undefined;
 }
@@ -103,6 +106,7 @@ export function ChatInbox({
   recent,
   onForget,
   onMute,
+  onSeen,
   scope,
 }: ChatInboxProps): React.JSX.Element {
   const query = search.text;
@@ -115,6 +119,10 @@ export function ChatInbox({
   const names = useMemo(() => namesOf(state), [state]);
   const entries = useMemo(() => inboxEntries(state, names, now), [state, names, now]);
   const conversations = useMemo(() => conversationsOf(state), [state]);
+  const refused = useMemo(
+    () => (scope === undefined ? refusedNotices(state, names)[0] : undefined),
+    [scope, state, names],
+  );
   const menu = menuOf === null ? undefined : entries.find((entry) => entry.id === menuOf);
   const shown = useMemo(
     () =>
@@ -373,7 +381,15 @@ export function ChatInbox({
         ) : undefined
       }
       banner={
-        waiting > 0 && offline ? (
+        refused !== undefined ? (
+          <Banner
+            variant="danger"
+            message={refused.text}
+            actionLabel={t('auth.chat.notDone.seen')}
+            onAction={() => onSeen(refused.changeId)}
+            testID="chat-not-done"
+          />
+        ) : waiting > 0 && offline ? (
           <Banner
             variant="warning"
             message={t('auth.chat.waitingNote', { count: waiting })}
