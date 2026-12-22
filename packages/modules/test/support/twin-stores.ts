@@ -4,8 +4,21 @@
  */
 import { bindModulePort, refusalKeyOf, type ModuleOperations } from '@bolusi/core';
 
-import { inventoryModule, moneyModule, salesModule } from '../../src/index.js';
-import { demoRepairRuntime, demoMedia, type DemoRepairRole } from '../../src/repair/demo.js';
+import {
+  inventoryModule,
+  moneyModule,
+  payModule,
+  purchasingModule,
+  salesModule,
+} from '../../src/index.js';
+import { DEMO_GUDANG_ID } from '../../src/purchasing/demo.js';
+import {
+  DEMO_REPAIR_ROLES,
+  demoRepairRuntime,
+  demoMedia,
+  type DemoRepairRole,
+} from '../../src/repair/demo.js';
+import { DEMO_STORE_ID } from '../../src/inventory/transfers/demo.js';
 import { openRepairHarness, type RepairHarness } from './repair-harness.js';
 
 /* eslint-disable @typescript-eslint/no-explicit-any -- each step reads its own command's answer */
@@ -15,16 +28,23 @@ export interface TwinPort {
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
+type ModuleName = 'money' | 'inventory' | 'sales' | 'purchasing' | 'pay';
 type As = (role: DemoRepairRole) => TwinPort;
 
 export interface TwinStore {
   readonly money: As;
   readonly inventory: As;
   readonly sales: As;
+  readonly purchasing: As;
+  readonly pay: As;
+  readonly userOf: (role: DemoRepairRole) => string;
   readonly receipt: () => unknown;
   readonly now: () => number;
   /** The business, whose id is also its Umum price category's. */
   readonly tenantId: string;
+  readonly storeId: string;
+  /** A Gudang of the business: the real store takes any store it does not know for one. */
+  readonly gudangId: string;
   readonly close: () => Promise<void>;
 }
 
@@ -63,21 +83,27 @@ export async function realStore(
       money: as(moneyModule),
       inventory: as(inventoryModule),
       sales: as(salesModule),
+      purchasing: as(purchasingModule),
+      pay: as(payModule),
+      userOf: (role) => people[role],
       receipt: () => harness.photo(1),
       now: harness.now,
       tenantId: harness.tenantId,
+      storeId: harness.storeId,
+      gudangId: NOBODY,
       close: harness.close,
     },
   };
 }
 
-export async function madeUpStore(): Promise<TwinStore> {
+/** `settled` as Latihan has it, where the technician has no kasbon. */
+export async function madeUpStore(settled = false): Promise<TwinStore> {
   const now = Date.now();
-  const demo = demoRepairRuntime('owner', { now }) as unknown as Readonly<
-    Record<'money' | 'inventory' | 'sales', TwinPort>
+  const demo = demoRepairRuntime('owner', { now, settled }) as unknown as Readonly<
+    Record<ModuleName, TwinPort>
   > & { actAs(role: DemoRepairRole): void };
   const as =
-    (module: 'money' | 'inventory' | 'sales'): As =>
+    (module: ModuleName): As =>
     (role) => ({
       run: (name, input) => (demo.actAs(role), demo[module].run(name, input)),
       query: (name, input) => (demo.actAs(role), demo[module].query(name, input)),
@@ -87,14 +113,30 @@ export async function madeUpStore(): Promise<TwinStore> {
     money: as('money'),
     inventory: as('inventory'),
     sales: as('sales'),
+    purchasing: as('purchasing'),
+    pay: as('pay'),
+    userOf: (role) => DEMO_REPAIR_ROLES[role].userId,
     receipt: () => demoMedia(),
     now: () => now,
     tenantId: categories.find((row) => row.isUmum).id,
+    storeId: DEMO_STORE_ID,
+    gudangId: DEMO_GUDANG_ID,
     close: () => Promise.resolve(),
   };
 }
 
 export type Reading = Readonly<Record<string, number>>;
+
+/** Counts the main drawer Rp 10.000 short, and an owner settles it: its cash until now is final. */
+export async function settledCount(store: TwinStore): Promise<void> {
+  const money = store.money('owner');
+  const [{ expected }] = (await money.query('cashDrawer', {})).rows;
+  const { entryId: countId } = await money.run('countCash', {
+    counted: expected - 10_000,
+    note: 'Kurang',
+  });
+  await money.run('adjustCash', { countId, amount: -10_000, reason: 'Selisih' });
+}
 
 /** How a step ended: why it was refused, if it was, and how far what `read` counts moved. */
 export async function ending<W extends { readonly close: () => Promise<void> }>(
@@ -107,7 +149,14 @@ export async function ending<W extends { readonly close: () => Promise<void> }>(
   try {
     await step(world);
   } catch (error) {
-    end = refusalKeyOf(error) ?? (error as { readonly code?: string }).code ?? String(error);
+    const { code, details } = error as {
+      readonly code?: string;
+      readonly details?: { readonly target?: string };
+    };
+    // A step that breaks, or asks with an input no screen sends, tests nothing: both would refuse.
+    if (code === undefined || (code === 'VALIDATION_FAILED' && details?.target !== undefined))
+      throw error;
+    end = refusalKeyOf(error) ?? code;
   }
   const after = await read(world);
   await world.close();

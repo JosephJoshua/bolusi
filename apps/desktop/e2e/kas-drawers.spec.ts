@@ -16,7 +16,7 @@ import {
 import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 import { shoot } from './shoot.js';
-import { navButton, toBoard } from './sidebar.js';
+import { navButton, openPlace, toBoard } from './sidebar.js';
 
 const DATA_DIR = mkdtempSync(path.join(tmpdir(), 'bolusi-e2e-'));
 const ARTIFACTS = path.join(import.meta.dirname, 'artifacts', 'kas-drawers');
@@ -108,5 +108,19 @@ for (const [width, height] of [
       'aria-checked',
       'true',
     );
+
+    // A supplier is paid from either drawer.
+    await openPlace(page, 'Barang');
+    await navButton(page, 'Belanja').first().click();
+    await page.getByTestId('purchasing.desk.views.bills').click();
+    await page.getByTestId('purchasing.desk.billFilter.overdue').click();
+    await page
+      .getByTestId('purchasing.desk.bills')
+      .getByText(/INV\/\u2060?MP\/\u2060?2611(?!-)/)
+      .first()
+      .click();
+    await page.getByTestId('purchasing.desk.bill.pay').click();
+    await page.getByTestId('purchasing.desk.pay').getByText('Laci aksesoris').click();
+    await check(`pay-supplier-other-drawer-${size}`);
   });
 }

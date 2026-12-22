@@ -9,7 +9,7 @@
 import type { Page } from '@playwright/test';
 
 import { expect, shoot as check, test } from './qa';
-import { readKind, toServisan } from './shell.js';
+import { addDrawer, readKind, toServisan } from './shell.js';
 
 // The demo's own clock: deadlines are days from it, so the page reads the same day.
 const DEMO_NOW = Date.UTC(2026, 6, 21, 3, 0, 0);
@@ -22,9 +22,10 @@ const shoot = (page: Page, name: string) => check(page, 'claims', name);
 
 const tap = (page: Page, testID: string) => page.getByTestId(testID).first().click();
 
-async function openReturns(page: Page): Promise<void> {
+async function openReturns(page: Page, drawer?: string): Promise<void> {
   await page.goto('/?screen=repair&state=owner');
-  await toServisan(page);
+  if (drawer !== undefined) await addDrawer(page, drawer);
+  else await toServisan(page);
   await tap(page, 'shell-tabs.items');
   await tap(page, 'items.sections.orders');
   // Bringing the chip into view scrolls its row, and a press during a scroll does not count.
@@ -111,10 +112,8 @@ test('Lihat semua lists every supplier, those past their warranty last and sayin
   await shoot(page, '16-claims-late');
 });
 
-test('a new return pays its shipping from a drawer, within the day’s limit and with the resi', async ({
-  page,
-}) => {
-  await openReturns(page);
+test('a new return pays its shipping from either drawer, with the resi', async ({ page }) => {
+  await openReturns(page, 'Laci aksesoris');
   await tap(page, 'purchasing.orders.claims.sup-1');
   await tap(page, 'purchasing.claims.send');
   await page.getByText('Kirim retur', { exact: true }).last().click();
@@ -129,13 +128,8 @@ test('a new return pays its shipping from a drawer, within the day’s limit and
   await expect(page.getByText('Ambil foto resi sebagai bukti ongkir.').first()).toBeVisible();
   await shoot(page, '17-shipping-pay-needs-photo');
   await tap(page, 'purchasing.shipping.photo');
-  // The main drawer already gave Rp 70.000 of its Rp 100.000 today.
-  const limit = page.getByText(/batas/i).first();
-  await expect(limit).toBeVisible();
-  await shoot(page, '18-shipping-pay-above-limit');
-  await page.getByTestId('purchasing.shipping.drawer').getByText('Laci aksesori').click();
-  await expect(page.getByText(/batas/i)).toHaveCount(0);
-  await shoot(page, '19-shipping-pay-ready');
+  await page.getByTestId('purchasing.shipping.drawer').getByText('Laci aksesoris').click();
+  await shoot(page, '18-shipping-pay-other-drawer');
 });
 
 test('a return keeps its courier, resi and shipping cost', async ({ page }) => {

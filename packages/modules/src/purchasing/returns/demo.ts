@@ -1,11 +1,12 @@
 // Supplier returns in the preview app: the same reads and commands as the real module, held in
-// memory, so the Retur screens can be walked through without a database. Like the rest of the
-// purchasing preview, it does not move the inventory preview's stock.
+// memory, so the Retur screens can be walked through without a database. The seeded returns are from
+// before the made-up shelf was counted, so only what is done in the preview moves its stock.
 import { DomainError, tablePage } from '@bolusi/core';
 
 import type { StockPlace } from '../../inventory/constants.js';
 import { demoSynonyms } from '../../shared/demo-search-words.js';
 import type { ReturnOutcome } from '../constants.js';
+import { PURCHASING_REFUSALS } from '../rules.js';
 import type { PaymentPart } from '../payments/balances.js';
 import {
   RETURN_TABLE,
@@ -56,6 +57,18 @@ export interface DemoReturnsOptions {
   readonly supplierName: (supplierId: string) => string;
   readonly billNumber: (billId: string) => string | null;
   readonly itemName: (itemId: string) => Promise<string>;
+  /** Refuses a return to a supplier the made-up store does not have. */
+  readonly requireSupplier: (supplierId: string) => void;
+  /** Refuses a credit note for a bill that is not this supplier's, or is void. */
+  readonly requireBill: (billId: string, supplierId: string) => void;
+  /** What the supplier still holds of the store's credit. */
+  readonly creditWith: (supplierId: string) => number;
+  /** Moves the made-up shelf: parts sent for a return, or come back from it. */
+  readonly moveStock: (
+    direction: 'out' | 'replaced' | 'refused',
+    line: { readonly itemId: string; readonly qty: number; readonly place: StockPlace },
+    of: { readonly id: string; readonly label: string },
+  ) => void;
 }
 
 export function demoReturns(options: DemoReturnsOptions) {
@@ -197,6 +210,11 @@ export function demoReturns(options: DemoReturnsOptions) {
     /** Credit notes, which lower what the store owes the supplier like a payment does. */
     creditParts: (): readonly PaymentPart[] => credits.filter((credit) => credit.voidedAt === null),
     queries: {
+      nextReturnNumber: () =>
+        Promise.resolve({
+          rows: [{ returnNumber: `RT-W4M-${String(counter + 1).padStart(4, '0')}` }],
+          nextCursor: null,
+        }),
       listReturns: (input: Input) => {
         const query = listReturnsInput.parse(input);
         const rows = [...returns]
@@ -238,15 +256,51 @@ export function demoReturns(options: DemoReturnsOptions) {
         }),
     },
     commands: {
-      sendReturn: (input: Input) => send(input),
-      settleReturn: (input: Input) => Promise.resolve(settle(input)),
+      sendReturn: async (input: Input) => {
+        options.requireSupplier(String(input['supplierId']));
+        const sent = await send(input);
+        for (const line of find(sent.returnId).lines) {
+          options.moveStock('out', line, { id: sent.returnId, label: sent.returnNumber });
+        }
+        return sent;
+      },
+      settleReturn: (input: Input) => {
+        const ret = find(input['returnId']);
+        const credit = input['credit'] as { billId?: string | null } | null | undefined;
+        if (credit?.billId != null) options.requireBill(credit.billId, ret.supplierId);
+        const done = settle(input);
+        const outcome = input['outcome'] as ReturnOutcome;
+        if (outcome !== 'credited') {
+          for (const { itemId, qty } of settlements.find((s) => s.id === done.settlementId)!
+            .lines) {
+            const { place } = ret.lines.find((line) => line.itemId === itemId)!;
+            options.moveStock(
+              outcome,
+              { itemId, qty, place },
+              { id: done.settlementId, label: ret.returnNumber },
+            );
+          }
+        }
+        return Promise.resolve(done);
+      },
       // The credit and the settlement it closed parts with go together: the parts are out again.
       voidSupplierCredit: (input: Input) => {
-        const credit = credits.find((c) => c.id === input['creditId'] && c.voidedAt === null);
+        const credit = credits.find((c) => c.id === input['creditId']);
         if (credit === undefined) {
-          return Promise.reject(new DomainError('ENTITY_NOT_FOUND', { field: 'creditId' }));
+          const settled = settlements.some((s) => s.id === input['creditId']);
+          throw settled
+            ? PURCHASING_REFUSALS.refuse('settlementNotCredit', { code: 'VALIDATION_FAILED' })
+            : PURCHASING_REFUSALS.refuse('creditNotFound', { code: 'ENTITY_NOT_FOUND' });
+        }
+        if (credit.voidedAt !== null) {
+          throw PURCHASING_REFUSALS.refuse('creditVoided', { code: 'VALIDATION_FAILED' });
         }
         credit.voidedAt = options.clock();
+        // Voiding a credit the supplier gave back in money would leave their credit below nothing.
+        if (options.creditWith(credit.supplierId) < 0) {
+          credit.voidedAt = null;
+          throw PURCHASING_REFUSALS.refuse('creditRefunded', { code: 'VALIDATION_FAILED' });
+        }
         credit.voidReason = String(input['reason'] ?? '');
         const at = settlements.findIndex((s) => s.id === credit.id);
         if (at !== -1) settlements.splice(at, 1);

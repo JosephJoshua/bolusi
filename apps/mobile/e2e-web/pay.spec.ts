@@ -10,7 +10,7 @@
 import type { Page } from '@playwright/test';
 
 import { expect, sheetUp, shoot as check, test } from './qa';
-import { toServisan } from './shell.js';
+import { addDrawer, toServisan } from './shell.js';
 
 // The store's own clock (WIT), so times read as the store sees them.
 test.use({ timezoneId: 'Asia/Jayapura' });
@@ -266,19 +266,7 @@ test('a Manajer over the store limit asks an owner', async ({ page }) => {
 test('a kasbon leaves from any drawer the owner uses', async ({ page }) => {
   // A second drawer, open to every role, added the way an owner does it.
   await page.goto('/?screen=repair&state=owner');
-  await expect(page.getByTestId('shell-tabs.kas').first()).toBeVisible();
-  await tap(page, 'ui.avatarButton');
-  await tap(page, 'shell-open-settings');
-  await tap(page, 'settings-payment-methods');
-  await tap(page, 'money.methods.addDrawer');
-  await fill(page, 'money.drawerForm.name', 'Laci aksesoris');
-  await tap(page, 'money.drawerForm.primary');
-  await expect(page.getByText('Laci aksesoris disimpan.')).toBeVisible();
-  const kasTab = page.getByTestId('shell-tabs.kas');
-  for (let step = 0; step < 3 && !(await kasTab.isVisible()); step += 1) {
-    await page.getByRole('button', { name: 'Kembali' }).first().click();
-  }
-  await kasTab.click();
+  await addDrawer(page, 'Laci aksesoris');
   await openTeam(page, 'pay');
   await tap(page, 'pay.list.giveKasbon');
   await tap(page, 'pay.kasbon.person.u-maria');

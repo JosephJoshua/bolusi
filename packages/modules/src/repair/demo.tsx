@@ -3217,6 +3217,7 @@ export function demoRepairRuntime(
   });
   // Orders to suppliers: a delivery received lands on the shelf above.
   const purchasing = demoPurchasingRuntime({
+    money: ledger,
     now: HARNESS_NOW,
     actor: offeredActor,
     inventory,
@@ -3598,12 +3599,11 @@ export function demoRepairRuntime(
   ] as const;
   type Ask = (name: string, input: unknown) => Promise<unknown>;
   // Kept before the ports are judged: a command reads what its person may not list themselves.
-  const asks = new Map<string, Ask>(
-    modules.map(([module, port]) => [
-      module.id,
-      (port as unknown as { readonly query: Ask }).query,
-    ]),
-  );
+  const asks = modules.map(([module, port]) => ({
+    id: module.id as string,
+    queries: module.queries as Readonly<Record<string, { readonly permission: string }>>,
+    ask: (port as unknown as { readonly query: Ask }).query,
+  }));
   const run: DemoCommands = {
     context: () => ({
       tenantId: DEMO_TENANT_ID,
@@ -3613,17 +3613,20 @@ export function demoRepairRuntime(
     }),
     holds: demoMay,
     read: (query, input) => {
-      const ask = asks.get(query.permission.split('.')[0]!);
-      if (ask === undefined) throw new Error(`the made-up store has no ${query.name}`);
-      return ask(query.name, input);
+      // The module that declares it; one only commands ask goes by whose permission it needs.
+      const owner =
+        asks.find(({ queries }) => queries[query.name]?.permission === query.permission) ??
+        asks.find(({ id }) => id === query.permission.split('.')[0]);
+      if (owner === undefined) throw new Error(`the made-up store has no ${query.name}`);
+      return owner.ask(query.name, input);
     },
   };
   return judgedPort(
     repairModule,
     Object.assign(runtime, {
       inventory: judgedPort(inventoryModule, runtime.inventory, holds, run),
-      purchasing: judgedPort(purchasingModule, runtime.purchasing, holds),
-      pay: judgedPort(payModule, runtime.pay, holds),
+      purchasing: judgedPort(purchasingModule, runtime.purchasing, holds, run),
+      pay: judgedPort(payModule, runtime.pay, holds, run),
       sales: judgedPort(salesModule, runtime.sales, holds, run),
       money: judgedPort(moneyModule, runtime.money, holds, run),
       approvals: judgedPort(approvalsModule, runtime.approvals, holds),

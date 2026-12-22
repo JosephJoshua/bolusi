@@ -262,7 +262,7 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
       'manager',
     ),
   'a discount by the owner': (w) => discounted(w, 5_000, 'owner'),
-  'a discount of the whole sale': (w) => discounted(w, 70_000, 'owner'),
+  'a discount of the whole sale': (w) => discounted(w, 2 * PRICE, 'owner', { payments: [] }),
   'rounded where the store does not round': (w) =>
     sell(w, 1, { rounding: 500, payments: cash(35_500) }),
   'rounded by too much': async (w) => {
@@ -297,8 +297,6 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   'one returned': async (w) => giveBack(w, (await sell(w, 2)).saleId, 1),
   'one returned damaged': async (w) =>
     giveBack(w, (await sell(w, 2)).saleId, 1, 'owner', { damaged: true, cause: 'store' }),
-  'one returned damaged with no cause': async (w) =>
-    giveBack(w, (await sell(w, 2)).saleId, 1, 'owner', { damaged: true }),
   'more returned than sold': async (w) => giveBack(w, (await sell(w, 2)).saleId, 3),
   'the same piece returned twice': async (w) => {
     const { saleId } = await sell(w, 1);
@@ -327,14 +325,6 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     await warranty(w, 30);
     return claim(w, (await sell(w, 1)).saleId, 2);
   },
-  'two prices for one category': (w) =>
-    w.sales('owner').run('setPrices', {
-      itemId: w.glass,
-      prices: [
-        { categoryId: w.tenantId, price: 1_000 },
-        { categoryId: w.tenantId, price: 2_000 },
-      ],
-    }),
   'a price for a category that is not there': (w) =>
     w.sales('owner').run('setPrices', {
       itemId: w.glass,

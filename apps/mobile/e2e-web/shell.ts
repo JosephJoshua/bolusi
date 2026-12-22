@@ -19,3 +19,21 @@ export async function readKind(page: Page, kind: string, title: string): Promise
   await expect(pill).toContainText(title);
   await pill.click();
 }
+
+/** A second drawer every role uses, added from Beranda the way an owner does it; ends on Kas. */
+export async function addDrawer(page: Page, name: string): Promise<void> {
+  const tap = (testID: string) => page.getByTestId(testID).first().click();
+  await expect(page.getByTestId('shell-tabs.kas').first()).toBeVisible();
+  await tap('ui.avatarButton');
+  await tap('shell-open-settings');
+  await tap('settings-payment-methods');
+  await tap('money.methods.addDrawer');
+  await page.getByTestId('money.drawerForm.name.field').fill(name);
+  await tap('money.drawerForm.primary');
+  await expect(page.getByText(`${name} disimpan.`)).toBeVisible();
+  const kasTab = page.getByTestId('shell-tabs.kas');
+  for (let step = 0; step < 3 && !(await kasTab.isVisible()); step += 1) {
+    await page.getByRole('button', { name: 'Kembali' }).first().click();
+  }
+  await kasTab.click();
+}

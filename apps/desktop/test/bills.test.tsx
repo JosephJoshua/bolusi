@@ -194,9 +194,9 @@ describe('supplier bills on the PC', () => {
     fireEvent.change(amount, { target: { value: '540000' } });
     expect(screen.queryByTestId('purchasing.desk.pay.above')).toBeNull();
     // A transfer takes its reference; the drawer does not.
-    fireEvent.click(await within(byTestId('purchasing.desk.pay')).findByText('BCA Toko'));
+    fireEvent.click(await within(byTestId('purchasing.desk.pay')).findByText('Transfer BRI'));
     expect(byTestId('purchasing.desk.pay.reference')).toBeTruthy();
-    fireEvent.click(within(byTestId('purchasing.desk.pay.source')).getByText('Laci utama'));
+    fireEvent.click(within(byTestId('purchasing.desk.pay.source')).getByText('Laci kas'));
     expect(screen.queryByTestId('purchasing.desk.pay.reference')).toBeNull();
     fireEvent.click(byTestId('purchasing.desk.pay.submit'));
     await waitFor(() => expect(screen.queryByTestId('purchasing.desk.pay')).toBeNull());

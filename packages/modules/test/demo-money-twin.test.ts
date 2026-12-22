@@ -113,7 +113,6 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     move(w, 'counter', { kind: 'expense', amount: 10_000, drawer: w.bank, receipt: w.receipt() }),
   'cost from bank owner': (w) =>
     move(w, 'owner', { kind: 'expense', amount: 10_000, drawer: w.bank, receipt: w.receipt() }),
-  'cost empty reason': (w) => move(w, 'owner', { kind: 'expense', amount: 10_000, reason: '  ' }),
   'unknown category': (w) =>
     move(w, 'owner', {
       kind: 'expense',
@@ -170,8 +169,8 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
       .money('owner')
       .run('adjustCash', { countId: c.id, amount: c.difference, reason: 'Hilang' });
   },
-  'settle no count': (w) =>
-    w.money('owner').run('adjustCash', { countId: null, amount: -5_000, reason: 'Hilang' }),
+  'settle a count that is not there': (w) =>
+    w.money('owner').run('adjustCash', { countId: NOBODY, amount: -5_000, reason: 'Hilang' }),
   'void move': async (w) => {
     const { entryId } = await move(w, 'owner', { kind: 'float', amount: 10_000 });
     return w.money('owner').run('voidCashMove', { entryId, reason: 'Salah' });

@@ -12,12 +12,13 @@ import {
   type QueryState,
 } from '../../screen-kit/index.js';
 import { MAX_COURIER, MAX_PAYMENT, MAX_RESI } from '../constants.js';
-import { tp, type PurchasingKey } from '../i18n.js';
+import { tp } from '../i18n.js';
 import { returnAllows, returnStage } from '../returns/machine.js';
 import type { ReturnRow } from '../returns/queries.js';
 import { usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
 import { claimGroups, type ClaimGroup } from './claim-list.js';
 import type { ReturnShippingRow, ShippingDrawerRow } from './queries.js';
+import { shippingProblem } from './shipping-problem.js';
 
 /** The lots ready to claim, by supplier. */
 export function useClaimable(): QueryState<readonly ClaimGroup[]> {
@@ -108,17 +109,7 @@ export function useShippingForm(
       photo?.mediaId !== shipping.photo?.mediaId);
   const changed = tracked || amount > 0;
 
-  const key: PurchasingKey | null =
-    details.courier === null && details.resi === null && photo === null && amount === 0
-      ? 'purchasing.shipping.needSomething'
-      : amount > 0 && photo === null
-        ? 'purchasing.shipping.needPhoto'
-        : amount > 0 &&
-            drawer !== null &&
-            drawer.limit !== null &&
-            drawer.takenToday + amount > drawer.limit
-          ? 'purchasing.shipping.aboveLimit'
-          : null;
+  const key = shippingProblem({ ...details, photo, amount, drawer });
 
   const capturePhoto = runtime.capturePhoto;
   const { capture } = useCapture(runner);

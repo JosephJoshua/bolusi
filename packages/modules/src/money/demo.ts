@@ -27,9 +27,11 @@ import type { MoneyCategory } from './categories.js';
 import type { ConflictsPort } from './count-changes.js';
 import {
   demoCashedOutToday,
+  demoSettledAfter,
   demoVoidLock,
   judgeMoney,
   judgePayment,
+  judgePayoutAccount,
   type DemoBook,
   type DemoEntry,
   type DemoPayment,
@@ -45,6 +47,8 @@ import {
   MONEY_CONFLICT_KEY,
   MONEY_PERMISSION,
   movesOut,
+  PAYOUT_DIRECTION,
+  type PAYOUT_KINDS,
   paymentAccountRef,
   type CashMoveKind,
   type CategoryKind,
@@ -145,6 +149,35 @@ export interface DemoMoneyLedger {
   judgePayments(payments: readonly DemoPayment[]): void;
   /** Whether a drawer this document was paid into was counted since `at`; any one without cash. */
   countedSince(documentId: string, at: number): boolean;
+  /** The drawers and bank accounts another record's money may go through, closed ones too. */
+  payoutAccounts(): readonly {
+    readonly ref: string;
+    readonly kind: 'cash' | 'bank';
+    /** Null for the main drawer until an owner names it. */
+    readonly name: string | null;
+    /** What a drawer holds; null for a bank account. */
+    readonly balance: number | null;
+    /** In use, and open to the acting person. */
+    readonly usable: boolean;
+  }[];
+  /**
+   * Another record's money (a supplier paid): in or out of a drawer as `PAYOUT_DIRECTION` says. A
+   * bank account or the owner's own money has no book here.
+   */
+  recordPayout(payout: {
+    readonly id: string;
+    readonly kind: (typeof PAYOUT_KINDS)[number];
+    readonly amount: number;
+    /** The owner's own money when it names no account of the store. */
+    readonly account: string;
+    readonly own: boolean;
+  }): void;
+  /** Its cash back, unless an owner settled a later count; nothing for one with no cash here. */
+  voidPayout(id: string, reason: string): void;
+  /** Whether this record was made and still stands (its shipping, not cancelled in Kas). */
+  stands(id: string): boolean;
+  /** Whether an owner settled a count made after this record moved its drawer: its cash is final. */
+  settledAfter(id: string): boolean;
   /** One document's money, as `documentMoney` reads it; null for a document it never saw. */
   documentMoney(documentId: string): DocumentMoney | null;
   /** The QRIS account's ref, where a QR payment lands. */
@@ -283,7 +316,18 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
   const lastNight = Math.min(now - 14 * HOUR, start - HOUR);
   const entries: DemoEntry[] = [
     entry({ kind: 'cash_moved', subKind: 'float', amount: 200_000, reason: 'Modal kembalian' }),
-    // A month's pay out of the drawer: Kas names it "Gaji", its amount only to whoever reads pay.
+    // Brought in two parts, so no line gives the pay away to whoever does not read it.
+    ...[2_000_000, 400_000].map((amount) =>
+      entry({
+        kind: 'cash_moved',
+        subKind: 'float',
+        amount,
+        reason: 'Uang gaji dari pemilik',
+        createdBy: 'u-andi',
+        createdAt: today(1.5),
+      }),
+    ),
+    // That pay out of the drawer: Kas names it "Gaji", its amount only to whoever reads pay.
     entry({
       kind: 'salary_paid',
       account: CASH_ACCOUNT,
@@ -461,6 +505,11 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
       if (e.subKind === 'transfer' && e.account === drawer) return e.amount;
       if (inDrawer(e) !== drawer) return 0;
       return movesOut(e.subKind as CashMoveKind) ? -e.amount : e.amount;
+    }
+    if (e.kind in PAYOUT_DIRECTION && e.account === drawer && e.voidedAt === null) {
+      return PAYOUT_DIRECTION[e.kind as keyof typeof PAYOUT_DIRECTION] === 'in'
+        ? e.amount
+        : -e.amount;
     }
     if (e.kind === 'cash_adjusted' && inDrawer(e) === drawer) return e.amount;
     return 0;
@@ -718,6 +767,45 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           voidedAt: e.voidedAt,
         })),
     qrisAccount: () => (qris === undefined ? CASH_ACCOUNT : `account:${qris.id}`),
+    payoutAccounts: () => [
+      ...drawerRows.map((row) => ({
+        ref: row.ref,
+        kind: 'cash' as const,
+        name: row.name,
+        balance: cashNow(row.ref),
+        usable: row.active && uses(row),
+      })),
+      ...accounts
+        .filter((row) => row.kind === 'transfer')
+        .map((row) => ({
+          ref: `account:${row.id}`,
+          kind: 'bank' as const,
+          name: row.name,
+          balance: null,
+          usable: row.active,
+        })),
+    ],
+    recordPayout: ({ id, kind, amount, account, own }) => {
+      if (own) return;
+      judgePayoutAccount(ledgerBook, kind, account);
+      if (drawerRows.some((row) => row.ref === account)) add({ id, kind, amount, account });
+    },
+    voidPayout: (id, reason) => {
+      const at = entries.findIndex((e) => e.id === id);
+      if (at === -1) return;
+      if (demoSettledAfter(ledgerBook, id)) {
+        throw MONEY_REFUSALS.refuse('laterCountSettled', { code: 'INVALID_TRANSITION' });
+      }
+      entries[at] = {
+        ...entries[at]!,
+        voidedAt: now + ids,
+        voidedBy: options.actor(),
+        voidReason: reason,
+      };
+      notify();
+    },
+    stands: (id) => entries.some((e) => e.id === id && e.voidedAt === null),
+    settledAfter: (id) => demoSettledAfter(ledgerBook, id),
     recordDepositKasbon: ({ id, depositId, amount, account }) => {
       missingDeposit(depositId);
       add({ id, kind: 'kasbon_granted', amount, account, relatedEntryId: depositId });
@@ -785,6 +873,12 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         }
         case 'paymentAccounts':
           return page(accounts.filter((row) => input['includeInactive'] === true || row.active));
+        case 'payoutBook':
+          return page([
+            {
+              book: drawerRows.some((row) => row.ref === input['account']) ? 'shared' : 'owner',
+            },
+          ]);
         case 'countDrawer': {
           const count = entries.find((e) => e.id === input['countId'] && e.kind === 'cash_counted');
           return page(
@@ -792,8 +886,11 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           );
         }
         case 'drawerForMove':
-        case 'cashDrawer':
-          return page([drawer(String(input['drawer'] ?? CASH_ACCOUNT))]);
+        case 'cashDrawer': {
+          // As the query: a payment account or a drawer someone does not use is not read.
+          const row = drawerRows.find((one) => one.ref === (input['drawer'] ?? CASH_ACCOUNT));
+          return page(row !== undefined && uses(row) ? [drawer(row.ref)] : []);
+        }
         case 'cashedOutToday':
           return page([
             { total: demoCashedOutToday(ledgerBook, String(input['drawer'] ?? CASH_ACCOUNT)) },
