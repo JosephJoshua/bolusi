@@ -9,6 +9,9 @@ import { expect, shoot as check, test } from './qa';
 const shoot = (page: Page, name: string) => check(page, 'lesson', name);
 const field = (testID: string) => `${testID}.field`;
 
+// A walk does a whole lesson with a checked screenshot at most steps: about 30 seconds on CI.
+test.setTimeout(60_000);
+
 /** The hand has glided to the control, or for something only to be read to its button. */
 async function handOn(page: Page, testID: string): Promise<void> {
   const read = page.getByTestId(READ);
@@ -149,7 +152,6 @@ const times = (count: number) => '+'.repeat(count);
 /** Opens a lesson from Mulai, or from the account menu for whoever has no Mulai, and does each thing it says, as it says it, to the finish. */
 async function follow(page: Page, state: string, id: string, steps: readonly Do[]): Promise<void> {
   // The longest takes a dozen steps, each waited for as a person would.
-  test.setTimeout(60_000);
   await page.goto(`/?screen=repair&state=${state}`);
   if (state === 'counter' || state === 'technician') {
     await page.getByTestId('repair.start.practice').click();
