@@ -16,7 +16,6 @@ import {
   storeDayOf,
   type AiDraft,
   type AiFilter,
-  type AiMemory,
   type AskLook,
   type AskRecordKind,
   type AskSource,
@@ -41,6 +40,7 @@ import {
 } from './catalog.js';
 import { draftedCost } from './cost-draft.js';
 import { draftedMessage } from './message-draft.js';
+import { keeps, type Memory } from './memories.js';
 import type { NameBook } from './names.js';
 import type { NoteBook } from './notes.js';
 import { draftedOrder } from './order-draft.js';
@@ -80,9 +80,17 @@ export interface AskPerson {
   readonly suppliers: readonly { readonly id: string; readonly name: string }[] | null;
   /** Whether they may message this store's servisan customers. */
   readonly messagesCustomers: boolean;
-  /** What is remembered for them, oldest first. */
-  readonly memories: readonly AiMemory[];
+  /** Whether they hold an owner's powers: what everyone should know is theirs to say. */
+  readonly owner: boolean;
+  /** Whether what they ask is learned from without being told to. */
+  readonly learns: boolean;
+  /** What is remembered for them and for the business, oldest first. */
+  readonly memories: readonly Memory[];
 }
+
+/** The remembered things they may change: their own, and an owner the business's. */
+const changeable = (person: AskPerson): Memory[] =>
+  person.memories.filter((one) => keeps(person, one) && !one.proposed);
 
 /** A permission an answer was read with, in the stores it covered. */
 export interface AskRead {
@@ -799,7 +807,7 @@ export const ASK_TOOLS = {
 
   remember: tool({
     description:
-      'Remember one lasting thing the person tells you about themselves or how they want to be answered, for every later conversation. Never for one-off requests or anything you looked up.',
+      'Remember one lasting thing the person tells you, for every later conversation: about themselves, how they want to be answered, or a standing fact about the business. Never for one-off requests or anything you looked up.',
     args: z.object({
       text: z
         .string()
@@ -813,12 +821,23 @@ export const ASK_TOOLS = {
         .string()
         .optional()
         .describe('the id of the remembered thing this changes or contradicts'),
+      shared: z
+        .boolean()
+        .optional()
+        .describe(
+          'true only when an owner states a standing fact about the business that everyone\u2019s answers should use, such as "Toko Abepura tutup hari Minggu."; their own words, habits and targets are not',
+        ),
     }),
     look: () => null,
-    run({ text, replaces }, { person, notes }) {
-      const refused = notes.remember(text, replaces, person.memories);
+    run({ text, ...options }, { person, notes }) {
+      const refused = notes.remember(text, options, changeable(person), person.owner);
       if (refused !== null) throw new ToolRefusal(refused);
-      return Promise.resolve({ result: 'remembered' });
+      return Promise.resolve({
+        result:
+          options.shared === true
+            ? 'Waiting for their "Setujui" below your answer; only then is it used for everyone. Say so.'
+            : 'remembered',
+      });
     },
   }),
 
@@ -827,7 +846,7 @@ export const ASK_TOOLS = {
     args: z.object({ id: z.string().describe('the id of the remembered thing') }),
     look: () => null,
     run({ id }, { person, notes }) {
-      const refused = notes.forget(id, person.memories);
+      const refused = notes.forget(id, changeable(person));
       if (refused !== null) throw new ToolRefusal(refused);
       return Promise.resolve({ result: 'forgotten' });
     },

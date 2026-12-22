@@ -18,7 +18,7 @@ import { ASK_HISTORY_TURNS, AskTrace, type AskTurn } from './ask.js';
 import type { AskRead } from './ask-tools.js';
 import type { MemoryChange } from './notes.js';
 import { recheckFindings } from './look.js';
-import { changeMemories, rememberedIn, type MemoriesChanged } from './memories.js';
+import { changeMemories, rememberedIn, type Keeper, type MemoriesChanged } from './memories.js';
 import { measurePermission } from './catalog.js';
 import { uuidv7 } from '../uuidv7.js';
 
@@ -136,10 +136,12 @@ export async function conversationHistory(
 
 export interface NewTurn {
   readonly tenantId: string;
-  readonly userId: string;
+  readonly keeper: Keeper;
   /** Absent: the question starts a conversation. */
   readonly conversationId: string | undefined;
   readonly question: string;
+  /** One Tanya AI offered, tapped. */
+  readonly offered?: boolean | undefined;
   readonly answer: string | null;
   readonly sources: readonly AskSource[];
   readonly reads: readonly AskRead[];
@@ -161,7 +163,7 @@ export async function keepTurn(
 ): Promise<{ conversationId: string; turnId: string } & MemoriesChanged> {
   await db
     .deleteFrom('aiConversations')
-    .where('userId', '=', turn.userId)
+    .where('userId', '=', turn.keeper.userId)
     .where('updatedAt', '<', String(turn.now - AI_CONVERSATION_KEEP_DAYS * DAY_MS))
     .execute();
   const conversationId = turn.conversationId ?? uuidv7(turn.now);
@@ -171,7 +173,7 @@ export async function keepTurn(
       .values({
         tenantId: turn.tenantId,
         id: conversationId,
-        userId: turn.userId,
+        userId: turn.keeper.userId,
         title: titleOf(turn.question),
         createdAt: String(turn.now),
         updatedAt: String(turn.now),
@@ -182,7 +184,7 @@ export async function keepTurn(
       .updateTable('aiConversations')
       .set({ updatedAt: String(turn.now) })
       .where('id', '=', conversationId)
-      .where('userId', '=', turn.userId)
+      .where('userId', '=', turn.keeper.userId)
       .execute();
   }
   const turnId = uuidv7(turn.now);
@@ -193,6 +195,7 @@ export async function keepTurn(
       id: turnId,
       conversationId,
       question: turn.question,
+      offered: turn.offered === true,
       answer: turn.answer,
       sources: JSON.stringify(turn.sources),
       reads: JSON.stringify(turn.reads),
@@ -371,7 +374,7 @@ export async function keepSummary(
   }
   const { conversationId } = await keepTurn(db, {
     tenantId: args.tenantId,
-    userId: args.userId,
+    keeper: { userId: args.userId, owner: false },
     conversationId: undefined,
     question: args.title,
     answer: args.answer,

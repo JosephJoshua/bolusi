@@ -29,7 +29,7 @@ import {
   assistantMemories,
   conversationTurns,
   type AssistantConversation,
-  type AssistantMemory,
+  type AssistantMemories,
   type AssistantOutcome,
   type AssistantTurn,
 } from '../models/assistant/model.js';
@@ -88,9 +88,8 @@ export type ConversationsOutcome =
   | { readonly kind: 'listed'; readonly items: readonly AssistantConversation[] }
   | { readonly kind: ChartsFailure };
 
-export type MemoriesOutcome =
-  | { readonly kind: 'listed'; readonly items: readonly AssistantMemory[] }
-  | { readonly kind: ChartsFailure };
+export type MemoriesListed = { readonly kind: 'listed' } & AssistantMemories;
+export type MemoriesOutcome = MemoriesListed | { readonly kind: ChartsFailure };
 
 export type OpenConversationOutcome =
   | {
@@ -126,6 +125,12 @@ export interface AssistantControls {
   readonly memories: () => Promise<MemoriesOutcome>;
   /** Forgets one of those. Never rejects. */
   readonly forgetMemory: (id: string) => Promise<'removed' | ChartsFailure>;
+  /** An owner's yes to one of those for everyone. Never rejects. */
+  readonly shareMemory: (id: string) => Promise<'shared' | ChartsFailure>;
+  /** What was learned at night was shown to them. Never rejects. */
+  readonly sawMemories: (ids: readonly string[]) => Promise<void>;
+  /** Whether it learns from their questions by itself. Never rejects. */
+  readonly setLearning: (learns: boolean) => Promise<'saved' | ChartsFailure>;
   /** Whether an answer helped. Never rejects. */
   readonly rateTurn: (
     conversationId: string,
@@ -245,12 +250,26 @@ export function createAssistantControls(deps: {
       if (actingUserId === null) return { kind: 'denied' };
       const outcome = await deps.conversations.memories({ actingUserId });
       return outcome.kind === 'listed'
-        ? { kind: 'listed', items: assistantMemories(outcome.res, Date.now()) }
+        ? { kind: 'listed', ...assistantMemories(outcome.res, Date.now()) }
         : outcome;
     },
     forgetMemory: async (id) => {
       const actingUserId = acting();
       return actingUserId === null ? 'denied' : deps.conversations.forget({ actingUserId, id });
+    },
+    shareMemory: async (id) => {
+      const actingUserId = acting();
+      return actingUserId === null ? 'denied' : deps.conversations.share({ actingUserId, id });
+    },
+    sawMemories: async (ids) => {
+      const actingUserId = acting();
+      if (actingUserId !== null) await deps.conversations.saw({ actingUserId, ids });
+    },
+    setLearning: async (learns) => {
+      const actingUserId = acting();
+      return actingUserId === null
+        ? 'denied'
+        : deps.conversations.setLearning({ actingUserId, learns });
     },
     rateTurn: async (conversationId, turnId, helpful) => {
       const actingUserId = acting();

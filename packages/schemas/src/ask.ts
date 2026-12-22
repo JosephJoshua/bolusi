@@ -17,6 +17,8 @@ export const AskReq = z
   .object({
     question: z.string().trim().min(1).max(500),
     conversationId: z.string().uuid().optional(),
+    /** Tapped rather than written: a question Tanya AI offered says nothing about the person. */
+    offered: z.boolean().optional(),
   })
   .strict();
 export type AskReq = z.infer<typeof AskReq>;
@@ -196,19 +198,55 @@ export const ASK_SOURCE_MARK = /\[\[(S\d+)\]\]/g;
 
 /** The longest thing remembered: one short sentence. */
 export const AI_MEMORY_TEXT_MAX = 200;
-/** The most remembered for one person: all of it is read with every question. */
+/** The most remembered for one person, and for the business: all of it is read with a question. */
 export const AI_MEMORIES_MAX = 50;
 
-/** Something Tanya AI remembers for the person, in their words. */
-export const AiMemory = z.object({ id: z.string().uuid(), text: z.string() });
+/** What a habit seen in a person's questions can be about: only what a question may leave out. */
+export const AI_HABIT_TOPICS = ['store', 'period', 'figure', 'style'] as const;
+export type AiHabitTopic = (typeof AI_HABIT_TOPICS)[number];
+/** How long a habit the person had forgotten is not guessed at again. */
+export const AI_HABIT_QUIET_DAYS = 90;
+
+/** Something Tanya AI remembers for the person, or for everyone in the business (`shared`). */
+export const AiMemory = z.object({
+  id: z.string().uuid(),
+  text: z.string(),
+  shared: z.boolean().optional(),
+  /** For everyone, once this owner agrees. */
+  proposed: z.boolean().optional(),
+});
 export type AiMemory = z.infer<typeof AiMemory>;
 
-/** GET /v1/ai/memories: everything it remembers for the person, newest first. */
+/** GET /v1/ai/memories: what it remembers for the person and for the business, newest first. */
 export const MemoriesRes = z.object({
-  /** `keptAt` in epoch ms. */
-  memories: z.array(AiMemory.extend({ keptAt: z.number().int() })),
+  memories: z.array(
+    AiMemory.extend({
+      /** Epoch ms. */
+      keptAt: z.number().int(),
+      /** Seen in this many of their questions, rather than told. */
+      habitTimes: z.number().int().optional(),
+      /** The last store day it holds. */
+      until: zStoreDay.optional(),
+      /** Learned at night, and not shown to them yet. */
+      fresh: z.boolean().optional(),
+      /** Whether they may forget it: the business's notes are its owners'. */
+      forgettable: z.boolean(),
+    }),
+  ),
+  /** Whether it learns from the person's questions by itself. */
+  learns: z.boolean(),
 });
 export type MemoriesRes = z.infer<typeof MemoriesRes>;
+
+/** PUT /v1/ai/memories/learning. */
+export const LearningReq = z.object({ learns: z.boolean() }).strict();
+export type LearningReq = z.infer<typeof LearningReq>;
+
+/** POST /v1/ai/memories/seen: what was learned at night was shown to the person. */
+export const MemoriesSeenReq = z
+  .object({ ids: z.array(z.string().uuid()).max(AI_MEMORIES_MAX * 2) })
+  .strict();
+export type MemoriesSeenReq = z.infer<typeof MemoriesSeenReq>;
 
 export const AskRes = z.object({
   /**

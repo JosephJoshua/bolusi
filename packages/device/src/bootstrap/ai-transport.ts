@@ -40,6 +40,8 @@ import {
   TranscribeRes,
   type AiFindingVerdict,
   type AiVoiceMimeType,
+  type LearningReq,
+  type MemoriesSeenReq,
   type ChartSpec,
   type PutAiLimitReq,
   type ReadKtpReq,
@@ -285,6 +287,8 @@ export type AskOutcome =
 
 /** How a question being answered is followed: what it is doing now, and its answer as it is written. */
 export interface AskFollow {
+  /** The question was offered and tapped, not written: nothing is learned from it. */
+  readonly offered?: boolean;
   /** Aborted when the person stops waiting: the server stops the answer too. */
   readonly signal?: AbortSignal;
   readonly onStep?: (step: AskStep) => void;
@@ -386,6 +390,7 @@ export function createFetchAssistant(config: AiTransportConfig): AssistantPort {
           },
           body: JSON.stringify({
             question,
+            ...(follow?.offered === true ? { offered: true } : {}),
             ...(conversationId === undefined ? {} : { conversationId }),
           }),
         });
@@ -726,6 +731,15 @@ export interface ConversationsPort {
     readonly actingUserId: string;
     readonly id: string;
   }): Promise<'removed' | ChartsFailure>;
+  share(input: {
+    readonly actingUserId: string;
+    readonly id: string;
+  }): Promise<'shared' | ChartsFailure>;
+  saw(input: { readonly actingUserId: string; readonly ids: readonly string[] }): Promise<void>;
+  setLearning(input: {
+    readonly actingUserId: string;
+    readonly learns: boolean;
+  }): Promise<'saved' | ChartsFailure>;
   /** Writes down a question asked out loud, to check before it is asked. */
   transcribe: TranscriberPort;
 }
@@ -801,6 +815,26 @@ export function createFetchConversations(config: AiTransportConfig): Conversatio
       if (typeof response === 'string') return response;
       // Already gone is what was asked.
       return response.ok || response.status === 404 ? 'removed' : 'unavailable';
+    },
+    share: async ({ actingUserId, id }) => {
+      const path = `/memories/${encodeURIComponent(id)}/share`;
+      const response = await personCall(config, actingUserId, path, { method: 'POST' });
+      if (typeof response === 'string') return response;
+      return response.ok ? 'shared' : 'unavailable';
+    },
+    saw: async ({ actingUserId, ids }) => {
+      await personCall(config, actingUserId, '/memories/seen', {
+        method: 'POST',
+        body: JSON.stringify({ ids: [...ids] } satisfies MemoriesSeenReq),
+      });
+    },
+    setLearning: async ({ actingUserId, learns }) => {
+      const response = await personCall(config, actingUserId, '/memories/learning', {
+        method: 'PUT',
+        body: JSON.stringify({ learns } satisfies LearningReq),
+      });
+      if (typeof response === 'string') return response;
+      return response.ok ? 'saved' : 'unavailable';
     },
     transcribe: fetchTranscriber(config),
   };

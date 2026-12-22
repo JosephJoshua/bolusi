@@ -154,6 +154,7 @@ export {
   type LeftChat,
   useKeptList,
   useMemories,
+  useLearned,
   useFindingVerdicts,
   useOpenAttempt,
   type FindingVerdict,

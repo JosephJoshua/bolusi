@@ -758,16 +758,42 @@ export function createDemoAssistantControls({
       id: '01920000-0000-7000-8000-0000000f0001',
       text: 'Jika toko tidak disebut, yang dimaksud adalah Toko Sorong Kota.',
       keptAt: now - 2 * 86_400_000,
+      forgettable: true,
+    },
+    {
+      id: '01920000-0000-7000-8000-0000000f0002',
+      text: 'Anda biasanya bertanya tentang uang masuk per minggu.',
+      keptAt: now - 86_400_000,
+      habitTimes: 4,
+      fresh: true,
+      forgettable: true,
+    },
+    {
+      id: '01920000-0000-7000-8000-0000000f0003',
+      text: 'Toko Abepura tutup setiap hari Minggu.',
+      keptAt: now - 86_400_000,
+      shared: true,
+      proposed: true,
+      fresh: true,
+      forgettable: true,
+    },
+    {
+      id: '01920000-0000-7000-8000-0000000f0004',
+      text: '“Kios pasar” berarti Toko Abepura.',
+      keptAt: now - 9 * 86_400_000,
+      shared: true,
+      forgettable: true,
     },
   ];
+  let learns = true;
   const demoRemember = (question: string): AskRes | null => {
     const said = /^\s*ingat,?\s+(.+)$/i.exec(question)?.[1];
     if (said === undefined) return null;
     const memory = {
-      id: `01920000-0000-7000-8000-0000000f${String(memories.length + 2).padStart(4, '0')}`,
+      id: `01920000-0000-7000-8000-0000000f${String(memories.length + 5).padStart(4, '0')}`,
       text: `${said.charAt(0).toUpperCase()}${said.slice(1).replace(/\.$/, '')}.`,
     };
-    memories = [{ ...memory, keptAt: Date.now() }, ...memories];
+    memories = [{ ...memory, keptAt: Date.now(), forgettable: true }, ...memories];
     return { answer: 'Baik, saya ingat untuk seterusnya.', sources: [], remembered: [memory] };
   };
   /** "Jadi 400 ribu": the conversation's last cost again with the new amount, in place of it. */
@@ -899,11 +925,22 @@ export function createDemoAssistantControls({
     },
     memories: async () => {
       await new Promise((resolve) => setTimeout(resolve, 300));
-      return { kind: 'listed', items: assistantMemories({ memories }, Date.now()) };
+      return { kind: 'listed', ...assistantMemories({ memories, learns }, Date.now()) };
     },
     forgetMemory: async (id) => {
       memories = memories.filter((one) => one.id !== id);
       return 'removed';
+    },
+    shareMemory: async (id) => {
+      memories = memories.map((one) => (one.id === id ? { ...one, proposed: false } : one));
+      return 'shared';
+    },
+    sawMemories: async (ids) => {
+      memories = memories.map((one) => (ids.includes(one.id) ? { ...one, fresh: false } : one));
+    },
+    setLearning: async (next) => {
+      learns = next;
+      return 'saved';
     },
     rateTurn: async () => 'rated',
     judgeFinding: async () => {

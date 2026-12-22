@@ -603,6 +603,7 @@ function LiveCounter({
                   question,
                   conversationId,
                   askId,
+                  follow?.offered,
                 );
               } catch {
                 return { kind: 'unavailable' };
@@ -634,6 +635,16 @@ function LiveCounter({
             forgetMemory: (id) =>
               client
                 .call<'removed' | ChartsFailure>('assistant.forgetMemory', userId, id)
+                .catch((): ChartsFailure => 'unavailable'),
+            shareMemory: (id) =>
+              client
+                .call<'shared' | ChartsFailure>('assistant.shareMemory', userId, id)
+                .catch((): ChartsFailure => 'unavailable'),
+            sawMemories: (ids) =>
+              client.call<void>('assistant.sawMemories', userId, ids).catch(() => undefined),
+            setLearning: (learns) =>
+              client
+                .call<'saved' | ChartsFailure>('assistant.setLearning', userId, learns)
                 .catch((): ChartsFailure => 'unavailable'),
             rateTurn: (conversationId, turnId, helpful) =>
               client

@@ -1,15 +1,55 @@
 // What one answer of Tanya AI is to remember or forget (docs/ai.md, "What it remembers"): each change
-// is checked against what the person already has and the changes before it, and made only once the
-// answer is kept. Only what the person says is remembered, never what was looked up.
-import { AI_MEMORIES_MAX, type AiMemory } from '@bolusi/schemas';
+// is checked against what is already kept and the changes before it, and made only once the answer is
+// kept. Only what the person says is remembered, never what was looked up.
+import { AI_MEMORIES_MAX } from '@bolusi/schemas';
 
 import { unknownFigures } from './figure-check.js';
+import type { Memory } from './memories.js';
 
 export type MemoryChange =
-  | { readonly kind: 'remember'; readonly text: string; readonly replaces?: string }
+  | {
+      readonly kind: 'remember';
+      readonly text: string;
+      readonly replaces?: string;
+      readonly shared?: boolean;
+    }
   | { readonly kind: 'forget'; readonly id: string };
 
-const NO_SUCH = 'Nothing remembered has that id.';
+/** What the book reads of a note that is kept. */
+export type Kept = Pick<Memory, 'id' | 'text' | 'shared'>;
+
+const NO_SUCH = 'Nothing remembered has that id, or it is not theirs to change.';
+
+const SECRET =
+  /\b(?:pin(?:nya)?|otp|passw\w*|passcode|sandi\w*|nik|rekening\w*)\b|\bkode (?:akses|brankas|pintu|wifi|masuk)/i;
+/** Digits written together or in groups, as people write a phone, an account or a KTP. */
+const DIGITS = /\d(?:[ .-]?\d)+/g;
+/** An amount, a day, or two years. */
+const NOT_SECRET = /^(?:\d{1,3}(?:\.\d{3})+|\d{4}-\d{2}-\d{2}|(?:19|20)\d{2}-(?:19|20)\d{2})$/;
+/** Money, or a share of it. */
+const MONEY =
+  /\brp(?=[\W\d]|$)|\d\s*(?:rb|ribu|jt|juta|m|miliar|milyar)\b|\d{1,3}(?:\.\d{3})+|%|\bpersen\b/i;
+
+/** Passwords and long numbers (a PIN, a phone, an account, a KTP) are nobody's to remember. */
+const isSecret = (text: string): boolean =>
+  SECRET.test(text) ||
+  (text.match(DIGITS) ?? []).some(
+    (one) => !NOT_SECRET.test(one) && one.replace(/\D/g, '').length >= 6,
+  );
+
+/** Why a note may not be kept as worded, for the model; null when it may. */
+export function unfit(text: string, shared: boolean, said: readonly string[]): string | null {
+  if (/\[\[P\d+\]\]/.test(text)) {
+    return 'Customers are not remembered. Say so, or remember it without them.';
+  }
+  if (isSecret(text)) return 'PINs, passwords and personal numbers are never kept. Say so.';
+  if (shared && MONEY.test(text)) {
+    return 'What everyone sees holds no amounts of money. Remember it for this person only, and say so.';
+  }
+  return unknownFigures(text, said).length > 0
+    ? 'Only figures the person said are remembered, never ones looked up. Say so.'
+    : null;
+}
 
 export class NoteBook {
   readonly changes: MemoryChange[] = [];
@@ -25,16 +65,31 @@ export class NoteBook {
     this.#lookedUp = true;
   }
 
-  /** Takes it to remember; or why not, for the model. */
-  remember(text: string, replaces: string | undefined, kept: readonly AiMemory[]): string | null {
+  /**
+   * Takes it to remember; or why not, for the model. `kept`: what the person may change; `owner`:
+   * whether the business's notes are theirs.
+   */
+  remember(
+    text: string,
+    options: { readonly replaces?: string | undefined; readonly shared?: boolean | undefined },
+    kept: readonly Kept[],
+    owner: boolean,
+  ): string | null {
+    const { replaces } = options;
+    const shared = options.shared === true;
     return this.#take(
-      { kind: 'remember', text, ...(replaces === undefined ? {} : { replaces }) },
-      this.#refusal(text, replaces, kept),
+      {
+        kind: 'remember',
+        text,
+        ...(replaces === undefined ? {} : { replaces }),
+        ...(shared ? { shared } : {}),
+      },
+      this.#refusal(text, replaces, shared, kept, owner),
     );
   }
 
   /** Takes it to forget; or why not, for the model. */
-  forget(id: string, kept: readonly AiMemory[]): string | null {
+  forget(id: string, kept: readonly Kept[]): string | null {
     return this.#take({ kind: 'forget', id }, this.#has(id, kept) ? null : NO_SUCH);
   }
 
@@ -44,26 +99,39 @@ export class NoteBook {
     return refusal;
   }
 
-  #refusal(text: string, replaces: string | undefined, kept: readonly AiMemory[]): string | null {
-    if (/\[\[P\d+\]\]/.test(text)) {
-      return 'Customers are not remembered. Say so, or remember it without them.';
-    }
+  #refusal(
+    text: string,
+    replaces: string | undefined,
+    shared: boolean,
+    kept: readonly Kept[],
+    owner: boolean,
+  ): string | null {
     if (this.#lookedUp) {
       return 'Nothing is remembered after looking things up. Say you did not note it, and that they can tell you again on its own.';
     }
-    const own = kept.filter((one) => one.id === replaces).map((one) => one.text);
-    if (unknownFigures(text, [...this.said, ...own]).length > 0) {
-      return 'Only figures the person said are remembered, never ones looked up. Say so.';
+    if (shared && !owner) {
+      return 'Only an owner tells you things for everyone. Remember it for this person only, and say so.';
     }
-    if (replaces !== undefined) return this.#has(replaces, kept) ? null : NO_SUCH;
-    const added = this.changes.filter((one) => one.kind === 'remember').length;
-    return kept.filter((one) => this.#has(one.id, kept)).length + added >= AI_MEMORIES_MAX
+    const own = kept.filter((one) => one.id === replaces).map((one) => one.text);
+    const wrong = unfit(text, shared, [...this.said, ...own]);
+    if (wrong !== null) return wrong;
+    if (replaces !== undefined) {
+      if (!this.#has(replaces, kept)) return NO_SUCH;
+      return kept.find((one) => one.id === replaces)!.shared === shared
+        ? null
+        : 'A note for everyone and one for this person do not replace each other. Remember it without replaces.';
+    }
+    const added = this.changes.filter(
+      (one) => one.kind === 'remember' && (one.shared === true) === shared,
+    ).length;
+    return kept.filter((one) => one.shared === shared && this.#has(one.id, kept)).length + added >=
+      AI_MEMORIES_MAX
       ? 'The list is full. Say so: they can delete some of it under "Yang diingat".'
       : null;
   }
 
   /** Whether it is remembered and no change before this one takes it away. */
-  #has(id: string, kept: readonly AiMemory[]): boolean {
+  #has(id: string, kept: readonly Kept[]): boolean {
     return (
       kept.some((one) => one.id === id) &&
       !this.changes.some((one) => (one.kind === 'forget' ? one.id : one.replaces) === id)

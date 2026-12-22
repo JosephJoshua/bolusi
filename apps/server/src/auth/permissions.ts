@@ -399,6 +399,18 @@ export async function holdsOwnerPowers(db: TenantDb, userId: string): Promise<bo
   return rolesConferOwnerPowers(db, roles);
 }
 
+/** Whether `userId` owns the whole business: a store owner's word is only their store's. */
+export async function ownsBusiness(db: TenantDb, userId: string): Promise<boolean> {
+  const role = await db
+    .selectFrom('userRoles')
+    .innerJoin('roles', 'roles.id', 'userRoles.roleId')
+    .select('roles.id')
+    .where('userRoles.userId', '=', userId)
+    .where('roles.scopeType', '=', 'tenant')
+    .executeTakeFirst();
+  return role !== undefined;
+}
+
 /**
  * May `actorUserId` reset or unlock `targetUserId`'s PIN as far as owner powers go? An owner's PIN is
  * the main owner's to manage: handing it over is handing over the account. The permission itself
