@@ -1107,6 +1107,22 @@
       "chatWith": "WhatsApp dengan {name}"
     },
     "otherSources": "Data lain ({count})",
+    "task": {
+      "unsent": "Tugas · belum dikirim",
+      "one": "Tugas",
+      "words": "Yang perlu dikerjakan",
+      "send": "Kirim tugas",
+      "edit": "Ubah",
+      "cancelEdit": "Kembali",
+      "waiting": "Menunggu terkirim",
+      "sent": "Terkirim di Chat",
+      "done": "Sudah selesai",
+      "refused": "Belum terkirim. Periksa di Chat.",
+      "corrected": "Sudah diganti tugas di bawah",
+      "earlier": "Tugas sebelumnya sudah terkirim. Ubah di Chat.",
+      "past": "Tanggalnya sudah lewat. Pilih yang lain.",
+      "open": "Buka Chat"
+    },
     "reminder": {
       "title": "Pengingat",
       "entry": "Yang akan dikabarkan kepada Anda",

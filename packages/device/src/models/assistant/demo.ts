@@ -17,6 +17,8 @@ import {
 import type { AssistantControls, OverviewControls } from '../../bootstrap/assistant.js';
 import type { VoiceRecorder } from '@bolusi/modules/screen-kit';
 
+import { DEMO_CHAT_ANI } from '../chat/demo.js';
+
 import { savedCharts } from './charts.js';
 import { asReported, DEMO_NOVEMBER_PAYMENTS, demoOverview } from './demo-overview.js';
 import { demoRecordAnswer } from './demo-records.js';
@@ -795,6 +797,22 @@ function demoAnswer(question: string): AskRes {
           ],
           unmatched: ['2 × LCD iPhone 11', '3 × baterai Vivo Y12'],
           store: DEMO_DRAFT_STORE,
+        },
+      ],
+    };
+  }
+  if (/^\s*suruh/i.test(question)) {
+    return {
+      answer: 'Sudah saya siapkan. Periksa dahulu tugasnya.',
+      sources: [],
+      drafts: [
+        {
+          kind: 'chat.task',
+          assigneeId: DEMO_CHAT_ANI,
+          assigneeName: 'Ani Wijayanti',
+          assigneeStore: 'Toko Sorong',
+          text: 'Tolong hitung stok LCD di etalase, lalu catat yang kurang di Barang.',
+          dueDay: storeDayOf(Date.now() + 86_400_000),
         },
       ],
     };

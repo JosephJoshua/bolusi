@@ -144,6 +144,7 @@ import { pinView } from '@bolusi/device/models/pin/model';
 import { CHAT_VIDEO_MAX_SECONDS } from '@bolusi/schemas';
 import { AiLimitsScreen } from './src/screens/settings/AiLimitsScreen.js';
 import { AssistantScreen, type DraftCards } from './src/screens/assistant/AssistantScreen.js';
+import { TaskDraftCard } from './src/screens/assistant/TaskDraftCard.js';
 import { ChatHome, type ChatAsked } from './src/screens/chat/ChatHome.js';
 import type { ChatVoices } from './src/screens/chat/voice.js';
 import { BerandaScreen } from './src/screens/assistant/BerandaScreen.js';
@@ -1959,6 +1960,24 @@ export default function App(props: AppProps): React.JSX.Element {
       ),
     [cardRepair, cardCustomers, cardSales, cardItems, cardBills, cardTransfers, openHit],
   );
+  // A message Tanya AI showed or sent, in its chat: closing it comes back to the answer.
+  const openChatAt = useCallback(
+    ({
+      conversationId,
+      messageId,
+    }: {
+      readonly conversationId: string;
+      readonly messageId: string;
+    }) => {
+      chatTaps.current += 1;
+      tabUnderAnswer.current = tab;
+      setChatOpen({ conversationId, messageId, nonce: chatTaps.current });
+      setRoute('home');
+      selectTab('chat');
+      openedFromAssistant.current = true;
+    },
+    [selectTab, tab],
+  );
   // What Tanya AI drafts is checked and saved on a card under its answer, by whoever could save it
   // in its own place: a store cost, a supplier order, a message to a customer.
   const buying = props.repair?.purchasing;
@@ -2003,6 +2022,19 @@ export default function App(props: AppProps): React.JSX.Element {
               onOpenForm={(newOrder) => openOrders({ newOrder })}
             />
           </PurchasingRuntimeProvider>
+        ) : null;
+      case 'chat.task':
+        return props.chat !== undefined && homeTabs.includes('chat') ? (
+          <TaskDraftCard
+            draft={draft}
+            turnId={turnId}
+            corrected={corrected}
+            chat={props.chat}
+            onOpenChat={(at) => {
+              leave();
+              openChatAt(at);
+            }}
+          />
         ) : null;
       case 'inventory.transfer':
         return itemsRuntime !== undefined &&
@@ -2079,18 +2111,7 @@ export default function App(props: AppProps): React.JSX.Element {
   const answerRecords = useMemo<HeldRecords>(
     () => ({
       lookup: chatCards.lookup,
-      ...(homeTabs.includes('chat')
-        ? {
-            openMessage: ({ conversationId, messageId }) => {
-              chatTaps.current += 1;
-              tabUnderAnswer.current = tab;
-              setChatOpen({ conversationId, messageId, nonce: chatTaps.current });
-              setRoute('home');
-              selectTab('chat');
-              openedFromAssistant.current = true;
-            },
-          }
-        : {}),
+      ...(homeTabs.includes('chat') ? { openMessage: openChatAt } : {}),
       ...(chatCards.opener === undefined
         ? {}
         : {
@@ -2105,7 +2126,7 @@ export default function App(props: AppProps): React.JSX.Element {
             },
           }),
     }),
-    [chatCards, homeTabs, selectTab, tab],
+    [chatCards, homeTabs, openChatAt, tab],
   );
   // Barang mounts on its first visit and then stays, like Servisan; it unmounts with the session.
   const [itemsOpenedBy, setItemsOpenedBy] = useState<string | null>(null);

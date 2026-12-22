@@ -51,6 +51,7 @@ export interface StaffChatRoomActions {
     more?: {
       readonly mentions?: readonly string[] | undefined;
       readonly announcement?: boolean | undefined;
+      readonly messageId?: string | undefined;
     },
   ): string;
   edit(messageId: string, body: string): void;
@@ -908,6 +909,21 @@ export interface StaffChatTaskForm {
 
 const TASK_DAY_MS = 86_400_000;
 
+/** The days a task can be due counted from `at`, with the one it has already first when it is another. */
+function taskDues(at: number, held: string | null): readonly StaffChatTaskDue[] {
+  const offered: StaffChatTaskDue[] = STAFF_CHAT_TASK_DUE.map((choice) => ({
+    key: choice.key,
+    day: choice.days === null ? null : storeDayOf(at + choice.days * TASK_DAY_MS),
+  }));
+  return offered.some((choice) => choice.day === held)
+    ? offered
+    : [{ key: 'kept', day: held }, ...offered];
+}
+
+/** Of the days offered, the one a task has. */
+const dueOf = (dues: readonly StaffChatTaskDue[], held: string | null): StaffChatTaskDueKey =>
+  dues.find((choice) => choice.day === held)?.key ?? 'none';
+
 /**
  * The form that makes a message a task: one person it is for, and the day it is due or none.
  * `now` is read when the form opens, so "Besok" means the day after the person asked.
@@ -927,18 +943,13 @@ export function useStaffChatTask({
   } | null>(null);
   const open = useCallback(
     (target: StaffChatTaskTarget) => {
-      const at = now();
-      const offered: StaffChatTaskDue[] = STAFF_CHAT_TASK_DUE.map((choice) => ({
-        key: choice.key,
-        day: choice.days === null ? null : storeDayOf(at + choice.days * TASK_DAY_MS),
-      }));
       const held = target.task?.dueDay ?? null;
-      const same = offered.find((choice) => choice.day === held);
+      const dues = taskDues(now(), held);
       setForm({
         target,
-        dues: same === undefined ? [{ key: 'kept', day: held }, ...offered] : offered,
+        dues,
         assigneeId: target.task?.assigneeId ?? null,
-        due: same?.key ?? 'kept',
+        due: dueOf(dues, held),
       });
     },
     [now],
@@ -967,5 +978,67 @@ export function useStaffChatTask({
       setTask(form.target.messageId, form.assigneeId, day);
       setForm(null);
     }, [form, setTask]),
+  };
+}
+
+/** What sending a task written for someone asks of the controller. */
+export interface StaffTaskSender {
+  openDirect(peerId: string): string;
+  send: StaffChatRoomActions['send'];
+  setTask(messageId: string, assigneeId: string, dueDay: string | null): void;
+}
+
+/** A task as it was written for a colleague, before it is sent. */
+export interface StaffTaskWritten {
+  readonly assigneeId: string;
+  readonly text: string;
+  readonly dueDay: string | null;
+}
+
+/**
+ * A task written for a colleague outside their chat (Tanya AI), sent there as a message made into a
+ * task. `messageId` is the message it becomes, so sent twice it is still one; null for a new one,
+ * kept in `sentId`. Its words and day can be changed first.
+ */
+export function useStaffTaskDraft(
+  written: StaffTaskWritten,
+  messageId: string | null,
+  sender: StaffTaskSender,
+  now: number,
+) {
+  const [sentId, setSentId] = useState(messageId);
+  const [form, setForm] = useState<{ readonly text: string; readonly dueDay: string | null }>(
+    written,
+  );
+  // What it held as its fields were opened, to go back to; null while they are closed.
+  const [before, setBefore] = useState<typeof form | null>(null);
+  const dues = taskDues(now, form.dueDay);
+  const text = form.text.trim();
+  return {
+    /** The message it became, or becomes. */
+    sentId,
+    text: form.text,
+    dueDay: form.dueDay,
+    setText: (next: string) => setForm((was) => ({ ...was, text: next })),
+    dues,
+    due: dueOf(dues, form.dueDay),
+    setDue: (key: StaffChatTaskDueKey) => {
+      const day = dues.find((choice) => choice.key === key)?.day ?? null;
+      setForm((was) => ({ ...was, dueDay: day }));
+    },
+    editing: before !== null,
+    /** Opens the fields, or goes back from them with nothing changed. */
+    turn: () => {
+      if (before !== null) setForm(before);
+      setBefore(before === null ? form : null);
+    },
+    worded: text !== '',
+    send: () => {
+      const id = sender.send(sender.openDirect(written.assigneeId), text, null, [], null, {
+        messageId: messageId ?? undefined,
+      });
+      sender.setTask(id, written.assigneeId, form.dueDay);
+      setSentId(id);
+    },
   };
 }

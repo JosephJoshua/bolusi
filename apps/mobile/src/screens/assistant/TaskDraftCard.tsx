@@ -1,0 +1,133 @@
+/** A task for a colleague Tanya AI filled in, checked and sent to their chat (phone). */
+import type { ChatController } from '@bolusi/device/bootstrap/chat';
+import {
+  taskCard,
+  taskChat,
+  taskDayStands,
+  taskDueLine,
+} from '@bolusi/device/models/assistant/task-draft';
+import { taskDueChoice } from '@bolusi/device/models/chat/tasks';
+import { t } from '@bolusi/i18n';
+import { useStaffChat, useStaffTaskDraft } from '@bolusi/modules/screen-kit';
+import { DraftCard } from '@bolusi/modules/screen-kit/screens/draft-card';
+import { AI_TASK_TEXT_MAX, type StaffTaskDraft } from '@bolusi/schemas';
+import { color, radius, SegmentedControl, space, Text, TextInput, type } from '@bolusi/ui';
+import { StyleSheet, View } from 'react-native';
+
+const TEST_ID = 'assistant-task-card';
+
+export function TaskDraftCard({
+  draft,
+  turnId,
+  corrected,
+  chat,
+  onOpenChat,
+}: {
+  readonly draft: StaffTaskDraft;
+  readonly turnId: string | null;
+  readonly corrected: boolean;
+  readonly chat: ChatController;
+  readonly onOpenChat: (at: {
+    readonly conversationId: string;
+    readonly messageId: string;
+  }) => void;
+}): React.JSX.Element {
+  const now = Date.now();
+  const state = useStaffChat(chat);
+  const form = useStaffTaskDraft(draft, turnId, chat, now);
+  const card = taskCard(draft, { messageId: form.sentId, corrected }, state, now);
+  const { outcome } = card;
+  const about = outcome?.messageId ?? null;
+  const unsent = outcome === null;
+  const editing = unsent && form.editing;
+  const late = unsent && !taskDayStands(form.dueDay, now);
+  return (
+    <DraftCard
+      title={card.title}
+      headline={card.name}
+      lines={editing ? [] : [unsent ? taskDueLine(form.dueDay, now) : card.due]}
+      place={card.place}
+      hint={late ? t('auth.assistant.task.past') : null}
+      primary={
+        unsent
+          ? {
+              label: t('auth.assistant.task.send'),
+              onPress: form.send,
+              disabled: late || !form.worded,
+            }
+          : undefined
+      }
+      secondary={
+        unsent
+          ? [
+              {
+                label: t(editing ? 'auth.assistant.task.cancelEdit' : 'auth.assistant.task.edit'),
+                onPress: form.turn,
+                testID: `${TEST_ID}.edit`,
+              },
+            ]
+          : []
+      }
+      outcome={
+        outcome === null
+          ? undefined
+          : {
+              said: outcome.said,
+              tone: outcome.tone === 'attention' ? 'warning' : outcome.tone,
+              open:
+                about === null
+                  ? undefined
+                  : {
+                      label: t('auth.assistant.task.open'),
+                      onPress: () =>
+                        onOpenChat({
+                          conversationId: taskChat(draft, state.userId),
+                          messageId: about,
+                        }),
+                    },
+            }
+      }
+      testID={TEST_ID}
+    >
+      {editing ? (
+        <View style={styles.fields}>
+          <TextInput
+            label={t('auth.assistant.task.words')}
+            value={form.text}
+            onChangeText={form.setText}
+            multiline
+            maxLength={AI_TASK_TEXT_MAX}
+            testID={`${TEST_ID}.text`}
+          />
+          <View style={styles.when}>
+            <Text style={styles.ask} accessibilityRole="header">
+              {t('auth.chat.task.when')}
+            </Text>
+            <SegmentedControl
+              options={form.dues.map((choice) => ({
+                value: choice.key,
+                label: taskDueChoice(choice, now),
+              }))}
+              value={form.due}
+              onChange={form.setDue}
+              testID={`${TEST_ID}.due`}
+            />
+          </View>
+        </View>
+      ) : (
+        <View style={styles.quote}>
+          <Text style={styles.words}>{unsent ? form.text : card.text}</Text>
+        </View>
+      )}
+    </DraftCard>
+  );
+}
+
+const styles = StyleSheet.create({
+  fields: { gap: space.md },
+  when: { gap: space.sm },
+  ask: { ...type.bodySm, color: color.textMuted, fontWeight: '700' },
+  // The words as the colleague will read them, set apart from what the card says about them.
+  quote: { padding: space.md, borderRadius: radius.md, backgroundColor: color.surfaceAlt },
+  words: { ...type.bodySm, color: color.text },
+});
