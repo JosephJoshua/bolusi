@@ -2013,7 +2013,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await askNow('Harga reseller kabel data Vivan naik 5 ribu');
     await page.getByTestId('sales.desk.aiPrices.primary').click();
     await expect(page.getByTestId('sales.desk.aiPrices.outcome')).toContainText('Harga tersimpan');
-    await check(`assistant-draft-prices-saved-${size}`);
+    await check(`assistant-draft-prices-saved-${size}`, ['stranded-action']);
     // A new servisan told in a sentence is finished on the usual form.
     await messageField
       .locator('textarea')
