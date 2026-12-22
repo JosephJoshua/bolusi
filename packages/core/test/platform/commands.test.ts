@@ -183,12 +183,16 @@ describe('01 §6 envelope scope — the mechanism review-17 deleted and nothing 
   });
 
   test('the manifest declares exactly the tenant-scoped types (the T-14 denominator)', () => {
-    // The mechanism's whole footprint, asserted from the REAL registry. Four types examined, two
+    // The mechanism's whole footprint, asserted from the REAL registry. Five types examined, three
     // tenant-scoped — so "scopes resolve" is not vacuously true over an empty set, and a type
     // silently flipping scope is a red test rather than a shipped bug.
     const types = platformRegistry.operations.types();
-    expect(types).toHaveLength(4);
-    const tenantWide = ['platform.user_locale_changed', 'platform.search_words_changed'];
+    expect(types).toHaveLength(5);
+    const tenantWide = [
+      'platform.user_locale_changed',
+      'platform.search_words_changed',
+      'platform.practice_marked',
+    ];
     const tenantScoped = types.filter((t) => platformRegistry.operations.scopeFor(t) === 'tenant');
     expect([...tenantScoped].sort()).toEqual([...tenantWide].sort());
     // … and the rest really are store-scoped (not `undefined` masquerading as "not tenant").

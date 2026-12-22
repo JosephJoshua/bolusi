@@ -1918,7 +1918,13 @@
     "hush": "Matikan suara",
     "done": "Selesai",
     "missed": "Belum pas",
-    "missedHint": "Ada yang belum sama. Coba sekali lagi."
+    "missedHint": "Ada yang belum sama. Coba sekali lagi.",
+    "offer": "Ingin belajar dulu?",
+    "offerHint": "Coba pekerjaan Anda di toko latihan. Uang dan barang di toko asli tetap aman.",
+    "offerYes": "Mulai belajar",
+    "offerLater": "Nanti saja",
+    "progress": "{done} dari {count} pelajaran selesai",
+    "progressNone": "Belum mulai berlatih"
   },
   "booking": {
     "section": "Janji",

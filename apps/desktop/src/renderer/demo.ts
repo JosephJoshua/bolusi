@@ -19,6 +19,7 @@ import { createDemoAuditLog } from '@bolusi/device/models/staff/audit-demo';
 import {
   demoBusy,
   demoNewStore,
+  demoNewHere,
   demoRepairRuntime,
   type DemoRepairRole,
 } from '@bolusi/modules/repair/demo';
@@ -135,6 +136,8 @@ async function signaturePng({ strokes, pad }: DrawnSignature): Promise<Uint8Arra
 
 /** The page setting that fills the demo's Perlu dicek (`busy=1`), set by the layout check. */
 export const DEMO_BUSY_KEY = 'bolusi.demo.attention';
+/** Set to `?new=1`, everyone is new here and is offered Latihan. */
+export const DEMO_NEW_KEY = 'bolusi.demo.new';
 
 /** A fresh store's worth of servisan for this person; switching people starts over. */
 /** `visiting`: another store open, read-only but for its decisions, as the core runs a visit. */
@@ -148,6 +151,7 @@ export function demoRuntimeFor(
     ...(visiting ? { offers: offeredOnVisit } : {}),
     volume: 'store',
     newStore: demoNewStore(window.localStorage.getItem(DEMO_BUSY_KEY) ?? ''),
+    newHere: demoNewHere(window.localStorage.getItem(DEMO_NEW_KEY) ?? window.location.search),
     // The layout check fills Perlu dicek, to see it at volume: the file page keeps no query, so it
     // asks through a page setting.
     ...(demoBusy(window.localStorage.getItem(DEMO_BUSY_KEY) ?? '')

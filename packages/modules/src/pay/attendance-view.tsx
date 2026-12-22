@@ -574,6 +574,8 @@ export function noteSignIn(userId: string): void {
  */
 export function useClockAsk(now: () => number): {
   readonly ask: boolean;
+  /** It is not asked, or not any more, so something else may be. */
+  readonly settled: boolean;
   readonly answered: () => void;
 } {
   const runtime = usePayRuntime();
@@ -596,7 +598,7 @@ export function useClockAsk(now: () => number): {
     askedToday.add(key);
     setAnswers((n) => n + 1);
   };
-  return { ask, answered };
+  return { ask, settled: !ask && today.status !== 'loading', answered };
 }
 
 // ── the month's late list ──────────────────────────────────────────────────────────────────────

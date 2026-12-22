@@ -3,12 +3,13 @@
     "conflictDetected": "Data bentrok terdeteksi",
     "conflictAcknowledged": "Ditandai sudah dicek",
     "userLocaleChanged": "Bahasa diubah",
-    "searchWordsChanged": "Kata pencarian diubah"
+    "searchWordsChanged": "Kata pencarian diubah",
+    "practiceMarked": "Latihan dicatat"
   },
   "refusal": {
     "conflictNotFound": "Data bentrok ini tidak ditemukan.",
     "ownConflict": "Perubahan Anda sendiri harus dicek oleh pemilik lain.",
-    "notYourPreference": "Bahasa hanya dapat diubah oleh pemilik akun.",
+    "notYourPreference": "Ini hanya dapat diubah oleh pemilik akun.",
     "idTaken": "Data ini belum dapat disimpan. Silakan buat ulang.",
     "decisionNeedsPin": "Belum disetujui. Masukkan PIN persetujuan saat terhubung internet, atau setujui di HP Anda sendiri.",
     "notThisBusiness": "Perubahan ini bukan untuk usaha Anda."

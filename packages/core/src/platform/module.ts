@@ -20,6 +20,8 @@ import {
   acknowledgeConflictInput,
   changeSearchWordsHandler,
   changeSearchWordsInput,
+  markPracticeHandler,
+  markPracticeInput,
   setLocaleHandler,
   setLocaleInput,
 } from './commands.js';
@@ -27,15 +29,17 @@ import {
   CONFLICTS_TABLE,
   PLATFORM_MODULE_ID,
   PLATFORM_PERMISSION,
+  PRACTICE_MARKS_TABLE,
   SEARCH_WORDS_TABLE,
   USER_PREFS_TABLE,
 } from './constants.js';
 import { PLATFORM_REFUSALS } from './rules.js';
 import { platformOperations } from './operations.js';
 import { conflictsTable } from './projections/conflicts.js';
+import { practiceMarksTable } from './projections/practice-marks.js';
 import { searchWordsTable } from './projections/search-words.js';
 import { userPrefsTable } from './projections/user-prefs.js';
-import { listConflictsQuery, searchWordsQuery } from './queries.js';
+import { listConflictsQuery, practiceMarksQuery, searchWordsQuery } from './queries.js';
 import type { PlatformDatabase } from './schema.js';
 
 /** The manifest as authored (04 §1). */
@@ -50,6 +54,7 @@ export const platformModuleManifest = {
       [CONFLICTS_TABLE]: conflictsTable,
       [USER_PREFS_TABLE]: userPrefsTable,
       [SEARCH_WORDS_TABLE]: searchWordsTable,
+      [PRACTICE_MARKS_TABLE]: practiceMarksTable,
     },
     // No `migrations` — see the file header.
   },
@@ -143,6 +148,11 @@ export const platformModuleManifest = {
       input: setLocaleInput,
       handler: setLocaleHandler,
     },
+    markPractice: {
+      permission: PLATFORM_PERMISSION.setLocale,
+      input: markPracticeInput,
+      handler: markPracticeHandler,
+    },
     changeSearchWords: {
       permission: PLATFORM_PERMISSION.manageSearchWords,
       input: changeSearchWordsInput,
@@ -153,6 +163,7 @@ export const platformModuleManifest = {
   queries: {
     listConflicts: listConflictsQuery,
     searchWords: searchWordsQuery,
+    practiceMarks: practiceMarksQuery,
   },
 } as const satisfies ModuleManifest<PlatformDatabase>;
 

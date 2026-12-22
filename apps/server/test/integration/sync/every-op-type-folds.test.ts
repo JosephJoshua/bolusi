@@ -1154,6 +1154,13 @@ function journey(world: ChainWorld): OpSpec[] {
       storeId: null,
       payload: { groups: [['aki', 'baterai']] },
     },
+    {
+      type: 'platform.practice_marked',
+      entityType: 'practice',
+      entityId: world.userId,
+      storeId: null,
+      payload: { mark: 'receive' },
+    },
 
     // notes
     {

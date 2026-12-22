@@ -15,6 +15,7 @@ import {
   type Lesson,
   type LessonPages,
   type LessonVoice,
+  type PracticePort,
   type PracticeStart,
 } from '@bolusi/modules/repair/desktop';
 import { parseSalesDraft, type SaleDraftKeeping } from '@bolusi/modules/sales/desktop';
@@ -64,10 +65,12 @@ interface PractisingProps {
   readonly start: PracticeStart;
   readonly person: CounterPerson;
   readonly onLeave: () => void;
+  /** The real store's records, where a lesson done is noted. */
+  readonly records: PracticePort;
 }
 
-function PracticePages({ start, person, onLeave }: PractisingProps): React.JSX.Element {
-  const { page, lessons, finished, show, back, end } = useLessonPages(start, onLeave);
+function PracticePages({ start, person, onLeave, records }: PractisingProps): React.JSX.Element {
+  const { page, lessons, finished, show, back, end } = useLessonPages(start, onLeave, records);
   if (page.kind === 'store') {
     return (
       <PracticeStore

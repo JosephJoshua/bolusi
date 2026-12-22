@@ -85,6 +85,7 @@ import {
   customerCardHit,
   customerSearchSources,
   openLink,
+  PracticeOffer,
   type PracticeStart,
   repairSearchSources,
   ticketCardHit,
@@ -968,11 +969,15 @@ function CounterPages({
   const leaving = (item: MenuItem): MenuItem =>
     item.key === 'lock' ? item : { ...item, onSelect: () => leave(item.onSelect) };
   // Offered to everyone: whoever has no Mulai learns their jobs from here.
-  const openPractice = (): void =>
-    onPractice?.({
-      tasks: jobsOf(placesShown, repair),
-      hasPermission: repair.hasPermission,
-    });
+  const practiceStart: PracticeStart = {
+    tasks: jobsOf(placesShown, repair),
+    hasPermission: repair.hasPermission,
+  };
+  const openPractice = (): void => onPractice?.(practiceStart);
+  const practiceOffer =
+    onPractice === undefined ? null : (
+      <PracticeOffer key={person.userId} start={practiceStart} onPractice={openPractice} />
+    );
   const personMenu: readonly MenuItem[] = [
     ...menuItems.filter((item) => item.tone !== 'danger').map(leaving),
     ...(showsClock
@@ -2035,12 +2040,20 @@ function CounterPages({
           <ClockDialog now={Date.now} onClose={() => setClockOpen(false)} />
         </PayRuntimeProvider>
       ) : null}
-      {/* Asked once a day of whoever signs in here without having clocked in, after this PC's setup. */}
-      {!inBrowser && showsClock && pay !== null && !clockOpen && page.kind !== 'setup' ? (
+      {/* Asked once a day of whoever signs in here without having clocked in, after this PC's setup;
+          then, once, Latihan. */}
+      {clockOpen || page.kind === 'setup' ? null : !inBrowser && showsClock && pay !== null ? (
         <PayRuntimeProvider runtime={pay}>
-          <ClockAsk key={person.userId} now={Date.now} onClock={() => setClockOpen(true)} />
+          <ClockAsk
+            key={person.userId}
+            now={Date.now}
+            onClock={() => setClockOpen(true)}
+            next={practiceOffer}
+          />
         </PayRuntimeProvider>
-      ) : null}
+      ) : (
+        practiceOffer
+      )}
     </AppShell>
   );
   return (

@@ -20,8 +20,10 @@ import {
   NO_SYNONYMS,
   AUTH_PERMISSION,
   PLATFORM_PERMISSION,
+  PRACTICE_LATER,
   shopWordsSchema,
   type PaperSettings,
+  type PracticeMarkRow,
 } from '@bolusi/core';
 import type { ReadPriceListRes } from '@bolusi/schemas';
 import type {
@@ -1107,6 +1109,11 @@ export function demoTicketCount(search: string): number {
 }
 
 /** Whether a preview URL asks for a full Perlu dicek (`?busy=1`): many requests and flagged records. */
+/** Opened with `?new=1`: everyone is new here, so Latihan is offered. */
+export function demoNewHere(search: string): boolean {
+  return new URLSearchParams(search).get('new') === '1';
+}
+
 export function demoBusy(search: string): boolean {
   return new URLSearchParams(search).get('busy') === '1';
 }
@@ -1247,6 +1254,8 @@ export interface DemoRepairOptions {
   readonly busyAttention?: boolean | undefined;
   /** A store before its first day: no items, no money yet, for "Siapkan toko" (store-setup.tsx). */
   readonly newStore?: boolean | undefined;
+  /** Nobody has been offered Latihan yet, so it is offered at once. */
+  readonly newHere?: boolean | undefined;
   /**
    * Which permissions' actions the screens are offered, as the core's `offers` on a store visit;
    * every one when left out.
@@ -1264,6 +1273,24 @@ export function demoRoleOf(userId: string): DemoRepairRole | undefined {
   );
 }
 
+/** Everyone has answered the offer of Latihan, and two of Karyawan have done some lessons. */
+function demoPractised(now: number): readonly PracticeMarkRow[] {
+  const mark = (role: DemoRepairRole, what: string): PracticeMarkRow => ({
+    userId: DEMO_REPAIR_ROLES[role].userId,
+    mark: what,
+    markedAt: now,
+  });
+  return [
+    ...(Object.keys(DEMO_REPAIR_ROLES) as DemoRepairRole[]).map((role) =>
+      mark(role, PRACTICE_LATER),
+    ),
+    mark('technician', 'take'),
+    mark('manager', 'decide'),
+    mark('manager', 'arrive'),
+    mark('manager', 'receive'),
+  ];
+}
+
 export function demoRepairRuntime(
   role: DemoRepairRole = 'owner',
   {
@@ -1273,6 +1300,7 @@ export function demoRepairRuntime(
     flaggedCash = ['m-1'],
     busyAttention = false,
     newStore = false,
+    newHere = false,
     offers = () => true,
   }: DemoRepairOptions = {},
 ): DemoRepairRuntime {
@@ -2695,6 +2723,7 @@ export function demoRepairRuntime(
   // Last night's float came in after the count it is dated before, and yesterday's count found a
   // screen fewer: Perlu dicek asks an owner to look at both.
   const conflicts = demoCountConflicts({
+    practised: newHere ? [] : demoPractised(now),
     flagged: [
       ...flaggedCash.map((entryId) => ({
         entryId,

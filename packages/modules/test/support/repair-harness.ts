@@ -198,6 +198,11 @@ export interface RepairHarness {
     input: unknown,
     userId: string,
   ): Promise<{ rows: readonly QueryRow[]; nextCursor: string | null }>;
+  queryPlatform<K extends keyof typeof platformModule.queries>(
+    query: K,
+    input: Parameters<(typeof platformModule.queries)[K]['input']['parse']>[0],
+    userId: string,
+  ): Promise<{ rows: readonly unknown[] }>;
   /** Run a platform command (the owner's search words) as `userId`. */
   platform<K extends keyof typeof platformModule.commands>(
     command: K,
@@ -322,9 +327,13 @@ export async function openRepairHarness(
                 S.sell,
                 // Every role clocks in (role-abilities ROLE_BASE_PERMISSIONS).
                 W.clock,
+                PLATFORM_PERMISSION.setLocale,
               ]),
             ],
-            [TECHNICIAN_ROLE, role([P.read, P.work, I.read, I.useParts, W.clock])],
+            [
+              TECHNICIAN_ROLE,
+              role([P.read, P.work, I.read, I.useParts, W.clock, PLATFORM_PERMISSION.setLocale]),
+            ],
             [
               OWNER_ROLE,
               role(
@@ -362,6 +371,8 @@ export async function openRepairHarness(
                 P.releaseDevice,
                 P.editCustomer,
                 AUTH_PERMISSION.userCreate,
+                AUTH_PERMISSION.userEdit,
+                PLATFORM_PERMISSION.setLocale,
                 // Categories are the business owner's alone (a tenant-wide permission).
                 ...Object.values(I).filter((id) => id !== I.manageCategories),
                 ...Object.values(M).filter(
@@ -521,6 +532,13 @@ export async function openRepairHarness(
         runtime.commands.createContext(userId),
       );
       return (outcome as { result?: unknown }).result;
+    },
+    queryPlatform: async (query, input, userId) => {
+      return (await runtime.queries.execute(
+        platformModule.queries[query] as never,
+        input as never,
+        { tenantId, storeId, userId, deviceId },
+      )) as { rows: readonly QueryRow[]; nextCursor: string | null };
     },
     queryInventory: async (query, input, userId) => {
       return (await runtime.queries.execute(

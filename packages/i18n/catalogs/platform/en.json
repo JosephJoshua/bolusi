@@ -3,12 +3,13 @@
     "conflictDetected": "Conflict detected",
     "conflictAcknowledged": "Mark as checked",
     "userLocaleChanged": "Language changed",
-    "searchWordsChanged": "Search words changed"
+    "searchWordsChanged": "Search words changed",
+    "practiceMarked": "Practice noted"
   },
   "refusal": {
     "conflictNotFound": "This conflict wasn’t found.",
     "ownConflict": "Another owner must check your own change.",
-    "notYourPreference": "Only the account’s owner can change its language.",
+    "notYourPreference": "Only the account’s owner can change this.",
     "idTaken": "This couldn’t be saved. Create it again.",
     "decisionNeedsPin": "Not approved. This needs your approval PIN, checked online, or approve it on your own phone.",
     "notThisBusiness": "This change is not for your business."

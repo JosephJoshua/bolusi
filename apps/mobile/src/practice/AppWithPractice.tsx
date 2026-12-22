@@ -70,7 +70,11 @@ const nothingDone = (): Promise<void> => Promise.resolve();
 function Practice(
   props: AppProps & { readonly start: PracticeStart; readonly onLeave: () => void },
 ): React.JSX.Element {
-  const { page, lessons, finished, show, back, end } = useLessonPages(props.start, props.onLeave);
+  const { page, lessons, finished, show, back, end } = useLessonPages(
+    props.start,
+    props.onLeave,
+    props.repair?.conflicts,
+  );
   const top = topInset(useContext(SafeAreaInsetsContext));
   if (page.kind === 'store') {
     return <PracticeApp {...props} lesson={page.lesson} onLeave={back} onEnd={end} />;

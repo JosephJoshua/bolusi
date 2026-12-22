@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 
 import { outcomeOf, type Lesson } from './lesson.js';
 import { lessonsFor } from './lessons.js';
+import { useMyPractice, type PracticePort } from './practice-marks.js';
 import type { PracticeStart } from './start.js';
 
 export type LessonPage =
@@ -14,7 +15,7 @@ export type LessonPage =
 export interface LessonPages {
   readonly page: LessonPage;
   readonly lessons: readonly Lesson[];
-  /** The lessons done in this practice. */
+  /** The lessons this person has done, now or before. */
   readonly finished: ReadonlySet<string>;
   readonly show: (page: LessonPage) => void;
   /** Back to the lessons, or out where there are none. */
@@ -23,12 +24,17 @@ export interface LessonPages {
   readonly end: (lesson: Lesson, outcome: 'done' | 'missed') => void;
 }
 
-export function useLessonPages(start: PracticeStart, onLeave: () => void): LessonPages {
+export function useLessonPages(
+  start: PracticeStart,
+  onLeave: () => void,
+  /** The real store's records, where a lesson done is noted. */
+  port: PracticePort,
+): LessonPages {
   const lessons = useMemo(() => lessonsFor(start), [start]);
   const [page, show] = useState<LessonPage>(
     lessons.length === 0 ? { kind: 'store', lesson: null } : { kind: 'list' },
   );
-  const [finished, setFinished] = useState<ReadonlySet<string>>(new Set());
+  const { done: finished, note } = useMyPractice(port);
   return {
     page,
     lessons,
@@ -36,7 +42,7 @@ export function useLessonPages(start: PracticeStart, onLeave: () => void): Lesso
     show,
     back: page.kind === 'list' || lessons.length === 0 ? onLeave : () => show({ kind: 'list' }),
     end: (lesson, outcome) => {
-      if (outcome === 'done') setFinished((done) => new Set(done).add(lesson.id));
+      if (outcome === 'done') note(lesson);
       show({ kind: outcome, lesson });
     },
   };

@@ -7,6 +7,7 @@ import type { CommandContext } from '../runtime/ctx.js';
 import type { CommandHandlerResult } from '../runtime/execute.js';
 import { cleanShopWords, shopWordsSchema } from '../search/shop-words.js';
 import { PLATFORM_ENTITY, PLATFORM_OP } from './constants.js';
+import { practiceMark } from './projections/practice-marks.js';
 import { listConflictsQuery, searchWordsQuery } from './queries.js';
 
 // ── acknowledgeConflict ────────────────────────────────────────────────────────────────────────
@@ -122,6 +123,30 @@ export function setLocaleHandler(
       }),
     ],
     result: { locale: input.locale },
+  };
+}
+
+// ── markPractice ───────────────────────────────────────────────────────────────────────────────
+
+export const markPracticeInput = z.object({ mark: practiceMark }).strict();
+
+export type MarkPracticeInput = z.infer<typeof markPracticeInput>;
+
+/** Note a lesson of Latihan as done by the acting user, or its offer as put off. */
+export function markPracticeHandler(
+  input: MarkPracticeInput,
+  ctx: CommandContext,
+): CommandHandlerResult<{ mark: string }> {
+  return {
+    ops: [
+      ctx.op({
+        type: PLATFORM_OP.practiceMarked,
+        entityType: PLATFORM_ENTITY.practice,
+        entityId: ctx.userId,
+        payload: { mark: input.mark },
+      }),
+    ],
+    result: { mark: input.mark },
   };
 }
 

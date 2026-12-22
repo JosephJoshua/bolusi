@@ -10,12 +10,15 @@ import { tpay } from '../i18n.js';
 export function ClockAsk({
   now,
   onClock,
+  next = null,
 }: {
   readonly now: () => number;
   readonly onClock: () => void;
-}): React.JSX.Element | null {
-  const { ask, answered } = useClockAsk(now);
-  if (!ask) return null;
+  /** What else may be asked at sign-in, once this is not. */
+  readonly next?: React.ReactNode;
+}): React.ReactNode {
+  const { ask, settled, answered } = useClockAsk(now);
+  if (!ask) return settled ? next : null;
   return (
     <ConfirmSheet
       title={tpay('pay.clock.notYet')}

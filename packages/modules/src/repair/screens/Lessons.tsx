@@ -88,7 +88,7 @@ export function LessonList({
   onTry,
 }: {
   readonly lessons: readonly Lesson[];
-  /** The lessons done in this practice. */
+  /** The lessons this person has done. */
   readonly finished: ReadonlySet<string>;
   readonly onLesson: (lesson: Lesson) => void;
   /** The made-up store with no lesson: do anything. */

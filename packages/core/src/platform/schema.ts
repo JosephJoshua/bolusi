@@ -98,9 +98,21 @@ export interface SearchWordsTable {
   updatedAt: number;
 }
 
+/** A `practice_marks` row: a lesson of Latihan this person has done, or that they put it off. */
+export interface PracticeMarksTable {
+  /** = the op's `entityId` = the acting user. */
+  userId: string;
+  tenantId: string;
+  /** The lesson's id, or `PRACTICE_LATER`. */
+  mark: string;
+  /** The first time, ms epoch (`bigint`/`INTEGER`). */
+  markedAt: number;
+}
+
 /** The platform projection tables (01 §7). */
 export interface PlatformDatabase {
   conflicts: ConflictsTable;
   userPrefs: UserPrefsTable;
   searchWords: SearchWordsTable;
+  practiceMarks: PracticeMarksTable;
 }

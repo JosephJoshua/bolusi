@@ -15,6 +15,8 @@ export { LessonDone, LessonIntro, LessonList, LessonMissed } from './Lessons.js'
 export type { Lesson } from '../lesson.js';
 export { LessonSpeakerProvider, type LessonVoice } from '../lesson-speaker.js';
 export { useLessonOutcome, useLessonPages, type LessonPages } from '../lesson-pages.js';
+export { PracticeOffer, PracticeProgress } from './PracticeOffer.js';
+export type { PracticePort } from '../practice-marks.js';
 export type { PracticeStart, StartJob } from '../start.js';
 export { BookingsPage, type BookingsPageProps } from './BookingsPage.js';
 export { bookingsCount, useBookingsToday } from '../bookings-view.js';

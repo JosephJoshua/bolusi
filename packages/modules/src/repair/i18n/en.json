@@ -1918,7 +1918,13 @@
     "hush": "Turn off the voice",
     "done": "Finished",
     "missed": "Not quite right",
-    "missedHint": "Something is not the same yet. Try once more."
+    "missedHint": "Something is not the same yet. Try once more.",
+    "offer": "Would you like to learn first?",
+    "offerHint": "Try your jobs in the practice store. The money and goods of the real store stay safe.",
+    "offerYes": "Start learning",
+    "offerLater": "Later",
+    "progress": "{done} of {count} lessons done",
+    "progressNone": "Has not practised yet"
   },
   "booking": {
     "section": "Bookings",

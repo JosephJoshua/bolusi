@@ -797,6 +797,7 @@ function LiveCounter({
     return (
       <PracticeCounter
         voice={LESSON_VOICE}
+        records={runtime.conflicts}
         start={practising}
         person={person}
         onLeave={() => setPractising(null)}
@@ -1165,6 +1166,7 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
     return (
       <PracticeCounter
         voice={LESSON_VOICE}
+        records={runtime.conflicts}
         start={practising}
         person={shownAs}
         onLeave={() => setPractising(null)}
