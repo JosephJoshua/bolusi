@@ -332,15 +332,17 @@ export function PartsPage({
     ) : (
       <StatePanel
         icon={Package}
-        title={t('core.status.empty')}
+        title={ti('inventory.list.emptyTitle')}
         hint={ti(EMPTY_VIEW_KEY.active)}
         action={
-          canManage ? (
+          // Adding one by one is the page's main button, above.
+          canImportOlsera(runtime) && onImportOlsera !== undefined ? (
             <Button
-              label={ti('inventory.action.add')}
+              label={ti('inventory.olsera.open')}
               variant="secondary"
-              icon={Plus}
-              onClick={() => setAdding(true)}
+              icon={FileSpreadsheet}
+              onClick={onImportOlsera}
+              data-testid="inventory.desk.empty.olsera"
             />
           ) : undefined
         }

@@ -82,6 +82,8 @@ function textRows(paper: PaperSettings, doc = sampleDoc()): string[][] {
 describe('printer text', () => {
   it('keeps only printable ASCII, dropping accents and mapping punctuation', () => {
     expect(toPrinterAscii('Café – “Rp 50.000” … ✓')).toBe('Cafe - "Rp 50.000" ... ?');
+    expect(toPrinterAscii('Makasih 🙏🏽❤️!')).toBe('Makasih !');
+    expect(toPrinterAscii('✅ Garansi ⭐ 1️⃣ ✨ ➡️ IG → WA')).toBe(' Garansi  1   IG -> WA');
   });
 
   it('wraps at spaces, cuts words longer than a line, and keeps explicit breaks', () => {

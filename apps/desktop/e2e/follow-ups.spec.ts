@@ -10,7 +10,7 @@ import { _electron as electron, expect, test, type ElectronApplication } from '@
 import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
-import { openPlace } from './sidebar.js';
+import { openPlace, toBoard } from './sidebar.js';
 import { shoot } from './shoot.js';
 
 const ARTIFACTS = path.join(import.meta.dirname, 'artifacts', 'follow-ups');
@@ -42,7 +42,7 @@ for (const [width, height] of [
     const page = await app.firstWindow();
     page.on('dialog', (dialog) => void dialog.dismiss().catch(() => undefined));
     await page.setViewportSize({ width, height });
-    await page.getByTestId('repair.desk.board').waitFor();
+    await toBoard(page);
     // window.open is the WhatsApp link: kept from leaving the app and remembered for the check.
     await page.evaluate(() => {
       const opened: string[] = [];

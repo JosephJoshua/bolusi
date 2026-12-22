@@ -15,7 +15,7 @@
 //
 // Each write is judged by its op's own rule as the system author and folded in the push
 // transaction's lock order, as a pushed op; the store's sellers are told by push.
-import { createServerProjectionEngine, type DB, type TenantDb } from '@bolusi/db-server';
+import type { TenantDb } from '@bolusi/db-server';
 import {
   linkOrderNumber,
   linkOrderWrite,
@@ -33,15 +33,14 @@ import { Hono } from 'hono';
 import type { ServerDeps } from '../deps.js';
 import type { AppEnv } from '../env.js';
 import { ApiError } from '../errors.js';
-import { enforceBucket } from '../middleware/rate-limit.js';
+import { enforceBucket, ipRateKey } from '../middleware/rate-limit.js';
 import { zJson } from '../middleware/validator-hook.js';
 import { lockTenantCounter } from '../oplog/server-seq.js';
-import { appendSystemOp } from '../oplog/system-op.js';
 import { sendLinkOrder } from '../push/fanout.js';
 import { announceChange } from '../realtime/announce.js';
 import { idOfRequest } from '../request-id.js';
 import { loadSystemIdentity } from '../sync/conflict-wiring.js';
-import { systemRuleContext } from '../sync/system-writes.js';
+import { recordPublicWrite } from '../sync/public-write.js';
 
 /** Page loads per IP per minute: a reseller searching and reloading, many on one carrier address. */
 export const PUBLIC_ORDER_IP_PER_MINUTE = 120;
@@ -68,7 +67,7 @@ async function findLink(
   bucket: string,
   perMinute: number,
 ): Promise<OrderPageLink & { readonly code: string }> {
-  enforceBucket(deps.perIpStore, `${bucket}:${deps.clientIp(c)}`, perMinute, deps.now());
+  enforceBucket(deps.perIpStore, `${bucket}:${ipRateKey(deps.clientIp(c))}`, perMinute, deps.now());
   for (const [name, value] of Object.entries(PRIVATE_HEADERS)) c.header(name, value);
   const code = normalizeOrderCode(c.req.param('code') ?? '');
   const link = code === null ? undefined : await deps.authDirectory.findOrderLink(code);
@@ -90,48 +89,6 @@ async function readPage(db: TenantDb, link: OrderPageLink, now: number): Promise
   );
   if (page === null) throw new ApiError('NOT_FOUND');
   return page;
-}
-
-/** Sign, judge and fold one op the server writes for the reseller; a refusal takes it all back. */
-async function recordForLink(
-  deps: ServerDeps,
-  db: TenantDb,
-  link: OrderPageLink,
-  write: {
-    readonly type: string;
-    readonly entityId: string;
-    readonly payload: Record<string, unknown>;
-  },
-): Promise<boolean> {
-  const keyStore = deps.systemKeyStore;
-  if (keyStore === undefined) throw new ApiError('INTERNAL');
-  const identity = await loadSystemIdentity(db, link.tenantId, keyStore);
-  const { op } = await appendSystemOp(
-    db,
-    { crypto: deps.serverCrypto, now: deps.now, newId: deps.newOpLogId },
-    {
-      tenantId: link.tenantId,
-      ...identity,
-      storeId: link.storeId,
-      type: write.type,
-      entityType: SALES_QUOTE_ENTITY,
-      entityId: write.entityId,
-      schemaVersion: 1,
-      payload: write.payload,
-      timestamp: deps.now(),
-    },
-  );
-  try {
-    await deps.opRegistry.checkRule(op, systemRuleContext(db, deps.serverCrypto, deps.now()));
-  } catch {
-    return false;
-  }
-  const engine = createServerProjectionEngine<DB>(db, link.tenantId, deps.projections, {
-    batchWatermarks: true,
-  });
-  await engine.applyPulledOp(op);
-  await engine.advancePulledWatermarks();
-  return true;
 }
 
 /** A refusal the page shows, carrying the page as it now stands so it can redraw at once. */
@@ -192,7 +149,10 @@ export function createPublicOrderRouter(deps: ServerDeps) {
               PUBLIC_ORDERS_PER_LINK_PER_MINUTE,
               deps.now(),
             );
-            const recorded = await recordForLink(deps, db, link, {
+            const recorded = await recordPublicWrite(deps, db, tenantId, {
+              storeId,
+              entityType: SALES_QUOTE_ENTITY,
+              schemaVersion: 1,
               type: SALES_OP.quoteOrdered,
               entityId: quoteId,
               payload: write.payload,
@@ -239,7 +199,10 @@ export function createPublicOrderRouter(deps: ServerDeps) {
             ) {
               throw new ApiError('NOT_FOUND');
             }
-            const recorded = await recordForLink(deps, db, link, {
+            const recorded = await recordPublicWrite(deps, db, tenantId, {
+              storeId,
+              entityType: SALES_QUOTE_ENTITY,
+              schemaVersion: 1,
               type: SALES_OP.quoteAgreed,
               entityId: quoteId,
               payload: {},

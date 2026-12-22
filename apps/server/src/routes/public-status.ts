@@ -14,7 +14,7 @@
 //
 // A code resolves through the one definer lookup for it (db-server findStatusLink), then every read
 // runs in that tenant's own transaction, pinned to the servisan's store.
-import { createServerProjectionEngine, type DB, type TenantDb } from '@bolusi/db-server';
+import type { TenantDb } from '@bolusi/db-server';
 import {
   customerPriceAnswer,
   normalizeStatusCode,
@@ -29,14 +29,12 @@ import type { ServerDeps } from '../deps.js';
 import type { AppEnv } from '../env.js';
 import { statusExplanation } from '../ai/status-text.js';
 import { ApiError } from '../errors.js';
-import { enforceBucket } from '../middleware/rate-limit.js';
+import { enforceBucket, ipRateKey } from '../middleware/rate-limit.js';
 import { zJson } from '../middleware/validator-hook.js';
 import { lockTenantCounter } from '../oplog/server-seq.js';
-import { appendSystemOp } from '../oplog/system-op.js';
 import { sendPriceAnswered } from '../push/fanout.js';
 import { announceChange } from '../realtime/announce.js';
-import { loadSystemIdentity } from '../sync/conflict-wiring.js';
-import { systemRuleContext } from '../sync/system-writes.js';
+import { recordPublicWrite } from '../sync/public-write.js';
 
 /**
  * Lookups per IP per minute. Generous, because many customers share one carrier address; a code has
@@ -58,7 +56,7 @@ type Link = { readonly tenantId: string; readonly storeId: string; readonly tick
 
 /** The servisan a code names, or 404; both routes look it up the same way. */
 async function findLink(deps: ServerDeps, c: Context<AppEnv>, bucket: string, perMinute: number) {
-  enforceBucket(deps.perIpStore, `${bucket}:${deps.clientIp(c)}`, perMinute, deps.now());
+  enforceBucket(deps.perIpStore, `${bucket}:${ipRateKey(deps.clientIp(c))}`, perMinute, deps.now());
   for (const [name, value] of Object.entries(PRIVATE_HEADERS)) c.header(name, value);
   const code = normalizeStatusCode(c.req.param('code') ?? '');
   const link = code === null ? undefined : await deps.authDirectory.findStatusLink(code);
@@ -108,8 +106,6 @@ export function createPublicStatusRouter(deps: ServerDeps) {
     })
     .post('/:code/prices/:lineId', zJson(zPublicPriceAnswer), async (c) => {
       const link = await findLink(deps, c, 'status-answer', PUBLIC_PRICE_ANSWER_IP_PER_MINUTE);
-      const keyStore = deps.systemKeyStore;
-      if (keyStore === undefined) throw new ApiError('INTERNAL');
       const { answer } = c.req.valid('json');
       const lineId = c.req.param('lineId');
       const { tenantId, storeId, ticketId } = link;
@@ -127,37 +123,16 @@ export function createPublicStatusRouter(deps: ServerDeps) {
           );
           if (write.kind === 'missing') throw new ApiError('NOT_FOUND');
           if (write.kind !== 'write') throw new ApiError('CHANGE_REFUSED', { reason: write.kind });
-          const identity = await loadSystemIdentity(db, tenantId, keyStore);
-          const { op } = await appendSystemOp(
-            db,
-            { crypto: deps.serverCrypto, now: deps.now, newId: deps.newOpLogId },
-            {
-              tenantId,
-              ...identity,
-              storeId,
-              type: write.type,
-              entityType: REPAIR_TICKET_ENTITY,
-              entityId: ticketId,
-              schemaVersion: write.schemaVersion,
-              payload: write.payload,
-              timestamp: deps.now(),
-            },
-          );
-          // The change's own rule judges the customer's answer as it judges the store's; a refusal
-          // takes the whole write back.
-          try {
-            await deps.opRegistry.checkRule(
-              op,
-              systemRuleContext(db, deps.serverCrypto, deps.now()),
-            );
-          } catch {
-            throw new ApiError('CHANGE_REFUSED', { reason: 'decided' });
-          }
-          const engine = createServerProjectionEngine<DB>(db, tenantId, deps.projections, {
-            batchWatermarks: true,
+          // The change's own rule judges the customer's answer as it judges the store's.
+          const recorded = await recordPublicWrite(deps, db, tenantId, {
+            storeId,
+            type: write.type,
+            entityType: REPAIR_TICKET_ENTITY,
+            entityId: ticketId,
+            schemaVersion: write.schemaVersion,
+            payload: write.payload,
           });
-          await engine.applyPulledOp(op);
-          await engine.advancePulledWatermarks();
+          if (!recorded) throw new ApiError('CHANGE_REFUSED', { reason: 'decided' });
           return { status: await readStatus(db, link, deps.now()), tell: write.tell };
         }),
       );

@@ -2,6 +2,7 @@
 // PC, under the sale just saved and on a sale opened from Riwayat penjualan. WhatsApp opens on the customer's number; without one the
 // receipt is copied to paste in by hand. A print that cannot go out says why, with the way to
 // this PC's printer settings when that is the fix.
+import { openLink } from '../../screen-kit/desktop/open-link.js';
 import { Banner, Button } from '@bolusi/ui-web';
 import { FileText, Printer, Send } from 'lucide-react';
 import { useState } from 'react';
@@ -25,7 +26,7 @@ export function ReceiptButtons({
     if (message === null) return;
     setSendFailed(false);
     if (message.number !== null) {
-      window.open(whatsAppUrl(message.number, message.text), '_blank', 'noopener');
+      openLink(whatsAppUrl(message.number, message.text));
       return;
     }
     navigator.clipboard.writeText(message.text).then(

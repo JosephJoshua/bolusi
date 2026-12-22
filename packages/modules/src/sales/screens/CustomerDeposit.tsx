@@ -4,7 +4,7 @@
  */
 import { formatMoney } from '@bolusi/i18n';
 import { color, space, Text, type } from '@bolusi/ui';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { MoneyRuntimeProvider } from '../../money/runtime.js';
@@ -17,6 +17,7 @@ import { useCustomerMoneyRuntime } from '../customer-owed.js';
 import { useDepositTake } from '../customer-deposit.js';
 import { useCustomer } from '../customer-page.js';
 import { tsales } from '../i18n.js';
+import { KtpLine, KtpStep } from './CustomerKtp.js';
 
 interface DepositStepProps {
   readonly chrome: ScreenChrome;
@@ -43,6 +44,18 @@ function TakeStep({ chrome, customerId, onDone, testID }: DepositStepProps): Rea
     say(tsales('sales.deposit.taken', { amount: formatMoney(amount) }));
     onDone();
   });
+  // Over the deposit being filled in, which is there again after it.
+  const [readingKtp, setReadingKtp] = useState(false);
+  if (readingKtp) {
+    return (
+      <KtpStep
+        chrome={chrome}
+        customerId={customerId}
+        onDone={() => setReadingKtp(false)}
+        testID={`${testID}.ktpStep`}
+      />
+    );
+  }
   return (
     <FlowScreen
       chrome={chrome}
@@ -71,6 +84,13 @@ function TakeStep({ chrome, customerId, onDone, testID }: DepositStepProps): Rea
           onChange={form.setLines}
           newKey={form.newKey}
           testID={`${testID}.pay`}
+        />
+      </View>
+      <View style={styles.gap}>
+        <KtpLine
+          customerId={customerId}
+          onRead={() => setReadingKtp(true)}
+          testID={`${testID}.ktp`}
         />
       </View>
     </FlowScreen>

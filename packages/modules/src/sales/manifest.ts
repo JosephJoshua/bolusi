@@ -17,6 +17,7 @@ import {
   salesPriceCategoriesTable,
   salesPricesTable,
   salesStorePricesTable,
+  salesPriceRulesTable,
   salesWarrantiesTable,
   salesCashRoundingTable,
   salesPaketVersionsTable,
@@ -26,11 +27,15 @@ import {
   salesQuotesTable,
   salesQuoteLinesTable,
   salesOrderLinksTable,
+  salesCustomerKtpMarksTable,
+  salesCustomerKtpsTable,
+  salesEmptiedCartsTable,
 } from './applier.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
 import { REPAIR_PERMISSION } from '../repair/constants.js';
 import {
   customerBonsQuery,
+  customerKtpQuery,
   customerQuery,
   customerSalesQuery,
   customersQuery,
@@ -40,6 +45,8 @@ import {
   addSaleCustomerInput,
   openCheckoutHandler,
   openCheckoutInput,
+  recordEmptiedCartHandler,
+  recordEmptiedCartInput,
   recordSaleHandler,
   recordSaleInput,
   cancelSaleHandler,
@@ -56,8 +63,12 @@ import {
   setCustomerCategoryInput,
   setOrderLinkHandler,
   setOrderLinkInput,
+  keepCustomerKtpHandler,
+  keepCustomerKtpInput,
   setPriceCategoriesHandler,
   setPriceCategoriesInput,
+  setPriceRulesHandler,
+  setPriceRulesInput,
   setPricesHandler,
   setPricesInput,
   setStorePricesHandler,
@@ -85,6 +96,9 @@ import {
   customerTermsQuery,
   openingCustomersQuery,
   itemPricesQuery,
+  priceRulesQuery,
+  resellerPricesSetQuery,
+  priceRuleCostsQuery,
   nextSaleNumberQuery,
   saleCheckoutQuery,
   lostCartsQuery,
@@ -162,6 +176,13 @@ export const SALES_PERMISSIONS = {
     decision: true,
     description: 'Can take goods back after the return days are over.',
   },
+  [SALES_PERMISSION.readKtp]: {
+    scope: 'store',
+    isDangerous: true,
+    // Reading changes nothing, so it asks for no approval PIN.
+    decision: false,
+    description: 'Can see the NIK and photo of the KTP kept for a customer.',
+  },
 } as const;
 
 const P = SALES_PERMISSION;
@@ -183,6 +204,7 @@ export const salesModuleManifest = {
       [SALES_TABLE.storePrices]: salesStorePricesTable,
       [SALES_TABLE.priceHistory]: salesPriceHistoryTable,
       [SALES_TABLE.storePriceHistory]: salesStorePriceHistoryTable,
+      [SALES_TABLE.priceRules]: salesPriceRulesTable,
       [SALES_TABLE.sales]: salesSalesTable,
       [SALES_TABLE.saleLines]: salesSaleLinesTable,
       [SALES_TABLE.checkouts]: salesCheckoutsTable,
@@ -198,6 +220,9 @@ export const salesModuleManifest = {
       [SALES_TABLE.quotes]: salesQuotesTable,
       [SALES_TABLE.quoteLines]: salesQuoteLinesTable,
       [SALES_TABLE.orderLinks]: salesOrderLinksTable,
+      [SALES_TABLE.customerKtps]: salesCustomerKtpsTable,
+      [SALES_TABLE.customerKtpMarks]: salesCustomerKtpMarksTable,
+      [SALES_TABLE.emptiedCarts]: salesEmptiedCartsTable,
     },
   },
 
@@ -230,6 +255,11 @@ export const salesModuleManifest = {
       input: setCustomerBonLimitInput,
       handler: setCustomerBonLimitHandler,
     },
+    keepCustomerKtp: {
+      permission: P.sell,
+      input: keepCustomerKtpInput,
+      handler: keepCustomerKtpHandler,
+    },
     recordOpeningBon: {
       permission: MONEY_PERMISSION.recordAccountMoney,
       input: recordOpeningBonInput,
@@ -250,10 +280,20 @@ export const salesModuleManifest = {
       input: setStorePricesInput,
       handler: setStorePricesHandler,
     },
+    setPriceRules: {
+      permission: P.setPrices,
+      input: setPriceRulesInput,
+      handler: setPriceRulesHandler,
+    },
     openCheckout: {
       permission: P.sell,
       input: openCheckoutInput,
       handler: openCheckoutHandler,
+    },
+    recordEmptiedCart: {
+      permission: P.sell,
+      input: recordEmptiedCartInput,
+      handler: recordEmptiedCartHandler,
     },
     recordSale: {
       permission: P.sell,
@@ -316,6 +356,9 @@ export const salesModuleManifest = {
     customerTerms: customerTermsQuery,
     openingCustomers: openingCustomersQuery,
     itemPrices: itemPricesQuery,
+    priceRules: priceRulesQuery,
+    resellerPricesSet: resellerPricesSetQuery,
+    priceRuleCosts: priceRuleCostsQuery,
     nextSaleNumber: nextSaleNumberQuery,
     saleCheckout: saleCheckoutQuery,
     lostCarts: lostCartsQuery,
@@ -326,6 +369,7 @@ export const salesModuleManifest = {
     saleCustomers: saleCustomersQuery,
     customers: customersQuery,
     customer: customerQuery,
+    customerKtp: customerKtpQuery,
     customerSales: customerSalesQuery,
     customerBons: customerBonsQuery,
     warranties: warrantiesQuery,

@@ -30,6 +30,8 @@ export interface PrinterSettings {
   /** The thermal receipt printer for sales, apart from the slips'; null until picked. */
   readonly receiptPrinter: string | null;
   readonly receiptWidth: 58 | 80;
+  /** A sale paid in cash opens the drawer wired to the receipt printer. */
+  readonly opensDrawer: boolean;
 }
 
 export interface PrintersBridge {
@@ -49,6 +51,7 @@ export interface PrintersBridge {
   printLabels(bytes: Uint8Array, jobName: string): Promise<PrintResult>;
   chooseReceipt(printer: string | null): Promise<void>;
   setReceiptWidth(width: 58 | 80): Promise<void>;
+  setOpensDrawer(on: boolean): Promise<void>;
   /** ESC/POS bytes as one RAW job on the receipt printer. */
   printReceipt(bytes: Uint8Array, jobName: string): Promise<PrintResult>;
 }

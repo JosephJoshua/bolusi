@@ -34,6 +34,7 @@ export const PUSH_CATEGORIES = [
   'part',
   'price',
   'order',
+  'booking',
   'reorder',
   'chat',
 ] as const;
@@ -89,6 +90,13 @@ export type OrderPushData = {
   readonly category: 'order';
   readonly route: 'quotes';
   readonly params: { readonly quoteId: string };
+};
+
+/** A customer asked for a booking on the store's page: opens it in Janji servis. Its id only. */
+export type BookingPushData = {
+  readonly category: 'booking';
+  readonly route: 'bookings';
+  readonly params: { readonly bookingId: string };
 };
 
 /**
@@ -163,6 +171,12 @@ export type ComposedPush =
       readonly channelId: 'bolusi.order';
     }
   | {
+      readonly data: BookingPushData;
+      readonly title: string;
+      readonly body: string;
+      readonly channelId: 'bolusi.booking';
+    }
+  | {
       readonly data: ReorderPushData;
       readonly title: string;
       readonly body: string;
@@ -234,6 +248,12 @@ const zOrderData = z.strictObject({
   params: z.strictObject({ quoteId: z.uuid() }),
 });
 
+const zBookingData = z.strictObject({
+  category: z.literal('booking'),
+  route: z.literal('bookings'),
+  params: z.strictObject({ bookingId: z.uuid() }),
+});
+
 const zReorderData = z.strictObject({
   category: z.literal('reorder'),
   route: z.literal('reorder'),
@@ -296,6 +316,13 @@ export const zComposedPush = z.discriminatedUnion('__kind', [
     title: z.string().min(1),
     body: z.string().min(1),
     channelId: z.literal('bolusi.order'),
+  }),
+  z.strictObject({
+    __kind: z.literal('booking'),
+    data: zBookingData,
+    title: z.string().min(1),
+    body: z.string().min(1),
+    channelId: z.literal('bolusi.booking'),
   }),
   z.strictObject({
     __kind: z.literal('reorder'),
@@ -451,6 +478,16 @@ export function composeOrder(
     title: pushString(locale, kind === 'ordered' ? 'push.order.title' : 'push.order.agreedTitle'),
     body: pushString(locale, kind === 'ordered' ? 'push.order.body' : 'push.order.agreedBody'),
     channelId: pushChannelId('order'),
+  };
+}
+
+/** `booking` — visible; a customer asked for a booking on the store's page, deep link to it. */
+export function composeBooking(bookingId: string, locale: Locale): ComposedPush {
+  return {
+    data: { category: 'booking', route: 'bookings', params: { bookingId } },
+    title: pushString(locale, 'push.booking.title'),
+    body: pushString(locale, 'push.booking.body'),
+    channelId: pushChannelId('booking'),
   };
 }
 

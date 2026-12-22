@@ -133,7 +133,7 @@ export function SettingsPage({
   places,
   scope = 'settings',
   trail,
-  initialPage = 'account',
+  initialPage,
   onOpenSetup,
   onRegisterLeaveGuard,
   inBrowser = false,
@@ -330,7 +330,7 @@ export function SettingsPage({
   ]);
 
   const [page, setPage] = useState<SettingsPageKey>(
-    scope === 'staff' ? (groups[0]?.items[0]?.value ?? 'staff') : initialPage,
+    initialPage ?? (scope === 'staff' ? (groups[0]?.items[0]?.value ?? 'staff') : 'account'),
   );
   const [pending, setPending] = useState<(() => void) | null>(null);
   const dirty = useRef(false);

@@ -93,6 +93,14 @@ export interface OpRuleContext<DB> {
    */
   readonly deviceSyncedAt?: number | null;
   /**
+   * Of these records, the ones another device changed that the op's device had not heard of when it
+   * made the op. Absent on a device, whose own records are all it knows. Rules ask through
+   * {@link refuseUnlessUnheard}.
+   */
+  unheard?(entityIds: readonly string[]): Promise<ReadonlySet<string>>;
+  /** Told the reason an op stands despite a rule ({@link refuseUnlessUnheard}), for its flag. */
+  stands?(refusal: string): void;
+  /**
    * Whether the judging side holds the ops read with `permissionId`: a device holds only what its
    * people may read (least-privilege sync). Absent on the server, which holds everything. A rule
    * that weighs records a device may not hold (part costs) leaves that judgement to the server.
@@ -125,6 +133,27 @@ export class RuleRefusal extends DomainError {
     super(code, { ...details, refusal }, message ?? refusal);
     this.refusal = refusal;
   }
+}
+
+/**
+ * Refuse an op, unless it records something that already happened (cash handed over) and what
+ * stands in its way is a record its device had not heard of. Refusing it then would only lose the
+ * record: the money is gone all the same. The server takes it and flags it for an owner (sync
+ * conflict-detection.ts, the refusal's key), and the rule goes on to its other checks.
+ *
+ * `because` names the records that make the op wrong: the pay already recorded, the terms changed.
+ * Never for a right the author lacks (a role, a limit lowered): that is refused, heard of or not.
+ */
+export async function refuseUnlessUnheard<DB>(
+  ctx: OpRuleContext<DB>,
+  refusal: RuleRefusal,
+  because: readonly string[],
+): Promise<void> {
+  if (because.length > 0 && ((await ctx.unheard?.(because))?.size ?? 0) > 0) {
+    ctx.stands?.(refusal.refusal);
+    return;
+  }
+  throw refusal;
 }
 
 interface RefuseOptions {

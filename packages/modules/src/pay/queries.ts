@@ -24,7 +24,7 @@ import {
   type PayScope,
 } from './commission.js';
 import { BPJS_DEFAULT_RATES, type BpjsFigures, type BpjsRates, type BpjsTerms } from './bpjs.js';
-import { bpjsMonthAt, bpjsSettingAt, bpjsTermsAt } from './bpjs-records.js';
+import { bpjsMonthAt, bpjsSettingAt, bpjsTermsAt, salaryAt } from './bpjs-records.js';
 import {
   DEFAULT_PTKP,
   NO_TAX_CONTEXT,
@@ -117,6 +117,34 @@ export const payPeopleInput = z
   .object({ userIds: z.array(zUuid).max(500), at: z.number().int() })
   .strict();
 
+/** Each person's payouts of a month added up. */
+function byPersonTotal(
+  rows: readonly (readonly [string, PayoutFigures])[],
+): Map<string, PayoutFigures> {
+  const totals = new Map<string, PayoutFigures>();
+  for (const [userId, one] of rows) {
+    const sum = totals.get(userId);
+    totals.set(
+      userId,
+      sum === undefined
+        ? one
+        : {
+            salary: sum.salary + one.salary,
+            commission: sum.commission + one.commission,
+            bpjs: sum.bpjs + one.bpjs,
+            bpjsStore: sum.bpjsStore + one.bpjsStore,
+            pph21: sum.pph21 + one.pph21,
+            taxGross: sum.taxGross + one.taxGross,
+            taxPension: sum.taxPension + one.taxPension,
+            taxMethod: one.taxMethod,
+            deduction: sum.deduction + one.deduction,
+            paid: sum.paid + one.paid,
+          },
+    );
+  }
+  return totals;
+}
+
 export interface PayPersonRow {
   readonly userId: string;
   /** Null before an owner set their terms. */
@@ -169,7 +197,9 @@ async function payPeopleHandler(
   const sold = await earnedSales(dbOf(qctx), scopeOf(qctx), { until: at, sellerId: null });
   const salesPercent = await storeSalesCommission(qctx);
   const seesKasbon = qctx.hasPermission(PAY_PERMISSION.advances);
-  const paid = new Map<string, PayoutFigures>(
+  // Two payouts of one month stand when each device had not heard of the other's (Perlu dicek asks
+  // the owner to cancel one): what went out is both.
+  const paid = byPersonTotal(
     input.userIds.length === 0
       ? []
       : (
@@ -194,7 +224,7 @@ async function payPeopleHandler(
             .where('voidedAt', 'is', null)
             .where('userId', 'in', input.userIds)
             .execute()
-        ).map((row) => [
+        ).map((row): readonly [string, PayoutFigures] => [
           row.userId,
           {
             salary: Number(row.salary),
@@ -207,7 +237,7 @@ async function payPeopleHandler(
             taxMethod: taxMethodOf(row.month, false),
             deduction: Number(row.deduction),
             paid: Number(row.paid),
-          },
+          } satisfies PayoutFigures,
         ]),
   );
   const bpjsOn = (await bpjsSettingAt(qctx.db, qctx.tenantId, at)).on;
@@ -668,6 +698,36 @@ export interface FlaggedRepaymentRow {
   readonly balance: number;
 }
 
+/** Flagged kasbon records with their names and what each person owes now. */
+async function flaggedKasbonRows<
+  T extends {
+    readonly id: string;
+    readonly userId: string;
+    readonly amount: string | number | bigint;
+    readonly createdBy: string;
+    readonly createdAt: string | number | bigint;
+    readonly voidedAt: string | number | bigint | null;
+  },
+>(qctx: Qctx, found: readonly T[]) {
+  const names = await userNames(
+    qctx.db,
+    found.flatMap((row) => [row.userId, row.createdBy]),
+  );
+  const balances = new Map<string, number>();
+  for (const userId of new Set(found.map((row) => row.userId))) {
+    balances.set(userId, (await advanceBalance(qctx.db, scopeOf(qctx), userId)).balance);
+  }
+  return found.map((row) => ({
+    ...row,
+    name: names.get(row.userId) ?? null,
+    amount: Number(row.amount),
+    createdByName: names.get(row.createdBy) ?? null,
+    createdAt: Number(row.createdAt),
+    voidedAt: row.voidedAt === null ? null : Number(row.voidedAt),
+    balance: balances.get(row.userId) ?? 0,
+  }));
+}
+
 /** Repayments by id, for the ones the server flagged in Perlu dicek (`kasbonOverpaid`). */
 export const repaymentsByIdQuery = {
   name: 'repaymentsById',
@@ -686,29 +746,32 @@ export const repaymentsByIdQuery = {
       .where('storeId', '=', scope.storeId)
       .where('id', 'in', input.ids)
       .execute();
-    const names = await userNames(
-      qctx.db,
-      found.flatMap((row) => [row.userId, row.createdBy]),
-    );
-    const balances = new Map<string, number>();
-    for (const userId of new Set(found.map((row) => row.userId))) {
-      balances.set(userId, (await advanceBalance(qctx.db, scope, userId)).balance);
-    }
-    return {
-      rows: found.map((row) => ({
-        id: row.id,
-        userId: row.userId,
-        name: names.get(row.userId) ?? null,
-        amount: Number(row.amount),
-        via: row.via,
-        createdBy: row.createdBy,
-        createdByName: names.get(row.createdBy) ?? null,
-        createdAt: Number(row.createdAt),
-        voidedAt: row.voidedAt === null ? null : Number(row.voidedAt),
-        balance: balances.get(row.userId) ?? 0,
-      })),
-      nextCursor: null,
-    };
+    return { rows: await flaggedKasbonRows(qctx, found), nextCursor: null };
+  },
+} as const;
+
+/** A kasbon the server flagged for passing the limit, with what the person owes now. */
+export type FlaggedAdvanceRow = Omit<FlaggedRepaymentRow, 'via'>;
+
+/** Kasbon by id, for the ones the server flagged in Perlu dicek (stands-flags.ts). */
+export const advancesByIdQuery = {
+  name: 'advancesById',
+  permission: PAY_PERMISSION.advances,
+  input: repaymentsByIdInput,
+  handler: async (
+    input: z.output<typeof repaymentsByIdInput>,
+    qctx: Qctx,
+  ): Promise<QueryPage<FlaggedAdvanceRow>> => {
+    if (input.ids.length === 0) return { rows: [], nextCursor: null };
+    const scope = scopeOf(qctx);
+    const found = await qctx.db
+      .selectFrom('payAdvances')
+      .select(['id', 'userId', 'amount', 'createdBy', 'createdAt', 'voidedAt'])
+      .where('tenantId', '=', scope.tenantId)
+      .where('storeId', '=', scope.storeId)
+      .where('id', 'in', input.ids)
+      .execute();
+    return { rows: await flaggedKasbonRows(qctx, found), nextCursor: null };
   },
 } as const;
 
@@ -716,7 +779,7 @@ export const payoutsByIdInput = z
   .object({ ids: z.array(zUuid).max(200), at: z.number().int().nonnegative() })
   .strict();
 
-/** A month's pay the server flagged for paying more commission than was owed. */
+/** A month's pay the server flagged: more commission than was owed, or paid on what had changed. */
 export interface FlaggedPayoutRow {
   readonly id: string;
   readonly userId: string;
@@ -726,6 +789,11 @@ export interface FlaggedPayoutRow {
   readonly month: string;
   /** The commission paid with it. */
   readonly commission: number;
+  /** What was handed over. */
+  readonly paid: number;
+  readonly salary: number;
+  /** The salary set for them when it was paid, by what is known now. */
+  readonly salarySet: number;
   readonly createdBy: string;
   readonly createdByName: string | null;
   readonly createdAt: number;
@@ -734,7 +802,7 @@ export interface FlaggedPayoutRow {
   readonly owed: number;
 }
 
-/** Payouts by id, for the ones the server flagged in Perlu dicek (`commissionOverpaid`). */
+/** Payouts by id, for the ones the server flagged in Perlu dicek (commission-flags, stands-flags). */
 export const payoutsByIdQuery = {
   name: 'payoutsById',
   permission: PAY_PERMISSION.read,
@@ -747,7 +815,17 @@ export const payoutsByIdQuery = {
     const scope = scopeOf(qctx);
     const found = await qctx.db
       .selectFrom('payPayouts')
-      .select(['id', 'userId', 'month', 'commission', 'createdBy', 'createdAt', 'voidedAt'])
+      .select([
+        'id',
+        'userId',
+        'month',
+        'salary',
+        'commission',
+        'paid',
+        'createdBy',
+        'createdAt',
+        'voidedAt',
+      ])
       .where('tenantId', '=', scope.tenantId)
       .where('storeId', '=', scope.storeId)
       .where('id', 'in', input.ids)
@@ -760,13 +838,20 @@ export const payoutsByIdQuery = {
     for (const userId of new Set(found.map((row) => row.userId))) {
       owed.set(userId, (await commissionBalance(dbOf(qctx), scope, userId, input.at)).owed);
     }
+    const salarySet = new Map<string, number>();
+    for (const row of found) {
+      salarySet.set(row.id, await salaryAt(qctx.db, scope, row.userId, Number(row.createdAt)));
+    }
     return {
       rows: found.map((row) => ({
         id: row.id,
         userId: row.userId,
         name: names.get(row.userId) ?? null,
         month: row.month,
+        salary: Number(row.salary),
+        salarySet: salarySet.get(row.id) ?? 0,
         commission: Number(row.commission),
+        paid: Number(row.paid),
         createdBy: row.createdBy,
         createdByName: names.get(row.createdBy) ?? null,
         createdAt: Number(row.createdAt),

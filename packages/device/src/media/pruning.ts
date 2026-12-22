@@ -31,7 +31,7 @@ import {
 } from '@bolusi/core';
 import type { Kysely } from 'kysely';
 
-import { clearLocalPath, deleteMediaRow, selectPrunable } from './queue.js';
+import { clearLocalPath, deleteMediaRow, selectHeldFiles, selectPrunable } from './queue.js';
 
 /** §7: "at most once per hour". */
 export const PRUNE_MIN_INTERVAL_MS = 60 * 60 * 1000;
@@ -69,6 +69,11 @@ export interface PruningDeps<DB> {
   readonly db: Kysely<DB>;
   readonly files: MediaFilePort;
   readonly clock: ClockPort;
+  /**
+   * The op types whose content this device may not keep (core `DeviceReads.heldTypes`): their
+   * photos go as soon as they are uploaded, as the ops' text does once sent.
+   */
+  readonly heldOpTypes: () => readonly string[];
   /** `Paths.availableDiskSpace` (files.ts), never the throwing legacy `getFreeDiskStorageAsync`. */
   readonly freeSpaceBytes: () => number;
   /** The remote render cache's current contents (06 §6). */
@@ -99,6 +104,14 @@ export function createPruningPass<DB>(deps: PruningDeps<DB>): PruningPass {
     lastBand: () => band,
 
     async run(reason): Promise<PruneReport | null> {
+      // Before the throttle: these are not kept for the hour until the next pass.
+      const held = await selectHeldFiles(deps.db, deps.heldOpTypes());
+      for (const item of held) {
+        await deps.files.deleteFile(item.localPath);
+        await clearLocalPath(deps.db, item.id);
+      }
+      if (held.length > 0) deps.clearRenderTemps();
+
       const now = deps.clock.now();
       const freeBytes = deps.freeSpaceBytes();
       const currentBand = bandFor(freeBytes);
@@ -118,7 +131,7 @@ export function createPruningPass<DB>(deps: PruningDeps<DB>): PruningPass {
       lastRunAt = now;
       band = currentBand;
 
-      let filesDeleted = 0;
+      let filesDeleted = held.length;
       let rowsDeleted = 0;
       for (const item of await selectPrunable(deps.db)) {
         // EVERY row goes through core's decision. No `if` on status lives in this file.

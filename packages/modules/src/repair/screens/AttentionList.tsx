@@ -102,8 +102,10 @@ import {
 } from '../../money/recurring-forms.js';
 import { tm } from '../../money/i18n.js';
 import type { MediaRef } from '@bolusi/schemas';
+import { useStoreSetup, type StoreSetup } from '../store-setup.js';
 import { PricePartStep } from './PricePartStep.js';
-import { useState } from 'react';
+import { StoreSetupRows } from './StoreBasicsList.js';
+import { Fragment, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 export interface AttentionListProps {
@@ -142,6 +144,8 @@ export interface AttentionListProps {
   readonly heldWork?: HeldWorkPort | undefined;
   /** Browsers waiting for this owner's approval, opened on Perangkat; online only. */
   readonly browsers?: WaitingBrowsersPort | undefined;
+  /** What the store still lacks before its first day, for an owner (store-setup.tsx). */
+  readonly setup?: StoreSetup | undefined;
   /** Beranda's name and sections over the list, where Perlu dicek is Beranda's first section. */
   readonly place?: Pick<PlaceHeader, 'title' | 'sections'> | undefined;
   readonly testID?: string | undefined;
@@ -162,11 +166,15 @@ export function AttentionList({
   onOpenSyncStatus,
   heldWork,
   browsers,
+  setup,
   place,
   testID = 'attention',
 }: AttentionListProps): React.JSX.Element {
   const held = useHeldWork(heldWork);
   const arriving = useDataArriving();
+  const setupSteps = useStoreSetup(setup?.port, now);
+  // A first sync still bringing the store's records would list them as missing.
+  const setupShown = !arriving && setup !== undefined && setupSteps.length > 0;
   const waiting = useWaitingBrowsers(browsers);
   const heldEmpty = held.groups.length === 0 && !held.failed && held.stillRefused === 0;
   // A held person's changes open in a sheet; turning them down asks first.
@@ -554,7 +562,8 @@ export function AttentionList({
             attentionEmpty(attention, refused) &&
             held.groups.length === 0 &&
             !held.failed &&
-            waiting.length === 0
+            waiting.length === 0 &&
+            !setupShown
           ) {
             // A new phone's first sync is still bringing the store's records: not news yet.
             if (arriving) return <LoadingState variant="spinner" testID={`${testID}.arriving`} />;
@@ -572,7 +581,28 @@ export function AttentionList({
           const opens = lists.filter((list) => !visiting || VISIT_DECIDES.has(list.id));
           const atStore = lists.filter((list) => visiting && !VISIT_DECIDES.has(list.id));
           const bands = rankedAttention(groups, opens);
-          const alone = heldEmpty && waiting.length === 0;
+          // Work that waits stays in reach under the first steps.
+          const setupRows =
+            bands.length === 0 || expanded.has('setup')
+              ? setupSteps
+              : setupSteps.slice(0, SETUP_ROWS);
+          // What waits on this person leads; the steps follow.
+          const asked = bands[0]?.band === 'waiting';
+          const setupSection = !setupShown ? null : (
+            <Section first={!asked} title={tn('repair.setup.title')} testID={`${testID}.setup`}>
+              <StoreSetupRows steps={setupRows} onOpen={setup.onOpen} testID={`${testID}.setup`} />
+              {setupRows.length === setupSteps.length ? null : (
+                <View style={styles.sectionActions}>
+                  <TextButton
+                    label={tn('repair.attention.seeAll', { count: setupSteps.length })}
+                    onPress={() => setExpanded((open) => new Set(open).add('setup'))}
+                    testID={`${testID}.setup.seeAll`}
+                  />
+                </View>
+              )}
+            </Section>
+          );
+          const alone = heldEmpty && waiting.length === 0 && (asked || !setupShown);
           // The kind picked, or all of them once it has emptied.
           const picked = groups.find((group) => group.section === kind) ?? null;
           const total = bands.reduce((sum, band) => sum + band.rows.length, 0);
@@ -592,9 +622,10 @@ export function AttentionList({
                 onDismiss={answers.runner.clearError}
                 testID={`${testID}.margins.error`}
               />
+              {asked ? null : setupSection}
               {waiting.length === 0 || browsers === undefined ? null : (
                 <Section
-                  first
+                  first={asked || !setupShown}
                   title={t('auth.devices.attentionSection')}
                   count={waiting.length}
                   testID={`${testID}.browsers`}
@@ -614,7 +645,7 @@ export function AttentionList({
               )}
               {heldEmpty ? null : (
                 <Section
-                  first={waiting.length === 0}
+                  first={waiting.length === 0 && (asked || !setupShown)}
                   title={tn('repair.attention.heldWork.title')}
                   count={held.groups.length}
                   testID={`${testID}.heldWork`}
@@ -676,45 +707,47 @@ export function AttentionList({
                     const section = `${testID}.band.${band}`;
                     const shown = expanded.has(section) ? rows : rows.slice(0, BAND_ROWS[band]);
                     return (
-                      <Section
-                        key={band}
-                        first={n === 0 && (alone || picks)}
-                        title={tn(ATTENTION_BAND_TITLE[band])}
-                        count={rows.length}
-                        testID={section}
-                      >
-                        <Rows style={bleedMargins(bleed)}>
-                          {shown.map((row) =>
-                            row.section === 'list' ? (
-                              <CountRow
-                                key={row.id}
-                                label={row.line.what}
-                                count={row.line.value ?? ''}
-                                onPress={opener(row)}
-                                testID={`${testID}.list.${row.id}`}
+                      <Fragment key={band}>
+                        <Section
+                          first={n === 0 && (alone || picks)}
+                          title={tn(ATTENTION_BAND_TITLE[band])}
+                          count={rows.length}
+                          testID={section}
+                        >
+                          <Rows style={bleedMargins(bleed)}>
+                            {shown.map((row) =>
+                              row.section === 'list' ? (
+                                <CountRow
+                                  key={row.id}
+                                  label={row.line.what}
+                                  count={row.line.value ?? ''}
+                                  onPress={opener(row)}
+                                  testID={`${testID}.list.${row.id}`}
+                                />
+                              ) : (
+                                <AttentionRow
+                                  key={`${row.section}.${row.id}`}
+                                  kind={tn(ATTENTION_SECTION_COPY[row.section].title)}
+                                  line={row.line}
+                                  freshId={isFlagged(row) ? row.flagged.conflictId : row.id}
+                                  onPress={opener(row)}
+                                  testID={rowId(row, testID)}
+                                />
+                              ),
+                            )}
+                          </Rows>
+                          {shown.length === rows.length ? null : (
+                            <View style={styles.sectionActions}>
+                              <TextButton
+                                label={tn('repair.attention.seeAll', { count: rows.length })}
+                                onPress={() => setExpanded((was) => new Set(was).add(section))}
+                                testID={`${section}.seeAll`}
                               />
-                            ) : (
-                              <AttentionRow
-                                key={`${row.section}.${row.id}`}
-                                kind={tn(ATTENTION_SECTION_COPY[row.section].title)}
-                                line={row.line}
-                                freshId={isFlagged(row) ? row.flagged.conflictId : row.id}
-                                onPress={opener(row)}
-                                testID={rowId(row, testID)}
-                              />
-                            ),
+                            </View>
                           )}
-                        </Rows>
-                        {shown.length === rows.length ? null : (
-                          <View style={styles.sectionActions}>
-                            <TextButton
-                              label={tn('repair.attention.seeAll', { count: rows.length })}
-                              onPress={() => setExpanded((was) => new Set(was).add(section))}
-                              testID={`${section}.seeAll`}
-                            />
-                          </View>
-                        )}
-                      </Section>
+                        </Section>
+                        {asked && band === 'waiting' ? setupSection : null}
+                      </Fragment>
                     );
                   })
                 : [picked].map((group) => {
@@ -1175,6 +1208,8 @@ function CountRow({
  * requests do not push the largest loss off the first screens.
  */
 const BAND_ROWS: Readonly<Record<AttentionBand, number>> = { waiting: 3, loss: 5, other: 5 };
+/** The steps of "Siapkan toko" shown while requests or records wait under them. */
+const SETUP_ROWS = 3;
 
 /** Who and when ("Budi Santoso · 19/07 15.00") stay on one line up to this long. */
 const META_UNBROKEN = 32;

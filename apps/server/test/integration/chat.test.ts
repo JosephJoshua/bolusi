@@ -1653,6 +1653,9 @@ test('a search finds every message the person may read: with a slip, by what it 
   }
   expect(all).toHaveLength(7);
 
+  // Marks alone name no word: they find nothing, not the newest messages.
+  expect(await search(budi, { text: '?!' })).toEqual({ messages: [], hasMore: false });
+
   // Nothing asked for is not a search.
   const empty = await h.app.request('http://srv.test/v1/chat/search', {
     method: 'POST',

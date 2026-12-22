@@ -53,13 +53,20 @@ const BOLD_LETTER = 0.65;
  * Worked out from the words, not measured, so it holds from the first frame on every screen.
  */
 export function barLabelMaxScale(labels: readonly string[], width: number): number {
-  const letters = labels.reduce(
-    (sum, label) => sum + Math.max(0, ...label.split(/\s+/).map((word) => word.length)),
-    0,
-  );
-  const room = width - 2 * space.xs - labels.length * 2 * space.xs;
-  if (letters === 0) return 1;
-  const fits = room / (letters * BOLD_LETTER * type.caption.fontSize);
+  const words = labels
+    .map((label) => Math.max(0, ...label.split(/\s+/).map((word) => word.length)))
+    .sort((a, b) => a - b);
+  // A short label's tab still takes a whole touch target, which the longer ones cannot borrow. So
+  // the shortest labels leave the sum one at a time until the rest fit what is left.
+  let fits = Infinity;
+  for (let held = 0; held < words.length; held += 1) {
+    const rest = words.slice(held);
+    const letters = rest.reduce((sum, length) => sum + length, 0);
+    if (letters === 0) continue;
+    const room = width - 2 * space.xs - held * touch.min - rest.length * 2 * space.xs;
+    fits = Math.min(fits, room / (letters * BOLD_LETTER * type.caption.fontSize));
+  }
+  if (fits === Infinity) return 1;
   return Math.max(1, Math.floor(fits * 20) / 20);
 }
 

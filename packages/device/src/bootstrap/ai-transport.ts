@@ -9,7 +9,7 @@ import type { NotaReadOutcome } from '@bolusi/modules/purchasing';
 import type { CountSheetReadOutcome, StockElsewhereOutcome } from '@bolusi/modules/inventory';
 import type { ReceiptReadOutcome } from '@bolusi/modules/money';
 import type { HandoverPhotoAnswer, PriceListReadOutcome } from '@bolusi/modules/repair';
-import type { OrderReader } from '@bolusi/modules/sales';
+import type { KtpReadOutcome, OrderReader } from '@bolusi/modules/sales';
 import type { AssistantFailure, TranscribeOutcome } from '../models/assistant/model.js';
 
 export type { TranscribeOutcome };
@@ -28,8 +28,10 @@ import {
   type OverviewReq,
   ConversationRes,
   ConversationsRes,
+  MemoriesRes,
   PERSON_SESSION_HEADER,
   ReadCountSheetRes,
+  ReadKtpRes,
   ReadPriceListRes,
   ReadNotaRes,
   ReadOrderRes,
@@ -40,6 +42,7 @@ import {
   type AiVoiceMimeType,
   type ChartSpec,
   type PutAiLimitReq,
+  type ReadKtpReq,
   type ReceiptCategoryChoice,
 } from '@bolusi/schemas';
 import { decisionRefusal } from './decision-refusal.js';
@@ -131,6 +134,24 @@ export function createFetchOrderReader(
 ) => Promise<OrderReadOutcome> {
   const read = aiReader(config, '/v1/ai/read/order', ReadOrderRes);
   return (actingUserId) => (order) => read(actingUserId)({ ...order });
+}
+
+/** A KTP's picture as the server takes it: a JPEG of at most `KTP_IMAGE_MAX_BYTES`, in base64. */
+export type KtpImage = Pick<ReadKtpReq, 'mimeType' | 'image'>;
+
+/** The server reading a KTP for a device that cannot read text itself, for one signed-in person. */
+export function createFetchKtpReader(
+  config: AiTransportConfig,
+): (actingUserId: string) => (picture: KtpImage) => Promise<KtpReadOutcome> {
+  const read = aiReader(config, '/v1/ai/read/ktp', ReadKtpRes);
+  return (actingUserId) => async (picture) => {
+    const outcome = await read(actingUserId)({ ...picture });
+    if (outcome.kind === 'read') {
+      const { nik, name } = outcome.result;
+      return nik === null && name === null ? { kind: 'unread' } : outcome;
+    }
+    return { kind: outcome.kind === 'notYet' ? 'offline' : 'unavailable' };
+  };
 }
 
 function paperReader<R>(
@@ -695,6 +716,16 @@ export interface ConversationsPort {
   }): Promise<
     { readonly kind: 'opened'; readonly res: ConversationRes } | { readonly kind: ChartsFailure }
   >;
+  /** Everything Tanya AI remembers for the person. */
+  memories(input: {
+    readonly actingUserId: string;
+  }): Promise<
+    { readonly kind: 'listed'; readonly res: MemoriesRes } | { readonly kind: ChartsFailure }
+  >;
+  forget(input: {
+    readonly actingUserId: string;
+    readonly id: string;
+  }): Promise<'removed' | ChartsFailure>;
   /** Writes down a question asked out loud, to check before it is asked. */
   transcribe: TranscriberPort;
 }
@@ -752,6 +783,24 @@ export function createFetchConversations(config: AiTransportConfig): Conversatio
       if (!response.ok) return { kind: 'unavailable' };
       const parsed = ConversationRes.safeParse(await response.json().catch(() => null));
       return parsed.success ? { kind: 'opened', res: parsed.data } : { kind: 'unavailable' };
+    },
+    memories: async ({ actingUserId }) => {
+      const response = await personCall(config, actingUserId, '/memories', { method: 'GET' });
+      if (typeof response === 'string') return { kind: response };
+      if (!response.ok) return { kind: 'unavailable' };
+      const parsed = MemoriesRes.safeParse(await response.json().catch(() => null));
+      return parsed.success ? { kind: 'listed', res: parsed.data } : { kind: 'unavailable' };
+    },
+    forget: async ({ actingUserId, id }) => {
+      const response = await personCall(
+        config,
+        actingUserId,
+        `/memories/${encodeURIComponent(id)}`,
+        { method: 'DELETE' },
+      );
+      if (typeof response === 'string') return response;
+      // Already gone is what was asked.
+      return response.ok || response.status === 404 ? 'removed' : 'unavailable';
     },
     transcribe: fetchTranscriber(config),
   };

@@ -21,6 +21,7 @@ import {
   PhotoFace,
   PhotoViewer,
   SearchField,
+  Section,
   StatePanel,
   Tabs,
   type ColumnDef,
@@ -70,6 +71,8 @@ import type { RusakCause } from '../../inventory/constants.js';
 import { RusakCausePicker } from '../../inventory/desktop/RusakCausePicker.js';
 import { UNCOLLECTED_REFRESH_MS } from '../flows.js';
 import { useHeldWork, type HeldWorkPort } from '../held-work.js';
+import { STORE_SETUP_KEY, useStoreSetup, type StoreSetup } from '../store-setup.js';
+import { StoreSetupList } from './StoreSetupList.js';
 import { useWaitingBrowsers, type WaitingBrowsersPort } from '../waiting-browsers.js';
 import { tn } from '../i18n.js';
 import { answersInPlace } from '../approval-copy.js';
@@ -131,12 +134,15 @@ export interface AttentionPageProps {
   readonly heldWork?: HeldWorkPort | undefined;
   /** Browsers waiting for this owner's approval, opened on Perangkat; online only. */
   readonly browsers?: WaitingBrowsersPort | undefined;
+  /** What the store still lacks before its first day, for an owner (store-setup.tsx). */
+  readonly setup?: StoreSetup | undefined;
   /** A note from the app above the lists, such as the web app's offer of notifications; it
    *  brings its own room (px-6 pb-3, as the held work below). */
   readonly notice?: ReactNode;
 }
 
 const TEST_ID = 'repair.desk.attention';
+const SETUP_ID = `${TEST_ID}.setup`;
 const NO_KINDS: { readonly kinds: readonly string[] } = { kinds: [] };
 
 export function AttentionPage({
@@ -153,6 +159,7 @@ export function AttentionPage({
   onOpenPart,
   heldWork,
   browsers,
+  setup,
   notice,
   servisan = true,
   visiting = false,
@@ -181,6 +188,9 @@ export function AttentionPage({
   const loaded = query.status === 'ready' ? query.data : null;
   // A new PC's first sync is still bringing the store's records: an empty worklist is not news yet.
   const arriving = useDataArriving();
+  const setupSteps = useStoreSetup(setup?.port, now);
+  // A first sync still bringing the store's records would list them as missing.
+  const setupShown = !arriving && setup !== undefined && setupSteps.length > 0;
   const waitingForData =
     arriving && loaded !== null && attentionEmpty(loaded, refused) && !heldShown;
   const readAt = now();
@@ -227,6 +237,7 @@ export function AttentionPage({
       on: sectionItems.some((item) => item.line.on !== null),
       note: sectionItems.some((item) => item.line.note !== null),
       meta: sectionItems.some((item) => item.line.meta !== ''),
+      wideValue: sectionItems.some((item) => (item.line.value?.length ?? 0) > PLAIN_AMOUNT),
     }),
     [sectionItems],
   );
@@ -447,7 +458,20 @@ export function AttentionPage({
                 {() => null}
               </QueryPanel>
             ) : attentionEmpty(query.data, refused) ? (
-              heldShown ? (
+              setupShown ? (
+                // Nothing else waits: the list has the page, all of it in sight.
+                <>
+                  <Section title={tn('repair.setup.title')} className="px-6 pb-4" testId={SETUP_ID}>
+                    <StoreSetupList
+                      steps={setupSteps}
+                      onOpen={setup.onOpen}
+                      columns={2}
+                      testId={SETUP_ID}
+                    />
+                  </Section>
+                  {waitingNav()}
+                </>
+              ) : heldShown ? (
                 waitingNav()
               ) : (
                 <StatePanel
@@ -459,6 +483,30 @@ export function AttentionPage({
               )
             ) : (
               <>
+                {setupShown ? (
+                  // One line over the work that waits, so the table keeps its height.
+                  <nav
+                    aria-label={tn('repair.setup.title')}
+                    data-scroll-x="row"
+                    className="flex shrink-0 items-center gap-6 overflow-x-auto whitespace-nowrap px-6 pb-3 [mask-image:linear-gradient(to_right,black_calc(100%-32px),transparent)] [scrollbar-width:none]"
+                    data-testid={SETUP_ID}
+                  >
+                    <span className="shrink-0 text-small font-semibold text-text-muted">
+                      {tn('repair.setup.title')}
+                    </span>
+                    {setupSteps.map((step) => (
+                      <button
+                        key={step}
+                        type="button"
+                        onClick={() => setup.onOpen(step)}
+                        className="flex min-h-8 shrink-0 items-center rounded-xs text-body text-primary hover:underline focus-visible:outline-2 focus-visible:outline-primary"
+                        data-testid={`${SETUP_ID}.${step}`}
+                      >
+                        {tn(STORE_SETUP_KEY[step].title)}
+                      </button>
+                    ))}
+                  </nav>
+                ) : null}
                 {ranked.length === 0 ? null : (
                   <>
                     <div className="flex flex-col gap-2 px-6 pb-2 empty:hidden">
@@ -1158,7 +1206,12 @@ function NoteChip({
  */
 function attentionColumns(
   hidden: readonly string[],
-  filled: { readonly on: boolean; readonly note: boolean; readonly meta: boolean },
+  filled: {
+    readonly on: boolean;
+    readonly note: boolean;
+    readonly meta: boolean;
+    readonly wideValue: boolean;
+  },
   answer: ((item: RankedRow) => ReactNode) | null,
   /** All kinds together: each row says which kind it is, and the first of a group names the group. */
   leads: ReadonlyMap<RankedRow, BandLead> | null,
@@ -1248,7 +1301,10 @@ function attentionColumns(
       id: 'value',
       header: tn('repair.attention.col.value'),
       enableSorting: false,
-      meta: { track: 'minmax(120px, 1fr)', align: 'end' },
+      meta: {
+        track: filled.wideValue ? 'minmax(184px, 1fr)' : 'minmax(120px, 1fr)',
+        align: 'end',
+      },
       cell: ({ row: { original: item } }) =>
         item.line.value === null ? null : (
           <span className="tabular text-body font-semibold text-text">{item.line.value}</span>
@@ -1274,6 +1330,9 @@ function attentionColumns(
       (column.id !== 'meta' || filled.meta),
   );
 }
+
+/** A value longer than an amount in the millions ("Lebih Rp 200.000") never wraps, so its column is wider. */
+const PLAIN_AMOUNT = 13;
 
 /** Text longer than this may wrap in its column at the narrowest width, so its rows get two lines. */
 const ONE_LINE = 26;

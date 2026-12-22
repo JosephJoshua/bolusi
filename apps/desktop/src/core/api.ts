@@ -51,6 +51,11 @@ export interface SessionView {
     readonly others: readonly VisitStore[];
   } | null;
   /**
+   * Whether what the signed-in person may do has been read. It comes a moment after they sign in;
+   * until then the permissions and limits below are empty.
+   */
+  readonly rightsRead: boolean;
+  /**
    * Every module's permissions the signed-in person holds (repair's, money's, ...), for showing
    * actions; the core enforces.
    */

@@ -52,6 +52,7 @@ const SECTION_BAND: Readonly<Record<AttentionSection, AttentionBand>> = {
   clock: 'other',
   kasbonOverpaid: 'loss',
   commissionOverpaid: 'loss',
+  payOffline: 'loss',
   transferLost: 'loss',
   arrivalVoided: 'other',
   arrivedLate: 'other',

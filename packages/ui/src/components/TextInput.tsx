@@ -40,6 +40,11 @@ import { useViewport } from '../viewport.js';
 export interface TextInputProps {
   /** Already-localized. Always rendered above the field (§3.2). */
   readonly label: string;
+  /**
+   * The label is drawn by the row this field ends (a list of short figures, each beside its name),
+   * so here it is only spoken. Never for a field on its own.
+   */
+  readonly labelHidden?: boolean | undefined;
   /** A compact action for this field at the end of its label row ("Hapus"), never on a row of its own. */
   readonly labelAction?: ReactNode;
   readonly value: string;
@@ -260,6 +265,7 @@ export function fitWithin(text: string, max: number | undefined): string {
 
 export function TextInput({
   label,
+  labelHidden = false,
   labelAction,
   value,
   onChangeText,
@@ -315,7 +321,7 @@ export function TextInput({
 
   return (
     <View ref={reveal.anchorRef} testID={testID}>
-      {labelAction === undefined ? (
+      {labelHidden ? null : labelAction === undefined ? (
         <Text testID={`${testID}.label`} style={styles.label}>
           {label}
         </Text>

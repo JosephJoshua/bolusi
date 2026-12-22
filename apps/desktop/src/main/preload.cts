@@ -29,6 +29,7 @@ const bridge: DesktopBridge = {
     printLabels: (bytes, jobName) => electron.ipcRenderer.invoke('printers:labels', bytes, jobName),
     chooseReceipt: (printer) => electron.ipcRenderer.invoke('printers:choose-receipt', printer),
     setReceiptWidth: (width) => electron.ipcRenderer.invoke('printers:receipt-width', width),
+    setOpensDrawer: (on) => electron.ipcRenderer.invoke('printers:opens-drawer', on),
     printReceipt: (bytes, jobName) =>
       electron.ipcRenderer.invoke('printers:receipt', bytes, jobName),
   },

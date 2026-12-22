@@ -1,14 +1,16 @@
-// The demo shell after a sign-in: whoever answers requests (owners, Manajer) opens on Perlu dicek,
-// so a spec about the board goes to Servisan through the tabs, as the person would.
+// The demo shell after a sign-in: a Kasir or Teknisi opens on Mulai and whoever answers requests
+// (owners, Manajer) on Perlu dicek, so a spec about the board goes to Servisan through the tabs, as
+// the person would.
 import { expect, type Page } from '@playwright/test';
 
 export async function toServisan(page: Page): Promise<void> {
-  await expect(
-    page.getByTestId('repair.board').or(page.getByTestId('attention')).first(),
-  ).toBeVisible();
-  if (await page.getByTestId('attention').isVisible())
+  const start = page.getByTestId('repair.start');
+  const attention = page.getByTestId('attention');
+  const board = page.getByTestId('repair.board');
+  await expect(board.or(attention).or(start).filter({ visible: true }).first()).toBeVisible();
+  if ((await start.isVisible()) || (await attention.isVisible()))
     await page.getByTestId('shell-tabs.repair').first().click();
-  await expect(page.getByTestId('repair.board')).toBeVisible();
+  await expect(board).toBeVisible();
 }
 
 /** Reads one kind of Perlu dicek alone, picked by its pill as the person would. */

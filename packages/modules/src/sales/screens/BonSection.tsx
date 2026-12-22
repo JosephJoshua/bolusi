@@ -13,15 +13,19 @@ import { bonTermsLine } from '../bon-copy.js';
 import { MAX_SELL_PRICE } from '../constants.js';
 import { tsales } from '../i18n.js';
 import type { Sale } from '../sale.js';
+import { KtpLine } from './CustomerKtp.js';
 
 export function BonSection({
   sale,
   onPayBon,
+  onReadKtp,
   testID,
 }: {
   readonly sale: Sale;
   /** "Terima pembayaran" for the customer's old bon; null for someone who does not take payments. */
   readonly onPayBon: (() => void) | null;
+  /** "Baca KTP" for the customer who will owe. */
+  readonly onReadKtp: () => void;
   readonly testID: string;
 }): React.JSX.Element | null {
   const { bon } = sale;
@@ -89,6 +93,11 @@ export function BonSection({
               {tsales('sales.bon.raise')}
             </Text>
           ) : null}
+          {sale.customer === null ? null : (
+            <View style={styles.gap}>
+              <KtpLine customerId={sale.customer.id} onRead={onReadKtp} testID={`${testID}.ktp`} />
+            </View>
+          )}
         </View>
       ) : null}
     </Section>

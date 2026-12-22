@@ -211,6 +211,7 @@ export function ChatHome({
           recent={state.searches}
           onForget={controller.forgetSearches}
           onMute={controller.mute}
+          onSeen={controller.discard}
         />
       );
     case 'search':
@@ -228,6 +229,7 @@ export function ChatHome({
           recent={state.searches}
           onForget={controller.forgetSearches}
           onMute={controller.mute}
+          onSeen={controller.discard}
           scope={{
             title: titleOf(view.id),
             onBack: back,

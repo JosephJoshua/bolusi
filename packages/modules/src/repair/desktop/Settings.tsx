@@ -50,6 +50,7 @@ import {
   type ListProblem,
   type RowProblem,
 } from '../options-editor.js';
+import { MAX_RECEIPT_NOTE } from '../constants.js';
 import { useOptionsEditor } from '../options-editor-form.js';
 import { useCancelFeesForm, usePrintSettingsForm, useRemindersForm } from '../settings-forms.js';
 import { useSkillsForm } from '../queue-hooks.js';
@@ -898,7 +899,7 @@ export function SkillsSettings({ onDirtyChange }: RepairSettingsProps): React.JS
   );
 }
 
-// ── Tampilan nota ──────────────────────────────────────────────────────────────────────────────
+// ── Tampilan nota dan struk ─────────────────────────────────────────────────────────────────────
 
 export function SlipSettings({ onDirtyChange }: RepairSettingsProps): React.JSX.Element {
   const [reload, setReload] = useState(0);
@@ -1009,6 +1010,20 @@ function SlipForm({
               data-testid={`${testId}.handoverTerms`}
             />
           </div>
+        </Section>
+      </Card>
+      <Card>
+        <Section title={tn('repair.printSettings.receipt')} testId={`${testId}.receipt`}>
+          <TextArea
+            className="max-w-xl"
+            label={tn('repair.printSettings.receiptNote')}
+            hint={tn('repair.printSettings.receiptNoteHint')}
+            value={form.receiptNote}
+            onChange={(event) => edit({ receiptNote: event.target.value })}
+            maxLength={MAX_RECEIPT_NOTE}
+            rows={3}
+            data-testid={`${testId}.receiptNote`}
+          />
         </Section>
       </Card>
       <ActionError errorCode={runner.errorCode} onDismiss={runner.clearError} />

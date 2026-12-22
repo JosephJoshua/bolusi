@@ -16,7 +16,12 @@ import { deviceList } from '@bolusi/device/models/devices/model';
 import type { HeldWorkControls, StaffControls } from '@bolusi/device/bootstrap/staff';
 import { createDemoHeldWork, createDemoStores } from '@bolusi/device/models/staff/demo';
 import { createDemoAuditLog } from '@bolusi/device/models/staff/audit-demo';
-import { demoBusy, demoRepairRuntime, type DemoRepairRole } from '@bolusi/modules/repair/demo';
+import {
+  demoBusy,
+  demoNewStore,
+  demoRepairRuntime,
+  type DemoRepairRole,
+} from '@bolusi/modules/repair/demo';
 import type { RepairRuntime } from '@bolusi/modules/repair/desktop';
 
 import type { CapturedMedia } from '@bolusi/modules/screen-kit';
@@ -142,6 +147,7 @@ export function demoRuntimeFor(
     now: Date.now(),
     ...(visiting ? { offers: offeredOnVisit } : {}),
     volume: 'store',
+    newStore: demoNewStore(window.localStorage.getItem(DEMO_BUSY_KEY) ?? ''),
     // The layout check fills Perlu dicek, to see it at volume: the file page keeps no query, so it
     // asks through a page setting.
     ...(demoBusy(window.localStorage.getItem(DEMO_BUSY_KEY) ?? '')
@@ -150,25 +156,21 @@ export function demoRuntimeFor(
   });
   return {
     ...runtime,
-    capturePhoto: async (request) => {
-      const photo = await capture.photo(request);
-      if (photo === null) return null;
-      const jpeg = await compressPhoto(photo);
-      return keepDemo(jpeg.bytes, jpeg.mime, 'image');
-    },
-    captureSignature: async (request) => {
-      const signature = await capture.signature(request);
-      return signature === null
-        ? null
-        : keepDemo(await signaturePng(signature), 'image/png', 'signature');
-    },
-    recordVideo: async (request) => {
-      const video = await capture.video(request);
-      if (video === null) return null;
-      const videoRef = await demoRef(video.bytes, video.mime, 'video' as const);
-      clips.set(videoRef.mediaId, new Blob([video.bytes], { type: video.mime }));
-      return { videoRef, durationMs: video.durationMs };
-    },
+    capturePhoto: (request) =>
+      capture.photo(request, async (photo) => {
+        const jpeg = await compressPhoto(photo);
+        return keepDemo(jpeg.bytes, jpeg.mime, 'image');
+      }),
+    captureSignature: (request) =>
+      capture.signature(request, async (signature) =>
+        keepDemo(await signaturePng(signature), 'image/png', 'signature'),
+      ),
+    recordVideo: (request) =>
+      capture.video(request, async (video) => {
+        const videoRef = await demoRef(video.bytes, video.mime, 'video' as const);
+        clips.set(videoRef.mediaId, new Blob([video.bytes], { type: video.mime }));
+        return { videoRef, durationMs: video.durationMs };
+      }),
     // A clip recorded here plays; the seeded ones have none to show.
     playVideo: (ref, request) =>
       capture.play(request, () => {

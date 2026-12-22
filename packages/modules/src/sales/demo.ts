@@ -2,6 +2,7 @@
 // categories and item sell prices as a shop might set them. Commands change what the screens read; the rules that refuse
 // a change are the real module's job and are tested there.
 import { DomainError } from '@bolusi/core';
+import type { MediaRef } from '@bolusi/schemas';
 
 import type { ApprovalSubject } from '../approvals/kinds.js';
 import { DEMO_ACCESSORY_PRICES, DEMO_SERVICES } from '../inventory/demo-services.js';
@@ -14,6 +15,8 @@ import {
   SALES_DOCUMENT_KIND,
   SALES_PERMISSION,
 } from './constants.js';
+import type { CustomerKtpRow } from './customers.js';
+import { isNik } from './ktp.js';
 import { learnedItems, orderWordKey } from './order-words.js';
 import { SALES_REFUSALS } from './rules.js';
 import { paketSaving, paketsSaving, type PaketItem, type SalePaket } from './paket.js';
@@ -28,6 +31,7 @@ import {
 } from './queries.js';
 import { quoteStatus, quoteStepRefusal } from './machine.js';
 import type { QuoteDetail, QuoteRow } from './quotes.js';
+import { underUmum } from './pricing.js';
 import { returnAmount, saleSubjectOf } from './returns.js';
 import { saleAllows, saleStage } from './machine.js';
 
@@ -120,6 +124,16 @@ export interface DemoSalesDeps {
   readonly swap?:
     ((itemId: string, qty: number, claim: { id: string; label: string }) => void) | undefined;
 }
+
+/** An item of each category, to show what a percent under Umum comes to. */
+const DEMO_RULE_EXAMPLES: Readonly<Record<string, string>> = {
+  'cat-lcd': 'LCD Redmi Note 10 + frame',
+  'cat-bat': 'Baterai Oppo A5s',
+  'cat-con': 'Konektor cas Samsung A12',
+  'cat-tg': 'Tempered glass iPhone 13',
+  'cat-chg': 'Charger Samsung 25W',
+  'cat-case': 'Softcase iPhone 13 Hitam',
+};
 
 /** What the preview's regular left with the store ("Titipan"). */
 export const DEMO_DEPOSIT = 150_000;
@@ -219,6 +233,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     ['cat-tg', 7],
     ['cat-chg', 30],
   ]);
+  // Under Umum by `item category:price category`: Grosir buys chargers 10% under.
+  const priceRules = new Map<string, number>([['cat-chg:c-grosir', 10]]);
   const warrantyOf = (itemId: string): number => {
     const category = deps.categoryOf?.(itemId) ?? null;
     return category === null ? 0 : (warranties.get(category) ?? 0);
@@ -331,15 +347,20 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     const productUmum = ofProduct(deps.tenantId);
     return categories.map((category) => {
       const price = own(category.id);
+      const percent =
+        priceRules.get(key(deps.categoryOf?.(itemId) ?? deps.tenantId, category.id)) ?? null;
+      const following = (from: number | null): number | null =>
+        from === null || percent === null ? from : underUmum(from, percent);
       return {
         categoryId: category.id,
-        price: price ?? umum,
+        price: price ?? following(umum),
         listPrice: of(list, category.id) ?? null,
         storePrice: of(store, category.id) ?? null,
-        fromUmum: price === null && !category.isUmum && umum !== null,
+        fromUmum: price === null && percent === null && !category.isUmum && umum !== null,
+        rulePercent: percent,
         optionList: product === null ? null : (list.get(key(itemId, category.id)) ?? null),
         optionStore: product === null ? null : (store.get(key(itemId, category.id)) ?? null),
-        productPrice: ofProduct(category.id) ?? productUmum,
+        productPrice: ofProduct(category.id) ?? following(productUmum),
       };
     });
   };
@@ -460,6 +481,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   // this morning: glass and chargers, to be sent, waiting in Pesanan for the counter. Seeded on the
   // first read, once the preview's customers are all there.
   const orderLinks = new Map<string, string>();
+  /** Each customer's kept KTPs, newest first. */
+  const ktps = new Map<string, readonly CustomerKtpRow[]>();
   let linkSeeded = false;
   const seedLinkOrder = (): void => {
     if (linkSeeded) return;
@@ -608,6 +631,54 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         const itemIds = input['itemIds'] as readonly string[];
         return Promise.resolve({
           rows: itemIds.map((itemId) => ({ itemId, prices: pricesOf(itemId) })),
+          nextCursor: null,
+        });
+      }
+      if (name === 'resellerPricesSet') {
+        const others = categories.filter((one) => !one.isUmum);
+        const ruled = [...priceRules.keys()];
+        const set =
+          others.length > 0 &&
+          others.every(
+            ({ id }) =>
+              ruled.some((one) => one.endsWith(key('', id))) ||
+              [...list.keys(), ...store.keys()].some((one) => one.endsWith(key('', id))),
+          );
+        return Promise.resolve({ rows: [{ set }], nextCursor: null });
+      }
+      if (name === 'priceRules') {
+        return Promise.resolve({
+          rows: (deps.categories?.() ?? [])
+            .map((category, n) => ({
+              itemCategoryId: category.id,
+              name: category.name,
+              service: category.id === 'cat-jasa',
+              items: 4 + n * 7,
+              percents: new Map(
+                categories.flatMap((one) => {
+                  const percent = priceRules.get(key(category.id, one.id));
+                  return percent === undefined ? [] : [[one.id, percent] as const];
+                }),
+              ),
+              example: {
+                name: DEMO_RULE_EXAMPLES[category.id] ?? category.name,
+                umum: 45_000 + n * 60_000,
+              },
+            }))
+            .sort((a, b) => a.name.localeCompare(b.name)),
+          nextCursor: null,
+        });
+      }
+      if (name === 'priceRuleCosts') {
+        return Promise.resolve({
+          // A few of the first category's items leave little room under Umum.
+          rows: (deps.categories?.() ?? []).slice(0, 1).map((category) => ({
+            itemCategoryId: category.id,
+            belowFrom: [
+              { name: 'LCD Oppo A16', percent: 12 },
+              { name: 'LCD Vivo Y12', percent: 18 },
+            ],
+          })),
           nextCursor: null,
         });
       }
@@ -853,8 +924,18 @@ export function demoSalesPort(deps: DemoSalesDeps): {
                     updatedBy: null,
                     updatedAt: null,
                     orderCode: orderLinks.get(row.id) ?? null,
+                    ktpAt: ktps.get(row.id)?.[0]?.recordedAt ?? null,
                   },
                 ],
+          nextCursor: null,
+        });
+      }
+      if (name === 'customerKtp') {
+        if (!deps.hasPermission(SALES_PERMISSION.readKtp)) {
+          return Promise.reject(new DomainError('PERMISSION_DENIED'));
+        }
+        return Promise.resolve({
+          rows: ktps.get(String(input['customerId'])) ?? [],
           nextCursor: null,
         });
       }
@@ -1000,6 +1081,28 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         deps.notify();
         return Promise.resolve(null);
       }
+      if (name === 'keepCustomerKtp') {
+        if (!deps.hasPermission(SALES_PERMISSION.sell)) {
+          return Promise.reject(new DomainError('PERMISSION_DENIED'));
+        }
+        if (!isNik(String(input['nik']))) return Promise.reject(SALES_REFUSALS.refuse('wrongNik'));
+        const customerId = input['customerId'] as string;
+        const before = ktps.get(customerId) ?? [];
+        ktps.set(customerId, [
+          {
+            id: `ktp-${customerId}-${String(before.length)}`,
+            nik: input['nik'] as string,
+            name: input['name'] as string,
+            photo: input['photo'] as MediaRef,
+            recordedBy: 'u-demo',
+            recordedByName: deps.sellerName?.() ?? null,
+            recordedAt: (deps.now ?? Date.now)(),
+          },
+          ...before,
+        ]);
+        deps.notify();
+        return Promise.resolve(null);
+      }
       if (name === 'setOrderLink') {
         if (!deps.hasPermission(SALES_PERMISSION.setCustomerCategory)) {
           return Promise.reject(new DomainError('PERMISSION_DENIED'));
@@ -1134,6 +1237,12 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         deps.notify();
         return Promise.resolve({ quoteId: quote.id });
       }
+      if (name === 'recordEmptiedCart') {
+        if (!deps.hasPermission(SALES_PERMISSION.sell)) {
+          return Promise.reject(new DomainError('PERMISSION_DENIED'));
+        }
+        return Promise.resolve({});
+      }
       if (name === 'openCheckout') {
         if (!deps.hasPermission(SALES_PERMISSION.sell)) {
           return Promise.reject(new DomainError('PERMISSION_DENIED'));
@@ -1199,6 +1308,22 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           return Promise.reject(new DomainError('PERMISSION_DENIED'));
         }
         roundingStep = Number(input['step']);
+        deps.notify();
+        return Promise.resolve(null);
+      }
+      if (name === 'setPriceRules') {
+        if (!deps.hasPermission(SALES_PERMISSION.setPrices)) {
+          return Promise.reject(new DomainError('PERMISSION_DENIED'));
+        }
+        for (const one of input['rules'] as readonly {
+          itemCategoryId: string;
+          rules: readonly { categoryId: string; percent: number | null }[];
+        }[]) {
+          for (const { categoryId, percent } of one.rules) {
+            if (percent === null) priceRules.delete(key(one.itemCategoryId, categoryId));
+            else priceRules.set(key(one.itemCategoryId, categoryId), percent);
+          }
+        }
         deps.notify();
         return Promise.resolve(null);
       }

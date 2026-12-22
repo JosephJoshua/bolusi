@@ -1,7 +1,8 @@
 /**
  * "Janji" on the phone: the customers who will come, by day and hour. A row takes the customer in on
- * their day, or writes the WhatsApp message a booking is due; opened, it can also be changed, moved
- * or cancelled. "Janji baru" asks when, who, and which phone. The rules live in `bookings-view`.
+ * their day, answers one who asked on the store's page, or writes the WhatsApp message a booking is
+ * due; opened, it can also be changed, moved or cancelled. "Janji baru" asks when, who, and which
+ * phone; "Link janji" is the page customers ask on. The rules live in `bookings-view`.
  */
 import { formatPhone, formatTime, keepNumbersWhole, t, translateErrorCode } from '@bolusi/i18n';
 import {
@@ -12,6 +13,7 @@ import {
   ConfirmSheet,
   Fact,
   FactGrid,
+  QrCode,
   Icon,
   List,
   RevealWhen,
@@ -34,10 +36,11 @@ import {
   type ListState,
 } from '@bolusi/ui';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import type { DiscardGuard, PlaceStep } from '../../screen-kit/index.js';
 import { DayField } from '../../screen-kit/screens/day-field.js';
+import { openLink, shareText } from '../../screen-kit/screens/open-link.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { ListSearchBar } from '../../screen-kit/screens/list-tools.js';
 import {
@@ -51,7 +54,6 @@ import {
 } from '../../screen-kit/screens/views.js';
 import { whatsAppAppUrl, whatsAppUrl } from '../../shared/whatsapp.js';
 import {
-  BOOKING_FILTERS,
   bookingFilterLabel,
   bookingFlag,
   bookingDayLabel,
@@ -60,16 +62,21 @@ import {
   bookingStepLabel,
   bookingTime,
   bookingTimeInText,
+  bookingWaitsReply,
+  bookingsCount,
   useBookingForm,
   useBookingView,
   useBookings,
   useBookingsToday,
+  useProposeTime,
   type BookingDay,
   type BookingFormPart,
   type BookingHour,
   type BookingMove,
+  type BookingTimePick,
   type ListedBooking,
 } from '../bookings-view.js';
+import { bookingLinkShown, useBookingLinkForm } from '../booking-link-form.js';
 import { INTAKE_PROBLEM_KEY, type IntakeDraft, type IntakeProblem } from '../flows.js';
 import { tn } from '../i18n.js';
 import { ConditionStep, CustomerStep, DeviceStep } from './IntakeSteps.js';
@@ -77,7 +84,10 @@ import { repairStyles } from './parts.js';
 
 type Step =
   | { readonly kind: 'list' }
-  | { readonly kind: 'booking'; readonly bookingId: string }
+  /** `unsent`: an answer was recorded, but WhatsApp did not open to tell the customer. */
+  | { readonly kind: 'booking'; readonly bookingId: string; readonly unsent?: boolean }
+  | { readonly kind: 'propose'; readonly booking: ListedBooking }
+  | { readonly kind: 'link' }
   /** `null` makes a new one; saving opens the booking, new or changed. */
   | { readonly kind: 'form'; readonly booking: ListedBooking | null };
 
@@ -89,12 +99,13 @@ export interface BookingsSurfaceProps {
   readonly onArrive: (draft: IntakeDraft) => void;
   /** The servisan a booking became. */
   readonly onOpenTicket: (ticketId: string) => void;
+  /** A booking to open, from its notification: a new `nonce` for each tap. */
+  readonly openBooking?: { readonly nonce: number; readonly bookingId: string } | null | undefined;
   readonly onRegisterPlaceStep?: ((step: PlaceStep | null) => void) | undefined;
   readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
   readonly testID?: string | undefined;
 }
 
-const openLink = (url: string): Promise<unknown> => Linking.openURL(url);
 const messageLink = Platform.OS === 'web' ? whatsAppUrl : whatsAppAppUrl;
 
 export function BookingsSurface({
@@ -103,11 +114,21 @@ export function BookingsSurface({
   now,
   onArrive,
   onOpenTicket,
+  openBooking = null,
   onRegisterPlaceStep,
   onRegisterDiscardGuard,
   testID = 'repair.bookings',
 }: BookingsSurfaceProps): React.JSX.Element {
-  const [step, setStep] = useState<Step>({ kind: 'list' });
+  const opensAt = (asked: typeof openBooking): Step =>
+    asked === null ? { kind: 'list' } : { kind: 'booking', bookingId: asked.bookingId };
+  const [step, setStep] = useState<Step>(() => opensAt(openBooking));
+  // Read here, so the list keeps its filter and search while one of its bookings is open.
+  const bookings = useBookings(now);
+  const [opened, setOpened] = useState(openBooking);
+  if (openBooking !== null && openBooking.nonce !== opened?.nonce) {
+    setOpened(openBooking);
+    setStep(opensAt(openBooking));
+  }
   const guardRef = useRef<DiscardGuard | null>(null);
   const formBackRef = useRef<(() => boolean) | null>(null);
   const registerFormBack = useCallback((back: (() => boolean) | null): void => {
@@ -122,7 +143,7 @@ export function BookingsSurface({
   );
   const stepBack = useCallback((): void => {
     setStep(
-      step.kind === 'form' && step.booking !== null
+      (step.kind === 'form' || step.kind === 'propose') && step.booking !== null
         ? { kind: 'booking', bookingId: step.booking.id }
         : { kind: 'list' },
     );
@@ -159,16 +180,41 @@ export function BookingsSurface({
       />
     );
   }
+  if (step.kind === 'link') {
+    return (
+      <BookingLinkStep
+        chrome={chrome}
+        onBack={() => setStep({ kind: 'list' })}
+        testID={`${testID}.link`}
+      />
+    );
+  }
+  if (step.kind === 'propose') {
+    const { booking } = step;
+    return (
+      <ProposeStep
+        key={booking.id}
+        chrome={chrome}
+        booking={booking}
+        now={now}
+        onSent={(sent) => setStep({ kind: 'booking', bookingId: booking.id, unsent: !sent })}
+        onBack={stepBack}
+        testID={`${testID}.propose`}
+      />
+    );
+  }
   if (step.kind === 'booking') {
     return (
       <BookingDetailStep
         key={step.bookingId}
         chrome={chrome}
         bookingId={step.bookingId}
+        unsent={step.unsent === true}
         now={now}
         onArrive={onArrive}
         onOpenTicket={onOpenTicket}
         onChange={(booking) => setStep({ kind: 'form', booking })}
+        onPropose={(booking) => setStep({ kind: 'propose', booking })}
         onBack={() => setStep({ kind: 'list' })}
         testID={`${testID}.booking`}
       />
@@ -178,9 +224,11 @@ export function BookingsSurface({
     <BookingList
       chrome={chrome}
       place={place}
-      now={now}
+      bookings={bookings}
       onOpen={(bookingId) => setStep({ kind: 'booking', bookingId })}
       onNew={() => setStep({ kind: 'form', booking: null })}
+      onPropose={(booking) => setStep({ kind: 'propose', booking })}
+      onLink={() => setStep({ kind: 'link' })}
       onArrive={onArrive}
       testID={testID}
     />
@@ -190,17 +238,21 @@ export function BookingsSurface({
 function BookingList({
   chrome,
   place,
-  now,
+  bookings,
   onOpen,
   onNew,
+  onPropose,
+  onLink,
   onArrive,
   testID,
-}: Pick<BookingsSurfaceProps, 'chrome' | 'place' | 'now' | 'onArrive'> & {
+}: Pick<BookingsSurfaceProps, 'chrome' | 'place' | 'onArrive'> & {
+  readonly bookings: ReturnType<typeof useBookings>;
   readonly onOpen: (bookingId: string) => void;
   readonly onNew: () => void;
+  readonly onPropose: (booking: ListedBooking) => void;
+  readonly onLink: () => void;
   readonly testID: string;
 }): React.JSX.Element {
-  const bookings = useBookings(now);
   const { query, days, inFilter, filter, search, retry } = bookings;
   const [failed, setFailed] = useState(false);
   const { onOpenSyncStatus } = place;
@@ -251,8 +303,13 @@ function BookingList({
       onArrive(bookings.intake(row));
       return;
     }
+    if (row.next === 'propose') {
+      onPropose(row);
+      return;
+    }
     setFailed(false);
-    void bookings.remind(row, openLink, messageLink).then((opened) => setFailed(!opened));
+    const send = row.next === 'confirm' ? bookings.confirm : bookings.remind;
+    void send(row, openLink, messageLink).then((opened) => setFailed(opened === false));
   };
   return (
     <AppShell
@@ -287,7 +344,7 @@ function BookingList({
           size="compact"
           layout="scroll"
           bleed
-          options={BOOKING_FILTERS.map((value) => ({
+          options={bookings.filters.map((value) => ({
             value,
             label: bookingFilterLabel(value),
             count: value === 'done' ? undefined : bookings.counts[value],
@@ -296,6 +353,15 @@ function BookingList({
           onChange={bookings.setFilter}
           testID={`${testID}.filter`}
         />
+        {bookings.canBook ? (
+          <TextButton
+            label={tn('repair.booking.link.title')}
+            icon="share"
+            edge="start"
+            onPress={onLink}
+            testID={`${testID}.openLink`}
+          />
+        ) : null}
       </View>
       <ActionErrorBanner
         errorCode={bookings.runner.errorCode}
@@ -404,15 +470,19 @@ function BookingRowView({
 function BookingDetailStep({
   chrome,
   bookingId,
+  unsent,
   now,
   onArrive,
   onOpenTicket,
   onChange,
+  onPropose,
   onBack,
   testID,
 }: Pick<BookingsSurfaceProps, 'chrome' | 'now' | 'onArrive' | 'onOpenTicket'> & {
   readonly bookingId: string;
+  readonly unsent: boolean;
   readonly onChange: (booking: ListedBooking) => void;
+  readonly onPropose: (booking: ListedBooking) => void;
   readonly onBack: () => void;
   readonly testID: string;
 }): React.JSX.Element {
@@ -420,7 +490,9 @@ function BookingDetailStep({
   const { booking, moves } = view;
   const [cancelling, setCancelling] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState(unsent);
+  const asked = booking?.status === 'requested';
+  const cancelLabel = tn(asked ? 'repair.booking.decline' : 'repair.booking.cancel');
   const flag = booking === null ? null : bookingFlag(booking);
   const perform = (move: BookingMove, row: ListedBooking): void => {
     switch (move) {
@@ -436,9 +508,15 @@ function BookingDetailStep({
       case 'ticket':
         if (row.ticketId !== null) onOpenTicket(row.ticketId);
         return;
+      case 'propose':
+        onPropose(row);
+        return;
+      case 'confirm':
       case 'remind':
+      case 'resend': {
         setFailed(false);
-        void view.remind(row, openLink, messageLink).then((opened) => setFailed(!opened));
+        void view[move](row, openLink, messageLink).then((opened) => setFailed(opened === false));
+      }
     }
   };
   return (
@@ -478,14 +556,23 @@ function BookingDetailStep({
       overlay={
         cancelling && booking !== null ? (
           <ConfirmSheet
-            title={tn('repair.booking.cancelTitle', { name: booking.customerName })}
-            message={tn('repair.booking.cancelMessage', {
+            title={tn(asked ? 'repair.booking.declineTitle' : 'repair.booking.cancelTitle', {
+              name: booking.customerName,
+            })}
+            message={tn(asked ? 'repair.booking.declineMessage' : 'repair.booking.cancelMessage', {
               time: bookingTimeInText(booking.at, now()),
             })}
-            confirmLabel={tn('repair.booking.cancel')}
+            confirmLabel={cancelLabel}
             cancelLabel={t('core.action.back')}
             onConfirm={() => {
               setCancelling(false);
+              if (asked) {
+                setFailed(false);
+                void view
+                  .decline(booking, openLink, messageLink)
+                  .then((opened) => setFailed(opened === false));
+                return;
+              }
               void view.cancel().then((done) => {
                 if (done) onBack();
               });
@@ -506,7 +593,7 @@ function BookingDetailStep({
                 ? [
                     {
                       key: 'cancel',
-                      label: tn('repair.booking.cancel'),
+                      label: cancelLabel,
                       danger: true,
                       onPress: () => setCancelling(true),
                     },
@@ -537,6 +624,9 @@ function BookingDetailStep({
                 <Chip label={flag.text} icon={flag.icon} tone={flag.tone} />
               </View>
             )}
+            {bookingWaitsReply(row) ? (
+              <Text style={styles.log}>{tn('repair.booking.replyHint')}</Text>
+            ) : null}
             <View style={styles.facts}>
               <FactGrid>
                 <Fact label={tn('repair.booking.device')} value={row.device} wide />
@@ -548,10 +638,19 @@ function BookingDetailStep({
             </View>
             {failed ? <WhatsAppFailed testID={`${testID}.whatsAppFailed`} /> : null}
             <Text style={styles.log}>{bookingLog(row, now()).join('\n')}</Text>
+            {moves.beside === null ? null : (
+              <View style={styles.cancel}>
+                <TextButton
+                  label={bookingMoveLabel(moves.beside, row)}
+                  onPress={() => perform('propose', row)}
+                  testID={`${testID}.${moves.beside}`}
+                />
+              </View>
+            )}
             {view.canCancel ? (
               <View style={styles.cancel}>
                 <TextButton
-                  label={tn('repair.booking.cancel')}
+                  label={cancelLabel}
                   tone="danger"
                   onPress={() => setCancelling(true)}
                   testID={`${testID}.cancel`}
@@ -630,37 +729,7 @@ function BookingFormStep({
   const parts = {
     when: (
       <RevealWhen token={revealAt('time')}>
-        <SegmentedControl
-          options={form.dayPicks}
-          value={form.dayPick}
-          onChange={form.pickDay}
-          testID={`${testID}.day`}
-        />
-        {form.dayPick === 'other' ? (
-          <View style={repairStyles.gap}>
-            <DayField
-              label={tn('repair.booking.date')}
-              value={form.day}
-              onChange={form.setDay}
-              now={now()}
-              min={now()}
-              max={form.lastDay}
-              say={(at) => bookingDayLabel(at, now())}
-              startOpen={form.day === null}
-              errorMessage={form.day === null ? form.timeProblem : undefined}
-              testID={`${testID}.date`}
-            />
-          </View>
-        ) : null}
-        {form.day === null ? null : (
-          <HourGrid
-            hours={form.hours}
-            value={form.at}
-            onChange={form.setAt}
-            error={form.timeProblem}
-            testID={`${testID}.hour`}
-          />
-        )}
+        <TimeFields time={form} now={now} testID={testID} />
       </RevealWhen>
     ),
     who: (
@@ -747,6 +816,199 @@ function BookingFormStep({
             </View>
           </StepTransition>
         </>
+      )}
+    </FlowScreen>
+  );
+}
+
+/** Which day, then which hour. */
+function TimeFields({
+  time,
+  now,
+  testID,
+}: {
+  readonly time: BookingTimePick;
+  readonly now: () => number;
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <>
+      <SegmentedControl
+        options={time.dayPicks}
+        value={time.dayPick}
+        onChange={time.pickDay}
+        testID={`${testID}.day`}
+      />
+      {time.dayPick === 'other' ? (
+        <View style={repairStyles.gap}>
+          <DayField
+            label={tn('repair.booking.date')}
+            value={time.day}
+            onChange={time.setDay}
+            now={now()}
+            min={now()}
+            max={time.lastDay}
+            say={(at) => bookingDayLabel(at, now())}
+            startOpen={time.day === null}
+            errorMessage={time.day === null ? time.timeProblem : undefined}
+            testID={`${testID}.date`}
+          />
+        </View>
+      ) : null}
+      {time.day === null ? null : (
+        <HourGrid
+          hours={time.hours}
+          value={time.at}
+          onChange={time.setAt}
+          error={time.timeProblem}
+          testID={`${testID}.hour`}
+        />
+      )}
+    </>
+  );
+}
+
+/** "Usulkan jam lain": a day and an hour, asked of the customer on WhatsApp. */
+function ProposeStep({
+  chrome,
+  booking,
+  now,
+  onSent,
+  onBack,
+  testID,
+}: {
+  readonly chrome: ScreenChrome;
+  readonly booking: ListedBooking;
+  readonly now: () => number;
+  readonly onSent: (opened: boolean) => void;
+  readonly onBack: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const propose = useProposeTime(booking, now, { open: openLink, link: messageLink }, onSent);
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tn('repair.booking.propose')}
+      onBack={onBack}
+      primaryLabel={tn('repair.booking.proposeSend')}
+      onPrimary={propose.send}
+      busy={propose.runner.busy}
+      errorCode={propose.runner.errorCode}
+      onClearError={propose.runner.clearError}
+      testID={testID}
+    >
+      <Text style={styles.hint}>
+        {tn('repair.booking.proposeHint', {
+          name: booking.customerName,
+          time: bookingTimeInText(booking.at, now()),
+        })}
+      </Text>
+      <TimeFields time={propose.time} now={now} testID={testID} />
+    </FlowScreen>
+  );
+}
+
+/** "Link janji": the store's booking page as a QR code to scan and a link to share. */
+function BookingLinkStep({
+  chrome,
+  onBack,
+  testID,
+}: {
+  readonly chrome: ScreenChrome;
+  readonly onBack: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const link = useBookingLinkForm();
+  const [asking, setAsking] = useState<'replace' | 'turnOff' | null>(null);
+  const [failed, setFailed] = useState(false);
+  const { url, message } = link;
+  const share = (): void => {
+    if (message === null) return;
+    setFailed(false);
+    shareText(message).catch(() => setFailed(true));
+  };
+  const act =
+    link.state === 'off' && link.canManage
+      ? { label: tn('repair.booking.link.make'), onPress: () => link.make() }
+      : url !== null
+        ? { label: tn('repair.booking.link.share'), onPress: share }
+        : null;
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tn('repair.booking.link.title')}
+      onBack={onBack}
+      {...(act === null ? {} : { primaryLabel: act.label, onPrimary: act.onPress })}
+      busy={link.runner.busy}
+      errorCode={link.runner.errorCode}
+      onClearError={link.runner.clearError}
+      overlay={
+        asking === null ? null : (
+          <ConfirmSheet
+            title={tn(`repair.booking.link.${asking}Title`)}
+            message={tn(`repair.booking.link.${asking}Hint`)}
+            confirmLabel={tn(`repair.booking.link.${asking}`)}
+            cancelLabel={t('core.action.back')}
+            onConfirm={() => {
+              setAsking(null);
+              if (asking === 'replace') link.make();
+              else link.turnOff();
+            }}
+            onCancel={() => setAsking(null)}
+            testID={`${testID}.confirm`}
+          />
+        )
+      }
+      testID={testID}
+    >
+      {link.state === null ? null : link.state === 'off' ? (
+        <View>
+          <Text style={styles.when}>{tn('repair.booking.link.off')}</Text>
+          <Text style={styles.linkText}>
+            {tn(link.canManage ? 'repair.booking.link.offHint' : 'repair.booking.link.offAsk')}
+          </Text>
+        </View>
+      ) : (
+        <View>
+          <Text style={styles.hint}>{tn('repair.booking.link.intro')}</Text>
+          {url === null ? (
+            <Text style={styles.problem}>{tn('repair.booking.link.noSite')}</Text>
+          ) : (
+            <View style={styles.qr}>
+              <QrCode
+                value={url}
+                accessibilityLabel={tn('repair.booking.link.qr')}
+                testID={`${testID}.qr`}
+              />
+              <Text style={[styles.linkText, styles.centred]}>
+                {tn('repair.booking.link.qrHint')}
+              </Text>
+              <Text style={styles.url} selectable testID={`${testID}.url`}>
+                {bookingLinkShown(url)}
+              </Text>
+            </View>
+          )}
+          {failed ? (
+            <Text style={styles.problem} testID={`${testID}.failed`}>
+              {tn('repair.booking.link.failed')}
+            </Text>
+          ) : null}
+          {link.canManage ? (
+            <View style={styles.linkActions}>
+              <TextButton
+                label={tn('repair.booking.link.replace')}
+                onPress={() => setAsking('replace')}
+                testID={`${testID}.replace`}
+              />
+              <TextButton
+                label={tn('repair.booking.link.turnOff')}
+                tone="danger"
+                onPress={() => setAsking('turnOff')}
+                testID={`${testID}.turnOff`}
+              />
+            </View>
+          ) : null}
+        </View>
       )}
     </FlowScreen>
   );
@@ -839,7 +1101,7 @@ function HourGrid({
   );
 }
 
-/** On the board: how many customers still come today and who is next; a press opens "Janji". */
+/** On the board: how many customers wait for an answer or still come today; a press opens "Janji". */
 export function BookingsTodayStrip({
   now,
   onOpen,
@@ -850,7 +1112,9 @@ export function BookingsTodayStrip({
   readonly testID: string;
 }): React.JSX.Element | null {
   const today = useBookingsToday(now);
-  if (today.next === null) return null;
+  const count = bookingsCount(today);
+  if (count === null) return null;
+  const { requests, next } = today;
   return (
     <Pressable
       accessibilityRole="button"
@@ -861,12 +1125,14 @@ export function BookingsTodayStrip({
     >
       <Icon name="calendar" size={size.iconInline} color={color.info} />
       <View style={styles.stripBody}>
-        <Text style={styles.stripCount}>{tn('repair.booking.today', { count: today.count })}</Text>
+        <Text style={styles.stripCount}>{count.label}</Text>
         <Text style={styles.stripText}>
-          {tn(today.next.late ? 'repair.booking.lateToday' : 'repair.booking.nextToday', {
-            time: formatTime(today.next.at),
-            name: today.next.customerName,
-          })}
+          {requests > 0 || next === null
+            ? tn('repair.booking.askedHint')
+            : tn(next.late ? 'repair.booking.lateToday' : 'repair.booking.nextToday', {
+                time: formatTime(next.at),
+                name: next.customerName,
+              })}
         </Text>
       </View>
       <Icon name="chevron" size={size.iconInline} color={color.textMuted} />
@@ -908,6 +1174,18 @@ const styles = StyleSheet.create({
   flag: { flexDirection: 'row', marginTop: space.sm },
   problem: { ...type.bodySm, color: color.danger, marginTop: space.sm },
   when: { ...type.title, color: color.text },
+  hint: { ...type.body, color: color.textMuted, marginBottom: space.lg },
+  qr: { alignItems: 'center', rowGap: space.sm },
+  linkText: { ...type.body, color: color.textMuted, marginTop: space.xs },
+  centred: { textAlign: 'center' },
+  url: { ...type.bodyBold, color: color.text, textAlign: 'center', alignSelf: 'stretch' },
+  linkActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    columnGap: space.xl,
+    marginTop: space.xl,
+  },
   who: { ...type.bodyBold, color: color.text, marginTop: space.xs },
   phone: { ...type.body, ...numeric, color: color.textMuted },
   facts: { marginTop: space.lg },

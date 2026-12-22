@@ -2,6 +2,7 @@
 //
 // - `listBookings`: the bookings from a time on, in the order customers come.
 // - `getBooking`: one booking.
+// - `bookingLink`: the store's booking page; no row while it is off.
 import { z } from 'zod';
 
 import { DomainError, type QueryContext, type QueryPage } from '@bolusi/core';
@@ -33,6 +34,15 @@ export interface BookingRow {
   readonly cancelledAt: number | null;
   readonly cancelledByName: string | null;
   readonly arrivedAt: number | null;
+  /** When the customer asked for it on the store's page; null for one the counter made. */
+  readonly requestedAt: number | null;
+  /** The hour they asked for, whatever was proposed since. */
+  readonly requestedSlotAt: number | null;
+  /** The store's latest ask to come at another time, which `at` then holds. */
+  readonly proposedAt: number | null;
+  readonly proposedByName: string | null;
+  readonly confirmedAt: number | null;
+  readonly confirmedByName: string | null;
   /** The servisan it became. */
   readonly ticketId: string | null;
   readonly ticketNumber: string | null;
@@ -55,7 +65,13 @@ const time = (value: number | string | null) => (value === null ? null : Number(
 async function toBookings(qctx: Qctx, rows: readonly RawBooking[]): Promise<BookingRow[]> {
   const names = await userNames(
     qctx.db,
-    rows.flatMap((row) => [row.madeBy, row.remindedBy, row.cancelledBy]),
+    rows.flatMap((row) => [
+      row.madeBy,
+      row.remindedBy,
+      row.cancelledBy,
+      row.proposedBy,
+      row.confirmedBy,
+    ]),
   );
   const nameOf = (id: string | null) => (id === null ? null : (names.get(id) ?? null));
   return rows.map((row) => ({
@@ -74,6 +90,12 @@ async function toBookings(qctx: Qctx, rows: readonly RawBooking[]): Promise<Book
     cancelledAt: time(row.cancelledAt),
     cancelledByName: nameOf(row.cancelledBy),
     arrivedAt: time(row.arrivedAt),
+    requestedAt: time(row.requestedAt),
+    requestedSlotAt: time(row.requestedSlotAt),
+    proposedAt: time(row.proposedAt),
+    proposedByName: nameOf(row.proposedBy),
+    confirmedAt: time(row.confirmedAt),
+    confirmedByName: nameOf(row.confirmedBy),
     ticketId: row.ticketId,
     ticketNumber: row.ticketNumber,
   }));
@@ -81,7 +103,7 @@ async function toBookings(qctx: Qctx, rows: readonly RawBooking[]): Promise<Book
 
 export const listBookingsInput = z
   .object({
-    /** Bookings for this time or later. */
+    /** Bookings for this time or later, and every request nobody answered yet. */
     from: zMsEpoch,
   })
   .strict();
@@ -91,7 +113,17 @@ export async function listBookingsHandler(
   qctx: Qctx,
 ): Promise<QueryPage<BookingRow>> {
   const rows = await bookingsOf(qctx)
-    .where('b.slotAt', '>=', input.from)
+    .where((eb) =>
+      eb.or([
+        eb('b.slotAt', '>=', input.from),
+        eb.and([
+          eb('b.requestedAt', 'is not', null),
+          eb('b.confirmedAt', 'is', null),
+          eb('b.cancelledAt', 'is', null),
+          eb('b.arrivedAt', 'is', null),
+        ]),
+      ]),
+    )
     .orderBy('b.slotAt')
     .orderBy('b.madeAt')
     .orderBy('b.id')
@@ -127,4 +159,30 @@ export const getBookingQuery = {
   permission: REPAIR_PERMISSION.read,
   input: getBookingInput,
   handler: getBookingHandler,
+} as const;
+
+export interface BookingLinkRow {
+  readonly code: string;
+}
+
+export const bookingLinkInput = z.object({}).strict();
+
+export async function bookingLinkHandler(
+  _input: z.infer<typeof bookingLinkInput>,
+  qctx: Qctx,
+): Promise<QueryPage<BookingLinkRow>> {
+  const row = await qctx.db
+    .selectFrom('repairBookingLinks')
+    .select('code')
+    .where('storeId', '=', qctx.storeId)
+    .where('tenantId', '=', qctx.tenantId)
+    .executeTakeFirst();
+  return { rows: row?.code == null ? [] : [{ code: row.code }], nextCursor: null };
+}
+
+export const bookingLinkQuery = {
+  name: 'bookingLink',
+  permission: REPAIR_PERMISSION.read,
+  input: bookingLinkInput,
+  handler: bookingLinkHandler,
 } as const;

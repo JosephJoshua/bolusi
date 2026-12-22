@@ -1,8 +1,14 @@
-// The demo shop's bookings ("Janji"): who still comes today and the next days, who did not come,
+// The demo shop's bookings ("Janji"): who asked on the store's page, who still comes today and the next days, who did not come,
 // and what became of others. Its steps are refused by the bookings' own machine, as the rules do.
 import { storeDayBounds } from '@bolusi/schemas';
 
-import { HOUR_MS, bookingStepRefusal, slotRefusal, type BookingStep } from './booking-machine.js';
+import {
+  HOUR_MS,
+  bookingStatus,
+  bookingStepRefusal,
+  slotRefusal,
+  type BookingStep,
+} from './booking-machine.js';
 import type { BookingRow } from './bookings.queries.js';
 import { REPAIR_REFUSALS } from './rules.js';
 
@@ -11,11 +17,19 @@ const DAY_MS = 24 * HOUR_MS;
 type Input = Record<string, unknown>;
 
 export interface DemoBookings {
-  readonly queries: Record<'listBookings' | 'getBooking', (input: Input) => Promise<unknown>>;
-  readonly commands: Record<
-    'makeBooking' | 'changeBooking' | 'cancelBooking' | 'recordBookingReminder',
-    (input: Input) => { readonly bookingId: string }
+  readonly queries: Record<
+    'listBookings' | 'getBooking' | 'bookingLink',
+    (input: Input) => Promise<unknown>
   >;
+  readonly commands: Record<
+    | 'makeBooking'
+    | 'changeBooking'
+    | 'cancelBooking'
+    | 'recordBookingReminder'
+    | 'confirmBooking'
+    | 'proposeBookingTime',
+    (input: Input) => { readonly bookingId: string }
+  > & { readonly setBookingLink: (input: Input) => { readonly code: string | null } };
   /** The customer came and their phone was taken in as `ticket`. */
   readonly arrived: (bookingId: string, ticket: { id: string; number: string }) => void;
   /** The booked hour a servisan came from; null for one without a booking. */
@@ -33,6 +47,7 @@ export function demoBookings({
 }): DemoBookings {
   let rows = seedBookings(now);
   let made = 0;
+  let link: string | null = 'K7M2Q9XA4BRS';
   const find = (bookingId: string): BookingRow => {
     const found = rows.find((row) => row.id === bookingId);
     if (found === undefined)
@@ -69,13 +84,37 @@ export function demoBookings({
     queries: {
       listBookings: (input) =>
         Promise.resolve({
-          rows: inOrder().filter((row) => row.at >= Number(input['from'])),
+          rows: inOrder().filter(
+            (row) => row.at >= Number(input['from']) || bookingStatus(row, now) === 'requested',
+          ),
           nextCursor: null,
         }),
       getBooking: (input) =>
         Promise.resolve({ rows: [find(String(input['bookingId']))], nextCursor: null }),
+      bookingLink: () =>
+        Promise.resolve({ rows: link === null ? [] : [{ code: link }], nextCursor: null }),
     },
     commands: {
+      setBookingLink: ({ on }) => {
+        // A new code each time, as the app's is.
+        link = on !== true ? null : link === 'K7M2Q9XA4BRS' ? 'P3TW8ZC6HN5D' : 'K7M2Q9XA4BRS';
+        notify();
+        return { code: link };
+      },
+      confirmBooking: (input) => {
+        const booking = find(String(input['bookingId']));
+        requireStep('confirm', booking);
+        const at = Number(input['at']);
+        requireSlot(at);
+        return patch(booking.id, { at, confirmedAt: now, confirmedByName: actorName() });
+      },
+      proposeBookingTime: (input) => {
+        const booking = find(String(input['bookingId']));
+        requireStep('propose', booking);
+        const at = Number(input['at']);
+        requireSlot(at);
+        return patch(booking.id, { at, proposedAt: now, proposedByName: actorName() });
+      },
       makeBooking: (input) => {
         const booking = details(input);
         requireSlot(booking.at);
@@ -115,6 +154,12 @@ export function demoBookings({
 }
 
 const OPEN = {
+  requestedAt: null,
+  requestedSlotAt: null,
+  proposedAt: null,
+  proposedByName: null,
+  confirmedAt: null,
+  confirmedByName: null,
   remindedAt: null,
   remindedByName: null,
   cancelledAt: null,
@@ -152,7 +197,32 @@ function seedBookings(now: number): BookingRow[] {
     madeByName: 'Siti Rahayu',
     ...more,
   });
+  /** Asked for on the store's page, so nobody at the counter wrote it down. */
+  const asked = (minutes: number, slot: number): Partial<BookingRow> => ({
+    madeByName: null,
+    madeAt: now - minutes * 60_000,
+    requestedAt: now - minutes * 60_000,
+    requestedSlotAt: slot,
+  });
   return [
+    seed(
+      'b-8',
+      at(1, 13),
+      ['Ruth Wanimbo', '+6281355512308'],
+      ['Samsung', 'Galaxy A15'],
+      [],
+      'Layar hitam setelah jatuh, tetapi masih bunyi',
+      asked(12, at(1, 13)),
+    ),
+    seed(
+      'b-9',
+      at(2, 9),
+      ['Hendra Gunawan', '+6282144478809'],
+      ['Xiaomi', 'Redmi 13C'],
+      [],
+      'Tidak bisa dicas',
+      { ...asked(190, at(1, 16)), proposedAt: now - 40 * 60_000, proposedByName: 'Siti Rahayu' },
+    ),
     seed(
       'b-1',
       at(0, 14),

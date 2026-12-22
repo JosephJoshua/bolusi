@@ -29,6 +29,7 @@ const TABLES = [
   'repair_ticket_photos',
   'repair_ticket_events',
   'repair_bookings',
+  'repair_booking_links',
 ] as const;
 
 async function dump(h: RepairHarness): Promise<Record<string, unknown[]>> {
@@ -454,4 +455,48 @@ test('a booking moved and cancelled on phones running behind keeps its new time 
   expect(booking).toMatchObject({ customerName: 'Yohana Wenda', at: at + 3_600_000 });
   expect(booking.cancelledAt).not.toBeNull();
   await expectSameAsServer(ctx, [behind, ahead]);
+});
+
+test('a request agreed to on one phone keeps that hour when another phone proposes a later one', async () => {
+  const ctx = await devices(491);
+  // Its clock is 17 minutes ahead, so its question is signed after the agreement.
+  const { a: agrees, b: proposes, server, other, sync } = ctx;
+  const ten = storeDayBounds(proposes.now()).end + 10 * 3_600_000;
+  const details = {
+    customerName: 'Yohana Wenda',
+    customerPhone: '081234567890',
+    device: { brand: 'Samsung', model: 'Galaxy A14' },
+    repairTypes: [],
+    problem: 'LCD retak',
+    at: ten,
+  };
+  // What a customer sent on the store's page: written by the server, so a device's op stands in.
+  const { bookingId: made } = (await agrees.run('makeBooking', details, agrees.cashierId)) as {
+    bookingId: string;
+  };
+  const own = (await agrees.ownOps()).find((op) => op.entityId === made)!;
+  const bookingId = '0191e000-0000-7000-8000-0000000000f2';
+  const requested = {
+    ...own,
+    id: '0191e000-0000-7000-8000-0000000000f1',
+    deviceId: '0191e000-0000-7000-8000-0000000000f3',
+    type: 'repair.booking_requested',
+    entityId: bookingId,
+  } as SignedOperation;
+  for (const h of [agrees, proposes, server, other]) await h.deliverPulled(requested, 900);
+
+  await agrees.run('confirmBooking', { bookingId, at: ten }, agrees.cashierId);
+  await proposes.run(
+    'proposeBookingTime',
+    { bookingId, at: ten + 4 * 3_600_000 },
+    proposes.cashierId,
+  );
+  // The question reaches the server first, while it still waits for an answer there.
+  await sync(proposes, server);
+  await sync(agrees, server);
+
+  const booking = (await server.query('getBooking', { bookingId }, server.cashierId)).rows[0];
+  expect(booking).toMatchObject({ at: ten, requestedSlotAt: ten });
+  expect(booking.confirmedAt).not.toBeNull();
+  await expectSameAsServer(ctx, [agrees, proposes]);
 });

@@ -12,7 +12,7 @@ export {
 } from './place-map.js';
 export * from './constants.js';
 export * from './intake-options.js';
-export { builtInLabel } from './labels.js';
+export { builtInLabel, statusLabel } from './labels.js';
 export * from './options-editor.js';
 export * from './screen-lock.js';
 export type * from './schema.js';
@@ -49,6 +49,15 @@ export { deviceCode, formatTicketNumber, ticketCounter } from './ticket-number.j
 // Whether a customer's number can take a WhatsApp message, for the server's drafted messages.
 export { whatsAppNumber } from '../shared/whatsapp.js';
 export * from './status-link.js';
+export { BOOKING_PATH_PREFIX, bookingCodeFor, normalizeBookingCode } from './booking-link.js';
+export {
+  MAX_WAITING_PER_PHONE,
+  MAX_WAITING_PER_STORE,
+  bookingRecorded,
+  bookingRequestWrite,
+  readBookingPageStore,
+  type BookingPageLink,
+} from './booking-request.js';
 export {
   customerAnswersPrice,
   customerPriceAnswer,

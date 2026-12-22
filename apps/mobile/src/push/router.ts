@@ -54,6 +54,8 @@ export interface PushRouteRequest {
   readonly ticketId?: string;
   /** A link order or an agreed quote, which Pesanan in Jual opens (route `home`). */
   readonly quoteId?: string;
+  /** A customer's ask for a booking, which Janji servis opens (route `home`). */
+  readonly bookingId?: string;
   /** Parts of this store will run out before an order arrives: Barang opens Perlu dipesan (`home`). */
   readonly reorderStoreId?: string;
   /** A conversation with a new message, which Chat opens (route `home`). */
@@ -78,6 +80,7 @@ export function resolvePushRequest(data: unknown): PushRouteRequest | null {
     };
   }
   if (nav.screen === 'servisan') return { route: 'home', ticketId: nav.params.ticketId };
+  if (nav.screen === 'bookings') return { route: 'home', bookingId: nav.params.bookingId };
   if (nav.screen === 'quotes') return { route: 'home', quoteId: nav.params.quoteId };
   if (nav.screen === 'reorder') return { route: 'home', reorderStoreId: nav.params.storeId };
   if (nav.screen === 'chat') {

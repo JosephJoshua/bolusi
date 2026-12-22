@@ -3,7 +3,7 @@
 // kept on the server only. One question at a time; a stopped question, or one from a conversation
 // the person has left, never lands. Phone and PC draw this state; the rules live here once.
 import type { AskStep } from '@bolusi/schemas';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 
 import { useLive } from './charts.js';
 
@@ -37,6 +37,14 @@ export interface ChatKept {
   readonly turnId: string;
 }
 
+/** A kept conversation on its way. */
+export interface ChatOpening<O> {
+  /** False once the person has asked something, started afresh or opened another meanwhile. */
+  readonly wanted: () => boolean;
+  /** Shows it with its turns as they were answered; nothing where it is no longer wanted. */
+  readonly show: (conversationId: string, turns: readonly ChatTurn<O>[]) => void;
+}
+
 export interface ChatState<O> {
   readonly question: string;
   readonly setQuestion: (text: string) => void;
@@ -55,8 +63,8 @@ export interface ChatState<O> {
   readonly stop: () => void;
   /** Starts a new conversation. */
   readonly reset: () => void;
-  /** Continues a kept conversation, with its turns as they were answered. */
-  readonly load: (conversationId: string, turns: readonly ChatTurn<O>[]) => void;
+  /** Starts opening a kept conversation, to show once it has been read. */
+  readonly opening: () => ChatOpening<O>;
   /** Thumbs up or down on a kept answer; pressing the same again takes nothing back. */
   readonly rate: (key: string, helpful: boolean) => void;
 }
@@ -81,7 +89,7 @@ export function useChat<O>({
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const live = useLive();
-  // Bumped by stop, reset and load: an answer asked under an older one is dropped.
+  // Bumped by asking, stop, reset and opening: what was started under an older one is dropped.
   const generation = useRef(0);
   const keys = useRef(0);
   // The question being answered, to stop on the server too.
@@ -93,6 +101,7 @@ export function useChat<O>({
     (text: string) => {
       const trimmed = text.trim().slice(0, maxLength);
       if (asking || trimmed === '') return;
+      generation.current += 1;
       const asked = generation.current;
       keys.current += 1;
       const key = `asked:${String(keys.current)}`;
@@ -159,15 +168,25 @@ export function useChat<O>({
     setText('');
   }, []);
 
-  const load = useCallback((id: string, kept: readonly ChatTurn<O>[]) => {
+  const opening = useCallback(() => {
     generation.current += 1;
+    const opened = generation.current;
     pending.current?.abort();
     pending.current = null;
-    setTurns(kept);
-    setConversationId(id);
     setAsking(false);
-    setText('');
-  }, []);
+    setTurns((now) =>
+      now.map((turn) => (turn.outcome === null ? { ...turn, stopped: true } : turn)),
+    );
+    const wanted = () => live.current && generation.current === opened;
+    return {
+      wanted,
+      show: (id: string, kept: readonly ChatTurn<O>[]) => {
+        if (!wanted()) return;
+        setTurns(kept);
+        setConversationId(id);
+      },
+    };
+  }, [live]);
 
   const rateTurn = useCallback(
     (key: string, helpful: boolean) => {
@@ -191,19 +210,19 @@ export function useChat<O>({
     ask: askNow,
     stop,
     reset,
-    load,
+    opening,
     rate: rateTurn,
   };
 }
 
-export type ChatHistoryState<C, F extends string> =
+export type KeptListState<C, F extends string> =
   | { readonly kind: 'closed' }
   | { readonly kind: 'loading' }
-  | { readonly kind: 'listed'; readonly conversations: readonly C[] }
+  | { readonly kind: 'listed'; readonly items: readonly C[] }
   | { readonly kind: F };
 
-export interface ChatHistory<C, F extends string> {
-  readonly state: ChatHistoryState<C, F>;
+export interface KeptList<C, F extends string> {
+  readonly state: KeptListState<C, F>;
   /** Lists them afresh from the server. */
   readonly open: () => void;
   readonly close: () => void;
@@ -211,22 +230,22 @@ export interface ChatHistory<C, F extends string> {
   readonly remove: (id: string) => void;
 }
 
-/** The person's earlier conversations, read from the server each time the history opens. */
-export function useChatHistory<C extends { readonly id: string }, F extends string>(
+/** What the server keeps for the person (their earlier conversations), read each time it opens. */
+export function useKeptList<C extends { readonly id: string }, F extends string>(
   list: () => Promise<
-    { readonly kind: 'listed'; readonly conversations: readonly C[] } | { readonly kind: F }
+    { readonly kind: 'listed'; readonly items: readonly C[] } | { readonly kind: F }
   >,
   remove: (id: string) => Promise<'removed' | F>,
-): ChatHistory<C, F> {
-  const [state, setState] = useState<ChatHistoryState<C, F>>({ kind: 'closed' });
+): KeptList<C, F> {
+  const [state, setState] = useState<KeptListState<C, F>>({ kind: 'closed' });
   const live = useLive();
-  // A list asked for before the history closed never reopens it.
+  // A list asked for before it was closed never reopens it.
   const opened = useRef(0);
   const open = useCallback(() => {
     opened.current += 1;
     const asked = opened.current;
     // A list already shown stays while it is read again.
-    setState((now) => ('conversations' in now ? now : { kind: 'loading' }));
+    setState((now) => ('items' in now ? now : { kind: 'loading' }));
     void list().then((outcome) => {
       if (live.current && opened.current === asked) setState(outcome);
     });
@@ -241,14 +260,60 @@ export function useChatHistory<C extends { readonly id: string }, F extends stri
     close,
     remove: (id) => {
       setState((now) =>
-        'conversations' in now
-          ? { kind: 'listed', conversations: now.conversations.filter((one) => one.id !== id) }
-          : now,
+        'items' in now ? { kind: 'listed', items: now.items.filter((one) => one.id !== id) } : now,
       );
       void remove(id).then((outcome) => {
         if (live.current && outcome !== 'removed') open();
       });
     },
+  };
+}
+
+export interface ChatMemories<M, F extends string> {
+  /** Everything remembered, once opened: without what was forgotten here. */
+  readonly list: Pick<KeptList<M, F>, 'state' | 'open' | 'close'>;
+  readonly forget: (id: string) => void;
+  /** Forgotten here, in the list or on the answer that kept it. */
+  readonly forgotten: (id: string) => boolean;
+  /** Whether forgetting it did not work: it is still remembered. */
+  readonly failed: (id: string) => boolean;
+}
+
+/**
+ * What Tanya AI remembers for the person (docs/ai.md, "What it remembers"). Forgetting shows at
+ * once, on the answer and in the list; one the server refuses comes back and says so.
+ */
+export function useMemories<M extends { readonly id: string }, F extends string>(
+  read: () => Promise<
+    { readonly kind: 'listed'; readonly items: readonly M[] } | { readonly kind: F }
+  >,
+  remove: (id: string) => Promise<'removed' | F>,
+): ChatMemories<M, F> {
+  const { state, open, close } = useKeptList<M, F>(read, remove);
+  const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
+  const [failures, setFailures] = useState<ReadonlySet<string>>(new Set());
+  const live = useLive();
+  const forget = (id: string): void => {
+    setGone((now) => new Set(now).add(id));
+    setFailures((now) => new Set([...now].filter((one) => one !== id)));
+    void remove(id).then((outcome) => {
+      if (outcome === 'removed' || !live.current) return;
+      setGone((now) => new Set([...now].filter((one) => one !== id)));
+      setFailures((now) => new Set(now).add(id));
+    });
+  };
+  return {
+    list: {
+      state:
+        'items' in state
+          ? { kind: 'listed', items: state.items.filter((one) => !gone.has(one.id)) }
+          : state,
+      open,
+      close,
+    },
+    forget,
+    forgotten: (id) => gone.has(id),
+    failed: (id) => failures.has(id),
   };
 }
 
@@ -322,4 +387,33 @@ export function useOpenAttempt(open: (() => void | Promise<boolean>) | null): Op
           },
     failed,
   };
+}
+
+/**
+ * The conversation a person left to open a record from it: Tanya AI opened next goes on in it.
+ * Kept while the app runs, for that person only.
+ */
+export interface LeftChat {
+  readonly keep: (conversationId: string | null) => void;
+  /** The conversation to go on in, once; null to start a new one. */
+  readonly take: () => string | null;
+}
+
+export function useLeftChat(personId: string | null): LeftChat {
+  const left = useRef<{ readonly personId: string | null; readonly id: string | null } | null>(
+    null,
+  );
+  return useMemo(
+    () => ({
+      keep: (id) => {
+        left.current = { personId, id };
+      },
+      take: () => {
+        const last = left.current;
+        left.current = null;
+        return last === null || last.personId !== personId ? null : last.id;
+      },
+    }),
+    [personId],
+  );
 }

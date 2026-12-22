@@ -974,6 +974,25 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     unauthenticated: UNAUTH_DENIED,
     unauthenticatedRequest: unauthLeg('POST', () => '/v1/ai/check/handover-photo'),
   },
+  'POST /v1/ai/read/ktp': {
+    // Read as the acting person; another business's person is not one of this device's.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/ai/read/ktp',
+      init: {
+        method: 'POST',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+        body: JSON.stringify({ mimeType: 'image/jpeg', image: 'AAAA' }),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: "no store parameter: the asker must sell at the device's own store",
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('POST', () => '/v1/ai/read/ktp'),
+  },
   'POST /v1/ai/read/price-list': {
     // Read as the acting person; another business's person is not one of this device's.
     crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
@@ -1333,6 +1352,42 @@ export const PROBE_REGISTRY: ProbeRegistry = {
       'PUT',
       (ctx) => `/v1/ai/conversations/${ctx.tenantBUserId}/turns/${ctx.tenantBUserId}/feedback`,
     ),
+  },
+  'GET /v1/ai/memories': {
+    // What is remembered is the acting person's own; another business's person is not one of this device's.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/ai/memories',
+      init: {
+        method: 'GET',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: "no store parameter: what is remembered is the person's own",
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('GET', () => '/v1/ai/memories'),
+  },
+  'DELETE /v1/ai/memories/:id': {
+    // What is remembered is the acting person's own; another business's person is not one of this device's.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: `/v1/ai/memories/${ctx.tenantBUserId}`,
+      init: {
+        method: 'DELETE',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: "no store parameter: what is remembered is the person's own",
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('DELETE', (ctx) => `/v1/ai/memories/${ctx.tenantBUserId}`),
   },
   'PUT /v1/ai/findings/:id/verdict': {
     // Judged as the acting person; another business's person is not one of this device's.
@@ -1925,6 +1980,34 @@ export const PROBE_REGISTRY: ProbeRegistry = {
       'POST',
       () => '/v1/public/order/000000000000/quotes/00000000-0000-7000-8000-000000000000/agree',
     ),
+  },
+  // ── store booking page ────────────────────────────────────────────────────────────────────────
+  'GET /v1/public/booking/:code': {
+    crossTenant: {
+      kind: 'absent',
+      reason:
+        'no tenant-scoped id: the code names one store, and only its name, address and phone come back (apps/server public-booking.test.ts)',
+    },
+    unassignedStore: { kind: 'absent', reason: 'same — the code carries no store scope' },
+    unauthenticated: {
+      kind: 'absent',
+      reason: 'bearer-exempt by design: customers have no account, and the store shares the page',
+    },
+    unauthenticatedRequest: unauthLeg('GET', () => '/v1/public/booking/000000000000'),
+  },
+  'POST /v1/public/booking/:code/requests': {
+    crossTenant: {
+      kind: 'absent',
+      reason:
+        'no tenant-scoped id: a request is recorded only in the store the code names, and nothing already recorded comes back (apps/server public-booking.test.ts)',
+    },
+    unassignedStore: { kind: 'absent', reason: 'same — the code carries no store scope' },
+    unauthenticated: {
+      kind: 'absent',
+      reason:
+        'bearer-exempt by design: anyone with the page may ask, and the store answers each request',
+    },
+    unauthenticatedRequest: unauthLeg('POST', () => '/v1/public/booking/000000000000/requests'),
   },
   'GET /v1/public/health': {
     crossTenant: {

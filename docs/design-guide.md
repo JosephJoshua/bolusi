@@ -218,10 +218,18 @@ The app is organised by the job a person does, not by table (agreed with the own
 (`packages/modules/src/repair/place-map.ts`) says which places and sections exist and
 who sees them; both apps draw from it:
 
+- **Mulai**: where a Kasir and a Teknisi open. Each job they do is one large button (picture,
+  name, what it is for) that opens its place on that job and comes back here. The first job is
+  the filled one; a Teknisi's servisan to repair now leads instead. New jobs go here only when
+  a Kasir or Teknisi does them every day.
+- **Latihan**: opened from Mulai, the same screens under an amber strip that never leaves (what
+  this is, and Keluar). Amber with the graduation cap means practice and nothing else is drawn so.
+  Screens open links and share only through `openLink` / `shareText`, which practice holds back.
 - **Beranda**: Perlu dicek | Ringkasan | Laporan. Owners open here. Perlu dicek is one
   list ranked in three groups (`repair/attention-rank.tsx`): what waits on the person, oldest
   first; money and stock that may be lost, most rupiah first; then the rest. A request opens
-  on its answer, a list worked off elsewhere opens there, and one kind can be read alone. Requests have no queue on the board.
+  on its answer, a list worked off elsewhere opens there, and one kind can be read alone. Requests
+  have no queue on the board.
 - **Jual** (with Cek harga), **Servisan** (intake to pickup), **Kas** (the drawer; Posisi kas
   also holds Peralatan dan pinjaman).
 - **Barang**: Stok | Belanja | Kiriman | Stok opname. Belanja's views are

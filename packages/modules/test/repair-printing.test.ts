@@ -4,6 +4,8 @@
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { DomainError } from '@bolusi/core';
+import { REPAIR_OP } from '../src/repair/constants.js';
+import { repairOperations } from '../src/repair/operations.js';
 
 import { intake, openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
@@ -215,6 +217,7 @@ describe('store slip settings', () => {
     logoOnDotMatrix: false,
     intakeTerms: 'Bawa nota ini.\nBiaya bisa berubah.',
     handoverTerms: '   ',
+    receiptNote: ' ',
   };
 
   test('a store that set nothing prints its own name and the default terms', async () => {
@@ -227,6 +230,7 @@ describe('store slip settings', () => {
       logoOnDotMatrix: false,
       intakeTerms: null,
       handoverTerms: null,
+      receiptNote: null,
     });
   });
 
@@ -242,6 +246,7 @@ describe('store slip settings', () => {
       logoOnDotMatrix: false,
       intakeTerms: 'Bawa nota ini.\nBiaya bisa berubah.',
       handoverTerms: null,
+      receiptNote: null,
     };
     expect((await h.query('printSettings', {}, h.cashierId)).rows[0]).toEqual(expected);
     await expectCode(h.run('setPrintSettings', SETTINGS, h.storeOwnerId), 'VALIDATION_FAILED');
@@ -262,13 +267,34 @@ describe('store slip settings', () => {
     const { logo, ...withoutLogo } = withLogo;
     await h.run(
       'setPrintSettings',
-      { ...withoutLogo, handoverTerms: 'Garansi 7 hari.' },
+      { ...withoutLogo, handoverTerms: 'Garansi 7 hari.', receiptNote: ' IG @bolusi\n' },
       h.ownerId,
     );
     const kept = (await h.query('printSettings', {}, h.cashierId)).rows[0];
     expect(kept.logo?.mediaId).toBe(logo.mediaId);
     expect(kept.handoverTerms).toBe('Garansi 7 hari.');
+    expect(kept.receiptNote).toBe('IG @bolusi');
     await h.run('setPrintSettings', { ...withoutLogo, logo: null }, h.ownerId);
     expect((await h.query('printSettings', {}, h.cashierId)).rows[0].logo).toBeNull();
+  });
+
+  test('settings saved by an app older than the receipt text leave that text as it is', async () => {
+    const h = await harness(6304);
+    await h.run('setPrintSettings', { ...SETTINGS, receiptNote: 'IG @bolusi' }, h.ownerId);
+    const saved = (await h.ownOps()).at(-1)!;
+    expect(saved.schemaVersion).toBe(2);
+    const older = { ...(saved.payload as Record<string, unknown>) };
+    delete older['receiptNote'];
+    const declared = repairOperations[REPAIR_OP.storePrintSettingsChanged]!;
+    expect(declared.payloadByVersion![1]!.parse(older)).toEqual(older);
+    await h.engine.applyPulledOp({
+      ...saved,
+      id: '01920000-0000-7000-8000-00000000f001',
+      schemaVersion: 1,
+      timestamp: saved.timestamp + 1,
+      payload: { ...older, phone: '0811' },
+    });
+    const row = (await h.query('printSettings', {}, h.cashierId)).rows[0];
+    expect(row).toMatchObject({ phone: '0811', receiptNote: 'IG @bolusi' });
   });
 });

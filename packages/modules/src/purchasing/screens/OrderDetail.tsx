@@ -24,7 +24,7 @@ import {
   Rows,
 } from '@bolusi/ui';
 import { useState } from 'react';
-import { Linking, Platform, Share, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { useDoneNote, useJustReplaced } from '../../screen-kit/index.js';
 import {
@@ -37,8 +37,7 @@ import {
 } from '../../screen-kit/screens/views.js';
 import { useOrderActions, useVoidReceipt } from '../actions.js';
 import { tp, type PurchasingKey } from '../i18n.js';
-import { orderMessage, orderMessageUrl } from '../order-message.js';
-import { whatsAppAppUrl, whatsAppUrl } from '../../shared/whatsapp.js';
+import { sendOrder } from './send-order.js';
 import {
   orderChip,
   offeredOrderActions,
@@ -157,17 +156,12 @@ export function OrderDetail({
   // What the screen says stays until something new replaces it, so the button does not jump out
   // from under the tap.
   const send = (row: OrderDetailRow): void => {
-    const url = orderMessageUrl(
-      row,
-      storeName,
-      Platform.OS === 'web' ? whatsAppUrl : whatsAppAppUrl,
-    );
-    const opened =
-      url === null ? Share.share({ message: orderMessage(row, storeName) }) : Linking.openURL(url);
     // Sent or not (no WhatsApp here), receiving leads after this press; the order's own "Kirim ke
     // supplier" stays for another try.
     setSendNext(false);
-    opened.catch(() => setDone('purchasing.message.sendFailed'));
+    void sendOrder(row, storeName).then((said) => {
+      if (said !== null) setDone(said);
+    });
   };
 
   const primary =

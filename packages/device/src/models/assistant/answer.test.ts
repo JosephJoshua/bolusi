@@ -1,0 +1,243 @@
+// A Tanya AI answer as blocks: its words, and the records and reports it names where it names them.
+import { REPAIR_DOCUMENT_KIND } from '@bolusi/modules/repair';
+import { SALES_DOCUMENT_KIND } from '@bolusi/modules/sales';
+import { storeTime, type AskSource } from '@bolusi/schemas';
+import { expect, test } from 'vitest';
+
+import {
+  ANSWER_ROWS_SHOWN,
+  answerBlocks,
+  answerSources,
+  otherSourcesLabel,
+  shownList,
+  type AnswerBlock,
+  type AnswerList,
+} from './answer.js';
+import { assistantAnswer } from './model.js';
+
+const TODAY = '2026-12-10';
+const SENTANI = { storeId: 's-1', storeName: 'Toko Sentani' };
+const ABEPURA = { storeId: 's-2', storeName: 'Toko Abepura' };
+
+type RepairSource = Extract<AskSource, { kind: 'repairs' }>;
+const repair = (
+  over: Partial<RepairSource['rows'][number]> = {},
+): RepairSource['rows'][number] => ({
+  id: 't-1',
+  ...SENTANI,
+  ticketNumber: 'S1A-0100',
+  customerName: 'Yohanis Wenda',
+  device: 'Samsung Galaxy A14',
+  work: 'Ganti LCD',
+  status: 'in_repair',
+  late: false,
+  technicianName: 'Andi',
+  receivedAt: storeTime(2026, 11, 28, 9, 0),
+  returnedAt: null,
+  total: 450_000,
+  owed: 0,
+  ...over,
+});
+const repairs = (ref: string, rows: RepairSource['rows'], found = rows.length): RepairSource => ({
+  ref,
+  kind: 'repairs',
+  rows,
+  found,
+});
+
+/** The blocks in short: words as text (bold in `*`), points as a list, a source as its ref. */
+const short = (blocks: readonly AnswerBlock[]) =>
+  blocks.map((block) => {
+    const words = (spans: readonly { text: string; bold: boolean }[]) =>
+      spans.map((span) => (span.bold ? `*${span.text}*` : span.text)).join('');
+    if (block.kind === 'source') return { source: block.source.ref };
+    return block.kind === 'text' ? words(block.spans) : block.points.map(words);
+  });
+
+function listOf(source: AskSource): AnswerList {
+  const [view] = answerSources([source], TODAY);
+  if (view?.kind !== 'list') throw new Error('not drawn as a list');
+  return view.list;
+}
+
+test('an answer reads as paragraphs and points, each source once where it is named', () => {
+  const sources = answerSources([repairs('S1', [repair()]), repairs('S2', [repair()])], TODAY);
+  const answer =
+    'Ada **9 servisan** terlambat.\n[[S2]]\n\nSebabnya:\n- Sparepart *belum* datang\n- **Andi** cuti\n[[S2]]\nCek Rp 50.000.';
+  expect(short(answerBlocks(answer, sources))).toEqual([
+    'Ada *9 servisan* terlambat.',
+    { source: 'S2' },
+    'Sebabnya:',
+    ['Sparepart *belum* datang', '*Andi* cuti'],
+    'Cek Rp\u00A050.000.',
+  ]);
+  // A mark at the end of a sentence stands under it; one of nothing found is left out.
+  expect(short(answerBlocks('Ada satu. [[S1]] Itu saja. [[S7]]', sources))).toEqual([
+    'Ada satu. Itu saja.',
+    { source: 'S1' },
+  ]);
+});
+
+test('an answer still being written shows no half marks', () => {
+  const half = (text: string) => short(answerBlocks(text, []));
+  expect(half('Sentani turun.\n[[S')).toEqual(['Sentani turun.']);
+  expect(half('Sentani turun.\n[[S1]]\n')).toEqual(['Sentani turun.']);
+  expect(half('Total **Rp 5.0')).toEqual(['Total *Rp\u00A05.0*']);
+  expect(half('Total **')).toEqual(['Total']);
+  expect(half('Total **Rp 5.000*')).toEqual(['Total *Rp\u00A05.000*']);
+  expect(half('Sebabnya:\n-')).toEqual(['Sebabnya:']);
+  expect(half('')).toEqual([]);
+});
+
+test('an answer that names no source shows the last list it looked up, the rest kept aside', () => {
+  const figure: AskSource = {
+    ref: 'S3',
+    kind: 'figure',
+    figure: {
+      measure: 'repair.open',
+      unit: 'count',
+      from: TODAY,
+      to: TODAY,
+      by: 'total',
+      stores: [],
+      rows: [],
+      total: 2,
+    },
+  };
+  const view = assistantAnswer({
+    answer: 'Ada 1 servisan.',
+    sources: [repairs('S1', [repair()]), repairs('S2', [repair()]), figure],
+    today: TODAY,
+  });
+  expect(short(view.blocks)).toEqual(['Ada 1 servisan.', { source: 'S2' }]);
+  expect(view.others.map((source) => source.ref)).toEqual(['S1', 'S3']);
+  // A list with nothing in it is no card.
+  expect(
+    assistantAnswer({ answer: 'Tidak ada.', sources: [repairs('S1', [])] }).blocks,
+  ).toHaveLength(1);
+});
+
+test('a servisan says where it stands, what is owed and, among several stores, its store', () => {
+  const list = listOf(
+    repairs('S1', [
+      repair({ late: true, owed: 150_000 }),
+      repair({
+        id: 't-2',
+        ...ABEPURA,
+        returnedAt: storeTime(2026, 12, 2, 9, 0),
+        status: 'returned',
+      }),
+    ]),
+  );
+  expect(list).toMatchObject({ title: 'Servisan', count: '2', meta: '', cut: null });
+  const [late, back] = list.sections[0]!.rows;
+  expect(late).toMatchObject({ title: 'Yohanis Wenda', value: 'Rp\u00A0450.000' });
+  expect(late!.notes.map((note) => note.tone)).toEqual(['plain', 'danger', 'warning']);
+  // Taken in on 28 November, read on 10 December.
+  expect(late!.notes[1]!.text).toContain('12 hari');
+  expect(late!.notes[2]!.text).toContain('Rp\u00A0150.000');
+  expect(late!.details.at(-1)).toContain('Toko\u00A0Sentani');
+  expect(back!.details.at(-1)).toContain('Diambil\u00A02\u00A0Des');
+  expect(late!.record).toMatchObject({ kind: REPAIR_DOCUMENT_KIND, id: 't-1' });
+  // One store's own list names it once, over the rows.
+  const one = listOf(repairs('S1', [repair()], 30));
+  expect(one.meta).toBe('Toko Sentani');
+  expect(one.sections[0]!.rows[0]!.details.join()).not.toContain('Sentani');
+  expect(one.cut).toBe('Ditampilkan 1 dari 30');
+  // Money the person may not read is left out, never Rp 0.
+  const hidden = listOf(repairs('S1', [repair({ total: null, owed: null })]));
+  expect(hidden.sections[0]!.rows[0]).toMatchObject({ value: null, notes: [{ tone: 'plain' }] });
+});
+
+test('a customer who owes opens as the customer, a nameless debt as its own record', () => {
+  const debt = (over: object) => ({
+    kind: 'sale' as const,
+    id: 'x-1',
+    ...SENTANI,
+    number: 'J-1',
+    owed: 40_000,
+    since: storeTime(2025, 12, 1, 9, 0),
+    ...over,
+  });
+  const list = listOf({
+    ref: 'S1',
+    kind: 'owing',
+    found: 3,
+    rows: [
+      {
+        id: 'c-1',
+        customerName: 'Maria',
+        owed: 90_000,
+        records: [debt({}), debt({ owed: 50_000 })],
+      },
+      { id: 'x-1', customerName: null, owed: 40_000, records: [debt({})] },
+      { id: 'x-2', customerName: null, owed: 40_000, records: [debt({ kind: 'bon', number: '' })] },
+    ],
+  });
+  const rows = list.sections[0]!.rows;
+  expect(rows.map((row) => row.record?.kind)).toEqual([
+    'repair.customer',
+    SALES_DOCUMENT_KIND,
+    undefined,
+  ]);
+  // Another year's day says its year; each part of a debt says its amount.
+  expect(rows[0]!.details[0]).toContain('1\u00A0Des\u00A02025');
+  expect(rows[0]!.details[1]).toContain('Rp\u00A050.000');
+});
+
+test('a report says each figure under its own name, and a fall in what should grow stands out', () => {
+  const list = listOf({
+    ref: 'S1',
+    kind: 'report',
+    report: 'sales',
+    from: '2026-12-01',
+    to: TODAY,
+    beforeFrom: '2026-11-21',
+    beforeTo: '2026-11-30',
+    stores: [
+      { id: 's-1', name: 'Toko Sentani' },
+      { id: 's-2', name: 'Toko Abepura' },
+    ],
+    storeId: 's-1',
+    tables: [
+      {
+        id: 'items',
+        columns: [
+          { id: 'item', unit: 'text', compares: false },
+          { id: 'sold', unit: 'count', compares: true },
+          { id: 'payments', unit: 'rupiah', compares: true },
+        ],
+        rows: [{ key: 'i-1', label: 'Charger Vivan', values: [4, 50_000], before: [2, 100_000] }],
+        total: null,
+        snapshot: false,
+      },
+    ],
+  });
+  expect(list.title).toBe('Laporan Penjualan');
+  expect(list.meta).toContain('Toko\u00A0Sentani');
+  const row = list.sections[0]!.rows[0]!;
+  expect(row).toMatchObject({ title: 'Charger Vivan', value: null, details: [] });
+  expect(row.figures).toMatchObject([
+    { value: '4', bad: false },
+    { value: 'Rp\u00A050.000', bad: true },
+  ]);
+  expect(row.figures[0]!.change).toMatch(/naik\s100%$/);
+  expect(row.figures[1]!.change).toMatch(/turun\s50%$/);
+});
+
+test('a long list waits behind "Lihat semua"; one row more is simply shown', () => {
+  const rows = (n: number) => Array.from({ length: n }, (_, i) => repair({ id: `t-${String(i)}` }));
+  const few = listOf(repairs('S1', rows(ANSWER_ROWS_SHOWN + 1)));
+  expect(shownList(few, false)).toEqual({ sections: few.sections, all: null });
+  const many = listOf(repairs('S1', rows(12)));
+  const closed = shownList(many, false);
+  expect(closed.all).toBe('12');
+  expect(closed.sections[0]!.rows).toHaveLength(ANSWER_ROWS_SHOWN);
+  expect(shownList(many, true).sections[0]!.rows).toHaveLength(12);
+});
+
+test('one source left aside is offered by its name, several by how many', () => {
+  const [one, two] = answerSources([repairs('S1', [repair()]), repairs('S2', [repair()])], TODAY);
+  expect(otherSourcesLabel([one!])).toBe('Servisan (1)');
+  expect(otherSourcesLabel([one!, two!])).toBe('Data lain (2)');
+});

@@ -8,6 +8,7 @@ import {
   AI_FILTERS,
   AI_FOLLOW_UPS_MAX,
   AI_MEASURES,
+  AI_MEMORY_TEXT_MAX,
   AI_MESSAGE_NOTE_MAX,
   AI_ORDER_DRAFT_MAX_LINES,
   MeasureReq,
@@ -15,6 +16,7 @@ import {
   storeDayOf,
   type AiDraft,
   type AiFilter,
+  type AiMemory,
   type AskLook,
   type AskRecordKind,
   type AskSource,
@@ -40,6 +42,7 @@ import {
 import { draftedCost } from './cost-draft.js';
 import { draftedMessage } from './message-draft.js';
 import type { NameBook } from './names.js';
+import type { NoteBook } from './notes.js';
 import { draftedOrder } from './order-draft.js';
 import type { AiTool, AiToolCall } from './providers.js';
 import {
@@ -77,6 +80,8 @@ export interface AskPerson {
   readonly suppliers: readonly { readonly id: string; readonly name: string }[] | null;
   /** Whether they may message this store's servisan customers. */
   readonly messagesCustomers: boolean;
+  /** What is remembered for them, oldest first. */
+  readonly memories: readonly AiMemory[];
 }
 
 /** A permission an answer was read with, in the stores it covered. */
@@ -94,6 +99,8 @@ export interface ToolOutcome {
   readonly reads?: readonly AskRead[];
   /** Work filled in: the answer is this, for the person to check. */
   readonly draft?: AiDraft;
+  /** The work filled in changes what was filled in earlier here, rather than adding to it. */
+  readonly corrects?: boolean;
   /** The question reads two ways: this is asked back, with choices to tap. */
   readonly ask?: { readonly question: string; readonly choices: readonly string[] };
 }
@@ -102,6 +109,7 @@ export interface ToolRun {
   readonly db: TenantDb;
   readonly person: AskPerson;
   readonly names: NameBook;
+  readonly notes: NoteBook;
   readonly now: number;
 }
 
@@ -120,6 +128,12 @@ const day = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
   .describe('YYYY-MM-DD');
+const CORRECTS = z
+  .boolean()
+  .describe(
+    'true only when this changes the one you filled in earlier in this conversation ("jadi 400 ribu"); false for a new one',
+  );
+
 const storeIds = z
   .array(z.string())
   .optional()
@@ -692,6 +706,7 @@ export const ASK_TOOLS = {
         .describe('"350 ribu" = 350000, "1,5 juta" = 1500000; leave out if none was said'),
       reason: z.string().max(300).describe('what it was for, in a few of their words'),
       categoryId: z.string().optional().describe('the cost category that clearly fits'),
+      corrects: CORRECTS,
     }),
     look: () => ({ kind: 'draft' }),
     run(args, { person }) {
@@ -700,7 +715,7 @@ export const ASK_TOOLS = {
       }
       const draft = draftedCost(args, person.costCategories);
       if (draft === null) throw new ToolRefusal('The cost does not fit the form.');
-      return Promise.resolve({ result: { filledIn: draft }, draft });
+      return Promise.resolve({ result: { filledIn: draft }, draft, corrects: args.corrects });
     },
   }),
 
@@ -718,6 +733,7 @@ export const ASK_TOOLS = {
         )
         .min(1)
         .max(AI_ORDER_DRAFT_MAX_LINES),
+      corrects: CORRECTS,
     }),
     look: () => ({ kind: 'draft' }),
     async run(args, { db, person }) {
@@ -726,7 +742,7 @@ export const ASK_TOOLS = {
       }
       const draft = await draftedOrder(db, args, person.suppliers);
       if (draft === null) throw new ToolRefusal('Name at least one part.');
-      return { result: { filledIn: draft }, draft };
+      return { result: { filledIn: draft }, draft, corrects: args.corrects };
     },
   }),
 
@@ -771,6 +787,42 @@ export const ASK_TOOLS = {
             `The customer's number on servisan ${written.ticketNumber} cannot take WhatsApp; it must be corrected on that servisan first.`,
           );
       }
+    },
+  }),
+
+  remember: tool({
+    description:
+      'Remember one lasting thing the person tells you about themselves or how they want to be answered, for every later conversation. Never for one-off requests or anything you looked up.',
+    args: z.object({
+      text: z
+        .string()
+        .trim()
+        .min(1)
+        .max(AI_MEMORY_TEXT_MAX)
+        .describe(
+          'one short formal Indonesian sentence that makes sense on its own, such as "Toko pusat berarti Sorong Kota."',
+        ),
+      replaces: z
+        .string()
+        .optional()
+        .describe('the id of the remembered thing this changes or contradicts'),
+    }),
+    look: () => null,
+    run({ text, replaces }, { person, notes }) {
+      const refused = notes.remember(text, replaces, person.memories);
+      if (refused !== null) throw new ToolRefusal(refused);
+      return Promise.resolve({ result: 'remembered' });
+    },
+  }),
+
+  forget: tool({
+    description: 'Forget something remembered, when the person asks you to.',
+    args: z.object({ id: z.string().describe('the id of the remembered thing') }),
+    look: () => null,
+    run({ id }, { person, notes }) {
+      const refused = notes.forget(id, person.memories);
+      if (refused !== null) throw new ToolRefusal(refused);
+      return Promise.resolve({ result: 'forgotten' });
     },
   }),
 

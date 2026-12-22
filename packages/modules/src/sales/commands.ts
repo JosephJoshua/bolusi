@@ -31,9 +31,12 @@ import {
   SALES_RETURN_ENTITY,
   MAX_PRICE_CATEGORIES,
   SALES_CUSTOMER_ENTITY,
+  SALES_CUSTOMER_KTP_ENTITY,
   SALES_OP,
   SALES_PRICE_CATEGORIES_ENTITY,
+  MAX_ITEM_CATEGORIES_PER_SAVE,
   SALES_PRICES_ENTITY,
+  SALES_PRICE_RULE_ENTITY,
   SALES_STORE_PRICES_ENTITY,
   SALES_ORDER_WORD_ENTITY,
   SALES_WARRANTY_CLAIM_ENTITY,
@@ -45,11 +48,15 @@ import {
   SALES_QUOTE_ENTITY,
   MAX_QUOTE_NOTE,
   SALES_ORDER_LINK_ENTITY,
+  SALES_EMPTIED_CART_ENTITY,
 } from './constants.js';
 import {
+  customerKtpRecordedPayload,
   openingBonRecordedPayload,
+  cartEmptiedPayload,
   openingBonVoidedPayload,
   orderWordLearnedPayload,
+  priceRulesSetPayload,
   pricesSetPayload,
   storePricesSetPayload,
   zBonDays,
@@ -226,6 +233,37 @@ export function setCustomerBonLimitHandler(
   };
 }
 
+export const keepCustomerKtpInput = customerKtpRecordedPayload
+  .extend({ customerId: zUuid })
+  .strict();
+export type KeepCustomerKtpInput = z.input<typeof keepCustomerKtpInput>;
+
+/** "Simpan KTP": the KTP for owners, and for the counter only that there is one. */
+export function keepCustomerKtpHandler(
+  input: z.output<typeof keepCustomerKtpInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<null> {
+  requireStore(ctx, 'customerId');
+  const { customerId, ...ktp } = input;
+  return {
+    ops: [
+      ctx.op({
+        type: SALES_OP.customerKtpRecorded,
+        entityType: SALES_CUSTOMER_KTP_ENTITY,
+        entityId: customerId,
+        payload: ktp,
+      }),
+      ctx.op({
+        type: SALES_OP.customerKtpMarked,
+        entityType: SALES_CUSTOMER_ENTITY,
+        entityId: customerId,
+        payload: {},
+      }),
+    ],
+    result: null,
+  };
+}
+
 /** The money document of a bon from before Bolusi; Kas names it by its kind. */
 export function openingBonDocument(bonId: string) {
   return { kind: OPENING_BON_DOCUMENT_KIND, id: bonId, label: 'Bon sebelum Bolusi' } as const;
@@ -328,6 +366,42 @@ export function setStorePricesHandler(
         payload: { prices: input.prices },
       }),
     ],
+    result: null,
+  };
+}
+
+export const setPriceRulesInput = z
+  .object({
+    rules: z
+      .array(
+        z
+          .object({
+            /** The item category, or the business's id for items filed under none. */
+            itemCategoryId: zUuid,
+            rules: priceRulesSetPayload.shape.rules,
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(MAX_ITEM_CATEGORIES_PER_SAVE),
+  })
+  .strict();
+export type SetPriceRulesInput = z.input<typeof setPriceRulesInput>;
+
+/** Set what price categories pay under Umum, one op for each item category changed. */
+export function setPriceRulesHandler(
+  input: z.output<typeof setPriceRulesInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<null> {
+  return {
+    ops: input.rules.map((one) =>
+      ctx.op({
+        type: SALES_OP.priceRulesSet,
+        entityType: SALES_PRICE_RULE_ENTITY,
+        entityId: one.itemCategoryId,
+        payload: { rules: one.rules },
+      }),
+    ),
     result: null,
   };
 }
@@ -501,6 +575,27 @@ async function paidOnCheckout(ctx: CommandContext, checkoutId: string): Promise<
     (await ctx.query(documentMoneyQuery, { kind: SALES_DOCUMENT_KIND, id: checkoutId })).rows[0]
       ?.paid ?? 0
   );
+}
+
+export const recordEmptiedCartInput = cartEmptiedPayload;
+
+/** Keep on record a cart emptied before it was paid. */
+export function recordEmptiedCartHandler(
+  input: z.output<typeof recordEmptiedCartInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<Record<string, never>> {
+  requireStore(ctx, 'lines');
+  return {
+    ops: [
+      ctx.op({
+        type: SALES_OP.cartEmptied,
+        entityType: SALES_EMPTIED_CART_ENTITY,
+        entityId: ctx.newId(),
+        payload: input,
+      }),
+    ],
+    result: {},
+  };
 }
 
 export const openCheckoutInput = z
@@ -923,7 +1018,7 @@ export const setWarrantiesInput = z
     warranties: z
       .array(z.object({ categoryId: zUuid, days: warrantySetPayload.shape.days }).strict())
       .min(1)
-      .max(200),
+      .max(MAX_ITEM_CATEGORIES_PER_SAVE),
   })
   .strict();
 
