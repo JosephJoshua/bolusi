@@ -94,6 +94,8 @@ export interface ToolOutcome {
   readonly reads?: readonly AskRead[];
   /** Work filled in: the answer is this, for the person to check. */
   readonly draft?: AiDraft;
+  /** The work filled in changes what was filled in earlier here, rather than adding to it. */
+  readonly corrects?: boolean;
   /** The question reads two ways: this is asked back, with choices to tap. */
   readonly ask?: { readonly question: string; readonly choices: readonly string[] };
 }
@@ -120,6 +122,12 @@ const day = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
   .describe('YYYY-MM-DD');
+const CORRECTS = z
+  .boolean()
+  .describe(
+    'true only when this changes the one you filled in earlier in this conversation ("jadi 400 ribu"); false for a new one',
+  );
+
 const storeIds = z
   .array(z.string())
   .optional()
@@ -692,6 +700,7 @@ export const ASK_TOOLS = {
         .describe('"350 ribu" = 350000, "1,5 juta" = 1500000; leave out if none was said'),
       reason: z.string().max(300).describe('what it was for, in a few of their words'),
       categoryId: z.string().optional().describe('the cost category that clearly fits'),
+      corrects: CORRECTS,
     }),
     look: () => ({ kind: 'draft' }),
     run(args, { person }) {
@@ -700,7 +709,7 @@ export const ASK_TOOLS = {
       }
       const draft = draftedCost(args, person.costCategories);
       if (draft === null) throw new ToolRefusal('The cost does not fit the form.');
-      return Promise.resolve({ result: { filledIn: draft }, draft });
+      return Promise.resolve({ result: { filledIn: draft }, draft, corrects: args.corrects });
     },
   }),
 
@@ -718,6 +727,7 @@ export const ASK_TOOLS = {
         )
         .min(1)
         .max(AI_ORDER_DRAFT_MAX_LINES),
+      corrects: CORRECTS,
     }),
     look: () => ({ kind: 'draft' }),
     async run(args, { db, person }) {
@@ -726,7 +736,7 @@ export const ASK_TOOLS = {
       }
       const draft = await draftedOrder(db, args, person.suppliers);
       if (draft === null) throw new ToolRefusal('Name at least one part.');
-      return { result: { filledIn: draft }, draft };
+      return { result: { filledIn: draft }, draft, corrects: args.corrects };
     },
   }),
 

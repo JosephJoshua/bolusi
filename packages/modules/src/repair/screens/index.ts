@@ -42,7 +42,7 @@ export {
   type SlipOutput,
 } from '../runtime.js';
 // A message drafted in Tanya AI, opened to the servisan's customer.
-export { customerNoteUrl } from '../customer-reminder.js';
+export { MessageDraftCard } from './MessageDraftCard.js';
 export { whatsAppAppUrl, whatsAppUrl } from '../../shared/whatsapp.js';
 export { registerRepairCatalog, tn, type RepairKey } from '../i18n.js';
 export { AttentionList, type AttentionListProps } from './AttentionList.js';

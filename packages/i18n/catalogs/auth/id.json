@@ -869,26 +869,6 @@
         "unavailable": "Ucapan belum dapat ditulis. Coba lagi sebentar lagi."
       }
     },
-    "draft": {
-      "cost": {
-        "title": "Biaya toko · belum disimpan",
-        "noAmount": "Jumlah belum diisi",
-        "open": "Buka di Kas"
-      },
-      "order": {
-        "title": "Pesanan ke supplier · belum dipesan",
-        "noSupplier": "Supplier belum dipilih",
-        "line": "{qty} × {name}",
-        "unmatched": "Tidak ikut dipesan, belum ada di daftar barang: {parts}",
-        "open": "Buka di Belanja"
-      },
-      "message": {
-        "title": "Pesan ke pelanggan · belum dikirim",
-        "servisan": "Servisan {number} · {device}",
-        "open": "Buka WhatsApp",
-        "failed": "WhatsApp belum dapat dibuka untuk pelanggan ini. Buka servisannya dan kirim dari sana."
-      }
-    },
     "summary": {
       "label": "Ringkasan hari ini",
       "open": "Ringkasan hari ini",

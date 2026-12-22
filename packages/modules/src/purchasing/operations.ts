@@ -106,7 +106,13 @@ export const orderDraftedPayload = orderDetailsPayload
   .extend({ orderNumber: z.string().regex(ORDER_NUMBER_PATTERN) })
   .strict();
 
-export const orderPlacedPayload = z.object({}).strict();
+/**
+ * Placing a draft. An order written and placed at once names its number: the same draft kept on
+ * another device first is a different order's words, and this placing is not for those.
+ */
+export const orderPlacedPayload = z
+  .object({ orderNumber: z.string().regex(ORDER_NUMBER_PATTERN).optional() })
+  .strict();
 
 export const orderCancelledPayload = z
   .object({ reason: zOptionalPayloadText(MAX_PURCHASING_NOTE) })

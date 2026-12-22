@@ -5,7 +5,7 @@
 import { z } from 'zod';
 
 import { DomainError, type CommandContext, type CommandHandlerResult } from '@bolusi/core';
-import { zMediaRef, type MediaRef } from '@bolusi/schemas';
+import { zMediaRef, zUuidV7, type MediaRef } from '@bolusi/schemas';
 
 import { MAX_UNIT_COST } from '../inventory/constants.js';
 import {
@@ -217,12 +217,12 @@ async function loadOrder(ctx: CommandContext, orderId: string): Promise<OrderDet
   return order;
 }
 
-function placeOp(ctx: CommandContext, orderId: string): OpDraft {
+function placeOp(ctx: CommandContext, orderId: string, orderNumber?: string): OpDraft {
   return ctx.op({
     type: PURCHASING_OP.orderPlaced,
     entityType: PURCHASING_ORDER_ENTITY,
     entityId: orderId,
-    payload: {},
+    payload: orderNumber === undefined ? {} : { orderNumber },
   });
 }
 
@@ -268,6 +268,8 @@ function notaPhotoOp(ctx: CommandContext, orderId: string, photo: MediaRef): OpD
 
 export const draftOrderInput = zOrderDetails
   .extend({
+    /** The id a Tanya AI draft is saved under, so it never becomes two orders; else a new one. */
+    orderId: zUuidV7.optional(),
     /** Place it at once ("Pesan"), or keep it a draft to finish later. */
     place: z.boolean().default(false),
     /**
@@ -304,7 +306,7 @@ export async function draftOrderHandler(
   const lines = await orderLines(ctx, input.lines);
   const { orderNumber } = (await ctx.query(nextOrderNumberQuery, { deviceId: ctx.deviceId }))
     .rows[0]!;
-  const orderId = ctx.newId();
+  const orderId = input.orderId ?? ctx.newId();
   const ops = [
     ctx.op({
       type: PURCHASING_OP.orderDrafted,
@@ -313,7 +315,7 @@ export async function draftOrderHandler(
       payload: { orderNumber, supplierId: input.supplierId, note: input.note, lines },
     }),
   ];
-  if (input.place) ops.push(placeOp(ctx, orderId));
+  if (input.place) ops.push(placeOp(ctx, orderId, orderNumber));
   for (const photo of input.notaPhotos) ops.push(notaPhotoOp(ctx, orderId, photo));
   ops.push(
     ...supplierWordsOps(

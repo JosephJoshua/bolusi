@@ -1901,5 +1901,14 @@
     "remindAgain": "Ingatkan lagi lewat WhatsApp",
     "contactAgain": "Hubungi lagi lewat WhatsApp",
     "pickDay": "Pilih tanggal datang."
+  },
+  "aiMessage": {
+    "title": "Pesan ke pelanggan · belum dikirim",
+    "servisan": "Servisan {number}",
+    "words": "Isi pesan",
+    "edit": "Ubah",
+    "open": "Buka WhatsApp",
+    "failed": "WhatsApp belum dapat dibuka untuk pelanggan ini. Buka servisannya dan kirim dari sana.",
+    "cancelEdit": "Kembali"
   }
 }
