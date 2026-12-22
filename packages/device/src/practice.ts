@@ -4,6 +4,7 @@
  */
 import { AUTH_PERMISSION, PLATFORM_PERMISSION } from '@bolusi/core';
 import { DEMO_REPAIR_ROLES } from '@bolusi/modules/repair/demo';
+import { storeDayOf } from '@bolusi/schemas';
 
 import type { OverviewControls } from './bootstrap/assistant.js';
 import type { StaffControls } from './bootstrap/staff.js';
@@ -66,7 +67,8 @@ export function practiceControls({
         }
       : undefined,
     overview: hasPermission(PLATFORM_PERMISSION.viewOverview)
-      ? createDemoAssistantControls()
+      ? // The day Laporan opens on, which reads the device's own clock.
+        createDemoAssistantControls({ today: storeDayOf(Date.now()) })
       : undefined,
   };
 }

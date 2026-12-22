@@ -592,6 +592,12 @@ const order: Lesson = {
   ],
 };
 
+/** One thing to press that leads to the next screen. */
+const press = (target: string, say: RepairKey): LessonScreen => ({
+  on: target,
+  steps: [{ target, say }],
+});
+
 const part: Lesson = {
   id: 'part',
   done: {
@@ -628,7 +634,8 @@ const wait: Lesson = {
   id: 'wait',
   done: {
     command: 'markWaitingForParts',
-    when: ({ note, part: awaited }) => (note as string).trim() !== '' || awaited !== null,
+    when: ({ part: awaited }) =>
+      (awaited as { readonly itemId: string } | null)?.itemId === 'item-demo-baterai-a57',
   },
   scene: 'request',
   as: 'technician',
@@ -652,17 +659,18 @@ const wait: Lesson = {
     {
       on: 'repair.note.waitForParts.primary',
       steps: [
-        { target: 'repair.note.waitForParts.text', say: 'repair.lesson.wait.note' },
+        { target: 'repair.note.waitForParts.part.pick', say: 'repair.lesson.wait.pick' },
         { target: 'repair.note.waitForParts.primary', say: 'repair.lesson.wait.open' },
       ],
     },
+    press('repair.note.waitForParts.pick.choice.item-demo-baterai-a57', 'repair.lesson.wait.part'),
   ],
 };
 
 const price: Lesson = {
   id: 'price',
   done: { command: 'proposeQuoteChange', when: ({ amount }) => amount === 75_000 },
-  scene: 'photograph',
+  scene: 'request',
   as: 'technician',
   title: 'repair.lesson.price.title',
   hint: 'repair.lesson.price.hint',
@@ -698,7 +706,7 @@ const send: Lesson = {
       (lines as readonly unknown[]).length === 1 &&
       has(lines, { itemId: 'item-42', qty: 3 }),
   },
-  scene: 'request',
+  scene: 'delivery',
   as: 'owner',
   title: 'repair.lesson.send.title',
   hint: 'repair.lesson.send.hint',
@@ -789,6 +797,11 @@ const unpack: Lesson = {
       on: 'inventory.receiveTransfer.primary',
       steps: [
         {
+          target: 'inventory.receiveTransfer.line.item-1.qty',
+          look: true,
+          say: 'repair.lesson.unpack.first',
+        },
+        {
           target: 'inventory.receiveTransfer.line.item-22.qty.decrease',
           atMost: 4,
           say: 'repair.lesson.unpack.fewer',
@@ -803,12 +816,6 @@ const unpack: Lesson = {
     },
   ],
 };
-
-/** One thing to press that leads to the next screen. */
-const press = (target: string, say: RepairKey): LessonScreen => ({
-  on: target,
-  steps: [{ target, say }],
-});
 
 /** Tim, from the face at the top. */
 const OPEN_TEAM: readonly LessonScreen[] = [
@@ -864,6 +871,7 @@ const leave: Lesson = {
         { target: 'pay.leave.person.u-budi', say: 'repair.lesson.leave.person' },
         { target: 'pay.leave.kind.sakit', say: 'repair.lesson.leave.kind' },
         { target: 'pay.leave.days.decrease', atMost: 1, say: 'repair.lesson.leave.fewer' },
+        { target: 'pay.leave.days', look: true, say: 'repair.lesson.leave.days' },
         { target: 'pay.leave.primary', say: 'repair.lesson.leave.save' },
       ],
     },
@@ -903,6 +911,11 @@ const kasbon: Lesson = {
           target: 'pay.kasbon.installment',
           is: '100.000',
           say: 'repair.lesson.kasbon.installment',
+        },
+        {
+          target: `pay.kasbon.accounts.${CASH_ACCOUNT}`,
+          look: true,
+          say: 'repair.lesson.kasbon.from',
         },
         { target: 'pay.kasbon.reason', say: 'repair.lesson.kasbon.reason' },
         { target: 'pay.kasbon.primary', say: 'repair.lesson.kasbon.save' },
@@ -969,7 +982,7 @@ const hire: Lesson = {
   screens: [
     ...OPEN_TEAM,
     ...OPEN_STAFF,
-    press('team.staff.people', 'repair.lesson.hire.staff'),
+    press('team.staff.people', 'repair.lesson.hire.people'),
     press('staff-add', 'repair.lesson.hire.open'),
     {
       on: 'staff-add-form-save',
@@ -1026,7 +1039,7 @@ const figures: Lesson = {
   asks: 'repair.lesson.figures.asks',
   intro: 'repair.lesson.figures.intro',
   able: 'repair.lesson.figures.able',
-  result: ['repair.lesson.figures.resultIn', 'repair.lesson.figures.resultProfit'],
+  result: ['repair.lesson.figures.resultProfit', 'repair.lesson.figures.resultIn'],
   missed: 'repair.lesson.figures.missed',
   screens: [
     press('beranda-sections.summary', 'repair.lesson.figures.open'),

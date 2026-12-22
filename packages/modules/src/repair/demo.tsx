@@ -732,7 +732,7 @@ function withFlaggedChanges(tickets: TicketDetailRow[]): TicketDetailRow[] {
   });
 }
 
-function seedTickets(): TicketDetailRow[] {
+function seedTickets(settled = false): TicketDetailRow[] {
   return withFlaggedChanges(
     [
       ticket({
@@ -755,7 +755,8 @@ function seedTickets(): TicketDetailRow[] {
       ticket({
         id: 't-2',
         number: 'K7Q-0011',
-        customer: 'Maria Kogoya',
+        // In practice a Manajer is the Maria Kogoya there is.
+        customer: settled ? 'Maria Rumbiak' : 'Maria Kogoya',
         phone: '0813-9988-1122',
         brand: 'Oppo',
         model: 'A57',
@@ -766,11 +767,18 @@ function seedTickets(): TicketDetailRow[] {
         lines: [
           line('part', 'Konektor charger', 85_000),
           line('labour', 'Servis konektor', 50_000),
-          line('part', 'Baterai', 180_000, {
-            status: 'proposed',
-            reason: 'Baterai kembung, harus diganti',
-            createdBy: 'u-budi',
-          }),
+          line(
+            'part',
+            'Baterai',
+            180_000,
+            settled
+              ? {}
+              : {
+                  status: 'proposed',
+                  reason: 'Baterai kembung, harus diganti',
+                  createdBy: 'u-budi',
+                },
+          ),
         ],
         repairTypes: ['chargingPort', 'battery'],
         hoursAgo: 20,
@@ -1266,6 +1274,11 @@ export interface DemoRepairOptions {
   /** Nobody has been offered Latihan yet, so it is offered at once. */
   readonly newHere?: boolean | undefined;
   /**
+   * For Latihan: without the previews' loose ends (a price still unanswered, a kasbon paid back
+   * twice), which would contradict what a lesson says of the same person.
+   */
+  readonly settled?: boolean | undefined;
+  /**
    * Which permissions' actions the screens are offered, as the core's `offers` on a store visit;
    * every one when left out.
    */
@@ -1318,12 +1331,13 @@ export function demoRepairRuntime(
     busyAttention = false,
     newStore = false,
     newHere = false,
+    settled = false,
     offers = () => true,
   }: DemoRepairOptions = {},
 ): DemoRepairRuntime {
   HARNESS_NOW = now;
   let actor: (typeof DEMO_REPAIR_ROLES)[DemoRepairRole] = DEMO_REPAIR_ROLES[role];
-  const seeded = volume === 'store' ? [...seedTickets(), ...storeTickets()] : seedTickets();
+  const seeded = [...seedTickets(settled), ...(volume === 'store' ? storeTickets() : [])];
   let tickets = [...seeded, ...historyTickets(Math.max(0, ticketCount - seeded.length))];
   let counter = 13;
   let options: IntakeOptionSettings = { lists: DEFAULT_INTAKE_OPTIONS, hidden: NOTHING_HIDDEN };
@@ -3190,6 +3204,7 @@ export function demoRepairRuntime(
   });
   pay = demoPayRuntime({
     now: HARNESS_NOW,
+    settled,
     actor: () => ({
       userId: actor.userId,
       permissions: [...permitted],

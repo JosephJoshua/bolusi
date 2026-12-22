@@ -1,4 +1,5 @@
 /** The same lessons on the PC: the controls of its own screens, with the phone's words where they hold. */
+import { CASH_ACCOUNT } from '../money/constants.js';
 import type { RepairKey } from './i18n.js';
 import type { LessonId, LessonScreen, LessonStep } from './lesson.js';
 
@@ -268,7 +269,8 @@ export const DESK_SCREENS: Readonly<Record<LessonId, readonly LessonScreen[]>> =
     {
       on: WAIT,
       steps: [
-        { target: `${WAIT}.note`, say: 'repair.lesson.wait.note' },
+        { target: `${WAIT}.pick.choice.item-demo-baterai-a57`, say: 'repair.lesson.wait.part' },
+        { target: `${WAIT}.part.pick`, say: 'repair.lesson.wait.pick' },
         { target: `${WAIT}.submit`, say: 'repair.lesson.wait.open' },
       ],
     },
@@ -318,6 +320,7 @@ export const DESK_SCREENS: Readonly<Record<LessonId, readonly LessonScreen[]>> =
     {
       on: UNPACK,
       steps: [
+        { target: `${UNPACK}.line.item-1`, look: true, say: 'repair.lesson.unpack.first' },
         {
           target: `${UNPACK}.line.item-22.decrease`,
           atMost: 4,
@@ -345,6 +348,7 @@ export const DESK_SCREENS: Readonly<Record<LessonId, readonly LessonScreen[]>> =
       steps: [
         { target: `${LEAVE}.person.u-budi`, say: 'repair.lesson.leave.person' },
         { target: `${LEAVE}.kind.sakit`, say: 'repair.lesson.leave.kind' },
+        { target: `${LEAVE}.days`, look: true, say: 'repair.lesson.leave.days' },
         { target: `${LEAVE}.submit`, say: 'repair.lesson.leave.save' },
       ],
     },
@@ -359,6 +363,11 @@ export const DESK_SCREENS: Readonly<Record<LessonId, readonly LessonScreen[]>> =
         { target: `${KASBON}.person.u-budi`, say: 'repair.lesson.leave.person' },
         { target: `${KASBON}.amount`, is: '200.000', say: 'repair.lesson.kasbon.amount' },
         { target: `${KASBON}.installment`, is: '100.000', say: 'repair.lesson.kasbon.installment' },
+        {
+          target: `${KASBON}.accounts.choice.${CASH_ACCOUNT}`,
+          look: true,
+          say: 'repair.lesson.kasbon.from',
+        },
         { target: `${KASBON}.reason`, say: 'repair.lesson.kasbon.reason' },
         { target: `${KASBON}.submit`, say: 'repair.lesson.kasbon.save' },
       ],

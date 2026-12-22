@@ -1,6 +1,7 @@
 /** The strip that stays over every screen while practising: this is not the store, and the way back. */
 import {
   Button,
+  CoachedView,
   color,
   Icon,
   radius,
@@ -116,9 +117,16 @@ function Said({ text }: { readonly text: string }): React.JSX.Element {
   const enter = useEntrance({ from: 'below' });
   return (
     <Animated.View style={enter}>
-      <Text style={styles.sentence} accessibilityLiveRegion="polite" testID="repair.practice.said">
-        {text}
-      </Text>
+      {/* Known to the lesson's hand, which keeps off the words. */}
+      <CoachedView testID="repair.practice.sentence">
+        <Text
+          style={styles.sentence}
+          accessibilityLiveRegion="polite"
+          testID="repair.practice.said"
+        >
+          {text}
+        </Text>
+      </CoachedView>
     </Animated.View>
   );
 }

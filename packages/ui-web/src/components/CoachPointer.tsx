@@ -87,7 +87,7 @@ export function handOn(
     };
   };
   const places = [...(down || !up ? [false] : []), ...(up ? [true] : [])].flatMap((above) =>
-    [usual, at.x + at.width * 0.5, at.x + at.width * 0.84].flatMap((tip) =>
+    [usual, at.x + at.width * 0.5, at.x + at.width * 0.84, at.x + at.width * 0.16].flatMap((tip) =>
       [false, true].map((other) => standing(tip, above, other)),
     ),
   );

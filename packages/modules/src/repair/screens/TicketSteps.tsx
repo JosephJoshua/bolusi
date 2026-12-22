@@ -269,6 +269,7 @@ export function WaitForPartsStep({
             <ListRow
               primaryText={part?.name ?? tn('repair.work.pickPart')}
               emphasis={part !== null}
+              filled={part !== null}
               onPress={() => setPicking(true)}
               showChevron
               bleed={bleed}

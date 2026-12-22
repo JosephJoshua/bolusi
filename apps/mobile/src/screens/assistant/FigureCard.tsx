@@ -48,8 +48,8 @@ export function FigureCard({
   return (
     <View style={styles.figure} testID={`assistant-figure-${figure.key}`}>
       {/* The total on its own line under the title, the same on every card. */}
-      <Text style={styles.figureName}>{figure.title}</Text>
       <CoachedView testID={`assistant-total-${figure.key}`}>
+        <Text style={styles.figureName}>{figure.title}</Text>
         <Text style={[styles.total, figure.totalDanger === true && styles.danger]}>
           {figure.totalText}
         </Text>

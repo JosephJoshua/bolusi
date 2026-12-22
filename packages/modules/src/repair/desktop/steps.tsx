@@ -396,6 +396,7 @@ export function WaitForPartsDialog({
                   variant="secondary"
                   size="sm"
                   onClick={() => setPicking(true)}
+                  data-filled={part !== null}
                   data-testid="repair.desk.waitForParts.part.pick"
                 />
               </div>

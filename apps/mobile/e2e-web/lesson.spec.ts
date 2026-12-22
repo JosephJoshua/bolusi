@@ -343,7 +343,7 @@ test('an owner learns Pesan ke supplier', async ({ page }) => {
 test('a Teknisi learns Ambil sparepart', async ({ page }) => {
   await follow(page, 'technician', 'part', [
     ['Tekan Buka servisan.', 'repair.start.now.open'],
-    ['Tekan Ambil.', 'repair.ticket.parts.take'],
+    ['Di bagian Sparepart, tekan Ambil.', 'repair.ticket.parts.take'],
     ['Pilih konektor cas untuk Oppo A57.', 'inventory.take.choice.item-20'],
     ['Tekan Ambil sparepart.', 'inventory.take.primary'],
   ]);
@@ -354,7 +354,8 @@ test('a Teknisi learns Tunggu sparepart', async ({ page }) => {
     ['Tekan Buka servisan.', 'repair.start.now.open'],
     ['Tekan Lainnya.', 'repair.ticket.more.open'],
     ['Tekan Tunggu sparepart.', 'repair.ticket.action.waitForParts'],
-    ['Tulis catatan: baterai', 'repair.note.waitForParts.text', 'baterai'],
+    ['Tekan Pilih sparepart.', 'repair.note.waitForParts.part.pick'],
+    ['Pilih Baterai Oppo A57.', 'repair.note.waitForParts.pick.choice.item-demo-baterai-a57'],
     ['Tekan Tunggu sparepart.', 'repair.note.waitForParts.primary'],
   ]);
 });
@@ -363,7 +364,7 @@ test('a Teknisi learns Harga berubah', async ({ page }) => {
   await follow(page, 'technician', 'price', [
     ['Tekan Buka servisan.', 'repair.start.now.open'],
     ['Tekan Ajukan perubahan harga.', 'repair.ticket.action.proposePrice'],
-    ['Tulis sparepartnya: speaker', 'repair.price.propose.description', 'speaker'],
+    ['Tulis keterangan: speaker', 'repair.price.propose.description', 'speaker'],
     ['Tulis harganya: Rp\u00a075.000', 'repair.price.propose.amount', '75000'],
     ['Tulis alasannya: speaker rusak', 'repair.price.propose.reason', 'speaker rusak'],
     ['Tekan Ajukan perubahan harga.', 'repair.price.propose.primary'],
@@ -390,6 +391,7 @@ test('an owner learns Terima kiriman', async ({ page }) => {
     ['Tekan Kiriman.', 'items.sections.transfers'],
     ['Pilih kiriman dari Toko Manokwari.', 'inventory.transfers.row.tr-101'],
     ['Tekan Terima barang.', 'inventory.transfer.receive'],
+    ['LCD yang datang 2. Jumlahnya benar.', READ],
     [
       'Yang datang hanya 4 konektor cas. Tekan\u00a0−.',
       'inventory.receiveTransfer.line.item-22.qty.decrease',
@@ -402,7 +404,7 @@ test('a Kasir learns Absen', async ({ page }) => {
   await follow(page, 'counter', 'clock', [
     ['Tekan lingkaran di kanan atas.', 'ui.avatarButton'],
     ['Tekan Absen.', 'account-menu-clock'],
-    ['Tekan Absen masuk.', 'pay.clock.primary'],
+    ['Tekan Absen masuk. Wajah Anda difoto.', 'pay.clock.primary'],
   ]);
 });
 
@@ -413,6 +415,7 @@ test('a Manajer learns Cuti atau izin', async ({ page }) => {
     ['Tekan Catat cuti atau izin.', 'pay.attendance.leave'],
     ['Pilih Budi Santoso.', 'pay.leave.person.u-budi'],
     ['Pilih Sakit.', 'pay.leave.kind.sakit'],
+    ['Budi sakit 1 hari. Jumlah harinya benar.', READ],
     ['Tekan Simpan.', 'pay.leave.primary'],
   ]);
 });
@@ -426,6 +429,7 @@ test('a Manajer learns Beri kasbon', async ({ page }) => {
     ['Pilih Budi Santoso.', 'pay.kasbon.person.u-budi'],
     ['Tulis jumlahnya: Rp\u00a0200.000', 'pay.kasbon.amount', '200000'],
     ['Tulis cicilan per bulan: Rp\u00a0100.000', 'pay.kasbon.installment', '100000'],
+    ['Uangnya diambil dari laci kas.', READ],
     ['Tulis keperluannya: sekolah anak', 'pay.kasbon.reason', 'sekolah anak'],
     ['Semua benar. Tekan Beri kasbon.', 'pay.kasbon.primary'],
   ]);
@@ -440,7 +444,7 @@ test('an owner learns Bayar gaji', async ({ page }) => {
     ['Periksa jumlah gajinya.', READ],
     ['Tekan Bayar gaji.', 'pay.person.pay'],
     ['Pilih Transfer BRI.', `pay.payout.accounts.${BRI}`],
-    ['Tekan Bayar.', 'pay.payout.primary'],
+    ['Transfer dulu uangnya. Setelah itu, tekan Bayar.', 'pay.payout.primary'],
   ]);
 });
 
@@ -449,9 +453,9 @@ test('an owner learns Tambah karyawan', async ({ page }) => {
     ['Tekan lingkaran di kanan atas.', 'ui.avatarButton'],
     ['Tekan Tim.', 'account-menu-team'],
     ['Tekan Karyawan.', 'team.sections.staff'],
-    ['Tekan Karyawan.', 'team.staff.people'],
+    ['Sekali lagi, tekan Karyawan.', 'team.staff.people'],
     ['Tekan Tambah karyawan.', 'staff-add'],
-    ['Tulis namanya: Yohana Tabuni', 'staff-add-form-name', 'Yohana Tabuni'],
+    ['Tulis namanya: Naomi Wanggai', 'staff-add-form-name', 'Naomi Wanggai'],
     ['Pilih Kasir.', 'staff-add-form-role-cashier'],
     ['Semua benar. Tekan Tambah karyawan.', 'staff-add-form-save'],
   ]);
@@ -474,7 +478,7 @@ test('an owner learns Baca Beranda', async ({ page }) => {
     ['Tekan Bulan ini.', 'beranda-period.month'],
     ['Ini uang yang masuk dari pelanggan.', READ],
     ['Tekan Untung rugi.', 'beranda-sections.profit'],
-    ['Ini untung toko setelah semua biaya.', READ],
+    ['Bulan ini toko untung. Ini untungnya setelah semua biaya.', READ],
   ]);
 });
 

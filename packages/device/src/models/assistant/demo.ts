@@ -15,7 +15,7 @@ import type { AssistantControls, OverviewControls } from '../../bootstrap/assist
 import type { VoiceRecorder } from '@bolusi/modules/screen-kit';
 
 import { savedCharts } from './charts.js';
-import { DEMO_NOVEMBER_PAYMENTS, demoOverview } from './demo-overview.js';
+import { asReported, DEMO_NOVEMBER_PAYMENTS, demoOverview } from './demo-overview.js';
 import { overviewModel } from './overview.js';
 import { DEMO_CLOSED_MONTHS, demoRecords, demoReport } from '../reports/demo.js';
 import { reportModel } from '../reports/model.js';
@@ -687,7 +687,12 @@ function demoAnswer(question: string): AskRes {
  */
 export function createDemoAssistantControls({
   charts = 'some',
-}: { readonly charts?: 'some' | 'none' } = {}): AssistantControls & OverviewControls {
+  today = DEMO_TODAY,
+}: {
+  readonly charts?: 'some' | 'none';
+  /** The store day Beranda and Laporan are read on. */
+  readonly today?: string;
+} = {}): AssistantControls & OverviewControls {
   let next = 0;
   let saved: { id: string; spec: ChartSpec }[] =
     charts === 'none'
@@ -933,7 +938,12 @@ export function createDemoAssistantControls({
       await new Promise((resolve) => setTimeout(resolve, 400));
       return {
         kind: 'listed',
-        overview: overviewModel(demoOverview(period, storeId), period),
+        overview: overviewModel(
+          today === DEMO_TODAY
+            ? demoOverview(period, storeId)
+            : asReported(demoOverview(period, storeId, today), storeId),
+          period,
+        ),
         at: Date.now(),
       };
     },
@@ -943,8 +953,8 @@ export function createDemoAssistantControls({
         kind: 'listed',
         overview: reportModel(
           open === null
-            ? demoReport(report, range, storeId, DEMO_TODAY, closed, tax)
-            : demoRecords(report, range, storeId, open, DEMO_TODAY),
+            ? demoReport(report, range, storeId, today, closed, tax)
+            : demoRecords(report, range, storeId, open, today),
         ),
         at: Date.now(),
       };

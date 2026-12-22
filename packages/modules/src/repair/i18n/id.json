@@ -1913,7 +1913,7 @@
     "praise": "Hebat!",
     "again": "Ulangi",
     "next": "Latihan lain",
-    "oke": "Sudah",
+    "oke": "Lanjut",
     "listen": "Dengarkan",
     "hush": "Matikan suara",
     "done": "Selesai",
@@ -2371,7 +2371,7 @@
       "asks": "Konektor cas HP Maria rusak. Saya pasang yang baru.",
       "intro": "Ambil satu konektor dari rak, lalu catat di sini.",
       "able": "Anda sudah dapat mencatat sparepart.",
-      "take": "Tekan Ambil.",
+      "take": "Di bagian Sparepart, tekan Ambil.",
       "pick": "Pilih konektor cas untuk Oppo A57.",
       "fewer": "Anda hanya perlu 1. Tekan −.",
       "save": "Tekan Ambil sparepart.",
@@ -2383,14 +2383,15 @@
       "title": "Tunggu sparepart",
       "hint": "Sparepart belum ada di toko",
       "asks": "Baterai untuk HP Maria belum ada di toko.",
-      "intro": "Tandai servisannya, supaya semua tahu HP ini menunggu baterai.",
+      "intro": "Tandai servisannya. Anda diberi tahu saat baterai datang.",
       "able": "Anda sudah dapat menandai servisan yang menunggu.",
       "more": "Tekan Lainnya.",
       "open": "Tekan Tunggu sparepart.",
-      "note": "Tulis catatan: baterai",
       "resultPhone": "Oppo A57",
       "resultState": "Menunggu baterai",
-      "missed": "Tulis bahwa HP ini menunggu baterai. Coba sekali lagi."
+      "missed": "HP Maria menunggu Baterai Oppo A57. Coba sekali lagi.",
+      "pick": "Tekan Pilih sparepart.",
+      "part": "Pilih Baterai Oppo A57."
     },
     "price": {
       "title": "Harga berubah",
@@ -2399,7 +2400,7 @@
       "intro": "Ajukan harga speaker. Kasir bertanya kepada Maria sebelum Anda memasangnya.",
       "able": "Anda sudah dapat mengajukan perubahan harga.",
       "open": "Tekan Ajukan perubahan harga.",
-      "what": "Tulis sparepartnya: speaker",
+      "what": "Tulis keterangan: speaker",
       "amount": "Tulis harganya: Rp 75.000",
       "reason": "Tulis alasannya: speaker rusak",
       "resultWhat": "Speaker, Rp 75.000",
@@ -2434,7 +2435,8 @@
       "resultScreens": "2 LCD Samsung A14",
       "resultItem": "4 konektor cas",
       "resultRest": "1 konektor cas belum datang",
-      "missed": "Yang datang 2 LCD dan 4 konektor cas. Coba sekali lagi."
+      "missed": "Yang datang 2 LCD dan 4 konektor cas. Coba sekali lagi.",
+      "first": "LCD yang datang 2. Jumlahnya benar."
     },
     "clock": {
       "title": "Absen",
@@ -2445,7 +2447,7 @@
       "menu": "Tekan lingkaran di kanan atas.",
       "person": "Tekan nama Anda di kanan atas.",
       "open": "Tekan Absen.",
-      "save": "Tekan Absen masuk.",
+      "save": "Tekan Absen masuk. Wajah Anda difoto.",
       "resultWhat": "Absen masuk",
       "resultState": "Jam dan foto sudah tercatat",
       "missed": "Tekan Absen masuk. Coba sekali lagi."
@@ -2464,7 +2466,8 @@
       "save": "Tekan Simpan.",
       "resultWho": "Budi Santoso",
       "resultWhat": "Sakit, 1 hari",
-      "missed": "Budi sakit 1 hari. Coba sekali lagi."
+      "missed": "Budi sakit 1 hari. Coba sekali lagi.",
+      "days": "Budi sakit 1 hari. Jumlah harinya benar."
     },
     "kasbon": {
       "title": "Beri kasbon",
@@ -2481,7 +2484,8 @@
       "resultWho": "Budi Santoso",
       "resultWhat": "Kasbon Rp 200.000",
       "resultHow": "Dipotong Rp 100.000 per bulan",
-      "missed": "Budi meminjam Rp 200.000, cicilannya Rp 100.000. Coba sekali lagi."
+      "missed": "Budi meminjam Rp 200.000, cicilannya Rp 100.000. Coba sekali lagi.",
+      "from": "Uangnya diambil dari laci kas."
     },
     "salary": {
       "title": "Bayar gaji",
@@ -2493,7 +2497,7 @@
       "check": "Periksa jumlah gajinya.",
       "open": "Tekan Bayar gaji.",
       "account": "Pilih Transfer BRI.",
-      "save": "Tekan Bayar.",
+      "save": "Transfer dulu uangnya. Setelah itu, tekan Bayar.",
       "resultWho": "Maria Kogoya",
       "resultSum": "Gaji Rp 6.500.000",
       "resultHow": "Dibayar lewat Transfer BRI",
@@ -2502,16 +2506,17 @@
     "hire": {
       "title": "Tambah karyawan",
       "hint": "Orang baru mulai bekerja",
-      "asks": "Yohana mulai bekerja besok sebagai Kasir.",
+      "asks": "Naomi mulai bekerja besok sebagai Kasir.",
       "intro": "Tulis namanya dan pilih jabatannya.",
-      "able": "Anda sudah dapat menambah karyawan.",
+      "able": "Anda sudah dapat menambah karyawan. Berikutnya, minta Naomi membuat PIN.",
       "staff": "Tekan Karyawan.",
       "open": "Tekan Tambah karyawan.",
-      "name": "Tulis namanya: Yohana Tabuni",
+      "name": "Tulis namanya: Naomi Wanggai",
       "role": "Pilih Kasir.",
       "save": "Semua benar. Tekan Tambah karyawan.",
       "resultRole": "Kasir",
-      "missed": "Yohana hanya bekerja sebagai Kasir. Coba sekali lagi."
+      "missed": "Naomi hanya bekerja sebagai Kasir. Coba sekali lagi.",
+      "people": "Sekali lagi, tekan Karyawan."
     },
     "limits": {
       "title": "Batas wewenang",
@@ -2537,9 +2542,9 @@
       "payments": "Ini uang yang masuk dari pelanggan.",
       "reports": "Tekan Laporan.",
       "report": "Tekan Untung rugi.",
-      "profit": "Ini untung toko setelah semua biaya.",
-      "resultIn": "Uang masuk sudah dibaca",
-      "resultProfit": "Untung toko sudah dibaca",
+      "profit": "Bulan ini toko untung. Ini untungnya setelah semua biaya.",
+      "resultIn": "Uang masuk dan untung sudah dilihat",
+      "resultProfit": "Bulan ini toko untung",
       "missed": "Coba sekali lagi."
     }
   }

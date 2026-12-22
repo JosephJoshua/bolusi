@@ -94,6 +94,7 @@ export function practiceRuntime(
   const { hasPermission } = start;
   const demo = demoRepairRuntime(as, {
     now,
+    settled: true,
     offers: (permission) =>
       hasPermission(permission) &&
       // The person's own pay is about them, not about a job to learn.

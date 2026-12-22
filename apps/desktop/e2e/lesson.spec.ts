@@ -298,7 +298,7 @@ const LESSONS: readonly {
     person: 'Budi Santoso',
     steps: [
       ['Tekan Buka servisan.', 'repair.desk.start.now.open'],
-      ['Tekan Ambil.', 'repair.desk.ticket.parts.take'],
+      ['Di bagian Sparepart, tekan Ambil.', 'repair.desk.ticket.parts.take'],
       ['Pilih konektor cas untuk Oppo A57.', 'inventory.desk.take.choice.item-20'],
       ['Tekan Ambil sparepart.', 'inventory.desk.take.submit'],
     ],
@@ -309,7 +309,8 @@ const LESSONS: readonly {
     steps: [
       ['Tekan Buka servisan.', 'repair.desk.start.now.open'],
       ['Tekan Tunggu sparepart.', 'repair.desk.ticket.action.waitForParts'],
-      ['Tulis catatan: baterai', 'repair.desk.waitForParts.note', 'baterai'],
+      ['Tekan Pilih sparepart.', 'repair.desk.waitForParts.part.pick'],
+      ['Pilih Baterai Oppo A57.', 'repair.desk.waitForParts.pick.choice.item-demo-baterai-a57'],
       ['Tekan Tunggu sparepart.', 'repair.desk.waitForParts.submit'],
     ],
   },
@@ -319,7 +320,7 @@ const LESSONS: readonly {
     steps: [
       ['Tekan Buka servisan.', 'repair.desk.start.now.open'],
       ['Tekan Ajukan perubahan harga.', 'repair.desk.ticket.action.proposePrice'],
-      ['Tulis sparepartnya: speaker', 'repair.desk.price.propose.description', 'speaker'],
+      ['Tulis keterangan: speaker', 'repair.desk.price.propose.description', 'speaker'],
       ['Tulis harganya: Rp\u00a075.000', 'repair.desk.price.propose.amount', '75000'],
       ['Tulis alasannya: speaker rusak', 'repair.desk.price.propose.reason', 'speaker rusak'],
       ['Tekan Ajukan perubahan harga.', 'repair.desk.price.propose.submit'],
@@ -347,6 +348,7 @@ const LESSONS: readonly {
       ['Tekan Kiriman.', 'nav.transfers'],
       ['Pilih kiriman dari Toko Manokwari.', 'inventory.desk.transfers.table.row.tr-101'],
       ['Tekan Terima barang.', 'inventory.desk.transfer.receive'],
+      ['LCD yang datang 2. Jumlahnya benar.', READ],
       [
         'Yang datang hanya 4 konektor cas. Tekan\u00a0−.',
         'inventory.desk.receiveTransfer.line.item-22.decrease',
@@ -360,7 +362,7 @@ const LESSONS: readonly {
     steps: [
       ['Tekan nama Anda di kanan atas.', 'desktop.person'],
       ['Tekan Absen.', 'desktop.person.clock'],
-      ['Tekan Absen masuk.', 'pay.desk.clock.submit'],
+      ['Tekan Absen masuk. Wajah Anda difoto.', 'pay.desk.clock.submit'],
     ],
   },
   {
@@ -371,6 +373,7 @@ const LESSONS: readonly {
       ['Tekan Catat cuti atau izin.', 'pay.attendance.desk.leave'],
       ['Pilih Budi Santoso.', 'pay.attendance.desk.leaveForm.person.u-budi'],
       ['Pilih Sakit.', 'pay.attendance.desk.leaveForm.kind.sakit'],
+      ['Budi sakit 1 hari. Jumlah harinya benar.', READ],
       ['Tekan Simpan.', 'pay.attendance.desk.leaveForm.submit'],
     ],
   },
@@ -384,6 +387,7 @@ const LESSONS: readonly {
       ['Pilih Budi Santoso.', 'pay.desk.kasbon.person.u-budi'],
       ['Tulis jumlahnya: Rp\u00a0200.000', 'pay.desk.kasbon.amount', '200000'],
       ['Tulis cicilan per bulan: Rp\u00a0100.000', 'pay.desk.kasbon.installment', '100000'],
+      ['Uangnya diambil dari laci kas.', READ],
       ['Tulis keperluannya: sekolah anak', 'pay.desk.kasbon.reason', 'sekolah anak'],
       ['Semua benar. Tekan Beri kasbon.', 'pay.desk.kasbon.submit'],
     ],
@@ -398,7 +402,7 @@ const LESSONS: readonly {
       ['Periksa jumlah gajinya.', READ],
       ['Tekan Bayar gaji.', 'pay.desk.person.pay'],
       ['Pilih Transfer BRI.', `pay.desk.payout.accounts.choice.${BRI}`],
-      ['Tekan Bayar.', 'pay.desk.payout.submit'],
+      ['Transfer dulu uangnya. Setelah itu, tekan Bayar.', 'pay.desk.payout.submit'],
     ],
   },
   {
@@ -408,7 +412,7 @@ const LESSONS: readonly {
       ['Tekan Tim.', 'nav.attendance'],
       ['Tekan Karyawan.', 'nav.team'],
       ['Tekan Tambah karyawan.', 'desktop.settings.staff.add'],
-      ['Tulis namanya: Yohana Tabuni', 'desktop.staff.add.name', 'Yohana Tabuni'],
+      ['Tulis namanya: Naomi Wanggai', 'desktop.staff.add.name', 'Naomi Wanggai'],
       ['Pilih Kasir.', 'desktop.staff.add.role.cashier'],
       ['Semua benar. Tekan Tambah karyawan.', 'desktop.staff.add.save'],
     ],
@@ -437,7 +441,7 @@ const LESSONS: readonly {
       ['Ini uang yang masuk dari pelanggan.', READ],
       ['Tekan Laporan.', 'nav.reports'],
       ['Tekan Untung rugi.', 'desktop.reports.tabs.profit'],
-      ['Ini untung toko setelah semua biaya.', READ],
+      ['Bulan ini toko untung. Ini untungnya setelah semua biaya.', READ],
     ],
   },
 ];

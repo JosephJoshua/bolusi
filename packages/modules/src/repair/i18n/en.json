@@ -1913,7 +1913,7 @@
     "praise": "Well done!",
     "again": "Do it again",
     "next": "Another practice",
-    "oke": "Done",
+    "oke": "Continue",
     "listen": "Listen",
     "hush": "Turn off the voice",
     "done": "Finished",
@@ -2371,7 +2371,7 @@
       "asks": "The charging connector on Maria’s phone is broken. I am fitting a new one.",
       "intro": "Take one connector from the shelf, then record it here.",
       "able": "You can record parts now.",
-      "take": "Press Take.",
+      "take": "Under Spare parts, press Take.",
       "pick": "Pick the charging connector for Oppo A57.",
       "fewer": "You need only 1. Press −.",
       "save": "Press Take part.",
@@ -2383,14 +2383,15 @@
       "title": "Wait for a part",
       "hint": "The part is not in the store yet",
       "asks": "The battery for Maria’s phone is not in the store yet.",
-      "intro": "Mark the repair, so everyone knows this phone waits for a battery.",
+      "intro": "Mark the repair. You are told when the battery arrives.",
       "able": "You can mark a repair that waits for a part now.",
       "more": "Press More.",
       "open": "Press Wait for parts.",
-      "note": "Type a note: battery",
       "resultPhone": "Oppo A57",
       "resultState": "Waiting for a battery",
-      "missed": "Write that this phone waits for a battery. Try once more."
+      "missed": "Maria’s phone waits for Baterai Oppo A57. Try once more.",
+      "pick": "Press Choose a part.",
+      "part": "Pick Baterai Oppo A57."
     },
     "price": {
       "title": "The price changes",
@@ -2399,7 +2400,7 @@
       "intro": "Propose the price of the speaker. The cashier asks Maria before you fit it.",
       "able": "You can propose a price change now.",
       "open": "Press Propose price change.",
-      "what": "Type the part: speaker",
+      "what": "Type the description: speaker",
       "amount": "Type the price: Rp 75.000",
       "reason": "Type the reason: speaker broken",
       "resultWhat": "Speaker, Rp 75.000",
@@ -2434,7 +2435,8 @@
       "resultScreens": "2 Samsung A14 screens",
       "resultItem": "4 charging connectors",
       "resultRest": "1 charging connector has not arrived",
-      "missed": "2 screens and 4 charging connectors came. Try once more."
+      "missed": "2 screens and 4 charging connectors came. Try once more.",
+      "first": "2 screens arrived. The number is right."
     },
     "clock": {
       "title": "Clock in",
@@ -2445,7 +2447,7 @@
       "menu": "Press the circle at the top right.",
       "person": "Press your name at the top right.",
       "open": "Press Clock in/out.",
-      "save": "Press Clock in.",
+      "save": "Press Clock in. Your face is photographed.",
       "resultWhat": "Clocked in",
       "resultState": "The time and photo are recorded",
       "missed": "Press Clock in. Try once more."
@@ -2464,7 +2466,8 @@
       "save": "Press Save.",
       "resultWho": "Budi Santoso",
       "resultWhat": "Sick, 1 day",
-      "missed": "Budi is ill for 1 day. Try once more."
+      "missed": "Budi is ill for 1 day. Try once more.",
+      "days": "Budi is sick for 1 day. The number of days is right."
     },
     "kasbon": {
       "title": "Give an advance",
@@ -2481,7 +2484,8 @@
       "resultWho": "Budi Santoso",
       "resultWhat": "Advance of Rp 200.000",
       "resultHow": "Rp 100.000 taken off each month",
-      "missed": "Budi borrows Rp 200.000 and pays back Rp 100.000. Try once more."
+      "missed": "Budi borrows Rp 200.000 and pays back Rp 100.000. Try once more.",
+      "from": "The money comes from the cash drawer."
     },
     "salary": {
       "title": "Pay a salary",
@@ -2493,7 +2497,7 @@
       "check": "Check the amount of the salary.",
       "open": "Press Pay salary.",
       "account": "Pick Transfer BRI.",
-      "save": "Press Pay.",
+      "save": "Transfer the money first. After that, press Pay.",
       "resultWho": "Maria Kogoya",
       "resultSum": "Salary of Rp 6.500.000",
       "resultHow": "Paid by Transfer BRI",
@@ -2502,16 +2506,17 @@
     "hire": {
       "title": "Add staff",
       "hint": "Someone new starts work",
-      "asks": "Yohana starts tomorrow as a cashier.",
+      "asks": "Naomi starts tomorrow as a cashier.",
       "intro": "Write their name and pick their role.",
-      "able": "You can add staff now.",
+      "able": "You can add staff now. Next, ask Naomi to make a PIN.",
       "staff": "Press Staff.",
       "open": "Press Add staff.",
-      "name": "Write their name: Yohana Tabuni",
+      "name": "Write their name: Naomi Wanggai",
       "role": "Pick Cashier.",
       "save": "All correct. Press Add staff.",
       "resultRole": "Cashier",
-      "missed": "Yohana works only as a cashier. Try once more."
+      "missed": "Naomi works only as a cashier. Try once more.",
+      "people": "Once more, press Staff."
     },
     "limits": {
       "title": "Limits",
@@ -2537,9 +2542,9 @@
       "payments": "This is the money customers paid.",
       "reports": "Press Reports.",
       "report": "Press Profit.",
-      "profit": "This is the store’s profit after all costs.",
-      "resultIn": "Money in has been read",
-      "resultProfit": "The store’s profit has been read",
+      "profit": "The store made a profit this month. This is what is left after all costs.",
+      "resultIn": "Money in and profit read",
+      "resultProfit": "The store made a profit this month",
       "missed": "Try once more."
     }
   }
