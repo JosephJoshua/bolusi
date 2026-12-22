@@ -1979,7 +1979,9 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
           details: { field: 'account', issue: 'a transfer goes to another drawer' },
         });
       }
-      await requireDrawer(ctx, op, account);
+      // Into a closed drawer the cash would leave every drawer an owner counts, so it is refused as
+      // ever: the drawer it was taken from comes up short at its next count.
+      await requireDrawerOfKind(ctx, op, account, await requireAccount(db, op, account));
     } else if (account !== null) {
       throw refuse('accountNotUsable', {
         code: 'VALIDATION_FAILED',
@@ -2213,6 +2215,11 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
         });
       }
       if (await isDrawerAccount(db, op, account)) await requireDrawerUse(ctx, op, account);
+      // The record's own rule judged the account; one closed unheard is flagged here, on the money.
+      const id = paymentAccountIdOf(account);
+      if (id !== null && (await usableAccount(db, op.tenantId, storeOf(op), id)) === null) {
+        ctx.stands?.(accountNotUsable(account).refusal);
+      }
     };
 
   /**

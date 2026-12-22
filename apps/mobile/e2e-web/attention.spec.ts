@@ -541,7 +541,7 @@ test('an owner sees money recorded through an account turned off meanwhile', asy
   await row.scrollIntoViewIfNeeded();
   await expect(row).toContainText('Transfer BNI');
   await expect(row).toContainText('Rp\u00a0275.000');
-  await expect(row).toContainText('Pastikan uangnya benar lewat akun ini');
+  await expect(row).toContainText('benar masuk ke Transfer BNI');
   await shoot(page, 'phone-account-closed');
   await row.click();
   await sheetUp(page, 'attention.accountCloseds.open');

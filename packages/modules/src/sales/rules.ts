@@ -23,7 +23,7 @@
 import type { Kysely } from 'kysely';
 
 import type { SignedOperation } from '@bolusi/schemas';
-import { defineRefusals, normalizeText, type OpRule } from '@bolusi/core';
+import { defineRefusals, knownFrom, normalizeText, type OpRule } from '@bolusi/core';
 
 import {
   quoteStatus,
@@ -33,6 +33,7 @@ import {
   type QuoteStatus,
   type SaleStep,
 } from './machine.js';
+import { INVENTORY_OP } from '../inventory/constants.js';
 import type { StockSourceTarget } from '../inventory/stock-source.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
 import { documentBalance, documentTotal, isDrawerAccount } from '../money/rules.js';
@@ -45,6 +46,7 @@ import {
   SALES_APPROVAL_KIND,
   SALES_DOCUMENT_KIND,
   RETURN_DAYS,
+  SALES_OP,
   SALES_PERMISSION,
   SALES_RETURN_ENTITY,
   SALES_SALE_ENTITY,
@@ -493,9 +495,54 @@ export const cashRoundingSetRule: Rule = (op) => {
 
 // ── sales ──────────────────────────────────────────────────────────────────────────────────────
 
+/** The changes that decide what a sale costs and who may owe on it. */
+const SALE_TERMS = [
+  SALES_OP.priceCategoriesSet,
+  SALES_OP.customerCategorySet,
+  SALES_OP.customerBonLimitSet,
+  SALES_OP.pricesSet,
+  SALES_OP.storePricesSet,
+  SALES_OP.priceRulesSet,
+  SALES_OP.cashRoundingSet,
+  SALES_OP.paketSet,
+  SALES_OP.quoteCancelled,
+  INVENTORY_OP.itemEdited,
+] as const;
+
+/** From when on the selling phone may have gone by older terms for this sale or quote. */
+async function soldFrom(
+  op: SignedOperation,
+  ctx: Parameters<Rule>[1],
+  sale: {
+    readonly customerId: string | null;
+    readonly quoteId?: string | null | undefined;
+    readonly lines: readonly { readonly itemId: string }[];
+    readonly pakets?: readonly { readonly paketId: string }[] | undefined;
+  },
+): Promise<number> {
+  const itemIds = sale.lines.map((line) => line.itemId);
+  // Priced by the item, its product (options share a price) or its category's rule.
+  const items = await ctx.db
+    .selectFrom('inventoryItems')
+    .select(['productId', 'categoryId'])
+    .where('tenantId', '=', op.tenantId)
+    .where('id', 'in', itemIds)
+    .execute();
+  const records = [
+    op.tenantId,
+    op.storeId,
+    sale.customerId,
+    sale.quoteId,
+    ...itemIds,
+    ...items.flatMap((item) => [item.productId, item.categoryId]),
+    ...(sale.pakets ?? []).map((one) => one.paketId),
+  ];
+  return knownFrom(op, ctx, SALE_TERMS, [...new Set(records.filter((record) => record != null))]);
+}
+
 /**
  * The categories a customer could buy at by what the selling phone knew, the one at the sale first:
- * any that stood from when it last synced up to the sale, as for prices (Joseph 2026-12-10).
+ * any that stood from `since` up to the sale, as for prices (Joseph 2026-12-10).
  */
 async function categoriesSince(
   db: Db,
@@ -681,7 +728,7 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
     });
   }
 
-  const since = Math.min(ctx.deviceSyncedAt ?? op.timestamp, op.timestamp);
+  const since = await soldFrom(op, ctx, payload);
   // The customer's category as it stood when the sale was made; anonymous buys at Umum.
   let categories: readonly string[] = [op.tenantId];
   if (payload.customerId !== null) {
@@ -751,14 +798,7 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
     );
   }
   if (payload.bon > 0)
-    await requireBonAllowed(
-      db,
-      op,
-      payload.customerId,
-      payload.categoryId,
-      payload.bon,
-      Math.min(ctx.deviceSyncedAt ?? op.timestamp, op.timestamp),
-    );
+    await requireBonAllowed(db, op, payload.customerId, payload.categoryId, payload.bon, since);
   // A QR paid twice (one cancelled but still paid) leaves more paid than the cart, kept as money to
   // give back. The cart is rung up as it was opened: taking goods off it after paying is refused.
   if (checkout !== undefined && total !== Number(checkout.total)) {
@@ -914,7 +954,7 @@ function quoteDiscountHeld(quote: QuoteHeld | null, amount: number, gross: numbe
  */
 export const quoteWrittenRule: Rule = async (op, ctx) => {
   const payload = payloadOf<QuoteWrittenPayload>(op);
-  const since = Math.min(ctx.deviceSyncedAt ?? op.timestamp, op.timestamp);
+  const since = await soldFrom(op, ctx, payload);
   await requireQuoteHead(op, ctx, payload, since);
   await requirePaketsHeld(ctx.db, op, payload.lines, payload.pakets, since);
   const net =
@@ -998,7 +1038,11 @@ async function requireQuoteHead(
       }),
   });
   await requireCustomer(db, op, payload.customerId);
-  requireCategoryIn(await categoriesSince(db, op, payload.customerId, since), payload.categoryId);
+  // A promise, not goods that left: at the customer's category then, whatever the phone had heard.
+  requireCategoryIn(
+    await categoriesSince(db, op, payload.customerId, op.timestamp),
+    payload.categoryId,
+  );
   await requireListedLines(ctx, op, payload.lines, payload.categoryId, since, null);
   if (
     payload.validUntil <= op.timestamp ||
@@ -1740,7 +1784,7 @@ export const saleReturnedRule: Rule = async (op, ctx) => {
     db,
     op.tenantId,
     op.storeId ?? '',
-    Math.min(ctx.deviceSyncedAt ?? op.timestamp, op.timestamp),
+    await knownFrom(op, ctx, [SALES_OP.cashRoundingSet], [op.storeId ?? '']),
     op.timestamp,
   );
   const pakets = await salePaketsWithItems(db, op.tenantId, payload.saleId, sale.soldAt, lines);

@@ -1331,8 +1331,9 @@
       "note": "The count before it was off and not settled. Check the drawer."
     },
     "accountClosed": {
-      "title": "Money through an inactive account",
-      "note": "Check the money really went through it."
+      "title": "Inactive method or drawer",
+      "into": "Check that the money really came into {account}.",
+      "outOf": "Check that the money really left {account}."
     },
     "notaMismatch": {
       "title": "Costs their nota does not match",

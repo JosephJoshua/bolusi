@@ -10,7 +10,7 @@ import {
 } from '@bolusi/core';
 
 import { MONEY_CONFLICT_KEY, MONEY_PERMISSION } from './constants.js';
-import { BUILT_IN_CATEGORY_LISTS, historyLine, type HistoryLine } from './kas.js';
+import { BUILT_IN_CATEGORY_LISTS, accountLabel, historyLine, type HistoryLine } from './kas.js';
 import type { MoneyEntryRow } from './queries.js';
 import type { MoneyModule } from './manifest.js';
 
@@ -23,6 +23,8 @@ export interface CountChange {
   readonly detectedAt: number;
   readonly entry: MoneyEntryRow;
   readonly line: HistoryLine;
+  /** The account or drawer it went through that is turned off now, and whether money came into it. */
+  readonly closed: { readonly name: string; readonly into: boolean } | null;
   /** What the cost's nota says, for a cost flagged against its nota; null otherwise. */
   readonly nota: { readonly totalRp: number | null; readonly date: string | null } | null;
 }
@@ -71,18 +73,32 @@ export async function readCountChanges(
   ]);
   const lists = categories.rows[0] ?? BUILT_IN_CATEGORY_LISTS;
   const byId = new Map(entries.rows.map((entry) => [entry.id, entry]));
+  const off = new Set([
+    ...accounts.rows.filter((row) => !row.active).map((row) => `account:${row.id}`),
+    ...drawers.rows.filter((row) => !row.active).map((row) => row.ref),
+  ]);
   return flagged.flatMap((row) => {
     const entry = byId.get(row.entityId);
-    return entry === undefined
-      ? []
-      : [
-          {
-            conflictId: row.id,
-            detectedAt: row.detectedAt,
-            entry,
-            line: historyLine(entry, accounts.rows, drawers.rows, lists),
-            nota: row.nota,
-          },
-        ];
+    if (entry === undefined) return [];
+    const line = historyLine(entry, accounts.rows, drawers.rows, lists);
+    const ref = [entry.account, entry.drawer].find((one) => one !== null && off.has(one)) ?? null;
+    // A deposit leaves its drawer and comes into its account.
+    const deposited = entry.kind === 'cash_moved' && ref === entry.account;
+    return [
+      {
+        conflictId: row.id,
+        detectedAt: row.detectedAt,
+        entry,
+        line,
+        closed:
+          ref === null
+            ? null
+            : {
+                name: accountLabel(ref, accounts.rows, drawers.rows),
+                into: deposited || (line.signed ?? -1) > 0,
+              },
+        nota: row.nota,
+      },
+    ];
   });
 }

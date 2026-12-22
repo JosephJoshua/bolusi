@@ -764,10 +764,11 @@ function filtered(
   sumStock: boolean,
 ): ItemQuery {
   let query = partsWithStock(qctx, sumStock ? undefined : 'later');
-  query =
-    input.filter === 'archived'
-      ? query.where('p.archived', '=', 1)
-      : query.where('p.archived', '=', 0);
+  // Below zero is wrong whether or not the part is still on the list: a phone that had not heard may
+  // have sold one off it.
+  if (input.filter !== 'belowZero') {
+    query = query.where('p.archived', '=', input.filter === 'archived' ? 1 : 0);
+  }
   // A part never moved here has no stock row, so it is never below zero.
   if (input.filter === 'belowZero') query = query.where('s.onHand', '<', 0);
   if (CLOCKED_FILTERS.has(input.filter)) {
@@ -959,7 +960,7 @@ export function countItemsQuery(supplies: ReorderSupplies) {
 
 export const countBelowZeroInput = z.object({}).strict();
 
-/** How many parts on the list this store has below zero: the owner's "needs a look" badge. */
+/** How many parts this store has below zero, on the list or off it: the owner's "needs a look" badge. */
 export async function countBelowZeroHandler(
   _input: z.output<typeof countBelowZeroInput>,
   qctx: Qctx,
@@ -968,7 +969,6 @@ export async function countBelowZeroHandler(
     .selectFrom(stockByPart(qctx, 'stock').as('s'))
     .innerJoin('inventoryItems as p', 'p.id', 's.itemId')
     .select((eb) => eb.fn.countAll<number | string>().as('count'))
-    .where('p.archived', '=', 0)
     .where('s.onHand', '<', 0)
     .executeTakeFirst();
   return { rows: [{ count: Number(row?.count ?? 0) }], nextCursor: null };

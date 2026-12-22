@@ -519,10 +519,19 @@ function countRedoneRow(change: CountChange, readAt: number): FlaggedRow {
  */
 function accountClosedRow(change: CountChange, readAt: number): FlaggedRow {
   const row = cashRow(change, readAt);
-  if (change.line.voided) return row;
+  // Put right already: cancelled, or its account is on again.
+  if (change.line.voided || change.closed === null) return row;
+  const { name, into } = change.closed;
   return {
     ...row,
-    line: { ...row.line, note: tn('repair.attention.accountClosed.note'), noteWarns: true },
+    line: {
+      ...row.line,
+      note: tn(
+        into ? 'repair.attention.accountClosed.into' : 'repair.attention.accountClosed.outOf',
+        { account: name },
+      ),
+      noteWarns: true,
+    },
   };
 }
 

@@ -108,10 +108,16 @@ async function store(seed: number) {
     roleName: 'technician',
     permissionIds: ['pay.own'],
   });
+  // As a real pull leaves it: the cursor on the newest op the server held then.
   const heardUntil = async (world: ChainWorld, at: number) => {
+    const { seq } = await db
+      .selectFrom('operations')
+      .select((eb) => eb.fn.coalesce(eb.fn.max('serverSeq'), eb.lit(0)).as('seq'))
+      .where('receivedAt', '<=', String(at))
+      .executeTakeFirstOrThrow();
     await db
       .updateTable('devices')
-      .set({ lastSyncAt: BigInt(at), lastPullCursor: 0n })
+      .set({ lastSyncAt: BigInt(at), lastPullCursor: BigInt(seq) })
       .where('id', '=', world.deviceId)
       .execute();
   };
@@ -365,6 +371,32 @@ test('money through an account another device closed, unheard, stands with one f
   );
 });
 
+test('a month paid through an account closed unheard stands, flagged on the money', async () => {
+  const s = await store(7514);
+  await s.pushPc(1, [terms(2_000_000), bank(true)]);
+  await s.pushPhone(10, [bank(false)]);
+  const account = `account:${BANK}`;
+  const [pay, money] = paid(0x32, 2_000_000, { account });
+  expect(
+    await s.pushPc(30, [pay!, { ...money!, payload: { amount: 2_000_000, account } }]),
+  ).toEqual(ACCEPTED);
+  expect(await flags()).toEqual([{ key: 'money.refusal.accountNotUsable', entityId: id(0x32) }]);
+});
+
+test('cash is not moved into a drawer closed meanwhile', async () => {
+  const s = await store(7515);
+  const drawer = (active: boolean): OpSpec => ({
+    ...bank(active),
+    payload: { kind: 'drawer', name: 'Laci 2', active, roleIds: [], cashOutLimit: null },
+  });
+  allAccepted(await s.pushPc(1, [drawer(true)]));
+  allAccepted(await s.pushPhone(10, [drawer(false)]));
+  const into = deposited(0x33);
+  expect(await s.pushPc(30, [{ ...into, payload: { ...into.payload, kind: 'transfer' } }])).toEqual(
+    ['money.refusal.accountNotUsable'],
+  );
+});
+
 test('money through a closed account is refused on a device that had heard', async () => {
   const s = await store(7512);
   await s.pushPc(1, [bank(true)]);
@@ -521,6 +553,7 @@ const allAccepted = (results: readonly string[]) =>
 test('an item another device took off the list still sells on a phone that had not heard', async () => {
   const s = await store(7521);
   allAccepted(await s.pushPc(1, shelf(s.pc)));
+  await s.pcHears(2);
   allAccepted(await s.pushPhone(10, [itemOp(true)]));
   allAccepted(await s.pushPc(30, sold(s.pc, null, s.pc.tenantId, 50_000)));
   // Nothing for an owner to put right: the goods and the money are both recorded.
@@ -530,6 +563,7 @@ test('an item another device took off the list still sells on a phone that had n
 test('an item off the list does not sell once the phone had heard', async () => {
   const s = await store(7522);
   allAccepted(await s.pushPc(1, shelf(s.pc)));
+  await s.pcHears(2);
   allAccepted(await s.pushPhone(10, [itemOp(true)]));
   await s.pcHears(20);
   expect((await s.pushPc(30, sold(s.pc, null, s.pc.tenantId, 50_000)))[0]).toBe(
@@ -540,6 +574,7 @@ test('an item off the list does not sell once the phone had heard', async () => 
 test('a customer moved to another category still buys at the one the phone knew, never at a third', async () => {
   const s = await store(7523);
   allAccepted(await s.pushPc(1, shelf(s.pc)));
+  await s.pcHears(2);
   allAccepted(await s.pushPhone(10, [categorySet(null)]));
   const results = await s.pushPc(30, [
     ...sold(s.pc, BUYER, GROSIR, 30_000),
@@ -552,6 +587,7 @@ test('a customer moved to another category still buys at the one the phone knew,
 test('the old category is refused once the phone had heard of the new one', async () => {
   const s = await store(7524);
   allAccepted(await s.pushPc(1, shelf(s.pc)));
+  await s.pcHears(2);
   allAccepted(await s.pushPhone(10, [categorySet(null)]));
   await s.pcHears(20);
   expect((await s.pushPc(30, sold(s.pc, BUYER, RESELLER, 40_000)))[0]).toBe(
@@ -617,6 +653,7 @@ const billPaid: OpSpec[] = [
 test('a supplier paid on a bill voided unheard keeps the payment', async () => {
   const s = await store(7525);
   allAccepted(await s.pushPc(1, billed(s.pc)));
+  await s.pcHears(2);
   allAccepted(await s.pushPhone(10, [billVoided]));
   expect(await s.pushPc(30, billPaid)).toEqual(ACCEPTED);
 });
@@ -624,7 +661,26 @@ test('a supplier paid on a bill voided unheard keeps the payment', async () => {
 test('a supplier is not paid on a bill the phone knew was void', async () => {
   const s = await store(7526);
   allAccepted(await s.pushPc(1, billed(s.pc)));
+  await s.pcHears(2);
   allAccepted(await s.pushPhone(10, [billVoided]));
   await s.pcHears(20);
   expect(await s.pushPc(30, billPaid)).toContain('purchasing.refusal.billVoid');
+});
+
+test('a price changed unheard still sells at the old one, however long before the change was made', async () => {
+  const s = await store(7527);
+  allAccepted(await s.pushPc(1, shelf(s.pc)));
+  await s.pcHears(2);
+  const raised = shelf(s.pc)[3]!;
+  // Made at minute 5 on a phone that was offline itself until minute 10.
+  allAccepted(
+    await s.pushPhone(10, [
+      {
+        ...raised,
+        timestamp: T0 + 5 * MINUTE,
+        payload: { prices: [{ categoryId: s.pc.tenantId, price: 60_000 }] },
+      },
+    ]),
+  );
+  allAccepted(await s.pushPc(30, sold(s.pc, null, s.pc.tenantId, 50_000)));
 });

@@ -98,6 +98,11 @@ export interface OpRuleContext<DB> {
    * {@link refuseUnlessUnheard}.
    */
   unheard?(entityIds: readonly string[]): Promise<ReadonlySet<string>>;
+  /**
+   * When the first change of these types to these records that {@link unheard} would name was made,
+   * by its own device's clock; null when there is none. Absent on a device. See {@link knownFrom}.
+   */
+  unheardFrom?(types: readonly string[], entityIds: readonly string[]): Promise<number | null>;
   /** Told the reason an op stands despite a rule ({@link refuseUnlessUnheard}), for its flag. */
   stands?(refusal: string): void;
   /**
@@ -166,6 +171,22 @@ export async function isUnheard(
   entityIds: readonly string[],
 ): Promise<boolean> {
   return entityIds.length > 0 && ((await ctx.unheard?.(entityIds))?.size ?? 0) > 0;
+}
+
+/**
+ * From when on the op's author may have gone by an older version of these records: any that stood
+ * from then to the op is one their device may still have shown (a price, a customer's category).
+ * Histories are kept by the changing device's clock, so a change made before it reached the server
+ * counts from when it was made, not from when it arrived.
+ */
+export async function knownFrom(
+  op: Pick<SignedOperation, 'timestamp'>,
+  ctx: Pick<OpRuleContext<never>, 'deviceSyncedAt' | 'unheardFrom'>,
+  types: readonly string[],
+  entityIds: readonly string[],
+): Promise<number> {
+  const first = await ctx.unheardFrom?.(types, entityIds);
+  return Math.min(op.timestamp, ctx.deviceSyncedAt ?? op.timestamp, (first ?? Infinity) - 1);
 }
 
 interface RefuseOptions {

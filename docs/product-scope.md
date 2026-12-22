@@ -1001,7 +1001,7 @@ with BPJS and PPh 21 comes later and builds on these records.
   over on a device that had not heard of a change elsewhere (the month paid there too,
   a new salary, BPJS or PPh 21 setting, kasbon given that passes the limit) is kept
   and shown to an owner in Perlu dicek, not refused (2026-12-21). The same holds in every
-  module (Joseph, 2026-12-22): money through an account closed meanwhile is kept and
+  module (Joseph, 2026-12-22): money through a payment method or drawer turned off meanwhile is kept and
   shown there; goods sold, used or sent after they left the list, a sale at the category
   the phone knew for its customer, and a payment on a bill voided meanwhile (it becomes
   the supplier's credit) are kept. A right lost meanwhile is still refused (2026-12-14).

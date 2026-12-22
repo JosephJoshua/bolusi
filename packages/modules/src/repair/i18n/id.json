@@ -1331,8 +1331,9 @@
       "note": "Selisih hitungan sebelumnya belum diselesaikan. Periksa uang di laci."
     },
     "accountClosed": {
-      "title": "Uang lewat akun nonaktif",
-      "note": "Pastikan uangnya benar lewat akun ini."
+      "title": "Metode atau laci nonaktif",
+      "into": "Cek apakah uangnya benar masuk ke {account}.",
+      "outOf": "Cek apakah uangnya benar keluar dari {account}."
     },
     "notaMismatch": {
       "title": "Biaya tidak sesuai nota",
