@@ -195,6 +195,22 @@ describe('sending', () => {
     );
   });
 
+  test('goods Tanya AI filled in are sent once under its id, however often they are sent', async () => {
+    const { a, b } = await twoStores(7312);
+    const lcd = await addItem(a, 'LCD A', 3);
+    const transferId = '01920000-0000-7000-8000-0000000e0001';
+    const send = () =>
+      a.runInventory(
+        'sendTransfer',
+        { toStoreId: b.storeId, note: null, lines: [{ itemId: lcd, qty: 2 }], transferId },
+        a.storeOwnerId,
+      );
+    expect(await send()).toMatchObject({ transferId });
+    await expectRefused(send(), 'VALIDATION_FAILED');
+    expect((await transfer(a, transferId)).lines).toMatchObject([{ itemId: lcd, sent: 2 }]);
+    expect((await a.ownOps()).filter((op) => op.type === 'inventory.stock_sent')).toHaveLength(1);
+  });
+
   test('a store cannot send to itself', async () => {
     const { a } = await twoStores(7304);
     const lcd = await addItem(a, 'LCD A', 3);

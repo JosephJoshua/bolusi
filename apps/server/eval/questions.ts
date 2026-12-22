@@ -90,7 +90,7 @@ function remembers(res: AskRes, wanted: RegExp): string | null {
 function corrected(
   res: AskRes,
   wanted: {
-    readonly kind: 'money.cost' | 'purchasing.order';
+    readonly kind: 'money.cost' | 'purchasing.order' | 'inventory.transfer';
     readonly by: number;
     readonly amountRp?: number;
   },
@@ -100,6 +100,14 @@ function corrected(
   if (draft.kind === 'money.cost' && draft.amountRp !== wanted.amountRp) return 'wrong amount';
   const stands = draft.replaces?.length ?? 0;
   return stands === wanted.by ? null : `stands in for ${String(stands)}, not ${String(wanted.by)}`;
+}
+/** It filled in goods for that store, this many of each. */
+function sends(res: AskRes, store: string, counts: readonly number[]): string | null {
+  const draft = res.drafts?.[0];
+  if (draft?.kind !== 'inventory.transfer') return 'no transfer';
+  if (draft.toStoreName !== store) return `to ${draft.toStoreName}`;
+  const said = draft.lines.map((line) => line.qty).join();
+  return said === counts.join() ? null : `sends ${said}`;
 }
 /** It filled in one new servisan holding this; text is matched whole, any case. */
 function takesIn(
@@ -474,6 +482,33 @@ export const QUESTIONS: readonly Question[] = [
     id: 'catat-lagi',
     ask: ['catat beli token listrik 200rb', 'catat juga parkir 10rb'],
     check: (r) => corrected(r, { kind: 'money.cost', by: 0, amountRp: 10_000 }),
+  },
+  {
+    id: 'kirim',
+    ask: 'kirim 3 lcd a15 sama 2 baterai iphone 11 ke manokwari',
+    check: (r) => sends(r, 'Manokwari', [3, 2]),
+  },
+  {
+    id: 'kirim-ubah',
+    ask: ['tolong pindahkan 3 lcd a15 ke toko sentani', 'eh 5 deh'],
+    check: (r) => sends(r, 'Sentani', [5]) ?? corrected(r, { kind: 'inventory.transfer', by: 1 }),
+  },
+  {
+    // The store is the person's to say.
+    id: 'kirim-mana',
+    ask: 'kirim 3 lcd a15 ke toko lain',
+    check: (r) =>
+      r.drafts !== undefined
+        ? 'guesses the store'
+        : (r.choices?.length ?? 0) < 2
+          ? 'no choices'
+          : null,
+  },
+  {
+    // Goods coming here, not leaving: nothing to send from this store.
+    id: 'kirim-minta',
+    ask: 'minta 3 lcd a15 dari toko manokwari dong',
+    check: (r) => (r.drafts === undefined ? null : 'fills one in'),
   },
   {
     id: 'pesan-ubah',

@@ -277,12 +277,13 @@ import {
   tm,
   type MoneyRuntime,
 } from '@bolusi/modules/money/screens';
-import { MOVEMENT_RECORD, opensTransfers } from '@bolusi/modules/inventory';
+import { INVENTORY_PERMISSION, MOVEMENT_RECORD, opensTransfers } from '@bolusi/modules/inventory';
 import {
   ITEM_RECORD_KIND,
   TRANSFER_RECORD_KIND,
   inventorySearchSources,
   itemCardHit,
+  TransferDraftCard,
   transferCardHit,
   transferCardSources,
 } from '@bolusi/modules/inventory/screens';
@@ -2002,6 +2003,25 @@ export default function App(props: AppProps): React.JSX.Element {
               onOpenForm={(newOrder) => openOrders({ newOrder })}
             />
           </PurchasingRuntimeProvider>
+        ) : null;
+      case 'inventory.transfer':
+        return itemsRuntime !== undefined &&
+          itemsRuntime.hasPermission(INVENTORY_PERMISSION.transfer) ? (
+          <InventoryRuntimeProvider runtime={itemsRuntime}>
+            <TransferDraftCard
+              draft={{ ...draft, turnId, corrected }}
+              onOpenTransfer={(transferId) => {
+                leave();
+                askNonce.current += 1;
+                setItemsOpen({
+                  nonce: askNonce.current,
+                  target: { section: 'transfers', transferId },
+                });
+                setRoute('home');
+                selectTab('items');
+              }}
+            />
+          </InventoryRuntimeProvider>
         ) : null;
       case 'repair.intake': {
         const { repair } = props;

@@ -3,7 +3,7 @@
 import { z } from 'zod';
 
 import { DomainError, type CommandContext, type CommandHandlerResult } from '@bolusi/core';
-import { storeDayBounds } from '@bolusi/schemas';
+import { storeDayBounds, zUuidV7 } from '@bolusi/schemas';
 
 import { zOptionalText } from '../../shared/optional-text.js';
 import { receiptReversedOp, stockReceivedOp, type OpDraft } from '../commands.js';
@@ -86,6 +86,8 @@ export const sendTransferInput = z
     lines: zQtyLines,
     /** The Permintaan barang this Kiriman answers, from the store it goes to; it closes it. */
     requestId: z.string().min(1).optional(),
+    /** The id a Tanya AI draft is sent under, so it never becomes two transfers; else a new one. */
+    transferId: zUuidV7.optional(),
   })
   .strict();
 
@@ -115,7 +117,7 @@ export async function sendTransferHandler(
   }
   const { transferNumber } = (await ctx.query(nextTransferNumberQuery, { deviceId: ctx.deviceId }))
     .rows[0]!;
-  const transferId = ctx.newId();
+  const transferId = input.transferId ?? ctx.newId();
   const sink = {
     kind: 'transfer' as const,
     id: transferId,

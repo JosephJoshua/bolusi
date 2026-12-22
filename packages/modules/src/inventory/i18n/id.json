@@ -606,6 +606,24 @@
       "reason": "Alasan",
       "reasonFirst": "Tulis alasan terlebih dahulu.",
       "confirm": "Batalkan penerimaan"
+    },
+    "ai": {
+      "title": "Kirim barang · belum dikirim",
+      "closedTitle": "Kirim barang",
+      "savedTitle": "Kiriman {number}",
+      "from": "Dari {store}",
+      "line": "{qty} × {name}",
+      "unmatched": "Tidak ikut dikirim, tidak ditemukan di daftar barang:",
+      "short": "Lebih banyak dari stok di sini.",
+      "shortLine": "{line} (lebih {extra} dari stok)",
+      "send": "Kirim barang",
+      "edit": "Ubah",
+      "cancelEdit": "Kembali",
+      "open": "Buka kiriman",
+      "corrected": "Sudah diganti kiriman di bawah",
+      "elsewhere": "Disiapkan untuk {store}. Kirim dari perangkat toko itu.",
+      "earlier": "Kiriman sebelumnya, {number}, sudah dikirim. Batalkan dahulu, lalu kirim yang ini.",
+      "unreadable": "Belum dapat dibaca di perangkat ini. Buka lagi percakapan ini."
     }
   },
   "pick": {

@@ -30,24 +30,27 @@ async function partsNamed(
     .execute();
 }
 
+export interface AskedPart {
+  readonly part: string;
+  readonly qty: number;
+}
+
 /**
- * The order as the Belanja form takes it; null when it names no part. A name that matches no part,
- * or several equally, is left unmatched. `readings`: when the one part asked for is several in the
- * list, their names.
+ * The parts of the business's list the person's words name. A name that matches no part, or several
+ * equally, is left unmatched; `readings`: the names the last such one may mean.
  */
-export async function draftedOrder(
+export async function partsAsked(
   db: TenantDb,
-  asked: {
-    readonly supplierId?: string | undefined;
-    readonly lines: readonly { readonly part: string; readonly qty: number }[];
-  },
-  suppliers: readonly { readonly id: string; readonly name: string }[],
-): Promise<{ readonly draft: SupplierOrderDraft; readonly readings: readonly string[] } | null> {
-  const supplier = suppliers.find((one) => one.id === asked.supplierId) ?? null;
+  asked: readonly AskedPart[],
+): Promise<{
+  readonly lines: { itemId: string; name: string; qty: number }[];
+  readonly unmatched: string[];
+  readonly readings: readonly string[];
+}> {
   const lines: { itemId: string; name: string; qty: number }[] = [];
   const unmatched: string[] = [];
   let readings: readonly string[] = [];
-  for (const line of asked.lines.slice(0, AI_ORDER_DRAFT_MAX_LINES)) {
+  for (const line of asked.slice(0, AI_ORDER_DRAFT_MAX_LINES)) {
     const said = line.part.trim().replace(/\s+/g, ' ').slice(0, 200);
     if (said === '') continue;
     const qty = Math.min(MAX_QTY, Math.max(1, Math.round(line.qty)));
@@ -64,6 +67,20 @@ export async function draftedOrder(
     if (at >= 0) lines[at] = { ...lines[at]!, qty: Math.min(MAX_QTY, lines[at]!.qty + qty) };
     else lines.push({ itemId: part.id, name: part.name, qty });
   }
+  return { lines, unmatched, readings };
+}
+
+/**
+ * The order as the Belanja form takes it; null when it names no part. `readings`: when the one part
+ * asked for is several in the list, their names.
+ */
+export async function draftedOrder(
+  db: TenantDb,
+  asked: { readonly supplierId?: string | undefined; readonly lines: readonly AskedPart[] },
+  suppliers: readonly { readonly id: string; readonly name: string }[],
+): Promise<{ readonly draft: SupplierOrderDraft; readonly readings: readonly string[] } | null> {
+  const supplier = suppliers.find((one) => one.id === asked.supplierId) ?? null;
+  const { lines, unmatched, readings } = await partsAsked(db, asked.lines);
   if (lines.length === 0 && unmatched.length === 0) return null;
   return {
     draft: {

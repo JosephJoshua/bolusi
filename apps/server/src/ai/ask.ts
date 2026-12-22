@@ -71,6 +71,7 @@ const MEMORY_TOOLS: ReadonlySet<string> = new Set(['remember', 'forget']);
 const DRAFT_ANSWER: Readonly<Record<AiDraft['kind'], string>> = {
   'money.cost': 'Sudah saya siapkan. Periksa dahulu isinya.',
   'purchasing.order': 'Sudah saya siapkan. Periksa dahulu jumlahnya.',
+  'inventory.transfer': 'Sudah saya siapkan. Periksa dahulu jumlahnya.',
   'repair.intake': 'Sudah saya siapkan. Periksa, lalu tambahkan foto HP.',
   'repair.prices': 'Begini perubahan harganya. Simpan jika sudah benar.',
   'sales.prices': 'Begini perubahan harganya. Simpan jika sudah benar.',
@@ -82,6 +83,7 @@ const DRAFT_ANSWER: Readonly<Record<AiDraft['kind'], string>> = {
 const ATTENDED_TOOLS: ReadonlySet<string> = new Set([
   'draft_cost',
   'draft_order',
+  'draft_transfer',
   'draft_message',
   'draft_intake',
   'draft_repair_prices',
@@ -292,7 +294,7 @@ ${list(person.stores)}
 ${rememberedText(person)}
 
 Their own device is at ${person.stores.find((one) => one.id === person.storeId)?.name ?? 'another store'}; work you fill in is for that store.
-${person.costCategories === null ? '' : `\nCOST CATEGORIES\n${list(person.costCategories)}\n`}${person.suppliers === null ? '' : `\nSUPPLIERS\n${list(person.suppliers)}\n`}${person.repairs === null ? '' : `\nREPAIRS THIS STORE OFFERS (for draft_intake and draft_repair_prices)\n${repairsText(person.repairs)}\n`}`;
+${person.costCategories === null ? '' : `\nCOST CATEGORIES\n${list(person.costCategories)}\n`}${person.suppliers === null ? '' : `\nSUPPLIERS\n${list(person.suppliers)}\n`}${person.sendsTo === null ? '' : `\nSTORES GOODS CAN GO TO (for draft_transfer)\n${list(person.sendsTo)}\n`}${person.repairs === null ? '' : `\nREPAIRS THIS STORE OFFERS (for draft_intake and draft_repair_prices)\n${repairsText(person.repairs)}\n`}`;
 }
 
 /** Earlier turns as the model reads them: the last ones with what was looked up. */
@@ -500,7 +502,8 @@ function likeness(a: StoreDraft, b: StoreDraft): number {
   if (a.kind === 'sales.prices' && b.kind === 'sales.prices') {
     return a.rows.filter((row) => b.rows.some((other) => other.itemId === row.itemId)).length;
   }
-  return a.kind === 'purchasing.order' && b.kind === 'purchasing.order'
+  return (a.kind === 'purchasing.order' && b.kind === 'purchasing.order') ||
+    (a.kind === 'inventory.transfer' && b.kind === 'inventory.transfer')
     ? a.lines.filter((line) => b.lines.some((other) => other.itemId === line.itemId)).length
     : 0;
 }

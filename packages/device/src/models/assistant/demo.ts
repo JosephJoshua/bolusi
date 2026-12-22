@@ -799,6 +799,31 @@ function demoAnswer(question: string): AskRes {
       ],
     };
   }
+  if (/^\s*kirim/i.test(question)) {
+    return {
+      answer: 'Sudah saya siapkan. Periksa dahulu jumlahnya.',
+      sources: [],
+      drafts: [
+        {
+          kind: 'inventory.transfer',
+          // The inventory demo's own store and parts.
+          toStoreId: 'store-manokwari',
+          toStoreName: 'Toko Manokwari',
+          lines: [
+            {
+              itemId: 'item-1',
+              name: 'LCD Samsung Galaxy A14/A14 5G Original + frame',
+              // One more than the demo's stock of it.
+              qty: 2,
+            },
+            { itemId: 'item-10', name: 'LCD Oppo A57/A57s Original + frame', qty: 2 },
+          ],
+          unmatched: ['1 × baterai Vivo Y12'],
+          store: DEMO_DRAFT_STORE,
+        },
+      ],
+    };
+  }
   if (/^\s*kabari/i.test(question)) {
     return {
       answer: 'Sudah saya tulis. Periksa dahulu pesannya.',

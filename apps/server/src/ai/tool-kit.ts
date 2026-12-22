@@ -17,6 +17,7 @@ import type { Memory } from './memories.js';
 import type { NameBook } from './names.js';
 import type { NoteBook } from './notes.js';
 import type { FoundOver } from './records.js';
+import type { StoreNamed } from './transfer-draft.js';
 
 const DAY_MS = 86_400_000;
 const STORE_OFFSET_MS = 9 * 3_600_000;
@@ -41,6 +42,8 @@ export interface AskPerson {
   readonly costCategories: readonly { readonly id: string; readonly name: string }[] | null;
   /** The suppliers, or null when they may not order parts in this store. */
   readonly suppliers: readonly { readonly id: string; readonly name: string }[] | null;
+  /** The other stores goods of this one can go to, or null when they may not send any. */
+  readonly sendsTo: readonly StoreNamed[] | null;
   /** Whether they may take a phone in at this store. */
   readonly takesIn: boolean;
   /** Whether they may change the prices of servisan, or of goods: the business's or this store's. */

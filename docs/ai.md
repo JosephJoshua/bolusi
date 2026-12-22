@@ -681,6 +681,14 @@ The cards live in their modules (`money/cost-draft.tsx`, `purchasing/order-draft
   that keep their own. "Simpan harga" runs the price list's own command, and only while every old
   price still stands. A correction of a change already saved counts from the price before it. At
   most 50 prices.
+- **Kirim barang** (2026-12-23): "kirim 3 LCD A15 ke Manokwari" fills in goods going from this store
+  to another of the business's, the items found as a supplier order's are (`ai/transfer-draft.ts`).
+  A store not said, or an item that may be several, is asked back, and goods wanted from another
+  store are never filled in as leaving this one. The card says where they go and come from, marks
+  what is more than the stock here, and its counts can be changed; "Kirim barang" sends them with
+  Kiriman's own command, under the answer's id, so one ask is one Kiriman. A correction of one
+  already sent waits until that one is cancelled. Drafted only for someone who may send goods from
+  this store (`inventory.transfer`); at most 20 items.
 - **Pesan ke pelanggan** (2026-12-06): "kabari servisan 12, LCD masih dikirim"
   writes the news for the customer and names the servisan as the person did (its
   number, its counter, or the customer's name among phones still in the store);

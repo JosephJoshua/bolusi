@@ -8,11 +8,13 @@ import {
   NO_FILTER,
   PART_SORTABLE,
   PartsSection,
+  INVENTORY_PERMISSION,
   MOVEMENT_RECORD,
   PriceCheckPage,
   OpnamePage,
   partsView,
   type PartsView,
+  TransferDraftCard,
   TransfersPage,
   ti,
   type KirimanView,
@@ -1285,6 +1287,17 @@ function CounterPages({
               }}
             />
           </PurchasingRuntimeProvider>
+        ) : null;
+      case 'inventory.transfer':
+        return showsTransfers &&
+          inventory !== undefined &&
+          inventory.hasPermission(INVENTORY_PERMISSION.transfer) ? (
+          <InventoryRuntimeProvider runtime={inventory}>
+            <TransferDraftCard
+              draft={{ ...draft, turnId, corrected }}
+              onOpenTransfer={(transferId) => open({ kind: 'transfers', transferId })}
+            />
+          </InventoryRuntimeProvider>
         ) : null;
       case 'repair.intake':
         return showsRepair && repairAbilities(repair.hasPermission).intake ? (

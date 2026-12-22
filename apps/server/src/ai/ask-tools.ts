@@ -42,6 +42,7 @@ import { draftedMessage } from './message-draft.js';
 import { keeps, type Memory } from './memories.js';
 import { draftedGoodsPrices, draftedRepairPrices } from './price-draft.js';
 import { draftedOrder } from './order-draft.js';
+import { draftedTransfer } from './transfer-draft.js';
 import type { AiTool, AiToolCall } from './providers.js';
 import {
   findBills,
@@ -84,6 +85,16 @@ const changeable = (person: AskPerson): Memory[] =>
 export const ASKED = 'asked';
 
 /** How a price moves; the server works out what it becomes. */
+const ASKED_PARTS = z
+  .array(
+    z.object({
+      part: z.string().max(200).describe('the part in their words'),
+      qty: z.number().int(),
+    }),
+  )
+  .min(1)
+  .max(AI_ORDER_DRAFT_MAX_LINES);
+
 const PRICE_STEP = {
   how: z.enum(['set', 'raise', 'lower']).describe('set = the new price itself'),
   amountRp: z
@@ -649,15 +660,7 @@ export const ASK_TOOLS = {
       'Fill in an order of parts from a supplier for the person to check and place, when they ask to order ("pesan 5 LCD A55 ke Sumber Jaya"). A follow-up passes the whole order again with the change.',
     args: z.object({
       supplierId: z.string().optional().describe('the supplier they named'),
-      lines: z
-        .array(
-          z.object({
-            part: z.string().max(200).describe('the part in their words'),
-            qty: z.number().int(),
-          }),
-        )
-        .min(1)
-        .max(AI_ORDER_DRAFT_MAX_LINES),
+      lines: ASKED_PARTS,
       corrects: CORRECTS,
     }),
     look: () => ({ kind: 'draft' }),
@@ -669,6 +672,37 @@ export const ASK_TOOLS = {
       if (order === null) throw new ToolRefusal('Name at least one part.');
       const { draft, readings } = order;
       return { result: { filledIn: draft }, draft, corrects: args.corrects, readings };
+    },
+  }),
+
+  draft_transfer: tool({
+    description:
+      'Fill in goods to send from this store to another store of the business, for the person to check and send, when they ask to send or move them ("kirim 3 LCD A15 ke Manokwari"). A follow-up passes all of it again with the change.',
+    args: z.object({
+      direction: z
+        .enum(['out', 'in'])
+        .describe(
+          'out: the goods leave this store ("kirim ke", "pindahkan ke"); in: they want goods from another store ("minta dari", "ambil dari")',
+        ),
+      toStoreId: z
+        .string()
+        .optional()
+        .describe('the id of the store they named, from STORES GOODS CAN GO TO'),
+      lines: ASKED_PARTS,
+      corrects: CORRECTS,
+    }),
+    look: () => ({ kind: 'draft' }),
+    async run(args, { db, person }) {
+      if (person.sendsTo === null) {
+        throw new ToolRefusal('This person is not allowed to send goods to another store.');
+      }
+      if (args.direction === 'in') {
+        throw new ToolRefusal(
+          'Goods from another store are asked for by the person, not filled in here: Barang, Kiriman, Permintaan, "Minta barang". Tell them that way.',
+        );
+      }
+      const draft = await draftedTransfer(db, args, person.sendsTo);
+      return { result: { filledIn: draft }, draft, corrects: args.corrects };
     },
   }),
 
