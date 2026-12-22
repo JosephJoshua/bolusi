@@ -17,8 +17,8 @@ import { Animated, StyleSheet, View } from 'react-native';
 
 import { tn } from '../i18n.js';
 import type { Practice } from '../practice.js';
-import { sentenceLines } from '../lesson-lines.js';
 import { useSpoken } from '../lesson-speaker.js';
+import { LessonText } from './LessonText.js';
 import { SpeakingHelper } from './SpeakingHelper.js';
 import { LESSON_READ_ID, type LessonSaid } from '../lesson-walk.js';
 
@@ -110,13 +110,13 @@ function Said({ text }: { readonly text: string }): React.JSX.Element {
     <Animated.View style={enter}>
       {/* Known to the lesson's hand, which keeps off the words. */}
       <CoachedView testID="repair.practice.sentence">
-        <Text
+        <LessonText
+          text={text}
+          beside={space.lg * 2 + space.md + size.iconState}
           style={styles.sentence}
           accessibilityLiveRegion="polite"
           testID="repair.practice.said"
-        >
-          {sentenceLines(text)}
-        </Text>
+        />
       </CoachedView>
     </Animated.View>
   );

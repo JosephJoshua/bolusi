@@ -45,7 +45,12 @@ export interface LessonPointing {
   readonly ring: LessonRect | null;
   readonly plain: boolean;
   /** Null where the choice is the person's, and until a new target is at rest: never on the last one. */
-  readonly hand: { readonly at: LessonRect; readonly field: boolean } | null;
+  readonly hand: {
+    readonly id: string;
+    readonly at: LessonRect;
+    readonly field: boolean;
+    readonly plain: boolean;
+  } | null;
   /** The other controls in sight, which the hand keeps clear of where it can. */
   readonly beside: readonly LessonRect[];
 }
@@ -64,6 +69,7 @@ const same = (a: LessonPointing | null, b: LessonPointing | null): boolean =>
   (a !== null &&
     b !== null &&
     a.id === b.id &&
+    a.hand?.id === b.hand?.id &&
     sameRect(a.ring, b.ring) &&
     sameRect(a.hand?.at ?? null, b.hand?.at ?? null));
 
@@ -156,7 +162,12 @@ export function useLessonWalk(
                 ? before?.id === control.id
                   ? before.hand
                   : null
-                : { at: pressed.at!, field: pressed.field },
+                : {
+                    id: pressed.id,
+                    at: pressed.at!,
+                    field: pressed.field,
+                    plain: pressed.plain,
+                  },
           beside,
         };
         return same(before, now) ? before : now;

@@ -1,4 +1,5 @@
 // Latihan's drawings on the PC and the web: the shared pictures, moved by the browser's animations.
+import { CONFETTI_MS, confettiPieces, RAYS, type ConfettiPiece } from '@bolusi/ui/confetti';
 import {
   HAND,
   HandDrawing,
@@ -16,7 +17,7 @@ import {
   type Track,
 } from '@bolusi/ui/lesson-scenes';
 import { art } from '@bolusi/ui/tokens';
-import { useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 
 export type { LessonSceneKind } from '@bolusi/ui/lesson-scenes';
 
@@ -152,46 +153,57 @@ export function LessonHand(): React.JSX.Element {
   );
 }
 
-const PIECES = 60;
-const FALL_MS = 3_800;
+const PIECES = 240;
 
-/** Paper pieces falling once down what holds it; none for a person who asked for no motion. */
+/** The paper of a finished lesson, thrown once over what holds it; none for a person who asked for no motion. */
 export function Confetti(): React.JSX.Element | null {
   const none = useMemo(still, []);
   const holder = useRef<HTMLDivElement | null>(null);
+  const [pieces, setPieces] = useState<readonly ConfettiPiece[]>([]);
   useLayoutEffect(() => {
-    const height = holder.current?.clientHeight ?? 0;
-    const falls = [...(holder.current?.children ?? [])].map((piece, index) =>
-      piece.animate(
-        [
-          { transform: 'translateY(0) rotate(0deg)' },
-          {
-            transform: `translateY(${String(height + 40)}px) rotate(${String(360 + ((index * 97) % 360))}deg)`,
-          },
-        ],
-        {
-          duration: FALL_MS / 2,
-          // Fixed spreads rather than chance, so a screenshot is the same every time.
-          delay: (((index * 7) % PIECES) / PIECES) * (FALL_MS / 2),
-          fill: 'both',
-        },
+    const { clientWidth, clientHeight } = holder.current ?? { clientWidth: 0, clientHeight: 0 };
+    setPieces(confettiPieces(PIECES, clientWidth, clientHeight));
+  }, []);
+  useLayoutEffect(() => {
+    const plays = pieces.map(({ at, x, y, turn, face, opacity }, index) =>
+      holder.current!.children[index]!.animate(
+        at.map((offset, step) => ({
+          offset,
+          opacity: opacity[step]!,
+          transform: `translate(${String(x[step])}px, ${String(y[step])}px) rotate(${String(turn[step])}deg) scaleY(${String(face[step])})`,
+        })),
+        { duration: CONFETTI_MS, fill: 'both' },
       ),
     );
-    return () => falls.forEach((fall) => fall.cancel());
-  }, []);
+    return () => plays.forEach((play) => play.cancel());
+  }, [pieces]);
   if (none) return null;
   return (
     <div ref={holder} aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
-      {Array.from({ length: PIECES }, (_, index) => (
+      {pieces.map(({ width, height, round, fill }, index) => (
         <span
           key={index}
-          className="absolute -top-5 h-4 w-2.5"
-          style={{
-            left: `${String(((index + 0.5) / PIECES) * 100)}%`,
-            backgroundColor: art.confetti[index % art.confetti.length],
-          }}
+          className="absolute left-0 top-0"
+          style={{ width, height, borderRadius: round ? width / 2 : 1, backgroundColor: fill }}
         />
       ))}
     </div>
+  );
+}
+
+/** Light turning slowly behind the praise. */
+export function LessonRays({ size }: { readonly size: number }): React.JSX.Element {
+  return (
+    <svg
+      aria-hidden
+      width={size}
+      height={size}
+      viewBox="0 0 200 200"
+      className="pointer-events-none absolute left-1/2 top-1/2 -translate-1/2"
+    >
+      <g className="origin-center animate-lesson-rays">
+        <path d={RAYS} fill={art.ray} />
+      </g>
+    </svg>
   );
 }

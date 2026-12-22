@@ -117,6 +117,7 @@ export {
 export {
   Confetti,
   LessonHelper,
+  LessonRays,
   LessonScene,
   type LessonSceneKind,
 } from './components/LessonArt.js';

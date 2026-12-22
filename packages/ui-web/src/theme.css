@@ -77,9 +77,10 @@
   --animate-wipe-content: wipe-content var(--b-duration-slow) var(--b-ease-enter) 120ms backwards;
   /* What a lesson points at: a ring that breathes and a hand that taps, for as long as it is shown. */
   --animate-speaking: speaking 1100ms ease-out infinite;
+  --animate-lesson-rays: lesson-rays 40s linear infinite;
   --animate-coach-ring: coach-ring 1300ms ease-in-out infinite;
-  --animate-coach-tap: coach-tap 1300ms ease-in-out infinite;
-  --animate-coach-tap-down: coach-tap-down 1300ms ease-in-out infinite;
+  --animate-coach-tap: coach-tap 1500ms ease-in-out infinite;
+  --animate-coach-ripple: coach-ripple 1500ms ease-out infinite;
 
   --font-sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
 }
@@ -208,25 +209,42 @@
     transform: scale(1.4);
   }
 }
+@keyframes lesson-rays {
+  to {
+    transform: rotate(360deg);
+  }
+}
 @keyframes coach-ring {
   60% {
     opacity: 0.6;
   }
 }
+/* The same tap as on the phone (TAP in packages/ui/src/coach-hand.ts). */
 @keyframes coach-tap {
-  30% {
-    transform: translateY(-8px) scale(0.92);
+  0%,
+  70%,
+  100% {
+    transform: translateY(12px);
   }
-  55% {
-    transform: none;
+  28%,
+  42% {
+    transform: scale(0.94);
   }
 }
-@keyframes coach-tap-down {
-  30% {
-    transform: translateY(8px) scale(0.92);
+@keyframes coach-ripple {
+  0%,
+  26% {
+    opacity: 0;
+    transform: scale(0.2);
   }
-  55% {
-    transform: none;
+  28% {
+    opacity: 0.55;
+    transform: scale(0.25);
+  }
+  75%,
+  100% {
+    opacity: 0;
+    transform: scale(1);
   }
 }
 

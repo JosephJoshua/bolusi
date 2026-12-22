@@ -2,6 +2,8 @@
 import { describe, expect, test } from 'vitest';
 
 import {
+  inOrder,
+  lessonAfter,
   outcomeOf,
   nextStep,
   type Lesson,
@@ -150,4 +152,28 @@ test('a save with another answer is not praised: it is done over, here or from t
   const again = { done: { command: 'moveCash', when, retry: ({ kept }: Saved) => kept !== true } };
   expect(outcomeOf(again, 'moveCash', { qty: 2 })).toBeNull();
   expect(outcomeOf(again, 'moveCash', { qty: 2, kept: true })).toBe('missed');
+});
+
+test('the way through goes part by part, each in the order of the work', () => {
+  const ids = ['closeKas', 'handover', 'clock', 'receive', 'sell'] as const;
+  const lessons = ids.map((id) => ({ ...lesson, id }));
+  expect(inOrder(lessons, ['open', 'repair', 'sell']).map(({ id }) => id)).toEqual([
+    'clock',
+    'receive',
+    'handover',
+    'sell',
+    'closeKas',
+  ]);
+});
+
+test('after a lesson comes the first one not done, what was passed over too', () => {
+  const [clock, receive, sell] = (['clock', 'receive', 'sell'] as const).map((id) => ({
+    ...lesson,
+    id,
+  }));
+  const lessons = [clock!, receive!, sell!];
+  expect(lessonAfter(clock!, lessons, new Set(['clock']))).toBe(receive);
+  expect(lessonAfter(clock!, lessons, new Set(['clock', 'receive']))).toBe(sell);
+  expect(lessonAfter(sell!, lessons, new Set(['receive', 'sell']))).toBe(clock);
+  expect(lessonAfter(sell!, lessons, new Set(['clock', 'receive', 'sell']))).toBeNull();
 });

@@ -49,6 +49,14 @@
       "types": "./dist/arrival.d.ts",
       "default": "./dist/arrival.js"
     },
+    "./confetti": {
+      "types": "./dist/confetti.d.ts",
+      "default": "./dist/confetti.js"
+    },
+    "./coach-hand": {
+      "types": "./dist/coach-hand.d.ts",
+      "default": "./dist/coach-hand.js"
+    },
     "./lesson-scenes": {
       "types": "./dist/lesson-scenes.d.ts",
       "default": "./dist/lesson-scenes.js"
