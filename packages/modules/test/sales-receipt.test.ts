@@ -102,6 +102,7 @@ describe('receiptDocument', () => {
     expect(
       receiptDocument(paid, header, null).totals.map((row) => [row.label, row.amount]),
     ).toEqual([
+      ['Jumlah barang', '3'],
       ['Total', 'Rp\u00A0910.000'],
       ['Titipan', 'Rp\u00A0910.000'],
       ['Sisa titipan', 'Rp\u00A090.000'],
