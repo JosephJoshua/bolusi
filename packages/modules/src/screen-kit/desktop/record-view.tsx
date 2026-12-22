@@ -401,7 +401,10 @@ function Row<Move>({
     <span className="flex min-w-0 flex-1 flex-col">
       <span className="text-body text-text">{keepCodeWhole(row.title)}</span>
       {row.detail === null ? null : (
-        <span className="tabular text-small text-text-muted">{row.detail}</span>
+        <span className="tabular whitespace-pre-line text-small text-text-muted">{row.detail}</span>
+      )}
+      {row.standing === undefined ? null : (
+        <span className="tabular text-small font-semibold text-text">{row.standing}</span>
       )}
       {row.warning === null ? null : (
         <span className="text-small font-semibold text-warning">{row.warning}</span>

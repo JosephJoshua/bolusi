@@ -5,6 +5,7 @@ import { useState } from 'react';
 
 import type { DraftStanding } from '../screen-kit/draft.js';
 import { useSaveOrder } from './actions.js';
+import { orderMessage, type SendToSupplier } from './order-message.js';
 import { tp, type PurchasingKey } from './i18n.js';
 import {
   canSave,
@@ -128,7 +129,7 @@ export function leftOut(
 export function useSavedOrder(
   order: OrderDetailRow,
   /** Opens the order's message to the supplier; what to say after, or null when it opened. */
-  send: (order: OrderDetailRow, storeName: string | null) => Promise<PurchasingKey | null>,
+  sendToSupplier: SendToSupplier,
 ) {
   const runtime = usePurchasingRuntime();
   const storeName = useOrderStoreName();
@@ -145,7 +146,8 @@ export function useSavedOrder(
     send: sends
       ? {
           label: tp('purchasing.action.send'),
-          onPress: () => void send(order, storeName).then(setSaid),
+          onPress: () =>
+            void sendToSupplier(order.supplierPhone, orderMessage(order, storeName)).then(setSaid),
         }
       : undefined,
   };
