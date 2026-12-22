@@ -434,6 +434,9 @@ export function demoMedia(mime: 'image/jpeg' | 'image/png' = 'image/jpeg'): Medi
   };
 }
 
+/** A photo taken in the demo just now, by the device's own clock. */
+const demoTaken = (): MediaRef => ({ ...demoMedia(), capturedAt: Date.now() });
+
 export function demoVideo(): VideoRef {
   const { mediaId, sha256, sizeBytes, capturedAt, location, userId, deviceId } = demoMedia();
   return {
@@ -2918,7 +2921,7 @@ export function demoRepairRuntime(
     limitOf: (id) => demoLimitOf(actor, new Set(actor.permissions), id),
     openingSheet: demoOpeningSheet,
     actor: offeredActor,
-    capturePhoto: () => Promise.resolve({ mediaRef: demoMedia() }),
+    capturePhoto: () => Promise.resolve({ mediaRef: demoTaken() }),
     waited: () => ({
       tickets: [...tickets]
         .filter((t) => t.location === 'in_store')
@@ -3354,7 +3357,7 @@ export function demoRepairRuntime(
     actor: offeredActor,
     inventory,
     storeName: 'Toko Sorong Kota',
-    capturePhoto: () => Promise.resolve({ mediaRef: demoMedia() }),
+    capturePhoto: () => Promise.resolve({ mediaRef: demoTaken() }),
     subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -3667,7 +3670,7 @@ export function demoRepairRuntime(
     },
     technicians: () =>
       Promise.resolve(TECHNICIANS.map((id) => ({ id, name: DEMO_NAMES.get(id) ?? id }))),
-    capturePhoto: () => Promise.resolve({ mediaRef: demoMedia() }),
+    capturePhoto: () => Promise.resolve({ mediaRef: demoTaken() }),
     readPriceList: (mediaId: string) => {
       const page = priceListPages.get(mediaId) ?? demoPriceListPage(priceListPages.size);
       priceListPages.set(mediaId, page);
