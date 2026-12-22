@@ -1000,7 +1000,11 @@ with BPJS and PPh 21 comes later and builds on these records.
   payout per person per month, and the ledger posts each step. Pay or kasbon handed
   over on a device that had not heard of a change elsewhere (the month paid there too,
   a new salary, BPJS or PPh 21 setting, kasbon given that passes the limit) is kept
-  and shown to an owner in Perlu dicek, not refused (2026-12-21).
+  and shown to an owner in Perlu dicek, not refused (2026-12-21). The same holds in every
+  module (Joseph, 2026-12-22): money through a payment method or drawer turned off meanwhile is kept and
+  shown there; goods sold, used or sent after they left the list, a sale at the category
+  the phone knew for its customer, and a payment on a bill voided meanwhile (it becomes
+  the supplier's credit) are kept. A right lost meanwhile is still refused (2026-12-14).
 - **In Kas:** a kasbon leaving the drawer, an installment paid back into it and
   a month's pay going out each show in Kas and its books (kasbon as money the
   staff owe; an installment held back from pay and a write-off move no cash).
@@ -1423,6 +1427,11 @@ Agreed with the owner on 2026-12-16.
   under "Perlu dijawab" and tell the staff by notification: "Setujui", "Usulkan jam lain" or
   "Tolak", each opening WhatsApp with the answer written. After another time is proposed, staff
   tap "Pelanggan setuju" once the customer agrees. One number has at most 3 requests waiting.
+- **The part a booking needs:** staff pick it from Barang on the booking. It then counts in
+  Belanja and Minta barang until the customer comes, cancels or does not come. The booking and
+  its row say whether it is there, on order or missing, one piece per customer: servisan in the
+  store first, then bookings by hour. A missing part restocked from another store is asked of
+  that store in one tap.
 
 ## Laporan and Pembukuan (2026-12-09)
 
@@ -1446,7 +1455,10 @@ server from what the stores already record, never kept on a device.
   Neraca is the next tab: money in drawers and accounts, Bayar nanti owed, kasbon and stock value
   against supplier bills and DP; until opening balances are entered, what is left is the owner's.
   Arus kas follows (money at the start, each flow by purpose, money at the end), then Untuk akuntan:
-  a neraca saldo whose last line, until opening balances exist, is opening equity and earlier profit.
+  a neraca saldo whose opening line is what the stores started with and earlier profit, both read
+  from the records. Anything that keeps its two sides apart has its own line, "Selisih belum
+  dijelaskan" (2026-12-22). Parts on a nota that have not come yet are Harta, "Barang ditagih,
+  belum diterima", so recording the nota first costs the owner nothing.
 - What the stores do not record is entered through guided forms, never debit or credit: opening
   balances, equipment (its cost spread over its life by Bolusi), loans, and owner money put in or
   taken out. An accountant reads a read-only "Untuk akuntan" view (jurnal, buku besar, neraca

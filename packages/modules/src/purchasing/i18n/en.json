@@ -367,6 +367,7 @@
     "total": "Total",
     "note": "Note",
     "totalLine": "Total {amount}",
+    "voidReasonLine": "Reason: {reason}",
     "noteLine": "Note: {note}",
     "notOrdered": "Not on the order",
     "notArrived": "{count} not arrived",

@@ -14,6 +14,7 @@ import {
 import { zMediaRef, type MediaRef } from '@bolusi/schemas';
 
 import { ticketsWaitingForParts } from '../repair/awaited-part.js';
+import { bookingsNeedingParts, type WaitingBooking } from '../repair/booking-part.js';
 import type { RepairDatabase } from '../repair/schema.js';
 import { compactModel } from '../shared/model-key.js';
 import {
@@ -763,10 +764,11 @@ function filtered(
   sumStock: boolean,
 ): ItemQuery {
   let query = partsWithStock(qctx, sumStock ? undefined : 'later');
-  query =
-    input.filter === 'archived'
-      ? query.where('p.archived', '=', 1)
-      : query.where('p.archived', '=', 0);
+  // Below zero is wrong whether or not the part is still on the list: a phone that had not heard may
+  // have sold one off it.
+  if (input.filter !== 'belowZero') {
+    query = query.where('p.archived', '=', input.filter === 'archived' ? 1 : 0);
+  }
   // A part never moved here has no stock row, so it is never below zero.
   if (input.filter === 'belowZero') query = query.where('s.onHand', '<', 0);
   if (CLOCKED_FILTERS.has(input.filter)) {
@@ -958,7 +960,7 @@ export function countItemsQuery(supplies: ReorderSupplies) {
 
 export const countBelowZeroInput = z.object({}).strict();
 
-/** How many parts on the list this store has below zero: the owner's "needs a look" badge. */
+/** How many parts this store has below zero, on the list or off it: the owner's "needs a look" badge. */
 export async function countBelowZeroHandler(
   _input: z.output<typeof countBelowZeroInput>,
   qctx: Qctx,
@@ -967,7 +969,6 @@ export async function countBelowZeroHandler(
     .selectFrom(stockByPart(qctx, 'stock').as('s'))
     .innerJoin('inventoryItems as p', 'p.id', 's.itemId')
     .select((eb) => eb.fn.countAll<number | string>().as('count'))
-    .where('p.archived', '=', 0)
     .where('s.onHand', '<', 0)
     .executeTakeFirst();
   return { rows: [{ count: Number(row?.count ?? 0) }], nextCursor: null };
@@ -1303,46 +1304,55 @@ export function reorderSourcesQuery(supplies: ReorderSupplies) {
   } as const;
 }
 
-// ── waitedItems (parts a servisan here waits for) ───────────────────────────────────────────
+// ── waitedItems (parts a customer here waits for) ───────────────────────────────────────────
 
-export const waitedItemsInput = z.object({}).strict();
+export const waitedItemsInput = z.object({ now: z.number().int().nonnegative() }).strict();
 
-/** A part that servisan still in this store wait for, oldest servisan first. */
+/**
+ * A part that servisan still in this store wait for, oldest first, or that bookings still to come
+ * need, the next to come first.
+ */
 export interface WaitedItemRow extends ItemRow {
   readonly tickets: readonly { readonly ticketId: string; readonly ticketNumber: string }[];
+  readonly bookings: readonly Pick<WaitingBooking, 'bookingId' | 'at'>[];
   /** On its way here on Kiriman still in transit. */
   readonly onTheWay: number;
 }
 
 /**
- * The parts this store's servisan wait for ("Tunggu sparepart" naming a part), each with the
- * servisan waiting: Belanja's order list and Minta barang take them first, since a customer waits.
+ * The parts this store's servisan wait for ("Tunggu sparepart" naming a part) and its bookings
+ * need, each with those waiting: Belanja's order list and Minta barang take them first, since a
+ * customer waits.
  */
 export async function waitedItemsHandler(
-  _input: z.output<typeof waitedItemsInput>,
+  { now }: z.output<typeof waitedItemsInput>,
   qctx: Qctx,
 ): Promise<QueryPage<WaitedItemRow>> {
-  const waiting = await ticketsWaitingForParts(
-    qctx.db as unknown as ReadonlyProjectionDb<RepairDatabase>,
-    { tenantId: qctx.tenantId, storeId: qctx.storeId ?? '' },
-  );
-  if (waiting.length === 0) return { rows: [], nextCursor: null };
-  const byItem = new Map<string, { ticketId: string; ticketNumber: string }[]>();
-  for (const ticket of waiting) {
-    const list = byItem.get(ticket.itemId) ?? [];
-    list.push({ ticketId: ticket.ticketId, ticketNumber: ticket.ticketNumber });
-    byItem.set(ticket.itemId, list);
+  const db = qctx.db as unknown as ReadonlyProjectionDb<RepairDatabase>;
+  const scope = { tenantId: qctx.tenantId, storeId: qctx.storeId ?? '' };
+  type Waiting = { tickets: WaitedItemRow['tickets']; bookings: WaitedItemRow['bookings'] };
+  const byItem = new Map<string, Waiting>();
+  const waitingFor = (itemId: string): Waiting =>
+    byItem.get(itemId) ?? { tickets: [], bookings: [] };
+  for (const { itemId, ticketId, ticketNumber } of await ticketsWaitingForParts(db, scope)) {
+    const waiting = waitingFor(itemId);
+    byItem.set(itemId, { ...waiting, tickets: [...waiting.tickets, { ticketId, ticketNumber }] });
   }
+  for (const { itemId, bookingId, at } of await bookingsNeedingParts(db, scope, now)) {
+    const waiting = waitingFor(itemId);
+    byItem.set(itemId, { ...waiting, bookings: [...waiting.bookings, { bookingId, at }] });
+  }
+  if (byItem.size === 0) return { rows: [], nextCursor: null };
   const parts = new Map(
     (await partsWithStock(qctx, [...byItem.keys()]).execute()).map((row) => [row.id, toPart(row)]),
   );
   const coming = await onTheWay(qctx);
   return {
-    rows: [...byItem.entries()].flatMap(([itemId, tickets]) => {
+    rows: [...byItem.entries()].flatMap(([itemId, waiting]) => {
       const part = parts.get(itemId);
       return part === undefined || part.archived
         ? []
-        : [{ ...part, tickets, onTheWay: coming.get(itemId) ?? 0 }];
+        : [{ ...part, ...waiting, onTheWay: coming.get(itemId) ?? 0 }];
     }),
     nextCursor: null,
   };

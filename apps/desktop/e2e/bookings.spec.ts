@@ -142,6 +142,24 @@ for (const [width, height] of [
     await check(`${size}-booking`);
     await tap(`${id}.booking.close`);
 
+    // The sparepart it needs is not here: the store it comes from is asked, then another is picked.
+    await page.getByText('Markus Kogoya').first().click();
+    await expect(page.getByTestId(`${id}.booking`)).toContainText('Belum ada');
+    await check(`${size}-part-missing`);
+    await tap(`${id}.booking.part.ask`);
+    await expect(page.getByTestId(`${id}.booking`)).toContainText('Sedang ditunggu');
+    await check(`${size}-part-asked`);
+    await tap(`${id}.booking.part.pick`);
+    await check(`${size}-part-pick`);
+    await page
+      .getByTestId(`${id}.booking.part.dialog`)
+      .getByText('Konektor cas Type-C universal')
+      .first()
+      .click();
+    await expect(page.getByTestId(`${id}.booking`)).toContainText('Sudah ada');
+    await check(`${size}-part-here`);
+    await tap(`${id}.booking.close`);
+
     // A new one, refused until its hour is picked and the customer is known.
     await tap(`${id}.new`);
     await tap(`${id}.form.primary`);

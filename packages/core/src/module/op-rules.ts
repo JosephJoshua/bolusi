@@ -98,6 +98,11 @@ export interface OpRuleContext<DB> {
    * {@link refuseUnlessUnheard}.
    */
   unheard?(entityIds: readonly string[]): Promise<ReadonlySet<string>>;
+  /**
+   * When the first change of these types to these records that {@link unheard} would name was made,
+   * by its own device's clock; null when there is none. Absent on a device. See {@link knownFrom}.
+   */
+  unheardFrom?(types: readonly string[], entityIds: readonly string[]): Promise<number | null>;
   /** Told the reason an op stands despite a rule ({@link refuseUnlessUnheard}), for its flag. */
   stands?(refusal: string): void;
   /**
@@ -144,16 +149,44 @@ export class RuleRefusal extends DomainError {
  * `because` names the records that make the op wrong: the pay already recorded, the terms changed.
  * Never for a right the author lacks (a role, a limit lowered): that is refused, heard of or not.
  */
-export async function refuseUnlessUnheard<DB>(
-  ctx: OpRuleContext<DB>,
+export async function refuseUnlessUnheard(
+  ctx: Pick<OpRuleContext<never>, 'unheard' | 'stands'>,
   refusal: RuleRefusal,
   because: readonly string[],
 ): Promise<void> {
-  if (because.length > 0 && ((await ctx.unheard?.(because))?.size ?? 0) > 0) {
+  if (await isUnheard(ctx, because)) {
     ctx.stands?.(refusal.refusal);
     return;
   }
   throw refusal;
+}
+
+/**
+ * Whether another device changed any of these records without the op's device having heard, by the
+ * server's word; never on a device. For what already happened and needs no owner after all: goods
+ * sold off the shelf after they left the list. Where one should look, `refuseUnlessUnheard`.
+ */
+export async function isUnheard(
+  ctx: Pick<OpRuleContext<never>, 'unheard'>,
+  entityIds: readonly string[],
+): Promise<boolean> {
+  return entityIds.length > 0 && ((await ctx.unheard?.(entityIds))?.size ?? 0) > 0;
+}
+
+/**
+ * From when on the op's author may have gone by an older version of these records: any that stood
+ * from then to the op is one their device may still have shown (a price, a customer's category).
+ * Histories are kept by the changing device's clock, so a change made before it reached the server
+ * counts from when it was made, not from when it arrived.
+ */
+export async function knownFrom(
+  op: Pick<SignedOperation, 'timestamp'>,
+  ctx: Pick<OpRuleContext<never>, 'deviceSyncedAt' | 'unheardFrom'>,
+  types: readonly string[],
+  entityIds: readonly string[],
+): Promise<number> {
+  const first = await ctx.unheardFrom?.(types, entityIds);
+  return Math.min(op.timestamp, ctx.deviceSyncedAt ?? op.timestamp, (first ?? Infinity) - 1);
 }
 
 interface RefuseOptions {

@@ -163,6 +163,8 @@ export const REPAIR_OP = {
   bookingProposed: 'repair.booking_proposed',
   /** The time is agreed with that customer: the request is a booking from here on. */
   bookingConfirmed: 'repair.booking_confirmed',
+  /** The sparepart from the store's Barang its repair needs, or none. */
+  bookingPartSet: 'repair.booking_part_set',
   /** The store's booking page made, given a new address, or turned off. */
   bookingLinkSet: 'repair.booking_link_set',
 } as const;

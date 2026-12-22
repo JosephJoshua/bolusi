@@ -38,15 +38,40 @@ async function changedUnheard(
   entityIds: readonly string[],
 ): Promise<ReadonlySet<string>> {
   if (knewUntil === null || entityIds.length === 0) return new Set();
-  const rows = await db
-    .selectFrom('operations')
+  const rows = await unheardOps(db, op, knewUntil, entityIds)
     .select('entityId')
     .distinct()
-    .where('entityId', 'in', [...entityIds])
-    .where('deviceId', '!=', op.deviceId)
-    .where('receivedAt', '>', String(Math.min(knewUntil, op.timestamp)))
     .execute();
   return new Set(rows.map((row) => row.entityId));
+}
+
+/** When the first such change of these types was made, by its device's clock (`unheardFrom`). */
+async function changedUnheardFrom(
+  db: TenantDb,
+  op: SignedOperation,
+  knewUntil: number | null,
+  types: readonly string[],
+  entityIds: readonly string[],
+): Promise<number | null> {
+  if (knewUntil === null || entityIds.length === 0) return null;
+  const row = await unheardOps(db, op, knewUntil, entityIds)
+    .select((eb) => eb.fn.min('timestampMs').as('at'))
+    .where('type', 'in', [...types])
+    .executeTakeFirst();
+  return row?.at == null ? null : Number(row.at);
+}
+
+function unheardOps(
+  db: TenantDb,
+  op: SignedOperation,
+  knewUntil: number,
+  entityIds: readonly string[],
+) {
+  return db
+    .selectFrom('operations')
+    .where('entityId', 'in', [...entityIds])
+    .where('deviceId', '!=', op.deviceId)
+    .where('receivedAt', '>', String(Math.min(knewUntil, op.timestamp)));
 }
 
 /**
@@ -111,6 +136,7 @@ export async function checkRules(
       // Up to when the device knew what the server held: what it may have known offline.
       deviceSyncedAt: knewUntil,
       unheard: (entityIds) => changedUnheard(db, op, knewUntil, entityIds),
+      unheardFrom: (types, entityIds) => changedUnheardFrom(db, op, knewUntil, types, entityIds),
       // One op carries one flag: its rule asks the gravest first.
       stands: (refusal) => {
         stands ??= refusal;

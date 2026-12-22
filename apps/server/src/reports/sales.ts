@@ -8,6 +8,7 @@ import { INVENTORY_PERMISSION } from '@bolusi/modules/inventory';
 import { MONEY_PERMISSION } from '@bolusi/modules/money';
 
 import { costedMovements } from '../ai/profit.js';
+import { groupBy } from '../group-by.js';
 import { permille, sumOf, tableOf, type Counted, type Period, type ReportScope } from './tables.js';
 
 /** The parts or customers a table names one by one; the rest are added up as "Lainnya". */
@@ -173,17 +174,6 @@ async function salesOfUses(
     .where('c.id', 'in', ids)
     .execute();
   return new Map([...sales, ...claims].map((one) => [one.id, one] as const));
-}
-
-export function groupBy<T>(rows: readonly T[], keyOf: (row: T) => string): Map<string, T[]> {
-  const out = new Map<string, T[]>();
-  for (const row of rows) {
-    const key = keyOf(row);
-    const group = out.get(key);
-    if (group === undefined) out.set(key, [row]);
-    else group.push(row);
-  }
-  return out;
 }
 
 /** The parts added up into rows. */

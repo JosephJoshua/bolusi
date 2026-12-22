@@ -26,6 +26,7 @@ import {
   conversationTurns,
   type AssistantOutcome,
 } from './model.js';
+import { openingView } from './opening.js';
 import { chartSpec } from './spec.js';
 import { summaryCardTitle, summaryView } from './summary.js';
 
@@ -903,6 +904,10 @@ export function createDemoAssistantControls({
     judgeFinding: async () => {
       await new Promise((resolve) => setTimeout(resolve, 200));
       return 'judged';
+    },
+    opening: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      return { kind: 'listed', opening: openingView(DEMO_SUMMARY, storeTime(2026, 11, 30, 9)) };
     },
     latestSummary: async () => {
       await new Promise((resolve) => setTimeout(resolve, 300));

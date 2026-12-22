@@ -23,7 +23,7 @@
 import type { Kysely } from 'kysely';
 
 import type { SignedOperation } from '@bolusi/schemas';
-import { defineRefusals, normalizeText, type OpRule } from '@bolusi/core';
+import { defineRefusals, knownFrom, normalizeText, type OpRule } from '@bolusi/core';
 
 import {
   quoteStatus,
@@ -33,6 +33,7 @@ import {
   type QuoteStatus,
   type SaleStep,
 } from './machine.js';
+import { INVENTORY_OP } from '../inventory/constants.js';
 import type { StockSourceTarget } from '../inventory/stock-source.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
 import { documentBalance, documentTotal, isDrawerAccount } from '../money/rules.js';
@@ -45,6 +46,7 @@ import {
   SALES_APPROVAL_KIND,
   SALES_DOCUMENT_KIND,
   RETURN_DAYS,
+  SALES_OP,
   SALES_PERMISSION,
   SALES_RETURN_ENTITY,
   SALES_SALE_ENTITY,
@@ -56,6 +58,7 @@ import {
   DAY_MS,
   SALES_QUOTE_ENTITY,
 } from './constants.js';
+import { takenOffList } from '../inventory/rules.js';
 import { serviceItemIds } from '../inventory/service-items.js';
 import { customersSharingPhone } from './deposit-document.js';
 import { returnAmount, withinReturnDays } from './returns.js';
@@ -492,17 +495,84 @@ export const cashRoundingSetRule: Rule = (op) => {
 
 // ── sales ──────────────────────────────────────────────────────────────────────────────────────
 
+/** The changes that decide what a sale costs and who may owe on it. */
+const SALE_TERMS = [
+  SALES_OP.priceCategoriesSet,
+  SALES_OP.customerCategorySet,
+  SALES_OP.customerBonLimitSet,
+  SALES_OP.pricesSet,
+  SALES_OP.storePricesSet,
+  SALES_OP.priceRulesSet,
+  SALES_OP.cashRoundingSet,
+  SALES_OP.paketSet,
+  SALES_OP.quoteCancelled,
+  INVENTORY_OP.itemEdited,
+] as const;
+
+/** From when on the selling phone may have gone by older terms for this sale or quote. */
+async function soldFrom(
+  op: SignedOperation,
+  ctx: Parameters<Rule>[1],
+  sale: {
+    readonly customerId: string | null;
+    readonly quoteId?: string | null | undefined;
+    readonly lines: readonly { readonly itemId: string }[];
+    readonly pakets?: readonly { readonly paketId: string }[] | undefined;
+  },
+): Promise<number> {
+  const itemIds = sale.lines.map((line) => line.itemId);
+  // Priced by the item, its product (options share a price) or its category's rule.
+  const items = await ctx.db
+    .selectFrom('inventoryItems')
+    .select(['productId', 'categoryId'])
+    .where('tenantId', '=', op.tenantId)
+    .where('id', 'in', itemIds)
+    .execute();
+  const records = [
+    op.tenantId,
+    op.storeId,
+    sale.customerId,
+    sale.quoteId,
+    ...itemIds,
+    ...items.flatMap((item) => [item.productId, item.categoryId]),
+    ...(sale.pakets ?? []).map((one) => one.paketId),
+  ];
+  return knownFrom(op, ctx, SALE_TERMS, [...new Set(records.filter((record) => record != null))]);
+}
+
 /**
- * The category a customer bought at when the sale was made: the last change before it, else Umum.
- * A category taken off the list before then sold at Umum; one taken off after still stood.
+ * The categories a customer could buy at by what the selling phone knew, the one at the sale first:
+ * any that stood from `since` up to the sale, as for prices (Joseph 2026-12-10).
  */
-function categoryAt(db: Db, op: SignedOperation, customerId: string): Promise<string> {
-  return customerCategoryAt(
-    db,
-    { tenantId: op.tenantId, storeId: op.storeId ?? '' },
-    customerId,
-    op.timestamp,
-  );
+async function categoriesSince(
+  db: Db,
+  op: SignedOperation,
+  customerId: string,
+  since: number,
+): Promise<readonly string[]> {
+  const scope = { tenantId: op.tenantId, storeId: op.storeId ?? '' };
+  const changes = await db
+    .selectFrom('salesCustomerCategories')
+    .select('setAt')
+    .where('tenantId', '=', scope.tenantId)
+    .where('storeId', '=', scope.storeId)
+    .where('customerId', '=', customerId)
+    .where('setAt', '>', since)
+    .where('setAt', '<=', op.timestamp)
+    .execute();
+  const found = new Set<string>();
+  for (const at of [op.timestamp, ...changes.map((row) => Number(row.setAt)), since]) {
+    found.add(await customerCategoryAt(db, scope, customerId, at));
+  }
+  return [...found];
+}
+
+function requireCategoryIn(categories: readonly string[], categoryId: string): void {
+  if (categories.includes(categoryId)) return;
+  throw refuse('wrongCategory', {
+    code: 'VALIDATION_FAILED',
+    details: { field: 'categoryId', issue: `expected ${String(categories[0])}` },
+  });
 }
 
 /** A customer's price category at `at`: their own while it stood on the list, else Umum (the tenant id). */
@@ -658,26 +728,28 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
     });
   }
 
+  const since = await soldFrom(op, ctx, payload);
   // The customer's category as it stood when the sale was made; anonymous buys at Umum.
-  let expected = op.tenantId;
+  let categories: readonly string[] = [op.tenantId];
   if (payload.customerId !== null) {
     await requireCustomer(db, { ...op, entityId: payload.customerId });
-    expected = await categoryAt(db, op, payload.customerId);
+    categories = await categoriesSince(db, op, payload.customerId, since);
   }
-  if (payload.categoryId !== expected) {
-    throw refuse('wrongCategory', {
-      code: 'VALIDATION_FAILED',
-      details: { field: 'categoryId', issue: `expected ${expected}` },
-    });
-  }
+  requireCategoryIn(categories, payload.categoryId);
 
   // A quote it was made from lends its prices while it holds ("Penawaran").
-  const since = Math.min(ctx.deviceSyncedAt ?? op.timestamp, op.timestamp);
   const quote =
     payload.quoteId == null
       ? null
       : await quoteHeld(db, op, payload.quoteId, payload.customerId, since);
-  await requireListedLines(db, op, payload.lines, payload.categoryId, since, quote?.prices ?? null);
+  await requireListedLines(
+    ctx,
+    op,
+    payload.lines,
+    payload.categoryId,
+    since,
+    quote?.prices ?? null,
+  );
   // An op from before pakets carries none.
   const pakets = payload.pakets ?? [];
   await requirePaketsHeld(db, op, payload.lines, pakets, since);
@@ -726,14 +798,7 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
     );
   }
   if (payload.bon > 0)
-    await requireBonAllowed(
-      db,
-      op,
-      payload.customerId,
-      payload.categoryId,
-      payload.bon,
-      Math.min(ctx.deviceSyncedAt ?? op.timestamp, op.timestamp),
-    );
+    await requireBonAllowed(db, op, payload.customerId, payload.categoryId, payload.bon, since);
   // A QR paid twice (one cancelled but still paid) leaves more paid than the cart, kept as money to
   // give back. The cart is rung up as it was opened: taking goods off it after paying is refused.
   if (checkout !== undefined && total !== Number(checkout.total)) {
@@ -759,13 +824,14 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
  * 2026-12-10). `held` adds the prices a quote holds for its items.
  */
 async function requireListedLines(
-  db: Db,
+  ctx: Pick<Parameters<Rule>[1], 'db' | 'unheard'>,
   op: SignedOperation,
   lines: readonly { readonly itemId: string; readonly unitPrice: number }[],
   categoryId: string,
   since: number,
   held: ReadonlyMap<string, number> | null,
 ): Promise<void> {
+  const { db } = ctx;
   const itemIds = lines.map((line) => line.itemId);
   const items = new Map(
     (
@@ -785,8 +851,7 @@ async function requireListedLines(
         details: { field: 'lines', entityId: itemId },
       });
     }
-    // Sold before it was taken off the list (by the phone's time) still counts: it left the shelf.
-    if (Number(item.archived) === 1 && Number(item.updatedAt) <= op.timestamp) {
+    if (await takenOffList(ctx, op, item)) {
       throw refuse('itemArchived', { details: { field: 'lines', entityId: itemId } });
     }
   }
@@ -889,7 +954,7 @@ function quoteDiscountHeld(quote: QuoteHeld | null, amount: number, gross: numbe
  */
 export const quoteWrittenRule: Rule = async (op, ctx) => {
   const payload = payloadOf<QuoteWrittenPayload>(op);
-  const since = Math.min(ctx.deviceSyncedAt ?? op.timestamp, op.timestamp);
+  const since = await soldFrom(op, ctx, payload);
   await requireQuoteHead(op, ctx, payload, since);
   await requirePaketsHeld(ctx.db, op, payload.lines, payload.pakets, since);
   const net =
@@ -936,13 +1001,14 @@ export const quoteOrderedRule: Rule = async (op, ctx) => {
 /** What a store's quote and a link order both hold to: their number, buyer, prices and last day. */
 async function requireQuoteHead(
   op: SignedOperation,
-  { db }: Parameters<Rule>[1],
+  ctx: Parameters<Rule>[1],
   payload: Pick<
     QuoteWrittenPayload,
     'quoteNumber' | 'customerId' | 'categoryId' | 'lines' | 'validUntil'
   >,
   since: number,
 ): Promise<void> {
+  const { db } = ctx;
   const written = await db
     .selectFrom('salesQuotes')
     .select('id')
@@ -972,14 +1038,12 @@ async function requireQuoteHead(
       }),
   });
   await requireCustomer(db, op, payload.customerId);
-  const expected = await categoryAt(db, op, payload.customerId);
-  if (payload.categoryId !== expected) {
-    throw refuse('wrongCategory', {
-      code: 'VALIDATION_FAILED',
-      details: { field: 'categoryId', issue: `expected ${expected}` },
-    });
-  }
-  await requireListedLines(db, op, payload.lines, payload.categoryId, since, null);
+  // A promise, not goods that left: at the customer's category then, whatever the phone had heard.
+  requireCategoryIn(
+    await categoriesSince(db, op, payload.customerId, op.timestamp),
+    payload.categoryId,
+  );
+  await requireListedLines(ctx, op, payload.lines, payload.categoryId, since, null);
   if (
     payload.validUntil <= op.timestamp ||
     payload.validUntil > op.timestamp + MAX_QUOTE_DAYS * DAY_MS
@@ -1720,7 +1784,7 @@ export const saleReturnedRule: Rule = async (op, ctx) => {
     db,
     op.tenantId,
     op.storeId ?? '',
-    Math.min(ctx.deviceSyncedAt ?? op.timestamp, op.timestamp),
+    await knownFrom(op, ctx, [SALES_OP.cashRoundingSet], [op.storeId ?? '']),
     op.timestamp,
   );
   const pakets = await salePaketsWithItems(db, op.tenantId, payload.saleId, sale.soldAt, lines);

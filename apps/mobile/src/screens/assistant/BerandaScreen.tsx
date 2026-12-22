@@ -23,7 +23,7 @@ import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
 import type { SavedChart } from '@bolusi/device/models/assistant/charts';
 import { formatTime, t } from '@bolusi/i18n';
 import {
-  useLatestSummary,
+  useLoaded,
   useOverview,
   useSavedCharts,
   type StoreSwitch,
@@ -89,7 +89,7 @@ export function BerandaScreen({
   visit,
 }: BerandaScreenProps): React.JSX.Element {
   const ai = assistant ?? NO_AI_PARTS;
-  const summary = useLatestSummary<LatestSummary, ChartsFailure>(ai.latestSummary);
+  const summary = useLoaded<LatestSummary, ChartsFailure>(ai.latestSummary);
   const charts = useSavedCharts<SavedChart, ChartsFailure>(ai.charts, ai.removeChart);
   const overview = useOverview<OverviewModel, OverviewPeriod, ChartsFailure>(
     controls.overview,

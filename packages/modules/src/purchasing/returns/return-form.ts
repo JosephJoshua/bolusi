@@ -9,7 +9,7 @@ import { parseRupiah } from '../../shared/rupiah.js';
 import { MAX_LINE_QTY, MAX_ORDER_LINES, MAX_PAYMENT, type ReturnOutcome } from '../constants.js';
 import { tp, type PurchasingKey } from '../i18n.js';
 import type { OrderLineRow } from '../queries.js';
-import { wholeParts } from '../payments/pay-form.js';
+import { wholeParts } from '../../shared/whole-parts.js';
 import type { ReturnCreditRow, ReturnDetailRow, ReturnRow } from './queries.js';
 import { returnStage } from './machine.js';
 import type { ReturnLineState } from './state.js';

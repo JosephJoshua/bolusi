@@ -1184,6 +1184,7 @@ test('the evening summary sets each store day beside its usual day and says what
   // The fixed checks stand beside the figures, counted the way the catalog counts them.
   expect(sorong.checks).toStrictEqual([
     { measure: 'repair.late', value: 0 },
+    { measure: 'purchasing.overdue', value: 0 },
     { measure: 'inventory.low', value: 0 },
     { measure: 'inventory.slow', value: 0 },
   ]);

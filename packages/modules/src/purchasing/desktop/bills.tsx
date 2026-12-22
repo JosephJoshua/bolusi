@@ -1,7 +1,7 @@
 // Supplier bills on the counter PC, for whoever reads them: the bill open beside the Tagihan list,
 // an order's bills in its pane, and the dialogs that record, correct or void one. The form's state
 // and checks are the phone's (`bills/bill-form`).
-import { formatDay, formatDayInText, formatDayTimeInText, formatMoney, t } from '@bolusi/i18n';
+import { formatDay, formatMoney, t } from '@bolusi/i18n';
 import {
   Banner,
   Button,
@@ -16,7 +16,7 @@ import {
   type ColumnDef,
   RecordNumber,
 } from '@bolusi/ui-web';
-import { Ban, Check, Clock, SearchX, TriangleAlert, X } from 'lucide-react';
+import { Ban, Check, SearchX, TriangleAlert, X } from 'lucide-react';
 import { useState } from 'react';
 
 import { useDoneNote } from '../../screen-kit/index.js';
@@ -41,12 +41,9 @@ import {
   addBillLine,
   billDraftChanged,
   billDraftOf,
-  billCheckKey,
-  billLineHint,
   billLinePiecesText,
   billLineQtyLabel,
   billLinePriceLabel,
-  billLineText,
   billLineUnits,
   draftTotal,
   dueText,
@@ -64,16 +61,11 @@ import { usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
 import { PartSearch } from '../../inventory/desktop/PartSearch.js';
 import { discardCopy } from './dialogs.js';
 import { dayStart } from '../../money/kas.js';
-import { billChip, billStanding } from '../payments/pay-form.js';
+import { billStanding } from '../payments/pay-form.js';
 
-const BILL_CHIP_ICON = {
-  pending: Clock,
-  check: Check,
-  warning: TriangleAlert,
-  remove: Ban,
-} as const;
-import type { PaymentRow } from '../payments/queries.js';
-import { PayDialog, PaymentsSection, VoidPaymentDialog } from './payments.js';
+import { RecordView } from '../../screen-kit/desktop/record-view.js';
+import { billPage, type BillMove } from '../bills/bill-page.js';
+import { PayDialog, VoidPaymentDialog } from './payments.js';
 
 // ── the Tagihan list ───────────────────────────────────────────────────────────────────────────
 
@@ -184,10 +176,7 @@ export function BillPane({
   onClearNotice,
 }: BillPaneProps): React.JSX.Element {
   const [reloadNonce, setReloadNonce] = useState(0);
-  const [task, setTask] = useState<
-    | { readonly kind: 'none' | 'edit' | 'void' | 'pay' }
-    | { readonly kind: 'voidPayment'; readonly payment: PaymentRow }
-  >({ kind: 'none' });
+  const [task, setTask] = useState<BillMove | { readonly kind: 'none' }>({ kind: 'none' });
   const runtime = usePurchasingRuntime();
   const pays = runtime.hasPermission(PURCHASING_PERMISSION.paySuppliers);
   const { note: done, say: setDone } = useDoneNote<PurchasingKey>((key) => tp(key));
@@ -220,124 +209,26 @@ export function BillPane({
               testId={`${testId}.missing`}
             />
           ) : (
-            <>
-              <header className="flex flex-col gap-4 border-b border-border px-6 pb-4 pt-4">
-                <div className="flex items-start gap-2">
-                  <div className="min-w-0 flex-1">
-                    <h2 className="text-title font-bold text-text">{row.supplierName}</h2>
-                    <p>
-                      <RecordNumber value={row.billNumber} muted testId={`${testId}.number`} />
-                    </p>
-                    {row.status === 'open' && row.balance > 0 ? (
-                      <p
-                        className="tabular mt-2 text-title font-bold text-text"
-                        data-testid={`${testId}.headBalance`}
-                      >
-                        {tp('purchasing.bill.balanceDue', { amount: formatMoney(row.balance) })}
-                      </p>
-                    ) : null}
-                  </div>
-                  <IconButton
-                    icon={X}
-                    label={tp('purchasing.desk.close')}
-                    className="-mr-2 shrink-0"
-                    onClick={onClose}
-                    data-testid={`${testId}.close`}
+            <RecordView
+              page={billPage(row, { pays, today: dayStart(Date.now()) })}
+              onMove={(move) => {
+                say(null);
+                setTask(move);
+              }}
+              onClose={onClose}
+              closeLabel={tp('purchasing.desk.close')}
+              notice={
+                shown === null ? null : (
+                  <Banner
+                    tone="success"
+                    message={tp(shown)}
+                    onDismiss={() => say(null)}
+                    dismissLabel={t('core.action.close')}
                   />
-                </div>
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <BillStatus bill={row} />
-                    {row.status === 'open' ? (
-                      <span className="text-small text-text-muted" data-testid={`${testId}.due`}>
-                        {dueText(row)}
-                      </span>
-                    ) : null}
-                  </div>
-                  {row.status === 'open' ? (
-                    <div className="flex flex-wrap gap-2">
-                      {/* A nota from before Bolusi is cancelled and entered again, never edited. */}
-                      {row.balance > 0 && !row.opening ? (
-                        <Button
-                          label={tp('purchasing.action.edit')}
-                          onClick={() => {
-                            say(null);
-                            setTask({ kind: 'edit' });
-                          }}
-                          data-testid={`${testId}.edit`}
-                        />
-                      ) : null}
-                      {pays && row.balance > 0 ? (
-                        <Button
-                          label={tp('purchasing.pay.action')}
-                          variant="primary"
-                          onClick={() => {
-                            say(null);
-                            setTask({ kind: 'pay' });
-                          }}
-                          data-testid={`${testId}.pay`}
-                        />
-                      ) : null}
-                    </div>
-                  ) : null}
-                </div>
-              </header>
-              <div className="min-h-0 flex-1 overflow-y-auto">
-                <div className="flex flex-col gap-8 px-6 pb-10 pt-4">
-                  {shown === null ? null : (
-                    <Banner
-                      tone="success"
-                      message={tp(shown)}
-                      onDismiss={() => say(null)}
-                      dismissLabel={t('core.action.close')}
-                    />
-                  )}
-                  <BillBody bill={row} testId={testId} />
-                  <PaymentsSection
-                    bill={row}
-                    mayCancel={pays && row.status === 'open'}
-                    onCancel={(payment) => {
-                      say(null);
-                      setTask({ kind: 'voidPayment', payment });
-                    }}
-                    testId={testId}
-                  />
-                  {row.status === 'open' && row.supplierCredit > 0 ? (
-                    <p className="text-body text-text-muted" data-testid={`${testId}.credit`}>
-                      {tp('purchasing.bill.credit', { amount: formatMoney(row.supplierCredit) })}
-                    </p>
-                  ) : null}
-                  {row.status !== 'open' && row.payments.some((p) => p.voidedAt === null) ? (
-                    <p className="text-body text-text-muted" data-testid={`${testId}.paidToCredit`}>
-                      {tp('purchasing.bill.paidToCredit')}
-                    </p>
-                  ) : null}
-                  {row.status === 'open' ? (
-                    // Apart and centred at the end, as every pane's final moves.
-                    <div className="flex flex-col items-center gap-1 pt-4">
-                      {/* A paid bill is finished: correcting it waits down here. */}
-                      {row.balance === 0 && !row.opening ? (
-                        <Button
-                          label={tp('purchasing.bill.editTitle')}
-                          variant="text"
-                          onClick={() => {
-                            say(null);
-                            setTask({ kind: 'edit' });
-                          }}
-                          data-testid={`${testId}.edit`}
-                        />
-                      ) : null}
-                      <Button
-                        label={tp('purchasing.bill.voidAction')}
-                        variant="dangerText"
-                        onClick={() => setTask({ kind: 'void' })}
-                        data-testid={`${testId}.void`}
-                      />
-                    </div>
-                  ) : null}
-                </div>
-              </div>
-            </>
+                )
+              }
+              testId={testId}
+            />
           )
         }
       </QueryPanel>
@@ -381,167 +272,6 @@ export function BillPane({
         />
       ) : null}
     </section>
-  );
-}
-
-/** A bill's nota, parts with their checks, totals and history: the pane's body. */
-function BillBody({
-  bill,
-  testId,
-}: {
-  readonly bill: BillDetailRow;
-  readonly testId: string;
-}): React.JSX.Element {
-  const open = bill.status === 'open';
-  const hints = bill.lines.map(billLineHint);
-  const check = open ? billCheckKey(bill.lines) : null;
-  return (
-    <>
-      {check === null ? null : (
-        <div data-testid={`${testId}.check`}>
-          <Banner tone="warning" message={tp(check)} />
-        </div>
-      )}
-      <div className="flex flex-col gap-1">
-        <p className="text-body text-text">{notaText(bill)}</p>
-        {bill.orderNumber === null ? null : (
-          <p className="tabular text-body text-text-muted">
-            {tp('purchasing.bill.order', { number: bill.orderNumber })}
-          </p>
-        )}
-        {bill.note === null ? null : (
-          <p className="text-body text-text">
-            {tp('purchasing.bill.noteLine', { note: bill.note })}
-          </p>
-        )}
-        {open ? null : (
-          <div data-testid={`${testId}.voided`}>
-            {bill.voidReason === null ? null : (
-              <p className="text-body text-text">{bill.voidReason}</p>
-            )}
-            {bill.voidedAt === null ? null : (
-              <p className="text-small text-text-muted">
-                {bill.voidedByName === null
-                  ? tp('purchasing.bill.voided', { date: formatDayTimeInText(bill.voidedAt) })
-                  : tp('purchasing.bill.voidedBy', {
-                      name: bill.voidedByName,
-                      date: formatDayTimeInText(bill.voidedAt),
-                    })}
-              </p>
-            )}
-          </div>
-        )}
-      </div>
-      <Section title={tp('purchasing.bill.lines')} testId={`${testId}.lines`}>
-        <ul>
-          {bill.lines.map((line, i) => (
-            <li
-              key={line.itemId}
-              className="flex items-baseline gap-4 border-b border-border py-2"
-              data-testid={`${testId}.line.${line.itemId}`}
-            >
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="text-body text-text">{line.name}</span>
-                <span className="tabular text-small text-text-muted">{billLineText(line)}</span>
-                {hints[i] === null ? null : (
-                  <span className="text-small font-semibold text-warning">{hints[i]}</span>
-                )}
-              </span>
-              <span className="tabular shrink-0 text-body text-text">
-                {formatMoney(line.amount)}
-              </span>
-            </li>
-          ))}
-        </ul>
-        <dl className="mt-2 flex flex-col gap-1">
-          {(bill.charges === 0 && bill.discount === 0) || bill.lines.length < 2 ? null : (
-            <TotalLine
-              label={tp('purchasing.bill.subtotal')}
-              value={bill.total - bill.charges + bill.discount}
-            />
-          )}
-          {bill.charges === 0 ? null : (
-            <TotalLine
-              label={tp(bill.opening ? 'purchasing.bill.openingAmount' : 'purchasing.bill.charges')}
-              value={bill.charges}
-            />
-          )}
-          {bill.discount === 0 ? null : (
-            <TotalLine label={tp('purchasing.bill.discount')} value={-bill.discount} />
-          )}
-          {/* The total gets the line above it, as on the phone. */}
-          <div className="mt-1 border-t border-border pt-2">
-            <TotalLine
-              label={tp('purchasing.bill.total')}
-              value={bill.total}
-              strong
-              struck={!open}
-              testId={`${testId}.total`}
-            />
-          </div>
-          {open && bill.paid > 0 ? (
-            <>
-              <TotalLine
-                label={tp('purchasing.bill.paid')}
-                value={bill.paid}
-                testId={`${testId}.paid`}
-              />
-              <TotalLine
-                label={tp('purchasing.bill.balance')}
-                value={bill.balance}
-                strong
-                testId={`${testId}.balance`}
-              />
-            </>
-          ) : null}
-        </dl>
-      </Section>
-      <p className="text-small text-text-muted">
-        {bill.createdByName === null
-          ? tp('purchasing.bill.recordedAt', { date: formatDayInText(bill.createdAt) })
-          : tp('purchasing.bill.recorded', {
-              name: bill.createdByName,
-              date: formatDayInText(bill.createdAt),
-            })}
-      </p>
-    </>
-  );
-}
-
-/** Where the bill stands, as a chip with its icon: every bill has one. */
-function BillStatus({ bill }: { readonly bill: BillDetailRow }): React.JSX.Element {
-  const chip = billChip(bill, dayStart(Date.now()));
-  return <Chip label={tp(chip.key)} icon={BILL_CHIP_ICON[chip.icon]} tone={chip.tone} />;
-}
-
-function TotalLine({
-  label,
-  value,
-  strong = false,
-  struck = false,
-  testId,
-}: {
-  readonly label: string;
-  readonly value: number;
-  readonly strong?: boolean;
-  readonly struck?: boolean;
-  readonly testId?: string;
-}): React.JSX.Element {
-  return (
-    <div className="flex items-baseline justify-between gap-4" data-testid={testId}>
-      <dt className={strong ? 'text-body font-semibold text-text' : 'text-body text-text-muted'}>
-        {label}
-      </dt>
-      <dd
-        className={[
-          'tabular whitespace-nowrap text-body',
-          strong ? 'font-semibold text-text' : 'text-text-muted',
-          struck ? 'text-text-muted line-through' : '',
-        ].join(' ')}
-      >
-        {formatMoney(value)}
-      </dd>
-    </div>
   );
 }
 

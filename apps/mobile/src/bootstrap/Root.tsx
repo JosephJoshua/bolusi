@@ -1069,6 +1069,19 @@ export function Root({
           ),
     [session, sessionUserId, charts, canSeeOverview],
   );
+  // Kept across renders too, so what Tanya AI says first is not counted again on every redraw.
+  const canAskAi = sessionSnapshot?.canAskAi === true;
+  const assistantControls = useMemo(
+    () =>
+      session === null ||
+      assistant === undefined ||
+      charts === undefined ||
+      conversations === undefined ||
+      !canAskAi
+        ? undefined
+        : createAssistantControls({ port: assistant, charts, conversations, session }),
+    [session, assistant, charts, conversations, canAskAi],
+  );
 
   /** The code scanner for the items list and form. It reads a code and stores nothing. */
   const scan = useScanHost(scanPlatformFixed);
@@ -1637,15 +1650,7 @@ export function Root({
               })
         }
         // "Tanya AI" from the account menu, for someone who may ask: answered on the server, as them.
-        assistant={
-          session === null ||
-          assistant === undefined ||
-          charts === undefined ||
-          conversations === undefined ||
-          sessionSnapshot?.canAskAi !== true
-            ? undefined
-            : createAssistantControls({ port: assistant, charts, conversations, session })
-        }
+        assistant={assistantControls}
         overview={overview}
         chat={chat}
         chatVoices={chatVoices}

@@ -243,7 +243,12 @@ fails a build, a boot or a test rather than waiting for review:
   through `refuseUnlessUnheard(ctx, refusal, because)` (core `module/op-rules.ts`),
   naming the records that make it wrong. The server then takes the op, flags it under
   the refusal's own key, and an owner sees why in Perlu dicek. Gaji and kasbon use it
-  (`pay/stands-flags.ts`). A right the author lacks is still refused.
+  (`pay/stands-flags.ts`), and money through an account turned off meanwhile
+  (`accountUsed` in `money/rules.ts`). Where an owner has nothing to put right (goods sold after
+  they left the list, a payment on a voided bill, which is the supplier's credit), ask
+  `isUnheard` instead: the op stands with no flag. A rule that reads a dated history (prices,
+  a customer's category) reads it from `knownFrom`, never from `deviceSyncedAt` itself: a change
+  is dated by the phone that made it, before it reached the server. A right the author lacks is still refused.
 - When a type's rule judges only newer versions, set `minPushVersion` on the type. The
   server refuses a new push below it as `SCHEMA_INVALID`; stored ops still fold at every version.
   Signed ops can't be upgraded, so raise a floor only once the app that signs the newer

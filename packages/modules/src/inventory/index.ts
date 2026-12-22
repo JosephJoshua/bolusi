@@ -31,7 +31,7 @@ export {
   type CostMovement,
   type StockChange,
 } from './cost.js';
-export { consignmentEntries, consignmentOwed, type ConsignmentEntry } from './consignment-owed.js';
+export { consignmentEntries, type ConsignmentEntry } from './consignment-owed.js';
 export type { ConsignorTarget } from './consignment.js';
 export { shopBarcode } from './barcode-label.js';
 export { costedItems, type CostedMovement } from './use-costs.js';

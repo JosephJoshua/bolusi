@@ -87,20 +87,19 @@ export function landedCosts(bills: readonly LandedBill[]): ReadonlyMap<string, n
 
 /** Each part's cost across `bills`, in all and a piece (`landedCosts`). */
 export function landedTotals(bills: readonly LandedBill[]): ReadonlyMap<string, LandedCost> {
-  // Per part, rupiah and pieces summed over the bills: costs in whole rupiah until the last step.
   const totals = new Map<string, { cost: number; pieces: number }>();
   for (const bill of bills) {
     const value = bill.lines.reduce((sum, line) => sum + line.qty * line.unitPrice, 0);
     const pieces = bill.lines.reduce((sum, line) => sum + linePieces(line), 0);
     // What the nota adds to its parts in all; below 0 when its discount is the larger.
     const adds = bill.charges - (bill.discount ?? 0);
+    // Each line takes its share in turn, so the parts add up to the nota to the rupiah.
+    const whole = value > 0 ? value : pieces;
+    let before = 0;
     for (const line of bill.lines) {
-      const share =
-        adds === 0
-          ? 0
-          : value > 0
-            ? (adds * line.qty * line.unitPrice) / value
-            : (adds * linePieces(line)) / pieces;
+      const weight = value > 0 ? line.qty * line.unitPrice : linePieces(line);
+      const share = shareOf(adds, before + weight, whole) - shareOf(adds, before, whole);
+      before += weight;
       const sum = totals.get(line.itemId) ?? { cost: 0, pieces: 0 };
       totals.set(line.itemId, {
         cost: sum.cost + line.qty * line.unitPrice + share,
@@ -109,13 +108,10 @@ export function landedTotals(bills: readonly LandedBill[]): ReadonlyMap<string, 
     }
   }
   return new Map(
-    [...totals].map(([itemId, sum]) => {
-      const cost = Math.round(sum.cost);
-      return [
-        itemId,
-        { cost, pieces: sum.pieces, unitCost: costOfPieces(cost, sum.pieces).unitCost },
-      ];
-    }),
+    [...totals].map(([itemId, sum]) => [
+      itemId,
+      { ...sum, unitCost: costOfPieces(sum.cost, sum.pieces).unitCost },
+    ]),
   );
 }
 

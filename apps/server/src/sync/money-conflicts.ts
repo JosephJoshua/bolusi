@@ -65,6 +65,7 @@ export const MONEY_PAID_AFTER_CANCEL: InvariantCheck = {
   appliesTo: [MONEY_OP.paymentReceived],
   conflictKey: MONEY_CONFLICT_KEY.paidAfterCancel,
   severity: 'significant',
+  locks: true,
   fires: (db, op) => paidAfterCancel(db as unknown as Parameters<typeof paidAfterCancel>[0], op),
 };
 

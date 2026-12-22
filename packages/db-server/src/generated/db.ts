@@ -1602,6 +1602,8 @@ export interface RepairBookings {
   id: string;
   madeAt: Int8;
   madeBy: string;
+  partItemId: string | null;
+  partName: string | null;
   problem: string;
   proposedAt: Int8 | null;
   proposedBy: string | null;
