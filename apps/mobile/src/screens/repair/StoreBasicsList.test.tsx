@@ -87,8 +87,13 @@ describe('"Siapkan toko" on Perlu dicek', () => {
       </RepairRuntimeProvider>,
     );
   }
-  const listed = (screen: ReturnType<typeof attention>) =>
-    STEPS.filter((step) => screen.query(`attention.setup.${step}`) !== null);
+  /** Every step listed, with the ones folded away while other rows wait opened first. */
+  const listed = async (screen: ReturnType<typeof attention>) => {
+    if (screen.query('attention.setup.seeAll') !== null) {
+      await press(screen, 'attention.setup.seeAll');
+    }
+    return STEPS.filter((step) => screen.query(`attention.setup.${step}`) !== null);
+  };
 
   test('each step leaves once done, and the list leaves two weeks after the first payment', async () => {
     h = await openRepairScreenHarness(94);
@@ -97,7 +102,7 @@ describe('"Siapkan toko" on Perlu dicek', () => {
     const screen = attention(h, h.ownerId, now);
     await settle();
     // Reseller prices follow the items: a percent is set per kind of goods.
-    expect(listed(screen)).toEqual(['items', 'cash', 'oldDebts', 'logo']);
+    expect(await listed(screen)).toEqual(['items', 'cash', 'oldDebts', 'logo']);
 
     const { categoryId } = (await h.runInventory(
       'addCategory',
@@ -111,7 +116,7 @@ describe('"Siapkan toko" on Perlu dicek', () => {
     )) as { itemId: string };
     await h.money('countCash', { counted: 500_000 }, h.cashierId);
     await settle();
-    expect(listed(screen)).toEqual(['resellerPrices', 'oldDebts', 'logo']);
+    expect(await listed(screen)).toEqual(['resellerPrices', 'oldDebts', 'logo']);
 
     const { categoryIds } = (await h.sales(
       'setPriceCategories',
@@ -123,7 +128,7 @@ describe('"Siapkan toko" on Perlu dicek', () => {
       h.ownerId,
     )) as { categoryIds: string[] };
     await settle();
-    expect(listed(screen)).toContain('resellerPrices');
+    expect(await listed(screen)).toContain('resellerPrices');
     await h.sales(
       'setPriceRules',
       {
@@ -137,7 +142,7 @@ describe('"Siapkan toko" on Perlu dicek', () => {
       h.ownerId,
     );
     await settle();
-    expect(listed(screen)).toEqual(['oldDebts', 'logo']);
+    expect(await listed(screen)).toEqual(['oldDebts', 'logo']);
 
     await h.sales(
       'setPrices',
@@ -155,7 +160,7 @@ describe('"Siapkan toko" on Perlu dicek', () => {
     );
     await settle();
     // The first money in: what was owed before is no longer asked for.
-    expect(listed(screen)).toEqual(['logo']);
+    expect(await listed(screen)).toEqual(['logo']);
 
     ahead = 15 * 86_400_000;
     const later = attention(h, h.ownerId, now);

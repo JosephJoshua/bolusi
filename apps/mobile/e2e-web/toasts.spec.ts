@@ -5,13 +5,13 @@
  * HONEST CEILING: a browser approximation. The real font scale and the system bars need the device.
  */
 import { expect, shoot as check, test } from './qa';
+import { readKind } from './shell';
 
 test('a toast goes when the person moves to another place', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await page.goto('/?screen=repair&state=owner&flagged=m-1,m-5');
   await expect(page.getByTestId('attention')).toBeVisible();
-  await page.mouse.move(180, 300);
-  await page.mouse.wheel(0, 2000);
+  await readKind(page, 'cash', 'Catatan kas terlambat masuk');
   await page.getByTestId('attention.countChanges.checkAll').click();
   await page.getByTestId('attention.countChanges.checkAllAsk.confirm').click();
   const toast = page.getByTestId('toast.message').filter({ visible: true });

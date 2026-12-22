@@ -5,7 +5,7 @@
 import type { Page } from '@playwright/test';
 
 import { expect, shoot as check, test } from './qa';
-import { toServisan } from './shell';
+import { readKind, toServisan } from './shell';
 
 const tap = (page: Page, testID: string) => page.getByTestId(testID).first().click();
 const shoot = (page: Page, name: string) => check(page, 'money-choices', name);
@@ -57,9 +57,8 @@ test('the owner sees each part put into Rusak in Perlu dicek and marks it checke
 }) => {
   await page.goto('/?screen=repair&state=owner');
   await expect(page.getByTestId('attention')).toBeVisible();
+  await readKind(page, 'rusak', 'Masuk rusak');
   const section = page.getByTestId('attention.intoRusaks');
-  await section.scrollIntoViewIfNeeded();
-  await expect(section).toContainText('Masuk rusak');
   const row = section.locator('[data-testid^="attention.intoRusak."]').first();
   await expect(row).toContainText('1 rusak');
   await expect(row).toContainText('Disisihkan dari stok');

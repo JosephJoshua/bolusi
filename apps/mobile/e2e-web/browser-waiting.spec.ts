@@ -31,6 +31,6 @@ test('Perlu dicek lists Rina’s browser waiting and opens Perangkat on it', asy
   await page.getByTestId('devices-decide.confirm').click();
   await expect(page.getByText('Menunggu persetujuan')).toHaveCount(0);
   await page.getByRole('button', { name: 'Kembali' }).click();
-  await expect(page.getByText('Bon perlu ditagih')).toBeVisible();
+  await expect(page.getByTestId('attention.kinds.bon')).toBeVisible();
   await expect(page.getByTestId('attention.browsers')).toHaveCount(0);
 });

@@ -283,6 +283,8 @@ export interface Attention {
   readonly recurring: readonly RecurringDue[] | null;
   /** Drawers whose last count is off and not settled yet, for whoever settles a difference. */
   readonly kasDifference: number | null;
+  /** What those counts are off by together, over or short; null with `kasDifference`. */
+  readonly kasDifferenceAmount: number | null;
   /**
    * Claim deadlines about to pass and returns a supplier has not answered; null for whoever does
    * not buy parts. States like `bon`: each leaves once sent or settled.
@@ -370,6 +372,8 @@ export interface FlaggedRow {
   readonly label: string;
   /** When the record was made, which its row shows and orders it by. */
   readonly at: number;
+  /** The rupiah that may be lost on it, which ranks it; null when no one can put a figure on it. */
+  readonly stake: number | null;
   readonly line: AttentionLine;
   /** What the opened record shows beyond its row: when it was made and when it came in, or the
    * count against what it should have been. */
@@ -463,6 +467,7 @@ function cashRow(change: CountChange, readAt: number): FlaggedRow {
     label,
     photo: null,
     at: change.entry.createdAt,
+    stake: change.entry.amountHidden ? null : change.entry.amount,
     line: {
       what: label,
       value: change.line.amount,
@@ -503,6 +508,8 @@ function countRedoneRow(change: CountChange, readAt: number): FlaggedRow {
   const on = [row.line.on, change.line.firstCount].filter((part) => part !== null);
   return {
     ...row,
+    // Its amount is all the drawer held, not what is missing from it.
+    stake: null,
     line: {
       ...row.line,
       on: on.length === 0 ? null : on.join(' · '),
@@ -575,6 +582,8 @@ function notaRow(change: CountChange, readAt: number): FlaggedRow {
   return {
     ...row,
     photo: change.entry.receipt,
+    // A nota that backs part of the cost leaves only the rest in question.
+    stake: over ? change.entry.amount - (nota.totalRp ?? 0) : change.entry.amount,
     // What went wrong, said with how far off it is, in warning colour.
     // Flagged with nothing found wrong: the server could not read the nota for sure.
     line: {
@@ -599,7 +608,16 @@ function notaRow(change: CountChange, readAt: number): FlaggedRow {
   };
 }
 
-function stockRow({ conflictId, movement }: LoweredCount, readAt: number): FlaggedRow {
+/** What `qty` pieces cost the store, in words under the row; empty for whoever may not read costs. */
+function worthText(worth: number | null): readonly string[] {
+  return worth === null ? [] : [tn('repair.attention.worth', { amount: formatMoney(worth) })];
+}
+
+function stockRow(
+  { conflictId, movement }: LoweredCount,
+  readAt: number,
+  worth: number | null,
+): FlaggedRow {
   const counted = movement.counted ?? 0;
   return {
     conflictId,
@@ -607,13 +625,17 @@ function stockRow({ conflictId, movement }: LoweredCount, readAt: number): Flagg
     label: movement.itemName,
     photo: null,
     at: movement.at,
+    stake: worth,
     line: {
       what: movement.itemName,
       value: tn('repair.attention.loweredCounts.value', { count: -movement.qty }),
-      on: tn('repair.attention.loweredCounts.counted', {
-        counted,
-        expected: counted - movement.qty,
-      }),
+      on: [
+        tn('repair.attention.loweredCounts.counted', {
+          counted,
+          expected: counted - movement.qty,
+        }),
+        ...worthText(worth),
+      ].join(' · '),
       // The reason given is what the owner checks, so it reads in text colour.
       note: movement.note,
       meta: metaLine(movement.userName, movement.at, readAt),
@@ -637,6 +659,7 @@ function rusakRow(
   { conflictId, movement }: IntoRusak,
   readAt: number,
   mayChange: boolean,
+  worth: number | null,
 ): FlaggedRow {
   const fromUse = movement.kind === 'put_back' && movement.useLabel !== null;
   const cause = movement.rusakCause;
@@ -648,6 +671,7 @@ function rusakRow(
     photo: movement.photo,
     photoOf: 'part',
     at: movement.at,
+    stake: worth,
     line: {
       what: movement.itemName,
       value: tn('repair.attention.intoRusak.value', { count: movement.qty }),
@@ -656,6 +680,7 @@ function rusakRow(
           ? tn('repair.attention.intoRusak.putBack', { use: movement.useLabel ?? '' })
           : tn('repair.attention.intoRusak.setAside'),
         rusakCauseLabel(cause),
+        ...worthText(worth),
       ].join(' · '),
       // What was wrong with it is what the owner checks, so it reads in text colour.
       note: movement.note,
@@ -717,6 +742,7 @@ function priceRow(
       .filter((part) => part !== '')
       .join(' · '),
     at: ticket.updatedAt,
+    stake: listed === null ? null : Math.max(0, listed - ticket.quoteTotal),
     ticketId: ticket.id,
     line: {
       what: repairs === '' ? ticket.ticketNumber : repairs,
@@ -752,6 +778,7 @@ function noRepairTypeRow(
       .filter((part) => part !== '')
       .join(' · '),
     at: finishedAt,
+    stake: null,
     ticketId: ticket.id,
     line: {
       what: ticket.complaint.trim() === '' ? ticket.ticketNumber : ticket.complaint,
@@ -789,6 +816,7 @@ function cancelFeeRow(low: CancelFeeLow, readAt: number): FlaggedRow {
       .filter((part) => part !== '')
       .join(' · '),
     at,
+    stake: Math.max(0, base - fee),
     ticketId: ticket.id,
     line: {
       what: ticket.complaint,
@@ -823,6 +851,7 @@ function partAfterCancelRow(taken: PartAfterCancel, readAt: number): FlaggedRow 
       .filter((part) => part !== '')
       .join(' · '),
     at,
+    stake: taken.cost,
     ticketId: ticket.id,
     line: {
       what:
@@ -859,6 +888,7 @@ function accessoryRow(removal: AccessoryRemoval, readAt: number): FlaggedRow {
     photo: null,
     label: [ticket.ticketNumber, removed].filter((part) => part !== '').join(' · '),
     at,
+    stake: null,
     ticketId: ticket.id,
     line: {
       what: removed === '' ? ticket.ticketNumber : removed,
@@ -893,6 +923,7 @@ function handoverPhotoRow(flag: HandoverPhotoFlag, readAt: number): FlaggedRow {
       .filter((part) => part !== '')
       .join(' · '),
     at,
+    stake: null,
     ticketId: ticket.id,
     line: {
       what: tn(
@@ -929,6 +960,7 @@ function orderRow(delivery: OverDelivery, readAt: number): FlaggedRow {
     photo: null,
     orderId: delivery.orderId,
     at: receipt.at,
+    stake: null,
     line: {
       what: parts === '' ? delivery.orderNumber : parts,
       value: extra > 0 ? tn('repair.attention.orderOver.value', { count: extra }) : null,
@@ -973,6 +1005,7 @@ function billPriceRow(delivery: RepricedDelivery, readAt: number): FlaggedRow {
     photo: null,
     orderId: delivery.orderId,
     at: delivery.receivedAt,
+    stake: Math.abs(moved) * delivery.qty,
     line: {
       what: delivery.itemName,
       value: tn('repair.attention.billRepriced.value', {
@@ -1014,6 +1047,7 @@ function clockRow(
     photo: clock.photo,
     photoOf: 'person',
     at: clock.at,
+    stake: null,
     line: {
       what: copy.name,
       value:
@@ -1061,6 +1095,7 @@ function commissionOverpaidRow(
     label: name,
     photo: null,
     at: payout.createdAt,
+    stake: over,
     line: {
       what: name,
       value:
@@ -1095,6 +1130,15 @@ const PAY_OFFLINE_NOTE = {
   taxNotAsSet: 'repair.attention.payOffline.taxChanged',
 } as const satisfies Record<PayoutStands, RepairKey>;
 
+/** The rupiah handed out beyond what was due, when one figure says it. */
+function payOfflineStake(one: StandingPay): number | null {
+  if (one.kind === 'advance') return one.advance.voidedAt === null ? one.advance.amount : null;
+  const { paid, salary, salarySet, voidedAt } = one.payout;
+  if (voidedAt !== null) return null;
+  if (one.why === 'monthPaid') return paid;
+  return one.why === 'salaryAboveTerms' ? Math.max(0, salary - salarySet) : null;
+}
+
 /** How far off the salary paid was, when that is what changed; else what was handed over. */
 function payOfflineValue(one: StandingPay): string {
   if (one.kind === 'advance') return formatMoney(one.advance.amount);
@@ -1122,6 +1166,7 @@ function payOfflineRow(one: StandingPay, readAt: number): FlaggedRow {
     label: name,
     photo: null,
     at: record.createdAt,
+    stake: payOfflineStake(one),
     line: {
       what: name,
       value: payOfflineValue(one),
@@ -1174,6 +1219,7 @@ function kasbonOverpaidRow(
     label: name,
     photo: null,
     at: repayment.createdAt,
+    stake: over,
     line: {
       what: name,
       value:
@@ -1211,6 +1257,7 @@ function transferRow({ conflictId, record }: FlaggedTransfer, readAt: number): F
     label: record.transferNumber,
     photo: null,
     at: record.at,
+    stake: null,
     line: {
       what: parts === '' ? record.transferNumber : parts,
       value: tn(
@@ -1304,6 +1351,7 @@ function arrivedLateRow(late: ArrivedLate, readAt: number): FlaggedRow {
     label: `${what} ${late.number}`,
     photo: null,
     at: late.at,
+    stake: null,
     line: {
       what,
       value:
@@ -1344,6 +1392,21 @@ function arrivedLateRow(late: ArrivedLate, readAt: number): FlaggedRow {
 }
 
 /** The flagged records this person may check, grouped by kind, empty kinds left out. */
+/** This store's average cost a piece of each part; none for whoever may not read costs. */
+async function readPieceCosts(
+  inventory: RepairRuntime['inventory'],
+  itemIds: readonly string[],
+): Promise<ReadonlyMap<string, number>> {
+  if (inventory?.hasPermission(INVENTORY_PERMISSION.readCost) !== true) return new Map();
+  const costs = await Promise.all(
+    [...new Set(itemIds)].map(async (itemId) => {
+      const average = (await inventory.query('itemCost', { itemId })).rows[0]?.average ?? null;
+      return average === null ? [] : [[itemId, average] as const];
+    }),
+  );
+  return new Map(costs.flat());
+}
+
 async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly FlaggedGroup[]> {
   const [
     paidAfterCancel,
@@ -1394,6 +1457,14 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     readFlaggedTransfers(rt.inventory, rt.conflicts),
     readArrivedLate(rt, rt.conflicts),
   ]);
+  const costs = await readPieceCosts(
+    rt.inventory,
+    [...(stock ?? []), ...(rusak ?? [])].map(({ movement }) => movement.itemId),
+  );
+  const worth = ({ itemId, qty }: { readonly itemId: string; readonly qty: number }) => {
+    const cost = costs.get(itemId);
+    return cost === undefined ? null : cost * Math.abs(qty);
+  };
   // Oldest first by the time each row shows, as requests are.
   const byTime = (rows: FlaggedRow[]): FlaggedRow[] => rows.sort((a, b) => a.at - b.at);
   const groups: FlaggedGroup[] = [
@@ -1411,7 +1482,10 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
       rows: byTime((accountClosed ?? []).map((change) => accountClosedRow(change, now))),
     },
     { kind: 'nota', rows: byTime((nota ?? []).map((change) => notaRow(change, now))) },
-    { kind: 'stock', rows: byTime((stock ?? []).map((count) => stockRow(count, now))) },
+    {
+      kind: 'stock',
+      rows: byTime((stock ?? []).map((count) => stockRow(count, now, worth(count.movement)))),
+    },
     {
       kind: 'rusak',
       rows: byTime(
@@ -1420,6 +1494,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
             move,
             now,
             rt.inventory?.hasPermission(INVENTORY_PERMISSION.restoreRusak) === true,
+            worth(move.movement),
           ),
         ),
       ),
@@ -1596,7 +1671,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
       : null;
 
   const kasDifference = rt.money.hasPermission(MONEY_PERMISSION.adjustCash)
-    ? await countKasDifferences(rt.money)
+    ? await readKasDifferences(rt.money)
     : null;
 
   const wrongGrades = can.warrantyException ? await readWrongGrades(rt, now) : null;
@@ -1618,7 +1693,8 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     lostCarts,
     bon,
     recurring,
-    kasDifference,
+    kasDifference: kasDifference?.drawers ?? null,
+    kasDifferenceAmount: kasDifference?.amount ?? null,
     claims: await readClaimReminders(inventory, purchasing, now),
     flagged,
     margins,
@@ -1659,15 +1735,21 @@ async function readBon(
   return rows;
 }
 
-/** The store's drawers whose latest count is off and still waits to be settled. */
-async function countKasDifferences(money: RepairRuntime['money']): Promise<number> {
+/** The store's drawers whose latest count is off and still waits to be settled, and by how much. */
+async function readKasDifferences(
+  money: RepairRuntime['money'],
+): Promise<{ readonly drawers: number; readonly amount: number }> {
   const drawers = (await money.query('drawers', {})).rows.filter((row) => row.active);
   let waiting = 0;
+  let amount = 0;
   for (const drawer of drawers) {
     const read = (await money.query('cashDrawer', { drawer: drawer.ref })).rows[0];
-    if (read !== undefined && differenceToSettle(read.counts) !== null) waiting += 1;
+    const count = read === undefined ? null : differenceToSettle(read.counts);
+    if (count === null) continue;
+    waiting += 1;
+    amount += Math.abs(count.difference);
   }
-  return waiting;
+  return { drawers: waiting, amount };
 }
 
 /** 1 when the store's open opname waits on this approver, else 0. */
@@ -1928,9 +2010,8 @@ export function ticketLine(
 }
 
 /**
- * The sections of Perlu dicek, in the one order the phone and the PC both show: the requests waiting
- * on an answer first, then a part in another Kualitas, then the cash records and counts flagged.
- * The counts of what else waits come after all of them.
+ * The kinds of row in Perlu dicek, in the order the phone and the PC offer them to read one at a
+ * time. All of them together are ranked by `rankedAttention`.
  */
 export const ATTENTION_SECTIONS = [
   'requests',
@@ -2004,7 +2085,17 @@ export const ATTENTION_SECTION_COPY: Readonly<
 };
 
 /** One row of a section, with what it opens. */
-export type AttentionItem =
+export type AttentionItem = AttentionRank & AttentionRecord;
+
+/** What ranks a row among all the others (`rankedAttention`). */
+interface AttentionRank {
+  /** The rupiah that may be lost on it; null when no one can put a figure on it. */
+  readonly stake: number | null;
+  /** Since when it waits. */
+  readonly since: number;
+}
+
+type AttentionRecord =
   | {
       readonly section: 'requests';
       readonly id: string;
@@ -2140,6 +2231,11 @@ function bonLine(bon: BonCustomer, readAt: number): AttentionLine {
   };
 }
 
+/** Noon of a monthly cost's due day, in the store's time. */
+function recurringDueAt(due: RecurringDue): number {
+  return Date.parse(`${due.dueOn}T12:00:00Z`) - STORE_UTC_OFFSET_MS;
+}
+
 /**
  * A month of a monthly cost still to pay: what it is and what it usually costs, then its due date,
  * or once the month is past how many days late it is, in warning colour.
@@ -2154,7 +2250,7 @@ export function recurringLine(due: RecurringDue, readAt: number): AttentionLine 
     ...(isLate(due, readAt)
       ? {
           note: tn('repair.attention.bon.late', {
-            days: daysBefore(Date.parse(`${due.dueOn}T12:00:00Z`) - STORE_UTC_OFFSET_MS, readAt),
+            days: daysBefore(recurringDueAt(due), readAt),
           }),
           noteWarns: true as const,
         }
@@ -2214,6 +2310,8 @@ export function attentionGroups(attention: Attention, readAt: number): readonly 
         section: 'requests' as const,
         id: request.request.id,
         line: requestLine(request, readAt),
+        stake: null,
+        since: request.request.requestedAt,
         request,
       })),
     },
@@ -2223,6 +2321,8 @@ export function attentionGroups(attention: Attention, readAt: number): readonly 
         section: 'wrongGrades' as const,
         id: ticket.ticket.id,
         line: wrongGradeLine(ticket, readAt),
+        stake: null,
+        since: ticket.takenAt,
         ticket,
       })),
     },
@@ -2232,6 +2332,8 @@ export function attentionGroups(attention: Attention, readAt: number): readonly 
         section: 'bon' as const,
         id: bon.customerId,
         line: bonLine(bon, readAt),
+        stake: bon.overdue > 0 ? bon.overdue : (bon.overLimit?.owed ?? 0),
+        since: bon.dueAt ?? readAt,
         bon,
       })),
     },
@@ -2241,6 +2343,8 @@ export function attentionGroups(attention: Attention, readAt: number): readonly 
         section: 'recurring' as const,
         id: `${due.cost.id}.${due.month}`,
         line: recurringLine(due, readAt),
+        stake: null,
+        since: recurringDueAt(due),
         due,
       })),
     },
@@ -2250,6 +2354,9 @@ export function attentionGroups(attention: Attention, readAt: number): readonly 
         section: 'margins' as const,
         id: margin.row.id,
         line: marginLine(margin),
+        // Nothing is lost on it yet: it is what the next repair leaves.
+        stake: null,
+        since: readAt,
         margin,
       })),
     },
@@ -2259,6 +2366,8 @@ export function attentionGroups(attention: Attention, readAt: number): readonly 
         section: 'claimSoon' as const,
         id: claim.key,
         line: claimLine(claim, readAt),
+        stake: null,
+        since: readAt,
         claim,
       })),
     },
@@ -2268,6 +2377,8 @@ export function attentionGroups(attention: Attention, readAt: number): readonly 
         section: 'unanswered' as const,
         id: waiting.id,
         line: unansweredLine(waiting, readAt),
+        stake: null,
+        since: waiting.sentAt,
         waiting,
       })),
     },
@@ -2277,6 +2388,8 @@ export function attentionGroups(attention: Attention, readAt: number): readonly 
         section: group.kind,
         id: flagged.entityId,
         line: flagged.line,
+        stake: flagged.stake,
+        since: flagged.at,
         flagged,
       })),
     })),

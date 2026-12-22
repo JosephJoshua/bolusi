@@ -87,6 +87,16 @@ describe('SegmentedControl in a scrolling row', () => {
     expect(scrollXCalls).toEqual([{ x: 520 + 160 + space['3xl'] - 360 }]);
   });
 
+  test('a picked view wider than the room between the fades shows its start', () => {
+    scrollXCalls.length = 0;
+    const r = render(views('approvals'));
+    fire(r.get('views.approvals'), 'onLayout', {
+      nativeEvent: { layout: { x: 520, y: 0, width: 310, height: 36 } },
+    });
+    fire(r.get('views'), 'onLayout', layout(360));
+    expect(scrollXCalls).toEqual([{ x: 520 - space['3xl'] }]);
+  });
+
   test('a jump made before the row had its full width is made again once it has', () => {
     scrollXCalls.length = 0;
     const r = render(views('approvals'));
