@@ -110,6 +110,12 @@ const saleOfPiece: OperationUnit['key'] = (op) => {
   return typeof id === 'string' ? id : null;
 };
 
+/** The new sale of an exchange, whose unit its pieces brought back are part of. */
+const exchangeOf: OperationUnit['key'] = (op) => {
+  const id = (op.payload as { readonly exchangeTo?: unknown }).exchangeTo;
+  return typeof id === 'string' ? id : null;
+};
+
 /** The warranty claim a swap is made under: their unit closes with the claim. */
 const claimOfSwap: OperationUnit['key'] = (op) => {
   const id = (op.payload as { readonly sink?: { readonly id?: unknown } }).sink?.id;
@@ -350,6 +356,15 @@ export const itemSaleReversedPayload = itemSaleReversedPayloadV1
     path: ['cause'],
   });
 
+/** As `itemSaleReversedPayload`, with the sale of the goods taken instead, which its unit shares. */
+export const itemExchangedPayload = itemSaleReversedPayloadV1
+  .extend({ cause: zRusakCause.optional(), exchangeTo: zUuidV7 })
+  .strict()
+  .refine((payload) => (payload.damaged === true) === (payload.cause !== undefined), {
+    message: 'a cause with damaged pieces, and only then',
+    path: ['cause'],
+  });
+
 /** A voided delivery's or arrival's parts back out of stock: as they came, filed under it. */
 export const receiptReversedPayload = z
   .object({
@@ -529,6 +544,20 @@ export function inventoryOperations(
       rule: itemSaleReversedRule(sinks),
       // With "Batalkan penjualan" or "Retur barang", which give the sale's money back.
       permission: MONEY_PERMISSION.refund,
+      read: INVENTORY_PERMISSION.read,
+      entityType: INVENTORY_MOVEMENT_ENTITY,
+      places: SALE_PLACES,
+    },
+    [INVENTORY_OP.itemExchanged]: {
+      schemaVersion: 1,
+      // Comes back only with the whole exchange, the new goods sold and paid (core op-units.ts).
+      unit: { key: exchangeOf, role: 'part' },
+      payload: itemExchangedPayload,
+      reversal: 'Not reversible: the pieces came back. Selling them again is a new sale.',
+      apply: itemSaleReversedApplier,
+      rule: itemSaleReversedRule(sinks),
+      // No money leaves with it: whoever sells swaps goods.
+      permission: SALES_PERMISSION.sell,
       read: INVENTORY_PERMISSION.read,
       entityType: INVENTORY_MOVEMENT_ENTITY,
       places: SALE_PLACES,

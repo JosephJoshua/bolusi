@@ -517,10 +517,11 @@ export const AI_SUMMARY_MEASURES = [
 ] as const satisfies readonly AiMeasure[];
 export type AiSummaryMeasure = (typeof AI_SUMMARY_MEASURES)[number];
 
-/** The fixed checks counted beside the figures: servisan past the store's late days, parts low,
- * and slow items when there are more of them than the day before. */
+/** The fixed checks counted beside the figures: servisan past the store's late days, supplier
+ * bills past their due day (in Rupiah; the others count), parts low, and slow items when there are more of them than the day before. */
 export const AI_SUMMARY_CHECKS = [
   'repair.late',
+  'purchasing.overdue',
   'inventory.low',
   'inventory.slow',
 ] as const satisfies readonly AiMeasure[];

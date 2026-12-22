@@ -1,6 +1,9 @@
 // The catalog key for each stored repair value. Values are stored as stable keys (a check, a
 // peripheral, a photo slot) so either language reads them; a key this build does not know shows as
 // it was stored. An intake list item the owner named shows that name instead.
+import { tm } from '../money/i18n.js';
+import { type PaymentDeposit } from '../money/payment-entry.js';
+import { SYSTEM_ACCOUNT } from '../money/constants.js';
 import {
   formatMoney,
   formatPhone,
@@ -28,6 +31,8 @@ import {
   type StaleStep,
   type TicketAction,
   type TicketStatus,
+  INTAKE_PROBLEM_KEY,
+  type IntakeProblem,
 } from './flows.js';
 import type { SpecFactKey } from './device-specs.js';
 import type { ScreenLockKind } from './screen-lock.js';
@@ -317,6 +322,7 @@ export const DOWN_PAYMENT_GAP_KEY: Readonly<Record<DownPaymentGap, RepairKey>> =
   aboveTotal: 'repair.problem.downPaymentAboveTotal',
   amount: 'repair.hint.downPayment',
   method: 'repair.problem.downPaymentMethod',
+  deposit: 'repair.problem.downPaymentDeposit',
   reference: 'repair.problem.downPaymentReference',
   correctAmount: 'repair.hint.downPaymentCorrect',
   same: 'repair.hint.downPaymentSame',
@@ -501,7 +507,13 @@ export function historyEntry(event: TicketEventRow): {
  * One method's part of what goes back at handover: "Kembalikan lewat Transfer BCA" to the counter,
  * "Dikembalikan lewat Transfer BCA" on the slip; cash reads "Kembalikan tunai".
  */
-export function refundLabel(refund: Pick<TicketRefund, 'name'>, on: 'screen' | 'slip'): string {
+export function refundLabel(
+  refund: Pick<TicketRefund, 'name' | 'account'>,
+  on: 'screen' | 'slip',
+): string {
+  if (refund.account === SYSTEM_ACCOUNT.customerDeposits) {
+    return tn(on === 'slip' ? 'repair.slip.refundDeposit' : 'repair.price.refundDeposit');
+  }
   if (refund.name === null) {
     return tn(on === 'slip' ? 'repair.slip.refundCash' : 'repair.price.refundCash');
   }
@@ -519,9 +531,21 @@ export function downPaymentChangeLine(
   current: number | null,
   amount: number | null,
   method: string,
+  fromDeposit = false,
 ): string | null {
   const recorded = current ?? 0;
   if (amount === null || amount === 0 || amount === recorded) return null;
+  if (fromDeposit) {
+    return amount > recorded
+      ? tn('repair.downPayment.raisedDeposit', {
+          added: formatMoney(amount - recorded),
+          current: formatMoney(recorded),
+        })
+      : tn('repair.downPayment.replacedDeposit', {
+          current: formatMoney(recorded),
+          amount: formatMoney(amount),
+        });
+  }
   return amount > recorded
     ? tn('repair.downPayment.raised', {
         added: formatMoney(amount - recorded),
@@ -636,4 +660,17 @@ export function technicianFacts(
   ]
     .filter((part) => part !== null)
     .join(' · ');
+}
+
+/** What is wrong with the DP typed at intake: above the total, or above what Titipan has left. */
+export function intakeDownPaymentError(
+  problems: readonly IntakeProblem[],
+  deposit: PaymentDeposit | null,
+): string | undefined {
+  if (problems.includes('downPaymentAboveTotal')) {
+    return tn(INTAKE_PROBLEM_KEY.downPaymentAboveTotal);
+  }
+  return problems.includes('downPaymentDeposit') && deposit !== null
+    ? tm('money.pay.problem.deposit', { amount: formatMoney(deposit.left) })
+    : undefined;
 }

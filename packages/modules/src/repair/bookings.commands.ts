@@ -11,6 +11,7 @@ import { REPAIR_BOOKING_ENTITY, REPAIR_BOOKING_LINK_ENTITY, REPAIR_OP } from './
 import { zPhone } from './phone-input.js';
 import {
   bookingDetailsPayload,
+  bookingPartSetPayload,
   bookingTimePayload,
   type BookingDetailsPayload,
 } from './operations.js';
@@ -77,7 +78,14 @@ export async function changeBookingHandler(
     );
   }
   return {
-    ops: [bookingOp(ctx, booking.id, REPAIR_OP.bookingChanged, details)],
+    ops: [
+      bookingOp(ctx, booking.id, REPAIR_OP.bookingChanged, details),
+      // The part was picked for the phone it named before.
+      ...(booking.part === null ||
+      (booking.deviceBrand === details.device.brand && booking.deviceModel === details.device.model)
+        ? []
+        : [bookingOp(ctx, booking.id, REPAIR_OP.bookingPartSet, { part: null })]),
+    ],
     result: { bookingId },
   };
 }
@@ -120,6 +128,20 @@ export async function proposeBookingTimeHandler(
 ): Result {
   return {
     ops: [bookingOp(ctx, bookingId, REPAIR_OP.bookingProposed, { at })],
+    result: { bookingId },
+  };
+}
+
+export const setBookingPartInput = bookingPartSetPayload.extend({ bookingId: z.string().min(1) });
+export type SetBookingPartInput = z.input<typeof setBookingPartInput>;
+
+/** The sparepart the repair needs, so the store gets it in before the customer comes. */
+export async function setBookingPartHandler(
+  { bookingId, part }: z.output<typeof setBookingPartInput>,
+  ctx: CommandContext,
+): Result {
+  return {
+    ops: [bookingOp(ctx, bookingId, REPAIR_OP.bookingPartSet, { part })],
     result: { bookingId },
   };
 }

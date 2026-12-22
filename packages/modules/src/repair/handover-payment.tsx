@@ -13,6 +13,7 @@ import {
   lastLineNumber,
   newPaymentLine,
   paymentEntry,
+  type PaymentDeposit,
   type PaymentEntry,
   type PaymentLine,
 } from '../money/payment-entry.js';
@@ -30,6 +31,8 @@ export interface HandoverPayment {
   readonly lines: readonly PaymentLine[];
   readonly setLines: (lines: readonly PaymentLine[]) => void;
   readonly newKey: () => string;
+  /** The customer's deposit ("Titipan"), offered as a method while something is left. */
+  readonly deposit: PaymentDeposit | null;
   /** Against what is due less QR payments still on their way here. */
   readonly entry: PaymentEntry;
   readonly qris: QrisCheckout;
@@ -93,6 +96,7 @@ export function useHandoverPayment(
   due: number,
   accounts: readonly PaymentAccountRow[],
   qrisInput: HandoverQris,
+  deposit: PaymentDeposit | null,
   /** A kept handover's payment, restored as it was entered. */
   restored?: HandoverPaymentDraft | null,
 ): HandoverPayment {
@@ -122,6 +126,7 @@ export function useHandoverPayment(
     cash.ref,
     qris.qrAccounts,
     qris.blocking,
+    deposit,
   );
   const unpaid = access.kind !== 'none' && payLater && due > 0;
   const allowed = access.kind === 'own' || access.kind === 'permitted';
@@ -130,6 +135,7 @@ export function useHandoverPayment(
     lines,
     setLines,
     newKey: () => `line${String((keys.current += 1))}`,
+    deposit,
     entry,
     qris,
     unpaid,

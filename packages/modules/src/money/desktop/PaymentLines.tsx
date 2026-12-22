@@ -199,7 +199,7 @@ export function PaymentLines({
                       { amount: formatMoney(deposit.left) },
                     )}
                   </p>
-                ) : kind === 'cash' ? (
+                ) : kind === 'deposit' ? null : kind === 'cash' ? (
                   <TextField
                     label={tm('money.pay.tendered')}
                     prefix={tm('money.pay.currency')}

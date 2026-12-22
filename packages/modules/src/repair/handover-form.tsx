@@ -14,11 +14,17 @@ import { payLaterHintKey, useHandoverPayment, type HandoverPayment } from './han
 import type { RepairKey } from './i18n.js';
 import type { TicketDetailRow } from './queries.js';
 import { freeHandoverNeedsOwner } from './rules.js';
-import { usePaymentAccounts, useRepairRuntime, useTicketQris } from './runtime.js';
+import {
+  useCustomerDeposit,
+  usePaymentAccounts,
+  useRepairRuntime,
+  useTicketQris,
+} from './runtime.js';
 
 /** What the handover reads off the servisan: its bill, what was paid, and what the checks cover. */
 export type HandoverTicket = Pick<
   TicketDetailRow,
+  | 'customerId'
   | 'outcome'
   | 'peripherals'
   | 'quoteTotal'
@@ -76,7 +82,14 @@ export function useHandoverForm(
     ticket === undefined ? { kind: 'due' as const, amount: 0 } : ticketBalance(ticket);
   const due = balance.kind === 'due' ? balance.amount : 0;
   const qris = useTicketQris(ticketId, ticket?.ticketNumber ?? null);
-  const payment = useHandoverPayment(ticketId, due, accounts, qris, restored?.payment);
+  const payment = useHandoverPayment(
+    ticketId,
+    due,
+    accounts,
+    qris,
+    useCustomerDeposit(ticket?.customerId ?? null),
+    restored?.payment,
+  );
   const checks = useHandoverChecks(ticket, restored?.ticked);
   const free = useFreeHandover(ticketId);
   // A free repair is an owner's call: theirs, or one they approved for it as it stands.

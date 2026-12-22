@@ -13,6 +13,7 @@ import {
   pickedLine,
   returnActionLabel,
   type ReturnBackLine,
+  type PiecesForm,
   type SaleReturn,
 } from '../sale-return.js';
 import { ReturnStatus } from './CancelStatus.js';
@@ -30,7 +31,6 @@ export function ReturnSaleDialog({
   // Another's ask is this person's to answer first: the pieces can be picked, not asked for.
   const held = waiting || sale.status === 'answerFirst';
   const last = sale.totals[sale.totals.length - 1];
-  const sums = sale.totals.slice(0, -1);
   // A dialog over the sale is a step of its own: the sale's note goes when it opens.
   useToastScope(`dialog:${testId}`, { over: true });
   return (
@@ -114,50 +114,7 @@ export function ReturnSaleDialog({
         ) : (
           <>
             <p className="text-body text-text-muted">{tsales('sales.return.hint')}</p>
-            <ul className="divide-y divide-border" data-testid={`${testId}.lines`}>
-              {sale.lines.map((line) => (
-                <li key={line.itemId} className="flex flex-col gap-2 py-2">
-                  <div className="flex items-start gap-4">
-                    <div className="min-w-0 flex-1">
-                      <QtyField
-                        label={line.name}
-                        value={line.qty}
-                        onChange={(qty) => sale.setQty(line.itemId, qty)}
-                        min={0}
-                        max={line.left}
-                        hint={
-                          line.returnedBefore > 0
-                            ? `${tsales('sales.return.sold', { count: line.sold })} · ${tsales(
-                                'sales.return.returnedBefore',
-                                { count: line.returnedBefore },
-                              )}`
-                            : tsales('sales.return.sold', { count: line.sold })
-                        }
-                        testId={`${testId}.line.${line.itemId}.qty`}
-                      />
-                    </div>
-                    <div className="w-32 shrink-0 pt-[34px]">
-                      {line.service ? null : (
-                        <Switch
-                          label={tsales('sales.return.damaged')}
-                          checked={line.damaged}
-                          onChange={(damaged) => sale.setDamaged(line.itemId, damaged)}
-                          disabled={line.qty === 0 || waiting}
-                          testId={`${testId}.line.${line.itemId}.damaged`}
-                        />
-                      )}
-                    </div>
-                  </div>
-                  {line.damaged && line.qty > 0 ? (
-                    <RusakCausePicker
-                      value={line.cause}
-                      onChange={(cause) => sale.setCause(line.itemId, cause)}
-                      testId={`${testId}.line.${line.itemId}.cause`}
-                    />
-                  ) : null}
-                </li>
-              ))}
-            </ul>
+            <PieceRows form={sale} testId={testId} />
           </>
         )}
         {waiting ? (
@@ -174,30 +131,101 @@ export function ReturnSaleDialog({
             data-testid={`${testId}.reason`}
           />
         )}
-        {/* Why the refund is smaller, then how what goes back adds up. */}
-        {sale.paketNote === null ? null : (
-          <p className="text-small text-text-muted" data-testid={`${testId}.paketBroken`}>
-            {sale.paketNote}
-          </p>
-        )}
-        {sums.length === 0 ? null : (
-          <div className="flex flex-col gap-1" data-testid={`${testId}.sums`}>
-            {sums.map((total) => (
-              <p
-                key={total.key}
-                className="flex flex-wrap justify-between gap-x-3 text-body"
-                data-testid={`${testId}.${total.key}`}
-              >
-                <span className="text-text-muted">{total.label}</span>
-                <span className="tabular text-text">{formatMoney(total.amount)}</span>
-              </p>
-            ))}
-          </div>
-        )}
+        <PieceSums form={sale} testId={testId} />
         {/* How what goes back goes: each way the sale was paid. */}
         <BackByList lines={sale.backBy} testId={`${testId}.backBy`} />
       </div>
     </Dialog>
+  );
+}
+
+/** The sale's items, each with how many came back, whether damaged, and why. */
+export function PieceRows({
+  form,
+  testId,
+}: {
+  readonly form: PiecesForm;
+  readonly testId: string;
+}): React.JSX.Element {
+  return (
+    <ul className="divide-y divide-border" data-testid={`${testId}.lines`}>
+      {form.lines.map((line) => (
+        <li key={line.itemId} className="flex flex-col gap-2 py-2">
+          <div className="flex items-start gap-4">
+            <div className="min-w-0 flex-1">
+              <QtyField
+                label={line.name}
+                value={line.qty}
+                onChange={(qty) => form.setQty(line.itemId, qty)}
+                min={0}
+                max={line.left}
+                hint={
+                  line.returnedBefore > 0
+                    ? `${tsales('sales.return.sold', { count: line.sold })} · ${tsales(
+                        'sales.return.returnedBefore',
+                        { count: line.returnedBefore },
+                      )}`
+                    : tsales('sales.return.sold', { count: line.sold })
+                }
+                testId={`${testId}.line.${line.itemId}.qty`}
+              />
+            </div>
+            <div className="w-32 shrink-0 pt-[34px]">
+              {line.service ? null : (
+                <Switch
+                  label={tsales('sales.return.damaged')}
+                  checked={line.damaged}
+                  onChange={(damaged) => form.setDamaged(line.itemId, damaged)}
+                  disabled={line.qty === 0}
+                  testId={`${testId}.line.${line.itemId}.damaged`}
+                />
+              )}
+            </div>
+          </div>
+          {line.damaged && line.qty > 0 ? (
+            <RusakCausePicker
+              value={line.cause}
+              onChange={(cause) => form.setCause(line.itemId, cause)}
+              testId={`${testId}.line.${line.itemId}.cause`}
+            />
+          ) : null}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Why the amount is smaller, then how the last figure (the footer's) adds up. */
+export function PieceSums({
+  form,
+  testId,
+}: {
+  readonly form: PiecesForm;
+  readonly testId: string;
+}): React.JSX.Element {
+  const sums = form.totals.slice(0, -1);
+  return (
+    <>
+      {form.paketNote === null ? null : (
+        <p className="text-small text-text-muted" data-testid={`${testId}.paketBroken`}>
+          {form.paketNote}
+        </p>
+      )}
+      {sums.length === 0 ? null : (
+        <div className="flex flex-col gap-1" data-testid={`${testId}.sums`}>
+          {sums.map((total) => (
+            <p
+              key={total.key}
+              className="flex flex-wrap justify-between gap-x-3 text-body"
+              data-testid={`${testId}.${total.key}`}
+            >
+              <span className="text-text-muted">{total.label}</span>
+              <span className="tabular text-text">{formatMoney(total.amount)}</span>
+            </p>
+          ))}
+        </div>
+      )}
+    </>
   );
 }
 

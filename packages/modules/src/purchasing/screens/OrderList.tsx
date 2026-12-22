@@ -52,8 +52,8 @@ import {
   BILL_LIST_FILTERS,
   billChipIn,
   billRowLines,
-  wholeParts,
 } from '../payments/pay-form.js';
+import { wholeParts } from '../../shared/whole-parts.js';
 import type { ReturnRow } from '../returns/queries.js';
 import { ClaimsSection } from './ClaimScreens.js';
 import { returnChip, returnProgress } from '../returns/return-form.js';

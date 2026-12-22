@@ -1129,12 +1129,20 @@ export interface SaleReturnRow {
   readonly askedByName: string | null;
   readonly reason: string;
   readonly amount: number;
+  /** "Tukar barang": the sale of the goods taken instead; null for a return. */
+  readonly exchange: SaleRef | null;
   readonly lines: readonly {
     readonly itemId: string;
     readonly name: string;
     readonly qty: number;
     readonly damaged: boolean;
   }[];
+}
+
+/** Another sale a sale names. */
+export interface SaleRef {
+  readonly saleId: string;
+  readonly saleNumber: string;
 }
 
 export interface SaleRow {
@@ -1180,6 +1188,8 @@ export interface SaleRow {
   readonly returns: readonly SaleReturnRow[];
   /** What the returns took off its total. */
   readonly returnedAmount: number;
+  /** "Tukar barang": the sale whose pieces paid for this one; null when none did. */
+  readonly exchangedFrom: SaleRef | null;
   /** Its warranty swaps, oldest first. */
   readonly claims: readonly SaleClaimRow[];
 }
@@ -1231,7 +1241,14 @@ async function saleHandler(
         .onRef('approvalRequests.id', '=', 'salesReturns.id')
         .onRef('approvalRequests.tenantId', '=', 'salesReturns.tenantId'),
     )
+    .leftJoin('salesSales as swapped', (join) =>
+      join
+        .onRef('swapped.id', '=', 'salesReturns.exchangeSaleId')
+        .onRef('swapped.tenantId', '=', 'salesReturns.tenantId'),
+    )
     .select([
+      'salesReturns.exchangeSaleId',
+      'swapped.saleNumber as exchangeNumber',
       'salesReturns.id',
       'salesReturns.amount',
       'salesReturns.reason',
@@ -1244,6 +1261,17 @@ async function saleHandler(
     .orderBy('salesReturns.returnedAt')
     .orderBy('salesReturns.id')
     .execute();
+  const exchangedFrom = await qctx.db
+    .selectFrom('salesReturns')
+    .innerJoin('salesSales', (join) =>
+      join
+        .onRef('salesSales.id', '=', 'salesReturns.saleId')
+        .onRef('salesSales.tenantId', '=', 'salesReturns.tenantId'),
+    )
+    .select(['salesSales.id as saleId', 'salesSales.saleNumber'])
+    .where('salesReturns.exchangeSaleId', '=', input.saleId)
+    .where('salesReturns.tenantId', '=', qctx.tenantId)
+    .executeTakeFirst();
   const returnLines = await qctx.db
     .selectFrom('salesReturnLines')
     .select(['returnId', 'itemId', 'qty', 'damaged'])
@@ -1350,6 +1378,10 @@ async function saleHandler(
               : (names.get(one.askedBy) ?? null),
           reason: one.reason,
           amount: Number(one.amount),
+          exchange:
+            one.exchangeSaleId === null
+              ? null
+              : { saleId: one.exchangeSaleId, saleNumber: one.exchangeNumber ?? '' },
           lines: returnLines
             .filter((line) => line.returnId === one.id)
             .map((line) => ({
@@ -1360,6 +1392,7 @@ async function saleHandler(
             })),
         })),
         returnedAmount: returns.reduce((sum, one) => sum + Number(one.amount), 0),
+        exchangedFrom: exchangedFrom ?? null,
         claims: claims.map((one) => ({
           id: one.id,
           at: Number(one.claimedAt),
@@ -1397,6 +1430,8 @@ export interface DaySaleRow {
   readonly cancelled: boolean;
   /** What its returns took off, whenever they were: the day's takings count the rest. */
   readonly returned: number;
+  /** All of `returned` came back for other goods ("Tukar barang"), none for money. */
+  readonly exchanged: boolean;
 }
 
 /** More than a store sells in a day; a longer day is cut and says so through `nextCursor`. */
@@ -1478,12 +1513,20 @@ async function saleRows(
     ),
     qctx.db
       .selectFrom('salesReturns')
-      .select((eb) => ['saleId', eb.fn.sum<number | string>('amount').as('amount')])
+      .select((eb) => [
+        'saleId',
+        eb.fn.sum<number | string>('amount').as('amount'),
+        eb.fn.count<number | string>('id').as('all'),
+        eb.fn.count<number | string>('exchangeSaleId').as('exchanged'),
+      ])
       .where('tenantId', '=', qctx.tenantId)
       .where('saleId', 'in', ids)
       .groupBy('saleId')
       .execute(),
   ]);
+  const exchanged = new Set(
+    returns.filter((row) => Number(row.all) === Number(row.exchanged)).map((row) => row.saleId),
+  );
   const returnedOf = new Map(returns.map((row) => [row.saleId, Number(row.amount)]));
   const itemNames = new Map<string, string[]>();
   for (const line of lines) {
@@ -1503,6 +1546,7 @@ async function saleRows(
     itemNames: itemNames.get(sale.id) ?? [],
     cancelled: sale.cancelledAt !== null,
     returned: returnedOf.get(sale.id) ?? 0,
+    exchanged: exchanged.has(sale.id),
   }));
 }
 

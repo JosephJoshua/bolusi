@@ -98,7 +98,7 @@ describe('parts a servisan waits for, in what the store gets in', () => {
     await h.run('startWork', { ticketId: second, beforePhotos: [h.photo(21)] }, h.technicianId);
     await h.run('markWaitingForParts', { ticketId: second, note: '', part }, h.technicianId);
 
-    const waited = (await h.queryInventory('waitedItems', {}, h.cashierId)).rows;
+    const waited = (await h.queryInventory('waitedItems', { now: h.now() }, h.cashierId)).rows;
     expect(waited).toEqual([
       expect.objectContaining({
         id: itemId,
@@ -128,6 +128,6 @@ describe('parts a servisan waits for, in what the store gets in', () => {
     // Back at work on both: nothing is waited for any more.
     await h.run('startWork', { ticketId, beforePhotos: [] }, h.technicianId);
     await h.run('startWork', { ticketId: second, beforePhotos: [] }, h.technicianId);
-    expect((await h.queryInventory('waitedItems', {}, h.cashierId)).rows).toEqual([]);
+    expect((await h.queryInventory('waitedItems', { now: h.now() }, h.cashierId)).rows).toEqual([]);
   });
 });

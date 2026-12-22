@@ -292,8 +292,11 @@ export function WaitForPartsStep({
   );
 }
 
-/** The part a servisan waits for, picked from the store's spareparts; tapping one picks it. */
-function AwaitedPartPicker({
+/**
+ * The part a servisan waits for or a booking needs, picked from the store's spareparts; tapping one
+ * picks it.
+ */
+export function AwaitedPartPicker({
   chrome,
   device,
   pickedId,
@@ -852,6 +855,7 @@ export function DownPaymentStep({
   chrome,
   ticketId,
   stale,
+  customerId,
   mode,
   current,
   total,
@@ -861,6 +865,7 @@ export function DownPaymentStep({
   onRegisterDiscardGuard,
   testID = 'repair.downPayment',
 }: StepProps & {
+  readonly customerId: string | null;
   readonly mode: 'record' | 'correct';
   /** The down payment recorded now; null when none is. */
   readonly current: number | null;
@@ -873,7 +878,7 @@ export function DownPaymentStep({
   const [amountText, setAmountText] = useState('');
   const [reason, setReason] = useState('');
   const form = useDownPaymentForm(
-    { ticketId, mode, current, total },
+    { ticketId, customerId, mode, current, total },
     { typed: parseRupiah(amountText), reason },
     { onDone, onAsked },
   );
@@ -917,7 +922,7 @@ export function DownPaymentStep({
           keyboardType="number-pad"
           selectTextOnFocus
           autoFocus
-          errorMessage={form.aboveTotal ? tn('repair.problem.downPaymentAboveTotal') : undefined}
+          errorMessage={form.amountError}
           testID={`${testID}.amount`}
         />
         <Text style={repairStyles.caption} testID={`${testID}.total`}>
@@ -929,6 +934,7 @@ export function DownPaymentStep({
         <View style={repairStyles.gap}>
           <PaymentMethodField
             accounts={form.accounts}
+            deposit={form.deposit}
             account={form.method.account}
             reference={form.method.reference}
             onChange={form.setMethod}

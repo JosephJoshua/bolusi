@@ -5,7 +5,12 @@
 // tenant-scoped, so every store's devices know them. Payloads are strict; money is integer IDR.
 import { z } from 'zod';
 
-import { entityUnit, type OperationConcerns, type OperationDeclaration } from '@bolusi/core';
+import {
+  entityUnit,
+  type OperationConcerns,
+  type OperationDeclaration,
+  type OperationUnit,
+} from '@bolusi/core';
 import { zMediaRef, zMoneyIdr, zUuid, zUuidV7 } from '@bolusi/schemas';
 
 import {
@@ -48,6 +53,8 @@ import {
   DEPOSIT_DOCUMENT_KIND,
   SYSTEM_ACCOUNT,
 } from './constants.js';
+import { SALES_PERMISSION } from '../sales/constants.js';
+
 import { zCategoryId, zCategoryItems } from './categories.js';
 import { zDocument, type MoneyDocument, type MoneyDocumentSources } from './documents.js';
 import type { MoneyPayoutSources, PayoutKind } from './payouts.js';
@@ -129,7 +136,11 @@ export const chargeReducedPayload = z
 export const zPaymentAccountRef = z.union([
   zAccountRef,
   z.literal(SYSTEM_ACCOUNT.customerDeposits),
+  z.literal(SYSTEM_ACCOUNT.exchangedSale),
 ]);
+
+/** `chargeReducedPayload` with the sale of the goods taken instead, which its unit shares. */
+export const chargeExchangedPayload = chargeReducedPayload.extend({ exchangeTo: zUuid }).strict();
 
 export const paymentReceivedPayload = z
   .object({
@@ -166,6 +177,8 @@ export const refundPaidPayload = z
     amount: zAmount,
     reason: zReason,
     reference: zReference,
+    /** With `exchangedSale` only: the sale the value of goods brought back moves to. */
+    exchangeTo: zUuid.optional(),
   })
   .strict();
 
@@ -327,6 +340,12 @@ export const depositOpenedPayload = z
 
 /** "Jadikan kasbon": the deposit the kasbon recorded under this id settles. */
 export const depositKasbonRecordedPayload = z.object({ deposit: zUuid }).strict();
+
+/** The new sale's id on an op of an exchange, which its whole unit shares; null on any other. */
+const exchangeOf: OperationUnit['key'] = (op) => {
+  const id = (op.payload as { readonly exchangeTo?: unknown }).exchangeTo;
+  return typeof id === 'string' ? id : null;
+};
 
 const NOT_REVERSIBLE = 'Not reversible: money moved. A mistake is corrected by a new record.';
 
@@ -524,6 +543,18 @@ export function createMoneyOperations(
       permission: MONEY_PERMISSION.refund,
       read: MONEY_PERMISSION.read,
     },
+    [MONEY_OP.chargeExchanged]: {
+      ...entry,
+      schemaVersion: 1,
+      // Stands only with the whole exchange: pieces back, new goods out and paid (op-units.ts).
+      unit: { key: exchangeOf, role: 'part' },
+      payload: chargeExchangedPayload,
+      reversal: 'Not reversible, as the exchange it belongs to: the goods came back.',
+      rule: rules.chargeExchangedRule,
+      // Whoever sells swaps goods: the rule holds it to what the sale's exchanges took off.
+      permission: SALES_PERMISSION.sell,
+      read: MONEY_PERMISSION.read,
+    },
     [MONEY_OP.paymentReceived]: {
       ...entry,
       schemaVersion: 1,
@@ -616,6 +647,8 @@ export function createMoneyOperations(
     [MONEY_OP.refundPaid]: {
       ...entry,
       schemaVersion: 1,
+      // Only an exchange's value moving to its new sale is part of a unit.
+      unit: { key: exchangeOf, role: 'part' },
       payload: refundPaidPayload,
       reversal: NOT_REVERSIBLE,
       rule: rules.refundPaidRule,

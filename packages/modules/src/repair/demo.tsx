@@ -39,7 +39,7 @@ import { APPROVAL_PERMISSION } from '../approvals/constants.js';
 import type { SavedFile } from '../screen-kit/download.js';
 import { demoApprovals, type DemoApprovalSeed } from '../approvals/demo.js';
 import type { ApprovalRow } from '../approvals/queries.js';
-import { DEMO_WAITED_PART, demoInventoryRuntime } from '../inventory/demo.js';
+import { DEMO_BOOKED_PART, DEMO_WAITED_PART, demoInventoryRuntime } from '../inventory/demo.js';
 import {
   INVENTORY_CONFLICT_KEY,
   INVENTORY_TRANSFER_ARRIVAL_ENTITY,
@@ -54,6 +54,8 @@ import {
   MONEY_PERMISSION,
 } from '../money/constants.js';
 import {
+  DEMO_CLOSED_ACCOUNT_ENTRY_ID,
+  DEMO_CLOSED_ACCOUNT_ID,
   DEMO_COST_ENTRY_ID,
   DEMO_COST_NOTA_ID,
   demoCountConflicts,
@@ -61,7 +63,7 @@ import {
   demoMoneyLedger,
   demoQris,
 } from '../money/demo.js';
-import { MONEY_CONFLICT_KEY, depositDocument } from '../money/constants.js';
+import { MONEY_CONFLICT_KEY, SYSTEM_ACCOUNT, depositDocument } from '../money/constants.js';
 import { memoryDrawerChoice } from '../money/drawer-choice.js';
 import { dayOf } from '../screen-kit/days.js';
 import {
@@ -367,6 +369,14 @@ const DEMO_ACCOUNTS = [
     central: true,
     storeIds: [],
   },
+  {
+    id: DEMO_CLOSED_ACCOUNT_ID,
+    kind: 'transfer',
+    name: 'Transfer BNI',
+    active: false,
+    central: false,
+    storeIds: [],
+  },
 ] as const;
 export type DemoRepairRole = keyof typeof DEMO_REPAIR_ROLES;
 
@@ -585,6 +595,7 @@ function ticket(spec: {
     reduced: 0,
     slipPrints: { intake: 1, handover: 0 },
     refunds: spec.refunds ?? [],
+    deposit: null,
     givenBack: [],
     quoteLines: spec.lines,
     photos: [...INTAKE_SLOTS.map((slot) => photoRow(slot)), ...(spec.extraPhotos ?? [])],
@@ -1310,7 +1321,12 @@ export function demoRepairRuntime(
     typeOrder: () => options.lists.repairTypes.map((type) => type.id),
     gradeOrder: () => options.lists.grades.map((grade) => grade.id),
   });
-  const bookings = demoBookings({ now, notify, actorName: () => actor.name });
+  const bookings = demoBookings({
+    now,
+    notify,
+    actorName: () => actor.name,
+    neededPart: { itemId: DEMO_BOOKED_PART, name: 'Baterai Xiaomi Redmi Note 12 Original' },
+  });
 
   // Recorded as the command does: the store's list now, a kept type keeps its terms.
   const recordedTypes = (
@@ -1337,10 +1353,23 @@ export function demoRepairRuntime(
     return found;
   };
   // The links between a claim and its servisan, read as the device's query joins them.
+  /** As getTicket reads it: what the customer's deposit paid on it, and what is left there. */
+  const ticketDeposit = (t: TicketDetailRow): TicketDetailRow['deposit'] => {
+    const paid = (ledger.documentMoney(t.id)?.entries ?? [])
+      .filter(
+        (e) =>
+          e.kind === 'payment_received' &&
+          e.voidedAt === null &&
+          e.account === SYSTEM_ACCOUNT.customerDeposits,
+      )
+      .reduce((sum, e) => sum + e.amount, 0);
+    return paid === 0 ? null : { paid, left: Math.max(0, ledger.depositLeft(t.customerId)) };
+  };
   const withClaims = (t: TicketDetailRow): TicketDetailRow => {
     const claimed = tickets.find((other) => other.id === t.claimOfTicketId);
     return {
       ...t,
+      deposit: ticketDeposit(t),
       claimOf:
         claimed === undefined
           ? null
@@ -1824,6 +1853,7 @@ export function demoRepairRuntime(
         slipPrints: { intake: 0, handover: 0 },
         refunds: [],
         givenBack: [],
+        deposit: null,
         quoteLines: lines.map((l) =>
           line(l.kind, l.description, l.amount, { createdAt: HARNESS_NOW }),
         ),
@@ -2513,8 +2543,8 @@ export function demoRepairRuntime(
     openingSheet: demoOpeningSheet,
     actor: offeredActor,
     capturePhoto: () => Promise.resolve({ mediaRef: demoMedia() }),
-    waited: () =>
-      [...tickets]
+    waited: () => ({
+      tickets: [...tickets]
         .filter((t) => t.location === 'in_store')
         .sort((a, b) => a.createdAt - b.createdAt)
         .flatMap((t) => {
@@ -2523,6 +2553,8 @@ export function demoRepairRuntime(
             ? []
             : [{ ticketId: t.id, ticketNumber: t.ticketNumber, itemId: part.itemId }];
         }),
+      bookings: bookings.needingParts(),
+    }),
     checkUse: (ticketId, who) => {
       const t = find(ticketId);
       if (t.outcome === 'received') throw REPAIR_REFUSALS.refuse('partsNotInWork');
@@ -2554,6 +2586,10 @@ export function demoRepairRuntime(
       nameOf: (userId) => NAMES.get(userId) ?? null,
       mayRefund: () => permitted.has(MONEY_PERMISSION.refund),
       seesPay: () => permitted.has(PAY_PERMISSION.read),
+      customerOf: (documentId) =>
+        tickets.find((t) => t.id === documentId)?.customerId ??
+        salesDemo?.customerOf(documentId) ??
+        null,
       debt:
         unpaid === undefined
           ? undefined
@@ -2710,6 +2746,13 @@ export function demoRepairRuntime(
         entryId: DEMO_PAID_AFTER_CANCEL_ID,
         detectedAt: now - 16 * 60 * 60 * 1000,
         conflictKey: MONEY_CONFLICT_KEY.paidAfterCancel,
+        authors: [DEMO_REPAIR_ROLES.counter.userId],
+      },
+      // A transfer taken on a phone that had not heard the account was turned off.
+      {
+        entryId: DEMO_CLOSED_ACCOUNT_ENTRY_ID,
+        detectedAt: now - 40 * 60 * 60 * 1000,
+        conflictKey: MONEY_CONFLICT_KEY.accountClosed,
         authors: [DEMO_REPAIR_ROLES.counter.userId],
       },
       // Today's fuel was recorded above what its nota says.
@@ -3293,6 +3336,20 @@ export function demoRepairRuntime(
             document: { kind: SALES_DOCUMENT_KIND, id: sale.id, label: sale.saleNumber },
             amount: sale.total,
             reason: 'Penjualan dibatalkan',
+          });
+        },
+        exchange: ({ from, to, taken, moved }) => {
+          const document = (sale: { saleId: string; saleNumber: string }) => ({
+            kind: SALES_DOCUMENT_KIND,
+            id: sale.saleId,
+            label: sale.saleNumber,
+          });
+          ledger.recordExchange({
+            from: document(from),
+            to: document(to),
+            taken,
+            moved,
+            at: HARNESS_NOW,
           });
         },
         owedOn: (saleId) => ledger.documentMoney(saleId)?.balance ?? 0,

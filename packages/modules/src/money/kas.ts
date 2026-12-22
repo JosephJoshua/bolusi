@@ -14,6 +14,7 @@ import {
   PAYOUT_DIRECTION,
   paymentAccountIdOf,
   PAYOUT_KINDS,
+  NO_MONEY_ACCOUNTS,
   SYSTEM_ACCOUNT,
   type CashMoveKind,
   type CategoryKind,
@@ -24,7 +25,13 @@ import type { PaymentInput } from './commands.js';
 import type { MoneyDocument } from './documents.js';
 import type { PayoutKind } from './payouts.js';
 import { tm, type MoneyKey } from './i18n.js';
-import { paymentEntry, rupiah, type PaymentEntry, type PaymentLine } from './payment-entry.js';
+import {
+  type PaymentDeposit,
+  paymentEntry,
+  rupiah,
+  type PaymentEntry,
+  type PaymentLine,
+} from './payment-entry.js';
 import type {
   CashCountRow,
   DrawerRow,
@@ -79,6 +86,7 @@ const SYSTEM_ACCOUNT_LABEL: Readonly<Record<string, MoneyKey>> = {
   [SYSTEM_ACCOUNT.salaries]: 'money.method.fromSalary',
   [SYSTEM_ACCOUNT.expense]: 'money.method.writtenOff',
   [SYSTEM_ACCOUNT.customerDeposits]: 'money.method.customerDeposits',
+  [SYSTEM_ACCOUNT.exchangedSale]: 'money.method.exchangedSale',
 };
 
 /** Whether a kasbon repayment moved no money: taken off pay, or written off by an owner. */
@@ -162,8 +170,8 @@ export function moneyIn(
   let refunded = 0;
   for (const entry of entries) {
     if (entry.account === null || !counts(entry.account)) continue;
-    // Paid from a deposit: that money came in when it was left with the store.
-    if (entry.account === SYSTEM_ACCOUNT.customerDeposits) continue;
+    // Paid from a deposit or by goods brought back: that money came in earlier.
+    if (NO_MONEY_ACCOUNTS.includes(entry.account)) continue;
     if (entry.kind === 'payment_received' && entry.voidedAt === null) {
       totals.set(entry.account, (totals.get(entry.account) ?? 0) + entry.amount);
     }
@@ -903,11 +911,12 @@ export function debtPayment(
   drawer: string,
   qrAccounts?: ReadonlySet<string>,
   openQrs = 0,
+  deposit: PaymentDeposit | null = null,
 ): DebtPayment {
-  const entry = paymentEntry(owed, lines, accounts, drawer, qrAccounts, openQrs);
+  const entry = paymentEntry(owed, lines, accounts, drawer, qrAccounts, openQrs, deposit);
   const taken =
     entry.paid > 0 && entry.overpaid === 0
-      ? paymentEntry(entry.paid, lines, accounts, drawer, qrAccounts, openQrs)
+      ? paymentEntry(entry.paid, lines, accounts, drawer, qrAccounts, openQrs, deposit)
       : null;
   return { entry, taken };
 }
@@ -1171,4 +1180,13 @@ export function opensDocument(
   opener: DocumentOpener | undefined,
 ): opener is DocumentOpener {
   return opensRecord(entry.documentKind, entry.documentId, opener);
+}
+
+/** The button that saves a debt's payment: money taken in, or the customer's Titipan used. */
+export function receiveLabel(paid: number, lines: readonly PaymentLine[]): string {
+  if (paid <= 0) return tm('money.receive.saveEmpty');
+  const fromDeposit = lines.every((line) => line.account === SYSTEM_ACCOUNT.customerDeposits);
+  return tm(fromDeposit ? 'money.receive.saveDeposit' : 'money.receive.save', {
+    amount: formatMoney(paid),
+  });
 }

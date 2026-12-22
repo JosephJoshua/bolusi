@@ -10,7 +10,12 @@ import { storeDayBounds } from '@bolusi/schemas';
 
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { PURCHASING_REFUSALS } from './rules.js';
-import { DEMO_CONSIGNOR, DEMO_WAITED_PART, type DemoInventoryRuntime } from '../inventory/demo.js';
+import {
+  DEMO_BOOKED_PART,
+  DEMO_CONSIGNOR,
+  DEMO_WAITED_PART,
+  type DemoInventoryRuntime,
+} from '../inventory/demo.js';
 import { arrivalDays, daysOverdue, type ArrivalDays } from '../inventory/reorder.js';
 import type { ItemPack } from '../inventory/item-pack.js';
 import { PURCHASING_PERMISSION, type BillStatus, type OrderStatus } from './constants.js';
@@ -1211,7 +1216,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     // a supplier's Titip jual is never ordered.
     const parts = (
       await inventory.query('listItems', { limit: 50, stockOnly: true, owner: 'own' })
-    ).rows.filter((row) => row.id !== DEMO_WAITED_PART);
+    ).rows.filter((row) => row.id !== DEMO_WAITED_PART && row.id !== DEMO_BOOKED_PART);
     const pick = (i: number) => parts[i % Math.max(1, parts.length)]!;
     if (parts.length === 0) return;
     const make = async (

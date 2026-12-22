@@ -1000,7 +1000,11 @@ with BPJS and PPh 21 comes later and builds on these records.
   payout per person per month, and the ledger posts each step. Pay or kasbon handed
   over on a device that had not heard of a change elsewhere (the month paid there too,
   a new salary, BPJS or PPh 21 setting, kasbon given that passes the limit) is kept
-  and shown to an owner in Perlu dicek, not refused (2026-12-21).
+  and shown to an owner in Perlu dicek, not refused (2026-12-21). The same holds in every
+  module (Joseph, 2026-12-22): money through a payment method or drawer turned off meanwhile is kept and
+  shown there; goods sold, used or sent after they left the list, a sale at the category
+  the phone knew for its customer, and a payment on a bill voided meanwhile (it becomes
+  the supplier's credit) are kept. A right lost meanwhile is still refused (2026-12-14).
 - **In Kas:** a kasbon leaving the drawer, an installment paid back into it and
   a month's pay going out each show in Kas and its books (kasbon as money the
   staff owe; an installment held back from pay and a write-off move no cash).
@@ -1182,8 +1186,13 @@ checked by the server, and the whole sale works offline.
   or to Rusak when damaged, and its share of the total (after any discount) comes off the sale
   and waits to be given back the same way (or lowers what a bon still owes). It uses the refund
   permission and limit; the counter asks. Past 7 days only an owner takes it.
-  An exchange is a return and then a new sale. A cancel after a
-  return takes back only what is left.
+  A cancel after a return takes back only what is left.
+  "Tukar barang" (chosen 2026-12-22) swaps pieces of a sale for other goods in one step: the
+  pieces and the reason are picked in Riwayat, then Jual rings up what replaces them with their
+  worth as payment (a bon still owed on them is lowered first). The server takes the whole swap or
+  none of it. Whoever sells may do it within the 7 days, since no money leaves the drawer; Jasa is
+  never swapped. Goods worth less leave the rest on the old sale, so only an owner, or a Manajer
+  within their refund limit, saves that swap; its cash goes back in the same step.
   As built (gaps from the Olsera audit, 2026-12-10): a category is made "Kategori jasa" when
   it is created (fixed after); its items keep no stock, so they sell, cancel and return with
   no stock movement, never count in stock lists, opname, low stock or orders, and take no
@@ -1331,6 +1340,10 @@ Agreed with the owner on 2026-12-09.
 - **Pelanggan:** a customer list (search by name or number) and a customer page with
   all their servisan, purchases and bon owed. Owner or Manajer sets the price category
   and bon limit there and fixes the name or number. Each store keeps its own list.
+- **Titipan pays for servisan** (2026-12-22): a customer's Titipan can pay the DP, the
+  pickup and anything still owed on their own servisan, at the store that holds the money,
+  never past what is left. The slip and the WhatsApp text show it, and Kas lists every use
+  for the owner.
 - **KTP** (2026-12-22): on an unpaid bon, while taking a Titipan, and on the customer's
   page, "Baca KTP" photographs the customer's KTP, fills in the NIK and name to check
   against the card, and keeps all three on the customer as proof. It is optional and
@@ -1338,6 +1351,9 @@ Agreed with the owner on 2026-12-09.
   one, and everyone else sees that one is kept and when. A shop device drops the photo
   once it is uploaded. A new KTP takes the old one's place, and owners still see the
   earlier ones. The KTP's name does not change the customer's name.
+- **Tukar barang** (2026-12-22): in one step the goods brought back pay for the goods taken.
+  A Kasir may do it alone within the store's 7 days for returns when the new goods cost the
+  same or more; when money goes back it needs the owner or a Manajer.
 - **No loyalty:** no points, stamps or vouchers. Regular buyers get Reseller or Grosir
   prices instead; points would let staff put sales on their own number.
 - **Sales commission** is an optional store setting, off by default, with the
@@ -1421,6 +1437,11 @@ Agreed with the owner on 2026-12-16.
   under "Perlu dijawab" and tell the staff by notification: "Setujui", "Usulkan jam lain" or
   "Tolak", each opening WhatsApp with the answer written. After another time is proposed, staff
   tap "Pelanggan setuju" once the customer agrees. One number has at most 3 requests waiting.
+- **The part a booking needs:** staff pick it from Barang on the booking. It then counts in
+  Belanja and Minta barang until the customer comes, cancels or does not come. The booking and
+  its row say whether it is there, on order or missing, one piece per customer: servisan in the
+  store first, then bookings by hour. A missing part restocked from another store is asked of
+  that store in one tap.
 
 ## Laporan and Pembukuan (2026-12-09)
 
@@ -1444,7 +1465,10 @@ server from what the stores already record, never kept on a device.
   Neraca is the next tab: money in drawers and accounts, Bayar nanti owed, kasbon and stock value
   against supplier bills and DP; until opening balances are entered, what is left is the owner's.
   Arus kas follows (money at the start, each flow by purpose, money at the end), then Untuk akuntan:
-  a neraca saldo whose last line, until opening balances exist, is opening equity and earlier profit.
+  a neraca saldo whose opening line is what the stores started with and earlier profit, both read
+  from the records. Anything that keeps its two sides apart has its own line, "Selisih belum
+  dijelaskan" (2026-12-22). Parts on a nota that have not come yet are Harta, "Barang ditagih,
+  belum diterima", so recording the nota first costs the owner nothing.
 - What the stores do not record is entered through guided forms, never debit or credit: opening
   balances, equipment (its cost spread over its life by Bolusi), loans, and owner money put in or
   taken out. An accountant reads a read-only "Untuk akuntan" view (jurnal, buku besar, neraca

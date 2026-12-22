@@ -35,6 +35,7 @@ const sale: ReceiptSale = {
   rounding: 0,
   pakets: [],
   bon: 0,
+  depositLeft: null,
   payments: [
     { method: 'QRIS BCA', amount: 410_000, tendered: null },
     { method: 'Tunai', amount: 500_000, tendered: 600_000 },
@@ -88,6 +89,26 @@ describe('receiptDocument', () => {
     ]);
     expect(receiptMessage(twice, 'Toko Sorong Kota', null)).toContain(
       'Dikembalikan: Rp\u00A0150.000',
+    );
+  });
+
+  test('paid from Titipan, the receipt and its message end with what is left there', () => {
+    const paid: ReceiptSale = {
+      ...sale,
+      customerName: 'Yohanis',
+      payments: [{ method: 'Titipan', amount: 910_000, tendered: null }],
+      depositLeft: 90_000,
+    };
+    expect(
+      receiptDocument(paid, header, null).totals.map((row) => [row.label, row.amount]),
+    ).toEqual([
+      ['Jumlah barang', '3'],
+      ['Total', 'Rp\u00A0910.000'],
+      ['Titipan', 'Rp\u00A0910.000'],
+      ['Sisa titipan', 'Rp\u00A090.000'],
+    ]);
+    expect(receiptMessage(paid, 'Toko Sorong Kota', null)).toContain(
+      'Sisa titipan: Rp\u00A090.000',
     );
   });
 

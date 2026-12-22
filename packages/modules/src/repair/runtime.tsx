@@ -23,7 +23,7 @@ import type { SalesPort, SalesRuntime } from '../sales/runtime.js';
 import { useCashDrawerOf, type CashDrawer } from '../money/drawers.js';
 import type { ConflictsPort } from '../money/count-changes.js';
 import type { MoneyPort, MoneyRuntime } from '../money/runtime.js';
-import { NO_METHOD } from '../money/payment-entry.js';
+import { DEPOSIT_METHOD, NO_METHOD, type PaymentDeposit } from '../money/payment-entry.js';
 import type { PaymentAccountRow } from '../money/queries.js';
 import type { HandoverQris } from './handover-payment.js';
 import { REPAIR_DOCUMENT_KIND } from './money-document.js';
@@ -484,6 +484,38 @@ export function useTicketQris(ticketId: string, ticketNumber: string | null): Ha
     recorded,
     newId: () => runtime.money.newId(),
   };
+}
+
+/** What a customer has left with this store ("Titipan"), to pay their servisan from. */
+export function useCustomerDeposit(customerId: string | null): PaymentDeposit | null {
+  const query = useRepairQuery(
+    async (rt) =>
+      customerId === null
+        ? null
+        : ((await rt.money.query('customerDeposit', { customerId })).rows[0] ?? null),
+    `customerDeposit:${customerId ?? ''}`,
+  );
+  return query.status === 'ready' ? query.data : null;
+}
+
+/** What the customer's deposit has paid on a servisan so far: a DP fix puts it back first. */
+export function usePaidFromDeposit(ticketId: string): number {
+  const query = useRepairQuery(
+    async (rt) =>
+      (
+        (await rt.money.query('documentMoney', { kind: REPAIR_DOCUMENT_KIND, id: ticketId }))
+          .rows[0]?.entries ?? []
+      )
+        .filter(
+          (entry) =>
+            entry.kind === 'payment_received' &&
+            entry.voidedAt === null &&
+            entry.account === DEPOSIT_METHOD,
+        )
+        .reduce((sum, entry) => sum + entry.amount, 0),
+    `paidFromDeposit:${ticketId}`,
+  );
+  return query.status === 'ready' ? query.data : 0;
 }
 
 export interface PaymentMethodChoice {

@@ -48,7 +48,8 @@
     "itemConsigned": "Titip jual set",
     "consignmentPriced": "Payout set",
     "stockTakenBack": "Titip jual goods taken back",
-    "stockOwned": "Goods owner recorded"
+    "stockOwned": "Goods owner recorded",
+    "itemExchanged": "Goods back in an exchange"
   },
   "refusal": {
     "alreadyRecorded": "This was already recorded.",
@@ -1118,8 +1119,9 @@
       "overAsked": "{name}: {count} were asked for. Send at most {count}.",
       "nothingMoves": "Stock moves once {store} sends it.",
       "onlyHere": "Only {count} in stock here",
-      "waiting": "Waited for by {tickets}",
-      "waitingMany": "Waited for by {count} servisan"
+      "waiting": "Waited for by {who}",
+      "waitingMany": "Waited for by {count} customers",
+      "waitingBooking": "booking {day}"
     },
     "detail": {
       "nothingHere": "None of these parts are in stock here. Count the stock first, or decline the request.",

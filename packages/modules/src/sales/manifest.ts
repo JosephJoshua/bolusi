@@ -52,6 +52,8 @@ import {
   cancelSaleHandler,
   returnSaleInput,
   returnSaleHandler,
+  exchangeSaleInput,
+  exchangeSaleHandler,
   cancelSaleInput,
   setCustomerBonLimitHandler,
   setCustomerBonLimitInput,
@@ -310,6 +312,11 @@ export const salesModuleManifest = {
       permission: MONEY_PERMISSION.refund,
       input: returnSaleInput,
       handler: returnSaleHandler,
+    },
+    exchangeSale: {
+      permission: P.sell,
+      input: exchangeSaleInput,
+      handler: exchangeSaleHandler,
     },
     setWarranties: {
       permission: P.setPrices,

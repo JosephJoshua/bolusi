@@ -902,6 +902,10 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('repair.desk.attention.flagged')).toContainText('bayar ulang');
     await check(`perlu-dicek-pay-offline-open-${size}`);
     await page.getByTestId('repair.desk.attention.flagged.close').click();
+    // Money recorded offline through an account turned off meanwhile.
+    await page.getByRole('tab', { name: /Metode atau laci nonaktif/ }).click();
+    await page.getByTestId('repair.desk.attention.accountCloseds').waitFor();
+    await check(`perlu-dicek-account-closed-${size}`);
     // A month of a monthly cost waits: "Catat" opens Kas's store-cost form filled in.
     await page.getByRole('tab', { name: /Biaya rutin belum dicatat/ }).click();
     await page.getByTestId('repair.desk.attention.recurringCosts').waitFor();
@@ -1241,6 +1245,9 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await pointerAway(page);
     await expect(page.getByRole('tooltip')).toHaveCount(0);
     await check(`bill-paid-part-${size}`);
+    // Its end: the payments, who recorded it and the final move.
+    await page.getByTestId('purchasing.desk.bill.void').scrollIntoViewIfNeeded();
+    await check(`bill-paid-part-end-${size}`);
     await page.getByTestId('purchasing.desk.bill.pay').click();
     await expect(page.getByTestId('purchasing.desk.pay')).toBeVisible();
     await page.getByTestId('purchasing.desk.pay').getByText('BCA Toko').click();
@@ -1252,6 +1259,18 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('purchasing.desk.pay').getByText('Laci utama').click();
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('purchasing.desk.pay')).toHaveCount(0);
+    // One entered twice and voided, with why.
+    await page.getByTestId('purchasing.desk.billFilter.all').click();
+    await page
+      .getByTestId('purchasing.desk.bills')
+      .getByText(/INV\/\u2060?MP\/\u2060?2611-/)
+      .first()
+      .click();
+    await expect(page.getByTestId('purchasing.desk.bill')).toContainText('Nota dicatat dua kali');
+    await expect(page.getByTestId('purchasing.desk.bill')).not.toContainText('belum datang');
+    await pointerAway(page);
+    await expect(page.getByRole('tooltip')).toHaveCount(0);
+    await check(`bill-void-${size}`);
 
     // A new bill: seven suppliers, so a search above them finds one, typos and all.
     await page.getByTestId('purchasing.desk.newBill').click();
@@ -1573,6 +1592,8 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     // with earlier conversations listed beside it.
     await expect(page.getByTestId('desktop.assistant')).toBeVisible();
     await expect(page.getByTestId('desktop.assistant.conversation')).toHaveCount(2);
+    // It speaks first: what needs a look now, each a tap from its question.
+    await expect(page.getByTestId('desktop.assistant.point')).toHaveCount(3);
     await check(`assistant-empty-${size}`);
     const lastTurn = () => page.getByTestId('desktop.assistant.turn').last();
     await page.getByTestId('desktop.assistant.example').first().click();
@@ -1940,7 +1961,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     // The row read unclearly, picked: banded on its page, with why it is marked.
     await page
       .getByTestId('inventory.desk.scan.review.row.5')
-      .getByText('LCD Oppo A16/A16s KW')
+      .getByText('LCD Apple iPhone 11 OEM')
       .click();
     await check(`opname-scan-${size}`);
     await page.getByTestId('inventory.desk.scan.review.row.5.confirm').click();

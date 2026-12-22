@@ -26,7 +26,7 @@ import {
   DRAWER_KIND,
   MONEY_PERMISSION,
   PROFIT_LINES,
-  SYSTEM_ACCOUNT,
+  NO_MONEY_ACCOUNTS,
   categoryList,
   type ProfitLine,
   paymentAccountRef,
@@ -38,11 +38,9 @@ import MONEY_ID_CATALOG from '@bolusi/modules/money/i18n/id.json' with { type: '
 import { PAY_PERMISSION } from '@bolusi/modules/pay';
 import {
   PURCHASING_PERMISSION,
-  allocate,
-  consignmentBalance,
-  type BillToPay,
+  consignmentBalances,
+  storeBalances,
 } from '@bolusi/modules/purchasing';
-import { consignmentOwed } from '@bolusi/modules/inventory';
 import { DEFAULT_LATE_DAYS, LATE_OUTCOMES, REPAIR_PERMISSION } from '@bolusi/modules/repair';
 import { ALL_MODULES, REORDER_SUPPLIES } from '@bolusi/modules';
 import type { StoreKind } from '@bolusi/schemas';
@@ -236,8 +234,11 @@ function ticketCount(
 /** The prefix of a configured account's ref in records (`paymentAccountRef`). */
 const PAYMENT_ACCOUNT_REF_PREFIX = paymentAccountRef('');
 
-/** A payment or refund that moved real money, not a customer's Titipan (`customer_deposits`). */
-export const NOT_THROUGH_DEPOSITS = sql<boolean>`e.account IS DISTINCT FROM ${SYSTEM_ACCOUNT.customerDeposits}`;
+/**
+ * A payment or refund that moved real money: not a customer's Titipan nor goods brought back in an
+ * exchange (`NO_MONEY_ACCOUNTS`).
+ */
+export const MOVED_MONEY = sql<boolean>`COALESCE(e.account, '') NOT IN (${sql.join([...NO_MONEY_ACCOUNTS])})`;
 
 function entrySum(kind: 'payment_received' | 'refund_paid' | 'cash_moved', subKind?: CategoryKind) {
   return async (db: TenantDb, args: MeasureArgs): Promise<readonly RawRow[]> => {
@@ -257,7 +258,7 @@ function entrySum(kind: 'payment_received' | 'refund_paid' | 'cash_moved', subKi
     if (subKind !== undefined) query = query.where('e.subKind', '=', subKind);
     // Paid from, or given back to, a customer's Titipan: that money came in when it was left with
     // the store and has not gone out, as Kas counts it (modules money/kas.ts `moneyIn`).
-    if (kind !== 'cash_moved') query = query.where(NOT_THROUGH_DEPOSITS);
+    if (kind !== 'cash_moved') query = query.where(MOVED_MONEY);
     if (kind === 'cash_moved') {
       query = query.where(await cashMovesReadable(db, args.readable));
     }
@@ -599,77 +600,12 @@ async function supplierBooksAt(
   supplierWords?: string,
 ): Promise<{ readonly standing: StandingBill[]; readonly credit: number }> {
   if (storeIds.length === 0) return { standing: [], credit: 0 };
-  const supplier =
-    supplierWords === undefined
-      ? sql<boolean>`TRUE`
-      : namedIn(sql.ref('supplier_id'), 'purchasing_suppliers', supplierWords);
-  const billRows = await db
-    .selectFrom('purchasingBills as b')
-    .leftJoin('purchasingBillLines as l', 'l.billId', 'b.id')
-    .select([
-      'b.id',
-      'b.storeId',
-      'b.supplierId',
-      'b.billNumber',
-      'b.billedOn',
-      'b.dueOn',
-      'b.charges',
-      sql<string>`COALESCE(SUM(l.qty * l.unit_price), 0)`.as('parts'),
-    ])
-    .where('b.storeId', 'in', [...storeIds])
-    .where('b.status', '=', 'open')
-    .where('b.billedOn', '<', String(beforeMs))
-    .where(sql<boolean>`${supplier}`.$castTo<boolean>())
-    .groupBy([
-      'b.id',
-      'b.storeId',
-      'b.supplierId',
-      'b.billNumber',
-      'b.billedOn',
-      'b.dueOn',
-      'b.charges',
-    ])
-    .execute();
-  const paid = async (table: 'purchasingPayments' | 'purchasingCredits') => {
-    let query = db
-      .selectFrom(table)
-      .select([
-        'storeId',
-        'supplierId',
-        'billId',
-        sql<string>`COALESCE(SUM(amount), 0)`.as('amount'),
-      ])
-      .where('storeId', 'in', [...storeIds])
-      .where('createdAt', '<', String(beforeMs))
-      .where(supplier);
-    if (table === 'purchasingPayments') {
-      query = query.where('voidedAt', 'is', null).where('consignment', '=', 0);
-    }
-    // A credit note voided by then no longer lowers what was owed.
-    else {
-      query = query.where((eb) =>
-        eb.or([eb('voidedAt', 'is', null), eb('voidedAt', '>=', String(beforeMs))]),
-      );
-    }
-    return query.groupBy(['storeId', 'supplierId', 'billId']).execute();
-  };
-  // Money paid for Titip jual pays no bill: it is taken off what Titip jual owes below.
-  const titipPaid = await db
-    .selectFrom('purchasingPayments')
-    .select(['storeId', 'supplierId', sql<string>`COALESCE(SUM(amount), 0)`.as('amount')])
-    .where('storeId', 'in', [...storeIds])
-    .where('createdAt', '<', String(beforeMs))
-    .where('voidedAt', 'is', null)
-    .where('consignment', '=', 1)
-    .where(supplier)
-    .groupBy(['storeId', 'supplierId'])
-    .execute();
-  const payments = [...(await paid('purchasingPayments')), ...(await paid('purchasingCredits'))];
   const tenant = await db
     .selectFrom('stores')
     .select('tenantId')
     .where('id', '=', storeIds[0]!)
     .executeTakeFirst();
+  if (tenant === undefined) return { standing: [], credit: 0 };
   const named =
     supplierWords === undefined
       ? null
@@ -683,47 +619,10 @@ async function supplierBooksAt(
   const standing: StandingBill[] = [];
   let credit = 0;
   for (const storeId of storeIds) {
-    // Titip jual: what the pieces gone by then come to, less the money paid for it, stands beside
-    // the bills (modules purchasing payments/balances.ts), at the cost Laba rugi counted them.
-    const titipOwed =
-      tenant === undefined
-        ? new Map<string, number>()
-        : await consignmentOwed(
-            db as never,
-            { tenantId: tenant.tenantId, storeId },
-            { supplierIds: named, beforeMs },
-          );
-    const bills: (BillToPay & { readonly storeId: string })[] = billRows
-      .filter((row) => row.storeId === storeId)
-      .map((row) => ({
-        id: row.id,
-        storeId,
-        supplierId: row.supplierId,
-        billNumber: row.billNumber,
-        billedOn: Number(row.billedOn),
-        dueOn: row.dueOn === null ? null : Number(row.dueOn),
-        total: Number(row.charges) + Number(row.parts),
-      }));
-    const { paid: settled, credit: left } = allocate(
-      bills,
-      payments
-        .filter((row) => row.storeId === storeId)
-        .map((row) => ({
-          supplierId: row.supplierId,
-          billId: row.billId,
-          amount: Number(row.amount),
-        })),
-    );
-    const titipPaidHere = titipPaid.filter((row) => row.storeId === storeId);
-    const titipSuppliers = new Set([
-      ...titipOwed.keys(),
-      ...titipPaidHere.map((row) => row.supplierId),
-    ]);
-    for (const supplierId of titipSuppliers) {
-      const paidFor = titipPaidHere
-        .filter((row) => row.supplierId === supplierId)
-        .reduce((sum, row) => sum + Number(row.amount), 0);
-      const { owed, ahead } = consignmentBalance(titipOwed.get(supplierId) ?? 0, paidFor);
+    const scope = { db: db as never, tenantId: tenant.tenantId, storeId };
+    // Titip jual stands beside the bills, at the cost Laba rugi counted its pieces.
+    const titip = await consignmentBalances(scope, named, { beforeMs });
+    for (const [supplierId, { owed, ahead }] of titip) {
       // Paid beyond what the pieces gone come to (a paid piece came back): the supplier's to
       // make good with the next pieces that go, so the store holds it as it holds bill credit.
       credit += ahead;
@@ -739,19 +638,11 @@ async function supplierBooksAt(
         owed,
       });
     }
-    for (const amount of left.values()) credit += amount;
-    for (const bill of bills) {
-      const owed = bill.total - (settled.get(bill.id) ?? 0);
-      if (owed <= 0) continue;
-      standing.push({
-        id: bill.id,
-        billNumber: bill.billNumber,
-        storeId,
-        supplierId: bill.supplierId,
-        billedOn: bill.billedOn,
-        dueOn: bill.dueOn,
-        owed,
-      });
+    const books = await storeBalances(scope, named, { beforeMs });
+    for (const amount of books.credit.values()) credit += amount;
+    for (const { id, supplierId, billNumber, billedOn, dueOn, total } of books.bills) {
+      const owed = total - (books.paid.get(id) ?? 0);
+      if (owed > 0) standing.push({ id, billNumber, storeId, supplierId, billedOn, dueOn, owed });
     }
   }
   return { standing, credit };
@@ -953,7 +844,12 @@ export async function gudangBalances(
   });
   return {
     owed:
-      total(new Map([...toOurs].filter(([debtor]) => !storeIds.includes(debtor)))) + total(ahead),
+      // Another Gudang's account with ours is read from our side of it, in `ahead` and `owes`.
+      total(
+        new Map(
+          [...toOurs].filter(([debtor]) => !storeIds.includes(debtor) && !all.includes(debtor)),
+        ),
+      ) + total(ahead),
     owes: total(owes),
   };
 }

@@ -14,7 +14,13 @@
 // hence the `Number(...)`.
 import { sql, type Kysely } from 'kysely';
 
-import { defineRefusals, OWNER_POWER_PERMISSIONS, type OpRule } from '@bolusi/core';
+import {
+  defineRefusals,
+  OWNER_POWER_PERMISSIONS,
+  refuseUnlessUnheard,
+  type OpRule,
+  type RuleRefusal,
+} from '@bolusi/core';
 import { storeDayBounds, type SignedOperation } from '@bolusi/schemas';
 
 import { approvedPermitInputs } from '../approvals/permits.js';
@@ -30,6 +36,7 @@ import {
   MONEY_ENTRY_ENTITY,
   MONEY_OWNER_ENTRY_ENTITY,
   MONEY_PERMISSION,
+  NO_MONEY_ACCOUNTS,
   SYSTEM_ACCOUNT,
   drawerAccountId,
   hasCategory,
@@ -128,6 +135,9 @@ export const MONEY_REFUSALS = defineRefusals(
     'aboveDeposit',
     'depositSpent',
     'depositOpenedTwice',
+    // Goods swapped ("Tukar barang").
+    'notExchanged',
+    'paidByExchange',
     // A store's monthly costs ("Biaya rutin", recurring.ts).
     'recurringNotFound',
     'recurringEntryMismatch',
@@ -217,6 +227,28 @@ export async function usableAccount(
     return null;
   }
   return { kind: row.kind as MoneyAccountKind };
+}
+
+/**
+ * The configured account money went through: one this store may use (`usableAccount`), or one of its
+ * own that another device turned off without this device having heard. The money has moved, so its
+ * record stands and is flagged (core `refuseUnlessUnheard`); otherwise it is refused with `refusal`.
+ */
+export async function accountUsed(
+  ctx: Pick<DrawerCtx, 'db' | 'unheard' | 'stands'>,
+  op: SignedOperation,
+  accountId: string,
+  refusal: RuleRefusal,
+): Promise<{ kind: MoneyAccountKind }> {
+  const storeId = op.storeId ?? '';
+  const open = await usableAccount(ctx.db, op.tenantId, storeId, accountId);
+  if (open !== null) return open;
+  const closed = await usableAccount(ctx.db, op.tenantId, storeId, accountId, {
+    includeInactive: true,
+  });
+  if (closed === null) throw refusal;
+  await refuseUnlessUnheard(ctx, refusal, [accountId]);
+  return closed;
 }
 
 /** The roles a drawer is limited to; empty when every role uses it (or it has no settings). */
@@ -800,13 +832,27 @@ async function requireAccount(
   const id = paymentAccountIdOf(account);
   const usable =
     id === null ? null : await usableAccount(db, op.tenantId, storeOf(op), id, options);
-  if (usable === null) {
-    throw refuse('accountNotUsable', {
-      code: 'VALIDATION_FAILED',
-      details: { field: 'account', issue: 'not an account this store uses', account },
-    });
-  }
+  if (usable === null) throw accountNotUsable(account);
   return usable.kind;
+}
+
+function accountNotUsable(account: string): RuleRefusal {
+  return refuse('accountNotUsable', {
+    code: 'VALIDATION_FAILED',
+    details: { field: 'account', issue: 'not an account this store uses', account },
+  });
+}
+
+/** The account money already went through (`accountUsed`), or the main drawer. */
+async function requireAccountUsed(
+  ctx: Pick<DrawerCtx, 'db' | 'unheard' | 'stands'>,
+  op: SignedOperation,
+  account: string,
+): Promise<MoneyAccountKind | 'cash'> {
+  if (account === CASH_ACCOUNT) return 'cash';
+  const id = paymentAccountIdOf(account);
+  if (id === null) throw accountNotUsable(account);
+  return (await accountUsed(ctx, op, id, accountNotUsable(account))).kind;
 }
 
 /**
@@ -849,7 +895,10 @@ function isDrawerKind(kind: MoneyAccountKind | 'cash'): boolean {
   return kind === 'cash' || kind === DRAWER_KIND;
 }
 
-export type DrawerCtx = Pick<Parameters<Rule>[1], 'db' | 'holdsPermission' | 'rolesOf'>;
+export type DrawerCtx = Pick<
+  Parameters<Rule>[1],
+  'db' | 'holdsPermission' | 'rolesOf' | 'unheard' | 'stands'
+>;
 
 /** The op's author may use this drawer (`drawerOpenTo`), by the judging side's directory. */
 export async function requireDrawerUse(ctx: DrawerCtx, op: SignedOperation, drawer: string) {
@@ -1003,9 +1052,17 @@ async function requireReceiptUnused(db: Db, op: SignedOperation, receipt: Receip
   });
 }
 
-/** One of this store's active drawers, which the author may use. */
+/** One of this store's drawers cash moved in or out of, which the author may use. */
 async function requireDrawer(ctx: DrawerCtx, op: SignedOperation, drawer: string) {
-  const kind = await requireAccount(ctx.db, op, drawer);
+  await requireDrawerOfKind(ctx, op, drawer, await requireAccountUsed(ctx, op, drawer));
+}
+
+async function requireDrawerOfKind(
+  ctx: DrawerCtx,
+  op: SignedOperation,
+  drawer: string,
+  kind: MoneyAccountKind | 'cash',
+) {
   if (!isDrawerKind(kind)) {
     throw refuse('notADrawer', {
       code: 'VALIDATION_FAILED',
@@ -1241,6 +1298,8 @@ export interface PaymentVoidFacts {
   readonly paidInThrough: number;
   /** What is left of the deposit when the payment put money into one; null otherwise. */
   readonly depositLeft: number | null;
+  /** Paid with the value of goods brought back ("Tukar barang"). */
+  readonly byExchange: boolean;
 }
 
 /**
@@ -1252,7 +1311,10 @@ export interface PaymentVoidFacts {
 export function paymentVoidLock(
   amount: number,
   facts: PaymentVoidFacts,
-): 'paymentRefunded' | 'depositSpent' | null {
+): 'paymentRefunded' | 'depositSpent' | 'paidByExchange' | null {
+  // The goods it stands for came back to the other sale: only the new sale's own cancel or return
+  // undoes it.
+  if (facts.byExchange) return 'paidByExchange';
   if (
     facts.refunded > facts.paidIn - amount ||
     facts.refundedThrough > facts.paidInThrough - amount
@@ -1261,6 +1323,33 @@ export function paymentVoidLock(
   }
   if (facts.depositLeft !== null && facts.depositLeft < amount) return 'depositSpent';
   return null;
+}
+
+function notExchanged(most: number) {
+  return refuse('notExchanged', {
+    code: 'VALIDATION_FAILED',
+    details: { field: 'amount', issue: `at most ${Math.max(0, most)}` },
+  });
+}
+
+/**
+ * What an exchange's records of one kind come to: taken off the sale its pieces came from
+ * (`charge_reduced`), or moved from it to the new sale (`refund_paid`).
+ */
+export async function exchangeEntries(
+  db: Db,
+  storeId: string,
+  kind: 'charge_reduced' | 'refund_paid',
+  newSaleId: string,
+): Promise<number> {
+  const row = await db
+    .selectFrom('moneyEntries')
+    .select(sql<string | number>`COALESCE(SUM(amount), 0)`.as('total'))
+    .where('storeId', '=', storeId)
+    .where('kind', '=', kind)
+    .where('relatedEntryId', '=', newSaleId)
+    .executeTakeFirst();
+  return Number(row?.total ?? 0);
 }
 
 async function requireNoLaterSettledCount(
@@ -1425,6 +1514,88 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
   };
 
   /**
+   * What an exchange takes off the sale its pieces came from: exactly what the exchange says they
+   * were worth, once. No money leaves, so no refund limit is weighed.
+   */
+  const chargeExchangedRule: Rule = async (op, { db }) => {
+    const { document, amount, exchangeTo } = payloadOf<{
+      document: MoneyDocument;
+      amount: number;
+      exchangeTo: string;
+    }>(op);
+    await requireFreshEntry(db, op);
+    const { source, lookup } = await requireDocument(db, op, document);
+    const from = await source.exchangedFrom?.(db as unknown as Kysely<never>, {
+      ...lookup,
+      documentId: exchangeTo,
+    });
+    const taken = await exchangeEntries(db, storeOf(op), 'charge_reduced', exchangeTo);
+    if (from?.documentId !== document.id || taken > 0 || amount !== from.amount) {
+      throw notExchanged(from?.documentId === document.id ? from.amount - taken : 0);
+    }
+  };
+
+  /** What a sale's exchanges took off it that has not gone to the new goods. */
+  async function exchangeWaiting(
+    db: Db,
+    op: SignedOperation,
+    document: MoneyDocument,
+    { source, lookup }: { source: MoneyDocumentSource; lookup: DocumentLookup },
+  ): Promise<number> {
+    const off = (await source.exchangedOff?.(db as unknown as Kysely<never>, lookup)) ?? 0;
+    if (off === 0) return 0;
+    const moved = await givenBackAndPaidIn(db, storeOf(op), document, SYSTEM_ACCOUNT.exchangedSale);
+    return Math.max(0, off - moved.refunded);
+  }
+
+  /**
+   * An exchange's value leaving the sale its pieces came from: to the sale that exchange names, up
+   * to what the exchange took off and the customer had paid of it (a bon owed is lowered first).
+   */
+  async function requireExchangeRefund(
+    db: Db,
+    op: SignedOperation,
+    document: MoneyDocument,
+    found: { source: MoneyDocumentSource; lookup: DocumentLookup },
+    refund: { readonly amount: number; readonly exchangeTo: string | undefined },
+  ): Promise<void> {
+    const from =
+      refund.exchangeTo === undefined
+        ? null
+        : await found.source.exchangedFrom?.(db as unknown as Kysely<never>, {
+            ...found.lookup,
+            documentId: refund.exchangeTo,
+          });
+    const most =
+      from?.documentId !== document.id
+        ? 0
+        : Math.min(
+            from.amount,
+            await exchangeWaiting(db, op, document, found),
+            -(await documentBalance(db, storeOf(op), document)),
+          );
+    if (refund.amount > most) throw notExchanged(most);
+  }
+
+  /**
+   * A payment with goods brought back: only for the sale their exchange names, and never more than
+   * the value that left the sale they came from for it.
+   */
+  async function requireExchangePayment(
+    db: Db,
+    op: SignedOperation,
+    document: MoneyDocument,
+    found: { source: MoneyDocumentSource; lookup: DocumentLookup },
+    amount: number,
+  ): Promise<void> {
+    const store = storeOf(op);
+    const from = await found.source.exchangedFrom?.(db as unknown as Kysely<never>, found.lookup);
+    const moved = from == null ? 0 : await exchangeEntries(db, store, 'refund_paid', document.id);
+    const paid = await givenBackAndPaidIn(db, store, document, SYSTEM_ACCOUNT.exchangedSale);
+    if (paid.paidIn + amount > moved) throw notExchanged(moved - paid.paidIn);
+  }
+
+  /**
    * What a customer had left in their deposit as the sending phone knew it: what is left now, plus
    * what other phones took out of it (spent or gave back) that this one had not pulled yet. On the
    * device itself (no sync time) only what is left counts.
@@ -1529,8 +1700,13 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
         details: { field: 'depositOf', issue: 'only a deposit payment names one' },
       });
     }
-    const kind =
-      account === SYSTEM_ACCOUNT.customerDeposits ? null : await requireAccount(db, op, account);
+    if (account === SYSTEM_ACCOUNT.exchangedSale) {
+      if (replaces !== undefined || tendered !== null) throw notExchanged(0);
+      await requireExchangePayment(db, op, document, { source, lookup }, amount);
+    }
+    const kind = NO_MONEY_ACCOUNTS.includes(account)
+      ? null
+      : await requireAccountUsed(ctx, op, account);
     const drawer = kind !== null && isDrawerKind(kind);
     if (drawer) await requireDrawerUse(ctx, op, account);
     if (
@@ -1622,6 +1798,7 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
           entry.documentKind === DEPOSIT_DOCUMENT_KIND
             ? await depositLeft(db, storeOf(op), entry.documentId)
             : null,
+        byExchange: entry.account === SYSTEM_ACCOUNT.exchangedSale,
       });
       if (lock !== null) {
         throw refuse(lock, {
@@ -1760,10 +1937,11 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
    */
   const refundPaidRule: Rule = async (op, ctx) => {
     const { db, holdsPermission } = ctx;
-    const { document, account, amount } = payloadOf<{
+    const { document, account, amount, exchangeTo } = payloadOf<{
       document: MoneyDocument;
       account: string;
       amount: number;
+      exchangeTo?: string;
     }>(op);
     await requireFreshEntry(db, op);
     const { source, lookup } = await requireDocument(db, op, document);
@@ -1777,6 +1955,12 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
         code: 'VALIDATION_FAILED',
         details: { field: 'account', issue: 'no deposit paid this document' },
       });
+    }
+    const waiting = await exchangeWaiting(db, op, document, { source, lookup });
+    // Its value moving on to the goods taken instead: whoever sells does it, no money leaves.
+    if (account === SYSTEM_ACCOUNT.exchangedSale || exchangeTo !== undefined) {
+      if (account !== SYSTEM_ACCOUNT.exchangedSale) throw notExchanged(0);
+      return requireExchangeRefund(db, op, document, { source, lookup }, { amount, exchangeTo });
     }
     // An account the customer paid this document through gives it back, even one since
     // deactivated or no longer shared with this store; any other is one this store may use.
@@ -1816,6 +2000,17 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
           details: {
             permissionId: MONEY_PERMISSION.refund,
             issue: 'a payment on this document waits for an owner to check it',
+          },
+        });
+      }
+      // Pieces came back to be swapped, and the new goods did not take all their value: handing
+      // money out for them instead is a refund, decided as one.
+      if (waiting > 0) {
+        return refuse('refundAboveCredit', {
+          code: 'PERMISSION_DENIED',
+          details: {
+            permissionId: MONEY_PERMISSION.refund,
+            issue: 'goods brought back to be swapped',
           },
         });
       }
@@ -1868,7 +2063,7 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     const from = drawer ?? CASH_ACCOUNT;
     if (hasCategory(kind) && !(await isDrawerAccount(db, op, from))) {
       // A bank account: QRIS and card machines only take customers' payments.
-      if ((await requireAccount(db, op, from)) !== 'transfer') {
+      if ((await requireAccountUsed(ctx, op, from)) !== 'transfer') {
         throw refuse('accountNotUsable', {
           code: 'VALIDATION_FAILED',
           details: { field: 'drawer', issue: 'a cost or income goes through a bank account' },
@@ -1905,7 +2100,7 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     if (kind === 'expense') await requireReceiptUnused(db, op, receipt as ReceiptRef);
     if (kind === 'deposit') {
       // Into a bank account: QRIS and card machines only take customers' payments.
-      if (account === null || (await requireAccount(db, op, account)) !== 'transfer') {
+      if (account === null || (await requireAccountUsed(ctx, op, account)) !== 'transfer') {
         throw refuse('accountNotUsable', {
           code: 'VALIDATION_FAILED',
           details: { field: 'account', issue: 'a deposit names the bank account it went into' },
@@ -1924,7 +2119,9 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
           details: { field: 'account', issue: 'a transfer goes to another drawer' },
         });
       }
-      await requireDrawer(ctx, op, account);
+      // Into a closed drawer the cash would leave every drawer an owner counts, so it is refused as
+      // ever: the drawer it was taken from comes up short at its next count.
+      await requireDrawerOfKind(ctx, op, account, await requireAccount(db, op, account));
     } else if (account !== null) {
       throw refuse('accountNotUsable', {
         code: 'VALIDATION_FAILED',
@@ -1933,11 +2130,11 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     }
   };
 
-  /** A count is of one of the store's drawers, by someone who uses it. */
+  /** A count is of one of the store's open drawers, by someone who uses it: no money moves by it. */
   const cashCountedRule: Rule = async (op, ctx) => {
     await requireFreshEntry(ctx.db, op);
     const drawer = payloadOf<{ drawer?: string }>(op).drawer ?? CASH_ACCOUNT;
-    await requireDrawer(ctx, op, drawer);
+    await requireDrawerOfKind(ctx, op, drawer, await requireAccount(ctx.db, op, drawer));
     await requireCheckFollowed(ctx, op, drawer);
   };
 
@@ -2076,7 +2273,7 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
       }
       return;
     }
-    const accountKind = await requireAccount(ctx.db, op, account);
+    const accountKind = await requireAccountUsed(ctx, op, account);
     if (isDrawerKind(accountKind)) {
       await requireDrawerUse(ctx, op, account);
       return;
@@ -2158,6 +2355,11 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
         });
       }
       if (await isDrawerAccount(db, op, account)) await requireDrawerUse(ctx, op, account);
+      // The record's own rule judged the account; one closed unheard is flagged here, on the money.
+      const id = paymentAccountIdOf(account);
+      if (id !== null && (await usableAccount(db, op.tenantId, storeOf(op), id)) === null) {
+        ctx.stands?.(accountNotUsable(account).refusal);
+      }
     };
 
   /**
@@ -2362,6 +2564,7 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     depositKasbonRecordedRule,
     chargeRecordedRule,
     chargeReducedRule,
+    chargeExchangedRule,
     paymentReceivedRule,
     paymentVoidedRule,
     paymentCheckedRule,

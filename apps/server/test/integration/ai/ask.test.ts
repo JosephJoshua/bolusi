@@ -558,6 +558,87 @@ test('a corrected draft names every one it stands in for, and is not saved from 
   expect(await readOn(away.token)).toMatchObject(Array(4).fill({ elsewhere: true }));
 });
 
+test('a change leaves one card to save, and another cost leaves both', async () => {
+  const { device, owner } = await askShop(h);
+  const cost = (reason: string, corrects: boolean, amountRp?: number): [string, unknown][] => [
+    ['draft_cost', { amountRp, reason, corrects }],
+  ];
+  const drafted = async (
+    question: string,
+    script: readonly [string, unknown][][],
+    conversationId?: string,
+  ) => {
+    model.calls.length = 0;
+    model.script.push(...script);
+    const { body } = await askIn(h, device.token, owner, question, conversationId);
+    // Every reply of the script was asked for, and no more.
+    expect(model.calls).toHaveLength(script.length);
+    return { ...body, draft: body.drafts![0]! };
+  };
+  const lunch = await drafted('catat makan siang 80 ribu', [cost('makan siang', false, 80_000)]);
+  const at = lunch.conversationId!;
+  // Only a change: it is one, whatever the model says.
+  const changed = await drafted('jadi 90 ribu', [cost('makan siang', false, 90_000)], at);
+  expect(changed.draft).toMatchObject({ replaces: [lunch.turnId] });
+  // Said both ways: the model reads it again.
+  const again = await drafted(
+    'eh salah, catat 95 ribu',
+    [cost('makan siang', false, 95_000), cost('makan siang', true, 95_000)],
+    at,
+  );
+  expect(again.draft).toMatchObject({ replaces: [changed.turnId, lunch.turnId] });
+  // "ganti" may also be what the money was for.
+  const oil = await drafted(
+    'ganti oli 50 ribu',
+    [cost('ganti oli', false, 50_000), cost('ganti oli', false, 50_000)],
+    at,
+  );
+  expect(oil.draft).not.toHaveProperty('replaces');
+  const parking = await drafted(
+    'catat juga beli karcis parkir 10 ribu',
+    [cost('beli karcis parkir', true, 10_000), cost('beli karcis parkir', false, 10_000)],
+    at,
+  );
+  expect(parking.draft).not.toHaveProperty('replaces');
+  const water = await drafted('catat beli galon 20 ribu', [cost('beli galon', false, 20_000)], at);
+  expect(water.draft).not.toHaveProperty('replaces');
+  // Of several open, the one about the same thing is changed; none alike, the newest.
+  const older = await drafted('yang makan siang 99 ribu', [cost('makan siang', true, 99_000)], at);
+  expect(older.draft).toMatchObject({ replaces: [again.turnId, changed.turnId, lunch.turnId] });
+  const newest = await drafted('itu beli bensin', [cost('beli bensin', true, 20_000)], at);
+  expect(newest.draft).toMatchObject({
+    replaces: [older.turnId, again.turnId, changed.turnId, lunch.turnId],
+  });
+});
+
+test('a cost keeps the amount the person said', async () => {
+  const { device, owner } = await askShop(h);
+  const cost = (amountRp?: number, corrects = false): [string, unknown][] => [
+    ['draft_cost', { amountRp, reason: 'parkir', corrects }],
+  ];
+  model.script.push(cost(), cost(10_000));
+  const put = await askIn(h, device.token, owner, 'catat parkir 10rb');
+  expect(put.body.drafts).toMatchObject([{ amountRp: 10_000 }]);
+  // A change that names no amount keeps it; one that cannot be used is left for the person.
+  model.script.push(cost(undefined, true));
+  const kept = await askIn(h, device.token, owner, 'untuk motor', put.body.conversationId!);
+  expect(kept.body.drafts).toMatchObject([{ amountRp: 10_000, replaces: [put.body.turnId] }]);
+  model.script.push(cost(-5, true));
+  const unusable = await askIn(h, device.token, owner, 'jadi minus 5', put.body.conversationId!);
+  expect(unusable.body.drafts).toMatchObject([{ amountRp: null }]);
+  // Put right beside the same empty one: the card with the amount is shown.
+  model.script.push(cost(), [...cost(), ...cost(10_000)]);
+  const both = await askIn(h, device.token, owner, 'catat parkir 10rb');
+  expect(both.body.drafts).toMatchObject([{ amountRp: 10_000 }]);
+  // Left out twice, or not said at all: the card asks for it.
+  model.script.push(cost(), cost());
+  const still = await askIn(h, device.token, owner, 'catat parkir 10rb');
+  expect(still.body.drafts).toMatchObject([{ amountRp: null }]);
+  model.script.push(cost());
+  const unsaid = await askIn(h, device.token, owner, 'catat parkir 2 motor');
+  expect(unsaid.body.drafts).toMatchObject([{ amountRp: null }]);
+});
+
 test('a supplier order asked for is drafted with the parts of the list, for whoever may order', async () => {
   const { tenantId, owner, storeA, device } = await askShop(h);
   const now = String(NOV30);

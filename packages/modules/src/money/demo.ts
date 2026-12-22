@@ -81,6 +81,8 @@ export interface DemoMoneyOptions {
    * with an accessories counter. None by default, which reads as a store with one drawer.
    */
   readonly drawers?: readonly { readonly id: string; readonly name: string }[] | undefined;
+  /** The customer a document is for, whose deposit ("Titipan") may pay it. */
+  readonly customerOf?: ((documentId: string) => string | null) | undefined;
   /** A finished servisan the customer took home unpaid. */
   readonly debt?:
     { readonly id: string; readonly label: string; readonly amount: number } | undefined;
@@ -115,6 +117,15 @@ export interface DemoMoneyLedger {
     readonly document: MoneyDocument;
     readonly amount: number;
     readonly at?: number | undefined;
+  }): void;
+  /** "Tukar barang": an exchange's value off one sale and into another, as the core records it. */
+  recordExchange(exchange: {
+    readonly from: MoneyDocument;
+    readonly to: MoneyDocument;
+    readonly taken: number;
+    readonly moved: number;
+    /** When the new sale was rung up, which its payment is part of. */
+    readonly at: number;
   }): void;
   /** One document's money, as `documentMoney` reads it; null for a document it never saw. */
   documentMoney(documentId: string): DocumentMoney | null;
@@ -255,6 +266,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
   const start = dayStart(now);
   const today = (hoursAgo: number): number =>
     Math.max(now - hoursAgo * HOUR, start + ((now - start) * (4 - hoursAgo)) / 4);
+  // The last count, always before midnight, so today's cash is still to count at any hour.
+  const lastNight = Math.min(now - 14 * HOUR, start - HOUR);
   const entries: Stored[] = [
     entry({ kind: 'cash_moved', subKind: 'float', amount: 200_000, reason: 'Modal kembalian' }),
     // A month's pay out of the drawer: Kas names it "Gaji", its amount only to whoever reads pay.
@@ -270,7 +283,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
       amount: 190_000,
       // Counted again after a first check came out further off.
       firstCounted: 170_000,
-      createdAt: now - 14 * HOUR,
+      createdAt: lastNight,
     }),
     // A screen replaced in cash this morning: the drawer holds enough for a day's pay and kasbon.
     entry({
@@ -361,7 +374,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     }),
   ];
   // The float came in before last night's count, which found 10.000 short.
-  entries[0] = { ...entries[0]!, createdAt: now - 20 * HOUR };
+  entries[0] = { ...entries[0]!, createdAt: lastNight - 6 * HOUR };
   if (options.debt !== undefined) {
     entries.push(
       entry({
@@ -382,10 +395,24 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
       kind: 'payment_received',
       account: CASH_ACCOUNT,
       amount: 60_000,
-      createdAt: now - 18 * HOUR,
+      createdAt: lastNight - 4 * HOUR,
       ...document('t-demo-g', 'K7Q-0007'),
     }),
   );
+
+  // Paid into an account the owner had turned off, on a phone that had not heard.
+  if (accounts.some((row) => row.id === DEMO_CLOSED_ACCOUNT_ID)) {
+    entries.push(
+      entry({
+        id: DEMO_CLOSED_ACCOUNT_ENTRY_ID,
+        kind: 'payment_received',
+        account: `account:${DEMO_CLOSED_ACCOUNT_ID}`,
+        amount: 275_000,
+        createdAt: now - 50 * HOUR,
+        ...document('t-demo-closed', 'K7Q-0003'),
+      }),
+    );
+  }
 
   const drawerRows: DrawerRow[] = [
     {
@@ -638,7 +665,10 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
       add({ id, kind: 'kasbon_granted', amount, account, relatedEntryId: depositId });
     },
     recordPayment: ({ id, document: doc, account, amount, at, provider, tendered, depositOf }) => {
-      if (depositOf !== undefined) spentFrom.set(id, depositOf);
+      const spender =
+        depositOf ??
+        (account === SYSTEM_ACCOUNT.customerDeposits ? options.customerOf?.(doc.id) : null);
+      if (spender != null) spentFrom.set(id, spender);
       add({
         id,
         kind: 'payment_received',
@@ -662,6 +692,18 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         ...(at === undefined ? {} : { createdAt: at }),
       });
     },
+    recordExchange: ({ from, to, taken, moved, at }) => {
+      const on = (doc: MoneyDocument) => ({
+        documentKind: doc.kind,
+        documentId: doc.id,
+        documentLabel: doc.label,
+      });
+      add({ kind: 'charge_reduced', amount: taken, ...on(from) });
+      if (moved === 0) return;
+      const account = SYSTEM_ACCOUNT.exchangedSale;
+      add({ kind: 'refund_paid', account, amount: moved, ...on(from) });
+      add({ kind: 'payment_received', account, amount: moved, ...on(to), createdAt: at });
+    },
     query: (name, input) => {
       switch (name) {
         case 'documentMoney': {
@@ -671,6 +713,17 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
               ? [{ balance: 0, charged: 0, reduced: 0, paid: 0, entries: [] }]
               : [found],
           );
+        }
+        case 'customerDeposit': {
+          const documents = input['documents'] as readonly { readonly id: string }[] | undefined;
+          const payers = new Set(
+            documents === undefined
+              ? [String(input['customerId'])]
+              : documents.map(({ id }) => options.customerOf?.(id) ?? null),
+          );
+          const customerId = payers.size === 1 ? ([...payers][0] ?? null) : null;
+          const left = customerId === null ? 0 : depositLeft(customerId);
+          return page(left > 0 ? [{ customerId, left }] : []);
         }
         case 'paymentAccounts':
           return page(accounts.filter((row) => input['includeInactive'] === true || row.active));
@@ -790,6 +843,28 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             { total: held.reduce((sum, left) => sum + left, 0), customers: held.length },
           ]);
         }
+        case 'depositUses':
+          return page(
+            entries
+              .filter(
+                (e) =>
+                  e.kind === 'payment_received' &&
+                  e.voidedAt === null &&
+                  e.account === SYSTEM_ACCOUNT.customerDeposits &&
+                  e.createdAt >= Number(input['from']) &&
+                  e.createdAt < Number(input['to']),
+              )
+              .sort((a, b) => b.createdAt - a.createdAt)
+              .map((e) => ({
+                id: e.id,
+                documentKind: e.documentKind,
+                documentId: e.documentId,
+                documentLabel: e.documentLabel,
+                amount: e.amount,
+                createdAt: e.createdAt,
+                createdByName: e.createdByName,
+              })),
+          );
         case 'openBalances':
           return page(openBalances());
         case 'voidCount': {
@@ -991,7 +1066,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         case 'receivePayments': {
           const doc = input['document'] as { kind: string; id: string; label: string };
           for (const payment of input['payments'] as { account: string; amount: number }[]) {
-            add({
+            const entry = add({
               kind: 'payment_received',
               account: payment.account,
               amount: payment.amount,
@@ -999,6 +1074,10 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
               documentId: doc.id,
               documentLabel: doc.label,
             });
+            const customerId = options.customerOf?.(doc.id) ?? null;
+            if (payment.account === SYSTEM_ACCOUNT.customerDeposits && customerId !== null) {
+              spentFrom.set(entry, customerId);
+            }
           }
           return Promise.resolve(null);
         }
@@ -1284,7 +1363,10 @@ export function demoQris(options: {
 export const DEMO_COST_ENTRY_ID = 'm-cost';
 /** A bill the demo's counter took on a servisan its owner had already cancelled. */
 export const DEMO_PAID_AFTER_CANCEL_ID = 'm-paid-cancelled';
-/** Its nota photo; the demo draws it as a small fuel nota. */
+/** A bank account the demo's owner turned off, and a payment a phone still took through it. */
+export const DEMO_CLOSED_ACCOUNT_ID = '01920000-0000-7000-8000-00000000a004';
+export const DEMO_CLOSED_ACCOUNT_ENTRY_ID = 'm-closed-account';
+/** The cost's nota photo; the demo draws it as a small fuel nota. */
 export const DEMO_COST_NOTA_ID = '0193a000-0000-7000-8000-00000000c057';
 
 /**

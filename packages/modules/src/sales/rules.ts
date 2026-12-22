@@ -23,7 +23,7 @@
 import type { Kysely } from 'kysely';
 
 import type { SignedOperation } from '@bolusi/schemas';
-import { defineRefusals, normalizeText, type OpRule } from '@bolusi/core';
+import { defineRefusals, knownFrom, normalizeText, type OpRule } from '@bolusi/core';
 
 import {
   quoteStatus,
@@ -33,9 +33,15 @@ import {
   type QuoteStatus,
   type SaleStep,
 } from './machine.js';
+import { INVENTORY_OP } from '../inventory/constants.js';
 import type { StockSourceTarget } from '../inventory/stock-source.js';
-import { MONEY_PERMISSION } from '../money/constants.js';
-import { documentBalance, documentTotal, isDrawerAccount } from '../money/rules.js';
+import { MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
+import {
+  documentBalance,
+  documentTotal,
+  exchangeEntries,
+  isDrawerAccount,
+} from '../money/rules.js';
 import type { InventoryDatabase } from '../inventory/schema.js';
 import type { MoneyDatabase } from '../money/schema.js';
 import { approvedPermitInputs } from '../approvals/permits.js';
@@ -45,6 +51,7 @@ import {
   SALES_APPROVAL_KIND,
   SALES_DOCUMENT_KIND,
   RETURN_DAYS,
+  SALES_OP,
   SALES_PERMISSION,
   SALES_RETURN_ENTITY,
   SALES_SALE_ENTITY,
@@ -56,6 +63,7 @@ import {
   DAY_MS,
   SALES_QUOTE_ENTITY,
 } from './constants.js';
+import { takenOffList } from '../inventory/rules.js';
 import { serviceItemIds } from '../inventory/service-items.js';
 import { customersSharingPhone } from './deposit-document.js';
 import { returnAmount, withinReturnDays } from './returns.js';
@@ -67,6 +75,7 @@ import type {
   PricesSetPayload,
   PriceRulesSetPayload,
   SaleRecordedPayload,
+  SaleExchangedPayload,
   SaleReturnedPayload,
   StorePricesSetPayload,
   WarrantyClaimedPayload,
@@ -492,17 +501,84 @@ export const cashRoundingSetRule: Rule = (op) => {
 
 // ── sales ──────────────────────────────────────────────────────────────────────────────────────
 
+/** The changes that decide what a sale costs and who may owe on it. */
+const SALE_TERMS = [
+  SALES_OP.priceCategoriesSet,
+  SALES_OP.customerCategorySet,
+  SALES_OP.customerBonLimitSet,
+  SALES_OP.pricesSet,
+  SALES_OP.storePricesSet,
+  SALES_OP.priceRulesSet,
+  SALES_OP.cashRoundingSet,
+  SALES_OP.paketSet,
+  SALES_OP.quoteCancelled,
+  INVENTORY_OP.itemEdited,
+] as const;
+
+/** From when on the selling phone may have gone by older terms for this sale or quote. */
+async function soldFrom(
+  op: SignedOperation,
+  ctx: Parameters<Rule>[1],
+  sale: {
+    readonly customerId: string | null;
+    readonly quoteId?: string | null | undefined;
+    readonly lines: readonly { readonly itemId: string }[];
+    readonly pakets?: readonly { readonly paketId: string }[] | undefined;
+  },
+): Promise<number> {
+  const itemIds = sale.lines.map((line) => line.itemId);
+  // Priced by the item, its product (options share a price) or its category's rule.
+  const items = await ctx.db
+    .selectFrom('inventoryItems')
+    .select(['productId', 'categoryId'])
+    .where('tenantId', '=', op.tenantId)
+    .where('id', 'in', itemIds)
+    .execute();
+  const records = [
+    op.tenantId,
+    op.storeId,
+    sale.customerId,
+    sale.quoteId,
+    ...itemIds,
+    ...items.flatMap((item) => [item.productId, item.categoryId]),
+    ...(sale.pakets ?? []).map((one) => one.paketId),
+  ];
+  return knownFrom(op, ctx, SALE_TERMS, [...new Set(records.filter((record) => record != null))]);
+}
+
 /**
- * The category a customer bought at when the sale was made: the last change before it, else Umum.
- * A category taken off the list before then sold at Umum; one taken off after still stood.
+ * The categories a customer could buy at by what the selling phone knew, the one at the sale first:
+ * any that stood from `since` up to the sale, as for prices (Joseph 2026-12-10).
  */
-function categoryAt(db: Db, op: SignedOperation, customerId: string): Promise<string> {
-  return customerCategoryAt(
-    db,
-    { tenantId: op.tenantId, storeId: op.storeId ?? '' },
-    customerId,
-    op.timestamp,
-  );
+async function categoriesSince(
+  db: Db,
+  op: SignedOperation,
+  customerId: string,
+  since: number,
+): Promise<readonly string[]> {
+  const scope = { tenantId: op.tenantId, storeId: op.storeId ?? '' };
+  const changes = await db
+    .selectFrom('salesCustomerCategories')
+    .select('setAt')
+    .where('tenantId', '=', scope.tenantId)
+    .where('storeId', '=', scope.storeId)
+    .where('customerId', '=', customerId)
+    .where('setAt', '>', since)
+    .where('setAt', '<=', op.timestamp)
+    .execute();
+  const found = new Set<string>();
+  for (const at of [op.timestamp, ...changes.map((row) => Number(row.setAt)), since]) {
+    found.add(await customerCategoryAt(db, scope, customerId, at));
+  }
+  return [...found];
+}
+
+function requireCategoryIn(categories: readonly string[], categoryId: string): void {
+  if (categories.includes(categoryId)) return;
+  throw refuse('wrongCategory', {
+    code: 'VALIDATION_FAILED',
+    details: { field: 'categoryId', issue: `expected ${String(categories[0])}` },
+  });
 }
 
 /** A customer's price category at `at`: their own while it stood on the list, else Umum (the tenant id). */
@@ -658,26 +734,28 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
     });
   }
 
+  const since = await soldFrom(op, ctx, payload);
   // The customer's category as it stood when the sale was made; anonymous buys at Umum.
-  let expected = op.tenantId;
+  let categories: readonly string[] = [op.tenantId];
   if (payload.customerId !== null) {
     await requireCustomer(db, { ...op, entityId: payload.customerId });
-    expected = await categoryAt(db, op, payload.customerId);
+    categories = await categoriesSince(db, op, payload.customerId, since);
   }
-  if (payload.categoryId !== expected) {
-    throw refuse('wrongCategory', {
-      code: 'VALIDATION_FAILED',
-      details: { field: 'categoryId', issue: `expected ${expected}` },
-    });
-  }
+  requireCategoryIn(categories, payload.categoryId);
 
   // A quote it was made from lends its prices while it holds ("Penawaran").
-  const since = Math.min(ctx.deviceSyncedAt ?? op.timestamp, op.timestamp);
   const quote =
     payload.quoteId == null
       ? null
       : await quoteHeld(db, op, payload.quoteId, payload.customerId, since);
-  await requireListedLines(db, op, payload.lines, payload.categoryId, since, quote?.prices ?? null);
+  await requireListedLines(
+    ctx,
+    op,
+    payload.lines,
+    payload.categoryId,
+    since,
+    quote?.prices ?? null,
+  );
   // An op from before pakets carries none.
   const pakets = payload.pakets ?? [];
   await requirePaketsHeld(db, op, payload.lines, pakets, since);
@@ -726,14 +804,7 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
     );
   }
   if (payload.bon > 0)
-    await requireBonAllowed(
-      db,
-      op,
-      payload.customerId,
-      payload.categoryId,
-      payload.bon,
-      Math.min(ctx.deviceSyncedAt ?? op.timestamp, op.timestamp),
-    );
+    await requireBonAllowed(db, op, payload.customerId, payload.categoryId, payload.bon, since);
   // A QR paid twice (one cancelled but still paid) leaves more paid than the cart, kept as money to
   // give back. The cart is rung up as it was opened: taking goods off it after paying is refused.
   if (checkout !== undefined && total !== Number(checkout.total)) {
@@ -759,13 +830,14 @@ export const saleRecordedRule: Rule = async (op, ctx) => {
  * 2026-12-10). `held` adds the prices a quote holds for its items.
  */
 async function requireListedLines(
-  db: Db,
+  ctx: Pick<Parameters<Rule>[1], 'db' | 'unheard'>,
   op: SignedOperation,
   lines: readonly { readonly itemId: string; readonly unitPrice: number }[],
   categoryId: string,
   since: number,
   held: ReadonlyMap<string, number> | null,
 ): Promise<void> {
+  const { db } = ctx;
   const itemIds = lines.map((line) => line.itemId);
   const items = new Map(
     (
@@ -785,8 +857,7 @@ async function requireListedLines(
         details: { field: 'lines', entityId: itemId },
       });
     }
-    // Sold before it was taken off the list (by the phone's time) still counts: it left the shelf.
-    if (Number(item.archived) === 1 && Number(item.updatedAt) <= op.timestamp) {
+    if (await takenOffList(ctx, op, item)) {
       throw refuse('itemArchived', { details: { field: 'lines', entityId: itemId } });
     }
   }
@@ -889,7 +960,7 @@ function quoteDiscountHeld(quote: QuoteHeld | null, amount: number, gross: numbe
  */
 export const quoteWrittenRule: Rule = async (op, ctx) => {
   const payload = payloadOf<QuoteWrittenPayload>(op);
-  const since = Math.min(ctx.deviceSyncedAt ?? op.timestamp, op.timestamp);
+  const since = await soldFrom(op, ctx, payload);
   await requireQuoteHead(op, ctx, payload, since);
   await requirePaketsHeld(ctx.db, op, payload.lines, payload.pakets, since);
   const net =
@@ -936,13 +1007,14 @@ export const quoteOrderedRule: Rule = async (op, ctx) => {
 /** What a store's quote and a link order both hold to: their number, buyer, prices and last day. */
 async function requireQuoteHead(
   op: SignedOperation,
-  { db }: Parameters<Rule>[1],
+  ctx: Parameters<Rule>[1],
   payload: Pick<
     QuoteWrittenPayload,
     'quoteNumber' | 'customerId' | 'categoryId' | 'lines' | 'validUntil'
   >,
   since: number,
 ): Promise<void> {
+  const { db } = ctx;
   const written = await db
     .selectFrom('salesQuotes')
     .select('id')
@@ -972,14 +1044,12 @@ async function requireQuoteHead(
       }),
   });
   await requireCustomer(db, op, payload.customerId);
-  const expected = await categoryAt(db, op, payload.customerId);
-  if (payload.categoryId !== expected) {
-    throw refuse('wrongCategory', {
-      code: 'VALIDATION_FAILED',
-      details: { field: 'categoryId', issue: `expected ${expected}` },
-    });
-  }
-  await requireListedLines(db, op, payload.lines, payload.categoryId, since, null);
+  // A promise, not goods that left: at the customer's category then, whatever the phone had heard.
+  requireCategoryIn(
+    await categoriesSince(db, op, payload.customerId, op.timestamp),
+    payload.categoryId,
+  );
+  await requireListedLines(ctx, op, payload.lines, payload.categoryId, since, null);
   if (
     payload.validUntil <= op.timestamp ||
     payload.validUntil > op.timestamp + MAX_QUOTE_DAYS * DAY_MS
@@ -1369,7 +1439,9 @@ export const saleSettledRule: Rule = async (op, { db }) => {
       code: 'VALIDATION_FAILED',
       details: { field: 'payments', issue: 'the sale is not paid in full' },
     });
-  } // A rounded sale was paid all in cash at the counter: no rounding on a transfer, QRIS or EDC.
+  }
+  // A rounded sale was paid all in cash at the counter, whatever goods brought back paid of it: no
+  // rounding on a transfer, QRIS or EDC.
   const rounded = await db
     .selectFrom('salesSales')
     .select('rounding')
@@ -1387,6 +1459,7 @@ export const saleSettledRule: Rule = async (op, { db }) => {
       .where('documentId', '=', document.id)
       .execute();
     for (const { account } of accounts) {
+      if (account === SYSTEM_ACCOUNT.exchangedSale) continue;
       if (account === null || !(await isDrawerAccount(money, op, account))) {
         throw refuse('wrongRounding', {
           code: 'VALIDATION_FAILED',
@@ -1551,6 +1624,38 @@ export function saleReturnWhole(
   return goodsBackWhole(op, db, (op.payload as { readonly saleId: string }).saleId);
 }
 
+/**
+ * An exchange's unit: its pieces back and off the sale they came from, the new sale rung up in the
+ * same step, and every rupiah of value that left the one paid into the other.
+ */
+export async function saleExchangeWhole(
+  op: SignedOperation,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the judging side's projection
+  db: Kysely<any>,
+): Promise<void> {
+  const { saleId, exchangeTo } = op.payload as SaleExchangedPayload;
+  await goodsBackWhole(op, db, saleId);
+  const sale = await requireSale(db as Kysely<SalesDatabase> as unknown as Db, op, exchangeTo);
+  const store = op.storeId ?? '';
+  const money = db as Parameters<typeof documentTotal>[0];
+  const moved = await exchangeEntries(money, store, 'refund_paid', exchangeTo);
+  const paid = await (db as Kysely<MoneyDatabase>)
+    .selectFrom('moneyEntries')
+    .select((eb) => eb.fn.coalesce(eb.fn.sum<number | string>('amount'), eb.lit(0)).as('paid'))
+    .where('storeId', '=', store)
+    .where('kind', '=', 'payment_received')
+    .where('account', '=', SYSTEM_ACCOUNT.exchangedSale)
+    .where('documentKind', '=', SALES_DOCUMENT_KIND)
+    .where('documentId', '=', exchangeTo)
+    .executeTakeFirst();
+  if (sale.settledAt === null || moved !== Number(paid?.paid ?? 0)) {
+    throw refuse('notPaid', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'payments', issue: 'the exchange did not pay the new sale' },
+    });
+  }
+}
+
 /** A warranty claim's unit: the claimed pieces moved from stock into Rusak under it. */
 export async function warrantyClaimWhole(
   op: SignedOperation,
@@ -1657,11 +1762,11 @@ export async function returnedFrom(
 }
 
 /**
- * "Retur barang": pieces of a settled, standing sale, no more of an item than it sold less what
- * already came back, within the return days unless an owner takes them, for exactly their share of
- * the sale, by an owner or a Manajer within their refund limit.
+ * Pieces brought back, whether for money or for other goods: of a settled, standing sale, no more
+ * of an item than it sold less what already came back, within the return days unless an owner takes
+ * them, for exactly their share of the sale, which it returns.
  */
-export const saleReturnedRule: Rule = async (op, ctx) => {
+async function requireReturnable(op: SignedOperation, ctx: Parameters<Rule>[1]): Promise<number> {
   const { db } = ctx;
   const payload = payloadOf<SaleReturnedPayload>(op);
   const twice = await db
@@ -1720,7 +1825,7 @@ export const saleReturnedRule: Rule = async (op, ctx) => {
     db,
     op.tenantId,
     op.storeId ?? '',
-    Math.min(ctx.deviceSyncedAt ?? op.timestamp, op.timestamp),
+    await knownFrom(op, ctx, [SALES_OP.cashRoundingSet], [op.storeId ?? '']),
     op.timestamp,
   );
   const pakets = await salePaketsWithItems(db, op.tenantId, payload.saleId, sale.soldAt, lines);
@@ -1740,10 +1845,59 @@ export const saleReturnedRule: Rule = async (op, ctx) => {
       details: { field: 'amount', issue: `expected ${amount}` },
     });
   }
+  return amount;
+}
+
+/** "Retur barang": pieces back for money, by an owner or a Manajer within their refund limit. */
+export const saleReturnedRule: Rule = async (op, ctx) => {
+  const amount = await requireReturnable(op, ctx);
   if (!(await ctx.withinLimit(op.userId, MONEY_PERMISSION.refund, amount))) {
     throw refuse('returnOverLimit', {
       code: 'PERMISSION_DENIED',
       details: { permissionId: MONEY_PERMISSION.refund, issue: `above the limit for ${amount}` },
+    });
+  }
+};
+
+/**
+ * "Tukar barang": pieces back for other goods, by whoever sells. Their value only pays the new sale
+ * (money rules.ts `exchangedFrom`), and handing any of it out as money is a refund. Jasa cannot be
+ * handed back, so it is never swapped.
+ */
+export const saleExchangedRule: Rule = async (op, ctx) => {
+  await requireReturnable(op, ctx);
+  const { db } = ctx;
+  const { exchangeTo, lines } = payloadOf<SaleExchangedPayload>(op);
+  const services = await serviceItemIds(
+    db,
+    op.tenantId,
+    lines.map((line) => line.itemId),
+  );
+  if (services.size > 0) {
+    throw refuse('notReturnable', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'lines', entityId: [...services][0]! },
+    });
+  }
+  // One exchange a new sale, and never one already rung up.
+  const [sale, exchange] = await Promise.all([
+    db
+      .selectFrom('salesSales')
+      .select('id')
+      .where('id', '=', exchangeTo)
+      .where('tenantId', '=', op.tenantId)
+      .executeTakeFirst(),
+    db
+      .selectFrom('salesReturns')
+      .select('id')
+      .where('exchangeSaleId', '=', exchangeTo)
+      .where('tenantId', '=', op.tenantId)
+      .executeTakeFirst(),
+  ]);
+  if (sale !== undefined || exchange !== undefined) {
+    throw refuse('returnRecordedTwice', {
+      code: 'VALIDATION_FAILED',
+      details: { entityType: SALES_RETURN_ENTITY, entityId: op.entityId },
     });
   }
 };

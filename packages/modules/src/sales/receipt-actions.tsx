@@ -3,6 +3,7 @@
 // opening WhatsApp (or copying the text) is the screen's own.
 import { useEffect, useState } from 'react';
 
+import { SYSTEM_ACCOUNT } from '../money/constants.js';
 import { useMoneyQuery } from '../money/runtime.js';
 import { accountLabel } from '../money/kas.js';
 import {
@@ -33,7 +34,10 @@ export interface SaleReceipt {
   /** What was paid off its bon since, oldest first. */
   readonly bonPaid: readonly BonPayment[];
   /** Cash or money given back on it since (a return, a cancel), oldest first. */
-  readonly refunds: readonly BonPayment[];
+  readonly refunds: readonly (BonPayment & {
+    /** Not money out: the worth of goods brought back, paying what replaced them. */
+    readonly moved: boolean;
+  })[];
   /** What is still owed on it now: its bon less what was paid, reduced or returned since. */
   readonly bonLeft: number;
   /** When what is still owed falls due ("Jatuh tempo"); null when nothing is owed or unread. */
@@ -123,8 +127,10 @@ export function useSaleReceipt(
   const { atSale, later } = splitSalePayments(paid?.entries ?? [], read?.settledAt ?? null);
   const methodOf = (account: string | null): string =>
     paid === null ? '' : accountLabel(account ?? '', paid.accounts, paid.drawers);
+  const fromDeposit = atSale.some((entry) => entry.account === SYSTEM_ACCOUNT.customerDeposits);
+  const depositLeft = terms.status === 'ready' ? (terms.data?.deposit ?? null) : null;
   const sale: ReceiptSale | null =
-    read === null || paid === null
+    read === null || paid === null || (fromDeposit && terms.status === 'loading')
       ? null
       : {
           saleNumber: read.saleNumber,
@@ -143,6 +149,7 @@ export function useSaleReceipt(
             amount: entry.amount,
             tendered: entry.tendered,
           })),
+          depositLeft: fromDeposit ? depositLeft : null,
         };
   const refunds = (paid?.entries ?? [])
     .filter((entry) => entry.kind === 'refund_paid' && entry.voidedAt === null)
@@ -150,6 +157,7 @@ export function useSaleReceipt(
       at: entry.createdAt,
       method: methodOf(entry.account),
       amount: entry.amount,
+      moved: entry.account === SYSTEM_ACCOUNT.exchangedSale,
     }))
     .sort((a, b) => a.at - b.at);
   const bonPaid = later.map((entry) => ({

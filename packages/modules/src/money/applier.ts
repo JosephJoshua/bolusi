@@ -16,6 +16,7 @@ import {
   MONEY_ENTRY_ENTITY,
   MONEY_MODULE_ID,
   MONEY_OWNER_ENTRY_ENTITY,
+  MONEY_OP,
   SYSTEM_ACCOUNT,
   type EntryKind,
 } from './constants.js';
@@ -171,6 +172,8 @@ function payloadOf<T>(op: ProjectionOperation): T {
 }
 
 function entryKindOf(op: ProjectionOperation): EntryKind {
+  // Goods swapped take their value off a sale as any reduction does.
+  if (op.type === MONEY_OP.chargeExchanged) return 'charge_reduced';
   return op.type.slice(MONEY_MODULE_ID.length + 1) as EntryKind;
 }
 
@@ -216,6 +219,8 @@ interface EntryPayload {
   readonly replaces?: string;
   /** The deposit a write-off takes off the bank's book. */
   readonly deposit?: string;
+  /** The sale the value of goods brought back moves to ("Tukar barang"). */
+  readonly exchangeTo?: string;
   readonly drawer?: string;
   readonly provider?: string;
   readonly category?: string | null;
@@ -332,9 +337,14 @@ export const entryRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db,
       reason: payload.reason ?? payload.note ?? null,
       tendered: payload.tendered ?? null,
       // The count an adjustment settles, the payment one replaces, the check a count follows.
-      // The deposit a write-off settles.
+      // The deposit a write-off settles, the sale an exchange's value moves to.
       relatedEntryId:
-        payload.countId ?? payload.replaces ?? payload.checkedCount ?? payload.deposit ?? null,
+        payload.countId ??
+        payload.replaces ??
+        payload.checkedCount ??
+        payload.deposit ??
+        payload.exchangeTo ??
+        null,
       drawer,
       createdBy: op.userId,
       createdAt: op.timestamp,

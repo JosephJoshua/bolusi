@@ -236,14 +236,14 @@ export function sendFromRequest(request: StockRequestDetailRow): SendDraft {
 }
 
 /**
- * The servisan a part is fetched for, by number ("Ditunggu SRV-0012, SRV-0015"), or how many when
- * more than two wait; null when none does.
+ * Whom a part is fetched for, a servisan by number and a booking by its day ("Ditunggu SRV-0012,
+ * janji besok"), or how many when more than two wait; null when nobody does.
  */
-export function waitingCaption(tickets: readonly string[] | undefined): string | null {
-  if (tickets === undefined || tickets.length === 0) return null;
-  return tickets.length > 2
-    ? ti('inventory.request.form.waitingMany', { count: tickets.length })
-    : ti('inventory.request.form.waiting', { tickets: tickets.join(', ') });
+export function waitingCaption(waiting: readonly string[] | undefined): string | null {
+  if (waiting === undefined || waiting.length === 0) return null;
+  return waiting.length > 2
+    ? ti('inventory.request.form.waitingMany', { count: waiting.length })
+    : ti('inventory.request.form.waiting', { who: waiting.join(', ') });
 }
 
 /** How many of each part the asked store holds now, read live, with that store's name. */
@@ -414,8 +414,8 @@ export interface LowStockLine extends SendLine {
 
 /**
  * What this store should get in, but the parts in `skip` and those `from` leaves out: first the
- * parts its servisan wait for (enough for each waiting servisan, and up to what lasts until the next
- * order after them), then every part Perlu dipesan lists, at what it says to order. Each counts what
+ * parts its servisan wait for and its bookings need (enough for each, and up to what lasts until
+ * the next order after them), then every part Perlu dipesan lists, at what it says to order. Each counts what
  * is already on its way, asked for, or on a draft. Shared by "Minta barang" and Belanja.
  */
 export async function lowStockLines(
@@ -427,7 +427,7 @@ export async function lowStockLines(
   const now = runtime.now?.() ?? Date.now();
   const lines: LowStockLine[] = [];
   const taken = new Set(skip);
-  const waited = (await runtime.query('waitedItems', {})).rows.filter(
+  const waited = (await runtime.query('waitedItems', { now })).rows.filter(
     (item) => !taken.has(item.id),
   );
   const waitedReorders = await reordersOf(
@@ -441,6 +441,7 @@ export async function lowStockLines(
     taken.add(item.id);
     const short = roundToPack(
       item.tickets.length +
+        item.bookings.length +
         (row.set === 0 ? 0 : row.upTo) -
         Math.max(0, item.onHand) -
         row.coming -
@@ -453,7 +454,12 @@ export async function lowStockLines(
         name: item.name,
         onHand: item.onHand,
         qty: short,
-        waiting: item.tickets.map((ticket) => ticket.ticketNumber),
+        waiting: [
+          ...item.tickets.map((ticket) => ticket.ticketNumber),
+          ...item.bookings.map(({ at }) =>
+            ti('inventory.request.form.waitingBooking', { day: formatDayInText(at, now) }),
+          ),
+        ],
         source: row.source,
         coming: row.coming + row.drafted,
       });
