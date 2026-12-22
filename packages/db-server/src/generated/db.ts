@@ -763,6 +763,21 @@ export interface InventoryTransferTracking {
   updatedBy: string;
 }
 
+export interface LogResends {
+  deviceId: string;
+  seenAt: Int8;
+  sentTo: Int8;
+  tenantId: string;
+}
+
+export interface LogRestores {
+  keptThrough: Int8;
+  lastOpAt: Int8;
+  restoredAt: Int8;
+  resumedFrom: Int8;
+  tenantId: string;
+}
+
 export interface Media {
   attachedOperationId: string | null;
   byteSize: Int8;
@@ -2315,6 +2330,8 @@ export interface DB {
   inventoryTransferSettlementLines: InventoryTransferSettlementLines;
   inventoryTransferSettlements: InventoryTransferSettlements;
   inventoryTransferTracking: InventoryTransferTracking;
+  logResends: LogResends;
+  logRestores: LogRestores;
   media: Media;
   mediaChunks: MediaChunks;
   mediaReads: MediaReads;
