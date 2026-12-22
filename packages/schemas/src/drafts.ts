@@ -129,10 +129,16 @@ export const StaffTaskDraft = z
     /** The store day it is due, or none. */
     dueDay: zStoreDay.nullable(),
     replaces: DRAFT_PLACE.replaces,
-    /** Set on reading: it was sent. */
-    sent: z.boolean().optional(),
-    /** Set on reading: the answer whose task this one corrects, and which was sent before it. */
-    earlierSent: z.string().uuid().optional(),
+    /** Set on reading: the message it was sent as, and how that stands in Chat now. */
+    sent: z
+      .object({
+        text: z.string(),
+        dueDay: zStoreDay.nullable(),
+        stands: z.enum(['task', 'done', 'message', 'deleted']),
+      })
+      .optional(),
+    /** Set on reading: the answers it corrects whose tasks were sent and are still open. */
+    earlierSent: z.array(z.string().uuid()).max(AI_DRAFT_MAX_REPLACED).optional(),
   })
   .strict();
 export type StaffTaskDraft = z.infer<typeof StaffTaskDraft>;

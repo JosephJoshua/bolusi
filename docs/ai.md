@@ -694,8 +694,9 @@ The cards live in their modules (`money/cost-draft.tsx`, `purchasing/order-draft
   works in the business now, found by the name said (`ai/task-draft.ts`); a name that may be
   several people is asked back. "Kirim tugas" sends it as a message in their one-to-one chat and
   makes it a task there, exactly as "Jadikan tugas" does, under the answer's id, so one ask is one
-  message whatever the device. The card then follows it: waiting, sent, done. Its words and day can
-  be changed before it goes; once it went, it is changed in Chat. Anyone who has Chat may.
+  message whatever the device. The card then follows it: waiting, sent, done, deleted. Its words
+  and day can be changed before it goes. A correction of one already sent goes as a new message and
+  deletes the old one, which the card says first; one already done stays. Anyone who has Chat may.
 - **Pesan ke pelanggan** (2026-12-06): "kabari servisan 12, LCD masih dikirim"
   writes the news for the customer and names the servisan as the person did (its
   number, its counter, or the customer's name among phones still in the store);

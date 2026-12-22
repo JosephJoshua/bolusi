@@ -1119,7 +1119,10 @@
       "done": "Sudah selesai",
       "refused": "Belum terkirim. Periksa di Chat.",
       "corrected": "Sudah diganti tugas di bawah",
-      "earlier": "Tugas sebelumnya sudah terkirim. Ubah di Chat.",
+      "takesOver": "Menggantikan tugas yang sudah terkirim. Pesan lamanya akan dihapus.",
+      "gone": "{name} sudah tidak bekerja di sini.",
+      "plain": "Terkirim sebagai pesan",
+      "deleted": "Pesannya sudah dihapus",
       "past": "Tanggalnya sudah lewat. Pilih yang lain.",
       "open": "Buka Chat"
     },

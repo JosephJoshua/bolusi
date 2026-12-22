@@ -47,14 +47,26 @@ export function TaskDraftCard({
       headline={card.name}
       lines={editing ? [] : [unsent ? taskDueLine(form.dueDay, now) : card.due]}
       place={card.place}
-      hint={late ? t('auth.assistant.task.past') : null}
+      warning={
+        unsent && !card.gone && card.takesOver.length > 0
+          ? t('auth.assistant.task.takesOver')
+          : null
+      }
+      hint={
+        card.gone
+          ? t('auth.assistant.task.gone', { name: card.name })
+          : late
+            ? t('auth.assistant.task.past')
+            : null
+      }
+      hintWarns
       primary={
         unsent
           ? {
               icon: Send,
               label: t('auth.assistant.task.send'),
-              onPress: form.send,
-              disabled: late || !form.worded,
+              onPress: () => form.send(card.takesOver),
+              disabled: card.gone || late || !form.worded,
             }
           : undefined
       }

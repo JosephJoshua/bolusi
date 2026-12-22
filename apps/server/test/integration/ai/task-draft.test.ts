@@ -135,7 +135,35 @@ test('a task sent from its card is read back as sent, and its correction says so
     { type: 'task.set', changeId: uuidv7(), messageId: turnId, assigneeId: ani, dueDay: null },
   ]);
   expect(second.body.drafts).toMatchObject([{ replaces: [turnId] }]);
-  expect(await read()).toMatchObject([{ sent: true }, { earlierSent: turnId }]);
+  expect(await read()).toMatchObject([
+    { sent: { text: 'Tolong hitung stok LCD.', stands: 'task' } },
+    { earlierSent: [turnId] },
+  ]);
   const theirs = await inChat(ani, []);
   expect(theirs).toMatchObject({ tasks: [{ messageId: turnId, assigneeId: ani }] });
+  // Deleted in Chat, there is nothing left for the correction to take the place of.
+  await inChat(shop.manager, [{ type: 'message.delete', changeId: uuidv7(), messageId: turnId }]);
+  const after = await read();
+  expect(after[0]).toMatchObject({ sent: { stands: 'deleted' } });
+  expect(after[1]).not.toHaveProperty('earlierSent');
+});
+
+test('one card at a time: what else was asked is said, also where its person is unclear', async () => {
+  const ani = await colleague('Ani');
+  await colleague('Citra');
+  await colleague('Budi Santoso');
+  await colleague('Budi Kambu');
+  const both = async (other: object) => {
+    model.script.push([
+      ['draft_task', { who: 'Ani', text: 'Tolong hitung stok LCD.', corrects: false }],
+      ['draft_task', { who: 'Ani', text: 'Tolong hitung stok LCD.', corrects: false, ...other }],
+    ]);
+    const { body } = await askIn(h, shop.device.token, shop.manager, 'suruh mereka hitung stok');
+    expect(body.drafts).toMatchObject([{ assigneeId: ani }]);
+    return body.answer;
+  };
+  expect(await both({})).not.toContain('belum saya siapkan');
+  expect(await both({ who: 'Citra' })).toContain('Tugas untuk Citra belum saya siapkan');
+  expect(await both({ who: 'Budi' })).toContain('Tugas lainnya belum saya siapkan');
+  expect(await both({ text: 'Mohon bersihkan etalase.' })).toContain('Tugas lainnya belum');
 });

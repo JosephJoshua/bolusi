@@ -1119,7 +1119,10 @@
       "done": "Done",
       "refused": "Not sent. Check it in Chat.",
       "corrected": "Replaced by the task below",
-      "earlier": "The earlier task was already sent. Change it in Chat.",
+      "takesOver": "Replaces the task already sent. Its message will be deleted.",
+      "gone": "{name} no longer works here.",
+      "plain": "Sent as a message",
+      "deleted": "Its message was deleted",
       "past": "That date has passed. Choose another.",
       "open": "Open Chat"
     },

@@ -986,6 +986,7 @@ export interface StaffTaskSender {
   openDirect(peerId: string): string;
   send: StaffChatRoomActions['send'];
   setTask(messageId: string, assigneeId: string, dueDay: string | null): void;
+  remove(messageId: string): void;
 }
 
 /** A task as it was written for a colleague, before it is sent. */
@@ -1012,7 +1013,8 @@ export function useStaffTaskDraft(
   );
   // What it held as its fields were opened, to go back to; null while they are closed.
   const [before, setBefore] = useState<typeof form | null>(null);
-  const dues = taskDues(now, form.dueDay);
+  // The day it opened with stays among those offered, whichever is chosen.
+  const dues = taskDues(now, (before ?? form).dueDay);
   const text = form.text.trim();
   return {
     /** The message it became, or becomes. */
@@ -1033,11 +1035,13 @@ export function useStaffTaskDraft(
       setBefore(before === null ? form : null);
     },
     worded: text !== '',
-    send: () => {
+    /** `takesOver`: the messages of the tasks it corrects, deleted as it goes. */
+    send: (takesOver: readonly string[]) => {
       const id = sender.send(sender.openDirect(written.assigneeId), text, null, [], null, {
         messageId: messageId ?? undefined,
       });
       sender.setTask(id, written.assigneeId, form.dueDay);
+      for (const earlier of takesOver) sender.remove(earlier);
       setSentId(id);
     },
   };

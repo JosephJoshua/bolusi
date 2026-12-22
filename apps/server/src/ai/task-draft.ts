@@ -56,32 +56,60 @@ export async function draftedTask(
   };
 }
 
-/** Which of these answers' tasks were sent: a sent one is the message under the answer's own id. */
+type SentTask = NonNullable<StaffTaskDraft['sent']>;
+
+/**
+ * The tasks of these answers that were sent, as they stand in Chat now: a sent one is the person's
+ * own message under the answer's id.
+ */
 export async function sentTasks(
   db: TenantDb,
   userId: string,
   turnIds: readonly string[],
-): Promise<ReadonlySet<string>> {
-  if (turnIds.length === 0) return new Set();
+): Promise<ReadonlyMap<string, SentTask>> {
+  if (turnIds.length === 0) return new Map();
   const rows = await db
-    .selectFrom('chatMessages')
-    .select('id')
-    .where('id', 'in', [...turnIds])
-    .where('authorId', '=', userId)
+    .selectFrom('chatMessages as m')
+    .leftJoin('chatTasks as t', 't.messageId', 'm.id')
+    .select(['m.id', 'm.body', 'm.deletedAt', 't.messageId as taskId', 't.dueDay', 't.doneAt'])
+    .where('m.id', 'in', [...turnIds])
+    .where('m.authorId', '=', userId)
     .execute();
-  return new Set(rows.map((row) => row.id));
+  return new Map(
+    rows.map((row) => [
+      row.id,
+      {
+        text: row.body,
+        dueDay: row.dueDay,
+        stands:
+          row.deletedAt !== null
+            ? 'deleted'
+            : row.taskId === null
+              ? 'message'
+              : row.doneAt === null
+                ? 'task'
+                : 'done',
+      },
+    ]),
+  );
 }
 
-/** The draft as it is read later: whether it was sent, or one it corrects was before it. */
+/** The draft as it is read later: how what it was sent as stands, and what it corrects does. */
 export function taskAsSent(
   draft: StaffTaskDraft,
   turnId: string,
-  sent: ReadonlySet<string>,
+  sent: ReadonlyMap<string, SentTask>,
 ): StaffTaskDraft {
-  const earlier = (draft.replaces ?? []).find((id) => sent.has(id));
+  const own = sent.get(turnId);
+  const earlier = (draft.replaces ?? []).filter((id) =>
+    ['task', 'message'].includes(sent.get(id)?.stands ?? ''),
+  );
   return {
     ...draft,
-    ...(sent.has(turnId) ? { sent: true } : {}),
-    ...(earlier === undefined ? {} : { earlierSent: earlier }),
+    // A deleted message's words stay deleted.
+    ...(own === undefined
+      ? {}
+      : { sent: own.stands === 'deleted' ? { ...own, text: draft.text } : own }),
+    ...(earlier.length === 0 ? {} : { earlierSent: earlier }),
   };
 }

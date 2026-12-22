@@ -70,20 +70,43 @@ test('refused by the server it says so; done by the colleague it says that', () 
   expect(taskCard(draft, at, done, NOW).outcome?.said).toBe('Sudah selesai');
 });
 
-test('sent on another device it cannot be sent again, nor can its correction', () => {
+test('sent on another device it shows what went, and cannot be sent again', () => {
   const none = emptyChatState(ME);
-  expect(taskCard({ ...draft, sent: true }, at, none, NOW).outcome?.tone).toBe('success');
+  const went = { text: 'Hitung baterai.', dueDay: null, stands: 'task' } as const;
+  expect(taskCard({ ...draft, sent: went }, at, none, NOW)).toMatchObject({
+    text: 'Hitung baterai.',
+    dueDay: null,
+    outcome: { tone: 'success', messageId: TURN },
+  });
+  const deleted = { ...draft, sent: { ...went, stands: 'deleted' as const } };
+  expect(taskCard(deleted, at, none, NOW).outcome).toMatchObject({ messageId: null });
+});
+
+test('a correction takes the place of the open tasks sent before it, and of no other', () => {
+  const none = emptyChatState(ME);
   const later = { ...draft, replaces: [EARLIER] };
-  expect(taskCard(later, at, none, NOW).outcome).toBeNull();
-  for (const [one, state] of [
-    [{ ...later, earlierSent: EARLIER }, none],
-    [later, sent(EARLIER)],
-  ] as const) {
-    expect(taskCard(one, at, state, NOW).outcome).toMatchObject({
-      tone: 'attention',
-      messageId: EARLIER,
-    });
-  }
+  const over = (one: StaffTaskDraft, state: ChatState) => taskCard(one, at, state, NOW).takesOver;
+  expect(over(later, none)).toEqual([]);
+  expect(over({ ...later, earlierSent: [EARLIER] }, none)).toEqual([EARLIER]);
+  const waiting = sent(EARLIER);
+  expect(over(later, waiting)).toEqual([EARLIER]);
+  // Refused, or already deleted here: nothing stands.
+  const refused = waiting.outbox.map((one) => ({ ...one, refused: 'unknownPerson' as const }));
+  expect(over(later, { ...waiting, outbox: refused })).toEqual([]);
+  const removed = withChange(waiting, {
+    type: 'message.delete',
+    changeId: id(23),
+    messageId: EARLIER,
+  });
+  expect(over({ ...later, earlierSent: [EARLIER] }, removed)).toEqual([]);
+});
+
+test('nothing is sent to someone who no longer works here', () => {
+  const state: ChatState = {
+    ...emptyChatState(ME),
+    people: new Map([[ANI, { userId: ANI, name: 'Ani', storeIds: [], active: false }]]),
+  };
+  expect(taskCard(draft, at, state, NOW).gone).toBe(true);
 });
 
 test('a day that has passed cannot be met', () => {

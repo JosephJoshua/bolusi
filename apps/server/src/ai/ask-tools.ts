@@ -914,7 +914,7 @@ export const ASK_TOOLS = {
     async run(args, { db, person, names, now }) {
       const draft = await draftedTask(
         db,
-        { ...args, text: names.reveal(args.text) },
+        { ...args, who: names.reveal(args.who), text: names.reveal(args.text) },
         { userId: person.userId, now },
       );
       return {

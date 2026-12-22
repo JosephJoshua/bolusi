@@ -471,8 +471,8 @@ function openDrafts(history: readonly AskTurn[], kind: AiDraft['kind']): OpenDra
   return all.filter(({ turnId }) => !replaced.has(turnId)).reverse();
 }
 
-/** Words that say what a cost is for only together with others. */
-const GENERIC = new Set(['beli', 'biaya', 'bayar', 'untuk', 'buat', 'toko', 'uang', 'dan', 'yang']);
+/** Words that say what a cost or a task is about only together with others. */
+const GENERIC = new Set('beli biaya bayar untuk buat toko uang dan yang tolong mohon'.split(' '));
 const wordsOf = (text: string): string[] =>
   (text.toLowerCase().match(/[\p{L}\d]{3,}/gu) ?? []).filter((word) => !GENERIC.has(word));
 
@@ -507,7 +507,7 @@ function likeness(a: StoreDraft, b: StoreDraft): number {
     return a.rows.filter((row) => b.rows.some((other) => other.itemId === row.itemId)).length;
   }
   if (a.kind === 'chat.task' && b.kind === 'chat.task') {
-    return 2 * wordsShared(a.text, b.text) + (a.assigneeId === b.assigneeId ? 1 : 0);
+    return 2 * wordsShared(a.text, b.text) + (a.assigneeId === b.assigneeId ? 3 : 0);
   }
   if (a.kind === 'inventory.transfer' && b.kind === 'inventory.transfer') {
     const items = a.lines.filter((line) => b.lines.some((other) => other.itemId === line.itemId));
@@ -520,11 +520,12 @@ function likeness(a: StoreDraft, b: StoreDraft): number {
 
 /**
  * Of the work open here, the one a correction is about: most alike, the newest of those. A reminder
- * like none of several takes the place of none, since the other one would be lost unseen.
+ * or task like none of several takes the place of none, since the other one would be lost unseen.
  */
 function correctedBy(draft: StoreDraft, open: readonly OpenDraft[]): OpenDraft | undefined {
   const most = Math.max(0, ...open.map((one) => likeness(one.draft, draft)));
-  if (draft.kind === 'assistant.reminder' && most === 0 && open.length > 1) return undefined;
+  const told = draft.kind === 'assistant.reminder' || draft.kind === 'chat.task';
+  if (told && most === 0 && open.length > 1) return undefined;
   return open.find((one) => likeness(one.draft, draft) === most);
 }
 
@@ -532,14 +533,27 @@ function correctedBy(draft: StoreDraft, open: readonly OpenDraft[]): OpenDraft |
  * Goods for more stores, or tasks for more people, than the one filled in: said, so the rest is
  * asked for and not forgotten.
  */
-function leftForLater(draft: AiDraft, drafted: readonly ToolOutcome[]): string {
+function leftForLater(
+  draft: AiDraft,
+  drafted: readonly ToolOutcome[],
+  refused: readonly string[],
+): string {
   if (draft.kind === 'chat.task') {
-    const people = drafted.flatMap(({ draft: one }) =>
-      one?.kind === 'chat.task' && one.assigneeId !== draft.assigneeId ? [one.assigneeName] : [],
+    // Filled in twice for one person in much the same words, it is the same task.
+    const others = drafted.flatMap(({ draft: one }) =>
+      one?.kind === 'chat.task' &&
+      (one.assigneeId !== draft.assigneeId || wordsShared(one.text, draft.text) === 0)
+        ? [one]
+        : [],
     );
-    return people.length === 0
-      ? ''
-      : ` Tugas untuk ${[...new Set(people)].join(' dan ')} belum saya siapkan. Minta setelah yang ini.`;
+    if (others.length === 0 && !refused.includes('draft_task')) return '';
+    // One that was refused, or is for the same person, has no name of its own to go by.
+    const named =
+      !refused.includes('draft_task') && others.every((one) => one.assigneeId !== draft.assigneeId);
+    const which = named
+      ? `Tugas untuk ${[...new Set(others.map((one) => one.assigneeName))].join(' dan ')}`
+      : 'Tugas lainnya';
+    return ` ${which} belum saya siapkan. Minta setelah yang ini.`;
   }
   if (draft.kind !== 'inventory.transfer') return '';
   const others = drafted.flatMap(({ draft: one }) =>
@@ -908,7 +922,8 @@ export async function answerQuestion(
     const filled = drafted.find((one) => doubtAbout(one, asked) === null) ?? drafted[0];
     if (filled?.draft !== undefined) {
       const draft = placedDraft({ ...filled, draft: filled.draft }, asked);
-      const answer = `${DRAFT_ANSWER[draft.kind]}${leftForLater(draft, drafted)}${notes.refused ? ' Yang Anda minta untuk diingat belum saya catat.' : ''}`;
+      const left = calls.filter((_, i) => outcomes[i]!.draft === undefined).map(({ name }) => name);
+      const answer = `${DRAFT_ANSWER[draft.kind]}${leftForLater(draft, drafted, left)}${notes.refused ? ' Yang Anda minta untuk diingat belum saya catat.' : ''}`;
       return done({ answer, followUps: [] }, { drafts: [draft] });
     }
     if (back !== undefined) {
