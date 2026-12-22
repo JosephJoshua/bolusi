@@ -461,13 +461,15 @@ and "the second one" work. What the last answer looked up is said again right be
 so after "and Fakfak?", "iPhone only" stays about Fakfak. A question that could be read two ways gets one question back, with up to 3
 choices to tap. Every answer comes with up to 3 follow-up questions.
 
-Conversations live only on the server (`ai_conversations`, `ai_turns`), are kept
-90 days after their last question, and belong to the person who asked: nobody
-else can open, rate or delete them (404). When a conversation is reopened, a turn
+Conversations live only on the server (`ai_conversations`, `ai_turns`), are kept until the
+person deletes them (owner, 2026-12-22: "store chats forever"), and belong to the person who
+asked: nobody else can open, rate or delete them (404). The history lists 50 at a time, and its
+search finds one by the words of any question in it. Answers are not searched, since one may be
+worded from what the person may no longer read. When a conversation is reopened, a turn
 worded from anything the person may no longer read, in any store it covered, is shown
 without its answer, and is not sent to the model either. The
 rules (one question at a time; stopping drops the late answer; new, load, rate)
-live in `useChat` and `useKeptList` in screen-kit. Phone and PC only draw them.
+live in `useChat` and `useKeptHistory` in screen-kit. Phone and PC only draw them.
 
 ## Asking back
 

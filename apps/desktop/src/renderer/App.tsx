@@ -612,9 +612,9 @@ function LiveCounter({
                 follow?.signal?.removeEventListener('abort', stop);
               }
             },
-            conversations: () =>
+            conversations: (search, after) =>
               client
-                .call<ConversationsOutcome>('assistant.conversations', userId)
+                .call<ConversationsOutcome>('assistant.conversations', userId, search, after)
                 .catch((): ConversationsOutcome => ({ kind: 'unavailable' })),
             openConversation: (id) =>
               client
