@@ -1,6 +1,11 @@
 // The store basics a new store still lacks, on the owner's new-phone setup: each row opens the
 // setting that fills it, and someone who cannot change them sees none.
-import { RepairRuntimeProvider, StoreBasicsList } from '@bolusi/modules/repair/screens';
+import {
+  AttentionList,
+  RepairRuntimeProvider,
+  StoreBasicsList,
+} from '@bolusi/modules/repair/screens';
+import { createInventoryRuntime } from '@bolusi/device/models/inventory/runtime-adapter';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 import {
@@ -47,5 +52,121 @@ describe('the store basics list', () => {
     const screen = mount(h, h.technicianId);
     await settle();
     expect(screen.query('basics')).toBeNull();
+  });
+});
+
+describe('"Siapkan toko" on Perlu dicek', () => {
+  const STEPS = ['items', 'resellerPrices', 'cash', 'oldDebts', 'logo'] as const;
+
+  function attention(harness: RepairHarness, userId: string, now: () => number) {
+    return render(
+      <RepairRuntimeProvider
+        runtime={{
+          ...repairRuntimeFor(harness, userId),
+          inventory: createInventoryRuntime({
+            runtime: harness.runtime,
+            db: harness.db,
+            invalidation: harness.engine.invalidation,
+            identity: {
+              tenantId: harness.tenantId,
+              storeId: harness.storeId,
+              deviceId: harness.deviceId,
+              userId,
+            },
+          }),
+        }}
+      >
+        <AttentionList
+          chrome={{ syncChip: null, avatar: null }}
+          now={now}
+          refused={0}
+          onOpenRequest={vi.fn()}
+          onOpenSyncStatus={vi.fn()}
+          setup={{ port: { places: { servisan: true, counter: true } }, onOpen: vi.fn() }}
+        />
+      </RepairRuntimeProvider>,
+    );
+  }
+  const listed = (screen: ReturnType<typeof attention>) =>
+    STEPS.filter((step) => screen.query(`attention.setup.${step}`) !== null);
+
+  test('each step leaves once done, and the list leaves two weeks after the first payment', async () => {
+    h = await openRepairScreenHarness(94);
+    let ahead = 0;
+    const now = () => h!.now() + ahead;
+    const screen = attention(h, h.ownerId, now);
+    await settle();
+    // Reseller prices follow the items: a percent is set per kind of goods.
+    expect(listed(screen)).toEqual(['items', 'cash', 'oldDebts', 'logo']);
+
+    const { categoryId } = (await h.runInventory(
+      'addCategory',
+      { name: 'LCD', isPart: true, fields: [], nameFormat: 'LCD' },
+      h.ownerId,
+    )) as { categoryId: string };
+    const { itemId } = (await h.runInventory(
+      'addItem',
+      { name: 'LCD Redmi 9', code: null, fits: [], categoryId },
+      h.ownerId,
+    )) as { itemId: string };
+    await h.money('countCash', { counted: 500_000 }, h.cashierId);
+    await settle();
+    expect(listed(screen)).toEqual(['resellerPrices', 'oldDebts', 'logo']);
+
+    const { categoryIds } = (await h.sales(
+      'setPriceCategories',
+      {
+        basis: null,
+        umum: { name: 'Umum', bonLimit: 0 },
+        others: [{ name: 'Reseller', bonLimit: 0 }],
+      },
+      h.ownerId,
+    )) as { categoryIds: string[] };
+    await settle();
+    expect(listed(screen)).toContain('resellerPrices');
+    await h.sales(
+      'setPriceRules',
+      {
+        rules: [
+          {
+            itemCategoryId: categoryId,
+            rules: [{ categoryId: categoryIds[0]!, percent: 10 }],
+          },
+        ],
+      },
+      h.ownerId,
+    );
+    await settle();
+    expect(listed(screen)).toEqual(['oldDebts', 'logo']);
+
+    await h.sales(
+      'setPrices',
+      { itemId, prices: [{ categoryId: h.tenantId, price: 250_000 }] },
+      h.ownerId,
+    );
+    await h.sales(
+      'recordSale',
+      {
+        customerId: null,
+        lines: [{ itemId, qty: 1 }],
+        payments: [{ account: 'cash', amount: 250_000 }],
+      },
+      h.cashierId,
+    );
+    await settle();
+    // The first money in: what was owed before is no longer asked for.
+    expect(listed(screen)).toEqual(['logo']);
+
+    ahead = 15 * 86_400_000;
+    const later = attention(h, h.ownerId, now);
+    await settle();
+    expect(later.query('attention.setup')).toBeNull();
+  });
+
+  test('is the owner’s alone', async () => {
+    h = await openRepairScreenHarness(95);
+    const screen = attention(h, h.managerId, () => h!.now());
+    await settle();
+    expect(screen.query('attention.setup')).toBeNull();
   });
 });

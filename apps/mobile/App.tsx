@@ -235,6 +235,8 @@ import {
   whatsAppAppUrl,
   whatsAppUrl,
   type RepairRuntime,
+  type StoreSetup,
+  type StoreSetupStep,
   useRequestsWaiting,
 } from '@bolusi/modules/repair/screens';
 import {
@@ -848,6 +850,12 @@ export default function App(props: AppProps): React.JSX.Element {
   } | null>(null);
   // Where Perangkat's back arrow returns: Settings, or Perlu dicek and a tapped notification.
   const [devicesBack, setDevicesBack] = useState<'settings' | 'home'>('settings');
+  // The page a step of "Siapkan toko" on Perlu dicek opened: its back returns there, not to the
+  // place it is usually opened from.
+  const [setupRoute, setSetupRoute] = useState<ShellRoute | null>(null);
+  useEffect(() => {
+    if (route === 'home') setSetupRoute(null);
+  }, [route]);
   // A part's notification opens the servisan that waited for it, once per tap.
   const [partTicket, setPartTicket] = useState<{ readonly ticketId: string } | null>(null);
   // A link order's notification opens Pesanan on it, once per tap.
@@ -1082,7 +1090,14 @@ export default function App(props: AppProps): React.JSX.Element {
       setPinFor(null);
       setSwitching(false);
       // Sync Status backs to where it was opened from, the same as its header back.
-      setRoute(zone.kind === 'shell' && zone.route === 'syncStatus' ? syncReturn : target.route);
+      // A step of "Siapkan toko" backs to Perlu dicek.
+      setRoute(
+        zone.kind === 'shell' && zone.route === 'syncStatus'
+          ? syncReturn
+          : zone.kind === 'shell' && zone.route === setupRoute
+            ? 'home'
+            : target.route,
+      );
       return true;
     }
     return false; // Let Android exit.
@@ -1098,6 +1113,7 @@ export default function App(props: AppProps): React.JSX.Element {
     history,
     approvalSurface,
     syncReturn,
+    setupRoute,
   ]);
 
   // An idle lock or a sign-out takes the shell away under an open menu; it must not reappear after.
@@ -1188,7 +1204,14 @@ export default function App(props: AppProps): React.JSX.Element {
       placesAt(props.deviceInfo.storeKind),
     );
   }, [props.repair, props.deviceInfo.storeKind]);
-  const backToSettings = useCallback(() => setRoute('settings'), []);
+  const backToSettings = useCallback(
+    () => setRoute((from) => (from === setupRoute ? 'home' : 'settings')),
+    [setupRoute],
+  );
+  const backToTeam = useCallback(
+    () => setRoute((from) => (from === setupRoute ? 'home' : 'team')),
+    [setupRoute],
+  );
   const setupPercent =
     props.sync.firstSync === null ? null : firstSyncPercent(props.sync.firstSync);
   // The ledger as the Kas screens read it: repair's money port, live on the same tables.
@@ -1954,6 +1977,40 @@ export default function App(props: AppProps): React.JSX.Element {
       selectTab(target.place, 'attention');
     },
     [openSyncStatus, selectTab],
+  );
+  /** A step of "Siapkan toko": its place or its page, each coming back to Perlu dicek. */
+  const openSetupStep = useCallback(
+    (step: StoreSetupStep): void => {
+      const open = (page: ShellRoute): void =>
+        leaveHome(() => {
+          setSetupRoute(page);
+          setRoute(page);
+        });
+      switch (step) {
+        case 'items':
+          openFromAttention({ place: 'items', open: { section: 'stock', stock: 'active' } });
+          return;
+        case 'cash':
+          openFromAttention({ place: 'kas' });
+          return;
+        case 'oldDebts':
+          open('openingKit');
+          return;
+        case 'resellerPrices':
+          open('priceCategories');
+          return;
+        case 'staff':
+        case 'limits':
+        case 'paymentMethods':
+          open(step);
+          return;
+        case 'slipHeader':
+        case 'logo':
+        case 'terms':
+          open('printSettings');
+      }
+    },
+    [leaveHome, openFromAttention],
   );
   const chooseStore = storeSwitch.choose;
   /**
@@ -2923,7 +2980,7 @@ export default function App(props: AppProps): React.JSX.Element {
                       return (
                         <AiLimitsScreen
                           controls={props.aiLimits}
-                          onClose={() => setRoute('settings')}
+                          onClose={backToSettings}
                           onRegisterSurfaceNav={registerSurfaceNav}
                         />
                       );
@@ -2945,7 +3002,7 @@ export default function App(props: AppProps): React.JSX.Element {
                         <RenameDeviceScreen
                           current={props.deviceInfo.deviceName}
                           onRename={props.onRenameDevice}
-                          onClose={() => setRoute('settings')}
+                          onClose={backToSettings}
                         />
                       );
                     }
@@ -2956,7 +3013,7 @@ export default function App(props: AppProps): React.JSX.Element {
                       return (
                         <ChangePasswordScreen
                           onChange={props.onChangePassword}
-                          onClose={() => setRoute('settings')}
+                          onClose={backToSettings}
                         />
                       );
                     }
@@ -2968,7 +3025,7 @@ export default function App(props: AppProps): React.JSX.Element {
                         <ChangePinScreen
                           person={currentUser ?? undefined}
                           onChangePin={props.onChangePin}
-                          onClose={() => setRoute('settings')}
+                          onClose={backToSettings}
                         />
                       );
                     }
@@ -3021,7 +3078,7 @@ export default function App(props: AppProps): React.JSX.Element {
                               : undefined
                           }
                           webLogin={props.canReset ? staff.webLogin : undefined}
-                          onClose={() => setRoute('team')}
+                          onClose={backToTeam}
                           onRegisterSurfaceNav={registerSurfaceNav}
                         />
                       );
@@ -3038,7 +3095,7 @@ export default function App(props: AppProps): React.JSX.Element {
                           actor={{ userId: currentUser.id, tenantAdmin: staff.tenantAdmin }}
                           load={staff.load}
                           onSave={staff.onSetLimits}
-                          onClose={() => setRoute('team')}
+                          onClose={backToTeam}
                           onRegisterSurfaceNav={registerSurfaceNav}
                         />
                       );
@@ -3052,7 +3109,7 @@ export default function App(props: AppProps): React.JSX.Element {
                           onCreate={staff.onCreateRole}
                           onUpdate={staff.onUpdateRole}
                           onDelete={staff.onDeleteRole}
-                          onClose={() => setRoute('team')}
+                          onClose={backToTeam}
                           onRegisterSurfaceNav={registerSurfaceNav}
                         />
                       );
@@ -3065,7 +3122,7 @@ export default function App(props: AppProps): React.JSX.Element {
                           load={staff.loadStores}
                           onAdd={staff.onAddStore}
                           onRename={staff.onRenameStore}
-                          onClose={() => setRoute('settings')}
+                          onClose={backToSettings}
                           onRegisterSurfaceNav={registerSurfaceNav}
                         />
                       );
@@ -3217,6 +3274,24 @@ export default function App(props: AppProps): React.JSX.Element {
                         const attentionPlace = attentionInBeranda
                           ? { title: t('auth.charts.title'), sections: berandaSections }
                           : undefined;
+                        const staff = props.staff;
+                        const storeSetup: StoreSetup = {
+                          port: {
+                            places: placesAt(props.deviceInfo.storeKind),
+                            staff:
+                              staff === undefined || currentUser === null
+                                ? undefined
+                                : {
+                                    actor: {
+                                      userId: currentUser.id,
+                                      tenantAdmin: staff.tenantAdmin,
+                                    },
+                                    canSetLimits: staff.canSetLimits,
+                                    load: staff.load,
+                                  },
+                          },
+                          onOpen: openSetupStep,
+                        };
                         return (
                           <View style={FILL}>
                             {searching ? (
@@ -3317,6 +3392,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                                       }),
                                                   }
                                             }
+                                            setup={storeSetup}
                                             place={attentionPlace}
                                           />
                                         </ShellTabsProvider>

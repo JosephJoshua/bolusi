@@ -1137,14 +1137,29 @@
   },
   "basics": {
     "title": "Finish the store details",
-    "slipHeader": "Store address and phone",
+    "slipHeader": "Fill in the store address and phone",
     "slipHeaderSummary": "Not on the slips yet",
-    "logo": "Store logo",
+    "logo": "Add the store logo",
     "logoSummary": "Not on the slips yet",
-    "terms": "Slip terms",
+    "terms": "Write the slip terms",
     "termsSummary": "Still the default terms",
-    "paymentMethods": "Payment methods",
+    "paymentMethods": "Add payment methods",
     "paymentMethodsSummary": "Cash only so far"
+  },
+  "setup": {
+    "title": "Get the store ready",
+    "staff": "Add staff",
+    "staffSummary": "No staff yet",
+    "limits": "Set the Manager limits",
+    "limitsSummary": "Still Rp 0, everything needs your approval",
+    "items": "Fill the item list",
+    "itemsSummary": "No items yet",
+    "resellerPrices": "Set reseller prices",
+    "resellerPricesSummary": "Still the same as Umum prices",
+    "cash": "Count the cash in the drawer",
+    "cashSummary": "Not counted yet",
+    "oldDebts": "Record old debts and bon",
+    "oldDebtsSummary": "Not recorded yet"
   },
   "correct": {
     "title": "Edit servisan details",

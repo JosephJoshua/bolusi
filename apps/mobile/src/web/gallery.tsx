@@ -78,12 +78,14 @@ import {
   demoRepairRuntime,
   demoRoleOf,
   demoBusy,
+  demoNewStore,
   demoFlaggedCash,
   demoTicketCount,
   type DemoRepairRole,
 } from '@bolusi/modules/repair/demo';
 import {
   heldWorkStaff,
+  newStoreStaff,
   LimitsDemo,
   RolesDemo,
   StoresDemo,
@@ -423,6 +425,7 @@ function AppMode({
     repairRole === undefined
       ? undefined
       : demoRepairRuntime(repairRole, {
+          newStore: demoNewStore(typeof window === 'undefined' ? '' : window.location.search),
           tickets: demoTicketCount(typeof window === 'undefined' ? '' : window.location.search),
           ...(demoBusy(typeof window === 'undefined' ? '' : window.location.search)
             ? {
@@ -478,11 +481,14 @@ function AppMode({
           params: { requestId: tap[1], storeId: tap[2] },
         });
   });
+  // `?new=1`: a store before its first day, its Manajer's limits still at Rp 0.
   // `?held=1`: a former cashier's changes wait in the owner's Perlu dicek.
   const [staff] = useState(() =>
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('held')
       ? heldWorkStaff(HARNESS_NOW)
-      : undefined,
+      : typeof window !== 'undefined' && demoNewStore(window.location.search)
+        ? newStoreStaff(HARNESS_NOW)
+        : undefined,
   );
   // `?browsers=1`: Rina's browser waits for the owner's approval, said in Perlu dicek.
   const [devices] = useState(() =>

@@ -76,3 +76,5 @@ export {
 } from '../everywhere.js';
 export { OpeningKitPanel } from './OpeningKit.js';
 export { canUseOpeningKit } from '../opening-kit.js';
+export type { StoreSetup, StoreSetupStep } from '../store-setup.js';
+export { StoreSetupList } from './StoreSetupList.js';

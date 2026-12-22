@@ -98,8 +98,10 @@ import {
 } from '../../money/recurring-forms.js';
 import { tm } from '../../money/i18n.js';
 import type { MediaRef } from '@bolusi/schemas';
+import { useStoreSetup, type StoreSetup } from '../store-setup.js';
 import { PricePartStep } from './PricePartStep.js';
-import { useState } from 'react';
+import { StoreSetupRows } from './StoreBasicsList.js';
+import { Fragment, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 export interface AttentionListProps {
@@ -138,6 +140,8 @@ export interface AttentionListProps {
   readonly heldWork?: HeldWorkPort | undefined;
   /** Browsers waiting for this owner's approval, opened on Perangkat; online only. */
   readonly browsers?: WaitingBrowsersPort | undefined;
+  /** What the store still lacks before its first day, for an owner (store-setup.tsx). */
+  readonly setup?: StoreSetup | undefined;
   /** Beranda's name and sections over the list, where Perlu dicek is Beranda's first section. */
   readonly place?: Pick<PlaceHeader, 'title' | 'sections'> | undefined;
   readonly testID?: string | undefined;
@@ -158,11 +162,15 @@ export function AttentionList({
   onOpenSyncStatus,
   heldWork,
   browsers,
+  setup,
   place,
   testID = 'attention',
 }: AttentionListProps): React.JSX.Element {
   const held = useHeldWork(heldWork);
   const arriving = useDataArriving();
+  const setupSteps = useStoreSetup(setup?.port, now);
+  // A first sync still bringing the store's records would list them as missing.
+  const setupShown = !arriving && setup !== undefined && setupSteps.length > 0;
   const waiting = useWaitingBrowsers(browsers);
   // A held person's changes open in a sheet; turning them down asks first.
   const [heldOpen, setHeldOpen] = useState<HeldWorkGroup | null>(null);
@@ -533,7 +541,8 @@ export function AttentionList({
             attentionEmpty(attention, refused) &&
             held.groups.length === 0 &&
             !held.failed &&
-            waiting.length === 0
+            waiting.length === 0 &&
+            !setupShown
           ) {
             // A new phone's first sync is still bringing the store's records: not news yet.
             if (arriving) return <LoadingState variant="spinner" testID={`${testID}.arriving`} />;
@@ -550,6 +559,27 @@ export function AttentionList({
             key,
             count: attentionCount(key, attention, refused),
           })).filter((list) => list.count > 0);
+          // Work that waits stays in reach under the first steps.
+          const setupRows =
+            groups.length === 0 || expanded.has('setup')
+              ? setupSteps
+              : setupSteps.slice(0, SETUP_ROWS);
+          // Someone waits for a request's answer, so it leads; the steps follow.
+          const asked = groups[0]?.section === 'requests';
+          const setupSection = !setupShown ? null : (
+            <Section first={!asked} title={tn('repair.setup.title')} testID={`${testID}.setup`}>
+              <StoreSetupRows steps={setupRows} onOpen={setup.onOpen} testID={`${testID}.setup`} />
+              {setupRows.length === setupSteps.length ? null : (
+                <View style={styles.sectionActions}>
+                  <TextButton
+                    label={tn('repair.attention.seeAll', { count: setupSteps.length })}
+                    onPress={() => setExpanded((open) => new Set(open).add('setup'))}
+                    testID={`${testID}.setup.seeAll`}
+                  />
+                </View>
+              )}
+            </Section>
+          );
           // On a store visit the owner's decisions open; the rest stay with the store's devices.
           const opens = lists.filter((list) => !visiting || VISIT_DECIDES.has(list.key));
           const atStore = lists.filter((list) => visiting && !VISIT_DECIDES.has(list.key));
@@ -565,9 +595,10 @@ export function AttentionList({
                 onDismiss={answers.runner.clearError}
                 testID={`${testID}.margins.error`}
               />
+              {asked ? null : setupSection}
               {waiting.length === 0 || browsers === undefined ? null : (
                 <Section
-                  first
+                  first={asked || !setupShown}
                   title={t('auth.devices.attentionSection')}
                   count={waiting.length}
                   testID={`${testID}.browsers`}
@@ -587,7 +618,7 @@ export function AttentionList({
               )}
               {held.groups.length === 0 && !held.failed && held.stillRefused === 0 ? null : (
                 <Section
-                  first={waiting.length === 0}
+                  first={waiting.length === 0 && (asked || !setupShown)}
                   title={tn('repair.attention.heldWork.title')}
                   count={held.groups.length}
                   testID={`${testID}.heldWork`}
@@ -634,71 +665,81 @@ export function AttentionList({
                   ? group.items
                   : group.items.slice(0, SECTION_ROWS);
                 return (
-                  <Section
-                    key={group.section}
-                    first={n === 0 && held.groups.length === 0 && waiting.length === 0}
-                    title={tn(copy.title)}
-                    count={group.items.length}
-                    testID={section}
-                  >
-                    {checkAll.bulk.refused.length === 0 || refusedIn !== section ? null : (
-                      <Banner
-                        variant="danger"
-                        message={refusedMessage(checkAll.bulk.refused)}
-                        actionLabel={t('core.action.close')}
-                        onAction={checkAll.bulk.clear}
-                        testID={`${section}.refused`}
-                      />
-                    )}
-                    <Rows style={bleedMargins(bleed)}>
-                      {shown.map((item) => (
-                        <AttentionRow
-                          key={item.id}
-                          line={item.line}
-                          freshId={'flagged' in item ? item.flagged.conflictId : item.id}
-                          onPress={
-                            check.runner.busy ||
-                            answers.runner.busy ||
-                            skipper.runner.busy ||
-                            (item.section === 'wrongGrades' && onOpenTicket === undefined) ||
-                            (item.section === 'bon' && onOpenCustomer === undefined) ||
-                            ((item.section === 'claimSoon' || item.section === 'unanswered') &&
-                              onOpenReturns === undefined)
-                              ? undefined
-                              : () => open(item, section)
-                          }
-                          testID={`${testID}.${copy.id}.${item.id}`}
+                  <Fragment key={group.section}>
+                    <Section
+                      first={
+                        n === 0 &&
+                        held.groups.length === 0 &&
+                        waiting.length === 0 &&
+                        (asked || !setupShown)
+                      }
+                      title={tn(copy.title)}
+                      count={group.items.length}
+                      testID={section}
+                    >
+                      {checkAll.bulk.refused.length === 0 || refusedIn !== section ? null : (
+                        <Banner
+                          variant="danger"
+                          message={refusedMessage(checkAll.bulk.refused)}
+                          actionLabel={t('core.action.close')}
+                          onAction={checkAll.bulk.clear}
+                          testID={`${section}.refused`}
                         />
-                      ))}
-                    </Rows>
-                    {/* Under the rows, on their left edge, so neither the heading nor the link is
-                        squeezed beside the other. */}
-                    {shown.length === group.items.length && flagged.length < 2 ? null : (
-                      <View style={styles.sectionActions}>
-                        {shown.length === group.items.length ? null : (
-                          <TextButton
-                            label={tn('repair.attention.seeAll', { count: group.items.length })}
-                            onPress={() => setExpanded((open) => new Set(open).add(section))}
-                            testID={`${section}.seeAll`}
+                      )}
+                      <Rows style={bleedMargins(bleed)}>
+                        {shown.map((item) => (
+                          <AttentionRow
+                            key={item.id}
+                            line={item.line}
+                            freshId={'flagged' in item ? item.flagged.conflictId : item.id}
+                            onPress={
+                              check.runner.busy ||
+                              answers.runner.busy ||
+                              skipper.runner.busy ||
+                              (item.section === 'wrongGrades' && onOpenTicket === undefined) ||
+                              (item.section === 'bon' && onOpenCustomer === undefined) ||
+                              ((item.section === 'claimSoon' || item.section === 'unanswered') &&
+                                onOpenReturns === undefined)
+                                ? undefined
+                                : () => open(item, section)
+                            }
+                            testID={`${testID}.${copy.id}.${item.id}`}
                           />
-                        )}
-                        {flagged.length < 2 ? null : (
-                          // At the right end, also when it is the only one.
-                          <View style={styles.end}>
+                        ))}
+                      </Rows>
+                      {/* Under the rows, on their left edge, so neither the heading nor the link is
+                        squeezed beside the other. */}
+                      {shown.length === group.items.length && flagged.length < 2 ? null : (
+                        <View style={styles.sectionActions}>
+                          {shown.length === group.items.length ? null : (
                             <TextButton
-                              label={tn('repair.attention.countChanges.checkAll')}
-                              accessibilityLabel={tn('repair.attention.countChanges.checkAllAsk', {
-                                count: flagged.length,
-                              })}
-                              onPress={() => setAskingAll({ section, rows: flagged })}
-                              disabled={check.runner.busy || checkAll.bulk.busy}
-                              testID={`${section}.checkAll`}
+                              label={tn('repair.attention.seeAll', { count: group.items.length })}
+                              onPress={() => setExpanded((open) => new Set(open).add(section))}
+                              testID={`${section}.seeAll`}
                             />
-                          </View>
-                        )}
-                      </View>
-                    )}
-                  </Section>
+                          )}
+                          {flagged.length < 2 ? null : (
+                            // At the right end, also when it is the only one.
+                            <View style={styles.end}>
+                              <TextButton
+                                label={tn('repair.attention.countChanges.checkAll')}
+                                accessibilityLabel={tn(
+                                  'repair.attention.countChanges.checkAllAsk',
+                                  {
+                                    count: flagged.length,
+                                  },
+                                )}
+                                onPress={() => setAskingAll({ section, rows: flagged })}
+                                disabled={check.runner.busy || checkAll.bulk.busy}
+                                testID={`${section}.checkAll`}
+                              />
+                            </View>
+                          )}
+                        </View>
+                      )}
+                    </Section>
+                    {group.section === 'requests' ? setupSection : null}
+                  </Fragment>
                 );
               })}
               {opens.length === 0 ? null : (
@@ -1120,6 +1161,8 @@ function CountRow({
 
 /** The rows a section shows before "Lihat semua", so the sections under a long one stay near. */
 const SECTION_ROWS = 5;
+/** The steps of "Siapkan toko" shown while requests or records wait under them. */
+const SETUP_ROWS = 3;
 
 /** Who and when ("Budi Santoso · 19/07 15.00") stay on one line up to this long. */
 const META_UNBROKEN = 32;

@@ -16,7 +16,12 @@ import { deviceList } from '@bolusi/device/models/devices/model';
 import type { HeldWorkControls, StaffControls } from '@bolusi/device/bootstrap/staff';
 import { createDemoHeldWork, createDemoStores } from '@bolusi/device/models/staff/demo';
 import { createDemoAuditLog } from '@bolusi/device/models/staff/audit-demo';
-import { demoBusy, demoRepairRuntime, type DemoRepairRole } from '@bolusi/modules/repair/demo';
+import {
+  demoBusy,
+  demoNewStore,
+  demoRepairRuntime,
+  type DemoRepairRole,
+} from '@bolusi/modules/repair/demo';
 import type { RepairRuntime } from '@bolusi/modules/repair/desktop';
 
 import type { CapturedMedia } from '@bolusi/modules/screen-kit';
@@ -142,6 +147,7 @@ export function demoRuntimeFor(
     now: Date.now(),
     ...(visiting ? { offers: offeredOnVisit } : {}),
     volume: 'store',
+    newStore: demoNewStore(window.localStorage.getItem(DEMO_BUSY_KEY) ?? ''),
     // The layout check fills Perlu dicek, to see it at volume: the file page keeps no query, so it
     // asks through a page setting.
     ...(demoBusy(window.localStorage.getItem(DEMO_BUSY_KEY) ?? '')

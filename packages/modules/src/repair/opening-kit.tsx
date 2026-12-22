@@ -104,6 +104,12 @@ async function readOpenings(rt: RepairRuntime): Promise<OpeningData> {
   return { bills, customers, kasbons };
 }
 
+/** Whether an owner already wrote down something the store owed or was owed before Bolusi. */
+export async function hasOpenings(rt: RepairRuntime): Promise<boolean> {
+  const entries = entriesOf(await readOpenings(rt));
+  return OPENING_KINDS.some((kind) => entries[kind].some((entry) => entry.state !== 'cancelled'));
+}
+
 function entriesOf(data: OpeningData): Readonly<Record<OpeningKind, OpeningEntry[]>> {
   const due = (at: number | null) =>
     at === null ? null : tn('repair.opening.fact.due', { date: formatDayInText(at) });
