@@ -46,7 +46,9 @@ import {
   MONEY_REFUSALS,
   paymentVoidLock,
   statementChecked,
+  type TakenOffChange,
 } from './rules.js';
+import { voidedOff, type VoidsJudged } from './voided-off.js';
 
 type Input = Readonly<Record<string, unknown>>;
 type Refusal = Parameters<typeof MONEY_REFUSALS.refuse>[0];
@@ -380,6 +382,92 @@ export function demoVoidLock(book: DemoBook, entry: DemoEntry): MoneyEntryRow['v
   });
 }
 
+/** Everything taken off a document with `change`, as `takenOffDocument` counts it. */
+export function demoTakenOff(
+  book: DemoBook,
+  document: Pick<MoneyDocument, 'kind' | 'id'>,
+  change: TakenOffChange,
+): number {
+  const { reduced = 0, refund, voiding } = change;
+  const mine = book.entries.filter((e) => e.documentId === document.id);
+  const live = mine.filter((e) => e.voidedBy === null);
+  const total = (kind: string): number =>
+    live.filter((e) => e.kind === kind).reduce((sum, e) => sum + e.amount, 0);
+  const balance =
+    (book.documentMoney(document.id)?.balance ?? 0) -
+    reduced +
+    (refund?.amount ?? 0) +
+    (voiding?.amount ?? 0);
+  const net = new Map<string, number>();
+  const move = (account: string | null, amount: number): void => {
+    const ref = account ?? CASH_ACCOUNT;
+    if (ref !== CASH_ACCOUNT && paymentAccountIdOf(ref) === null) return;
+    net.set(ref, (net.get(ref) ?? 0) + amount);
+  };
+  for (const e of live) {
+    if (e.kind === 'payment_received') move(e.account, e.amount);
+    if (e.kind === 'refund_paid') move(e.account, -e.amount);
+  }
+  for (const out of [refund, voiding]) if (out !== undefined) move(out.account, -out.amount);
+  const overdrawn = [...net.values()].reduce((sum, left) => sum + Math.max(0, -left), 0);
+  const refunds = total('refund_paid') + (refund?.amount ?? 0);
+  const price = book.priceOf({ ...document, label: '' });
+  const inFull = price !== null && total('charge_recorded') >= price;
+  return (
+    total('charge_reduced') +
+    reduced +
+    demoVoidedOff(book, document.id, {
+      voiding: voiding === undefined ? [] : [{ ...voiding, at: Number.MAX_SAFE_INTEGER }],
+      owed: balance,
+    }) +
+    (inFull ? Math.min(refunds, Math.max(0, balance) + overdrawn) : refunds)
+  );
+}
+
+function demoVoidedOff(book: DemoBook, documentId: string, judged: VoidsJudged): number {
+  const mine = book.entries.filter((e) => e.documentId === documentId);
+  const charges = mine.filter((e) => e.kind === 'charge_recorded').map((e) => e.createdAt);
+  return voidedOff(
+    mine.filter((e) => e.kind === 'payment_received'),
+    charges.length === 0 ? null : Math.min(...charges),
+    judged,
+  );
+}
+
+/** What fixing a down payment takes off, as `takenOffByVoids` counts it. */
+export function demoTakenOffByVoids(
+  book: DemoBook,
+  documentId: string,
+  { voiding, paying }: Pick<VoidsJudged, 'voiding' | 'paying'>,
+): number {
+  const money = book.documentMoney(documentId);
+  const voided = voiding.reduce((sum, { amount }) => sum + amount, 0);
+  const owed = (money?.balance ?? 0) + voided - (paying?.amount ?? 0);
+  return (
+    (money?.reduced ?? 0) +
+    demoVoidedOff(book, documentId, {
+      voiding,
+      ...(paying === undefined ? {} : { paying }),
+      owed,
+    })
+  );
+}
+
+function requireWithinLimit(book: DemoBook, permission: string, amount: number): void {
+  const limit = book.limitOf(permission);
+  if (limit !== null && amount > limit) {
+    throw MONEY_REFUSALS.refuse('overLimit', { code: 'PERMISSION_DENIED' });
+  }
+}
+
+/** What voiding this payment counts against the refund limit, as `voidCounted` reads it. */
+export function demoVoidCounted(book: DemoBook, entry: DemoEntry): number {
+  const { id, amount, documentKind: kind, documentId } = entry;
+  if (kind === null || documentId === null) return amount;
+  const voiding = { id, amount, account: entry.account ?? '' };
+  return demoTakenOff(book, { kind, id: documentId }, { voiding });
+}
+
 function voidEntry(book: DemoBook, input: Input, kind: string, missing: Refusal): void {
   const entry = book.entries.find((e) => e.id === input['entryId'] && e.kind === kind);
   if (entry === undefined) throw refuse(missing);
@@ -388,6 +476,9 @@ function voidEntry(book: DemoBook, input: Input, kind: string, missing: Refusal)
   if (lock !== null) throw MONEY_REFUSALS.refuse(lock);
   const touched = kind === 'cash_moved' ? cashMoveDrawers(entry) : [entry.account ?? CASH_ACCOUNT];
   for (const drawer of touched) requireUse(book, drawer);
+  if (kind === 'payment_received') {
+    requireWithinLimit(book, MONEY_PERMISSION.voidPayment, demoVoidCounted(book, entry));
+  }
 }
 
 function checkPayment(book: DemoBook, input: Input): void {

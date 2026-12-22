@@ -61,6 +61,7 @@ import type {
 import type { MoneyPayoutSource, MoneyPayoutSources, PayoutKind } from './payouts.js';
 import { isOpenCheck, type OpenCheckFacts } from './count-checks.js';
 import type { MoneyDatabase } from './schema.js';
+import { voidedOff, type VoidsJudged } from './voided-off.js';
 import { customerRecords } from '../shared/same-customer.js';
 
 type Rule = OpRule<MoneyDatabase>;
@@ -2666,30 +2667,11 @@ export async function takenOffByVoids(
   );
 }
 
-/**
- * The money voids took off a document, the void being judged (if any) included. Before the document
- * is charged, a payment voided after one was recorded in its place counts only beyond what that one
- * holds. Once charged, a void made since counts only beyond the live payments recorded after it (a
- * payment taken again, say through the right account), and never less than what the voids leave
- * the customer owing (`owed`, the document's balance after the change), so a payment that settles
- * the bill does not also excuse a void. Voids from before the charge count in full.
- */
+/** `voidedOff` of a document as the ledger holds it. */
 async function voidedOffDocument(
   db: Db,
   storeId: string,
-  document: {
-    readonly kind: string;
-    readonly id: string;
-    /** The payments being voided now. */
-    readonly voiding: readonly {
-      readonly id: string;
-      readonly amount: number;
-      readonly at: number;
-    }[];
-    /** A payment about to be recorded in place of one (a down payment fix asked, not yet made). */
-    readonly paying?: { readonly replaces: string; readonly amount: number; readonly at: number };
-    readonly owed: number;
-  },
+  document: { readonly kind: string; readonly id: string } & VoidsJudged,
 ): Promise<number> {
   const recorded = await db
     .selectFrom('moneyEntries')
@@ -2699,29 +2681,6 @@ async function voidedOffDocument(
     .where('documentKind', '=', document.kind)
     .where('documentId', '=', document.id)
     .execute();
-  const { paying } = document;
-  const payments = [
-    ...recorded,
-    ...(paying === undefined
-      ? []
-      : [
-          {
-            id: '',
-            amount: paying.amount,
-            voidedBy: null,
-            voidedAt: null,
-            createdAt: paying.at,
-            relatedEntryId: paying.replaces,
-          },
-        ]),
-  ];
-  const voided = [
-    ...payments
-      .filter((row) => row.voidedBy !== null)
-      .map((row) => ({ id: row.id, amount: Number(row.amount), at: Number(row.voidedAt) })),
-    ...document.voiding,
-  ];
-  const total = voided.reduce((sum, { amount }) => sum + amount, 0);
   const billed = await db
     .selectFrom('moneyEntries')
     .select(sql<string | number | null>`MIN(created_at)`.as('at'))
@@ -2730,32 +2689,8 @@ async function voidedOffDocument(
     .where('documentKind', '=', document.kind)
     .where('documentId', '=', document.id)
     .executeTakeFirst();
-  if (billed?.at === null || billed?.at === undefined) {
-    const credit = voided.reduce((sum, { id, amount }) => {
-      const replacement = payments.find((row) => row.relatedEntryId === id);
-      return sum + (replacement === undefined ? 0 : Math.min(amount, Number(replacement.amount)));
-    }, 0);
-    return total - credit;
-  }
-  const billedAt = Number(billed.at);
-  // Latest first: each void since the charge takes what the live payments after it still hold.
-  const events = [
-    ...voided
-      .filter(({ at }) => at >= billedAt)
-      .map(({ amount, at }) => ({ at, voids: amount, pays: 0 })),
-    ...payments
-      .filter((row) => row.voidedBy === null)
-      .map((row) => ({ at: Number(row.createdAt), voids: 0, pays: Number(row.amount) })),
-  ].sort((a, b) => b.at - a.at || b.voids - a.voids);
-  let after = 0;
-  let credit = 0;
-  for (const { voids, pays } of events) {
-    after += pays;
-    const taken = Math.min(voids, after);
-    after -= taken;
-    credit += taken;
-  }
-  return Math.max(total - credit, Math.min(total, Math.max(0, document.owed)));
+  const billedAt = billed?.at === null || billed?.at === undefined ? null : Number(billed.at);
+  return voidedOff(recorded, billedAt, document);
 }
 
 /**
