@@ -685,6 +685,20 @@ function demoAnswer(question: string): AskRes {
       ],
     };
   }
+  if (/retur/i.test(question) && /cara|di mana/i.test(question)) {
+    return {
+      answer: [
+        'Retur ke supplier dibuat di **Belanja**, di dalam **Barang**.',
+        '1. Buka **Retur**.',
+        '2. Tekan **Retur baru**, lalu pilih supplier.',
+        '3. Tekan **Tambah barang** dan isi **Alasan retur**.',
+        '4. Tekan **Kirim retur**.',
+        '[[S1]]',
+      ].join('\n'),
+      sources: [{ ref: 'S1', kind: 'screen', screen: 'orders' }],
+      followUps: ['Retur mana yang belum diganti supplier?'],
+    };
+  }
   if (/^\s*setiap senin/i.test(question)) {
     return {
       answer: 'Begini pengingatnya. Aktifkan jika sudah benar.',
@@ -1102,7 +1116,7 @@ export function createDemoAssistantControls({
               ? { kind: 'figure', measure: source.figure.measure }
               : source.kind === 'report'
                 ? { kind: 'report', report: source.report }
-                : { kind: source.kind },
+                : { kind: source.kind === 'screen' ? 'app' : source.kind },
           ),
         });
         await wait(500);

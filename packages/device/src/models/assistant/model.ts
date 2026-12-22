@@ -21,7 +21,13 @@ import { formatDayTime, t } from '@bolusi/i18n';
 
 import { aiDayName } from '../ai-limits/model.js';
 
-import { answerBlocks, answerSources, type AnswerBlock, type AnswerSource } from './answer.js';
+import {
+  answerBlocks,
+  answerSources,
+  type AnswerBlock,
+  type AnswerData,
+  type AnswerSource,
+} from './answer.js';
 import { measureName } from './figure.js';
 import { summaryView, type SummaryView } from './summary.js';
 
@@ -43,7 +49,7 @@ export interface AssistantAnswer {
   /** Its words, with each source where they name it; empty when nothing could answer it. */
   readonly blocks: readonly AnswerBlock[];
   /** What else it was worded from, waiting behind "Sumber lain": each number can be checked. */
-  readonly others: readonly AnswerSource[];
+  readonly others: readonly AnswerData[];
   /** Questions to ask next; tapping one asks it. */
   readonly followUps: readonly string[];
   /** What answers it when it is a question back, its best guess first; tapping one says it. */
@@ -133,6 +139,7 @@ function lookText(look: AskLook): string {
     case 'report':
       return t('auth.assistant.look.report', { report: t(`auth.reports.tab.${look.report}`) });
     case 'sum':
+    case 'app':
     case 'draft':
       return t(`auth.assistant.look.${look.kind}`);
     default: {
@@ -158,22 +165,25 @@ export function askStepText(step: AskStep): string {
 }
 
 /** Whether a source shows more than the one number the answer's words already say. */
-const hasRows = (source: AnswerSource): boolean =>
-  source.kind === 'list' || source.figure.rows.length > 0;
+const showsMore = (source: AnswerSource): boolean =>
+  source.kind !== 'figure' || source.figure.rows.length > 0;
 
 export function assistantAnswer(res: AskRes, summary?: SummaryRes): AssistantAnswer {
   const sources = answerSources(res.sources, res.today ?? storeDayOf(Date.now()));
   const words = answerBlocks(res.answer ?? '', sources);
   const placed = words.flatMap((block) => (block.kind === 'source' ? [block.source] : []));
-  // An answer that names none still shows what it came down to: the last list it looked up.
-  const last = placed.length > 0 ? undefined : sources.filter(hasRows).at(-1);
+  // An answer that names none still shows what it came down to: the last list it looked up, or
+  // the screen it is about.
+  const last = placed.length > 0 ? undefined : sources.filter(showsMore).at(-1);
   const shown = last === undefined ? placed : [last];
   return {
     blocks:
       last === undefined
         ? words
         : [...words, { kind: 'source', key: `source:${last.ref}`, source: last }],
-    others: sources.filter((source) => !shown.includes(source)),
+    others: sources.filter(
+      (source): source is AnswerData => source.kind !== 'screen' && !shown.includes(source),
+    ),
     followUps: res.followUps ?? [],
     choices: res.choices ?? [],
     drafts: (res.drafts ?? []).map((draft, index) => ({

@@ -18,16 +18,10 @@ import {
   MAX_BON_DAYS,
   MAX_BON_LIMIT,
   MAX_PRICE_CATEGORIES,
-  SALES_PERMISSION,
 } from './constants.js';
 import { tsales } from './i18n.js';
 import { priceCategoriesBasisOf, type PriceCategoryRow } from './queries.js';
-import { useSalesQuery, useSalesRuntime, type SalesRuntime } from './runtime.js';
-
-/** Whether this person keeps the business's category list (the main owner). */
-export function managesPriceCategories(runtime: Pick<SalesRuntime, 'hasPermission'>): boolean {
-  return runtime.hasPermission(SALES_PERMISSION.manageCategories);
-}
+import { useSalesQuery, useSalesRuntime } from './runtime.js';
 
 /** A category's name as it shows: Umum before the list was ever saved has none of its own. */
 export function categoryName(row: Pick<PriceCategoryRow, 'name'>): string {

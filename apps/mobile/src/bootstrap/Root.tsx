@@ -1085,7 +1085,13 @@ export function Root({
       conversations === undefined ||
       !canAskAi
         ? undefined
-        : createAssistantControls({ port: assistant, charts, conversations, session }),
+        : createAssistantControls({
+            app: 'phone',
+            port: assistant,
+            charts,
+            conversations,
+            session,
+          }),
     [session, assistant, charts, conversations, canAskAi],
   );
 

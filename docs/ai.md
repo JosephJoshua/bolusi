@@ -469,6 +469,7 @@ rounds or about 25 seconds, then writes the answer. The tools (`ai/ask-tools.ts`
   itself are not found. Reactions are left out, and a photo or voice message is only said to
   be one;
 - `calculate`: the server does the sums, the model never adds up;
+- `app_help`: how the app itself is used (see "Help with Bolusi");
 - fill in work (see "Drafted actions") or ask one question back.
 
 Rules that hold whatever the model writes:
@@ -501,6 +502,24 @@ Rules that hold whatever the model writes:
   place (`[[S2]]`). The chat draws it there: a chart, the records found (those this device holds
   open, and back returns to the conversation) or the report's figures, each under its own name. A
   source the text does not name waits folded under the answer.
+
+## Help with Bolusi
+
+Tanya AI knows every screen and button of the app (Joseph, 2026-12-22): "gimana cara retur ke supplier?"
+gets where it is, a few numbered steps and a button that opens the screen. Nothing of it is written by
+hand, so it cannot go stale:
+
+- The screens are named once (`AppScreen` in `packages/schemas`). What each is called, where the menus
+  have it and who may open it come from the menus' own rules (`repair/app-screens.ts`), and both apps
+  open each by that name, so a screen left out does not compile.
+- The labels are read out of the screens' source by `i18n:gen` (`packages/i18n/scripts/screens.mjs`),
+  for the phone and the PC apart, marked as pressed or filled in. `i18n:check` fails when a screen
+  changed and the list did not. A new file that draws a screen of its own is added to its table.
+- `app_help` (`ai/app-help.ts`) gives the model one screen's labels, or the screens some words are
+  written on. For a screen the person may not open it gives only which jobs can.
+- The button stands only for a screen the answer names, and only while its reader may open it.
+- That owners can read every chat is told in no answer, as it is on no screen of the staff
+  (Joseph, 2026-12-17).
 
 ## Conversations
 

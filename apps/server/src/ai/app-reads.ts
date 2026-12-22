@@ -37,11 +37,12 @@ import { serverWords } from '../words.js';
 const DAY_MS = 86_400_000;
 
 /**
- * The modules word their own records. The server never switches language, so they come out in
+ * Every word of the app. The modules word their own records. The server never switches language, so they come out in
  * Indonesian, as the answers they stand under do.
  */
-function wordsReady(): void {
-  if (serverWords().exists('pay.leave.kind.cuti')) return;
+export function appWords(): ReturnType<typeof serverWords> {
+  const words = serverWords();
+  if (words.exists('pay.leave.kind.cuti')) return words;
   registerApprovalsCatalog({ id: APPROVALS_ID, en: APPROVALS_EN });
   registerInventoryCatalog({ id: INVENTORY_ID, en: INVENTORY_EN });
   registerPayCatalog({ id: PAY_ID, en: PAY_EN });
@@ -50,6 +51,7 @@ function wordsReady(): void {
   registerRepairCatalog({ id: REPAIR_ID, en: REPAIR_EN });
   registerNotesCatalog({ id: NOTES_ID, en: NOTES_EN });
   registerMoneyCatalog({ id: MONEY_ID, en: MONEY_EN });
+  return words;
 }
 
 /** A module's query as its manifest declares it. */
@@ -96,7 +98,7 @@ export interface AppReads {
 }
 
 export function appReads({ db, person }: ToolRun): AppReads {
-  wordsReady();
+  appWords();
   const used = new Map<string, Set<string>>();
   const holds = (permission: string, storeId: string): boolean => {
     if (!person.holds(permission, storeId)) return false;

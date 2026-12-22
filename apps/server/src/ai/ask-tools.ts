@@ -3,6 +3,7 @@
 // names a tool and what to pass; each runs here as the person asking. One they may not use says
 // "not allowed" to the model, so an answer never shows Rp 0 for what the person cannot read.
 import {
+  APP_SCREENS,
   ASK_RECORDS_MAX,
   AI_BREAKDOWNS,
   AI_CHOICE_LABEL_MAX,
@@ -30,6 +31,7 @@ import { SALES_PERMISSION } from '@bolusi/modules/sales';
 import { z } from 'zod';
 
 import { ApiError } from '../errors.js';
+import { appHelp, SCREENS_TOLD } from './app-help.js';
 import { APP_TOOLS } from './app-tools.js';
 import { CHAT_TOOLS } from './chat-tools.js';
 import { RECORD_TOOLS } from './record-tools.js';
@@ -921,6 +923,42 @@ export const ASK_TOOLS = {
         result: { filledIn: { ...draft, text: args.text } },
         draft,
         corrects: args.corrects,
+      };
+    },
+  }),
+
+  app_help: tool({
+    description: `How Bolusi itself is used: where a screen is, every label written on it, whether this person may open it, and a button that opens it. Give the screen; when no screen fits for sure, give only words. The screens: ${SCREENS_TOLD}.`,
+    args: z.object({
+      screen: z.enum(APP_SCREENS).optional(),
+      words: z
+        .array(z.string().max(40))
+        .max(6)
+        .optional()
+        .describe('Indonesian words likely written there: ["retur", "supplier"]'),
+    }),
+    look: () => ({ kind: 'app' }),
+    async run({ screen, words }, { db, person }) {
+      const help = await appHelp(
+        db,
+        { ...(screen === undefined ? {} : { screen }), ...(words === undefined ? {} : { words }) },
+        person,
+      );
+      // Its button opens the screen asked for, or the likeliest of those the words are on.
+      const opens = help.screens.find(
+        (one) => one.theyMayOpenIt && (screen ?? one.screen) === one.screen,
+      );
+      return {
+        result:
+          help.screens.length === 0
+            ? {
+                error:
+                  'written on no screen: pick the screen it would be on, or say it is not there',
+              }
+            : { ...(opens === undefined ? {} : { refOpens: opens.title }), ...help },
+        ...(opens === undefined
+          ? {}
+          : { source: { kind: 'screen' as const, screen: opens.screen } }),
       };
     },
   }),

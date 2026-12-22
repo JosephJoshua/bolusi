@@ -90,6 +90,8 @@ export type RepairOpenTarget =
   | { readonly kind: 'ticket'; readonly ticketId: string }
   | { readonly kind: 'booking'; readonly bookingId: string }
   | { readonly kind: 'board'; readonly view: BoardView }
+  /** Janji, or Daftar harga. */
+  | { readonly kind: 'section'; readonly section: Exclude<RepairSection, 'board'> }
   /** Terima HP, carrying on with an intake that waits on this device. */
   | { readonly kind: 'intake' }
   /** Terima HP filled in beforehand, from a Tanya AI answer. */
@@ -225,6 +227,10 @@ export function RepairHome({
     leaveSection(() => {
       if (target.kind === 'newIntake') {
         startIntakeFrom(target.draft);
+        return;
+      }
+      if (target.kind === 'section') {
+        setSection(target.section);
         return;
       }
       if (target.kind === 'booking') {

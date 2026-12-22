@@ -63,6 +63,7 @@ import {
   shows,
   REPAIR_DOCUMENT_KIND,
   startedByOther,
+  screenOpener,
 } from '@bolusi/modules/repair';
 import { cartsLeft, SALES_DOCUMENT_KIND } from '@bolusi/modules/sales';
 import { saleCardHit, salesCardSources, salesSearchSources } from '@bolusi/modules/sales/desktop';
@@ -83,6 +84,7 @@ import {
   SUPPLIER_RECORD_KIND,
 } from '@bolusi/modules/purchasing/desktop';
 import {
+  INTAKE_OPTION_LISTS,
   BookingsPage,
   CUSTOMER_RECORD_KIND,
   bookingsCount,
@@ -98,7 +100,7 @@ import {
   whatsAppUrl,
 } from '@bolusi/modules/repair/desktop';
 import type { PushNavigation } from '@bolusi/device/push/routes';
-import { CHAT_VIDEO_MAX_SECONDS, type StoreKind } from '@bolusi/schemas';
+import { CHAT_VIDEO_MAX_SECONDS, type AppScreen, type StoreKind } from '@bolusi/schemas';
 import {
   changeView,
   NO_STORE_VISITS,
@@ -209,8 +211,13 @@ import {
 } from 'react';
 
 import type { SettingsAccess } from './settings/access.js';
-import { managesStaff, SettingsPage, type LeaveGuard } from './settings/SettingsPage.js';
-import { DeviceSetupPage, type StoreBasicSetting } from './setup/DeviceSetupPage.js';
+import {
+  managesStaff,
+  SettingsPage,
+  type LeaveGuard,
+  type SettingsPageKey,
+} from './settings/SettingsPage.js';
+import { DeviceSetupPage } from './setup/DeviceSetupPage.js';
 import { PrinterReminder } from './setup/PrinterReminder.js';
 import { StoreBanner, StoreMenu } from './StoreMenu.js';
 import { BAR_CONTROL, TitleBar } from './TitleBar.js';
@@ -313,15 +320,11 @@ type Page =
   | { readonly kind: 'pay' }
   | { readonly kind: 'attendance' }
   // Tim's Karyawan: the store's people, their PINs, jabatan and limits.
-  | { readonly kind: 'team'; readonly page?: 'limits' }
+  | { readonly kind: 'team'; readonly page?: SettingsPageKey }
   // Tim's Riwayat perubahan: who changed what and when, read live from the server; opened from a
   // record, that record's lines, with the page it came from to go back to.
   | { readonly kind: 'audit'; readonly record?: HistoryRecord; readonly back?: Page }
-  | {
-      readonly kind: 'settings';
-      readonly section?:
-        'computer' | 'devices' | 'messages' | 'priceCategories' | StoreBasicSetting;
-    }
+  | { readonly kind: 'settings'; readonly section?: SettingsPageKey }
   // "Tanya AI", and Beranda's saved charts, for an owner or Manajer.
   // Tanya AI, opened on a store day's evening summary from Beranda's card.
   | { readonly kind: 'assistant'; readonly summaryDay?: string; readonly toldIn?: string }
@@ -1053,6 +1056,71 @@ function CounterPages({
       .filter((item) => item.tone === 'danger')
       .map((item) => ({ ...leaving(item), separated: true })),
   ];
+  /** A screen an answer of Tanya AI is about. */
+  const openScreen = (screen: AppScreen): void => {
+    switch (screen) {
+      case 'summary':
+        go({ kind: 'beranda' });
+        return;
+      case 'sale':
+        go({ kind: 'sell' });
+        return;
+      case 'repairPrices':
+        go({ kind: 'prices' });
+        return;
+      case 'stock':
+        go({ kind: 'parts' });
+        return;
+      case 'orders':
+        go({ kind: 'purchasing' });
+        return;
+      case 'payroll':
+        go({ kind: 'pay' });
+        return;
+      case 'clock':
+        setClockOpen(true);
+        return;
+      case 'ownPay':
+        setOwnPayOpen(true);
+        return;
+      case 'staff':
+      case 'staffPins':
+      case 'limits':
+      case 'roles':
+        go({ kind: 'team', page: screen });
+        return;
+      case 'cancelFees':
+        go({ kind: 'settings', section: 'fees' });
+        return;
+      case 'intakeOptions':
+        go({ kind: 'settings', section: `options.${INTAKE_OPTION_LISTS[0]}` });
+        return;
+      case 'device':
+        go({ kind: 'settings', section: 'computer' });
+        return;
+      case 'account':
+      case 'uncollected':
+      case 'messages':
+      case 'whatsAppNumber':
+      case 'skills':
+      case 'slip':
+      case 'paymentMethods':
+      case 'moneyCategories':
+      case 'moneyRecurring':
+      case 'priceCategories':
+      case 'warranties':
+      case 'pakets':
+      case 'cashRounding':
+      case 'stores':
+      case 'devices':
+      case 'searchWords':
+      case 'aiLimits':
+        go({ kind: 'settings', section: screen });
+        return;
+      default:
+        go({ kind: screen });
+    }
+  };
   const registerLeaveGuard = useCallback((guard: LeaveGuard | null) => {
     leaveGuard.current = guard;
   }, []);
@@ -1821,6 +1889,10 @@ function CounterPages({
                     go({ kind: 'chat', conversationId, messageId }),
                 }
           }
+          screenOpener={screenOpener(
+            { hasPermission: repair.hasPermission, storeKind, visiting },
+            openScreen,
+          )}
           left={leftAssistant}
           photoParts={askPhotos}
           onBack={() => go(overview === undefined ? home : { kind: 'beranda' })}

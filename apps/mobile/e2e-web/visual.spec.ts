@@ -1384,6 +1384,24 @@ test('Tanya AI: goods for another store are checked and sent in the chat', async
   await check(page, 'screens', 'assistant-draft-transfer-opened');
 });
 
+test('Tanya AI: how something is done opens its screen, and back returns to the answer', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=owner-ai');
+  await page.getByTestId('beranda-sections.summary').first().click();
+  await page.getByTestId('beranda-ask').click();
+  await page
+    .getByTestId('assistant-composer.field')
+    .first()
+    .fill('Bagaimana cara retur barang ke supplier?');
+  await page.getByTestId('assistant-composer.send').click();
+  await expect(page.getByTestId('assistant-open-orders')).toContainText('Buka Belanja');
+  await check(page, 'screens', 'assistant-app-help');
+  await page.getByTestId('assistant-open-orders').click();
+  await expect(page.getByText('Retur', { exact: true }).first()).toBeVisible();
+  await check(page, 'screens', 'assistant-app-help-opened');
+});
+
 test('Tanya AI: a task for a colleague is checked and sent to their chat', async ({ page }) => {
   await page.goto('/?screen=repair&state=owner-ai');
   await page.getByTestId('beranda-sections.summary').first().click();

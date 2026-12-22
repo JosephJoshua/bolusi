@@ -141,7 +141,7 @@ import type { PinTargetUser } from '@bolusi/device/models/pin/pin-target';
 import { PinScreen } from './src/screens/pin/PinScreen.js';
 import { PinSetupScreen } from './src/screens/pin/PinSetupScreen.js';
 import { pinView } from '@bolusi/device/models/pin/model';
-import { CHAT_VIDEO_MAX_SECONDS } from '@bolusi/schemas';
+import { CHAT_VIDEO_MAX_SECONDS, REPORTS, type AppScreen } from '@bolusi/schemas';
 import { AiLimitsScreen } from './src/screens/settings/AiLimitsScreen.js';
 import { AssistantScreen, type DraftCards } from './src/screens/assistant/AssistantScreen.js';
 import { TaskDraftCard } from './src/screens/assistant/TaskDraftCard.js';
@@ -222,7 +222,9 @@ import {
   repairSettingsAccess,
   startedByOther,
   type PlaceKey,
+  type PlaceSections,
   type RepairDraft,
+  screenOpener,
 } from '@bolusi/modules/repair';
 import {
   CUSTOMER_RECORD_KIND,
@@ -890,11 +892,14 @@ export default function App(props: AppProps): React.JSX.Element {
   } | null>(null);
   // Where Perangkat's back arrow returns: Settings, or Perlu dicek and a tapped notification.
   const [devicesBack, setDevicesBack] = useState<'settings' | 'home'>('settings');
-  // The page a step of "Siapkan toko" on Perlu dicek opened: its back returns there, not to the
-  // place it is usually opened from.
-  const [setupRoute, setSetupRoute] = useState<ShellRoute | null>(null);
+  // A page opened from elsewhere than its menu (a step of "Siapkan toko" on Perlu dicek, an answer
+  // of Tanya AI): its back returns there.
+  const [jumped, setJumped] = useState<{
+    readonly to: ShellRoute;
+    readonly back: 'home' | 'assistant';
+  } | null>(null);
   useEffect(() => {
-    if (route === 'home') setSetupRoute(null);
+    if (route === 'home' || route === 'assistant') setJumped(null);
   }, [route]);
   // A part's notification opens the servisan that waited for it, once per tap.
   const [partTicket, setPartTicket] = useState<{ readonly ticketId: string } | null>(null);
@@ -1139,12 +1144,12 @@ export default function App(props: AppProps): React.JSX.Element {
       setPinFor(null);
       setSwitching(false);
       // Sync Status backs to where it was opened from, the same as its header back.
-      // A step of "Siapkan toko" backs to Perlu dicek.
+      // A page opened from elsewhere than its menu backs to where that was.
       setRoute(
         zone.kind === 'shell' && zone.route === 'syncStatus'
           ? syncReturn
-          : zone.kind === 'shell' && zone.route === setupRoute
-            ? 'home'
+          : zone.kind === 'shell' && zone.route === jumped?.to
+            ? jumped.back
             : target.route,
       );
       return true;
@@ -1162,7 +1167,7 @@ export default function App(props: AppProps): React.JSX.Element {
     history,
     approvalSurface,
     syncReturn,
-    setupRoute,
+    jumped,
   ]);
 
   // An idle lock or a sign-out takes the shell away under an open menu; it must not reappear after.
@@ -1261,14 +1266,12 @@ export default function App(props: AppProps): React.JSX.Element {
       placesAt(props.deviceInfo.storeKind),
     );
   }, [props.repair, props.deviceInfo.storeKind]);
-  const backToSettings = useCallback(
-    () => setRoute((from) => (from === setupRoute ? 'home' : 'settings')),
-    [setupRoute],
+  const backTo = useCallback(
+    (menu: ShellRoute) => setRoute((from) => (from === jumped?.to ? jumped.back : menu)),
+    [jumped],
   );
-  const backToTeam = useCallback(
-    () => setRoute((from) => (from === setupRoute ? 'home' : 'team')),
-    [setupRoute],
-  );
+  const backToSettings = useCallback(() => backTo('settings'), [backTo]);
+  const backToTeam = useCallback(() => backTo('team'), [backTo]);
   const setupPercent =
     props.sync.firstSync === null ? null : firstSyncPercent(props.sync.firstSync);
   // The ledger as the Kas screens read it: repair's money port, live on the same tables.
@@ -1632,6 +1635,9 @@ export default function App(props: AppProps): React.JSX.Element {
     selectTab('repair');
   }, [askedBooking, homeTabs, selectTab]);
   // A tapped link-order notification shows Jual, opened on the order in Pesanan.
+  // The section of Jual, and of Tim, an answer of Tanya AI opens.
+  const [sellOpen, setSellOpen] = useState<PlaceOpen<PlaceSections['sell']> | null>(null);
+  const [teamOpen, setTeamOpen] = useState<PlaceSections['team'] | null>(null);
   const [quoteOpen, setQuoteOpen] = useState<{
     readonly nonce: number;
     readonly quoteId: string;
@@ -1978,6 +1984,104 @@ export default function App(props: AppProps): React.JSX.Element {
     },
     [selectTab, tab],
   );
+  /** A screen an answer of Tanya AI is about. A page's back returns to the answer. */
+  const openScreen = (screen: AppScreen): void => {
+    askNonce.current += 1;
+    const nonce = askNonce.current;
+    const page = (to: ShellRoute): void => {
+      setJumped({ to, back: 'assistant' });
+      setRoute(to);
+    };
+    const place = (key: HomeTab): void => {
+      setRoute('home');
+      selectTab(key);
+    };
+    const team = (section: PlaceSections['team']): void => {
+      setTeamOpen(section);
+      page('team');
+    };
+    switch (screen) {
+      case 'start':
+      case 'attention':
+      case 'kas':
+      case 'chat':
+        place(screen);
+        return;
+      case 'summary':
+      case 'reports':
+        setBerandaSection(screen === 'reports' ? REPORTS[0] : 'summary');
+        place('beranda');
+        return;
+      case 'sale':
+      case 'quotes':
+      case 'customers':
+        setSellOpen({ nonce, target: screen });
+        place('sell');
+        return;
+      case 'priceCheck':
+        setSellOpen({ nonce, target: 'prices' });
+        place('sell');
+        return;
+      case 'salesHistory':
+        setSellOpen({ nonce, target: 'history' });
+        place('sell');
+        return;
+      case 'board':
+        setRepairOpen({ nonce, target: { kind: 'board', view: 'inStore' } });
+        place('repair');
+        return;
+      case 'intake':
+        setRepairOpen({ nonce, target: { kind: 'intake' } });
+        place('repair');
+        return;
+      case 'bookings':
+        setRepairOpen({ nonce, target: { kind: 'section', section: 'bookings' } });
+        place('repair');
+        return;
+      case 'repairPrices':
+        setRepairOpen({ nonce, target: { kind: 'section', section: 'prices' } });
+        place('repair');
+        return;
+      case 'stock':
+        setItemsOpen({ nonce, target: { section: 'stock', stock: 'active' } });
+        place('items');
+        return;
+      case 'orders':
+        setItemsOpen({ nonce, target: { section: 'orders', orders: 'open' } });
+        place('items');
+        return;
+      case 'transfers':
+      case 'opname':
+        setItemsOpen({ nonce, target: { section: screen } });
+        place('items');
+        return;
+      case 'attendance':
+      case 'audit':
+        team(screen);
+        return;
+      case 'payroll':
+        team('pay');
+        return;
+      case 'account':
+      case 'device':
+        page('settings');
+        return;
+      case 'uncollected':
+        page('uncollectedDays');
+        return;
+      case 'messages':
+        page('automaticMessages');
+        return;
+      case 'skills':
+        page('technicianSkills');
+        return;
+      case 'slip':
+        page('printSettings');
+        return;
+      default:
+        page(screen);
+    }
+  };
   // What Tanya AI drafts is checked and saved on a card under its answer, by whoever could save it
   // in its own place: a store cost, a supplier order, a message to a customer.
   const buying = props.repair?.purchasing;
@@ -2296,7 +2400,7 @@ export default function App(props: AppProps): React.JSX.Element {
     (step: StoreSetupStep): void => {
       const open = (page: ShellRoute): void =>
         leaveHome(() => {
-          setSetupRoute(page);
+          setJumped({ to: page, back: 'home' });
           setRoute(page);
         });
       switch (step) {
@@ -2784,7 +2888,7 @@ export default function App(props: AppProps): React.JSX.Element {
                           )}
                           device={props.deviceInfo}
                           currentUser={currentUser}
-                          onBack={() => setRoute('home')}
+                          onBack={() => backTo('home')}
                           onOpenSwitcher={() => setSwitching(true)}
                           onOpenChangePin={() => setRoute('changePin')}
                           onOpenApprovalPin={props.onOpenApprovalPin}
@@ -3105,10 +3209,11 @@ export default function App(props: AppProps): React.JSX.Element {
                       return (
                         <TeamHome
                           sections={teamSections}
+                          opensOn={teamOpen}
                           pay={payRuntime}
                           now={props.clock ?? systemClock.now}
                           syncChip={routeSyncChip}
-                          onBack={() => setRoute('home')}
+                          onBack={() => backTo('home')}
                           onOpenSyncStatus={() => leaveHome(() => setRoute('syncStatus'))}
                           onRegisterSurfaceNav={registerSurfaceNav}
                           audit={props.staff?.auditLog}
@@ -3142,7 +3247,7 @@ export default function App(props: AppProps): React.JSX.Element {
                           <ClockScreen
                             chrome={{ syncChip: routeSyncChip, avatar: null }}
                             now={props.clock ?? systemClock.now}
-                            onBack={() => setRoute('home')}
+                            onBack={() => backTo('home')}
                           />
                         </PayRuntimeProvider>
                       );
@@ -3256,6 +3361,18 @@ export default function App(props: AppProps): React.JSX.Element {
                           offline={props.sync.isOffline}
                           records={answerRecords}
                           left={leftAssistant}
+                          screenOpener={
+                            props.repair === undefined
+                              ? undefined
+                              : screenOpener(
+                                  {
+                                    hasPermission: props.repair.hasPermission,
+                                    storeKind: props.deviceInfo.storeKind,
+                                    visiting,
+                                  },
+                                  openScreen,
+                                )
+                          }
                           onClose={() => setRoute('home')}
                           draftCards={draftCards}
                         />
@@ -3278,7 +3395,7 @@ export default function App(props: AppProps): React.JSX.Element {
                           load={props.devices.load}
                           onBlock={props.devices.block}
                           onDecide={props.devices.decide}
-                          onClose={() => setRoute(devicesBack)}
+                          onClose={() => backTo(devicesBack)}
                           onRegisterSurfaceNav={registerSurfaceNav}
                         />
                       );
@@ -3332,7 +3449,8 @@ export default function App(props: AppProps): React.JSX.Element {
                           onReload={loadPinTargets}
                           startWith={staffPinFor}
                           onClose={() => {
-                            setRoute(staffPinFor === null ? 'team' : 'staff');
+                            if (staffPinFor === null) backToTeam();
+                            else setRoute('staff');
                             setStaffPinFor(null);
                           }}
                           onRegisterSurfaceNav={registerSurfaceNav}
@@ -3737,6 +3855,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                             openCustomer={customerOpen}
                                             onReturn={returnToOpener}
                                             openQuote={quoteOpen}
+                                            openSection={sellOpen}
                                             ordersWaiting={ordersWaiting}
                                             syncChip={homeSyncChip}
                                             avatar={placeAvatar}
@@ -3980,6 +4099,7 @@ export default function App(props: AppProps): React.JSX.Element {
                 primaryText={t('core.nav.team')}
                 onPress={() => {
                   setAccountMenu(false);
+                  setTeamOpen(null);
                   leaveHome(() => setRoute('team'));
                 }}
                 testID="account-menu-team"

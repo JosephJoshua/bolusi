@@ -1025,6 +1025,7 @@
       "cashMoves": "cash records",
       "repairPrices": "repair prices",
       "sum": "the sums",
+      "app": "how Bolusi works",
       "draft": "the form for you",
       "pay": "pay and salary advances",
       "attendance": "attendance",
@@ -1106,6 +1107,7 @@
       "unanswered": "Unanswered on WhatsApp",
       "chatWith": "WhatsApp with {name}"
     },
+    "openScreen": "Open {name}",
     "otherSources": "Other data ({count})",
     "task": {
       "unsent": "Task · not sent yet",

@@ -12,6 +12,7 @@ import {
 } from '@bolusi/i18n';
 import {
   storeDayOf,
+  type AppScreen,
   type AskBill,
   type AskCashMove,
   type AskEntry,
@@ -113,13 +114,20 @@ export interface AnswerList {
 /** One thing the answer was worded from, as a card. */
 export type AnswerSource =
   | { readonly kind: 'figure'; readonly ref: string; readonly figure: AnsweredFigure }
-  | { readonly kind: 'list'; readonly ref: string; readonly list: AnswerList };
+  | { readonly kind: 'list'; readonly ref: string; readonly list: AnswerList }
+  /** A screen of the app the answer is about: a button that opens it. */
+  | { readonly kind: 'screen'; readonly ref: string; readonly screen: AppScreen };
+
+/** Data an answer was worded from, for the person to check it against. */
+export type AnswerData = Exclude<AnswerSource, { readonly kind: 'screen' }>;
 
 export type AnswerBlock =
   | { readonly kind: 'text'; readonly key: string; readonly spans: readonly AnswerSpan[] }
   | {
       readonly kind: 'points';
       readonly key: string;
+      /** Steps to take in order, each with its number. */
+      readonly numbered: boolean;
       readonly points: readonly (readonly AnswerSpan[])[];
     }
   | { readonly kind: 'source'; readonly key: string; readonly source: AnswerSource };
@@ -131,6 +139,7 @@ const COUNTED = /(\d) (?=(?:buah|kali|hari|menit)\b)/g;
 const countsWhole = (text: string): string => keepNumbersWhole(text).replace(COUNTED, '$1\u00A0');
 
 const POINT = /^\s*[-•*]\s+/;
+const STEP = /^\s*\d{1,2}[.)]\s+/;
 
 /** `**Rp 1.250.000**` apart from the words around it; a mark left open stresses to the line's end. */
 function spansOf(line: string): AnswerSpan[] {
@@ -150,18 +159,19 @@ export function answerBlocks(answer: string, sources: readonly AnswerSource[]): 
   const key = () => String(blocks.length);
   let paragraph: string[] = [];
   let points: AnswerSpan[][] = [];
+  let numbered = false;
   const close = () => {
     if (paragraph.length > 0) {
       blocks.push({ kind: 'text', key: key(), spans: spansOf(paragraph.join('\n')) });
     }
-    if (points.length > 0) blocks.push({ kind: 'points', key: key(), points });
+    if (points.length > 0) blocks.push({ kind: 'points', key: key(), numbered, points });
     paragraph = [];
     points = [];
   };
   const text = answer
     // A mark, a point or a stress still being written at the end is not words yet.
     .replace(/\[\[?S?\d*\]?$/, '')
-    .replace(/(^|\n)\s*[-•]\s*$/, '')
+    .replace(/(^|\n)\s*(?:[-•]|\d{1,2}[.)]?)\s*$/, '')
     .replace(/\*\*$/, (mark, at: number, all: string) =>
       (all.slice(0, at).split('**').length - 1) % 2 === 1 ? mark : '',
     )
@@ -178,9 +188,11 @@ export function answerBlocks(answer: string, sources: readonly AnswerSource[]): 
       .trim();
     if (line === '') {
       if (refs.length === 0) close();
-    } else if (POINT.test(line)) {
-      if (paragraph.length > 0) close();
-      points.push(spansOf(line.replace(POINT, '')));
+    } else if (POINT.test(line) || STEP.test(line)) {
+      const steps = STEP.test(line);
+      if (paragraph.length > 0 || steps !== numbered) close();
+      numbered = steps;
+      points.push(spansOf(line.replace(steps ? STEP : POINT, '')));
     } else {
       if (points.length > 0) close();
       paragraph.push(line);
@@ -647,7 +659,7 @@ function reportList(source: Extract<AskSource, { kind: 'report' }>, today: strin
   };
 }
 
-type Records = Exclude<AskSource, { kind: 'figure' } | { kind: 'report' }>;
+type Records = Exclude<AskSource, { kind: 'figure' } | { kind: 'report' } | { kind: 'screen' }>;
 
 /** The names of the stores the rows are of, or of the conversations. */
 function storeNames(source: Records): string[] {
@@ -758,6 +770,9 @@ export function answerSources(
       };
       return [{ kind: 'figure', ref: source.ref, figure }];
     }
+    if (source.kind === 'screen') {
+      return [{ kind: 'screen', ref: source.ref, screen: source.screen }];
+    }
     const list =
       source.kind === 'report' ? reportList(source, today) : recordList(source, today, now);
     return list.sections.every((section) => section.rows.length === 0)
@@ -767,7 +782,7 @@ export function answerSources(
 }
 
 /** What the button over the sources an answer does not name says: the one there is by name. */
-export function otherSourcesLabel(sources: readonly AnswerSource[]): string {
+export function otherSourcesLabel(sources: readonly AnswerData[]): string {
   const [first] = sources;
   if (first === undefined || sources.length > 1) {
     return t('auth.assistant.otherSources', { count: sources.length });

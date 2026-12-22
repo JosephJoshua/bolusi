@@ -3,6 +3,7 @@
 import { listTitle, otherSourcesLabel, shownList } from '@bolusi/device/models/assistant/answer';
 import type {
   AnswerBlock,
+  AnswerData,
   AnswerList,
   AnswerNote,
   AnswerRow,
@@ -12,7 +13,9 @@ import type {
 } from '@bolusi/device/models/assistant/answer';
 import { t } from '@bolusi/i18n';
 import { useHeldRecords, type HeldRecords } from '@bolusi/modules/screen-kit';
+import { screenTitle, type ScreenOpener } from '@bolusi/modules/repair';
 import type { ChartSpec } from '@bolusi/schemas';
+import { Button } from '@bolusi/ui-web';
 import { clsx } from 'clsx';
 import { Check, ChevronDown, ChevronRight, ChevronUp, TriangleAlert } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -27,6 +30,8 @@ export interface SourceProps {
   readonly records: HeldRecords | undefined;
   /** At the end of a figure's title: keeping it on Beranda. */
   readonly figureAction: (key: string, spec: ChartSpec) => React.ReactNode;
+  /** Opens a screen of the app the answer is about; no button is drawn for one they may not open. */
+  readonly screenOpener: ScreenOpener | undefined;
 }
 
 export function AnswerBlocks({
@@ -49,19 +54,21 @@ export function AnswerBlocks({
                 <Words spans={block.spans} caret={caret} />
               </p>
             );
-          case 'points':
+          case 'points': {
+            const Points = block.numbered ? 'ol' : 'ul';
             return (
-              <ul
+              <Points
                 key={block.key}
-                className="flex list-disc flex-col gap-1.5 pl-5 text-body text-text marker:text-primary"
+                className={`flex ${block.numbered ? 'list-decimal' : 'list-disc'} flex-col gap-1.5 pl-5 text-body text-text marker:text-primary`}
               >
                 {block.points.map((spans, i) => (
                   <li key={i} className="pl-1">
                     <Words spans={spans} caret={caret && i === block.points.length - 1} />
                   </li>
                 ))}
-              </ul>
+              </Points>
             );
+          }
           case 'source':
             return <SourceCard key={block.key} source={block.source} {...source} />;
         }
@@ -107,7 +114,7 @@ export function AnswerFoot({
   rating,
   ...props
 }: SourceProps & {
-  readonly sources: readonly AnswerSource[];
+  readonly sources: readonly AnswerData[];
   readonly rating: React.ReactNode;
 }): React.JSX.Element | null {
   const [open, setOpen] = useState(false);
@@ -139,7 +146,22 @@ function SourceCard({
   source,
   records,
   figureAction,
-}: SourceProps & { readonly source: AnswerSource }): React.JSX.Element {
+  screenOpener,
+}: SourceProps & { readonly source: AnswerSource }): React.JSX.Element | null {
+  if (source.kind === 'screen') {
+    const { screen } = source;
+    const open = screenOpener?.(screen);
+    return open === undefined ? null : (
+      <div className="flex animate-rise-in motion-reduce:animate-none">
+        <Button
+          label={t('auth.assistant.openScreen', { name: screenTitle(screen, 'pc') })}
+          variant="secondary"
+          onClick={open}
+          data-testid={`${TEST_ID}.open.${screen}`}
+        />
+      </div>
+    );
+  }
   return (
     <div className="animate-rise-in motion-reduce:animate-none">
       {source.kind === 'figure' ? (

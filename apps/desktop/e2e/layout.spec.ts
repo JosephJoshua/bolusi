@@ -2034,6 +2034,16 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('desktop.assistant.task.primary').click();
     await expect(page.getByTestId('desktop.assistant.task.outcome')).toContainText('dikirim');
     await check(`assistant-draft-task-sent-${size}`);
+    // How something is done: the way, the steps, and a button that opens the screen.
+    await askNow('Bagaimana cara retur barang ke supplier?');
+    await expect(page.getByTestId('desktop.assistant.open.orders')).toContainText('Buka Belanja');
+    await check(`assistant-app-help-${size}`);
+    await page.getByTestId('desktop.assistant.open.orders').click();
+    await expect(page.getByTestId('desktop.assistant.composer.send')).toHaveCount(0);
+    await check(`assistant-app-help-opened-${size}`);
+    await openPlace(page, 'Beranda');
+    await navButton(page, 'Ringkasan').first().click();
+    await page.getByTestId('desktop.beranda.ask').click();
     // A new servisan told in a sentence is finished on the usual form.
     await messageField
       .locator('textarea')

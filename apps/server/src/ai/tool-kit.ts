@@ -2,6 +2,7 @@
 // is and answers with, and the stores and days it reads.
 import type { TenantDb } from '@bolusi/db-server';
 import {
+  type App,
   storeDayOf,
   type AiDraft,
   type AskChoice,
@@ -28,6 +29,8 @@ export interface AskPerson {
   readonly userId: string;
   /** The store the asking device belongs to: work is filled in for it. */
   readonly storeId: string;
+  /** What they ask on: the screens differ a little. */
+  readonly app: App;
   /** The stores they may ask about, by name. */
   readonly stores: readonly { readonly id: string; readonly name: string }[];
   /** Of those, the stores where they hold a permission. */

@@ -1,0 +1,68 @@
+// The screens of the app, one name each for the phone and the PC, so an answer of Tanya AI can say
+// where something is and open it (docs/ai.md, "Help with Bolusi").
+
+/** The two apps the screens are drawn in: some stand elsewhere, or are called otherwise. */
+export const APPS = ['phone', 'pc'] as const;
+export type App = (typeof APPS)[number];
+
+/** The pages of Pengaturan and of Tim's Karyawan. */
+export const SETTINGS_SCREENS = [
+  /** The person's own PIN, approval PIN and password. */
+  'account',
+  'staff',
+  'staffPins',
+  'limits',
+  'roles',
+  'cancelFees',
+  'uncollected',
+  'messages',
+  'whatsAppNumber',
+  'skills',
+  'slip',
+  'intakeOptions',
+  'paymentMethods',
+  'moneyCategories',
+  'moneyRecurring',
+  'priceCategories',
+  'warranties',
+  'pakets',
+  'cashRounding',
+  'stores',
+  'devices',
+  'searchWords',
+  'aiLimits',
+  /** This phone or PC: its name, printer, language and data status. */
+  'device',
+] as const;
+export type SettingsScreen = (typeof SETTINGS_SCREENS)[number];
+
+export const APP_SCREENS = [
+  'start',
+  'attention',
+  'summary',
+  'reports',
+  'sale',
+  'quotes',
+  'priceCheck',
+  'salesHistory',
+  'customers',
+  'board',
+  /** Terima HP: a new servisan. */
+  'intake',
+  'bookings',
+  'repairPrices',
+  'kas',
+  'stock',
+  'orders',
+  'transfers',
+  'opname',
+  'attendance',
+  'payroll',
+  'audit',
+  'chat',
+  /** Absen: the person's own clock. */
+  'clock',
+  'ownPay',
+  ...SETTINGS_SCREENS,
+] as const;
+export type AppScreen = (typeof APP_SCREENS)[number];

@@ -78,6 +78,28 @@ test('an answer reads as paragraphs and points, each source once where it is nam
   ]);
 });
 
+test('steps are numbered, apart from points, and a screen is a button where it is named', () => {
+  const sources = answerSources([{ ref: 'S1', kind: 'screen', screen: 'orders' }], TODAY);
+  const view = assistantAnswer({
+    answer: 'Buka **Belanja**.\n1. Tekan **Retur**.\n2) Pilih supplier.\n- Catatan\n[[S1]]',
+    sources: [{ ref: 'S1', kind: 'screen', screen: 'orders' }],
+  });
+  expect(sources).toEqual([{ kind: 'screen', ref: 'S1', screen: 'orders' }]);
+  expect(view.blocks.map((block) => ('numbered' in block ? block.numbered : block.kind))).toEqual([
+    'text',
+    true,
+    false,
+    'source',
+  ]);
+  // One the text names nowhere is still offered, and never folded away as data.
+  const unnamed = assistantAnswer({
+    answer: 'Buka **Belanja**.',
+    sources: [{ ref: 'S1', kind: 'screen', screen: 'orders' }],
+  });
+  expect(short(unnamed.blocks)).toEqual(['Buka *Belanja*.', { source: 'S1' }]);
+  expect(unnamed.others).toEqual([]);
+});
+
 test('an answer still being written shows no half marks', () => {
   const half = (text: string) => short(answerBlocks(text, []));
   expect(half('Sentani turun.\n[[S')).toEqual(['Sentani turun.']);
@@ -86,6 +108,7 @@ test('an answer still being written shows no half marks', () => {
   expect(half('Total **')).toEqual(['Total']);
   expect(half('Total **Rp 5.000*')).toEqual(['Total *Rp\u00A05.000*']);
   expect(half('Sebabnya:\n-')).toEqual(['Sebabnya:']);
+  expect(half('Caranya:\n1.')).toEqual(['Caranya:']);
   expect(half('')).toEqual([]);
 });
 
