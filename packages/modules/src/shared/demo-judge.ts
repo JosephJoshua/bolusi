@@ -101,7 +101,7 @@ function withRealId(value: unknown, path: readonly PropertyKey[]): unknown {
 }
 
 /** The input as the declaration's own schema reads it; the made-up store's ids may be its own. */
-function judgeInput(declared: Declared, input: unknown): unknown {
+export function judgeInput(declared: Pick<Declared, 'input'>, input: unknown): unknown {
   let judged = input;
   for (;;) {
     try {
@@ -122,8 +122,8 @@ function judgeInput(declared: Declared, input: unknown): unknown {
  * would record is dropped. What a rule judges from what is already recorded is not asked here: the
  * made-up command refuses that itself, and the twin tests hold it to the real module.
  */
-async function judgeCommand(
-  { handler }: DeclaredCommand,
+export async function judgeCommand(
+  handler: DeclaredCommand['handler'],
   input: unknown,
   { context, holds, read }: DemoCommands,
 ): Promise<void> {
@@ -175,7 +175,7 @@ export function judgedPort<P extends object>(
         return Promise.reject(new DomainError('PERMISSION_DENIED', { target: name }));
       }
       if (handled === undefined) return call(name, input, ...rest);
-      return judgeCommand(declared as DeclaredCommand, parsed, handled).then(() =>
+      return judgeCommand((declared as DeclaredCommand).handler, parsed, handled).then(() =>
         call(name, input, ...rest),
       );
     };

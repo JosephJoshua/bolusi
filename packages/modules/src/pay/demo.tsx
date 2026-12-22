@@ -102,6 +102,8 @@ export {
 
 export function demoPayRuntime(options: DemoPayOptions): PayPort & {
   subscribe: (listener: () => void) => () => void;
+  /** What this person owes on kasbon. */
+  owed: (userId: string) => number;
 } {
   const { now, actor, staff, owners, notify, money, settled = false } = options;
   let ids = 0;
@@ -1034,6 +1036,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       });
     },
     subscribe: options.subscribe,
+    owed: (id: string) => kasbon(id).balance,
   };
-  return port as unknown as PayPort & { subscribe: (listener: () => void) => () => void };
+  return port as unknown as ReturnType<typeof demoPayRuntime>;
 }

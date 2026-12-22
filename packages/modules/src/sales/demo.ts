@@ -103,6 +103,9 @@ export interface DemoSalesDeps {
   readonly joinedInto?: ((customerId: string) => string | null) | undefined;
   /** A sale's pieces out of stock and its money into the drawer. */
   readonly sell?: ((sale: DemoSale) => void) | undefined;
+  /** Refuses what a cancel or a return takes off a sale's bill, before the sale changes. */
+  readonly judgeReduction?:
+    ((sale: { id: string; saleNumber: string; total: number }) => void) | undefined;
   /**
    * A cancelled or returned sale's charge taken off by `total`, so its payments read as money to
    * give back.
@@ -231,6 +234,12 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   run: (name: string, input: Input) => Promise<unknown>;
   /** A cancel's or return's sale and pieces by name, as the real approval kinds read them. */
   subject: (input: Input) => ApprovalSubject | null;
+  /** Whether this cart was rung up, cancelled since or not. */
+  rungUp: (saleId: string) => boolean;
+  /** A standing sale's total and what came back from it; null once cancelled or unknown. */
+  standing: (saleId: string) => { readonly total: number; readonly returned: number } | null;
+  /** What asked-for pieces are worth now; null when they cannot come back. */
+  returnable: (input: Input) => number | null;
   /** The customer a sale or an opening bon is for, as its money document names them. */
   customerOf: (documentId: string) => string | null;
 } {
@@ -682,6 +691,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     const before = new Map(sale.lines.map((line) => [line.itemId, line.returned]));
     const amount = returnAmount(sale, before, lines, roundingStep, sale.returnedAmount);
     judgeSaleReturn(book, sale, amount, forGoods);
+    if (!forGoods) deps.judgeReduction?.({ ...sale, total: amount });
     return { sale, lines, amount };
   };
   /** Pieces off a recorded sale, for a return or an exchange. */
@@ -760,6 +770,25 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         customer: sale.customerName,
         owed: sale.bon,
       });
+    },
+    rungUp: (saleId) => recorded.has(saleId),
+    standing: (saleId) => {
+      const sale = recorded.get(saleId);
+      return sale === undefined || sale.cancelled !== null
+        ? null
+        : { total: sale.total, returned: sale.returnedAmount };
+    },
+    returnable: (input) => {
+      const sale = recorded.get(String(input['saleId']));
+      const lines = input['lines'] as readonly LineBack[];
+      if (sale === undefined || sale.cancelled !== null) return null;
+      const fits = lines.every((back) => {
+        const sold = sale.lines.find((line) => line.itemId === back.itemId);
+        return sold !== undefined && sold.returned + back.qty <= sold.qty;
+      });
+      if (!fits) return null;
+      const before = new Map(sale.lines.map((line) => [line.itemId, line.returned]));
+      return returnAmount(sale, before, lines, roundingStep, sale.returnedAmount);
     },
     query: (name, input) => {
       seedLinkOrder();
@@ -1518,6 +1547,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           return Promise.reject(new DomainError('VALIDATION_FAILED'));
         }
         judgeSaleCancel(book, sale);
+        deps.judgeReduction?.({ ...sale, total: sale.total - sale.returnedAmount });
         for (const line of sale.lines) {
           if (line.qty === line.returned) continue;
           deps.takeBack?.(
