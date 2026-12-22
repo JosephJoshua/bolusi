@@ -16,7 +16,7 @@ import {
 import { expectCleanLayout, settleAnimations } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
-import { openPlace } from './sidebar.js';
+import { openPlace, toBoard } from './sidebar.js';
 import { shoot } from './shoot.js';
 
 const DATA_DIR = mkdtempSync(path.join(tmpdir(), 'bolusi-e2e-'));
@@ -71,10 +71,10 @@ for (const [width, height] of [
     page = await app.firstWindow();
     page.on('dialog', (dialog) => void dialog.dismiss().catch(() => undefined));
     await page.setViewportSize({ width, height });
-    await page.getByTestId('repair.desk.board').waitFor();
+    await toBoard(page);
     await page.evaluate(() => window.localStorage.clear());
     await page.reload();
-    await page.getByTestId('repair.desk.board').waitFor();
+    await toBoard(page);
     const size = `${String(width)}x${String(height)}`;
 
     // ── The counter: a bon in Jual, and the cart is still there after it ───────────────────────
