@@ -270,7 +270,7 @@ async function suppliesUntil(
 }
 
 /** The supplies that had arrived by `until`, by source key. */
-function pastSupplies(
+export function pastSupplies(
   supplies: readonly ReorderSupply[],
   until: number,
 ): ReadonlyMap<string, readonly PastSupply[]> {
@@ -286,7 +286,7 @@ function pastSupplies(
 }
 
 /** The newest supplies an arrival is learned from. */
-function latest(past: readonly PastSupply[] | undefined): readonly PastSupply[] {
+export function latest(past: readonly PastSupply[] | undefined): readonly PastSupply[] {
   return [...(past ?? [])].sort((a, b) => b.askedAt - a.askedAt).slice(0, ARRIVAL_HISTORY_SUPPLIES);
 }
 

@@ -148,6 +148,13 @@ export async function otherStore(home: RepairHarness, seed: number) {
       home.storeOwnerId,
     ],
   });
+  await home.db
+    .insertInto('metaKv')
+    .values({
+      key: 'auth.stores',
+      value: JSON.stringify([{ id: away.storeId, name: 'Toko Manokwari', kind: 'store' }]),
+    })
+    .execute();
   const seen = new Set<string>();
   let arrival = 1;
   const pull = async (to: RepairHarness, from: RepairHarness): Promise<void> => {

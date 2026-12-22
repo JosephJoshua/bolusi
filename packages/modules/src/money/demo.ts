@@ -21,6 +21,7 @@ import {
   type QrisConnection,
 } from '@bolusi/schemas';
 
+import { demoClock, type DemoClock } from '../shared/demo-clock.js';
 import type { BookEntryRow } from './book-entries.js';
 import { BOOK_DIRECTION, bookAccountOf, type BookKind } from './books.js';
 import type { MoneyCategory } from './categories.js';
@@ -85,6 +86,8 @@ const HOUR = 60 * 60 * 1000;
 
 export interface DemoMoneyOptions {
   readonly now: number;
+  /** The made-up store's clock, when other modules' demos share it. */
+  readonly clock?: DemoClock | undefined;
   readonly accounts: readonly PaymentAccountRow[];
   /** Who records the next entry. */
   readonly actor: () => string;
@@ -248,7 +251,7 @@ export interface DemoOpenedDeposit {
 }
 
 export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): DemoMoneyLedger {
-  const { now } = options;
+  const { now, clock = demoClock(now) } = options;
   // Settings adds, renames and switches off methods; the payment step offers the ones in use.
   const accounts: PaymentAccountRow[] = [...options.accounts];
   // Settings renames and adds categories; the move form offers them.
@@ -685,14 +688,13 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
   };
 
   const add = (fields: Partial<DemoEntry> & { kind: EntryKind; amount: number }): string => {
-    // After the seeded records, in the order they were made: the preview's clock stands still.
     const charged =
       fields.kind === 'charge_reduced'
         ? entries.find((e) => e.kind === 'charge_recorded' && e.documentId === fields.documentId)
         : undefined;
     const created = entry({
       createdBy: options.actor(),
-      createdAt: now + ids,
+      createdAt: clock.tick(),
       // As the applier: goods sold come off the sales, a bon from before Bolusi off the opening.
       ...(charged?.account === SYSTEM_ACCOUNT.salesRevenue ||
       charged?.account === SYSTEM_ACCOUNT.openingBalance
@@ -711,7 +713,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     entries[at] = {
       ...entries[at]!,
       voidedBy: options.actor(),
-      voidedAt: now + ids,
+      voidedAt: clock.tick(),
       voidReason: reason,
     };
     ids += 1;
@@ -754,6 +756,14 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     { recurringId: 'rc-1', month: monthBefore(2), entryId: null },
     { recurringId: 'rc-2', month: monthBefore(2), entryId: null },
   ];
+  /** As the owner's list has them: those still reminding first, then by due day. */
+  const recurringInOrder = (): RecurringCost[] =>
+    [...recurring].sort(
+      (a, b) =>
+        Number(b.active) - Number(a.active) ||
+        a.dueDay - b.dueDay ||
+        (a.name < b.name ? -1 : a.name > b.name ? 1 : 0),
+    );
   /** How each month of a monthly cost was settled, from what stands (as the query reads it). */
   const settledOf = (id: string): ReadonlyMap<string, RecurringSettled> => {
     const months = new Map<string, RecurringSettled>();
@@ -946,7 +956,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
       }
       entries[at] = {
         ...entries[at]!,
-        voidedAt: now + ids,
+        voidedAt: clock.tick(),
         voidedBy: options.actor(),
         voidReason: reason,
       };
@@ -1108,16 +1118,15 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         case 'moneyCategories':
           return page([{ ...categories }]);
         case 'recurringCosts':
-          return page(
-            [...recurring].sort(
-              (a, b) => Number(b.active) - Number(a.active) || a.dueDay - b.dueDay,
-            ),
-          );
+          return page(recurringInOrder());
         case 'recurringDue':
           return page(
-            recurring
+            recurringInOrder()
               .flatMap((cost) => dueMonths(cost, settledOf(cost.id), Number(input['at'])))
-              .sort((a, b) => a.dueOn.localeCompare(b.dueOn)),
+              .sort(
+                (a, b) =>
+                  a.dueOn.localeCompare(b.dueOn) || a.cost.name.localeCompare(b.cost.name, 'id'),
+              ),
           );
         case 'bookEntries':
           return page(
@@ -1332,7 +1341,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
               interest: Number(typed['interest'] ?? 0),
               lifeMonths: (typed['lifeMonths'] as number | undefined) ?? null,
               loanId,
-              createdAt: now + ids,
+              createdAt: clock.tick(),
               createdBy: options.actor(),
             }),
           );
@@ -1342,7 +1351,11 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         case 'voidBookEntry': {
           const at = books.findIndex((row) => row.id === input['entryId']);
           if (at >= 0) {
-            books[at] = { ...books[at]!, voidedAt: now + ids, voidReason: String(input['reason']) };
+            books[at] = {
+              ...books[at]!,
+              voidedAt: clock.tick(),
+              voidReason: String(input['reason']),
+            };
           }
           notify();
           return Promise.resolve(null);
@@ -1372,7 +1385,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             amount: Number(input['amount']),
             dueDay: Number(input['dueDay']),
             active: input['active'] !== false,
-            createdAt: before === -1 ? now : recurring[before]!.createdAt,
+            createdAt: before === -1 ? clock.tick() : recurring[before]!.createdAt,
           };
           if (before === -1) recurring.push(saved);
           else recurring[before] = saved;
@@ -1516,7 +1529,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
               checkedOutcome: outcome,
               checkedBy: outcome === null ? null : actor,
               checkedByName: outcome === null ? null : (options.nameOf?.(actor) ?? null),
-              checkedAt: outcome === null ? null : now + ids,
+              checkedAt: outcome === null ? null : clock.tick(),
             };
             ids += 1;
             notify();

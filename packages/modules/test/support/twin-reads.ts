@@ -21,6 +21,9 @@ export interface Watched<W> {
   readonly by?: DemoRepairRole;
 }
 
+/** When a screen reads: later than everything recorded. */
+export const soon = (store: TwinStore): number => store.now() + 60_000;
+
 /** What each step answered, by the step's name: later steps name records by it. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- each command has an answer of its own
 export type Said = Readonly<Record<string, any>>;
@@ -28,6 +31,8 @@ export type Steps<W> = Readonly<Record<string, (world: W, said: Said) => Promise
 
 const DAY = 86_400_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-/;
+/** A barcode the shop gives, worked out from the item's own id. */
+const SHOP_BARCODE = /^2\d{15}$/;
 const KEYS = [
   'id',
   'documentId',
@@ -64,6 +69,8 @@ class Teller {
     this.learn(store.storeId, '<store>');
     this.learn(store.gudangId, '<gudang>');
     this.learn(store.technicians, '<technicians>');
+    // What the world itself names, such as the records both stores begin with.
+    this.learn(store, 'world');
   }
 
   learn(value: unknown, as: string): void {
@@ -74,13 +81,15 @@ class Teller {
 
   /** Whether a record is none of the steps': only the made-up store has any from the start. */
   isOther(id: string): boolean {
-    return id.includes('-') && this.tell(id) === (UUID.test(id) ? '<id>' : id);
+    const told = String(this.tell(id));
+    return id.includes('-') && (told === id || told.includes('<id>'));
   }
 
   tell(value: unknown): unknown {
     if (typeof value === 'string') {
       const known = this.#names.get(value);
       if (known !== undefined) return known;
+      if (SHOP_BARCODE.test(value)) return '<barcode>';
       return value.replaceAll(/[A-Za-z0-9]+(?:-[A-Za-z0-9]+)+/g, (part) => {
         const name = this.#names.get(part);
         if (name !== undefined) return name;
@@ -108,13 +117,14 @@ class Teller {
   }
 }
 
-/** A row's own key among its list's, or null when the rows have none. */
-function keyOf(rows: readonly unknown[]): ((row: Fields) => string) | null {
-  if (!rows.every(isRow)) return null;
-  const key = KEYS.find((one) => {
-    const values = rows.map((row) => row[one]);
-    return values.every((v) => typeof v === 'string') && new Set(values).size === values.length;
-  });
+/** A row's own key among the rows of each list, or null when they have none. */
+function keyOf(...lists: readonly (readonly unknown[])[]): ((row: Fields) => string) | null {
+  const key = KEYS.find((one) =>
+    lists.every((rows) => {
+      const values = rows.map((row) => (isRow(row) ? row[one] : null));
+      return values.every((v) => typeof v === 'string') && new Set(values).size === values.length;
+    }),
+  );
   return key === undefined ? null : (row) => row[key] as string;
 }
 
@@ -126,7 +136,7 @@ function change(before: unknown, after: unknown, teller: Teller): unknown {
   }
   if ((before ?? null) === null && (after ?? null) === null) return undefined;
   if (Array.isArray(before) && Array.isArray(after)) {
-    const key = keyOf([...before]) === null ? null : keyOf([...after]);
+    const key = keyOf(before, after);
     if (key === null) {
       // One record and no list: what of it changed.
       if (before.length === 1 && after.length === 1) return change(before[0], after[0], teller);
@@ -148,8 +158,15 @@ function change(before: unknown, after: unknown, teller: Teller): unknown {
     const went = [...old]
       .filter(([id]) => !now.has(id) && !teller.isOther(id))
       .map(([id]) => teller.tell(id));
-    if (came.length + went.length + moved.length === 0) return undefined;
+    // Where the steps' own rows stand among each other.
+    const ours = (rows: ReadonlyMap<string, Fields>) =>
+      [...rows.keys()].filter((id) => !teller.isOther(id)).map((id) => teller.tell(id));
+    const order = ours(now);
+    const reordered =
+      order.length > 1 && JSON.stringify(order) !== JSON.stringify(ours(old)) ? order : [];
+    if (came.length + went.length + moved.length + reordered.length === 0) return undefined;
     return {
+      ...(reordered.length > 0 && { order }),
       ...(came.length > 0 && { came }),
       ...(went.length > 0 && { went }),
       ...(moved.length > 0 && { moved }),

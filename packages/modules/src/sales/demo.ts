@@ -50,6 +50,7 @@ import { quoteStatus, quoteStepRefusal } from './machine.js';
 import type { QuoteDetail, QuoteRow } from './quotes.js';
 import { underUmum } from './pricing.js';
 import { normalizePhone, sameCustomer } from '../repair/contact.js';
+import type { DemoClock } from '../shared/demo-clock.js';
 import { canonicalJson } from '../shared/canonical-json.js';
 import { returnAmount, saleSubjectOf } from './returns.js';
 import { saleAllows, saleStage } from './machine.js';
@@ -142,7 +143,8 @@ export interface DemoSalesDeps {
   /** Who is signed in, as the sale names its seller. */
   readonly sellerName?: (() => string) | undefined;
   /** The demo's clock, as a sale stamps its time and Riwayat finds its day. */
-  readonly now?: (() => number) | undefined;
+  /** The made-up store's clock; the device's own when left out. */
+  readonly clock?: DemoClock | undefined;
   /** What a sale still owes in Kas, as bon owed counts it. */
   readonly owedOn?: ((saleId: string) => number) | undefined;
   /** What a customer's servisan still owe in Kas, beside bon on Pelanggan. */
@@ -271,6 +273,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   /** Keeps the Umum prices an imported list names: the business's, and this store's own. */
   takePrices: (prices: readonly DemoImportedPrice[]) => void;
 } {
+  const clock = deps.clock ?? { now: Date.now, tick: Date.now };
   let categories: PriceCategoryRow[] = [
     {
       id: deps.tenantId,
@@ -364,7 +367,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     const quote = typeof quoteId === 'string' ? quotes.get(quoteId) : undefined;
     if (quote === undefined || quote.cancelledAt !== null) return null;
     if (quote.saleId !== null && quote.saleId !== saleId) return null;
-    if ((deps.now ?? Date.now)() > quote.validUntil) return null;
+    if (clock.now() > quote.validUntil) return null;
     return quote.lines.find((line) => line.itemId === itemId)?.unitPrice ?? null;
   };
   /** Buyers' words matched in this preview ("Isi dari pesan"), oldest first. */
@@ -417,7 +420,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     (categories.find((row) => row.id === categoryOf(customerId)) ?? categories[0]!).bonLimit;
   const book: DemoSalesBook = {
     get now() {
-      return (deps.now ?? Date.now)();
+      return clock.now();
     },
     holds: deps.hasPermission,
     limitOf: deps.limitOf ?? (() => null),
@@ -534,7 +537,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   // Each demo reseller took Rp 350.000 of goods on bon twelve days ago and has not paid it yet;
   // the longest-standing one took it forty days ago, so it is past its 30 days. The others' are a
   // day after they became a customer when that is later, and never after now.
-  const bonNow = (deps.now ?? Date.now)();
+  const bonNow = clock.now();
   const openedAt = bonNow - 12 * DAY_MS;
   const longAgo = bonNow - 40 * DAY_MS;
   (deps.customers?.() ?? [])
@@ -777,7 +780,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         ...sale.returns,
         {
           id: returnId,
-          at: (deps.now ?? Date.now)(),
+          at: clock.tick(),
           byName: deps.sellerName?.() ?? null,
           askedByName: null,
           reason: String(input['reason']),
@@ -1145,7 +1148,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         if (!deps.hasPermission(SALES_PERMISSION.read)) {
           return Promise.reject(new DomainError('PERMISSION_DENIED'));
         }
-        const now = deps.now?.() ?? Date.now();
+        const now = clock.now();
         const rows = (input['returnIds'] as readonly string[]).includes(DEMO_LATE_RETURN_ID)
           ? [
               {
@@ -1380,7 +1383,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           amount: Number(input['amount']),
           dueOn: Number(input['dueOn']),
           note: (input['note'] as string | null | undefined) ?? null,
-          recordedAt: (deps.now?.() ?? Date.now()) + openingBons.length,
+          recordedAt: clock.tick(),
           voidedAt: null,
         };
         openingBons.push(bon);
@@ -1394,7 +1397,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         if ((deps.owedOn?.(bon.id) ?? bon.amount) !== bon.amount) {
           return Promise.reject(SALES_REFUSALS.refuse('openingBonPaid'));
         }
-        bon.voidedAt = deps.now?.() ?? Date.now();
+        bon.voidedAt = clock.tick();
         deps.openingBonCharge?.({ id: bon.id, amount: bon.amount, cancelled: true });
         deps.notify();
         return Promise.resolve(null);
@@ -1443,7 +1446,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
             photo: input['photo'] as MediaRef,
             recordedBy: 'u-demo',
             recordedByName: deps.sellerName?.() ?? null,
-            recordedAt: (deps.now ?? Date.now)(),
+            recordedAt: clock.tick(),
           },
           ...before,
         ]);
@@ -1488,7 +1491,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         const customer = {
           id: `cust-new-${String(added.length + 1)}`,
           ...typed,
-          createdAt: deps.now?.() ?? Date.now(),
+          createdAt: clock.tick(),
         };
         added.push(customer);
         deps.notify();
@@ -1551,7 +1554,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         quoteCount += 1;
         const quoteNumber = `P-DEMO-${String(quoteCount).padStart(4, '0')}`;
         const total = totalOf();
-        const at = (deps.now ?? Date.now)();
+        const at = clock.tick();
         quotes.set(id, {
           id,
           quoteNumber,
@@ -1593,11 +1596,11 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       if (name === 'cancelQuote') {
         const quote = quotes.get(input['quoteId'] as string);
         if (quote === undefined) return Promise.reject(new DomainError('ENTITY_NOT_FOUND'));
-        const refusal = quoteStepRefusal('cancel', quoteNow((deps.now ?? Date.now)(), quote.id)!);
+        const refusal = quoteStepRefusal('cancel', quoteNow(clock.now(), quote.id)!);
         if (refusal !== null) return Promise.reject(SALES_REFUSALS.refuse(refusal));
         quotes.set(quote.id, {
           ...quote,
-          cancelledAt: (deps.now ?? Date.now)(),
+          cancelledAt: clock.tick(),
           cancelReason: input['reason'] as string,
         });
         deps.notify();
@@ -1660,7 +1663,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         recorded.set(sale.id, {
           ...sale,
           cancelled: {
-            at: (deps.now ?? Date.now)(),
+            at: clock.tick(),
             byName: deps.sellerName?.() ?? null,
             reason: String(input['reason']),
           },
@@ -1758,7 +1761,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
             ...sale.claims,
             {
               id: claimId,
-              at: (deps.now ?? Date.now)(),
+              at: clock.tick(),
               byName: deps.sellerName?.() ?? null,
               reason: String(input['reason']),
               itemId,
@@ -1819,6 +1822,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         const customer =
           customerId === null ? undefined : everyone().find((row) => row.id === customerId);
         const categoryId = customerId === null ? deps.tenantId : categoryOf(customerId);
+        const soldAt = clock.tick();
         recorded.set(sale.id, {
           id: sale.id,
           saleNumber: sale.saleNumber,
@@ -1835,9 +1839,9 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           pieces: lines.reduce((sum, line) => sum + line.qty, 0),
           soldBy: 'u-siti',
           sellerName: deps.sellerName?.() ?? null,
-          soldAt: (deps.now ?? Date.now)(),
+          soldAt,
           settled: true,
-          settledAt: (deps.now ?? Date.now)(),
+          settledAt: soldAt,
           cancelled: null,
           lines: lines.map((line) => ({
             itemId: line.itemId,
@@ -1873,7 +1877,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
             saleNumber: sale.saleNumber,
             total,
             pieces: lines.reduce((sum, line) => sum + line.qty, 0),
-            soldAt: (deps.now ?? Date.now)(),
+            soldAt,
             items: lines.map((line) => deps.itemName?.(line.itemId) ?? line.itemId),
           });
         }
