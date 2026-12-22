@@ -76,12 +76,14 @@ import {
   createExpoCapturePlatform,
   createExpoScanPlatform,
   expoCameraPermission,
+  readPrintedLines,
 } from './src/media/native-capture.js';
 import { createExpoVideoPlatform } from './src/media/native-video.js';
 import { createNativeVoiceDeck, useNativeVoiceRecorder } from './src/media/native-voice.js';
 import { expoGallery } from './src/media/native-gallery.js';
 import { expoChatDocuments, pickSpreadsheet } from './src/media/native-documents.js';
 import { expoSaveFile, expoSharePlatform } from './src/media/native-share.js';
+import { createKtpTextReader } from '@bolusi/device/media/ktp-reader';
 import { createFetchMediaTransport } from '@bolusi/device/media/transport';
 import { eraseAppFiles, phonePhotoFiles, sha256Hex } from './src/media/files.js';
 import { createPhonePhotoLoader } from '@bolusi/device/media/phone-photos';
@@ -388,6 +390,7 @@ function buildMedia(
   return createMediaClientForApp({
     background: options.background ? { host: backgroundMedia } : null,
     db: app.db,
+    heldOpTypes: () => app.deviceReads.heldTypes(),
     dbKeyHex: () => dbKeyStore.getDatabaseEncryptionKey(),
     transport: createFetchMediaTransport({
       baseUrl: apiBaseUrl(),
@@ -548,18 +551,22 @@ function createRepair(
     sha256Hex,
     files: phonePhotoFiles,
   });
+  const seams = repairMediaSeamsFor(
+    media,
+    { ...photos, loadModelPhoto },
+    expoSharePlatform,
+    galleryPickerFor(media, identity, expoGallery),
+    expoSaveFile,
+  );
   return createSessionRepairRuntime({
     app,
     runtime,
     identity,
     ...(visitStoreId === undefined ? {} : { visitStoreId }),
-    media: repairMediaSeamsFor(
-      media,
-      { ...photos, loadModelPhoto },
-      expoSharePlatform,
-      galleryPickerFor(media, identity, expoGallery),
-      expoSaveFile,
-    ),
+    media:
+      readPrintedLines === null
+        ? seams
+        : { ...seams, readKtp: createKtpTextReader(seams.loadThumbnail, readPrintedLines) },
     // Receipts go straight to a Bluetooth printer once one is picked in Settings.
     print: { ...expoPrintPlatform, bluetooth: blePrinterPort },
     pickSpreadsheet,
