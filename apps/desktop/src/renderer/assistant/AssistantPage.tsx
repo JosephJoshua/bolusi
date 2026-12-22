@@ -534,7 +534,12 @@ function Remembered({
         <Bookmark size={16} className="shrink-0 text-primary" aria-hidden />
       )}
       <div className="min-w-0 flex-1 break-words" role="status">
-        {label === null ? null : <span className="font-semibold">{`${label} · `}</span>}
+        {label === null ? null : isAsked(memory, memories) ? (
+          // A question on its own line, what it asks about under it.
+          <span className="block font-semibold">{label}</span>
+        ) : (
+          <span className="font-semibold">{`${label} · `}</span>
+        )}
         <span className={forgotten ? 'line-through' : ''}>{holdLastWord(memory.text)}</span>
         {forgotten ? null : <NoteFailure id={memory.id} memories={memories} />}
       </div>

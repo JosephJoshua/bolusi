@@ -149,9 +149,9 @@ export function keepNumbersWhole(text: string): string {
  * column. Screen text only, as for `keepNumbersWhole`.
  */
 export function holdLastWord(text: string): string {
-  if (text.length < 18) return text;
+  if (text.length < 16) return text;
   return text.replace(/(?<=(?:^|\s)(\S+)) (\S{1,10})$/u, (space, before: string, last: string) =>
-    before.length + last.length <= 13 ? `\u00A0${last}` : space,
+    before.length + last.length <= 14 ? `\u00A0${last}` : space,
   );
 }
 
