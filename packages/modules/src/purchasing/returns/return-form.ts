@@ -9,7 +9,6 @@ import { parseRupiah } from '../../shared/rupiah.js';
 import { MAX_LINE_QTY, MAX_ORDER_LINES, MAX_PAYMENT, type ReturnOutcome } from '../constants.js';
 import { tp, type PurchasingKey } from '../i18n.js';
 import type { OrderLineRow } from '../queries.js';
-import { wholeParts } from '../../shared/whole-parts.js';
 import type { ReturnCreditRow, ReturnDetailRow, ReturnRow } from './queries.js';
 import { returnStage } from './machine.js';
 import type { ReturnLineState } from './state.js';
@@ -225,13 +224,12 @@ export const OUTCOME_LABEL: Readonly<Record<ReturnOutcome, PurchasingKey>> = {
   credited: 'purchasing.return.outcome.credited',
 };
 
-/** What came of a returned part so far: "Diganti 1 · 2 masih di supplier". */
-export function lineOutcome(line: ReturnLineState): string {
+/** What came of a returned part so far: "Diganti 1 · Ditolak 1"; empty while all of it is out. */
+export function lineSettled(line: ReturnLineState): string {
   const parts: string[] = [];
   if (line.replaced > 0) parts.push(tp('purchasing.return.line.replaced', { qty: line.replaced }));
   if (line.refused > 0) parts.push(tp('purchasing.return.line.refused', { qty: line.refused }));
   if (line.credited > 0) parts.push(tp('purchasing.return.line.credited', { qty: line.credited }));
-  if (line.open > 0) parts.push(tp('purchasing.return.line.open', { qty: line.open }));
   return parts.join(' · ');
 }
 
@@ -322,14 +320,14 @@ export function outcomeHint(outcome: ReturnOutcome, lines: readonly ReturnLineSt
 }
 
 /** Who recorded a voided credit and who voided it, each with when. */
-export function creditWho(credit: ReturnCreditRow): string {
+export function creditWho(credit: ReturnCreditRow): readonly string[] {
   const who = (
     key: 'purchasing.return.creditRecorded' | 'purchasing.return.creditVoidedBy',
     name: string | null,
     at: number,
   ) => (name === null ? formatDayTime(at) : tp(key, { name, date: formatDayTimeInText(at) }));
-  return wholeParts([
+  return [
     who('purchasing.return.creditRecorded', credit.createdByName, credit.createdAt),
     who('purchasing.return.creditVoidedBy', credit.voidedByName, credit.voidedAt ?? 0),
-  ]);
+  ];
 }

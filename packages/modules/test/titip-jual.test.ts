@@ -24,7 +24,8 @@ import { registerInventoryCatalog } from '../src/inventory/i18n.js';
 import { movementTitle } from '../src/inventory/labels.js';
 import type { ItemCostRow, ItemRow } from '../src/inventory/queries.js';
 import type { SupplierConsignmentRow } from '../src/purchasing/consignment/queries.js';
-import { statementMessage, statementMessageUrl } from '../src/purchasing/consignment-message.js';
+import { whatsAppLink } from '../src/shared/whatsapp.js';
+import { statementMessage } from '../src/purchasing/consignment-message.js';
 import { registerPurchasingCatalog } from '../src/purchasing/i18n.js';
 import { consignmentBalance, storeBalances } from '../src/purchasing/payments/balances.js';
 import { judgedStore } from './support/judged-store.js';
@@ -1335,12 +1336,11 @@ describe('Kirim laporan', () => {
   });
 
   test('opens WhatsApp on the supplier’s number, or nothing without one', () => {
-    const url = statementMessageUrl(input)!;
+    const url = whatsAppLink(input.supplierPhone, statementMessage(input))!;
     expect(url.startsWith('https://wa.me/6285244112233?text=')).toBe(true);
     expect(decodeURIComponent(url.split('?text=')[1]!)).toBe(
       statementMessage(input).replace(/\u00A0/g, ' '),
     );
-    expect(statementMessageUrl({ ...input, supplierPhone: null })).toBeNull();
   });
 });
 

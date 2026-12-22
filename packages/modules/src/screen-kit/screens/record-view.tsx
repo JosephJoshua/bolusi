@@ -373,7 +373,8 @@ function Block<Move>({
 }
 
 /**
- * The title takes the full width; the detail and the amount share the line under it. A row that
+ * The title takes the full width; the detail and the amount share the line under it. With a move or
+ * a line through it, the amount sits beside the title and the detail runs its full width. A row that
  * opens another record, or whose one move is not a cancel, is a button as a whole.
  */
 function Row<Move>({
@@ -416,6 +417,9 @@ function RowContent<Move>({
   const action = row.action == null || row.action.quiet === true ? null : row.action;
   const name = <Text style={styles.name}>{keepCodeWhole(row.title)}</Text>;
   const detail = row.detail === null ? null : <Text style={styles.detail}>{row.detail}</Text>;
+  // Only the last line of several makes room for the move at its end.
+  const lines = row.detail?.split('\n') ?? [];
+  const last = lines.pop();
   const end =
     row.count !== undefined ? (
       <Text style={[styles.detail, row.count.over ? styles.over : null]} testID={`${id}.qty`}>
@@ -428,30 +432,7 @@ function RowContent<Move>({
     );
   return (
     <>
-      {end === null ? (
-        // Nothing at its end yet: the way to fill it in sits there, under the name's full width.
-        <>
-          {name}
-          <InlineAction
-            action={action === null ? null : <ActionLink action={action} edge="end" {...drawing} />}
-          >
-            {detail}
-          </InlineAction>
-        </>
-      ) : detail === null || row.struck === true || action !== null ? (
-        <View style={styles.beside}>
-          <View style={styles.words}>
-            {name}
-            {detail}
-            {action === null ? null : (
-              <View style={styles.action}>
-                <ActionLink action={action} {...drawing} />
-              </View>
-            )}
-          </View>
-          {end}
-        </View>
-      ) : (
+      {end !== null && action === null && detail !== null && row.struck !== true ? (
         <>
           {name}
           <View style={styles.under}>
@@ -459,7 +440,25 @@ function RowContent<Move>({
             <View style={styles.end}>{end}</View>
           </View>
         </>
+      ) : (
+        <>
+          <View style={styles.beside}>
+            <View style={styles.words}>{name}</View>
+            {end}
+          </View>
+          {action === null ? (
+            detail
+          ) : (
+            <>
+              {lines.length === 0 ? null : <Text style={styles.detail}>{lines.join('\n')}</Text>}
+              <InlineAction action={<ActionLink action={action} edge="end" {...drawing} />}>
+                {last === undefined ? null : <Text style={styles.detail}>{last}</Text>}
+              </InlineAction>
+            </>
+          )}
+        </>
       )}
+      {row.standing === undefined ? null : <Text style={styles.standing}>{row.standing}</Text>}
       {row.warning === null ? null : (
         <Text style={styles.warning} testID={`${id}.hint`}>
           {row.warning}
@@ -480,7 +479,7 @@ const styles = StyleSheet.create({
   row: { gap: space.xs, paddingVertical: space.sm },
   pressable: { minHeight: touch.min, justifyContent: 'center' },
   beside: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
-  words: { flex: 1, gap: space.xs },
+  words: { flex: 1 },
   under: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -492,12 +491,12 @@ const styles = StyleSheet.create({
   end: { marginLeft: 'auto' },
   name: { ...type.body, color: color.text },
   detail: { ...type.bodySm, color: color.textMuted, ...numeric },
+  standing: { ...type.bodySm, color: color.text, fontWeight: '600' },
   warning: { ...type.bodySm, color: color.warning },
   over: { color: color.warning, fontWeight: '600' },
   note: { marginTop: space.lg },
   amount: { ...type.body, color: color.text, ...numeric },
   struck: { color: color.textMuted, textDecorationLine: 'line-through' },
-  action: { alignItems: 'flex-start', marginLeft: -space.sm },
   // Space, not a line, sets the sum apart from the rows; one line sits above the total.
   totals: { marginTop: space.xl },
   recorded: { ...type.caption, color: color.textMuted, marginTop: space.lg },

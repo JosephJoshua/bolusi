@@ -4,7 +4,7 @@ import { useDoneNote, type ActionRunner, type QueryState } from '../screen-kit/i
 import type { RecordPage } from '../screen-kit/record-page.js';
 import { useOrderActions } from './actions.js';
 import { tp, type PurchasingKey } from './i18n.js';
-import type { MessageOrder } from './order-message.js';
+import { orderMessage, type SendToSupplier } from './order-message.js';
 import { orderPage, showsOrderBills, showsOrderCosts, type OrderMove } from './order-page.js';
 import type { OrderDetailRow } from './queries.js';
 import { useOrderStoreName, usePurchasingQuery, usePurchasingRuntime } from './runtime.js';
@@ -20,7 +20,7 @@ export function useOrderPage({
   orderId,
   justPlaced,
   oneButton,
-  sendOrder,
+  sendToSupplier,
   notice,
   onClearNotice,
 }: {
@@ -29,11 +29,7 @@ export function useOrderPage({
   readonly justPlaced: boolean;
   /** One button leads (a phone): sending comes before receiving there, not beside it. */
   readonly oneButton: boolean;
-  /** Writes the order to the supplier's chat; gives what to say after, if anything. */
-  readonly sendOrder: (
-    order: MessageOrder,
-    storeName: string | null,
-  ) => Promise<PurchasingKey | null>;
+  readonly sendToSupplier: SendToSupplier;
   readonly notice: PurchasingKey | null;
   readonly onClearNotice: () => void;
 }): {
@@ -110,7 +106,7 @@ export function useOrderPage({
     // does not jump out from under the tap.
     send: (row) => {
       setSendNext(false);
-      void sendOrder(row, storeName).then((said) => {
+      void sendToSupplier(row.supplierPhone, orderMessage(row, storeName)).then((said) => {
         if (said !== null) setDone(said);
       });
     },

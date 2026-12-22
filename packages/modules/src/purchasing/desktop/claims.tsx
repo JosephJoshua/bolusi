@@ -1,11 +1,10 @@
 // Supplier claims on the PC: the suppliers with parts ready to claim above the returns table (two
 // at most, the rest in a dialog, so the table keeps its room in a short window), one supplier's
-// lots with their proof and the step that makes the return, a return's shipping in its pane, and
-// the dialog that notes its courier, resi and shipping cost. The rules live in
-// claims/claim-hooks.tsx and claims/claim-list.ts; these only draw them.
-import { openLink } from '../../screen-kit/desktop/open-link.js';
+// lots with their proof and the step that makes the return, and the dialog that notes a return's
+// courier, resi and shipping cost. The rules live in claims/claim-hooks.tsx and
+// claims/claim-list.ts; these only draw them.
 import { formatDayInText, formatMoney, t } from '@bolusi/i18n';
-import { Button, Chip, Dialog, Section, Segmented, TextField } from '@bolusi/ui-web';
+import { Button, Chip, Dialog, Segmented, TextField } from '@bolusi/ui-web';
 import {
   CalendarDays,
   Check,
@@ -21,30 +20,21 @@ import { recordPress } from '../../screen-kit/record-opener.js';
 import type { RecordOpener } from '../../screen-kit/index.js';
 import { TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
 import { MoneyField } from '../../screen-kit/desktop/money-field.js';
-import {
-  SHIPPING_MAX,
-  useClaimable,
-  useReturnShipping,
-  returnMessageOffered,
-  shippingEditable,
-  useShippingForm,
-} from '../claims/claim-hooks.js';
+import { SHIPPING_MAX, useClaimable, useShippingForm } from '../claims/claim-hooks.js';
 import {
   claimChip,
   claimDraft,
   claimLateNote,
   claimSourceLine,
-  returnMessage,
-  returnMessageUrl,
   type ClaimGroup,
 } from '../claims/claim-list.js';
 import type { ClaimLotRow, ReturnShippingRow } from '../claims/queries.js';
 import { MAX_PAYMENT, sendsReturns } from '../constants.js';
-import { tp, type PurchasingKey } from '../i18n.js';
+import { tp } from '../i18n.js';
 import { wholeParts } from '../../shared/whole-parts.js';
 import type { ReturnDetailRow } from '../returns/queries.js';
 import type { ReturnDraft } from '../returns/return-form.js';
-import { useOrderStoreName, usePurchasingRuntime } from '../runtime.js';
+import { usePurchasingRuntime } from '../runtime.js';
 
 const CHIP_ICON: Readonly<Record<'neutral' | 'warning' | 'danger', LucideIcon>> = {
   neutral: CalendarDays,
@@ -318,105 +308,7 @@ function ClaimGroupDialog({
   );
 }
 
-// ── a return's shipping, in its pane ───────────────────────────────────────────────────────────
-
-/**
- * "Pengiriman" on a return: its courier, resi and shipping cost, the dialog that notes them, and
- * the message about the return for the supplier's WhatsApp (copied when the supplier has no number).
- */
-export function ReturnShippingBlock({
-  row,
-  nonce,
-  onSay,
-  onChanged,
-}: {
-  readonly row: ReturnDetailRow;
-  /** Read again after the shipping is noted. */
-  readonly nonce: number;
-  /** What the pane says after a step: saved, copied, or that copying failed. */
-  readonly onSay: (key: PurchasingKey) => void;
-  readonly onChanged: () => void;
-}): React.JSX.Element | null {
-  const runtime = usePurchasingRuntime();
-  const storeName = useOrderStoreName();
-  const query = useReturnShipping(row.id, nonce);
-  const [editing, setEditing] = useState(false);
-  if (query.status !== 'ready') return null;
-  const shipping = query.data;
-  const noted = shipping.courier !== null || shipping.resi !== null || shipping.photo !== null;
-  const sends = sendsReturns(runtime);
-  const testId = 'purchasing.desk.return.shipping';
-  const url = returnMessageUrl(returnMessage(row, shipping, storeName), shipping.supplierPhone);
-
-  const send = (): void => {
-    if (url !== null) {
-      openLink(url);
-      return;
-    }
-    navigator.clipboard.writeText(returnMessage(row, shipping, storeName)).then(
-      () => onSay('purchasing.desk.copied'),
-      () => onSay('purchasing.desk.copyFailed'),
-    );
-  };
-
-  return (
-    <Section title={tp('purchasing.shipping.title')} testId={testId}>
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          {noted ? (
-            <p
-              className="break-words text-body font-semibold text-text"
-              data-testid={`${testId}.travel`}
-            >
-              {wholeParts([shipping.courier, shipping.resi]) || tp('purchasing.shipping.photo')}
-            </p>
-          ) : (
-            <p className="text-body text-text-muted">{tp('purchasing.shipping.none')}</p>
-          )}
-          {shipping.photo === null ? null : (
-            <p className="flex items-center gap-1 text-small text-text-muted">
-              <Paperclip aria-hidden size={14} />
-              {tp('purchasing.shipping.photo')}
-            </p>
-          )}
-        </div>
-        {sends && shippingEditable(row, shipping) ? (
-          <Button
-            label={tp(noted ? 'purchasing.shipping.edit' : 'purchasing.shipping.add')}
-            variant="text"
-            onClick={() => setEditing(true)}
-            data-testid={`${testId}.edit`}
-          />
-        ) : null}
-      </div>
-      {shipping.paid === null ? null : (
-        <ShippingPaid amount={shipping.paid.amount} testId={testId} />
-      )}
-      {sends && returnMessageOffered(row) ? (
-        <div className="mt-3">
-          <Button
-            label={tp(url === null ? 'purchasing.claim.copy' : 'purchasing.claim.whatsapp')}
-            variant="secondary"
-            onClick={send}
-            data-testid={`${testId}.whatsapp`}
-          />
-        </div>
-      ) : null}
-      {editing ? (
-        <ShippingDialog
-          row={row}
-          shipping={shipping}
-          onClose={() => setEditing(false)}
-          onDone={() => {
-            setEditing(false);
-            onSay('purchasing.shipping.saved');
-            onChanged();
-          }}
-        />
-      ) : null}
-    </Section>
-  );
-}
+// ── noting a return's shipping ─────────────────────────────────────────────────────────────────
 
 /** The shipping cost as a fact: what it is and where it was paid from, the amount at the right. */
 function ShippingPaid({
@@ -449,7 +341,8 @@ function discardCopy(): DiscardCopy {
   };
 }
 
-function ShippingDialog({
+/** Notes how a return travels: its courier, resi and shipping cost. */
+export function ShippingDialog({
   row,
   shipping,
   onClose,

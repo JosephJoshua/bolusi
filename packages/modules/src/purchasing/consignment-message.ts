@@ -8,7 +8,6 @@ import { formatMoney } from '@bolusi/i18n';
 
 import { paperDate } from '../screen-kit/paper-dates.js';
 
-import { whatsAppNumber, whatsAppUrl } from '../shared/whatsapp.js';
 import type { SupplierConsignmentRow } from './consignment/queries.js';
 import { tp } from './i18n.js';
 
@@ -105,14 +104,4 @@ export function statementMessage(input: StatementInput): string {
   }
   lines.push('', tp('purchasing.consignment.message.thanks'));
   return lines.join('\n');
-}
-
-/** The WhatsApp link that opens the statement to the supplier, or null without a usable number. */
-export function statementMessageUrl(
-  input: StatementInput,
-  /** wa.me on the PC and the web; a phone opens the app itself (`whatsAppAppUrl`). */
-  link: (number: string, text: string) => string = whatsAppUrl,
-): string | null {
-  const number = whatsAppNumber(input.supplierPhone);
-  return number === null ? null : link(number, statementMessage(input));
 }
