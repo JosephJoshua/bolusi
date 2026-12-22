@@ -3,6 +3,7 @@
  * the account menu; and for the owners, Absensi beside Gaji in Tim, with who came late this month,
  * each day's clocks and their photos, and the store's start time and spot.
  */
+import { openLink } from '../../screen-kit/screens/open-link.js';
 import { formatTime, t } from '@bolusi/i18n';
 import {
   AppShell,
@@ -32,7 +33,7 @@ import {
 } from '@bolusi/ui';
 import type { MediaRef } from '@bolusi/schemas';
 import { useState } from 'react';
-import { Linking, Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, View } from 'react-native';
 
 import {
   capturedThumbnailRef,
@@ -1019,7 +1020,7 @@ function AttendanceSettingStep({
             <TextButton
               label={tpay('pay.attendance.seeMap')}
               onPress={() => {
-                if (form.mapUrl !== null) void Linking.openURL(form.mapUrl);
+                if (form.mapUrl !== null) void openLink(form.mapUrl);
               }}
               edge="end"
               testID={`${testID}.map`}

@@ -41,7 +41,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { View } from 'react-native';
 
-import App from '../../App.js';
 import { bootstrapI18n, writeDeviceLocale, type LocaleStorePort } from '../i18n.js';
 import { defaultMuteState, type DeviceInfo } from '@bolusi/device/models/settings/model';
 import { systemClock } from '@bolusi/device/ports/clock';
@@ -143,6 +142,7 @@ import {
   type StaffChatPickedFile,
 } from '@bolusi/modules/screen-kit';
 import type { ChatDocumentPlatform } from '../media/native-documents.js';
+import { AppWithPractice } from '../practice/AppWithPractice.js';
 import { CHAT_FILE_NAME_MAX } from '@bolusi/schemas';
 
 /** How often the sync line's age is read again without anything else moving. */
@@ -1495,7 +1495,7 @@ export function Root({
         return false;
       }}
     >
-      <App
+      <AppWithPractice
         device={shell.device}
         users={sessionSnapshot?.users ?? null}
         usersError={sessionSnapshot?.usersError ?? null}

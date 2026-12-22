@@ -731,6 +731,44 @@ export const drawerCashedOutQuery = {
   },
 } as const;
 
+export interface StoreStartRow {
+  /** When a customer first paid this store; null before its first sale or servisan was paid. */
+  readonly firstPaidAt: number | null;
+  /** Whether any drawer was ever counted, so the cash the store started with is in the book. */
+  readonly cashCounted: boolean;
+}
+
+/** How far a new store has come with its money: what the owner's setup list reads. */
+export const storeStartQuery = {
+  name: 'storeStart',
+  permission: MONEY_PERMISSION.read,
+  input: z.object({}).strict(),
+  handler: async (
+    _input: Readonly<Record<string, never>>,
+    qctx: Qctx,
+  ): Promise<QueryPage<StoreStartRow>> => {
+    const first = (kind: 'payment_received' | 'cash_counted') =>
+      qctx.db
+        .selectFrom('moneyEntries')
+        .select('createdAt')
+        .where('storeId', '=', storeOf(qctx))
+        .where('kind', '=', kind)
+        .orderBy('createdAt')
+        .limit(1)
+        .executeTakeFirst();
+    const paid = await first('payment_received');
+    return {
+      rows: [
+        {
+          firstPaidAt: paid === undefined ? null : Number(paid.createdAt),
+          cashCounted: (await first('cash_counted')) !== undefined,
+        },
+      ],
+      nextCursor: null,
+    };
+  },
+} as const;
+
 /** The drawer a count of this store was of, read by an adjustment's command to name it. */
 export const countDrawerQuery = {
   name: 'countDrawer',

@@ -88,12 +88,14 @@ function buildPass(
   evicted: string[] = [],
   now: () => number = () => NOW,
   renderTempsCleared: { n: number } = { n: 0 },
+  heldOpTypes: readonly string[] = [],
 ) {
   return createPruningPass({
     db: db.db,
     files: fs.port,
     clock: { now },
     freeSpaceBytes: () => free,
+    heldOpTypes: () => heldOpTypes,
     listRemoteCache: () => cache,
     evictRemoteCache: (id) => {
       evicted.push(id);
@@ -353,5 +355,40 @@ describe('§7 — the remote cache and the throttle', () => {
     expect(await pass.run('app_start')).not.toBeNull();
     now = NOW + 60_000;
     expect(await pass.run('app_start')).not.toBeNull();
+  });
+});
+
+describe('a photo this device may not keep leaves it once uploaded', () => {
+  test('gone right after the upload, throttle or not; one still to send and other photos stay', async () => {
+    const fs = fsWith('ktp', 'ktp-waiting', 'phone');
+    const seeded = [
+      ['ktp', 'uploaded', 'sales.customer_ktp_recorded'],
+      ['ktp-waiting', 'pending', 'sales.customer_ktp_recorded'],
+      ['phone', 'uploaded', 'repair.work_photos_added'],
+    ] as const;
+    for (const [i, [id, uploadStatus, type]] of seeded.entries()) {
+      await seed({ id, uploadStatus, attached: true, capturedAt: NOW, uploadedAt: NOW });
+      await sql`
+        INSERT INTO operations (id, tenant_id, user_id, device_id, seq, type, entity_type, entity_id,
+          schema_version, timestamp_ms, source, previous_hash, hash, signature, signed_core_jcs)
+        VALUES (${`op-${id}`}, 'tenant-1', 'user-1', 'device-1', ${i + 1}, ${type}, 'e', 'e', 1, 1,
+          'ui', 'p', ${`h${String(i)}`}, 's', '')
+      `.execute(db.db);
+    }
+    const cleared = { n: 0 };
+    const pass = buildPass(fs, ROOMY, [], [], () => NOW, cleared, ['sales.customer_ktp_recorded']);
+    await pass.run('app_start');
+    let rows = await rowsById();
+    expect(rows.get('ktp')?.localPath).toBeNull();
+    expect(rows.get('ktp-waiting')?.localPath).not.toBeNull();
+    expect(rows.get('phone')?.localPath).not.toBeNull();
+
+    // Uploaded a moment later, within the hour the pass otherwise waits.
+    await sql`UPDATE media_items SET upload_status = 'uploaded', uploaded_at = ${NOW}
+      WHERE id = 'ktp-waiting'`.execute(db.db);
+    await pass.run('after_drain');
+    rows = await rowsById();
+    expect(rows.get('ktp-waiting')?.localPath).toBeNull();
+    expect(rows.get('phone')?.localPath).not.toBeNull();
   });
 });

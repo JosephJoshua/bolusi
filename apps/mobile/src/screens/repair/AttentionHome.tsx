@@ -21,6 +21,7 @@ import {
   type AttentionCount,
   type AttentionRequest,
   type HeldWorkPort,
+  type StoreSetup,
   type WaitingBrowsersPort,
   type RepairRuntime,
 } from '@bolusi/modules/repair/screens';
@@ -79,6 +80,8 @@ export interface AttentionHomeProps {
   readonly heldWork?: HeldWorkPort | undefined;
   /** Browsers waiting for this owner's approval, opened on Perangkat (online; absent for others). */
   readonly browsers?: WaitingBrowsersPort | undefined;
+  /** What the store still lacks before its first day, for an owner. */
+  readonly setup?: StoreSetup | undefined;
   /** Beranda's name and sections, where Perlu dicek is Beranda's first section. */
   readonly place?: { readonly title: string; readonly sections: ReactNode } | undefined;
 }
@@ -97,6 +100,7 @@ export function AttentionHome({
   banner,
   heldWork,
   browsers,
+  setup,
   place,
 }: AttentionHomeProps): React.JSX.Element {
   const [deciding, setDeciding] = useState<AttentionRequest | null>(null);
@@ -184,6 +188,7 @@ export function AttentionHome({
         onOpenSyncStatus={onOpenSyncStatus}
         heldWork={heldWork}
         browsers={visiting ? undefined : browsers}
+        setup={visiting ? undefined : setup}
         place={place}
       />
     </RepairRuntimeProvider>

@@ -4,6 +4,7 @@
  * return, a return's shipping on its page, and the step that notes its courier, resi and shipping
  * cost. The rules live in claims/claim-hooks.tsx and claims/claim-list.ts; these only draw them.
  */
+import { openLink, shareText } from '../../screen-kit/screens/open-link.js';
 import { formatDay, formatDayInText, t } from '@bolusi/i18n';
 import {
   AmountRow,
@@ -32,7 +33,7 @@ import {
   type,
 } from '@bolusi/ui';
 import { useState } from 'react';
-import { Linking, Platform, Pressable, Share, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import type { RecordOpener } from '../../screen-kit/index.js';
 import { recordPress } from '../../screen-kit/record-opener.js';
@@ -492,7 +493,7 @@ export function ReturnShippingSection({
       shipping.supplierPhone,
       Platform.OS === 'web' ? whatsAppUrl : whatsAppAppUrl,
     );
-    (url === null ? Share.share({ message: text }) : Linking.openURL(url)).catch(onSendFailed);
+    (url === null ? shareText(text) : openLink(url)).catch(onSendFailed);
   };
 
   return (

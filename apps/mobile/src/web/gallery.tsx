@@ -46,7 +46,6 @@ import type { RepairRuntime } from '@bolusi/modules/repair/screens';
 import type { StoreVisits, VisitStore } from '@bolusi/modules/screen-kit';
 import { StyleSheet, View } from 'react-native';
 
-import App from '../../App.js';
 import { BrandIntro } from '../bootstrap/BrandIntro.js';
 import { CaptureScreen, type CaptureScreenState } from '../media/CaptureScreen.js';
 import { ScanScreen } from '../media/ScanScreen.js';
@@ -66,6 +65,7 @@ import { ApprovalPinScreen } from '../screens/pin/ApprovalPinScreen.js';
 import { PinScreen } from '../screens/pin/PinScreen.js';
 import { PinSetupScreen } from '../screens/pin/PinSetupScreen.js';
 import { StaffPinScreen } from '../screens/pin/StaffPinScreen.js';
+import { AppWithPractice } from '../practice/AppWithPractice.js';
 import { SettingsScreen } from '../screens/settings/SettingsScreen.js';
 import { SyncStatusScreen } from '../screens/sync-status/SyncStatusScreen.js';
 import { SwitcherScreen } from '../screens/switcher/SwitcherScreen.js';
@@ -78,12 +78,14 @@ import {
   demoRepairRuntime,
   demoRoleOf,
   demoBusy,
+  demoNewStore,
   demoFlaggedCash,
   demoTicketCount,
   type DemoRepairRole,
 } from '@bolusi/modules/repair/demo';
 import {
   heldWorkStaff,
+  newStoreStaff,
   LimitsDemo,
   RolesDemo,
   StoresDemo,
@@ -423,6 +425,7 @@ function AppMode({
     repairRole === undefined
       ? undefined
       : demoRepairRuntime(repairRole, {
+          newStore: demoNewStore(typeof window === 'undefined' ? '' : window.location.search),
           tickets: demoTicketCount(typeof window === 'undefined' ? '' : window.location.search),
           ...(demoBusy(typeof window === 'undefined' ? '' : window.location.search)
             ? {
@@ -478,11 +481,14 @@ function AppMode({
           params: { requestId: tap[1], storeId: tap[2] },
         });
   });
+  // `?new=1`: a store before its first day, its Manajer's limits still at Rp 0.
   // `?held=1`: a former cashier's changes wait in the owner's Perlu dicek.
   const [staff] = useState(() =>
     typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('held')
       ? heldWorkStaff(HARNESS_NOW)
-      : undefined,
+      : typeof window !== 'undefined' && demoNewStore(window.location.search)
+        ? newStoreStaff(HARNESS_NOW)
+        : undefined,
   );
   // `?browsers=1`: Rina's browser waits for the owner's approval, said in Perlu dicek.
   const [devices] = useState(() =>
@@ -506,7 +512,7 @@ function AppMode({
     return Promise.resolve(true);
   };
   return (
-    <App
+    <AppWithPractice
       device="active"
       users={PREVIEW_USERS}
       usersError={null}

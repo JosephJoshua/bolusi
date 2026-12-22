@@ -3,10 +3,12 @@
 import {
   AI_CHARTS_MAX,
   type AskRes,
+  type MemoriesRes,
   type ChartSpec,
   type MeasureRes,
   type SummaryRes,
   type TaxSettings,
+  storeTime,
 } from '@bolusi/schemas';
 
 import type { AssistantControls, OverviewControls } from '../../bootstrap/assistant.js';
@@ -20,6 +22,7 @@ import { reportModel } from '../reports/model.js';
 import {
   assistantAnswer,
   assistantConversations,
+  assistantMemories,
   conversationTurns,
   type AssistantOutcome,
 } from './model.js';
@@ -38,8 +41,8 @@ const figuresOf = (res: AskRes): readonly MeasureRes[] =>
 
 const ANSWER: AskRes = {
   answer:
-    'Minggu ini (24–30 November 2026) Toko Sorong Kota menerima 54 servisan dan Toko Abepura 38, ' +
-    'jumlahnya 92. Pembayaran yang masuk di kedua toko sebesar Rp 5.185.000.',
+    'Minggu ini ada **92 servisan** masuk: 54 di Toko Sorong Kota dan 38 di Toko Abepura.\n[[S1]]\n' +
+    'Pembayaran yang masuk di kedua toko sebesar **Rp 5.185.000**.',
   sources: figures([
     {
       measure: 'repair.received',
@@ -87,8 +90,9 @@ const PAYMENT_DAYS = DEMO_NOVEMBER_PAYMENTS;
 
 const MONTH: AskRes = {
   answer:
-    'Bulan ini (1–30 November 2026) pembayaran masuk di kedua toko sebesar Rp 20.330.000. ' +
-    'Hari terbanyak 27 November (Rp 1.305.000); pada 7 dan 21 November tidak ada pembayaran.',
+    'Bulan ini pembayaran masuk di kedua toko sebesar **Rp 20.330.000**.\n[[S1]]\n' +
+    '- Hari terbanyak **27 November**, Rp 1.305.000.\n' +
+    '- Pada 7 dan 21 November tidak ada pembayaran.',
   sources: figures([
     {
       measure: 'money.payments',
@@ -109,9 +113,7 @@ const MONTH: AskRes = {
 
 /** A month's store costs by category, as an owner asks "untuk apa saja". */
 const COSTS: AskRes = {
-  answer:
-    'Biaya kedua toko bulan ini (1–30 November 2026) sebesar Rp 4.385.000, terbesar untuk listrik ' +
-    '& air Rp 1.850.000, lalu bensin & transportasi Rp 1.120.000 dan makan & minum Rp 760.000.',
+  answer: 'Biaya kedua toko bulan ini **Rp 4.385.000**, terbesar untuk **listrik & air**.\n[[S1]]',
   sources: figures([
     {
       measure: 'money.costs',
@@ -135,10 +137,7 @@ const COSTS: AskRes = {
 
 /** A month's parts used, by part. */
 const PARTS: AskRes = {
-  answer:
-    'Bulan ini (1–30 November 2026) sparepart yang paling banyak terpakai adalah LCD iPhone 11 ' +
-    '(18 buah), Baterai Samsung A55 (14 buah) dan Konektor cas Type-C (11 buah), dari total 96 ' +
-    'sparepart yang terpakai.',
+  answer: 'Sparepart yang paling banyak terpakai bulan ini **LCD iPhone 11**, 18 buah.\n[[S1]]',
   sources: figures([
     {
       measure: 'inventory.used',
@@ -165,8 +164,7 @@ const PARTS: AskRes = {
 
 /** Stock on hand of one part in each store, as the owner named it. */
 const STOCK: AskRes = {
-  answer:
-    'Per 30 November 2026 ada 14 LCD iPhone 11 di stok: 9 di Toko Sorong Kota dan 5 di Toko Abepura.',
+  answer: 'Ada **14 LCD iPhone 11** di stok: 9 di Toko Sorong Kota dan 5 di Toko Abepura.\n[[S1]]',
   sources: figures([
     {
       measure: 'inventory.stock',
@@ -188,6 +186,224 @@ const STOCK: AskRes = {
     'Berapa LCD iPhone 11 yang terpakai bulan ini?',
     'Berapa tagihan supplier bulan ini?',
   ],
+};
+
+const at = (day: number, hour = 10): number => storeTime(2026, 11, day, hour, 0);
+const SORONG = { storeId: STORE, storeName: 'Toko Sorong Kota' };
+const ABEPURA = { storeId: STORE_2, storeName: 'Toko Abepura' };
+
+/** The servisan that are late, as a list each of which opens. */
+const LATE: AskRes = {
+  answer:
+    'Ada **7 servisan** yang terlambat, paling lama milik **Yohanis Wenda** yang masuk 12 November.\n' +
+    '[[S1]]\nEmpat di antaranya masih menunggu sparepart.',
+  sources: [
+    {
+      ref: 'S1',
+      kind: 'repairs',
+      found: 7,
+      rows: (
+        [
+          // The repair demo's first servisan: it opens on this device.
+          [
+            't-1',
+            'K7Q-0012',
+            'Yohanis Wenda',
+            'Samsung Galaxy A14',
+            'Ganti LCD',
+            12,
+            450_000,
+            250_000,
+            SORONG,
+          ],
+          [
+            'x-2',
+            'K7Q-0019',
+            'Maria Rumbiak',
+            'iPhone 11',
+            'Ganti baterai, Ganti kaca belakang',
+            14,
+            850_000,
+            0,
+            SORONG,
+          ],
+          [
+            'x-3',
+            'S1A-0104',
+            'Agus Pramono',
+            'Xiaomi Redmi Note 10',
+            'Konektor cas',
+            15,
+            175_000,
+            175_000,
+            ABEPURA,
+          ],
+          [
+            'x-4',
+            'S1A-0107',
+            'Siti Nurhaliza Wulandari',
+            'Vivo Y12',
+            'Ganti LCD',
+            17,
+            320_000,
+            320_000,
+            ABEPURA,
+          ],
+          ['x-5', 'K7Q-0023', 'Petrus Kambu', 'Oppo A5s', 'Mati total', 18, null, null, SORONG],
+          [
+            'x-6',
+            'K7Q-0025',
+            'Dewi',
+            'Samsung Galaxy A55',
+            'Ganti baterai',
+            19,
+            380_000,
+            0,
+            SORONG,
+          ],
+          [
+            'x-7',
+            'S1A-0111',
+            'Yakob Mandacan',
+            'iPhone XR',
+            'Ganti LCD',
+            20,
+            900_000,
+            500_000,
+            ABEPURA,
+          ],
+        ] as const
+      ).map(([id, ticketNumber, customerName, device, work, day, total, owed, store], i) => ({
+        id,
+        ...store,
+        ticketNumber,
+        customerName,
+        device,
+        work,
+        status: i % 2 === 0 ? 'waiting_for_parts' : 'in_repair',
+        late: true,
+        technicianName: i === 4 ? null : i % 2 === 0 ? 'Andi' : 'Budi Santoso',
+        receivedAt: at(day),
+        returnedAt: null,
+        total,
+        owed,
+      })),
+    },
+  ],
+  followUps: ['Sparepart apa yang ditunggu?', 'Siapa teknisi yang paling banyak terlambat?'],
+};
+
+/** A report beside its reading, and what customers still owe behind "Belum lunas (4)". */
+const PROFIT: AskRes = {
+  answer:
+    'Usaha bulan ini **naik** dibanding bulan lalu:\n' +
+    '- Pembayaran masuk **Rp 20.330.000**, naik 12%.\n' +
+    '- Laba **Rp 8.270.000**, naik 5%. Laba Toko Abepura turun 5%.\n' +
+    '- Empat pelanggan belum membayar **Rp 1.645.000**.\n[[S1]]',
+  sources: [
+    {
+      ref: 'S1',
+      kind: 'report',
+      report: 'stores',
+      from: '2026-11-01',
+      to: '2026-11-30',
+      beforeFrom: '2026-10-02',
+      beforeTo: '2026-10-31',
+      stores: BOTH,
+      tables: [
+        {
+          id: 'stores',
+          columns: [
+            { id: 'store', unit: 'text', compares: false },
+            { id: 'payments', unit: 'rupiah', compares: true },
+            { id: 'profit', unit: 'rupiah', compares: true },
+            { id: 'returned', unit: 'count', compares: true },
+          ],
+          rows: [
+            {
+              key: STORE,
+              label: 'Toko Sorong Kota',
+              values: [12_480_000, 5_310_000, 214],
+              before: [10_900_000, 4_720_000, 198],
+            },
+            {
+              key: STORE_2,
+              label: 'Toko Abepura',
+              values: [7_850_000, 2_960_000, 141],
+              before: [7_250_000, 3_120_000, 141],
+            },
+          ],
+          total: {
+            key: 'total',
+            label: '',
+            term: 'total',
+            values: [20_330_000, 8_270_000, 355],
+            before: [18_150_000, 7_840_000, 339],
+          },
+          snapshot: false,
+        },
+      ],
+    },
+    {
+      ref: 'S2',
+      kind: 'owing',
+      found: 4,
+      rows: [
+        {
+          id: 'o-1',
+          customerName: 'Yohanis Wenda',
+          owed: 650_000,
+          records: [
+            {
+              kind: 'repair',
+              id: 't-1',
+              ...SORONG,
+              number: 'K7Q-0012',
+              owed: 250_000,
+              since: at(12),
+            },
+            {
+              kind: 'sale',
+              id: 's-9',
+              ...ABEPURA,
+              number: 'J2B-0031',
+              owed: 400_000,
+              since: at(3),
+            },
+          ],
+        },
+        {
+          id: 'o-2',
+          customerName: 'Yakob Mandacan',
+          owed: 500_000,
+          records: [
+            {
+              kind: 'repair',
+              id: 'x-7',
+              ...ABEPURA,
+              number: 'S1A-0111',
+              owed: 500_000,
+              since: at(20),
+            },
+          ],
+        },
+        ...(
+          [
+            ['o-3', 'x-4', 'Siti Nurhaliza Wulandari', 'S1A-0107', 320_000, 17],
+            ['o-4', 'x-3', 'Agus Pramono', 'S1A-0104', 175_000, 15],
+          ] as const
+        ).map(([id, repair, customerName, number, owed, day]) => ({
+          id,
+          customerName,
+          owed,
+          records: [
+            { kind: 'repair' as const, id: repair, ...ABEPURA, number, owed, since: at(day) },
+          ],
+        })),
+      ],
+    },
+  ],
+  followUps: ['Mengapa laba Toko Abepura turun?', 'Bagaimana dengan bulan lalu?'],
 };
 
 /** The demo's "today": the end of the month the canned answers cover. */
@@ -381,6 +597,9 @@ const DEMO_SUMMARY_ANSWER = [
 ].join('\n');
 
 /** The canned answer a question gets; "gaji" it cannot answer, "servisan" alone it asks back. */
+/** The store the demo device is at. */
+const DEMO_DRAFT_STORE = { id: STORE, name: 'Toko Sorong Kota' };
+
 function demoAnswer(question: string): AskRes {
   if (/gaji/i.test(question)) {
     return { answer: 'Gaji karyawan belum bisa ditanyakan ke asisten.', sources: [] };
@@ -398,7 +617,7 @@ function demoAnswer(question: string): AskRes {
   }
   if (/^\s*catat/i.test(question)) {
     return {
-      answer: 'Sudah saya siapkan. Periksa, lalu simpan di Kas.',
+      answer: 'Sudah saya siapkan. Periksa dahulu isinya.',
       sources: [],
       drafts: [
         {
@@ -407,13 +626,14 @@ function demoAnswer(question: string): AskRes {
           reason: 'Token listrik',
           categoryId: 'utilities',
           categoryName: 'Listrik & air',
+          store: DEMO_DRAFT_STORE,
         },
       ],
     };
   }
   if (/^\s*pesan/i.test(question)) {
     return {
-      answer: 'Sudah saya siapkan. Periksa jumlahnya, lalu tekan Pesan.',
+      answer: 'Sudah saya siapkan. Periksa dahulu jumlahnya.',
       sources: [],
       drafts: [
         {
@@ -428,14 +648,15 @@ function demoAnswer(question: string): AskRes {
               qty: 5,
             },
           ],
-          unmatched: ['LCD iPhone 11', 'baterai Vivo Y12'],
+          unmatched: ['2 × LCD iPhone 11', '3 × baterai Vivo Y12'],
+          store: DEMO_DRAFT_STORE,
         },
       ],
     };
   }
   if (/^\s*kabari/i.test(question)) {
     return {
-      answer: 'Sudah saya tulis. Periksa, lalu kirim lewat WhatsApp.',
+      answer: 'Sudah saya tulis. Periksa dahulu pesannya.',
       sources: [],
       drafts: [
         {
@@ -450,6 +671,8 @@ function demoAnswer(question: string): AskRes {
       ],
     };
   }
+  if (/terlambat/i.test(question)) return LATE;
+  if (/usaha|untung|laba/i.test(question)) return PROFIT;
   if (/stok/i.test(question)) return STOCK;
   if (/pembayaran.*bulan/i.test(question)) return MONTH;
   if (/biaya/i.test(question)) return COSTS;
@@ -510,23 +733,77 @@ export function createDemoAssistantControls({
       sources: turn.res.sources,
       today: DEMO_TODAY,
       followUps: turn.res.followUps ?? [],
+      ...(turn.res.drafts === undefined ? {} : { drafts: turn.res.drafts }),
+      ...(turn.res.remembered === undefined
+        ? {}
+        : {
+            remembered: turn.res.remembered.filter((one) =>
+              memories.some((kept) => kept.id === one.id),
+            ),
+          }),
       ...(turn.summary === undefined ? {} : { summary: turn.summary }),
       helpful: null,
       askedAt: one.updatedAt,
     })),
   });
+  // What it remembers, newest first: one from earlier, and what "ingat …" adds.
+  let memories: MemoriesRes['memories'] = [
+    {
+      id: '01920000-0000-7000-8000-0000000f0001',
+      text: 'Jika toko tidak disebut, yang dimaksud adalah Toko Sorong Kota.',
+      keptAt: now - 2 * 86_400_000,
+    },
+  ];
+  const demoRemember = (question: string): AskRes | null => {
+    const said = /^\s*ingat,?\s+(.+)$/i.exec(question)?.[1];
+    if (said === undefined) return null;
+    const memory = {
+      id: `01920000-0000-7000-8000-0000000f${String(memories.length + 2).padStart(4, '0')}`,
+      text: `${said.charAt(0).toUpperCase()}${said.slice(1).replace(/\.$/, '')}.`,
+    };
+    memories = [{ ...memory, keptAt: Date.now() }, ...memories];
+    return { answer: 'Baik, saya ingat untuk seterusnya.', sources: [], remembered: [memory] };
+  };
+  /** "Jadi 400 ribu": the conversation's last cost again with the new amount, in place of it. */
+  const demoCorrection = (question: string, conversationId: string | undefined) => {
+    const said = /^\s*jadi (\d+) ribu/i.exec(question);
+    if (said === null) return null;
+    const last = conversations
+      .find((one) => one.id === conversationId)
+      ?.turns.filter((turn) => turn.res.drafts?.[0]?.kind === 'money.cost')
+      .at(-1);
+    const draft = last?.res.drafts?.[0];
+    if (last === undefined || draft?.kind !== 'money.cost') return null;
+    return {
+      ...last.res,
+      drafts: [
+        {
+          ...draft,
+          amountRp: Number(said[1]) * 1_000,
+          replaces: [last.id, ...(draft.replaces ?? [])],
+        },
+      ],
+    };
+  };
   return {
     ask: async (question, conversationId, follow = {}) => {
       // As the server does: choosing, counting, then the answer written a few words at a time.
       const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
       const stopped = () => follow.signal?.aborted === true;
-      const res = demoAnswer(question);
+      const res =
+        demoCorrection(question, conversationId) ?? demoRemember(question) ?? demoAnswer(question);
       follow.onStep?.({ kind: 'thinking' });
       await wait(500);
       if (res.sources.length > 0) {
         follow.onStep?.({
           kind: 'looking',
-          at: figuresOf(res).map((one) => ({ kind: 'figure', measure: one.measure })),
+          at: res.sources.map((source) =>
+            source.kind === 'figure'
+              ? { kind: 'figure', measure: source.figure.measure }
+              : source.kind === 'report'
+                ? { kind: 'report', report: source.report }
+                : { kind: source.kind },
+          ),
         });
         await wait(500);
         const words = (res.answer ?? '').split(' ');
@@ -568,7 +845,7 @@ export function createDemoAssistantControls({
       await new Promise((resolve) => setTimeout(resolve, 300));
       return {
         kind: 'listed',
-        conversations: assistantConversations(
+        items: assistantConversations(
           {
             conversations: conversations.map((one) => ({
               id: one.id,
@@ -612,6 +889,14 @@ export function createDemoAssistantControls({
     removeConversation: async (id) => {
       const at = conversations.findIndex((one) => one.id === id);
       if (at >= 0) conversations.splice(at, 1);
+      return 'removed';
+    },
+    memories: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      return { kind: 'listed', items: assistantMemories({ memories }, Date.now()) };
+    },
+    forgetMemory: async (id) => {
+      memories = memories.filter((one) => one.id !== id);
       return 'removed';
     },
     rateTurn: async () => 'rated',

@@ -10,7 +10,7 @@ import type { PaymentAccountRow } from '../money/queries.js';
 import { REPAIR_PERMISSION } from './constants.js';
 import type { RepairKey } from './i18n.js';
 import type { PrintSettings } from './queries.js';
-import { usePaymentAccounts, usePrintSettings, useRepairRuntime } from './runtime.js';
+import { useRepairQuery, type RepairRuntime } from './runtime.js';
 
 export type StoreBasic = 'slipHeader' | 'logo' | 'terms' | 'paymentMethods';
 
@@ -50,20 +50,21 @@ export function missingStoreBasics(
   return missing;
 }
 
-/** The store basics this person may still fill in, live as they are saved; null while loading. */
-export function useMissingStoreBasics(): readonly StoreBasic[] | null {
-  const runtime = useRepairRuntime();
-  const slip = usePrintSettings();
-  const methods = usePaymentAccounts();
+/** The store basics this person may still fill in, as this device holds them. */
+export async function readStoreBasics(runtime: RepairRuntime): Promise<StoreBasic[]> {
   const canSlip = runtime.hasPermission(REPAIR_PERMISSION.setPrintSettings);
   const canMethods =
     runtime.money.hasPermission(MONEY_PERMISSION.receive) &&
     (runtime.money.hasPermission(MONEY_PERMISSION.manageAccounts) ||
       runtime.money.hasPermission(MONEY_PERMISSION.manageCentralAccounts));
-  if (canSlip && slip.status === 'loading') return null;
-  if (canMethods && methods === null) return null;
   return missingStoreBasics(
-    canSlip && slip.status === 'ready' ? slip.data : null,
-    canMethods ? methods : null,
+    canSlip ? (await runtime.query('printSettings', {})).rows[0]! : null,
+    canMethods ? (await runtime.money.query('paymentAccounts', {})).rows : null,
   );
+}
+
+/** The store basics this person may still fill in, live as they are saved; null while loading. */
+export function useMissingStoreBasics(): readonly StoreBasic[] | null {
+  const query = useRepairQuery(readStoreBasics, 'storeBasics');
+  return query.status === 'ready' ? query.data : null;
 }

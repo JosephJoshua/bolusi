@@ -18,6 +18,7 @@ import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
 import { pointerAway } from './pointer.js';
 import { shoot } from './shoot.js';
+import { toBoard } from './sidebar.js';
 
 const ARTIFACTS = path.join(import.meta.dirname, 'artifacts', 'chat');
 const LADDER = Object.values(desktopType).map((style) => style.size);
@@ -64,13 +65,18 @@ for (const [width, height] of [
     );
     const page = await app.firstWindow();
     await page.setViewportSize({ width, height });
-    await page.getByTestId('repair.desk.board').waitFor();
+    await toBoard(page);
     const size = `${String(width)}x${String(height)}`;
 
     // The sidebar counts what is unread before Chat is opened.
     await expect(page.getByTestId('nav.chat.count')).toHaveText('3');
     await page.getByTestId('nav.chat').click();
     await expect(page.getByTestId('desktop.chat.none')).toBeVisible();
+    // A change the server turned down is said until the person has read it.
+    await expect(page.getByTestId('desktop.chat.notDone')).toContainText('tidak disimpan');
+    await check(page, `not-done-${size}`);
+    await page.getByTestId('desktop.chat.notDoneSeen').click();
+    await expect(page.getByTestId('desktop.chat.notDone')).toHaveCount(0);
     await check(page, `list-${size}`);
 
     // The store's chat: reading it clears its count.

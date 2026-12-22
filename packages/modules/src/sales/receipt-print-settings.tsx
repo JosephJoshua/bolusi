@@ -27,6 +27,9 @@ export interface ReceiptPrintSettings {
   readonly reload: () => void;
   readonly width: ReceiptWidth | null;
   readonly setWidth: (width: ReceiptWidth) => void;
+  /** A sale paid in cash opens the drawer wired to this printer. Null with no printer picked. */
+  readonly opensDrawer: boolean | null;
+  readonly setOpensDrawer: (on: boolean) => void;
   readonly testing: boolean;
   /** After a sample: null printed; a message when it did not. Undefined before one. */
   readonly sampleProblem: string | null | undefined;
@@ -54,10 +57,14 @@ export function useReceiptPrintSettings(): ReceiptPrintSettings | null {
   );
   const { state, choose, reload } = useDevicePrinters(printers);
   const [width, setWidth] = useState<ReceiptWidth | null>(null);
+  const [opensDrawer, setOpensDrawer] = useState<boolean | null>(null);
   useEffect(() => {
     let live = true;
     void receipt?.width().then((read) => {
       if (live) setWidth(read);
+    });
+    void receipt?.printers?.opensDrawer().then((read) => {
+      if (live) setOpensDrawer(read);
     });
     return () => {
       live = false;
@@ -89,6 +96,11 @@ export function useReceiptPrintSettings(): ReceiptPrintSettings | null {
       setSampleProblem(undefined);
       void pick.setWidth(roll);
     },
+    opensDrawer: chosen === null ? null : opensDrawer,
+    setOpensDrawer: (on) => {
+      setOpensDrawer(on);
+      void pick.setOpensDrawer(on);
+    },
     testing,
     sampleProblem,
     printSample: () => {
@@ -96,14 +108,21 @@ export function useReceiptPrintSettings(): ReceiptPrintSettings | null {
       setTesting(true);
       setSampleProblem(undefined);
       void sample
-        .print((header) =>
+        .print((header, receiptNote) =>
           receiptDocument(
             {
               saleNumber: tsales('sales.receipt.sampleNumber'),
               soldAt: Date.now(),
               sellerName: null,
               customerName: null,
-              lines: [{ name: tsales('sales.receipt.sampleItem'), qty: 2, unitPrice: 25_000 }],
+              lines: [
+                {
+                  name: tsales('sales.receipt.sampleItem'),
+                  qty: 2,
+                  unitPrice: 25_000,
+                  service: false,
+                },
+              ],
               total: 50_000,
               discount: 0,
               discountReason: null,
@@ -116,6 +135,7 @@ export function useReceiptPrintSettings(): ReceiptPrintSettings | null {
               ],
             },
             header,
+            receiptNote,
           ),
         )
         .then(

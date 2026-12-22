@@ -2,6 +2,7 @@
 // shelf, what the pieces gone come to, the visits) and its dialogs: "Terima barang titip jual",
 // "Ambil kembali" and the statement sent to the supplier. The rules and words are the phone's
 // (consignment-page.tsx, consignment-message.ts).
+import { openLink } from '../../screen-kit/desktop/open-link.js';
 import { formatMoney, t } from '@bolusi/i18n';
 import { Button, Dialog, Segmented, TextArea } from '@bolusi/ui-web';
 import { useEffect, useState } from 'react';
@@ -305,7 +306,7 @@ export function ConsignmentReportDialog({
   const send = (): void => {
     if (input === null) return;
     if (url !== null) {
-      window.open(url, '_blank', 'noopener');
+      openLink(url);
       return;
     }
     navigator.clipboard.writeText(statementMessage(input)).then(

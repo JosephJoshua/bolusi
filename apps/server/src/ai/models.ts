@@ -11,7 +11,8 @@ export type AiProviderId = 'gemini' | 'qwen' | 'deepseek';
 /**
  * Which of a provider's keys a call goes out on. A free key (Google AI Studio's free tier) costs
  * nothing but has a small daily quota, and its provider may train on and read what it is sent.
- * Every feature tries free keys first (Joseph, 2026-12-01, scans included).
+ * Every feature tries free keys first (Joseph, 2026-12-01, scans included), except a request marked
+ * `paidOnly` (a KTP).
  */
 export type AiAccount = 'free' | 'paid';
 

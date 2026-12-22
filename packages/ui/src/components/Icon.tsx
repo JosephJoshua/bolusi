@@ -179,6 +179,19 @@ export const ICON_GLYPHS = Object.freeze({
   attention: 'clipboard-alert-outline',
   /** Beranda: the owner's saved charts. */
   beranda: 'view-dashboard-outline',
+  /** Mulai: the page of the few jobs a Kasir or Teknisi does. */
+  start: 'home-outline',
+  /** Terima HP and Serahkan HP: a phone coming in, and one going back to its owner. */
+  receivePhone: 'cellphone-arrow-down',
+  handPhone: 'cellphone-check',
+  /** Ambil servisan berikutnya: a hand takes the next work. */
+  takeWork: 'hand-back-right-outline',
+  /** Semua servisan saya: what is in the technician's hands. */
+  myList: 'format-list-checks',
+  /** Latihan: trying the jobs in a made-up store. */
+  practice: 'school-outline',
+  /** Tutup kas: counting the drawer. */
+  closeKas: 'cash-register',
   /** Laporan: which report is open. */
   report: 'chart-box-outline',
   /** QuantityStepper: one fewer. (`add` is one more.) */
@@ -205,6 +218,9 @@ export const ICON_GLYPHS = Object.freeze({
   ban: 'cancel',
   /** The evening summary: what the nightly AI look found, written by a model, not counted. */
   aiFinding: 'creation-outline',
+  /** What Tanya AI remembers for the person. */
+  remembered: 'bookmark-outline',
+  forgotten: 'bookmark-off-outline',
   /** Tanya AI: an answer helped, not yet said / said. */
   helpful: 'thumb-up-outline',
   helpfulChosen: 'thumb-up',

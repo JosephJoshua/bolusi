@@ -10,6 +10,7 @@
 import type { Page } from '@playwright/test';
 
 import { expect, sheetUp, shoot as check, test } from './qa';
+import { toServisan } from './shell.js';
 
 // The store's own clock (WIT), so times read as the store sees them.
 test.use({ timezoneId: 'Asia/Jayapura' });
@@ -308,6 +309,7 @@ test('a Manajer takes a repayment into a drawer only, and cannot cancel one', as
 
 test('a technician reads their own pay from Pengaturan', async ({ page }) => {
   await page.goto('/?screen=repair&state=technician');
+  await toServisan(page);
   await tap(page, 'ui.avatarButton');
   await tap(page, 'shell-open-settings');
   await expect(page.getByTestId('settings-own-pay')).toBeVisible();
@@ -322,6 +324,7 @@ test('a technician reads their own pay from Pengaturan', async ({ page }) => {
 
 test('anyone clocks in from the account menu, with a photo', async ({ page }) => {
   await page.goto('/?screen=repair&state=counter');
+  await toServisan(page);
   await tap(page, 'ui.avatarButton');
   await tap(page, 'account-menu-clock');
   await expect(page.getByTestId('pay.clock.today')).toBeVisible();

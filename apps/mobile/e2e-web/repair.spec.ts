@@ -1005,7 +1005,7 @@ test('the preview start page signs in, and switching user keeps the same tickets
 }) => {
   await page.goto('/');
   await tap(page, 'preview.role.counter');
-  await expect(page.getByTestId('repair.board')).toBeVisible();
+  await toServisan(page);
   await tap(page, 'repair.board.row.t-1');
   await tap(page, 'repair.ticket.action.assign');
   await tap(page, 'repair.assign.row.u-budi');
@@ -1018,7 +1018,10 @@ test('the preview start page signs in, and switching user keeps the same tickets
   for (const digit of '123456') {
     await page.getByRole('button', { name: digit, exact: true }).click();
   }
-  await expect(page.getByTestId('ui.avatarButton.avatar')).toHaveText('BS');
+  await expect(page.getByTestId('ui.avatarButton.avatar').filter({ visible: true })).toHaveText(
+    'BS',
+  );
+  await toServisan(page);
   // The ticket the counter just gave Budi is in his own list.
   await tap(page, 'repair.board.views.mine');
   await expect(page.getByTestId('repair.board.row.t-1')).toBeVisible();
@@ -1298,9 +1301,12 @@ test('the owner sets what the slips print at the top', async ({ page }) => {
   await shoot(page, 'print-settings-logo');
   await page.getByTestId('repair.printSettings.handoverTerms').scrollIntoViewIfNeeded();
   await shoot(page, 'print-settings-terms');
+  await fill(page, 'repair.printSettings.receiptNote', 'Follow IG @bolusicell\nWA 0812-4800-1234');
+  await page.getByTestId('repair.printSettings.receipt').scrollIntoViewIfNeeded();
+  await shoot(page, 'print-settings-receipt');
   await tap(page, 'repair.printSettings.primary');
   await expect(
-    page.getByText('Tampilan nota disimpan.').filter({ visible: true }).first(),
+    page.getByText('Tampilan nota dan struk disimpan.').filter({ visible: true }).first(),
   ).toBeVisible();
 });
 

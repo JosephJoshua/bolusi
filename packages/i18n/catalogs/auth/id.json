@@ -769,7 +769,6 @@
     "placeholder": "Tulis pertanyaan Anda",
     "send": "Kirim pertanyaan",
     "asking": "Menghitung…",
-    "figures": "Sumber angka",
     "noStores": "Belum ada toko",
     "noAnswer": "Belum ada jawaban untuk pertanyaan ini.",
     "measure": {
@@ -849,6 +848,21 @@
       "gone": "Percakapan ini sudah dihapus.",
       "loading": "Memuat riwayat…"
     },
+    "memory": {
+      "title": "Yang diingat",
+      "intro": "Digunakan saat menjawab Anda. Hanya Anda yang dapat melihatnya.",
+      "empty": "Belum ada yang diingat",
+      "loading": "Memuat catatan…",
+      "kept": "Diingat",
+      "forget": "Lupakan",
+      "forgotten": "Dilupakan",
+      "failed": "Belum dilupakan. Coba lagi.",
+      "confirm": "Lupakan catatan ini?",
+      "confirmBody": "“{text}” tidak akan digunakan lagi saat menjawab Anda.",
+      "example": "Contoh: tulis “Ingat, toko pusat berarti Sorong Kota”.",
+      "forgetOne": "Lupakan: {text}",
+      "entry": "Catatan Tanya AI tentang Anda"
+    },
     "askAgain": "Tanya lagi",
     "welcome": "Tanyakan angka usaha Anda",
     "voice": {
@@ -868,26 +882,6 @@
         "budget": "Batas biaya AI bulan ini sudah habis.",
         "denied": "Anda belum diizinkan menggunakan Tanya AI. Minta pemilik.",
         "unavailable": "Ucapan belum dapat ditulis. Coba lagi sebentar lagi."
-      }
-    },
-    "draft": {
-      "cost": {
-        "title": "Biaya toko · belum disimpan",
-        "noAmount": "Jumlah belum diisi",
-        "open": "Buka di Kas"
-      },
-      "order": {
-        "title": "Pesanan ke supplier · belum dipesan",
-        "noSupplier": "Supplier belum dipilih",
-        "line": "{qty} × {name}",
-        "unmatched": "Tidak ikut dipesan, belum ada di daftar barang: {parts}",
-        "open": "Buka di Belanja"
-      },
-      "message": {
-        "title": "Pesan ke pelanggan · belum dikirim",
-        "servisan": "Servisan {number} · {device}",
-        "open": "Buka WhatsApp",
-        "failed": "WhatsApp belum dapat dibuka untuk pelanggan ini. Buka servisannya dan kirim dari sana."
       }
     },
     "summary": {
@@ -943,7 +937,36 @@
       "repairPrices": "daftar harga servis",
       "sum": "hitungan",
       "draft": "formulir untuk Anda"
-    }
+    },
+    "list": {
+      "owed": "Belum dibayar {amount}",
+      "received": "Masuk {day}",
+      "returned": "Diambil {day}",
+      "late": "Terlambat, {days} hari di toko",
+      "unpaid": "Belum dibayar",
+      "noCustomer": "Tanpa nama pelanggan",
+      "bon": "Bon",
+      "repair": "Servisan {number}",
+      "sale": "Penjualan {number}",
+      "since": "sejak {day}",
+      "out": "Habis",
+      "overdue": "Lewat jatuh tempo {day}",
+      "due": "Jatuh tempo {day}",
+      "report": "Laporan {report}",
+      "cut": "Ditampilkan {shown} dari {found}",
+      "all": "Lihat semua ({count})",
+      "less": "Tampilkan lebih sedikit",
+      "title": {
+        "repairs": "Servisan",
+        "sales": "Penjualan",
+        "owing": "Belum lunas",
+        "items": "Barang",
+        "bills": "Tagihan supplier",
+        "cashMoves": "Catatan Kas",
+        "repairPrices": "Daftar harga servis"
+      }
+    },
+    "otherSources": "Data lain ({count})"
   },
   "charts": {
     "title": "Beranda",
@@ -1099,8 +1122,13 @@
       "lastMonth": "Bulan lalu",
       "last7": "7 hari terakhir",
       "thisYear": "Tahun ini",
-      "pickMonth": "Bulan lain",
-      "monthsTitle": "Pilih bulan"
+      "monthsTitle": "Pilih bulan",
+      "days": "Pilih tanggal",
+      "from": "Dari",
+      "to": "Sampai",
+      "show": "Tampilkan",
+      "tooLong": "Paling lama {count} hari.",
+      "pickOther": "Periode lain"
     },
     "compared": "Dibandingkan dengan {range}",
     "asOf": "Posisi {day}",
@@ -1110,7 +1138,9 @@
     "explain": {
       "profit": "Pendapatan dihitung saat servisan diserahkan atau barang terjual, termasuk yang dibayar nanti.",
       "methods": "Semua uang yang diterima dari pelanggan, termasuk DP, sebelum dikurangi pengembalian dana.",
-      "cashflow": "Uang dari pelanggan sudah dikurangi pengembalian dana."
+      "cashflow": "Uang dari pelanggan sudah dikurangi pengembalian dana.",
+      "stockCard": "Tidak termasuk stok rusak.",
+      "stockCardStores": "Tidak termasuk stok rusak. Pilih satu toko untuk melihat tiap barang."
     },
     "fromTo": "dari {before} jadi {now}",
     "new": "Dari 0",
@@ -1147,6 +1177,7 @@
       "person": "Karyawan",
       "discounts": "Potongan harga",
       "voided": "Kas dibatalkan",
+      "emptiedCarts": "Keranjang dikosongkan",
       "damaged": "Barang rusak",
       "countedShort": "Kurang saat dihitung",
       "refused": "Perubahan ditolak",
@@ -1164,7 +1195,12 @@
       "pph": "PPh final",
       "customer": "Pelanggan",
       "hour": "Jam",
-      "sales": "Jumlah struk"
+      "sales": "Jumlah struk",
+      "opening": "Stok awal",
+      "cameIn": "Masuk",
+      "wentOut": "Keluar",
+      "recounted": "Selisih hitung",
+      "closing": "Stok akhir"
     },
     "table": {
       "trial": "Neraca saldo",
@@ -1190,7 +1226,8 @@
       "tax": "PPh final per bulan",
       "customers": "Per pelanggan",
       "cashiers": "Per kasir",
-      "hours": "Per jam"
+      "hours": "Per jam",
+      "stockCard": "Kartu stok"
     },
     "row": {
       "total": "Total",
@@ -1298,7 +1335,22 @@
         "repriced": "Selisih harga beli",
         "lost": "Hilang di Kiriman",
         "found": "Ditemukan lagi",
-        "credit": "Kredit supplier"
+        "credit": "Kredit supplier",
+        "sold": "Terjual",
+        "unsold": "Kembali dari penjualan",
+        "warranty": "Tukar garansi",
+        "used": "Digunakan untuk servisan",
+        "putBack": "Kembali dari servisan",
+        "received": "Barang diterima",
+        "receiptVoided": "Penerimaan dibatalkan",
+        "transferIn": "Kiriman masuk",
+        "transferOut": "Kiriman keluar",
+        "transferBack": "Kiriman kembali",
+        "supplierReturn": "Retur ke supplier",
+        "returnBack": "Kembali dari retur",
+        "consignmentOut": "Titip jual diambil supplier",
+        "toRusak": "Dipindah ke Rusak",
+        "fromRusak": "Dipindah dari Rusak"
       },
       "otherCustomers": "Pelanggan lainnya",
       "noCustomer": "Umum, tanpa nama"
@@ -1370,7 +1422,10 @@
         "omzet": "Omzet adalah pendapatan servis, penjualan barang dan pendapatan lain dari semua toko."
       }
     },
-    "busiest": "Paling ramai pukul {hour}."
+    "busiest": "Paling ramai pukul {hour}.",
+    "search": "Cari {what}",
+    "showMore": "Tampilkan lebih banyak",
+    "shownOf": "{shown} dari {total}"
   },
   "web": {
     "push": {
@@ -1540,6 +1595,7 @@
       "minimum": "Stok minimum",
       "cashCount": "Uang di laci",
       "sellPrice": "Harga jual",
+      "underUmum": "Potongan dari harga Umum",
       "bonLimit": "Batas bon",
       "salary": "Gaji",
       "commissionPercent": "Komisi"
@@ -1611,11 +1667,24 @@
       "notFound": "Pesan yang dibalas sudah tidak ada.",
       "notAllowed": "Anda tidak diizinkan melakukan ini.",
       "unknownPerson": "Orang ini sudah tidak aktif.",
-      "editWindowClosed": "Pesan hanya dapat diubah dalam 15 menit setelah dikirim.",
+      "editWindowClosed": "Sudah lewat 15 menit sejak dikirim.",
       "deleted": "Pesan ini sudah dihapus."
     },
     "retry": "Kirim ulang",
     "discard": "Buang",
+    "notDone": {
+      "edit": "Perubahan “{text}” tidak disimpan.",
+      "delete": "Pesan “{text}” tidak terhapus.",
+      "deletePlain": "Pesan tidak terhapus.",
+      "create": "Grup “{title}” tidak dibuat.",
+      "rename": "Nama grup “{title}” tidak disimpan.",
+      "add": "{names} tidak ditambahkan ke “{title}”.",
+      "remove": "{name} tidak dikeluarkan dari “{title}”.",
+      "leave": "Anda belum keluar dari “{title}”.",
+      "open": "Chat dengan {name} tidak dibuat.",
+      "send": "Pesan “{text}” tidak terkirim. Anda tidak ada di chat itu.",
+      "seen": "Mengerti"
+    },
     "waitingNote": "{count} pesan menunggu internet",
     "older": "Lihat pesan sebelumnya",
     "discardAsk": {

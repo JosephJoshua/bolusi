@@ -8,6 +8,7 @@ import { grantRole } from '../oplog/helpers.js';
 import {
   asPerson,
   makeIdentityHarness,
+  seedDevice,
   seedUser,
   type IdentityHarness,
 } from '../../helpers/identity-app.js';
@@ -327,6 +328,10 @@ test('a follow-up reads its conversation, which only its person can open, rate o
   expect(history).toContain('Berapa servisan masuk hari ini?');
   expect(history).toContain('"by":"total"');
   expect(history).toContain('Jawaban.');
+  // What the last answer looked up is said again beside the new question.
+  const asked = JSON.stringify(model.calls[0]!.messages.at(-1));
+  expect(asked).toContain('Per toko?');
+  expect(asked).toContain('repair.received');
 
   // A question that reads two ways is asked back, its choices to tap.
   model.calls.length = 0;
@@ -471,9 +476,12 @@ test('servisan, sales and customers who owe are found by what people call them',
 });
 
 test('a store cost asked for is drafted as the Kas form to check, for whoever may take cash out', async () => {
-  const { device, manager } = await askShop(h);
+  const { device, manager, storeA } = await askShop(h);
   model.script.push([
-    ['draft_cost', { amountRp: 350_000, reason: ' token listrik ', categoryId: 'utilities' }],
+    [
+      'draft_cost',
+      { amountRp: 350_000, reason: ' token listrik ', categoryId: 'utilities', corrects: false },
+    ],
   ]);
   const asked = await askIn(h, device.token, manager, 'Catat biaya token listrik 350 ribu');
   expect(asked.body.drafts).toStrictEqual([
@@ -483,6 +491,7 @@ test('a store cost asked for is drafted as the Kas form to check, for whoever ma
       reason: 'token listrik',
       categoryId: 'utilities',
       categoryName: expect.any(String),
+      store: { id: storeA, name: expect.any(String) },
     },
   ]);
   expect(asked.body.sources).toStrictEqual([]);
@@ -491,11 +500,21 @@ test('a store cost asked for is drafted as the Kas form to check, for whoever ma
   expect(model.calls[0]!.system).toContain('utilities');
   // A category the business does not have, and an amount past the cap, are left to the person.
   model.script.push([
-    ['draft_cost', { amountRp: 5_000_000_000, reason: 'sewa', categoryId: 'made-up' }],
+    [
+      'draft_cost',
+      { amountRp: 5_000_000_000, reason: 'sewa', categoryId: 'made-up', corrects: false },
+    ],
   ]);
   const odd = await askIn(h, device.token, manager, 'Catat sewa', asked.body.conversationId);
   expect(odd.body.drafts).toStrictEqual([
-    { kind: 'money.cost', amountRp: null, reason: 'sewa', categoryId: null, categoryName: null },
+    {
+      kind: 'money.cost',
+      amountRp: null,
+      reason: 'sewa',
+      categoryId: null,
+      categoryName: null,
+      store: { id: storeA, name: expect.any(String) },
+    },
   ]);
   // The follow-up read the earlier draft.
   expect(JSON.stringify(model.calls.at(-1)!.messages)).toContain('filledIn');
@@ -504,8 +523,43 @@ test('a store cost asked for is drafted as the Kas form to check, for whoever ma
   expect((opened.body as Conversation).turns[0]!.drafts).toStrictEqual(asked.body.drafts);
 });
 
+test('a corrected draft names every one it stands in for, and is not saved from another store', async () => {
+  const { tenantId, device, owner, storeB } = await askShop(h);
+  const cost = (amountRp: number, corrects: boolean) =>
+    model.script.push([
+      ['draft_cost', { amountRp, reason: 'token listrik', categoryId: 'utilities', corrects }],
+    ]);
+  const drafted = async (question: string, conversationId?: string) => {
+    const { body } = await askIn(h, device.token, owner, question, conversationId);
+    return { ...body, draft: body.drafts![0]! };
+  };
+  // Nothing filled in here yet: there is nothing it could correct.
+  cost(350_000, true);
+  const first = await drafted('Catat token listrik 350 ribu');
+  expect(first.draft).not.toHaveProperty('replaces');
+  cost(400_000, true);
+  const second = await drafted('jadi 400 ribu', first.conversationId!);
+  expect(second.draft).toMatchObject({ amountRp: 400_000, replaces: [first.turnId] });
+  cost(450_000, true);
+  const third = await drafted('eh 450 ribu', first.conversationId!);
+  expect(third.draft).toMatchObject({ replaces: [second.turnId, first.turnId] });
+  cost(10_000, false);
+  const other = await drafted('catat juga parkir 10 ribu', first.conversationId!);
+  expect(other.draft).not.toHaveProperty('replaces');
+
+  const readOn = async (token: string) => {
+    const { body } = await conversations(h, token, owner, `/${first.conversationId!}`);
+    return (body as Conversation).turns.map((turn) => turn.drafts![0]!);
+  };
+  expect(await readOn(device.token)).toStrictEqual(
+    [first, second, third, other].map((one) => one.draft),
+  );
+  const away = await seedDevice(h, { tenantId, storeId: storeB });
+  expect(await readOn(away.token)).toMatchObject(Array(4).fill({ elsewhere: true }));
+});
+
 test('a supplier order asked for is drafted with the parts of the list, for whoever may order', async () => {
-  const { tenantId, owner, device } = await askShop(h);
+  const { tenantId, owner, storeA, device } = await askShop(h);
   const now = String(NOV30);
   const stamp = { createdAt: now, createdBy: owner, updatedAt: now, updatedBy: owner };
   const item = async (name: string, archived = 0) => {
@@ -538,11 +592,12 @@ test('a supplier order asked for is drafted with the parts of the list, for whoe
         { part: 'Kabel lama', qty: 1 },
         { part: 'LCD Samsung A55', qty: 0 },
       ],
+      corrects: false,
     },
   ] as const;
   model.script.push([order]);
   const asked = await askIn(h, device.token, owner, 'Pesan 5 LCD A55 ke Sumber Jaya');
-  expect(asked.body.answer).toContain('Pesan');
+  expect(asked.body.answer).toContain('jumlahnya');
   expect(asked.body.drafts).toStrictEqual([
     {
       kind: 'purchasing.order',
@@ -550,7 +605,8 @@ test('a supplier order asked for is drafted with the parts of the list, for whoe
       supplierName: 'Sumber Jaya',
       // Named twice, one line; a quantity under one is one.
       lines: [{ itemId: lcd, name: 'LCD Samsung A55', qty: 6 }],
-      unmatched: ['baterai iphone', 'Kabel lama'],
+      unmatched: ['2 × baterai iphone', '1 × Kabel lama'],
+      store: { id: storeA, name: expect.any(String) },
     },
   ]);
   expect(model.calls[0]!.system).toContain('Sumber Jaya');
@@ -587,7 +643,7 @@ test('a message to a customer is drafted for a servisan of this store, by its nu
         note: 'Sparepart LCD masih dalam pengiriman dari supplier.',
       },
     ]);
-    expect(asked.body.answer).toContain('WhatsApp');
+    expect(asked.body.answer).toContain('pesannya');
   }
   // A follow-up reads what was drafted without the customer's name or number.
   say('A3K-0012');
@@ -633,8 +689,8 @@ test('work the person may not do is not filled in for them', async () => {
     permissionIds: ['platform.ai_ask'],
   });
   model.script.push([
-    ['draft_cost', { amountRp: 1_000, reason: 'x' }],
-    ['draft_order', { lines: [{ part: 'LCD', qty: 1 }] }],
+    ['draft_cost', { amountRp: 1_000, reason: 'x', corrects: false }],
+    ['draft_order', { lines: [{ part: 'LCD', qty: 1 }], corrects: false }],
     ['draft_message', { servisan: 'A1-0001', text: 'Halo' }],
     ['find_repairs', { words: 'A1-0001' }],
     ['find_items', { words: 'LCD' }],

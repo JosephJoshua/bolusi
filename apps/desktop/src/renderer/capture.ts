@@ -53,11 +53,21 @@ export function playableVideo(
   return { kind: 'ready', url: URL.createObjectURL(clip) };
 }
 
-/** The window's capture devices. Each resolves null when the person backs out. */
+/**
+ * The window's capture devices. Each hands what was taken to `store` and resolves with what that
+ * gives; its dialog closes only then, so nothing on the page under it is pressed while the form
+ * still lacks it. Null when the person backs out; a failed `store` rejects.
+ */
 export interface PcCapture {
-  photo(request?: CaptureRequest): Promise<PcPhoto | null>;
-  signature(request?: CaptureRequest): Promise<PcSignature | null>;
-  video(request: PcVideoRequest): Promise<PcVideo | null>;
+  photo<T>(
+    request: CaptureRequest | undefined,
+    store: (photo: PcPhoto) => Promise<T>,
+  ): Promise<T | null>;
+  signature<T>(
+    request: CaptureRequest | undefined,
+    store: (signature: PcSignature) => Promise<T>,
+  ): Promise<T | null>;
+  video<T>(request: PcVideoRequest, store: (video: PcVideo) => Promise<T>): Promise<T | null>;
   /** Plays a stored clip; `load` is asked again on retry. Resolves when the player is closed. */
   play(request: CaptureRequest, load: () => Promise<PcVideoSource>): Promise<void>;
   /** Backs out of whatever capture or clip is open, as if the person closed it. */
@@ -131,6 +141,37 @@ export async function compressPhoto(photo: PcPhoto): Promise<CompressedPhoto> {
   const compressed = blobs.get(result.uri);
   if (compressed === undefined) throw new Error('the photo did not encode');
   return { bytes: new Uint8Array(await compressed.arrayBuffer()), mime: 'image/jpeg' };
+}
+
+/** The longest edges and qualities tried, in order, until a picture is small enough to send. */
+const SMALLER = [
+  [1280, 0.7],
+  [1024, 0.7],
+  [1024, 0.5],
+  [800, 0.5],
+] as const;
+
+/** A stored picture as a JPEG of at most `maxBytes`, in base64, for the server to read. */
+export async function smallPicture(dataUri: string, maxBytes: number): Promise<string> {
+  const comma = dataUri.indexOf(',');
+  const bytes = Uint8Array.from(atob(dataUri.slice(comma + 1)), (char) => char.charCodeAt(0));
+  const picture = new Blob([bytes], { type: dataUri.slice(5, dataUri.indexOf(';')) });
+  const size = await createImageBitmap(picture);
+  const { width, height } = size;
+  size.close();
+  const blobs = new Map([['source', picture]]);
+  const compressor = canvasCompressor(blobs);
+  for (const [edge, quality] of SMALLER) {
+    const target =
+      Math.max(width, height) <= edge ? null : width >= height ? { width: edge } : { height: edge };
+    const made = await compressor.compress('source', target, quality);
+    if (made.sizeBytes > maxBytes) continue;
+    const small = new Uint8Array(await blobs.get(made.uri)!.arrayBuffer());
+    let text = '';
+    for (const byte of small) text += String.fromCharCode(byte);
+    return btoa(text);
+  }
+  throw new Error('the picture does not get small enough to send');
 }
 
 /** A picture chosen from this PC's files; null when the picker is closed. */

@@ -4,6 +4,7 @@
  * own full-screen step (TicketSteps.tsx); the rest run in place. The rejected-op banner shows here,
  * where the change was made (05-operation-log §8).
  */
+import { openLink } from '../../screen-kit/screens/open-link.js';
 import {
   formatDayTime,
   formatMoney,
@@ -42,7 +43,7 @@ import {
 } from '@bolusi/ui';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Linking, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import {
   ApprovalSection,
@@ -669,7 +670,7 @@ export function TicketDetail({
     if (url === null) return;
     setDone(null);
     setMessageFailed(false);
-    Linking.openURL(url).then(
+    openLink(url).then(
       () => recordMessage(kind, row.id),
       () => setMessageFailed(true),
     );
@@ -1068,7 +1069,7 @@ export function TicketDetail({
                   // Tap to call: the counter rings the customer when the phone is ready or a price changes.
                   <Pressable
                     accessibilityRole="link"
-                    onPress={() => void Linking.openURL(`tel:${row.customerPhone ?? ''}`)}
+                    onPress={() => void openLink(`tel:${row.customerPhone ?? ''}`)}
                     style={styles.phone}
                     testID={`${testID}.phone`}
                   >

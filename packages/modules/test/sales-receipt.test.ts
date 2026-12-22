@@ -26,8 +26,8 @@ const sale: ReceiptSale = {
   sellerName: 'Siti Rahayu',
   customerName: null,
   lines: [
-    { name: 'Tempered glass 9D Samsung Galaxy A14', qty: 2, unitPrice: 380_000 },
-    { name: 'Softcase Apple iPhone 13 Biru', qty: 1, unitPrice: 150_000 },
+    { name: 'Tempered glass 9D Samsung Galaxy A14', qty: 2, unitPrice: 380_000, service: false },
+    { name: 'Softcase Apple iPhone 13 Biru', qty: 1, unitPrice: 150_000, service: false },
   ],
   total: 910_000,
   discount: 0,
@@ -45,7 +45,7 @@ const header = { name: 'Toko Sorong Kota', lines: ['Jl. Ahmad Yani 12'], logo: n
 
 describe('receiptDocument', () => {
   test('prints each line, the total, each payment as handed over, and the change', () => {
-    const doc = receiptDocument(sale, header);
+    const doc = receiptDocument(sale, header, null);
     expect(doc.meta.map((field) => field.label)).toEqual(['No. struk', 'Tanggal', 'Kasir']);
     expect(doc.meta[0]?.value).toBe('J-K7Q-0042');
     expect(doc.footer).toEqual([
@@ -58,6 +58,7 @@ describe('receiptDocument', () => {
       amount: 'Rp 760.000',
     });
     expect(doc.totals.map((row) => [row.label, row.amount])).toEqual([
+      ['Jumlah barang', '3'],
       ['Total', 'Rp 910.000'],
       ['QRIS BCA', 'Rp 410.000'],
       ['Tunai', 'Rp 600.000'],
@@ -69,19 +70,26 @@ describe('receiptDocument', () => {
     const twice: ReceiptSale = {
       ...sale,
       total: 150_000,
-      lines: [{ name: 'Softcase Apple iPhone 13 Biru', qty: 1, unitPrice: 150_000 }],
+      lines: [
+        { name: 'Softcase Apple iPhone 13 Biru', qty: 1, unitPrice: 150_000, service: false },
+      ],
       payments: [
         { method: 'QRIS', amount: 150_000, tendered: null },
         { method: 'QRIS', amount: 150_000, tendered: null },
       ],
     };
-    expect(receiptDocument(twice, header).totals.map((row) => [row.label, row.amount])).toEqual([
+    expect(
+      receiptDocument(twice, header, null).totals.map((row) => [row.label, row.amount]),
+    ).toEqual([
+      ['Jumlah barang', '1'],
       ['Total', 'Rp\u00A0150.000'],
       ['QRIS', 'Rp\u00A0150.000'],
       ['QRIS', 'Rp\u00A0150.000'],
       ['Dikembalikan', 'Rp\u00A0150.000'],
     ]);
-    expect(receiptMessage(twice, 'Toko Sorong Kota')).toContain('Dikembalikan: Rp\u00A0150.000');
+    expect(receiptMessage(twice, 'Toko Sorong Kota', null)).toContain(
+      'Dikembalikan: Rp\u00A0150.000',
+    );
   });
 
   test('paid from Titipan, the receipt and its message end with what is left there', () => {
@@ -91,12 +99,16 @@ describe('receiptDocument', () => {
       payments: [{ method: 'Titipan', amount: 910_000, tendered: null }],
       depositLeft: 90_000,
     };
-    expect(receiptDocument(paid, header).totals.map((row) => [row.label, row.amount])).toEqual([
+    expect(
+      receiptDocument(paid, header, null).totals.map((row) => [row.label, row.amount]),
+    ).toEqual([
       ['Total', 'Rp\u00A0910.000'],
       ['Titipan', 'Rp\u00A0910.000'],
       ['Sisa titipan', 'Rp\u00A090.000'],
     ]);
-    expect(receiptMessage(paid, 'Toko Sorong Kota')).toContain('Sisa titipan: Rp\u00A090.000');
+    expect(receiptMessage(paid, 'Toko Sorong Kota', null)).toContain(
+      'Sisa titipan: Rp\u00A090.000',
+    );
   });
 
   test('names the customer when the sale has one, and leaves the change out when there is none', () => {
@@ -107,9 +119,10 @@ describe('receiptDocument', () => {
         payments: [{ method: 'Tunai', amount: 910_000, tendered: 910_000 }],
       },
       header,
+      null,
     );
     expect(doc.meta.map((field) => field.value)).toContain('Yohanis');
-    expect(doc.totals.map((row) => row.label)).toEqual(['Total', 'Tunai']);
+    expect(doc.totals.map((row) => row.label)).toEqual(['Jumlah barang', 'Total', 'Tunai']);
   });
 });
 
@@ -120,14 +133,17 @@ test('a discounted sale shows the subtotal and the discount before the total', (
     discount: 50_000,
     payments: [{ method: 'Tunai', amount: 860_000, tendered: 860_000 }],
   };
-  expect(receiptDocument(discounted, header).totals.map((row) => [row.label, row.amount])).toEqual([
+  expect(
+    receiptDocument(discounted, header, null).totals.map((row) => [row.label, row.amount]),
+  ).toEqual([
+    ['Jumlah barang', '3'],
     ['Subtotal', 'Rp\u00a0910.000'],
     ['Diskon', '-Rp\u00a050.000'],
     ['Total', 'Rp\u00a0860.000'],
     ['Tunai', 'Rp\u00a0860.000'],
   ]);
-  expect(receiptMessage(discounted, 'Toko Sorong Kota')).toContain(
-    'Subtotal: Rp\u00a0910.000\nDiskon: -Rp\u00a050.000\nTotal: Rp\u00a0860.000',
+  expect(receiptMessage(discounted, 'Toko Sorong Kota', null)).toContain(
+    'Jumlah barang: 3\nSubtotal: Rp\u00a0910.000\nDiskon: -Rp\u00a050.000\nTotal: Rp\u00a0860.000',
   );
 });
 
@@ -137,16 +153,38 @@ test('receiptChange adds up what each cash line gave back', () => {
 });
 
 test('receiptMessage carries the same sale as text', () => {
-  const text = receiptMessage(sale, 'Toko Sorong Kota');
+  const text = receiptMessage(sale, 'Toko Sorong Kota', null);
   expect(text.split('\n')[0]).toBe('Struk J-K7Q-0042 dari Toko Sorong Kota');
   // A named customer is greeted first.
-  const named = receiptMessage({ ...sale, customerName: 'Yohanis' }, 'Toko Sorong Kota');
+  const named = receiptMessage({ ...sale, customerName: 'Yohanis' }, 'Toko Sorong Kota', null);
   expect(named.split('\n').slice(0, 2)).toEqual([
     'Halo Yohanis,',
     'Struk J-K7Q-0042 dari Toko Sorong Kota',
   ]);
   expect(text).toContain('Tempered glass 9D Samsung Galaxy A14\n2 x Rp 380.000 = Rp 760.000');
   expect(text).toContain('Kembalian: Rp 100.000');
+});
+
+test('the store’s own closing text follows the return terms, which always stay', () => {
+  const note = 'Garansi tempered glass 1 hari.\n\n  IG @tokosorong  \n';
+  const terms = 'Barang dapat dikembalikan dalam 7 hari dengan struk ini.';
+  const own = ['Garansi tempered glass 1 hari.', 'IG @tokosorong'];
+  expect(receiptDocument(sale, header, note).footer).toEqual([terms, '', ...own]);
+  expect(receiptMessage(sale, 'Toko Sorong Kota', note)).toMatch(
+    new RegExp(`${terms}\n\n${own.join('\n')}$`),
+  );
+  expect(receiptDocument(sale, header, '  \n').footer).toEqual([terms, 'Terima kasih.']);
+  // Paper cannot print an emoji; the message can.
+  expect(receiptDocument(sale, header, '🙏').footer).toEqual([terms, 'Terima kasih.']);
+  expect(receiptMessage(sale, 'Toko Sorong Kota', '🙏')).toMatch(/🙏$/u);
+});
+
+test('the pieces to take home leave Jasa out', () => {
+  const jasa = { name: 'Pasang tempered glass', qty: 1, unitPrice: 20_000, service: true };
+  const label = (lines: ReceiptSale['lines']) =>
+    receiptDocument({ ...sale, lines }, header, null).totals[0];
+  expect(label([...sale.lines, jasa])).toEqual({ label: 'Jumlah barang', amount: '3' });
+  expect(label([jasa])?.label).toBe('Total');
 });
 
 describe('a bon paid off later', () => {

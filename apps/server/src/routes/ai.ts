@@ -8,6 +8,7 @@
 // nothing.
 import { PLATFORM_PERMISSION } from '@bolusi/core';
 import { INVENTORY_PERMISSION } from '@bolusi/modules/inventory';
+import { SALES_PERMISSION } from '@bolusi/modules/sales';
 import { MONEY_PERMISSION } from '@bolusi/modules/money';
 import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
 import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
@@ -30,8 +31,11 @@ import {
   type AskStep,
   type AskRes,
   type ConversationsRes,
+  type MemoriesRes,
   TurnFeedbackReq,
   FindingVerdictReq,
+  ReadKtpReq,
+  ReadKtpRes,
   TranscribeReq,
   type TranscribeRes,
   MeasureReq,
@@ -62,6 +66,7 @@ import type { z } from 'zod';
 import { requireDevice } from '../auth/principal.js';
 import { AiBudgetError, limitKey, loadLimits, monthOf, monthSpend } from '../ai/budget.js';
 import { answerQuestion } from '../ai/ask.js';
+import { forgetMemory, memoriesOf } from '../ai/memories.js';
 import { runTool, type AskPerson, type ToolOutcome } from '../ai/ask-tools.js';
 import { costCategories, runMeasure } from '../ai/catalog.js';
 import { activeSuppliers } from '../ai/order-draft.js';
@@ -93,6 +98,7 @@ import { orderRequest } from '../ai/order-read.js';
 import { checkReceipt, receiptRequest } from '../ai/receipt.js';
 import { judgeFinding, visibleFindings } from '../ai/look.js';
 import { daySummary, summaryAnswer, summaryTitle } from '../ai/summary.js';
+import { ktpRequest } from '../ai/ktp.js';
 import { transcribeRequest } from '../ai/voice.js';
 import { resolveActingUser } from '../auth/acting-user.js';
 import {
@@ -185,6 +191,7 @@ export function createAiRouter(deps: ServerDeps) {
       costCategories: (await holds(MONEY_PERMISSION.moveCash)) ? await costCategories(db) : null,
       suppliers: (await holds(PURCHASING_PERMISSION.buy)) ? await activeSuppliers(db) : null,
       messagesCustomers: await holds(REPAIR_PERMISSION.intake),
+      memories: await memoriesOf(db, scope.userId),
     };
   }
 
@@ -549,6 +556,30 @@ export function createAiRouter(deps: ServerDeps) {
           }),
         ),
       )
+      // A KTP read for a device with no text reader; whoever may keep one for a customer may ask.
+      .post('/read/ktp', zJson(ReadKtpReq), (c) =>
+        withIdentityErrors(c, async () => {
+          const tenantId = tenantIdFromContext(c);
+          const storeId = requireDevice(c).storeId;
+          if (storeId === null) throw new ApiError('PERMISSION_DENIED');
+          const photo = c.req.valid('json');
+          const userId = await withTenant(c, async (db) => {
+            const acting = await resolveActingUser(c, db, deps.now());
+            await requirePermission(db, {
+              actor: acting,
+              storeId,
+              permissionId: SALES_PERMISSION.sell,
+            });
+            return acting.userId;
+          });
+          const reading = await assistantCall(
+            { tenantId, storeId, userId },
+            ktpRequest(photo),
+            'scan',
+          );
+          return c.json(ReadKtpRes.parse(reading), 200);
+        }),
+      )
       // The counter's warning before a phone leaves (ai/handover-photo-check.ts): the handover
       // photo just taken here, held against the servisan's intake photo. Whoever may hand a phone
       // over may ask, with or without the AI scan switch; the store pays, never the person. The
@@ -791,7 +822,13 @@ export function createAiRouter(deps: ServerDeps) {
               today,
               now,
             });
-            const conversation = await readConversation(db, scope.userId, id, scope.readable);
+            const conversation = await readConversation(
+              db,
+              scope.userId,
+              id,
+              scope.readable,
+              requireDevice(c).storeId,
+            );
             if (conversation === null) throw new ApiError('NOT_FOUND');
             return c.json(conversation);
           }),
@@ -932,13 +969,15 @@ export function createAiRouter(deps: ServerDeps) {
                     ...(follow.signal === undefined ? {} : { signal: follow.signal }),
                   }),
                 // Every round is read as the person stands then, not as they stood when they asked.
-                runTools: (calls, names) =>
+                runTools: (calls, names, notes) =>
                   withTenant(c, async (db) => {
                     const scope = await askingScope(c, db);
                     const now = await askPerson(db, scope, tenantId, storeId);
                     const out: ToolOutcome[] = [];
                     for (const one of calls) {
-                      out.push(await runTool(one, { db, person: now, names, now: deps.now() }));
+                      out.push(
+                        await runTool(one, { db, person: now, names, notes, now: deps.now() }),
+                      );
                     }
                     return out;
                   }),
@@ -947,6 +986,8 @@ export function createAiRouter(deps: ServerDeps) {
                 now: deps.now,
               },
             );
+            // Stopped as the last tool ran: nothing is kept of it.
+            if (follow.signal?.aborted === true) throw new AiAbortedError();
             const today = storeDayOf(deps.now());
             const kept = await withTenant(c, (db) =>
               keepTurn(db, {
@@ -968,6 +1009,8 @@ export function createAiRouter(deps: ServerDeps) {
               turnId: kept.turnId,
               followUps: [...answered.followUps],
               ...(answered.drafts.length === 0 ? {} : { drafts: [...answered.drafts] }),
+              ...(kept.remembered.length === 0 ? {} : { remembered: [...kept.remembered] }),
+              ...(kept.forgot.length === 0 ? {} : { forgot: [...kept.forgot] }),
             } satisfies AskRes;
           };
 
@@ -1029,7 +1072,13 @@ export function createAiRouter(deps: ServerDeps) {
             const scope = await askingScope(c, db);
             const id = c.req.param('id');
             if (!UUID.test(id)) throw new ApiError('NOT_FOUND');
-            const conversation = await readConversation(db, scope.userId, id, scope.readable);
+            const conversation = await readConversation(
+              db,
+              scope.userId,
+              id,
+              scope.readable,
+              requireDevice(c).storeId,
+            );
             if (conversation === null) throw new ApiError('NOT_FOUND');
             return c.json(conversation);
           }),
@@ -1041,6 +1090,28 @@ export function createAiRouter(deps: ServerDeps) {
             const scope = await askingScope(c, db);
             const id = c.req.param('id');
             if (!UUID.test(id) || !(await deleteConversation(db, scope.userId, id))) {
+              throw new ApiError('NOT_FOUND');
+            }
+            return c.body(null, 204);
+          }),
+        ),
+      )
+      // What Tanya AI remembers for the person (ai/memories.ts), newest first.
+      .get('/memories', (c) =>
+        withIdentityErrors(c, () =>
+          withTenant(c, async (db) => {
+            const scope = await askingScope(c, db);
+            const memories = await memoriesOf(db, scope.userId);
+            return c.json({ memories: memories.reverse() } satisfies MemoriesRes);
+          }),
+        ),
+      )
+      .delete('/memories/:id', (c) =>
+        withIdentityErrors(c, () =>
+          withTenant(c, async (db) => {
+            const scope = await askingScope(c, db);
+            const id = c.req.param('id');
+            if (!UUID.test(id) || !(await forgetMemory(db, scope.userId, id))) {
               throw new ApiError('NOT_FOUND');
             }
             return c.body(null, 204);

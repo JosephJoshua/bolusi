@@ -79,6 +79,7 @@ export type DetectConflictsFn = (
   db: TenantDb,
   tenantId: string,
   accepted: readonly SignedOperation[],
+  stands?: ReadonlyMap<string, string>,
 ) => Promise<DetectConflictsResult>;
 
 /**
@@ -219,5 +220,6 @@ export function buildConflictDetection(deps: ConflictDetectionWiringDeps): Detec
     systemIdentity,
   };
 
-  return (db, tenantId, accepted) => detectConflicts(db, detectionDeps, tenantId, accepted);
+  return (db, tenantId, accepted, stands) =>
+    detectConflicts(db, detectionDeps, tenantId, accepted, stands);
 }

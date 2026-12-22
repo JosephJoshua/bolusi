@@ -33,6 +33,10 @@
     "agreedTitle": "Pelanggan setuju penawaran",
     "agreedBody": "Pelanggan sudah menyetujui penawaran. Ketuk untuk melihat."
   },
+  "booking": {
+    "title": "Pelanggan meminta janji servis",
+    "body": "Ada pelanggan yang menunggu jawaban. Ketuk untuk menjawab."
+  },
   "permission": {
     "title": "Aktifkan notifikasi?",
     "message": "Agar Anda tahu jika ada yang perlu diperiksa, meski aplikasi ditutup.",

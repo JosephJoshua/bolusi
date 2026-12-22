@@ -1,12 +1,18 @@
 // Laporan › Stok: what the stores hold and what it is worth at the end of the days, beside the end
-// of the period before; what went missing over the days; and the parts that sit unsold. Worth is
+// of the period before; what went missing over the days; Kartu stok; and the parts that sit unsold. Worth is
 // each part at its store's moving average then, as Laba rugi counts a part used. Pieces need Barang
 // (`inventory.read`); worth and losses need the buy prices (`inventory.read_cost`).
 import type { ReportTable } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
 import { INVENTORY_PERMISSION, slowItems, type SlowItem } from '@bolusi/modules/inventory';
 
-import { heldPartsAt, storeProfits, type HeldPart } from '../ai/profit.js';
+import {
+  heldPartsAt,
+  partFlows,
+  storeProfits,
+  type HeldPart,
+  type PartFlow,
+} from '../ai/profit.js';
 import { REPORT_TOP_ITEMS } from './sales.js';
 import { DAY_MS, byStore, tableOf, type ReportScope } from './tables.js';
 
@@ -55,6 +61,95 @@ async function slowByStore(
     );
   }
   return out;
+}
+
+/** The Kartu stok column a change to the stock is counted in. */
+export function flowColumn(
+  change: PartFlow['changes'][number],
+): 'cameIn' | 'wentOut' | 'recounted' {
+  if (change.movement.kind === 'counted') return 'recounted';
+  return change.pieces > 0 ? 'cameIn' : 'wentOut';
+}
+
+/** The days Kartu stok counts: those asked, up to now. */
+export function flowRange(scope: ReportScope): { fromMs: number; beforeMs: number } {
+  return { fromMs: scope.now.fromMs, beforeMs: Math.min(scope.now.beforeMs, scope.nowMs) };
+}
+
+/** One row of Kartu stok; what is left is worked out from these. */
+interface Flow {
+  opening: number;
+  cameIn: number;
+  wentOut: number;
+  recounted: number;
+}
+
+/**
+ * Kartu stok: the usable pieces there before the days, what came in, what went out, what counts
+ * corrected, and what is left, so every row adds up. Each store's when several are asked; each
+ * part's in one store, the ones that moved most first.
+ */
+async function stockCard(
+  db: TenantDb,
+  scope: ReportScope,
+  readIds: readonly string[],
+): Promise<ReportTable> {
+  const byItem = scope.storeIds.length === 1;
+  const sums = new Map<string, Flow>();
+  for (const flow of await partFlows(db, readIds, flowRange(scope))) {
+    const key = byItem ? flow.itemId : flow.storeId;
+    const sum = sums.get(key) ?? { opening: 0, cameIn: 0, wentOut: 0, recounted: 0 };
+    sum.opening += flow.opening;
+    for (const change of flow.changes) {
+      const column = flowColumn(change);
+      sum[column] += column === 'wentOut' ? -change.pieces : change.pieces;
+    }
+    sums.set(key, sum);
+  }
+  const names = byItem ? await itemNames(db, [...sums.keys()]) : scope.stores;
+  const moved = (id: string) => sums.get(id)!.cameIn + sums.get(id)!.wentOut;
+  const keys = byItem
+    ? [...sums.keys()].sort(
+        (a, b) =>
+          moved(b) - moved(a) || (names.get(a) ?? '').localeCompare(names.get(b) ?? '', 'id'),
+      )
+    : readIds;
+  const column = (id: keyof Flow | 'closing', pick: (sum: Flow) => number) => ({
+    column: { id, unit: 'count' as const, compares: false },
+    now: new Map(
+      keys.map((key) => {
+        const sum = sums.get(key);
+        return [key, sum === undefined ? 0 : pick(sum)] as const;
+      }),
+    ),
+  });
+  return tableOf({
+    id: 'stockCard',
+    label: { id: byItem ? 'item' : 'store', unit: 'text', compares: false },
+    rows: keys.map((key) => ({ key, label: names.get(key) ?? '' })),
+    total: keys.length > 1,
+    columns: [
+      column('opening', (sum) => sum.opening),
+      column('cameIn', (sum) => sum.cameIn),
+      column('wentOut', (sum) => sum.wentOut),
+      column('recounted', (sum) => sum.recounted),
+      column('closing', (sum) => sum.opening + sum.cameIn - sum.wentOut + sum.recounted),
+    ],
+  });
+}
+
+/** Parts' names, by id. */
+export async function itemNames(
+  db: TenantDb,
+  itemIds: readonly string[],
+): Promise<ReadonlyMap<string, string>> {
+  if (itemIds.length === 0) return new Map();
+  const items = await db
+    .selectFrom('inventoryItems')
+    .select(['id', 'name'])
+    .where('id', 'in', [...itemIds])
+    .execute();
+  return new Map(items.map((item) => [item.id, item.name] as const));
 }
 
 /** Stok: per store, what went missing, and the slow parts. */
@@ -155,6 +250,8 @@ export async function stockReport(db: TenantDb, scope: ReportScope): Promise<Rep
     );
   }
 
+  tables.push(await stockCard(db, scope, readIds));
+
   // Slow: each store's slow items at the end of the days, as Barang, Tanya AI and the evening
   // summary count them (inventory/slow-items.ts).
   const end = at(scope.now);
@@ -169,18 +266,7 @@ export async function stockReport(db: TenantDb, scope: ReportScope): Promise<Rep
     quietSince.set(part.itemId, Math.max(quietSince.get(part.itemId) ?? 0, since));
   }
   const itemIds = [...slowParts.keys()];
-  const names =
-    itemIds.length === 0
-      ? new Map<string, string>()
-      : new Map(
-          (
-            await db
-              .selectFrom('inventoryItems')
-              .select(['id', 'name'])
-              .where('id', 'in', itemIds)
-              .execute()
-          ).map((item) => [item.id, item.name] as const),
-        );
+  const names = await itemNames(db, itemIds);
   const ranked = itemIds
     .sort(
       (a, b) =>

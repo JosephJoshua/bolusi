@@ -19,6 +19,7 @@ import {
   loginCredentialQuery,
   mapControlSessionRow,
   statusLinkQuery,
+  bookingLinkQuery,
   orderLinkQuery,
   eveningTenantsQuery,
   unpaidQrisChargesQuery,
@@ -110,6 +111,21 @@ export interface OrderLinkRecord {
  */
 export async function findOrderLink(code: string): Promise<OrderLinkRecord | undefined> {
   const { rows } = await orderLinkQuery(code).execute(getDb());
+  return rows.length === 1 ? rows[0] : undefined;
+}
+
+/** Where a booking page belongs: its store and tenant (migration 0174). */
+export interface BookingLinkRecord {
+  readonly tenantId: string;
+  readonly storeId: string;
+}
+
+/**
+ * Resolve the code of a store's booking page. Cross-tenant, definer-gated. Undefined when no link,
+ * or more than one, carries the code.
+ */
+export async function findBookingLink(code: string): Promise<BookingLinkRecord | undefined> {
+  const { rows } = await bookingLinkQuery(code).execute(getDb());
   return rows.length === 1 ? rows[0] : undefined;
 }
 

@@ -1,4 +1,4 @@
-// Drives the Electron app, built fresh by `build.ts` before every run. On Linux the spec files run
+// Drives the Electron app, built fresh by `build.ts` before every run. On Linux the tests run
 // side by side, each worker on a virtual screen of its own (needs Xvfb installed); elsewhere there is
 // one desktop, whose focus the windows would take from each other, so they run one by one.
 import { defineConfig } from '@playwright/test';
@@ -15,7 +15,9 @@ export default defineConfig({
   testDir: import.meta.dirname,
   globalSetup: `${import.meta.dirname}/build.ts`,
   outputDir: `${import.meta.dirname}/test-results`,
-  fullyParallel: false,
+  // Each test opens the app afresh, so tests of one file run side by side too, and `--shard` deals
+  // tests, not files. A file whose tests build on each other says `mode: 'serial'`.
+  fullyParallel: true,
   workers: process.platform === 'linux' ? 4 : 1,
   timeout: 60_000,
   reporter: [['list']],

@@ -33,6 +33,7 @@ import {
   type PlaceOpen,
 } from '../../screen-kit/index.js';
 import { countsBlind, type CostPrefill } from '../cash-forms.js';
+import type { KasOpenTarget } from '../kas.js';
 import { ChoiceFacet, TableFrame } from '../../screen-kit/desktop/table.js';
 import { useShopSynonyms } from '../../screen-kit/shop-words.js';
 import {
@@ -122,8 +123,8 @@ type Task =
 
 export interface KasPageProps {
   readonly now: () => number;
-  /** Opens Uang keluar filled in elsewhere (a Tanya AI draft), to check and save. */
-  readonly open?: PlaceOpen<CostPrefill> | null | undefined;
+  /** Another place asks to open a step here. */
+  readonly open?: PlaceOpen<KasOpenTarget> | null | undefined;
   /**
    * Another store's Kas, opened from this PC (a store visit): its payments to check and where its
    * money sits, nothing of a drawer, which is worked on that store's own devices.
@@ -156,7 +157,7 @@ export function KasPage({
   const runtime = useMoneyRuntime();
   const [picked, setTab] = useState<KasTab>(onPositions ? 'positions' : 'today');
   const [task, setTask] = useState<Task | null>(null);
-  usePlaceOpen(open, (prefill) => setTask({ kind: 'move', prefill }));
+  usePlaceOpen(open, setTask);
   // The day Riwayat shows; null for today, so a page left open overnight moves on with the clock.
   const [historyDay, setHistoryDay] = useState<number | null>(null);
   const close = (): void => setTask(null);

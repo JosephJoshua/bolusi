@@ -769,7 +769,6 @@
     "placeholder": "Type your question",
     "send": "Send question",
     "asking": "Counting…",
-    "figures": "Where the figures come from",
     "noStores": "No stores yet",
     "noAnswer": "No answer for this question yet.",
     "measure": {
@@ -849,6 +848,21 @@
       "gone": "This conversation was deleted.",
       "loading": "Loading history…"
     },
+    "memory": {
+      "title": "Remembered",
+      "intro": "Used when answering you. Only you can see it.",
+      "empty": "Nothing remembered yet",
+      "loading": "Loading notes…",
+      "kept": "Remembered",
+      "forget": "Forget",
+      "forgotten": "Forgotten",
+      "failed": "Not forgotten yet. Try again.",
+      "confirm": "Forget this note?",
+      "confirmBody": "“{text}” will no longer be used when answering you.",
+      "example": "For example, write “Ingat, toko pusat berarti Sorong Kota”.",
+      "forgetOne": "Forget: {text}",
+      "entry": "Tanya AI’s notes about you"
+    },
     "askAgain": "Ask again",
     "welcome": "Ask about your business figures",
     "voice": {
@@ -868,26 +882,6 @@
         "budget": "This month’s AI limit is used up.",
         "denied": "You may not use Tanya AI yet. Ask the owner.",
         "unavailable": "The speech could not be written down. Try again shortly."
-      }
-    },
-    "draft": {
-      "cost": {
-        "title": "Store cost · not saved yet",
-        "noAmount": "Amount not filled in",
-        "open": "Open in Kas"
-      },
-      "order": {
-        "title": "Supplier order · not placed yet",
-        "noSupplier": "No supplier picked",
-        "line": "{qty} × {name}",
-        "unmatched": "Not in this order, not in the parts list yet: {parts}",
-        "open": "Open in Belanja"
-      },
-      "message": {
-        "title": "Message to the customer · not sent yet",
-        "servisan": "Repair {number} · {device}",
-        "open": "Open WhatsApp",
-        "failed": "WhatsApp could not be opened for this customer. Open the repair and send it from there."
       }
     },
     "summary": {
@@ -943,7 +937,36 @@
       "repairPrices": "repair prices",
       "sum": "the sums",
       "draft": "the form for you"
-    }
+    },
+    "list": {
+      "owed": "Unpaid {amount}",
+      "received": "In {day}",
+      "returned": "Picked up {day}",
+      "late": "Late, {days} days in store",
+      "unpaid": "Not paid yet",
+      "noCustomer": "No customer name",
+      "bon": "Tab",
+      "repair": "Repair {number}",
+      "sale": "Sale {number}",
+      "since": "since {day}",
+      "out": "Out of stock",
+      "overdue": "Overdue since {day}",
+      "due": "Due {day}",
+      "report": "{report} report",
+      "cut": "Showing {shown} of {found}",
+      "all": "See all ({count})",
+      "less": "Show less",
+      "title": {
+        "repairs": "Repairs",
+        "sales": "Sales",
+        "owing": "Unpaid",
+        "items": "Items",
+        "bills": "Supplier bills",
+        "cashMoves": "Cash records",
+        "repairPrices": "Repair price list"
+      }
+    },
+    "otherSources": "Other data ({count})"
   },
   "charts": {
     "title": "Home",
@@ -1099,8 +1122,13 @@
       "lastMonth": "Last month",
       "last7": "7 days",
       "thisYear": "This year",
-      "pickMonth": "Other month",
-      "monthsTitle": "Pick a month"
+      "monthsTitle": "Pick a month",
+      "days": "Pick dates",
+      "from": "From",
+      "to": "To",
+      "show": "Show",
+      "tooLong": "{count} days at most.",
+      "pickOther": "Other period"
     },
     "compared": "Compared with {range}",
     "asOf": "As of {day}",
@@ -1110,7 +1138,9 @@
     "explain": {
       "profit": "Income counts when a servisan is handed over or goods are sold, including what is paid later.",
       "methods": "All money received from customers, DP included, before refunds.",
-      "cashflow": "Money from customers is after refunds."
+      "cashflow": "Money from customers is after refunds.",
+      "stockCard": "Damaged stock is not counted.",
+      "stockCardStores": "Damaged stock is not counted. Pick one store to see each item."
     },
     "fromTo": "from {before} to {now}",
     "new": "New",
@@ -1147,6 +1177,7 @@
       "person": "Staff",
       "discounts": "Discounts",
       "voided": "Voided Kas entries",
+      "emptiedCarts": "Carts emptied",
       "damaged": "To Rusak",
       "countedShort": "Short at count",
       "refused": "Refused changes",
@@ -1164,7 +1195,12 @@
       "pph": "PPh final",
       "customer": "Customer",
       "hour": "Hour",
-      "sales": "Sales"
+      "sales": "Sales",
+      "opening": "Opening stock",
+      "cameIn": "In",
+      "wentOut": "Out",
+      "recounted": "Count difference",
+      "closing": "Closing stock"
     },
     "table": {
       "trial": "Trial balance",
@@ -1190,7 +1226,8 @@
       "tax": "PPh final by month",
       "customers": "By customer",
       "cashiers": "By cashier",
-      "hours": "By hour"
+      "hours": "By hour",
+      "stockCard": "Stock card"
     },
     "row": {
       "total": "Total",
@@ -1298,7 +1335,22 @@
         "repriced": "Buying price difference",
         "lost": "Lost in transfer",
         "found": "Found again",
-        "credit": "Supplier credit"
+        "credit": "Supplier credit",
+        "sold": "Sold",
+        "unsold": "Back from a sale",
+        "warranty": "Warranty swap",
+        "used": "Used on a repair",
+        "putBack": "Back from a repair",
+        "received": "Received",
+        "receiptVoided": "Receipt voided",
+        "transferIn": "Transfer in",
+        "transferOut": "Transfer out",
+        "transferBack": "Transfer came back",
+        "supplierReturn": "Returned to supplier",
+        "returnBack": "Back from a return",
+        "consignmentOut": "Consignment taken back",
+        "toRusak": "Moved to Damaged",
+        "fromRusak": "Moved from Damaged"
       },
       "otherCustomers": "Other customers",
       "noCustomer": "Walk-in, no name"
@@ -1370,7 +1422,10 @@
         "omzet": "Turnover is repair income, goods sold and other income from every store."
       }
     },
-    "busiest": "Busiest at {hour}."
+    "busiest": "Busiest at {hour}.",
+    "search": "Search {what}",
+    "showMore": "Show more",
+    "shownOf": "{shown} of {total}"
   },
   "web": {
     "push": {
@@ -1540,6 +1595,7 @@
       "minimum": "Minimum stock",
       "cashCount": "Cash in drawer",
       "sellPrice": "Selling price",
+      "underUmum": "Discount from the Umum price",
       "bonLimit": "Bon limit",
       "salary": "Pay",
       "commissionPercent": "Commission"
@@ -1616,6 +1672,19 @@
     },
     "retry": "Send again",
     "discard": "Discard",
+    "notDone": {
+      "edit": "The change to “{text}” was not saved.",
+      "delete": "The message “{text}” was not deleted.",
+      "deletePlain": "The message was not deleted.",
+      "create": "The group “{title}” was not made.",
+      "rename": "The group name “{title}” was not saved.",
+      "add": "{names} not added to “{title}”.",
+      "remove": "{name} not removed from “{title}”.",
+      "leave": "You have not left “{title}”.",
+      "open": "The chat with {name} was not made.",
+      "send": "The message “{text}” was not sent. You are not in that chat.",
+      "seen": "Got it"
+    },
     "waitingNote": "{count, plural, one {# message waiting} other {# messages waiting}} for a connection",
     "older": "Show earlier messages",
     "discardAsk": {

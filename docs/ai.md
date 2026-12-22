@@ -15,12 +15,12 @@ is the Claude Doc "AI assistant and AI features: design proposal".
   records behind them.
 - Owners and Manajer use the assistant. AI scanning of paper is a per-role switch,
   on for owners and Manajer, off for Kasir and technicians.
-- IMEI and KTP are read on the device (barcode, then on-device text recognition,
-  then Luhn and NIK checks), never by a cloud model. The intake's IMEI field scans
+- IMEI is read on the device (barcode, then on-device text recognition, then the
+  Luhn check), never by a cloud model. The intake's IMEI field scans
   the box or *#06# barcode with the phone camera, and "Baca angka IMEI" reads the
   IMEI printed beside it (ML Kit on Android, Vision on iOS, `apps/mobile/modules/text-reader`);
-  the counter PC takes a USB scanner or a paste. No screen asks for a KTP yet, so KTP reading waits for the
-  screen that will.
+  the counter PC takes a USB scanner or a paste. A KTP is read
+  the same way on the phone; see "KTP" below for the PC.
 - Findings about a specific staff member go to owners only.
 - Every store job works without AI and without internet; scans taken offline wait
   in the media queue.
@@ -76,6 +76,33 @@ side remark.
 | Plan, count, then word it | 15 of 32  | not asked            | 3,7 s        | Rp 31 |
 | Step by step with tools   | 32 of 32  | 34 of 36             | 2,0 s        | Rp 19 |
 
+One model is judged alone with `AI_EVAL_MODEL`, also those of `eval/candidates.ts` that the app
+does not call: a refused or silent call is made again and its time left out, so a busy provider
+does not count as a wrong answer. Two runs of the fresh set, 2026-12-22, the answers that failed a
+check read by hand:
+
+| Model                    | Right of 36 | Whole answer | Cost   |
+| ------------------------ | ----------- | ------------ | ------ |
+| Gemini Helium            | 36, 36      | 4,6 s        | Rp 305 |
+| DeepSeek V4.1 Flash      | 36, 36      | 2,0 s        | Rp 15  |
+| Gemini 3.8 Flash         | 36, 35      | 4,5 s        | Rp 125 |
+| GLM 5.3 Flash            | 35, 34      | 2,1 s        | Rp 20  |
+| Qwen 3.8 Flash           | 34, 35      | 6,0 s        | Rp 23  |
+| Mistral 5 Flash          | 34, 34      | 4,0 s        | Rp 19  |
+| Claude Haiku 5.5, low    | 34, 34      | 2,8 s        | Rp 23  |
+| DeepSeek V4 Pro \*       | 35, 32      | 3,4 s        | Rp 60  |
+| Gemini 3.1 Flash-Lite \* | 32, 34      | 1,8 s        | Rp 31  |
+| GPT-6 Luna               | 32, 34      | 1,8 s        | Rp 5   |
+| Gemini 3.5 Flash-Lite \* | 32, 32      | 3,5 s        | Rp 61  |
+| Qwen 3.7 Plus            | 33, 31      | 4,5 s        | Rp 29  |
+| MiniMax M3.1 Flash       | 31, 33      | 2,4 s        | Rp 21  |
+| Qwen4 35B                | 31, 32      | 2,1 s        | Rp 8   |
+
+One or two questions apart is luck. The prompt was written while using DeepSeek Flash, and a
+follow-up it missed (another store, then a brand) was mended before these runs, except those marked
+\*; the fresh set no longer judges follow-ups blind. Gemini's free key takes 15 calls a minute for
+each model, about six questions.
+
 ## More features and the running cost (agreed 2026-12-16)
 
 Joseph agreed to these on 2026-12-16; a store takes in about 100 servisan a day.
@@ -92,8 +119,10 @@ Joseph agreed to these on 2026-12-16; a store takes in about 100 servisan a day.
   (see "Diagnosis hints" below).
 - **Handwritten price lists** are read from a photo into the price list, reviewed
   line by line like a nota.
-- **KTP** is read on the device, on an unpaid bon and Titipan. The PC, which has no
-  text reader, may use the free Gemini key.
+- **KTP** is read on the phone itself, on an unpaid bon, a Titipan and the customer's
+  page. The PC and the web app have no text reader, so the server reads it
+  (`POST /v1/ai/read/ktp`, about Rp 10), on a paid key only: a free key's provider may
+  train on it and have people read it. Nothing of that request or reply is kept.
 - **Slow items** are a counted measure in Tanya AI and the evening summary: parts on
   the shelf that nothing was taken from, sold, received or sent for 90 days; a count
   alone does not wake a part (`inventory/slow-items.ts`, one definition for Barang and AI). They and
@@ -395,7 +424,8 @@ rounds or about 25 seconds, then writes the answer. The tools (`ai/ask-tools.ts`
 Rules that hold whatever the model writes:
 
 - Every tool runs as the person asking, as they stand at that moment. What they may not read answers
-  "not allowed", never zero, and the model is told of only their stores. Nothing here writes.
+  "not allowed", never zero, and the model is told of only their stores. Nothing here writes to the
+  business's books; only what it remembers for the person is kept.
 - The model never sees a customer's name or number in what it looks up: names are marks such as
   `[[P1]]` that the server fills in before anyone reads the answer (`ai/names.ts`). A name the person
   types in their own question is sent as typed.
@@ -403,14 +433,17 @@ Rules that hold whatever the model writes:
   percentage said between two amounts must be the change between them (`ai/figure-check.ts`). An
   answer that fails is asked for once more; a figure it keeps to after that is let through.
 - What the answer was made from comes back as `sources` beside it, each with a `ref` the text can
-  place (`[[S2]]`).
+  place (`[[S2]]`). The chat draws it there: a chart, the records found (those this device holds
+  open, and back returns to the conversation) or the report's figures, each under its own name. A
+  source the text does not name waits folded under the answer.
 
 ## Conversations
 
 Tanya AI is a conversation (Joseph, 2026-12-01). `POST /v1/ai/ask` takes an
 optional `conversationId`. The model then reads the last 6 questions of that
 conversation with their answers, and for the last 2 what was looked up, so "and last month?"
-and "the second one" work. A question that could be read two ways gets one question back, with up to 3
+and "the second one" work. What the last answer looked up is said again right beside the new question,
+so after "and Fakfak?", "iPhone only" stays about Fakfak. A question that could be read two ways gets one question back, with up to 3
 choices to tap. Every answer comes with up to 3 follow-up questions.
 
 Conversations live only on the server (`ai_conversations`, `ai_turns`), are kept
@@ -419,7 +452,22 @@ else can open, rate or delete them (404). When a conversation is reopened, a tur
 worded from anything the person may no longer read, in any store it covered, is shown
 without its answer, and is not sent to the model either. The
 rules (one question at a time; stopping drops the late answer; new, load, rate)
-live in `useChat` and `useChatHistory` in screen-kit. Phone and PC only draw them.
+live in `useChat` and `useKeptList` in screen-kit. Phone and PC only draw them.
+
+## What it remembers
+
+Tanya AI remembers lasting things a person tells it (2026-12-22): what their words mean ("toko pusat"),
+the store they mean by default, how they want answers, their own targets. The model does so with the
+`remember` and `forget` tools; a changed mind takes the place of what it said before. One-off
+requests, PINs and people's private lives it is told to leave out. The server refuses customers from a
+look-up, figures the person did not say, and anything once the question has looked things up, so words
+in the books cannot plant a note (`ai/notes.ts`).
+
+Each thing is one short sentence in `ai_memories`, at most 50 a person, read with every question of
+that person and nobody else (`ai/memories.ts`). It never widens what they may read. Nothing is kept
+unseen: the answer that remembered something says so with "Lupakan" beside it, and "Yang diingat"
+lists everything (`GET /v1/ai/memories`), each to be deleted. They stay until deleted, also after the
+conversation is gone. A stopped question remembers nothing.
 
 ## Questions by voice
 
@@ -440,31 +488,56 @@ screen-kit; each app only brings its recorder.
 
 ## Drafted actions
 
-Tanya AI can fill in work for the person to check and save on its usual screen
-(2026-12-05). The model calls a draft tool; the server checks it
-against the person's permission and the business's own lists, keeps it with the
-turn, and the answer shows it as a card. Its button opens the normal form already
-filled; nothing is saved until the person presses that form's own button, so the
-usual rules, limits and approvals apply.
+Tanya AI can fill in work for the person to check and save inside the chat
+(2026-12-22, Joseph's choice; before that its card opened the usual screen). The
+model calls a draft tool; the server checks it against the person's permission and
+the business's own lists, keeps it with the turn, and the answer shows it as a
+card. The card is the usual form in short: "Ubah" opens its fields in place, and
+its one button is the next step. Nothing is saved until the person presses it, and
+it runs the form's own command, so the usual rules, limits and approvals apply.
 
-- **Biaya toko**: "catat biaya token listrik 350 ribu" opens Kas'
-  Uang keluar/masuk as a store cost with the amount, what it was for and the
-  category. Drafted only for someone who may take money out of this store's
-  drawer (`money.move_cash`); a category the business does not have, or an amount
-  past Rp 1 miliar, is left for the person to fill in.
-- **Pesanan ke supplier** (2026-12-06): "pesan 5 LCD A55 ke Sumber Jaya" opens
-  Belanja's Pesanan baru with the supplier and the parts. The model picks the
-  supplier from the business's list and names each part in the person's words;
-  the server finds the part in the business's own parts list (its exact name, or
-  the one part holding those words). Anything else is named on the card ("Belum
-  ada di daftar barang") for the person to add. Drafted only for someone who may
-  order parts in this store (`purchasing.buy`); at most 20 parts.
+A draft is saved under its answer's turn id (`moveCash` `entryId`, `draftOrder`
+`orderId`), so the record rules refuse it a second time, on any device. The card
+reads the record back by that id: a conversation opened again says "Tersimpan"
+or "Tercatat", with the way there, instead of offering it again.
+
+Three things keep one ask from becoming two records:
+
+- A follow-up ("jadi 400 ribu") is told apart from a new ask by the model
+  (`corrects`), and the server names every answer the new draft stands in for
+  (`replaces`). The earlier card says it was replaced and has no button. Where the
+  earlier one is already saved, or waits for an owner, the new card opens only once
+  that is cancelled.
+- A draft names the store it was filled in for. Read on another store's device
+  (`elsewhere`) it is shown without a button.
+- Placing an order written at once names its order number, so it never places the
+  same draft kept with other counts on another device.
+
+The cards live in their modules (`money/cost-draft.tsx`, `purchasing/order-draft.tsx`,
+`repair/ai-message.tsx`) and stand on one frame (`screen-kit` `DraftCard`).
+
+- **Biaya toko**: "catat biaya token listrik 350 ribu" fills a store cost with the
+  amount, what it was for and the category; the card asks for the receipt's photo,
+  then saves. Above the drawer's limit it asks the owner instead. Drafted only for
+  someone who may take money out of this store's drawer (`money.move_cash`); a
+  category the business does not have, or an amount past Rp 1 miliar, is left for
+  the person to fill in.
+- **Pesanan ke supplier** (2026-12-06): "pesan 5 LCD A55 ke Sumber Jaya" fills an
+  order with the supplier and the parts, placed from the card. The model picks the
+  supplier from the business's list and names each part in the person's words; the
+  server finds the part in the business's own parts list (its exact name, or the
+  one part holding those words). Anything else is named on the card ("belum ada di
+  daftar barang") and added on Belanja's own form ("Tambah di Belanja"). Once placed,
+  the card's button sends it to the supplier on WhatsApp, as the order's page does. Drafted
+  only for someone who may order parts in this store (`purchasing.buy`); at most
+  20 parts.
 - **Pesan ke pelanggan** (2026-12-06): "kabari servisan 12, LCD masih dikirim"
   writes the news for the customer and names the servisan as the person did (its
   number, its counter, or the customer's name among phones still in the store);
-  the server finds it in this store. The card shows the news; "Buka WhatsApp"
-  opens it on the customer's number with the usual greeting, servisan number and
-  status link, and the person sends it there. The model never sees the customer's
+  the server finds it in this store. The card shows the whole message as
+  the customer reads it, written on the device with the usual greeting, servisan
+  number and status link, and the number it goes to; "Buka WhatsApp" opens it there
+  for the person to send. The model never sees the customer's
   number, and a follow-up does not send their name back. Drafted only for someone
   who takes phones in at this store (`repair.intake`).
 
@@ -473,7 +546,8 @@ command with `CommandFrom` (core `ModulePort.run`), so the op is signed with
 `agentInitiated` and the answer's turn id as `agentConversationId`, still as the
 person who pressed the button. History reads the mark from the op log
 (`aiDraftedIds`), not from a copy in each module: Kas Riwayat and an order's
-details say "Diisi Tanya AI" after who saved it. The question itself stays on the
+details say "Diisi Tanya AI" after who saved it, and a cost an owner had to approve
+first keeps the mark from its request. The question itself stays on the
 server with the conversation.
 
 ## Evening summary

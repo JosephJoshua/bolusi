@@ -975,6 +975,7 @@ describe('repair settings on the PC', () => {
       logoOnDotMatrix: before.logoOnDotMatrix,
       intakeTerms: before.intakeTerms,
       handoverTerms: before.handoverTerms,
+      receiptNote: before.receiptNote,
     });
     core.emit('repair.changed');
     await waitFor(() =>

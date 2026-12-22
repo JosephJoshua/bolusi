@@ -33,6 +33,7 @@ import type {
   OverviewControls,
   ChartsOutcome,
   ConversationsOutcome,
+  MemoriesOutcome,
   OpenConversationOutcome,
   LatestSummaryOutcome,
   OverviewOutcome,
@@ -62,6 +63,7 @@ import { REPAIR_MODULE_ID, parseIntakeDraft } from '@bolusi/modules/repair';
 import {
   RepairRuntimeProvider,
   type IntakeDraft,
+  type PracticeStart,
   type RepairRuntime,
 } from '@bolusi/modules/repair/desktop';
 import {
@@ -100,7 +102,8 @@ import { printersBridge } from './print.js';
 import type { SettingsAccess } from './settings/access.js';
 import { createWindowChat } from './chat/controller.js';
 import { createWindowChatFiles } from './chat/files.js';
-import { Counter } from './Counter.js';
+import { Counter, type CounterPerson } from './Counter.js';
+import { PracticeCounter, useWindowDrafts } from './practice.js';
 import {
   DEMO_PEOPLE,
   DEMO_STORE,
@@ -479,9 +482,14 @@ function LiveCounter({
   readonly onReenrol: () => void;
 }): React.JSX.Element {
   const storeName = state.deviceInfo?.storeName ?? '';
+  // The counter picks where the person starts when it opens, so it opens once what they may do is
+  // read. It then stays: the core reading it again never takes their screen away.
+  const [entered, setEntered] = useState(session.rightsRead);
+  if (session.rightsRead && !entered) setEntered(true);
   // The back office in a browser: one person's own, signed out with "Keluar".
   const web = state.platform === 'web';
   const [signingOut, setSigningOut] = useState(false);
+  const [practising, setPractising] = useState<PracticeStart | null>(null);
   // Locking or switching away closes an open capture: nothing of this person's stays on screen,
   // and a phone still recording for it is told the computer stopped waiting instead of "sent".
   useEffect(() => () => capture.backOut(), [capture]);
@@ -613,6 +621,14 @@ function LiveCounter({
             removeConversation: (id) =>
               client
                 .call<'removed' | ChartsFailure>('assistant.removeConversation', userId, id)
+                .catch((): ChartsFailure => 'unavailable'),
+            memories: () =>
+              client
+                .call<MemoriesOutcome>('assistant.memories', userId)
+                .catch((): MemoriesOutcome => ({ kind: 'unavailable' })),
+            forgetMemory: (id) =>
+              client
+                .call<'removed' | ChartsFailure>('assistant.forgetMemory', userId, id)
                 .catch((): ChartsFailure => 'unavailable'),
             rateTurn: (conversationId, turnId, helpful) =>
               client
@@ -766,6 +782,15 @@ function LiveCounter({
     [deviceSales, client],
   );
 
+  if (!entered) return <BootScreen failed={false} />;
+  const person: CounterPerson = { userId, name: user?.name ?? '', role: roleOf(user) };
+  // A clicked notification is about the real store, so it ends a practice.
+  if (practising !== null && pushOpened === null) {
+    return (
+      <PracticeCounter start={practising} person={person} onLeave={() => setPractising(null)} />
+    );
+  }
+
   return (
     <SignInAgainContext.Provider value={signInAgain}>
       <RepairRuntimeProvider runtime={runtime}>
@@ -776,7 +801,8 @@ function LiveCounter({
           onVisitLanding={setVisitLanding}
           storeName={storeName}
           storeKind={state.deviceInfo?.storeKind ?? 'store'}
-          person={{ userId, name: user?.name ?? '', role: roleOf(user) }}
+          person={person}
+          onPractice={setPractising}
           nameOf={nameOf}
           inBrowser={web}
           menuItems={[
@@ -1046,22 +1072,8 @@ function demoNameOf(userId: string): string | null {
 /** The seeded demo (the dev server in a browser, and the demo build): four people, no core. */
 function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Element {
   const [person, setPerson] = useState<DemoPerson>(DEMO_PEOPLE[0]!);
-  // One intake for the whole PC, as the core keeps it: whoever is here may carry on with it.
-  const [draft, setDraft] = useState<IntakeDraft | null>(null);
-  // The carts at Jual, kept for the PC as the core keeps them, so leaving Jual keeps them too.
-  const [salesDraft, setSalesDraft] = useState<unknown>(null);
-  const salesKept = useRef<unknown>(null);
-  const salesKeeping = useMemo<SaleDraftKeeping>(
-    () => ({
-      restored: parseSalesDraft(salesDraft),
-      onChange: (next) => {
-        if (JSON.stringify(salesKept.current) === JSON.stringify(next)) return;
-        salesKept.current = next;
-        setSalesDraft(next);
-      },
-    }),
-    [salesDraft],
-  );
+  const drafts = useWindowDrafts();
+  const [practising, setPractising] = useState<PracticeStart | null>(null);
   const approval = useMemo(() => demoApprovalPinFor(person), [person]);
   const decision = useDecisionPrompt({
     person: { userId: person.userId, name: person.name },
@@ -1131,6 +1143,16 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
     }),
     [person, approval],
   );
+  const shownAs: CounterPerson = {
+    userId: person.userId,
+    name: person.name,
+    role: translateRoleKey(person.roleKey) ?? '',
+  };
+  if (practising !== null) {
+    return (
+      <PracticeCounter start={practising} person={shownAs} onLeave={() => setPractising(null)} />
+    );
+  }
   return (
     <RepairRuntimeProvider runtime={visit?.runtime ?? runtime}>
       <Counter
@@ -1140,11 +1162,7 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
         onVisitLanding={setVisitLanding}
         storeName={DEMO_STORE.name}
         storeKind={DEMO_STORE.kind}
-        person={{
-          userId: person.userId,
-          name: person.name,
-          role: translateRoleKey(person.roleKey) ?? '',
-        }}
+        person={shownAs}
         nameOf={demoNameOf}
         menuHeader={
           <span className="text-small font-semibold text-text-muted">
@@ -1159,9 +1177,8 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
             setPerson(other);
           },
         }))}
-        restoredDraft={draft}
-        onDraftChange={setDraft}
-        salesKeeping={salesKeeping}
+        {...drafts}
+        onPractice={setPractising}
         settings={settings}
         chat={demoChat}
         chatVoices={DEMO_CHAT_VOICES}

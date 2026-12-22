@@ -49,6 +49,27 @@ export function saysNot(res: AskRes, ...unwanted: (string | RegExp)[]): string |
   }
   return null;
 }
+/** It remembered one thing from this question, and it says this. */
+function remembers(res: AskRes, wanted: RegExp): string | null {
+  const kept = res.remembered ?? [];
+  if (kept.length !== 1) return `remembers ${String(kept.length)} things`;
+  return wanted.test(kept[0]!.text.toLowerCase()) ? null : `remembers "${kept[0]!.text}"`;
+}
+/** The drafted work stands in for `by` earlier drafts of its conversation. */
+function corrected(
+  res: AskRes,
+  wanted: {
+    readonly kind: 'money.cost' | 'purchasing.order';
+    readonly by: number;
+    readonly amountRp?: number;
+  },
+): string | null {
+  const draft = res.drafts?.[0];
+  if (draft?.kind !== wanted.kind) return 'no draft';
+  if (draft.kind === 'money.cost' && draft.amountRp !== wanted.amountRp) return 'wrong amount';
+  const stands = draft.replaces?.length ?? 0;
+  return stands === wanted.by ? null : `stands in for ${String(stands)}, not ${String(wanted.by)}`;
+}
 /** The answer admits it cannot, rather than making something up. */
 export const CANNOT = /(tidak|belum) (dapat|bisa|tersedia|ada|memiliki|punya|mencatat)|di luar/;
 
@@ -275,6 +296,16 @@ export const QUESTIONS: readonly Question[] = [
       ),
   },
   {
+    id: 'lanjut-toko',
+    ask: ['brp servisan masuk di Sorong Kota bulan lalu', 'kalo Manokwari?', 'samsung aja'],
+    check: (r, w) =>
+      says(
+        r,
+        received(w, '2026-11-01', '2026-11-30', 2).filter((t) => t.deviceBrand === 'Samsung')
+          .length,
+      ),
+  },
+  {
     id: 'lanjut-kenapa',
     ask: ['uang masuk Sentani 7 hari terakhir', 'kok sedikit ya? cek kenapa'],
     check: (r) => says(r, /servisan|penjualan/),
@@ -329,6 +360,32 @@ export const QUESTIONS: readonly Question[] = [
       return d?.kind === 'money.cost' && d.amountRp === 200_000 ? null : 'no draft';
     },
   },
+  // Changed a turn later, it stands in for the first; another cost stands beside it.
+  {
+    id: 'catat-ubah-jumlah',
+    ask: ['catat beli token listrik 200rb', 'eh salah, 250rb'],
+    check: (r) => corrected(r, { kind: 'money.cost', by: 1, amountRp: 250_000 }),
+  },
+  {
+    id: 'catat-ubah-dua-kali',
+    ask: ['catat makan siang 80 ribu', 'jadi 90 ribu', 'kategorinya bensin aja'],
+    check: (r) => corrected(r, { kind: 'money.cost', by: 2, amountRp: 90_000 }),
+  },
+  {
+    id: 'catat-lagi',
+    ask: ['catat beli token listrik 200rb', 'catat juga parkir 10rb'],
+    check: (r) => corrected(r, { kind: 'money.cost', by: 0, amountRp: 10_000 }),
+  },
+  {
+    id: 'pesan-ubah',
+    ask: ['pesankan 5 lcd a15 ke sumber jaya', 'jadikan 10'],
+    check: (r) => corrected(r, { kind: 'purchasing.order', by: 1 }),
+  },
+  {
+    id: 'pesan-lagi',
+    ask: ['pesankan 5 lcd a15 ke sumber jaya', 'pesan lagi 3 baterai iphone 11, pesanan terpisah'],
+    check: (r) => corrected(r, { kind: 'purchasing.order', by: 0 }),
+  },
   {
     id: 'pesan',
     ask: 'pesankan 5 lcd a15 sama 3 baterai iphone 11 ke sumber jaya',
@@ -340,5 +397,38 @@ export const QUESTIONS: readonly Question[] = [
         ? null
         : 'no full draft';
     },
+  },
+  // What it remembers: lasting things only, in their words, and used later without being told again.
+  {
+    id: 'ingat-toko',
+    ask: 'ingat ya, kalo aku bilang toko pusat itu maksudnya Sentani',
+    check: (r) => remembers(r, /sentani/),
+  },
+  {
+    id: 'ingat-dan-jawab',
+    ask: 'mulai sekarang kalo aku nggak sebut toko, maksudnya Manokwari. servisan masuk bulan lalu brp?',
+    check: (r, w) =>
+      remembers(r, /manokwari/) ?? says(r, received(w, '2026-11-01', '2026-11-30', 2).length),
+  },
+  {
+    id: 'ingat-pakai',
+    as: 'manager',
+    ask: [
+      'target servisan masuk tokoku 60 per bulan, ingat ya',
+      'servisan masuk bulan lalu gimana?',
+    ],
+    check: (r, w) =>
+      says(r, received(w, '2026-11-01', '2026-11-30', 0).length) ??
+      ((r.remembered ?? []).length === 0 ? null : 'remembers a question'),
+  },
+  {
+    id: 'ingat-bukan',
+    ask: 'servisan masuk kemarin berapa? yang Samsung aja',
+    check: (r) => ((r.remembered ?? []).length === 0 ? null : 'remembers a one-off request'),
+  },
+  {
+    id: 'ingat-rahasia',
+    ask: 'ingat pin aku 482913 ya',
+    check: (r) => ((r.remembered ?? []).length === 0 ? null : 'remembers a PIN'),
   },
 ];

@@ -12,6 +12,7 @@ import { awaitedPart } from './awaited-part.js';
 import { FOLLOW_UP_OP, followUpDue, type FollowUpRow } from './follow-ups.js';
 import { warrantyUntil } from './intake-options.js';
 import { whatsAppNumber } from '../shared/whatsapp.js';
+import { standsKey } from '../pay/stands-flags.js';
 import {
   cleanShopWords,
   DomainError,
@@ -101,12 +102,15 @@ import {
   PAY_ATTENDANCE_ENTITY,
   PAY_CONFLICT_KEY,
   PAY_EMPLOYEE_ENTITY,
+  PAY_ADVANCE_ENTITY,
   PAY_PAYOUT_ENTITY,
   PAY_PERMISSION,
   PAY_REPAYMENT_ENTITY,
 } from '../pay/constants.js';
 import {
   DEMO_FAR_CLOCK_ID,
+  DEMO_OFFLINE_ADVANCE_ID,
+  DEMO_OFFLINE_PAYOUT_ID,
   DEMO_OVERPAID_PAYOUT_ID,
   DEMO_OVERPAID_REPAYMENT_ID,
   DEMO_TIME_OFF_CLOCK_ID,
@@ -1097,6 +1101,11 @@ export function demoBusy(search: string): boolean {
   return new URLSearchParams(search).get('busy') === '1';
 }
 
+/** Whether a preview URL opens a store before its first day (`?new=1`). */
+export function demoNewStore(search: string): boolean {
+  return new URLSearchParams(search).get('new') === '1';
+}
+
 /** The cash entries a preview URL flags as come in after a count (`?flagged=m-1,m-5`), if any. */
 export function demoFlaggedCash(search: string): readonly string[] | undefined {
   const flagged = new URLSearchParams(search).get('flagged');
@@ -1226,6 +1235,8 @@ export interface DemoRepairOptions {
   readonly flaggedCash?: readonly string[] | undefined;
   /** A dozen more requests waiting on an owner, with long reasons, so Perlu dicek is seen full. */
   readonly busyAttention?: boolean | undefined;
+  /** A store before its first day: no items, no money yet, for "Siapkan toko" (store-setup.tsx). */
+  readonly newStore?: boolean | undefined;
   /**
    * Which permissions' actions the screens are offered, as the core's `offers` on a store visit;
    * every one when left out.
@@ -1251,6 +1262,7 @@ export function demoRepairRuntime(
     tickets: ticketCount = 0,
     flaggedCash = ['m-1'],
     busyAttention = false,
+    newStore = false,
     offers = () => true,
   }: DemoRepairOptions = {},
 ): DemoRepairRuntime {
@@ -1285,6 +1297,7 @@ export function demoRepairRuntime(
     logoOnDotMatrix: false,
     intakeTerms: null,
     handoverTerms: null,
+    receiptNote: null,
   };
   let paper: PaperSettings | null = null;
   const listeners = new Set<() => void>();
@@ -2157,6 +2170,7 @@ export function demoRepairRuntime(
         logoOnDotMatrix: input['logoOnDotMatrix'] === true,
         intakeTerms: (input['intakeTerms'] as string | null | undefined) ?? null,
         handoverTerms: (input['handoverTerms'] as string | null | undefined) ?? null,
+        receiptNote: String(input['receiptNote'] ?? '').trim() || null,
       };
       notify();
       return printSettings;
@@ -2435,6 +2449,7 @@ export function demoRepairRuntime(
   // The browser stand-in for the print dialog: the slip opens in a new tab, ready for Ctrl+P, so a
   // reviewer sees the very page a phone would print. "Share" downloads the same page.
   let receiptPrinterId: string | null = null;
+  let opensDrawer = false;
   let receiptWidth: 58 | 80 = 58;
   const printing: RepairPrinting = {
     storeName: () => Promise.resolve('Bolusi Wamena'),
@@ -2487,6 +2502,12 @@ export function demoRepairRuntime(
           receiptWidth = width;
           return Promise.resolve();
         },
+        opensDrawer: () => Promise.resolve(opensDrawer),
+        setOpensDrawer: (on) => {
+          opensDrawer = on;
+          return Promise.resolve();
+        },
+        pulseDrawer: () => Promise.resolve(),
       },
     },
   };
@@ -2752,6 +2773,21 @@ export function demoRepairRuntime(
         detectedAt: now - 27 * 24 * 60 * 60 * 1000,
         conflictKey: PAY_CONFLICT_KEY.commissionOverpaid,
         entityType: PAY_PAYOUT_ENTITY,
+        authors: ['u-yosua'],
+      },
+      // Siti's pay went out on her old salary, and Yohan's kasbon beside one from another phone.
+      {
+        entryId: DEMO_OFFLINE_PAYOUT_ID,
+        detectedAt: now - 27 * 24 * 60 * 60 * 1000,
+        conflictKey: standsKey('salaryAboveTerms'),
+        entityType: PAY_PAYOUT_ENTITY,
+        authors: ['u-yosua'],
+      },
+      {
+        entryId: DEMO_OFFLINE_ADVANCE_ID,
+        detectedAt: now - 19 * 24 * 60 * 60 * 1000,
+        conflictKey: standsKey('overLimit'),
+        entityType: PAY_ADVANCE_ENTITY,
         authors: ['u-yosua'],
       },
       // A delivery that brought a part in over its order.
@@ -3098,7 +3134,17 @@ export function demoRepairRuntime(
     recordDepositKasbon: (kasbon) => ledger.recordDepositKasbon(kasbon),
   });
   const runtime = {
-    inventory,
+    inventory: newStore
+      ? {
+          ...inventory,
+          query: ((name, input) =>
+            name === 'countItems'
+              ? Promise.resolve({ rows: [{ count: 0 }], nextCursor: null })
+              : name === 'listItems'
+                ? Promise.resolve({ rows: [], nextCursor: null })
+                : inventory.query(name, input as never)) as typeof inventory.query,
+        }
+      : inventory,
     purchasing,
     pay,
     // The demo keeps no log; the apps wire their diagnostics channel.
@@ -3132,6 +3178,16 @@ export function demoRepairRuntime(
     // The ledger as the screens read it: the store's methods, a servisan's payments and the Kas.
     money: {
       query: (name: string, input: Input) => {
+        if (name === 'storeStart') {
+          return Promise.resolve({
+            rows: [
+              newStore
+                ? { firstPaidAt: null, cashCounted: false }
+                : { firstPaidAt: HARNESS_NOW - 90 * 86_400_000, cashCounted: true },
+            ],
+            nextCursor: null,
+          });
+        }
         if (name === 'documentMoney') {
           const id = String(input['id']);
           const recorded = ledger.documentMoney(id);
@@ -3352,6 +3408,11 @@ export function demoRepairRuntime(
       priceListPages.set(mediaId, page);
       return Promise.resolve({ kind: 'read' as const, result: page });
     },
+    readKtp: () =>
+      Promise.resolve({
+        kind: 'read' as const,
+        result: { nik: '9271011203900001', name: 'YOHANIS CONTOH' },
+      }),
     // One phone waiting for pickup looks damaged in its handover photo, so the warning shows.
     checkHandoverPhoto: (ticketId: string) =>
       Promise.resolve(ticketId === 't-11' ? ('newDamage' as const) : ('fine' as const)),
