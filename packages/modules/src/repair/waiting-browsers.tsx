@@ -12,7 +12,7 @@ export interface WaitingBrowser {
   readonly id: string;
   /** "Chrome di Windows · Rina". */
   readonly name: string;
-  /** "Diminta Rina · 6 menit lalu". */
+  /** "Diminta oleh Rina · 6 menit lalu". */
   readonly detail: string;
 }
 

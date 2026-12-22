@@ -347,7 +347,9 @@ describe('the PC over the offline core', () => {
   it('tells the owner in Perlu dicek that a browser waits, and opens Perangkat on it', async () => {
     core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
     core.answers['devices.list'] = () => ({
-      waiting: [{ id: 'r-1', name: 'Chrome di Windows', detail: 'Diminta Rina', userName: 'Rina' }],
+      waiting: [
+        { id: 'r-1', name: 'Chrome di Windows', detail: 'Diminta oleh Rina', userName: 'Rina' },
+      ],
       active: [],
       blocked: [],
     });

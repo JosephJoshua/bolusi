@@ -1147,9 +1147,18 @@ function WhatCell({
           }
         />
       )}
-      {!withMeta || line.meta === '' ? null : (
-        <OverflowText text={line.meta} className="text-small text-text-muted" />
-      )}
+      {!withMeta || line.meta === '' ? null : <MetaLine meta={line.meta} />}
+    </span>
+  );
+}
+
+/** Who and when on one line under the title: a long name gives way, the time at its end never. */
+function MetaLine({ meta }: { readonly meta: string }): React.JSX.Element {
+  const at = meta.lastIndexOf(' · ');
+  return (
+    <span className="flex text-small text-text-muted">
+      <OverflowText text={at < 0 ? meta : meta.slice(0, at)} className="min-w-0" />
+      {at < 0 ? null : <span className="shrink-0 whitespace-pre">{meta.slice(at)}</span>}
     </span>
   );
 }
@@ -1301,7 +1310,12 @@ function attentionColumns(
       enableSorting: false,
       meta: { track: 'minmax(190px, 2fr)', fold: 1 },
       cell: ({ row: { original: item } }) => (
-        <OverflowText text={item.line.meta} className="text-small text-text-muted" />
+        // Never cut: when it was asked is at its end.
+        <OverflowText
+          text={unbrokenParts(item.line.meta)}
+          lines={2}
+          className="text-small text-text-muted"
+        />
       ),
     },
     {
@@ -1314,7 +1328,9 @@ function attentionColumns(
       },
       cell: ({ row: { original: item } }) =>
         item.line.value === null ? null : (
-          <span className="tabular text-body font-semibold text-text">{item.line.value}</span>
+          <span className="tabular text-body font-semibold text-text">
+            {item.section === 'list' ? item.counted : item.line.value}
+          </span>
         ),
     },
     ...(answer === null
@@ -1353,7 +1369,8 @@ function attentionRowHeight(items: readonly RankedRow[], hidden: readonly string
     ({ line }) =>
       line.what.length > ONE_LINE ||
       (!hidden.includes('on') && (line.on?.length ?? 0) > ONE_LINE) ||
-      (!hidden.includes('note') && (line.note?.length ?? 0) > ONE_LINE),
+      (!hidden.includes('note') && (line.note?.length ?? 0) > ONE_LINE) ||
+      (!hidden.includes('meta') && line.meta.length > ONE_LINE),
   );
   const under = (['on', 'note', 'meta'] as const).filter(
     (column) =>

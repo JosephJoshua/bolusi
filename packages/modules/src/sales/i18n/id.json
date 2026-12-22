@@ -567,7 +567,7 @@
     "badge": "Retur {amount}",
     "refundReason": "Retur barang",
     "approvalTitleOf": "Retur {count} barang dari {number}",
-    "byAsked": "Diminta {asker}, disetujui {name}",
+    "byAsked": "Diminta oleh {asker}, disetujui oleh {name}",
     "backBy": "Dikembalikan melalui",
     "backByOne": "Melalui {method}",
     "backDeposit": "Titipan pelanggan",

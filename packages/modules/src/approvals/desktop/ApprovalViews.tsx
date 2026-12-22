@@ -142,13 +142,16 @@ export function ApprovalDialog({
           decides ? (
             <>
               {beyond === null ? (
-                <p id={`${testId}.question`} className="mr-auto text-body font-semibold text-text">
+                <p
+                  id={`${testId}.question`}
+                  className="min-w-0 flex-1 text-balance text-body font-semibold text-text"
+                >
                   {ta('approvals.step.question')}
                 </p>
               ) : (
                 <p
                   id={`${testId}.question`}
-                  className="mr-auto text-small text-text-muted"
+                  className="min-w-0 flex-1 text-balance text-small text-text-muted"
                   data-testid={`${testId}.beyondLimit`}
                 >
                   {ta('approvals.step.beyondLimit', { amount: formatMoney(beyond) })}
@@ -159,6 +162,7 @@ export function ApprovalDialog({
                 onClick={() => act('rejectRequest', 'approvals.done.rejected')}
                 aria-describedby={`${testId}.question`}
                 disabled={runner.busy}
+                className="min-w-24"
                 data-testid={`${testId}.reject`}
               />
               <Button
@@ -168,6 +172,7 @@ export function ApprovalDialog({
                 aria-describedby={`${testId}.question`}
                 disabled={beyond !== null}
                 busy={runner.busy}
+                className="min-w-24"
                 data-testid={`${testId}.approve`}
               />
             </>
