@@ -92,6 +92,8 @@ export interface SendDraft {
   readonly requestedAt?: number | undefined;
   /** The answer of Tanya AI it was filled in by; it is sent under that id, with the AI mark. */
   readonly aiTurnId?: string | undefined;
+  /** The transfers it is sent in place of, by the answers that filled them in. */
+  readonly replaces?: readonly string[] | undefined;
 }
 
 export const EMPTY_SEND: SendDraft = { toStoreId: null, lines: [], note: '', requestId: null };
@@ -153,6 +155,7 @@ export function sendInput(draft: SendDraft) {
     lines: draft.lines.map((line) => ({ itemId: line.itemId, qty: line.qty })),
     ...(draft.requestId === null ? {} : { requestId: draft.requestId }),
     ...(draft.aiTurnId === undefined ? {} : { transferId: draft.aiTurnId }),
+    ...(draft.replaces === undefined ? {} : { replaces: [...draft.replaces] }),
   };
 }
 

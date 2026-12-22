@@ -17,6 +17,7 @@ import {
 } from '../transfers/ai-transfer.js';
 import { removeSendLine, setSendQty, type SendDraft } from '../transfers/form.js';
 import type { TransferDetailRow } from '../transfers/queries.js';
+import type { StockRequestDetailRow } from '../transfers/requests.js';
 import { QtyField } from './fields.js';
 
 const TEST_ID = 'inventory.desk.aiTransfer';
@@ -36,7 +37,7 @@ export function TransferDraftCard({
     case 'reading':
       return null;
     case 'open':
-      return <OpenTransfer draft={draft} start={card.start} />;
+      return <OpenTransfer draft={draft} start={card.start} requests={card.requests} />;
     case 'sent':
       return <SentTransfer draft={draft} transfer={card.transfer} onOpen={onOpenTransfer} />;
     case 'closed': {
@@ -77,7 +78,7 @@ function SentTransfer({
   readonly transfer: TransferDetailRow;
   readonly onOpen: (transferId: string) => void;
 }): React.JSX.Element {
-  const { headline, lines, outcome } = useSentTransfer(transfer);
+  const { headline, lines, outcome } = useSentTransfer(draft, transfer);
   return (
     <DraftCard
       title={ti('inventory.transfer.ai.savedTitle', { number: transfer.transferNumber })}
@@ -97,16 +98,21 @@ function SentTransfer({
 function OpenTransfer({
   draft,
   start,
+  requests,
 }: {
   readonly draft: DraftedTransfer;
   readonly start: SendDraft;
+  readonly requests: readonly StockRequestDetailRow[];
 }): React.JSX.Element {
-  const form = useTransferDraftForm(draft, start);
+  const form = useTransferDraftForm(draft, start, requests);
   return (
     <DraftCard
       title={ti('inventory.transfer.ai.title')}
       headline={form.headline}
-      lines={form.editing ? [] : form.lines}
+      lines={[
+        ...(form.answers === null ? [] : [form.answers]),
+        ...(form.editing ? [] : form.lines),
+      ]}
       place={sentFrom(draft)}
       warning={form.warning}
       errorCode={form.runner.errorCode}

@@ -22,12 +22,15 @@ export async function otherStores(db: TenantDb, storeId: string): Promise<readon
     .execute();
 }
 
-/** The transfer as Kiriman's own form takes it, refused where the store or every item is unclear. */
+/**
+ * The transfer as Kiriman's own form takes it, refused where the store or every item is unclear.
+ * `readings`: the items of the list that one of those not filled in may be.
+ */
 export async function draftedTransfer(
   db: TenantDb,
   asked: { readonly toStoreId?: string | undefined; readonly lines: readonly AskedPart[] },
   stores: readonly StoreNamed[],
-): Promise<StockTransferDraft> {
+): Promise<{ readonly draft: StockTransferDraft; readonly readings: readonly string[] }> {
   const to = stores.find((store) => store.id === asked.toStoreId);
   if (to === undefined) {
     throw new ToolRefusal(
@@ -36,7 +39,10 @@ export async function draftedTransfer(
         : `Which store the goods go to is not clear. Ask back which of: ${stores.map((store) => store.name).join('; ')}.`,
     );
   }
-  const { lines, unmatched, readings } = await partsAsked(db, asked.lines);
+  const { lines, unmatched, readings } = await partsAsked(
+    db,
+    asked.lines.filter((line) => line.qty > 0),
+  );
   if (lines.length === 0) {
     throw new ToolRefusal(
       readings.length > 1
@@ -45,10 +51,13 @@ export async function draftedTransfer(
     );
   }
   return {
-    kind: 'inventory.transfer',
-    toStoreId: to.id,
-    toStoreName: to.name,
-    lines,
-    unmatched,
+    draft: {
+      kind: 'inventory.transfer',
+      toStoreId: to.id,
+      toStoreName: to.name,
+      lines,
+      unmatched,
+    },
+    readings,
   };
 }

@@ -211,6 +211,34 @@ describe('sending', () => {
     expect((await a.ownOps()).filter((op) => op.type === 'inventory.stock_sent')).toHaveLength(1);
   });
 
+  test('goods sent in place of a transfer wait until it is back, whatever the phone had heard', async () => {
+    const { a, b, sync } = await twoStores(7313);
+    const lcd = await addItem(a, 'LCD A', 10);
+    const send = async (qty: number, replaces: readonly string[] = []) =>
+      (
+        (await a.runInventory(
+          'sendTransfer',
+          { toStoreId: b.storeId, note: null, lines: [{ itemId: lcd, qty }], replaces },
+          a.storeOwnerId,
+        )) as { transferId: string }
+      ).transferId;
+    const first = await send(3);
+    await expectRefused(send(5, [first]), 'VALIDATION_FAILED');
+    await a.runInventory('cancelTransfer', { transferId: first, reason: null }, a.storeOwnerId);
+    const second = await send(5, [first]);
+    await sync(a, b);
+    await b.runInventory(
+      'receiveTransfer',
+      { transferId: second, note: null, lines: [{ itemId: lcd, qty: 5 }] },
+      b.storeOwnerId,
+    );
+    await sync(a, b);
+    await expectRefused(send(6, [second]), 'VALIDATION_FAILED');
+    // One the phone has not heard of is the server's to find: nothing here stands in the way.
+    await send(1, ['01920000-0000-7000-8000-0000000e0009']);
+    expect(await onHand(a, lcd)).toBe(4);
+  });
+
   test('a store cannot send to itself', async () => {
     const { a } = await twoStores(7304);
     const lcd = await addItem(a, 'LCD A', 3);

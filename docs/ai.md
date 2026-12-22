@@ -686,8 +686,9 @@ The cards live in their modules (`money/cost-draft.tsx`, `purchasing/order-draft
   A store not said, or an item that may be several, is asked back, and goods wanted from another
   store are never filled in as leaving this one. The card says where they go and come from, marks
   what is more than the stock here, and its counts can be changed; "Kirim barang" sends them with
-  Kiriman's own command, under the answer's id, so one ask is one Kiriman. A correction of one
-  already sent waits until that one is cancelled. Drafted only for someone who may send goods from
+  Kiriman's own command, under the answer's id, so one ask is one Kiriman. Goods within a waiting
+  Permintaan barang of that store answer it; others it asked for are pointed out. A correction of one
+  already sent waits until that one is back, which the server checks too. Drafted only for someone who may send goods from
   this store (`inventory.transfer`); at most 20 items.
 - **Pesan ke pelanggan** (2026-12-06): "kabari servisan 12, LCD masih dikirim"
   writes the news for the customer and names the servisan as the person did (its

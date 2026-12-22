@@ -120,7 +120,8 @@
     "notConsigned": "This item is not Titip jual.",
     "notConsignedHere": "This item is not Titip jual from this supplier.",
     "consignmentBackdated": "This device’s clock is behind. Check the clock and try again.",
-    "ownerNotYours": "Only the server records whose goods a movement is."
+    "ownerNotYours": "Only the server records whose goods a movement is.",
+    "replacedStands": "The transfer it replaces is not cancelled yet."
   },
   "list": {
     "requested": "{count} already requested",
@@ -613,7 +614,7 @@
       "savedTitle": "Transfer {number}",
       "from": "From {store}",
       "line": "{qty} × {name}",
-      "unmatched": "Not sent, not found on the parts list:",
+      "unmatched": "Not sent, check the name:",
       "short": "More than the stock here.",
       "shortLine": "{line} ({extra} more than the stock)",
       "send": "Send items",
@@ -623,7 +624,9 @@
       "corrected": "Replaced by the transfer below",
       "elsewhere": "Prepared for {store}. Send it from that store’s device.",
       "earlier": "The earlier transfer, {number}, was already sent. Cancel it first, then send this one.",
-      "unreadable": "It cannot be read on this device yet. Open this conversation again."
+      "unreadable": "It cannot be read on this device yet. Open this conversation again.",
+      "earlierArrived": "The earlier transfer, {number}, has arrived. Ask for a new one with what is missing.",
+      "requested": "{store} already asked for this. Answer it in Kiriman, under Requests, so it is not sent twice."
     }
   },
   "pick": {

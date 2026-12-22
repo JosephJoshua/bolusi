@@ -46,6 +46,7 @@ export const INVENTORY_REFUSALS = defineRefusals('inventory', [
   'transferMismatch',
   'transferCancelled',
   'sameStore',
+  'replacedStands',
   // Smart reordering (reorder-settings.ts): a store's own "Pesan tiap".
   'wrongStore',
   'notOnTransfer',

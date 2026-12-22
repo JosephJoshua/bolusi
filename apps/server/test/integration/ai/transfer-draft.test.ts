@@ -69,7 +69,18 @@ test('goods are filled in for another store of the business, from its own list',
     { part: 'lcd a55', qty: 3 },
     { part: 'baterai iphone', qty: 2 },
   ];
-  const sent = await send({ toStoreId: shop.storeB, lines });
+  // An item that may be two is asked back first; the card names it when it still is not clear.
+  const which = await send({ toStoreId: shop.storeB, lines });
+  expect(which.body.drafts).toBeUndefined();
+  expect(JSON.stringify(model.calls.at(-1)!.messages)).toContain('Ask back which one');
+  model.script.push([
+    ['ask_back', { question: 'Baterai mana?', choices: [{ label: '11' }, { label: '11 Pro' }] }],
+  ]);
+  const asked = await askIn(h, shop.device.token, shop.owner, 'kirim baterai iphone');
+  const sent = await send(
+    { toStoreId: shop.storeB, lines },
+    { words: 'yang mana saja', conversationId: asked.body.conversationId! },
+  );
   expect(sent.system).toContain(shop.storeB);
   expect(sent.body.drafts).toStrictEqual([
     {
@@ -87,6 +98,35 @@ test('goods are filled in for another store of the business, from its own list',
     { words: 'eh, 5 saja', conversationId: sent.body.conversationId! },
   );
   expect(fixed.body.drafts).toMatchObject([{ lines: [{ qty: 5 }], replaces: [sent.body.turnId] }]);
+});
+
+test('a correction takes the place of what goes to the same store, and one card says what is left', async () => {
+  await item('LCD Samsung A55');
+  const storeC = uuidv7();
+  await h.idb.db
+    .insertInto('stores')
+    .values({ id: storeC, tenantId: shop.tenantId, name: 'Biak', createdAt: String(NOV30) })
+    .execute();
+  const lcd = (qty: number) => [{ part: 'lcd a55', qty }];
+  const toB = await send({ toStoreId: shop.storeB, lines: lcd(3) });
+  const { conversationId } = toB.body;
+  await send(
+    { toStoreId: storeC, lines: lcd(3) },
+    { words: 'kirim 3 juga ke Biak', conversationId: conversationId! },
+  );
+  const fixed = await send(
+    { toStoreId: shop.storeB, lines: lcd(5), corrects: true },
+    { words: 'yang pertama jadi 5', conversationId: conversationId! },
+  );
+  expect(fixed.body.drafts).toMatchObject([{ replaces: [toB.body.turnId] }]);
+  const args = { direction: 'out', corrects: false, lines: lcd(1) };
+  model.script.push([
+    ['draft_transfer', { ...args, toStoreId: storeC }],
+    ['draft_transfer', { ...args, toStoreId: shop.storeB }],
+  ]);
+  const both = await askIn(h, shop.device.token, shop.owner, 'kirim 1 lcd a55 ke Biak dan Sentani');
+  expect(both.body.drafts).toMatchObject([{ toStoreName: 'Biak' }]);
+  expect(both.body.answer).toContain('Kiriman ke Sentani belum saya siapkan');
 });
 
 test('a store not said, this store, and goods not on the list are asked about', async () => {

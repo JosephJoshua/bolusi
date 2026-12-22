@@ -25,7 +25,8 @@ afterEach(cleanup);
 
 function show(
   draft: Partial<Parameters<typeof TransferDraftCard>[0]['draft']> = {},
-  sent: Readonly<Record<string, string>> = {},
+  sent: Readonly<Record<string, 'sent' | 'done' | 'cancelled'>> = {},
+  requested: Readonly<Record<string, number>> | null = null,
 ) {
   const run = vi.fn(() => Promise.resolve({ transferId: FIRST }));
   const onOpenTransfer = vi.fn();
@@ -36,19 +37,41 @@ function show(
     query: (name: string, input: { transferId?: string; itemId?: string }) =>
       Promise.resolve({
         rows:
-          name === 'getItem'
-            ? [{ id: input.itemId, name: `Barang ${input.itemId!}`, onHand: 2 }]
-            : sent[input.transferId!] === undefined
+          name === 'listStockRequests' || name === 'getStockRequest'
+            ? requested === null
               ? []
               : [
                   {
-                    id: input.transferId,
-                    transferNumber: 'TR-K7Q-0004',
-                    toStoreId: 'there',
-                    stage: sent[input.transferId!],
-                    lines: [{ itemId: 'a', name: 'Barang a', sent: 2 }],
+                    id: 'request',
+                    direction: 'in',
+                    storeId: 'there',
+                    closedAs: null,
+                    createdAt: Date.UTC(2026, 10, 30),
+                    lines: Object.entries(requested).map(([itemId, qty]) => ({ itemId, qty })),
                   },
-                ],
+                ]
+            : name === 'getItem'
+              ? [{ id: input.itemId, name: `Barang ${input.itemId!}`, onHand: 2 }]
+              : sent[input.transferId!] === undefined
+                ? []
+                : [
+                    {
+                      id: input.transferId,
+                      transferNumber: 'TR-K7Q-0004',
+                      toStoreId: 'there',
+                      stage: sent[input.transferId!],
+                      can: { cancel: sent[input.transferId!] === 'sent' },
+                      lines: [
+                        {
+                          itemId: 'a',
+                          name: 'Barang a',
+                          sent: 2,
+                          arrived: sent[input.transferId!] === 'done' ? 2 : 0,
+                          back: sent[input.transferId!] === 'cancelled' ? 2 : 0,
+                        },
+                      ],
+                    },
+                  ],
       }),
     run,
   } as unknown as InventoryRuntime;
@@ -112,9 +135,42 @@ describe('goods for another store filled in by Tanya AI', () => {
     expect(await text()).toContain('TR-K7Q-0004, sudah dikirim');
     expect(primary()).toBeNull();
     cleanup();
-    show({ replaces: [SECOND] }, { [SECOND]: 'cancelled' });
+    // One that arrived cannot be cancelled any more.
+    show({ replaces: [SECOND] }, { [SECOND]: 'done' });
+    expect(await text()).toContain('TR-K7Q-0004, sudah diterima');
+    expect(primary()).toBeNull();
+    cleanup();
+    const { run } = show({ replaces: [SECOND] }, { [SECOND]: 'cancelled' });
     expect(await text()).toContain('belum dikirim');
-    expect(primary()).not.toBeNull();
+    fireEvent.click(primary()!);
+    await waitFor(() => expect(run).toHaveBeenCalledOnce());
+    expect(run).toHaveBeenCalledWith(
+      'sendTransfer',
+      expect.objectContaining({ replaces: [SECOND] }),
+      { aiTurnId: FIRST },
+    );
+  });
+
+  it('answer the request of that store when they are within it, and say so when they are not', async () => {
+    const { run } = show({}, {}, { a: 2, b: 5 });
+    expect(await text()).toMatch(/Permintaan\sToko\sManokwari,\s30\sNov/);
+    fireEvent.click(primary()!);
+    await waitFor(() => expect(run).toHaveBeenCalledOnce());
+    expect(run).toHaveBeenCalledWith(
+      'sendTransfer',
+      expect.objectContaining({ requestId: 'request' }),
+      { aiTurnId: FIRST },
+    );
+    cleanup();
+    const more = show({}, {}, { a: 1 });
+    expect(await text()).toContain('Toko Manokwari sudah meminta barang ini');
+    fireEvent.click(primary()!);
+    await waitFor(() => expect(more.run).toHaveBeenCalledOnce());
+    expect(more.run).toHaveBeenCalledWith(
+      'sendTransfer',
+      expect.not.objectContaining({ requestId: expect.anything() }),
+      { aiTurnId: FIRST },
+    );
   });
 
   it('are not sent from another store, nor once corrected', async () => {

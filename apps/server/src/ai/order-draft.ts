@@ -18,16 +18,29 @@ async function partsNamed(
   words: string,
 ): Promise<readonly { readonly id: string; readonly name: string }[]> {
   if (words.trim() === '') return [];
-  return db
-    .selectFrom('inventoryItems')
-    .select(['id', 'name'])
-    .where('archived', '=', 0)
-    .where(wordsIn(sql.ref('name'), words))
-    .orderBy(sql`lower(name) = lower(${words.trim()})`, 'desc')
-    .orderBy(sql`length(name)`)
-    .orderBy('name')
-    .limit(CANDIDATES)
-    .execute();
+  return (
+    db
+      .selectFrom('inventoryItems')
+      .select(['id', 'name'])
+      .where('archived', '=', 0)
+      // Jasa has no stock to order or to send.
+      .where(({ not, exists, selectFrom }) =>
+        not(
+          exists(
+            selectFrom('inventoryCategories as c')
+              .select('c.id')
+              .whereRef('c.id', '=', 'inventoryItems.categoryId')
+              .where('c.service', '=', 1),
+          ),
+        ),
+      )
+      .where(wordsIn(sql.ref('name'), words))
+      .orderBy(sql`lower(name) = lower(${words.trim()})`, 'desc')
+      .orderBy(sql`length(name)`)
+      .orderBy('name')
+      .limit(CANDIDATES)
+      .execute()
+  );
 }
 
 export interface AskedPart {
@@ -59,7 +72,7 @@ export async function partsAsked(
     const part = exact ?? (found.length === 1 ? found[0] : undefined);
     if (part === undefined) {
       unmatched.push(`${String(qty)} × ${said}`);
-      readings = found.map((one) => one.name);
+      if (found.length > 1) readings = found.map((one) => one.name);
       continue;
     }
     // The same part named twice is one line.

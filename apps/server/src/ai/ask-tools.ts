@@ -701,8 +701,8 @@ export const ASK_TOOLS = {
           'Goods from another store are asked for by the person, not filled in here: Barang, Kiriman, Permintaan, "Minta barang". Tell them that way.',
         );
       }
-      const draft = await draftedTransfer(db, args, person.sendsTo);
-      return { result: { filledIn: draft }, draft, corrects: args.corrects };
+      const { draft, readings } = await draftedTransfer(db, args, person.sendsTo);
+      return { result: { filledIn: draft }, draft, corrects: args.corrects, readings };
     },
   }),
 
