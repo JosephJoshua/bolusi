@@ -1713,6 +1713,8 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       assistantFor(userId).openSummary(day),
     'assistant.removeConversation': (userId: string, id: string) =>
       assistantFor(userId).removeConversation(id),
+    'assistant.memories': (userId: string) => assistantFor(userId).memories(),
+    'assistant.forgetMemory': (userId: string, id: string) => assistantFor(userId).forgetMemory(id),
     'assistant.rateTurn': (
       userId: string,
       conversationId: string,

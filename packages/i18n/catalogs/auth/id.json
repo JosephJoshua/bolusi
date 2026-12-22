@@ -848,6 +848,21 @@
       "gone": "Percakapan ini sudah dihapus.",
       "loading": "Memuat riwayat…"
     },
+    "memory": {
+      "title": "Yang diingat",
+      "intro": "Digunakan saat menjawab Anda. Hanya Anda yang dapat melihatnya.",
+      "empty": "Belum ada yang diingat",
+      "loading": "Memuat catatan…",
+      "kept": "Diingat",
+      "forget": "Lupakan",
+      "forgotten": "Dilupakan",
+      "failed": "Belum dilupakan. Coba lagi.",
+      "confirm": "Lupakan catatan ini?",
+      "confirmBody": "“{text}” tidak akan digunakan lagi saat menjawab Anda.",
+      "example": "Contoh: tulis “Ingat, toko pusat berarti Sorong Kota”.",
+      "forgetOne": "Lupakan: {text}",
+      "entry": "Catatan Tanya AI tentang Anda"
+    },
     "askAgain": "Tanya lagi",
     "welcome": "Tanyakan angka usaha Anda",
     "voice": {

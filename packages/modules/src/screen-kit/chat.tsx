@@ -215,14 +215,14 @@ export function useChat<O>({
   };
 }
 
-export type ChatHistoryState<C, F extends string> =
+export type KeptListState<C, F extends string> =
   | { readonly kind: 'closed' }
   | { readonly kind: 'loading' }
-  | { readonly kind: 'listed'; readonly conversations: readonly C[] }
+  | { readonly kind: 'listed'; readonly items: readonly C[] }
   | { readonly kind: F };
 
-export interface ChatHistory<C, F extends string> {
-  readonly state: ChatHistoryState<C, F>;
+export interface KeptList<C, F extends string> {
+  readonly state: KeptListState<C, F>;
   /** Lists them afresh from the server. */
   readonly open: () => void;
   readonly close: () => void;
@@ -230,22 +230,22 @@ export interface ChatHistory<C, F extends string> {
   readonly remove: (id: string) => void;
 }
 
-/** The person's earlier conversations, read from the server each time the history opens. */
-export function useChatHistory<C extends { readonly id: string }, F extends string>(
+/** What the server keeps for the person (their earlier conversations), read each time it opens. */
+export function useKeptList<C extends { readonly id: string }, F extends string>(
   list: () => Promise<
-    { readonly kind: 'listed'; readonly conversations: readonly C[] } | { readonly kind: F }
+    { readonly kind: 'listed'; readonly items: readonly C[] } | { readonly kind: F }
   >,
   remove: (id: string) => Promise<'removed' | F>,
-): ChatHistory<C, F> {
-  const [state, setState] = useState<ChatHistoryState<C, F>>({ kind: 'closed' });
+): KeptList<C, F> {
+  const [state, setState] = useState<KeptListState<C, F>>({ kind: 'closed' });
   const live = useLive();
-  // A list asked for before the history closed never reopens it.
+  // A list asked for before it was closed never reopens it.
   const opened = useRef(0);
   const open = useCallback(() => {
     opened.current += 1;
     const asked = opened.current;
     // A list already shown stays while it is read again.
-    setState((now) => ('conversations' in now ? now : { kind: 'loading' }));
+    setState((now) => ('items' in now ? now : { kind: 'loading' }));
     void list().then((outcome) => {
       if (live.current && opened.current === asked) setState(outcome);
     });
@@ -260,14 +260,60 @@ export function useChatHistory<C extends { readonly id: string }, F extends stri
     close,
     remove: (id) => {
       setState((now) =>
-        'conversations' in now
-          ? { kind: 'listed', conversations: now.conversations.filter((one) => one.id !== id) }
-          : now,
+        'items' in now ? { kind: 'listed', items: now.items.filter((one) => one.id !== id) } : now,
       );
       void remove(id).then((outcome) => {
         if (live.current && outcome !== 'removed') open();
       });
     },
+  };
+}
+
+export interface ChatMemories<M, F extends string> {
+  /** Everything remembered, once opened: without what was forgotten here. */
+  readonly list: Pick<KeptList<M, F>, 'state' | 'open' | 'close'>;
+  readonly forget: (id: string) => void;
+  /** Forgotten here, in the list or on the answer that kept it. */
+  readonly forgotten: (id: string) => boolean;
+  /** Whether forgetting it did not work: it is still remembered. */
+  readonly failed: (id: string) => boolean;
+}
+
+/**
+ * What Tanya AI remembers for the person (docs/ai.md, "What it remembers"). Forgetting shows at
+ * once, on the answer and in the list; one the server refuses comes back and says so.
+ */
+export function useMemories<M extends { readonly id: string }, F extends string>(
+  read: () => Promise<
+    { readonly kind: 'listed'; readonly items: readonly M[] } | { readonly kind: F }
+  >,
+  remove: (id: string) => Promise<'removed' | F>,
+): ChatMemories<M, F> {
+  const { state, open, close } = useKeptList<M, F>(read, remove);
+  const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
+  const [failures, setFailures] = useState<ReadonlySet<string>>(new Set());
+  const live = useLive();
+  const forget = (id: string): void => {
+    setGone((now) => new Set(now).add(id));
+    setFailures((now) => new Set([...now].filter((one) => one !== id)));
+    void remove(id).then((outcome) => {
+      if (outcome === 'removed' || !live.current) return;
+      setGone((now) => new Set([...now].filter((one) => one !== id)));
+      setFailures((now) => new Set(now).add(id));
+    });
+  };
+  return {
+    list: {
+      state:
+        'items' in state
+          ? { kind: 'listed', items: state.items.filter((one) => !gone.has(one.id)) }
+          : state,
+      open,
+      close,
+    },
+    forget,
+    forgotten: (id) => gone.has(id),
+    failed: (id) => failures.has(id),
   };
 }
 

@@ -19,11 +19,13 @@ import {
   assistantFailure,
   assistantKept,
   correctedAnswers,
+  forgottenLater,
   transcribedText,
   type AnsweredDraft,
   voiceFailure,
   voiceListening,
   type AssistantConversation,
+  type AssistantMemory,
   type AssistantOutcome,
 } from '@bolusi/device/models/assistant/model';
 import { answerBlocks } from '@bolusi/device/models/assistant/answer';
@@ -31,12 +33,14 @@ import { t } from '@bolusi/i18n';
 import {
   useChartSaves,
   useChat,
-  useChatHistory,
+  useKeptList,
+  useMemories,
+  type ChatMemories,
   useFindingVerdicts,
   useVoice,
   useVoiceLevel,
   type ChartSaveState,
-  type ChatHistory,
+  type KeptList,
   type ChatTurn,
   type FindingVerdicts,
   type HeldRecords,
@@ -44,7 +48,7 @@ import {
   type Voice,
   type VoiceRecorder,
 } from '@bolusi/modules/screen-kit';
-import { AI_CONVERSATION_KEEP_DAYS } from '@bolusi/schemas';
+import { AI_CONVERSATION_KEEP_DAYS, type AiMemory } from '@bolusi/schemas';
 import {
   ActionChip,
   AppShell,
@@ -54,6 +58,12 @@ import {
   Icon,
   InlineAction,
   ListRow,
+  EmptyState,
+  bleedMargins,
+  bleedPadding,
+  useBleed,
+  RowDivider,
+  Rows,
   Text,
   TextButton,
   ToggleChip,
@@ -66,7 +76,7 @@ import {
   touch,
   type,
 } from '@bolusi/ui';
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { AnswerBlocks, AnswerFoot, type SourceProps } from './AnswerView.js';
@@ -142,15 +152,22 @@ export function AssistantScreen({
             voice.state.outcome.kind === 'written' ? 'unavailable' : voice.state.outcome.kind,
           )
         : null;
-  const history = useChatHistory<AssistantConversation, ChartsFailure>(
+  const history = useKeptList<AssistantConversation, ChartsFailure>(
     controls.conversations as () => Promise<ConversationsOutcome>,
     controls.removeConversation,
   );
+  const memories = useMemories<AssistantMemory, ChartsFailure>(
+    controls.memories,
+    controls.forgetMemory,
+  );
+  const [forgetting, setForgetting] = useState<AiMemory | null>(null);
   const saves = useChartSaves(controls.saveChart);
   const [opening, setOpening] = useState<string | null>(null);
   const [openFailed, setOpenFailed] = useState<string | null>(null);
   const [removing, setRemoving] = useState<AssistantConversation | null>(null);
-  const inHistory = history.state.kind !== 'closed';
+  const inMemories = memories.list.state.kind !== 'closed';
+  const inHistory = history.state.kind !== 'closed' && !inMemories;
+  const reading = inHistory || inMemories;
 
   const load = useCallback(
     (id: string, opened: Promise<OpenConversationOutcome>) => {
@@ -196,6 +213,7 @@ export function AssistantScreen({
   }, [left, open, openSummary, summaryDay]);
   const { conversationId } = chat;
   const corrected = useMemo(() => correctedAnswers(chat.turns), [chat.turns]);
+  const later = useMemo(() => forgottenLater(chat.turns), [chat.turns]);
   const heldRecords = useMemo((): HeldRecords | undefined => {
     const opener = records?.opener;
     if (records === undefined || opener === undefined) return records;
@@ -213,13 +231,19 @@ export function AssistantScreen({
 
   return (
     <AppShell
-      title={inHistory ? t('auth.assistant.history.title') : t('auth.assistant.title')}
+      title={
+        inMemories
+          ? t('auth.assistant.memory.title')
+          : inHistory
+            ? t('auth.assistant.history.title')
+            : t('auth.assistant.title')
+      }
       titleVariant="detail"
-      onBack={inHistory ? history.close : onClose}
+      onBack={inMemories ? memories.list.close : inHistory ? history.close : onClose}
       backLabel={t('core.action.back')}
       syncChip={null}
       avatar={
-        inHistory ? (
+        reading ? (
           <View testID="assistant-no-avatar" />
         ) : (
           <View style={styles.headerActions}>
@@ -257,7 +281,7 @@ export function AssistantScreen({
         ) : undefined
       }
       bottomAction={
-        inHistory ? undefined : (
+        reading ? undefined : (
           <View style={styles.composerStack}>
             {voiceProblem === null ? null : (
               <Banner
@@ -298,7 +322,21 @@ export function AssistantScreen({
         )
       }
       overlay={
-        removing === null ? undefined : (
+        forgetting !== null ? (
+          <ConfirmSheet
+            title={t('auth.assistant.memory.confirm')}
+            message={t('auth.assistant.memory.confirmBody', { text: quoted(forgetting.text) })}
+            confirmLabel={t('auth.assistant.memory.forget')}
+            tone="destructive"
+            onConfirm={() => {
+              memories.forget(forgetting.id);
+              setForgetting(null);
+            }}
+            cancelLabel={t('core.action.back')}
+            onCancel={() => setForgetting(null)}
+            testID="assistant-confirm-forget"
+          />
+        ) : removing === null ? undefined : (
           <ConfirmSheet
             title={t('auth.assistant.history.confirmDelete')}
             message={t('auth.assistant.history.confirmDeleteBody')}
@@ -317,8 +355,16 @@ export function AssistantScreen({
       }
       testID="assistant-screen"
     >
-      {inHistory ? (
-        <HistoryList history={history} opening={opening} onOpen={open} onRemove={setRemoving} />
+      {inMemories ? (
+        <MemoryList memories={memories} onForget={setForgetting} />
+      ) : inHistory ? (
+        <HistoryList
+          history={history}
+          opening={opening}
+          onOpen={open}
+          onRemove={setRemoving}
+          onOpenMemories={memories.list.open}
+        />
       ) : (
         <Conversation
           turns={chat.turns}
@@ -332,6 +378,14 @@ export function AssistantScreen({
               draft.turnId !== null && corrected.has(draft.turnId),
             )
           }
+          remembered={(one) => (
+            <Remembered
+              memory={one}
+              memories={memories}
+              gone={later.has(one.id)}
+              onForget={() => setForgetting(one)}
+            />
+          )}
           onOpenSummary={() => openSummary()}
           summaryOpening={opening === SUMMARY_OPENING}
           verdicts={verdicts}
@@ -355,6 +409,7 @@ function Conversation({
   onAsk,
   onRate,
   draftCards,
+  remembered,
   onOpenSummary,
   summaryOpening,
   verdicts,
@@ -366,6 +421,7 @@ function Conversation({
   readonly onAsk: (question: string) => void;
   readonly onRate: (key: string, helpful: boolean) => void;
   readonly draftCards: (draft: AnsweredDraft) => ReactNode;
+  readonly remembered: (memory: AiMemory) => ReactNode;
   readonly onOpenSummary: () => void;
   readonly summaryOpening: boolean;
   readonly verdicts: FindingVerdicts;
@@ -456,6 +512,7 @@ function Conversation({
               onAsk={onAsk}
               onRate={(helpful) => onRate(turn.key, helpful)}
               draftCards={draftCards}
+              remembered={remembered}
               verdicts={verdicts}
               records={records}
               figureFooter={figureFooter}
@@ -542,6 +599,7 @@ function Turn({
   onAsk,
   onRate,
   draftCards,
+  remembered,
   verdicts,
   records,
   figureFooter,
@@ -551,6 +609,7 @@ function Turn({
   readonly onAsk: (question: string) => void;
   readonly onRate: (helpful: boolean) => void;
   readonly draftCards: (draft: AnsweredDraft) => ReactNode;
+  readonly remembered: (memory: AiMemory) => ReactNode;
   readonly verdicts: FindingVerdicts;
 }): React.JSX.Element {
   const outcome = turn.outcome;
@@ -628,6 +687,9 @@ function Turn({
               </View>
             );
           })}
+          {outcome.answer.remembered.map((one) => (
+            <Fragment key={one.id}>{remembered(one)}</Fragment>
+          ))}
           {/* Rated once the whole answer, its lists and charts too, has been read. */}
           <AnswerFoot
             sources={outcome.answer.others}
@@ -854,24 +916,161 @@ function Rating({
   );
 }
 
+type Remembering = ChatMemories<AssistantMemory, ChartsFailure>;
+
+/** A note as it stands inside a sentence. */
+const quoted = (text: string): string => text.replace(/\.$/, '');
+
+/** Everything Tanya AI remembers for the person, each to be forgotten. */
+function MemoryList({
+  memories,
+  onForget,
+}: {
+  readonly memories: Remembering;
+  readonly onForget: (memory: AiMemory) => void;
+}): React.JSX.Element {
+  const { state } = memories.list;
+  const bleed = useBleed();
+  if (state.kind === 'listed' && state.items.length === 0) {
+    return (
+      <EmptyState
+        title={t('auth.assistant.memory.empty')}
+        hint={t('auth.assistant.memory.example')}
+        testID="assistant-memories-empty"
+      />
+    );
+  }
+  return (
+    <ScrollView
+      style={[styles.scroll, bleedMargins(bleed)]}
+      contentContainerStyle={[styles.page, bleedPadding(bleed)]}
+      testID="assistant-memories"
+    >
+      <Text style={styles.kept}>{t('auth.assistant.memory.intro')}</Text>
+      {state.kind === 'closed' || state.kind === 'loading' ? (
+        <View style={styles.asking}>
+          <ActivityIndicator size="small" color={color.primary} />
+          <Text style={styles.muted}>{t('auth.assistant.memory.loading')}</Text>
+        </View>
+      ) : state.kind !== 'listed' ? (
+        <Banner
+          variant={state.kind === 'offline' ? 'warning' : 'danger'}
+          message={assistantFailure(state.kind)}
+        />
+      ) : (
+        <Rows>
+          {state.items.map((memory) => (
+            <View key={memory.id} style={styles.memory} testID="assistant-memory">
+              <View style={styles.memoryText}>
+                <Text style={styles.answer}>{memory.text}</Text>
+                <Text style={styles.muted}>{memory.when}</Text>
+                {memories.failed(memory.id) ? (
+                  <Text style={styles.saveFailed} accessibilityLiveRegion="polite">
+                    {t('auth.assistant.memory.failed')}
+                  </Text>
+                ) : null}
+              </View>
+              <TextButton
+                label={t('auth.assistant.memory.forget')}
+                accessibilityLabel={t('auth.assistant.memory.forgetOne', { text: memory.text })}
+                tone="danger"
+                edge="end"
+                onPress={() => onForget(memory)}
+                testID="assistant-forget"
+              />
+            </View>
+          ))}
+        </Rows>
+      )}
+    </ScrollView>
+  );
+}
+
+/** What an answer remembered, said under it so nothing is kept unseen, with a way to take it back. */
+function Remembered({
+  memory,
+  memories,
+  gone,
+  onForget,
+}: {
+  readonly memory: AiMemory;
+  readonly memories: Remembering;
+  /** A later answer here forgot it, or remembered it anew. */
+  readonly gone: boolean;
+  readonly onForget: () => void;
+}): React.JSX.Element {
+  const forgotten = gone || memories.forgotten(memory.id);
+  return (
+    <InlineAction
+      action={
+        forgotten ? null : (
+          <TextButton
+            label={t('auth.assistant.memory.forget')}
+            edge="end"
+            onPress={onForget}
+            testID="assistant-remembered-forget"
+          />
+        )
+      }
+      testID="assistant-remembered"
+    >
+      <View style={styles.remembered}>
+        <View style={styles.summaryLookIcon}>
+          <Icon
+            name={forgotten ? 'forgotten' : 'remembered'}
+            size={size.iconChip}
+            color={forgotten ? color.textMuted : color.primary}
+          />
+        </View>
+        <Text style={styles.rememberedText} accessibilityLiveRegion="polite">
+          <Text style={styles.rememberedLabel}>
+            {forgotten ? t('auth.assistant.memory.forgotten') : t('auth.assistant.memory.kept')}
+          </Text>
+          {`\n${memory.text}`}
+        </Text>
+      </View>
+      {!forgotten && memories.failed(memory.id) ? (
+        <Text style={styles.saveFailed} accessibilityLiveRegion="polite">
+          {t('auth.assistant.memory.failed')}
+        </Text>
+      ) : null}
+    </InlineAction>
+  );
+}
+
 function HistoryList({
   history,
   opening,
   onOpen,
   onRemove,
+  onOpenMemories,
 }: {
-  readonly history: ChatHistory<AssistantConversation, ChartsFailure>;
+  readonly history: KeptList<AssistantConversation, ChartsFailure>;
   readonly opening: string | null;
   readonly onOpen: (id: string) => void;
   readonly onRemove: (conversation: AssistantConversation) => void;
+  readonly onOpenMemories: () => void;
 }): React.JSX.Element {
   const state = history.state;
+  const bleed = useBleed();
   return (
     <ScrollView
-      style={styles.scroll}
-      contentContainerStyle={styles.page}
+      style={[styles.scroll, bleedMargins(bleed)]}
+      contentContainerStyle={[styles.page, bleedPadding(bleed)]}
       testID="assistant-history-list"
     >
+      <View style={bleedMargins(bleed)}>
+        <ListRow
+          primaryText={t('auth.assistant.memory.title')}
+          secondaryText={t('auth.assistant.memory.entry')}
+          emphasis
+          onPress={onOpenMemories}
+          showChevron
+          bleed={bleed}
+          testID="assistant-memories-open"
+        />
+        <RowDivider />
+      </View>
       {state.kind === 'closed' || state.kind === 'loading' ? (
         <View style={styles.asking}>
           <ActivityIndicator size="small" color={color.primary} />
@@ -882,12 +1081,13 @@ function HistoryList({
           variant={state.kind === 'offline' ? 'warning' : 'danger'}
           message={assistantFailure(state.kind)}
         />
-      ) : state.conversations.length === 0 ? (
+      ) : state.items.length === 0 ? (
         <Text style={styles.muted}>{t('auth.assistant.history.empty')}</Text>
       ) : (
-        <View>
-          {state.conversations.map((conversation) => (
+        <View style={bleedMargins(bleed)}>
+          {state.items.map((conversation) => (
             <ListRow
+              bleed={bleed}
               key={conversation.id}
               primaryText={conversation.title}
               secondaryText={conversation.when}
@@ -1078,6 +1278,16 @@ const styles = StyleSheet.create({
   },
   rated: { ...type.bodySm, color: color.textMuted, flexShrink: 1 },
   kept: { ...type.bodySm, color: color.textMuted },
+  memory: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.sm,
+    paddingVertical: space.md,
+  },
+  memoryText: { flex: 1, minWidth: 0, gap: space.xs },
+  remembered: { flexDirection: 'row', gap: space.sm },
+  rememberedText: { ...type.bodySm, color: color.textMuted, flexShrink: 1 },
+  rememberedLabel: { ...type.bodySm, color: color.textMuted, fontWeight: '700' },
   save: { alignItems: 'flex-start', gap: space.xs, paddingTop: space.xs },
   saveFailed: { ...type.bodySm, color: color.danger },
   saved: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: touch.min },

@@ -601,6 +601,41 @@ test('Tanya AI: asking back, stopping, rating and the history of conversations',
   await expect(page.getByTestId('assistant-conversation')).toHaveCount(2);
 });
 
+test('Tanya AI: what it is told to remember shows under the answer and in its list, and is forgotten', async ({
+  page,
+}) => {
+  await open(page, 'assistant', 'ready');
+  const ask = async (question: string) => {
+    await page.getByTestId('assistant-composer.field').first().fill(question);
+    await page.getByTestId('assistant-composer.send').click();
+  };
+  await ask('Ingat, toko pusat berarti Toko Sorong Kota');
+  await expect(page.getByTestId('assistant-remembered')).toContainText(
+    'Toko pusat berarti Toko Sorong Kota.',
+  );
+  await check(page, 'screens', 'assistant-remembered');
+  // Everything it remembers is a tap from the history; forgetting asks first.
+  await page.getByTestId('assistant-history').click();
+  await page.getByTestId('assistant-memories-open').click();
+  await expect(page.getByTestId('assistant-memory')).toHaveCount(2);
+  await check(page, 'screens', 'assistant-memories');
+  await page.getByTestId('assistant-forget').first().click();
+  await expect(page.getByTestId('assistant-confirm-forget')).toBeVisible();
+  await check(page, 'screens', 'assistant-memory-forget');
+  await page.getByTestId('assistant-confirm-forget.confirm').click();
+  await expect(page.getByTestId('assistant-memory')).toHaveCount(1);
+  await page.getByTestId('assistant-forget').click();
+  await page.getByTestId('assistant-confirm-forget.confirm').click();
+  await expect(page.getByTestId('assistant-memories-empty')).toBeVisible();
+  await check(page, 'screens', 'assistant-memories-empty');
+  // Back through the history to the conversation, whose answer says it is forgotten.
+  await page.getByRole('button', { name: 'Kembali' }).click();
+  await expect(page.getByTestId('assistant-conversation').first()).toBeVisible();
+  await page.getByRole('button', { name: 'Kembali' }).click();
+  await expect(page.getByTestId('assistant-remembered')).toContainText('Dilupakan');
+  await check(page, 'screens', 'assistant-forgotten');
+});
+
 test("Tanya AI: today's summary opens as a conversation, what needs a look first", async ({
   page,
 }) => {

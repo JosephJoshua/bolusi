@@ -848,6 +848,21 @@
       "gone": "This conversation was deleted.",
       "loading": "Loading history…"
     },
+    "memory": {
+      "title": "Remembered",
+      "intro": "Used when answering you. Only you can see it.",
+      "empty": "Nothing remembered yet",
+      "loading": "Loading notes…",
+      "kept": "Remembered",
+      "forget": "Forget",
+      "forgotten": "Forgotten",
+      "failed": "Not forgotten yet. Try again.",
+      "confirm": "Forget this note?",
+      "confirmBody": "“{text}” will no longer be used when answering you.",
+      "example": "For example, write “Ingat, toko pusat berarti Sorong Kota”.",
+      "forgetOne": "Forget: {text}",
+      "entry": "Tanya AI’s notes about you"
+    },
     "askAgain": "Ask again",
     "welcome": "Ask about your business figures",
     "voice": {

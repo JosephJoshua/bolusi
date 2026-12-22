@@ -424,7 +424,8 @@ rounds or about 25 seconds, then writes the answer. The tools (`ai/ask-tools.ts`
 Rules that hold whatever the model writes:
 
 - Every tool runs as the person asking, as they stand at that moment. What they may not read answers
-  "not allowed", never zero, and the model is told of only their stores. Nothing here writes.
+  "not allowed", never zero, and the model is told of only their stores. Nothing here writes to the
+  business's books; only what it remembers for the person is kept.
 - The model never sees a customer's name or number in what it looks up: names are marks such as
   `[[P1]]` that the server fills in before anyone reads the answer (`ai/names.ts`). A name the person
   types in their own question is sent as typed.
@@ -451,7 +452,22 @@ else can open, rate or delete them (404). When a conversation is reopened, a tur
 worded from anything the person may no longer read, in any store it covered, is shown
 without its answer, and is not sent to the model either. The
 rules (one question at a time; stopping drops the late answer; new, load, rate)
-live in `useChat` and `useChatHistory` in screen-kit. Phone and PC only draw them.
+live in `useChat` and `useKeptList` in screen-kit. Phone and PC only draw them.
+
+## What it remembers
+
+Tanya AI remembers lasting things a person tells it (2026-12-22): what their words mean ("toko pusat"),
+the store they mean by default, how they want answers, their own targets. The model does so with the
+`remember` and `forget` tools; a changed mind takes the place of what it said before. One-off
+requests, PINs and people's private lives it is told to leave out. The server refuses customers from a
+look-up, figures the person did not say, and anything once the question has looked things up, so words
+in the books cannot plant a note (`ai/notes.ts`).
+
+Each thing is one short sentence in `ai_memories`, at most 50 a person, read with every question of
+that person and nobody else (`ai/memories.ts`). It never widens what they may read. Nothing is kept
+unseen: the answer that remembered something says so with "Lupakan" beside it, and "Yang diingat"
+lists everything (`GET /v1/ai/memories`), each to be deleted. They stay until deleted, also after the
+conversation is gone. A stopped question remembers nothing.
 
 ## Questions by voice
 

@@ -28,6 +28,7 @@ import {
   type OverviewReq,
   ConversationRes,
   ConversationsRes,
+  MemoriesRes,
   PERSON_SESSION_HEADER,
   ReadCountSheetRes,
   ReadKtpRes,
@@ -715,6 +716,16 @@ export interface ConversationsPort {
   }): Promise<
     { readonly kind: 'opened'; readonly res: ConversationRes } | { readonly kind: ChartsFailure }
   >;
+  /** Everything Tanya AI remembers for the person. */
+  memories(input: {
+    readonly actingUserId: string;
+  }): Promise<
+    { readonly kind: 'listed'; readonly res: MemoriesRes } | { readonly kind: ChartsFailure }
+  >;
+  forget(input: {
+    readonly actingUserId: string;
+    readonly id: string;
+  }): Promise<'removed' | ChartsFailure>;
   /** Writes down a question asked out loud, to check before it is asked. */
   transcribe: TranscriberPort;
 }
@@ -772,6 +783,24 @@ export function createFetchConversations(config: AiTransportConfig): Conversatio
       if (!response.ok) return { kind: 'unavailable' };
       const parsed = ConversationRes.safeParse(await response.json().catch(() => null));
       return parsed.success ? { kind: 'opened', res: parsed.data } : { kind: 'unavailable' };
+    },
+    memories: async ({ actingUserId }) => {
+      const response = await personCall(config, actingUserId, '/memories', { method: 'GET' });
+      if (typeof response === 'string') return { kind: response };
+      if (!response.ok) return { kind: 'unavailable' };
+      const parsed = MemoriesRes.safeParse(await response.json().catch(() => null));
+      return parsed.success ? { kind: 'listed', res: parsed.data } : { kind: 'unavailable' };
+    },
+    forget: async ({ actingUserId, id }) => {
+      const response = await personCall(
+        config,
+        actingUserId,
+        `/memories/${encodeURIComponent(id)}`,
+        { method: 'DELETE' },
+      );
+      if (typeof response === 'string') return response;
+      // Already gone is what was asked.
+      return response.ok || response.status === 404 ? 'removed' : 'unavailable';
     },
     transcribe: fetchTranscriber(config),
   };

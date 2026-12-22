@@ -88,6 +88,15 @@ export interface AiLimits {
   updatedBy: string;
 }
 
+export interface AiMemories {
+  createdAt: Int8;
+  id: string;
+  tenantId: string;
+  text: string;
+  turnId: string;
+  userId: string;
+}
+
 export interface AiReads {
   costMrp: Int8;
   createdAt: Int8;
@@ -2336,6 +2345,7 @@ export interface DB {
   aiConversations: AiConversations;
   aiFindings: AiFindings;
   aiLimits: AiLimits;
+  aiMemories: AiMemories;
   aiReads: AiReads;
   aiSummaryPushes: AiSummaryPushes;
   aiTurns: AiTurns;
