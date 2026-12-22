@@ -1,6 +1,6 @@
 // The pages of Latihan round the real screens on the PC: the lessons to choose from, a lesson's
 // opening, and its finish. The same lessons, words and pictures as on the phone.
-import { Button, Chip, Confetti, LessonHelper, LessonScene, PageHeader } from '@bolusi/ui-web';
+import { Button, Chip, Confetti, LessonScene } from '@bolusi/ui-web';
 import {
   ArrowDownToLine,
   BadgeCheck,
@@ -18,9 +18,11 @@ import {
 import type { ReactNode } from 'react';
 
 import { tn } from '../i18n.js';
-import type { Lesson, LessonId } from '../lesson.js';
+import type { Lesson, LessonId, Saved } from '../lesson.js';
+import { resultOf } from '../lesson-pages.js';
 import { useSpoken } from '../lesson-speaker.js';
-import { ableLine, MISSED_LINE } from '../lesson-voice.js';
+import { ableLine, chooseLines, missedLine } from '../lesson-voice.js';
+import { SpeakingHelper } from './SpeakingHelper.js';
 import { CashRegister, HandPhone, ReceivePhone } from './start-icons.js';
 import { Tile, TILES } from './Start.js';
 
@@ -55,12 +57,14 @@ export function LessonList({
 }): React.JSX.Element {
   // The one to do now leads with its picture; the rest wait as tiles.
   const lead = lessons.find((lesson) => !finished.has(lesson.id)) ?? null;
+  useSpoken(chooseLines(lead));
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={TEST_ID}>
       <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
         <div className="mx-auto flex max-w-6xl animate-rise-in flex-col gap-4">
-          <div className="-mx-6 -mb-2">
-            <PageHeader title={tn('repair.practice.choose')} />
+          <div className="-mb-2 flex items-center gap-3 pt-3">
+            <SpeakingHelper size={44} />
+            <h1 className="text-title font-bold text-text">{tn('repair.practice.choose')}</h1>
           </div>
           {lead === null ? null : (
             <button
@@ -100,6 +104,7 @@ export function LessonList({
               label={tn('repair.practice.try')}
               hint={tn('repair.practice.tryHint')}
               lead={lead === null}
+              wide={lead === null}
               onClick={onTry}
               testId={`${TEST_ID}.try`}
             />
@@ -131,7 +136,10 @@ export function LessonIntro({
             <span aria-hidden className="absolute -left-2 top-1/2 size-4 rotate-45 bg-info-bg" />
             {tn(lesson.asks)}
           </p>
-          <p className="text-heading text-text">{tn(lesson.intro)}</p>
+          <div className="flex items-center gap-3">
+            <SpeakingHelper size={48} />
+            <p className="text-heading text-text">{tn(lesson.intro)}</p>
+          </div>
           <Button
             label={tn('repair.practice.begin')}
             size="lg"
@@ -165,7 +173,7 @@ function Ending({
       {onPrimary ? <Confetti /> : null}
       <div className="relative m-auto flex w-full max-w-lg flex-col items-center gap-6 text-center [@media(max-height:600px)]:gap-4">
         <span className="animate-stamp">
-          <LessonHelper size={88} />
+          <SpeakingHelper size={88} calm={!onPrimary} />
         </span>
         {children}
       </div>
@@ -182,11 +190,12 @@ interface EndingProps {
 /** The finish: what was made, and what comes next. */
 export function LessonDone({
   lesson,
+  saved,
   onNext,
   onAgain,
-}: EndingProps & { readonly lesson: Lesson }): React.JSX.Element {
+}: EndingProps & { readonly lesson: Lesson; readonly saved: Saved }): React.JSX.Element {
   useSpoken([ableLine(lesson)]);
-  const [first, ...rest] = lesson.result;
+  const [first, ...rest] = resultOf(lesson, saved);
   return (
     <Ending testId={`${TEST_ID}.done`} onPrimary>
       <div className="flex flex-col gap-1">
@@ -195,10 +204,10 @@ export function LessonDone({
       </div>
       <div className="flex w-full animate-stamp items-center gap-4 rounded-md bg-surface p-4 text-left text-text">
         <div className="min-w-0 flex-1">
-          {first === undefined ? null : <p className="text-title font-bold">{tn(first)}</p>}
+          {first === undefined ? null : <p className="text-title font-bold">{first}</p>}
           {rest.map((line) => (
             <p key={line} className="text-body">
-              {tn(line)}
+              {line}
             </p>
           ))}
         </div>
@@ -211,7 +220,8 @@ export function LessonDone({
           label={tn('repair.practice.again')}
           size="lg"
           variant="primary"
-          className="flex-1"
+          // On the page's own blue a filled button has only this edge.
+          className="flex-1 ring-2 ring-on-primary"
           onClick={onAgain}
           data-testid={`${TEST_ID}.again`}
         />
@@ -230,13 +240,17 @@ export function LessonDone({
 }
 
 /** The job was saved with another answer than the one asked, so it is not praised but done over. */
-export function LessonMissed({ onNext, onAgain }: EndingProps): React.JSX.Element {
-  useSpoken([MISSED_LINE]);
+export function LessonMissed({
+  lesson,
+  onNext,
+  onAgain,
+}: EndingProps & { readonly lesson: Lesson }): React.JSX.Element {
+  useSpoken([missedLine(lesson)]);
   return (
     <Ending testId={`${TEST_ID}.missed`} onPrimary={false}>
       <div className="flex flex-col gap-1">
         <h1 className="text-display font-bold">{tn('repair.practice.missed')}</h1>
-        <p className="text-heading">{tn('repair.practice.missedHint')}</p>
+        <p className="text-heading">{tn(lesson.missed)}</p>
       </div>
       <div className="flex w-full gap-3">
         <Button

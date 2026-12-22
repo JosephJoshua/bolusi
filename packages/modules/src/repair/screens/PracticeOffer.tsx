@@ -1,11 +1,24 @@
 /** Latihan offered to someone new on the phone, and what a colleague has done of it. */
-import { Chip, ConfirmSheet, LessonScene, radius, space, Text, color, type } from '@bolusi/ui';
+import {
+  Chip,
+  ConfirmSheet,
+  LessonScene,
+  radius,
+  size,
+  space,
+  Text,
+  color,
+  type,
+} from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
 import { tn } from '../i18n.js';
+import { useSpoken } from '../lesson-speaker.js';
+import { OFFER_LINE } from '../lesson-voice.js';
 import { lessonsFor } from '../lessons.js';
 import { usePracticeOffer, usePracticeProgress } from '../practice-marks.js';
 import type { PracticeStart } from '../start.js';
+import { SpeakingHelper } from './SpeakingHelper.js';
 
 const SCENE_WIDTH = 220;
 
@@ -19,12 +32,19 @@ export function PracticeOffer({
 }): React.JSX.Element | null {
   const { offered, answered } = usePracticeOffer();
   const first = lessonsFor(start)[0];
-  if (!offered || first === undefined) return null;
+  const shown = offered && first !== undefined;
+  useSpoken(shown ? [OFFER_LINE] : []);
+  if (!shown) return null;
   return (
     <ConfirmSheet
       picture={
-        <View style={styles.scene}>
-          <LessonScene scene={first.scene} width={SCENE_WIDTH} />
+        <View style={styles.picture}>
+          <View style={styles.scene}>
+            <LessonScene scene={first.scene} width={SCENE_WIDTH} />
+          </View>
+          <View style={styles.helper}>
+            <SpeakingHelper size={size.iconState} />
+          </View>
         </View>
       }
       title={tn('repair.practice.offer')}
@@ -52,7 +72,7 @@ export function PracticeProgress({
   if (progress === null) return null;
   const { done, left } = progress;
   return (
-    <View testID="repair.practice.progress">
+    <View style={styles.progress} testID="repair.practice.progress">
       <Text style={styles.label}>{tn('repair.practice.title')}</Text>
       <Text style={styles.count}>
         {done.length === 0
@@ -75,13 +95,12 @@ export function PracticeProgress({
 }
 
 const styles = StyleSheet.create({
-  scene: {
-    alignSelf: 'center',
-    borderRadius: radius.md,
-    overflow: 'hidden',
-    marginBottom: space.lg,
-  },
+  picture: { alignSelf: 'center', marginBottom: space.xl },
+  scene: { borderRadius: radius.md, overflow: 'hidden' },
+  // Half over the picture's corner, as whoever is asking.
+  helper: { position: 'absolute', right: -space.md, bottom: -space.md },
   label: { ...type.bodyBold, color: color.text },
+  progress: { marginBottom: space.lg },
   count: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
   lessons: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm, marginTop: space.sm },
 });

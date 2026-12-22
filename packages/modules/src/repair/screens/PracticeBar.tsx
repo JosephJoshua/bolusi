@@ -12,6 +12,7 @@ import {
   type,
   useEntrance,
 } from '@bolusi/ui';
+import { useState } from 'react';
 import { Animated, StyleSheet, View } from 'react-native';
 
 import { tn } from '../i18n.js';
@@ -51,19 +52,7 @@ export function PracticeBar({
             testID="repair.practice.leave"
           />
         </View>
-        <View style={[styles.bar, styles.lesson]}>
-          <SpeakingHelper size={size.iconState} />
-          <Said key={lesson.say} text={tn(lesson.say)} />
-          {lesson.onRead === undefined ? null : (
-            <Button
-              label={tn('repair.practice.oke')}
-              variant="secondary"
-              size="compact"
-              onPress={lesson.onRead}
-              testID={LESSON_READ_ID}
-            />
-          )}
-        </View>
+        <Told key={lesson.say} said={lesson} />
       </View>
     );
   }
@@ -89,11 +78,44 @@ export function PracticeBar({
   );
 }
 
+/** Taller than two lines beside its button, a sentence takes the whole width and the button goes under. */
+const LONG = type.heading.lineHeight * 2.6;
+
+/** The helper with the sentence, and for something only to be read the button that says it was. */
+function Told({ said: { say, onRead } }: { readonly said: LessonSaid }): React.JSX.Element {
+  const [long, setLong] = useState(false);
+  const read =
+    onRead === undefined ? null : (
+      <Button
+        label={tn('repair.practice.oke')}
+        variant="secondary"
+        size="compact"
+        onPress={onRead}
+        testID={LESSON_READ_ID}
+      />
+    );
+  return (
+    <View style={[styles.bar, styles.lesson]}>
+      <SpeakingHelper size={size.iconState} />
+      <View
+        style={styles.told}
+        onLayout={(event) => {
+          if (read !== null && event.nativeEvent.layout.height > LONG) setLong(true);
+        }}
+      >
+        <Said text={tn(say)} />
+        {long ? read : null}
+      </View>
+      {long ? null : read}
+    </View>
+  );
+}
+
 /** The sentence, which rises in each time there is a new one. */
 function Said({ text }: { readonly text: string }): React.JSX.Element {
   const enter = useEntrance({ from: 'below' });
   return (
-    <Animated.View style={[styles.words, enter]}>
+    <Animated.View style={enter}>
       <Text style={styles.sentence} accessibilityLiveRegion="polite" testID="repair.practice.said">
         {text}
       </Text>
@@ -119,6 +141,7 @@ const styles = StyleSheet.create({
     backgroundColor: color.warning,
   },
   words: { flex: 1 },
+  told: { flex: 1, gap: space.sm },
   standing: {
     flexDirection: 'row',
     alignItems: 'center',

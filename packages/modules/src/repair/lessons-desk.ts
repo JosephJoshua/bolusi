@@ -40,7 +40,7 @@ export const DESK_SCREENS: Readonly<Record<LessonId, readonly LessonScreen[]>> =
         { target: `${INTAKE}.brand`, say: 'repair.lesson.receive.brand' },
         { target: `${INTAKE}.complaint`, say: 'repair.lesson.receive.complaint' },
         { target: `${INTAKE}.hint.*`, say: 'repair.lesson.receive.repair' },
-        { target: `${INTAKE}.grade.screen.grade.*`, say: 'repair.lesson.receive.grade' },
+        { target: `${INTAKE}.grade.screen.grade.original`, say: 'repair.lesson.receive.grade' },
         // Gone once they are taken; then any one it left out.
         { target: `${INTAKE}.photo.all`, say: 'repair.lesson.receive.photoAll' },
         { target: `${INTAKE}.photo.*`, each: true, say: 'repair.lesson.receive.photo' },
@@ -107,9 +107,7 @@ export const DESK_SCREENS: Readonly<Record<LessonId, readonly LessonScreen[]>> =
       on: `${COUNT}.outcome`,
       steps: [
         { target: `${COUNT}.recount`, say: 'repair.lesson.closeKas.recount' },
-        // Asleep until a sum that is still off has its reason.
         { target: `${COUNT}.submit`, say: 'repair.lesson.closeKas.save' },
-        { target: `${COUNT}.note`, say: 'repair.lesson.closeKas.reason' },
       ],
     },
   ],
@@ -133,7 +131,13 @@ export const DESK_SCREENS: Readonly<Record<LessonId, readonly LessonScreen[]>> =
   ],
   finish: [
     press('repair.desk.start.now.open', 'repair.lesson.finish.open'),
-    press('repair.desk.ticket.action.markRepaired', 'repair.lesson.finish.finish'),
+    {
+      on: 'repair.desk.ticket.action.markRepaired',
+      steps: [
+        { target: 'repair.desk.ticket.complaint', look: true, say: 'repair.lesson.finish.tryIt' },
+        { target: 'repair.desk.ticket.action.markRepaired', say: 'repair.lesson.finish.finish' },
+      ],
+    },
     {
       on: 'repair.desk.work.after.take',
       steps: [
@@ -143,7 +147,7 @@ export const DESK_SCREENS: Readonly<Record<LessonId, readonly LessonScreen[]>> =
     },
   ],
   decide: [
-    press('repair.desk.attention.requests.row.ap-1', 'repair.lesson.decide.open'),
+    press('repair.desk.attention.requests.what.ap-1', 'repair.lesson.decide.open'),
     {
       on: 'repair.desk.approval.approve',
       steps: [

@@ -17,6 +17,11 @@ export function LessonCoach({
   const controls = useCallback(() => registry.controls(), [registry]);
   const pointing = useLessonWalk(lesson.screens, controls, onSay);
   return pointing === null ? null : (
-    <CoachPointer ring={pointing.ring} plain={pointing.plain} hand={pointing.hand} />
+    <CoachPointer
+      ring={pointing.ring}
+      plain={pointing.plain}
+      hand={pointing.hand}
+      beside={pointing.beside}
+    />
   );
 }

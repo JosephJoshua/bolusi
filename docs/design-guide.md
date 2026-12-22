@@ -225,8 +225,10 @@ who sees them; both apps draw from it:
 - **Latihan**: opened from Mulai or the account menu, the same screens under an amber strip that never leaves (what
   this is, and Keluar). Amber with the graduation cap means practice and nothing else is drawn so.
   In a lesson the strip says one thing to do in the words of the control, a ring stands round that
-  control and a hand taps beside its words, never on them. Where the choice is the person's
-  (Setujui or Tolak) both are ringed and the hand stays away.
+  control and a hand taps beside its words, never on them, and never on the last control while the
+  page moves. Where the choice is the person's (Setujui or Tolak) both are ringed and the hand
+  stays away. On the PC the sentence stands in a bubble beside the control. The helper's picture
+  carries a speaker badge: it says each sentence aloud, and a press repeats it or turns it off.
   Screens open links and share only through `openLink` / `shareText`, which practice holds back.
 - **Beranda**: Perlu dicek | Ringkasan | Laporan. Owners open here. Perlu dicek is one
   list ranked in three groups (`repair/attention-rank.tsx`): what waits on the person, oldest

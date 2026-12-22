@@ -62,6 +62,7 @@ import { withDraft, type UserWorkspace } from '@bolusi/device/state/user-workspa
 import { getLocale, setLocale, t, translateRoleKey } from '@bolusi/i18n';
 import { REPAIR_MODULE_ID, parseIntakeDraft } from '@bolusi/modules/repair';
 import {
+  LessonSpeakerProvider,
   RepairRuntimeProvider,
   type IntakeDraft,
   type PracticeStart,
@@ -175,11 +176,11 @@ export function App(): React.JSX.Element {
   );
   useReportBusy();
   return (
-    <>
+    <LessonSpeakerProvider voice={LESSON_VOICE}>
       <Gate dialogs={dialogs} />
       <dialogs.Host />
       <CloseGuard />
-    </>
+    </LessonSpeakerProvider>
   );
 }
 
@@ -796,7 +797,6 @@ function LiveCounter({
   if (practising !== null && pushOpened === null) {
     return (
       <PracticeCounter
-        voice={LESSON_VOICE}
         records={runtime.conflicts}
         start={practising}
         person={person}
@@ -1165,7 +1165,6 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
   if (practising !== null) {
     return (
       <PracticeCounter
-        voice={LESSON_VOICE}
         records={runtime.conflicts}
         start={practising}
         person={shownAs}

@@ -52,7 +52,7 @@ def in_words(n: int) -> str:
 
 def spoken(text: str) -> str:
     text = text.replace("\u00a0", " ").replace("−", "tanda kurang").replace("+", "tanda tambah")
-    text = text.replace(" & ", " dan ").replace("LCD", "el se de")
+    text = text.replace(" & ", " dan ").replace("/", " atau ").replace("LCD", "el se de")
     text = re.sub(r"\b0\d{3} \d{4} \d{4}\b", lambda m: ", ".join(" ".join(UNITS[int(d)] for d in part) for part in m[0].split()), text)
     text = re.sub(r"Rp ([\d.]*\d)", lambda m: f"{in_words(int(m[1].replace('.', '')))} rupiah", text)
     text = re.sub(r"\b([A-Z])(\d+)\b", lambda m: f"{m[1]} {in_words(int(m[2]))}", text)

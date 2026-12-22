@@ -44,8 +44,10 @@ export interface LessonPointing {
   /** Null while the page is still moving under it. */
   readonly ring: LessonRect | null;
   readonly plain: boolean;
-  /** Null where the choice is the person's. */
+  /** Null where the choice is the person's, and until a new target is at rest: never on the last one. */
   readonly hand: { readonly at: LessonRect; readonly field: boolean } | null;
+  /** The other controls in sight, which the hand keeps clear of where it can. */
+  readonly beside: readonly LessonRect[];
 }
 
 const sameRect = (a: LessonRect | null, b: LessonRect | null): boolean =>
@@ -64,6 +66,13 @@ const same = (a: LessonPointing | null, b: LessonPointing | null): boolean =>
     a.id === b.id &&
     sameRect(a.ring, b.ring) &&
     sameRect(a.hand?.at ?? null, b.hand?.at ?? null));
+
+/** Whether one box lies within the other, as a row's button does in its row. */
+const inside = (inner: LessonRect, outer: LessonRect): boolean =>
+  inner.x >= outer.x &&
+  inner.y >= outer.y &&
+  inner.x + inner.width <= outer.x + outer.width &&
+  inner.y + inner.height <= outer.y + outer.height;
 
 /** The box round both. */
 function around(a: LessonRect, b: LessonRect | null | undefined): LessonRect {
@@ -86,7 +95,11 @@ export function useLessonWalk(
   const [pointing, setPointing] = useState<LessonPointing | null>(null);
   useEffect(() => {
     let left = false;
-    let shown: { readonly id: string; readonly at: LessonRect } | null = null;
+    let shown: {
+      readonly id: string;
+      readonly at: LessonRect;
+      readonly pressed: LessonRect | null;
+    } | null = null;
     let looks = 0;
     const seen = new Set<LessonStep>();
     let timer: ReturnType<typeof setTimeout>;
@@ -107,32 +120,41 @@ export function useLessonWalk(
       }
       const { step, control } = next;
       const at = around(control.at!, drawn.find(({ id }) => id === step.or)?.at);
+      // Something only to be read is ringed, and the hand is on the button that says it was.
+      const pressed =
+        step.look === true ? (drawn.find(({ id }) => id === LESSON_READ_ID) ?? null) : control;
       const moving = control.id !== shown?.id || !sameRect(at, shown.at);
+      const reaching = moving || !sameRect(pressed?.at ?? null, shown?.pressed ?? null);
       looks = control.id === shown?.id ? looks + 1 : 0;
-      shown = { id: control.id, at };
+      shown = { id: control.id, at, pressed: pressed?.at ?? null };
       if (looks < REVEALS) control.reveal();
       onSay({
         say: step.say,
         onRead: step.look === true ? () => void seen.add(step) : undefined,
       });
-      // Something only to be read is ringed, and the hand is on the button that says it was.
-      const pressed =
-        step.look === true ? (drawn.find(({ id }) => id === LESSON_READ_ID) ?? null) : control;
+      const beside = drawn.flatMap((other) =>
+        other === control || other === pressed || inside(other.at!, at) || inside(at, other.at!)
+          ? []
+          : [other.at!],
+      );
       setPointing((before) => {
         const now: LessonPointing = {
           id: control.id,
           ring: moving ? null : at,
           plain: control.plain,
           hand:
-            step.or !== undefined
+            step.or !== undefined || pressed === null
               ? null
-              : pressed === null || (moving && before !== null)
-                ? (before?.hand ?? { at, field: control.field })
+              : reaching
+                ? before?.id === control.id
+                  ? before.hand
+                  : null
                 : { at: pressed.at!, field: pressed.field },
+          beside,
         };
         return same(before, now) ? before : now;
       });
-      timer = setTimeout(() => void look(), moving ? SETTLE_MS : LOOK_MS);
+      timer = setTimeout(() => void look(), reaching ? SETTLE_MS : LOOK_MS);
     };
     void look();
     return () => {

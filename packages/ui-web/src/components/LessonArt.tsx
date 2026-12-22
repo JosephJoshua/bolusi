@@ -104,12 +104,18 @@ const PENS: LessonPens = {
 const turned = (value: number): { transform: string } => ({ transform: `rotate(${value}deg)` });
 
 /** The helper who says each sentence, nodding now and then. */
-export function LessonHelper({ size }: { readonly size: number }): React.JSX.Element {
+export function LessonHelper({
+  size,
+  calm,
+}: {
+  readonly size: number;
+  readonly calm?: boolean | undefined;
+}): React.JSX.Element {
   const nod = usePlayed<SVGSVGElement>(HELPER_NOD, turned, HELPER_MS);
   return (
     <svg ref={nod} width={size} height={size} viewBox={HELPER_BOX} aria-hidden className="shrink-0">
       <LessonPensProvider value={PENS}>
-        <HelperFace />
+        <HelperFace calm={calm} />
       </LessonPensProvider>
     </svg>
   );

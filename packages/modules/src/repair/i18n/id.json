@@ -1920,10 +1920,10 @@
     "missed": "Belum pas",
     "missedHint": "Ada yang belum sama. Coba sekali lagi.",
     "offer": "Ingin belajar dulu?",
-    "offerHint": "Coba pekerjaan Anda di toko latihan. Uang dan barang di toko asli tetap aman.",
+    "offerHint": "Berlatih dulu di toko latihan. Uang dan barang di toko asli tetap aman.",
     "offerYes": "Mulai belajar",
     "offerLater": "Nanti saja",
-    "progress": "{done} dari {count} pelajaran selesai",
+    "progress": "{done} dari {count} latihan selesai",
     "progressNone": "Belum mulai berlatih"
   },
   "booking": {
@@ -2165,8 +2165,7 @@
     "edit": "Ubah",
     "open": "Buka WhatsApp",
     "failed": "WhatsApp belum dapat dibuka untuk pelanggan ini. Buka servisannya dan kirim dari sana.",
-    "cancelEdit": "Kembali",
-    "pickDay": "Pilih tanggal datang."
+    "cancelEdit": "Kembali"
   },
   "lesson": {
     "receive": {
@@ -2188,14 +2187,13 @@
       "price": "Tulis harganya: Rp 520.000",
       "tellPrice": "Beri tahu Yohana harganya.",
       "ready": "Beri tahu Yohana kapan HP selesai.",
-      "checkPhone": "Periksa catatan. Tipe HP sudah benar?",
-      "checkPrice": "Periksa harga. Sudah benar?",
+      "checkPhone": "Tipe HP sudah benar?",
+      "checkPrice": "Harganya sudah benar?",
       "save": "Semua benar. Simpan servisan.",
-      "resultPhone": "Samsung Galaxy A14",
-      "resultWho": "Yohana",
       "resultWork": "Ganti layar",
       "able": "Anda sudah dapat menerima HP.",
-      "photoAll": "Tekan Ambil semua foto."
+      "photoAll": "Tekan Ambil semua foto.",
+      "missed": "Yohana ingin layar Original. Coba sekali lagi."
     },
     "handover": {
       "asks": "Saya Markus. HP saya sudah selesai?",
@@ -2213,10 +2211,10 @@
       "resultWho": "Markus Yikwa",
       "resultWork": "Lunas dan sudah diambil",
       "able": "Anda sudah dapat menyerahkan HP.",
-      "tried": "Minta Markus mencoba HP. Sudah? Tekan.",
-      "works": "Bagian yang diperbaiki berfungsi? Tekan.",
-      "charger": "Kembalikan charger. Sudah? Tekan.",
-      "case": "Kembalikan casing. Sudah? Tekan."
+      "tried": "Minta Markus mencoba HP. Lalu tekan Sudah dicoba pelanggan.",
+      "works": "HP sudah baik? Tekan Bagian yang diperbaiki berfungsi.",
+      "charger": "Kembalikan charger. Lalu tekan Charger dikembalikan.",
+      "case": "Kembalikan casing. Lalu tekan Casing dikembalikan."
     },
     "sell": {
       "asks": "Saya ingin membeli satu kabel data.",
@@ -2233,7 +2231,8 @@
       "resultPaid": "Dibayar tunai Rp 50.000",
       "resultChange": "Kembalian Rp 25.000",
       "able": "Anda sudah dapat menjual barang.",
-      "addRow": "Tekan Tambah di Kabel data Vivan."
+      "addRow": "Tekan Tambah di Kabel data Vivan.",
+      "missed": "Jual satu kabel data, dibayar Rp 50.000. Coba sekali lagi."
     },
     "closeKas": {
       "asks": "Uang di laci sudah saya hitung: Rp 3.660.000.",
@@ -2241,12 +2240,12 @@
       "open": "Tekan Tutup kas.",
       "count": "Tulis jumlah uang: Rp 3.660.000",
       "check": "Tekan Cek hitungan.",
-      "reason": "Tulis alasannya.",
       "recount": "Uang tidak pas. Tekan Hitung ulang.",
       "resultSum": "Rp 3.660.000",
       "resultOutcome": "Uang di laci pas",
       "save": "Tekan Simpan hitungan.",
-      "able": "Anda sudah dapat menutup kas."
+      "able": "Anda sudah dapat menutup kas.",
+      "missed": "Uang di laci Rp 3.660.000. Hitung sekali lagi."
     },
     "take": {
       "title": "Ambil servisan",
@@ -2273,7 +2272,8 @@
       "done": "Foto sudah ada. Tekan Selesai dikerjakan.",
       "resultPhone": "Oppo A57",
       "resultState": "Siap diambil",
-      "able": "Anda sudah dapat menandai servisan selesai."
+      "able": "Anda sudah dapat menandai servisan selesai.",
+      "tryIt": "Coba HP-nya. Keluhannya sudah hilang?"
     },
     "decide": {
       "title": "Beri keputusan",
@@ -2290,19 +2290,19 @@
     "cost": {
       "title": "Catat biaya",
       "hint": "Uang laci untuk keperluan toko",
-      "asks": "Saya membeli pulsa listrik Rp 50.000.",
+      "asks": "Saya membeli token listrik Rp 50.000.",
       "intro": "Catat uang yang keluar dan foto notanya.",
       "able": "Anda sudah dapat mencatat biaya.",
       "tab": "Tekan Kas.",
       "open": "Tekan Uang keluar/masuk.",
       "amount": "Tulis jumlahnya: Rp 50.000",
-      "reason": "Tulis keterangan: pulsa listrik",
+      "reason": "Tulis keterangan: token listrik",
       "kind": "Pilih Biaya toko.",
       "category": "Pilih Listrik & air.",
       "nota": "Foto notanya.",
       "save": "Tekan Simpan.",
       "resultSum": "Rp 50.000",
-      "resultWhat": "Pulsa listrik",
+      "resultWhat": "Token listrik",
       "resultNota": "Nota sudah difoto"
     },
     "arrive": {
@@ -2321,7 +2321,8 @@
       "resultStock": "Sudah masuk ke stok",
       "fewer": "Yang datang hanya 1 charger. Tekan −.",
       "more": "Yang datang 1 charger. Tekan +.",
-      "resultRest": "1 lagi belum datang"
+      "resultRest": "1 lagi belum datang",
+      "missed": "Yang datang 1 charger, harganya Rp 90.000. Coba sekali lagi."
     },
     "count": {
       "title": "Hitung stok",
@@ -2339,7 +2340,8 @@
       "resultItem": "Baterai iPhone 11",
       "resultQty": "Dihitung: 2",
       "fewer": "Terlalu banyak. Tekan − sampai 2.",
-      "write": "Di rak ada 2. Tulis 2, lalu tekan Enter."
+      "write": "Di rak ada 2. Tulis 2, lalu tekan Enter.",
+      "missed": "Di rak ada 2 baterai. Coba sekali lagi."
     },
     "order": {
       "title": "Pesan ke supplier",

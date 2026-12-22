@@ -495,7 +495,8 @@ function PersonDialog({
         onRequestClose={leave}
         title={t(editing === null ? 'auth.staff.addTitle' : 'auth.staff.editTitle')}
         closeLabel={t('core.action.close')}
-        size="md"
+        // Wide enough for all its buttons beside each other.
+        size={editing === null ? 'md' : 'lg'}
         testId={testId}
         banner={
           failure === null ? undefined : (

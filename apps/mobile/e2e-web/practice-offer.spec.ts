@@ -26,7 +26,7 @@ test('the owner sees what a colleague has done of it', async ({ page }) => {
   await page.goto('/?screen=staff&state=ready');
   await page.getByText('Maria Kogoya').click();
   const progress = page.getByTestId('repair.practice.progress');
-  await expect(progress).toContainText(/3 dari \d+ pelajaran selesai/u);
+  await expect(progress).toContainText(/3 dari \d+ latihan selesai/u);
   await progress.scrollIntoViewIfNeeded();
   await shoot(page, 'practice-offer', 'karyawan');
 });

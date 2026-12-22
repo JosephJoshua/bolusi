@@ -6,7 +6,6 @@ import {
   LessonIntro,
   LessonList,
   LessonMissed,
-  LessonSpeakerProvider,
   PracticeBar,
   RepairRuntimeProvider,
   useLessonOutcome,
@@ -14,7 +13,6 @@ import {
   type IntakeDraft,
   type Lesson,
   type LessonPages,
-  type LessonVoice,
   type PracticePort,
   type PracticeStart,
 } from '@bolusi/modules/repair/desktop';
@@ -49,18 +47,6 @@ export function useWindowDrafts(): {
   return { restoredDraft, onDraftChange, salesKeeping };
 }
 
-/** Latihan: its lessons, and the made-up store each is done in, as new each time. */
-export function PracticeCounter({
-  voice,
-  ...rest
-}: PractisingProps & { readonly voice: LessonVoice }): React.JSX.Element {
-  return (
-    <LessonSpeakerProvider voice={voice}>
-      <PracticePages {...rest} />
-    </LessonSpeakerProvider>
-  );
-}
-
 interface PractisingProps {
   readonly start: PracticeStart;
   readonly person: CounterPerson;
@@ -69,7 +55,13 @@ interface PractisingProps {
   readonly records: PracticePort;
 }
 
-function PracticePages({ start, person, onLeave, records }: PractisingProps): React.JSX.Element {
+/** Latihan: its lessons, and the made-up store each is done in, as new each time. */
+export function PracticeCounter({
+  start,
+  person,
+  onLeave,
+  records,
+}: PractisingProps): React.JSX.Element {
   const { page, lessons, finished, show, back, end } = useLessonPages(start, onLeave, records);
   if (page.kind === 'store') {
     return (
@@ -100,9 +92,14 @@ function PracticePages({ start, person, onLeave, records }: PractisingProps): Re
           onBegin={() => show({ kind: 'store', lesson: page.lesson })}
         />
       ) : page.kind === 'done' ? (
-        <LessonDone lesson={page.lesson} onNext={back} onAgain={() => again(page.lesson)} />
+        <LessonDone
+          lesson={page.lesson}
+          saved={page.saved}
+          onNext={back}
+          onAgain={() => again(page.lesson)}
+        />
       ) : (
-        <LessonMissed onNext={back} onAgain={() => again(page.lesson)} />
+        <LessonMissed lesson={page.lesson} onNext={back} onAgain={() => again(page.lesson)} />
       )}
     </div>
   );

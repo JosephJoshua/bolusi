@@ -79,17 +79,25 @@ export interface Lesson {
   /** What they can do now, said at the finish. */
   readonly able: RepairKey;
   /** What stands finished at the end, the most telling line first. */
-  readonly result: readonly RepairKey[];
+  readonly result: readonly ResultLine[];
+  /** What the job had to be, said when it was saved with another answer. */
+  readonly missed: RepairKey;
   /** The screens it is done on, on the phone; the PC's are in `lessons-desk.ts`. */
   readonly screens: readonly LessonScreen[];
   /** The commands that mean the job is done, and for one saved on the way, which one. */
   readonly done: {
     readonly command: string | readonly string[];
-    /** Saved with another answer, the job can be done over in the same store. */
-    readonly retry?: boolean;
-    readonly when?: (input: Readonly<Record<string, unknown>>) => boolean;
+    /** Saved with another answer, whether the job can be done over in the same store. */
+    readonly retry?: (saved: Saved) => boolean;
+    readonly when?: (saved: Saved) => boolean;
   };
 }
+
+/** What the command that ended a lesson was given. */
+export type Saved = Readonly<Record<string, unknown>>;
+
+/** A line of what was made: always the same words, or what the person wrote themselves. */
+export type ResultLine = RepairKey | ((saved: Saved) => string);
 
 /** A control on screen now, as the lesson needs it. */
 export interface LessonControl {
@@ -153,9 +161,9 @@ export function nextStep<C extends LessonControl>(
 export function outcomeOf(
   { done }: Pick<Lesson, 'done'>,
   command: string,
-  input: Readonly<Record<string, unknown>>,
+  saved: Saved,
 ): 'done' | 'missed' | null {
   if (![done.command].flat().includes(command)) return null;
-  if (done.when === undefined || done.when(input)) return 'done';
-  return done.retry === true ? null : 'missed';
+  if (done.when === undefined || done.when(saved)) return 'done';
+  return done.retry?.(saved) === true ? null : 'missed';
 }

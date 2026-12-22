@@ -9,11 +9,29 @@ import { expect, shoot as check, test } from './qa';
 const shoot = (page: Page, name: string) => check(page, 'lesson', name);
 const field = (testID: string) => `${testID}.field`;
 
+/** The hand has glided to the control, or for something only to be read to its button. */
+async function handOn(page: Page, testID: string): Promise<void> {
+  const read = page.getByTestId(READ);
+  const target = page.getByTestId(testID).filter({ visible: true }).first();
+  const hand = page.getByTestId('ui.coach.hand');
+  await expect(hand).toHaveCSS('opacity', '1', { timeout: 500 });
+  const [at, box] = await Promise.all([
+    hand.boundingBox(),
+    ((await read.count()) > 0 ? read : target).boundingBox(),
+  ]);
+  // The finger may stop just short of the control.
+  expect(at!.x).toBeLessThan(box!.x + box!.width + 6);
+  expect(at!.x + at!.width).toBeGreaterThan(box!.x - 6);
+  expect(at!.y).toBeLessThan(box!.y + box!.height + 6);
+  expect(at!.y + at!.height).toBeGreaterThan(box!.y - 6);
+}
+
 /** Waits until the lesson says `sentence` and its ring stands round `testID`. */
 async function told(page: Page, sentence: string, testID: string): Promise<void> {
   await expect(page.getByTestId('repair.practice.said')).toHaveText(sentence);
   const target = page.getByTestId(testID).filter({ visible: true }).first();
   await expect(async () => {
+    await handOn(page, testID);
     const [ring, box] = await Promise.all([
       page.getByTestId('ui.coach.ring').boundingBox(),
       target.boundingBox(),
@@ -78,13 +96,17 @@ test('a Kasir learns Terima HP by following the hand', async ({ page }) => {
   await told(page, 'Pilih Ganti layar.', 'repair.intake.condition.hint.screen');
   await shoot(page, '07-repair');
   await page.getByTestId('repair.intake.condition.hint.screen').click();
-  await expect(said).toHaveText('Yohana ingin yang asli. Pilih Original.');
+  await told(
+    page,
+    'Yohana ingin yang asli. Pilih Original.',
+    'repair.intake.condition.grade.screen.pick.original',
+  );
   await shoot(page, '08-grade');
   await page.getByRole('radio', { name: 'Original' }).click();
   await told(page, 'Bagus! Tekan Lanjut.', primary);
   await page.getByTestId(primary).click();
 
-  await expect(said).toHaveText('Foto semua sisi HP.');
+  await told(page, 'Foto semua sisi HP.', 'repair.intake.photos.slot.front');
   await shoot(page, '09-photo');
   for (const side of ['Depan', 'Belakang', 'Kiri', 'Kanan', 'Atas', 'Bawah']) {
     await page.getByRole('button', { name: `${side}. Ambil foto` }).click();
@@ -101,10 +123,10 @@ test('a Kasir learns Terima HP by following the hand', async ({ page }) => {
   await told(page, 'Bagus! Tekan Lanjut.', primary);
   await page.getByTestId(primary).click();
 
-  await told(page, 'Periksa catatan. Tipe HP sudah benar?', 'repair.intake.review.phone');
+  await told(page, 'Tipe HP sudah benar?', 'repair.intake.review.phone');
   await shoot(page, '11-review');
   await page.getByTestId('repair.practice.read').click();
-  await told(page, 'Periksa harga. Sudah benar?', 'repair.intake.review.toPay');
+  await told(page, 'Harganya sudah benar?', 'repair.intake.review.toPay');
   await page.getByTestId('repair.practice.read').click();
   await told(page, 'Semua benar. Simpan servisan.', primary);
   await shoot(page, '11b-save');
@@ -126,6 +148,8 @@ const times = (count: number) => '+'.repeat(count);
 
 /** Opens a lesson from Mulai, or from the account menu for whoever has no Mulai, and does each thing it says, as it says it, to the finish. */
 async function follow(page: Page, state: string, id: string, steps: readonly Do[]): Promise<void> {
+  // The longest takes a dozen steps, each waited for as a person would.
+  test.setTimeout(60_000);
   await page.goto(`/?screen=repair&state=${state}`);
   if (state === 'counter' || state === 'technician') {
     await page.getByTestId('repair.start.practice').click();
@@ -144,6 +168,7 @@ async function follow(page: Page, state: string, id: string, steps: readonly Do[
     const at = type === undefined || steps ? testID : field(testID);
     if (testID === READ || say === CHOOSE) {
       await expect(page.getByTestId('repair.practice.said')).toHaveText(say);
+      if (testID === READ) await expect(() => handOn(page, READ)).toPass({ timeout: 5_000 });
     } else {
       // A search box is ringed whole, with its icon.
       await told(page, say, testID.endsWith('.search') ? testID : at);
@@ -172,10 +197,19 @@ test('a Kasir learns Serahkan HP', async ({ page }) => {
     ['Tekan Serahkan HP.', 'repair.start.handover'],
     ['Pilih Markus Yikwa.', 'repair.board.row.t-7'],
     ['HP sudah selesai. Tekan Serahkan HP.', 'repair.ticket.action.handover'],
-    ['Minta Markus mencoba HP. Sudah? Tekan.', 'repair.handover.check.check.customerTried'],
-    ['Bagian yang diperbaiki berfungsi? Tekan.', 'repair.handover.check.check.repairWorks'],
-    ['Kembalikan charger. Sudah? Tekan.', 'repair.handover.check.accessory.charger'],
-    ['Kembalikan casing. Sudah? Tekan.', 'repair.handover.check.accessory.case'],
+    [
+      'Minta Markus mencoba HP. Lalu tekan Sudah dicoba pelanggan.',
+      'repair.handover.check.check.customerTried',
+    ],
+    [
+      'HP sudah baik? Tekan Bagian yang diperbaiki berfungsi.',
+      'repair.handover.check.check.repairWorks',
+    ],
+    [
+      'Kembalikan charger. Lalu tekan Charger dikembalikan.',
+      'repair.handover.check.accessory.charger',
+    ],
+    ['Kembalikan casing. Lalu tekan Casing dikembalikan.', 'repair.handover.check.accessory.case'],
     ['Markus membayar tunai. Pilih Tunai.', 'repair.handover.pay.line0.method.cash'],
     [
       'Markus memberi Rp\u00a0250.000. Tulis jumlahnya.',
@@ -231,6 +265,7 @@ test('a Teknisi learns Ambil servisan', async ({ page }) => {
 test('a Teknisi learns Servisan selesai', async ({ page }) => {
   await follow(page, 'technician', 'finish', [
     ['Tekan Buka servisan.', 'repair.start.now.open'],
+    ['Coba HP-nya. Keluhannya sudah hilang?', READ],
     ['HP sudah baik. Tekan Selesai dikerjakan.', 'repair.ticket.action.markRepaired'],
     ['Foto HP yang sudah diperbaiki.', 'repair.work.after.take'],
     ['Foto sudah ada. Tekan Selesai dikerjakan.', 'repair.work.after.primary'],
@@ -250,7 +285,7 @@ test('a Manajer learns Catat biaya', async ({ page }) => {
     ['Tekan Kas.', 'shell-tabs.kas'],
     ['Tekan Uang keluar/masuk.', 'money.kas.move'],
     ['Tulis jumlahnya: Rp\u00a050.000', 'money.move.amount', '50000'],
-    ['Tulis keterangan: pulsa\u00a0listrik', 'money.move.reason', 'pulsa listrik'],
+    ['Tulis keterangan: token\u00a0listrik', 'money.move.reason', 'token listrik'],
     ['Pilih Biaya toko.', 'money.move.kind.expense'],
     ['Pilih Listrik & air.', 'money.move.category.utilities'],
     ['Foto notanya.', 'money.move.receipt'],

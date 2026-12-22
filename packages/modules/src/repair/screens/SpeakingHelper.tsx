@@ -7,9 +7,16 @@ import { useSpeakerButton } from '../lesson-speaker.js';
 const WAVE_MS = 1_100;
 const BADGE = 22;
 
-export function SpeakingHelper({ size }: { readonly size: number }): React.JSX.Element {
+export function SpeakingHelper({
+  size,
+  calm,
+}: {
+  readonly size: number;
+  /** Not smiling, where the job is to be done over. */
+  readonly calm?: boolean | undefined;
+}): React.JSX.Element {
   const voice = useSpeakerButton();
-  if (voice.state === 'none') return <LessonHelper size={size} />;
+  if (voice.state === 'none') return <LessonHelper size={size} calm={calm} />;
   return (
     <Pressable
       accessibilityRole="button"
@@ -19,7 +26,7 @@ export function SpeakingHelper({ size }: { readonly size: number }): React.JSX.E
       testID="repair.practice.voice"
     >
       {voice.state === 'speaking' ? <Wave size={size} /> : null}
-      <LessonHelper size={size} />
+      <LessonHelper size={size} calm={calm} />
       <View style={styles.badge}>
         <Icon
           name={voice.state === 'quiet' ? 'voiceOff' : 'voice'}

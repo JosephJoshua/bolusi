@@ -201,42 +201,80 @@ const NARROW = 180;
 /** Narrower than this a control is only an icon, and the finger comes to it from right below. */
 const ICON_ONLY = 64;
 
-/** Where the hand stands for a control: beside or below its words, and whole on the screen. */
-function handAt(
+interface HandPlace {
+  readonly x: number;
+  readonly y: number;
+  readonly above: boolean;
+  readonly left: boolean;
+}
+
+/** How much of the other controls a hand standing here lies over. */
+const covers = ({ x, y }: HandPlace, beside: readonly CoachRect[]): number =>
+  beside.reduce((sum, one) => {
+    const width = Math.min(x + HAND.width, one.x + one.width) - Math.max(x, one.x);
+    const height = Math.min(y + HAND.height, one.y + one.height) - Math.max(y, one.y);
+    return sum + Math.max(0, width) * Math.max(0, height);
+  }, 0);
+
+/**
+ * Where the hand stands for a control: beside or below its words, whole on the screen, and where it
+ * lies least over the other controls.
+ */
+export function handAt(
   { at, field = false }: CoachPoint,
   layer: { readonly width: number; readonly height: number },
   plain: boolean,
-): { readonly x: number; readonly y: number; readonly above: boolean; readonly left: boolean } {
+  beside: readonly CoachRect[] = [],
+): HandPlace {
   const icon = at.width < ICON_ONLY;
   const narrow = at.width < NARROW && !field;
   const roomBelow = at.y + at.height + HAND.height <= layer.height;
   const tile = narrow && at.height > size.control * 2;
   // A narrow button low on the page is pointed at from above, clear of the tabs under it.
-  const above = !roomBelow || (narrow && !tile && !icon && at.y > layer.height / 2);
+  const usualAbove = !roomBelow || (narrow && !tile && !icon && at.y > layer.height / 2);
   // A field is typed in from its start, so the finger comes in where the words will be.
-  const tip = at.x + at.width * (field ? 0.2 : narrow && !tile ? 0.5 : 0.84);
-  // The other hand where this one would leave the screen.
-  const left = tip - HAND.tip.x + HAND.width > layer.width;
-  return {
-    x: tip - (left ? HAND.width - HAND.tip.x : HAND.tip.x),
-    y: above
-      ? // Bare words have no edge to press on, so the finger stops short of them.
-        at.y - HAND.height + (plain ? -4 : narrow ? 2 : 14)
-      : // A photo tile has its name under it, so the hand stays up beside the camera.
-        at.y +
-        at.height *
-          (tile
-            ? 0.3
-            : at.height <= size.control
-              ? 1.1
-              : narrow
-                ? 0.88
-                : at.height > 110
-                  ? 0.84
-                  : 0.66),
-    above,
-    left,
+  const usualShare = field ? 0.2 : narrow && !tile ? 0.5 : 0.84;
+  const standing = (share: number, above: boolean, other: boolean): HandPlace => {
+    const tip = at.x + at.width * share;
+    // The other hand where this one would leave the screen.
+    const left = other || tip - HAND.tip.x + HAND.width > layer.width;
+    return {
+      x: tip - (left ? HAND.width - HAND.tip.x : HAND.tip.x),
+      y: above
+        ? // Bare words have no edge to press on, so the finger stops short of them.
+          at.y - HAND.height + (plain ? -4 : narrow ? 2 : 14)
+        : // A photo tile has its name under it, so the hand stays up beside the camera.
+          at.y +
+          at.height *
+            (tile
+              ? 0.3
+              : at.height <= size.control
+                ? 1.1
+                : narrow
+                  ? 0.88
+                  : at.height > 110
+                    ? 0.84
+                    : 0.66),
+      above,
+      left,
+    };
   };
+  const usual = standing(usualShare, usualAbove, false);
+  const places = [usualAbove, !usualAbove].flatMap((above) =>
+    [usualShare, 0.5, 0.84, 0.16].flatMap((share) =>
+      [false, true].map((other) => standing(share, above, other)),
+    ),
+  );
+  return places.reduce(
+    (best, place) =>
+      place.x >= 0 &&
+      place.y >= 0 &&
+      place.y + HAND.height <= layer.height &&
+      covers(place, beside) < covers(best, beside)
+        ? place
+        : best,
+    usual,
+  );
 }
 
 /**
@@ -247,6 +285,7 @@ export function CoachPointer({
   ring: ringed,
   plain = false,
   hand,
+  beside = [],
 }: {
   /** The control, in window coordinates; null while the page under it is still moving. */
   readonly ring: CoachRect | null;
@@ -254,6 +293,8 @@ export function CoachPointer({
   readonly plain?: boolean | undefined;
   /** What to press, which for something only to be read is not what is ringed; null for a choice. */
   readonly hand: CoachPoint | null;
+  /** The other controls in sight, in window coordinates, which it keeps clear of where it can. */
+  readonly beside?: readonly CoachRect[] | undefined;
 }): React.JSX.Element {
   // Where this layer itself is, which need not be the whole window.
   const layer = useRef<View | null>(null);
@@ -275,7 +316,12 @@ export function CoachPointer({
   const last = useRef<CoachPoint>({ at: { x: 0, y: 0, width: 0, height: 0 } });
   if (hand !== null) last.current = hand;
   const pressed = last.current;
-  const { x, y, above, left } = handAt({ ...pressed, at: inLayer(pressed.at) }, box, plain);
+  const { x, y, above, left } = handAt(
+    { ...pressed, at: inLayer(pressed.at) },
+    box,
+    plain,
+    beside.map(inLayer),
+  );
   const place = useRef(new Animated.ValueXY({ x, y })).current;
   useEffect(() => {
     if (still) {
@@ -320,6 +366,7 @@ export function CoachPointer({
         />
       )}
       <Animated.View
+        testID="ui.coach.hand"
         style={[
           styles.hand,
           { transform: place.getTranslateTransform(), opacity: hand === null ? 0 : 1 },

@@ -1,6 +1,6 @@
 /** The controls of the PC's screens as a lesson sees them, read off the page itself. */
 import { matchesTarget, type LessonScreen } from '../lesson.js';
-import { type LessonRect, type WalkControl } from '../lesson-walk.js';
+import { LESSON_READ_ID, type LessonRect, type WalkControl } from '../lesson-walk.js';
 
 /** How long a typed answer rests before the lesson moves on from it. */
 const TYPED_REST_MS = 1_200;
@@ -49,10 +49,13 @@ export function pictureOf(id: string): Node | null {
 
 /** Reads the lesson's controls off the page, each time it is asked. */
 export function lessonControls(screens: readonly LessonScreen[]): () => readonly WalkControl[] {
-  const targets = screens.flatMap(({ on, steps }) => [
-    on,
-    ...steps.flatMap(({ target, or }) => [...[target].flat(), ...(or === undefined ? [] : [or])]),
-  ]);
+  const targets = [
+    LESSON_READ_ID,
+    ...screens.flatMap(({ on, steps }) => [
+      on,
+      ...steps.flatMap(({ target, or }) => [...[target].flat(), ...(or === undefined ? [] : [or])]),
+    ]),
+  ];
   /** What a field held at the last look, and since when. */
   const typed = new WeakMap<Element, { readonly value: string; readonly since: number }>();
   const answered = (field: Typed): boolean => {

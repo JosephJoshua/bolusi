@@ -7,6 +7,7 @@ import type { Lesson } from '../lesson.js';
 import { useSpoken } from '../lesson-speaker.js';
 import { LESSON_READ_ID, useLessonWalk, type LessonSaid } from '../lesson-walk.js';
 import { DESK_SCREENS } from '../lessons-desk.js';
+import { SpeakingHelper } from './SpeakingHelper.js';
 import { lessonControls, pictureOf } from './lesson-dom.js';
 
 export function LessonCoach({ lesson }: { readonly lesson: Lesson }): React.JSX.Element | null {
@@ -25,7 +26,8 @@ export function LessonCoach({ lesson }: { readonly lesson: Lesson }): React.JSX.
     <CoachPointer
       ring={pointing.ring}
       plain={pointing.plain}
-      hand={said.onRead === undefined ? pointing.hand : null}
+      hand={pointing.hand}
+      helper={<SpeakingHelper size={48} />}
       say={tn(said.say)}
       picture={
         picture === null ? undefined : (
@@ -41,7 +43,7 @@ export function LessonCoach({ lesson }: { readonly lesson: Lesson }): React.JSX.
         said.onRead === undefined ? undefined : (
           <Button
             label={tn('repair.practice.oke')}
-            variant="primary"
+            variant="secondary"
             onClick={said.onRead}
             data-testid={LESSON_READ_ID}
           />

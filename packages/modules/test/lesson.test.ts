@@ -7,6 +7,7 @@ import {
   type Lesson,
   type LessonControl,
   type LessonStep,
+  type Saved,
 } from '../src/repair/lesson.js';
 
 const say = 'repair.practice.title' as const;
@@ -16,6 +17,7 @@ const lesson: Lesson = {
   scene: 'receive',
   as: 'counter',
   title: say,
+  missed: say,
   hint: say,
   asks: say,
   intro: say,
@@ -145,6 +147,7 @@ test('a save with another answer is not praised: it is done over, here or from t
   const once = { done: { command: 'receiveOrder', when } };
   expect(outcomeOf(once, 'receiveOrder', { qty: 1 })).toBe('done');
   expect(outcomeOf(once, 'receiveOrder', { qty: 2 })).toBe('missed');
-  const again = { done: { command: 'moveCash', when, retry: true } };
+  const again = { done: { command: 'moveCash', when, retry: ({ kept }: Saved) => kept !== true } };
   expect(outcomeOf(again, 'moveCash', { qty: 2 })).toBeNull();
+  expect(outcomeOf(again, 'moveCash', { qty: 2, kept: true })).toBe('missed');
 });

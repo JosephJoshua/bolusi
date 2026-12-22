@@ -23,6 +23,7 @@ import { View } from 'react-native';
 import { SafeAreaInsetsContext } from 'react-native-safe-area-context';
 
 import App, { topInset, type AppProps } from '../../App.js';
+import { useHardwareBack } from '../navigation/useHardwareBack.js';
 
 interface Practising {
   readonly userId: string;
@@ -46,20 +47,20 @@ export function AppWithPractice({
   useEffect(() => {
     if (!goesOn) setPractising(null);
   }, [goesOn]);
-  if (goesOn) {
-    return (
-      <LessonSpeakerProvider voice={lessonVoice}>
-        <Practice {...props} start={practising.start} onLeave={() => setPractising(null)} />
-      </LessonSpeakerProvider>
-    );
-  }
   return (
-    <App
-      {...props}
-      onPractice={
-        signedIn === null ? undefined : (start) => setPractising({ userId: signedIn, start })
-      }
-    />
+    // Round the app too, where Latihan is offered aloud.
+    <LessonSpeakerProvider voice={lessonVoice}>
+      {goesOn ? (
+        <Practice {...props} start={practising.start} onLeave={() => setPractising(null)} />
+      ) : (
+        <App
+          {...props}
+          onPractice={
+            signedIn === null ? undefined : (start) => setPractising({ userId: signedIn, start })
+          }
+        />
+      )}
+    </LessonSpeakerProvider>
   );
 }
 
@@ -76,36 +77,40 @@ function Practice(
     props.repair?.conflicts,
   );
   const top = topInset(useContext(SafeAreaInsetsContext));
+  // The made-up store's own app answers back while it is shown.
+  useHardwareBack(() => {
+    if (page.kind === 'store') return false;
+    back();
+    return true;
+  });
   if (page.kind === 'store') {
     return <PracticeApp {...props} lesson={page.lesson} onLeave={back} onEnd={end} />;
   }
+  const again = (lesson: Lesson): void => show({ kind: 'intro', lesson });
   return (
     <View style={{ flex: 1 }}>
+      <PracticeBar practice={{ said: 'repair.practice.safe' }} topInset={top} onLeave={back} />
       {page.kind === 'missed' ? (
-        <LessonMissed onNext={back} onAgain={() => show({ kind: 'intro', lesson: page.lesson })} />
+        <LessonMissed lesson={page.lesson} onNext={back} onAgain={() => again(page.lesson)} />
       ) : page.kind === 'done' ? (
         <LessonDone
           lesson={page.lesson}
+          saved={page.saved}
           onNext={back}
-          onAgain={() => show({ kind: 'intro', lesson: page.lesson })}
+          onAgain={() => again(page.lesson)}
+        />
+      ) : page.kind === 'list' ? (
+        <LessonList
+          lessons={lessons}
+          finished={finished}
+          onLesson={again}
+          onTry={() => show({ kind: 'store', lesson: null })}
         />
       ) : (
-        <>
-          <PracticeBar practice={{ said: 'repair.practice.safe' }} topInset={top} onLeave={back} />
-          {page.kind === 'list' ? (
-            <LessonList
-              lessons={lessons}
-              finished={finished}
-              onLesson={(lesson) => show({ kind: 'intro', lesson })}
-              onTry={() => show({ kind: 'store', lesson: null })}
-            />
-          ) : (
-            <LessonIntro
-              lesson={page.lesson}
-              onBegin={() => show({ kind: 'store', lesson: page.lesson })}
-            />
-          )}
-        </>
+        <LessonIntro
+          lesson={page.lesson}
+          onBegin={() => show({ kind: 'store', lesson: page.lesson })}
+        />
       )}
     </View>
   );

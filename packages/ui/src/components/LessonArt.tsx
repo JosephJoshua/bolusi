@@ -70,7 +70,13 @@ export const LESSON_PENS: LessonPens = {
   Layer,
 };
 
-export function LessonHelper({ size }: { readonly size: number }): React.JSX.Element {
+export function LessonHelper({
+  size,
+  calm,
+}: {
+  readonly size: number;
+  readonly calm?: boolean | undefined;
+}): React.JSX.Element {
   const loop = useLoop(HELPER_MS);
   const nod = loop.interpolate({
     inputRange: [...HELPER_NOD.at],
@@ -80,7 +86,7 @@ export function LessonHelper({ size }: { readonly size: number }): React.JSX.Ele
     <Animated.View style={{ transform: [{ rotate: nod }] }}>
       <LessonPensProvider value={LESSON_PENS}>
         <Svg width={size} height={size} viewBox={HELPER_BOX}>
-          <HelperFace />
+          <HelperFace calm={calm} />
         </Svg>
       </LessonPensProvider>
     </Animated.View>

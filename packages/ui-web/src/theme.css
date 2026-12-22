@@ -76,6 +76,7 @@
   --animate-wipe-window: wipe-window var(--b-duration-slow) var(--b-ease-enter) 120ms backwards;
   --animate-wipe-content: wipe-content var(--b-duration-slow) var(--b-ease-enter) 120ms backwards;
   /* What a lesson points at: a ring that breathes and a hand that taps, for as long as it is shown. */
+  --animate-speaking: speaking 1100ms ease-out infinite;
   --animate-coach-ring: coach-ring 1300ms ease-in-out infinite;
   --animate-coach-tap: coach-tap 1300ms ease-in-out infinite;
   --animate-coach-tap-down: coach-tap-down 1300ms ease-in-out infinite;
@@ -195,6 +196,16 @@
   }
 }
 
+@keyframes speaking {
+  from {
+    opacity: 0.7;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.4);
+  }
+}
 @keyframes coach-ring {
   60% {
     opacity: 0.6;

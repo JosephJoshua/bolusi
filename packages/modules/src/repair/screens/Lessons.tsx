@@ -23,9 +23,10 @@ import { useState } from 'react';
 import { Animated, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { tn } from '../i18n.js';
-import type { Lesson, LessonId } from '../lesson.js';
+import type { Lesson, LessonId, Saved } from '../lesson.js';
+import { resultOf } from '../lesson-pages.js';
 import { useSpoken } from '../lesson-speaker.js';
-import { ableLine, MISSED_LINE } from '../lesson-voice.js';
+import { ableLine, chooseLines, missedLine } from '../lesson-voice.js';
 import { SpeakingHelper } from './SpeakingHelper.js';
 
 const TEST_ID = 'repair.lessons';
@@ -97,13 +98,14 @@ export function LessonList({
   const enter = useEntrance();
   // The one to do now leads with its picture; the rest wait as rows.
   const lead = lessons.find((lesson) => !finished.has(lesson.id)) ?? null;
+  useSpoken(chooseLines(lead));
   return (
     <AppShell
       title={tn('repair.practice.choose')}
       titleVariant="root"
       scrollable
       syncChip={null}
-      avatar={null}
+      avatar={<SpeakingHelper size={size.iconState} />}
       testID={TEST_ID}
     >
       <Animated.View style={[styles.list, enter]}>
@@ -240,10 +242,12 @@ export function LessonIntro({
 /** The finish: what was made, and what comes next. */
 export function LessonDone({
   lesson,
+  saved,
   onNext,
   onAgain,
 }: {
   readonly lesson: Lesson;
+  readonly saved: Saved;
   /** To the lessons. */
   readonly onNext: () => void;
   readonly onAgain: () => void;
@@ -252,7 +256,7 @@ export function LessonDone({
   const card = useStamp();
   const tick = usePop(420);
   const helper = usePop(160);
-  const [first, ...rest] = lesson.result;
+  const [first, ...rest] = resultOf(lesson, saved);
   return (
     <View style={styles.done} testID={`${TEST_ID}.done`}>
       <Confetti />
@@ -266,10 +270,10 @@ export function LessonDone({
         </View>
         <Animated.View style={[styles.result, card]}>
           <View style={styles.words}>
-            {first === undefined ? null : <Text style={styles.label}>{tn(first)}</Text>}
+            {first === undefined ? null : <Text style={styles.label}>{first}</Text>}
             {rest.map((line) => (
               <Text key={line} style={styles.said}>
-                {tn(line)}
+                {line}
               </Text>
             ))}
           </View>
@@ -293,23 +297,25 @@ export function LessonDone({
 
 /** The job was saved with another answer than the one asked, so it is not praised but done over. */
 export function LessonMissed({
+  lesson,
   onNext,
   onAgain,
 }: {
+  readonly lesson: Lesson;
   readonly onNext: () => void;
   readonly onAgain: () => void;
 }): React.JSX.Element {
-  useSpoken([MISSED_LINE]);
+  useSpoken([missedLine(lesson)]);
   const helper = usePop(160);
   return (
     <View style={styles.missed} testID={`${TEST_ID}.missed`}>
       <View style={styles.doneBody}>
         <Animated.View style={helper}>
-          <SpeakingHelper size={112} />
+          <SpeakingHelper size={112} calm />
         </Animated.View>
         <View style={styles.doneWords}>
           <Text style={styles.title}>{tn('repair.practice.missed')}</Text>
-          <Text style={[styles.said, styles.able]}>{tn('repair.practice.missedHint')}</Text>
+          <Text style={[styles.said, styles.able]}>{tn(lesson.missed)}</Text>
         </View>
       </View>
       <View style={styles.doneActions}>

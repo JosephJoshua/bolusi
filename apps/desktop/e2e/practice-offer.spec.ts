@@ -79,7 +79,7 @@ for (const [width, height] of [
     await page.getByTestId('desktop.settings.nav.staff').click();
     await page.getByTestId('desktop.settings.staff.open.u-maria').click();
     const progress = page.getByTestId('repair.desk.practice.progress');
-    await expect(progress).toContainText(/3 dari \d+ pelajaran selesai/u);
+    await expect(progress).toContainText(/3 dari \d+ latihan selesai/u);
     await progress.scrollIntoViewIfNeeded();
     await picture('karyawan');
   });

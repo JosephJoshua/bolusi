@@ -120,7 +120,11 @@ export function CountCashDialog({
       submitLabel={tm(view.next === 'check' ? 'money.count.check' : 'money.count.save')}
       onSubmit={submit}
       submitDisabled={amount === null || noteMissing}
-      hint={noteMissing ? tm('money.count.reasonHint') : undefined}
+      hint={
+        noteMissing
+          ? tm(view.mayRecount ? 'money.count.recountOrReason' : 'money.count.reasonHint')
+          : undefined
+      }
       secondary={
         view.mayRecount
           ? {
@@ -182,6 +186,7 @@ export function CountCashDialog({
           <AmountLine
             label={tm('money.count.outcome')}
             value={tm(view.outcome === 'exact' ? 'money.kas.exact' : 'money.count.off')}
+            tone={view.outcome === 'exact' ? 'success' : 'danger'}
             strong
             testId={`${testId}.outcome`}
           />

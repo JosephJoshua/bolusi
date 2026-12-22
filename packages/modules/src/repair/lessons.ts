@@ -10,9 +10,19 @@ import type { PracticeStart, StartTask } from './start.js';
 const INTAKE = 'repair.intake';
 const NEXT = `${INTAKE}.primary`;
 
+/** Whether a saved list has a line that holds these answers. */
+function has(lines: unknown, answers: Readonly<Record<string, unknown>>): boolean {
+  return (lines as readonly Readonly<Record<string, unknown>>[]).some((line) =>
+    Object.entries(answers).every(([name, value]) => line[name] === value),
+  );
+}
+
 const receive: Lesson = {
   id: 'receive',
-  done: { command: 'openTicket' },
+  done: {
+    command: 'openTicket',
+    when: ({ grades }) => (grades as Readonly<Record<string, string>>)['screen'] === 'original',
+  },
   scene: 'receive',
   as: 'counter',
   title: 'repair.start.receive',
@@ -21,10 +31,14 @@ const receive: Lesson = {
   intro: 'repair.lesson.receive.intro',
   able: 'repair.lesson.receive.able',
   result: [
-    'repair.lesson.receive.resultPhone',
-    'repair.lesson.receive.resultWho',
+    ({ device }) => {
+      const { brand, model } = device as { readonly brand: string; readonly model: string };
+      return `${brand} ${model}`;
+    },
+    ({ customer }) => (customer as { readonly name: string }).name,
     'repair.lesson.receive.resultWork',
   ],
+  missed: 'repair.lesson.receive.missed',
   screens: [
     {
       on: 'repair.start.receive',
@@ -56,7 +70,10 @@ const receive: Lesson = {
           target: [`${INTAKE}.condition.hint.*`, `${INTAKE}.condition.repairType.*`],
           say: 'repair.lesson.receive.repair',
         },
-        { target: `${INTAKE}.condition.grade.*`, say: 'repair.lesson.receive.grade' },
+        {
+          target: `${INTAKE}.condition.grade.screen.pick.original`,
+          say: 'repair.lesson.receive.grade',
+        },
         { target: NEXT, say: 'repair.lesson.receive.next' },
       ],
     },
@@ -118,6 +135,7 @@ const handover: Lesson = {
     'repair.lesson.handover.resultWho',
     'repair.lesson.handover.resultWork',
   ],
+  missed: 'repair.practice.missedHint',
   screens: [
     {
       on: 'repair.start.handover',
@@ -161,7 +179,13 @@ const handover: Lesson = {
 
 const sell: Lesson = {
   id: 'sell',
-  done: { command: 'recordSale' },
+  done: {
+    command: 'recordSale',
+    when: ({ lines, payments }) =>
+      (lines as readonly unknown[]).length === 1 &&
+      has(lines, { itemId: 'item-demo-titip-kabel', qty: 1 }) &&
+      has(payments, { tendered: 50_000 }),
+  },
   scene: 'sell',
   as: 'counter',
   title: 'repair.start.sell',
@@ -174,6 +198,7 @@ const sell: Lesson = {
     'repair.lesson.sell.resultPaid',
     'repair.lesson.sell.resultChange',
   ],
+  missed: 'repair.lesson.sell.missed',
   screens: [
     {
       on: 'repair.start.sell',
@@ -204,11 +229,11 @@ const sell: Lesson = {
 
 const closeKas: Lesson = {
   id: 'closeKas',
-  // The first check is saved too; the job is done when it is exact, or off with its reason.
+  // The first check is saved too; one that is off is counted again, or saved off with its reason.
   done: {
     command: 'countCash',
-    retry: true,
-    when: ({ counted, expectedSeen, note }) => counted === expectedSeen || note !== '',
+    retry: ({ note }) => note === '',
+    when: ({ counted, expectedSeen }) => counted === expectedSeen,
   },
   scene: 'count',
   as: 'counter',
@@ -218,6 +243,7 @@ const closeKas: Lesson = {
   intro: 'repair.lesson.closeKas.intro',
   able: 'repair.lesson.closeKas.able',
   result: ['repair.lesson.closeKas.resultSum', 'repair.lesson.closeKas.resultOutcome'],
+  missed: 'repair.lesson.closeKas.missed',
   screens: [
     {
       on: 'repair.start.closeKas',
@@ -234,9 +260,7 @@ const closeKas: Lesson = {
       on: 'money.count.checked',
       steps: [
         { target: 'money.count.recount', say: 'repair.lesson.closeKas.recount' },
-        // Asleep until a sum that is still off has its reason.
         { target: 'money.count.primary', say: 'repair.lesson.closeKas.save' },
-        { target: 'money.count.note', say: 'repair.lesson.closeKas.reason' },
       ],
     },
   ],
@@ -253,6 +277,7 @@ const take: Lesson = {
   intro: 'repair.lesson.take.intro',
   able: 'repair.lesson.take.able',
   result: ['repair.lesson.take.resultPhone', 'repair.lesson.take.resultState'],
+  missed: 'repair.practice.missedHint',
   screens: [
     {
       on: 'repair.start.take',
@@ -287,6 +312,7 @@ const finish: Lesson = {
   intro: 'repair.lesson.finish.intro',
   able: 'repair.lesson.finish.able',
   result: ['repair.lesson.finish.resultPhone', 'repair.lesson.finish.resultState'],
+  missed: 'repair.practice.missedHint',
   screens: [
     {
       on: 'repair.start.now.open',
@@ -294,7 +320,10 @@ const finish: Lesson = {
     },
     {
       on: 'repair.ticket.action.markRepaired',
-      steps: [{ target: 'repair.ticket.action.markRepaired', say: 'repair.lesson.finish.finish' }],
+      steps: [
+        { target: 'repair.ticket.complaint', look: true, say: 'repair.lesson.finish.tryIt' },
+        { target: 'repair.ticket.action.markRepaired', say: 'repair.lesson.finish.finish' },
+      ],
     },
     {
       on: 'repair.work.after.take',
@@ -305,13 +334,6 @@ const finish: Lesson = {
     },
   ],
 };
-
-/** Whether a saved list has a line that holds these answers. */
-function has(lines: unknown, answers: Readonly<Record<string, unknown>>): boolean {
-  return (lines as readonly Readonly<Record<string, unknown>>[]).some((line) =>
-    Object.entries(answers).every(([name, value]) => line[name] === value),
-  );
-}
 
 const decide: Lesson = {
   id: 'decide',
@@ -324,6 +346,7 @@ const decide: Lesson = {
   intro: 'repair.lesson.decide.intro',
   able: 'repair.lesson.decide.able',
   result: ['repair.lesson.decide.resultWhat', 'repair.lesson.decide.resultDone'],
+  missed: 'repair.practice.missedHint',
   screens: [
     {
       on: 'attention.request.ap-1',
@@ -348,7 +371,7 @@ const cost: Lesson = {
   done: {
     command: 'moveCash',
     // Another kind or sum is on the books too, and the right one can still be written.
-    retry: true,
+    retry: () => true,
     when: ({ kind, amount, receipt }) =>
       kind === 'expense' && amount === 50_000 && receipt !== null,
   },
@@ -364,6 +387,7 @@ const cost: Lesson = {
     'repair.lesson.cost.resultWhat',
     'repair.lesson.cost.resultNota',
   ],
+  missed: 'repair.practice.missedHint',
   screens: [
     { on: 'shell-tabs.kas', steps: [{ target: 'shell-tabs.kas', say: 'repair.lesson.cost.tab' }] },
     { on: 'money.kas.move', steps: [{ target: 'money.kas.move', say: 'repair.lesson.cost.open' }] },
@@ -399,6 +423,7 @@ const arrive: Lesson = {
     'repair.lesson.arrive.resultStock',
     'repair.lesson.arrive.resultRest',
   ],
+  missed: 'repair.lesson.arrive.missed',
   screens: [
     {
       on: 'shell-tabs.items',
@@ -454,6 +479,7 @@ const count: Lesson = {
   intro: 'repair.lesson.count.intro',
   able: 'repair.lesson.count.able',
   result: ['repair.lesson.count.resultItem', 'repair.lesson.count.resultQty'],
+  missed: 'repair.lesson.count.missed',
   screens: [
     {
       on: 'shell-tabs.items',
@@ -510,6 +536,7 @@ const order: Lesson = {
     'repair.lesson.order.resultFrom',
     'repair.lesson.order.resultSent',
   ],
+  missed: 'repair.practice.missedHint',
   screens: [
     {
       on: 'shell-tabs.items',

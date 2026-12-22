@@ -1920,7 +1920,7 @@
     "missed": "Not quite right",
     "missedHint": "Something is not the same yet. Try once more.",
     "offer": "Would you like to learn first?",
-    "offerHint": "Try your jobs in the practice store. The money and goods of the real store stay safe.",
+    "offerHint": "Practise first in a practice store. Money and stock in the real store stay safe.",
     "offerYes": "Start learning",
     "offerLater": "Later",
     "progress": "{done} of {count} lessons done",
@@ -2165,8 +2165,7 @@
     "edit": "Change",
     "open": "Open WhatsApp",
     "failed": "WhatsApp could not be opened for this customer. Open the repair and send it from there.",
-    "cancelEdit": "Back",
-    "pickDay": "Pick the day they come."
+    "cancelEdit": "Back"
   },
   "lesson": {
     "receive": {
@@ -2188,14 +2187,13 @@
       "price": "Type the price: Rp 520.000",
       "tellPrice": "Tell Yohana the price.",
       "ready": "Tell Yohana when the phone will be ready.",
-      "checkPhone": "Check the notes. Is the phone model right?",
-      "checkPrice": "Check the price. Is it right?",
+      "checkPhone": "Is the phone model right?",
+      "checkPrice": "Is the price right?",
       "save": "All correct. Save it.",
-      "resultPhone": "Samsung Galaxy A14",
-      "resultWho": "Yohana",
       "resultWork": "Screen replacement",
       "able": "You can receive a phone now.",
-      "photoAll": "Press Take all photos."
+      "photoAll": "Press Take all photos.",
+      "missed": "Yohana wants an Original screen. Try once more."
     },
     "handover": {
       "asks": "I am Markus. Is my phone ready?",
@@ -2213,10 +2211,10 @@
       "resultWho": "Markus Yikwa",
       "resultWork": "Paid and collected",
       "able": "You can hand over a phone now.",
-      "tried": "Ask Markus to try the phone. Done? Press.",
-      "works": "Does the repaired part work? Press.",
-      "charger": "Give the charger back. Done? Press.",
-      "case": "Give the case back. Done? Press."
+      "tried": "Ask Markus to try the phone. Then press Customer tried it.",
+      "works": "Is the phone fine? Press The repaired part works.",
+      "charger": "Give back the charger. Then press Charger returned.",
+      "case": "Give back the case. Then press Case returned."
     },
     "sell": {
       "asks": "I would like one data cable.",
@@ -2233,7 +2231,8 @@
       "resultPaid": "Paid Rp 50.000 in cash",
       "resultChange": "Change Rp 25.000",
       "able": "You can sell an item now.",
-      "addRow": "Press Add on the Vivan data cable."
+      "addRow": "Press Add on the Vivan data cable.",
+      "missed": "Sell one data cable, paid with Rp 50.000. Try once more."
     },
     "closeKas": {
       "asks": "I counted the drawer: Rp 3.660.000.",
@@ -2241,12 +2240,12 @@
       "open": "Press Close the drawer.",
       "count": "Type the sum: Rp 3.660.000",
       "check": "Press Check the count.",
-      "reason": "Type the reason.",
       "recount": "The money does not match. Press Count again.",
       "resultSum": "Rp 3.660.000",
       "resultOutcome": "The drawer is exact",
       "save": "Press Save count.",
-      "able": "You can close the drawer now."
+      "able": "You can close the drawer now.",
+      "missed": "The drawer holds Rp 3.660.000. Count once more."
     },
     "take": {
       "title": "Take a repair",
@@ -2273,7 +2272,8 @@
       "done": "Photo taken. Press Finished.",
       "resultPhone": "Oppo A57",
       "resultState": "Ready to collect",
-      "able": "You can mark a repair finished now."
+      "able": "You can mark a repair finished now.",
+      "tryIt": "Try the phone. Is the problem gone?"
     },
     "decide": {
       "title": "Answer a request",
@@ -2290,19 +2290,19 @@
     "cost": {
       "title": "Record a cost",
       "hint": "Drawer money spent on the store",
-      "asks": "I bought Rp 50.000 of electricity.",
+      "asks": "I bought an electricity token for Rp 50.000.",
       "intro": "Record the money that went out and photograph the receipt.",
       "able": "You can record a cost now.",
       "tab": "Press Cash.",
       "open": "Press Money out/in.",
       "amount": "Type the amount: Rp 50.000",
-      "reason": "Type the note: electricity",
+      "reason": "Write what for: electricity token",
       "kind": "Pick Store cost.",
       "category": "Pick Electricity & water.",
       "nota": "Photograph the receipt.",
       "save": "Press Save.",
       "resultSum": "Rp 50.000",
-      "resultWhat": "Electricity",
+      "resultWhat": "Electricity token",
       "resultNota": "Receipt photographed"
     },
     "arrive": {
@@ -2321,7 +2321,8 @@
       "resultStock": "Added to stock",
       "fewer": "Only 1 charger arrived. Press −.",
       "more": "1 charger arrived. Press +.",
-      "resultRest": "1 more has not arrived"
+      "resultRest": "1 more has not arrived",
+      "missed": "1 charger came, at Rp 90.000. Try once more."
     },
     "count": {
       "title": "Count stock",
@@ -2339,7 +2340,8 @@
       "resultItem": "iPhone 11 battery",
       "resultQty": "Counted: 2",
       "fewer": "Too many. Press − down to 2.",
-      "write": "There are 2 on the shelf. Type 2, then press Enter."
+      "write": "There are 2 on the shelf. Type 2, then press Enter.",
+      "missed": "There are 2 batteries on the shelf. Try once more."
     },
     "order": {
       "title": "Order from a supplier",

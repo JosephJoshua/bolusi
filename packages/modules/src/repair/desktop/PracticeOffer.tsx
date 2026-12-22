@@ -4,9 +4,12 @@ import { Button, Chip, Dialog, LessonScene } from '@bolusi/ui-web';
 import { CircleCheck, GraduationCap } from 'lucide-react';
 
 import { tn } from '../i18n.js';
+import { useSpoken } from '../lesson-speaker.js';
+import { OFFER_LINE } from '../lesson-voice.js';
 import { lessonsFor } from '../lessons.js';
 import { usePracticeOffer, usePracticeProgress } from '../practice-marks.js';
 import type { PracticeStart } from '../start.js';
+import { SpeakingHelper } from './SpeakingHelper.js';
 
 /** Asked once of each person, over the place they land on; "Nanti saja" leaves it to its button. */
 export function PracticeOffer({
@@ -18,6 +21,7 @@ export function PracticeOffer({
 }): React.JSX.Element | null {
   const { offered, answered } = usePracticeOffer();
   const first = lessonsFor(start)[0];
+  useSpoken(offered && first !== undefined ? [OFFER_LINE] : []);
   if (first === undefined) return null;
   return (
     <Dialog
@@ -52,7 +56,10 @@ export function PracticeOffer({
         <div className="mx-auto w-64 overflow-hidden rounded-md [@media(max-height:600px)]:w-48">
           <LessonScene scene={first.scene} />
         </div>
-        <p className="text-body text-text">{tn('repair.practice.offerHint')}</p>
+        <div className="flex items-center gap-3">
+          <SpeakingHelper size={48} />
+          <p className="text-body text-text">{tn('repair.practice.offerHint')}</p>
+        </div>
       </div>
     </Dialog>
   );

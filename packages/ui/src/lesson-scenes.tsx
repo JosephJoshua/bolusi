@@ -76,7 +76,12 @@ export const HELPER_NOD: Track = { at: [0, 0.8, 0.86, 0.92, 1], to: [0, 0, -9, 7
 export const HELPER_BOX = '0 0 52 52';
 
 /** The helper who says each sentence: a small phone with a face. */
-export function HelperFace(): React.JSX.Element {
+/** Smiling, or `calm` where there is nothing to smile about. */
+export function HelperFace({
+  calm = false,
+}: {
+  readonly calm?: boolean | undefined;
+}): React.JSX.Element {
   return (
     <>
       <Circle cx={26} cy={26} r={26} fill={art.shirt} />
@@ -85,7 +90,7 @@ export function HelperFace(): React.JSX.Element {
       <Circle cx={22} cy={23} r={2.2} fill={art.uniformShade} />
       <Circle cx={30} cy={23} r={2.2} fill={art.uniformShade} />
       <Path
-        d="M21 29q5 5 10 0"
+        d={calm ? 'M22 31h8' : 'M21 29q5 5 10 0'}
         stroke={art.uniformShade}
         strokeWidth={2}
         strokeLinecap="round"

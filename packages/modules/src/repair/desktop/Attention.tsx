@@ -1109,14 +1109,16 @@ function WhatCell({
   withOn,
   withNote,
   withMeta,
+  testId,
 }: {
+  readonly testId: string;
   readonly line: AttentionLine;
   readonly withOn: boolean;
   readonly withNote: boolean;
   readonly withMeta: boolean;
 }): React.JSX.Element {
   return (
-    <span className="block min-w-0">
+    <span className="block min-w-0" data-testid={testId}>
       <OverflowText
         text={line.what}
         lines={2}
@@ -1247,6 +1249,7 @@ function attentionColumns(
       cell: ({ row: { original: item } }) => (
         <WhatCell
           line={item.line}
+          testId={`${TEST_ID}.${item.section}.what.${item.id}`}
           withOn={hidden.includes('on')}
           withNote={hidden.includes('note')}
           withMeta={hidden.includes('meta')}

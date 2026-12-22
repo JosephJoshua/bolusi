@@ -33,6 +33,14 @@ describe('the bubble', () => {
   });
 });
 
+test('the hand and the bubble take the place that hides least', () => {
+  const at = { x: 300, y: 200, width: 60, height: 32 };
+  const under = { x: 200, y: 236, width: 300, height: 90 };
+  expect(handOn(at, false, window).above).toBe(false);
+  expect(handOn(at, false, window, [under]).above).toBe(true);
+  expect(bubbleBeside(at, null, bubble, window, false, [under]).side).toBe('above');
+});
+
 test('the hand turns over at the end of the window, and stays whole in it', () => {
   const low = handOn({ x: 300, y: 480, width: 200, height: 36 }, false, window);
   expect(low.above).toBe(true);

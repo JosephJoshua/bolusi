@@ -62,11 +62,25 @@ const READ = 'repair.practice.read';
 const CHOOSE = 'Setuju? Tekan Setujui. Tidak? Tekan Tolak.';
 const times = (count: number) => '+'.repeat(count);
 
+/** The hand has glided to the control, not to its neighbour. */
+async function handOn(page: Page, testId: string): Promise<void> {
+  const [hand, box] = await Promise.all([
+    page.getByTestId('ui.coach.hand').boundingBox({ timeout: 1_000 }),
+    page.getByTestId(testId).first().boundingBox({ timeout: 1_000 }),
+  ]);
+  // It is drawn turned as well, so either end of it may be the finger.
+  expect(hand!.x).toBeLessThan(box!.x + box!.width);
+  expect(hand!.x + hand!.width).toBeGreaterThan(box!.x);
+  expect(hand!.y).toBeLessThan(box!.y + box!.height);
+  expect(hand!.y + hand!.height).toBeGreaterThan(box!.y);
+}
+
 /** Waits until the bubble says `say` and the ring stands round the control, with neither the bubble nor another control over it. */
 async function told(page: Page, say: string, testId: string): Promise<void> {
   await expect(page.getByTestId('ui.coach.say')).toHaveText(say);
   const target = page.getByTestId(testId).first();
   await expect(async () => {
+    if (say !== CHOOSE) await handOn(page, testId);
     const [ring, bubble] = await Promise.all([
       page.getByTestId('ui.coach.ring').boundingBox(),
       page.getByTestId('ui.coach.bubble').boundingBox(),
@@ -125,10 +139,22 @@ const LESSONS: readonly {
       ['Tekan Serahkan HP.', 'repair.desk.start.handover'],
       ['Pilih Markus Yikwa.', 'repair.desk.board.table.row.t-7'],
       ['HP sudah selesai. Tekan Serahkan HP.', 'repair.desk.ticket.action.handover'],
-      ['Minta Markus mencoba HP. Sudah? Tekan.', 'repair.desk.handover.check.check.customerTried'],
-      ['Bagian yang diperbaiki berfungsi? Tekan.', 'repair.desk.handover.check.check.repairWorks'],
-      ['Kembalikan charger. Sudah? Tekan.', 'repair.desk.handover.check.accessory.charger'],
-      ['Kembalikan casing. Sudah? Tekan.', 'repair.desk.handover.check.accessory.case'],
+      [
+        'Minta Markus mencoba HP. Lalu tekan Sudah dicoba pelanggan.',
+        'repair.desk.handover.check.check.customerTried',
+      ],
+      [
+        'HP sudah baik? Tekan Bagian yang diperbaiki berfungsi.',
+        'repair.desk.handover.check.check.repairWorks',
+      ],
+      [
+        'Kembalikan charger. Lalu tekan Charger dikembalikan.',
+        'repair.desk.handover.check.accessory.charger',
+      ],
+      [
+        'Kembalikan casing. Lalu tekan Casing dikembalikan.',
+        'repair.desk.handover.check.accessory.case',
+      ],
       ['Markus membayar tunai. Pilih Tunai.', 'repair.desk.handover.pay.line0.methods.cash'],
       [
         'Markus memberi Rp\u00a0250.000. Tulis jumlahnya.',
@@ -186,6 +212,7 @@ const LESSONS: readonly {
     person: 'Budi Santoso',
     steps: [
       ['Tekan Buka servisan.', 'repair.desk.start.now.open'],
+      ['Coba HP-nya. Keluhannya sudah hilang?', READ],
       ['HP sudah baik. Tekan Selesai dikerjakan.', 'repair.desk.ticket.action.markRepaired'],
       ['Foto HP yang sudah diperbaiki.', 'repair.desk.work.after.take'],
       ['Foto sudah ada. Tekan Selesai dikerjakan.', 'repair.desk.work.after.submit'],
@@ -195,7 +222,7 @@ const LESSONS: readonly {
     id: 'decide',
     person: 'Maria Kogoya',
     steps: [
-      ['Tekan permintaan diskon.', 'repair.desk.attention.requests.row.ap-1'],
+      ['Tekan permintaan diskon.', 'repair.desk.attention.requests.what.ap-1'],
       ['Baca alasannya dulu.', READ],
       [CHOOSE, 'repair.desk.approval.approve'],
     ],
@@ -207,7 +234,7 @@ const LESSONS: readonly {
       ['Tekan Kas.', 'nav.kas'],
       ['Tekan Uang keluar/masuk.', 'money.desk.kas.move'],
       ['Tulis jumlahnya: Rp\u00a050.000', 'money.desk.move.amount', '50000'],
-      ['Tulis keterangan: pulsa\u00a0listrik', 'money.desk.move.reason', 'pulsa listrik'],
+      ['Tulis keterangan: token\u00a0listrik', 'money.desk.move.reason', 'token listrik'],
       ['Pilih Biaya toko.', 'money.desk.move.kind.expense'],
       ['Pilih Listrik & air.', 'money.desk.move.category.utilities'],
       ['Foto notanya.', 'money.desk.move.receipt'],
