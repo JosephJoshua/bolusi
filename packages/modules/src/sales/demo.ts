@@ -163,6 +163,8 @@ export interface DemoSalesDeps {
         readonly to: SaleRef;
         readonly taken: number;
         readonly moved: number;
+        /** The new sale's moment: what moved paid it as it was rung up. */
+        readonly at: number;
       }) => void)
     | undefined;
   /** An item's name, as a sale line and a customer's purchases on Pelanggan keep it. */
@@ -255,6 +257,8 @@ export interface DemoCustomer {
 
 export interface DemoSale {
   readonly id: string;
+  /** When it was rung up and paid, one moment for both. */
+  readonly soldAt: number;
   readonly saleNumber: string;
   readonly total: number;
   readonly lines: readonly { readonly itemId: string; readonly qty: number }[];
@@ -849,8 +853,9 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     const taken = takeBack(back, ref);
     const from = { saleId: taken.sale.id, saleNumber: taken.sale.saleNumber };
     recorded.set(sold.saleId, { ...recorded.get(sold.saleId)!, exchangedFrom: from });
+    const { soldAt } = recorded.get(sold.saleId)!;
     const moved = Math.max(0, (deps.owedOn?.(sold.saleId) ?? 0) - Number(sale['bon'] ?? 0));
-    deps.exchange?.({ from, to: ref, taken: taken.amount, moved });
+    deps.exchange?.({ from, to: ref, taken: taken.amount, moved, at: soldAt });
     deps.notify();
     return { ...sold, left: Math.max(0, refunds - sold.total) };
   };
@@ -1892,7 +1897,9 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         const checkoutId = (input['checkoutId'] as string | null | undefined) ?? null;
         const opened = checkoutId === null ? undefined : checkouts.get(checkoutId)?.saleNumber;
         if (opened === undefined) sales += 1;
+        const soldAt = clock.tick();
         const sale = {
+          soldAt,
           id:
             checkoutId ?? (input['saleId'] as string | null | undefined) ?? `sale-${String(sales)}`,
           saleNumber: opened ?? `J-DEMO-${String(sales)}`,
@@ -1904,7 +1911,6 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         const customer =
           customerId === null ? undefined : everyone().find((row) => row.id === customerId);
         const categoryId = customerId === null ? deps.tenantId : categoryOf(customerId);
-        const soldAt = clock.tick();
         recorded.set(sale.id, {
           id: sale.id,
           saleNumber: sale.saleNumber,

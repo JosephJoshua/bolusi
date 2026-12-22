@@ -3663,7 +3663,7 @@ export function demoRepairRuntime(
             reason: 'Penjualan dibatalkan',
           });
         },
-        exchange: ({ from, to, taken, moved }) => {
+        exchange: ({ from, to, taken, moved, at }) => {
           const document = (sale: { saleId: string; saleNumber: string }) => ({
             kind: SALES_DOCUMENT_KIND,
             id: sale.saleId,
@@ -3674,7 +3674,7 @@ export function demoRepairRuntime(
             to: document(to),
             taken,
             moved,
-            at: clock.tick(),
+            at,
           });
         },
         owedOn: (saleId) => ledger.documentMoney(saleId)?.balance ?? 0,
@@ -3724,7 +3724,7 @@ export function demoRepairRuntime(
             document,
             amount: sale.total,
             account: SYSTEM_ACCOUNT.salesRevenue,
-            at: clock.tick(),
+            at: sale.soldAt,
           });
           sale.payments.forEach((payment, i) => {
             ledger.recordPayment({
@@ -3735,7 +3735,7 @@ export function demoRepairRuntime(
               tendered: payment.tendered ?? null,
               ...(payment.depositOf === undefined ? {} : { depositOf: payment.depositOf }),
               // Paid at the sale: stamped with it, as the core stamps a sale's unit.
-              at: clock.tick(),
+              at: sale.soldAt,
             });
           });
         },

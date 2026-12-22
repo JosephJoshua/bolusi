@@ -61,6 +61,7 @@ test('an owner sets how far under Umum a category buys each item category', asyn
   await expect(page.getByTestId('sales.rules.percent.cat-chg.field')).toHaveValue('15');
   await page.getByTestId('sales.rules.percent.cat-chg.field').fill('10');
   await expect(page.getByTestId('sales.rules.all.field')).toHaveValue('');
+  await page.getByTestId('sales.rules.percent.cat-lcd.field').fill('30');
   // What it comes to, and the goods it would sell at a loss.
   await expect(page.getByTestId('sales.rules')).toContainText('menjadi');
   await shoot(page, 'rules-filled');
@@ -74,7 +75,7 @@ test('an owner sets how far under Umum a category buys each item category', asyn
   await tap(page, 'sales.rules.primary');
   await expect(page.getByText('Potongan harga Reseller disimpan.')).toBeVisible();
   await expect(page.getByTestId('sales.categories.rules.c-reseller')).toContainText(
-    '10% sampai 15%',
+    '10% sampai 30%',
   );
   await shoot(page, 'rules-saved');
 });

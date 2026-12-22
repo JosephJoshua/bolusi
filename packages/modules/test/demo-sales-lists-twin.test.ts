@@ -7,6 +7,7 @@ import { storeDayBounds } from '@bolusi/schemas';
 import { beforeAll, expect, test } from 'vitest';
 
 import { salesModule } from '../src/index.js';
+import { splitSalePayments } from '../src/sales/receipt.js';
 import { madeUpStore, realStore, type TwinStore } from './support/twin-stores.js';
 import {
   ANSWERS,
@@ -464,4 +465,22 @@ test('a sale the made-up store starts with is found by what was sold', async () 
   const store = await madeUpStore(false, Date.now());
   const { rows } = await store.sales('owner').query('findSales', { text: 'tempered', limit: 200 });
   expect(rows.map((row) => row.pieces)).toContain(10);
+});
+
+test('what a sale was paid with counts as paid at the sale, as its receipt lists it', async () => {
+  const store = await madeUpStore(false, Date.now());
+  const [item] = (await store.inventory('owner').query('listItems', { stockOnly: true })).rows;
+  const [{ prices }] = (await store.sales('owner').query('itemPrices', { itemIds: [item.id] }))
+    .rows;
+  const { price } = prices.find((row: { categoryId: string }) => row.categoryId === store.tenantId);
+  const { saleId } = await counter(store).run('recordSale', {
+    customerId: null,
+    lines: [{ itemId: item.id, qty: 1 }],
+    payments: [{ account: 'cash', amount: price, tendered: price + 10_000 }],
+  });
+  const [sale] = (await store.sales('owner').query('sale', { saleId })).rows;
+  const [paid] = (
+    await store.money('owner').query('documentMoney', { kind: 'sales.sale', id: saleId })
+  ).rows;
+  expect(splitSalePayments(paid.entries, sale.settledAt).atSale).toHaveLength(1);
 });
