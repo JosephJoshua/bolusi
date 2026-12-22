@@ -274,18 +274,21 @@ describe('a device that may no longer read a type', () => {
     expect((await readSyncState(db)).backfill).toBeNull();
   });
 
-  it('never folds a held type it appends, and clears its text once sent', async () => {
+  it('never folds a held type it appends, and clears its text a while after it is sent', async () => {
     reads.set([]);
     const op = await ownNote(1, 'local');
     expect(await count('SELECT COUNT(*) AS n FROM main.notes')).toBe(0);
-    await clearHeldText(db, reads.heldTypes());
+    await clearHeldText(db, reads.heldTypes(), 2);
     expect(await clearedOwn()).toBe(0);
     await markSyncResult(db as never, {
       id: op.id,
       currentStatus: 'local',
       event: { kind: 'accepted', syncedAt: 2 },
     });
-    await clearHeldText(db, reads.heldTypes());
+    // Taken after the point the caller gives: a server restored from a backup may ask for it again.
+    await clearHeldText(db, reads.heldTypes(), 1);
+    expect(await clearedOwn()).toBe(0);
+    await clearHeldText(db, reads.heldTypes(), 2);
     expect(await clearedOwn()).toBe(1);
   });
 });

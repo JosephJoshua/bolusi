@@ -1,9 +1,9 @@
-// Client migration 115: customers ask for a booking on the store's page (`repair`). Mirrors server
-// 0169.
+// Client migration 116: customers ask for a booking on the store's page (`repair`). Mirrors server
+// 0170.
 import type { ClientMigration } from './types.js';
 
 export const repairBookingRequestsMigration: ClientMigration = {
-  version: 115,
+  version: 116,
   name: 'repair_booking_requests',
   statements: [
     `ALTER TABLE repair_bookings ADD COLUMN requested_at INTEGER`,
