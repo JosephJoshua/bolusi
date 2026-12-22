@@ -68,7 +68,7 @@ test('the summary is said with what needs a look first, then each store day', ()
   });
   expect(answer).toBe(
     [
-      'Perlu dilihat:',
+      'Perlu perhatian:',
       '- Sorong Kota: pengembalian dana Rp 750.000, biasanya paling banyak Rp 300.000.',
       '- Sorong Kota: 4 servisan terlambat.',
       '',

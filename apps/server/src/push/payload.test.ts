@@ -11,6 +11,7 @@ import {
   composeApproval,
   composeBooking,
   composeChat,
+  composeReminder,
   composeConflict,
   composeDevice,
   composeMessageLimit,
@@ -222,6 +223,7 @@ const PLACED: Record<Exclude<(typeof PUSH_CATEGORIES)[number], 'sync'>, Composed
   reorder: composeReorder(STORE_ID, 'id'),
   messages: composeMessageLimit(STORE_ID, false, 'id'),
   chat: composeChat(REQUEST_ID, 'message', 'id'),
+  reminder: composeReminder(REQUEST_ID, 'id'),
 };
 
 describe('a tapped notification', () => {

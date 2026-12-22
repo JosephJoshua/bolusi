@@ -14,6 +14,7 @@ const kept = (question: string): readonly ChatTurn<Answer>[] => [
     stopped: false,
     hidden: false,
     helpful: null,
+    reminded: null,
     step: null,
     written: '',
   },

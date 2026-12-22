@@ -31,6 +31,7 @@ import { ApiError } from '../errors.js';
 import { APP_TOOLS } from './app-tools.js';
 import { CHAT_TOOLS } from './chat-tools.js';
 import { RECORD_TOOLS } from './record-tools.js';
+import { REMINDER_TOOLS } from './reminder-tools.js';
 import { WHATSAPP_TOOLS } from './whatsapp-tools.js';
 import { runReport } from '../reports/reports.js';
 import { measureBreakdowns, measureFilters, measurePermission, runMeasure } from './catalog.js';
@@ -130,6 +131,7 @@ export const ASK_TOOLS = {
   ...APP_TOOLS,
   ...CHAT_TOOLS,
   ...RECORD_TOOLS,
+  ...REMINDER_TOOLS,
   ...WHATSAPP_TOOLS,
 
   count: tool({
@@ -547,7 +549,7 @@ export const ASK_TOOLS = {
         ...found(on, ids),
         over: over(args.from, args.to, on.now)!,
         direction: args.direction,
-        readable: on.person.readable,
+        person: on.person,
         ...(args.words === undefined ? {} : { words: args.words }),
       });
       return {

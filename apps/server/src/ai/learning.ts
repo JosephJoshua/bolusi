@@ -18,7 +18,7 @@ import { z } from 'zod';
 
 import { ownsBusiness, storesGranting } from '../auth/permissions.js';
 
-import { AskTrace } from './ask.js';
+import { AskTrace } from './trace.js';
 import { parseJson } from './catalog-plan.js';
 import type { AiGateway, AiRequest } from './gateway.js';
 import {

@@ -43,10 +43,13 @@ const styles = StyleSheet.create({
     gap: space.xs,
     flexShrink: 1,
   },
-  start: { marginLeft: -space.sm },
-  end: { marginRight: -space.sm },
+  start: { marginLeft: -space.sm, justifyContent: 'flex-start' },
+  end: { marginRight: -space.sm, justifyContent: 'flex-end' },
   // Wraps rather than cut when the room beside it runs out (a large font): labels never truncate.
   label: { ...type.bodySm, fontWeight: '600', flexShrink: 1, textAlign: 'center' },
+  // On an edge, every line of a label that wraps starts or ends there.
+  startLabel: { textAlign: 'left' },
+  endLabel: { textAlign: 'right' },
 });
 
 const TONE = { primary: color.primary, danger: color.danger } as const;
@@ -82,7 +85,11 @@ export function TextButton({
       {icon === undefined ? null : <Icon name={icon} size={size.iconChip} color={fg} />}
       <Text
         testID={testID === undefined ? undefined : `${testID}.label`}
-        style={[styles.label, { color: fg }]}
+        style={[
+          styles.label,
+          edge === 'start' ? styles.startLabel : edge === 'end' ? styles.endLabel : null,
+          { color: fg },
+        ]}
       >
         {label}
       </Text>

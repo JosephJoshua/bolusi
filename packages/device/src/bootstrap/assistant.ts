@@ -33,6 +33,7 @@ import {
   type AssistantOutcome,
   type AssistantTurn,
 } from '../models/assistant/model.js';
+import { assistantReminders, type AssistantReminder } from '../models/assistant/reminders.js';
 
 import type {
   AskFollow,
@@ -41,6 +42,7 @@ import type {
   ChartsPort,
   ConversationsPort,
   MonthOutcome,
+  ReminderRefusal,
   TranscribeOutcome,
   VoiceRecording,
 } from './ai-transport.js';
@@ -96,6 +98,10 @@ export type ConversationsOutcome =
 export type MemoriesListed = { readonly kind: 'listed' } & AssistantMemories;
 export type MemoriesOutcome = MemoriesListed | { readonly kind: ChartsFailure };
 
+export type RemindersOutcome =
+  | { readonly kind: 'listed'; readonly items: readonly AssistantReminder[] }
+  | { readonly kind: ChartsFailure };
+
 export type OpenConversationOutcome =
   | {
       readonly kind: 'opened';
@@ -142,6 +148,17 @@ export interface AssistantControls {
   readonly sawMemories: (ids: readonly string[]) => Promise<void>;
   /** Whether it learns from their questions by itself. Never rejects. */
   readonly setLearning: (learns: boolean) => Promise<'saved' | ChartsFailure>;
+  /** What the person asked to be told later, newest first. Never rejects. */
+  readonly reminders: () => Promise<RemindersOutcome>;
+  /** Switches on the reminder an answer filled in. Never rejects. */
+  readonly startReminder: (turnId: string) => Promise<'started' | ReminderRefusal | ChartsFailure>;
+  /** Switches one of those on or off. Never rejects. */
+  readonly switchReminder: (
+    id: string,
+    active: boolean,
+  ) => Promise<'switched' | ReminderRefusal | ChartsFailure>;
+  /** Deletes one of those. Never rejects. */
+  readonly removeReminder: (id: string) => Promise<'removed' | ChartsFailure>;
   /** Whether an answer helped. Never rejects. */
   readonly rateTurn: (
     conversationId: string,
@@ -291,6 +308,32 @@ export function createAssistantControls(deps: {
       return actingUserId === null
         ? 'denied'
         : deps.conversations.setLearning({ actingUserId, learns });
+    },
+    reminders: async () => {
+      const actingUserId = acting();
+      if (actingUserId === null) return { kind: 'denied' };
+      const outcome = await deps.conversations.reminders({ actingUserId });
+      return outcome.kind === 'listed'
+        ? { kind: 'listed', items: assistantReminders(outcome.res, Date.now()) }
+        : outcome;
+    },
+    startReminder: async (turnId) => {
+      const actingUserId = acting();
+      return actingUserId === null
+        ? 'denied'
+        : deps.conversations.startReminder({ actingUserId, turnId });
+    },
+    switchReminder: async (id, active) => {
+      const actingUserId = acting();
+      return actingUserId === null
+        ? 'denied'
+        : deps.conversations.switchReminder({ actingUserId, id, active });
+    },
+    removeReminder: async (id) => {
+      const actingUserId = acting();
+      return actingUserId === null
+        ? 'denied'
+        : deps.conversations.removeReminder({ actingUserId, id });
     },
     rateTurn: async (conversationId, turnId, helpful) => {
       const actingUserId = acting();
