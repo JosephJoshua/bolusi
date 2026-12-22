@@ -298,7 +298,8 @@ export function demoApprovalKinds(
       apply: (input) => run.sales('returnSale', input),
     },
     [PAY_APPROVAL_KIND.advance]: {
-      amount: (input) => facts.kasbon(String(input['userId'])) + Number(input['amount']),
+      amount: (input) => Number(input['amount']),
+      counted: (input) => facts.kasbon(String(input['userId'])) + Number(input['amount']),
       basis: (input) => {
         const userId = String(input['userId']);
         return `${userId}|${String(facts.kasbon(userId))}`;

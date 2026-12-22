@@ -1,5 +1,5 @@
 // How a kasbon request reads to the owner deciding it (approvals' `ApprovalDescription`): who it
-// is for, how much, how much comes off each month, and what it is for.
+// is for, how much, what they would owe with it, how much comes off each month, and what it is for.
 import { formatMoney } from '@bolusi/i18n';
 
 import type { ApprovalDescription } from '../approvals/copy.js';
@@ -17,6 +17,10 @@ export function describePayApproval(row: ApprovalRow): ApprovalDescription {
     title: tpay('pay.approval.title', { name: row.targetName ?? '–' }),
     amount: formatMoney(row.amount),
     notes: [
+      // On top of what they owe already: read by whoever may decide it.
+      ...(row.counted > row.amount
+        ? [tpay('pay.approval.balanceAfter', { amount: formatMoney(row.counted) })]
+        : []),
       tpay('pay.approval.installment', { amount: formatMoney(Number(input['installment'] ?? 0)) }),
       tpay('pay.approval.reason', { reason: String(input['reason'] ?? '') }),
     ],

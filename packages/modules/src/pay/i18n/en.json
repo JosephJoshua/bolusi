@@ -292,6 +292,7 @@
   },
   "approval": {
     "title": "Kasbon for {name}",
+    "balanceAfter": "Kasbon left becomes {amount}",
     "installment": "{amount} a month",
     "reason": "For: {reason}"
   },
