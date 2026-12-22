@@ -25,7 +25,7 @@ import {
 } from '../src/money/payment-entry.js';
 import { costOnUse, foldCost, OWN_ITEM, type CostMovement } from '../src/inventory/cost.js';
 import { MAX_UNIT_COST, STOCK_PLACES } from '../src/inventory/constants.js';
-import { landedCosts, type LandedBill } from '../src/purchasing/bills/landed.js';
+import { landedCosts, landedTotals, type LandedBill } from '../src/purchasing/bills/landed.js';
 import { commissionOn } from '../src/pay/commission.js';
 import { groupedRupiah, parseRupiah } from '../src/shared/rupiah.js';
 
@@ -649,14 +649,37 @@ describe('landed cost', () => {
     );
   });
 
-  test('more ongkir never makes a part cheaper', () => {
-    fc.assert(
-      fc.property(bill, fc.integer({ min: 0, max: 10_000_000 }), (b, more) => {
-        const before = landedCosts([b]);
-        const after = landedCosts([{ ...b, charges: b.charges + more }]);
-        for (const [item, cost] of before) expect(after.get(item)!).toBeGreaterThanOrEqual(cost);
-      }),
-    );
+  // Each line takes a share cut between two whole-rupiah marks so the parts add up to the nota, so
+  // more ongkir can move a rupiah from one line to its neighbour, and no more than that.
+  const noCheaperThanRounding = (b: LandedBill, more: number): void => {
+    const before = landedTotals([b]);
+    const after = landedTotals([{ ...b, charges: b.charges + more }]);
+    for (const [item, was] of before) {
+      const now = after.get(item)!;
+      const lines = b.lines.filter((line) => line.itemId === item).length;
+      expect(was.cost - now.cost).toBeLessThanOrEqual(lines);
+      expect(was.unitCost - now.unitCost).toBeLessThanOrEqual(1);
+    }
+    const sum = (totals: typeof before) => [...totals.values()].reduce((n, t) => n + t.cost, 0);
+    expect(sum(after) - sum(before)).toBe(more);
+  };
+
+  test('more ongkir makes a part cheaper by its rounding at most', () => {
+    fc.assert(fc.property(bill, fc.integer({ min: 0, max: 10_000_000 }), noCheaperThanRounding));
+  });
+
+  test('one rupiah more ongkir may move a rupiah between parts', () => {
+    const nota: LandedBill = {
+      charges: 4_687_195,
+      lines: [
+        { itemId: 'p1', qty: 426, unitPrice: 7_317_482 },
+        { itemId: 'p2', qty: 1, unitPrice: 58_321 },
+        { itemId: 'p1', qty: 191, unitPrice: 9_671_351 },
+      ],
+    };
+    noCheaperThanRounding(nota, 1);
+    expect(landedCosts([nota]).get('p2')).toBe(58_377);
+    expect(landedCosts([{ ...nota, charges: nota.charges + 1 }]).get('p2')).toBe(58_376);
   });
 });
 
