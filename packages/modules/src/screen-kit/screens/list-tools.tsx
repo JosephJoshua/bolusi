@@ -8,6 +8,7 @@ import {
   SearchField,
   SegmentedControl,
   Text,
+  TextButton,
   color,
   radius,
   size,
@@ -38,6 +39,9 @@ export interface ListAction {
   readonly busy?: boolean | undefined;
   readonly testID: string;
 }
+
+/** For a list whose only action is its download. */
+export const NO_ACTIONS: readonly ListAction[] = [];
 
 /** The list's own actions, with "Unduh Excel" last for whoever may download. */
 function useListActions(
@@ -100,6 +104,45 @@ function ListActionButtons({
     );
   });
   return <>{buttons}</>;
+}
+
+/** "Unduh Excel" as an icon, beside what already heads the list; nothing for whoever may not. */
+export function ListDownloadButton({
+  download,
+  narrowed,
+  testID,
+}: {
+  readonly download: ListDownload | null;
+  readonly narrowed: boolean;
+  /** The list's own: the button is `${testID}.download`. */
+  readonly testID: string;
+}): React.JSX.Element {
+  return <ListActionButtons actions={useListActions(NO_ACTIONS, download, narrowed, testID)} />;
+}
+
+/** "Unduh Excel" in words under a page of sections; nothing for whoever may not. */
+export function ListDownloadLink({
+  download,
+  narrowed,
+  testID,
+}: {
+  readonly download: ListDownload | null;
+  readonly narrowed: boolean;
+  /** The page's own: the button is `${testID}.download`. */
+  readonly testID: string;
+}): React.JSX.Element | null {
+  const downloader = useListDownload(download, narrowed);
+  if (downloader === null) return null;
+  return (
+    <View style={styles.download}>
+      <TextButton
+        label={downloader.label}
+        onPress={downloader.start}
+        disabled={downloader.busy}
+        testID={`${testID}.download`}
+      />
+    </View>
+  );
 }
 
 /**
@@ -422,4 +465,5 @@ const styles = StyleSheet.create({
   badgeText: { ...type.caption, lineHeight: 16, color: color.onPrimary, fontWeight: '600' },
   label: { ...type.caption, color: color.textMuted, marginBottom: space.xs },
   groups: { gap: space.lg },
+  download: { marginTop: space.xl, alignItems: 'flex-start' },
 });

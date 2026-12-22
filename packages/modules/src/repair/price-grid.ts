@@ -24,6 +24,19 @@ export function phonesKey(models: PriceRow['models']): string {
   );
 }
 
+/** The grades with a price, each once, in the business's order; a row for any grade comes last. */
+export function gradesInOrder(
+  used: Iterable<string | null>,
+  gradeOrder: readonly string[],
+): readonly (string | null)[] {
+  const at = (grade: string | null): number => {
+    if (grade === null) return Number.MAX_SAFE_INTEGER;
+    const i = gradeOrder.indexOf(grade);
+    return i === -1 ? gradeOrder.length : i;
+  };
+  return [...new Set(used)].sort((a, b) => at(a) - at(b) || String(a).localeCompare(String(b)));
+}
+
 /**
  * The rows of one repair type as a grid, in the order the rows came (the list's order, or how well
  * a search matched): a line sits where its first row did.
@@ -48,13 +61,8 @@ export function priceGrid(
     lines.set(key, line);
     used.add(row.grade);
   }
-  const at = (grade: string | null): number => {
-    if (grade === null) return Number.MAX_SAFE_INTEGER;
-    const i = gradeOrder.indexOf(grade);
-    return i === -1 ? gradeOrder.length : i;
-  };
   return {
-    grades: [...used].sort((a, b) => at(a) - at(b) || String(a).localeCompare(String(b))),
+    grades: gradesInOrder(used, gradeOrder),
     lines: [...lines].map(([key, line]) => ({ key, ...line })),
   };
 }

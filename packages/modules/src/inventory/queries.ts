@@ -132,6 +132,12 @@ export interface CategoryRow {
   readonly archived: boolean;
 }
 
+/** What a category's items are, in words on its list; an archived one is that first. */
+export const CATEGORY_KINDS = ['part', 'other', 'service', 'archived'] as const;
+export type CategoryKind = (typeof CATEGORY_KINDS)[number];
+export const categoryKind = (row: CategoryRow): CategoryKind =>
+  row.archived ? 'archived' : row.isPart ? 'part' : row.service ? 'service' : 'other';
+
 export interface ItemDetailRow extends ItemRow {
   readonly nameAuto: boolean;
   readonly barcode: string | null;

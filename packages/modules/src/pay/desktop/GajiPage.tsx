@@ -248,14 +248,7 @@ export function GajiPage({ now, place }: GajiPageProps): React.JSX.Element {
               download={
                 ready === null
                   ? null
-                  : listDownload(
-                      paySheet(
-                        `${tpay('pay.place.title')} · ${monthText(ready.month)}`,
-                        can.view,
-                        can.kasbon,
-                      ),
-                      () => Promise.resolve(rows),
-                    )
+                  : listDownload(paySheet(ready.month, can), () => Promise.resolve(rows))
               }
               onResetFilters={() => undefined}
               selectedId={selectedId}

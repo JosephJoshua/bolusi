@@ -23,18 +23,28 @@ import {
   Tabs,
   TextField,
 } from '@bolusi/ui-web';
-import { Camera, Check, Ellipsis, Percent, Plus, ReceiptText, Store, Wrench } from 'lucide-react';
+import {
+  Camera,
+  Check,
+  Download,
+  Ellipsis,
+  Percent,
+  Plus,
+  ReceiptText,
+  Store,
+  Wrench,
+} from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import { useDoneNote, useSettledValue } from '../../screen-kit/index.js';
+import { useDoneNote, useListDownload, useSettledValue } from '../../screen-kit/index.js';
 import { ActionError, QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
 import { TableFrame } from '../../screen-kit/desktop/table.js';
-import { listDownload } from '../../screen-kit/sheet.js';
 import { changeView, pageWindow, tableView, useTableView } from '../../screen-kit/table-view.js';
 import { tn } from '../i18n.js';
-import { priceSheet } from '../sheets.js';
+import { priceDownload } from '../sheets.js';
 import {
   priceAbilities,
+  priceGradeHeader,
   priceGradeLabel,
   priceModelsText,
   priceTitle,
@@ -316,12 +326,6 @@ function StorePricesPage({
 
 // ── reading the list (everyone), and a store's own price (store owners) ───────────────────────
 
-/** The header over a grade's prices: the grade, or for a type with no grades, just the price. */
-function gradeHeader(grades: readonly PriceType[], grade: string | null, only: boolean): string {
-  if (grade !== null) return priceGradeLabel(grades, grade) ?? grade;
-  return only ? tn('repair.prices.amount') : tn('repair.prices.noGrade');
-}
-
 function PriceTable({
   rows,
   loading,
@@ -382,7 +386,7 @@ function PriceTable({
       },
       ...grid.grades.map((grade): ColumnDef<PriceGridLine, unknown> => ({
         id: `grade:${grade ?? ''}`,
-        header: gradeHeader(grades, grade, only),
+        header: priceGradeHeader(grades, grade, only),
         enableSorting: false,
         meta: { track: 'minmax(130px, 1fr)', align: 'end' },
         cell: ({ row }) => {
@@ -444,16 +448,7 @@ function PriceTable({
         download={
           rows === null || repairType === null
             ? null
-            : listDownload(
-                priceSheet(
-                  `${tn('repair.prices.title')} · ${priceTypeLabel(types, repairType)}`,
-                  grid.grades.map((grade) => ({
-                    id: grade,
-                    header: gradeHeader(grades, grade, grid.grades.length === 1),
-                  })),
-                ),
-                () => Promise.resolve(grid.lines),
-              )
+            : priceDownload(() => Promise.resolve(rows), repairType, types, grades)
         }
         onResetFilters={() => undefined}
         selectedId={null}
@@ -599,6 +594,7 @@ function PriceSheetPage({
   readonly onRegisterLeaveGuard: ((guard: PricesLeaveGuard | null) => void) | undefined;
   readonly testId: string;
 }): React.JSX.Element {
+  const runtime = useRepairRuntime();
   const sheet = usePriceSheet({ types, grades, text, repairType, storeColumn });
   // The repairs done lately that the list has no price for, read again once the sheet is saved. A
   // gap put on the sheet is marked added while its new row is there, so a discard brings it back.
@@ -645,6 +641,17 @@ function PriceSheetPage({
   const margin = usePriceMargin(marginReload);
   // Prices a change would have taken to nothing or past the limit, left as they were.
   const [skipped, setSkipped] = useState(0);
+  // The prices as saved: what is still being typed is not on the list yet.
+  const downloader = useListDownload(
+    priceDownload(
+      async () =>
+        (await runtime.query('priceList', { text, repairType, limit: MAX_PRICE_PAGE })).rows,
+      repairType,
+      types,
+      grades,
+    ),
+    text !== '',
+  );
   const priced = sheet.rows.filter((row) => (sheet.read.get(row.id)?.amount ?? 0) > 0).length;
   const [leaving, setLeaving] = useState<(() => void) | null>(null);
   const [discarding, setDiscarding] = useState(false);
@@ -735,10 +742,10 @@ function PriceSheetPage({
         trailLabel={t('core.nav.trail')}
         actions={
           <>
-            {margin === undefined && !readOffered ? null : (
+            {margin === undefined && !readOffered && downloader === null ? null : (
               // Behind "Lainnya": filling the list from a photo of the shop's own, and the margin
               // check (the owner's minimum, under which a dearer part sends a price to Perlu
-              // dicek, and the part each price watches).
+              // dicek, and the part each price watches), and the list as an Excel file.
               <Menu
                 trigger={
                   <Button
@@ -780,6 +787,17 @@ function PriceSheetPage({
                           label: tn('repair.prices.margin.parts'),
                           icon: Wrench,
                           onSelect: () => setPartsOpen(true),
+                        },
+                      ]),
+                  ...(downloader === null
+                    ? []
+                    : [
+                        {
+                          key: 'download',
+                          label: downloader.label,
+                          icon: Download,
+                          disabled: downloader.busy,
+                          onSelect: downloader.start,
                         },
                       ]),
                 ]}

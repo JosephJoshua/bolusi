@@ -37,7 +37,6 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import {
   capturedThumbnailRef,
-  useListDownload,
   useThumbnailState,
   type ActionRunner,
   type DiscardGuard,
@@ -46,6 +45,7 @@ import { DayField } from '../../screen-kit/screens/day-field.js';
 import { DayStepper } from '../../screen-kit/screens/day-stepper.js';
 import { ThumbnailView } from '../../screen-kit/screens/photo-thumb.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
+import { ListDownloadLink } from '../../screen-kit/screens/list-tools.js';
 import { PickField, PickStep } from '../../screen-kit/screens/pick.js';
 import {
   ActionErrorBanner,
@@ -327,10 +327,6 @@ function AttendanceList({
 }): React.JSX.Element {
   const attendance = useAttendance(now);
   const { read, setting, tallies, days } = attendance;
-  const downloader = useListDownload(
-    attendance.download(attendance.rows),
-    attendance.filter !== 'all',
-  );
   const [opened, setOpened] = useState<{ day: AttendanceDay; person: PersonDay } | null>(null);
   // Leave asked to be taken away: asked again over the screen, in place of the day's sheet.
   const [removing, setRemoving] = useState<LeaveRow | null>(null);
@@ -523,16 +519,11 @@ function AttendanceList({
               </Section>
             ))
           )}
-          {downloader === null ? null : (
-            <View style={styles.download}>
-              <TextButton
-                label={downloader.label}
-                onPress={downloader.start}
-                disabled={downloader.busy}
-                testID={`${testID}.download`}
-              />
-            </View>
-          )}
+          <ListDownloadLink
+            download={attendance.download(attendance.rows)}
+            narrowed={attendance.filter !== 'all'}
+            testID={testID}
+          />
         </>
       )}
     </AppShell>
@@ -1066,7 +1057,6 @@ const styles = StyleSheet.create({
   startText: { flex: 1, minWidth: 160, gap: space.xs },
   startAction: { marginRight: -space.sm, marginLeft: 'auto' },
   filter: { marginTop: space['2xl'], marginBottom: space.lg },
-  download: { marginTop: space.xl, alignItems: 'flex-start' },
   sheetBody: { gap: space.md, paddingBottom: space.md },
   notes: { gap: space.xs },
   dayPhoto: {

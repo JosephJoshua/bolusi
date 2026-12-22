@@ -47,19 +47,15 @@ import {
 import { FIELD_KIND_KEY, useCategoryForm } from '../category-form.js';
 import { FIELD_KINDS, MAX_CATEGORY_FIELDS, MAX_FIELD_OPTIONS } from '../constants.js';
 import { ti } from '../i18n.js';
-import type { CategoryRow } from '../queries.js';
+import { CATEGORY_KINDS, categoryKind, type CategoryKind, type CategoryRow } from '../queries.js';
 import { useInventoryQuery } from '../runtime.js';
 import { discardCopy } from './dialogs.js';
 
-const KINDS = ['part', 'other', 'service', 'archived'] as const;
-type CategoryKind = (typeof KINDS)[number];
-const kindOf = (row: CategoryRow): CategoryKind =>
-  row.archived ? 'archived' : row.isPart ? 'part' : row.service ? 'service' : 'other';
 const NO_KINDS: { readonly kinds: readonly CategoryKind[] } = { kinds: [] };
 const CATEGORY_ROWS: RowsHow<CategoryRow, typeof NO_KINDS, 'name'> = {
   id: (row) => row.id,
   document: (row) => ({ text: [row.name, ...row.fields.map((field) => field.label)] }),
-  matches: (row, facets) => facets.kinds.length === 0 || facets.kinds.includes(kindOf(row)),
+  matches: (row, facets) => facets.kinds.length === 0 || facets.kinds.includes(categoryKind(row)),
   value: (row) => row.name,
 };
 
@@ -184,7 +180,7 @@ export function CategoriesPage({ onBack }: CategoriesPageProps): React.JSX.Eleme
         filters={
           <ChoiceFacet
             label={ti('inventory.category.kindColumn')}
-            options={KINDS.map((kind) => ({
+            options={CATEGORY_KINDS.map((kind) => ({
               value: kind,
               label: ti(`inventory.category.shown.${kind}`),
             }))}
@@ -198,10 +194,8 @@ export function CategoriesPage({ onBack }: CategoriesPageProps): React.JSX.Eleme
         filtered={view.facets.kinds.length > 0}
         download={
           query.status === 'ready'
-            ? listDownload(
-                categorySheet((row) => ti(`inventory.category.shown.${kindOf(row)}`)),
-                () =>
-                  Promise.resolve(viewRows(ordered, everyRow(view), CATEGORY_ROWS, synonyms).rows),
+            ? listDownload(categorySheet(), () =>
+                Promise.resolve(viewRows(ordered, everyRow(view), CATEGORY_ROWS, synonyms).rows),
               )
             : null
         }
@@ -265,7 +259,7 @@ function COLUMNS(): Column[] {
     },
     {
       id: 'kind',
-      accessorFn: (row) => KINDS.indexOf(kindOf(row)),
+      accessorFn: (row) => CATEGORY_KINDS.indexOf(categoryKind(row)),
       header: ti('inventory.category.kindColumn'),
       enableSorting: false,
       meta: { track: '148px' },

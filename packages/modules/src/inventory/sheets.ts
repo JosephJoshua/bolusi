@@ -2,8 +2,8 @@
 import type { Sheet } from '../screen-kit/sheet.js';
 import { ti } from './i18n.js';
 import type { OpnameReviewLine, OpnameRow } from './opname/queries.js';
-import { opnameScopeText } from './opname/view.js';
-import type { CategoryRow, ItemRow } from './queries.js';
+import { opnameScopeText, type ReviewFilter } from './opname/view.js';
+import { categoryKind, type CategoryRow, type ItemRow } from './queries.js';
 import { otherStoreId, storeName, type StoreChoice } from './transfers/form.js';
 import type { TransferRow } from './transfers/queries.js';
 
@@ -106,9 +106,12 @@ export function opnameSheet(categories: readonly CategoryRow[]): Sheet<OpnameRow
 }
 
 /** One stok opname's counts against what the system expected, and what each difference is worth. */
-export function opnameReviewSheet(title: string): Sheet<OpnameReviewLine> {
+export function opnameReviewSheet(
+  opname: OpnameRow,
+  filter: ReviewFilter,
+): Sheet<OpnameReviewLine> {
   return {
-    title,
+    title: `${opname.opnameNumber} · ${ti(`inventory.opname.review.filter.${filter}`)}`,
     columns: [
       { kind: 'text', header: ti('inventory.opname.review.col.part'), value: (line) => line.name },
       { kind: 'text', header: ti('inventory.sheet.code'), value: (line) => line.code },
@@ -153,7 +156,7 @@ export function opnameReviewSheet(title: string): Sheet<OpnameReviewLine> {
 }
 
 /** The business's categories and the details each asks for. */
-export function categorySheet(kind: (row: CategoryRow) => string): Sheet<CategoryRow> {
+export function categorySheet(): Sheet<CategoryRow> {
   return {
     title: ti('inventory.category.listTitle'),
     columns: [
@@ -163,7 +166,11 @@ export function categorySheet(kind: (row: CategoryRow) => string): Sheet<Categor
         header: ti('inventory.category.fields'),
         value: (row) => row.fields.map((field) => field.label).join(', '),
       },
-      { kind: 'text', header: ti('inventory.category.kindColumn'), value: kind },
+      {
+        kind: 'text',
+        header: ti('inventory.category.kindColumn'),
+        value: (row) => ti(`inventory.category.shown.${categoryKind(row)}`),
+      },
     ],
   };
 }
