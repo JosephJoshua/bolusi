@@ -466,8 +466,16 @@ export class SyncLoop<DB> {
       this.bundleRefreshedAt === null ||
       refreshStartedAt - this.bundleRefreshedAt >= BUNDLE_REFRESH_INTERVAL_MS
     ) {
-      await this.options.bundle.refresh();
+      // Cleared before the read: a sync asked for while it runs wants what changed since it began
+      // (a PIN set just now), so that request must survive this one.
+      const wanted = this.bundleWanted;
       this.bundleWanted = false;
+      try {
+        await this.options.bundle.refresh();
+      } catch (error) {
+        this.bundleWanted ||= wanted;
+        throw error;
+      }
       this.bundleRefreshedAt = refreshStartedAt;
       this.stats = { ...this.stats, bundleRefreshes: this.stats.bundleRefreshes + 1 };
     }
