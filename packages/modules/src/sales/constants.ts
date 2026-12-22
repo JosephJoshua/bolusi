@@ -17,6 +17,11 @@ export const SALES_CUSTOMER_ENTITY = 'sales_customer' as const;
 export const SALES_PRICES_ENTITY = 'sales_prices' as const;
 /** The sell prices one store charges apart from the business's list. Id = the store id. */
 export const SALES_STORE_PRICES_ENTITY = 'sales_store_prices' as const;
+/**
+ * What each price category pays under Umum's price for the goods of one item category. Id = the item
+ * category (inventory_categories) id, or the business's id for items filed under none.
+ */
+export const SALES_PRICE_RULE_ENTITY = 'sales_price_rule' as const;
 /** One sale at the counter. Id = the sale id, which its money and stock moves name. */
 export const SALES_SALE_ENTITY = 'sales_sale' as const;
 /** Goods brought back from one sale ("Retur barang"). Id = the return id. */
@@ -79,6 +84,7 @@ export const SALES_TABLE = {
   storePrices: 'sales_store_prices',
   priceHistory: 'sales_price_history',
   storePriceHistory: 'sales_store_price_history',
+  priceRules: 'sales_price_rules',
   sales: 'sales_sales',
   saleLines: 'sales_sale_lines',
   checkouts: 'sales_checkouts',
@@ -115,6 +121,8 @@ export const SALES_OP = {
   pricesSet: 'sales.prices_set',
   /** A store owner sets what this store charges apart from the business's list. */
   storePricesSet: 'sales.store_prices_set',
+  /** The main owner sets how far under Umum a price category buys one item category's goods. */
+  priceRulesSet: 'sales.price_rules_set',
   /**
    * A cart about to be paid by QR: its sale number and total, so the server can take a QR payment
    * for the sale before it is rung up. Written again when the total changes.
@@ -219,6 +227,10 @@ export const SALES_APPROVAL_KIND = {
 
 /** Goods come back within this many days of the sale; later only by an owner. */
 export const RETURN_DAYS = 7;
+/** The most item categories one save may change (their warranties, their price rules). */
+export const MAX_ITEM_CATEGORIES_PER_SAVE = 200;
+/** The most a price category's rule may take off Umum's price, in percent. */
+export const MAX_RULE_PERCENT = 90;
 /** The longest warranty a category may carry: two years. */
 export const MAX_WARRANTY_DAYS = 730;
 

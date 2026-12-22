@@ -65,6 +65,7 @@ import type {
   CheckoutOpenedPayload,
   PriceCategoriesSetPayload,
   PricesSetPayload,
+  PriceRulesSetPayload,
   SaleRecordedPayload,
   SaleReturnedPayload,
   StorePricesSetPayload,
@@ -424,6 +425,24 @@ export const storePricesSetRule: Rule = async (op, { db }) => {
   const { prices } = payloadOf<StorePricesSetPayload>(op);
   await requireItems(db, op, prices);
   await requireCategories(db, op, prices);
+};
+
+/** A rule is on an item category of this business (or its goods in none), for a category under Umum. */
+export const priceRulesSetRule: Rule = async (op, { db }) => {
+  if (op.entityId !== op.tenantId) await requireItemCategory(db, op);
+  const { rules } = payloadOf<PriceRulesSetPayload>(op);
+  // Umum is what the others are taken off.
+  if (rules.some((rule) => rule.categoryId === op.tenantId)) {
+    throw refuse('categoryNotFound', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'rules', issue: 'Umum has no rule' },
+    });
+  }
+  await requireCategories(
+    db,
+    op,
+    rules.map((rule) => ({ categoryId: rule.categoryId, price: rule.percent })),
+  );
 };
 
 /** "Pembulatan tunai" is each store's own: set at that store. */
@@ -1795,9 +1814,9 @@ export const serviceTakenBackRule: Rule = async (op, { db }) => {
   }
 };
 
-/** A warranty is set on an item category of this business. */
-export const warrantySetRule: Rule = async (op, ctx) => {
-  const category = await ctx.db
+/** The op's entity is an item category of this business. */
+async function requireItemCategory(db: Db, op: SignedOperation): Promise<void> {
+  const category = await db
     .selectFrom('inventoryCategories')
     .select('id')
     .where('id', '=', op.entityId)
@@ -1809,7 +1828,10 @@ export const warrantySetRule: Rule = async (op, ctx) => {
       details: { field: 'categoryId', entityId: op.entityId },
     });
   }
-};
+}
+
+/** A warranty is set on an item category of this business. */
+export const warrantySetRule: Rule = (op, { db }) => requireItemCategory(db, op);
 
 /** A buyer's words are learned only for an item of the business. */
 export const orderWordLearnedRule: Rule = async (op, ctx) => {

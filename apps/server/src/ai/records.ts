@@ -26,6 +26,7 @@ import {
   type IntakeOption,
   type RecordedRepairType,
 } from '@bolusi/modules/repair';
+import { loadPrices, ownPrice, rulePercent, sellPrice } from '@bolusi/modules/sales';
 import REPAIR_ID_CATALOG from '@bolusi/modules/repair/i18n/id.json' with { type: 'json' };
 import { sql } from 'kysely';
 
@@ -376,16 +377,18 @@ export async function findItems(
   if (items.length === 0 || where.storeIds.length === 0) return none();
   const ids = items.map((item) => item.id);
   const { stores } = await stockElsewhere(db, ids);
-  const prices = where.prices
+  const categories = where.prices
     ? await db
-        .selectFrom('salesPrices as p')
-        .innerJoin('salesPriceCategories as g', 'g.id', 'p.categoryId')
-        .select(['p.itemId', 'g.name as category', 'p.price'])
-        .where('p.itemId', 'in', ids)
-        .where('g.archived', '=', 0)
-        .orderBy('g.position')
+        .selectFrom('salesPriceCategories')
+        .select(['id', 'tenantId', 'name'])
+        .where('archived', '=', 0)
+        .orderBy('position')
         .execute()
     : [];
+  const tenantId = categories[0]?.tenantId;
+  // The business's list, as a store with no prices of its own sells at.
+  const prices =
+    tenantId === undefined ? null : await loadPrices(db as never, { tenantId, storeId: null }, ids);
   return {
     found: items.length,
     rows: items.map((item) => ({
@@ -398,9 +401,18 @@ export async function findItems(
           storeName: store.name,
           onHand: store.items.find((one) => one.itemId === item.id)?.onHand ?? 0,
         })),
-      prices: prices
-        .filter((one) => one.itemId === item.id)
-        .map((one) => ({ category: one.category, price: Number(one.price) })),
+      prices:
+        prices === null
+          ? []
+          : categories.flatMap((category) => {
+              const price = sellPrice(prices, item.id, category.id, category.tenantId);
+              // One that only follows Umum's price says nothing of its own.
+              return price === null ||
+                (ownPrice(prices, item.id, category.id) === null &&
+                  rulePercent(prices, item.id, category.id) === null)
+                ? []
+                : [{ category: category.name, price }];
+            }),
     })),
   };
 }

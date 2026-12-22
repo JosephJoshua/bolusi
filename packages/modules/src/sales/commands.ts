@@ -33,7 +33,9 @@ import {
   SALES_CUSTOMER_ENTITY,
   SALES_OP,
   SALES_PRICE_CATEGORIES_ENTITY,
+  MAX_ITEM_CATEGORIES_PER_SAVE,
   SALES_PRICES_ENTITY,
+  SALES_PRICE_RULE_ENTITY,
   SALES_STORE_PRICES_ENTITY,
   SALES_ORDER_WORD_ENTITY,
   SALES_WARRANTY_CLAIM_ENTITY,
@@ -50,6 +52,7 @@ import {
   openingBonRecordedPayload,
   openingBonVoidedPayload,
   orderWordLearnedPayload,
+  priceRulesSetPayload,
   pricesSetPayload,
   storePricesSetPayload,
   zBonDays,
@@ -328,6 +331,42 @@ export function setStorePricesHandler(
         payload: { prices: input.prices },
       }),
     ],
+    result: null,
+  };
+}
+
+export const setPriceRulesInput = z
+  .object({
+    rules: z
+      .array(
+        z
+          .object({
+            /** The item category, or the business's id for items filed under none. */
+            itemCategoryId: zUuid,
+            rules: priceRulesSetPayload.shape.rules,
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(MAX_ITEM_CATEGORIES_PER_SAVE),
+  })
+  .strict();
+export type SetPriceRulesInput = z.input<typeof setPriceRulesInput>;
+
+/** Set what price categories pay under Umum, one op for each item category changed. */
+export function setPriceRulesHandler(
+  input: z.output<typeof setPriceRulesInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<null> {
+  return {
+    ops: input.rules.map((one) =>
+      ctx.op({
+        type: SALES_OP.priceRulesSet,
+        entityType: SALES_PRICE_RULE_ENTITY,
+        entityId: one.itemCategoryId,
+        payload: { rules: one.rules },
+      }),
+    ),
     result: null,
   };
 }
@@ -923,7 +962,7 @@ export const setWarrantiesInput = z
     warranties: z
       .array(z.object({ categoryId: zUuid, days: warrantySetPayload.shape.days }).strict())
       .min(1)
-      .max(200),
+      .max(MAX_ITEM_CATEGORIES_PER_SAVE),
   })
   .strict();
 
