@@ -178,11 +178,13 @@ it('shows an owner the count that lowered stock, with who counted and why, until
     })
   ).rows;
   const row = within(section).getByTestId(`${STOCK}.row.${flag!.entityId}`);
-  expect(row.textContent).toContain('Redmi Note 10');
-  expect(row.textContent?.replaceAll('\u00a0', ' ')).toContain('Dihitung 2 dari 3');
-  expect(row.textContent).toContain('Siti Rahayu');
-  expect(row.textContent?.replaceAll('\u00a0', ' ')).toContain('Pecah 1 saat dipasang');
-  expect(row.textContent).toContain('Kurang 1');
+  // Names and amounts are kept from breaking across lines by no-break spaces.
+  const said = row.textContent?.replaceAll('\u00a0', ' ');
+  expect(said).toContain('Redmi Note 10');
+  expect(said).toContain('Dihitung 2 dari 3');
+  expect(said).toContain('Siti Rahayu');
+  expect(said).toContain('Pecah 1 saat dipasang');
+  expect(said).toContain('Kurang 1');
   fireEvent.click(row);
   fireEvent.click(await screen.findByTestId('repair.desk.attention.flagged.check'));
   await waitFor(() => expect(screen.queryByRole('tab', { name: /Stok berkurang/ })).toBeNull());
