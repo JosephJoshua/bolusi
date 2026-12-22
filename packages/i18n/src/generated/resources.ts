@@ -971,7 +971,7 @@ const source = {
         activeSection: 'Terdaftar',
         waitingSection: 'Menunggu persetujuan',
         attentionSection: 'Browser baru',
-        requestDetail: 'Diminta {name} · {time}',
+        requestDetail: 'Diminta oleh {name} · {time}',
         approve: 'Setujui',
         approveLabel: 'Setujui {name}',
         approveTitle: 'Setujui browser {person}?',

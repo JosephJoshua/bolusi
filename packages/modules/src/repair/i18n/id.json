@@ -1348,6 +1348,16 @@
     "missing": "HP tidak ditemukan",
     "opnameUnapplied": "Stok opname belum diterapkan",
     "lostCarts": "Sudah dibayar QRIS, belum disimpan",
+    "counted": {
+      "phones": "{count} HP",
+      "items": "{count} barang",
+      "orders": "{count} pesanan",
+      "transfers": "{count} Kiriman",
+      "opnames": "{count} opname",
+      "carts": "{count} keranjang",
+      "drawers": "{count} selisih",
+      "changes": "{count} perubahan"
+    },
     "kasDifference": "Selisih kas belum diselesaikan",
     "paidAfterCancel": {
       "title": "Dibayar setelah batal",

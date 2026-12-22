@@ -8,6 +8,7 @@ import { formatMoney } from '@bolusi/i18n';
 import {
   ATTENTION_COUNTS,
   ATTENTION_COUNT_KEY,
+  ATTENTION_COUNTED_KEY,
   attentionCount,
   type Attention,
   type AttentionCount,
@@ -82,6 +83,8 @@ export interface AttentionListRow {
   /** The rupiah that may be lost over it, where the list has one figure. */
   readonly stake: number | null;
   readonly line: AttentionLine;
+  /** `line.value` with what is counted ("1 keranjang"). */
+  readonly counted: string;
 }
 
 export type RankedRow = AttentionItem | AttentionListRow;
@@ -107,6 +110,8 @@ export function attentionLists(attention: Attention, refused: number): readonly 
             section: 'list' as const,
             id: key,
             stake,
+            counted:
+              stake === null ? tn(ATTENTION_COUNTED_KEY[key], { count }) : formatMoney(stake),
             line: {
               what: tn(ATTENTION_COUNT_KEY[key]),
               // What the drawer is off by says more than how many drawers are.

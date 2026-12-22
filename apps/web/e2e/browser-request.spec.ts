@@ -67,7 +67,7 @@ test('the owner sees it in Perlu dicek and approves it on Perangkat', async () =
   await shot(ownerPage, 'request-3a-perlu-dicek');
   await notice.click();
   const devices = ownerPage.getByTestId('desktop.settings.devices');
-  const asked = devices.locator('li', { hasText: `Diminta ${manager.name}` });
+  const asked = devices.locator('li', { hasText: `Diminta oleh ${manager.name}` });
   await expect(asked).toBeVisible({ timeout: 30_000 });
   await shot(ownerPage, 'request-3-perangkat');
   await asked.getByRole('button', { name: 'Setujui' }).click();

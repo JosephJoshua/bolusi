@@ -119,6 +119,8 @@ describe('a store’s own records', () => {
     const attention = await readAttention(demoRepairRuntime('owner'), DEMO_NOW);
     const groups = attentionGroups(attention, DEMO_NOW);
     const lists = attentionLists(attention, 2);
+    // A number says what it counts, except where it is rupiah.
+    expect(lists.find((list) => list.id === 'refused')?.counted).toBe('2 perubahan');
     const rows = rankedAttention(groups, lists).flatMap((band) => band.rows);
     const name = (row: RankedRow): string => `${row.section}.${row.id}`;
     expect(rows.map(name).sort()).toEqual(
