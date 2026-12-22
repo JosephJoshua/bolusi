@@ -12,6 +12,7 @@ import {
   type platformModule,
 } from '@bolusi/core';
 
+import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { removedAccessories } from './applier.js';
 
 import { APPROVALS_VIEW_MAX, finishedRepair } from './flows.js';
@@ -279,6 +280,8 @@ export interface PartAfterCancel {
   readonly ticket: TicketSummaryRow;
   /** The parts still out on it, with how many: what goes back to the shelf. */
   readonly parts: readonly { readonly name: string; readonly out: number }[];
+  /** What those parts cost the store; null for whoever may not read costs, or with no cost yet. */
+  readonly cost: number | null;
   /** Who took the latest part and when; the cancel's time when the take can no longer be read. */
   readonly by: string | null;
   readonly at: number;
@@ -297,12 +300,19 @@ export async function readPartsAfterCancel(
         await rt.inventory?.query('partsForUse', { useKind: 'repair_ticket', useId: ticket.id })
       )?.rows[0];
       const take = used?.movements.find((movement) => movement.qty < 0);
+      const costs =
+        rt.inventory?.hasPermission(INVENTORY_PERMISSION.readCost) === true
+          ? (await rt.inventory.query('useCost', { useKind: 'repair_ticket', useId: ticket.id }))
+              .rows
+          : [];
+      const known = costs.flatMap((part) => (part.cost === null ? [] : [part.cost]));
       return {
         conflictId: conflict.id,
         ticket,
         parts: (used?.parts ?? [])
           .filter((part) => part.out > 0)
           .map((part) => ({ name: part.name, out: part.out })),
+        cost: known.length === 0 ? null : known.reduce((sum, cost) => sum + cost, 0),
         by: take?.userName ?? null,
         at: take?.at ?? ticket.cancelledAt ?? conflict.detectedAt,
       };

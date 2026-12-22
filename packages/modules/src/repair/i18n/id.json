@@ -1237,15 +1237,14 @@
     },
     "empty": "Tidak ada yang perlu dicek.",
     "emptyHint": "Permintaan persetujuan dan hal lain yang perlu Anda tangani muncul di sini.",
-    "onlyLists": "Tidak ada catatan lain yang perlu dicek.",
-    "stillWaiting": "Masih menunggu",
     "col": {
       "what": "Apa",
       "on": "Terkait",
       "note": "Keterangan",
       "meta": "Siapa dan kapan",
       "value": "Jumlah",
-      "answer": "Jawaban"
+      "answer": "Jawaban",
+      "kind": "Jenis"
     },
     "searchHint": "Cari servisan, pelanggan, atau peminta",
     "searchHintGudang": "Cari permintaan atau peminta",
@@ -1423,7 +1422,14 @@
     "unanswered": {
       "title": "Retur belum dijawab"
     },
-    "requestsWaiting": "{count} persetujuan menunggu Anda"
+    "requestsWaiting": "{count} persetujuan menunggu Anda",
+    "band": {
+      "waiting": "Menunggu Anda",
+      "loss": "Uang dan stok",
+      "other": "Lainnya"
+    },
+    "all": "Semua",
+    "worth": "nilai {amount}"
   },
   "bulk": {
     "assignTitle": "Pilih teknisi untuk {count} servisan",
