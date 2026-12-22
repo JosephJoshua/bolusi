@@ -928,7 +928,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
               .sort((a, b) => a.createdAt - b.createdAt),
           );
         default:
-          return page([]);
+          return Promise.reject(new Error(`demo money: no query ${name}`));
       }
     },
     run: (name, input, from) => {
@@ -1255,7 +1255,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           return Promise.resolve(null);
         }
         default:
-          return Promise.resolve(null);
+          return Promise.reject(new Error(`demo money: no command ${name}`));
       }
     },
   };

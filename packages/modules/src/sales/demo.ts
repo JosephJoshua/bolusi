@@ -1153,7 +1153,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           nextCursor: null,
         });
       }
-      return Promise.resolve({ rows: [], nextCursor: null });
+      return Promise.reject(new Error(`demo sales: no query ${name}`));
     },
     run: (name, input) => {
       seedLinkOrder();

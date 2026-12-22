@@ -17,7 +17,7 @@ afterEach(() => release?.());
 describe('the practice store', () => {
   test('is as new every time: nothing done in one practice is in the next', async () => {
     const count = async (runtime: ReturnType<typeof practiceRuntime>): Promise<number> =>
-      (await runtime.query('listTickets', { filter: {}, sort: 'createdAt.desc', limit: 200 })).rows
+      (await runtime.query('listTickets', { filter: {}, sort: 'createdAt.desc', limit: 100 })).rows
         .length;
     const start = { tasks: ['work'] as const, hasPermission: everything };
     const first = practiceRuntime(start, NOW);

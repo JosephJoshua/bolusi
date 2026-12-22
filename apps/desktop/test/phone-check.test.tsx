@@ -40,7 +40,7 @@ async function inStore(
   runtime: DemoRepairRuntime,
 ): Promise<{ id: string; ticketNumber: string }[]> {
   const filter = boardFilter('inStore', runtime.userId, 0);
-  return (await runtime.query('listTickets', { filter, sort: 'number.asc', limit: 200 }))
+  return (await runtime.query('listTickets', { filter, sort: 'number.asc', limit: 100 }))
     .rows as unknown as { id: string; ticketNumber: string }[];
 }
 
@@ -89,7 +89,7 @@ it('ticks by click and by typed number, then flags the rest as not found', async
 
   const flagged = await runtime.query('listTickets', {
     filter: boardFilter('missing', runtime.userId, 0),
-    limit: 200,
+    limit: 100,
   });
   expect(flagged.rows.map((row) => row.id).sort()).toEqual(
     phones
