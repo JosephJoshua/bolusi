@@ -6,6 +6,9 @@
 import { storeClock, storeTime } from '@bolusi/schemas';
 import { DomainError } from '@bolusi/core';
 
+import { MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
+import type { DemoMoneyLedger } from '../money/demo.js';
+import { MONEY_REFUSALS } from '../money/rules.js';
 import {
   BPJS_DEFAULT_RATES,
   BPJS_PROGRAMMES,
@@ -41,7 +44,7 @@ import type {
 } from './queries.js';
 import { payCancelRefusal, type PayCancel, type PayCancelFacts } from './machine.js';
 import { monthOf } from './queries.js';
-import { PAY_REFUSALS } from './rules.js';
+import { PAY_REFUSALS, payableMonth } from './rules.js';
 import type { PayPerson, PayPort } from './runtime.js';
 
 type Input = Record<string, unknown>;
@@ -64,10 +67,11 @@ export interface DemoPayOptions {
   readonly owners: readonly string[];
   readonly subscribe: (listener: () => void) => () => void;
   readonly notify: () => void;
-  /** The kasbon's money in the money demo, naming the deposit found missing it settles. */
-  readonly recordDepositKasbon?:
-    | ((kasbon: { id: string; depositId: string; amount: number; account: string }) => void)
-    | undefined;
+  /** The made-up Kas, whose drawers kasbon, its repayments and salaries move. */
+  readonly money: Pick<
+    DemoMoneyLedger,
+    'payoutAccounts' | 'recordPayout' | 'voidPayout' | 'settledAfter' | 'recordDepositKasbon'
+  >;
 }
 
 const DAY = 86_400_000;
@@ -99,11 +103,12 @@ export {
 export function demoPayRuntime(options: DemoPayOptions): PayPort & {
   subscribe: (listener: () => void) => () => void;
 } {
-  const { now, actor, staff, owners, notify, settled = false } = options;
+  const { now, actor, staff, owners, notify, money, settled = false } = options;
   let ids = 0;
   let ticks = 0;
   const clock = (): number => now + (ticks += 1) * 60_000;
-  const newId = (prefix: string): string => `${prefix}-${String((ids += 1))}`;
+  // Never one of the seeded ids below.
+  const newId = (prefix: string): string => `${prefix}-new-${String((ids += 1))}`;
   const can = (id: string): boolean => actor().permissions.includes(id);
   const userId = (input: Input): string => String(input['userId']);
 
@@ -386,6 +391,11 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       pending: [...earned(id), ...sold(id)].filter((row) => row.commission === null).length,
     };
   };
+  /** The row, and whether an owner has since settled a count its cash is in. */
+  const withDrawer = <T extends { readonly id: string }>(row: T) => ({
+    ...row,
+    drawerSettled: money.settledAfter(row.id),
+  });
   const kasbon = (id: string): KasbonStatement => {
     const mine = advances.filter((row) => row.userId === id);
     const back = repayments.filter((row) => row.userId === id);
@@ -410,8 +420,8 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     return {
       balance,
       installment: Math.max(0, Math.min(installment, balance)),
-      advances: [...mine].sort((a, b) => b.createdAt - a.createdAt),
-      repayments: [...back].sort((a, b) => b.createdAt - a.createdAt),
+      advances: mine.map(withDrawer).sort((a, b) => b.createdAt - a.createdAt),
+      repayments: back.map(withDrawer).sort((a, b) => b.createdAt - a.createdAt),
     };
   };
   const statement = (id: string, at: number): PayStatement => {
@@ -420,6 +430,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     const since = lastPaidAt(id);
     const mine = payouts
       .filter((row) => row.userId === id)
+      .map(withDrawer)
       .sort((a, b) => b.createdAt - a.createdAt);
     return {
       userId: id,
@@ -480,10 +491,36 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     notify();
     return result;
   };
+  const requireOther = (id: string): void => {
+    if (id !== actor().userId) return;
+    throw PAY_REFUSALS.refuse('self', { code: 'PERMISSION_DENIED' });
+  };
+  const worksHere = (id: string): boolean => staff.some((person) => person.id === id);
+  /** Someone else who works at the store. */
   const requireStaff = (id: string): void => {
-    if (id === actor().userId) {
-      throw PAY_REFUSALS.refuse('self', { code: 'PERMISSION_DENIED' });
+    requireOther(id);
+    if (!worksHere(id)) throw PAY_REFUSALS.refuse('notStaff', { code: 'VALIDATION_FAILED' });
+  };
+  /** Kasbon and salaries from the owner's own money, or owed from before Bolusi, are the owners'. */
+  const isOwn = (account: string): boolean =>
+    account === SYSTEM_ACCOUNT.ownerCapital || account === SYSTEM_ACCOUNT.openingBalance;
+  const requireOwn = (account: string): void => {
+    if (!isOwn(account) || can(MONEY_PERMISSION.recordAccountMoney)) return;
+    throw MONEY_REFUSALS.refuse('payoutNotAllowed', { code: 'PERMISSION_DENIED' });
+  };
+  const withinLimit = (amount: number): boolean => {
+    const limit = actor().limits?.[PAY_PERMISSION.advances];
+    return limit === undefined || amount <= limit;
+  };
+  /** Kasbon's cancels start with its money in Kas: one cancelled, or never there, stops there. */
+  const requireStandingMoney = <T extends { readonly voidedAt: number | null }>(
+    row: T | undefined,
+  ): T => {
+    if (row === undefined) {
+      throw MONEY_REFUSALS.refuse('payoutNotFound', { code: 'ENTITY_NOT_FOUND' });
     }
+    if (row.voidedAt !== null) throw MONEY_REFUSALS.refuse('alreadyVoided');
+    return row;
   };
   const require = (permission: string): void => {
     if (!can(permission)) throw new DomainError('PERMISSION_DENIED', { permissionId: permission });
@@ -502,6 +539,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     now,
     actor,
     notify,
+    worksHere,
     notInYet: settled ? ['u-siti', 'u-yosua', 'u-budi'] : undefined,
   });
 
@@ -696,20 +734,38 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     },
     giveAdvance: (input) => {
       require(PAY_PERMISSION.advances);
-      requireStaff(userId(input));
       const amount = Number(input['amount']);
-      const limit = actor().limits?.[PAY_PERMISSION.advances];
-      if (limit !== undefined && amount > limit) {
+      const account = String(input['account']);
+      const installment = Number(input['installment']);
+      requireOwn(account);
+      if (!withinLimit(amount)) {
+        throw MONEY_REFUSALS.refuse('overLimit', { code: 'PERMISSION_DENIED' });
+      }
+      requireStaff(userId(input));
+      if (
+        account === SYSTEM_ACCOUNT.openingBalance &&
+        advances.some(
+          (row) => row.userId === userId(input) && row.account === account && row.voidedAt === null,
+        )
+      ) {
+        throw PAY_REFUSALS.refuse('openingKasbonExists', { code: 'VALIDATION_FAILED' });
+      }
+      if (installment > amount) {
+        throw PAY_REFUSALS.refuse('installmentAboveAmount', { code: 'VALIDATION_FAILED' });
+      }
+      // With what they owe already, so kasbon in pieces does not get past the limit.
+      if (!withinLimit(kasbon(userId(input)).balance + amount)) {
         throw PAY_REFUSALS.refuse('overLimit', { code: 'PERMISSION_DENIED' });
       }
       const id = newId('kb');
+      money.recordPayout({ id, kind: 'kasbon_granted', amount, account, own: isOwn(account) });
       advances.push({
         id,
         userId: userId(input),
         amount,
-        account: String(input['account']),
+        account,
         reason: String(input['reason']),
-        installment: Number(input['installment']),
+        installment,
         createdBy: actor().userId,
         createdAt: clock(),
         voidedAt: null,
@@ -725,7 +781,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       const amount = Number(input['amount']);
       const account = String(input['account']);
       // The money first, as the command records it: it refuses a deposit not missing or settled.
-      options.recordDepositKasbon?.({ id, depositId: String(input['depositId']), amount, account });
+      money.recordDepositKasbon({ id, depositId: String(input['depositId']), amount, account });
       advances.push({
         id,
         userId: userId(input),
@@ -744,15 +800,18 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     repayAdvance: (input) => {
       require(PAY_PERMISSION.advances);
       const amount = Number(input['amount']);
+      const account = String(input['account']);
       if (amount > kasbon(userId(input)).balance) {
         throw PAY_REFUSALS.refuse('aboveBalance', { code: 'VALIDATION_FAILED' });
       }
+      requireOther(userId(input));
       const id = newId('kr');
+      money.recordPayout({ id, kind: 'kasbon_settled', amount, account, own: false });
       repayments.push({
         id,
         userId: userId(input),
         amount,
-        via: String(input['account']),
+        via: account,
         payoutId: null,
         note: (input['note'] as string | null) ?? null,
         createdBy: actor().userId,
@@ -766,8 +825,10 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     writeOffAdvance: (input) => {
       require(PAY_PERMISSION.manage);
       const balance = kasbon(userId(input)).balance;
+      requireOther(userId(input));
+      const id = newId('kr');
       repayments.push({
-        id: newId('kr'),
+        id,
         userId: userId(input),
         amount: balance,
         via: WRITTEN_OFF,
@@ -779,22 +840,31 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
         voidReason: null,
         drawerSettled: false,
       });
-      return done(null);
+      return done({ repaymentId: id });
     },
     voidAdvance: (input) => {
       require(PAY_PERMISSION.manage);
-      const row = advances.find((r) => r.id === input['id']);
-      if (row === undefined) throw PAY_REFUSALS.refuse('advanceNotFound');
-      demoCancel('advance', { ...row, balance: kasbon(row.userId).balance });
+      const row = requireStandingMoney(advances.find((r) => r.id === input['id']));
+      requireOther(row.userId);
+      // Its cash settled in a count is Kas's to refuse, before the kasbon is judged.
+      if (!money.settledAfter(row.id)) {
+        demoCancel('advance', { ...row, balance: kasbon(row.userId).balance });
+      }
+      money.voidPayout(row.id, String(input['reason']));
       row.voidedAt = clock();
       row.voidReason = String(input['reason']);
       return done(null);
     },
     voidRepayment: (input) => {
       require(PAY_PERMISSION.advances);
-      const row = repayments.find((r) => r.id === input['id']);
-      if (row === undefined) throw PAY_REFUSALS.refuse('repaymentNotFound');
-      demoCancel('repayment', row);
+      const row = requireStandingMoney(repayments.find((r) => r.id === input['id']));
+      // An installment's money goes with its payout's, which still stands.
+      if (row.via === SALARY_REPAYMENT) {
+        throw MONEY_REFUSALS.refuse('payoutNotFound', { code: 'INVALID_TRANSITION' });
+      }
+      requireOther(row.userId);
+      if (!money.settledAfter(row.id)) demoCancel('repayment', row);
+      money.voidPayout(row.id, String(input['reason']));
       row.voidedAt = clock();
       row.voidReason = String(input['reason']);
       return done(null);
@@ -802,29 +872,63 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     payMonth: (input) => {
       require(PAY_PERMISSION.pay);
       const id = userId(input);
-      requireStaff(id);
+      requireOther(id);
+      // Someone gone is paid what was still owed: their records here say they worked here.
+      if (!worksHere(id) && lastRecord(id) === null) {
+        throw PAY_REFUSALS.refuse('notStaff', { code: 'VALIDATION_FAILED' });
+      }
+      const account = String(input['account']);
+      const month = String(input['month']);
+      requireOwn(account);
+      const known = money.payoutAccounts().some((one) => one.ref === account);
+      if (!isOwn(account) && !known) {
+        throw PAY_REFUSALS.refuse('accountNotUsable', { code: 'VALIDATION_FAILED' });
+      }
       const at = Number(input['at']);
-      const now = statement(id, at);
-      if (now.paidThisMonth) throw PAY_REFUSALS.refuse('monthPaid', { code: 'VALIDATION_FAILED' });
+      if (!payableMonth(month, now)) {
+        throw PAY_REFUSALS.refuse('monthOutOfRange', { code: 'VALIDATION_FAILED' });
+      }
+      if (
+        payouts.some((row) => row.userId === id && row.month === month && row.voidedAt === null)
+      ) {
+        throw PAY_REFUSALS.refuse('monthPaid', { code: 'VALIDATION_FAILED' });
+      }
+      const set = terms.get(id)?.salary ?? 0;
+      const salary = Number(input['salary']);
+      if (salary > set) {
+        throw PAY_REFUSALS.refuse('salaryAboveTerms', { code: 'VALIDATION_FAILED' });
+      }
+      if (salary < set && String(input['note'] ?? '').trim() === '') {
+        throw PAY_REFUSALS.refuse('salaryBelowTermsNote', { code: 'VALIDATION_FAILED' });
+      }
       const figures = payoutFigures({
-        salary: Number(input['salary']),
-        owed: now.commission.owed,
+        salary,
+        owed: statement(id, at).commission.owed,
         deduction: Number(input['deduction']),
         kasbon: kasbon(id).balance,
         bpjs: bpjsOf(id),
         tax: {
-          ...taxOf(id, String(input['month'])),
-          method: taxMethodOf(String(input['month']), Boolean(input['leaving'])),
+          ...taxOf(id, month),
+          method: taxMethodOf(month, Boolean(input['leaving'])),
         },
       });
       const payoutId = newId('po');
       const createdAt = clock();
+      if (figures.paid > 0) {
+        money.recordPayout({
+          id: payoutId,
+          kind: 'salary_paid',
+          amount: figures.paid,
+          account,
+          own: isOwn(account),
+        });
+      }
       payouts.push({
         id: payoutId,
         userId: id,
-        month: String(input['month']),
+        month,
         ...figures,
-        account: String(input['account']),
+        account,
         note: (input['note'] as string | null) ?? null,
         createdBy: actor().userId,
         createdAt,
@@ -853,8 +957,10 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       require(PAY_PERMISSION.manage);
       const row = payouts.find((r) => r.id === input['payoutId']);
       if (row === undefined) throw PAY_REFUSALS.refuse('payoutNotFound');
+      requireOther(row.userId);
       demoCancel('payout', {
         ...row,
+        drawerSettled: money.settledAfter(row.id),
         newerStanding: payouts.some(
           (other) =>
             other.userId === row.userId &&
@@ -862,6 +968,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
             other.createdAt > row.createdAt,
         ),
       });
+      money.voidPayout(row.id, String(input['reason']));
       const at = clock();
       row.voidedAt = at;
       row.voidReason = String(input['reason']);
@@ -875,6 +982,9 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     adjustCommission: (input) => {
       require(PAY_PERMISSION.manage);
       requireStaff(userId(input));
+      if (Number(input['amount']) === 0) {
+        throw PAY_REFUSALS.refuse('zeroAdjustment', { code: 'VALIDATION_FAILED' });
+      }
       adjustments.push({
         id: newId('ka'),
         userId: userId(input),

@@ -476,6 +476,20 @@ export type DemoInventoryRuntime = InventoryRuntime & {
     qty: number,
     source: { id: string; label: string },
   ) => string;
+  /** Parts sent to a supplier for a return, or come back from it (a replacement, or refused). */
+  readonly returnDemoStock: (
+    direction: 'out' | 'replaced' | 'refused',
+    line: { readonly itemId: string; readonly qty: number; readonly place: StockPlace },
+    of: { readonly id: string; readonly label: string },
+  ) => void;
+  /** Faulty parts already in Rusak when the preview opens, waiting to be claimed. */
+  readonly seedDemoRusak: (lot: {
+    readonly itemId: string;
+    readonly qty: number;
+    readonly at: number;
+    readonly note: string | null;
+    readonly ticket: { readonly id: string; readonly label: string } | null;
+  }) => void;
   /** What a received movement cost a piece, or null while unpriced. */
   readonly demoCostOf: (movementId: string) => number | null;
   /** The counts that lowered stock, which the server would flag for the owner. */
@@ -1790,6 +1804,45 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
         useLabel: source.label,
       });
     },
+    returnDemoStock: (
+      direction: 'out' | 'replaced' | 'refused',
+      line: { itemId: string; qty: number; place: StockPlace },
+      of: { id: string; label: string },
+    ) => {
+      if (direction === 'out') {
+        record(line.itemId, 'sent', -line.qty, {
+          useKind: 'supplier_return',
+          useId: of.id,
+          useLabel: of.label,
+          place: line.place,
+        });
+        return;
+      }
+      record(line.itemId, 'received', line.qty, {
+        useKind: direction === 'replaced' ? 'return_replacement' : 'return_refused',
+        useId: of.id,
+        useLabel: of.label,
+        // Refused parts go back where they were kept; a replacement is good stock.
+        place: direction === 'refused' ? line.place : 'stock',
+      });
+    },
+    seedDemoRusak: ({
+      itemId,
+      qty,
+      at,
+      note,
+      ticket,
+    }: Parameters<DemoInventoryRuntime['seedDemoRusak']>[0]) => {
+      record(itemId, 'put_back', qty, {
+        at,
+        note,
+        place: 'rusak',
+        rusakCause: 'supplier',
+        useKind: ticket === null ? null : 'repair_ticket',
+        useId: ticket?.id ?? null,
+        useLabel: ticket?.label ?? null,
+      });
+    },
     demoCostOf: (movementId: string) => costs.get(movementId) ?? null,
     demoLoweredCounts: [lowered],
     demoIntoRusak: intoRusak,
@@ -1859,7 +1912,8 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
           return;
         }
         if (inPlace(line.itemId, line.place) < line.qty) {
-          throw INVENTORY_REFUSALS.refuse('stockMovedOn', { code: 'VALIDATION_FAILED' });
+          const refusal = line.place === 'rusak' ? 'moreThanInRusak' : 'moreThanInStock';
+          throw INVENTORY_REFUSALS.refuse(refusal, { code: 'VALIDATION_FAILED' });
         }
         record(line.itemId, 'sent', -line.qty, {
           useKind: 'consignment_return',

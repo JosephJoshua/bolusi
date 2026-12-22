@@ -1,15 +1,32 @@
 // The demo's Gaji is seeded with last month's payouts; on any day of the month nobody is paid yet.
 import { describe, expect, test } from 'vitest';
 
+import { demoMoneyLedger } from '../src/money/demo.js';
 import { PAY_PERMISSION } from '../src/pay/constants.js';
 import { demoPayRuntime } from '../src/pay/demo.js';
 import type { PayPeople } from '../src/pay/index.js';
 import { readPayBoard } from '../src/pay/forms.js';
 import { formerStillListed, LEFT_RECENTLY_MS } from '../src/pay/leavers.js';
 
+const kas = (now: number) =>
+  demoMoneyLedger(
+    {
+      now,
+      accounts: [],
+      actor: () => 'u-andi',
+      holds: () => true,
+      limitOf: () => null,
+      rolesHeld: () => [],
+      priceOf: () => null,
+      approvedCashOut: () => 0,
+    },
+    () => undefined,
+  );
+
 function board(now: number): Promise<PayPeople> {
   const pay = demoPayRuntime({
     now,
+    money: kas(now),
     actor: () => ({ userId: 'u-andi', permissions: Object.values(PAY_PERMISSION) }),
     staff: [
       { id: 'u-siti', name: 'Siti Rahayu' },
@@ -55,6 +72,7 @@ describe('who left stays in Gaji while their pay is settled', () => {
     const now = new Date(2026, 10, 20, 9).getTime();
     const pay = demoPayRuntime({
       now,
+      money: kas(now),
       actor: () => ({ userId: 'u-andi', permissions: Object.values(PAY_PERMISSION) }),
       staff: [{ id: 'u-siti', name: 'Siti Rahayu' }],
       former: [

@@ -9,15 +9,16 @@
 import type { Page } from '@playwright/test';
 
 import { expect, shoot as check, test } from './qa';
-import { toServisan } from './shell.js';
+import { addDrawer, toServisan } from './shell.js';
 
 const shoot = (page: Page, name: string) => check(page, 'bills', name);
 
 const tap = (page: Page, testID: string) => page.getByTestId(testID).first().click();
 
-async function openBills(page: Page): Promise<void> {
+async function openBills(page: Page, drawer?: string): Promise<void> {
   await page.goto('/?screen=repair&state=owner');
-  await toServisan(page);
+  if (drawer !== undefined) await addDrawer(page, drawer);
+  else await toServisan(page);
   await tap(page, 'shell-tabs.items');
   await tap(page, 'items.sections.orders');
   await tap(page, 'purchasing.orders.filter.unpaid');
@@ -149,7 +150,7 @@ test('voiding a bill asks why, and keeps it in the history', async ({ page }) =>
 });
 
 test('paying what is left on an overdue bill, then cancelling that payment', async ({ page }) => {
-  await openBills(page);
+  await openBills(page, 'Laci aksesoris');
   await showBills(page, 'overdue');
   const overdue = billWith(page, /INV\/\u2060?MP\/\u2060?2611(?!-)/);
   // The view already says it is late: no chip repeats it on each row.
@@ -165,7 +166,7 @@ test('paying what is left on an overdue bill, then cancelling that payment', asy
   await expect(amount).toHaveValue('Rp\u00a0540.000');
   await amount.fill('600000');
   await expect(page.getByTestId('purchasing.pay.above')).toBeVisible();
-  await page.getByTestId('purchasing.pay.source').getByText('BCA Toko').click();
+  await page.getByTestId('purchasing.pay.source').getByText('Transfer BRI').click();
   await expect(page.getByTestId('purchasing.pay.reference').first()).toBeVisible();
   await shoot(page, '11-pay-above-bank');
   // A store with two drawers pays from either: the accessories drawer takes no reference.

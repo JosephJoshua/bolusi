@@ -20,6 +20,7 @@ import {
   MONEY_PERMISSION,
   movesOut,
   paymentAccountIdOf,
+  PAYOUT_DIRECTION,
   referenceRequired,
   SYSTEM_ACCOUNT,
   type CashMoveKind,
@@ -28,6 +29,7 @@ import {
 } from './constants.js';
 import { isOpenCheck } from './count-checks.js';
 import type { MoneyDocument } from './documents.js';
+import type { PayoutKind } from './payouts.js';
 import { dayStart, seesExpected } from './kas.js';
 import type {
   CashCountRow,
@@ -275,6 +277,31 @@ export interface DemoPayment {
   readonly amount: number;
   readonly reference?: string | null | undefined;
   readonly tendered?: number | null | undefined;
+}
+
+/** Money another record pays out or takes back goes through a drawer or a bank account in use. */
+export function judgePayoutAccount(book: DemoBook, payout: PayoutKind, account: string): void {
+  const kind = kindOf(book, account);
+  if (kind === null) throw refuse('accountNotUsable');
+  if (kind === DRAWER_KIND) requireUse(book, account);
+  else if (kind !== 'transfer') throw refuse('accountNotUsable');
+  else if (PAYOUT_DIRECTION[payout] === 'in' && !book.holds(MONEY_PERMISSION.recordAccountMoney)) {
+    throw refuse('accountMoneyNotAllowed');
+  }
+}
+
+/** Whether an owner settled a count of the drawer this entry moved, made after it. */
+export function demoSettledAfter(book: DemoBook, id: string): boolean {
+  const moved = book.entries.find((e) => e.id === id);
+  if (moved === undefined) return false;
+  const drawer = moved.account ?? CASH_ACCOUNT;
+  return book.entries.some(
+    (e) =>
+      e.kind === 'cash_counted' &&
+      (e.drawer ?? CASH_ACCOUNT) === drawer &&
+      e.createdAt > moved.createdAt &&
+      settledCount(book, e.id),
+  );
 }
 
 /** What each payment of a sale, servisan or debt is refused for by itself. */

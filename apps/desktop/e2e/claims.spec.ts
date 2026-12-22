@@ -176,7 +176,7 @@ for (const [width, height] of [
     await check(`shipping-dialog-${size}`);
     await leave('purchasing.desk.shipping');
 
-    // A new return pays its shipping from a drawer: the resi's photo first, then the day's limit.
+    // A new return pays its shipping from a drawer: the resi's photo first.
     await page.getByTestId('purchasing.desk.claims.sup-1').click();
     await page.getByTestId('purchasing.desk.claimGroup.send').click();
     await page
@@ -190,8 +190,7 @@ for (const [width, height] of [
     await expect(page.getByText('Ambil foto resi sebagai bukti ongkir.').first()).toBeVisible();
     await check(`shipping-pay-needs-photo-${size}`);
     await page.getByTestId('purchasing.desk.shipping.photo').click();
-    await expect(page.getByText(/Di atas batas laci/)).toBeVisible();
-    await page.getByTestId('purchasing.desk.shipping.drawer').scrollIntoViewIfNeeded();
-    await check(`shipping-pay-above-limit-${size}`);
+    await expect(page.getByText('Ambil foto resi sebagai bukti ongkir.')).toHaveCount(0);
+    await check(`shipping-pay-ready-${size}`);
   });
 }

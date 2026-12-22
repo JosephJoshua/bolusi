@@ -1,0 +1,739 @@
+/**
+ * The made-up store (Latihan and the previews) keeps servisan with rules of its own beside the real
+ * commands: what each state allows, who may do it, what a price and a handover are held to. Each
+ * step here is done in both stores, by the same person: they refuse for the same reason, or both
+ * let it through and the servisan and the drawer end the same.
+ */
+import { storeDayBounds } from '@bolusi/schemas';
+import { expect, test } from 'vitest';
+
+import type { DemoRepairRole } from '../src/repair/demo.js';
+import {
+  ending,
+  madeUpStore,
+  NOBODY,
+  realStore,
+  settledCount,
+  type TwinStore,
+} from './support/twin-stores.js';
+
+type Fields = Readonly<Record<string, unknown>>;
+
+interface World extends TwinStore {
+  /** A Galaxy A14 taken in at the counter: Rp 750.000, its screen, a charger with it. */
+  readonly ticketId: string;
+  readonly customerId: string;
+}
+
+const PRICE = 750_000;
+const REASON = { reason: 'Permintaan pelanggan' };
+const CHARGER = { item: 'charger', label: null };
+const LABOUR = { kind: 'labour', description: 'Pasang LCD', amount: PRICE };
+
+const photo = (w: TwinStore) => w.receipt();
+const video = (w: TwinStore) => ({
+  ...(w.receipt() as object),
+  mime: 'video/mp4',
+  type: 'video',
+  sizeBytes: 9_000_000,
+});
+
+const open = (w: TwinStore, over: Fields = {}, role: DemoRepairRole = 'counter') =>
+  w.repair(role).run('openTicket', {
+    customer: { name: 'Uji Coba', phone: '0812-9900-1122' },
+    device: { brand: 'Samsung', model: 'Galaxy A14', color: 'Hitam', imei: '356789104455660' },
+    complaint: 'Layar retak',
+    peripherals: [CHARGER],
+    quoteLines: [LABOUR],
+    photos: ['front', 'back', 'left', 'right', 'top', 'bottom'].map((slot) => ({
+      slot,
+      label: null,
+      ref: photo(w),
+    })),
+    repairTypes: ['screen'],
+    grades: { screen: 'original' },
+    ...over,
+  });
+
+async function taken(store: TwinStore): Promise<World> {
+  // The made-up store has fees of its own set from the start.
+  await store.repair('owner').run('setCancelFees', { beforeWork: 10_000, afterWork: 40_000 });
+  const { ticketId, customerId } = await open(store);
+  return { ...store, ticketId, customerId };
+}
+
+const OUTCOMES = ['received', 'in_repair', 'waiting_for_parts', 'repaired', 'cancelled'];
+const LOCATIONS = ['in_store', 'returned', 'released', 'lost'];
+
+async function read(w: World) {
+  const [ticket] = (await w.repair('owner').query('getTicket', { ticketId: w.ticketId })).rows;
+  const [drawer] = (await w.money('owner').query('cashDrawer', {})).rows;
+  return {
+    outcome: OUTCOMES.indexOf(ticket.outcome),
+    location: LOCATIONS.indexOf(ticket.location),
+    price: ticket.quoteTotal,
+    proposals: ticket.pendingProposals,
+    paid: ticket.downPayment ?? 0,
+    fee: ticket.cancelFee ?? 0,
+    technician: ['technician', 'manager', 'owner'].findIndex(
+      (role) => w.userOf(role as DemoRepairRole) === ticket.technicianId,
+    ),
+    types: ticket.repairTypes.length,
+    claims: ticket.claims.length,
+    waiting: ticket.waiting ? 1 : 0,
+    customer: ticket.customerId === w.customerId ? 1 : 0,
+    named: String(ticket.customerName).length,
+    phone: Number(ticket.customerPhone),
+    cash: drawer.expected,
+  };
+}
+
+/** A command on the servisan, by whoever does it by default. */
+const does =
+  (name: string, by: DemoRepairRole, fields: (w: World) => Fields = () => ({})) =>
+  (w: World, over: Fields = {}, role: DemoRepairRole = by) =>
+    w.repair(role).run(name, { ticketId: w.ticketId, ...fields(w), ...over });
+
+const claim = does('claimTicket', 'technician');
+const assign = does('assignTechnician', 'counter', (w) => ({
+  technicianId: w.userOf('technician'),
+}));
+const start = does('startWork', 'technician', (w) => ({ beforePhotos: [photo(w)] }));
+const pause = does('markWaitingForParts', 'technician', () => ({ note: 'Tunggu LCD' }));
+const finish = does('markRepaired', 'technician', (w) => ({ afterPhotos: [photo(w)] }));
+const undo = does('undoChange', 'technician');
+const cancel = does('cancelTicket', 'owner', () => REASON);
+const cancelFee = does('changeCancelFee', 'owner', () => ({ fee: 10_000, ...REASON }));
+const reopen = does('reopenCancelled', 'owner', () => REASON);
+const change = does('changeQuote', 'counter', () => ({
+  kind: 'labour',
+  description: 'Tambahan',
+  amount: 50_000,
+  customerAgreed: true,
+  ...REASON,
+}));
+const propose = does('proposeQuoteChange', 'technician', () => ({
+  kind: 'part',
+  description: 'Fleksibel',
+  amount: 50_000,
+  ...REASON,
+}));
+const types = does('setRepairTypes', 'counter', () => ({
+  repairTypes: ['battery'],
+  grades: { battery: 'original' },
+}));
+const waits = does('setCustomerWaiting', 'counter', () => ({ waiting: true }));
+const downPayment = does('recordDownPayment', 'counter', () => ({ amount: 100_000 }));
+const correctDownPayment = does('correctDownPayment', 'owner', () => ({
+  amount: 60_000,
+  ...REASON,
+}));
+const give = does('returnDevice', 'counter', (w) => ({
+  handoverPhoto: photo(w),
+  signature: photo(w),
+  payments: [{ account: 'cash', amount: PRICE }],
+  checklist: [{ ...CHARGER, kind: 'accessory', done: true }],
+}));
+const takeBack = does('undoHandover', 'owner', () => REASON);
+const release = does('releaseDevice', 'owner', (w) => ({ photo: photo(w), ...REASON }));
+const lose = does('markDeviceLost', 'owner', () => REASON);
+const correct = does('correctTicketDetails', 'counter');
+const remind = does('recordReminder', 'counter');
+const slip = does('recordSlipPrinted', 'counter');
+
+const repaired = async (w: World) => (await start(w), await finish(w));
+const collected = async (w: World) => (await repaired(w), await give(w));
+
+/** Does the same twice; how the second ended is the step's. */
+async function twice(step: () => Promise<unknown>): Promise<unknown> {
+  await step();
+  return step();
+}
+
+/** A warranty claim on the servisan, on the same phone by the same customer. */
+const claimOn = (w: World, over: Fields = {}, role?: DemoRepairRole) =>
+  open(
+    w,
+    {
+      customer: { customerId: w.customerId },
+      claimOf: w.ticketId,
+      repairTypes: [],
+      grades: {},
+      quoteLines: [{ ...LABOUR, amount: 0 }],
+      ...over,
+    },
+    role,
+  );
+
+const OTHER_PHONE = { brand: 'Oppo', model: 'A57', color: 'Hitam', imei: '356789104455678' };
+const secondPhone = (w: World) => open(w, { device: OTHER_PHONE });
+
+/** The screen of the other phone stands on the price list at Rp 900.000. */
+const listed = (w: World) =>
+  w.repair('owner').run('savePrices', {
+    rows: [
+      {
+        repairType: 'screen',
+        models: [{ brand: 'Oppo', model: 'A57' }],
+        grade: 'original',
+        amount: 900_000,
+      },
+    ],
+  });
+
+/** Cancelled at Rp 25.000 and collected for it. */
+const cancelledHome = async (w: World) => (
+  await cancel(w, { fee: 25_000 }),
+  await give(w, { payments: [{ account: 'cash', amount: 25_000 }] })
+);
+
+/** A claim repaired and collected for nothing. */
+async function sendHome(w: World, claim: { readonly ticketId: string }, role: DemoRepairRole) {
+  const on = { ...w, ticketId: claim.ticketId };
+  await start(on);
+  await finish(on);
+  return give(on, { payments: [] }, role);
+}
+
+/** Another customer joined to the servisan's own, and what follows. */
+async function joined(
+  w: World,
+  then?: (join: () => Promise<unknown>, customerId: string) => Promise<unknown>,
+) {
+  const { customerId } = await open(w, {
+    device: OTHER_PHONE,
+    customer: { name: 'Orang Lain', phone: '0812-1111-2222' },
+  });
+  const join = () => w.repair('owner').run('joinCustomers', { customerId, into: w.customerId });
+  await join();
+  return then?.(join, customerId);
+}
+
+const HOUR = 3_600_000;
+/** 10.00 at the store, `days` from now. */
+const hourOn = (w: World, days: number) => storeDayBounds(w.now()).start + (days * 24 + 10) * HOUR;
+const book = async (w: World, over: Fields = {}) =>
+  w.repair('counter').run('makeBooking', {
+    customerName: 'Uji Coba',
+    customerPhone: '081299001122',
+    device: { brand: 'Samsung', model: 'Galaxy A14' },
+    repairTypes: [],
+    problem: 'Layar retak',
+    at: hourOn(w, 2),
+    ...over,
+  });
+const onBooking = async (w: World, name: string, more: Fields = {}) => {
+  const { bookingId } = await book(w);
+  return w.repair('counter').run(name, { bookingId, ...more });
+};
+
+const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
+  // ── taking a phone in ──
+  'a phone taken in by a technician': (w) => open(w, {}, 'technician'),
+  'a phone taken in with a photo missing': (w) =>
+    open(w, { photos: [{ slot: 'front', label: null, ref: photo(w) }] }),
+  'a phone taken in with no grade picked': (w) => open(w, { grades: {} }),
+  'a phone taken in for a repair not on the list': (w) => open(w, { repairTypes: [NOBODY] }),
+  'a phone taken in for a customer who is not there': (w) =>
+    open(w, { customer: { customerId: NOBODY } }),
+  'a phone taken in with a DP': (w) => open(w, { downPayment: 100_000 }),
+  'a phone taken in with a DP above its price': (w) => open(w, { downPayment: 900_000 }),
+  'a phone taken in with a DP through an account that is not there': (w) =>
+    open(w, { downPayment: 100_000, downPaymentAccount: `account:${NOBODY}` }),
+  'a phone taken in at a price below nothing': (w) =>
+    open(w, { quoteLines: [{ ...LABOUR, amount: -10_000 }] }),
+  'a phone taken in with a discount by the counter': (w) =>
+    open(w, {
+      quoteLines: [LABOUR, { kind: 'discount', description: 'Potongan', amount: -10_000 }],
+    }),
+  'a phone taken in for a technician': (w) =>
+    open(w, { technicianId: w.userOf('technician'), waiting: true }),
+  'a phone taken in for someone who does not repair': (w) =>
+    open(w, { technicianId: w.userOf('counter') }),
+  'an unlock taken in with no ownership video': (w) =>
+    open(w, { repairTypes: ['unlock'], grades: {} }),
+  'an unlock taken in with its video': (w) =>
+    open(w, { repairTypes: ['unlock'], grades: {}, ownershipVideo: video(w) }),
+  'the same intake sent twice': async (w) => {
+    const ticketId = NOBODY;
+    return twice(() => open(w, { ticketId }));
+  },
+
+  'a phone taken in below the listed price': async (w) => {
+    await listed(w);
+    return open(w, { device: OTHER_PHONE });
+  },
+  'a phone taken in at the listed price': async (w) => {
+    await listed(w);
+    return open(w, { device: OTHER_PHONE, quoteLines: [{ ...LABOUR, amount: 900_000 }] });
+  },
+  'a second phone of the same customer, typed again': (w) => secondPhone(w),
+
+  // ── who works on it ──
+  taken: (w) => claim(w),
+  'taken by the counter': (w) => claim(w, {}, 'counter'),
+  'taken over': async (w) => (await claim(w), claim(w, {}, 'manager')),
+  'taken after it was cancelled': async (w) => (await cancel(w), claim(w)),
+  'taken after it went home': async (w) => (await collected(w), claim(w)),
+  'a servisan that is not there taken': (w) => claim(w, { ticketId: NOBODY }),
+  assigned: (w) => assign(w),
+  'assigned by a technician': (w) => assign(w, {}, 'technician'),
+  'assigned to someone who does not repair': (w) =>
+    assign(w, { technicianId: w.userOf('counter') }),
+  'assigned after it was cancelled': async (w) => (await cancel(w), assign(w)),
+
+  // ── the work ──
+  started: (w) => start(w),
+  'started with no photo': (w) => start(w, { beforePhotos: [] }),
+  'started twice': (w) => twice(() => start(w)),
+  'started on one someone else holds': async (w) => (await claim(w), start(w, {}, 'manager')),
+  'started by the counter': (w) => start(w, {}, 'counter'),
+  'started again after a wait with no new photo': async (w) => (
+    await start(w),
+    await pause(w),
+    start(w, { beforePhotos: [] })
+  ),
+  'started again after it was repaired': async (w) => (await repaired(w), start(w)),
+  'started after it was cancelled': async (w) => (await cancel(w), start(w)),
+  'waiting for a part': async (w) => (await start(w), pause(w)),
+  'waiting for a part before the work': (w) => pause(w),
+  'waiting for a part on one someone else holds': async (w) => (
+    await start(w),
+    pause(w, {}, 'manager')
+  ),
+  'waiting for a part twice': async (w) => (await start(w), twice(() => pause(w))),
+  'waiting for a part after it was repaired': async (w) => (await repaired(w), pause(w)),
+  finished: (w) => repaired(w),
+  'finished before it was started': (w) => finish(w),
+  'finished while it waits for a part': async (w) => (await start(w), await pause(w), finish(w)),
+  'finished by someone else': async (w) => (await start(w), finish(w, {}, 'manager')),
+  'finished twice': async (w) => (await start(w), twice(() => finish(w))),
+  'the start undone': async (w) => (await start(w), undo(w, { change: 'repair.work_started' })),
+  'the finish undone': async (w) => (
+    await repaired(w),
+    undo(w, { change: 'repair.marked_repaired' })
+  ),
+  'the finish undone by someone else': async (w) => (
+    await repaired(w),
+    undo(w, { change: 'repair.marked_repaired' }, 'counter')
+  ),
+  'the start undone after it was finished': async (w) => (
+    await repaired(w),
+    undo(w, { change: 'repair.work_started' })
+  ),
+  'the taking undone': async (w) => (await claim(w), undo(w, { change: 'repair.ticket_claimed' })),
+
+  // ── what it costs ──
+  'the price raised': (w) => change(w),
+  'the price raised by a technician': (w) => change(w, {}, 'technician'),
+  'the price raised before the customer agreed': (w) => change(w, { customerAgreed: false }),
+  'a discount by the counter': (w) => change(w, { kind: 'discount', amount: -10_000 }),
+  'a discount by a manager': (w) => change(w, { kind: 'discount', amount: -10_000 }, 'manager'),
+  'a discount by a manager above the limit': (w) =>
+    change(w, { kind: 'discount', amount: -400_000 }, 'manager'),
+  'a discount by an owner': (w) => change(w, { kind: 'discount', amount: -400_000 }, 'owner'),
+  'a discount above the price': (w) => change(w, { kind: 'discount', amount: -900_000 }, 'owner'),
+  'a discount that adds': (w) => change(w, { kind: 'discount', amount: 10_000 }, 'owner'),
+  'a labour line that takes off': (w) => change(w, { amount: -10_000 }, 'owner'),
+  'the price changed after it was cancelled': async (w) => (await cancel(w), change(w)),
+  'the price changed after it went home': async (w) => (await collected(w), change(w)),
+  'a price proposed': (w) => propose(w),
+  'a price proposed by the counter': (w) => propose(w, {}, 'counter'),
+  'a discount proposed': (w) => propose(w, { kind: 'discount', amount: -10_000 }),
+  'a proposal agreed': async (w) => {
+    const { lineId } = await propose(w);
+    return w.repair('counter').run('applyProposal', {
+      ticketId: w.ticketId,
+      lineId,
+      customerAgreed: true,
+    });
+  },
+  'a proposal agreed at another price': async (w) => {
+    const { lineId } = await propose(w);
+    return w.repair('counter').run('applyProposal', {
+      ticketId: w.ticketId,
+      lineId,
+      customerAgreed: true,
+      amount: 30_000,
+    });
+  },
+  'a proposal agreed twice': async (w) => {
+    const { lineId } = await propose(w);
+    return twice(() =>
+      w.repair('counter').run('applyProposal', {
+        ticketId: w.ticketId,
+        lineId,
+        customerAgreed: true,
+      }),
+    );
+  },
+  'a proposal declined': async (w) => {
+    const { lineId } = await propose(w);
+    return w.repair('counter').run('declineProposal', { ticketId: w.ticketId, lineId });
+  },
+  'a proposal declined after it was agreed': async (w) => {
+    const { lineId } = await propose(w);
+    const counter = w.repair('counter');
+    await counter.run('applyProposal', { ticketId: w.ticketId, lineId, customerAgreed: true });
+    return counter.run('declineProposal', { ticketId: w.ticketId, lineId });
+  },
+  'a proposal that is not there declined': (w) =>
+    w.repair('counter').run('declineProposal', { ticketId: w.ticketId, lineId: NOBODY }),
+  'other repair types': (w) => types(w),
+  'the same repair types': (w) =>
+    types(w, { repairTypes: ['screen'], grades: { screen: 'original' } }),
+  'other repair types with no grade': (w) => types(w, { grades: {} }),
+  'other repair types after it was cancelled': async (w) => (await cancel(w), types(w)),
+  'an unlock picked with no video': (w) => types(w, { repairTypes: ['unlock'], grades: {} }),
+
+  // ── its DP ──
+  'a DP': (w) => downPayment(w),
+  'a DP by a technician': (w) => downPayment(w, {}, 'technician'),
+  'a DP above the price': (w) => downPayment(w, { amount: 900_000 }),
+  'two DP above the price together': (w) => twice(() => downPayment(w, { amount: 500_000 })),
+  'a DP through an account that is not there': (w) =>
+    downPayment(w, { account: `account:${NOBODY}` }),
+  'a DP after it was cancelled': async (w) => (await cancel(w), downPayment(w)),
+  'a DP corrected': async (w) => (await downPayment(w), correctDownPayment(w)),
+  'a DP corrected by the counter': async (w) => (
+    await downPayment(w),
+    correctDownPayment(w, {}, 'counter')
+  ),
+  'a DP corrected above the price': async (w) => (
+    await downPayment(w),
+    correctDownPayment(w, { amount: 900_000 })
+  ),
+  'a DP that was never taken corrected': (w) => correctDownPayment(w),
+
+  // ── a cancel ──
+  cancelled: (w) => cancel(w),
+  'cancelled by the counter': (w) => cancel(w, {}, 'counter'),
+  'cancelled by a manager': (w) => cancel(w, {}, 'manager'),
+  'cancelled at no fee by a manager': async (w) => (
+    await start(w),
+    cancel(w, { fee: 0 }, 'manager')
+  ),
+  'cancelled after the work began': async (w) => (await start(w), cancel(w)),
+  'cancelled twice': (w) => twice(() => cancel(w)),
+  'cancelled after it went home': async (w) => (await collected(w), cancel(w)),
+  'the cancel fee changed': async (w) => (await cancel(w), cancelFee(w)),
+  'the cancel fee changed to the same': async (w) => (
+    await cancel(w, { fee: 10_000 }),
+    cancelFee(w)
+  ),
+  'the cancel fee changed on one not cancelled': (w) => cancelFee(w),
+  'the cancel fee raised by a manager': async (w) => (
+    await cancel(w),
+    cancelFee(w, { fee: 30_000 }, 'manager')
+  ),
+  'the cancel fee lowered to nothing by a manager': async (w) => (
+    await start(w),
+    await cancel(w),
+    cancelFee(w, { fee: 0 }, 'manager')
+  ),
+  'the cancel fee lowered after it went home': async (w) => (
+    await cancelledHome(w),
+    cancelFee(w, { fee: 10_000 })
+  ),
+  'the cancel fee raised after it went home': async (w) => (
+    await cancelledHome(w),
+    cancelFee(w, { fee: 40_000 })
+  ),
+  'the cancel fee lowered, then raised, after it went home': async (w) => (
+    await cancelledHome(w),
+    await cancelFee(w, { fee: 10_000 }),
+    cancelFee(w, { fee: 40_000 })
+  ),
+  'the cancel taken back by a manager': async (w) => (await cancel(w), reopen(w, {}, 'manager')),
+  'the cancel taken back': async (w) => (await cancel(w), reopen(w)),
+  'the cancel taken back by the counter': async (w) => (await cancel(w), reopen(w, {}, 'counter')),
+  'the cancel taken back on one repaired before': async (w) => (
+    await repaired(w),
+    await cancel(w),
+    reopen(w)
+  ),
+  'a cancel taken back that was never made': (w) => reopen(w),
+
+  // ── going home ──
+  'handed over': (w) => collected(w),
+  'handed over by a technician': async (w) => (await repaired(w), give(w, {}, 'technician')),
+  'handed over before it was finished': async (w) => (await start(w), give(w)),
+  'handed over twice': async (w) => (await repaired(w), twice(() => give(w))),
+  'handed over with a price undecided': async (w) => (await propose(w), await repaired(w), give(w)),
+  'handed over with nothing said of its charger': async (w) => (
+    await repaired(w),
+    give(w, { checklist: [] })
+  ),
+  'handed over without its charger and no note': async (w) => (
+    await repaired(w),
+    give(w, { checklist: [{ ...CHARGER, kind: 'accessory', done: false }] })
+  ),
+  'handed over with a part of the bill unpaid': async (w) => (
+    await repaired(w),
+    give(w, { payments: [{ account: 'cash', amount: 100_000 }] })
+  ),
+  'handed over unpaid by an owner with a reason': async (w) => (
+    await repaired(w),
+    give(w, { payments: [], unpaidReason: 'Bayar besok' }, 'owner')
+  ),
+  'handed over unpaid by the counter with a reason': async (w) => (
+    await repaired(w),
+    give(w, { payments: [], unpaidReason: 'Bayar besok' })
+  ),
+  'handed over for more than the bill': async (w) => (
+    await repaired(w),
+    give(w, { payments: [{ account: 'cash', amount: 800_000 }] })
+  ),
+  'handed over with its DP counted': async (w) => (
+    await downPayment(w),
+    await repaired(w),
+    give(w, { payments: [{ account: 'cash', amount: PRICE - 100_000 }] })
+  ),
+  'handed over cancelled, its DP given back': async (w) => (
+    await downPayment(w),
+    await cancel(w, { fee: 0 }),
+    give(w, { payments: [] })
+  ),
+  'handed over cancelled, for its fee': async (w) => (
+    await cancel(w, { fee: 25_000 }),
+    give(w, { payments: [{ account: 'cash', amount: 25_000 }] })
+  ),
+  'the handover taken back': async (w) => (await collected(w), takeBack(w)),
+  'the handover taken back by the counter': async (w) => (
+    await collected(w),
+    takeBack(w, {}, 'counter')
+  ),
+  'a handover taken back that never was': (w) => takeBack(w),
+  'the handover taken back by a manager': async (w) => (
+    await collected(w),
+    takeBack(w, {}, 'manager')
+  ),
+  'handed over again, paid already': async (w) => (
+    await collected(w),
+    await takeBack(w),
+    give(w, { payments: [] })
+  ),
+  'handed over again, paid twice': async (w) => (await collected(w), await takeBack(w), give(w)),
+  'handed over again at a higher price': async (w) => (
+    await collected(w),
+    await takeBack(w),
+    await change(w),
+    give(w, { payments: [{ account: 'cash', amount: 50_000 }] })
+  ),
+  'handed over again at a higher price, unpaid': async (w) => (
+    await collected(w),
+    await takeBack(w),
+    await change(w),
+    give(w, { payments: [] })
+  ),
+  'a discount after its handover was taken back': async (w) => (
+    await collected(w),
+    await takeBack(w),
+    change(w, { kind: 'discount', amount: -10_000 }, 'owner')
+  ),
+  'handed over unpaid by a manager with a reason': async (w) => (
+    await repaired(w),
+    give(w, { payments: [], unpaidReason: 'Bayar besok' }, 'manager')
+  ),
+  'handed over free by the counter': async (w) => (
+    await collected(w),
+    await sendHome(w, await claimOn(w), 'counter')
+  ),
+  'handed over free by an owner': async (w) => (
+    await collected(w),
+    await sendHome(w, await claimOn(w), 'owner')
+  ),
+  'cancelled after its handover was taken back': async (w) => (
+    await collected(w),
+    await takeBack(w),
+    cancel(w)
+  ),
+  'let go before it waited long enough': async (w) => (await repaired(w), release(w)),
+  'let go before it was finished': (w) => release(w),
+  lost: (w) => lose(w),
+  'lost, said by the counter': (w) => lose(w, {}, 'counter'),
+  'lost after it went home': async (w) => (await collected(w), lose(w)),
+  'taken after it was lost': async (w) => (await lose(w), claim(w)),
+  'the price changed after it was lost': async (w) => (await lose(w), change(w)),
+
+  // ── a warranty claim ──
+  'a claim': async (w) => (await collected(w), claimOn(w)),
+  'a claim on one still here': (w) => claimOn(w),
+  'a second claim while one is here': async (w) => (await collected(w), twice(() => claimOn(w))),
+  'a claim on another phone': async (w) => (
+    await collected(w),
+    claimOn(w, { device: { brand: 'Oppo', model: 'A57', color: '', imei: '356789104455678' } })
+  ),
+  'a claim by another customer': async (w) => (
+    await collected(w),
+    claimOn(w, { customer: { name: 'Orang Lain', phone: '0812-1111-2222' } })
+  ),
+  'a claim with a price by the counter': async (w) => (
+    await collected(w),
+    claimOn(w, { quoteLines: [LABOUR] })
+  ),
+  'a claim with repair types': async (w) => (
+    await collected(w),
+    claimOn(w, { repairTypes: ['screen'], grades: { screen: 'original' } })
+  ),
+  'the handover taken back after a claim': async (w) => (
+    await collected(w),
+    await claimOn(w),
+    takeBack(w)
+  ),
+
+  // ── its details ──
+  'the complaint corrected': (w) => correct(w, { complaint: 'Layar hitam' }),
+  'nothing corrected': (w) => correct(w, { complaint: 'Layar retak' }),
+  'the phone corrected': (w) =>
+    correct(w, { device: { brand: 'Samsung', model: 'Galaxy A15', color: 'Hitam', imei: null } }),
+  'details corrected by a technician': (w) =>
+    correct(w, { complaint: 'Layar hitam' }, 'technician'),
+  'details corrected after it went home': async (w) => (
+    await collected(w),
+    correct(w, { complaint: 'Layar hitam' })
+  ),
+  'details corrected after it was cancelled': async (w) => (
+    await cancel(w),
+    correct(w, { complaint: 'Layar hitam' })
+  ),
+  'the phone corrected after a handover taken back': async (w) => (
+    await collected(w),
+    await takeBack(w),
+    correct(w, { device: { brand: 'Samsung', model: 'Galaxy A15', color: 'Hitam', imei: null } })
+  ),
+  'moved to a customer who is not there': (w) => correct(w, { customer: { customerId: NOBODY } }),
+
+  // ── around it ──
+  'the customer waits': (w) => waits(w),
+  'the customer waits twice': (w) => twice(() => waits(w)),
+  'the customer waits for one already finished': async (w) => (await repaired(w), waits(w)),
+  'a reminder to collect': async (w) => (await repaired(w), remind(w, { about: 'pickup' })),
+  'a reminder to collect one not finished': (w) => remind(w, { about: 'pickup' }),
+  'a review asked': async (w) => (await collected(w), remind(w, { about: 'review' })),
+  'a review asked twice': async (w) => (
+    await collected(w),
+    twice(() => remind(w, { about: 'review' }))
+  ),
+  'a review asked before it went home': (w) => remind(w, { about: 'review' }),
+  'a check-in twice': async (w) => (
+    await collected(w),
+    twice(() => remind(w, { about: 'checkIn' }))
+  ),
+  'the intake slip printed': (w) => slip(w, { slip: 'intake' }),
+  'the handover slip printed before it was finished': (w) => slip(w, { slip: 'handover' }),
+  'the slip printed after it went home': async (w) => (
+    await collected(w),
+    slip(w, { slip: 'handover' })
+  ),
+  'the shelf checked, one missing': (w) =>
+    w.repair('counter').run('checkPhones', { found: [], missing: [w.ticketId], shelf: true }),
+  'the shelf checked for nothing': (w) =>
+    w.repair('counter').run('checkPhones', { found: [], missing: [], shelf: true }),
+  'one phone both found and missing': (w) =>
+    w
+      .repair('counter')
+      .run('checkPhones', { found: [w.ticketId], missing: [w.ticketId], shelf: false }),
+  'a phone that is not there checked': (w) =>
+    w.repair('counter').run('checkPhones', { found: [NOBODY], missing: [], shelf: false }),
+  'a phone that went home checked': async (w) => (
+    await collected(w),
+    w.repair('counter').run('checkPhones', { found: [w.ticketId], missing: [], shelf: false })
+  ),
+
+  // ── customers ──
+  'a customer renamed': (w) =>
+    w.repair('owner').run('editCustomer', {
+      customerId: w.customerId,
+      name: 'Uji Coba Dua',
+      phone: null,
+    }),
+  'a customer renamed by the counter': (w) =>
+    w.repair('counter').run('editCustomer', {
+      customerId: w.customerId,
+      name: 'Uji Coba Dua',
+      phone: null,
+    }),
+  'a customer renamed to the same': (w) =>
+    w.repair('owner').run('editCustomer', {
+      customerId: w.customerId,
+      name: 'Uji Coba',
+      phone: '0812-9900-1122',
+    }),
+  'a customer who is not there renamed': (w) =>
+    w.repair('owner').run('editCustomer', { customerId: NOBODY, name: 'Siapa', phone: null }),
+  'a customer of two servisan renamed from one': async (w) => (
+    await secondPhone(w),
+    correct(w, { customer: { name: 'Uji Coba Tiga', phone: '0812-9900-1122' } })
+  ),
+  'a customer of two servisan spelled another way from one': async (w) => (
+    await secondPhone(w),
+    correct(w, { customer: { name: 'UJI COBA', phone: '0812-9900-1122' } })
+  ),
+  'a servisan moved to a customer typed as another': async (w) => (
+    await open(w, {
+      device: OTHER_PHONE,
+      customer: { name: 'Orang Lain', phone: '0812-1111-2222' },
+    }),
+    correct(w, { customer: { name: 'orang lain', phone: '+62 812 1111 2222' } })
+  ),
+  'a customer renamed from their only servisan': (w) =>
+    correct(w, { customer: { name: 'Uji Coba Tiga', phone: '0812-9900-1122' } }),
+  'a customer joined to another': (w) => joined(w),
+  'a customer joined twice': (w) => joined(w, (join) => join()),
+  'a joined customer separated': (w) =>
+    joined(w, (_join, customerId) => w.repair('owner').run('separateCustomer', { customerId })),
+  'a customer others were joined to joined to one more': (w) =>
+    joined(w, async () => {
+      const third = await open(w, { customer: { name: 'Orang Ketiga', phone: '0812-3333-4444' } });
+      return w
+        .repair('owner')
+        .run('joinCustomers', { customerId: w.customerId, into: third.customerId });
+    }),
+  'a customer joined to themselves': (w) =>
+    w.repair('owner').run('joinCustomers', { customerId: w.customerId, into: w.customerId }),
+  'a customer joined to one who is not there': (w) =>
+    w.repair('owner').run('joinCustomers', { customerId: w.customerId, into: NOBODY }),
+  'a customer never joined separated': (w) =>
+    w.repair('owner').run('separateCustomer', { customerId: w.customerId }),
+
+  // ── bookings ──
+  'a booking': (w) => book(w),
+  'a booking in the past': (w) => book(w, { at: hourOn(w, -2) }),
+  'a booking cancelled': (w) => onBooking(w, 'cancelBooking'),
+  'a booking cancelled twice': async (w) => {
+    const { bookingId } = await book(w);
+    return twice(() => w.repair('counter').run('cancelBooking', { bookingId }));
+  },
+  'a booking reminded': (w) => onBooking(w, 'recordBookingReminder'),
+  'a booking the counter made confirmed': (w) =>
+    onBooking(w, 'confirmBooking', { at: hourOn(w, 2) }),
+  'a booking that is not there cancelled': (w) =>
+    w.repair('counter').run('cancelBooking', { bookingId: NOBODY }),
+  'a booking that came in, refused, then taken in': async (w) => {
+    const { bookingId } = await book(w);
+    const refused = { bookingId, technicianId: w.userOf('counter') };
+    await open(w, refused).catch(() => null);
+    return open(w, { bookingId });
+  },
+  'a DP lowered after an owner settled a count': async (w) => {
+    await downPayment(w);
+    await settledCount(w);
+    return correctDownPayment(w);
+  },
+  'a booking that came in': async (w) => {
+    const { bookingId } = await book(w);
+    return open(w, { bookingId });
+  },
+  'a cancelled booking that came in': async (w) => {
+    const { bookingId } = await book(w);
+    await w.repair('counter').run('cancelBooking', { bookingId });
+    return open(w, { bookingId });
+  },
+};
+
+test.each(Object.entries(STEPS))('%s', async (name, step) => {
+  const { store } = await realStore(Object.keys(STEPS).indexOf(name) + 1);
+  const real = await ending(await taken(store), step, read);
+  expect(await ending(await taken(await madeUpStore()), step, read)).toBe(real);
+});

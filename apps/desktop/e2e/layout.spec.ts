@@ -1250,13 +1250,10 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`bill-paid-part-end-${size}`);
     await page.getByTestId('purchasing.desk.bill.pay').click();
     await expect(page.getByTestId('purchasing.desk.pay')).toBeVisible();
-    await page.getByTestId('purchasing.desk.pay').getByText('BCA Toko').click();
+    await page.getByTestId('purchasing.desk.pay').getByText('Transfer BRI').click();
     await check(`pay-${size}`);
-    // The store's other drawer, then back to the main one, as it opened, so the dialog closes
-    // without asking to discard.
-    await page.getByTestId('purchasing.desk.pay').getByText('Laci aksesoris').click();
-    await check(`pay-drawer-${size}`);
-    await page.getByTestId('purchasing.desk.pay').getByText('Laci utama').click();
+    // Back to the drawer it opened with, so the dialog closes without asking to discard.
+    await page.getByTestId('purchasing.desk.pay').getByText('Laci kas').click();
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('purchasing.desk.pay')).toHaveCount(0);
     // One entered twice and voided, with why.

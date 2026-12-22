@@ -511,7 +511,6 @@ describe('counter app over demo data', () => {
     fireEvent.click(byTestId('repair.desk.ticket.action.correctDetails'));
     const dialog = await screen.findByTestId('repair.desk.correct');
     const phone = within(dialog).getByLabelText('No. HP') as HTMLInputElement;
-    const before = phone.value;
     fireEvent.change(phone, { target: { value: '0812' } });
     fireEvent.click(byTestId('repair.desk.correct.submit'));
     // A number that cannot be called is caught, as at intake.
@@ -523,7 +522,7 @@ describe('counter app over demo data', () => {
     expect(screen.queryByTestId('repair.desk.correct')).toBeNull();
     const history = byTestId('repair.desk.ticket.history');
     expect(history.textContent).toContain('Data servisan diubah');
-    expect(history.textContent).toContain(`No. HP: ${before} → 0813-1111-2222`);
+    expect(history.textContent).toContain('No. HP: 0812-4455-6677 → 0813-1111-2222');
     expect(history.textContent).toContain('Salah ketik');
   });
 

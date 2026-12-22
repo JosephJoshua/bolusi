@@ -19,8 +19,13 @@ test('several ticked servisan go to one technician, and Batalkan takes them all 
   await toServisan(page);
   await page.getByTestId('repair.board.views.active').first().click();
   const rows = page.getByTestId(/^repair\.board\.row\.[^.]+$/);
-  const row = (n: number) => rows.nth(n);
-  await expect(row(2)).toBeVisible();
+  // One Budi already holds is not given to them again, so the three ticked are not theirs.
+  const others = rows.filter({ hasNotText: 'Budi Santoso' });
+  await expect(others.nth(2)).toBeVisible();
+  const ids = await Promise.all(
+    [0, 1, 2].map(async (n) => (await others.nth(n).getAttribute('data-testid'))!),
+  );
+  const row = (n: number) => page.getByTestId(ids[n]!);
   const before = await Promise.all([0, 1, 2].map((n) => row(n).innerText()));
 
   // A long press starts ticking; then a tap ticks, and the dock offers the step for all of them.

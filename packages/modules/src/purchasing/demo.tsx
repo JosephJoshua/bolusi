@@ -19,12 +19,21 @@ import {
 } from '../inventory/demo.js';
 import { arrivalDays, daysOverdue, type ArrivalDays } from '../inventory/reorder.js';
 import type { ItemPack } from '../inventory/item-pack.js';
-import { PURCHASING_PERMISSION, type BillStatus, type OrderStatus } from './constants.js';
+import type { DemoMoneyLedger } from '../money/demo.js';
+import { CASH_ACCOUNT, MONEY_PERMISSION } from '../money/constants.js';
+import type { DrawerRow } from '../money/queries.js';
+import { MONEY_REFUSALS } from '../money/rules.js';
+import {
+  OWNER_FUNDS,
+  PURCHASING_PERMISSION,
+  type BillStatus,
+  type OrderStatus,
+} from './constants.js';
 import { allocate, consignmentBalance } from './payments/balances.js';
 import { demoClaims } from './claims/demo.js';
 import type { ConsignmentVisitRow, SupplierConsignmentRow } from './consignment/queries.js';
 import { demoReturns } from './returns/demo.js';
-import { sourceKindOf, type PaymentRow, type PaymentSourceRow } from './payments/queries.js';
+import type { PaymentRow, PaymentSourceRow } from './payments/queries.js';
 import type {
   GudangAccountDetailRow,
   GudangArrivalRow,
@@ -66,6 +75,11 @@ const NEVER_ORDERED: ReadonlySet<string> = new Set([
 ]);
 
 export interface DemoPurchasingOptions {
+  /** The made-up Kas, which what is paid to and by suppliers moves. */
+  readonly money: Pick<
+    DemoMoneyLedger,
+    'query' | 'run' | 'payoutAccounts' | 'recordPayout' | 'voidPayout' | 'stands' | 'settledAfter'
+  >;
   readonly now: number;
   readonly actor: () => {
     readonly userId: string;
@@ -128,15 +142,11 @@ interface DemoPayment {
   voidReason: string | null;
 }
 
-/** The preview store's one bank account, as money's demo would list it. */
+/** The cost in Kas of the seeded return's shipping. */
+const seededShipping = 'cash-return-1';
+
 /** The preview business's Gudang, which this store owes for parts it sent. */
-const DEMO_GUDANG_ID = '00000000-0000-4000-8000-0000000064d6';
-const DEMO_BANK = { source: 'account:00000000-0000-4000-8000-00000000b4c1', name: 'BCA Toko' };
-/** A second drawer, for the accessories counter. */
-const DEMO_DRAWER = {
-  source: 'account:00000000-0000-4000-8000-00000000d4a1',
-  name: 'Laci aksesoris',
-};
+export const DEMO_GUDANG_ID = '00000000-0000-4000-8000-0000000064d6';
 
 type Input = Record<string, unknown>;
 type Line = { itemId: string; qty: number; unitCost?: number | null };
@@ -149,7 +159,16 @@ export const DEMO_OVER_RECEIPT_ID = 'rcpt-over';
 export const DEMO_REPRICED_MOVEMENT_ID = 'mv-repriced';
 
 export function demoPurchasingRuntime(options: DemoPurchasingOptions): PurchasingRuntime {
-  const { now, actor, inventory } = options;
+  const { now, actor, inventory, money } = options;
+  const seededBank = money.payoutAccounts().find((row) => row.kind === 'bank')!.ref;
+  const accountOf = (source: string) => {
+    const account = money.payoutAccounts().find((row) => row.ref === source);
+    return {
+      sourceKind: account?.kind ?? ('owner' as const),
+      accountName: account?.name ?? null,
+      severalDrawers: money.payoutAccounts().filter((row) => row.kind === 'cash').length > 1,
+    };
+  };
   let ids = 0;
   // The preview's time is pinned, so what happens here is dated from it, a minute apart.
   let ticks = 0;
@@ -262,10 +281,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       id: 'gp-1',
       gudangId: DEMO_GUDANG_ID,
       amount: 4_000_000,
-      source: DEMO_BANK.source,
-      sourceKind: 'bank',
-      accountName: DEMO_BANK.name,
-      severalDrawers: true,
+      source: seededBank,
+      ...accountOf(seededBank),
       reference: 'TRF 0412 7781',
       note: null,
       createdByName: 'Pak Yosef',
@@ -294,7 +311,9 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       owed: received - returned - paid,
       unpriced: 0,
       arrivals: gudangArrivals,
-      payments: [...gudangPayments].sort((a, b) => b.createdAt - a.createdAt),
+      payments: [...gudangPayments]
+        .sort((a, b) => b.createdAt - a.createdAt)
+        .map((p) => ({ ...p, drawerSettled: money.settledAfter(p.id) })),
     };
   };
   /** Money suppliers gave back, off their credit. */
@@ -312,6 +331,10 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     supplierName: (supplierId) => suppliers.find((s) => s.id === supplierId)?.name ?? '',
     billNumber: (billId) => bills.find((b) => b.id === billId)?.billNumber ?? null,
     itemName,
+    requireSupplier: (supplierId) => requireSupplier(supplierId),
+    requireBill: (billId, supplierId) => requireOpenBill(billId, supplierId),
+    creditWith: (supplierId) => balances().creditLeft.get(supplierId) ?? 0,
+    moveStock: inventory.returnDemoStock,
   });
 
   const claims = demoClaims({
@@ -319,7 +342,47 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     newId: (prefix) => newId(prefix),
     userName: () => actor().name,
     supplier: (supplierId) => suppliers.find((s) => s.id === supplierId) ?? null,
+    stockOf: async (itemId) => {
+      const item = (await inventory.query('getItem', { itemId })).rows[0];
+      return { onHand: item?.onHand ?? 0, rusak: item?.rusak ?? 0 };
+    },
+    seedRusak: inventory.seedDemoRusak,
     returnSupplier: (returnId) => returns.supplierOf(returnId),
+    drawers: async () => {
+      const may = (id: string) => actor().permissions.includes(id);
+      if (!may(MONEY_PERMISSION.read) || !may(MONEY_PERMISSION.moveCash)) return [];
+      const drawers = (await money.query('drawers', {})).rows as readonly DrawerRow[];
+      const owner = may(MONEY_PERMISSION.manageAccounts);
+      return Promise.all(
+        drawers
+          .filter((row) => row.usable && row.active)
+          .map(async ({ ref, name, cashOutLimit }) => {
+            const taken = (await money.query('cashedOutToday', { drawer: ref, at: clock() }))
+              .rows as readonly { readonly total: number }[];
+            return {
+              ref,
+              name,
+              limit: owner ? null : cashOutLimit,
+              takenToday: taken[0]!.total,
+            };
+          }),
+      );
+    },
+    payShipping: async (returnId, { amount, drawer, reason, category, receipt }) => {
+      const cost = await money.run('moveCash', {
+        kind: 'expense',
+        amount,
+        reason,
+        account: null,
+        drawer: drawer ?? CASH_ACCOUNT,
+        category: category ?? null,
+        receipt,
+        shippingOfReturn: returnId,
+      });
+      return (cost as { readonly entryId: string }).entryId;
+    },
+    // What the preview was seeded with was paid before its Kas began.
+    stands: (entryId) => entryId === seededShipping || money.stands(entryId),
   });
 
   const linesOf = (order: DemoOrder): OrderLineRow[] =>
@@ -415,6 +478,11 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     new DomainError('VALIDATION_FAILED', { field, issue });
   const named = async (lines: readonly Line[]) =>
     Promise.all(lines.map(async (line) => ({ ...line, name: await itemName(line.itemId) })));
+  /** A supplier's Titip jual is never ordered or billed: it is paid as it sells. */
+  const requireOwnGoods = (itemIds: readonly string[]): void => {
+    if (itemIds.every((id) => inventory.demoConsignment.ownerOf(id) === null)) return;
+    throw PURCHASING_REFUSALS.refuse('consignedItem', { code: 'VALIDATION_FAILED' });
+  };
 
   // Titip jual: what each supplier's pieces that are gone come to, as balances.ts reads it.
   const consignmentTotal = (supplierId: string): number =>
@@ -460,19 +528,11 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
   );
   const paymentRow = (payment: DemoPayment): PaymentRow => ({
     ...payment,
-    sourceKind: payment.source === DEMO_DRAWER.source ? 'cash' : sourceKindOf(payment.source),
-    accountName:
-      payment.source === DEMO_BANK.source
-        ? DEMO_BANK.name
-        : payment.source === DEMO_DRAWER.source
-          ? DEMO_DRAWER.name
-          : null,
-    // The demo store has the main drawer and the accessories one.
-    severalDrawers: true,
+    ...accountOf(payment.source),
     createdBy: actor().userId,
     createdByName: actor().name,
     voidedByName: payment.voidedAt === null ? null : actor().name,
-    drawerSettled: false,
+    drawerSettled: money.settledAfter(payment.id),
   });
   const billRow = (bill: DemoBill): BillRow => {
     const total = billTotal(bill.lines, bill.charges - bill.discount);
@@ -497,6 +557,34 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     dueOn: bill.dueOn,
     status: bill.status,
   });
+  const requireSupplier = (supplierId: unknown): void => {
+    if (suppliers.some((s) => s.id === supplierId)) return;
+    throw PURCHASING_REFUSALS.refuse('supplierNotFound', { code: 'ENTITY_NOT_FOUND' });
+  };
+  /** A nota is for a placed order of the supplier who sent it. */
+  const requireBillOrder = (supplierId: string, orderId: string | null): void => {
+    requireSupplier(supplierId);
+    if (orderId === null) return;
+    const order = orders.find((o) => o.id === orderId);
+    if (order === undefined) {
+      throw PURCHASING_REFUSALS.refuse('orderNotFound', { code: 'ENTITY_NOT_FOUND' });
+    }
+    if (order.status === 'draft') throw PURCHASING_REFUSALS.refuse('orderNotPlaced');
+    if (order.supplierId !== supplierId) {
+      throw PURCHASING_REFUSALS.refuse('orderOtherSupplier', { code: 'VALIDATION_FAILED' });
+    }
+  };
+  /** A payment or credit note names a standing bill of the same supplier. */
+  const requireOpenBill = (billId: string, supplierId: string): void => {
+    const bill = bills.find((b) => b.id === billId);
+    if (bill === undefined) {
+      throw PURCHASING_REFUSALS.refuse('billNotFound', { code: 'ENTITY_NOT_FOUND' });
+    }
+    if (bill.status === 'void') throw PURCHASING_REFUSALS.refuse('billVoid');
+    if (bill.supplierId !== supplierId) {
+      throw PURCHASING_REFUSALS.refuse('billOtherSupplier', { code: 'VALIDATION_FAILED' });
+    }
+  };
   const itemPack = async (itemId: string): Promise<ItemPack | null> =>
     (await inventory.query('getItem', { itemId })).rows[0]?.pack ?? null;
   const billDetail = async (bill: DemoBill): Promise<BillDetailRow> => {
@@ -548,15 +636,34 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     return bill;
   };
   /** The bill's details as the commands take them, each part named as the list names it. */
-  const billFields = async (input: Input) => {
+  const billFields = async (input: Input, had: DemoBill['lines'] = []) => {
     const ref = typeof input['supplierRef'] === 'string' ? input['supplierRef'].trim() : '';
     const dueOn = (input['dueOn'] as number | null | undefined) ?? null;
     if (dueOn !== null && dueOn < Number(input['billedOn'])) {
       throw invalid('dueOn', 'due before the bill date');
     }
+    const orderId = (input['orderId'] as string | null | undefined) ?? null;
+    requireBillOrder(String(input['supplierId']), orderId);
+    const billed = input['lines'] as { itemId: string; pack?: ItemPack | null }[];
+    for (const { itemId, pack } of billed) {
+      const before = had.filter((line) => line.itemId === itemId);
+      // A line the bill already had stays, whatever its item became.
+      if (before.length === 0) requireOwnGoods([itemId]);
+      if (pack == null) continue;
+      const known = [
+        (await itemPack(itemId))?.size,
+        ...before.map((line) => line.pack?.size),
+        ...(orders.find((o) => o.id === orderId)?.lines ?? [])
+          .filter((line) => line.itemId === itemId)
+          .map((line) => line.inPack?.size),
+      ];
+      if (!known.includes(pack.size)) {
+        throw PURCHASING_REFUSALS.refuse('wrongPack', { code: 'VALIDATION_FAILED' });
+      }
+    }
     return {
       supplierId: String(input['supplierId']),
-      orderId: (input['orderId'] as string | null | undefined) ?? null,
+      orderId,
       supplierRef: ref === '' ? null : ref,
       billedOn: Number(input['billedOn']),
       dueOn,
@@ -730,6 +837,47 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       });
     },
     gudangAccount: () => Promise.resolve({ rows: [gudangAccount()], nextCursor: null }),
+    gudangPayment: (input) =>
+      Promise.resolve({
+        rows: gudangPayments.filter((p) => p.id === input['paymentId']),
+        nextCursor: null,
+      }),
+    supplierPayment: (input) =>
+      Promise.resolve({
+        rows: payments.filter((p) => p.id === input['paymentId']),
+        nextCursor: null,
+      }),
+    nextOrderNumber: () =>
+      Promise.resolve({
+        rows: [{ orderNumber: `PO-W4M-${String(counter + 1).padStart(4, '0')}` }],
+        nextCursor: null,
+      }),
+    nextBillNumber: () =>
+      Promise.resolve({
+        rows: [{ billNumber: `TG-W4M-${String(billCounter + 1).padStart(4, '0')}` }],
+        nextCursor: null,
+      }),
+    billsWithRef: (input) =>
+      Promise.resolve({
+        rows: bills
+          .filter((b) => b.status === 'open' && b.supplierId === input['supplierId'])
+          .filter(
+            (b) => b.supplierRef?.toLowerCase() === String(input['supplierRef']).toLowerCase(),
+          )
+          .map((b) => ({ id: b.id, billNumber: b.billNumber })),
+        nextCursor: null,
+      }),
+    orderItems: (input) => queries['billItems']!(input),
+    orderBills: (input) =>
+      Promise.resolve({
+        rows: bills
+          .filter(
+            (b) =>
+              b.orderId === input['orderId'] && b.status === 'open' && b.id !== input['except'],
+          )
+          .map((b) => ({ billId: b.id, charges: b.charges, discount: b.discount, lines: b.lines })),
+        nextCursor: null,
+      }),
     supplierWords: (input) => {
       const words = supplierWords.get(String(input['supplierId'])) ?? new Map<string, string>();
       return Promise.resolve({
@@ -790,10 +938,11 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     paymentSources: () =>
       Promise.resolve({
         rows: [
-          { source: 'cash', kind: 'cash', name: null, balance: 2_000_000 },
-          { source: DEMO_DRAWER.source, kind: 'cash', name: DEMO_DRAWER.name, balance: 50_000 },
-          { source: DEMO_BANK.source, kind: 'bank', name: DEMO_BANK.name, balance: null },
-          { source: 'owner', kind: 'owner', name: null, balance: null },
+          ...money
+            .payoutAccounts()
+            .filter((row) => row.usable)
+            .map(({ ref, kind, name, balance }) => ({ source: ref, kind, name, balance })),
+          { source: OWNER_FUNDS, kind: 'owner', name: null, balance: null },
         ] satisfies PaymentSourceRow[],
         nextCursor: null,
       }),
@@ -992,6 +1141,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       if (typeof asked === 'string' && orders.some((one) => one.id === asked)) {
         throw invalid('orderId', 'already exists');
       }
+      requireOwnGoods((input['lines'] as Line[]).map((line) => line.itemId));
       const id = typeof asked === 'string' ? asked : newId('po');
       const order: DemoOrder = {
         id,
@@ -1023,6 +1173,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     editOrder: async (input) => {
       const order = find(input['orderId']);
       if (order.status !== 'draft') throw invalid('orderId', `order is ${order.status}`);
+      requireOwnGoods((input['lines'] as Line[]).map((line) => line.itemId));
       order.supplierId = String(input['supplierId']);
       order.note = (input['note'] as string | null) ?? null;
       order.lines = await named(input['lines'] as Line[]);
@@ -1054,6 +1205,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       return { billId: bill.id, billNumber: bill.billNumber };
     },
     recordOpeningBill: (input) => {
+      requireSupplier(input['supplierId']);
       const ref = typeof input['supplierRef'] === 'string' ? input['supplierRef'].trim() : '';
       const note = typeof input['note'] === 'string' ? input['note'].trim() : '';
       const bill: DemoBill = {
@@ -1078,7 +1230,11 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     },
     editBill: async (input) => {
       const bill = findBill(input['billId']);
-      const fields = await billFields(input);
+      // A nota from before Bolusi, the only kind with no parts, is not edited.
+      if (bill.lines.length === 0) {
+        throw PURCHASING_REFUSALS.refuse('openingBillFixed', { code: 'INVALID_TRANSITION' });
+      }
+      const fields = await billFields(input, bill.lines);
       if (notaTwice(fields, bill.id)) throw invalid('supplierRef', 'already recorded');
       Object.assign(bill, fields);
       return { billId: bill.id };
@@ -1087,7 +1243,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     takeBackConsignment: (input) => Promise.resolve(recordVisit('out', input)),
     paySupplier: (input) => {
       const billId = (input['billId'] as string | null | undefined) ?? null;
-      if (billId !== null) findBill(billId);
+      requireSupplier(input['supplierId']);
+      if (billId !== null) requireOpenBill(billId, String(input['supplierId']));
       const reference = typeof input['reference'] === 'string' ? input['reference'].trim() : '';
       const note = typeof input['note'] === 'string' ? input['note'].trim() : '';
       const payment: DemoPayment = {
@@ -1103,19 +1260,36 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         voidedAt: null,
         voidReason: null,
       };
+      money.recordPayout({
+        id: payment.id,
+        kind: 'supplier_paid',
+        amount: payment.amount,
+        account: payment.source,
+        own: payment.source === OWNER_FUNDS,
+      });
       payments.push(payment);
       return Promise.resolve({ paymentId: payment.id });
     },
     payGudang: (input) => {
+      if (input['gudangId'] !== gudang.id) {
+        throw PURCHASING_REFUSALS.refuse('notAGudang', { code: 'VALIDATION_FAILED' });
+      }
       const source = String(input['source']);
+      const id = newId('gp');
+      const amount = Number(input['amount']);
+      money.recordPayout({
+        id,
+        kind: 'gudang_paid',
+        amount,
+        account: source,
+        own: source === OWNER_FUNDS,
+      });
       gudangPayments.push({
-        id: newId('gp'),
+        id,
         gudangId: gudang.id,
-        amount: Number(input['amount']),
+        amount,
         source,
-        sourceKind: sourceKindOf(source),
-        accountName: source === DEMO_BANK.source ? DEMO_BANK.name : null,
-        severalDrawers: true,
+        ...accountOf(source),
         reference: (input['reference'] as string | null) ?? null,
         note: null,
         createdByName: actor().name,
@@ -1125,15 +1299,15 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         voidReason: null,
         drawerSettled: false,
       });
-      return Promise.resolve({ paymentId: gudangPayments[gudangPayments.length - 1]!.id });
+      return Promise.resolve({ paymentId: id });
     },
     voidGudangPayment: (input) => {
-      const index = gudangPayments.findIndex(
-        (p) => p.id === input['paymentId'] && p.voidedAt === null,
-      );
+      const index = gudangPayments.findIndex((p) => p.id === input['paymentId']);
       if (index < 0) {
-        throw new DomainError('ENTITY_NOT_FOUND', { entityId: String(input['paymentId']) });
+        throw PURCHASING_REFUSALS.refuse('paymentNotFound', { code: 'ENTITY_NOT_FOUND' });
       }
+      if (gudangPayments[index]!.voidedAt !== null) throw MONEY_REFUSALS.refuse('alreadyVoided');
+      money.voidPayout(gudangPayments[index]!.id, String(input['reason']).trim());
       gudangPayments[index] = {
         ...gudangPayments[index]!,
         voidedAt: clock(),
@@ -1147,21 +1321,39 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       const amount = Number(input['amount']);
       // As the rule: never more than the credit the store still has with the supplier.
       if (amount > (balances().credit.get(supplierId) ?? 0))
-        throw invalid('amount', 'above credit');
+        throw PURCHASING_REFUSALS.refuse('aboveCredit', { code: 'VALIDATION_FAILED' });
+      const refundId = newId('refund');
+      money.recordPayout({
+        id: refundId,
+        kind: 'supplier_refunded',
+        amount,
+        account: String(input['account']),
+        own: false,
+      });
       refunds.push({ supplierId, amount });
-      return Promise.resolve({ refundId: newId('refund') });
+      return Promise.resolve({ refundId });
     },
     voidSupplierPayment: (input) => {
-      const payment = payments.find((p) => p.id === input['paymentId'] && p.voidedAt === null);
+      const payment = payments.find((p) => p.id === input['paymentId']);
       if (payment === undefined) {
-        throw new DomainError('ENTITY_NOT_FOUND', { entityId: String(input['paymentId']) });
+        throw PURCHASING_REFUSALS.refuse('paymentNotFound', { code: 'ENTITY_NOT_FOUND' });
       }
+      if (payment.voidedAt !== null) throw MONEY_REFUSALS.refuse('alreadyVoided');
+      money.voidPayout(payment.id, String(input['reason']).trim());
       payment.voidedAt = clock();
       payment.voidReason = String(input['reason']).trim();
       return Promise.resolve({ paymentId: payment.id });
     },
     voidBill: (input) => {
       const bill = findBill(input['billId']);
+      if (bill.lines.length === 0) {
+        if (!actor().permissions.includes(MONEY_PERMISSION.recordAccountMoney)) {
+          throw PURCHASING_REFUSALS.refuse('openingBillOwners', { code: 'PERMISSION_DENIED' });
+        }
+        if (payments.some((p) => p.billId === bill.id && p.voidedAt === null)) {
+          throw PURCHASING_REFUSALS.refuse('openingBillPaid', { code: 'INVALID_TRANSITION' });
+        }
+      }
       bill.status = 'void';
       bill.voidedAt = clock();
       bill.voidReason = String(input['reason']).trim();
@@ -1384,7 +1576,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       'void',
     );
     // Payments: the done order's nota, now overdue, partly paid by transfer; the cash buy paid from
-    // the drawer.
+    // the owner's own money, which no drawer shows.
     const pay = (billIndex: number, amount: number, source: string, daysAgo: number) => {
       const target = bills[billIndex]!;
       payments.push({
@@ -1393,7 +1585,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         billId: target.id,
         amount,
         source,
-        reference: source === DEMO_BANK.source ? 'TRF 2611 0912' : null,
+        reference: source === seededBank ? 'TRF 2611 0912' : null,
         note: null,
         consignment: false,
         createdAt: day(daysAgo) + 14 * 3_600_000,
@@ -1401,15 +1593,15 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         voidReason: null,
       });
     };
-    pay(0, 200_000, DEMO_BANK.source, 4);
-    pay(2, 150_000, 'cash', 1);
+    pay(0, 200_000, seededBank, 4);
+    pay(2, 150_000, OWNER_FUNDS, 1);
     // Paid ahead to Sinar Ponsel, which has no bill to take it: its credit, to take back as money.
     payments.push({
       id: newId('pay'),
       supplierId: 'sup-6',
       billId: null,
       amount: 250_000,
-      source: 'cash',
+      source: OWNER_FUNDS,
       reference: null,
       note: null,
       consignment: false,
@@ -1475,7 +1667,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
             courier: 'JNE',
             resi: 'JP4471029385',
             photo: null,
-            paid: { entryId: newId('cash'), amount: 38_000 },
+            paid: { entryId: seededShipping, amount: 38_000 },
           },
     );
     // Running low for "Buat pesanan dari Perlu dipesan": two last bought from Mitra Ponsel Jayapura, and one never
