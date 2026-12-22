@@ -158,6 +158,7 @@ export function demoSyncState(overrides: Partial<SyncState> = {}): SyncState {
     tokenRejectedCount: 0,
     readSet: null,
     backfill: null,
+    resendRefusedAfter: null,
     ...overrides,
   };
 }
