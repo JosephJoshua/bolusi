@@ -61,6 +61,18 @@ test('on a phone a tab label never breaks inside a word, at a large font too', a
   expect(heights.length).toBeGreaterThan(1);
   // Six places share the bar: a two-word label ("Perlu dicek") may take a line a word, no more.
   for (const { lines, words } of heights) expect(lines).toBeLessThanOrEqual(words);
+  // And only where the font is too wide for the screen: whatever fits side by side stays whole.
+  const needed = await labels.evaluateAll((tabs) =>
+    tabs.reduce((sum, tab) => {
+      const bold = tab.children[2]!.cloneNode(true) as HTMLElement;
+      bold.style.cssText += 'position:absolute;white-space:nowrap;width:max-content';
+      document.body.append(bold);
+      const width = bold.getBoundingClientRect().width;
+      bold.remove();
+      return sum + Math.max(48, Math.ceil(width) + 8);
+    }, 0),
+  );
+  if (needed <= PHONE.width) for (const { lines } of heights) expect(lines).toBe(1);
   // Picking a tab moves none of them.
   const boxes = () =>
     labels.evaluateAll((tabs) => tabs.map((tab) => Math.round(tab.getBoundingClientRect().x)));

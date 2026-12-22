@@ -476,8 +476,10 @@ export function SettleReturnStep({
         <Rows>
           {lines.map((line) => (
             <View key={line.itemId} style={styles.line} testID={`${testID}.line.${line.itemId}`}>
+              <Text style={styles.lineTitle}>{line.name}</Text>
               <QuantityStepper
                 label={line.name}
+                labelShown={false}
                 value={draft.counts[line.itemId] ?? 0}
                 onChange={(qty) => form.setCount(line.itemId, qty)}
                 min={0}
@@ -512,6 +514,7 @@ const styles = StyleSheet.create({
   line: { paddingVertical: space.md, gap: space.sm },
   lineTop: { flexDirection: 'row', alignItems: 'baseline', gap: space.md },
   lineName: { ...type.bodyBold, color: color.text, flex: 1 },
+  lineTitle: { ...type.bodyBold, color: color.text },
   meta: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
   value: { ...type.bodyBold, color: color.text },
   from: { gap: space.xs },

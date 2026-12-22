@@ -54,9 +54,11 @@ export interface SellHomeProps {
   /** A sale opened from another place (a Kas record): Riwayat shows it on its day. */
   readonly openSale?:
     { readonly nonce: number; readonly saleId: string; readonly soldAt: number } | null | undefined;
-  /** A customer opened on their page from another place (the search); back returns to the list. */
+  /** A customer opened on their page from another place (the search, Perlu dicek). */
   readonly openCustomer?:
     { readonly nonce: number; readonly customerId: string } | null | undefined;
+  /** Back from the page of such a customer: to the place that opened it, if one did. */
+  readonly onReturn?: (() => void) | undefined;
   /** A quote to open in Pesanan, once per nonce (a tapped link-order notification). */
   readonly openQuote?: { readonly nonce: number; readonly quoteId: string } | null | undefined;
   /** Link orders and agreed quotes waiting in Pesanan, counted on its section. */
@@ -89,6 +91,7 @@ export function SellHome({
   onOpenTicket,
   openSale = null,
   openCustomer: customerAsked = null,
+  onReturn,
   openQuote = null,
   ordersWaiting = 0,
   syncChip,
@@ -135,7 +138,10 @@ export function SellHome({
     setCustomerOpen((current) => ({
       nonce: (current?.nonce ?? 0) + 1,
       customerId: customerAsked.customerId,
-      onBack: () => setSection('customers'),
+      onBack: () => {
+        setSection('customers');
+        onReturn?.();
+      },
     }));
     setSection('customers');
   }

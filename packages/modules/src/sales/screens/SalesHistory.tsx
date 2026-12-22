@@ -52,7 +52,7 @@ import {
   saleItemsLine,
   saleFlag,
   saleRowDetail,
-  saleWhoLine,
+  saleWhoLines,
   useSalesDay,
   useSalesSearch,
 } from '../history.js';
@@ -418,7 +418,7 @@ export function SaleDetailStep({
         <>
           {receipt.customerId === null || onOpenCustomer === undefined ? (
             <Text style={styles.facts} testID={`${testID}.facts`}>
-              {`${formatDayTime(sale.soldAt, now())}\n${saleWhoLine(sale)}`}
+              {[formatDayTime(sale.soldAt, now()), ...saleWhoLines(sale)].join('\n')}
             </Text>
           ) : (
             <>
@@ -866,8 +866,10 @@ function PieceRows({
     <>
       {form.lines.map((line) => (
         <View key={line.itemId} style={styles.returnLine} testID={`${testID}.line.${line.itemId}`}>
+          <Text style={styles.returnName}>{line.name}</Text>
           <QuantityStepper
             label={line.name}
+            labelShown={false}
             value={line.qty}
             onChange={(qty) => form.setQty(line.itemId, qty)}
             min={0}
@@ -1335,8 +1337,10 @@ const styles = StyleSheet.create({
   // A scroller clips what reaches past it: widened through the gutter and padded back, as List does.
   list: { flex: 1, marginHorizontal: -space.lg },
   listContent: { paddingHorizontal: space.lg, paddingBottom: space.lg },
-  returnLine: { paddingVertical: space.sm, gap: space.xs },
+  returnLine: { paddingVertical: space.sm, gap: space.sm },
+  returnName: { ...type.bodyBold, color: color.text },
   returnTotal: {
+    marginTop: space.lg,
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: color.border,
     paddingVertical: space.md,

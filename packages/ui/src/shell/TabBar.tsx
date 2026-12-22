@@ -64,7 +64,7 @@ export function barLabelMaxScale(labels: readonly string[], width: number): numb
     const rest = words.slice(held);
     const letters = rest.reduce((sum, length) => sum + length, 0);
     if (letters === 0) continue;
-    const room = width - 2 * space.xs - held * touch.min - rest.length * 2 * space.xs;
+    const room = width - held * touch.min - rest.length * 2 * space.xs;
     fits = Math.min(fits, room / (letters * BOLD_LETTER * type.caption.fontSize));
   }
   if (fits === Infinity) return 1;
@@ -131,13 +131,13 @@ const styles = StyleSheet.create({
     paddingTop: space.md,
   },
   // On a tablet the tabs sit under the content's column, not at the far edges of the screen.
-  // A gutter on each side, so a label that wraps at a large font never runs to the screen's edge.
+  // No gutter of its own: each tab's padding already holds its label off the screen's edge, and six
+  // places need the whole width of a 360 dp phone to keep "Perlu dicek" on one line.
   tabs: {
     flexDirection: 'row',
     width: '100%',
     maxWidth: size.contentMax,
     alignSelf: 'center',
-    paddingHorizontal: space.xs,
   },
   // Along the bottom each tab takes its label's width and an even share of what is left, so a
   // long label ("Perlu dicek") borrows room from a short one ("Kas") and stays on one line at a
