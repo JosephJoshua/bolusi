@@ -38,6 +38,7 @@ import type { DocumentPrinter, ReceiptPrinter } from '../../screen-kit/index.js'
 import { useSaleReceipt } from '../receipt-actions.js';
 import { ReceiptButtons } from './ReceiptButtons.js';
 import { BonPanel } from './BonPanel.js';
+import { KtpDialog } from './CustomerKtp.js';
 import { OrderFillDialog } from './OrderFillDialog.js';
 import { PriceDialog } from './ItemPrices.js';
 import { PartDialog } from '../../inventory/desktop/dialogs.js';
@@ -730,6 +731,7 @@ function CartPane({
   const [quoting, setQuoting] = useState(false);
   const [discounting, setDiscounting] = useState(false);
   const [payingOld, setPayingOld] = useState(false);
+  const [readingKtp, setReadingKtp] = useState(false);
   const canTake = takesPayments(useMoneyRuntime().hasPermission);
   const next = saleNextStep(sale);
   // An empty cart says what to do in its own panel, so the footer does not say it again.
@@ -949,7 +951,7 @@ function CartPane({
                     </div>
                     {lineHint === undefined ? null : (
                       <p
-                        className="mt-1 text-small text-warning-text"
+                        className="mt-1 text-small text-warning"
                         data-testid={`${pane}.line.${line.itemId}.hint`}
                       >
                         {lineHint}
@@ -993,8 +995,16 @@ function CartPane({
             <BonPanel
               sale={sale}
               onPayBon={canTake && sale.customer !== null ? () => setPayingOld(true) : null}
+              onReadKtp={() => setReadingKtp(true)}
               testId={`${pane}.bon`}
             />
+            {readingKtp && sale.customer !== null ? (
+              <KtpDialog
+                customer={sale.customer}
+                onClose={() => setReadingKtp(false)}
+                onDone={() => setReadingKtp(false)}
+              />
+            ) : null}
             {payingOld && sale.customer !== null ? (
               <BonPayDialog
                 customerId={sale.customer.id}

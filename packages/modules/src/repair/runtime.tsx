@@ -17,6 +17,7 @@ import type { InventoryRuntime } from '../inventory/runtime.js';
 import type { PurchasingRuntime } from '../purchasing/runtime.js';
 import type { PayPort, PayRuntime } from '../pay/runtime.js';
 import { SALES_DOCUMENT_KIND } from '../sales/constants.js';
+import type { KtpReader } from '../sales/ktp.js';
 import { DEPOSIT_DOCUMENT_KIND } from '../money/constants.js';
 import type { SalesPort, SalesRuntime } from '../sales/runtime.js';
 import { useCashDrawerOf, type CashDrawer } from '../money/drawers.js';
@@ -243,6 +244,8 @@ export interface RepairRuntime extends ModulePort<typeof repairModule>, LiveSour
   readonly videoKept?: ((ref: VideoMediaRef) => Promise<boolean>) | undefined;
   /** Pick a picture from the device's gallery (the store logo). Absent ⇒ this build cannot. */
   readonly pickPhoto?: PhotoCapture | undefined;
+  /** Reads the NIK and name off a KTP just photographed. Absent ⇒ both are typed. */
+  readonly readKtp?: KtpReader | undefined;
   /** Absent ⇒ this build cannot print, and no print action shows. */
   readonly printing?: RepairPrinting | undefined;
   /** The parts a servisan draws on. Absent ⇒ this build has no stock, and no parts section shows. */
@@ -629,6 +632,8 @@ export function salesRuntimeOf(repair: RepairRuntime): SalesRuntime | null {
     subscribe: repair.subscribe,
     pickPhoto: repair.pickPhoto,
     loadThumbnail: repair.loadThumbnail,
+    capturePhoto: repair.capturePhoto,
+    readKtp: repair.readKtp,
     site: repair.statusSite,
   };
 }
