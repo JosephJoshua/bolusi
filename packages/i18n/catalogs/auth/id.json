@@ -768,14 +768,15 @@
   "assistant": {
     "prices": {
       "title": "{name} · belum disimpan",
-      "count": "{count} harga",
+      "count": "{count} harga berubah",
       "everyStore": "Semua toko",
       "new": "Harga baru {after}",
       "fromTo": "Dari {before} menjadi {after}",
       "showAll": "Lihat semua ({count})",
-      "apart": "Harga sendiri di {stores} tidak berubah.",
+      "apart": "Harga yang diatur sendiri oleh {stores} tidak berubah.",
       "belowCost": "Di bawah modal",
       "save": "Simpan harga",
+      "saveAll": "Simpan {count} harga",
       "saved": "Harga tersimpan",
       "corrected": "Sudah diganti harga di bawah",
       "elsewhere": "Disiapkan untuk {store}. Simpan di perangkat toko itu.",

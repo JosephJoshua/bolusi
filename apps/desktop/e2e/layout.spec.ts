@@ -2006,7 +2006,10 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await askNow('Naikkan harga semua ganti layar 10%');
     await page.getByTestId('repair.desk.aiPrices.all').click();
     await expect(page.getByTestId('repair.desk.aiPrices')).toContainText('Galaxy A14');
-    await check(`assistant-draft-prices-${size}`);
+    // The button saves the whole list over it, so no line of it has one to share.
+    await check(`assistant-draft-prices-${size}`, ['stranded-action']);
+    await page.getByTestId('repair.desk.aiPrices.primary').scrollIntoViewIfNeeded();
+    await check(`assistant-draft-prices-end-${size}`, ['stranded-action']);
     await askNow('Harga reseller kabel data Vivan naik 5 ribu');
     await page.getByTestId('sales.desk.aiPrices.primary').click();
     await expect(page.getByTestId('sales.desk.aiPrices.outcome')).toContainText('Harga tersimpan');

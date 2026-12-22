@@ -111,6 +111,7 @@ export function usePriceChangeCard({
             label: t('auth.assistant.prices.showAll', { count: steps.length }),
             onPress: () => setAll(true),
           },
+    /** The stores it does not reach, said right under whose prices they are. */
     note:
       draft.apart.length === 0
         ? null
@@ -127,6 +128,9 @@ export function usePriceChangeCard({
         : state.kind === 'closed' && state.tone === 'muted'
           ? { said: state.said, tone: 'muted' as const }
           : undefined,
-    saveLabel: t('auth.assistant.prices.save'),
+    saveLabel:
+      state.kind === 'open' && state.waiting.size > 1
+        ? t('auth.assistant.prices.saveAll', { count: state.waiting.size })
+        : t('auth.assistant.prices.save'),
   };
 }

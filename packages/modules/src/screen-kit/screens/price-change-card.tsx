@@ -1,5 +1,5 @@
 /** Prices Tanya AI filled in, checked old beside new and saved inside the chat (phone). */
-import { border, color, Icon, size, space, Text, TextButton, type } from '@bolusi/ui';
+import { border, color, Icon, numeric, size, space, Text, TextButton, type } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
 import { usePriceChangeCard, type PriceChangeCardProps } from '../price-change.js';
@@ -29,6 +29,7 @@ export function PriceChangeCard({
       outcome={card.outcome}
       testID={testID}
     >
+      {card.note === null ? null : <Text style={styles.note}>{card.note}</Text>}
       <View>
         {card.rows.map((row) => (
           <View key={row.key} style={styles.row}>
@@ -53,7 +54,6 @@ export function PriceChangeCard({
           testID={`${testID}.all`}
         />
       )}
-      {card.note === null ? null : <Text style={styles.detail}>{card.note}</Text>}
     </DraftCard>
   );
 }
@@ -67,7 +67,8 @@ const styles = StyleSheet.create({
   },
   title: { ...type.bodySm, color: color.text, fontWeight: '700' },
   detail: { ...type.caption, color: color.textMuted },
+  note: { ...type.bodySm, color: color.text },
   prices: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm },
-  before: { ...type.bodySm, color: color.textMuted },
-  after: { ...type.body, color: color.text, fontWeight: '700' },
+  before: { ...type.body, ...numeric, color: color.textMuted },
+  after: { ...type.body, ...numeric, color: color.text, fontWeight: '700' },
 });

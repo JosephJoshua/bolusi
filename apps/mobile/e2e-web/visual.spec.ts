@@ -1377,6 +1377,8 @@ test('Tanya AI: new prices stand beside the old ones, and are saved in the chat'
   await page.getByTestId('repair.aiPrices.all').click();
   await expect(page.getByTestId('repair.aiPrices')).toContainText('A16');
   await check(page, 'screens', 'assistant-draft-prices');
+  await page.getByTestId('repair.aiPrices.primary').scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'assistant-draft-prices-end');
   await page.getByTestId('repair.aiPrices.primary').click();
   await expect(page.getByTestId('repair.aiPrices.outcome')).toContainText('Harga tersimpan');
 });
