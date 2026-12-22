@@ -1097,6 +1097,7 @@ function demoNameOf(userId: string): string | null {
 /** The seeded demo (the dev server in a browser, and the demo build): four people, no core. */
 function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Element {
   const [person, setPerson] = useState<DemoPerson>(DEMO_PEOPLE[0]!);
+  const [pushOpened, donePushOpened] = usePushOpened();
   const drafts = useWindowDrafts();
   const [practising, setPractising] = useState<PracticeStart | null>(null);
   const approval = useMemo(() => demoApprovalPinFor(person), [person]);
@@ -1209,6 +1210,8 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
         }))}
         {...drafts}
         onPractice={setPractising}
+        pushOpened={pushOpened}
+        onPushOpened={donePushOpened}
         settings={settings}
         chat={demoChat}
         chatVoices={DEMO_CHAT_VOICES}

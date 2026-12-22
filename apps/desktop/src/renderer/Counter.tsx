@@ -92,6 +92,7 @@ import {
   useRequestsWaiting,
   whatsAppUrl,
 } from '@bolusi/modules/repair/desktop';
+import type { PushNavigation } from '@bolusi/device/push/routes';
 import { CHAT_VIDEO_MAX_SECONDS, type StoreKind } from '@bolusi/schemas';
 import {
   changeView,
@@ -213,7 +214,7 @@ import { PLATFORM_PERMISSION } from '@bolusi/core';
 import { ChatPage } from './chat/ChatPage.js';
 import type { ChatController } from '@bolusi/device/bootstrap/chat';
 import { unreadTotal } from '@bolusi/device/models/chat/view';
-import { BrowserAlertsOffer, type PushPlace } from './browser-push.js';
+import { BrowserAlertsOffer } from './browser-push.js';
 import { ReportsPage } from './assistant/ReportsPage.js';
 import { BerandaPage } from './assistant/BerandaPage.js';
 import type { OverviewPlace } from '@bolusi/device/models/assistant/overview';
@@ -246,7 +247,7 @@ type Page =
   // Checking the phones in the store, from the board's Di toko view.
   | { readonly kind: 'check' }
   // Janji: the customers who will come, by day and hour.
-  | { readonly kind: 'bookings' }
+  | { readonly kind: 'bookings'; readonly bookingId?: string | undefined }
   // An intake filled in beforehand (`from`): from the servisan a claim is on, or from a booking.
   // `returns`: started from Mulai, which leaving it goes back to.
   | { readonly kind: 'intake'; readonly from?: IntakeDraft; readonly returns?: true }
@@ -256,7 +257,7 @@ type Page =
   // `sellTo`: a customer's page started a sale to them.
   | { readonly kind: 'sell'; readonly sellTo?: SellTo | undefined }
   // Pesanan: the quotes written for named buyers, beside Jual.
-  | { readonly kind: 'quotes' }
+  | { readonly kind: 'quotes'; readonly quoteId?: string | undefined }
   | {
       readonly kind: 'salesHistory';
       /** A sale opened from a customer's page, shown on its day. */
@@ -436,7 +437,8 @@ interface CounterProps {
    * The place a clicked notification is about (the web app), kept by the window across the remount
    * a store visit causes; `onPushOpened` once it is opened.
    */
-  readonly pushOpened?: { readonly place: PushPlace; readonly nonce: number } | null | undefined;
+  readonly pushOpened?:
+    { readonly place: PushNavigation; readonly nonce: number } | null | undefined;
   readonly onPushOpened?: (() => void) | undefined;
   /** Opens Latihan from Mulai; absent while practising. */
   readonly onPractice?: ((start: PracticeStart) => void) | undefined;
@@ -749,17 +751,15 @@ function CounterPages({
     if (guard === null) proceed();
     else guard(proceed);
   };
-  // Each opening of Settings at a section is a fresh Settings, so it lands there again even when
-  // the person had moved to another section since.
-  const [settingsVisit, setSettingsVisit] = useState(0);
+  // A page asked for at one of its records or sections opens afresh there, also from that same
+  // page and after the person has moved on within it. Its own place in the sidebar leaves it be.
+  const [visit, setVisit] = useState(0);
   const go = (next: Page): void => {
-    // Settings opened at a section (the printer reminder) goes there even from Settings.
-    const toSection =
-      (next.kind === 'settings' && next.section !== undefined) ||
-      (next.kind === 'audit' && page.kind === 'audit' && next.record !== page.record);
-    if (next.kind !== page.kind || toSection) {
+    const { kind, ...at } = next;
+    const aimed = Object.values(at).some((value) => value !== undefined);
+    if (kind !== page.kind || aimed) {
       leave(() => {
-        if (toSection) setSettingsVisit((n) => n + 1);
+        if (aimed) setVisit((n) => n + 1);
         setPage(next);
       });
     }
@@ -1032,7 +1032,7 @@ function CounterPages({
   const settingsSection = page.kind === 'settings' ? page.section : undefined;
   const settingsPage = (
     <SettingsPage
-      key={`${settingsSection ?? 'settings'}.${settingsVisit}`}
+      key={`${settingsSection ?? 'settings'}.${visit}`}
       person={person}
       access={settings}
       places={places}
@@ -1099,24 +1099,30 @@ function CounterPages({
   const openPushed = useRef<() => void>(NOTHING);
   openPushed.current = () => {
     if (pushOpened === null) return;
-    const place = pushOpened.place;
+    const { place } = pushOpened;
     // A chat is not a store's: it opens wherever the person is.
-    if (place.kind === 'chat') {
+    if (place.screen === 'chat') {
       onPushOpened();
-      if (chat !== undefined) go({ kind: 'chat', conversationId: place.conversationId });
+      if (chat !== undefined) go({ kind: 'chat', conversationId: place.params.conversationId });
+      return;
+    }
+    // A change the server refused is this device's own, whatever store is shown.
+    if (place.screen === 'conflicts') {
+      onPushOpened();
+      onOpenSyncStatus?.();
       return;
     }
     const here = stores?.visiting ?? stores?.home ?? null;
-    if (place.kind === 'approvals' || place.kind === 'reorder') {
+    if (place.screen === 'approvals' || place.screen === 'reorder') {
       const there =
-        place.storeId === null || here === null || place.storeId === here.id
+        place.params.storeId === undefined || here === null || place.params.storeId === here.id
           ? null
           : storeSwitch.list.status === 'ready'
-            ? (storeSwitch.list.stores.find((store) => store.id === place.storeId) ?? null)
+            ? (storeSwitch.list.stores.find((store) => store.id === place.params.storeId) ?? null)
             : null;
       onPushOpened();
       if (there !== null) storeSwitch.choose(there);
-      else if (place.kind === 'reorder') openFromBeranda('low', null, null);
+      else if (place.screen === 'reorder') openFromBeranda('low', null, null);
       else if (showsAttention) go({ kind: 'attention' });
       return;
     }
@@ -1125,16 +1131,26 @@ function CounterPages({
       return;
     }
     onPushOpened();
-    switch (place.kind) {
+    switch (place.screen) {
       case 'devices':
         if (settings.devices !== undefined) go({ kind: 'settings', section: 'devices' });
         return;
       case 'summary':
-        if (assistant !== undefined) go({ kind: 'assistant', summaryDay: place.day });
+        if (assistant !== undefined) go({ kind: 'assistant', summaryDay: place.params.day });
         return;
       case 'servisan':
-        if (showsRepair) openTicket(place.ticketId);
+        if (showsRepair) openTicket(place.params.ticketId);
         return;
+      case 'bookings':
+        if (showsRepair) {
+          go({ kind: 'bookings', bookingId: place.params.bookingId });
+        }
+        return;
+      case 'quotes':
+        if (showsQuotes) go({ kind: 'quotes', quoteId: place.params.quoteId });
+        return;
+      default:
+        place satisfies never;
     }
   };
   const pushNonce = pushOpened?.nonce ?? null;
@@ -1651,13 +1667,13 @@ function CounterPages({
           onDone={finishSetup}
           onOpenSetting={(section) => {
             onSetupDone?.();
-            setSettingsVisit((n) => n + 1);
+            setVisit((n) => n + 1);
             setPage({ kind: 'settings', section });
           }}
         />
       ) : page.kind === 'chat' && chat !== undefined ? (
         <ChatPage
-          key={page.conversationId ?? 'chat'}
+          openNonce={visit}
           initialOpen={page.conversationId}
           controller={chat}
           now={Date.now}
@@ -1721,6 +1737,8 @@ function CounterPages({
       ) : page.kind === 'quotes' && showsQuotes && sales !== null ? (
         <SalesRuntimeProvider runtime={sales}>
           <QuotesPage
+            key={visit}
+            quoteId={page.quoteId}
             place={{ title: tsales('sales.quotes.title'), trail: sellTrail }}
             now={Date.now}
             receiptPrinter={saleReceipts}
@@ -1736,7 +1754,7 @@ function CounterPages({
       ) : page.kind === 'salesHistory' && showsSalesRecords && sales !== null ? (
         <SalesRuntimeProvider runtime={sales}>
           <SalesHistoryPage
-            key={page.open?.saleId ?? 'day'}
+            key={visit}
             place={{ title: tsales('sales.history.title'), trail: sellTrail }}
             now={Date.now}
             receiptPrinter={saleReceipts}
@@ -1754,7 +1772,7 @@ function CounterPages({
       ) : page.kind === 'customers' && showsSalesRecords && sales !== null ? (
         <SalesRuntimeProvider runtime={sales}>
           <CustomersPage
-            key={page.customerId ?? 'list'}
+            key={visit}
             place={{ title: tsales('sales.customerList.title'), trail: sellTrail }}
             openCustomerId={page.customerId}
             onSell={
@@ -1787,14 +1805,7 @@ function CounterPages({
         <InventoryRuntimeProvider runtime={inventory}>
           <PurchasingRuntimeProvider runtime={purchasing}>
             <OrdersPage
-              // A fresh page per order asked for, so it opens on that order.
-              key={
-                page.orderId ??
-                page.supplierId ??
-                page.returnId ??
-                page.billId ??
-                String(page.newOrder?.nonce ?? page.restock ?? '')
-              }
+              key={visit}
               restock={page.restock !== undefined}
               openOrderId={page.orderId}
               openReturnId={page.returnId}
@@ -1817,7 +1828,7 @@ function CounterPages({
       ) : page.kind === 'transfers' && showsTransfers && inventory !== undefined ? (
         <InventoryRuntimeProvider runtime={inventory}>
           <TransfersPage
-            key={page.transferId ?? ''}
+            key={visit}
             openTransferId={page.transferId}
             filter={transfersFilter}
             onFilterChange={setTransfersFilter}
@@ -1903,6 +1914,8 @@ function CounterPages({
         />
       ) : page.kind === 'bookings' ? (
         <BookingsPage
+          key={visit}
+          bookingId={page.bookingId}
           trail={repairTrail}
           now={Date.now}
           onArrive={visiting ? undefined : startIntakeFrom}
