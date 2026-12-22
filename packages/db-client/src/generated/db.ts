@@ -1172,6 +1172,7 @@ export interface RepairCustomers {
   createdAt: number;
   createdBy: string;
   id: string | null;
+  joinedInto: string | null;
   name: string;
   phone: string | null;
   storeId: string;
