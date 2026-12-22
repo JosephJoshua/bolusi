@@ -16,10 +16,9 @@ import {
   askStepText,
   assistantFailure,
   assistantKept,
+  correctedAnswers,
   transcribedText,
-  draftOpener,
   type AnsweredDraft,
-  type DraftOpeners,
   voiceFailure,
   voiceListening,
   type AssistantConversation,
@@ -33,7 +32,6 @@ import {
   useChat,
   useChatHistory,
   useFindingVerdicts,
-  useOpenAttempt,
   useVoice,
   useVoiceLevel,
   type ChartSaveState,
@@ -68,18 +66,28 @@ import {
   ThumbsUp,
   Trash2,
   WifiOff,
-  ArrowRight,
   ClipboardCheck,
   TriangleAlert,
   Sparkles,
 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { AnswerBlocks, AnswerFoot, type SourceProps } from './AnswerView.js';
 
 const TEST_ID = 'desktop.assistant';
-/** Nowhere to open drafted work: its card shows without the button. */
-const NO_OPENERS: DraftOpeners = {};
+/**
+ * The card for a drafted piece of work, or null where this person or device cannot save it.
+ * `leave` before going to its record, so Tanya AI opened next goes on in this conversation.
+ */
+export type DraftCards = (
+  draft: AnsweredDraft,
+  leave: () => void,
+  /** A later answer here changed it: only that one is saved. */
+  corrected: boolean,
+) => ReactNode;
+
+/** Nowhere to save drafted work: it shows no card. */
+const NO_CARDS: DraftCards = () => null;
 
 /** What `opening` holds while today's summary is being counted. */
 const SUMMARY_OPENING = 'summary';
@@ -87,7 +95,7 @@ const SUMMARY_OPENING = 'summary';
 export function AssistantPage({
   controls,
   onBack,
-  draftOpeners = NO_OPENERS,
+  draftCards = NO_CARDS,
   records,
   left,
   summaryDay,
@@ -98,8 +106,8 @@ export function AssistantPage({
   readonly offline?: boolean | undefined;
   /** Back to Beranda, where Tanya AI opens from. */
   readonly onBack: () => void;
-  /** Opens a drafted piece of work filled on its usual page; absent where it cannot open. */
-  readonly draftOpeners?: DraftOpeners | undefined;
+  /** The card a drafted piece of work is checked and saved on; absent where none can be. */
+  readonly draftCards?: DraftCards | undefined;
   /** Finds the records an answer lists on this PC and opens them; absent, they are only read. */
   readonly records?: HeldRecords | undefined;
   /** The conversation left to open a record from it, to go on in. */
@@ -130,10 +138,12 @@ export function AssistantPage({
     (id: string, opened: Promise<OpenConversationOutcome>) => {
       setOpening(id);
       setOpenFailed(null);
+      const kept = chat.opening();
       void opened.then((outcome) => {
-        setOpening(null);
+        setOpening((now) => (now === id ? null : now));
+        if (!kept.wanted()) return;
         if (outcome.kind === 'opened') {
-          chat.load(
+          kept.show(
             outcome.id,
             outcome.turns.map((turn) => ({ ...turn, stopped: false, step: null, written: '' })),
           );
@@ -166,6 +176,7 @@ export function AssistantPage({
     else if (last !== null) open(last);
   }, [left, open, openSummary, summaryDay]);
   const { conversationId } = chat;
+  const corrected = useMemo(() => correctedAnswers(chat.turns), [chat.turns]);
   const heldRecords = useMemo((): HeldRecords | undefined => {
     const opener = records?.opener;
     if (records === undefined || opener === undefined) return records;
@@ -227,7 +238,13 @@ export function AssistantPage({
         <Conversation
           chat={chat}
           transcribe={controls.transcribe}
-          draftOpeners={draftOpeners}
+          draftCards={(draft) =>
+            draftCards(
+              draft,
+              () => left?.keep(conversationId),
+              draft.turnId !== null && corrected.has(draft.turnId),
+            )
+          }
           openFailed={openFailed}
           offline={offline}
           verdicts={verdicts}
@@ -323,7 +340,7 @@ function History({
 function Conversation({
   chat,
   transcribe,
-  draftOpeners,
+  draftCards,
   openFailed,
   offline,
   verdicts,
@@ -334,7 +351,7 @@ function Conversation({
   readonly offline: boolean;
   readonly verdicts: FindingVerdicts;
   readonly transcribe: AssistantControls['transcribe'];
-  readonly draftOpeners: DraftOpeners;
+  readonly draftCards: (draft: AnsweredDraft) => ReactNode;
   readonly openFailed: string | null;
 }): React.JSX.Element {
   const scroller = useRef<HTMLDivElement>(null);
@@ -378,7 +395,7 @@ function Conversation({
     if (at instanceof HTMLElement) at.scrollIntoView({ block: 'start', behavior: 'smooth' });
   }, [asked]);
   const last = chat.turns[chat.turns.length - 1];
-  // An answer that drafted work is read to its end, so the button that opens the draft is in view.
+  // An answer that drafted work is read to its end, so the button that saves the draft is in view.
   const drafted =
     last?.outcome?.kind === 'answered' && !last.hidden && last.outcome.answer.drafts.length > 0
       ? last.key
@@ -457,7 +474,7 @@ function Conversation({
                   asking={chat.asking}
                   onAsk={chat.ask}
                   onRate={(helpful) => chat.rate(turn.key, helpful)}
-                  draftOpeners={draftOpeners}
+                  draftCards={draftCards}
                   verdicts={verdicts}
                   records={records}
                   figureAction={figureAction}
@@ -570,7 +587,7 @@ function Turn({
   asking,
   onAsk,
   onRate,
-  draftOpeners,
+  draftCards,
   verdicts,
   records,
   figureAction,
@@ -579,7 +596,7 @@ function Turn({
   readonly asking: boolean;
   readonly onAsk: (question: string) => void;
   readonly onRate: (helpful: boolean) => void;
-  readonly draftOpeners: DraftOpeners;
+  readonly draftCards: (draft: AnsweredDraft) => ReactNode;
   readonly verdicts: FindingVerdicts;
 }): React.JSX.Element {
   const outcome = turn.outcome;
@@ -663,9 +680,14 @@ function Turn({
               />
             )}
           </section>
-          {outcome.answer.drafts.map((draft) => (
-            <DraftCard key={draft.key} draft={draft} openers={draftOpeners} />
-          ))}
+          {outcome.answer.drafts.map((draft) => {
+            const card = draftCards(draft);
+            return card === null ? null : (
+              <div key={draft.key} data-testid={`${TEST_ID}.draft`}>
+                {card}
+              </div>
+            );
+          })}
           {/* Rated once the whole answer, its lists and charts too, has been read. */}
           <AnswerFoot
             sources={outcome.answer.others}
@@ -836,63 +858,6 @@ function SummaryCard({
         ))}
       </div>
       {footer}
-    </section>
-  );
-}
-
-/** Work the answer filled in, and the button that opens it on its usual page to save. */
-function DraftCard({
-  draft,
-  openers,
-}: {
-  readonly draft: AnsweredDraft;
-  readonly openers: DraftOpeners;
-}): React.JSX.Element {
-  const opening = useOpenAttempt(draftOpener(openers, draft));
-  const warning = opening.failed ? draft.openFailed : draft.warning;
-  return (
-    <section
-      className="flex max-w-xl items-end gap-4 rounded-md border border-border bg-surface p-4"
-      data-testid={`${TEST_ID}.draft`}
-    >
-      <div className="flex min-w-0 flex-1 flex-col gap-3">
-        <div className="flex flex-col">
-          <p className="text-small font-semibold text-text-muted">{draft.title}</p>
-          <p className="text-heading font-semibold tabular-nums text-text">{draft.headline}</p>
-        </div>
-        {draft.lines.length === 0 ? null : (
-          <div className="flex flex-col gap-1">
-            {draft.lines.map((line, i) => (
-              <p key={i} className="text-body text-text">
-                {line}
-              </p>
-            ))}
-          </div>
-        )}
-        {draft.quote === null ? null : (
-          <p className="whitespace-pre-line rounded-md bg-surface-alt px-3 py-2 text-body text-text">
-            {draft.quote}
-          </p>
-        )}
-        {warning === null ? null : (
-          <p
-            className="flex items-start gap-1.5 text-small font-semibold text-warning"
-            aria-live="polite"
-          >
-            <TriangleAlert size={14} aria-hidden className="mt-0.5 shrink-0" />
-            {warning}
-          </p>
-        )}
-      </div>
-      {opening.open === null ? null : (
-        <Button
-          variant="primary"
-          icon={ArrowRight}
-          label={draft.open}
-          onClick={opening.open}
-          data-testid={`${TEST_ID}.draftOpen`}
-        />
-      )}
     </section>
   );
 }

@@ -12,14 +12,30 @@ const PUNCTUATION: Readonly<Record<string, string>> = {
   '•': '*',
   '·': '-',
   '×': 'x',
+  '→': '->',
   ' ': ' ',
 };
+
+/** Emoji and what joins or colours them: decoration, so leaving one out loses no words. */
+function isEmoji(code: number): boolean {
+  return (
+    code >= 0x1f000 ||
+    // Symbols and dingbats, but not the plain check mark, which can be an answer.
+    (code >= 0x2600 && code <= 0x27bf && code !== 0x2713) ||
+    // Stars and heavy arrows.
+    (code >= 0x2b00 && code <= 0x2bff) ||
+    // The keycap around a number, the emoji style and the joiner.
+    code === 0x20e3 ||
+    code === 0xfe0f ||
+    code === 0x200d
+  );
+}
 
 /**
  * Printable ASCII only. Dot-matrix code pages differ between models, and ASCII is the part every
  * Epson-compatible printer agrees on: accents are dropped ("é" → "e"), typographic punctuation
- * becomes its ASCII look-alike, and anything else becomes "?". Line breaks become spaces, or with
- * `keepLineBreaks` stay as `\n` for running text that `wrapText` lays out.
+ * becomes its ASCII look-alike, emoji are left out, and anything else becomes "?". Line breaks
+ * become spaces, or with `keepLineBreaks` stay as `\n` for running text that `wrapText` lays out.
  */
 export function toPrinterAscii(text: string, keepLineBreaks = false): string {
   let out = '';
@@ -27,6 +43,7 @@ export function toPrinterAscii(text: string, keepLineBreaks = false): string {
     const code = ch.codePointAt(0) ?? 0;
     // Combining accents (0300-036F), split off by NFKD, are dropped.
     if (code >= 0x300 && code <= 0x36f) continue;
+    if (isEmoji(code)) continue;
     if (code >= 0x20 && code <= 0x7e) out += ch;
     else if (ch === '\n') out += keepLineBreaks ? '\n' : ' ';
     else if (ch === '\t') out += ' ';

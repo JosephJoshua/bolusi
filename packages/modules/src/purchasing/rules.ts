@@ -269,7 +269,11 @@ export const orderEditedRule: Rule = async (op, { db }) => {
 };
 
 export const orderPlacedRule: Rule = async (op, { db }) => {
-  await requireDraft(db, op);
+  const order = await requireDraft(db, op);
+  const { orderNumber } = payloadOf<{ readonly orderNumber?: string }>(op);
+  if (orderNumber !== undefined && orderNumber !== order.orderNumber) {
+    throw alreadyRecorded('orderId');
+  }
 };
 
 /** A nota photo belongs to an order placed with the supplier and not cancelled. */

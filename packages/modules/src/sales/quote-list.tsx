@@ -229,8 +229,8 @@ export function useQuoteView(
   const [storeName, setStoreName] = useState('');
   useEffect(() => {
     let live = true;
-    void printer?.storeName().then((name) => {
-      if (live) setStoreName(name);
+    void printer?.store().then((store) => {
+      if (live) setStoreName(store.name);
     });
     return () => {
       live = false;

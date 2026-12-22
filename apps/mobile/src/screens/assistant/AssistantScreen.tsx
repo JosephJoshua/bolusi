@@ -18,10 +18,9 @@ import {
   askStepText,
   assistantFailure,
   assistantKept,
+  correctedAnswers,
   transcribedText,
-  draftOpener,
   type AnsweredDraft,
-  type DraftOpeners,
   voiceFailure,
   voiceListening,
   type AssistantConversation,
@@ -34,7 +33,6 @@ import {
   useChat,
   useChatHistory,
   useFindingVerdicts,
-  useOpenAttempt,
   useVoice,
   useVoiceLevel,
   type ChartSaveState,
@@ -51,7 +49,6 @@ import {
   ActionChip,
   AppShell,
   Banner,
-  Button,
   ChatComposer,
   ConfirmSheet,
   Icon,
@@ -69,7 +66,7 @@ import {
   touch,
   type,
 } from '@bolusi/ui';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { AnswerBlocks, AnswerFoot, type SourceProps } from './AnswerView.js';
@@ -79,8 +76,8 @@ export interface AssistantScreenProps {
   /** The phone's microphone, bound at index.ts; absent where nothing can record. */
   readonly useVoiceRecorder?: (() => VoiceRecorder | undefined) | undefined;
   readonly onClose: () => void;
-  /** Opens a drafted piece of work filled on its usual screen; absent where it cannot open. */
-  readonly draftOpeners?: DraftOpeners | undefined;
+  /** The card a drafted piece of work is checked and saved on; absent where none can be. */
+  readonly draftCards?: DraftCards | undefined;
   /** Finds the records an answer lists on this phone and opens them; absent, they are only read. */
   readonly records?: HeldRecords | undefined;
   /** The conversation left to open a record from it, to go on in. */
@@ -92,8 +89,19 @@ export interface AssistantScreenProps {
 }
 
 const NO_RECORDER = (): undefined => undefined;
-/** Nowhere to open drafted work: its card shows without the button. */
-const NO_OPENERS: DraftOpeners = {};
+/**
+ * The card for a drafted piece of work, or null where this person or device cannot save it.
+ * `leave` before going to its record, so Tanya AI opened next goes on in this conversation.
+ */
+export type DraftCards = (
+  draft: AnsweredDraft,
+  leave: () => void,
+  /** A later answer here changed it: only that one is saved. */
+  corrected: boolean,
+) => ReactNode;
+
+/** Nowhere to save drafted work: it shows no card. */
+const NO_CARDS: DraftCards = () => null;
 
 /** What `opening` holds while today's summary is being counted. */
 const SUMMARY_OPENING = 'summary';
@@ -102,7 +110,7 @@ export function AssistantScreen({
   controls,
   useVoiceRecorder = NO_RECORDER,
   onClose,
-  draftOpeners = NO_OPENERS,
+  draftCards = NO_CARDS,
   records,
   left,
   summaryDay,
@@ -148,10 +156,12 @@ export function AssistantScreen({
     (id: string, opened: Promise<OpenConversationOutcome>) => {
       setOpening(id);
       setOpenFailed(null);
+      const kept = chat.opening();
       void opened.then((outcome) => {
-        setOpening(null);
+        setOpening((now) => (now === id ? null : now));
+        if (!kept.wanted()) return;
         if (outcome.kind === 'opened') {
-          chat.load(
+          kept.show(
             outcome.id,
             outcome.turns.map((turn) => ({ ...turn, stopped: false, step: null, written: '' })),
           );
@@ -185,6 +195,7 @@ export function AssistantScreen({
     else if (last !== null) open(last);
   }, [left, open, openSummary, summaryDay]);
   const { conversationId } = chat;
+  const corrected = useMemo(() => correctedAnswers(chat.turns), [chat.turns]);
   const heldRecords = useMemo((): HeldRecords | undefined => {
     const opener = records?.opener;
     if (records === undefined || opener === undefined) return records;
@@ -314,7 +325,13 @@ export function AssistantScreen({
           asking={chat.asking}
           onAsk={chat.ask}
           onRate={chat.rate}
-          draftOpeners={draftOpeners}
+          draftCards={(draft) =>
+            draftCards(
+              draft,
+              () => left?.keep(conversationId),
+              draft.turnId !== null && corrected.has(draft.turnId),
+            )
+          }
           onOpenSummary={() => openSummary()}
           summaryOpening={opening === SUMMARY_OPENING}
           verdicts={verdicts}
@@ -337,7 +354,7 @@ function Conversation({
   asking,
   onAsk,
   onRate,
-  draftOpeners,
+  draftCards,
   onOpenSummary,
   summaryOpening,
   verdicts,
@@ -348,7 +365,7 @@ function Conversation({
   readonly asking: boolean;
   readonly onAsk: (question: string) => void;
   readonly onRate: (key: string, helpful: boolean) => void;
-  readonly draftOpeners: DraftOpeners;
+  readonly draftCards: (draft: AnsweredDraft) => ReactNode;
   readonly onOpenSummary: () => void;
   readonly summaryOpening: boolean;
   readonly verdicts: FindingVerdicts;
@@ -363,7 +380,7 @@ function Conversation({
     scrollTo.current = asked - 1;
   }, [asked]);
   const last = turns[turns.length - 1];
-  // An answer that drafted work is read to its end, so the button that opens the draft is in view.
+  // An answer that drafted work is read to its end, so the button that saves the draft is in view.
   const drafted =
     last?.outcome?.kind === 'answered' && !last.hidden && last.outcome.answer.drafts.length > 0
       ? last.key
@@ -438,7 +455,7 @@ function Conversation({
               asking={asking}
               onAsk={onAsk}
               onRate={(helpful) => onRate(turn.key, helpful)}
-              draftOpeners={draftOpeners}
+              draftCards={draftCards}
               verdicts={verdicts}
               records={records}
               figureFooter={figureFooter}
@@ -524,7 +541,7 @@ function Turn({
   asking,
   onAsk,
   onRate,
-  draftOpeners,
+  draftCards,
   verdicts,
   records,
   figureFooter,
@@ -533,7 +550,7 @@ function Turn({
   readonly asking: boolean;
   readonly onAsk: (question: string) => void;
   readonly onRate: (helpful: boolean) => void;
-  readonly draftOpeners: DraftOpeners;
+  readonly draftCards: (draft: AnsweredDraft) => ReactNode;
   readonly verdicts: FindingVerdicts;
 }): React.JSX.Element {
   const outcome = turn.outcome;
@@ -603,9 +620,14 @@ function Turn({
               />
             )}
           </View>
-          {outcome.answer.drafts.map((draft) => (
-            <DraftCard key={draft.key} draft={draft} openers={draftOpeners} />
-          ))}
+          {outcome.answer.drafts.map((draft) => {
+            const card = draftCards(draft);
+            return card === null ? null : (
+              <View key={draft.key} testID="assistant-draft">
+                {card}
+              </View>
+            );
+          })}
           {/* Rated once the whole answer, its lists and charts too, has been read. */}
           <AnswerFoot
             sources={outcome.answer.others}
@@ -791,49 +813,6 @@ function Finding({
   );
 }
 
-/** Work the answer filled in, and the button that opens it on its usual screen to save. */
-function DraftCard({
-  draft,
-  openers,
-}: {
-  readonly draft: AnsweredDraft;
-  readonly openers: DraftOpeners;
-}): React.JSX.Element {
-  const opening = useOpenAttempt(draftOpener(openers, draft));
-  const warning = opening.failed ? draft.openFailed : draft.warning;
-  return (
-    <View style={styles.draft} testID="assistant-draft">
-      <Text style={styles.draftLabel}>{draft.title}</Text>
-      <Text style={styles.draftAmount}>{draft.headline}</Text>
-      {draft.lines.length === 0 ? null : (
-        <View style={styles.draftLines}>
-          {draft.lines.map((line, i) => (
-            <Text key={i} style={styles.draftLine}>
-              {line}
-            </Text>
-          ))}
-        </View>
-      )}
-      {draft.quote === null ? null : (
-        <View style={styles.draftQuote}>
-          <Text style={styles.draftLine}>{draft.quote}</Text>
-        </View>
-      )}
-      {warning === null ? null : (
-        <View style={styles.draftWarning} accessibilityLiveRegion="polite">
-          <View style={styles.summaryLookIcon}>
-            <Icon name="warning" size={size.iconChip} color={color.warning} />
-          </View>
-          <Text style={[styles.draftLine, styles.draftWarningText]}>{warning}</Text>
-        </View>
-      )}
-      {opening.open === null ? null : (
-        <Button label={draft.open} onPress={opening.open} testID="assistant-draft-open" />
-      )}
-    </View>
-  );
-}
-
 /** Thumbs up or down on an answer; once given, a short thanks beside them. */
 function Rating({
   helpful,
@@ -988,25 +967,6 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
   },
   composerStack: { gap: space.sm },
-  draft: {
-    gap: space.xs,
-    padding: space.md,
-    borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: color.border,
-    backgroundColor: color.surface,
-  },
-  draftLabel: { ...type.caption, color: color.textMuted, fontWeight: '700' },
-  draftAmount: { ...type.heading, color: color.text, marginBottom: space.xs },
-  draftLines: { gap: space.xs, marginBottom: space.sm },
-  draftLine: { ...type.bodySm, color: color.text },
-  // The words as the customer will read them, set apart from what the card says about them.
-  draftQuote: {
-    padding: space.md,
-    borderRadius: radius.md,
-    backgroundColor: color.surfaceAlt,
-    marginBottom: space.sm,
-  },
   welcome: { alignItems: 'center', gap: space.md, paddingTop: space.md },
   welcomeIcon: {
     width: touch.min,
@@ -1070,8 +1030,6 @@ const styles = StyleSheet.create({
   summaryLook: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
   summaryLookIcon: { marginTop: (type.bodyBold.lineHeight - size.iconChip) / 2 },
   summaryLookText: { flex: 1, gap: 2 },
-  draftWarning: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
-  draftWarningText: { flex: 1 },
   finding: { flex: 1, gap: space.sm, paddingBottom: space.xs },
   findingStore: { ...type.caption, color: color.textMuted, fontWeight: '700' },
   foundNote: { fontWeight: '400' },

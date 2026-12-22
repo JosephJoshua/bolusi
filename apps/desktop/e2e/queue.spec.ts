@@ -18,6 +18,7 @@ import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
 import { shoot } from './shoot.js';
+import { toBoard } from './sidebar.js';
 
 const DATA_DIR = mkdtempSync(path.join(tmpdir(), 'bolusi-e2e-'));
 const ARTIFACTS = path.join(import.meta.dirname, 'artifacts', 'queue');
@@ -71,10 +72,10 @@ for (const [width, height] of [
     page = await app.firstWindow();
     page.on('dialog', (dialog) => void dialog.dismiss().catch(() => undefined));
     await page.setViewportSize({ width, height });
-    await page.getByTestId('repair.desk.board').waitFor();
+    await toBoard(page);
     await page.evaluate(() => window.localStorage.clear());
     await page.reload();
-    await page.getByTestId('repair.desk.board').waitFor();
+    await toBoard(page);
     const size = `${String(width)}x${String(height)}`;
 
     // A servisan whose customer waits in the store says so on its page.
@@ -123,7 +124,7 @@ for (const [width, height] of [
 
     // Intake: whether the customer waits, and who gets the work.
     await page.getByTestId('nav.repair').click();
-    await page.getByTestId('repair.desk.board').waitFor();
+    await toBoard(page);
     await page.keyboard.press('F2');
     await page.getByTestId('repair.desk.intake').waitFor();
     const input = (id: string) =>

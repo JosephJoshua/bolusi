@@ -17,6 +17,10 @@ import {
   storeSkillsChangedApplier,
   customerWaitingSetApplier,
   bookingArrivedApplier,
+  bookingRequestedApplier,
+  bookingProposedApplier,
+  bookingConfirmedApplier,
+  bookingLinkSetApplier,
   bookingCancelledApplier,
   bookingChangedApplier,
   bookingMadeApplier,
@@ -87,13 +91,16 @@ import {
   REPAIR_STORE_LATE_ENTITY,
   REPAIR_STORE_SKILLS_ENTITY,
   REPAIR_BOOKING_ENTITY,
+  REPAIR_BOOKING_LINK_ENTITY,
   REPAIR_PHONE_CHECK_ENTITY,
   MAX_CHECKED_PHONES,
+  MAX_RECEIPT_NOTE,
   REPAIR_TICKET_ENTITY,
   SLIP_KINDS,
   WORK_PHOTO_STAGES,
   WORK_PHOTOS_MAX,
 } from './constants.js';
+import { LINK_CODE_PATTERN, LINK_NONCE_PATTERN } from '../shared/link-code.js';
 import { isBookingHour } from './booking-machine.js';
 import {
   INTAKE_OPTION_LISTS,
@@ -120,6 +127,9 @@ import {
   ownStoreSettingRule,
   customerWaitingSetRule,
   bookingArrivedRule,
+  bookingRequestedRule,
+  bookingAnsweredRule,
+  bookingLinkSetRule,
   bookingChangedRule,
   bookingMadeRule,
   bookingStepRule,
@@ -518,6 +528,24 @@ export const bookingDetailsPayload = z
   .strict();
 export type BookingDetailsPayload = z.infer<typeof bookingDetailsPayload>;
 
+/** The time the store agrees to, or asks the customer about. */
+export const bookingTimePayload = bookingDetailsPayload.pick({ at: true }).strict();
+
+/**
+ * The store's booking page made or given a new address (a new nonce and its code), or turned off
+ * (both null). The rule checks the code against the nonce (booking-link.ts).
+ */
+export const bookingLinkSetPayload = z
+  .object({
+    nonce: z.string().regex(LINK_NONCE_PATTERN).nullable(),
+    code: z.string().regex(LINK_CODE_PATTERN).nullable(),
+  })
+  .strict()
+  .refine((payload) => (payload.nonce === null) === (payload.code === null), {
+    message: 'a nonce goes with its code',
+    path: ['code'],
+  });
+
 /** The servisan a booking became. */
 export const bookingArrivedPayload = z.object({ ticketId: zUuid }).strict();
 
@@ -698,8 +726,15 @@ export const storePrintSettingsChangedPayload = z
     logoOnDotMatrix: z.boolean(),
     intakeTerms: zTerms,
     handoverTerms: zTerms,
+    /** The closing text of the store's sale receipts; null prints the app's thanks. */
+    receiptNote: z.string().trim().min(1).max(MAX_RECEIPT_NOTE).nullable(),
   })
   .strict();
+
+/** Before the receipt text; its applier keeps the text already set. */
+const storePrintSettingsChangedPayloadV1 = storePrintSettingsChangedPayload.omit({
+  receiptNote: true,
+});
 
 /** Phones one price row may cover, as many as a part may fit. */
 export const MAX_PRICE_MODELS = MAX_PART_FITS;
@@ -1192,8 +1227,9 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     entityType: REPAIR_TICKET_ENTITY,
   },
   [REPAIR_OP.storePrintSettingsChanged]: {
-    schemaVersion: 1,
+    schemaVersion: 2,
     payload: storePrintSettingsChangedPayload,
+    payloadByVersion: { 1: storePrintSettingsChangedPayloadV1 },
     reversal: 'Reversed by saving the previous settings again; printed paper keeps what it said.',
     apply: storePrintSettingsChangedApplier,
     rule: ownStoreSettingRule,
@@ -1390,6 +1426,48 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     permission: REPAIR_PERMISSION.intake,
     read: REPAIR_PERMISSION.read,
     entityType: REPAIR_BOOKING_ENTITY,
+  },
+  [REPAIR_OP.bookingRequested]: {
+    schemaVersion: 1,
+    payload: bookingDetailsPayload,
+    reversal: 'Reversed by repair.booking_cancelled.',
+    apply: bookingRequestedApplier,
+    rule: bookingRequestedRule,
+    // Written only by the server for the store's page; the rule refuses any other author.
+    permission: null,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_BOOKING_ENTITY,
+  },
+  [REPAIR_OP.bookingProposed]: {
+    schemaVersion: 1,
+    payload: bookingTimePayload,
+    reversal: 'Superseded by the next time proposed or agreed.',
+    apply: bookingProposedApplier,
+    rule: bookingAnsweredRule('propose'),
+    permission: REPAIR_PERMISSION.intake,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_BOOKING_ENTITY,
+  },
+  [REPAIR_OP.bookingConfirmed]: {
+    schemaVersion: 1,
+    payload: bookingTimePayload,
+    reversal: 'Reversed by repair.booking_cancelled.',
+    apply: bookingConfirmedApplier,
+    rule: bookingAnsweredRule('confirm'),
+    permission: REPAIR_PERMISSION.intake,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_BOOKING_ENTITY,
+  },
+  [REPAIR_OP.bookingLinkSet]: {
+    schemaVersion: 1,
+    payload: bookingLinkSetPayload,
+    reversal: 'Superseded by the next repair.booking_link_set.',
+    apply: bookingLinkSetApplier,
+    rule: bookingLinkSetRule,
+    // Who runs the store's other ways of reaching customers (its reminders) runs this one.
+    permission: REPAIR_PERMISSION.setUncollectedDays,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_BOOKING_LINK_ENTITY,
   },
   [REPAIR_OP.pickupReminded]: {
     schemaVersion: 1,

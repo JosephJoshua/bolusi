@@ -80,6 +80,7 @@ export const INVENTORY_TABLE = {
   items: 'inventory_items',
   movements: 'inventory_movements',
   fits: 'inventory_item_fits',
+  itemCategories: 'inventory_item_categories',
   facets: 'inventory_item_facets',
   categories: 'inventory_categories',
   transfers: 'inventory_transfers',

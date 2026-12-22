@@ -1288,6 +1288,7 @@ export function demoRepairRuntime(
     logoOnDotMatrix: false,
     intakeTerms: null,
     handoverTerms: null,
+    receiptNote: null,
   };
   let paper: PaperSettings | null = null;
   const listeners = new Set<() => void>();
@@ -2146,6 +2147,7 @@ export function demoRepairRuntime(
         logoOnDotMatrix: input['logoOnDotMatrix'] === true,
         intakeTerms: (input['intakeTerms'] as string | null | undefined) ?? null,
         handoverTerms: (input['handoverTerms'] as string | null | undefined) ?? null,
+        receiptNote: String(input['receiptNote'] ?? '').trim() || null,
       };
       notify();
       return printSettings;
@@ -2424,6 +2426,7 @@ export function demoRepairRuntime(
   // The browser stand-in for the print dialog: the slip opens in a new tab, ready for Ctrl+P, so a
   // reviewer sees the very page a phone would print. "Share" downloads the same page.
   let receiptPrinterId: string | null = null;
+  let opensDrawer = false;
   let receiptWidth: 58 | 80 = 58;
   const printing: RepairPrinting = {
     storeName: () => Promise.resolve('Bolusi Wamena'),
@@ -2476,6 +2479,12 @@ export function demoRepairRuntime(
           receiptWidth = width;
           return Promise.resolve();
         },
+        opensDrawer: () => Promise.resolve(opensDrawer),
+        setOpensDrawer: (on) => {
+          opensDrawer = on;
+          return Promise.resolve();
+        },
+        pulseDrawer: () => Promise.resolve(),
       },
     },
   };

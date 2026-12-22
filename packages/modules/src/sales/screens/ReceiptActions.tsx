@@ -4,9 +4,10 @@
  * without one; a phone opens the app itself, so one without WhatsApp says so instead of landing in
  * a browser (the web preview keeps wa.me).
  */
+import { openLink, shareText } from '../../screen-kit/screens/open-link.js';
 import { Button, color, space, Text, TextButton, type } from '@bolusi/ui';
 import { useState } from 'react';
-import { Linking, Platform, Share, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { whatsAppAppUrl, whatsAppUrl } from '../../shared/whatsapp.js';
 import { tsales } from '../i18n.js';
@@ -18,8 +19,8 @@ export function sendByWhatsApp(message: {
   readonly number: string | null;
 }): Promise<unknown> {
   return message.number === null
-    ? Share.share({ message: message.text })
-    : Linking.openURL(
+    ? shareText(message.text)
+    : openLink(
         (Platform.OS === 'web' ? whatsAppUrl : whatsAppAppUrl)(message.number, message.text),
       );
 }

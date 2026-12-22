@@ -283,18 +283,32 @@ async function named<T>(what: string, call: Promise<T>): Promise<T> {
   }
 }
 
-/** Read a module's query on a device as the person signed in there. */
+/**
+ * Read a module's query on a device as the person signed in there. When the device comes to hold
+ * less (the store's first staff person was just added), the person's extra takes a moment to come
+ * down: the read runs again until it is here, as a screen's does.
+ */
 export async function read(
   device: Device,
   module: string,
   name: string,
   input: unknown,
 ): Promise<Row[]> {
-  const { rows } = await named(
-    `${module}.${name} on ${device.name}`,
-    device.call<{ rows: Row[] }>(`${module}.query`, await activeUser(device), name, input),
-  );
-  return rows;
+  const deadline = Date.now() + 30_000;
+  for (;;) {
+    try {
+      const { rows } = await named(
+        `${module}.${name} on ${device.name}`,
+        device.call<{ rows: Row[] }>(`${module}.query`, await activeUser(device), name, input),
+      );
+      return rows;
+    } catch (error) {
+      if ((error as { code?: unknown }).code !== 'NOT_ON_DEVICE' || Date.now() > deadline) {
+        throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+  }
 }
 
 /** A photo as the window gives it; `salt` makes it another picture (a receipt is used once). */

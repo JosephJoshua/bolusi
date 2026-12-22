@@ -3,6 +3,7 @@
 // lots with their proof and the step that makes the return, a return's shipping in its pane, and
 // the dialog that notes its courier, resi and shipping cost. The rules live in
 // claims/claim-hooks.tsx and claims/claim-list.ts; these only draw them.
+import { openLink } from '../../screen-kit/desktop/open-link.js';
 import { formatDayInText, formatMoney, t } from '@bolusi/i18n';
 import { Button, Chip, Dialog, Section, Segmented, TextField } from '@bolusi/ui-web';
 import {
@@ -349,7 +350,7 @@ export function ReturnShippingBlock({
 
   const send = (): void => {
     if (url !== null) {
-      window.open(url, '_blank', 'noopener');
+      openLink(url);
       return;
     }
     navigator.clipboard.writeText(returnMessage(row, shipping, storeName)).then(

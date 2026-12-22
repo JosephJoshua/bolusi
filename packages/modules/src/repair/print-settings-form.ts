@@ -1,4 +1,4 @@
-// The owner's "Tampilan nota" form as pure state, shared by the phone and the counter PC screens:
+// The owner's "Tampilan nota dan struk" form as pure state, shared by the phone and the counter PC screens:
 // what the form holds for saved settings, whether it changed, and the command input it saves as.
 import type { MediaRef, MediaRefMime } from '@bolusi/schemas';
 
@@ -17,6 +17,8 @@ export interface PrintSettingsForm {
   readonly logoOnDotMatrix: boolean;
   readonly intakeTerms: string;
   readonly handoverTerms: string;
+  /** The closing text of its sale receipts; empty prints the app's thanks. */
+  readonly receiptNote: string;
 }
 
 /** The form for saved settings, with the app's terms filled in where the store has none. */
@@ -29,6 +31,7 @@ export function printSettingsForm(saved: PrintSettings): PrintSettingsForm {
     logoOnDotMatrix: saved.logoOnDotMatrix,
     intakeTerms: saved.intakeTerms ?? tn('repair.slip.terms.intake'),
     handoverTerms: saved.handoverTerms ?? tn('repair.slip.terms.handover'),
+    receiptNote: saved.receiptNote ?? '',
   };
 }
 
@@ -69,5 +72,6 @@ export function printSettingsInput(form: PrintSettingsForm): SetPrintSettingsInp
     logoOnDotMatrix: form.logoOnDotMatrix,
     intakeTerms: termsToSave(form.intakeTerms, tn('repair.slip.terms.intake')),
     handoverTerms: termsToSave(form.handoverTerms, tn('repair.slip.terms.handover')),
+    receiptNote: form.receiptNote,
   };
 }

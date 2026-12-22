@@ -16,6 +16,7 @@ import {
   SALES_RETURN_ENTITY,
   SALES_PRICE_CATEGORIES_ENTITY,
   SALES_PRICES_ENTITY,
+  SALES_PRICE_RULE_ENTITY,
   SALES_STORE_PRICES_ENTITY,
   SALES_WARRANTY_CLAIM_ENTITY,
   SALES_ORDER_WORD_ENTITY,
@@ -25,10 +26,12 @@ import {
   SALES_OPENING_BON_ENTITY,
   SALES_QUOTE_ENTITY,
   SALES_ORDER_LINK_ENTITY,
+  SALES_EMPTIED_CART_ENTITY,
 } from './constants.js';
 import type {
   PriceCategoriesSetPayload,
   PricesSetPayload,
+  PriceRulesSetPayload,
   CheckoutOpenedPayload,
   CheckoutOpenedPayloadV1,
   SaleRecordedPayload,
@@ -44,6 +47,7 @@ import type {
   QuoteOrderedPayload,
   OrderLinkSetPayload,
   CustomerKtpRecordedPayload,
+  CartEmptiedPayload,
 } from './operations.js';
 import { orderWordKey } from './order-words.js';
 import type { SalesDatabase, SalesQuotesTable } from './schema.js';
@@ -343,6 +347,22 @@ export const salesReturnLinesTable: ProjectionTableManifest = {
   projectionVersion: 1,
 };
 
+export const salesPriceRulesTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    item_category_id: 'text',
+    category_id: 'text',
+    percent: 'integer',
+    set_by: 'text',
+    set_at: 'integer',
+  },
+  primaryKey: ['id', 'category_id'],
+  entityType: SALES_PRICE_RULE_ENTITY,
+  entityIdColumn: 'item_category_id',
+  projectionVersion: 1,
+};
+
 export const salesWarrantiesTable: ProjectionTableManifest = {
   columns: {
     id: 'text',
@@ -607,6 +627,25 @@ export const pricesSetApplier: Applier = async (db, op) => {
       })
       .execute();
   }
+};
+
+/** What each price category listed buys this item category's goods at, from the op's time on. */
+export const priceRulesSetApplier: Applier = async (db, op) => {
+  const { rules } = payloadOf<PriceRulesSetPayload>(op);
+  await db
+    .insertInto('salesPriceRules')
+    .values(
+      rules.map(({ categoryId, percent }) => ({
+        id: op.id,
+        tenantId: op.tenantId,
+        itemCategoryId: op.entityId,
+        categoryId,
+        percent,
+        setBy: op.userId,
+        setAt: op.timestamp,
+      })),
+    )
+    .execute();
 };
 
 /**
@@ -1157,5 +1196,45 @@ export const quoteCancelledApplier: Applier = async (db, op) => {
     .set({ cancelledBy: op.userId, cancelledAt: op.timestamp, cancelReason: reason })
     .where('id', '=', op.entityId)
     .where('tenantId', '=', op.tenantId)
+    .execute();
+};
+
+export const salesEmptiedCartsTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    lines: 'text',
+    total: 'integer',
+    emptied_by: 'text',
+    emptied_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: SALES_EMPTIED_CART_ENTITY,
+  entityIdColumn: 'id',
+  projectionVersion: 1,
+};
+
+/**
+ * A cart emptied before it was paid, with what its items came to before any paket or discount; null
+ * when one had no price.
+ */
+export const cartEmptiedApplier: Applier = async (db, op) => {
+  const { lines } = payloadOf<CartEmptiedPayload>(op);
+  await db
+    .insertInto('salesEmptiedCarts')
+    .values({
+      id: op.entityId,
+      tenantId: op.tenantId,
+      storeId: storeOf(op),
+      lines: canonicalJson(lines),
+      total: lines.reduce<number | null>(
+        (sum, line) =>
+          sum === null || line.unitPrice === null ? null : sum + line.qty * line.unitPrice,
+        0,
+      ),
+      emptiedBy: op.userId,
+      emptiedAt: op.timestamp,
+    })
     .execute();
 };

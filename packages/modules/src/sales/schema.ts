@@ -9,6 +9,7 @@ import type { ApprovalRequestsTable } from '../approvals/schema.js';
 import type {
   InventoryCategoriesTable,
   InventoryItemFacetsTable,
+  InventoryItemCategoriesTable,
   InventoryItemsTable,
 } from '../inventory/schema.js';
 import type { RepairCustomersTable, RepairTicketsTable } from '../repair/schema.js';
@@ -127,6 +128,22 @@ export interface SalesPriceHistoryTable {
   categoryId: string;
   /** Integer IDR, or null: cleared. */
   price: number | null;
+  setBy: string;
+  setAt: number;
+}
+
+/**
+ * How far under Umum a price category buys an item category's goods, in whole percent, or null when
+ * taken off: every setting, keyed by the op, with the time it took effect (pricing.ts).
+ */
+export interface SalesPriceRulesTable {
+  id: string;
+  tenantId: string;
+  /** `inventory_categories.id`, or the tenant id for items filed under none. */
+  itemCategoryId: string;
+  /** The price category (`sales_price_categories.id`), never Umum. */
+  categoryId: string;
+  percent: number | null;
   setBy: string;
   setAt: number;
 }
@@ -401,6 +418,19 @@ export interface SalesOrderLinksTable {
   setAt: number;
 }
 
+/** A cart emptied before it was paid. */
+export interface SalesEmptiedCartsTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  /** JSON: `cartEmptiedPayload`'s lines. */
+  lines: string;
+  /** Null when an item had no price. */
+  total: number | null;
+  emptiedBy: string;
+  emptiedAt: number;
+}
+
 /** One item on a quote, at the price it holds. */
 export interface SalesQuoteLinesTable {
   quoteId: string;
@@ -422,6 +452,7 @@ export interface SalesDatabase {
   salesStorePrices: SalesStorePricesTable;
   salesPriceHistory: SalesPriceHistoryTable;
   salesStorePriceHistory: SalesStorePriceHistoryTable;
+  salesPriceRules: SalesPriceRulesTable;
   salesSales: SalesSalesTable;
   salesSaleLines: SalesSaleLinesTable;
   salesCheckouts: SalesCheckoutsTable;
@@ -438,6 +469,7 @@ export interface SalesDatabase {
   salesOrderLinks: SalesOrderLinksTable;
   salesCustomerKtps: SalesCustomerKtpsTable;
   salesCustomerKtpMarks: SalesCustomerKtpMarksTable;
+  salesEmptiedCarts: SalesEmptiedCartsTable;
   salesQuoteLines: SalesQuoteLinesTable;
   /** Read only: a warranty is set per item category (inventory owns the list). */
   inventoryCategories: InventoryCategoriesTable;
@@ -445,6 +477,8 @@ export interface SalesDatabase {
   inventoryItems: InventoryItemsTable;
   /** Read only: an item's tags and field values, which the search finds it by. */
   inventoryItemFacets: InventoryItemFacetsTable;
+  /** Read only: the category each item was in, for the price rule in force at a sale. */
+  inventoryItemCategories: InventoryItemCategoriesTable;
   /** Read only: the store's customers are the list Servisan keeps (repair owns it). */
   repairCustomers: RepairCustomersTable;
   /** Read only: how often each customer brought a phone in (Pelanggan). */

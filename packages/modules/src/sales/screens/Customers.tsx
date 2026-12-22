@@ -4,6 +4,7 @@
  * category and bon limit they buy at, which an owner or Manajer changes there. The rules are shared
  * with the PC (customer-page.tsx).
  */
+import { openLink } from '../../screen-kit/screens/open-link.js';
 import { HistoryRow } from '../../screen-kit/screens/history-row.js';
 import {
   formatDayInText,
@@ -36,7 +37,7 @@ import {
   type ListState,
 } from '@bolusi/ui';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, Platform, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { PastRepairs } from '../../repair/screens/PastRepairs.js';
 import { useDoneNote, type PlaceStep } from '../../screen-kit/index.js';
@@ -533,11 +534,7 @@ function FollowUpList({
   const send = (row: FollowUpRow): void => {
     setFailed(false);
     void view
-      .send(
-        row,
-        (url) => Linking.openURL(url),
-        Platform.OS === 'web' ? whatsAppUrl : whatsAppAppUrl,
-      )
+      .send(row, (url) => openLink(url), Platform.OS === 'web' ? whatsAppUrl : whatsAppAppUrl)
       .then((opened) => setFailed(!opened));
   };
   return (
@@ -820,9 +817,9 @@ function CustomerBody({
   const sendBill = (): void => {
     if (bill === null) return;
     setBillFailed(false);
-    Linking.openURL(
-      (Platform.OS === 'web' ? whatsAppUrl : whatsAppAppUrl)(bill.number, bill.text),
-    ).catch(() => setBillFailed(true));
+    openLink((Platform.OS === 'web' ? whatsAppUrl : whatsAppAppUrl)(bill.number, bill.text)).catch(
+      () => setBillFailed(true),
+    );
   };
   const now = clock();
   const change = (onPress: () => void, id: string) => (

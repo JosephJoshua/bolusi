@@ -484,6 +484,14 @@ export interface InventoryCosts {
   userId: string;
 }
 
+export interface InventoryItemCategories {
+  categoryId: string | null;
+  id: string;
+  itemId: string;
+  setAt: Int8;
+  tenantId: string;
+}
+
 export interface InventoryItemFacets {
   facet: string;
   itemId: string;
@@ -1563,10 +1571,21 @@ export interface RefusedOperations {
   userId: string;
 }
 
+export interface RepairBookingLinks {
+  code: string | null;
+  nonce: string | null;
+  setAt: Int8;
+  setBy: string;
+  storeId: string;
+  tenantId: string;
+}
+
 export interface RepairBookings {
   arrivedAt: Int8 | null;
   cancelledAt: Int8 | null;
   cancelledBy: string | null;
+  confirmedAt: Int8 | null;
+  confirmedBy: string | null;
   customerName: string;
   customerPhone: string | null;
   deviceBrand: string;
@@ -1575,9 +1594,13 @@ export interface RepairBookings {
   madeAt: Int8;
   madeBy: string;
   problem: string;
+  proposedAt: Int8 | null;
+  proposedBy: string | null;
   remindedAt: Int8 | null;
   remindedBy: string | null;
   repairTypesJson: string;
+  requestedAt: Int8 | null;
+  requestedSlotAt: Int8 | null;
   slotAt: Int8;
   storeId: string;
   tenantId: string;
@@ -1731,6 +1754,7 @@ export interface RepairStorePrintSettings {
   logoSha256: string | null;
   name: string | null;
   phone: string;
+  receiptNote: string | null;
   storeId: string;
   tenantId: string;
   updatedAt: Int8;
@@ -1944,6 +1968,16 @@ export interface SalesCustomerKtps {
   tenantId: string;
 }
 
+export interface SalesEmptiedCarts {
+  emptiedAt: Int8;
+  emptiedBy: string;
+  id: string;
+  lines: string;
+  storeId: string;
+  tenantId: string;
+  total: Int8 | null;
+}
+
 export interface SalesOpeningBons {
   amount: Int8;
   customerId: string;
@@ -2008,6 +2042,16 @@ export interface SalesPriceHistory {
   id: string;
   itemId: string;
   price: Int8 | null;
+  setAt: Int8;
+  setBy: string;
+  tenantId: string;
+}
+
+export interface SalesPriceRules {
+  categoryId: string;
+  id: string;
+  itemCategoryId: string;
+  percent: number | null;
   setAt: Int8;
   setBy: string;
   tenantId: string;
@@ -2326,6 +2370,7 @@ export interface DB {
   inventoryCategories: InventoryCategories;
   inventoryConsignmentTerms: InventoryConsignmentTerms;
   inventoryCosts: InventoryCosts;
+  inventoryItemCategories: InventoryItemCategories;
   inventoryItemFacets: InventoryItemFacets;
   inventoryItemFits: InventoryItemFits;
   inventoryItems: InventoryItems;
@@ -2413,6 +2458,7 @@ export interface DB {
   qrisCharges: QrisCharges;
   qrisConnections: QrisConnections;
   refusedOperations: RefusedOperations;
+  repairBookingLinks: RepairBookingLinks;
   repairBookings: RepairBookings;
   repairCustomers: RepairCustomers;
   repairIntakeOptions: RepairIntakeOptions;
@@ -2447,12 +2493,14 @@ export interface DB {
   salesCustomerCategories: SalesCustomerCategories;
   salesCustomerKtpMarks: SalesCustomerKtpMarks;
   salesCustomerKtps: SalesCustomerKtps;
+  salesEmptiedCarts: SalesEmptiedCarts;
   salesOpeningBons: SalesOpeningBons;
   salesOrderLinks: SalesOrderLinks;
   salesOrderWords: SalesOrderWords;
   salesPaketVersions: SalesPaketVersions;
   salesPriceCategories: SalesPriceCategories;
   salesPriceHistory: SalesPriceHistory;
+  salesPriceRules: SalesPriceRules;
   salesPrices: SalesPrices;
   salesQuoteLines: SalesQuoteLines;
   salesQuotes: SalesQuotes;

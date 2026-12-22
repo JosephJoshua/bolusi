@@ -10,6 +10,7 @@ import {
   findDeviceByTokenHash,
   findLoginCredential,
   findStatusLink,
+  findBookingLink,
   findOrderLink,
   findEveningTenants,
   findUnpaidQrisCharges,
@@ -17,6 +18,7 @@ import {
   type DeviceAuthRecord,
   type LoginCredentialRecord,
   type StatusLinkRecord,
+  type BookingLinkRecord,
   type OrderLinkRecord,
   type UnpaidQrisChargeRecord,
 } from '@bolusi/db-server';
@@ -26,6 +28,7 @@ export type {
   ControlSessionAuthRecord,
   LoginCredentialRecord,
   StatusLinkRecord,
+  BookingLinkRecord,
   OrderLinkRecord,
   UnpaidQrisChargeRecord,
 };
@@ -40,6 +43,7 @@ export interface AuthDirectory {
   findStatusLink(code: string): Promise<StatusLinkRecord | undefined>;
   /** A reseller's order link code → its customer and store (routes/public-order.ts). */
   findOrderLink(code: string): Promise<OrderLinkRecord | undefined>;
+  findBookingLink(code: string): Promise<BookingLinkRecord | undefined>;
   /** Unpaid, unsettled QRIS charges whose QR expires after `expiresAfter` (qris/service.ts sweep). */
   findUnpaidQrisCharges(
     expiresAfter: number,
@@ -55,6 +59,7 @@ export const dbAuthDirectory: AuthDirectory = {
   findControlSessionByTokenHash,
   findLoginCredential,
   findStatusLink,
+  findBookingLink,
   findOrderLink,
   findUnpaidQrisCharges,
   findEveningTenants,

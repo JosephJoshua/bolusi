@@ -22,12 +22,14 @@ export {
   byTime,
   foldCost,
   heldBefore,
+  stockFlow,
   OWN_ITEM,
   shareOf,
   sliceOf,
   type ConsignmentTerm,
   type CostFold,
   type CostMovement,
+  type StockChange,
 } from './cost.js';
 export { consignmentEntries, consignmentOwed, type ConsignmentEntry } from './consignment-owed.js';
 export type { ConsignorTarget } from './consignment.js';

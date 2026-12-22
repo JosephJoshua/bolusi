@@ -140,7 +140,7 @@ import { PinSetupScreen } from './src/screens/pin/PinSetupScreen.js';
 import { pinView } from '@bolusi/device/models/pin/model';
 import { CHAT_VIDEO_MAX_SECONDS } from '@bolusi/schemas';
 import { AiLimitsScreen } from './src/screens/settings/AiLimitsScreen.js';
-import { AssistantScreen } from './src/screens/assistant/AssistantScreen.js';
+import { AssistantScreen, type DraftCards } from './src/screens/assistant/AssistantScreen.js';
 import { ChatHome } from './src/screens/chat/ChatHome.js';
 import type { ChatVoices } from './src/screens/chat/voice.js';
 import { BerandaScreen } from './src/screens/assistant/BerandaScreen.js';
@@ -220,7 +220,7 @@ import {
 } from '@bolusi/modules/repair';
 import {
   CUSTOMER_RECORD_KIND,
-  customerNoteUrl,
+  MessageDraftCard,
   EverywhereSearch,
   repairSearchSources,
   customerCardHit,
@@ -235,6 +235,10 @@ import {
   whatsAppAppUrl,
   whatsAppUrl,
   type RepairRuntime,
+  StartScreen,
+  type StartJob,
+  type PracticeStart,
+  openLink,
   useRequestsWaiting,
 } from '@bolusi/modules/repair/screens';
 import {
@@ -253,9 +257,14 @@ import {
   managesCategories,
   managesPaymentMethods,
   recordsCosts,
-  type CostPrefill,
+  type KasOpenTarget,
 } from '@bolusi/modules/money';
-import { tm, type MoneyRuntime } from '@bolusi/modules/money/screens';
+import {
+  CostDraftCard,
+  MoneyRuntimeProvider,
+  tm,
+  type MoneyRuntime,
+} from '@bolusi/modules/money/screens';
 import { MOVEMENT_RECORD, opensTransfers } from '@bolusi/modules/inventory';
 import {
   ITEM_RECORD_KIND,
@@ -265,12 +274,19 @@ import {
   transferCardHit,
   transferCardSources,
 } from '@bolusi/modules/inventory/screens';
-import { buysParts, linesInPieces, opensBills, opensPurchasing } from '@bolusi/modules/purchasing';
+import {
+  buysParts,
+  opensBills,
+  opensPurchasing,
+  type OrderDraft,
+} from '@bolusi/modules/purchasing';
 import {
   BILL_RECORD_KIND,
   billCardHit,
   billCardSources,
   ORDER_RECORD_KIND,
+  OrderDraftCard,
+  PurchasingRuntimeProvider,
   purchasingSearchSources,
   SUPPLIER_RECORD_KIND,
 } from '@bolusi/modules/purchasing/screens';
@@ -283,6 +299,15 @@ import { formatRelative, t, type Locale } from '@bolusi/i18n';
  * Services and state supplied by bootstrap; tests can supply the same interface.
  */
 export interface AppProps {
+  /** Opens Latihan from Mulai; absent while practising. */
+  readonly onPractice?: ((start: PracticeStart) => void) | undefined;
+  /**
+   * This is the practice: its strip stays over every screen, and nothing about the person, this
+   * phone or its settings is offered, because those are real.
+   */
+  readonly practice?:
+    | { readonly bar: (topInset: number) => React.JSX.Element; readonly onLeave: () => void }
+    | undefined;
   readonly device: DeviceStatus;
   readonly users: readonly SwitcherUser[] | null;
   readonly usersError: string | null;
@@ -850,6 +875,8 @@ export default function App(props: AppProps): React.JSX.Element {
   const [devicesBack, setDevicesBack] = useState<'settings' | 'home'>('settings');
   // A part's notification opens the servisan that waited for it, once per tap.
   const [partTicket, setPartTicket] = useState<{ readonly ticketId: string } | null>(null);
+  // A customer's ask for a booking opens Janji servis on it, once per tap.
+  const [askedBooking, setAskedBooking] = useState<{ readonly bookingId: string } | null>(null);
   // A link order's notification opens Pesanan on it, once per tap.
   const [orderQuote, setOrderQuote] = useState<{ readonly quoteId: string } | null>(null);
   // A run-out notification opens Barang on Perlu dipesan, once per tap.
@@ -875,6 +902,8 @@ export default function App(props: AppProps): React.JSX.Element {
       );
       const ticketId = pushRoute.ticketId;
       setPartTicket(ticketId === undefined ? null : { ticketId });
+      const bookingId = pushRoute.bookingId;
+      setAskedBooking(bookingId === undefined ? null : { bookingId });
       const quoteId = pushRoute.quoteId;
       setOrderQuote(quoteId === undefined ? null : { quoteId });
       const reorderStoreId = pushRoute.reorderStoreId;
@@ -1127,7 +1156,15 @@ export default function App(props: AppProps): React.JSX.Element {
   }, [inEnrollment, readHeldPhone]);
 
   // Hardware back IS the header back (§8.1) — one function, so they cannot drift.
-  useHardwareBack(goBack);
+  // While practising, back with nowhere left to go leaves the practice, not the app.
+  const leavePractice = props.practice?.onLeave;
+  const goBackOrLeave = useCallback((): boolean => {
+    if (goBack()) return true;
+    if (leavePractice === undefined) return false;
+    leavePractice();
+    return true;
+  }, [goBack, leavePractice]);
+  useHardwareBack(goBackOrLeave);
 
   // Step 1 (§4.2): log in. On success, advance to the confirm step carrying the tenant/store choices;
   // auto-select the store when there is exactly one (nothing to disambiguate). On failure, bucket it
@@ -1241,7 +1278,7 @@ export default function App(props: AppProps): React.JSX.Element {
   const readsHistory = (teamSections as readonly string[]).includes('audit');
   // Kas is a tab for whoever counts the drawer or reads the store's money.
   const showsDrawer = shows(placesShown, 'kas', 'kas');
-  // A store cost Tanya AI drafted opens on Kas's cost form: only for whoever records costs.
+  // A store cost Tanya AI drafted is saved on its card: only for whoever records costs.
   const recordsCost = moneyRuntime !== null && recordsCosts(moneyRuntime);
   // "Gaji saya": for everyone paid here, where the device can ask the server.
   const showsOwnPay = payRuntime !== null && opensOwnPay(payRuntime);
@@ -1427,18 +1464,20 @@ export default function App(props: AppProps): React.JSX.Element {
     // Once per tapped request: the store it is opening is shown when it lands.
   }, [approvalOpen]);
   // A tab taken away (a grant changed) or another person's pick falls back to where their day
-  // starts: Perlu dicek for whoever decides (inside Beranda where it shows), Beranda for other
+  // starts: Mulai for whoever works the counter or the bench, Perlu dicek for whoever decides (inside Beranda where it shows), Beranda for other
   // owners, else the first place where work waits (Servisan, or Barang at a Gudang).
-  const startTab: HomeTab = attentionInBeranda
-    ? 'attention'
-    : showsBeranda && props.repair !== undefined && landsOnBeranda(props.repair)
-      ? 'beranda'
-      : (homeTabs.find(
-          (one) => one === 'attention' || one === (showsRepair ? 'repair' : 'items'),
-        ) ??
-        homeTabs.find((one) => one !== 'beranda') ??
-        homeTabs[0] ??
-        'repair');
+  const startTab: HomeTab = homeTabs.includes('start')
+    ? 'start'
+    : attentionInBeranda
+      ? 'attention'
+      : showsBeranda && props.repair !== undefined && landsOnBeranda(props.repair)
+        ? 'beranda'
+        : (homeTabs.find(
+            (one) => one === 'attention' || one === (showsRepair ? 'repair' : 'items'),
+          ) ??
+          homeTabs.find((one) => one !== 'beranda') ??
+          homeTabs[0] ??
+          'repair');
   const tab: HomeTab =
     currentUser !== null && homeTab.userId === currentUser.id && homeTabs.includes(homeTab.tab)
       ? homeTab.tab
@@ -1452,6 +1491,18 @@ export default function App(props: AppProps): React.JSX.Element {
     },
     [currentUser],
   );
+  // Someone who comes back to their own half-done intake or handover (the app was closed) lands on it,
+  // not on Mulai; a colleague's waits behind Terima HP.
+  if (
+    startTab === 'start' &&
+    currentUser !== null &&
+    homeTab.userId !== currentUser.id &&
+    homeTabs.includes('repair') &&
+    restoredRepairDraft !== null &&
+    (restoredRepairDraft.kind === 'handover' || intakeStartedBy === null)
+  ) {
+    setHomeTab({ userId: currentUser.id, tab: 'repair', returnTo: null });
+  }
   // Beranda's tab comes back to the section it was left on, Perlu dicek included.
   const [berandaOnAttention, setBerandaOnAttention] = useState(true);
   useEffect(() => {
@@ -1493,7 +1544,7 @@ export default function App(props: AppProps): React.JSX.Element {
   const askNonce = useRef(0);
   const [repairOpen, setRepairOpen] = useState<PlaceOpen<RepairOpenTarget> | null>(null);
   const [itemsOpen, setItemsOpen] = useState<PlaceOpen<ItemsOpenTarget> | null>(null);
-  const [kasOpen, setKasOpen] = useState<PlaceOpen<CostPrefill> | null>(null);
+  const [kasOpen, setKasOpen] = useState<PlaceOpen<KasOpenTarget> | null>(null);
   useEffect(() => {
     if (kasOpen !== null) setKasOpen(null);
   }, [kasOpen]);
@@ -1514,6 +1565,18 @@ export default function App(props: AppProps): React.JSX.Element {
     });
     selectTab('repair');
   }, [partTicket, homeTabs, selectTab]);
+  // A tapped booking notification shows Servisan, opened on it in Janji servis.
+  useEffect(() => {
+    if (askedBooking === null) return;
+    setAskedBooking(null);
+    if (!homeTabs.includes('repair')) return;
+    askNonce.current += 1;
+    setRepairOpen({
+      nonce: askNonce.current,
+      target: { kind: 'booking', bookingId: askedBooking.bookingId },
+    });
+    selectTab('repair');
+  }, [askedBooking, homeTabs, selectTab]);
   // A tapped link-order notification shows Jual, opened on the order in Pesanan.
   const [quoteOpen, setQuoteOpen] = useState<{
     readonly nonce: number;
@@ -1545,6 +1608,55 @@ export default function App(props: AppProps): React.JSX.Element {
     selectTab('chat');
   }, [chatTap, homeTabs, selectTab]);
   /** A customer's servisan, from their page in Jual: Servisan opens it, back returning to Jual. */
+  // A job on Mulai opens its place on that job, and back returns here.
+  const openStartTicket = useCallback(
+    (ticketId: string): void => {
+      askNonce.current += 1;
+      setRepairOpen({ nonce: askNonce.current, target: { kind: 'ticket', ticketId } });
+      selectTab('repair', 'start');
+    },
+    [selectTab],
+  );
+  const openStartList = useCallback(
+    (view: 'pickup' | 'mine'): void => {
+      askNonce.current += 1;
+      setRepairOpen({ nonce: askNonce.current, target: { kind: 'board', view } });
+      selectTab('repair', 'start');
+    },
+    [selectTab],
+  );
+  const { onPractice, repair: practisedFrom } = props;
+  const openPractice =
+    onPractice === undefined || practisedFrom === undefined
+      ? undefined
+      : (): void =>
+          onPractice({
+            tasks: sectionsOf(placesShown, 'start'),
+            hasPermission: practisedFrom.hasPermission,
+          });
+  const openStartJob = useCallback(
+    (job: StartJob): void => {
+      switch (job) {
+        case 'receive':
+          askNonce.current += 1;
+          setRepairOpen({ nonce: askNonce.current, target: { kind: 'intake' } });
+          selectTab('repair', 'start');
+          return;
+        case 'handover':
+          openStartList('pickup');
+          return;
+        case 'sell':
+          selectTab('sell', 'start');
+          return;
+        case 'closeKas':
+          askNonce.current += 1;
+          setKasOpen({ nonce: askNonce.current, target: { kind: 'count' } });
+          selectTab('kas', 'start');
+          return;
+      }
+    },
+    [selectTab, openStartList],
+  );
   const openTicketFromSell = useCallback(
     (ticketId: string): void => {
       if (!homeTabs.includes('repair')) return;
@@ -1775,6 +1887,69 @@ export default function App(props: AppProps): React.JSX.Element {
       ),
     [cardRepair, cardCustomers, cardSales, cardItems, cardBills, cardTransfers, openHit],
   );
+  // What Tanya AI drafts is checked and saved on a card under its answer, by whoever could save it
+  // in its own place: a store cost, a supplier order, a message to a customer.
+  const buying = props.repair?.purchasing;
+  const buysHere =
+    showsItems &&
+    itemsRuntime !== undefined &&
+    opensPurchasing(itemsRuntime, buying) &&
+    buysParts(buying);
+  const draftCards: DraftCards = ({ draft, turnId }, leave, corrected) => {
+    const openOrders = (
+      target: { readonly orderId: string } | { readonly newOrder: OrderDraft },
+    ): void => {
+      leave();
+      askNonce.current += 1;
+      setItemsOpen({
+        nonce: askNonce.current,
+        target: { section: 'orders', orders: 'open', ...target },
+      });
+      setRoute('home');
+      selectTab('items');
+    };
+    switch (draft.kind) {
+      case 'money.cost':
+        return moneyRuntime !== null && recordsCost ? (
+          <MoneyRuntimeProvider runtime={moneyRuntime}>
+            <CostDraftCard
+              draft={{ ...draft, turnId, corrected }}
+              onOpenKas={() => {
+                leave();
+                setRoute('home');
+                selectTab('kas');
+              }}
+            />
+          </MoneyRuntimeProvider>
+        ) : null;
+      case 'purchasing.order':
+        return buying !== undefined && buysHere ? (
+          <PurchasingRuntimeProvider runtime={buying}>
+            <OrderDraftCard
+              draft={{ ...draft, turnId, corrected }}
+              onOpenOrder={(orderId) => openOrders({ orderId })}
+              onOpenForm={(newOrder) => openOrders({ newOrder })}
+            />
+          </PurchasingRuntimeProvider>
+        ) : null;
+      case 'repair.message': {
+        const { repair } = props;
+        return repair === undefined ? null : (
+          <MessageDraftCard
+            draft={draft}
+            runtime={repair}
+            onOpen={({ number, text }) => {
+              const url = (Platform.OS === 'web' ? whatsAppUrl : whatsAppAppUrl)(number, text);
+              return openLink(url).then(
+                () => true,
+                () => false,
+              );
+            }}
+          />
+        );
+      }
+    }
+  };
   // What Tanya AI lists opens from its answer as the chat's cards do, over home.
   const leftAssistant = useLeftChat(currentUser?.id ?? null);
   const answerRecords = useMemo<HeldRecords>(
@@ -1831,7 +2006,7 @@ export default function App(props: AppProps): React.JSX.Element {
     const placeNav = (): SurfaceNav | null =>
       shown === 'repair'
         ? repairNavRef.current
-        : shown === 'attention' || shown === 'beranda'
+        : shown === 'start' || shown === 'attention' || shown === 'beranda'
           ? null
           : placeNavRef.current[shown];
     // The first place at its own top level: back leaves the app, as on any home screen.
@@ -1937,7 +2112,7 @@ export default function App(props: AppProps): React.JSX.Element {
       const nonce = askNonce.current;
       // A month of a monthly cost opens Kas's store-cost form filled in.
       if (target.place === 'kas' && target.cost !== undefined) {
-        setKasOpen({ nonce, target: target.cost });
+        setKasOpen({ nonce, target: { kind: 'move', prefill: target.cost } });
       }
       if (target.place === 'kas' || target.place === 'sell') {
         selectTab(target.place, 'attention');
@@ -2005,7 +2180,7 @@ export default function App(props: AppProps): React.JSX.Element {
   // Out of a servisan Perlu dicek opened: back to Perlu dicek, if that is where the person came from.
   const returnToRef = useRef<HomeTab | null>(null);
   returnToRef.current = homeTab.returnTo;
-  const returnFromRepair = useCallback((): void => {
+  const returnToOpener = useCallback((): void => {
     if (openedFromAssistant.current) {
       openedFromAssistant.current = false;
       setRoute('assistant');
@@ -2020,18 +2195,19 @@ export default function App(props: AppProps): React.JSX.Element {
 
   // The chrome for a capture or signature surface: the sync chip goes to Sync Status the way every
   // other screen's does; the avatar slot stays empty so the identity cannot switch mid-capture.
-  const modalSyncChip = (
-    <SyncChip
-      state={chip}
-      pendingCount={props.sync.pendingOperationCount}
-      progressPercent={setupPercent}
-      accessibilityLabels={syncChipAccessibilityLabels({
-        pendingCount: props.sync.pendingOperationCount,
-        firstSyncPercent: setupPercent,
-      })}
-      onPress={openSyncStatus}
-    />
-  );
+  const modalSyncChip =
+    props.practice !== undefined ? null : (
+      <SyncChip
+        state={chip}
+        pendingCount={props.sync.pendingOperationCount}
+        progressPercent={setupPercent}
+        accessibilityLabels={syncChipAccessibilityLabels({
+          pendingCount: props.sync.pendingOperationCount,
+          firstSyncPercent: setupPercent,
+        })}
+        onPress={openSyncStatus}
+      />
+    );
 
   /*
    * THE CAPTURE OR SIGNATURE SURFACE COVERS THE SCREEN, BUT ONLY INSIDE THE SHELL ZONE.
@@ -2142,7 +2318,11 @@ export default function App(props: AppProps): React.JSX.Element {
     ) : null;
 
   return (
-    <View testID="bolusi-app-shell" style={shellStyle}>
+    <View
+      testID="bolusi-app-shell"
+      style={props.practice === undefined ? shellStyle : [shellStyle, styles.underBar]}
+    >
+      {props.practice?.bar(topInset(safeArea))}
       {/* Dark icons: the app is light-only (app.config.ts), even when the phone is in dark mode. */}
       <StatusBar style="dark" />
       <View
@@ -2352,16 +2532,17 @@ export default function App(props: AppProps): React.JSX.Element {
                       ) : null;
                     if (syncStatus !== null && syncReturn !== 'home') return syncStatus;
                     // The chip on a settings page or the parts list: tapping it leaves through the page's guard.
-                    const routeSyncChip = (
-                      <SyncChip
-                        state={chip}
-                        pendingCount={props.sync.pendingOperationCount}
-                        accessibilityLabels={syncChipAccessibilityLabels({
-                          pendingCount: props.sync.pendingOperationCount,
-                        })}
-                        onPress={() => leaveHome(() => setRoute('syncStatus'))}
-                      />
-                    );
+                    const routeSyncChip =
+                      props.practice !== undefined ? null : (
+                        <SyncChip
+                          state={chip}
+                          pendingCount={props.sync.pendingOperationCount}
+                          accessibilityLabels={syncChipAccessibilityLabels({
+                            pendingCount: props.sync.pendingOperationCount,
+                          })}
+                          onPress={() => leaveHome(() => setRoute('syncStatus'))}
+                        />
+                      );
                     if (shellZone.route === 'settings' && currentUser !== null) {
                       return (
                         <SettingsScreen
@@ -2389,14 +2570,18 @@ export default function App(props: AppProps): React.JSX.Element {
                                       // customer answered a price change.
                                       props.repair !== undefined &&
                                       repairAbilities(props.repair.hasPermission).work
-                                    : category === 'order'
-                                      ? // Told to whoever sells, who takes the order up in Pesanan.
-                                        salesRuntime !== null &&
-                                        salesRuntime.hasPermission(SALES_PERMISSION.sell)
-                                      : category !== 'summary' ||
-                                        (props.assistant !== undefined &&
-                                          props.repair !== undefined &&
-                                          landsOnBeranda(props.repair)),
+                                    : category === 'booking'
+                                      ? // Told to whoever takes phones in, who answers it in Janji servis.
+                                        props.repair !== undefined &&
+                                        repairAbilities(props.repair.hasPermission).intake
+                                      : category === 'order'
+                                        ? // Told to whoever sells, who takes the order up in Pesanan.
+                                          salesRuntime !== null &&
+                                          salesRuntime.hasPermission(SALES_PERMISSION.sell)
+                                        : category !== 'summary' ||
+                                          (props.assistant !== undefined &&
+                                            props.repair !== undefined &&
+                                            landsOnBeranda(props.repair)),
                           )}
                           device={props.deviceInfo}
                           currentUser={currentUser}
@@ -2850,71 +3035,7 @@ export default function App(props: AppProps): React.JSX.Element {
                             setSummaryOpen(null);
                             setRoute('home');
                           }}
-                          // Drafted work opens filled on its usual place, where it is checked and
-                          // saved: a store cost on Kas, a supplier order on Barang's Belanja, a
-                          // message to a customer in WhatsApp.
-                          draftOpeners={{
-                            ...(recordsCost
-                              ? {
-                                  'money.cost': (draft, from) => {
-                                    askNonce.current += 1;
-                                    setKasOpen({
-                                      nonce: askNonce.current,
-                                      target: {
-                                        amountRp: draft.amountRp,
-                                        reason: draft.reason,
-                                        categoryId: draft.categoryId,
-                                        aiTurnId: from?.aiTurnId ?? null,
-                                      },
-                                    });
-                                    setRoute('home');
-                                    selectTab('kas');
-                                  },
-                                }
-                              : {}),
-                            ...(showsItems &&
-                            itemsRuntime !== undefined &&
-                            opensPurchasing(itemsRuntime, props.repair?.purchasing) &&
-                            buysParts(props.repair?.purchasing)
-                              ? {
-                                  'purchasing.order': (draft, from) => {
-                                    askNonce.current += 1;
-                                    setItemsOpen({
-                                      nonce: askNonce.current,
-                                      target: {
-                                        section: 'orders',
-                                        orders: 'open',
-                                        newOrder: {
-                                          supplierId: draft.supplierId,
-                                          note: '',
-                                          lines: linesInPieces(draft.lines),
-                                          aiTurnId: from?.aiTurnId ?? null,
-                                        },
-                                      },
-                                    });
-                                    setRoute('home');
-                                    selectTab('items');
-                                  },
-                                }
-                              : {}),
-                            ...(props.repair !== undefined
-                              ? {
-                                  'repair.message': async (draft) => {
-                                    const url = await customerNoteUrl(
-                                      props.repair!,
-                                      draft.ticketId,
-                                      draft.note,
-                                      Platform.OS === 'web' ? whatsAppUrl : whatsAppAppUrl,
-                                    );
-                                    if (url === null) return false;
-                                    return Linking.openURL(url).then(
-                                      () => true,
-                                      () => false,
-                                    );
-                                  },
-                                }
-                              : {}),
-                          }}
+                          draftCards={draftCards}
                         />
                       );
                     }
@@ -3081,25 +3202,28 @@ export default function App(props: AppProps): React.JSX.Element {
                         return <View testID="shell-home" style={FILL} />;
                       }
                       // The header chrome every home surface shares (§8.1).
-                      const homeSyncChip = (
-                        <SyncChip
-                          state={chip}
-                          pendingCount={props.sync.pendingOperationCount}
-                          progressPercent={setupPercent}
-                          accessibilityLabels={syncChipAccessibilityLabels({
-                            relative:
-                              props.sync.state.lastSuccessfulSyncAt === null
-                                ? t('core.status.empty')
-                                : formatRelative(props.now - props.sync.state.lastSuccessfulSyncAt),
-                            pendingCount: props.sync.pendingOperationCount,
-                            firstSyncPercent: setupPercent,
-                          })}
-                          // No leave guard: Sync Status keeps the surface mounted, so nothing is lost.
-                          onPress={openSyncStatus}
-                        />
-                      );
+                      const homeSyncChip =
+                        props.practice !== undefined ? null : (
+                          <SyncChip
+                            state={chip}
+                            pendingCount={props.sync.pendingOperationCount}
+                            progressPercent={setupPercent}
+                            accessibilityLabels={syncChipAccessibilityLabels({
+                              relative:
+                                props.sync.state.lastSuccessfulSyncAt === null
+                                  ? t('core.status.empty')
+                                  : formatRelative(
+                                      props.now - props.sync.state.lastSuccessfulSyncAt,
+                                    ),
+                              pendingCount: props.sync.pendingOperationCount,
+                              firstSyncPercent: setupPercent,
+                            })}
+                            // No leave guard: Sync Status keeps the surface mounted, so nothing is lost.
+                            onPress={openSyncStatus}
+                          />
+                        );
                       const homeAvatar =
-                        currentUser === null ? (
+                        currentUser === null || props.practice !== undefined ? (
                           <View testID="notes-no-avatar" />
                         ) : (
                           // THE HEADER CHROME (§8.1): the avatar, which opens the account menu: switch user
@@ -3163,7 +3287,7 @@ export default function App(props: AppProps): React.JSX.Element {
                             syncChip={homeSyncChip}
                             avatar={placeAvatar}
                             open={repairOpen}
-                            onReturn={returnFromRepair}
+                            onReturn={returnToOpener}
                             onOpenPart={homeTabs.includes('items') ? openPart : undefined}
                           />
                         );
@@ -3182,7 +3306,7 @@ export default function App(props: AppProps): React.JSX.Element {
                         // look at the drawer. Barang stays mounted once opened, so its filter and a
                         // half-written order survive too. Kas holds nothing worth keeping.
                         const tabsShow =
-                          tab === 'attention' || tab === 'beranda'
+                          tab === 'start' || tab === 'attention' || tab === 'beranda'
                             ? true
                             : tab === 'repair'
                               ? repairTabs
@@ -3247,6 +3371,29 @@ export default function App(props: AppProps): React.JSX.Element {
                                     key={shownStoreId ?? 'home'}
                                     rail={tabsAsRail ? tabs : null}
                                   >
+                                    {tab === 'start' &&
+                                    props.repair !== undefined &&
+                                    moneyRuntime !== null &&
+                                    currentUser !== null ? (
+                                      <View style={FILL}>
+                                        <ShellTabsProvider tabs={bottomTabs('start')}>
+                                          <StartScreen
+                                            runtime={props.repair}
+                                            money={moneyRuntime}
+                                            tasks={sectionsOf(placesShown, 'start')}
+                                            name={currentUser.name}
+                                            now={props.clock ?? systemClock.now}
+                                            syncChip={homeSyncChip}
+                                            avatar={placeAvatar}
+                                            intakeWaiting={restoredRepairDraft?.kind === 'intake'}
+                                            onJob={openStartJob}
+                                            onOpenTicket={openStartTicket}
+                                            onMine={() => openStartList('mine')}
+                                            onPractice={openPractice}
+                                          />
+                                        </ShellTabsProvider>
+                                      </View>
+                                    ) : null}
                                     {tab === 'beranda' &&
                                     props.overview !== undefined &&
                                     berandaSection !== 'summary' ? (
@@ -3374,6 +3521,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                             banner={visitBanner}
                                             onRegisterSurfaceNav={registerKasNav}
                                             open={kasOpen}
+                                            onReturn={returnToOpener}
                                             openDocument={kasDocuments}
                                             onOpenBooks={
                                               canKeepBooks && !visiting
@@ -3696,6 +3844,8 @@ function homeTabItem(
         count: unreadChats,
         ...(unreadChats > 0 ? { countLabel: t('auth.chat.unread', { count: unreadChats }) } : {}),
       };
+    case 'start':
+      return { key, label: tn('repair.start.title'), icon: 'start' };
     case 'beranda':
       return { key, label: t('auth.charts.title'), icon: 'beranda', ...requests };
     case 'attention':
@@ -3819,6 +3969,8 @@ const styles = StyleSheet.create({
    */
   // Painted, so the bands under the status and navigation bars match the screens.
   shell: { flex: 1, backgroundColor: color.surface },
+  /** The practice strip above takes the status bar's room itself. */
+  underBar: { paddingTop: 0 },
   zone: { flex: 1 },
   /** The header-right group's own spacing rule (§1.4 `touch.gap`) — adjacent targets never touch. */
   // The menu's rows run edge to edge, like every list.

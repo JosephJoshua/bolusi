@@ -30,9 +30,11 @@ import {
   orderLinkSetApplier,
   customerKtpMarkedApplier,
   customerKtpRecordedApplier,
+  cartEmptiedApplier,
   priceCategoriesSetApplier,
   pricesSetApplier,
   storePricesSetApplier,
+  priceRulesSetApplier,
 } from './applier.js';
 import { MAX_KTP_NAME } from './ktp.js';
 import {
@@ -48,6 +50,7 @@ import {
   MAX_CATEGORY_NAME,
   MAX_PRICE_CATEGORIES,
   MAX_PRICES_PER_SAVE,
+  MAX_RULE_PERCENT,
   MAX_SELL_PRICE,
   SALES_CUSTOMER_ENTITY,
   SALES_CUSTOMER_KTP_ENTITY,
@@ -55,6 +58,7 @@ import {
   SALES_PERMISSION,
   SALES_PRICE_CATEGORIES_ENTITY,
   SALES_PRICES_ENTITY,
+  SALES_PRICE_RULE_ENTITY,
   SALES_STORE_PRICES_ENTITY,
   SALES_WARRANTY_CLAIM_ENTITY,
   SALES_WARRANTY_ENTITY,
@@ -69,6 +73,7 @@ import {
   MAX_QUOTE_NOTE,
   SALES_QUOTE_ENTITY,
   SALES_ORDER_LINK_ENTITY,
+  SALES_EMPTIED_CART_ENTITY,
   ORDER_DELIVERIES,
 } from './constants.js';
 import {
@@ -93,6 +98,7 @@ import {
   priceCategoriesSetRule,
   pricesSetRule,
   storePricesSetRule,
+  priceRulesSetRule,
   paketSetRule,
   quoteWrittenRule,
   quoteCancelledRule,
@@ -205,6 +211,30 @@ export const storePricesSetPayload = z
   })
   .strict();
 export type StorePricesSetPayload = z.infer<typeof storePricesSetPayload>;
+
+/**
+ * What one item category's goods cost under Umum's price, by price category, in whole percent. Null
+ * takes the rule off: that category then buys at Umum's price. Categories left out keep theirs.
+ */
+export const priceRulesSetPayload = z
+  .object({
+    rules: z
+      .array(
+        z
+          .object({
+            categoryId: zUuid,
+            percent: z.number().int().min(1).max(MAX_RULE_PERCENT).nullable(),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(MAX_PRICE_CATEGORIES)
+      .refine((rules) => new Set(rules.map((rule) => rule.categoryId)).size === rules.length, {
+        message: 'a category is listed twice',
+      }),
+  })
+  .strict();
+export type PriceRulesSetPayload = z.infer<typeof priceRulesSetPayload>;
 
 /** An amount off a whole sale, and why. */
 export const zSaleDiscount = z
@@ -362,6 +392,27 @@ export const orderLinkSetPayload = z
     path: ['code'],
   });
 export type OrderLinkSetPayload = z.infer<typeof orderLinkSetPayload>;
+
+/** An emptied cart: everything it held, at the prices it showed. */
+export const cartEmptiedPayload = z
+  .object({
+    lines: z
+      .array(
+        z
+          .object({
+            itemId: zUuid,
+            name: z.string().min(1).max(MAX_SALE_LINE_NAME),
+            qty: z.number().int().min(1).max(MAX_SALE_QTY),
+            /** Null when the item had no price for the customer. */
+            unitPrice: z.number().int().min(1).max(MAX_SELL_PRICE).nullable(),
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(MAX_SALE_LINES),
+  })
+  .strict();
+export type CartEmptiedPayload = z.infer<typeof cartEmptiedPayload>;
 
 /** "Batalkan penjualan": the whole sale taken back, with why. */
 export const saleCancelledPayload = z
@@ -601,6 +652,27 @@ export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<Sale
     read: P.read,
     entityType: SALES_STORE_PRICES_ENTITY,
   },
+  [SALES_OP.priceRulesSet]: {
+    schemaVersion: 1,
+    payload: priceRulesSetPayload,
+    scope: 'tenant',
+    reversal: 'Reversed by setting the earlier percents again, or null to take one off.',
+    apply: priceRulesSetApplier,
+    rule: priceRulesSetRule,
+    permission: P.setPrices,
+    read: P.read,
+    entityType: SALES_PRICE_RULE_ENTITY,
+    audit: {
+      fields: [
+        {
+          field: 'underUmum',
+          after: 'percent',
+          before: { previous: [SALES_OP.priceRulesSet] },
+          list: { key: 'rules', by: 'categoryId', names: SALES_PRICE_CATEGORIES_ENTITY },
+        },
+      ],
+    },
+  },
   [SALES_OP.checkoutOpened]: {
     schemaVersion: 2,
     payload: checkoutOpenedPayload,
@@ -773,6 +845,17 @@ export const SALES_OPERATIONS: Readonly<Record<string, OperationDeclaration<Sale
     permission: P.setCustomerCategory,
     read: P.read,
     entityType: SALES_ORDER_LINK_ENTITY,
+    places: SALE_PLACES,
+  },
+  [SALES_OP.cartEmptied]: {
+    schemaVersion: 1,
+    payload: cartEmptiedPayload,
+    reversal: 'Not reversible: it records what happened, and nothing was sold.',
+    apply: cartEmptiedApplier,
+    rule: null,
+    permission: P.sell,
+    read: P.read,
+    entityType: SALES_EMPTIED_CART_ENTITY,
     places: SALE_PLACES,
   },
   [SALES_OP.warrantyClaimed]: {

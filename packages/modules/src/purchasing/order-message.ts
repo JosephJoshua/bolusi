@@ -7,7 +7,7 @@ import { whatsAppNumber, whatsAppUrl } from '../shared/whatsapp.js';
 import { tp } from './i18n.js';
 import type { OrderDetailRow } from './queries.js';
 
-type MessageOrder = Pick<
+export type MessageOrder = Pick<
   OrderDetailRow,
   'orderNumber' | 'supplierName' | 'note' | 'lines' | 'supplierPhone'
 >;

@@ -6,6 +6,7 @@
 import type { Page } from '@playwright/test';
 
 import { expect, shoot as check, test } from './qa';
+import { toServisan } from './shell.js';
 
 const tap = (page: Page, testID: string) => page.getByTestId(testID).first().click();
 const fill = (page: Page, testID: string, text: string) =>
@@ -15,6 +16,7 @@ const shoot = (page: Page, name: string) => check(page, 'quotes', name);
 async function quoteForAgustina(page: Page): Promise<void> {
   await page.setViewportSize({ width: 360, height: 760 });
   await page.goto('/?screen=repair&state=counter');
+  await toServisan(page);
   await tap(page, 'shell-tabs.sell');
   const rows = page.getByTestId(/^sales\.sell\.row\.[^.]+$/);
   await rows.nth(0).click();

@@ -55,6 +55,7 @@ export function useSaveOrder(
                   // A nota's pages, and the lines matched by hand, go with the order only as it is placed.
                   {
                     ...orderInput(draft, place),
+                    orderId: draft.orderId,
                     notaPhotos: place ? [...(draft.notaPhotos ?? [])] : [],
                     notaWords: place && fromNota(draft) ? [...(draft.notaWords ?? [])] : [],
                   },

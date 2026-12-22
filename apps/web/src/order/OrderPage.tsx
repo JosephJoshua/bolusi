@@ -25,7 +25,7 @@ import {
   type OrderStepTone,
 } from '@bolusi/modules/sales/order-page-view';
 import type { PublicOrderPage } from '@bolusi/schemas';
-import { BrandMark, Button, ButtonLink, Skeleton, Spinner, StatePanel } from '@bolusi/ui-web';
+import { BrandMark, Button, ButtonLink, Skeleton } from '@bolusi/ui-web';
 import { clsx } from 'clsx';
 import {
   ArrowLeft,
@@ -48,16 +48,9 @@ import {
   WifiOff,
   type LucideIcon,
 } from 'lucide-react';
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ButtonHTMLAttributes,
-  type ReactNode,
-} from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
+import { BigButton, Column, Missing, Notice, newRequestKey } from '../page-parts.js';
 import { agreeToQuote, fetchOrderPage, sendOrder, type PageResult } from './api.js';
 
 registerSalesCatalog({ id: idSalesCatalog, en: enSalesCatalog });
@@ -112,13 +105,6 @@ function writeKept(code: string, kept: Kept): void {
   } catch {
     // A private window keeps no storage: the cart lives as long as the page.
   }
-}
-
-/** 128 random bits as hex, naming one order (PublicOrderRequest `key`). */
-function newOrderKey(): string {
-  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
-    byte.toString(16).padStart(2, '0'),
-  ).join('');
 }
 
 export function OrderPage({
@@ -182,14 +168,6 @@ export function OrderPage({
   }
 }
 
-function Column({ children }: { readonly children: ReactNode }): React.JSX.Element {
-  return (
-    <main className="mx-auto flex min-h-full w-full max-w-[520px] flex-col gap-5 px-4 pb-6 pt-5">
-      {children}
-    </main>
-  );
-}
-
 function Loading(): React.JSX.Element {
   return (
     <Column>
@@ -202,64 +180,6 @@ function Loading(): React.JSX.Element {
         <Skeleton key={n} className="h-20 w-full" />
       ))}
     </Column>
-  );
-}
-
-function Missing({
-  icon,
-  title,
-  hint,
-  action,
-}: {
-  readonly icon: LucideIcon;
-  readonly title: string;
-  readonly hint: string;
-  readonly action?: ReactNode;
-}): React.JSX.Element {
-  return (
-    <Column>
-      <StatePanel icon={icon} title={title} hint={hint} action={action} />
-      <footer className="mt-auto flex justify-center pt-6">
-        <BrandMark variant="wordmark" size={16} />
-      </footer>
-    </Column>
-  );
-}
-
-/** A big filled button for the one step that leads a view. */
-function BigButton({
-  label,
-  icon: Icon,
-  busy = false,
-  trailing,
-  className,
-  ...rest
-}: {
-  readonly label: string;
-  readonly icon: LucideIcon;
-  readonly busy?: boolean;
-  readonly trailing?: ReactNode;
-} & Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'>): React.JSX.Element {
-  return (
-    <button
-      type="button"
-      aria-busy={busy || undefined}
-      className={clsx(
-        'flex min-h-14 w-full flex-wrap items-center gap-x-3 gap-y-1 rounded-md bg-primary px-4 py-2 text-left text-on-primary',
-        'shadow-sm transition-[transform,background-color] duration-150 ease-out',
-        'hover:bg-primary-pressed active:scale-[0.98] active:bg-primary-pressed',
-        'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-        'disabled:opacity-60',
-        className,
-      )}
-      {...rest}
-    >
-      <span className="flex min-w-[9rem] flex-1 items-center gap-3">
-        {busy ? <Spinner size={22} /> : <Icon size={24} aria-hidden className="shrink-0" />}
-        <span className="whitespace-nowrap text-heading font-semibold">{label}</span>
-      </span>
-      {trailing === undefined ? null : <span className="ml-auto">{trailing}</span>}
-    </button>
   );
 }
 
@@ -509,32 +429,6 @@ function QuoteCard({ quote }: { readonly quote: OrderQuoteView }): React.JSX.Ele
   );
 }
 
-/** A message the reseller should see now: it rises in at the top of the view. */
-function Notice({
-  tone,
-  message,
-}: {
-  readonly tone: 'success' | 'warning';
-  readonly message: string;
-}): React.JSX.Element {
-  return (
-    <p
-      role="status"
-      className={clsx(
-        'flex animate-rise-in items-start gap-2 rounded-md p-3 text-body font-semibold',
-        tone === 'success' ? 'bg-success-bg text-on-success-bg' : 'bg-warning-bg text-text',
-      )}
-    >
-      {tone === 'success' ? (
-        <CheckCircle2 size={20} aria-hidden className="mt-0.5 shrink-0" />
-      ) : (
-        <TriangleAlert size={20} aria-hidden className="mt-0.5 shrink-0 text-warning" />
-      )}
-      {message}
-    </p>
-  );
-}
-
 interface NoticeState {
   readonly tone: 'success' | 'warning';
   readonly message: string;
@@ -610,7 +504,7 @@ function Shop({
     setBusy('send');
     const request = orderRequest(cart, kept.delivery, kept.note);
     const order = JSON.stringify(request);
-    const sending = kept.sending?.order === order ? kept.sending : { key: newOrderKey(), order };
+    const sending = kept.sending?.order === order ? kept.sending : { key: newRequestKey(), order };
     setKept((now) => ({ ...now, sending }));
     const answer = await sendOrder(code, { ...request, key: sending.key }, fetcher);
     setBusy(null);

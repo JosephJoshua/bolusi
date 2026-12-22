@@ -11,8 +11,7 @@ import {
   type SummaryRes,
   storeDayOf,
 } from '@bolusi/schemas';
-import type { CommandFrom } from '@bolusi/core';
-import { formatMoney, formatNumber, t } from '@bolusi/i18n';
+import { t } from '@bolusi/i18n';
 
 import { aiDayName } from '../ai-limits/model.js';
 
@@ -39,7 +38,7 @@ export interface AssistantAnswer {
   readonly others: readonly AnswerSource[];
   /** Questions to ask next, or the choices of a question back; tapping one asks it. */
   readonly followUps: readonly string[];
-  /** Work filled in from the question, to open on its usual screen; never saved here. */
+  /** Work filled in from the question, for the person to check and save on its card. */
   readonly drafts: readonly AnsweredDraft[];
   /** The evening summary the answer is, shown in place of its words; null for any other answer. */
   readonly summary: SummaryView | null;
@@ -48,132 +47,27 @@ export interface AssistantAnswer {
   readonly turnId: string | null;
 }
 
-/** A drafted piece of work as the answer shows it, above the button that opens it. */
+/** A drafted piece of work, shown under the answer as the card that saves it. */
 export interface AnsweredDraft {
   readonly key: string;
   readonly draft: AiDraft;
   /** The answer that drafted it; what is saved from it carries the AI mark. Null if not kept. */
   readonly turnId: string | null;
-  /** "Biaya toko", "Pesanan ke supplier", "Pesan ke pelanggan". */
-  readonly title: string;
-  /** The one thing it is about, large: the amount, the supplier, or the customer. */
-  readonly headline: string;
-  /** What else it fills in, one line each: what for and its category, or each part. */
-  readonly lines: readonly string[];
-  /** Words it wrote for someone else, shown as they will read them (a customer message); else null. */
-  readonly quote: string | null;
-  /** What it could not fill in and the person must ("Belum ada di daftar barang: …"); else null. */
-  readonly warning: string | null;
-  /** "Buka di Kas", "Buka di Belanja", "Buka WhatsApp". */
-  readonly open: string;
-  /** What the card says when opening it failed; null for work that always opens. */
-  readonly openFailed: string | null;
 }
 
-/**
- * Where each kind of drafted work opens, filled in; a kind left out cannot open here. An opener that
- * can fail (WhatsApp, a servisan this device does not hold) answers false, and the card says so.
- */
-export type DraftOpeners = {
-  readonly [K in AiDraft['kind']]?: (
-    draft: Extract<AiDraft, { readonly kind: K }>,
-    from: CommandFrom | undefined,
-  ) => void | Promise<boolean>;
-};
-
-/** Opens a draft where it is saved, or null when this person or device has nowhere to open it. */
-export function draftOpener(
-  openers: DraftOpeners,
-  answered: AnsweredDraft,
-): (() => void | Promise<boolean>) | null {
-  const { draft } = answered;
-  // What is saved from it carries the AI mark, with the answer that drafted it.
-  const from = answered.turnId === null ? undefined : { aiTurnId: answered.turnId };
-  switch (draft.kind) {
-    case 'purchasing.order': {
-      const open = openers['purchasing.order'];
-      return open === undefined ? null : () => open(draft, from);
-    }
-    case 'repair.message': {
-      const open = openers['repair.message'];
-      return open === undefined ? null : () => open(draft, from);
-    }
-    case 'money.cost': {
-      const open = openers['money.cost'];
-      return open === undefined ? null : () => open(draft, from);
-    }
-  }
-}
-
-/** A draft as the answer shows it. */
-export function answeredDraft(
-  draft: AiDraft,
-  index: number,
-  turnId: string | null = null,
-): AnsweredDraft {
-  const key = `${draft.kind}:${String(index)}`;
-  if (draft.kind === 'repair.message') {
-    return {
-      key,
-      draft,
-      turnId,
-      title: t('auth.assistant.draft.message.title'),
-      headline: draft.customerName,
-      lines: [
-        t('auth.assistant.draft.message.servisan', {
-          number: draft.ticketNumber,
-          // The phone's name stays on one line ("Samsung Galaxy A14"), never split mid-name.
-          device: draft.device.replace(/ /g, '\u00a0'),
-        }),
-      ],
-      quote: draft.note,
-      warning: null,
-      open: t('auth.assistant.draft.message.open'),
-      openFailed: t('auth.assistant.draft.message.failed'),
-    };
-  }
-  if (draft.kind === 'purchasing.order') {
-    return {
-      key,
-      draft,
-      turnId,
-      title: t('auth.assistant.draft.order.title'),
-      headline: draft.supplierName ?? t('auth.assistant.draft.order.noSupplier'),
-      lines: draft.lines.map((line) =>
-        t('auth.assistant.draft.order.line', { qty: formatNumber(line.qty), name: line.name }),
-      ),
-      quote: null,
-      warning:
-        draft.unmatched.length === 0
-          ? null
-          : t('auth.assistant.draft.order.unmatched', { parts: draft.unmatched.join(', ') }),
-      open: t('auth.assistant.draft.order.open'),
-      openFailed: null,
-    };
-  }
-  return {
-    key,
-    draft,
-    turnId,
-    title: t('auth.assistant.draft.cost.title'),
-    headline:
-      draft.amountRp === null
-        ? t('auth.assistant.draft.cost.noAmount')
-        : formatMoney(draft.amountRp),
-    // What for and its category on one line, as the Kas form shows them.
-    lines: [
-      [
-        ...(draft.reason.trim() === '' ? [] : [draft.reason.trim()]),
-        ...(draft.categoryName === undefined || draft.categoryName === null
-          ? []
-          : [draft.categoryName]),
-      ].join(' · '),
-    ].filter((line) => line !== ''),
-    quote: null,
-    warning: null,
-    open: t('auth.assistant.draft.cost.open'),
-    openFailed: null,
-  };
+/** The answers whose drafts a later answer of the conversation corrected: those are not saved. */
+export function correctedAnswers(
+  turns: readonly { readonly outcome: AssistantOutcome | null }[],
+): ReadonlySet<string> {
+  return new Set(
+    turns.flatMap(({ outcome }) =>
+      outcome?.kind !== 'answered'
+        ? []
+        : outcome.answer.drafts.flatMap(({ draft }) =>
+            draft.kind === 'repair.message' ? [] : (draft.replaces ?? []),
+          ),
+    ),
+  );
 }
 
 /** Why there is no answer, as the screen says it. */
@@ -233,9 +127,11 @@ export function assistantAnswer(res: AskRes, summary?: SummaryRes): AssistantAns
         : [...words, { kind: 'source', key: `source:${last.ref}`, source: last }],
     others: sources.filter((source) => !shown.includes(source)),
     followUps: res.followUps ?? [],
-    drafts: (res.drafts ?? []).map((draft, index) =>
-      answeredDraft(draft, index, res.turnId ?? null),
-    ),
+    drafts: (res.drafts ?? []).map((draft, index) => ({
+      key: `${draft.kind}:${String(index)}`,
+      draft,
+      turnId: res.turnId ?? null,
+    })),
     summary: summary === undefined ? null : summaryView(summary),
     conversationId: res.conversationId ?? null,
     turnId: res.turnId ?? null,

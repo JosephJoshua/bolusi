@@ -1,7 +1,7 @@
 /**
  * The Kas tab beside Servisan: shown to whoever counts the drawer or reads the store's money, and
  * to nobody else. The tabs show only on a place's top level, and hardware back on Kas goes back to
- * Servisan instead of leaving the app.
+ * the first place, Mulai, instead of leaving the app.
  *
  * Drives the real `Root` with the real repair runtime over the live shell's database.
  */
@@ -114,7 +114,8 @@ async function signedIn(permissions: readonly string[]): Promise<RenderResult> {
 describe('the Kas tab', () => {
   test('is not there for someone without the store money', async () => {
     const shown = await signedIn(REPAIR_ONLY);
-    expect(shown.query('shell-tabs')).toBeNull();
+    expect(shown.query('shell-tabs.repair')).not.toBeNull();
+    expect(shown.query('shell-tabs.kas')).toBeNull();
   });
 
   test('opens the drawer from the board, and Servisan is as it was', async () => {
@@ -129,6 +130,7 @@ describe('the Kas tab', () => {
 
   test('are on the board, inside its screen, and give the bottom to an open intake', async () => {
     const shown = await signedIn(COUNTER);
+    await press(shown, 'shell-tabs.repair');
     // One dock with the board's action, so a sheet on the board covers the tabs too.
     expect(shown.query('repair.board.dock')).not.toBeNull();
     expect(shown.all('shell-tabs')).toHaveLength(1);
@@ -148,6 +150,7 @@ describe('the Kas tab', () => {
     __windowMetrics.height = 800;
     try {
       const shown = await signedIn(COUNTER);
+      await press(shown, 'shell-tabs.repair');
       expect(shown.query('shell-tabs')).not.toBeNull();
       expect(shown.styleOf('shell-tabs')['width']).toBeGreaterThan(0);
       expect(shown.styleOf('shell-tabs')['borderTopWidth']).toBeUndefined();
@@ -160,7 +163,7 @@ describe('the Kas tab', () => {
     }
   });
 
-  test('hardware back on Kas goes to Servisan, and from a Kas step (without tabs) back to the board', async () => {
+  test('hardware back on Kas goes to Mulai, and from a Kas step (without tabs) back to Kas', async () => {
     const shown = await signedIn(COUNTER);
     await press(shown, 'shell-tabs.kas');
     await waitUntil(() => shown.query('money.kas.count') !== null);
@@ -177,7 +180,7 @@ describe('the Kas tab', () => {
 
     expect(__emitHardwareBack()).toBe(true);
     await settle();
-    expect(shown.all('shell-tabs.repair')[0]!.props['accessibilityState']).toEqual({
+    expect(shown.all('shell-tabs.start')[0]!.props['accessibilityState']).toEqual({
       selected: true,
     });
   });

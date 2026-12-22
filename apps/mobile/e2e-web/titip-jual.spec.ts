@@ -218,6 +218,7 @@ test('a Kasir sees the mark at the counter, and pieces but no amounts on the sup
   page,
 }) => {
   await page.goto('/?screen=repair&state=counter');
+  await toServisan(page);
   await tap(page, 'shell-tabs.sell');
   await page.getByTestId('sales.sell.search.field').first().fill('kabel data');
   const row = page.getByTestId('sales.sell.row.item-demo-titip-kabel').first();

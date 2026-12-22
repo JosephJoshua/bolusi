@@ -3,7 +3,12 @@
 // state allows, in one place: the server's rules (rules.ts) and every screen read this.
 //
 // Platform-free.
-import { STORE_UTC_OFFSET_MS, storeClock, storeDayBounds } from '@bolusi/schemas';
+import {
+  PUBLIC_BOOKING_DAYS,
+  STORE_UTC_OFFSET_MS,
+  storeClock,
+  storeDayBounds,
+} from '@bolusi/schemas';
 
 export const HOUR_MS = 3_600_000;
 
@@ -43,22 +48,40 @@ export function slotRefusal(at: number, now: number): 'bookingPast' | 'bookingTo
   return null;
 }
 
+/** The hours of the day `day` falls on that a customer may ask for on the store's page: only ones
+ * still to begin, in its first days. */
+export function pageHours(day: number, now: number): number[] {
+  const last = storeDayBounds(now).start + PUBLIC_BOOKING_DAYS * 24 * HOUR_MS;
+  return bookingHours(day, now).filter((at) => at > now && at < last);
+}
+
 /** What decides a booking's state. */
 export interface BookingFacts {
   readonly at: number;
   readonly cancelledAt: number | null;
   readonly arrivedAt: number | null;
+  /** When the customer asked for it on the store's page; null for one the counter made. */
+  readonly requestedAt: number | null;
+  /** When the store agreed to that request. */
+  readonly confirmedAt: number | null;
 }
 
 /**
- * Still expected; not come by the store's closing; come, and taken in as a servisan; or cancelled.
+ * Asked for on the store's page and not agreed to yet, however long ago, so none goes unanswered;
+ * still expected; not come by the store's closing; come, and taken in as a servisan; or cancelled.
  * A customer who came anyway came, whoever cancelled the booking meanwhile.
  */
-export type BookingStatus = 'booked' | 'missed' | 'arrived' | 'cancelled';
+export type BookingStatus = 'requested' | 'booked' | 'missed' | 'arrived' | 'cancelled';
+
+/** Whether it is what a customer asked for, and the store has not agreed to it. */
+export function isRequest(booking: Pick<BookingFacts, 'requestedAt' | 'confirmedAt'>): boolean {
+  return booking.requestedAt !== null && booking.confirmedAt === null;
+}
 
 export function bookingStatus(booking: BookingFacts, now: number): BookingStatus {
   if (booking.arrivedAt !== null) return 'arrived';
   if (booking.cancelledAt !== null) return 'cancelled';
+  if (isRequest(booking)) return 'requested';
   return now >= closingOf(booking.at) ? 'missed' : 'booked';
 }
 
@@ -66,26 +89,38 @@ export function bookingStatus(booking: BookingFacts, now: number): BookingStatus
 export type BookingStep =
   /** Ubah janji: its details or its time; a missed one is booked again this way. */
   | 'change'
-  /** Batalkan janji. */
+  /** Setujui: the time is agreed with the customer who asked on the store's page. */
+  | 'confirm'
+  /** Usulkan jam lain: they are asked whether another time suits them. */
+  | 'propose'
+  /** Batalkan janji, or Tolak on a request. */
   | 'cancel'
   /** Ingatkan: a WhatsApp message before the day, or after a missed one. */
   | 'remind'
-  /** Pelanggan datang: the phone is taken in. */
+  /** Terima HP: the customer is here, agreed to or not. */
   | 'arrive';
+
+export type BookingStepRefusal =
+  | 'bookingArrived'
+  | 'bookingCancelled'
+  /** Its time is agreed already. */
+  | 'bookingAgreed'
+  /** The customer who asked for it waits for an answer first. */
+  | 'bookingUnanswered';
 
 /** Why a booking's state refuses `step`; null when it allows it. */
 export function bookingStepRefusal(
   step: BookingStep,
-  booking: Pick<BookingFacts, 'cancelledAt' | 'arrivedAt'>,
-): 'bookingArrived' | 'bookingCancelled' | null {
+  booking: Omit<BookingFacts, 'at'>,
+): BookingStepRefusal | null {
   if (booking.arrivedAt !== null) return 'bookingArrived';
   if (step !== 'arrive' && booking.cancelledAt !== null) return 'bookingCancelled';
+  const request = isRequest(booking);
+  if ((step === 'confirm' || step === 'propose') && !request) return 'bookingAgreed';
+  if ((step === 'change' || step === 'remind') && request) return 'bookingUnanswered';
   return null;
 }
 
-export function bookingAllows(
-  step: BookingStep,
-  booking: Pick<BookingFacts, 'cancelledAt' | 'arrivedAt'>,
-): boolean {
+export function bookingAllows(step: BookingStep, booking: Omit<BookingFacts, 'at'>): boolean {
   return bookingStepRefusal(step, booking) === null;
 }

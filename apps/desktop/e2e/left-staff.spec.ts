@@ -15,7 +15,7 @@ import {
 } from '@playwright/test';
 import { shoot } from './shoot.js';
 
-import { openPlace } from './sidebar.js';
+import { openPlace, toBoard } from './sidebar.js';
 
 const DATA_DIR = mkdtempSync(join(tmpdir(), 'bolusi-e2e-'));
 const ARTIFACTS = join(import.meta.dirname, 'artifacts', 'left-staff');
@@ -30,10 +30,10 @@ test.beforeEach(async () => {
   app = await electron.launch({ args: ['--no-sandbox', `${import.meta.dirname}/..`], env });
   page = await app.firstWindow();
   page.on('dialog', (dialog) => void dialog.dismiss().catch(() => undefined));
-  await page.getByTestId('repair.desk.board').waitFor();
+  await toBoard(page);
   await page.evaluate(() => window.localStorage.clear());
   await page.reload();
-  await page.getByTestId('repair.desk.board').waitFor();
+  await toBoard(page);
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.getByTestId('desktop.person').click();
   await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();

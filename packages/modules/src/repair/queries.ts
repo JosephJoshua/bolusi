@@ -1618,6 +1618,8 @@ export interface PrintSettings {
   /** One term per line; null prints the app's default terms. */
   readonly intakeTerms: string | null;
   readonly handoverTerms: string | null;
+  /** The closing text of its sale receipts; null prints the app's thanks. */
+  readonly receiptNote: string | null;
 }
 
 /** A store that never set anything prints its name and the default terms. */
@@ -1629,6 +1631,7 @@ export const DEFAULT_PRINT_SETTINGS: PrintSettings = {
   logoOnDotMatrix: false,
   intakeTerms: null,
   handoverTerms: null,
+  receiptNote: null,
 };
 
 export const printSettingsInput = z.object({}).strict();
@@ -1657,6 +1660,7 @@ export async function printSettingsHandler(
           logoOnDotMatrix: Number(row.logoOnDotMatrix) === 1,
           intakeTerms: row.intakeTerms,
           handoverTerms: row.handoverTerms,
+          receiptNote: row.receiptNote,
         };
   return { rows: [settings], nextCursor: null };
 }
