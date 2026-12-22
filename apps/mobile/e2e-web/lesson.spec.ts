@@ -53,6 +53,8 @@ async function told(page: Page, sentence: string, testID: string): Promise<void>
 }
 
 test('a Kasir learns Terima HP by following the hand', async ({ page }) => {
+  // Walks every step of an intake with a screenshot of each: over 25 s on the check machines.
+  test.setTimeout(60_000);
   await page.goto('/?screen=repair&state=counter');
   await page.getByTestId('repair.start.practice').click();
   await expect(page.getByTestId('repair.lessons.receive')).toBeVisible();
