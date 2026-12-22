@@ -60,7 +60,7 @@ test('the Tagihan list, and a bill billed ahead of its parts', async ({ page }) 
 
   await billWith(page, /SJ-\u2060?0912/).click();
   await expect(page.getByTestId('purchasing.bill.check')).toBeVisible();
-  await expect(page.getByText(/belum datang/).first()).toBeVisible();
+  await expect(page.getByText(/belum\sdatang/).first()).toBeVisible();
   await shoot(page, '02-bill');
 });
 

@@ -249,7 +249,9 @@ describe('printing on the counter PC', () => {
     renderApp();
     await onBoard();
     await openPrintFor('Ester Mandowen');
-    expect((await screen.findByRole('alert')).textContent).toBe('Pilih printer terlebih dahulu.');
+    expect((await screen.findByRole('alert')).textContent?.replaceAll('\u00a0', ' ')).toBe(
+      'Pilih printer terlebih dahulu.',
+    );
     expect(byTestId('repair.desk.print.submit').hasAttribute('disabled')).toBe(true);
     // Picked right in the dialog, and kept for this computer, as in Settings.
     fireEvent.click(
@@ -266,7 +268,7 @@ describe('printing on the counter PC', () => {
     renderApp();
     await onBoard();
     await openPrintFor('Ester Mandowen');
-    expect((await screen.findByRole('alert')).textContent).toBe(
+    expect((await screen.findByRole('alert')).textContent?.replaceAll('\u00a0', ' ')).toBe(
       'Belum ada printer di komputer ini. Pasang printer di Windows, lalu cari kembali.',
     );
     expect(screen.queryByTestId('repair.desk.print.printers')).toBeNull();
@@ -292,9 +294,9 @@ describe('printing on the counter PC', () => {
     setBridge(fakePrinters({ chosen: 'EPSON LX-300', installed: ['EPSON LX-310'] }));
     renderApp();
     await openSettings();
-    expect((await screen.findByText(/tidak lagi terpasang/)).textContent).toBe(
-      'EPSON LX-300 tidak lagi terpasang di komputer ini. Pilih printer lain.',
-    );
+    expect(
+      (await screen.findByText(/tidak lagi terpasang/)).textContent?.replaceAll('\u00a0', ' '),
+    ).toBe('EPSON LX-300 tidak lagi terpasang di komputer ini. Pilih printer lain.');
     expect(byTestId('repair.desk.printing.test').hasAttribute('disabled')).toBe(true);
   });
 

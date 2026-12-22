@@ -42,7 +42,7 @@ import {
   type ChatEntry,
   type ChatInboxEntry,
 } from '@bolusi/device/models/chat/words';
-import { t } from '@bolusi/i18n';
+import { holdLastWord, t } from '@bolusi/i18n';
 import {
   useStaffChat,
   useStaffChatRoom,
@@ -1489,6 +1489,8 @@ function Bubble({
                         >
                           {part.text}
                         </strong>
+                      ) : at === entry.parts.length - 1 ? (
+                        holdLastWord(part.text)
                       ) : (
                         part.text
                       ),

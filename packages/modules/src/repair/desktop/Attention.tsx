@@ -1163,12 +1163,16 @@ interface BandLead {
 function BandTitle({ lead }: { readonly lead: BandLead | undefined }): React.JSX.Element | null {
   if (lead === undefined) return null;
   return (
-    <span className="flex flex-wrap items-center gap-2 text-body font-semibold text-text">
+    <span className="block text-body font-semibold text-text">
+      {/* The count stays with the title's last word when the title wraps. */}
       {lead.title}
       {lead.count === null ? null : (
-        <span className="tabular rounded-full bg-surface-alt px-2 text-small text-text-muted">
-          {lead.count}
-        </span>
+        <>
+          {'\u00A0'}
+          <span className="tabular rounded-full bg-surface-alt px-2 text-small text-text-muted">
+            {lead.count}
+          </span>
+        </>
       )}
     </span>
   );

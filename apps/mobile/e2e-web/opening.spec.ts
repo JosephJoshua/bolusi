@@ -58,6 +58,6 @@ test('an owner imports what was owed before Bolusi and cancels a mistake', async
   await expect(owed).toContainText('Bon sebelum Bolusi');
   await expect(owed).toContainText('Rp\u00a0400.000');
   // The sheet's due day is fixed, so it reads as a date or, near today, as "kemarin" and the like.
-  await expect(owed).toContainText(/Jatuh tempo (20\s?Des|kemarin|hari ini|besok)/i);
+  await expect(owed).toContainText(/Jatuh tempo (20\s?Des|kemarin|hari\sini|besok)/i);
   await shoot(page, 'customer-page');
 });

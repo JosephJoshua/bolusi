@@ -35,6 +35,10 @@
  *   lines with options of different widths. It stays on one line, or its options stand as equal
  *   cells or as a list of rows.
  * - `column-misaligned`: a table column's title not ending where its right-aligned values end.
+ * - `word-alone`: wrapped text whose last line is one short word. Shared text holds
+ *   it to the word before (`holdLastWord`), so this is text drawn without a shared component.
+ * - `text-squeezed`: a sentence broken into three lines or more by the button beside it, when it
+ *   needs fewer on the row's full width. The button goes under it.
  */
 
 export type LayoutRule =
@@ -53,7 +57,9 @@ export type LayoutRule =
   | 'nested-scroll'
   | 'cramped-edge'
   | 'uneven-choice'
-  | 'column-misaligned';
+  | 'column-misaligned'
+  | 'word-alone'
+  | 'text-squeezed';
 
 export interface LayoutIssue {
   readonly rule: LayoutRule;
@@ -628,6 +634,93 @@ export function auditLayout(options: LayoutAuditOptions): LayoutIssue[] {
         report('column-misaligned', name(title), `${String(Math.round(gap))}px off its values`);
       }
     });
+  }
+
+  // How text broke: each line it drew, from its words' own boxes.
+  const drawnLines = (el: Element): { width: number; words: number }[] => {
+    // Lines past a value's cut are not drawn.
+    const end = el.closest('[data-ellipsis]')?.getBoundingClientRect().bottom ?? Infinity;
+    const lines: { mid: number; left: number; right: number; words: number }[] = [];
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+      for (const word of (node.textContent ?? '').matchAll(/\S+/g)) {
+        const range = document.createRange();
+        range.setStart(node, word.index);
+        range.setEnd(node, word.index + word[0].length);
+        const box = range.getBoundingClientRect();
+        if (box.width < 1) continue;
+        const mid = box.top + box.height / 2;
+        if (mid > end) continue;
+        const line = lines.find((one) => Math.abs(one.mid - mid) < box.height / 2);
+        if (line === undefined) lines.push({ mid, left: box.left, right: box.right, words: 1 });
+        else {
+          line.left = Math.min(line.left, box.left);
+          line.right = Math.max(line.right, box.right);
+          line.words += 1;
+        }
+      }
+    }
+    return lines.map(({ left, right, words }) => ({ width: right - left, words }));
+  };
+  for (const el of texts) {
+    if (el.matches('input, textarea, select, option')) continue;
+    // Most text is one line high.
+    if (el.getBoundingClientRect().height < 2 * Number.parseFloat(getComputedStyle(el).fontSize))
+      continue;
+    const lines = drawnLines(el);
+    if (lines.length < 2) continue;
+    // Text inside a text is one of its runs (a bold name): the whole is judged once.
+    if (texts.some((other) => other !== el && other.contains(el))) continue;
+    const last = lines.at(-1)!;
+    const widest = Math.max(...lines.map((line) => line.width));
+    // Two words longer together than a narrow column can hold may part, and so may
+    // two facts (`holdLastWord`).
+    const ending = textOf(el).trim().split(/\s+/).slice(-2);
+    if (
+      last.words === 1 &&
+      last.width < widest * 0.3 &&
+      ending[0] !== '·' &&
+      ending.join('').length <= 14
+    ) {
+      report('word-alone', name(el), `${String(lines.length)} lines, the last one word`);
+    }
+    // Large text needs one line more before the button is in its way.
+    const tooMany = options.fontScale > 1 ? 4 : 3;
+    // A page's title keeps its line with the buttons of the top bar.
+    if (
+      lines.length < tooMany ||
+      el.closest('button, [role=button], a[href], [role=heading], h1') !== null
+    )
+      continue;
+    let item: Element = el;
+    while (
+      item.parentElement !== null &&
+      getComputedStyle(item.parentElement).flexDirection !== 'row'
+    )
+      item = item.parentElement;
+    const row = item.parentElement;
+    if (row === null || getComputedStyle(row).display !== 'flex') continue;
+    const top = item.getBoundingClientRect();
+    // A line of twenty letters' width or more reads well, whatever stands beside it.
+    if (top.width >= 20 * Number.parseFloat(getComputedStyle(el).fontSize)) continue;
+    const buttons = [...row.children].filter((node) => {
+      const box = node.getBoundingClientRect();
+      return (
+        node !== item &&
+        box.top < top.bottom &&
+        box.bottom > top.top &&
+        (node.matches('button, [role=button]') ||
+          node.querySelector('button, [role=button]') !== null) &&
+        // An icon, or a tile taller than the text, does not take the text's room.
+        !iconOnly(textOf(node)) &&
+        box.height < top.height
+      );
+    });
+    const all = lines.reduce((sum, line) => sum + line.width, 0);
+    const room = buttons.reduce((sum, node) => sum + node.getBoundingClientRect().width, top.width);
+    if (buttons.length > 0 && Math.ceil((all * 1.05) / room) < lines.length) {
+      report('text-squeezed', name(el), `${String(lines.length)} lines beside a button`);
+    }
   }
 
   return issues;

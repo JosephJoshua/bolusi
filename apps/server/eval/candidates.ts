@@ -51,7 +51,7 @@ export const CANDIDATES: Readonly<Record<string, Candidate>> = {
   'qwen3.8-flash': router('qwen/qwen3.8-flash', [0.15, 0.016, 0.47], OFF),
   'qwen3.7-plus-router': router('qwen/qwen3.7-plus', [0.4, 0.04, 1.6], OFF),
   'qwen4-35b-a3b': router('qwen/qwen4-35b-a3b', [0.06, 0.006, 0.36], OFF),
-  'glm-5.3-flash': router('z-ai/glm-5.3-flash', [0.15, 0.03, 0.5], LOW),
+  'glm-5.3-flash-router': router('z-ai/glm-5.3-flash', [0.15, 0.03, 0.5], LOW),
   'minimax-m3.1-flash': router('minimax/minimax-m3.1-flash', [0.15, 0.03, 0.6], LOW),
   'mistral-5-flash': router('mistralai/mistral-5-flash', [0.21, 0.021, 0.6], LOW),
 };
@@ -73,7 +73,8 @@ export function candidate(
   return {
     model: {
       id,
-      provider: 'deepseek',
+      // GLM has rules of its own for tools; the rest are called as DeepSeek is.
+      provider: one.name.startsWith('z-ai/') ? 'glm' : 'deepseek',
       prices: [{ inputUsd, cachedInputUsd, outputUsd }],
       maxInputTokens: 200_000,
       images: false,
@@ -82,7 +83,13 @@ export function candidate(
     provider: openAiFormatProvider(URLS[one.key], key, (url, init) => {
       const body = JSON.parse(init?.body as string) as Record<string, unknown>;
       // Left out of the JSON when undefined: the candidate says it in its own words.
-      const said = { ...body, thinking: undefined, model: one.name, ...one.thinking };
+      const said = {
+        ...body,
+        thinking: undefined,
+        reasoning_effort: undefined,
+        model: one.name,
+        ...one.thinking,
+      };
       return fetch(url, { ...init, body: JSON.stringify(said) });
     }),
   };

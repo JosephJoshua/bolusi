@@ -215,7 +215,7 @@ tags:
       id: 'repair.ticket.timeline'
     direction: DOWN
 - assertVisible:
-    text: 'HP diambil pelanggan'
+    text: 'HP diambil.pelanggan'
 - assertVisible:
     text: 'Diperiksa:.*'
 - takeScreenshot:

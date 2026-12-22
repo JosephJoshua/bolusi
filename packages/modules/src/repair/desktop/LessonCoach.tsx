@@ -5,6 +5,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { tn, type RepairKey } from '../i18n.js';
 import type { Lesson } from '../lesson.js';
 import { useSpoken } from '../lesson-speaker.js';
+import { sentenceLines } from '../lesson-lines.js';
 import { LESSON_READ_ID, useLessonWalk, type LessonSaid } from '../lesson-walk.js';
 import { DESK_SCREENS } from '../lessons-desk.js';
 import { SpeakingHelper } from './SpeakingHelper.js';
@@ -35,7 +36,7 @@ export function LessonCoach({
       plain={pointing.plain}
       hand={pointing.hand}
       helper={<SpeakingHelper size={48} />}
-      say={tn(said.say)}
+      say={sentenceLines(tn(said.say))}
       picture={
         picture === null ? undefined : (
           <span

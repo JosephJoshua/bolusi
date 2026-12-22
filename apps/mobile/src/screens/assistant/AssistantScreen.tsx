@@ -1264,19 +1264,19 @@ function MemoryList({
                 <Rows>
                   {group.items.map((memory) => (
                     <View key={memory.id} style={styles.memory} testID="assistant-memory">
-                      <InlineAction
-                        action={
-                          memory.forgettable && !memory.proposed ? (
-                            <ForgetButton note={memory} onForget={() => onForget(memory)} />
-                          ) : null
-                        }
-                      >
-                        <View style={styles.memoryText}>
-                          <Text style={styles.answer}>{memory.text}</Text>
+                      <View style={styles.memoryText}>
+                        <Text style={styles.answer}>{memory.text}</Text>
+                        <InlineAction
+                          action={
+                            memory.forgettable && !memory.proposed ? (
+                              <ForgetButton note={memory} onForget={() => onForget(memory)} />
+                            ) : null
+                          }
+                        >
                           <Text style={styles.muted}>{memory.when}</Text>
-                          <NoteFailure id={memory.id} memories={memories} />
-                        </View>
-                      </InlineAction>
+                        </InlineAction>
+                        <NoteFailure id={memory.id} memories={memories} />
+                      </View>
                       {memory.proposed ? (
                         <ProposalAnswer note={memory} memories={memories} main />
                       ) : null}

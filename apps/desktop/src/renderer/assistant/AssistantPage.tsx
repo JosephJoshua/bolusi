@@ -33,7 +33,7 @@ import {
 import { openingGreeting, type OpeningPoint } from '@bolusi/device/models/assistant/opening';
 import { answerBlocks } from '@bolusi/device/models/assistant/answer';
 import { type AiMemory, type AskChoice } from '@bolusi/schemas';
-import { t } from '@bolusi/i18n';
+import { holdLastWord, t } from '@bolusi/i18n';
 import {
   useChartSaves,
   useChat,
@@ -553,7 +553,7 @@ function Remembered({
         ) : (
           <span className="font-semibold">{`${label} · `}</span>
         )}
-        <span className={forgotten ? 'line-through' : ''}>{memory.text}</span>
+        <span className={forgotten ? 'line-through' : ''}>{holdLastWord(memory.text)}</span>
         {forgotten ? null : <NoteFailure id={memory.id} memories={memories} />}
       </div>
       {forgotten ? null : (

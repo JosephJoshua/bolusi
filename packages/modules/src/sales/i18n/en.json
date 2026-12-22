@@ -754,7 +754,7 @@
     "said": "Read as: {said}",
     "saidColour": "Read as: {said}, {colour}",
     "learned": "Same as an earlier order",
-    "overStock": "{stock}, less than ordered",
+    "overStock": "{stock}, not enough",
     "notFound": "Item not found",
     "leftOut": "Left out",
     "change": "Change",

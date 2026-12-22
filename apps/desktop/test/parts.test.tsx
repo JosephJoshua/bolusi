@@ -259,7 +259,9 @@ describe('parts on the PC', () => {
     fireEvent.click(byTestId('inventory.desk.form.submit'));
     await waitFor(() => expect(screen.queryByTestId('inventory.desk.form')).toBeNull());
     await waitFor(() =>
-      expect(byTestId('inventory.desk.part.name').textContent).toBe('Baterai Redmi 9 KW'),
+      expect(byTestId('inventory.desk.part.name').textContent?.replaceAll('\u00a0', ' ')).toBe(
+        'Baterai Redmi 9 KW',
+      ),
     );
   });
 

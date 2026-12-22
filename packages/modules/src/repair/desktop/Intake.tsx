@@ -8,7 +8,7 @@ import { useIntakeDeposit, useIntakeDraft, useOpenTicket } from '../intake-draft
 import { useIntakeHints, type IntakeHintsView } from '../intake-hints-view.js';
 import { useListedQuote } from '../intake-prices.js';
 import type { ListedLine } from '../listed-quote.js';
-import { formatMoney, formatPhone, t } from '@bolusi/i18n';
+import { formatMoney, formatPhone, holdLastWord, t } from '@bolusi/i18n';
 import {
   Button,
   Banner,
@@ -1806,7 +1806,7 @@ function Summary({
                       ? jump(row.key, row.value === '' ? tn('repair.desk.incomplete') : row.value)
                       : row.value === ''
                         ? '–'
-                        : row.value}
+                        : holdLastWord(row.value)}
                   </dd>
                 </div>
               </div>

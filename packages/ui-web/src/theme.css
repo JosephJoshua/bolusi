@@ -97,6 +97,8 @@
     font-family: var(--font-sans);
     font-size: var(--b-text-body);
     line-height: var(--b-text-body-line);
+    /* As on the phone: wrapped text never leaves a word alone on its last line. */
+    text-wrap: pretty;
     -webkit-font-smoothing: antialiased;
   }
   :focus-visible {

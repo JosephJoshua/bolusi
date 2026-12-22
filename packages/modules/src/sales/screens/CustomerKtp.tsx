@@ -164,6 +164,8 @@ export function KtpStep({
           <View style={styles.gap}>
             <KtpCard photo={form.photo} small testID={`${testID}.photo`} />
             <InlineAction
+              // What the photo was read as is a sentence or two: the button goes under it.
+              besideMax={0}
               action={
                 <TextButton
                   label={tsales('sales.ktp.takeAgain')}

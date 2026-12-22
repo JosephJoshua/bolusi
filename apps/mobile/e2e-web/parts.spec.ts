@@ -84,9 +84,9 @@ test("a part used fast is to order: what to order, how long it lasts, and the ow
   // Ordering is the step to take here.
   await expect(page.getByTestId('inventory.list.orderLow').first()).toHaveText('Pesan semua');
   // A part this store already asked another store for says so, so nobody asks twice.
-  await expect(page.getByText(/\d+ sudah diminta/).first()).toBeVisible();
+  await expect(page.getByText(/\d+ sudah\sdiminta/).first()).toBeVisible();
   await page
-    .getByText(/\d+ sudah diminta/)
+    .getByText(/\d+ sudah\sdiminta/)
     .first()
     .scrollIntoViewIfNeeded();
   await shoot('low-list');

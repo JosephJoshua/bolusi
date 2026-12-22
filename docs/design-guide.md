@@ -144,7 +144,9 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
   - Text and its one action share a row: the text wraps, the button stays at
     the end (`InlineAction`). A fact's action sits at the end of its label
     (`Fact`), a section's at the end of its title (`Section` `action`). A short
-    button never drops to a line of its own at the left.
+    button never drops to a line of its own at the left. The exception is a
+    sentence the button would squeeze into three lines or more: it keeps the
+    whole width and the button goes under it (`InlineAction besideMax={0}`).
   - A record page's other moves live in "Lainnya" beside the next step at the
     bottom (`BottomActions`), not in a row of pills on the page. With no next
     step, the likeliest other move takes its place; never a lone "Lainnya"
@@ -427,6 +429,11 @@ name), whose full text is one tap away.
 **Values never split mid-phrase.** A money amount, a date or a name stays on
 one line ("Rp" and "50.000" together). Let the label beside it wrap instead
 (`repairStyles.rowText` beside `rowValue`), or give the value its own line.
+
+**Lines end where a reader would pause.** A short word never stands alone on
+the last line: the shared text components hold it to the word before
+(`holdLastWord`). Instructions read one at a time, as in Latihan, give each
+sentence its own line (`sentenceLines`).
 
 **Dates are picked, never typed.** A form's date is a `DayField` (phone:
 `screen-kit/screens/day-field.tsx`, PC: `screen-kit/desktop/day-field.tsx`):

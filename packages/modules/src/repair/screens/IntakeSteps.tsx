@@ -854,6 +854,8 @@ function ListedPrice({
   return (
     <View style={styles.listed} testID={testID}>
       <InlineAction
+        // Two sentences: they keep the whole width, the button under them.
+        besideMax={below && !mayDiscount ? 0 : undefined}
         action={
           !below ? null : mayDiscount ? (
             <TextButton

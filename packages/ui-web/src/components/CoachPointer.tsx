@@ -319,7 +319,10 @@ export function CoachPointer({
         {helper}
         {picture}
         <div className="flex min-w-0 flex-col items-start gap-2">
-          <p className="text-heading font-semibold text-text" data-testid="ui.coach.say">
+          <p
+            className="whitespace-pre-line text-heading font-semibold text-text"
+            data-testid="ui.coach.say"
+          >
             {say}
           </p>
           {action === undefined ? null : (

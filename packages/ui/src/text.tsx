@@ -10,11 +10,14 @@
  *
  * Every text in the app goes through these instead of `react-native`'s (the lint rule says so).
  */
+import { holdLastWord } from '@bolusi/i18n';
 import { createContext, useContext, type ComponentPropsWithRef, type ReactNode } from 'react';
 import {
   Animated,
+  Platform,
   Text as RNText,
   TextInput as RNTextInput,
+  type TextStyle,
   useWindowDimensions,
 } from 'react-native';
 
@@ -32,6 +35,18 @@ export function useFontScale(): number {
 }
 
 /**
+ * Wrapped text never leaves a short word alone on its last line. iOS breaks lines so when told to
+ * (`lineBreakStrategyIOS`) and the browser does for longer text; Android cannot, and its even
+ * lines break a short sentence early, so there and in the browser the last two words are held
+ * together.
+ */
+const PRETTY = Platform.OS === 'web' ? ({ textWrap: 'pretty' } as object as TextStyle) : null;
+
+const hold = (text: string): string => (Platform.OS === 'ios' ? text : holdLastWord(text));
+const held = (children: ReactNode): ReactNode =>
+  typeof children === 'string' ? hold(children) : children;
+
+/**
  * Text never cuts itself off: labels, titles, chips and amounts wrap or the layout changes
  * (design guide §9). The one exception, a long value someone typed shown in a list row, is
  * `ValueText`.
@@ -41,8 +56,17 @@ export type TextProps = Omit<
   'numberOfLines' | 'ellipsizeMode'
 >;
 
-export function Text(props: TextProps): React.JSX.Element {
-  return <RNText key={useContext(FontScaleContext)} {...props} />;
+export function Text({ style, children, ...props }: TextProps): React.JSX.Element {
+  return (
+    <RNText
+      key={useContext(FontScaleContext)}
+      lineBreakStrategyIOS="push-out"
+      {...props}
+      style={[PRETTY, style]}
+    >
+      {held(children)}
+    </RNText>
+  );
 }
 
 /**
@@ -52,10 +76,22 @@ export function Text(props: TextProps): React.JSX.Element {
  */
 export function ValueText({
   lines,
+  style,
+  children,
   ...props
 }: TextProps & { readonly lines: number }): React.JSX.Element {
   const marked = { ...props, dataSet: { ellipsis: 'value' } } as TextProps;
-  return <RNText key={useContext(FontScaleContext)} numberOfLines={lines} {...marked} />;
+  return (
+    <RNText
+      key={useContext(FontScaleContext)}
+      numberOfLines={lines}
+      lineBreakStrategyIOS="push-out"
+      {...marked}
+      style={[PRETTY, style]}
+    >
+      {held(children)}
+    </RNText>
+  );
 }
 
 /**
@@ -70,10 +106,24 @@ export const SCROLLS_SIDEWAYS = { dataSet: { scrollX: 'row' } } as object;
  * bound to the view they started on, so a fresh view under the same animated node crashes Android
  * ("Animated node is already attached to a view").
  */
-export function AnimatedText(
-  props: Omit<ComponentPropsWithRef<typeof Animated.Text>, 'numberOfLines' | 'ellipsizeMode'>,
-): React.JSX.Element {
-  return <Animated.Text key={useContext(FontScaleContext)} {...props} />;
+export function AnimatedText({
+  style,
+  children,
+  ...props
+}: Omit<
+  ComponentPropsWithRef<typeof Animated.Text>,
+  'numberOfLines' | 'ellipsizeMode'
+>): React.JSX.Element {
+  return (
+    <Animated.Text
+      key={useContext(FontScaleContext)}
+      lineBreakStrategyIOS="push-out"
+      {...props}
+      style={PRETTY === null ? style : [PRETTY, style]}
+    >
+      {typeof children === 'string' ? hold(children) : children}
+    </Animated.Text>
+  );
 }
 
 /** The bare input under the design system's fields. Screens use `TextInput` or `SearchField`. */

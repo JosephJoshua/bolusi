@@ -181,7 +181,7 @@ it('shows an owner the count that lowered stock, with who counted and why, until
   expect(row.textContent).toContain('Redmi Note 10');
   expect(row.textContent?.replaceAll('\u00a0', ' ')).toContain('Dihitung 2 dari 3');
   expect(row.textContent).toContain('Siti Rahayu');
-  expect(row.textContent).toContain('Pecah 1 saat dipasang');
+  expect(row.textContent?.replaceAll('\u00a0', ' ')).toContain('Pecah 1 saat dipasang');
   expect(row.textContent).toContain('Kurang 1');
   fireEvent.click(row);
   fireEvent.click(await screen.findByTestId('repair.desk.attention.flagged.check'));

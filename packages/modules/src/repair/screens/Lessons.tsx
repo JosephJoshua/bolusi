@@ -24,6 +24,7 @@ import { Animated, Pressable, StyleSheet, useWindowDimensions, View } from 'reac
 
 import { tn } from '../i18n.js';
 import type { Lesson, LessonId, Saved } from '../lesson.js';
+import { sentenceLines } from '../lesson-lines.js';
 import { resultOf } from '../lesson-pages.js';
 import { useSpoken } from '../lesson-speaker.js';
 import { ableLine, chooseLines, missedLine } from '../lesson-voice.js';
@@ -241,7 +242,7 @@ export function LessonIntro({
         style={[styles.bubble, bubble]}
         onLayout={(event) => setAsks(event.nativeEvent.layout.height)}
       >
-        <Text style={styles.asks}>{tn(lesson.asks)}</Text>
+        <Text style={styles.asks}>{sentenceLines(tn(lesson.asks))}</Text>
         <View style={[styles.tail, ALONE.has(lesson.scene) ? styles.tailMiddle : null]} />
       </Animated.View>
       <Scene
@@ -250,7 +251,7 @@ export function LessonIntro({
       />
       <View style={styles.task} onLayout={(event) => setIntro(event.nativeEvent.layout.height)}>
         <SpeakingHelper size={size.iconState} />
-        <Text style={[styles.said, styles.words]}>{tn(lesson.intro)}</Text>
+        <Text style={[styles.said, styles.words]}>{sentenceLines(tn(lesson.intro))}</Text>
       </View>
     </AppShell>
   );
