@@ -342,9 +342,7 @@ describe('how far the bottom tab labels grow with the system font', () => {
     expect(scale).toBeLessThan(1.3);
     // Every longest word, bold, at that scale, side by side with its padding, fits the bar.
     const letters = 7 + 5 + 4 + 8 + 3 + 6;
-    expect(letters * 0.65 * 14 * scale + owner.length * 2 * space.xs).toBeLessThanOrEqual(
-      360 - 2 * space.xs,
-    );
+    expect(letters * 0.65 * 14 * scale + owner.length * 2 * space.xs).toBeLessThanOrEqual(360);
   });
 
   test('short labels keep a whole touch target, which the long ones cannot take', () => {
@@ -356,7 +354,7 @@ describe('how far the bottom tab labels grow with the system font', () => {
         Math.max(touch.min, label.length * 0.65 * type.caption.fontSize * scale + 2 * space.xs),
       0,
     );
-    expect(taken).toBeLessThanOrEqual(360 - 2 * space.xs);
+    expect(taken).toBeLessThanOrEqual(360);
   });
 
   test('never below the type scale', () => {

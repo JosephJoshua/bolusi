@@ -598,4 +598,21 @@ test('an owner sees a customer whose bon is overdue and opens their page', async
     page.getByText('Yulianus Wenda', { exact: true }).filter({ visible: true }).first(),
   ).toBeVisible();
   await shoot(page, 'phone-bon-customer');
+  // Back goes to Perlu dicek, which opened them, not to Pelanggan.
+  await page.getByTestId('sales.customers.page.back').filter({ visible: true }).first().click();
+  await expect(page.getByTestId('attention')).toBeVisible();
+  // Jual, opened by its tab, no longer leads back there.
+  await page.getByTestId('shell-tabs.sell').first().click();
+  await page
+    .getByTestId(/^sales\.customers\.row\./)
+    .filter({ visible: true })
+    .first()
+    .click();
+  await page.getByTestId('sales.customers.page.back').filter({ visible: true }).first().click();
+  await expect(
+    page
+      .getByTestId(/^sales\.customers\.row\./)
+      .filter({ visible: true })
+      .first(),
+  ).toBeVisible();
 });
