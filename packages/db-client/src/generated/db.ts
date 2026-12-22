@@ -1289,6 +1289,7 @@ export interface RepairStorePrintSettings {
   logoSha256: string | null;
   name: string | null;
   phone: string;
+  receiptNote: string | null;
   storeId: string | null;
   tenantId: string;
   updatedAt: number;
@@ -1471,6 +1472,16 @@ export interface SalesCustomerKtps {
   recordedBy: string;
   storeId: string;
   tenantId: string;
+}
+
+export interface SalesEmptiedCarts {
+  emptiedAt: number;
+  emptiedBy: string;
+  id: string;
+  lines: string;
+  storeId: string;
+  tenantId: string;
+  total: number | null;
 }
 
 export interface SalesOpeningBons {
@@ -1889,6 +1900,7 @@ export interface DB {
   salesCustomerCategories: SalesCustomerCategories;
   salesCustomerKtpMarks: SalesCustomerKtpMarks;
   salesCustomerKtps: SalesCustomerKtps;
+  salesEmptiedCarts: SalesEmptiedCarts;
   salesOpeningBons: SalesOpeningBons;
   salesOrderLinks: SalesOrderLinks;
   salesOrderWords: SalesOrderWords;

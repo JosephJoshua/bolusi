@@ -63,6 +63,37 @@ describe('a phone’s Bluetooth receipt printer', () => {
     expect(dialog).not.toHaveBeenCalled();
   });
 
+  test('the drawer opens on the picked printer once turned on, and a receipt waits its turn', async () => {
+    const { port, receipts } = setup();
+    const printers = receipts.printers!;
+    expect(await printers.opensDrawer()).toBe(false);
+    await printers.setOpensDrawer(true);
+    expect(await printers.opensDrawer()).toBe(true);
+    const pulse = new Uint8Array([0x1b, 0x70, 0, 25, 250]);
+    // No printer picked: nothing to open.
+    await printers.pulseDrawer(pulse, 'Buka laci kas');
+    expect(port.send).not.toHaveBeenCalled();
+
+    await printers.list!();
+    await printers.choose('AA:01');
+    const sent: Uint8Array[] = [];
+    let opened = (): void => undefined;
+    vi.mocked(port.send).mockImplementation((_id, bytes) => {
+      sent.push(bytes);
+      return bytes === pulse ? new Promise((_, reject) => (opened = reject)) : Promise.resolve();
+    });
+    const drawer = printers.pulseDrawer(pulse, 'Buka laci kas').catch(() => 'shut');
+    await vi.waitFor(() => expect(sent).toEqual([pulse]));
+    const printed = receipts.print(job);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(sent).toEqual([pulse]);
+    // The drawer failing does not lose the receipt behind it.
+    opened();
+    expect(await drawer).toBe('shut');
+    expect(await printed).toBe('done');
+    expect(sent).toEqual([pulse, job.bytes]);
+  });
+
   test('the picked printer stays listed while it is out of reach, and can be cleared', async () => {
     const first = setup();
     await first.receipts.printers!.list!();

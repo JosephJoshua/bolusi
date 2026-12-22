@@ -835,6 +835,10 @@ test('the counter picks this phone’s Bluetooth receipt printer and prints a sa
   await expect(page.getByTestId('sales.receiptPrinter.sent').first()).toContainText(
     'Contoh struk terkirim ke printer.',
   );
+  const drawer = page.getByTestId('sales.receiptPrinter.drawer').first();
+  await expect(drawer.getByRole('switch')).not.toBeChecked();
+  await drawer.click();
+  await expect(drawer.getByRole('switch')).toBeChecked();
   await shoot(page, 'receipt-printer-picked');
 });
 

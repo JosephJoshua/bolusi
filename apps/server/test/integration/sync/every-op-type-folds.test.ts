@@ -1254,6 +1254,7 @@ function journey(world: ChainWorld): OpSpec[] {
       type: 'repair.store_print_settings_changed',
       entityType: 'repair_store_print_settings',
       entityId: world.storeId,
+      schemaVersion: 2,
       payload: {
         name: 'Bolusi Cell Sorong',
         address: 'Jl. Basuki Rahmat No. 12',
@@ -1262,6 +1263,7 @@ function journey(world: ChainWorld): OpSpec[] {
         logoOnDotMatrix: false,
         intakeTerms: 'Bawa nota ini saat ambil HP.',
         handoverTerms: null,
+        receiptNote: 'Follow IG @bolusicell.',
       },
     },
     {
@@ -2294,6 +2296,18 @@ function journey(world: ChainWorld): OpSpec[] {
       entityType: 'sales_order_link',
       entityId: customer,
       payload: orderLink(world, customer),
+    },
+    // A cart emptied before it was paid, one of its items without a price.
+    {
+      type: 'sales.cart_emptied',
+      entityType: 'sales_emptied_cart',
+      entityId: id(0x9ee),
+      payload: {
+        lines: [
+          { itemId: id(0x9ef), name: 'LCD Oppo A3s', qty: 2, unitPrice: 250_000 },
+          { itemId: id(0x9f0), name: 'Tempered glass', qty: 1, unitPrice: null },
+        ],
+      },
     },
     // "Mulai pakai Bolusi": the owner copies a bon from the paper book, cancels it as entered on
     // the wrong customer, and enters the customer's old Titipan, then cancels that too.

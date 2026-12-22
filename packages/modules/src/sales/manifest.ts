@@ -29,6 +29,7 @@ import {
   salesOrderLinksTable,
   salesCustomerKtpMarksTable,
   salesCustomerKtpsTable,
+  salesEmptiedCartsTable,
 } from './applier.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
 import { REPAIR_PERMISSION } from '../repair/constants.js';
@@ -44,6 +45,8 @@ import {
   addSaleCustomerInput,
   openCheckoutHandler,
   openCheckoutInput,
+  recordEmptiedCartHandler,
+  recordEmptiedCartInput,
   recordSaleHandler,
   recordSaleInput,
   cancelSaleHandler,
@@ -218,6 +221,7 @@ export const salesModuleManifest = {
       [SALES_TABLE.orderLinks]: salesOrderLinksTable,
       [SALES_TABLE.customerKtps]: salesCustomerKtpsTable,
       [SALES_TABLE.customerKtpMarks]: salesCustomerKtpMarksTable,
+      [SALES_TABLE.emptiedCarts]: salesEmptiedCartsTable,
     },
   },
 
@@ -284,6 +288,11 @@ export const salesModuleManifest = {
       permission: P.sell,
       input: openCheckoutInput,
       handler: openCheckoutHandler,
+    },
+    recordEmptiedCart: {
+      permission: P.sell,
+      input: recordEmptiedCartInput,
+      handler: recordEmptiedCartHandler,
     },
     recordSale: {
       permission: P.sell,
