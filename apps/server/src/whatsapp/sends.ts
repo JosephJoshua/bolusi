@@ -4,7 +4,7 @@
 // AT MOST ONCE. The caller picks the message's id, and the row is written before WhatsApp is asked,
 // so a retry, a second server or a restart never messages (or pays for) the same thing twice. The
 // row starts `unconfirmed` and stays so when no answer came: the message may have gone out. A later
-// delivery event settles it, since it carries our id.
+// delivery event settles it when the carrier hands our id back with it.
 //
 // A person's own connection is never used here: only the store's.
 import type { ForTenant, TenantDb } from '@bolusi/db-server';
@@ -183,13 +183,16 @@ export async function sendFromStore(
   let providerMessageId: string;
   try {
     providerMessageId = await inTime(
-      deps.whatsapp.sendTemplate(connectionId, {
-        reference: id,
-        to,
-        template,
-        language,
-        values,
-      }),
+      deps.whatsapp.sendTemplate(
+        { tenantId, id: connectionId },
+        {
+          reference: id,
+          to,
+          template,
+          language,
+          values,
+        },
+      ),
     );
   } catch (error) {
     if (!(error instanceof WhatsAppRefusal)) return { status: 'unconfirmed' };
@@ -225,24 +228,42 @@ export async function sendFromStore(
 
 /** What WhatsApp says became of a message. */
 export interface DeliveryEvent {
-  /** Our id for the message, as given when it was sent. */
-  readonly reference: string;
+  /** Our id for the message, from a carrier that hands it back. */
+  readonly reference?: string;
   readonly providerMessageId: string;
   readonly state: Exclude<SendState, { readonly status: 'unconfirmed' }>;
   readonly charge?: WhatsAppCharge;
 }
 
+/** How long after a message was claimed an event may still overtake WhatsApp's answer to it. */
+const ANSWER_DUE_WITHIN_MS = 2 * ANSWER_WITHIN_MS;
+
 /**
- * Records a delivery event that arrived for a connection, once its sender is proven. Null when that
- * connection sent no such message. Repeats and late events change nothing.
+ * Records a delivery event that arrived for a connection, once its sender is proven. Repeats and
+ * late events change nothing. Null when that connection sent no such message, as for one staff sent
+ * from the phone. `notYet` when it may be about a message whose id is still on its way here: the
+ * event must be delivered again, so its receiver answers with an error.
  */
 export async function recordDelivery(
   deps: Pick<WhatsAppSendDeps, 'forTenant' | 'now'>,
   tenantId: string,
   connectionId: string,
   event: DeliveryEvent,
-): Promise<SendState | null> {
-  return deps.forTenant(tenantId, (db) =>
-    recordNews(db, connectionId, event.reference, event, deps.now()),
-  );
+): Promise<SendState | 'notYet' | null> {
+  return deps.forTenant(tenantId, async (db) => {
+    const now = deps.now();
+    const mine = db
+      .selectFrom('whatsappSends')
+      .select('id')
+      .where('connectionId', '=', connectionId);
+    const sendId =
+      event.reference ??
+      (await mine.where('providerMessageId', '=', event.providerMessageId).executeTakeFirst())?.id;
+    if (sendId !== undefined) return recordNews(db, connectionId, sendId, event, now);
+    const waiting = await mine
+      .where('status', '=', 'unconfirmed')
+      .where('createdAt', '>', String(now - ANSWER_DUE_WITHIN_MS))
+      .executeTakeFirst();
+    return waiting === undefined ? null : 'notYet';
+  });
 }

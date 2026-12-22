@@ -343,7 +343,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
   // shows them as today's at any hour.
   const start = dayStart(now);
   const today = (hoursAgo: number): number =>
-    Math.max(now - hoursAgo * HOUR, start + Math.round(((now - start) * (4 - hoursAgo)) / 4));
+    Math.floor(Math.max(now - hoursAgo * HOUR, start + ((now - start) * (4 - hoursAgo)) / 4));
   // The last count, always before midnight, so today's cash is still to count at any hour.
   const lastNight = Math.min(now - 14 * HOUR, start - HOUR);
   const entries: DemoEntry[] = [

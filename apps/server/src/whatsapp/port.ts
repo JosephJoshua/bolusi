@@ -15,7 +15,7 @@ export type WhatsAppFailure =
   | 'other';
 
 export interface WhatsAppTemplateMessage {
-  /** Bolusi's id for the message. The carrier hands it back with every delivery event. */
+  /** Bolusi's id for the message, for a carrier that hands it back with delivery events. */
   readonly reference: string;
   /** Country code first, digits only (`whatsAppNumber` in modules shared/whatsapp.ts). */
   readonly to: string;
@@ -34,11 +34,20 @@ export class WhatsAppRefusal extends Error {
   }
 }
 
+/** A connected number, and the business it belongs to. */
+export interface WhatsAppConnectionRef {
+  readonly tenantId: string;
+  readonly id: string;
+}
+
 export interface WhatsAppPort {
   /**
    * Sends an approved template from a connected number and returns WhatsApp's id for the message.
    * Throws `WhatsAppRefusal` only when the message was certainly not sent; any other error means
    * nobody knows, so it is never sent a second time.
    */
-  sendTemplate(connectionId: string, message: WhatsAppTemplateMessage): Promise<string>;
+  sendTemplate(
+    connection: WhatsAppConnectionRef,
+    message: WhatsAppTemplateMessage,
+  ): Promise<string>;
 }
