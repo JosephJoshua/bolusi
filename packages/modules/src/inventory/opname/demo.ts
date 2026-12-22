@@ -17,7 +17,6 @@ import {
   lossValue,
   unpricedLoss,
   partsAwaitingRecount,
-  pendingRecounts,
   sheetChangedParts,
   stockAt,
   type OpnameCount,
@@ -100,11 +99,16 @@ export function demoOpnames(options: DemoOpnamesOptions) {
   let numbers = 2;
 
   const find = (opnameId: unknown): DemoOpname => {
-    const opname = opnames.find((one) => one.head.id === opnameId);
+    const opname = seek(opnameId);
     if (opname === undefined) {
       throw INVENTORY_REFUSALS.refuse('opnameNotFound', { code: 'ENTITY_NOT_FOUND' });
     }
     return opname;
+  };
+  const seek = (opnameId: unknown): DemoOpname | undefined =>
+    opnames.find((one) => one.head.id === opnameId);
+  const requireCounting = (opname: DemoOpname): void => {
+    if (opname.head.stage !== 'counting') throw INVENTORY_REFUSALS.refuse('opnameNotCounting');
   };
   const isOpen = (opname: DemoOpname): boolean =>
     opname.head.stage === 'counting' || opname.head.stage === 'submitted';
@@ -115,6 +119,9 @@ export function demoOpnames(options: DemoOpnamesOptions) {
   /** The moves of each counted part, as the sheet's changed lines read them. */
   const movesOf = (counts: readonly { readonly itemId: string }[]) =>
     new Map(counts.map((count) => [count.itemId, movementsOf(count.itemId)]));
+
+  const adjustedLines = (opname: DemoOpname): Movement[] =>
+    options.movements().filter((m) => m.useKind === OPNAME_USE_KIND && m.useId === opname.head.id);
 
   const toRow = (opname: DemoOpname): OpnameRow => {
     const byPart = latestCounts(opname.counts, null);
@@ -131,22 +138,12 @@ export function demoOpnames(options: DemoOpnamesOptions) {
       unapplied:
         opname.head.adjusted === null
           ? 0
-          : Math.max(
-              0,
-              opname.head.adjusted -
-                options
-                  .movements()
-                  .filter((m) => m.useKind === OPNAME_USE_KIND && m.useId === opname.head.id)
-                  .length,
-            ),
+          : Math.max(0, opname.head.adjusted - adjustedLines(opname).length),
     };
   };
 
   const lines = (opname: DemoOpname, uncountedAt: number): OpnameLine[] => {
-    const byPart = latestCounts(opname.counts, null);
-    const itemIds = scope(opname)
-      .filter((item) => !item.archived || byPart.has(item.id))
-      .map((item) => item.id);
+    const itemIds = scope(opname).map((item) => item.id);
     return foldOpnameLines({
       opnameId: opname.head.id,
       itemIds,
@@ -164,14 +161,34 @@ export function demoOpnames(options: DemoOpnamesOptions) {
       options.termsOf(itemId),
     ).average;
 
+  /** The changes an approval makes; once approved, those it named that were not made. */
   const plan = (opname: DemoOpname, missingAsZero: boolean) => {
+    const { head } = opname;
     const at = uncountedAtOf(opname);
-    return lines(opname, at)
-      .map((line) => {
-        const adjustment = adjustmentOf(line, missingAsZero, Math.min(at, options.clock()));
-        return adjustment === null ? null : { itemId: line.itemId, ...adjustment };
-      })
-      .filter((one) => one !== null);
+    const done = head.stage === 'approved' ? adjustedLines(opname) : [];
+    return lines(opname, at).flatMap((line) => {
+      const adjustment = adjustmentOf(
+        line,
+        head.stage === 'approved' ? head.missingAsZero : missingAsZero,
+        at,
+      );
+      return adjustment === null ||
+        done.some((one) => one.itemId === line.itemId && one.place === line.place)
+        ? []
+        : [{ itemId: line.itemId, ...adjustment }];
+    });
+  };
+  const adjust = (opname: DemoOpname, adjustments: ReturnType<typeof plan>): void => {
+    for (const one of adjustments) {
+      options.record(one.itemId, 'counted', one.counted - one.expected, {
+        place: one.place,
+        counted: one.counted,
+        useKind: OPNAME_USE_KIND,
+        useId: opname.head.id,
+        useLabel: opname.head.opnameNumber,
+        at: one.countedAt,
+      });
+    }
   };
 
   const review = (opname: DemoOpname, missingAsZero: boolean): OpnameReview => {
@@ -225,7 +242,8 @@ export function demoOpnames(options: DemoOpnamesOptions) {
     listOpnames: () =>
       page([...opnames].sort((a, b) => b.head.startedAt - a.head.startedAt).map(toRow)),
     opnameSheet: (input): ReturnType<typeof page<OpnameSheet>> => {
-      const opname = find(input['opnameId']);
+      const opname = seek(input['opnameId']);
+      if (opname === undefined) return page([]);
       const counts = sheetCounts(opname.counts);
       const pending = new Set(
         partsAwaitingRecount(opname.recounts, opname.counts, movesOf(opname.counts)),
@@ -240,11 +258,10 @@ export function demoOpnames(options: DemoOpnamesOptions) {
       return page([{ opname: toRow(opname), lines: sheetLines }]);
     },
     opnameSheets: (input) => {
-      const opname = find(input['opnameId']);
       return page(
-        opname.sheets.map((sheet) => ({
+        (seek(input['opnameId'])?.sheets ?? []).map((sheet) => ({
           sheetId: sheet.id,
-          opnameId: opname.head.id,
+          opnameId: String(input['opnameId']),
           printedAt: sheet.printedAt,
           printedBy: sheet.printedBy,
           printedByName: nameOf(sheet.printedBy),
@@ -271,11 +288,13 @@ export function demoOpnames(options: DemoOpnamesOptions) {
     },
     opnameReview: (input) => {
       require(P.manage);
-      return page([review(find(input['opnameId']), input['missingAsZero'] === true)]);
+      const opname = seek(input['opnameId']);
+      return page(opname === undefined ? [] : [review(opname, input['missingAsZero'] === true)]);
     },
     opnameApprovalPlan: (input): ReturnType<typeof page<OpnameApprovalPlan>> => {
       require(P.approve);
-      const opname = find(input['opnameId']);
+      const opname = seek(input['opnameId']);
+      if (opname === undefined) return page([]);
       return page([
         {
           opnameId: opname.head.id,
@@ -327,6 +346,7 @@ export function demoOpnames(options: DemoOpnamesOptions) {
     printOpnameSheet: (input) => {
       const who = require(P.count);
       const opname = find(input['opnameId']);
+      requireCounting(opname);
       const id = options.newId('sheet');
       opname.sheets.push({ id, printedAt: options.clock(), printedBy: who.userId });
       return { sheetId: id };
@@ -335,25 +355,24 @@ export function demoOpnames(options: DemoOpnamesOptions) {
       const who = require(P.count);
       remember(who);
       const opname = find(input['opnameId']);
-      if (opname.head.stage !== 'counting') throw INVENTORY_REFUSALS.refuse('opnameNotCounting');
+      requireCounting(opname);
       const sheetId = (input['sheetId'] as string | null | undefined) ?? null;
       const sheet = opname.sheets.find((one) => one.id === sheetId);
-      const latest = latestCounts(opname.counts, null);
       const counts = input['counts'] as { itemId: string; counted: number; rusak?: boolean }[];
       const inOpname = new Set(scope(opname).map((item) => item.id));
-      if (counts.some((count) => !inOpname.has(count.itemId))) {
-        throw INVENTORY_REFUSALS.refuse('notInOpname', { code: 'VALIDATION_FAILED' });
+      for (const { itemId } of counts) {
+        if (!options.items().some((item) => item.id === itemId)) {
+          throw INVENTORY_REFUSALS.refuse('itemNotFound', { code: 'ENTITY_NOT_FOUND' });
+        }
+        if (!inOpname.has(itemId)) {
+          throw INVENTORY_REFUSALS.refuse('notInOpname', { code: 'VALIDATION_FAILED' });
+        }
+        if (opname.recounts.get(itemId)?.fromUser === who.userId) {
+          throw INVENTORY_REFUSALS.refuse('recountByOther');
+        }
       }
       const ids: string[] = [];
       for (const count of counts) {
-        const recount = opname.recounts.get(count.itemId);
-        if (
-          recount !== undefined &&
-          recount.fromUser === who.userId &&
-          pendingRecounts(opname.recounts, latest).includes(count.itemId)
-        ) {
-          throw INVENTORY_REFUSALS.refuse('recountByOther');
-        }
         const at = options.clock();
         const id = options.newId('count');
         ids.push(id);
@@ -373,7 +392,7 @@ export function demoOpnames(options: DemoOpnamesOptions) {
     submitOpname: (input) => {
       const who = require(P.count);
       const opname = find(input['opnameId']);
-      if (opname.head.stage !== 'counting') throw INVENTORY_REFUSALS.refuse('opnameNotCounting');
+      requireCounting(opname);
       if (sheetChangedParts(opname.counts, movesOf(opname.counts)).size > 0) {
         throw INVENTORY_REFUSALS.refuse('sheetChanged');
       }
@@ -398,6 +417,8 @@ export function demoOpnames(options: DemoOpnamesOptions) {
           fromUser: latest.get(itemId)?.userId ?? null,
         });
       }
+      // As the applier: a part sent back is counted again, so counting is open again.
+      opname.head = { ...opname.head, stage: 'counting' };
       return { opnameId: opname.head.id };
     },
     approveOpname: (input) => {
@@ -420,18 +441,19 @@ export function demoOpnames(options: DemoOpnamesOptions) {
       ) {
         throw INVENTORY_REFUSALS.refuse('overStockLossLimit', { code: 'PERMISSION_DENIED' });
       }
-      for (const one of adjustments) {
-        options.record(one.itemId, 'counted', one.counted - one.expected, {
-          place: one.place,
-          counted: one.counted,
-          useKind: OPNAME_USE_KIND,
-          useId: opname.head.id,
-          useLabel: opname.head.opnameNumber,
-          at: one.countedAt,
-        });
-      }
+      adjust(opname, adjustments);
       close(opname, 'approved', who, noteOf(input));
       opname.head = { ...opname.head, missingAsZero, adjusted: adjustments.length };
+      return { opnameId: opname.head.id, adjusted: adjustments.length };
+    },
+    applyOpname: (input) => {
+      const who = require(P.approve);
+      const opname = find(input['opnameId']);
+      const adjustments = plan(opname, false);
+      if (adjustments.length > 0 && opname.head.closedBy !== who.userId) {
+        throw INVENTORY_REFUSALS.refuse('opnameNotSubmitted');
+      }
+      adjust(opname, adjustments);
       return { opnameId: opname.head.id, adjusted: adjustments.length };
     },
     rejectOpname: (input) => {
