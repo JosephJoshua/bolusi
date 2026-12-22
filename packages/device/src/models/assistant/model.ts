@@ -2,6 +2,7 @@
 // worded, and beside it each figure the answer came from, so every number can be checked. Both apps
 // draw these; the wording of periods, stores and amounts lives here once.
 import {
+  AI_HABIT_QUIET_DAYS,
   type AiDraft,
   type AiMemory,
   type AskLook,
@@ -203,16 +204,93 @@ export function assistantConversations(
 export interface AssistantMemory {
   readonly id: string;
   readonly text: string;
-  /** "Hari ini", "Kemarin" or "28 November 2026": when it was told. */
+  /** When it was kept, then the questions it was seen in or the last day it holds. */
   readonly when: string;
+  /** For everyone in the business. */
+  readonly shared: boolean;
+  /** Not used for everyone until this owner says so. */
+  readonly proposed: boolean;
+  /** Seen in their questions, rather than told. */
+  readonly habit: boolean;
+  /** Learned at night and not shown to them yet. */
+  readonly fresh: boolean;
+  readonly forgettable: boolean;
 }
 
-export function assistantMemories(res: MemoriesRes, now: number): readonly AssistantMemory[] {
-  return res.memories.map(({ id, text, keptAt }) => ({
-    id,
-    text,
-    when: conversationWhen(keptAt, now),
-  }));
+/** What it remembers, and whether it learns by itself. */
+export interface AssistantMemories {
+  readonly items: readonly AssistantMemory[];
+  readonly learns: boolean;
+}
+
+export function assistantMemories(res: MemoriesRes, now: number): AssistantMemories {
+  return {
+    items: res.memories.map((one) => ({
+      id: one.id,
+      text: one.text,
+      when: [
+        conversationWhen(one.keptAt, now),
+        ...(one.habitTimes === undefined
+          ? []
+          : [t('auth.assistant.memory.habit', { count: one.habitTimes })]),
+        ...(one.until === undefined
+          ? []
+          : [t('auth.assistant.memory.until', { date: aiDayName(one.until) })]),
+      ].join(' · '),
+      shared: one.shared === true,
+      proposed: one.proposed === true,
+      habit: one.habitTimes !== undefined,
+      fresh: one.fresh === true,
+      forgettable: one.forgettable,
+    })),
+    learns: res.learns,
+  };
+}
+
+export interface MemoryGroup {
+  readonly key: 'proposed' | 'yours' | 'business';
+  readonly title: string;
+  readonly hint: string;
+  readonly items: readonly AssistantMemory[];
+}
+
+/** "Yang diingat" in the order it matters: what waits for a yes, the person's own, the business's. */
+export function memoryGroups(items: readonly AssistantMemory[]): readonly MemoryGroup[] {
+  const groups: readonly MemoryGroup[] = [
+    {
+      key: 'proposed',
+      title: t('auth.assistant.memory.proposed'),
+      hint: t('auth.assistant.memory.proposedHint'),
+      items: items.filter((one) => one.proposed),
+    },
+    {
+      key: 'yours',
+      title: t('auth.assistant.memory.yours'),
+      hint: t('auth.assistant.memory.yoursHint'),
+      items: items.filter((one) => !one.shared),
+    },
+    {
+      key: 'business',
+      title: t('auth.assistant.memory.business'),
+      hint: t('auth.assistant.memory.businessHint'),
+      items: items.filter((one) => one.shared && !one.proposed),
+    },
+  ];
+  return groups.filter((group) => group.items.length > 0);
+}
+
+/** What forgetting a note means, asked before it is done. */
+export function forgetQuestion(memory: {
+  readonly text: string;
+  readonly shared?: boolean | undefined;
+  readonly habit?: boolean | undefined;
+}): string {
+  const text = memory.text.replace(/\.$/, '');
+  return memory.shared === true
+    ? t('auth.assistant.memory.confirmBodyAll', { text })
+    : memory.habit === true
+      ? t('auth.assistant.memory.confirmBodyHabit', { text, days: AI_HABIT_QUIET_DAYS })
+      : t('auth.assistant.memory.confirmBody', { text });
 }
 
 /** A reopened conversation's turns, each answered as it was then. */

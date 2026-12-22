@@ -1594,6 +1594,12 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('desktop.assistant.conversation')).toHaveCount(2);
     // It speaks first: what needs a look now, each a tap from its question.
     await expect(page.getByTestId('desktop.assistant.point')).toHaveCount(3);
+    await expect(
+      page.getByTestId('desktop.assistant.proposals').getByTestId('desktop.assistant.share'),
+    ).toHaveCount(1);
+    await expect(
+      page.getByTestId('desktop.assistant.learned').getByTestId('desktop.assistant.remembered'),
+    ).toHaveCount(1);
     await check(`assistant-empty-${size}`);
     const lastTurn = () => page.getByTestId('desktop.assistant.turn').last();
     await page.getByTestId('desktop.assistant.example').first().click();
@@ -1690,21 +1696,28 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     );
     await check(`assistant-remembered-${size}`);
     await page.getByTestId('desktop.assistant.memoriesOpen').click();
-    await expect(page.getByTestId('desktop.assistant.memory')).toHaveCount(2);
+    await expect(page.getByTestId('desktop.assistant.memory')).toHaveCount(5);
     await check(`assistant-memories-${size}`);
     await page.getByTestId('desktop.assistant.forget').first().click();
     await expect(page.getByTestId('desktop.assistant.confirmForget')).toBeVisible();
     await check(`assistant-memory-forget-${size}`);
     await page
       .getByTestId('desktop.assistant.confirmForget')
-      .getByRole('button', { name: 'Lupakan' })
+      .getByRole('button', { name: 'Kembali' })
       .click();
-    await expect(page.getByTestId('desktop.assistant.memory')).toHaveCount(1);
-    await page.getByTestId('desktop.assistant.forget').click();
-    await page
-      .getByTestId('desktop.assistant.confirmForget')
-      .getByRole('button', { name: 'Lupakan' })
-      .click();
+    // A note for everyone waits for the owner's yes, and learning can be switched off.
+    await page.getByTestId('desktop.assistant.share').click();
+    await expect(page.getByTestId('desktop.assistant.share')).toHaveCount(0);
+    await page.getByTestId('desktop.assistant.learns').click();
+    await check(`assistant-memories-agreed-${size}`);
+    for (let left = 4; left >= 0; left -= 1) {
+      await page.getByTestId('desktop.assistant.forget').first().click();
+      await page
+        .getByTestId('desktop.assistant.confirmForget')
+        .getByRole('button', { name: 'Lupakan' })
+        .click();
+      await expect(page.getByTestId('desktop.assistant.memory')).toHaveCount(left);
+    }
     await expect(page.getByTestId('desktop.assistant.memoriesEmpty')).toBeVisible();
     await check(`assistant-memories-empty-${size}`);
     await page.getByTestId('desktop.assistant.conversation').first().click();

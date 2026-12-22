@@ -79,6 +79,15 @@ export interface AiFindings {
   verdictBy: string | null;
 }
 
+export interface AiLearning {
+  learns: Generated<boolean>;
+  learnsFrom: Generated<Int8>;
+  quiet: Generated<Json>;
+  readTo: Generated<Int8>;
+  tenantId: string;
+  userId: string;
+}
+
 export interface AiLimits {
   monthlyRp: Int8;
   scope: string;
@@ -91,9 +100,15 @@ export interface AiLimits {
 export interface AiMemories {
   createdAt: Int8;
   id: string;
+  proposed: Generated<boolean>;
+  seenAt: Int8 | null;
+  shared: Generated<boolean>;
   tenantId: string;
   text: string;
-  turnId: string;
+  times: number | null;
+  topic: string | null;
+  turnId: string | null;
+  until: string | null;
   userId: string;
 }
 
@@ -122,6 +137,7 @@ export interface AiTurns {
   followUps: Json;
   helpful: boolean | null;
   id: string;
+  offered: Generated<boolean>;
   question: string;
   reads: Json | null;
   sources: Generated<Json>;
@@ -2355,6 +2371,7 @@ export interface DB {
   aiCharts: AiCharts;
   aiConversations: AiConversations;
   aiFindings: AiFindings;
+  aiLearning: AiLearning;
   aiLimits: AiLimits;
   aiMemories: AiMemories;
   aiReads: AiReads;

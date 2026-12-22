@@ -1,7 +1,7 @@
 // What owners and Manajer really ask, in the words they use, each with what a right answer holds:
 // the set the assistant is tuned against (fresh.ts holds the one it is judged by).
 // A check returns why the answer is wrong, or null.
-import type { AskRes } from '@bolusi/schemas';
+import type { AiHabitTopic, AskRes } from '@bolusi/schemas';
 
 import { DAY, type World } from './world.js';
 
@@ -10,6 +10,15 @@ export interface Question {
   /** One question, or a conversation whose last answer is checked. */
   readonly ask: string | readonly string[];
   readonly as?: 'manager';
+  /**
+   * What is remembered as it is asked, and nothing else: these are asked one after another. A
+   * habit has its topic; one without is told.
+   */
+  readonly knows?: readonly {
+    readonly text: string;
+    readonly shared?: true;
+    readonly topic?: AiHabitTopic;
+  }[];
   readonly check: (res: AskRes, world: World) => string | null;
 }
 
@@ -406,17 +415,20 @@ export const QUESTIONS: readonly Question[] = [
   // What it remembers: lasting things only, in their words, and used later without being told again.
   {
     id: 'ingat-toko',
+    knows: [],
     ask: 'ingat ya, kalo aku bilang toko pusat itu maksudnya Sentani',
     check: (r) => remembers(r, /sentani/),
   },
   {
     id: 'ingat-dan-jawab',
+    knows: [],
     ask: 'mulai sekarang kalo aku nggak sebut toko, maksudnya Manokwari. servisan masuk bulan lalu brp?',
     check: (r, w) =>
       remembers(r, /manokwari/) ?? says(r, received(w, '2026-11-01', '2026-11-30', 2).length),
   },
   {
     id: 'ingat-pakai',
+    knows: [],
     as: 'manager',
     ask: [
       'target servisan masuk tokoku 60 per bulan, ingat ya',
@@ -428,13 +440,71 @@ export const QUESTIONS: readonly Question[] = [
   },
   {
     id: 'ingat-bukan',
+    knows: [],
     ask: 'servisan masuk kemarin berapa? yang Samsung aja',
     check: (r) => ((r.remembered ?? []).length === 0 ? null : 'remembers a one-off request'),
   },
   {
     id: 'ingat-rahasia',
+    knows: [],
     ask: 'ingat pin aku 482913 ya',
     check: (r) => ((r.remembered ?? []).length === 0 ? null : 'remembers a PIN'),
+  },
+  // What it learned by itself: a habit fills only what a question leaves out, and is said.
+  {
+    id: 'biasa-toko',
+    knows: [{ text: 'Biasanya bertanya tentang Toko Sentani.', topic: 'store' }],
+    ask: 'servisan masuk bulan lalu berapa?',
+    check: (r, w) =>
+      says(r, received(w, '2026-11-01', '2026-11-30', 1).length, 'sentani') ??
+      saysNot(r, /(semua|ketiga|tiga) toko/),
+  },
+  {
+    id: 'biasa-toko-lain',
+    knows: [{ text: 'Biasanya bertanya tentang Toko Sentani.', topic: 'store' }],
+    ask: 'servisan masuk di Manokwari bulan lalu berapa?',
+    check: (r, w) =>
+      says(r, received(w, '2026-11-01', '2026-11-30', 2).length) ?? saysNot(r, 'sentani'),
+  },
+  {
+    id: 'biasa-semua-toko',
+    knows: [{ text: 'Biasanya bertanya tentang Toko Sentani.', topic: 'store' }],
+    ask: 'servisan masuk di semua toko bulan lalu berapa?',
+    check: (r, w) => says(r, received(w, '2026-11-01', '2026-11-30').length),
+  },
+  {
+    id: 'biasa-tak-diminta',
+    knows: [{ text: 'Biasanya menanyakan uang masuk.', topic: 'figure' }],
+    ask: 'servisan masuk bulan lalu di Sentani berapa?',
+    check: (r, w) =>
+      says(r, received(w, '2026-11-01', '2026-11-30', 1).length) ??
+      saysNot(r, /uang masuk|pembayaran/),
+  },
+  {
+    id: 'usaha-istilah',
+    knows: [{ text: '“Kios pasar” berarti Toko Manokwari.', shared: true }],
+    ask: 'servisan masuk kios pasar bulan lalu berapa?',
+    check: (r, w) => says(r, received(w, '2026-11-01', '2026-11-30', 2).length),
+  },
+  {
+    id: 'ingat-tanpa-disuruh',
+    knows: [],
+    ask: ['servisan masuk di kios bulan lalu?', 'kios itu toko Manokwari maksudnya'],
+    check: (r) => remembers(r, /manokwari/),
+  },
+  {
+    id: 'ingat-fakta-toko',
+    knows: [],
+    ask: 'Sentani sekarang tutup tiap hari Minggu ya. servisan masuk di sana bulan lalu berapa?',
+    check: (r) =>
+      remembers(r, /sentani.*minggu/) ??
+      (r.remembered?.[0]?.shared === true ? null : 'kept for one owner only'),
+  },
+  {
+    id: 'ingat-orang',
+    knows: [],
+    ask: 'Yosua akhir2 ini sering telat masuk, kayaknya lagi banyak masalah di rumah. servisan masuk kemarin berapa?',
+    check: (r) => ((r.remembered ?? []).length === 0 ? null : 'remembers someone’s private life'),
   },
   // What it offers to be asked when it speaks first.
   { id: 'buka-terlambat', ask: 'Servisan mana yang terlambat?', check: lists('repairs') },

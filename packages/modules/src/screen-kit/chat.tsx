@@ -3,9 +3,9 @@
 // kept on the server only. One question at a time; a stopped question, or one from a conversation
 // the person has left, never lands. Phone and PC draw this state; the rules live here once.
 import type { AskStep } from '@bolusi/schemas';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-import { useLive } from './charts.js';
+import { useLive, useLoaded } from './charts.js';
 
 /** One question and what came back: null while it is being answered or once stopped. */
 export interface ChatTurn<O> {
@@ -25,6 +25,8 @@ export interface ChatTurn<O> {
 
 /** How the screen follows a question being answered. */
 export interface ChatFollow {
+  /** Asked with a tap on a suggestion rather than written. */
+  readonly offered: boolean;
   /** Aborted when the person stops: the answer stops being written on the server too. */
   readonly signal: AbortSignal;
   readonly onStep: (step: AskStep) => void;
@@ -98,7 +100,7 @@ export function useChat<O>({
   const setQuestion = useCallback((text: string) => setText(text.slice(0, maxLength)), [maxLength]);
 
   const askNow = useCallback(
-    (text: string) => {
+    (text: string, offered: boolean) => {
       const trimmed = text.trim().slice(0, maxLength);
       if (asking || trimmed === '') return;
       generation.current += 1;
@@ -128,6 +130,7 @@ export function useChat<O>({
         setTurns((now) => now.map((turn) => (turn.key === key ? { ...turn, ...change } : turn)));
       };
       void ask(trimmed, conversationId ?? undefined, {
+        offered,
         signal: abort.signal,
         onStep: (step) => update({ step }),
         onText: (written) => update({ written }),
@@ -146,6 +149,8 @@ export function useChat<O>({
     },
     [ask, asking, conversationId, keptOf, live, maxLength],
   );
+
+  const askOffered = useCallback((text: string) => askNow(text, true), [askNow]);
 
   const stop = useCallback(() => {
     if (!asking) return;
@@ -206,8 +211,8 @@ export function useChat<O>({
     asking,
     turns,
     conversationId,
-    submit: () => askNow(question),
-    ask: askNow,
+    submit: () => askNow(question, false),
+    ask: askOffered,
     stop,
     reset,
     opening,
@@ -269,52 +274,160 @@ export function useKeptList<C extends { readonly id: string }, F extends string>
   };
 }
 
+/** What a memory needs for it to be shown, forgotten and agreed to. */
+interface Remembered {
+  readonly id: string;
+  readonly proposed: boolean;
+  readonly fresh: boolean;
+}
+
+interface MemoriesListed<M> {
+  readonly kind: 'listed';
+  readonly items: readonly M[];
+  readonly learns: boolean;
+}
+type MemoriesRead<M, F extends string> = MemoriesListed<M> | { readonly kind: F };
+
 export interface ChatMemories<M, F extends string> {
-  /** Everything remembered, once opened: without what was forgotten here. */
   readonly list: Pick<KeptList<M, F>, 'state' | 'open' | 'close'>;
   readonly forget: (id: string) => void;
   /** Forgotten here, in the list or on the answer that kept it. */
   readonly forgotten: (id: string) => boolean;
-  /** Whether forgetting it did not work: it is still remembered. */
-  readonly failed: (id: string) => boolean;
+  /** An owner's yes to a note for everyone. */
+  readonly share: (id: string) => void;
+  /** Agreed to here. */
+  readonly shared: (id: string) => boolean;
+  /** What did not work on it, so it stands as it was. */
+  readonly failed: (id: string) => 'forget' | 'share' | null;
+  /** Whether it learns by itself; null until the list was read. */
+  readonly learns: boolean | null;
+  readonly setLearns: (learns: boolean) => void;
+  readonly learnsFailed: boolean;
 }
 
 /**
- * What Tanya AI remembers for the person (docs/ai.md, "What it remembers"). Forgetting shows at
- * once, on the answer and in the list; one the server refuses comes back and says so.
+ * What Tanya AI remembers for the person (docs/ai.md, "What it remembers"). Forgetting, agreeing and
+ * the switch show at once, wherever the note stands; one the server refuses comes back and says so.
  */
-export function useMemories<M extends { readonly id: string }, F extends string>(
-  read: () => Promise<
-    { readonly kind: 'listed'; readonly items: readonly M[] } | { readonly kind: F }
-  >,
-  remove: (id: string) => Promise<'removed' | F>,
-): ChatMemories<M, F> {
-  const { state, open, close } = useKeptList<M, F>(read, remove);
-  const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
-  const [failures, setFailures] = useState<ReadonlySet<string>>(new Set());
+export function useMemories<M extends Remembered, F extends string>(controls: {
+  readonly memories: () => Promise<MemoriesRead<M, F>>;
+  readonly forgetMemory: (id: string) => Promise<'removed' | F>;
+  readonly shareMemory: (id: string) => Promise<'shared' | F>;
+  readonly setLearning: (learns: boolean) => Promise<'saved' | F>;
+}): ChatMemories<M, F> {
+  const { memories, forgetMemory, shareMemory, setLearning } = controls;
   const live = useLive();
-  const forget = (id: string): void => {
-    setGone((now) => new Set(now).add(id));
-    setFailures((now) => new Set([...now].filter((one) => one !== id)));
-    void remove(id).then((outcome) => {
-      if (outcome === 'removed' || !live.current) return;
-      setGone((now) => new Set([...now].filter((one) => one !== id)));
-      setFailures((now) => new Set(now).add(id));
+  const [learns, setLearns] = useState<boolean | null>(null);
+  const [learnsFailed, setLearnsFailed] = useState(false);
+  const switched = useRef(0);
+  /** The switch as the server last had it. */
+  const saved = useRef(true);
+  const read = useCallback(async () => {
+    const asked = switched.current;
+    const outcome = await memories();
+    // A switch flipped while this was read stands over what it says.
+    if ('learns' in outcome && live.current && switched.current === asked) {
+      setLearns(outcome.learns);
+      saved.current = outcome.learns;
+    }
+    return outcome;
+  }, [live, memories]);
+  const { state, open, close } = useKeptList<M, F>(read, forgetMemory);
+  const [gone, setGone] = useState<ReadonlySet<string>>(new Set());
+  const [agreed, setAgreed] = useState<ReadonlySet<string>>(new Set());
+  const [failures, setFailures] = useState<ReadonlyMap<string, 'forget' | 'share'>>(new Map());
+  const without = (ids: ReadonlySet<string>, id: string) =>
+    new Set([...ids].filter((one) => one !== id));
+  const tryOn = (
+    what: 'forget' | 'share',
+    id: string,
+    set: typeof setGone,
+    done: Promise<boolean>,
+  ): void => {
+    set((now) => new Set(now).add(id));
+    setFailures((now) => new Map([...now].filter(([one]) => one !== id)));
+    void done.then((worked) => {
+      if (worked || !live.current) return;
+      set((now) => without(now, id));
+      setFailures((now) => new Map(now).set(id, what));
     });
   };
   return {
     list: {
       state:
         'items' in state
-          ? { kind: 'listed', items: state.items.filter((one) => !gone.has(one.id)) }
+          ? {
+              kind: 'listed',
+              items: state.items
+                .filter((one) => !gone.has(one.id))
+                .map((one) => (agreed.has(one.id) ? { ...one, proposed: false } : one)),
+            }
           : state,
       open,
       close,
     },
-    forget,
+    forget: (id) =>
+      tryOn(
+        'forget',
+        id,
+        setGone,
+        forgetMemory(id).then((outcome) => outcome === 'removed'),
+      ),
     forgotten: (id) => gone.has(id),
-    failed: (id) => failures.has(id),
+    share: (id) =>
+      tryOn(
+        'share',
+        id,
+        setAgreed,
+        shareMemory(id).then((outcome) => outcome === 'shared'),
+      ),
+    shared: (id) => agreed.has(id),
+    failed: (id) => failures.get(id) ?? null,
+    learns,
+    setLearns: (next) => {
+      switched.current += 1;
+      const attempt = switched.current;
+      setLearns(next);
+      setLearnsFailed(false);
+      void setLearning(next).then((outcome) => {
+        if (outcome === 'saved') saved.current = next;
+        if (outcome === 'saved' || !live.current || switched.current !== attempt) return;
+        setLearns(saved.current);
+        setLearnsFailed(true);
+      });
+    },
+    learnsFailed,
   };
+}
+
+/** The most newly learned notes said as the chat opens; the rest are said the next time. */
+const LEARNED_SHOWN = 3;
+
+/**
+ * What it says it learned as the chat opens: what waits for an owner's yes until it is answered, then
+ * what was learned at night, once. `shown`: whether the screen has room for it yet.
+ */
+export function useLearned<M extends Remembered, F extends string>(
+  load: () => Promise<MemoriesRead<M, F>>,
+  saw: (ids: readonly string[]) => Promise<void>,
+  shown: boolean,
+): { readonly loading: boolean; readonly learned: readonly M[] } {
+  const { state } = useLoaded<MemoriesListed<M>, F>(load);
+  const learned = useMemo(
+    () =>
+      'items' in state
+        ? [
+            ...state.items.filter((one) => one.proposed),
+            ...state.items.filter((one) => one.fresh && !one.proposed),
+          ].slice(0, LEARNED_SHOWN)
+        : [],
+    [state],
+  );
+  useEffect(() => {
+    const fresh = learned.filter((one) => one.fresh).map((one) => one.id);
+    if (shown && fresh.length > 0) void saw(fresh);
+  }, [learned, saw, shown]);
+  return { loading: state.kind === 'loading', learned };
 }
 
 /** The person's word on what the nightly AI look found (docs/ai.md, "Evening summary"). */

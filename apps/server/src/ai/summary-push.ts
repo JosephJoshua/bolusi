@@ -1,6 +1,6 @@
 // The evening (docs/ai.md, "Evening summary"): at closing time (22:00 WIT), once per business per
 // day, the AI looks over the store day (ai/look.ts) and then the owners are told the summary is
-// ready. The push carries the day only; tapping it opens the summary in Tanya AI, counted then as
+// ready. Then Tanya AI learns from what was asked (ai/learning.ts). The push carries the day only; tapping it opens the summary in Tanya AI, counted then as
 // the person who opens it. A look that fails never holds back the push.
 import type { ForTenant } from '@bolusi/db-server';
 import { latestSummaryDay, storeDayOf } from '@bolusi/schemas';
@@ -11,6 +11,7 @@ import { sendSummaryReady, type PushDeliveryDeps } from '../push/fanout.js';
 import { uuidv7 } from '../uuidv7.js';
 
 import type { AiGateway } from './gateway.js';
+import { learnAtNight } from './learning.js';
 import { runNightlyLook } from './look.js';
 
 /** How often the server looks whether a summary is due. */
@@ -40,6 +41,7 @@ export async function sendDueSummaries(deps: SummaryPushDeps): Promise<void> {
   const now = deps.now();
   const day = summaryDueDay(now);
   if (day === null) return;
+  const told: string[] = [];
   for (const tenantId of await deps.authDirectory.findEveningTenants()) {
     try {
       const claimed = await deps.forTenant(tenantId, (db) =>
@@ -63,8 +65,21 @@ export async function sendDueSummaries(deps: SummaryPushDeps): Promise<void> {
         }
       }
       await sendSummaryReady(deps.pushDelivery, { tenantId, day });
+      told.push(tenantId);
     } catch (error) {
       console.error('summary push failed', { tenantId, day, error });
+    }
+  }
+  // Once everyone is told: nobody waits for what it learns (ai/learning.ts).
+  if (deps.ai === undefined) return;
+  for (const tenantId of told) {
+    try {
+      await learnAtNight(
+        { ai: deps.ai, forTenant: deps.forTenant, now: deps.now, newId: uuidv7 },
+        tenantId,
+      );
+    } catch (error) {
+      console.error('learning at night failed', { tenantId, day, error });
     }
   }
 }
