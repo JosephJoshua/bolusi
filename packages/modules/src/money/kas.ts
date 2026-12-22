@@ -1158,6 +1158,10 @@ export interface CostPrefill {
   readonly recurring?: { readonly id: string; readonly month: string } | null;
 }
 
+/** What another place may open on Kas: Tutup kas, or Uang keluar filled in (a Tanya AI draft). */
+export type KasOpenTarget =
+  { readonly kind: 'count' } | { readonly kind: 'move'; readonly prefill: CostPrefill };
+
 /** Which documents the host app opens, and how: a record's code becomes a link to it. */
 export type DocumentOpener = RecordOpener;
 

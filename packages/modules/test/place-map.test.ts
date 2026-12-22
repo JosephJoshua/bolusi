@@ -78,6 +78,7 @@ describe('placeMap', () => {
 
   test('a Kasir works the counter: Jual, Servisan, the drawer and Barang, nothing to decide', () => {
     expect(mapOf('cashier')).toEqual({
+      start: ['receive', 'handover', 'sell', 'closeKas'],
       sell: ['sale', 'quotes', 'prices', 'history', 'customers'],
       repair: ['board', 'bookings', 'prices'],
       kas: ['kas'],
@@ -87,9 +88,36 @@ describe('placeMap', () => {
 
   test('a Teknisi has Servisan and the stock alone', () => {
     expect(mapOf('technician')).toEqual({
+      start: ['work'],
       repair: ['board', 'bookings', 'prices'],
       items: ['stock'],
     });
+  });
+
+  test('Mulai leads for the counter and the bench, and for nobody who decides or only visits', () => {
+    expect(Object.keys(mapOf('cashier'))[0]).toBe('start');
+    expect(Object.keys(mapOf('technician'))[0]).toBe('start');
+    expect(mapOf('manager').start).toBeUndefined();
+    expect(mapOf('owner').start).toBeUndefined();
+    expect(mapOf('cashier', { visiting: true }).start).toBeUndefined();
+    // A pure Gudang has no servisan, selling or drawer, so no Mulai either.
+    expect(mapOf('cashier', { storeKind: 'warehouse_only' }).start).toBeUndefined();
+  });
+
+  test('a made role gets the jobs it may do, and no page for a single button', () => {
+    const jobs = (...held: string[]) => {
+      const port = { hasPermission: (id: string) => held.includes(id) };
+      const map = placeMap({
+        runtime: { ...port, money: port, inventory: port, sales: port },
+        storeKind: 'store',
+        visiting: false,
+        overview: false,
+      });
+      return map.find((place) => place.key === 'start')?.sections;
+    };
+    expect(jobs('repair.intake', 'repair.work')).toEqual(['work', 'receive']);
+    expect(jobs('repair.intake')).toBeUndefined();
+    expect(jobs('repair.view')).toBeUndefined();
   });
 
   test('a Manajer decides and reads Beranda besides the counter work', () => {

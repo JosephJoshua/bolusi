@@ -1,4 +1,5 @@
 // Sending an order to its supplier from the PC, the same from its own page and from Tanya AI.
+import { openLink } from '../../screen-kit/desktop/open-link.js';
 import type { PurchasingKey } from '../i18n.js';
 import { orderMessage, orderMessageUrl, type MessageOrder } from '../order-message.js';
 
@@ -12,7 +13,7 @@ export async function sendOrder(
 ): Promise<PurchasingKey | null> {
   const url = orderMessageUrl(order, storeName);
   if (url !== null) {
-    window.open(url, '_blank', 'noopener');
+    openLink(url);
     return null;
   }
   return navigator.clipboard.writeText(orderMessage(order, storeName)).then(

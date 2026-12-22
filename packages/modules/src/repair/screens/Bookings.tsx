@@ -36,10 +36,11 @@ import {
   type ListState,
 } from '@bolusi/ui';
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Linking, Platform, Pressable, Share, StyleSheet, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import type { DiscardGuard, PlaceStep } from '../../screen-kit/index.js';
 import { DayField } from '../../screen-kit/screens/day-field.js';
+import { openLink, shareText } from '../../screen-kit/screens/open-link.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { ListSearchBar } from '../../screen-kit/screens/list-tools.js';
 import {
@@ -105,7 +106,6 @@ export interface BookingsSurfaceProps {
   readonly testID?: string | undefined;
 }
 
-const openLink = (url: string): Promise<unknown> => Linking.openURL(url);
 const messageLink = Platform.OS === 'web' ? whatsAppUrl : whatsAppAppUrl;
 
 export function BookingsSurface({
@@ -925,7 +925,7 @@ function BookingLinkStep({
   const share = (): void => {
     if (message === null) return;
     setFailed(false);
-    Share.share({ message }).catch(() => setFailed(true));
+    shareText(message).catch(() => setFailed(true));
   };
   const act =
     link.state === 'off' && link.canManage

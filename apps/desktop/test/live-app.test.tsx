@@ -75,6 +75,24 @@ describe('the PC over the offline core', () => {
     expect(screen.getByTestId('boot.failed').textContent).not.toContain('SQLITE');
   });
 
+  it('practises without a word to the core, and comes back to the real work', async () => {
+    core = new FakeCore(
+      ready({ session: session(signedIn(TECH, [REPAIR_PERMISSION.read, REPAIR_PERMISSION.work])) }),
+    );
+    renderApp();
+    fireEvent.click(await screen.findByTestId('repair.desk.start.practice'));
+    await screen.findByTestId('repair.desk.practice');
+    // Whatever the real pages were still asking for is asked.
+    await screen.findByTestId('repair.desk.start.take');
+    const asked = core.calls.length;
+    fireEvent.click(screen.getByTestId('repair.desk.start.take'));
+    await screen.findByTestId('repair.desk.ticket');
+    expect(core.calls.slice(asked)).toEqual([]);
+    fireEvent.click(screen.getByTestId('repair.desk.practice.leave'));
+    await waitFor(() => expect(screen.queryByTestId('repair.desk.practice')).toBeNull());
+    await screen.findByTestId('repair.desk.start');
+  });
+
   it('opens where the person starts once their rights are read, not on the page of someone with none', async () => {
     core = new FakeCore(
       ready({

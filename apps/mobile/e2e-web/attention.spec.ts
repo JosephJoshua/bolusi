@@ -7,6 +7,7 @@
 import type { Page } from '@playwright/test';
 
 import { expect, sheetUp, shoot as check, test } from './qa';
+import { toServisan } from './shell.js';
 
 const shoot = (page: Page, name: string) => check(page, 'attention', name);
 
@@ -41,6 +42,7 @@ test('an owner opens on Perlu dicek, answers a request on its servisan, and come
 test('a counter has no Perlu dicek and opens on Servisan', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await page.goto('/?screen=repair&state=counter');
+  await toServisan(page);
   await expect(page.getByTestId('repair.board')).toBeVisible();
   await expect(page.getByTestId('shell-tabs.attention')).toHaveCount(0);
 });
@@ -403,7 +405,7 @@ test('an owner answers a cash-out in Perlu dicek itself, with its drawer, kind a
   // The counter asks for a store cost above the drawer's limit.
   await page.goto('/');
   await tap('preview.role.counter');
-  await expect(page.getByTestId('repair.board')).toBeVisible();
+  await toServisan(page);
   await tap('shell-tabs.kas');
   await tap('money.kas.move');
   await tap('money.move.kind.expense');

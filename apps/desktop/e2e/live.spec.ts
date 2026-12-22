@@ -16,7 +16,7 @@ import {
   type Page,
 } from '@playwright/test';
 
-import { navButton, openPlace } from './sidebar.js';
+import { navButton, openPlace, toBoard } from './sidebar.js';
 import { shoot } from './shoot.js';
 
 const ROOT = join(import.meta.dirname, '../../..');
@@ -531,6 +531,7 @@ test('the owner enters 300 parts at once from a pasted sheet, saved in the core 
 test('the cashier counts deliveries in on the store PC; only the owner buys', async () => {
   const belanja = counter.getByRole('button', { name: 'Belanja', exact: true });
   // The cashier receives what suppliers deliver: Belanja is there, without ordering or suppliers.
+  await toBoard(counter);
   await expect(counter.getByTestId('repair.desk.board.newIntake')).toBeVisible();
   await openPlace(counter, 'Barang');
   await belanja.click();

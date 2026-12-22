@@ -37,6 +37,10 @@
       "types": "./dist/repair/customer-page.d.ts",
       "default": "./dist/repair/customer-page.js"
     },
+    "./repair/practice": {
+      "types": "./dist/repair/practice.d.ts",
+      "default": "./dist/repair/practice.js"
+    },
     "./repair/booking-page": {
       "types": "./dist/repair/booking-page.d.ts",
       "default": "./dist/repair/booking-page.js"

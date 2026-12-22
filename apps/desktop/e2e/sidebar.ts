@@ -20,3 +20,12 @@ export async function openPlace(page: Page, place: string): Promise<void> {
   await expect(folded.or(open)).toBeVisible();
   if (await folded.isVisible()) await folded.click();
 }
+
+/** The board after a start or a sign-in: a Kasir or Teknisi opens on Mulai and goes from there. */
+export async function toBoard(page: Page): Promise<void> {
+  const board = page.getByTestId('repair.desk.board');
+  const start = page.getByTestId('repair.desk.start');
+  await board.or(start).first().waitFor();
+  if (await start.isVisible()) await page.getByTestId('nav.repair').click();
+  await board.waitFor();
+}

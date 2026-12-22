@@ -221,7 +221,7 @@ type LinkOf = (number: string, text: string) => string;
 /** False when WhatsApp did not open; null when the step itself was refused, as the runner says. */
 type SendMessage = (
   booking: BookingRow,
-  open: (url: string) => Promise<unknown>,
+  open: (url: string) => Promise<unknown> | void,
   link?: LinkOf,
 ) => Promise<boolean | null>;
 
@@ -317,7 +317,7 @@ function useBookingMessages(now: () => number): BookingMessages {
   const tell = async (
     booking: BookingRow,
     kind: BookingAnswer,
-    open: (url: string) => Promise<unknown>,
+    open: (url: string) => Promise<unknown> | void,
     link: LinkOf = whatsAppUrl,
   ): Promise<boolean> => {
     const url = bookingAnswerUrl(booking, kind, storeName, link);
@@ -335,7 +335,7 @@ function useBookingMessages(now: () => number): BookingMessages {
     kind: BookingAnswer,
     record: () => Promise<unknown>,
     done: string,
-    open: (url: string) => Promise<unknown>,
+    open: (url: string) => Promise<unknown> | void,
     link?: LinkOf,
   ): Promise<boolean | null> => {
     if ((await runner.run(record)) === undefined) return null;
@@ -721,7 +721,7 @@ export interface ProposeTime {
 export function useProposeTime(
   booking: ListedBooking,
   now: () => number,
-  send: { readonly open: (url: string) => Promise<unknown>; readonly link?: LinkOf },
+  send: { readonly open: (url: string) => Promise<unknown> | void; readonly link?: LinkOf },
   /** `opened` is false when WhatsApp could not be. */
   onSent: (opened: boolean) => void,
 ): ProposeTime {

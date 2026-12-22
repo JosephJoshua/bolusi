@@ -25,6 +25,7 @@ import type {
 } from '../src/main/bridge.js';
 import { App } from '../src/renderer/App.js';
 import { desktopPrinting, labelPrinting } from '../src/renderer/print.js';
+import { onBoard } from './desk.js';
 
 const ESC = 0x1b;
 
@@ -126,7 +127,7 @@ function renderApp(): void {
 const byTestId = (id: string): HTMLElement => screen.getByTestId(id);
 
 async function openSettings(): Promise<void> {
-  await screen.findByText('Yohanis Wenda');
+  await onBoard();
   fireEvent.click(byTestId('nav.settings'));
   fireEvent.click(await screen.findByTestId('desktop.settings.nav.computer'));
   await screen.findByTestId('repair.desk.printing');
@@ -176,7 +177,7 @@ describe('printing on the counter PC', () => {
     const printers = fakePrinters({ chosen: 'EPSON LX-310' });
     setBridge(printers);
     renderApp();
-    await screen.findByText('Yohanis Wenda');
+    await onBoard();
     await openPrintFor('Ester Mandowen');
     expect((await screen.findByText(/Dicetak di EPSON LX-310/)).textContent).toBe(
       'Dicetak di EPSON LX-310, kertas Continuous ½',
@@ -246,7 +247,7 @@ describe('printing on the counter PC', () => {
   it('says to pick a printer first instead of printing nowhere', async () => {
     setBridge(fakePrinters());
     renderApp();
-    await screen.findByText('Yohanis Wenda');
+    await onBoard();
     await openPrintFor('Ester Mandowen');
     expect((await screen.findByRole('alert')).textContent).toBe('Pilih printer terlebih dahulu.');
     expect(byTestId('repair.desk.print.submit').hasAttribute('disabled')).toBe(true);
@@ -263,7 +264,7 @@ describe('printing on the counter PC', () => {
   it('says to install a printer when this PC has none, instead of asking to pick one', async () => {
     setBridge(fakePrinters({ installed: [] }));
     renderApp();
-    await screen.findByText('Yohanis Wenda');
+    await onBoard();
     await openPrintFor('Ester Mandowen');
     expect((await screen.findByRole('alert')).textContent).toBe(
       'Belum ada printer di komputer ini. Pasang printer di Windows, lalu cari kembali.',
@@ -279,7 +280,7 @@ describe('printing on the counter PC', () => {
     });
     setBridge(printers);
     renderApp();
-    await screen.findByText('Yohanis Wenda');
+    await onBoard();
     await openPrintFor('Ester Mandowen');
     fireEvent.click(byTestId('repair.desk.print.submit'));
     expect((await screen.findByRole('alert')).textContent).toContain('Printer tidak ditemukan');
@@ -419,7 +420,7 @@ describe('the printer reminder', () => {
   it('stays out of the way once a printer is ready', async () => {
     setBridge(fakePrinters({ chosen: 'EPSON LX-310' }));
     renderApp();
-    await screen.findByText('Yohanis Wenda');
+    await onBoard();
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(screen.queryByTestId('desktop.printerReminder')).toBeNull();
   });
@@ -445,7 +446,7 @@ describe('updates', () => {
   it('shows nothing while there is nothing to install', async () => {
     setBridge(fakePrinters(), fakeUpdates({ kind: 'downloading' }));
     renderApp();
-    await screen.findByText('Yohanis Wenda');
+    await onBoard();
     expect(screen.queryByTestId('desktop.update')).toBeNull();
   });
 });

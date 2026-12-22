@@ -1829,6 +1829,35 @@
     "checkInAt": "Hello {name}, it has been {months} months since your {device} was repaired at {store}.",
     "checkInAsk": "How is the phone doing? If anything is wrong, we are happy to help."
   },
+  "start": {
+    "title": "Start",
+    "greeting": "Hello, {name}",
+    "receive": "Receive a phone",
+    "receiveHint": "A customer brings a phone",
+    "receiveWaiting": "One is not finished",
+    "handover": "Hand over a phone",
+    "handoverHint": "A customer collects their phone",
+    "ready": "{count} ready",
+    "sell": "Sell items",
+    "sellHint": "Cases and chargers",
+    "closeKas": "Close the cash drawer",
+    "closeKasHint": "Count the drawer",
+    "counted": "Done at {time}",
+    "workNow": "Work on this now",
+    "openTicket": "Open repair",
+    "mine": "All my repairs",
+    "mineCount": "{count} phones",
+    "noWork": "No repairs for you yet",
+    "noWorkHint": "New repairs will show up here."
+  },
+  "practice": {
+    "title": "Practice",
+    "hint": "Learn in a practice store",
+    "safe": "Not the real store",
+    "leave": "Leave",
+    "notSent": "No message sent",
+    "notPrinted": "Nothing printed"
+  },
   "booking": {
     "section": "Bookings",
     "title": "Repair bookings",

@@ -14,6 +14,7 @@ import noOpTableUpdate from './rules/no-op-table-update.js';
 import noRowDivider from './rules/no-row-divider.js';
 import numericToken from './rules/numeric-token.js';
 import singleChoiceControl from './rules/single-choice-control.js';
+import openThroughSeam from './rules/open-through-seam.js';
 import permissionModulePrefix from './rules/permission-module-prefix.js';
 import reactOnlyInTsx from './rules/react-only-in-tsx.js';
 import refusalsInRules from './rules/refusals-in-rules.js';
@@ -40,6 +41,7 @@ const plugin = {
     'no-row-divider': noRowDivider,
     'numeric-token': numericToken,
     'single-choice-control': singleChoiceControl,
+    'open-through-seam': openThroughSeam,
     'permission-module-prefix': permissionModulePrefix,
     'react-only-in-tsx': reactOnlyInTsx,
     'refusals-in-rules': refusalsInRules,

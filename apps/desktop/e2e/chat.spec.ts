@@ -18,6 +18,7 @@ import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
 import { pointerAway } from './pointer.js';
 import { shoot } from './shoot.js';
+import { toBoard } from './sidebar.js';
 
 const ARTIFACTS = path.join(import.meta.dirname, 'artifacts', 'chat');
 const LADDER = Object.values(desktopType).map((style) => style.size);
@@ -64,7 +65,7 @@ for (const [width, height] of [
     );
     const page = await app.firstWindow();
     await page.setViewportSize({ width, height });
-    await page.getByTestId('repair.desk.board').waitFor();
+    await toBoard(page);
     const size = `${String(width)}x${String(height)}`;
 
     // The sidebar counts what is unread before Chat is opened.

@@ -1829,6 +1829,35 @@
     "checkInAt": "Halo {name}, sudah {months} bulan sejak HP {device} diperbaiki di {store}.",
     "checkInAsk": "Bagaimana kondisi HP Anda sekarang? Jika ada keluhan, kami siap membantu."
   },
+  "start": {
+    "title": "Mulai",
+    "greeting": "Halo, {name}",
+    "receive": "Terima HP",
+    "receiveHint": "Pelanggan membawa HP",
+    "receiveWaiting": "Ada yang belum selesai",
+    "handover": "Serahkan HP",
+    "handoverHint": "Pelanggan mengambil HP",
+    "ready": "{count} HP siap",
+    "sell": "Jual barang",
+    "sellHint": "Casing dan charger",
+    "closeKas": "Tutup kas",
+    "closeKasHint": "Hitung uang di laci",
+    "counted": "Sudah, pukul {time}",
+    "workNow": "Kerjakan sekarang",
+    "openTicket": "Buka servisan",
+    "mine": "Semua servisan saya",
+    "mineCount": "{count} HP",
+    "noWork": "Belum ada servisan untuk Anda",
+    "noWorkHint": "Servisan baru akan muncul di sini."
+  },
+  "practice": {
+    "title": "Latihan",
+    "hint": "Belajar di toko latihan",
+    "safe": "Bukan toko asli",
+    "leave": "Keluar",
+    "notSent": "Pesan tidak dikirim",
+    "notPrinted": "Tidak dicetak"
+  },
   "booking": {
     "section": "Janji",
     "title": "Janji servis",

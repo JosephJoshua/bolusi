@@ -53,6 +53,7 @@ import {
   placeMap,
   placesAt,
   sameIntakeSource,
+  sectionsOf,
   shows,
   REPAIR_DOCUMENT_KIND,
   startedByOther,
@@ -82,6 +83,8 @@ import {
   useBookingsToday,
   customerCardHit,
   customerSearchSources,
+  openLink,
+  type PracticeStart,
   repairSearchSources,
   ticketCardHit,
   useRequestsWaiting,
@@ -109,7 +112,7 @@ import {
   type StaffChatVideos,
   type StaffChatVoices,
 } from '@bolusi/modules/screen-kit';
-import type { CostPrefill } from '@bolusi/modules/money';
+import type { KasOpenTarget } from '@bolusi/modules/money';
 import {
   OrderDraftCard,
   OrdersPage,
@@ -120,6 +123,9 @@ import {
 import { buysParts, opensBills, type OrderDraft } from '@bolusi/modules/purchasing';
 import {
   AttentionPage,
+  StartPage,
+  type BoardView,
+  type StartJob,
   IntakePage,
   PricesPage,
   PhoneCheckPage,
@@ -166,6 +172,7 @@ import {
   Settings,
   ShoppingBag,
   History,
+  House,
   ShoppingCart,
   Tags,
   Users,
@@ -213,6 +220,7 @@ import type { AssistantControls, OverviewControls } from '@bolusi/device/bootstr
  * phones check) or this PC (settings, setup), or read the whole business (Beranda, Tanya AI).
  */
 const HOME_STORE_PAGES: ReadonlySet<Page['kind']> = new Set([
+  'start',
   'intake',
   'check',
   'sell',
@@ -226,6 +234,8 @@ const HOME_STORE_PAGES: ReadonlySet<Page['kind']> = new Set([
 ]);
 
 type Page =
+  // Mulai: the few jobs of whoever works the counter or the bench.
+  | { readonly kind: 'start' }
   | { readonly kind: 'attention' }
   | { readonly kind: 'chat'; readonly conversationId?: string | undefined }
   | { readonly kind: 'board' }
@@ -234,7 +244,8 @@ type Page =
   // Janji: the customers who will come, by day and hour.
   | { readonly kind: 'bookings' }
   // An intake filled in beforehand (`from`): from the servisan a claim is on, or from a booking.
-  | { readonly kind: 'intake'; readonly from?: IntakeDraft }
+  // `returns`: started from Mulai, which leaving it goes back to.
+  | { readonly kind: 'intake'; readonly from?: IntakeDraft; readonly returns?: true }
   | { readonly kind: 'parts' }
   | { readonly kind: 'priceCheck' }
   // Selling over the counter: the items, the cart and the payment.
@@ -271,8 +282,8 @@ type Page =
   | { readonly kind: 'opname'; readonly unapplied?: boolean }
   | {
       readonly kind: 'kas';
-      /** A monthly cost's Uang keluar, filled in to check and save. */
-      readonly open?: PlaceOpen<CostPrefill> | undefined;
+      /** Tutup kas from Mulai, or a monthly cost's Uang keluar, filled in to check and save. */
+      readonly open?: PlaceOpen<KasOpenTarget> | undefined;
     }
   | { readonly kind: 'pay' }
   | { readonly kind: 'attendance' }
@@ -418,6 +429,13 @@ interface CounterProps {
    */
   readonly pushOpened?: { readonly place: PushPlace; readonly nonce: number } | null | undefined;
   readonly onPushOpened?: (() => void) | undefined;
+  /** Opens Latihan from Mulai; absent while practising. */
+  readonly onPractice?: ((start: PracticeStart) => void) | undefined;
+  /**
+   * The strip over every page while practising. With it the PC offers only the jobs: nothing about
+   * the person, this PC or its settings, which are real.
+   */
+  readonly practiceBar?: ReactNode;
 }
 
 const NOTHING = (): void => undefined;
@@ -430,9 +448,20 @@ const TABLE_STORE: TableViewStore = {
   write: (key, value) => window.localStorage.setItem(`bolusi.${key}`, value),
 };
 
+function forgottenTableStore(): TableViewStore {
+  const kept = new Map<string, string>();
+  return {
+    read: (key) => kept.get(key) ?? null,
+    write: (key, value) => void kept.set(key, value),
+  };
+}
+
 export function Counter(props: CounterProps): React.JSX.Element {
+  const practising = props.practiceBar !== undefined;
+  // A practice remembers its tables no longer than itself.
+  const [store] = useState(() => (practising ? forgottenTableStore() : TABLE_STORE));
   return (
-    <TableViewProvider personId={props.person.userId} store={TABLE_STORE}>
+    <TableViewProvider personId={props.person.userId} store={store}>
       <CounterPages {...props} />
     </TableViewProvider>
   );
@@ -468,11 +497,14 @@ function CounterPages({
   chatFiles,
   chatAnnounces,
   chatOversees,
+  onPractice,
+  practiceBar,
 }: CounterProps): React.JSX.Element {
   // Another store open: every place of it to read, and only the decisions made from afar to make
   // (the core offers no other action on a visit). Its own devices sell, take servisan and keep the
   // drawer; this PC's settings and drafts stay its own.
   const visiting = stores?.visiting != null;
+  const practising = practiceBar !== undefined;
   const storeSwitch = useStoreSwitch(stores ?? NO_STORE_VISITS, NOTHING);
   // A Beranda card of another store asked for its Kas: the visit's pages start there, once.
   const landsOnKas = visiting && visitLanding === 'kas';
@@ -561,17 +593,20 @@ function CounterPages({
     : showsParts
       ? { kind: 'parts' }
       : { kind: 'settings' };
+  const showsStart = shows(placesShown, 'start');
   // Whoever decides starts on Perlu dicek (Beranda's first section), as on the phone; other owners
-  // on Beranda; everyone else where work waits.
+  // on Beranda; whoever works the counter or the bench on Mulai; everyone else where work waits.
   const home: Page = visiting
     ? { kind: showsAttention && !landsOnKas ? 'attention' : 'kas' }
-    : attentionInBeranda
-      ? { kind: 'attention' }
-      : overview !== undefined && landsOnBeranda(repair)
-        ? { kind: 'beranda' }
-        : showsAttention
-          ? { kind: 'attention' }
-          : firstPlace;
+    : showsStart
+      ? { kind: 'start' }
+      : attentionInBeranda
+        ? { kind: 'attention' }
+        : overview !== undefined && landsOnBeranda(repair)
+          ? { kind: 'beranda' }
+          : showsAttention
+            ? { kind: 'attention' }
+            : firstPlace;
   // The intake belongs to the PC; it names who started it the first time it is kept.
   const { userId: personId, name: personName } = person;
   const keepDraft = useCallback(
@@ -833,13 +868,17 @@ function CounterPages({
     onSetupDone?.();
     setPage(ownDraft && showsRepair ? { kind: 'intake' } : home);
   };
+  /** The board on one of its queues. */
+  const openBoardOn = (view: BoardView): void => {
+    setFilters(onQueue(filters, view));
+    go({ kind: 'board' });
+  };
   // A count on Perlu dicek opens the page where it is worked off, narrowed to it.
   const openFromAttention = (list: AttentionCount): void => {
     switch (list) {
       case 'missing':
       case 'uncollected':
-        setFilters(onQueue(filters, list));
-        go({ kind: 'board' });
+        openBoardOn(list);
         return;
       case 'belowZero':
         setPartsList(
@@ -893,8 +932,7 @@ function CounterPages({
         return;
       case 'board':
       case 'late':
-        setFilters(onQueue(filters, place === 'late' ? 'late' : 'inStore'));
-        go({ kind: 'board' });
+        openBoardOn(place === 'late' ? 'late' : 'inStore');
         return;
       case 'parts':
       case 'low':
@@ -976,6 +1014,23 @@ function CounterPages({
   const openTicket = (ticketId: string): void => {
     setSelectedTicketId(ticketId);
     go({ kind: 'board' });
+  };
+  // A job on Mulai opens its place on that job.
+  const openStartJob = (job: StartJob): void => {
+    switch (job) {
+      case 'receive':
+        go({ kind: 'intake', returns: true });
+        return;
+      case 'handover':
+        openBoardOn('pickup');
+        return;
+      case 'sell':
+        go({ kind: 'sell' });
+        return;
+      case 'closeKas':
+        go({ kind: 'kas', open: { nonce: Date.now(), target: { kind: 'count' } } });
+        return;
+    }
   };
   // A clicked notification opens its place. One about another store's request opens that store
   // (a visit lands on its Perlu dicek); anything else of this store's is opened at home, so a visit
@@ -1105,7 +1160,7 @@ function CounterPages({
             draft={draft}
             runtime={repair}
             onOpen={({ number, text }) => {
-              window.open(whatsAppUrl(number, text), '_blank', 'noopener');
+              openLink(whatsAppUrl(number, text));
               return Promise.resolve(true);
             }}
           />
@@ -1246,32 +1301,37 @@ function CounterPages({
       collapsed={collapsed}
       pageKey={page.kind}
       titleBar={
-        <TitleBar
-          storeName={storeName}
-          storeControl={switchesStore ? <StoreMenu stores={storeSwitch} /> : undefined}
-          leading={
-            <SidebarToggle
-              collapsed={collapsed}
-              onToggle={toggleSidebar}
-              labels={{ collapse: t('core.nav.collapse'), expand: t('core.nav.expand') }}
-              tooltipSide="bottom"
-              tone="inverse"
-            />
-          }
-        >
-          <UpdateNotice />
-          {page.kind === 'setup' ? null : (
-            <PrinterReminder
-              recheck={page.kind}
-              onChoose={() => go({ kind: 'settings', section: 'computer' })}
-            />
-          )}
-          {page.kind === 'setup' ? null : (
-            <EverywhereControl sources={searchSources} onOpen={openHit} />
-          )}
-          {sync}
-          <PersonMenu person={person} header={menuHeader} items={personMenu} />
-        </TitleBar>
+        <>
+          <TitleBar
+            storeName={storeName}
+            storeControl={switchesStore ? <StoreMenu stores={storeSwitch} /> : undefined}
+            leading={
+              <SidebarToggle
+                collapsed={collapsed}
+                onToggle={toggleSidebar}
+                labels={{ collapse: t('core.nav.collapse'), expand: t('core.nav.expand') }}
+                tooltipSide="bottom"
+                tone="inverse"
+              />
+            }
+          >
+            <UpdateNotice />
+            {page.kind === 'setup' || practising ? null : (
+              <PrinterReminder
+                recheck={page.kind}
+                onChoose={() => go({ kind: 'settings', section: 'computer' })}
+              />
+            )}
+            {page.kind === 'setup' ? null : (
+              <EverywhereControl sources={searchSources} onOpen={openHit} />
+            )}
+            {sync}
+            {practising ? null : (
+              <PersonMenu person={person} header={menuHeader} items={personMenu} />
+            )}
+          </TitleBar>
+          {practiceBar}
+        </>
       }
       sidebar={
         <Sidebar
@@ -1279,6 +1339,18 @@ function CounterPages({
           collapsed={collapsed}
           onToggle={toggleSidebar}
           nav={[
+            // Mulai: the few jobs of whoever works the counter or the bench.
+            ...(showsStart
+              ? [
+                  {
+                    key: 'start',
+                    label: tn('repair.start.title'),
+                    icon: House,
+                    active: page.kind === 'start',
+                    onSelect: () => go({ kind: 'start' }),
+                  },
+                ]
+              : []),
             ...(overview !== undefined
               ? [
                   {
@@ -1348,6 +1420,7 @@ function CounterPages({
                           page.kind === 'board' ||
                           page.kind === 'check' ||
                           page.kind === 'intake' ||
+                          (page.kind === 'start' && !showsStart) ||
                           (page.kind === 'attention' && !showsAttention) ||
                           (page.kind === 'kas' && !showsKas) ||
                           (page.kind === 'pay' && !showsPay) ||
@@ -1491,7 +1564,7 @@ function CounterPages({
                 ]
               : []),
             // Settings are this PC's store's: back there first.
-            ...(visiting
+            ...(visiting || practising
               ? []
               : [
                   {
@@ -1540,6 +1613,25 @@ function CounterPages({
           left={leftAssistant}
           onBack={() => go(overview === undefined ? home : { kind: 'beranda' })}
           draftCards={draftCards}
+        />
+      ) : page.kind === 'start' && showsStart ? (
+        <StartPage
+          tasks={sectionsOf(placesShown, 'start')}
+          name={person.name}
+          now={Date.now}
+          intakeWaiting={restoredDraft !== null}
+          onJob={openStartJob}
+          onOpenTicket={openTicket}
+          onMine={() => openBoardOn('mine')}
+          onPractice={
+            onPractice === undefined
+              ? undefined
+              : () =>
+                  onPractice({
+                    tasks: sectionsOf(placesShown, 'start'),
+                    hasPermission: repair.hasPermission,
+                  })
+          }
         />
       ) : page.kind === 'beranda' && overview !== undefined ? (
         <BerandaPage
@@ -1704,7 +1796,11 @@ function CounterPages({
           onRecordCost={
             visiting || !recordsCosts(money)
               ? undefined
-              : (target) => go({ kind: 'kas', open: { nonce: Date.now(), target } })
+              : (prefill) =>
+                  go({
+                    kind: 'kas',
+                    open: { nonce: Date.now(), target: { kind: 'move', prefill } },
+                  })
           }
           onOpenSyncStatus={onOpenSyncStatus}
           onStartClaim={visiting ? undefined : startIntakeFrom}
@@ -1807,7 +1903,7 @@ function CounterPages({
             setOpenedTicketId(ticketId);
             setPage({ kind: 'board' });
           }}
-          onCancel={() => setPage({ kind: 'board' })}
+          onCancel={() => setPage(page.returns === true ? home : { kind: 'board' })}
         />
       ) : !showsRepair ? (
         // At a Gudang, a page this person may not open shows their first place instead.

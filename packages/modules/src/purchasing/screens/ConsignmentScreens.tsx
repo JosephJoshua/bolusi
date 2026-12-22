@@ -4,6 +4,7 @@
  * sent to the supplier. The rules and the words live in consignment-page.tsx and
  * consignment-message.ts; these only draw them.
  */
+import { openLink, shareText } from '../../screen-kit/screens/open-link.js';
 import { formatMoney } from '@bolusi/i18n';
 import {
   Button,
@@ -20,7 +21,7 @@ import {
   type,
 } from '@bolusi/ui';
 import { useEffect, useState } from 'react';
-import { Linking, Platform, Share, StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import type { DiscardGuard } from '../../screen-kit/index.js';
 import { DayField } from '../../screen-kit/screens/day-field.js';
@@ -322,8 +323,7 @@ export function ConsignmentReportStep({
       : statementMessageUrl(input, Platform.OS === 'web' ? whatsAppUrl : whatsAppAppUrl);
   const send = (): void => {
     if (input === null) return;
-    const opened =
-      url === null ? Share.share({ message: statementMessage(input) }) : Linking.openURL(url);
+    const opened = url === null ? shareText(statementMessage(input)) : openLink(url);
     opened.catch(() => setFailed(true));
   };
   return (

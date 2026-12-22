@@ -2,6 +2,7 @@
 // those still waiting first. A quote picked opens beside it with its lines and its last day, to
 // print or send to the buyer, to take into Jual as a sale, or to withdraw with a reason. The rules
 // live in `useQuotes` and `useQuoteView`; this only draws them.
+import { openLink } from '../../screen-kit/desktop/open-link.js';
 import { formatDay, formatDayInText, formatMoney, keepCodeWhole, t } from '@bolusi/i18n';
 import {
   Banner,
@@ -520,7 +521,7 @@ export function QuoteButtons({
     if (message === null) return;
     setSendFailed(false);
     if (message.number !== null) {
-      window.open(whatsAppUrl(message.number, message.text), '_blank', 'noopener');
+      openLink(whatsAppUrl(message.number, message.text));
       return;
     }
     navigator.clipboard.writeText(message.text).then(

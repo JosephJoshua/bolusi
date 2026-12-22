@@ -1,6 +1,7 @@
 // Sending an order to its supplier from the phone, the same from its own page and from Tanya AI.
-import { Linking, Platform, Share } from 'react-native';
+import { Platform } from 'react-native';
 
+import { openLink, shareText } from '../../screen-kit/screens/open-link.js';
 import { whatsAppAppUrl, whatsAppUrl } from '../../shared/whatsapp.js';
 import type { PurchasingKey } from '../i18n.js';
 import { orderMessage, orderMessageUrl, type MessageOrder } from '../order-message.js';
@@ -18,8 +19,7 @@ export async function sendOrder(
     storeName,
     Platform.OS === 'web' ? whatsAppUrl : whatsAppAppUrl,
   );
-  const opened: Promise<unknown> =
-    url === null ? Share.share({ message: orderMessage(order, storeName) }) : Linking.openURL(url);
+  const opened = url === null ? shareText(orderMessage(order, storeName)) : openLink(url);
   return opened.then(
     () => null,
     () => 'purchasing.message.sendFailed',

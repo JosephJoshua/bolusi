@@ -42,6 +42,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { DayField } from '../../screen-kit/desktop/day-field.js';
+import { openLink } from '../../screen-kit/desktop/open-link.js';
 import { TableFrame } from '../../screen-kit/desktop/table.js';
 import { useDoneNote, useToastScope } from '../../screen-kit/index.js';
 import { useShopSynonyms } from '../../screen-kit/shop-words.js';
@@ -86,12 +87,6 @@ export interface BookingsPageProps {
   /** The servisan a booking became. */
   readonly onOpenTicket: (ticketId: string) => void;
 }
-
-/** Opens WhatsApp in its own window, as every message from the PC does. */
-const openLink = (url: string): Promise<unknown> => {
-  window.open(url, '_blank', 'noopener');
-  return Promise.resolve();
-};
 
 /** The order a filter opens in: the next to come first, or the latest first once past. */
 const sortOf = (filter: BookingFilter) =>

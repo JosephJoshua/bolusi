@@ -1205,6 +1205,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
 
   // Seeds: a delivery half in, one placed this morning, a draft, and one done last week.
   const seeded = (async () => {
+    // Orders are made of parts: someone who may not see parts has none to see.
+    if (!inventory.hasPermission(INVENTORY_PERMISSION.read)) return;
     // The part a waiting servisan named stays off these orders, so Belanja offers to order it;
     // a supplier's Titip jual is never ordered.
     const parts = (

@@ -11,6 +11,7 @@ import {
   type ElectronApplication,
   type Page,
 } from '@playwright/test';
+import { toBoard } from './sidebar.js';
 
 const INSTALLED = process.env['BOLUSI_E2E_EXECUTABLE'];
 
@@ -47,7 +48,7 @@ async function launch(): Promise<Page> {
     });
   });
   await page.setViewportSize({ width: 1366, height: 768 });
-  await page.getByTestId('repair.desk.board').waitFor();
+  await toBoard(page);
   return page;
 }
 
@@ -55,7 +56,7 @@ const jobs = (): Promise<string[]> =>
   app.evaluate(() => (globalThis as { receiptJobs?: string[] }).receiptJobs ?? []);
 
 async function sell(page: Page, method: string): Promise<void> {
-  await page.keyboard.press('Alt+1');
+  await page.keyboard.press('Alt+2');
   await page.getByTestId('sales.desk.sell.search').fill('tempered');
   await page.getByTestId('sales.desk.sell.row.item-36.add').click();
   await page
