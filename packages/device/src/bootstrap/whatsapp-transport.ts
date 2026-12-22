@@ -1,10 +1,24 @@
-// The fetch adapters for what the server says of a store's WhatsApp (apps/server/src/routes/whatsapp.ts),
-// read live as the person signed in: the store's number and this month's cost, and what a servisan's
-// customer wrote back.
-import type { AutomaticStatusOutcome, CustomerRepliesReader } from '@bolusi/modules/repair';
-import { AutomaticMessagesRes, CustomerRepliesRes, PERSON_SESSION_HEADER } from '@bolusi/schemas';
+// The fetch adapters for a store's WhatsApp (apps/server/src/routes/whatsapp.ts), as the person
+// signed in: the automatic messages' number and cost this month, what a servisan's customer wrote
+// back, and linking the number.
+import type {
+  AutomaticStatusOutcome,
+  CustomerRepliesReader,
+  NumberFailure,
+  NumberOutcome,
+  WhatsAppNumberPort,
+} from '@bolusi/modules/repair';
+import {
+  AutomaticMessagesRes,
+  CustomerRepliesRes,
+  PERSON_SESSION_HEADER,
+  zWhatsAppNumber,
+  zWhatsAppNumberRes,
+  type WhatsAppNumber,
+} from '@bolusi/schemas';
 
 import type { AiTransportConfig } from './ai-transport.js';
+import { decisionRefusal } from './decision-refusal.js';
 
 const TIMEOUT_MS = 15_000;
 
@@ -74,5 +88,86 @@ export function createFetchCustomerReplies(
       CustomerRepliesRes,
     );
     return answer.kind === 'read' ? answer.res.replies : null;
+  };
+}
+
+const NUMBER_TIMEOUT_MS = 20_000;
+
+const FAILURE_OF: Readonly<Record<string, NumberFailure>> = {
+  PERMISSION_DENIED: 'denied',
+  VALIDATION_FAILED: 'badNumber',
+  WHATSAPP_ALREADY_LINKED: 'taken',
+  WHATSAPP_NOT_HEARD: 'notHeard',
+  WHATSAPP_KEY_REFUSED: 'keyRefused',
+  WHATSAPP_NOT_SET_UP: 'notReady',
+  WHATSAPP_UNAVAILABLE: 'unavailable',
+  NOT_FOUND: 'changed',
+};
+
+/** Linking a store's WhatsApp number (apps/server/src/whatsapp/linking.ts), as one person. */
+export function createFetchWhatsAppNumber(
+  config: AiTransportConfig,
+): (actingUserId: string, storeId: string) => WhatsAppNumberPort {
+  return (actingUserId, storeId) => {
+    const call = async (
+      method: 'GET' | 'POST' | 'PUT' | 'DELETE',
+      path: string,
+      numberIn: (json: unknown) => WhatsAppNumber | null,
+      body?: unknown,
+    ): Promise<NumberOutcome> => {
+      const token = await config.deviceToken();
+      if (token === null) return { kind: 'failed', reason: 'denied' };
+      const proof = (await config.personSession?.(actingUserId)) ?? null;
+      const abort = new AbortController();
+      const timer = setTimeout(() => abort.abort(), NUMBER_TIMEOUT_MS);
+      let response: Response;
+      try {
+        response = await (config.fetchImpl ?? fetch)(
+          `${config.baseUrl}/v1/whatsapp/number${path}`,
+          {
+            method,
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${token}`,
+              'X-Acting-User': actingUserId,
+              ...(proof === null ? {} : { [PERSON_SESSION_HEADER]: proof }),
+            },
+            ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+            signal: abort.signal,
+          },
+        );
+      } catch {
+        return { kind: 'failed', reason: abort.signal.aborted ? 'slow' : 'offline' };
+      } finally {
+        clearTimeout(timer);
+      }
+      if (response.ok) {
+        try {
+          const json: unknown = response.status === 204 ? null : await response.json();
+          return { kind: 'done', number: numberIn(json) };
+        } catch {
+          return { kind: 'failed', reason: 'unexpected' };
+        }
+      }
+      const refusal = await decisionRefusal(response);
+      if (refusal !== null) throw refusal;
+      const json = (await response.json().catch(() => null)) as {
+        readonly error?: { readonly code?: unknown };
+      } | null;
+      const reason = FAILURE_OF[String(json?.error?.code)];
+      return { kind: 'failed', reason: reason ?? 'unexpected' };
+    };
+    const one = (json: unknown) => zWhatsAppNumber.parse(json);
+    return {
+      read: () =>
+        call(
+          'GET',
+          `?storeId=${encodeURIComponent(storeId)}`,
+          (json) => zWhatsAppNumberRes.parse(json).number,
+        ),
+      begin: (phoneNumber) => call('POST', '', one, { storeId, phoneNumber }),
+      saveKey: (id, apiKey) => call('PUT', `/${encodeURIComponent(id)}/key`, one, { apiKey }),
+      unlink: (id) => call('DELETE', `/${encodeURIComponent(id)}`, () => null),
+    };
   };
 }

@@ -33,6 +33,8 @@ async function connect(owner: { storeId: string } | { userId: string }, phoneNum
       tenantId,
       ...owner,
       phoneNumber,
+      phoneNumberId: '1',
+      businessId: 'w',
       healthy: true,
       connectedBy: ownerId,
       connectedAt: h.clock.now(),
@@ -385,9 +387,14 @@ test('a number unlinked on its phone is marked so, and nothing more is kept from
   const removed = {
     object: 'whatsapp_business_account',
     entry: [
-      { id: 'p', changes: [{ field: 'account_update', value: { event: 'PARTNER_REMOVED' } }] },
+      { id: 'w', changes: [{ field: 'account_update', value: { event: 'PARTNER_REMOVED' } }] },
     ],
   };
+  // Another account's end is not this number's.
+  const other = { ...removed, entry: [{ ...removed.entry[0]!, id: 'x' }] };
+  expect(await post(other)).toBe(200);
+  const open = await h.idb.db.selectFrom('whatsappConnections').select('disconnectedAt').execute();
+  expect(open).toEqual([{ disconnectedAt: null }]);
   expect(await post(removed)).toBe(200);
   const row = await h.idb.db
     .selectFrom('whatsappConnections')
@@ -442,6 +449,36 @@ test('what became of a sent message is recorded, for the number that sent it', a
     .select('healthy')
     .executeTakeFirstOrThrow();
   expect(number.healthy).toBe(false);
+});
+
+test('a message sent without our own mark is known by WhatsApp’s id, even when its news comes first', async () => {
+  const id = nextId();
+  const now = h.clock.now();
+  await h.idb.db
+    .insertInto('whatsappSends')
+    .values({
+      id,
+      tenantId,
+      connectionId,
+      toNumber: CUSTOMER,
+      template: 'phone_ready',
+      status: 'unconfirmed',
+      createdAt: now,
+      updatedAt: now,
+    })
+    .execute();
+  const delivered = change('messages', {
+    statuses: [{ id: 'w1', timestamp: String(T), status: 'delivered' }],
+  });
+  // Dualhook's answer, which carries WhatsApp's id, is not here yet: asked for again.
+  expect(await post(delivered)).toBe(503);
+  await h.idb.db
+    .updateTable('whatsappSends')
+    .set({ status: 'accepted', providerMessageId: 'w1' })
+    .execute();
+  expect(await post(delivered)).toBe(200);
+  const row = await h.idb.db.selectFrom('whatsappSends').select('status').executeTakeFirst();
+  expect(row).toEqual({ status: 'delivered' });
 });
 
 test('a person’s own number is kept apart from the store’s', async () => {

@@ -56,6 +56,7 @@ describe('places', () => {
       cancelFees: false,
       messages: false,
       uncollected: false,
+      whatsAppNumber: false,
       printSettings: false,
       skills: false,
     });
@@ -77,6 +78,7 @@ describe('places', () => {
       cancelFees: false,
       messages: false,
       uncollected: false,
+      whatsAppNumber: false,
       printSettings: false,
       skills: false,
     });

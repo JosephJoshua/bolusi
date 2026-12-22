@@ -129,3 +129,68 @@ for (const [width, height] of [
     await check(`${size}-settings-used-up`);
   });
 }
+
+for (const [width, height] of [
+  [1024, 520],
+  [1366, 768],
+] as const) {
+  test(`linking the store's number at ${String(width)}×${String(height)}`, async () => {
+    const env = { ...process.env, BOLUSI_DESKTOP_DEMO: '1', BOLUSI_DESKTOP_DATA_DIR: DATA_DIR };
+    const args = ['--no-sandbox'];
+    app = await electron.launch(
+      INSTALLED === undefined
+        ? { args: [...args, `${import.meta.dirname}/..`], env }
+        : { executablePath: INSTALLED, args, env },
+    );
+    page = await app.firstWindow();
+    await page.setViewportSize({ width, height });
+    await toBoard(page);
+    // No number yet, whatever the walk before this one left in the same folder.
+    await page.evaluate(() => window.localStorage.clear());
+    await page.reload();
+    await toBoard(page);
+    const size = `${String(width)}x${String(height)}`;
+    const at = (testId: string) => page.getByTestId(`repair.desk.number${testId}`);
+    await page.getByTestId('desktop.person').click();
+    await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+    await page.getByTestId('nav.settings').click();
+    await page.getByTestId('desktop.settings.nav.whatsAppNumber').click();
+
+    // What it changes comes before anything is asked for.
+    await expect(at('.changes')).toContainText('WhatsApp untuk Windows tidak dapat');
+    await check(`${size}-number-begin`);
+    await at('.phone').fill('12');
+    await at('.begin').click();
+    await expect(at('')).toContainText('Nomor belum benar.');
+    await at('.begin').scrollIntoViewIfNeeded();
+    await check(`${size}-number-bad`);
+    await at('.phone').fill('0811 4800 1234');
+    await at('.begin').click();
+    await expect(at('.address')).toBeVisible();
+    await expect(at('.waiting')).toBeVisible();
+    await check(`${size}-number-steps`);
+    await at('.address.copy').click();
+    await expect(at('.address.copy')).toContainText('Disalin');
+
+    // Another number was scanned: it is named, and can be linked instead.
+    await expect(at('.other')).toBeVisible({ timeout: 20_000 });
+    await at('.other').scrollIntoViewIfNeeded();
+    await check(`${size}-number-other`);
+    await at('.useOther').click();
+    await expect(at('.key')).toBeVisible({ timeout: 20_000 });
+    await at('.apiKey').fill('dh_live_contoh-salah');
+    await at('.saveKey').click();
+    await expect(at('.key')).toContainText('bukan untuk nomor toko');
+    await check(`${size}-number-key-refused`);
+    await at('.apiKey').fill('dh_live_contoh-toko-1234');
+    await at('.saveKey').click();
+    await expect(at('')).toContainText('Terhubung');
+    await check(`${size}-number-linked`);
+    await at('.web').scrollIntoViewIfNeeded();
+    await check(`${size}-number-web`);
+    await at('.unlink').click();
+    await check(`${size}-number-unlink`);
+    await at('.confirm').getByRole('button', { name: 'Putuskan nomor' }).click();
+    await expect(at('.begin')).toBeVisible();
+  });
+}

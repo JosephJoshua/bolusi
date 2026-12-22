@@ -1,9 +1,17 @@
-// What the server says of a store's WhatsApp, to the person the call proves:
+// A store's automatic WhatsApp messages (whatsapp/automatic.ts), for whoever sets them there:
 //
-//   GET /v1/whatsapp/automatic?storeId=   the store's number, and this month's messages and cost, for
-//                                         whoever sets its automatic messages (whatsapp/automatic.ts)
-//   GET /v1/whatsapp/replies?ticketId=    what a servisan's customer wrote back, for whoever takes in
-//                                         that store's customers (whatsapp/replies.ts)
+//   GET /v1/whatsapp/automatic?storeId=   the store's number, and this month's messages and cost
+//
+// What a servisan's customer wrote back (whatsapp/replies.ts), for whoever takes in customers there:
+//
+//   GET /v1/whatsapp/replies?ticketId=    the latest messages, oldest first
+//
+// Linking the store's number (whatsapp/linking.ts), for the main owner:
+//
+//   GET    /v1/whatsapp/number?storeId=   the store's number, and how far linking it is
+//   POST   /v1/whatsapp/number            start linking a number, or correct it
+//   PUT    /v1/whatsapp/number/:id/key    the partner's key to send with
+//   DELETE /v1/whatsapp/number/:id        end the link
 //
 // And WhatsApp's side, outside /v1 with no bearer token (whatsapp/incoming.ts):
 //
@@ -12,9 +20,15 @@
 //
 // The address itself is the proof: its last part is that number's own secret, never logged.
 // Anything but a 2xx is sent again, so what the server could not take yet gets a 503.
-import type { TenantDb } from '@bolusi/db-server';
 import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
-import { zUuid, type AutomaticMessagesRes, type CustomerRepliesRes } from '@bolusi/schemas';
+import {
+  zUuid,
+  zWhatsAppKeyBody,
+  zWhatsAppNumberBody,
+  type AutomaticMessagesRes,
+  type CustomerRepliesRes,
+  type WhatsAppNumber,
+} from '@bolusi/schemas';
 import { Hono, type Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
 import { z } from 'zod';
@@ -26,40 +40,39 @@ import type { AppEnv } from '../env.js';
 import { ApiError } from '../errors.js';
 import { IdentityError } from '../identity/errors.js';
 import { InMemoryRateLimitStore, perIpRateLimit } from '../middleware/rate-limit.js';
+import { zJson } from '../middleware/validator-hook.js';
 import { tenantIdFromContext } from '../tenant.js';
 import { automaticStatus } from '../whatsapp/automatic.js';
+import { saveKey, startLinking, storeNumber, unlink } from '../whatsapp/linking.js';
 import { isWebhookAddress, takeIncoming } from '../whatsapp/incoming.js';
 import { customerReplies, repliedTicket } from '../whatsapp/replies.js';
 
-function uuidQuery(c: Context<AppEnv>, name: string): string {
-  const id = zUuid.safeParse(c.req.query(name));
-  if (!id.success) throw new ApiError('VALIDATION_FAILED');
-  return id.data;
+function identityErrors(error: unknown): never {
+  if (error instanceof IdentityError) throw new ApiError(error.code, error.details);
+  throw error;
+}
+
+function idParam(c: Context<AppEnv>): string {
+  const parsed = zUuid.safeParse(c.req.param('id'));
+  if (!parsed.success) throw new ApiError('NOT_FOUND');
+  return parsed.data;
 }
 
 export function createWhatsAppRouter(deps: ServerDeps) {
-  /** Reads as the person the call proves, in one transaction of their business. */
-  const asPerson = <T>(
-    c: Context<AppEnv>,
-    read: (db: TenantDb, actor: ActingUser) => Promise<T>,
-  ): Promise<T> =>
+  const acting = (c: Context<AppEnv>): Promise<ActingUser> =>
     deps
-      .forTenant(tenantIdFromContext(c), async (db) =>
-        read(db, await resolveActingUser(c, db, deps.now())),
-      )
-      .catch((error: unknown) => {
-        if (error instanceof IdentityError) throw new ApiError(error.code, error.details);
-        throw error;
-      });
-
-  return new Hono<AppEnv>()
-    .get('/automatic', async (c) => {
-      const storeId = uuidQuery(c, 'storeId');
-      const body: AutomaticMessagesRes = await asPerson(c, async (db, actor) => {
+      .forTenant(tenantIdFromContext(c), (db) => resolveActingUser(c, db, deps.now()))
+      .catch(identityErrors);
+  const router = new Hono<AppEnv>().get('/automatic', async (c) => {
+    const storeId = zUuid.safeParse(c.req.query('storeId'));
+    if (!storeId.success) throw new ApiError('VALIDATION_FAILED');
+    const body: AutomaticMessagesRes = await deps
+      .forTenant(tenantIdFromContext(c), async (db) => {
+        const actor = await resolveActingUser(c, db, deps.now());
         const store = await db
           .selectFrom('stores')
           .select('id')
-          .where('id', '=', storeId)
+          .where('id', '=', storeId.data)
           .executeTakeFirst();
         if (store === undefined) throw new ApiError('NOT_FOUND');
         await requirePermission(db, {
@@ -68,22 +81,47 @@ export function createWhatsAppRouter(deps: ServerDeps) {
           permissionId: REPAIR_PERMISSION.setUncollectedDays,
         });
         return automaticStatus(db, store.id, deps.now());
-      });
+      })
+      .catch(identityErrors);
+    return c.json(body);
+  });
+  return router
+    .get('/replies', async (c) => {
+      const ticketId = zUuid.safeParse(c.req.query('ticketId'));
+      if (!ticketId.success) throw new ApiError('VALIDATION_FAILED');
+      const body: CustomerRepliesRes = await deps
+        .forTenant(tenantIdFromContext(c), async (db) => {
+          const actor = await resolveActingUser(c, db, deps.now());
+          const ticket = await repliedTicket(db, ticketId.data);
+          if (ticket === undefined) throw new ApiError('NOT_FOUND');
+          await requirePermission(db, {
+            actor,
+            storeId: ticket.storeId,
+            permissionId: REPAIR_PERMISSION.intake,
+          });
+          return { replies: await customerReplies(db, ticket) };
+        })
+        .catch(identityErrors);
       return c.json(body);
     })
-    .get('/replies', async (c) => {
-      const ticketId = uuidQuery(c, 'ticketId');
-      const body: CustomerRepliesRes = await asPerson(c, async (db, actor) => {
-        const ticket = await repliedTicket(db, ticketId);
-        if (ticket === undefined) throw new ApiError('NOT_FOUND');
-        await requirePermission(db, {
-          actor,
-          storeId: ticket.storeId,
-          permissionId: REPAIR_PERMISSION.intake,
-        });
-        return { replies: await customerReplies(db, ticket) };
-      });
+    .get('/number', async (c) => {
+      const storeId = zUuid.safeParse(c.req.query('storeId'));
+      if (!storeId.success) throw new ApiError('VALIDATION_FAILED');
+      const number = await storeNumber(deps, await acting(c), storeId.data);
+      return c.json({ number });
+    })
+    .post('/number', zJson(zWhatsAppNumberBody), async (c) => {
+      const body: WhatsAppNumber = await startLinking(deps, await acting(c), c.req.valid('json'));
       return c.json(body);
+    })
+    .put('/number/:id/key', zJson(zWhatsAppKeyBody), async (c) => {
+      const { apiKey } = c.req.valid('json');
+      const body: WhatsAppNumber = await saveKey(deps, await acting(c), idParam(c), apiKey);
+      return c.json(body);
+    })
+    .delete('/number/:id', async (c) => {
+      await unlink(deps, await acting(c), idParam(c));
+      return c.body(null, 204);
     });
 }
 

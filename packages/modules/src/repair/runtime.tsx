@@ -5,6 +5,7 @@ import type { CustomerReply } from '@bolusi/schemas';
 
 import type { AutomaticStatus, AutomaticStatusOutcome } from './automatic-status.js';
 import type { CustomerRepliesReader } from './customer-replies.js';
+import type { WhatsAppNumberPort } from './whatsapp-number.js';
 import type { HandoverPhotoAnswer } from './handover-photo.js';
 import type { PriceListReadOutcome } from './price-read.js';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -217,6 +218,8 @@ export interface RepairRuntime extends ModulePort<typeof repairModule>, LiveSour
   readonly automaticStatus?: (() => Promise<AutomaticStatusOutcome>) | undefined;
   /** Ask the server what a servisan's customer wrote back on WhatsApp; absent ⇒ none is shown. */
   readonly customerReplies?: CustomerRepliesReader | undefined;
+  /** Linking this store's WhatsApp number, for the main owner; absent ⇒ it cannot be done here. */
+  readonly whatsAppNumber?: WhatsAppNumberPort | undefined;
   /**
    * Where the device is, asked for in context ("Absen"). Absent ⇒ this device has no location (a
    * PC), and clocks are recorded without one.

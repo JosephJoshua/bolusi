@@ -125,3 +125,47 @@ test('a store with no number yet is told why it cannot be turned on', async ({ p
   await expect(page.getByTestId('repair.messages.blocked')).toBeVisible();
   await shoot('settings-no-number');
 });
+
+test("the owner links the store's number, corrected to the one that was scanned", async ({
+  page,
+}) => {
+  const shoot = (name: string) => check(page, 'whatsapp', name);
+  const at = (testID: string) => page.getByTestId(`repair.number${testID}`).first();
+  await open(page, 'owner', false);
+  await tap(page, 'ui.avatarButton');
+  await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-whatsapp-number');
+  // What it changes comes before anything is asked for.
+  await expect(at('.changes')).toContainText('WhatsApp untuk Windows tidak dapat');
+  await shoot('number-begin');
+  await tap(page, 'repair.number.primary');
+  await shoot('number-type');
+  await field(page, 'repair.number.phone').fill('12');
+  await tap(page, 'repair.number.primary');
+  await expect(at('')).toContainText('Nomor belum benar.');
+  await field(page, 'repair.number.phone').scrollIntoViewIfNeeded();
+  await shoot('number-bad');
+  await field(page, 'repair.number.phone').fill('0811 4800 1234');
+  await tap(page, 'repair.number.primary');
+  await expect(at('.setup')).toBeVisible();
+  await shoot('number-steps-top');
+  await at('.waiting').scrollIntoViewIfNeeded();
+  await shoot('number-steps');
+  await expect(at('.other')).toBeVisible({ timeout: 20_000 });
+  await at('.useOther').scrollIntoViewIfNeeded();
+  await shoot('number-other');
+  await at('.useOther').click();
+  await expect(at('.key')).toBeVisible({ timeout: 20_000 });
+  await field(page, 'repair.number.apiKey').fill('dh_live_contoh-salah');
+  await tap(page, 'repair.number.primary');
+  await expect(at('.key')).toContainText('bukan untuk nomor toko');
+  await shoot('number-key-refused');
+  await field(page, 'repair.number.apiKey').fill('dh_live_contoh-toko-1234');
+  await tap(page, 'repair.number.primary');
+  await expect(at('')).toContainText('Terhubung');
+  await shoot('number-linked');
+  await at('.web').scrollIntoViewIfNeeded();
+  await shoot('number-web');
+  await at('.unlink').click();
+  await shoot('number-unlink');
+});

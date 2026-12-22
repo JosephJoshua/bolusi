@@ -26,6 +26,7 @@ import {
   catalogModelSearch,
   tn,
   type PriceListReadOutcome,
+  type WhatsAppNumberPort,
 } from '@bolusi/modules/repair';
 import type { NotaReadOutcome } from '@bolusi/modules/purchasing';
 import type { CountSheetReadOutcome } from '@bolusi/modules/inventory';
@@ -129,6 +130,8 @@ export function createSessionRepairRuntime(deps: {
     | undefined;
   /** What customers wrote back, read for a user (`whatsapp-transport.ts`); absent ⇒ none is shown. */
   readonly customerReplies?: ((userId: string) => CustomerRepliesReader) | undefined;
+  /** Linking a store's WhatsApp number for a user (`whatsapp-transport.ts`); absent ⇒ not offered. */
+  readonly whatsAppNumber?: ((userId: string, storeId: string) => WhatsAppNumberPort) | undefined;
   /** The server's handover photo check for a user (`ai-transport.ts`); absent ⇒ none is asked. */
   readonly checkHandoverPhoto?:
     ((userId: string) => NonNullable<RepairRuntime['checkHandoverPhoto']>) | undefined;
@@ -173,6 +176,10 @@ export function createSessionRepairRuntime(deps: {
       ? deps.runtime.moduleRuntimeFor(home)
       : deps.runtime.visitRuntimeFor(home, visit);
   const qrisPort = deps.qris?.(identity.userId);
+  const whatsAppNumber =
+    identity.storeId === null
+      ? undefined
+      : deps.whatsAppNumber?.(identity.userId, identity.storeId);
   const askDecision = (about: DecisionAbout | null): Promise<boolean> => {
     const ask = runtime.askDecision?.() ?? null;
     return ask === null ? Promise.resolve(false) : ask(identity.userId, about);
@@ -231,6 +238,9 @@ export function createSessionRepairRuntime(deps: {
         ? undefined
         : deps.automaticStatus?.(identity.userId, identity.storeId),
     customerReplies: deps.customerReplies?.(identity.userId),
+    // The main owner's decision, like connecting an account.
+    whatsAppNumber:
+      whatsAppNumber === undefined ? undefined : askingDecision(whatsAppNumber, askDecision),
     checkHandoverPhoto: deps.checkHandoverPhoto?.(identity.userId),
     readOrder: deps.readOrder?.(identity.userId),
     ownPay: deps.ownPay?.(identity.userId),

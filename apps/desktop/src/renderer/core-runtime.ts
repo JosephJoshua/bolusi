@@ -278,6 +278,13 @@ export function createCoreRepairRuntime(deps: {
     readPriceList: (mediaId) => call('repair.readPriceList', mediaId),
     automaticStatus: () => call('repair.automaticStatus'),
     customerReplies: (ticketId) => call('repair.customerReplies', ticketId),
+    // Linking the store's number is an owner's decision, as connecting an account above.
+    whatsAppNumber: {
+      read: () => call('repair.number.read'),
+      begin: (phone) => retryAfterDecision(() => call('repair.number.begin', phone), ask),
+      saveKey: (id, key) => retryAfterDecision(() => call('repair.number.saveKey', id, key), ask),
+      unlink: (id) => retryAfterDecision(() => call('repair.number.unlink', id), ask),
+    },
     checkHandoverPhoto: (ticketId, mediaId) => call('repair.checkHandoverPhoto', ticketId, mediaId),
     loadThumbnail: (ref) => call('repair.loadThumbnail', ref),
     // A PC has no text reader of its own: the server reads the KTP, from a picture made small here.

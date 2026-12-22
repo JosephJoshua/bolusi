@@ -19,6 +19,8 @@ import {
 export const DUALHOOK_API = 'https://api.dualhook.com/v25.0';
 
 const ANSWER_WITHIN_MS = 30_000;
+/** Someone waits for this one on a screen. */
+const HEALTH_WITHIN_MS = 10_000;
 
 /** What sending from one connected number takes. */
 export interface DualhookAccount {
@@ -66,6 +68,56 @@ function failureOf(status: number, body: Json | null): WhatsAppFailure | null {
   if (typeof code !== 'number') return ownRefusal(status, error);
   const failure = failureOfMetaCode(code, typeof subcode === 'number' ? subcode : undefined);
   return failure === 'unknown' ? null : failure;
+}
+
+/** States of a number in which it sends nothing; a flagged or limited one still sends. */
+const STOPPED: ReadonlySet<unknown> = new Set([
+  'BANNED',
+  'DELETED',
+  'DISCONNECTED',
+  'MIGRATED',
+  'PENDING',
+  'UNVERIFIED',
+]);
+
+/** What asking after a number came to; `unknown` when nobody could say. */
+export type DualhookHealth = 'works' | 'blocked' | 'refused' | 'unknown';
+
+/**
+ * Whether a number can send now, as Meta sees it. `refused` when the key is not this number's;
+ * `blocked` when it is, and the number, its account or the subscription is stopped.
+ */
+export async function dualhookHealth(
+  account: DualhookAccount,
+  options: { readonly baseUrl?: string; readonly fetchImpl?: typeof fetch } = {},
+): Promise<DualhookHealth> {
+  const { baseUrl = DUALHOOK_API, fetchImpl = fetch } = options;
+  try {
+    const response = await fetchImpl(
+      `${baseUrl}/${encodeURIComponent(account.phoneNumberId)}?fields=id,status,health_status`,
+      {
+        headers: { Authorization: `Bearer ${account.apiKey}` },
+        redirect: 'error',
+        signal: AbortSignal.timeout(HEALTH_WITHIN_MS),
+      },
+    );
+    const body = objectOf(await response.json().catch(() => null));
+    if (response.ok) {
+      if (body?.['id'] !== account.phoneNumberId) return 'unknown';
+      // Meta says outright whether it can send; the state of the number is asked only without that.
+      const sends = objectOf(body['health_status'])?.['can_send_message'];
+      const stopped = typeof sends === 'string' ? sends === 'BLOCKED' : STOPPED.has(body['status']);
+      return stopped ? 'blocked' : 'works';
+    }
+    if (response.status === 401) return 'refused';
+    if (response.status !== 403) return 'unknown';
+    const error = objectOf(body?.['error']);
+    return error?.['code'] === 'connection_not_routable' || error?.['reason'] === 'billing_unpaid'
+      ? 'blocked'
+      : 'refused';
+  } catch {
+    return 'unknown';
+  }
 }
 
 export function createDualhookClient(options: {

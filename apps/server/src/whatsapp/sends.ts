@@ -53,6 +53,7 @@ export async function storeConnection(
     .selectFrom('whatsappConnections')
     .select(['id', 'phoneNumber', 'healthy'])
     .where('storeId', '=', storeId)
+    .where('connectedAt', 'is not', null)
     .where('disconnectedAt', 'is', null)
     .executeTakeFirst();
   return row ?? null;

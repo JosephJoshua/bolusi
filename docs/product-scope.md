@@ -1678,9 +1678,10 @@ Agreed with the owner: someone with no primary schooling can do the job unaided.
 
 ## WhatsApp that sends itself (2026-12-22)
 
-Agreed with the owner as a trial in one store. The server sends; signing up with a Meta partner
-and linking a number each wait for the owner's own go-ahead, and until a number is linked the
-switch cannot be turned on.
+Agreed with the owner as a trial in one store. The server sends; the partner is Dualhook for this
+trial (owner, 2026-12-22), with a cheaper link of our own to be found before more stores join.
+Signing up, paying and linking the number are the owner's own steps, and until a number is linked
+the switch cannot be turned on.
 
 - **What is sent:** a price change right away, with the status link where the customer answers it;
   "HP siap diambil" two hours after the phone is ready; reminders on the store's reminder days
@@ -1700,6 +1701,10 @@ switch cannot be turned on.
   A typed "setuju" never approves a price; only the status page's button does.
 - **Number:** the stores' existing numbers, linked through a Meta partner; if possible people also
   link their own. Automatic messages always go out from the store's number.
+  Before linking, the page says what changes: WhatsApp for Windows stops, so the PC moves to
+  WhatsApp Web.
+- **Who reads the chats** (owner, 2026-12-22): a store number's chats are for the staff who handle
+  its customers and for the owner; a person's own number's chats are only for that person.
 
 ## Internal chat (2026-12-16)
 
