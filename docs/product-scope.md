@@ -1672,7 +1672,10 @@ Agreed with the owner: someone with no primary schooling can do the job unaided.
 - Beyond the daily jobs there are lessons for a servisan's parts, waiting for a part, asking a new
   price, Kiriman, Absen, Cuti atau izin, kasbon, paying salaries, adding staff, their limits and
   reading Beranda. Reading Beranda saves nothing, so it ends when each figure has been looked at.
-- Every instruction can be played aloud, from recordings in the app, so it works offline.
+- The lessons are one numbered way, in the order of a day in the store, with what is done ticked.
+  After each the next one is offered; any other can be opened too (owner, 2026-12-22).
+- Every instruction can be played aloud, from recordings in the app, so it works offline. Customers
+  have voices of their own (ElevenLabs, chosen by the owner 2026-12-22).
 - Latihan is offered at the first sign-in, can be skipped and never blocks work. Owners see in
   Karyawan who finished which job; that mark is the only thing practice saves.
 

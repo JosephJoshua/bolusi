@@ -79,6 +79,57 @@ export type LessonId =
   | 'limits'
   | 'figures';
 
+/** The parts of the way through Latihan, each a kind of work. */
+export type LessonChapter = 'open' | 'repair' | 'sell' | 'stock' | 'team' | 'decide';
+
+export const LESSON_CHAPTER: Readonly<Record<LessonId, LessonChapter>> = {
+  clock: 'open',
+  receive: 'repair',
+  take: 'repair',
+  part: 'repair',
+  wait: 'repair',
+  price: 'repair',
+  finish: 'repair',
+  handover: 'repair',
+  sell: 'sell',
+  cost: 'sell',
+  closeKas: 'sell',
+  order: 'stock',
+  arrive: 'stock',
+  send: 'stock',
+  unpack: 'stock',
+  count: 'stock',
+  hire: 'team',
+  limits: 'team',
+  leave: 'team',
+  kasbon: 'team',
+  salary: 'team',
+  decide: 'decide',
+  figures: 'decide',
+};
+
+/** The lessons of each part, in the order they are done in a store. */
+const ORDER = Object.keys(LESSON_CHAPTER) as readonly LessonId[];
+
+/** The way through Latihan: the parts in the order given, each with its lessons in the order of the work. */
+export function inOrder(
+  lessons: readonly Lesson[],
+  chapters: readonly LessonChapter[],
+): readonly Lesson[] {
+  const place = ({ id }: Lesson): number =>
+    chapters.indexOf(LESSON_CHAPTER[id]) * ORDER.length + ORDER.indexOf(id);
+  return [...lessons].sort((a, b) => place(a) - place(b));
+}
+
+/** The lesson to go on with after one: the first not done, as on the way itself; null when all are. */
+export function lessonAfter(
+  lesson: Lesson,
+  lessons: readonly Lesson[],
+  finished: ReadonlySet<string>,
+): Lesson | null {
+  return lessons.find((one) => one !== lesson && !finished.has(one.id)) ?? null;
+}
+
 /** Told when something only to be read was read. */
 export const LESSON_READ = 'lessonRead';
 

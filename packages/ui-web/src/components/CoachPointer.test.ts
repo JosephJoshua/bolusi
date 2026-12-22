@@ -1,7 +1,8 @@
 // Where a lesson's hand and bubble stand (CoachPointer.tsx).
 import { describe, expect, test } from 'vitest';
+import { handStand } from '@bolusi/ui/coach-hand';
 
-import { bubbleBeside, handOn, type CoachRect } from './CoachPointer.js';
+import { bubbleBeside, type CoachRect } from './CoachPointer.js';
 
 const window = { width: 1024, height: 520 };
 const bubble = { width: 320, height: 90 };
@@ -17,7 +18,7 @@ describe('the bubble', () => {
     ['one answer of a row', { x: 300, y: 300, width: 60, height: 32 }],
     ['a place in the sidebar', { x: 8, y: 200, width: 210, height: 40 }],
   ])('stands whole in the window, clear of %s and the hand', (_, at) => {
-    const hand = handOn(at, false, window);
+    const hand = handStand({ at }, window).box;
     const place = { ...bubbleBeside(at, hand, bubble, window), ...bubble };
     expect(place.x).toBeGreaterThanOrEqual(0);
     expect(place.y).toBeGreaterThanOrEqual(0);
@@ -33,19 +34,8 @@ describe('the bubble', () => {
   });
 });
 
-test('the hand and the bubble take the place that hides least', () => {
+test('the bubble takes the place that hides least', () => {
   const at = { x: 300, y: 200, width: 60, height: 32 };
   const under = { x: 200, y: 236, width: 300, height: 90 };
-  expect(handOn(at, false, window).above).toBe(false);
-  expect(handOn(at, false, window, [under]).above).toBe(true);
   expect(bubbleBeside(at, null, bubble, window, false, [under]).side).toBe('above');
-});
-
-test('the hand turns over at the end of the window, and stays whole in it', () => {
-  const low = handOn({ x: 300, y: 480, width: 200, height: 36 }, false, window);
-  expect(low.above).toBe(true);
-  expect(low.y).toBeGreaterThanOrEqual(0);
-  const last = handOn({ x: 980, y: 100, width: 40, height: 36 }, false, window);
-  expect(last.left).toBe(true);
-  expect(last.x + last.width).toBeLessThanOrEqual(window.width);
 });

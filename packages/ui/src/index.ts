@@ -52,7 +52,7 @@ export {
   CoachRegistry,
   useCoachTarget,
 } from './coach.js';
-export { Confetti, LessonHelper, LessonScene } from './components/LessonArt.js';
+export { Confetti, LessonHelper, LessonRays, LessonScene } from './components/LessonArt.js';
 export type { LessonSceneKind } from './components/LessonArt.js';
 export type { CoachControl, CoachPoint, CoachRect } from './coach.js';
 export { FRESH_MS, markFresh, useFresh } from './fresh.js';

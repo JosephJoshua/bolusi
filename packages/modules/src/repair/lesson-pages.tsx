@@ -2,7 +2,14 @@
 import { useEffect, useMemo, useState } from 'react';
 
 import { tn } from './i18n.js';
-import { outcomeOf, type Lesson, type Saved } from './lesson.js';
+import {
+  LESSON_CHAPTER,
+  outcomeOf,
+  type Lesson,
+  type LessonChapter,
+  type Saved,
+  lessonAfter,
+} from './lesson.js';
 import { lessonsFor } from './lessons.js';
 import { useMyPractice, type PracticePort } from './practice-marks.js';
 import type { PracticeStart } from './start.js';
@@ -19,6 +26,8 @@ export interface LessonPages {
   readonly lessons: readonly Lesson[];
   /** The lessons this person has done, now or before. */
   readonly finished: ReadonlySet<string>;
+  /** The lesson to go on with after one: the first not done, or null when all are. */
+  readonly after: (lesson: Lesson) => Lesson | null;
   readonly show: (page: LessonPage) => void;
   /** Back to the lessons, or out where there are none. */
   readonly back: () => void;
@@ -41,6 +50,7 @@ export function useLessonPages(
     page,
     lessons,
     finished,
+    after: (lesson) => lessonAfter(lesson, lessons, finished),
     show,
     back: page.kind === 'list' || lessons.length === 0 ? onLeave : () => show({ kind: 'list' }),
     end: (lesson, outcome, saved) => {
@@ -50,6 +60,21 @@ export function useLessonPages(
       } else show({ kind: 'missed', lesson });
     },
   };
+}
+
+export interface LessonPart {
+  readonly chapter: LessonChapter;
+  /** Each with its number on the way. */
+  readonly lessons: readonly { readonly lesson: Lesson; readonly number: number }[];
+}
+
+/** The way through the lessons, part by part. */
+export function partsOf(lessons: readonly Lesson[]): readonly LessonPart[] {
+  const numbered = lessons.map((lesson, index) => ({ lesson, number: index + 1 }));
+  return [...new Set(lessons.map(({ id }) => LESSON_CHAPTER[id]))].map((chapter) => ({
+    chapter,
+    lessons: numbered.filter(({ lesson }) => LESSON_CHAPTER[lesson.id] === chapter),
+  }));
 }
 
 /** What stands finished, in words. */

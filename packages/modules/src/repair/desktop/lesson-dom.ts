@@ -3,7 +3,7 @@ import { matchesTarget, type LessonScreen } from '../lesson.js';
 import { LESSON_READ_ID, type LessonRect, type WalkControl } from '../lesson-walk.js';
 
 /** How long a typed answer rests before the lesson moves on from it. */
-const TYPED_REST_MS = 1_200;
+const TYPED_REST_MS = 1_800;
 
 type Typed = HTMLInputElement | HTMLTextAreaElement;
 
@@ -58,6 +58,8 @@ export function lessonControls(screens: readonly LessonScreen[]): () => readonly
   ];
   /** What a field held at the last look, and since when. */
   const typed = new WeakMap<Element, { readonly value: string; readonly since: number }>();
+  /** Fields once answered: they stay so while they are added to, so the hand does not go back and forth. */
+  const rested = new WeakSet<Element>();
   const answered = (field: Typed): boolean => {
     const before = typed.get(field);
     if (before?.value !== field.value) {
@@ -65,11 +67,14 @@ export function lessonControls(screens: readonly LessonScreen[]): () => readonly
       const since = before === undefined ? -TYPED_REST_MS : performance.now();
       typed.set(field, { value: field.value, since });
     }
-    return (
-      field.value.trim() !== '' &&
-      (document.activeElement !== field ||
-        performance.now() - typed.get(field)!.since >= TYPED_REST_MS)
-    );
+    if (field.value.trim() === '') rested.delete(field);
+    else if (
+      document.activeElement !== field ||
+      performance.now() - typed.get(field)!.since >= TYPED_REST_MS
+    ) {
+      rested.add(field);
+    }
+    return rested.has(field);
   };
   return () =>
     [...document.querySelectorAll<HTMLElement>('[data-testid]')].flatMap((element) => {

@@ -67,14 +67,14 @@ const times = (count: number) => '+'.repeat(count);
 /** The hand has glided to the control, not to its neighbour. */
 async function handOn(page: Page, testId: string): Promise<void> {
   const [hand, box] = await Promise.all([
-    page.getByTestId('ui.coach.hand').boundingBox({ timeout: 1_000 }),
+    page.getByTestId('ui.coach.tip').boundingBox({ timeout: 1_000 }),
     page.getByTestId(testId).first().boundingBox({ timeout: 1_000 }),
   ]);
-  // It is drawn turned as well, so either end of it may be the finger.
+  // The fingertip itself; on bare words it stops just short.
+  expect(hand!.x).toBeGreaterThan(box!.x);
   expect(hand!.x).toBeLessThan(box!.x + box!.width);
-  expect(hand!.x + hand!.width).toBeGreaterThan(box!.x);
-  expect(hand!.y).toBeLessThan(box!.y + box!.height);
-  expect(hand!.y + hand!.height).toBeGreaterThan(box!.y);
+  expect(hand!.y).toBeGreaterThan(box!.y - 8);
+  expect(hand!.y).toBeLessThan(box!.y + box!.height + 8);
 }
 
 /** Waits until the bubble says `say` and the ring stands round the control, with neither the bubble nor another control over it. */

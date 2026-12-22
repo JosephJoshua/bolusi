@@ -3,12 +3,12 @@ import {
   AppShell,
   border,
   Button,
-  Chip,
   Confetti,
   color,
   Icon,
   type IconName,
   radius,
+  LessonRays,
   LessonScene,
   size,
   space,
@@ -24,10 +24,10 @@ import { Animated, Pressable, StyleSheet, useWindowDimensions, View } from 'reac
 
 import { tn } from '../i18n.js';
 import type { Lesson, LessonId, Saved } from '../lesson.js';
-import { sentenceLines } from '../lesson-lines.js';
-import { resultOf } from '../lesson-pages.js';
+import { partsOf, resultOf } from '../lesson-pages.js';
 import { useSpoken } from '../lesson-speaker.js';
 import { ableLine, chooseLines, missedLine } from '../lesson-voice.js';
+import { LessonText } from './LessonText.js';
 import { SpeakingHelper } from './SpeakingHelper.js';
 
 const TEST_ID = 'repair.lessons';
@@ -57,6 +57,11 @@ const ICON: Readonly<Record<LessonId, IconName>> = {
   limits: 'limits',
   figures: 'report',
 };
+
+/** A stop on the way. */
+const DOT = 36;
+/** The picture of the lesson to do now, small enough that the way itself stays in sight. */
+const LEAD_SCENE = 124;
 
 /** The drawing's widest, so on a tablet it leaves room for the words. */
 const SCENE_MAX = 480;
@@ -100,6 +105,9 @@ function Scene({
   );
 }
 
+/** How the way stands at a lesson: behind the person, where they are, or still to come. */
+type Stand = 'done' | 'now' | 'later';
+
 export function LessonList({
   lessons,
   finished,
@@ -114,9 +122,12 @@ export function LessonList({
   readonly onTry: () => void;
 }): React.JSX.Element {
   const enter = useEntrance();
-  // The one to do now leads with its picture; the rest wait as rows.
-  const lead = lessons.find((lesson) => !finished.has(lesson.id)) ?? null;
-  useSpoken(chooseLines(lead));
+  // Where the person is on the way: it stands open with its picture. Any other can be opened too.
+  const now = lessons.find((lesson) => !finished.has(lesson.id)) ?? null;
+  const done = lessons.filter((lesson) => finished.has(lesson.id)).length;
+  useSpoken(chooseLines(now));
+  const stand = (lesson: Lesson): Stand =>
+    lesson === now ? 'now' : finished.has(lesson.id) ? 'done' : 'later';
   return (
     <AppShell
       title={tn('repair.practice.choose')}
@@ -126,88 +137,120 @@ export function LessonList({
       avatar={<SpeakingHelper size={size.iconState} />}
       testID={TEST_ID}
     >
-      <Animated.View style={[styles.list, enter]}>
-        {lead === null ? null : (
-          <Pressable
-            accessibilityRole="button"
-            onPress={() => onLesson(lead)}
-            testID={`${TEST_ID}.${lead.id}`}
-            style={styles.lead}
-          >
-            <Scene scene={lead.scene} />
-            <View style={styles.leadWords}>
-              <Text style={[styles.title, styles.onLead]}>{tn(lead.title)}</Text>
-              <Text style={[styles.said, styles.onLead]}>{tn(lead.hint)}</Text>
-            </View>
-          </Pressable>
-        )}
-        {lessons
-          .filter((lesson) => lesson !== lead)
-          .map((lesson) => (
-            <Row
-              key={lesson.id}
-              icon={ICON[lesson.id]}
-              label={tn(lesson.title)}
-              hint={tn(lesson.hint)}
-              done={finished.has(lesson.id)}
-              onPress={() => onLesson(lesson)}
-              testID={`${TEST_ID}.${lesson.id}`}
-            />
-          ))}
-        <Row
-          icon="practice"
-          label={tn('repair.practice.try')}
-          hint={tn('repair.practice.tryHint')}
-          leads={lead === null}
+      <Animated.View style={enter}>
+        <View style={styles.progress} testID={`${TEST_ID}.progress`}>
+          <Text style={styles.progressText}>
+            {tn('repair.practice.progress', { done, count: lessons.length })}
+          </Text>
+          <View style={styles.track}>
+            <View style={[styles.filled, { width: `${(100 * done) / lessons.length}%` }]} />
+          </View>
+        </View>
+        {partsOf(lessons).map(({ chapter, lessons: part }) => (
+          <View key={chapter}>
+            <Text style={styles.chapter}>{tn(`repair.practice.chapter.${chapter}`)}</Text>
+            {part.map(({ lesson, number }, index) => (
+              <Stop
+                key={lesson.id}
+                lesson={lesson}
+                number={number}
+                stand={stand(lesson)}
+                before={index === 0 ? null : stand(part[index - 1]!.lesson)}
+                last={index === part.length - 1}
+                onPress={() => onLesson(lesson)}
+              />
+            ))}
+          </View>
+        ))}
+        <Pressable
+          accessibilityRole="button"
           onPress={onTry}
           testID={`${TEST_ID}.try`}
-        />
+          style={[styles.tile, now === null ? styles.tileLead : null]}
+        >
+          <View style={[styles.picture, now === null ? styles.pictureLead : null]}>
+            <Icon name="practice" size={size.iconTile} color={color.primary} />
+          </View>
+          <View style={styles.words}>
+            <Text style={[styles.label, now === null ? styles.onLead : null]}>
+              {tn('repair.practice.try')}
+            </Text>
+            <Text style={[styles.hint, now === null ? styles.onLead : null]}>
+              {tn('repair.practice.tryHint')}
+            </Text>
+          </View>
+        </Pressable>
       </Animated.View>
     </AppShell>
   );
 }
 
-function Row({
-  icon,
-  label,
-  hint,
-  done = false,
-  leads = false,
+/** One lesson on the way: its number, ticked once done, and the line on to the next. */
+function Stop({
+  lesson,
+  number,
+  stand,
+  before,
+  last,
   onPress,
-  testID,
 }: {
-  readonly icon: IconName;
-  readonly label: string;
-  readonly hint: string;
-  readonly done?: boolean | undefined;
-  readonly leads?: boolean | undefined;
+  readonly lesson: Lesson;
+  readonly number: number;
+  readonly stand: Stand;
+  /** How it stands with the one before in its part, where the line comes from. */
+  readonly before: Stand | null;
+  /** The last of its part, where the line ends. */
+  readonly last: boolean;
   readonly onPress: () => void;
-  readonly testID: string;
 }): React.JSX.Element {
+  const testID = `${TEST_ID}.${lesson.id}`;
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityState={{ checked: stand === 'done' }}
       onPress={onPress}
       testID={testID}
-      style={[styles.tile, leads ? styles.tileLead : null]}
+      style={styles.stop}
     >
-      <View style={[styles.picture, leads ? styles.pictureLead : null]}>
-        <Icon name={icon} size={size.iconTile} color={color.primary} />
+      <View style={styles.rail}>
+        {before === null ? null : (
+          <View style={[styles.line, styles.lineIn, before === 'done' ? styles.lineDone : null]} />
+        )}
+        {last ? null : (
+          <View style={[styles.line, styles.lineOut, stand === 'done' ? styles.lineDone : null]} />
+        )}
+        <View
+          style={[
+            styles.dot,
+            stand === 'done' ? styles.dotDone : stand === 'now' ? styles.dotNow : null,
+          ]}
+        >
+          {stand === 'done' ? (
+            <View accessibilityLabel={tn('repair.practice.done')} testID={`${testID}.finished`}>
+              <Icon name="check" size={size.iconInline} color={color.onPrimary} />
+            </View>
+          ) : (
+            <Text style={[styles.number, stand === 'now' ? styles.onLead : null]}>{number}</Text>
+          )}
+        </View>
       </View>
-      <View style={styles.words}>
-        <Text style={[styles.label, leads ? styles.onLead : null]}>{label}</Text>
-        <Text style={[styles.hint, leads ? styles.onLead : null]}>{hint}</Text>
-        {done ? (
-          <View style={styles.chip}>
-            <Chip
-              label={tn('repair.practice.done')}
-              icon="success"
-              tone="success"
-              testID={`${testID}.finished`}
-            />
+      {stand === 'now' ? (
+        <View style={styles.lead}>
+          <LessonScene scene={lesson.scene} width={LEAD_SCENE} />
+          <View style={styles.leadWords}>
+            <Text style={[styles.label, styles.onLead]}>{tn(lesson.title)}</Text>
+            <Text style={[styles.hint, styles.onLead]}>{tn(lesson.hint)}</Text>
           </View>
-        ) : null}
-      </View>
+        </View>
+      ) : (
+        <View style={styles.stopWords}>
+          <View style={styles.words}>
+            <Text style={styles.label}>{tn(lesson.title)}</Text>
+            <Text style={styles.hint}>{tn(lesson.hint)}</Text>
+          </View>
+          <Icon name={ICON[lesson.id]} size={size.iconInline} color={color.textMuted} />
+        </View>
+      )}
     </Pressable>
   );
 }
@@ -242,7 +285,7 @@ export function LessonIntro({
         style={[styles.bubble, bubble]}
         onLayout={(event) => setAsks(event.nativeEvent.layout.height)}
       >
-        <Text style={styles.asks}>{sentenceLines(tn(lesson.asks))}</Text>
+        <LessonText text={tn(lesson.asks)} beside={space.lg * 4} style={styles.asks} />
         <View style={[styles.tail, ALONE.has(lesson.scene) ? styles.tailMiddle : null]} />
       </Animated.View>
       <Scene
@@ -251,7 +294,13 @@ export function LessonIntro({
       />
       <View style={styles.task} onLayout={(event) => setIntro(event.nativeEvent.layout.height)}>
         <SpeakingHelper size={size.iconState} />
-        <Text style={[styles.said, styles.words]}>{sentenceLines(tn(lesson.intro))}</Text>
+        <View style={styles.words}>
+          <LessonText
+            text={tn(lesson.intro)}
+            beside={space.lg * 2 + space.md + size.iconState}
+            style={styles.said}
+          />
+        </View>
       </View>
     </AppShell>
   );
@@ -261,11 +310,16 @@ export function LessonIntro({
 export function LessonDone({
   lesson,
   saved,
+  next,
+  onContinue,
   onNext,
   onAgain,
 }: {
   readonly lesson: Lesson;
   readonly saved: Saved;
+  /** The lesson to go on with; null once all are done. */
+  readonly next: Lesson | null;
+  readonly onContinue: (next: Lesson) => void;
   /** To the lessons. */
   readonly onNext: () => void;
   readonly onAgain: () => void;
@@ -275,39 +329,67 @@ export function LessonDone({
   const tick = usePop(420);
   const helper = usePop(160);
   const [first, ...rest] = resultOf(lesson, saved);
+  // The words come first: at a large text size the helper takes the room they leave, or none.
+  const [room, setRoom] = useState(0);
+  const [words, setWords] = useState(0);
+  const helperSize = Math.min(112, room - words - space.lg);
   return (
     <View style={styles.done} testID={`${TEST_ID}.done`}>
       <Confetti />
-      <View style={styles.doneBody}>
-        <Animated.View style={helper}>
-          <SpeakingHelper size={112} />
+      <View style={styles.doneBody} onLayout={(event) => setRoom(event.nativeEvent.layout.height)}>
+        <Animated.View style={[styles.star, helper]}>
+          <LessonRays />
+          {helperSize < size.iconState ? null : <SpeakingHelper size={helperSize} />}
         </Animated.View>
-        <View style={styles.doneWords}>
-          <Text style={[styles.title, styles.onLead]}>{tn('repair.practice.praise')}</Text>
-          <Text style={[styles.said, styles.onLead, styles.able]}>{tn(lesson.able)}</Text>
-        </View>
-        <Animated.View style={[styles.result, card]}>
-          <View style={styles.words}>
-            {first === undefined ? null : <Text style={styles.label}>{first}</Text>}
-            {rest.map((line) => (
-              <Text key={line} style={styles.said}>
-                {line}
-              </Text>
-            ))}
+        {/* On white, where no falling paper takes a letter away. */}
+        <Animated.View
+          style={[styles.praise, card]}
+          onLayout={(event) => setWords(event.nativeEvent.layout.height)}
+        >
+          <View style={styles.doneWords}>
+            <Text style={[styles.title, styles.able]}>{tn('repair.practice.praise')}</Text>
+            <LessonText
+              text={tn(lesson.able)}
+              beside={space.lg * 4}
+              style={[styles.said, styles.able]}
+            />
           </View>
-          <Animated.View style={[styles.tick, tick]}>
-            <Icon name="check" size={size.iconTile} color={color.onSuccessBg} />
-          </Animated.View>
+          <View style={styles.result}>
+            <View style={styles.words}>
+              {first === undefined ? null : <Text style={styles.label}>{first}</Text>}
+              {rest.map((line) => (
+                <Text key={line} style={styles.said}>
+                  {line}
+                </Text>
+              ))}
+            </View>
+            <Animated.View style={[styles.tick, tick]}>
+              <Icon name="check" size={size.iconTile} color={color.onSuccessBg} />
+            </Animated.View>
+          </View>
         </Animated.View>
       </View>
       <View style={styles.doneActions}>
-        <Button
-          label={tn('repair.practice.next')}
-          variant="secondary"
-          onPress={onNext}
-          testID={`${TEST_ID}.next`}
-        />
-        <Button label={tn('repair.practice.again')} onPress={onAgain} testID={`${TEST_ID}.again`} />
+        {next === null ? (
+          <Text style={[styles.label, styles.onLead, styles.able]}>
+            {tn('repair.practice.allDone')}
+          </Text>
+        ) : (
+          <Button
+            label={tn('repair.practice.continue', { title: tn(next.title) })}
+            variant="secondary"
+            onPress={() => onContinue(next)}
+            testID={`${TEST_ID}.continue`}
+          />
+        )}
+        <View style={styles.pair}>
+          <Quiet
+            label={tn('repair.practice.again')}
+            onPress={onAgain}
+            testID={`${TEST_ID}.again`}
+          />
+          <Quiet label={tn('repair.practice.next')} onPress={onNext} testID={`${TEST_ID}.next`} />
+        </View>
       </View>
     </View>
   );
@@ -332,8 +414,12 @@ export function LessonMissed({
           <SpeakingHelper size={112} calm />
         </Animated.View>
         <View style={styles.doneWords}>
-          <Text style={styles.title}>{tn('repair.practice.missed')}</Text>
-          <Text style={[styles.said, styles.able]}>{tn(lesson.missed)}</Text>
+          <Text style={[styles.title, styles.able]}>{tn('repair.practice.missed')}</Text>
+          <LessonText
+            text={tn(lesson.missed)}
+            beside={space.lg * 2}
+            style={[styles.said, styles.able]}
+          />
         </View>
       </View>
       <View style={styles.doneActions}>
@@ -349,16 +435,84 @@ export function LessonMissed({
   );
 }
 
+/** A button on the page's own blue, where only its edge stands out beside the way on. */
+function Quiet({
+  label,
+  onPress,
+  testID,
+}: {
+  readonly label: string;
+  readonly onPress: () => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={onPress}
+      style={({ pressed }) => [styles.quiet, pressed ? styles.quietPressed : null]}
+      testID={testID}
+    >
+      <Text style={styles.quietLabel}>{label}</Text>
+    </Pressable>
+  );
+}
+
 const styles = StyleSheet.create({
   missed: { flex: 1, padding: space.lg, backgroundColor: color.surface },
-  list: { gap: space.md },
   scene: { alignItems: 'center' },
-  lead: { borderRadius: radius.md, overflow: 'hidden', backgroundColor: color.primary },
-  leadWords: { padding: space.lg, gap: space.xs },
+  progress: { gap: space.sm },
+  progressText: { ...type.bodySm, color: color.textMuted },
+  track: {
+    height: space.sm,
+    borderRadius: radius.full,
+    overflow: 'hidden',
+    backgroundColor: color.border,
+  },
+  filled: { height: '100%', borderRadius: radius.full, backgroundColor: color.success },
+  chapter: { ...type.heading, color: color.text, marginTop: space.xl, marginBottom: space.sm },
+  stop: { flexDirection: 'row', gap: space.md, minHeight: touch.row },
+  rail: { width: DOT, alignItems: 'center' },
+  // Runs behind the dots from one to the next.
+  line: { position: 'absolute', width: 3, backgroundColor: color.border },
+  lineIn: { top: 0, height: space.md + DOT / 2 },
+  lineOut: { top: space.md + DOT / 2, bottom: 0 },
+  lineDone: { backgroundColor: color.success },
+  dot: {
+    width: DOT,
+    height: DOT,
+    marginTop: space.md,
+    borderRadius: radius.full,
+    borderWidth: 2,
+    borderColor: color.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: color.surface,
+  },
+  dotDone: { backgroundColor: color.success, borderColor: color.success },
+  dotNow: { backgroundColor: color.primary, borderColor: color.primary },
+  number: { ...type.bodyBold, color: color.textMuted },
+  stopWords: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    paddingVertical: space.md,
+  },
+  lead: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginVertical: space.sm,
+    borderRadius: radius.md,
+    overflow: 'hidden',
+    backgroundColor: color.primary,
+  },
+  leadWords: { flex: 1, paddingHorizontal: space.md, paddingVertical: space.sm, gap: space.xs },
   tile: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.lg,
+    marginTop: space.xl,
     padding: space.lg,
     borderRadius: radius.md,
     borderWidth: border.hairline,
@@ -378,7 +532,6 @@ const styles = StyleSheet.create({
   words: { flex: 1 },
   label: { ...type.heading, color: color.text },
   hint: { ...type.bodySm, color: color.textMuted },
-  chip: { marginTop: space.sm, alignItems: 'flex-start' },
   onLead: { color: color.onPrimary },
   title: { ...type.title, color: color.text },
   said: { ...type.body, color: color.text },
@@ -405,17 +558,30 @@ const styles = StyleSheet.create({
   task: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.lg },
   done: { flex: 1, padding: space.lg, backgroundColor: color.primary, overflow: 'hidden' },
   // Over the falling paper, so the words stay readable.
-  doneBody: { zIndex: 1, flex: 1, alignItems: 'center', justifyContent: 'center', gap: space.xl },
-  doneWords: { alignItems: 'center', gap: space.sm },
+  doneBody: {
+    zIndex: 1,
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: space.lg,
+    marginBottom: space.lg,
+  },
+  doneWords: { alignSelf: 'stretch', gap: space.sm },
   able: { textAlign: 'center' },
-  result: {
+  praise: {
     alignSelf: 'stretch',
+    gap: space.lg,
+    padding: space.lg,
+    borderRadius: radius.md,
+    backgroundColor: color.surface,
+  },
+  result: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: space.lg,
     padding: space.lg,
     borderRadius: radius.md,
-    backgroundColor: color.surface,
+    backgroundColor: color.successBg,
   },
   tick: {
     width: touch.primary,
@@ -423,7 +589,23 @@ const styles = StyleSheet.create({
     borderRadius: radius.full,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: color.successBg,
+    backgroundColor: color.surface,
   },
-  doneActions: { gap: space.md },
+  // The light behind it reaches past the words, under them.
+  star: { alignItems: 'center', justifyContent: 'center' },
+  doneActions: { zIndex: 1, gap: space.md },
+  // Side by side while both fit whole, else one under the other.
+  quiet: {
+    flexGrow: 1,
+    minHeight: touch.primary,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: space.md,
+    borderRadius: radius.md,
+    borderWidth: border.hairline,
+    borderColor: color.onPrimary,
+  },
+  quietPressed: { backgroundColor: color.primaryPressed },
+  quietLabel: { ...type.bodyBold, color: color.onPrimary, textAlign: 'center' },
+  pair: { flexDirection: 'row', flexWrap: 'wrap', gap: space.md },
 });

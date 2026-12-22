@@ -17,16 +17,17 @@ async function handOn(page: Page, testID: string): Promise<void> {
   const read = page.getByTestId(READ);
   const target = page.getByTestId(testID).filter({ visible: true }).first();
   const hand = page.getByTestId('ui.coach.hand');
+  const tip = page.getByTestId('ui.coach.tip');
   await expect(hand).toHaveCSS('opacity', '1', { timeout: 500 });
   const [at, box] = await Promise.all([
-    hand.boundingBox(),
+    tip.boundingBox(),
     ((await read.count()) > 0 ? read : target).boundingBox(),
   ]);
-  // The finger may stop just short of the control.
-  expect(at!.x).toBeLessThan(box!.x + box!.width + 6);
-  expect(at!.x + at!.width).toBeGreaterThan(box!.x - 6);
-  expect(at!.y).toBeLessThan(box!.y + box!.height + 6);
-  expect(at!.y + at!.height).toBeGreaterThan(box!.y - 6);
+  // The fingertip itself; on bare words it stops just short.
+  expect(at!.x).toBeGreaterThan(box!.x - 1);
+  expect(at!.x).toBeLessThan(box!.x + box!.width);
+  expect(at!.y).toBeGreaterThan(box!.y - 9);
+  expect(at!.y).toBeLessThan(box!.y + box!.height + 9);
 }
 
 /** Waits until the lesson says `sentence` and its ring stands round `testID`. */
@@ -143,6 +144,53 @@ test('a Kasir learns Terima HP by following the hand', async ({ page }) => {
   await page.getByTestId('repair.lessons.next').click();
   await expect(page.getByTestId('repair.lessons.receive.finished')).toBeVisible();
   await shoot(page, '13-lessons-after');
+});
+
+test('the hand glides from one answer to the next and never jumps', async ({ page }) => {
+  await page.goto('/?screen=repair&state=counter');
+  await page.getByTestId('repair.start.practice').click();
+  await page.getByTestId('repair.lessons.receive').click();
+  await page.getByTestId('repair.lessons.begin').click();
+  const primary = 'repair.intake.primary';
+  await told(page, 'Tekan Terima HP.', 'repair.start.receive');
+  // Where the fingertip is in every frame, and how much of the hand can be seen.
+  await page.evaluate(() => {
+    const seen: number[][] = [];
+    Object.assign(window, { seen });
+    const look = () => {
+      const tip = document.querySelector('[data-testid="ui.coach.tip"]')?.getBoundingClientRect();
+      const hand = document.querySelector('[data-testid="ui.coach.hand"]');
+      if (tip && hand) {
+        seen.push([performance.now(), tip.x, tip.y, Number(getComputedStyle(hand).opacity)]);
+      }
+      requestAnimationFrame(look);
+    };
+    look();
+  });
+  await page.getByTestId('repair.start.receive').click();
+  for (const [say, id, type] of [
+    ['Tulis nama: Yohana', field('repair.intake.customer.name'), 'Yohana'],
+    [
+      'Tulis nomor: 0812\u00a03456\u00a07890',
+      field('repair.intake.customer.phone'),
+      '081234567890',
+    ],
+  ] as const) {
+    await told(page, say, id);
+    await page.getByTestId(id).pressSequentially(type, { delay: 60 });
+  }
+  await told(page, 'Bagus! Tekan Lanjut.', primary);
+  await page.getByTestId(primary).click();
+  await told(page, 'Tulis tipe HP: A14', field('repair.intake.device.model'));
+
+  const seen = await page.evaluate(() => (window as unknown as { seen: number[][] }).seen);
+  // A flight crosses the screen in half a second: faster than 6 px a millisecond is a jump.
+  const jumps = seen.slice(1).filter(([at, x, y, shown], index) => {
+    const [before, fromX, fromY, was] = seen[index]!;
+    const far = Math.hypot(x! - fromX!, y! - fromY!);
+    return Math.min(shown!, was!) > 0.1 && far > 60 && far / (at! - before!) > 6;
+  });
+  expect(jumps).toEqual([]);
 });
 
 /** One press or typed answer of a lesson: what it says, where, and what to type there. */

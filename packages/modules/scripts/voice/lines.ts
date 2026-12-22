@@ -2,7 +2,7 @@
 import catalog from '../../src/repair/i18n/id.json' with { type: 'json' };
 import type { RepairKey } from '../../src/repair/i18n.js';
 import { linesOf, recordingOf } from '../../src/repair/lesson-voice.js';
-import { lessonsFor } from '../../src/repair/lessons.js';
+import { EVERY_LESSON } from '../../src/repair/lessons.js';
 
 /** Whoever comes to the counter, or the colleague, has a voice of their own; the helper says the rest. */
 const ASKED_BY: Readonly<Record<string, 'woman' | 'man'>> = {
@@ -13,6 +13,7 @@ const ASKED_BY: Readonly<Record<string, 'woman' | 'man'>> = {
   finish: 'man',
   cost: 'woman',
   order: 'woman',
+  clock: 'man',
 };
 
 const words = (key: RepairKey): string => {
@@ -22,8 +23,7 @@ const words = (key: RepairKey): string => {
 };
 
 const recordings = new Map<string, { file: string; speaker: string; text: string }>();
-const every = { tasks: ['receive', 'handover', 'sell', 'closeKas', 'work'] as const };
-for (const lesson of lessonsFor({ ...every, hasPermission: () => true })) {
+for (const lesson of EVERY_LESSON) {
   for (const line of linesOf(lesson)) {
     const text = line
       .map(words)

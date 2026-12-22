@@ -5,7 +5,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { tn, type RepairKey } from '../i18n.js';
 import type { Lesson } from '../lesson.js';
 import { useSpoken } from '../lesson-speaker.js';
-import { sentenceLines } from '../lesson-lines.js';
+import { lessonLines } from '../lesson-lines.js';
 import { LESSON_READ_ID, useLessonWalk, type LessonSaid } from '../lesson-walk.js';
 import { DESK_SCREENS } from '../lessons-desk.js';
 import { SpeakingHelper } from './SpeakingHelper.js';
@@ -28,7 +28,7 @@ export function LessonCoach({
   );
   const pointing = useLessonWalk(screens, controls, say, onRead);
   useSpoken(said === null ? [] : [[said.say]]);
-  if (said === null || pointing === null || pointing.ring === null) return null;
+  if (said === null || pointing === null) return null;
   const picture = pictureOf(pointing.id);
   return (
     <CoachPointer
@@ -36,7 +36,8 @@ export function LessonCoach({
       plain={pointing.plain}
       hand={pointing.hand}
       helper={<SpeakingHelper size={48} />}
-      say={sentenceLines(tn(said.say))}
+      say={tn(said.say)}
+      setIn={lessonLines}
       picture={
         picture === null ? undefined : (
           <span

@@ -73,7 +73,7 @@ const nothingDone = (): Promise<void> => Promise.resolve();
 function Practice(
   props: AppProps & { readonly start: PracticeStart; readonly onLeave: () => void },
 ): React.JSX.Element {
-  const { page, lessons, finished, show, back, end } = useLessonPages(
+  const { page, lessons, finished, after, show, back, end } = useLessonPages(
     props.start,
     props.onLeave,
     props.repair?.conflicts,
@@ -98,6 +98,8 @@ function Practice(
         <LessonDone
           lesson={page.lesson}
           saved={page.saved}
+          next={after(page.lesson)}
+          onContinue={again}
           onNext={back}
           onAgain={() => again(page.lesson)}
         />
