@@ -202,20 +202,20 @@ function paid(n: number, salary: number, over: Record<string, unknown> = {}): Op
   ];
 }
 
-const kasbon = (n: number, amount: number): OpSpec[] => [
+const kasbon = (n: number, amount: number, account = 'cash'): OpSpec[] => [
   {
     type: 'money.kasbon_granted',
     entityType: 'money_entry',
     entityId: id(n),
     schemaVersion: 2,
-    payload: { amount, account: 'cash' },
+    payload: { amount, account },
   },
   {
     type: 'pay.advance_granted',
     entityType: 'pay_advance',
     entityId: id(n),
     schemaVersion: 2,
-    payload: { userId: STAFF, amount, account: 'cash', reason: 'Sewa', installment: 100_000 },
+    payload: { userId: STAFF, amount, account, reason: 'Sewa', installment: 100_000 },
   },
 ];
 
@@ -321,4 +321,54 @@ test('kasbon that passes a Manajer’s limit only with one given elsewhere stand
   expect(await s.pushPc(40, kasbon(0x32, 600_000))).toContain('pay.refusal.overLimit');
   expect(await standing('payAdvances')).toEqual([id(0x30), id(0x31)]);
   expect(await flags()).toHaveLength(1);
+});
+
+const BANK = id(0x70);
+const bank = (active: boolean): OpSpec => ({
+  type: 'money.account_saved',
+  entityType: 'money_account',
+  entityId: BANK,
+  payload: { kind: 'transfer', name: 'BRI toko', active },
+});
+const deposited = (n: number): OpSpec => ({
+  type: 'money.cash_moved',
+  entityType: 'money_entry',
+  entityId: id(n),
+  schemaVersion: 3,
+  payload: {
+    kind: 'deposit',
+    amount: 500_000,
+    reason: 'Setor',
+    account: `account:${BANK}`,
+    category: null,
+    receipt: null,
+  },
+});
+
+test('money through an account another device closed, unheard, stands with one flag each', async () => {
+  const s = await store(7511);
+  expect(await s.pushPc(1, [bank(true)])).toEqual(['accepted']);
+  expect(await s.pushPhone(10, [bank(false)])).toEqual(['accepted']);
+  expect(
+    await s.pushPc(30, [deposited(0x30), ...kasbon(0x31, 100_000, `account:${BANK}`)]),
+  ).toEqual(['accepted', 'accepted', 'accepted']);
+  expect(await standing('payAdvances')).toEqual([id(0x31)]);
+  const key = 'money.refusal.accountNotUsable';
+  const flagged = await flags();
+  expect(flagged).toHaveLength(2);
+  expect(flagged).toEqual(
+    expect.arrayContaining([
+      { key, entityId: id(0x30) },
+      { key, entityId: id(0x31) },
+    ]),
+  );
+});
+
+test('money through a closed account is refused on a device that had heard', async () => {
+  const s = await store(7512);
+  await s.pushPc(1, [bank(true)]);
+  await s.pushPhone(10, [bank(false)]);
+  await s.pcHears(20);
+  expect(await s.pushPc(30, [deposited(0x30)])).toEqual(['money.refusal.accountNotUsable']);
+  expect(await flags()).toEqual([]);
 });

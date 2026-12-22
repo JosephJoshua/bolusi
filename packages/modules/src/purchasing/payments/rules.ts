@@ -27,7 +27,7 @@ import {
   payoutEntryMatches,
   requireDrawerUse,
   settledCountAfter,
-  usableAccount,
+  accountUsed,
   type DrawerCtx,
 } from '../../money/rules.js';
 import type { MoneyDatabase } from '../../money/schema.js';
@@ -88,19 +88,19 @@ export async function requireSource(ctx: Ctx, op: SignedOperation, source: strin
   if (source === OWNER_FUNDS) return;
   const db = ctx.db as unknown as Kysely<MoneyDatabase>;
   const accountId = paymentAccountIdOf(source);
+  const notUsable = refuse('sourceNotUsable', {
+    code: 'VALIDATION_FAILED',
+    details: { field: 'source', issue: 'not a drawer or bank account this store uses' },
+  });
+  // An account closed unheard is flagged once, on the ledger's side of this payment (money rules.ts).
   const account =
     source === CASH_ACCOUNT
       ? { kind: DRAWER_KIND }
       : accountId === null
         ? null
-        : await usableAccount(db, op.tenantId, op.storeId ?? '', accountId);
+        : await accountUsed({ ...ctx, db, stands: () => undefined }, op, accountId, notUsable);
   if (account?.kind === 'transfer') return;
-  if (account?.kind !== DRAWER_KIND) {
-    throw refuse('sourceNotUsable', {
-      code: 'VALIDATION_FAILED',
-      details: { field: 'source', issue: 'not a drawer or bank account this store uses' },
-    });
-  }
+  if (account?.kind !== DRAWER_KIND) throw notUsable;
   await requireDrawerUse(ctx as unknown as DrawerCtx, op, source);
 }
 

@@ -144,8 +144,8 @@ export class RuleRefusal extends DomainError {
  * `because` names the records that make the op wrong: the pay already recorded, the terms changed.
  * Never for a right the author lacks (a role, a limit lowered): that is refused, heard of or not.
  */
-export async function refuseUnlessUnheard<DB>(
-  ctx: OpRuleContext<DB>,
+export async function refuseUnlessUnheard(
+  ctx: Pick<OpRuleContext<never>, 'unheard' | 'stands'>,
   refusal: RuleRefusal,
   because: readonly string[],
 ): Promise<void> {
