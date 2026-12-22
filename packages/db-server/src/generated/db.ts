@@ -131,6 +131,7 @@ export interface AiSummaryPushes {
 
 export interface AiTurns {
   answer: string | null;
+  choices: Generated<Json>;
   conversationId: string;
   createdAt: Int8;
   drafts: Generated<Json>;

@@ -849,6 +849,10 @@
       "gone": "This conversation was deleted.",
       "loading": "Loading history…"
     },
+    "choice": {
+      "suggested": "Suggested",
+      "own": "Or write another answer"
+    },
     "memory": {
       "title": "Remembered",
       "empty": "Nothing remembered yet",

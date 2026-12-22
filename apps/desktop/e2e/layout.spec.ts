@@ -1729,13 +1729,11 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     const field = page.getByTestId('desktop.assistant.composer.field');
     await field.locator('textarea').or(field).first().fill('Servisan?');
     await page.getByTestId('desktop.assistant.composer.send').click();
-    await expect(lastTurn().getByTestId('desktop.assistant.answer')).toContainText(
-      'Servisan yang mana',
-    );
-    await expect(page.getByTestId('desktop.assistant.followUp')).toHaveCount(3);
+    await expect(lastTurn().getByTestId('desktop.assistant.answer')).toContainText('Servisan mana');
+    await expect(page.getByTestId('desktop.assistant.choice')).toHaveCount(3);
     await check(`assistant-clarify-${size}`);
     // A question stopped before its answer never gets one.
-    await page.getByTestId('desktop.assistant.followUp').first().click();
+    await page.getByTestId('desktop.assistant.choice').first().click();
     await page.getByTestId('desktop.assistant.composer.stop').click();
     await expect(lastTurn().getByTestId('desktop.assistant.stopped')).toBeVisible();
     await page.waitForTimeout(800);

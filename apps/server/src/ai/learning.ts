@@ -18,6 +18,7 @@ import { z } from 'zod';
 
 import { ownsBusiness, storesGranting } from '../auth/permissions.js';
 
+import { AskTrace } from './ask.js';
 import { parseJson } from './catalog-plan.js';
 import type { AiGateway, AiRequest } from './gateway.js';
 import {
@@ -28,6 +29,7 @@ import {
   type Learning,
   type Memory,
 } from './memories.js';
+import { NameBook } from './names.js';
 import { unfit } from './notes.js';
 
 const DAY_MS = 86_400_000;
@@ -348,14 +350,25 @@ async function saidBy(db: TenantDb, userId: string, after: number): Promise<Said
     .selectFrom('aiTurns')
     .innerJoin('aiConversations', 'aiConversations.id', 'aiTurns.conversationId')
     .select(['aiTurns.conversationId', 'aiTurns.question', 'aiTurns.createdAt'])
-    .select('aiTurns.offered')
+    .select(['aiTurns.offered', 'aiTurns.trace'])
     .where('aiConversations.userId', '=', userId)
     .where('aiTurns.summary', 'is', null)
     .where('aiTurns.createdAt', '>', String(after))
     .orderBy('aiTurns.createdAt', 'desc')
     .limit(QUESTIONS_READ)
     .execute();
-  const said = rows.reverse().map(({ createdAt, ...one }) => ({ ...one, at: Number(createdAt) }));
+  // A choice or follow-up they tapped may name a customer the conversation looked up.
+  const named = new Map<string, Record<string, string>>();
+  for (const { conversationId, trace } of rows) {
+    const names = AskTrace.nullable().safeParse(trace).data?.names;
+    named.set(conversationId, { ...named.get(conversationId), ...names });
+  }
+  const said = rows.reverse().map(({ conversationId, question, offered, createdAt }) => ({
+    conversationId,
+    question: new NameBook(named.get(conversationId)).hide(question),
+    offered,
+    at: Number(createdAt),
+  }));
   const firsts = new Map<string, number>();
   for (const one of said) {
     if (!firsts.has(one.conversationId)) firsts.set(one.conversationId, one.at);

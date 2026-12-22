@@ -20,7 +20,7 @@ import {
 import { candidate } from './candidates.js';
 import { FRESH_QUESTIONS } from './fresh.js';
 import { clockWithoutLostTime, patient, withLostTime, type Try } from './patient.js';
-import { QUESTIONS, type Question } from './questions.js';
+import { QUESTIONS, TAP, type Question } from './questions.js';
 import { FRESH_SHOP, SHOP, seedWorld } from './world.js';
 
 const RP_PER_USD = 17_000;
@@ -215,7 +215,10 @@ test('Tanya AI answers the shop’s questions', async () => {
         let conversationId: string | undefined;
         let last: Awaited<ReturnType<typeof askOnce>> | undefined;
         const turns = typeof one.ask === 'string' ? [one.ask] : one.ask;
-        for (const question of turns) {
+        for (const turn of turns) {
+          // TAP: the first choice of the question it asked back.
+          const question =
+            turn === TAP ? (last?.res?.choices?.[0]?.label ?? '(nothing asked back)') : turn;
           last = await askOnce(h, world.token, person, question, conversationId);
           conversationId = last.res?.conversationId;
         }

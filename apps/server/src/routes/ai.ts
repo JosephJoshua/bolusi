@@ -1030,6 +1030,7 @@ export function createAiRouter(deps: ServerDeps) {
               conversationId: kept.conversationId,
               turnId: kept.turnId,
               followUps: [...answered.followUps],
+              ...(answered.choices.length === 0 ? {} : { choices: [...answered.choices] }),
               ...(answered.drafts.length === 0 ? {} : { drafts: [...answered.drafts] }),
               ...(kept.remembered.length === 0 ? {} : { remembered: [...kept.remembered] }),
               ...(kept.forgot.length === 0 ? {} : { forgot: [...kept.forgot] }),

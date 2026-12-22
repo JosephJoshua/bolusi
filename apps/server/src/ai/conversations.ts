@@ -10,6 +10,7 @@ import {
   type ConversationRes,
   type ConversationTurn,
   type ConversationsRes,
+  AskChoice,
 } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
 import { z } from 'zod';
@@ -33,6 +34,7 @@ const StoredReads = z
   .nullable();
 const StoredTrace = AskTrace.nullable();
 const StoredFollowUps = z.array(z.string());
+const StoredChoices = z.array(AskChoice);
 const StoredDrafts = z.array(AiDraft);
 const StoredSummary = SummaryRes.nullable();
 
@@ -147,6 +149,7 @@ export interface NewTurn {
   readonly reads: readonly AskRead[];
   readonly trace: AskTrace | null;
   readonly followUps: readonly string[];
+  readonly choices?: readonly AskChoice[];
   readonly drafts: readonly AiDraft[];
   readonly memory: readonly MemoryChange[];
   readonly today: string;
@@ -201,6 +204,7 @@ export async function keepTurn(
       reads: JSON.stringify(turn.reads),
       trace: turn.trace === null ? null : JSON.stringify(turn.trace),
       followUps: JSON.stringify(turn.followUps),
+      choices: JSON.stringify(turn.choices ?? []),
       drafts: JSON.stringify(turn.drafts),
       today: turn.today,
       createdAt: String(turn.now),
@@ -252,6 +256,7 @@ export async function readConversation(
       'sources',
       'reads',
       'followUps',
+      'choices',
       'drafts',
       'summary',
       'today',
@@ -278,6 +283,7 @@ export async function readConversation(
           : { ...draft, elsewhere: true },
       );
     const summary = StoredSummary.catch(null).parse(row.summary);
+    const choices = StoredChoices.catch([]).parse(row.choices);
     const hidden = await isHidden(StoredReads.catch(null).parse(row.reads), summary);
     turns.push({
       id: row.id,
@@ -287,6 +293,7 @@ export async function readConversation(
       ...(hidden ? { hidden: true } : {}),
       today: row.today,
       followUps: hidden ? [] : StoredFollowUps.catch([]).parse(row.followUps),
+      ...(choices.length === 0 || hidden ? {} : { choices }),
       ...(drafts.length === 0 ? {} : { drafts }),
       ...(!hidden && remembered.has(row.id) ? { remembered: remembered.get(row.id)! } : {}),
       ...(summary === null || hidden ? {} : { summary }),

@@ -849,6 +849,10 @@
       "gone": "Percakapan ini sudah dihapus.",
       "loading": "Memuat riwayat…"
     },
+    "choice": {
+      "suggested": "Disarankan",
+      "own": "Atau tulis jawaban lain"
+    },
     "memory": {
       "title": "Yang diingat",
       "empty": "Belum ada yang diingat",

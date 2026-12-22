@@ -23,6 +23,7 @@ import {
   forgetQuestion,
   forgottenLater,
   memoryGroups,
+  openChoices,
   transcribedText,
   type AnsweredDraft,
   voiceFailure,
@@ -55,7 +56,7 @@ import {
   type Voice,
   type VoiceRecorder,
 } from '@bolusi/modules/screen-kit';
-import { AI_CONVERSATION_KEEP_DAYS, type AiMemory } from '@bolusi/schemas';
+import { AI_CONVERSATION_KEEP_DAYS, type AiMemory, type AskChoice } from '@bolusi/schemas';
 import {
   ActionChip,
   AppShell,
@@ -309,7 +310,11 @@ export function AssistantScreen({
                   chat.setQuestion(text);
                   voice.dismiss();
                 }}
-                placeholder={t('auth.assistant.placeholder')}
+                placeholder={t(
+                  !chat.asking && openChoices(chat.turns).length > 0
+                    ? 'auth.assistant.choice.own'
+                    : 'auth.assistant.placeholder',
+                )}
                 accessibilityLabel={t('auth.assistant.field')}
                 maxLength={ASSISTANT_QUESTION_MAX}
                 onSend={chat.submit}
@@ -377,6 +382,7 @@ export function AssistantScreen({
         <Conversation
           turns={chat.turns}
           asking={chat.asking}
+          offline={offline}
           onAsk={chat.ask}
           onRate={chat.rate}
           draftCards={(draft) =>
@@ -531,6 +537,7 @@ function Conversation({
   loading,
   turns,
   asking,
+  offline,
   onAsk,
   onRate,
   draftCards,
@@ -543,6 +550,7 @@ function Conversation({
 }: SourceProps & {
   readonly turns: readonly ChatTurn<AssistantOutcome>[];
   readonly asking: boolean;
+  readonly offline: boolean;
   readonly onAsk: (question: string) => void;
   readonly onRate: (key: string, helpful: boolean) => void;
   readonly draftCards: (draft: AnsweredDraft) => ReactNode;
@@ -577,6 +585,7 @@ function Conversation({
   }, [drafted]);
   const followUps =
     last?.outcome?.kind === 'answered' && !last.hidden ? last.outcome.answer.followUps : [];
+  const choices = asking ? [] : openChoices(turns);
   return (
     <ScrollView
       ref={scroller}
@@ -629,6 +638,9 @@ function Conversation({
               records={records}
               figureFooter={figureFooter}
             />
+            {!latest || choices.length === 0 ? null : (
+              <Choices choices={choices} onAnswer={onAsk} disabled={offline} />
+            )}
             {!latest || followUps.length === 0 || asking ? null : (
               <View style={styles.followUps} testID="assistant-follow-ups">
                 <Text style={styles.followUpsLabel}>{t('auth.assistant.followUp')}</Text>
@@ -671,6 +683,53 @@ function VoicePanel({ voice }: { readonly voice: Voice<unknown> }): React.JSX.El
       done={{ label: t('auth.assistant.voice.done'), onPress: voice.finish }}
       testID="assistant-voice"
     />
+  );
+}
+
+/** The answers to a question back, each a tap: its best guess first. Writing one's own always works. */
+function Choices({
+  choices,
+  onAnswer,
+  disabled,
+}: {
+  readonly choices: readonly AskChoice[];
+  readonly onAnswer: (label: string) => void;
+  readonly disabled: boolean;
+}): React.JSX.Element {
+  return (
+    <View style={styles.choices} testID="assistant-choices">
+      {choices.map((choice, at) => (
+        <Pressable
+          key={choice.label}
+          accessibilityRole="button"
+          accessibilityState={{ disabled }}
+          disabled={disabled}
+          onPress={() => onAnswer(choice.label)}
+          style={({ pressed }) => [
+            styles.choice,
+            at === 0 ? styles.bestChoice : null,
+            pressed ? styles.pressed : null,
+            disabled ? styles.choiceOff : null,
+          ]}
+          testID={`assistant-choice-${String(at)}`}
+        >
+          <View style={styles.summaryLookIcon}>
+            <Icon name="followUp" size={size.iconChip} color={color.primary} />
+          </View>
+          <View style={styles.summaryLookText}>
+            <View style={styles.choiceTop}>
+              <Text style={styles.choiceLabel}>{choice.label}</Text>
+              {at > 0 ? null : (
+                <View style={styles.suggested}>
+                  <Text style={styles.suggestedLabel}>{t('auth.assistant.choice.suggested')}</Text>
+                </View>
+              )}
+            </View>
+            {choice.why === undefined ? null : <Text style={styles.muted}>{choice.why}</Text>}
+          </View>
+        </Pressable>
+      ))}
+    </View>
   );
 }
 
@@ -806,7 +865,8 @@ function Turn({
           <AnswerFoot
             sources={outcome.answer.others}
             rating={
-              outcome.answer.turnId === null ? null : (
+              // A question back is answered, not rated.
+              outcome.answer.turnId === null || outcome.answer.choices.length > 0 ? null : (
                 <Rating helpful={turn.helpful} onRate={onRate} />
               )
             }
@@ -1400,6 +1460,31 @@ const styles = StyleSheet.create({
     paddingVertical: space.md,
     paddingHorizontal: space.md,
   },
+  // Close under the question they answer.
+  choices: { gap: space.sm, marginTop: space.md - space.xl },
+  choice: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: space.sm,
+    minHeight: touch.min,
+    paddingVertical: space.md,
+    paddingHorizontal: space.md,
+    borderRadius: radius.md,
+    borderWidth: 1,
+    borderColor: color.border,
+    backgroundColor: color.surface,
+  },
+  bestChoice: { borderColor: color.primary, backgroundColor: color.infoBg },
+  choiceOff: { opacity: 0.5 },
+  // "Disarankan" drops under a label it does not fit beside.
+  choiceTop: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.sm },
+  choiceLabel: { ...type.bodyBold, color: color.text, flexShrink: 1 },
+  suggested: {
+    paddingHorizontal: space.sm,
+    borderRadius: radius.full,
+    backgroundColor: color.surface,
+  },
+  suggestedLabel: { ...type.caption, color: color.primary, fontWeight: '700' },
   suggestions: { alignSelf: 'stretch', gap: space.sm },
   suggestion: {
     flexDirection: 'row',
