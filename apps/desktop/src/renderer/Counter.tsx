@@ -714,14 +714,17 @@ function CounterPages({
   const showsSalesRecords = shows(placesShown, 'sell', 'history');
   // A cart left open at Jual (an idle lock, a restart) is where the counter carries on.
   const cartOpen = showsSale && (salesKeeping?.restored?.current?.lines.length ?? 0) > 0;
+  // A visit opens where it was asked to, whatever waits unfinished at this PC's own counter.
   const [chosen, setPage] = useState<Page>(() =>
-    setupPending
-      ? { kind: 'setup' }
-      : ownDraft && showsRepair
-        ? { kind: 'intake' }
-        : cartOpen
-          ? { kind: 'sell' }
-          : home,
+    visiting
+      ? home
+      : setupPending
+        ? { kind: 'setup' }
+        : ownDraft && showsRepair
+          ? { kind: 'intake' }
+          : cartOpen
+            ? { kind: 'sell' }
+            : home,
   );
   // A servisan page asked for at a Gudang (a kept intake, a stale link) shows its first place.
   const page: Page =

@@ -69,7 +69,7 @@ const MEMORY_TOOLS: ReadonlySet<string> = new Set(['remember', 'forget']);
 const DRAFT_ANSWER: Readonly<Record<AiDraft['kind'], string>> = {
   'money.cost': 'Sudah saya siapkan. Periksa dahulu isinya.',
   'purchasing.order': 'Sudah saya siapkan. Periksa dahulu jumlahnya.',
-  'repair.intake': 'Sudah saya siapkan. Lanjutkan dengan foto dan kondisi HP.',
+  'repair.intake': 'Sudah saya siapkan. Periksa, lalu tambahkan foto HP.',
   'repair.message': 'Sudah saya tulis. Periksa dahulu pesannya.',
   'assistant.reminder': 'Begini pengingatnya. Aktifkan jika sudah benar.',
 };

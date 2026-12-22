@@ -1366,7 +1366,9 @@ test('Tanya AI: a new servisan told in a sentence is finished on the usual form'
   await page
     .getByTestId('assistant-composer.field')
     .first()
-    .fill('Servisan baru: Yohana Rumbiak, Samsung A14 hitam, layar retak, 450rb, DP 100rb');
+    .fill(
+      'Servisan baru: Yohana Rumbiak 0812 3456 7890, Samsung A14 hitam, layar retak, sentuhan tidak merespons, ganti layar original 450rb, DP 100rb',
+    );
   await page.getByTestId('assistant-composer.send').click();
   const draft = page.getByTestId('assistant-draft');
   await expect(draft).toContainText('Yohana');

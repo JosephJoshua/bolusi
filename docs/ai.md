@@ -664,7 +664,7 @@ The cards live in their modules (`money/cost-draft.tsx`, `purchasing/order-draft
   20 parts.
 - **Servisan baru** (2026-12-22): "Yohana, A14 layar retak, ganti layar original 450rb" fills in
   who the customer is, the phone, what is wrong, the repairs with their part grade, the price and
-  the DP, from words or a photo. Its card is only read: "Lanjutkan" opens the intake form filled
+  the DP, from words or a photo. Its card is only read: "Lengkapi servisan" opens the intake form filled
   with it, since the photos, the condition checks and the screen lock are taken there. The repairs
   are the ones this store offers (`ai/intake-draft.ts`); any other is left for the counter, and a
   PIN or password said is not kept. The price list fills in its own prices on the form, so a said

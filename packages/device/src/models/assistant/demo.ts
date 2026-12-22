@@ -678,7 +678,7 @@ function demoAnswer(question: string): AskRes {
   }
   if (/^\s*servisan baru/i.test(question)) {
     return {
-      answer: 'Sudah saya siapkan. Lanjutkan dengan foto dan kondisi HP.',
+      answer: 'Sudah saya siapkan. Periksa, lalu tambahkan foto HP.',
       sources: [],
       drafts: [
         {

@@ -2003,13 +2003,15 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
       .locator('textarea')
       .or(messageField)
       .first()
-      .fill('Servisan baru: Yohana Rumbiak, Samsung A14 hitam, layar retak, 450rb, DP 100rb');
+      .fill(
+        'Servisan baru: Yohana Rumbiak 0812 3456 7890, Samsung A14 hitam, layar retak, sentuhan tidak merespons, ganti layar original 450rb, DP 100rb',
+      );
     await page.getByTestId('desktop.assistant.composer.send').click();
     await expect(page.getByTestId('desktop.assistant.draft').last()).toContainText('Yohana');
     await check(`assistant-draft-intake-${size}`);
     await page.getByTestId('repair.desk.newServisan.primary').click();
     // An intake left unsaved earlier in this walk is replaced only once the person agrees.
-    const replace = page.getByRole('button', { name: 'Mulai', exact: true });
+    const replace = page.getByRole('button', { name: 'Hapus dan mulai', exact: true });
     const told = page.locator('input[value="Yohana Rumbiak"]').first();
     await expect(replace.or(told).first()).toBeVisible();
     if (await replace.isVisible()) {

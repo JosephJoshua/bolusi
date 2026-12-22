@@ -761,10 +761,13 @@ function Conversation({
     last?.outcome?.kind === 'answered' && !last.hidden && last.outcome.answer.drafts.length > 0
       ? last.key
       : null;
-  const reveal = useRef<string | null>(null);
-  useEffect(() => {
-    reveal.current = drafted;
-  }, [drafted]);
+  const revealed = useRef<string | null>(null);
+  // Its card takes its height once this device has read what became of the draft.
+  const reveal = (): void => {
+    if (drafted === null || revealed.current === drafted) return;
+    revealed.current = drafted;
+    scroller.current?.scrollToEnd({ animated: true });
+  };
   const followUps =
     last?.outcome?.kind === 'answered' && !last.hidden ? last.outcome.answer.followUps : [];
   const choices = asking ? [] : openChoices(turns);
@@ -775,11 +778,6 @@ function Conversation({
       contentContainerStyle={styles.page}
       keyboardShouldPersistTaps="handled"
       onLayout={(event) => setViewport(event.nativeEvent.layout.height)}
-      onContentSizeChange={() => {
-        if (reveal.current === null) return;
-        reveal.current = null;
-        scroller.current?.scrollToEnd({ animated: true });
-      }}
       testID="assistant-conversation"
     >
       {turns.length > 0 || loading ? null : (
@@ -818,6 +816,7 @@ function Conversation({
               onOpenPhotos={onOpenPhotos}
               onRate={(helpful) => onRate(turn.key, helpful)}
               draftCards={draftCards}
+              onDraftShown={latest ? reveal : undefined}
               remembered={remembered}
               verdicts={verdicts}
               records={records}
@@ -956,6 +955,7 @@ function Turn({
   onOpenPhotos,
   onRate,
   draftCards,
+  onDraftShown,
   remembered,
   verdicts,
   records,
@@ -967,6 +967,7 @@ function Turn({
   readonly onOpenPhotos: (open: PhotosOpen) => void;
   readonly onRate: (helpful: boolean) => void;
   readonly draftCards: (draft: AnsweredDraft) => ReactNode;
+  readonly onDraftShown?: (() => void) | undefined;
   readonly remembered: (memory: Note, main: boolean) => ReactNode;
   readonly verdicts: FindingVerdicts;
 }): React.JSX.Element {
@@ -1053,7 +1054,13 @@ function Turn({
           {outcome.answer.drafts.map((draft) => {
             const card = draftCards(draft);
             return card === null ? null : (
-              <View key={draft.key} testID="assistant-draft">
+              <View
+                key={draft.key}
+                onLayout={(event) => {
+                  if (event.nativeEvent.layout.height > 0) onDraftShown?.();
+                }}
+                testID="assistant-draft"
+              >
                 {card}
               </View>
             );
