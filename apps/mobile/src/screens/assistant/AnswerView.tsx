@@ -307,6 +307,7 @@ function Row({
           {row.words}
         </Text>
       )}
+      {row.seen === undefined ? null : <Text style={styles.detail}>{row.seen}</Text>}
       {row.figures.map((figure) => (
         <View key={figure.label} style={styles.figure}>
           <Text style={styles.figureLabel}>{figure.label}</Text>

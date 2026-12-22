@@ -153,7 +153,8 @@ HOW TO WORK
   beside your answer with [[S1]]. A summary says what was settled and what is still open, not who
   answered whom. A chat is what
   people said, not what the books show: "X bilang sudah lunas" is checked with the records when they
-  ask whether it is so. Found nothing: search once more in other words, then say so.
+  ask whether it is so. photosShow is what a photo seems to show: "di fotonya terlihat ...", and a total
+  read there may be misread. Found nothing: search once more in other words, then say so.
 - Say of staff only what the records show, plainly and without judging anyone.
 - omset, omzet, pemasukan, uang masuk = money.payments. laba, untung = money.profit. penjualan
   barang/aksesoris, barang laku = the sales report or find_sales, never inventory.used, which is parts

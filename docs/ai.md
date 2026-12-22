@@ -150,8 +150,9 @@ dollar, prices in `models.ts`); a call on a free key costs Rp 0:
 | Handover photo check                | Rp 6 a servisan     | Rp 180.000 |
 | Diagnosis hint                      | Rp 0 (counted)      | Rp 0       |
 | Status page explanation             | Rp 1 a servisan     | Rp 30.000  |
+| Chat photo description              | Rp 9 a photo        | Rp 81.000  |
 
-About Rp 440.000 a month, Rp 44.000 a store. The per-servisan features must stay at
+About Rp 520.000 a month (30 chat photos a store a day), Rp 52.000 a store. The per-servisan features must stay at
 these sizes (small photos, the cheap text model), or the total passes the
 Rp 1.000.000 ceiling.
 
@@ -188,6 +189,25 @@ A complaint is like another by the search's own fuzzy match with the shop's word
 nothing. The usual price is the middle of what was charged when that repair was the
 servisan's only one, the lower middle on an even count. Warranty claims are not
 counted and a claim's intake shows no hint.
+
+## Photos in Chat
+
+Every photo sent in Chat is described once (Joseph, 2026-12-22), so Tanya AI finds it by what it
+shows: a phone and its damage, a nota with its shop and total (`ai/chat-photo.ts`,
+`ai/chat-photos.ts`). It runs in the background after a photo uploads or its message arrives, the
+newest first, old photos included. Always on a paid key, charged to the business and to the store
+of a store's chat, never to a person; its limit is the feature "Foto di chat". With no paid key, in
+an outage or with a limit spent, photos wait. One that models saw and could not describe is
+tried three times.
+
+A description belongs to a file of one device (`chat_photo_texts`): a message naming a file another
+device took gets nothing. It is found only through its message, by who may read that message, and
+not once the message is deleted. Of an identity card only that it is one is kept, and account
+numbers are taken out. Chat's own search does not read descriptions, and people see one only as
+"Isi foto" under a message Tanya AI lists.
+
+Tried 2026-12-22 on made-up papers (nota, transfer, KTP, error screen): about Rp 9 and 1,2 seconds
+a photo on Gemini 3.1 Flash-Lite.
 
 ## Handover photo check
 

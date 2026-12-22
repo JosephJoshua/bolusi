@@ -76,6 +76,17 @@ export function createChatRouter(deps: ServerDeps) {
         ) {
           announceChange(deps, [{ tenantId, storeId: null }]);
         }
+        // A photo that is here already (sent on, or uploaded before its message) is described now.
+        if (
+          request.changes.some(
+            (change) =>
+              change.type === 'message.send' &&
+              change.media.some((item) => item.kind === 'image') &&
+              taken.has(change.changeId),
+          )
+        ) {
+          deps.describeChatPhotos?.(tenantId);
+        }
         // The people a new message is for are told on their phones, without a word of it.
         for (const one of sent) {
           deps.deliveryDispatcher.dispatch(() =>

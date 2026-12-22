@@ -275,6 +275,7 @@ export interface ChatMessages {
   editedAt: Int8 | null;
   event: Json | null;
   id: string;
+  photoText: Generated<string>;
   receivedAt: Int8;
   replyTo: string | null;
   searchText: Generated<string>;
@@ -297,6 +298,16 @@ export interface ChatMutes {
   mutedAt: Int8;
   tenantId: string;
   userId: string;
+}
+
+export interface ChatPhotoTexts {
+  at: Int8;
+  deviceId: string;
+  mediaId: string;
+  state: string;
+  tenantId: string;
+  text: Generated<string>;
+  tries: Generated<number>;
 }
 
 export interface ChatReads {
@@ -2461,6 +2472,7 @@ export interface DB {
   chatMessages: ChatMessages;
   chatMessageVersions: ChatMessageVersions;
   chatMutes: ChatMutes;
+  chatPhotoTexts: ChatPhotoTexts;
   chatReads: ChatReads;
   chatTasks: ChatTasks;
   conflicts: Conflicts;

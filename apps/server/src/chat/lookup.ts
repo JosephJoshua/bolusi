@@ -14,6 +14,7 @@ import {
   overseerScope,
   ownConversations,
   partsOf,
+  showsWord,
   storesOf,
   wireMessage,
   type ChatReader,
@@ -106,6 +107,8 @@ export interface FoundMessage {
   readonly sender: string;
   readonly at: number;
   readonly text: string;
+  /** What its photos show, as AI described them (ai/chat-photos.ts). */
+  readonly photos: readonly string[];
   readonly media: readonly ChatAttachment[];
   readonly card: ChatCard | null;
   readonly task: ChatTask | null;
@@ -135,14 +138,18 @@ export interface MessageSearch {
 const joined = (parts: readonly Expression<SqlBool>[], how: 'AND' | 'OR') =>
   sql<boolean>`(${sql.join([...parts], how === 'AND' ? sql` AND ` : sql` OR `)})`;
 
+/** In the message itself, or in what its photos show. */
+const written = (word: string) => joined([hasWordExactly(word), showsWord(word)], 'OR');
+const alike = (word: string) => joined([hasWord(word), showsWord(word)], 'OR');
+
 /** Holds every word of any of the searches. */
-const anyOf = (searches: MessageSearch['searches'], has: typeof hasWord) =>
+const anyOf = (searches: MessageSearch['searches'], has: typeof written) =>
   joined(
     searches.map((words) => joined(words.map(has), 'AND')),
     'OR',
   );
 
-function matching(db: TenantDb, ask: MessageSearch, has: typeof hasWord) {
+function matching(db: TenantDb, ask: MessageSearch, has: typeof written) {
   let query = db
     .selectFrom('chatMessages as m')
     .where('m.conversationId', 'in', ask.chats)
@@ -251,23 +258,27 @@ export async function findMessages(
 ): Promise<{ readonly rows: readonly FoundMessage[]; readonly found: number }> {
   if (ask.chats.length === 0) return { rows: [], found: 0 };
   const page = (loosely: boolean) => {
-    let query = matching(db, ask, loosely ? hasWord : hasWordExactly)
+    let query = matching(db, ask, loosely ? alike : written)
       .innerJoin('users as u', 'u.id', 'm.authorId')
       .select(MESSAGE_COLUMNS.map((column) => `m.${column}` as const))
       .select(['u.name as sender', sql<string>`count(*) OVER ()`.as('found')]);
-    if (loosely) query = query.orderBy(anyOf(ask.searches, hasWordExactly), 'desc');
+    if (loosely) query = query.orderBy(anyOf(ask.searches, written), 'desc');
     return query
       .orderBy('m.seq', order === 'oldest' ? 'asc' : 'desc')
       .limit(limit)
       .execute();
   };
   const rows = await inTime(db, async () => {
-    const written = await page(false);
-    if (ask.searches.length === 0 || written.length >= Math.min(FEW, limit)) return written;
+    const asWritten = await page(false);
+    if (ask.searches.length === 0 || asWritten.length >= Math.min(FEW, limit)) return asWritten;
     await matchLoosely(db);
     return page(true);
   });
   const parts = await partsOf(db, rows);
+  const photos = await photosOf(
+    db,
+    rows.map((row) => row.id),
+  );
   return {
     rows: rows.map((row) => {
       const message = wireMessage(row, parts);
@@ -279,6 +290,7 @@ export async function findMessages(
         sender: row.sender,
         at: message.sentAt,
         text: message.body,
+        photos: photos.get(message.id) ?? [],
         media: message.media,
         card: message.card,
         task: message.task,
@@ -287,6 +299,29 @@ export async function findMessages(
     }),
     found: Number(rows[0]?.found ?? 0),
   };
+}
+
+/** What the photos of these messages show, in the order they were sent. */
+async function photosOf(
+  db: TenantDb,
+  messages: readonly string[],
+): Promise<ReadonlyMap<string, readonly string[]>> {
+  const shown = new Map<string, string[]>();
+  if (messages.length === 0) return shown;
+  const rows = await db
+    .selectFrom('chatMessageMedia as a')
+    .innerJoin('chatPhotoTexts as p', (join) =>
+      join.onRef('p.mediaId', '=', 'a.mediaId').onRef('p.deviceId', '=', 'a.deviceId'),
+    )
+    .select(['a.messageId', 'p.text'])
+    .where('a.messageId', 'in', messages)
+    .where('p.text', '<>', '')
+    .orderBy('a.position')
+    .execute();
+  for (const row of rows) {
+    shown.set(row.messageId, [...(shown.get(row.messageId) ?? []), row.text]);
+  }
+  return shown;
 }
 
 /** Everyone of the business by name, those who left too: they wrote messages. */

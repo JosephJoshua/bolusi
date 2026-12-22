@@ -21,6 +21,8 @@ export const AI_FEATURES = [
   'learning',
   /** Writing down a question asked out loud, for the person to check before it is asked. */
   'voice',
+  /** Describing a photo sent in Chat, once, so it can be found by what it shows. */
+  'chatPhotos',
 ] as const;
 export type AiFeature = (typeof AI_FEATURES)[number];
 

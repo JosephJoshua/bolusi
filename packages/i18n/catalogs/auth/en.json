@@ -732,6 +732,7 @@
       "router": "Sorting requests",
       "writing": "Writing messages and summaries",
       "nightlyLook": "Nightly check",
+      "chatPhotos": "Photos in chat",
       "learning": "Learning from questions",
       "voice": "Questions by voice"
     },
@@ -1014,6 +1015,7 @@
     },
     "list": {
       "inChat": "chat {name}",
+      "photo": "The photo shows: {text}",
       "toYou": "to you",
       "pieces": "{count} pcs",
       "owed": "Unpaid {amount}",
