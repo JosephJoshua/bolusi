@@ -1,6 +1,7 @@
 // Work an answer of Tanya AI fills in (ask.ts), each kind with the fields its card shows and saves.
 import { z } from 'zod';
 
+import { zStoreDay } from './ai.js';
 import { ReminderDraft } from './reminders.js';
 
 /** The most earlier drafts one draft stands in for: a conversation corrected this often is over. */
@@ -108,6 +109,39 @@ export const CustomerMessageDraft = z
   })
   .strict();
 export type CustomerMessageDraft = z.infer<typeof CustomerMessageDraft>;
+
+/** The longest a drafted task says what is to be done. */
+export const AI_TASK_TEXT_MAX = 600;
+
+/**
+ * A task for a colleague, written from the person's words: sent as a message in their one-to-one
+ * chat and made a task there ("Jadikan tugas"), under the answer's own id, once they press the
+ * button.
+ */
+export const StaffTaskDraft = z
+  .object({
+    kind: z.literal('chat.task'),
+    assigneeId: z.string().uuid(),
+    assigneeName: z.string().max(200),
+    /** Where they work, to tell two people of one name apart. */
+    assigneeStore: z.string().max(1000).optional(),
+    text: z.string().min(1).max(AI_TASK_TEXT_MAX),
+    /** The store day it is due, or none. */
+    dueDay: zStoreDay.nullable(),
+    replaces: DRAFT_PLACE.replaces,
+    /** Set on reading: the message it was sent as, and how that stands in Chat now. */
+    sent: z
+      .object({
+        text: z.string(),
+        dueDay: zStoreDay.nullable(),
+        stands: z.enum(['task', 'done', 'message', 'deleted']),
+      })
+      .optional(),
+    /** Set on reading: the answers it corrects whose tasks were sent and are still open. */
+    earlierSent: z.array(z.string().uuid()).max(AI_DRAFT_MAX_REPLACED).optional(),
+  })
+  .strict();
+export type StaffTaskDraft = z.infer<typeof StaffTaskDraft>;
 
 /** The most repairs a drafted intake picks; more are picked on the form itself. */
 export const AI_INTAKE_DRAFT_MAX_REPAIRS = 10;
@@ -232,6 +266,7 @@ export const AiDraft = z.discriminatedUnion('kind', [
   SupplierOrderDraft,
   StockTransferDraft,
   CustomerMessageDraft,
+  StaffTaskDraft,
   NewServisanDraft,
   RepairPricesDraft,
   SalesPricesDraft,

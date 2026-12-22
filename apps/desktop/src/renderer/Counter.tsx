@@ -220,6 +220,7 @@ import { EverywhereControl } from './Everywhere.js';
 import { askPhotoReader } from './capture.js';
 import { AssistantPage, type DraftCards } from './assistant/AssistantPage.js';
 import { PLATFORM_PERMISSION } from '@bolusi/core';
+import { TaskDraftCard } from './assistant/TaskDraftCard.js';
 import { ChatPage } from './chat/ChatPage.js';
 import type { ChatController } from '@bolusi/device/bootstrap/chat';
 import { unreadTotal } from '@bolusi/device/models/chat/view';
@@ -1289,6 +1290,16 @@ function CounterPages({
               }}
             />
           </PurchasingRuntimeProvider>
+        ) : null;
+      case 'chat.task':
+        return chat !== undefined ? (
+          <TaskDraftCard
+            draft={draft}
+            turnId={turnId}
+            corrected={corrected}
+            chat={chat}
+            onOpenChat={(at) => open({ kind: 'chat', ...at })}
+          />
         ) : null;
       case 'inventory.transfer':
         return showsTransfers &&

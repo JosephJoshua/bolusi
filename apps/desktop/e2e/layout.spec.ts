@@ -2025,6 +2025,15 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
       'Sudah dikirim',
     );
     await check(`assistant-draft-transfer-sent-${size}`);
+    // A task for a colleague is checked and sent to their chat.
+    await askNow('Suruh Ani hitung stok LCD besok');
+    await expect(page.getByTestId('desktop.assistant.task')).toContainText('Paling lambat besok');
+    await check(`assistant-draft-task-${size}`);
+    await page.getByTestId('desktop.assistant.task.edit').click();
+    await check(`assistant-draft-task-edit-${size}`);
+    await page.getByTestId('desktop.assistant.task.primary').click();
+    await expect(page.getByTestId('desktop.assistant.task.outcome')).toContainText('dikirim');
+    await check(`assistant-draft-task-sent-${size}`);
     // A new servisan told in a sentence is finished on the usual form.
     await messageField
       .locator('textarea')

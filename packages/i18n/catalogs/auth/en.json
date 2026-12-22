@@ -1107,6 +1107,26 @@
       "chatWith": "WhatsApp with {name}"
     },
     "otherSources": "Other data ({count})",
+    "task": {
+      "unsent": "Task · not sent yet",
+      "one": "Task",
+      "words": "What needs doing",
+      "send": "Send task",
+      "edit": "Edit",
+      "cancelEdit": "Back",
+      "waiting": "Waiting to be sent",
+      "noDay": "No limit",
+      "sent": "Sent in Chat",
+      "done": "Done",
+      "refused": "Not sent. Check it in Chat.",
+      "corrected": "Replaced by the task below",
+      "takesOver": "Replaces the task already sent. Its message will be deleted.",
+      "gone": "{name} no longer works here.",
+      "plain": "Sent as a message",
+      "deleted": "Its message was deleted",
+      "past": "That date has passed. Choose another.",
+      "open": "Open Chat"
+    },
     "reminder": {
       "title": "Reminders",
       "entry": "What you will be told",

@@ -97,6 +97,33 @@ test('a message made a task here is listed and counted while it waits, and gone 
   expect(openTaskCount(removed)).toBe(2);
 });
 
+test('a message sent as a task shows it while both still wait', () => {
+  const state = demoChatState(NOW);
+  const conversationId = [...state.conversations.keys()][0]!;
+  const sent = withChange(state, {
+    changeId: 'c1',
+    type: 'message.send',
+    messageId: 'm1',
+    conversationId,
+    body: 'Tolong hitung stok.',
+    media: [],
+    card: null,
+    replyTo: null,
+    mentions: [],
+    announcement: false,
+    sentAt: NOW,
+  });
+  const asked = withChange(sent, {
+    changeId: 'c2',
+    type: 'task.set',
+    messageId: 'm1',
+    assigneeId: 'u1',
+    dueDay: null,
+  });
+  const line = timelineOf(asked, conversationId).find((one) => one.id === 'm1');
+  expect(line?.task).toMatchObject({ assigneeId: 'u1', createdBy: state.userId });
+});
+
 test('the menu offers what the machine allows: nothing on a waiting or deleted message', () => {
   const state = demoChatState(NOW);
   const lines = [...state.messages.keys()].flatMap((id) => timelineOf(state, id));
