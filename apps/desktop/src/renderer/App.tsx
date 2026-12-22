@@ -34,6 +34,7 @@ import type {
   ChartsOutcome,
   ConversationsOutcome,
   MemoriesOutcome,
+  OpeningOutcome,
   OpenConversationOutcome,
   LatestSummaryOutcome,
   OverviewOutcome,
@@ -665,6 +666,10 @@ function LiveCounter({
               client
                 .call<RemoveChartOutcome>('assistant.removeChart', userId, id)
                 .catch((): RemoveChartOutcome => 'unavailable'),
+            opening: () =>
+              client
+                .call<OpeningOutcome>('assistant.opening', userId)
+                .catch((): OpeningOutcome => ({ kind: 'unavailable' })),
             latestSummary: () =>
               client
                 .call<LatestSummaryOutcome>('assistant.latestSummary', userId)

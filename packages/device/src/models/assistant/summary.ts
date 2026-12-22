@@ -1,6 +1,6 @@
 // The evening summary as Tanya AI shows it (docs/ai.md, "Evening summary"): what needs a look first,
 // then each store's day, every figure beside its usual day. Counted on the server; words here.
-import type { AiFindingVerdict, SummaryRes } from '@bolusi/schemas';
+import type { AiFindingVerdict, AiSummaryCheck, SummaryFigure, SummaryRes } from '@bolusi/schemas';
 import { formatMoney, formatNumber, t } from '@bolusi/i18n';
 
 import { aiDayName } from '../ai-limits/model.js';
@@ -51,8 +51,26 @@ export interface SummaryView {
   }[];
 }
 
-const shown = (unit: 'count' | 'rupiah', value: number): string =>
+export const shown = (unit: 'count' | 'rupiah', value: number): string =>
   unit === 'rupiah' ? formatMoney(value) : formatNumber(value);
+
+/** "2 servisan terlambat", "Utang supplier lewat jatuh tempo Rp 1.200.000". */
+const checkText = (measure: AiSummaryCheck, value: number): string =>
+  t(`auth.assistant.summary.look.${measure}`, { value: checkValue(measure, value) });
+
+export const checkValue = (measure: AiSummaryCheck, value: number): string =>
+  shown(measure === 'purchasing.overdue' ? 'rupiah' : 'count', value);
+
+/** "biasanya sekitar 11"; one watched for being high is said against its top. Null for a new store. */
+export function usualText({ usual, stands, unit }: SummaryFigure): string | null {
+  if (usual === null) return null;
+  if (stands === 'high') {
+    return t('auth.assistant.summary.usualUpTo', { amount: shown(unit, usual.high) });
+  }
+  return usual.median === 0
+    ? t('auth.assistant.summary.usualNone')
+    : t('auth.assistant.summary.usual', { amount: shown(unit, usual.median) });
+}
 
 const detailOf = (store: string, usual: string | null): string =>
   usual === null ? store : `${store} · ${usual}`;
@@ -63,19 +81,7 @@ export function summaryView(summary: SummaryRes): SummaryView {
     const rows = store.figures.map((figure): SummaryRow => {
       const label = t(`auth.assistant.measure.${figure.measure}`);
       const value = shown(figure.unit, figure.value);
-      // A figure watched for being high is said against its top; any other against its middle.
-      const usual =
-        figure.usual === null
-          ? null
-          : figure.stands === 'high'
-            ? t('auth.assistant.summary.usualUpTo', {
-                amount: shown(figure.unit, figure.usual.high),
-              })
-            : figure.usual.median === 0
-              ? t('auth.assistant.summary.usualNone')
-              : t('auth.assistant.summary.usual', {
-                  amount: shown(figure.unit, figure.usual.median),
-                });
+      const usual = usualText(figure);
       if (figure.stands !== null) {
         looks.push({
           key: `${store.id}:${figure.measure}`,
@@ -91,9 +97,7 @@ export function summaryView(summary: SummaryRes): SummaryView {
       looks.push({
         key: `${store.id}:${check.measure}`,
         store: store.name,
-        text: t(`auth.assistant.summary.look.${check.measure}`, {
-          value: formatNumber(check.value),
-        }),
+        text: checkText(check.measure, check.value),
         detail: store.name,
       });
     }

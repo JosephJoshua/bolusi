@@ -19,7 +19,7 @@ import type {
 } from '@bolusi/device/models/assistant/overview';
 import { formatTime, t } from '@bolusi/i18n';
 import {
-  useLatestSummary,
+  useLoaded,
   useOverview,
   useSavedCharts,
   type VisitStore,
@@ -73,7 +73,7 @@ export function BerandaPage({
   readonly onOpenSummary: (day: string) => void;
 }): React.JSX.Element {
   const ai = assistant ?? NO_AI_PARTS;
-  const summary = useLatestSummary<LatestSummary, ChartsFailure>(ai.latestSummary);
+  const summary = useLoaded<LatestSummary, ChartsFailure>(ai.latestSummary);
   const charts = useSavedCharts<SavedChart, ChartsFailure>(ai.charts, ai.removeChart);
   const overview = useOverview<OverviewModel, OverviewPeriod, ChartsFailure>(
     controls.overview,

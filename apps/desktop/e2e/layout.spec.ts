@@ -1588,6 +1588,8 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     // with earlier conversations listed beside it.
     await expect(page.getByTestId('desktop.assistant')).toBeVisible();
     await expect(page.getByTestId('desktop.assistant.conversation')).toHaveCount(2);
+    // It speaks first: what needs a look now, each a tap from its question.
+    await expect(page.getByTestId('desktop.assistant.point')).toHaveCount(3);
     await check(`assistant-empty-${size}`);
     const lastTurn = () => page.getByTestId('desktop.assistant.turn').last();
     await page.getByTestId('desktop.assistant.example').first().click();
