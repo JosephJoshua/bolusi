@@ -2574,10 +2574,9 @@ const source = {
         body: 'Ada barang yang akan habis sebelum pesanan baru sampai. Ketuk untuk melihat Perlu dipesan.',
       },
       messages: {
-        nearTitle: 'Batas WhatsApp otomatis hampir habis',
+        title: 'Batas biaya WhatsApp otomatis',
         nearBody:
           'Biaya bulan ini sudah melewati 80% dari batas. Ketuk untuk melihat atau mengubah batasnya.',
-        usedUpTitle: 'WhatsApp otomatis berhenti',
         usedUpBody:
           'Batas biaya bulan ini sudah habis. Pesan perlu dikirim sendiri. Ketuk untuk mengubah batasnya.',
       },
@@ -5168,9 +5167,8 @@ export const resources = {
           body: 'Some parts will run out before a new order arrives. Tap to see what to order.',
         },
         messages: {
-          nearTitle: 'Automatic WhatsApp is near its limit',
+          title: 'Automatic WhatsApp cost limit',
           nearBody: 'This month’s cost is past 80% of the limit. Tap to see or change it.',
-          usedUpTitle: 'Automatic WhatsApp has stopped',
           usedUpBody:
             'This month’s limit is used up. Messages need to be sent by hand. Tap to change the limit.',
         },

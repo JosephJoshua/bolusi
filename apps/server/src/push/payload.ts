@@ -539,7 +539,7 @@ export function composeMessageLimit(
 ): ComposedPush {
   return {
     data: { category: 'messages', route: 'messages', params: { storeId } },
-    title: pushString(locale, usedUp ? 'push.messages.usedUpTitle' : 'push.messages.nearTitle'),
+    title: pushString(locale, 'push.messages.title'),
     body: pushString(locale, usedUp ? 'push.messages.usedUpBody' : 'push.messages.nearBody'),
     channelId: pushChannelId('messages'),
   };
