@@ -2187,6 +2187,24 @@
     "errorHint": "Check your internet connection, then try again.",
     "retry": "Try again"
   },
+  "aiIntake": {
+    "title": "New servisan · not saved yet",
+    "closedTitle": "New servisan",
+    "noPhone": "No phone named yet",
+    "price": "Price {amount}",
+    "downPayment": "Deposit {amount}",
+    "toldPrice": "The price told was {amount}.",
+    "continue": "Continue",
+    "saved": "Saved, {number}",
+    "cancelled": "{number} was cancelled",
+    "open": "Open servisan",
+    "corrected": "Replaced by the servisan below",
+    "elsewhere": "Prepared for {store}. Save it on that store’s device.",
+    "earlier": "The earlier servisan, {number}, is already saved. Change it there.",
+    "unreadable": "It cannot be read on this device yet. Open this conversation again.",
+    "replaceTitle": "Start this servisan?",
+    "replaceConfirm": "Start"
+  },
   "aiMessage": {
     "title": "Message to the customer · not sent yet",
     "servisan": "Repair {number}",

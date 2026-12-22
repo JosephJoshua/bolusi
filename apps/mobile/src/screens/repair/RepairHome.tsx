@@ -10,6 +10,7 @@
  * the same state either way: turning the tablet only changes how it is drawn.
  */
 import {
+  replacesIntakeText,
   sameIntakeSource,
   type BoardView,
   type IntakeDraft,
@@ -90,7 +91,9 @@ export type RepairOpenTarget =
   | { readonly kind: 'booking'; readonly bookingId: string }
   | { readonly kind: 'board'; readonly view: BoardView }
   /** Terima HP, carrying on with an intake that waits on this device. */
-  | { readonly kind: 'intake' };
+  | { readonly kind: 'intake' }
+  /** Terima HP filled in beforehand, from a Tanya AI answer. */
+  | { readonly kind: 'newIntake'; readonly draft: IntakeDraft };
 
 export interface RepairHomeProps {
   readonly runtime: RepairRuntime;
@@ -104,6 +107,8 @@ export interface RepairHomeProps {
    * font change, Android recreating the app), already owner-checked by the shell.
    */
   readonly restoredDraft?: RepairDraft | null;
+  /** The intake waiting on this device, also while this user's handover is the one restored. */
+  readonly waitingIntake?: IntakeDraft | null | undefined;
   /**
    * The colleague who started the restored intake, when it was not this person: the intake belongs
    * to the device, so they may carry on with it, but it waits on the board rather than opening.
@@ -126,6 +131,7 @@ export function RepairHome({
   onOpenSyncStatus,
   onRegisterSurfaceNav,
   restoredDraft,
+  waitingIntake,
   intakeStartedBy = null,
   onDraftChange,
   open = null,
@@ -211,7 +217,16 @@ export function RepairHome({
       setView({ ...view, returns: true });
       return;
     }
+    // An intake open here is kept as it is until the person agrees to replace it.
+    if (target.kind === 'newIntake' && view.kind === 'intake') {
+      startIntakeFrom(target.draft);
+      return;
+    }
     leaveSection(() => {
+      if (target.kind === 'newIntake') {
+        startIntakeFrom(target.draft);
+        return;
+      }
       if (target.kind === 'booking') {
         setSection('bookings');
         setBookingOpen((last) => ({ nonce: (last?.nonce ?? 0) + 1, bookingId: target.bookingId }));
@@ -239,7 +254,7 @@ export function RepairHome({
   // A colleague's intake waits on this device while a claim or a booking asks for its own.
   const [intakeAsked, setIntakeAsked] = useState<IntakeDraft | null>(null);
   const startIntakeFrom = (draft: IntakeDraft): void => {
-    const waiting = restoredDraft?.kind === 'intake' ? restoredDraft : null;
+    const waiting = waitingIntake ?? (restoredDraft?.kind === 'intake' ? restoredDraft : null);
     if (waiting !== null && sameIntakeSource(waiting, draft)) {
       setSection('board');
       setView({ kind: 'intake' });
@@ -252,17 +267,9 @@ export function RepairHome({
   const replaceSheet =
     intakeAsked === null ? null : (
       <ConfirmSheet
-        title={tn(
-          intakeAsked.bookingId === null
-            ? 'repair.warrantyClaim.replaceTitle'
-            : 'repair.booking.replaceTitle',
-        )}
+        title={tn(replacesIntakeText(intakeAsked).title)}
         message={tn('repair.warrantyClaim.replaceMessage')}
-        confirmLabel={tn(
-          intakeAsked.bookingId === null
-            ? 'repair.warrantyClaim.replaceConfirm'
-            : 'repair.booking.replaceConfirm',
-        )}
+        confirmLabel={tn(replacesIntakeText(intakeAsked).confirm)}
         cancelLabel={t('core.action.back')}
         onConfirm={() => {
           setIntakeAsked(null);
@@ -497,6 +504,8 @@ export function RepairHome({
         ) : null}
         {view.kind === 'intake' ? (
           <IntakeWizard
+            // One started from an answer takes the place of an intake open here.
+            key={view.draft?.ticketId ?? 'intake'}
             chrome={chrome}
             now={now}
             restoredDraft={view.draft ?? (restoredDraft?.kind === 'intake' ? restoredDraft : null)}

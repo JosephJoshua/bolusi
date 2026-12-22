@@ -10,6 +10,7 @@ import {
   AskSource,
   storeDayOf,
   type AiDraft,
+  type NewServisanDraft,
   type ReminderDraft,
   type AskLook,
   type AskStep,
@@ -19,6 +20,7 @@ import {
 import { catalogText } from './catalog-plan.js';
 import { unknownFigures, wrongChanges } from './figure-check.js';
 import type { AiRequest } from './gateway.js';
+import type { OfferedRepair } from './intake-draft.js';
 import type { Memory } from './memories.js';
 import { NameBook } from './names.js';
 import { NoteBook, type MemoryChange } from './notes.js';
@@ -67,6 +69,7 @@ const MEMORY_TOOLS: ReadonlySet<string> = new Set(['remember', 'forget']);
 const DRAFT_ANSWER: Readonly<Record<AiDraft['kind'], string>> = {
   'money.cost': 'Sudah saya siapkan. Periksa dahulu isinya.',
   'purchasing.order': 'Sudah saya siapkan. Periksa dahulu jumlahnya.',
+  'repair.intake': 'Sudah saya siapkan. Lanjutkan dengan foto dan kondisi HP.',
   'repair.message': 'Sudah saya tulis. Periksa dahulu pesannya.',
   'assistant.reminder': 'Begini pengingatnya. Aktifkan jika sudah benar.',
 };
@@ -76,6 +79,7 @@ const ATTENDED_TOOLS: ReadonlySet<string> = new Set([
   'draft_cost',
   'draft_order',
   'draft_message',
+  'draft_intake',
   'draft_reminder',
   'my_reminders',
   'ask_back',
@@ -137,6 +141,15 @@ ${lines((one) => one.topic !== null)}${person.learns ? '' : '\nThis person turne
 }
 
 /** The rules first and the same for everyone, so the provider's prompt cache keeps them. */
+/** The store's repairs with the grades each is done in, as the prompt lists them. */
+const repairsText = (repairs: readonly OfferedRepair[]): string =>
+  repairs
+    .map(({ id, name, grades }) => {
+      const said = grades.map((grade) => `${grade.id} = ${grade.name}`).join(', ');
+      return `- ${id}: ${name}${said === '' ? '' : ` (grades: ${said})`}`;
+    })
+    .join('\n');
+
 function systemPrompt(person: AskPerson, now: number): string {
   const { measures, filters } = catalogText();
   return `You are Tanya AI, the assistant inside Bolusi, the app a chain of phone-repair stores in
@@ -195,7 +208,7 @@ HOW TO WORK
   person says. After "kalau bulan lalu?", "yang Samsung saja" is about last month only; after "kalau
   toko B?", it is about toko B only, not the store asked before it.
 - You cannot save, change, delete or send anything. You can fill in a store cost, a supplier order, a
-  customer message or a reminder for the person to check (the draft tools). Asked for anything else, say so in their
+  new servisan, a customer message or a reminder for the person to check (the draft tools). Asked for anything else, say so in their
   language ("Saya tidak dapat menghapus servisan.") and where in the app they can.
 - "ingatkan saya ...", "setiap Senin ...", "tiap pagi kirim ...", "kabari kalau ...", "kasih tahu begitu ..." =
   draft_reminder, at once and without looking anything up: it is told to this person later, as a
@@ -273,7 +286,7 @@ ${list(person.stores)}
 ${rememberedText(person)}
 
 Their own device is at ${person.stores.find((one) => one.id === person.storeId)?.name ?? 'another store'}; work you fill in is for that store.
-${person.costCategories === null ? '' : `\nCOST CATEGORIES\n${list(person.costCategories)}\n`}${person.suppliers === null ? '' : `\nSUPPLIERS\n${list(person.suppliers)}\n`}`;
+${person.costCategories === null ? '' : `\nCOST CATEGORIES\n${list(person.costCategories)}\n`}${person.suppliers === null ? '' : `\nSUPPLIERS\n${list(person.suppliers)}\n`}${person.repairs === null ? '' : `\nREPAIRS THIS STORE OFFERS (for draft_intake)\n${repairsText(person.repairs)}\n`}`;
 }
 
 /** Earlier turns as the model reads them: the last ones with what was looked up. */
@@ -461,13 +474,17 @@ const toldBy = ({ when }: ReminderDraft): string =>
   when.on === 'record' ? when.record : when.on === 'figure' ? when.measure : when.on;
 
 /**
- * How much two pieces of work are about the same thing: words of the costs, parts of the orders, and
- * words of the reminders before what they are told by.
+ * How much two pieces of work are about the same thing: words of the costs, parts of the orders, the
+ * customer and phone of the intakes, and words of the reminders before what they are told by.
  */
 function likeness(a: StoreDraft, b: StoreDraft): number {
   if (a.kind === 'money.cost' && b.kind === 'money.cost') return wordsShared(a.reason, b.reason);
   if (a.kind === 'assistant.reminder' && b.kind === 'assistant.reminder') {
     return 2 * wordsShared(a.title, b.title) + (toldBy(a) === toldBy(b) ? 1 : 0);
+  }
+  if (a.kind === 'repair.intake' && b.kind === 'repair.intake') {
+    const told = (one: NewServisanDraft): string => `${one.customerName} ${one.brand} ${one.model}`;
+    return wordsShared(told(a), told(b));
   }
   return a.kind === 'purchasing.order' && b.kind === 'purchasing.order'
     ? a.lines.filter((line) => b.lines.some((other) => other.itemId === line.itemId)).length

@@ -1357,6 +1357,29 @@ test('Tanya AI: a supplier order asked for is checked and placed inside the chat
   await check(page, 'screens', 'assistant-draft-order-placed');
 });
 
+test('Tanya AI: a new servisan told in a sentence is finished on the usual form', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=owner-ai');
+  await page.getByTestId('beranda-sections.summary').first().click();
+  await page.getByTestId('beranda-ask').click();
+  await page
+    .getByTestId('assistant-composer.field')
+    .first()
+    .fill('Servisan baru: Yohana Rumbiak, Samsung A14 hitam, layar retak, 450rb, DP 100rb');
+  await page.getByTestId('assistant-composer.send').click();
+  const draft = page.getByTestId('assistant-draft');
+  await expect(draft).toContainText('Yohana');
+  await expect(draft).toContainText('Ganti layar (Original)');
+  await check(page, 'screens', 'assistant-draft-intake');
+  await page.getByTestId('repair.newServisan.primary').click();
+  await expect(page.locator('input[value="Yohana Rumbiak"]').first()).toBeVisible();
+  await check(page, 'screens', 'assistant-draft-intake-form');
+  // The repair, its grade and the price told are on their steps already.
+  await page.getByText('Lanjut', { exact: true }).last().click();
+  await check(page, 'screens', 'assistant-draft-intake-device');
+});
+
 test('Tanya AI: a message to a customer is written, and opens in WhatsApp on their number to send', async ({
   page,
 }) => {

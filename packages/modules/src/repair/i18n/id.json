@@ -2187,6 +2187,24 @@
     "errorHint": "Periksa koneksi internet, lalu coba lagi.",
     "retry": "Coba lagi"
   },
+  "aiIntake": {
+    "title": "Servisan baru · belum disimpan",
+    "closedTitle": "Servisan baru",
+    "noPhone": "HP belum disebut",
+    "price": "Harga {amount}",
+    "downPayment": "DP {amount}",
+    "toldPrice": "Harga yang disebut {amount}.",
+    "continue": "Lanjutkan",
+    "saved": "Tersimpan, {number}",
+    "cancelled": "{number} sudah dibatalkan",
+    "open": "Buka servisan",
+    "corrected": "Sudah diganti servisan di bawah",
+    "elsewhere": "Disiapkan untuk {store}. Simpan di perangkat toko itu.",
+    "earlier": "Servisan sebelumnya, {number}, sudah disimpan. Ubah di sana.",
+    "unreadable": "Belum dapat dibaca di perangkat ini. Buka lagi percakapan ini.",
+    "replaceTitle": "Mulai servisan ini?",
+    "replaceConfirm": "Mulai"
+  },
   "aiMessage": {
     "title": "Pesan ke pelanggan · belum dikirim",
     "servisan": "Servisan {number}",

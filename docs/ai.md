@@ -626,7 +626,7 @@ its one button is the next step. Nothing is saved until the person presses it, a
 it runs the form's own command, so the usual rules, limits and approvals apply.
 
 A draft is saved under its answer's turn id (`moveCash` `entryId`, `draftOrder`
-`orderId`), so the record rules refuse it a second time, on any device. The card
+`orderId`, `openTicket` `ticketId`), so the record rules refuse it a second time, on any device. The card
 reads the record back by that id: a conversation opened again says "Tersimpan"
 or "Tercatat", with the way there, instead of offering it again.
 
@@ -645,7 +645,7 @@ Three things keep one ask from becoming two records:
   same draft kept with other counts on another device.
 
 The cards live in their modules (`money/cost-draft.tsx`, `purchasing/order-draft.tsx`,
-`repair/ai-message.tsx`) and stand on one frame (`screen-kit` `DraftCard`).
+`repair/ai-message.tsx`, `repair/ai-intake.tsx`) and stand on one frame (`screen-kit` `DraftCard`).
 
 - **Biaya toko**: "catat biaya token listrik 350 ribu" fills a store cost with the
   amount, what it was for and the category; the card asks for the receipt's photo,
@@ -662,6 +662,15 @@ The cards live in their modules (`money/cost-draft.tsx`, `purchasing/order-draft
   the card's button sends it to the supplier on WhatsApp, as the order's page does. Drafted
   only for someone who may order parts in this store (`purchasing.buy`); at most
   20 parts.
+- **Servisan baru** (2026-12-22): "Yohana, A14 layar retak, ganti layar original 450rb" fills in
+  who the customer is, the phone, what is wrong, the repairs with their part grade, the price and
+  the DP, from words or a photo. Its card is only read: "Lanjutkan" opens the intake form filled
+  with it, since the photos, the condition checks and the screen lock are taken there. The repairs
+  are the ones this store offers (`ai/intake-draft.ts`); any other is left for the counter, and a
+  PIN or password said is not kept. The price list fills in its own prices on the form, so a said
+  price takes the place of the one repair's, whatever grade is picked; the price step says it
+  wherever the lines come to another total. An intake waiting unsaved on the device is replaced only once the
+  person agrees. Drafted only for someone who takes phones in at this store (`repair.intake`).
 - **Pesan ke pelanggan** (2026-12-06): "kabari servisan 12, LCD masih dikirim"
   writes the news for the customer and names the servisan as the person did (its
   number, its counter, or the customer's name among phones still in the store);

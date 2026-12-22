@@ -137,7 +137,7 @@ export function IntakeWizard({
   const loadedAccounts = usePaymentAccounts();
   const accounts = loadedAccounts ?? [];
   const deposit = useIntakeDeposit(draft);
-  const quote = useListedQuote(draft, setDraft, options);
+  const quote = useListedQuote(draft, setDraft, options, settings.status !== 'loading');
   const hints = useIntakeHints(draft, options, now);
   const sendsMessages = useSendsMessages();
   const problems = stepProblems(

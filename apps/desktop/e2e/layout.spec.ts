@@ -1998,6 +1998,26 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect
       .poll(() => app.evaluate(() => (globalThis as { opened?: string[] }).opened ?? []))
       .toEqual([expect.stringMatching(/^https:\/\/wa\.me\/6281244556677\?text=Halo%20Yohanis/)]);
+    // A new servisan told in a sentence is finished on the usual form.
+    await messageField
+      .locator('textarea')
+      .or(messageField)
+      .first()
+      .fill('Servisan baru: Yohana Rumbiak, Samsung A14 hitam, layar retak, 450rb, DP 100rb');
+    await page.getByTestId('desktop.assistant.composer.send').click();
+    await expect(page.getByTestId('desktop.assistant.draft').last()).toContainText('Yohana');
+    await check(`assistant-draft-intake-${size}`);
+    await page.getByTestId('repair.desk.newServisan.primary').click();
+    // An intake left unsaved earlier in this walk is replaced only once the person agrees.
+    const replace = page.getByRole('button', { name: 'Mulai', exact: true });
+    const told = page.locator('input[value="Yohana Rumbiak"]').first();
+    await expect(replace.or(told).first()).toBeVisible();
+    if (await replace.isVisible()) {
+      await check(`assistant-draft-intake-replace-${size}`);
+      await replace.click();
+    }
+    await expect(told).toBeVisible();
+    await check(`assistant-draft-intake-form-${size}`);
     await openPlace(page, 'Beranda');
     await page.getByTestId('nav.beranda').click();
     // Today's cards lead, each said against the same weekday last week.
