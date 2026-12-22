@@ -13,6 +13,7 @@ import {
   AskChoice,
 } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
+import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
 import { sql } from 'kysely';
 import { z } from 'zod';
 
@@ -23,6 +24,7 @@ import { recheckFindings } from './look.js';
 import { changeMemories, rememberedIn, type Keeper, type MemoriesChanged } from './memories.js';
 import { measurePermission, wordsIn } from './catalog.js';
 import { stillReadable } from '../chat/lookup.js';
+import { whatsAppStillReadable } from '../whatsapp/lookup.js';
 import type { ChatReader } from '../chat/service.js';
 import { uuidv7 } from '../uuidv7.js';
 
@@ -36,6 +38,7 @@ const StoredReads = z
     z.union([
       z.object({ permission: z.string(), storeIds: z.array(z.string()) }),
       z.object({ chats: z.array(z.string()), messages: z.array(z.string()) }),
+      z.object({ numbers: z.array(z.string()), whatsApp: z.array(z.string()) }),
     ]),
   )
   .nullable();
@@ -67,7 +70,7 @@ type Readable = (permission: string) => Promise<readonly string[]>;
 
 /**
  * Whether a kept answer is hidden from the person now: worded from something they may no longer read
- * in a store it covered, from a chat they left or a message deleted since, or from an AI finding
+ * in a store it covered, from a chat or WhatsApp number they may no longer read or a message deleted since, or from an AI finding
  * they may no longer see. A summary's findings are
  * replaced by their verdicts as they stand now.
  */
@@ -90,6 +93,12 @@ function hiddenCheck(
     for (const read of reads ?? []) {
       if ('chats' in read) {
         if (!(await stillReadable(db, { userId, tenantId }, read))) hidden = true;
+        continue;
+      }
+      if ('numbers' in read) {
+        const reader = { userId, storeIds: [...(await storesFor(REPAIR_PERMISSION.intake))] };
+        const { numbers, whatsApp: messages } = read;
+        if (!(await whatsAppStillReadable(db, reader, { numbers, messages }))) hidden = true;
         continue;
       }
       const stores = await storesFor(read.permission);
@@ -149,7 +158,8 @@ export async function conversationHistory(
     turns.push({
       question: row.question,
       answer: hidden ? null : row.answer,
-      trace: hidden ? null : trace,
+      // The names stay known, so a question that says one is still sent without it.
+      trace: hidden && trace !== null ? { ...trace, rounds: [] } : trace,
       reads: hidden ? [] : [...(reads ?? []), ...summaryReads(summary)],
       private: trace?.private === true,
       turnId: row.id,

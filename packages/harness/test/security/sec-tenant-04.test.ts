@@ -121,6 +121,7 @@ describe('SEC-TENANT-04 cross-tenant probe per endpoint', () => {
         'GET /v1/public/health',
         'GET /v1/public/order/:code',
         'GET /v1/public/status/:code',
+        'GET /whatsapp/:tenantId/:connectionId/:secret',
         'POST /h/:key/send',
         'POST /v1/auth/claim',
         'POST /v1/auth/login',
@@ -128,9 +129,10 @@ describe('SEC-TENANT-04 cross-tenant probe per endpoint', () => {
         'POST /v1/public/order/:code/orders',
         'POST /v1/public/order/:code/quotes/:quoteId/agree',
         'POST /v1/public/status/:code/prices/:lineId',
+        'POST /whatsapp/:tenantId/:connectionId/:secret',
         'POST /xendit/qr/:tenantId',
       ]);
-      expect(census.unauthenticatedProbes).toBe(endpoints.length - 15);
+      expect(census.unauthenticatedProbes).toBe(endpoints.length - 17);
     } finally {
       await fixture.close();
     }

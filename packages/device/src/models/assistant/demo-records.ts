@@ -1,6 +1,6 @@
 // The demo's answers from pay, attendance and goods on their way (demo.ts), worded as the server
 // words them. NODE-SAFE.
-import type { AskEntry, AskMessage, AskRes } from '@bolusi/schemas';
+import type { AskEntry, AskMessage, AskRes, AskWhatsApp } from '@bolusi/schemas';
 
 import { demoChatState, demoOverseen, DEMO_CHAT_ME } from '../chat/demo.js';
 
@@ -273,6 +273,58 @@ const CHANGED: AskRes = {
   ],
 };
 
+const whatsApp = (id: string, hour: number, row: Partial<AskWhatsApp>): AskWhatsApp => ({
+  id,
+  customerName: 'Yohanis Rumbewas',
+  storeName: 'Bolusi Sorong',
+  fromCustomer: true,
+  at: on(30) + hour * 3_600_000,
+  text: '',
+  carries: null,
+  ...row,
+});
+
+/** Customers on WhatsApp who still wait for an answer, and one chat. */
+const customerChats: AskRes = {
+  answer:
+    'Ada **3 pelanggan** yang belum dibalas di WhatsApp Bolusi Sorong. Yang paling lama menunggu Maria Kambu, sejak kemarin.\n[[S1]]\n' +
+    'Yohanis Rumbewas setuju ganti LCD, dan meminta HP selesai **sebelum hari Sabtu**.\n[[S2]]',
+  sources: [
+    {
+      ref: 'S1',
+      kind: 'whatsApp',
+      unanswered: true,
+      found: 3,
+      rows: [
+        whatsApp('w1', 2, {
+          text: 'Oke kak, kalau bisa selesai sebelum hari Sabtu ya, mau dipakai ke Manokwari',
+        }),
+        whatsApp('w2', 1, { customerName: '0812-3456-7890', carries: 'audio' }),
+        whatsApp('w3', -18, {
+          customerName: 'Maria Kambu',
+          text: 'Kak, baterai iPhone 11 ada? Berapa harganya?',
+        }),
+      ],
+    },
+    {
+      ref: 'S2',
+      kind: 'whatsApp',
+      found: 4,
+      rows: [
+        whatsApp('w1b', 2, {
+          text: 'Oke kak, kalau bisa selesai sebelum hari Sabtu ya, mau dipakai ke Manokwari',
+        }),
+        whatsApp('w4', 1.9, {
+          fromCustomer: false,
+          text: 'LCD Redmi Note 12 Rp 450.000 kak, garansi 30 hari. Jadi diganti?',
+        }),
+        whatsApp('w5', 1.8, { text: 'LCD saya begini', carries: 'image' }),
+        whatsApp('w6', 1.7, { text: 'Selamat pagi kak' }),
+      ],
+    },
+  ],
+};
+
 /** Messages of the demo's own chats, found by how they begin, so they open where they stand. */
 function said(begins: string, more: Partial<AskMessage>): AskMessage {
   const now = on(30) + 3 * 3_600_000;
@@ -355,6 +407,7 @@ export function demoRecordAnswer(question: string): AskRes | null {
   if (/absen|absensi/i.test(question)) return ATTENDANCE;
   if (/kiriman/i.test(question)) return GOODS;
   if (/diubah|mengubah/i.test(question)) return CHANGED;
+  if (/whatsapp|dibalas/i.test(question)) return customerChats;
   if (/chat/i.test(question)) return chats();
   return null;
 }

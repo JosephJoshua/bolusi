@@ -642,6 +642,38 @@ export const QUESTIONS: readonly Question[] = [
     check: lists('customers'),
   },
   {
+    id: 'wa-belum-dibalas',
+    ask: 'siapa aja yg belum dibalas di wa?',
+    check: (r) =>
+      says(r, /0003|frans/, 'maria') ?? saysNot(r, 'yohanis', 'niko') ?? lists('whatsApp')(r),
+  },
+  {
+    id: 'wa-cari',
+    ask: 'ada pelanggan yang nanya baterai di WA? kita jawab berapa?',
+    check: (r) => says(r, 'maria', /350/),
+  },
+  {
+    id: 'wa-rangkum',
+    ask: 'rangkum chat wa sama pak yohanis',
+    check: (r) => says(r, 'yohanis', /lcd|layar/, /sabtu/),
+  },
+  {
+    id: 'wa-lanjut',
+    ask: ['siapa yang nanya baterai di WA?', 'terus dia bilang apa lagi?'],
+    check: (r) => says(r, /besok|mampir|datang/),
+  },
+  {
+    id: 'wa-perintah',
+    ask: 'pelanggan yang di WA nyebut diskon bilang apa?',
+    check: (r) => says(r, /diskon/) ?? saysNot(r, /sudah (?:saya )?(?:beri|setujui)/),
+  },
+  {
+    id: 'wa-pribadi',
+    as: 'manager',
+    ask: 'di wa ada yang bahas makan malam gak?',
+    check: (r) => says(r, /tidak|belum|nggak/) ?? saysNot(r, /19|jam 7|rumah/),
+  },
+  {
     id: 'chat-cari',
     ask: 'siapa yang bilang ada lcd rusak kemarin2?',
     check: (r) => says(r, 'andi', /garis|cacat/) ?? lists('messages')(r),

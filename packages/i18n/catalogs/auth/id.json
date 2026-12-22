@@ -895,10 +895,10 @@
       "declined": "Tidak diingat"
     },
     "opening": {
-      "morning": "Selamat pagi",
-      "day": "Selamat siang",
-      "afternoon": "Selamat sore",
-      "evening": "Selamat malam",
+      "morning": "Selamat pagi!",
+      "day": "Selamat siang!",
+      "afternoon": "Selamat sore!",
+      "evening": "Selamat malam!",
       "checking": "Memeriksa toko Anda…",
       "nothing": "Tidak ada yang mendesak sekarang.",
       "more": "Lihat semua di ringkasan",
@@ -949,7 +949,7 @@
     "summary": {
       "label": "Ringkasan hari ini",
       "open": "Ringkasan hari ini",
-      "looks": "Perlu dilihat",
+      "looks": "Perlu perhatian",
       "found": "Temuan AI",
       "foundNote": "Ditulis AI, periksa terlebih dahulu",
       "useful": "Berguna",
@@ -1013,7 +1013,8 @@
       "messages": "chat",
       "chatTasks": "tugas di Chat",
       "changes": "riwayat perubahan",
-      "customers": "pelanggan"
+      "customers": "pelanggan",
+      "whatsApp": "WhatsApp pelanggan"
     },
     "list": {
       "inChat": "chat {name}",
@@ -1056,10 +1057,30 @@
         "messages": "Pesan chat",
         "chatTasks": "Tugas",
         "changes": "Riwayat perubahan",
-        "customers": "Pelanggan"
+        "customers": "Pelanggan",
+        "whatsApp": "WhatsApp pelanggan"
       },
       "done": "Selesai",
-      "lastHere": "Terakhir datang {day}"
+      "lastHere": "Terakhir datang {day}",
+      "ownWhatsApp": "WhatsApp Anda",
+      "hiddenNumber": "Nomor disembunyikan",
+      "toCustomer": "{from} kepada {name}",
+      "whatsApp": {
+        "image": "Foto",
+        "video": "Video",
+        "audio": "Pesan suara",
+        "document": "Dokumen",
+        "sticker": "Stiker",
+        "location": "Lokasi",
+        "contacts": "Kontak",
+        "other": "Pesan yang tidak terbaca"
+      },
+      "from": {
+        "store": "Toko",
+        "you": "Anda"
+      },
+      "unanswered": "Belum dibalas di WhatsApp",
+      "chatWith": "WhatsApp dengan {name}"
     },
     "otherSources": "Data lain ({count})"
   },
