@@ -43,23 +43,28 @@ export function CustomerReplies({
   const view = repliesView(replies, all);
   if (view === null) return null;
   return (
-    <Section title={tn('repair.replies.title')} testId={testId}>
+    <Section
+      title={tn('repair.replies.title')}
+      action={
+        view.earlier === null ? undefined : (
+          <Button
+            label={view.earlier}
+            variant="text"
+            size="sm"
+            edge="end"
+            onClick={() => setAll(true)}
+            data-testid={`${testId}.earlier`}
+          />
+        )
+      }
+      testId={testId}
+    >
       {priceWaits ? (
         <div className="flex items-start gap-2" data-testid={`${testId}.priceNote`}>
           <Info size={16} aria-hidden className="mt-0.5 shrink-0 text-primary" />
           <p className="min-w-0 text-small text-text">{tn('repair.replies.priceNote')}</p>
         </div>
       ) : null}
-      {view.earlier === null ? null : (
-        <Button
-          label={view.earlier}
-          variant="text"
-          size="sm"
-          className="-ml-2 self-start"
-          onClick={() => setAll(true)}
-          data-testid={`${testId}.earlier`}
-        />
-      )}
       <ul className="flex flex-col gap-2">
         {view.lines.map(({ id, kind, text, when }) => {
           const KindIcon = kind === null ? null : KIND_ICON[kind.icon];
