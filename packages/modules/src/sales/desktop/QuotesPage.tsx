@@ -70,6 +70,8 @@ const BRIEF = new Set(['written', 'customer', 'total']);
 export interface QuotesPageProps {
   readonly place: { readonly title: string; readonly trail: readonly Crumb[] };
   readonly now: () => number;
+  /** The quote open at first, from its notification. */
+  readonly quoteId?: string | undefined;
   readonly receiptPrinter?: ReceiptPrinter | null | undefined;
   /** The store's document printer, for the quote on paper; null where it prints none. */
   readonly documentPrinter?: DocumentPrinter | null | undefined;
@@ -82,13 +84,14 @@ export interface QuotesPageProps {
 export function QuotesPage({
   place,
   now,
+  quoteId,
   receiptPrinter = null,
   documentPrinter = null,
   onOpenPrinterSettings,
   onSell,
 }: QuotesPageProps): React.JSX.Element {
   const quotes = useQuotes(now);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(quoteId ?? null);
   useToastScope(selected);
   const [view, setView] = useTableView('sales.quotes', () => tableView({}), {
     sortable: SORTABLE,

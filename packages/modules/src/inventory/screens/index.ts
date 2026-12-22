@@ -16,8 +16,10 @@ export {
   InventoryRuntimeProvider,
   useInventoryRuntime,
   type InventoryRuntime,
+  type LabelSheetPrinter,
   type PhoneModelOption,
 } from '../runtime.js';
+export { LABEL_SHEET } from '../barcode-label.js';
 export { registerInventoryCatalog, ti } from '../i18n.js';
 export {
   ITEM_RECORD_KIND,

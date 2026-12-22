@@ -1,5 +1,5 @@
 // Notification-tap routing (api/04-push §4/§6) — the production side of the deep-link that
-// `resolvePushRoute` (routes.ts) was written for and nothing called.
+// `resolvePushRoute` (@bolusi/device/push/routes) resolves.
 //
 // TWO PIECES, both Node-safe (no `expo-notifications` import — the native listener is a PORT, bound at
 // index.ts):
@@ -17,8 +17,7 @@
 // device alert (a device blocked, or a new browser waiting for an owner's approval) opens Perangkat.
 // The `conflictId`/`deviceId` are dropped: both screens load their own lists.
 import type { ShellRoute } from '@bolusi/device/navigation/zone';
-
-import { resolvePushRoute } from './routes.js';
+import { resolvePushRoute } from '@bolusi/device/push/routes';
 
 /** A tapped notification's payload — `response.notification.request.content.data` (api/04-push §4). */
 export interface PushResponse {
@@ -70,25 +69,33 @@ export interface PushRouteRequest {
 export function resolvePushRequest(data: unknown): PushRouteRequest | null {
   const nav = resolvePushRoute(data);
   if (nav === null) return null;
-  if (nav.screen === 'summary') return { route: 'assistant', summaryDay: nav.params.day };
-  if (nav.screen === 'approvals') {
-    const { requestId, storeId } = nav.params;
-    return {
-      route: 'home',
-      approvalRequestId: requestId,
-      ...(storeId === undefined ? {} : { approvalStoreId: storeId }),
-    };
+  switch (nav.screen) {
+    case 'summary':
+      return { route: 'assistant', summaryDay: nav.params.day };
+    case 'approvals': {
+      const { requestId, storeId } = nav.params;
+      return {
+        route: 'home',
+        approvalRequestId: requestId,
+        ...(storeId === undefined ? {} : { approvalStoreId: storeId }),
+      };
+    }
+    case 'servisan':
+      return { route: 'home', ticketId: nav.params.ticketId };
+    case 'bookings':
+      return { route: 'home', bookingId: nav.params.bookingId };
+    case 'quotes':
+      return { route: 'home', quoteId: nav.params.quoteId };
+    case 'reorder':
+      return { route: 'home', reorderStoreId: nav.params.storeId };
+    case 'chat':
+      return { route: 'home', chatConversationId: nav.params.conversationId };
+    // A device alert (one blocked, or a new browser waiting for approval) opens Perangkat, where
+    // the owner acts on it; the shell shows Sync Status instead to someone who cannot open it.
+    case 'devices':
+      return { route: 'devices' };
+    // A conflict surfaces on the Sync Status screen (SyncProblem: rejected/quarantined).
+    case 'conflicts':
+      return { route: 'syncStatus' };
   }
-  if (nav.screen === 'servisan') return { route: 'home', ticketId: nav.params.ticketId };
-  if (nav.screen === 'bookings') return { route: 'home', bookingId: nav.params.bookingId };
-  if (nav.screen === 'quotes') return { route: 'home', quoteId: nav.params.quoteId };
-  if (nav.screen === 'reorder') return { route: 'home', reorderStoreId: nav.params.storeId };
-  if (nav.screen === 'chat') {
-    return { route: 'home', chatConversationId: nav.params.conversationId };
-  }
-  // A device alert (one blocked, or a new browser waiting for approval) opens Perangkat, where the
-  // owner acts on it; the shell shows Sync Status instead to someone who cannot open Perangkat.
-  if (nav.screen === 'devices') return { route: 'devices' };
-  // A conflict surfaces on the Sync Status screen (SyncProblem: rejected/quarantined).
-  return { route: 'syncStatus' };
 }

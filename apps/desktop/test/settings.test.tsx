@@ -739,7 +739,10 @@ describe('the approval PIN on the PC', () => {
     expect(screen.queryByTestId('toast')).toBeNull();
   });
 
-  it('with none set yet, makes one in the same place and goes on', async () => {
+  it.each([
+    ['none set yet', 'create'],
+    ['the PIN forgotten', 'forgot'],
+  ] as const)('with %s, makes one in the same place and goes on', async (_why, button) => {
     core = new FakeCore(ready({ session: session(signedIn(OWNER, ALL)) }));
     let tries = 0;
     core.answers['repair.run'] = (_userId, name, input) => {
@@ -752,7 +755,8 @@ describe('the approval PIN on the PC', () => {
         : Promise.resolve({ ok: true });
     };
     let set = false;
-    core.answers['session.openDecision'] = () => (set ? 'opened' : 'notSet');
+    const unset = button === 'create' ? 'notSet' : 'wrong';
+    core.answers['session.openDecision'] = () => (set ? 'opened' : unset);
     core.answers['approvalPin.set'] = () => {
       set = true;
       return Promise.resolve();
@@ -764,7 +768,8 @@ describe('the approval PIN on the PC', () => {
     fireEvent.click(byTestId('repair.desk.fees.save'));
     await screen.findByTestId('desktop.approvalAsk');
     typePin('730264');
-    fireEvent.click(await screen.findByTestId('desktop.approvalAsk.create'));
+    await waitFor(() => expect(callsTo('session.openDecision')).toHaveLength(1));
+    fireEvent.click(await screen.findByTestId(`desktop.approvalAsk.${button}`));
     // The main owner proves it with their account password, then types the new PIN twice.
     fireEvent.change(await screen.findByTestId('desktop.approvalSetup.password'), {
       target: { value: 'rahasia' },

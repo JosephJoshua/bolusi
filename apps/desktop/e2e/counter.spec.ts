@@ -440,7 +440,7 @@ test('the page gets only the narrow print, update, startup, camera, window and c
       'settings',
     ],
     core: ['connect'],
-    window: ['fullscreen', 'onFullscreenChange'],
+    window: ['bringForward', 'fullscreen', 'onFullscreenChange'],
     startup: ['get', 'set'],
     media: ['choices', 'choose'],
     node: 'undefined',

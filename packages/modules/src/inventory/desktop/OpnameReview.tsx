@@ -144,11 +144,8 @@ export function OpnameReview({
         getRowId={reviewLineKey}
         filtered={false}
         narrowed={filter !== 'all'}
-        download={listDownload(
-          opnameReviewSheet(
-            `${review.opname.opnameNumber} · ${ti(`inventory.opname.review.filter.${filter}`)}`,
-          ),
-          () => Promise.resolve(viewRows(lines, everyRow(view), how, synonyms).rows),
+        download={listDownload(opnameReviewSheet(review.opname, filter), () =>
+          Promise.resolve(viewRows(lines, everyRow(view), how, synonyms).rows),
         )}
         onResetFilters={() => setView(changeView(view, { text: '' }))}
         selectedId={null}

@@ -57,6 +57,7 @@ import { repairModule } from './manifest.js';
 import type { SavedFile } from '../screen-kit/download.js';
 import { demoApprovals, type DemoApprovalSeed } from '../approvals/demo.js';
 import type { ApprovalRow } from '../approvals/queries.js';
+import type { LabelPrinter } from '../inventory/runtime.js';
 import { DEMO_BOOKED_PART, DEMO_WAITED_PART, demoInventoryRuntime } from '../inventory/demo.js';
 import {
   INVENTORY_CONFLICT_KEY,
@@ -1257,6 +1258,8 @@ export interface DemoRepairOptions {
    * every one when left out.
    */
   readonly offers?: ((permission: string) => boolean) | undefined;
+  /** Barcode labels print as a phone's: A4 sheets, not the counter PC's label roll. */
+  readonly labelSheets?: boolean | undefined;
 }
 
 /** The demo runtime, plus switching who acts, so "switch user" in the preview keeps the same tickets. */
@@ -1303,6 +1306,7 @@ export function demoRepairRuntime(
     tickets: ticketCount = 0,
     flaggedCash = ['m-1'],
     busyAttention = false,
+    labelSheets: onSheets = false,
     newStore = false,
     newHere = false,
     settled = false,
@@ -2519,6 +2523,16 @@ export function demoRepairRuntime(
   let receiptPrinterId: string | null = null;
   let opensDrawer = false;
   let receiptWidth: 58 | 80 = 58;
+  const labelSheets: LabelPrinter = {
+    kind: 'sheet',
+    print: (html) => {
+      const { window, Blob: PageBlob } = browser;
+      if (window !== undefined && PageBlob !== undefined) {
+        window.open(URL.createObjectURL(new PageBlob([html], { type: 'text/html' })), '_blank');
+      }
+      return Promise.resolve('opened');
+    },
+  };
   const printing: RepairPrinting = {
     storeName: () => Promise.resolve('Bolusi Wamena'),
     readPaper: () => Promise.resolve(paper),
@@ -2593,6 +2607,7 @@ export function demoRepairRuntime(
   });
   const inventory = demoInventoryRuntime({
     now: HARNESS_NOW,
+    labelPrinter: onSheets ? labelSheets : undefined,
     limitOf: (id) => demoLimitOf(actor, new Set(actor.permissions), id),
     openingSheet: demoOpeningSheet,
     actor: offeredActor,

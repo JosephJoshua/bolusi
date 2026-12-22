@@ -55,6 +55,7 @@ const bridge: DesktopBridge = {
       electron.ipcRenderer.on('window:fullscreen-changed', relay);
       return () => electron.ipcRenderer.removeListener('window:fullscreen-changed', relay);
     },
+    bringForward: () => electron.ipcRenderer.send('window:bring-forward'),
   },
   startup: {
     get: () => electron.ipcRenderer.invoke('startup:get'),

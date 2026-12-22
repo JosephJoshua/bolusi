@@ -431,6 +431,7 @@ function AppMode({
     repairRole === undefined
       ? undefined
       : demoRepairRuntime(repairRole, {
+          labelSheets: true,
           newStore: demoNewStore(typeof window === 'undefined' ? '' : window.location.search),
           newHere: demoNewHere(typeof window === 'undefined' ? '' : window.location.search),
           tickets: demoTicketCount(typeof window === 'undefined' ? '' : window.location.search),

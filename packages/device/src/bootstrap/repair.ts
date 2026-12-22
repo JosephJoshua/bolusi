@@ -135,6 +135,8 @@ export function createSessionRepairRuntime(deps: {
   readonly location?: RepairRuntime['location'];
   /** The system file picker for an Excel workbook (the Olsera import); absent ⇒ PC file input. */
   readonly pickSpreadsheet?: InventoryRuntime['pickSpreadsheet'];
+  /** Where barcode labels print; absent where this build prints none. */
+  readonly labelPrinter?: InventoryRuntime['labelPrinter'];
   /**
    * Another store the signed-in person is visiting (person-access.ts `visit`): the screens read
    * that store and make its decisions, through a runtime acting there. Nothing that belongs to the
@@ -183,6 +185,8 @@ export function createSessionRepairRuntime(deps: {
     stockElsewhere: deps.stockElsewhere?.(identity.userId),
     loadPhoto: deps.media.loadThumbnail,
     pickSpreadsheet: deps.pickSpreadsheet,
+    // Like slips, labels print where the device is, not in a store opened from afar.
+    labelPrinter: visit === undefined ? deps.labelPrinter : undefined,
   });
   // Orders to suppliers ("Belanja"), signed with the name the slips print.
   const purchasing = createPurchasingRuntime({

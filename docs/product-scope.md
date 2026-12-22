@@ -833,6 +833,9 @@ Agreed with the owner on 2026-12-09.
   recorded as it prints, which every store can then scan. The server takes only
   that code, only on a part with no barcode. "Cetak harga" adds the item's Umum price
   at this store as a shelf label; it starts on at a store and off at a Gudang.
+  In a browser and on a phone the same labels print on A4 sheets (36 a sheet, "Mulai dari label
+  nomor" skips stickers already used) through the print dialog, so whoever works on only a phone
+  prints them too.
 - **Built (Satuan beli, Joseph 2026-12-11: buy by the box, sell by the piece):** a
   part may have one supplier pack ("Dus" of 12), set on its pane by whoever keeps
   the part list. A supplier nota line for it may be written in packs: count and
@@ -1754,6 +1757,10 @@ message is read. The server keeps only names of people who are in the chat. An
 unread message that names the reader marks its chat in the list and counts on the
 Chat place even where the chat is muted. A rewrite keeps the names a message went
 out with.
+
+The counter PC has no server push. While its window is behind another program it raises a
+Windows notification when a chat, a request to decide, an order from a link or a booking
+request comes in, naming no customer or amount; a click opens it.
 
 A new message sends a notification to the others in its chat, on their own phones,
 browsers and the device they are signed in on. It carries no word of the message,
