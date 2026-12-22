@@ -9,6 +9,7 @@ import { geminiProvider, openAiFormatProvider, type AiProviders } from './provid
 
 const QWEN_BASE_URL = 'https://dashscope-intl.aliyuncs.com/compatible-mode/v1';
 const DEEPSEEK_BASE_URL = 'https://api.deepseek.com';
+const GLM_BASE_URL = 'https://api.z.ai/api/paas/v4';
 
 export function aiGatewayFromConfig(
   config: ServerConfig,
@@ -24,6 +25,9 @@ export function aiGatewayFromConfig(
     ...(ai.deepseekApiKey === undefined
       ? {}
       : { deepseek: openAiFormatProvider(DEEPSEEK_BASE_URL, ai.deepseekApiKey) }),
+    ...(ai.glmApiKey === undefined
+      ? {}
+      : { glm: openAiFormatProvider(GLM_BASE_URL, ai.glmApiKey) }),
   };
   const freeProviders: AiProviders = {
     ...(ai.geminiFreeApiKey === undefined ? {} : { gemini: geminiProvider(ai.geminiFreeApiKey) }),

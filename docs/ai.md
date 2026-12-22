@@ -43,13 +43,16 @@ seconds hands over to the next model, and a reply cut off at its token limit is 
 shown as whole. Models are told to think as little as they can (thinking is billed as
 output and ate the whole reply); only the second look at a photo thinks as long as
 it likes. Providers are switched on by setting their keys
-(`AI_GEMINI_API_KEY`, `AI_QWEN_API_KEY`, `AI_DEEPSEEK_API_KEY`) with
+(`AI_GEMINI_API_KEY`, `AI_QWEN_API_KEY`, `AI_DEEPSEEK_API_KEY`, `AI_GLM_API_KEY` for Z.ai) with
 `AI_RP_PER_USD`; with no key, AI is off.
 
 Free keys (`AI_GEMINI_FREE_API_KEY` for Google AI Studio's free tier,
 `AI_QWEN_FREE_API_KEY` for a Model Studio account's free quota) are tried before
 any paid key, in the route's own model order, for every feature including scans
-(Joseph, 2026-12-01). The free tier lets the provider train on and read what it
+(Joseph, 2026-12-01), except Tanya AI. A question there goes to DeepSeek V4.1 Flash on its
+paid key first, then GLM 5.3 Flash, then the free keys (Joseph, 2026-12-22): the free ones are
+wrong more often and take few questions a minute. When a limit has no room left for a paid
+call, a free key may still answer. The free tier lets the provider train on and read what it
 is sent; Joseph accepted that. A free call costs the business Rp 0, so limits
 count only real spending. Each `ai_calls` row says which key paid (`account`),
 what was paid (`cost_mrp`) and the listed price (`list_mrp`). A spent free quota

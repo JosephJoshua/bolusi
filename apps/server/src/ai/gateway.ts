@@ -8,13 +8,14 @@ import type { ForTenant } from '@bolusi/db-server';
 import type { AiFeature } from '@bolusi/schemas';
 
 import { CircuitBreakers } from './breaker.js';
-import { chooseTier, reserveCall, settleCall, type AiCaller } from './budget.js';
+import { AiBudgetError, chooseTier, reserveCall, settleCall, type AiCaller } from './budget.js';
 import {
   AI_MODELS,
   AI_ROUTES,
   costMilliRp,
   type AiAccount,
   type AiModel,
+  type AiModelId,
   type AiTokens,
 } from './models.js';
 import {
@@ -170,15 +171,19 @@ export function createAiGateway(deps: AiGatewayDeps): AiGateway {
       let spent = 0;
       let lastError: string | undefined;
 
-      // Free keys first, in the route's order, then the paid ones: every model tried is one the
-      // route already trusts with this feature, so a free answer is never a worse one.
+      // The route's `paidFirst`, then the free keys in its order, then the other paid ones: every
+      // model tried is one the route already trusts with this feature.
       const models = tier === 'usual' ? route.models : route.economy;
+      const isFirst = (id: AiModelId): boolean => route.paidFirst?.includes(id) === true;
       const attempts = [
+        ...models.filter(isFirst).map((id) => ({ id, account: 'paid' as const })),
         ...(request.paidOnly === true
           ? []
           : models.map((id) => ({ id, account: 'free' as const }))),
-        ...models.map((id) => ({ id, account: 'paid' as const })),
+        ...models.filter((id) => !isFirst(id)).map((id) => ({ id, account: 'paid' as const })),
       ];
+      // A paid model the limit has no room left for: a free key after it may still answer.
+      let noRoom: AiBudgetError | undefined;
       for (const { id: modelId, account } of attempts) {
         const model: AiModel = AI_MODELS[modelId];
         const provider = (account === 'free' ? deps.freeProviders : deps.providers)?.[
@@ -227,17 +232,23 @@ export function createAiGateway(deps: AiGatewayDeps): AiGateway {
                 at,
               ),
             );
-            await deps.forTenant(caller.tenantId, (db) =>
-              reserveCall(db, {
-                id,
-                caller,
-                feature,
-                model: model.id,
-                account,
-                worstMilliRp: worst,
-                now: at,
-              }),
-            );
+            try {
+              await deps.forTenant(caller.tenantId, (db) =>
+                reserveCall(db, {
+                  id,
+                  caller,
+                  feature,
+                  model: model.id,
+                  account,
+                  worstMilliRp: worst,
+                  now: at,
+                }),
+              );
+            } catch (error) {
+              if (!(error instanceof AiBudgetError) || !isFirst(modelId)) throw error;
+              noRoom = error;
+              break;
+            }
 
             let text: string;
             let calls: readonly AiToolCall[];
@@ -371,7 +382,7 @@ export function createAiGateway(deps: AiGatewayDeps): AiGateway {
           else breakers.release(breaker);
         }
       }
-      throw new AiUnavailableError(lastError);
+      throw noRoom ?? new AiUnavailableError(lastError);
     },
   };
 }
