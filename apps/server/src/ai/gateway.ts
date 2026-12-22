@@ -96,6 +96,8 @@ export interface AiGateway {
     request: AiRequest<T>,
     options?: AiRunOptions,
   ): Promise<AiResult<T>>;
+  /** Whether a paid key can answer this feature; absent is no. */
+  readonly paidKeyFor?: (feature: AiFeature) => boolean;
 }
 
 /**
@@ -137,6 +139,11 @@ export function createAiGateway(deps: AiGatewayDeps): AiGateway {
   const breakers = deps.breakers ?? new CircuitBreakers(deps.now);
 
   return {
+    paidKeyFor: (feature) =>
+      AI_ROUTES[feature].models.some(
+        (id) => deps.providers?.[AI_MODELS[id].provider] !== undefined,
+      ),
+
     async run<T>(
       caller: AiCaller,
       feature: AiFeature,

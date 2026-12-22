@@ -45,29 +45,31 @@ import { capturedThumbnailRef, useThumbnailState } from '../../screen-kit/index.
 import { tableView, useTableView } from '../../screen-kit/table-view.js';
 
 import {
+  type AttendanceDay,
+  type PersonDay,
   clockTimes,
+  durationText,
+  lateText,
+  leaveKindText,
+  tallyLines,
+} from '../attendance-days.js';
+import {
   dayHeading,
   dayNotes,
   distanceText,
-  durationText,
   filterEmpty,
   filterOptions,
   flagNotes,
-  lateText,
   leaveDaysText,
-  leaveKindText,
   leaveText,
-  tallyLines,
   placeText,
   startLine,
   useAttendance,
   useAttendanceForm,
   useClock,
-  type AttendanceDay,
   type AttendanceFilter,
   type AttendanceRow,
   type DayCheck,
-  type PersonDay,
 } from '../attendance-view.js';
 import { FAR_METERS, type LeaveKind } from '../attendance.js';
 import type { AttendanceSetting, ClockRow, LeaveRow } from '../attendance-queries.js';

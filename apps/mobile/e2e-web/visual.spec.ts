@@ -562,6 +562,26 @@ test('Tanya AI: records and a report are read in the answer that names them', as
   }
 });
 
+test('Tanya AI: pay, attendance and goods on their way are read in the answer', async ({
+  page,
+}) => {
+  await open(page, 'assistant', 'ready');
+  for (const [question, name, lists] of [
+    ['Gaji karyawan bulan ini?', 'pay', 1],
+    ['Siapa yang terlambat absen?', 'attendance', 2],
+    ['Kiriman mana yang belum sampai?', 'goods', 3],
+  ] as const) {
+    await page.getByTestId('assistant-composer.field').first().fill(question);
+    await page.getByTestId('assistant-composer.send').click();
+    const turn = page.getByTestId('assistant-turn').last();
+    await expect(turn.getByTestId('assistant-list')).toHaveCount(lists);
+    for (let at = 0; at < lists; at += 1) {
+      await turn.getByTestId('assistant-list').nth(at).scrollIntoViewIfNeeded();
+      await check(page, 'screens', `assistant-${name}-${String(at + 1)}`);
+    }
+  }
+});
+
 test('Tanya AI: asking back, stopping, rating and the history of conversations', async ({
   page,
 }) => {

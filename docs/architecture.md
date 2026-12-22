@@ -346,6 +346,12 @@ the default on a new payment line. `test/integration/xendit-live.test.ts` runs
 the flow against Xendit's test mode when `XENDIT_TEST_SECRET_KEY` holds a test
 key.
 
+WhatsApp messages the server sends by itself go through `apps/server/src/whatsapp`:
+a store's own connected number (never a person's), approved templates only, and at most
+once per message id. A message with no answer stays `unconfirmed` and is not sent again;
+delivery events, in any order, only move it forward. The port names no partner, and no
+partner is wired yet, so nothing is sent in production.
+
 ## Current limits
 
 - Every op type declares the permission its author needs and the record kind it

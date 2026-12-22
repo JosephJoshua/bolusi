@@ -148,6 +148,9 @@ export const listTransfersInput = z
     direction: z.enum(['all', 'out', 'in']).default('all'),
     /** `open`: still on its way, short, or over; `all` adds the done and cancelled ones. */
     filter: z.enum(TRANSFER_FILTERS).default('open'),
+    /** Sent on or after / before these times. */
+    sentFrom: z.number().int().nullable().default(null),
+    sentBefore: z.number().int().nullable().default(null),
     limit: z.number().int().min(1).max(500).default(200),
   })
   .strict();
@@ -171,6 +174,8 @@ export async function listTransfersHandler(
         : query.where((eb) =>
             eb.or([eb('storeId', '=', qctx.storeId), eb('toStoreId', '=', qctx.storeId)]),
           );
+  if (input.sentFrom !== null) query = query.where('sentAt', '>=', input.sentFrom);
+  if (input.sentBefore !== null) query = query.where('sentAt', '<', input.sentBefore);
   // Open ones are few and must all show, however old; the full list is the newest `limit`.
   if (input.filter === 'all') query = query.orderBy('sentAt', 'desc').limit(input.limit);
   const heads = await query.execute();

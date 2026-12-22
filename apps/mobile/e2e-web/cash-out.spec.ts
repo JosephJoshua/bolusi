@@ -37,14 +37,6 @@ test('the counter records an approved cash-out, then asks for one above the limi
   await approved.scrollIntoViewIfNeeded();
   await shoot(page, 'kas-approved');
 
-  await tap(page, `money.kas.cashOut.${APPROVED}.record`);
-  await expect(page.getByTestId('money.kas.cashOut.confirm.sheet')).toBeVisible();
-  await expect(page.getByTestId('money.kas.cashOut.confirm.sheet')).toContainText('Rp\u00a0');
-  await shoot(page, 'record-confirm');
-  await tap(page, 'money.kas.cashOut.confirm.confirm');
-  await expect(approved).toBeHidden();
-  await expect(page.getByTestId('money.kas.moves')).toContainText('Servis AC toko');
-
   // A small store cost is saved with its receipt photo.
   await tap(page, 'money.kas.move');
   await tap(page, 'money.move.kind.expense');
@@ -80,6 +72,15 @@ test('the counter records an approved cash-out, then asks for one above the limi
   await expect(page.getByTestId('money.history.receiptSheet')).toBeHidden();
   await page.getByRole('button', { name: 'Kembali' }).first().click();
 
+  await tap(page, `money.kas.cashOut.${APPROVED}.record`);
+  await expect(page.getByTestId('money.kas.cashOut.confirm.sheet')).toBeVisible();
+  await expect(page.getByTestId('money.kas.cashOut.confirm.sheet')).toContainText('Rp\u00a0');
+  await shoot(page, 'record-confirm');
+  await tap(page, 'money.kas.cashOut.confirm.confirm');
+  await expect(approved).toBeHidden();
+  await expect(page.getByTestId('money.kas.moves')).toContainText('Servis AC toko');
+
+  // The day's limit is used up by now, and this one is above it alone.
   await tap(page, 'money.kas.move');
   await tap(page, 'money.move.kind.expense');
   await fill(page, 'money.move.amount', '800000');

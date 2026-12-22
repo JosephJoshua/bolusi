@@ -59,8 +59,20 @@ export {
   type ClockPlace,
   type Spot,
 } from './attendance.js';
+export {
+  attendanceDays,
+  clockTimes,
+  lateText,
+  leaveKindText,
+  lateTallies,
+  type AttendanceDay,
+  type LateTally,
+  type PersonDay,
+} from './attendance-days.js';
+export { registerPayCatalog, tpay, type PayKey } from './i18n.js';
 export { clockFar, clockTimeOff } from './attendance-check.js';
 export { standsKey } from './stands-flags.js';
 export { kasbonOverpaid } from './advances.js';
+export { formerStillListed } from './leavers.js';
 export { commissionOverpaid } from './commission.js';
 export type { AttendanceRead, AttendanceSetting, ClockRow } from './attendance-queries.js';

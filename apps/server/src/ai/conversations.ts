@@ -16,7 +16,7 @@ import type { TenantDb } from '@bolusi/db-server';
 import { z } from 'zod';
 
 import { ASK_HISTORY_TURNS, AskTrace, type AskTurn } from './ask.js';
-import type { AskRead } from './ask-tools.js';
+import type { AskRead } from './tool-kit.js';
 import type { MemoryChange } from './notes.js';
 import { recheckFindings } from './look.js';
 import { changeMemories, rememberedIn, type Keeper, type MemoriesChanged } from './memories.js';
@@ -100,6 +100,15 @@ function hiddenCheck(
   };
 }
 
+/** What a summary's figures were read with. */
+const summaryReads = (summary: SummaryRes | null): AskRead[] =>
+  (summary?.stores ?? []).flatMap((store) =>
+    [...store.figures, ...store.checks].map((figure) => ({
+      permission: measurePermission(figure.measure),
+      storeIds: [store.id],
+    })),
+  );
+
 /**
  * The last questions of the person's own conversation, oldest first; null when not theirs. An
  * answer the conversation would not show them again is not sent to the model either.
@@ -121,14 +130,16 @@ export async function conversationHistory(
   const isHidden = hiddenCheck(db, userId, readable);
   const turns: AskTurn[] = [];
   for (const row of rows.reverse()) {
-    const hidden = await isHidden(
-      StoredReads.catch(null).parse(row.reads),
-      StoredSummary.catch(null).parse(row.summary),
-    );
+    const reads = StoredReads.catch(null).parse(row.reads);
+    const summary = StoredSummary.catch(null).parse(row.summary);
+    const trace = StoredTrace.catch(null).parse(row.trace);
+    const hidden = await isHidden(reads, summary);
     turns.push({
       question: row.question,
       answer: hidden ? null : row.answer,
-      trace: hidden ? null : StoredTrace.catch(null).parse(row.trace),
+      trace: hidden ? null : trace,
+      reads: hidden ? [] : [...(reads ?? []), ...summaryReads(summary)],
+      private: trace?.private === true,
       turnId: row.id,
       drafts: StoredDrafts.catch([]).parse(row.drafts),
     });

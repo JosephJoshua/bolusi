@@ -141,6 +141,28 @@ test('questions Tanya AI offered say nothing about the person', async () => {
   expect((await notes(device.token, owner)).memories).toEqual([]);
 });
 
+test('a question offered from pay is never sent to be learned from', async () => {
+  const { tenantId, owner, device } = await askShop(h);
+  const { body } = await askIn(h, device.token, owner, 'berapa gaji Andi?');
+  const trace = JSON.stringify({ rounds: [], names: {}, private: true });
+  await h.idb.db
+    .updateTable('aiTurns')
+    .set({ trace })
+    .where('conversationId', '=', body.conversationId!)
+    .execute();
+  await askIn(
+    h,
+    device.token,
+    owner,
+    'Kenapa kasbon Andi Rp 2.000.000?',
+    body.conversationId,
+    true,
+  );
+  const [sent] = await night(tenantId, () => []);
+  expect(JSON.stringify(sent)).toContain('berapa gaji Andi?');
+  expect(JSON.stringify(sent)).not.toContain('2.000.000');
+});
+
 test('one store’s owner keeps nothing for the whole business', async () => {
   const { tenantId, owner, person, device } = await askShop(h);
   const branch = await person('Yosua', 'store_owner');

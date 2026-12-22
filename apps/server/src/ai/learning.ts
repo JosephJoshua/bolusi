@@ -359,11 +359,15 @@ async function saidBy(db: TenantDb, userId: string, after: number): Promise<Said
     .execute();
   // A choice or follow-up they tapped may name a customer the conversation looked up.
   const named = new Map<string, Record<string, string>>();
+  const privately = new Set<string>();
   for (const { conversationId, trace } of rows) {
-    const names = AskTrace.nullable().safeParse(trace).data?.names;
-    named.set(conversationId, { ...named.get(conversationId), ...names });
+    const read = AskTrace.nullable().safeParse(trace).data;
+    named.set(conversationId, { ...named.get(conversationId), ...read?.names });
+    if (read?.private === true) privately.add(conversationId);
   }
-  const said = rows.reverse().map(({ conversationId, question, offered, createdAt }) => ({
+  // One offered where pay or attendance was read may say it, and any key's model learns from these.
+  const kept = rows.filter((row) => !row.offered || !privately.has(row.conversationId));
+  const said = kept.reverse().map(({ conversationId, question, offered, createdAt }) => ({
     conversationId,
     question: new NameBook(named.get(conversationId)).hide(question),
     offered,

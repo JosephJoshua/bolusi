@@ -995,9 +995,18 @@
       "cashMoves": "catatan Kas",
       "repairPrices": "daftar harga servis",
       "sum": "hitungan",
-      "draft": "formulir untuk Anda"
+      "draft": "formulir untuk Anda",
+      "pay": "gaji dan kasbon",
+      "attendance": "absensi",
+      "approvals": "permintaan persetujuan",
+      "stockMoves": "riwayat stok",
+      "transfers": "Kiriman antar toko",
+      "opnames": "stok opname",
+      "orders": "pesanan ke supplier",
+      "returns": "retur ke supplier"
     },
     "list": {
+      "pieces": "{count} buah",
       "owed": "Belum dibayar {amount}",
       "received": "Masuk {day}",
       "returned": "Diambil {day}",
@@ -1022,7 +1031,15 @@
         "items": "Barang",
         "bills": "Tagihan supplier",
         "cashMoves": "Catatan Kas",
-        "repairPrices": "Daftar harga servis"
+        "repairPrices": "Daftar harga servis",
+        "pay": "Gaji dan kasbon",
+        "attendance": "Absensi",
+        "approvals": "Permintaan persetujuan",
+        "stockMoves": "Riwayat stok",
+        "transfers": "Kiriman",
+        "opnames": "Stok opname",
+        "orders": "Pesanan ke supplier",
+        "returns": "Retur ke supplier"
       }
     },
     "otherSources": "Data lain ({count})"

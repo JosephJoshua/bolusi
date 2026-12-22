@@ -16,15 +16,10 @@ import {
   MeasureReq,
   REPORTS,
   storeDayOf,
-  type AiDraft,
   type AiFilter,
-  type AskChoice,
   type AskLook,
-  type AskRecordKind,
-  type AskSource,
   type ReportTable,
 } from '@bolusi/schemas';
-import type { TenantDb } from '@bolusi/db-server';
 import { INVENTORY_PERMISSION } from '@bolusi/modules/inventory';
 import { MONEY_PERMISSION } from '@bolusi/modules/money';
 import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
@@ -33,19 +28,12 @@ import { SALES_PERMISSION } from '@bolusi/modules/sales';
 import { z } from 'zod';
 
 import { ApiError } from '../errors.js';
+import { APP_TOOLS } from './app-tools.js';
 import { runReport } from '../reports/reports.js';
-import {
-  dayStart,
-  measureBreakdowns,
-  measureFilters,
-  measurePermission,
-  runMeasure,
-} from './catalog.js';
+import { measureBreakdowns, measureFilters, measurePermission, runMeasure } from './catalog.js';
 import { draftedCost } from './cost-draft.js';
 import { draftedMessage } from './message-draft.js';
 import { keeps, type Memory } from './memories.js';
-import type { NameBook } from './names.js';
-import type { NoteBook } from './notes.js';
 import { draftedOrder } from './order-draft.js';
 import type { AiTool, AiToolCall } from './providers.js';
 import {
@@ -57,106 +45,42 @@ import {
   findRepairs,
   findSales,
   REPAIR_STATES,
-  type FoundOver,
 } from './records.js';
 import { workOut } from './sum.js';
+import {
+  at,
+  day,
+  found,
+  listed,
+  looks,
+  over,
+  storeIds,
+  storesFor,
+  tool,
+  ToolRefusal,
+  type AskPerson,
+  type AskRead,
+  type Tool,
+  type ToolOutcome,
+  type ToolRun,
+} from './tool-kit.js';
 
 const DAY_MS = 86_400_000;
 /** Rows of a report table the model reads; a longer one is cut and says so. */
 const REPORT_ROWS_READ = 15;
 
-/** Who is asking, and what they may read and do. */
-export interface AskPerson {
-  readonly tenantId: string;
-  readonly userId: string;
-  /** The store the asking device belongs to: work is filled in for it. */
-  readonly storeId: string;
-  /** The stores they may ask about, by name. */
-  readonly stores: readonly { readonly id: string; readonly name: string }[];
-  /** Of those, the stores where they hold a permission. */
-  readonly readable: (permission: string) => Promise<readonly string[]>;
-  /** The stores whose Laporan they may read. */
-  readonly reportStoreIds: readonly string[];
-  /** The store-cost categories, or null when they may not take money out of this store's drawer. */
-  readonly costCategories: readonly { readonly id: string; readonly name: string }[] | null;
-  /** The suppliers, or null when they may not order parts in this store. */
-  readonly suppliers: readonly { readonly id: string; readonly name: string }[] | null;
-  /** Whether they may message this store's servisan customers. */
-  readonly messagesCustomers: boolean;
-  /** Whether they hold an owner's powers: what everyone should know is theirs to say. */
-  readonly owner: boolean;
-  /** Whether what they ask is learned from without being told to. */
-  readonly learns: boolean;
-  /** What is remembered for them and for the business, oldest first. */
-  readonly memories: readonly Memory[];
-}
-
 /** The remembered things they may change: their own, and an owner the business's. */
 const changeable = (person: AskPerson): Memory[] =>
   person.memories.filter((one) => keeps(person, one) && !one.proposed);
 
-/** A permission an answer was read with, in the stores it covered. */
-export interface AskRead {
-  readonly permission: string;
-  readonly storeIds: readonly string[];
-}
-
-type SourceOf<T> = T extends unknown ? Omit<T, 'ref'> : never;
-
-/** What came of a tool: what the model reads, and what the answer keeps of it. */
-export interface ToolOutcome {
-  readonly result: unknown;
-  readonly source?: SourceOf<AskSource>;
-  readonly reads?: readonly AskRead[];
-  /** Work filled in: the answer is this, for the person to check. */
-  readonly draft?: AiDraft;
-  /** The work filled in changes what was filled in earlier here, rather than adding to it. */
-  readonly corrects?: boolean;
-  /** The model gave no amount at all, rather than one that cannot be used. */
-  readonly amountLeftOut?: boolean;
-  /** The parts of the list the one part of an order may be, when it is not clear which. */
-  readonly readings?: readonly string[];
-  /** The question reads two ways: this is asked back, with choices to tap. */
-  readonly ask?: { readonly question: string; readonly choices: readonly AskChoice[] };
-}
-
-export interface ToolRun {
-  readonly db: TenantDb;
-  readonly person: AskPerson;
-  readonly names: NameBook;
-  readonly notes: NoteBook;
-  readonly now: number;
-}
-
-interface Tool<A> {
-  readonly description: string;
-  readonly args: z.ZodType<A>;
-  /** What the person sees it is doing. */
-  readonly look: (args: A) => AskLook | null;
-  readonly run: (args: A, on: ToolRun) => Promise<ToolOutcome>;
-}
-
-/** A tool said no: the model is told why, and can try another way or say so. */
-class ToolRefusal extends Error {}
-
 /** What the model reads when its question back was put to the person. */
 export const ASKED = 'asked';
 
-const day = z
-  .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/)
-  .describe('YYYY-MM-DD');
 const CORRECTS = z
   .boolean()
   .describe(
     'true only when this changes the one you filled in earlier in this conversation ("jadi 400 ribu"); false for a new one',
   );
-
-const storeIds = z
-  .array(z.string())
-  .optional()
-  .describe('ids of only these stores; leave out for every store');
-const tool = <A>(one: Tool<A>): Tool<A> => one;
 
 /** `from` less one field: what the model has no use for, or may not read. */
 const without = <T extends object, K extends keyof T>(from: T, field: K): Omit<T, K> => {
@@ -164,60 +88,6 @@ const without = <T extends object, K extends keyof T>(from: T, field: K): Omit<T
   delete (rest as Partial<T>)[field];
   return rest;
 };
-
-/** The stores asked where the person holds `permission`; refused when there are none. */
-async function storesFor(
-  { person }: ToolRun,
-  permission: string,
-  asked: readonly string[] | undefined,
-): Promise<readonly string[]> {
-  const allowed = await person.readable(permission);
-  if (allowed.length === 0) throw new ToolRefusal('This person is not allowed to read this.');
-  if (asked === undefined || asked.length === 0) return allowed;
-  const outside = asked.filter((id) => !allowed.includes(id));
-  if (outside.length > 0) {
-    const names = person.stores.filter((one) => outside.includes(one.id)).map((one) => one.name);
-    throw new ToolRefusal(
-      `This person is not allowed to read this for ${names.length === 0 ? 'that store' : names.join(', ')}.`,
-    );
-  }
-  return asked;
-}
-
-function over(
-  from: string | undefined,
-  to: string | undefined,
-  now: number,
-): FoundOver | undefined {
-  if (from === undefined && to === undefined) return undefined;
-  const start = from ?? '2000-01-01';
-  const fromMs = dayStart(start);
-  const beforeMs = dayStart(to ?? storeDayOf(now)) + DAY_MS;
-  if (!(fromMs < beforeMs)) throw new ToolRefusal('"from" is after "to".');
-  return { fromMs, beforeMs };
-}
-
-const found = (on: ToolRun, ids: readonly string[]) => ({
-  storeIds: ids,
-  storeNames: new Map(on.person.stores.map((store) => [store.id, store.name])),
-  now: on.now,
-});
-
-/** A record list as the model reads it: its rows, and that there are more when it was cut. */
-function listed(rows: readonly unknown[], count: number, more: object = {}): object {
-  return {
-    found: count,
-    ...(count > rows.length ? { listed: rows.length } : {}),
-    ...more,
-    rows,
-  };
-}
-
-const at = (ms: number | null): string | null => (ms === null ? null : storeDayOf(ms));
-const looks = (kind: AskRecordKind, words?: string): AskLook => ({
-  kind,
-  ...(words === undefined || words.trim() === '' ? {} : { words: words.trim().slice(0, 80) }),
-});
 
 /** A report's table as the model reads it: a heading row, then the rows, each figure beside the one before. */
 function tableRead(table: ReportTable): object {
@@ -254,6 +124,8 @@ function tableRead(table: ReportTable): object {
 }
 
 export const ASK_TOOLS = {
+  ...APP_TOOLS,
+
   count: tool({
     description:
       'Count one figure of the catalog in the system prompt over store days. Call it several times at once to compare periods or stores.',
@@ -934,6 +806,19 @@ function readCall(call: AiToolCall): { tool: Tool<unknown>; args: unknown } | { 
   return args.success ? { tool: one, args: args.data } : { error: issueOf(args.error) };
 }
 
+/** The tools that read what is about people. */
+const PRIVATE_TOOLS: ReadonlySet<string> = new Set(
+  Object.entries(ASK_TOOLS as Record<string, Pick<Tool<never>, 'private'>>)
+    .filter(([, one]) => one.private === true)
+    .map(([name]) => name),
+);
+
+/**
+ * Whether a call's result is private, a refusal too: only a model on a paid key may be sent it, now
+ * or as an earlier turn of the conversation.
+ */
+export const isPrivate = (name: string): boolean => PRIVATE_TOOLS.has(name);
+
 /** What the person sees while a call runs; null when there is nothing to say. */
 export function lookOf(call: AiToolCall): AskLook | null {
   const read = readCall(call);
@@ -944,6 +829,9 @@ export function lookOf(call: AiToolCall): AskLook | null {
 export async function runTool(call: AiToolCall, on: ToolRun): Promise<ToolOutcome> {
   const read = readCall(call);
   if ('error' in read) return { result: { error: read.error } };
+  if (read.tool.private === true && !on.paidKey) {
+    return { result: { error: 'This cannot be read here now; say they can open it in the app.' } };
+  }
   try {
     return await read.tool.run(read.args, on);
   } catch (error) {
