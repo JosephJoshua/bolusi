@@ -1,8 +1,9 @@
 /** The strip that stays over every page while practising: this is not the store, and the way back. */
 import { Button } from '@bolusi/ui-web';
-import { GraduationCap, LogOut } from 'lucide-react';
+import { GraduationCap, LogOut, Volume2, VolumeX } from 'lucide-react';
 
 import { tn } from '../i18n.js';
+import { useSpeakerButton } from '../lesson-speaker.js';
 import type { Practice } from '../practice.js';
 
 export function PracticeBar({
@@ -12,6 +13,7 @@ export function PracticeBar({
   readonly practice: Pick<Practice, 'said'>;
   readonly onLeave: () => void;
 }): React.JSX.Element {
+  const voice = useSpeakerButton();
   return (
     <div
       className="flex shrink-0 items-center gap-3 bg-warning-bg px-6 py-1 text-warning"
@@ -32,6 +34,17 @@ export function PracticeBar({
           {tn(practice.said)}
         </span>
       </p>
+      {voice.state === 'none' ? null : (
+        <Button
+          label={voice.label}
+          variant="secondary"
+          icon={voice.state === 'speaking' ? VolumeX : Volume2}
+          onClick={voice.press}
+          // As wide for either label, so the strip stands still as each sentence ends.
+          className="w-44"
+          data-testid="repair.desk.practice.voice"
+        />
+      )}
       <Button
         label={tn('repair.practice.leave')}
         variant="secondary"

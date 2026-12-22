@@ -10,8 +10,12 @@ export {
 } from './Board.js';
 export { StartPage, type StartPageProps } from './Start.js';
 export { PracticeBar } from './PracticeBar.js';
-export type { PracticeStart } from '../practice.js';
-export type { StartJob } from '../start.js';
+export { LessonCoach } from './LessonCoach.js';
+export { LessonDone, LessonIntro, LessonList, LessonMissed } from './Lessons.js';
+export type { Lesson } from '../lesson.js';
+export { LessonSpeakerProvider, type LessonVoice } from '../lesson-speaker.js';
+export { useLessonOutcome, useLessonPages, type LessonPages } from '../lesson-pages.js';
+export type { PracticeStart, StartJob } from '../start.js';
 export { BookingsPage, type BookingsPageProps } from './BookingsPage.js';
 export { bookingsCount, useBookingsToday } from '../bookings-view.js';
 export { PhoneCheckPage, type PhoneCheckPageProps } from './PhoneCheck.js';

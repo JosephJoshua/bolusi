@@ -190,6 +190,9 @@ export const ICON_GLYPHS = Object.freeze({
   myList: 'format-list-checks',
   /** Latihan: trying the jobs in a made-up store. */
   practice: 'school-outline',
+  /** Latihan said aloud: press to hear it, or it is off. */
+  voice: 'volume-high',
+  voiceOff: 'volume-off',
   /** Tutup kas: counting the drawer. */
   closeKas: 'cash-register',
   /** Laporan: which report is open. */

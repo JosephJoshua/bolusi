@@ -173,6 +173,22 @@ export function placeMap({
   );
 }
 
+/**
+ * The jobs a person may do at the counter and the bench, in the order of Mulai. Latihan teaches them
+ * to everyone who may do them, whichever place their own day starts on.
+ */
+export function jobsOf(
+  map: readonly Place[],
+  { hasPermission, money }: Pick<PlaceMapInput['runtime'], 'hasPermission' | 'money'>,
+): readonly StartTask[] {
+  return startTasks({
+    hasPermission,
+    servisan: shows(map, 'repair'),
+    sells: shows(map, 'sell', 'sale'),
+    countsDrawer: shows(map, 'kas') && money.hasPermission(MONEY_PERMISSION.countCash),
+  });
+}
+
 /** Whether the map shows a place, or one section of it. */
 export function shows<K extends PlaceKey>(
   map: readonly Place[],

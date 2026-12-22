@@ -65,7 +65,9 @@ import { ApprovalPinScreen } from '../screens/pin/ApprovalPinScreen.js';
 import { PinScreen } from '../screens/pin/PinScreen.js';
 import { PinSetupScreen } from '../screens/pin/PinSetupScreen.js';
 import { StaffPinScreen } from '../screens/pin/StaffPinScreen.js';
+import { createNativeVoiceDeck } from '../media/native-voice.js';
 import { AppWithPractice } from '../practice/AppWithPractice.js';
+import { lessonVoice } from '../practice/lesson-recordings.js';
 import { SettingsScreen } from '../screens/settings/SettingsScreen.js';
 import { SyncStatusScreen } from '../screens/sync-status/SyncStatusScreen.js';
 import { SwitcherScreen } from '../screens/switcher/SwitcherScreen.js';
@@ -111,6 +113,9 @@ import {
   demoNotesRuntime,
   fakeEnrollmentController,
 } from './seed.js';
+
+/** Latihan speaks in the preview as it does in the app. */
+const LESSON_VOICE = lessonVoice(createNativeVoiceDeck());
 
 const harnessClock = (): number => HARNESS_NOW;
 
@@ -513,6 +518,7 @@ function AppMode({
   };
   return (
     <AppWithPractice
+      lessonVoice={LESSON_VOICE}
       device="active"
       users={PREVIEW_USERS}
       usersError={null}

@@ -222,8 +222,11 @@ who sees them; both apps draw from it:
   name, what it is for) that opens its place on that job and comes back here. The first job is
   the filled one; a Teknisi's servisan to repair now leads instead. New jobs go here only when
   a Kasir or Teknisi does them every day.
-- **Latihan**: opened from Mulai, the same screens under an amber strip that never leaves (what
+- **Latihan**: opened from Mulai or the account menu, the same screens under an amber strip that never leaves (what
   this is, and Keluar). Amber with the graduation cap means practice and nothing else is drawn so.
+  In a lesson the strip says one thing to do in the words of the control, a ring stands round that
+  control and a hand taps beside its words, never on them. Where the choice is the person's
+  (Setujui or Tolak) both are ringed and the hand stays away.
   Screens open links and share only through `openLink` / `shareText`, which practice holds back.
 - **Beranda**: Perlu dicek | Ringkasan | Laporan. Owners open here. Perlu dicek is one
   list ranked in three groups (`repair/attention-rank.tsx`): what waits on the person, oldest
@@ -473,6 +476,9 @@ Motion explains what changed; it never decorates or makes anyone wait.
   `packages/ui/src/motion.ts` (`useEntrance`, `useSheetEntrance`, `usePop`,
   `usePressScale`), which run on the native driver so cheap Androids keep
   their frames. Never animate width, height, colour or layout.
+- Latihan is the exception to the 220 ms: its pictures, its hand and the paper that falls at the
+  finish keep moving, because they show someone who cannot read well what to do. It stands above
+  the work, never inside it, and still moves only transform and opacity.
 - Reduce motion in the OS means no movement: things appear in place.
 - Sheets rise as the scrim dims; toasts rise in; pressed buttons shrink a
   touch; a success disc lands with a small overshoot and its tick draws in.

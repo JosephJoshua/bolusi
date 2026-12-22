@@ -219,7 +219,8 @@
     "reason": "Reason",
     "reasonHint": "Enter the reason first.",
     "keptAt": "Counted {time} · cannot be changed",
-    "keptAtOpen": "Counted {time}"
+    "keptAtOpen": "Counted {time}",
+    "recountOrReason": "Count again, or write the reason."
   },
   "move": {
     "drawerUntouched": "The cash in the drawer does not change.",

@@ -75,6 +75,10 @@
   /* A tick drawn in: the window opens over it while the tick inside holds still. */
   --animate-wipe-window: wipe-window var(--b-duration-slow) var(--b-ease-enter) 120ms backwards;
   --animate-wipe-content: wipe-content var(--b-duration-slow) var(--b-ease-enter) 120ms backwards;
+  /* What a lesson points at: a ring that breathes and a hand that taps, for as long as it is shown. */
+  --animate-coach-ring: coach-ring 1300ms ease-in-out infinite;
+  --animate-coach-tap: coach-tap 1300ms ease-in-out infinite;
+  --animate-coach-tap-down: coach-tap-down 1300ms ease-in-out infinite;
 
   --font-sans: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, Roboto, sans-serif;
 }
@@ -188,6 +192,28 @@
 @keyframes wipe-content {
   from {
     transform: translateX(100%);
+  }
+}
+
+@keyframes coach-ring {
+  60% {
+    opacity: 0.6;
+  }
+}
+@keyframes coach-tap {
+  30% {
+    transform: translateY(-8px) scale(0.92);
+  }
+  55% {
+    transform: none;
+  }
+}
+@keyframes coach-tap-down {
+  30% {
+    transform: translateY(8px) scale(0.92);
+  }
+  55% {
+    transform: none;
   }
 }
 

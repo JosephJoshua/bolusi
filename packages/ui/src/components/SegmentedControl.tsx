@@ -27,6 +27,7 @@ import { useEffect, useRef } from 'react';
 import { ChipRow, useRevealInRow } from './ChipRow.js';
 import { CountBadge } from './CountBadge.js';
 import { OptionGrid, type GridOption } from './OptionGrid.js';
+import { useCoachTarget } from '../coach.js';
 import { border, color, radius, size as sizes, space, touch, type } from '../tokens.js';
 
 /** Grows a compact pill's touch height to the §1.4 floor without growing what is drawn. */
@@ -195,6 +196,7 @@ function Option({
   selected,
   ...props
 }: React.ComponentProps<typeof Pressable> & { readonly selected: boolean }): React.JSX.Element {
+  const coached = useCoachTarget(props.testID, { filled: selected });
   const reveal = useRevealInRow();
   const box = useRef<{ x: number; width: number } | null>(null);
   useEffect(() => {
@@ -209,5 +211,5 @@ function Option({
           box.current = { x, width };
           if (selected) reveal(x, width);
         };
-  return <Pressable {...props} onLayout={onLayout} />;
+  return <Pressable ref={coached} {...props} onLayout={onLayout} />;
 }

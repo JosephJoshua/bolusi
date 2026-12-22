@@ -11,8 +11,9 @@
  */
 import { useState, type ReactNode } from 'react';
 import { Text } from '../text.js';
-import { Pressable, StyleSheet, View, type LayoutChangeEvent } from 'react-native';
+import { StyleSheet, View, type LayoutChangeEvent } from 'react-native';
 
+import { CoachedPressable } from '../coach.js';
 import { CountBadge } from '../components/CountBadge.js';
 import { Icon, type IconName } from '../components/Icon.js';
 import { border, color, size, space, touch, type } from '../tokens.js';
@@ -242,7 +243,7 @@ export function TabBar<K extends string>({
         {tabs.map((tab, index) => {
           const chosen = tab.key === selected;
           return (
-            <Pressable
+            <CoachedPressable
               key={tab.key}
               accessibilityRole="tab"
               accessibilityState={{ selected: chosen }}
@@ -283,7 +284,7 @@ export function TabBar<K extends string>({
                   {tab.label}
                 </Text>
               )}
-            </Pressable>
+            </CoachedPressable>
           );
         })}
       </View>

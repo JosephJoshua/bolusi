@@ -126,7 +126,7 @@ import {
   type TimerPort,
 } from '@bolusi/core';
 import type { NotesRuntime } from '@bolusi/modules/notes/screens';
-import type { RepairRuntime } from '@bolusi/modules/repair/screens';
+import type { LessonVoice, RepairRuntime } from '@bolusi/modules/repair/screens';
 import type { StoreVisits, VisitStore } from '@bolusi/modules/screen-kit';
 import {
   useTick,
@@ -372,6 +372,8 @@ export interface RootProps {
   readonly useVoiceRecorder?: (() => VoiceRecorder | undefined) | undefined;
   /** The phone's one player for voice notes in the staff chat; absent where nothing can play. */
   readonly voiceDeck?: VoiceDeck | undefined;
+  /** The recordings of Latihan, played on the same one player. */
+  readonly lessonVoice?: LessonVoice | undefined;
   /** Chat: the phone's file picker for a PDF and its "open with" sheet; absent on the web. */
   readonly chatDocuments?: ChatDocumentPlatform | undefined;
   /**
@@ -422,6 +424,7 @@ export function Root({
   videoPlatform,
   useVoiceRecorder,
   voiceDeck,
+  lessonVoice,
   chatDocuments,
   notificationPermission,
   hideSplash,
@@ -1509,6 +1512,7 @@ export function Root({
       }}
     >
       <AppWithPractice
+        lessonVoice={lessonVoice}
         device={shell.device}
         users={sessionSnapshot?.users ?? null}
         usersError={sessionSnapshot?.usersError ?? null}

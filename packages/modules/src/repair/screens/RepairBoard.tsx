@@ -37,10 +37,11 @@ import {
   touch,
   type,
   ValueText,
+  CoachedPressable,
 } from '@bolusi/ui';
 import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { pagesByOffset, type TicketSummaryRow } from '../queries.js';
 import {
@@ -798,7 +799,7 @@ const TicketRow = memo(function TicketRow({
     .join(', ');
   // While rows are ticked, a tap ticks; otherwise it opens, and a long press starts ticking.
   return (
-    <Pressable
+    <CoachedPressable
       testID={testID}
       accessibilityLabel={label}
       {...tickPressProps(
@@ -951,7 +952,7 @@ const TicketRow = memo(function TicketRow({
           ) : null}
         </View>
       </View>
-    </Pressable>
+    </CoachedPressable>
   );
 }, sameRow);
 

@@ -31,6 +31,7 @@ import { NativeTextInput as RNTextInput, Text } from '../text.js';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import type { KeyboardTypeOptions } from 'react-native';
 
+import { useCoachTarget, useTypedAnswer } from '../coach.js';
 import { useRevealOnFocus, type RevealMode } from '../shell/keyboard.js';
 import { border, color, radius, size, space, touch, type } from '../tokens.js';
 import { Icon } from './Icon.js';
@@ -293,6 +294,12 @@ export function TextInput({
   const hasError = errorMessage !== undefined;
   const [focused, setFocused] = useState(false);
   const [revealed, setRevealed] = useState(false);
+  const coached = useCoachTarget(testID, {
+    filled: useTypedAnswer(value, focused),
+    value,
+    field: true,
+    ready: !disabled && !readOnly,
+  });
   const [prefixWidth, setPrefixWidth] = useState(0);
   const [suffixWidth, setSuffixWidth] = useState(0);
   const revealable = secureTextEntry && revealLabels !== undefined;
@@ -333,7 +340,7 @@ export function TextInput({
         </InlineAction>
       )}
 
-      <View>
+      <View ref={coached} collapsable={false}>
         <RNTextInput
           ref={reveal.ref}
           testID={`${testID}.field`}

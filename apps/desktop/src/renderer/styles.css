@@ -7,6 +7,12 @@
 @source '../../../../packages/ui-web/src';
 @source '../../../../packages/modules/src/*/desktop/*.tsx';
 
+/* Every page scrolls inside the window, never the window itself. Said outright, since a dialog that
+ * opens while a page is being swapped would otherwise make room for a scrollbar that is not there. */
+html {
+  overflow: hidden;
+}
+
 /* Dialogs, menus and tooltips can open over the title bar's drag area; a click on them must stay a
  * click, not start moving the window. */
 [role='dialog'],

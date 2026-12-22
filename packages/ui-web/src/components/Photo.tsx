@@ -142,6 +142,7 @@ export function CaptureTile({
       type="button"
       onClick={onCapture}
       data-testid={testId}
+      data-filled={state !== null}
       aria-label={`${actionLabel}: ${label}`}
       className={clsx(
         'group flex w-full cursor-pointer flex-col overflow-hidden rounded-sm border text-left transition-colors',

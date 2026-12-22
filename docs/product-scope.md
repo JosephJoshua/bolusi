@@ -1654,8 +1654,13 @@ Agreed with the owner: someone with no primary schooling can do the job unaided.
   them try freely. It runs in a made-up store that lives only in memory: no database, key or
   connection, new each time, with the places the person's own role has. WhatsApp and printing are
   held back too, and the strip on top says so. A lock ends it. So practice never reaches real
-  stock, money, customers or reports. Every
-  instruction can be played aloud, from recordings in the app, so it works offline.
+  stock, money, customers or reports.
+- Every role has lessons, owners and Manajer included (owner, 2026-12-22): "proper, comprehensive,
+  but also easy to understand", interactive and animated. Which ones a person sees follows their
+  permissions. Everyone finds Latihan in the account menu, a Kasir and a Teknisi on Mulai too. A
+  lesson ends when the job is really saved in the made-up store with the answers it asked for; a
+  save with other answers is not praised but done over.
+- Every instruction can be played aloud, from recordings in the app, so it works offline.
 - Latihan is offered at the first sign-in, can be skipped and never blocks work. Owners see in
   Karyawan who finished which job; that mark is the only thing practice saves.
 

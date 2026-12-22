@@ -14,14 +14,9 @@
  * `SegmentedControl` (one answer, radios) and `CheckGrid` (several, checkboxes) draw with it.
  */
 import { useState } from 'react';
-import {
-  Pressable,
-  StyleSheet,
-  useWindowDimensions,
-  View,
-  type LayoutChangeEvent,
-} from 'react-native';
+import { StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
 
+import { CoachedPressable } from '../coach.js';
 import { gridColumns } from '../grid.js';
 import { Text } from '../text.js';
 import { border, color, radius, size as sizes, space, touch, type } from '../tokens.js';
@@ -246,8 +241,9 @@ export function OptionGrid<V extends string>({
       {options.map((option) => {
         const selected = isSelected(option.value);
         return (
-          <Pressable
+          <CoachedPressable
             key={option.value}
+            filled={selected}
             testID={`${testID}.${option.value}`}
             accessibilityRole={role}
             accessibilityLabel={
@@ -320,7 +316,7 @@ export function OptionGrid<V extends string>({
                 testID={`${testID}.${option.value}.count`}
               />
             )}
-          </Pressable>
+          </CoachedPressable>
         );
       })}
     </View>

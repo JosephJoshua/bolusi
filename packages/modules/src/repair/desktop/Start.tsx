@@ -143,7 +143,7 @@ export function StartPage({
   );
 }
 
-const TILES = 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,24rem),1fr))] gap-4';
+export const TILES = 'grid grid-cols-[repeat(auto-fit,minmax(min(100%,24rem),1fr))] gap-4';
 
 /** The technician's work: the servisan to repair now, then the next one to take. */
 function Work({
@@ -311,7 +311,7 @@ function JobTile({
 }
 
 /** One job: its picture, its name, and what it is for. The leading one is filled. */
-function Tile({
+export function Tile({
   icon: Glyph,
   label,
   device,

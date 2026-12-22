@@ -209,6 +209,7 @@ import {
   parseIntakeDraft,
   parseRepairDraft,
   placeMap,
+  jobsOf,
   placesAt,
   sectionsOf,
   shows,
@@ -1654,7 +1655,7 @@ export default function App(props: AppProps): React.JSX.Element {
       ? undefined
       : (): void =>
           onPractice({
-            tasks: sectionsOf(placesShown, 'start'),
+            tasks: jobsOf(placesShown, practisedFrom),
             hasPermission: practisedFrom.hasPermission,
           });
   const openStartJob = useCallback(
@@ -3806,6 +3807,17 @@ export default function App(props: AppProps): React.JSX.Element {
                 testID="account-menu-team"
               />
             )}
+            {openPractice === undefined ? null : (
+              <ListRow
+                leading={<Icon name="practice" size={size.iconInline} color={color.text} />}
+                primaryText={tn('repair.practice.title')}
+                onPress={() => {
+                  setAccountMenu(false);
+                  leaveHome(openPractice);
+                }}
+                testID="account-menu-practice"
+              />
+            )}
             <ListRow
               leading={<Icon name="settings" size={size.iconInline} color={color.text} />}
               primaryText={t('core.settings.title')}
@@ -4027,7 +4039,7 @@ function androidStatusBarInset(): number {
  * (a header launched in landscape slid under the taller portrait status bar). The status-bar read is
  * the fallback for a render before the insets arrive, and where there is no provider.
  */
-function topInset(safeArea: EdgeInsets | null): number {
+export function topInset(safeArea: EdgeInsets | null): number {
   if (safeArea !== null && safeArea.top > 0) return safeArea.top;
   return androidStatusBarInset();
 }

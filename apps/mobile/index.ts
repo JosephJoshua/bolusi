@@ -80,6 +80,7 @@ import {
 } from './src/media/native-capture.js';
 import { createExpoVideoPlatform } from './src/media/native-video.js';
 import { createNativeVoiceDeck, useNativeVoiceRecorder } from './src/media/native-voice.js';
+import { lessonVoice } from './src/practice/lesson-recordings.js';
 import { expoGallery } from './src/media/native-gallery.js';
 import { expoChatDocuments, pickSpreadsheet } from './src/media/native-documents.js';
 import { expoSaveFile, expoSharePlatform } from './src/media/native-share.js';
@@ -728,6 +729,7 @@ const expoNotificationPermission: NotificationPermissionPort = {
 let rootProps: RootProps | null = null;
 
 function buildRootProps(): RootProps {
+  const voiceDeck = createNativeVoiceDeck();
   return {
     checkForUpdate: expoUpdatesPort.isEnabled ? () => updateNow(expoUpdatesPort) : undefined,
     onDeviceBlocked: restartAfterBlock,
@@ -822,7 +824,8 @@ function buildRootProps(): RootProps {
     scanPlatform: createExpoScanPlatform(),
     videoPlatform: createExpoVideoPlatform(),
     useVoiceRecorder: useNativeVoiceRecorder,
-    voiceDeck: createNativeVoiceDeck(),
+    voiceDeck,
+    lessonVoice: lessonVoice(voiceDeck),
     chatDocuments: expoChatDocuments,
     cameraPermission: expoCameraPermission,
     localeStore: fileLocaleStore,
