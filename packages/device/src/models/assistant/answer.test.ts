@@ -1,7 +1,7 @@
 // A Tanya AI answer as blocks: its words, and the records and reports it names where it names them.
 import { REPAIR_DOCUMENT_KIND } from '@bolusi/modules/repair';
 import { SALES_DOCUMENT_KIND } from '@bolusi/modules/sales';
-import { storeTime, type AskSource } from '@bolusi/schemas';
+import { storeTime, type AskMessage, type AskSource } from '@bolusi/schemas';
 import { expect, test } from 'vitest';
 
 import {
@@ -278,4 +278,112 @@ test('a row the server words says what its number counts and what the list is of
   });
   expect(plain(moves.meta)).toBe('LCD A14 · Toko Sentani');
   expect(plain(moves.sections[0]!.rows[0]!.details[0]!)).toBe('Agus · 27 Nov');
+});
+
+test('a message says who wrote it, where and when, and opens at its place', () => {
+  const plain = (text: string) => text.replaceAll('\u00A0', ' ').replaceAll('\u2060', '');
+  const message = {
+    id: 'm-1',
+    conversationId: 'c-1',
+    chat: 'Andi dan Beni',
+    sender: 'Andi',
+    mine: false,
+    at: Date.UTC(2026, 10, 27, 3, 40),
+    text: 'sy pinjam 50rb',
+    carries: ['image' as const],
+    card: null,
+    task: null,
+  };
+  const own = {
+    ...message,
+    id: 'm-2',
+    conversationId: 'c-2',
+    chat: 'Sorong',
+    mine: true,
+  };
+  const list = listOf({ ref: 'S1', kind: 'messages', rows: [message, own], found: 2 });
+  const [theirs, mine] = list.sections[0]!.rows;
+  expect(theirs).toMatchObject({
+    title: 'Andi',
+    words: 'sy pinjam 50rb',
+    message: { conversationId: 'c-1', messageId: 'm-1' },
+  });
+  expect(theirs!.details.map(plain)).toEqual(['27 Nov 12.40 · chat Andi dan Beni · Foto']);
+  expect(mine!.title).toBe('Anda');
+  // One chat only is said once, over the list.
+  const one = listOf({ ref: 'S1', kind: 'messages', about: 'Sorong', rows: [own], found: 1 });
+  expect(one.meta).toBe('Sorong');
+  expect(one.sections[0]!.rows[0]!.details.map(plain)).toEqual(['27 Nov 12.40 · Foto']);
+});
+
+test('a chat task says for whom and by when, late ones in red', () => {
+  const task = (more: object) => ({
+    id: 'm-1',
+    conversationId: 'c-1',
+    chat: 'Sorong',
+    sender: 'Marten',
+    mine: false,
+    at: Date.UTC(2026, 10, 27, 3, 40),
+    text: 'Hitung casing',
+    carries: [],
+    card: null,
+    task: {
+      assignee: 'Andi',
+      yours: false,
+      dueOn: '2026-11-28',
+      overdue: true,
+      done: false,
+      ...more,
+    },
+  });
+  const rows = [
+    task({}),
+    task({ done: true, overdue: false }),
+    task({ dueOn: null, overdue: false }),
+  ];
+  const list = listOf({ ref: 'S1', kind: 'chatTasks', rows, found: 3 });
+  const [late, done, open] = list.sections[0]!.rows;
+  expect(late).toMatchObject({
+    title: 'Hitung casing',
+    details: ['Untuk\u00A0Andi', 'Dari\u00A0Marten'],
+  });
+  expect(late!.words).toBeUndefined();
+  expect(late!.notes[0]).toMatchObject({ tone: 'danger' });
+  expect(done!.notes).toEqual([{ text: 'Selesai', tone: 'success' }]);
+  expect(open!.notes).toEqual([]);
+});
+
+test('days are said as in Chat, against the day the answer is read', () => {
+  const plain = (text: string) => text.replaceAll('\u00A0', ' ').replaceAll('\u2060', '');
+  const at = Date.UTC(2026, 10, 27, 3, 40);
+  const row = {
+    id: 'm-1',
+    conversationId: 'c-1',
+    chat: 'Marten',
+    sender: 'Marten',
+    mine: false,
+    at,
+    text: 'Hitung casing',
+    carries: [],
+    card: null,
+    task: null,
+  };
+  const task = { assignee: 'Andi', yours: true, dueOn: '2026-11-28', overdue: false, done: false };
+  const elsewhere = { ...row, id: 'm-2', chat: 'Belanja' };
+  const read = (kind: 'messages' | 'chatTasks', rows: AskMessage[], now: number) => {
+    const [source] = answerSources([{ ref: 'S1', kind, rows, found: rows.length }], TODAY, now);
+    if (source?.kind !== 'list') throw new Error('no list');
+    return source.list.sections[0]!.rows;
+  };
+  const DAY = 86_400_000;
+  const [direct] = read('messages', [row, elsewhere], at);
+  expect(plain(direct!.details[0]!)).toBe('Hari ini 12.40 · kepada Anda');
+  expect(plain(read('messages', [row, elsewhere], at + DAY)[1]!.details[0]!)).toBe(
+    'Kemarin 12.40 · chat Belanja',
+  );
+  const [ahead] = read('chatTasks', [{ ...row, task }, elsewhere], at);
+  expect(ahead!.details.map(plain)).toEqual(['Untuk Anda · Paling lambat besok', 'Dari Marten']);
+  expect(ahead!.notes).toEqual([]);
+  const [due] = read('chatTasks', [{ ...row, task }, elsewhere], at + DAY);
+  expect(due!.notes).toEqual([{ text: 'Paling lambat hari ini', tone: 'warning' }]);
 });

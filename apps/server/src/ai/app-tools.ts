@@ -60,6 +60,7 @@ import {
   listed,
   looks,
   over,
+  says,
   storeIds,
   storesFor,
   tool,
@@ -108,25 +109,6 @@ type EntryOf = Pick<AskEntry, 'id' | 'storeId' | 'title'> & Partial<AskEntry>;
 
 const storeNameOf = ({ person }: ToolRun, id: string): string =>
   person.stores.find((one) => one.id === id)?.name ?? '';
-
-/** Every word of `words` is in `text`; no words match everything. */
-function says(text: string, words: string | undefined): boolean {
-  const lower = text.toLowerCase();
-  return (words ?? '')
-    .toLowerCase()
-    .split(/[^\p{L}\d]+/u)
-    .filter((word) => word !== '' && !HONORIFICS.has(word))
-    .every((word) => lower.includes(word));
-}
-const HONORIFICS: ReadonlySet<string> = new Set([
-  'pak',
-  'bapak',
-  'bu',
-  'ibu',
-  'kak',
-  'mas',
-  'mbak',
-]);
 
 const UNIT_KEY = { rp: 'Rp', pieces: 'pieces', change: 'change', count: 'count' } as const;
 

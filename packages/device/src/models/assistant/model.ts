@@ -33,6 +33,7 @@ export const ASSISTANT_EXAMPLES = [
   { id: 'costs', question: () => t('auth.assistant.example.costs') },
   { id: 'parts', question: () => t('auth.assistant.example.parts') },
   { id: 'stock', question: () => t('auth.assistant.example.stock') },
+  { id: 'chat', question: () => t('auth.assistant.example.chat') },
 ] as const;
 
 export interface AssistantAnswer {

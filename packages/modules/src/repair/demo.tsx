@@ -255,6 +255,7 @@ export const DEMO_REPAIR_ROLES = {
       PLATFORM_PERMISSION.manageSearchWords,
       PLATFORM_PERMISSION.exportData,
       PLATFORM_PERMISSION.chatAnnounce,
+      PLATFORM_PERMISSION.chatReadAll,
       ...Object.values(SALES_PERMISSION),
       // Riwayat perubahan, where the demo has the owner's staff controls to read it with.
       AUTH_PERMISSION.auditView,

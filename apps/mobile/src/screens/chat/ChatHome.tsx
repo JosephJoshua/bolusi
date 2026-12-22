@@ -7,6 +7,7 @@ import type { ChatController } from '@bolusi/device/bootstrap/chat';
 import { waiting } from '@bolusi/device/models/chat/state';
 import { conversationsOf } from '@bolusi/device/models/chat/view';
 import {
+  type OverseenStart,
   useStaffChat,
   type StaffChatCards,
   type StaffChatFiles,
@@ -41,19 +42,38 @@ export type ChatView =
       readonly searched?: boolean | undefined;
       /** Opened from the list of tasks, which back returns to. */
       readonly tasked?: boolean | undefined;
+      /** Opened from outside Chat (a Tanya AI answer), which back returns to. */
+      readonly asked?: boolean | undefined;
     }
   /** The person's tasks. */
   | { readonly kind: 'tasks' }
   /** Every conversation, for an owner. */
-  | { readonly kind: 'all' }
+  | { readonly kind: 'all'; readonly start?: OverseenStart | undefined }
   /** The search of one conversation. */
-  | { readonly kind: 'search'; readonly id: string }
+  | { readonly kind: 'search'; readonly id: string; readonly from?: Room | undefined }
   | { readonly kind: 'pick' }
   | { readonly kind: 'group' }
-  | { readonly kind: 'info'; readonly id: string }
-  | { readonly kind: 'add'; readonly id: string };
+  | { readonly kind: 'info'; readonly id: string; readonly from?: Room | undefined }
+  | { readonly kind: 'add'; readonly id: string; readonly from?: Room | undefined };
+
+/** The conversation a page of it was opened from: back returns to it as it was opened. */
+type Room = Extract<ChatView, { readonly kind: 'room' }>;
 
 const INBOX: ChatView = { kind: 'inbox' };
+
+/** The conversation again, no longer looking for the message it opened at. */
+const roomAgain = ({
+  id,
+  from,
+}: {
+  readonly id: string;
+  readonly from?: Room | undefined;
+}): Room => ({
+  ...from,
+  kind: 'room',
+  id,
+  find: undefined,
+});
 
 function backFrom(view: ChatView): ChatView {
   switch (view.kind) {
@@ -61,16 +81,22 @@ function backFrom(view: ChatView): ChatView {
       if (view.tasked === true) return { kind: 'tasks' };
       return view.searched === true ? { kind: 'search', id: view.id } : INBOX;
     case 'search':
-      return { kind: 'room', id: view.id };
+      return roomAgain(view);
     case 'group':
       return { kind: 'pick' };
     case 'info':
-      return { kind: 'room', id: view.id };
+      return roomAgain(view);
     case 'add':
-      return { kind: 'info', id: view.id };
+      return { kind: 'info', id: view.id, from: view.from };
     default:
       return INBOX;
   }
+}
+
+export interface ChatAsked {
+  readonly conversationId: string;
+  readonly nonce: number;
+  readonly messageId?: string | undefined;
 }
 
 export interface ChatHomeProps {
@@ -94,8 +120,15 @@ export interface ChatHomeProps {
   readonly canAnnounce?: boolean | undefined;
   /** The person may read every conversation, as an owner does. */
   readonly canOversee?: boolean | undefined;
-  /** A conversation to show now (a tapped notification); a new `nonce` asks again. */
-  readonly open?: { readonly conversationId: string; readonly nonce: number } | null | undefined;
+  /**
+   * A conversation to show now (a tapped notification), or a message in one (a Tanya AI answer);
+   * a new `nonce` asks again.
+   */
+  readonly open?: ChatAsked | null | undefined;
+  /** `open` was taken up: it is not asked again when Chat is next shown. */
+  readonly onOpened?: (() => void) | undefined;
+  /** Back out of a message opened from outside Chat: to where it was opened. */
+  readonly onReturn?: (() => void) | undefined;
   /** Where the place opens (the visual harness); the list otherwise. */
   readonly initialView?: ChatView | undefined;
 }
@@ -114,17 +147,28 @@ export function ChatHome({
   files,
   cards,
   open: asked = null,
+  onOpened,
+  onReturn,
   canAnnounce = false,
   canOversee = false,
   initialView = INBOX,
 }: ChatHomeProps): React.JSX.Element {
   const state = useStaffChat(controller);
   const [view, setView] = useState<ChatView>(initialView);
-  const askedId = asked?.conversationId ?? null;
+  const askedNow = useRef({ asked, onOpened, state, canOversee });
+  askedNow.current = { asked, onOpened, state, canOversee };
   const askedNonce = asked?.nonce ?? null;
   useEffect(() => {
-    if (askedId !== null) setView({ kind: 'room', id: askedId });
-  }, [askedId, askedNonce]);
+    const { asked: now, onOpened: taken, state: held, canOversee: overseer } = askedNow.current;
+    if (now === null) return;
+    const { conversationId: id, messageId } = now;
+    if (messageId === undefined) setView({ kind: 'room', id });
+    // One the person is not in is read as an owner reads it.
+    else if (overseer && !conversationsOf(held).has(id)) {
+      setView({ kind: 'all', start: { conversationId: id, messageId } });
+    } else setView({ kind: 'room', id, find: messageId, asked: true });
+    taken?.();
+  }, [askedNonce]);
 
   const closeOverseen = useRef<(() => void) | null>(null);
   const onOverseen = useCallback((close: (() => void) | null) => {
@@ -141,6 +185,12 @@ export function ChatHome({
     if (gone) setView(INBOX);
   }, [gone]);
 
+  const back = useCallback((): void => {
+    setView(backFrom(view));
+    if ((view.kind === 'room' && view.asked === true) || (view.kind === 'all' && view.start)) {
+      onReturn?.();
+    }
+  }, [view, onReturn]);
   useEffect(() => {
     if (view.kind === 'inbox') {
       onRegisterSurfaceNav?.(null);
@@ -150,13 +200,13 @@ export function ChatHome({
       handleBack: () => {
         // A conversation an owner is reading closes to the list of them first.
         if (view.kind === 'all' && closeOverseen.current !== null) closeOverseen.current();
-        else setView(backFrom(view));
+        else back();
         return true;
       },
       requestLeave: (leave) => leave(),
     });
     return () => onRegisterSurfaceNav?.(null);
-  }, [view, onRegisterSurfaceNav]);
+  }, [view, back, onRegisterSurfaceNav]);
 
   // Held here, so a search and its finds are still there on the way back from a conversation.
   const stateNow = useRef(state);
@@ -180,11 +230,10 @@ export function ChatHome({
     (id: string) => {
       if (id !== searched) clearWithin();
       setSearched(id);
-      setView({ kind: 'search', id });
+      setView((now) => ({ kind: 'search', id, from: now.kind === 'room' ? now : undefined }));
     },
     [searched, clearWithin],
   );
-  const back = (): void => setView(backFrom(view));
   const titleOf = (id: string): string => {
     const conversation = conversationsOf(state).get(id);
     return conversation === undefined
@@ -247,7 +296,7 @@ export function ChatHome({
           now={at}
           offline={offline}
           onBack={back}
-          onInfo={() => setView({ kind: 'info', id: view.id })}
+          onInfo={() => setView({ kind: 'info', id: view.id, from: view })}
           onSearch={() => searchIn(view.id)}
           copyText={copyText}
           photos={photos}
@@ -275,6 +324,7 @@ export function ChatHome({
           state={state}
           now={at}
           onBack={back}
+          start={view.start}
           onRoom={onOverseen}
           photos={photos}
           voices={voices}
@@ -314,7 +364,7 @@ export function ChatHome({
           state={state}
           conversationId={view.id}
           onBack={back}
-          onAdd={() => setView({ kind: 'add', id: view.id })}
+          onAdd={() => setView({ kind: 'add', id: view.id, from: view.from })}
           onLeft={() => setView(INBOX)}
         />
       );
@@ -332,7 +382,7 @@ export function ChatHome({
             members,
             onAdd: (userIds) => {
               controller.addMembers(view.id, userIds);
-              setView({ kind: 'info', id: view.id });
+              setView({ kind: 'info', id: view.id, from: view.from });
             },
           }}
           onBack={back}

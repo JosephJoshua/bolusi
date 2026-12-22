@@ -5,7 +5,7 @@
  */
 import path from 'node:path';
 
-import { test as base, type Page } from '@playwright/test';
+import { test as base, type Locator, type Page } from '@playwright/test';
 
 import {
   expectCleanLayout,
@@ -78,6 +78,18 @@ async function sheetsUp(page: Page): Promise<void> {
       const before = await places();
       await page.waitForTimeout(100);
       base.expect(await places()).toStrictEqual(before);
+    })
+    .toPass({ timeout: 5_000 });
+}
+
+/** Waits for something to stop moving where it is seen: a message its list still scrolls to. */
+export async function atRest(one: Locator): Promise<void> {
+  await base.expect(one).toBeInViewport();
+  await base
+    .expect(async () => {
+      const before = await one.boundingBox();
+      await one.page().waitForTimeout(200);
+      base.expect(await one.boundingBox()).toStrictEqual(before);
     })
     .toPass({ timeout: 5_000 });
 }

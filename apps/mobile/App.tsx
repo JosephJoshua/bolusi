@@ -141,7 +141,7 @@ import { pinView } from '@bolusi/device/models/pin/model';
 import { CHAT_VIDEO_MAX_SECONDS } from '@bolusi/schemas';
 import { AiLimitsScreen } from './src/screens/settings/AiLimitsScreen.js';
 import { AssistantScreen, type DraftCards } from './src/screens/assistant/AssistantScreen.js';
-import { ChatHome } from './src/screens/chat/ChatHome.js';
+import { ChatHome, type ChatAsked } from './src/screens/chat/ChatHome.js';
 import type { ChatVoices } from './src/screens/chat/voice.js';
 import { BerandaScreen } from './src/screens/assistant/BerandaScreen.js';
 import {
@@ -898,10 +898,8 @@ export default function App(props: AppProps): React.JSX.Element {
     readonly conversationId: string;
     readonly nonce: number;
   } | null>(null);
-  const [chatOpen, setChatOpen] = useState<{
-    readonly conversationId: string;
-    readonly nonce: number;
-  } | null>(null);
+  const [chatOpen, setChatOpen] = useState<ChatAsked | null>(null);
+  const chatOpened = useCallback(() => setChatOpen(null), []);
   const chatTaps = useRef(0);
   useEffect(() => {
     if (pushRoute !== undefined && pushRoute !== null && !switchingRef.current) {
@@ -1513,6 +1511,8 @@ export default function App(props: AppProps): React.JSX.Element {
       : startTab;
   // Whether the servisan open now came from a Tanya AI answer: back returns to it.
   const openedFromAssistant = useRef(false);
+  // The place that was under Tanya AI then: closing the answer returns to it.
+  const tabUnderAnswer = useRef<HomeTab | null>(null);
   const selectTab = useCallback(
     (next: HomeTab, returnTo: HomeTab | null = null): void => {
       openedFromAssistant.current = false;
@@ -2003,12 +2003,25 @@ export default function App(props: AppProps): React.JSX.Element {
   const answerRecords = useMemo<HeldRecords>(
     () => ({
       lookup: chatCards.lookup,
+      ...(homeTabs.includes('chat')
+        ? {
+            openMessage: ({ conversationId, messageId }) => {
+              chatTaps.current += 1;
+              tabUnderAnswer.current = tab;
+              setChatOpen({ conversationId, messageId, nonce: chatTaps.current });
+              setRoute('home');
+              selectTab('chat');
+              openedFromAssistant.current = true;
+            },
+          }
+        : {}),
       ...(chatCards.opener === undefined
         ? {}
         : {
             opener: {
               kinds: chatCards.opener.kinds,
               open: (record) => {
+                tabUnderAnswer.current = tab;
                 setRoute('home');
                 chatCards.opener?.open(record);
                 openedFromAssistant.current = true;
@@ -2016,7 +2029,7 @@ export default function App(props: AppProps): React.JSX.Element {
             },
           }),
     }),
-    [chatCards],
+    [chatCards, homeTabs, selectTab, tab],
   );
   // Barang mounts on its first visit and then stays, like Servisan; it unmounts with the session.
   const [itemsOpenedBy, setItemsOpenedBy] = useState<string | null>(null);
@@ -2264,6 +2277,7 @@ export default function App(props: AppProps): React.JSX.Element {
   returnToRef.current = homeTab.returnTo;
   const returnToOpener = useCallback((): void => {
     if (openedFromAssistant.current) {
+      if (tabUnderAnswer.current !== null) selectTabRef.current(tabUnderAnswer.current);
       openedFromAssistant.current = false;
       setRoute('assistant');
     } else if (returnToRef.current !== null) selectTabRef.current(returnToRef.current);
@@ -3673,6 +3687,8 @@ export default function App(props: AppProps): React.JSX.Element {
                                             avatar={homeAvatar}
                                             onRegisterSurfaceNav={registerChatNav}
                                             open={chatOpen}
+                                            onOpened={chatOpened}
+                                            onReturn={returnToOpener}
                                             photos={chatPhotos}
                                             voices={chatVoices}
                                             videos={chatVideos}

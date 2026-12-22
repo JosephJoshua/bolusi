@@ -22,6 +22,8 @@ import type { MemoryChange } from './notes.js';
 import { recheckFindings } from './look.js';
 import { changeMemories, rememberedIn, type Keeper, type MemoriesChanged } from './memories.js';
 import { measurePermission, wordsIn } from './catalog.js';
+import { stillReadable } from '../chat/lookup.js';
+import type { ChatReader } from '../chat/service.js';
 import { uuidv7 } from '../uuidv7.js';
 
 /** A conversation's title: its first question, cut at a word. */
@@ -30,7 +32,12 @@ const TITLE_MAX = 80;
 const StoredSources = z.array(AskSource);
 /** Absent on an answer kept before what it read was: it is not shown again. */
 const StoredReads = z
-  .array(z.object({ permission: z.string(), storeIds: z.array(z.string()) }))
+  .array(
+    z.union([
+      z.object({ permission: z.string(), storeIds: z.array(z.string()) }),
+      z.object({ chats: z.array(z.string()), messages: z.array(z.string()) }),
+    ]),
+  )
   .nullable();
 const StoredTrace = AskTrace.nullable();
 const StoredFollowUps = z.array(z.string());
@@ -60,12 +67,13 @@ type Readable = (permission: string) => Promise<readonly string[]>;
 
 /**
  * Whether a kept answer is hidden from the person now: worded from something they may no longer read
- * in a store it covered, or from an AI finding they may no longer see. A summary's findings are
+ * in a store it covered, from a chat they left or a message deleted since, or from an AI finding
+ * they may no longer see. A summary's findings are
  * replaced by their verdicts as they stand now.
  */
 function hiddenCheck(
   db: TenantDb,
-  userId: string,
+  { userId, tenantId }: ChatReader,
   readable: Readable,
 ): (reads: readonly AskRead[] | null, summary: SummaryRes | null) => Promise<boolean> {
   const allowed = new Map<string, ReadonlySet<string>>();
@@ -80,6 +88,10 @@ function hiddenCheck(
   return async (reads, summary) => {
     let hidden = reads === null;
     for (const read of reads ?? []) {
+      if ('chats' in read) {
+        if (!(await stillReadable(db, { userId, tenantId }, read))) hidden = true;
+        continue;
+      }
       const stores = await storesFor(read.permission);
       if (!read.storeIds.every((id) => stores.has(id))) hidden = true;
     }
@@ -115,11 +127,11 @@ const summaryReads = (summary: SummaryRes | null): AskRead[] =>
  */
 export async function conversationHistory(
   db: TenantDb,
-  userId: string,
+  person: ChatReader,
   id: string,
   readable: Readable,
 ): Promise<AskTurn[] | null> {
-  if (!(await owns(db, userId, id))) return null;
+  if (!(await owns(db, person.userId, id))) return null;
   const rows = await db
     .selectFrom('aiTurns')
     .select(['id', 'question', 'answer', 'reads', 'trace', 'drafts', 'summary'])
@@ -127,7 +139,7 @@ export async function conversationHistory(
     .orderBy('createdAt', 'desc')
     .limit(ASK_HISTORY_TURNS)
     .execute();
-  const isHidden = hiddenCheck(db, userId, readable);
+  const isHidden = hiddenCheck(db, person, readable);
   const turns: AskTurn[] = [];
   for (const row of rows.reverse()) {
     const reads = StoredReads.catch(null).parse(row.reads);
@@ -280,7 +292,7 @@ export async function listConversations(
  */
 export async function readConversation(
   db: TenantDb,
-  userId: string,
+  person: ChatReader,
   id: string,
   readable: Readable,
   /** The reading device's store: work filled in for another is not saved on it. */
@@ -290,7 +302,7 @@ export async function readConversation(
     .selectFrom('aiConversations')
     .select(['id', 'title'])
     .where('id', '=', id)
-    .where('userId', '=', userId)
+    .where('userId', '=', person.userId)
     .executeTakeFirst();
   if (conversation === undefined) return null;
   const rows = await db
@@ -312,10 +324,10 @@ export async function readConversation(
     .where('conversationId', '=', id)
     .orderBy('createdAt')
     .execute();
-  const isHidden = hiddenCheck(db, userId, readable);
+  const isHidden = hiddenCheck(db, person, readable);
   const remembered = await rememberedIn(
     db,
-    userId,
+    person.userId,
     rows.map((row) => row.id),
   );
   const turns: ConversationTurn[] = [];
@@ -340,7 +352,7 @@ export async function readConversation(
       today: row.today,
       followUps: hidden ? [] : StoredFollowUps.catch([]).parse(row.followUps),
       ...(choices.length === 0 || hidden ? {} : { choices }),
-      ...(drafts.length === 0 ? {} : { drafts }),
+      ...(drafts.length === 0 || hidden ? {} : { drafts }),
       ...(!hidden && remembered.has(row.id) ? { remembered: remembered.get(row.id)! } : {}),
       ...(summary === null || hidden ? {} : { summary }),
       helpful: row.helpful,

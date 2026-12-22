@@ -176,6 +176,7 @@ function ListCard({
     [shown],
   );
   const pressOf = useHeldRecords(records, named);
+  const openMessage = records?.openMessage;
   return (
     <View style={styles.card} testID="assistant-list">
       <View style={styles.head}>
@@ -185,7 +186,15 @@ function ListCard({
         {list.meta === '' ? null : <Text style={styles.detail}>{list.meta}</Text>}
       </View>
       {shown.sections.map((section) => (
-        <Section key={section.key} section={section} pressOf={pressOf} />
+        <Section
+          key={section.key}
+          section={section}
+          pressOf={({ record, message }) =>
+            message === undefined || openMessage === undefined
+              ? pressOf(record)
+              : () => openMessage(message)
+          }
+        />
       ))}
       {open && list.cut !== null ? <Text style={styles.cut}>{list.cut}</Text> : null}
       {shown.all === null ? null : (
@@ -213,9 +222,10 @@ function Section({
   pressOf,
 }: {
   readonly section: AnswerSection;
-  readonly pressOf: ReturnType<typeof useHeldRecords>;
+  /** What opens a row; undefined where it does not. */
+  readonly pressOf: (row: AnswerRow) => (() => void) | undefined;
 }): React.JSX.Element {
-  const presses = section.rows.map((row) => pressOf(row.record));
+  const presses = section.rows.map((row) => pressOf(row));
   // Not every row may open (another store's does not): those that do are marked, and the others
   // keep the mark's room, so every amount ends on one line.
   const marked = presses.some((press) => press !== undefined);
@@ -292,6 +302,11 @@ function Row({
           {detail}
         </Text>
       ))}
+      {row.words === undefined ? null : (
+        <Text style={styles.quote} testID="assistant-list-words">
+          {row.words}
+        </Text>
+      )}
       {row.figures.map((figure) => (
         <View key={figure.label} style={styles.figure}>
           <Text style={styles.figureLabel}>{figure.label}</Text>
@@ -397,6 +412,7 @@ const styles = StyleSheet.create({
   note: { flexDirection: 'row', alignItems: 'center', gap: space.xs, flexShrink: 1 },
   noteText: { ...type.caption, fontWeight: '600', flexShrink: 1 },
   detail: { ...type.caption, color: color.textMuted },
+  quote: { ...type.bodySm, color: color.text, paddingTop: 2 },
   cut: { ...type.caption, color: color.textMuted, padding: space.md },
   more: {
     minHeight: touch.min,

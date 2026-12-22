@@ -208,17 +208,29 @@ export function AssistantPage({
   const corrected = useMemo(() => correctedAnswers(chat.turns), [chat.turns]);
   const later = useMemo(() => forgottenLater(chat.turns), [chat.turns]);
   const heldRecords = useMemo((): HeldRecords | undefined => {
-    const opener = records?.opener;
-    if (records === undefined || opener === undefined) return records;
+    if (records === undefined) return undefined;
+    const { lookup, opener, openMessage } = records;
     return {
-      lookup: records.lookup,
-      opener: {
-        kinds: opener.kinds,
-        open: (record) => {
-          left?.keep(conversationId);
-          opener.open(record);
-        },
-      },
+      lookup,
+      ...(opener === undefined
+        ? {}
+        : {
+            opener: {
+              kinds: opener.kinds,
+              open: (record) => {
+                left?.keep(conversationId);
+                opener.open(record);
+              },
+            },
+          }),
+      ...(openMessage === undefined
+        ? {}
+        : {
+            openMessage: (message) => {
+              left?.keep(conversationId);
+              openMessage(message);
+            },
+          }),
     };
   }, [conversationId, left, records]);
 

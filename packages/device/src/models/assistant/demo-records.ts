@@ -1,6 +1,8 @@
 // The demo's answers from pay, attendance and goods on their way (demo.ts), worded as the server
 // words them. NODE-SAFE.
-import type { AskEntry, AskRes } from '@bolusi/schemas';
+import type { AskEntry, AskMessage, AskRes } from '@bolusi/schemas';
+
+import { demoChatState, demoOverseen, DEMO_CHAT_ME } from '../chat/demo.js';
 
 const SORONG = { storeId: '01920000-0000-7000-8000-00000000d001', storeName: 'Toko Sorong Kota' };
 const ABEPURA = { storeId: '01920000-0000-7000-8000-00000000d002', storeName: 'Toko Abepura' };
@@ -210,10 +212,83 @@ const GOODS: AskRes = {
   ],
 };
 
-/** The answer for a question about staff or goods on their way; null for any other. */
+/** Messages of the demo's own chats, found by how they begin, so they open where they stand. */
+function said(begins: string, more: Partial<AskMessage>): AskMessage {
+  const now = on(30) + 3 * 3_600_000;
+  const state = demoChatState(now);
+  const overseen = demoOverseen(now);
+  const all = [...state.messages.values()].flat().concat(overseen.messages);
+  const found = all.find((one) => one.body.startsWith(begins))!;
+  return {
+    id: found.id,
+    conversationId: found.conversationId,
+    chat: 'Bolusi Sorong',
+    sender: state.people.get(found.authorId)?.name ?? '',
+    mine: found.authorId === DEMO_CHAT_ME,
+    at: found.sentAt,
+    text: found.body,
+    carries: found.media.map((one) => one.kind),
+    card: found.card?.title ?? null,
+    task: null,
+    ...more,
+  };
+}
+
+const chats = (): AskRes => ({
+  answer:
+    'Ani menulis di chat dengan Citra bahwa LCD Redmi Note 12 **masih 2**, dan harga dari supplier 310 ribu. Di chat toko, Anda menulis LCD iPhone 11 juga masih dua.\n[[S1]]\n' +
+    'Ada 3 tugas, **2 belum selesai**.\n[[S2]]',
+  sources: [
+    {
+      ref: 'S1',
+      kind: 'messages',
+      found: 5,
+      rows: [
+        said('Masih 2. Harga', { chat: 'Ani Wijayanti dan Citra Rumbiak' }),
+        said('Masih dua. Satu', {}),
+        said('LCD iPhone 11 masih', {}),
+        said('Ini jalurnya', { chat: 'Teknisi Papua Barat' }),
+        said('Pelanggan ini minta', { card: 'K7Q-0012' }),
+      ].sort((one, other) => other.at - one.at),
+    },
+    {
+      ref: 'S2',
+      kind: 'chatTasks',
+      found: 3,
+      rows: [
+        said('Budi, servisan iPhone', {
+          chat: 'Joseph',
+          task: {
+            assignee: 'Budi Santoso',
+            yours: false,
+            dueOn: '2026-11-29',
+            overdue: true,
+            done: false,
+          },
+        }),
+        said('Pelanggan servisan SRV', {
+          task: {
+            assignee: 'Budi Santoso',
+            yours: false,
+            dueOn: '2026-11-30',
+            overdue: false,
+            done: false,
+          },
+        }),
+        said('Ada yang pernah ganti', {
+          chat: 'Teknisi Papua Barat',
+          task: { assignee: 'Budi Santoso', yours: false, dueOn: null, overdue: false, done: true },
+        }),
+      ],
+    },
+  ],
+});
+
+/** The answer for a question about staff, goods on their way or a chat; null for any other. */
 export function demoRecordAnswer(question: string): AskRes | null {
   if (/gaji|kasbon/i.test(question)) return PAY;
   if (/absen|absensi/i.test(question)) return ATTENDANCE;
   if (/kiriman/i.test(question)) return GOODS;
+  if (/chat/i.test(question)) return chats();
   return null;
 }

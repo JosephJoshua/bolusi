@@ -14,7 +14,7 @@
  */
 import type { Page } from '@playwright/test';
 
-import { expect, shoot as check, test } from './qa';
+import { atRest, expect, shoot as check, test } from './qa';
 
 import * as tokens from '@bolusi/ui/tokens';
 
@@ -562,7 +562,7 @@ test('Tanya AI: records and a report are read in the answer that names them', as
   }
 });
 
-test('Tanya AI: pay, attendance and goods on their way are read in the answer', async ({
+test('Tanya AI: pay, attendance, goods on their way and chats are read in the answer', async ({
   page,
 }) => {
   await open(page, 'assistant', 'ready');
@@ -570,6 +570,7 @@ test('Tanya AI: pay, attendance and goods on their way are read in the answer', 
     ['Gaji karyawan bulan ini?', 'pay', 1],
     ['Siapa yang terlambat absen?', 'attendance', 2],
     ['Kiriman mana yang belum sampai?', 'goods', 3],
+    ['Apa kata chat soal LCD?', 'chat', 2],
   ] as const) {
     await page.getByTestId('assistant-composer.field').first().fill(question);
     await page.getByTestId('assistant-composer.send').click();
@@ -1115,6 +1116,43 @@ test('Tanya AI: a servisan in an answer opens, and back returns to the conversat
   await page.getByRole('button', { name: 'Kembali', exact: true }).first().click();
   await expect(page.getByTestId('assistant-turn')).toHaveCount(1);
   await expect(page.getByTestId('assistant-answer')).toContainText('7 servisan');
+});
+
+test('Tanya AI: a chat message in an answer opens at its place, and back returns to the answer', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=owner-ai');
+  await page.getByTestId('beranda-sections.summary').first().click();
+  await page.getByTestId('beranda-ask').click();
+  await page.getByTestId('assistant-composer.field').first().fill('Apa kata chat soal LCD?');
+  await page.getByTestId('assistant-composer.send').click();
+  await expect(page.getByTestId('assistant-list-open').first()).toBeVisible();
+  await check(page, 'screens', 'assistant-chat-list');
+  // One that two others wrote, read as an owner.
+  await page.getByTestId('assistant-list-open').filter({ hasText: 'Masih 2.' }).click();
+  await expect(page.getByTestId('chat-all-room').first()).toContainText('310 ribu');
+  await atRest(
+    page
+      .getByTestId('chat-all-room')
+      .getByText(/310\sribu/)
+      .first(),
+  );
+  await check(page, 'screens', 'assistant-chat-overseen');
+  await page.getByRole('button', { name: 'Kembali ke daftar' }).first().click();
+  await expect(page.getByTestId('assistant-turn')).toHaveCount(1);
+  // One of the person's own.
+  await page.getByTestId('assistant-list-open').filter({ hasText: 'Masih dua.' }).click();
+  await expect(page.getByTestId('chat-room').first()).toContainText('Masih dua.');
+  await atRest(page.getByTestId('chat-room').getByText('Masih dua.').first());
+  await check(page, 'screens', 'assistant-chat-own');
+  await page.getByRole('button', { name: 'Kembali', exact: true }).first().click();
+  await expect(page.getByTestId('assistant-turn')).toHaveCount(1);
+  // Closing the answer is back on Beranda, and Chat opens on its list, not on that message again.
+  await page.getByRole('button', { name: 'Kembali', exact: true }).first().click();
+  await expect(page.getByTestId('beranda-ask')).toBeVisible();
+  await page.getByTestId('shell-tabs.chat').click();
+  await expect(page.getByTestId('chat-room')).toHaveCount(0);
+  await expect(page.getByTestId('chat-all-room')).toHaveCount(0);
 });
 
 test('Tanya AI: a store cost asked for is photographed and saved inside the chat, once', async ({

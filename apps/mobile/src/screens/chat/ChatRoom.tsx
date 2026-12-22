@@ -37,6 +37,8 @@ import {
 } from '@bolusi/device/models/chat/tasks';
 import { formatDayTime, holdLastWord, t } from '@bolusi/i18n';
 import {
+  ARRIVED_MS,
+  FOUND_MS,
   useStaffChatRoom,
   useStaffChatTask,
   type StaffChatPhotoSource,
@@ -355,7 +357,9 @@ export function ChatRoom({
   const [found, setFound] = useState<string | null>(null);
   const entriesRef = useRef(entries);
   entriesRef.current = entries;
+  const markedFor = useRef(FOUND_MS);
   const jump = useCallback((messageId: string) => {
+    markedFor.current = FOUND_MS;
     const index = entriesRef.current.findIndex(
       (entry) => entry.kind === 'message' && entry.line.id === messageId,
     );
@@ -365,7 +369,7 @@ export function ChatRoom({
   }, []);
   useEffect(() => {
     if (found === null) return undefined;
-    const timer = setTimeout(() => setFound(null), FOUND_MS);
+    const timer = setTimeout(() => setFound(null), markedFor.current);
     return () => clearTimeout(timer);
   }, [found]);
   // A message found by a search may be older than anything held: the older pages are fetched one
@@ -377,7 +381,10 @@ export function ChatRoom({
     if (entries.some((entry) => entry.kind === 'message' && entry.line.id === seeking)) {
       setSeeking(null);
       // After the rows are laid out, so the list knows where the message is.
-      setTimeout(() => jump(seeking), 50);
+      setTimeout(() => {
+        jump(seeking);
+        markedFor.current = ARRIVED_MS;
+      }, 50);
     } else if (!hasOlder || room.older === 'offline' || room.older === 'failed') {
       setSeeking(null);
     } else if (room.older === 'idle') {
@@ -1116,8 +1123,6 @@ function apartFrom(entry: ChatEntry, older: ChatEntry | undefined): boolean {
   );
 }
 
-/** How long a message found from its quote stays marked. */
-const FOUND_MS = 1600;
 /** How far up from the newest line the list is before the way back down is offered. */
 const AWAY_AT = 160;
 

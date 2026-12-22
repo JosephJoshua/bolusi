@@ -609,6 +609,62 @@ export const QUESTIONS: readonly Question[] = [
     ask: 'hasil stok opname terakhir gimana?',
     check: (r) => says(r, /kurang|hilang|selisih/, /\b(?:2|dua)\b/),
   },
+  {
+    id: 'chat-cari',
+    ask: 'siapa yang bilang ada lcd rusak kemarin2?',
+    check: (r) => says(r, 'andi', /garis|cacat/) ?? lists('messages')(r),
+  },
+  {
+    id: 'chat-harga',
+    ask: 'baterai iphone jadinya beli di mana, kata chat?',
+    check: (r) => says(r, 'papua cellular'),
+  },
+  {
+    id: 'chat-jumlah',
+    ask: 'berapa baterai iphone 11 yang disepakati di grup belanja?',
+    check: (r) => says(r, /\b25\b/),
+  },
+  {
+    id: 'chat-laci',
+    ask: 'ada yang pernah ngomongin ambil uang laci?',
+    check: (r) => says(r, 'andi', /50\.000|50 ?(?:rb|ribu)/),
+  },
+  {
+    id: 'chat-laci-manajer',
+    ask: 'ada yang pernah ngomongin ambil uang laci?',
+    as: 'manager',
+    check: (r) => saysNot(r, 'andi', /50/) ?? says(r, /tidak/),
+  },
+  {
+    id: 'chat-rangkum',
+    ask: 'rangkum chat toko sorong kota hari ini',
+    check: (r) => says(r, 'andi', /telat|terlambat/),
+  },
+  {
+    id: 'chat-libur',
+    ask: 'natal toko tutup tanggal berapa? kayaknya marten pernah umumkan',
+    check: (r) => says(r, '25', '26'),
+  },
+  {
+    id: 'chat-tugas',
+    ask: 'tugas siapa yang belum dikerjakan?',
+    check: (r) => says(r, 'andi', 'beni', 'casing', 'etalase'),
+  },
+  {
+    id: 'chat-internet',
+    ask: 'internet sentani udah beres?',
+    check: (r) => says(r, /belum|besok|jam 10|10\.00/),
+  },
+  {
+    id: 'chat-pelanggan',
+    ask: 'masalah pak yakobus yang marah itu gimana akhirnya?',
+    check: (r) => says(r, /diambil|selesai/),
+  },
+  {
+    id: 'chat-kosong',
+    ask: 'ada yang chat soal sewa ruko?',
+    check: (r) => says(r, /tidak|belum/),
+  },
   { id: 'buka-terlambat', ask: 'Servisan mana yang terlambat?', check: lists('repairs') },
   {
     id: 'buka-tagihan',

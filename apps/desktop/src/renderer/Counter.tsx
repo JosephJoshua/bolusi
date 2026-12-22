@@ -243,7 +243,12 @@ type Page =
   // Mulai: the few jobs of whoever works the counter or the bench.
   | { readonly kind: 'start' }
   | { readonly kind: 'attention' }
-  | { readonly kind: 'chat'; readonly conversationId?: string | undefined }
+  | {
+      readonly kind: 'chat';
+      readonly conversationId?: string | undefined;
+      /** The message to show in it. */
+      readonly messageId?: string | undefined;
+    }
   | { readonly kind: 'board' }
   // Checking the phones in the store, from the board's Di toko view.
   | { readonly kind: 'check' }
@@ -1704,7 +1709,14 @@ function CounterPages({
       ) : page.kind === 'chat' && chat !== undefined ? (
         <ChatPage
           openNonce={visit}
+          key={page.messageId ?? 'chat'}
           initialOpen={page.conversationId}
+          initialFind={page.messageId}
+          onReturn={
+            page.messageId === undefined || assistant === undefined
+              ? undefined
+              : () => go({ kind: 'assistant' })
+          }
           controller={chat}
           now={Date.now}
           offline={offline}
@@ -1721,7 +1733,15 @@ function CounterPages({
           controls={assistant}
           summaryDay={page.summaryDay}
           offline={offline}
-          records={chatCards}
+          records={
+            chat === undefined
+              ? chatCards
+              : {
+                  ...chatCards,
+                  openMessage: ({ conversationId, messageId }) =>
+                    go({ kind: 'chat', conversationId, messageId }),
+                }
+          }
           left={leftAssistant}
           onBack={() => go(overview === undefined ? home : { kind: 'beranda' })}
           draftCards={draftCards}

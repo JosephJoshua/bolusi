@@ -1691,6 +1691,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
       ['Gaji karyawan bulan ini?', 'pay', 1],
       ['Siapa yang terlambat absen?', 'attendance', 2],
       ['Kiriman mana yang belum sampai?', 'goods', 3],
+      ['Apa kata chat soal LCD?', 'chat', 2],
     ] as const) {
       await listAsk.locator('textarea').or(listAsk).first().fill(question);
       await page.getByTestId('desktop.assistant.composer.send').click();
@@ -1698,6 +1699,21 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
       await lastTurn().getByTestId('desktop.assistant.list').last().scrollIntoViewIfNeeded();
       await check(`assistant-${name}-${size}`);
     }
+    // A message opens in Chat at its place: one another two people wrote, in Semua percakapan.
+    await lastTurn()
+      .getByTestId('desktop.assistant.listOpen')
+      .filter({ hasText: 'Masih 2.' })
+      .click();
+    await expect(page.getByTestId('desktop.chat.all.room')).toContainText('310 ribu');
+    await check(`assistant-chat-all-${size}`);
+    await page.getByTestId('desktop.chat.all.back').click();
+    await lastTurn()
+      .getByTestId('desktop.assistant.listOpen')
+      .filter({ hasText: 'Masih dua.' })
+      .click();
+    await expect(page.getByTestId('desktop.chat')).toContainText('Masih dua.');
+    await check(`assistant-chat-own-${size}`);
+    await page.getByTestId('desktop.chat.back').click();
     // What it is told to remember shows under the answer and in its list, and is forgotten there.
     await page.getByTestId('desktop.assistant.new').click();
     await listAsk
