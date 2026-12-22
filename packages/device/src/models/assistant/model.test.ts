@@ -2,7 +2,7 @@
 import { storeTime, type AiMeasure } from '@bolusi/schemas';
 import { expect, test } from 'vitest';
 
-import { askStepText, conversationTurns, conversationWhen } from './model.js';
+import { askStepText, conversationTurns, conversationWhen, openChoices } from './model.js';
 
 test("a conversation is listed by the device's own day it was last asked in", () => {
   const now = storeTime(2026, 11, 30, 9, 0);
@@ -73,4 +73,31 @@ test('what the assistant does while answering reads as a short line', () => {
       ],
     }),
   ).toBe('Memeriksa servisan “S1A-0100” dan laporan Penjualan…');
+});
+
+test('choices stay to tap after a tap that failed, until something else is answered', () => {
+  const answered = (labels: readonly string[]) =>
+    conversationTurns({
+      id: '01920000-0000-7000-8000-0000000000c1',
+      title: 'Servisan?',
+      turns: [
+        {
+          id: '01920000-0000-7000-8000-0000000000d1',
+          question: 'Servisan?',
+          answer: 'Servisan mana?',
+          sources: [],
+          today: '2026-11-30',
+          followUps: [],
+          ...(labels.length === 0 ? {} : { choices: labels.map((label) => ({ label })) }),
+          helpful: null,
+          askedAt: 0,
+        },
+      ],
+    })[0]!;
+  const back = answered(['Masuk hari ini', 'Masih di toko']);
+  const failed = { outcome: { kind: 'offline', message: '' } as const, hidden: false };
+  expect(openChoices([])).toEqual([]);
+  expect(openChoices([back, failed])).toHaveLength(2);
+  expect(openChoices([back, answered([])])).toEqual([]);
+  expect(openChoices([{ ...back, hidden: true }])).toEqual([]);
 });

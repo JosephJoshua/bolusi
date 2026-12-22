@@ -569,14 +569,13 @@ test('Tanya AI: asking back, stopping, rating and the history of conversations',
   // A question that could be read several ways is asked back, its choices to tap.
   await page.getByTestId('assistant-composer.field').first().fill('Servisan?');
   await page.getByTestId('assistant-composer.send').click();
-  await expect(page.getByTestId('assistant-answer').last()).toContainText('Servisan yang mana');
-  await expect(page.getByTestId('assistant-follow-up-2')).toBeVisible();
+  await expect(page.getByTestId('assistant-answer').last()).toContainText('Servisan mana');
+  await expect(page.getByTestId('assistant-choice-2')).toBeVisible();
+  // It is answered, not rated.
+  await expect(page.getByTestId('assistant-helpful')).toHaveCount(0);
   await check(page, 'screens', 'assistant-clarify');
-  // Thumbs up, thanked once.
-  await page.getByTestId('assistant-helpful').last().click();
-  await expect(page.getByText('Terima kasih.')).toBeVisible();
   // A question stopped before its answer never gets one.
-  await page.getByTestId('assistant-follow-up-0').click();
+  await page.getByTestId('assistant-choice-0').click();
   await expect(page.getByTestId('assistant-composer.stop')).toBeVisible();
   await check(page, 'screens', 'assistant-asking');
   await page.getByTestId('assistant-composer.stop').click();
@@ -592,6 +591,9 @@ test('Tanya AI: asking back, stopping, rating and the history of conversations',
   await expect(page.getByTestId('assistant-turn')).toHaveCount(2);
   await expect(page.getByTestId('assistant-answer').last()).toContainText('Baterai Samsung A55');
   await check(page, 'screens', 'assistant-reopened');
+  // Thumbs up, thanked once.
+  await page.getByTestId('assistant-helpful').last().click();
+  await expect(page.getByText('Terima kasih.')).toBeVisible();
   // Deleting one asks first.
   await page.getByTestId('assistant-history').click();
   await page.getByTestId('assistant-delete').first().click();

@@ -459,6 +459,17 @@ without its answer, and is not sent to the model either. The
 rules (one question at a time; stopping drops the late answer; new, load, rate)
 live in `useChat` and `useKeptList` in screen-kit. Phone and PC only draw them.
 
+## Asking back
+
+Tanya AI asks only when what the person means would change the answer and nothing settles it: no
+default, habit or earlier word (owner, 2026-12-22: "super easy to answer"). It asks one question with
+2 to 4 short choices (`ask_back`, `AskRes.choices`). The first is its best guess, marked "Disarankan",
+and one tap answers. Writing or speaking an answer always works, and a tap that failed can be made
+again. The server refuses a second question right after an answer, a figure in a choice that nobody
+looked up, and an order for a part that may be several in the list: that is asked back. A supplier or
+category nobody named is not asked for; the person picks it on the card. An answer that settles what
+a word means is remembered. A customer's name in a choice stays a mark to the model when tapped.
+
 ## What it remembers
 
 People rarely say "ingat", so Tanya AI also learns by itself (owner, 2026-12-22). It keeps notes about

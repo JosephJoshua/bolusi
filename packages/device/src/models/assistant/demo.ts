@@ -607,12 +607,12 @@ function demoAnswer(question: string): AskRes {
   }
   if (/^\s*servisan\s*\??\s*$/i.test(question)) {
     return {
-      answer: 'Servisan yang mana yang Anda maksud?',
+      answer: 'Servisan mana yang Anda maksud?',
       sources: [],
-      followUps: [
-        'Berapa servisan masuk minggu ini?',
-        'Berapa servisan yang masih di toko?',
-        'Berapa servisan batal bulan ini?',
+      choices: [
+        { label: 'Masuk minggu ini', why: 'Baru diterima di toko' },
+        { label: 'Masih di toko', why: 'Belum diserahkan ke pelanggan' },
+        { label: 'Dibatalkan bulan ini', why: 'Tidak jadi dikerjakan' },
       ],
     };
   }
@@ -739,6 +739,7 @@ export function createDemoAssistantControls({
       sources: turn.res.sources,
       today: DEMO_TODAY,
       followUps: turn.res.followUps ?? [],
+      ...(turn.res.choices === undefined ? {} : { choices: turn.res.choices }),
       ...(turn.res.drafts === undefined ? {} : { drafts: turn.res.drafts }),
       ...(turn.res.remembered === undefined
         ? {}
