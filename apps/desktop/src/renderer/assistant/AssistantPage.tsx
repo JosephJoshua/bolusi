@@ -789,7 +789,7 @@ function HistoryRows({
             data-testid={`${TEST_ID}.conversation`}
           >
             <span className="text-pretty text-small font-medium text-text">
-              {conversation.title}
+              {holdLastWord(conversation.title)}
             </span>
             {conversation.found === null ? null : (
               <span className="text-small text-text">{conversation.found}</span>
