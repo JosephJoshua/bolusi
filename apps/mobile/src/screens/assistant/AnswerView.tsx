@@ -236,13 +236,20 @@ function Section({
   );
 }
 
-const TONE = { plain: color.text, warning: color.warning, danger: color.danger } as const;
+const TONE = {
+  plain: color.text,
+  success: color.success,
+  warning: color.warning,
+  danger: color.danger,
+} as const;
 
 function Note({ note }: { readonly note: AnswerNote }): React.JSX.Element {
   return (
     <View style={styles.note}>
       {note.tone === 'danger' ? (
         <Icon name="warning" size={size.iconInline} color={color.danger} />
+      ) : note.tone === 'success' ? (
+        <Icon name="check" size={size.iconInline} color={color.success} />
       ) : null}
       <Text style={[styles.noteText, { color: TONE[note.tone] }]}>{note.text}</Text>
     </View>

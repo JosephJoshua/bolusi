@@ -1,0 +1,219 @@
+// The demo's answers from pay, attendance and goods on their way (demo.ts), worded as the server
+// words them. NODE-SAFE.
+import type { AskEntry, AskRes } from '@bolusi/schemas';
+
+const SORONG = { storeId: '01920000-0000-7000-8000-00000000d001', storeName: 'Toko Sorong Kota' };
+const ABEPURA = { storeId: '01920000-0000-7000-8000-00000000d002', storeName: 'Toko Abepura' };
+/** 09.00 store time of a day of November 2026. */
+const on = (day: number): number => Date.UTC(2026, 10, day);
+
+const entry = (
+  id: string,
+  title: string,
+  more: Partial<AskEntry> & Pick<AskEntry, 'storeId' | 'storeName'>,
+): AskEntry => ({
+  id,
+  title,
+  customerName: null,
+  at: null,
+  value: null,
+  status: null,
+  facts: [],
+  lines: [],
+  figures: [],
+  record: null,
+  ...more,
+});
+const rp = (label: string, value: number) => ({ label, value, unit: 'rp' as const });
+const count = (label: string, value: number) => ({ label, value, unit: 'count' as const });
+
+const PAY: AskRes = {
+  answer:
+    'Bulan ini gaji pokok semua karyawan **Rp 13.400.000**. Agus sudah dibayar, tiga orang belum.\n[[S1]]\n' +
+    'Kasbon yang belum lunas ada **Rp 1.250.000**, paling banyak pada Budi.',
+  sources: [
+    {
+      ref: 'S1',
+      kind: 'pay',
+      about: 'November 2026',
+      found: 4,
+      rows: [
+        entry('p1', 'Agus', {
+          ...SORONG,
+          status: { text: 'Sudah dibayar', alert: false, good: true },
+          figures: [
+            rp('Gaji per bulan', 3_200_000),
+            rp('Komisi dibayar', 220_000),
+            rp('Sisa kasbon', 0),
+            rp('Total dibayar', 3_420_000),
+          ],
+        }),
+        entry('p2', 'Budi Santoso', {
+          ...SORONG,
+          status: { text: 'Belum dibayar', alert: false },
+          figures: [
+            rp('Gaji per bulan', 3_800_000),
+            rp('Komisi belum dibayar', 465_000),
+            rp('Sisa kasbon', 1_000_000),
+          ],
+        }),
+        entry('p3', 'Yohana Wenda', {
+          ...ABEPURA,
+          status: { text: 'Belum dibayar', alert: false },
+          figures: [
+            rp('Gaji per bulan', 3_400_000),
+            rp('Komisi belum dibayar', 0),
+            rp('Sisa kasbon', 250_000),
+          ],
+        }),
+        entry('p4', 'Rahmat', {
+          ...ABEPURA,
+          status: { text: 'Belum dibayar', alert: false },
+          figures: [
+            rp('Gaji per bulan', 3_000_000),
+            rp('Komisi belum dibayar', 180_000),
+            rp('Sisa kasbon', 0),
+          ],
+        }),
+      ],
+    },
+  ],
+  followUps: ['Siapa yang mengambil kasbon bulan ini?', 'Siapa yang terlambat absen?'],
+};
+
+const ATTENDANCE: AskRes = {
+  answer:
+    'Hari ini **Budi** terlambat 25 menit dan **Rahmat** belum absen.\n[[S1]]\n' +
+    'Selama November Budi terlambat paling sering, yaitu 5 kali.\n[[S2]]',
+  sources: [
+    {
+      ref: 'S1',
+      kind: 'attendance',
+      about: 'Hari ini',
+      found: 4,
+      rows: [
+        entry('a1', 'Budi Santoso', {
+          ...SORONG,
+          status: { text: 'Terlambat 25 menit', alert: true },
+          facts: ['Masuk\u00A008.35'],
+        }),
+        entry('a2', 'Rahmat', { ...ABEPURA, status: { text: 'Belum absen', alert: true } }),
+        entry('a3', 'Yohana Wenda', {
+          ...ABEPURA,
+          status: { text: 'Sakit', alert: false },
+          facts: ['Demam, ada surat dokter'],
+        }),
+        entry('a4', 'Agus', { ...SORONG, facts: ['Masuk\u00A007.52'] }),
+      ],
+    },
+    {
+      ref: 'S2',
+      kind: 'attendance',
+      about: '1 Nov sampai 30 Nov',
+      found: 2,
+      rows: [
+        entry('m1', 'Budi Santoso', {
+          ...SORONG,
+          figures: [
+            count('Hari masuk', 23),
+            count('Kali terlambat', 5),
+            count('Hari tidak masuk', 1),
+            count('Menit terlambat', 96),
+          ],
+        }),
+        entry('m2', 'Agus', {
+          ...SORONG,
+          figures: [
+            count('Hari masuk', 25),
+            count('Kali terlambat', 0),
+            count('Hari tidak masuk', 0),
+          ],
+        }),
+      ],
+    },
+  ],
+};
+
+const GOODS: AskRes = {
+  answer:
+    'Ada **2 kiriman** yang belum selesai. Yang ke Toko Abepura masih kurang 2 buah.\n[[S1]]\n' +
+    'Pesanan ke Sumber Jaya Sparepart juga belum datang, lebih lama dari biasanya.\n[[S2]]\n' +
+    'Stok LCD A14 berkurang karena dikirim dan dipakai servisan.\n[[S3]]',
+  sources: [
+    {
+      ref: 'S1',
+      kind: 'transfers',
+      found: 2,
+      rows: [
+        entry('t1', 'Toko Sorong Kota ke Toko Abepura', {
+          ...SORONG,
+          at: on(27),
+          value: { value: 5, unit: 'pieces' },
+          status: { text: '2 dari 5 buah belum sampai', alert: true },
+          facts: ['KR-A1-0012', 'Dikirim 27 Nov', 'Pengirim Agus'],
+          lines: [
+            '3 buah LCD Samsung Galaxy A14/A14 5G Original + frame',
+            '2 buah Baterai Vivo Y12',
+          ],
+        }),
+        entry('t2', 'Toko Abepura ke Toko Sorong Kota', {
+          ...ABEPURA,
+          at: on(29),
+          value: { value: 1, unit: 'pieces' },
+          status: { text: 'Dalam perjalanan', alert: false },
+          facts: ['KR-B1-0004', 'Dikirim 29 Nov', 'Perkiraan tiba 2 Des', 'Pengirim Yohana Wenda'],
+          lines: ['1 buah Konektor cas OPPO A58'],
+        }),
+      ],
+    },
+    {
+      ref: 'S2',
+      kind: 'orders',
+      found: 1,
+      rows: [
+        entry('o1', 'Sumber Jaya Sparepart', {
+          ...SORONG,
+          at: on(14),
+          value: { value: 20, unit: 'pieces' },
+          status: { text: 'Belum datang 16 hari', alert: true },
+          facts: ['PO-A1-0031', 'Dipesan 14 Nov'],
+          lines: ['10 buah LCD iPhone 11', '10 buah Baterai iPhone 11'],
+        }),
+      ],
+    },
+    {
+      ref: 'S3',
+      kind: 'stockMoves',
+      about: 'LCD Samsung Galaxy A14/A14 5G Original + frame',
+      found: 3,
+      rows: [
+        entry('s1', 'Diambil untuk K7Q-0042', {
+          ...SORONG,
+          at: on(29),
+          value: { value: -1, unit: 'change' },
+          facts: ['Budi Santoso'],
+        }),
+        entry('s2', 'Dikirim melalui KR-A1-0012', {
+          ...SORONG,
+          at: on(27),
+          value: { value: -3, unit: 'change' },
+          facts: ['Agus'],
+        }),
+        entry('s3', 'Diterima dari PO-A1-0028', {
+          ...SORONG,
+          at: on(20),
+          value: { value: 10, unit: 'change' },
+          facts: ['Agus'],
+        }),
+      ],
+    },
+  ],
+};
+
+/** The answer for a question about staff or goods on their way; null for any other. */
+export function demoRecordAnswer(question: string): AskRes | null {
+  if (/gaji|kasbon/i.test(question)) return PAY;
+  if (/absen|absensi/i.test(question)) return ATTENDANCE;
+  if (/kiriman/i.test(question)) return GOODS;
+  return null;
+}

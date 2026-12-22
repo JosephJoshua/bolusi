@@ -26,6 +26,13 @@ import { bookAccountOf, type BookKind } from './books.js';
 import type { MoneyCategory } from './categories.js';
 import type { ConflictsPort } from './count-changes.js';
 import {
+  demoCashedOutToday,
+  demoVoidLock,
+  judgeMoney,
+  type DemoBook,
+  type DemoEntry,
+} from './demo-rules.js';
+import {
   CASH_ACCOUNT,
   DEPOSIT_DOCUMENT_KIND,
   depositDocument,
@@ -34,6 +41,7 @@ import {
   DEPOSIT_SETTLING_KINDS,
   isCashOut,
   MONEY_CONFLICT_KEY,
+  MONEY_PERMISSION,
   movesOut,
   paymentAccountRef,
   type CashMoveKind,
@@ -43,22 +51,16 @@ import {
   type PaymentProvider,
 } from './constants.js';
 import { BUILT_IN_CATEGORY_LISTS, dayStart } from './kas.js';
-import { MONEY_REFUSALS } from './rules.js';
+import { drawerOpenTo, MONEY_REFUSALS } from './rules.js';
 import type { MoneyDocument } from './documents.js';
 import { QrisError, type QrisPort } from './qris.js';
-import {
-  addMonths,
-  recurringMonthStage,
-  recurringMonthStepRefusal,
-  type RecurringSettled,
-} from './recurring-machine.js';
+import { addMonths, recurringMonthStage, type RecurringSettled } from './recurring-machine.js';
 import { dueMonths, type RecurringCost } from './recurring.js';
 import type {
   CashCountRow,
   CashDrawer,
   DocumentMoney,
   DrawerRow,
-  MoneyEntryRow,
   OpenBalanceRow,
   PaymentAccountRow,
 } from './queries.js';
@@ -73,6 +75,15 @@ export interface DemoMoneyOptions {
   readonly actor: () => string;
   /** A staff member's name, as the device's staff list gives it. */
   readonly nameOf?: ((userId: string) => string | null) | undefined;
+  /** What they may do, up to which limit (null for none), as the rules ask it. */
+  readonly holds: (permission: string) => boolean;
+  readonly limitOf: (permission: string) => number | null;
+  /** The roles they hold, by which a drawer is theirs to use. */
+  readonly rolesHeld: () => readonly string[];
+  /** What a servisan or sale costs; null for one the made-up store does not have. */
+  readonly priceOf: (document: MoneyDocument) => number | null;
+  /** The most an owner approved for a cash-out, under the id it was asked with; 0 for none. */
+  readonly approvedCashOut: DemoBook['approvedCashOut'];
   /** Whether they give back beyond an overpayment (an owner); the counter by default. */
   readonly mayRefund?: (() => boolean) | undefined;
   /** Whether they see what one person was paid (`pay.read`); no by default, as the counter. */
@@ -150,11 +161,6 @@ export interface DemoOpenedDeposit {
   readonly voidedAt: number | null;
 }
 
-/** An entry as the ledger stores it, with the debt it settles when it is one. */
-interface Stored extends MoneyEntryRow {
-  readonly relatedEntryId: string | null;
-}
-
 export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): DemoMoneyLedger {
   const { now } = options;
   // Settings adds, renames and switches off methods; the payment step offers the ones in use.
@@ -162,7 +168,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
   // Settings renames and adds categories; the move form offers them.
   const categories: Record<CategoryKind, readonly MoneyCategory[]> = { ...BUILT_IN_CATEGORY_LISTS };
   let ids = 0;
-  const entry = (fields: Partial<Stored> & { kind: EntryKind; amount: number }): Stored => ({
+  const entry = (fields: Partial<DemoEntry> & { kind: EntryKind; amount: number }): DemoEntry => ({
     id: `m-${String((ids += 1))}`,
     account: null,
     subKind: null,
@@ -269,7 +275,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     Math.max(now - hoursAgo * HOUR, start + ((now - start) * (4 - hoursAgo)) / 4);
   // The last count, always before midnight, so today's cash is still to count at any hour.
   const lastNight = Math.min(now - 14 * HOUR, start - HOUR);
-  const entries: Stored[] = [
+  const entries: DemoEntry[] = [
     entry({ kind: 'cash_moved', subKind: 'float', amount: 200_000, reason: 'Modal kembalian' }),
     // A month's pay out of the drawer: Kas names it "Gaji", its amount only to whoever reads pay.
     entry({
@@ -437,9 +443,9 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
       cashOutLimitSet: false,
     })),
   ];
-  const inDrawer = (e: Stored): string => e.drawer ?? CASH_ACCOUNT;
+  const inDrawer = (e: DemoEntry): string => e.drawer ?? CASH_ACCOUNT;
   /** One drawer's change from one entry. */
-  const cashEffect = (e: Stored, drawer: string): number => {
+  const cashEffect = (e: DemoEntry, drawer: string): number => {
     if (e.kind === 'payment_received' && e.account === drawer && e.voidedAt === null) {
       return e.amount;
     }
@@ -456,16 +462,16 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
   const cashNow = (drawer: string): number =>
     entries.reduce((sum, e) => sum + cashEffect(e, drawer), 0);
   /** As `countExpected`: a correction that settled an earlier count stands at that count. */
-  const countExpected = (count: Stored): number =>
+  const countExpected = (count: DemoEntry): number =>
     entries
       .filter((e) => {
         const settles = e.kind === 'cash_adjusted' ? byId(e.relatedEntryId) : undefined;
         return settles === undefined ? e.createdAt < count.createdAt : earlier(settles, count);
       })
       .reduce((sum, e) => sum + cashEffect(e, inDrawer(count)), 0);
-  const byId = (id: string | null): Stored | undefined =>
+  const byId = (id: string | null): DemoEntry | undefined =>
     id === null ? undefined : entries.find((e) => e.id === id);
-  const earlier = (a: Stored, b: Stored): boolean =>
+  const earlier = (a: DemoEntry, b: DemoEntry): boolean =>
     a.createdAt < b.createdAt || (a.createdAt === b.createdAt && a.id < b.id);
 
   const drawer = (ref: string): CashDrawer => {
@@ -561,7 +567,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     return { balance: charged - reduced - paid, charged, reduced, paid, entries: mine };
   };
 
-  const add = (fields: Partial<Stored> & { kind: EntryKind; amount: number }): string => {
+  const add = (fields: Partial<DemoEntry> & { kind: EntryKind; amount: number }): string => {
     // After the seeded records, in the order they were made: the preview's clock stands still.
     const created = entry({ createdBy: options.actor(), createdAt: now + ids, ...fields });
     entries.push(created);
@@ -630,7 +636,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         e.voidedAt === null,
     );
   /** As the rule: a live deposit flagged missing and not settled yet; an owner's alone. */
-  const missingDeposit = (depositId: string): Stored => {
+  const missingDeposit = (depositId: string): DemoEntry => {
     const deposit = entries.find((e) => e.id === depositId);
     if (
       deposit?.kind !== 'cash_moved' ||
@@ -644,6 +650,34 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
       throw MONEY_REFUSALS.refuse('depositSettled', { code: 'INVALID_TRANSITION' });
     }
     return deposit;
+  };
+
+  const recurringStage: DemoBook['recurringStage'] = (id, month) => {
+    const cost = recurring.find((row) => row.id === id);
+    return cost === undefined
+      ? null
+      : recurringMonthStage({ cost, month, settled: settledOf(id).get(month) ?? null, at: now });
+  };
+  const uses = (row: DrawerRow): boolean =>
+    drawerOpenTo(row.roleIds, options.rolesHeld(), options.holds(MONEY_PERMISSION.manageAccounts));
+  const ledgerBook: DemoBook = {
+    uses,
+    now,
+    actor: options.actor,
+    holds: options.holds,
+    limitOf: options.limitOf,
+    priceOf: options.priceOf,
+    approvedCashOut: options.approvedCashOut,
+    entries,
+    books,
+    accounts,
+    drawers: drawerRows,
+    categories,
+    drawer,
+    documentMoney,
+    depositLeft,
+    owedOn,
+    recurringStage,
   };
 
   return {
@@ -730,21 +764,10 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           return page(accounts.filter((row) => input['includeInactive'] === true || row.active));
         case 'cashDrawer':
           return page([drawer(String(input['drawer'] ?? CASH_ACCOUNT))]);
-        case 'cashedOutToday': {
-          const from = dayStart(Number(input['at']));
-          const total = entries
-            .filter(
-              (e) =>
-                e.kind === 'cash_moved' &&
-                e.subKind !== null &&
-                isCashOut(e.subKind) &&
-                inDrawer(e) === input['drawer'] &&
-                e.voidedBy === null &&
-                e.createdAt >= from,
-            )
-            .reduce((sum, e) => sum + e.amount, 0);
-          return page([{ total }]);
-        }
+        case 'cashedOutToday':
+          return page([
+            { total: demoCashedOutToday(ledgerBook, String(input['drawer'] ?? CASH_ACCOUNT)) },
+          ]);
         case 'drawerCashedOut': {
           const total = entries
             .filter(
@@ -761,7 +784,11 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           return page([{ total }]);
         }
         case 'drawers':
-          return page(drawerRows.filter((row) => input['includeInactive'] === true || row.active));
+          return page(
+            drawerRows
+              .filter((row) => input['includeInactive'] === true || row.active)
+              .map((row) => ({ ...row, usable: uses(row) })),
+          );
         case 'moneyCategories':
           return page([{ ...categories }]);
         case 'recurringCosts':
@@ -789,11 +816,11 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           const from = Number(input['from']);
           const to = Number(input['to']);
           const inPeriod = entries.filter((e) => e.createdAt >= from && e.createdAt < to);
-          const moved = (effect: (e: Stored) => number) => ({
+          const moved = (effect: (e: DemoEntry) => number) => ({
             in: inPeriod.reduce((sum, e) => sum + Math.max(0, effect(e)), 0),
             out: inPeriod.reduce((sum, e) => sum - Math.min(0, effect(e)), 0),
           });
-          const accountEffect = (e: Stored, ref: string): number => {
+          const accountEffect = (e: DemoEntry, ref: string): number => {
             if (e.voidedAt !== null) return 0;
             // A cost paid from, or other income into, the account itself.
             if (e.kind === 'cash_moved' && e.drawer === ref) {
@@ -807,7 +834,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           };
           return page([
             ...drawerRows
-              .filter((row) => row.active && row.usable)
+              .filter((row) => row.active && uses(row))
               .map((row) => ({
                 ref: row.ref,
                 kind: 'drawer',
@@ -896,6 +923,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
               .filter((e) => e.createdAt >= from && e.createdAt < to)
               .filter((e) => ids === null || ids.has(e.id))
               .sort((a, b) => b.createdAt - a.createdAt)
+              .map((e) => ({ ...e, voidLock: demoVoidLock(ledgerBook, e) }))
               .map((e) =>
                 e.kind === 'cash_counted'
                   ? {
@@ -932,12 +960,14 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
       }
     },
     run: (name, input, from) => {
+      try {
+        judgeMoney(ledgerBook, name, input);
+      } catch (error) {
+        return Promise.reject(error);
+      }
       switch (name) {
         case 'moveCash': {
           const asked = input['entryId'];
-          if (typeof asked === 'string' && entries.some((e) => e.id === asked)) {
-            return Promise.reject(MONEY_REFUSALS.refuse('alreadyRecorded'));
-          }
           const entryId = add({
             ...(typeof asked === 'string' ? { id: asked } : {}),
             kind: 'cash_moved',
@@ -1022,18 +1052,6 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           return Promise.resolve({ id });
         }
         case 'skipRecurringMonth': {
-          const cost = recurring.find((row) => row.id === input['id']);
-          const month = String(input['month']);
-          if (cost === undefined) return Promise.reject(new DomainError('ENTITY_NOT_FOUND'));
-          const stage = recurringMonthStage({
-            cost,
-            month,
-            settled: settledOf(cost.id).get(month) ?? null,
-            at: now,
-          });
-          if (recurringMonthStepRefusal(stage, 'skip') !== null) {
-            return Promise.reject(new DomainError('INVALID_TRANSITION'));
-          }
           settledMonths.push({
             recurringId: String(input['id']),
             month: String(input['month']),
