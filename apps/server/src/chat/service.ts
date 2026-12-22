@@ -70,6 +70,9 @@ export interface ChatActor {
   readonly deviceId: string | null;
 }
 
+/** The person as far as reading goes. */
+export type ChatReader = Pick<ChatActor, 'tenantId' | 'userId'>;
+
 class Refused extends Error {
   constructor(readonly reason: ChatRefusal) {
     super(reason);
@@ -128,7 +131,7 @@ async function activePeople(db: TenantDb, userIds: readonly string[]): Promise<S
   return new Set(rows.map((row) => row.id));
 }
 
-async function storesOf(db: TenantDb, userId: string): Promise<string[]> {
+export async function storesOf(db: TenantDb, userId: string): Promise<string[]> {
   const rows = await db
     .selectFrom('userStores')
     .innerJoin('users', 'users.id', 'userStores.userId')
@@ -139,7 +142,7 @@ async function storesOf(db: TenantDb, userId: string): Promise<string[]> {
   return rows.map((row) => row.storeId);
 }
 
-interface ConversationRow {
+export interface ConversationRow {
   readonly id: string;
   readonly kind: ChatKind;
   readonly storeId: string | null;
@@ -214,6 +217,15 @@ async function visibleConversations(
         .execute();
     }
   }
+  return ownConversations(db, actor.userId, stores);
+}
+
+/** The conversations of these stores and those the person is a member of. */
+export async function ownConversations(
+  db: TenantDb,
+  userId: string,
+  stores: readonly string[],
+): Promise<Map<string, ConversationRow>> {
   const rows = await db
     .selectFrom('chatConversations as c')
     .select(CONVERSATION_COLUMNS.map((column) => `c.${column}` as const))
@@ -225,7 +237,7 @@ async function visibleConversations(
             .selectFrom('chatMembers as m')
             .select('m.userId')
             .whereRef('m.conversationId', '=', 'c.id')
-            .where('m.userId', '=', actor.userId)
+            .where('m.userId', '=', userId)
             .where('m.leftAt', 'is', null),
         ),
       ]),
@@ -1407,7 +1419,7 @@ async function mustStep(
   return members;
 }
 
-const MESSAGE_COLUMNS = [
+export const MESSAGE_COLUMNS = [
   'id',
   'conversationId',
   'seq',
@@ -1684,7 +1696,7 @@ async function reactionsOf(
 
 type PartRow = Parameters<typeof cardsOf>[1][number];
 
-async function partsOf(db: TenantDb, rows: readonly PartRow[]): Promise<MessageParts> {
+export async function partsOf(db: TenantDb, rows: readonly PartRow[]): Promise<MessageParts> {
   const [media, cards, reactions, mentions, acks, tasks] = await Promise.all([
     mediaOf(db, rows),
     cardsOf(db, rows),
@@ -1696,7 +1708,7 @@ async function partsOf(db: TenantDb, rows: readonly PartRow[]): Promise<MessageP
   return { media, cards, reactions, mentions, acks, tasks };
 }
 
-function wireMessage(
+export function wireMessage(
   row: {
     id: string;
     conversationId: string;
@@ -1972,6 +1984,46 @@ async function keepSearchText(db: TenantDb, messageId: string): Promise<void> {
 /** How alike a typed word and a word of a message must be to count (pg_trgm word similarity). */
 const SEARCH_ALIKE = 0.45;
 
+/** Words past these change no answer and only cost the database. */
+const SEARCH_WORDS_MAX = 8;
+
+/** The words of a search as `search_text` holds them. */
+export const searchWords = (text: string): string[] =>
+  normalizeText(text)
+    .split(' ')
+    .filter((word) => word !== '')
+    .slice(0, SEARCH_WORDS_MAX);
+
+/** Sets how alike counts for the rest of the transaction; {@link hasWord} needs it. */
+export async function matchLoosely(db: TenantDb): Promise<void> {
+  await sql`SELECT set_config('pg_trgm.word_similarity_threshold', ${String(SEARCH_ALIKE)}, true)`.execute(
+    db,
+  );
+}
+
+/** The spellings a word is looked for by: its own, and folded (Djoko and Joko). */
+const spellingsOf = (word: string): string[] => [...new Set([word, foldWord(word)])];
+
+/** Whether the word is in a message `m` as it is written, whole or as a part. */
+export const hasWordExactly = (word: string) =>
+  sql<boolean>`(${sql.join(
+    spellingsOf(word).map((one) => sql`m.search_text LIKE ${`%${one}%`}`),
+    sql` OR `,
+  )})`;
+
+/** Whether the word, or one with a slip in it, is in a message `m`. */
+export const hasWord = (word: string) =>
+  sql<boolean>`(${sql.join(
+    [
+      hasWordExactly(word),
+      // A word of one or two letters has too few trigrams to be alike anything.
+      ...spellingsOf(word)
+        .filter((one) => one.length >= 3)
+        .map((one) => sql`${one} <% m.search_text`),
+    ],
+    sql` OR `,
+  )})`;
+
 /**
  * Everything the person may read that fits the search, newest first. A message fits when each
  * typed word is in it, whole, as a part, or with a slip (pg_trgm word similarity); the spelling
@@ -1991,34 +2043,17 @@ export async function searchChat(
       ? visible
       : visible.filter((id) => id === request.conversationId);
   if (within.length === 0) return { messages: [], hasMore: false };
-  const typed = normalizeText(request.text)
-    .split(' ')
-    .filter((word) => word !== '')
-    .slice(0, SEARCH_WORDS_MAX);
+  const typed = searchWords(request.text);
   // Only marks were typed ("?"): no word to look for, so nothing fits (as on the device, heldFinds).
   if (typed.length === 0 && request.kinds.length === 0) return { messages: [], hasMore: false };
-  await sql`SELECT set_config('pg_trgm.word_similarity_threshold', ${String(SEARCH_ALIKE)}, true)`.execute(
-    db,
-  );
+  await matchLoosely(db);
   let query = db
     .selectFrom('chatMessages as m')
     .select(MESSAGE_COLUMNS.map((column) => `m.${column}` as const))
     .where('m.conversationId', 'in', within)
     .where('m.deletedAt', 'is', null)
     .where('m.event', 'is', null);
-  for (const word of typed) {
-    const folded = foldWord(word);
-    const spellings = folded === word ? [word] : [word, folded];
-    query = query.where((eb) =>
-      eb.or(
-        spellings.flatMap((spelling) => [
-          eb('m.searchText', 'like', `%${spelling}%`),
-          // A word of one or two letters has too few trigrams to be alike anything.
-          ...(spelling.length >= 3 ? [sql<boolean>`${spelling} <% ${eb.ref('m.searchText')}`] : []),
-        ]),
-      ),
-    );
-  }
+  for (const word of typed) query = query.where(hasWord(word));
   if (request.kinds.length > 0) {
     const media = request.kinds.filter((kind) => kind !== 'card');
     query = query.where((eb) =>
@@ -2050,9 +2085,6 @@ export async function searchChat(
     hasMore: rows.length > request.limit,
   };
 }
-
-/** Words past these change no answer and only cost the database. */
-const SEARCH_WORDS_MAX = 8;
 
 export async function chatHistory(
   db: TenantDb,
@@ -2111,7 +2143,10 @@ interface OverseerScope {
 }
 
 /** The person's reach as an owner looking over the chats, or null when they have none. */
-async function overseerScope(db: TenantDb, actor: ChatActor): Promise<OverseerScope | null> {
+export async function overseerScope(
+  db: TenantDb,
+  actor: ChatReader,
+): Promise<OverseerScope | null> {
   const granted = await storesGranting(db, {
     userId: actor.userId,
     tenantId: actor.tenantId,
@@ -2125,7 +2160,7 @@ async function overseerScope(db: TenantDb, actor: ChatActor): Promise<OverseerSc
  * The conversations within an overseer's reach, of `among` when given. A store's owner reaches
  * that store's own conversation and every one that a person of the store is or was in.
  */
-async function overseenIds(
+export async function overseenIds(
   db: TenantDb,
   scope: OverseerScope,
   among?: readonly string[],

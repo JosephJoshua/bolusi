@@ -51,14 +51,29 @@ export function unfit(text: string, shared: boolean, said: readonly string[]): s
     : null;
 }
 
+const noteWords = (text: string): string[] => text.toLowerCase().match(/[\p{L}\d]{3,}/gu) ?? [];
+
+/** Whether most of a note's words are the person's own. */
+function saidBy(text: string, said: readonly string[]): boolean {
+  const own = new Set(said.flatMap(noteWords));
+  const words = noteWords(text);
+  return words.filter((word) => own.has(word)).length * 2 > words.length;
+}
+
 export class NoteBook {
   readonly changes: MemoryChange[] = [];
   /** Whether the last thing asked for was not taken: the answer must say so. */
   refused = false;
   #lookedUp = false;
 
-  /** `said`: everything the person wrote in this conversation. */
-  constructor(private readonly said: readonly string[]) {}
+  /**
+   * `said`: everything the person wrote in this conversation. `toldOthers`: earlier answers of it
+   * were read from what other people wrote, so a note must be in the person's own words.
+   */
+  constructor(
+    private readonly said: readonly string[],
+    private readonly toldOthers = false,
+  ) {}
 
   /** From here on the model has read the business's data, whose words must not be remembered. */
   lookedUp(): void {
@@ -115,6 +130,9 @@ export class NoteBook {
     const own = kept.filter((one) => one.id === replaces).map((one) => one.text);
     const wrong = unfit(text, shared, [...this.said, ...own]);
     if (wrong !== null) return wrong;
+    if (this.toldOthers && !saidBy(text, this.said)) {
+      return 'The person did not say this themselves. Say you did not note it.';
+    }
     if (replaces !== undefined) {
       if (!this.#has(replaces, kept)) return NO_SUCH;
       return kept.find((one) => one.id === replaces)!.shared === shared

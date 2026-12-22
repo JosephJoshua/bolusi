@@ -44,12 +44,14 @@ import {
 } from '@bolusi/device/models/chat/words';
 import { holdLastWord, t } from '@bolusi/i18n';
 import {
+  ARRIVED_MS,
   useStaffChat,
   useStaffChatRoom,
   CHAT_SEARCH_PAGE,
   useStaffChatSearch,
   useStaffChatTask,
   useVoiceLevel,
+  type OverseenStart,
   type StaffChatCards,
   type StaffChatFiles,
   type StaffChatPhotoSource,
@@ -95,6 +97,7 @@ import {
   BellOff,
   Camera,
   Check,
+  ArrowLeft,
   CheckCheck,
   CircleAlert,
   CircleCheck,
@@ -170,6 +173,10 @@ export interface ChatPageProps {
   readonly initialOpen?: string | undefined;
   /** Changes each time `initialOpen` is asked for, so it opens from another conversation too. */
   readonly openNonce?: number | undefined;
+  /** The message of it to show first. */
+  readonly initialFind?: string | undefined;
+  /** Back to the Tanya AI answer it was opened from. */
+  readonly onReturn?: (() => void) | undefined;
   /** The camera, this PC's pictures and the photos themselves; absent where there are none. */
   readonly photos?: StaffChatPhotos | undefined;
   /** The microphone, the player and the voice notes themselves; absent where there are none. */
@@ -213,6 +220,8 @@ export function ChatPage({
   offline,
   initialOpen,
   openNonce,
+  initialFind,
+  onReturn,
   photos,
   voices,
   videos,
@@ -225,7 +234,18 @@ export function ChatPage({
   const at = now();
   const names = useMemo(() => namesOf(state), [state]);
   const refused = useMemo(() => refusedNotices(state, names)[0], [state, names]);
-  const [openId, setOpenId] = useState<string | null>(initialOpen ?? null);
+  // A message of a conversation the person is not in is read as an owner reads it.
+  const [overseenStart] = useState((): OverseenStart | undefined =>
+    canOversee &&
+    initialOpen !== undefined &&
+    initialFind !== undefined &&
+    !conversationsOf(state).has(initialOpen)
+      ? { conversationId: initialOpen, messageId: initialFind }
+      : undefined,
+  );
+  const [openId, setOpenId] = useState<string | null>(
+    overseenStart === undefined ? (initialOpen ?? null) : null,
+  );
   const stateNow = useRef(state);
   stateNow.current = state;
   // The one conversation the search is kept to; null searches them all.
@@ -242,17 +262,20 @@ export function ChatPage({
   const [forgetting, setForgetting] = useState(false);
   const searchField = useRef<HTMLInputElement>(null);
   // A message found by the search, to bring into view in the conversation opened for it.
-  const [finding, setFinding] = useState<string | null>(null);
+  const [finding, setFinding] = useState<string | null>(
+    overseenStart === undefined ? (initialFind ?? null) : null,
+  );
   const [people, setPeople] = useState<PeopleStep | null>(null);
   const [infoOf, setInfoOf] = useState<string | null>(null);
   const [tasksOpen, setTasksOpen] = useState(false);
   // An owner reading every conversation: it takes the page until they go back.
-  const [overseeing, setOverseeing] = useState(false);
+  const [overseeing, setOverseeing] = useState(overseenStart !== undefined);
   // Asked for while the page is open: what is being typed in that same conversation stays.
   const [askedNonce, setAskedNonce] = useState(openNonce);
   if (openNonce !== askedNonce) {
     setAskedNonce(openNonce);
     setOpenId(initialOpen ?? null);
+    setFinding(null);
     setInfoOf(null);
     setTasksOpen(false);
     setOverseeing(false);
@@ -293,14 +316,16 @@ export function ChatPage({
         controller={controller}
         state={state}
         now={at}
-        onBack={() => setOverseeing(false)}
+        start={overseenStart}
+        onBack={onReturn ?? (() => setOverseeing(false))}
+        backLabel={onReturn === undefined ? undefined : t('auth.chat.all.toAnswer')}
         loadPhoto={photos?.load}
-        bubble={(entry, onOpenPhoto) => (
+        bubble={(entry, onOpenPhoto, marked) => (
           <Bubble
             entry={entry}
             readOnly
             removed={entry.mark?.deleted ?? null}
-            marked={false}
+            marked={marked}
             actions={NO_ACTIONS}
             onAct={nothing}
             onTask={nothing}
@@ -351,6 +376,16 @@ export function ChatPage({
         <aside className="flex min-h-0 w-72 shrink-0 flex-col border-r border-border xl:w-90">
           <div className="flex flex-col gap-3 p-3 pt-4">
             <div className="flex items-center gap-2 pl-1">
+              {onReturn === undefined ? null : (
+                <IconButton
+                  icon={ArrowLeft}
+                  label={t('auth.chat.all.toAnswer')}
+                  size="sm"
+                  className="shrink-0"
+                  onClick={onReturn}
+                  data-testid={`${TEST_ID}.back`}
+                />
+              )}
               <h1 className="min-w-0 flex-1 text-title font-bold text-text">
                 {t('auth.chat.title')}
               </h1>
@@ -983,11 +1018,16 @@ function Room({
   const [seeking, setSeeking] = useState(find);
   const [marked, setMarked] = useState<string | null>(null);
   useEffect(() => setSeeking(find), [find]);
+  useEffect(() => {
+    if (marked === null) return undefined;
+    const timer = setTimeout(() => setMarked(null), ARRIVED_MS);
+    return () => clearTimeout(timer);
+  }, [marked]);
   const loadOlder = room.loadOlder;
   const olderStage = room.older;
   const hasOlderNow = state.loaded.get(conversationId)?.hasOlder ?? false;
   useEffect(() => {
-    if (seeking === null) return undefined;
+    if (seeking === null) return;
     if (entries.some((entry) => entry.kind === 'message' && entry.line.id === seeking)) {
       atEnd.current = false;
       const id = seeking;
@@ -995,15 +1035,13 @@ function Room({
       setMarked(id);
       shownFind.current = id;
       requestAnimationFrame(showFind);
-      const timer = setTimeout(() => setMarked(null), 1600);
-      return () => clearTimeout(timer);
+      return;
     }
     if (!hasOlderNow || olderStage === 'offline' || olderStage === 'failed') setSeeking(null);
     else if (olderStage === 'idle') {
       atEnd.current = false;
       loadOlder();
     }
-    return undefined;
   }, [seeking, entries, hasOlderNow, olderStage, loadOlder, showFind]);
   // The field growing (a second line, the bar of what is answered) keeps the end on show too.
   useEffect(() => {

@@ -3,7 +3,7 @@
 import { z } from 'zod';
 
 import { AI_MEASURES, AiDraft, MeasureRes, SummaryRes, zStoreDay } from './ai.js';
-import { zChatCardRef } from './chat.js';
+import { CHAT_SEARCH_KINDS, zChatCardRef } from './chat.js';
 import { REPORTS, ReportTable } from './reports.js';
 
 // ============ POST /v1/ai/ask ============
@@ -188,6 +188,34 @@ export const AskEntry = z.object({
 });
 export type AskEntry = z.infer<typeof AskEntry>;
 
+/** One message of Chat, or a task given there, as the people of the conversation read it. */
+export const AskMessage = z.object({
+  id: z.string(),
+  conversationId: z.string(),
+  /** The conversation by name: a store, a group, or the people of a one-to-one. */
+  chat: z.string(),
+  sender: z.string(),
+  /** Sent by the person asking. */
+  mine: z.boolean(),
+  at: zAt,
+  /** Cut when long. */
+  text: z.string(),
+  carries: z.array(z.enum(CHAT_SEARCH_KINDS)),
+  /** The record sent as a card, by its number or name. */
+  card: z.string().nullable(),
+  task: z
+    .object({
+      assignee: z.string(),
+      /** For the person asking. */
+      yours: z.boolean(),
+      dueOn: zStoreDay.nullable(),
+      overdue: z.boolean(),
+      done: z.boolean(),
+    })
+    .nullable(),
+});
+export type AskMessage = z.infer<typeof AskMessage>;
+
 /** The kinds of records an answer can list. */
 export const ASK_RECORD_KINDS = [
   ...ASK_ENTRY_KINDS,
@@ -198,6 +226,8 @@ export const ASK_RECORD_KINDS = [
   'bills',
   'cashMoves',
   'repairPrices',
+  'messages',
+  'chatTasks',
 ] as const;
 export type AskRecordKind = (typeof ASK_RECORD_KINDS)[number];
 
@@ -246,6 +276,8 @@ export const AskSource = z.discriminatedUnion('kind', [
   records('opnames', AskEntry),
   records('orders', AskEntry),
   records('returns', AskEntry),
+  records('messages', AskMessage),
+  records('chatTasks', AskMessage),
 ]);
 export type AskSource = z.infer<typeof AskSource>;
 

@@ -16,6 +16,17 @@ type Answer<T> =
 /** Where a read stands: asked, here, or why it brought nothing. */
 export type StaffChatOversightStage = 'loading' | 'ready' | 'offline' | 'refused' | 'failed';
 
+/** How long a message stays marked: found from its quote in a conversation being read already. */
+export const FOUND_MS = 1_600;
+/** The same for one a person arrives at from elsewhere, who first has to find their way. */
+export const ARRIVED_MS = 6_000;
+
+/** A message to open the list at: its conversation, read back until the message is there. */
+export interface OverseenStart {
+  readonly conversationId: string;
+  readonly messageId: string;
+}
+
 export interface StaffChatOversightRoom {
   readonly conversation: ChatOverseenConversation;
   readonly stage: StaffChatOversightStage;
@@ -25,6 +36,8 @@ export interface StaffChatOversightRoom {
   /** An earlier page is on its way. */
   readonly loadingOlder: boolean;
   readonly loadOlder: () => void;
+  /** The message it was opened at, once it is among `messages`; null otherwise. */
+  readonly found: string | null;
   readonly retry: () => void;
 }
 
@@ -47,6 +60,7 @@ const stageOf = (reason: 'offline' | 'refused' | 'gone' | 'failed'): StaffChatOv
 export function useStaffChatOversight({
   oversee,
   overseeHistory,
+  start,
 }: {
   /** Asks the server for every conversation the person may look over. Never rejects. */
   readonly oversee: () => Promise<Answer<ChatOverseeResponse>>;
@@ -55,6 +69,7 @@ export function useStaffChatOversight({
     conversationId: string,
     before: number,
   ) => Promise<Answer<ChatOverseenHistoryResponse>>;
+  readonly start?: OverseenStart | undefined;
 }): StaffChatOversight {
   const [stage, setStage] = useState<StaffChatOversightStage>('loading');
   const [conversations, setConversations] = useState<readonly ChatOverseenConversation[]>([]);
@@ -64,6 +79,10 @@ export function useStaffChatOversight({
   const [messages, setMessages] = useState<readonly ChatOverseenMessage[]>([]);
   const [hasOlder, setHasOlder] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
+  const [seeking, setSeeking] = useState<OverseenStart | null>(start ?? null);
+  // An older page did not come: asking for it again goes on looking.
+  const [stalled, setStalled] = useState(false);
+  const [found, setFound] = useState<string | null>(null);
   // Each read has a number: an answer to one that is no longer the newest is dropped.
   const listAsk = useRef(0);
   const roomAsk = useRef(0);
@@ -110,12 +129,14 @@ export function useStaffChatOversight({
   const open = useCallback(
     (conversationId: string) => {
       setOpenId(conversationId);
+      setFound(null);
       read(conversationId);
     },
     [read],
   );
   const close = useCallback(() => {
     roomAsk.current += 1;
+    setSeeking(null);
     setOpenId(null);
     setMessages([]);
   }, []);
@@ -124,14 +145,46 @@ export function useStaffChatOversight({
     if (openId === null || oldest === undefined || loadingOlder || !hasOlder) return;
     const mine = roomAsk.current;
     setLoadingOlder(true);
+    setStalled(false);
     void overseeHistory(openId, oldest).then((answer) => {
       if (roomAsk.current !== mine) return;
       setLoadingOlder(false);
-      if (!answer.ok) return;
+      if (!answer.ok) {
+        setStalled(true);
+        return;
+      }
       setMessages((held) => [...[...answer.value.messages].reverse(), ...held]);
       setHasOlder(answer.value.hasMore);
     });
   }, [openId, oldest, loadingOlder, hasOlder, overseeHistory]);
+
+  // The list opened at a message: its conversation opens, and the older pages are read one after
+  // another until the message is here.
+  useEffect(() => {
+    if (seeking === null || stalled || stage !== 'ready') return;
+    if (openId === null) {
+      if (conversations.some((one) => one.id === seeking.conversationId)) {
+        open(seeking.conversationId);
+      } else setSeeking(null);
+    } else if (openId !== seeking.conversationId) setSeeking(null);
+    else if (roomStage !== 'ready') return;
+    else if (messages.some((one) => one.id === seeking.messageId)) {
+      setFound(seeking.messageId);
+      setSeeking(null);
+    } else if (hasOlder) loadOlder();
+    else setSeeking(null);
+  }, [
+    seeking,
+    stalled,
+    stage,
+    conversations,
+    openId,
+    open,
+    roomStage,
+    messages,
+    hasOlder,
+    loadOlder,
+  ]);
 
   const conversation = openId === null ? undefined : conversations.find((one) => one.id === openId);
   return {
@@ -150,6 +203,7 @@ export function useStaffChatOversight({
             hasOlder,
             loadingOlder,
             loadOlder,
+            found,
             retry: () => read(conversation.id),
           },
     open,

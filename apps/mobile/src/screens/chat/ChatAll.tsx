@@ -15,9 +15,11 @@ import { namesOf } from '@bolusi/device/models/chat/rules';
 import type { ChatState } from '@bolusi/device/models/chat/state';
 import { t } from '@bolusi/i18n';
 import {
+  ARRIVED_MS,
   useStaffChatOversight,
   type StaffChatCards,
   type StaffChatFiles,
+  type OverseenStart,
   type StaffChatOversightRoom,
   type StaffChatOversightStage,
   type StaffChatPhotos,
@@ -44,7 +46,7 @@ import {
   type ErrorStateProps,
   type ListState,
 } from '@bolusi/ui';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, View } from 'react-native';
 
 import { Entry } from './ChatRoom.js';
@@ -58,6 +60,8 @@ export interface ChatAllProps {
   readonly now: number;
   /** Leaves the list for Chat. */
   readonly onBack: () => void;
+  /** A message to open at, from outside Chat: closing its conversation leaves the list too. */
+  readonly start?: OverseenStart | undefined;
   /** Tells the place whether a conversation is open, so the phone's back key closes it first. */
   readonly onRoom?: ((close: (() => void) | null) => void) | undefined;
   readonly photos?: StaffChatPhotos | undefined;
@@ -74,6 +78,7 @@ export function ChatAll({
   state,
   now,
   onBack,
+  start,
   onRoom,
   photos,
   voices,
@@ -84,13 +89,21 @@ export function ChatAll({
   const all = useStaffChatOversight({
     oversee: controller.oversee,
     overseeHistory: controller.overseeHistory,
+    start,
   });
   const names = useMemo(() => namesOf(state), [state]);
   const rows = useMemo(
     () => overseenRows(all.conversations, names, state.userId, now, all.text),
     [all.conversations, names, state.userId, now, all.text],
   );
-  const { room, close } = all;
+  const { room } = all;
+  const closeRoom = all.close;
+  const startedAt = start?.conversationId;
+  const openId = room?.conversation.id;
+  const close = useCallback(() => {
+    if (startedAt !== undefined && openId === startedAt) onBack();
+    else closeRoom();
+  }, [startedAt, openId, onBack, closeRoom]);
   const reading = room !== null;
   useEffect(() => {
     onRoom?.(reading ? close : null);
@@ -281,6 +294,27 @@ function Reading({
     readonly index: number;
     readonly from: string;
   } | null>(null);
+  const lines = useRef<FlatList<OverseenEntry>>(null);
+  // The message it was opened at is brought into view and marked for a moment.
+  const [marked, setMarked] = useState<string | null>(null);
+  const entriesNow = useRef(entries);
+  entriesNow.current = entries;
+  const { found } = room;
+  useEffect(() => {
+    if (found === null) return undefined;
+    setMarked(found);
+    const shown = setTimeout(() => {
+      const index = entriesNow.current.findIndex(
+        (entry) => entry.kind === 'message' && entry.line.id === found,
+      );
+      if (index >= 0) lines.current?.scrollToIndex({ index, viewPosition: 0.5, animated: true });
+    }, 50);
+    const done = setTimeout(() => setMarked(null), ARRIVED_MS);
+    return () => {
+      clearTimeout(shown);
+      clearTimeout(done);
+    };
+  }, [found]);
   const loadPhoto = photos?.load;
   const openPhoto = useCallback(
     (entry: MessageEntry, index: number) =>
@@ -314,7 +348,7 @@ function Reading({
             me={state.userId}
             onAct={nothing}
             onJump={nothing}
-            found={false}
+            found={item.kind === 'message' && item.line.id === marked}
             loadPhoto={loadPhoto}
             onOpenPhoto={openPhoto}
             voices={voices}
@@ -343,7 +377,7 @@ function Reading({
         </View>
       );
     },
-    [entries, state.userId, loadPhoto, openPhoto, voices, videos, files, cards],
+    [entries, marked, state.userId, loadPhoto, openPhoto, voices, videos, files, cards],
   );
   return (
     <AppShell
@@ -388,6 +422,12 @@ function Reading({
       ) : (
         <View style={styles.bleed}>
           <FlatList
+            ref={lines}
+            onScrollToIndexFailed={({ index, averageItemLength }) => {
+              // Not laid out yet: near it first, then at it.
+              lines.current?.scrollToOffset({ offset: index * averageItemLength, animated: false });
+              setTimeout(() => lines.current?.scrollToIndex({ index, viewPosition: 0.5 }), 50);
+            }}
             data={entries}
             inverted
             renderItem={renderEntry}

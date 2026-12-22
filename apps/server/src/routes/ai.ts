@@ -858,7 +858,7 @@ export function createAiRouter(deps: ServerDeps) {
             });
             const conversation = await readConversation(
               db,
-              scope.userId,
+              scope.actor,
               id,
               scope.readable,
               requireDevice(c).storeId,
@@ -982,7 +982,7 @@ export function createAiRouter(deps: ServerDeps) {
             const turns =
               conversationId === undefined
                 ? []
-                : await conversationHistory(db, scope.userId, conversationId, scope.readable);
+                : await conversationHistory(db, scope.actor, conversationId, scope.readable);
             if (turns === null) throw new ApiError('NOT_FOUND');
             return { person: await askPerson(db, scope, tenantId, storeId), history: turns };
           });
@@ -1115,7 +1115,7 @@ export function createAiRouter(deps: ServerDeps) {
             if (!UUID.test(id)) throw new ApiError('NOT_FOUND');
             const conversation = await readConversation(
               db,
-              scope.userId,
+              scope.actor,
               id,
               scope.readable,
               requireDevice(c).storeId,

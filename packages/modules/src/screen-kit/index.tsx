@@ -170,7 +170,12 @@ export {
   type ChatFollow,
   type ChatTurn,
 } from './chat.js';
-export { useHeldRecords, type HeldRecords, type NamedRecord } from './held-records.js';
+export {
+  useHeldRecords,
+  type HeldRecords,
+  type MessagePlace,
+  type NamedRecord,
+} from './held-records.js';
 export {
   useStaffChat,
   useStaffChatPhoto,
@@ -218,7 +223,10 @@ export {
   type StaffChatSearchStage,
 } from './staff-chat-search.js';
 export {
+  ARRIVED_MS,
+  FOUND_MS,
   useStaffChatOversight,
+  type OverseenStart,
   type StaffChatOversight,
   type StaffChatOversightRoom,
   type StaffChatOversightStage,

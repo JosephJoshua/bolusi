@@ -4,7 +4,7 @@
  */
 import type { Page } from '@playwright/test';
 
-import { expect, shoot as check, test } from './qa';
+import { atRest, expect, shoot as check, test } from './qa';
 
 const shoot = (page: Page, name: string) => check(page, 'chat', name);
 const open = (page: Page, state: string) => page.goto(`/?screen=chat&state=${state}`);
@@ -541,6 +541,9 @@ test('a chat is muted from its row or its info, marked in the list and left off 
     .locator('[data-testid^="chat-row-"]')
     .filter({ hasText: 'Bolusi Sorong' })
     .first();
+  // In view and still first: a list that scrolls under a held finger takes the press for a scroll.
+  await row.scrollIntoViewIfNeeded();
+  await atRest(row);
   await row.click({ delay: 700 });
   await expect(page.getByTestId('chat-row-menu').first()).toBeVisible();
   await page.waitForTimeout(300);
