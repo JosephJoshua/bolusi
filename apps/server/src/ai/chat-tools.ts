@@ -22,6 +22,7 @@ import {
 import { searchWords } from '../chat/service.js';
 
 import {
+  clock,
   day,
   listed,
   looks,
@@ -48,11 +49,6 @@ const PHOTO_SHOWN_MAX = 160;
 const PHOTOS_READ_MAX = 400;
 /** The conversations named to a model that asked for one there is not. */
 const CHATS_NAMED = 30;
-const STORE_OFFSET_MS = 9 * 3_600_000;
-
-/** The store's day and clock: "2026-12-22 14:05". */
-const clock = (ms: number): string =>
-  new Date(ms + STORE_OFFSET_MS).toISOString().slice(0, 16).replace('T', ' ');
 
 const cut = (text: string, max: number): string =>
   text.length <= max ? text : `${text.slice(0, max).trimEnd()}…`;

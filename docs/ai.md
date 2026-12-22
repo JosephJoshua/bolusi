@@ -450,6 +450,11 @@ rounds or about 25 seconds, then writes the answer. The tools (`ai/ask-tools.ts`
   approve, a part's stock history, Kiriman, Stok opname, supplier orders and returns. Each runs the
   module's own query on the server as the person (`ai/app-reads.ts`), so the figures and what they may
   see are the screen's, and a new rule there holds here too. The rows are worded by the module;
+- "Riwayat perubahan" and Pelanggan (`ai/record-tools.ts`): `find_changes` goes through the newest
+  2.000 changes that fit, counts them per person and per kind, and lists the newest with each value
+  before and after, for owners only as on that page; `find_customers` lists a store's customers with
+  their visits, what they owe and their deposit, money only for who may read it. A phone number is a
+  mark to the model, like a name;
 - Chat (`ai/chat-tools.ts`, `chat/lookup.ts`): `find_messages` searches the messages with the search
   Chat itself uses, `read_chat` reads one conversation in order (at most 120 messages, or 12 on each
   side of one), `find_chat_tasks` lists the tasks. The model writes two to five searches in other words
@@ -471,7 +476,7 @@ Rules that hold whatever the model writes:
   the person may no longer read that conversation, or a message it was told is deleted (an owner, who
   reads deleted messages in Chat, keeps it). Reading marks nothing as read. A message is sent to the model as it was written,
   so a customer named in one is not a mark unless the conversation already knows the name.
-- Pay, kasbon, attendance, requests to approve and chats are **private** tools. From the moment one is read,
+- Pay, kasbon, attendance, requests to approve, the change history and chats are **private** tools. From the moment one is read,
   every model that question is sent to is on a paid key, and so is every later question of the
   conversation: a free key's provider may learn from what it is sent. With no paid key they are
   refused. A question Tanya AI offered in such a conversation is not learned from at night.

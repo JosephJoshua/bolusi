@@ -69,3 +69,4 @@ export {
   type EditAfterArchiveDeclaration,
   type EditAfterArchiveHit,
 } from './conflict-checks.js';
+export { registerNotesCatalog } from './i18n.js';
