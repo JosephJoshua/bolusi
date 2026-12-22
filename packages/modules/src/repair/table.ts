@@ -50,7 +50,10 @@ export const NO_FACETS: TicketFacets = {
   priceWaiting: false,
 };
 
-export function facetCount(facets: TicketFacets): number {
+/** Which facets are on; `received` may be a range or a phone's quick choice. */
+type Narrowing = Omit<TicketFacets, 'received'> & { readonly received: unknown };
+
+export function facetCount(facets: Narrowing): number {
   return (
     (facets.statuses.length > 0 ? 1 : 0) +
     (facets.technicians.length > 0 ? 1 : 0) +
@@ -146,7 +149,7 @@ export function tableFilter(
  * The facets a queue can use, so a choice made elsewhere (in search, or another queue) never
  * narrows a list without showing on the toolbar.
  */
-export function facetsFor(view: BoardView, facets: TicketFacets): TicketFacets {
+export function facetsFor<F extends Narrowing>(view: BoardView, facets: F): F {
   return {
     ...facets,
     statuses: facets.statuses.filter((status) => statusChoices(view).includes(status)),

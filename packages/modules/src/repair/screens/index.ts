@@ -1,5 +1,6 @@
 // The `repair` module's phone screens, importable only from apps (08 §3.2): the board, ticket detail
 // with its action steps, the intake wizard, the handover and the owner's settings, over a `RepairRuntime` the app binds.
+export { NOT_NARROWED, type BoardNarrowing } from './BoardFilterStep.js';
 export { NoTicketOpen, RepairBoard, type BoardBulk, type RepairBoardProps } from './RepairBoard.js';
 export { StartScreen, type StartScreenProps } from './StartScreen.js';
 export { PracticeBar } from './PracticeBar.js';

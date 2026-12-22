@@ -23,6 +23,7 @@ import {
   NoTicketOpen,
   PhoneCheck,
   PricesSurface,
+  NOT_NARROWED,
   RepairBoard,
   RepairRuntimeProvider,
   TicketDetail,
@@ -30,11 +31,13 @@ import {
   bookingsCount,
   useBookingsToday,
   type BoardBulk,
+  type BoardNarrowing,
   type DiscardGuard,
   type RepairRuntime,
   type StepBack,
 } from '@bolusi/modules/repair/screens';
 import {
+  useListFilterStep,
   usePlaceOpen,
   useTicked,
   type BulkRefusal,
@@ -152,6 +155,9 @@ export function RepairHome({
 
   // Held here: on a phone the board unmounts while a servisan is open, and its queue must survive.
   const [boardView, setBoardView] = useState<BoardView | null>(null);
+  const [narrowing, setNarrowing] = useState<BoardNarrowing>(NOT_NARROWED);
+  // The board's filter step is a step of its own: back closes it, and the tabs give way.
+  const { close: closeFilter, onStep: onFilterStep } = useListFilterStep();
   const [boardEmpty, setBoardEmpty] = useState(false);
   // So do its ticks, across the step that acts on them, with what that step could not change.
   const ticked = useTicked();
@@ -216,6 +222,7 @@ export function RepairHome({
         setView({ kind: 'intake', returns: true });
       } else if (target.kind === 'board') {
         setBoardView(target.view);
+        setNarrowing(NOT_NARROWED);
         setView({ kind: 'board' });
       } else {
         setView({
@@ -293,6 +300,17 @@ export function RepairHome({
       return () => onRegisterSurfaceNav?.(null);
     }
     if (view.kind === 'board') {
+      if (closeFilter !== null) {
+        onRegisterSurfaceNav?.({
+          handleBack: () => {
+            closeFilter();
+            return true;
+          },
+          requestLeave: (proceed) => proceed(),
+          listBeside: false,
+        });
+        return () => onRegisterSurfaceNav?.(null);
+      }
       // Back while servisan are ticked clears the ticks first, as everywhere else on the phone.
       if (!anyTicked) {
         onRegisterSurfaceNav?.(null);
@@ -330,6 +348,7 @@ export function RepairHome({
     sectionStep,
     anyTicked,
     clearTicks,
+    closeFilter,
     onRegisterSurfaceNav,
     runLeave,
     closeTicket,
@@ -345,6 +364,9 @@ export function RepairHome({
     <RepairBoard
       view={boardView}
       onViewChange={setBoardView}
+      narrowing={narrowing}
+      onNarrow={setNarrowing}
+      onFilterStep={onFilterStep}
       syncChip={syncChip}
       avatar={avatar}
       now={now}
@@ -468,6 +490,7 @@ export function RepairHome({
             onCancel={() => setView({ kind: 'board' })}
             onDone={(missing) => {
               setBoardView(missing > 0 ? 'missing' : 'inStore');
+              setNarrowing(NOT_NARROWED);
               setView({ kind: 'board' });
             }}
           />
