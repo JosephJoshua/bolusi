@@ -3,6 +3,7 @@
 import { describe, expect, test } from 'vitest';
 
 import { demoRepairRuntime } from '../src/repair/demo.js';
+import { judgedPort } from '../src/shared/demo-judge.js';
 
 const sort = 'createdAt.desc' as const;
 
@@ -35,6 +36,35 @@ describe('the made-up store', () => {
     await expect(
       technician.run('setCancelFees', { beforeWork: 0, afterWork: 0 } as never),
     ).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+  });
+
+  test('asks for the permission of each record a command writes, as the core does', async () => {
+    const wrote: unknown[] = [];
+    const module = {
+      commands: {
+        lower: {
+          permission: 'uji.sell',
+          input: { parse: (value: unknown) => value },
+          handler: () => ({ ops: [{ type: 'uji.lowered' }], result: null }),
+        },
+      },
+      queries: {},
+    };
+    const port = {
+      query: () => Promise.resolve(null),
+      run: (_name: string, input: unknown) => Promise.resolve(wrote.push(input)),
+    };
+    const run = (held: readonly string[]) =>
+      judgedPort(module, port, (id) => held.includes(id), {
+        context: () => ({ tenantId: 't', storeId: 's', deviceId: 'd', userId: 'u' }),
+        holds: () => true,
+        read: () => Promise.resolve({ rows: [] }),
+        permissionOf: () => 'uji.refund',
+      }).run('lower', {});
+    await expect(run(['uji.sell'])).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    expect(wrote).toEqual([]);
+    await run(['uji.sell', 'uji.refund']);
+    expect(wrote).toHaveLength(1);
   });
 
   test('judges its own made-up ids as real ones, two of them as different', async () => {

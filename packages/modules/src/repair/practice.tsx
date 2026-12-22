@@ -3,6 +3,8 @@
  * database, key or connection, so nothing done in it can reach the store's stock, money, customers
  * or reports; and while it is open nothing leaves the app either (shared/outside.ts).
  */
+import { OWNER_POWER_PERMISSIONS } from '@bolusi/core';
+
 import { tm } from '../money/i18n.js';
 import { PAY_PERMISSION } from '../pay/constants.js';
 import { PURCHASING_PERMISSION } from '../purchasing/constants.js';
@@ -99,6 +101,7 @@ export function practiceRuntime(
       hasPermission(permission) &&
       // The person's own pay is about them, not about a job to learn.
       permission !== PAY_PERMISSION.own,
+    practisingOwner: OWNER_POWER_PERMISSIONS.some(hasPermission),
   });
   /** The pictures that are not of a phone. */
   const pictures = new Map<string, string>();

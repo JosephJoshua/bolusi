@@ -2,7 +2,7 @@
 // fuzzy search, exact phone match and store prices the device's queries give, over seeded rows of
 // a real store's volume. Dev tooling only: no shipping screen imports it. Names here are seeded
 // data, not interface copy.
-import { marginOf, priceForMargin } from './price-margins.queries.js';
+import { marginOf, priceForMargin, type PricePartChoice } from './price-margins.queries.js';
 import { FuzzyIndex } from '@bolusi/core';
 import { demoSynonyms } from '../shared/demo-search-words.js';
 
@@ -102,6 +102,9 @@ export function demoPrices({
   notify,
   typeOrder,
   gradeOrder,
+  everListed,
+  partInBarang,
+  addedParts,
 }: {
   readonly now: number;
   readonly notify: () => void;
@@ -109,6 +112,16 @@ export function demoPrices({
   readonly typeOrder: () => readonly string[];
   /** The business's part grades in its list's order; a row with no grade comes after them. */
   readonly gradeOrder: () => readonly string[];
+  /** Whether a version of the business's list ever had this repair type or grade. */
+  readonly everListed: (list: 'repairTypes' | 'grades', id: string) => boolean;
+  /** A part of Barang; its cost is null while none was bought. */
+  readonly partInBarang: (itemId: string) => {
+    readonly name: string;
+    readonly archived: boolean;
+    readonly cost: number | null;
+  } | null;
+  /** The parts added to Barang since the preview started, to pick beside the list's own. */
+  readonly addedParts: () => readonly PricePartChoice[];
 }): {
   readonly listPrice: (
     device: { readonly brand: string; readonly model: string },
@@ -153,10 +166,11 @@ export function demoPrices({
   const named = new Map<string, string>();
   const partOf = (priceId: string) => {
     const itemId = named.get(priceId) ?? learned.get(priceId)?.itemId;
-    const item = items.find((i) => i.id === itemId);
-    if (item === undefined) return undefined;
+    const item =
+      itemId === undefined ? null : (items.find((i) => i.id === itemId) ?? partInBarang(itemId));
+    if (itemId === undefined || item === null) return undefined;
     return {
-      itemId: item.id,
+      itemId,
       name: item.name,
       cost: item.cost,
       uses: named.has(priceId) ? null : (learned.get(priceId)?.uses ?? null),
@@ -182,9 +196,12 @@ export function demoPrices({
       updatedAt: p.updatedAt,
     };
   };
+  /** Rows taken off the list: a store may still have priced one before it heard. */
+  const removed = new Set<string>();
+  const priceNotFound = () => REPAIR_REFUSALS.refuse('priceNotFound', { code: 'ENTITY_NOT_FOUND' });
   const exists = (id: string): StoredPrice => {
     const found = prices.find((p) => p.id === id);
-    if (found === undefined) throw REPAIR_REFUSALS.refuse('priceNotFound');
+    if (found === undefined) throw priceNotFound();
     return found;
   };
   const sorted = (rows: readonly StoredPrice[]): StoredPrice[] => {
@@ -264,7 +281,8 @@ export function demoPrices({
         if (percent === null) return Promise.resolve({ rows: [], nextCursor: null });
         const rows = prices.flatMap((p) => {
           const part = partOf(p.id);
-          if (part === undefined || part.cost <= (kept.get(p.id) ?? 0)) return [];
+          if (part === undefined || part.cost === null) return [];
+          if (part.cost <= (kept.get(p.id) ?? 0)) return [];
           const priced = row(p);
           const margin = marginOf(priced.amount, part.cost);
           if (margin >= percent) return [];
@@ -310,7 +328,7 @@ export function demoPrices({
         }),
       pricePart: (input) => {
         const priceId = String(input['priceId']);
-        const part = partOf(priceId);
+        const part = prices.some((p) => p.id === priceId) ? partOf(priceId) : undefined;
         return Promise.resolve({
           rows:
             part === undefined
@@ -333,7 +351,7 @@ export function demoPrices({
         const text = String(input['text'] ?? '')
           .trim()
           .toLowerCase();
-        const rows = items.filter((item) =>
+        const rows = [...items, ...addedParts()].filter((item) =>
           text === ''
             ? p.models.some((model) => (item.fits ?? '').includes(model.model))
             : item.name.toLowerCase().includes(text),
@@ -364,7 +382,12 @@ export function demoPrices({
             priceId?: string;
           })[]
         ).map((r) => {
-          if (r.priceId !== undefined) exists(r.priceId);
+          if (!everListed('repairTypes', r.repairType)) {
+            throw REPAIR_REFUSALS.refuse('priceRepairType', { code: 'VALIDATION_FAILED' });
+          }
+          if (r.grade !== null && !everListed('grades', r.grade)) {
+            throw REPAIR_REFUSALS.refuse('priceGrade', { code: 'VALIDATION_FAILED' });
+          }
           minted += 1;
           const id = r.priceId ?? `p-new-${String(minted)}`;
           return {
@@ -384,6 +407,7 @@ export function demoPrices({
       removePrices: (input) => {
         const ids = new Set(input['priceIds'] as string[]);
         for (const id of ids) exists(id);
+        for (const id of ids) removed.add(id);
         prices = prices.filter((p) => !ids.has(p.id));
         notify();
         return { priceIds: [...ids] };
@@ -397,6 +421,13 @@ export function demoPrices({
         const priceId = String(input['priceId']);
         exists(priceId);
         const itemId = (input['itemId'] as string | null) ?? null;
+        if (
+          itemId !== null &&
+          partInBarang(itemId)?.archived !== false &&
+          !items.some((item) => item.id === itemId)
+        ) {
+          throw REPAIR_REFUSALS.refuse('pricePartNotFound', { code: 'ENTITY_NOT_FOUND' });
+        }
         if (itemId === null) named.delete(priceId);
         else named.set(priceId, itemId);
         kept.delete(priceId);
@@ -411,11 +442,9 @@ export function demoPrices({
         return null;
       },
       setStorePrices: (input) => {
-        for (const { priceId, amount } of input['prices'] as {
-          priceId: string;
-          amount: number | null;
-        }[]) {
-          exists(priceId);
+        const set = input['prices'] as { priceId: string; amount: number | null }[];
+        for (const { priceId } of set) if (!removed.has(priceId)) exists(priceId);
+        for (const { priceId, amount } of set) {
           if (amount === null) store.delete(priceId);
           else store.set(priceId, amount);
         }

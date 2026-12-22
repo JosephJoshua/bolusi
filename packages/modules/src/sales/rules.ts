@@ -188,8 +188,27 @@ export const priceCategoriesSetRule: Rule = async (op, { db }) => {
   const { umum, others, basis } = payloadOf<
     Omit<PriceCategoriesSetPayload, 'basis'> & Partial<Pick<PriceCategoriesSetPayload, 'basis'>>
   >(op);
-  const ids = others.map((category) => category.id);
-  if (new Set(ids).size !== ids.length || ids.includes(op.tenantId)) {
+  checkCategoryList(op.tenantId, umum, others);
+  if (basis !== undefined && basis !== (await priceCategoriesBasis(db, op.tenantId))) {
+    throw staleCategories();
+  }
+};
+
+/** The list was saved again since the one this save was made from was read. */
+export const staleCategories = () =>
+  refuse('staleCategories', {
+    code: 'INVALID_TRANSITION',
+    details: { field: 'basis', issue: 'the list was saved again since this one was read' },
+  });
+
+/** Each category is on the list once, under a name of its own; Umum carries the business's id. */
+export function checkCategoryList(
+  tenantId: string,
+  umum: { readonly name: string },
+  others: readonly { readonly id?: string | undefined; readonly name: string }[],
+): void {
+  const ids = others.flatMap((category) => category.id ?? []);
+  if (new Set(ids).size !== ids.length || ids.includes(tenantId)) {
     throw refuse('listedTwice', {
       code: 'VALIDATION_FAILED',
       details: { field: 'others', issue: 'a category is listed twice' },
@@ -202,13 +221,7 @@ export const priceCategoriesSetRule: Rule = async (op, { db }) => {
       details: { field: 'others', issue: 'two categories share a name' },
     });
   }
-  if (basis !== undefined && basis !== (await priceCategoriesBasis(db, op.tenantId))) {
-    throw refuse('staleCategories', {
-      code: 'INVALID_TRANSITION',
-      details: { field: 'basis', issue: 'the list was saved again since this one was read' },
-    });
-  }
-};
+}
 
 /** When the category list was last saved (Umum's row, listed in every save); null if never. */
 export async function priceCategoriesBasis(db: Db, tenantId: string): Promise<number | null> {
