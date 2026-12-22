@@ -585,6 +585,59 @@ test('Tanya AI: pay, attendance, goods on their way, changes and chats are read 
   }
 });
 
+test('Tanya AI: a photo goes with the question and opens whole from it', async ({ page }) => {
+  await open(page, 'assistant', 'ready');
+  const add = async (source: 'camera' | 'file'): Promise<void> => {
+    await page.getByTestId('assistant-composer.attach').click();
+    await page.getByTestId(`assistant-photo-source-${source}`).click();
+  };
+  await page.getByTestId('assistant-composer.attach').click();
+  await expect(page.getByTestId('assistant-photo-source-camera')).toBeVisible();
+  await check(page, 'screens', 'assistant-photo-sources');
+  await page.getByTestId('assistant-photo-source-camera').click();
+  await expect(page.getByTestId('assistant-staged-remove-0')).toBeVisible();
+  await add('file');
+  await expect(page.getByTestId('assistant-staged-remove-1')).toBeVisible();
+  await check(page, 'screens', 'assistant-photo-staged');
+  // The most a question holds, said; one opens whole before it is sent.
+  await add('file');
+  await expect(page.getByTestId('assistant-staged-remove-2')).toBeVisible();
+  await expect(page.getByTestId('assistant-composer.attach')).toHaveCount(0);
+  await check(page, 'screens', 'assistant-photo-most');
+  await page.getByTestId('assistant-staged-open-1').click();
+  await expect(page.getByTestId('assistant-viewer.position')).toHaveText('2 dari 3');
+  await page.getByTestId('assistant-viewer').getByRole('button', { name: 'Tutup' }).click();
+  await page.getByTestId('assistant-staged-remove-2').click();
+  await page.getByTestId('assistant-staged-remove-1').click();
+  await expect(page.getByTestId('assistant-staged-remove-1')).toHaveCount(0);
+  // The photo alone is a question.
+  await page.getByTestId('assistant-composer.send').click();
+  await expect(page.getByTestId('assistant-answer')).toBeVisible();
+  await expect(page.getByTestId('assistant-staged')).toHaveCount(0);
+  await check(page, 'screens', 'assistant-photo-answer');
+  await page.getByTestId('assistant-asked-photo-0').click();
+  await expect(page.getByTestId('assistant-viewer').getByRole('img').first()).toBeVisible();
+  await check(page, 'screens', 'assistant-photo-open');
+});
+
+test('Tanya AI: a store cost asked for with its nota keeps that photo on the card', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=owner-ai');
+  await page.getByTestId('beranda-sections.summary').first().click();
+  await page.getByTestId('beranda-ask').click();
+  await page.getByTestId('assistant-composer.attach').click();
+  await page.getByTestId('assistant-photo-source-camera').click();
+  await expect(page.getByTestId('assistant-staged-remove-0')).toBeVisible();
+  await page
+    .getByTestId('assistant-composer.field')
+    .first()
+    .fill('Catat biaya token listrik 350 ribu');
+  await page.getByTestId('assistant-composer.send').click();
+  await expect(page.getByTestId('assistant-draft')).toContainText('Rp 350.000');
+  await check(page, 'screens', 'assistant-draft-nota');
+});
+
 test('Tanya AI: asking back, stopping, rating and the history of conversations', async ({
   page,
 }) => {

@@ -768,7 +768,12 @@
   "assistant": {
     "title": "Tanya AI",
     "field": "Pertanyaan",
-    "placeholder": "Tulis pertanyaan Anda",
+    "placeholder": "Tulis pertanyaan",
+    "photo": {
+      "reading": "Menyiapkan foto",
+      "most": "Paling banyak {count} foto.",
+      "question": "Tolong jelaskan foto ini."
+    },
     "send": "Kirim pertanyaan",
     "asking": "Menghitung…",
     "noStores": "Belum ada toko",

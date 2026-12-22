@@ -1,6 +1,6 @@
 // The cash drawer's own steps, the same on the phone and the PC: counting it, moving money in or
 // out of it, and settling a count that came out different. Each app only draws the form.
-import { PLATFORM_PERMISSION } from '@bolusi/core';
+import { ORPHAN_RETENTION_MS, PLATFORM_PERMISSION } from '@bolusi/core';
 import {
   formatDayInText,
   formatDayTime,
@@ -262,7 +262,7 @@ export function useCashMove(
   );
   const blocked = ask.asking && !ask.mayAsk;
   // A store cost carries its receipt photo; one asked of the owner is photographed once approved.
-  const [receipt, setReceipt] = useState<MediaRef | null>(null);
+  const [receipt, setReceipt] = useState<MediaRef | null>(prefill?.receipt ?? null);
   const needsReceipt = kind === 'expense' && !ask.asking;
   const { depositAccount } = check;
   // Where the cost could go through a bank account instead, the drawer's shortfall says so.
@@ -342,6 +342,15 @@ export function useCashMove(
       : { aiTurnId: prefill.aiTurnId };
   const submit = (): void => {
     if (missing !== null || amount === null || blocked) return;
+    // The photo it came with is cleared from this device a day after it was taken: it is taken again.
+    if (
+      receipt !== null &&
+      receipt.mediaId === prefill?.receipt?.mediaId &&
+      Date.now() - receipt.capturedAt >= ORPHAN_RETENTION_MS
+    ) {
+      setReceipt(null);
+      return;
+    }
     if (ask.asking) {
       void runner
         .run(() =>

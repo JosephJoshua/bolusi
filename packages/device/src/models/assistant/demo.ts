@@ -420,6 +420,14 @@ const FIGURES: readonly MeasureRes[] = [ANSWER, MONTH, COSTS, PARTS, STOCK].flat
   figuresOf(one),
 );
 
+/** What it says of any photo sent to it. */
+const DEMO_PHOTO_ANSWER: AskRes = {
+  answer:
+    'Ini nota **Sumber Jaya Sparepart** tanggal 28 November, totalnya **Rp\u00a01.250.000**: 5 LCD Samsung A14 dan 3 baterai Vivo Y12. Tanggal jatuh temponya tidak terbaca di foto.',
+  sources: [],
+  followUps: ['Apakah nota ini sudah dicatat?', 'Berapa stok LCD Samsung A14 sekarang?'],
+};
+
 interface DemoConversation {
   readonly id: string;
   updatedAt: number;
@@ -429,6 +437,7 @@ interface DemoConversation {
     readonly res: AskRes;
     readonly summary?: SummaryRes;
     readonly reminded?: true;
+    readonly photos?: readonly string[];
   }[];
 }
 
@@ -786,6 +795,8 @@ export function createDemoAssistantControls({
       ],
     },
   ];
+  /** The photos sent with its questions, as the server keeps them. */
+  const demoPhotos = new Map<string, string>();
   const conversationRes = (one: DemoConversation) => ({
     id: one.id,
     title: one.turns[0]?.question ?? '',
@@ -805,6 +816,7 @@ export function createDemoAssistantControls({
               memories.some((kept) => kept.id === one.id),
             ),
           }),
+      ...(turn.photos === undefined ? {} : { photos: [...turn.photos] }),
       ...(turn.summary === undefined ? {} : { summary: turn.summary }),
       ...(turn.reminded === undefined ? {} : { reminded: turn.reminded }),
       helpful: null,
@@ -932,7 +944,11 @@ export function createDemoAssistantControls({
       const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
       const stopped = () => follow.signal?.aborted === true;
       const res =
-        demoCorrection(question, conversationId) ?? demoRemember(question) ?? demoAnswer(question);
+        demoCorrection(question, conversationId) ??
+        demoRemember(question) ??
+        ((follow.photos ?? []).length > 0 && !/^\s*catat/i.test(question)
+          ? DEMO_PHOTO_ANSWER
+          : demoAnswer(question));
       follow.onStep?.({ kind: 'thinking' });
       await wait(500);
       if (res.sources.length > 0) {
@@ -964,7 +980,12 @@ export function createDemoAssistantControls({
         conversations.unshift(conversation);
       }
       const turnId = demoTurnId();
-      conversation.turns.push({ id: turnId, question, res });
+      const photos = (follow.photos ?? []).map(({ image }) => {
+        const id = demoTurnId();
+        demoPhotos.set(id, `data:image/jpeg;base64,${image}`);
+        return id;
+      });
+      conversation.turns.push({ id: turnId, question, res, photos });
       conversation.updatedAt = Date.now();
       const outcome: AssistantOutcome = {
         kind: 'answered',
@@ -1008,6 +1029,7 @@ export function createDemoAssistantControls({
         ),
       };
     },
+    questionPhoto: (_conversationId, photoId) => Promise.resolve(demoPhotos.get(photoId) ?? null),
     openConversation: async (id) => {
       await new Promise((resolve) => setTimeout(resolve, 300));
       const one = conversations.find((each) => each.id === id);

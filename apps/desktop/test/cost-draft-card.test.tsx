@@ -9,6 +9,7 @@ import {
   registerMoneyCatalog,
   type MoneyRuntime,
 } from '@bolusi/modules/money/desktop';
+import type { MediaRef } from '@bolusi/schemas';
 import { TooltipProvider } from '@bolusi/ui-web';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -107,6 +108,49 @@ describe('a drafted store cost', () => {
     show(ledger().runtime);
     expect((await card()).textContent).toContain('Toko Sorong Kota');
     expect(primary()!.textContent).toBe('Foto nota');
+  });
+
+  it('has the photo of its question, asked for again once this device may have cleared it', async () => {
+    const receipt = (capturedAt: number): MediaRef => ({
+      mediaId: '01920000-0000-7000-8000-00000000f001',
+      sha256: 'a'.repeat(64),
+      mime: 'image/jpeg',
+      type: 'image',
+      sizeBytes: 10,
+      capturedAt,
+      location: null,
+      userId: 'u',
+      deviceId: 'd',
+    });
+    const runs: string[] = [];
+    const kas = ledger().runtime;
+    const runtime = {
+      ...kas,
+      query: (name: string, input: never) =>
+        name === 'cashDrawer'
+          ? Promise.resolve({ rows: [{ expected: 500_000, counts: [] }] })
+          : kas.query(name as 'moneyEntries', input),
+      loadThumbnail: () => Promise.resolve({ kind: 'unavailable' }),
+      run: (name: string) => {
+        runs.push(name);
+        return new Promise(() => undefined);
+      },
+    } as unknown as MoneyRuntime;
+    const save = async (): Promise<void> => {
+      await waitFor(() => {
+        expect(primary()!.textContent).toBe('Simpan');
+        expect((primary() as HTMLButtonElement).disabled).toBe(false);
+      });
+      fireEvent.click(primary()!);
+    };
+    show(runtime, { receipt: receipt(Date.now() - 25 * 3_600_000) });
+    await save();
+    await waitFor(() => expect(primary()!.textContent).toBe('Foto nota'));
+    expect(runs).toEqual([]);
+    cleanup();
+    show(runtime, { receipt: receipt(Date.now()) });
+    await save();
+    await waitFor(() => expect(runs).toEqual(['moveCash']));
   });
 
   it('corrected by a later answer, has nothing to press', async () => {

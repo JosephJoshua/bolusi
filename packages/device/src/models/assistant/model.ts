@@ -11,6 +11,7 @@ import {
   type AskStep,
   type ConversationRes,
   type ConversationsRes,
+  type MediaRef,
   type MemoriesRes,
   type ReminderDraft,
   type SummaryRes,
@@ -74,6 +75,10 @@ export function openChoices(
   return last?.outcome?.kind === 'answered' && !last.hidden ? last.outcome.answer.choices : [];
 }
 
+/** Whether what came back is a question to the person. */
+export const askedBack = (outcome: AssistantOutcome | null): boolean =>
+  outcome?.kind === 'answered' && outcome.answer.choices.length > 0;
+
 /** A drafted piece of work, shown under the answer as the card that saves it. */
 export interface AnsweredDraft {
   readonly key: string;
@@ -84,6 +89,8 @@ export interface AnsweredDraft {
 
 /** One that is saved in the app itself, on its module's own card. */
 export interface AnsweredWork extends AnsweredDraft {
+  /** The photo of a cost's receipt, where the question that drafted it came with one. */
+  readonly receipt: MediaRef | null;
   readonly draft: Exclude<AiDraft, ReminderDraft>;
 }
 
@@ -192,6 +199,8 @@ export interface AssistantTurn {
   readonly hidden: boolean;
   /** The person's thumbs up (true) or down (false), if given. */
   readonly helpful: boolean | null;
+  /** The photos sent with it, by the id each is read under. */
+  readonly photos: readonly string[];
   /** When a reminder said it by itself ("Hari ini 08.00"); null where the person asked. */
   readonly reminded: string | null;
 }
@@ -351,6 +360,7 @@ export function conversationTurns(res: ConversationRes): readonly AssistantTurn[
     },
     hidden: turn.hidden === true,
     helpful: turn.helpful,
+    photos: turn.photos ?? [],
     reminded: turn.reminded === true ? formatDayTime(turn.askedAt) : null,
   }));
 }
@@ -363,6 +373,10 @@ export function assistantKept(
   const { conversationId, turnId } = outcome.answer;
   return conversationId === null || turnId === null ? null : { conversationId, turnId };
 }
+
+/** Asking the same again may bring an answer. */
+export const retriable = (reason: AssistantFailure): boolean =>
+  reason === 'offline' || reason === 'unavailable';
 
 /** Why no answer came, as the screen says it. */
 export function assistantFailure(reason: AssistantFailure): string {

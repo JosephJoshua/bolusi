@@ -90,6 +90,7 @@ import {
   type StaffChatCards,
   type StaffChatFiles,
   type StaffChatPhotos,
+  type ChatPhotoParts,
   type StaffChatVideos,
   type VideoCapture,
   type VideoPlayback,
@@ -176,6 +177,7 @@ import { setDataArriving } from '@bolusi/ui/arrival';
 import { syncChipAccessibilityLabels } from './src/screens/sync-status/chip-a11y.js';
 import { CaptureScreen } from './src/media/CaptureScreen.js';
 import type { CaptureSurface } from './src/media/CaptureHost.js';
+import { createAskPhotoReader } from '@bolusi/device/media/ask-photo';
 import type { SignatureSurface } from './src/media/SignatureHost.js';
 import { SignaturePadScreen } from './src/media/SignaturePadScreen.js';
 import type { VideoSurface } from './src/media/VideoHost.js';
@@ -510,6 +512,8 @@ export interface AppProps {
   readonly overview?: OverviewControls | undefined;
   /** The microphone for Tanya AI's questions asked out loud; absent where nothing can record. */
   readonly useVoiceRecorder?: (() => VoiceRecorder | undefined) | undefined;
+  /** Reads a file of the app's in base64, bound at index.ts; absent, no photo is asked about. */
+  readonly fileBase64?: ((uri: string) => Promise<string>) | undefined;
   /** Keeping and playing voice notes in the staff chat; absent where the device can do neither. */
   readonly chatVoices?: Pick<ChatVoices, 'keep' | 'usePlayback'> | undefined;
   /** Chat: choosing a PDF and handing one to the app that opens it; absent on a device without them. */
@@ -1377,6 +1381,15 @@ export default function App(props: AppProps): React.JSX.Element {
           },
     [chatPhotoSource, chatPick],
   );
+  // And in a question to Tanya AI, sent as a small copy; the file stays on this phone.
+  const base64Of = props.fileBase64;
+  const askPhotos = useMemo<ChatPhotoParts | undefined>(
+    () =>
+      chatPhotos === undefined || base64Of === undefined
+        ? undefined
+        : { ...chatPhotos, read: createAskPhotoReader(chatPhotos.load, base64Of) },
+    [base64Of, chatPhotos],
+  );
   const chatVideoParts = props.chatVideos;
   const chatVideos = useMemo<StaffChatVideos | undefined>(
     () =>
@@ -1949,7 +1962,7 @@ export default function App(props: AppProps): React.JSX.Element {
     itemsRuntime !== undefined &&
     opensPurchasing(itemsRuntime, buying) &&
     buysParts(buying);
-  const draftCards: DraftCards = ({ draft, turnId }, leave, corrected) => {
+  const draftCards: DraftCards = ({ draft, turnId, receipt }, leave, corrected) => {
     const openOrders = (
       target: { readonly orderId: string } | { readonly newOrder: OrderDraft },
     ): void => {
@@ -1967,7 +1980,7 @@ export default function App(props: AppProps): React.JSX.Element {
         return moneyRuntime !== null && recordsCost ? (
           <MoneyRuntimeProvider runtime={moneyRuntime}>
             <CostDraftCard
-              draft={{ ...draft, turnId, corrected }}
+              draft={{ ...draft, turnId, corrected, receipt }}
               onOpenKas={() => {
                 leave();
                 setRoute('home');
@@ -3156,6 +3169,7 @@ export default function App(props: AppProps): React.JSX.Element {
                           key={`open-${String(assistantOpen?.tap ?? 0)}`}
                           controls={props.assistant}
                           useVoiceRecorder={props.useVoiceRecorder}
+                          photoParts={askPhotos}
                           summaryDay={assistantOpen?.summaryDay}
                           toldIn={assistantOpen?.toldIn}
                           offline={props.sync.isOffline}

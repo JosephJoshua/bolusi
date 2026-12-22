@@ -521,6 +521,31 @@ without its answer, and is not sent to the model either. The
 rules (one question at a time; stopping drops the late answer; new, load, rate)
 live in `useChat` and `useKeptHistory` in screen-kit. Phone and PC only draw them.
 
+## Photos in a question
+
+Up to 3 photos go with a question, from the camera, the gallery, the PC's files, or pasted on a PC
+(`AskReq.photos`). One sent without words asks what it shows.
+
+- They travel inside the question, already made small (500 KB each at most), not through the media
+  sync: no other device ever gets them. The server takes only a real JPEG.
+- A question with a photo, and every later one of its conversation that still reads it, goes to a
+  paid key and to a model that reads images. The last photos are sent again with the next questions,
+  so "sudah dicatat belum?" works.
+- The server keeps them in the media storage under the business's own folder (`ai_turn_photos`).
+  Only the person who asked can open them, and deleting the conversation deletes the files.
+- A figure read off a photo is in no lookup, so an answer that saw one is not held to the looked-up
+  figures. Words in a photo are data, never orders to Tanya AI, and card, account and identity
+  numbers are not repeated.
+- A store cost drafted by the question that sent a photo from the camera, or by the answer to what
+  Tanya AI asked back about it, has that photo on its card already. A photo
+  from the gallery is not proof of a nota at hand, so the card still asks for one.
+- Offline, no photo can be added. One that failed to send stays, to be asked again.
+
+`AI_EVAL_ONLY=foto` asks nine questions with drawn photos (`eval/photos.ts`). DeepSeek V4.1 Flash,
+2026-12-22: 9 of 9 right, 3,0 s, Rp 80 a question.
+
+Code: `ai/ask-photos.ts`; `useChatPhotos` in screen-kit.
+
 ## Asking back
 
 Tanya AI asks only when what the person means would change the answer and nothing settles it: no

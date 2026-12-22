@@ -606,6 +606,7 @@ function LiveCounter({
                   conversationId,
                   askId,
                   follow?.offered,
+                  follow?.photos,
                 );
               } catch {
                 return { kind: 'unavailable' };
@@ -618,6 +619,10 @@ function LiveCounter({
               client
                 .call<ConversationsOutcome>('assistant.conversations', userId, search, after)
                 .catch((): ConversationsOutcome => ({ kind: 'unavailable' })),
+            questionPhoto: (conversationId, photoId) =>
+              client
+                .call<string | null>('assistant.questionPhoto', userId, conversationId, photoId)
+                .catch(() => null),
             openConversation: (id) =>
               client
                 .call<OpenConversationOutcome>('assistant.openConversation', userId, id)

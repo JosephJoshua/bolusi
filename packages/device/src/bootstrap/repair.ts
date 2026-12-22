@@ -80,7 +80,7 @@ export function repairMediaSeamsFor(
 }
 
 /**
- * Pick a picture from the gallery (the store logo) into the media pipeline, signed by the session
+ * Pick a picture from the gallery (a photo, the store logo) into the media pipeline, signed by the session
  * user. Absent without a media client or a gallery, and the settings screen offers no picker.
  */
 export function galleryPickerFor(
@@ -89,8 +89,8 @@ export function galleryPickerFor(
   gallery: GalleryPort | undefined,
 ): PhotoCapture | undefined {
   if (media === null || gallery === undefined) return undefined;
-  return async () => {
-    const picked = await gallery.pick();
+  return async (request) => {
+    const picked = await gallery.pick(request?.logo === true ? 'logo' : 'photo');
     if (picked === null) return null;
     const outcome = await media.importImage(identity, picked);
     if (outcome.kind === 'refused_low_storage') throw new Error('storage is nearly full');

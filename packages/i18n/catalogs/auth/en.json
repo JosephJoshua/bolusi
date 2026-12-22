@@ -769,6 +769,11 @@
     "title": "Ask AI",
     "field": "Question",
     "placeholder": "Type your question",
+    "photo": {
+      "reading": "Preparing the photo",
+      "most": "At most {count} photos.",
+      "question": "Please explain this photo."
+    },
     "send": "Send question",
     "asking": "Counting…",
     "noStores": "No stores yet",

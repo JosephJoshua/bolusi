@@ -90,7 +90,7 @@ import { expoChatDocuments, pickSpreadsheet } from './src/media/native-documents
 import { expoSaveFile, expoSharePlatform } from './src/media/native-share.js';
 import { createKtpTextReader } from '@bolusi/device/media/ktp-reader';
 import { createFetchMediaTransport } from '@bolusi/device/media/transport';
-import { eraseAppFiles, phonePhotoFiles, sha256Hex } from './src/media/files.js';
+import { eraseAppFiles, fileBase64, phonePhotoFiles, sha256Hex } from './src/media/files.js';
 import { createPhonePhotoLoader } from '@bolusi/device/media/phone-photos';
 import { appStatePort } from './src/ports/app-state.js';
 import { startAppUpdates, updateNow } from './src/bootstrap/app-updates.js';
@@ -841,6 +841,7 @@ function buildRootProps(): RootProps {
     scanPlatform: createExpoScanPlatform(),
     videoPlatform: createExpoVideoPlatform(),
     useVoiceRecorder: useNativeVoiceRecorder,
+    fileBase64,
     voiceDeck,
     lessonVoice: lessonVoice(voiceDeck),
     chatDocuments: expoChatDocuments,

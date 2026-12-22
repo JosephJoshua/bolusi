@@ -1310,6 +1310,28 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     unauthenticated: UNAUTH_DENIED,
     unauthenticatedRequest: unauthLeg('GET', (ctx) => `/v1/ai/conversations/${ctx.tenantBUserId}`),
   },
+  'GET /v1/ai/conversations/:id/photos/:photoId': {
+    // A photo is read only in the acting person's own conversation; another business's person is
+    // not one of this device's.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: `/v1/ai/conversations/${ctx.tenantBUserId}/photos/${ctx.tenantBUserId}`,
+      init: {
+        method: 'GET',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: "a photo is in the person's own conversation, not in a store",
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg(
+      'GET',
+      (ctx) => `/v1/ai/conversations/${ctx.tenantBUserId}/photos/${ctx.tenantBUserId}`,
+    ),
+  },
   'DELETE /v1/ai/conversations/:id': {
     // A conversation is the acting person's own; another business's person is not one of this device's.
     crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
