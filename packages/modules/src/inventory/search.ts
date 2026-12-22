@@ -13,7 +13,9 @@ import { parseValues } from './categories.js';
 import { INVENTORY_ITEM_ENTITY, INVENTORY_TABLE, TAG_FACET } from './constants.js';
 import type { InventoryDatabase } from './schema.js';
 
-type Db = ReadonlyProjectionDb<InventoryDatabase>;
+/** Items need only their own tables, so any module that holds them can search them. */
+type ItemsDb = Pick<InventoryDatabase, 'inventoryItems' | 'inventoryItemFacets'>;
+type Db = ReadonlyProjectionDb<ItemsDb>;
 
 /** SQLite caps bound parameters; a big sync can change thousands of parts at once. */
 const CHUNK = 500;
@@ -66,7 +68,7 @@ function documents(rows: readonly PartSearchRow[], tags: ReadonlyMap<string, str
   );
 }
 
-export const itemSearchSource: SearchSource<InventoryDatabase> = {
+const itemSource: SearchSource<ItemsDb> = {
   name: 'inventory.items',
   tables: [INVENTORY_TABLE.items, INVENTORY_TABLE.facets],
   entityTypes: [INVENTORY_ITEM_ENTITY],
@@ -84,3 +86,10 @@ export const itemSearchSource: SearchSource<InventoryDatabase> = {
     return { documents: found, checked: ids };
   },
 };
+
+/** Items by name, phone, code or tag, for any module whose database holds the item tables. */
+export function itemSearchFor<DB extends ItemsDb>(): SearchSource<DB> {
+  return itemSource as unknown as SearchSource<DB>;
+}
+
+export const itemSearchSource = itemSearchFor<InventoryDatabase>();

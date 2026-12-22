@@ -14,6 +14,7 @@ import {
   ListRow,
   QuantityStepper,
   Rows,
+  size,
   space,
   SwitchRow,
   Text,
@@ -45,8 +46,7 @@ import {
   saleRowDetail,
   saleWhoLine,
   useSalesDay,
-  useSaleByNumber,
-  useSearchedSales,
+  useSalesSearch,
 } from '../history.js';
 import { tsales } from '../i18n.js';
 import { paketsSaving } from '../paket.js';
@@ -109,9 +109,8 @@ export function SalesHistorySurface({
   const [over, setOver] = useState<SaleStep | null>(null);
   const [text, setText] = useState('');
   const history = useSalesDay(now, day, setDay);
-  const rows = useSearchedSales(history.all, text);
-  const elsewhere = useSaleByNumber(text, history.all);
-  const found = rows.length === 0 && elsewhere !== null;
+  const search = useSalesSearch(history, text);
+  const rows = search.rows;
   const saleRow = (row: DaySaleRow, when: string, rowTestID: string) => (
     <AmountRow
       key={row.id}
@@ -164,13 +163,21 @@ export function SalesHistorySurface({
           placeholder={tsales('sales.history.search')}
           clearLabel={t('core.action.clearSearch')}
           actions={[]}
-          download={history.download(() => rows)}
+          download={history.download(() => rows, search.on)}
           narrowed={text.trim() !== ''}
           testID={testID}
         />
       </View>
-      {/* A sale found by its number from another day: the day shown says nothing about it. */}
-      {found ? null : (
+      {/* A search looks through every day, so the day's stepper gives way. */}
+      {search.on ? (
+        <View style={styles.allDaysRow}>
+          <Text style={styles.allDays} testID={`${testID}.allDays`}>
+            {rows.length === 0 || search.more
+              ? tsales('sales.history.allDays')
+              : tsales('sales.history.allDaysFound', { count: rows.length })}
+          </Text>
+        </View>
+      ) : (
         <DayStepper
           label={history.dayLabel}
           previousLabel={tsales('sales.history.previousDay')}
@@ -180,7 +187,7 @@ export function SalesHistorySurface({
           testID={testID}
         />
       )}
-      {found || history.summary === null ? null : (
+      {search.on || history.summary === null ? null : (
         <Text style={styles.summary} testID={`${testID}.summary`}>
           {history.summary}
         </Text>
@@ -192,17 +199,17 @@ export function SalesHistorySurface({
         testID={testID}
       >
         {({ more }) =>
-          found && elsewhere !== null ? (
-            // A receipt number from another day: the same row as the day's, with its date.
-            <View>
-              <Rows>
-                {saleRow(elsewhere, formatDayTime(elsewhere.soldAt), `${testID}.byNumber`)}
-              </Rows>
-            </View>
-          ) : history.all.length === 0 ? (
-            <EmptyState title={history.emptyTitle} testID={`${testID}.empty`} />
-          ) : rows.length === 0 ? (
-            <EmptyState title={tsales('sales.history.noMatches')} testID={`${testID}.noMatches`} />
+          rows.length === 0 ? (
+            search.on ? (
+              search.busy ? null : (
+                <EmptyState
+                  title={tsales('sales.history.noMatches')}
+                  testID={`${testID}.noMatches`}
+                />
+              )
+            ) : (
+              <EmptyState title={history.emptyTitle} testID={`${testID}.empty`} />
+            )
           ) : (
             // The slot under the search does not scroll: the day's rows scroll in what is left of
             // it, clipped above the tabs.
@@ -212,11 +219,19 @@ export function SalesHistorySurface({
               testID={`${testID}.list`}
             >
               <Rows>
-                {rows.map((row) => saleRow(row, formatTime(row.soldAt), `${testID}.row.${row.id}`))}
+                {rows.map((row) =>
+                  saleRow(
+                    row,
+                    search.on ? formatDayTime(row.soldAt, now()) : formatTime(row.soldAt),
+                    `${testID}.row.${row.id}`,
+                  ),
+                )}
               </Rows>
-              {more ? (
+              {(search.on ? search.more : more) ? (
                 <Text style={styles.muted} testID={`${testID}.more`}>
-                  {tsales('sales.history.more')}
+                  {search.on
+                    ? tsales('sales.history.foundMore', { count: rows.length })
+                    : tsales('sales.history.more')}
                 </Text>
               ) : null}
             </ScrollView>
@@ -1179,6 +1194,9 @@ const styles = StyleSheet.create({
   },
   cancelledTitle: { ...type.body, color: color.onDangerBg, fontWeight: '600' },
   cancelledReason: { ...type.bodySm, color: color.onDangerBg },
+  // As tall as the day's stepper it stands in for, so the list keeps its place.
+  allDaysRow: { minHeight: size.control, justifyContent: 'center' },
+  allDays: { ...type.body, fontWeight: '600', color: color.text },
   summary: { ...type.bodySm, color: color.textMuted, textAlign: 'center', marginBottom: space.sm },
 });
 

@@ -19,6 +19,7 @@ import {
   orderStage,
   receiptMakesOrderOver,
   type OrderDetailRow,
+  type OrderRow,
 } from '../src/purchasing/index.js';
 import { receiveHint, showsReceived, unpricedCount } from '../src/purchasing/order-form.js';
 import { loadOrderPages, type PurchasingRuntime } from '../src/purchasing/runtime.js';
@@ -729,6 +730,54 @@ describe('a Kasir counting a delivery in', () => {
     expect(await ids(h.cashierId)).toEqual([orderId]);
   });
 
+  test('an order is overdue once its supplier usually would have delivered', async () => {
+    const h = await harness(7117);
+    const day = 86_400_000;
+    const { supplierId, lcd, battery, orderId } = await placed(h);
+    const overdue = async (id: string, now: number | null = h.now()) => ({
+      listed: (
+        (await h.purchasingQuery('listOrders', { now, filter: 'open' }, h.cashierId))
+          .rows as OrderRow[]
+      ).find((row) => row.id === id)?.overdueDays,
+      opened: (
+        (await h.purchasingQuery('getOrder', { orderId: id, now }, h.cashierId)).rows as OrderRow[]
+      )[0]?.overdueDays,
+    });
+    // Nothing known of this supplier yet: 14 days and 3 to spare.
+    h.advance(17 * day);
+    expect(await overdue(orderId)).toEqual({ listed: null, opened: null });
+    h.advance(day);
+    expect(await overdue(orderId)).toEqual({ listed: 18, opened: 18 });
+    expect(await overdue(orderId, null)).toEqual({ listed: null, opened: null });
+    // Part of it came: it is no longer an order nothing came of.
+    await h.purchasing('receiveOrder', { orderId, lines: [{ itemId: lcd, qty: 1 }] }, h.cashierId);
+    expect(await overdue(orderId)).toEqual({ listed: null, opened: null });
+
+    // The owner says this supplier takes 2 days: 2 and 3 to spare.
+    await h.runInventory(
+      'setArrivalDays',
+      { source: { kind: 'supplier', id: supplierId }, days: 2 },
+      h.storeOwnerId,
+    );
+    const { orderId: next } = (await h.purchasing(
+      'draftOrder',
+      { supplierId, note: null, lines: [{ itemId: battery, qty: 1 }], place: true },
+      h.storeOwnerId,
+    )) as { orderId: string };
+    h.advance(5 * day);
+    expect((await overdue(next)).listed).toBeNull();
+    h.advance(day);
+    expect((await overdue(next)).listed).toBe(6);
+    // It leads the list over a newer order still on time.
+    const { orderId: newer } = (await h.purchasing(
+      'draftOrder',
+      { supplierId, note: null, lines: [{ itemId: battery, qty: 1 }], place: true },
+      h.storeOwnerId,
+    )) as { orderId: string };
+    const listed = (await h.purchasingQuery('listOrders', { now: h.now() }, h.cashierId)).rows;
+    expect((listed as OrderRow[]).map((row) => row.id)).toEqual([next, newer, orderId]);
+  });
+
   test('a technician, who does not receive, can neither see nor receive an order', async () => {
     const h = await harness(7115);
     const { lcd, orderId } = await placed(h);
@@ -980,8 +1029,8 @@ describe('review round 2 (2026-10-31)', () => {
     expect(loaded.hasMore).toBe(false);
     const find = { text: 'sumber', supplierIds: ['s-1'] };
     expect(asked).toEqual([
-      { filter: 'done', ...find, limit: 2, offset: 0 },
-      { filter: 'done', ...find, limit: 2, offset: 2 },
+      { filter: 'done', ...find, limit: 2, now: expect.any(Number), offset: 0 },
+      { filter: 'done', ...find, limit: 2, now: expect.any(Number), offset: 2 },
     ]);
   });
 

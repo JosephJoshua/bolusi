@@ -6,6 +6,7 @@
 import { useMemo, useRef } from 'react';
 
 import type { QueryState } from '../screen-kit/index.js';
+import { dayStart } from '../money/kas.js';
 import { categoryName } from '../sales/category-settings.js';
 import { SALES_PERMISSION } from '../sales/constants.js';
 import type { CategoryPrice, PriceCategoryRow } from '../sales/queries.js';
@@ -98,10 +99,11 @@ export function usePriceCheck(
       let next: string | null = '0';
       for (let n = 0; n < pages && next !== null; n += 1) {
         const page: { readonly rows: readonly ItemRow[]; readonly nextCursor: string | null } =
-          await rt.query(
-            'listItems',
-            listInput(NO_FILTER, text, { limit: PRICE_CHECK_PAGE, offset: Number(next) }, now),
-          );
+          await rt.query('listItems', {
+            ...listInput(NO_FILTER, text, { limit: PRICE_CHECK_PAGE, offset: Number(next) }, now),
+            // Best sellers first, counted up to this morning so rows keep their place all day.
+            bestSellersAt: dayStart(now),
+          });
         rows = [...rows, ...page.rows];
         next = page.nextCursor;
       }

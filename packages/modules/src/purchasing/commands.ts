@@ -207,7 +207,7 @@ async function requireActiveSupplier(ctx: CommandContext, supplierId: string): P
 }
 
 async function loadOrder(ctx: CommandContext, orderId: string): Promise<OrderDetailRow> {
-  const order = (await ctx.query(getOrderQuery, { orderId })).rows[0];
+  const order = (await ctx.query(getOrderQuery, { orderId, now: null })).rows[0];
   if (order === undefined) {
     throw new DomainError('ENTITY_NOT_FOUND', {
       entityType: PURCHASING_ORDER_ENTITY,

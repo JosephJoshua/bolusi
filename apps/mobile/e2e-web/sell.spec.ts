@@ -110,7 +110,8 @@ test('a Kasir sells a tempered glass and a case colour for cash', async ({ page 
   await expect(page.getByTestId('sales.history.sale.print').first()).toBeVisible();
   await expect(page.getByTestId('sales.history.sale.send').first()).toBeEnabled();
   await tap(page, 'sales.history.sale.back');
-  // A past day: nothing sold in the demo, and no later day to go to from today.
+  // The search cleared, the days step again: nothing sold in the demo, and no later day to go to from today.
+  await fill(page, 'sales.history.search', '');
   await tap(page, 'sales.history.previous');
   await expect(page.getByTestId('sales.history.empty').first()).toContainText(
     'Tidak ada penjualan',
@@ -878,16 +879,17 @@ test('the counter swaps a faulty tempered glass under warranty, and finds a past
   );
   await shoot(page, 'claimed');
 
-  // Yesterday has no sales; its receipt number still opens it from the search.
+  // Yesterday has no sales; the search still finds today’s by its receipt number.
   await tap(page, 'sales.history.sale.back');
   await tap(page, 'sales.history.previous');
   await fill(page, 'sales.history.search', 'j-demo-1');
-  await expect(page.getByTestId('sales.history.byNumber').first()).toContainText('J-DEMO-1');
-  // Listed like the day's sales, with its amount; the other day's stepper is gone.
-  await expect(page.getByTestId('sales.history.byNumber').first()).toContainText('Rp');
+  const foundSale = page.locator('[data-testid^="sales.history.row."]', { hasText: 'J-DEMO-1' });
+  // Listed like the day's sales, with its amount; the day's stepper gives way.
+  await expect(foundSale.first()).toContainText('Rp');
+  await expect(page.getByTestId('sales.history.allDays').first()).toBeVisible();
   await expect(page.getByTestId('sales.history.previous')).toHaveCount(0);
   await shoot(page, 'by-number');
-  await tap(page, 'sales.history.byNumber');
+  await foundSale.last().click();
   await expect(page.getByTestId('sales.history.sale.claims').first()).toBeVisible();
 });
 

@@ -39,7 +39,7 @@ import type { PlaceHeader, ScreenChrome } from '../../screen-kit/screens/views.j
 import { RecordRow } from '../../screen-kit/screens/record-row.js';
 import { buysParts, opensBills, sendsReturns } from '../constants.js';
 import { tp } from '../i18n.js';
-import { STAGE_CHIP } from '../order-form.js';
+import { orderChip } from '../order-form.js';
 import type { OrderRow, SupplierRow } from '../queries.js';
 import { notaText, type BelanjaTab } from '../bills/bill-form.js';
 import type { BillListFilter, BillRow } from '../bills/queries.js';
@@ -591,14 +591,13 @@ export const OrderListRow = memo(function OrderListRow({
   onOpen,
   testID,
 }: OrderListRowProps): React.JSX.Element {
-  const stage = STAGE_CHIP[row.stage];
   const date = formatDay(row.orderedAt ?? row.createdAt, Date.now());
   const meta = bySupplier ? date : `${row.orderNumber} · ${date}`;
   const received = receivedText(row);
   return (
     <RecordRow
       title={bySupplier ? row.orderNumber : row.supplierName}
-      chip={{ label: tp(`purchasing.stage.${row.stage}`), icon: stage.icon, tone: stage.tone }}
+      chip={orderChip(row)}
       details={tp('purchasing.list.parts', { count: row.lineCount })}
       progress={
         received === null
