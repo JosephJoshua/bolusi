@@ -78,12 +78,17 @@ export const DECOMPRESSED_CAP_DEFAULT = 1024 * 1024; // 1 MiB
 export const WIRE_CAP_SYNC_PUSH = 1024 * 1024; // 1 MiB
 export const DECOMPRESSED_CAP_SYNC_PUSH = 10 * 1024 * 1024; // 10 MiB
 
+/** A question to Tanya AI with its photos in base64 (`ASK_PHOTOS_MAX` of `ASK_PHOTO_MAX_BYTES`). */
+const ASK_PATH = '/v1/ai/ask';
+export const CAP_ASK = 1536 * 1024; // 1.5 MiB
+
 export interface BodyCaps {
   readonly wireBytes: number;
   readonly decompressedBytes: number;
 }
 
 export function defaultBodyCaps(path: string): BodyCaps {
+  if (path === ASK_PATH) return { wireBytes: CAP_ASK, decompressedBytes: CAP_ASK };
   return path === SYNC_PUSH_PATH
     ? { wireBytes: WIRE_CAP_SYNC_PUSH, decompressedBytes: DECOMPRESSED_CAP_SYNC_PUSH }
     : { wireBytes: WIRE_CAP_DEFAULT, decompressedBytes: DECOMPRESSED_CAP_DEFAULT };

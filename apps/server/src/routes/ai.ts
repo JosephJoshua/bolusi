@@ -71,6 +71,15 @@ import { requireDevice } from '../auth/principal.js';
 import { AiBudgetError, limitKey, loadLimits, monthOf, monthSpend } from '../ai/budget.js';
 import { answerAs, askPerson, keeperOf, scopeOf, type AskingScope } from '../ai/asking.js';
 import {
+  dropPhotos,
+  ownsPhoto,
+  photoBytes,
+  photoParts,
+  photosAgain,
+  photosIn,
+  storePhotos,
+} from '../ai/ask-photos.js';
+import {
   forgetMemory,
   keeps,
   learningOf,
@@ -901,17 +910,20 @@ export function createAiRouter(deps: ServerDeps) {
           const tenantId = tenantIdFromContext(c);
           const storeId = requireDevice(c).storeId;
           if (storeId === null) throw new ApiError('PERMISSION_DENIED');
-          const { question, conversationId, offered } = c.req.valid('json');
-          const { person, history } = await withTenant(c, async (db) => {
+          const { question, conversationId, offered, photos = [] } = c.req.valid('json');
+          const sent = photoParts(photos);
+          const { person, turns } = await withTenant(c, async (db) => {
             const scope = await askingScope(c, db);
             // A follow-up reads its conversation's earlier questions; another person's is not found.
-            const turns =
+            const earlier =
               conversationId === undefined
                 ? []
                 : await conversationHistory(db, scope.actor, conversationId, scope.readable);
-            if (turns === null) throw new ApiError('NOT_FOUND');
-            return { person: await askPerson(db, scope, storeId, deps.now()), history: turns };
+            if (earlier === null) throw new ApiError('NOT_FOUND');
+            return { person: await askPerson(db, scope, storeId, deps.now()), turns: earlier };
           });
+          const again = await photosAgain(blobStore, tenantId, turns);
+          const history = turns.map((turn) => ({ ...turn, photos: again.get(turn.turnId) ?? [] }));
           const caller = { tenantId, storeId, userId: person.userId };
 
           /** The question answered and kept, telling `follow` what it is doing as it goes. */
@@ -922,7 +934,13 @@ export function createAiRouter(deps: ServerDeps) {
           }): Promise<AskRes> => {
             const { answer: words, ...answered } = await answerAs(
               deps,
-              { question, history, person, scope: (db) => askingScope(c, db) },
+              {
+                question,
+                history,
+                person,
+                scope: (db) => askingScope(c, db),
+                photos: sent,
+              },
               {
                 call: (request, onText) =>
                   assistantCall(caller, request, 'assistant', {
@@ -936,6 +954,7 @@ export function createAiRouter(deps: ServerDeps) {
             // Stopped as the last tool ran: nothing is kept of it.
             if (follow.signal?.aborted === true) throw new AiAbortedError();
             const today = storeDayOf(deps.now());
+            const photoIds = await storePhotos(blobStore, tenantId, sent, deps.now());
             const kept = await withTenant(c, async (db) =>
               keepTurn(db, {
                 tenantId,
@@ -945,10 +964,14 @@ export function createAiRouter(deps: ServerDeps) {
                 offered,
                 answer: words,
                 ...answered,
+                photoIds,
                 today,
                 now: deps.now(),
               }),
-            );
+            ).catch(async (error: unknown) => {
+              await dropPhotos(blobStore, tenantId, photoIds);
+              throw error;
+            });
             return {
               answer: words,
               sources: [...answered.sources],
@@ -1033,16 +1056,38 @@ export function createAiRouter(deps: ServerDeps) {
         ),
       )
       .delete('/conversations/:id', (c) =>
-        withIdentityErrors(c, () =>
-          withTenant(c, async (db) => {
+        withIdentityErrors(c, async () => {
+          const photoIds = await withTenant(c, async (db) => {
             const scope = await askingScope(c, db);
             const id = c.req.param('id');
-            if (!UUID.test(id) || !(await deleteConversation(db, scope.userId, id))) {
-              throw new ApiError('NOT_FOUND');
-            }
-            return c.body(null, 204);
-          }),
-        ),
+            if (!UUID.test(id)) throw new ApiError('NOT_FOUND');
+            const photos = await photosIn(db, scope.userId, id);
+            if (!(await deleteConversation(db, scope.userId, id))) throw new ApiError('NOT_FOUND');
+            return photos;
+          });
+          await dropPhotos(blobStore, tenantIdFromContext(c), photoIds);
+          return c.body(null, 204);
+        }),
+      )
+      // A photo sent with a question: only in the person's own conversation (ai/ask-photos.ts).
+      .get('/conversations/:id/photos/:photoId', (c) =>
+        withIdentityErrors(c, async () => {
+          const { id, photoId } = c.req.param();
+          await withTenant(c, async (db) => {
+            const scope = await askingScope(c, db);
+            const found =
+              UUID.test(id) &&
+              UUID.test(photoId) &&
+              (await ownsPhoto(db, scope.userId, id, photoId));
+            if (!found) throw new ApiError('NOT_FOUND');
+          });
+          const bytes = await photoBytes(blobStore, tenantIdFromContext(c), photoId);
+          return c.body(bytes, 200, {
+            'Content-Type': 'image/jpeg',
+            'Cache-Control': 'private, no-store',
+            'X-Content-Type-Options': 'nosniff',
+          });
+        }),
       )
       // What Tanya AI remembers for the person (ai/memories.ts), newest first.
       .get('/memories', (c) =>
