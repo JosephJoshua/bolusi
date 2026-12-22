@@ -1,5 +1,5 @@
 // One call to one model, over each provider's HTTP API (docs/ai.md). Gemini has its own API; Qwen
-// (Model Studio, Singapore) and DeepSeek speak the OpenAI chat format. Nothing here knows budgets or
+// (Model Studio, Singapore), DeepSeek and GLM (Z.ai) speak the OpenAI chat format. Nothing here knows budgets or
 // fallbacks: the gateway decides which model to call and what a failure means.
 import type { AiModel, AiProviderId, AiTokens } from './models.js';
 
@@ -111,8 +111,9 @@ async function post(
     throw new AiProviderError(`network: ${(error as Error).message}`, true);
   }
   if (!res.ok) {
-    // 429 and 5xx pass; anything else is this request's fault, which another model may not share.
-    const retryable = res.status === 429 || res.status >= 500;
+    // 429 and 5xx pass, and 402 is an account with no balance: the model is down. Anything
+    // else is this request's fault, which another model may not share.
+    const retryable = res.status === 402 || res.status === 429 || res.status >= 500;
     throw new AiProviderError(`HTTP ${res.status}`, retryable);
   }
   return res;
@@ -321,7 +322,14 @@ export function geminiProvider(apiKey: string, doFetch: Fetch = fetch): AiProvid
   };
 }
 
-/** An OpenAI-format chat API: Qwen on Model Studio and DeepSeek. */
+/** How each maker of this format is told to think as little as it can. GLM cannot be stopped. */
+const LEAST_THINKING: Record<Exclude<AiProviderId, 'gemini'>, Record<string, unknown>> = {
+  qwen: { enable_thinking: false },
+  deepseek: { thinking: { type: 'disabled' } },
+  glm: { reasoning_effort: 'low' },
+};
+
+/** An OpenAI-format chat API: Qwen on Model Studio, DeepSeek and GLM on Z.ai. */
 export function openAiFormatProvider(
   baseUrl: string,
   apiKey: string,
@@ -398,12 +406,11 @@ export function openAiFormatProvider(
       ...call.messages.flatMap(messagesOf),
     ],
     max_tokens: call.maxOutputTokens,
-    ...(call.thinking === 'usual'
+    ...(call.thinking === 'usual' || model.provider === 'gemini'
       ? {}
-      : model.provider === 'deepseek'
-        ? { thinking: { type: 'disabled' } }
-        : { enable_thinking: false }),
-    ...(call.tools === undefined
+      : LEAST_THINKING[model.provider]),
+    // GLM takes no other choice than 'auto', so it is kept to words by having no tools.
+    ...(call.tools === undefined || (model.provider === 'glm' && call.tools.closed === true)
       ? {}
       : {
           tools: call.tools.list.map((tool) => ({ type: 'function', function: tool })),

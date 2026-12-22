@@ -526,3 +526,41 @@ test('an identity document is never sent on a free key', async () => {
   ).rejects.toBeInstanceOf(AiUnavailableError);
   expect(free.calls).toHaveLength(0);
 });
+
+test('a question goes to DeepSeek, then GLM, before any free key; a photo still goes free first', async () => {
+  const { caller } = await setup();
+  let down: readonly string[] = [];
+  const answer = (id: string) => (down.includes(id) ? new AiProviderError('HTTP 402', true) : '{}');
+  const paid = { deepseek: scripted(answer), glm: scripted(answer), qwen: scripted(answer) };
+  const free = { gemini: scripted(answer) };
+  const g = gateway(paid, free);
+  const asked = async () => (await g.run(caller, 'assistant', ask())).model;
+  expect(await asked()).toBe('deepseek-flash');
+  down = ['deepseek-flash'];
+  expect(await asked()).toBe('glm-5.3-flash');
+  down = ['deepseek-flash', 'glm-5.3-flash'];
+  expect(await asked()).toBe('gemini-3.5-flash-lite');
+  // Every other feature keeps its free keys first.
+  down = [];
+  expect((await g.run(caller, 'scan', ask())).costMilliRp).toBe(0);
+  // Pay and the like still never reach a free key.
+  down = ['deepseek-flash', 'glm-5.3-flash'];
+  free.gemini.calls.length = 0;
+  const kept = await g.run(caller, 'assistant', { ...ask(), paidOnly: true });
+  expect(kept.model).toBe('qwen3.7-plus');
+  expect(free.gemini.calls).toHaveLength(0);
+});
+
+test('with no room left for a paid question a free key answers it; with none, the limit is said', async () => {
+  const { caller, p } = await setup();
+  // Rp 1 left is less than any paid call may cost.
+  await setLimit(p.tenantId, 'user', p.ownerUserId, 1);
+  const deepseek = scripted(() => '{}');
+  const free = scripted(() => '{"free":true}');
+  const result = await gateway({ deepseek }, { gemini: free }).run(caller, 'assistant', ask());
+  expect(result).toMatchObject({ value: { free: true }, costMilliRp: 0 });
+  expect(deepseek.calls).toHaveLength(0);
+  await expect(gateway({ deepseek }).run(caller, 'assistant', ask())).rejects.toBeInstanceOf(
+    AiBudgetError,
+  );
+});

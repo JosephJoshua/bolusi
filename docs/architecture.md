@@ -520,7 +520,7 @@ tenant ids) names the test businesses allowed Xendit test keys; unset, every
 business needs a live key. Losing the secrets key means
 reconnecting every Xendit account.
 
-`AI_GEMINI_API_KEY`, `AI_QWEN_API_KEY` and `AI_DEEPSEEK_API_KEY` turn on AI through
+`AI_GEMINI_API_KEY`, `AI_QWEN_API_KEY`, `AI_DEEPSEEK_API_KEY` and `AI_GLM_API_KEY` turn on AI through
 those providers (each optional); any of them needs `AI_RP_PER_USD`, the rupiah per
 dollar used for owners' budgets. See [AI features](ai.md).
 

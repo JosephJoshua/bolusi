@@ -327,3 +327,28 @@ test('a reply cut off at the token limit is unusable, never shown as whole', asy
   ];
   for (const reply of cut) await expect(reply).rejects.toBeInstanceOf(AiReplyError);
 });
+
+test('GLM thinks as little as it can, and is kept to words by having no tools', async () => {
+  const { doFetch, sent } = fakeFetch(200, {
+    choices: [{ message: { content: 'Ada 3.' }, finish_reason: 'stop' }],
+  });
+  const provider = openAiFormatProvider('https://glm.test', 'key', doFetch);
+  const list = [{ name: 'count', description: 'counts', parameters: { type: 'object' } }];
+  const words = {
+    system: 'rules',
+    messages: [{ role: 'user' as const, parts: [{ kind: 'text' as const, text: 'Berapa?' }] }],
+    maxOutputTokens: 300,
+    thinking: 'least' as const,
+  };
+  const model = AI_MODELS['glm-5.3-flash'];
+  await provider.complete(model, { ...words, tools: { list } }, signal);
+  await provider.complete(model, { ...words, tools: { list, closed: true } }, signal);
+  const [open, closed] = sent.map(
+    ({ init }) => JSON.parse(String(init.body)) as Record<string, unknown>,
+  );
+  expect(open).toMatchObject({ reasoning_effort: 'low', tool_choice: 'auto' });
+  expect(open).not.toHaveProperty('enable_thinking');
+  expect(closed).toMatchObject({ reasoning_effort: 'low' });
+  expect(closed).not.toHaveProperty('tools');
+  expect(closed).not.toHaveProperty('tool_choice');
+});
