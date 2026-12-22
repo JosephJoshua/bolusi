@@ -63,6 +63,7 @@ import {
   shows,
   REPAIR_DOCUMENT_KIND,
   startedByOther,
+  BELANJA_TAB,
   screenOpener,
 } from '@bolusi/modules/repair';
 import { cartsLeft, SALES_DOCUMENT_KIND } from '@bolusi/modules/sales';
@@ -226,6 +227,7 @@ import { UpdateNotice } from './updates.js';
 import { EverywhereControl } from './Everywhere.js';
 import { askPhotoReader } from './capture.js';
 import { AssistantPage, type DraftCards } from './assistant/AssistantPage.js';
+import { BackToAnswer } from './assistant/BackToAnswer.js';
 import { PLATFORM_PERMISSION } from '@bolusi/core';
 import { TaskDraftCard } from './assistant/TaskDraftCard.js';
 import { ChatPage } from './chat/ChatPage.js';
@@ -785,6 +787,11 @@ function CounterPages({
   // A page asked for at one of its records or sections opens afresh there, also from that same
   // page and after the person has moved on within it. Its own place in the sidebar leaves it be.
   const [visit, setVisit] = useState(0);
+  // The page an answer of Tanya AI opened, until another is.
+  const [fromAnswer, setFromAnswer] = useState<Page['kind'] | null>(null);
+  useEffect(() => {
+    setFromAnswer((from) => (from === page.kind ? from : null));
+  }, [page.kind]);
   const go = (next: Page): void => {
     const { kind, ...at } = next;
     const aimed = Object.values(at).some((value) => value !== undefined);
@@ -1056,26 +1063,34 @@ function CounterPages({
       .filter((item) => item.tone === 'danger')
       .map((item) => ({ ...leaving(item), separated: true })),
   ];
-  /** A screen an answer of Tanya AI is about. */
+  /** A screen an answer of Tanya AI is about, with the way back to it above. */
   const openScreen = (screen: AppScreen): void => {
+    const visit = (next: Page): void => {
+      setFromAnswer(next.kind);
+      go(next);
+    };
     switch (screen) {
       case 'summary':
-        go({ kind: 'beranda' });
+        visit({ kind: 'beranda' });
         return;
       case 'sale':
-        go({ kind: 'sell' });
+        visit({ kind: 'sell' });
         return;
       case 'repairPrices':
-        go({ kind: 'prices' });
+        visit({ kind: 'prices' });
         return;
       case 'stock':
-        go({ kind: 'parts' });
+        visit({ kind: 'parts' });
         return;
       case 'orders':
-        go({ kind: 'purchasing' });
+      case 'supplierBills':
+      case 'supplierReturns':
+      case 'suppliers':
+        setOrdersFilter(BELANJA_TAB[screen]);
+        visit({ kind: 'purchasing' });
         return;
       case 'payroll':
-        go({ kind: 'pay' });
+        visit({ kind: 'pay' });
         return;
       case 'clock':
         setClockOpen(true);
@@ -1090,16 +1105,16 @@ function CounterPages({
       case 'staffPins':
       case 'limits':
       case 'roles':
-        go({ kind: 'team', page: screen });
+        visit({ kind: 'team', page: screen });
         return;
       case 'cancelFees':
-        go({ kind: 'settings', section: 'fees' });
+        visit({ kind: 'settings', section: 'fees' });
         return;
       case 'intakeOptions':
-        go({ kind: 'settings', section: `options.${INTAKE_OPTION_LISTS[0]}` });
+        visit({ kind: 'settings', section: `options.${INTAKE_OPTION_LISTS[0]}` });
         return;
       case 'device':
-        go({ kind: 'settings', section: 'computer' });
+        visit({ kind: 'settings', section: 'computer' });
         return;
       case 'account':
       case 'uncollected':
@@ -1118,10 +1133,10 @@ function CounterPages({
       case 'devices':
       case 'searchWords':
       case 'aiLimits':
-        go({ kind: 'settings', section: screen });
+        visit({ kind: 'settings', section: screen });
         return;
       default:
-        go({ kind: screen });
+        visit({ kind: screen });
     }
   };
   const registerLeaveGuard = useCallback((guard: LeaveGuard | null) => {
@@ -1596,6 +1611,9 @@ function CounterPages({
             )}
           </TitleBar>
           {practiceBar}
+          {fromAnswer === page.kind ? (
+            <BackToAnswer onBack={() => go({ kind: 'assistant' })} />
+          ) : null}
         </>
       }
       sidebar={

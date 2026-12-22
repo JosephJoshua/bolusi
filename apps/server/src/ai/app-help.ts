@@ -38,8 +38,11 @@ const ABOUT: Readonly<Record<AppScreen, string>> = {
   kas: 'the cash drawer: money in and out, store costs, transfers to the owner, count and close',
   stock:
     'items and spare parts: add, edit, prices, stock moves, damaged goods, labels, categories, import',
-  orders:
-    'orders to suppliers, receiving goods, supplier bills and payments, returns and claims to suppliers, consignment, suppliers',
+  orders: 'orders to suppliers, and receiving the goods they deliver',
+  supplierBills: 'what is owed to suppliers: write a bill down, pay it, money back from a supplier',
+  supplierReturns: 'goods sent back to a supplier, defective ones claimed, and what came of it',
+  suppliers:
+    'the suppliers and one supplier’s page: add, edit, titip jual (consignment) received, paid, taken back',
   transfers: 'goods sent between stores and the Gudang, and requests for goods',
   opname: 'count the stock and put differences right',
   attendance: 'who came in and when, leave',
@@ -242,6 +245,8 @@ export async function appHelp(
   { screen, words = [] }: { readonly screen?: AppScreen; readonly words?: readonly string[] },
   person: Pick<AskPerson, 'storeId' | 'holds' | 'app'>,
 ): Promise<{
+  /** What the words name that this person may not do there, with the jobs that may. */
+  readonly theyMayNotDo?: readonly string[];
   readonly screens: readonly ScreenTold[];
   /** The words are not on the screen asked for: where they are. */
   readonly wordsAreOn?: readonly ScreenTold[];
@@ -302,8 +307,11 @@ export async function appHelp(
   if (screen === undefined) return { screens: found(null) };
   const { labels, best } = labelsOf(screen, app, looked, SCREEN_CHARS, false);
   const wordsAreOn = looked.length > 0 && best === 0 ? found(screen) : [];
+  const one = told(screen, labels);
+  const refused = (one.onlyOthersMay ?? []).filter((work) => hits(work.split(':')[0]!, looked) > 0);
   return {
-    screens: [told(screen, labels)],
+    ...(refused.length === 0 ? {} : { theyMayNotDo: refused }),
+    screens: [one],
     ...(wordsAreOn.length === 0 ? {} : { wordsAreOn }),
   };
 }

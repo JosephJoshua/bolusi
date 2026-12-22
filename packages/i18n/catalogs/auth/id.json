@@ -1108,6 +1108,7 @@
       "chatWith": "WhatsApp dengan {name}"
     },
     "openScreen": "Buka {name}",
+    "backTo": "Kembali ke Tanya AI",
     "otherSources": "Data lain ({count})",
     "task": {
       "unsent": "Tugas · belum dikirim",

@@ -10,6 +10,8 @@ import { tm } from '../money/i18n.js';
 import { managesCategories, managesPaymentMethods } from '../money/kas.js';
 import { opensClock, opensOwnPay } from '../pay/access.js';
 import { tpay } from '../pay/i18n.js';
+import type { BelanjaTab } from '../purchasing/bills/bill-form.js';
+import { buysParts, opensBills } from '../purchasing/constants.js';
 import { tp } from '../purchasing/i18n.js';
 import { tsales } from '../sales/i18n.js';
 import {
@@ -45,6 +47,14 @@ const SECTION_SCREEN: {
   team: { attendance: 'attendance', pay: 'payroll', staff: 'staff', audit: 'audit' },
   chat: { chat: 'chat' },
 };
+
+/** The list of Belanja each of its screens is. */
+export const BELANJA_TAB = {
+  orders: 'open',
+  supplierBills: 'bills',
+  supplierReturns: 'returns',
+  suppliers: 'suppliers',
+} as const satisfies Partial<Record<AppScreen, BelanjaTab>>;
 
 export interface ScreenHolder {
   /** What they may do at the store. */
@@ -125,6 +135,11 @@ export function openScreens(holder: ScreenHolder): ReadonlySet<AppScreen> {
       if (screen !== undefined && screen !== 'staff') open.add(screen);
     }
   }
+  if (open.has('orders')) {
+    open.add('supplierReturns');
+    if (buysParts(may)) open.add('suppliers');
+    if (opensBills(may)) open.add('supplierBills');
+  }
   if (!visiting && open.has('board') && hasPermission(REPAIR_PERMISSION.intake)) open.add('intake');
   // The practice, and the person's own clock, are at the store they work at.
   if (!visiting) open.add('practice');
@@ -167,6 +182,9 @@ const TITLE: Readonly<Record<AppScreen, (app: App) => string>> = {
   kas: () => tm('money.kas.title'),
   stock: () => ti('inventory.place.stock'),
   orders: () => tp('purchasing.list.title'),
+  supplierBills: () => tp('purchasing.bill.tab'),
+  supplierReturns: () => tp('purchasing.view.returns'),
+  suppliers: () => tp('purchasing.supplier.listTitle'),
   transfers: () => ti('inventory.transfer.section'),
   opname: () => ti('inventory.opname.section'),
   attendance: () => tpay('pay.attendance.title'),
@@ -222,6 +240,10 @@ function placeOf(screen: AppScreen, app: App): readonly string[] {
     case 'transfers':
     case 'opname':
       return [ti('inventory.list.title')];
+    case 'supplierBills':
+    case 'supplierReturns':
+    case 'suppliers':
+      return [ti('inventory.list.title'), tp('purchasing.list.title')];
     case 'attendance':
     case 'payroll':
     case 'audit':

@@ -1108,6 +1108,7 @@
       "chatWith": "WhatsApp with {name}"
     },
     "openScreen": "Open {name}",
+    "backTo": "Back to Tanya AI",
     "otherSources": "Other data ({count})",
     "task": {
       "unsent": "Task · not sent yet",

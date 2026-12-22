@@ -1401,11 +1401,14 @@ test('Tanya AI: how something is done opens its screen, and back from a page ret
   await page.getByRole('button', { name: 'Kembali' }).first().click();
   await expect(page.getByTestId('assistant-open-device')).toBeVisible();
   await ask('Bagaimana cara retur barang ke supplier?');
-  await expect(page.getByTestId('assistant-open-orders')).toContainText('Buka Belanja');
+  await expect(page.getByTestId('assistant-open-supplierReturns')).toContainText('Buka Retur');
   await check(page, 'screens', 'assistant-app-help');
-  await page.getByTestId('assistant-open-orders').click();
-  await expect(page.getByText('Retur', { exact: true }).first()).toBeVisible();
+  // A place has no back of its own: the way back stands over it.
+  await page.getByTestId('assistant-open-supplierReturns').click();
+  await expect(page.getByText('Retur baru').first()).toBeVisible();
   await check(page, 'screens', 'assistant-app-help-opened');
+  await page.getByTestId('assistant-back-to').click();
+  await expect(page.getByTestId('assistant-open-supplierReturns')).toBeVisible();
 });
 
 test('Tanya AI: a task for a colleague is checked and sent to their chat', async ({ page }) => {

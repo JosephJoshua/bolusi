@@ -688,10 +688,11 @@ function demoAnswer(question: string): AskRes {
   if (/cara|di mana/i.test(question) && /printer/i.test(question)) {
     return {
       answer: [
-        'Printer diatur di **Pengaturan**, bagian **Printer struk**.',
-        '1. Pilih printer Anda.',
-        '2. Tekan **Cetak contoh** untuk mencoba.',
+        'Ketuk foto profil Anda, lalu **Pengaturan**, lalu **HP ini**.',
         '[[S1]]',
+        '1. Tekan **Printer struk**.',
+        '2. Pilih printer Anda.',
+        '3. Tekan **Cetak contoh** untuk mencoba.',
       ].join('\n'),
       sources: [{ ref: 'S1', kind: 'screen', screen: 'device' }],
       followUps: [],
@@ -700,14 +701,14 @@ function demoAnswer(question: string): AskRes {
   if (/retur/i.test(question) && /cara|di mana/i.test(question)) {
     return {
       answer: [
-        'Retur ke supplier dibuat di **Belanja**, di dalam **Barang**.',
-        '1. Buka **Retur**.',
-        '2. Tekan **Retur baru**, lalu pilih supplier.',
-        '3. Tekan **Tambah barang** dan isi **Alasan retur**.',
-        '4. Tekan **Kirim retur**.',
+        'Buka **Barang**, lalu **Belanja**, lalu **Retur**.',
         '[[S1]]',
+        '1. Tekan **Retur baru**.',
+        '2. Pilih supplier dan barangnya.',
+        '3. Isi **Alasan retur**.',
+        '4. Tekan **Kirim retur**.',
       ].join('\n'),
-      sources: [{ ref: 'S1', kind: 'screen', screen: 'orders' }],
+      sources: [{ ref: 'S1', kind: 'screen', screen: 'supplierReturns' }],
       followUps: [
         'Retur mana yang belum diganti supplier?',
         'Berapa nilai barang yang diretur bulan ini?',

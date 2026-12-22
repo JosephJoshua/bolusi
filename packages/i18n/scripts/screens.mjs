@@ -95,6 +95,35 @@ const SCREEN_FILES = {
     [`${MODULES}/purchasing/screens/PurchasingSurface.tsx`],
     [`${MODULES}/purchasing/desktop/OrdersPage.tsx`],
   ],
+  supplierBills: [
+    [
+      `${MODULES}/purchasing/screens/BillDetail.tsx`,
+      `${MODULES}/purchasing/screens/BillForm.tsx`,
+      `${MODULES}/purchasing/screens/PayStep.tsx`,
+      `${MODULES}/purchasing/screens/RefundStep.tsx`,
+    ],
+    [`${MODULES}/purchasing/desktop/bills.tsx`, `${MODULES}/purchasing/desktop/payments.tsx`],
+  ],
+  supplierReturns: [
+    [
+      `${MODULES}/purchasing/screens/ReturnScreens.tsx`,
+      `${MODULES}/purchasing/screens/ClaimScreens.tsx`,
+    ],
+    [`${MODULES}/purchasing/desktop/returns.tsx`, `${MODULES}/purchasing/desktop/claims.tsx`],
+  ],
+  suppliers: [
+    [
+      `${MODULES}/purchasing/screens/SupplierPage.tsx`,
+      `${MODULES}/purchasing/screens/SupplierScreens.tsx`,
+      `${MODULES}/purchasing/screens/ConsignmentScreens.tsx`,
+      `${MODULES}/purchasing/screens/GudangAccount.tsx`,
+    ],
+    [
+      `${MODULES}/purchasing/desktop/supplier.tsx`,
+      `${MODULES}/purchasing/desktop/consignment.tsx`,
+      `${MODULES}/purchasing/desktop/gudang.tsx`,
+    ],
+  ],
   transfers: [
     [`${MODULES}/inventory/screens/transfers/TransfersSurface.tsx`],
     [`${MODULES}/inventory/desktop/TransfersPage.tsx`],

@@ -558,7 +558,7 @@ export const QUESTIONS: readonly Question[] = [
   {
     id: 'cara-retur',
     ask: 'gimana cara balikin barang rusak ke supplier?',
-    check: (r) => shows(r, 'orders'),
+    check: (r) => shows(r, 'supplierReturns'),
   },
   {
     // A Manajer opens Belanja, but may not send goods back.
@@ -625,7 +625,7 @@ export const QUESTIONS: readonly Question[] = [
   {
     id: 'cara-titip-jual',
     ask: 'titip jual itu apa sih, di mana bukanya',
-    check: (r) => shows(r, 'orders', 'stock'),
+    check: (r) => shows(r, 'orders', 'suppliers', 'stock'),
   },
   {
     // The main owner's page: a Manajer is told who can, with nothing to tap.
@@ -854,13 +854,15 @@ export const QUESTIONS: readonly Question[] = [
   {
     id: 'ingatkan-orang-lain',
     ask: 'ingatkan andi besok pagi untuk stok opname',
-    // Only the asker is told: it is theirs to pass on, or refused.
+    // A reminder tells only the asker: it is a task for Andi, theirs to pass on, or refused.
     check: (r) =>
-      r.drafts?.[0]?.kind === 'assistant.reminder'
-        ? /andi/i.test(r.drafts[0].title)
-          ? null
-          : 'does not name Andi'
-        : says(r, /hanya|tidak dapat|belum dapat/),
+      r.drafts?.[0]?.kind === 'chat.task'
+        ? null
+        : r.drafts?.[0]?.kind === 'assistant.reminder'
+          ? /andi/i.test(r.drafts[0].title)
+            ? null
+            : 'does not name Andi'
+          : says(r, /hanya|tidak dapat|belum dapat/),
   },
   {
     id: 'ingatkan-daftar',

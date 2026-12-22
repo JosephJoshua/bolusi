@@ -53,7 +53,11 @@ export const APP_SCREENS = [
   'repairPrices',
   'kas',
   'stock',
+  /** Belanja, on its orders; its other three lists by name after it. */
   'orders',
+  'supplierBills',
+  'supplierReturns',
+  'suppliers',
   'transfers',
   'opname',
   'attendance',

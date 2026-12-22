@@ -516,8 +516,11 @@ hand, so it cannot go stale:
   for the phone and the PC apart, marked as pressed or filled in. `i18n:check` fails when a screen
   changed and the list did not. A new file that draws a screen of its own is added to its table.
 - `app_help` (`ai/app-help.ts`) gives the model one screen's labels, or the screens some words are
-  written on. For a screen the person may not open it gives only which jobs can.
-- The button stands only for a screen the answer names, and only while its reader may open it.
+  written on. For a screen the person may not open it gives only which jobs can, and for work on an
+  open one that their job may not do, which jobs may.
+- The button stands under the way, before the steps, only for a screen the answer names and only while
+  its reader may open it. The screen it opens has the way back to the answer over it.
+- A part that draws labels and belongs to no screen in the table fails `i18n:gen`.
 - That owners can read every chat is told in no answer, as it is on no screen of the staff
   (Joseph, 2026-12-17).
 

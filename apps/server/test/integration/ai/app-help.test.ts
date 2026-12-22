@@ -22,6 +22,7 @@ afterEach(async () => {
 
 interface Told {
   readonly refOpens?: string;
+  readonly theyMayNotDo?: readonly string[];
   readonly error?: string;
   readonly screens?: readonly {
     readonly screen: string;
@@ -57,24 +58,28 @@ async function help(
 
 test('a screen is told by its own labels, and the answer that names it opens it', async () => {
   const { told, body } = await help(
-    { screen: 'orders', words: ['retur'] },
-    { answer: 'Buka **Barang**, lalu **Belanja**. [[S1]]' },
+    { screen: 'supplierReturns', words: ['retur'] },
+    { answer: 'Buka **Barang**, lalu **Belanja**, lalu **Retur**. [[S1]]' },
   );
-  expect(told).toMatchObject({ refOpens: 'Belanja' });
-  expect(told.screens![0]).toMatchObject({ where: 'Barang > Belanja', theyMayOpenIt: true });
+  expect(told).toMatchObject({ refOpens: 'Retur' });
+  expect(told.screens![0]).toMatchObject({
+    where: 'Barang > Belanja > Retur',
+    theyMayOpenIt: true,
+  });
   // The parts that say the words come first, with what is pressed marked.
   expect(told.screens![0]!.labels[0]).toMatch(/retur/i);
   expect(told.screens![0]!.labels.join(' ')).toMatch(/\[[^\]]*retur[^\]]*\]/i);
-  expect(body.sources).toEqual([{ ref: 'S1', kind: 'screen', screen: 'orders' }]);
+  expect(body.sources).toEqual([{ ref: 'S1', kind: 'screen', screen: 'supplierReturns' }]);
 });
 
 test('words alone find their screen, and an answer about another one gets no button', async () => {
   const found = await help(
     { words: ['terima titip jual', 'titip jual'] },
-    { answer: 'Buka **Belanja**. [[S1]]' },
+    { answer: 'Buka **Belanja**, lalu **Supplier**. [[S1]]' },
   );
-  expect(found.told.refOpens).toBe('Belanja');
-  expect(found.body.sources).toMatchObject([{ screen: 'orders' }]);
+  expect(found.told.screens!.map((one) => one.screen)).toContain('suppliers');
+  // The button opens the screen the answer tells of, of those found.
+  expect(found.body.sources).toMatchObject([{ screen: 'suppliers' }]);
   const other = await help({ screen: 'kas' }, { answer: 'Buka **Belanja**. [[S1]]' });
   expect(other.body.sources).toEqual([]);
   expect((await help({ words: ['zzzz'] })).told).toEqual({
@@ -97,8 +102,10 @@ test('who may not open a screen is told who can, and nothing of what is on it', 
 });
 
 test('work on an open screen that the job may not do is named, with the jobs that may', async () => {
-  const args = { screen: 'orders', words: ['retur'] };
-  const manager = (await help(args, { userId: shop.manager })).told.screens![0]!;
+  const args = { screen: 'supplierReturns', words: ['retur'] };
+  const { told } = await help(args, { userId: shop.manager });
+  const manager = told.screens![0]!;
+  expect(told.theyMayNotDo).toEqual([expect.stringContaining('Retur ke supplier')]);
   expect(manager.theyMayOpenIt).toBe(true);
   const retur = manager.onlyOthersMay!.find((work) => work.startsWith('Retur ke supplier'))!;
   expect(retur).toContain('Pemilik');

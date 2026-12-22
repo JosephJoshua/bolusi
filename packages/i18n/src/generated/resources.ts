@@ -1458,6 +1458,7 @@ const source = {
           chatWith: 'WhatsApp dengan {name}',
         },
         openScreen: 'Buka {name}',
+        backTo: 'Kembali ke Tanya AI',
         otherSources: 'Data lain ({count})',
         task: {
           unsent: 'Tugas · belum dikirim',
@@ -4223,6 +4224,7 @@ export const resources = {
             chatWith: 'WhatsApp with {name}',
           },
           openScreen: 'Open {name}',
+          backTo: 'Back to Tanya AI',
           otherSources: 'Other data ({count})',
           task: {
             unsent: 'Task · not sent yet',

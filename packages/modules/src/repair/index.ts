@@ -2,6 +2,7 @@
 export { repairModule, repairModuleManifest } from './manifest.js';
 export { placesAt, type StorePlaces } from './places.js';
 export {
+  BELANJA_TAB,
   openScreens,
   screenOpener,
   screenTitle,
