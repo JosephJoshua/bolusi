@@ -63,6 +63,7 @@ const RECORD_NAMES: Readonly<Record<string, NameTable>> = {
   inventory_item: { table: 'inventoryItems', label: 'name' },
   inventory_minimum: { table: 'inventoryItems', label: 'name' },
   sales_prices: { table: 'inventoryItems', label: 'name' },
+  sales_price_rule: { table: 'inventoryCategories', label: 'name' },
   sales_sale: { table: 'salesSales', label: 'saleNumber' },
   purchasing_supplier: { table: 'purchasingSuppliers', label: 'name' },
   purchasing_bill: { table: 'purchasingBills', label: 'billNumber' },

@@ -84,6 +84,21 @@ export const inventoryItemFacetsTable: ProjectionTableManifest = {
   projectionVersion: 1,
 };
 
+/** The category each write of an item's details filed it under, with the time it took effect. */
+export const inventoryItemCategoriesTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    item_id: 'text',
+    category_id: 'text',
+    set_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: INVENTORY_ITEM_ENTITY,
+  entityIdColumn: 'item_id',
+  projectionVersion: 1,
+};
+
 export const inventoryCategoriesTable: ProjectionTableManifest = {
   columns: {
     id: 'text',
@@ -280,6 +295,23 @@ async function writeFits(
     .execute();
 }
 
+async function writeCategory(
+  db: Parameters<Applier>[0],
+  op: ProjectionOperation,
+  categoryId: string | null,
+) {
+  await db
+    .insertInto('inventoryItemCategories')
+    .values({
+      id: op.id,
+      tenantId: op.tenantId,
+      itemId: op.entityId,
+      categoryId,
+      setAt: op.timestamp,
+    })
+    .execute();
+}
+
 export const itemAddedApplier: Applier = async (db, op) => {
   const payload = payloadOf<PartDetails>(op);
   await db
@@ -297,6 +329,7 @@ export const itemAddedApplier: Applier = async (db, op) => {
     .execute();
   await writeFits(db, op, payload.fits);
   await writeFacets(db, op, payload);
+  await writeCategory(db, op, payload.categoryId);
 };
 
 export const itemEditedApplier: Applier = async (db, op) => {
@@ -327,6 +360,7 @@ export const itemEditedApplier: Applier = async (db, op) => {
     .execute();
   await writeFits(db, op, payload.fits);
   await writeFacets(db, op, payload);
+  await writeCategory(db, op, payload.categoryId);
 };
 
 interface CategoryDetails {

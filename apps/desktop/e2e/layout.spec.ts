@@ -1482,6 +1482,14 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
       .getByTestId('sales.desk.categories.edit')
       .getByRole('button', { name: 'Kembali', exact: true })
       .click();
+    // Potongan dari harga Umum: a percent per item category, one filling them all.
+    await page.getByTestId('sales.desk.categories.rules.c-reseller').click();
+    await page.getByTestId('sales.desk.rules.all').fill('15');
+    await expect(page.getByTestId('sales.desk.rules')).toContainText('di bawah modal');
+    await check(`price-rules-${size}`);
+    await page.getByTestId('sales.desk.rules.submit').click();
+    await expect(page.getByText('Potongan harga Reseller disimpan.').first()).toBeVisible();
+    await check(`price-rules-saved-${size}`);
     // Garansi: each item category's days, saved together.
     await page.getByRole('button', { name: 'Garansi', exact: true }).first().click();
     await page.getByTestId('sales.desk.warranties.days.cat-case').fill('14');

@@ -1,7 +1,8 @@
 /**
  * Kategori harga on the phone: the business's price categories, one row each with its bon limit,
  * which the main owner keeps for every store. A row opens its own step to rename it, change its
- * limit or remove it; each is saved at once (category-settings.tsx, shared with the PC).
+ * limit or remove it; each is saved at once (category-settings.tsx, shared with the PC). Under them,
+ * how far under Umum each other category buys, by item category (PriceRulesStep).
  */
 import { t } from '@bolusi/i18n';
 import {
@@ -39,7 +40,10 @@ import {
 } from '../category-settings.js';
 import { MAX_BON_LIMIT, MAX_CATEGORY_NAME } from '../constants.js';
 import { tsales } from '../i18n.js';
+import { managesPriceRules, rulesSummary, usePriceRules } from '../price-rules.js';
 import type { PriceCategoryRow } from '../queries.js';
+import { useSalesRuntime } from '../runtime.js';
+import { PriceRulesStep } from './PriceRulesStep.js';
 
 export interface PriceCategoriesSurfaceProps {
   readonly chrome: ScreenChrome;
@@ -49,7 +53,9 @@ export interface PriceCategoriesSurfaceProps {
 }
 
 type CategoriesView =
-  { readonly kind: 'list' } | { readonly kind: 'edit'; readonly row: PriceCategoryRow | null };
+  | { readonly kind: 'list' }
+  | { readonly kind: 'edit'; readonly row: PriceCategoryRow | null }
+  | { readonly kind: 'rules'; readonly row: PriceCategoryRow };
 
 export function PriceCategoriesSurface({
   chrome,
@@ -59,6 +65,8 @@ export function PriceCategoriesSurface({
 }: PriceCategoriesSurfaceProps): React.JSX.Element {
   const [retry, setRetry] = useState(0);
   const saved = usePriceCategories(retry);
+  const rules = usePriceRules(retry);
+  const setsRules = managesPriceRules(useSalesRuntime());
   const [view, setView] = useState<CategoriesView>({ kind: 'list' });
   const { note: notice, say: setNotice } = useDoneNote();
   const guardRef = useRef<DiscardGuard | null>(null);
@@ -97,6 +105,21 @@ export function PriceCategoriesSurface({
       />
     );
   }
+  if (rules.status === 'ready' && view.kind === 'rules') {
+    return (
+      <PriceRulesStep
+        chrome={chrome}
+        category={view.row}
+        rows={rules.data}
+        onDone={(said) => {
+          setNotice(said);
+          setView({ kind: 'list' });
+        }}
+        onCancel={() => setView({ kind: 'list' })}
+        onRegisterDiscardGuard={registerGuard}
+      />
+    );
+  }
   const open = (row: PriceCategoryRow | null): void => {
     setNotice(null);
     setView({ kind: 'edit', row });
@@ -121,41 +144,73 @@ export function PriceCategoriesSurface({
         testID={`${testID}.query`}
       >
         {(rows) => (
-          <Section
-            first
-            title={tsales('sales.categories.list')}
-            action={
-              canAddCategory(rows) ? (
-                <TextButton
-                  label={tsales('sales.categories.add')}
-                  onPress={() => open(null)}
-                  testID={`${testID}.add`}
-                />
-              ) : undefined
-            }
-          >
-            <View style={styles.list}>
-              <Rows>
-                {rows.map((row) => (
-                  <ListRow
-                    key={row.id}
-                    primaryText={categoryName(row)}
-                    secondaryText={categoryEffect(row)}
-                    trailing={
-                      <Text
-                        style={row.bonLimit === 0 ? styles.noBon : styles.bon}
-                        testID={`${testID}.row.${row.id}.bon`}
-                      >
-                        {bonLimitText(row.bonLimit)}
-                      </Text>
-                    }
-                    onPress={() => open(row)}
-                    testID={`${testID}.row.${row.id}`}
+          <>
+            <Section
+              first
+              title={tsales('sales.categories.list')}
+              action={
+                canAddCategory(rows) ? (
+                  <TextButton
+                    label={tsales('sales.categories.add')}
+                    onPress={() => open(null)}
+                    testID={`${testID}.add`}
                   />
-                ))}
-              </Rows>
-            </View>
-          </Section>
+                ) : undefined
+              }
+            >
+              <View style={styles.list}>
+                <Rows>
+                  {rows.map((row) => (
+                    <ListRow
+                      key={row.id}
+                      primaryText={categoryName(row)}
+                      secondaryText={categoryEffect(row) ?? undefined}
+                      trailing={
+                        <Text
+                          style={row.bonLimit === 0 ? styles.noBon : styles.bon}
+                          testID={`${testID}.row.${row.id}.bon`}
+                        >
+                          {bonLimitText(row.bonLimit)}
+                        </Text>
+                      }
+                      onPress={() => open(row)}
+                      testID={`${testID}.row.${row.id}`}
+                    />
+                  ))}
+                </Rows>
+              </View>
+            </Section>
+            {setsRules && rows.length > 1 && rules.status === 'ready' && rules.data.length > 0 ? (
+              <Section title={tsales('sales.rules.section')}>
+                <View style={styles.list}>
+                  <Rows>
+                    {rows
+                      .filter((row) => !row.isUmum)
+                      .map((row) => {
+                        const rule = rulesSummary(rules.data, row.id);
+                        return (
+                          <ListRow
+                            key={row.id}
+                            primaryText={categoryName(row)}
+                            secondaryText={rule?.reach}
+                            trailing={
+                              <Text style={rule === null ? styles.noBon : styles.bon}>
+                                {rule?.value ?? tsales('sales.rules.none')}
+                              </Text>
+                            }
+                            onPress={() => {
+                              setNotice(null);
+                              setView({ kind: 'rules', row });
+                            }}
+                            testID={`${testID}.rules.${row.id}`}
+                          />
+                        );
+                      })}
+                  </Rows>
+                </View>
+              </Section>
+            ) : null}
+          </>
         )}
       </QueryView>
     </FlowScreen>

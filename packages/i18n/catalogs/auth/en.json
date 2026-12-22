@@ -1568,6 +1568,7 @@
       "minimum": "Minimum stock",
       "cashCount": "Cash in drawer",
       "sellPrice": "Selling price",
+      "underUmum": "Discount from the Umum price",
       "bonLimit": "Bon limit",
       "salary": "Pay",
       "commissionPercent": "Commission"

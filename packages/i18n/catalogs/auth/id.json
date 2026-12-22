@@ -1568,6 +1568,7 @@
       "minimum": "Stok minimum",
       "cashCount": "Uang di laci",
       "sellPrice": "Harga jual",
+      "underUmum": "Potongan dari harga Umum",
       "bonLimit": "Batas bon",
       "salary": "Gaji",
       "commissionPercent": "Komisi"
