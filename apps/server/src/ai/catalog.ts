@@ -841,7 +841,12 @@ export async function gudangBalances(
   });
   return {
     owed:
-      total(new Map([...toOurs].filter(([debtor]) => !storeIds.includes(debtor)))) + total(ahead),
+      // Another Gudang's account with ours is read from our side of it, in `ahead` and `owes`.
+      total(
+        new Map(
+          [...toOurs].filter(([debtor]) => !storeIds.includes(debtor) && !all.includes(debtor)),
+        ),
+      ) + total(ahead),
     owes: total(owes),
   };
 }

@@ -1763,6 +1763,56 @@ test('Neraca of the whole business holds a Gudang’s parts at its cost, on the 
   expect((await trialOf(storeA))['acct.opening']).toBeUndefined();
 });
 
+test('a Gudang alone counts what another Gudang owes it for a Kiriman once', async () => {
+  h.clock.set(Date.UTC(2026, 11, 5));
+  const { p, report } = await setup();
+  const by = p.ownerUserId;
+  const [sender, taker] = [uuidv7(OCT15 + 7), uuidv7(OCT15 + 8)] as const;
+  await h.idb.db
+    .insertInto('stores')
+    .values(
+      [sender, taker].map((id, n) => ({
+        id,
+        tenantId: p.tenantId,
+        name: `Gudang ${String(n + 1)}`,
+        kind: 'warehouse_only',
+        createdAt: String(OCT15),
+      })),
+    )
+    .execute();
+  const part = await stockedPart(p.tenantId, sender, by, 'LCD Oppo A5s');
+  const transferId = await kiriman(p.tenantId, by, part, sender, taker, 3, NOV15, {
+    came: 3,
+    at: NOV15 + DAY,
+    price: 100_000,
+  });
+  // What the pieces cost, frozen as they left.
+  const sent = await h.idb.db
+    .selectFrom('inventoryMovements')
+    .select('id')
+    .where('useId', '=', transferId)
+    .where('kind', '=', 'sent')
+    .executeTakeFirstOrThrow();
+  await h.idb.db
+    .insertInto('inventoryCosts')
+    .values({
+      movementId: sent.id,
+      tenantId: p.tenantId,
+      storeId: sender,
+      itemId: part,
+      unitCost: '100000',
+      userId: by,
+      at: String(NOV15),
+    })
+    .execute();
+  const november = { from: '2026-11-01', to: '2026-11-30' } as const;
+  const own = async (storeId: string) =>
+    (await report(by, { report: 'balance', ...november, storeId })).body.tables[2]!.total!
+      .values[0];
+  expect(await own(sender)).toBe(1_000_000);
+  expect(await own(taker)).toBe(0);
+});
+
 test('a Kiriman cancelled after the buy price moved keeps Neraca and Laba rugi together', async () => {
   h.clock.set(Date.UTC(2026, 11, 5));
   const { p, storeA, storeB, report } = await setup();
@@ -2498,7 +2548,7 @@ test('Neraca owes parts counted in before their bill at what they added, then th
     'acct.suppliers': [0, 720_000],
     'acct.opening': [0, 1_000_000],
   });
-  // A nota for no order has no parts to stand against: what it costs is said, not hidden.
+  // A nota for no order has no delivery to stand against: what it costs is said, not hidden.
   await h.idb.db
     .updateTable('purchasingBills')
     .set({ orderId: null })
@@ -2506,8 +2556,37 @@ test('Neraca owes parts counted in before their bill at what they added, then th
     .execute();
   expect(await sides()).toMatchObject({
     'acct.opening': [0, 1_000_000],
-    'acct.unexplained': [720_000, 0],
+    'acct.noOrder': [720_000, 0],
   });
+  await h.idb.db.updateTable('purchasingBills').set({ orderId }).where('id', '=', billId).execute();
+  // The delivery is voided on 4 December: what it was before that day stays as it was.
+  const voidedAt = String(Date.UTC(2026, 11, 4));
+  await h.idb.db
+    .updateTable('purchasingReceipts')
+    .set({ voidedAt, voidedBy: by })
+    .where('id', '=', receiptId)
+    .execute();
+  await h.idb.db
+    .insertInto('inventoryMovements')
+    .values({
+      id: uuidv7(Date.UTC(2026, 11, 4)),
+      tenantId: p.tenantId,
+      storeId: storeA,
+      itemId,
+      kind: 'reversed',
+      qty: -5,
+      at: voidedAt,
+      userId: by,
+      useKind: 'purchase_receipt',
+      useId: receiptId,
+    })
+    .execute();
+  const [assets] = (
+    await report(by, { report: 'balance', from: '2026-12-04', to: '2026-12-05', storeId: storeA })
+  ).body.tables;
+  const awaited = assets!.rows.find((row) => row.term === 'asset.awaited')!;
+  expect(awaited.values).toStrictEqual([720_000]);
+  expect(awaited.before[0]).toBeLessThan(720_000);
 });
 
 test('Pembukuan reads the owners’ equipment, loans and starting balances in every report', async () => {

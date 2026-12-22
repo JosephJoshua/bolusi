@@ -1270,6 +1270,7 @@
         "draw": "Owner drawings",
         "opening": "Opening equity and earlier profit",
         "transfers": "Sent to or from other stores",
+        "noOrder": "Bills without an order",
         "unexplained": "Unexplained difference",
         "receivable": "Accounts receivable",
         "advances": "Staff advances",

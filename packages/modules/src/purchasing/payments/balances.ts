@@ -170,13 +170,7 @@ export async function storeBalances(
     .select((eb) => ['supplierId', 'billId', eb.fn.sum<number | string>('amount').as('amount')])
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', qctx.storeId)
-    // A credit note voided after the moment read still stood then.
-    .where((eb) =>
-      eb.or([
-        eb('voidedAt', 'is', null),
-        ...(options.beforeMs === undefined ? [] : [eb('voidedAt', '>=', options.beforeMs)]),
-      ]),
-    )
+    .where('voidedAt', 'is', null)
     .groupBy(['supplierId', 'billId']);
   if (supplierIds !== null) creditQuery = creditQuery.where('supplierId', 'in', supplierIds);
   if (options.withoutCredit !== undefined) {

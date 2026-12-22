@@ -516,9 +516,10 @@ export interface OpenDeliveries {
 }
 
 /**
- * Orders' deliveries against their notas at several moments. A part counts one way or the other,
- * piece by piece: a delivery that came is worth its pieces' share of the nota (modules purchasing
- * bills/landed.ts), so what is awaited is the rest of it, to the rupiah.
+ * Orders' deliveries against their notas at several moments. A part counts one way or the other, by
+ * how many pieces came against how many the notas name: what the deliveries came in at past the
+ * notas, or what the notas ask past the deliveries. So the stock, the bills and these agree to the
+ * rupiah, also between two notas of one order at different prices.
  */
 export async function openDeliveriesAt(
   db: TenantDb,
@@ -530,13 +531,14 @@ export async function openDeliveriesAt(
     return moments.map(() => ({ unbilled: 0, awaited: 0 }));
   }
   const last = Math.max(...moments);
+  const first = Math.min(...moments);
   const receipts = new Map(
     (
       await db
         .selectFrom('purchasingReceipts')
         .select(['id', 'orderId', 'voidedAt'])
         .where('storeId', 'in', [...storeIds])
-        .where((eb) => eb.or([eb('voidedAt', 'is', null), eb('voidedAt', '>=', String(last))]))
+        .where((eb) => eb.or([eb('voidedAt', 'is', null), eb('voidedAt', '>=', String(first))]))
         .execute()
     ).map((row) => [row.id, row] as const),
   );
@@ -557,6 +559,8 @@ export async function openDeliveriesAt(
     .where('b.status', '=', 'open')
     .where('b.billedOn', '<', String(last))
     .where('b.orderId', 'is not', null)
+    .orderBy('l.billId')
+    .orderBy('l.position')
     .execute();
   const bills = new Map<
     string,
@@ -582,7 +586,6 @@ export async function openDeliveriesAt(
   const delivered: {
     orderId: string;
     itemId: string;
-    id: string;
     at: number;
     voidedAt: number | null;
     qty: number;
@@ -601,7 +604,6 @@ export async function openDeliveriesAt(
         delivered.push({
           orderId: receipt.orderId,
           itemId,
-          id: row.id,
           at: row.at,
           voidedAt: receipt.voidedAt === null ? null : Number(receipt.voidedAt),
           qty: row.qty,
@@ -612,8 +614,6 @@ export async function openDeliveriesAt(
       }
     }
   }
-  // The newest deliveries first: those are the ones not billed yet.
-  delivered.sort((a, b) => b.at - a.at || (a.id < b.id ? 1 : a.id > b.id ? -1 : 0));
   return moments.map((beforeMs) => {
     const partKey = (orderId: string, itemId: string) => `${orderId}:${itemId}`;
     const orderBills = groupBy(
@@ -637,18 +637,9 @@ export async function openDeliveriesAt(
       const nota = billed.get(key) ?? { cost: 0, pieces: 0 };
       const rows = parts.get(key) ?? [];
       const came = rows.reduce((sum, row) => sum + row.qty, 0);
-      if (came < nota.pieces) {
-        awaited += nota.cost - shareOf(nota.cost, came, nota.pieces);
-        continue;
-      }
-      let left = came - nota.pieces;
-      for (const row of rows) {
-        if (left <= 0) break;
-        const pieces = Math.min(left, row.qty);
-        left -= pieces;
-        if (row.worth === null) continue;
-        unbilled += pieces === row.qty ? row.worth : shareOf(row.worth, pieces, row.qty);
-      }
+      const worth = rows.reduce((sum, row) => sum + (row.worth ?? 0), 0);
+      if (came < nota.pieces) awaited += Math.max(0, nota.cost - worth);
+      if (came > nota.pieces) unbilled += Math.max(0, worth - nota.cost);
     }
     return { unbilled, awaited };
   });

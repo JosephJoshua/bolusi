@@ -1270,6 +1270,7 @@
         "draw": "Prive (ambilan pemilik)",
         "opening": "Modal awal dan laba sebelumnya",
         "transfers": "Kiriman dengan toko lain",
+        "noOrder": "Nota tanpa pesanan",
         "unexplained": "Selisih belum dijelaskan",
         "receivable": "Piutang pelanggan",
         "advances": "Piutang karyawan (kasbon)",

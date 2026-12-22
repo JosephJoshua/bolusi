@@ -287,6 +287,20 @@ describe('landed cost in packs', () => {
     expect(costs.get('tg')).toEqual({ cost: 105_000, pieces: 20, unitCost: 5_250 });
     expect(costs.get('case')).toEqual({ cost: 105_000, pieces: 10, unitCost: 10_500 });
   });
+
+  test('the parts add up to the nota to the rupiah', () => {
+    const lines = ['lcd', 'baterai', 'konektor'].map((itemId) => ({
+      itemId,
+      qty: 1,
+      unitPrice: 100_000,
+    }));
+    for (const adds of [{ charges: 10_000 }, { charges: 0, discount: 10_000 }]) {
+      const costs = [...landedTotals([{ ...adds, lines }]).values()];
+      expect(costs.reduce((sum, cost) => sum + cost.cost, 0)).toBe(
+        300_000 + adds.charges - (adds.discount ?? 0),
+      );
+    }
+  });
 });
 
 describe('a supplier order in packs', () => {

@@ -76,26 +76,27 @@ async function paidToGudangs(db: TenantDb, ids: readonly string[], at: number): 
   return Number(row?.paid ?? 0);
 }
 
-/** What the stores already owed suppliers as Bolusi started: notas with no parts on them. */
-async function openingNotas(db: TenantDb, ids: readonly string[], at: number): Promise<number> {
-  const row = await db
+/**
+ * Notas for no order: those of what the stores already owed as Bolusi started, which name no parts,
+ * and those of parts bought without an order, which no delivery ever stands against.
+ */
+async function notasWithoutOrder(db: TenantDb, ids: readonly string[], at: number) {
+  const rows = await db
     .selectFrom('purchasingBills as b')
-    .select(sql<string>`COALESCE(SUM(b.charges), 0)`.as('owed'))
+    .leftJoin('purchasingBillLines as l', 'l.billId', 'b.id')
+    .select(['b.charges', sql<string | null>`SUM(l.qty * l.unit_price)`.as('parts')])
     .where('b.storeId', 'in', [...ids])
     .where('b.status', '=', 'open')
+    .where('b.orderId', 'is', null)
     .where('b.billedOn', '<', String(at))
-    .where((eb) =>
-      eb.not(
-        eb.exists(
-          eb
-            .selectFrom('purchasingBillLines as l')
-            .select('l.billId')
-            .whereRef('l.billId', '=', 'b.id'),
-        ),
-      ),
-    )
-    .executeTakeFirst();
-  return Number(row?.owed ?? 0);
+    .groupBy(['b.id', 'b.charges'])
+    .execute();
+  const total = (of: typeof rows) =>
+    of.reduce((sum, row) => sum + Number(row.charges) + Number(row.parts ?? 0), 0);
+  return {
+    opening: total(rows.filter((row) => row.parts === null)),
+    bought: total(rows.filter((row) => row.parts !== null)),
+  };
 }
 
 /** Neraca saldo: every account with its debit or credit; both columns add up the same. */
@@ -147,6 +148,7 @@ export async function accountantReport(db: TenantDb, scope: ReportScope): Promis
   );
   const owner = (account: string) => ledger.find((row) => row.account === account)?.balance ?? 0;
   const { entries } = await stockJournalOf(db, ids, { combined });
+  const notas = await notasWithoutOrder(db, ids, at);
   const paidIn = await paidToGudangs(db, ids, at);
   const earlier = await summed(db, ids, combined, {
     ...scope.now,
@@ -174,9 +176,10 @@ export async function accountantReport(db: TenantDb, scope: ReportScope): Promis
       balance:
         owner(SYSTEM_ACCOUNT.openingBalance) +
         heldIn(entries, 'opening', at) +
-        (await openingNotas(db, ids, at)) -
+        notas.opening -
         earned,
     },
+    { key: 'noOrder', label: '', term: 'acct.noOrder', balance: notas.bought },
     {
       // Parts between two stores that owe each other nothing for them: a Gudang's are owed for.
       key: 'transfers',

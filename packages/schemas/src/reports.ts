@@ -222,6 +222,8 @@ export const REPORT_TERMS = [
   'acct.opening',
   /** Parts sent to or from stores that owe each other nothing for them. */
   'acct.transfers',
+  /** Notas for parts bought without an order, which no delivery stands against. */
+  'acct.noOrder',
   /** What keeps the two sides apart, when something does. */
   'acct.unexplained',
   'acct.receivable',
