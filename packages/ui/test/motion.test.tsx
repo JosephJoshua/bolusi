@@ -212,7 +212,6 @@ describe('stamped title', () => {
     expect(r.styleOf('ui.appShell.title')['transform']).toBeUndefined();
     // It hugs its words, so a lesson rings the number and not the whole bar.
     expect(r.styleOf('ui.appShell.title')['flex']).toBe(0);
-    expect(r.styleOf('ui.appShell.title')['maxWidth']).toBe('100%');
   });
 });
 

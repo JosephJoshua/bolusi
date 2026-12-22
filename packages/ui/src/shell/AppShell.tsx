@@ -180,7 +180,7 @@ const styles = StyleSheet.create({
   // the content under it (the bar's 4 plus 12 is the screen's 16).
   titleAfterEdge: { marginLeft: space.md },
   titleBeforeEdge: { marginRight: space.md },
-  titleHug: { flex: 0, maxWidth: '100%' },
+  titleHug: { flex: 0 },
   stampSlot: { flex: 1, alignItems: 'flex-start' },
   // The titles above without `flex`: a stamped title hugs its words inside `stampSlot`.
   // Grown from its leading edge, so the big first frame of the stamp never covers the back button.
