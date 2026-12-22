@@ -17,7 +17,7 @@ import {
 import { expectCleanLayout } from '@bolusi/test-support/layout-audit';
 import { desktopType, themeVariables } from '@bolusi/ui-web/theme';
 
-import { openPlace } from './sidebar.js';
+import { navButton, openPlace } from './sidebar.js';
 import { shoot } from './shoot.js';
 
 const DATA_DIR = mkdtempSync(path.join(tmpdir(), 'bolusi-e2e-'));
@@ -133,11 +133,7 @@ for (const [width, height] of [
 
     // The supplier's page: what is here, what sold, what is owed, and the three actions.
     await openPlace(page, 'Barang');
-    await page
-      .getByRole('navigation')
-      .getByRole('button', { name: 'Belanja', exact: true })
-      .first()
-      .click();
+    await navButton(page, 'Belanja').first().click();
     // A list's date filter: a span picked on one month, first day then last.
     const dates = page.locator('[data-testid$=".filter.on"]').first();
     await dates.click();
@@ -202,11 +198,7 @@ for (const [width, height] of [
     await page.keyboard.press('Escape');
 
     // The counter: the mark in the search results.
-    await page
-      .getByRole('navigation')
-      .getByRole('button', { name: 'Jual', exact: true })
-      .first()
-      .click();
+    await navButton(page, 'Jual').first().click();
     await page.getByTestId('sales.desk.sell.table').waitFor();
     await page.getByTestId('sales.desk.sell.search').fill('kabel data');
     await expect(page.getByTestId('sales.desk.sell.table')).toContainText('Titip jual');

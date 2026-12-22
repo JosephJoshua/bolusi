@@ -1201,6 +1201,7 @@
     "atStore": "Diselesaikan di perangkat toko",
     "uncollected": "HP belum diambil",
     "belowZero": "Stok di bawah 0",
+    "ordersOverdue": "Belanja belum datang",
     "partlyReceived": "Belanja diterima sebagian",
     "transfersOver": "Kiriman perlu diperiksa",
     "opnameWaiting": "Stok opname menunggu persetujuan",
@@ -1434,7 +1435,8 @@
     },
     "unanswered": {
       "title": "Retur belum dijawab"
-    }
+    },
+    "requestsWaiting": "{count} persetujuan menunggu Anda"
   },
   "bulk": {
     "assignTitle": "Pilih teknisi untuk {count} servisan",

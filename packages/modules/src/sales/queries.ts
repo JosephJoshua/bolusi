@@ -11,10 +11,19 @@ import { serviceItemIds } from '../inventory/service-items.js';
 import { sql, type Kysely } from 'kysely';
 import { z } from 'zod';
 
-import { NO_SYNONYMS, searchIndexFor, type QueryContext, type QueryPage } from '@bolusi/core';
+import {
+  NO_SYNONYMS,
+  searchIndexFor,
+  shopSynonyms,
+  type FuzzyIndex,
+  type QueryContext,
+  type QueryPage,
+  type Synonyms,
+} from '@bolusi/core';
 import { ORDER_READ_MAX_LINES, zMsEpoch, zUuid } from '@bolusi/schemas';
 
 import { stockHere } from '../inventory/queries.js';
+import { itemSearchFor } from '../inventory/search.js';
 import { customerSearchFor } from '../repair/search.js';
 import { deviceCode } from '../shared/device-code.js';
 import { userNames } from '../shared/user-names.js';
@@ -1268,6 +1277,105 @@ export const daySalesQuery = {
   permission: SALES_PERMISSION.read,
   input: daySalesInput,
   handler: daySalesHandler,
+} as const;
+
+// ── findSales ──────────────────────────────────────────────────────────────────────────────────
+
+/** Sales one search lists, and the items or customers one of its words may stand for. */
+const FOUND_SALES_MAX = 200;
+const WORD_HITS_MAX = 1000;
+/** A word's weaker matches are left out: "charger" is not also "changer" while both are sold. */
+const WORD_HIT_SHARE = 9 / 10;
+
+/** Long enough to be part of a receipt number, not the 13 in "iPhone 13". */
+const RECEIPT_PART = /^(?=.*\d)[a-z0-9-]{4,}$/i;
+
+export const findSalesInput = z
+  .object({
+    text: z.string().trim().min(1).max(100),
+    limit: z.number().int().min(1).max(FOUND_SALES_MAX).default(FOUND_SALES_MAX),
+  })
+  .strict();
+
+function wordHits(index: FuzzyIndex, word: string, synonyms: Synonyms): string[] {
+  const hits = index.search(word, WORD_HITS_MAX, synonyms);
+  const least = (hits[0]?.score ?? 0) * WORD_HIT_SHARE;
+  return hits.filter((hit) => hit.score >= least).map((hit) => hit.id);
+}
+
+/**
+ * This store's sales on any day by what was sold, who bought it, the receipt number (or part of it)
+ * or the total: how a customer who comes back without a receipt is found. Each word is looked up in
+ * the item and customer indexes the device keeps, typos and all, so no index of sales is needed.
+ * The sales that fit the most words, newest first.
+ */
+async function findSalesHandler(
+  input: z.output<typeof findSalesInput>,
+  qctx: Qctx,
+): Promise<QueryPage<DaySaleRow>> {
+  const words = [...new Set(input.text.split(/\s+/).filter(Boolean))].slice(0, 8);
+  const [items, customers, synonyms] = await Promise.all([
+    searchIndexFor(qctx, itemSearchFor<SalesDatabase>()),
+    searchIndexFor(qctx, customerSearchFor<SalesDatabase>()),
+    shopSynonyms(qctx),
+  ]);
+  const store = qctx.db
+    .selectFrom('salesSales')
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId ?? '');
+  const fits = new Map<string, number>();
+  for (const word of words) {
+    const itemIds = wordHits(items, word, synonyms);
+    const customerIds = wordHits(customers, word, NO_SYNONYMS);
+    const amount = Number(word.replace(/^rp/i, '').replace(/\./g, ''));
+    const found = await store
+      .select('id')
+      .where(({ or, eb, selectFrom }) =>
+        or([
+          ...(itemIds.length === 0
+            ? []
+            : [
+                eb(
+                  'id',
+                  'in',
+                  selectFrom('salesSaleLines')
+                    .select('saleId')
+                    .where('tenantId', '=', qctx.tenantId)
+                    .where('itemId', 'in', itemIds),
+                ),
+              ]),
+          ...(customerIds.length === 0 ? [] : [eb('customerId', 'in', customerIds)]),
+          ...(RECEIPT_PART.test(word)
+            ? [eb(sql<number>`instr(${sql.ref('saleNumber')}, ${word.toUpperCase()})`, '>', 0)]
+            : []),
+          ...(Number.isSafeInteger(amount) && amount > 0 ? [eb('total', '=', amount)] : []),
+        ]),
+      )
+      .execute();
+    for (const row of found) fits.set(row.id, (fits.get(row.id) ?? 0) + 1);
+  }
+  const most = Math.max(0, ...new Set(fits.values()));
+  const ids = [...fits].filter(([, count]) => count === most).map(([id]) => id);
+  if (ids.length === 0) return { rows: [], nextCursor: null };
+  const sales = await store
+    .select(SALE_ROW_COLUMNS)
+    // Ids are the store's own uuids, written out so a common word never runs past the bound values.
+    .where(sql<boolean>`${sql.ref('id')} in (${sql.join(ids.map((id) => sql.lit(id)))})`)
+    .orderBy('soldAt', 'desc')
+    .orderBy('id', 'desc')
+    .limit(input.limit + 1)
+    .execute();
+  return {
+    rows: await saleRows(sales.slice(0, input.limit), qctx),
+    nextCursor: sales.length > input.limit ? 'more' : null,
+  };
+}
+
+export const findSalesQuery = {
+  name: 'findSales',
+  permission: SALES_PERMISSION.read,
+  input: findSalesInput,
+  handler: findSalesHandler,
 } as const;
 
 export interface SaleCustomerRow {
