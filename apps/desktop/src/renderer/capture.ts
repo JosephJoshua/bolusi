@@ -145,6 +145,12 @@ export async function compressPhoto(photo: PcPhoto): Promise<CompressedPhoto> {
 
 const JPEG_DATA = 'data:image/jpeg;base64,';
 
+export function base64Of(bytes: Uint8Array): string {
+  let text = '';
+  for (const byte of bytes) text += String.fromCharCode(byte);
+  return btoa(text);
+}
+
 /** The longest edges and qualities tried, in order, until a picture is small enough to send. */
 const SMALLER = [
   [1280, 0.7],
@@ -168,10 +174,7 @@ export async function smallPicture(dataUri: string, maxBytes: number): Promise<s
       Math.max(width, height) <= edge ? null : width >= height ? { width: edge } : { height: edge };
     const made = await compressor.compress('source', target, quality);
     if (made.sizeBytes > maxBytes) continue;
-    const small = new Uint8Array(await blobs.get(made.uri)!.arrayBuffer());
-    let text = '';
-    for (const byte of small) text += String.fromCharCode(byte);
-    return btoa(text);
+    return base64Of(new Uint8Array(await blobs.get(made.uri)!.arrayBuffer()));
   }
   throw new Error('the picture does not get small enough to send');
 }

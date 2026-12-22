@@ -29,7 +29,7 @@ import { StoreKindSchema, type StoreKind } from '@bolusi/schemas';
 import { SIGNATURE_PX, type DrawnSignature } from '@bolusi/ui-web';
 
 import type { ApprovalPinPort, ConfirmingOwner } from './approval-pin.js';
-import { compressPhoto, type PcCapture } from './capture.js';
+import { base64Of, compressPhoto, type PcCapture } from './capture.js';
 import { desktopPrinting } from './print.js';
 import { offeredOnVisit } from '@bolusi/modules';
 
@@ -102,7 +102,8 @@ async function keepDemo(
   type: 'image' | 'signature',
 ): Promise<CapturedMedia> {
   const mediaRef = await demoRef(bytes, mime, type);
-  captured.set(mediaRef.mediaId, URL.createObjectURL(new Blob([bytes], { type: mime })));
+  // As the core gives a photo back.
+  captured.set(mediaRef.mediaId, `data:${mime};base64,${base64Of(bytes)}`);
   return { mediaRef };
 }
 
