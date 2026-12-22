@@ -2,7 +2,7 @@
 // certainly did not go out. The rest must stay plain errors, or a customer could be messaged twice.
 import { describe, expect, test } from 'vitest';
 
-import { createDualhookClient, type DualhookAccount } from './dualhook.js';
+import { createDualhookClient, dualhookHealth, type DualhookAccount } from './dualhook.js';
 import { failureOfMetaCode } from './meta-errors.js';
 import { WhatsAppRefusal, type WhatsAppFailure } from './port.js';
 
@@ -141,4 +141,45 @@ test.each<[number, WhatsAppFailure | 'unknown']>([
   [131049, 'other'],
 ])('Meta’s %i is %s', (code, failure) => {
   expect(failureOfMetaCode(code)).toBe(failure);
+});
+
+describe('asking after a number', () => {
+  const says = async (status: number, body: unknown) => {
+    const calls: { url: string; init: RequestInit }[] = [];
+    const fetchImpl = ((url: string, init: RequestInit) => {
+      calls.push({ url, init });
+      return Promise.resolve(new Response(JSON.stringify(body), { status }));
+    }) as unknown as typeof fetch;
+    const health = await dualhookHealth(ACCOUNT, { baseUrl: 'https://d.test/v25.0', fetchImpl });
+    expect(calls[0]?.url).toBe('https://d.test/v25.0/1055?fields=id,status,health_status');
+    expect(calls[0]?.init.headers).toEqual({ Authorization: 'Bearer dh_live_test' });
+    return health;
+  };
+  const number = (more: object) => ({ id: '1055', status: 'CONNECTED', ...more });
+
+  test.each([
+    [
+      'one that can send',
+      200,
+      number({ health_status: { can_send_message: 'AVAILABLE' } }),
+      'works',
+    ],
+    ['one Meta says little about', 200, number({}), 'works'],
+    ['one Meta blocks', 200, number({ health_status: { can_send_message: 'BLOCKED' } }), 'blocked'],
+    ['one with a low quality mark', 200, number({ status: 'FLAGGED' }), 'works'],
+    ['one that is offline', 200, number({ status: 'DISCONNECTED' }), 'blocked'],
+    ['a stopped connection', 403, { error: { code: 'connection_not_routable' } }, 'blocked'],
+    ['an unpaid bill', 403, { error: { reason: 'billing_unpaid' } }, 'blocked'],
+    ['another number’s key', 403, { error: { code: 'asset_not_owned' } }, 'refused'],
+    ['a wrong key', 401, { error: {} }, 'refused'],
+    ['too many questions', 429, {}, 'unknown'],
+    ['a page that is not Dualhook’s', 200, { ok: true }, 'unknown'],
+  ])('%s', async (_name, status, body, health) => {
+    expect(await says(status, body)).toBe(health);
+  });
+
+  test('no answer is unknown', async () => {
+    const fetchImpl = () => Promise.reject(new TypeError('fetch failed'));
+    expect(await dualhookHealth(ACCOUNT, { fetchImpl })).toBe('unknown');
+  });
 });

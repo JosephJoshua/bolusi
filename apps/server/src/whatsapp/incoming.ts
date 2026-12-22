@@ -12,7 +12,7 @@ import type { SecretSealer } from '../qris/seal.js';
 import { uuidv7 } from '../uuidv7.js';
 
 import { stopIfAsked, type AutomaticDeps } from './automatic.js';
-import { readEvents, type ChatMessage, type WhatsAppEvent } from './events.js';
+import { numbersIn, readEvents, type ChatMessage, type WhatsAppEvent } from './events.js';
 import { recordDelivery } from './sends.js';
 
 export type IncomingDeps = AutomaticDeps & { readonly whatsappSealer?: SecretSealer };
@@ -176,7 +176,7 @@ async function record(
     case 'disconnected':
       await db
         .updateTable('whatsappConnections')
-        .set({ healthy: false, disconnectedAt: now })
+        .set({ healthy: false, disconnectedAt: now, apiKeySealed: null })
         .where('id', '=', connectionId)
         .where('disconnectedAt', 'is', null)
         .execute();
@@ -189,7 +189,14 @@ async function connectionAt(deps: IncomingDeps, sealer: SecretSealer, at: Webhoo
   const connection = await deps.forTenant(tenantId, (db) =>
     db
       .selectFrom('whatsappConnections')
-      .select(['storeId', 'phoneNumber', 'webhookSecretSealed', 'disconnectedAt'])
+      .select([
+        'storeId',
+        'phoneNumber',
+        'phoneNumberId',
+        'businessId',
+        'webhookSecretSealed',
+        'disconnectedAt',
+      ])
       .where('id', '=', connectionId)
       .executeTakeFirst(),
   );
@@ -216,7 +223,64 @@ export async function isWebhookAddress(
   if (whatsappSealer === undefined || !same(verifyToken, webhookVerifyToken(at.secret))) {
     return false;
   }
-  return (await connectionAt(deps, whatsappSealer, at)) !== undefined;
+  // An address given up on no longer checks out, so nobody links a number to it.
+  return (await connectionAt(deps, whatsappSealer, at))?.disconnectedAt === null;
+}
+
+/**
+ * What Meta calls the number and its account, from a post about it, remembered the first time and
+ * whenever it changes (the number was linked again under another account; its key then has to be
+ * checked again). Before that first time, `elsewhere` when the post is about another number, which is
+ * remembered instead: the old chats come only once, so they must wait for the number to be corrected.
+ */
+async function hearNumber(
+  deps: IncomingDeps,
+  { tenantId, connectionId }: Connection,
+  known: {
+    readonly own: string;
+    readonly phoneNumberId: string | null;
+    readonly businessId: string | null;
+  },
+  body: unknown,
+): Promise<{ readonly businessId: string | null } | 'elsewhere'> {
+  const { own, phoneNumberId, businessId } = known;
+  const named = numbersIn(body);
+  const it = named.find(
+    (one) =>
+      one.phoneNumber === own && one.phoneNumberId !== undefined && one.businessId !== undefined,
+  );
+  const heard = phoneNumberId !== null;
+  if (it === undefined) {
+    const other = named.find((one) => one.phoneNumber !== own);
+    if (heard || other === undefined) return { businessId };
+    await deps.forTenant(tenantId, (db) =>
+      db
+        .updateTable('whatsappConnections')
+        .set({ otherNumber: other.phoneNumber })
+        .where('id', '=', connectionId)
+        .where('phoneNumberId', 'is', null)
+        .where('phoneNumber', '=', own)
+        .execute(),
+    );
+    return 'elsewhere';
+  }
+  if (it.phoneNumberId === phoneNumberId && it.businessId === businessId) return { businessId };
+  const updated = await deps.forTenant(tenantId, (db) =>
+    db
+      .updateTable('whatsappConnections')
+      .set({
+        phoneNumberId: it.phoneNumberId!,
+        businessId: it.businessId!,
+        otherNumber: null,
+        ...(heard ? { healthy: false } : {}),
+      })
+      .where('id', '=', connectionId)
+      .where('phoneNumberId', phoneNumberId === null ? 'is' : '=', phoneNumberId)
+      // Unless it was corrected while this post was read.
+      .where('phoneNumber', '=', own)
+      .executeTakeFirst(),
+  );
+  return updated.numUpdatedRows > 0n ? { businessId: it.businessId! } : 'elsewhere';
 }
 
 export type IncomingOutcome = 'taken' | 'unauthorized' | 'retry';
@@ -247,11 +311,17 @@ export async function takeIncoming(
   } catch {
     return 'taken';
   }
-  const events = readEvents(body, digits(connection.phoneNumber));
+  const own = digits(connection.phoneNumber);
+  const heard = await hearNumber(deps, at, { ...connection, own }, body);
+  if (heard === 'elsewhere') return 'retry';
+  const events = readEvents(body, own, heard.businessId);
+  let answer: IncomingOutcome = 'taken';
   const { storeId } = connection;
   for (const event of events) {
     if (event.type === 'delivery') {
-      await recordDelivery(deps, tenantId, connectionId, event.event);
+      const known = await recordDelivery(deps, tenantId, connectionId, event.event);
+      // It overtook the answer to our own sending: once more, when that has arrived.
+      if (known === 'notYet') answer = 'retry';
     } else if (event.type === 'message' || event.type === 'edited') {
       const { customer: from, words: text, sentAt: writtenAt, fromCustomer, live } = event.message;
       if (storeId === null || !fromCustomer || !live) continue;
@@ -274,5 +344,5 @@ export async function takeIncoming(
       }
     }
   });
-  return 'taken';
+  return answer;
 }

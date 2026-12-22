@@ -38,6 +38,20 @@ describe('the web app', () => {
     }
   });
 
+  test('none of the server’s own paths is answered with the page', async () => {
+    const { app } = makeTestApp({ webDir: build() });
+    const own = new Set(
+      app.routes.map(({ path }) => path.split('/')[1]!).filter((part) => /^[a-z0-9]+$/.test(part)),
+    );
+    own.delete('app');
+    expect([...own]).toContain('whatsapp');
+
+    for (const part of own) {
+      const res = await app.request(`http://srv.test/${part}/x`);
+      expect(await res.text(), part).not.toContain('<title>Bolusi');
+    }
+  });
+
   test('a link code, the page’s only credential, never reaches the access log', async () => {
     const { app, accessLogs } = makeTestApp({ webDir: build() });
 

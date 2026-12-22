@@ -93,6 +93,8 @@ export const ICON_GLYPHS = Object.freeze({
   todo: 'checkbox-blank-circle-outline',
   /** Settings: this device's facts. */
   phoneDevice: 'cellphone',
+  /** Settings: the counter's PC. */
+  computer: 'monitor',
   /** Settings: the store, on the device facts. */
   store: 'storefront-outline',
   /** Settings: staff (PIN karyawan). */

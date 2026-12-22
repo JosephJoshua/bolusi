@@ -1,6 +1,7 @@
 // Pure decisions behind the repair screens on every client (phone today, desktop next): which
 // tickets a board view shows, what a user may do next on a ticket, and how an intake draft becomes
 // an `openTicket` input. Platform-free so each client reuses them and each rule is tested directly.
+import { AUTH_PERMISSION } from '@bolusi/core';
 import { formatPhone } from '@bolusi/i18n';
 import type { MediaRefMime, ThumbnailRef, VideoMime } from '@bolusi/schemas';
 import { storeClock, storeDayBounds, storeTime, zMediaRef, zVideoRef } from '@bolusi/schemas';
@@ -556,6 +557,8 @@ export interface RepairAbilities {
   readonly reopenCancelled: boolean;
   /** Choose which repairs each technician takes (owners and Manajer). */
   readonly setSkills: boolean;
+  /** Links the store's WhatsApp number: the main owner alone, as the server asks. */
+  readonly linkWhatsApp: boolean;
 }
 
 /**
@@ -586,6 +589,7 @@ export function repairAbilities(
     release: hasPermission(P.releaseDevice),
     reopenCancelled: hasPermission(P.cancel) && limitOf(P.cancel) === null,
     setSkills: hasPermission(P.setSkills),
+    linkWhatsApp: hasPermission(AUTH_PERMISSION.roleManage),
   };
 }
 
@@ -601,6 +605,7 @@ export function repairSettingsAccess(
   readonly cancelFees: boolean;
   readonly uncollected: boolean;
   readonly messages: boolean;
+  readonly whatsAppNumber: boolean;
   readonly printSettings: boolean;
   readonly skills: boolean;
 } {
@@ -610,6 +615,7 @@ export function repairSettingsAccess(
     cancelFees: places.servisan && abilities.setCancelFees,
     uncollected: places.servisan && abilities.setUncollectedDays,
     messages: places.servisan && abilities.setUncollectedDays,
+    whatsAppNumber: places.servisan && abilities.linkWhatsApp,
     printSettings: places.servisan && abilities.setPrintSettings,
     skills: places.servisan && abilities.setSkills,
   };

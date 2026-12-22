@@ -50,6 +50,7 @@ import { createWebLoginRouter } from './routes/web-logins.js';
 import { createWhatsAppRouter, createWhatsAppWebhookRouter } from './routes/whatsapp.js';
 import { webSite } from './web.js';
 import { startAutomaticMessages } from './whatsapp/automatic.js';
+import { startLinkChecks } from './whatsapp/linking.js';
 
 const LOGIN_PATH = '/v1/auth/login';
 /** A browser collects its approved registration with the secret it asked with (routes/auth.ts). */
@@ -97,6 +98,8 @@ export function createApp(overrides: Partial<ServerDeps> = {}) {
   if (deps.runoutPush === true) startRunoutPush(deps);
   // Customers who said Ya are sent what they are owed on WhatsApp (whatsapp/automatic.ts).
   if (deps.automaticMessages === true) startAutomaticMessages(deps);
+  // A WhatsApp link that ended without a word is noticed within the hour (whatsapp/linking.ts).
+  if (deps.whatsappLinkChecks === true) startLinkChecks(deps);
 
   // PUSH `device` ALERT ON REVOCATION (api/04-push §3; task 134). The revoke handler fires this hook
   // post-commit (routes/devices.ts → revocationHooks.fire), the SAME registry the realtime

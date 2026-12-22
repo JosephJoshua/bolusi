@@ -2116,6 +2116,83 @@ export const PROBE_REGISTRY: ProbeRegistry = {
       () => '/v1/whatsapp/automatic?storeId=01920000-0000-7000-8000-000000000001',
     ),
   },
+  'GET /v1/whatsapp/number': {
+    crossTenant: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: `/v1/whatsapp/number?storeId=${ctx.tenantBStoreId}`,
+      init: { method: 'GET', headers: actingHeaders(ctx, ctx.tenantAUserId) },
+      foreignId: ctx.tenantBStoreId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason:
+        'the main owner alone may, who is in every store; a shared device reaches only its own store (apps/server whatsapp-linking.test.ts)',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg(
+      'GET',
+      (ctx) => `/v1/whatsapp/number?storeId=${ctx.tenantBStoreId}`,
+    ),
+  },
+  'POST /v1/whatsapp/number': {
+    crossTenant: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/whatsapp/number',
+      init: {
+        method: 'POST',
+        headers: actingHeaders(ctx, ctx.tenantAUserId),
+        body: JSON.stringify({ storeId: ctx.tenantBStoreId, phoneNumber: '081234567890' }),
+      },
+      foreignId: ctx.tenantBStoreId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason:
+        'the main owner alone may, who is in every store; a shared device reaches only its own store (apps/server whatsapp-linking.test.ts)',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('POST', () => '/v1/whatsapp/number'),
+  },
+  'PUT /v1/whatsapp/number/:id/key': {
+    crossTenant: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: `/v1/whatsapp/number/${ctx.tenantBStoreId}/key`,
+      init: {
+        method: 'PUT',
+        headers: actingHeaders(ctx, ctx.tenantAUserId),
+        body: JSON.stringify({ apiKey: 'dh_live_probe_never_sent' }),
+      },
+      foreignId: ctx.tenantBStoreId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason:
+        'the main owner alone may, who is in every store; a shared device reaches only its own store (apps/server whatsapp-linking.test.ts)',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg(
+      'PUT',
+      (ctx) => `/v1/whatsapp/number/${ctx.tenantBStoreId}/key`,
+    ),
+  },
+  'DELETE /v1/whatsapp/number/:id': {
+    crossTenant: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: `/v1/whatsapp/number/${ctx.tenantBStoreId}`,
+      init: { method: 'DELETE', headers: actingHeaders(ctx, ctx.tenantAUserId) },
+      foreignId: ctx.tenantBStoreId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason:
+        'the main owner alone may, who is in every store; a shared device reaches only its own store (apps/server whatsapp-linking.test.ts)',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg(
+      'DELETE',
+      (ctx) => `/v1/whatsapp/number/${ctx.tenantBStoreId}`,
+    ),
+  },
   // ── QRIS through Xendit ───────────────────────────────────────────────────────────────────────
   'GET /v1/money/qris/accounts': {
     crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },

@@ -2412,13 +2412,17 @@ export interface WhatsappAutomatic {
 }
 
 export interface WhatsappConnections {
-  connectedAt: Int8;
+  apiKeySealed: string | null;
+  businessId: string | null;
+  connectedAt: Int8 | null;
   connectedBy: string;
   disconnectedAt: Int8 | null;
   healthAt: Int8 | null;
   healthy: boolean;
   id: string;
+  otherNumber: string | null;
   phoneNumber: string;
+  phoneNumberId: string | null;
   storeId: string | null;
   tenantId: string;
   userId: string | null;

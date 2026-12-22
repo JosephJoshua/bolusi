@@ -63,6 +63,7 @@ import {
 import { buildSystemWrites, type SystemWritesFn } from './sync/system-writes.js';
 import { uuidv7 } from './uuidv7.js';
 import type { SecretSealer } from './qris/seal.js';
+import type { DualhookAccount, DualhookHealth } from './whatsapp/dualhook.js';
 import type { WhatsAppPort } from './whatsapp/port.js';
 import { chatPhotoDescriber } from './ai/chat-photos.js';
 import { costNotaChecker } from './ai/cost-nota-check.js';
@@ -375,6 +376,11 @@ export interface ServerDeps {
   readonly runoutPush?: boolean;
   /** Opens each linked number's webhook secret (whatsapp/incoming.ts). Absent ⇒ no event is taken. */
   readonly whatsappSealer?: SecretSealer;
+  /** Asks the partner whether a linked number can send (whatsapp/linking.ts). Absent ⇒ no number can
+   *  be linked. */
+  readonly whatsappHealth?: (account: DualhookAccount) => Promise<DualhookHealth>;
+  /** Ask after every linked number each hour; production only, since tests ask by hand. */
+  readonly whatsappLinkChecks?: boolean;
   /** Where automatic WhatsApp messages go out (whatsapp/port.ts). Absent ⇒ none can be sent, and
    *  each one due is recorded on its servisan as not sent. */
   readonly whatsapp?: WhatsAppPort;
@@ -571,6 +577,8 @@ export function resolveDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
     ...(overrides.approvalPushSweep === true ? { approvalPushSweep: true } : {}),
     ...(overrides.runoutPush === true ? { runoutPush: true } : {}),
     ...(overrides.whatsapp === undefined ? {} : { whatsapp: overrides.whatsapp }),
+    ...(overrides.whatsappHealth === undefined ? {} : { whatsappHealth: overrides.whatsappHealth }),
+    ...(overrides.whatsappLinkChecks === true ? { whatsappLinkChecks: true } : {}),
     ...(overrides.whatsappSealer === undefined ? {} : { whatsappSealer: overrides.whatsappSealer }),
     ...(overrides.publicUrl === undefined ? {} : { publicUrl: overrides.publicUrl }),
     ...(overrides.automaticMessages === true ? { automaticMessages: true } : {}),
