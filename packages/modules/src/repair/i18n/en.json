@@ -2222,7 +2222,10 @@
       "resultWork": "Screen replacement",
       "able": "You can receive a phone now.",
       "photoAll": "Press Take all photos.",
-      "missed": "Yohana wants an Original screen. Try once more."
+      "missed": "Yohana wants an Original screen. Try once more.",
+      "print": "Print the receipt slip.",
+      "slip": "Give the slip to Yohana.",
+      "shelf": "Put the phone on the shelf by its number."
     },
     "handover": {
       "asks": "I am Markus. Is my phone ready?",
@@ -2243,7 +2246,10 @@
       "tried": "Ask Markus to try the phone. Then press Customer tried it.",
       "works": "Is the phone fine? Press The repaired part works.",
       "charger": "Give back the charger. Then press Charger returned.",
-      "case": "Give back the case. Then press Case returned."
+      "case": "Give back the case. Then press Case returned.",
+      "number": "Look at the number on the slip. Type: 0006",
+      "print": "Print the service slip.",
+      "slip": "Give Markus the slip and the phone. The warranty is on the slip."
     },
     "sell": {
       "asks": "I would like one data cable.",
@@ -2261,7 +2267,9 @@
       "resultChange": "Change Rp 25.000",
       "able": "You can sell an item now.",
       "addRow": "Press Add on the Vivan data cable.",
-      "missed": "Sell one data cable, paid with Rp 50.000. Try once more."
+      "missed": "Sell one data cable, paid with Rp 50.000. Try once more.",
+      "print": "Press Print receipt.",
+      "receipt": "Give the customer the cable and the receipt."
     },
     "closeKas": {
       "asks": "I counted the drawer: Rp 3.660.000.",
@@ -2302,7 +2310,8 @@
       "resultPhone": "Oppo A57",
       "resultState": "Ready to collect",
       "able": "You can mark a repair finished now.",
-      "tryIt": "Try the phone. Is the problem gone?"
+      "tryIt": "Try the phone. Is the problem gone?",
+      "shelf": "Put the phone back on the shelf by its number."
     },
     "decide": {
       "title": "Answer a request",
@@ -2575,6 +2584,80 @@
       "resultIn": "Money in and profit read",
       "resultProfit": "The store made a profit this month",
       "missed": "Try once more."
+    },
+    "tell": {
+      "title": "Tell the customer",
+      "hint": "The phone is ready",
+      "asks": "Ester’s phone is done. Please tell Ester.",
+      "intro": "Send a WhatsApp message, so Ester comes to collect the phone.",
+      "able": "You can now tell customers.",
+      "tab": "Press Servisan.",
+      "ready": "Choose Ready for pickup.",
+      "pick": "Choose Ester Mandowen’s phone.",
+      "more": "Press More.",
+      "send": "Press Notify customer.",
+      "resultWho": "Ester Mandowen",
+      "resultWhat": "Told",
+      "whatsapp": "WhatsApp opens with the message written. Press send there."
+    },
+    "ask": {
+      "title": "Ask about a new price",
+      "hint": "Whether the customer agrees",
+      "asks": "Markus’s battery is swollen. It must be replaced, Rp 180,000.",
+      "intro": "Ask Markus first. The new price counts once Markus agrees.",
+      "able": "You can now ask about a new price.",
+      "pick": "Choose Markus Wenda’s phone.",
+      "open": "Press Confirm price.",
+      "call": "Call Markus. Say the price of the battery and the new total.",
+      "agree": "Markus agrees. Press Agree.",
+      "resultWho": "Markus Wenda",
+      "resultWhat": "Agrees to a new battery",
+      "resultSum": "Rp 180,000",
+      "missed": "Markus agrees with the price. Try once more."
+    },
+    "claim": {
+      "title": "Warranty claim",
+      "hint": "The phone broke again",
+      "asks": "I am Yakob. My screen went dark again. Here is the slip.",
+      "intro": "Find the old servisan, then take in the phone for free.",
+      "able": "You can now take a warranty claim.",
+      "number": "Look at the number on the slip. Type: 0005",
+      "pick": "Choose Yakob Tabuni’s phone.",
+      "start": "Press Warranty claim.",
+      "filled": "It is filled in already. Press Continue.",
+      "complaint": "Write what is wrong: screen dark",
+      "free": "Still under warranty. Yakob pays nothing.",
+      "slip": "Give the slip to Yakob.",
+      "resultPhone": "Xiaomi Redmi Note 12",
+      "resultWho": "Yakob Tabuni",
+      "resultSum": "Warranty, free of charge",
+      "valid": "Look at the warranty. It is still valid.",
+      "broken": "The screen is dark. Choose Broken."
+    },
+    "check": {
+      "title": "Check the shelf",
+      "hint": "Is every phone still there?",
+      "asks": "Is every phone still on the shelf?",
+      "intro": "Match the phones on the shelf with the list in the app.",
+      "able": "You can now check the shelf.",
+      "view": "Choose In store.",
+      "start": "Press Check phones.",
+      "tick": "Find this number on the shelf. Is the phone there? Tick it.",
+      "save": "All are there. Press Save the check.",
+      "resultWhat": "The shelf is checked",
+      "resultState": "Every phone was found"
+    },
+    "deposit": {
+      "title": "Deposit at the bank",
+      "hint": "Drawer cash to the store’s account",
+      "asks": "There is a lot of cash in the drawer. Please deposit Rp 1,000,000.",
+      "intro": "Deposit the money at the bank, then record the amount.",
+      "able": "You can now record a deposit.",
+      "kind": "Choose Bank deposit.",
+      "amount": "Write the amount: Rp 1,000,000",
+      "reason": "Write a note: store deposit",
+      "resultSum": "Rp 1,000,000",
+      "resultWhat": "The deposit is recorded"
     }
   },
   "messages": {

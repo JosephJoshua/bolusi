@@ -32,7 +32,11 @@ export function recordingOf(sentence: string): string {
 
 /** Every line a lesson says, on the phone and the PC. */
 export function linesOf(lesson: Lesson): readonly LessonLine[] {
-  const steps = [...lesson.screens, ...DESK_SCREENS[lesson.id]].flatMap((screen) => screen.steps);
+  const steps = [
+    ...lesson.screens,
+    ...DESK_SCREENS[lesson.id],
+    ...(lesson.then ?? []).flatMap(({ screens, desk }) => [...screens, ...desk]),
+  ].flatMap((screen) => screen.steps);
   return [
     OFFER_LINE,
     ...chooseLines(lesson),

@@ -43,6 +43,8 @@ const TAIL = 14;
 const AROUND = 88;
 const PICTURE = 48;
 const SAY_SIZE = desktopType.heading.size;
+/** What shows under the bubble of a hand on its button. */
+const HAND_HANGS = 56;
 /** An overlap too small to hide a word. */
 const SLIVER = 120;
 
@@ -75,6 +77,8 @@ export function bubbleBeside(
   window: { readonly width: number; readonly height: number },
   field = false,
   beside: readonly CoachRect[] = [],
+  /** How far a hand on the bubble's own button reaches under it: over the control, from above. */
+  hangs = 0,
 ): { readonly x: number; readonly y: number; readonly side: Side } {
   const taken = hand === null ? [at] : [at, hand];
   const middle = { x: at.x + at.width / 2, y: at.y + at.height / 2 };
@@ -88,7 +92,7 @@ export function bubbleBeside(
   } as const;
   const above = {
     x,
-    y: Math.min(...taken.map((one) => one.y)) - BUBBLE_GAP - bubble.height,
+    y: Math.min(...taken.map((one) => one.y)) - BUBBLE_GAP - hangs - bubble.height,
     side: 'above',
   } as const;
   const left = { x: at.x - BUBBLE_GAP - bubble.width, y, side: 'left' } as const;
@@ -347,6 +351,7 @@ export function CoachPointer({
     view,
     hand?.field,
     beside,
+    inBubble ? HAND_HANGS : 0,
   );
   const room = view.width - EDGE - BUBBLE_GAP - at.x - at.width;
   const widest = room >= NARROWEST ? Math.min(room, WIDEST) : WIDEST;

@@ -3,7 +3,7 @@ import { Button, CoachPointer } from '@bolusi/ui-web';
 import { useCallback, useMemo, useState } from 'react';
 
 import { tn, type RepairKey } from '../i18n.js';
-import type { Lesson } from '../lesson.js';
+import type { Lesson, LessonProgress } from '../lesson.js';
 import { useSpoken } from '../lesson-speaker.js';
 import { lessonLines } from '../lesson-lines.js';
 import { LESSON_READ_ID, useLessonWalk, type LessonSaid } from '../lesson-walk.js';
@@ -13,13 +13,15 @@ import { lessonControls, pictureOf } from './lesson-dom.js';
 
 export function LessonCoach({
   lesson,
+  progress,
   onRead,
 }: {
   readonly lesson: Lesson;
+  readonly progress: LessonProgress;
   /** Told each sentence read that asked only for that. */
   readonly onRead: (say: RepairKey) => void;
 }): React.JSX.Element | null {
-  const screens = DESK_SCREENS[lesson.id];
+  const screens = progress === 0 ? DESK_SCREENS[lesson.id] : lesson.then![progress - 1]!.desk;
   const controls = useMemo(() => lessonControls(screens), [screens]);
   const [said, setSaid] = useState<LessonSaid | null>(null);
   const say = useCallback(

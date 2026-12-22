@@ -1672,6 +1672,12 @@ Agreed with the owner: someone with no primary schooling can do the job unaided.
 - Beyond the daily jobs there are lessons for a servisan's parts, waiting for a part, asking a new
   price, Kiriman, Absen, Cuti atau izin, kasbon, paying salaries, adding staff, their limits and
   reading Beranda. Reading Beranda saves nothing, so it ends when each figure has been looked at.
+- Lessons follow the store's real work, paper and shelf included (owner, 2026-12-22: "model real
+  store workflows ... what about printing?"). After an intake the slip is printed and given, and
+  the phone goes on the shelf under its number; a handover starts from the number on the slip and
+  ends with the printed nota; a sale ends with the printed struk. Nothing leaves the printer in
+  practice. Kasir also learn Kabari pelanggan, Tanya harga baru, Klaim garansi, Cek HP and Setor
+  ke bank.
 - The lessons are one numbered way, in the order of a day in the store, with what is done ticked.
   After each the next one is offered; any other can be opened too (owner, 2026-12-22).
 - Every instruction can be played aloud, from recordings in the app, so it works offline. Customers

@@ -39,3 +39,21 @@ test('the bubble takes the place that hides least', () => {
   const under = { x: 200, y: 236, width: 300, height: 90 };
   expect(bubbleBeside(at, null, bubble, window, false, [under]).side).toBe('above');
 });
+
+test("a hand on the bubble's own button does not hang over what is to be read", () => {
+  const at = { x: 700, y: 130, width: 70, height: 26 };
+  const small = { width: 200, height: 90 };
+  expect(
+    bubbleBeside(at, null, small, window, false, [{ x: 640, y: 160, width: 200, height: 90 }]).side,
+  ).toBe('above');
+  const read = bubbleBeside(
+    at,
+    null,
+    small,
+    window,
+    false,
+    [{ x: 640, y: 160, width: 200, height: 90 }],
+    56,
+  );
+  expect(read.side).not.toBe('above');
+});

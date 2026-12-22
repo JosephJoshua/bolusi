@@ -32,6 +32,7 @@ export interface LessonStep {
 /** The picture a lesson opens on. */
 export type LessonPicture =
   | 'receive'
+  | 'claim'
   | 'handover'
   | 'sell'
   | 'count'
@@ -77,7 +78,12 @@ export type LessonId =
   | 'salary'
   | 'hire'
   | 'limits'
-  | 'figures';
+  | 'figures'
+  | 'tell'
+  | 'ask'
+  | 'claim'
+  | 'check'
+  | 'deposit';
 
 /** The parts of the way through Latihan, each a kind of work. */
 export type LessonChapter = 'open' | 'repair' | 'sell' | 'stock' | 'team' | 'decide';
@@ -89,10 +95,15 @@ export const LESSON_CHAPTER: Readonly<Record<LessonId, LessonChapter>> = {
   part: 'repair',
   wait: 'repair',
   price: 'repair',
+  ask: 'repair',
   finish: 'repair',
+  tell: 'repair',
   handover: 'repair',
+  claim: 'repair',
+  check: 'repair',
   sell: 'sell',
   cost: 'sell',
+  deposit: 'sell',
   closeKas: 'sell',
   order: 'stock',
   arrive: 'stock',
@@ -165,7 +176,23 @@ export interface Lesson {
     readonly retry?: (saved: Saved) => boolean;
     readonly when?: (saved: Saved) => boolean;
   };
+  /**
+   * What still belongs to the job once it is saved, in order: the slip printed, given to the
+   * customer, the phone put away. None of it can go wrong, so the lesson only waits for it.
+   */
+  readonly then?: readonly LessonStage[] | undefined;
 }
+
+export interface LessonStage {
+  /** The command that ends it, or null once every step of it has been read. */
+  readonly command: string | null;
+  /** Its screens on the phone, and on the PC. */
+  readonly screens: readonly LessonScreen[];
+  readonly desk: readonly LessonScreen[];
+}
+
+/** How far a lesson has come: 0 until its job is saved, then one more for each stage after it. */
+export type LessonProgress = number;
 
 /** What the command that ended a lesson was given. */
 export type Saved = Readonly<Record<string, unknown>>;
@@ -229,6 +256,15 @@ export function nextStep<C extends LessonControl>(
     if (control !== undefined) return { step, control };
   }
   return null;
+}
+
+/** Whether a command ends the stage a lesson is at after its job was saved. */
+export function endsStage(stage: LessonStage, command: string, saved: Saved): boolean {
+  if (stage.command !== null) return command === stage.command;
+  const last = [stage.screens, stage.desk].map(
+    (screens) => screens.flatMap(({ steps }) => steps).at(-1)?.say,
+  );
+  return command === LESSON_READ && last.some((say) => say === saved['say']);
 }
 
 /** What a command that went through means for the lesson; null when it is not about its job. */

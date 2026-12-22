@@ -1096,9 +1096,11 @@ export function TicketDetail({
                   )}
                 </View>
                 <View style={styles.customerRow}>
-                  <Text style={styles.customer} testID={`${testID}.customer`}>
-                    {row.customerName}
-                  </Text>
+                  <CoachedView style={styles.customerName} testID={`${testID}.who`}>
+                    <Text style={styles.customer} testID={`${testID}.customer`}>
+                      {row.customerName}
+                    </Text>
+                  </CoachedView>
                   {contextual('correctDetails')}
                 </View>
                 {row.customerPhone === null ? null : (
@@ -1683,7 +1685,8 @@ const styles = StyleSheet.create({
     columnGap: space.sm,
     marginTop: space.md,
   },
-  customer: { ...type.title, color: color.text, flex: 1, minWidth: 0 },
+  customerName: { flexShrink: 1, minWidth: 0, marginRight: 'auto' },
+  customer: { ...type.title, color: color.text },
   phone: {
     alignSelf: 'flex-start',
     flexDirection: 'row',
