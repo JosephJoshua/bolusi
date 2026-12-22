@@ -45,7 +45,7 @@ function requireWithinLimit(actor: DemoActor, permission: string, amount: number
 }
 
 /** What the discounts standing on a servisan take off, one line aside. */
-function discountsStanding(ticket: TicketDetailRow, exceptLineId?: string): number {
+export function discountsStanding(ticket: TicketDetailRow, exceptLineId?: string): number {
   return ticket.quoteLines
     .filter((l) => l.amount < 0 && l.status !== 'declined' && l.id !== exceptLineId)
     .reduce((sum, l) => sum - l.amount, 0);

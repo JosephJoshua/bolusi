@@ -44,6 +44,7 @@ import {
   cashMoveDrawers,
   cashMoveLock,
   MONEY_REFUSALS,
+  overpaidByAccount,
   paymentVoidLock,
   statementChecked,
   type TakenOffChange,
@@ -382,6 +383,11 @@ export function demoVoidLock(book: DemoBook, entry: DemoEntry): MoneyEntryRow['v
   });
 }
 
+function chargedInFull(book: DemoBook, document: Pick<MoneyDocument, 'kind' | 'id'>): boolean {
+  const price = book.priceOf({ ...document, label: '' });
+  return price !== null && (book.documentMoney(document.id)?.charged ?? 0) >= price;
+}
+
 /** Everything taken off a document with `change`, as `takenOffDocument` counts it. */
 export function demoTakenOff(
   book: DemoBook,
@@ -411,8 +417,6 @@ export function demoTakenOff(
   for (const out of [refund, voiding]) if (out !== undefined) move(out.account, -out.amount);
   const overdrawn = [...net.values()].reduce((sum, left) => sum + Math.max(0, -left), 0);
   const refunds = total('refund_paid') + (refund?.amount ?? 0);
-  const price = book.priceOf({ ...document, label: '' });
-  const inFull = price !== null && total('charge_recorded') >= price;
   return (
     total('charge_reduced') +
     reduced +
@@ -420,7 +424,7 @@ export function demoTakenOff(
       voiding: voiding === undefined ? [] : [{ ...voiding, at: Number.MAX_SAFE_INTEGER }],
       owed: balance,
     }) +
-    (inFull ? Math.min(refunds, Math.max(0, balance) + overdrawn) : refunds)
+    (chargedInFull(book, document) ? Math.min(refunds, Math.max(0, balance) + overdrawn) : refunds)
   );
 }
 
@@ -438,16 +442,24 @@ function demoVoidedOff(book: DemoBook, documentId: string, judged: VoidsJudged):
 export function demoTakenOffByVoids(
   book: DemoBook,
   documentId: string,
-  { voiding, paying }: Pick<VoidsJudged, 'voiding' | 'paying'>,
+  {
+    voiding,
+    paying,
+  }: {
+    readonly voiding: readonly { readonly id: string; readonly amount: number }[];
+    readonly paying?: { readonly replaces: string; readonly amount: number };
+  },
 ): number {
   const money = book.documentMoney(documentId);
+  // The fix comes after everything recorded now.
+  const at = Number.MAX_SAFE_INTEGER;
   const voided = voiding.reduce((sum, { amount }) => sum + amount, 0);
   const owed = (money?.balance ?? 0) + voided - (paying?.amount ?? 0);
   return (
     (money?.reduced ?? 0) +
     demoVoidedOff(book, documentId, {
-      voiding,
-      ...(paying === undefined ? {} : { paying }),
+      voiding: voiding.map((entry) => ({ ...entry, at })),
+      ...(paying === undefined ? {} : { paying: { ...paying, at } }),
       owed,
     })
   );
@@ -479,6 +491,61 @@ function voidEntry(book: DemoBook, input: Input, kind: string, missing: Refusal)
   if (kind === 'payment_received') {
     requireWithinLimit(book, MONEY_PERMISSION.voidPayment, demoVoidCounted(book, entry));
   }
+}
+
+/** Refuses a cut off a document's bill beyond what was charged, or beyond a limited role's limit. */
+export function judgeReduction(
+  book: DemoBook,
+  document: Pick<MoneyDocument, 'kind' | 'id'>,
+  amount: number,
+): void {
+  const money = book.documentMoney(document.id);
+  if (money === null || amount > money.charged - money.reduced) {
+    throw MONEY_REFUSALS.refuse('aboveCharged', { code: 'VALIDATION_FAILED' });
+  }
+  requireWithinLimit(
+    book,
+    MONEY_PERMISSION.refund,
+    demoTakenOff(book, document, { reduced: amount }),
+  );
+}
+
+/** Money given back: what is overpaid goes back by itself; beyond it the bill comes down first. */
+function refundMoney(book: DemoBook, input: Input): void {
+  const document = input['document'] as MoneyDocument;
+  const account = String(input['account']);
+  const amount = Number(input['amount']);
+  const money = book.documentMoney(document.id);
+  const credit = Math.max(0, -(money?.balance ?? 0));
+  if (money === null || amount > credit + money.charged - money.reduced) {
+    throw MONEY_REFUSALS.refuse('refundAbovePaid', { code: 'VALIDATION_FAILED' });
+  }
+  const decides = book.holds(MONEY_PERMISSION.refund);
+  if (amount > credit) {
+    if (!decides) {
+      throw MONEY_REFUSALS.refuse('refundAboveCredit', { code: 'PERMISSION_DENIED' });
+    }
+    judgeReduction(book, document, amount - credit);
+  }
+  const charged = chargedInFull(book, document);
+  const bill = money.charged - money.reduced - Math.max(0, amount - credit);
+  const mine = book.entries
+    .filter((e) => e.documentId === document.id)
+    .sort((a, b) => a.createdAt - b.createdAt);
+  if (charged && amount <= Math.max(0, overpaidByAccount(mine, bill).get(account) ?? 0)) return;
+  if (!decides) {
+    throw MONEY_REFUSALS.refuse(charged ? 'refundAboveCredit' : 'notCharged', {
+      code: 'PERMISSION_DENIED',
+    });
+  }
+  requireWithinLimit(
+    book,
+    MONEY_PERMISSION.refund,
+    demoTakenOff(book, document, {
+      reduced: Math.max(0, amount - credit),
+      refund: { account, amount },
+    }),
+  );
 }
 
 function checkPayment(book: DemoBook, input: Input): void {
@@ -572,6 +639,10 @@ export function judgeMoney(book: DemoBook, name: string, input: Input): void {
       return voidEntry(book, input, 'payment_received', 'paymentNotFound');
     case 'voidCashMove':
       return voidEntry(book, input, 'cash_moved', 'cashMoveNotFound');
+    case 'refund':
+      return refundMoney(book, input);
+    case 'reduceCharge':
+      return judgeReduction(book, input['document'] as MoneyDocument, Number(input['amount']));
     case 'checkPayment':
       return checkPayment(book, input);
     case 'recordBookEntry':
