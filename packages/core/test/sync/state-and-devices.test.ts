@@ -235,6 +235,7 @@ describe('SyncState persistence (10-db §9.3)', () => {
       tokenRejectedCount: 4,
       readSet: ['money.read', 'repair.read'],
       backfill: { reads: ['money.read'], through: 80, cursor: 12 },
+      resendRefusedAfter: 17,
     });
 
     expect(await readSyncState(harness.db)).toEqual({
@@ -254,6 +255,7 @@ describe('SyncState persistence (10-db §9.3)', () => {
       tokenRejectedCount: 4,
       readSet: ['money.read', 'repair.read'],
       backfill: { reads: ['money.read'], through: 80, cursor: 12 },
+      resendRefusedAfter: 17,
     });
   });
 

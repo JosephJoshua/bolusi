@@ -46,6 +46,11 @@ export interface SyncState extends StalenessInput {
   readonly readSet: readonly string[] | null;
   /** A catch-up on older ops the device newly may read, while one is due. */
   readonly backfill: PullBackfill | null;
+  /**
+   * After a server was restored from a backup: this device's refused changes above this chain
+   * position are sent along again, to fill their places (client migration 115; sync/restored.ts).
+   */
+  readonly resendRefusedAfter: number | null;
 }
 
 /**
@@ -80,6 +85,7 @@ interface SyncStateRow {
   readonly tokenRejectedCount: number;
   readonly readSet: string | null;
   readonly backfill: string | null;
+  readonly resendRefusedAfter: number | null;
 }
 
 /** Read the singleton (10-db §9.3). @throws {Error} when the seeded row is absent. */
@@ -100,7 +106,8 @@ export async function readSyncState<DB>(db: Kysely<DB>): Promise<SyncState> {
            token_rejected_since AS "tokenRejectedSince",
            token_rejected_count AS "tokenRejectedCount",
            read_set AS "readSet",
-           backfill AS "backfill"
+           backfill AS "backfill",
+           resend_refused_after AS "resendRefusedAfter"
     FROM sync_state WHERE id = 1
   `.execute(db);
   const row = result.rows[0];
@@ -126,6 +133,7 @@ export async function readSyncState<DB>(db: Kysely<DB>): Promise<SyncState> {
     tokenRejectedCount: Number(row.tokenRejectedCount),
     readSet: row.readSet === null ? null : (JSON.parse(row.readSet) as string[]),
     backfill: row.backfill === null ? null : (JSON.parse(row.backfill) as PullBackfill),
+    resendRefusedAfter: nullableNumber(row.resendRefusedAfter),
   };
 }
 
@@ -157,6 +165,7 @@ const COLUMNS: Record<keyof SyncState, string> = {
   tokenRejectedCount: 'token_rejected_count',
   readSet: 'read_set',
   backfill: 'backfill',
+  resendRefusedAfter: 'resend_refused_after',
 };
 
 export async function writeSyncState<DB>(db: Kysely<DB>, patch: SyncStatePatch): Promise<void> {
@@ -197,6 +206,7 @@ export async function resetSyncStateForNewDevice<DB>(db: Kysely<DB>): Promise<vo
     tokenRejectedCount: 0,
     readSet: null,
     backfill: null,
+    resendRefusedAfter: null,
   });
 }
 
