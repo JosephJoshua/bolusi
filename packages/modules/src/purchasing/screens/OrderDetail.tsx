@@ -19,7 +19,7 @@ import { receiptChoiceLabel, receiptItemsLine } from '../order-form.js';
 import { orderCancelText, type OrderMove } from '../order-page.js';
 import type { OrderDetailRow, ReceiptCostRow, ReceiptRow } from '../queries.js';
 import { useOrderPage } from '../use-order-page.js';
-import { sendOrder } from './send-order.js';
+import { sendToSupplier } from './send-message.js';
 
 export interface OrderDetailProps {
   readonly orderId: string;
@@ -67,7 +67,7 @@ export function OrderDetail({
     orderId,
     justPlaced,
     oneButton: true,
-    sendOrder,
+    sendToSupplier,
     notice,
     onClearNotice,
   });

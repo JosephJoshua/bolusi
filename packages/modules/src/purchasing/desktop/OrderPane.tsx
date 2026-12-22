@@ -20,7 +20,7 @@ import { BillDialog } from './bills.js';
 import { PriceDialog } from './costs.js';
 import { OrderDialog, ReceiveDialog, VoidReceiptDialog } from './dialogs.js';
 import { ReturnDialog } from './returns.js';
-import { sendOrder } from './send-order.js';
+import { sendToSupplier } from './send-message.js';
 
 export interface OrderPaneProps {
   readonly orderId: string;
@@ -55,7 +55,7 @@ export function OrderPane({
     orderId,
     justPlaced: false,
     oneButton: false,
-    sendOrder,
+    sendToSupplier,
     notice,
     onClearNotice,
   });

@@ -3,15 +3,8 @@
  * Rusak, and why), a return as it stands (what is still with the supplier and what came of the
  * rest), and the step that records what the supplier did with some of the parts.
  */
-import { formatDayInText, formatDayTime, formatMoney, t } from '@bolusi/i18n';
+import { formatMoney } from '@bolusi/i18n';
 import {
-  AppShell,
-  Banner,
-  Button,
-  Card,
-  Chip,
-  EmptyState,
-  InlineAction,
   ListRow,
   QuantityStepper,
   Rows,
@@ -35,7 +28,6 @@ import {
   Section,
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
-import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
 import { acceptsRupiahText, rupiahFieldText } from '../../shared/rupiah.js';
 import { useSendReturn, useSettleReturn, useVoidSupplierCredit } from '../actions.js';
 import {
@@ -43,7 +35,6 @@ import {
   MAX_PAYMENT_REFERENCE,
   MAX_PURCHASING_NOTE,
   MAX_RETURN_REASON,
-  PURCHASING_PERMISSION,
   RETURN_OUTCOMES,
   type ReturnOutcome,
 } from '../constants.js';
@@ -57,23 +48,22 @@ import {
   RETURN_PROBLEM_KEY,
   SETTLE_RETURN_PROBLEM_KEY,
   heldIn,
-  lineOutcome,
   openReturnLines,
   outcomeHint,
   placesOf,
   removeReturnLine,
-  returnChip,
   returnLineMax,
   returnProblem,
   setReturnPlace,
   setReturnQty,
   type ReturnDraft,
-  creditWho,
 } from '../returns/return-form.js';
-import { usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
+import { usePurchasingQuery } from '../runtime.js';
 import type { ReturnShippingRow } from '../claims/queries.js';
-import { returnAllows, returnStage } from '../returns/machine.js';
-import { ReturnShippingSection } from './ClaimScreens.js';
+import { RecordScreen } from '../../screen-kit/screens/record-view.js';
+import type { ReturnMove } from '../returns/return-page.js';
+import { useReturnPage } from '../returns/use-return-page.js';
+import { sendToSupplier } from './send-message.js';
 
 // ── the form ───────────────────────────────────────────────────────────────────────────────────
 
@@ -284,219 +274,41 @@ export function ReturnDetail({
   hideBack = false,
   testID = 'purchasing.return',
 }: ReturnDetailProps): React.JSX.Element {
-  const runtime = usePurchasingRuntime();
-  const settles = runtime.hasPermission(INVENTORY_PERMISSION.returnParts);
-  // How a return travels is read by whoever buys (the `returnShipping` read).
-  const readsShipping = runtime.hasPermission(PURCHASING_PERMISSION.buy);
-  const [sendFailed, setSendFailed] = useState(false);
-  const readsCredit = runtime.hasPermission(PURCHASING_PERMISSION.bills);
-  const [reloadNonce, setReloadNonce] = useState(0);
-  const query = usePurchasingQuery(
-    async (rt) => (await rt.query('getReturn', { returnId })).rows[0],
-    `return:${returnId}:${String(reloadNonce)}`,
-  );
-  // Credit notes are money: read only by whoever reads the store's bills.
-  const credits = usePurchasingQuery(
-    async (rt) => (readsCredit ? (await rt.query('returnCredits', { returnId })).rows : []),
-    `returnCredits:${returnId}:${String(readsCredit)}:${String(reloadNonce)}`,
-  );
-  const found = query.status === 'ready' ? query.data : undefined;
-
+  const { query, row, page, reload, shown, say, send } = useReturnPage({
+    returnId,
+    copies: false,
+    sendToSupplier,
+    notice,
+    onClearNotice,
+  });
+  const move = (to: ReturnMove): void => {
+    if (row === undefined) return;
+    switch (to.kind) {
+      case 'settle':
+        return onSettle(row);
+      case 'message':
+        return send(row, to.shipping);
+      case 'shipping':
+        return onShipping(row, to.shipping);
+      case 'voidCredit':
+        return onVoidCredit(row, to.credit);
+    }
+  };
   return (
-    <AppShell
-      scrollable
+    <RecordScreen
       title={tp('purchasing.return.title')}
-      titleVariant="detail"
-      onBack={hideBack ? undefined : onBack}
-      backLabel={t('core.action.back')}
-      syncChip={chrome.syncChip}
-      avatar={chrome.avatar}
-      bottomAction={
-        found !== undefined && returnAllows(returnStage(found), 'settle') && settles ? (
-          <Button
-            label={tp('purchasing.return.settleAction')}
-            onPress={() => onSettle(found)}
-            testID={`${testID}.settle`}
-          />
-        ) : undefined
-      }
-      banner={
-        sendFailed ? (
-          <Banner
-            variant="info"
-            message={tp('purchasing.message.sendFailed')}
-            onPress={() => setSendFailed(false)}
-            testID={`${testID}.sendFailed`}
-          />
-        ) : notice === null ? undefined : (
-          <Banner
-            variant="info"
-            message={tp(notice)}
-            onPress={onClearNotice}
-            testID={`${testID}.notice`}
-          />
-        )
-      }
+      chrome={chrome}
+      query={query}
+      page={page}
+      onRetry={reload}
+      onMove={move}
+      onBack={onBack}
+      hideBack={hideBack}
+      notice={shown === null ? null : tp(shown)}
+      onClearNotice={() => say(null)}
       testID={testID}
-    >
-      <QueryView
-        query={query}
-        onBack={onBack}
-        onRetry={() => setReloadNonce((n) => n + 1)}
-        testID={testID}
-      >
-        {(row) =>
-          row === undefined ? (
-            <EmptyState title={t('core.errors.ENTITY_NOT_FOUND')} testID={`${testID}.missing`} />
-          ) : (
-            renderReturn(row)
-          )
-        }
-      </QueryView>
-    </AppShell>
+    />
   );
-
-  function renderReturn(row: ReturnDetailRow): React.JSX.Element {
-    const chip = returnChip(row);
-    const creditOf = (settlementId: string) =>
-      credits.status === 'ready'
-        ? credits.data.find((credit) => credit.id === settlementId && credit.voidedAt === null)
-        : undefined;
-    // A voided credit's result is gone with it; the note stays in the history with why.
-    const voided =
-      credits.status === 'ready' ? credits.data.filter((credit) => credit.voidedAt !== null) : [];
-    return (
-      <View testID={`${testID}.content`}>
-        <Card testID={`${testID}.summary`}>
-          <Text style={styles.supplier}>{row.supplierName}</Text>
-          <View style={styles.chipLine}>
-            <Chip
-              label={tp(chip.key)}
-              icon={chip.icon}
-              tone={chip.tone}
-              testID={`${testID}.stage`}
-            />
-          </View>
-          <Text style={styles.meta}>{row.returnNumber}</Text>
-          <Text style={styles.meta}>
-            {tp('purchasing.return.sent', { date: formatDayInText(row.sentAt) })}
-          </Text>
-          <Text style={styles.note}>
-            {tp('purchasing.return.reasonLine', { reason: row.reason })}
-          </Text>
-        </Card>
-
-        {readsShipping ? (
-          <ReturnShippingSection
-            row={row}
-            nonce={reloadNonce}
-            onEdit={(shipping) => onShipping(row, shipping)}
-            onSendFailed={() => setSendFailed(true)}
-            testID={`${testID}.shipping`}
-          />
-        ) : null}
-
-        <Section title={tp('purchasing.return.lines')} testID={`${testID}.lines`}>
-          <Rows>
-            {row.lines.map((line) => (
-              <View key={line.itemId} style={styles.line} testID={`${testID}.line.${line.itemId}`}>
-                <Text style={styles.lineName}>{line.name}</Text>
-                <Text style={styles.lineMeta}>
-                  {tp('purchasing.return.lineSent', {
-                    qty: line.sent,
-                    place: tp(PLACE_LABEL[line.place]),
-                  })}
-                </Text>
-                <Text style={line.open > 0 ? styles.lineOpen : styles.lineMeta}>
-                  {lineOutcome(line)}
-                </Text>
-              </View>
-            ))}
-          </Rows>
-        </Section>
-
-        {row.settlements.length === 0 && voided.length === 0 ? null : (
-          <Section title={tp('purchasing.return.history')} testID={`${testID}.history`}>
-            <Rows>
-              {row.settlements.map((settlement) => {
-                const credit = creditOf(settlement.id);
-                const count = settlement.lines.reduce((sum, line) => sum + line.qty, 0);
-                return (
-                  <View
-                    key={settlement.id}
-                    style={styles.line}
-                    testID={`${testID}.settlement.${settlement.id}`}
-                  >
-                    <Text style={styles.lineName}>
-                      {tp('purchasing.return.historyTitle', {
-                        outcome: tp(OUTCOME_LABEL[settlement.outcome]),
-                        count,
-                      })}
-                    </Text>
-                    <Text style={styles.lineMeta}>
-                      {settlement.lines
-                        .map((line) => `${line.name} (${String(line.qty)})`)
-                        .join('\n')}
-                    </Text>
-                    {credit === undefined ? null : (
-                      <InlineAction
-                        // The amount stays whole: at a large font the action goes under it.
-                        besideMax={0.45}
-                        action={
-                          <TextButton
-                            label={tp('purchasing.return.voidCredit')}
-                            tone="danger"
-                            onPress={() => onVoidCredit(row, credit)}
-                            testID={`${testID}.voidCredit.${credit.id}`}
-                          />
-                        }
-                      >
-                        <Text style={styles.lineMeta}>
-                          {tp('purchasing.return.creditLine', {
-                            amount: formatMoney(credit.amount),
-                          })}
-                        </Text>
-                        <Text style={styles.lineMeta}>
-                          {credit.billNumber === null
-                            ? tp('purchasing.return.creditHeld')
-                            : tp('purchasing.return.creditBill', { bill: credit.billNumber })}
-                        </Text>
-                      </InlineAction>
-                    )}
-                    {settlement.note === null ? null : (
-                      <Text style={styles.lineMeta}>
-                        {tp('purchasing.bill.noteLine', { note: settlement.note })}
-                      </Text>
-                    )}
-                    <Text style={styles.caption}>
-                      {settlement.userName === null
-                        ? formatDayTime(settlement.at)
-                        : `${settlement.userName} · ${formatDayTime(settlement.at)}`}
-                    </Text>
-                  </View>
-                );
-              })}
-              {voided.map((credit) => (
-                <View
-                  key={credit.id}
-                  style={styles.line}
-                  testID={`${testID}.voidedCredit.${credit.id}`}
-                >
-                  <Text style={styles.voidedName}>
-                    {tp('purchasing.return.creditVoided', { amount: formatMoney(credit.amount) })}
-                  </Text>
-                  <Text style={styles.lineMeta}>
-                    {tp('purchasing.return.reasonLine', { reason: credit.voidReason ?? '' })}
-                  </Text>
-                  <Text style={styles.caption}>{creditWho(credit)}</Text>
-                </View>
-              ))}
-            </Rows>
-          </Section>
-        )}
-      </View>
-    );
-  }
 }
 
 // ── voiding a credit ───────────────────────────────────────────────────────────────────────────
@@ -696,20 +508,11 @@ export function SettleReturnStep({
 
 const styles = StyleSheet.create({
   muted: { ...type.bodySm, color: color.textMuted },
-  leaves: { marginTop: space.md },
   field: { marginTop: space.xl },
   line: { paddingVertical: space.md, gap: space.sm },
   lineTop: { flexDirection: 'row', alignItems: 'baseline', gap: space.md },
   lineName: { ...type.bodyBold, color: color.text, flex: 1 },
-  // A voided credit reads as reversed: muted, not as a live result.
-  voidedName: { ...type.bodyBold, color: color.textMuted },
-  lineMeta: { ...type.bodySm, color: color.textMuted },
-  lineOpen: { ...type.bodySm, color: color.text, fontWeight: '600' },
-  supplier: { ...type.heading, color: color.text },
-  chipLine: { flexDirection: 'row', marginTop: space.sm },
   meta: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
-  note: { ...type.body, color: color.text, marginTop: space.sm },
-  caption: { ...type.caption, color: color.textMuted },
   value: { ...type.bodyBold, color: color.text },
   from: { gap: space.xs },
   credit: { marginTop: space.xl, gap: space.md },

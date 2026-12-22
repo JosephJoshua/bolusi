@@ -45,3 +45,14 @@ export function whatsAppUrl(number: string, text: string): string {
 export function whatsAppAppUrl(number: string, text: string): string {
   return `whatsapp://send?phone=${number}&text=${plain(text)}`;
 }
+
+/** The link that opens `text` to `phone`'s WhatsApp, or null without a usable number. */
+export function whatsAppLink(
+  phone: string | null,
+  text: string,
+  /** The web link on the PC and the web; a phone opens the app itself (`whatsAppAppUrl`). */
+  link: (number: string, text: string) => string = whatsAppUrl,
+): string | null {
+  const number = whatsAppNumber(phone);
+  return number === null ? null : link(number, text);
+}

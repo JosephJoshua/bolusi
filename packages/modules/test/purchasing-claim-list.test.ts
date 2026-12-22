@@ -3,6 +3,7 @@
 // who is reminded of what.
 import { beforeAll, describe, expect, test } from 'vitest';
 
+import { whatsAppLink } from '../src/shared/whatsapp.js';
 import { initI18n } from '@bolusi/i18n';
 
 import enCatalog from '../src/purchasing/i18n/en.json' with { type: 'json' };
@@ -15,7 +16,6 @@ import {
   claimGroups,
   claimLateNote,
   returnMessage,
-  returnMessageUrl,
 } from '../src/purchasing/claims/claim-list.js';
 import type { ClaimLotRow } from '../src/purchasing/claims/queries.js';
 import { PURCHASING_PERMISSION } from '../src/purchasing/constants.js';
@@ -160,9 +160,9 @@ describe('the message to the supplier', () => {
   });
 
   test('there is a WhatsApp link only with a usable number', () => {
-    expect(returnMessageUrl('halo', null)).toBeNull();
-    expect(returnMessageUrl('halo', '12')).toBeNull();
-    expect(returnMessageUrl('halo', '0812-3456-7890')).toContain('6281234567890');
+    expect(whatsAppLink(null, 'halo')).toBeNull();
+    expect(whatsAppLink('12', 'halo')).toBeNull();
+    expect(whatsAppLink('0812-3456-7890', 'halo')).toContain('6281234567890');
   });
 });
 

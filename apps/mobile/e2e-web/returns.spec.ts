@@ -59,7 +59,7 @@ test('the Retur list, and recording a credit for what is still out', async ({ pa
     'Hasil retur dicatat.',
   );
   await expect(page.getByTestId('purchasing.return.stage')).toContainText('Selesai');
-  await expect(page.getByTestId('purchasing.return.history')).toContainText('Kredit');
+  await expect(page.getByTestId('purchasing.return.history')).toContainText('250.000');
   await expect(page.getByTestId('purchasing.return.settle')).toHaveCount(0);
   await page.getByTestId('purchasing.return.history').scrollIntoViewIfNeeded();
   await shoot(page, '05-settled');
