@@ -7,7 +7,7 @@
 import type { Page } from '@playwright/test';
 
 import { expect, sheetUp, shoot as check, test } from './qa';
-import { toServisan } from './shell.js';
+import { readKind, toServisan } from './shell.js';
 
 const shoot = (page: Page, name: string) => check(page, 'attention', name);
 
@@ -56,11 +56,8 @@ test('on a wide tablet Perlu dicek sits beside the rail', async ({ page }) => {
 test('an owner sees a bill that was paid on a servisan already cancelled', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await open(page, 'owner');
+  await readKind(page, 'paidAfterCancel', 'Dibayar setelah batal');
   const row = page.getByTestId('attention.paidAfterCancel.m-paid-cancelled');
-  await row.scrollIntoViewIfNeeded();
-  await expect(page.getByTestId('attention.paidAfterCancels')).toContainText(
-    'Dibayar setelah batal',
-  );
   await expect(row).toContainText('K7Q-0007');
   await expect(row).toContainText('kembalikan uangnya di servisan.');
   await shoot(page, 'phone-paid-after-cancel');
@@ -69,10 +66,8 @@ test('an owner sees a bill that was paid on a servisan already cancelled', async
 test('an owner marks a cash record that changed a count as checked', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await open(page, 'owner');
+  await readKind(page, 'cash', 'Catatan kas terlambat masuk');
   const row = page.getByTestId('attention.countChange.m-1');
-  // Scrolled as a thumb would, inside the list, so the row sits above the tabs.
-  await page.mouse.move(180, 300);
-  await page.mouse.wheel(0, 2000);
   await expect(row).toBeVisible();
   await shoot(page, 'phone-count-change');
   // The row opens the record; marking it checked is the step there.
@@ -87,9 +82,8 @@ test('an owner marks a cash record that changed a count as checked', async ({ pa
 test('an owner marks every flagged cash record checked at once, after a yes', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await open(page, 'owner', '&flagged=m-1,m-5');
+  await readKind(page, 'cash', 'Catatan kas terlambat masuk');
   const all = page.getByTestId('attention.countChanges.checkAll');
-  await page.mouse.move(180, 300);
-  await page.mouse.wheel(0, 2000);
   await expect(all).toBeVisible();
   await shoot(page, 'phone-count-changes-all');
   await all.click();
@@ -108,11 +102,10 @@ test('an owner sees a count that lowered stock, with who counted and why, and ma
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await open(page, 'owner');
+  await readKind(page, 'stock', 'Stok berkurang saat dihitung');
   const section = page.getByTestId('attention.loweredCounts');
-  await section.scrollIntoViewIfNeeded();
   await expect(section).toBeVisible();
-  await expect(section).toContainText('Stok berkurang saat dihitung');
-  await expect(page.getByTestId('attention.loweredCounts.count')).toHaveText('1');
+  await expect(page.getByTestId('attention.kinds.stock.count')).toHaveText('1');
   const row = section.locator('[data-testid^="attention.loweredCount."]').first();
   await expect(row).toContainText('Dihitung 2 dari 3');
   await expect(row).toContainText('Pecah 1 saat dipasang');
@@ -122,8 +115,9 @@ test('an owner sees a count that lowered stock, with who counted and why, and ma
   await expect(page.getByTestId('attention.loweredCounts.open')).toBeVisible();
   await page.getByTestId('attention.loweredCounts.check').click();
   await expect(page.getByTestId('attention.loweredCounts')).toHaveCount(0);
-  // The flagged cash is its own: still waiting.
-  await expect(page.getByTestId('attention.countChanges')).toBeVisible();
+  // Back on everything that waits; the flagged cash is its own: still waiting.
+  await expect(page.getByTestId('attention.band.loss')).toBeVisible();
+  await expect(page.getByTestId('attention.kinds.cash')).toBeVisible();
 });
 
 test('an owner checks a priced servisan finished with no repair type, then marks it checked', async ({
@@ -131,9 +125,8 @@ test('an owner checks a priced servisan finished with no repair type, then marks
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await open(page, 'owner');
-  const section = page.getByTestId('attention.noRepairTypes');
-  await section.scrollIntoViewIfNeeded();
-  await expect(section).toContainText('Harga tanpa jenis perbaikan');
+  await readKind(page, 'noRepairType', 'Harga tanpa jenis perbaikan');
+  await expect(page.getByTestId('attention.noRepairTypes')).toBeVisible();
   const row = page.getByTestId('attention.noRepairType.t-9');
   await expect(row).toContainText('Port cas longgar');
   await expect(row).toContainText('Budi Santoso');
@@ -151,9 +144,8 @@ test('an owner compares a flagged handover photo with the intake photo, then mar
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await open(page, 'owner');
-  const section = page.getByTestId('attention.handoverPhotos');
-  await section.scrollIntoViewIfNeeded();
-  await expect(section).toContainText('Foto serah terima berbeda');
+  await readKind(page, 'handoverPhoto', 'Foto serah terima berbeda');
+  await expect(page.getByTestId('attention.handoverPhotos')).toBeVisible();
   const row = page.getByTestId('attention.handoverPhoto.t-8');
   await expect(row).toContainText('Tampak ada kerusakan baru di foto serah terima');
   await shoot(page, 'phone-handover-photo');
@@ -175,9 +167,8 @@ test('an owner sees which accessory was taken off a servisan, by whom and why, a
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await open(page, 'owner');
-  const section = page.getByTestId('attention.accessoryRemoveds');
-  await section.scrollIntoViewIfNeeded();
-  await expect(section).toContainText('Kelengkapan dihapus');
+  await readKind(page, 'accessory', 'Kelengkapan dihapus');
+  await expect(page.getByTestId('attention.accessoryRemoveds')).toBeVisible();
   const row = page.getByTestId('attention.accessoryRemoved.t-2');
   await expect(row).toContainText('Casing');
   await expect(row).toContainText('Casing dibawa pulang pelanggan');
@@ -195,9 +186,8 @@ test('an owner sees a cancel that charged less than the store fee, by whom and w
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await open(page, 'owner');
-  const section = page.getByTestId('attention.cancelFeeLows');
-  await section.scrollIntoViewIfNeeded();
-  await expect(section).toContainText('Biaya pembatalan lebih rendah');
+  await readKind(page, 'cancelFee', 'Biaya pembatalan lebih rendah');
+  await expect(page.getByTestId('attention.cancelFeeLows')).toBeVisible();
   const row = page.getByTestId('attention.cancelFeeLow.t-6');
   await expect(row).toContainText('Rp\u00A00');
   await expect(row).toContainText('Tombol power macet');
@@ -232,6 +222,7 @@ test('a part in another Kualitas shows on its servisan and in Perlu dicek until 
 
   await page.getByTestId('repair.ticket.back').first().click();
   await page.getByTestId('shell-tabs.attention').first().click();
+  await readKind(page, 'wrongGrades', 'Kualitas sparepart berbeda');
   const row = page.getByTestId('attention.wrongGrade.t-2');
   await expect(row).toContainText('K7Q-0011');
   await expect(row).toContainText('LCD');
@@ -251,9 +242,8 @@ test('an owner names the right part for a price under the margin, then takes the
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await open(page, 'owner');
+  await readKind(page, 'margins', 'Persen untung di bawah batas');
   const section = page.getByTestId('attention.margins');
-  await section.scrollIntoViewIfNeeded();
-  await expect(section).toContainText('Persen untung di bawah batas');
   const a14 = page.getByTestId('attention.margin.p-3');
   await expect(a14).toContainText('Untung\u00a017%, batas\u00a030%');
   await expect(a14).toContainText('LCD Samsung A14 Original · beli Rp 430.000');
@@ -288,30 +278,33 @@ test('an owner names the right part for a price under the margin, then takes the
   await expect(section).toHaveCount(0);
 });
 
-test('a busy store: every section full, in the same order as the PC', async ({ page }) => {
+test('a busy store: requests lead, then losses by rupiah, then the rest', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await open(page, 'owner', '&busy=1');
-  const sections = page.locator(
-    '[data-testid="attention.requests"], [data-testid="attention.countChanges"], [data-testid="attention.loweredCounts"], [data-testid="attention.lists"]',
-  );
-  await expect(sections).toHaveCount(4);
-  const order = await sections.evaluateAll((nodes) =>
-    nodes.map((node) => node.getAttribute('data-testid')),
-  );
-  expect(order).toEqual([
-    'attention.requests',
-    'attention.countChanges',
-    'attention.loweredCounts',
-    'attention.lists',
+  const bands = page.locator('[data-testid^="attention.band."]:not([data-testid$=".count"])');
+  const ids = () => bands.evaluateAll((nodes) => nodes.map((node) => node.dataset['testid']));
+  expect((await ids()).filter((id) => id?.split('.').length === 3)).toEqual([
+    'attention.band.waiting',
+    'attention.band.loss',
+    'attention.band.other',
   ]);
-  await expect(page.getByTestId('attention.requests')).toContainText('Persetujuan');
   // The count is a badge beside the title, never "(14)" in it.
-  await expect(page.getByTestId('attention.requests.count')).toHaveText('14');
+  await expect(page.getByTestId('attention.kinds.requests.count')).toHaveText('14');
+  const rows = page
+    .getByTestId('attention.band.waiting')
+    .locator('[data-testid^="attention.request."]');
   await shoot(page, 'phone-busy');
-  await page.getByTestId('attention.countChanges').scrollIntoViewIfNeeded();
-  await shoot(page, 'phone-busy-cash');
-  await page.getByTestId('attention.lists').scrollIntoViewIfNeeded();
+  // A band shows its first rows; the rest open under them.
+  await expect(rows.and(page.getByRole('button'))).toHaveCount(3);
+  await page.getByTestId('attention.band.waiting.seeAll').click();
+  await expect(rows.and(page.getByRole('button'))).toHaveCount(14);
+  // A list worked off in its own place stands among the records it is worth as much as.
+  const lost = page.getByTestId('attention.list.lostCarts');
+  await expect(page.getByTestId('attention.band.waiting')).toContainText('belum disimpan');
+  await lost.scrollIntoViewIfNeeded();
   await shoot(page, 'phone-busy-lists');
+  await page.getByTestId('attention.band.loss').scrollIntoViewIfNeeded();
+  await shoot(page, 'phone-busy-loss');
 });
 
 test('an owner opens a store cost its nota does not back, sees the nota, and marks it checked', async ({
@@ -319,9 +312,8 @@ test('an owner opens a store cost its nota does not back, sees the nota, and mar
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await open(page, 'owner');
+  await readKind(page, 'nota', 'Biaya tidak sesuai nota');
   const row = page.getByTestId('attention.notaMismatch.m-cost');
-  await page.mouse.move(180, 300);
-  await page.mouse.wheel(0, 2000);
   await expect(row).toBeVisible();
   await expect(row).toContainText('Total nota');
   await row.scrollIntoViewIfNeeded();
@@ -349,11 +341,8 @@ test('an owner opens a delivery that came in over its order, sends the extra bac
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await open(page, 'owner');
-  const section = page.getByTestId('attention.orderOvers');
-  await page.mouse.move(180, 300);
-  await page.mouse.wheel(0, 3000);
-  await section.scrollIntoViewIfNeeded();
-  await expect(section).toContainText('Belanja diterima lebih');
+  await readKind(page, 'order', 'Belanja diterima lebih');
+  await expect(page.getByTestId('attention.orderOvers')).toBeVisible();
   const row = page.getByTestId('attention.orderOver.rcpt-over');
   await expect(row).toContainText('Lebih 1');
   await expect(row).toContainText('Datang satu lagi, katanya susulan');
@@ -378,11 +367,8 @@ test('an owner opens a delivery that came in over its order, sends the extra bac
 test('a delivery repriced to its bill shows both prices and opens its order', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await open(page, 'owner');
-  const section = page.getByTestId('attention.billRepriceds');
-  await page.mouse.move(180, 300);
-  await page.mouse.wheel(0, 4000);
-  await section.scrollIntoViewIfNeeded();
-  await expect(section).toContainText('Harga disesuaikan tagihan');
+  await readKind(page, 'billPrice', 'Harga disesuaikan tagihan');
+  await expect(page.getByTestId('attention.billRepriceds')).toBeVisible();
   const row = page.getByTestId('attention.billRepriced.mv-repriced');
   await expect(row).toContainText('+Rp\u00A07.500/pcs');
   await expect(row).toContainText('Harga terima Rp\u00A0177.500, tagihan Rp\u00A0185.000');
@@ -453,9 +439,8 @@ test('an owner sees a clock its phone stamped long before it reached the server,
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await open(page, 'owner');
-  const section = page.getByTestId('attention.clockFars');
-  await section.scrollIntoViewIfNeeded();
-  await expect(section).toContainText('Absen perlu dicek');
+  await readKind(page, 'clock', 'Absen perlu dicek');
+  await expect(page.getByTestId('attention.clockFars')).toBeVisible();
   // Yosua clocked out far from the store; Siti's phone, set back an hour, stamped 07.58.
   await expect(page.getByTestId('attention.clockFar.att-far')).toContainText('km');
   const row = page.getByTestId('attention.clockFar.att-time-off');
@@ -475,9 +460,8 @@ test('an owner sees kasbon paid back after it was written off, and what the stor
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await open(page, 'owner');
-  const section = page.getByTestId('attention.kasbonOverpaids');
-  await section.scrollIntoViewIfNeeded();
-  await expect(section).toContainText('Lebih bayar kasbon');
+  await readKind(page, 'kasbonOverpaid', 'Lebih bayar kasbon');
+  await expect(page.getByTestId('attention.kasbonOverpaids')).toBeVisible();
   // Budi paid 200.000 at the counter, offline, after his kasbon was written off.
   const row = page.getByTestId('attention.kasbonOverpaid.kr-over');
   await expect(row).toContainText('Lebih\u00a0Rp\u00a0200.000');
@@ -494,9 +478,8 @@ test('an owner sees kasbon paid back after it was written off, and what the stor
 test('an owner sees a month of pay that paid more commission than was owed', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await open(page, 'owner');
-  const section = page.getByTestId('attention.commissionOverpaids');
-  await section.scrollIntoViewIfNeeded();
-  await expect(section).toContainText('Lebih bayar komisi');
+  await readKind(page, 'commissionOverpaid', 'Lebih bayar komisi');
+  await expect(page.getByTestId('attention.commissionOverpaids')).toBeVisible();
   // Budi's last month went out before the office heard of a return on his sale.
   const row = page.getByTestId('attention.commissionOverpaid.po-2');
   await expect(row).toContainText('Lebih\u00a0Rp\u00a025.000');
@@ -516,9 +499,7 @@ test('an owner sees pay and kasbon recorded offline over what another device cha
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await open(page, 'owner');
-  const section = page.getByTestId('attention.payOfflines');
-  await section.scrollIntoViewIfNeeded();
-  await expect(section).toContainText('Gaji dan kasbon perlu dicek');
+  await readKind(page, 'payOffline', 'Gaji dan kasbon perlu dicek');
   // Siti was paid before her new salary reached the office PC.
   const pay = page.getByTestId('attention.payOffline.po-1');
   await expect(pay).toContainText('dibayar Rp\u00a02.000.000');
@@ -539,9 +520,8 @@ test('an owner sees a Kiriman written off as lost and an arrival voided, and mar
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await open(page, 'owner');
-  const lost = page.getByTestId('attention.transferLosts');
-  await lost.scrollIntoViewIfNeeded();
-  await expect(lost).toContainText('Hilang dalam Kiriman');
+  await readKind(page, 'transferLost', 'Hilang dalam Kiriman');
+  await expect(page.getByTestId('attention.transferLosts')).toBeVisible();
   const lostRow = page.locator('[data-testid^="attention.transferLost."]').first();
   await expect(lostRow).toContainText('1 hilang');
   await expect(lostRow).toContainText('Pecah di kapal');
@@ -552,9 +532,8 @@ test('an owner sees a Kiriman written off as lost and an arrival voided, and mar
   await page.getByTestId('attention.transferLosts.check').click();
   await expect(page.getByTestId('attention.transferLosts')).toHaveCount(0);
 
-  const voided = page.getByTestId('attention.arrivalVoideds');
-  await voided.scrollIntoViewIfNeeded();
-  await expect(voided).toContainText('Kiriman batal diterima');
+  await readKind(page, 'arrivalVoided', 'Kiriman batal diterima');
+  await expect(page.getByTestId('attention.arrivalVoideds')).toBeVisible();
   const voidedRow = page.locator('[data-testid^="attention.arrivalVoided."]').first();
   await expect(voidedRow).toContainText('TR-M2X-0018');
   await expect(voidedRow).toContainText('Dicatat di Kiriman yang salah');
@@ -571,9 +550,8 @@ test('an owner sees a return that reached the server after its days ran out, and
 }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await open(page, 'owner');
-  const section = page.getByTestId('attention.arrivedLates');
-  await section.scrollIntoViewIfNeeded();
-  await expect(section).toContainText('Sampai setelah batas waktu');
+  await readKind(page, 'arrivedLate', 'Sampai setelah batas waktu');
+  await expect(page.getByTestId('attention.arrivedLates')).toBeVisible();
   const row = page.locator('[data-testid^="attention.arrivedLate."]').first();
   await expect(row).toContainText('Retur');
   await expect(row).toContainText('J-K7Q-0019');
@@ -592,8 +570,8 @@ test('an owner sees a return that reached the server after its days ran out, and
 test('an owner sees a customer whose bon is overdue and opens their page', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await open(page, 'owner');
-  const section = page.getByTestId('attention.bonCustomers');
-  await expect(section).toContainText('Bon perlu ditagih');
+  await readKind(page, 'bon', 'Bon perlu ditagih');
+  await expect(page.getByTestId('attention.bonCustomers')).toBeVisible();
   const row = page.locator('[data-testid^="attention.bonCustomer."]').first();
   await expect(row).toContainText('Yulianus Wenda');
   await expect(row).toContainText(/Lewat\sjatuh\stempo\s\d+\shari/);

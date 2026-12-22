@@ -30,6 +30,7 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+const ALL = 'repair.desk.attention.all';
 const CASH = 'repair.desk.attention.countChanges';
 const STOCK = 'repair.desk.attention.loweredCounts';
 
@@ -42,6 +43,7 @@ async function openSection(title: RegExp, testId: string): Promise<HTMLElement> 
 function renderAttention(
   runtime: ReturnType<typeof demoRepairRuntime>,
   onOpenTicket?: (ticketId: string) => void,
+  onOpenList: (list: string) => void = () => undefined,
 ): void {
   render(
     <TooltipProvider>
@@ -49,7 +51,7 @@ function renderAttention(
         <AttentionPage
           now={() => Date.now()}
           refused={0}
-          onOpenList={() => undefined}
+          onOpenList={onOpenList}
           onOpenTicket={onOpenTicket}
         />
       </RepairRuntimeProvider>
@@ -60,9 +62,14 @@ function renderAttention(
 it('shows an owner the cash record that came in late, opens it, and marks it checked', async () => {
   const runtime = demoRepairRuntime('owner', { now: Date.now() });
   renderAttention(runtime);
-  // Requests lead, as on the phone; the late cash record has its own tab.
+  // Everything ranked leads, as on the phone; the late cash record is in it and has its own tab.
   const tabs = await screen.findAllByRole('tab');
-  expect(tabs[0]!.textContent).toContain('Persetujuan');
+  expect(tabs[0]!.textContent).toMatch(/^Semua\d+$/);
+  expect(tabs[1]!.textContent).toContain('Persetujuan');
+  const rows = within(screen.getByTestId(ALL)).getAllByTestId(
+    /^repair\.desk\.attention\.all\.row\./,
+  );
+  expect(rows[0]!.textContent).toContain('Persetujuan');
   const section = await openSection(/Catatan kas terlambat masuk/, CASH);
   const row = within(section).getByTestId(`${CASH}.row.m-1`);
   // What a row is on keeps its parts whole with no-break spaces; the eye reads them as spaces.
@@ -85,8 +92,7 @@ it('leaves the section out for someone who cannot check it', async () => {
   // Loaded: what else waits on the counter shows, or that nothing does.
   await waitFor(() =>
     expect(
-      screen.queryByTestId('repair.desk.attention.lists') ??
-        screen.queryByTestId('repair.desk.attention.empty'),
+      screen.queryByTestId(ALL) ?? screen.queryByTestId('repair.desk.attention.empty'),
     ).not.toBeNull(),
   );
   expect(screen.queryByRole('tab', { name: /Catatan kas/ })).toBeNull();
@@ -107,7 +113,7 @@ it('a new PC still bringing in the store data does not say nothing waits', async
   }
 });
 
-it('says nothing waits to be checked when only the lists below wait', async () => {
+it('opens a list from its row, also when nothing but lists waits', async () => {
   const runtime = demoRepairRuntime('owner', { now: Date.now() });
   // The demo's monthly costs waiting this month are skipped, so only the lists remain.
   const due = await runtime.money!.query('recurringDue', { at: Date.now() });
@@ -115,13 +121,13 @@ it('says nothing waits to be checked when only the lists below wait', async () =
     await runtime.money!.run('skipRecurringMonth', { id: row.cost.id, month: row.month });
   }
   runtime.actAs('counter');
-  renderAttention(runtime);
-  const lists = await screen.findByTestId('repair.desk.attention.lists');
-  expect(screen.queryAllByRole('tab')).toHaveLength(0);
-  const note = screen.getByTestId('repair.desk.attention.onlyLists');
-  expect(note.textContent).toBe('Tidak ada catatan lain yang perlu dicek.');
-  expect(lists.textContent).toContain('Masih menunggu');
-  expect(note.compareDocumentPosition(lists) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  const opened: string[] = [];
+  renderAttention(runtime, undefined, (list) => opened.push(list));
+  const table = await screen.findByTestId(ALL);
+  expect(screen.queryAllByRole('tab')).toHaveLength(1);
+  const rows = within(table).getAllByTestId(/^repair\.desk\.attention\.all\.row\./);
+  fireEvent.click(rows[0]!);
+  expect(opened).toEqual([rows[0]!.getAttribute('data-testid')!.split('.').at(-1)]);
 });
 
 it('marks the ticked cash records checked at once, after a yes', async () => {
@@ -195,8 +201,7 @@ it('leaves the stock section out for someone who cannot check it', async () => {
   renderAttention(demoRepairRuntime('counter', { now: Date.now() }));
   await waitFor(() =>
     expect(
-      screen.queryByTestId('repair.desk.attention.lists') ??
-        screen.queryByTestId('repair.desk.attention.empty'),
+      screen.queryByTestId(ALL) ?? screen.queryByTestId('repair.desk.attention.empty'),
     ).not.toBeNull(),
   );
   expect(screen.queryByRole('tab', { name: /Stok berkurang/ })).toBeNull();

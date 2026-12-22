@@ -1273,15 +1273,14 @@
     },
     "empty": "Nothing to check.",
     "emptyHint": "Requests for approval and anything else you need to handle show up here.",
-    "onlyLists": "No other records to check.",
-    "stillWaiting": "Still waiting",
     "col": {
       "what": "What",
       "on": "On",
       "note": "Details",
       "meta": "Who and when",
       "value": "Amount",
-      "answer": "Answer"
+      "answer": "Answer",
+      "kind": "Kind"
     },
     "searchHint": "Search ticket, customer or requester",
     "searchHintGudang": "Search requests or who asked",
@@ -1472,7 +1471,14 @@
     "unanswered": {
       "title": "Returns not answered"
     },
-    "requestsWaiting": "{count, plural, one {# approval is waiting for you} other {# approvals are waiting for you}}"
+    "requestsWaiting": "{count, plural, one {# approval is waiting for you} other {# approvals are waiting for you}}",
+    "band": {
+      "waiting": "Waiting for you",
+      "loss": "Money and stock",
+      "other": "Other"
+    },
+    "all": "All",
+    "worth": "worth {amount}"
   },
   "bulk": {
     "assignTitle": "Choose a technician for {count} repairs",

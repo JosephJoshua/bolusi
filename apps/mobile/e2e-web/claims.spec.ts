@@ -9,7 +9,7 @@
 import type { Page } from '@playwright/test';
 
 import { expect, shoot as check, test } from './qa';
-import { toServisan } from './shell.js';
+import { readKind, toServisan } from './shell.js';
 
 // The demo's own clock: deadlines are days from it, so the page reads the same day.
 const DEMO_NOW = Date.UTC(2026, 6, 21, 3, 0, 0);
@@ -158,13 +158,11 @@ test('a return keeps its courier, resi and shipping cost', async ({ page }) => {
 test('Perlu dicek reminds of claims running out and returns not answered', async ({ page }) => {
   await page.goto('/?screen=repair&state=owner');
   await expect(page.getByTestId('attention')).toBeVisible();
-  const soon = page.getByTestId('attention.claimSoons');
-  await soon.scrollIntoViewIfNeeded();
-  await expect(soon).toContainText('Klaim garansi supplier');
+  await readKind(page, 'claimSoon', 'Klaim garansi supplier');
+  await expect(page.getByTestId('attention.claimSoons')).toBeVisible();
   await shoot(page, '12-attention-claim-soon');
+  await readKind(page, 'unanswered', 'Retur belum dijawab');
   const waiting = page.getByTestId('attention.unanswereds');
-  await waiting.scrollIntoViewIfNeeded();
-  await expect(waiting).toContainText('Retur belum dijawab');
   await shoot(page, '13-attention-unanswered');
   await waiting.locator('[data-testid^="attention.unanswered."]').first().click();
   await expect(page.getByTestId('purchasing.return.stage')).toContainText('Di supplier');
@@ -175,8 +173,8 @@ test('the owner changes why a part broke in Perlu dicek, and may take it back', 
 }) => {
   await page.goto('/?screen=repair&state=owner');
   await expect(page.getByTestId('attention')).toBeVisible();
+  await readKind(page, 'rusak', 'Masuk rusak');
   const section = page.getByTestId('attention.intoRusaks');
-  await section.scrollIntoViewIfNeeded();
   await section.locator('[data-testid^="attention.intoRusak."]').first().click();
   const open = page.getByTestId('attention.intoRusaks.open');
   await expect(open).toBeVisible();

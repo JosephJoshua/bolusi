@@ -799,8 +799,8 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('repair.desk.attention').waitFor();
     // With the demo's cash record that came in after the count it predates, and its count that
     // lowered stock.
-    // Requests lead, as on the phone; each section is a tab over one table.
-    await page.getByTestId('repair.desk.attention.requests').waitFor();
+    // Everything ranked in one list, as on the phone; each kind is a tab over the same table.
+    await page.getByTestId('repair.desk.attention.all').waitFor();
     await check(`perlu-dicek-${size}`);
     await page.getByRole('tab', { name: /Catatan kas terlambat masuk/ }).click();
     await page.getByTestId('repair.desk.attention.countChanges').waitFor();
@@ -893,7 +893,11 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByRole('tab', { name: /Gaji dan kasbon perlu dicek/ }).click();
     await page.getByTestId('repair.desk.attention.payOfflines').waitFor();
     await check(`perlu-dicek-pay-offline-${size}`);
-    await page.locator('[data-testid^="repair.desk.attention.payOfflines.row."]').first().click();
+    await page
+      .getByTestId('repair.desk.attention.payOfflines')
+      .getByText(/^Lebih/)
+      .first()
+      .click();
     await page.getByTestId('repair.desk.attention.flagged').waitFor();
     await expect(page.getByTestId('repair.desk.attention.flagged')).toContainText('bayar ulang');
     await check(`perlu-dicek-pay-offline-open-${size}`);
@@ -942,7 +946,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('nav.settings')).toHaveCount(0);
     await page.getByTestId('nav.attention').click();
     await page.getByTestId('repair.desk.attention').waitFor();
-    await page.locator('[data-testid^="repair.desk.attention.requests.row."]').first().click();
+    await page.locator('[data-testid^="repair.desk.attention.all.row."]').first().click();
     await check(`perlu-dicek-visit-answer-${size}`);
     await page.keyboard.press('Escape');
     await navButton(page, 'Kas').first().click();
@@ -2126,7 +2130,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('desktop.person').click();
     await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
     await page.getByTestId('nav.attention').click();
-    await page.getByTestId('repair.desk.attention.requests').waitFor();
+    await page.getByTestId('repair.desk.attention.all').waitFor();
     await check(`perlu-dicek-busy-${size}`);
     await page.getByRole('tab', { name: /Catatan kas terlambat masuk/ }).click();
     const cash = page.getByTestId('repair.desk.attention.countChanges');
@@ -2292,7 +2296,7 @@ for (const [width, height] of [
     await page.getByTestId('desktop.person').click();
     await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
     await page.getByTestId('nav.attention').click();
-    const requests = page.getByTestId('repair.desk.attention.requests');
+    const requests = page.getByTestId('repair.desk.attention.all');
     await requests.waitFor();
     // Among the busy store's discounts, found by what was asked.
     await page.getByTestId('repair.desk.attention.search').fill('kaca etalase');

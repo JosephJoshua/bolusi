@@ -484,7 +484,7 @@ describe('counter app over demo data', () => {
     // Ringkasan sits beside it under Beranda.
     expect(await screen.findByTestId('nav.beranda')).toBeTruthy();
     // The demo's counter asked for a discount on Yohanis Wenda's servisan: it waits on the owner.
-    const requests = await screen.findByTestId('repair.desk.attention.requests');
+    const requests = await screen.findByTestId('repair.desk.attention.all');
     expect(within(requests).getByText(/Yohanis Wenda/)).toBeTruthy();
     expect(screen.queryByText(/Benny Kambu/)).toBeNull();
     // The board has no queue of its own for it any more.
@@ -499,7 +499,7 @@ describe('counter app over demo data', () => {
     await screen.findByText('Disetujui dan dicatat.');
     expect(byTestId('repair.desk.ticket.price').textContent).toContain('Diskon pelanggan tetap');
     // Nothing waits on the owner now.
-    await waitFor(() => expect(screen.queryByTestId('repair.desk.attention.requests')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('tab', { name: /Persetujuan/ })).toBeNull());
   });
 
   it('corrects a mistyped number after saving, and the history says what it was', async () => {
