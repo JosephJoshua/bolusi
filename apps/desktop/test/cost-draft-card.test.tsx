@@ -123,23 +123,33 @@ describe('a drafted store cost', () => {
       deviceId: 'd',
     });
     const runs: string[] = [];
+    const kas = ledger().runtime;
     const runtime = {
-      ...ledger().runtime,
+      ...kas,
+      query: (name: string, input: never) =>
+        name === 'cashDrawer'
+          ? Promise.resolve({ rows: [{ expected: 500_000, counts: [] }] })
+          : kas.query(name as 'moneyEntries', input),
       loadThumbnail: () => Promise.resolve({ kind: 'unavailable' }),
       run: (name: string) => {
         runs.push(name);
         return new Promise(() => undefined);
       },
     } as unknown as MoneyRuntime;
+    const save = async (): Promise<void> => {
+      await waitFor(() => {
+        expect(primary()!.textContent).toBe('Simpan');
+        expect((primary() as HTMLButtonElement).disabled).toBe(false);
+      });
+      fireEvent.click(primary()!);
+    };
     show(runtime, { receipt: receipt(Date.now() - 25 * 3_600_000) });
-    await waitFor(() => expect(primary()!.textContent).toBe('Simpan'));
-    fireEvent.click(primary()!);
+    await save();
     await waitFor(() => expect(primary()!.textContent).toBe('Foto nota'));
     expect(runs).toEqual([]);
     cleanup();
     show(runtime, { receipt: receipt(Date.now()) });
-    await waitFor(() => expect(primary()!.textContent).toBe('Simpan'));
-    fireEvent.click(primary()!);
+    await save();
     await waitFor(() => expect(runs).toEqual(['moveCash']));
   });
 

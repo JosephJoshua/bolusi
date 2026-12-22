@@ -342,8 +342,12 @@ export function useCashMove(
       : { aiTurnId: prefill.aiTurnId };
   const submit = (): void => {
     if (missing !== null || amount === null || blocked) return;
-    // A photo saved with nothing is cleared from this device after a day: it is taken again.
-    if (receipt !== null && Date.now() - receipt.capturedAt >= ORPHAN_RETENTION_MS) {
+    // The photo it came with is cleared from this device a day after it was taken: it is taken again.
+    if (
+      receipt !== null &&
+      receipt.mediaId === prefill?.receipt?.mediaId &&
+      Date.now() - receipt.capturedAt >= ORPHAN_RETENTION_MS
+    ) {
       setReceipt(null);
       return;
     }
