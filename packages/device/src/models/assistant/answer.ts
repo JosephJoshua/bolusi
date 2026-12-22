@@ -1,0 +1,520 @@
+// What a Tanya AI answer looks like on the page (docs/ai.md, "Answering a question"): its words in
+// paragraphs and points, and where it says so (`[[S2]]`) the figure, records or report they came
+// from. Phone and PC draw these blocks, so an answer reads the same on both. NODE-SAFE.
+import { statusLabel } from '@bolusi/modules/repair';
+import { formatMoney, formatNumber, joinFactsWhole, t } from '@bolusi/i18n';
+import {
+  storeDayOf,
+  type AskBill,
+  type AskCashMove,
+  type AskItem,
+  type AskOwing,
+  type AskRepair,
+  type AskRepairPrice,
+  type AskSale,
+  type AskSource,
+  type ChatCardRef,
+  type ReportColumnId,
+} from '@bolusi/schemas';
+
+import { aiDayName } from '../ai-limits/model.js';
+import { reportModel, type ReportTableModel } from '../reports/model.js';
+
+import { assistantFigure, type AnsweredFigure } from './figure.js';
+import { chartSpec } from './spec.js';
+
+/** A run of an answer's words, said plainly or stressed. */
+export interface AnswerSpan {
+  readonly text: string;
+  readonly bold: boolean;
+}
+
+/** The record a row is about; it opens where this device holds it (`useHeldRecords`). */
+export interface AnswerRecord extends ChatCardRef {
+  /** When it happened, for places that open by day (Riwayat penjualan). */
+  readonly at: number;
+}
+
+/** What stands out about a row: its status, what is still owed. */
+export interface AnswerNote {
+  readonly text: string;
+  readonly tone: 'plain' | 'warning' | 'danger';
+}
+
+/** One figure of a report's row: "Pembayaran masuk", "Rp 12.480.000", "↑ naik 14%". */
+export interface AnswerFigure {
+  readonly label: string;
+  readonly value: string;
+  /** How it moved since the period before; null when not compared or unchanged. */
+  readonly change: string | null;
+  /** The change is a fall in something that should grow. */
+  readonly bad: boolean;
+}
+
+/** One record, or one line of a report. */
+export interface AnswerRow {
+  readonly key: string;
+  readonly title: string;
+  /** Beside the title: the amount or the count it is read by; null when there is none. */
+  readonly value: string | null;
+  /** Under the title, quieter, one line of facts each. */
+  readonly details: readonly string[];
+  readonly notes: readonly AnswerNote[];
+  /** A report's figures for this row, each under its own name; empty for a record. */
+  readonly figures: readonly AnswerFigure[];
+  readonly record: AnswerRecord | null;
+}
+
+/** Rows under one heading: a report has one for each of its tables, records just one. */
+export interface AnswerSection {
+  readonly key: string;
+  /** Null when the list's own title says it. */
+  readonly title: string | null;
+  readonly rows: readonly AnswerRow[];
+  /** The table's total, said last; null when there is none. */
+  readonly total: AnswerRow | null;
+}
+
+export interface AnswerList {
+  /** "Servisan", "Laporan Penjualan". */
+  readonly title: string;
+  /** How many there are, beside the title; null for a report. */
+  readonly count: string | null;
+  /** The days and the store it covers, when every row shares them; '' when there is nothing to say. */
+  readonly meta: string;
+  readonly sections: readonly AnswerSection[];
+  /** "20 dari 57 ditampilkan": more were found than are listed; else null. */
+  readonly cut: string | null;
+}
+
+/** One thing the answer was worded from, as a card. */
+export type AnswerSource =
+  | { readonly kind: 'figure'; readonly ref: string; readonly figure: AnsweredFigure }
+  | { readonly kind: 'list'; readonly ref: string; readonly list: AnswerList };
+
+export type AnswerBlock =
+  | { readonly kind: 'text'; readonly key: string; readonly spans: readonly AnswerSpan[] }
+  | {
+      readonly kind: 'points';
+      readonly key: string;
+      readonly points: readonly (readonly AnswerSpan[])[];
+    }
+  | { readonly kind: 'source'; readonly key: string; readonly source: AnswerSource };
+
+// ── the words ───────────────────────────────────────────────────────────────────────────────────
+
+const POINT = /^\s*[-•*]\s+/;
+
+/** `**Rp 1.250.000**` apart from the words around it; a mark left open stresses to the line's end. */
+function spansOf(line: string): AnswerSpan[] {
+  return line
+    .split('**')
+    .map((text, index) => ({ text: text.replace(/(?<!\*)\*$/, ''), bold: index % 2 === 1 }))
+    .filter((span) => span.text !== '');
+}
+
+/**
+ * An answer, finished or still being written, as blocks to draw. A source stands after the lines
+ * that name it, once; one that is not in `sources` (still being written, or unknown) is left out.
+ */
+export function answerBlocks(answer: string, sources: readonly AnswerSource[]): AnswerBlock[] {
+  const blocks: AnswerBlock[] = [];
+  const placed = new Set<string>();
+  const key = () => String(blocks.length);
+  let paragraph: string[] = [];
+  let points: AnswerSpan[][] = [];
+  const close = () => {
+    if (paragraph.length > 0) {
+      blocks.push({ kind: 'text', key: key(), spans: spansOf(paragraph.join('\n')) });
+    }
+    if (points.length > 0) blocks.push({ kind: 'points', key: key(), points });
+    paragraph = [];
+    points = [];
+  };
+  const text = answer
+    // A mark, a point or a stress still being written at the end is not words yet.
+    .replace(/\[\[?S?\d*\]?$/, '')
+    .replace(/(^|\n)\s*[-•]\s*$/, '')
+    .replace(/\*\*$/, (mark, at: number, all: string) =>
+      (all.slice(0, at).split('**').length - 1) % 2 === 1 ? mark : '',
+    )
+    // An amount never breaks after "Rp", however the model spaced it.
+    .replace(/\bRp\s+(?=\d)/g, 'Rp\u00A0');
+  for (const raw of text.split('\n')) {
+    const refs = [...raw.matchAll(/\[\[(S\d+)\]\]/g)].map((match) => match[1]!);
+    const line = raw
+      .replace(/\s*\[\[S\d+\]\]/g, '')
+      .replace(/^#+\s+/, '')
+      .trim();
+    if (line === '') {
+      if (refs.length === 0) close();
+    } else if (POINT.test(line)) {
+      if (paragraph.length > 0) close();
+      points.push(spansOf(line.replace(POINT, '')));
+    } else {
+      if (points.length > 0) close();
+      paragraph.push(line);
+    }
+    for (const ref of refs) {
+      const source = sources.find((one) => one.ref === ref);
+      if (source === undefined || placed.has(ref)) continue;
+      close();
+      placed.add(ref);
+      blocks.push({ kind: 'source', key: `source:${ref}`, source });
+    }
+  }
+  close();
+  return blocks;
+}
+
+/** The answer's words in one line of text, for a screen reader or a preview. */
+export function blockText(spans: readonly AnswerSpan[]): string {
+  return spans.map((span) => span.text).join('');
+}
+
+// ── the sources ─────────────────────────────────────────────────────────────────────────────────
+
+/** "28 Nov", or with its year when it is not this one's. */
+function dayOf(at: number, today: string): string {
+  const day = storeDayOf(at);
+  const [date, month, year] = aiDayName(day).split(/\s/);
+  const short = `${date ?? ''}\u00A0${(month ?? '').slice(0, 3)}`;
+  return day.slice(0, 4) === today.slice(0, 4) ? short : `${short}\u00A0${year ?? ''}`;
+}
+
+/** Facts on one line, each kept whole unless it is too long for a phone (a repair, a typed reason). */
+const facts = (...all: readonly (string | null)[]): string =>
+  joinFactsWhole(
+    all.filter((one): one is string => one !== null),
+    24,
+  );
+
+/** Shown on a row only where rows of different stores are listed together. */
+type StoreOf = (name: string) => string | null;
+
+/** What is still owed; nothing paid yet needs no amount, as the row's own is right beside it. */
+const owedNote = (owed: number | null, total: number | null): AnswerNote[] =>
+  owed === null || owed <= 0
+    ? []
+    : [
+        {
+          text:
+            owed === total
+              ? t('auth.assistant.list.unpaid')
+              : t('auth.assistant.list.owed', { amount: formatMoney(owed) }),
+          tone: 'warning',
+        },
+      ];
+
+/** Whole store days from `at` to `today`. */
+const daysSince = (at: number, today: string): number =>
+  Math.round((Date.parse(today) - Date.parse(storeDayOf(at))) / 86_400_000);
+
+function repairRow(row: AskRepair, storeOf: StoreOf, today: string): AnswerRow {
+  return {
+    key: row.id,
+    title: row.customerName,
+    value: row.total === null ? null : formatMoney(row.total),
+    details: [
+      facts(row.device, row.work),
+      facts(
+        row.ticketNumber,
+        row.returnedAt === null
+          ? t('auth.assistant.list.received', { day: dayOf(row.receivedAt, today) })
+          : t('auth.assistant.list.returned', { day: dayOf(row.returnedAt, today) }),
+        row.technicianName,
+        storeOf(row.storeName),
+      ),
+    ].filter((line) => line !== ''),
+    notes: [
+      { text: statusLabel(row.status), tone: 'plain' },
+      ...(row.late
+        ? [
+            {
+              text: t('auth.assistant.list.late', {
+                days: formatNumber(daysSince(row.receivedAt, today)),
+              }),
+              tone: 'danger' as const,
+            },
+          ]
+        : []),
+      ...owedNote(row.owed, row.total),
+    ],
+    figures: [],
+    record: { kind: 'repair.ticket', id: row.id, at: row.receivedAt },
+  };
+}
+
+function saleRow(row: AskSale, storeOf: StoreOf, today: string): AnswerRow {
+  return {
+    key: row.id,
+    title: row.goods,
+    value: formatMoney(row.total),
+    details: [
+      facts(row.saleNumber, row.customerName, dayOf(row.soldAt, today), storeOf(row.storeName)),
+    ],
+    notes: owedNote(row.owed, row.total),
+    figures: [],
+    record: { kind: 'sales.sale', id: row.id, at: row.soldAt },
+  };
+}
+
+function owingRow(row: AskOwing, storeOf: StoreOf, today: string): AnswerRow {
+  const first = row.records[0];
+  return {
+    key: row.id,
+    title: row.customerName ?? t('auth.assistant.list.noCustomer'),
+    value: formatMoney(row.owed),
+    details: row.records.map((one) =>
+      facts(
+        one.number === ''
+          ? t('auth.assistant.list.bon')
+          : t(`auth.assistant.list.${one.kind}`, { number: one.number }),
+        t('auth.assistant.list.since', { day: dayOf(one.since, today) }),
+        row.records.length > 1 ? formatMoney(one.owed) : null,
+        storeOf(one.storeName),
+      ),
+    ),
+    notes: [],
+    figures: [],
+    record:
+      first === undefined
+        ? null
+        : row.customerName !== null
+          ? { kind: 'repair.customer', id: row.id, at: first.since }
+          : first.kind === 'bon'
+            ? null
+            : {
+                kind: first.kind === 'repair' ? 'repair.ticket' : 'sales.sale',
+                id: first.id,
+                at: first.since,
+              },
+  };
+}
+
+function itemRow(row: AskItem): AnswerRow {
+  const onHand = row.stock.reduce((sum, one) => sum + one.onHand, 0);
+  return {
+    key: row.id,
+    title: row.name,
+    value: row.stock.length === 0 ? null : formatNumber(onHand),
+    details: [
+      row.stock.length < 2
+        ? facts(...row.stock.map((one) => one.storeName))
+        : facts(...row.stock.map((one) => `${one.storeName} ${formatNumber(one.onHand)}`)),
+      facts(...row.prices.map((one) => `${one.category} ${formatMoney(one.price)}`)),
+    ].filter((line) => line !== ''),
+    notes:
+      row.stock.length > 0 && onHand <= 0
+        ? [{ text: t('auth.assistant.list.out'), tone: 'danger' }]
+        : [],
+    figures: [],
+    record: { kind: 'inventory.item', id: row.id, at: 0 },
+  };
+}
+
+function billRow(row: AskBill, storeOf: StoreOf, today: string): AnswerRow {
+  const due = row.dueOn === null ? null : dayOf(row.dueOn, today);
+  return {
+    key: row.id,
+    title: row.supplierName,
+    value: formatMoney(row.owed),
+    details: [facts(row.billNumber, dayOf(row.billedOn, today), storeOf(row.storeName))],
+    notes:
+      due === null
+        ? []
+        : row.overdue
+          ? [{ text: t('auth.assistant.list.overdue', { day: due }), tone: 'danger' }]
+          : [{ text: t('auth.assistant.list.due', { day: due }), tone: 'plain' }],
+    figures: [],
+    record: { kind: 'purchasing.bill', id: row.id, at: row.billedOn },
+  };
+}
+
+function cashMoveRow(row: AskCashMove, storeOf: StoreOf, today: string): AnswerRow {
+  const reason = row.reason.trim();
+  return {
+    key: row.id,
+    title: reason === '' ? row.category : reason,
+    value: `${row.direction === 'in' ? '+' : '\u2212'}${formatMoney(row.amount)}`,
+    details: [
+      facts(reason === '' ? null : row.category, dayOf(row.at, today), storeOf(row.storeName)),
+    ],
+    notes: [],
+    figures: [],
+    record: null,
+  };
+}
+
+function repairPriceRow(row: AskRepairPrice): AnswerRow {
+  return {
+    key: row.id,
+    title: row.work,
+    value: formatMoney(row.price),
+    details: [
+      row.phones,
+      facts(...row.stores.map((one) => `${one.storeName} ${formatMoney(one.price)}`)),
+    ].filter((line) => line !== ''),
+    notes: [],
+    figures: [],
+    record: null,
+  };
+}
+
+/** Columns where a fall is bad news, so it stands out. */
+const FALL_IS_BAD: ReadonlySet<ReportColumnId> = new Set([
+  'payments',
+  'income',
+  'profit',
+  'margin',
+  'returned',
+  'sold',
+  'amount',
+  'omzet',
+]);
+
+function reportRow(table: ReportTableModel, row: ReportTableModel['rows'][number]): AnswerRow {
+  return {
+    key: row.key,
+    title: row.label,
+    value: null,
+    details: [],
+    notes: [],
+    figures: row.cells.flatMap((cell, index) => {
+      const column = table.columns[index];
+      return column === undefined || cell.value === null || cell.text === ''
+        ? []
+        : [
+            {
+              label: column.header,
+              value: cell.text,
+              change: cell.change,
+              bad: cell.fell && FALL_IS_BAD.has(column.id),
+            },
+          ];
+    }),
+    record: null,
+  };
+}
+
+function reportList(source: Extract<AskSource, { kind: 'report' }>, today: string): AnswerList {
+  const model = reportModel({ ...source, today });
+  const store = source.stores.find((one) => one.id === source.storeId);
+  return {
+    title: t('auth.assistant.list.report', { report: t(`auth.reports.tab.${source.report}`) }),
+    count: null,
+    meta: facts(model.range, store?.name ?? null),
+    sections: model.tables
+      .filter((table) => table.rows.length > 0)
+      .map((table) => ({
+        key: table.id,
+        title: table.title,
+        rows: table.rows.map((row) => reportRow(table, row)),
+        total: table.total === null ? null : reportRow(table, table.total),
+      })),
+    cut: null,
+  };
+}
+
+type Records = Exclude<AskSource, { kind: 'figure' } | { kind: 'report' }>;
+
+/** The names of the stores the rows are of. */
+function storeNames(source: Records): string[] {
+  const names =
+    source.kind === 'owing'
+      ? source.rows.flatMap((row) => row.records.map((one) => one.storeName))
+      : source.kind === 'items' || source.kind === 'repairPrices'
+        ? []
+        : source.rows.map((row) => row.storeName);
+  return [...new Set(names)];
+}
+
+function recordList(source: Records, today: string): AnswerList {
+  const stores = storeNames(source);
+  const storeOf: StoreOf = (name) => (stores.length > 1 ? name : null);
+  const rows = ((): AnswerRow[] => {
+    switch (source.kind) {
+      case 'repairs':
+        return source.rows.map((row) => repairRow(row, storeOf, today));
+      case 'sales':
+        return source.rows.map((row) => saleRow(row, storeOf, today));
+      case 'owing':
+        return source.rows.map((row) => owingRow(row, storeOf, today));
+      case 'items':
+        return source.rows.map(itemRow);
+      case 'bills':
+        return source.rows.map((row) => billRow(row, storeOf, today));
+      case 'cashMoves':
+        return source.rows.map((row) => cashMoveRow(row, storeOf, today));
+      case 'repairPrices':
+        return source.rows.map(repairPriceRow);
+    }
+  })();
+  return {
+    title: t(`auth.assistant.list.title.${source.kind}`),
+    count: formatNumber(source.found),
+    meta: stores.length === 1 ? stores[0]! : '',
+    sections: [{ key: source.kind, title: null, rows, total: null }],
+    cut:
+      source.found > rows.length
+        ? t('auth.assistant.list.cut', {
+            shown: formatNumber(rows.length),
+            found: formatNumber(source.found),
+          })
+        : null,
+  };
+}
+
+/** How many rows a card shows before "Lihat semua". */
+export const ANSWER_ROWS_SHOWN = 4;
+
+export interface ShownList {
+  readonly sections: readonly AnswerSection[];
+  /** How many rows wait behind "Lihat semua (n)", counted with those shown; null when none do. */
+  readonly all: string | null;
+}
+
+/** The rows a card draws, closed (the first few of its first section) or opened (every one). */
+export function shownList(list: AnswerList, open: boolean): ShownList {
+  const total = list.sections.reduce((sum, section) => sum + section.rows.length, 0);
+  // One more row takes no more room than the button that would hide it.
+  const fits = total <= ANSWER_ROWS_SHOWN + 1 && list.sections.length <= 1;
+  if (fits) return { sections: list.sections, all: null };
+  const [first] = list.sections;
+  const all = formatNumber(total);
+  if (open || first === undefined) return { sections: list.sections, all };
+  const rows = first.rows.slice(0, ANSWER_ROWS_SHOWN);
+  // A total under a few of its rows would read as theirs.
+  const whole = rows.length === first.rows.length;
+  return { sections: [{ ...first, rows, total: whole ? first.total : null }], all };
+}
+
+/** Everything an answer was worded from, as cards; what holds no row is left out. */
+export function answerSources(sources: readonly AskSource[], today: string): AnswerSource[] {
+  return sources.flatMap((source, index): AnswerSource[] => {
+    if (source.kind === 'figure') {
+      const figure = {
+        ...assistantFigure(source.figure, index),
+        spec: chartSpec(source.figure, today),
+      };
+      return [{ kind: 'figure', ref: source.ref, figure }];
+    }
+    const list = source.kind === 'report' ? reportList(source, today) : recordList(source, today);
+    return list.sections.every((section) => section.rows.length === 0)
+      ? []
+      : [{ kind: 'list', ref: source.ref, list }];
+  });
+}
+
+/** What the button over the sources an answer does not name says: the one there is by name. */
+export function otherSourcesLabel(sources: readonly AnswerSource[]): string {
+  const [first] = sources;
+  if (first === undefined || sources.length > 1) {
+    return t('auth.assistant.otherSources', { count: sources.length });
+  }
+  return first.kind === 'figure' ? first.figure.title : listTitle(first.list);
+}
+
+/** "Belum lunas (2)", "Laporan Toko". */
+export const listTitle = (list: AnswerList): string =>
+  list.count === null ? list.title : `${list.title} (${list.count})`;
