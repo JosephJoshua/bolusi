@@ -9,6 +9,7 @@ import {
   registerMoneyCatalog,
   type MoneyRuntime,
 } from '@bolusi/modules/money/desktop';
+import type { MediaRef } from '@bolusi/schemas';
 import { TooltipProvider } from '@bolusi/ui-web';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -107,6 +108,39 @@ describe('a drafted store cost', () => {
     show(ledger().runtime);
     expect((await card()).textContent).toContain('Toko Sorong Kota');
     expect(primary()!.textContent).toBe('Foto nota');
+  });
+
+  it('has the photo of its question, asked for again once this device may have cleared it', async () => {
+    const receipt = (capturedAt: number): MediaRef => ({
+      mediaId: '01920000-0000-7000-8000-00000000f001',
+      sha256: 'a'.repeat(64),
+      mime: 'image/jpeg',
+      type: 'image',
+      sizeBytes: 10,
+      capturedAt,
+      location: null,
+      userId: 'u',
+      deviceId: 'd',
+    });
+    const runs: string[] = [];
+    const runtime = {
+      ...ledger().runtime,
+      loadThumbnail: () => Promise.resolve({ kind: 'unavailable' }),
+      run: (name: string) => {
+        runs.push(name);
+        return new Promise(() => undefined);
+      },
+    } as unknown as MoneyRuntime;
+    show(runtime, { receipt: receipt(Date.now() - 25 * 3_600_000) });
+    await waitFor(() => expect(primary()!.textContent).toBe('Simpan'));
+    fireEvent.click(primary()!);
+    await waitFor(() => expect(primary()!.textContent).toBe('Foto nota'));
+    expect(runs).toEqual([]);
+    cleanup();
+    show(runtime, { receipt: receipt(Date.now()) });
+    await waitFor(() => expect(primary()!.textContent).toBe('Simpan'));
+    fireEvent.click(primary()!);
+    await waitFor(() => expect(runs).toEqual(['moveCash']));
   });
 
   it('corrected by a later answer, has nothing to press', async () => {
