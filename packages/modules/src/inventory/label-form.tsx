@@ -49,7 +49,7 @@ export function lineLayout(line: LabelLine, withPrice = false): LabelLayout | nu
   );
 }
 
-/** "Kode baru" under a part that has no barcode yet, else its code; and a missing price. */
+/** "Barcode baru" under a part that has no barcode yet, else its code; and a missing price. */
 export function labelLineCaption(line: LabelLine, withPrice = false): string {
   const code =
     line.barcode === null

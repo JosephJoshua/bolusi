@@ -1168,7 +1168,7 @@
     "parts": "Barang",
     "addPart": "Tambah barang",
     "noParts": "Cari barang atau pindai barcode-nya.",
-    "newCode": "Belum ada barcode · kode baru {code}",
+    "newCode": "Barcode baru: {code}",
     "code": "Barcode {code}",
     "tooLong": "Barcode terlalu panjang untuk label ini",
     "noPrice": "belum ada harga jual",

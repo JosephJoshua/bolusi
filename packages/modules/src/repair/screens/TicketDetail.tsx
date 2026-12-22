@@ -694,6 +694,21 @@ export function TicketDetail({
         testID={`${testID}.rejectedBanner`}
       />
     ) : null;
+  // The last check of the phones did not find it; whoever has it in hand says so there.
+  const missingSince =
+    ticket !== undefined && flagsMissing(can) && flaggedMissing(ticket)
+      ? ticket.missingSince
+      : null;
+  const missingBanner =
+    missingSince === null ? null : (
+      <Banner
+        variant="danger"
+        message={tn('repair.check.missingSince', { time: formatDayTimeInText(missingSince) })}
+        actionLabel={checksPhones(can) ? tn('repair.check.foundIt') : undefined}
+        onAction={checksPhones(can) ? markFound : undefined}
+        testID={`${testID}.missing`}
+      />
+    );
   const banner =
     runner.errorCode !== null ? (
       <ActionErrorBanner
@@ -730,7 +745,7 @@ export function TicketDetail({
       syncChip={chrome.syncChip}
       avatar={chrome.avatar}
       banner={banner}
-      pageBanner={rejectedBanner ?? undefined}
+      pageBanner={rejectedBanner ?? missingBanner ?? undefined}
       overlay={
         moreOpen && ticket !== undefined ? (
           <Sheet
@@ -994,8 +1009,6 @@ export function TicketDetail({
       flagsUncollected(can) && uncollectedLimit.status === 'ready'
         ? uncollectedDays(row, uncollectedLimit.data.days, now())
         : null;
-    // The last check of the phones did not find it; whoever has it in hand says so there.
-    const missingSince = flagsMissing(can) && flaggedMissing(row) ? row.missingSince : null;
     const cancelled = row.outcome === 'cancelled';
     return (
       <View testID={`${testID}.content`}>
@@ -1004,17 +1017,6 @@ export function TicketDetail({
           testID={`${testID}.columns`}
           start={
             <>
-              {missingSince === null ? null : (
-                <Banner
-                  variant="danger"
-                  message={tn('repair.check.missingSince', {
-                    time: formatDayTimeInText(missingSince),
-                  })}
-                  actionLabel={checksPhones(can) ? tn('repair.check.foundIt') : undefined}
-                  onAction={checksPhones(can) ? markFound : undefined}
-                  testID={`${testID}.missing`}
-                />
-              )}
               <Card freshId={row.id} testID={`${testID}.summary`}>
                 <View style={styles.statusRow}>
                   <StatusChip status={ticketStatus(row)} testID={`${testID}.status`} />

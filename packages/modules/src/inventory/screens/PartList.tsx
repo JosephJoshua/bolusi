@@ -319,6 +319,7 @@ export function PartList({
                     onPress={() =>
                       archivedView ? ticks.onArchive(tickedRows, false) : setAskingArchive(true)
                     }
+                    fill
                     testID={`${testID}.many.${archivedView ? 'restore' : 'archive'}`}
                   />
                 </View>
@@ -330,6 +331,7 @@ export function PartList({
                     variant={canManage ? 'secondary' : 'primary'}
                     disabled={ticks.busy}
                     onPress={() => ticks.onLabels?.(tickedRows)}
+                    fill
                     testID={`${testID}.many.labels`}
                   />
                 </View>
@@ -341,6 +343,7 @@ export function PartList({
                       label={ti('inventory.many.move')}
                       disabled={ticks.busy}
                       onPress={() => ticks.onMove(tickedRows)}
+                      fill
                       testID={`${testID}.many.move`}
                     />
                   ) : (
@@ -350,6 +353,7 @@ export function PartList({
                       )}
                       disabled={ticks.busy}
                       onPress={() => ticks.onNeverOrdered(tickedRows, orderingView === 'slow')}
+                      fill
                       testID={`${testID}.many.${orderingView === 'slow' ? 'never' : 'again'}`}
                     />
                   )}
@@ -589,6 +593,7 @@ const styles = StyleSheet.create({
   rowText: { flex: 1 },
   refused: { marginBottom: space.sm },
   manyActions: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  // Each as tall as its neighbour, whose label may wrap at a large font.
   manyAction: { flexGrow: 1, flexBasis: 140 },
   name: { ...type.bodyBold, color: color.text },
   details: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },

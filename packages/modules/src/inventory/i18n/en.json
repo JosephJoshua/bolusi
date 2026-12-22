@@ -1168,7 +1168,7 @@
     "parts": "Items",
     "addPart": "Add item",
     "noParts": "Search for an item or scan its barcode.",
-    "newCode": "No barcode yet · new code {code}",
+    "newCode": "New barcode: {code}",
     "code": "Barcode {code}",
     "tooLong": "Barcode too long for this label",
     "noPrice": "no sell price yet",
