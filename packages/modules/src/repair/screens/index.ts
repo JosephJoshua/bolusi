@@ -84,3 +84,4 @@ export {
 } from '../everywhere.js';
 export { OpeningKitScreen, type OpeningKitScreenProps } from './OpeningKit.js';
 export { canUseOpeningKit } from '../opening-kit.js';
+export { RepairPricesCard } from './PricesDraftCard.js';

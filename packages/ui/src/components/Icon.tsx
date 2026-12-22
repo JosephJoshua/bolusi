@@ -219,6 +219,8 @@ export const ICON_GLYPHS = Object.freeze({
   newChat: 'message-plus-outline',
   /** Tanya AI: a suggested question that follows on from an answer. */
   followUp: 'subdirectory-arrow-right',
+  /** Between an old price and the new one. */
+  becomes: 'arrow-right',
   /** Tanya AI: stops waiting for an answer. */
   stop: 'stop-circle-outline',
   /** A record the store let go of for good (a phone released uncollected). */

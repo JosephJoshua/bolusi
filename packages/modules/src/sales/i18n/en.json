@@ -144,6 +144,8 @@
     "currency": "Rp"
   },
   "prices": {
+    "aiName": "Sell prices",
+    "allOptions": "{name}, every option",
     "title": "Sell prices",
     "notSet": "Not set",
     "fromUmum": "Same as Umum",

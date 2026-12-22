@@ -22,11 +22,11 @@ export interface OfferedRepair {
 
 const nameOf = (option: IntakeOption): string => option.label ?? builtInName(option.id);
 
-/** The repairs a store's intake offers, to name in the prompt. */
+/** The repairs a store's intake offers, to name in the prompt; every one with no store. */
 export async function offeredRepairs(
   db: TenantDb,
   tenantId: string,
-  storeId: string,
+  storeId: string | null,
 ): Promise<readonly OfferedRepair[]> {
   const offered = storeIntakeOptions(await readIntakeOptionSettings(db, tenantId, storeId));
   return offered.repairTypes.map((type) => ({

@@ -374,6 +374,7 @@ export async function readConversation(
         draft.kind === 'repair.message' ||
         draft.kind === 'assistant.reminder' ||
         draft.store === undefined ||
+        ('of' in draft && draft.of === 'business') ||
         draft.store.id === storeId
           ? draft
           : { ...draft, elsewhere: true },

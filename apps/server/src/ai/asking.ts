@@ -6,6 +6,7 @@ import type { ForTenant, TenantDb } from '@bolusi/db-server';
 import { MONEY_PERMISSION } from '@bolusi/modules/money';
 import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
 import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
+import { SALES_PERMISSION } from '@bolusi/modules/sales';
 import type { AskStep } from '@bolusi/schemas';
 
 import {
@@ -78,6 +79,9 @@ export async function askPerson(
   const keeper = await keeperOf(db, userId);
   const directory = await loadUserDirectory(db, tenantId, userId);
   const takesIn = await holds(REPAIR_PERMISSION.intake);
+  const pricesRepairs =
+    (await holds(REPAIR_PERMISSION.managePrices)) ||
+    (await holds(REPAIR_PERMISSION.setStorePrices));
   return {
     tenantId,
     userId,
@@ -97,7 +101,11 @@ export async function askPerson(
     // The Kas and Belanja forms judge the rest when they are saved.
     costCategories: (await holds(MONEY_PERMISSION.moveCash)) ? await costCategories(db) : null,
     suppliers: (await holds(PURCHASING_PERMISSION.buy)) ? await activeSuppliers(db) : null,
-    repairs: takesIn ? await offeredRepairs(db, tenantId, storeId) : null,
+    takesIn,
+    pricesRepairs,
+    pricesGoods:
+      (await holds(SALES_PERMISSION.setPrices)) || (await holds(SALES_PERMISSION.setStorePrices)),
+    repairs: takesIn || pricesRepairs ? await offeredRepairs(db, tenantId, storeId) : null,
     messagesCustomers: takesIn,
     owner: keeper.owner,
     learns: (await learningOf(db, userId)).learns,
@@ -152,6 +160,8 @@ export async function answerAs(
                 person: now,
                 names,
                 notes,
+                said: [...history.slice(-1).map((turn) => turn.question), question].join('\n'),
+                earlier: history.flatMap((turn) => turn.drafts ?? []).reverse(),
                 now: deps.now(),
                 paidKey: deps.ai?.paidKeyFor?.('assistant') === true,
               }),

@@ -39,6 +39,8 @@ export interface DraftCardProps {
   readonly onClearError?: (() => void) | undefined;
   /** What still stops the button, said over it. */
   readonly hint?: string | null | undefined;
+  /** The buttons end the line, under a list whose amounts end there too. */
+  readonly actionsAtEnd?: boolean | undefined;
   readonly primary?:
     | (DraftAction & {
         readonly icon?: LucideIcon | undefined;
@@ -78,6 +80,7 @@ export function DraftCard({
   errorCode = null,
   onClearError,
   hint = null,
+  actionsAtEnd = false,
   primary,
   secondary = [],
   outcome,
@@ -167,7 +170,7 @@ export function DraftCard({
               {hint}
             </p>
           )}
-          <div className="flex flex-wrap items-center gap-2">
+          <div className={`flex flex-wrap items-center gap-2 ${actionsAtEnd ? 'justify-end' : ''}`}>
             {primary === undefined ? null : (
               <Button
                 variant="primary"
