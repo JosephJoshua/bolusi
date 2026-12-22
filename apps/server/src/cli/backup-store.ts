@@ -82,7 +82,11 @@ async function main(argv: readonly string[]): Promise<void> {
 
 if (/backup-store\.[jt]s$/.test(process.argv[1] ?? '')) {
   main(process.argv.slice(2)).catch((error: unknown) => {
-    process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+    // A fetch that never got an answer says only "fetch failed"; why (the address, the certificate)
+    // is in its cause.
+    const cause = error instanceof Error && error.cause instanceof Error ? error.cause : null;
+    const message = error instanceof Error ? error.message : String(error);
+    process.stderr.write(`${message}${cause === null ? '' : `: ${cause.message}`}\n`);
     process.exit(1);
   });
 }

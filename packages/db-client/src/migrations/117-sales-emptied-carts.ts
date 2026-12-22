@@ -1,9 +1,9 @@
-// Client migration 116 — carts emptied before they were paid, for Kontrol staf. Mirrors server
-// migration 0170.
+// Client migration 117 — carts emptied before they were paid, for Kontrol staf. Mirrors server
+// migration 0171.
 import type { ClientMigration } from './types.js';
 
 export const salesEmptiedCartsMigration: ClientMigration = {
-  version: 116,
+  version: 117,
   name: 'sales_emptied_carts',
   statements: [
     `CREATE TABLE sales_emptied_carts (

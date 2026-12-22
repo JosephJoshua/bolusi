@@ -11,8 +11,6 @@ export function navButton(page: Page, name: string): Locator {
 
 /** Opens a folded place (by its name in the sidebar) so its sections show; an open one stays. */
 export async function openPlace(page: Page, place: string): Promise<void> {
-  // The sidebar is drawn a moment after someone signs in: looked at sooner, nothing seems folded.
-  await navButton(page, place).first().waitFor();
   const folded = navButton(page, place).and(page.locator('[aria-expanded="false"]'));
   if ((await folded.count()) > 0) await folded.click();
 }
