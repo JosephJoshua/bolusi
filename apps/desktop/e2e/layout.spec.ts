@@ -393,9 +393,13 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('sales.desk.sell.cart.bon')).toContainText('Rp 20.000');
     await check(`jual-bon-done-${size}`);
     await page.getByTestId('sales.desk.sell.cart.new').click();
-    // Riwayat penjualan: today's sale, opened beside the table with its receipt again.
+    // Riwayat penjualan: Yakobus's sale, opened beside the table with its receipt again.
     await navButton(page, 'Riwayat penjualan').first().click();
-    const sold = page.getByTestId('sales.desk.history.table').getByRole('row').nth(1);
+    const sold = page
+      .getByTestId('sales.desk.history.table')
+      .getByRole('row')
+      .filter({ hasText: 'Softcase' })
+      .first();
     await expect(sold).toContainText('Tempered glass');
     await check(`jual-history-${size}`);
     await sold.click();
