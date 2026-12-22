@@ -1152,6 +1152,8 @@ export interface CostPrefill {
   readonly categoryId: string | null;
   /** The Tanya AI answer that drafted it, so the saved record carries the AI mark; else null. */
   readonly aiTurnId?: string | null;
+  /** The id the cost is saved under, so one draft is never recorded twice; else a new one. */
+  readonly entryId?: string | undefined;
   /** The month of a monthly cost ("Biaya rutin") it pays, opened from Perlu dicek; else absent. */
   readonly recurring?: { readonly id: string; readonly month: string } | null;
 }

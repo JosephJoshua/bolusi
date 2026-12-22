@@ -61,7 +61,7 @@ export {
   type SlipOutput,
 } from '../runtime.js';
 // A message drafted in Tanya AI, opened to the servisan's customer.
-export { customerNoteUrl } from '../customer-reminder.js';
+export { MessageDraftCard } from './MessageDraftCard.js';
 export { registerRepairCatalog } from '../i18n.js';
 export { tn } from '../i18n.js';
 export type { IntakeDraft } from '../flows.js';
@@ -76,3 +76,4 @@ export {
 } from '../everywhere.js';
 export { OpeningKitPanel } from './OpeningKit.js';
 export { canUseOpeningKit } from '../opening-kit.js';
+export { whatsAppUrl } from '../../shared/whatsapp.js';

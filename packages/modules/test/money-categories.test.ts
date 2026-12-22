@@ -142,16 +142,24 @@ describe('store costs and other money in', () => {
     });
     const turnId = '01920000-0000-7000-8000-0000000a1001';
     await port.run('moveCash', { kind: 'float', amount: 100_000, reason: 'Modal' });
+    // The chat's card saves it under the draft's own id.
+    const cost = {
+      kind: 'expense',
+      amount: 35_000,
+      reason: 'Token listrik',
+      category: 'utilities',
+      entryId: turnId,
+    } as const;
     const { entryId } = await port.run(
       'moveCash',
-      {
-        kind: 'expense',
-        amount: 35_000,
-        reason: 'Token listrik',
-        category: 'utilities',
-        receipt: h.photo(2),
-      },
+      { ...cost, receipt: h.photo(2) },
       { aiTurnId: turnId },
+    );
+    expect(entryId).toBe(turnId);
+    // Saved again from the same conversation, on this device or another, it is refused.
+    await expectRefused(
+      port.run('moveCash', { ...cost, receipt: h.photo(3) }, { aiTurnId: turnId }),
+      'alreadyRecorded',
     );
     const rows = await entries(h, h.ownerId);
     expect(rows.find((row) => row.id === entryId)?.aiDrafted).toBe(true);

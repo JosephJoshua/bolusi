@@ -17,7 +17,13 @@ import {
   ti,
   type KirimanView,
 } from '@bolusi/modules/inventory/desktop';
-import { KasPage, MoneyRuntimeProvider, recordsCosts, tm } from '@bolusi/modules/money/desktop';
+import {
+  CostDraftCard,
+  KasPage,
+  MoneyRuntimeProvider,
+  recordsCosts,
+  tm,
+} from '@bolusi/modules/money/desktop';
 import {
   CustomersPage,
   QuotesPage,
@@ -79,6 +85,7 @@ import {
   repairSearchSources,
   ticketCardHit,
   useRequestsWaiting,
+  whatsAppUrl,
 } from '@bolusi/modules/repair/desktop';
 import { CHAT_VIDEO_MAX_SECONDS, type StoreKind } from '@bolusi/schemas';
 import {
@@ -104,12 +111,13 @@ import {
 } from '@bolusi/modules/screen-kit';
 import type { CostPrefill } from '@bolusi/modules/money';
 import {
+  OrderDraftCard,
   OrdersPage,
   PurchasingRuntimeProvider,
   tp,
   type BelanjaTab,
 } from '@bolusi/modules/purchasing/desktop';
-import { buysParts, linesInPieces, opensBills, type OrderDraft } from '@bolusi/modules/purchasing';
+import { buysParts, opensBills, type OrderDraft } from '@bolusi/modules/purchasing';
 import {
   AttentionPage,
   IntakePage,
@@ -117,7 +125,7 @@ import {
   PhoneCheckPage,
   RepairBoardPage,
   BOARD_SORTABLE,
-  customerNoteUrl,
+  MessageDraftCard,
   boardFilters,
   onQueue,
   moneyRuntimeOf,
@@ -189,7 +197,7 @@ import { BAR_CONTROL, TitleBar } from './TitleBar.js';
 import { ToastHost } from './ToastHost.js';
 import { UpdateNotice } from './updates.js';
 import { EverywhereControl } from './Everywhere.js';
-import { AssistantPage } from './assistant/AssistantPage.js';
+import { AssistantPage, type DraftCards } from './assistant/AssistantPage.js';
 import { PLATFORM_PERMISSION } from '@bolusi/core';
 import { ChatPage } from './chat/ChatPage.js';
 import type { ChatController } from '@bolusi/device/bootstrap/chat';
@@ -263,7 +271,7 @@ type Page =
   | { readonly kind: 'opname'; readonly unapplied?: boolean }
   | {
       readonly kind: 'kas';
-      /** Uang keluar filled in by a Tanya AI draft, to check and save. */
+      /** A monthly cost's Uang keluar, filled in to check and save. */
       readonly open?: PlaceOpen<CostPrefill> | undefined;
     }
   | { readonly kind: 'pay' }
@@ -1060,6 +1068,50 @@ function CounterPages({
   };
   // Cards in the chat: a record of each place this person has here, found by that place's own
   // search, read by its own read, and opened where it lives.
+  // What Tanya AI drafts is checked and saved on a card under its answer, by whoever could save it
+  // on its own page: a store cost, a supplier order, a message to a customer.
+  const draftCards: DraftCards = ({ draft, turnId }, leave, corrected) => {
+    const open = (page: Page): void => {
+      leave();
+      go(page);
+    };
+    switch (draft.kind) {
+      case 'money.cost':
+        return recordsCosts(money) ? (
+          <CostDraftCard
+            draft={{ ...draft, turnId, corrected }}
+            onOpenKas={() => open({ kind: 'kas' })}
+          />
+        ) : null;
+      case 'purchasing.order':
+        return showsPurchasing && purchasing !== undefined && buysParts(purchasing) ? (
+          <PurchasingRuntimeProvider runtime={purchasing}>
+            <OrderDraftCard
+              draft={{ ...draft, turnId, corrected }}
+              onOpenOrder={(orderId) => {
+                leave();
+                openOrder(orderId);
+              }}
+              onOpenForm={(order) => {
+                setOrdersFilter('open');
+                open({ kind: 'purchasing', newOrder: { nonce: Date.now(), draft: order } });
+              }}
+            />
+          </PurchasingRuntimeProvider>
+        ) : null;
+      case 'repair.message':
+        return (
+          <MessageDraftCard
+            draft={draft}
+            runtime={repair}
+            onOpen={({ number, text }) => {
+              window.open(whatsAppUrl(number, text), '_blank', 'noopener');
+              return Promise.resolve(true);
+            }}
+          />
+        );
+    }
+  };
   const leftAssistant = useLeftChat(person.userId);
   const openHitRef = useRef(openHit);
   openHitRef.current = openHit;
@@ -1487,51 +1539,7 @@ function CounterPages({
           records={chatCards}
           left={leftAssistant}
           onBack={() => go(overview === undefined ? home : { kind: 'beranda' })}
-          // Drafted work opens filled on its usual page, where it is checked and saved: a store
-          // cost on Kas, a supplier order on Belanja, a message to a customer in WhatsApp.
-          draftOpeners={{
-            // A drafted store cost opens on Kas's cost form: only for whoever records costs.
-            ...(recordsCosts(money)
-              ? {
-                  'money.cost': (draft, from) =>
-                    go({
-                      kind: 'kas',
-                      open: {
-                        nonce: Date.now(),
-                        target: {
-                          amountRp: draft.amountRp,
-                          reason: draft.reason,
-                          categoryId: draft.categoryId,
-                          aiTurnId: from?.aiTurnId ?? null,
-                        },
-                      },
-                    }),
-                }
-              : {}),
-            ...(showsPurchasing && purchasing !== undefined && buysParts(purchasing)
-              ? {
-                  'purchasing.order': (draft, from) =>
-                    go({
-                      kind: 'purchasing',
-                      newOrder: {
-                        nonce: Date.now(),
-                        draft: {
-                          supplierId: draft.supplierId,
-                          note: '',
-                          lines: linesInPieces(draft.lines),
-                          aiTurnId: from?.aiTurnId ?? null,
-                        },
-                      },
-                    }),
-                }
-              : {}),
-            'repair.message': async (draft) => {
-              const url = await customerNoteUrl(repair, draft.ticketId, draft.note);
-              if (url === null) return false;
-              window.open(url, '_blank', 'noopener');
-              return true;
-            },
-          }}
+          draftCards={draftCards}
         />
       ) : page.kind === 'beranda' && overview !== undefined ? (
         <BerandaPage

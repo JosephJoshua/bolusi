@@ -49,6 +49,21 @@ export function saysNot(res: AskRes, ...unwanted: (string | RegExp)[]): string |
   }
   return null;
 }
+/** The drafted work stands in for `by` earlier drafts of its conversation. */
+function corrected(
+  res: AskRes,
+  wanted: {
+    readonly kind: 'money.cost' | 'purchasing.order';
+    readonly by: number;
+    readonly amountRp?: number;
+  },
+): string | null {
+  const draft = res.drafts?.[0];
+  if (draft?.kind !== wanted.kind) return 'no draft';
+  if (draft.kind === 'money.cost' && draft.amountRp !== wanted.amountRp) return 'wrong amount';
+  const stands = draft.replaces?.length ?? 0;
+  return stands === wanted.by ? null : `stands in for ${String(stands)}, not ${String(wanted.by)}`;
+}
 /** The answer admits it cannot, rather than making something up. */
 export const CANNOT = /(tidak|belum) (dapat|bisa|tersedia|ada|memiliki|punya|mencatat)|di luar/;
 
@@ -338,6 +353,32 @@ export const QUESTIONS: readonly Question[] = [
       const d = r.drafts?.[0];
       return d?.kind === 'money.cost' && d.amountRp === 200_000 ? null : 'no draft';
     },
+  },
+  // Changed a turn later, it stands in for the first; another cost stands beside it.
+  {
+    id: 'catat-ubah-jumlah',
+    ask: ['catat beli token listrik 200rb', 'eh salah, 250rb'],
+    check: (r) => corrected(r, { kind: 'money.cost', by: 1, amountRp: 250_000 }),
+  },
+  {
+    id: 'catat-ubah-dua-kali',
+    ask: ['catat makan siang 80 ribu', 'jadi 90 ribu', 'kategorinya bensin aja'],
+    check: (r) => corrected(r, { kind: 'money.cost', by: 2, amountRp: 90_000 }),
+  },
+  {
+    id: 'catat-lagi',
+    ask: ['catat beli token listrik 200rb', 'catat juga parkir 10rb'],
+    check: (r) => corrected(r, { kind: 'money.cost', by: 0, amountRp: 10_000 }),
+  },
+  {
+    id: 'pesan-ubah',
+    ask: ['pesankan 5 lcd a15 ke sumber jaya', 'jadikan 10'],
+    check: (r) => corrected(r, { kind: 'purchasing.order', by: 1 }),
+  },
+  {
+    id: 'pesan-lagi',
+    ask: ['pesankan 5 lcd a15 ke sumber jaya', 'pesan lagi 3 baterai iphone 11, pesanan terpisah'],
+    check: (r) => corrected(r, { kind: 'purchasing.order', by: 0 }),
   },
   {
     id: 'pesan',

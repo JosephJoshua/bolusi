@@ -140,7 +140,7 @@ import { PinSetupScreen } from './src/screens/pin/PinSetupScreen.js';
 import { pinView } from '@bolusi/device/models/pin/model';
 import { CHAT_VIDEO_MAX_SECONDS } from '@bolusi/schemas';
 import { AiLimitsScreen } from './src/screens/settings/AiLimitsScreen.js';
-import { AssistantScreen } from './src/screens/assistant/AssistantScreen.js';
+import { AssistantScreen, type DraftCards } from './src/screens/assistant/AssistantScreen.js';
 import { ChatHome } from './src/screens/chat/ChatHome.js';
 import type { ChatVoices } from './src/screens/chat/voice.js';
 import { BerandaScreen } from './src/screens/assistant/BerandaScreen.js';
@@ -220,7 +220,7 @@ import {
 } from '@bolusi/modules/repair';
 import {
   CUSTOMER_RECORD_KIND,
-  customerNoteUrl,
+  MessageDraftCard,
   EverywhereSearch,
   repairSearchSources,
   customerCardHit,
@@ -255,7 +255,12 @@ import {
   recordsCosts,
   type CostPrefill,
 } from '@bolusi/modules/money';
-import { tm, type MoneyRuntime } from '@bolusi/modules/money/screens';
+import {
+  CostDraftCard,
+  MoneyRuntimeProvider,
+  tm,
+  type MoneyRuntime,
+} from '@bolusi/modules/money/screens';
 import { MOVEMENT_RECORD, opensTransfers } from '@bolusi/modules/inventory';
 import {
   ITEM_RECORD_KIND,
@@ -265,12 +270,19 @@ import {
   transferCardHit,
   transferCardSources,
 } from '@bolusi/modules/inventory/screens';
-import { buysParts, linesInPieces, opensBills, opensPurchasing } from '@bolusi/modules/purchasing';
+import {
+  buysParts,
+  opensBills,
+  opensPurchasing,
+  type OrderDraft,
+} from '@bolusi/modules/purchasing';
 import {
   BILL_RECORD_KIND,
   billCardHit,
   billCardSources,
   ORDER_RECORD_KIND,
+  OrderDraftCard,
+  PurchasingRuntimeProvider,
   purchasingSearchSources,
   SUPPLIER_RECORD_KIND,
 } from '@bolusi/modules/purchasing/screens';
@@ -1245,7 +1257,7 @@ export default function App(props: AppProps): React.JSX.Element {
   const readsHistory = (teamSections as readonly string[]).includes('audit');
   // Kas is a tab for whoever counts the drawer or reads the store's money.
   const showsDrawer = shows(placesShown, 'kas', 'kas');
-  // A store cost Tanya AI drafted opens on Kas's cost form: only for whoever records costs.
+  // A store cost Tanya AI drafted is saved on its card: only for whoever records costs.
   const recordsCost = moneyRuntime !== null && recordsCosts(moneyRuntime);
   // "Gaji saya": for everyone paid here, where the device can ask the server.
   const showsOwnPay = payRuntime !== null && opensOwnPay(payRuntime);
@@ -1791,6 +1803,69 @@ export default function App(props: AppProps): React.JSX.Element {
       ),
     [cardRepair, cardCustomers, cardSales, cardItems, cardBills, cardTransfers, openHit],
   );
+  // What Tanya AI drafts is checked and saved on a card under its answer, by whoever could save it
+  // in its own place: a store cost, a supplier order, a message to a customer.
+  const buying = props.repair?.purchasing;
+  const buysHere =
+    showsItems &&
+    itemsRuntime !== undefined &&
+    opensPurchasing(itemsRuntime, buying) &&
+    buysParts(buying);
+  const draftCards: DraftCards = ({ draft, turnId }, leave, corrected) => {
+    const openOrders = (
+      target: { readonly orderId: string } | { readonly newOrder: OrderDraft },
+    ): void => {
+      leave();
+      askNonce.current += 1;
+      setItemsOpen({
+        nonce: askNonce.current,
+        target: { section: 'orders', orders: 'open', ...target },
+      });
+      setRoute('home');
+      selectTab('items');
+    };
+    switch (draft.kind) {
+      case 'money.cost':
+        return moneyRuntime !== null && recordsCost ? (
+          <MoneyRuntimeProvider runtime={moneyRuntime}>
+            <CostDraftCard
+              draft={{ ...draft, turnId, corrected }}
+              onOpenKas={() => {
+                leave();
+                setRoute('home');
+                selectTab('kas');
+              }}
+            />
+          </MoneyRuntimeProvider>
+        ) : null;
+      case 'purchasing.order':
+        return buying !== undefined && buysHere ? (
+          <PurchasingRuntimeProvider runtime={buying}>
+            <OrderDraftCard
+              draft={{ ...draft, turnId, corrected }}
+              onOpenOrder={(orderId) => openOrders({ orderId })}
+              onOpenForm={(newOrder) => openOrders({ newOrder })}
+            />
+          </PurchasingRuntimeProvider>
+        ) : null;
+      case 'repair.message': {
+        const { repair } = props;
+        return repair === undefined ? null : (
+          <MessageDraftCard
+            draft={draft}
+            runtime={repair}
+            onOpen={({ number, text }) => {
+              const url = (Platform.OS === 'web' ? whatsAppUrl : whatsAppAppUrl)(number, text);
+              return Linking.openURL(url).then(
+                () => true,
+                () => false,
+              );
+            }}
+          />
+        );
+      }
+    }
+  };
   // What Tanya AI lists opens from its answer as the chat's cards do, over home.
   const leftAssistant = useLeftChat(currentUser?.id ?? null);
   const answerRecords = useMemo<HeldRecords>(
@@ -2870,71 +2945,7 @@ export default function App(props: AppProps): React.JSX.Element {
                             setSummaryOpen(null);
                             setRoute('home');
                           }}
-                          // Drafted work opens filled on its usual place, where it is checked and
-                          // saved: a store cost on Kas, a supplier order on Barang's Belanja, a
-                          // message to a customer in WhatsApp.
-                          draftOpeners={{
-                            ...(recordsCost
-                              ? {
-                                  'money.cost': (draft, from) => {
-                                    askNonce.current += 1;
-                                    setKasOpen({
-                                      nonce: askNonce.current,
-                                      target: {
-                                        amountRp: draft.amountRp,
-                                        reason: draft.reason,
-                                        categoryId: draft.categoryId,
-                                        aiTurnId: from?.aiTurnId ?? null,
-                                      },
-                                    });
-                                    setRoute('home');
-                                    selectTab('kas');
-                                  },
-                                }
-                              : {}),
-                            ...(showsItems &&
-                            itemsRuntime !== undefined &&
-                            opensPurchasing(itemsRuntime, props.repair?.purchasing) &&
-                            buysParts(props.repair?.purchasing)
-                              ? {
-                                  'purchasing.order': (draft, from) => {
-                                    askNonce.current += 1;
-                                    setItemsOpen({
-                                      nonce: askNonce.current,
-                                      target: {
-                                        section: 'orders',
-                                        orders: 'open',
-                                        newOrder: {
-                                          supplierId: draft.supplierId,
-                                          note: '',
-                                          lines: linesInPieces(draft.lines),
-                                          aiTurnId: from?.aiTurnId ?? null,
-                                        },
-                                      },
-                                    });
-                                    setRoute('home');
-                                    selectTab('items');
-                                  },
-                                }
-                              : {}),
-                            ...(props.repair !== undefined
-                              ? {
-                                  'repair.message': async (draft) => {
-                                    const url = await customerNoteUrl(
-                                      props.repair!,
-                                      draft.ticketId,
-                                      draft.note,
-                                      Platform.OS === 'web' ? whatsAppUrl : whatsAppAppUrl,
-                                    );
-                                    if (url === null) return false;
-                                    return Linking.openURL(url).then(
-                                      () => true,
-                                      () => false,
-                                    );
-                                  },
-                                }
-                              : {}),
-                          }}
+                          draftCards={draftCards}
                         />
                       );
                     }

@@ -2038,5 +2038,14 @@
     "errorTitle": "The page did not open",
     "errorHint": "Check your internet connection, then try again.",
     "retry": "Try again"
+  },
+  "aiMessage": {
+    "title": "Message to the customer · not sent yet",
+    "servisan": "Repair {number}",
+    "words": "Message",
+    "edit": "Change",
+    "open": "Open WhatsApp",
+    "failed": "WhatsApp could not be opened for this customer. Open the repair and send it from there.",
+    "cancelEdit": "Back"
   }
 }
