@@ -6,13 +6,13 @@
 // business has spent most of what that feature may spend this month.
 import type { AiFeature } from '@bolusi/schemas';
 
-export type AiProviderId = 'gemini' | 'qwen' | 'deepseek';
+export type AiProviderId = 'gemini' | 'qwen' | 'deepseek' | 'glm';
 
 /**
  * Which of a provider's keys a call goes out on. A free key (Google AI Studio's free tier) costs
  * nothing but has a small daily quota, and its provider may train on and read what it is sent.
- * Every feature tries free keys first (Joseph, 2026-12-01, scans included), except a request marked
- * `paidOnly` (a KTP).
+ * Every feature tries free keys first (Joseph, 2026-12-01, scans included), except a route with
+ * `paidFirst` (Tanya AI) and a request marked `paidOnly` (a KTP).
  */
 export type AiAccount = 'free' | 'paid';
 
@@ -106,6 +106,15 @@ export const AI_MODELS = {
     images: true,
     audio: false,
   },
+  'glm-5.3-flash': {
+    id: 'glm-5.3-flash',
+    provider: 'glm',
+    // Z.ai's own list, 2026-12-22.
+    prices: [{ inputUsd: 0.15, cachedInputUsd: 0.03, outputUsd: 0.5 }],
+    maxInputTokens: 200_000,
+    images: false,
+    audio: false,
+  },
 } as const satisfies Record<string, AiModel>;
 
 export type AiModelId = keyof typeof AI_MODELS;
@@ -113,6 +122,8 @@ export type AiModelId = keyof typeof AI_MODELS;
 export interface AiRoute {
   readonly models: readonly AiModelId[];
   readonly economy: readonly AiModelId[];
+  /** Tried on their paid keys before any free key; the rest follow in the usual order. */
+  readonly paidFirst?: readonly AiModelId[];
   /** How long one model call may take before the next model is tried. */
   readonly timeoutMs: number;
   /** How long a streamed call may stay silent at its start before the next model is tried. */
@@ -135,9 +146,11 @@ export const AI_ROUTES: Record<AiFeature, AiRoute> = {
   },
   assistant: {
     // In the order they did on the owner's questions (apps/server/eval): right most often, then
-    // soonest. Qwen has had no key to be measured with.
-    models: ['deepseek-flash', 'gemini-3.5-flash-lite', 'qwen3.7-plus'],
-    economy: ['deepseek-flash', 'qwen3.7-flash'],
+    // soonest. The first two answer before any free key: a free key is wrong more often and takes
+    // few questions a minute (owner, 2026-12-22).
+    models: ['deepseek-flash', 'glm-5.3-flash', 'gemini-3.5-flash-lite', 'qwen3.7-plus'],
+    economy: ['deepseek-flash', 'glm-5.3-flash', 'qwen3.7-flash'],
+    paidFirst: ['deepseek-flash', 'glm-5.3-flash'],
     timeoutMs: 20_000,
     firstWordMs: 6_000,
   },

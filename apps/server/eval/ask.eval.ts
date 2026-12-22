@@ -66,9 +66,9 @@ const providers: AiProviders =
   first === undefined
     ? keyed
     : Object.fromEntries(
-        Object.entries(outside === null ? keyed : { deepseek: outside.provider }).map(
-          ([id, provider]) => [id, patient(provider, tries)],
-        ),
+        Object.entries(
+          outside === null ? keyed : { [outside.model.provider]: outside.provider },
+        ).map(([id, provider]) => [id, patient(provider, tries)]),
       );
 
 interface Asked {
