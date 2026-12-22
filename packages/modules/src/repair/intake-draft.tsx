@@ -137,6 +137,8 @@ export function useOpenTicket(
         runtime.run(
           'openTicket',
           toOpenTicketInput(draft, options, now(), accounts, cash.ref, deposit),
+          // An intake Tanya AI filled in is saved with the AI mark.
+          draft.aiTurnId === null ? undefined : { aiTurnId: draft.aiTurnId },
         ),
       )
       .then((opened) => {

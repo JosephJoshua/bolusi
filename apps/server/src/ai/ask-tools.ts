@@ -19,6 +19,7 @@ import {
   type AiFilter,
   type AskLook,
   type ReportTable,
+  AI_INTAKE_DRAFT_MAX_REPAIRS,
 } from '@bolusi/schemas';
 import { INVENTORY_PERMISSION } from '@bolusi/modules/inventory';
 import { MONEY_PERMISSION } from '@bolusi/modules/money';
@@ -36,6 +37,7 @@ import { WHATSAPP_TOOLS } from './whatsapp-tools.js';
 import { runReport } from '../reports/reports.js';
 import { measureBreakdowns, measureFilters, measurePermission, runMeasure } from './catalog.js';
 import { draftedCost } from './cost-draft.js';
+import { draftedIntake } from './intake-draft.js';
 import { draftedMessage } from './message-draft.js';
 import { keeps, type Memory } from './memories.js';
 import { draftedOrder } from './order-draft.js';
@@ -647,6 +649,73 @@ export const ASK_TOOLS = {
       if (order === null) throw new ToolRefusal('Name at least one part.');
       const { draft, readings } = order;
       return { result: { filledIn: draft }, draft, corrects: args.corrects, readings };
+    },
+  }),
+
+  draft_intake: tool({
+    description:
+      'Fill in a new servisan, when they tell you a customer brings a phone to repair ("Yohana, A14 layar retak, ganti layar original 450rb") or ask to take one in. Fill in only what they said or their photo shows; leave out the rest, never ask for it. A follow-up passes the whole servisan again with the change.',
+    args: z.object({
+      customer: z.string().max(300).optional().describe("the customer's name"),
+      phone: z.string().max(60).optional().describe("the customer's phone number, digits as said"),
+      brand: z
+        .string()
+        .max(200)
+        .optional()
+        .describe('the phone\u2019s brand; for a well-known model, its maker ("A14" = Samsung)'),
+      model: z
+        .string()
+        .max(200)
+        .optional()
+        .describe('the model as it is sold, such as "Galaxy A14"'),
+      color: z.string().max(200).optional(),
+      complaint: z
+        .string()
+        .max(1000)
+        .optional()
+        .describe(
+          'what is wrong with the phone, in a few plain Indonesian words; never a PIN, pattern or password',
+        ),
+      repairs: z
+        .array(
+          z.object({
+            typeId: z.string().describe('the id of a repair this store offers'),
+            gradeId: z.string().optional().describe('the id of its part grade, if they said one'),
+          }),
+        )
+        .max(AI_INTAKE_DRAFT_MAX_REPAIRS)
+        .optional()
+        .describe('the repairs they said, or the one the damage clearly needs'),
+      priceRp: z
+        .number()
+        .int()
+        .optional()
+        .describe('the whole price they said, "450rb" = 450000; never one you looked up'),
+      downPaymentRp: z.number().int().optional().describe('the DP or uang muka they said'),
+      corrects: CORRECTS,
+    }),
+    look: () => ({ kind: 'draft' }),
+    run(args, { person, names }) {
+      if (person.repairs === null) {
+        throw new ToolRefusal('This person is not allowed to take a phone in.');
+      }
+      const draft = draftedIntake(
+        {
+          ...args,
+          customer: names.reveal(args.customer ?? ''),
+          complaint: names.reveal(args.complaint ?? ''),
+        },
+        person.repairs,
+      );
+      if (draft === null) throw new ToolRefusal('Say at least the phone or what is wrong with it.');
+      return Promise.resolve({
+        // What may name the customer stays out of what the model reads back.
+        result: {
+          filledIn: { brand: draft.brand, model: draft.model, repairs: draft.repairs },
+        },
+        draft,
+        corrects: args.corrects,
+      });
     },
   }),
 

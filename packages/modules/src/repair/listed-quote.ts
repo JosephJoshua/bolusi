@@ -62,16 +62,39 @@ export function listedLines(
  * The lines with the list's lines in: a line the list filled stays as the counter left it while its
  * repair is still picked at that grade, one for a newly picked repair (or grade) joins, one for a
  * repair no longer picked goes. The counter's own lines stay after the list's; an empty one goes once the list has lines.
+ *
+ * A price told to Tanya AI (`told`) is the whole servisan's: it takes the place of the one line the
+ * list fills, at whatever grade, and stands alone where the list has none. Beside several list lines
+ * it cannot be split: theirs are filled in, and the form says what was told (`toldPriceLeft`).
  */
 export function withListedLines(
   lines: readonly QuoteLineDraft[],
   listed: readonly ListedLine[],
 ): QuoteLineDraft[] {
+  const told = lines.find((line) => line.told === true);
   const own = lines.filter(
     (line) =>
       line.listed === undefined &&
+      line.told !== true &&
       (listed.length === 0 || line.description.trim() !== '' || line.amount !== 0),
   );
+  if (told !== undefined && listed.length <= 1) {
+    const [item] = listed;
+    const { kind, description, amount } = told;
+    return [
+      item === undefined
+        ? { kind, description, amount, told: true }
+        : {
+            kind: item.kind,
+            // Reworded by the counter on that very line, it stays as they left it.
+            description: told.listed === item.key ? description : item.description,
+            amount,
+            listed: item.key,
+            told: true,
+          },
+      ...own,
+    ];
+  }
   const filled = listed.map(
     (item) =>
       lines.find((line) => line.listed === item.key) ?? {
@@ -93,7 +116,8 @@ export function sameLines(a: readonly QuoteLineDraft[], b: readonly QuoteLineDra
         line.kind === b[i]!.kind &&
         line.description === b[i]!.description &&
         line.amount === b[i]!.amount &&
-        line.listed === b[i]!.listed,
+        line.listed === b[i]!.listed &&
+        line.told === b[i]!.told,
     )
   );
 }

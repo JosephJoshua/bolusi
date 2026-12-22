@@ -1042,7 +1042,7 @@
     "intakeNote": "Repair types and warranty carry over from {number}.",
     "ended": "The warranty has ended. Only an owner can open this claim.",
     "replaceTitle": "Start a warranty claim?",
-    "replaceMessage": "What you have not saved yet will be discarded.",
+    "replaceMessage": "The other servisan you have not finished will be discarded.",
     "replaceConfirm": "Start claim",
     "sameDevice": "A claim is only for this phone."
   },
@@ -2196,6 +2196,24 @@
     "errorTitle": "The page did not open",
     "errorHint": "Check your internet connection, then try again.",
     "retry": "Try again"
+  },
+  "aiIntake": {
+    "title": "New servisan · not saved yet",
+    "closedTitle": "New servisan",
+    "noPhone": "No phone named yet",
+    "price": "Price {amount}",
+    "downPayment": "Deposit {amount}",
+    "toldPrice": "The price in Tanya AI is {amount}. Check the total.",
+    "continue": "Finish the servisan",
+    "saved": "Saved, {number}",
+    "cancelled": "{number} was cancelled",
+    "open": "Open servisan",
+    "corrected": "Replaced by the servisan below",
+    "elsewhere": "Prepared for {store}. Save it on that store’s device.",
+    "earlier": "The earlier servisan, {number}, is already saved. Change it there.",
+    "unreadable": "It cannot be read on this device yet. Open this conversation again.",
+    "replaceTitle": "Start this servisan?",
+    "replaceConfirm": "Discard and start"
   },
   "aiMessage": {
     "title": "Message to the customer · not sent yet",

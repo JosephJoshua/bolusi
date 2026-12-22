@@ -52,6 +52,7 @@ import {
   priceKinds,
   restOfChecksOk,
   toggled,
+  toldPriceLeft,
   asksMessages,
   stepProblems,
   claimWarrantyEnded,
@@ -203,7 +204,7 @@ export function IntakePage({
   const loadedAccounts = usePaymentAccounts();
   const accounts = loadedAccounts ?? [];
   const deposit = useIntakeDeposit(draft);
-  const quote = useListedQuote(draft, setDraft, options);
+  const quote = useListedQuote(draft, setDraft, options, settings.status !== 'loading');
   const hints = useIntakeHints(draft, options, now);
   const sendsMessages = useSendsMessages();
   const problemsBy = useMemo(
@@ -1499,6 +1500,7 @@ function PriceFields({
   const lines = draft.lines.length === 0 ? [EMPTY_LINE] : draft.lines;
   const setLine = (index: number, patch: Partial<QuoteLineDraft>): void =>
     update({ lines: lines.map((line, i) => (i === index ? { ...line, ...patch } : line)) });
+  const toldPrice = toldPriceLeft(draft);
   const addLine = (): void => update({ lines: [...lines, EMPTY_LINE] });
   const selectAmount = useSelectOnFocus({});
   // The kind's column fits its choices: Diskon, for whoever may give one, makes it a third wider.
@@ -1633,6 +1635,11 @@ function PriceFields({
         </div>
         {totalError === undefined ? null : (
           <p className="mt-1 text-right text-small text-danger">{totalError}</p>
+        )}
+        {toldPrice === null ? null : (
+          <p className="mt-1 mr-12 text-right text-small font-semibold text-warning">
+            {tn('repair.aiIntake.toldPrice', { amount: formatMoney(toldPrice) })}
+          </p>
         )}
         <div className="mt-4 mr-12 ml-auto w-60">
           <MoneyField

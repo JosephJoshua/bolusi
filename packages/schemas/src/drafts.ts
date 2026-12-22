@@ -92,11 +92,50 @@ export const CustomerMessageDraft = z
   .strict();
 export type CustomerMessageDraft = z.infer<typeof CustomerMessageDraft>;
 
+/** The most repairs a drafted intake picks; more are picked on the form itself. */
+export const AI_INTAKE_DRAFT_MAX_REPAIRS = 10;
+
+/**
+ * A new servisan (Servisan, "Terima HP") filled in from the person's words: what the intake form
+ * opens with, saved only there once its photos and condition checks are taken. A text not told is
+ * empty. The repairs and their grades are ones the store offers, named as they were when drafted.
+ */
+export const NewServisanDraft = z
+  .object({
+    kind: z.literal('repair.intake'),
+    customerName: z.string().max(200),
+    /** The customer's number as it was told; the form checks it. */
+    customerPhone: z.string().max(40),
+    brand: z.string().max(100),
+    model: z.string().max(100),
+    color: z.string().max(100),
+    complaint: z.string().max(600),
+    repairs: z
+      .array(
+        z
+          .object({
+            typeId: z.string().max(100),
+            name: z.string().max(200),
+            gradeId: z.string().max(100).nullable(),
+            gradeName: z.string().max(200).nullable(),
+          })
+          .strict(),
+      )
+      .max(AI_INTAKE_DRAFT_MAX_REPAIRS),
+    /** The whole price agreed with the customer, and what they pay up front; null when not told. */
+    priceRp: z.number().int().positive().max(AI_DRAFT_MAX_RP).nullable(),
+    downPaymentRp: z.number().int().positive().max(AI_DRAFT_MAX_RP).nullable(),
+    ...DRAFT_PLACE,
+  })
+  .strict();
+export type NewServisanDraft = z.infer<typeof NewServisanDraft>;
+
 /** Work the assistant filled in for the person to check and save on the usual screen. */
 export const AiDraft = z.discriminatedUnion('kind', [
   CostDraft,
   SupplierOrderDraft,
   CustomerMessageDraft,
+  NewServisanDraft,
   ReminderDraft,
 ]);
 export type AiDraft = z.infer<typeof AiDraft>;
