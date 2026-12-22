@@ -54,6 +54,7 @@ import {
   salesModule,
 } from '../index.js';
 import { permissionsFor, PRESET_ROLE_ABILITIES, ROLE_BASE_PERMISSIONS } from '../role-abilities.js';
+import { demoClock } from '../shared/demo-clock.js';
 import { judgedPort, type DemoCommands } from '../shared/demo-judge.js';
 import { repairModule } from './manifest.js';
 import type { SavedFile } from '../screen-kit/download.js';
@@ -150,6 +151,7 @@ import {
   SALES_PERMISSION,
   SALES_RETURN_ENTITY,
 } from '../sales/constants.js';
+import { customerDocument } from './search.js';
 import { DEMO_LATE_RETURN_ID, demoSalesPort, type DemoCustomer } from '../sales/demo.js';
 import { openingBonDocument } from '../sales/commands.js';
 import { demoOpeningSheet } from './opening-demo.js';
@@ -1423,6 +1425,7 @@ export function demoRepairRuntime(
   }: DemoRepairOptions = {},
 ): DemoRepairRuntime {
   HARNESS_NOW = now;
+  const clock = demoClock(now);
   let actor: (typeof DEMO_REPAIR_ROLES)[DemoRepairRole] = DEMO_REPAIR_ROLES[role];
   const seeded = [...seedTickets(settled), ...(volume === 'store' ? storeTickets() : [])].map(
     (one): TicketDetailRow =>
@@ -1569,7 +1572,7 @@ export function demoRepairRuntime(
     kind: string,
     patch: Partial<TicketDetailRow>,
     detail: Readonly<Record<string, unknown>> = {},
-    at = HARNESS_NOW,
+    at = clock.tick(),
   ) => {
     beforeChange.set(ticketId, find(ticketId));
     tickets = tickets.map((t) =>
@@ -1577,7 +1580,7 @@ export function demoRepairRuntime(
         ? withTotals({
             ...t,
             ...patch,
-            updatedAt: HARNESS_NOW,
+            updatedAt: at,
             events: [
               ...t.events,
               {
@@ -1825,14 +1828,7 @@ export function demoRepairRuntime(
       page(demoFindDeviceModel(String(input['brand']), String(input['model']))),
     searchCustomers: (input) => {
       const customers = people();
-      const index = new FuzzyIndex(
-        [...customers.values()].map(({ id, name, phone, createdAt }) => ({
-          id,
-          text: [name],
-          phones: [phone],
-          rank: createdAt,
-        })),
-      );
+      const index = new FuzzyIndex([...customers.values()].map(customerDocument));
       const found = index.search(String(input['text']), Number(input['limit'] ?? 10), NO_SYNONYMS);
       return page(
         keptCustomers(
@@ -2051,7 +2047,7 @@ export function demoRepairRuntime(
             model: device.model,
             repairTypes: (input['repairTypes'] as string[] | undefined) ?? [],
             total: lines.reduce((sum, l) => sum + l.amount, 0),
-            at: HARNESS_NOW,
+            at: clock.tick(),
           },
         );
         if (problem !== null && !(problem.owner && permitted.has(P.warrantyException))) {
@@ -2092,7 +2088,7 @@ export function demoRepairRuntime(
             actorId: actor.userId,
             actorName: actor.name,
             technicianName: null,
-            at: HARNESS_NOW,
+            at: clock.tick(),
             detail: {},
           },
         ],
@@ -2112,7 +2108,7 @@ export function demoRepairRuntime(
         claimOfTicketId: claimOf,
         intakePhotos: photos.map(({ slot, label }) => ({ slot, label })),
         estimatedReadyAt: input['estimatedReadyAt'] as number | null,
-        createdAt: HARNESS_NOW,
+        createdAt: clock.tick(),
         waiting: false,
         downPayment: paidDown > 0 ? paidDown : null,
         slipPrints: { intake: 0, handover: 0 },
@@ -2120,7 +2116,7 @@ export function demoRepairRuntime(
         givenBack: [],
         deposit: null,
         quoteLines: lines.map((l) =>
-          line(l.kind, l.description, l.amount, { createdAt: HARNESS_NOW }),
+          line(l.kind, l.description, l.amount, { createdAt: clock.tick() }),
         ),
         photos: [
           ...photos.map(({ slot, ref }) => photoRow(slot, ref)),
@@ -2131,7 +2127,7 @@ export function demoRepairRuntime(
       const messagesAgreed = (input['messagesAgreed'] ?? null) as boolean | null;
       tickets = tickets.map((t) => (t.id === id ? { ...t, messagesAgreed } : t));
       if (input['waiting'] === true) {
-        waitingSince.set(id, HARNESS_NOW);
+        waitingSince.set(id, clock.tick());
         tickets = tickets.map((t) => (t.id === id ? { ...t, waiting: true } : t));
       }
       if (technicianId !== null) {
@@ -2148,7 +2144,7 @@ export function demoRepairRuntime(
           document: { kind: REPAIR_DOCUMENT_KIND, id, label: number },
           account,
           amount: created.downPayment,
-          at: HARNESS_NOW,
+          at: clock.tick(),
         });
       }
       notify();
@@ -2231,7 +2227,7 @@ export function demoRepairRuntime(
         outcome: 'repaired',
         technicianId: actor.userId,
         technicianName: actor.name,
-        readyAt: HARNESS_NOW,
+        readyAt: clock.tick(),
         outcomeNote: String(input['note'] ?? ''),
         photos: addPhotos(t, 'after', input['afterPhotos'] as MediaRef[]),
       });
@@ -2250,8 +2246,8 @@ export function demoRepairRuntime(
         cancelStandardFee: standard,
         cancelledBy: actor.userId,
         cancelledByName: actor.name,
-        cancelledAt: HARNESS_NOW,
-        readyAt: HARNESS_NOW,
+        cancelledAt: clock.tick(),
+        readyAt: clock.tick(),
       });
     },
     changeCancelFee: (input) => {
@@ -2279,7 +2275,9 @@ export function demoRepairRuntime(
         judgeCancelFee(judged(), t, fee, standardCancelFee(t, cancelFees));
       }
       const more = billed === null && t.location !== 'returned' ? 0 : wanted - (billed ?? 0);
-      if (more > 0) ledger.recordCharge({ document, amount: more });
+      if (more > 0) {
+        ledger.recordCharge({ document, amount: more, account: SYSTEM_ACCOUNT.cancelFeeRevenue });
+      }
       return update(
         t.id,
         'repair.cancel_fee_changed',
@@ -2305,7 +2303,7 @@ export function demoRepairRuntime(
       if (shelf) {
         lastCheck = {
           id: checkId,
-          checkedAt: HARNESS_NOW,
+          checkedAt: clock.tick(),
           checkedBy: actor.userId,
           checkedByName: actor.name,
           found: found.length,
@@ -2316,7 +2314,7 @@ export function demoRepairRuntime(
         found.includes(t.id)
           ? { ...t, missingSince: null }
           : missing.includes(t.id)
-            ? { ...t, missingSince: HARNESS_NOW }
+            ? { ...t, missingSince: clock.tick() }
             : t,
       );
       notify();
@@ -2352,7 +2350,7 @@ export function demoRepairRuntime(
                     actorId: actor.userId,
                     actorName: actor.name,
                     technicianName: null,
-                    at: HARNESS_NOW,
+                    at: clock.tick(),
                     detail: {},
                   },
                 ],
@@ -2380,7 +2378,7 @@ export function demoRepairRuntime(
                   actorId: actor.userId,
                   actorName: actor.name,
                   technicianName: null,
-                  at: HARNESS_NOW,
+                  at: clock.tick(),
                   detail: {},
                 },
               ],
@@ -2424,7 +2422,7 @@ export function demoRepairRuntime(
       demoStep('waiting', find(ticketId));
       if (find(ticketId).waiting === waiting)
         throw REPAIR_REFUSALS.refuseOnDevice('nothingChanged');
-      if (waiting) waitingSince.set(ticketId, HARNESS_NOW);
+      if (waiting) waitingSince.set(ticketId, clock.tick());
       else waitingSince.delete(ticketId);
       return update(ticketId, 'repair.customer_waiting_set', { waiting }, { waiting });
     },
@@ -2563,9 +2561,8 @@ export function demoRepairRuntime(
         downPayment: amount > 0 ? amount : null,
       });
     },
-    // Parts taken in the demo are stamped just after its clock, so the check lands after them.
     markPartGradesChecked: (input) =>
-      update(String(input['ticketId']), 'repair.part_grades_checked', {}, {}, HARNESS_NOW + 60_000),
+      update(String(input['ticketId']), 'repair.part_grades_checked', {}),
     recordSlipPrinted: (input) => {
       const t = find(String(input['ticketId']));
       const slip = input['slip'] as keyof TicketDetailRow['slipPrints'];
@@ -2635,7 +2632,7 @@ export function demoRepairRuntime(
           refunds: [],
           returnedBy: by.userId,
           returnedByName: by.name,
-          returnedAt: t.returnedAt ?? HARNESS_NOW,
+          returnedAt: t.returnedAt ?? clock.tick(),
           photos: [
             ...t.photos,
             photoRow('handover', input['handoverPhoto'] as MediaRef),
@@ -2648,7 +2645,7 @@ export function demoRepairRuntime(
     undoHandover: (input) => {
       const t = find(String(input['ticketId']));
       judgeHandoverUndo(judged(), t, ledger.documentMoney(t.id), {
-        at: HARNESS_NOW,
+        at: clock.now(),
         claimed: claimed(t.id),
       });
       return update(
@@ -2665,7 +2662,7 @@ export function demoRepairRuntime(
     },
     releaseDevice: (input) => {
       const t = find(String(input['ticketId']));
-      demoStep('release', { ...t, waitedFrom: uncollectedBefore(uncollectedLimit, HARNESS_NOW) });
+      demoStep('release', { ...t, waitedFrom: uncollectedBefore(uncollectedLimit, clock.now()) });
       return update(
         t.id,
         'repair.device_released',
@@ -2701,7 +2698,7 @@ export function demoRepairRuntime(
         {
           outcome,
           outcomeNote: null,
-          readyAt: outcome === 'repaired' ? (repairedAt?.at ?? HARNESS_NOW) : null,
+          readyAt: outcome === 'repaired' ? (repairedAt?.at ?? clock.tick()) : null,
           cancelFee: null,
           cancelStandardFee: null,
           cancelledBy: null,
@@ -2846,7 +2843,7 @@ export function demoRepairRuntime(
       document: ticketMoneyTarget(t).document,
       account,
       amount,
-      at: HARNESS_NOW,
+      at: clock.tick(),
       replaces,
     });
   }
@@ -2862,7 +2859,7 @@ export function demoRepairRuntime(
         reason: String(input['reason']),
         customerAgreed: (input['customerAgreed'] as boolean | undefined) ?? null,
         createdBy: actor.userId,
-        createdAt: HARNESS_NOW,
+        createdAt: clock.tick(),
       },
     );
     update(t.id, kind, { quoteLines: [...t.quoteLines, added] });
@@ -2885,7 +2882,7 @@ export function demoRepairRuntime(
               status,
               customerAgreed: (input['customerAgreed'] as boolean | undefined) ?? null,
               decidedBy: actor.userId,
-              decidedAt: HARNESS_NOW,
+              decidedAt: clock.tick(),
             }
           : l,
       ),
@@ -3001,6 +2998,7 @@ export function demoRepairRuntime(
   });
   const inventory = demoInventoryRuntime({
     now: HARNESS_NOW,
+    clock,
     labelPrinter: onSheets ? labelSheets : undefined,
     limitOf: (id) => demoLimitOf(actor, new Set(actor.permissions), id),
     openingSheet: demoOpeningSheet,
@@ -3051,6 +3049,7 @@ export function demoRepairRuntime(
   const ledger = demoMoneyLedger(
     {
       now,
+      clock,
       accounts: DEMO_ACCOUNTS,
       actor: () => actor.userId,
       nameOf: (userId) => DEMO_NAMES.get(userId) ?? null,
@@ -3120,6 +3119,12 @@ export function demoRepairRuntime(
    * The handover as the ledger records it: the charge, a DP taken by hand before it (in cash) and
    * what was paid now, so money can go back or the bill come down afterwards.
    */
+  const chargedTo = (t: TicketDetailRow) =>
+    t.outcome === 'cancelled'
+      ? SYSTEM_ACCOUNT.cancelFeeRevenue
+      : t.location === 'released'
+        ? SYSTEM_ACCOUNT.keptDepositRevenue
+        : SYSTEM_ACCOUNT.serviceRevenue;
   function settleInLedger(
     t: TicketDetailRow,
     payments: readonly { readonly account: string; readonly amount: number }[],
@@ -3130,7 +3135,7 @@ export function demoRepairRuntime(
     // One handed over again after it was taken back is charged only what its price went up by.
     const charged = before?.charged ?? 0;
     const owed = amountOwed({ ...t, reduced: 0 }) - charged;
-    if (owed > 0) ledger.recordCharge({ document, amount: owed, at });
+    if (owed > 0) ledger.recordCharge({ document, amount: owed, at, account: chargedTo(t) });
     const byHand = charged > 0 ? 0 : (t.downPayment ?? 0) - (before?.paid ?? 0);
     const earlier = charged > 0 ? `${String(before?.entries.length)}-` : '';
     const all = byHand > 0 ? [{ account: CASH_ACCOUNT, amount: byHand }, ...payments] : payments;
@@ -3390,7 +3395,7 @@ export function demoRepairRuntime(
   const approvals = demoApprovals({
     kinds: approvalKinds,
     decisions: demoApprovalKinds({
-      now: () => HARNESS_NOW,
+      now: clock.now,
       ticket: (ticketId) => tickets.find((t) => t.id === ticketId),
       claimed,
       cancelFees: () => cancelFees,
@@ -3413,7 +3418,7 @@ export function demoRepairRuntime(
       const { holds: can, limitOf } = judged();
       return { userId: actor.userId, name: actor.name, can, limitOf };
     },
-    now: () => HARNESS_NOW,
+    now: clock.now,
     notify,
     // The counter asked for a discount on the first servisan, waiting for an owner.
     seed: [
@@ -3454,6 +3459,7 @@ export function demoRepairRuntime(
   const purchasing = demoPurchasingRuntime({
     money: ledger,
     now: HARNESS_NOW,
+    clock,
     actor: offeredActor,
     inventory,
     storeName: 'Toko Sorong Kota',
@@ -3466,6 +3472,7 @@ export function demoRepairRuntime(
   });
   pay = demoPayRuntime({
     now: HARNESS_NOW,
+    clock,
     settled,
     actor: () => ({
       userId: actor.userId,
@@ -3526,13 +3533,9 @@ export function demoRepairRuntime(
     // The ledger as the screens read it: the store's methods, a servisan's payments and the Kas.
     money: {
       query: (name: string, input: Input) => {
-        if (name === 'storeStart') {
+        if (newStore && name === 'storeStart') {
           return Promise.resolve({
-            rows: [
-              newStore
-                ? { firstPaidAt: null, cashCounted: false }
-                : { firstPaidAt: HARNESS_NOW - 90 * 86_400_000, cashCounted: true },
-            ],
+            rows: [{ firstPaidAt: null, cashCounted: false }],
             nextCursor: null,
           });
         }
@@ -3548,7 +3551,7 @@ export function demoRepairRuntime(
           return Promise.resolve({
             rows: [
               {
-                balance: -paid,
+                balance: 0 - paid,
                 charged: 0,
                 reduced: 0,
                 paid,
@@ -3614,6 +3617,9 @@ export function demoRepairRuntime(
         hasPermission: (id) => permitted.has(id),
         limitOf: (id) => demoLimitOf(actor, permitted, id),
         item: inventory.demoItem,
+        listed: inventory.demoListed,
+        itemDocuments: inventory.demoItemDocuments,
+        userId: () => actor.userId,
         priced: inventory.demoPriced,
         isItemCategory: inventory.demoIsCategory,
         takeBack: inventory.takeBackDemoStock,
@@ -3636,7 +3642,7 @@ export function demoRepairRuntime(
             id: `m-${cart.id}`,
             document: { kind: SALES_DOCUMENT_KIND, id: cart.id, label: cart.saleNumber },
             account: ledger.qrisAccount(),
-            amount: cart.paid,
+            amount: cart.total,
             at: cart.paidAt,
             provider: 'xendit',
           });
@@ -3647,7 +3653,7 @@ export function demoRepairRuntime(
         categories: inventory.demoCategories,
         swap: inventory.swapDemoStock,
         sellerName: () => actor.name,
-        now: () => HARNESS_NOW,
+        clock,
         judgeReduction: ({ id, saleNumber, total }) =>
           ledger.judgeReduction({ kind: SALES_DOCUMENT_KIND, id, label: saleNumber }, total),
         cancel: (sale) => {
@@ -3657,7 +3663,7 @@ export function demoRepairRuntime(
             reason: 'Penjualan dibatalkan',
           });
         },
-        exchange: ({ from, to, taken, moved }) => {
+        exchange: ({ from, to, taken, moved, at }) => {
           const document = (sale: { saleId: string; saleNumber: string }) => ({
             kind: SALES_DOCUMENT_KIND,
             id: sale.saleId,
@@ -3668,10 +3674,16 @@ export function demoRepairRuntime(
             to: document(to),
             taken,
             moved,
-            at: HARNESS_NOW,
+            at,
           });
         },
         owedOn: (saleId) => ledger.documentMoney(saleId)?.balance ?? 0,
+        paidOn: (id) => {
+          const money = ledger.documentMoney(id);
+          return money === null
+            ? null
+            : { amount: -money.balance, since: Math.min(...money.entries.map((e) => e.createdAt)) };
+        },
         depositOf: ledger.depositOf,
         openedDeposits: () => ledger.openedDeposits(),
         openingBonCharge: ({ id, amount, cancelled }) => {
@@ -3679,7 +3691,7 @@ export function demoRepairRuntime(
           if (cancelled) {
             void ledger.run('reduceCharge', { document, amount, reason: 'Catatan dibatalkan' });
           } else {
-            ledger.recordCharge({ document, amount });
+            ledger.recordCharge({ document, amount, account: SYSTEM_ACCOUNT.openingBalance });
           }
         },
         openDeposit: ({ customerId, amount }) => {
@@ -3699,6 +3711,7 @@ export function demoRepairRuntime(
           ledger.recordCharge({
             document: { kind: SALES_DOCUMENT_KIND, id: bon.id, label: bon.saleNumber },
             amount: bon.total,
+            account: SYSTEM_ACCOUNT.salesRevenue,
             at: bon.soldAt,
           });
         },
@@ -3707,7 +3720,12 @@ export function demoRepairRuntime(
             inventory.sellDemoStock(line.itemId, line.qty, { id: sale.id, label: sale.saleNumber });
           }
           const document = { kind: SALES_DOCUMENT_KIND, id: sale.id, label: sale.saleNumber };
-          ledger.recordCharge({ document, amount: sale.total });
+          ledger.recordCharge({
+            document,
+            amount: sale.total,
+            account: SYSTEM_ACCOUNT.salesRevenue,
+            at: sale.soldAt,
+          });
           sale.payments.forEach((payment, i) => {
             ledger.recordPayment({
               id: `m-${sale.id}-${String(i)}`,
@@ -3717,7 +3735,7 @@ export function demoRepairRuntime(
               tendered: payment.tendered ?? null,
               ...(payment.depositOf === undefined ? {} : { depositOf: payment.depositOf }),
               // Paid at the sale: stamped with it, as the core stamps a sale's unit.
-              at: HARNESS_NOW,
+              at: sale.soldAt,
             });
           });
         },

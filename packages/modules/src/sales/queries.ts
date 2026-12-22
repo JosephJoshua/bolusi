@@ -15,11 +15,9 @@ import {
   NO_SYNONYMS,
   searchIndexFor,
   shopSynonyms,
-  type FuzzyIndex,
   type QueryContext,
   type QueryPage,
   type ReadonlyProjectionDb,
-  type Synonyms,
 } from '@bolusi/core';
 import { ORDER_READ_MAX_LINES, zMsEpoch, zUuid } from '@bolusi/schemas';
 
@@ -58,6 +56,7 @@ import {
 } from './pricing.js';
 import type { SaleDiscount } from './operations.js';
 import type { SalesDatabase } from './schema.js';
+import { amountSaid, bestFits, receiptPart, saleWords, wordHits } from './find-words.js';
 import { NOW, warrantyDaysAt } from './warranty-days.js';
 import { cashRoundingAt } from './cash-rounding.js';
 import { claimDeadline, returnDeadline } from './arrived-late.js';
@@ -245,23 +244,42 @@ export async function termsOfCustomers(
     const ownBonLimit = limitOf.get(customerId) ?? null;
     const sales = records.all(customerId).flatMap((id) => open.get(id) ?? []);
     const deposit = held.get(records.kept(customerId)) ?? 0;
-    const dueAt = (sale: OpenBon): number => sale.dueOn ?? sale.soldAt + category.bonDays * DAY_MS;
-    return {
-      customerId,
-      categoryId: category.id,
-      ownBonLimit,
-      bonLimit: ownBonLimit ?? category.bonLimit,
-      // A deposit two phones spent offline past what was in it: the customer owes the rest.
-      bonOwed: sales.reduce((sum, sale) => sum + sale.owed, 0) + Math.max(0, -deposit),
-      bonDays: category.bonDays,
-      bonOverdue:
-        now === undefined
-          ? 0
-          : sales.filter((sale) => dueAt(sale) <= now).reduce((sum, sale) => sum + sale.owed, 0),
-      bonDueAt: sales.length === 0 ? null : Math.min(...sales.map(dueAt)),
-      deposit: Math.max(0, deposit),
-    };
+    return customerTermsRow({ customerId, category, ownBonLimit, open: sales, deposit, now });
   });
+}
+
+/** One customer's terms from what stands: their category, own limit, open bon and signed deposit. */
+export function customerTermsRow({
+  customerId,
+  category,
+  ownBonLimit,
+  open,
+  deposit,
+  now,
+}: {
+  readonly customerId: string;
+  readonly category: PriceCategoryRow;
+  readonly ownBonLimit: number | null;
+  readonly open: readonly OpenBon[];
+  readonly deposit: number;
+  readonly now: number | undefined;
+}): CustomerTermsRow {
+  const dueAt = (bon: OpenBon): number => bon.dueOn ?? bon.soldAt + category.bonDays * DAY_MS;
+  return {
+    customerId,
+    categoryId: category.id,
+    ownBonLimit,
+    bonLimit: ownBonLimit ?? category.bonLimit,
+    // A deposit two phones spent offline past what was in it: the customer owes the rest.
+    bonOwed: open.reduce((sum, bon) => sum + bon.owed, 0) + Math.max(0, -deposit),
+    bonDays: category.bonDays,
+    bonOverdue:
+      now === undefined
+        ? 0
+        : open.filter((bon) => dueAt(bon) <= now).reduce((sum, bon) => sum + bon.owed, 0),
+    bonDueAt: open.length === 0 ? null : Math.min(...open.map(dueAt)),
+    deposit: Math.max(0, deposit),
+  };
 }
 
 /**
@@ -305,7 +323,7 @@ async function depositBalancesOf(
   return left;
 }
 
-interface OpenBon {
+export interface OpenBon {
   /** The sale, or the bon from before Bolusi. */
   readonly saleId: string;
   readonly soldAt: number;
@@ -610,7 +628,7 @@ export interface PriceRuleRow {
 export const priceRulesInput = z.object({}).strict();
 
 /** An item on the list with what Umum pays for it here, or null. */
-interface UmumPriced {
+export interface UmumPriced {
   readonly id: string;
   readonly name: string;
   readonly itemCategoryId: string;
@@ -671,19 +689,50 @@ async function priceRulesHandler(
     .execute();
   const rules = await priceRulesAt(qctx.db, qctx.tenantId);
   const priceCategories = await listCategories(qctx);
+  return {
+    rows: priceRuleRows({
+      businessId: qctx.tenantId,
+      categories: categories.map(({ id, name, service }) => ({
+        id,
+        name,
+        service: Number(service) === 1,
+      })),
+      items: await umumPriced(qctx),
+      priceCategories,
+      percentOf: (itemCategoryId, categoryId) =>
+        rules.get(priceKey(itemCategoryId, categoryId)) ?? null,
+    }),
+    nextCursor: null,
+  };
+}
+
+/** Each item category (by name) and the items in none, with its rules and an item to show them on. */
+export function priceRuleRows({
+  businessId,
+  categories,
+  items: listed,
+  priceCategories,
+  percentOf,
+}: {
+  readonly businessId: string;
+  readonly categories: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly service: boolean;
+  }[];
+  readonly items: readonly UmumPriced[];
+  readonly priceCategories: readonly PriceCategoryRow[];
+  readonly percentOf: (itemCategoryId: string, categoryId: string) => number | null;
+}): PriceRuleRow[] {
   const byCategory = new Map<string, UmumPriced[]>();
-  for (const item of await umumPriced(qctx)) {
+  for (const item of listed) {
     const held = byCategory.get(item.itemCategoryId);
     if (held === undefined) byCategory.set(item.itemCategoryId, [item]);
     else held.push(item);
   }
   const rows = [
-    ...categories.map((row) => ({
-      id: row.id,
-      name: row.name as string | null,
-      service: Number(row.service) === 1,
-    })),
-    { id: qctx.tenantId, name: null, service: false },
+    ...categories.map((row) => ({ ...row, name: row.name as string | null })),
+    { id: businessId, name: null, service: false },
   ].map(({ id, name, service }): PriceRuleRow => {
     const items = byCategory.get(id) ?? [];
     const priced = items.filter((item) => item.umum !== null).sort((a, b) => a.umum! - b.umum!);
@@ -696,17 +745,14 @@ async function priceRulesHandler(
       items: items.length,
       percents: new Map(
         priceCategories.flatMap((category) => {
-          const percent = rules.get(priceKey(id, category.id));
-          return percent === undefined ? [] : [[category.id, percent] as const];
+          const percent = percentOf(id, category.id);
+          return percent === null ? [] : [[category.id, percent] as const];
         }),
       ),
       example: middle === undefined ? null : { name: middle.name, umum: middle.umum! },
     };
   });
-  return {
-    rows: rows.filter((row) => row.name !== null || row.items > 0 || row.percents.size > 0),
-    nextCursor: null,
-  };
+  return rows.filter((row) => row.name !== null || row.items > 0 || row.percents.size > 0);
 }
 
 export const priceRulesQuery = {
@@ -779,9 +825,22 @@ async function priceRuleCostsHandler(
     { tenantId: qctx.tenantId, storeId: qctx.storeId ?? '' },
     'all',
   );
+  return {
+    rows: priceRuleCostRows(
+      await umumPriced(qctx),
+      (itemId) => costed.get(itemId)?.fold.average ?? null,
+    ),
+    nextCursor: null,
+  };
+}
+
+export function priceRuleCostRows(
+  items: readonly UmumPriced[],
+  costOf: (itemId: string) => number | null,
+): PriceRuleCostRow[] {
   const below = new Map<string, { name: string; percent: number }[]>();
-  for (const item of await umumPriced(qctx)) {
-    const cost = costed.get(item.id)?.fold.average ?? null;
+  for (const item of items) {
+    const cost = costOf(item.id);
     if (item.umum === null || cost === null) continue;
     const percent = belowCostFrom(item.umum, cost);
     if (percent === null) continue;
@@ -790,10 +849,7 @@ async function priceRuleCostsHandler(
     if (held === undefined) below.set(item.itemCategoryId, [from]);
     else held.push(from);
   }
-  return {
-    rows: [...below].map(([itemCategoryId, belowFrom]) => ({ itemCategoryId, belowFrom })),
-    nextCursor: null,
-  };
+  return [...below].map(([itemCategoryId, belowFrom]) => ({ itemCategoryId, belowFrom }));
 }
 
 /** For people who may see buy prices, as the warning under a typed price is. */
@@ -915,7 +971,8 @@ export interface LostCartLine {
   readonly itemId: string;
   readonly name: string;
   readonly qty: number;
-  readonly onHand: number;
+  /** Null for Jasa, which keeps no stock. */
+  readonly onHand: number | null;
 }
 
 export interface LostCartRow {
@@ -983,10 +1040,10 @@ async function lostCartsHandler(
       [...cartOf.values()].flatMap((kept) => (kept?.lines ?? []).map((line) => line.itemId)),
     ),
   ];
-  const names = new Map<string, string>();
+  const items = new Map<string, SaleItemRow>();
   for (let at = 0; at < itemIds.length; at += MAX_SALE_LINES) {
     const page = await saleItemsHandler({ itemIds: itemIds.slice(at, at + MAX_SALE_LINES) }, qctx);
-    for (const row of page.rows) names.set(row.id, row.name);
+    for (const row of page.rows) items.set(row.id, row);
   }
   const stock = await stockHere(qctx, itemIds);
   const customerIds = carts.map((cart) => cart.customerId).filter((id) => id !== null);
@@ -1026,11 +1083,11 @@ async function lostCartsHandler(
         kept === null
           ? null
           : kept.lines
-              .filter((line) => names.has(line.itemId))
+              .filter((line) => items.has(line.itemId))
               .map((line) => ({
                 ...line,
-                name: names.get(line.itemId)!,
-                onHand: stock.get(line.itemId) ?? 0,
+                name: items.get(line.itemId)!.name,
+                onHand: items.get(line.itemId)!.service ? null : (stock.get(line.itemId) ?? 0),
               })),
       discount: kept?.discount ?? null,
       quoteId: kept?.quoteId ?? null,
@@ -1574,14 +1631,8 @@ export const daySalesQuery = {
 
 // ── findSales ──────────────────────────────────────────────────────────────────────────────────
 
-/** Sales one search lists, and the items or customers one of its words may stand for. */
+/** Sales one search lists. */
 const FOUND_SALES_MAX = 200;
-const WORD_HITS_MAX = 1000;
-/** A word's weaker matches are left out: "charger" is not also "changer" while both are sold. */
-const WORD_HIT_SHARE = 9 / 10;
-
-/** Long enough to be part of a receipt number, not the 13 in "iPhone 13". */
-const RECEIPT_PART = /^(?=.*\d)[a-z0-9-]{4,}$/i;
 
 export const findSalesInput = z
   .object({
@@ -1589,12 +1640,6 @@ export const findSalesInput = z
     limit: z.number().int().min(1).max(FOUND_SALES_MAX).default(FOUND_SALES_MAX),
   })
   .strict();
-
-function wordHits(index: FuzzyIndex, word: string, synonyms: Synonyms): string[] {
-  const hits = index.search(word, WORD_HITS_MAX, synonyms);
-  const least = (hits[0]?.score ?? 0) * WORD_HIT_SHARE;
-  return hits.filter((hit) => hit.score >= least).map((hit) => hit.id);
-}
 
 /**
  * This store's sales on any day by what was sold, who bought it, the receipt number (or part of it)
@@ -1606,7 +1651,7 @@ async function findSalesHandler(
   input: z.output<typeof findSalesInput>,
   qctx: Qctx,
 ): Promise<QueryPage<DaySaleRow>> {
-  const words = [...new Set(input.text.split(/\s+/).filter(Boolean))].slice(0, 8);
+  const words = saleWords(input.text);
   const [items, customers, synonyms] = await Promise.all([
     searchIndexFor(qctx, itemSearchFor<SalesDatabase>()),
     searchIndexFor(qctx, customerSearchFor<SalesDatabase>()),
@@ -1620,7 +1665,8 @@ async function findSalesHandler(
   for (const word of words) {
     const itemIds = wordHits(items, word, synonyms);
     const customerIds = wordHits(customers, word, NO_SYNONYMS);
-    const amount = Number(word.replace(/^rp/i, '').replace(/\./g, ''));
+    const amount = amountSaid(word);
+    const receipt = receiptPart(word);
     const found = await store
       .select('id')
       .where(({ or, eb, selectFrom }) =>
@@ -1638,17 +1684,16 @@ async function findSalesHandler(
                 ),
               ]),
           ...(customerIds.length === 0 ? [] : [eb('customerId', 'in', customerIds)]),
-          ...(RECEIPT_PART.test(word)
-            ? [eb(sql<number>`instr(${sql.ref('saleNumber')}, ${word.toUpperCase()})`, '>', 0)]
-            : []),
-          ...(Number.isSafeInteger(amount) && amount > 0 ? [eb('total', '=', amount)] : []),
+          ...(receipt === null
+            ? []
+            : [eb(sql<number>`instr(${sql.ref('saleNumber')}, ${receipt})`, '>', 0)]),
+          ...(amount === null ? [] : [eb('total', '=', amount)]),
         ]),
       )
       .execute();
     for (const row of found) fits.set(row.id, (fits.get(row.id) ?? 0) + 1);
   }
-  const most = Math.max(0, ...new Set(fits.values()));
-  const ids = [...fits].filter(([, count]) => count === most).map(([id]) => id);
+  const ids = bestFits(fits);
   if (ids.length === 0) return { rows: [], nextCursor: null };
   const sales = await store
     .select(SALE_ROW_COLUMNS)
@@ -1976,6 +2021,8 @@ export async function arrivedLateHandler(
           .where('r.tenantId', '=', qctx.tenantId)
           .where('r.storeId', '=', storeId)
           .where('r.id', 'in', input.returnIds)
+          .orderBy('r.returnedAt')
+          .orderBy('r.id')
           .execute();
   const claims =
     input.claimIds.length === 0
@@ -1994,6 +2041,8 @@ export async function arrivedLateHandler(
           .where('c.tenantId', '=', qctx.tenantId)
           .where('c.storeId', '=', storeId)
           .where('c.id', 'in', input.claimIds)
+          .orderBy('c.claimedAt')
+          .orderBy('c.id')
           .execute();
   const names = await userNames(
     qctx.db,

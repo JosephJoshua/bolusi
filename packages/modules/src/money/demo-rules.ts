@@ -58,6 +58,8 @@ type Refusal = Parameters<typeof MONEY_REFUSALS.refuse>[0];
 /** An entry as the ledger stores it, with the record it answers when it answers one. */
 export interface DemoEntry extends MoneyEntryRow {
   readonly relatedEntryId: string | null;
+  /** In the owners' book (payouts.ts), which only who keeps it reads. */
+  readonly ownersOnly?: boolean | undefined;
 }
 
 /** The made-up ledger as its rules read it. */

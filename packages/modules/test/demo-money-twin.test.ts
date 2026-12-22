@@ -62,7 +62,6 @@ async function realWorld(seed: number): Promise<World> {
   )) as { ticketId: string; ticketNumber: string };
   return {
     ...store,
-    technicians: 'role-technician',
     ...(await accounts(store.money)),
     ticket: { kind: 'repair.ticket', id: ticketId, label: ticketNumber },
   };
@@ -73,7 +72,6 @@ async function madeUpWorld(): Promise<World> {
   const store = { ...made, money: (role: DemoRepairRole) => note(made.money(role)) };
   return {
     ...store,
-    technicians: 'role-teknisi',
     ...(await accounts(store.money)),
     ticket: { kind: 'repair.ticket', id: 't-1', label: 'K7Q-0001' },
   };

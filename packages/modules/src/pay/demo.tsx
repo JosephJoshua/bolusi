@@ -6,6 +6,7 @@
 import { storeClock, storeTime } from '@bolusi/schemas';
 import { DomainError } from '@bolusi/core';
 
+import { demoClock, type DemoClock } from '../shared/demo-clock.js';
 import { MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
 import type { DemoMoneyLedger } from '../money/demo.js';
 import { MONEY_REFUSALS } from '../money/rules.js';
@@ -53,6 +54,8 @@ type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
 export interface DemoPayOptions {
   readonly now: number;
+  /** The made-up store's clock, when other modules' demos share it. */
+  readonly clock?: DemoClock | undefined;
   /** Budi, whom the lessons are about, has no kasbon and is not in the store today. */
   readonly settled?: boolean | undefined;
   readonly actor: () => {
@@ -107,8 +110,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
 } {
   const { now, actor, staff, owners, notify, money, settled = false } = options;
   let ids = 0;
-  let ticks = 0;
-  const clock = (): number => now + (ticks += 1) * 60_000;
+  const { tick: clock } = options.clock ?? demoClock(now);
   // Never one of the seeded ids below.
   const newId = (prefix: string): string => `${prefix}-new-${String((ids += 1))}`;
   const can = (id: string): boolean => actor().permissions.includes(id);

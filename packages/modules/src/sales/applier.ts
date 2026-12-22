@@ -715,7 +715,7 @@ export function checkoutCartOf(cart: {
   readonly lines: CheckoutOpenedPayload['lines'];
   readonly discount: CheckoutOpenedPayload['discount'];
   readonly quoteId?: string | null | undefined;
-}): Record<string, unknown> {
+}): Omit<typeof cart, 'quoteId'> & { readonly quoteId?: string } {
   return {
     lines: cart.lines,
     discount: cart.discount,

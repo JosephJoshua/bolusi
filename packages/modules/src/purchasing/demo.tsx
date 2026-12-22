@@ -65,6 +65,7 @@ import {
 import type { PurchasingRuntime } from './runtime.js';
 import { notaWord, type NotaReadOutcome } from './nota-match.js';
 import type { PhotoCapture } from '../screen-kit/index.js';
+import { demoClock, type DemoClock } from '../shared/demo-clock.js';
 import { demoSynonyms } from '../shared/demo-search-words.js';
 
 /** Parts the preview's stories need short: none is on an order. */
@@ -81,6 +82,8 @@ export interface DemoPurchasingOptions {
     'query' | 'run' | 'payoutAccounts' | 'recordPayout' | 'voidPayout' | 'stands' | 'settledAfter'
   >;
   readonly now: number;
+  /** The made-up store's clock, when other modules' demos share it. */
+  readonly clock?: DemoClock | undefined;
   readonly actor: () => {
     readonly userId: string;
     readonly name: string;
@@ -170,9 +173,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     };
   };
   let ids = 0;
-  // The preview's time is pinned, so what happens here is dated from it, a minute apart.
-  let ticks = 0;
-  const clock = (): number => now + (ticks += 1) * 60_000;
+  const { now: later, tick: clock } = options.clock ?? demoClock(now);
   const newId = (prefix: string): string => `${prefix}-${String((ids += 1))}`;
   const suppliers: SupplierRow[] = [
     {
@@ -325,7 +326,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     (await inventory.query('getItem', { itemId })).rows[0]?.name ?? itemId;
 
   const returns = demoReturns({
-    clock: () => clock(),
+    clock,
     newId: (prefix) => newId(prefix),
     userName: () => actor().name,
     supplierName: (supplierId) => suppliers.find((s) => s.id === supplierId)?.name ?? '',
@@ -338,7 +339,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
   });
 
   const claims = demoClaims({
-    clock: () => clock(),
+    clock,
     newId: (prefix) => newId(prefix),
     userName: () => actor().name,
     supplier: (supplierId) => suppliers.find((s) => s.id === supplierId) ?? null,
@@ -358,7 +359,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         drawers
           .filter((row) => row.usable && row.active)
           .map(async ({ ref, name, cashOutLimit }) => {
-            const taken = (await money.query('cashedOutToday', { drawer: ref, at: clock() }))
+            const taken = (await money.query('cashedOutToday', { drawer: ref, at: later() }))
               .rows as readonly { readonly total: number }[];
             return {
               ref,
@@ -429,7 +430,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       orderedAt: order.orderedAt,
       overdueDays:
         stage === 'ordered' && order.orderedAt !== null
-          ? daysOverdue(order.orderedAt, arrivalOf(order.supplierId), clock())
+          ? daysOverdue(order.orderedAt, arrivalOf(order.supplierId), later())
           : null,
     };
   };

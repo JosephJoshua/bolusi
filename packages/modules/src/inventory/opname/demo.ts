@@ -171,7 +171,7 @@ export function demoOpnames(options: DemoOpnamesOptions) {
   /** The changes an approval makes; once approved, those it named that were not made. */
   const plan = (opname: DemoOpname, missingAsZero: boolean) => {
     const { head } = opname;
-    const at = uncountedAtOf(opname);
+    const at = head.submittedAt ?? head.startedAt;
     const done = head.stage === 'approved' ? adjustedLines(opname) : [];
     return lines(opname, at).flatMap((line) => {
       const adjustment = adjustmentOf(
@@ -206,7 +206,13 @@ export function demoOpnames(options: DemoOpnamesOptions) {
       .map((line) =>
         toReviewLine(line, byId.get(line.itemId), nameOf, costs ? average(line.itemId) : null),
       );
-    const adjustments = plan(opname, missingAsZero);
+    // As the query: what the approval would write, made since or not.
+    const uncountedAt = uncountedAtOf(opname);
+    const adjustments = lines(opname, uncountedAt).flatMap((line) => {
+      const zeroed = opname.head.stage === 'approved' ? opname.head.missingAsZero : missingAsZero;
+      const adjustment = adjustmentOf(line, zeroed, uncountedAt);
+      return adjustment === null ? [] : [{ itemId: line.itemId, ...adjustment }];
+    });
     const averages = new Map(reviewLines.map((line) => [line.itemId, line.unitCost]));
     const gain = adjustments.reduce(
       (sum, one) =>

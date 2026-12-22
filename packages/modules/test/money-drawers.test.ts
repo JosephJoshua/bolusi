@@ -586,6 +586,17 @@ describe('costs and other income through a QRIS, EDC or bank account', () => {
     );
     expect((await entries(h, h.ownerId)).some((row) => row.drawer === bca)).toBe(true);
     expect((await entries(h, h.managerId)).some((row) => row.drawer === bca)).toBe(false);
+    // Nor does Posisi kas tell them that something left the account.
+    const out = async (userId: string) =>
+      (
+        (await h!.moneyQuery('moneyPositions', { from: 0, to: Date.now() + 1 }, userId)).rows as {
+          ref: string;
+          out: number;
+        }[]
+      ).find((row) => row.ref === bca)?.out;
+    expect(await out(h.ownerId)).toBe(300_000);
+    expect(await out(h.managerId)).toBe(0);
+    expect(await out(h.cashierId)).toBe(0);
   });
 
   test('only a cost or other income goes through an account; cash moves stay in a drawer', async () => {

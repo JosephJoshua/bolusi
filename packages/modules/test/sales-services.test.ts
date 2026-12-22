@@ -95,6 +95,42 @@ async function ops(h: RepairHarness, type: string): Promise<SignedOperation[]> {
 }
 
 describe('Jasa at the counter', () => {
+  test('a cart whose phone lost it lists Jasa with no stock, not with none left', async () => {
+    const h = await harness(41);
+    const s = await shop(h);
+    const checkoutId = '01920000-0000-7000-8000-0000000000c1';
+    const { saleNumber } = (await h.sales(
+      'openCheckout',
+      {
+        checkoutId,
+        customerId: null,
+        lines: [s.glass, s.pasang].map((itemId) => ({ itemId, qty: 1 })),
+      },
+      h.cashierId,
+    )) as { saleNumber: string };
+    await h.money(
+      'receivePayments',
+      {
+        document: { kind: 'sales.sale', id: checkoutId, label: saleNumber },
+        payments: [{ account: 'cash', amount: 45_000 }],
+      },
+      h.cashierId,
+    );
+    const { rows } = await h.salesQuery(
+      'lostCarts',
+      { paidBefore: Number.MAX_SAFE_INTEGER },
+      h.cashierId,
+    );
+    expect(rows).toMatchObject([
+      {
+        lines: [
+          { itemId: s.glass, onHand: 5 },
+          { itemId: s.pasang, onHand: null },
+        ],
+      },
+    ]);
+  });
+
   test('a service sells with the goods, charged in full, and leaves no stock', async () => {
     const h = await harness(1);
     const s = await shop(h);
