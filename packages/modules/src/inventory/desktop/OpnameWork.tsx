@@ -40,7 +40,7 @@ import {
 } from './opname-dialogs.js';
 import { OpnameReview } from './OpnameReview.js';
 import { SheetScanDialog } from './SheetScanDialog.js';
-import { STAGE_ICON } from './stage.js';
+import { CHIP_ICON } from '../../screen-kit/desktop/chip-icon.js';
 
 type Tab = 'count' | 'review';
 type Task =
@@ -191,7 +191,7 @@ export function OpnameWork({
             <span data-testid={`${testId}.stage`}>
               <Chip
                 label={ti(`inventory.opname.stage.${opname.stage}`)}
-                icon={STAGE_ICON[chip.icon]}
+                icon={CHIP_ICON[chip.icon]}
                 tone={chip.tone}
               />
             </span>

@@ -116,7 +116,7 @@ describe('Belanja on the PC', () => {
 
     const pane = await screen.findByTestId('purchasing.desk.order');
     await waitFor(() =>
-      expect(byTestId('purchasing.desk.order.supplier').textContent).toBe('Mitra Ponsel Jayapura'),
+      expect(byTestId('purchasing.desk.order.title').textContent).toBe('Mitra Ponsel Jayapura'),
     );
     expect(byTestId('purchasing.desk.order.stage').textContent).toBe('Dipesan');
     expect(byTestId('toast').textContent).toContain(

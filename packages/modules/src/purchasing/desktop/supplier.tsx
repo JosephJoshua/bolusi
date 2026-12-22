@@ -26,7 +26,7 @@ import { tp } from '../i18n.js';
 import { billChipIn, billRowLines } from '../payments/pay-form.js';
 import { wholeParts } from '../../shared/whole-parts.js';
 import { orderChip } from '../order-form.js';
-import { STAGE_ICON } from './stage.js';
+import { CHIP_ICON } from '../../screen-kit/desktop/chip-icon.js';
 import { returnChip, returnProgress } from '../returns/return-form.js';
 import { usePurchasingQuery, usePurchasingRuntime } from '../runtime.js';
 import { useSupplierPage, type SupplierStanding } from '../supplier-page.js';
@@ -390,7 +390,7 @@ function RecordButton({
   readonly title: string;
   readonly chip?: {
     readonly label: string;
-    readonly icon: keyof typeof STAGE_ICON;
+    readonly icon: keyof typeof CHIP_ICON;
     readonly tone: 'neutral' | 'warning' | 'success' | 'danger';
   } | null;
   readonly lines: readonly (string | null)[];
@@ -410,7 +410,7 @@ function RecordButton({
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-body font-semibold text-text">
             {title}
             {chip === null ? null : (
-              <Chip label={chip.label} icon={STAGE_ICON[chip.icon]} tone={chip.tone} />
+              <Chip label={chip.label} icon={CHIP_ICON[chip.icon]} tone={chip.tone} />
             )}
           </span>
           {lines

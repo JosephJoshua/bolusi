@@ -450,43 +450,6 @@ export function voidableReceipts(
   return order.receipts.filter((receipt) => receipt.voidedAt === null && receipt.reversible);
 }
 
-/** One of an order's rarer moves, behind "Lainnya" on phone and PC. */
-export type OrderMove =
-  | { readonly key: 'voidReceipt'; readonly receipts: readonly ReceiptRow[] }
-  | { readonly key: 'cancel' };
-
-/**
- * What "Lainnya" holds on an order, the same on phone and PC: one "Batalkan penerimaan" (an
- * owner's correction) holding every delivery that can be voided, newest first, then cancelling,
- * last and in red as on every record. Empty when there is nothing rarer than cancelling, which
- * keeps its own red link at the end of the page either way.
- */
-export function orderMoreMoves(
-  order: Pick<OrderDetailRow, 'receipts' | 'stage'>,
-  who: { hasPermission(permissionId: string): boolean },
-): readonly OrderMove[] {
-  const receipts = voidableReceipts(order, who);
-  if (receipts.length === 0) return [];
-  return [
-    { key: 'voidReceipt', receipts },
-    ...(offeredOrderActions(order.stage, who).includes('cancel')
-      ? [{ key: 'cancel' as const }]
-      : []),
-  ];
-}
-
-/** A move's own id in "Lainnya". */
-export function orderMoveId(move: OrderMove): string {
-  return move.key;
-}
-
-/** What a move in "Lainnya" reads as. */
-export function orderMoveLabel(move: OrderMove): string {
-  return tp(
-    move.key === 'voidReceipt' ? 'purchasing.receiptVoid.title' : 'purchasing.action.cancel',
-  );
-}
-
 /** How many pieces a delivery brought. */
 export function receiptCount(receipt: Pick<ReceiptRow, 'lines'>): number {
   return receipt.lines.reduce((sum, line) => sum + line.qty, 0);

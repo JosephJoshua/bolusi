@@ -4,23 +4,13 @@
  *
  * VoidBillStep — void a bill entered by mistake, with the reason. It stays in the history.
  */
-import { formatMoney, t } from '@bolusi/i18n';
-import {
-  AppShell,
-  Banner,
-  Button,
-  color,
-  EmptyState,
-  space,
-  Text,
-  TextInput,
-  type,
-} from '@bolusi/ui';
+import { formatMoney } from '@bolusi/i18n';
+import { color, space, Text, TextInput, type } from '@bolusi/ui';
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { FlowScreen, QueryView, type ScreenChrome } from '../../screen-kit/screens/views.js';
-import { RecordView } from '../../screen-kit/screens/record-view.js';
+import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
+import { RecordScreen } from '../../screen-kit/screens/record-view.js';
 import { useVoidBill } from '../actions.js';
 import { MAX_PURCHASING_NOTE, PURCHASING_PERMISSION } from '../constants.js';
 import { tp, type PurchasingKey } from '../i18n.js';
@@ -81,55 +71,19 @@ export function BillDetail({
   };
 
   return (
-    <AppShell
-      scrollable
+    <RecordScreen
       title={tp('purchasing.bill.tab')}
-      titleVariant="detail"
-      onBack={hideBack ? undefined : onBack}
-      backLabel={t('core.action.back')}
-      syncChip={chrome.syncChip}
-      avatar={chrome.avatar}
-      bottomAction={
-        bill === undefined || page?.primary == null ? undefined : (
-          <Button
-            label={page.primary.label}
-            onPress={() => move(bill, page.primary!.move)}
-            testID={`${testID}.${page.primary.id}`}
-          />
-        )
-      }
-      pageBanner={
-        page?.warning == null ? undefined : (
-          <Banner variant="warning" message={page.warning} testID={`${testID}.check`} />
-        )
-      }
-      banner={
-        notice === null ? undefined : (
-          <Banner
-            variant="info"
-            message={tp(notice)}
-            onPress={onClearNotice}
-            testID={`${testID}.notice`}
-          />
-        )
-      }
+      chrome={chrome}
+      query={query}
+      page={page}
+      onRetry={() => setReloadNonce((n) => n + 1)}
+      onMove={(to) => move(bill!, to)}
+      onBack={onBack}
+      hideBack={hideBack}
+      notice={notice === null ? null : tp(notice)}
+      onClearNotice={onClearNotice}
       testID={testID}
-    >
-      <QueryView
-        query={query}
-        onBack={onBack}
-        onRetry={() => setReloadNonce((n) => n + 1)}
-        testID={testID}
-      >
-        {(row) =>
-          row === undefined || page === undefined ? (
-            <EmptyState title={t('core.errors.ENTITY_NOT_FOUND')} testID={`${testID}.missing`} />
-          ) : (
-            <RecordView page={page} onMove={(to) => move(row, to)} testID={testID} />
-          )
-        }
-      </QueryView>
-    </AppShell>
+    />
   );
 }
 

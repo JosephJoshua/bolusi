@@ -2075,6 +2075,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
       .first()
       .click();
     await expect(page.getByTestId('purchasing.desk.order.voidReceipt')).toHaveCount(0);
+    await check(`order-partial-${size}`);
     await page.getByTestId('purchasing.desk.order.cancel').scrollIntoViewIfNeeded();
     await check(`void-receipt-offered-${size}`);
     // One "Batalkan penerimaan"; with a single delivery it opens that delivery's dialog.
@@ -2089,6 +2090,16 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.keyboard.press('Escape');
     await expect(page.getByTestId('purchasing.desk.voidReceipt')).toHaveCount(0);
 
+    // A draft is placed or changed from its header.
+    await page
+      .getByTestId('purchasing.desk.table')
+      .getByRole('row')
+      .filter({ hasText: 'Draf' })
+      .first()
+      .click();
+    await expect(page.getByTestId('purchasing.desk.order.place')).toBeVisible();
+    await check(`order-draft-${size}`);
+
     // Two deliveries standing (one came over the order): the dialog asks which, by when and size.
     await page.getByTestId('purchasing.desk.orderFilter.done').click();
     await page
@@ -2097,6 +2108,11 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
       .filter({ hasText: 'Diterima lebih' })
       .first()
       .click();
+    // All of it came: the price still to fill in leads.
+    await expect(page.getByTestId('purchasing.desk.order.fillPrice')).toBeVisible();
+    await check(`order-over-${size}`);
+    await page.getByTestId('purchasing.desk.order.costs').scrollIntoViewIfNeeded();
+    await check(`order-over-costs-${size}`);
     await page.getByTestId('purchasing.desk.order.more').click();
     await page.getByRole('menuitem', { name: 'Batalkan penerimaan', exact: true }).click();
     const choice = page.getByTestId('purchasing.desk.voidReceipt.choice');

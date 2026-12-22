@@ -51,7 +51,7 @@ import { RequestsSection } from './RequestsSection.js';
 import { useStores } from '../transfers/stores.js';
 import { useShippingPriceAccess } from '../transfers/shipping-price-forms.js';
 import { MarkupsDialog } from './ShippingPrices.js';
-import { STAGE_ICON } from './stage.js';
+import { CHIP_ICON } from '../../screen-kit/desktop/chip-icon.js';
 import { transferChip } from '../transfers/tracking-forms.js';
 import { storeDayBounds } from '@bolusi/schemas';
 import { SendDialog } from './transfer-dialogs.js';
@@ -498,7 +498,7 @@ function transferColumns(stores: readonly StoreChoice[], now: number): Column[] 
         const chip = transferChip(row, now);
         return (
           <span data-testid={`inventory.desk.transfers.table.stage.${row.id}`}>
-            <Chip label={chip.label} icon={STAGE_ICON[chip.icon]} tone={chip.tone} />
+            <Chip label={chip.label} icon={CHIP_ICON[chip.icon]} tone={chip.tone} />
           </span>
         );
       },
