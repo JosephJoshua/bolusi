@@ -1,4 +1,4 @@
-// "Gabungkan data ganda" on the PC: an owner joins the other record of the same person from the
+// "Gabungkan pelanggan yang sama" on the PC: an owner joins the other record of the same person from the
 // customer's pane, finds them by either name, and separates the two again. Each step is checked
 // against the layout rules at the counter sizes. Screenshots go to e2e/artifacts/join-customers/.
 import { mkdtempSync } from 'node:fs';
@@ -84,26 +84,34 @@ for (const [width, height] of [
     await check(`pane-bottom-${size}`);
     await join.click();
 
-    // Records sharing part of the name are suggested; the other name is searched.
-    await check(`pick-likely-${size}`);
+    // A shared family name suggests nobody, so the other name is searched.
+    await check(`pick-none-${size}`);
     const dialog = page.getByRole('dialog');
-    await page.getByTestId('sales.desk.customers.join.search').fill('markus yikwa');
+    await page.getByTestId('sales.desk.customers.join.search').fill('yulianus wenda');
     await dialog.getByRole('radio').first().click();
     await check(`pick-${size}`);
     await dialog.getByRole('button', { name: 'Gabungkan', exact: true }).click();
     const joined = page.getByTestId(new RegExp(`^${pane}\\.joined\\.[^.]+$`));
-    await expect(joined).toContainText('Markus Yikwa');
+    await expect(joined).toContainText('Yulianus Wenda');
     await joined.scrollIntoViewIfNeeded();
     await check(`joined-${size}`);
 
     // The other name now leads to the one customer.
-    await search.fill('markus yikwa');
+    await search.fill('yulianus wenda');
     await expect(listed).toHaveCount(2);
-    await expect(listed.nth(1)).toContainText('juga Markus Yikwa');
+    await expect(listed.nth(1)).toContainText('juga Yulianus Wenda');
     await listed.nth(1).click();
     await joined.getByRole('button').click();
     await check(`separate-${size}`);
     await page.getByRole('dialog').getByRole('button', { name: 'Pisahkan', exact: true }).click();
     await expect(joined).toHaveCount(0);
+
+    // Somebody with the same number is offered without searching.
+    await search.fill('markus wenda');
+    await listed.nth(1).click();
+    await join.click();
+    await expect(page.getByRole('dialog').getByRole('radio')).toHaveCount(1);
+    await expect(page.getByRole('dialog')).toContainText('Mungkin orang yang sama');
+    await check(`pick-likely-${size}`);
   });
 }

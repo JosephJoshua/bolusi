@@ -164,19 +164,25 @@ function visitFacts(row: Pick<CustomerListRow, 'repairs' | 'purchases'>): string
 
 /** A list row's line under the name: each fact kept whole, the line wrapping between them. */
 export function customerRowDetails(
-  row: CustomerListRow,
+  row: Pick<CustomerListRow, 'phone' | 'categoryId' | 'repairs' | 'purchases' | 'deposit' | 'owed'>,
   categories: readonly PriceCategoryRow[],
 ): string {
+  return joinFactsWhole(customerRowFacts(row, categories));
+}
+
+export function customerRowFacts(
+  row: Pick<CustomerListRow, 'phone' | 'categoryId' | 'repairs' | 'purchases' | 'deposit' | 'owed'>,
+  categories: readonly PriceCategoryRow[],
+): string[] {
   // What they owe sits beside the name, else what they left with the store; a deposit beside
   // a debt goes on the line under it.
-  return joinFactsWhole([
+  return [
     ...detailFacts({ ...row, owed: 0 }, categories),
     ...(row.deposit > 0 && row.owed > 0
       ? [tsales('sales.customerList.depositShort', { amount: formatMoney(row.deposit) })]
       : []),
     ...visitFacts(row),
-    ...joinedFacts(row),
-  ]);
+  ];
 }
 
 /** The other names a customer goes by, so a search for one shows why this row came up. */

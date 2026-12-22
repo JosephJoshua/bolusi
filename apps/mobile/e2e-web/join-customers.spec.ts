@@ -1,5 +1,5 @@
 /**
- * "Gabungkan data ganda" on the phone: an owner joins the other record of the same person from the
+ * "Gabungkan pelanggan yang sama" on the phone: an owner joins the other record of the same person from the
  * customer's page, finds them by either name, and separates the two again. Screenshots go to
  * `artifacts/join-customers/`.
  */
@@ -24,23 +24,25 @@ test('an owner joins a customer recorded twice, and separates them again', async
   await join.scrollIntoViewIfNeeded();
   await shoot(page, 'page-bottom');
   await join.click();
-  await shoot(page, 'pick-likely');
+  await shoot(page, 'pick-none');
 
-  // Records sharing part of the name are suggested; the other name is searched.
-  await seen(page, 'sales.customers.join.search.field').fill('markus yikwa');
+  // A shared family name suggests nobody, so the other name is searched.
+  await seen(page, 'sales.customers.join.search.field').fill('yulianus wenda');
   await shoot(page, 'pick');
   await tap(page, /^sales\.customers\.join\.option\./);
-  await expect(seen(page, 'sales.customers.join.confirm')).toContainText('Markus');
+  await expect(seen(page, 'sales.customers.join.confirm')).toContainText(
+    'Kategori harga, batas bon, dan link pesanan mengikuti Yohanis Wenda',
+  );
   await shoot(page, 'confirm');
   await seen(page, 'sales.customers.join.confirm').getByText('Gabungkan', { exact: true }).click();
 
   const joined = seen(page, /^sales\.customers\.page\.joined\.[^.]+$/);
-  await expect(joined).toContainText('Markus Yikwa');
+  await expect(joined).toContainText('Yulianus Wenda');
   await shoot(page, 'joined');
 
   // The other name now leads to the one customer.
   await page.getByRole('button', { name: 'Kembali' }).first().click();
-  await search.fill('markus yikwa');
+  await search.fill('yulianus wenda');
   await expect(page.getByTestId(/^sales\.customers\.row\.[^.]+$/)).toHaveCount(1);
   await shoot(page, 'found-by-other-name');
   await tap(page, /^sales\.customers\.row\./);
@@ -51,4 +53,14 @@ test('an owner joins a customer recorded twice, and separates them again', async
     .getByText('Pisahkan', { exact: true })
     .click();
   await expect(page.getByTestId(/^sales\.customers\.page\.joined\./)).toHaveCount(0);
+
+  // Somebody with the same number is offered without searching.
+  await page.getByRole('button', { name: 'Kembali' }).first().click();
+  await search.fill('markus wenda');
+  await tap(page, /^sales\.customers\.row\./);
+  await join.scrollIntoViewIfNeeded();
+  await join.click();
+  await expect(seen(page, 'sales.customers.join.likely')).toBeVisible();
+  await expect(seen(page, /^sales\.customers\.join\.option\./)).toContainText('Markus Yikwa');
+  await shoot(page, 'pick-likely');
 });

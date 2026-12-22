@@ -1348,11 +1348,11 @@ Agreed with the owner on 2026-12-09.
 - **Tukar barang** (2026-12-22): in one step the goods brought back pay for the goods taken.
   A Kasir may do it alone within the store's 7 days for returns when the new goods cost the
   same or more; when money goes back it needs the owner or a Manajer.
-- **Gabungkan data ganda** (2026-12-22): the owner and a Manajer may join two records of the
+- **Gabungkan pelanggan yang sama** (2026-12-22): the owner and a Manajer may join two records of the
   same customer in Pelanggan. Nothing is deleted or rewritten: the other record is read under the
   one kept, its bon, Titipan, servisan and purchases add up there, and its name and number still
   find it. "Pisahkan" undoes it, except once Titipan of the two was spent together. The price
-  category and bon limit are those of the record kept.
+  category, bon limit and order link are those of the record kept; the other's order link stops.
 - **No loyalty:** no points, stamps or vouchers. Regular buyers get Reseller or Grosir
   prices instead; points would let staff put sales on their own number.
 - **Sales commission** is an optional store setting, off by default, with the

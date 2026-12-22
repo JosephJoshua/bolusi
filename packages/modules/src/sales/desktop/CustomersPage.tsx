@@ -63,7 +63,6 @@ import {
   bonLimitText,
   categoryBonOption,
   categoryBonText,
-  customerRowDetails,
   joinedFacts,
   customerSaleLine,
   customerSearch,
@@ -105,7 +104,13 @@ import { useFollowUps } from '../../repair/follow-ups-view.js';
 import { tn } from '../../repair/i18n.js';
 
 import { tsales } from '../i18n.js';
-import { joinedLine, useJoinCustomers, useJoinPicker } from '../join-customers.js';
+import {
+  joinAsk,
+  joinedLine,
+  joinOptionFacts,
+  useJoinCustomers,
+  useJoinPicker,
+} from '../join-customers.js';
 import type { JoinedRecord } from '../../repair/queries.js';
 import type { PriceCategoryRow, SaleCustomerRow } from '../queries.js';
 
@@ -262,7 +267,9 @@ export function CustomersPage({
         enableSorting: true,
         meta: { track: 'minmax(200px, 3fr)' },
         cell: ({ row }) => (
-          <span className="flex min-w-0 flex-col">
+          <span
+            className={`flex min-w-0 flex-col ${row.original.joined.length > 0 ? 'py-1.5' : ''}`}
+          >
             <span className="break-words text-body font-semibold text-text">
               {row.original.name}
             </span>
@@ -925,16 +932,19 @@ function CustomerPane({
                   row={row}
                   categories={categories}
                   onClose={() => setTask('none')}
-                  onDone={() => {
+                  onDone={(other) => {
                     setTask('none');
-                    say(tsales('sales.join.joined'));
+                    say(tsales('sales.join.joined', { other, name: row.name }));
                   }}
                 />
               ) : null}
               <ConfirmDialog
                 open={parting !== null}
                 title={tsales('sales.join.separateTitle', { name: parting?.name ?? '' })}
-                message={tsales('sales.join.separateHint')}
+                message={tsales('sales.join.separateHint', {
+                  name: parting?.name ?? '',
+                  kept: row.name,
+                })}
                 confirmLabel={tsales('sales.join.separate')}
                 cancelLabel={t('core.action.back')}
                 closeLabel={t('core.action.close')}
@@ -942,7 +952,9 @@ function CustomerPane({
                   const record = parting;
                   setParting(null);
                   if (record !== null) {
-                    joining.separate(record.id, () => say(tsales('sales.join.separated')));
+                    joining.separate(record.id, () =>
+                      say(tsales('sales.join.separated', { name: record.name })),
+                    );
                   }
                 }}
                 onCancel={() => setParting(null)}
@@ -1162,7 +1174,7 @@ const discard = (): DiscardCopy => ({
   keep: tsales('sales.customerList.discard.keep'),
 });
 
-/** "Gabungkan data ganda": pick the other record of the same person; it is read under this one. */
+/** "Gabungkan pelanggan yang sama": pick the other record of the same person; it is read under this one. */
 function JoinDialog({
   row,
   categories,
@@ -1172,11 +1184,12 @@ function JoinDialog({
   readonly row: CustomerRow;
   readonly categories: readonly PriceCategoryRow[];
   readonly onClose: () => void;
-  readonly onDone: () => void;
+  readonly onDone: (other: string) => void;
 }): React.JSX.Element {
   const joining = useJoinCustomers();
   const picker = useJoinPicker(row);
   const [picked, setPicked] = useState<CustomerListRow | null>(null);
+  const ask = picked === null || picker.mine === null ? null : joinAsk(picker.mine, picked);
   return (
     <TaskDialog
       title={tsales('sales.join.action')}
@@ -1187,10 +1200,17 @@ function JoinDialog({
       onClose={onClose}
       submitLabel={tsales('sales.join.confirm')}
       onSubmit={() => {
-        if (picked !== null) joining.join(picked.id, row.id, onDone);
+        if (picked !== null) joining.join(picked.id, row.id, () => onDone(picked.name));
       }}
       submitDisabled={picked === null}
-      hint={picked === null ? undefined : tsales('sales.join.askHint', { name: row.name })}
+      summary={
+        ask === null ? undefined : (
+          <div className="flex flex-col gap-1" data-testid={`${testId}.join.summary`}>
+            <p className="text-body font-semibold text-text">{ask.title}</p>
+            <p className="text-small text-text-muted">{ask.effect}</p>
+          </div>
+        )
+      }
       testId={`${testId}.join`}
     >
       <div className="flex flex-col gap-3">
@@ -1212,19 +1232,24 @@ function JoinDialog({
                 {picker.none}
               </p>
             ) : (
-              <ChoiceList
-                label={tsales('sales.join.action')}
-                options={rows.map((one) => ({
-                  value: one.id,
-                  label: one.name,
-                  detail: customerRowDetails(one, categories),
-                }))}
-                value={picked?.id ?? null}
-                onChange={(id) => setPicked(rows.find((one) => one.id === id) ?? null)}
-                visibleRows={6}
-                testIdPerOption
-                testId={`${testId}.join.option`}
-              />
+              <>
+                {picker.heading === null ? null : (
+                  <p className="text-body font-semibold text-text">{picker.heading}</p>
+                )}
+                <ChoiceList
+                  label={tsales('sales.join.action')}
+                  options={rows.map((one) => ({
+                    value: one.id,
+                    label: one.name,
+                    detail: joinOptionFacts(one, categories),
+                  }))}
+                  value={picked?.id ?? null}
+                  onChange={(id) => setPicked(rows.find((one) => one.id === id) ?? null)}
+                  visibleRows={6}
+                  testIdPerOption
+                  testId={`${testId}.join.option`}
+                />
+              </>
             )
           }
         </QueryPanel>

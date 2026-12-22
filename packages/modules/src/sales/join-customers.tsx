@@ -1,8 +1,8 @@
-// "Gabungkan data ganda" on Pelanggan: an owner or Manajer picks the other record of the same person,
+// "Gabungkan pelanggan yang sama" on Pelanggan: an owner or Manajer picks the other record of the same person,
 // and it is read under this one from then on, until separated. Each app only draws it.
 import { useMemo, useState } from 'react';
 
-import { formatPhone, joinFactsWhole } from '@bolusi/i18n';
+import { formatMoney, formatPhone, joinFactsWhole } from '@bolusi/i18n';
 
 import { REPAIR_PERMISSION } from '../repair/constants.js';
 import { normalizePhone } from '../repair/contact.js';
@@ -10,9 +10,10 @@ import type { JoinedRecord } from '../repair/queries.js';
 import { useRepairRuntime } from '../repair/runtime.js';
 import { useActionRunner, type ActionRunner, type QueryState } from '../screen-kit/index.js';
 
-import { useCustomers } from './customer-page.js';
+import { customerRowFacts, useCustomers } from './customer-page.js';
 import type { CustomerListRow, CustomerRow } from './customers.js';
 import { tsales } from './i18n.js';
+import type { PriceCategoryRow } from './queries.js';
 
 /** How many records the picker lists; typing narrows them. */
 const CANDIDATES_MAX = 30;
@@ -27,7 +28,7 @@ const TITLES: ReadonlySet<string> = new Set(['pak', 'bapak', 'ibu', 'kak', 'mas'
 
 /**
  * The records that may be this customer again. Nothing typed: those with the same number, then those
- * sharing most of the name. Typed: whoever's name or number holds it.
+ * sharing the name. Typed: whoever's name or number holds it.
  */
 export function joinCandidates<T extends Pick<CustomerListRow, 'id' | 'name' | 'phone'>>(
   rows: readonly T[],
@@ -50,9 +51,14 @@ export function joinCandidates<T extends Pick<CustomerListRow, 'id' | 'name' | '
   const samePhone = (row: T): boolean =>
     phone !== null && row.phone !== null && normalizePhone(row.phone) === phone;
   const mine = new Set(words(customer.name));
-  // A family name is shared by many, so more words in common comes first.
-  const alike = (row: T): number =>
-    samePhone(row) ? Infinity : words(row.name).filter((word) => mine.has(word)).length;
+  // A family name alone is shared by many people, so one word in common counts only when it is the
+  // whole of one of the two names ("Yohanis" and "Yohanis Wenda").
+  const alike = (row: T): number => {
+    if (samePhone(row)) return Infinity;
+    const theirs = new Set(words(row.name));
+    const shared = [...theirs].filter((word) => mine.has(word)).length;
+    return shared > 1 || shared === Math.min(mine.size, theirs.size) ? shared : 0;
+  };
   return others
     .map((row) => ({ row, score: alike(row) }))
     .filter(({ score }) => score > 0)
@@ -96,6 +102,10 @@ export interface JoinPicker {
   readonly text: string;
   readonly setText: (text: string) => void;
   readonly found: QueryState<readonly CustomerListRow[]>;
+  /** The customer's own row, to set beside the one picked. */
+  readonly mine: CustomerListRow | null;
+  /** Said over the list while the app is guessing: these may be the same person, or not. */
+  readonly heading: string | null;
   /** What an empty list says: no likely record, or nobody by what was typed. */
   readonly none: string;
   readonly retry: () => void;
@@ -117,8 +127,55 @@ export function useJoinPicker(customer: Pick<CustomerRow, 'id' | 'name' | 'phone
     text,
     setText,
     found,
+    mine: query.status === 'ready' ? (query.data.find((one) => one.id === id) ?? null) : null,
+    heading:
+      text.trim() === '' && found.status === 'ready' && found.data.length > 0
+        ? tsales('sales.join.likely')
+        : null,
     retry: () => setTries((n) => n + 1),
     none: tsales(text.trim() === '' ? 'sales.join.noneLikely' : 'sales.join.noneFound'),
+  };
+}
+
+/** What a customer owes, else what they left with the store. */
+const moneyFacts = (row: CustomerListRow): string[] =>
+  row.owed > 0
+    ? [tsales('sales.customerList.owedShort', { amount: formatMoney(row.owed) })]
+    : row.deposit > 0
+      ? [tsales('sales.customerList.depositShort', { amount: formatMoney(row.deposit) })]
+      : [];
+
+/** A record in the picker: how it was recorded, and the money that would move along. */
+export function joinOptionFacts(
+  row: CustomerListRow,
+  categories: readonly PriceCategoryRow[],
+): string {
+  return joinFactsWhole([...customerRowFacts(row, categories), ...moneyFacts(row)]);
+}
+
+/**
+ * What is asked before two records are joined: both people by number and money, so a namesake
+ * shows, then what happens, and whose price, bon limit and order link hold.
+ */
+export function joinAsk(
+  mine: CustomerListRow,
+  other: CustomerListRow,
+): { readonly title: string; readonly people: string; readonly effect: string } {
+  const person = (row: CustomerListRow): string =>
+    [
+      row.name,
+      joinFactsWhole([...(row.phone === null ? [] : [formatPhone(row.phone)]), ...moneyFacts(row)]),
+    ]
+      .filter(Boolean)
+      .join('\n');
+  return {
+    title: tsales('sales.join.askTitle', { other: other.name, name: mine.name }),
+    people: `${person(other)}\n\n${person(mine)}`,
+    effect: [
+      tsales('sales.join.askHint', { name: mine.name }),
+      tsales('sales.join.askTerms', { name: mine.name }),
+      tsales('sales.join.askUndo'),
+    ].join(' '),
   };
 }
 

@@ -369,20 +369,23 @@
     "pickedUp": "Diserahkan {date}"
   },
   "join": {
-    "action": "Gabungkan data ganda",
+    "action": "Gabungkan pelanggan yang sama",
     "pickHint": "Pilih data lain milik {name} yang tercatat terpisah.",
     "noneLikely": "Belum ada nama atau nomor HP yang mirip. Cari namanya.",
     "noneFound": "Pelanggan tidak ditemukan.",
     "askTitle": "Gabungkan {other} ke {name}?",
-    "askHint": "Servisan, pembelian, bon, dan titipan keduanya tampil di {name}. Dapat dipisahkan lagi nanti.",
+    "askHint": "Servisan, pembelian, bon, dan titipan keduanya tampil di {name}.",
     "confirm": "Gabungkan",
-    "joined": "Data pelanggan digabungkan.",
+    "joined": "{other} digabungkan ke {name}.",
     "alsoAs": "Juga tercatat sebagai",
     "also": "juga {names}",
     "separate": "Pisahkan",
     "separateTitle": "Pisahkan {name}?",
-    "separateHint": "Servisan, pembelian, bon, dan titipannya kembali ke halamannya sendiri.",
-    "separated": "Data pelanggan dipisahkan."
+    "separateHint": "Servisan, pembelian, bon, dan titipan {name} kembali ke halaman {name}. Yang dicatat setelah digabungkan tetap di {kept}.",
+    "separated": "{name} dipisahkan.",
+    "likely": "Mungkin orang yang sama",
+    "askTerms": "Kategori harga, batas bon, dan link pesanan mengikuti {name}.",
+    "askUndo": "Dapat dipisahkan lagi."
   },
   "receipt": {
     "bon": "Bon",

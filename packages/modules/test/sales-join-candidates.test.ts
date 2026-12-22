@@ -8,14 +8,15 @@ const customer = row('me', 'Pak Yohanis Wenda', '0812-3456-7890');
 const rows = [
   customer,
   row('family', 'Markus Wenda'),
+  row('short', 'Yohanis'),
   row('title', 'Pak Budi'),
   row('name', 'yohanis wenda', '085298765432'),
   row('phone', 'Istri Yohan', '+62 812 3456 7890'),
 ];
 const ids = (text: string) => joinCandidates(rows, customer, text).map(({ id }) => id);
 
-test('the same number comes first, then the closest name, never the customer or a shared title', () => {
-  expect(ids('')).toEqual(['phone', 'name', 'family']);
+test('the same number comes first, then the closest name, never a shared family name or title', () => {
+  expect(ids('')).toEqual(['phone', 'name', 'short']);
 });
 
 test('typing finds anybody else by name or number', () => {

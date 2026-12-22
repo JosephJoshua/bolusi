@@ -65,6 +65,7 @@ import {
   categoryBonText,
   categoryLabel,
   customerRowDetails,
+  joinedFacts,
   customerSaleLine,
   customerSearch,
   customerSheet,
@@ -107,7 +108,13 @@ import type { FollowUpRow } from '../../repair/follow-ups.js';
 import { useFollowUps, type FollowUpsView } from '../../repair/follow-ups-view.js';
 import { tn } from '../../repair/i18n.js';
 import { tsales } from '../i18n.js';
-import { joinedLine, useJoinCustomers, useJoinPicker } from '../join-customers.js';
+import {
+  joinAsk,
+  joinedLine,
+  joinOptionFacts,
+  useJoinCustomers,
+  useJoinPicker,
+} from '../join-customers.js';
 import { useOrderLinkForm, type OrderLinkForm } from '../order-link-form.js';
 import type { JoinedRecord } from '../../repair/queries.js';
 import type { PriceCategoryRow, SaleCustomerRow } from '../queries.js';
@@ -614,7 +621,7 @@ const CustomerListRowView = memo(function CustomerListRowView({
   readonly onOpen: (customerId: string) => void;
   readonly testID: string;
 }): React.JSX.Element {
-  const details = customerRowDetails(row, categories);
+  const details = [customerRowDetails(row, categories), ...joinedFacts(row)].join('\n').trim();
   // The money that matters sits beside the name: what they owe first, else what they left.
   const aside =
     row.owed > 0
@@ -715,12 +722,14 @@ function CustomerPage({
         parting !== null ? (
           <ConfirmSheet
             title={tsales('sales.join.separateTitle', { name: parting.name })}
-            message={tsales('sales.join.separateHint')}
+            message={tsales('sales.join.separateHint', { name: parting.name, kept: title })}
             confirmLabel={tsales('sales.join.separate')}
             tone="primary"
             onConfirm={() => {
               setParting(null);
-              joining.separate(parting.id, () => say(tsales('sales.join.separated')));
+              joining.separate(parting.id, () =>
+                say(tsales('sales.join.separated', { name: parting.name })),
+              );
             }}
             cancelLabel={t('core.action.back')}
             onCancel={() => setParting(null)}
@@ -1195,8 +1204,7 @@ function categoryNameOf(categories: readonly PriceCategoryRow[], row: CustomerRo
   return category === undefined ? tsales('sales.category.umum') : categoryName(category);
 }
 
-/** Fixing their name or number. */
-/** "Gabungkan data ganda": pick the other record of the same person, then a yes. */
+/** "Gabungkan pelanggan yang sama": pick the other record of the same person, then a yes. */
 function JoinStep({
   chrome,
   customerId,
@@ -1216,6 +1224,7 @@ function JoinStep({
   const joining = useJoinCustomers();
   const { say } = useDoneNote();
   const [other, setOther] = useState<CustomerListRow | null>(null);
+  const ask = other === null || picker.mine === null ? null : joinAsk(picker.mine, other);
   return (
     <FlowScreen
       chrome={chrome}
@@ -1225,16 +1234,16 @@ function JoinStep({
       errorCode={joining.runner.errorCode}
       onClearError={joining.runner.clearError}
       overlay={
-        other === null || row === null ? undefined : (
+        other === null || ask === null ? undefined : (
           <ConfirmSheet
-            title={tsales('sales.join.askTitle', { other: other.name, name: row.name })}
-            message={tsales('sales.join.askHint', { name: row.name })}
+            title={ask.title}
+            message={`${ask.people}\n\n${ask.effect}`}
             confirmLabel={tsales('sales.join.confirm')}
             tone="primary"
             onConfirm={() => {
               setOther(null);
-              joining.join(other.id, row.id, () => {
-                say(tsales('sales.join.joined'));
+              joining.join(other.id, customerId, () => {
+                say(tsales('sales.join.joined', { other: other.name, name: row?.name ?? '' }));
                 onDone();
               });
             }}
@@ -1267,17 +1276,24 @@ function JoinStep({
               {picker.none}
             </Text>
           ) : (
-            <Rows style={[styles.bleed, styles.joinRows]}>
-              {rows.map((found) => (
-                <ListRow
-                  key={found.id}
-                  primaryText={found.name}
-                  secondaryText={customerRowDetails(found, categories)}
-                  onPress={() => setOther(found)}
-                  testID={`${testID}.option.${found.id}`}
-                />
-              ))}
-            </Rows>
+            <>
+              {picker.heading === null ? null : (
+                <Text style={styles.joinLikely} testID={`${testID}.likely`}>
+                  {picker.heading}
+                </Text>
+              )}
+              <Rows style={[styles.bleed, styles.joinRows]}>
+                {rows.map((found) => (
+                  <ListRow
+                    key={found.id}
+                    primaryText={found.name}
+                    secondaryText={joinOptionFacts(found, categories)}
+                    onPress={() => setOther(found)}
+                    testID={`${testID}.option.${found.id}`}
+                  />
+                ))}
+              </Rows>
+            </>
           )
         }
       </QueryView>
@@ -1285,6 +1301,7 @@ function JoinStep({
   );
 }
 
+/** Fixing their name or number. */
 function EditStep({
   chrome,
   customerId,
@@ -1475,6 +1492,7 @@ const styles = StyleSheet.create({
   clear: { marginTop: space.md, alignItems: 'flex-start' },
   fields: { gap: space.lg },
   joinNone: { ...type.body, color: color.textMuted, marginTop: space.lg },
+  joinLikely: { ...type.bodyBold, color: color.text, marginTop: space.lg },
   joinRows: { marginTop: space.sm },
   note: { ...type.body, color: color.textMuted, marginBottom: space.md },
   warning: { ...type.caption, color: color.warning, marginTop: space.xs },

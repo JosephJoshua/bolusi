@@ -1269,7 +1269,7 @@ export function demoRepairRuntime(
   HARNESS_NOW = now;
   let actor: (typeof DEMO_REPAIR_ROLES)[DemoRepairRole] = DEMO_REPAIR_ROLES[role];
   const seeded = volume === 'store' ? [...seedTickets(), ...storeTickets()] : seedTickets();
-  /** Customers recorded twice, joined into the record kept ("Gabungkan data ganda"). */
+  /** Customers recorded twice, joined into the record kept ("Gabungkan pelanggan yang sama"). */
   const joinedInto = new Map<string, string>();
   const keptOf = (customerId: string): string => joinedInto.get(customerId) ?? customerId;
   let tickets = [...seeded, ...historyTickets(Math.max(0, ticketCount - seeded.length))];
