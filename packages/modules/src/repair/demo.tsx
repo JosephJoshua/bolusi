@@ -1845,7 +1845,7 @@ export function demoRepairRuntime(
     const reviewDue = f['reviewDue'] as
       { days: number; today: number; offsetMs: number } | undefined;
     const askedCustomers = new Set(
-      tickets.filter((t) => reviewAsked(t.events)).map((t) => t.customerId),
+      tickets.filter((t) => reviewAsked(t.events)).map((t) => keptOf(t.customerId)),
     );
     const dueForReview = (t: TicketDetailRow): boolean => {
       if (reviewDue === undefined) return true;
@@ -1856,7 +1856,7 @@ export function demoRepairRuntime(
       return (
         t.claimOfTicketId === null &&
         t.customerPhone !== null &&
-        !askedCustomers.has(t.customerId) &&
+        !askedCustomers.has(keptOf(t.customerId)) &&
         day <= reviewDue.today &&
         day + REVIEW_WINDOW_DAYS > reviewDue.today
       );
@@ -2568,7 +2568,8 @@ export function demoRepairRuntime(
       }
       const pickup = about === 'pickup';
       demoStep(pickup ? 'remindPickup' : 'askReview', t);
-      if (!pickup && tickets.some((o) => o.customerId === t.customerId && reviewAsked(o.events))) {
+      const theirs = (o: TicketDetailRow) => keptOf(o.customerId) === keptOf(t.customerId);
+      if (!pickup && tickets.some((o) => theirs(o) && reviewAsked(o.events))) {
         throw REPAIR_REFUSALS.refuse('reviewAlreadyAsked');
       }
       return Promise.resolve(
