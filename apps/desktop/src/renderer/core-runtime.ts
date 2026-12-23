@@ -277,6 +277,7 @@ export function createCoreRepairRuntime(deps: {
     technicians: () => call('repair.technicians'),
     readPriceList: (mediaId) => call('repair.readPriceList', mediaId),
     automaticStatus: () => call('repair.automaticStatus'),
+    customerReplies: (ticketId) => call('repair.customerReplies', ticketId),
     // Linking the store's number is an owner's decision, as connecting an account above.
     whatsAppNumber: {
       read: () => call('repair.number.read'),

@@ -19,6 +19,7 @@ import {
 } from '@bolusi/modules/sales';
 import type { OwnPayResult } from '@bolusi/modules/pay';
 import {
+  type CustomerRepliesReader,
   REPAIR_DOCUMENT_KIND,
   REPAIR_PERMISSION,
   REPAIR_TICKET_ENTITY,
@@ -127,6 +128,8 @@ export function createSessionRepairRuntime(deps: {
   readonly automaticStatus?:
     | ((userId: string, storeId: string) => NonNullable<RepairRuntime['automaticStatus']>)
     | undefined;
+  /** What customers wrote back, read for a user (`whatsapp-transport.ts`); absent ⇒ none is shown. */
+  readonly customerReplies?: ((userId: string) => CustomerRepliesReader) | undefined;
   /** Linking a store's WhatsApp number for a user (`whatsapp-transport.ts`); absent ⇒ not offered. */
   readonly whatsAppNumber?: ((userId: string, storeId: string) => WhatsAppNumberPort) | undefined;
   /** The server's handover photo check for a user (`ai-transport.ts`); absent ⇒ none is asked. */
@@ -234,6 +237,7 @@ export function createSessionRepairRuntime(deps: {
       identity.storeId === null
         ? undefined
         : deps.automaticStatus?.(identity.userId, identity.storeId),
+    customerReplies: deps.customerReplies?.(identity.userId),
     // The main owner's decision, like connecting an account.
     whatsAppNumber:
       whatsAppNumber === undefined ? undefined : askingDecision(whatsAppNumber, askDecision),

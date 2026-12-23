@@ -143,6 +143,8 @@ export interface ProbeContext {
   /** A QRIS payment account of tenant A's store 2, and a QR made on it. */
   readonly tenantAStore2QrisAccountId: string;
   readonly tenantAStore2QrisChargeId: string;
+  /** A servisan taken in at tenant A's store 2. */
+  readonly tenantAStore2TicketId: string;
 
   readonly tenantBTenantId: string;
   readonly tenantBUserId: string;
@@ -163,6 +165,8 @@ export interface ProbeContext {
   /** Tenant B's QRIS payment account, and a QR made on it. */
   readonly tenantBQrisAccountId: string;
   readonly tenantBQrisChargeId: string;
+  /** A servisan of tenant B. */
+  readonly tenantBTicketId: string;
 
   /** A syntactically valid id that exists nowhere (the "nonexistent" media leg). */
   readonly nonexistentId: string;

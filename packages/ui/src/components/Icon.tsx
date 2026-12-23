@@ -245,6 +245,9 @@ export const ICON_GLYPHS = Object.freeze({
   /** A voice note's round button: plays it, or pauses it while it plays. */
   playSound: 'play',
   pauseSound: 'pause',
+  /** What a customer sent on WhatsApp besides words. */
+  sticker: 'sticker-emoji',
+  location: 'map-marker-outline',
   /** A chat: send the message. */
   send: 'arrow-up',
   /** A chat: stop the answer that is coming, inside a filled round button. */

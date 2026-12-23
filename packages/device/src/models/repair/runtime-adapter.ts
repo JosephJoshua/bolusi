@@ -84,6 +84,8 @@ export interface RepairRuntimeDeps {
   readonly readPriceList?: RepairRuntime['readPriceList'];
   /** The store's WhatsApp number and this month's cost, as this user; absent, unknown. */
   readonly automaticStatus?: RepairRuntime['automaticStatus'];
+  /** What a servisan's customer wrote back on WhatsApp, as this user; absent, none is shown. */
+  readonly customerReplies?: RepairRuntime['customerReplies'];
   /** Linking the store's WhatsApp number, as this user; absent, it is not offered. */
   readonly whatsAppNumber?: RepairRuntime['whatsAppNumber'];
   /** The server's look at a handover photo, as this user; absent, none is asked. */
@@ -205,6 +207,7 @@ export function createRepairRuntime(deps: RepairRuntimeDeps): RepairRuntime {
     statusSite: deps.statusSite ?? null,
     ...(deps.readPriceList === undefined ? {} : { readPriceList: deps.readPriceList }),
     ...(deps.automaticStatus === undefined ? {} : { automaticStatus: deps.automaticStatus }),
+    ...(deps.customerReplies === undefined ? {} : { customerReplies: deps.customerReplies }),
     ...(deps.whatsAppNumber === undefined ? {} : { whatsAppNumber: deps.whatsAppNumber }),
     ...(deps.checkHandoverPhoto === undefined
       ? {}

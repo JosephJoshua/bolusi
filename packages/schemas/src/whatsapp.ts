@@ -1,6 +1,6 @@
 // A store's WhatsApp, read live and never kept on a device: the number its automatic messages go out
-// from and what they cost this month (GET /v1/whatsapp/automatic), and linking that number
-// (/v1/whatsapp/number).
+// from and what they cost this month (GET /v1/whatsapp/automatic), linking that number
+// (/v1/whatsapp/number), and what a servisan's customer wrote back (GET /v1/whatsapp/replies).
 import { z } from 'zod';
 
 import { zUuid } from './primitives.js';
@@ -19,6 +19,22 @@ export const AutomaticMessagesRes = z
   })
   .strict();
 export type AutomaticMessagesRes = z.infer<typeof AutomaticMessagesRes>;
+
+export const CustomerReply = z
+  .object({
+    id: z.string(),
+    /** WhatsApp's own word for what was sent: text, image, audio... */
+    kind: z.string(),
+    /** The text, a caption or a file's name; empty when it has none. */
+    words: z.string(),
+    sentAt: z.number().int(),
+  })
+  .strict();
+export type CustomerReply = z.infer<typeof CustomerReply>;
+
+/** Oldest first. */
+export const CustomerRepliesRes = z.object({ replies: z.array(CustomerReply) }).strict();
+export type CustomerRepliesRes = z.infer<typeof CustomerRepliesRes>;
 
 /**
  * How far linking a store's number is: `address` while the partner's side has not been heard from,

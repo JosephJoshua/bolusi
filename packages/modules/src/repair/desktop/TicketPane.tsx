@@ -52,6 +52,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { rejectedCount, useRecordHistory } from '../../screen-kit/index.js';
 import { TicketVideoSection } from './video.js';
 import { WrongGradeSection } from './WrongGradeSection.js';
+import { CustomerReplies } from './CustomerReplies.js';
 import { PastRepairs } from './PastRepairs.js';
 import {
   MESSAGE_ACTION_KEY,
@@ -223,6 +224,8 @@ export function TicketPane({
     setWaiting,
     setMessagesAgreed,
     sendsMessages,
+    replies,
+    priceWaits,
   } = useTicketPage(ticketId, 'desk.ticket');
   const printing = runtime.printing;
   const [step, setStep] = useState<Step>(() =>
@@ -829,6 +832,12 @@ export function TicketPane({
           </p>
         )}
 
+        <CustomerReplies
+          key={row.id}
+          replies={replies}
+          priceWaits={priceWaits}
+          testId="repair.desk.ticket.replies"
+        />
         {renderPrice(row)}
         <WrongGradeSection
           ticket={row}

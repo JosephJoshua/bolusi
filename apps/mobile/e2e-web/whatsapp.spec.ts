@@ -71,6 +71,25 @@ test('the limit used up asks the counter to tell the customer, which takes them 
   await expect(untold).toBeHidden();
 });
 
+test('what the customer wrote back is read on the servisan', async ({ page }) => {
+  const shoot = (name: string) => check(page, 'whatsapp', name);
+  await open(page, 'counter');
+  await tap(page, 'repair.board.views.remind');
+  await tap(page, 'repair.board.row.t-2');
+  const replies = page.getByTestId('repair.ticket.replies').first();
+  await expect(replies).toContainText('Kemarin baterainya');
+  await expect(replies).not.toContainText('Pesan suara');
+  // The price they agreed to in words still waits for its answer.
+  await expect(page.getByTestId('repair.ticket.replies.priceNote')).toBeVisible();
+  await replies.scrollIntoViewIfNeeded();
+  await shoot('replies');
+  await tap(page, 'repair.ticket.replies.earlier');
+  await expect(replies).toContainText('Pesan suara');
+  await expect(page.getByTestId('repair.ticket.replies.earlier')).toBeHidden();
+  await replies.scrollIntoViewIfNeeded();
+  await shoot('replies-all');
+});
+
 test('the owner sees what it cost this month and changes the limit', async ({ page }) => {
   const shoot = (name: string) => check(page, 'whatsapp', name);
   await open(page, 'storeOwner');

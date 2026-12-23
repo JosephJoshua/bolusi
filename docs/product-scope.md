@@ -1705,8 +1705,10 @@ the switch cannot be turned on.
   staff tell customers by hand. The partner's own fee comes on top.
 - **A message that fails** never counts as told: the customer goes to "Perlu dikabari", and the
   servisan says what to do ("Telepon" for a number without WhatsApp, otherwise the usual message).
-- **Replies** arrive in the store's own WhatsApp and will also show on the servisan. A typed
-  "setuju" never approves a price; only the status page's button does.
+- **Replies** arrive in the store's own WhatsApp and also show on the servisan, to whoever takes in
+  customers there: what this customer wrote from the intake until a week after pickup, read live
+  and never kept on a device. With two servisan at once, both show them. Staff answer in WhatsApp.
+  A typed "setuju" never approves a price; only the status page's button does.
 - **Number:** the stores' existing numbers, linked through a Meta partner; if possible people also
   link their own. Automatic messages always go out from the store's number.
   Before linking, the page says what changes: WhatsApp for Windows stops, so the PC moves to

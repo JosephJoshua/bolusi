@@ -63,6 +63,10 @@ const ID = {
   qrisAccountB: '0b777777-7777-7777-8777-777777777777',
   qrisChargeA2: '0a888888-8888-7888-8888-888888888888',
   qrisChargeB: '0b888888-8888-7888-8888-888888888888',
+  customerA2: '0a999999-9999-7999-8999-999999999999',
+  customerB: '0b999999-9999-7999-8999-999999999999',
+  ticketA2: '0aaaaaaa-aaaa-7aaa-8aaa-aaaaaaaaaaab',
+  ticketB: '0bbbbbbb-bbbb-7bbb-8bbb-bbbbbbbbbbbc',
   nonexistent: '0f999999-9999-7999-8999-999999999999',
 } as const;
 
@@ -262,6 +266,28 @@ export async function openTenantProbeFixture(): Promise<TenantProbeFixture> {
   await seedQris(ID.tenantB, ID.storeB, ID.qrisAccountB, ID.qrisChargeB, ID.deviceB, ID.userB);
   await seedQris(ID.tenantA, ID.storeA2, ID.qrisAccountA2, ID.qrisChargeA2, ID.deviceA2, ID.userA2);
 
+  // A servisan with its customer: tenant B's, and tenant A's in the store the prober is not in.
+  const seedTicket = async (
+    tenantId: string,
+    storeId: string,
+    customerId: string,
+    ticketId: string,
+    userId: string,
+  ): Promise<void> => {
+    await sql`INSERT INTO repair_customers (id, tenant_id, store_id, name, phone, created_by, created_at, updated_by, updated_at)
+              VALUES (${customerId}, ${tenantId}, ${storeId}, ${'probe-customer'}, ${'081200000000'}, ${userId}, ${CREATED_AT}, ${userId}, ${CREATED_AT})`.execute(
+      db,
+    );
+    await sql`INSERT INTO repair_tickets (id, tenant_id, store_id, ticket_number, customer_id, device_brand, device_model, device_color,
+                                          complaint, intake_notes, checklist_json, peripherals_json, location, outcome, quote_total,
+                                          created_by, created_at, updated_at)
+              VALUES (${ticketId}, ${tenantId}, ${storeId}, ${'TH0-0001'}, ${customerId}, ${'Oppo'}, ${'A5'}, ${'Biru'},
+                      ${'Baterai'}, ${''}, ${'[]'}, ${'[]'}, ${'in_store'}, ${'received'}, ${0n},
+                      ${userId}, ${CREATED_AT}, ${CREATED_AT})`.execute(db);
+  };
+  await seedTicket(ID.tenantB, ID.storeB, ID.customerB, ID.ticketB, ID.userB);
+  await seedTicket(ID.tenantA, ID.storeA2, ID.customerA2, ID.ticketA2, ID.userA2);
+
   const deviceToken = 'bdt_probe_tenant_a_device_1';
   const controlToken = 'bcs_probe_tenant_a_control';
   tokens.add(deviceToken, {
@@ -328,6 +354,7 @@ export async function openTenantProbeFixture(): Promise<TenantProbeFixture> {
     tenantAStore2HandoffId: handoffA2,
     tenantAStore2QrisAccountId: ID.qrisAccountA2,
     tenantAStore2QrisChargeId: ID.qrisChargeA2,
+    tenantAStore2TicketId: ID.ticketA2,
     tenantBTenantId: ID.tenantB,
     tenantBUserId: ID.userB,
     tenantBDeviceId: ID.deviceB,
@@ -338,6 +365,7 @@ export async function openTenantProbeFixture(): Promise<TenantProbeFixture> {
     tenantBHandoffId: handoffB,
     tenantBQrisAccountId: ID.qrisAccountB,
     tenantBQrisChargeId: ID.qrisChargeB,
+    tenantBTicketId: ID.ticketB,
     nonexistentId: ID.nonexistent,
   };
 

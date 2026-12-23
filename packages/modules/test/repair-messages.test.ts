@@ -6,7 +6,7 @@ import { afterEach, describe, expect, test } from 'vitest';
 
 import { DomainError } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
-import type { SignedOperation } from '@bolusi/schemas';
+import type { CustomerReply, SignedOperation } from '@bolusi/schemas';
 
 import { DEFAULT_MESSAGE_LIMIT, REPAIR_OP, type MessageFailure } from '../src/repair/constants.js';
 import {
@@ -19,6 +19,7 @@ import {
   stepProblems,
   type BoardDue,
 } from '../src/repair/flows.js';
+import { asksReplies, repliesView } from '../src/repair/customer-replies.js';
 import { DEFAULT_INTAKE_OPTIONS } from '../src/repair/intake-options.js';
 import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
@@ -381,5 +382,49 @@ describe('a message that did not reach the customer', () => {
       h.run('recordPriceAsked', { ticketId: id }, h.cashierId),
       'INVALID_TRANSITION',
     );
+  });
+});
+
+describe('what the customer wrote back', () => {
+  const reply = (id: string, words: string, kind = 'text'): CustomerReply => ({
+    id,
+    kind,
+    words,
+    sentAt: 1_796_000_000_000,
+  });
+  const shown = (one: CustomerReply) => {
+    const line = repliesView([one], false)?.lines[0];
+    return [line?.kind?.label ?? null, line?.text ?? null];
+  };
+
+  test('a photo or a voice message says what it is, apart from what was typed', () => {
+    expect(shown(reply('1', 'Retaknya di sini', 'image'))).toEqual(['Foto', 'Retaknya di sini']);
+    expect(shown(reply('1', '', 'audio'))).toEqual(['Pesan suara', null]);
+    expect(shown(reply('1', ' Sudah jadi? '))).toEqual([null, 'Sudah jadi?']);
+    // WhatsApp's newer kinds, or a text it did not pass on, are never an empty line.
+    expect(shown(reply('1', '', 'unsupported'))).toEqual([
+      'Pesan ini hanya dapat dibuka di WhatsApp',
+      null,
+    ]);
+  });
+
+  test('the latest three show, and the earlier ones are offered', () => {
+    const four = ['a', 'b', 'c', 'd'].map((words) => reply(words, words));
+    const few = repliesView(four, false);
+    expect(few?.lines.map((line) => line.text)).toEqual(['b', 'c', 'd']);
+    expect(few?.earlier).toBe('Lihat 1 pesan sebelumnya');
+    const all = repliesView(four, true);
+    expect(all?.lines).toHaveLength(4);
+    expect(all?.earlier).toBeNull();
+    expect(repliesView([], false)).toBeNull();
+  });
+
+  test('asked for only by who takes in customers, at a store that uses WhatsApp', () => {
+    const customer = { customerPhone: '081234567890', messagesAgreed: null };
+    expect(asksReplies(customer, true, true)).toBe(true);
+    expect(asksReplies(customer, true, false)).toBe(false);
+    expect(asksReplies(customer, false, true)).toBe(false);
+    expect(asksReplies({ ...customer, messagesAgreed: false }, false, true)).toBe(true);
+    expect(asksReplies({ ...customer, customerPhone: null }, true, true)).toBe(false);
   });
 });

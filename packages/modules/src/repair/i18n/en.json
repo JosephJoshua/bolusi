@@ -2751,6 +2751,21 @@
     "needsInternet": "Turning automatic WhatsApp on needs internet.",
     "sent": "Sent"
   },
+  "replies": {
+    "title": "Customer’s replies",
+    "earlier": "See {count} earlier messages",
+    "priceNote": "The new price is not confirmed yet. Record the customer’s answer with “Confirm price”.",
+    "kind": {
+      "image": "Photo",
+      "video": "Video",
+      "audio": "Voice message",
+      "document": "Document",
+      "sticker": "Sticker",
+      "location": "Location",
+      "contacts": "Contact",
+      "other": "This message can only be opened in WhatsApp"
+    }
+  },
   "number": {
     "title": "WhatsApp number",
     "summary": "Customer chats for Tanya AI and automatic messages",

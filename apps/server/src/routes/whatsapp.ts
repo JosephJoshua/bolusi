@@ -2,6 +2,10 @@
 //
 //   GET /v1/whatsapp/automatic?storeId=   the store's number, and this month's messages and cost
 //
+// What a servisan's customer wrote back (whatsapp/replies.ts), for whoever takes in customers there:
+//
+//   GET /v1/whatsapp/replies?ticketId=    the latest messages, oldest first
+//
 // Linking the store's number (whatsapp/linking.ts), for the main owner:
 //
 //   GET    /v1/whatsapp/number?storeId=   the store's number, and how far linking it is
@@ -22,6 +26,7 @@ import {
   zWhatsAppKeyBody,
   zWhatsAppNumberBody,
   type AutomaticMessagesRes,
+  type CustomerRepliesRes,
   type WhatsAppNumber,
 } from '@bolusi/schemas';
 import { Hono, type Context } from 'hono';
@@ -40,6 +45,7 @@ import { tenantIdFromContext } from '../tenant.js';
 import { automaticStatus } from '../whatsapp/automatic.js';
 import { saveKey, startLinking, storeNumber, unlink } from '../whatsapp/linking.js';
 import { isWebhookAddress, takeIncoming } from '../whatsapp/incoming.js';
+import { customerReplies, repliedTicket } from '../whatsapp/replies.js';
 
 function identityErrors(error: unknown): never {
   if (error instanceof IdentityError) throw new ApiError(error.code, error.details);
@@ -80,6 +86,24 @@ export function createWhatsAppRouter(deps: ServerDeps) {
     return c.json(body);
   });
   return router
+    .get('/replies', async (c) => {
+      const ticketId = zUuid.safeParse(c.req.query('ticketId'));
+      if (!ticketId.success) throw new ApiError('VALIDATION_FAILED');
+      const body: CustomerRepliesRes = await deps
+        .forTenant(tenantIdFromContext(c), async (db) => {
+          const actor = await resolveActingUser(c, db, deps.now());
+          const ticket = await repliedTicket(db, ticketId.data);
+          if (ticket === undefined) throw new ApiError('NOT_FOUND');
+          await requirePermission(db, {
+            actor,
+            storeId: ticket.storeId,
+            permissionId: REPAIR_PERMISSION.intake,
+          });
+          return { replies: await customerReplies(db, ticket) };
+        })
+        .catch(identityErrors);
+      return c.json(body);
+    })
     .get('/number', async (c) => {
       const storeId = zUuid.safeParse(c.req.query('storeId'));
       if (!storeId.success) throw new ApiError('VALIDATION_FAILED');

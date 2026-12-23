@@ -99,6 +99,18 @@ for (const [width, height] of [
     await page.getByTestId('repair.desk.ticket.messages').scrollIntoViewIfNeeded();
     await check(`${size}-ticket-answer`);
 
+    // What a customer wrote back, over the price that still waits for their answer.
+    await page.getByText('Maria Kogoya').first().click();
+    const replies = page.getByTestId('repair.desk.ticket.replies');
+    await expect(replies).toContainText('Setuju kak');
+    await expect(replies).not.toContainText('Pesan suara');
+    await replies.scrollIntoViewIfNeeded();
+    await check(`${size}-replies`);
+    await page.getByTestId('repair.desk.ticket.replies.earlier').click();
+    await expect(replies).toContainText('Pesan suara');
+    await replies.scrollIntoViewIfNeeded();
+    await check(`${size}-replies-all`);
+
     await page.getByTestId('desktop.person').click();
     await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
     await page.getByTestId('nav.settings').click();

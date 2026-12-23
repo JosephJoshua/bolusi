@@ -103,6 +103,7 @@ import {
 import type { AiLimitRow } from '@bolusi/device/models/ai-limits/model';
 import {
   createFetchAutomaticStatus,
+  createFetchCustomerReplies,
   createFetchWhatsAppNumber,
 } from '@bolusi/device/bootstrap/whatsapp-transport';
 import { createFetchQris } from '@bolusi/device/bootstrap/qris-transport';
@@ -439,6 +440,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     ...fetchOptions,
   });
   const automaticStatusFor = createFetchAutomaticStatus({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
+  const customerRepliesFor = createFetchCustomerReplies({
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
     personSession,
@@ -786,6 +793,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       readReceipt: receiptReaderFor,
       readPriceList: priceListReaderFor,
       automaticStatus: automaticStatusFor,
+      customerReplies: customerRepliesFor,
       whatsAppNumber: whatsAppNumberFor,
       checkHandoverPhoto: handoverPhotoCheckFor,
       readOrder: orderReaderFor,
@@ -2014,6 +2022,11 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'repair.automaticStatus': (userId: string) => {
       const ask = repairFor(userId).automaticStatus;
       return ask === undefined ? Promise.resolve({ kind: 'unavailable' }) : ask();
+    },
+    // What a servisan's customer wrote back on WhatsApp, from the server.
+    'repair.customerReplies': (userId: string, ticketId: string) => {
+      const read = repairFor(userId).customerReplies;
+      return read === undefined ? Promise.resolve(null) : read(ticketId);
     },
     'repair.number.read': (userId: string) => numberOf(userId).read(),
     'repair.number.begin': (userId: string, phoneNumber: string) =>

@@ -88,6 +88,7 @@ export {
 } from './customer-status.js';
 export { asksToStop, dueMessages, ticketsMessagedAt, type DueMessage } from './auto-messages.js';
 export type { AutomaticStatus, AutomaticStatusOutcome } from './automatic-status.js';
+export type { CustomerRepliesReader } from './customer-replies.js';
 export type { NumberFailure, NumberOutcome, WhatsAppNumberPort } from './whatsapp-number.js';
 export { readIntakeOptionSettings, toStoreMessages, type StoreMessages } from './queries.js';
 export type { PriceListReadOutcome, PriceReadRow } from './price-read.js';

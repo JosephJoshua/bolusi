@@ -8,13 +8,16 @@ import { holdsStep } from '../approvals/standing.js';
 import { useActionRunner, useDoneNote, type EntitySyncStatuses } from '../screen-kit/index.js';
 
 import { REPAIR_APPROVAL_KIND } from './constants.js';
+import { asksReplies } from './customer-replies.js';
 import { repairAbilities, type TicketAction } from './flows.js';
+import { stepAllowed } from './machine.js';
 import type { UndoChangeInput } from './commands.js';
 import { tn } from './i18n.js';
 import type { TicketDetailRow } from './queries.js';
 import {
   moneyRuntimeOf,
   readApprovals,
+  useCustomerReplies,
   useRepairQuery,
   useRepairRuntime,
   useSendsMessages,
@@ -55,6 +58,17 @@ export function useTicketPage(ticketId: string, cacheKey: string) {
     `${cacheKey}:${ticketId}:${String(reloadNonce)}`,
   );
   const ticket = query.status === 'ready' ? query.data.ticket : undefined;
+  const sendsMessages = useSendsMessages();
+  const replies = useCustomerReplies(
+    ticketId,
+    ticket !== undefined && asksReplies(ticket, sendsMessages, can.intake),
+  );
+  // A typed "setuju" approves nothing: while "Konfirmasi harga" is offered, the replies say so.
+  const priceWaits =
+    ticket !== undefined &&
+    can.quoteChange &&
+    ticket.pendingProposals > 0 &&
+    stepAllowed('price', ticket);
 
   /**
    * Says what a status or technician change did, with Batalkan to take it back for a few seconds
@@ -140,7 +154,9 @@ export function useTicketPage(ticketId: string, cacheKey: string) {
     markFound,
     setWaiting,
     setMessagesAgreed,
-    sendsMessages: useSendsMessages(),
+    sendsMessages,
+    replies,
+    priceWaits,
   };
 }
 
