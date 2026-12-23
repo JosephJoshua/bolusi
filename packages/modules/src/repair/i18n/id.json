@@ -1556,6 +1556,10 @@
       "counted": "{faulty} dari {used} yang dipasang kembali rusak dalam {days} hari.",
       "times": "{faulty} kali kembali rusak dalam {days} hari.",
       "open": "Lihat laporan"
+    },
+    "cardAfterMatch": {
+      "title": "EDC berubah setelah dicocokkan",
+      "note": "Settlement mesin ini ditandai cocok tanpa melihat perubahan ini. Cek lagi di mutasi."
     }
   },
   "bulk": {

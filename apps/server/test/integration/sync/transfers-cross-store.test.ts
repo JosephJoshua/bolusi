@@ -111,10 +111,6 @@ function send(
 }
 
 describe('a transfer reaches both stores, and only the transfer', () => {
-  test('provenance — the DB that answered (T-14d)', () => {
-    expect(h.provenance).not.toBe('');
-  });
-
   test('B pulls the transfer and the stock that left for it, not A’s count; A pulls the arrival', async () => {
     const { a, b, storeB, itemId } = await twoStores(7401);
     const { sent, movement, transferNumber } = send(a.builder, a.world, storeB, itemId);

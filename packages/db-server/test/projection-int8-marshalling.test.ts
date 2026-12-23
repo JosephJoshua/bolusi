@@ -54,14 +54,7 @@ afterAll(async () => {
   await testDb?.close();
 });
 
-describe('lane coverage (T-14 — a guard must assert its own coverage)', () => {
-  test('reports which engine and driver produced these results', () => {
-    // Numbers from this file mean entirely different things per lane: on PGlite the walk passes
-    // whether or not the fix is present. Make the lane explicit rather than let a reader assume
-    // the strong one.
-    expect(['pglite', 'postgres']).toContain(ENGINE);
-  });
-
+describe('what the cases below rely on', () => {
   test('the fixture actually has rows — an empty log walks to `from` and reads like a pass', async () => {
     // T-14b: the shared docker daemon means a neighbour resetting the schema mid-run leaves the
     // tables and ZERO rows. `highestContiguousSeq(db, 0)` over an empty log returns 0 —

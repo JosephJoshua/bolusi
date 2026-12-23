@@ -189,6 +189,16 @@ export function VideoRecorderDialog({
           <Banner tone="danger" message={labels.saveFailed} />
         ) : undefined
       }
+      aside={
+        take.kind === 'idle' && webcam.canSwitch ? (
+          <IconButton
+            icon={SwitchCamera}
+            label={labels.switchCamera}
+            onClick={webcam.switchCamera}
+            data-testid={`${testId}.switch`}
+          />
+        ) : undefined
+      }
       footer={
         problem !== null ? undefined : take.kind === 'recorded' ? (
           <>
@@ -218,26 +228,15 @@ export function VideoRecorderDialog({
             data-testid={`${testId}.stop`}
           />
         ) : (
-          <>
-            {webcam.canSwitch ? (
-              <IconButton
-                icon={SwitchCamera}
-                label={labels.switchCamera}
-                onClick={webcam.switchCamera}
-                className="mr-auto"
-                data-testid={`${testId}.switch`}
-              />
-            ) : null}
-            <Button
-              label={labels.start}
-              icon={Circle}
-              variant="primary"
-              onClick={start}
-              disabled={state.kind !== 'live'}
-              autoFocus
-              data-testid={`${testId}.start`}
-            />
-          </>
+          <Button
+            label={labels.start}
+            icon={Circle}
+            variant="primary"
+            onClick={start}
+            disabled={state.kind !== 'live'}
+            autoFocus
+            data-testid={`${testId}.start`}
+          />
         )
       }
     >

@@ -71,20 +71,6 @@ export function QrisDialog({
           data-testid={`${testId}.renew`}
         />
       </>
-    ) : state.kind === 'waiting' ? (
-      <>
-        {/* Apart from closing: giving up on the QR is not the next step. */}
-        <span className="mr-auto">
-          <Button
-            label={tm('money.qris.cancelQr')}
-            variant="dangerText"
-            edge="start"
-            onClick={onCancel}
-            data-testid={`${testId}.cancelQr`}
-          />
-        </span>
-        <Button label={tm('money.qris.close')} onClick={onClose} data-testid={`${testId}.close`} />
-      </>
     ) : state.kind === 'failed' ? (
       <>
         {byHand}
@@ -122,6 +108,18 @@ export function QrisDialog({
                 />
               ) : undefined
             }
+          />
+        ) : undefined
+      }
+      aside={
+        state.kind === 'waiting' ? (
+          // Apart from closing: giving up on the QR is not the next step.
+          <Button
+            label={tm('money.qris.cancelQr')}
+            variant="dangerText"
+            edge="start"
+            onClick={onCancel}
+            data-testid={`${testId}.cancelQr`}
           />
         ) : undefined
       }

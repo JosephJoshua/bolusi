@@ -82,6 +82,8 @@ const SCREEN_FILES = {
       `${MODULES}/money/screens/KasSteps.tsx`,
       `${MODULES}/money/screens/KasHistory.tsx`,
       `${MODULES}/money/screens/PaymentChecks.tsx`,
+      `${MODULES}/money/screens/CardPayments.tsx`,
+      `${MODULES}/money/screens/CardSettlement.tsx`,
       `${MODULES}/money/screens/Books.tsx`,
       `${MODULES}/repair/screens/OpeningKit.tsx`,
     ],

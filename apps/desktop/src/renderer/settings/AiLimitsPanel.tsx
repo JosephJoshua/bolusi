@@ -255,7 +255,7 @@ function EditDialog({
         )
       }
       footer={
-        <div className="flex w-full justify-end gap-3">
+        <>
           <Button label={t('core.action.back')} onClick={onClose} />
           <Button
             label={t('auth.aiLimits.save')}
@@ -264,7 +264,7 @@ function EditDialog({
             onClick={save}
             data-testid={`${TEST_ID}.edit.save`}
           />
-        </div>
+        </>
       }
       testId={`${TEST_ID}.edit`}
     >

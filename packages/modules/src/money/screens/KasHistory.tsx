@@ -541,6 +541,7 @@ export function VoidPaymentStep({
 
 /** The record's own name over it while it is only being read. */
 function recordTitle(entry: Pick<MoneyEntryRow, 'kind'>): MoneyKey {
+  if (entry.kind === 'card_settled') return 'money.card.title';
   return entry.kind === 'cash_moved' ? 'money.history.cashRecord' : 'money.opType.paymentReceived';
 }
 

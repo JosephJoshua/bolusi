@@ -313,6 +313,7 @@ export const FLAGGED_KINDS = [
   'paidAfterCancel',
   'cash',
   'countRedone',
+  'cardAfterMatch',
   'accountClosed',
   'nota',
   'stock',
@@ -516,6 +517,17 @@ function paidAfterCancelRow(change: CountChange, readAt: number): FlaggedRow {
   return {
     ...row,
     line: { ...row.line, note: tn('repair.attention.paidAfterCancel.note'), noteWarns: true },
+  };
+}
+
+/** A card payment that came in after its machine's settlement was matched without it. */
+function cardAfterMatchRow(change: CountChange, readAt: number): FlaggedRow {
+  const row = cashRow(change, readAt);
+  // Put right already: cancelled.
+  if (change.line.voided) return row;
+  return {
+    ...row,
+    line: { ...row.line, note: tn('repair.attention.cardAfterMatch.note'), noteWarns: true },
   };
 }
 
@@ -1499,6 +1511,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     paidAfterCancel,
     cash,
     countRedone,
+    cardAfterMatch,
     accountClosed,
     nota,
     stock,
@@ -1523,6 +1536,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.paidAfterCancel),
     readCountChanges(rt.money, rt.conflicts),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.countRedone),
+    readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.cardAfterMatch),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.accountClosed),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.notaMismatch),
     readLoweredCounts(rt.inventory, rt.conflicts),
@@ -1567,6 +1581,10 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     {
       kind: 'countRedone',
       rows: byTime((countRedone ?? []).map((change) => countRedoneRow(change, now))),
+    },
+    {
+      kind: 'cardAfterMatch',
+      rows: byTime((cardAfterMatch ?? []).map((change) => cardAfterMatchRow(change, now))),
     },
     {
       kind: 'accountClosed',
@@ -2166,6 +2184,7 @@ export const ATTENTION_SECTIONS = [
   'paidAfterCancel',
   'cash',
   'countRedone',
+  'cardAfterMatch',
   'accountClosed',
   'nota',
   'stock',
@@ -2204,6 +2223,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   paidAfterCancel: { title: 'repair.attention.paidAfterCancel.title', id: 'paidAfterCancel' },
   cash: { title: 'repair.attention.countChanges.title', id: 'countChange' },
   countRedone: { title: 'repair.attention.countRedone.title', id: 'countRedone' },
+  cardAfterMatch: { title: 'repair.attention.cardAfterMatch.title', id: 'cardAfterMatch' },
   accountClosed: { title: 'repair.attention.accountClosed.title', id: 'accountClosed' },
   nota: { title: 'repair.attention.notaMismatch.title', id: 'notaMismatch' },
   stock: { title: 'repair.attention.loweredCounts.title', id: 'loweredCount' },

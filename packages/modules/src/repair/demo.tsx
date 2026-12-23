@@ -81,6 +81,7 @@ import {
   DEMO_CLOSED_ACCOUNT_ENTRY_ID,
   DEMO_CLOSED_ACCOUNT_ID,
   DEMO_COST_ENTRY_ID,
+  DEMO_CARD_SLIP_ID,
   DEMO_COST_NOTA_ID,
   demoCountConflicts,
   DEMO_PAID_AFTER_CANCEL_ID,
@@ -1288,6 +1289,7 @@ function withTotals(row: TicketDetailRow): TicketDetailRow {
  */
 export function placeholderUri(mediaId: string): string {
   if (mediaId === DEMO_COST_NOTA_ID) return demoNotaUri();
+  if (mediaId === DEMO_CARD_SLIP_ID) return demoSlipUri();
   const n = parseInt(mediaId.slice(-4), 16) || 0;
   const hue = (n * 47) % 360;
   return `data:image/svg+xml;utf8,${encodeURIComponent(
@@ -1301,6 +1303,15 @@ function demoNotaUri(): string {
     `<text x="24" y="${String(y)}">${left}</text><text x="276" y="${String(y)}" text-anchor="end">${right}</text>`;
   return `data:image/svg+xml;utf8,${encodeURIComponent(
     `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400"><rect width="300" height="400" fill="#f4f1ea"/><g font-family="monospace" font-size="15" fill="#2f3136"><text x="150" y="44" text-anchor="middle" font-size="18" font-weight="bold">SPBU 84.981.01</text><text x="150" y="66" text-anchor="middle">Jl. Yos Sudarso, Manokwari</text>${line(110, 'Pertalite')}${line(132, '1,98 L x 10.000', '19.800')}${line(154, 'Pembulatan', '200')}<line x1="24" y1="176" x2="276" y2="176" stroke="#2f3136" stroke-dasharray="4 4"/><g font-weight="bold" font-size="17">${line(204, 'TOTAL', '20.000')}</g>${line(232, 'TUNAI', '20.000')}<text x="150" y="300" text-anchor="middle">Terima kasih</text></g></svg>`,
+  )}`;
+}
+
+/** The demo's card machine slip, printed at settlement: its total is what the counter types. */
+function demoSlipUri(): string {
+  const line = (y: number, left: string, right = '') =>
+    `<text x="24" y="${String(y)}">${left}</text><text x="276" y="${String(y)}" text-anchor="end">${right}</text>`;
+  return `data:image/svg+xml;utf8,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="400"><rect width="300" height="400" fill="#fbfbf8"/><g font-family="monospace" font-size="15" fill="#2f3136"><text x="150" y="44" text-anchor="middle" font-size="18" font-weight="bold">BANK CONTOH</text><text x="150" y="66" text-anchor="middle">SETTLEMENT</text>${line(110, 'TERMINAL', '00000000')}${line(132, 'BATCH', '000214')}<line x1="24" y1="152" x2="276" y2="152" stroke="#2f3136" stroke-dasharray="4 4"/>${line(180, 'DEBIT 5', '4.830.000')}${line(202, 'KREDIT 2', '2.425.000')}<line x1="24" y1="222" x2="276" y2="222" stroke="#2f3136" stroke-dasharray="4 4"/><g font-weight="bold" font-size="17">${line(250, 'TOTAL 7', '7.255.000')}</g><text x="150" y="310" text-anchor="middle">SETTLEMENT BERHASIL</text></g></svg>`,
   )}`;
 }
 

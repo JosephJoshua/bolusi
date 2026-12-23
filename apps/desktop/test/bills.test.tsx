@@ -127,7 +127,9 @@ describe('supplier bills on the PC', () => {
     fireEvent.change(search, { target: { value: '6941059648208' } });
     fireEvent.keyDown(search, { key: 'Enter' });
     await screen.findByLabelText('Harga satuan');
-    expect(byTestId('purchasing.desk.billForm.hint').textContent).toBe('Isi harga setiap barang.');
+    expect(byTestId('purchasing.desk.billForm.hint').textContent).toMatch(
+      /^Isi harga setiap\sbarang\.$/,
+    );
     fireEvent.change(screen.getByLabelText('Harga satuan'), { target: { value: '85000' } });
     expect((screen.getByLabelText('Harga satuan') as HTMLInputElement).value).toBe('85.000');
     fireEvent.change(byTestId('purchasing.desk.billForm.supplierRef'), {
@@ -141,8 +143,8 @@ describe('supplier bills on the PC', () => {
     expect(byTestId('purchasing.desk.billForm.total').textContent).toContain('95.000');
     // A discount above the parts is asked to be fixed; one within them comes off the total.
     fireEvent.change(byTestId('purchasing.desk.billForm.discount'), { target: { value: '90000' } });
-    expect(byTestId('purchasing.desk.billForm.hint').textContent).toBe(
-      'Diskon nota tidak boleh melebihi harga barang.',
+    expect(byTestId('purchasing.desk.billForm.hint').textContent).toMatch(
+      /^Diskon nota tidak boleh melebihi harga\sbarang\.$/,
     );
     fireEvent.change(byTestId('purchasing.desk.billForm.discount'), { target: { value: '5000' } });
     expect(byTestId('purchasing.desk.billForm.total').textContent).toContain('90.000');

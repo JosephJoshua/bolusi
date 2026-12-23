@@ -317,7 +317,7 @@ function DaysDialog({
       closeLabel={t('core.action.close')}
       size="md"
       footer={
-        <div className="flex w-full justify-end gap-3">
+        <>
           <Button label={t('core.action.back')} onClick={onClose} />
           <Button
             label={t('auth.reports.period.show')}
@@ -326,7 +326,7 @@ function DaysDialog({
             onClick={() => (days === null ? undefined : onShow(days))}
             data-testid={`${TEST_ID}.days.show`}
           />
-        </div>
+        </>
       }
       testId={`${TEST_ID}.days`}
     >
@@ -494,7 +494,7 @@ function MonthDialog({ form }: { readonly form: MonthForm }): React.JSX.Element 
       size="sm"
       banner={form.error === null ? undefined : <Banner tone="danger" message={form.error} />}
       footer={
-        <div className="flex w-full justify-end gap-3">
+        <>
           <Button label={t('core.action.back')} onClick={form.dismiss} disabled={form.busy} />
           <Button
             label={form.submitLabel}
@@ -504,7 +504,7 @@ function MonthDialog({ form }: { readonly form: MonthForm }): React.JSX.Element 
             onClick={form.submit}
             data-testid={`${TEST_ID}.monthDialog.submit`}
           />
-        </div>
+        </>
       }
       testId={`${TEST_ID}.monthDialog`}
     >
