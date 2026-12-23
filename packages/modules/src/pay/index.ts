@@ -76,3 +76,4 @@ export { kasbonOverpaid } from './advances.js';
 export { formerStillListed } from './leavers.js';
 export { commissionOverpaid } from './commission.js';
 export type { AttendanceRead, AttendanceSetting, ClockRow } from './attendance-queries.js';
+export { PAYDAY_MONTH_END, paydaysToCome } from './payday.js';

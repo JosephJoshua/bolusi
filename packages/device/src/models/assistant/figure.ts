@@ -70,7 +70,7 @@ export interface AssistantDays {
   /** "Tertinggi Rp 1.305.000 (27 Nov)", said over the chart and read out for it. */
   readonly peak: string;
   /** The same, as the phone's readout shows it until a day is touched: "Tertinggi, 27 Nov". */
-  readonly resting: { readonly title: string; readonly value: string };
+  readonly resting: { readonly title: string; readonly value: string; readonly key?: string };
 }
 
 /** One day of a day chart, as `TrendChart` (`@bolusi/ui/chart`) draws and reads it. */

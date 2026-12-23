@@ -2,6 +2,7 @@
 // controls the apps use on a server, so the screens draw real figures. NODE-SAFE.
 import {
   AI_CHARTS_MAX,
+  type AheadSettings,
   type AskRes,
   type MemoriesRes,
   type ChartSpec,
@@ -19,7 +20,9 @@ import type { VoiceRecorder } from '@bolusi/modules/screen-kit';
 
 import { DEMO_CHAT_ANI } from '../chat/demo.js';
 
+import { aheadModel } from './ahead.js';
 import { savedCharts } from './charts.js';
+import { demoAhead, type DemoAhead } from './demo-ahead.js';
 import { asReported, DEMO_NOVEMBER_PAYMENTS, demoOverview } from './demo-overview.js';
 import { demoRecordAnswer } from './demo-records.js';
 import { overviewModel } from './overview.js';
@@ -905,10 +908,13 @@ function demoAnswer(question: string): AskRes {
 export function createDemoAssistantControls({
   charts = 'some',
   today = DEMO_TODAY,
+  ahead: aheadKind = 'short',
 }: {
   readonly charts?: 'some' | 'none';
   /** The store day Beranda and Laporan are read on. */
   readonly today?: string;
+  /** What Perkiraan uang finds. */
+  readonly ahead?: DemoAhead;
 } = {}): AssistantControls & OverviewControls {
   let next = 0;
   let saved: { id: string; spec: ChartSpec }[] =
@@ -923,6 +929,7 @@ export function createDemoAssistantControls({
   let closed = DEMO_CLOSED_MONTHS;
   // Pajak: off until the owner turns it on.
   let tax: TaxSettings | null = null;
+  let aheadSettings: AheadSettings = { payday: 1, safe: 5_000_000 };
   const demoTurnId = () =>
     `01920000-0000-7000-8000-0000000e${String((turns += 1)).padStart(4, '0')}`;
   // Conversations live in memory, newest first, two kept from earlier days.
@@ -1333,6 +1340,19 @@ export function createDemoAssistantControls({
       closed =
         req.action === 'close' ? [...closed, req.month] : closed.filter((one) => one !== req.month);
       return 'done';
+    },
+    ahead: async (storeId) => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      return {
+        kind: 'listed',
+        overview: aheadModel(demoAhead(aheadKind, storeId, aheadSettings, today)),
+        at: Date.now(),
+      };
+    },
+    aheadSettings: async (settings) => {
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      aheadSettings = settings;
+      return 'saved';
     },
     overview: async (period, storeId) => {
       await new Promise((resolve) => setTimeout(resolve, 400));

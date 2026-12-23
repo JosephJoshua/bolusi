@@ -4,6 +4,7 @@
 import {
   latestSummaryDay,
   storeDayOf,
+  type AheadSettings,
   type AiFindingVerdict,
   type App,
   type ChartSpec,
@@ -16,6 +17,7 @@ import {
 
 import { bytesToBase64 } from '@bolusi/core';
 
+import { aheadModel, type AheadModel } from '../models/assistant/ahead.js';
 import { savedCharts, type SavedChart } from '../models/assistant/charts.js';
 import { overviewModel, type OverviewModel } from '../models/assistant/overview.js';
 import {
@@ -60,6 +62,10 @@ export type ReportOutcome =
 
 export type OverviewOutcome =
   | { readonly kind: 'listed'; readonly overview: OverviewModel; readonly at: number }
+  | { readonly kind: ChartsFailure };
+
+export type AheadOutcome =
+  | { readonly kind: 'listed'; readonly overview: AheadModel; readonly at: number }
   | { readonly kind: ChartsFailure };
 
 export type ChartsOutcome =
@@ -214,6 +220,13 @@ export interface OverviewControls {
    * approval-PIN refusal, as `month` does.
    */
   readonly tax: (settings: TaxSettings | null) => Promise<'saved' | ChartsFailure>;
+  /**
+   * Perkiraan uang: the money over the next 30 days, in one store or every one, for whoever keeps
+   * the books. Never rejects.
+   */
+  readonly ahead: (storeId: string | null) => Promise<AheadOutcome>;
+  /** Its payday and "Batas aman". REJECTS only with the approval-PIN refusal, as `month` does. */
+  readonly aheadSettings: (settings: AheadSettings) => Promise<'saved' | ChartsFailure>;
 }
 
 export function createAssistantControls(deps: {
@@ -440,7 +453,10 @@ export function reportLoader(
 }
 
 export function createOverviewControls(deps: {
-  readonly charts: Pick<ChartsPort, 'overview' | 'report' | 'month' | 'tax'>;
+  readonly charts: Pick<
+    ChartsPort,
+    'overview' | 'report' | 'month' | 'tax' | 'ahead' | 'aheadSettings'
+  >;
   readonly session: Pick<AppSessionController, 'staffContext'>;
 }): OverviewControls {
   return {
@@ -480,6 +496,19 @@ export function createOverviewControls(deps: {
       const actingUserId = deps.session.staffContext()?.actingUserId ?? null;
       if (actingUserId === null) return 'denied';
       return deps.charts.tax({ actingUserId, settings });
+    },
+    ahead: async (storeId) => {
+      const actingUserId = deps.session.staffContext()?.actingUserId ?? null;
+      if (actingUserId === null) return { kind: 'denied' };
+      const outcome = await deps.charts.ahead({ actingUserId, storeId });
+      return outcome.kind === 'listed'
+        ? { kind: 'listed', overview: aheadModel(outcome.res), at: Date.now() }
+        : outcome;
+    },
+    aheadSettings: async (settings) => {
+      const actingUserId = deps.session.staffContext()?.actingUserId ?? null;
+      if (actingUserId === null) return 'denied';
+      return deps.charts.aheadSettings({ actingUserId, settings });
     },
   };
 }
