@@ -139,7 +139,11 @@ async function store(seed: number) {
       });
     },
     /** A card machine's settlement, its slip photographed on the PC. */
-    settled: (n: number, at: number, { receipt, ...slip }: { receipt: object } & object) =>
+    settled: (
+      n: number,
+      at: number,
+      { receipt, ...slip }: { receipt: object; account: string; amount: number },
+    ) =>
       money('money.card_settled', n, at, {
         ...slip,
         receipt: { ...receipt, userId: pc.userId, deviceId: pc.deviceId },
