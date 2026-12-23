@@ -253,7 +253,7 @@ export function CountCashStep({
           <Banner
             variant="warning"
             message={tm('money.card.beforeCount', { count: cards })}
-            actionLabel={tm('money.card.title')}
+            actionLabel={tm('money.card.record')}
             onAction={onOpenCards}
             testID={`${testID}.cards`}
           />

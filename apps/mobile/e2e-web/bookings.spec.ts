@@ -264,7 +264,7 @@ test('the sparepart a booking needs is picked, and asked for from the store it c
   await shoot(page, 'part-pick');
   await page
     .getByTestId('repair.bookings.booking.pick')
-    .getByText('Konektor cas Type-C universal')
+    .getByText(/Konektor cas Type-\u2060?C universal/)
     .first()
     .click();
   await expect(page.getByTestId('repair.bookings.booking.part.standing')).toContainText(

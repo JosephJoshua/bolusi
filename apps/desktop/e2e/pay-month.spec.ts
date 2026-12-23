@@ -99,6 +99,7 @@ for (const [width, height] of [
     await expect(page.getByTestId('pay.desk.payout')).toContainText('Desember 2026');
     await check(`${size}-pay-december`);
     await page.getByTestId('pay.desk.payout.submit').click();
+    await expect(page.getByTestId('toast').last()).toContainText('Desember 2026');
     await expect(page.getByTestId(`${id}.paidOn`)).toBeVisible();
     await expect(page.getByTestId(`${id}.summary`)).toContainText('Desember 2026');
     await expect(page.getByTestId(`${id}.pay`)).toHaveCount(0);

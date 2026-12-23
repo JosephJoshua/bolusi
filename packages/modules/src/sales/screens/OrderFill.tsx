@@ -351,8 +351,15 @@ const styles = StyleSheet.create({
   line: { paddingVertical: space.md, gap: space.sm },
   saidRow: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
   names: { flex: 1, gap: space.xs },
-  qtyRow: { flexDirection: 'row', alignItems: 'center', gap: space.md },
-  stock: { flex: 1 },
+  // At a large font the count goes under a long stock line, at the end, never past the edge.
+  qtyRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: space.md,
+  },
+  stock: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto' },
   lineName: { ...type.body, color: color.text, fontWeight: '600' },
   lineMissing: { ...type.body, color: color.warning, fontWeight: '600' },
   details: { ...type.bodySm, color: color.textMuted },

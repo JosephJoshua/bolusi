@@ -4,9 +4,10 @@
  */
 import type { Page } from '@playwright/test';
 
-import { atRest, expect, shoot as check, test } from './qa';
+import { atRest, expect, shoot as check, type ShootOptions, test } from './qa';
 
-const shoot = (page: Page, name: string) => check(page, 'chat', name);
+const shoot = (page: Page, name: string, options?: ShootOptions) =>
+  check(page, 'chat', name, options);
 const open = (page: Page, state: string) => page.goto(`/?screen=chat&state=${state}`);
 const tap = (page: Page, testID: string) => page.getByTestId(testID).first().click();
 
@@ -78,7 +79,8 @@ test('a message swiped to the right is answered, and a pressed quote finds its m
   await page.mouse.down();
   await page.mouse.move(box.x + 50, y, { steps: 4 });
   await page.mouse.move(box.x + 110, y, { steps: 6 });
-  await shoot(page, 'swipe-reply');
+  // The message under the finger is dragged past the edge on purpose.
+  await shoot(page, 'swipe-reply', { allow: ['side-scroll'] });
   await page.mouse.up();
   await expect(page.getByTestId('chat-target').first()).toContainText('Membalas Ani Wijayanti');
   // The swipe did not also press the message.

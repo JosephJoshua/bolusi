@@ -32,6 +32,8 @@ export interface TeamHomeProps {
   readonly sections: readonly Section[];
   /** The section to start on; the first when none is asked for. */
   readonly opensOn?: Section | null | undefined;
+  /** Someone whose pay to show open in Gaji; back from them leaves Tim. */
+  readonly payOf?: string | undefined;
   /** Absensi's and Gaji's runtime; null where the build has no pay. */
   readonly pay: PayRuntime | null;
   readonly staff: StaffPages;
@@ -48,6 +50,7 @@ export interface TeamHomeProps {
 export function TeamHome({
   sections: shown,
   opensOn = null,
+  payOf,
   pay,
   staff,
   audit,
@@ -174,6 +177,8 @@ export function TeamHome({
         <PayRuntimeProvider runtime={pay}>
           <View style={section === 'pay' ? styles.fill : styles.hidden}>
             <PaySurface
+              openUserId={payOf}
+              onReturn={onBack}
               chrome={chrome}
               place={placeAt('pay')}
               now={now}

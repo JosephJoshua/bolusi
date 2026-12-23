@@ -89,6 +89,7 @@ import {
   usePayAccountNames,
   useAskedText,
   useStaffName,
+  whenInText,
   whenText,
   kasbonFact,
 } from '../statement-view.js';
@@ -107,6 +108,8 @@ import {
 
 export interface GajiPageProps {
   readonly now: () => number;
+  /** Someone to show open, reached from another page. */
+  readonly openUserId?: string | undefined;
   /** Where the page sits in Tim: its name as the title and the place above it. */
   readonly place?: { readonly title: string; readonly trail: readonly Crumb[] } | undefined;
 }
@@ -117,10 +120,10 @@ type Task =
   | { readonly kind: 'storeCommission'; readonly current: StoreRates }
   | { readonly kind: 'bpjs'; readonly current: BpjsSettingRow };
 
-export function GajiPage({ now, place }: GajiPageProps): React.JSX.Element {
+export function GajiPage({ now, openUserId, place }: GajiPageProps): React.JSX.Element {
   const { board, can } = usePayBoard(now);
   const [, setReload] = useState(0);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(openUserId ?? null);
   useToastScope(selectedId);
   const [task, setTask] = useState<Task>({ kind: 'none' });
   // Done steps are said in a toast; the note is only kept where no toast is shown.
@@ -708,8 +711,8 @@ function PersonPane({
           testId={`${testId}.withdrawConfirm`}
         />
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
-        <div className="flex flex-col gap-8 px-6 pb-10 pt-4">
+      <div className="min-h-0 flex-1 scroll-pane-6">
+        <div className="flex flex-col gap-8 pb-10 pt-4">
           {notice === null ? null : (
             <Banner
               tone="success"
@@ -770,9 +773,7 @@ function PersonPane({
           userId={userId}
           balance={task.balance}
           onClose={close}
-          onDone={(amount) =>
-            done(tpay('pay.repay.doneFor', { amount: formatMoney(amount), name: nameWhole(title) }))
-          }
+          onDone={() => done(tpay('pay.repay.doneFor', { name: nameWhole(title) }))}
         />
       ) : task.kind === 'payout' ? (
         <PayMonthDialog
@@ -845,7 +846,7 @@ function Summary({
           <Button
             label={tpay('pay.person.setTerms')}
             variant="text"
-            className="-mr-3"
+            edge="end"
             onClick={onTerms}
             data-testid={`${testId}.setTerms`}
           />
@@ -879,7 +880,7 @@ function Summary({
             {paid !== null ? (
               <span className="text-small text-text-muted" data-testid={`${testId}.paidOn`}>
                 {tpay('pay.person.paidOn', {
-                  time: whenText(paid.createdAt),
+                  time: whenInText(paid.createdAt),
                   account: accountName(paid.account),
                 })}
               </span>
@@ -1033,7 +1034,7 @@ function KasbonHistory({
       // The section's moves sit at the end of its title, so the facts under it keep their grid.
       action={
         onKasbon === undefined && !repay ? undefined : (
-          <span className="-mr-3 flex items-center gap-1">
+          <span className="text-button-end flex items-center gap-1">
             {repay ? (
               <Button
                 label={tpay('pay.person.repay')}

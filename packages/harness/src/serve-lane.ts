@@ -8,10 +8,10 @@
 //   • the ready marker — a single, round-trippable stdout line the lane driver waits on before it runs
 //     `maestro`, carrying the bound loopback port and the provisioned credentials.
 import type { ChildProcess } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 
+import { createUuidV7Generator } from '@bolusi/core';
 import type { ProvisionResult } from '@bolusi/server/test-support';
-
-import { randomUUID } from 'node:crypto';
 
 import { defaultProvisionDeps } from '@bolusi/server/test-support';
 
@@ -133,7 +133,8 @@ export async function seedLaneManager(
   server: ProvisionableServer,
   lane: LaneCredentials,
 ): Promise<LaneManager> {
-  const userId = randomUUID();
+  // The app refuses to record anything about a person whose id is not a v7 one.
+  const userId = createUuidV7Generator({ now: () => server.clock.now(), randomBytes })();
   let systemDeviceId = '';
   const passwordVerifier = await defaultProvisionDeps.createPasswordVerifier(LANE_MANAGER.password);
   await server.forTenant(lane.tenantId, async (trx) => {

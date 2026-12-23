@@ -15,8 +15,11 @@ export function OverflowText({
   readonly text: string;
   /** The same text drawn with parts of it marked; `text` stays what the tooltip reads. */
   readonly children?: ReactNode;
-  /** Two lets a longer value (a reason, a servisan with its customer) wrap once before it is cut. */
-  readonly lines?: 1 | 2 | undefined;
+  /**
+   * Two lets a longer value (a reason, a servisan with its customer) wrap once before it is cut;
+   * three is for one that says what to do.
+   */
+  readonly lines?: 1 | 2 | 3 | undefined;
   readonly className?: string | undefined;
   readonly testId?: string | undefined;
 }): React.JSX.Element {
@@ -39,7 +42,12 @@ export function OverflowText({
           ref={ref}
           data-testid={testId}
           data-ellipsis="value"
-          className={clsx(lines === 1 ? 'block truncate' : 'line-clamp-2 break-words', className)}
+          className={clsx(
+            lines === 1 ? 'block truncate' : 'break-words',
+            lines === 2 && 'line-clamp-2',
+            lines === 3 && 'line-clamp-3',
+            className,
+          )}
         >
           {children ?? (lines === 1 ? text : holdLastWord(text))}
         </span>

@@ -166,9 +166,10 @@ describe('goods for another store filled in by Tanya AI', () => {
     cleanup();
     const more = show({}, {}, { a: 1 });
     expect(await text()).toContain('Toko Manokwari sudah meminta');
-    fireEvent.click(await screen.findByTestId('inventory.desk.aiTransfer.request'));
-    expect(more.onOpenRequest).toHaveBeenCalledWith('request');
+    // Its request leads; sending apart from it is still theirs to do.
     fireEvent.click(primary()!);
+    expect(more.onOpenRequest).toHaveBeenCalledWith('request');
+    fireEvent.click(screen.getByTestId('inventory.desk.aiTransfer.send'));
     await waitFor(() => expect(more.run).toHaveBeenCalledOnce());
     expect(more.run).toHaveBeenCalledWith(
       'sendTransfer',

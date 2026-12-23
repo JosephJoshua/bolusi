@@ -97,6 +97,41 @@ interface AmountRowBase {
 /** The text size from which every amount row puts its amount under its label. */
 export const STACK_AMOUNT_SCALE = 1.6;
 
+/** A letter's width as a share of the font size: narrow ones ("i", "t"), capitals, and the rest. */
+const NARROW = 0.33;
+const CAPITAL = 0.7;
+const LETTER = 0.57;
+
+/** A little more than the label takes on one line, without measuring it on screen. */
+function lineWidth(label: string, fontSize: number): number {
+  let share = 0;
+  for (const letter of label)
+    share += /[ .,:'()\-ijlrtf]/.test(letter) ? NARROW : /[A-Zmw]/.test(letter) ? CAPITAL : LETTER;
+  return share * fontSize;
+}
+
+function longestWord(label: string): string {
+  return label
+    .split(' ')
+    .reduce((longest, word) => (word.length > longest.length ? word : longest));
+}
+
+/**
+ * The room a label keeps beside its amount: what a short one needs ("Tunai"), so its amount stays
+ * on its line, and a fair share of the row for a longer one, which wraps in it. A value in words
+ * ("Kurang Rp 5.000") leaves the label more, as it can wrap too.
+ */
+function labelFloor(
+  label: string,
+  strong: boolean,
+  share: number,
+  textScale: number,
+  width: number,
+): number {
+  const { fontSize } = strong ? type.bodyBold : type.bodySm;
+  return Math.min(lineWidth(label, fontSize * textScale), width * share);
+}
+
 export function AmountRow({
   label,
   detail,
@@ -119,7 +154,8 @@ export function AmountRow({
   const below = detailWide || footer !== undefined;
   // At a very large font every row's amount goes under its label, so a list reads one way whatever
   // each amount's width; below that, only an amount with no room beside the label moves.
-  const stacked = useViewport().textScale >= STACK_AMOUNT_SCALE;
+  const { textScale, width } = useViewport();
+  const stacked = textScale >= STACK_AMOUNT_SCALE;
   const shown =
     typeof value === 'string' ? value : signed ? formatSignedMoney(value) : formatMoney(value);
   const detailText =
@@ -157,7 +193,17 @@ export function AmountRow({
         <View
           style={[
             styles.rowText,
-            typeof value === 'string' && styles.rowTextBesideWords,
+            {
+              minWidth: labelFloor(
+                // Beside a button the label wraps between its words, rather than send the amount to
+                // the middle of the row.
+                action === undefined ? label : longestWord(label),
+                strong,
+                typeof value === 'string' ? 0.45 : 0.36,
+                textScale,
+                width,
+              ),
+            },
             stacked && styles.rowTextStacked,
           ]}
         >
@@ -267,10 +313,7 @@ const styles = StyleSheet.create({
   },
   // The label takes what the amount leaves and wraps there; the amount moves under it only when
   // even a fair share of the row is not left for the label.
-  rowText: { flex: 1, minWidth: '40%' },
-  // Beside a value in words ("Kurang Rp 5.000") the label keeps more: the words wrap at their
-  // spaces instead of squeezing the label to a few letters a line at a large font.
-  rowTextBesideWords: { minWidth: '55%' },
+  rowText: { flex: 1 },
   rowTextStacked: { minWidth: '100%' },
   // Level with the amount, on the label's first line.
   action: { alignSelf: 'flex-start' },

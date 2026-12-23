@@ -61,6 +61,7 @@ export function StockElsewhereSection({
                 <TextButton
                   label={ti('inventory.elsewhere.ask')}
                   onPress={() => onAsk(elsewhere.askOf(store))}
+                  edge="end"
                   testID={`${testID}.ask.${store.storeId}`}
                 />
               ) : null}

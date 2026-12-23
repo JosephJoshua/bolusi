@@ -213,8 +213,8 @@ describe('the drawer', () => {
     // A cashier is not offered other money in.
     expect(screen.query('money.move.kind.income')).toBeNull();
     await press(screen, 'money.move.category.transport');
-    // A store cost waits on its receipt photo; the empty tile says so, not a hint under the button.
-    expect(screen.query('money.move.primaryHint')).toBeNull();
+    // A store cost waits on its receipt photo, said beside the button: the tile may be out of view.
+    expect(text(screen, 'money.move.primaryHint')).toBe('Ambil foto nota.');
     await press(screen, 'money.move.receipt.press');
     await press(screen, 'money.move.primary');
 

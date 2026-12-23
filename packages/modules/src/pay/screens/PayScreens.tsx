@@ -61,6 +61,7 @@ import {
   usePayAccountNames,
   useAskedText,
   useStaffName,
+  whenInText,
   whenText,
   kasbonFact,
 } from '../statement-view.js';
@@ -230,6 +231,7 @@ export function PersonPay({
       syncChip={chrome.syncChip}
       avatar={chrome.avatar}
       onBack={hideBack ? undefined : onBack}
+      backLabel={t('core.action.back')}
       bottomAction={bottomAction}
       banner={banner}
       overlay={
@@ -372,7 +374,7 @@ function MonthSummary({
           {paid !== null ? (
             <Text style={styles.status} testID={`${testID}.paidOn`}>
               {tpay('pay.person.paidOn', {
-                time: whenText(paid.createdAt),
+                time: whenInText(paid.createdAt),
                 account: nameWhole(accountName(paid.account)),
               })}
             </Text>
@@ -829,6 +831,7 @@ export function OwnPay({
       syncChip={chrome.syncChip}
       avatar={chrome.avatar}
       onBack={onBack}
+      backLabel={t('core.action.back')}
       testID={testID}
     >
       {pay.status === 'loading' ? (

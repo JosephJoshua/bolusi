@@ -179,7 +179,7 @@
     "addTitle": "Barang baru",
     "editTitle": "Ubah barang",
     "name": "Nama barang",
-    "namePlaceholder": "Contoh: LCD Redmi Note 10 + frame",
+    "namePlaceholder": "Contoh: LCD Oppo A57",
     "code": "Kode (opsional)",
     "fits": "Cocok untuk HP (opsional)",
     "stock": "Stok sekarang",
@@ -245,6 +245,7 @@
     "taken": "Diambil untuk {use}",
     "putBack": "Dikembalikan dari {use}",
     "received": "Diterima dari {source}",
+    "receivedPlain": "Barang diterima",
     "transferOut": "Dikirim melalui {transfer}",
     "transferIn": "Diterima dari {transfer}",
     "transferBack": "Kembali dari {transfer}",
@@ -590,7 +591,7 @@
         "date": "Tanggal"
       },
       "close": "Tutup kiriman",
-      "searchHint": "Cari nomor kiriman, toko, atau pengirim",
+      "searchHint": "Cari nomor, toko",
       "filter": {
         "direction": "Arah",
         "out": "Dikirim",
@@ -888,7 +889,7 @@
       },
       "save": "Simpan {count} baris",
       "left": "{count} baris belum disimpan. Hitung ulang, atau ketik angka dari lembar.",
-      "done": "Hitungan dari foto disimpan",
+      "done": "Hitungan dari foto disimpan.",
       "photoUnavailable": "Foto belum tersedia",
       "photoMismatch": "Foto tidak cocok",
       "zoomIn": "Perbesar",
@@ -939,7 +940,7 @@
   },
   "priceCheck": {
     "section": "Cek harga",
-    "search": "Cari barang atau tipe HP",
+    "search": "Cari barang, tipe HP",
     "priceFor": "Harga untuk",
     "noPrice": "Belum ada harga",
     "more": "Muat lagi"
@@ -1149,7 +1150,7 @@
       "waitingBooking": "janji {day}"
     },
     "detail": {
-      "nothingHere": "Tidak ada stok di sini untuk permintaan ini. Hitung stok dulu, atau tolak permintaannya.",
+      "nothingHere": "Tidak ada stok di sini untuk permintaan ini. Hitung stok terlebih dahulu, atau tolak permintaannya.",
       "lines": "Barang",
       "line": "Stok di sini {onHand}",
       "reason": "Alasan: {reason}",

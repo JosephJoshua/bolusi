@@ -20,7 +20,7 @@ import {
   WEB_LOGIN_NAME_MIN,
   type WebLoginFailure,
 } from '@bolusi/core';
-import { formatDateTime, t } from '@bolusi/i18n';
+import { formatDayTimeInText, t } from '@bolusi/i18n';
 
 /** Where the owner is in the flow. */
 export type StaffStep =
@@ -161,7 +161,7 @@ export function deactivateMessage(name: string, devices: readonly UnsyncedDevice
       : t('auth.staff.deactivateUnsynced', {
           devices: list,
           name,
-          time: formatDateTime(Math.min(...synced)),
+          time: formatDayTimeInText(Math.min(...synced)),
         });
   return `${warning} ${body}`;
 }

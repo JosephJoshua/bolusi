@@ -4,7 +4,7 @@
  * where each Olsera category goes, then import. The reading, the plan and the saving are the shared
  * hook's; this screen only draws them, like the PC page.
  */
-import { formatMoney, formatNumber, t } from '@bolusi/i18n';
+import { formatMoney, formatNumber, joinFactsWhole, keepCodeWhole, t } from '@bolusi/i18n';
 import {
   Banner,
   Chip,
@@ -443,9 +443,7 @@ const UnitRow = memo(function UnitRow({
     unit.code,
     unit.barcode,
     `${ti('inventory.olsera.col.row')} ${formatNumber(unit.row)}`,
-  ]
-    .filter((s): s is string => s !== null)
-    .join(' · ');
+  ].filter((s): s is string => s !== null);
   const price = unit.listPrice ?? unit.storePrice ?? (line.asOptions ? line.productPrice : null);
   const facts = [
     unit.action === 'skip'
@@ -469,7 +467,7 @@ const UnitRow = memo(function UnitRow({
       <ValueText lines={3} style={styles.strong}>
         {unit.name}
       </ValueText>
-      <Text style={styles.small}>{[category, codes].join(' · ')}</Text>
+      <Text style={styles.small}>{joinFactsWhole([category, ...codes.map(keepCodeWhole)])}</Text>
       {facts === '' ? null : <Text style={[styles.body, styles.facts]}>{facts}</Text>}
       {notes.length === 0 ? null : (
         <View style={styles.notes}>

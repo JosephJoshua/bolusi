@@ -310,15 +310,8 @@ export function PaymentChecks({ now }: { readonly now: () => number }): React.JS
                 testId={`${testId}.empty`}
               />
             }
-            // Three lines a payment (for whom, by what and when, who took it), and a fourth for a
-            // settlement's difference, or for who answered while any shown line has an answer.
-            rowHeight={
-              rows.some((row) => row.card !== null)
-                ? 108
-                : rows.some((row) => row.entry?.checkedOutcome != null)
-                  ? 96
-                  : 76
-            }
+            // Measured: three lines a payment, a fourth for who answered or a settlement's difference.
+            rowHeight={56}
             rowAlign="start"
             label={tm('money.checks.title')}
             testId={`${testId}.table`}

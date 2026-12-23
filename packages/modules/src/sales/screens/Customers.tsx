@@ -908,7 +908,7 @@ function CustomerBody({
           }
         >
           <Text style={styles.phone} testID={`${testID}.phone`}>
-            {row.phone === null ? '' : formatPhone(row.phone)}
+            {row.phone === null ? tsales('sales.customerList.noPhone') : formatPhone(row.phone)}
           </Text>
         </InlineAction>
         <Text style={styles.since}>

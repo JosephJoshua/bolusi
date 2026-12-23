@@ -121,21 +121,29 @@ function OpenTransfer({
       onClearError={form.runner.clearError}
       hint={form.hint}
       hintWarns={form.requestId !== null}
-      primary={{
-        label: ti('inventory.transfer.ai.send'),
-        onPress: form.send,
-        disabled: !form.ready,
-        busy: form.busy,
-      }}
+      // Goods the other store already asked for go out from its request, so that leads.
+      primary={
+        form.requestId === null
+          ? {
+              label: ti('inventory.transfer.ai.send'),
+              onPress: form.send,
+              disabled: !form.ready,
+              busy: form.busy,
+            }
+          : {
+              label: ti('inventory.transfer.ai.openRequest'),
+              onPress: () => onOpenRequest(form.requestId!),
+            }
+      }
       secondary={[
         { label: form.turn.label, onPress: form.turn.press, testID: `${TEST_ID}.edit` },
-        ...(form.requestId === null
+        ...(form.requestId === null || !form.ready
           ? []
           : [
               {
-                label: ti('inventory.transfer.ai.openRequest'),
-                onPress: () => onOpenRequest(form.requestId!),
-                testID: `${TEST_ID}.request`,
+                label: ti('inventory.transfer.ai.send'),
+                onPress: form.send,
+                testID: `${TEST_ID}.send`,
               },
             ]),
       ]}

@@ -292,7 +292,7 @@ function BookingList({
         return {
           kind: 'empty',
           empty:
-            query.data.length === 0
+            query.data.length === 0 && filter === 'upcoming'
               ? { title: tn('repair.booking.none'), hint: tn('repair.booking.noneHint') }
               : {
                   title: tn(

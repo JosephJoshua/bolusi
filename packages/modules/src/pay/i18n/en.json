@@ -404,6 +404,7 @@
     "noneLate": "Nobody came late or was missing.",
     "empty": "No clocks this month.",
     "noStart": "Set a start time to count who is late.",
+    "noStartOwner": "The owner has not set a start time yet.",
     "setup": "Set start time",
     "startLine": "Starts {time} · {grace} min grace",
     "farIn": "Clocked in far from the store",

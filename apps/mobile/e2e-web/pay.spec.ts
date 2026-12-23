@@ -469,9 +469,7 @@ test('a missing day and leave in Absensi: Tidak masuk, a day opened, leave recor
   await fill(page, 'pay.leave.note', 'Urusan keluarga');
   await shoot(page, '28-leave-form');
   await tap(page, 'pay.leave.primary');
-  await expect(page.getByTestId('pay.attendance.notice')).toContainText(
-    'Izin Maria Kogoya tercatat.',
-  );
+  await expect(toast(page)).toContainText('Izin Maria Kogoya dicatat.');
   await expect(page.getByTestId('pay.attendance.late.u-maria')).toContainText('Izin 1 hari');
   await expect(page.getByTestId('pay.attendance.late.u-maria')).not.toContainText('Tidak masuk');
   // Budi's sick day opened: what was recorded, by whom, and taken away after asking.
@@ -487,7 +485,7 @@ test('a missing day and leave in Absensi: Tidak masuk, a day opened, leave recor
   await expect(page.getByTestId('pay.attendance.open.removeConfirm')).toBeVisible();
   await shoot(page, '30-leave-remove');
   await tap(page, 'pay.attendance.open.removeConfirm.confirm');
-  await expect(page.getByTestId('pay.attendance.notice')).toContainText('Catatan Sakit dihapus.');
+  await expect(toast(page)).toContainText('Catatan Sakit dihapus.');
   // The form from the list picks the person first.
   await tap(page, 'pay.attendance.leave');
   await expect(page.getByTestId('pay.leave.people')).toBeVisible();

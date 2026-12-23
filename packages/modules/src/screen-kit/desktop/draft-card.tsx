@@ -201,7 +201,9 @@ export function DraftCard({
               {hint}
             </p>
           )}
-          <div className={`flex flex-wrap items-center gap-2 ${actionsAtEnd ? 'justify-end' : ''}`}>
+          <div
+            className={`flex flex-wrap items-center gap-2 ${actionsAtEnd ? 'text-button-end justify-end' : ''}`}
+          >
             {primary === undefined ? null : (
               <Button
                 variant="primary"

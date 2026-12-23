@@ -53,6 +53,9 @@ type View =
   | { readonly kind: 'undo'; readonly userId: string; readonly undo: PayUndo };
 
 export interface PaySurfaceProps {
+  /** Someone to show open, reached from another screen; back from them returns there (`onReturn`). */
+  readonly openUserId?: string | undefined;
+  readonly onReturn?: (() => void) | undefined;
   readonly chrome: ScreenChrome;
   readonly place: PlaceHeader;
   readonly now: () => number;
@@ -68,6 +71,8 @@ function shownPerson(view: View): string | null {
 }
 
 export function PaySurface({
+  openUserId,
+  onReturn,
   chrome,
   place,
   now,
@@ -75,7 +80,9 @@ export function PaySurface({
   onRegisterDiscardGuard,
 }: PaySurfaceProps): React.JSX.Element {
   const runtime = usePayRuntime();
-  const [view, setView] = useState<View>({ kind: 'list' });
+  const [view, setView] = useState<View>(
+    openUserId === undefined ? { kind: 'list' } : { kind: 'person', userId: openUserId },
+  );
   useToastScope(shownPerson(view));
   // Done steps are said in a toast; the note is only kept where no toast is shown.
   const { note: notice, say: setNotice } = useDoneNote();
@@ -90,6 +97,17 @@ export function PaySurface({
 
   const beside = view.kind === 'list' || view.kind === 'person';
   const split = useListDetailSplit() && beside;
+
+  // Kept from the first render: the opener clears its ask once the screen is up.
+  const [reached] = useState(openUserId);
+  /** Back from a person: the list, or whatever screen opened them. */
+  const leavePerson = useCallback(
+    (userId: string): void => {
+      if (onReturn !== undefined && userId === reached) onReturn();
+      else setView({ kind: 'list' });
+    },
+    [onReturn, reached],
+  );
 
   /** Where a step goes back to: the person it was for, else the list. */
   const home = useCallback((userId: string | null): View => {
@@ -106,7 +124,11 @@ export function PaySurface({
       return;
     }
     const back = (): void => {
-      if (view.kind === 'person' || view.kind === 'storeCommission' || view.kind === 'bpjs') {
+      if (view.kind === 'person') {
+        leavePerson(view.userId);
+        return;
+      }
+      if (view.kind === 'storeCommission' || view.kind === 'bpjs') {
         setView({ kind: 'list' });
         return;
       }
@@ -117,7 +139,7 @@ export function PaySurface({
     };
     onRegisterPlaceStep?.({ back, listBeside: split });
     return () => onRegisterPlaceStep?.(null);
-  }, [view, split, home, onRegisterPlaceStep]);
+  }, [view, split, home, leavePerson, onRegisterPlaceStep]);
 
   const done = (to: View, message: string): void => {
     setNotice(message);
@@ -154,7 +176,7 @@ export function PaySurface({
         userId={view.userId}
         now={now}
         hideBack={split}
-        onBack={() => setView({ kind: 'list' })}
+        onBack={() => leavePerson(view.userId)}
         onPay={(statement, at) => setView({ kind: 'payout', userId: view.userId, statement, at })}
         onKasbon={() => setView({ kind: 'kasbon', userId: view.userId })}
         onRepay={(balance) => setView({ kind: 'repay', userId: view.userId, balance })}
@@ -209,11 +231,10 @@ export function PaySurface({
             chrome={chrome}
             userId={view.userId}
             balance={view.balance}
-            onDone={(amount) =>
+            onDone={() =>
               done(
                 home(view.userId),
                 tpay('pay.repay.doneFor', {
-                  amount: formatMoney(amount),
                   name: nameWhole(name(view.userId)),
                 }),
               )

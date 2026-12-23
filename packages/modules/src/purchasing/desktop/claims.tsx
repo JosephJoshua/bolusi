@@ -131,6 +131,7 @@ export function ClaimsPanel({
         <h3 className="text-heading font-semibold text-text">{tp('purchasing.view.claims')}</h3>
         {groups.length > SHOWN_ABOVE_RETURNS ? (
           <Button
+            edge="end"
             label={`${tp('purchasing.claim.all')} (${String(groups.length)})`}
             variant="text"
             onClick={() => setListing(true)}

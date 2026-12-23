@@ -7,6 +7,7 @@ import {
   formatDay,
   formatDayInText,
   formatDayTime,
+  formatDayTimeInText,
   formatMoney,
   keepNumbersWhole,
 } from '@bolusi/i18n';
@@ -185,6 +186,11 @@ export function monthText(month: string): string {
 /** A moment on screen that never splits between its date and time. */
 export function whenText(at: number): string {
   return keepNumbersWhole(formatDayTime(at));
+}
+
+/** `whenText` inside a sentence: "Dibayar kemarin 14.30". */
+export function whenInText(at: number): string {
+  return keepNumbersWhole(formatDayTimeInText(at));
 }
 
 /** A day on screen: `23/06/2026`. */

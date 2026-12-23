@@ -67,6 +67,7 @@ export function ModelsField({
                 label={ti('inventory.form.removeFit')}
                 accessibilityLabel={`${ti('inventory.form.removeFit')} ${fitLabel(fit)}`}
                 onPress={() => onChange(value.filter((_, j) => j !== i))}
+                edge="end"
                 testID={`${testID}.remove.${String(i)}`}
               />
             }

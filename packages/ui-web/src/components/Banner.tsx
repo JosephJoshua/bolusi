@@ -40,11 +40,15 @@ export function Banner({
   const Icon = icon ?? ICON[tone];
   // The button goes under the words where beside them it would squeeze them into a narrow column.
   const words = (
-    <div className="flex min-w-0 flex-1 flex-wrap items-start gap-x-3 gap-y-2">
+    <div className="flex min-w-0 flex-1 flex-wrap items-start gap-x-3 gap-y-3">
       <p className={clsx('min-w-0', message.length > 60 ? 'flex-[1_1_18rem]' : 'flex-[1_1_12rem]')}>
         {holdLastWord(message)}
       </p>
-      {action === undefined || action === null ? null : <div className="ml-auto">{action}</div>}
+      {action === undefined || action === null ? null : (
+        // A compact button is taller than a line: the padding takes the rest, so the icon, the first
+        // line and the button stand level.
+        <div className="-my-1">{action}</div>
+      )}
     </div>
   );
   return (

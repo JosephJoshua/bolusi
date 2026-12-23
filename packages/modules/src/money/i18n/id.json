@@ -101,8 +101,8 @@
     "bookEntryNotFound": "Catatan pembukuan ini tidak ada di toko ini.",
     "loanNotFound": "Pinjaman ini tidak ada atau sudah dibatalkan.",
     "aboveLoan": "Cicilan pokok lebih besar dari sisa pinjaman.",
-    "openingRecorded": "Saldo awal rekening ini sudah dicatat. Batalkan dulu yang lama.",
-    "loanHasPayments": "Pinjaman ini sudah ada pembayarannya. Batalkan pembayarannya dulu.",
+    "openingRecorded": "Saldo awal rekening ini sudah dicatat. Batalkan terlebih dahulu yang lama.",
+    "loanHasPayments": "Pinjaman ini sudah ada pembayarannya. Batalkan pembayarannya terlebih dahulu.",
     "notDepositCustomer": "Titipan hanya dapat digunakan untuk pelanggan yang menitipkannya.",
     "aboveDeposit": "Melebihi sisa titipan pelanggan ini.",
     "depositSpent": "Titipan ini sudah digunakan, jadi tidak dapat dibatalkan.",
@@ -633,6 +633,8 @@
       "refund": "Uang dikembalikan",
       "ask": "Tandai pembayaran yang tidak ada di struk.",
       "confirm": "Tetap tandai cocok",
+      "missing": "Tidak ada di struk",
+      "doneMissing": "{title} ditandai tidak ada di struk.",
       "none": "Tidak ada pembayaran EDC di Bolusi untuk settlement ini."
     }
   },
@@ -845,6 +847,7 @@
     "unreadable": "Belum dapat dibaca di perangkat ini. Buka lagi percakapan ini."
   },
   "card": {
+    "record": "Catat",
     "title": "Settlement EDC",
     "waiting": "{count} pembayaran belum settlement",
     "noneWaiting": "Semua pembayaran sudah settlement",

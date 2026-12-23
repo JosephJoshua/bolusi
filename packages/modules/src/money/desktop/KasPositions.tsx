@@ -39,7 +39,7 @@ export function KasPositions({
   const { period, setPeriod, query } = useMoneyPositions(now, nonce);
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto px-6 py-6" data-testid={testId}>
+    <div className="min-h-0 flex-1 scroll-pane-6 py-6" data-testid={testId}>
       <div className="flex max-w-5xl flex-col gap-6">
         <QueryPanel query={query} onRetry={() => setNonce((n) => n + 1)}>
           {({ rows, deposits, uses }) => {

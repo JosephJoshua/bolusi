@@ -13,7 +13,7 @@
 import { Text } from '../text.js';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { color, radius, size, space, touch, type } from '../tokens.js';
+import { border, color, radius, size, space, touch, type } from '../tokens.js';
 import { Icon, type IconName } from './Icon.js';
 
 /** Tones are the §1.1 semantic pairs — each one is a contrast-validated fg/bg pair in `tokens.ts`. */
@@ -43,7 +43,10 @@ const HIT_SLOP_Y = (touch.min - size.chip) / 2;
 
 const styles = StyleSheet.create({
   base: {
-    height: size.chip,
+    minHeight: size.chip,
+    // Words too long for the row ("Cukup untuk menutup kekurangan" at a large font) take two lines.
+    maxWidth: '100%',
+    paddingVertical: border.focus,
     borderRadius: radius.sm,
     paddingHorizontal: space.sm,
     flexDirection: 'row',
@@ -53,6 +56,7 @@ const styles = StyleSheet.create({
   label: {
     ...type.caption,
     marginLeft: space.xs,
+    flexShrink: 1,
   },
 });
 

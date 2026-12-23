@@ -164,8 +164,8 @@ export function PartPane({
           ) : (
             <>
               {renderHeader(row)}
-              <div className="min-h-0 flex-1 overflow-y-auto [@media(max-height:700px)]:flex-none [@media(max-height:700px)]:overflow-visible">
-                <div className="flex flex-col gap-8 px-6 pb-10 pt-4">
+              <div className="min-h-0 flex-1 scroll-pane-6 [@media(max-height:700px)]:flex-none [@media(max-height:700px)]:overflow-visible">
+                <div className="flex flex-col gap-8 pb-10 pt-4">
                   {banner}
                   {renderBody(row)}
                 </div>
@@ -302,6 +302,8 @@ export function PartPane({
                 </div>
                 {canManage && !row.archived ? (
                   <Button
+                    className="-my-1.5"
+                    edge="end"
                     label={ti('inventory.reorder.edit')}
                     variant="text"
                     onClick={() => {
@@ -326,6 +328,8 @@ export function PartPane({
                 </div>
                 {canManage && !row.archived ? (
                   <Button
+                    className="-my-1.5"
+                    edge="end"
                     label={ti('inventory.pack.edit')}
                     variant="text"
                     onClick={() => {
@@ -366,6 +370,8 @@ export function PartPane({
                 </div>
                 {consignment.canSet && !row.archived ? (
                   <Button
+                    className="-my-1.5"
+                    edge="end"
                     label={ti(
                       row.consignedBy === null
                         ? 'inventory.consignment.set'

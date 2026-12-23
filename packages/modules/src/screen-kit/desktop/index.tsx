@@ -146,6 +146,7 @@ export function TaskDialog({
   hint,
   summary,
   secondary,
+  nothingToKeep = false,
   remove,
   size = 'sm',
   children,
@@ -176,6 +177,8 @@ export function TaskDialog({
         readonly testId: string;
       }
     | undefined;
+  /** Nothing is left to do here: the submit only closes it, so Kembali would be the same button. */
+  readonly nothingToKeep?: boolean | undefined;
   /**
    * A move that takes the record away (Arsipkan): red text at the start of the buttons' line, apart
    * from Kembali and the task's own button. It asks first itself.
@@ -235,7 +238,7 @@ export function TaskDialog({
           <>
             {/* "Kembali", never "Batal": beside "Batalkan …" the two read alike. With two ways to
                 finish, those two are the footer and the ✕ (or Escape) leaves. */}
-            {secondary === undefined ? (
+            {secondary === undefined && !nothingToKeep ? (
               <Button label={t('core.action.back')} onClick={requestClose} />
             ) : null}
             {secondary === undefined ? null : (

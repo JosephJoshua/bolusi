@@ -57,6 +57,7 @@ export function ReceiptPrinterScreen({
                 label={tsales('sales.receipt.bluetoothSearch')}
                 onPress={settings.reload}
                 disabled={settings.loading}
+                edge="end"
                 testID={`${testID}.search`}
               />
             </View>
