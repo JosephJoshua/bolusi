@@ -9,7 +9,7 @@ import {
   type ForecastInput,
   type KnownOut,
 } from '@bolusi/modules/money';
-import { PAYDAY_MONTH_END, paydaysToCome } from '@bolusi/modules/pay';
+import { monthPaidOn, PAYDAY_MONTH_END, paydaysToCome } from '@bolusi/modules/pay';
 import type { AheadRes, AheadSettings } from '@bolusi/schemas';
 
 const SORONG = { id: '01920000-0000-7000-8000-00000000d001', name: 'Toko Sorong Kota' };
@@ -73,7 +73,7 @@ export function demoAhead(
         payday: settings.payday ?? PAYDAY_MONTH_END,
         today,
         until: addDays(today, FORECAST_DAYS),
-        lastPaidOn: addDays(today, -29),
+        paidMonths: [monthPaidOn(addDays(today, -29))],
         since: addDays(today, -300),
       }).map((day): Coming => ({
         id: `${store.id}:${day}`,

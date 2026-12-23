@@ -9,9 +9,12 @@ import type { SignedOperation } from '@bolusi/schemas';
 
 import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
+import { readClaimPartsMissing, readPartsAfterCancel } from '../src/repair/below-list-flags.js';
 import { registerRepairCatalog } from '../src/repair/i18n.js';
 import { eventNote } from '../src/repair/labels.js';
 import { accessoriesRemoved, pricedWithoutRepairType } from '../src/repair/rules.js';
+import { demoRepairRuntime } from '../src/repair/demo.js';
+import { INVENTORY_PERMISSION } from '../src/inventory/constants.js';
 
 import {
   ORIGINAL_PARTS,
@@ -96,5 +99,30 @@ describe('an accessory taken off a servisan', () => {
       { item: 'box', label: null },
     ]);
     expect(flagged).toBe(false);
+  });
+});
+
+describe('flags about parts', () => {
+  test('are left out for someone who may not see the stock, not failing their whole page', async () => {
+    const demo = demoRepairRuntime();
+    const inventory = {
+      ...demo.inventory!,
+      hasPermission: (permission: string) =>
+        permission !== INVENTORY_PERMISSION.read && demo.inventory!.hasPermission(permission),
+      query: () => Promise.reject(new Error('PERMISSION_DENIED')),
+    } as unknown as typeof demo.inventory;
+    const flag = {
+      id: 'c1',
+      entityId: (await demo.query('listTickets', {})).rows[0]!.id,
+      authors: [],
+    };
+    const conflicts = {
+      ...demo.conflicts!,
+      hasPermission: () => true,
+      query: () => Promise.resolve({ rows: [flag], nextCursor: null }),
+    } as unknown as typeof demo.conflicts;
+    for (const read of [readPartsAfterCancel, readClaimPartsMissing]) {
+      expect(await read({ ...demo, inventory }, conflicts)).toBeNull();
+    }
   });
 });

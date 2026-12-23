@@ -672,7 +672,6 @@ export async function onTheWay(qctx: Qctx): Promise<ReadonlyMap<string, number>>
     .select('id')
     .where('tenantId', '=', qctx.tenantId)
     .where('toStoreId', '=', qctx.storeId)
-    .where('cancelledAt', 'is', null)
     .execute();
   const states = await loadTransferStates(
     qctx.db,

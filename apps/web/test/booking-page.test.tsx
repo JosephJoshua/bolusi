@@ -129,6 +129,11 @@ test('an hour that went by asks for another one, and a page turned off says so',
   next();
   await screen.findByTestId('booking-step-when');
   expect(screen.getByText('Jam itu tidak tersedia lagi. Pilih jam lain.')).toBeTruthy();
+  // One press of back goes one question back from there too.
+  await waitFor(() => expect(window.history.state).toEqual({ bookingStep: 2 }));
+  tap('booking-back');
+  await screen.findByTestId('booking-step-problem');
+  next();
   tap('booking-hour-11.00');
   next();
   next();

@@ -254,7 +254,8 @@ An arrival is priced by the server at the sender's average when the part left
 part gets a price.
 An owner of the receiving store can void an arrival with a reason
 (`inventory.receipt_reversed` first, then `inventory.transfer_arrival_voided`): it no
-longer counts as arrived, so the transfer goes back to `sent` or `partial`, and
+longer counts as arrived, so the transfer goes back to `sent` or `partial` (a
+cancelled one too, when its arrival had already been settled), and
 its parts leave stock; refused once they moved on, as a delivery's void.
 
 ## Stock opname

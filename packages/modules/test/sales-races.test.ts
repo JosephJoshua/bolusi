@@ -171,7 +171,8 @@ function wrongWith(s: Standing, before: Standing, step: string): string[] {
     s.bill !== 2 * PRICE.case - (s.cancelled ? 2 * PRICE.case : s.returnedAmount)
       ? `bills ${s.bill}`
       : '',
-    s.paid < 0 ? 'more given back than came in' : '',
+    // A swap moves the goods' value on, no money: with the payment cancelled meanwhile they owe it.
+    s.paid < 0 && step !== 'exchange' ? 'more given back than came in' : '',
     step === GIVE_BACK && s.paid < before.paid && s.balance > 0
       ? `the counter gave back ${s.balance} the customer still owes`
       : '',
