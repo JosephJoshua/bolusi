@@ -12,7 +12,6 @@ import {
   ConfirmDialog,
   OverflowText,
   PageHeader,
-  PhotoViewer,
   RollingText,
   SearchField,
   Section,
@@ -22,16 +21,19 @@ import {
   type ColumnDef,
 } from '@bolusi/ui-web';
 import type { MediaRef } from '@bolusi/schemas';
-import { ArrowDownUp, ChevronLeft, ChevronRight, Inbox, ReceiptText } from 'lucide-react';
+import {
+  ArrowDownUp,
+  CreditCard,
+  ChevronLeft,
+  ChevronRight,
+  Inbox,
+  ReceiptText,
+} from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
-import {
-  capturedThumbnailRef,
-  usePlaceOpen,
-  useThumbnailState,
-  type PlaceOpen,
-} from '../../screen-kit/index.js';
+import { usePlaceOpen, type PlaceOpen } from '../../screen-kit/index.js';
+import { cardsButtonLabel, useCardMachines } from '../card-settlement-form.js';
 import { countsBlind, type CostPrefill } from '../cash-forms.js';
 import type { KasOpenTarget } from '../kas.js';
 import { ChoiceFacet, TableFrame } from '../../screen-kit/desktop/table.js';
@@ -101,12 +103,15 @@ import {
 } from './KasDialogs.js';
 import { KasPositions } from './KasPositions.js';
 import { PaymentChecks } from './PaymentChecks.js';
+import { ReceiptViewer } from './ReceiptViewer.js';
+import { CardSettlementDialog } from './CardSettlement.js';
 import { paperDate } from '../../screen-kit/paper-dates.js';
 
 type KasTab = 'today' | 'history' | 'positions' | 'checks';
 
 type Task =
   | { readonly kind: 'count' }
+  | { readonly kind: 'cards' }
   | { readonly kind: 'move'; readonly prefill?: CostPrefill | undefined }
   | {
       readonly kind: 'settle';
@@ -179,10 +184,11 @@ export function KasPage({
   const turnedDown = turnedDownLines(asks, dayStart(now()), about).filter(
     (line) => !seen.has(line.id),
   );
+  const machines = useCardMachines();
   // An owner's Cocokkan mutasi, with how many still wait on its tab.
   const mayCheck = useMayCheckPayments();
   const checks = usePaymentChecks(1, 0);
-  const toCheck = checks.status === 'ready' ? checksCount(checks.data) : null;
+  const toCheck = checks.status === 'ready' ? checksCount(checks.data, dayStart(now())) : null;
   // A visit has no day of a drawer: it opens on the statement check, or where the money sits (with
   // the drawers' differences to settle). Its records stay, where a cash move is cancelled.
   const tab: KasTab = visiting && picked === 'today' ? (mayCheck ? 'checks' : 'positions') : picked;
@@ -202,6 +208,14 @@ export function KasPage({
                 icon={ArrowDownUp}
                 onClick={() => setTask({ kind: 'move' })}
                 data-testid="money.desk.kas.move"
+              />
+            ) : null}
+            {machines.length > 0 && !visiting && tab !== 'positions' && tab !== 'checks' ? (
+              <Button
+                label={cardsButtonLabel(machines)}
+                icon={CreditCard}
+                onClick={() => setTask({ kind: 'cards' })}
+                data-testid="money.desk.kas.cards"
               />
             ) : null}
             {may.count && !visiting && tab !== 'positions' && tab !== 'checks' ? (
@@ -302,8 +316,10 @@ export function KasPage({
           now={now}
           cartsLeft={cartsLeft}
           onOpenSell={onOpenSell}
+          onOpenCards={() => setTask({ kind: 'cards' })}
         />
       ) : null}
+      {task?.kind === 'cards' ? <CardSettlementDialog onDone={close} onClose={close} /> : null}
       {task?.kind === 'move' ? (
         <MoveCashDialog onDone={close} onClose={close} prefill={task.prefill} />
       ) : null}
@@ -1121,51 +1137,12 @@ function History({
         label={tm('money.history.title')}
         testId={`${testId}.table`}
       />
-      <ReceiptViewer receipt={receipt} onClose={() => setReceipt(null)} />
+      <ReceiptViewer
+        title={tm('money.history.receiptTitle')}
+        receipt={receipt}
+        onClose={() => setReceipt(null)}
+      />
     </div>
-  );
-}
-
-/** A store cost's receipt photo, full size, hash-checked before it shows. */
-function ReceiptViewer({
-  receipt,
-  onClose,
-}: {
-  readonly receipt: MediaRef | null;
-  readonly onClose: () => void;
-}): React.JSX.Element {
-  const runtime = useMoneyRuntime();
-  const state = useThumbnailState(
-    runtime.loadThumbnail,
-    receipt === null ? null : capturedThumbnailRef(receipt),
-  );
-  return (
-    <PhotoViewer
-      photos={
-        receipt === null
-          ? []
-          : [
-              {
-                key: receipt.mediaId,
-                caption: tm('money.history.receiptTitle'),
-                group: tm('money.history.receiptTitle'),
-                state,
-              },
-            ]
-      }
-      index={receipt === null ? null : 0}
-      onIndexChange={() => undefined}
-      onClose={onClose}
-      labels={{
-        unavailable: tm('money.move.photoUnavailable'),
-        mismatch: tm('money.move.photoMismatch'),
-        close: t('core.action.close'),
-        previous: tm('money.history.photoPrevious'),
-        next: tm('money.history.photoNext'),
-        download: tm('money.history.photoDownload'),
-        position: (index, total) => tm('money.history.photoPosition', { index, total }),
-      }}
-    />
   );
 }
 

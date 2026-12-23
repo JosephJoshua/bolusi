@@ -83,6 +83,19 @@ function asDevice(db: TenantDb): unknown {
   });
 }
 
+/** One of the app's queries over the server's tables, read as `as`; whoever calls it has checked them. */
+export function readQuery<In, Out, Page extends QueryPage<unknown>, DB>(
+  db: TenantDb,
+  query: AppQuery<In, Out, Page, DB>,
+  input: In,
+  as: Omit<QueryContext<DB>, 'db'>,
+): Promise<Page> {
+  return query.handler(query.input.parse(input), {
+    ...as,
+    db: readOnlyDb(asDevice(db) as Parameters<typeof readOnlyDb>[0]) as never,
+  });
+}
+
 /** The app's reads for one call of a tool, and every permission they used. */
 export interface AppReads {
   /** Whether the person holds a permission in a store; the answer then stands on it. */
@@ -112,8 +125,7 @@ export function appReads({ db, person }: ToolRun): AppReads {
       if (!holds(query.permission, storeId)) {
         throw new ToolRefusal('This person is not allowed to read this.');
       }
-      return query.handler(query.input.parse(input), {
-        db: readOnlyDb(asDevice(db) as Parameters<typeof readOnlyDb>[0]) as never,
+      return readQuery(db, query, input, {
         tenantId: person.tenantId,
         storeId,
         userId: person.userId,

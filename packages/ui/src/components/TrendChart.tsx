@@ -17,7 +17,18 @@ import {
   type GestureResponderEvent,
   type LayoutChangeEvent,
 } from 'react-native';
-import { Circle, Defs, G, Line, LinearGradient, Path, Rect, Stop, Svg } from 'react-native-svg';
+import {
+  Circle,
+  ClipPath,
+  Defs,
+  G,
+  Line,
+  LinearGradient,
+  Path,
+  Rect,
+  Stop,
+  Svg,
+} from 'react-native-svg';
 
 import {
   areaPath,
@@ -31,6 +42,7 @@ import {
   niceTicks,
   linePath,
   trendMax,
+  trendMin,
   yOf,
   type PlotBox,
   type TrendPoint,
@@ -58,7 +70,12 @@ export interface TrendChartProps {
    * Already-localized: what the readout over the chart says until a point is touched ("Tertinggi,
    * 27 Nov" over "Rp 1.305.000"). Touching a point puts that point's figures in its place.
    */
-  readonly resting?: { readonly title: string; readonly value: string } | null;
+  readonly resting?: {
+    readonly title: string;
+    readonly value: string;
+    /** The point it tells of, marked on the line until another is touched. */
+    readonly key?: string;
+  } | null;
   /** Opens a point (its day's payments). Without it the readout has no button. */
   readonly onSelect?: ((key: string) => void) | undefined;
   /** Already-localized: the readout's button, "Lihat rincian". */
@@ -102,9 +119,14 @@ export function TrendChart({
   };
   // Room under the floor for a mark on it (a day with none), so it is never cut in half.
   const drawingHeight = box.top + box.height + chart.dot + chart.line;
-  const ticks = useMemo(() => niceTicks(trendMax(points), 4, whole), [points, whole]);
+  // Only a line goes below zero; a column with less than nothing keeps its stub on the floor.
+  const least = kind === 'area' ? trendMin(points) : 0;
+  const ticks = useMemo(() => niceTicks(trendMax(points), 4, whole, least), [points, whole, least]);
+  const bottom = Math.min(0, ticks[0] ?? 0);
   const top = ticks[ticks.length - 1] ?? 1;
-  const floor = box.top + box.height;
+  /** The line of zero: the drawing's foot, unless some of it is under it. */
+  const floor = yOf(0, top, box, bottom);
+  const under = bottom < 0;
   const count = points.length;
   const hasCompare = points.some((p) => p.compare !== null);
 
@@ -114,9 +136,9 @@ export function TrendChart({
     width === 0
       ? null
       : {
-          line: points.map((p, i) => [xOf(i), yOf(p.value, top, box)] as const),
+          line: points.map((p, i) => [xOf(i), yOf(p.value, top, box, bottom)] as const),
           compare: points.flatMap((p, i) =>
-            p.compare === null ? [] : [[xOf(i), yOf(p.compare, top, box)] as const],
+            p.compare === null ? [] : [[xOf(i), yOf(p.compare, top, box, bottom)] as const],
           ),
         };
 
@@ -153,6 +175,14 @@ export function TrendChart({
       };
 
   const shown = active >= 0 ? points[active] : undefined;
+  const markAt =
+    shown === undefined && resting?.key !== undefined
+      ? points.findIndex((p) => p.key === resting.key)
+      : -1;
+  const marked = points[markAt];
+  const markX = markAt < 0 ? null : xOf(markAt);
+  const over = under ? { clipPath: `url(#${gradientId}o)` } : {};
+  const below = `url(#${gradientId}u)`;
   const activeX = active >= 0 ? xOf(active) : 0;
   const labelRoom = width / (chart.axisLabel * fontScale);
   const labelWidth = chart.axisLabel * fontScale;
@@ -238,21 +268,39 @@ export function TrendChart({
                   <Stop offset="0" stopColor={color.primary} stopOpacity={1} />
                   <Stop offset="1" stopColor={color.primary} stopOpacity={chart.columnFoot} />
                 </LinearGradient>
+                {under ? (
+                  <>
+                    <ClipPath id={`${gradientId}o`}>
+                      <Rect x={0} y={0} width={frame} height={floor} />
+                    </ClipPath>
+                    <ClipPath id={`${gradientId}u`}>
+                      <Rect x={0} y={floor} width={frame} height={drawingHeight - floor} />
+                    </ClipPath>
+                  </>
+                ) : null}
               </Defs>
               {(small ? [0] : ticks).map((tick) => (
                 <Line
                   key={tick}
                   x1={gutter}
                   x2={frame}
-                  y1={yOf(tick, top, box)}
-                  y2={yOf(tick, top, box)}
-                  stroke={chart.grid}
+                  y1={yOf(tick, top, box, bottom)}
+                  y2={yOf(tick, top, box, bottom)}
+                  stroke={under && tick === 0 ? color.textMuted : chart.grid}
                   strokeWidth={1}
                 />
               ))}
               {kind === 'area' ? (
                 <>
-                  <Path d={areaPath(shape.line, floor)} fill={`url(#${gradientId})`} />
+                  <Path d={areaPath(shape.line, floor)} fill={`url(#${gradientId})`} {...over} />
+                  {under ? (
+                    <Path
+                      d={areaPath(shape.line, floor)}
+                      fill={color.danger}
+                      fillOpacity={chart.washUnder}
+                      clipPath={below}
+                    />
+                  ) : null}
                   {shape.compare.length > 1 ? (
                     <Path
                       d={linePath(shape.compare)}
@@ -270,9 +318,31 @@ export function TrendChart({
                     fill="none"
                     strokeLinecap="round"
                     strokeLinejoin="round"
+                    {...over}
                   />
+                  {under ? (
+                    <Path
+                      d={linePath(shape.line)}
+                      stroke={color.danger}
+                      strokeWidth={chart.line}
+                      fill="none"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      clipPath={below}
+                    />
+                  ) : null}
+                  {markX === null || marked === undefined ? null : (
+                    <Circle
+                      cx={markX}
+                      cy={yOf(marked.value, top, box, bottom)}
+                      r={chart.dot}
+                      fill={toneOf(marked)}
+                      stroke={color.surface}
+                      strokeWidth={chart.line}
+                    />
+                  )}
                   {points.map((p, i) =>
-                    p.value > 0 ? null : (
+                    p.value !== 0 ? null : (
                       // A day with none: a quiet mark on the floor, so the drop reads as none.
                       <Circle
                         key={p.key}
@@ -289,7 +359,7 @@ export function TrendChart({
               ) : (
                 points.map((p, i) => {
                   const x = xOf(i) - barWidth / 2;
-                  const y = yOf(p.value, top, box);
+                  const y = yOf(p.value, top, box, bottom);
                   const faded = active >= 0 && active !== i;
                   return (
                     <G key={p.key}>
@@ -314,8 +384,8 @@ export function TrendChart({
                         <Line
                           x1={x - 2}
                           x2={x + barWidth + 2}
-                          y1={yOf(p.compare, top, box)}
-                          y2={yOf(p.compare, top, box)}
+                          y1={yOf(p.compare, top, box, bottom)}
+                          y2={yOf(p.compare, top, box, bottom)}
                           stroke={chart.compare}
                           strokeWidth={chart.line}
                           strokeLinecap="round"
@@ -331,16 +401,16 @@ export function TrendChart({
                     x1={activeX}
                     x2={activeX}
                     y1={box.top}
-                    y2={floor}
+                    y2={box.top + box.height}
                     stroke={color.textMuted}
                     strokeWidth={1}
                   />
                   {kind === 'area' ? (
                     <Circle
                       cx={activeX}
-                      cy={yOf(shown.value, top, box)}
+                      cy={yOf(shown.value, top, box, bottom)}
                       r={chart.dot}
-                      fill={color.primary}
+                      fill={toneOf(shown)}
                       stroke={color.surface}
                       strokeWidth={chart.line}
                     />
@@ -353,7 +423,7 @@ export function TrendChart({
         {small
           ? null
           : ticks
-              .filter((tick) => tick > 0)
+              .filter((tick) => under || tick > 0)
               .map((tick) => (
                 <Text
                   key={tick}
@@ -363,7 +433,7 @@ export function TrendChart({
                   }}
                   style={[
                     styles.tick,
-                    { top: yOf(tick, top, box) - tickLine / 2 },
+                    { top: yOf(tick, top, box, bottom) - tickLine / 2 },
                     // Right-aligned to the gutter's edge, at its own width, so it measures true.
                     gutter > 0 ? { right: frame - gutter + space.sm } : { left: 0 },
                   ]}
@@ -397,6 +467,9 @@ export function TrendChart({
     </View>
   );
 }
+
+/** Under zero is red; what it says is in the readout, never the colour alone. */
+const toneOf = (point: TrendPoint): string => (point.value < 0 ? color.danger : color.primary);
 
 function LegendKey({ tone, label }: { tone: string; label: string }): React.JSX.Element {
   return (

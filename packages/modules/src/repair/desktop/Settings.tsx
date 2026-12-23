@@ -8,6 +8,7 @@ import { useDoneNote } from '../../screen-kit/index.js';
 import { t } from '@bolusi/i18n';
 import type { MediaRefMime } from '@bolusi/schemas';
 import {
+  ActionRow,
   Banner,
   Button,
   Card,
@@ -27,15 +28,7 @@ import {
   ToggleChip,
   Tooltip,
 } from '@bolusi/ui-web';
-import {
-  CircleCheck,
-  ImagePlus,
-  OctagonX,
-  Plus,
-  Sparkles,
-  Trash2,
-  TriangleAlert,
-} from 'lucide-react';
+import { ImagePlus, OctagonX, Plus, Sparkles, Trash2, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import type { ReminderSettings } from '../reminders.js';
@@ -124,6 +117,7 @@ export function SaveBar({
   dirty,
   busy,
   saved,
+  problem = null,
   onSave,
   onDiscard,
   saveLabel,
@@ -133,6 +127,8 @@ export function SaveBar({
   readonly busy: boolean;
   /** The last save's confirmation, until the next edit. */
   readonly saved: string | null;
+  /** What keeps it from saving, such as rows still to fix. */
+  readonly problem?: string | null;
   readonly onSave: () => void;
   readonly onDiscard: () => void;
   readonly saveLabel: string;
@@ -153,17 +149,15 @@ export function SaveBar({
     return () => window.removeEventListener('keydown', onKey);
   }, []);
   return (
-    <>
-      {saved === null || dirty ? null : (
-        <p
-          role="status"
-          className="mr-auto flex items-center gap-2 text-body text-on-success-bg"
-          data-testid={`${testId}.saved`}
-        >
-          <CircleCheck size={18} aria-hidden className="shrink-0 text-success" />
-          {saved}
-        </p>
-      )}
+    <ActionRow
+      note={
+        problem !== null
+          ? { text: problem, tone: 'danger', testId: `${testId}.toFix` }
+          : saved === null || dirty
+            ? null
+            : { text: saved, tone: 'success', testId: `${testId}.saved` }
+      }
+    >
       {dirty ? (
         <Button
           label={tn('repair.desk.settings.discard')}
@@ -182,7 +176,7 @@ export function SaveBar({
         disabled={!dirty}
         data-testid={`${testId}.save`}
       />
-    </>
+    </ActionRow>
   );
 }
 
@@ -623,7 +617,7 @@ function SwitchOnly({
 /** The save bar, pinned to the bottom of the settings view while the form scrolls. */
 export function FormFooter({ children }: { readonly children: ReactNode }): React.JSX.Element {
   return (
-    <div className="sticky bottom-0 z-10 -mb-6 mt-auto flex flex-wrap items-center justify-end gap-3 border-t border-border bg-surface scroll-pane-bleed-6 py-3">
+    <div className="sticky bottom-0 z-10 -mb-6 mt-auto border-t border-border bg-surface scroll-pane-bleed-6 py-3">
       {children}
     </div>
   );

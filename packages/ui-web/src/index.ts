@@ -7,6 +7,7 @@ export { identityColor } from '@bolusi/ui/tokens';
 export { Progress, RecordNumber } from './components/Record.js';
 export { RankChart } from './components/RankChart.js';
 export { TrendChart, type TrendChartProps } from './components/TrendChart.js';
+export { ActionRow, type ActionNote, type ActionRowProps } from './components/ActionRow.js';
 export { Banner, type BannerTone } from './components/Banner.js';
 export { Toast, type ToastTone } from './components/Toast.js';
 export { BulkBar } from './components/BulkBar.js';

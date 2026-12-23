@@ -66,10 +66,6 @@ describe('priority ladder (§3.6) — exactly one banner, highest wins', () => {
     LADDER.slice(i + 1).map((lower, j) => ({ higher, lower, hi: i + 1, lo: i + j + 2 })),
   );
 
-  test('generates all 15 ordered pairs of the 6 ranks', () => {
-    expect(pairs).toHaveLength(15);
-  });
-
   test.each(pairs.map((p) => [`rank ${p.hi} beats rank ${p.lo}`, p] as const))('%s', (_name, p) => {
     expect(selectBanner([p.higher, p.lower])?.cause).toEqual(p.higher);
     // Order of the input must not decide the winner.

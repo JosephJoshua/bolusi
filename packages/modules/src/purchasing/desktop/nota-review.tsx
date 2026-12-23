@@ -534,32 +534,33 @@ function NotaTableRow({
         // most likely is, or that it is right as it is.
         <span className="col-start-2 col-end-[-1] flex flex-wrap items-center gap-3 pb-1">
           <Chip label={notaRowReason(row)} icon={TriangleAlert} tone="warning" />
-          {row.suggest === null ? null : (
+          <span className="flex min-w-0 flex-wrap items-center gap-3">
+            {row.suggest === null ? null : (
+              <Button
+                label={tp('purchasing.receive.nota.suggest', { name: row.suggest.name })}
+                icon={Sparkles}
+                variant="secondary"
+                size="sm"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  const itemId = row.suggest!.itemId;
+                  onSettle(() => nota.assign(row.key, itemId));
+                }}
+                data-testid={`${testId}.suggest`}
+              />
+            )}
             <Button
-              label={tp('purchasing.receive.nota.suggest', { name: row.suggest.name })}
-              icon={Sparkles}
-              variant="secondary"
+              label={notaConfirmLabel(row)}
+              icon={CircleCheck}
+              variant="text"
               size="sm"
               onClick={(event) => {
                 event.stopPropagation();
-                const itemId = row.suggest!.itemId;
-                onSettle(() => nota.assign(row.key, itemId));
+                onSettle(() => nota.confirm(row.key));
               }}
-              data-testid={`${testId}.suggest`}
+              data-testid={`${testId}.confirm`}
             />
-          )}
-          <Button
-            edge="start"
-            label={notaConfirmLabel(row)}
-            icon={CircleCheck}
-            variant="text"
-            size="sm"
-            onClick={(event) => {
-              event.stopPropagation();
-              onSettle(() => nota.confirm(row.key));
-            }}
-            data-testid={`${testId}.confirm`}
-          />
+          </span>
         </span>
       ) : settled ? (
         <SettledNote

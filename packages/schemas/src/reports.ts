@@ -15,6 +15,7 @@ export const REPORTS = [
   'accountant',
   'sales',
   'repairs',
+  'returns',
   'staff',
   'stock',
   'money',
@@ -83,6 +84,17 @@ export const REPORT_COLUMNS = [
   'wentOut',
   'recounted',
   'closing',
+  /** Kembali garansi: why, claims, those a part or poor work caused, and that against the work done. */
+  'reason',
+  'claims',
+  'blamed',
+  'returnRate',
+  /** Phones back for the same repair within 30 days as an ordinary servisan. */
+  'repeats',
+  'used',
+  'faulty',
+  'faultRate',
+  'partsCost',
 ] as const;
 export type ReportColumnId = (typeof REPORT_COLUMNS)[number];
 
@@ -99,6 +111,12 @@ export const REPORT_TABLES = [
   'hours',
   'technicians',
   'repairTypes',
+  'returnReasons',
+  'returnTypes',
+  'returnParts',
+  'returnSuppliers',
+  /** A technician and one repair type to a row, keyed `<technician>|<repair type>`. */
+  'returnTechnicians',
   'staff',
   'stockStores',
   'stockLosses',
@@ -133,6 +151,16 @@ export const REPORT_TERMS = [
   'noCustomer',
   'noTechnician',
   'noCategory',
+  /** Pieces that could be from more than one supplier, or from none on record. */
+  'supplierUnsure',
+  'return.part',
+  'return.work',
+  'return.damage',
+  'return.none',
+  /** Still being worked on. */
+  'return.open',
+  /** Finished with no reason given. */
+  'return.unsaid',
   'record.payment',
   'record.cashCount',
   'record.kas',
@@ -302,6 +330,11 @@ export const REPORT_DRILLS: Readonly<Partial<Record<ReportTableId, readonly Repo
   hours: ['income'],
   technicians: ['returned', 'income', 'cancelled'],
   repairTypes: ['returned'],
+  returnReasons: ['claims'],
+  returnTypes: ['blamed', 'claims', 'repeats'],
+  returnParts: ['faulty'],
+  returnSuppliers: ['faulty'],
+  returnTechnicians: ['blamed'],
   staff: [
     'cashDifference',
     'discounts',
@@ -431,7 +464,7 @@ export const ReportReq = z
       .object({
         table: z.enum(REPORT_TABLES),
         column: z.enum(REPORT_COLUMNS),
-        row: z.string().max(64),
+        row: z.string().max(160),
       })
       .strict()
       .optional(),
@@ -459,7 +492,10 @@ export const ReportRow = z.object({
   term: z.enum(REPORT_TERMS).optional(),
   /** One per column after the first (the label's); null where it cannot be read or has no value. */
   values: z.array(zCell),
-  /** A record's where and who ("Toko Abepura · Maria"); absent on a report's rows. */
+  /**
+   * A record's where and who ("Toko Abepura · Maria"), or the second half of a report row's name:
+   * the repair type of a technician's row. Absent on other rows.
+   */
   detail: z.string().optional(),
   /** The period before, one per column; null where the column does not compare. */
   before: z.array(zCell),

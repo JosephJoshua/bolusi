@@ -290,26 +290,26 @@ export function PhoneHandoffDialog({
       description={paired ? undefined : t('core.handoff.scanHint')}
       closeLabel={t('core.action.close')}
       testId="desktop.handoff"
+      aside={
+        backLabel === null ? undefined : (
+          <Button
+            label={backLabel}
+            variant="text"
+            edge="start"
+            onClick={onBack}
+            data-testid="desktop.handoff.back"
+          />
+        )
+      }
       footer={
-        <>
-          {backLabel === null ? null : (
-            <Button
-              label={backLabel}
-              variant="text"
-              onClick={onBack}
-              data-testid="desktop.handoff.back"
-            />
-          )}
-          {paired ? (
-            <Button
-              label={t('core.handoff.newCode')}
-              variant="text"
-              onClick={onNewCode}
-              className="ml-auto"
-              data-testid="desktop.handoff.newCode"
-            />
-          ) : null}
-        </>
+        paired ? (
+          <Button
+            label={t('core.handoff.newCode')}
+            variant="text"
+            onClick={onNewCode}
+            data-testid="desktop.handoff.newCode"
+          />
+        ) : null
       }
     >
       <div className="flex min-h-[280px] flex-col items-center justify-center gap-4 text-center">

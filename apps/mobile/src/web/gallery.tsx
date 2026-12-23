@@ -99,7 +99,7 @@ import {
   StaffDemo,
 } from './staff-demo.js';
 import { AiLimitsDemo } from './ai-limits-demo.js';
-import { AssistantDemo, BerandaDemo, ReportsDemo } from './assistant-demo.js';
+import { AssistantDemo, BerandaDemo, AheadDemo, ReportsDemo } from './assistant-demo.js';
 import { CHAT_DEMO_STATES, ChatDemo, createDemoShellChat, demoJpeg } from './chat-demo.js';
 import { createDemoDeviceControls, DEVICES_DEMO, DevicesDemo } from './devices-demo.js';
 import {
@@ -1149,6 +1149,24 @@ export const ENTRIES: readonly HarnessEntry[] = [
     ),
   })),
 
+  // Perkiraan uang (owner) — money short, enough, too few records yet, no connection.
+  ...(
+    [
+      ['short', { ahead: 'short' }],
+      ['enough', { ahead: 'enough' }],
+      ['early', { ahead: 'early' }],
+      ['offline', { ahead: 'short', offline: true }],
+    ] as const
+  ).map(([state, props]) => ({
+    screen: 'ahead',
+    state,
+    render: () => (
+      <ApproxFrame screen="ahead" state={state}>
+        <AheadDemo {...props} />
+      </ApproxFrame>
+    ),
+  })),
+
   // Laporan (owner) — Perbandingan toko, Uang, no connection.
   ...(
     [
@@ -1160,6 +1178,7 @@ export const ENTRIES: readonly HarnessEntry[] = [
       ['money', { report: 'money' }],
       ['sales', { report: 'sales' }],
       ['repairs', { report: 'repairs' }],
+      ['returns', { report: 'returns' }],
       ['staff', { report: 'staff' }],
       ['stock', { report: 'stock' }],
       ['tax', { report: 'tax' }],

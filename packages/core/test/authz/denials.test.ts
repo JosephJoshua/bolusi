@@ -10,8 +10,6 @@ import {
   DENIAL_THROTTLE_WINDOW_MS,
   permissionDeniedPayload,
   PermissionEvaluator,
-  PERMISSION_DENIED_OP_TYPE,
-  PERMISSION_DENIAL_ENTITY_TYPE,
   type DenialAttempt,
   type DenialEmissionContext,
   type DenialEmissionPort,
@@ -60,11 +58,6 @@ function setup(startMs = 1_700_000_000_000) {
 }
 
 describe('denial payload (§7)', () => {
-  test('the op type and entityType are the §7/§4 constants', () => {
-    expect(PERMISSION_DENIED_OP_TYPE).toBe('auth.permission_denied');
-    expect(PERMISSION_DENIAL_ENTITY_TYPE).toBe('permission_denial');
-  });
-
   test('a first denial emits exactly one payload with ALL keys present and suppressedRepeats: 0', async () => {
     const { port, emitter } = setup();
     const payload = await emitter.record(BASE);

@@ -59,7 +59,7 @@ describe('placeMap', () => {
 
   test('an owner at a store sees every place and section, Perlu dicek first in Beranda', () => {
     expect(mapOf('owner')).toEqual({
-      beranda: ['attention', 'summary', 'reports'],
+      beranda: ['attention', 'summary', 'ahead', 'reports'],
       sell: ['sale', 'quotes', 'prices', 'history', 'customers'],
       repair: ['board', 'bookings', 'prices'],
       kas: ['kas'],
@@ -123,6 +123,7 @@ describe('placeMap', () => {
   test('a Manajer decides and reads Beranda besides the counter work', () => {
     const map = mapOf('manager');
     expect(Object.keys(map)).toEqual(['beranda', 'sell', 'repair', 'kas', 'items', 'team']);
+    // Perkiraan uang is for whoever keeps the books.
     expect(map.beranda).toEqual(['attention', 'summary', 'reports']);
     // Absensi and Gaji live in Tim; the drawer stays in Kas, where salary paid out posts.
     expect(map.kas).toEqual(['kas']);
@@ -131,7 +132,7 @@ describe('placeMap', () => {
 
   test('a pure Gudang keeps no Servisan, drawer or Jual', () => {
     expect(mapOf('owner', { storeKind: 'warehouse_only' })).toEqual({
-      beranda: ['attention', 'summary', 'reports'],
+      beranda: ['attention', 'summary', 'ahead', 'reports'],
       items: ['stock', 'orders', 'transfers', 'opname'],
       team: ['attendance', 'pay', 'staff', 'audit'],
     });

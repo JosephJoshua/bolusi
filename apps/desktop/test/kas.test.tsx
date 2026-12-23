@@ -604,9 +604,10 @@ describe('Kas on the PC', () => {
     fireEvent.mouseDown(byTestId('money.desk.kas.tabs.checks'), { button: 0 });
     fireEvent.click(byTestId('money.desk.kas.tabs.checks'));
     const table = await screen.findByTestId('money.desk.checks.table');
-    // Transfers, EDC and QRIS taken by hand; cash is counted in the drawer, not here.
+    // Transfers and QRIS taken by hand, and a card machine's day as one line with how far its slip
+    // is off; cash is counted in the drawer, not here.
     await within(table).findAllByText(/^Transfer BRI\s·/);
-    expect(within(table).getByText(/^EDC Mandiri\s·/)).toBeTruthy();
+    expect(within(table).getByText(/^Kurang\sRp\s350\.000\sdari\sBolusi$/)).toBeTruthy();
     expect(within(table).queryByText(/Tunai/)).toBeNull();
     // One already flagged stays, with who flagged it, and can only be found now.
     expect(within(table).getAllByText(/^Ditandai\soleh/)).toHaveLength(1);
@@ -615,14 +616,16 @@ describe('Kas on the PC', () => {
     expect(screen.queryByTestId('money.desk.kas.count')).toBeNull();
 
     fireEvent.click(within(table).getByRole('button', { name: /^Cocok: EDC Mandiri/ }));
+    // Off from Bolusi: it asks first.
+    fireEvent.click(await screen.findByRole('button', { name: 'Tetap tandai cocok' }));
     // Found: it moves down with today's finds, and can still be flagged if that was a slip.
     expect(await within(table).findByText(/^Dicocokkan\soleh\sAndi\sPratama/)).toBeTruthy();
     expect(within(table).queryByRole('button', { name: /^Cocok: EDC Mandiri/ })).toBeNull();
     expect(
       within(table).getByRole('button', { name: /^Tidak ada di mutasi: EDC Mandiri/ }),
     ).toBeTruthy();
-    // The note names the payment by its nota, as its row leads with it.
-    expect(await screen.findByText(/^K7Q-\u2060?0101 ditandai cocok\.$/)).toBeTruthy();
+    // The note names the machine, as its row leads with it.
+    expect(await screen.findByText(/^EDC\sMandiri ditandai\scocok\.$/)).toBeTruthy();
     // The answers wait a moment while the list closes up under the pointer.
     const flag = () =>
       within(table).getByRole('button', {

@@ -167,29 +167,29 @@ function PaketDialog({
         closeLabel={t('core.action.close')}
         size="md"
         testId={testId}
+        aside={
+          row === null ? null : row.archived ? (
+            <Button
+              label={tsales('sales.pakets.restore')}
+              variant="text"
+              edge="start"
+              onClick={() => form.setArchived(false, onDone)}
+              disabled={busy}
+              data-testid={`${testId}.restore`}
+            />
+          ) : (
+            <Button
+              label={tsales('sales.pakets.archive')}
+              variant="dangerText"
+              edge="start"
+              onClick={() => setArchiving(true)}
+              disabled={busy}
+              data-testid={`${testId}.archive`}
+            />
+          )
+        }
         footer={
           <>
-            {row === null ? null : (
-              <span className="mr-auto">
-                {row.archived ? (
-                  <Button
-                    label={tsales('sales.pakets.restore')}
-                    variant="text"
-                    onClick={() => form.setArchived(false, onDone)}
-                    disabled={busy}
-                    data-testid={`${testId}.restore`}
-                  />
-                ) : (
-                  <Button
-                    label={tsales('sales.pakets.archive')}
-                    variant="dangerText"
-                    onClick={() => setArchiving(true)}
-                    disabled={busy}
-                    data-testid={`${testId}.archive`}
-                  />
-                )}
-              </span>
-            )}
             <Button label={t('core.action.back')} onClick={onClose} disabled={busy} />
             <Button
               label={tsales('sales.pakets.save')}

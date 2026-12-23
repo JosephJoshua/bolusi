@@ -138,8 +138,27 @@ async function store(seed: number) {
         permissionIds: ['pay.own'],
       });
     },
+    /** A card machine's settlement, its slip photographed on the PC. */
+    settled: (
+      n: number,
+      at: number,
+      { receipt, ...slip }: { receipt: object; account: string; amount: number },
+    ) =>
+      money('money.card_settled', n, at, {
+        ...slip,
+        receipt: { ...receipt, userId: pc.userId, deviceId: pc.deviceId },
+      }),
     pushPc: (specs: OpSpec[]) => push(pc, pcChain, specs),
     pushPhone: (specs: OpSpec[]) => push(phone, phoneChain, specs),
+    /** The phone has pulled everything the server holds. */
+    phonePulls: () =>
+      db
+        .updateTable('devices')
+        .set((eb) => ({
+          lastPullCursor: eb.selectFrom('operations').select(sql<bigint>`MAX(server_seq)`.as('at')),
+        }))
+        .where('id', '=', phone.deviceId)
+        .execute(),
     /** The phone's push, answered op by op, whatever the server said. */
     answerPhone: (specs: OpSpec[]) => answer(phone, phoneChain, specs),
     /** Signs the phone's next ops without pushing them, to push in batches of the test's own. */
@@ -537,4 +556,79 @@ test('a count showing less of a difference than an unsettled one before it is fl
   await s.pushPc([counted(0x16, T0 + 900_000, { counted: 20_000, note: 'Lebih' })]);
   await s.pushPc([counted(0x17, T0 + 960_000, { counted: 40_000, note: 'Lebih lagi' })]);
   expect(await redone()).toEqual([id(0x11), id(0x14), id(0x15)]);
+});
+
+test('a card payment that arrives after its settlement was matched is flagged for the owner', async () => {
+  const s = await store(7120);
+  const edc = id(0x700);
+  const account = `account:${edc}`;
+  const slip = {
+    mediaId: id(0x701),
+    sha256: 'a'.repeat(64),
+    mime: 'image/jpeg',
+    type: 'image',
+    sizeBytes: 50_000,
+    capturedAt: T0,
+    location: null,
+  };
+  const paid = (n: number, at: number, amount: number) =>
+    money('money.payment_received', n, at, {
+      document: { kind: 'customer_deposit', id: id(0x702), label: 'Budi' },
+      account,
+      amount,
+      reference: '004512',
+      tendered: null,
+    });
+  const late = async () =>
+    (
+      await db
+        .selectFrom('conflicts')
+        .select('entityId')
+        .where('conflictKey', '=', MONEY_CONFLICT_KEY.cardAfterMatch)
+        .orderBy('entityId')
+        .execute()
+    ).map((row) => row.entityId);
+  // An owner's decisions come from their own phone, which needs no approval PIN.
+  await s.pushPhone([
+    {
+      type: 'repair.customer_registered',
+      entityType: 'repair_customer',
+      entityId: id(0x702),
+      timestamp: T0 + 500,
+      payload: { name: 'Budi', phone: '+6281234567890' },
+    },
+    {
+      type: 'money.account_saved',
+      entityType: 'money_account',
+      entityId: edc,
+      timestamp: T0 + 600,
+      payload: { kind: 'edc', name: 'EDC BCA', active: true },
+    },
+  ]);
+  await s.pushPc([
+    paid(0x710, T0 + 1_000, 50_000),
+    s.settled(0x711, T0 + 600_000, { account, amount: 50_000, receipt: slip }),
+  ]);
+  // Not matched yet: a late one only moves the difference the owner still has to look at.
+  await s.pushPhone([paid(0x712, T0 + 2_000, 10_000)]);
+  expect(await late()).toEqual([]);
+  await s.phonePulls();
+  await s.pushPhone([money('money.payment_checked', 0x711, T0 + 700_000, { outcome: 'matched' })]);
+  await s.pushPhone([paid(0x713, T0 + 3_000, 20_000)]);
+  // One taken after the settlement waits for the next.
+  await s.pushPhone([paid(0x714, T0 + 800_000, 30_000)]);
+  expect(await late()).toEqual([id(0x713)]);
+
+  // A "Cocok" from a phone that had not heard of a payment, or of a corrected total, is one too.
+  await s.pushPc([
+    s.settled(0x715, T0 + 900_000, {
+      account,
+      amount: 30_000,
+      receipt: { ...slip, mediaId: id(0x716), sha256: 'b'.repeat(64) },
+    }),
+  ]);
+  await s.phonePulls();
+  await s.pushPc([paid(0x717, T0 + 850_000, 5_000)]);
+  await s.pushPhone([money('money.payment_checked', 0x715, T0 + 950_000, { outcome: 'matched' })]);
+  expect(await late()).toEqual([id(0x713), id(0x717)]);
 });

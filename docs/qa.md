@@ -37,6 +37,7 @@ the design guide that a machine can see:
   beside it
 - a font size off the type ladder, text under 4.5:1 contrast, a control under its minimum size
 - two filled primary buttons in view
+- buttons that belong together drawn on two lines because of the text beside them
 - a text button whose hidden padding, not its words, stands on the column's edge (`edge="start"` or
   `edge="end"` lines the words up; `InlineAction` and `Section` do it themselves)
 - a field and the button beside it a few pixels different in height, or a placeholder that does not

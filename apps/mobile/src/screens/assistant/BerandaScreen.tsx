@@ -23,6 +23,7 @@ import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
 import type { SavedChart } from '@bolusi/device/models/assistant/charts';
 import { formatTime, t } from '@bolusi/i18n';
 import {
+  useAheadHeadline,
   useLoaded,
   useOverview,
   useSavedCharts,
@@ -51,6 +52,7 @@ import {
 import { useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { AheadCard } from './AheadScreen.js';
 import { FigureCard } from './FigureCard.js';
 
 export interface BerandaScreenProps {
@@ -72,6 +74,8 @@ export interface BerandaScreenProps {
   readonly onOpenSummary: (day: string) => void;
   /** Beranda's sections (Ringkasan, Laporan), first on the page. */
   readonly sections?: ReactNode;
+  /** Opens Perkiraan uang; absent for someone who may not read it, whose page has no card of it. */
+  readonly onOpenAhead?: (() => void) | undefined;
 }
 
 /** How many points to look at the card shows before "N lagi". */
@@ -87,9 +91,11 @@ export function BerandaScreen({
   onOpenSummary,
   sections,
   visit,
+  onOpenAhead,
 }: BerandaScreenProps): React.JSX.Element {
   const ai = assistant ?? NO_AI_PARTS;
   const summary = useLoaded<LatestSummary, ChartsFailure>(ai.latestSummary);
+  const ahead = useAheadHeadline(onOpenAhead === undefined ? null : controls.ahead);
   const charts = useSavedCharts<SavedChart, ChartsFailure>(ai.charts, ai.removeChart);
   const overview = useOverview<OverviewModel, OverviewPeriod, ChartsFailure>(
     controls.overview,
@@ -141,6 +147,7 @@ export function BerandaScreen({
             actionLabel={t('auth.charts.retry')}
             onAction={() => {
               summary.reload();
+              ahead.reload();
               overview.reload();
               charts.reload();
             }}
@@ -177,6 +184,9 @@ export function BerandaScreen({
         {'summary' in summary.state ? (
           <SummaryCard latest={summary.state} onOpen={onOpenSummary} />
         ) : null}
+        {ahead.headline === null || onOpenAhead === undefined ? null : (
+          <AheadCard headline={ahead.headline} onOpen={onOpenAhead} />
+        )}
         <SegmentedControl
           options={OVERVIEW_PERIODS.map((period) => ({
             value: period,

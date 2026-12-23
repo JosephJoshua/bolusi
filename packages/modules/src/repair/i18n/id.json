@@ -1548,7 +1548,11 @@
       "other": "Lainnya"
     },
     "all": "Semua",
-    "worth": "nilai {amount}"
+    "worth": "nilai {amount}",
+    "cardAfterMatch": {
+      "title": "EDC berubah setelah dicocokkan",
+      "note": "Settlement mesin ini ditandai cocok tanpa melihat perubahan ini. Cek lagi di mutasi."
+    }
   },
   "bulk": {
     "assignTitle": "Pilih teknisi untuk {count} servisan",

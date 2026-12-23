@@ -222,14 +222,10 @@ function ClaimGroupDialog({
       }
       closeLabel={t('core.action.close')}
       size="md"
+      // The supplier may refuse what is past its warranty.
+      note={lateNote === null ? null : { text: lateNote, tone: 'danger', testId: `${testId}.late` }}
       footer={
         <>
-          {/* One line beside the buttons: the supplier may refuse what is past its warranty. */}
-          {lateNote === null ? null : (
-            <p className="mr-auto text-small text-danger" data-testid={`${testId}.late`}>
-              {lateNote}
-            </p>
-          )}
           <Button
             label={t('core.action.back')}
             variant="secondary"
