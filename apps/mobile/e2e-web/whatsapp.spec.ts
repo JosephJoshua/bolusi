@@ -122,8 +122,64 @@ test('a store with no number yet is told why it cannot be turned on', async ({ p
   await tap(page, 'ui.avatarButton');
   await tap(page, 'shell-open-settings');
   await tap(page, 'settings-automatic-messages');
-  await expect(page.getByTestId('repair.messages.blocked')).toBeVisible();
+  await expect(page.getByTestId('repair.messages.blocked')).toContainText('tidak wajib');
+  await expect(page.getByTestId('repair.messages.link')).toBeHidden();
   await shoot('settings-no-number');
+});
+
+test('the main owner goes from the automatic messages to linking a number, and back', async ({
+  page,
+}) => {
+  const shoot = (name: string) => check(page, 'whatsapp', name);
+  await open(page, 'owner', false);
+  await tap(page, 'ui.avatarButton');
+  await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-automatic-messages');
+  await shoot('settings-no-number-owner');
+  await tap(page, 'repair.messages.link');
+  await expect(page.getByTestId('repair.number.whose')).toBeVisible();
+  await page.getByRole('button', { name: 'Kembali' }).first().click();
+  await expect(page.getByTestId('repair.messages.link')).toBeVisible();
+});
+
+test('an owner links their own WhatsApp, leaves it to another store, and takes it up again', async ({
+  page,
+}) => {
+  const shoot = (name: string) => check(page, 'whatsapp', name);
+  const at = (testID: string) => page.getByTestId(`repair.number${testID}`).first();
+  await open(page, 'owner', false);
+  await tap(page, 'ui.avatarButton');
+  await tap(page, 'shell-open-settings');
+  await tap(page, 'settings-whatsapp-number');
+  await expect(at('.optional')).toContainText('Tidak wajib');
+  await shoot('number-whose');
+  await tap(page, 'repair.number.whose.mine');
+  await expect(at('.before')).toContainText('Masih menggunakan WhatsApp biasa?');
+  await shoot('own-begin');
+  await at('.changes').scrollIntoViewIfNeeded();
+  await shoot('own-changes');
+  await tap(page, 'repair.number.primary');
+  await field(page, 'repair.number.phone').fill('0812 4800 5678');
+  await shoot('own-type');
+  await tap(page, 'repair.number.primary');
+  await at('.waiting').scrollIntoViewIfNeeded();
+  await shoot('own-steps');
+  await expect(at('.other')).toBeVisible({ timeout: 20_000 });
+  await at('.useOther').click();
+  await expect(at('.key')).toBeVisible({ timeout: 20_000 });
+  await field(page, 'repair.number.apiKey').fill('dh_live_contoh-saya-1234');
+  await tap(page, 'repair.number.primary');
+  await expect(at('')).toContainText('Hanya Anda');
+  await shoot('own-linked');
+  await at('.unlink').click();
+  await expect(at('.confirm')).toContainText('Bolusi Waisai');
+  await shoot('own-leave');
+  await at('.confirm').getByRole('button', { name: 'Berhenti gunakan nomor' }).click();
+  await tap(page, 'repair.number.whose.mine');
+  await expect(at('.own')).toContainText('Bolusi Waisai');
+  await shoot('own-again');
+  await tap(page, 'repair.number.primary');
+  await expect(at('')).toContainText('Terhubung');
 });
 
 test("the owner links the store's number, corrected to the one that was scanned", async ({
@@ -135,6 +191,7 @@ test("the owner links the store's number, corrected to the one that was scanned"
   await tap(page, 'ui.avatarButton');
   await tap(page, 'shell-open-settings');
   await tap(page, 'settings-whatsapp-number');
+  await tap(page, 'repair.number.whose.store');
   // What it changes comes before anything is asked for.
   await expect(at('.changes')).toContainText('WhatsApp untuk Windows tidak dapat');
   await shoot('number-begin');
@@ -158,7 +215,7 @@ test("the owner links the store's number, corrected to the one that was scanned"
   await expect(at('.key')).toBeVisible({ timeout: 20_000 });
   await field(page, 'repair.number.apiKey').fill('dh_live_contoh-salah');
   await tap(page, 'repair.number.primary');
-  await expect(at('.key')).toContainText('bukan untuk nomor toko');
+  await expect(at('.key')).toContainText('bukan untuk nomor ini');
   await shoot('number-key-refused');
   await field(page, 'repair.number.apiKey').fill('dh_live_contoh-toko-1234');
   await tap(page, 'repair.number.primary');
