@@ -148,10 +148,14 @@ const LETTER_HYPHEN =
 
 /**
  * A "·" between two facts holds to the fact before it, as in `joinFactsWhole`: a line that wraps
- * never starts with one. Screen text only, as for `keepNumbersWhole`.
+ * never starts with one. A model's number ("Redmi Note 8 · 2 pcs") holds to its name too, or it would
+ * start the next line and read as part of the fact after it. Screen text only, as for
+ * `keepNumbersWhole`.
  */
 export function holdSeparators(text: string): string {
-  return text.replaceAll(' · ', '\u00A0· ');
+  return text.replace(/(?:(?<=\p{L}) (\d{1,3}))? · /gu, (_, model: string | undefined) =>
+    model === undefined ? '\u00A0· ' : `\u00A0${model}\u00A0· `,
+  );
 }
 
 /**

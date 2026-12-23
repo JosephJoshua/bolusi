@@ -1221,9 +1221,7 @@ function commissionOverpaidRow(
         month: monthText(payout.month),
         amount: formatMoney(payout.commission),
       }),
-      ...(over > 0
-        ? { note: tn('repair.attention.commissionOverpaid.note'), noteWarns: true as const }
-        : { note: null }),
+      ...(over > 0 ? { note: tn('repair.attention.commissionOverpaid.note') } : { note: null }),
       meta: metaLine(payout.createdByName, payout.createdAt, readAt),
       tone: payout.voidedAt === null ? 'text' : 'struck',
     },

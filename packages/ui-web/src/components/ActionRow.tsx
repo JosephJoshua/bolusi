@@ -56,7 +56,12 @@ export function ActionRow({ note, aside, children }: ActionRowProps): React.JSX.
         <p
           id={said.id}
           role={ROLE[tone]}
-          className={clsx('flex min-w-0 flex-[1_1_14rem] items-center gap-2', TONE[tone])}
+          className={clsx('flex min-w-0 grow items-center gap-2', TONE[tone])}
+          // A long sentence wraps beside the buttons down to 14rem; a short one asks only for its own
+          // width, so it never takes a line of its own while there is room for it.
+          style={{
+            flexBasis: `min(14rem, ${String(said.text.length + (Icon === undefined ? 0 : 4))}ch)`,
+          }}
           data-testid={said.testId}
         >
           {Icon === undefined ? null : <Icon size={16} aria-hidden className="shrink-0" />}

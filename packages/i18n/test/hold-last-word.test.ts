@@ -31,6 +31,7 @@ describe('holdLastWord', () => {
 
   it('never starts a line with the "·" between two facts', () => {
     expect(holdLastWord('Oppo A3s · Toko')).toBe('Oppo A3s\u00A0· Toko');
+    expect(holdSeparators('redmi note 8 · 2 pcs')).toBe('redmi note\u00A08\u00A0· 2 pcs');
     expect(holdSeparators('Oppo A3s · Toko Sorong · Lunas')).toBe(
       'Oppo A3s\u00A0· Toko Sorong\u00A0· Lunas',
     );

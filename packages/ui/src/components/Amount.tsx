@@ -110,6 +110,12 @@ function lineWidth(label: string, fontSize: number): number {
   return share * fontSize;
 }
 
+function longestWord(label: string): string {
+  return label
+    .split(' ')
+    .reduce((longest, word) => (word.length > longest.length ? word : longest));
+}
+
 /**
  * The room a label keeps beside its amount: what a short one needs ("Tunai"), so its amount stays
  * on its line, and a fair share of the row for a longer one, which wraps in it. A value in words
@@ -189,7 +195,9 @@ export function AmountRow({
             styles.rowText,
             {
               minWidth: labelFloor(
-                label,
+                // Beside a button the label wraps between its words, rather than send the amount to
+                // the middle of the row.
+                action === undefined ? label : longestWord(label),
                 strong,
                 typeof value === 'string' ? 0.45 : 0.36,
                 textScale,
