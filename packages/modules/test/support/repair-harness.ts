@@ -309,6 +309,7 @@ export async function openRepairHarness(
     payModule as unknown as AnyModuleDefinition<ClientDatabase>,
     salesModule as unknown as AnyModuleDefinition<ClientDatabase>,
     platformModule as unknown as AnyModuleDefinition<ClientDatabase>,
+    authModule as unknown as AnyModuleDefinition<ClientDatabase>,
   ]);
   const engine = createProjectionEngine(db, registry.projections);
 

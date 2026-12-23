@@ -18,6 +18,7 @@ import {
   type AskLook,
   type AskStep,
   type AskChoice,
+  type AskedFile,
 } from '@bolusi/schemas';
 
 import { catalogText } from './catalog-plan.js';
@@ -29,7 +30,8 @@ import { NameBook } from './names.js';
 import { NoteBook, type MemoryChange } from './notes.js';
 import type { AiMessage, AiToolCall } from './providers.js';
 import { namesScreen } from './app-help.js';
-import { ASKED, ASK_TOOL_LIST, isPrivate, lookOf } from './ask-tools.js';
+import { ASKED, ASK_TOOL_LIST, isPrivate, lookOf, readsFile } from './ask-tools.js';
+import { byFileName, fileParts, type FileAsked } from './ask-files.js';
 import type { PhotoPart } from './ask-photos.js';
 import type { AskPerson, AskRead, ToolOutcome } from './tool-kit.js';
 import type { AskTrace, Unattended } from './trace.js';
@@ -64,6 +66,9 @@ export interface AskTurn {
   /** The photos it came with, by id, and those sent again as they are. */
   readonly photoIds: readonly string[];
   readonly photos?: readonly PhotoPart[];
+  /** The files it came with, and what was read of those still at hand. */
+  readonly files: readonly AskedFile[];
+  readonly filesRead?: readonly FileAsked[];
 }
 
 /** The tools that change what is remembered, and look nothing up. */
@@ -329,7 +334,11 @@ function historyMessages(history: readonly AskTurn[], names: NameBook): AiMessag
     return [
       {
         role: 'user' as const,
-        parts: [...(turn.photos ?? []), { kind: 'text' as const, text: names.hide(turn.question) }],
+        parts: [
+          ...(turn.photos ?? []),
+          ...(turn.filesRead ?? []).flatMap(fileParts),
+          { kind: 'text' as const, text: names.hide(turn.question) },
+        ],
       },
       ...rounds.flatMap((round, r) => {
         const calls = round.map((one, i) => ({
@@ -779,19 +788,22 @@ export async function answerQuestion(
     /** A reminder's question: nobody is there, so what needs the person is not offered. */
     readonly unattended?: Unattended;
     readonly photos?: readonly PhotoPart[];
+    readonly files?: readonly FileAsked[];
   },
   hooks: AskHooks,
 ): Promise<Answered> {
-  const { question, history, person, unattended, photos = [] } = asked;
+  const { question, history, person, unattended, photos = [], files = [] } = asked;
   // A customer named before, tapped or typed again, is a mark to the model as in the answers.
   const names = new NameBook(
     Object.assign({}, unattended?.names, ...history.map((turn) => turn.trace?.names ?? {})),
   );
   const system = systemPrompt(person, hooks.now());
-  const tools =
-    unattended === undefined
-      ? ASK_TOOL_LIST
-      : ASK_TOOL_LIST.filter(({ name }) => !ATTENDED_TOOLS.has(name));
+  const allFiles = [...history.flatMap((turn) => turn.filesRead ?? []), ...files];
+  const tools = ASK_TOOL_LIST.filter(
+    ({ name }) =>
+      (unattended === undefined || !ATTENDED_TOOLS.has(name)) &&
+      (allFiles.length > 0 || !readsFile(name)),
+  );
   const messages: AiMessage[] = [
     ...historyMessages(history, names),
     {
@@ -799,6 +811,7 @@ export async function answerQuestion(
       parts: [
         ...lastLookedUp(history),
         ...photos,
+        ...files.flatMap(fileParts),
         { kind: 'text', text: names.hide(question) },
         { kind: 'text', text: '(Jawab dalam bahasa Indonesia.)' },
         ...(unattended === undefined
@@ -816,16 +829,22 @@ export async function answerQuestion(
     question,
     ...person.memories.map((one) => one.text),
     ...history.map((turn) => turn.answer ?? ''),
+    ...allFiles.flatMap(fileParts).flatMap((part) => (part.kind === 'text' ? [part.text] : [])),
   ];
   const sources: AskSource[] = [];
   const screensOf = new Map<string, readonly AppScreen[]>();
   const reads: AskRead[] = [];
   const rounds: AskTrace['rounds'] = [];
-  // Once pay, attendance or a chat was read, or a photo sent, every model sent it is on a paid key.
+  // Once pay, attendance or a chat was read, or a photo or file sent, every model sent it is on a paid key.
   let paidOnly =
-    unattended?.private === true || photos.length > 0 || history.some((turn) => turn.private);
-  // What is read off a photo is in no result, so its figures cannot be held to one.
-  const seesPhoto = photos.length > 0 || history.some((turn) => (turn.photos?.length ?? 0) > 0);
+    unattended?.private === true ||
+    photos.length + files.length > 0 ||
+    history.some((turn) => turn.private);
+  // What is read off a photo or a scan is in no result, so its figures cannot be held to one.
+  const seesPhoto =
+    photos.length > 0 ||
+    history.some((turn) => (turn.photos?.length ?? 0) > 0) ||
+    allFiles.some(({ content }) => content.scans.length > 0);
   const notes = new NoteBook([question, ...history.map((turn) => turn.question)], paidOnly);
   const done = (
     worded: WordedAnswer,
@@ -889,13 +908,13 @@ export async function answerQuestion(
         },
       },
       (soFar) => {
-        hooks.text(names.revealSoFar(answerSoFar(soFar)));
+        hooks.text(byFileName(names.revealSoFar(answerSoFar(soFar)), allFiles));
       },
     );
     if (reply.worded !== null) {
       return done({
-        answer: names.reveal(reply.worded.answer),
-        followUps: reply.worded.followUps.map((one) => names.reveal(one)),
+        answer: byFileName(names.reveal(reply.worded.answer), allFiles),
+        followUps: reply.worded.followUps.map((one) => byFileName(names.reveal(one), allFiles)),
       });
     }
 

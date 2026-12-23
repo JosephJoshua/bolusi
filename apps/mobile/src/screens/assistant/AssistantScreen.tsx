@@ -40,6 +40,7 @@ import type { AssistantReminder } from '@bolusi/device/models/assistant/reminder
 import { t } from '@bolusi/i18n';
 import {
   draftReceipt,
+  keptFiles,
   keptPhotos,
   useChartSaves,
   useChat,
@@ -102,13 +103,15 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type React
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { AnswerBlocks, AnswerFoot, type SourceProps } from './AnswerView.js';
+import { AskedPhotos, AskedPhotoViewer, StagedPhotos, type PhotosOpen } from './QuestionPhotos.js';
 import {
-  AskedPhotos,
-  AskedPhotoViewer,
-  PhotoSourceSheet,
-  StagedPhotos,
-  type PhotosOpen,
-} from './QuestionPhotos.js';
+  AskedFiles,
+  attachFrom,
+  AttachSheet,
+  attachSources,
+  StagedFiles,
+  StagedNotes,
+} from './QuestionFiles.js';
 import { ReminderDraftCard, ReminderHeading, ReminderList, ReminderNews } from './Reminders.js';
 
 export interface AssistantScreenProps {
@@ -171,16 +174,18 @@ export function AssistantScreen({
     rate: controls.rateTurn,
     maxLength: ASSISTANT_QUESTION_MAX,
     photoQuestion: t('auth.assistant.photo.question'),
+    fileQuestion: t('auth.assistant.file.question'),
     photoParts,
   });
-  const { photos } = chat;
-  const [choosingPhoto, setChoosingPhoto] = useState(false);
+  const { photos, files } = chat;
+  const attachable = attachSources(photos, files);
+  const [attaching, setAttaching] = useState(false);
   const [viewing, setViewing] = useState<PhotosOpen | null>(null);
-  const addPhoto = (): void => {
-    const [only, ...others] = photos.sources;
+  const attach = (): void => {
+    const [only, ...others] = attachable;
     if (only === undefined) return;
-    if (others.length === 0) photos.add(only);
-    else setChoosingPhoto(true);
+    if (others.length === 0) attachFrom(only, photos, files);
+    else setAttaching(true);
   };
   const { question, setQuestion } = chat;
   const verdicts = useFindingVerdicts(controls.judgeFinding);
@@ -233,8 +238,9 @@ export function AssistantScreen({
         if (outcome.kind === 'opened') {
           kept.show(
             outcome.id,
-            outcome.turns.map(({ photos, ...turn }) => ({
+            outcome.turns.map(({ photos, files, ...turn }) => ({
               ...turn,
+              files: keptFiles(files),
               photos: keptPhotos(photos, (id) => controls.questionPhoto(outcome.id, id)),
               offered: false,
               stopped: false,
@@ -396,6 +402,8 @@ export function AssistantScreen({
               photos={photos}
               onOpen={(index) => setViewing({ photos: photos.staged, index })}
             />
+            <StagedFiles files={files} />
+            <StagedNotes photos={photos} files={files} full={chat.full} />
             {voice.busy ? (
               <VoicePanel voice={voice} />
             ) : (
@@ -424,9 +432,15 @@ export function AssistantScreen({
                     : undefined
                 }
                 attach={
-                  photos.sources.length === 0 || offline
+                  attachable.length === 0 || offline
                     ? undefined
-                    : { icon: 'camera', label: t('auth.chat.photo.add'), onPress: addPhoto }
+                    : attachable.includes('document')
+                      ? {
+                          icon: 'attachment',
+                          label: t('auth.assistant.file.add'),
+                          onPress: attach,
+                        }
+                      : { icon: 'camera', label: t('auth.chat.photo.add'), onPress: attach }
                 }
                 testID="assistant-composer"
               />
@@ -437,14 +451,14 @@ export function AssistantScreen({
       overlay={
         viewing !== null ? (
           <AskedPhotoViewer open={viewing} onClose={() => setViewing(null)} />
-        ) : choosingPhoto ? (
-          <PhotoSourceSheet
-            sources={photos.sources}
+        ) : attaching ? (
+          <AttachSheet
+            sources={attachable}
             onPick={(source) => {
-              setChoosingPhoto(false);
-              photos.add(source);
+              setAttaching(false);
+              attachFrom(source, photos, files);
             }}
-            onClose={() => setChoosingPhoto(false)}
+            onClose={() => setAttaching(false)}
           />
         ) : forgetting !== null ? (
           <ConfirmSheet
@@ -1020,6 +1034,7 @@ function Turn({
             photos={turn.photos}
             onOpen={(index) => onOpenPhotos({ photos: turn.photos, index })}
           />
+          <AskedFiles files={turn.files} />
           <View style={styles.asked}>
             <Text style={styles.askedText} testID="assistant-asked">
               {turn.question}

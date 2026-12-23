@@ -191,6 +191,15 @@ test('a CSV saved by Excel on Windows still reads, not only UTF-8', () => {
   expect(csvText(new TextEncoder().encode('Café'))).toBe('Café');
 });
 
+test('the separator is the one most lines hold, under a title or with commas in the prices', () => {
+  expect(readCsvRows('Daftar harga\nLCD A15;185,000\nLCD A16;195,000')).toEqual([
+    ['Daftar harga'],
+    ['LCD A15', '185,000'],
+    ['LCD A16', '195,000'],
+  ]);
+  expect(readCsvRows('LCD A15\t185.000')).toEqual([['LCD A15', '185.000']]);
+});
+
 test('a phone that belongs to someone else in Bolusi is named in the preview', () => {
   const customers = new Map([
     ['081344556677', { id: 'c-1', name: 'Markus Wenda' } as SaleCustomerRow],

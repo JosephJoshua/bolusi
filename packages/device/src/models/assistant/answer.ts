@@ -58,6 +58,8 @@ export interface AnswerMessage {
 export interface AnswerNote {
   readonly text: string;
   readonly tone: 'plain' | 'success' | 'warning' | 'danger';
+  /** A price that went up or down: an arrow says so too. */
+  readonly trend?: 'up' | 'down' | undefined;
 }
 
 /** One figure of a report's row: "Pembayaran masuk", "Rp 12.480.000", "↑ naik 14%". */
@@ -460,6 +462,7 @@ function entryRow(
             {
               text: keepNumbersWhole(row.status.text),
               tone: row.status.alert ? 'warning' : row.status.good === true ? 'success' : 'plain',
+              trend: row.status.trend,
             },
           ],
     figures: row.figures.map((one) => ({

@@ -15,10 +15,15 @@
 import { SELECTABLE_LOCALES } from '@bolusi/schemas';
 import { z } from 'zod';
 
+import { AUTH_PERMISSION } from '../auth/operations.js';
 import type { OperationDeclaration } from '../module/define-module.js';
 import { PLATFORM_ENTITY, PLATFORM_OP, PLATFORM_PERMISSION } from './constants.js';
 import { conflictAcknowledgedApplier, conflictDetectedApplier } from './projections/conflicts.js';
-import { practiceMarkedApplier, practiceMark } from './projections/practice-marks.js';
+import {
+  practiceMark,
+  practiceMarkedApplier,
+  practiceRestartedApplier,
+} from './projections/practice-marks.js';
 import { searchWordsChangedApplier } from './projections/search-words.js';
 import { userLocaleChangedApplier } from './projections/user-prefs.js';
 import { conflictAcknowledgedRule, ownPreferenceRule, searchWordsChangedRule } from './rules.js';
@@ -95,6 +100,9 @@ export const searchWordsChangedPayload = z.object({ groups: shopWordsSchema }).s
 
 /** `platform.practice_marked` payload. */
 export const practiceMarkedPayload = z.object({ mark: practiceMark }).strict();
+
+/** `platform.practice_restarted` payload: whose it is, is the entity. */
+export const practiceRestartedPayload = z.object({}).strict();
 
 /** The platform op declarations (04 §3), keyed by op type. */
 export const platformOperations: Readonly<Record<string, OperationDeclaration<PlatformDatabase>>> =
@@ -177,6 +185,20 @@ export const platformOperations: Readonly<Record<string, OperationDeclaration<Pl
       read: null,
       entityType: PLATFORM_ENTITY.practice,
       // It follows the person to every device.
+      scope: 'tenant',
+    },
+
+    [PLATFORM_OP.practiceRestarted]: {
+      schemaVersion: 1,
+      payload: practiceRestartedPayload,
+      reversal:
+        'NOT reversible: the person does the lessons again. Nothing in the business depends on them.',
+      apply: practiceRestartedApplier,
+      // Whoever may change staff may do it for any of them: it is about learning, not about the store.
+      rule: null,
+      permission: AUTH_PERMISSION.userEdit,
+      read: null,
+      entityType: PLATFORM_ENTITY.practice,
       scope: 'tenant',
     },
   };

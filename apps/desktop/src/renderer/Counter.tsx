@@ -226,6 +226,7 @@ import { BAR_CONTROL, TitleBar } from './TitleBar.js';
 import { ToastHost } from './ToastHost.js';
 import { UpdateNotice } from './updates.js';
 import { EverywhereControl } from './Everywhere.js';
+import { pickQuestionFile } from './assistant/QuestionFiles.js';
 import { askPhotoReader } from './capture.js';
 import { AssistantPage, type DraftCards } from './assistant/AssistantPage.js';
 import { BackToAnswer } from './assistant/BackToAnswer.js';
@@ -585,7 +586,12 @@ function CounterPages({
   );
   // And in a question to Tanya AI, sent as a small copy; the file stays on this PC.
   const askPhotos = useMemo<ChatPhotoParts>(
-    () => ({ ...chatPhotos, keep: repair.keepPhoto, read: askPhotoReader(repair.loadThumbnail) }),
+    () => ({
+      ...chatPhotos,
+      keep: repair.keepPhoto,
+      read: askPhotoReader(repair.loadThumbnail),
+      pickFile: pickQuestionFile,
+    }),
     [chatPhotos, repair],
   );
   // Short videos in chat: the recorder and player the servisan ownership video uses.
@@ -1026,6 +1032,9 @@ function CounterPages({
     tasks: jobsOf(placesShown, repair),
     hasPermission: repair.hasPermission,
     limitOf: repair.limitOf,
+    chats: chat !== undefined,
+    // A PC is always the store's.
+    ownPhone: false,
   };
   const openPractice = (): void => onPractice?.(practiceStart);
   const practiceOffer =

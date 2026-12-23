@@ -5,6 +5,7 @@ import {
   covered,
   FLIGHT_MS,
   HAND_REACH,
+  type HandBeside,
   handStand,
   LINGER_MS,
   nearestTurn,
@@ -124,16 +125,16 @@ export function bubbleBeside(
 const NEAR = 420;
 
 /** The words and controls in sight round a control: what the hand and the bubble should not hide. */
-function standingRound(at: CoachRect): readonly CoachRect[] {
+function standingRound(at: CoachRect): readonly HandBeside[] {
   const near = {
     x: at.x - NEAR,
     y: at.y - NEAR,
     width: at.width + 2 * NEAR,
     height: at.height + 2 * NEAR,
   };
-  const found: CoachRect[] = [];
-  const add = (element: Element, { x, y, width, height }: DOMRect): void => {
-    const box = { x, y, width, height };
+  const found: HandBeside[] = [];
+  const add = (element: Element, { x, y, width, height }: DOMRect, plain = false): void => {
+    const box = { x, y, width, height, plain };
     if (width === 0 || height === 0 || !overlaps(box, near)) return;
     const own =
       x >= at.x && y >= at.y && x + width <= at.x + at.width && y + height <= at.y + at.height;
@@ -149,7 +150,7 @@ function standingRound(at: CoachRect): readonly CoachRect[] {
     const text = words.currentNode;
     if (text.parentElement === null || text.nodeValue?.trim() === '') continue;
     range.selectNodeContents(text);
-    add(text.parentElement, range.getBoundingClientRect());
+    add(text.parentElement, range.getBoundingClientRect(), true);
   }
   // An empty field has nothing to hide.
   for (const control of document.querySelectorAll('input:not(:placeholder-shown), button')) {

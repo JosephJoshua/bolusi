@@ -2007,7 +2007,17 @@
     "offerYes": "Start learning",
     "offerLater": "Later",
     "progress": "{done} of {count} lessons done",
-    "progressNone": "Has not practised yet"
+    "progressNone": "Has not practised yet",
+    "atStore": "At the store",
+    "atStoreHint": "Work on the store’s computer or phone. You can learn it here too.",
+    "hereDone": "The lessons for this phone are done. Go on at the store, or open All lessons.",
+    "restart": "Start over",
+    "restartAsk": "Start {name}’s Practice over?",
+    "restartHint": "Practice is offered again when {name} signs in.",
+    "onPhone": "On your phone",
+    "offerHintOwn": "Practise clocking in and chat on your phone. The real store stays safe.",
+    "restartClears": "{done} ticks are cleared. Practice is offered again when {name} signs in.",
+    "restarted": "{name}’s Practice was started over."
   },
   "booking": {
     "section": "Bookings",
@@ -2561,6 +2571,19 @@
       "resultWhat": "Clocked in",
       "resultState": "The time and photo are recorded",
       "missed": "Press Clock in. Try once more."
+    },
+    "chat": {
+      "title": "Chat",
+      "hint": "Answer a colleague’s message",
+      "asks": "Hello, this is Maria. I sent you a message in Chat.",
+      "intro": "Open Chat, then answer Maria.",
+      "able": "You can answer messages now.",
+      "tab": "Press Chat.",
+      "pick": "Choose Maria Kogoya.",
+      "write": "Maria asks something. Write: Sudah",
+      "send": "Press the send button.",
+      "resultWho": "Maria Kogoya",
+      "resultWhat": "Message sent"
     },
     "leave": {
       "title": "Leave",

@@ -2,6 +2,7 @@
 import { CASH_ACCOUNT } from '../money/constants.js';
 import type { RepairKey } from './i18n.js';
 import type { LessonId, LessonScreen, LessonStep } from './lesson.js';
+import { PRACTICE_CHAT_WITH } from './practice-chat.js';
 
 /** One thing to press that leads to the next screen. */
 const press = (target: string, say: RepairKey): LessonScreen => ({
@@ -416,6 +417,17 @@ export const DESK_SCREENS: Readonly<Record<LessonId, readonly LessonScreen[]>> =
     press('desktop.person', 'repair.lesson.clock.person'),
     press('desktop.person.clock', 'repair.lesson.clock.open'),
     press('pay.desk.clock.submit', 'repair.lesson.clock.save'),
+  ],
+  chat: [
+    press('nav.chat', 'repair.lesson.chat.tab'),
+    press(`desktop.chat.row.${PRACTICE_CHAT_WITH}`, 'repair.lesson.chat.pick'),
+    {
+      on: 'desktop.chat.composer.field',
+      steps: [
+        { target: 'desktop.chat.composer.field', say: 'repair.lesson.chat.write' },
+        { target: 'desktop.chat.composer.send', say: 'repair.lesson.chat.send' },
+      ],
+    },
   ],
   leave: [
     press('nav.attendance', 'repair.lesson.leave.team'),

@@ -1857,7 +1857,7 @@ export function demoCountConflicts(options: {
   readonly hasPermission: (permission: string) => boolean;
   readonly notify: () => void;
 }): ConflictsPort & { readonly raise: (flag: DemoFlag) => void } {
-  const practised = [...options.practised];
+  let practised = [...options.practised];
   const rowOf = (flag: DemoFlag, n: number): ConflictRow => ({
     id: `c-demo-${String(n + 1)}`,
     storeId: null,
@@ -1904,7 +1904,17 @@ export function demoCountConflicts(options: {
       nextCursor: end < shown.length ? String(end) : null,
     };
   }) as unknown as ConflictsPort['query'];
-  const run = (async (name: string, input: { conflictId: string; mark: string }) => {
+  const run = (async (
+    name: string,
+    input: { conflictId: string; mark: string; userId: string },
+  ) => {
+    if (name === 'restartPractice') {
+      if (!options.hasPermission(AUTH_PERMISSION.userEdit)) {
+        throw new DomainError('PERMISSION_DENIED');
+      }
+      practised = practised.filter((row) => row.userId !== input.userId);
+      return { userId: input.userId };
+    }
     if (name === 'markPractice') {
       practised.push({ userId: options.actor(), mark: input.mark, markedAt: options.now() });
       return { mark: input.mark };

@@ -1,14 +1,36 @@
-// Reading a CSV file into rows of text, as an import reads a sheet a script or Excel wrote. Commas or
-// semicolons (Excel set to Indonesian writes semicolons), quoted cells with doubled quotes and line
+// Reading a CSV file into rows of text, as an import reads a sheet a script or Excel wrote. Commas,
+// tabs or semicolons (Excel set to Indonesian writes semicolons), quoted cells with doubled quotes and line
 // breaks inside, a byte order mark, and CRLF line ends. Pure and platform-free, like xlsx.ts.
 
 import { bytesToUtf8 } from '@bolusi/core';
 
-/** The separator the header row uses most: a semicolon when it has more of them than commas. */
-function separatorOf(text: string): ',' | ';' {
-  const firstLine = text.slice(0, text.search(/\r?\n|$/));
-  const count = (char: string) => firstLine.split(char).length - 1;
-  return count(';') > count(',') ? ';' : ',';
+type Separator = ',' | ';' | '\t';
+
+/** Lines looked at for the separator: a title or two may stand above the columns. */
+const LINES_TRIED = 10;
+
+/**
+ * The separator most of the first lines hold, then the one used most. Alike, a tab or a semicolon is
+ * the likelier: a comma is also in prices.
+ */
+function separatorOf(text: string): Separator {
+  const lines = text
+    .slice(0, 20_000)
+    .split(/[\r\n]+/)
+    .filter((line) => line.trim() !== '')
+    .slice(0, LINES_TRIED);
+  let best: Separator = ',';
+  let most: readonly [number, number] = [0, 0];
+  for (const separator of ['\t', ';', ','] as const) {
+    const counts = lines.map((line) => line.split(separator).length - 1);
+    const holding = counts.filter((count) => count > 0).length;
+    const used = counts.reduce((sum, count) => sum + count, 0);
+    if (holding > most[0] || (holding === most[0] && used > most[1])) {
+      best = separator;
+      most = [holding, used];
+    }
+  }
+  return best;
 }
 
 export function readCsvRows(text: string): string[][] {

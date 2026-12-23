@@ -28,6 +28,7 @@ import {
   type LucideIcon,
   Landmark,
   MessageCircle,
+  MessagesSquare,
   Phone,
 } from 'lucide-react';
 import type { ReactNode } from 'react';
@@ -35,7 +36,7 @@ import type { ReactNode } from 'react';
 import { tn } from '../i18n.js';
 import type { Lesson, LessonId, Saved } from '../lesson.js';
 import { lessonLines } from '../lesson-lines.js';
-import { partsOf, resultOf } from '../lesson-pages.js';
+import { groupsOf, resultOf } from '../lesson-pages.js';
 import { useSpoken } from '../lesson-speaker.js';
 import { ableLine, chooseLines, missedLine } from '../lesson-voice.js';
 import { SpeakingHelper } from './SpeakingHelper.js';
@@ -62,6 +63,7 @@ const ICON: Readonly<Record<LessonId, LucideIcon>> = {
   send: Truck,
   unpack: PackageOpen,
   clock: UserCheck,
+  chat: MessagesSquare,
   leave: CalendarX2,
   kasbon: HandCoins,
   salary: Wallet,
@@ -77,11 +79,14 @@ const ICON: Readonly<Record<LessonId, LucideIcon>> = {
 
 export function LessonList({
   lessons,
+  atStore,
   finished,
   onLesson,
   onTry,
 }: {
   readonly lessons: readonly Lesson[];
+  /** Those done at the store, on someone's own phone; they come under a heading of their own. */
+  readonly atStore: readonly Lesson[];
   /** The lessons this person has done. */
   readonly finished: ReadonlySet<string>;
   readonly onLesson: (lesson: Lesson) => void;
@@ -142,24 +147,26 @@ export function LessonList({
             />
           </div>
           <div className="flex min-w-0 flex-1 flex-col gap-5 pt-5">
-            {partsOf(lessons).map(({ chapter, lessons: part }) => (
-              <section key={chapter} className="flex flex-col">
-                <h2 className="pb-1 text-heading font-bold text-text">
-                  {tn(`repair.practice.chapter.${chapter}`)}
-                </h2>
-                {part.map(({ lesson, number }, index) => (
-                  <Stop
-                    key={lesson.id}
-                    lesson={lesson}
-                    number={number}
-                    before={index === 0 ? null : stand(part[index - 1]!.lesson)}
-                    last={index === part.length - 1}
-                    stand={stand(lesson)}
-                    onOpen={() => onLesson(lesson)}
-                  />
-                ))}
-              </section>
-            ))}
+            {groupsOf(lessons, atStore)
+              .flatMap(({ parts }) => parts)
+              .map(({ chapter, lessons: part }) => (
+                <section key={chapter} className="flex flex-col">
+                  <h2 className="pb-1 text-heading font-bold text-text">
+                    {tn(`repair.practice.chapter.${chapter}`)}
+                  </h2>
+                  {part.map(({ lesson, number }, index) => (
+                    <Stop
+                      key={lesson.id}
+                      lesson={lesson}
+                      number={number}
+                      before={index === 0 ? null : stand(part[index - 1]!.lesson)}
+                      last={index === part.length - 1}
+                      stand={stand(lesson)}
+                      onOpen={() => onLesson(lesson)}
+                    />
+                  ))}
+                </section>
+              ))}
           </div>
         </div>
       </div>
@@ -318,14 +325,17 @@ export function LessonDone({
   lesson,
   saved,
   next,
+  left,
   onContinue,
   onNext,
   onAgain,
 }: EndingProps & {
   readonly lesson: Lesson;
   readonly saved: Saved;
-  /** The lesson to go on with; null once all are done. */
+  /** The lesson to go on with; null once this device's own are done. */
   readonly next: Lesson | null;
+  /** Some are left, done on another device. */
+  readonly left: boolean;
   readonly onContinue: (next: Lesson) => void;
 }): React.JSX.Element {
   useSpoken([ableLine(lesson)]);
@@ -356,7 +366,9 @@ export function LessonDone({
       </div>
       <div className="relative flex w-full flex-col gap-3">
         {next === null ? (
-          <p className="text-heading font-semibold">{tn('repair.practice.allDone')}</p>
+          <p className="text-heading font-semibold">
+            {tn(left ? 'repair.practice.hereDone' : 'repair.practice.allDone')}
+          </p>
         ) : (
           <Button
             label={tn('repair.practice.continue', { title: tn(next.title) })}

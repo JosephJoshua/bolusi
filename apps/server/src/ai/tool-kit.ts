@@ -13,6 +13,7 @@ import {
 } from '@bolusi/schemas';
 import { z } from 'zod';
 
+import type { FileAsked } from './ask-files.js';
 import { dayStart } from './catalog.js';
 import type { OfferedRepair } from './intake-draft.js';
 import type { Memory } from './memories.js';
@@ -118,6 +119,8 @@ export interface ToolRun {
   readonly person: AskPerson;
   readonly names: NameBook;
   readonly notes: NoteBook;
+  /** The files sent in this conversation, as they were read. */
+  readonly files: readonly FileAsked[];
   readonly now: number;
   /**
    * Whether a model on a paid key can answer: a free key's provider may learn from what it is sent,

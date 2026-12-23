@@ -9,20 +9,16 @@
 import { sql } from 'kysely';
 import { expect, test } from 'vitest';
 
-import { PLATFORM_OP, platformModule, platformModuleManifest } from '@bolusi/core';
+import { PLATFORM_OP } from '@bolusi/core';
 import { ChainBuilder, FakeClock, makeWorld, mulberry32, noblePort } from '@bolusi/test-support';
+import { platformOnDevice } from '@bolusi/test-support/chaos';
 
-import { VirtualDevice, type DeviceIdentity, type ExtraModule } from '../src/device.js';
+import { VirtualDevice, type DeviceIdentity } from '../src/device.js';
 import { mintIdentities } from '../src/identities.js';
 import { HarnessServer } from '../src/server.js';
 import { HttpTransport, pullDevice } from '../src/transport.js';
 
 const CLOCK_BASE = 1_726_100_000_000;
-
-const platformExtra = {
-  module: platformModule,
-  permissionManifest: platformModuleManifest,
-} as unknown as ExtraModule;
 
 test('a tenant-wide op signed at store B folds on a store-A device instead of being quarantined', async () => {
   const server = await HarnessServer.boot();
@@ -36,7 +32,7 @@ test('a tenant-wide op signed at store B folds on a store-A device instead of be
       identity: aIdentity,
       clock: new FakeClock(CLOCK_BASE),
       prng: mulberry32(0x5b0a),
-      extraModules: [platformExtra],
+      extraModules: platformOnDevice,
     });
 
     try {

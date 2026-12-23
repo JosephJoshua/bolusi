@@ -47,10 +47,18 @@ export function workNowFilter(userId: string): ListTicketsInput['filter'] {
   return { ...boardFilter('mine', userId, 0), outcomes: [...LATE_OUTCOMES] };
 }
 
-/** What opened a practice: the jobs on this person's Mulai, and what their role lets them do. */
-export interface PracticeStart {
+/** What someone does in the made-up store: the jobs on their Mulai, and what their role lets them do. */
+export interface PracticeWork {
   readonly tasks: readonly StartTask[];
   readonly hasPermission: (permission: string) => boolean;
   /** Up to how much, null without a limit (`ModulePort.limitOf`). */
   readonly limitOf: (permission: string) => number | null;
+}
+
+/** What opened a practice. */
+export interface PracticeStart extends PracticeWork {
+  /** The staff chat is theirs to open here. */
+  readonly chats: boolean;
+  /** This device is the person's own phone, not one of the store's. */
+  readonly ownPhone: boolean;
 }

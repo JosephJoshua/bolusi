@@ -321,6 +321,8 @@ import { formatRelative, t, type Locale } from '@bolusi/i18n';
 export interface AppProps {
   /** Opens Latihan from Mulai; absent while practising. */
   readonly onPractice?: ((start: PracticeStart) => void) | undefined;
+  /** Whether this is the person's own phone, not one of the store's; null until that is known. */
+  readonly ownPhone?: boolean | null | undefined;
   /**
    * This is the practice: its strip stays over every screen, and switching person, Tanya AI and the
    * settings are not offered, because those are real. Absen and Tim are the made-up store's.
@@ -526,6 +528,8 @@ export interface AppProps {
   readonly useVoiceRecorder?: (() => VoiceRecorder | undefined) | undefined;
   /** Reads a file of the app's in base64, bound at index.ts; absent, no photo is asked about. */
   readonly fileBase64?: ((uri: string) => Promise<string>) | undefined;
+  /** Chooses a PDF, Excel or CSV file for a question to Tanya AI. */
+  readonly pickQuestionFile?: ChatPhotoParts['pickFile'];
   /** Keeping and playing voice notes in the staff chat; absent where the device can do neither. */
   readonly chatVoices?: Pick<ChatVoices, 'keep' | 'usePlayback'> | undefined;
   /** Chat: choosing a PDF and handing one to the app that opens it; absent on a device without them. */
@@ -1396,12 +1400,17 @@ export default function App(props: AppProps): React.JSX.Element {
   );
   // And in a question to Tanya AI, sent as a small copy; the file stays on this phone.
   const base64Of = props.fileBase64;
+  const { pickQuestionFile } = props;
   const askPhotos = useMemo<ChatPhotoParts | undefined>(
     () =>
       chatPhotos === undefined || base64Of === undefined
         ? undefined
-        : { ...chatPhotos, read: createAskPhotoReader(chatPhotos.load, base64Of) },
-    [base64Of, chatPhotos],
+        : {
+            ...chatPhotos,
+            read: createAskPhotoReader(chatPhotos.load, base64Of),
+            pickFile: pickQuestionFile,
+          },
+    [base64Of, chatPhotos, pickQuestionFile],
   );
   const chatVideoParts = props.chatVideos;
   const chatVideos = useMemo<StaffChatVideos | undefined>(
@@ -1710,6 +1719,8 @@ export default function App(props: AppProps): React.JSX.Element {
           tasks: jobsOf(placesShown, practisedFrom),
           hasPermission: practisedFrom.hasPermission,
           limitOf: practisedFrom.limitOf,
+          chats: props.chat !== undefined,
+          ownPhone: props.ownPhone === true,
         };
   const openPractice =
     onPractice === undefined || practiceStart === undefined
@@ -1718,6 +1729,7 @@ export default function App(props: AppProps): React.JSX.Element {
   const practiceOffer =
     openPractice === undefined ||
     practiceStart === undefined ||
+    props.ownPhone === null ||
     practisedFrom === undefined ? null : (
       <RepairRuntimeProvider key={practisedFrom.userId} runtime={practisedFrom}>
         <PracticeOffer start={practiceStart} onPractice={openPractice} />
@@ -1726,9 +1738,9 @@ export default function App(props: AppProps): React.JSX.Element {
   const practiceOf =
     practisedFrom === undefined
       ? undefined
-      : (userId: string) => (
+      : (userId: string, name: string, ask: (sheet: React.JSX.Element | null) => void) => (
           <RepairRuntimeProvider runtime={practisedFrom}>
-            <PracticeProgress userId={userId} />
+            <PracticeProgress userId={userId} name={name} ask={ask} />
           </RepairRuntimeProvider>
         );
   const openStartJob = useCallback(
@@ -3996,12 +4008,18 @@ export default function App(props: AppProps): React.JSX.Element {
                                             videos={chatVideos}
                                             files={chatFiles}
                                             cards={chatCards}
-                                            canAnnounce={props.repair.hasPermission(
-                                              PLATFORM_PERMISSION.chatAnnounce,
-                                            )}
-                                            canOversee={props.repair.hasPermission(
-                                              PLATFORM_PERMISSION.chatReadAll,
-                                            )}
+                                            canAnnounce={
+                                              props.practice === undefined &&
+                                              props.repair.hasPermission(
+                                                PLATFORM_PERMISSION.chatAnnounce,
+                                              )
+                                            }
+                                            canOversee={
+                                              props.practice === undefined &&
+                                              props.repair.hasPermission(
+                                                PLATFORM_PERMISSION.chatReadAll,
+                                              )
+                                            }
                                           />
                                         </ShellTabsProvider>
                                       </View>

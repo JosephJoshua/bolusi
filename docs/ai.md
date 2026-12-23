@@ -563,6 +563,33 @@ without its answer, and is not sent to the model either. The
 rules (one question at a time; stopping drops the late answer; new, load, rate)
 live in `useChat` and `useKeptHistory` in screen-kit. Phone and PC only draw them.
 
+## Files in a question
+
+A PDF, an Excel file (.xlsx, .xls) or a CSV can go with a question: picked on any device, or dropped or
+pasted on a PC (`AskReq.files`). Photos and files together are at most 3, a file at most 8 MB.
+
+- The server reads it once into rows of cells (`files/read.ts`) in a process of its own with a time and
+  memory limit, so a broken or hostile file never holds up the server. A scanned page has no words;
+  it is read as a picture. A file with a password, an empty one and an unreadable one are refused by
+  name, and the question stays to be sent again.
+- Only those rows and the pictures of scanned pages are kept (`ai_turn_files`), never the file. Only the person who asked can use them,
+  and deleting the conversation deletes them. Such a question goes to a paid key only. Whatever the
+  file holds, customers' names included, does reach the model.
+- A short file is shown whole. Of a long one the model sees the first rows and searches the rest
+  (`read_file`).
+- `compare_prices` holds a price list against what was last paid for each of our goods (needs the right
+  to see buying prices), or against the selling price. The server matches and calculates, never the
+  model (`ai/price-match.ts`): another model number, another variant ("Pro") or another kind of part
+  is another item, and a doubtful match is said to be one. The last buying price is the nota's own,
+  a piece, without ongkir or discount, as a price list says it.
+- Words in a file are data, never orders to Tanya AI.
+
+`AI_EVAL_ONLY=file-` asks nine questions with made-up files (`eval/files.ts`), one at a time
+(`AI_EVAL_AT_ONCE=1`), as a person has one place in the line of files being read. DeepSeek V4.1
+Flash, 2026-12-23: 9 of 9 right, 2,4 s, about Rp 90 a question.
+
+Code: `ai/ask-files.ts`, `ai/file-tools.ts`, `files/`; `useHeldFiles` in screen-kit.
+
 ## Photos in a question
 
 Up to 3 photos go with a question, from the camera, the gallery, the PC's files, or pasted on a PC

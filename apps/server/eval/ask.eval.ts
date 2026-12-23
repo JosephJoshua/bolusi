@@ -22,6 +22,7 @@ import {
 import { candidate } from './candidates.js';
 import { FRESH_QUESTIONS } from './fresh.js';
 import { clockWithoutLostTime, patient, withLostTime, type Try } from './patient.js';
+import { FILE_QUESTIONS, fileOf } from './files.js';
 import { PHOTO_QUESTIONS, photoOf } from './photos.js';
 import { QUESTIONS, TAP, type Question } from './questions.js';
 import { FRESH_SHOP, SHOP, seedWorld } from './world.js';
@@ -51,7 +52,7 @@ const keyed: AiProviders = {
 const only = process.env['AI_EVAL_ONLY'];
 /** `AI_EVAL_SET=fresh` asks another shop's questions, never tuned against: the honest score. */
 const fresh = process.env['AI_EVAL_SET'] === 'fresh';
-const questions = fresh ? FRESH_QUESTIONS : [...QUESTIONS, ...PHOTO_QUESTIONS];
+const questions = fresh ? FRESH_QUESTIONS : [...QUESTIONS, ...PHOTO_QUESTIONS, ...FILE_QUESTIONS];
 const first = process.env['AI_EVAL_MODEL'] as AiModelId | undefined;
 const tries: Try[] = [];
 const outside = first === undefined ? null : candidate(first);
@@ -99,9 +100,9 @@ async function askOnce(
   userId: string,
   question: string,
   conversationId: string | undefined,
-  photo: string | undefined,
+  sent: Pick<Question, 'photo' | 'file'>,
 ): Promise<Reply> {
-  return withLostTime((lostMs) => read(h, token, userId, question, conversationId, photo, lostMs));
+  return withLostTime((lostMs) => read(h, token, userId, question, conversationId, sent, lostMs));
 }
 
 async function read(
@@ -110,7 +111,7 @@ async function read(
   userId: string,
   question: string,
   conversationId: string | undefined,
-  photo: string | undefined,
+  sent: Pick<Question, 'photo' | 'file'>,
   lostMs: () => number,
 ): Promise<Reply> {
   const started = performance.now();
@@ -125,7 +126,8 @@ async function read(
     body: JSON.stringify({
       question,
       ...(conversationId === undefined ? {} : { conversationId }),
-      ...(photo === undefined ? {} : { photos: [photoOf(photo)] }),
+      ...(sent.photo === undefined ? {} : { photos: [photoOf(sent.photo)] }),
+      ...(sent.file === undefined ? {} : { files: [fileOf(sent.file)] }),
     }),
   });
   const seconds = () => (performance.now() - started - lostMs()) / 1000;
@@ -230,8 +232,8 @@ test('Tanya AI answers the shop’s questions', async () => {
           // TAP: the first choice of the question it asked back.
           const question =
             turn === TAP ? (last?.res?.choices?.[0]?.label ?? '(nothing asked back)') : turn;
-          const photo = at === 0 ? one.photo : undefined;
-          last = await askOnce(h, world.token, person, question, conversationId, photo);
+          const sent = at === 0 ? one : {};
+          last = await askOnce(h, world.token, person, question, conversationId, sent);
           conversationId = last.res?.conversationId;
         }
         const why =

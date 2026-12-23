@@ -17,6 +17,8 @@ export interface Question {
   readonly as?: 'manager';
   /** The photo sent with the first question, by its name in photos/. */
   readonly photo?: string;
+  /** The file sent with the first question, by its name in files/. */
+  readonly file?: string;
   /**
    * What is remembered as it is asked, and nothing else: these are asked one after another. A
    * habit has its topic; one without is told.

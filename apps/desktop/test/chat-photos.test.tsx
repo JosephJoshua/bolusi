@@ -50,6 +50,7 @@ function chat(over: Partial<ChatPhotoParts> = {}) {
       maxLength: 500,
       photoParts,
       photoQuestion: PHOTO_QUESTION,
+      fileQuestion: '',
     }),
   );
   const now = () => hook.result.current;
