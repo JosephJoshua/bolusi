@@ -86,11 +86,10 @@ export function HeldWorkPanel({
         title={open?.userName ?? ''}
         description={open === null ? undefined : heldMade(open, readAt)}
         closeLabel={t('core.action.close')}
+        note={{ text: tn('repair.attention.heldWork.ask'), tone: 'question' }}
         footer={
           open === null ? null : (
             <>
-              {/* The question beside its two answers. */}
-              <p className="mr-auto text-body text-text">{tn('repair.attention.heldWork.ask')}</p>
               <Button
                 label={tn('repair.attention.heldWork.decline')}
                 variant="secondary"

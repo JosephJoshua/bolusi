@@ -13,7 +13,7 @@ import {
   Tooltip,
 } from '@bolusi/ui-web';
 import type { SynonymGroups } from '@bolusi/core';
-import { CircleAlert, Plus, SearchX, Trash2, WholeWord } from 'lucide-react';
+import { Plus, SearchX, Trash2, WholeWord } from 'lucide-react';
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
 
 import { FormFooter, SaveBar } from '../../repair/desktop/Settings.js';
@@ -84,20 +84,13 @@ function WordsForm({
       <Rows editor={editor} />
       <ActionError errorCode={runner.errorCode} onDismiss={runner.clearError} />
       <FormFooter>
-        {editor.toFix > 0 ? (
-          <p
-            role="alert"
-            className="mr-auto flex items-center gap-2 text-body text-danger"
-            data-testid={`${TEST_ID}.toFix`}
-          >
-            <CircleAlert size={18} aria-hidden className="shrink-0" />
-            {t('platform.searchWords.toFix', { count: editor.toFix })}
-          </p>
-        ) : null}
         <SaveBar
           dirty={dirty}
           busy={runner.busy}
           saved={note}
+          problem={
+            editor.toFix > 0 ? t('platform.searchWords.toFix', { count: editor.toFix }) : null
+          }
           onSave={editor.save}
           onDiscard={editor.discard}
           saveLabel={t('core.action.save')}

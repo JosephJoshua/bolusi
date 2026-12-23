@@ -138,25 +138,36 @@ export function ApprovalDialog({
         }
         size="sm"
         testId={testId}
+        note={
+          !decides
+            ? null
+            : beyond === null
+              ? {
+                  id: `${testId}.question`,
+                  text: ta('approvals.step.question'),
+                  tone: 'question',
+                }
+              : {
+                  id: `${testId}.question`,
+                  text: ta('approvals.step.beyondLimit', { amount: formatMoney(beyond) }),
+                  testId: `${testId}.beyondLimit`,
+                }
+        }
+        aside={
+          !decides && withdraws ? (
+            <Button
+              label={ta('approvals.action.withdraw')}
+              variant="dangerText"
+              edge="start"
+              onClick={() => setConfirmWithdraw(true)}
+              disabled={runner.busy}
+              data-testid={`${testId}.withdraw`}
+            />
+          ) : undefined
+        }
         footer={
           decides ? (
             <>
-              {beyond === null ? (
-                <p
-                  id={`${testId}.question`}
-                  className="min-w-0 flex-1 text-balance text-body font-semibold text-text"
-                >
-                  {ta('approvals.step.question')}
-                </p>
-              ) : (
-                <p
-                  id={`${testId}.question`}
-                  className="min-w-0 flex-1 text-balance text-small text-text-muted"
-                  data-testid={`${testId}.beyondLimit`}
-                >
-                  {ta('approvals.step.beyondLimit', { amount: formatMoney(beyond) })}
-                </p>
-              )}
               <Button
                 label={ta('approvals.action.reject')}
                 onClick={() => act('rejectRequest', 'approvals.done.rejected')}
@@ -177,19 +188,7 @@ export function ApprovalDialog({
               />
             </>
           ) : (
-            <>
-              {withdraws ? (
-                <Button
-                  label={ta('approvals.action.withdraw')}
-                  variant="dangerText"
-                  className="-ml-2 mr-auto"
-                  onClick={() => setConfirmWithdraw(true)}
-                  disabled={runner.busy}
-                  data-testid={`${testId}.withdraw`}
-                />
-              ) : null}
-              <Button label={t('core.action.close')} onClick={onClose} />
-            </>
+            <Button label={t('core.action.close')} onClick={onClose} />
           )
         }
       >

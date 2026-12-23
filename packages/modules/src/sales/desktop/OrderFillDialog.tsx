@@ -45,17 +45,15 @@ export function OrderFillDialog({
       title={tsales('sales.order.title')}
       closeLabel={t('core.action.close')}
       size="lg"
+      note={
+        fill.lines.length === 0 && fill.text.trim() === ''
+          ? tsales('sales.order.start')
+          : note === null
+            ? null
+            : { text: note, tone: 'warning', testId: `${testId}.note` }
+      }
       footer={
         <>
-          {fill.lines.length === 0 && fill.text.trim() === '' ? (
-            <span className="mr-auto text-small text-text-muted">
-              {tsales('sales.order.start')}
-            </span>
-          ) : note === null ? null : (
-            <span className="mr-auto text-small text-warning" data-testid={`${testId}.note`}>
-              {note}
-            </span>
-          )}
           <Button
             label={t('core.action.back')}
             variant="secondary"
