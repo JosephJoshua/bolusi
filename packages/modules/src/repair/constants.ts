@@ -123,6 +123,8 @@ export const REPAIR_OP = {
    * it leaves Perlu dicek until a part is taken again.
    */
   partGradesChecked: 'repair.part_grades_checked',
+  /** An owner or Manajer put right why a phone came back under warranty (claim-reason.ts). */
+  claimReasonChanged: 'repair.claim_reason_changed',
   statusLinkMade: 'repair.status_link_made',
   storePrintSettingsChanged: 'repair.store_print_settings_changed',
   storeUncollectedDaysChanged: 'repair.store_uncollected_days_changed',
@@ -456,6 +458,8 @@ export const REPAIR_CONFLICT_KEY = {
   accessoryRemoved: 'repair_ticket.accessory_removed',
   /** Not two devices: a warranty claim made in time that reached the server after it ended. */
   claimArrivedLate: 'repair_ticket.claim_arrived_late',
+  /** Not two devices: a claim blamed on a failed part that nobody put into Rusak. */
+  claimPartMissing: 'repair_ticket.claim_part_missing',
   /** Not two devices: a part taken offline for a servisan another device had cancelled meanwhile. */
   partAfterCancel: 'repair_ticket.part_after_cancel',
   /** Not two devices: the server's look at the handover photo saw another phone than intake's. */

@@ -163,7 +163,11 @@ describe('opening a claim', () => {
       expect.objectContaining({ id: first, inStore: true }),
     ]);
     await h.run('startWork', { ticketId: first, beforePhotos: [h.photo(5)] }, h.technicianId);
-    await h.run('markRepaired', { ticketId: first, afterPhotos: [h.photo(6)] }, h.technicianId);
+    await h.run(
+      'markRepaired',
+      { ticketId: first, afterPhotos: [h.photo(6)], claimReason: { reason: 'work', part: null } },
+      h.technicianId,
+    );
     await h.run('returnDevice', (await paidHandover(h, first, {}, [7, 8])) as never, h.cashierId);
     await expectRefusal(claim(h, first, h.ownerId), 'VALIDATION_FAILED', 'claimOfClaim');
     // A second claim names the first servisan again, under the same warranty.
@@ -201,7 +205,11 @@ describe('whose phone, and when', () => {
     // A phone whose IMEI was not written down can still be claimed on.
     const first = await claim(h, original, h.cashierId, { device: { ...otherPhone, imei: '' } });
     await h.run('startWork', { ticketId: first, beforePhotos: [h.photo(5)] }, h.technicianId);
-    await h.run('markRepaired', { ticketId: first, afterPhotos: [h.photo(6)] }, h.technicianId);
+    await h.run(
+      'markRepaired',
+      { ticketId: first, afterPhotos: [h.photo(6)], claimReason: { reason: 'work', part: null } },
+      h.technicianId,
+    );
     await h.run('returnDevice', (await paidHandover(h, first, {}, [7, 8])) as never, h.cashierId);
     // But not another model brought in under its number (PC exploratory QA, F6).
     await expectRefusal(

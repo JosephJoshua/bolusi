@@ -261,6 +261,88 @@ test('a servisan that names a repair type is not flagged at Selesai', async () =
   expect(await flags(REPAIR_CONFLICT_KEY.noRepairType)).toEqual([]);
 });
 
+const moneyOp = (n: number, type: string, payload: Record<string, unknown>): OpSpec => ({
+  type,
+  entityType: 'money_entry',
+  entityId: id(n),
+  payload: { document: { kind: 'repair.ticket', id: TICKET, label: 'x' }, ...payload },
+});
+
+/** Handed over with everything it came with. */
+function handedOver(world: ChainWorld): OpSpec {
+  return ticketOp(
+    'repair.device_returned',
+    {
+      handoverPhoto: photo(world),
+      signature: photo(world),
+      note: '',
+      unpaidReason: null,
+      checklist: ['charger', 'case'].map((item) => ({
+        item,
+        label: null,
+        kind: 'accessory',
+        done: true,
+      })),
+    },
+    3,
+  );
+}
+
+test('a claim blamed on a part that never went into Rusak is flagged once; other reasons are not', async () => {
+  const s = await store(7405);
+  await s.pushPc([
+    ...opened(s.pc, 50_000),
+    // Its warranty runs, so the claim needs nobody's exception.
+    ticketOp(
+      'repair.ticket_repair_types_changed',
+      {
+        repairTypes: [
+          { item: 'battery', label: null, warrantyDays: 30, needsVideo: false, grade: null },
+        ],
+      },
+      2,
+    ),
+    ...worked(s.pc, null, true),
+    moneyOp(0x50, 'money.charge_recorded', { amount: 50_000, account: 'service_revenue' }),
+    moneyOp(0x51, 'money.payment_received', {
+      account: 'cash',
+      amount: 50_000,
+      reference: null,
+      tendered: null,
+    }),
+    handedOver(s.pc),
+  ]);
+  const finishedClaim = async (n: number, reason: string) => {
+    const [, intakeOp] = opened(s.pc, 0) as [OpSpec, OpSpec];
+    const steps: OpSpec[] = [
+      {
+        ...intakeOp,
+        payload: {
+          ...(intakeOp.payload as object),
+          claimOf: TICKET,
+          ticketNumber: formatTicketNumber(s.pc.deviceId, n),
+          quoteLines: [{ lineId: id(0x40 + n), kind: 'labour', description: 'Klaim', amount: 0 }],
+        },
+      },
+      ...worked(s.pc, null, true).slice(0, -1),
+      ticketOp('repair.marked_repaired', { note: '', claimReason: { reason, part: null } }, 3),
+      // Home again, so the next claim may open.
+      handedOver(s.pc),
+    ];
+    return s.pushPc(steps.map((step) => ({ ...step, entityId: id(0x30 + n) })));
+  };
+  await finishedClaim(2, 'work');
+  expect(await flags(REPAIR_CONFLICT_KEY.claimPartMissing)).toEqual([]);
+  const ops = await finishedClaim(3, 'part');
+  expect(await flags(REPAIR_CONFLICT_KEY.claimPartMissing)).toEqual([
+    expect.objectContaining({
+      entityId: id(0x33),
+      severity: 'significant',
+      opAId: ops.find((op) => op.type === 'repair.marked_repaired')!.id,
+    }),
+  ]);
+});
+
 test('an accessory taken off the list is flagged with who removed it; one added is not', async () => {
   const s = await store(7403);
   await s.pushPc(opened(s.pc));
