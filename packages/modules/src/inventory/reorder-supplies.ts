@@ -88,7 +88,6 @@ export const transferSupplies: ReorderSupplySource = {
       .select('id')
       .where('tenantId', '=', tenantId)
       .where('toStoreId', '=', storeId)
-      .where('cancelledAt', 'is', null)
       .execute();
     const states = await loadTransferStates(
       store,
@@ -99,6 +98,8 @@ export const transferSupplies: ReorderSupplySource = {
     const out: ReorderSupply[] = [];
     for (const state of states.values()) {
       const open = state.stage === 'sent' || state.stage === 'partial';
+      // A cancelled one supplied nothing, unless parts of it have to be placed again.
+      if (state.cancelled && !open) continue;
       const askedAt = askedFor.get(state.id) ?? state.sentAt;
       if (!open && askedAt < since) continue;
       out.push({
