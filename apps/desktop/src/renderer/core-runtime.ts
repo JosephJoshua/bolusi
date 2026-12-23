@@ -12,8 +12,8 @@ import {
 import { consoleDiagnostics } from '@bolusi/device/ports/diagnostics';
 import type { InventoryRuntime } from '@bolusi/modules/inventory/desktop';
 import type { PurchasingRuntime } from '@bolusi/modules/purchasing/desktop';
-import { createDrawerChoice } from '@bolusi/modules/money';
-import { catalogModelSearch } from '@bolusi/modules/repair';
+import { createDrawerChoice, type SpendCheck } from '@bolusi/modules/money';
+import { catalogModelSearch, opensAhead } from '@bolusi/modules/repair';
 import {
   saveAsDownload,
   type RepairPrinting,
@@ -114,6 +114,12 @@ export function createCoreRepairRuntime(deps: {
 
   const query = ((name: string, input: unknown) =>
     call('repair.query', name, input)) as RepairRuntime['query'];
+  // Only whoever may read the forecast is told what spending does to it.
+  const checkSpend: SpendCheck | undefined = opensAhead({
+    hasPermission: (permission) => granted.has(permission),
+  })
+    ? (asked) => call('money.checkSpend', asked)
+    : undefined;
   // The parts list and each servisan's parts: the same person, permissions and change feed. Its
   // "fits" picker searches the phone catalog the intake uses. No camera scan: a USB scanner types.
   const inventory: InventoryRuntime = {
@@ -157,6 +163,7 @@ export function createCoreRepairRuntime(deps: {
     capturePhoto: (request) => runtime.capturePhoto(request),
     readNota: (mediaId) => call('purchasing.readNota', mediaId),
     oftenFaulty: () => call('purchasing.oftenFaulty'),
+    checkSpend,
     loadPhoto: (ref) => call('purchasing.loadPhoto', ref),
   };
 
@@ -215,6 +222,7 @@ export function createCoreRepairRuntime(deps: {
       stores: () => call('money.stores'),
       roles: () => call('money.roles'),
       readReceipt: (mediaId, categories) => call('money.readReceipt', mediaId, categories),
+      checkSpend,
       drawerChoice: createDrawerChoice({
         read: () => call('money.drawer.read'),
         write: (drawer) => call('money.drawer.write', drawer),

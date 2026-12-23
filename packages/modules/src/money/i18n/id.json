@@ -827,6 +827,25 @@
       "dec": "Desember {year}"
     }
   },
+  "spend": {
+    "empty": "Setelah ini, uang diperkirakan kurang {amount} {day}.",
+    "under": "Setelah ini, uang diperkirakan tinggal {amount} {day}.",
+    "orderEmpty": "Jika ini dipesan, uang diperkirakan kurang {amount} {day}.",
+    "orderUnder": "Jika ini dipesan, uang diperkirakan tinggal {amount} {day}.",
+    "safe": "Batas aman Anda {amount}.",
+    "on": "pada {day}",
+    "sameDay": "hari itu",
+    "order": "Harganya sekitar {amount} menurut harga beli terakhir.",
+    "next": {
+      "bill": "Sudah dihitung: tagihan {name} {amount} {day}.",
+      "salary": "Sudah dihitung: gaji {amount} {day}.",
+      "recurring": "Sudah dihitung: {name} {amount} {day}."
+    },
+    "most": "Agar tetap aman, keluarkan paling banyak {amount}.",
+    "orderMost": "Agar tetap aman, pesan paling banyak {amount}.",
+    "hintEmpty": "Uang diperkirakan akan kurang.",
+    "hintUnder": "Uang diperkirakan akan di bawah batas aman."
+  },
   "aiDraft": {
     "title": "Biaya toko · belum disimpan",
     "savedTitle": "Biaya toko",

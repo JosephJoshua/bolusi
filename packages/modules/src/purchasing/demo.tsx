@@ -8,6 +8,8 @@ import { DomainError, tablePage, type CommandFrom } from '@bolusi/core';
 import type { ReadNotaRes, ThumbnailRef } from '@bolusi/schemas';
 import { storeDayBounds } from '@bolusi/schemas';
 
+import { demoSpendCheck } from '../money/demo-spend.js';
+import { opensAhead } from '../repair/ahead-access.js';
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { PURCHASING_REFUSALS } from './rules.js';
 import {
@@ -1837,6 +1839,11 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     readNota: async (mediaId: string): Promise<NotaReadOutcome> => {
       // A photo on no order yet is a nota for goods bought on the spot.
       return { kind: 'read', result: notaPageOf(mediaId) ?? (await readLooseNota(mediaId)) };
+    },
+    get checkSpend() {
+      return opensAhead({ hasPermission: (id) => actor().permissions.includes(id) })
+        ? demoSpendCheck
+        : undefined;
     },
     loadPhoto: async (ref: ThumbnailRef) => {
       const page = notaPageOf(ref.mediaId);

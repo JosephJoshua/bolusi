@@ -3,6 +3,8 @@
 // what the phone's step does (restock-form).
 import { Button, Section } from '@bolusi/ui-web';
 
+import { SpendWarningNote } from '../../money/desktop/SpendWarningNote.js';
+import { useOrderSpendWarning } from '../order-spend.js';
 import { QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
 import { tp } from '../i18n.js';
 import { discardCopy } from './dialogs.js';
@@ -30,6 +32,7 @@ export function RestockDialog({
   const oftenFaulty = useOftenFaulty();
   const plan = query.status === 'ready' ? query.data : null;
   const count = (plan?.groups.length ?? 0) + (plan?.asks.length ?? 0);
+  const spendWarning = useOrderSpendWarning(plan?.groups ?? []);
   const testId = 'purchasing.desk.restock';
   return (
     <TaskDialog
@@ -57,6 +60,9 @@ export function RestockDialog({
       <QueryPanel query={query} onRetry={() => undefined}>
         {(data) => (
           <div className="flex flex-col gap-6">
+            {spendWarning === null ? null : (
+              <SpendWarningNote warning={spendWarning} testId={`${testId}.spend`} />
+            )}
             {data.groups.map((group) => (
               <Section
                 key={group.supplierId}

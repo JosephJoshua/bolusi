@@ -18,6 +18,8 @@ import {
 import { useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { SpendWarningNote } from '../../money/screens/SpendWarningNote.js';
+import { draftOrders, useOrderSpendWarning } from '../order-spend.js';
 import { type DiscardGuard } from '../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import {
@@ -35,6 +37,7 @@ import {
   lineQtyLabel,
   linePiecesText,
   lineUnits,
+  linePieces,
   orderMissing,
   removeLine,
   setLineUnit,
@@ -104,6 +107,12 @@ export function OrderForm({
   const save = (place: boolean): void => saveOrder(draft, place);
   const missing = orderMissing(draft);
   const nota = fromNota(draft);
+  const spendWarning = useOrderSpendWarning(
+    draftOrders(
+      draft.supplierId,
+      draft.lines.map((line) => ({ itemId: line.itemId, qty: linePieces(line) })),
+    ),
+  );
 
   return (
     <FlowScreen
@@ -115,7 +124,7 @@ export function OrderForm({
       primaryLabel={tp(nota ? 'purchasing.notaOrder.place' : 'purchasing.action.place')}
       onPrimary={() => save(true)}
       primaryDisabled={!canSave(draft)}
-      primaryHint={missing === null ? undefined : tp(missing)}
+      primaryHint={missing === null ? spendWarning?.hint : tp(missing)}
       secondary={
         nota
           ? undefined
@@ -252,6 +261,11 @@ export function OrderForm({
         )}
       </Section>
 
+      {spendWarning === null ? null : (
+        <View style={styles.spend}>
+          <SpendWarningNote warning={spendWarning} testID={`${testID}.spend`} />
+        </View>
+      )}
       <View style={styles.noteField}>
         <TextInput
           label={tp('purchasing.form.note')}
@@ -268,6 +282,7 @@ export function OrderForm({
 
 const styles = StyleSheet.create({
   noteField: { marginTop: space.xl },
+  spend: { marginTop: space.lg },
   nota: { alignItems: 'flex-start', gap: space.sm },
   supplier: { gap: space.sm },
   muted: { ...type.bodySm, color: color.textMuted },
