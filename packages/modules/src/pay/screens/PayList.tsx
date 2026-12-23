@@ -30,6 +30,7 @@ import { ListDownloadButton } from '../../screen-kit/screens/list-tools.js';
 import { type PlaceHeader, type ScreenChrome } from '../../screen-kit/screens/views.js';
 
 import {
+  otherMonth,
   usePayBoard,
   type PayAbilities,
   type PayBoard,
@@ -119,6 +120,8 @@ export function PayList({
     }
   }, [board, place.onOpenSyncStatus]);
 
+  const ready = board.status === 'ready' ? board.data : null;
+  const month = ready?.month ?? '';
   const openRef = useRef(onOpenPerson);
   openRef.current = onOpenPerson;
   const open = useCallback((id: string) => openRef.current(id), []);
@@ -129,12 +132,12 @@ export function PayList({
         can={can}
         selected={row.person.id === selectedId}
         onOpen={open}
+        month={can.view ? otherMonth(month, row) : null}
         testID={`${testID}.row.${row.person.id}`}
       />
     ),
-    [can, open, selectedId, testID],
+    [can, month, open, selectedId, testID],
   );
-  const ready = board.status === 'ready' ? board.data : null;
 
   return (
     <AppShell
@@ -269,17 +272,20 @@ const PayListRow = memo(function PayListRow({
   can,
   selected,
   onOpen,
+  month,
   testID,
 }: {
   readonly row: PayRow;
   readonly can: PayAbilities;
   readonly selected: boolean;
   readonly onOpen: (userId: string) => void;
+  /** Its month, named when it is not the one the list is open on. */
+  readonly month: string | null;
   readonly testID: string;
 }): React.JSX.Element {
   const pay = payLine(row);
   // Salary and commission as separate pieces, so a narrow row wraps between them, never inside one.
-  const parts = payParts(row);
+  const parts = [...(month === null ? [] : [monthText(month)]), ...payParts(row)];
   const kasbon =
     row.kasbon === null
       ? null
@@ -296,6 +302,7 @@ const PayListRow = memo(function PayListRow({
       accessibilityLabel={[
         row.person.name,
         former,
+        month === null ? null : monthText(month),
         paid,
         amount === null ? null : `${tpay('pay.board.toPay')} ${formatMoney(amount)}`,
         pay,

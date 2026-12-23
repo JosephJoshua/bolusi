@@ -7,11 +7,16 @@ import { otherStoresStock } from '../src/inventory/elsewhere.js';
 test('lists the stores holding the part, most first, a Gudang before a store holding as many', () => {
   const res = {
     stores: [
-      { id: 'a', name: 'Toko A', kind: 'store', items: [{ itemId: 'p', onHand: 2 }] },
-      { id: 'g', name: 'Gudang', kind: 'warehouse_only', items: [{ itemId: 'p', onHand: 2 }] },
-      { id: 'b', name: 'Toko B', kind: 'store', items: [{ itemId: 'p', onHand: 5 }] },
-      { id: 'c', name: 'Toko C', kind: 'store', items: [{ itemId: 'p', onHand: 0 }] },
-      { id: 'd', name: 'Toko D', kind: 'store', items: [{ itemId: 'p', onHand: -1 }] },
+      { id: 'a', name: 'Toko A', kind: 'store', items: [{ itemId: 'p', onHand: 2, idle: false }] },
+      {
+        id: 'g',
+        name: 'Gudang',
+        kind: 'warehouse_only',
+        items: [{ itemId: 'p', onHand: 2, idle: false }],
+      },
+      { id: 'b', name: 'Toko B', kind: 'store', items: [{ itemId: 'p', onHand: 5, idle: false }] },
+      { id: 'c', name: 'Toko C', kind: 'store', items: [{ itemId: 'p', onHand: 0, idle: false }] },
+      { id: 'd', name: 'Toko D', kind: 'store', items: [{ itemId: 'p', onHand: -1, idle: false }] },
     ],
   };
   expect(otherStoresStock(res, 'p').map((store) => [store.storeId, store.onHand])).toEqual([

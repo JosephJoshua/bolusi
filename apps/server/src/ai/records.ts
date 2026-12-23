@@ -384,7 +384,7 @@ export async function findItems(
   const items = await searchItems(db, where.words);
   if (items.length === 0 || where.storeIds.length === 0) return none();
   const ids = items.map((item) => item.id);
-  const { stores } = await stockElsewhere(db, ids);
+  const { stores } = await stockElsewhere(db, ids, where.now);
   const categories = where.prices
     ? await db
         .selectFrom('salesPriceCategories')

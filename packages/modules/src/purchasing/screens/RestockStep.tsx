@@ -3,7 +3,7 @@
  * from, at what Perlu dipesan says to order. Saving makes one order draft per supplier, to check and
  * send from Belanja, and asks each store (the Gudang) for its parts; parts with no source are apart.
  */
-import { color, space, type, Text, numeric, Rows } from '@bolusi/ui';
+import { color, space, type, Text, TextButton, numeric, Rows } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
 import {
@@ -38,7 +38,7 @@ export function RestockStep({
   onCancel,
   testID = 'purchasing.restock',
 }: RestockStepProps): React.JSX.Element {
-  const query = useRestockPlan(0);
+  const { query, swap } = useRestockPlan(0);
   const { runner, make } = useMakeRestockDrafts(onDone);
   const oftenFaulty = useOftenFaulty();
   const plan = query.status === 'ready' ? query.data : null;
@@ -81,6 +81,7 @@ export function RestockStep({
                   testID={`${testID}.group.${group.supplierId}.faulty`}
                 />
                 <Lines
+                  onSwap={swap}
                   lines={group.lines}
                   noteOf={oftenFaulty.item}
                   testID={`${testID}.group.${group.supplierId}`}
@@ -95,7 +96,7 @@ export function RestockStep({
                 testID={`${testID}.ask.${ask.storeId}`}
               >
                 <Text style={styles.muted}>{tp('purchasing.restock.askHint')}</Text>
-                <Lines lines={ask.lines} testID={`${testID}.ask.${ask.storeId}`} />
+                <Lines onSwap={swap} lines={ask.lines} testID={`${testID}.ask.${ask.storeId}`} />
               </Section>
             ))}
             {data.unknown.length === 0 ? null : (
@@ -106,6 +107,7 @@ export function RestockStep({
               >
                 <Text style={styles.muted}>{tp('purchasing.restock.unknownHint')}</Text>
                 <Lines
+                  onSwap={swap}
                   lines={data.unknown}
                   noteOf={oftenFaulty.item}
                   testID={`${testID}.unknown`}
@@ -122,11 +124,13 @@ export function RestockStep({
 function Lines({
   lines,
   noteOf,
+  onSwap,
   testID,
 }: {
   readonly lines: readonly RestockLine[];
   /** What to say of a part that keeps failing; absent where it is asked from another store. */
   readonly noteOf?: ((itemId: string) => string | null) | undefined;
+  readonly onSwap: (itemId: string) => void;
   readonly testID: string;
 }): React.JSX.Element {
   return (
@@ -140,6 +144,15 @@ function Lines({
               note={noteOf?.(line.itemId) ?? null}
               testID={`${testID}.line.${line.itemId}.faulty`}
             />
+            {line.note === undefined ? null : <Text style={styles.caption}>{line.note}</Text>}
+            {line.swap === undefined ? null : (
+              <TextButton
+                label={line.swap}
+                onPress={() => onSwap(line.itemId)}
+                edge="start"
+                testID={`${testID}.line.${line.itemId}.swap`}
+              />
+            )}
           </View>
           <Text style={styles.qty}>{tp('purchasing.restock.line', { count: line.qty })}</Text>
         </View>

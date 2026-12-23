@@ -37,8 +37,14 @@ import type { EnrollmentController } from '@bolusi/device/bootstrap/enrollment';
  * A FIXED clock instant for every timestamp the harness renders. Screenshots must be byte-stable
  * across runs, so nothing here reads `Date.now()` — a "5 menit lalu" that drifts to "6 menit lalu"
  * between runs would make a pinned screenshot flap and a relative-time assertion flaky.
+ * `?today=2027-01-02` puts the whole made-up store on another day.
  */
-export const HARNESS_NOW = Date.UTC(2026, 6, 21, 3, 0, 0);
+export const HARNESS_NOW = harnessNow(typeof window === 'undefined' ? '' : window.location.search);
+
+function harnessNow(search: string): number {
+  const today = /[?&]today=(\d{4}-\d{2}-\d{2})/.exec(search)?.[1];
+  return today === undefined ? Date.UTC(2026, 6, 21, 3, 0, 0) : Date.parse(`${today}T03:00:00Z`);
+}
 
 const MINUTE = 60_000;
 

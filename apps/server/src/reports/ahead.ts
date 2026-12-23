@@ -27,7 +27,7 @@ import {
   type KnownOut,
   type PastDay,
 } from '@bolusi/modules/money';
-import { PAYDAY_MONTH_END, payoutFigures, paydaysToCome } from '@bolusi/modules/pay';
+import { monthsById, PAYDAY_MONTH_END, payoutFigures, paydaysToCome } from '@bolusi/modules/pay';
 import { AHEAD_PERMISSIONS } from '@bolusi/modules/repair';
 import { storeDayOf } from '@bolusi/schemas';
 import { sql } from 'kysely';
@@ -206,21 +206,27 @@ async function payToCome(
   for (const storeId of storeIds) {
     const staff = (await staffOf(db, storeId)).map((one) => one.id);
     if (staff.length === 0) continue;
-    const { people } = (
-      await readQuery(
-        db,
-        payModule.queries.payPeople,
-        { userIds: staff, at: now },
-        {
-          tenantId,
-          storeId,
-          // The server's own reading: nobody is named by it, and its reader was checked above.
-          userId: '',
-          hasPermission: () => true,
-          rolesHeld: () => [],
-        },
-      )
-    ).rows[0]!;
+    const reader = {
+      tenantId,
+      storeId,
+      // The server's own reading: nobody is named by it, and its reader was checked above.
+      userId: '',
+      hasPermission: () => true,
+      rolesHeld: () => [],
+    };
+    const { payMonthDue, payPeople } = payModule.queries;
+    const asked = { userIds: staff, at: now };
+    const { people } = (await readQuery(db, payPeople, asked, reader)).rows[0]!;
+    // Last month's pay may still be to come: its tax is that month's, as Bayar gaji holds it back.
+    const months = monthsById(
+      (await readQuery(db, payMonthDue, { ...asked, former: [] }, reader)).rows[0]!,
+    );
+    const due = new Map(
+      (await readQuery(db, payPeople, { ...asked, months }, reader)).rows[0]!.people.map((one) => [
+        one.userId,
+        one,
+      ]),
+    );
     const payouts = await db
       .selectFrom('payPayouts')
       .distinctOn('userId')
@@ -254,14 +260,15 @@ async function payToCome(
       const usualCommission = Math.max(0, Number(last?.commission ?? 0));
       let kasbon = person.kasbon?.balance ?? 0;
       let owed = person.commissionOwed;
-      for (const day of days) {
+      const next = due.get(userId);
+      for (const [index, day] of days.entries()) {
         const { paid, deduction } = payoutFigures({
           salary: terms.salary,
           owed: day <= today ? owed : Math.max(owed, usualCommission),
           deduction: person.kasbon?.installment ?? 0,
           kasbon,
           bpjs: person.bpjs,
-          tax: person.tax,
+          tax: index === 0 && next?.paidThisMonth === false ? next.tax : person.tax,
         });
         kasbon -= deduction;
         owed = 0;

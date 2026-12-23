@@ -40,9 +40,11 @@ import {
   type KasbonStatement,
   type PayStatement,
   type PayTerms,
+  type UnpaidMonth,
 } from './queries.js';
 import { payAbilities } from './access.js';
 import { formerStillListed } from './leavers.js';
+import { monthsById, type PayMonthDue } from './payday.js';
 import { usePayQuery, usePayRuntime, type PayPerson, type PayRuntime } from './runtime.js';
 
 export type { PayAbilities } from './access.js';
@@ -184,8 +186,10 @@ export interface PayRow {
   readonly commissionPending: number;
   /** Null for a reader who does not keep kasbon. */
   readonly kasbon: { readonly balance: number; readonly installment: number } | null;
+  /** The month this row is for: the board's, but for whoever has no pay in it (`payMonthDue`). */
+  readonly month: string;
   readonly paidThisMonth: boolean;
-  /** What this month's payout paid, once it is paid (readers of pay only). */
+  /** What that month's payout paid, once it is paid (readers of pay only). */
   readonly paid: PayoutFigures | null;
   /** The month's BPJS (nothing while it is off, or for a reader of kasbon only). */
   readonly bpjs: BpjsFigures;
@@ -206,6 +210,11 @@ export interface PayBoard {
   /** Whether the business holds PPh 21 back now. */
   readonly taxOn: boolean;
   readonly rows: readonly PayRow[];
+}
+
+/** A row's own month when it is not `month`, the board's, for its line to name; null when it is. */
+export function otherMonth(month: string, row: PayRow): string | null {
+  return row.month === month || row.terms === null ? null : row.month;
 }
 
 /**
@@ -248,6 +257,18 @@ function askedFor(waiting: readonly WaitingKasbon[], userId: string): number {
   return waiting.filter((row) => row.userId === userId).reduce((sum, row) => sum + row.amount, 0);
 }
 
+/** The month Gaji is open on and each person's own, the same on the list and on a person's page. */
+async function readPayMonth(
+  rt: PayRuntime,
+  people: readonly PayPerson[],
+  former: readonly PayPerson[],
+  at: number,
+): Promise<PayMonthDue> {
+  const ids = (some: readonly PayPerson[]) => some.map((person) => person.id);
+  return (await rt.query('payMonthDue', { userIds: ids(people), former: ids(former), at }))
+    .rows[0]!;
+}
+
 /**
  * Gaji's people: those paid here now, then those who left while they are still owed or owe (their
  * last salary and commission, kasbon), or left recently, each marked no longer active.
@@ -260,7 +281,8 @@ export async function readPayBoard(rt: PayRuntime, at: number): Promise<PayBoard
   const waiting = await readWaitingKasbon(rt);
   const leftIds = new Set(former.map((person) => person.id));
   if (can.view) {
-    const board = (await rt.query('payPeople', { userIds, at })).rows[0]!;
+    const due = await readPayMonth(rt, people, former, at);
+    const board = (await rt.query('payPeople', { userIds, at, months: monthsById(due) })).rows[0]!;
     const byId = new Map(board.people.map((row) => [row.userId, row]));
     const listed = former.filter((person) => {
       const row = byId.get(person.id);
@@ -274,7 +296,7 @@ export async function readPayBoard(rt: PayRuntime, at: number): Promise<PayBoard
       );
     });
     return {
-      month: board.month,
+      month: due.month,
       storeCommission: board.storeCommission,
       salesCommission: board.salesCommission,
       bpjs: (await rt.query('bpjsSetting', { at })).rows[0]!,
@@ -288,6 +310,7 @@ export async function readPayBoard(rt: PayRuntime, at: number): Promise<PayBoard
           commissionOwed: row?.commissionOwed ?? 0,
           commissionPending: row?.commissionPending ?? 0,
           kasbon: row?.kasbon ?? null,
+          month: row?.month ?? due.month,
           paidThisMonth: row?.paidThisMonth ?? false,
           paid: row?.paid ?? null,
           bpjs: row?.bpjs ?? NO_BPJS,
@@ -295,7 +318,7 @@ export async function readPayBoard(rt: PayRuntime, at: number): Promise<PayBoard
           tax:
             row === undefined
               ? NO_TAX_CONTEXT
-              : { ...row.tax, method: taxMethodOf(board.month, leftIds.has(person.id)) },
+              : { ...row.tax, method: taxMethodOf(row.month, leftIds.has(person.id)) },
           asked: askedFor(waiting, person.id),
           former: leftIds.has(person.id),
         };
@@ -319,6 +342,7 @@ export async function readPayBoard(rt: PayRuntime, at: number): Promise<PayBoard
       commissionOwed: null,
       commissionPending: 0,
       kasbon: byId.get(person.id) ?? { balance: 0, installment: 0 },
+      month: monthOf(at),
       paidThisMonth: false,
       paid: null,
       bpjs: NO_BPJS,
@@ -345,9 +369,13 @@ export function usePersonPay(userId: string, now: () => number) {
   const can = payAbilities((id) => runtime.hasPermission(id));
   const pay = usePayQuery(async (rt): Promise<PersonPay> => {
     if (can.view) {
+      const at = now();
+      const due = await readPayMonth(rt, await payeesOf(rt), await rt.formerStaff(), at);
+      const month = monthsById(due)[userId];
       return {
         kind: 'statement',
-        statement: (await rt.query('payPerson', { userId, at: now() })).rows[0]!,
+        statement: (await rt.query('payPerson', { userId, at, ...(month ? { month } : {}) }))
+          .rows[0]!,
       };
     }
     return { kind: 'kasbon', kasbon: (await rt.query('kasbon', { userId })).rows[0]! };
@@ -607,6 +635,11 @@ export function useRepayForm(userId: string, balance: number, onDone: (amount: n
     dirty: digits !== '' || note.trim() !== '',
     submit,
   };
+}
+
+/** The statement with its month moved to another one still unpaid: what paying that one is made of. */
+export function statementFor(statement: PayStatement, unpaid: UnpaidMonth): PayStatement {
+  return { ...statement, ...unpaid, paidThisMonth: false };
 }
 
 // ── the monthly payout ─────────────────────────────────────────────────────────────────────────

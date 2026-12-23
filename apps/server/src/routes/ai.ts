@@ -689,7 +689,7 @@ export function createAiRouter(deps: ServerDeps) {
         withIdentityErrors(c, () =>
           withTenant(c, async (db) => {
             await askingScope(c, db, INVENTORY_PERMISSION.read);
-            return c.json(await stockElsewhere(db, c.req.valid('json').itemIds));
+            return c.json(await stockElsewhere(db, c.req.valid('json').itemIds, deps.now()));
           }),
         ),
       )

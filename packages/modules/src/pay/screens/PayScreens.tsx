@@ -40,7 +40,7 @@ import {
 import { ta } from '../../approvals/i18n.js';
 
 import type { PayAbilities } from '../access.js';
-import { kasbonOf, useOwnPay, usePersonPay, type PayUndo } from '../forms.js';
+import { kasbonOf, statementFor, useOwnPay, usePersonPay, type PayUndo } from '../forms.js';
 import { tpay } from '../i18n.js';
 import type { KasbonStatement, PayStatement } from '../queries.js';
 import {
@@ -128,6 +128,15 @@ export function PersonPay({
     ...(statement !== null && can.manage
       ? [{ key: 'adjust', label: tpay('pay.person.adjust'), danger: false, onPress: onAdjust }]
       : []),
+    ...(statement !== null && can.pay && statement.terms !== null
+      ? statement.unpaid.map((unpaid) => ({
+          key: `payMonth.${unpaid.month}`,
+          label: tpay('pay.person.payMonth', { month: monthText(unpaid.month) }),
+          danger: false,
+          otherMonth: true,
+          onPress: () => onPay(statementFor(statement, unpaid), now()),
+        }))
+      : []),
     ...correctionsOf(userId, statement, kasbon, can).map((item) => ({
       key: item.key,
       label: item.label,
@@ -147,8 +156,11 @@ export function PersonPay({
     <Button label={tpay('pay.board.giveKasbon')} onPress={onKasbon} testID={`${testID}.kasbon`} />
   ) : undefined;
   // With no next step (a kasbon waits on the owner), the likeliest other move takes its place,
-  // never a correction; "Lainnya" keeps the rest.
-  const lead = nextStep === undefined ? more.find((item) => !item.danger) : undefined;
+  // never a correction or another month's pay; "Lainnya" keeps the rest.
+  const lead =
+    nextStep === undefined
+      ? more.find((item) => !item.danger && !('otherMonth' in item))
+      : undefined;
   const rest = lead === undefined ? more : more.filter((item) => item !== lead);
   // The other moves sit in "Lainnya" beside the next step, not in a row of the page.
   const bottomAction =

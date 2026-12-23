@@ -3,7 +3,7 @@
  * demo beside its ledger. Uses the module's own pure pieces (the payout figures, the commission on
  * a profit) and mirrors the rules closely enough that a reviewer sees the same flow and refusals.
  */
-import { storeClock, storeTime } from '@bolusi/schemas';
+import { storeClock, storeDayOf, storeTime } from '@bolusi/schemas';
 import { DomainError } from '@bolusi/core';
 
 import { demoClock, type DemoClock } from '../shared/demo-clock.js';
@@ -56,6 +56,7 @@ import type {
 } from './queries.js';
 import { payCancelRefusal, type PayCancel, type PayCancelFacts } from './machine.js';
 import { monthOf } from './queries.js';
+import { payMonthDue, unpaidMonths, type PayHistory } from './payday.js';
 import { PAY_REFUSALS, payableMonth } from './rules.js';
 import type { PayPerson, PayPort } from './runtime.js';
 
@@ -356,6 +357,27 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       voidReason: null,
       drawerSettled: false,
     },
+    {
+      id: 'po-3',
+      userId: 'u-maria',
+      month: lastMonth,
+      salary: 6_500_000,
+      commission: 0,
+      bpjs: 0,
+      bpjsStore: 0,
+      pph21: 0,
+      taxGross: 0,
+      taxPension: 0,
+      deduction: 0,
+      paid: 6_500_000,
+      account: 'cash',
+      note: null,
+      createdBy: 'u-yosua',
+      createdAt: now - 28 * DAY,
+      voidedAt: null,
+      voidReason: null,
+      drawerSettled: false,
+    },
   ];
   const adjustments: (AdjustmentRow & { userId: string })[] = [];
   const paidInFull = (days: number, revenue: number, cost: number | null): DemoPaidWork => {
@@ -472,8 +494,16 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       repayments: back.map(withDrawer).sort((a, b) => b.createdAt - a.createdAt),
     };
   };
-  const statement = (id: string, at: number): PayStatement => {
-    const month = monthOf(at);
+  const historyOf = (id: string): PayHistory => {
+    const first = (terms.get(id) ?? [])[0];
+    return {
+      since: first === undefined ? null : storeDayOf(first.at),
+      paid: payouts
+        .filter((row) => row.userId === id && row.voidedAt === null)
+        .map((row) => ({ month: row.month, paidOn: storeDayOf(row.createdAt) })),
+    };
+  };
+  const statement = (id: string, at: number, month = monthOf(at)): PayStatement => {
     const own = termsOf(id);
     const since = lastPaidAt(id);
     const mine = payouts
@@ -501,7 +531,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       ...(can(PAY_PERMISSION.advances) ? { kasbon: kasbon(id) } : {}),
       bpjsOn: bpjs.on,
       bpjsTerms: bpjsTerms.get(id) ?? null,
-      bpjs: paidBpjs(id, at) ?? bpjsOf(id),
+      bpjs: paidBpjs(id, month) ?? bpjsOf(id),
       taxOn,
       ptkp: ptkps.get(id) ?? null,
       tax: taxOf(id, month),
@@ -511,15 +541,18 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       })(),
       month,
       paidThisMonth: mine.some((row) => row.month === month && row.voidedAt === null),
+      unpaid: unpaidMonths(storeDayOf(at), historyOf(id), taxOn)
+        .filter((open) => open !== month)
+        .map((open) => ({ month: open, bpjs: bpjsOf(id), tax: taxOf(id, open) })),
     };
   };
-  const paidBpjs = (id: string, at: number): BpjsFigures | null => {
-    const paid = paidFigures(id, at);
+  const paidBpjs = (id: string, month: string): BpjsFigures | null => {
+    const paid = paidFigures(id, month);
     return paid === null ? null : { lines: [], worker: paid.bpjs, store: paid.bpjsStore };
   };
-  const paidFigures = (id: string, at: number): PayoutFigures | null => {
+  const paidFigures = (id: string, month: string): PayoutFigures | null => {
     const row = payouts.find(
-      (payout) => payout.userId === id && payout.month === monthOf(at) && payout.voidedAt === null,
+      (payout) => payout.userId === id && payout.month === month && payout.voidedAt === null,
     );
     return row === undefined
       ? null
@@ -605,6 +638,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       const at = Number(input['at']);
       const people = (input['userIds'] as string[]).map((id) => {
         const c = commission(id);
+        const month = (input['months'] as Record<string, string> | undefined)?.[id] ?? monthOf(at);
         return {
           userId: id,
           terms: termsOf(id),
@@ -614,10 +648,11 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
           ...(can(PAY_PERMISSION.advances)
             ? { kasbon: { balance: kasbon(id).balance, installment: kasbon(id).installment } }
             : {}),
-          paidThisMonth: statement(id, at).paidThisMonth,
-          paid: paidFigures(id, at),
-          bpjs: paidBpjs(id, at) ?? bpjsOf(id),
-          tax: taxOf(id, monthOf(at)),
+          month,
+          paidThisMonth: paidFigures(id, month) !== null,
+          paid: paidFigures(id, month),
+          bpjs: paidBpjs(id, month) ?? bpjsOf(id),
+          tax: taxOf(id, month),
           lastPayRecord: lastRecord(id, can(PAY_PERMISSION.advances)),
         };
       });
@@ -633,7 +668,14 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     },
     payPerson: (input) => {
       require(PAY_PERMISSION.read);
-      return [statement(userId(input), Number(input['at']))];
+      return [statement(userId(input), Number(input['at']), input['month'] as string | undefined)];
+    },
+    payMonthDue: (input) => {
+      require(PAY_PERMISSION.read);
+      const active = input['userIds'] as string[];
+      const ids = [...active, ...(input['former'] as string[])];
+      const histories = new Map(ids.map((id) => [id, historyOf(id)]));
+      return [payMonthDue(storeDayOf(Number(input['at'])), active, histories)];
     },
     kasbon: (input) => {
       require(PAY_PERMISSION.advances);
