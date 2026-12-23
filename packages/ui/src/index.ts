@@ -167,7 +167,7 @@ export type { TimelineEntry, TimelineProps } from './components/Timeline.js';
 export type { ToastProps, ToastTone } from './components/Toast.js';
 export type { ToggleChipProps } from './components/ToggleChip.js';
 export type { UnauthorizedStateProps } from './components/UnauthorizedState.js';
-export type { AppShellProps } from './shell/AppShell.js';
+export type { AppShellBack, AppShellProps } from './shell/AppShell.js';
 export { useScrollLock, type ScrollLock } from './shell/scroll-lock.js';
 export { RAIL_WIDTH, RailFrame, railWidth, useTabsAsRail } from './shell/TabBar.js';
 export {

@@ -847,6 +847,7 @@
     "unreadable": "It cannot be read on this device yet. Open this conversation again."
   },
   "card": {
+    "record": "Record",
     "title": "Card settlement",
     "waiting": "{count, plural, one {# payment} other {# payments}} not settled yet",
     "noneWaiting": "Every payment is settled",

@@ -209,7 +209,13 @@ export function ReportsPage({
             </div>
           )}
           {shown === null ? null : (
-            <p className="text-small text-text-muted" data-testid={`${TEST_ID}.range`}>
+            <p
+              className={clsx(
+                'text-small text-text-muted transition-opacity',
+                report.state.kind === 'loading' && 'opacity-50',
+              )}
+              data-testid={`${TEST_ID}.range`}
+            >
               <span className="font-semibold text-text">{shown.range}</span>
               {[
                 shown.compared,
@@ -218,7 +224,7 @@ export function ReportsPage({
                   : '',
               ]
                 .filter((part) => part !== '')
-                .map((part) => ` · ${part}`)
+                .map((part) => `\u00a0· ${part}`)
                 .join('')}
             </p>
           )}
@@ -901,8 +907,9 @@ function Row({
             </span>
           )}
           {cell.change === null ? null : (
-            <span className="block text-small whitespace-normal text-text-muted tabular-nums">
-              {cell.change}
+            <span className="relative block text-small whitespace-normal text-text-muted tabular-nums">
+              <span aria-hidden>{cell.changeShort}</span>
+              <span className="sr-only">{cell.change}</span>
             </span>
           )}
         </td>

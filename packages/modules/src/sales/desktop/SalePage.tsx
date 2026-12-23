@@ -902,6 +902,7 @@ function CartPane({
                     icon={PauseCircle}
                     variant="text"
                     size="sm"
+                    edge="start"
                     onClick={sale.hold}
                     disabled={!sale.canHold}
                     data-testid={`${pane}.hold`}

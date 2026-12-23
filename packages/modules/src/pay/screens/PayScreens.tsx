@@ -219,6 +219,7 @@ export function PersonPay({
       syncChip={chrome.syncChip}
       avatar={chrome.avatar}
       onBack={hideBack ? undefined : onBack}
+      backLabel={t('core.action.back')}
       bottomAction={bottomAction}
       banner={banner}
       overlay={
@@ -818,6 +819,7 @@ export function OwnPay({
       syncChip={chrome.syncChip}
       avatar={chrome.avatar}
       onBack={onBack}
+      backLabel={t('core.action.back')}
       testID={testID}
     >
       {pay.status === 'loading' ? (

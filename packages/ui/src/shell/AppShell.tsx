@@ -47,7 +47,18 @@ import {
   useShellToast,
 } from './shell-tabs.js';
 
-export interface AppShellProps {
+/** The way back and its name, or neither on a root that has nothing to go back to. */
+export type AppShellBack =
+  | {
+      readonly onBack: () => void;
+      /** Already-localized: the back arrow has no words of its own to read out. */
+      readonly backLabel: string;
+    }
+  | { readonly onBack?: undefined; readonly backLabel?: string | undefined };
+
+export type AppShellProps = AppShellBase & AppShellBack;
+
+interface AppShellBase {
   /** Already-localized screen title. */
   readonly title: string;
   /**
@@ -62,10 +73,6 @@ export interface AppShellProps {
   readonly titleChip?: ReactNode;
   /** The title lands like a stamp: the number of a servisan that was just opened. */
   readonly stampTitle?: boolean | undefined;
-  /** Omit on roots that have nothing to go back to. */
-  readonly onBack?: (() => void) | undefined;
-  /** Already-localized accessibility label for the back control. */
-  readonly backLabel?: string | undefined;
   /** §8.1: always present. Supply a `<SyncChip />`. */
   readonly syncChip: ReactNode;
   /**

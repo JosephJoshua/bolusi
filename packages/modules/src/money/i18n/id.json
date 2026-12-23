@@ -847,6 +847,7 @@
     "unreadable": "Belum dapat dibaca di perangkat ini. Buka lagi percakapan ini."
   },
   "card": {
+    "record": "Catat",
     "title": "Settlement EDC",
     "waiting": "{count} pembayaran belum settlement",
     "noneWaiting": "Semua pembayaran sudah settlement",

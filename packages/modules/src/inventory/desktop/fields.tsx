@@ -259,7 +259,7 @@ export function QtyField({
             onChange(clamp(digits === '' ? min : Number(digits)));
           }}
           {...select}
-          className={`${controlClass(false)} tabular h-10 max-w-32 text-right`}
+          className={`${controlClass(false)} tabular h-9 max-w-32 text-right`}
           data-testid={testId}
         />
         <IconButton

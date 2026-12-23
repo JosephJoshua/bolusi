@@ -318,6 +318,7 @@ function Unpriced({
               key={part.id}
               variant="text"
               size="sm"
+              edge="start"
               label={part.name}
               onClick={() => onOpen(part.id)}
               data-testid={`${TEST_ID}.unpriced.part`}

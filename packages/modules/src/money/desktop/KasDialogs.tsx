@@ -259,41 +259,44 @@ export function MoveCashDialog({
   const testId = 'money.desk.move';
 
   // What the person checks leads, above the kinds and the long category list, so the amount and
-  // what the limit says of it are in view at 1024 x 520. A store cost's receipt sits beside them.
+  // what the limit says of it are in view at 1024 x 520. A store cost's receipt sits beside the two.
   const checked = (
     <div
       className={
-        move.needsReceipt
-          ? 'grid grid-cols-[1fr_1fr_9rem] items-start gap-3'
-          : 'grid grid-cols-2 gap-3'
+        move.needsReceipt ? 'grid grid-cols-[1fr_9rem] items-start gap-3' : 'grid grid-cols-2 gap-3'
       }
     >
-      <div className="flex flex-col gap-1">
-        <AmountField
-          label={tm('money.pay.amount')}
-          digits={digits}
-          onChange={setDigits}
-          testId={`${testId}.amount`}
+      <div className={move.needsReceipt ? 'flex min-w-0 flex-col gap-3' : 'contents'}>
+        <div className="flex flex-col gap-1">
+          <AmountField
+            label={tm('money.pay.amount')}
+            digits={digits}
+            onChange={setDigits}
+            testId={`${testId}.amount`}
+          />
+          {/* Above the limit the amount says, under it, who decides and what comes after. */}
+          {ask.asking ? (
+            <p className="text-small font-semibold text-warning" data-testid={`${testId}.askHint`}>
+              {cashMoveHint(move)}
+            </p>
+          ) : null}
+          {/* The receipt's own total, where it differs from the amount or was read unclearly. */}
+          {move.amountNote === null ? null : (
+            <p
+              className="text-small font-semibold text-warning"
+              data-testid={`${testId}.amountNote`}
+            >
+              {move.amountNote}
+            </p>
+          )}
+        </div>
+        <ReasonField
+          label={tm('money.move.reason')}
+          value={reason}
+          onChange={setReason}
+          testId={`${testId}.reason`}
         />
-        {/* Above the limit the amount says, under it, who decides and what comes after. */}
-        {ask.asking ? (
-          <p className="text-small font-semibold text-warning" data-testid={`${testId}.askHint`}>
-            {cashMoveHint(move)}
-          </p>
-        ) : null}
-        {/* The receipt's own total, where it differs from the amount or was read unclearly. */}
-        {move.amountNote === null ? null : (
-          <p className="text-small font-semibold text-warning" data-testid={`${testId}.amountNote`}>
-            {move.amountNote}
-          </p>
-        )}
       </div>
-      <ReasonField
-        label={tm('money.move.reason')}
-        value={reason}
-        onChange={setReason}
-        testId={`${testId}.reason`}
-      />
       {move.needsReceipt ? (
         <div className="flex flex-col gap-1">
           <ReceiptTile

@@ -147,6 +147,14 @@ const LETTER_HYPHEN =
   /(?<=(?:^|[^\p{L}\p{N}])\p{L})-(?=\p{Ll}{2})|(?<=\p{Ll}{2})-(?=\p{L}(?:$|[^\p{L}\p{N}\u2060]))/gu;
 
 /**
+ * A "·" between two facts holds to the fact before it, as in `joinFactsWhole`: a line that wraps
+ * never starts with one. Screen text only, as for `keepNumbersWhole`.
+ */
+export function holdSeparators(text: string): string {
+  return text.replaceAll(' · ', '\u00A0· ');
+}
+
+/**
  * Text long enough to wrap whose last word is short, held to the word before it by a no-break
  * space, so the word never stands alone on the last line ("Samsung Galaxy" / "A12"). Shared text
  * components apply it. The two together are no longer than one long word, so they still fit a narrow
@@ -155,7 +163,8 @@ const LETTER_HYPHEN =
  * `joinFactsWhole` has it. A hyphen beside a single letter never ends a line ("Type-" / "C"). Screen
  * text only, as for `keepNumbersWhole`.
  */
-export function holdLastWord(text: string): string {
+export function holdLastWord(joined: string): string {
+  const text = holdSeparators(joined);
   if (text.length < 16) return text;
   const few = text.trim().split(/\s+/).length <= 3;
   return text

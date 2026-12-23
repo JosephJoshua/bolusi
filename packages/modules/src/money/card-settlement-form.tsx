@@ -1,6 +1,6 @@
 // "Settlement EDC" at closing, the same on the phone and the PC: the counter settles a card machine,
 // photographs its slip and types the total it prints. Each app only draws the form.
-import { formatDayTime, formatMoney, joinFactsWhole } from '@bolusi/i18n';
+import { formatDayTimeInText, formatMoney, joinFactsWhole } from '@bolusi/i18n';
 import type { MediaRef } from '@bolusi/schemas';
 import { useState } from 'react';
 
@@ -157,7 +157,7 @@ export function useCardSettlement(onDone: () => void): CardSettlementForm {
         ? null
         : {
             line: joinFactsWhole([
-              tm('money.card.last', { time: formatDayTime(last.settledAt) }),
+              tm('money.card.last', { time: formatDayTimeInText(last.settledAt) }),
               formatMoney(last.amount),
             ]),
             agrees: last.agrees,

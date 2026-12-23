@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { holdLastWord } from '../src/index.js';
+import { holdLastWord, holdSeparators } from '../src/index.js';
 
 describe('holdLastWord', () => {
   it('holds a short last word to the word before it', () => {
@@ -26,7 +26,14 @@ describe('holdLastWord', () => {
   });
 
   it('lets the last fact of a line stand alone', () => {
-    expect(holdLastWord('Yohanis Mandowen · K7Q-0031')).toBe('Yohanis Mandowen · K7Q-0031');
+    expect(holdLastWord('Yohanis Mandowen · K7Q-0031')).toBe('Yohanis Mandowen\u00A0· K7Q-0031');
+  });
+
+  it('never starts a line with the "·" between two facts', () => {
+    expect(holdLastWord('Oppo A3s · Toko')).toBe('Oppo A3s\u00A0· Toko');
+    expect(holdSeparators('Oppo A3s · Toko Sorong · Lunas')).toBe(
+      'Oppo A3s\u00A0· Toko Sorong\u00A0· Lunas',
+    );
   });
 
   it('leaves short labels and long last words free to wrap', () => {
