@@ -24,7 +24,7 @@ import { Animated, Pressable, StyleSheet, useWindowDimensions, View } from 'reac
 
 import { tn } from '../i18n.js';
 import type { Lesson, LessonId, Saved } from '../lesson.js';
-import { partsOf, resultOf } from '../lesson-pages.js';
+import { groupsOf, resultOf } from '../lesson-pages.js';
 import { useSpoken } from '../lesson-speaker.js';
 import { ableLine, chooseLines, missedLine } from '../lesson-voice.js';
 import { LessonText } from './LessonText.js';
@@ -50,6 +50,7 @@ const ICON: Readonly<Record<LessonId, IconName>> = {
   send: 'shipping',
   unpack: 'unpacked',
   clock: 'clock',
+  chat: 'chat',
   leave: 'calendar',
   kasbon: 'money',
   salary: 'bill',
@@ -81,6 +82,7 @@ const ALONE: ReadonlySet<Lesson['scene']> = new Set([
   'delivery',
   'shelf',
   'request',
+  'message',
   'clock',
   'pay',
   'calendar',
@@ -115,11 +117,14 @@ type Stand = 'done' | 'now' | 'later';
 
 export function LessonList({
   lessons,
+  atStore,
   finished,
   onLesson,
   onTry,
 }: {
   readonly lessons: readonly Lesson[];
+  /** Those done at the store, on someone's own phone; they come under a heading of their own. */
+  readonly atStore: readonly Lesson[];
   /** The lessons this person has done. */
   readonly finished: ReadonlySet<string>;
   readonly onLesson: (lesson: Lesson) => void;
@@ -151,19 +156,33 @@ export function LessonList({
             <View style={[styles.filled, { width: `${(100 * done) / lessons.length}%` }]} />
           </View>
         </View>
-        {partsOf(lessons).map(({ chapter, lessons: part }) => (
-          <View key={chapter}>
-            <Text style={styles.chapter}>{tn(`repair.practice.chapter.${chapter}`)}</Text>
-            {part.map(({ lesson, number }, index) => (
-              <Stop
-                key={lesson.id}
-                lesson={lesson}
-                number={number}
-                stand={stand(lesson)}
-                before={index === 0 ? null : stand(part[index - 1]!.lesson)}
-                last={index === part.length - 1}
-                onPress={() => onLesson(lesson)}
-              />
+        {groupsOf(lessons, atStore).map((group) => (
+          <View key={String(group.atStore)}>
+            {atStore.length === 0 ? null : group.atStore ? (
+              <View style={[styles.group, styles.groupNext]} testID={`${TEST_ID}.atStore`}>
+                <Text style={styles.groupTitle}>{tn('repair.practice.atStore')}</Text>
+                <Text style={styles.hint}>{tn('repair.practice.atStoreHint')}</Text>
+              </View>
+            ) : (
+              <Text style={[styles.group, styles.groupTitle]}>{tn('repair.practice.onPhone')}</Text>
+            )}
+            {group.parts.map(({ chapter, lessons: part }) => (
+              <View key={chapter}>
+                <Text style={[styles.chapter, atStore.length === 0 ? null : styles.chapterIn]}>
+                  {tn(`repair.practice.chapter.${chapter}`)}
+                </Text>
+                {part.map(({ lesson, number }, index) => (
+                  <Stop
+                    key={lesson.id}
+                    lesson={lesson}
+                    number={number}
+                    stand={stand(lesson)}
+                    before={index === 0 ? null : stand(part[index - 1]!.lesson)}
+                    last={index === part.length - 1}
+                    onPress={() => onLesson(lesson)}
+                  />
+                ))}
+              </View>
             ))}
           </View>
         ))}
@@ -316,14 +335,17 @@ export function LessonDone({
   lesson,
   saved,
   next,
+  left,
   onContinue,
   onNext,
   onAgain,
 }: {
   readonly lesson: Lesson;
   readonly saved: Saved;
-  /** The lesson to go on with; null once all are done. */
+  /** The lesson to go on with; null once this device's own are done. */
   readonly next: Lesson | null;
+  /** Some are left, done on another device. */
+  readonly left: boolean;
   readonly onContinue: (next: Lesson) => void;
   /** To the lessons. */
   readonly onNext: () => void;
@@ -377,7 +399,7 @@ export function LessonDone({
       <View style={styles.doneActions}>
         {next === null ? (
           <Text style={[styles.label, styles.onLead, styles.able]}>
-            {tn('repair.practice.allDone')}
+            {tn(left ? 'repair.practice.hereDone' : 'repair.practice.allDone')}
           </Text>
         ) : (
           <Button
@@ -475,6 +497,15 @@ const styles = StyleSheet.create({
   },
   filled: { height: '100%', borderRadius: radius.full, backgroundColor: color.success },
   chapter: { ...type.heading, color: color.text, marginTop: space.xl, marginBottom: space.sm },
+  // Under a group's own title it is the smaller of the two.
+  chapterIn: { ...type.bodyBold, color: color.textMuted, marginTop: space.lg },
+  group: { marginTop: space.xl },
+  groupNext: {
+    paddingTop: space.xl,
+    borderTopWidth: border.hairline,
+    borderTopColor: color.border,
+  },
+  groupTitle: { ...type.title, color: color.text },
   stop: { flexDirection: 'row', gap: space.md, minHeight: touch.row },
   rail: { width: DOT, alignItems: 'center' },
   // Runs behind the dots from one to the next.

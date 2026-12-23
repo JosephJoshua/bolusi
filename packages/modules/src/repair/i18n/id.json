@@ -2003,7 +2003,17 @@
     "offerYes": "Mulai belajar",
     "offerLater": "Nanti saja",
     "progress": "{done} dari {count} latihan selesai",
-    "progressNone": "Belum mulai berlatih"
+    "progressNone": "Belum mulai berlatih",
+    "atStore": "Di toko",
+    "atStoreHint": "Pekerjaan di komputer atau HP toko. Anda dapat belajar di sini juga.",
+    "hereDone": "Latihan untuk HP ini selesai. Lanjutkan di toko, atau buka Semua latihan.",
+    "restart": "Mulai ulang",
+    "restartAsk": "Mulai ulang Latihan {name}?",
+    "restartHint": "Latihan ditawarkan lagi saat {name} masuk.",
+    "onPhone": "Di HP Anda",
+    "offerHintOwn": "Berlatih absen dan chat di HP Anda. Toko asli tetap aman.",
+    "restartClears": "{done} tanda selesai dihapus. Latihan ditawarkan lagi saat {name} masuk.",
+    "restarted": "Latihan {name} dimulai ulang."
   },
   "booking": {
     "section": "Janji",
@@ -2557,6 +2567,19 @@
       "resultWhat": "Absen masuk",
       "resultState": "Jam dan foto sudah tercatat",
       "missed": "Tekan Absen masuk. Coba sekali lagi."
+    },
+    "chat": {
+      "title": "Chat",
+      "hint": "Balas pesan teman kerja",
+      "asks": "Halo, ini Maria. Saya sudah mengirim pesan di Chat.",
+      "intro": "Buka Chat, lalu balas pesan Maria.",
+      "able": "Anda sudah dapat membalas pesan.",
+      "tab": "Tekan Chat.",
+      "pick": "Pilih Maria Kogoya.",
+      "write": "Maria bertanya. Tulis: Sudah",
+      "send": "Tekan tombol kirim.",
+      "resultWho": "Maria Kogoya",
+      "resultWhat": "Pesan terkirim"
     },
     "leave": {
       "title": "Cuti atau izin",

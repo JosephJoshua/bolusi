@@ -30,7 +30,7 @@
 import { sql } from 'kysely';
 import { describe, expect, test } from 'vitest';
 
-import { PLATFORM_OP, platformModule, platformModuleManifest } from '@bolusi/core';
+import { PLATFORM_OP } from '@bolusi/core';
 import {
   chaos07Cases,
   ChainBuilder,
@@ -41,9 +41,10 @@ import {
   type Chaos07Case,
   type ChainWorld,
 } from '@bolusi/test-support';
+import { platformOnDevice } from '@bolusi/test-support/chaos';
 import type { SignedOperation } from '@bolusi/schemas';
 
-import { VirtualDevice, type DeviceIdentity, type ExtraModule } from '../src/device.js';
+import { VirtualDevice, type DeviceIdentity } from '../src/device.js';
 import { mintIdentities } from '../src/identities.js';
 import { assertConvergence, canonicalFold, notesRows } from '../src/oracle.js';
 import { HarnessServer, type HarnessSurfacedConflict } from '../src/server.js';
@@ -62,12 +63,6 @@ const SERVER_NOW = 1_726_510_000_000;
 const NOTE_CREATED = 'notes.note_created';
 const NOTE_EDITED = 'notes.note_body_edited';
 const NOTE_ARCHIVED = 'notes.note_archived';
-
-/** Register `platform` on a device so it can fold `platform.conflict_detected` and author the ack. */
-const platformExtra = {
-  module: platformModule,
-  permissionManifest: platformModuleManifest,
-} as unknown as ExtraModule;
 
 // ── system identity (the actor for platform.conflict_detected, 01 §3.6) ──────────────────────────
 // Minted by the shared host-only `mintSystemDevice` (@bolusi/harness/system-identity), byte-identical
@@ -102,7 +97,7 @@ async function setupTenant(
       identity,
       clock: new FakeClock(GENESIS_CLOCK),
       prng: mulberry32((tenantSeed + i * 7 + 1) >>> 0),
-      extraModules: [platformExtra],
+      extraModules: platformOnDevice,
     });
     byName.set(deviceNames[i]!, { device, identity, auth: seeded.auth });
   }

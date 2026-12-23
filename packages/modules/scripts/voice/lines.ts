@@ -14,6 +14,7 @@ const ASKED_BY: Readonly<Record<string, 'woman' | 'man'>> = {
   cost: 'woman',
   order: 'woman',
   clock: 'man',
+  chat: 'woman',
   tell: 'man',
   ask: 'man',
   claim: 'man',

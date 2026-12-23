@@ -2,7 +2,13 @@
 // (src/shared/outside.ts).
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 
-import { OWNER_POWER_PERMISSIONS, PLATFORM_PERMISSION, refusalKeyOf } from '@bolusi/core';
+import {
+  PRACTICE_LATER,
+  PRACTICE_LATER_OWN_PHONE,
+  OWNER_POWER_PERMISSIONS,
+  PLATFORM_PERMISSION,
+  refusalKeyOf,
+} from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
 
 import { MONEY_PERMISSION } from '../src/money/constants.js';
@@ -13,7 +19,9 @@ import { readAttention } from '../src/repair/attention.js';
 import { DEMO_REPAIR_ROLES } from '../src/repair/demo.js';
 import { opensAttention } from '../src/repair/flows.js';
 import { outcomeOf } from '../src/repair/lesson.js';
-import { lessonsFor } from '../src/repair/lessons.js';
+import { lessonsFor, lessonsHere } from '../src/repair/lessons.js';
+import { practiceOffer } from '../src/repair/practice-marks.js';
+import { PRACTICE_CHAT_STORE, PRACTICE_CHAT_WITH } from '../src/repair/practice-chat.js';
 import { practiceRuntime } from '../src/repair/practice.js';
 import type { StartTask } from '../src/repair/start.js';
 import {
@@ -154,7 +162,7 @@ describe('the practice store', () => {
 
     test('is offered the lessons they can finish', () => {
       const lessons = (tasks: readonly StartTask[], ...abilities: RoleAbilityId[]) =>
-        lessonsFor({ tasks, ...made(abilities) }).map(({ id }) => id);
+        lessonsFor({ tasks, chats: false, ...made(abilities) }).map(({ id }) => id);
       const { cashier } = PRESET_ROLE_ABILITIES;
       // The request to answer asks for a discount.
       expect(lessons(['receive'], ...cashier, 'moneyRefund')).not.toContain('decide');
@@ -164,10 +172,56 @@ describe('the practice store', () => {
       expect(lessons(['handover'], ...cashier)).toContain('handover');
     });
 
+    test('goes through this device’s own work first', () => {
+      const kasir = {
+        tasks: ['receive', 'sell'] as const,
+        chats: true,
+        ...made(PRESET_ROLE_ABILITIES.cashier),
+      };
+      const ids = (ownPhone: boolean) => {
+        const { here, atStore } = lessonsHere({ ...kasir, ownPhone });
+        return [here.map(({ id }) => id), atStore.map(({ id }) => id)];
+      };
+      const [own, after] = ids(true);
+      expect(own).toEqual(['clock', 'chat']);
+      expect(after).toContain('receive');
+      // At the store nothing is set apart, and nothing is lost either way.
+      expect(ids(false)).toEqual([[...own!, ...after!], []]);
+    });
+
+    test('is offered it once at the store and once on their own phone, whichever comes first', () => {
+      const kasir = {
+        tasks: ['receive', 'handover', 'sell', 'closeKas'] as const,
+        chats: true,
+        ...made(PRESET_ROLE_ABILITIES.cashier),
+      };
+      const offered = (ownPhone: boolean, ...marks: readonly string[]) =>
+        practiceOffer({ ...kasir, ownPhone }, new Set(marks))?.id ?? null;
+      expect([offered(false), offered(true)]).toEqual(['clock', 'clock']);
+      // Put off, or done, in one place only.
+      expect(offered(true, PRACTICE_LATER, 'clock', 'receive')).toBe('chat');
+      expect(offered(false, PRACTICE_LATER_OWN_PHONE, 'clock', 'chat')).not.toBeNull();
+      expect(offered(false, PRACTICE_LATER)).toBeNull();
+      expect(offered(true, PRACTICE_LATER_OWN_PHONE)).toBeNull();
+      // Begun on the counter's work, or nothing left to learn on the phone.
+      expect(offered(false, 'receive')).toBeNull();
+      expect(offered(true, 'clock', 'chat')).toBeNull();
+    });
+
+    test('answers Maria, and not someone else, in Chat', () => {
+      const chat = lessonsFor({ tasks: ['receive'], chats: true, ...made([]) }).find(
+        ({ id }) => id === 'chat',
+      )!;
+      expect(outcomeOf(chat, 'sendChat', { conversationId: PRACTICE_CHAT_WITH })).toBe('done');
+      expect(outcomeOf(chat, 'sendChat', { conversationId: PRACTICE_CHAT_STORE })).toBe('missed');
+    });
+
     test('counts a delivery in with its price only where they buy', async () => {
       const outcome = (abilities: readonly RoleAbilityId[], unitCost: number | undefined) =>
         outcomeOf(
-          lessonsFor({ tasks: ['receive'], ...made(abilities) }).find(({ id }) => id === 'arrive')!,
+          lessonsFor({ tasks: ['receive'], chats: false, ...made(abilities) }).find(
+            ({ id }) => id === 'arrive',
+          )!,
           'receiveOrder',
           {
             lines: [{ itemId: 'item-40', qty: 1, ...(unitCost === undefined ? {} : { unitCost }) }],

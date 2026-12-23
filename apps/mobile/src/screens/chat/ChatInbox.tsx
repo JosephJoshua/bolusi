@@ -17,6 +17,7 @@ import {
   Banner,
   Button,
   ChipRow,
+  CoachedPressable,
   ConfirmSheet,
   CountBadge,
   EmptyState,
@@ -575,7 +576,7 @@ const InboxRow = memo(function InboxRow({
 }): React.JSX.Element {
   const unread = entry.unread > 0;
   return (
-    <Pressable
+    <CoachedPressable
       accessibilityRole="button"
       accessibilityLabel={[
         entry.title,
@@ -646,7 +647,7 @@ const InboxRow = memo(function InboxRow({
           </View>
         )}
       </View>
-    </Pressable>
+    </CoachedPressable>
   );
 });
 

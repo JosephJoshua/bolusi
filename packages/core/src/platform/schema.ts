@@ -103,7 +103,7 @@ export interface PracticeMarksTable {
   /** = the op's `entityId` = the acting user. */
   userId: string;
   tenantId: string;
-  /** The lesson's id, or `PRACTICE_LATER`. */
+  /** The lesson's id, or that the offer was answered. */
   mark: string;
   /** The first time, ms epoch (`bigint`/`INTEGER`). */
   markedAt: number;

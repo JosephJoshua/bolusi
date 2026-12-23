@@ -69,7 +69,9 @@ export interface StaffScreenProps {
   /** "Akses web": absent when the owner may not reset this store's PINs. */
   readonly webLogin?: WebLoginControls | undefined;
   /** What someone has done of Latihan, on their page. */
-  readonly practiceOf?: ((userId: string) => ReactNode) | undefined;
+  readonly practiceOf?:
+    | ((userId: string, name: string, ask: (sheet: React.JSX.Element | null) => void) => ReactNode)
+    | undefined;
   readonly onClose: () => void;
   /** Publishes this screen's own back, so Android's back button steps back inside the flow. */
   readonly onRegisterSurfaceNav?: ((nav: SurfaceNav | null) => void) | undefined;
@@ -218,7 +220,11 @@ export function StaffScreen({
         directory={directory}
         actor={actor}
         editing={editing ?? null}
-        practice={editing === undefined ? null : practiceOf?.(editing.id)}
+        practice={
+          editing === undefined || practiceOf === undefined
+            ? undefined
+            : (ask) => practiceOf(editing.id, editing.name, ask)
+        }
         onRegisterBack={setStepBack}
         onCancel={() => finish(null)}
         onCreate={async (draft) => {

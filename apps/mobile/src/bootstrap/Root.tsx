@@ -1522,6 +1522,7 @@ export function Root({
     >
       <AppWithPractice
         lessonVoice={lessonVoice}
+        ownPhone={personalDevice}
         device={shell.device}
         users={sessionSnapshot?.users ?? null}
         usersError={sessionSnapshot?.usersError ?? null}

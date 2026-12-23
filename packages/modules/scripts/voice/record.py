@@ -40,9 +40,9 @@ VOICES = {
 }
 
 # Words the voices read the English way, as they have to be written.
-SOUNDS = {"Catat": "Tchatat"}
+SOUNDS = {"Catat": "Tchatat", "Chat": "Chet"}
 # Names Whisper spells in its own way.
-NAMES = {"yohana": "johana", "johanna": "johana", "markus": "marcus", "yikwa": "yikua", "stock": "stok"}
+NAMES = {"yohana": "johana", "johanna": "johana", "markus": "marcus", "yikwa": "yikua", "stock": "stok", "chat": "cet"}
 
 UNITS = ["nol", "satu", "dua", "tiga", "empat", "lima", "enam", "tujuh", "delapan", "sembilan"]
 
