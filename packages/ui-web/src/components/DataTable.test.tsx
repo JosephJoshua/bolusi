@@ -44,7 +44,7 @@ describe('foldColumns', () => {
 
   it('folds the lowest-ranked columns first, only as many as needed', () => {
     expect(foldColumns(columns, 863)).toEqual(['received']);
-    expect(foldColumns(columns, 760)).toEqual(['received', 'technician']);
+    expect(foldColumns(columns, 747)).toEqual(['received', 'technician']);
     expect(foldColumns(columns, 500)).toEqual(['received', 'technician', 'device']);
   });
 

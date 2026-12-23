@@ -58,6 +58,9 @@ export interface SearchFieldProps {
  */
 const ROOM_FOR_SCAN_WORDS = 330;
 
+/** What is left inside the outline, so the box is as tall as the buttons beside it. */
+const INNER = touch.min - 2 * border.hairline;
+
 const styles = StyleSheet.create({
   box: {
     minHeight: touch.min,
@@ -70,7 +73,7 @@ const styles = StyleSheet.create({
     paddingLeft: space.md,
   },
   // The field's height is the placeholder's while it shows (one or more lines), else one line.
-  field: { flex: 1, minHeight: touch.min, marginLeft: space.sm, justifyContent: 'center' },
+  field: { flex: 1, minHeight: INNER, marginLeft: space.sm, justifyContent: 'center' },
   placeholder: { ...type.bodySm, color: color.textMuted, paddingVertical: space.sm },
   input: {
     ...type.bodySm,
@@ -92,7 +95,7 @@ const styles = StyleSheet.create({
   focused: { borderColor: color.primary },
   clear: {
     width: touch.min,
-    height: touch.min,
+    height: INNER,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -142,9 +142,9 @@ export function keepNumbersWhole(text: string): string {
     .replace(/(\d)\/(?=\d)/g, '$1/\u2060');
 }
 
-/** A hyphen beside a single letter ("Type-C", "A-series"): the two are one word. */
+/** A hyphen between a word and a single letter ("Type-C", "A-series"), one word; not a code's. */
 const LETTER_HYPHEN =
-  /(?<=(?:^|[^\p{L}\p{N}])\p{L})-(?=\p{L})|(?<=\p{L})-(?=\p{L}(?:$|[^\p{L}\p{N}\u2060]))/gu;
+  /(?<=(?:^|[^\p{L}\p{N}])\p{L})-(?=\p{Ll}{2})|(?<=\p{Ll}{2})-(?=\p{L}(?:$|[^\p{L}\p{N}\u2060]))/gu;
 
 /**
  * Text long enough to wrap whose last word is short, held to the word before it by a no-break

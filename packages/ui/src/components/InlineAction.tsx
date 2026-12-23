@@ -8,10 +8,11 @@
  * under the text, at the end, so the text keeps the full width instead of a narrow column of short
  * lines (`besideMax` sets that share).
  */
-import { useState, type ReactNode } from 'react';
+import { isValidElement, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { space } from '../tokens.js';
+import { TextButton } from './TextButton.js';
 
 export interface InlineActionProps {
   /** The text, already laid out (one `Text`, or a few stacked). It wraps; it never truncates. */
@@ -32,6 +33,8 @@ const styles = StyleSheet.create({
   // Never squeezed: its label stays on one line and the text beside it wraps instead. One that would
   // take more than its share goes under the text (`BESIDE_MAX`), never wrapping inside its button.
   action: { flexShrink: 0 },
+  // A text button's padding is hit area: its words, not its box, end on the row's edge.
+  textEnd: { marginRight: -space.sm },
   // The text at its full length: beside it when they share a line, else under it at the end.
   wide: { flexWrap: 'wrap', columnGap: space.md, rowGap: space.xs },
   wideText: { flexGrow: 1, flexShrink: 1, flexBasis: 'auto', maxWidth: '100%' },
@@ -50,6 +53,10 @@ export function InlineAction({
   const [rowWidth, setRowWidth] = useState(0);
   const [actionWidth, setActionWidth] = useState(0);
   const none = action === null || action === undefined;
+  const words =
+    isValidElement<{ readonly edge?: unknown }>(action) &&
+    action.type === TextButton &&
+    action.props.edge === undefined;
   // The action's own width is the same beside or under the text, so the choice never flips back.
   const wide = !none && rowWidth > 0 && actionWidth > rowWidth * besideMax;
   return (
@@ -61,7 +68,7 @@ export function InlineAction({
       <View style={wide ? styles.wideText : styles.text}>{children}</View>
       {none ? null : (
         <View
-          style={[styles.action, wide ? styles.wideAction : null]}
+          style={[styles.action, wide ? styles.wideAction : null, words ? styles.textEnd : null]}
           onLayout={(event) => setActionWidth(event.nativeEvent.layout.width)}
         >
           {action}

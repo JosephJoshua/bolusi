@@ -7,7 +7,7 @@ import { expect, shoot, test } from './qa';
 test('someone new is offered Latihan once, and may put it off', async ({ page }) => {
   await page.goto('/?screen=repair&state=counter&newcomer=1');
   const offer = page.getByTestId('repair.practice.offer');
-  await expect(offer).toContainText('Ingin belajar terlebih dahulu?');
+  await expect(offer).toContainText('Ingin belajar dulu?');
   await shoot(page, 'practice-offer', 'offer');
   await page.getByTestId('repair.practice.offer.cancel').click();
   await expect(offer).toHaveCount(0);
