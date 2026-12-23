@@ -6,7 +6,7 @@
 // Read only for whoever keeps a store's books: the money in every account, buy prices, bills, and
 // everyone's pay (`aheadStores`). A forecast with one of them left out would be wrong, so without
 // one of those permissions there is none.
-import type { AheadRes, AheadSettings } from '@bolusi/schemas';
+import type { AheadRes, AheadSettings, AheadSpendReq, AheadSpendRes } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
 import { payModule } from '@bolusi/modules';
 import { slowItems } from '@bolusi/modules/inventory';
@@ -26,6 +26,7 @@ import {
   type ForecastInput,
   type KnownOut,
   type PastDay,
+  type Spend,
 } from '@bolusi/modules/money';
 import { monthsById, PAYDAY_MONTH_END, payoutFigures, paydaysToCome } from '@bolusi/modules/pay';
 import { AHEAD_PERMISSIONS } from '@bolusi/modules/repair';
@@ -375,6 +376,8 @@ export interface Ahead {
   readonly settings: AheadSettings;
   /** The same with one more payment on a day: what taking or spending this much would do. */
   readonly afterPaying: (amount: number, day: string) => Forecast;
+  /** The same with this spent, in place of as much of the usual spending on the same thing. */
+  readonly afterSpending: (spend: Spend) => Forecast;
   readonly body: Omit<AheadRes, 'stores' | 'deviceStoreId' | 'canChange'>;
 }
 
@@ -430,6 +433,7 @@ export async function countAhead(db: TenantDb, scope: Scope): Promise<Ahead> {
         // Beside the usual, so it must not stand in for the buying a bill already is.
         known: [...known, { id: 'asked', kind: 'recurring', dueOn: day, amount }],
       }),
+    afterSpending: (spend) => cashForecast({ ...input, spend }),
     body: {
       today,
       ready: forecast.ready,
@@ -469,6 +473,109 @@ export async function countAhead(db: TenantDb, scope: Scope): Promise<Ahead> {
       settings,
       whole: scope.whole,
       suggestedSafe: scope.whole ? suggestedSafe(forecast) : null,
+    },
+  };
+}
+
+/** A change to the lowest day smaller than this is not worth a warning. */
+const WORTH_WARNING = 100_000;
+
+/** What each part last cost a piece, at whichever of these stores bought it last. */
+async function lastCosts(
+  db: TenantDb,
+  storeIds: readonly string[],
+  itemIds: readonly string[],
+): Promise<ReadonlyMap<string, number>> {
+  const rows = await db
+    .selectFrom('inventoryCosts')
+    .distinctOn('itemId')
+    .select(['itemId', 'unitCost'])
+    .where('storeId', 'in', storeIds)
+    .where('itemId', 'in', itemIds)
+    .orderBy('itemId')
+    .orderBy('at', 'desc')
+    .orderBy('movementId', 'desc')
+    .execute();
+  return new Map(rows.map((row) => [row.itemId, Number(row.unitCost)]));
+}
+
+/** How many days this supplier's last bill gave to pay it: none without a bill or a due date. */
+async function daysToPay(
+  db: TenantDb,
+  storeIds: readonly string[],
+  supplierId: string,
+): Promise<number> {
+  const bill = await db
+    .selectFrom('purchasingBills')
+    .select(['billedOn', 'dueOn'])
+    .where('storeId', 'in', storeIds)
+    .where('supplierId', '=', supplierId)
+    .where('voidedAt', 'is', null)
+    .orderBy('billedOn', 'desc')
+    .orderBy('id', 'desc')
+    .limit(1)
+    .executeTakeFirst();
+  if (bill === undefined || bill.dueOn === null) return 0;
+  return Math.max(0, Math.round((Number(bill.dueOn) - Number(bill.billedOn)) / DAY_MS));
+}
+
+/**
+ * What spending this would do to the forecast, for the warning on the form it is spent from. Orders
+ * made together are paid on the earliest day one of them is, so none is said to wait longer.
+ */
+export async function spendAhead(
+  db: TenantDb,
+  scope: Scope,
+  asked: AheadSpendReq,
+): Promise<AheadSpendRes> {
+  const today = storeDayOf(scope.now);
+  let spend: Spend;
+  let unpriced = 0;
+  if (asked.kind === 'order') {
+    const lines = asked.orders.flatMap((order) => order.lines);
+    const costs = await lastCosts(db, scope.storeIds, [
+      ...new Set(lines.map((line) => line.itemId)),
+    ]);
+    let amount = 0;
+    for (const { itemId, qty } of lines) {
+      const cost = costs.get(itemId);
+      if (cost === undefined) unpriced += 1;
+      else amount += cost * qty;
+    }
+    const waits: number[] = [];
+    for (const supplierId of new Set(asked.orders.map((order) => order.supplierId))) {
+      waits.push(await daysToPay(db, scope.storeIds, supplierId));
+    }
+    spend = { kind: 'stock', amount, dueOn: addDays(today, Math.min(...waits)) };
+  } else {
+    spend = { kind: asked.kind, amount: asked.amount, dueOn: today };
+  }
+  const said = { amount: spend.amount, unpriced };
+  if (spend.amount <= 0) return { ...said, warning: null };
+  const { forecast, settings, afterSpending, body } = await countAhead(db, scope);
+  const after = afterSpending(spend);
+  const { lowest, short } = after;
+  if (!after.ready || short === null || forecast.lowest.left - lowest.left < WORTH_WARNING) {
+    return { ...said, warning: null };
+  }
+  const next = body.coming
+    .filter((one) => one.dueOn <= lowest.day)
+    .reduce<(typeof body.coming)[number] | null>(
+      (most, one) => (most === null || one.amount > most.amount ? one : most),
+      null,
+    );
+  return {
+    ...said,
+    warning: {
+      kind: lowest.left < 0 ? 'empty' : 'safe',
+      day: lowest.day,
+      left: lowest.left,
+      safe: scope.whole ? (settings.safe ?? 0) : 0,
+      spare: forecast.spare,
+      next:
+        next === null
+          ? null
+          : { kind: next.kind, dueOn: next.dueOn, amount: next.amount, name: next.name },
     },
   };
 }

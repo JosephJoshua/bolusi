@@ -90,6 +90,8 @@ import {
   demoMoneyLedger,
   demoQris,
 } from '../money/demo.js';
+import { demoSpendCheck } from '../money/demo-spend.js';
+import { opensAhead } from './ahead-access.js';
 import { MONEY_CONFLICT_KEY, SYSTEM_ACCOUNT, depositDocument } from '../money/constants.js';
 import { memoryDrawerChoice } from '../money/drawer-choice.js';
 import { dayOf } from '../screen-kit/days.js';
@@ -3872,6 +3874,11 @@ export function demoRepairRuntime(
       stores: () => Promise.resolve(DEMO_STORES),
       roles: () => Promise.resolve(DEMO_ROLES),
       drawerChoice,
+      get checkSpend() {
+        return opensAhead({ hasPermission: (id) => permitted.has(id) })
+          ? demoSpendCheck
+          : undefined;
+      },
       // A fuel receipt, as the server would read it, a moment after the photo.
       readReceipt: async (_mediaId: string, categories: readonly ReceiptCategoryChoice[]) => {
         await new Promise<void>((resolve) => setTimeout(resolve, 600));

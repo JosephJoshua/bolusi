@@ -89,5 +89,7 @@ export {
   type ForecastInput,
   type KnownOut,
   type PastDay,
+  type Spend,
 } from './forecast.js';
+export type { SpendCheck } from './spend-check.js';
 export { cashAdvice, type Advice, type AdviceFacts } from './advice.js';

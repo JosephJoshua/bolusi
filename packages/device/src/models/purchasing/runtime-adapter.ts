@@ -30,6 +30,8 @@ export interface PurchasingRuntimeDeps {
   readonly readNota?: PurchasingRuntime['readNota'];
   /** Parts and suppliers that keep coming back faulty, for this person (`ai-transport.ts`). */
   readonly oftenFaulty?: PurchasingRuntime['oftenFaulty'];
+  /** What an order would do to the forecast, as this person; absent ⇒ not said. */
+  readonly checkSpend?: PurchasingRuntime['checkSpend'];
   /** Shows a photo kept on an order, checked against its signed hash. */
   readonly loadPhoto?: PurchasingRuntime['loadPhoto'];
 }
@@ -54,6 +56,7 @@ export function createPurchasingRuntime(deps: PurchasingRuntimeDeps): Purchasing
     capturePhoto: deps.capturePhoto,
     readNota: deps.readNota,
     oftenFaulty: deps.oftenFaulty,
+    checkSpend: deps.checkSpend,
     loadPhoto: deps.loadPhoto,
     gudangs: async () =>
       (await readStores(deps.db))

@@ -77,6 +77,7 @@ import {
   createFetchHandoverPhotoCheck,
   createFetchPriceListReader,
   createFetchOftenFaulty,
+  createFetchSpendCheck,
   createFetchStockElsewhere,
   createFetchReceiptReader,
   createFetchKtpReader,
@@ -177,6 +178,7 @@ import {
   type HandoffPageLabels,
   type MediaRef,
   type QrisChargeBody,
+  type AheadSpendReq,
   type ReceiptCategoryChoice,
   type StoreKind,
   type VideoMime,
@@ -478,6 +480,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     ...fetchOptions,
   });
   const oftenFaultyFor = createFetchOftenFaulty({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
+  const spendCheckFor = createFetchSpendCheck({
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
     personSession,
@@ -799,6 +807,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       readCountSheet: countSheetReaderFor,
       stockElsewhere: stockElsewhereFor,
       oftenFaulty: oftenFaultyFor,
+      checkSpend: spendCheckFor,
       readReceipt: receiptReaderFor,
       readPriceList: priceListReaderFor,
       automaticStatus: automaticStatusFor,
@@ -1899,6 +1908,8 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
         ? Promise.resolve({ kind: 'unavailable' })
         : read(mediaId, categories);
     },
+    'money.checkSpend': (userId: string, asked: AheadSpendReq) =>
+      repairFor(userId).money.checkSpend?.(asked) ?? Promise.resolve(null),
     // The drawer this PC takes cash into: the PC's own setting, whoever is signed in.
     'money.drawer.read': async (userId: string) => {
       repairFor(userId);

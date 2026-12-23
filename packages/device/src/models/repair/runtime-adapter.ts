@@ -29,6 +29,7 @@ import {
   MONEY_TABLE,
   type QrisPort,
   type ReceiptReader,
+  type SpendCheck,
 } from '@bolusi/modules/money';
 import {
   PHONE_MODELS_TABLE,
@@ -80,6 +81,8 @@ export interface RepairRuntimeDeps {
   readonly qris?: QrisPort | undefined;
   /** The server reading a store cost's receipt, as this user; absent, no receipt is read. */
   readonly readReceipt?: ReceiptReader | undefined;
+  /** What spending would do to the forecast, as this user; absent, not said. */
+  readonly checkSpend?: SpendCheck | undefined;
   /** The server reading the shop's own price list, as this user; absent, none is read. */
   readonly readPriceList?: RepairRuntime['readPriceList'];
   /** The store's WhatsApp number and this month's cost, as this user; absent, unknown. */
@@ -181,6 +184,7 @@ export function createRepairRuntime(deps: RepairRuntimeDeps): RepairRuntime {
       drawerChoice: createDrawerChoice(drawerChoiceStorage(deps.db)),
       ...(deps.qris === undefined ? {} : { qris: deps.qris }),
       ...(deps.readReceipt === undefined ? {} : { readReceipt: deps.readReceipt }),
+      checkSpend: deps.checkSpend,
     },
     approvals: bindModulePort(approvalsModule, deps.runtime, deps.identity),
     pay: payPort(deps),

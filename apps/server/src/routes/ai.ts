@@ -52,6 +52,7 @@ import {
   TaxSettingsReq,
   AheadReq,
   AheadSettings,
+  AheadSpendReq,
   type AheadRes,
   ReportReq,
   StockElsewhereReq,
@@ -100,7 +101,13 @@ import { runMeasure } from '../ai/catalog.js';
 import { chartQuery } from '../ai/charts.js';
 import { overviewCards } from '../ai/overview.js';
 import { closeMonth, reopenMonth, runReport } from '../reports/reports.js';
-import { aheadSettings, aheadStores, countAhead, saveAheadSettings } from '../reports/ahead.js';
+import {
+  aheadSettings,
+  aheadStores,
+  countAhead,
+  saveAheadSettings,
+  spendAhead,
+} from '../reports/ahead.js';
 import { keepsAllBooks, saveTaxSettings, taxSettings } from '../reports/tax.js';
 import {
   conversationHistory,
@@ -818,6 +825,29 @@ export function createAiRouter(deps: ServerDeps) {
               deviceStoreId: requireDevice(c).storeId,
               canChange: every.every((store) => readable.includes(store.id)),
             } satisfies AheadRes);
+          }),
+        ),
+      )
+      // The same with money about to go out: the warning on the form it is spent from.
+      .post('/ahead/spend', zJson(AheadSpendReq), (c) =>
+        withIdentityErrors(c, () =>
+          withTenant(c, async (db) => {
+            const scope = await askingScope(c, db);
+            const storeIds = await aheadStores(scope.readable);
+            if (storeIds.length === 0) throw new ApiError('PERMISSION_DENIED');
+            const every = await db.selectFrom('stores').select('id').execute();
+            return c.json(
+              await spendAhead(
+                db,
+                {
+                  tenantId: tenantIdFromContext(c),
+                  storeIds,
+                  now: deps.now(),
+                  whole: every.every((store) => storeIds.includes(store.id)),
+                },
+                c.req.valid('json'),
+              ),
+            );
           }),
         ),
       )

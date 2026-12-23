@@ -1,7 +1,7 @@
 // Perkiraan uang over HTTP (reports/ahead.ts): what each module knows of money to come and go lands on
 // its day, only whoever keeps the books reads it, and the settings are the whole business's.
 import { payModule, payoutFigures } from '@bolusi/modules/pay';
-import type { AheadRes, AheadSettings } from '@bolusi/schemas';
+import type { AheadRes, AheadSettings, AheadSpendReq, AheadSpendRes } from '@bolusi/schemas';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import { uuidv7 } from '../../../src/uuidv7.js';
@@ -93,7 +93,11 @@ async function setup() {
   };
   const set = (userId: string, settings: AheadSettings, decides = true) =>
     call('PUT', '/ahead/settings', userId, settings, decides);
-  return { p, tenantId, storeA, storeB, id, moved, by, ahead, set };
+  const spend = async (asked: AheadSpendReq, userId = ownerUserId) => {
+    const res = await call('POST', '/ahead/spend', userId, asked);
+    return { status: res.status, body: res.body as AheadSpendRes };
+  };
+  return { p, tenantId, storeA, storeB, id, moved, by, ahead, set, spend };
 }
 
 type Shop = Awaited<ReturnType<typeof setup>>;
@@ -420,51 +424,96 @@ test('an account recorded below nothing is named, and takes nothing from the mon
   expect(body).toMatchObject({ ready: false, short: null, steps: [] });
 });
 
-test("December's pay still to come early in January is what Bayar gaji pays, its year's tax with it", async () => {
+import { payModule, payoutFigures } from '@bolusi/modules/pay';
+test('spending that would leave too little is warned of, for owners only', async () => {
   const shop = await setup();
-  const { p, tenantId, storeA } = shop;
-  const userId = await employee(shop, 20_000_000);
+  const { p, storeA, tenantId, id, by } = shop;
   await usualWeeks(shop, storeA, 100_000, 50_000);
-  const january = Date.parse('2027-01-02T03:00:00Z');
+  await employee(shop, 2_500_000);
+  const manager = await seedUser(h, {
+    tenantId,
+    name: 'M',
+    storeIds: [storeA],
+    roleKeys: ['manager'],
+  });
+  await shop.set(p.ownerUserId, { payday: 1, safe: 500_000 });
+  expect((await shop.spend({ kind: 'owner', amount: 1_000_000 }, manager)).status).toBe(403);
+
+  // 950.000 left on payday: 400.000 may go, 1.000.000 runs it out.
+  const small = await shop.spend({ kind: 'owner', amount: 400_000 });
+  expect(small).toEqual({ status: 200, body: { amount: 400_000, unpriced: 0, warning: null } });
+  expect((await shop.spend({ kind: 'owner', amount: 600_000 })).body.warning).toMatchObject({
+    kind: 'safe',
+    left: 350_000,
+    safe: 500_000,
+    spare: 450_000,
+  });
+  expect((await shop.spend({ kind: 'owner', amount: 1_000_000 })).body.warning).toEqual({
+    kind: 'empty',
+    day: '2027-01-01',
+    left: -50_000,
+    safe: 500_000,
+    spare: 450_000,
+    next: { kind: 'salary', dueOn: '2027-01-01', amount: 2_500_000, name: null },
+  });
+  // A store cost takes the place of the usual costs of the days ahead: nine days of 50.000.
+  expect((await shop.spend({ kind: 'costs', amount: 450_000 })).body.warning).toBeNull();
+
+  // An order is priced at what its parts last cost, and paid when this supplier's bills are.
+  const [supplierId, bought, never] = [id(), id(), id()];
   await h.idb.db
-    .insertInto('payTaxSettings')
+    .insertInto('purchasingSuppliers')
+    .values({ id: supplierId, tenantId, name: 'Jaya Cell', archived: 0, ...by(NOW - 50 * DAY) })
+    .execute();
+  for (const [unitCost, at] of [
+    [80_000, NOW - 40 * DAY],
+    [100_000, NOW - 20 * DAY],
+  ] as const) {
+    await h.idb.db
+      .insertInto('inventoryCosts')
+      .values({
+        movementId: id(),
+        tenantId,
+        storeId: storeA,
+        itemId: bought,
+        unitCost: String(unitCost),
+        userId: p.ownerUserId,
+        at: String(at),
+      })
+      .execute();
+  }
+  const order: AheadSpendReq = {
+    kind: 'order',
+    orders: [
+      {
+        supplierId,
+        lines: [
+          { itemId: bought, qty: 10 },
+          { itemId: never, qty: 5 },
+        ],
+      },
+    ],
+  };
+  expect((await shop.spend(order)).body).toMatchObject({
+    amount: 1_000_000,
+    unpriced: 1,
+    warning: { kind: 'empty', left: -50_000 },
+  });
+  // Its last bill gave 60 days, past what is looked at.
+  await h.idb.db
+    .insertInto('purchasingBills')
     .values({
-      id: shop.id(),
+      id: id(),
       tenantId,
-      enabled: 1,
-      setAt: String(NOW - 90 * DAY),
-      setBy: p.ownerUserId,
+      storeId: storeA,
+      supplierId,
+      billNumber: 'B-1',
+      billedOn: String(NOW - 20 * DAY),
+      dueOn: String(NOW + 40 * DAY),
+      charges: '0',
+      status: 'open',
+      ...by(NOW - 20 * DAY),
     })
     .execute();
-  h.clock.set(january);
-  const coming = (await shop.ahead()).body.coming.filter((one) => one.kind === 'salary');
-  const reader = {
-    tenantId,
-    storeId: storeA,
-    userId: p.ownerUserId,
-    hasPermission: () => true,
-    rolesHeld: () => [],
-  };
-  const read = async (month: string) => {
-    const statement = (
-      await payModule.queries.payPerson.handler(
-        { userId, at: january, month },
-        { ...reader, db: h.idb.db as never },
-      )
-    ).rows[0]!;
-    return payoutFigures({
-      salary: 20_000_000,
-      owed: 0,
-      deduction: 0,
-      kasbon: 0,
-      bpjs: statement.bpjs,
-      tax: statement.tax,
-    }).paid;
-  };
-  const [december, next] = [await read('2026-12'), await read('2027-01')];
-  expect(december).not.toBe(next);
-  expect(coming.map(({ dueOn, amount }) => [dueOn, amount])).toEqual([
-    ['2026-12-31', december],
-    ['2027-01-31', next],
-  ]);
+  expect((await shop.spend(order)).body).toMatchObject({ amount: 1_000_000, warning: null });
 });

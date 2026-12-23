@@ -827,6 +827,18 @@
       "dec": "December {year}"
     }
   },
+  "spend": {
+    "empty": "After this, money is expected to be {amount} short {day}.",
+    "safe": "After this, money is expected to be down to {amount} {day}, under your safe limit of {safe}.",
+    "on": "on {day}",
+    "order": "This order is about {amount} at the last buy prices.",
+    "next": {
+      "bill": "{name}’s bill of {amount} is due {day}.",
+      "salary": "Pay of {amount} is due {day}.",
+      "recurring": "{name} of {amount} is due {day}."
+    },
+    "spare": "Still safe to use: {amount}."
+  },
   "aiDraft": {
     "title": "Store cost · not saved yet",
     "savedTitle": "Store cost",

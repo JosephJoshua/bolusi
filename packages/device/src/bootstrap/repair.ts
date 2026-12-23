@@ -7,7 +7,12 @@
  */
 import { askingDecision, type CommandIdentity, type DecisionAbout } from '@bolusi/core';
 import type { ClientDatabase } from '@bolusi/db-client';
-import { MONEY_ENTRY_ENTITY, type QrisPort, type ReceiptReader } from '@bolusi/modules/money';
+import {
+  MONEY_ENTRY_ENTITY,
+  type QrisPort,
+  type ReceiptReader,
+  type SpendCheck,
+} from '@bolusi/modules/money';
 import { DEPOSIT_DOCUMENT_KIND } from '@bolusi/modules/money';
 import {
   refusedDepositSubject,
@@ -27,6 +32,7 @@ import {
   tn,
   type PriceListReadOutcome,
   type WhatsAppNumberPort,
+  opensAhead,
 } from '@bolusi/modules/repair';
 import type { NotaReadOutcome } from '@bolusi/modules/purchasing';
 import type { CountSheetReadOutcome } from '@bolusi/modules/inventory';
@@ -139,6 +145,8 @@ export function createSessionRepairRuntime(deps: {
   /** The server's handover photo check for a user (`ai-transport.ts`); absent ⇒ none is asked. */
   readonly checkHandoverPhoto?:
     ((userId: string) => NonNullable<RepairRuntime['checkHandoverPhoto']>) | undefined;
+  /** What spending would do to the forecast, for a user (`ai-transport.ts`); absent ⇒ not said. */
+  readonly checkSpend?: ((userId: string) => SpendCheck) | undefined;
   /** The server's receipt reader for a user (`ai-transport.ts`); absent ⇒ no receipt is read. */
   readonly readReceipt?: ((userId: string) => ReceiptReader) | undefined;
   /** The server's order reader for a user (`ai-transport.ts`); absent ⇒ no order is read. */
@@ -206,6 +214,13 @@ export function createSessionRepairRuntime(deps: {
     // Like slips, labels print where the device is, not in a store opened from afar.
     labelPrinter: visit === undefined ? deps.labelPrinter : undefined,
   });
+  // Only whoever may read the forecast is told what spending does to it.
+  const checkSpend = opensAhead({
+    hasPermission: (permission) =>
+      runtime.commands.enforcementPoint.hasPermission(identity, permission),
+  })
+    ? deps.checkSpend?.(identity.userId)
+    : undefined;
   // Orders to suppliers ("Belanja"), signed with the name the slips print.
   const purchasing = createPurchasingRuntime({
     runtime,
@@ -222,6 +237,7 @@ export function createSessionRepairRuntime(deps: {
     capturePhoto: deps.media.capturePhoto,
     readNota: deps.readNota?.(identity.userId),
     oftenFaulty: deps.oftenFaulty?.(identity.userId),
+    checkSpend,
     loadPhoto: deps.media.loadThumbnail,
   });
   repair = createRepairRuntime({
@@ -237,6 +253,7 @@ export function createSessionRepairRuntime(deps: {
     // approval PIN, which the prompt this runtime's commands use asks for.
     qris: qrisPort === undefined ? undefined : askingDecision(qrisPort, askDecision),
     readReceipt: deps.readReceipt?.(identity.userId),
+    checkSpend,
     readPriceList: deps.readPriceList?.(identity.userId),
     automaticStatus:
       identity.storeId === null

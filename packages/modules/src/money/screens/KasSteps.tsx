@@ -4,6 +4,7 @@
  * what they still owe on a phone they already took home, money going back to a customer, and an
  * owner lowering a bill.
  */
+import { SpendWarningNote } from './SpendWarningNote.js';
 import { useReceiveDebt } from '../receive-debt.js';
 import { useCashCount, useCashMove, type CostPrefill, useSettleCount } from '../cash-forms.js';
 import { cashMoveHint } from '../cash-out.js';
@@ -423,6 +424,9 @@ export function MoveCashStep({
             {cashMoveHint(move)}
           </Text>
         ) : null}
+        {move.spendWarning === null ? null : (
+          <SpendWarningNote warning={move.spendWarning} testID={`${testID}.spend`} />
+        )}
         {/* The receipt's own total, where it differs from the amount or was read unclearly. */}
         {move.amountNote === null ? null : (
           <Text style={[styles.hint, styles.receiptWarning]} testID={`${testID}.amountNote`}>
