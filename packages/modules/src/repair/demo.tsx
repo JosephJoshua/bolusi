@@ -26,6 +26,7 @@ import {
   AUTH_PERMISSION,
   PLATFORM_PERMISSION,
   PRACTICE_LATER,
+  PRACTICE_LATER_OWN_PHONE,
   platformModule,
   shopWordsSchema,
   type PaperSettings,
@@ -1168,6 +1169,11 @@ export function demoNewHere(search: string): boolean {
   return new URLSearchParams(search).get('newcomer') === '1';
 }
 
+/** Whether a preview URL makes the phone the person's own (`?own=1`), not one of the store's. */
+export function demoOwnPhone(search: string): boolean {
+  return new URLSearchParams(search).get('own') === '1';
+}
+
 /** Whether a preview URL asks for a full Perlu dicek (`?busy=1`): many requests and flagged records. */
 export function demoBusy(search: string): boolean {
   return new URLSearchParams(search).get('busy') === '1';
@@ -1440,9 +1446,10 @@ function demoPractised(now: number): readonly PracticeMarkRow[] {
     markedAt: now,
   });
   return [
-    ...(Object.keys(DEMO_REPAIR_ROLES) as DemoRepairRole[]).map((role) =>
+    ...(Object.keys(DEMO_REPAIR_ROLES) as DemoRepairRole[]).flatMap((role) => [
       mark(role, PRACTICE_LATER),
-    ),
+      mark(role, PRACTICE_LATER_OWN_PHONE),
+    ]),
     mark('technician', 'take'),
     mark('manager', 'decide'),
     mark('manager', 'handover'),

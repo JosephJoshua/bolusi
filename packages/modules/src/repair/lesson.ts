@@ -43,6 +43,7 @@ export type LessonPicture =
   | 'delivery'
   | 'shelf'
   | 'request'
+  | 'message'
   | 'clock'
   | 'pay'
   | 'calendar'
@@ -73,6 +74,7 @@ export type LessonId =
   | 'send'
   | 'unpack'
   | 'clock'
+  | 'chat'
   | 'leave'
   | 'kasbon'
   | 'salary'
@@ -90,6 +92,7 @@ export type LessonChapter = 'open' | 'repair' | 'sell' | 'stock' | 'team' | 'dec
 
 export const LESSON_CHAPTER: Readonly<Record<LessonId, LessonChapter>> = {
   clock: 'open',
+  chat: 'open',
   receive: 'repair',
   take: 'repair',
   part: 'repair',
@@ -121,6 +124,11 @@ export const LESSON_CHAPTER: Readonly<Record<LessonId, LessonChapter>> = {
 
 /** The lessons of each part, in the order they are done in a store. */
 const ORDER = Object.keys(LESSON_CHAPTER) as readonly LessonId[];
+
+/** What people do on a phone of their own; the rest is work with the store's customers, cash and goods. */
+const OWN_PHONE: ReadonlySet<LessonId> = new Set(['clock', 'chat', 'leave', 'figures', 'decide']);
+
+export const forOwnPhone = ({ id }: Pick<Lesson, 'id'>): boolean => OWN_PHONE.has(id);
 
 /** The way through Latihan: the parts in the order given, each with its lessons in the order of the work. */
 export function inOrder(

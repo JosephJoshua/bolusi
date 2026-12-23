@@ -70,6 +70,8 @@ export const ICON_GLYPHS = Object.freeze({
   lock: 'lock-outline',
   /** Open again: a month's books not closed (Tutup bulan). */
   unlocked: 'lock-open-variant-outline',
+  /** Latihan done over from the first lesson. */
+  restart: 'restart',
   /** A PIN the server did not take: sign in again (not "no access", which is the lock). */
   key: 'key-outline',
   /** Settings: PIN rows (change your own, manage staff PINs). */

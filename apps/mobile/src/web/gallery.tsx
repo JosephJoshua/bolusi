@@ -83,6 +83,7 @@ import {
   demoMessaging,
   demoNewStore,
   demoNewHere,
+  demoOwnPhone,
   demoFlaggedCash,
   demoTicketCount,
   type DemoRepairRole,
@@ -524,6 +525,7 @@ function AppMode({
   return (
     <AppWithPractice
       lessonVoice={LESSON_VOICE}
+      ownPhone={demoOwnPhone(window.location.search)}
       device="active"
       users={PREVIEW_USERS}
       usersError={null}

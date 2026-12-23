@@ -257,6 +257,8 @@ async function follow(page: Page, state: string, id: string, steps: readonly Do[
 
 /** The made-up store's bank account. */
 const BRI = 'account:01920000-0000-7000-8000-00000000a003';
+/** The made-up store's conversation with Maria. */
+const MARIA = '00000000-0000-8000-8000-000000000003';
 /** A step only to read: its button is in the strip. */
 const READ = 'repair.practice.read';
 /** The one step with two right answers, both ringed. */
@@ -559,6 +561,15 @@ test('a Kasir learns Absen', async ({ page }) => {
     ['Tekan lingkaran di kanan atas.', 'ui.avatarButton'],
     ['Tekan Absen.', 'account-menu-clock'],
     ['Tekan Absen masuk. Wajah Anda difoto.', 'pay.clock.primary'],
+  ]);
+});
+
+test('a Kasir learns Chat', async ({ page }) => {
+  await follow(page, 'counter', 'chat', [
+    ['Tekan Chat.', 'shell-tabs.chat'],
+    ['Pilih Maria Kogoya.', `chat-row-${MARIA}`],
+    ['Maria bertanya. Tulis: Sudah', 'chat-composer', 'Sudah'],
+    ['Tekan tombol kirim.', 'chat-composer.send'],
   ]);
 });
 

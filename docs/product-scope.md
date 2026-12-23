@@ -1683,8 +1683,15 @@ Agreed with the owner: someone with no primary schooling can do the job unaided.
   After each the next one is offered; any other can be opened too (owner, 2026-12-22).
 - Every instruction can be played aloud, from recordings in the app, so it works offline. Customers
   have voices of their own (ElevenLabs, chosen by the owner 2026-12-22).
-- Latihan is offered at the first sign-in, can be skipped and never blocks work. Owners see in
-  Karyawan who finished which job; that mark is the only thing practice saves.
+- Most people chat and clock in on their own phone and do the counter work on the store's PC or
+  phone (owner, 2026-12-23). So on a person's own phone the way starts with what they do there
+  (Absen, Chat; for owners and Manajer also Cuti atau izin, Beri keputusan and Baca Beranda), and
+  the rest follows under "Di toko", still open to learn there. A store device has one way.
+- Latihan is offered at the first sign-in, once at the store and once on their own phone, can be
+  skipped and never blocks work. Owners see in Karyawan who finished which job; those marks are
+  the only thing practice saves.
+- Whoever may edit staff can press "Mulai ulang" there (owner, 2026-12-23: "get this up again for
+  new employees"): the marks go in every store they work in, and Latihan is offered again at that person's next sign-in.
 
 ## WhatsApp that sends itself (2026-12-22)
 

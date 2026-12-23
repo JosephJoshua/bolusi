@@ -2,22 +2,22 @@
  * What is noted of Latihan: the lessons each person has done, and whether they put it off when it was
  * offered. The one thing practising saves in the real store, and only about the person.
  */
-import { PRACTICE_LATER } from '@bolusi/core';
+import { PRACTICE_LATER, PRACTICE_LATER_OWN_PHONE } from '@bolusi/core';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import type { ConflictsPort } from '../money/count-changes.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
 import { SALES_PERMISSION } from '../sales/constants.js';
-import type { Lesson } from './lesson.js';
-import { lessonsFor } from './lessons.js';
+import { forOwnPhone, type Lesson } from './lesson.js';
+import { lessonsFor, lessonsHere } from './lessons.js';
 import { useRepairRuntime } from './runtime.js';
-import { startTasks } from './start.js';
+import { startTasks, type PracticeStart } from './start.js';
 
 /** The platform's records, which keep the marks beside the person's language. */
 export type PracticePort = ConflictsPort | undefined;
 
 /** Everyone's marks this person may see, by person; null until read, or where nothing keeps them. */
-function useMarks(port: PracticePort): ReadonlyMap<string, ReadonlySet<string>> | null {
+function useMarks(port: PracticePort, reads = 0): ReadonlyMap<string, ReadonlySet<string>> | null {
   const [marks, setMarks] = useState<ReadonlyMap<string, ReadonlySet<string>> | null>(null);
   useEffect(() => {
     if (port === undefined) return undefined;
@@ -36,7 +36,7 @@ function useMarks(port: PracticePort): ReadonlyMap<string, ReadonlySet<string>> 
     return () => {
       left = true;
     };
-  }, [port]);
+  }, [port, reads]);
   return marks;
 }
 
@@ -54,10 +54,10 @@ export function useMyPractice(port: PracticePort): {
   const note = useCallback(
     ({ id }: Lesson) => {
       setNow((ids) => new Set(ids).add(id));
-      // Done again changes nothing, so it is not recorded again.
-      if (before?.has(id) !== true) mark(port, id);
+      // Also when it was done before: it may have been started over since that was read.
+      mark(port, id);
     },
-    [port, before],
+    [port],
   );
   return { done, note };
 }
@@ -67,26 +67,57 @@ function mark(port: PracticePort, what: string): void {
   void port?.run('markPractice', { mark: what }).catch(() => undefined);
 }
 
-/** Whether to offer Latihan: once to each person, until they start it or say later. */
-export function usePracticeOffer(): { readonly offered: boolean; readonly answered: () => void } {
+/**
+ * The lesson Latihan is offered with, or null for no offer: once to each person on the store's devices
+ * and once on their own phone. At the store not to someone who has already begun on its work.
+ */
+export function practiceOffer(start: PracticeStart, mine: ReadonlySet<string>): Lesson | null {
+  if (mine.has(laterOn(start))) return null;
+  const { here } = lessonsHere(start);
+  // Absen is learned on either, so having done it is no beginning on the counter's work, nor on what
+  // they do on their own phone.
+  const counter = here.filter((lesson) => !forOwnPhone(lesson));
+  const work = start.ownPhone ? [] : counter.length === 0 ? here : counter;
+  if (work.some(({ id }) => mine.has(id))) return null;
+  return here.find(({ id }) => !mine.has(id)) ?? null;
+}
+
+const laterOn = ({ ownPhone }: PracticeStart): string =>
+  ownPhone ? PRACTICE_LATER_OWN_PHONE : PRACTICE_LATER;
+
+export function usePracticeOffer(start: PracticeStart): {
+  readonly first: Lesson | null;
+  readonly answered: () => void;
+} {
   const { conflicts: port } = useRepairRuntime();
   const marks = useMarks(port);
   const [answer, setAnswer] = useState(false);
   return {
-    offered: !answer && port !== undefined && marks !== null && !marks.has(port.userId),
+    first:
+      answer || port === undefined || marks === null
+        ? null
+        : practiceOffer(start, marks.get(port.userId) ?? NONE),
     answered: () => {
       setAnswer(true);
-      mark(port, PRACTICE_LATER);
+      mark(port, laterOn(start));
     },
   };
 }
 
 /** A colleague's lessons, for Karyawan: those of what they may do, done and still to do. */
-export function usePracticeProgress(
-  userId: string,
-): { readonly done: readonly Lesson[]; readonly left: readonly Lesson[] } | null {
+export function usePracticeProgress(userId: string): {
+  readonly done: readonly Lesson[];
+  readonly left: readonly Lesson[];
+  /** Starts it over and offers it to them again; null while it is as new to them. */
+  readonly restart: ((onDone: () => void) => void) | null;
+  /** The last restart was not saved. */
+  readonly failed: boolean;
+} | null {
   const runtime = useRepairRuntime();
-  const marks = useMarks(runtime.conflicts);
+  const { conflicts: port } = runtime;
+  const [reads, setReads] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const marks = useMarks(port, reads);
   if (marks === null) return null;
   const hasPermission = (permission: string): boolean =>
     runtime.colleagueHasPermission(userId, permission);
@@ -98,11 +129,26 @@ export function usePracticeProgress(
       countsDrawer: hasPermission(MONEY_PERMISSION.countCash),
     }),
     hasPermission,
+    chats: true,
   });
   if (lessons.length === 0) return null;
   const mine = marks.get(userId) ?? NONE;
   return {
     done: lessons.filter(({ id }) => mine.has(id)),
     left: lessons.filter(({ id }) => !mine.has(id)),
+    restart:
+      port === undefined || mine.size === 0
+        ? null
+        : (onDone) => {
+            setFailed(false);
+            void port.run('restartPractice', { userId }).then(
+              () => {
+                setReads((count) => count + 1);
+                onDone();
+              },
+              () => setFailed(true),
+            );
+          },
+    failed,
   };
 }

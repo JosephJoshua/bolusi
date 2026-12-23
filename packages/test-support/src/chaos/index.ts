@@ -56,6 +56,7 @@ export {
   type Chaos06Obs,
 } from './chaos06.js';
 export {
+  platformOnDevice,
   runChaos07,
   evaluateChaos07,
   CHAOS07_DEVICE_COUNT,

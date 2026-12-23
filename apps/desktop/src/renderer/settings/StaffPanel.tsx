@@ -641,7 +641,7 @@ function PersonDialog({
               />
             </div>
           )}
-          {editing === null ? null : <PracticeProgress userId={editing.id} />}
+          {editing === null ? null : <PracticeProgress userId={editing.id} name={editing.name} />}
           {web.row}
           {/* Enter in the name field saves, as in any form. */}
           <button type="submit" hidden />

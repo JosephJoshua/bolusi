@@ -73,7 +73,7 @@ const nothingDone = (): Promise<void> => Promise.resolve();
 function Practice(
   props: AppProps & { readonly start: PracticeStart; readonly onLeave: () => void },
 ): React.JSX.Element {
-  const { page, lessons, finished, after, show, back, end } = useLessonPages(
+  const { page, lessons, atStore, finished, after, show, back, end } = useLessonPages(
     props.start,
     props.onLeave,
     props.repair?.conflicts,
@@ -99,6 +99,7 @@ function Practice(
           lesson={page.lesson}
           saved={page.saved}
           next={after(page.lesson)}
+          left={lessons.some(({ id }) => !finished.has(id))}
           onContinue={again}
           onNext={back}
           onAgain={() => again(page.lesson)}
@@ -106,6 +107,7 @@ function Practice(
       ) : page.kind === 'list' ? (
         <LessonList
           lessons={lessons}
+          atStore={atStore}
           finished={finished}
           onLesson={again}
           onTry={() => show({ kind: 'store', lesson: null })}
@@ -154,12 +156,14 @@ function PracticeApp({
     () => practiceNames(practice.userId, me?.name ?? ''),
     [practice.userId, me?.name],
   );
-  const [{ staff, overview }] = useState(() =>
+  const [{ staff, overview, chat }] = useState(() =>
     practiceControls({
       hasPermission: start.hasPermission,
+      chats: start.chats,
+      name: me?.name ?? '',
       names,
       storeName: PRACTICE_STORE_NAME,
-      now: (real.clock ?? systemClock.now)(),
+      now: real.clock ?? systemClock.now,
       hear,
     }),
   );
@@ -190,6 +194,7 @@ function PracticeApp({
       repair={practice.runtime}
       staff={staff}
       overview={overview}
+      chat={chat}
       deviceDrafts={deviceDrafts}
       onDeviceDraftChange={(moduleId, draft) =>
         setDeviceDrafts((drafts) => ({ ...drafts, [moduleId]: draft }))

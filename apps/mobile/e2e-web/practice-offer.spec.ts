@@ -29,4 +29,29 @@ test('the owner sees what a colleague has done of it', async ({ page }) => {
   await expect(progress).toContainText(/3 dari \d+ latihan\sselesai/u);
   await progress.scrollIntoViewIfNeeded();
   await shoot(page, 'practice-offer', 'karyawan');
+
+  await page.getByTestId('repair.practice.restart').click();
+  await expect(page.getByText('Mulai ulang Latihan Maria Kogoya?')).toBeVisible();
+  await shoot(page, 'practice-offer', 'restart');
+  await page.getByTestId('repair.practice.restart.ask.confirm').click();
+  await expect(progress).toContainText('Belum mulai berlatih');
+  await expect(page.getByTestId('repair.practice.restart')).toHaveCount(0);
+  await shoot(page, 'practice-offer', 'restarted');
+});
+
+test('on their own phone it is offered too, and starts with what they do there', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=counter&newcomer=1&own=1');
+  await expect(page.getByTestId('repair.practice.offer')).toContainText('Ingin belajar dulu?');
+  await shoot(page, 'practice-offer', 'own-offer');
+  await page.getByTestId('repair.practice.offer.confirm').click();
+  const top = async (id: string) => (await page.getByTestId(id).boundingBox({ timeout: 5_000 }))!.y;
+  const store = page.getByText('Di toko', { exact: true });
+  await expect(store).toBeVisible();
+  const heading = (await store.boundingBox())!.y;
+  expect(await top('repair.lessons.clock')).toBeLessThan(heading);
+  expect(await top('repair.lessons.chat')).toBeLessThan(heading);
+  expect(await top('repair.lessons.receive')).toBeGreaterThan(heading);
+  await shoot(page, 'practice-offer', 'own-lessons');
 });
