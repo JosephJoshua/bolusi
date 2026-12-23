@@ -57,6 +57,27 @@ describe('the forecast', () => {
     expect(forecast.week).toEqual({ income: 7_000_000, costs: 1_400_000, stock: 0, owner: 0 });
   });
 
+  test('money about to be spent stands in for the usual spending on the same thing', () => {
+    const usual = { past: past(8, () => ({ income: 500_000, stock: 300_000 })) };
+    const before = cashForecast(input(usual));
+    const order = (amount: number, dueOn = TODAY) =>
+      cashForecast(input({ ...usual, spend: { kind: 'stock', amount, dueOn } }));
+    // Ten days of buying in one order: out today, and nothing bought for ten days.
+    const ten = order(3_000_000);
+    expect(leftOn(ten, TODAY)).toBe(7_000_000);
+    expect(leftOn(ten, '2027-01-02')).toBe(leftOn(before, '2027-01-02'));
+    expect(leftOn(ten, '2027-01-22')).toBe(leftOn(before, '2027-01-22'));
+    // More than a month of it: only the rest is new. Paid later, it is missing from then.
+    const large = order(11_000_000, '2027-01-10');
+    expect(leftOn(large, '2027-01-09')).toBe(10_000_000 + 17 * 500_000);
+    expect(leftOn(large, '2027-01-22')).toBe(leftOn(before, '2027-01-22')! - 2_000_000);
+    // The owner taking money has nothing usual to stand in for here.
+    const taken = cashForecast(
+      input({ ...usual, spend: { kind: 'owner', amount: 1_000_000, dueOn: TODAY } }),
+    );
+    expect(leftOn(taken, '2027-01-22')).toBe(leftOn(before, '2027-01-22')! - 1_000_000);
+  });
+
   test('money in follows the weekday', () => {
     // Only Saturdays bring money; 26 December 2026 is one.
     const saturday = (back: number) =>

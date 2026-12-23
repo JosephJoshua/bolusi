@@ -19,6 +19,7 @@ import type { DrawerChoice } from './drawer-choice.js';
 import type { MoneyModule } from './manifest.js';
 import type { QrisPort } from './qris.js';
 import type { ReceiptReader } from './receipt-scan.js';
+import type { SpendCheck } from './spend-check.js';
 
 /** What "Jadikan kasbon" records: the deposit, who owes it, and its amount and bank account. */
 export interface KasbonFromDeposit {
@@ -56,6 +57,11 @@ export interface MoneyPort extends ModulePort<MoneyModule> {
    * (`POST /v1/ai/read/receipt`); absent where the device cannot ask it.
    */
   readonly readReceipt?: ReceiptReader;
+  /**
+   * What spending an amount would do to the forecast (`POST /v1/ai/ahead/spend`), for those who may
+   * read it; absent for anyone else, and where the device cannot ask.
+   */
+  readonly checkSpend?: SpendCheck | undefined;
 }
 
 export interface MoneyRuntime extends MoneyPort, LiveSource {

@@ -13,6 +13,8 @@ import {
 import { Camera, Plus, X } from 'lucide-react';
 import { useState } from 'react';
 
+import { SpendWarningNote } from '../../money/desktop/SpendWarningNote.js';
+import { draftOrders, useOrderSpendWarning } from '../order-spend.js';
 import { QueryPanel, TaskDialog, type DiscardCopy } from '../../screen-kit/desktop/index.js';
 import { INVENTORY_PERMISSION, MAX_UNIT_COST } from '../../inventory/constants.js';
 import { PartDialog } from '../../inventory/desktop/dialogs.js';
@@ -38,6 +40,7 @@ import {
   EMPTY_ORDER,
   addLine,
   canSave,
+  linePieces,
   orderMissing,
   draftChanged,
   draftOf,
@@ -114,6 +117,12 @@ export function OrderDialog({
   const save = (place: boolean): void => saveOrder(draft, place);
   const ready = canSave(draft);
   const missing = orderMissing(draft);
+  const spendWarning = useOrderSpendWarning(
+    draftOrders(
+      draft.supplierId,
+      draft.lines.map((line) => ({ itemId: line.itemId, qty: linePieces(line) })),
+    ),
+  );
 
   return (
     <>
@@ -128,7 +137,7 @@ export function OrderDialog({
         submitLabel={tp(nota ? 'purchasing.notaOrder.place' : 'purchasing.action.place')}
         onSubmit={() => save(true)}
         submitDisabled={!ready}
-        hint={missing === null ? null : tp(missing)}
+        hint={missing === null ? (spendWarning?.hint ?? null) : tp(missing)}
         secondary={
           nota
             ? undefined
@@ -272,6 +281,9 @@ export function OrderDialog({
           )}
         </div>
 
+        {spendWarning === null ? null : (
+          <SpendWarningNote warning={spendWarning} testId={`${testId}.spend`} />
+        )}
         <TextArea
           label={tp('purchasing.form.note')}
           value={draft.note}

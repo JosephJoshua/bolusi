@@ -6,6 +6,8 @@
 import { color, space, type, Text, TextButton, numeric, Rows } from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
+import { SpendWarningNote } from '../../money/screens/SpendWarningNote.js';
+import { useOrderSpendWarning } from '../order-spend.js';
 import {
   FlowScreen,
   QueryView,
@@ -43,6 +45,7 @@ export function RestockStep({
   const oftenFaulty = useOftenFaulty();
   const plan = query.status === 'ready' ? query.data : null;
   const count = (plan?.groups.length ?? 0) + (plan?.asks.length ?? 0);
+  const spendWarning = useOrderSpendWarning(plan?.groups ?? []);
   return (
     <FlowScreen
       chrome={chrome}
@@ -61,6 +64,11 @@ export function RestockStep({
       <QueryView query={query} onBack={onCancel} onRetry={() => undefined} testID={testID}>
         {(data) => (
           <View>
+            {spendWarning === null ? null : (
+              <View style={styles.spend}>
+                <SpendWarningNote warning={spendWarning} testID={`${testID}.spend`} />
+              </View>
+            )}
             {data.groups.length === 0 && data.asks.length === 0 && data.unknown.length === 0 ? (
               <Text style={styles.muted}>{tp('purchasing.restock.none')}</Text>
             ) : null}
@@ -163,6 +171,7 @@ function Lines({
 
 const styles = StyleSheet.create({
   muted: { ...type.bodySm, color: color.textMuted, marginBottom: space.sm },
+  spend: { marginBottom: space['2xl'] },
   line: { flexDirection: 'row', alignItems: 'baseline', gap: space.md, paddingVertical: space.sm },
   part: { flex: 1, gap: space.xs },
   name: { ...type.body, color: color.text },
