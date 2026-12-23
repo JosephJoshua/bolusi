@@ -7,6 +7,7 @@ import type { TenantDb } from '@bolusi/db-server';
 import { CASH_ACCOUNT, SYSTEM_ACCOUNT } from '@bolusi/modules/money';
 import { sql } from 'kysely';
 
+import { dayOf } from '../ai/catalog.js';
 import { ledgerLines } from './ledger.js';
 import { profitStores } from './profit.js';
 import { tableOf, type Period, type ReportScope } from './tables.js';
@@ -69,12 +70,31 @@ export async function moneyBefore(
   return Number(row?.balance ?? 0);
 }
 
-async function flowsIn(db: TenantDb, ids: readonly string[], period: Period) {
+/** Money that moved on one store day for one flow: in positive, out negative. */
+export interface DayFlow {
+  /** `2026-12-31`. */
+  readonly day: string;
+  readonly flow: Flow;
+  readonly amount: number;
+  /** Paid for a Biaya rutin, so known ahead rather than usual. */
+  readonly recurring: boolean;
+}
+
+/** Every flow of the stores' money over the days, by store day. */
+export async function dayFlows(
+  db: TenantDb,
+  ids: readonly string[],
+  period: Pick<Period, 'fromMs' | 'beforeMs'>,
+): Promise<DayFlow[]> {
   const rows = await db
     .with('m', (q) =>
       q
         .selectFrom(ledgerLines(db))
-        .select(['entryId', sql<string>`SUM(debit - credit)`.as('amount')])
+        .select([
+          'entryId',
+          sql<string>`SUM(debit - credit)`.as('amount'),
+          dayOf(sql`MIN(at)`).as('day'),
+        ])
         .where('storeId', 'in', [...ids])
         .where(isMoney)
         .where('at', '>=', String(period.fromMs))
@@ -92,18 +112,52 @@ async function flowsIn(db: TenantDb, ids: readonly string[], period: Period) {
     )
     .selectFrom('m')
     .leftJoin('c', 'c.entryId', 'm.entryId')
-    .select(['c.other', sql<string>`SUM(m.amount)`.as('amount')])
-    .groupBy('c.other')
+    .select([
+      'm.day',
+      'c.other',
+      sql<boolean>`EXISTS (SELECT 1 FROM money_recurring_settled s WHERE s.entry_id = m.entry_id)`.as(
+        'recurring',
+      ),
+      sql<string>`SUM(m.amount)`.as('amount'),
+    ])
+    .groupBy(['m.day', 'c.other', sql`3`])
     .execute();
-  const flows = new Map<ReportTerm, number>(FLOWS.map((flow) => [flow, 0]));
-  for (const row of rows) {
+  return rows.map((row) => ({
+    day: row.day,
     // A move between the stores' own drawers and accounts nets to nothing, so it is no row here.
     // Money that changed with no other side named still flowed: it counts as other, so what was
     // left is always the money Neraca holds.
-    const flow = (row.other === null ? undefined : FLOW_OF_ACCOUNT[row.other]) ?? 'flow.other';
-    flows.set(flow, flows.get(flow)! + Number(row.amount));
+    flow: (row.other === null ? undefined : FLOW_OF_ACCOUNT[row.other]) ?? 'flow.other',
+    amount: Number(row.amount),
+    recurring: row.recurring,
+  }));
+}
+
+async function flowsIn(db: TenantDb, ids: readonly string[], period: Period) {
+  const flows = new Map<ReportTerm, number>(FLOWS.map((flow) => [flow, 0]));
+  for (const { flow, amount } of await dayFlows(db, ids, period)) {
+    flows.set(flow, flows.get(flow)! + amount);
   }
   return flows;
+}
+
+/** What each drawer and account holds at `at`, by its ledger account; one with nothing is left out. */
+export async function moneyByAccount(
+  db: TenantDb,
+  ids: readonly string[],
+  at: number,
+): Promise<{ readonly account: string; readonly balance: number }[]> {
+  const rows = await db
+    .selectFrom(ledgerLines(db))
+    .select(['account', sql<string>`SUM(debit - credit)`.as('balance')])
+    .where('storeId', 'in', [...ids])
+    .where(isMoney)
+    .where('at', '<', String(at))
+    .groupBy('account')
+    .having(sql<boolean>`SUM(debit - credit) <> 0`)
+    .orderBy('account')
+    .execute();
+  return rows.map((row) => ({ account: row.account, balance: Number(row.balance) }));
 }
 
 /** Arus kas: what there was, each flow in and out, and (the total) what was left. */

@@ -44,6 +44,14 @@ export interface AiCalls {
   userId: string | null;
 }
 
+export interface AheadSettings {
+  payday: number | null;
+  safe: Int8 | null;
+  tenantId: string;
+  updatedAt: Int8;
+  updatedBy: string;
+}
+
 export interface AiCharts {
   createdAt: Int8;
   id: string;
@@ -2522,6 +2530,7 @@ export interface WhatsappSends {
 }
 
 export interface DB {
+  aheadSettings: AheadSettings;
   aiCalls: AiCalls;
   aiCharts: AiCharts;
   aiConversations: AiConversations;

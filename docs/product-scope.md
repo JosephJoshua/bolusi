@@ -1716,6 +1716,27 @@ the switch cannot be turned on.
 - **Who reads the chats** (owner, 2026-12-22): a store number's chats are for the staff who handle
   its customers and for the owner; a person's own number's chats are only for that person.
 
+## Perkiraan uang: cash and stock looking ahead (2026-12-23)
+
+Agreed with the owner. Part of Beranda, for whoever keeps the books; how it is counted is in `docs/ai.md`.
+
+- **One forecast for the whole business** over the next 30 days (every drawer, bank, QRIS and EDC), and
+  the same for one store.
+- **Money in** is the usual income of each weekday over the last 8 weeks, leaning towards a weak week.
+  What customers owe is shown beside it and never counted.
+- **Money out** is supplier bills by due date (overdue counts as today), pay, Biaya rutin, usual daily
+  costs, usual buying of goods and what owners usually take out. The payday is a setting: the end of the
+  month, the 1st, or another day.
+- **"Batas aman"** is the least money the owner wants to keep. Beranda shows the lowest day and its
+  cause. One push for each expected shortage.
+- **Too little history:** before 4 full weeks of records only known bills and pay are counted and it says
+  it is not ready. After that it is always called an estimate.
+- **Idle stock before buying:** parts unmoved for 90 days in another store are offered as a request to that
+  store before a supplier order, with one tap back to the supplier. The other store still agrees. The
+  supplier stays first when the part would run out before a Kiriman arrives and the supplier is faster.
+- **It helps decide, it never forbids:** at most three plain steps, with amounts and names, which open the
+  place where the work is done. Tanya AI answers from the same count.
+
 ## Internal chat (2026-12-16)
 
 Staff coordinate in Bolusi instead of WhatsApp. Customers stay on WhatsApp.

@@ -3,7 +3,7 @@ import { DEMO_TODAY } from '@bolusi/device/models/assistant/demo';
 import { HARNESS_NOW } from './seed.js';
 
 /** The screens the server answers, whose made-up answers are dated from `DEMO_TODAY`. */
-const ANSWERED_SCREENS: ReadonlySet<string> = new Set(['assistant', 'beranda', 'reports']);
+const ANSWERED_SCREENS: ReadonlySet<string> = new Set(['assistant', 'beranda', 'ahead', 'reports']);
 
 /**
  * The browser's clock starts at the time everything made up on a screen is dated from, so a screen

@@ -148,12 +148,14 @@ import { BackToAnswer } from './src/screens/assistant/BackToAnswer.js';
 import { TaskDraftCard } from './src/screens/assistant/TaskDraftCard.js';
 import { ChatHome, type ChatAsked } from './src/screens/chat/ChatHome.js';
 import type { ChatVoices } from './src/screens/chat/voice.js';
+import { AheadScreen } from './src/screens/assistant/AheadScreen.js';
 import { BerandaScreen } from './src/screens/assistant/BerandaScreen.js';
 import {
   BerandaSections,
   ReportsScreen,
   type BerandaSection,
 } from './src/screens/assistant/ReportsScreen.js';
+import type { AheadPlace } from '@bolusi/device/models/assistant/ahead';
 import type { OverviewPlace } from '@bolusi/device/models/assistant/overview';
 import { DevicesScreen } from './src/screens/settings/DevicesScreen.js';
 import { ChangePasswordScreen } from './src/screens/settings/ChangePasswordScreen.js';
@@ -1462,9 +1464,12 @@ export default function App(props: AppProps): React.JSX.Element {
   const showsAttention = attentionInBeranda || shows(placesShown, 'attention');
   // Beranda leads for owners and Manajer, Tanya AI on or off: the business's figures at a glance.
   const showsBeranda = shows(placesShown, 'beranda');
-  // Beranda's sections: the cards (Ringkasan), and Laporan.
-  const [berandaSection, setBerandaSection] =
+  // Beranda's sections: the cards (Ringkasan), Perkiraan uang, and Laporan.
+  const [pickedSection, setBerandaSection] =
     useState<Exclude<BerandaSection, 'attention'>>('summary');
+  const showsAhead = shows(placesShown, 'beranda', 'ahead');
+  // The next person on this phone may not read what the last one left open.
+  const berandaSection = pickedSection === 'ahead' && !showsAhead ? 'summary' : pickedSection;
   const homeTabs: readonly HomeTab[] = [
     // Tim is no tab: it opens from the account menu.
     ...placesShown.flatMap((place) => (place.key === 'team' ? [] : [place.key])),
@@ -1582,6 +1587,7 @@ export default function App(props: AppProps): React.JSX.Element {
     <BerandaSections
       value={tab === 'attention' ? 'attention' : berandaSection}
       attentionLabel={attentionInBeranda ? tn('repair.attention.title') : undefined}
+      ahead={showsAhead}
       onChange={(next) => {
         if (next === 'attention') {
           selectTab('attention');
@@ -2022,8 +2028,9 @@ export default function App(props: AppProps): React.JSX.Element {
         place(screen);
         return;
       case 'summary':
+      case 'ahead':
       case 'reports':
-        setBerandaSection(screen === 'reports' ? REPORTS[0] : 'summary');
+        setBerandaSection(screen === 'reports' ? REPORTS[0] : screen);
         place('beranda');
         return;
       case 'sale':
@@ -2466,7 +2473,7 @@ export default function App(props: AppProps): React.JSX.Element {
    * as a visit to that store.
    */
   const openFromBeranda = useCallback(
-    (place: OverviewPlace, partId: string | null, store: VisitStore | null): void => {
+    (place: OverviewPlace | AheadPlace, partId: string | null, store: VisitStore | null): void => {
       if (store !== null) {
         afterVisit.current = () => selectTab('kas');
         chooseStore(store);
@@ -2480,17 +2487,23 @@ export default function App(props: AppProps): React.JSX.Element {
           return;
         case 'board':
         case 'late':
+        case 'pickup':
           setRepairOpen({
             nonce,
-            target: { kind: 'board', view: place === 'late' ? 'late' : 'inStore' },
+            target: { kind: 'board', view: place === 'board' ? 'inStore' : place },
           });
           selectTab('repair', 'beranda');
           return;
+        case 'owing':
+          setSellOpen({ nonce, target: 'customers' });
+          selectTab('sell', 'beranda');
+          return;
         case 'parts':
         case 'low':
+        case 'idle':
           setItemsOpen({
             nonce,
-            target: { section: 'stock', stock: place === 'low' ? 'low' : 'active' },
+            target: { section: 'stock', stock: BERANDA_STOCK[place] },
           });
           selectTab('items', 'beranda');
           return;
@@ -3793,6 +3806,22 @@ export default function App(props: AppProps): React.JSX.Element {
                                     ) : null}
                                     {tab === 'beranda' &&
                                     props.overview !== undefined &&
+                                    berandaSection === 'ahead' ? (
+                                      <View style={FILL}>
+                                        <ShellTabsProvider tabs={bottomTabs('beranda')}>
+                                          <AheadScreen
+                                            controls={props.overview}
+                                            syncChip={homeSyncChip}
+                                            avatar={homeAvatar}
+                                            sections={berandaSections}
+                                            onOpen={(place) => openFromBeranda(place, null, null)}
+                                          />
+                                        </ShellTabsProvider>
+                                      </View>
+                                    ) : null}
+                                    {tab === 'beranda' &&
+                                    props.overview !== undefined &&
+                                    berandaSection !== 'ahead' &&
                                     berandaSection !== 'summary' ? (
                                       <View style={FILL}>
                                         <ShellTabsProvider tabs={bottomTabs('beranda')}>
@@ -3820,6 +3849,11 @@ export default function App(props: AppProps): React.JSX.Element {
                                             onAsk={() => leaveHome(() => setRoute('assistant'))}
                                             onOpen={openFromBeranda}
                                             visit={storeSwitch}
+                                            onOpenAhead={
+                                              showsAhead
+                                                ? () => setBerandaSection('ahead')
+                                                : undefined
+                                            }
                                             onOpenSummary={(day) =>
                                               leaveHome(() => {
                                                 assistantTaps.current += 1;
@@ -4296,6 +4330,9 @@ function homeTabItem(
 
 const subscribeToNothing = (): (() => void) => () => undefined;
 const FILL = { flex: 1 } as const;
+
+/** The view of Stok each way in from Beranda opens on. */
+const BERANDA_STOCK = { parts: 'active', low: 'low', idle: 'slow' } as const;
 const HIDDEN = { display: 'none' } as const;
 /** A visit keeps no repair draft: the home store's half-done work stays as it was. */
 function ignoreRepairDraft(): void {

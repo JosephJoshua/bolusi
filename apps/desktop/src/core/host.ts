@@ -169,6 +169,7 @@ import {
   type ChatSyncRequest,
   type MonthCloseReq,
   type OverviewPeriod,
+  type AheadSettings,
   type TaxSettings,
   type ReportId,
   type HandoffAsk,
@@ -1805,6 +1806,10 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'assistant.month': (userId: string, req: MonthCloseReq) => overviewFor(userId).month(req),
     'assistant.tax': (userId: string, settings: TaxSettings | null) =>
       overviewFor(userId).tax(settings),
+    'assistant.ahead': (userId: string, storeId: string | null) =>
+      overviewFor(userId).ahead(storeId),
+    'assistant.aheadSettings': (userId: string, settings: AheadSettings) =>
+      overviewFor(userId).aheadSettings(settings),
     'assistant.opening': (userId: string) => assistantFor(userId).opening(),
     'assistant.latestSummary': (userId: string) => assistantFor(userId).latestSummary(),
 
