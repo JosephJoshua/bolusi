@@ -1697,34 +1697,38 @@ export const DEMO_CLOSED_ACCOUNT_ENTRY_ID = 'm-closed-account';
 /** The cost's nota photo; the demo draws it as a small fuel nota. */
 export const DEMO_COST_NOTA_ID = '0193a000-0000-7000-8000-00000000c057';
 
+/** A record the server would flag, as the demo names it. */
+interface DemoFlag {
+  readonly entryId: string;
+  readonly detectedAt: number;
+  readonly conflictKey?: string;
+  readonly entityType?: string;
+  /** The flagged op, where the screen reads its history entry; else a made-up id. */
+  readonly opAId?: string;
+  /** Who made the flagged change; nobody but the main owner checks their own. */
+  readonly authors?: readonly string[];
+  /** What the nota says, for a store cost flagged by the nota check. */
+  readonly nota?: ConflictRow['nota'];
+  /** For a change flagged for arriving late, when its phone had last synced before. */
+  readonly deviceSyncedAt?: number;
+}
+
 /**
  * The platform's conflicts as the demo's Perlu dicek reads them: the given records flagged (cash
- * changed after a count unless a flag names another key), until an owner marks them checked.
+ * changed after a count unless a flag names another key), and those raised since, until an owner
+ * marks them checked.
  */
 export function demoCountConflicts(options: {
-  readonly flagged: readonly {
-    readonly entryId: string;
-    readonly detectedAt: number;
-    readonly conflictKey?: string;
-    readonly entityType?: string;
-    /** The flagged op, where the screen reads its history entry; else a made-up id. */
-    readonly opAId?: string;
-    /** Who made the flagged change; nobody but the main owner checks their own. */
-    readonly authors?: readonly string[];
-    /** What the nota says, for a store cost flagged by the nota check. */
-    readonly nota?: ConflictRow['nota'];
-    /** For a change flagged for arriving late, when its phone had last synced before. */
-    readonly deviceSyncedAt?: number;
-  }[];
+  readonly flagged: readonly DemoFlag[];
   /** What each person has done of Latihan. */
   readonly practised: readonly PracticeMarkRow[];
   readonly now: () => number;
   readonly actor: () => string;
   readonly hasPermission: (permission: string) => boolean;
   readonly notify: () => void;
-}): ConflictsPort {
+}): ConflictsPort & { readonly raise: (flag: DemoFlag) => void } {
   const practised = [...options.practised];
-  const rows: ConflictRow[] = options.flagged.map((flag, n) => ({
+  const rowOf = (flag: DemoFlag, n: number): ConflictRow => ({
     id: `c-demo-${String(n + 1)}`,
     storeId: null,
     entityType: flag.entityType ?? 'money.entry',
@@ -1741,7 +1745,8 @@ export function demoCountConflicts(options: {
     authors: flag.authors ?? [],
     nota: flag.nota ?? null,
     deviceSyncedAt: flag.deviceSyncedAt ?? null,
-  }));
+  });
+  const rows: ConflictRow[] = options.flagged.map(rowOf);
   const query = (async (name: string, given: unknown) => {
     if (name === 'practiceMarks') {
       const everyone = options.hasPermission(AUTH_PERMISSION.userEdit);
@@ -1805,5 +1810,8 @@ export function demoCountConflicts(options: {
     colleagueHasPermission: () => false,
     limitOf: () => null,
     newId: () => `c-new-${String(Math.random()).slice(2, 10)}`,
+    raise: (flag) => {
+      rows.push(rowOf(flag, rows.length));
+    },
   };
 }

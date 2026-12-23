@@ -54,6 +54,7 @@ import {
   type RepairOutcome,
   type WorkPhotoStage,
 } from './constants.js';
+import type { ClaimReason } from './claim-reason.js';
 import { catalogKeys } from './device-models.js';
 import { recordedOption, type RecordedRepairType } from './intake-options.js';
 import type { MessageFailedPayload } from './operations.js';
@@ -1330,8 +1331,8 @@ export const workPausedApplier: ProjectionApplier<RepairDatabase> = (db, op) => 
 };
 
 export const markedRepairedApplier: ProjectionApplier<RepairDatabase> = (db, op) => {
-  const { note } = payloadOf<{ note: string }>(op);
-  return changeTicket(db, op, { note });
+  const { note, claimReason } = payloadOf<{ note: string; claimReason?: ClaimReason | null }>(op);
+  return changeTicket(db, op, claimReason == null ? { note } : { note, claimReason });
 };
 
 /** v1 cancels predate fees (nothing was charged), so they record no fee. */
@@ -1886,6 +1887,12 @@ export const slipPrintedApplier: ProjectionApplier<RepairDatabase> = async (db, 
 /** Parts in another Kualitas were looked at: only the ticket's history records it. */
 export const partGradesCheckedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
   await recordEvent(db, op, {});
+};
+
+/** Why a claim's phone came back, put right: only the ticket's history holds it (claim-reason.ts). */
+export const claimReasonChangedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  const { claimReason } = payloadOf<{ claimReason: ClaimReason }>(op);
+  await recordEvent(db, op, { claimReason });
 };
 
 /**
