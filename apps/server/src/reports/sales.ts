@@ -32,6 +32,11 @@ interface Sold {
 
 const NOTHING: Sold = { sales: 0, pieces: 0, revenue: 0, cost: 0 };
 
+/** Whether a row has anything to say; a warranty swap has a cost and no sale. */
+const counts = (sold: Sold | undefined): boolean =>
+  sold !== undefined &&
+  (sold.sales !== 0 || sold.pieces !== 0 || sold.revenue !== 0 || sold.cost !== 0);
+
 /** One part of a sale, a return or its cost: what every table of the report is added up from. */
 interface SoldPart {
   readonly itemId: string;
@@ -284,7 +289,7 @@ export async function salesReport(db: TenantDb, scope: ReportScope): Promise<Rep
         );
 
   const ranked = [...now.entries()]
-    .filter(([, sold]) => sold.pieces !== 0 || sold.revenue !== 0)
+    .filter(([, sold]) => counts(sold))
     .sort(
       ([a, x], [b, y]) =>
         y.revenue - x.revenue ||
@@ -368,7 +373,7 @@ export async function salesReport(db: TenantDb, scope: ReportScope): Promise<Rep
 
   const itemRows = [
     ...top.map((id) => ({ key: id, label: nameOf.get(id) ?? '' })),
-    ...([...rest].some((id) => (now.get(id)?.pieces ?? 0) !== 0)
+    ...([...rest].some((id) => counts(now.get(id)))
       ? [{ key: OTHERS, label: OTHERS, term: 'others' as const }]
       : []),
   ];
@@ -379,7 +384,7 @@ export async function salesReport(db: TenantDb, scope: ReportScope): Promise<Rep
   const categoriesNow = soldBy(partsNow, categoryKey);
   const categoriesBefore = soldBy(partsBefore, categoryKey);
   const categoryRows = [...categoriesNow.entries()]
-    .filter(([, sold]) => sold.pieces !== 0 || sold.revenue !== 0)
+    .filter(([, sold]) => counts(sold))
     .sort(([, x], [, y]) => y.revenue - x.revenue || y.pieces - x.pieces)
     .map(([key]) =>
       key === NONE
@@ -434,7 +439,7 @@ async function byWhomAndWhen(
   /** The rows with a sale or a return in the period, most money taken first. */
   const rankedBy = (keyOf: (part: SoldPart) => string) =>
     [...soldBy(partsNow, keyOf)]
-      .filter(([, sold]) => sold.sales !== 0 || sold.revenue !== 0 || (sold.cost ?? 1) !== 0)
+      .filter(([, sold]) => counts(sold))
       .sort(([a, x], [b, y]) => y.revenue - x.revenue || y.sales - x.sales || a.localeCompare(b))
       .map(([key]) => key);
 

@@ -55,6 +55,20 @@ describe('Baca KTP', () => {
     expect(kept[0]?.photo?.mediaId).toEqual(expect.any(String));
   });
 
+  test('a KTP kept under a record joined into another shows on the one page of theirs', async () => {
+    const twice = await customer(74);
+    await keep(twice);
+    const { customerId } = (await h.run(
+      'registerCustomer',
+      { name: 'Yohanis K.', phone: '085298765432' },
+      h.cashierId,
+    )) as { customerId: string };
+    await h.run('joinCustomers', { customerId: twice, into: customerId }, h.managerId);
+    const page = (await h.salesQuery('customer', { customerId }, h.ownerId)).rows[0] as CustomerRow;
+    expect(page.ktpAt).toEqual(expect.any(Number));
+    expect((await h.salesQuery('customerKtp', { customerId }, h.ownerId)).rows).toHaveLength(1);
+  });
+
   test('a number no KTP carries is refused, and nothing is kept', async () => {
     const customerId = await customer(72);
     const refused = await keep(customerId, { nik: '9271013203900001' }).then(

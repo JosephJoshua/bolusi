@@ -28,7 +28,7 @@ import {
   type AutomaticDeps,
 } from '../../src/whatsapp/automatic.js';
 import { WhatsAppRefusal } from '../../src/whatsapp/port.js';
-import { unlink } from '../../src/whatsapp/linking.js';
+import { checkLinks, unlink } from '../../src/whatsapp/linking.js';
 import { takeIncoming, webhookSecretContext } from '../../src/whatsapp/incoming.js';
 import { recordDelivery, type DeliveryEvent } from '../../src/whatsapp/sends.js';
 import { FakeWhatsApp } from '../helpers/fake-whatsapp.js';
@@ -790,6 +790,15 @@ describe("a store that sends from an owner's own WhatsApp", () => {
     return s;
   };
 
+  const settings = async (storeId: string) => {
+    const row = await db
+      .selectFrom('repairStoreMessages')
+      .select(['sends', 'monthlyLimit'])
+      .where('storeId', '=', storeId)
+      .executeTakeFirstOrThrow();
+    return { ...row, monthlyLimit: Number(row.monthlyLimit) };
+  };
+
   test('sends its messages from there', async () => {
     const s = await personal();
     await repaired(s);
@@ -804,15 +813,7 @@ describe("a store that sends from an owner's own WhatsApp", () => {
     const acting = { tenantId, userId, deviceStoreId: storeId, provesDecisions: true };
     clock += MINUTE;
     await unlink(s.deps, acting, s.connectionId, storeId);
-    const settings = await db
-      .selectFrom('repairStoreMessages')
-      .select(['sends', 'monthlyLimit'])
-      .where('storeId', '=', storeId)
-      .executeTakeFirstOrThrow();
-    expect({ ...settings, monthlyLimit: Number(settings.monthlyLimit) }).toEqual({
-      sends: 0,
-      monthlyLimit: 500_000,
-    });
+    expect(await settings(storeId)).toEqual({ sends: 0, monthlyLimit: 500_000 });
     // Nothing is tried, so nothing fails: the counter tells the customer as it always could.
     await repaired(s);
     clock += 3 * HOUR;
@@ -821,5 +822,18 @@ describe("a store that sends from an owner's own WhatsApp", () => {
     expect(await db.selectFrom('whatsappAutomatic').selectAll().execute()).toEqual([]);
     // Ended again, by a second tap: nothing more to say.
     await unlink(s.deps, acting, s.connectionId, storeId);
+  });
+
+  test('switches them off once its person is no longer a main owner', async () => {
+    const s = await personal();
+    const { storeId, userId } = s.world;
+    await db.deleteFrom('userRoles').where('userId', '=', userId).execute();
+    clock += MINUTE;
+    await checkLinks({
+      ...s.deps,
+      whatsappSealer: createSecretSealer(Buffer.alloc(32).toString('base64')),
+      whatsappHealth: () => Promise.resolve('works'),
+    });
+    expect(await settings(storeId)).toEqual({ sends: 0, monthlyLimit: 500_000 });
   });
 });

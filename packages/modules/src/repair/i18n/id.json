@@ -918,6 +918,7 @@
     "notCancelled": "Servisan ini tidak dibatalkan.",
     "beforeCancel": "Perubahan ini bertanggal sebelum servisan dibatalkan. Periksa tanggal dan jam HP, lalu coba lagi.",
     "feeBelowCharged": "Tagihan sudah dicatat di perangkat lain. Ubah tagihan kembali.",
+    "feeChangedElsewhere": "Servisan ini sudah diubah di perangkat lain. Ubah biayanya kembali.",
     "priceBelowCharged": "Total baru di bawah tagihan yang sudah dicatat. Gunakan Kurangi tagihan.",
     "undoChangedSince": "Servisan ini sudah berubah sejak itu, jadi tidak dapat dibatalkan.",
     "undoNotYours": "Hanya yang membuat perubahan ini yang dapat membatalkannya.",
@@ -1398,6 +1399,10 @@
       "title": "Metode atau laci nonaktif",
       "into": "Cek apakah uangnya benar masuk ke {account}.",
       "outOf": "Cek apakah uangnya benar keluar dari {account}."
+    },
+    "refundedUnheard": {
+      "title": "Belum dipotong biaya",
+      "note": "Uang dikembalikan sebelum kasir tahu biayanya diubah. Periksa servisan ini."
     },
     "notaMismatch": {
       "title": "Biaya tidak sesuai nota",
