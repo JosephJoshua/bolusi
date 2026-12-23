@@ -523,7 +523,9 @@ export function SettleCountDialog({
         )}
       </div>
       {live.note === null || live.note === '' ? null : (
-        <p className="break-words text-body text-text-muted">{live.note}</p>
+        <p className="break-words text-body text-text-muted">
+          {tm('money.settle.note', { note: live.note })}
+        </p>
       )}
       <ReasonField
         label={tm('money.settle.reason')}

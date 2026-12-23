@@ -181,8 +181,8 @@ describe('checking sync from an open servisan keeps it open', () => {
     expect(reasonField(shown)?.props['value']).toBe(REASON);
   });
 
-  test('switching user from Sync Status first goes back to the half-typed intake and asks there', async () => {
-    const { mounted } = await signedIn();
+  test('switching user from Sync Status asks nothing, and the half-typed intake is there after', async () => {
+    const { target, mounted } = await signedIn();
     await press(mounted, 'repair.board.newIntake');
     fire(mounted.get('repair.intake.customer.name.field'), 'onChangeText', 'Yohanis Wenda');
     await settle();
@@ -193,10 +193,14 @@ describe('checking sync from an open servisan keeps it open', () => {
     fire(mounted.all('ui.avatarButton').at(-1)!, 'onPress');
     await settle();
 
-    expect(mounted.query('sync-status-screen')).toBeNull();
-    expect(homeShown(mounted)).toBe(true);
-    expect(mounted.query('repair.intake.discard')).not.toBeNull();
-    expect(mounted.query('switcher-screen')).toBeNull();
-    expect(mounted.get('repair.intake.customer.name.field').props['value']).toBe('Yohanis Wenda');
+    // The intake is kept on the device, so there is nothing to throw away or to stay for.
+    expect(mounted.query('repair.intake.discard')).toBeNull();
+    expect(mounted.query('switcher-screen')).not.toBeNull();
+    fireOn(mounted, `switcher-user-${target.userId}`);
+    await settle();
+    expect(await submitPin(mounted, TEST_PIN)).toBe(true);
+    const name = 'repair.intake.customer.name.field';
+    expect(await waitUntil(() => mounted.query(name) !== null)).toBe(true);
+    expect(mounted.get(name).props['value']).toBe('Yohanis Wenda');
   });
 });

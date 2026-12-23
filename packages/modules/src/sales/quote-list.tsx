@@ -262,7 +262,7 @@ export function useQuoteView(
         .then(
           (result) => {
             if (result.kind === 'problem') setProblem(result.message);
-            else if (result.kind !== 'cancelled') say(tsales('sales.quote.printed'));
+            else if (result.kind === 'done') say(tsales('sales.quote.printed'));
           },
           () => setProblem(tsales('sales.quote.printFailed')),
         )

@@ -485,6 +485,10 @@ export function TicketDetail({
           {...stepProps}
           mode="change"
           discounted={discountsStanding(ticket?.quoteLines ?? [])}
+          onDone={(said) => {
+            closeStep();
+            setDone(tn(said));
+          }}
           onAsked={asked}
           onReduce={(suggested) => setStep({ kind: 'reduce', suggested })}
         />
@@ -495,6 +499,11 @@ export function TicketDetail({
           {...stepProps}
           mode="propose"
           discounted={discountsStanding(ticket?.quoteLines ?? [])}
+          // The new line sits lower on the page, so the press is answered in words.
+          onDone={(said) => {
+            closeStep();
+            setDone(tn(said));
+          }}
           onReduce={(suggested) => setStep({ kind: 'reduce', suggested })}
         />
       );

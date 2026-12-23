@@ -409,7 +409,7 @@
     "noStart": "Atur jam masuk agar keterlambatan terhitung.",
     "noStartOwner": "Jam masuk belum diatur pemilik.",
     "setup": "Atur jam masuk",
-    "startLine": "Masuk {time} · boleh terlambat {grace} menit",
+    "startLine": "Masuk {time} · toleransi {grace} menit",
     "farIn": "Masuk jauh dari toko",
     "farOut": "Pulang jauh dari toko",
     "near": "{distance} dari toko",

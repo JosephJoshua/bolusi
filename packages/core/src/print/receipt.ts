@@ -201,14 +201,17 @@ function esc(value: string): string {
 
 const SAFE_IMAGE = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/;
 
+const WIDEST_CHARACTER_EM = 0.62;
+
 /**
  * The same rows as a page the width of the roll, in a monospaced font sized so a row fills the
  * printable width: what the receipt printer would print, for a print dialog, a PDF or a preview.
  */
 export function renderReceiptHtml(doc: ReceiptDocument, width: ReceiptWidth): string {
   const columns = RECEIPT_COLUMNS[width];
-  // A monospaced character is about 0.6 em wide.
-  const fontMm = (PRINTABLE_MM[width] / columns / 0.6).toFixed(2);
+  // A monospaced character is 0.6 em wide, a little more in some phones' fonts: sized for the wider
+  // one, so the last figure of an amount is never cut at the paper's edge.
+  const fontMm = (PRINTABLE_MM[width] / columns / WIDEST_CHARACTER_EM).toFixed(3);
   const body = receiptRows(doc, width)
     .map((row) => {
       switch (row.kind) {
@@ -229,7 +232,7 @@ export function renderReceiptHtml(doc: ReceiptDocument, width: ReceiptWidth): st
 @page { size: ${String(width)}mm auto; margin: 0 ${String((width - PRINTABLE_MM[width]) / 2)}mm; }
 html, body { margin: 0; padding: 0; background: #fff; color: #000; }
 .receipt { width: ${String(PRINTABLE_MM[width])}mm; padding: 3mm 0 6mm; font-family: "Courier New", Courier, monospace; font-size: ${fontMm}mm; line-height: 1.25; }
-.r { white-space: pre; overflow: hidden; }
+.r { white-space: pre; text-rendering: geometricPrecision; }
 .b { font-weight: 700; }
 .t { transform: scaleY(2); transform-origin: top; margin-bottom: 1.25em; }
 .logo { text-align: center; padding-bottom: 2mm; }

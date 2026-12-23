@@ -12,6 +12,10 @@ test('an owner sees what the store still lacks, and each step comes back', async
   await expect(page.getByTestId('attention.setup')).toBeVisible();
   // Requests wait too: the first steps show, the rest behind "Lihat semua".
   await expect(page.getByTestId('attention.setup.logo')).toHaveCount(0);
+  // Possible losses lead too: the steps stand under them.
+  const loss = await page.getByTestId('attention.band.loss').boundingBox();
+  const setup = await page.getByTestId('attention.setup').boundingBox();
+  expect(setup!.y).toBeGreaterThan(loss!.y);
   await check(page, 'store-setup', 'list');
 
   for (const [step, screen] of [

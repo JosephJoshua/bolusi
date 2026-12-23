@@ -22,6 +22,7 @@ import {
   type ListState,
   size,
   ValueText,
+  useViewport,
 } from '@bolusi/ui';
 import { memo, useCallback, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -82,6 +83,7 @@ export function PayList({
   selectedId = null,
   testID = 'pay.list',
 }: PayListProps): React.JSX.Element {
+  const large = useViewport().textScale > 1.15;
   const { board, can } = usePayBoard(now);
   const [, setReload] = useState(0);
 
@@ -219,7 +221,9 @@ export function PayList({
                   narrowed={false}
                   testID={testID}
                 />
-                <Text style={styles.column}>{tpay('pay.board.toPay')}</Text>
+                <Text style={[styles.column, large ? styles.columnUnder : null]}>
+                  {tpay('pay.board.toPay')}
+                </Text>
               </View>
             </View>
           ) : null
@@ -357,11 +361,14 @@ const styles = StyleSheet.create({
   asked: { ...type.bodySm, color: color.warning, flexShrink: 1 },
   askedRow: { flexDirection: 'row', alignItems: 'center', gap: space.xs },
   column: { ...type.caption, color: color.textMuted, marginLeft: 'auto' },
+  columnUnder: { width: '100%', textAlign: 'right' },
   headTop: {
     marginTop: space.md,
     flexDirection: 'row',
+    // At a large font the column's name goes under the month, whatever the month's length.
+    flexWrap: 'wrap',
     alignItems: 'center',
-    gap: space.md,
+    columnGap: space.md,
   },
   header: { marginBottom: space.md, gap: space.xs },
   meta: { ...type.bodySm, color: color.textMuted },

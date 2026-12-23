@@ -72,7 +72,7 @@ import { useChangeClaimReason } from '../claim-reason-pick.js';
 import type { ClaimReason } from '../claim-reason.js';
 import { ClaimReasonPicker } from './ClaimReasonPicker.js';
 import { GradePicker } from './GradePicker.js';
-import { useDecideProposal, usePriceChange } from '../price-change.js';
+import { useDecideProposal, usePriceChange, type PriceChangeDone } from '../price-change.js';
 import { tn, type RepairKey } from '../i18n.js';
 import {
   cancelFeeText,
@@ -1328,7 +1328,8 @@ export function PriceChangeDialog({
   onAsked,
   onReduce,
   onClose,
-}: StepDialogProps & {
+}: Omit<StepDialogProps, 'onDone'> & {
+  readonly onDone: (said: PriceChangeDone) => void;
   readonly mode: 'change' | 'propose';
   /** What the discounts already on the servisan take off; a limit counts them too. */
   readonly discounted: number;

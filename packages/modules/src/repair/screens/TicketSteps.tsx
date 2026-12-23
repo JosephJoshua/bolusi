@@ -54,7 +54,7 @@ import { useChangeClaimReason } from '../claim-reason-pick.js';
 import type { ClaimReason } from '../claim-reason.js';
 import { ClaimReasonPicker } from './ClaimReasonPicker.js';
 import { GradePicker } from './GradePicker.js';
-import { useDecideProposal, usePriceChange } from '../price-change.js';
+import { useDecideProposal, usePriceChange, type PriceChangeDone } from '../price-change.js';
 import { tn } from '../i18n.js';
 import { PRICE_KIND_KEY, optionLabel, technicianFacts } from '../labels.js';
 import {
@@ -1280,7 +1280,8 @@ export function PriceChangeStep({
   onCancel,
   onRegisterDiscardGuard,
   testID = `repair.price.${mode}`,
-}: StepProps & {
+}: Omit<StepProps, 'onDone'> & {
+  readonly onDone: (said: PriceChangeDone) => void;
   readonly mode: 'change' | 'propose';
   /** What the discounts already on the servisan take off; a limit counts them too. */
   readonly discounted: number;

@@ -263,6 +263,7 @@
     "receiptHintScan": "Foto nota untuk mengisi otomatis. Tanpa nota, foto barang yang dibeli."
   },
   "settle": {
+    "note": "Catatan: {note}",
     "title": "Selisih kas",
     "countedBy": "Dihitung {name}, {time}",
     "reason": "Alasan",

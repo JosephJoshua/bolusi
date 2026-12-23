@@ -98,7 +98,7 @@ test('figures read in rupiah, shares and counts, each with how it moved', () => 
     'Pendapatan',
     'Laba',
     'Persen untung',
-    'Servisan selesai',
+    'Servisan diambil',
     'Selisih kas',
   ]);
   const abepura = table!.rows.find((row) => row.label === 'Toko Abepura')!;

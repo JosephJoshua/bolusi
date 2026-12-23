@@ -907,7 +907,7 @@ const TicketRow = memo(function TicketRow({
       <FreshGlow id={row.id} testID={`${testID}.fresh`} />
       <TickMark tick={tick} testID={`${testID}.tick`} />
       <View style={styles.rowBody}>
-        <View style={repairStyles.row}>
+        <View style={[repairStyles.row, styles.nameRow]}>
           <Text style={[styles.customer, repairStyles.rowText]} testID={`${testID}.customer`}>
             {row.customerName}
           </Text>
@@ -1103,6 +1103,8 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.lg,
   },
   rowBody: { flex: 1 },
+  // The amount stands on the name's first line when a long name wraps.
+  nameRow: { alignItems: 'baseline' },
   customer: { ...type.bodyBold, color: color.text },
   details: { ...type.bodySm, color: color.textMuted },
   reason: { ...type.bodySm, color: color.text, marginTop: space.xs },

@@ -349,7 +349,10 @@ export function RepairHome({
         runLeave(backTo);
         return true;
       },
-      requestLeave: runLeave,
+      // An intake is kept on this device as it is filled in and opens again here, so another page
+      // (Tim, Absen) asks nothing: the only answers were to throw it away or to stay.
+      requestLeave:
+        view.kind === 'intake' && onDraftChange !== undefined ? (proceed) => proceed() : runLeave,
       keepsWorkOnSwitch: view.kind === 'intake',
       listBeside: split,
     });

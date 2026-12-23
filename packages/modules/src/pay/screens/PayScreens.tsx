@@ -382,11 +382,15 @@ function MonthSummary({
             {tpay('pay.board.noTerms')}
           </Text>
           {onTerms === undefined ? null : (
-            <Button
-              label={tpay('pay.person.setTerms')}
-              onPress={onTerms}
-              testID={`${testID}.setTerms`}
-            />
+            // The bar below holds the page's one filled button.
+            <View style={styles.setTerms}>
+              <Button
+                label={tpay('pay.person.setTerms')}
+                variant="secondary"
+                onPress={onTerms}
+                testID={`${testID}.setTerms`}
+              />
+            </View>
           )}
         </>
       ) : (
@@ -897,6 +901,7 @@ export function NoPersonOpen({ testID = 'pay.noPerson' }: { readonly testID?: st
 
 const styles = StyleSheet.create({
   over: { marginBottom: space.lg },
+  setTerms: { marginTop: space.md, alignItems: 'flex-start' },
   meta: { ...type.caption, color: color.textMuted },
   chipRow: { flexDirection: 'row' },
   // The sheet's rows reach its edges, so their text lines up with the sheet title.

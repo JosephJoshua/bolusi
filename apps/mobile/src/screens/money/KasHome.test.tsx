@@ -184,6 +184,8 @@ describe('the drawer', () => {
       }
     ).counts[0]!.id;
     await press(screen, `money.kas.difference.${countId}`);
+    // What the counter wrote is named, apart from the reason asked for under it.
+    expect(text(screen, 'money.settle.note')).toBe('Catatan: Kurang');
     type(screen, 'money.settle.reason', 'Salah kembalian');
     await settle();
     expect(screen.all('money.settle.primary')[0]!.props['disabled']).toBe(false);

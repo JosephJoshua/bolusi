@@ -1304,8 +1304,11 @@ describe('changing the price', () => {
       await press(counter, `repair.price.change.${answer}`);
     };
     await press(counter, `repair.board.row.${ticketId}`);
+    // The page says what the save did: only an agreed price has moved.
     await change('Lem', 'primary');
+    expect(text(counter, 'repair.ticket.done')).toContain(tn('repair.done.priceChanged'));
     await change('Kabel', 'unconfirmed');
+    expect(text(counter, 'repair.ticket.done')).toContain(tn('repair.done.priceUnagreed'));
     const waiting = await ticketRow(h, ticketId);
     expect(waiting.quoteTotal).toBe(750_000 + 20_000);
     expect(waiting.pendingProposals).toBe(1);
@@ -1653,6 +1656,27 @@ describe('hardware back', () => {
     await settle();
     expect(proceed).not.toHaveBeenCalled();
     expect(screen.query('repair.work.before.discard')).not.toBeNull();
+  });
+
+  test('leaving a half-filled intake asks only where it is not kept', async () => {
+    h = await openRepairScreenHarness(5410);
+    for (const kept of [true, false]) {
+      let nav: SurfaceNav | null = null;
+      const screen = await mount(h, h.cashierId, {
+        onRegisterSurfaceNav: (next) => {
+          nav = next;
+        },
+        onDraftChange: kept ? vi.fn() : undefined,
+      });
+      await press(screen, 'repair.board.newIntake');
+      type(screen, 'repair.intake.customer.name', 'Ester');
+      await settle();
+      const proceed = vi.fn();
+      (nav as SurfaceNav | null)?.requestLeave(proceed);
+      await settle();
+      expect(proceed).toHaveBeenCalledTimes(kept ? 1 : 0);
+      screen.unmount();
+    }
   });
 
   test('back inside a ticket step returns to the ticket, and only then to the board', async () => {

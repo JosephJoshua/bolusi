@@ -133,4 +133,13 @@ describe('renderReceiptHtml', () => {
     expect(html).toContain('&lt;b&gt;Terima kasih&lt;/b&gt;');
     expect(html).not.toContain('<b>Terima');
   });
+
+  // Android's monospaced font is a hair over 0.6 em wide: the last figure was cut at the edge.
+  test.each([
+    [58, 32, 48],
+    [80, 48, 72],
+  ] as const)('a full row fits a %i mm roll with room to spare', (width, columns, printable) => {
+    const size = Number(/font-size: ([\d.]+)mm/.exec(renderReceiptHtml(doc, width))![1]);
+    expect(size * columns * 0.601).toBeLessThan(printable);
+  });
 });

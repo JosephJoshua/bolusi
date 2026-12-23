@@ -41,6 +41,7 @@ export function Section({
               {' '}
               <CountBadge
                 count={count}
+                inline
                 testID={testID === undefined ? undefined : `${testID}.count`}
               />
             </>

@@ -1198,6 +1198,7 @@ function CheckoutStep({
                 sale.hold();
                 onBack();
               },
+              aside: true,
               testID: `${testID}.hold`,
             }
           : undefined

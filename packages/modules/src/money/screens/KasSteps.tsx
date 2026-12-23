@@ -636,7 +636,9 @@ export function SettleCountStep({
         )}
       </View>
       {live.note === null || live.note === '' ? null : (
-        <Text style={styles.muted}>{live.note}</Text>
+        <Text style={styles.muted} testID={`${testID}.note`}>
+          {tm('money.settle.note', { note: live.note })}
+        </Text>
       )}
       <View style={styles.gap}>
         <TextInput

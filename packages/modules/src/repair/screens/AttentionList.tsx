@@ -626,8 +626,9 @@ export function AttentionList({
             bands.length === 0 || expanded.has('setup')
               ? setupSteps
               : setupSteps.slice(0, SETUP_ROWS);
-          // What waits on this person leads; the steps follow.
-          const asked = bands[0]?.band === 'waiting';
+          // What waits on this person or loses money leads; the steps follow.
+          const leading = bands.filter(({ band }) => band !== 'other').at(-1)?.band;
+          const asked = leading !== undefined;
           const setupSection = !setupShown ? null : (
             <Section first={!asked} title={tn('repair.setup.title')} testID={`${testID}.setup`}>
               <StoreSetupRows steps={setupRows} onOpen={setup.onOpen} testID={`${testID}.setup`} />
@@ -786,7 +787,7 @@ export function AttentionList({
                             </View>
                           )}
                         </Section>
-                        {asked && band === 'waiting' ? setupSection : null}
+                        {band === leading ? setupSection : null}
                       </Fragment>
                     );
                   })

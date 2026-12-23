@@ -3,7 +3,7 @@
  * a count shows, like the PC's tab counts. Never written into the label as "(3)".
  */
 import { Text } from '../text.js';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 
 import { color, numeric, radius, space, type } from '../tokens.js';
 import { useViewport } from '../viewport.js';
@@ -16,17 +16,22 @@ export interface CountBadgeProps {
   readonly unseen?: boolean | undefined;
   /** Unseen in a muted place: still a filled badge, in grey, so it reads as waiting but silent. */
   readonly silent?: boolean | undefined;
+  /** Inside a line of text. A phone stands it on the text's baseline, so it drops to centre on it. */
+  readonly inline?: boolean | undefined;
   readonly testID?: string | undefined;
 }
 
 /** A line's height, as a share of the font size: one digit's badge is a circle, never an oval. */
 const LINE = 1.35;
+/** How far its own digits stand above its bottom edge, as a share of the font size. */
+const DROP = 0.27;
 
 export function CountBadge({
   count,
   selected = false,
   unseen = false,
   silent = false,
+  inline = false,
   testID,
 }: CountBadgeProps): React.JSX.Element {
   const { textScale } = useViewport();
@@ -35,6 +40,9 @@ export function CountBadge({
       testID={testID}
       style={[
         styles.badge,
+        inline && Platform.OS !== 'web'
+          ? { transform: [{ translateY: Math.round(DROP * type.caption.fontSize * textScale) }] }
+          : null,
         { minWidth: Math.ceil(LINE * type.caption.fontSize * textScale) },
         {
           backgroundColor: unseen
