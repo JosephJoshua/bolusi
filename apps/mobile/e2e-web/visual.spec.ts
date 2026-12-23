@@ -550,6 +550,7 @@ test('Tanya AI: records and a report are read in the answer that names them', as
     if (name === 'records') {
       // The first few, the rest behind "Lihat semua (7)".
       await expect(turn.getByTestId('assistant-list-row')).toHaveCount(4);
+      await turn.getByTestId('assistant-list-more').click();
       await expect(turn.getByTestId('assistant-list-row')).toHaveCount(7);
       await turn.getByTestId('assistant-list-more').scrollIntoViewIfNeeded();
     } else {
