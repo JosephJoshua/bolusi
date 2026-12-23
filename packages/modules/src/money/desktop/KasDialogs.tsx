@@ -3,6 +3,7 @@
 // back to a customer, an owner lowering a bill and an owner cancelling a payment. The rules are the phone's (kas.ts and the commands); only the layout differs.
 import { useReceiveDebt } from '../receive-debt.js';
 import { useVoidPayment } from '../void-ask.js';
+import { cardsWaiting, useCardMachines } from '../card-settlement-form.js';
 import { useCashCount, useCashMove, type CostPrefill, useSettleCount } from '../cash-forms.js';
 import { cashMoveHint } from '../cash-out.js';
 import { formatDayTime, formatMoney, formatTime, t } from '@bolusi/i18n';
@@ -47,7 +48,7 @@ import { QrisDialog } from './QrisDialog.js';
 /** The option standing for "no category" (Lainnya) in a choice that needs a value. */
 export const OTHER_CATEGORY = 'other';
 
-interface TaskProps {
+export interface TaskProps {
   /** The task landed. */
   readonly onDone: () => void;
   readonly onClose: () => void;
@@ -85,6 +86,7 @@ export function CountCashDialog({
   now,
   cartsLeft = 0,
   onOpenSell,
+  onOpenCards,
 }: TaskProps & {
   /** The page's clock: a check left open today is taken up again. */
   readonly now: () => number;
@@ -92,6 +94,8 @@ export function CountCashDialog({
   readonly cartsLeft?: number | undefined;
   /** Opens Jual, where the carts are; absent where this place cannot. */
   readonly onOpenSell?: (() => void) | undefined;
+  /** Opens Settlement EDC, said here while card payments wait for it and nothing is typed. */
+  readonly onOpenCards?: (() => void) | undefined;
 }): React.JSX.Element {
   const {
     runner,
@@ -107,6 +111,7 @@ export function CountCashDialog({
     recount,
   } = useCashCount(onDone, now);
   const testId = 'money.desk.count';
+  const cards = cardsWaiting(useCardMachines());
 
   return (
     <MoneyDialog
@@ -152,6 +157,22 @@ export function CountCashDialog({
                 data-testid={`${testId}.openSell`}
               />
             )
+          }
+          className="mb-1"
+        />
+      ) : null}
+      {cards > 0 && !dirty && onOpenCards !== undefined ? (
+        <Banner
+          tone="warning"
+          message={tm('money.card.beforeCount', { count: cards })}
+          action={
+            <Button
+              label={tm('money.card.title')}
+              size="sm"
+              variant="secondary"
+              onClick={onOpenCards}
+              data-testid={`${testId}.openCards`}
+            />
           }
           className="mb-1"
         />
@@ -396,12 +417,17 @@ export function MoveCashDialog({
   );
 }
 
-/** A store cost's receipt: a place to photograph it, or the photo taken, hash-checked. */
+/** A receipt or slip: a place to photograph it, or the photo taken, hash-checked. */
 export function ReceiptTile({
+  label = tm('money.move.receipt'),
+  take = tm('money.move.receiptTake'),
   receipt,
   onCapture,
   testId,
 }: {
+  readonly label?: string | undefined;
+  /** The tile's words while nothing is taken yet. */
+  readonly take?: string | undefined;
   readonly receipt: MediaRef | null;
   readonly onCapture: () => void;
   readonly testId: string;
@@ -413,8 +439,8 @@ export function ReceiptTile({
   );
   return (
     <CaptureTile
-      label={tm('money.move.receipt')}
-      actionLabel={tm(receipt === null ? 'money.move.receiptTake' : 'money.move.receiptRetake')}
+      label={label}
+      actionLabel={receipt === null ? take : tm('money.move.receiptRetake')}
       state={receipt === null ? null : state}
       labels={{
         unavailable: tm('money.move.photoUnavailable'),

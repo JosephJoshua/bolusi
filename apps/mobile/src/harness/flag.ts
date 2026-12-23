@@ -1,7 +1,7 @@
 // The hidden Harness screen's flag gate (testing-guide §2.6, 08 §5.5). The whole harness stack —
 // Part C runners, the SEC-DEV-06 at-rest probe, the JCS-vector and chaos legs — is REACHABLE only
 // when `EXPO_PUBLIC_BOLUSI_TEST_HARNESS=1`, the env the EAS `test` profile sets (and no production
-// profile ever does — asserted in test/harness-flag.test.ts). Expo Go cannot run this stack
+// profile ever does — asserted in test/eas-profiles.test.ts). Expo Go cannot run this stack
 // (op-sqlite, quick-crypto); it is a release-variant `test`-profile build only.
 //
 // WHY THE `EXPO_PUBLIC_` PREFIX (task 175 §D). The old name `BOLUSI_TEST_HARNESS` had NO prefix, so

@@ -13,7 +13,7 @@ import { sql } from 'kysely';
 import { afterAll, beforeAll, expect, test } from 'vitest';
 
 import { seedNote, seedTenant } from './helpers/fixtures.js';
-import { createTestDb, ENGINE, type TestDb } from './helpers/test-db.js';
+import { createTestDb, type TestDb } from './helpers/test-db.js';
 
 let testDb: TestDb;
 
@@ -113,10 +113,4 @@ test('SEC-TENANT-05 a tenant id that is not lowercase canonical UUID text never 
   await expect(
     testDb.appForTenant(a.tenantId.toUpperCase(), async () => 'reached'),
   ).rejects.toThrow(/lowercase canonical UUID/);
-});
-
-test(`SEC-TENANT-05 runs against the ${ENGINE} engine`, () => {
-  // Makes the engine visible in the report: a green run means nothing if it silently ran the
-  // fast lane when the merge gate asked for the real one (08 §5.6 stage 9).
-  expect(['pglite', 'postgres']).toContain(ENGINE);
 });

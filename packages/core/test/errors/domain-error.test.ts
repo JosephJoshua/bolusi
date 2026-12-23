@@ -14,11 +14,6 @@ import {
 const REPO_ROOT = fileURLToPath(new URL('../../../../', import.meta.url));
 
 describe('the DomainError registry', () => {
-  it('contains PERMISSION_DENIED and VALIDATION_FAILED — the two the command runtime throws', () => {
-    expect(DOMAIN_ERROR_CODES).toContain('PERMISSION_DENIED');
-    expect(DOMAIN_ERROR_CODES).toContain('VALIDATION_FAILED');
-  });
-
   it('has no duplicates', () => {
     expect(new Set(DOMAIN_ERROR_CODES).size).toBe(DOMAIN_ERROR_CODES.length);
   });

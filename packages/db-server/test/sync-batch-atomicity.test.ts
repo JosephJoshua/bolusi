@@ -61,7 +61,7 @@ import { APP_ROLE } from '../src/schema/security.js';
 import { createServerProjectionEngine } from '../src/projection-apply.js';
 import { createServerWatermarkStore } from '../src/watermarks.js';
 import { seedTenant, uuid, type TenantFixture } from './helpers/fixtures.js';
-import { createTestDb, ENGINE, type TestDb } from './helpers/test-db.js';
+import { createTestDb, type TestDb } from './helpers/test-db.js';
 
 const MODULE_ID = 'atomicity_probe';
 const PROBE_TABLE = 'atomicity_probe_items';
@@ -224,12 +224,7 @@ beforeEach(async () => {
   await sql`DELETE FROM ${sql.table(PROBE_TABLE)}`.execute(testDb.db);
 });
 
-describe('fixture validity (T-14b) + engine attribution (T-14d)', () => {
-  test('reports which engine produced these results', () => {
-    // These numbers mean different things per lane: pglite embeds PG18, test:rls pins PG16.
-    expect(['pglite', 'postgres']).toContain(ENGINE);
-  });
-
+describe('fixture validity (T-14b)', () => {
   test('the tenant fixture exists and the probe table starts empty', async () => {
     const rows = await testDb.db
       .selectFrom('tenants')

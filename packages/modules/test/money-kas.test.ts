@@ -1094,13 +1094,17 @@ describe('Cocokkan mutasi', () => {
     expect(line.checkedBy).toBe(`Ditandai oleh Andi\u00a0· ${formatDayTime(taken.createdAt)}`);
     expect(line.answers).toEqual(['matched']);
     expect(
-      checksCount({
-        rows: [taken, flagged],
-        matched: [],
-        more: false,
-        customers: new Map(),
-        accounts: [],
-      }),
+      checksCount(
+        {
+          rows: [taken, flagged],
+          matched: [],
+          cards: [],
+          more: false,
+          customers: new Map(),
+          accounts: [],
+        },
+        0,
+      ),
     ).toEqual({ open: 2, unchecked: 1, missing: 1, more: false });
   });
 

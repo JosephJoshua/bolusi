@@ -492,6 +492,7 @@ const ENTRY_LABEL: Readonly<Record<string, MoneyKey>> = {
   payment_received: 'money.opType.paymentReceived',
   refund_paid: 'money.opType.refundPaid',
   cash_counted: 'money.opType.cashCounted',
+  card_settled: 'money.card.title',
   deposit_loss_recorded: 'money.kas.depositLoss',
   deposit_opened: 'money.kas.depositOpened',
   equipment_bought: 'money.book.kind.equipmentBought',
@@ -551,6 +552,13 @@ export function firstCountLine(firstCounted: number | null): string | null {
     : joinFactsWhole([tm('money.count.firstCountedWas', { amount: formatMoney(firstCounted) })]);
 }
 
+/** A card settlement put right keeps the total first typed: "Total pertama Rp 170.000". */
+export function firstSlipLine(first: number | null): string | null {
+  return first === null
+    ? null
+    : joinFactsWhole([tm('money.card.firstTotal', { amount: formatMoney(first) })]);
+}
+
 /** When a count was made ("Kemarin 22.00") and who made it, each kept whole. */
 export function countedLine(
   countedAt: number,
@@ -605,9 +613,13 @@ export function historyLine(
   const method =
     entry.account === null ||
     !(
-      ['payment_received', 'refund_paid', 'cash_moved', 'deposit_loss_recorded'].includes(
-        entry.kind,
-      ) ||
+      [
+        'payment_received',
+        'refund_paid',
+        'cash_moved',
+        'deposit_loss_recorded',
+        'card_settled',
+      ].includes(entry.kind) ||
       isPayout(entry.kind) ||
       isBookKind(entry.kind)
     )
@@ -637,6 +649,8 @@ export function historyLine(
     (move === null &&
       (settledWithoutMoney(entry) ||
         entry.kind === 'cash_counted' ||
+        // The total a card machine's slip prints: its payments are listed themselves.
+        entry.kind === 'card_settled' ||
         // Held for the customer from the start: no drawer or bank took it in.
         entry.kind === 'deposit_opened' ||
         // A bill made smaller moved no money: a return's cash back is its own refund record.
@@ -669,7 +683,10 @@ export function historyLine(
             tone: entry.countDifference < 0 ? 'danger' : 'warning',
           },
     // A blind count counted again keeps the figure first checked, for whoever reads Riwayat.
-    firstCount: firstCountLine(entry.firstCounted),
+    firstCount:
+      entry.kind === 'card_settled'
+        ? firstSlipLine(entry.firstCounted)
+        : firstCountLine(entry.firstCounted),
     amount: signed === null ? '' : formatMoney(signed),
     signed,
     neutral,
@@ -706,25 +723,34 @@ export function voidAbilities(
 }
 
 /**
- * Whether this person may still cancel this record, or ask an owner to: a payment, or money put in
- * or taken out of the drawer by hand, not cancelled yet and not locked by its rule (`voidLock`).
+ * Whether this person may still cancel this record, or ask an owner to: a payment, a card machine's
+ * settlement, or money put in or taken out of the drawer by hand, not cancelled yet and not locked by its rule (`voidLock`).
  */
 export function voidable(entry: MoneyEntryRow, can: VoidAbilities): boolean {
   if (entry.voidedAt !== null || entry.voidLock !== null) return false;
   return entry.kind === 'payment_received'
     ? can.payments || (can.askPayments && entry.documentId !== null)
-    : entry.kind === 'cash_moved' && can.cashMoves;
+    : (entry.kind === 'cash_moved' || entry.kind === 'card_settled') && can.cashMoves;
 }
 
 /** How a record is cancelled, and what the screen calls it. */
 export function voidKind(entry: Pick<MoneyEntryRow, 'kind'>): {
-  readonly command: 'voidPayment' | 'voidCashMove';
+  readonly command: 'voidPayment' | 'voidCashMove' | 'voidCardSettlement';
   readonly title: MoneyKey;
   readonly save: MoneyKey;
   readonly explain: MoneyKey;
   /** The void button's full name in a list, with the amount and time. */
   readonly label: MoneyKey;
 } {
+  if (entry.kind === 'card_settled') {
+    return {
+      command: 'voidCardSettlement',
+      title: 'money.void.cardTitle',
+      save: 'money.void.cardSave',
+      explain: 'money.void.cardExplain',
+      label: 'money.history.voidCardLabel',
+    };
+  }
   return entry.kind === 'cash_moved'
     ? {
         command: 'voidCashMove',

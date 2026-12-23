@@ -479,7 +479,8 @@ book for repairs and starts the store's money ledger.
   with who took it, until found or cancelled. Xendit-confirmed payments skip
   the list; only the server can mark a payment provider-confirmed. Every
   "Setor ke bank" is listed the same way (2026-12-01); a deposit goes only
-  into a bank account, never a QRIS or card machine. A deposit flagged missing
+  into a bank account, never a QRIS or card machine. Card payments are checked by
+  the day's total instead (see "Settlement EDC"). A deposit flagged missing
   has an owner's next step (2026-12-09), with a reason and a confirm: "Jadikan
   kasbon" (a kasbon for whoever deposited it, its amount, off the bank account)
   or "Catat sebagai kerugian" (a loss, off the bank account, counted as a store
@@ -488,6 +489,19 @@ book for repairs and starts the store's money ledger.
   store may record the loss there; the kasbon stays with the store's devices.
   Server-enforced: owners only, once, the deposit's amount and account, and a
   kasbon only for the depositor.
+- **Settlement EDC** (2026-12-23): at 100 card payments a day nobody ticks each
+  one. At closing the counter runs the card machine's settlement and records the
+  slip's total with a photo of the slip. It covers what that machine took since
+  its last settlement, less refunds. The counter is told only whether it agrees
+  with Bolusi, never the amount, and can correct their own slip until an owner
+  checks it; the first total stays on record. Posisi kas leaves card machines out for the counter for the same reason. Cocokkan mutasi then lists one line
+  per settlement with its difference: "Cocok" answers for all its payments, and
+  a payment the machine never took is flagged "Tidak ada" on its own. The owner
+  still ticks that line against the bank statement, because the slip's total is
+  typed by staff. A card payment that reaches the server after its settlement was
+  matched is flagged in Perlu dicek. Bank fees are not covered. A direct
+  connection to BCA's machines waits for BCA to accept Bolusi and give its
+  integration document.
 - **Refunds are owners':** the counter gives back only what a customer paid
   beyond their bill, through the method they paid with (a cancelled servisan's
   DP less its fee, an overpayment). Anything more, a lower bill or a cancelled
@@ -1722,6 +1736,27 @@ the switch cannot be turned on.
 - **Who reads the chats** (owner, 2026-12-22): a store number's chats are for the staff who handle
   its customers and for the owner; a person's own number's chats are only for that person, family
   and friends included, and the page says so before linking.
+
+## Perkiraan uang: cash and stock looking ahead (2026-12-23)
+
+Agreed with the owner. Part of Beranda, for whoever keeps the books; how it is counted is in `docs/ai.md`.
+
+- **One forecast for the whole business** over the next 30 days (every drawer, bank, QRIS and EDC), and
+  the same for one store.
+- **Money in** is the usual income of each weekday over the last 8 weeks, leaning towards a weak week.
+  What customers owe is shown beside it and never counted.
+- **Money out** is supplier bills by due date (overdue counts as today), pay, Biaya rutin, usual daily
+  costs, usual buying of goods and what owners usually take out. The payday is a setting: the end of the
+  month, the 1st, or another day.
+- **"Batas aman"** is the least money the owner wants to keep. Beranda shows the lowest day and its
+  cause. One push for each expected shortage.
+- **Too little history:** before 4 full weeks of records only known bills and pay are counted and it says
+  it is not ready. After that it is always called an estimate.
+- **Idle stock before buying:** parts unmoved for 90 days in another store are offered as a request to that
+  store before a supplier order, with one tap back to the supplier. The other store still agrees. The
+  supplier stays first when the part would run out before a Kiriman arrives and the supplier is faster.
+- **It helps decide, it never forbids:** at most three plain steps, with amounts and names, which open the
+  place where the work is done. Tanya AI answers from the same count.
 
 ## Internal chat (2026-12-16)
 

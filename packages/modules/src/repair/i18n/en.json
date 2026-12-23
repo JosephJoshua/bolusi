@@ -1552,7 +1552,11 @@
       "other": "Other"
     },
     "all": "All",
-    "worth": "worth {amount}"
+    "worth": "worth {amount}",
+    "cardAfterMatch": {
+      "title": "Card machine changed after the match",
+      "note": "This machine’s settlement was matched without seeing this change. Check the statement again."
+    }
   },
   "bulk": {
     "assignTitle": "Choose a technician for {count} repairs",

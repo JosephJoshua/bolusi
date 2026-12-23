@@ -32,7 +32,7 @@ const SECTION_SCREEN: {
   readonly [K in PlaceKey]: Readonly<Record<PlaceSections[K], AppScreen>>;
 } = {
   start: { work: 'start', receive: 'start', handover: 'start', sell: 'start', closeKas: 'start' },
-  beranda: { attention: 'attention', summary: 'summary', reports: 'reports' },
+  beranda: { attention: 'attention', summary: 'summary', ahead: 'ahead', reports: 'reports' },
   attention: {},
   sell: {
     sale: 'sale',
@@ -168,6 +168,7 @@ const TITLE: Readonly<Record<AppScreen, (app: App) => string>> = {
   start: () => tn('repair.start.title'),
   attention: () => tn('repair.attention.title'),
   summary: () => t('auth.reports.summary'),
+  ahead: () => t('auth.ahead.title'),
   reports: () => t('auth.reports.title'),
   sale: () => tsales('sales.sell.title'),
   quotes: () => tsales('sales.quotes.title'),
@@ -224,6 +225,7 @@ const TITLE: Readonly<Record<AppScreen, (app: App) => string>> = {
 function placeOf(screen: AppScreen, app: App): readonly string[] {
   switch (screen) {
     case 'summary':
+    case 'ahead':
     case 'reports':
       return [t('auth.charts.title')];
     case 'quotes':

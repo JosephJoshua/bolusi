@@ -68,7 +68,7 @@ async function check(name: string, allow: readonly LayoutRule[] = []): Promise<v
 for (const [width, height] of LAYOUT_WALK_SIZES) {
   test(layoutWalkTitle(width, height), async () => {
     // One walk through every main screen, each checked and shot: longer than one screen's test.
-    test.setTimeout(300_000);
+    test.setTimeout(480_000);
     const env = { ...process.env, BOLUSI_DESKTOP_DEMO: '1', BOLUSI_DESKTOP_DATA_DIR: DATA_DIR };
     // A fake webcam, for the photos the screens take.
     const args = ['--no-sandbox', '--use-fake-device-for-media-stream'];
@@ -238,6 +238,31 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
         await page.getByRole('button', { name: 'Kembali', exact: true }).click();
         await page.getByRole('button', { name: 'Keluar', exact: true }).click();
         await expect(page.getByTestId('money.desk.move')).toBeHidden();
+        await page.getByTestId('money.desk.kas.count').click();
+        await expect(page.getByTestId('money.desk.count')).toContainText('belum settlement');
+        await check(`kas-count-cards-${size}`);
+        await page.keyboard.press('Escape');
+        await expect(page.getByTestId('money.desk.count')).toHaveCount(0);
+        // Settlement EDC: the slip's photo and total, then only that Bolusi has something else.
+        await page.getByTestId('money.desk.kas.cards').click();
+        await expect(page.getByTestId('money.desk.card.waiting')).toBeVisible();
+        await check(`card-settlement-${size}`);
+        await page.getByTestId('money.desk.card.slip').click();
+        await page.getByTestId('desktop.camera.shoot').click();
+        await page.getByTestId('desktop.camera.use').click();
+        await expect(page.getByTestId('desktop.camera')).toBeHidden();
+        await page.getByTestId('money.desk.card.total').fill('1000');
+        await check(`card-settlement-filled-${size}`);
+        await page.getByRole('button', { name: 'Simpan', exact: true }).click();
+        await expect(page.getByTestId('money.desk.card.differs')).toBeVisible();
+        await expect(page.getByTestId('money.desk.card.differs')).not.toContainText(/Kurang|Lebih/);
+        await check(`card-settlement-differs-${size}`);
+        await page.getByRole('button', { name: 'Sudah benar', exact: true }).click();
+        await expect(page.getByTestId('money.desk.card.differs')).toHaveCount(0);
+        await page.getByTestId('money.desk.kas.cards').click();
+        await expect(page.getByTestId('money.desk.card.settled')).toBeVisible();
+        await check(`card-settlement-settled-${size}`);
+        await page.getByRole('button', { name: 'Selesai', exact: true }).click();
         // The counter counts blind: a count checked is saved, so left and opened again it shows
         // the same figure, said to be kept, to count again or explain.
         if (size === '1024x520') {
@@ -777,6 +802,20 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`reports-month-reopen-${size}`);
     await page.getByTestId('desktop.reports.monthDialog.submit').click();
     await expect(page.getByTestId('desktop.reports.monthBar')).toContainText('Belum ditutup');
+    // Perkiraan uang: the card on Ringkasan opens it; the payday and Batas aman are changed in place.
+    await page.getByTestId('nav.beranda').click();
+    await expect(page.getByTestId('desktop.beranda.ahead')).toContainText('kurang');
+    await page.getByTestId('desktop.beranda.ahead.open').click();
+    await expect(page.getByTestId('desktop.ahead.steps')).toBeVisible();
+    await check(`ahead-short-${size}`);
+    await page.getByTestId('desktop.ahead.settings').scrollIntoViewIfNeeded();
+    await check(`ahead-lower-${size}`);
+    await page.getByTestId('desktop.ahead.settings.change').click();
+    await expect(page.getByTestId('desktop.ahead.form')).toBeVisible();
+    await check(`ahead-settings-${size}`);
+    await page.getByTestId('desktop.ahead.form.save').click();
+    await expect(page.getByTestId('desktop.ahead.form')).toBeHidden();
+    await page.getByTestId('nav.reports').click();
     // Pajak: off until the owner turns it on, then each month's omzet and PPh final for the year.
     await page.getByRole('tab', { name: 'Pajak' }).click();
     await page.getByTestId('desktop.reports.tax').waitFor();
@@ -2413,8 +2452,21 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('money.desk.kas.tabs.checks').click();
     await expect(page.getByTestId('money.desk.checks.table')).toBeVisible();
     await check(`payment-checks-${size}`);
+    // Last night's card machine slip, Rp 350.000 short: opened to the payment it never took.
+    const slip = page.getByTestId('money.desk.checks.card');
+    await page.locator('[data-testid^="money.desk.checks.view."]').first().click();
+    await expect(slip.getByTestId('money.desk.checks.card.payments')).toBeVisible();
+    await check(`card-payments-${size}`);
+    await slip
+      .getByRole('button', { name: /^Tidak ada.*Rp.350\.000/ })
+      .first()
+      .click();
+    await expect(slip.getByTestId('money.desk.checks.card.gap')).toContainText('Rp\u00a00');
+    await check(`card-payments-flagged-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(slip).toHaveCount(0);
     // Found: it moves down with today's finds, still open to a "Tidak ada di mutasi".
-    await page.getByRole('button', { name: /^Cocok: EDC Mandiri/ }).click();
+    await page.getByRole('button', { name: /^Cocok: EDC Mandiri Rp.7\.255\.000/ }).click();
     await expect(page.getByText(/^Dicocokkan\soleh/)).toBeVisible();
     await check(`payment-checks-found-${size}`);
     // A deposit not on the statement: the owner settles it as the depositor's kasbon or a loss.

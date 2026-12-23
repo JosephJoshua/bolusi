@@ -1,7 +1,7 @@
 // The harness is UNREACHABLE unless EXPO_PUBLIC_BOLUSI_TEST_HARNESS=1 (testing-guide §2.6). This falsifies the
 // runtime half of that gate: with the flag unset, `loadHarness()` hands back nothing, so production
 // wiring that imports the module still cannot reach a runner; with it set, the runners appear. The
-// build-time half (the flag lives ONLY in the `test` EAS profile) is test/harness-flag.test.ts.
+// build-time half (the flag lives ONLY in the `test` EAS profile) is test/eas-profiles.test.ts.
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import { HARNESS_RESULT_TAG, harnessEnabled } from './flag.js';

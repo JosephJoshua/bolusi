@@ -17,6 +17,11 @@ import {
   adjustCashHandler,
   adjustCashInput,
   countCashHandler,
+  correctCardSettlementHandler,
+  correctCardSettlementInput,
+  settleCardsHandler,
+  settleCardsInput,
+  voidCardSettlementHandler,
   countCashInput,
   moveCashHandler,
   moveCashInput,
@@ -58,6 +63,7 @@ import {
   voidBookEntryHandler,
   voidBookEntryInput,
 } from './book-entries.js';
+import { cardMachinesQuery, cardPaymentsQuery, cardSettlementsQuery } from './card-settlements.js';
 import { MONEY_MODULE_ID, MONEY_PERMISSION, MONEY_TABLE } from './constants.js';
 import type { MoneyDocumentSources } from './documents.js';
 import { createMoneyOperations } from './operations.js';
@@ -270,6 +276,21 @@ function moneyManifest(sources: MoneyDocumentSources, payouts: MoneyPayoutSource
         input: countCashInput,
         handler: countCashHandler,
       },
+      settleCards: {
+        permission: MONEY_PERMISSION.countCash,
+        input: settleCardsInput,
+        handler: settleCardsHandler,
+      },
+      correctCardSettlement: {
+        permission: MONEY_PERMISSION.countCash,
+        input: correctCardSettlementInput,
+        handler: correctCardSettlementHandler,
+      },
+      voidCardSettlement: {
+        permission: MONEY_PERMISSION.adjustCash,
+        input: voidPaymentInput,
+        handler: voidCardSettlementHandler,
+      },
       adjustCash: {
         permission: MONEY_PERMISSION.adjustCash,
         input: adjustCashInput,
@@ -323,6 +344,9 @@ function moneyManifest(sources: MoneyDocumentSources, payouts: MoneyPayoutSource
       depositUses: depositUsesQuery,
       moneyEntries: createMoneyEntriesQuery(payouts),
       paymentChecks: paymentChecksQuery,
+      cardMachines: cardMachinesQuery,
+      cardSettlements: cardSettlementsQuery,
+      cardPayments: cardPaymentsQuery,
       openBalances: createOpenBalancesQuery(sources),
       voidCount: createVoidCountQuery(sources),
       bookEntries: bookEntriesQuery,

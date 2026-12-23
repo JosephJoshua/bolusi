@@ -263,10 +263,10 @@ describe('what each record books', () => {
     expect(Object.fromEntries(net(postingsFor(input)))).toEqual(expected);
   });
 
-  test('every kind but a count books something', () => {
+  test('every kind but a count and a card machine’s settlement books something', () => {
     fc.assert(
       fc.property(postingInput, (input) => {
-        fc.pre(input.kind !== 'cash_counted');
+        fc.pre(!['cash_counted', 'card_settled'].includes(input.kind));
         // The rules refuse a deposit or transfer that names no account, or the drawer it leaves.
         fc.pre(
           input.kind !== 'cash_moved' ||

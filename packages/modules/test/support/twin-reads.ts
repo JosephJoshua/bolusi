@@ -189,6 +189,8 @@ function change(before: unknown, after: unknown, teller: Teller): unknown {
       ...(moved.length > 0 && { moved }),
     };
   }
+  // Another photo: each store takes its own, so only that it was taken again is compared.
+  if (isRow(before) && isRow(after) && 'sha256' in after) return { now: teller.tell(after) };
   if (isRow(before) && isRow(after)) {
     const keys = [...new Set([...Object.keys(before), ...Object.keys(after)])].sort();
     return Object.fromEntries(

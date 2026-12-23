@@ -25,6 +25,7 @@ import { storeDayBounds, type SignedOperation } from '@bolusi/schemas';
 
 import { approvedPermitInputs } from '../approvals/permits.js';
 import { bookAccountOf, isBookKind, LOAN_DOCUMENT, type BookRecorded } from './books.js';
+import { lockedSettlements, standingSettlements, tookInWindow } from './card-windows.js';
 import {
   CASH_ACCOUNT,
   DEFAULT_CASH_OUT_LIMIT,
@@ -120,6 +121,13 @@ export const MONEY_REFUSALS = defineRefusals(
     'receiptUsed',
     'checkSkipped',
     'checkNotFollowed',
+    // A card machine's settlement slip.
+    'notCardMachine',
+    'settlementNotFound',
+    'settlementChecked',
+    'settlementOthers',
+    'slipUsed',
+    'nextSettlementChecked',
     // A deposit found missing, settled as a kasbon or a loss.
     'depositNotMissing',
     'depositSettled',
@@ -215,7 +223,7 @@ export async function usableAccount(
   tenantId: string,
   storeId: string,
   accountId: string,
-  options: { includeInactive?: boolean } = {},
+  options: { includeInactive?: boolean; unsharedToo?: boolean } = {},
 ): Promise<{ kind: MoneyAccountKind } | null> {
   let query = db
     .selectFrom('moneyAccounts')
@@ -225,7 +233,12 @@ export async function usableAccount(
   if (options.includeInactive !== true) query = query.where('active', '=', 1);
   const row = await query.executeTakeFirst();
   if (row === undefined) return null;
-  if (!accountVisibleTo({ ...row, storeIds: centralStoreIds(row.storeIdsJson) }, storeId)) {
+  // A central account no longer shared with this store still holds what it took here.
+  const sharedOnce = options.unsharedToo === true && row.storeId === null;
+  if (
+    !sharedOnce &&
+    !accountVisibleTo({ ...row, storeIds: centralStoreIds(row.storeIdsJson) }, storeId)
+  ) {
     return null;
   }
   return { kind: row.kind as MoneyAccountKind };
@@ -872,12 +885,13 @@ async function requireAccountUsed(
 }
 
 /**
- * Whether an entry is ticked off against the bank's statement (Cocokkan mutasi): a payment, or
- * cash deposited into a bank.
+ * Whether an entry is ticked off against the bank's statement (Cocokkan mutasi): a payment, a card
+ * machine's settlement, or cash deposited into a bank.
  */
 export function statementChecked(entry: { kind: string; subKind: string | null }): boolean {
   return (
     entry.kind === 'payment_received' ||
+    entry.kind === 'card_settled' ||
     (entry.kind === 'cash_moved' && entry.subKind === 'deposit')
   );
 }
@@ -1065,6 +1079,65 @@ async function requireReceiptUnused(db: Db, op: SignedOperation, receipt: Receip
   throw refuse('receiptUsed', {
     code: 'VALIDATION_FAILED',
     details: { field: 'receipt', issue: 'already on another store cost', entityId: used.id },
+  });
+}
+
+/** A settlement slip counts once: neither its photo nor its picture is on another settlement. */
+async function requireSlipUnused(db: Db, op: SignedOperation, slip: ReceiptRef) {
+  const used = await db
+    .selectFrom('moneyEntries')
+    .select('id')
+    .where('storeId', '=', storeOf(op))
+    .where('kind', '=', 'card_settled')
+    .where('voidedBy', 'is', null)
+    .where('id', '!=', op.entityId)
+    .where((eb) =>
+      eb.or([
+        eb('receiptJson', 'like', `%"mediaId":"${slip.mediaId}"%`),
+        eb('receiptJson', 'like', `%"sha256":"${slip.sha256}"%`),
+      ]),
+    )
+    .executeTakeFirst();
+  if (used === undefined) return;
+  throw refuse('slipUsed', {
+    code: 'VALIDATION_FAILED',
+    details: { field: 'receipt', issue: 'already on another settlement', entityId: used.id },
+  });
+}
+
+/** This store's settlement an op corrects or cancels, not cancelled yet. */
+async function requireSettlement(db: Db, op: SignedOperation) {
+  const entry = await db
+    .selectFrom('moneyEntries')
+    .select(['voidedBy', 'checkedOutcome', 'checkedBy', 'createdBy'])
+    .where('id', '=', op.entityId)
+    .where('storeId', '=', storeOf(op))
+    .where('kind', '=', 'card_settled')
+    .executeTakeFirst();
+  if (entry === undefined) {
+    throw refuse('settlementNotFound', {
+      code: 'ENTITY_NOT_FOUND',
+      details: { entityType: MONEY_ENTRY_ENTITY, entityId: op.entityId },
+    });
+  }
+  if (entry.voidedBy !== null) {
+    throw refuse('alreadyVoided', { details: { entityId: op.entityId } });
+  }
+  return entry;
+}
+
+/** An owner's tick stands until an owner changes it. */
+async function requireOwnersTickKept(
+  ctx: Pick<DrawerCtx, 'holdsPermission'>,
+  op: SignedOperation,
+  entry: { readonly checkedOutcome: string | null; readonly checkedBy: string | null },
+): Promise<void> {
+  if (entry.checkedOutcome === null || entry.checkedBy === null) return;
+  if (entry.checkedBy === op.userId || (await isOwner(ctx, op.userId))) return;
+  if (!(await isOwner(ctx, entry.checkedBy))) return;
+  throw refuse('checkedByOwner', {
+    code: 'PERMISSION_DENIED',
+    details: { permissionId: MONEY_PERMISSION.checkPayments, issue: 'checked by an owner' },
   });
 }
 
@@ -1869,7 +1942,10 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     const account =
       accountId === null
         ? null
-        : await usableAccount(db, op.tenantId, storeOf(op), accountId, { includeInactive: true });
+        : await usableAccount(db, op.tenantId, storeOf(op), accountId, {
+            includeInactive: true,
+            unsharedToo: true,
+          });
     if (account === null || account.kind === DRAWER_KIND || entry.provider !== null) {
       throw refuse('notCheckable', { details: { entityId: op.entityId } });
     }
@@ -1887,20 +1963,21 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
         details: { permissionId: MONEY_PERMISSION.checkPayments, issue: 'their own entry' },
       });
     }
-    // An owner's tick stands until an owner changes it: a Manajer given Cocokkan mutasi does not
-    // turn a payment the owner found missing back into a matched one.
+    // Nor their own card payments, through the settlement a colleague recorded over them.
     if (
-      entry.checkedOutcome !== null &&
-      entry.checkedBy !== null &&
-      entry.checkedBy !== op.userId &&
-      (await isOwner(ctx, entry.checkedBy)) &&
-      !(await isOwner(ctx, op.userId))
+      entry.kind === 'card_settled' &&
+      outcome === 'matched' &&
+      !(await isOwner(ctx, op.userId)) &&
+      (await tookInWindow(db, storeOf(op), op.entityId, op.userId))
     ) {
-      throw refuse('checkedByOwner', {
+      throw refuse('ownEntry', {
         code: 'PERMISSION_DENIED',
-        details: { permissionId: MONEY_PERMISSION.checkPayments, issue: 'checked by an owner' },
+        details: { permissionId: MONEY_PERMISSION.checkPayments, issue: 'covers their own entry' },
       });
     }
+    // An owner's tick stands until an owner changes it: a Manajer given Cocokkan mutasi does not
+    // turn a payment the owner found missing back into a matched one.
+    await requireOwnersTickKept(ctx, op, entry);
   };
 
   /**
@@ -2159,6 +2236,54 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     const drawer = payloadOf<{ drawer?: string }>(op).drawer ?? CASH_ACCOUNT;
     await requireDrawerOfKind(ctx, op, drawer, await requireAccount(ctx.db, op, drawer));
     await requireCheckFollowed(ctx, op, drawer);
+  };
+
+  /** A settlement is of one of the store's card machines, each slip once: no money moves by it. */
+  const cardSettledRule: Rule = async (op, ctx) => {
+    const { account, receipt } = payloadOf<{ account: string; receipt: ReceiptRef }>(op);
+    await requireFreshEntry(ctx.db, op);
+    // One switched off, or no longer shared with this store, is settled a last time.
+    const id = paymentAccountIdOf(account);
+    const machine =
+      id === null
+        ? null
+        : await usableAccount(ctx.db, op.tenantId, storeOf(op), id, {
+            includeInactive: true,
+            unsharedToo: true,
+          });
+    if (machine?.kind !== 'edc') {
+      throw refuse('notCardMachine', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'account', issue: 'not a card machine', account },
+      });
+    }
+    await requireSlipUnused(ctx.db, op, receipt);
+  };
+
+  /** Whoever recorded a slip puts it right, only until an owner answered for it. */
+  const cardSettlementCorrectedRule: Rule = async (op, ctx) => {
+    const { receipt } = payloadOf<{ receipt: ReceiptRef }>(op);
+    const entry = await requireSettlement(ctx.db, op);
+    if (entry.checkedOutcome !== null) {
+      throw refuse('settlementChecked', { details: { entityId: op.entityId } });
+    }
+    // The total stays one person's word: nobody rewrites a colleague's and then ticks it off.
+    if (entry.createdBy !== op.userId) {
+      throw refuse('settlementOthers', { details: { entityId: op.entityId } });
+    }
+    await requireSlipUnused(ctx.db, op, receipt);
+  };
+
+  /**
+   * A cancelled settlement leaves its payments to the next one, so not once that one is matched:
+   * they would be answered for unseen. One an owner answered is an owner's to cancel.
+   */
+  const cardSettlementVoidedRule: Rule = async (op, ctx) => {
+    const entry = await requireSettlement(ctx.db, op);
+    await requireOwnersTickKept(ctx, op, entry);
+    if (lockedSettlements(await standingSettlements(ctx.db, storeOf(op))).has(op.entityId)) {
+      throw refuse('nextSettlementChecked', { details: { entityId: op.entityId } });
+    }
   };
 
   /**
@@ -2596,6 +2721,9 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     cashMovedRule,
     cashCountedRule,
     cashAdjustedRule,
+    cardSettledRule,
+    cardSettlementCorrectedRule,
+    cardSettlementVoidedRule,
     payoutRule,
     payoutVoidedRule,
   };
