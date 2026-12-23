@@ -105,6 +105,7 @@ const source = {
         deviceId: 'ID perangkat',
         team: 'Tim toko',
         notifyReorder: 'Barang yang perlu dipesan',
+        notifyAhead: 'Perkiraan uang kurang',
         notifyMessages: 'Batas biaya WhatsApp otomatis',
         notifyChat: 'Pesan baru di Chat',
         notifyReminder: 'Pengingat dari Tanya AI',
@@ -2911,6 +2912,10 @@ const source = {
         title: 'Barang perlu dipesan',
         body: 'Ada barang yang akan habis sebelum pesanan baru sampai. Ketuk untuk melihat Perlu dipesan.',
       },
+      ahead: {
+        title: 'Uang diperkirakan kurang',
+        body: 'Uang mungkin tidak cukup dalam 30 hari ke depan. Ketuk untuk melihat apa yang dapat dilakukan.',
+      },
       messages: {
         title: 'Batas biaya WhatsApp otomatis',
         nearBody:
@@ -3053,6 +3058,7 @@ export const resources = {
           deviceId: 'Device ID',
           team: 'Store team',
           notifyReorder: 'Parts to order',
+          notifyAhead: 'Money expected to run short',
           notifyMessages: 'Automatic WhatsApp cost limit',
           notifyChat: 'New chat messages',
           notifyReminder: 'Tanya AI reminders',
@@ -5847,6 +5853,10 @@ export const resources = {
         reorder: {
           title: 'Parts to order',
           body: 'Some parts will run out before a new order arrives. Tap to see what to order.',
+        },
+        ahead: {
+          title: 'Money may run short',
+          body: 'There may not be enough money in the next 30 days. Tap to see what you can do.',
         },
         messages: {
           title: 'Automatic WhatsApp cost limit',
