@@ -837,7 +837,13 @@ function UncollectedForm({
 // ── WhatsApp otomatis ─────────────────────────────────────────────────────────────────────────────
 
 /** Whether the store sends WhatsApp messages by itself, what it may cost, and this month so far. */
-export function MessagesSettings({ onDirtyChange }: RepairSettingsProps): React.JSX.Element {
+export function MessagesSettings({
+  onDirtyChange,
+  onLinkNumber,
+}: RepairSettingsProps & {
+  /** Opens "Nomor WhatsApp", for whoever may link one. */
+  readonly onLinkNumber?: (() => void) | undefined;
+}): React.JSX.Element {
   const [reload, setReload] = useState(0);
   const messages = useStoreMessages(reload);
   const reminders = useReminderSettings(reload);
@@ -860,6 +866,7 @@ export function MessagesSettings({ onDirtyChange }: RepairSettingsProps): React.
         {(saved) => (
           <MessagesForm
             saved={saved.messages}
+            onLinkNumber={onLinkNumber}
             reminders={saved.reminders}
             onDirtyChange={onDirtyChange}
           />
@@ -879,7 +886,9 @@ function MessagesForm({
   saved,
   reminders,
   onDirtyChange,
+  onLinkNumber,
 }: {
+  readonly onLinkNumber: (() => void) | undefined;
   readonly saved: StoreMessages;
   readonly reminders: ReminderSettings;
   readonly onDirtyChange: RepairSettingsProps['onDirtyChange'];
@@ -923,10 +932,23 @@ function MessagesForm({
           <Banner
             tone="info"
             message={tn(
-              status.kind === 'read'
-                ? 'repair.messages.needsNumber'
-                : 'repair.messages.needsInternet',
+              status.kind !== 'read'
+                ? 'repair.messages.needsInternet'
+                : onLinkNumber === undefined
+                  ? 'repair.messages.needsNumber'
+                  : 'repair.messages.canLink',
             )}
+            action={
+              status.kind !== 'read' || onLinkNumber === undefined ? undefined : (
+                <Button
+                  label={tn('repair.messages.link')}
+                  variant="secondary"
+                  size="sm"
+                  onClick={onLinkNumber}
+                  data-testid={`${testId}.link`}
+                />
+              )
+            }
           />
         </div>
       )}
@@ -973,7 +995,10 @@ function MessagesForm({
         </Card>
       ) : null}
       <Card>
-        <Section title={tn('repair.messages.what')} testId={`${testId}.what`}>
+        <Section
+          title={tn(offered ? 'repair.messages.what' : 'repair.messages.whatWould')}
+          testId={`${testId}.what`}
+        >
           <dl className="grid grid-cols-1 gap-x-6 gap-y-4 @lg:grid-cols-2">
             {sentRows(reminders).map((row) => (
               <Fact key={row.key} label={row.label} value={row.when} />

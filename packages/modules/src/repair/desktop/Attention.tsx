@@ -57,6 +57,7 @@ import {
   type AttentionLine,
   type AttentionRequest,
   type AttentionSection,
+  servisanLeads,
   type FlaggedRow,
 } from '../attention.js';
 import {
@@ -874,6 +875,16 @@ function FlaggedPane({
 }): React.JSX.Element {
   const { line } = row;
   const testId = `${TEST_ID}.flagged`;
+  const ticketLeads = onOpenTicket !== null && servisanLeads(row);
+  const checkButton = (
+    <Button
+      label={tn('repair.attention.countChanges.check')}
+      variant={ticketLeads ? 'secondary' : 'primary'}
+      disabled={busy}
+      onClick={onCheck}
+      data-testid={`${testId}.check`}
+    />
+  );
   return (
     <section
       aria-label={line.what}
@@ -957,10 +968,11 @@ function FlaggedPane({
         </FactGrid>
       </div>
       <footer className="flex justify-end gap-2 border-t border-border px-6 py-3">
+        {ticketLeads ? checkButton : null}
         {onOpenTicket === null ? null : (
           <Button
             label={tn('repair.attention.openTicket')}
-            variant="secondary"
+            variant={ticketLeads ? 'primary' : 'secondary'}
             onClick={onOpenTicket}
             data-testid={`${testId}.openTicket`}
           />
@@ -973,13 +985,7 @@ function FlaggedPane({
             data-testid={`${testId}.openOrder`}
           />
         )}
-        <Button
-          label={tn('repair.attention.countChanges.check')}
-          variant="primary"
-          disabled={busy}
-          onClick={onCheck}
-          data-testid={`${testId}.check`}
-        />
+        {ticketLeads ? null : checkButton}
       </footer>
     </section>
   );

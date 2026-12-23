@@ -406,6 +406,11 @@ export function SettingsPage({
               // The setup guide sets up a counter PC: its printer, camera and start with Windows.
               onOpenSetup={inBrowser ? undefined : onOpenSetup}
               thisDevice={thisDevice}
+              onLinkNumber={
+                groups.some((group) => group.items.some((item) => item.value === 'whatsAppNumber'))
+                  ? () => setPage('whatsAppNumber')
+                  : undefined
+              }
             />
           </div>
         </div>
@@ -432,8 +437,10 @@ function Page({
   onDirtyChange,
   onOpenSetup,
   thisDevice,
+  onLinkNumber,
 }: {
   readonly page: SettingsPageKey;
+  readonly onLinkNumber: (() => void) | undefined;
   readonly person: CounterPerson;
   readonly access: SettingsAccess;
   readonly sales: SalesRuntime | null;
@@ -488,7 +495,7 @@ function Page({
     case 'uncollected':
       return <UncollectedSettings onDirtyChange={onDirtyChange} />;
     case 'messages':
-      return <MessagesSettings onDirtyChange={onDirtyChange} />;
+      return <MessagesSettings onDirtyChange={onDirtyChange} onLinkNumber={onLinkNumber} />;
     case 'whatsAppNumber':
       return <WhatsAppNumberSettings />;
     case 'skills':

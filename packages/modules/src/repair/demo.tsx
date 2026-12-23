@@ -31,7 +31,7 @@ import {
   type PaperSettings,
   type PracticeMarkRow,
 } from '@bolusi/core';
-import type { ReadPriceListRes, WhatsAppNumber } from '@bolusi/schemas';
+import type { ReadPriceListRes, OwnWhatsApp, WhatsAppNumber } from '@bolusi/schemas';
 import type {
   AnyMediaRef,
   MediaRef,
@@ -104,6 +104,7 @@ import {
   type MessageFailure,
   type RepairOutcome,
 } from './constants.js';
+import type { ClaimReason } from './claim-reason.js';
 import { replacedPayment, sortedSkills } from './commands.js';
 import { normalizePhone, recordedAs } from './contact.js';
 import { partsInWork, reopenTarget, ticketMoneyTarget, uncollectedBefore } from './flows.js';
@@ -190,6 +191,7 @@ import {
   judgeHandoverUndo,
   judgeIntakePrice,
   judgeJoin,
+  judgeClaimReason,
   judgePrice,
   judgeRename,
   judgeReopen,
@@ -1342,10 +1344,13 @@ export interface DemoRepairOptions {
 
 /**
  * Linking a number in the demo: the first look after it starts hears from another number, and once
- * that is corrected the next hears from the store's.
+ * that is corrected the next hears from it. The owner's own WhatsApp, once linked, serves another
+ * store too, so leaving it here offers it again.
  */
 function demoNumber(linked: boolean): WhatsAppNumberPort {
   const OTHER = '6281148001235';
+  const ELSEWHERE = ['Bolusi Waisai'];
+  const NOBODY = { whose: 'store' as const, personName: null, otherStores: [] };
   let looks = 0;
   let number: WhatsAppNumber | null = linked
     ? {
@@ -1355,11 +1360,21 @@ function demoNumber(linked: boolean): WhatsAppNumberPort {
         setup: null,
         otherNumber: null,
         healthy: true,
+        ...NOBODY,
       }
     : null;
+  let own: OwnWhatsApp | null = null;
   const done = (next: WhatsAppNumber | null) => {
-    number = next;
-    return Promise.resolve({ kind: 'done' as const, number });
+    number =
+      next?.whose === 'mine' && next.step === 'linked' ? { ...next, otherStores: ELSEWHERE } : next;
+    if (number?.otherStores === ELSEWHERE) {
+      own = { phoneNumber: number.phoneNumber, stores: ELSEWHERE };
+    }
+    return Promise.resolve({
+      kind: 'done' as const,
+      number,
+      own: number === null ? own : null,
+    });
   };
   return {
     read: () => {
@@ -1368,10 +1383,24 @@ function demoNumber(linked: boolean): WhatsAppNumberPort {
       if (number.phoneNumber === OTHER) return done({ ...number, step: 'key', otherNumber: null });
       return done(looks > 1 ? { ...number, otherNumber: OTHER } : number);
     },
-    begin: (phone) =>
-      done({
+    begin: (phone, personal) => {
+      if (personal && own !== null) {
+        return done({
+          id: '0193b7de-5a0c-7f16-8e2b-c94d17fa60e3',
+          phoneNumber: own.phoneNumber,
+          step: 'linked',
+          setup: null,
+          otherNumber: null,
+          healthy: true,
+          ...NOBODY,
+          whose: 'mine',
+        });
+      }
+      return done({
         id: '0193b7de-5a0c-7f16-8e2b-c94d17fa60e3',
         phoneNumber: whatsAppNumber(phone) ?? OTHER,
+        ...NOBODY,
+        whose: personal ? 'mine' : 'store',
         step: 'address',
         setup: {
           address:
@@ -1380,7 +1409,8 @@ function demoNumber(linked: boolean): WhatsAppNumberPort {
         },
         otherNumber: null,
         healthy: false,
-      }),
+      });
+    },
     saveKey: (_id, apiKey) =>
       apiKey.endsWith('salah')
         ? Promise.resolve({ kind: 'failed' as const, reason: 'keyRefused' as const })
@@ -1590,6 +1620,17 @@ export function demoRepairRuntime(
       .reduce((sum, e) => sum + e.amount, 0);
     return paid === 0 ? null : { paid, left: Math.max(0, ledger.depositLeft(t.customerId)) };
   };
+  /** Whether a part was taken for the servisan a claim is on, or for any claim on it. */
+  const claimPartTaken =
+    (t: TicketDetailRow) =>
+    (itemId: string): boolean =>
+      tickets
+        .filter(
+          (other) =>
+            other.id === t.claimOfTicketId ||
+            (t.claimOfTicketId !== null && other.claimOfTicketId === t.claimOfTicketId),
+        )
+        .some((other) => inventory.demoTakenFor(itemId, other.id));
   const withClaims = (t: TicketDetailRow): TicketDetailRow => {
     const claimed = tickets.find((other) => other.id === t.claimOfTicketId);
     return {
@@ -2359,9 +2400,11 @@ export function demoRepairRuntime(
     markRepaired: (input) => {
       const t = find(String(input['ticketId']));
       demoStep('finish', t);
+      const claimReason = (input['claimReason'] as ClaimReason | null | undefined) ?? null;
+      judgeClaimReason(t, claimReason, claimPartTaken(t));
       const note = String(input['note'] ?? '');
       const taken = input['afterPhotos'] as MediaRef[];
-      return update(
+      const done = update(
         t.id,
         'repair.marked_repaired',
         {
@@ -2372,9 +2415,22 @@ export function demoRepairRuntime(
           outcomeNote: note,
           photos: addPhotos(t, 'after', taken),
         },
-        { note },
+        claimReason === null ? { note } : { note, claimReason },
         takenWith(t, 'after', taken),
       );
+      // The server flags a failed part that is not in Rusak: Perlu dicek.
+      if (claimReason?.reason === 'part' && !inventory.demoIntoRusakFor(t.id)) {
+        conflicts.raise({
+          entryId: t.id,
+          opAId: find(t.id).events.at(-1)!.id,
+          detectedAt: clock.now(),
+          conflictKey: REPAIR_CONFLICT_KEY.claimPartMissing,
+          entityType: REPAIR_TICKET_ENTITY,
+          authors: [actor.userId],
+        });
+        notify();
+      }
+      return done;
     },
     cancelTicket: (input) => {
       const t = find(String(input['ticketId']));
@@ -2696,6 +2752,13 @@ export function demoRepairRuntime(
         takePayment(t, account, taken);
       }
       return paid(t.id, amount > 0 ? amount : null);
+    },
+    changeClaimReason: (input) => {
+      const t = find(String(input['ticketId']));
+      demoStep('claimReason', t);
+      const claimReason = input['claimReason'] as ClaimReason;
+      judgeClaimReason(t, claimReason, claimPartTaken(t));
+      return update(t.id, REPAIR_OP.claimReasonChanged, {}, { claimReason });
     },
     markPartGradesChecked: (input) =>
       update(String(input['ticketId']), 'repair.part_grades_checked', {}),

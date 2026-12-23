@@ -28,6 +28,7 @@ import {
   type AutomaticDeps,
 } from '../../src/whatsapp/automatic.js';
 import { WhatsAppRefusal } from '../../src/whatsapp/port.js';
+import { unlink } from '../../src/whatsapp/linking.js';
 import { takeIncoming, webhookSecretContext } from '../../src/whatsapp/incoming.js';
 import { recordDelivery, type DeliveryEvent } from '../../src/whatsapp/sends.js';
 import { FakeWhatsApp } from '../helpers/fake-whatsapp.js';
@@ -540,7 +541,7 @@ describe('who is never messaged', () => {
     expect(await arrives('history', { history: old })).toBe('taken');
     expect(await agreed()).toBe(1);
     const first = stop('new');
-    // A person's own number stops nothing.
+    // A person's own number stops nothing, until the store sends from it.
     await db
       .updateTable('whatsappConnections')
       .set({ storeId: null, userId: s.world.userId })
@@ -548,8 +549,8 @@ describe('who is never messaged', () => {
     expect(await arrives('messages', { messages: [stop('own')] })).toBe('taken');
     expect(await agreed()).toBe(1);
     await db
-      .updateTable('whatsappConnections')
-      .set({ storeId: s.world.storeId, userId: null })
+      .insertInto('whatsappPersonalStores')
+      .values({ storeId: s.world.storeId, tenantId, connectionId: s.connectionId })
       .execute();
     expect(await arrives('messages', { messages: [first] })).toBe('taken');
     expect(await agreed()).toBe(0);
@@ -771,4 +772,54 @@ test('two servers looking at once send one message', async () => {
   clock += 3 * HOUR;
   await Promise.all([s.look(), s.look(), s.look()]);
   expect(whatsapp.sent).toHaveLength(1);
+});
+
+describe("a store that sends from an owner's own WhatsApp", () => {
+  const personal = async () => {
+    const s = await shop();
+    const { tenantId, storeId, userId } = s.world;
+    await db
+      .updateTable('whatsappConnections')
+      .set({ storeId: null, userId })
+      .where('id', '=', s.connectionId)
+      .execute();
+    await db
+      .insertInto('whatsappPersonalStores')
+      .values({ storeId, tenantId, connectionId: s.connectionId })
+      .execute();
+    return s;
+  };
+
+  test('sends its messages from there', async () => {
+    const s = await personal();
+    await repaired(s);
+    clock += 3 * HOUR;
+    await s.look();
+    expect(whatsapp.sent).toHaveLength(1);
+  });
+
+  test('switches them off when it leaves the number, so intake stops asking', async () => {
+    const s = await personal();
+    const { tenantId, storeId, userId } = s.world;
+    const acting = { tenantId, userId, deviceStoreId: storeId, provesDecisions: true };
+    clock += MINUTE;
+    await unlink(s.deps, acting, s.connectionId, storeId);
+    const settings = await db
+      .selectFrom('repairStoreMessages')
+      .select(['sends', 'monthlyLimit'])
+      .where('storeId', '=', storeId)
+      .executeTakeFirstOrThrow();
+    expect({ ...settings, monthlyLimit: Number(settings.monthlyLimit) }).toEqual({
+      sends: 0,
+      monthlyLimit: 500_000,
+    });
+    // Nothing is tried, so nothing fails: the counter tells the customer as it always could.
+    await repaired(s);
+    clock += 3 * HOUR;
+    await s.look();
+    expect(whatsapp.sent).toEqual([]);
+    expect(await db.selectFrom('whatsappAutomatic').selectAll().execute()).toEqual([]);
+    // Ended again, by a second tap: nothing more to say.
+    await unlink(s.deps, acting, s.connectionId, storeId);
+  });
 });

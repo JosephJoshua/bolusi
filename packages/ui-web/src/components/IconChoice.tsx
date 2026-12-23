@@ -1,4 +1,4 @@
-// One answer out of two or three, each a tile with a picture at its left, its name and one short
+// One answer out of two to four, each a tile with a picture at its left, its name and one short
 // line on what picking it means ("Cacat dari supplier", "Dapat diklaim ke supplier"). For a question
 // whose answer has a consequence a person should see before saving. The tiles share the row in
 // equal parts where each has room for its text on one line, and stack where they do not (a narrow
@@ -43,7 +43,13 @@ export function IconChoice<T extends string>({
         }}
         aria-label={label}
         data-testid={testId}
-        className="grid grid-cols-[repeat(auto-fit,minmax(14rem,1fr))] gap-2"
+        className={clsx(
+          'grid gap-2',
+          // Four answers stand two by two, not three with one left over.
+          options.length === 4
+            ? 'grid-cols-[repeat(auto-fit,minmax(18rem,1fr))]'
+            : 'grid-cols-[repeat(auto-fit,minmax(14rem,1fr))]',
+        )}
       >
         {options.map((option) => (
           <ToggleGroup.Item

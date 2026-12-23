@@ -54,15 +54,37 @@ export const zWhatsAppNumber = z
     otherNumber: z.string().nullable(),
     /** A linked number still sends and receives. */
     healthy: z.boolean(),
+    /**
+     * Whose it is: the store's, the own WhatsApp of the person asking, or that of another owner. Only
+     * its person reads the chats of one that is not the store's.
+     */
+    whose: z.enum(['store', 'mine', 'colleague']),
+    /** The other owner's name; null unless it is theirs. */
+    personName: z.string().nullable(),
+    /** The other stores that send from it too. */
+    otherStores: z.array(z.string()),
   })
   .strict();
 export type WhatsAppNumber = z.infer<typeof zWhatsAppNumber>;
 
-/** The store's number; null when none is linked or being linked. */
-export const zWhatsAppNumberRes = z.object({ number: zWhatsAppNumber.nullable() }).strict();
+/** The asker's own WhatsApp, linked for other stores, which this one could send from too. */
+export const zOwnWhatsApp = z
+  .object({ phoneNumber: z.string(), stores: z.array(z.string()) })
+  .strict();
+export type OwnWhatsApp = z.infer<typeof zOwnWhatsApp>;
+
+/** The number a store sends from; null when none is linked or being linked. */
+export const zWhatsAppNumberRes = z
+  .object({ number: zWhatsAppNumber.nullable(), own: zOwnWhatsApp.nullable() })
+  .strict();
 
 export const zWhatsAppNumberBody = z
-  .object({ storeId: zUuid, phoneNumber: z.string().min(1).max(30) })
+  .object({
+    storeId: zUuid,
+    phoneNumber: z.string().min(1).max(30),
+    /** It is the own WhatsApp of the person linking it, not the store's number. */
+    personal: z.boolean(),
+  })
   .strict();
 
 /** The partner's key for one number, as copied: no spaces inside. */

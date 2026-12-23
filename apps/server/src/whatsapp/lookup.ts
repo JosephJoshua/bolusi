@@ -24,6 +24,8 @@ export interface ReachedNumber {
   /** The store it is of; null for the person's own. */
   readonly storeId: string | null;
   readonly storeName: string | null;
+  /** The stores whose Pelanggan its customers may be: its own, or those a person's number serves. */
+  readonly customersOf: readonly string[];
   /** Whether messages still come in from it. */
   readonly linked: boolean;
 }
@@ -44,8 +46,24 @@ export async function numbersInReach(
     )
     .orderBy('c.connectedAt', 'desc')
     .execute();
+  const serves = await db
+    .selectFrom('whatsappPersonalStores')
+    .select(['connectionId', 'storeId'])
+    .execute();
   return new Map(
-    rows.map(({ disconnectedAt, ...row }) => [row.id, { ...row, linked: disconnectedAt === null }]),
+    rows.map(({ disconnectedAt, ...row }) => [
+      row.id,
+      {
+        ...row,
+        customersOf:
+          row.storeId !== null
+            ? [row.storeId]
+            : serves
+                .filter((one) => one.connectionId === row.id && storeIds.includes(one.storeId))
+                .map((one) => one.storeId),
+        linked: disconnectedAt === null,
+      },
+    ]),
   );
 }
 
@@ -87,7 +105,7 @@ export async function partnerNames(
   db: TenantDb,
   numbers: ReadonlyMap<string, ReachedNumber>,
 ): Promise<(one: ChatPartner) => readonly string[]> {
-  const storeIds = [...numbers.values()].flatMap((one) => one.storeId ?? []);
+  const storeIds = [...new Set([...numbers.values()].flatMap((one) => one.customersOf))];
   const contacts =
     numbers.size === 0
       ? []
@@ -117,8 +135,10 @@ export async function partnerNames(
     const contact = byPartner.get(partnerKey(one));
     const names = [
       contact?.savedName,
-      // Only the Pelanggan of the store the number is of: another store's are not said here.
-      ...(byNumber.get(`${String(numbers.get(one.connectionId)?.storeId)} ${one.customer}`) ?? []),
+      // Only the Pelanggan of the stores the number is of: another store's are not said here.
+      ...(numbers.get(one.connectionId)?.customersOf ?? []).flatMap(
+        (storeId) => byNumber.get(`${storeId} ${one.customer}`) ?? [],
+      ),
       contact?.ownName,
       isNumber(one.customer) ? formatPhone(`+${one.customer}`) : null,
     ];
