@@ -3,7 +3,7 @@
 // technicians, the owners (only they cancel) and a user with no grants. Built the same way as the notes harness.
 import { CamelCasePlugin, Kysely } from 'kysely';
 
-import { createClientDialect, type ClientDatabase } from '@bolusi/db-client';
+import { createClientDialect, type ClientDatabase, type DbDriver } from '@bolusi/db-client';
 import type { Location, MediaRef, SignedOperation, VideoRef } from '@bolusi/schemas';
 import { mulberry32, noblePort, randomBytes as prngBytes, opRowOf } from '@bolusi/test-support';
 import { openMigratedDriver } from '@bolusi/sqlite-test-driver';
@@ -99,7 +99,7 @@ export interface RepairHarness {
     extra?: Partial<
       Pick<
         OpRuleContext<never>,
-        'holdsPermission' | 'receivedAt' | 'bySystem' | 'storeKind' | 'deviceSyncedAt'
+        'holdsPermission' | 'receivedAt' | 'bySystem' | 'storeKind' | 'deviceSyncedAt' | 'unheard'
       >
     >,
   ) => Promise<void>;
@@ -229,7 +229,54 @@ export interface RepairHarness {
   advance(ms: number): void;
   /** The device's clock now, for checks that mirror a rule's time window. */
   now(): number;
+  /**
+   * Does `work`, answers what it answered, then takes back every row it wrote (attempts nest), so a
+   * test can try many next steps from one state. Search caches are not taken back.
+   */
+  attempt<T>(work: () => Promise<T>): Promise<T>;
   close(): Promise<void>;
+}
+
+/**
+ * A driver whose writes can be tried and taken back: inside `attempt`, a transaction the code opens
+ * becomes a savepoint, so all of it can be rolled back when the attempt ends.
+ */
+function undoable(inner: DbDriver): {
+  readonly driver: DbDriver;
+  readonly attempt: RepairHarness['attempt'];
+} {
+  let depth = 0;
+  const nested: Readonly<Record<string, readonly string[]>> = {
+    begin: ['SAVEPOINT nested'],
+    commit: ['RELEASE nested'],
+    rollback: ['ROLLBACK TO nested', 'RELEASE nested'],
+  };
+  const execute: DbDriver['execute'] = async (statement, params) => {
+    const instead = depth === 0 ? undefined : nested[statement.trim().toLowerCase()];
+    if (instead === undefined) return inner.execute(statement, params);
+    for (const each of instead) await inner.execute(each);
+    return { rows: [], rowsAffected: 0, insertId: null };
+  };
+  const driver: DbDriver = {
+    ...inner,
+    execute,
+    begin: async () => void (await execute('BEGIN')),
+    commit: async () => void (await execute('COMMIT')),
+    rollback: async () => void (await execute('ROLLBACK')),
+  };
+  const attempt: RepairHarness['attempt'] = async (work) => {
+    depth += 1;
+    const point = `attempt_${depth}`;
+    await inner.execute(`SAVEPOINT ${point}`);
+    try {
+      return await work();
+    } finally {
+      await inner.execute(`ROLLBACK TO ${point}`);
+      await inner.execute(`RELEASE ${point}`);
+      depth -= 1;
+    }
+  };
+  return { driver, attempt };
 }
 
 export async function openRepairHarness(
@@ -247,7 +294,7 @@ export async function openRepairHarness(
     readonly location?: Location;
   } = {},
 ): Promise<RepairHarness> {
-  const driver = await openMigratedDriver();
+  const { driver, attempt } = undoable(await openMigratedDriver());
   const db = new Kysely<ClientDatabase>({
     dialect: createClientDialect(driver),
     plugins: [new CamelCasePlugin({ underscoreBetweenUppercaseLetters: true })],
@@ -692,6 +739,7 @@ export async function openRepairHarness(
       type: 'video',
       sizeBytes: 9_000_000,
     }),
+    attempt,
     close: async () => {
       await db.destroy();
       await driver.close();

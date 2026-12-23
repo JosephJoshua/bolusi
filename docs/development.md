@@ -262,6 +262,12 @@ seed fast-check prints:
 MODEL_RUNS=500 pnpm exec vitest run --project modules test/money-ledger-model.test.ts
 ```
 
+`*-races.test.ts` try every pair of steps two offline devices can take on one record, from
+every situation it can reach, in both orders of arrival and with either clock ahead
+(`support/races.ts`). No model is written by hand: the real rules judge and the real appliers
+fold. When a servisan or a sale gets a new step, add it to that file's `STEPS`; a record that
+several people change offline is worth a file of its own.
+
 Test behavior and meaningful negative cases, particularly permissions, integrity,
 and data loss. Copy edits and documentation changes do not need new tests. Do not
 add tests that parse guides, require task records, or count checklist coverage.
