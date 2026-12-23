@@ -4,6 +4,7 @@
 // screens read; rules and postings are the real module's job and are tested there. Its QRIS method
 // is connected to a Xendit test account (`demoQris`), so the QR can be shown and "paid".
 import {
+  AUTH_PERMISSION,
   DomainError,
   PLATFORM_REFUSALS,
   listConflictsInput,
@@ -1717,6 +1718,7 @@ export function demoCountConflicts(options: {
   }[];
   /** What each person has done of Latihan. */
   readonly practised: readonly PracticeMarkRow[];
+  readonly now: () => number;
   readonly actor: () => string;
   readonly hasPermission: (permission: string) => boolean;
   readonly notify: () => void;
@@ -1740,29 +1742,42 @@ export function demoCountConflicts(options: {
     nota: flag.nota ?? null,
     deviceSyncedAt: flag.deviceSyncedAt ?? null,
   }));
-  const query = (async (
-    name: string,
-    input: { conflictKey?: string; status?: string; limit?: number },
-  ) => {
-    if (name === 'practiceMarks') return { rows: practised, nextCursor: null };
+  const query = (async (name: string, given: unknown) => {
+    if (name === 'practiceMarks') {
+      const everyone = options.hasPermission(AUTH_PERMISSION.userEdit);
+      const seen = practised.filter((row) => everyone || row.userId === options.actor());
+      const inOrder = (a: PracticeMarkRow, b: PracticeMarkRow) =>
+        a.markedAt - b.markedAt || (a.mark < b.mark ? -1 : 1);
+      return { rows: seen.sort(inOrder), nextCursor: null };
+    }
     if (name !== 'listConflicts') throw new Error(`demo conflicts: no query ${name}`);
     // The real query's limits hold here too, so a screen that asks too much fails in the demo.
-    listConflictsInput.parse(input);
-    const shown = rows.filter(
-      (row) =>
-        (input.conflictKey === undefined || row.conflictKey === input.conflictKey) &&
-        (input.status === undefined || row.status === input.status),
-    );
-    return { rows: shown.slice(0, input.limit ?? shown.length), nextCursor: null };
+    const input = listConflictsInput.parse(given);
+    const oldestFirst = rows
+      .filter(
+        (row) =>
+          (input.conflictId === undefined || row.id === input.conflictId) &&
+          (input.conflictKey === undefined || row.conflictKey === input.conflictKey) &&
+          (input.status === undefined || row.status === input.status),
+      )
+      .sort((a, b) => a.detectedAt - b.detectedAt || (a.id < b.id ? -1 : 1));
+    const shown = input.sort === 'detectedAt.asc' ? oldestFirst : oldestFirst.reverse();
+    const start = Number(input.cursor ?? 0);
+    const end = start + input.limit;
+    return {
+      rows: shown.slice(start, end),
+      nextCursor: end < shown.length ? String(end) : null,
+    };
   }) as unknown as ConflictsPort['query'];
   const run = (async (name: string, input: { conflictId: string; mark: string }) => {
     if (name === 'markPractice') {
-      practised.push({ userId: options.actor(), mark: input.mark, markedAt: Date.now() });
+      practised.push({ userId: options.actor(), mark: input.mark, markedAt: options.now() });
       return { mark: input.mark };
     }
     if (name !== 'acknowledgeConflict') throw new Error(`demo conflicts: no command ${name}`);
-    const at = rows.findIndex((row) => row.id === input.conflictId && row.status === 'surfaced');
+    const at = rows.findIndex((row) => row.id === input.conflictId);
     if (at < 0) throw new DomainError('ENTITY_NOT_FOUND');
+    if (rows[at]!.status !== 'surfaced') throw new DomainError('INVALID_TRANSITION');
     if (
       !mayCheckConflict(rows[at]!, {
         userId: options.actor(),
@@ -1775,10 +1790,10 @@ export function demoCountConflicts(options: {
       ...rows[at]!,
       status: 'acknowledged',
       acknowledgedBy: options.actor(),
-      acknowledgedAt: Date.now(),
+      acknowledgedAt: options.now(),
     };
     options.notify();
-    return { opId: `op-ack-${input.conflictId}` };
+    return { conflictId: input.conflictId };
   }) as unknown as ConflictsPort['run'];
   return {
     get userId() {

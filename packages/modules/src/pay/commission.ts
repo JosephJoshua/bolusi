@@ -15,7 +15,7 @@ import { PART_USE_KINDS } from '../inventory/constants.js';
 import type { InventoryDatabase } from '../inventory/schema.js';
 import { costsOfUses } from '../inventory/use-costs.js';
 import type { MoneyDatabase } from '../money/schema.js';
-import { documentSettlements } from '../money/settlements.js';
+import { documentSettlements, type DocumentSettlement } from '../money/settlements.js';
 import { REPAIR_DOCUMENT_KIND } from '../repair/money-document.js';
 import { handedOverRepairs } from '../repair/paid-work.js';
 import type { RepairDatabase } from '../repair/schema.js';
@@ -52,7 +52,8 @@ export interface EarnedServisan {
   readonly commission: number | null;
 }
 
-interface Rate {
+/** A commission rate and when an owner set it, oldest first in a list; null switches it off. */
+export interface Rate {
   readonly at: number;
   readonly percent: number | null;
 }
@@ -62,6 +63,52 @@ function rateAt(rates: readonly Rate[], at: number): Rate | undefined {
   let found: Rate | undefined;
   for (const rate of rates) if (rate.at <= at) found = rate;
   return found;
+}
+
+/** The percentage a servisan earned at `at` is counted at; null while the store's was off then. */
+export function servisanPercent(
+  store: readonly Rate[],
+  own: readonly Rate[],
+  at: number,
+): number | null {
+  const percent = rateAt(store, at)?.percent ?? null;
+  return percent === null ? null : (rateAt(own, at)?.percent ?? percent);
+}
+
+/** The percentage a sale earned at `at` is counted at; null while commission on sales was off. */
+export function salesPercent(store: readonly Rate[], at: number): number | null {
+  return rateAt(store, at)?.percent ?? null;
+}
+
+/** Work that earns commission once it is paid in full: when it was done, and its document's money. */
+interface PaidWork {
+  readonly doneAt: number;
+  readonly settled: DocumentSettlement | undefined;
+}
+
+interface Earning {
+  /** When it was earned: the later of the work and the payment that settled it. */
+  readonly earnedAt: number;
+  readonly revenue: number;
+  readonly percent: number;
+}
+
+/** What work earns up to `until`, before its cost; null while it earns nothing. */
+export function earningOf(
+  { doneAt, settled }: PaidWork,
+  percentAt: (at: number) => number | null,
+  until: number,
+): Earning | null {
+  if (settled === undefined || settled.balance > 0 || settled.revenue <= 0) return null;
+  const earnedAt = Math.max(doneAt, settled.lastPaidAt ?? doneAt);
+  if (earnedAt > until) return null;
+  const percent = percentAt(earnedAt);
+  return percent === null ? null : { earnedAt, revenue: settled.revenue, percent };
+}
+
+/** An earning's commission; null while its cost is not known yet: it counts once it is. */
+export function commissionOf(earning: Earning, cost: number | null): number | null {
+  return cost === null ? null : commissionOn(earning.revenue - cost, earning.percent);
 }
 
 /** Commission on a profit at a percentage: whole rupiah, rounded down; nothing on a loss. */
@@ -127,23 +174,15 @@ export async function earnedServisan(
     ownRates.set(row.userId, list);
   }
 
-  const candidates: {
-    repair: (typeof repairs)[number];
-    earnedAt: number;
-    revenue: number;
-    percent: number;
-  }[] = [];
-  for (const repair of repairs) {
-    const money = settled.get(repair.id);
-    if (money === undefined || money.balance > 0 || money.revenue <= 0) continue;
-    const earnedAt = Math.max(repair.returnedAt, money.lastPaidAt ?? repair.returnedAt);
-    if (earnedAt > options.until) continue;
-    const store = rateAt(storeRates, earnedAt);
-    if (store?.percent === null || store === undefined) continue;
-    const own = rateAt(ownRates.get(repair.technicianId) ?? [], earnedAt);
-    const percent = own?.percent ?? store.percent;
-    candidates.push({ repair, earnedAt, revenue: money.revenue, percent });
-  }
+  const candidates = repairs.flatMap((repair) => {
+    const own = ownRates.get(repair.technicianId) ?? [];
+    const earning = earningOf(
+      { doneAt: repair.returnedAt, settled: settled.get(repair.id) },
+      (at) => servisanPercent(storeRates, own, at),
+      options.until,
+    );
+    return earning === null ? [] : [{ repair, earning }];
+  });
   if (candidates.length === 0) return [];
 
   const costs = await costsOfUses(
@@ -153,7 +192,7 @@ export async function earnedServisan(
     candidates.map((candidate) => candidate.repair.id),
   );
   return candidates
-    .map(({ repair, earnedAt, revenue, percent }) => {
+    .map(({ repair, earning }) => {
       // Null (a price not typed yet) must stay null: only a servisan that took nothing costs 0.
       const partCost = costs.has(repair.id) ? costs.get(repair.id)! : 0;
       return {
@@ -162,11 +201,9 @@ export async function earnedServisan(
         device: repair.device,
         customer: repair.customer,
         technicianId: repair.technicianId,
-        earnedAt,
-        revenue,
+        ...earning,
         partCost,
-        percent,
-        commission: partCost === null ? null : commissionOn(revenue - partCost, percent),
+        commission: commissionOf(earning, partCost),
       };
     })
     .sort((a, b) => a.earnedAt - b.earnedAt || (a.ticketId < b.ticketId ? -1 : 1));
@@ -227,21 +264,14 @@ export async function earnedSales(
     sales.map((sale) => sale.id),
   );
 
-  const candidates: {
-    sale: (typeof sales)[number];
-    earnedAt: number;
-    revenue: number;
-    percent: number;
-  }[] = [];
-  for (const sale of sales) {
-    const money = settled.get(sale.id);
-    if (money === undefined || money.balance > 0 || money.revenue <= 0) continue;
-    const earnedAt = Math.max(Number(sale.soldAt), money.lastPaidAt ?? Number(sale.soldAt));
-    if (earnedAt > options.until) continue;
-    const rate = rateAt(rates, earnedAt);
-    if (rate === undefined || rate.percent === null) continue;
-    candidates.push({ sale, earnedAt, revenue: money.revenue, percent: rate.percent });
-  }
+  const candidates = sales.flatMap((sale) => {
+    const earning = earningOf(
+      { doneAt: Number(sale.soldAt), settled: settled.get(sale.id) },
+      (at) => salesPercent(rates, at),
+      options.until,
+    );
+    return earning === null ? [] : [{ sale, earning }];
+  });
   if (candidates.length === 0) return [];
 
   const costs = await costsOfUses(
@@ -251,17 +281,15 @@ export async function earnedSales(
     candidates.map((candidate) => candidate.sale.id),
   );
   return candidates
-    .map(({ sale, earnedAt, revenue, percent }) => {
+    .map(({ sale, earning }) => {
       const goodsCost = costs.has(sale.id) ? costs.get(sale.id)! : 0;
       return {
         saleId: sale.id,
         saleNumber: sale.saleNumber,
         sellerId: sale.soldBy,
-        earnedAt,
-        revenue,
+        ...earning,
         goodsCost,
-        percent,
-        commission: goodsCost === null ? null : commissionOn(revenue - goodsCost, percent),
+        commission: commissionOf(earning, goodsCost),
       };
     })
     .sort((a, b) => a.earnedAt - b.earnedAt || (a.saleId < b.saleId ? -1 : 1));
@@ -280,6 +308,25 @@ export interface CommissionBalance {
   readonly pending: number;
 }
 
+/** The balance of what one person earned, an owner's changes and what standing payouts paid. */
+export function balanceOf(
+  earned: readonly { readonly commission: number | null }[],
+  adjustments: readonly number[],
+  payouts: readonly number[],
+): CommissionBalance {
+  const total = (amounts: readonly number[]) => amounts.reduce((sum, amount) => sum + amount, 0);
+  const all = {
+    earned: total(earned.map((row) => row.commission ?? 0)),
+    adjusted: total(adjustments),
+    paid: total(payouts),
+  };
+  return {
+    ...all,
+    owed: all.earned + all.adjusted - all.paid,
+    pending: earned.filter((row) => row.commission === null).length,
+  };
+}
+
 /** One person's commission balance at `until`. */
 export async function commissionBalance(
   db: CommissionDb,
@@ -295,8 +342,6 @@ export async function commissionBalance(
     ...servisan.filter((row) => row.technicianId === userId),
     ...sales.filter((row) => row.sellerId === userId),
   ];
-  const earnedTotal = mine.reduce((sum, row) => sum + (row.commission ?? 0), 0);
-  const pending = mine.filter((row) => row.commission === null).length;
   const adjusted = await db
     .selectFrom('payAdjustments')
     .select(['amount'])
@@ -313,15 +358,11 @@ export async function commissionBalance(
     .where('userId', '=', userId)
     .where('voidedAt', 'is', null)
     .execute();
-  const adjustedTotal = adjusted.reduce((sum, row) => sum + Number(row.amount), 0);
-  const paidTotal = paid.reduce((sum, row) => sum + Number(row.commission), 0);
-  return {
-    earned: earnedTotal,
-    adjusted: adjustedTotal,
-    paid: paidTotal,
-    owed: earnedTotal + adjustedTotal - paidTotal,
-    pending,
-  };
+  return balanceOf(
+    mine,
+    adjusted.map((row) => Number(row.amount)),
+    paid.map((row) => Number(row.commission)),
+  );
 }
 
 /**

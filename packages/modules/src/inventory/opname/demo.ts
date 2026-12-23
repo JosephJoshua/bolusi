@@ -70,7 +70,9 @@ export interface DemoOpnamesOptions {
   };
   readonly items: () => readonly DemoItem[];
   readonly movements: () => readonly Movement[];
-  readonly costOf: (movementId: string) => number | null;
+  readonly costOf: (
+    movementId: string,
+  ) => { readonly unitCost: number; readonly totalCost: number | null } | null;
   /** An item's Titip jual terms, as the shelf keeps them. */
   readonly termsOf: (itemId: string) => readonly ConsignmentTerm[];
   readonly record: (
@@ -164,7 +166,11 @@ export function demoOpnames(options: DemoOpnamesOptions) {
     opname.head.submittedAt ?? Number.MAX_SAFE_INTEGER;
   const average = (itemId: string): number | null =>
     foldCost(
-      movementsOf(itemId).map((m) => ({ ...m, unitCost: options.costOf(m.id) })),
+      movementsOf(itemId).map((m) => ({
+        ...m,
+        unitCost: options.costOf(m.id)?.unitCost ?? null,
+        totalCost: options.costOf(m.id)?.totalCost ?? null,
+      })),
       options.termsOf(itemId),
     ).average;
 

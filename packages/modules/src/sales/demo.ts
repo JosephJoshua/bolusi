@@ -228,7 +228,12 @@ export interface DemoSalesDeps {
     | undefined;
   /** A warranty swap's stock: new pieces out, the faulty ones into Rusak. */
   readonly swap?:
-    ((itemId: string, qty: number, claim: { id: string; label: string }) => void) | undefined;
+    | ((
+        itemId: string,
+        qty: number,
+        claim: { id: string; label: string; saleId: string; cause: RusakCause | null },
+      ) => void)
+    | undefined;
 }
 
 /** What the preview's regular left with the store ("Titipan"). */
@@ -289,6 +294,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   run: (name: string, input: Input) => Promise<unknown>;
   /** A cancel's or return's sale and pieces by name, as the real approval kinds read them. */
   subject: (input: Input) => ApprovalSubject | null;
+  /** Every sale rung up here, cancelled ones too. */
+  readonly sales: () => readonly Pick<SaleRow, 'id' | 'saleNumber' | 'soldBy' | 'soldAt'>[];
   /** Whether this cart was rung up, cancelled since or not. */
   rungUp: (saleId: string) => boolean;
   /** Whether a cart was opened under this id for a QR payment, which money may then name. */
@@ -877,6 +884,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         owed: sale.bon,
       });
     },
+    sales: () => [...recorded.values()],
     rungUp: (saleId) => recorded.has(saleId),
     openedCart: (id) => checkouts.has(id),
     openingBonStands: (bonId) =>
@@ -1841,7 +1849,12 @@ export function demoSalesPort(deps: DemoSalesDeps): {
         }
         judgeClaim(book, sale, warrantyOf(itemId, sale.soldAt));
         const claimId = `claim-${sale.id}-${String(sale.claims.length + 1)}`;
-        deps.swap?.(itemId, qty, { id: claimId, label: sale.saleNumber });
+        deps.swap?.(itemId, qty, {
+          id: claimId,
+          label: sale.saleNumber,
+          saleId: sale.id,
+          cause: (input['cause'] as RusakCause | undefined) ?? null,
+        });
         recorded.set(sale.id, {
           ...sale,
           claims: [

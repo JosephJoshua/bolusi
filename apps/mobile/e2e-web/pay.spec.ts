@@ -32,8 +32,8 @@ async function openTeam(page: Page, section: 'pay' | 'attendance'): Promise<void
   await tap(page, `team.sections.${section}`);
 }
 
-async function openPay(page: Page, role: string): Promise<void> {
-  await page.goto(`/?screen=repair&state=${role}`);
+async function openPay(page: Page, role: string, query = ''): Promise<void> {
+  await page.goto(`/?screen=repair&state=${role}${query}`);
   await expect(page.getByTestId('shell-tabs.kas').first()).toBeVisible();
   await openTeam(page, 'pay');
   await expect(page.getByTestId('pay.list')).toBeVisible();
@@ -159,6 +159,14 @@ test('an owner sets the store commission', async ({ page }) => {
   await shoot(page, '10b-store-commission-sales');
   await tap(page, 'pay.storeCommission.primary');
   await expect(page.getByTestId('pay.list')).toBeVisible();
+  // What was sold before it was on earned nothing.
+  await tap(page, 'pay.list.row.u-siti');
+  await expect(page.getByTestId('pay.person.kasbon')).toBeVisible();
+  await expect(page.getByTestId('pay.person.sales')).toHaveCount(0);
+});
+
+test('a seller’s pay lists the sales they earned commission on', async ({ page }) => {
+  await openPay(page, 'owner', '&busy=1');
   await tap(page, 'pay.list.row.u-siti');
   const sales = page.getByTestId('pay.person.sales');
   await sales.scrollIntoViewIfNeeded();

@@ -158,6 +158,7 @@ export async function priceGapsHandler(
       .select(['m.modelKey', 'p.repairType', 'p.grade'])
       .where('m.tenantId', '=', tenantId)
       .where('p.tenantId', '=', tenantId)
+      .where('p.removed', '=', 0)
       .where('m.modelKey', 'in', allKeys.slice(at, at + 500))
       .execute();
     for (const row of rows) priced.add(`${row.modelKey}|${row.repairType}|${row.grade ?? ''}`);

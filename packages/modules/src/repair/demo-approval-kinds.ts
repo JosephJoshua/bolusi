@@ -164,7 +164,7 @@ export function demoApprovalKinds(
       amount: onTicket((_, input) => -Number(input['amount'])),
       counted: onTicket((t, input) => discountsStanding(t) - Number(input['amount'])),
       basis: onTicket(ticketBasis),
-      apply: (input) => run.repair('changeQuote', input),
+      apply: (input, lineId) => run.repair('changeQuote', { ...input, lineId }),
     },
     [REPAIR_APPROVAL_KIND.cancel]: {
       amount: onTicket((t, input) => (servisanOpen(t) ? belowBase(t, input) : null)),

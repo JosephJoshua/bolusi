@@ -378,7 +378,7 @@ test('a supplier’s page shows what is still running with them, and each record
 }) => {
   await openBuying(page);
   await tap(page, 'purchasing.orders.filter.suppliers');
-  await tap(page, 'purchasing.orders.supplier.sup-1');
+  await tap(page, 'purchasing.orders.supplier.sup-2');
   const supplierPage = page.getByTestId('purchasing.supplierPage').first();
   await expect(page.getByTestId('purchasing.supplierPage.orders').first()).toBeVisible();
   await shoot(page, 'supplier-page');

@@ -58,6 +58,75 @@ export interface ClaimLotRow {
   readonly photo: MediaRef | null;
 }
 
+/** What claims are worked out from, besides stock. */
+export interface ClaimFacts {
+  /** The supplier each standing delivery came from, by receipt: a voided one never happened. */
+  readonly supplierOfReceipt: ReadonlyMap<string, string>;
+  readonly suppliers: ReadonlyMap<
+    string,
+    { readonly name: string; readonly phone: string | null; readonly warrantyDays: number | null }
+  >;
+  /** Each part's own warranty days. */
+  readonly daysOfItem: ReadonlyMap<string, number | null>;
+  /** The sale each warranty swap was made on, where this person reads sales. */
+  readonly sales: ReadonlyMap<string, string>;
+}
+
+/** Every claimable lot of `stock`, soonest deadline first (those with none last). */
+export function claimLotRows(
+  stock: readonly SupplierFaultStock[],
+  facts: ClaimFacts,
+): readonly ClaimLotRow[] {
+  const rows = stock.flatMap((part) => {
+    const own = facts.daysOfItem.get(part.item.id) ?? null;
+    const standing = (deliveries: SupplierFaultStock['deliveries']) =>
+      deliveries.flatMap((delivery) => {
+        const supplierId = facts.supplierOfReceipt.get(delivery.receiptId);
+        return supplierId === undefined ? [] : [{ at: delivery.at, supplierId }];
+      });
+    const lots = claimableLots({
+      rusak: part.item.rusak,
+      moves: part.moves,
+      deliveries: standing(part.deliveries),
+      elsewhere: standing(part.elsewhere),
+      daysOf: (supplierId) => own ?? facts.suppliers.get(supplierId)?.warrantyDays ?? null,
+    });
+    return lots.map((lot): ClaimLotRow => {
+      const movement = part.lots.find((row) => row.id === lot.movementId)!;
+      const supplier = lot.supplierId === null ? undefined : facts.suppliers.get(lot.supplierId);
+      return {
+        movementId: lot.movementId,
+        itemId: part.item.id,
+        itemName: part.item.name,
+        onHand: part.item.onHand,
+        rusak: part.item.rusak,
+        qty: lot.qty,
+        at: lot.at,
+        userName: movement.userName,
+        supplierId: lot.supplierId,
+        supplierName: supplier?.name ?? null,
+        supplierPhone: supplier?.phone ?? null,
+        deliveredAt: lot.deliveredAt,
+        deadline: lot.deadline,
+        source: sourceOf(movement, facts.sales),
+        note: movement.note,
+        photo: movement.photo,
+      };
+    });
+  });
+  return rows.sort(byDeadline);
+}
+
+/** Soonest deadline first, none last. */
+export function byDeadline(a: ClaimLotRow, b: ClaimLotRow): number {
+  const last = Number.MAX_SAFE_INTEGER;
+  return (
+    (a.deadline ?? last) - (b.deadline ?? last) ||
+    a.itemName.localeCompare(b.itemName) ||
+    a.at - b.at
+  );
+}
+
 /** The sale each warranty swap was made on, for whoever reads sales; empty otherwise. */
 async function salesOfClaims(qctx: Qctx, lots: readonly MovementRow[]) {
   const claimIds = lots.flatMap((lot) =>
@@ -88,10 +157,7 @@ function sourceOf(lot: MovementRow, sales: ReadonlyMap<string, string>): ClaimSo
   return null;
 }
 
-/**
- * Every claimable lot at this store, soonest deadline first (those with none last). The lists and
- * Perlu dicek both read this one answer.
- */
+/** Every claimable lot at this store. The lists and Perlu dicek both read this one answer. */
 export async function claimableHandler(
   _input: Record<string, never>,
   qctx: Qctx,
@@ -131,60 +197,16 @@ export async function claimableHandler(
       )
       .execute(),
   ]);
-  const supplierOfReceipt = new Map(receipts.map((row) => [row.id, row.supplierId]));
-  const supplierById = new Map(suppliers.map((row) => [row.id, row]));
-  const daysOfItem = new Map(itemDays.map((row) => [row.itemId, row.days]));
   const sales = await salesOfClaims(
     qctx,
     stock.flatMap((part) => part.lots),
   );
-  const rows = stock.flatMap((part) => {
-    const own = daysOfItem.get(part.item.id) ?? null;
-    // A voided delivery never happened: its receipt is not among those read.
-    const standing = (deliveries: SupplierFaultStock['deliveries']) =>
-      deliveries.flatMap((delivery) => {
-        const supplierId = supplierOfReceipt.get(delivery.receiptId);
-        return supplierId === undefined ? [] : [{ at: delivery.at, supplierId }];
-      });
-    const lots = claimableLots({
-      rusak: part.item.rusak,
-      moves: part.moves,
-      deliveries: standing(part.deliveries),
-      elsewhere: standing(part.elsewhere),
-      daysOf: (supplierId) =>
-        own ?? (supplierById.get(supplierId)?.warrantyDays as number | null | undefined) ?? null,
-    });
-    return lots.map((lot): ClaimLotRow => {
-      const movement = part.lots.find((row) => row.id === lot.movementId)!;
-      return {
-        movementId: lot.movementId,
-        itemId: part.item.id,
-        itemName: part.item.name,
-        onHand: part.item.onHand,
-        rusak: part.item.rusak,
-        qty: lot.qty,
-        at: lot.at,
-        userName: movement.userName,
-        supplierId: lot.supplierId,
-        supplierName:
-          lot.supplierId === null ? null : (supplierById.get(lot.supplierId)?.name ?? null),
-        supplierPhone:
-          lot.supplierId === null ? null : (supplierById.get(lot.supplierId)?.phone ?? null),
-        deliveredAt: lot.deliveredAt,
-        deadline: lot.deadline,
-        source: sourceOf(movement, sales),
-        note: movement.note,
-        photo: movement.photo,
-      };
-    });
+  const rows = claimLotRows(stock, {
+    supplierOfReceipt: new Map(receipts.map((row) => [row.id, row.supplierId])),
+    suppliers: new Map(suppliers.map((row) => [row.id, row])),
+    daysOfItem: new Map(itemDays.map((row) => [row.itemId, row.days])),
+    sales,
   });
-  const last = Number.MAX_SAFE_INTEGER;
-  rows.sort(
-    (a, b) =>
-      (a.deadline ?? last) - (b.deadline ?? last) ||
-      a.itemName.localeCompare(b.itemName) ||
-      a.at - b.at,
-  );
   return { rows, nextCursor: null };
 }
 

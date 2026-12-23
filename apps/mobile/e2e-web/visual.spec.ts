@@ -1020,11 +1020,13 @@ test('Tutup bulan: an owner closes the first open month, and opens it again with
 }) => {
   await open(page, 'reports', 'profit');
   // Part of a month is not a month to close.
+  await page.getByTestId('reports-period').click();
+  await page.getByTestId('reports-period-last7').click();
   await expect(page.getByTestId('reports-table-profit')).toBeVisible();
   await expect(page.getByTestId('reports-month')).toHaveCount(0);
   // The demo's today is 30 November: November cannot close before 5 December.
   await page.getByTestId('reports-period').click();
-  await page.getByTestId('reports-period-month:2026-11').click();
+  await page.getByTestId('reports-period-thisMonth').click();
   await expect(page.getByTestId('reports-month')).toContainText('Dapat ditutup mulai 5');
   // July is before the business began: nothing to close there, and no earlier month to close first.
   await page.getByTestId('reports-period').click();

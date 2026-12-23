@@ -10,6 +10,7 @@ import { demoClock, type DemoClock } from '../shared/demo-clock.js';
 import { MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
 import type { DemoMoneyLedger } from '../money/demo.js';
 import { MONEY_REFUSALS } from '../money/rules.js';
+import type { DocumentSettlement } from '../money/settlements.js';
 import {
   BPJS_DEFAULT_RATES,
   BPJS_PROGRAMMES,
@@ -31,7 +32,17 @@ import {
   type TaxContext,
   type TaxYearSoFar,
 } from './pph21.js';
-import { commissionOn, type EarnedSale, type EarnedServisan } from './commission.js';
+import { kasbonLeft } from './advances.js';
+import {
+  balanceOf,
+  commissionOf,
+  earningOf,
+  salesPercent,
+  servisanPercent,
+  type EarnedSale,
+  type EarnedServisan,
+  type Rate,
+} from './commission.js';
 import { PAY_PERMISSION, SALARY_REPAYMENT, WRITTEN_OFF } from './constants.js';
 import type {
   AdjustmentRow,
@@ -52,6 +63,18 @@ type Input = Record<string, unknown>;
 /** A demo record that a cancel marks in place. */
 type Mutable<T> = { -readonly [K in keyof T]: T[K] };
 
+/** A handed-over servisan or a sale of the made-up store, as commission is worked out from it. */
+interface DemoPaidWork {
+  /** When the phone went home, or the sale was rung up. */
+  readonly doneAt: number;
+  readonly settled: DocumentSettlement | undefined;
+  /** What its parts or goods cost; null while a price is not typed yet. */
+  readonly cost: number | null;
+}
+export type DemoServisanWork = DemoPaidWork &
+  Pick<EarnedServisan, 'ticketId' | 'ticketNumber' | 'device' | 'customer' | 'technicianId'>;
+export type DemoSaleWork = DemoPaidWork & Pick<EarnedSale, 'saleId' | 'saleNumber' | 'sellerId'>;
+
 export interface DemoPayOptions {
   readonly now: number;
   /** The made-up store's clock, when other modules' demos share it. */
@@ -70,6 +93,11 @@ export interface DemoPayOptions {
   readonly owners: readonly string[];
   readonly subscribe: (listener: () => void) => () => void;
   readonly notify: () => void;
+  /** Commission on sales is on already, so what sellers earned shows. */
+  readonly paysOnSales?: boolean | undefined;
+  /** What was handed over and sold in the made-up store since it opened. */
+  readonly servisanDone?: () => readonly DemoServisanWork[];
+  readonly salesMade?: () => readonly DemoSaleWork[];
   /** The made-up Kas, whose drawers kasbon, its repayments and salaries move. */
   readonly money: Pick<
     DemoMoneyLedger,
@@ -78,6 +106,10 @@ export interface DemoPayOptions {
 }
 
 const DAY = 86_400_000;
+
+/** What the made-up records keep that the module's lists do not show. */
+const HIDDEN = ['userId', 'taxGross', 'taxPension', 'taxMethod'] as const;
+type HiddenField = (typeof HIDDEN)[number];
 
 /** The demo refuses a cancel as the server would (machine.ts). */
 function demoCancel<K extends PayCancel>(kind: K, facts: PayCancelFacts[K]): void {
@@ -116,9 +148,11 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
   const can = (id: string): boolean => actor().permissions.includes(id);
   const userId = (input: Input): string => String(input['userId']);
 
-  let storeRate: number | null = 10;
-  /** Commission on sales: off, as every store starts. */
-  let salesRate: number | null = null;
+  const storeRates: Rate[] = [{ at: 0, percent: 10 }];
+  /** Commission on sales: off, as every store starts, unless the preview wants it on. */
+  const salesRates: Rate[] = options.paysOnSales === true ? [{ at: 0, percent: 5 }] : [];
+  const storeRate = (): number | null => storeRates.at(-1)!.percent;
+  const salesRate = (): number | null => salesRates.at(-1)?.percent ?? null;
   /** BPJS: off, as every business starts, with two people already in programmes for when it is on. */
   let bpjs: { on: boolean; rates: BpjsRates } = { on: false, rates: BPJS_DEFAULT_RATES };
   const bpjsTerms = new Map<string, BpjsTerms>([
@@ -129,7 +163,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     bpjsFigures(
       bpjs.on ? { on: true, rates: bpjs.rates } : { on: false },
       bpjsTerms.get(id) ?? null,
-      terms.get(id)?.salary ?? 0,
+      termsOf(id)?.salary ?? 0,
     );
   /** PPh 21: off, as every business starts; Siti is married with one child. */
   let taxOn = false;
@@ -162,12 +196,33 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
           sofar: taxSoFar(id, month, false),
         }
       : NO_TAX_CONTEXT;
-  const terms = new Map<string, PayTerms>([
-    ['u-siti', { salary: 2_500_000, commissionPercent: null }],
-    ['u-budi', { salary: 2_000_000, commissionPercent: 15 }],
-    ['u-maria', { salary: 6_500_000, commissionPercent: null }],
-    ['u-yohan', { salary: 2_000_000, commissionPercent: null }],
+  const START = now - 90 * DAY;
+  /** Everyone's terms as they were set, oldest first. */
+  const terms = new Map<string, (PayTerms & { readonly at: number })[]>([
+    [
+      'u-siti',
+      [
+        { at: START, salary: 2_500_000, commissionPercent: null },
+        // Lowered the day before last month's pay, which had not reached the PC that paid it.
+        { at: now - 29 * DAY, salary: 2_300_000, commissionPercent: null },
+        { at: now - 25 * DAY, salary: 2_500_000, commissionPercent: null },
+      ],
+    ],
+    ['u-budi', [{ at: START, salary: 2_000_000, commissionPercent: 15 }]],
+    ['u-maria', [{ at: START, salary: 6_500_000, commissionPercent: null }]],
+    ['u-yohan', [{ at: START, salary: 2_000_000, commissionPercent: null }]],
   ]);
+  const termsOf = (id: string): PayTerms | null => {
+    const last = terms.get(id)?.at(-1);
+    return last === undefined
+      ? null
+      : { salary: last.salary, commissionPercent: last.commissionPercent };
+  };
+  const salaryAt = (id: string, at: number): number =>
+    terms
+      .get(id)
+      ?.filter((set) => set.at <= at)
+      .at(-1)?.salary ?? 0;
   const known = <T extends { readonly userId: string }>(rows: T[]): T[] =>
     settled ? rows.filter((row) => row.userId !== 'u-budi') : rows;
   const advances: Mutable<AdvanceRow & { userId: string }>[] = known([
@@ -303,134 +358,123 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     },
   ];
   const adjustments: (AdjustmentRow & { userId: string })[] = [];
-  /** Servisan handed over and paid this month, by technician: number, charge and part cost. */
-  const handedOver: {
-    ticketId: string;
-    ticketNumber: string;
-    device: string;
-    customer: string | null;
-    technicianId: string;
-    earnedAt: number;
-    revenue: number;
-    partCost: number | null;
-  }[] = [
-    ['t-201', 'WMN-0201', 'Samsung Galaxy A55', 'Yohanes Wenda', 9, 450_000, 180_000],
-    ['t-202', 'WMN-0202', 'Oppo A78', 'Maria Rumbiak', 8, 250_000, 90_000],
-    ['t-203', 'WMN-0203', 'Xiaomi Redmi Note 13', 'Petrus Kambu', 8, 350_000, 150_000],
-    ['t-204', 'WMN-0204', 'Vivo Y36', 'Agustina Mandacan', 7, 200_000, 0],
-    ['t-205', 'WMN-0205', 'iPhone 11', 'Fransiskus Yoku', 6, 850_000, 420_000],
-    ['t-206', 'WMN-0206', 'Samsung Galaxy A15', 'Ester Ayomi', 5, 300_000, 110_000],
-    ['t-207', 'WMN-0207', 'Realme C55', 'Daniel Sawaki', 4, 180_000, 60_000],
-    ['t-209', 'WMN-0209', 'Infinix Hot 40', 'Lukas Tabuni', 2, 300_000, null],
-  ].map(([ticketId, ticketNumber, device, customer, days, revenue, partCost]) => ({
-    ticketId: ticketId as string,
-    ticketNumber: ticketNumber as string,
-    device: device as string,
-    customer: customer as string,
-    technicianId: 'u-budi',
-    earnedAt: now - (days as number) * DAY,
-    revenue: revenue as number,
-    partCost: partCost as number | null,
-  }));
-
-  /** Sales rung up and paid for, by whoever sold them. */
-  const soldPaid = [
-    ['s-31', 'J-WMN-0031', 'u-siti', 3, 185_000, 120_000],
-    ['s-32', 'J-WMN-0032', 'u-siti', 2, 450_000, 310_000],
-    ['s-33', 'J-WMN-0033', 'u-siti', 1, 95_000, null],
-  ].map(([saleId, saleNumber, sellerId, days, revenue, goodsCost]) => ({
-    saleId: saleId as string,
-    saleNumber: saleNumber as string,
-    sellerId: sellerId as string,
-    earnedAt: now - (days as number) * DAY,
-    revenue: revenue as number,
-    goodsCost: goodsCost as number | null,
-  }));
-  const sold = (id: string): EarnedSale[] => {
-    const percent = salesRate;
-    if (percent === null) return [];
-    return soldPaid
-      .filter((row) => row.sellerId === id)
-      .map((row) => ({
-        ...row,
-        percent,
-        commission:
-          row.goodsCost === null ? null : commissionOn(row.revenue - row.goodsCost, percent),
-      }));
+  const paidInFull = (days: number, revenue: number, cost: number | null): DemoPaidWork => {
+    const doneAt = now - days * DAY;
+    return { doneAt, settled: { balance: 0, revenue, lastPaidAt: doneAt }, cost };
   };
+  /** Servisan handed over and paid before the preview opens: number, charge and part cost. */
+  const handedOver = (
+    [
+      // Paid with last month's pay.
+      ['t-198', 'WMN-0198', 'iPhone 13', 'Yulius Asmuruf', 33, 1_500_000, 750_000],
+      ['t-199', 'WMN-0199', 'Samsung Galaxy A54', 'Dorkas Wanma', 30, 800_000, 350_000],
+      ['t-201', 'WMN-0201', 'Samsung Galaxy A55', 'Yohanes Wenda', 9, 450_000, 180_000],
+      ['t-202', 'WMN-0202', 'Oppo A78', 'Maria Rumbiak', 8, 250_000, 90_000],
+      ['t-203', 'WMN-0203', 'Xiaomi Redmi Note 13', 'Petrus Kambu', 8, 350_000, 150_000],
+      ['t-204', 'WMN-0204', 'Vivo Y36', 'Agustina Mandacan', 7, 200_000, 0],
+      ['t-205', 'WMN-0205', 'iPhone 11', 'Fransiskus Yoku', 6, 850_000, 420_000],
+      ['t-206', 'WMN-0206', 'Samsung Galaxy A15', 'Ester Ayomi', 5, 300_000, 110_000],
+      ['t-207', 'WMN-0207', 'Realme C55', 'Daniel Sawaki', 4, 180_000, 60_000],
+      ['t-209', 'WMN-0209', 'Infinix Hot 40', 'Lukas Tabuni', 2, 300_000, null],
+    ] as const
+  ).map(([ticketId, ticketNumber, device, customer, days, revenue, cost]): DemoServisanWork => ({
+    ticketId,
+    ticketNumber,
+    device,
+    customer,
+    technicianId: 'u-budi',
+    ...paidInFull(days, revenue, cost),
+  }));
+  /** Sales rung up and paid for before it opens, by whoever sold them. */
+  const soldPaid = (
+    [
+      ['s-31', 'J-WMN-0031', 'u-siti', 3, 185_000, 120_000],
+      ['s-32', 'J-WMN-0032', 'u-siti', 2, 450_000, 310_000],
+      ['s-33', 'J-WMN-0033', 'u-siti', 1, 95_000, null],
+    ] as const
+  ).map(([saleId, saleNumber, sellerId, days, revenue, cost]): DemoSaleWork => ({
+    saleId,
+    saleNumber,
+    sellerId,
+    ...paidInFull(days, revenue, cost),
+  }));
 
   const percentOf = (id: string): number | null => {
-    if (storeRate === null) return null;
-    return terms.get(id)?.commissionPercent ?? storeRate;
+    const percent = storeRate();
+    return percent === null ? null : (termsOf(id)?.commissionPercent ?? percent);
   };
   const lastPaidAt = (id: string): number =>
     payouts
       .filter((row) => row.userId === id && row.voidedAt === null)
       .reduce((latest, row) => Math.max(latest, row.createdAt), 0);
+  const byEarned = (a: { readonly earnedAt: number }, b: { readonly earnedAt: number }): number =>
+    a.earnedAt - b.earnedAt;
   const earned = (id: string): EarnedServisan[] => {
-    const percent = percentOf(id);
-    if (percent === null) return [];
-    return handedOver
+    const own = (terms.get(id) ?? []).map((set) => ({
+      at: set.at,
+      percent: set.commissionPercent,
+    }));
+    return [...handedOver, ...(options.servisanDone?.() ?? [])]
       .filter((row) => row.technicianId === id)
-      .map((row) => ({
-        ...row,
-        percent,
-        commission:
-          row.partCost === null ? null : commissionOn(row.revenue - row.partCost, percent),
-      }));
+      .flatMap(({ doneAt, settled, cost, ...row }) => {
+        const earning = earningOf(
+          { doneAt, settled },
+          (at) => servisanPercent(storeRates, own, at),
+          Infinity,
+        );
+        if (earning === null) return [];
+        return [{ ...row, ...earning, partCost: cost, commission: commissionOf(earning, cost) }];
+      })
+      .sort(byEarned);
   };
-  /** What is owed: commission earned and changed by hand since the last payout that stands. */
-  const commission = (id: string) => {
-    const since = lastPaidAt(id);
-    const rows = [...earned(id), ...sold(id)].filter((row) => row.earnedAt > since);
-    const earnedSum = rows.reduce((sum, row) => sum + (row.commission ?? 0), 0);
-    const adjusted = adjustments
-      .filter((row) => row.userId === id && row.createdAt > since)
-      .reduce((sum, row) => sum + row.amount, 0);
-    return {
-      earned: earnedSum,
-      adjusted,
-      paid: 0,
-      owed: earnedSum + adjusted,
-      pending: [...earned(id), ...sold(id)].filter((row) => row.commission === null).length,
-    };
-  };
-  /** The row, and whether an owner has since settled a count its cash is in. */
-  const withDrawer = <T extends { readonly id: string }>(row: T) => ({
-    ...row,
-    drawerSettled: money.settledAfter(row.id),
+  const sold = (id: string): EarnedSale[] =>
+    [...soldPaid, ...(options.salesMade?.() ?? [])]
+      .filter((row) => row.sellerId === id)
+      .flatMap(({ doneAt, settled, cost, ...row }) => {
+        const earning = earningOf(
+          { doneAt, settled },
+          (at) => salesPercent(salesRates, at),
+          Infinity,
+        );
+        if (earning === null) return [];
+        return [{ ...row, ...earning, goodsCost: cost, commission: commissionOf(earning, cost) }];
+      })
+      .sort(byEarned);
+  const commission = (id: string) =>
+    balanceOf(
+      [...earned(id), ...sold(id)],
+      adjustments.filter((row) => row.userId === id).map((row) => row.amount),
+      payouts
+        .filter((row) => row.userId === id && row.voidedAt === null)
+        .map((row) => row.commission),
+    );
+  /** A record as the module's lists show it: whose it is and its tax base stay out. */
+  const shown = <T extends object>(row: T): Omit<T, HiddenField> =>
+    Object.fromEntries(
+      Object.entries(row).filter(([field]) => !(HIDDEN as readonly string[]).includes(field)),
+    ) as Omit<T, HiddenField>;
+  /** The same, and whether an owner has since settled a count its cash is in. */
+  const withDrawer = <T extends { readonly id: string; readonly voidedAt: number | null }>(
+    row: T,
+  ) => ({
+    ...shown(row),
+    drawerSettled: row.voidedAt === null && money.settledAfter(row.id),
   });
   const kasbon = (id: string): KasbonStatement => {
     const mine = advances.filter((row) => row.userId === id);
     const back = repayments.filter((row) => row.userId === id);
-    const out = mine
-      .filter((row) => row.voidedAt === null)
-      .reduce((sum, row) => sum + row.amount, 0);
-    const repaid = back
-      .filter((row) => row.voidedAt === null)
-      .reduce((sum, row) => sum + row.amount, 0);
-    // More back than handed out reads below zero: the store owes it back (pay advances.ts).
-    const balance = out - repaid;
-    // Oldest first, as the module allocates: the installments of the kasbon still open.
-    let left = repaid;
-    let installment = 0;
-    for (const row of [...mine]
-      .filter((r) => r.voidedAt === null)
-      .sort((a, b) => a.createdAt - b.createdAt)) {
-      const covered = Math.min(left, row.amount);
-      left -= covered;
-      if (covered < row.amount) installment += row.installment;
-    }
     return {
-      balance,
-      installment: Math.max(0, Math.min(installment, balance)),
+      ...kasbonLeft(
+        mine.filter((row) => row.voidedAt === null).sort((a, b) => a.createdAt - b.createdAt),
+        back.filter((row) => row.voidedAt === null).reduce((sum, row) => sum + row.amount, 0),
+      ),
       advances: mine.map(withDrawer).sort((a, b) => b.createdAt - a.createdAt),
       repayments: back.map(withDrawer).sort((a, b) => b.createdAt - a.createdAt),
     };
   };
   const statement = (id: string, at: number): PayStatement => {
     const month = monthOf(at);
-    const own = terms.get(id) ?? null;
+    const own = termsOf(id);
     const since = lastPaidAt(id);
     const mine = payouts
       .filter((row) => row.userId === id)
@@ -440,17 +484,18 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       userId: id,
       terms: own,
       percent: percentOf(id),
-      storePercent: storeRate,
+      storePercent: storeRate(),
       commission: commission(id),
       servisan: earned(id)
         .filter((row) => row.earnedAt > since || row.commission === null)
         .reverse(),
-      salesPercent: salesRate,
+      salesPercent: salesRate(),
       sales: sold(id)
         .filter((row) => row.earnedAt > since || row.commission === null)
         .reverse(),
       adjustments: adjustments
         .filter((row) => row.userId === id)
+        .map(shown)
         .sort((a, b) => b.createdAt - a.createdAt),
       payouts: mine,
       ...(can(PAY_PERMISSION.advances) ? { kasbon: kasbon(id) } : {}),
@@ -530,20 +575,26 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     if (!can(permission)) throw new DomainError('PERMISSION_DENIED', { permissionId: permission });
   };
 
-  /** As `lastPayRecord`: the latest of this person's pay records; terms alone count from the start. */
-  const lastRecord = (id: string): number | null => {
-    const times = [...advances, ...repayments, ...payouts, ...adjustments]
-      .filter((row) => row.userId === id)
-      .map((row) => row.createdAt);
-    if (times.length === 0) return terms.has(id) ? now - 90 * DAY : null;
-    return Math.max(...times);
+  /** As `lastPayRecord`: the latest of this person's pay records, terms and commission too. */
+  const lastRecord = (id: string, seesKasbon = true): number | null => {
+    const times = [
+      ...[...(seesKasbon ? [...advances, ...repayments] : []), ...payouts, ...adjustments]
+        .filter((row) => row.userId === id)
+        .map((row) => row.createdAt),
+      ...(terms.get(id) ?? []).map((set) => set.at),
+      ...[...earned(id), ...sold(id)].map((row) => row.earnedAt),
+    ];
+    return times.length === 0 ? null : Math.max(...times);
   };
+  const nameOf = (id: string): string | null =>
+    [...staff, ...(options.former ?? [])].find((person) => person.id === id)?.name ?? null;
 
   const attendance = demoAttendance({
     now,
     actor,
     notify,
     worksHere,
+    nameOf,
     notInYet: settled ? ['u-siti', 'u-yosua', 'u-budi'] : undefined,
   });
 
@@ -556,7 +607,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
         const c = commission(id);
         return {
           userId: id,
-          terms: terms.get(id) ?? null,
+          terms: termsOf(id),
           percent: percentOf(id),
           commissionOwed: c.owed,
           commissionPending: c.pending,
@@ -567,12 +618,12 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
           paid: paidFigures(id, at),
           bpjs: paidBpjs(id, at) ?? bpjsOf(id),
           tax: taxOf(id, monthOf(at)),
-          lastPayRecord: lastRecord(id),
+          lastPayRecord: lastRecord(id, can(PAY_PERMISSION.advances)),
         };
       });
       const board: PayPeople = {
-        storeCommission: storeRate,
-        salesCommission: salesRate,
+        storeCommission: storeRate(),
+        salesCommission: salesRate(),
         bpjsOn: bpjs.on,
         taxOn,
         month: monthOf(at),
@@ -595,9 +646,6 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     repaymentsById: (input) => {
       require(PAY_PERMISSION.advances);
       const ids = new Set(input['ids'] as string[]);
-      const nameOf = (id: string) =>
-        [...options.staff, ...(options.former ?? [])].find((person) => person.id === id)?.name ??
-        null;
       return repayments
         .filter((row) => ids.has(row.id))
         .map((row) => ({
@@ -616,9 +664,6 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     advancesById: (input) => {
       require(PAY_PERMISSION.advances);
       const ids = new Set(input['ids'] as string[]);
-      const nameOf = (id: string) =>
-        [...options.staff, ...(options.former ?? [])].find((person) => person.id === id)?.name ??
-        null;
       return advances
         .filter((row) => ids.has(row.id))
         .map((row) => ({
@@ -637,9 +682,6 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     payoutsById: (input) => {
       require(PAY_PERMISSION.read);
       const ids = new Set(input['ids'] as string[]);
-      const nameOf = (id: string) =>
-        [...options.staff, ...(options.former ?? [])].find((person) => person.id === id)?.name ??
-        null;
       return payouts
         .filter((row) => ids.has(row.id))
         .map((row) => ({
@@ -650,7 +692,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
           commission: row.commission,
           paid: row.paid,
           salary: row.salary,
-          salarySet: row.id === DEMO_OFFLINE_PAYOUT_ID ? 2_300_000 : row.salary,
+          salarySet: salaryAt(row.userId, row.createdAt),
           createdBy: row.createdBy,
           createdByName: nameOf(row.createdBy),
           createdAt: row.createdAt,
@@ -661,9 +703,6 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     },
     openingKasbons: () => {
       require(PAY_PERMISSION.advances);
-      const nameOf = (id: string) =>
-        [...options.staff, ...(options.former ?? [])].find((person) => person.id === id)?.name ??
-        null;
       return advances
         .filter((row) => row.account === 'opening_balance')
         .map((row) => ({
@@ -687,28 +726,29 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     },
   };
 
+  const percentIn = (input: Input): number | null => {
+    const percent = input['commissionPercent'] ?? null;
+    return percent === null ? null : Number(percent);
+  };
   const commands: Record<string, (input: Input) => unknown> = {
     ...attendance.commands,
     setTerms: (input) => {
       require(PAY_PERMISSION.manage);
       requireStaff(userId(input));
-      terms.set(userId(input), {
-        salary: Number(input['salary']),
-        commissionPercent:
-          input['commissionPercent'] === null || input['commissionPercent'] === undefined
-            ? null
-            : Number(input['commissionPercent']),
-      });
+      terms.set(userId(input), [
+        ...(terms.get(userId(input)) ?? []),
+        { at: clock(), salary: Number(input['salary']), commissionPercent: percentIn(input) },
+      ]);
       return done(null);
     },
     setStoreCommission: (input) => {
       require(PAY_PERMISSION.manage);
-      storeRate = input['commissionPercent'] === null ? null : Number(input['commissionPercent']);
+      storeRates.push({ at: clock(), percent: percentIn(input) });
       return done(null);
     },
     setStoreSalesCommission: (input) => {
       require(PAY_PERMISSION.manage);
-      salesRate = input['commissionPercent'] === null ? null : Number(input['commissionPercent']);
+      salesRates.push({ at: clock(), percent: percentIn(input) });
       return done(null);
     },
     setBpjs: (input) => {
@@ -905,7 +945,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       ) {
         throw PAY_REFUSALS.refuse('monthPaid', { code: 'VALIDATION_FAILED' });
       }
-      const set = terms.get(id)?.salary ?? 0;
+      const set = termsOf(id)?.salary ?? 0;
       const salary = Number(input['salary']);
       if (salary > set) {
         throw PAY_REFUSALS.refuse('salaryAboveTerms', { code: 'VALIDATION_FAILED' });

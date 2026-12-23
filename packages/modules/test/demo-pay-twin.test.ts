@@ -46,6 +46,16 @@ async function staffed(from: TwinStore): Promise<World> {
   await store.money('owner').run('moveCash', { kind: 'float', amount: 3_000_000, reason: 'Gaji' });
   await owner.run('setStoreCommission', { commissionPercent: null });
   await owner.run('setTerms', { userId: worker, salary: 2_000_000, commissionPercent: null });
+  // The made-up store owes the worker commission already; a new business owes none.
+  const [{ commission }] = (await owner.query('payPerson', { userId: worker, at: store.now() }))
+    .rows;
+  if (commission.owed !== 0) {
+    await owner.run('adjustCommission', {
+      userId: worker,
+      amount: -commission.owed,
+      reason: 'Disamakan',
+    });
+  }
   const { accountId } = await store
     .money('owner')
     .run('saveAccount', { kind: 'transfer', name: 'BRI uji' });
