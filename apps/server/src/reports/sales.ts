@@ -148,6 +148,8 @@ async function soldParts(
     moved.flatMap((one) => (one.useId === null ? [] : [one.useId])),
   );
   for (const one of moved) {
+    // A cancelled sale leaves the report whole: its goods may have come back in a later period.
+    if (one.useId !== null && saleOf.get(one.useId)?.cancelled === true) continue;
     out.push({
       itemId: one.itemId,
       sale: one.useId === null ? null : (saleOf.get(one.useId) ?? null),
@@ -165,7 +167,7 @@ async function soldParts(
 async function salesOfUses(
   db: TenantDb,
   useIds: readonly string[],
-): Promise<ReadonlyMap<string, SaleOf>> {
+): Promise<ReadonlyMap<string, SaleOf & { readonly cancelled: boolean }>> {
   if (useIds.length === 0) return new Map();
   const ids = [...new Set(useIds)];
   const sales = await db
@@ -174,6 +176,7 @@ async function salesOfUses(
       'id',
       keptCustomerSql<string | null>('salesSales.customerId').as('customerId'),
       'soldBy',
+      'cancelledAt',
     ])
     .where('id', 'in', ids)
     .execute();
@@ -183,7 +186,12 @@ async function salesOfUses(
     .select(['c.id', keptCustomerSql<string | null>('s.customerId').as('customerId'), 's.soldBy'])
     .where('c.id', 'in', ids)
     .execute();
-  return new Map([...sales, ...claims].map((one) => [one.id, one] as const));
+  return new Map([
+    ...sales.map(
+      ({ cancelledAt, ...one }) => [one.id, { ...one, cancelled: cancelledAt !== null }] as const,
+    ),
+    ...claims.map((one) => [one.id, { ...one, cancelled: false }] as const),
+  ]);
 }
 
 /** The parts added up into rows. */

@@ -1,5 +1,6 @@
 // Kiriman between two stores, walked at random with both phones offline in turns: the sending
-// store sends, cancels and settles what did not arrive; the receiving store counts parts in. Each
+// store sends, cancels and settles what did not arrive; the receiving store counts parts in
+// and voids what it counted by mistake. Each
 // phone only does what its screen offers (`can` on the Kiriman), and a server judges every push in
 // the order it arrives with each type's rule, as push ingestion does. Whatever the interleaving:
 // - nothing a screen offered is refused by the server;
@@ -279,7 +280,22 @@ test('Kiriman crossing offline: what each store is offered stands, and every par
           a.storeOwnerId,
         );
         path.push(`A cancels ${row.transferNumber}`);
-      } else if (roll < 0.62) {
+      } else if (roll < 0.55) {
+        const seen = (await Promise.all(transfers.map((id) => transferAt(b, id)))).flatMap((row) =>
+          (row?.arrivals ?? [])
+            .filter((arrival) => arrival.voidedAt === null)
+            .map((arrival) => ({ row: row!, arrival })),
+        );
+        if (seen.length === 0) continue;
+        const { row, arrival } = pick(seen);
+        b.advance(1_000);
+        await b.runInventory(
+          'voidTransferArrival',
+          { transferId: row.id, arrivalId: arrival.id, reason: 'Salah hitung' },
+          b.storeOwnerId,
+        );
+        path.push(`B voids an arrival of ${row.transferNumber}`);
+      } else if (roll < 0.65) {
         const rows = (await Promise.all(transfers.map((id) => transferAt(a, id)))).filter(
           (row): row is TransferDetailRow =>
             row !== null && (row.can.settleMissing || row.can.settleOver),
@@ -309,10 +325,10 @@ test('Kiriman crossing offline: what each store is offered stands, and every par
         path.push(
           `A settles ${row.transferNumber} ${lines.map((l) => `${l.outcome}${l.qty}`).join('+')}`,
         );
-      } else if (roll < 0.72) {
+      } else if (roll < 0.74) {
         await push(a);
         path.push('A pushes');
-      } else if (roll < 0.82) {
+      } else if (roll < 0.83) {
         await push(b);
         path.push('B pushes');
       } else if (roll < 0.91) {
@@ -403,6 +419,9 @@ test('Kiriman crossing offline: what each store is offered stands, and every par
             ],
       );
       if (lines.length === 0) continue;
+      if (!row.can.settleMissing && !row.can.settleOver) {
+        problems.push(`seed ${seed}: ${path.join(' > ')} :: ${row.stage}, open but not offered`);
+      }
       tick();
       await a.runInventory('settleTransfer', { transferId, reason: null, lines }, a.storeOwnerId);
     }

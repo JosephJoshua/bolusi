@@ -12,6 +12,7 @@ import noLegacyUploadApi from './rules/no-legacy-upload-api.js';
 import noMediaColumnUpdate from './rules/no-media-column-update.js';
 import noOpTableUpdate from './rules/no-op-table-update.js';
 import noRowDivider from './rules/no-row-divider.js';
+import noTextInView from './rules/no-text-in-view.js';
 import numericToken from './rules/numeric-token.js';
 import singleChoiceControl from './rules/single-choice-control.js';
 import openThroughSeam from './rules/open-through-seam.js';
@@ -39,6 +40,7 @@ const plugin = {
     'no-media-column-update': noMediaColumnUpdate,
     'no-op-table-update': noOpTableUpdate,
     'no-row-divider': noRowDivider,
+    'no-text-in-view': noTextInView,
     'numeric-token': numericToken,
     'single-choice-control': singleChoiceControl,
     'open-through-seam': openThroughSeam,

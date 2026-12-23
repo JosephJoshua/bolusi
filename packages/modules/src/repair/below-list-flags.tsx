@@ -301,19 +301,24 @@ export interface ClaimPartMissing {
   readonly at: number;
 }
 
-/** The claims whose failed part was not in Rusak when they were finished. */
+/**
+ * The claims whose failed part was not in Rusak when they were finished.
+ * Null too for someone who may not see the stock, whose page would fail to read it.
+ */
 export async function readClaimPartsMissing(
   rt: RepairRuntime,
   conflicts: ModulePort<typeof platformModule> | undefined,
 ): Promise<readonly ClaimPartMissing[] | null> {
+  const { inventory } = rt;
+  if (inventory?.hasPermission(INVENTORY_PERMISSION.read) !== true) return null;
   const flagged = await flaggedTickets(rt, conflicts, REPAIR_CONFLICT_KEY.claimPartMissing);
   if (flagged === null) return null;
   return Promise.all(
     flagged.map(async ({ conflict, ticket }) => {
       const events = (await rt.query('getTicket', { ticketId: ticket.id })).rows[0]?.events ?? [];
       const used = (
-        await rt.inventory?.query('partsForUse', { useKind: 'repair_ticket', useId: ticket.id })
-      )?.rows[0];
+        await inventory.query('partsForUse', { useKind: 'repair_ticket', useId: ticket.id })
+      ).rows[0];
       const event = events.find((row) => row.id === conflict.opAId);
       return {
         conflictId: conflict.id,
@@ -329,24 +334,27 @@ export async function readClaimPartsMissing(
   );
 }
 
-/** The cancelled servisan parts were taken for afterwards, with the parts still out on each. */
+/**
+ * The cancelled servisan parts were taken for afterwards, with the parts still out on each.
+ * Null too for someone who may not see the stock, whose page would fail to read it.
+ */
 export async function readPartsAfterCancel(
   rt: RepairRuntime,
   conflicts: ModulePort<typeof platformModule> | undefined,
 ): Promise<readonly PartAfterCancel[] | null> {
+  const { inventory } = rt;
+  if (inventory?.hasPermission(INVENTORY_PERMISSION.read) !== true) return null;
   const flagged = await flaggedTickets(rt, conflicts, REPAIR_CONFLICT_KEY.partAfterCancel);
   if (flagged === null) return null;
   return Promise.all(
     flagged.map(async ({ conflict, ticket }) => {
       const used = (
-        await rt.inventory?.query('partsForUse', { useKind: 'repair_ticket', useId: ticket.id })
-      )?.rows[0];
+        await inventory.query('partsForUse', { useKind: 'repair_ticket', useId: ticket.id })
+      ).rows[0];
       const take = used?.movements.find((movement) => movement.qty < 0);
-      const costs =
-        rt.inventory?.hasPermission(INVENTORY_PERMISSION.readCost) === true
-          ? (await rt.inventory.query('useCost', { useKind: 'repair_ticket', useId: ticket.id }))
-              .rows
-          : [];
+      const costs = inventory.hasPermission(INVENTORY_PERMISSION.readCost)
+        ? (await inventory.query('useCost', { useKind: 'repair_ticket', useId: ticket.id })).rows
+        : [];
       const known = costs.flatMap((part) => (part.cost === null ? [] : [part.cost]));
       return {
         conflictId: conflict.id,

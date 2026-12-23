@@ -532,6 +532,47 @@ test.each([ANSWERS, ...Object.keys(WATCHED)])('%s', (read) => {
   expect(madeUp[read] ?? {}).toEqual(real[read] ?? {});
 });
 
+test('a joined customer asked for a review once is not asked again on either record', async () => {
+  const { store } = await realStore(7502);
+  const now = store.now();
+  for (const w of [store, await madeUpStore(true, now)]) {
+    const home = async (customer: Fields): Promise<{ ticketId: string; customerId: string }> => {
+      const made = await take(w, { customer, peripherals: [] });
+      const id = { ticketId: made.ticketId };
+      await run(w, 'technician', 'claimTicket', id);
+      await run(w, 'technician', 'startWork', { ...id, beforePhotos: [w.receipt()] });
+      await run(w, 'technician', 'markRepaired', {
+        ...id,
+        afterPhotos: [w.receipt()],
+        note: 'Selesai',
+      });
+      await hands(w, id, 750_000, false);
+      return made;
+    };
+    const kept = await home(CUSTOMER);
+    const joined = await home({ name: 'Orang Lain', phone: '0812-1111-2222' });
+    const due = async (): Promise<string[]> => {
+      const tomorrow = storeDayBounds(soon(w)).start + 24 * HOUR;
+      const offsetMs = 9 * HOUR;
+      const today = Math.floor((tomorrow + offsetMs) / (24 * HOUR));
+      const reviewDue = { days: 1, today, offsetMs };
+      const { rows } = await w.repair('owner').query('listTickets', { filter: { reviewDue } });
+      const ours = [kept.ticketId, joined.ticketId];
+      return ours.filter((id) => rows.some((row) => row.id === id));
+    };
+    expect(await due()).toEqual([kept.ticketId, joined.ticketId]);
+    await run(w, 'owner', 'joinCustomers', {
+      customerId: joined.customerId,
+      into: kept.customerId,
+    });
+    await run(w, 'counter', 'recordReminder', { ticketId: joined.ticketId, about: 'review' });
+    expect(await due()).toEqual([]);
+    await expect(
+      run(w, 'counter', 'recordReminder', { ticketId: kept.ticketId, about: 'review' }),
+    ).rejects.toThrow();
+  }
+});
+
 test('every read of Servis and Permintaan is watched, and shows something', () => {
   const shown = new Set(Object.keys(real).map((read) => WATCHED[read]?.query));
   const queries = [...Object.keys(repairModule.queries), ...Object.keys(approvalsModule.queries)];

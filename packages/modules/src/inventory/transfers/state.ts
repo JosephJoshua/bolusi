@@ -53,7 +53,8 @@ export function transferStage(
   lines: readonly Pick<TransferLineState, 'arrived' | 'missing'>[],
 ): TransferStage {
   if (lines.some((line) => line.missing < 0)) return 'over';
-  if (cancelled) return 'cancelled';
+  // An arrival settled on a cancelled transfer and then voided leaves its parts to place again.
+  if (cancelled && lines.every((line) => line.missing === 0)) return 'cancelled';
   if (lines.every((line) => line.missing === 0)) return 'done';
   return lines.some((line) => line.arrived > 0) ? 'partial' : 'sent';
 }
@@ -75,13 +76,15 @@ export function transferActions(state: Pick<TransferState, 'stage' | 'lines' | '
     settleOver: state.stage === 'over',
     // Parts written off or taken back can still turn up: the receiver records them, and the
     // transfer then reads as over for the sender to settle as arrived.
-    receive: !state.cancelled && state.lines.some((line) => line.arrived < line.sent),
+    receive: state.lines.some(
+      (line) => line.arrived < line.sent && (!state.cancelled || line.missing > 0),
+    ),
   };
 }
 
 /** Whether nothing of it is at the other store or may still get there: all of it came back. */
 export const transferUndone = (lines: readonly TransferLineState[]): boolean =>
-  lines.every((line) => line.arrived === 0 && line.back >= line.sent);
+  lines.every((line) => line.arrived === 0 && line.back - line.arrivedLate >= line.sent);
 
 /** One part's state from what was sent and what its arrivals and settlements add up to. */
 export function lineState(
