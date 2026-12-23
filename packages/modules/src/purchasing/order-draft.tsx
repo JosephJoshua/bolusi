@@ -5,6 +5,7 @@ import { useState } from 'react';
 
 import type { DraftStanding } from '../screen-kit/draft.js';
 import { useSaveOrder } from './actions.js';
+import { useOftenFaulty } from './often-faulty.js';
 import { orderMessage, type SendToSupplier } from './order-message.js';
 import { tp, type PurchasingKey } from './i18n.js';
 import {
@@ -171,7 +172,16 @@ export function useOrderDraftForm(draft: OrderDraftInput, start: OrderDraft) {
   );
   const rows = suppliers.status === 'ready' ? suppliers.data : [];
   const missing = orderMissing(order);
+  const oftenFaulty = useOftenFaulty();
   return {
+    /** What keeps coming back faulty among what it orders, each named, as the card has no row for it. */
+    faulty: [
+      { id: order.supplierId ?? '', note: oftenFaulty.supplier(order.supplierId) },
+      ...order.lines.map((line) => {
+        const note = oftenFaulty.item(line.itemId);
+        return { id: line.itemId, note: note === null ? null : `${line.name}: ${note}` };
+      }),
+    ].flatMap(({ id, note }) => (note === null ? [] : [{ id, note }])),
     runner,
     order,
     setOrder,

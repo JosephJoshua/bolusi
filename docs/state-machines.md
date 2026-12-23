@@ -125,7 +125,8 @@ the store's stock (`repair/awaited-part.ts`). One op carries one flag, so a corr
 below the list is flagged below the list. A **warranty claim** is a new servisan linking to a repaired one
 that went home; it runs the same machine. Its reason (`claim-reason.ts`) is read from its history: the last
 Selesai or correction not taken back. **Belum masuk Rusak** flags a Selesai blamed on a part
-while the claim put nothing into Rusak.
+while the claim put nothing into Rusak. **Sering kembali rusak** flags the part, or its supplier,
+once claims blamed on it are far more than usual (`apps/server/src/reports/often-faulty.ts`).
 
 **Price lines:** `intake` at opening; a technician's proposal or a counter
 change waiting for the customer is `proposed`, then `applied` or `declined`.

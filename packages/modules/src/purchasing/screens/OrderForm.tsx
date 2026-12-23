@@ -41,7 +41,9 @@ import {
   setQty,
   type OrderDraft,
 } from '../order-form.js';
+import { useOftenFaulty } from '../often-faulty.js';
 import { usePurchasingQuery } from '../runtime.js';
+import { FaultyNote } from './FaultyNote.js';
 import { PickField } from '../../screen-kit/screens/pick.js';
 import { supplierOptions } from '../order-form.js';
 
@@ -92,6 +94,7 @@ export function OrderForm({
     onRegisterDiscardGuard,
     testID,
   });
+  const oftenFaulty = useOftenFaulty();
   const [reloadNonce, setReloadNonce] = useState(0);
   const suppliers = usePurchasingQuery(
     async (rt) => (await rt.query('listSuppliers', {})).rows,
@@ -166,14 +169,20 @@ export function OrderForm({
             rows.length === 0 ? (
               <Text style={styles.muted}>{tp('purchasing.form.noSuppliers')}</Text>
             ) : (
-              <PickField
-                options={supplierOptions(rows)}
-                value={draft.supplierId}
-                onChange={(supplierId) => onChange({ ...draft, supplierId })}
-                onOpen={onPickSupplier}
-                placeholder={tp('purchasing.supplier.pick')}
-                testID={`${testID}.supplier`}
-              />
+              <View style={styles.supplier}>
+                <PickField
+                  options={supplierOptions(rows)}
+                  value={draft.supplierId}
+                  onChange={(supplierId) => onChange({ ...draft, supplierId })}
+                  onOpen={onPickSupplier}
+                  placeholder={tp('purchasing.supplier.pick')}
+                  testID={`${testID}.supplier`}
+                />
+                <FaultyNote
+                  note={oftenFaulty.supplier(draft.supplierId)}
+                  testID={`${testID}.supplier.faulty`}
+                />
+              </View>
             )
           }
         </QueryView>
@@ -196,15 +205,22 @@ export function OrderForm({
           <Rows>
             {draft.lines.map((line) => (
               <View key={line.itemId} style={styles.line} testID={`${testID}.line.${line.itemId}`}>
-                <View style={styles.lineTop}>
-                  <Text style={styles.lineName}>{line.name}</Text>
-                  <TextButton
-                    label={tp('purchasing.form.remove')}
-                    accessibilityLabel={`${tp('purchasing.form.remove')} ${line.name}`}
-                    tone="danger"
-                    onPress={() => onChange(removeLine(draft, line.itemId))}
-                    edge="end"
-                    testID={`${testID}.line.${line.itemId}.remove`}
+                <View style={styles.lineHead}>
+                  {' '}
+                  <View style={styles.lineTop}>
+                    <Text style={styles.lineName}>{line.name}</Text>
+                    <TextButton
+                      label={tp('purchasing.form.remove')}
+                      accessibilityLabel={`${tp('purchasing.form.remove')} ${line.name}`}
+                      tone="danger"
+                      onPress={() => onChange(removeLine(draft, line.itemId))}
+                      edge="end"
+                      testID={`${testID}.line.${line.itemId}.remove`}
+                    />
+                  </View>
+                  <FaultyNote
+                    note={oftenFaulty.item(line.itemId)}
+                    testID={`${testID}.line.${line.itemId}.faulty`}
                   />
                 </View>
                 {lineUnits(line).length === 0 ? null : (
@@ -254,12 +270,15 @@ export function OrderForm({
 const styles = StyleSheet.create({
   noteField: { marginTop: space.xl },
   nota: { alignItems: 'flex-start', gap: space.sm },
+  supplier: { gap: space.sm },
   muted: { ...type.bodySm, color: color.textMuted },
   bleed: { marginHorizontal: -space.lg },
   line: {
     paddingVertical: space.md,
     gap: space.sm,
   },
+  // What is said of the part stays with its name, not with its count.
+  lineHead: { gap: space.xs },
   lineTop: { flexDirection: 'row', alignItems: 'baseline', gap: space.md },
   lineName: { ...type.bodyBold, color: color.text, flex: 1 },
   caption: { ...type.caption, color: color.textMuted },

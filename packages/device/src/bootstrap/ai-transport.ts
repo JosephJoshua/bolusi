@@ -5,7 +5,7 @@
 //
 // No queue: the photo itself uploads through the media queue when the device is online. Until the
 // server has it, or while there is no connection, the answer is `notYet` and the screen asks again.
-import type { NotaReadOutcome } from '@bolusi/modules/purchasing';
+import type { NotaReadOutcome, OftenFaultyOutcome } from '@bolusi/modules/purchasing';
 import type { CountSheetReadOutcome, StockElsewhereOutcome } from '@bolusi/modules/inventory';
 import type { ReceiptReadOutcome } from '@bolusi/modules/money';
 import type { HandoverPhotoAnswer, PriceListReadOutcome } from '@bolusi/modules/repair';
@@ -29,6 +29,7 @@ import {
   CheckHandoverPhotoRes,
   OverviewRes,
   ReportRes,
+  OftenFaultyRes,
   StockElsewhereRes,
   type OverviewReq,
   ConversationRes,
@@ -652,6 +653,21 @@ export function createFetchStockElsewhere(
     if (typeof response === 'string') return { kind: response };
     if (!response.ok) return { kind: response.status === 403 ? 'denied' : 'unavailable' };
     const parsed = StockElsewhereRes.safeParse(await response.json().catch(() => null));
+    return parsed.success ? { kind: 'listed', res: parsed.data } : { kind: 'unavailable' };
+  };
+}
+
+/** Sering rusak: the parts and suppliers that keep coming back faulty, read live as the person. */
+export function createFetchOftenFaulty(
+  config: AiTransportConfig,
+): (actingUserId: string) => () => Promise<OftenFaultyOutcome> {
+  return (actingUserId) => async () => {
+    const response = await personCall(config, actingUserId, '/stock/often-faulty', {
+      method: 'GET',
+    });
+    if (typeof response === 'string') return { kind: response };
+    if (!response.ok) return { kind: 'unavailable' };
+    const parsed = OftenFaultyRes.safeParse(await response.json().catch(() => null));
     return parsed.success ? { kind: 'listed', res: parsed.data } : { kind: 'unavailable' };
   };
 }

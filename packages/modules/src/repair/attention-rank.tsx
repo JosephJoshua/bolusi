@@ -49,6 +49,7 @@ const SECTION_BAND: Readonly<Record<AttentionSection, AttentionBand>> = {
   cancelFee: 'loss',
   partAfterCancel: 'loss',
   claimPart: 'loss',
+  oftenFaulty: 'loss',
   margins: 'loss',
   accessory: 'other',
   handoverPhoto: 'loss',

@@ -449,6 +449,7 @@ const NOTIFICATION_KEY = {
   order: 'core.settings.notifyOrder',
   booking: 'core.settings.notifyBooking',
   reorder: 'core.settings.notifyReorder',
+  ahead: 'core.settings.notifyAhead',
   messages: 'core.settings.notifyMessages',
   chat: 'core.settings.notifyChat',
   reminder: 'core.settings.notifyReminder',

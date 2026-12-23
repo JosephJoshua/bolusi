@@ -48,6 +48,7 @@ import {
   createFetchCharts,
   createFetchConversations,
   createFetchCountSheetReader,
+  createFetchOftenFaulty,
   createFetchStockElsewhere,
   createFetchHandoverPhotoCheck,
   createFetchPriceListReader,
@@ -609,6 +610,12 @@ function createRepair(
     }),
     // Stok di toko lain, read live as the person.
     stockElsewhere: createFetchStockElsewhere({
+      baseUrl: apiBaseUrl(),
+      deviceToken: () => keystore.loadDeviceToken(),
+      personSession: (userId) => app.person.sessionFor(userId),
+    }),
+    // What keeps coming back faulty, said on an order form.
+    oftenFaulty: createFetchOftenFaulty({
       baseUrl: apiBaseUrl(),
       deviceToken: () => keystore.loadDeviceToken(),
       personSession: (userId) => app.person.sessionFor(userId),

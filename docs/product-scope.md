@@ -1921,6 +1921,12 @@ Agreed with the owner, so owners see which repairs, parts and suppliers keep com
 - **Suppliers only when certain:** stock keeps no batches, so a part counts for a supplier only if
   they alone brought it since the store last had none (a Kiriman carries this to the other store).
   Everything else is "Supplier tidak pasti".
+- **The alert:** a part or supplier with at least 3 faulty returns in 90 days, and at least twice the
+  usual for the same repair types, goes to Perlu dicek as "Sering kembali rusak", which opens the
+  report. The usual is never taken as less than 2%. A part is flagged before its supplier, and not
+  again while the flag waits or for 30 days after. Whoever orders sees "Sering rusak: 5 dari 18
+  dalam 90 hari" under that part or supplier, counted over every store. It never blocks an order,
+  and offline the order says nothing.
 
 ## Open product choices
 
