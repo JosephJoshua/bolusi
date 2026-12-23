@@ -5,14 +5,20 @@
  */
 import { OWNER_POWER_PERMISSIONS } from '@bolusi/core';
 
+import { MONEY_PERMISSION } from '../money/constants.js';
 import { tm } from '../money/i18n.js';
 import { PAY_PERMISSION } from '../pay/constants.js';
-import { PURCHASING_PERMISSION } from '../purchasing/constants.js';
 import { heldInPractice, holdOutside, type HeldOutside } from '../shared/outside.js';
 
 import { useEffect, useRef, useState } from 'react';
 
-import { DEMO_NAMES, DEMO_REPAIR_ROLES, demoRepairRuntime, type DemoRepairRole } from './demo.js';
+import {
+  DEMO_NAMES,
+  DEMO_REPAIR_ROLES,
+  demoRepairRuntime,
+  type DemoRepairOptions,
+  type DemoRepairRole,
+} from './demo.js';
 import { opensAttention } from './flows.js';
 import type { RepairKey } from './i18n.js';
 import { PRACTICE_PHOTO, PRACTICE_RECEIPT, PRACTICE_SIGNATURE } from './practice-photo.js';
@@ -50,16 +56,42 @@ export function practiceNames(
 }
 
 /**
- * Who a person is in the made-up store: whoever there may do at least what they do. What that one
- * may do besides is left out by their own permissions.
+ * Who a person is in the made-up store: whoever there does the work most like theirs. It says which
+ * servisan, sales and requests there are theirs, never what they may do.
  */
 function practiceRole({ tasks, hasPermission }: PracticeStart): DemoRepairRole {
-  if (opensAttention({ hasPermission })) {
-    return hasPermission(PURCHASING_PERMISSION.buy) ? 'owner' : 'manager';
+  if (OWNER_POWER_PERMISSIONS.some(hasPermission)) return 'owner';
+  // The payments to check there came in at the counter, and nobody checks their own.
+  if (opensAttention({ hasPermission }) || hasPermission(MONEY_PERMISSION.checkPayments)) {
+    return 'manager';
   }
-  if (tasks.length === 0) return 'owner';
   if (!tasks.includes('work')) return 'counter';
   return tasks.length === 1 ? 'technician' : 'manager';
+}
+
+/**
+ * What they may do in the made-up store: what they may for real, of all it can do. A lesson keeps to
+ * what whoever it is told of may do too, so its steps are the ones it tells.
+ */
+function practisedPermissions(
+  { hasPermission, limitOf }: PracticeStart,
+  lessonAs: DemoRepairRole | undefined,
+): NonNullable<DemoRepairOptions['practising']> {
+  const { permissions }: { readonly permissions: readonly string[] } =
+    DEMO_REPAIR_ROLES[lessonAs ?? 'owner'];
+  // The made-up store's own amounts: a real limit of Rp 0 would leave nothing to practise.
+  const limits = Object.entries(DEMO_REPAIR_ROLES.manager.limits).filter(([permission]) =>
+    lessonAs === undefined ? limitOf(permission) !== null : lessonAs === 'manager',
+  );
+  return {
+    permissions: permissions.filter(
+      (permission) =>
+        hasPermission(permission) &&
+        // The person's own pay is about them, not about a job to learn.
+        permission !== PAY_PERMISSION.own,
+    ),
+    limits: Object.fromEntries(limits),
+  };
 }
 
 /** Printing that says it did, with no paper used and no printer needed. */
@@ -91,17 +123,13 @@ function withoutLostCarts(sales: SalesPort): SalesPort {
 export function practiceRuntime(
   start: PracticeStart,
   now: number,
-  as: DemoRepairRole = practiceRole(start),
+  /** Who a lesson is told of; left out to try things freely. */
+  lessonAs?: DemoRepairRole,
 ): RepairRuntime {
-  const { hasPermission } = start;
-  const demo = demoRepairRuntime(as, {
+  const demo = demoRepairRuntime(lessonAs ?? practiceRole(start), {
     now,
     settled: true,
-    offers: (permission) =>
-      hasPermission(permission) &&
-      // The person's own pay is about them, not about a job to learn.
-      permission !== PAY_PERMISSION.own,
-    practisingOwner: OWNER_POWER_PERMISSIONS.some(hasPermission),
+    practising: practisedPermissions(start, lessonAs),
   });
   /** The pictures that are not of a phone. */
   const pictures = new Map<string, string>();
@@ -160,13 +188,13 @@ export function usePractice(
   /** Told each command that went through and each message or print held back, which is how a lesson knows its job is done. */
   onDone?: CommandHeard,
   /** Who to be in the made-up store, for a lesson whose work waits with someone there. */
-  as: DemoRepairRole = practiceRole(start),
+  lessonAs?: DemoRepairRole,
 ): Practice {
   const tell = useRef(onDone);
   tell.current = onDone;
   // Built once: a practice keeps its store until it is left.
   const [runtime] = useState<RepairRuntime>(() => {
-    const made = practiceRuntime(start, clock(), as);
+    const made = practiceRuntime(start, clock(), lessonAs);
     const hear: CommandHeard = (command, input) => tell.current?.(command, input);
     return {
       ...heard(made, hear),
@@ -194,7 +222,7 @@ export function usePractice(
   }, [held]);
   return {
     runtime,
-    userId: DEMO_REPAIR_ROLES[as].userId,
+    userId: runtime.userId,
     said: held === null ? 'repair.practice.safe' : HELD_KEY[held.what],
     held: held !== null,
   };

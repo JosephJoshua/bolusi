@@ -1661,7 +1661,8 @@ Agreed with the owner: someone with no primary schooling can do the job unaided.
 - Their own half-done intake, handover or cart comes before Mulai after the app was closed.
 - **Latihan** guides a person through each job on the real screens one step at a time, then lets
   them try freely. It runs in a made-up store that lives only in memory: no database, key or
-  connection, new each time, with the places the person's own role has. WhatsApp and printing are
+  connection, new each time, with exactly what the person's own role may do, a made role included,
+  and limited only where they are for real (by the made-up store's amounts). WhatsApp and printing are
   held back too, and the strip on top says so. A lock ends it. So practice never reaches real
   stock, money, customers or reports.
 - Every role has lessons, owners and Manajer included (owner, 2026-12-22): "proper, comprehensive,

@@ -111,6 +111,7 @@ const CODES: Partial<Record<Refusal, string>> = {
   documentNotFound: 'ENTITY_NOT_FOUND',
   notThisStore: 'PERMISSION_DENIED',
   ownEntry: 'PERMISSION_DENIED',
+  checkedByOwner: 'PERMISSION_DENIED',
   paymentNotFound: 'ENTITY_NOT_FOUND',
   cashMoveNotFound: 'ENTITY_NOT_FOUND',
   countNotFound: 'ENTITY_NOT_FOUND',
@@ -659,6 +660,9 @@ function checkPayment(book: DemoBook, input: Input): void {
   }
   if (book.isOwner(book.actor())) return;
   if (entry.createdBy === book.actor()) throw refuse('ownEntry');
+  if (entry.checkedOutcome !== null && entry.checkedBy !== null && book.isOwner(entry.checkedBy)) {
+    throw refuse('checkedByOwner');
+  }
 }
 
 function recordBookEntry(book: DemoBook, input: Input): void {
