@@ -1,4 +1,5 @@
-// The document picker bindings: for a PDF sent in the staff chat (at the end of this file), and for
+// The document picker bindings: for a PDF sent in the staff chat (at the end of this file), for a
+// file sent with a question to Tanya AI, and for
 // `InventoryRuntime.pickSpreadsheet` (the Olsera import, the sheet of
 // debts from before Bolusi): the system file picker, limited to Excel workbooks and CSV files, then
 // the chosen file's bytes. Native only, and not
@@ -8,18 +9,23 @@ import { Directory, File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 
 import type { InventoryRuntime } from '@bolusi/modules/inventory/screens';
+import type { PickedFile } from '@bolusi/modules/screen-kit';
+import { ASK_FILE_MAX_BYTES } from '@bolusi/schemas';
 
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
-export const pickSpreadsheet: NonNullable<InventoryRuntime['pickSpreadsheet']> = async () => {
+const SHEET_MIMES = [
+  XLSX_MIME,
+  'application/vnd.ms-excel',
+  'text/csv',
+  'text/comma-separated-values',
+  'application/octet-stream',
+];
+
+/** The bytes of a file chosen with the system picker, null when it is over `maxBytes`. */
+async function pickBytes(type: string[], maxBytes: number): Promise<PickedFile | null> {
   const result = await DocumentPicker.getDocumentAsync({
-    type: [
-      XLSX_MIME,
-      'application/vnd.ms-excel',
-      'text/csv',
-      'text/comma-separated-values',
-      'application/octet-stream',
-    ],
+    type,
     copyToCacheDirectory: true,
     multiple: false,
   });
@@ -27,12 +33,25 @@ export const pickSpreadsheet: NonNullable<InventoryRuntime['pickSpreadsheet']> =
   if (asset === undefined) return null;
   const file = new File(asset.uri);
   try {
-    return { name: asset.name, bytes: new Uint8Array(await file.arrayBuffer()) };
+    const { name } = asset;
+    if (file.size > maxBytes) return { name, bytes: null };
+    return { name, bytes: new Uint8Array(await file.arrayBuffer()) };
   } finally {
-    // The cached copy is only needed while it is read; the import keeps nothing on disk.
+    // The cached copy is only needed while it is read: nothing of it stays on disk.
     if (file.exists) file.delete();
   }
+}
+
+export const pickSpreadsheet: NonNullable<InventoryRuntime['pickSpreadsheet']> = async () => {
+  const picked = await pickBytes(SHEET_MIMES, Infinity);
+  return picked === null || picked.bytes === null
+    ? null
+    : { name: picked.name, bytes: picked.bytes };
 };
+
+/** A PDF, Excel or CSV file for a question to Tanya AI. */
+export const pickQuestionFile = (): Promise<PickedFile | null> =>
+  pickBytes(['application/pdf', ...SHEET_MIMES, 'text/plain'], ASK_FILE_MAX_BYTES);
 
 /** What the phone gives the chat for a PDF: the system file picker and the "open with" sheet. */
 export interface ChatDocumentPlatform {

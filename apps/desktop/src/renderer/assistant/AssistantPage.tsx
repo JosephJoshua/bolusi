@@ -41,6 +41,7 @@ import { type AiMemory, type AskChoice } from '@bolusi/schemas';
 import { holdLastWord, t } from '@bolusi/i18n';
 import {
   draftReceipt,
+  keptFiles,
   keptPhotos,
   useChartSaves,
   useChat,
@@ -88,6 +89,7 @@ import {
   Bell,
   Bookmark,
   BookmarkX,
+  Paperclip,
   Plus,
   RotateCcw,
   ThumbsDown,
@@ -106,7 +108,8 @@ import {
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { AnswerBlocks, AnswerFoot, type SourceProps } from './AnswerView.js';
-import { AddPhoto, AskedPhotos, StagedPhotos } from './QuestionPhotos.js';
+import { AskedFiles, Attach, StagedFiles, StagedNotes, takeIn } from './QuestionFiles.js';
+import { AskedPhotos, StagedPhotos } from './QuestionPhotos.js';
 import { ReminderDraftCard, ReminderHeading, ReminderNews, Reminders } from './Reminders.js';
 
 const TEST_ID = 'desktop.assistant';
@@ -165,6 +168,7 @@ export function AssistantPage({
     rate: controls.rateTurn,
     maxLength: ASSISTANT_QUESTION_MAX,
     photoQuestion: t('auth.assistant.photo.question'),
+    fileQuestion: t('auth.assistant.file.question'),
     photoParts,
   });
   const verdicts = useFindingVerdicts(controls.judgeFinding);
@@ -205,8 +209,9 @@ export function AssistantPage({
           sawTold(outcome.id);
           kept.show(
             outcome.id,
-            outcome.turns.map(({ photos, ...turn }) => ({
+            outcome.turns.map(({ photos, files, ...turn }) => ({
               ...turn,
+              files: keptFiles(files),
               photos: keptPhotos(photos, (id) => controls.questionPhoto(outcome.id, id)),
               offered: false,
               stopped: false,
@@ -1041,6 +1046,7 @@ function Conversation({
 }): React.JSX.Element {
   const scroller = useRef<HTMLDivElement>(null);
   const field = useRef<HTMLTextAreaElement>(null);
+  const [dropping, setDropping] = useState(false);
   const { question, setQuestion } = chat;
   const voice = useVoice({
     recorder: useWebVoiceRecorder(),
@@ -1121,7 +1127,35 @@ function Conversation({
       </div>
     );
   return (
-    <div className="flex min-w-0 flex-1 flex-col">
+    <div
+      className="relative flex min-w-0 flex-1 flex-col"
+      onDragOver={(event) => {
+        if (offline || !event.dataTransfer.types.includes('Files')) return;
+        event.preventDefault();
+        setDropping(true);
+      }}
+      onDragLeave={(event) => {
+        // Moving onto something inside is not leaving.
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false);
+      }}
+      onDrop={(event) => {
+        setDropping(false);
+        if (offline || event.dataTransfer.files.length === 0) return;
+        event.preventDefault();
+        if (takeIn(event.dataTransfer.files, chat.photos, chat.files)) field.current?.focus();
+      }}
+    >
+      {dropping ? (
+        <div
+          className="pointer-events-none absolute inset-3 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-primary bg-surface/90"
+          data-testid={`${TEST_ID}.drop`}
+        >
+          <p className="flex items-center gap-3 text-title font-semibold text-text">
+            <Paperclip size={24} className="text-primary" aria-hidden />
+            {t('auth.assistant.file.drop')}
+          </p>
+        </div>
+      ) : null}
       <div
         ref={scroller}
         className="min-h-0 flex-1 overflow-y-auto px-6 pb-6 [scrollbar-gutter:stable_both-edges]"
@@ -1177,10 +1211,7 @@ function Conversation({
         onPaste={(event) => {
           // Cells and formatted text come with a picture of themselves: the text is what is pasted.
           if (offline || event.clipboardData.getData('text/plain') !== '') return;
-          const picture = [...event.clipboardData.files].find(({ type }) =>
-            type.startsWith('image/'),
-          );
-          if (picture !== undefined && chat.photos.paste(picture)) event.preventDefault();
+          if (takeIn(event.clipboardData.files, chat.photos, chat.files)) event.preventDefault();
         }}
         onSubmit={(event) => {
           event.preventDefault();
@@ -1197,6 +1228,8 @@ function Conversation({
             />
           )}
           <StagedPhotos photos={chat.photos} />
+          <StagedFiles files={chat.files} />
+          <StagedNotes photos={chat.photos} files={chat.files} full={chat.full} />
           {voice.busy ? (
             <VoiceBar voice={voice} />
           ) : (
@@ -1212,8 +1245,13 @@ function Conversation({
               )}
               label={t('auth.assistant.field')}
               leading={
-                offline || chat.photos.sources.length === 0 ? undefined : (
-                  <AddPhoto photos={chat.photos} onAdded={() => field.current?.focus()} />
+                offline ||
+                (chat.photos.sources.length === 0 && chat.files.add === undefined) ? undefined : (
+                  <Attach
+                    photos={chat.photos}
+                    files={chat.files}
+                    onAdded={() => field.current?.focus()}
+                  />
                 )
               }
               maxLength={ASSISTANT_QUESTION_MAX}
@@ -1377,6 +1415,7 @@ function Turn({
       ) : (
         <>
           <AskedPhotos photos={turn.photos} />
+          <AskedFiles files={turn.files} />
           <p
             className="max-w-[85%] self-end whitespace-pre-wrap rounded-lg rounded-br-sm bg-info-bg px-4 py-2 text-body text-text"
             data-testid={`${TEST_ID}.asked`}

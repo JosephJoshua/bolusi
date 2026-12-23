@@ -10,13 +10,16 @@ import type { CountSheetReadOutcome, StockElsewhereOutcome } from '@bolusi/modul
 import type { ReceiptReadOutcome } from '@bolusi/modules/money';
 import type { HandoverPhotoAnswer, PriceListReadOutcome } from '@bolusi/modules/repair';
 import type { KtpReadOutcome, OrderReader } from '@bolusi/modules/sales';
-import type { AssistantFailure, TranscribeOutcome } from '../models/assistant/model.js';
+import type { AskFailure, TranscribeOutcome } from '../models/assistant/model.js';
 
 export type { TranscribeOutcome };
 import { StaffAdminError } from '@bolusi/core';
 import type { App, MonthCloseReq, ReportReq, TaxSettings } from '@bolusi/schemas';
 import {
   AiUsageRes,
+  ASK_FILE_TROUBLES,
+  type AskFile,
+  type AskFileTrouble,
   type AskPhoto,
   AskEvent,
   AskRes,
@@ -288,12 +291,14 @@ export const AI_ASK_TIMEOUT_MS = 90_000;
 
 /** What asking "Tanya AI" a question came to. */
 export type AskOutcome =
-  { readonly kind: 'answered'; readonly res: AskRes } | { readonly kind: AssistantFailure };
+  { readonly kind: 'answered'; readonly res: AskRes } | { readonly kind: AskFailure };
 
 /** How a question being answered is followed: what it is doing now, and its answer as it is written. */
 export interface AskFollow {
   /** The photos sent with the question, made small on this device. */
   readonly photos?: readonly AskPhoto[];
+  /** The PDF, Excel and CSV files sent with it, whole. */
+  readonly files?: readonly AskFile[];
   /** The question was offered and tapped, not written: nothing is learned from it. */
   readonly offered?: boolean;
   /** Aborted when the person stops waiting: the server stops the answer too. */
@@ -368,8 +373,20 @@ function askFailure(code: string): AskOutcome {
   }
 }
 
+/** What is wrong with a file sent, when that is why the question was refused. */
+async function fileTroubleOf(response: Response): Promise<AskFileTrouble | null> {
+  if (response.status === 413) return 'tooLarge';
+  const body = (await response.json().catch(() => null)) as {
+    error?: { details?: { file?: unknown } };
+  } | null;
+  return ASK_FILE_TROUBLES.find((one) => one === body?.error?.details?.file) ?? null;
+}
+
 /** How much longer an answer may take to start for each photo sent, on a store's slow connection. */
 const PHOTO_UPLOAD_MS = 20_000;
+/** And for each kilobyte of a file, at a slow 50 KB a second, with the time it takes to read. */
+const FILE_UPLOAD_MS_PER_KB = 20;
+const FILE_READ_MS = 25_000;
 
 export function createFetchAssistant(config: AiTransportConfig): AssistantPort {
   const doFetch = config.fetchImpl ?? fetch;
@@ -380,10 +397,14 @@ export function createFetchAssistant(config: AiTransportConfig): AssistantPort {
     const abort = new AbortController();
     // Waiting ends when the person stops, or when no word has come for this long.
     const photos = follow.photos ?? [];
-    let timer = setTimeout(
-      () => abort.abort(),
-      AI_ASK_TIMEOUT_MS + photos.length * PHOTO_UPLOAD_MS,
-    );
+    const files = follow.files ?? [];
+    const uploading =
+      photos.length * PHOTO_UPLOAD_MS +
+      files.reduce(
+        (sum, { data }) => sum + FILE_READ_MS + (data.length / 1024) * FILE_UPLOAD_MS_PER_KB,
+        0,
+      );
+    let timer = setTimeout(() => abort.abort(), AI_ASK_TIMEOUT_MS + uploading);
     const stillComing = () => {
       clearTimeout(timer);
       timer = setTimeout(() => abort.abort(), AI_ASK_TIMEOUT_MS);
@@ -408,6 +429,7 @@ export function createFetchAssistant(config: AiTransportConfig): AssistantPort {
             app,
             ...(follow?.offered === true ? { offered: true } : {}),
             ...(photos.length === 0 ? {} : { photos }),
+            ...(files.length === 0 ? {} : { files }),
             ...(conversationId === undefined ? {} : { conversationId }),
           }),
         });
@@ -415,6 +437,10 @@ export function createFetchAssistant(config: AiTransportConfig): AssistantPort {
         return { kind: 'offline' };
       }
       if (!response.ok) {
+        if (response.status === 413 || response.status === 422) {
+          const trouble = await fileTroubleOf(response);
+          return { kind: trouble === null ? 'unavailable' : `file.${trouble}` };
+        }
         const outcome = await outcomeOf(response);
         return outcome.kind === 'notYet' ? { kind: 'offline' } : outcome;
       }

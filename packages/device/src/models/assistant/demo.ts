@@ -2,6 +2,8 @@
 // controls the apps use on a server, so the screens draw real figures. NODE-SAFE.
 import {
   AI_CHARTS_MAX,
+  type AskedFile,
+  type AskEntry,
   type AskRes,
   type MemoriesRes,
   type ChartSpec,
@@ -430,6 +432,67 @@ const DEMO_PHOTO_ANSWER: AskRes = {
   followUps: ['Apakah nota ini sudah dicatat?', 'Berapa stok LCD Samsung A14 sekarang?'],
 };
 
+/** A price list of theirs, held against what was paid last. */
+const demoFilePrice = (
+  at: number,
+  title: string,
+  row: string,
+  fileRp: number,
+  boughtRp: number,
+  status: string,
+  sure = true,
+): AskEntry => ({
+  id: `demo-file-${String(at)}`,
+  storeId: DEMO_SORONG.id,
+  storeName: DEMO_SORONG.name,
+  title,
+  customerName: null,
+  at: Date.UTC(2026, 10, 30 - at * 4),
+  value: { value: fileRp, unit: 'rp' },
+  status: { text: status, alert: fileRp > boughtRp, ...(fileRp < boughtRp ? { good: true } : {}) },
+  facts: [
+    ...(row.toLowerCase() === title.toLowerCase() ? [] : [`Di dokumen: ${row}`]),
+    ...(sure ? [] : ['Mungkin bukan barang yang sama']),
+  ],
+  lines: [],
+  figures: [{ label: 'Harga beli terakhir', value: boughtRp, unit: 'rp' }],
+  record: null,
+});
+const demoFileAnswer = (name: string): AskRes => ({
+  answer:
+    'Dari 48 barang di daftar ini, 31 ada di toko Anda. **5 naik**, 2 turun, dan 24 tetap. Yang paling naik **LCD Samsung A14**, dari Rp\u00a0170.000 menjadi Rp\u00a0185.000.\n[[S1]]',
+  sources: [
+    {
+      ref: 'S1',
+      kind: 'filePrices',
+      about: name,
+      found: 7,
+      rows: [
+        demoFilePrice(
+          1,
+          'LCD Samsung A14 OEM',
+          'LCD SAMSUNG A14 OEM',
+          185_000,
+          170_000,
+          'Naik 8,8%',
+        ),
+        demoFilePrice(2, 'LCD iPhone 11', 'LCD IP 11 INCELL', 640_000, 700_000, 'Turun 8,6%'),
+        demoFilePrice(3, 'Baterai Vivo Y12', 'BATRE VIVO Y12', 105_000, 100_000, 'Naik 5%'),
+        demoFilePrice(
+          4,
+          'LCD Xiaomi Redmi Note 10',
+          'LCD REDMI NOTE 10 4G/5G',
+          265_000,
+          255_000,
+          'Naik 3,9%',
+          false,
+        ),
+      ],
+    },
+  ],
+  followUps: ['Barang mana yang tidak ada di toko?', 'Bandingkan dengan harga jual'],
+});
+
 interface DemoConversation {
   readonly id: string;
   updatedAt: number;
@@ -440,6 +503,7 @@ interface DemoConversation {
     readonly summary?: SummaryRes;
     readonly reminded?: true;
     readonly photos?: readonly string[];
+    readonly files?: readonly AskedFile[];
   }[];
 }
 
@@ -990,6 +1054,7 @@ export function createDemoAssistantControls({
             ),
           }),
       ...(turn.photos === undefined ? {} : { photos: [...turn.photos] }),
+      ...(turn.files === undefined ? {} : { files: [...turn.files] }),
       ...(turn.summary === undefined ? {} : { summary: turn.summary }),
       ...(turn.reminded === undefined ? {} : { reminded: turn.reminded }),
       helpful: null,
@@ -1116,7 +1181,13 @@ export function createDemoAssistantControls({
       // As the server does: choosing, counting, then the answer written a few words at a time.
       const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
       const stopped = () => follow.signal?.aborted === true;
+      const [file] = follow.files ?? [];
+      if (file !== undefined && /terkunci/i.test(file.name)) {
+        await wait(500);
+        return { kind: 'file.locked' };
+      }
       const res =
+        (file === undefined ? null : demoFileAnswer(file.name)) ??
         demoCorrection(question, conversationId) ??
         demoRemember(question) ??
         ((follow.photos ?? []).length > 0 && !/^\s*catat/i.test(question)
@@ -1158,7 +1229,13 @@ export function createDemoAssistantControls({
         demoPhotos.set(id, `data:image/jpeg;base64,${image}`);
         return id;
       });
-      conversation.turns.push({ id: turnId, question, res, photos });
+      const files = (follow.files ?? []).map(({ name, data }): AskedFile => ({
+        id: demoTurnId(),
+        name,
+        kind: /\.pdf$/i.test(name) ? 'pdf' : 'sheet',
+        sizeBytes: Math.floor((data.length * 3) / 4),
+      }));
+      conversation.turns.push({ id: turnId, question, res, photos, files });
       conversation.updatedAt = Date.now();
       const outcome: AssistantOutcome = {
         kind: 'answered',

@@ -585,6 +585,33 @@ test('Tanya AI: pay, attendance, goods on their way, changes and chats are read 
   }
 });
 
+test('Tanya AI: a price list goes with the question and is held against what was paid', async ({
+  page,
+}) => {
+  await open(page, 'assistant', 'ready');
+  const add = async (source: 'file' | 'document'): Promise<void> => {
+    await page.getByTestId('assistant-composer.attach').click();
+    await page.getByTestId(`assistant-photo-source-${source}`).click();
+  };
+  await add('document');
+  await expect(page.getByTestId('assistant-staged-file-0')).toBeVisible();
+  await check(page, 'screens', 'assistant-file-staged');
+  await add('file');
+  await add('document');
+  await expect(page.getByTestId('assistant-composer.attach')).toHaveCount(0);
+  await check(page, 'screens', 'assistant-file-most');
+  await page.getByTestId('assistant-staged-file-remove-1').click();
+  await page.getByTestId('assistant-staged-remove-0').click();
+  await page.getByTestId('assistant-composer.field').first().fill('Apa saja yang naik?');
+  await page.getByTestId('assistant-composer.send').click();
+  const turn = page.getByTestId('assistant-turn').last();
+  await expect(turn.getByTestId('assistant-asked-files')).toBeVisible();
+  await expect(turn.getByTestId('assistant-list')).toBeVisible();
+  await check(page, 'screens', 'assistant-file-answer');
+  await turn.getByTestId('assistant-asked-files').scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'assistant-file-asked');
+});
+
 test('Tanya AI: a photo goes with the question and opens whole from it', async ({ page }) => {
   await open(page, 'assistant', 'ready');
   const add = async (source: 'camera' | 'file'): Promise<void> => {

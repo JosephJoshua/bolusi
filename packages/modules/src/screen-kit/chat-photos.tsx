@@ -1,10 +1,11 @@
 // Photos sent with a question to Tanya AI (docs/ai.md, "Photos in a question"). A photo is taken or
 // picked as any other, and is sent as a small copy inside the question: the file itself stays on
 // this device, unattached to anything, unless the person saves work it is the receipt of.
-import { ASK_PHOTOS_MAX, type AiDraft, type AskPhoto, type MediaRef } from '@bolusi/schemas';
+import { ASK_ATTACHED_MAX, type AiDraft, type AskPhoto, type MediaRef } from '@bolusi/schemas';
 import { useCallback, useRef, useState } from 'react';
 
 import { useLive } from './charts.js';
+import type { PickedFile } from './chat-files.js';
 import { capturedThumbnailRef, type CapturedMedia, type PhotoCapture } from './media.js';
 import { useThumbnailState, type ThumbnailLoader, type ThumbnailState } from './thumbnail.js';
 
@@ -22,6 +23,8 @@ export interface ChatPhotoParts {
   readonly load: ThumbnailLoader;
   /** The same photo as it is sent; null when it cannot be read. */
   readonly read: (photo: MediaRef) => Promise<AskPhoto | null>;
+  /** Chooses a PDF, Excel or CSV file on the device; null when the person backs out. */
+  readonly pickFile?: (() => Promise<PickedFile | null>) | undefined;
 }
 
 /** A photo of a question, in this conversation or one opened again. */
@@ -39,6 +42,8 @@ export interface QuestionPhoto {
 /** The photos waiting to go with the next question. */
 export interface ChatPhotos {
   readonly staged: readonly QuestionPhoto[];
+  /** Those staged and on their way. */
+  readonly held: number;
   /** What more can be added now; none while the question holds the most. */
   readonly sources: readonly ChatPhotoSource[];
   readonly add: (source: ChatPhotoSource) => void;
@@ -52,7 +57,8 @@ export interface ChatPhotos {
   readonly clear: () => void;
 }
 
-export function useChatPhotos(parts: ChatPhotoParts | undefined): ChatPhotos {
+/** `others`: how many files the question holds beside them. */
+export function useChatPhotos(parts: ChatPhotoParts | undefined, others: number): ChatPhotos {
   const [staged, setStaged] = useState<readonly QuestionPhoto[]>([]);
   // Those being taken, picked or made ready; each has its place among the most a question holds.
   const [coming, setComing] = useState(0);
@@ -112,10 +118,12 @@ export function useChatPhotos(parts: ChatPhotoParts | undefined): ChatPhotos {
     setFailed(false);
   }, []);
 
-  const full = staged.length + coming >= ASK_PHOTOS_MAX;
+  const held = staged.length + coming;
+  const full = held + others >= ASK_ATTACHED_MAX;
   const keep = parts?.keep;
   return {
     staged,
+    held,
     sources: full
       ? []
       : [

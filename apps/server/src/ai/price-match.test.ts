@@ -33,16 +33,23 @@ describe('a row of a price list', () => {
     ['LCD Samsung A14', 'LCD Samsung A14 OEM'],
     // A model of two phones.
     ['LCD iPhone 11 / XR 6.1', 'LCD iPhone 11'],
+    // One maker's list leaves its name out, and says the colour.
+    ['LCD A15 hitam', 'LCD Samsung A15 OEM'],
   ])('%s is only maybe %s', (row, id) => {
     expect(match(row)).toEqual({ id, sure: false });
   });
 
-  it.each(['LCD Samsung A16 OEM', 'LCD Oppo A57', 'LCD iPhone 12', 'Obeng set', ''])(
-    '"%s" is none of ours',
-    (row) => {
-      expect(match(row)).toBeNull();
-    },
-  );
+  it.each([
+    'LCD Samsung A16 OEM',
+    'LCD Oppo A57',
+    'LCD iPhone 12',
+    'Konektor cas Samsung A14',
+    'Backdoor iPhone 11',
+    'Obeng set',
+    '',
+  ])('"%s" is none of ours', (row) => {
+    expect(match(row)).toBeNull();
+  });
 });
 
 describe('a price as written', () => {

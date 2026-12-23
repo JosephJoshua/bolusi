@@ -27,6 +27,12 @@ const VARIANTS: ReadonlySet<string> = new Set(
     ' ',
   ),
 );
+/** Makers: a list for one maker leaves its name out. */
+const MAKERS: ReadonlySet<string> = new Set(
+  'samsung galaxy apple iphone ip xiaomi redmi poco oppo vivo realme infinix tecno itel huawei nokia asus honor'.split(
+    ' ',
+  ),
+);
 /** How many come in a pack says nothing of what it is. */
 const PACK = /\b\d+\s*(?:pcs|pc|buah|unit|set|lembar)\b/g;
 
@@ -57,6 +63,31 @@ function wordsOf(name: string): { readonly all: ReadonlySet<string>; readonly te
 }
 
 const documentOf = (text: string) => ({ id: '', text: [text], rank: 0 });
+
+/** Whether a text holds a word, a typo or another word for it included. */
+const holds = (text: string, word: string): boolean => {
+  const query = compileQuery(word, DEFAULT_SYNONYMS);
+  return query !== null && scoreDocument(query, documentOf(text)) >= SURE_MATCH;
+};
+
+/** Each names a thing the other does not ("LCD" and "Konektor cas"): two kinds of goods. */
+function differ(
+  ours: ReadonlySet<string>,
+  row: string,
+  rows: ReadonlySet<string>,
+  name: string,
+): boolean {
+  const lacksOne = (all: ReadonlySet<string>, other: ReadonlySet<string>, text: string) =>
+    [...all].some(
+      (word) =>
+        !other.has(word) &&
+        !/\d/.test(word) &&
+        !VARIANTS.has(word) &&
+        !MAKERS.has(word) &&
+        !holds(text, word),
+    );
+  return lacksOne(ours, rows, row) && lacksOne(rows, ours, name);
+}
 
 /** Finds what a row of a price list is among the goods; null when it is none of them. */
 export function goodsMatcher(goods: readonly OwnGoods[]): (name: string) => GoodsMatch | null {
@@ -102,7 +133,7 @@ export function goodsMatcher(goods: readonly OwnGoods[]): (name: string) => Good
           scoreDocument(query, documentOf(one.name)),
           one.query === null ? 0 : scoreDocument(one.query, documentOf(name)),
         );
-        if (words < MIN_SCORE) return [];
+        if (words < MIN_SCORE || differ(one.all, name, row.all, one.name)) return [];
         return [
           {
             id: one.id,

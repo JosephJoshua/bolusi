@@ -2,10 +2,11 @@
 // each with what came back, the one being typed, and the person's history of earlier ones, all
 // kept on the server only. One question at a time; a stopped question, or one from a conversation
 // the person has left, never lands. Phone and PC draw this state; the rules live here once.
-import type { AskPhoto, AskStep } from '@bolusi/schemas';
+import { ASK_ATTACHED_MAX, type AskFile, type AskPhoto, type AskStep } from '@bolusi/schemas';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useLive, useLoaded } from './charts.js';
+import { useHeldFiles, type ChatFiles, type QuestionFile } from './chat-files.js';
 import {
   useChatPhotos,
   type ChatPhotoParts,
@@ -18,6 +19,7 @@ export interface ChatTurn<O> {
   readonly key: string;
   readonly question: string;
   readonly photos: readonly QuestionPhoto[];
+  readonly files: readonly QuestionFile[];
   /** Asked with a tap rather than written; one opened again no longer says. */
   readonly offered: boolean;
   readonly outcome: O | null;
@@ -40,6 +42,8 @@ export interface ChatFollow {
   readonly offered: boolean;
   /** The photos sent with it. */
   readonly photos: readonly AskPhoto[];
+  /** The files sent with it. */
+  readonly files: readonly AskFile[];
   /** Aborted when the person stops: the answer stops being written on the server too. */
   readonly signal: AbortSignal;
   readonly onStep: (step: AskStep) => void;
@@ -64,7 +68,10 @@ export interface ChatState<O> {
   readonly question: string;
   readonly setQuestion: (text: string) => void;
   readonly photos: ChatPhotos;
-  /** Something typed, or a photo to ask about, and nothing being asked. */
+  readonly files: ChatFiles;
+  /** The question holds the most photos and files it can. */
+  readonly full: boolean;
+  /** Something typed, or a photo or file to ask about, and nothing being asked. */
   readonly canAsk: boolean;
   /** A question is being answered now. */
   readonly asking: boolean;
@@ -75,7 +82,7 @@ export interface ChatState<O> {
   readonly submit: () => void;
   /** Asks a suggested question as it is (a follow-up, an example, a choice of a question back). */
   readonly ask: (question: string) => void;
-  /** Asks a question of the conversation again as it was, with its photos. */
+  /** Asks a question of the conversation again as it was, with its photos and files. */
   readonly again: (key: string) => void;
   /** Stops waiting for the answer being asked; it never lands. */
   readonly stop: () => void;
@@ -94,6 +101,7 @@ export function useChat<O>({
   maxLength,
   photoParts,
   photoQuestion,
+  fileQuestion,
 }: {
   readonly ask: (
     question: string,
@@ -107,14 +115,29 @@ export function useChat<O>({
   readonly photoParts?: ChatPhotoParts | undefined;
   /** What is asked of a photo sent without words. */
   readonly photoQuestion: string;
+  /** And of a file. */
+  readonly fileQuestion: string;
 }): ChatState<O> {
   const [question, setText] = useState('');
   const [turns, setTurns] = useState<readonly ChatTurn<O>[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const live = useLive();
-  const photos = useChatPhotos(photoParts);
+  const heldFiles = useHeldFiles();
+  const photos = useChatPhotos(photoParts, heldFiles.held);
   const { clear: clearPhotos } = photos;
+  const { take: takeFile, clear: clearFiles } = heldFiles;
+  const pickFile = photoParts?.pickFile;
+  const room = photos.held + heldFiles.held < ASK_ATTACHED_MAX;
+  const files: ChatFiles = {
+    ...heldFiles,
+    add: pickFile === undefined || !room ? undefined : () => takeFile(pickFile),
+    bring: (read) => {
+      if (pickFile === undefined || !room) return false;
+      takeFile(read);
+      return true;
+    },
+  };
   // Bumped by asking, stop, reset and opening: what was started under an older one is dropped.
   const generation = useRef(0);
   const keys = useRef(0);
@@ -124,7 +147,11 @@ export function useChat<O>({
   const setQuestion = useCallback((text: string) => setText(text.slice(0, maxLength)), [maxLength]);
 
   const askNow = useCallback(
-    (text: string, offered: boolean, sent: readonly QuestionPhoto[] = []) => {
+    (
+      text: string,
+      offered: boolean,
+      sent: Pick<ChatTurn<O>, 'photos' | 'files'> = { photos: [], files: [] },
+    ) => {
       const trimmed = text.trim().slice(0, maxLength);
       if (asking || trimmed === '') return;
       generation.current += 1;
@@ -136,7 +163,8 @@ export function useChat<O>({
         {
           key,
           question: trimmed,
-          photos: sent,
+          photos: sent.photos,
+          files: sent.files,
           offered,
           outcome: null,
           stopped: false,
@@ -158,7 +186,8 @@ export function useChat<O>({
       };
       void ask(trimmed, conversationId ?? undefined, {
         offered,
-        photos: sent.flatMap(({ own }) => (own === null ? [] : [own.sent])),
+        photos: sent.photos.flatMap(({ own }) => (own === null ? [] : [own.sent])),
+        files: sent.files.flatMap((file) => (file.sent === null ? [] : [file.sent])),
         signal: abort.signal,
         onStep: (step) => update({ step }),
         onText: (written) => update({ written }),
@@ -182,17 +211,21 @@ export function useChat<O>({
   const askAgain = useCallback(
     (key: string) => {
       const turn = turns.find((one) => one.key === key);
-      if (turn !== undefined) askNow(turn.question, turn.offered, turn.photos);
+      if (turn !== undefined) askNow(turn.question, turn.offered, turn);
     },
     [askNow, turns],
   );
-  const hasPhotos = photos.staged.length > 0;
-  const canAsk = !asking && !photos.reading && (question.trim() !== '' || hasPhotos);
+  const staged = { photos: photos.staged, files: files.staged };
+  const hasMore = staged.photos.length + staged.files.length > 0;
+  const canAsk =
+    !asking && !photos.reading && !files.reading && (question.trim() !== '' || hasMore);
   const submit = () => {
     if (!canAsk) return;
     const wordless = question.trim() === '';
-    askNow(wordless ? photoQuestion : question, wordless, photos.staged);
+    const about = staged.files.length > 0 ? fileQuestion : photoQuestion;
+    askNow(wordless ? about : question, wordless, staged);
     clearPhotos();
+    clearFiles();
   };
 
   const stop = useCallback(() => {
@@ -215,7 +248,8 @@ export function useChat<O>({
     setAsking(false);
     setText('');
     clearPhotos();
-  }, [clearPhotos]);
+    clearFiles();
+  }, [clearFiles, clearPhotos]);
 
   const opening = useCallback(() => {
     generation.current += 1;
@@ -252,6 +286,8 @@ export function useChat<O>({
     question,
     setQuestion,
     photos,
+    files,
+    full: photos.staged.length + files.staged.length >= ASK_ATTACHED_MAX,
     canAsk,
     asking,
     turns,

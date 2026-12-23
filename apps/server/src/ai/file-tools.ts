@@ -143,7 +143,7 @@ function changeText(change: number): string {
 
 export const FILE_TOOLS = {
   read_file: tool({
-    description: `Read more rows of a file they sent: those holding some words, or on from a row. At most ${String(ROWS_READ)} rows at a time.`,
+    description: `Read more rows of a file they sent: those holding some words, or on from a row. At most ${String(ROWS_READ)} rows at a time. This answers what the file itself says of something, such as its price there, also when it is none of our goods.`,
     args: z.object({
       file: FILE,
       part: PART,
@@ -267,7 +267,9 @@ export const FILE_TOOLS = {
             Number(b.match.sure) - Number(a.match.sure) || Math.abs(b.change) - Math.abs(a.change),
         );
       const shown = args.only === 'unknown' ? [] : wanted;
-      const rows = shown.slice(0, ASK_RECORDS_MAX).map((one): EntryOf & { storeName: string } => {
+      const listing = shown.slice(0, ASK_RECORDS_MAX);
+      const rows = listing.map((one): EntryOf & { storeName: string } => {
+        const title = names.get(one.match.id) ?? '';
         const up = one.change > 0;
         const over = one.fileRp - one.own.rp;
         const status =
@@ -280,17 +282,17 @@ export const FILE_TOOLS = {
           id: `${file.id}-${String(one.part)}-${String(one.row.at)}`,
           storeId: one.own.storeId,
           storeName: on.person.stores.find(({ id }) => id === one.own.storeId)?.name ?? '',
-          title: names.get(one.match.id) ?? '',
+          title,
           at: one.own.at,
           value: { value: one.fileRp, unit: 'rp' },
           status: status.alert || one.change === 0 ? status : { ...status, good: true },
           facts: [
-            `Di file: ${one.name}`,
+            // Said only where the file words it otherwise.
+            ...(notaWord(one.name) === notaWord(title) ? [] : [`Di dokumen: ${one.name}`]),
             ...(one.match.sure ? [] : ['Mungkin bukan barang yang sama']),
           ],
           figures: [
             figure(args.against === 'bought' ? 'Harga beli terakhir' : 'Harga jual', one.own.rp),
-            figure('Selisih', Math.abs(over)),
           ],
         };
       });
@@ -319,15 +321,15 @@ export const FILE_TOOLS = {
       };
       return {
         result: listed(
-          rows.map((one) => ({
-            ours: one.title,
-            inFile: one.facts?.[0]?.slice('Di file: '.length),
-            fileRp: one.value?.value,
-            [args.against === 'bought' ? 'lastBoughtRp' : 'soldForRp']: one.figures?.[0]?.value,
-            differenceRp: one.figures?.[1]?.value,
-            status: one.status?.text,
-            ...(one.at == null ? {} : { boughtOn: at(one.at), boughtAt: one.storeName }),
-            ...(one.facts?.length === 2 ? { maybeAnotherItem: true } : {}),
+          listing.map(({ name, fileRp, own, match }, i) => ({
+            ours: rows[i]!.title,
+            inFile: name,
+            fileRp,
+            [args.against === 'bought' ? 'lastBoughtRp' : 'soldForRp']: own.rp,
+            differenceRp: Math.abs(fileRp - own.rp),
+            status: rows[i]!.status?.text,
+            ...(own.at === null ? {} : { boughtOn: at(own.at), boughtAt: rows[i]!.storeName }),
+            ...(match.sure ? {} : { maybeAnotherItem: true }),
           })),
           shown.length,
           told,

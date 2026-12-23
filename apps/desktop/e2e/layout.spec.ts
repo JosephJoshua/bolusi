@@ -1808,6 +1808,39 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.waitForTimeout(250);
     await shoot(page, { path: path.join(ARTIFACTS, `assistant-photo-open-${size}.png`) });
     await page.keyboard.press('Escape');
+    // A price list dropped on the page goes with the question; one that needs a password says so.
+    await page.getByTestId('desktop.assistant.new').click();
+    const dropFile = (name: string, only?: 'dragover'): Promise<void> =>
+      listAsk.evaluate(
+        (element, { name, only }) => {
+          const dataTransfer = new DataTransfer();
+          const bytes = new Uint8Array(84_000);
+          bytes.set([0x50, 0x4b]);
+          dataTransfer.items.add(new File([bytes], name));
+          for (const type of only === undefined ? ['dragover', 'drop'] : [only]) {
+            element.dispatchEvent(
+              new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true }),
+            );
+          }
+        },
+        { name, only },
+      );
+    await dropFile('Daftar harga LCD Desember.xlsx', 'dragover');
+    await expect(page.getByTestId('desktop.assistant.drop')).toBeVisible();
+    await shoot(page, { path: path.join(ARTIFACTS, `assistant-file-drop-${size}.png`) });
+    await dropFile('Daftar harga LCD Desember.xlsx');
+    await expect(page.getByTestId('desktop.assistant.stagedFiles')).toBeVisible();
+    await check(`assistant-file-staged-${size}`);
+    await page.getByTestId('desktop.assistant.photo.add').click();
+    await check(`assistant-file-sources-${size}`);
+    await page.keyboard.press('Escape');
+    await page.getByTestId('desktop.assistant.composer.send').click();
+    await expect(lastTurn().getByTestId('desktop.assistant.answer')).toBeVisible();
+    await check(`assistant-file-answer-${size}`);
+    await dropFile('Daftar harga terkunci.xlsx');
+    await page.getByTestId('desktop.assistant.composer.send').click();
+    await expect(lastTurn()).toContainText('kata sandi');
+    await check(`assistant-file-locked-${size}`);
     // What it is told to remember shows under the answer and in its list, and is forgotten there.
     await page.getByTestId('desktop.assistant.new').click();
     await listAsk

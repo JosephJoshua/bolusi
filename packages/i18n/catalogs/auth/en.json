@@ -788,7 +788,7 @@
     "placeholder": "Type your question",
     "photo": {
       "reading": "Preparing the photo",
-      "most": "At most {count} photos.",
+      "most": "At most {count} photos and documents.",
       "question": "Please explain this photo."
     },
     "send": "Send question",
@@ -1040,8 +1040,8 @@
       "changes": "change history",
       "customers": "customers",
       "whatsApp": "customers’ WhatsApp",
-      "file": "the file you sent",
-      "filePrices": "the prices in the file"
+      "file": "the document you sent",
+      "filePrices": "the prices in the document"
     },
     "list": {
       "inChat": "chat {name}",
@@ -1086,7 +1086,7 @@
         "changes": "Change history",
         "customers": "Customers",
         "whatsApp": "Customer WhatsApp",
-        "filePrices": "Prices in the file"
+        "filePrices": "Prices in the document"
       },
       "done": "Done",
       "lastHere": "Last here {day}",
@@ -1199,6 +1199,21 @@
         "unavailable": "Not saved yet. Try again."
       },
       "everyStore": "Every store"
+    },
+    "file": {
+      "add": "Add a photo or document",
+      "pick": "PDF or Excel",
+      "remove": "Remove document",
+      "reading": "Preparing the document",
+      "question": "Please explain what is in this document.",
+      "pdf": "PDF",
+      "sheet": "Excel",
+      "csv": "CSV",
+      "unreadable": "This document can’t be read. Send a PDF, Excel or CSV file.",
+      "locked": "This document needs a password. Save it without one, then send it again.",
+      "empty": "This document is empty.",
+      "tooLarge": "The document is too large. Send only the part you need.",
+      "drop": "Drop here to ask about it"
     }
   },
   "charts": {
