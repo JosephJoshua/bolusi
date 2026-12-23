@@ -108,12 +108,12 @@ export function trackingFacts(
 
 /** The sender notes it while it is not cancelled. */
 export function canTrack(
-  transfer: Pick<TransferDetailRow, 'direction' | 'stage'>,
+  transfer: Pick<TransferDetailRow, 'direction' | 'cancelledAt'>,
   reader: { hasPermission(permissionId: string): boolean },
 ): boolean {
   return (
     transfer.direction === 'out' &&
-    transfer.stage !== 'cancelled' &&
+    transfer.cancelledAt === null &&
     reader.hasPermission(INVENTORY_PERMISSION.transfer)
   );
 }

@@ -29,7 +29,7 @@ import type { TransferDetailRow } from '../src/inventory/index.js';
 import { reorderPlan, transferSupplies } from '../src/inventory/index.js';
 import { settlesLost, type FlaggedTransferRecord } from '../src/inventory/transfers/flags.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
-import { transferLate } from '../src/inventory/transfers/tracking-view.js';
+import { canTrack, transferLate } from '../src/inventory/transfers/tracking-view.js';
 
 beforeAll(() => {
   initI18n({ locale: 'id' });
@@ -785,6 +785,8 @@ describe('cancelling', () => {
       const row = await transfer(phone, transferId);
       expect(row).toMatchObject({ stage: 'sent', missingQty: 5 });
       expect(row.can).toMatchObject({ receive: true, settleMissing: true, cancel: false });
+      // How a cancelled Kiriman travels can no longer be noted.
+      expect(canTrack(row, { hasPermission: () => true })).toBe(false);
     }
     // Perlu dipesan at B counts them as coming.
     const plan = await reorderPlan(
