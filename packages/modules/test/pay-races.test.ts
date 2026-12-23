@@ -1,7 +1,5 @@
 // Every pair of steps two offline devices can take on one person's kasbon and pay, from every
-// situation it can be in (support/races.ts). Commission is left out: the server lets a payout made
-// before the device heard of a change stand by when each op reached it, which only its own log says
-// (pay/rules.ts `heardLess`).
+// situation it can be in (support/races.ts). Commission is in commission-races.test.ts.
 import { expect, test } from 'vitest';
 
 import { DomainError } from '@bolusi/core';
@@ -44,6 +42,7 @@ const monthBefore = (at: number): string => {
 };
 
 const payMonth = (monthAt: (at: number) => string): RaceStep<Paid> => ({
+  stands: true,
   run: async (h, userId) =>
     h.pay(
       'payMonth',
@@ -61,6 +60,7 @@ const payMonth = (monthAt: (at: number) => string): RaceStep<Paid> => ({
 });
 
 const repay = (amountOf: (balance: number) => number): RaceStep<Paid> => ({
+  stands: true,
   run: async (h, userId) => {
     const amount = amountOf((await kasbonOf(h, userId)).balance);
     return h.pay('repayAdvance', { userId, amount, account: 'cash', note: null }, h.ownerId);
