@@ -144,6 +144,7 @@ function Lines({
               note={noteOf?.(line.itemId) ?? null}
               testID={`${testID}.line.${line.itemId}.faulty`}
             />
+            {line.note === undefined ? null : <Text style={styles.caption}>{line.note}</Text>}
             {line.swap === undefined ? null : (
               <TextButton
                 label={line.swap}

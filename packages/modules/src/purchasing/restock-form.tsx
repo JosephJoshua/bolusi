@@ -14,6 +14,7 @@ import { useActionRunner, type ActionRunner, type QueryState } from '../screen-k
 import { useInventoryRuntime, type InventoryRuntime } from '../inventory/runtime.js';
 import { INVENTORY_PERMISSION, MAX_TRANSFER_LINES } from '../inventory/constants.js';
 import { DEFAULT_ARRIVAL_DAYS } from '../inventory/reorder.js';
+import { SLOW_DAYS } from '../inventory/slow-items.js';
 import {
   lowStockLines,
   waitingCaption,
@@ -35,8 +36,10 @@ export interface RestockLine {
   readonly coming: number;
   /** The servisan here waiting for it, by number; empty when it only runs low. */
   readonly waiting: readonly string[];
-  /** Lying still at the store it is asked of. */
+  /** Asked of a store that has it lying still: "Stok di sini" then, beside that store's name. */
   readonly idle?: boolean;
+  /** On its own line: why it is offered or asked of that store, or what is asked beside this. */
+  readonly note?: string;
   /** Its button to get it from the other place instead: "Minta 12 dari Sorong". */
   readonly swap?: string;
 }
@@ -45,9 +48,10 @@ export interface RestockLine {
 export function restockCaption(line: RestockLine): string {
   return joinFactsWhole([
     waitingCaption(line.waiting) ?? '',
-    tp('purchasing.restock.stock', { count: line.onHand }),
+    tp(line.idle === true ? 'purchasing.restock.stockHere' : 'purchasing.restock.stock', {
+      count: line.onHand,
+    }),
     line.coming > 0 ? tp('purchasing.restock.coming', { count: line.coming }) : '',
-    line.idle === true ? tp('purchasing.restock.idle') : '',
   ]);
 }
 
@@ -274,22 +278,35 @@ export function arrangeRestock(
     const fromStore = offer !== null && offer.first !== swapped.has(part.itemId);
     let line = part;
     if (offer !== null) {
+      const { storeId, storeName: name, qty: count, rest } = offer;
+      const why = tp('purchasing.restock.idle', { days: SLOW_DAYS, name });
       if (fromStore) {
-        ask(offer.storeId, offer.storeName, {
+        ask(storeId, name, {
           ...part,
-          qty: offer.qty,
+          qty: count,
           idle: true,
+          note: why,
           swap:
             source === null
-              ? tp('purchasing.restock.notAsked')
-              : tp('purchasing.restock.fromSupplier', { count: part.qty, name: source.name }),
+              ? tp('purchasing.restock.notAsked', { name })
+              : tp(
+                  rest > 0 ? 'purchasing.restock.allSupplier' : 'purchasing.restock.fromSupplier',
+                  {
+                    count: part.qty,
+                    name: source.name,
+                  },
+                ),
         });
-        if (offer.rest === 0) continue;
-        line = { ...part, qty: offer.rest };
+        if (rest === 0) continue;
+        line = { ...part, qty: rest, note: tp('purchasing.restock.askedToo', { count, name }) };
       } else {
         line = {
           ...part,
-          swap: tp('purchasing.restock.fromStore', { count: offer.qty, name: offer.storeName }),
+          note: why,
+          swap: tp(rest > 0 ? 'purchasing.restock.someStore' : 'purchasing.restock.fromStore', {
+            count,
+            name,
+          }),
         };
       }
     }

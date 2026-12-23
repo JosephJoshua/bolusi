@@ -140,6 +140,9 @@ function Lines({
               note={noteOf?.(line.itemId) ?? null}
               testId={`${testId}.line.${line.itemId}.faulty`}
             />
+            {line.note === undefined ? null : (
+              <span className="text-small text-text-muted">{line.note}</span>
+            )}
             {line.swap === undefined ? null : (
               <Button
                 variant="text"

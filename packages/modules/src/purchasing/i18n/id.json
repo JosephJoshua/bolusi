@@ -633,10 +633,14 @@
     "saveAsks": "Kirim {count} permintaan barang",
     "asked": "{count} permintaan barang dikirim.",
     "askHint": "Dikirim sekarang sebagai permintaan barang.",
-    "idle": "Lama tidak keluar di sana",
+    "idle": "Sudah {days} hari lebih tidak keluar dari {name}.",
     "fromStore": "Minta {count} dari {name}",
     "fromSupplier": "Pesan {count} ke {name}",
-    "notAsked": "Tidak jadi diminta"
+    "notAsked": "Jangan minta dari {name}",
+    "stockHere": "Stok di sini {count}",
+    "someStore": "Minta {count} di antaranya dari {name}",
+    "allSupplier": "Pesan semua ({count}) ke {name}",
+    "askedToo": "{count} pcs lagi akan diminta dari {name}."
   },
   "supplierPage": {
     "owed": "Tagihan belum dibayar",
