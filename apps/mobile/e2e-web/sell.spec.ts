@@ -68,8 +68,15 @@ test('a Kasir sells a tempered glass and a case colour for cash', async ({ page 
   await expect(page.getByTestId('sales.sell.checkout.total').first()).toContainText('Rp');
   await shoot(page, 'checkout');
 
+  // "Tahan" keeps its place and size whatever the primary says ("Tampilkan QR", "Simpan penjualan").
+  const hold = page.getByTestId('sales.sell.checkout.hold').first();
+  await page.getByText('QRIS BCA', { exact: true }).first().click();
+  await expect(page.getByTestId('sales.sell.checkout.primary').first()).toContainText('QR');
+  const underQris = (await hold.boundingBox())!;
   await tap(page, 'sales.sell.checkout.pay.line0.method.cash');
   await fill(page, 'sales.sell.checkout.pay.line0.tendered', '1100000');
+  const underCash = (await hold.boundingBox())!;
+  expect([underCash.x, underCash.width]).toEqual([underQris.x, underQris.width]);
   await shoot(page, 'checkout-cash');
   await tap(page, 'sales.sell.checkout.primary');
   // A large change is checked before the sale is saved.
@@ -91,7 +98,8 @@ test('a Kasir sells a tempered glass and a case colour for cash', async ({ page 
     fullPage: true,
   });
   await receipt.close();
-  await expect(page.getByTestId('sales.sell.done.print').first()).toContainText('Cetak ulang');
+  // The dialog cannot say whether it printed, so the button does not claim a first print.
+  await expect(page.getByTestId('sales.sell.done.print').first()).toContainText('Cetak struk');
   await expect(page.getByTestId('sales.sell.done.send').first()).toBeEnabled();
 
   await tap(page, 'sales.sell.done.primary');

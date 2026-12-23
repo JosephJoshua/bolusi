@@ -85,6 +85,10 @@ function useChargedBill(
   return bill.status === 'ready' ? bill.data : null;
 }
 
+/** What the page says once it is saved: the price moves only when the customer agreed. */
+export type PriceChangeDone =
+  'repair.done.priceChanged' | 'repair.done.priceUnagreed' | 'repair.done.priceProposed';
+
 export interface PriceChangeFacts {
   readonly ticketId: string;
   readonly mode: 'change' | 'propose';
@@ -105,7 +109,7 @@ export function usePriceChange(
     readonly reason: string;
   },
   done: {
-    readonly onDone: () => void;
+    readonly onDone: (said: PriceChangeDone) => void;
     readonly onAsked?: (() => void) | undefined;
     /**
      * Opens "Kurangi tagihan" for this servisan, where the person may lower a bill, filled in with
@@ -155,7 +159,10 @@ export function usePriceChange(
             : runtime.run('proposeQuoteChange', line),
       )
       .then((result) => {
-        if (result !== undefined) (asking ? (done.onAsked ?? done.onDone) : done.onDone)();
+        if (result === undefined) return;
+        if (asking) done.onAsked?.();
+        else if (mode === 'propose') done.onDone('repair.done.priceProposed');
+        else done.onDone(customerAgreed ? 'repair.done.priceChanged' : 'repair.done.priceUnagreed');
       });
   };
 

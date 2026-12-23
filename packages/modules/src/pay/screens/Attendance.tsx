@@ -1058,7 +1058,7 @@ const styles = StyleSheet.create({
     columnGap: space.sm,
     minHeight: touch.min,
   },
-  startText: { flex: 1, minWidth: 160, gap: space.xs },
+  startText: { flex: 1, minWidth: 220, gap: space.xs },
   startAction: { marginRight: -space.sm, marginLeft: 'auto' },
   filter: { marginTop: space['2xl'], marginBottom: space.lg },
   sheetBody: { gap: space.md, paddingBottom: space.md },

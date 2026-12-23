@@ -263,6 +263,7 @@
     "receiptHintScan": "Photograph the receipt to fill the amount, note and category. Without one, photograph what was bought."
   },
   "settle": {
+    "note": "Note: {note}",
     "title": "Cash difference",
     "countedBy": "Counted by {name}, {time}",
     "reason": "Reason",

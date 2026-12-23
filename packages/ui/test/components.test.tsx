@@ -5,7 +5,7 @@
  */
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { act } from 'react';
-import { View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
 import { Avatar, identityColor } from '../src/components/Avatar.js';
 import { Button } from '../src/components/Button.js';
@@ -26,12 +26,32 @@ import {
 } from '../src/components/LoadingState.js';
 import { resolveSyncChip, SyncStatusChip } from '../src/components/SyncStatusChip.js';
 import { dropUnpairedSurrogates, fitWithin, TextInput } from '../src/components/TextInput.js';
+import { TextButton } from '../src/components/TextButton.js';
 import { UnauthorizedState } from '../src/components/UnauthorizedState.js';
 import { border, color, identityPalette, size, touch } from '../src/tokens.js';
 import { fire, isUnwired, render } from './render.js';
 
 afterEach(() => {
   vi.useRealTimers();
+});
+
+describe('TextButton', () => {
+  // On a phone "Ubah" beside a long name broke inside the word.
+  test('a one-word label never gives up its width; a longer one wraps between words', () => {
+    const r = render(
+      <View>
+        <TextButton testID="one" label="Ubah" onPress={vi.fn()} />
+        <TextButton testID="two" label="Lihat semua" onPress={vi.fn()} />
+      </View>,
+    );
+    const shrink = (id: string): unknown => {
+      const { style } = r.get(id).props as { style: unknown };
+      return StyleSheet.flatten(typeof style === 'function' ? style({ pressed: false }) : style)
+        .flexShrink;
+    };
+    expect(shrink('one')).toBe(0);
+    expect(shrink('two')).toBe(1);
+  });
 });
 
 describe('Button (§3.1)', () => {

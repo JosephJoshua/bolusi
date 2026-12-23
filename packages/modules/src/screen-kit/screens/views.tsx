@@ -18,6 +18,7 @@ import {
   space,
   type,
   Text,
+  useViewport,
 } from '@bolusi/ui';
 export { Section } from '@bolusi/ui';
 import { Children, useId, useState, type ReactNode } from 'react';
@@ -194,6 +195,11 @@ export function FlowScreen({
         readonly label: string;
         readonly onPress: () => void;
         readonly disabled?: boolean | undefined;
+        /**
+         * A small step beside a primary whose label changes with what is filled in: it keeps its
+         * own width and the primary the rest, so neither moves under the thumb.
+         */
+        readonly aside?: boolean | undefined;
         readonly testID: string;
       }
     | undefined;
@@ -284,7 +290,7 @@ export function FlowScreen({
                 {question}
               </Text>
             )}
-            <Answers>
+            <Answers aside={secondary?.aside === true}>
               {secondary === undefined ? null : (
                 <Button
                   label={secondary.label}
@@ -322,24 +328,44 @@ export function FlowScreen({
   );
 }
 
+/** Up to this font size the longest primary fits beside an `aside` answer on one line. */
+const ASIDE_MAX_SCALE = 1.15;
+
 /**
  * The bottom answers: side by side in equal halves while every label fits its half on one line,
  * the primary at the end, else each across the full width with the primary on top, so it leads
  * and no label wraps into a taller button. The cells run primary first, laid out from the end.
  */
-function Answers({ children }: { readonly children: ReactNode }): React.JSX.Element {
+function Answers({
+  aside,
+  children,
+}: {
+  readonly aside: boolean;
+  readonly children: ReactNode;
+}): React.JSX.Element {
   const [width, setWidth] = useState(0);
+  const { textScale } = useViewport();
   const cells = Children.toArray(children).reverse();
   // Each cell is at least half the row: two whose labels fit share it equally, and one that needs
   // more pushes the other to a row of its own, where both grow to the full width.
   const half = cells.length < 2 || width === 0 ? undefined : Math.floor((width - space.md) / 2);
+  // By the font size, never by today's label, so the pair keeps one shape.
+  const beside = aside && textScale <= ASIDE_MAX_SCALE;
+  const shape = (index: number) =>
+    half === undefined
+      ? null
+      : beside
+        ? index === 0
+          ? styles.leading
+          : styles.aside
+        : { minWidth: aside ? width : half };
   return (
     <View
       style={styles.answers}
       onLayout={(event: LayoutChangeEvent) => setWidth(event.nativeEvent.layout.width)}
     >
       {cells.map((cell, index) => (
-        <View key={index} style={[styles.answer, half === undefined ? null : { minWidth: half }]}>
+        <View key={index} style={[styles.answer, shape(index)]}>
           {cell}
         </View>
       ))}
@@ -354,6 +380,8 @@ const styles = StyleSheet.create({
   answers: { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: space.md },
   // Its label's one-line width, never squeezed: a label that does not fit moves the answer down.
   answer: { flexGrow: 1, flexShrink: 0, flexBasis: 'auto', maxWidth: '100%' },
+  leading: { flexBasis: 0, flexShrink: 1 },
+  aside: { flexGrow: 0 },
 });
 
 /** Rows in a sheet reach its edges; their text lines up with the sheet's title. */

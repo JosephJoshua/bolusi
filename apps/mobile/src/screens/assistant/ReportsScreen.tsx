@@ -67,6 +67,7 @@ import {
   TextInput,
   color,
   radius,
+  size,
   space,
   numeric,
   type,
@@ -263,20 +264,12 @@ export function ReportsScreen({
         {shown === null ? null : (
           <View style={styles.rangeBlock} testID="reports-range">
             <Text style={styles.range}>{shown.range}</Text>
-            <Text style={styles.compared}>
-              {[
-                shown.compared,
-                // "Diperbarui 04.54" never splits.
-                report.state.kind === 'listed'
-                  ? t('auth.overview.updated', { time: formatTime(report.state.at) }).replace(
-                      ' ',
-                      '\u00a0',
-                    )
-                  : '',
-              ]
-                .filter((part) => part !== '')
-                .join(' · ')}
-            </Text>
+            {shown.compared === '' ? null : <Text style={styles.compared}>{shown.compared}</Text>}
+            {report.state.kind !== 'listed' ? null : (
+              <Text style={styles.compared}>
+                {t('auth.overview.updated', { time: formatTime(report.state.at) })}
+              </Text>
+            )}
           </View>
         )}
         {monthForm.notice === null ? null : (
@@ -962,7 +955,8 @@ const styles = StyleSheet.create({
     gap: space.md,
     marginBottom: space.sm,
   },
-  tableTitle: { flex: 1, gap: space.xs },
+  // The heading's first line shares its middle with the button, whose touch area is taller.
+  tableTitle: { flex: 1, gap: space.xs, paddingTop: (size.control - type.heading.lineHeight) / 2 },
   heading: { ...type.heading, color: color.text },
   blocks: { gap: space.lg },
   blockTitle: { ...type.bodySm, fontWeight: '600', color: color.text, marginBottom: space.xs },

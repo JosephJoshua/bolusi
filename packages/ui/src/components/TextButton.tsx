@@ -43,6 +43,7 @@ const styles = StyleSheet.create({
     gap: space.xs,
     flexShrink: 1,
   },
+  whole: { flexShrink: 0 },
   start: { marginLeft: -space.sm, justifyContent: 'flex-start' },
   end: { marginRight: -space.sm, justifyContent: 'flex-end' },
   // Wraps rather than cut when the room beside it runs out (a large font): labels never truncate.
@@ -79,6 +80,9 @@ export function TextButton({
       style={({ pressed }) => [
         styles.base,
         edge === 'start' ? styles.start : edge === 'end' ? styles.end : null,
+        // One word has nowhere to wrap: beside a long name it gives up no width, or a phone breaks
+        // it inside ("Uba", "h").
+        /\s/.test(label.trim()) ? null : styles.whole,
         { opacity: pressed ? 0.6 : 1 },
       ]}
     >

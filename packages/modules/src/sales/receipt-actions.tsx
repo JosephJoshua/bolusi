@@ -175,7 +175,7 @@ export function useSaleReceipt(
       .then(
         (result) => {
           if (result.kind === 'problem') setProblem(result.message);
-          else if (result.kind !== 'cancelled') {
+          else if (result.kind === 'done') {
             setPrinted(true);
             say(tsales('sales.receipt.printed'));
           }
@@ -221,7 +221,7 @@ export function useSaleReceipt(
       .then(
         (result) => {
           if (result.kind === 'problem') setProblem(result.message);
-          else if (result.kind !== 'cancelled') say(tsales('sales.invoice.printed'));
+          else if (result.kind === 'done') say(tsales('sales.invoice.printed'));
         },
         () => setProblem(tsales('sales.invoice.failed')),
       )

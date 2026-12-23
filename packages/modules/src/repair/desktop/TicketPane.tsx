@@ -1373,7 +1373,7 @@ export function TicketPane({
             {...common}
             mode="change"
             discounted={discountsStanding(row.quoteLines)}
-            onDone={() => finishStep(undefined)}
+            onDone={finishStep}
             onAsked={asked}
             onReduce={(suggested) => setStep({ kind: 'reduce', suggested })}
           />
@@ -1384,7 +1384,7 @@ export function TicketPane({
             {...common}
             mode="propose"
             discounted={discountsStanding(row.quoteLines)}
-            onDone={() => finishStep(undefined)}
+            onDone={finishStep}
             onReduce={(suggested) => setStep({ kind: 'reduce', suggested })}
           />
         );

@@ -3723,7 +3723,7 @@ export default function App(props: AppProps): React.JSX.Element {
                             restoredDraft={visiting ? null : restoredRepairDraft}
                             waitingIntake={visiting ? null : deviceIntake}
                             intakeStartedBy={visiting ? null : intakeStartedBy}
-                            onDraftChange={visiting ? ignoreRepairDraft : publishRepairDraft}
+                            onDraftChange={visiting ? undefined : publishRepairDraft}
                             onOpenSyncStatus={openSyncStatus}
                             syncChip={homeSyncChip}
                             avatar={placeAvatar}
@@ -4394,11 +4394,6 @@ const FILL = { flex: 1 } as const;
 /** The view of Stok each way in from Beranda opens on. */
 const BERANDA_STOCK = { parts: 'active', low: 'low', idle: 'slow' } as const;
 const HIDDEN = { display: 'none' } as const;
-/** A visit keeps no repair draft: the home store's half-done work stays as it was. */
-function ignoreRepairDraft(): void {
-  return;
-}
-
 /**
  * Shell routes whose module surface keeps its own stack and publishes a `SurfaceNav` (task 145), so
  * hardware back asks the surface first: the repair/notes home, the owner's repair settings, and the

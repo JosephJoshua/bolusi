@@ -164,7 +164,12 @@ export function PaymentLines({
                 }
                 testID={`${id}.method`}
               />
-            ) : null}
+            ) : (
+              // The only way there is: named, as "Dibayar dengan" over it promises.
+              <Text style={styles.only} testID={`${id}.method`}>
+                {methods[0]?.label}
+              </Text>
+            )}
             {/* Until a method is picked there is nothing to fill in; the bottom bar asks for it. */}
             {unpicked ? null : (
               <TextInput
@@ -321,6 +326,7 @@ export function PaymentLines({
 const styles = StyleSheet.create({
   lines: { gap: space.xl },
   line: { gap: space.md },
+  only: { ...type.bodyBold, color: color.text },
   // A split's later methods sit under a hairline, so each reads as its own payment.
   nextLine: {
     paddingTop: space.xl,
