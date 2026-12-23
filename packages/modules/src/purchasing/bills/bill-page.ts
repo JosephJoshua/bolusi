@@ -216,7 +216,9 @@ function paymentBlocks(bill: BillDetailRow, mayCancel: boolean): readonly Record
           : [
               {
                 id: 'fromCredit',
-                title: tp('purchasing.bill.fromCredit'),
+                title: tp(
+                  bill.fromCredit > 0 ? 'purchasing.bill.fromCredit' : 'purchasing.bill.givenBack',
+                ),
                 detail: null,
                 warning: null,
                 amount: bill.fromCredit,

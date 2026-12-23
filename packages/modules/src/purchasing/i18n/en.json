@@ -420,6 +420,7 @@
     "balanceDue": "{amount} left",
     "overdue": "Overdue since {date}",
     "fromCredit": "From supplier credit",
+    "givenBack": "Money back from the supplier",
     "credit": "Supplier credit of {amount} goes to the next bill.",
     "listEmptyUnpaid": "Every bill is paid.",
     "listEmptyOverdue": "No bill is overdue.",
