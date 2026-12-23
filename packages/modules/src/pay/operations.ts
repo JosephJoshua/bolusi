@@ -414,6 +414,7 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
     reversal: 'Not reversible: a clock is what happened; the next clock follows it.',
     apply: clockedApplier,
     rule: clockedRule,
+    ownClock: true,
     // Everyone at the store reads who is in: the device shows it to whoever clocks next.
     permission: P.clock,
     read: P.clock,

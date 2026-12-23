@@ -78,7 +78,9 @@ behind adapters. Node tests do not establish native performance or correctness.
   the ticket's history entries when the ticket is opened).
 - A command's ops are stamped after the newest op the device holds on each record they write to
   (core `commandTimestamp`), so a void, an answer or a cancel made on a phone whose clock runs
-  behind the record's phone still folds after that record.
+  behind the record's phone still folds after that record. Nor is it stamped before the last time
+  the server gave the device (`notBeforeServer`), so parts received after hearing of a count come
+  after that count; only clocking in keeps the phone's own time, which its photo has (`ownClock`).
 - An applier reads only its own entity's rows, or names in its payload what it needs from
   another (a cash adjustment names its drawer), and stores JSON with `canonicalJson`
   (`bolusi/canonical-json-in-appliers`), so every device folds the same bytes.

@@ -1,7 +1,9 @@
 // A change made on a phone whose clock runs behind the phone that made its record. Ops fold per
 // record in timestamp order, so without core's `commandTimestamp` the change folded before its
 // record, found nothing, and was lost on every device and the server. Each `b` here has a clock
-// behind `a`'s, has pulled `a`'s record, and acts on it.
+// behind `a`'s, has pulled `a`'s record, and acts on it. Stock is summed in the same order from its
+// last count, so what follows a count is never stamped before the server's last time either
+// (core `notBeforeServer`).
 import { afterEach, expect, test } from 'vitest';
 
 import { intake, openRepairHarness, type RepairHarness } from './support/repair-harness.js';
@@ -104,4 +106,66 @@ test('a supplier payment voided on a phone with a slow clock stays voided', asyn
     credit: number;
   };
   expect(credit.credit).toBe(0);
+});
+
+/** A part `a` counted 5 of, on both devices. */
+async function counted(a: RepairHarness, b: RepairHarness): Promise<string> {
+  const { itemId } = (await a.runInventory(
+    'addItem',
+    { name: 'LCD', code: null, fits: [] },
+    a.ownerId,
+  )) as { itemId: string };
+  await a.runInventory('countStock', { counts: [{ itemId, counted: 5 }] }, a.ownerId);
+  await pullAll(a, b, 1);
+  return itemId;
+}
+
+const shelf = async (h: RepairHarness, itemId: string) => {
+  const item = (await h.queryInventory('getItem', { itemId }, h.ownerId)).rows[0] as {
+    onHand: number;
+    rusak: number;
+  };
+  return [item.onHand, item.rusak];
+};
+
+test('a part broken right after a count, on a phone with a slow clock, leaves the shelf', async () => {
+  const { a, b } = await behind(7600);
+  const itemId = await counted(a, b);
+  await b.runInventory('moveToRusak', { itemId, qty: 1, note: 'Pecah', cause: 'store' }, b.ownerId);
+  await pullAll(b, a, 5000);
+  for (const h of [a, b]) expect(await shelf(h, itemId)).toEqual([4, 1]);
+});
+
+test('parts delivered right after a count, on a phone with a slow clock, stay in stock', async () => {
+  const { a, b } = await behind(7700);
+  const { supplierId } = (await a.purchasing(
+    'addSupplier',
+    { name: 'S', phone: null, note: null },
+    a.ownerId,
+  )) as { supplierId: string };
+  const { itemId } = (await a.runInventory(
+    'addItem',
+    { name: 'LCD', code: null, fits: [] },
+    a.ownerId,
+  )) as { itemId: string };
+  const lines = [{ itemId, qty: 3 }];
+  const { orderId } = (await a.purchasing(
+    'draftOrder',
+    { supplierId, note: null, lines, place: true },
+    a.ownerId,
+  )) as { orderId: string };
+  await a.runInventory('countStock', { counts: [{ itemId, counted: 5 }] }, a.ownerId);
+  await pullAll(a, b, 1);
+  await b.purchasing('receiveOrder', { orderId, lines }, b.cashierId);
+  await pullAll(b, a, 5000);
+  for (const h of [a, b]) expect(await shelf(h, itemId)).toEqual([8, 0]);
+});
+
+test('clocking in keeps the slow clock its photo was taken on', async () => {
+  const { a, b } = await behind(7900);
+  await counted(a, b);
+  b.advance(-3_600_000);
+  const photo = { ...b.photo(1), userId: b.cashierId };
+  await b.pay('clock', { kind: 'in', photo } as never, b.cashierId);
+  expect((await b.ownOps()).at(-1)!.timestamp).toBeLessThan(a.now() - 3_000_000);
 });

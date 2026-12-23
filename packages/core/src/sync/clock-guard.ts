@@ -57,6 +57,15 @@ export function isDeviceClockBehind(reading: ClockReading, now: number): boolean
 }
 
 /**
+ * The time to stamp work with: this device's clock, but never before a time the server already gave
+ * it. Stock is summed in stamp order from its last count, so parts received on a clock a few minutes
+ * slow, after hearing of a count, would come before that count and vanish from stock everywhere.
+ */
+export function notBeforeServer(reading: ClockReading, now: number): number {
+  return Math.max(now, reading.lastServerTime ?? now);
+}
+
+/**
  * Refuse a command on a device whose clock is known to run ahead (DomainError `CLOCK_AHEAD`) or to
  * be behind (`CLOCK_BEHIND`, `isDeviceClockBehind`).
  */

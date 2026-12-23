@@ -12,6 +12,7 @@ export {
   isAheadOfServer,
   isDeviceClockAhead,
   isDeviceClockBehind,
+  notBeforeServer,
   type ClockReading,
 } from './clock-guard.js';
 export { readDeviceRegistry, replaceDeviceRegistry, type DeviceRegistryEntry } from './devices.js';
