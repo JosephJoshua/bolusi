@@ -50,7 +50,7 @@ import {
   type MoneyAccountKind,
   type PaymentAccountKind,
 } from './constants.js';
-import { depositTakenUnseen, depositThatPaid } from './deposits.js';
+import { depositRecordsKnown, depositTakenUnseen, depositThatPaid } from './deposits.js';
 import { categoryList, categoryListProblems, type MoneyCategory } from './categories.js';
 import type {
   DocumentLookup,
@@ -1613,8 +1613,8 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
 
   /**
    * What a customer had left in their deposit as the sending phone knew it: what is left now, plus
-   * what other phones took out of it (spent or gave back) that this one had not pulled yet. On the
-   * device itself (no sync time) only what is left counts.
+   * what other phones took out of it that this one had not pulled yet, over every record that was
+   * theirs then. On the device itself (no sync time) only what is left counts.
    */
   async function depositLeftAsKnown(
     db: Db,
@@ -1622,16 +1622,14 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     customerId: string,
     deviceSyncedAt: number | null,
   ): Promise<number> {
-    const unseen =
-      deviceSyncedAt === null
-        ? 0
-        : await depositTakenUnseen(
-            db as unknown as Parameters<typeof depositTakenUnseen>[0],
-            op,
-            customerId,
-            Math.min(deviceSyncedAt, op.timestamp),
-          );
-    return (await depositLeft(db, storeOf(op), customerId)) + unseen;
+    if (deviceSyncedAt === null) return depositLeft(db, storeOf(op), customerId);
+    const log = db as unknown as Parameters<typeof depositTakenUnseen>[0];
+    const knownFrom = Math.min(deviceSyncedAt, op.timestamp);
+    const records = await depositRecordsKnown(log, op, customerId, knownFrom);
+    return (
+      (await depositHeld(db, storeOf(op), records)) +
+      (await depositTakenUnseen(log, op, records, knownFrom))
+    );
   }
 
   /**

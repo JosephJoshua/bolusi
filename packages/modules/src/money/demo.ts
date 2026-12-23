@@ -1046,14 +1046,15 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         }
         case 'customerDeposit': {
           const documents = input['documents'] as readonly { readonly id: string }[] | undefined;
-          const payers = new Set(
+          const payers =
             documents === undefined
               ? [String(input['customerId'])]
-              : documents.map(({ id }) => options.customerOf?.(id) ?? null),
-          );
-          const customerId = payers.size === 1 ? ([...payers][0] ?? null) : null;
-          const left = customerId === null ? 0 : depositLeft(customerId);
-          return page(left > 0 ? [{ customerId, left }] : []);
+              : documents.map(({ id }) => options.customerOf?.(id) ?? null);
+          const customerId = payers[0] ?? null;
+          const records = customerId === null ? [] : recordsOf(customerId);
+          const one = payers.every((payer) => payer !== null && records.includes(payer));
+          const left = customerId === null || !one ? 0 : depositLeft(customerId);
+          return page(left > 0 ? [{ customerId, left, payers }] : []);
         }
         case 'storeStart': {
           const first = (kind: EntryKind) =>

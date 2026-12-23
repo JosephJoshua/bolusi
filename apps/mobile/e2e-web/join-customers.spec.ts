@@ -64,3 +64,23 @@ test('an owner joins a customer recorded twice, and separates them again', async
   await expect(seen(page, /^sales\.customers\.join\.option\./)).toContainText('Markus Yikwa');
   await shoot(page, 'pick-likely');
 });
+
+test('a customer without a number leaves Titipan once joined to a record that has one', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=owner');
+  await tap(page, 'shell-tabs.sell');
+  await tap(page, 'sell.sections.customers');
+  await seen(page, 'sales.customers.search.field').fill('petrus yikwa');
+  await tap(page, /^sales\.customers\.row\./);
+  const join = seen(page, 'sales.customers.page.join');
+  await join.scrollIntoViewIfNeeded();
+  await expect(page.getByTestId('sales.customers.page.deposit')).toHaveCount(0);
+  await join.click();
+  await seen(page, 'sales.customers.join.search.field').fill('markus yikwa');
+  await tap(page, /^sales\.customers\.join\.option\./);
+  await seen(page, 'sales.customers.join.confirm').getByText('Gabungkan', { exact: true }).click();
+  await expect(seen(page, 'sales.customers.page.deposit')).toBeVisible();
+  await shoot(page, 'number-on-other-record');
+});

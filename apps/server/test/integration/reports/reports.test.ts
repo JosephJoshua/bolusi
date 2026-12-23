@@ -842,6 +842,55 @@ test('Penjualan counts sales by customer, cashier and hour, each tying to its re
   ).toStrictEqual(['person', 'sales', 'income']);
 });
 
+test('Penjualan lists a part only swapped under warranty, so its costs add up to the total', async () => {
+  const { p, storeA, report } = await setup();
+  const glass = await stockedPart(p.tenantId, storeA, p.ownerUserId, 'Tempered glass A15');
+  const saleId = uuidv7(OCT15);
+  await h.idb.db
+    .insertInto('salesSales')
+    .values({
+      id: saleId,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      saleNumber: 'J-0001',
+      customerId: null,
+      categoryId: uuidv7(NOV15 + 1),
+      total: '25000',
+      discount: '0',
+      pieces: 1,
+      soldBy: p.ownerUserId,
+      soldAt: String(OCT15),
+    })
+    .execute();
+  const claimId = uuidv7(NOV15);
+  await h.idb.db
+    .insertInto('salesWarrantyClaims')
+    .values({
+      id: claimId,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      saleId,
+      itemId: glass,
+      qty: 1,
+      reason: 'Retak',
+      claimedAt: String(NOV15),
+      claimedBy: p.ownerUserId,
+    })
+    .execute();
+  await moved(p.tenantId, storeA, p.ownerUserId, glass, 'sold', 1, NOV15, 'warranty', claimId);
+  const sales = await report(p.ownerUserId, {
+    report: 'sales',
+    from: '2026-11-01',
+    to: '2026-11-30',
+    storeId: storeA,
+  });
+  for (const id of ['items', 'categories', 'cashiers']) {
+    const table = sales.body.tables.find((one) => one.id === id)!;
+    const cost = table.columns.findIndex((column) => column.id === 'cost') - 1;
+    expect(table.rows.map((row) => row.values[cost])).toStrictEqual([100_000]);
+  }
+});
+
 test('Penjualan takes a paket’s saving and the cash rounding off its parts too', async () => {
   const { p, storeA, report } = await setup();
   const glass = await stockedPart(p.tenantId, storeA, p.ownerUserId, 'Tempered glass A15');
