@@ -848,6 +848,15 @@ const TECHNICIANS: Record<string, readonly (readonly [string, string, number])[]
   ],
 };
 
+/** The repairs the demo stores do, with their weight of the servisan now and before. */
+const REPAIR_TYPES = [
+  ['lcd', 'Ganti LCD', 40, 37],
+  ['battery', 'Ganti baterai', 26, 30],
+  ['port', 'Ganti konektor cas', 16, 15],
+  ['software', 'Instal ulang', 14, 13],
+  ['water', 'Servis kena air', 4, 5],
+] as const;
+
 function repairTables({ stores, scale }: Counted): ReportTable[] {
   const people = stores.flatMap((store) => {
     const techs = TECHNICIANS[store.id]!;
@@ -874,13 +883,7 @@ function repairTables({ stores, scale }: Counted): ReportTable[] {
     }));
   });
   const returned = people.reduce((all, one) => all + one.line[2][0], 0);
-  const types = [
-    ['lcd', 'Ganti LCD', 40, 37],
-    ['battery', 'Ganti baterai', 26, 30],
-    ['port', 'Ganti konektor cas', 16, 15],
-    ['software', 'Instal ulang', 14, 13],
-    ['water', 'Servis kena air', 4, 5],
-  ] as const;
+  const types = REPAIR_TYPES;
   const returnedBefore = people.reduce((all, one) => all + one.line[3][0], 0);
   const now = split(
     returned,
@@ -917,6 +920,212 @@ function repairTables({ stores, scale }: Counted): ReportTable[] {
       total: null,
       snapshot: false,
     },
+  ];
+}
+
+/**
+ * A month's claims of both stores by the earlier servisan's repair: for a failed part, poor work,
+ * new damage and nothing wrong, then phones back with no claim; now and before.
+ */
+const RETURNS: Readonly<
+  Record<
+    (typeof REPAIR_TYPES)[number][0],
+    readonly [now: readonly number[], before: readonly number[]]
+  >
+> = {
+  lcd: [
+    [8, 2, 3, 1, 2],
+    [4, 2, 2, 1, 1],
+  ],
+  battery: [
+    [3, 0, 0, 1, 1],
+    [4, 1, 0, 0, 0],
+  ],
+  port: [
+    [1, 4, 0, 0, 2],
+    [1, 2, 0, 1, 1],
+  ],
+  software: [
+    [0, 0, 0, 2, 0],
+    [0, 0, 0, 1, 1],
+  ],
+  water: [
+    [0, 1, 1, 0, 0],
+    [0, 0, 1, 0, 0],
+  ],
+};
+
+/** Where each repair's failed parts came from: the part, pieces used of it, and its suppliers' shares. */
+const RETURNED_PARTS = [
+  { type: 'lcd', key: 'p1', name: 'LCD Samsung A10 OLED', share: 0.6, used: [21, 19], from: 'u1' },
+  { type: 'lcd', key: 'p2', name: 'LCD Oppo A3s OEM', share: 0.4, used: [34, 30], from: 'unsure' },
+  { type: 'battery', key: 'p3', name: 'Baterai iPhone 11', share: 1, used: [26, 28], from: 'u2' },
+  { type: 'port', key: 'p4', name: 'Flexible cas Vivo Y12', share: 1, used: [18, 15], from: 'u2' },
+] as const;
+const RETURN_SUPPLIERS = [
+  ['u1', 'Sinar Jaya Cell'],
+  ['u2', 'Papua Sparepart'],
+  ['unsure', 'unsure'],
+] as const;
+
+/** Why a claim behind a figure came back, where the figure itself does not say. */
+function whyBack(open: ReportOpen, at: number): ReportTerm | undefined {
+  if (open.column === 'repeats' || (open.table === 'returnReasons' && open.row !== '')) return;
+  if (open.column === 'faulty') return 'return.part';
+  const reasons = ['return.part', 'return.part', 'return.work', 'return.damage'] as const;
+  return reasons[at % (open.column === 'claims' ? 4 : 3)];
+}
+
+function returnTables(counted: Counted): ReportTable[] {
+  const { stores, scale } = counted;
+  const factor = (scale * stores.length) / STORES.length;
+  const done = repairTables(counted)[1]!.rows;
+  const rate = (part: number, whole: number) =>
+    whole === 0 ? null : Math.round((part * 1000) / whole);
+  const of = (when: 0 | 1) => {
+    const types = REPAIR_TYPES.map(([key], i) => {
+      const [part, work, damage, none, repeats] = RETURNS[key][when].map((n) =>
+        Math.round(n * factor),
+      ) as [number, number, number, number, number];
+      const returned = done[i]![when === 0 ? 'values' : 'before'][0]!;
+      return { key, part, work, damage, none, repeats, returned };
+    });
+    const parts = RETURNED_PARTS.map((one) => {
+      const failed = types.find((type) => type.key === one.type)!.part;
+      const first = Math.round(failed * one.share);
+      return {
+        ...one,
+        // Two parts of one repair share its failures, the second taking what the first left.
+        faulty: one.key === 'p2' ? failed - Math.round(failed * 0.6) : first,
+        used: Math.max(failed, Math.round(one.used[when] * factor)),
+      };
+    });
+    return { types, parts };
+  };
+  const now = of(0);
+  const before = of(1);
+  const sum = (all: readonly number[]) => all.reduce((total, one) => total + one, 0);
+  const reasons = ['part', 'work', 'damage', 'none'] as const;
+  const COST = { part: 310_000, work: 85_000, damage: 120_000, none: 0 } as const;
+  const claims = (one: typeof now) => sum(one.types.flatMap((type) => reasons.map((r) => type[r])));
+  const reasonFigures = (one: typeof now, reason: (typeof reasons)[number]) => {
+    const many = sum(one.types.map((type) => type[reason]));
+    return [many, rate(many, claims(one)), many * COST[reason]];
+  };
+  const people = stores.flatMap((store) => TECHNICIANS[store.id]!);
+  const weights = people.map(([, , weight]) => weight);
+  const doneBy = (one: typeof now, type: number) =>
+    split(one.types[type]!.returned, weights, Math.round);
+  // One technician stands out on each repair, so the table has something to say.
+  const technicians = REPAIR_TYPES.flatMap(([type, name], at) =>
+    people.flatMap(([id, person], i) => {
+      const blamedOf = (one: typeof now) => {
+        const all = one.types[at]!.part + one.types[at]!.work;
+        const most = Math.ceil(all * 0.7);
+        if (people.length === 1) return all;
+        if (i === at % people.length) return most;
+        return i === (at + 1) % people.length ? all - most : 0;
+      };
+      const figures = (one: typeof now) => {
+        const returned = doneBy(one, at)[i]!;
+        return [blamedOf(one), returned, rate(blamedOf(one), returned)];
+      };
+      if (blamedOf(now) === 0) return [];
+      return [{ ...row(`${id}|${type}`, person, figures(now), figures(before)), detail: name }];
+    }),
+  ).sort((a, b) => b.values[0]! - a.values[0]!);
+  const counts = (...ids: ReportColumnId[]) =>
+    ids.map((id) => ({ id, unit: 'count' as const, compares: true }));
+  const share = (id: ReportColumnId) => ({ id, unit: 'permille' as const, compares: true });
+  const label = (id: ReportColumnId) => ({ id, unit: 'text' as const, compares: false });
+  const table = (
+    id: ReportTable['id'],
+    columns: ReportTable['columns'],
+    rows: ReportRow[],
+  ): ReportTable => ({ id, columns, rows, total: null, snapshot: false });
+  const faults = (parts: typeof now.parts) => {
+    const faulty = sum(parts.map((part) => part.faulty));
+    const used = sum(parts.map((part) => part.used));
+    return [faulty, used, rate(faulty, used)];
+  };
+  const whole = (one: typeof now) => [
+    claims(one),
+    claims(one) === 0 ? null : 1000,
+    sum(reasons.map((reason) => reasonFigures(one, reason)[2]!)),
+  ];
+  return [
+    {
+      ...table(
+        'returnReasons',
+        [
+          label('reason'),
+          ...counts('claims'),
+          share('share'),
+          { id: 'partsCost', unit: 'rupiah', compares: true },
+        ],
+        claims(now) === 0
+          ? []
+          : reasons.map((reason) =>
+              row(
+                reason,
+                reason,
+                reasonFigures(now, reason),
+                reasonFigures(before, reason),
+                `return.${reason}`,
+              ),
+            ),
+      ),
+      total: claims(now) === 0 ? null : row('', 'Total', whole(now), whole(before), 'total'),
+    },
+    table(
+      'returnTypes',
+      [
+        label('repairType'),
+        ...counts('blamed', 'returned'),
+        share('returnRate'),
+        ...counts('claims', 'repeats'),
+      ],
+      REPAIR_TYPES.map(([key, name], i) => {
+        const figures = ({ types }: typeof now) => {
+          const type = types[i]!;
+          const blamed = type.part + type.work;
+          return [
+            blamed,
+            type.returned,
+            rate(blamed, type.returned),
+            blamed + type.damage + type.none,
+            type.repeats,
+          ];
+        };
+        return row(key, name, figures(now), figures(before));
+      }),
+    ),
+    table(
+      'returnParts',
+      [label('item'), ...counts('faulty', 'used'), share('faultRate')],
+      now.parts
+        .map((part, i) => row(part.key, part.name, faults([part]), faults([before.parts[i]!])))
+        .filter((part) => part.values[0]! > 0)
+        .sort((a, b) => b.values[0]! - a.values[0]!),
+    ),
+    table(
+      'returnSuppliers',
+      [label('supplier'), ...counts('faulty', 'used'), share('faultRate')],
+      RETURN_SUPPLIERS.map(([key, name]) =>
+        row(
+          key,
+          name,
+          faults(now.parts.filter((part) => part.from === key)),
+          faults(before.parts.filter((part) => part.from === key)),
+          key === 'unsure' ? 'supplierUnsure' : undefined,
+        ),
+      ),
+    ),
+    table(
+      'returnTechnicians',
+      [label('technician'), ...counts('blamed', 'returned'), share('returnRate')],
+      technicians,
+    ),
   ];
 }
 
@@ -1295,6 +1504,7 @@ function countedReport(
     accountant: accountantTables,
     sales: salesTables,
     repairs: repairTables,
+    returns: returnTables,
     staff: staffTables,
     stock: stockTables,
     money: moneyTables,
@@ -1331,6 +1541,7 @@ export function demoRecords(
   const onePerson =
     ((open.table === 'staff' || open.table === 'technicians' || open.table === 'cashiers') &&
       open.row !== '') ||
+    open.table.startsWith('return') ||
     open.table === 'owed' ||
     open.table === 'suppliers' ||
     open.table === 'stockLosses';
@@ -1385,8 +1596,12 @@ export function demoRecords(
   switch (countsSales ? 'sold' : open.column) {
     case 'returned':
     case 'cancelled':
+    case 'claims':
+    case 'blamed':
+    case 'repeats':
+    case 'faulty':
       rows = Array.from({ length: counted(cell) }, (_, i) =>
-        record(i, ticket(i), [], phones[i % phones.length]!),
+        record(i, ticket(i), [], phones[i % phones.length]!, whyBack(open, i)),
       );
       break;
     case 'emptiedCarts': {

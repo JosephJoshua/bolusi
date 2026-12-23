@@ -31,6 +31,7 @@ import { cashflowReport } from './cashflow.js';
 import { payInCosts, profitReport, profitStores, seesPay } from './profit.js';
 import { recordsOf } from './records.js';
 import { repairsReport } from './repairs.js';
+import { returnsReport } from './returns.js';
 import { salesReport } from './sales.js';
 import { staffReport } from './staff.js';
 import {
@@ -395,6 +396,7 @@ const REPORTS: Readonly<
   accountant: accountantReport,
   sales: salesReport,
   repairs: repairsReport,
+  returns: returnsReport,
   staff: staffReport,
   stock: stockReport,
   money: moneyReport,
