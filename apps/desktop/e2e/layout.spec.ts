@@ -1322,15 +1322,13 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('pay.desk.setCommission').click();
     await expect(page.getByTestId('pay.desk.storeCommission')).toBeVisible();
     await check(`gaji-store-commission-${size}`);
-    // Commission on sales: its own switch, on in this store, then the seller's sales in their pay.
-    await page.getByTestId('pay.desk.storeCommission.salesPercent').fill('4');
+    // Commission on sales: its own switch.
+    await page.getByTestId('pay.desk.storeCommission.salesOn').click();
+    await page.getByTestId('pay.desk.storeCommission.salesPercent').fill('5');
     await check(`gaji-store-commission-sales-${size}`);
     await page.getByTestId('pay.desk.storeCommission.submit').click();
     await expect(page.getByTestId('pay.desk.storeCommission')).toHaveCount(0);
     await page.getByTestId('pay.desk.table').getByText('Siti Rahayu').first().click();
-    await expect(page.getByTestId('pay.desk.person.sales.lines')).toBeVisible();
-    await page.getByTestId('pay.desk.person.sales').scrollIntoViewIfNeeded();
-    await check(`gaji-sales-${size}`);
     // BPJS: the main owner turns it on for the business, then Siti's month holds her share back.
     await page.getByTestId('pay.desk.setBpjs').click();
     await expect(page.getByTestId('pay.desk.bpjs')).toBeVisible();
@@ -2387,6 +2385,14 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     }
     await expect(page.getByTestId('repair.desk.attention.countChanges.checkTicked')).toBeVisible();
     await check(`perlu-dicek-busy-ticked-${size}`);
+
+    // The busy store pays commission on sales: a seller's pay lists the sales it came from.
+    await openPlace(page, 'Tim');
+    await navButton(page, 'Gaji').first().click();
+    await page.getByTestId('pay.desk.table').getByText('Siti Rahayu').first().click();
+    await expect(page.getByTestId('pay.desk.person.sales.lines')).toBeVisible();
+    await page.getByTestId('pay.desk.person.sales').scrollIntoViewIfNeeded();
+    await check(`gaji-sales-${size}`);
 
     // Cocokkan mutasi: the hand-taken transfer, QRIS and EDC payments, one flagged as missing.
     await navButton(page, 'Kas').first().click();

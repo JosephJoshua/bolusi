@@ -6,11 +6,13 @@ export function compactModel(...parts: readonly string[]): string {
   return normalizeText(parts.join(' ')).replace(/ /g, '');
 }
 
+/** A text's words; a size ("10.5") is one word, never a 10 and a 5. */
 const wordsOf = (text: string): string[] =>
   text
-    .split(/[^a-z0-9]+/i)
-    .filter((word) => word !== '')
-    .map((word) => word.toLowerCase());
+    .toLowerCase()
+    .replace(/(\d)\.(?=\d)/g, '$1p')
+    .split(/[^a-z0-9]+/)
+    .filter((word) => word !== '');
 const carriesDigit = (word: string): boolean => /\d/.test(word);
 
 /** Whether a text says a model number ("A57", "10", "5G"). */
@@ -18,12 +20,24 @@ export function saysModelNumber(text: string): boolean {
   return carriesDigit(text);
 }
 
-/** Whether a word is some of these words run together, in their order: "samsunga12", "note12". */
+/**
+ * Whether a word is some of these words run together, in their order: "note12", or "samsunga12"
+ * with the Galaxy left out. A number is never left out, and two never make one: "a55g" is no A5 5G.
+ */
 function runsTogether(word: string, words: readonly string[]): boolean {
   if (word === '') return true;
-  return words.some(
-    (one, n) => word.startsWith(one) && runsTogether(word.slice(one.length), words.slice(n + 1)),
-  );
+  for (const [n, one] of words.entries()) {
+    const rest = word.slice(one.length);
+    if (
+      word.startsWith(one) &&
+      !(/\d$/.test(one) && /^\d/.test(rest)) &&
+      runsTogether(rest, words.slice(n + 1))
+    ) {
+      return true;
+    }
+    if (carriesDigit(one)) return false;
+  }
+  return false;
 }
 
 /**
@@ -36,12 +50,19 @@ export function namesModelNumbers(
   phone: { readonly brand: string; readonly model: string },
   text: string,
 ): boolean {
-  const words = wordsOf(`${phone.brand} ${phone.model}`).map(compactCode);
+  const words = wordsOf(`${phone.brand} ${phone.model}`);
+  // An O typed for a 0, or an l for a 1, in a number of the phone's own.
+  const numbers = new Set(words.filter(carriesDigit).map(compactCode));
   const typed = wordsOf(text);
   return typed.every((word, n) => {
     if (!carriesDigit(word)) return true;
     // The letter of a model code typed apart from its number: "a 13" is no iPhone 13.
     const letter = /^[a-z]$/.test(typed[n - 1] ?? '') ? typed[n - 1]! : '';
-    return runsTogether(compactCode(letter + word), words);
+    const said = letter + word;
+    // From any of its words on: "12" is said by the Note 12 too.
+    return (
+      numbers.has(compactCode(said)) ||
+      words.some((_, from) => runsTogether(said, words.slice(from)))
+    );
   });
 }

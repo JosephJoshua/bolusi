@@ -179,8 +179,22 @@ describe('finding a price', () => {
     for (const text of ['iphone13', 'iphone13 pro', 'iphone 13pro']) {
       expect(await first(text), text).toBe(iphone);
     }
+    await saveRows(h, [
+      { ...LCD_A12, models: [{ brand: 'Samsung', model: 'Galaxy Tab A 10.5' }] },
+      { ...LCD_A12, models: [{ brand: 'Samsung', model: 'Galaxy S II' }] },
+      { ...LCD_A12, models: [{ brand: 'Oppo', model: 'A5 5G' }] },
+    ]);
     // Still never the phone a digit away.
-    for (const text of ['a 13', 'note11', 'iphone12', 'a 1', 'note1']) {
+    for (const text of [
+      'a 13',
+      'note11',
+      'iphone12',
+      'a 1',
+      'note1',
+      'samsung a10',
+      's11',
+      'a55g',
+    ]) {
       expect(await list(h, { text }), text).toStrictEqual([]);
     }
   });

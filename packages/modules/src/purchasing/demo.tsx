@@ -1580,7 +1580,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     const half = await make(
       'sup-1',
       [
-        [0, 3],
+        [0, 1],
         [1, 2],
         [2, 4],
       ],
@@ -1588,10 +1588,11 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       3,
       'Yang original, jangan KW',
     );
+    // All it brought is still on the shelf, so it can be taken back.
     receive(
       half,
       [
-        { itemId: half.lines[0]!.itemId, qty: 3, unitCost: 320_000 },
+        { itemId: half.lines[0]!.itemId, qty: 1, unitCost: 320_000 },
         { itemId: half.lines[2]!.itemId, qty: 1 },
       ],
       now - DAY,
