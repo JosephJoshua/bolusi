@@ -278,7 +278,7 @@
     "payLaterNote": "The remaining {amount} is recorded as the customer’s debt.",
     "checks": "Check with the customer",
     "accessoryBack": "{name} returned",
-    "noteNeeded": "Note",
+    "noteNeeded": "Why it is not ticked",
     "checked": "Checked: {items}",
     "unchecked": "Not done: {items}",
     "payLaterLimit": "Your pay-later limit is {amount}.",

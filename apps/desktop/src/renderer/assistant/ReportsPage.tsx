@@ -27,6 +27,7 @@ import {
 import { formatTime, holdLastWord, t } from '@bolusi/i18n';
 import {
   reportDownload,
+  tableFirst,
   useDaysForm,
   useListDownload,
   useMonthForm,
@@ -72,10 +73,13 @@ const TEST_ID = 'desktop.reports';
 export function ReportsPage({
   controls,
   report: first = 'stores',
+  lead,
 }: {
   readonly controls: OverviewControls;
   /** The report to open on. */
   readonly report?: ReportId | undefined;
+  /** The table of that report it was opened for, shown before the others. */
+  readonly lead?: string | undefined;
 }): React.JSX.Element {
   const load = useMemo(() => reportLoader(controls), [controls]);
   const report = useReport<ReportModel, ReportId, ChartsFailure>(
@@ -276,7 +280,7 @@ export function ReportsPage({
                 report.state.kind === 'loading' && 'opacity-50',
               )}
             >
-              {shown.tables.map((table) => (
+              {tableFirst(shown.tables, lead).map((table) => (
                 <ReportTable
                   key={`${shown.report}.${table.id}`}
                   table={table}
@@ -716,7 +720,10 @@ function ReportTable({
   /** Opens the records behind a figure. */
   readonly onOpen: (figure: ReportFigure) => void;
 }): React.JSX.Element {
-  const download = useListDownload(reportDownload(table, fileTitle), false);
+  const download = useListDownload(
+    table.rows.length === 0 ? null : reportDownload(table, fileTitle),
+    false,
+  );
   const testId = `${TEST_ID}.table.${table.id}`;
   const narrow = table.columns.length <= 2;
   const listed = useReportRows(table.rows);

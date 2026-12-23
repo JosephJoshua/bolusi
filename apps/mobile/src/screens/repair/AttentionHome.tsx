@@ -24,6 +24,7 @@ import {
   type StoreSetup,
   type WaitingBrowsersPort,
   type RepairRuntime,
+  type ReportSpot,
 } from '@bolusi/modules/repair/screens';
 import { useEffect, useState, type ReactNode } from 'react';
 
@@ -38,7 +39,7 @@ export type AttentionTarget =
   | { readonly place: 'pay'; readonly userId: string }
   | { readonly place: 'customer'; readonly customerId: string }
   /** Laporan, on this report. */
-  | { readonly place: 'reports'; readonly report: 'returns' }
+  | { readonly place: 'reports'; readonly report: ReportSpot }
   | { readonly place: 'syncStatus' };
 
 const LIST_TARGET: Readonly<Record<AttentionCount, AttentionTarget>> = {

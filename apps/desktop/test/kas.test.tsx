@@ -283,7 +283,7 @@ describe('Kas on the PC', () => {
     expect(byTestId('money.desk.move.hint').textContent).toBe('Pilih kategori.');
     fireEvent.click(byTestId('money.desk.move.category.supplies'));
     // A store cost waits on its receipt photo, said by the button: the tile may be scrolled away.
-    expect(byTestId('money.desk.move.hint').textContent).toBe('Ambil foto nota.');
+    expect(byTestId('money.desk.move.hint').textContent).toBe('Ambil foto nota terlebih dahulu.');
     expect(byTestId('money.desk.move.submit')).toHaveProperty('disabled', true);
     fireEvent.click(byTestId('money.desk.move.receipt'));
     await waitFor(() =>

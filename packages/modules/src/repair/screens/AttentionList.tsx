@@ -72,6 +72,7 @@ import {
   type AttentionRequest,
   type AttentionSection,
   recordLeads,
+  type ReportSpot,
   type FlaggedRow,
 } from '../attention.js';
 import {
@@ -133,7 +134,7 @@ export interface AttentionListProps {
   /** Opens someone's pay in Gaji; absent where this person does not run it. */
   readonly onOpenPay?: ((userId: string) => void) | undefined;
   /** The report behind a flagged record; absent where Laporan does not open. */
-  readonly onOpenReport?: ((report: 'returns') => void) | undefined;
+  readonly onOpenReport?: ((report: ReportSpot) => void) | undefined;
   /** A customer's page, from their bon to follow up; absent where Pelanggan does not open. */
   readonly onOpenCustomer?: ((customerId: string) => void) | undefined;
   /**
@@ -759,7 +760,7 @@ export function AttentionList({
                                 <CountRow
                                   key={row.id}
                                   label={row.line.what}
-                                  count={row.line.value ?? ''}
+                                  count={row.counted}
                                   onPress={opener(row)}
                                   testID={`${testID}.list.${row.id}`}
                                 />
@@ -847,7 +848,7 @@ export function AttentionList({
                       <CountRow
                         key={list.id}
                         label={list.line.what}
-                        count={list.line.value ?? ''}
+                        count={list.counted}
                         muted
                         onPress={undefined}
                         testID={`${testID}.list.${list.id}`}
@@ -942,6 +943,7 @@ function LineText({
         <Text
           style={[
             styles.what,
+            line.what.length > LONG_NAME ? styles.whatLong : null,
             line.tone === 'warning' ? styles.warning : null,
             line.tone === 'struck' ? styles.struck : null,
           ]}
@@ -1327,6 +1329,9 @@ function RecurringSheet({
   );
 }
 
+/** A name of more letters than this takes two lines or more beside its value. */
+const LONG_NAME = 20;
+
 const styles = StyleSheet.create({
   skip: { alignItems: 'center' },
   kinds: { marginBottom: space.md },
@@ -1339,11 +1344,19 @@ const styles = StyleSheet.create({
     paddingVertical: space.md,
     gap: space.xs,
   },
-  first: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
+  first: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'flex-start',
+    columnGap: space.md,
+    rowGap: space.xs,
+  },
   what: { ...type.bodyBold, color: color.text, flex: 1 },
+  // A long name keeps over half the row; a value that then has no room goes under it, at the end.
+  whatLong: { minWidth: '58%' },
   warning: { color: color.warning },
   struck: { color: color.textMuted, textDecorationLine: 'line-through' },
-  value: { ...type.bodyBold, color: color.text, ...numeric },
+  value: { ...type.bodyBold, color: color.text, ...numeric, marginLeft: 'auto' },
   // What it is on is context, muted; the reason after it is what the owner reads, in text colour.
   on: { ...type.bodySm, color: color.textMuted },
   note: { ...type.bodySm, color: color.text },

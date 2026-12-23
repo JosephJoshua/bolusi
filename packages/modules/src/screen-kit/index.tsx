@@ -138,6 +138,7 @@ export {
 } from './download.js';
 export {
   reportDownload,
+  tableFirst,
   useDaysForm,
   useMonthForm,
   useReport,

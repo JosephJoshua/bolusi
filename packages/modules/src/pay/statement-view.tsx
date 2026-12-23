@@ -373,6 +373,33 @@ export function correctionsOf(
   return out;
 }
 
+/**
+ * More kasbon came back than was handed out: how much, and what puts it right, at the head of the
+ * person's pay, where Perlu dicek sends whoever has to give it back. Null when nothing is over.
+ */
+export function kasbonOverNotice(
+  userId: string,
+  kasbon: KasbonStatement | null,
+  can: PayAbilities,
+): {
+  readonly message: string;
+  readonly label: string | null;
+  readonly undo: PayUndo | null;
+} | null {
+  if (kasbon === null || kasbon.balance >= 0) return null;
+  const last = correctionsOf(userId, null, kasbon, can).find(
+    ({ undo }) => undo.kind === 'repayment',
+  );
+  return {
+    message: tpay(last === undefined ? 'pay.person.kasbonOverNotice' : 'pay.person.kasbonOverFix', {
+      amount: formatMoney(-kasbon.balance),
+    }),
+    // Which payment, as a salary may just have been paid under it; the question it opens says how much.
+    label: last === undefined ? null : tpay('pay.person.kasbonOverUndo'),
+    undo: last?.undo ?? null,
+  };
+}
+
 const UNDO_COPY = {
   advance: ['pay.undo.advanceTitle', 'pay.undo.advanceMessage', 'pay.undo.advanceConfirm'],
   repayment: ['pay.undo.repaymentTitle', 'pay.undo.repaymentMessage', 'pay.undo.repaymentConfirm'],

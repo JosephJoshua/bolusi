@@ -85,6 +85,10 @@ for (const [width, height] of [
     await page.getByTestId('repair.desk.attention.flagged.openReport').click();
     await expect(page.getByRole('tab', { name: 'Kembali garansi', selected: true })).toBeVisible();
     await expect(page.getByTestId('desktop.reports.table.returnReasons')).toBeVisible();
+    // The table that counts the part stands first.
+    await expect(
+      page.locator('[data-testid^="desktop.reports.table.return"]').first(),
+    ).toHaveAttribute('data-testid', 'desktop.reports.table.returnParts');
     await check(`report-${size}`);
 
     await openPlace(page, 'Barang');

@@ -968,28 +968,7 @@ function History({
           );
         },
       },
-      {
-        id: 'amount',
-        accessorFn: (row) => row.amount,
-        header: tm('money.pay.amount'),
-        meta: { track: '136px', align: 'end' },
-        cell: ({ row: { original: entry } }) => {
-          const line = lineOf(entry);
-          return (
-            <span
-              className={
-                line.voided
-                  ? 'tabular text-body text-text-muted line-through'
-                  : line.neutral
-                    ? 'tabular text-body text-text-muted'
-                    : 'tabular text-body font-semibold text-text'
-              }
-            >
-              {line.amount}
-            </span>
-          );
-        },
-      },
+      // Before the amount, so the figures end at the table's edge.
       ...(mayVoid
         ? [
             {
@@ -1027,6 +1006,28 @@ function History({
             } satisfies ColumnDef<MoneyEntryRow, unknown>,
           ]
         : []),
+      {
+        id: 'amount',
+        accessorFn: (row) => row.amount,
+        header: tm('money.pay.amount'),
+        meta: { track: '136px', align: 'end' },
+        cell: ({ row: { original: entry } }) => {
+          const line = lineOf(entry);
+          return (
+            <span
+              className={
+                line.voided
+                  ? 'tabular text-body text-text-muted line-through'
+                  : line.neutral
+                    ? 'tabular text-body text-text-muted'
+                    : 'tabular text-body font-semibold text-text'
+              }
+            >
+              {line.amount}
+            </span>
+          );
+        },
+      },
     ];
   }, [loaded, lines, mayVoid, can, onVoid, waiting, asks, selected]);
 

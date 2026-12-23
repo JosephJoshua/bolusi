@@ -1,9 +1,8 @@
 // How a Kiriman's tracking reads on the phone and the PC (tracking.ts): whether it is late, and what
 // was noted of how it travels.
-import { formatNumber } from '@bolusi/i18n';
+import { formatDay, formatNumber } from '@bolusi/i18n';
 import { storeDayBounds } from '@bolusi/schemas';
 
-import { paperDate } from '../../screen-kit/paper-dates.js';
 import type { RecordDetail } from '../../screen-kit/record-page.js';
 import { INVENTORY_PERMISSION } from '../constants.js';
 import { ti } from '../i18n.js';
@@ -71,13 +70,14 @@ export function lateHint(
 /** Each noted part as a fact; the resi last and `wide`; empty when nothing was noted. */
 export function trackingFacts(
   transfer: Pick<TransferDetailRow, 'carrier' | 'resi' | 'boxes' | 'expectedOn'>,
+  now: number,
 ): readonly RecordDetail[] {
   const facts: RecordDetail[] = [];
   if (transfer.expectedOn !== null) {
     facts.push({
       key: 'expected',
       label: ti('inventory.tracking.expected'),
-      value: paperDate(transfer.expectedOn + HALF_DAY_MS),
+      value: formatDay(transfer.expectedOn + HALF_DAY_MS, now),
     });
   }
   if (transfer.carrier !== null) {

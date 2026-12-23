@@ -284,7 +284,8 @@ export function TableFrame<T, V extends TableView<unknown>>({
             <div className="flex shrink-0 items-center gap-4">{lead}</div>
           )}
           {filters}
-          {filtered ? (
+          {/* A list narrowed only by its `lead` is put back by the lead's own "Semua". */}
+          {filtered && filters !== undefined ? (
             <Button
               variant="text"
               size="sm"

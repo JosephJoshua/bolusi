@@ -10,7 +10,7 @@ import { RusakCausePicker } from '../../inventory/desktop/RusakCausePicker.js';
 import { ActionError } from '../../screen-kit/desktop/index.js';
 import { useToastScope } from '../../screen-kit/index.js';
 import { tsales } from '../i18n.js';
-import { claimTerm, type WarrantyClaim } from '../warranty-claim.js';
+import { claimHint, claimTerm, type WarrantyClaim } from '../warranty-claim.js';
 
 export function ClaimDialog({
   claim,
@@ -34,6 +34,7 @@ export function ClaimDialog({
       banner={
         <ActionError errorCode={claim.runner.errorCode} onDismiss={claim.runner.clearError} />
       }
+      note={claim.ready ? null : claimHint(claim)}
       footer={
         <>
           <Button

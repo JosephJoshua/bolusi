@@ -1060,7 +1060,7 @@ const source = {
           denied: 'Cara ini tidak dapat digunakan untuk akun Anda.',
           rateLimited: 'Terlalu sering salah. Coba lagi nanti.',
           failed: 'PIN persetujuan belum tersimpan. Coba lagi.',
-          done: 'PIN persetujuan tersimpan',
+          done: 'PIN persetujuan disimpan',
           doneBody:
             'Digunakan saat Anda menyetujui pembatalan, diskon, dan keputusan lain di perangkat bersama.',
           doneNotApproved: 'Keputusan tadi belum disetujui. Ulangi dengan PIN persetujuan baru.',
@@ -1141,7 +1141,7 @@ const source = {
           belowCost: 'Di bawah modal',
           save: 'Simpan harga',
           saveAll: 'Simpan {count} harga',
-          saved: 'Harga tersimpan',
+          saved: 'Harga disimpan',
           corrected: 'Sudah diganti harga di bawah',
           elsewhere: 'Disiapkan untuk {store}. Simpan di perangkat toko itu.',
           moved: 'Harga sudah berubah sejak ini disiapkan. Minta lagi harga yang baru.',
@@ -2382,7 +2382,7 @@ const source = {
         empty: {
           title: 'Belum ada chat',
           body: 'Mulai chat dengan rekan kerja Anda.',
-          none: 'Belum ada pesan. Sapa lebih dulu.',
+          none: 'Belum ada pesan. Sapa terlebih dahulu.',
         },
         needsInternet: 'Chat dibuka setelah perangkat terhubung internet.',
         preview: { mine: 'Anda: {text}', other: '{name}: {text}' },
@@ -2770,10 +2770,9 @@ const source = {
       action: { takePhoto: 'Ambil foto', retake: 'Foto ulang', usePhoto: 'Gunakan foto ini' },
       permission: {
         cameraDeniedTitle: 'Kamera belum diizinkan',
-        cameraDeniedBody: 'Buka Pengaturan HP, pilih aplikasi ini, lalu aktifkan izin Kamera.',
+        cameraDeniedBody: 'Buka pengaturan aplikasi ini, lalu aktifkan izin Kamera.',
         videoDeniedTitle: 'Kamera atau mikrofon belum diizinkan',
-        videoDeniedBody:
-          'Buka Pengaturan HP, pilih aplikasi ini, lalu aktifkan izin Kamera dan Mikrofon.',
+        videoDeniedBody: 'Buka pengaturan aplikasi ini, lalu aktifkan izin Kamera dan Mikrofon.',
       },
       storage: {
         lowWarning:
@@ -2783,7 +2782,7 @@ const source = {
       },
       capture: {
         refusedTitle: 'Penyimpanan hampir habis',
-        refusedBody: 'Penyimpanan hampir habis. Kosongkan ruang terlebih dahulu, lalu coba lagi.',
+        refusedBody: 'Kosongkan ruang terlebih dahulu, lalu coba lagi.',
       },
       scan: {
         title: 'Pindai kode',
@@ -2798,7 +2797,7 @@ const source = {
         retake: 'Rekam ulang',
         use: 'Gunakan video ini',
         time: '{elapsed} / {max}',
-        refusedBody: 'Penyimpanan hampir habis. Kosongkan ruang terlebih dahulu, lalu coba lagi.',
+        refusedBody: 'Kosongkan ruang terlebih dahulu, lalu coba lagi.',
         unavailableTitle: 'Video belum ada di HP ini',
         unavailableBody: 'Video belum disinkronkan dari HP yang merekamnya. Coba lagi nanti.',
         tooLarge: 'Video terlalu besar. Rekam lebih singkat.',
@@ -5714,11 +5713,9 @@ export const resources = {
         action: { takePhoto: 'Take photo', retake: 'Retake', usePhoto: 'Use this photo' },
         permission: {
           cameraDeniedTitle: 'Camera is not allowed',
-          cameraDeniedBody:
-            'Open your phone Settings, find this app, then turn on the Camera permission.',
+          cameraDeniedBody: 'Open this app’s settings, then turn on the Camera permission.',
           videoDeniedTitle: 'Camera or microphone not allowed',
-          videoDeniedBody:
-            'Open the phone’s Settings, find this app, then turn on Camera and Microphone.',
+          videoDeniedBody: 'Open this app’s settings, then turn on Camera and Microphone.',
         },
         storage: {
           lowWarning:

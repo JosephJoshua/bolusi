@@ -14,12 +14,12 @@ import {
   space,
   Text,
   type,
-  UnauthorizedState,
 } from '@bolusi/ui';
 import type { StorageBand } from '@bolusi/core';
 import { useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { CameraDenied } from './CameraDenied.js';
 import { storageBanner } from './CaptureScreen.js';
 
 export type VideoScreenState =
@@ -107,15 +107,7 @@ export function VideoScreen({
       case 'saving':
         return <LoadingState variant="spinner" testID="video-loading" />;
       case 'permission_denied':
-        return (
-          <UnauthorizedState
-            title={t('media.permission.videoDeniedTitle')}
-            hint={t('media.permission.videoDeniedBody')}
-            backLabel={t('core.action.back')}
-            onBack={onBack}
-            testID="video-unauthorized"
-          />
-        );
+        return <CameraDenied video onRetry={onRetry} onBack={onBack} testID="video-unauthorized" />;
       case 'refused_low_storage':
         return (
           <ErrorState

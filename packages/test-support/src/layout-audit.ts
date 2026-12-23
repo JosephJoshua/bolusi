@@ -870,6 +870,18 @@ export function auditLayout(
     }
     return isPanel(el) || el.matches('svg, img, input') ? el.getBoundingClientRect() : null;
   };
+  // Words that begin where a wider box around them does stand on its left: where they end is chance.
+  const standsLeft = (el: Element, ink: { left: number; right: number }) => {
+    for (let up: Element | null = el, n = 0; up !== null && n < 5; up = up.parentElement, n += 1) {
+      const around = up.getBoundingClientRect();
+      const style = getComputedStyle(up);
+      const from = around.left + parseFloat(style.paddingLeft);
+      const to = around.right - parseFloat(style.paddingRight);
+      if (ink.left - from > 2) return false;
+      if (to - ink.right > 2) return true;
+    }
+    return false;
+  };
   for (const el of controls) {
     if (!shown(el) || !quiet(el) || centred(el)) continue;
     const box = el.getBoundingClientRect();
@@ -907,7 +919,7 @@ export function auditLayout(
         const ink = inkOf(other);
         if (ink === null) continue;
         if (Math.abs(ink.left - box.left) < 1) start = true;
-        if (Math.abs(ink.right - box.right) < 1) end = true;
+        if (Math.abs(ink.right - box.right) < 1 && !standsLeft(other, ink)) end = true;
         if (Math.abs(ink.left - box.left - padStart) < 1) onStart = true;
         if (Math.abs(ink.right - box.right + padEnd) < 1) onEnd = true;
       }

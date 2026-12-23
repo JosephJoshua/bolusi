@@ -57,7 +57,7 @@ export function transferPage(
   const { steps, primary, settleQuietly, settleLabel } = transferLead(row, who);
   const arrival = voidableArrival(row, who);
   const tracks = canTrack(row, who);
-  const travel = trackingFacts(row);
+  const travel = trackingFacts(row, now);
   const note = noteLine(row.note);
   return {
     title: otherStoreText(row, stores),

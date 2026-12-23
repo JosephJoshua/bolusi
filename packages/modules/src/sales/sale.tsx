@@ -1274,7 +1274,10 @@ export function saleHintKey(
   if (problems.includes('deposit')) return 'sales.hint.depositOver';
   // Too much in: taking some off, not filling more in, is what is left to do.
   if (sale.payment.entry.overpaid > 0) return 'sales.hint.overpaid';
-  return problems.includes('qr') ? 'sales.hint.showQr' : 'sales.hint.payment';
+  if (problems.includes('qr')) return 'sales.hint.showQr';
+  if (problems.includes('tendered')) return 'sales.hint.tendered';
+  if (problems.includes('reference')) return 'sales.hint.reference';
+  return 'sales.hint.payment';
 }
 
 /**

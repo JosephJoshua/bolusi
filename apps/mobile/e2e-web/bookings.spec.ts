@@ -28,10 +28,14 @@ const fill = (page: Page, testID: string, text: string) =>
 
 test('the board says who comes today, and the list has every day', async ({ page }) => {
   await expect(page.getByTestId('repair.board.today')).toContainText(
-    '1 permintaan janji, 2 janji hari ini',
+    /1\spermintaan\sjanji, 2\sjanji\shari\sini/,
   );
   await shoot(page, 'board-today');
 
+  // Only over the open work: a list picked for something else is not pushed down by it.
+  await tap(page, 'repair.board.views.pickup');
+  await expect(page.getByTestId('repair.board.today')).toHaveCount(0);
+  await tap(page, 'repair.board.views.active');
   await tap(page, 'repair.board.today');
   const list = page.getByTestId('repair.bookings');
   // Customers who asked on the store's page wait for an answer, so theirs come first.

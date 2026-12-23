@@ -32,6 +32,7 @@ import {
 import { formatTime, t } from '@bolusi/i18n';
 import {
   reportDownload,
+  tableFirst,
   useDaysForm,
   useListDownload,
   useMonthForm,
@@ -81,6 +82,8 @@ export interface ReportsScreenProps {
   readonly sections: ReactNode;
   /** The report shown, picked in Beranda's sections. */
   readonly report: ReportId;
+  /** The table of that report it was opened for, shown before the others. */
+  readonly lead?: string | undefined;
 }
 
 export function ReportsScreen({
@@ -89,6 +92,7 @@ export function ReportsScreen({
   avatar,
   sections,
   report: shownReport,
+  lead,
 }: ReportsScreenProps): React.JSX.Element {
   const load = useMemo(() => reportLoader(controls), [controls]);
   const report = useReport<ReportModel, ReportId, ChartsFailure>(
@@ -302,7 +306,7 @@ export function ReportsScreen({
           <EmptyState title={t('auth.reports.empty')} testID="reports-empty" />
         ) : (
           <View style={[styles.tables, report.state.kind === 'loading' && styles.stale]}>
-            {shown.tables.map((table) => (
+            {tableFirst(shown.tables, lead).map((table) => (
               <ReportTable
                 key={`${shown.report}.${table.id}`}
                 table={table}
@@ -675,7 +679,10 @@ function ReportTable({
   /** Opens the records behind a figure. */
   readonly onOpen: (figure: ReportFigure) => void;
 }): React.JSX.Element {
-  const download = useListDownload(reportDownload(table, fileTitle), false);
+  const download = useListDownload(
+    table.rows.length === 0 ? null : reportDownload(table, fileTitle),
+    false,
+  );
   const testID = `reports-table-${table.id}`;
   const listed = useReportRows(table.rows);
   // What a table of many rows counts is said before them, never past the last one.

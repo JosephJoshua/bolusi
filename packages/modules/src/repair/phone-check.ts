@@ -1,6 +1,6 @@
 // Checking the phones in the store, as the phone and the PC share it: what a check records from
 // the ticks, which rows a typed number or name keeps, and how the latest check reads.
-import { formatDayTime } from '@bolusi/i18n';
+import { formatDayTimeInText } from '@bolusi/i18n';
 
 import { MAX_CHECKED_PHONES } from './constants.js';
 import type { BoardView } from './flows.js';
@@ -54,7 +54,7 @@ export function showsPhoneCheck(view: BoardView, searching: boolean): boolean {
 /** When the last check was, and who walked it. */
 export function lastCheckText(lastCheck: PhoneCheckRow | null): string {
   if (lastCheck === null) return tn('repair.check.never');
-  const time = formatDayTime(lastCheck.checkedAt);
+  const time = formatDayTimeInText(lastCheck.checkedAt);
   return lastCheck.checkedByName === null
     ? tn('repair.check.lastNoName', { time })
     : tn('repair.check.last', { time, name: lastCheck.checkedByName });

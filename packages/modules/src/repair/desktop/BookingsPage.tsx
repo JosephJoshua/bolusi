@@ -218,12 +218,15 @@ export function BookingsPage({
           actions={
             canBook ? (
               <>
-                <Button
-                  label={tn('repair.booking.link.title')}
-                  icon={Share2}
-                  onClick={() => setLinkOpen(true)}
-                  data-testid={`${testId}.openLink`}
-                />
+                {/* With a booking open the list is narrow: only the move used all day stays. */}
+                {selected === null ? (
+                  <Button
+                    label={tn('repair.booking.link.title')}
+                    icon={Share2}
+                    onClick={() => setLinkOpen(true)}
+                    data-testid={`${testId}.openLink`}
+                  />
+                ) : null}
                 <Button
                   label={tn('repair.booking.new')}
                   icon={CalendarPlus}
@@ -243,7 +246,7 @@ export function BookingsPage({
             label={t('core.action.search')}
             clearLabel={t('core.table.clearSearch')}
             shortcut="/"
-            className={selected === null ? 'w-full max-w-[360px]' : 'w-full max-w-[240px]'}
+            className={selected === null ? 'w-full max-w-[360px]' : 'w-full max-w-[200px]'}
             testId={`${testId}.search`}
           />
         </PageHeader>
@@ -778,7 +781,7 @@ function TimeFields({
 }): React.JSX.Element {
   return (
     <>
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="flex flex-col items-start gap-3">
         <Segmented
           label={tn('repair.booking.when')}
           options={time.dayPicks}
@@ -797,7 +800,7 @@ function TimeFields({
             say={(at) => bookingDayLabel(at, now())}
             startOpen={time.day === null}
             error={time.day === null ? time.timeProblem : undefined}
-            className="w-56"
+            className="w-72"
             testId={`${id}.date`}
           />
         ) : null}

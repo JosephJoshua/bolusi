@@ -72,6 +72,7 @@ import {
   dayText,
   deviceWhole,
   kasbonLines,
+  kasbonOverNotice,
   monthFigures,
   monthPayout,
   monthText,
@@ -371,7 +372,7 @@ function payColumns(
       id: 'person',
       accessorFn: (row) => row.person.name,
       header: tpay('pay.desk.col.person'),
-      meta: { track: 'minmax(180px, 320px)' },
+      meta: { track: 'minmax(180px, 2fr)' },
       cell: ({ row: { original: row } }) => (
         <span className="flex min-w-0 flex-col">
           {row.former ? (
@@ -502,7 +503,8 @@ function payColumns(
                   data-testid={`pay.desk.table.overpaid.${row.person.id}`}
                 >
                   {money(-balance)}
-                  <span className="whitespace-nowrap text-small text-text-muted">
+                  {/* Theirs to get back, not a debt like the figures above and under it. */}
+                  <span className="whitespace-nowrap text-small font-semibold text-warning">
                     {tpay('pay.desk.overpaid')}
                   </span>
                 </span>
@@ -576,6 +578,7 @@ function PersonPane({
   const statement =
     pay.status === 'ready' && pay.data.kind === 'statement' ? pay.data.statement : null;
   const kasbon = pay.status === 'ready' ? kasbonOf(pay.data) : null;
+  const over = kasbonOverNotice(userId, kasbon, can);
   const payable =
     statement !== null && can.pay && !statement.paidThisMonth && statement.terms !== null;
   const close = (): void => setTask({ kind: 'none' });
@@ -724,6 +727,28 @@ function PersonPane({
           <QueryPanel query={pay} onRetry={() => setReload((n) => n + 1)}>
             {() => (
               <>
+                {over === null ? null : (
+                  <div data-testid={`${testId}.kasbonOver`}>
+                    <Banner
+                      tone="warning"
+                      message={over.message}
+                      footer={
+                        over.undo === null || over.label === null ? undefined : (
+                          <Button
+                            label={over.label}
+                            variant="text"
+                            size="sm"
+                            edge="start"
+                            onClick={() => {
+                              if (over.undo !== null) setTask({ kind: 'undo', undo: over.undo });
+                            }}
+                            data-testid={`${testId}.kasbonOver.action`}
+                          />
+                        )
+                      }
+                    />
+                  </div>
+                )}
                 {statement === null ? null : (
                   <Summary
                     statement={statement}

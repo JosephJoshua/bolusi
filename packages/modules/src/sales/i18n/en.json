@@ -239,6 +239,8 @@
     "noPrice": "An item has no price yet.",
     "pick": "Pick a payment method.",
     "payment": "Enter payments that add up to the total.",
+    "tendered": "The cash received is still short.",
+    "reference": "Enter the approval code from the EDC slip.",
     "ready": "Stock goes down and the money goes into Kas.",
     "readyBon": "Stock goes down, money goes to Kas, and the rest is recorded as bon.",
     "readyDeposit": "Stock goes down and the customer’s deposit pays.",

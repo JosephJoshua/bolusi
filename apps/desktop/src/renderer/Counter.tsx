@@ -345,7 +345,7 @@ type Page =
   | { readonly kind: 'ahead' }
   // Laporan, beside Beranda for whoever may open it.
   /** Laporan, on the first report or the one asked for. */
-  | { readonly kind: 'reports'; readonly report?: ReportId }
+  | { readonly kind: 'reports'; readonly report?: ReportId; readonly table?: string }
   // The first-run setup of this PC (setup/DeviceSetupPage.tsx).
   | { readonly kind: 'setup' };
 
@@ -1990,7 +1990,7 @@ function CounterPages({
       ) : page.kind === 'ahead' && showsAhead && overview !== undefined ? (
         <AheadPage controls={overview} onOpen={(place) => openFromBeranda(place, null, null)} />
       ) : page.kind === 'reports' && overview !== undefined ? (
-        <ReportsPage key={visit} controls={overview} report={page.report} />
+        <ReportsPage key={visit} controls={overview} report={page.report} lead={page.table} />
       ) : page.kind === 'settings' ? (
         settingsPage
       ) : page.kind === 'parts' && showsParts ? (
@@ -2132,7 +2132,7 @@ function CounterPages({
           onOpenReport={
             visiting || overview === undefined
               ? undefined
-              : (report) => go({ kind: 'reports', report })
+              : ({ id, table }) => go({ kind: 'reports', report: id, table })
           }
           onOpenReturns={
             visiting

@@ -59,6 +59,7 @@ import {
   type AttentionRequest,
   type AttentionSection,
   recordLeads,
+  type ReportSpot,
   type FlaggedRow,
 } from '../attention.js';
 import {
@@ -111,7 +112,7 @@ export interface AttentionPageProps {
   /** Opens someone's pay in Gaji; absent where this person does not run it. */
   readonly onOpenPay?: ((userId: string) => void) | undefined;
   /** The report behind a flagged record; absent where Laporan does not open. */
-  readonly onOpenReport?: ((report: 'returns') => void) | undefined;
+  readonly onOpenReport?: ((report: ReportSpot) => void) | undefined;
   /** Opens a servisan a flagged record is on. */
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
   /** A customer's page, from their bon to follow up; absent where Pelanggan does not open. */

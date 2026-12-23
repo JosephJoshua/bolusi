@@ -19,6 +19,11 @@ describe('fitTracks', () => {
     expect(fitTracks(tracks, 1920)).toBe('96px minmax(140px, 220px) minmax(160px, 320px) 116px');
   });
 
+  it('gives a little left over to the columns too, so the last one ends at the edge', () => {
+    // 300 px of room, 60 past the caps: under a quarter of the table, so none is left.
+    expect(fitTracks(tracks, 896)).toBe('96px minmax(140px, 240px) minmax(160px, 360px) 116px');
+  });
+
   it('keeps the tracks as given before the table is measured, and leaves auto columns alone', () => {
     expect(fitTracks(tracks, 0)).toBe(tracks.join(' '));
     expect(fitTracks(['minmax(140px, auto)', '1fr'], 1000)).toBe(

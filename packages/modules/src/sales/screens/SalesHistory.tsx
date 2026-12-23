@@ -69,6 +69,7 @@ import {
   pickedLine,
   returnActionLabel,
   returnByLine,
+  returnHint,
   returnsTitle,
   useSaleReturn,
   type PiecesForm,
@@ -81,7 +82,7 @@ import {
   type SaleExchange,
 } from '../sale-exchange.js';
 import type { DaySaleRow, SaleClaimRow, SaleReturnRow } from '../queries.js';
-import { claimTerm, useWarrantyClaim, type WarrantyClaim } from '../warranty-claim.js';
+import { claimHint, claimTerm, useWarrantyClaim, type WarrantyClaim } from '../warranty-claim.js';
 import { ReceiptActions } from './ReceiptActions.js';
 
 export interface SalesHistorySurfaceProps {
@@ -1004,18 +1005,6 @@ function ExchangeStep({
   );
 }
 
-/** What the return still needs before it can go: the pieces, the reason, or both. */
-function returnHint(sale: Pick<SaleReturn, 'lines' | 'reason'>): string {
-  const picked = sale.lines.some((line) => line.qty > 0);
-  const reasoned = sale.reason.trim() !== '';
-  if (picked && !reasoned) return tsales('sales.return.reasonOnlyHint');
-  if (picked && sale.lines.some((line) => line.qty > 0 && line.damaged && line.cause === null)) {
-    return ti('inventory.rusak.causeHint');
-  }
-  if (!picked && reasoned) return tsales('sales.return.pickHint');
-  return tsales('sales.return.reasonHint');
-}
-
 /** The returns already taken off a sale: who, when, why, which pieces and how much. */
 function SaleReturns({
   returns,
@@ -1091,11 +1080,7 @@ function ClaimStep({
       primaryLabel={tsales('sales.claim.primary')}
       onPrimary={() => claim.run(onBack)}
       primaryDisabled={!claim.ready}
-      primaryHint={
-        chosen !== null && claim.reason.trim() !== '' && claim.cause === null
-          ? ti('inventory.rusak.causeHint')
-          : tsales('sales.claim.reasonHint')
-      }
+      primaryHint={claimHint(claim)}
       busy={claim.runner.busy}
       errorCode={claim.runner.errorCode}
       onClearError={claim.runner.clearError}
@@ -1327,7 +1312,7 @@ const styles = StyleSheet.create({
   warning: { color: color.warning, fontWeight: '600' },
   reason: { marginTop: space.md, marginBottom: space.sm },
   cause: { marginTop: space.sm, marginBottom: space.md },
-  banner: { marginBottom: space.md },
+  banner: { marginTop: space.sm, marginBottom: space.md },
   saleActions: { marginTop: space['2xl'] },
   link: { alignItems: 'flex-start' },
   returnLines: { marginTop: space.md },

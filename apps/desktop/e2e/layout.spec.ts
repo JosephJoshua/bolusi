@@ -13,6 +13,8 @@ import {
   type Page,
 } from '@playwright/test';
 
+import { storeDayOf } from '@bolusi/schemas';
+
 // A fresh profile for this file, so a setting saved by an earlier run (the sidebar left expanded)
 // never changes the layout these tests measure. Restarts within the file keep it.
 const DATA_DIR = mkdtempSync(path.join(tmpdir(), 'bolusi-e2e-'));
@@ -448,6 +450,10 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
       .getByTestId(/^sales\.desk\.history\.sale\.return\.line\.[^.]+\.cause\.store$/)
       .first()
       .click();
+    // The button is off until a reason is written, and the dialog says so.
+    await expect(page.getByTestId('sales.desk.history.sale.return')).toContainText(
+      /Tulis alasan\sretur\./,
+    );
     await page.getByTestId('sales.desk.history.sale.return.reason').fill('Retak di sudut');
     await check(`jual-return-ask-${size}`);
     await page.getByTestId('sales.desk.history.sale.return.primary').click();
@@ -478,6 +484,9 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     // Klaim garansi: the tempered glass cracked by itself, swapped for the same one at once.
     await page.getByTestId('sales.desk.history.sale.more').click();
     await page.getByRole('menuitem', { name: 'Klaim garansi' }).click();
+    await expect(page.getByTestId('sales.desk.history.sale.claim')).toContainText(
+      /tulis\skerusakannya\./,
+    );
     await page.getByTestId('sales.desk.history.sale.claim.reason').fill('Retak sendiri');
     await page.getByTestId('sales.desk.history.sale.claim.cause.supplier').click();
     await check(`jual-claim-${size}`);
@@ -487,6 +496,9 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     // Batalkan penjualan: the counter gives a reason and asks an owner or Manajer.
     await page.getByTestId('sales.desk.history.sale.more').click();
     await page.getByRole('menuitem', { name: 'Batalkan penjualan' }).click();
+    await expect(page.getByTestId('sales.desk.history.sale.cancel')).toContainText(
+      /Tulis alasan\spembatalan\./,
+    );
     await page.getByTestId('sales.desk.history.sale.cancel.reason').fill('Salah ukuran');
     await check(`jual-cancel-ask-${size}`);
     await page.getByTestId('sales.desk.history.sale.cancel.primary').click();
@@ -832,7 +844,10 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByText(/tanggal 15 bulan berikutnya/).scrollIntoViewIfNeeded();
     await check(`reports-tax-note-${size}`);
     await page.locator('[data-testid^="desktop.reports.taxYear.month:"]').click();
-    await expect(page.getByRole('table').first()).toContainText('Desember');
+    // Last year's figures, not this year's still dimmed while they load.
+    await expect(page.getByRole('table').first()).toContainText(
+      `Desember ${String(Number(storeDayOf(Date.now()).slice(0, 4)) - 1)}`,
+    );
     await check(`reports-tax-last-year-${size}`);
     // The owner's toolbars carry "Unduh Excel" too: the board's, the busiest, and Barang's.
     await page.getByTestId('nav.repair').click();
@@ -2117,7 +2132,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`assistant-draft-prices-end-${size}`);
     await askNow('Harga reseller kabel data Vivan naik 5 ribu');
     await page.getByTestId('sales.desk.aiPrices.primary').click();
-    await expect(page.getByTestId('sales.desk.aiPrices.outcome')).toContainText('Harga tersimpan');
+    await expect(page.getByTestId('sales.desk.aiPrices.outcome')).toContainText('Harga disimpan');
     await check(`assistant-draft-prices-saved-${size}`, ['stranded-action']);
     // Goods for another store are checked and sent in the chat.
     await askNow('Kirim 2 LCD A14, 2 LCD A57 dan 1 baterai Vivo Y12 ke Manokwari');

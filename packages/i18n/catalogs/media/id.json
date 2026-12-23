@@ -6,9 +6,9 @@
   },
   "permission": {
     "cameraDeniedTitle": "Kamera belum diizinkan",
-    "cameraDeniedBody": "Buka Pengaturan HP, pilih aplikasi ini, lalu aktifkan izin Kamera.",
+    "cameraDeniedBody": "Buka pengaturan aplikasi ini, lalu aktifkan izin Kamera.",
     "videoDeniedTitle": "Kamera atau mikrofon belum diizinkan",
-    "videoDeniedBody": "Buka Pengaturan HP, pilih aplikasi ini, lalu aktifkan izin Kamera dan Mikrofon."
+    "videoDeniedBody": "Buka pengaturan aplikasi ini, lalu aktifkan izin Kamera dan Mikrofon."
   },
   "storage": {
     "lowWarning": "Penyimpanan hampir penuh. Foto lama yang sudah disinkronkan akan dihapus dari HP ini.",
@@ -16,7 +16,7 @@
   },
   "capture": {
     "refusedTitle": "Penyimpanan hampir habis",
-    "refusedBody": "Penyimpanan hampir habis. Kosongkan ruang terlebih dahulu, lalu coba lagi."
+    "refusedBody": "Kosongkan ruang terlebih dahulu, lalu coba lagi."
   },
   "scan": {
     "title": "Pindai kode",
@@ -31,7 +31,7 @@
     "retake": "Rekam ulang",
     "use": "Gunakan video ini",
     "time": "{elapsed} / {max}",
-    "refusedBody": "Penyimpanan hampir habis. Kosongkan ruang terlebih dahulu, lalu coba lagi.",
+    "refusedBody": "Kosongkan ruang terlebih dahulu, lalu coba lagi.",
     "unavailableTitle": "Video belum ada di HP ini",
     "unavailableBody": "Video belum disinkronkan dari HP yang merekamnya. Coba lagi nanti.",
     "tooLarge": "Video terlalu besar. Rekam lebih singkat."

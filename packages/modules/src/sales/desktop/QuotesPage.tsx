@@ -604,6 +604,7 @@ function QuoteCancelDialog({
       closeLabel={t('core.action.close')}
       size="sm"
       banner={<ActionError errorCode={view.runner.errorCode} onDismiss={view.runner.clearError} />}
+      note={view.cancelReason.trim() === '' ? tsales('sales.quote.cancelHint') : null}
       footer={
         <>
           <Button

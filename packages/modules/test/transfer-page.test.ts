@@ -257,3 +257,15 @@ test('prices that cannot be read here leave the Kiriman itself readable', () => 
   expect(blocks(page)).toEqual(['tracking', 'lines', 'shippingPrice', 'history']);
   expect(linesOf(page)).toMatchObject({ rows: [{ amount: null }], totals: [] });
 });
+
+test('the day it should arrive reads as every day on a screen does', () => {
+  const facts = blocksOf(row('out', 'sent', { expectedOn: TODAY + DAY }));
+  expect(facts).toContain('Besok');
+  expect(blocksOf(row('out', 'sent', { expectedOn: TODAY + 9 * DAY }))).toContain('29\u00a0Jul');
+});
+
+function blocksOf(of: Parameters<typeof pageOf>[0]): readonly string[] {
+  return pageOf(of).blocks.flatMap((block) =>
+    block.kind === 'details' ? block.details.map((detail) => detail.value) : [],
+  );
+}

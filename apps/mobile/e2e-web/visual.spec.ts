@@ -1511,7 +1511,7 @@ test('Tanya AI: new prices stand beside the old ones, and are saved in the chat'
   await expect(page.getByTestId('sales.aiPrices')).toContainText('Reseller');
   await check(page, 'screens', 'assistant-draft-price');
   await page.getByTestId('sales.aiPrices.primary').click();
-  await expect(page.getByTestId('sales.aiPrices.outcome')).toContainText('Harga tersimpan');
+  await expect(page.getByTestId('sales.aiPrices.outcome')).toContainText('Harga disimpan');
   await check(page, 'screens', 'assistant-draft-price-saved');
   await ask('Naikkan harga semua ganti layar 10%');
   await page.getByTestId('repair.aiPrices.all').click();
@@ -1520,7 +1520,7 @@ test('Tanya AI: new prices stand beside the old ones, and are saved in the chat'
   await page.getByTestId('repair.aiPrices.primary').scrollIntoViewIfNeeded();
   await check(page, 'screens', 'assistant-draft-prices-end');
   await page.getByTestId('repair.aiPrices.primary').click();
-  await expect(page.getByTestId('repair.aiPrices.outcome')).toContainText('Harga tersimpan');
+  await expect(page.getByTestId('repair.aiPrices.outcome')).toContainText('Harga disimpan');
 });
 
 test('Tanya AI: a new servisan told in a sentence is finished on the usual form', async ({

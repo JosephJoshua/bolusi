@@ -254,7 +254,7 @@
     "askBlocked": "Uang keluar hari ini {total}, melebihi batas {amount}. Minta pemilik toko mencatatnya.",
     "receipt": "Foto nota",
     "receiptHint": "Jika tidak ada nota, foto barang yang dibeli.",
-    "hintReceipt": "Ambil foto nota.",
+    "hintReceipt": "Ambil foto nota terlebih dahulu.",
     "saved": "{kind} {amount} dicatat.",
     "receiptTake": "Ambil foto",
     "receiptRetake": "Foto ulang",

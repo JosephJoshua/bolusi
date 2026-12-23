@@ -55,7 +55,6 @@ import {
   Button,
   ErrorState,
   LoadingState,
-  UnauthorizedState,
   color,
   radius,
   space,
@@ -65,6 +64,8 @@ import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import type { StorageBand } from '@bolusi/core';
+
+import { CameraDenied } from './CameraDenied.js';
 
 /**
  * What the screen is doing. A closed union rather than four booleans: `permissionDenied &&
@@ -254,10 +255,8 @@ function content(
       // no arm of `CaptureScreenState` carries a revocation. Rendering that copy here told a
       // technician who tapped "Deny" that the shop had blocked their handset.
       return (
-        <UnauthorizedState
-          title={t('media.permission.cameraDeniedTitle')}
-          hint={t('media.permission.cameraDeniedBody')}
-          backLabel={t('core.action.back')}
+        <CameraDenied
+          onRetry={handlers.onRetry}
           onBack={handlers.onBack}
           testID="capture-unauthorized"
         />

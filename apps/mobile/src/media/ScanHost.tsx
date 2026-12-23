@@ -37,6 +37,8 @@ export interface ScanSurface {
   readonly hint: string | undefined;
   readonly preview: ReactNode;
   readonly onBack: () => void;
+  /** Ask for the camera again, once it was allowed in the phone's settings. */
+  readonly onRetry: () => void;
   /**
    * A code typed by hand (a worn label, a camera that will not focus): ends the scan with it, or
    * false when the screen that asked takes no such code.
@@ -92,6 +94,20 @@ export function useScanHost(platform: ScanPlatform | null): ScanHost {
     resolve(code);
   }, []);
 
+  const askCamera = useCallback((): void => {
+    if (platform === null) return;
+    setState({ kind: 'permission_pending' });
+    void platform.ensurePermission().then(
+      (granted) => {
+        if (pending.current === null) return; // Backed out while the OS asked.
+        setState({ kind: granted ? 'scanning' : 'permission_denied' });
+      },
+      () => {
+        if (pending.current !== null) setState({ kind: 'permission_denied' });
+      },
+    );
+  }, [platform]);
+
   const scanCode = useCallback(
     (request?: ScanRequest): Promise<string | null> => {
       if (platform === null) return Promise.reject(new Error('no camera to scan with'));
@@ -103,19 +119,10 @@ export function useScanHost(platform: ScanPlatform | null): ScanHost {
       const opened = new Promise<string | null>((resolve) => {
         pending.current = resolve;
       });
-      setState({ kind: 'permission_pending' });
-      void platform.ensurePermission().then(
-        (granted) => {
-          if (pending.current === null) return; // Backed out while the OS asked.
-          setState({ kind: granted ? 'scanning' : 'permission_denied' });
-        },
-        () => {
-          if (pending.current !== null) setState({ kind: 'permission_denied' });
-        },
-      );
+      askCamera();
       return opened;
     },
-    [platform],
+    [platform, askCamera],
   );
 
   // The camera reports a code on every frame it sees one: the first the screen accepts ends the
@@ -183,6 +190,7 @@ export function useScanHost(platform: ScanPlatform | null): ScanHost {
             hint,
             preview,
             onBack: () => settle(null),
+            onRetry: askCamera,
             onTyped,
             ...typing,
             readText: scanning && reader !== null && fromText !== undefined ? readText : undefined,
@@ -195,6 +203,7 @@ export function useScanHost(platform: ScanPlatform | null): ScanHost {
       hint,
       preview,
       settle,
+      askCamera,
       onTyped,
       typing,
       scanning,
