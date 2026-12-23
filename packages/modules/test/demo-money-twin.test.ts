@@ -38,6 +38,13 @@ interface World {
   readonly close: () => Promise<void>;
 }
 
+const settle = (w: World, by: DemoRepairRole, other: Record<string, unknown> = {}) =>
+  w
+    .money(by)
+    .run('settleCards', { account: w.edc, amount: 50_000, receipt: w.receipt(), ...other });
+const fixSlip = (w: World, by: DemoRepairRole, entryId: string) =>
+  w.money(by).run('correctCardSettlement', { entryId, amount: 55_000, receipt: w.receipt() });
+
 const ran = new Set<string>();
 const note = noting(ran);
 
@@ -794,6 +801,34 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   },
   'a cash DP checked on the statement': async (w) =>
     w.money('owner').run('checkPayment', { entryId: await dp(w), outcome: 'matched' }),
+  'a card machine settled': (w) => settle(w, 'counter'),
+  'a bank account settled as a card machine': (w) => settle(w, 'counter', { account: w.bank }),
+  'an unknown card machine settled': (w) => settle(w, 'counter', { account: `account:${NOBODY}` }),
+  'one slip on two settlements': async (w) => {
+    const receipt = w.receipt();
+    await settle(w, 'counter', { receipt });
+    return settle(w, 'counter', { receipt });
+  },
+  'a slip put right': async (w) => fixSlip(w, 'counter', (await settle(w, 'counter')).entryId),
+  'a slip put right by someone else': async (w) =>
+    fixSlip(w, 'manager', (await settle(w, 'counter')).entryId),
+  'a slip put right once checked': async (w) => {
+    const { entryId } = await settle(w, 'counter');
+    await w.money('owner').run('checkPayment', { entryId, outcome: 'matched' });
+    return fixSlip(w, 'counter', entryId);
+  },
+  'a settlement that is not there put right': (w) => fixSlip(w, 'counter', NOBODY),
+  'a settlement cancelled twice': async (w) => {
+    const { entryId } = await settle(w, 'counter');
+    const go = () => w.money('owner').run('voidCardSettlement', { entryId, reason: 'Salah' });
+    await go();
+    return go();
+  },
+  'a settlement cancelled by the counter': async (w) =>
+    w.money('counter').run('voidCardSettlement', {
+      entryId: (await settle(w, 'counter')).entryId,
+      reason: 'Salah',
+    }),
   'two categories of one name': async (w) => {
     await w.money('owner').run('saveCategory', { kind: 'expense', name: 'Galon' });
     return w.money('owner').run('saveCategory', { kind: 'expense', name: 'galon ' });

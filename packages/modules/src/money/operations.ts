@@ -16,6 +16,8 @@ import { zMediaRef, zMoneyIdr, zUuid, zUuidV7 } from '@bolusi/schemas';
 import {
   accountSavedApplier,
   bookRecordedApplier,
+  cardSettlementCorrectedApplier,
+  cardSettlementVoidedApplier,
   bookVoidedApplier,
   cashMoveVoidedApplier,
   categoriesChangedApplier,
@@ -295,6 +297,12 @@ export const cashAdjustedPayloadV2 = z.object(cashAdjustedV2Fields).strict();
 export const cashAdjustedPayload = z
   .object({ ...cashAdjustedV2Fields, countedAt: z.number().int().positive() })
   .strict();
+
+/** A card machine's settlement slip: the machine, the total it prints and its photo. */
+export const cardSettledPayload = z
+  .object({ account: zAccountRef, amount: zAmount, receipt: zMediaRef })
+  .strict();
+export const cardSettlementCorrectedPayload = cardSettledPayload.omit({ account: true }).strict();
 
 /** Where a payout is paid from: the drawer, a bank account, or the owner's own money. */
 export const zPayoutAccount = z.union([zAccountRef, z.literal(SYSTEM_ACCOUNT.ownerCapital)]);
@@ -734,6 +742,38 @@ export function createMoneyOperations(
       rule: rules.cashAdjustedRule,
       permission: MONEY_PERMISSION.adjustCash,
       read: MONEY_PERMISSION.read,
+    },
+    [MONEY_OP.cardSettled]: {
+      ...entry,
+      schemaVersion: 1,
+      payload: cardSettledPayload,
+      reversal:
+        'Put right by money.card_settlement_corrected, or cancelled by money.card_settlement_voided.',
+      rule: rules.cardSettledRule,
+      permission: MONEY_PERMISSION.countCash,
+      read: MONEY_PERMISSION.read,
+    },
+    [MONEY_OP.cardSettlementCorrected]: {
+      schemaVersion: 1,
+      payload: cardSettlementCorrectedPayload,
+      reversal: 'Corrected again until an owner has checked it; the first total stays recorded.',
+      apply: cardSettlementCorrectedApplier,
+      rule: rules.cardSettlementCorrectedRule,
+      permission: MONEY_PERMISSION.countCash,
+      read: MONEY_PERMISSION.read,
+      entityType: MONEY_ENTRY_ENTITY,
+    },
+    [MONEY_OP.cardSettlementVoided]: {
+      // An owner's decision on a record, made visiting another store too.
+      anyStore: true,
+      schemaVersion: 1,
+      payload: paymentVoidedPayload,
+      reversal: 'Not reversible: record the settlement again if it was real.',
+      apply: cardSettlementVoidedApplier,
+      rule: rules.cardSettlementVoidedRule,
+      permission: MONEY_PERMISSION.adjustCash,
+      read: MONEY_PERMISSION.read,
+      entityType: MONEY_ENTRY_ENTITY,
     },
     // Money moved for another module's record: who may is that record's own permission, and the
     // rule holds each to exactly its record.

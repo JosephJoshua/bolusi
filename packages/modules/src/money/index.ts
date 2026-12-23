@@ -9,6 +9,7 @@ export {
   opensKas,
   recordsCosts,
 } from './kas.js';
+export { landedInMatchedSettlement } from './card-windows.js';
 export type * from './schema.js';
 export * from './documents.js';
 export type * from './payouts.js';

@@ -640,6 +640,42 @@ export function countCashHandler(
   return { ops: [op], result: { entryId: op.entityId } };
 }
 
+export const settleCardsInput = z
+  .object({ account: zAccountRef, amount: zAmount, receipt: zMediaRef })
+  .strict();
+
+/** The counter records a card machine's settlement slip: its total and photo. */
+export function settleCardsHandler(
+  input: z.output<typeof settleCardsInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<{ entryId: string }> {
+  const op = entryOp(ctx, MONEY_OP.cardSettled, input);
+  return { ops: [op], result: { entryId: op.entityId } };
+}
+
+export const correctCardSettlementInput = z
+  .object({ entryId: zUuid, amount: zAmount, receipt: zMediaRef })
+  .strict();
+
+/** The slip's total typed wrong, put right before an owner checks it. */
+export function correctCardSettlementHandler(
+  { entryId, ...slip }: z.output<typeof correctCardSettlementInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<null> {
+  return { ops: [entryOp(ctx, MONEY_OP.cardSettlementCorrected, slip, entryId)], result: null };
+}
+
+/** An owner cancels a settlement recorded by mistake (the wrong machine, the same slip twice). */
+export function voidCardSettlementHandler(
+  input: z.output<typeof voidPaymentInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<null> {
+  return {
+    ops: [entryOp(ctx, MONEY_OP.cardSettlementVoided, { reason: input.reason }, input.entryId)],
+    result: null,
+  };
+}
+
 export const adjustCashInput = z
   .object({
     amount: z

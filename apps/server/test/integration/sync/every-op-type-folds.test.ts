@@ -1619,6 +1619,23 @@ function journey(world: ChainWorld): OpSpec[] {
       reference: null,
       tendered: null,
     }),
+    // The card machine settled at closing, its slip typed wrong once, then cancelled by an owner.
+    {
+      type: 'money.account_saved',
+      entityType: 'money_account',
+      entityId: id(0x4b0),
+      payload: { kind: 'edc', name: 'EDC BCA', active: true },
+    },
+    money('money.card_settled', 0x4b1, {
+      account: `account:${id(0x4b0)}`,
+      amount: 75_000,
+      receipt: { ...photo(42), sha256: 'a'.repeat(64) },
+    }),
+    money('money.card_settlement_corrected', 0x4b1, {
+      amount: 57_000,
+      receipt: { ...photo(42), sha256: 'a'.repeat(64) },
+    }),
+    money('money.card_settlement_voided', 0x4b1, { reason: 'Salah mesin' }),
     // The owner finds it on the bank statement.
     money('money.payment_checked', 0x404, { outcome: 'matched' }),
     money('money.payment_received', 0x405, {

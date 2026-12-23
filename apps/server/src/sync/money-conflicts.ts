@@ -6,6 +6,7 @@
 // because a phone that was offline when it took a cash payment sends it late quite properly.
 import { paidAfterCancel } from '@bolusi/modules';
 import {
+  landedInMatchedSettlement,
   countShrankUnsettled,
   DRAWER_CHANGING_OPS,
   MONEY_CONFLICT_KEY,
@@ -82,4 +83,19 @@ export const MONEY_COUNT_REDONE: InvariantCheck = {
   severity: 'significant',
   fires: (db, op) =>
     countShrankUnsettled(db as unknown as Parameters<typeof countShrankUnsettled>[0], op),
+};
+
+/**
+ * `money:card_after_match`: a card payment or refund that reached the server after an owner matched
+ * the settlement that covers it (modules money/card-settlements.ts): the total they agreed to did
+ * not have it. It stands, since a phone that was offline sends late quite properly; an owner looks
+ * at that settlement again.
+ */
+export const MONEY_CARD_AFTER_MATCH: InvariantCheck = {
+  name: 'money:card_after_match',
+  appliesTo: [MONEY_OP.paymentReceived, MONEY_OP.refundPaid],
+  conflictKey: MONEY_CONFLICT_KEY.cardAfterMatch,
+  severity: 'significant',
+  fires: (db, op) =>
+    landedInMatchedSettlement(db as unknown as Parameters<typeof landedInMatchedSettlement>[0], op),
 };

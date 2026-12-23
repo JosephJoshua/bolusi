@@ -246,7 +246,7 @@ export interface DocumentMoney {
 }
 
 /** The stored receipt ref, or null when there is none or it no longer reads as one. */
-function receiptOf(json: unknown): MediaRef | null {
+export function receiptOf(json: unknown): MediaRef | null {
   if (typeof json !== 'string') return null;
   try {
     const parsed = zMediaRef.safeParse(JSON.parse(json));
@@ -401,7 +401,7 @@ async function paymentLocks(
 }
 
 /** The records as the screens read them, each with the name of whoever recorded it. */
-async function entryRows(
+export async function entryRows(
   qctx: Qctx,
   rows: readonly {
     readonly id: string;
@@ -1370,6 +1370,25 @@ async function paymentChecksHandler(
       ),
     )
     .where('provider', 'is', null)
+    // A card payment is checked by its machine's settlement (`cardSettlements`), never one by one;
+    // once an owner answered for it alone, it is listed here with that answer.
+    .where((eb) =>
+      eb.or([
+        eb('checkedOutcome', 'is not', null),
+        eb.not(
+          eb.exists(
+            eb
+              .selectFrom('moneyAccounts as m')
+              .select('m.id')
+              .whereRef('m.tenantId', '=', 'moneyEntries.tenantId')
+              .where('m.kind', '=', 'edc')
+              .where(
+                sql<boolean>`'account:' || ${sql.ref('m.id')} = ${sql.ref('moneyEntries.account')}`,
+              ),
+          ),
+        ),
+      ]),
+    )
     // A deposit found missing and settled as a kasbon or a loss waits on nobody now.
     .where((eb) =>
       eb.not(

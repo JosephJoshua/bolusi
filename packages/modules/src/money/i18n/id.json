@@ -37,7 +37,10 @@
     "bookVoided": "Catatan pembukuan dibatalkan",
     "recurringCostSaved": "Biaya rutin diatur",
     "recurringCostSettled": "Biaya rutin dicatat",
-    "chargeExchanged": "Tagihan dikurangi (tukar barang)"
+    "chargeExchanged": "Tagihan dikurangi (tukar barang)",
+    "cardSettled": "Settlement EDC dicatat",
+    "cardSettlementCorrected": "Settlement EDC diperbaiki",
+    "cardSettlementVoided": "Settlement EDC dibatalkan"
   },
   "refusal": {
     "alreadyRecorded": "Catatan ini sudah ada.",
@@ -110,7 +113,12 @@
     "recurringSettled": "Bulan ini sudah dicatat atau dilewati.",
     "recurringNotDue": "Bulan ini belum jatuh tempo, atau biayanya sudah dihentikan.",
     "notExchanged": "Nilai tukar tidak sesuai dengan barang yang dikembalikan.",
-    "paidByExchange": "Pembayaran dari tukar barang tidak dapat dibatalkan sendiri. Batalkan penjualannya."
+    "paidByExchange": "Pembayaran dari tukar barang tidak dapat dibatalkan sendiri. Batalkan penjualannya.",
+    "notCardMachine": "Pilih mesin EDC.",
+    "settlementNotFound": "Settlement ini tidak ditemukan.",
+    "settlementChecked": "Settlement ini sudah dicek pemilik, jadi tidak dapat diubah.",
+    "settlementOthers": "Hanya yang mencatat settlement ini dapat memperbaikinya.",
+    "slipUsed": "Foto struk ini sudah dipakai di settlement lain."
   },
   "method": {
     "cash": "Tunai",
@@ -320,7 +328,8 @@
     },
     "openDocument": "Buka {label}",
     "bill": "Tagihan",
-    "openBill": "Buka"
+    "openBill": "Buka",
+    "voidCardLabel": "Batalkan settlement {amount} pukul {time}"
   },
   "void": {
     "title": "Pembatalan pembayaran",
@@ -335,7 +344,10 @@
     "cashTitle": "Pembatalan catatan kas",
     "cashSave": "Batalkan catatan",
     "cashExplain": "Catatan tetap ada dan ditandai batal. Uang di laci dihitung tanpa catatan ini.",
-    "withEarlier": "Bersama pengurangan sebelumnya di servisan ini, totalnya {amount}."
+    "withEarlier": "Bersama pengurangan sebelumnya di servisan ini, totalnya {amount}.",
+    "cardTitle": "Pembatalan settlement",
+    "cardSave": "Batalkan settlement",
+    "cardExplain": "Catatan tetap ada dan ditandai batal. Pembayarannya masuk ke settlement berikutnya."
   },
   "ask": {
     "needsApproval": "Perlu persetujuan pemilik toko.",
@@ -603,6 +615,22 @@
       "keep": "Periksa lagi",
       "doneKasbon": "Setoran dijadikan kasbon {name}.",
       "doneLoss": "Setoran dicatat sebagai kerugian."
+    },
+    "card": {
+      "payments": "{count} pembayaran",
+      "open": "Belum settlement",
+      "since": "sejak {date}",
+      "recordedBy": "Dicatat oleh {name}",
+      "inBolusi": "Di Bolusi",
+      "agrees": "Sama dengan Bolusi",
+      "over": "Lebih {amount} dari Bolusi",
+      "under": "Kurang {amount} dari Bolusi",
+      "view": "Lihat pembayaran",
+      "confirmTitle": "Tandai cocok walau berbeda {amount}?",
+      "confirmMessage": "Total di struk {slip}, di Bolusi {book}.",
+      "keep": "Periksa lagi",
+      "refund": "Uang dikembalikan",
+      "none": "Tidak ada pembayaran EDC di Bolusi untuk settlement ini."
     }
   },
   "receiptScan": {
@@ -812,5 +840,30 @@
     "refused": "Pemilik tidak menyetujui biaya ini.",
     "returned": "Tidak jadi tersimpan. Periksa lagi sebelum menyimpan.",
     "unreadable": "Belum dapat dibaca di perangkat ini. Buka lagi percakapan ini."
+  },
+  "card": {
+    "title": "Settlement EDC",
+    "waiting": "{count} pembayaran belum settlement",
+    "noneWaiting": "Semua pembayaran sudah settlement",
+    "machine": "Mesin EDC",
+    "slip": "Struk settlement",
+    "slipTake": "Foto struk",
+    "slipRetake": "Foto ulang",
+    "slipHint": "Jalankan settlement di mesin EDC, lalu foto struknya.",
+    "total": "Total di struk",
+    "slipFirst": "Foto struk terlebih dahulu.",
+    "totalFirst": "Isi total di struk.",
+    "save": "Simpan",
+    "fix": "Perbaiki",
+    "right": "Sudah benar",
+    "agrees": "Sama dengan Bolusi",
+    "differs": "Berbeda dari Bolusi",
+    "checkSlip": "Total di struk sudah benar?",
+    "differsHint": "Cocokkan lagi dengan struk. Jika sudah benar, pemilik akan mengeceknya.",
+    "last": "Settlement terakhir {time}",
+    "firstTotal": "Total pertama {amount}",
+    "beforeCount": "{count} pembayaran EDC belum settlement.",
+    "doneAgrees": "Settlement tercatat dan sama dengan Bolusi.",
+    "slipOpen": "Buka foto"
   }
 }

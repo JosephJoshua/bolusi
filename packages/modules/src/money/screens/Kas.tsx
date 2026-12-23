@@ -59,6 +59,7 @@ import type { CashCountRow, DrawerRow } from '../queries.js';
 import { useMoneyRuntime } from '../runtime.js';
 import { useAskedAbout, useVoidRequests } from '../void-ask.js';
 import { checksCount, usePaymentChecks, type PaymentChecksCount } from '../payment-checks.js';
+import { cardsWaitingLine, useCardMachines } from '../card-settlement-form.js';
 import { MONEY_PERMISSION } from '../constants.js';
 import { KasPositionsBody } from './KasPositions.js';
 import { approvalKindKey, ta } from '../../approvals/i18n.js';
@@ -77,6 +78,8 @@ export interface KasBoardProps {
   readonly onHistory?: (() => void) | undefined;
   /** Non-cash payments to tick off against the statement (owners). */
   readonly onChecks?: (() => void) | undefined;
+  /** Settlement EDC, where the store has a card machine. */
+  readonly onCards?: (() => void) | undefined;
   /** Posisi kas: every drawer and account. */
   readonly onPositions?: (() => void) | undefined;
   /** Peralatan dan pinjaman, beside Posisi kas: what else the owners have and owe. */
@@ -109,6 +112,7 @@ export function KasBoard({
   onRefund,
   onHistory,
   onChecks,
+  onCards,
   onPositions,
   onBooks,
   beforeBolusi,
@@ -141,8 +145,9 @@ export function KasBoard({
   const about = useAskedAbout(turnedDown);
   // Payments an owner still has to find on the statement: said only while some wait.
   const checks = usePaymentChecks(1, 0);
-  const toCheck = checks.status === 'ready' ? checksCount(checks.data) : null;
+  const toCheck = checks.status === 'ready' ? checksCount(checks.data, dayStart(now())) : null;
   const showChecks = onChecks !== undefined && toCheck !== null && toCheck.open > 0;
+  const machines = useCardMachines();
   // Cash-outs this person asked an owner for: recorded here once approved.
   const cashOuts = useOpenCashOuts();
   const record = useRecordCashOut();
@@ -416,6 +421,8 @@ export function KasBoard({
                 sits. The rows read the column's own bleed, so on a tablet they stop at the gap
                 between the columns. */}
             <KasLinks
+              onCards={machines.length > 0 ? onCards : undefined}
+              cards={cardsWaitingLine(machines)}
               onMove={may.move ? onMove : undefined}
               onHistory={mayRead ? onHistory : undefined}
               onPositions={mayRead ? onPositions : undefined}
@@ -549,6 +556,8 @@ const styles = StyleSheet.create({
  * Peralatan dan pinjaman.
  */
 function KasLinks({
+  onCards,
+  cards = '',
   onMove,
   onHistory,
   onPositions,
@@ -559,6 +568,9 @@ function KasLinks({
   leading = false,
   testID,
 }: {
+  readonly onCards?: (() => void) | undefined;
+  /** What waits for Settlement EDC, under its name. */
+  readonly cards?: string | undefined;
   readonly onMove: (() => void) | undefined;
   readonly onHistory: (() => void) | undefined;
   readonly onPositions: (() => void) | undefined;
@@ -573,6 +585,7 @@ function KasLinks({
 }): React.JSX.Element | null {
   const bleed = useBleed();
   if (
+    onCards === undefined &&
     onMove === undefined &&
     onHistory === undefined &&
     onPositions === undefined &&
@@ -611,6 +624,15 @@ function KasLinks({
             }
             onPress={onChecks}
             testID={`${testID}.checks.open`}
+          />
+        )}
+        {onCards === undefined ? null : (
+          <ListRow
+            bleed={bleed}
+            primaryText={tm('money.card.title')}
+            secondaryText={cards}
+            onPress={onCards}
+            testID={`${testID}.cards`}
           />
         )}
         {onMove === undefined ? null : (
@@ -719,7 +741,7 @@ export function KasVisitBoard({
 }: KasVisitBoardProps): React.JSX.Element {
   const runtime = useMoneyRuntime();
   const checks = usePaymentChecks(1, 0);
-  const toCheck = checks.status === 'ready' ? checksCount(checks.data) : null;
+  const toCheck = checks.status === 'ready' ? checksCount(checks.data, dayStart(now())) : null;
   const mayRead = runtime.hasPermission(MONEY_PERMISSION.read);
   const open = toCheck !== null && toCheck.open > 0 ? toCheck : null;
   const differences = useDrawerDifferences(null);

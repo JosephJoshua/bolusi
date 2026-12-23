@@ -357,7 +357,9 @@ export const entryRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db,
       checkedAt: null,
       category: kind === 'cash_moved' ? (payload.category ?? null) : null,
       receiptJson:
-        kind === 'cash_moved' && payload.receipt != null ? canonicalJson(payload.receipt) : null,
+        (kind === 'cash_moved' || kind === 'card_settled') && payload.receipt != null
+          ? canonicalJson(payload.receipt)
+          : null,
       firstCounted: kind === 'cash_counted' ? (payload.firstCounted ?? null) : null,
       expectedSeen: kind === 'cash_counted' ? (payload.expectedSeen ?? null) : null,
     })
@@ -414,7 +416,7 @@ async function recordedLines(db: Db, entryId: string): Promise<Posting[]> {
  * same record (two owners, offline) changes nothing; the first stands.
  */
 function voidedApplier(
-  kind: 'payment_received' | 'cash_moved' | 'deposit_opened' | PayoutKind,
+  kind: 'payment_received' | 'cash_moved' | 'deposit_opened' | 'card_settled' | PayoutKind,
   datedWith: 'void' | 'entry',
 ): ProjectionApplier<MoneyDatabase> {
   return async (db, op) => {
@@ -447,6 +449,30 @@ export const paymentVoidedApplier = voidedApplier('payment_received', 'void');
 /** An opening deposit entered by mistake: as if never recorded. */
 export const depositOpeningVoidedApplier = voidedApplier('deposit_opened', 'entry');
 export const cashMoveVoidedApplier = voidedApplier('cash_moved', 'entry');
+export const cardSettlementVoidedApplier = voidedApplier('card_settled', 'entry');
+
+/** A slip read again: the new total and photo stand, and the first total stays beside them. */
+export const cardSettlementCorrectedApplier: ProjectionApplier<MoneyDatabase> = async (db, op) => {
+  const { amount, receipt } = payloadOf<{ amount: number; receipt: object }>(op);
+  const entry = await db
+    .selectFrom('moneyEntries')
+    .select(['amount', 'firstCounted'])
+    .where('id', '=', op.entityId)
+    .where('storeId', '=', storeIdOf(op))
+    .where('kind', '=', 'card_settled')
+    .where('voidedBy', 'is', null)
+    .executeTakeFirst();
+  if (entry === undefined) return;
+  await db
+    .updateTable('moneyEntries')
+    .set({
+      amount,
+      receiptJson: canonicalJson(receipt),
+      firstCounted: entry.firstCounted ?? (Number(entry.amount) === amount ? null : entry.amount),
+    })
+    .where('id', '=', op.entityId)
+    .execute();
+};
 /**
  * As a cash move's: a supplier payment, kasbon or payout cancelled was a mistake, so the money never
  * moved.
@@ -600,7 +626,7 @@ export const bookVoidedApplier: ProjectionApplier<MoneyDatabase> = async (db, op
 };
 
 /**
- * A payment or a bank deposit ticked off against the statement: the latest check stands, and a
+ * A payment, a bank deposit or a card settlement ticked off against the statement: the latest check stands, and a
  * null one takes the answer back. A check on a payment this
  * store does not have changes nothing; the rule refuses it.
  */
@@ -617,7 +643,7 @@ export const paymentCheckedApplier: ProjectionApplier<MoneyDatabase> = async (db
     .where('storeId', '=', storeIdOf(op))
     .where((eb) =>
       eb.or([
-        eb('kind', '=', 'payment_received'),
+        eb('kind', 'in', ['payment_received', 'card_settled']),
         eb.and([eb('kind', '=', 'cash_moved'), eb('subKind', '=', 'deposit')]),
       ]),
     )

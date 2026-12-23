@@ -25,6 +25,7 @@ import { storeDayBounds, type SignedOperation } from '@bolusi/schemas';
 
 import { approvedPermitInputs } from '../approvals/permits.js';
 import { bookAccountOf, isBookKind, LOAN_DOCUMENT, type BookRecorded } from './books.js';
+import { tookInWindow } from './card-windows.js';
 import {
   CASH_ACCOUNT,
   DEFAULT_CASH_OUT_LIMIT,
@@ -120,6 +121,12 @@ export const MONEY_REFUSALS = defineRefusals(
     'receiptUsed',
     'checkSkipped',
     'checkNotFollowed',
+    // A card machine's settlement slip.
+    'notCardMachine',
+    'settlementNotFound',
+    'settlementChecked',
+    'settlementOthers',
+    'slipUsed',
     // A deposit found missing, settled as a kasbon or a loss.
     'depositNotMissing',
     'depositSettled',
@@ -872,12 +879,13 @@ async function requireAccountUsed(
 }
 
 /**
- * Whether an entry is ticked off against the bank's statement (Cocokkan mutasi): a payment, or
- * cash deposited into a bank.
+ * Whether an entry is ticked off against the bank's statement (Cocokkan mutasi): a payment, a card
+ * machine's settlement, or cash deposited into a bank.
  */
 export function statementChecked(entry: { kind: string; subKind: string | null }): boolean {
   return (
     entry.kind === 'payment_received' ||
+    entry.kind === 'card_settled' ||
     (entry.kind === 'cash_moved' && entry.subKind === 'deposit')
   );
 }
@@ -1066,6 +1074,50 @@ async function requireReceiptUnused(db: Db, op: SignedOperation, receipt: Receip
     code: 'VALIDATION_FAILED',
     details: { field: 'receipt', issue: 'already on another store cost', entityId: used.id },
   });
+}
+
+/** A settlement slip counts once: neither its photo nor its picture is on another settlement. */
+async function requireSlipUnused(db: Db, op: SignedOperation, slip: ReceiptRef) {
+  const used = await db
+    .selectFrom('moneyEntries')
+    .select('id')
+    .where('storeId', '=', storeOf(op))
+    .where('kind', '=', 'card_settled')
+    .where('voidedBy', 'is', null)
+    .where('id', '!=', op.entityId)
+    .where((eb) =>
+      eb.or([
+        eb('receiptJson', 'like', `%"mediaId":"${slip.mediaId}"%`),
+        eb('receiptJson', 'like', `%"sha256":"${slip.sha256}"%`),
+      ]),
+    )
+    .executeTakeFirst();
+  if (used === undefined) return;
+  throw refuse('slipUsed', {
+    code: 'VALIDATION_FAILED',
+    details: { field: 'receipt', issue: 'already on another settlement', entityId: used.id },
+  });
+}
+
+/** This store's settlement an op corrects or cancels, not cancelled yet. */
+async function requireSettlement(db: Db, op: SignedOperation) {
+  const entry = await db
+    .selectFrom('moneyEntries')
+    .select(['voidedBy', 'checkedOutcome', 'createdBy'])
+    .where('id', '=', op.entityId)
+    .where('storeId', '=', storeOf(op))
+    .where('kind', '=', 'card_settled')
+    .executeTakeFirst();
+  if (entry === undefined) {
+    throw refuse('settlementNotFound', {
+      code: 'ENTITY_NOT_FOUND',
+      details: { entityType: MONEY_ENTRY_ENTITY, entityId: op.entityId },
+    });
+  }
+  if (entry.voidedBy !== null) {
+    throw refuse('alreadyVoided', { details: { entityId: op.entityId } });
+  }
+  return entry;
 }
 
 /** One of this store's drawers cash moved in or out of, which the author may use. */
@@ -1889,6 +1941,18 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
         details: { permissionId: MONEY_PERMISSION.checkPayments, issue: 'their own entry' },
       });
     }
+    // Nor their own card payments, through the settlement a colleague recorded over them.
+    if (
+      entry.kind === 'card_settled' &&
+      outcome === 'matched' &&
+      !(await isOwner(ctx, op.userId)) &&
+      (await tookInWindow(db, storeOf(op), op.entityId, op.userId))
+    ) {
+      throw refuse('ownEntry', {
+        code: 'PERMISSION_DENIED',
+        details: { permissionId: MONEY_PERMISSION.checkPayments, issue: 'covers their own entry' },
+      });
+    }
     // An owner's tick stands until an owner changes it: a Manajer given Cocokkan mutasi does not
     // turn a payment the owner found missing back into a matched one.
     if (
@@ -2152,6 +2216,37 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     const drawer = payloadOf<{ drawer?: string }>(op).drawer ?? CASH_ACCOUNT;
     await requireDrawerOfKind(ctx, op, drawer, await requireAccount(ctx.db, op, drawer));
     await requireCheckFollowed(ctx, op, drawer);
+  };
+
+  /** A settlement is of one of the store's card machines, each slip once: no money moves by it. */
+  const cardSettledRule: Rule = async (op, ctx) => {
+    const { account, receipt } = payloadOf<{ account: string; receipt: ReceiptRef }>(op);
+    await requireFreshEntry(ctx.db, op);
+    if ((await requireAccountUsed(ctx, op, account)) !== 'edc') {
+      throw refuse('notCardMachine', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'account', issue: 'not a card machine', account },
+      });
+    }
+    await requireSlipUnused(ctx.db, op, receipt);
+  };
+
+  /** Whoever recorded a slip puts it right, only until an owner answered for it. */
+  const cardSettlementCorrectedRule: Rule = async (op, ctx) => {
+    const { receipt } = payloadOf<{ receipt: ReceiptRef }>(op);
+    const entry = await requireSettlement(ctx.db, op);
+    if (entry.checkedOutcome !== null) {
+      throw refuse('settlementChecked', { details: { entityId: op.entityId } });
+    }
+    // The total stays one person's word: nobody rewrites a colleague's and then ticks it off.
+    if (entry.createdBy !== op.userId) {
+      throw refuse('settlementOthers', { details: { entityId: op.entityId } });
+    }
+    await requireSlipUnused(ctx.db, op, receipt);
+  };
+
+  const cardSettlementVoidedRule: Rule = async (op, ctx) => {
+    await requireSettlement(ctx.db, op);
   };
 
   /**
@@ -2589,6 +2684,9 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     cashMovedRule,
     cashCountedRule,
     cashAdjustedRule,
+    cardSettledRule,
+    cardSettlementCorrectedRule,
+    cardSettlementVoidedRule,
     payoutRule,
     payoutVoidedRule,
   };

@@ -53,6 +53,7 @@ import {
   INVENTORY_TRANSFER_LOST,
 } from './inventory-conflicts.js';
 import {
+  MONEY_CARD_AFTER_MATCH,
   MONEY_CHANGED_AFTER_COUNT,
   MONEY_COUNT_REDONE,
   MONEY_PAID_AFTER_CANCEL,
@@ -196,6 +197,7 @@ export function buildConflictDetection(deps: ConflictDetectionWiringDeps): Detec
       MONEY_PAID_AFTER_CANCEL,
       MONEY_CHANGED_AFTER_COUNT,
       MONEY_COUNT_REDONE,
+      MONEY_CARD_AFTER_MATCH,
       INVENTORY_STOCK_LOWERED,
       INVENTORY_INTO_RUSAK,
       INVENTORY_TRANSFER_LOST,

@@ -479,7 +479,8 @@ book for repairs and starts the store's money ledger.
   with who took it, until found or cancelled. Xendit-confirmed payments skip
   the list; only the server can mark a payment provider-confirmed. Every
   "Setor ke bank" is listed the same way (2026-12-01); a deposit goes only
-  into a bank account, never a QRIS or card machine. A deposit flagged missing
+  into a bank account, never a QRIS or card machine. Card payments are checked by
+  the day's total instead (see "Settlement EDC"). A deposit flagged missing
   has an owner's next step (2026-12-09), with a reason and a confirm: "Jadikan
   kasbon" (a kasbon for whoever deposited it, its amount, off the bank account)
   or "Catat sebagai kerugian" (a loss, off the bank account, counted as a store
@@ -488,6 +489,19 @@ book for repairs and starts the store's money ledger.
   store may record the loss there; the kasbon stays with the store's devices.
   Server-enforced: owners only, once, the deposit's amount and account, and a
   kasbon only for the depositor.
+- **Settlement EDC** (2026-12-23): at 100 card payments a day nobody ticks each
+  one. At closing the counter runs the card machine's settlement and records the
+  slip's total with a photo of the slip. It covers what that machine took since
+  its last settlement, less refunds. The counter is told only whether it agrees
+  with Bolusi, never the amount, and can correct their own slip until an owner
+  checks it; the first total stays on record. Cocokkan mutasi then lists one line
+  per settlement with its difference: "Cocok" answers for all its payments, and
+  a payment the machine never took is flagged "Tidak ada" on its own. The owner
+  still ticks that line against the bank statement, because the slip's total is
+  typed by staff. A card payment that reaches the server after its settlement was
+  matched is flagged in Perlu dicek. Bank fees are not covered. A direct
+  connection to BCA's machines waits for BCA to accept Bolusi and give its
+  integration document.
 - **Refunds are owners':** the counter gives back only what a customer paid
   beyond their bill, through the method they paid with (a cancelled servisan's
   DP less its fee, an overpayment). Anything more, a lower bill or a cancelled
