@@ -633,7 +633,7 @@
     "saveAsks": "Kirim {count} permintaan barang",
     "asked": "{count} permintaan barang dikirim.",
     "askHint": "Dikirim sekarang sebagai permintaan barang.",
-    "idle": "Sudah {days} hari lebih tidak keluar dari {name}.",
+    "idle": "Ada di {name}, sudah {days} hari lebih tidak keluar.",
     "fromStore": "Minta {count} dari {name}",
     "fromSupplier": "Pesan {count} ke {name}",
     "notAsked": "Jangan minta dari {name}",
