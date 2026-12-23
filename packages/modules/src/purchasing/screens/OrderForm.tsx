@@ -206,7 +206,6 @@ export function OrderForm({
             {draft.lines.map((line) => (
               <View key={line.itemId} style={styles.line} testID={`${testID}.line.${line.itemId}`}>
                 <View style={styles.lineHead}>
-                  {' '}
                   <View style={styles.lineTop}>
                     <Text style={styles.lineName}>{line.name}</Text>
                     <TextButton

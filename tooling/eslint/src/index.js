@@ -116,6 +116,11 @@ export default tseslint.config(
     rules: { 'bolusi/no-row-divider': 'error' },
   },
   {
+    name: 'bolusi/no-text-in-view',
+    files: ['apps/mobile/**/*.tsx', 'packages/ui/src/**/*.tsx', 'packages/modules/src/**/*.tsx'],
+    rules: { 'bolusi/no-text-in-view': 'error' },
+  },
+  {
     name: 'bolusi/numeric-token',
     files: [
       'packages/modules/src/**/*.tsx',
