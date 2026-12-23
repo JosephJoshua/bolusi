@@ -1808,25 +1808,6 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     },
     query: async (name: string, input: Input) => {
       await seeded;
-      const reads =
-        name === 'paymentSources'
-          ? PURCHASING_PERMISSION.paySuppliers
-          : [
-                'listBills',
-                'getBill',
-                'billItems',
-                'supplierCredit',
-                'returnCredits',
-                'gudangAccounts',
-                'gudangAccount',
-              ].includes(name)
-            ? PURCHASING_PERMISSION.bills
-            : ['listOrders', 'getOrder', 'listSuppliers'].includes(name)
-              ? INVENTORY_PERMISSION.receive
-              : PURCHASING_PERMISSION.buy;
-      if (!actor().permissions.includes(reads)) {
-        throw new DomainError('PERMISSION_DENIED', {});
-      }
       return queries[name]!(input);
     },
     run: async (name: string, input: Input, from?: CommandFrom) => {
