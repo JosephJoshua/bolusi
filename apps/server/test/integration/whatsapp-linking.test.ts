@@ -89,7 +89,8 @@ async function call(
   return { status: res.status, json, code: json?.error?.code };
 }
 const start = async (phoneNumber = '0811-1222-333', over = {}) =>
-  (await call('POST', '/number', { storeId, phoneNumber }, over)).json as WhatsAppNumber;
+  (await call('POST', '/number', { storeId, phoneNumber, personal: false }, over))
+    .json as WhatsAppNumber;
 const read = async (decides = true) =>
   (
     (await call('GET', `/number?storeId=${storeId}`, undefined, { decides })).json as {
@@ -198,11 +199,12 @@ test('a number typed wrongly loses no chat: its messages wait for the right one'
   expect(await arrives(begun)).toBe(200);
   expect(await words()).toEqual(['m1']);
   // Heard from, it is no longer changed: it is unlinked first.
-  expect((await call('POST', '/number', { storeId, phoneNumber: '0811-1222-334' })).code).toBe(
-    'WHATSAPP_ALREADY_LINKED',
-  );
+  expect(
+    (await call('POST', '/number', { storeId, phoneNumber: '0811-1222-334', personal: false }))
+      .code,
+  ).toBe('WHATSAPP_ALREADY_LINKED');
   // The example a "test" button sends is no number of anyone's.
-  await call('DELETE', `/number/${begun.id}`);
+  await call('DELETE', `/number/${begun.id}?storeId=${storeId}`);
   const again = await start();
   expect(await arrives(again, '16505551111')).toBe(200);
   expect(await read()).toMatchObject({ step: 'address', otherNumber: null });
@@ -223,25 +225,25 @@ async function checksOut(number: WhatsAppNumber): Promise<boolean> {
 test('stopping and starting again keeps the address Dualhook may already hold', async () => {
   const begun = await start('0811-1222-334');
   expect(await checksOut(begun)).toBe(true);
-  await call('DELETE', `/number/${begun.id}`);
+  await call('DELETE', `/number/${begun.id}?storeId=${storeId}`);
   // Nobody links a number to an address that is given up on.
   expect(await checksOut(begun)).toBe(false);
   // Ended twice is ended.
-  expect((await call('DELETE', `/number/${begun.id}`)).status).toBe(204);
+  expect((await call('DELETE', `/number/${begun.id}?storeId=${storeId}`)).status).toBe(204);
   const again = await start();
   expect(again).toEqual({ ...begun, phoneNumber: '628111222333' });
   expect(await arrives(again)).toBe(200);
   await call('PUT', `/number/${again.id}/key`, { apiKey: KEY });
 
   // The same number, unlinked and linked once more: its chats stay together.
-  await call('DELETE', `/number/${again.id}`);
+  await call('DELETE', `/number/${again.id}?storeId=${storeId}`);
   const back = await start();
   expect(back).toEqual(again);
   expect(await arrives(back, undefined, 'm2')).toBe(200);
   expect(await words()).toEqual(['m1', 'm2']);
 
   // Another number starts apart from those chats.
-  await call('DELETE', `/number/${back.id}`);
+  await call('DELETE', `/number/${back.id}?storeId=${storeId}`);
   const other = await start('0811-1222-334');
   expect(other.id).not.toBe(back.id);
   expect(other.setup!.address).not.toBe(back.setup!.address);
@@ -335,7 +337,7 @@ test('the hourly look notices a link that stopped, and one that works again', as
   expect(await look('works')).toBe(true);
   expect(await look('refused')).toBe(false);
   // An unlinked number is asked after no more, and its key is gone.
-  await call('DELETE', `/number/${begun.id}`);
+  await call('DELETE', `/number/${begun.id}?storeId=${storeId}`);
   asked = [];
   health = 'works';
   expect(await read()).toBeNull();
@@ -350,9 +352,9 @@ describe('who links a number', () => {
     const begun = await start();
     for (const [method, path, body] of [
       ['GET', `/number?storeId=${storeId}`, undefined],
-      ['POST', '/number', { storeId, phoneNumber: '0811-1222-333' }],
+      ['POST', '/number', { storeId, phoneNumber: '0811-1222-333', personal: false }],
       ['PUT', `/number/${begun.id}/key`, { apiKey: KEY }],
-      ['DELETE', `/number/${begun.id}`, undefined],
+      ['DELETE', `/number/${begun.id}?storeId=${storeId}`, undefined],
     ] as const) {
       expect((await call(method, path, body, { as: managerId })).code).toBe('PERMISSION_DENIED');
       if (method === 'GET') continue;
@@ -368,15 +370,151 @@ describe('who links a number', () => {
     const there = { token: otherDevice };
     for (const [method, path, body] of [
       ['GET', `/number?storeId=${storeId}`, undefined],
-      ['POST', '/number', { storeId, phoneNumber: '0811-1222-333' }],
+      ['POST', '/number', { storeId, phoneNumber: '0811-1222-333', personal: false }],
       ['PUT', `/number/${begun.id}/key`, { apiKey: KEY }],
-      ['DELETE', `/number/${begun.id}`, undefined],
+      ['DELETE', `/number/${begun.id}?storeId=${storeId}`, undefined],
     ] as const) {
       expect((await call(method, path, body, there)).code).toBe('NOT_FOUND');
     }
     const nobody = uuidv7(h.clock.now());
-    expect((await call('DELETE', `/number/${nobody}`)).code).toBe('NOT_FOUND');
+    expect((await call('DELETE', `/number/${nobody}?storeId=${storeId}`)).code).toBe('NOT_FOUND');
     expect((await call('PUT', `/number/${nobody}/key`, { apiKey: KEY })).code).toBe('NOT_FOUND');
     expect(await read()).toEqual(begun);
+  });
+});
+
+describe("an owner's own WhatsApp", () => {
+  const OWN = '0812-4800-5678';
+  const OWN_DIGITS = '6281248005678';
+  const startOwn = (at = storeId, token = device, as = ownerId) =>
+    call('POST', '/number', { storeId: at, phoneNumber: OWN, personal: true }, { token, as });
+  const seen = async (at: string, token: string, as = ownerId) =>
+    (await call('GET', `/number?storeId=${at}`, undefined, { token, as })).json as {
+      number: WhatsAppNumber | null;
+      own: { phoneNumber: string; stores: string[] } | null;
+    };
+  const heardOwn = async () => {
+    const begun = (await startOwn()).json as WhatsAppNumber;
+    expect(await arrives(begun, OWN_DIGITS)).toBe(200);
+    return begun;
+  };
+  const linkOwn = async () => {
+    const begun = await heardOwn();
+    const saved = await call('PUT', `/number/${begun.id}/key`, { apiKey: KEY });
+    expect(saved.json).toMatchObject({ step: 'linked', whose: 'mine', healthy: true });
+    return begun;
+  };
+  const sender = (at: string) => h.idb.forTenant(tenantId, (db) => storeConnection(db, at));
+  const secondOwner = () =>
+    seedUser(h, {
+      tenantId,
+      name: 'Yohana',
+      storeIds: [storeId, otherStoreId],
+      roleKeys: ['main_owner'],
+    });
+
+  test('sends for every store it was picked for, and leaves them one at a time', async () => {
+    const begun = await linkOwn();
+    expect(await sender(storeId)).toMatchObject({ id: begun.id, personId: ownerId });
+    expect(await sender(otherStoreId)).toBeNull();
+
+    // The other store is offered it, with nothing to link again.
+    expect(await seen(otherStoreId, otherDevice)).toEqual({
+      number: null,
+      own: { phoneNumber: OWN_DIGITS, stores: ['Sorong'] },
+    });
+    expect((await startOwn(otherStoreId, otherDevice)).json).toMatchObject({
+      id: begun.id,
+      step: 'linked',
+      otherStores: ['Sorong'],
+    });
+    expect(await sender(otherStoreId)).toMatchObject({ id: begun.id });
+
+    await call('DELETE', `/number/${begun.id}?storeId=${storeId}`);
+    expect(await sender(storeId)).toBeNull();
+    expect(await sender(otherStoreId)).toMatchObject({ id: begun.id });
+    // The last store ends the link itself.
+    await call('DELETE', `/number/${begun.id}?storeId=${otherStoreId}`, undefined, {
+      token: otherDevice,
+    });
+    expect(await seen(storeId, device)).toEqual({ number: null, own: null });
+    // Linked again, its chats stay together, at the address Dualhook has.
+    expect((await startOwn()).json).toMatchObject({ id: begun.id, step: 'address' });
+  });
+
+  test('another main owner sees whose it is, and nothing to write or look after it with', async () => {
+    const begun = (await startOwn()).json as WhatsAppNumber;
+    const yohana = await secondOwner();
+    expect(await arrives(begun, '628999888777')).toBe(503);
+    expect((await seen(storeId, device, yohana)).number).toMatchObject({
+      whose: 'colleague',
+      personName: 'Pemilik',
+      setup: null,
+      otherNumber: null,
+    });
+    await arrives(begun, OWN_DIGITS);
+    const put = { apiKey: KEY };
+    expect((await call('PUT', `/number/${begun.id}/key`, put, { as: yohana })).code).toBe(
+      'NOT_FOUND',
+    );
+    // The store has its number: another needs this one gone first, which that owner may do.
+    expect((await startOwn(storeId, device, yohana)).code).toBe('WHATSAPP_ALREADY_LINKED');
+    const left = await call('DELETE', `/number/${begun.id}?storeId=${storeId}`, undefined, {
+      as: yohana,
+    });
+    expect(left.status).toBe(204);
+    expect(await seen(storeId, device)).toEqual({ number: null, own: null });
+  });
+
+  test('a store with a number takes no second one, and a number is linked once', async () => {
+    await start(OWN);
+    expect((await startOwn()).code).toBe('WHATSAPP_ALREADY_LINKED');
+    expect((await startOwn(otherStoreId, otherDevice)).code).toBe('WHATSAPP_NUMBER_IN_USE');
+  });
+
+  test('chats from when it was linked as the store’s become theirs alone', async () => {
+    const asStore = await start(OWN);
+    await arrives(asStore, OWN_DIGITS);
+    await call('DELETE', `/number/${asStore.id}?storeId=${storeId}`);
+    const owners = () =>
+      h.idb.db
+        .selectFrom('whatsappConnections')
+        .select(['storeId', 'userId'])
+        .orderBy('id')
+        .execute();
+    const begun = (await startOwn()).json as WhatsAppNumber;
+    // Only typed so far: anyone's number could be.
+    expect((await owners())[0]).toEqual({ storeId, userId: null });
+    await arrives(begun, OWN_DIGITS);
+    await call('PUT', `/number/${begun.id}/key`, { apiKey: KEY });
+    expect(await owners()).toEqual([
+      { storeId: null, userId: ownerId },
+      { storeId: null, userId: ownerId },
+    ]);
+  });
+
+  test.each([
+    ['linked', linkOwn],
+    ['heard from, but not linked yet', heardOwn],
+  ])('%s, it is unlinked once its person is not a main owner', async (_, link) => {
+    const begun = await link();
+    const yohana = await secondOwner();
+    await h.idb.db.deleteFrom('userRoles').where('userId', '=', ownerId).execute();
+    expect(await sender(storeId)).toBeNull();
+    expect((await seen(storeId, device, yohana)).number).toMatchObject({ healthy: false });
+    await checkLinks({
+      forTenant: h.idb.forTenant,
+      now: () => h.clock.now(),
+      whatsappSealer: sealer,
+      whatsappHealth,
+      publicUrl: 'https://toko.test',
+      authDirectory: {
+        findEveningTenants: () => Promise.resolve([tenantId]),
+      } as unknown as AuthDirectory,
+    });
+    expect((await seen(storeId, device, yohana)).number).toBeNull();
+    // Nothing more is kept from it.
+    expect(await arrives(begun, OWN_DIGITS, 'm2')).toBe(200);
+    expect(await words()).toEqual(['m1']);
   });
 });

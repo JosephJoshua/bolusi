@@ -156,9 +156,14 @@ for (const [width, height] of [
     await page.getByTestId('nav.settings').click();
     await page.getByTestId('desktop.settings.nav.whatsAppNumber').click();
 
+    // Nothing here is needed, and it says so before asking whose number it is.
+    await expect(at('.optional')).toContainText('Tidak wajib');
+    await check(`${size}-number-whose`);
+    await at('.whose.store').click();
     // What it changes comes before anything is asked for.
     await expect(at('.changes')).toContainText('WhatsApp untuk Windows tidak dapat');
     await check(`${size}-number-begin`);
+    await at('.next').click();
     await at('.phone').fill('12');
     await at('.begin').click();
     await expect(at('')).toContainText('Nomor belum benar.');
@@ -180,7 +185,7 @@ for (const [width, height] of [
     await expect(at('.key')).toBeVisible({ timeout: 20_000 });
     await at('.apiKey').fill('dh_live_contoh-salah');
     await at('.saveKey').click();
-    await expect(at('.key')).toContainText('bukan untuk nomor toko');
+    await expect(at('.key')).toContainText('bukan untuk nomor ini');
     await check(`${size}-number-key-refused`);
     await at('.apiKey').fill('dh_live_contoh-toko-1234');
     await at('.saveKey').click();
@@ -191,6 +196,42 @@ for (const [width, height] of [
     await at('.unlink').click();
     await check(`${size}-number-unlink`);
     await at('.confirm').getByRole('button', { name: 'Putuskan nomor' }).click();
-    await expect(at('.begin')).toBeVisible();
+
+    // The owner's own WhatsApp instead: linked, left to another store, and taken up again.
+    await at('.whose.mine').click();
+    await expect(at('.changes')).toContainText('Chat pribadi ikut tersimpan');
+    await check(`${size}-own-begin`);
+    await at('.next').click();
+    await at('.phone').fill('0812 4800 5678');
+    await at('.begin').click();
+    await expect(at('.waiting')).toBeVisible();
+    await check(`${size}-own-steps`);
+    await expect(at('.other')).toBeVisible({ timeout: 20_000 });
+    await at('.useOther').click();
+    await expect(at('.key')).toBeVisible({ timeout: 20_000 });
+    await at('.apiKey').fill('dh_live_contoh-saya-1234');
+    await at('.saveKey').click();
+    await expect(at('')).toContainText('Hanya Anda');
+    await check(`${size}-own-linked`);
+    await at('.unlink').click();
+    await check(`${size}-own-leave`);
+    await at('.confirm').getByRole('button', { name: 'Berhenti gunakan nomor' }).click();
+    await at('.whose.mine').click();
+    await expect(at('.own')).toContainText('Bolusi Waisai');
+    await check(`${size}-own-again`);
+    await at('.useOwn').click();
+    await expect(at('')).toContainText('Terhubung');
+
+    // The automatic messages lead here while there is no number.
+    await page.reload();
+    await toBoard(page);
+    await page.getByTestId('desktop.person').click();
+    await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+    await page.getByTestId('nav.settings').click();
+    await page.getByTestId('desktop.settings.nav.messages').click();
+    await expect(page.getByTestId('repair.desk.messages.blocked')).toContainText('tidak wajib');
+    await check(`${size}-messages-no-number`);
+    await page.getByTestId('repair.desk.messages.link').click();
+    await expect(at('.whose')).toBeVisible();
   });
 }

@@ -281,7 +281,8 @@ export function createCoreRepairRuntime(deps: {
     // Linking the store's number is an owner's decision, as connecting an account above.
     whatsAppNumber: {
       read: () => call('repair.number.read'),
-      begin: (phone) => retryAfterDecision(() => call('repair.number.begin', phone), ask),
+      begin: (phone, personal) =>
+        retryAfterDecision(() => call('repair.number.begin', phone, personal), ask),
       saveKey: (id, key) => retryAfterDecision(() => call('repair.number.saveKey', id, key), ask),
       unlink: (id) => retryAfterDecision(() => call('repair.number.unlink', id), ask),
     },

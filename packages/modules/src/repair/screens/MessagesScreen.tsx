@@ -6,6 +6,7 @@
 import { formatMoney } from '@bolusi/i18n';
 import {
   Banner,
+  Button,
   Chip,
   ConfirmSheet,
   Fact,
@@ -36,6 +37,8 @@ import { FlowScreen, QueryView, Section, repairStyles, type RepairChrome } from 
 export interface MessagesScreenProps {
   readonly chrome: RepairChrome;
   readonly onClose: () => void;
+  /** Opens "Nomor WhatsApp", for whoever may link one. */
+  readonly onLinkNumber?: (() => void) | undefined;
   readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
   readonly testID?: string | undefined;
 }
@@ -43,6 +46,7 @@ export interface MessagesScreenProps {
 export function MessagesScreen({
   chrome,
   onClose,
+  onLinkNumber,
   onRegisterDiscardGuard,
   testID = 'repair.messages',
 }: MessagesScreenProps): React.JSX.Element {
@@ -71,6 +75,7 @@ export function MessagesScreen({
           reminders={saved.reminders}
           chrome={chrome}
           onClose={onClose}
+          onLinkNumber={onLinkNumber}
           onRegisterDiscardGuard={onRegisterDiscardGuard}
           testID={testID}
         />
@@ -84,6 +89,7 @@ function MessagesForm({
   reminders,
   chrome,
   onClose,
+  onLinkNumber,
   onRegisterDiscardGuard,
   testID,
 }: {
@@ -91,6 +97,7 @@ function MessagesForm({
   readonly reminders: ReminderSettings;
   readonly chrome: RepairChrome;
   readonly onClose: () => void;
+  readonly onLinkNumber: (() => void) | undefined;
   readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
   readonly testID: string;
 }): React.JSX.Element {
@@ -166,15 +173,27 @@ function MessagesForm({
       ) : status.kind === 'loading' ? (
         <LoadingState />
       ) : (
-        <Banner
-          variant="info"
-          message={tn(
-            status.kind === 'read'
-              ? 'repair.messages.needsNumber'
-              : 'repair.messages.needsInternet',
+        <View style={styles.month}>
+          <Banner
+            variant="info"
+            message={tn(
+              status.kind !== 'read'
+                ? 'repair.messages.needsInternet'
+                : onLinkNumber === undefined
+                  ? 'repair.messages.needsNumber'
+                  : 'repair.messages.canLink',
+            )}
+            testID={`${testID}.blocked`}
+          />
+          {status.kind !== 'read' || onLinkNumber === undefined ? null : (
+            <Button
+              label={tn('repair.messages.link')}
+              variant="secondary"
+              onPress={onLinkNumber}
+              testID={`${testID}.link`}
+            />
           )}
-          testID={`${testID}.blocked`}
-        />
+        </View>
       )}
 
       {offered ? (
@@ -189,7 +208,10 @@ function MessagesForm({
         </Section>
       ) : null}
 
-      <Section title={tn('repair.messages.what')} testID={`${testID}.what`}>
+      <Section
+        title={tn(offered ? 'repair.messages.what' : 'repair.messages.whatWould')}
+        testID={`${testID}.what`}
+      >
         <FactGrid>
           {sentRows(reminders).map((row) => (
             <Fact key={row.key} label={row.label} value={row.when} wide />

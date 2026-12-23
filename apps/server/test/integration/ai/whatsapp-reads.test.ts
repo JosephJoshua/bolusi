@@ -390,3 +390,24 @@ test('without a paid key no WhatsApp message is read', async () => {
   expect(read.error).toBeDefined();
   expect(JSON.stringify(model.calls)).not.toContain('Sentani buka');
 });
+
+test("an owner's own number knows the Pelanggan of the stores it serves, and stays theirs", async () => {
+  await seedServisan(h, {
+    tenantId: shop.tenantId,
+    storeId: shop.storeA,
+    by: shop.owner,
+    number: 'A-1',
+    customer: 'Demas Yoku',
+    phone: '081377778888',
+  });
+  const asked = { customer: 'Demas' };
+  expect((await find(shop.owner, { ...asked, number: 'mine' })).error).toContain('Nobody');
+  await h.idb.db
+    .insertInto('whatsappPersonalStores')
+    .values({ storeId: shop.storeA, tenantId: shop.tenantId, connectionId: owners })
+    .execute();
+  expect(texts(await find(shop.owner, { ...asked, number: 'mine' }))).toEqual([
+    'nanti malam makan di rumah',
+  ]);
+  expect((await find(shop.manager, asked)).error).toContain('Nobody');
+});
