@@ -166,6 +166,7 @@ export {
   type ChatPhotos,
   type QuestionPhoto,
 } from './chat-photos.js';
+export { keptFiles, type ChatFiles, type PickedFile, type QuestionFile } from './chat-files.js';
 export {
   useChat,
   useLeftChat,

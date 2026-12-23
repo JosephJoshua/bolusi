@@ -34,18 +34,35 @@ export async function storePhotos(
   photos: readonly PhotoPart[],
   now: number,
 ): Promise<string[]> {
-  const files = photos.map(({ base64 }) => ({ id: uuidv7(now), base64 }));
-  const ids = files.map(({ id }) => id);
+  const kept = photos.map(({ base64 }) => ({
+    id: uuidv7(now),
+    body: Buffer.from(base64, 'base64'),
+  }));
+  await storeAsked(store, tenantId, kept);
+  return kept.map(({ id }) => id);
+}
+
+/** Keeps what came with a question, all of it or none. */
+export async function storeAsked(
+  store: BlobStore,
+  tenantId: string,
+  kept: readonly { readonly id: string; readonly body: Buffer }[],
+): Promise<void> {
   const stored = await Promise.allSettled(
-    files.map(({ id, base64 }) => store.put(keyOf(tenantId, id), Buffer.from(base64, 'base64'))),
+    kept.map(({ id, body }) => store.put(keyOf(tenantId, id), body)),
   );
   const failed = stored.find((one) => one.status === 'rejected');
-  if (failed === undefined) return ids;
-  await dropUnkept(store, tenantId, ids);
+  if (failed === undefined) return;
+  await dropUnkept(
+    store,
+    tenantId,
+    kept.map(({ id }) => id),
+  );
   throw failed.reason;
 }
 
-export async function dropPhotos(
+/** Deletes what was kept under these ids, photos and files alike. */
+export async function dropAsked(
   store: BlobStore,
   tenantId: string,
   ids: readonly string[],
@@ -53,14 +70,14 @@ export async function dropPhotos(
   await Promise.all(ids.map((id) => store.delete(keyOf(tenantId, id))));
 }
 
-/** Drops the files of a question that was not kept; what went wrong with it is what is told. */
+/** Drops the photos and files of a question that was not kept; what went wrong with it is what is told. */
 export async function dropUnkept(
   store: BlobStore,
   tenantId: string,
   ids: readonly string[],
 ): Promise<void> {
-  await dropPhotos(store, tenantId, ids).catch((error: unknown) => {
-    console.error('photos of a failed question not deleted', { tenantId, ids, error });
+  await dropAsked(store, tenantId, ids).catch((error: unknown) => {
+    console.error('what came with a failed question not deleted', { tenantId, ids, error });
   });
 }
 
@@ -108,7 +125,8 @@ export async function ownsPhoto(
   return (await photosIn(db, userId, conversationId)).includes(id);
 }
 
-export async function photoBytes(
+/** What was kept under this id, a photo or what was read of a file. */
+export async function askedBytes(
   store: BlobStore,
   tenantId: string,
   id: string,
@@ -123,7 +141,7 @@ async function photoAgain(
   id: string,
 ): Promise<PhotoPart | null> {
   try {
-    const bytes = await photoBytes(store, tenantId, id);
+    const bytes = await askedBytes(store, tenantId, id);
     return { kind: 'image', mimeType: MIME, base64: Buffer.from(bytes).toString('base64') };
   } catch (error) {
     console.error('photo of a question not read', { tenantId, id, error });

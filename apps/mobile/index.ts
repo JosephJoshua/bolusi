@@ -87,7 +87,11 @@ import { createExpoVideoPlatform } from './src/media/native-video.js';
 import { createNativeVoiceDeck, useNativeVoiceRecorder } from './src/media/native-voice.js';
 import { lessonVoice } from './src/practice/lesson-recordings.js';
 import { expoGallery } from './src/media/native-gallery.js';
-import { expoChatDocuments, pickSpreadsheet } from './src/media/native-documents.js';
+import {
+  expoChatDocuments,
+  pickQuestionFile,
+  pickSpreadsheet,
+} from './src/media/native-documents.js';
 import { expoSaveFile, expoSharePlatform } from './src/media/native-share.js';
 import { createKtpTextReader } from '@bolusi/device/media/ktp-reader';
 import { createFetchMediaTransport } from '@bolusi/device/media/transport';
@@ -849,6 +853,7 @@ function buildRootProps(): RootProps {
     videoPlatform: createExpoVideoPlatform(),
     useVoiceRecorder: useNativeVoiceRecorder,
     fileBase64,
+    pickQuestionFile,
     voiceDeck,
     lessonVoice: lessonVoice(voiceDeck),
     chatDocuments: expoChatDocuments,

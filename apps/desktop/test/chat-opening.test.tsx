@@ -11,6 +11,7 @@ const kept = (question: string): readonly ChatTurn<Answer>[] => [
     key: question,
     question,
     photos: [],
+    files: [],
     outcome: { text: 'jawaban lama' },
     offered: false,
     stopped: false,
@@ -44,6 +45,7 @@ function chat() {
       rate: () => Promise.resolve(),
       maxLength: 500,
       photoQuestion: 'Tolong jelaskan foto ini.',
+      fileQuestion: '',
     }),
   );
   return { hook, answers, askedIn, now: () => hook.result.current };
