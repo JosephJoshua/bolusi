@@ -40,6 +40,7 @@ import { ThumbnailView } from '../../screen-kit/screens/photo-thumb.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
 
+import { cardsWaiting, useCardMachines } from '../card-settlement-form.js';
 import { CASH_ACCOUNT, MAX_REASON, MAX_REFERENCE, MONEY_PERMISSION } from '../constants.js';
 import { ta } from '../../approvals/i18n.js';
 import { drawerLabel } from '../drawers.js';
@@ -71,7 +72,7 @@ import { useMoneyRuntime } from '../runtime.js';
 import { ChangeCheckSheet, PaymentLines } from './PaymentLines.js';
 import { QrisStep, useQrStepBack } from './QrisStep.js';
 
-interface StepProps {
+export interface StepProps {
   readonly chrome: ScreenChrome;
   readonly onDone: () => void;
   readonly onCancel: () => void;
@@ -80,7 +81,7 @@ interface StepProps {
 }
 
 /** Leaving a step with something typed asks first, from the header back and hardware back alike. */
-function useStepLeave(
+export function useStepLeave(
   dirty: boolean,
   { onCancel, onRegisterDiscardGuard }: StepProps,
   testID: string,
@@ -186,6 +187,7 @@ export function CountCashStep({
   onRegisterDiscardGuard,
   cartsLeft = 0,
   onOpenSell,
+  onOpenCards,
 }: StepProps & {
   /** The screen's clock: a check left open today is taken up again. */
   readonly now: () => number;
@@ -194,6 +196,8 @@ export function CountCashStep({
   readonly cartsLeft?: number | undefined;
   /** Opens Jual, where the carts are; absent where this place cannot. */
   readonly onOpenSell?: (() => void) | undefined;
+  /** Opens Settlement EDC, said here while card payments wait for it. */
+  readonly onOpenCards?: (() => void) | undefined;
 }): React.JSX.Element {
   const {
     runner,
@@ -209,6 +213,7 @@ export function CountCashStep({
     recount,
   } = useCashCount(onDone, now);
   const leave = useStepLeave(dirty, { chrome, onDone, onCancel, onRegisterDiscardGuard }, testID);
+  const cards = cardsWaiting(useCardMachines());
 
   return (
     <FlowScreen
@@ -240,6 +245,17 @@ export function CountCashStep({
             actionLabel={onOpenSell === undefined ? undefined : tm('money.count.openSell')}
             onAction={onOpenSell}
             testID={`${testID}.cartsLeft`}
+          />
+        </View>
+      ) : null}
+      {cards > 0 && onOpenCards !== undefined ? (
+        <View style={styles.cartsLeft}>
+          <Banner
+            variant="warning"
+            message={tm('money.card.beforeCount', { count: cards })}
+            actionLabel={tm('money.card.title')}
+            onAction={onOpenCards}
+            testID={`${testID}.cards`}
           />
         </View>
       ) : null}

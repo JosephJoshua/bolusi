@@ -63,9 +63,9 @@ export interface MoneyEntriesTable {
   checkedAt: number | null;
   /** A cost's or other income's category (`categories.ts`); null for "Lainnya" and other records. */
   category: string | null;
-  /** A store cost's receipt photo, as its `mediaRef` JSON; null for everything else. */
+  /** A store cost's receipt photo or a card settlement's slip, as `mediaRef` JSON; else null. */
   receiptJson: string | null;
-  /** A blind count counted again: the first figure checked against the drawer; null otherwise. */
+  /** The first figure of a blind count counted again or a corrected card settlement; else null. */
   firstCounted: number | null;
   /** A cash count: what the drawer should have held as the counting device knew it; null before v4. */
   expectedSeen: number | null;

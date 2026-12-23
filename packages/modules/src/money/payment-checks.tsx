@@ -1,13 +1,16 @@
 // "Cocokkan mutasi", shared by the phone and the PC: the transfer, QRIS and EDC payments the
 // counter took by hand, for an owner to tick off against the bank statement. A payment Xendit
 // confirmed is not here, nor a cancelled one. One flagged missing stays, with who took it and who
-// flagged it, until it is found (matched) or cancelled.
-import { formatDayTime, formatMoney, joinFactsWhole } from '@bolusi/i18n';
+// flagged it, until it is found (matched) or cancelled. Card payments are ticked off a settlement at
+// a time ("Settlement EDC"): the machine's slip beside what Bolusi has, and only where the two
+// differ, payment by payment.
+import { formatDayInText, formatDayTime, formatMoney, joinFactsWhole } from '@bolusi/i18n';
 import { useState } from 'react';
 
+import type { CardSettlementRow } from './card-settlements.js';
 import { MONEY_PERMISSION, type PaymentCheckOutcome } from './constants.js';
 import { tm } from './i18n.js';
-import { accountLabel, CASH_MOVE_LABEL } from './kas.js';
+import { accountLabel, CASH_MOVE_LABEL, firstSlipLine } from './kas.js';
 import type { MoneyEntryRow, PaymentAccountRow } from './queries.js';
 import { useMoneyQuery, useMoneyRuntime } from './runtime.js';
 import {
@@ -24,6 +27,8 @@ export interface PaymentChecks {
   readonly rows: readonly MoneyEntryRow[];
   /** Found on the statement today, to look over and put right; empty unless asked for. */
   readonly matched: readonly MoneyEntryRow[];
+  /** The card machines' settlements to check, those matched today too, and what is not settled. */
+  readonly cards: readonly CardSettlementRow[];
   /** More waiting than the pages read so far. */
   readonly more: boolean;
   readonly customers: ReadonlyMap<string, string>;
@@ -38,6 +43,7 @@ export function useMayCheckPayments(): boolean {
 const NONE: PaymentChecks = {
   rows: [],
   matched: [],
+  cards: [],
   more: false,
   customers: new Map(),
   accounts: [],
@@ -73,6 +79,9 @@ export function usePaymentChecks(
         matchedSince === null
           ? []
           : (await rt.query('paymentChecks', { matchedSince, limit: PAGE })).rows;
+      const cards = (
+        await rt.query('cardSettlements', matchedSince === null ? {} : { matchedSince })
+      ).rows;
       const [customers, accounts] = await Promise.all([
         rt.customersOf(
           [...rows, ...matched]
@@ -87,6 +96,7 @@ export function usePaymentChecks(
       return {
         rows,
         matched,
+        cards,
         more: cursor !== null && cursor !== undefined,
         customers,
         accounts,
@@ -106,13 +116,63 @@ export interface PaymentChecksCount {
   readonly more: boolean;
 }
 
-export function checksCount(checks: PaymentChecks): PaymentChecksCount {
+/** `today`: the day's start. Card payments of an earlier day with no settlement yet wait too. */
+export function checksCount(checks: PaymentChecks, today: number): PaymentChecksCount {
+  const waiting = [
+    ...checks.rows.map((row) => row.checkedOutcome),
+    ...checks.cards
+      .filter((card) =>
+        card.entry === null
+          ? (card.totals.since ?? today) < today
+          : card.entry.checkedOutcome !== 'matched',
+      )
+      .map((card) => card.entry?.checkedOutcome ?? null),
+  ];
+  const missing = waiting.filter((outcome) => outcome === 'missing').length;
   return {
-    open: checks.rows.length,
-    unchecked: checks.rows.filter((row) => row.checkedOutcome !== 'missing').length,
-    missing: checks.rows.filter((row) => row.checkedOutcome === 'missing').length,
+    open: waiting.length,
+    unchecked: waiting.length - missing,
+    missing,
     more: checks.more,
   };
+}
+
+/** One line of Cocokkan mutasi: a payment or deposit, or a card machine's settlement. */
+export interface CheckItem {
+  readonly id: string;
+  /** Null only for card payments not settled yet, which nothing can be answered for. */
+  readonly entry: MoneyEntryRow | null;
+  readonly card: CardSettlementRow | null;
+}
+
+export interface CheckGroups {
+  readonly missing: readonly CheckItem[];
+  readonly open: readonly CheckItem[];
+  readonly unsettled: readonly CheckItem[];
+  readonly matched: readonly CheckItem[];
+}
+
+/** The list in the order it is worked down: flagged, open, not settled yet, then today's finds. */
+export function checkGroups({ rows, matched, cards }: PaymentChecks): CheckGroups {
+  const items: CheckItem[] = [
+    ...rows.map((entry) => ({ id: entry.id, entry, card: null })),
+    ...matched.map((entry) => ({ id: entry.id, entry, card: null })),
+    ...cards.map((card) => ({ id: cardKey(card), entry: card.entry, card })),
+  ];
+  const of = (outcome: PaymentCheckOutcome | null) =>
+    items
+      .filter((item) => item.entry !== null && item.entry.checkedOutcome === outcome)
+      .sort((a, b) => a.entry!.createdAt - b.entry!.createdAt);
+  return {
+    missing: of('missing'),
+    open: of(null),
+    unsettled: items.filter((item) => item.entry === null),
+    matched: of('matched'),
+  };
+}
+
+export function cardKey(card: CardSettlementRow): string {
+  return card.entry?.id ?? `open:${card.account}`;
 }
 
 /**
@@ -132,7 +192,9 @@ export interface CheckLine {
   readonly takenBy: string | null;
   /** Answered already: who and when ("Ditandai oleh Andi · 28/11/2026 17.40"). */
   readonly checkedBy: string | null;
-  readonly state: 'open' | 'missing' | 'matched';
+  readonly state: 'open' | 'missing' | 'matched' | 'unsettled';
+  /** A settlement's total beside Bolusi's: the same, or by how much they differ. */
+  readonly gap: { readonly text: string; readonly tone: 'success' | 'danger' } | null;
   /** The answers it can still take, "Cocok" first. */
   readonly answers: readonly PaymentCheckOutcome[];
 }
@@ -183,6 +245,7 @@ export function checkLine(
             entry.checkedAt === null ? null : formatDayTime(entry.checkedAt),
           ]).join('\u00a0· '),
     state,
+    gap: null,
     answers:
       state === 'missing'
         ? ['matched']
@@ -190,6 +253,79 @@ export function checkLine(
           ? ['missing']
           : ['matched', 'missing'],
   };
+}
+
+/** How a slip's total stands to what Bolusi has ("Kurang Rp 350.000 dari Bolusi"). */
+export function cardGap(difference: number): NonNullable<CheckLine['gap']> {
+  if (difference === 0) return { text: tm('money.checks.card.agrees'), tone: 'success' };
+  return {
+    text: joinFactsWhole([
+      tm(difference > 0 ? 'money.checks.card.over' : 'money.checks.card.under', {
+        amount: formatMoney(Math.abs(difference)),
+      }),
+    ]),
+    tone: 'danger',
+  };
+}
+
+/** A card machine's settlement, or what it has not settled yet, as the list shows it. */
+export function cardLine(card: CardSettlementRow): CheckLine {
+  const payments = tm('money.checks.card.payments', { count: card.totals.payments });
+  if (card.entry === null) {
+    return {
+      title: card.name,
+      method: card.name,
+      facts: [
+        joinFactsWhole(
+          present([
+            payments,
+            card.totals.since === null
+              ? null
+              : tm('money.checks.card.since', { date: formatDayInText(card.totals.since) }),
+          ]),
+        ),
+      ],
+      takenBy: null,
+      checkedBy: null,
+      state: 'unsettled',
+      gap: null,
+      answers: [],
+    };
+  }
+  const line = checkLine(card.entry, [], null);
+  return {
+    ...line,
+    title: card.name,
+    method: card.name,
+    facts: [
+      joinFactsWhole([tm('money.card.title'), formatDayTime(card.entry.createdAt), payments]),
+    ],
+    takenBy: joinFactsWhole(
+      present([
+        card.entry.createdByName === null
+          ? null
+          : tm('money.checks.card.recordedBy', { name: card.entry.createdByName }),
+        firstSlipLine(card.entry.firstCounted),
+      ]),
+    ),
+    gap: card.difference === null ? null : cardGap(card.difference),
+  };
+}
+
+/** One line of the list, whatever it is. */
+export function itemLine(item: CheckItem, checks: PaymentChecks): CheckLine {
+  if (item.card !== null) return cardLine(item.card);
+  const entry = item.entry!;
+  return checkLine(
+    entry,
+    checks.accounts,
+    entry.documentId === null ? null : (checks.customers.get(entry.documentId) ?? null),
+  );
+}
+
+/** What a list line is worth: the slip's total, or what Bolusi has while not settled. */
+export function itemAmount(item: CheckItem): number {
+  return item.entry?.amount ?? item.card?.totals.expected ?? 0;
 }
 
 function present(parts: readonly (string | null)[]): string[] {
@@ -213,6 +349,7 @@ export const CHECK_STATE_KEY = {
   missing: 'money.checks.missingTitle',
   open: 'money.checks.openTitle',
   matched: 'money.checks.matched',
+  unsettled: 'money.checks.card.open',
 } as const satisfies Record<CheckLine['state'], string>;
 
 /** Answering payments, shared by the phone and the PC: one at a time, the others wait. */
@@ -279,6 +416,100 @@ export function useCheckAnswers(): CheckAnswers {
     clearError: runner.clearError,
     note,
     clearNote: () => say(null),
+  };
+}
+
+export interface CardAnswers {
+  /** Answers a line; a settlement that differs from Bolusi asks before it is called matched. */
+  readonly answer: (item: CheckItem, outcome: PaymentCheckOutcome, title: string) => void;
+  readonly confirm: { readonly title: string; readonly message: string } | null;
+  readonly confirmed: () => void;
+  readonly cancel: () => void;
+}
+
+/** The list's answers, with the one question a settlement needs first. */
+export function useCardAnswers(answers: Pick<CheckAnswers, 'answer'>): CardAnswers {
+  const [asking, setAsking] = useState<CardSettlementRow | null>(null);
+  const { entry, difference } = asking ?? { entry: null, difference: null };
+  return {
+    answer: ({ entry: answered, card }, outcome, title) => {
+      if (answered === null) return;
+      if (card !== null && outcome === 'matched' && card.difference !== 0) setAsking(card);
+      else answers.answer(answered, outcome, title);
+    },
+    confirm:
+      asking === null || entry === null
+        ? null
+        : {
+            title: tm('money.checks.card.confirmTitle', {
+              amount: formatMoney(Math.abs(difference ?? 0)),
+            }),
+            message: tm('money.checks.card.confirmMessage', {
+              slip: formatMoney(entry.amount),
+              book: formatMoney(asking.totals.expected),
+            }),
+          },
+    confirmed: () => {
+      if (asking !== null && entry !== null) answers.answer(entry, 'matched', asking.name);
+      setAsking(null);
+    },
+    cancel: () => setAsking(null),
+  };
+}
+
+export interface CardPayments {
+  readonly rows: readonly MoneyEntryRow[];
+  readonly customers: ReadonlyMap<string, string>;
+}
+
+/** The payments one settlement covers, or those the machine has not settled yet, oldest first. */
+export function useCardPayments(card: CardSettlementRow, nonce: number): QueryState<CardPayments> {
+  const settlementId = card.entry?.id ?? null;
+  return useMoneyQuery(
+    async (rt) => {
+      const { rows } = await rt.query('cardPayments', { account: card.account, settlementId });
+      const customers = await rt.customersOf(
+        rows
+          .filter((row) => row.documentKind !== null && row.documentId !== null)
+          .map((row) => ({ kind: row.documentKind!, id: row.documentId! })),
+      );
+      return { rows, customers };
+    },
+    `cardPayments:${card.account}:${settlementId ?? ''}:${String(nonce)}`,
+  );
+}
+
+/**
+ * One card payment inside its settlement: it can be flagged missing, or taken back; "Cocok" is the
+ * settlement's to say. Money given back is listed for the sum, and answers nothing.
+ */
+export function cardPaymentLine(
+  entry: MoneyEntryRow,
+  { customers }: CardPayments,
+): CheckLine & { readonly amount: number } {
+  const refund = entry.kind === 'refund_paid';
+  const line = checkLine(
+    entry,
+    [],
+    entry.documentId === null ? null : (customers.get(entry.documentId) ?? null),
+  );
+  return {
+    ...line,
+    // Every one went through this machine, so no line repeats it.
+    facts: [
+      joinFactsWhole(
+        present([
+          refund ? tm('money.checks.card.refund') : null,
+          formatDayTime(entry.createdAt),
+          line.title === entry.documentLabel ? null : entry.documentLabel,
+          entry.reference === null || entry.reference === ''
+            ? null
+            : tm('money.checks.reference', { value: entry.reference }),
+        ]),
+      ),
+    ],
+    amount: refund ? -entry.amount : entry.amount,
+    answers: refund ? [] : line.state === 'missing' ? ['matched'] : ['missing'],
   };
 }
 

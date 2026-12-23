@@ -238,6 +238,31 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
         await page.getByRole('button', { name: 'Kembali', exact: true }).click();
         await page.getByRole('button', { name: 'Keluar', exact: true }).click();
         await expect(page.getByTestId('money.desk.move')).toBeHidden();
+        await page.getByTestId('money.desk.kas.count').click();
+        await expect(page.getByTestId('money.desk.count')).toContainText('belum settlement');
+        await check(`kas-count-cards-${size}`);
+        await page.keyboard.press('Escape');
+        await expect(page.getByTestId('money.desk.count')).toHaveCount(0);
+        // Settlement EDC: the slip's photo and total, then only that Bolusi has something else.
+        await page.getByTestId('money.desk.kas.cards').click();
+        await expect(page.getByTestId('money.desk.card.waiting')).toBeVisible();
+        await check(`card-settlement-${size}`);
+        await page.getByTestId('money.desk.card.slip').click();
+        await page.getByTestId('desktop.camera.shoot').click();
+        await page.getByTestId('desktop.camera.use').click();
+        await expect(page.getByTestId('desktop.camera')).toBeHidden();
+        await page.getByTestId('money.desk.card.total').fill('1000');
+        await check(`card-settlement-filled-${size}`);
+        await page.getByRole('button', { name: 'Simpan', exact: true }).click();
+        await expect(page.getByTestId('money.desk.card.differs')).toBeVisible();
+        await expect(page.getByTestId('money.desk.card.differs')).not.toContainText(/Kurang|Lebih/);
+        await check(`card-settlement-differs-${size}`);
+        await page.getByRole('button', { name: 'Sudah benar', exact: true }).click();
+        await expect(page.getByTestId('money.desk.card.differs')).toHaveCount(0);
+        await page.getByTestId('money.desk.kas.cards').click();
+        await expect(page.getByTestId('money.desk.card.settled')).toBeVisible();
+        await check(`card-settlement-settled-${size}`);
+        await page.getByRole('button', { name: 'Selesai', exact: true }).click();
         // The counter counts blind: a count checked is saved, so left and opened again it shows
         // the same figure, said to be kept, to count again or explain.
         if (size === '1024x520') {
@@ -2409,8 +2434,21 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('money.desk.kas.tabs.checks').click();
     await expect(page.getByTestId('money.desk.checks.table')).toBeVisible();
     await check(`payment-checks-${size}`);
+    // Last night's card machine slip, Rp 350.000 short: opened to the payment it never took.
+    const slip = page.getByTestId('money.desk.checks.card');
+    await page.locator('[data-testid^="money.desk.checks.view."]').first().click();
+    await expect(slip.getByTestId('money.desk.checks.card.payments')).toBeVisible();
+    await check(`card-payments-${size}`);
+    await slip
+      .getByRole('button', { name: /^Tidak ada.*Rp.350\.000/ })
+      .first()
+      .click();
+    await expect(slip.getByTestId('money.desk.checks.card.gap')).toContainText('Rp\u00a00');
+    await check(`card-payments-flagged-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(slip).toHaveCount(0);
     // Found: it moves down with today's finds, still open to a "Tidak ada di mutasi".
-    await page.getByRole('button', { name: /^Cocok: EDC Mandiri/ }).click();
+    await page.getByRole('button', { name: /^Cocok: EDC Mandiri Rp.7\.255\.000/ }).click();
     await expect(page.getByText(/^Dicocokkan\soleh/)).toBeVisible();
     await check(`payment-checks-found-${size}`);
     // A deposit not on the statement: the owner settles it as the depositor's kasbon or a loss.
