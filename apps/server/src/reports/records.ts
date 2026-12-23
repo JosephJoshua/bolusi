@@ -41,6 +41,7 @@ import { profitStores, seesPay } from './profit.js';
 import { AGES, ageOf, customersOwing } from './reports.js';
 import { chargedShares, discountShares } from './sales.js';
 import { REPAIR_INCOME_ACCOUNTS } from './repairs.js';
+import { returnRecords } from './returns.js';
 import { flowColumn, flowRange, itemNames } from './stock.js';
 import { DAY_MS, sumOf, type Period, type ReportScope } from './tables.js';
 
@@ -50,7 +51,7 @@ type Open = NonNullable<ReportReq['open']>;
 interface Found {
   readonly key: string;
   readonly at: number;
-  /** Its number or name ("K-0123", a part); or, with none, what it is (`term`). */
+  /** Its number or name ("K-0123", a part), or, with none, what it is (`term`). A claim has both: why it came back. */
   readonly label: string;
   readonly term?: ReportTerm;
   /** Where and who, already worded from the stores' and people's own names. */
@@ -966,6 +967,35 @@ async function bills(db: TenantDb, scope: ReportScope, open: Open): Promise<List
   };
 }
 
+const RETURNS: ReadonlySet<Open['table']> = new Set([
+  'returnReasons',
+  'returnTypes',
+  'returnParts',
+  'returnSuppliers',
+  'returnTechnicians',
+]);
+
+/** The servisan behind a figure of Kembali garansi, by the day each came in. */
+async function returned(db: TenantDb, scope: ReportScope, open: Open): Promise<Listed> {
+  const found = await returnRecords(db, scope, open);
+  if (found === null) throw new ApiError('PERMISSION_DENIED');
+  return {
+    figures: [],
+    found: found.slice(0, LIMIT).map(({ ticket, ...claim }) => ({
+      key: ticket.id,
+      at: ticket.createdAt,
+      label: ticket.ticketNumber,
+      ...('row' in claim && (open.table !== 'returnReasons' || open.row === '')
+        ? { term: `return.${claim.row}` as const }
+        : {}),
+      store: scope.stores.get(ticket.storeId) ?? '',
+      person: null,
+      what: `${ticket.brand} ${ticket.model}`.trim(),
+      values: [],
+    })),
+  };
+}
+
 /** The tables with a row for none: no category, no customer named, no technician. */
 const HAS_NONE: ReadonlySet<Open['table']> = new Set(['categories', 'customers', 'technicians']);
 
@@ -987,6 +1017,7 @@ const KEYED_BY_ID: ReadonlySet<Open['table']> = new Set([
 ]);
 
 function listOf(db: TenantDb, scope: ReportScope, open: Open): Promise<Listed> {
+  if (RETURNS.has(open.table)) return returned(db, scope, open);
   if (
     KEYED_BY_ID.has(open.table) &&
     open.row !== '' &&

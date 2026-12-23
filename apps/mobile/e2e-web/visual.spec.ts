@@ -146,6 +146,12 @@ const MATRIX: readonly Row[] = [
     testId: 'reports-table-technicians',
     text: 'Yohanis Wenda',
   },
+  {
+    screen: 'reports',
+    state: 'returns',
+    testId: 'reports-table-returnTechnicians',
+    text: 'Ganti LCD',
+  },
   { screen: 'reports', state: 'staff', testId: 'reports-table-staff', text: 'Maria Kaisiepo' },
   { screen: 'reports', state: 'stock', testId: 'reports-table-stockStores', text: 'Nilai stok' },
   { screen: 'reports', state: 'profit', testId: 'reports-table-profit', text: 'Laba bersih' },
@@ -544,6 +550,15 @@ test('Tanya AI: an example question is answered beside the figures it came from'
     }
   }
   await expect(page.getByTestId('assistant-turn')).toHaveCount(5);
+});
+
+test('Kembali garansi: the claims behind a repair type open', async ({ page }) => {
+  await open(page, 'reports', 'returns');
+  const types = page.getByTestId('reports-table-returnTypes');
+  await expect(types).toContainText('Persen kembali');
+  await types.scrollIntoViewIfNeeded();
+  await types.getByText('Ganti LCD').click();
+  await check(page, 'screens', 'reports-returns-open');
 });
 
 test('Tanya AI: records and a report are read in the answer that names them', async ({ page }) => {

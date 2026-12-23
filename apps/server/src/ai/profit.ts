@@ -368,6 +368,9 @@ export interface CostedMovement {
   readonly storeId: string;
   readonly itemId: string;
   readonly useId: string | null;
+  readonly kind: string;
+  /** Where in the store its pieces came to or left from (`StockPlace`). */
+  readonly place: string;
   /** Pieces: out of stock below zero (sold, taken), back in above (put back). */
   readonly qty: number;
   /**
@@ -391,7 +394,7 @@ export async function costedMovements(
   if (storeIds.length === 0) return [];
   let query = db
     .selectFrom('inventoryMovements')
-    .select(['id', 'storeId', 'itemId', 'useId', 'qty'])
+    .select(['id', 'storeId', 'itemId', 'useId', 'kind', 'place', 'qty'])
     .where('storeId', 'in', [...storeIds])
     .where('kind', 'in', [...kinds])
     .where('at', '>=', String(range.fromMs))
@@ -412,6 +415,8 @@ export async function costedMovements(
     storeId: row.storeId,
     itemId: row.itemId,
     useId: row.useId,
+    kind: row.kind,
+    place: row.place,
     qty: Number(row.qty),
     value: folds.get(row.storeId)?.get(row.itemId)?.fold.moved.get(row.id) ?? null,
   }));

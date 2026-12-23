@@ -68,7 +68,7 @@ async function check(name: string, allow: readonly LayoutRule[] = []): Promise<v
 for (const [width, height] of LAYOUT_WALK_SIZES) {
   test(layoutWalkTitle(width, height), async () => {
     // One walk through every main screen, each checked and shot: longer than one screen's test.
-    test.setTimeout(300_000);
+    test.setTimeout(480_000);
     const env = { ...process.env, BOLUSI_DESKTOP_DEMO: '1', BOLUSI_DESKTOP_DATA_DIR: DATA_DIR };
     // A fake webcam, for the photos the screens take.
     const args = ['--no-sandbox', '--use-fake-device-for-media-stream'];
@@ -660,6 +660,16 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByRole('tab', { name: 'Servisan' }).click();
     await page.getByTestId('desktop.reports.table.repairTypes').waitFor();
     await check(`reports-repairs-${size}`);
+    await page.getByRole('tab', { name: 'Kembali garansi' }).click();
+    await page.getByTestId('desktop.reports.table.returnTypes').waitFor();
+    await check(`reports-returns-${size}`);
+    await page.getByTestId('desktop.reports.table.returnTechnicians').scrollIntoViewIfNeeded();
+    await check(`reports-returns-technicians-${size}`);
+    await page.getByTestId('desktop.reports.open.returnTypes.lcd.blamed').click();
+    await expect(page.getByTestId('desktop.reports.records')).toContainText('K-01290');
+    await check(`reports-returns-records-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('desktop.reports.records')).toHaveCount(0);
     await page.getByRole('tab', { name: 'Cek karyawan' }).click();
     await page.getByTestId('desktop.reports.table.staff').waitFor();
     await check(`reports-staff-${size}`);

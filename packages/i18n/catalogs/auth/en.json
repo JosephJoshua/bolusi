@@ -1444,6 +1444,7 @@
       "money": "Money",
       "sales": "Sales",
       "repairs": "Repairs",
+      "returns": "Warranty returns",
       "staff": "Staff",
       "stock": "Stock",
       "tax": "Tax"
@@ -1458,6 +1459,7 @@
       "money": "Money",
       "sales": "Sales",
       "repairs": "Repairs",
+      "returns": "Warranty returns",
       "staff": "Staff check",
       "stock": "Stock",
       "tax": "Tax"
@@ -1471,6 +1473,7 @@
       "money": "Money",
       "sales": "Sales",
       "repairs": "Repairs",
+      "returns": "Warranty returns",
       "staff": "Staff check",
       "stock": "Stock",
       "tax": "Tax"
@@ -1498,7 +1501,11 @@
       "methods": "All money received from customers, DP included, before refunds.",
       "cashflow": "Money from customers is after refunds.",
       "stockCard": "Damaged stock is not counted.",
-      "stockCardStores": "Damaged stock is not counted. Pick one store to see each item."
+      "stockCardStores": "Damaged stock is not counted. Pick one store to see each item.",
+      "returnTypes": "Back without a claim: the same phone in again within 30 days for the same repair.",
+      "returnParts": "Faulty parts against parts used in this period.",
+      "returnSuppliers": "A supplier counts only when it is certain. Parts from stock of several suppliers go under Supplier not certain.",
+      "returnTechnicians": "Counted for the technician of the first repair, not whoever did the claim."
     },
     "fromTo": "from {before} to {now}",
     "new": "New",
@@ -1558,7 +1565,16 @@
       "cameIn": "In",
       "wentOut": "Out",
       "recounted": "Count difference",
-      "closing": "Closing stock"
+      "closing": "Closing stock",
+      "reason": "Reason",
+      "claims": "Warranty claims",
+      "blamed": "Part or workmanship",
+      "returnRate": "Return rate",
+      "repeats": "Back without a claim",
+      "used": "Used",
+      "faulty": "Faulty",
+      "faultRate": "Fault rate",
+      "partsCost": "Parts cost"
     },
     "table": {
       "trial": "Trial balance",
@@ -1585,7 +1601,12 @@
       "customers": "By customer",
       "cashiers": "By cashier",
       "hours": "By hour",
-      "stockCard": "Stock card"
+      "stockCard": "Stock card",
+      "returnReasons": "Why they came back",
+      "returnTypes": "Returns by repair type",
+      "returnParts": "Faulty parts",
+      "returnSuppliers": "Faulty parts by supplier",
+      "returnTechnicians": "Returns by technician"
     },
     "row": {
       "total": "Total",
@@ -1716,7 +1737,16 @@
         "fromRusak": "Moved from Damaged"
       },
       "otherCustomers": "Other customers",
-      "noCustomer": "Walk-in, no name"
+      "noCustomer": "Walk-in, no name",
+      "supplierUnsure": "Supplier not certain",
+      "return": {
+        "part": "Faulty part",
+        "work": "Poor workmanship",
+        "damage": "Damaged by the customer",
+        "none": "Nothing wrong",
+        "open": "Not finished",
+        "unsaid": "No reason given"
+      }
     },
     "empty": "There are no figures you can see in this report yet.",
     "emptyTable": "None.",
