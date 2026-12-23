@@ -28,8 +28,10 @@ type Ops = readonly SignedOperation[];
 export interface RaceStep<R> {
   /** Two steps that set the same thing: the later clock's stands, by design. */
   readonly sets?: string;
-  /** Judged on the shelf as it was when it was signed (`requireHeld`), so the clock may decide. */
+  /** Judged by what stood when it was signed (`requireHeld`, a rate), so the clock may decide. */
   readonly dated?: true;
+  /** Cash already handed over: the server takes it whatever its device had not heard of. */
+  readonly stands?: true;
   /** Taken at the other store of a record two stores share (`Races.otherStoreId`). */
   readonly atOther?: true;
   /** Runs commands on `h`; a step the device refuses is not one from here. */
@@ -102,6 +104,10 @@ export async function runRaces<R, S>(
     const atOther = { ...shared, storeId: otherStoreId };
     for (const n of [4, 5]) there.push(await openRepairHarness(races.seed + n, atOther));
   }
+  // When the server got each op, which its own log says (pay/rules.ts `heardLess`).
+  await sql`ALTER TABLE operations ADD COLUMN received_at INTEGER AS (arrival_seq)`.execute(
+    server.db,
+  );
   try {
     return await raceOn(races, {
       first: { here: first, there: there[0] ?? null },
@@ -122,6 +128,8 @@ async function raceOn<R, S>(
 ): Promise<{ situations: number; problems: string[] }> {
   const { server, other } = devices;
   let arrivals = 0;
+  /** When both devices last heard from the server: after all they hold, before what either pushes. */
+  let heard = 0;
   const deliver = async (h: RepairHarness, ops: Ops): Promise<void> => {
     for (const op of ops) await h.deliverPulled(op, (arrivals += 1));
   };
@@ -201,6 +209,7 @@ async function raceOn<R, S>(
         await server.checkRule(op, undefined, {
           holdsPermission: async (userId, permission) => server.hasPermission(userId, permission),
           unheard: (ids) => Promise.resolve(new Set(ids.filter((id) => unheard.has(id)))),
+          deviceSyncedAt: heard,
         });
         return null;
       } catch (error) {
@@ -273,6 +282,13 @@ async function raceOn<R, S>(
                 ...races.wrongWith(ended, after, two).map((wrong) => `${where}: ${wrong}`),
               );
 
+              if (
+                races.steps[two]!.stands === true &&
+                followed.taken.length < secondBy.get(two)!.length
+              ) {
+                problems.push(`${where}: what already happened was refused`);
+              }
+
               // Another device gets the same ops the other way round.
               const same = await other.attempt(async () => {
                 await deliver(other, [...followed.taken, ...arrived.taken]);
@@ -315,6 +331,7 @@ async function raceOn<R, S>(
       await deliver(other, ops);
       await server.attempt(async () => {
         await deliver(server, ops);
+        heard = arrivals;
         await raceFrom(path, ops);
       });
     });
