@@ -1479,6 +1479,8 @@ export default function App(props: AppProps): React.JSX.Element {
   // Beranda's sections: the cards (Ringkasan), Perkiraan uang, and Laporan.
   const [pickedSection, setBerandaSection] =
     useState<Exclude<BerandaSection, 'attention'>>('summary');
+  // The table a report was opened for from Perlu dicek, until another section is picked.
+  const [reportLead, setReportLead] = useState<string | undefined>(undefined);
   const showsAhead = shows(placesShown, 'beranda', 'ahead');
   // The next person on this phone may not read what the last one left open.
   const berandaSection = pickedSection === 'ahead' && !showsAhead ? 'summary' : pickedSection;
@@ -1605,6 +1607,7 @@ export default function App(props: AppProps): React.JSX.Element {
           selectTab('attention');
           return;
         }
+        setReportLead(undefined);
         setBerandaSection(next);
         selectTab('beranda');
       }}
@@ -2463,7 +2466,8 @@ export default function App(props: AppProps): React.JSX.Element {
         return;
       }
       if (target.place === 'reports') {
-        setBerandaSection(target.report);
+        setReportLead(target.report.table);
+        setBerandaSection(target.report.id);
         selectTab('beranda', 'attention');
         return;
       }
@@ -2675,6 +2679,7 @@ export default function App(props: AppProps): React.JSX.Element {
         syncChip={modalSyncChip}
         avatar={<View testID="scan-no-avatar" />}
         onBack={scanning.onBack}
+        onRetry={scanning.onRetry}
         onTyped={scanning.onTyped}
         refused={scanning.refused}
         digits={scanning.digits}
@@ -3875,6 +3880,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                             avatar={homeAvatar}
                                             sections={berandaSections}
                                             report={berandaSection}
+                                            lead={reportLead}
                                           />
                                         </ShellTabsProvider>
                                       </View>

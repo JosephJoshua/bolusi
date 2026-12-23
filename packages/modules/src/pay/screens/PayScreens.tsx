@@ -48,6 +48,7 @@ import {
   dayText,
   deviceText,
   kasbonLines,
+  kasbonOverNotice,
   monthFigures,
   monthPayout,
   monthText,
@@ -109,6 +110,7 @@ export function PersonPay({
   const statement =
     pay.status === 'ready' && pay.data.kind === 'statement' ? pay.data.statement : null;
   const kasbon = pay.status === 'ready' ? kasbonOf(pay.data) : null;
+  const over = kasbonOverNotice(userId, kasbon, can);
   const title = name ?? tpay('pay.place.title');
   const payable =
     statement !== null && can.pay && !statement.paidThisMonth && statement.terms !== null;
@@ -272,6 +274,27 @@ export function PersonPay({
               onDismiss={withdraw.runner.clearError}
               testID={`${testID}.withdrawError`}
             />
+            {over === null ? null : (
+              <View style={styles.over}>
+                <Banner
+                  variant="warning"
+                  message={over.message}
+                  footer={
+                    over.undo === null || over.label === null ? undefined : (
+                      <TextButton
+                        label={over.label}
+                        edge="start"
+                        onPress={() => {
+                          if (over.undo !== null) onUndo(over.undo);
+                        }}
+                        testID={`${testID}.kasbonOver.action`}
+                      />
+                    )
+                  }
+                  testID={`${testID}.kasbonOver`}
+                />
+              </View>
+            )}
             {statement === null ? null : (
               <MonthSummary
                 statement={statement}
@@ -861,6 +884,7 @@ export function NoPersonOpen({ testID = 'pay.noPerson' }: { readonly testID?: st
 }
 
 const styles = StyleSheet.create({
+  over: { marginBottom: space.lg },
   meta: { ...type.caption, color: color.textMuted },
   chipRow: { flexDirection: 'row' },
   // The sheet's rows reach its edges, so their text lines up with the sheet title.

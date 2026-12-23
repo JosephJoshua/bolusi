@@ -146,6 +146,8 @@
     "showAll": "Show all ({count})",
     "asked": "Kasbon {amount} is waiting for the owner. Asked by {name}.",
     "askedYou": "Your kasbon request of {amount} is waiting for the owner.",
+    "kasbonOverNotice": "Kasbon overpaid by {amount}.",
+    "kasbonOverFix": "Kasbon overpaid by {amount}. Give the money back, then cancel the payment.",
     "cancelAdvance": "Cancel kasbon {amount} ({date})",
     "cancelRepayment": "Cancel kasbon payment {amount} ({date})",
     "cancelPayout": "Cancel the {month} payout",

@@ -34,7 +34,7 @@ async function quoteForAgustina(page: Page): Promise<void> {
   await shoot(page, 'save');
   await tap(page, 'sales.sell.quote.primary');
   await expect(page.getByTestId('sales.sell.quoteSaved.outcome').first()).toContainText(
-    'Penawaran tersimpan',
+    'Penawaran disimpan',
   );
   await page.waitForTimeout(800);
   await shoot(page, 'saved');

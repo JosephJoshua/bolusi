@@ -261,7 +261,8 @@ export interface Bookings {
   readonly filters: readonly BookingFilter[];
   readonly filter: BookingFilter;
   readonly setFilter: (filter: BookingFilter) => void;
-  readonly counts: Readonly<Record<BookingFilter, number>>;
+  /** Per tab; undefined where the list is not empty but nothing of it is the store's to do. */
+  readonly counts: Readonly<Record<BookingFilter, number | undefined>>;
   readonly search: string;
   readonly setSearch: (text: string) => void;
   /** The filter's rows: the next to come first, or the latest first once they are past. */
@@ -330,7 +331,8 @@ export function useBookings(now: () => number): Bookings {
     setFilter,
     counts: {
       // Those the store is to answer; the others wait on their customer.
-      requests: all.filter((row) => row.status === 'requested' && row.next !== null).length,
+      requests:
+        all.filter((row) => row.status === 'requested' && row.next !== null).length || undefined,
       upcoming: count('upcoming'),
       missed: count('missed'),
       done: count('done'),

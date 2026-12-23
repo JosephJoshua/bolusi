@@ -486,6 +486,10 @@ test('an owner sees kasbon paid back after it was written off, and what the stor
   // It is put right in Gaji: his pay opens, and back returns here.
   await page.getByTestId('attention.kasbonOverpaids.open.openPay').click();
   await expect(page.getByTestId('pay.person').first()).toContainText('Budi');
+  // The pay page opens on what is over, with what puts it right.
+  await expect(page.getByTestId('pay.person.kasbonOver')).toContainText(
+    'Lebih bayar kasbon Rp\u00a0200.000',
+  );
   await shoot(page, 'phone-kasbon-overpaid-pay');
   await page.getByRole('button', { name: 'Kembali' }).filter({ visible: true }).first().click();
   await expect(page.getByTestId('attention')).toBeVisible();
@@ -652,7 +656,11 @@ test('an owner sees a part that keeps coming back faulty and opens the report be
 
   await page.getByTestId('attention.oftenFaultys.open.openReport').click();
   await expect(page.getByTestId('reports-table-returnTypes')).toContainText('Persen kembali');
+  // The table that counts the part stands first.
+  await expect(page.locator('[data-testid^="reports-table-return"]').first()).toHaveAttribute(
+    'data-testid',
+    'reports-table-returnParts',
+  );
   await expect(page.getByTestId('attention')).toHaveCount(0);
-  await page.getByTestId('reports-table-returnTypes').scrollIntoViewIfNeeded();
   await shoot(page, 'phone-often-faulty-report');
 });

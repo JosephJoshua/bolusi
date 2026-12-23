@@ -9,7 +9,6 @@ import {
   Icon,
   LoadingState,
   TextInput,
-  UnauthorizedState,
   border,
   color,
   radius,
@@ -21,6 +20,7 @@ import {
 import { useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { CameraDenied } from './CameraDenied.js';
 import type { ScanScreenState } from './ScanHost.js';
 
 export interface ScanScreenProps {
@@ -32,6 +32,8 @@ export interface ScanScreenProps {
   readonly syncChip: ReactNode;
   readonly avatar: ReactNode;
   readonly onBack: () => void;
+  /** The permission was turned on in the phone's settings: ask again. */
+  readonly onRetry: () => void;
   /** A typed code; false when it is not a code this scan takes. */
   readonly onTyped: (code: string) => boolean;
   /** What a refused typed code is told; the scanner's own line when the screen gave none. */
@@ -55,6 +57,7 @@ export function ScanScreen({
   syncChip,
   avatar,
   onBack,
+  onRetry,
   onTyped,
   refused: refusedText,
   digits = false,
@@ -96,13 +99,7 @@ export function ScanScreen({
       {state.kind === 'permission_pending' ? (
         <LoadingState variant="spinner" testID="scan-loading" />
       ) : state.kind === 'permission_denied' ? (
-        <UnauthorizedState
-          title={t('media.permission.cameraDeniedTitle')}
-          hint={t('media.permission.cameraDeniedBody')}
-          backLabel={t('core.action.back')}
-          onBack={onBack}
-          testID="scan-unauthorized"
-        />
+        <CameraDenied onRetry={onRetry} onBack={onBack} testID="scan-unauthorized" />
       ) : (
         <View
           style={styles.viewfinder}

@@ -274,12 +274,6 @@ export function MoveCashDialog({
             onChange={setDigits}
             testId={`${testId}.amount`}
           />
-          {/* Above the limit the amount says, under it, who decides and what comes after. */}
-          {ask.asking ? (
-            <p className="text-small font-semibold text-warning" data-testid={`${testId}.askHint`}>
-              {cashMoveHint(move)}
-            </p>
-          ) : null}
           {/* The receipt's own total, where it differs from the amount or was read unclearly. */}
           {move.amountNote === null ? null : (
             <p
@@ -296,6 +290,15 @@ export function MoveCashDialog({
           onChange={setReason}
           testId={`${testId}.reason`}
         />
+        {/* Above the limit, across the two: who decides and what comes after. */}
+        {ask.asking ? (
+          <p
+            className="col-span-2 text-small font-semibold text-warning"
+            data-testid={`${testId}.askHint`}
+          >
+            {cashMoveHint(move)}
+          </p>
+        ) : null}
       </div>
       {move.needsReceipt ? (
         <div className="flex flex-col gap-1">

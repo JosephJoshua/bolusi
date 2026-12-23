@@ -22,6 +22,9 @@ export interface UnauthorizedStateProps {
   readonly title: string;
   /** Already-localized guidance, e.g. "ask your store owner" (§5). */
   readonly hint?: string | undefined;
+  /** Already-localized: the way to put it right, when the person can (the phone's own settings). */
+  readonly actionLabel?: string | undefined;
+  readonly onAction?: (() => void) | undefined;
   /** Already-localized. §5: a back CTA, so denial is never a dead end. */
   readonly backLabel: string;
   readonly onBack: () => void;
@@ -32,12 +35,14 @@ const styles = StyleSheet.create({
   root: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: space.xl },
   title: { ...type.heading, color: color.text, textAlign: 'center', marginTop: space.lg },
   hint: { ...type.bodySm, color: color.textMuted, textAlign: 'center', marginTop: space.sm },
-  cta: { marginTop: space.xl, alignSelf: 'stretch' },
+  cta: { marginTop: space.xl, alignSelf: 'stretch', gap: space.md },
 });
 
 export function UnauthorizedState({
   title,
   hint,
+  actionLabel,
+  onAction,
   backLabel,
   onBack,
   testID = 'ui.unauthorizedState',
@@ -58,6 +63,9 @@ export function UnauthorizedState({
         </Text>
       )}
       <View style={styles.cta}>
+        {actionLabel === undefined || onAction === undefined ? null : (
+          <Button testID={`${testID}.action`} label={actionLabel} onPress={onAction} />
+        )}
         <Button testID={`${testID}.back`} label={backLabel} onPress={onBack} variant="secondary" />
       </View>
     </View>

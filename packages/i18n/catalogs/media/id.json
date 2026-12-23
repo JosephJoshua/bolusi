@@ -6,9 +6,9 @@
   },
   "permission": {
     "cameraDeniedTitle": "Kamera belum diizinkan",
-    "cameraDeniedBody": "Buka Pengaturan HP, pilih aplikasi ini, lalu aktifkan izin Kamera.",
+    "cameraDeniedBody": "Buka pengaturan aplikasi ini, lalu aktifkan izin Kamera.",
     "videoDeniedTitle": "Kamera atau mikrofon belum diizinkan",
-    "videoDeniedBody": "Buka Pengaturan HP, pilih aplikasi ini, lalu aktifkan izin Kamera dan Mikrofon."
+    "videoDeniedBody": "Buka pengaturan aplikasi ini, lalu aktifkan izin Kamera dan Mikrofon."
   },
   "storage": {
     "lowWarning": "Penyimpanan hampir penuh. Foto lama yang sudah disinkronkan akan dihapus dari HP ini.",

@@ -696,7 +696,7 @@
       "denied": "Cara ini tidak dapat digunakan untuk akun Anda.",
       "rateLimited": "Terlalu sering salah. Coba lagi nanti.",
       "failed": "PIN persetujuan belum tersimpan. Coba lagi.",
-      "done": "PIN persetujuan tersimpan",
+      "done": "PIN persetujuan disimpan",
       "doneBody": "Digunakan saat Anda menyetujui pembatalan, diskon, dan keputusan lain di perangkat bersama.",
       "doneNotApproved": "Keputusan tadi belum disetujui. Ulangi dengan PIN persetujuan baru.",
       "showPassword": "Tampilkan kata sandi",
@@ -777,7 +777,7 @@
       "belowCost": "Di bawah modal",
       "save": "Simpan harga",
       "saveAll": "Simpan {count} harga",
-      "saved": "Harga tersimpan",
+      "saved": "Harga disimpan",
       "corrected": "Sudah diganti harga di bawah",
       "elsewhere": "Disiapkan untuk {store}. Simpan di perangkat toko itu.",
       "moved": "Harga sudah berubah sejak ini disiapkan. Minta lagi harga yang baru.",
@@ -2041,7 +2041,7 @@
     "empty": {
       "title": "Belum ada chat",
       "body": "Mulai chat dengan rekan kerja Anda.",
-      "none": "Belum ada pesan. Sapa lebih dulu."
+      "none": "Belum ada pesan. Sapa terlebih dahulu."
     },
     "needsInternet": "Chat dibuka setelah perangkat terhubung internet.",
     "preview": {

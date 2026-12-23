@@ -2117,7 +2117,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`assistant-draft-prices-end-${size}`);
     await askNow('Harga reseller kabel data Vivan naik 5 ribu');
     await page.getByTestId('sales.desk.aiPrices.primary').click();
-    await expect(page.getByTestId('sales.desk.aiPrices.outcome')).toContainText('Harga tersimpan');
+    await expect(page.getByTestId('sales.desk.aiPrices.outcome')).toContainText('Harga disimpan');
     await check(`assistant-draft-prices-saved-${size}`, ['stranded-action']);
     // Goods for another store are checked and sent in the chat.
     await askNow('Kirim 2 LCD A14, 2 LCD A57 dan 1 baterai Vivo Y12 ke Manokwari');

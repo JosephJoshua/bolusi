@@ -374,6 +374,12 @@ export function unbrokenParts(text: string, longest = 20): string {
 }
 
 /** One flagged record, as Perlu dicek lists it on the phone and the PC. */
+/** Where in Laporan a flagged record is counted: the report, opened with this table first. */
+export interface ReportSpot {
+  readonly id: 'returns';
+  readonly table: 'returnParts' | 'returnSuppliers';
+}
+
 export interface FlaggedRow {
   readonly conflictId: string;
   /** The record's own id, which names its row. */
@@ -404,7 +410,7 @@ export interface FlaggedRow {
   /** The supplier order a delivery came on, which the opened record offers to open. */
   readonly orderId?: string | undefined;
   /** The report that counts what the record is about, which the opened record offers to open. */
-  readonly report?: 'returns' | undefined;
+  readonly report?: ReportSpot | undefined;
   /** What keeps coming back faulty, on a "Sering kembali rusak" row. */
   readonly faultyKind?: OftenFaulty['kind'] | undefined;
   /** The servisan the record is on, which the opened record offers to open (to undo or reopen). */
@@ -980,7 +986,10 @@ function oftenFaultyRow(found: OftenFaulty, readAt: number): FlaggedRow {
     label: found.name,
     at: found.at,
     stake: null,
-    report: 'returns',
+    report: {
+      id: 'returns',
+      table: found.kind === 'supplier' ? 'returnSuppliers' : 'returnParts',
+    },
     line: {
       what: found.name,
       value: null,

@@ -70,6 +70,7 @@ import {
   dayText,
   deviceWhole,
   kasbonLines,
+  kasbonOverNotice,
   monthFigures,
   monthPayout,
   monthText,
@@ -564,6 +565,7 @@ function PersonPane({
   const statement =
     pay.status === 'ready' && pay.data.kind === 'statement' ? pay.data.statement : null;
   const kasbon = pay.status === 'ready' ? kasbonOf(pay.data) : null;
+  const over = kasbonOverNotice(userId, kasbon, can);
   const payable =
     statement !== null && can.pay && !statement.paidThisMonth && statement.terms !== null;
   const close = (): void => setTask({ kind: 'none' });
@@ -704,6 +706,28 @@ function PersonPane({
           <QueryPanel query={pay} onRetry={() => setReload((n) => n + 1)}>
             {() => (
               <>
+                {over === null ? null : (
+                  <div data-testid={`${testId}.kasbonOver`}>
+                    <Banner
+                      tone="warning"
+                      message={over.message}
+                      footer={
+                        over.undo === null || over.label === null ? undefined : (
+                          <Button
+                            label={over.label}
+                            variant="text"
+                            size="sm"
+                            edge="start"
+                            onClick={() => {
+                              if (over.undo !== null) setTask({ kind: 'undo', undo: over.undo });
+                            }}
+                            data-testid={`${testId}.kasbonOver.action`}
+                          />
+                        )
+                      }
+                    />
+                  </div>
+                )}
                 {statement === null ? null : (
                   <Summary
                     statement={statement}

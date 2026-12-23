@@ -87,13 +87,16 @@ export function foldColumns(
 
 /** How far past its minimum a flexible column may grow, per `fr`, before the rest is left over. */
 const GROWTH_PER_FR = 80;
+/** Room left over up to this share of the table is given out too, so the last column ends at the edge. */
+const SPARE_SHARE = 1 / 4;
 
 /**
  * The grid template for `width`: a flexible track (`minmax(160px, 2fr)`, `1fr`) grows from its
  * minimum by its share of the room, but no further than `GROWTH_PER_FR` per `fr`. On a wide screen
  * the room past that stays after the last column, so a row's facts sit together instead of spread
  * hundreds of pixels apart. Each grown track keeps its minimum, so a column sized by its content
- * (`auto`) can still take room back from them.
+ * (`auto`) can still take room back from them. A little left over is no reason to end the last column
+ * short of the table's edge: only when much is left do the columns stop at their cap.
  */
 export function fitTracks(tracks: readonly string[], width: number): string {
   const flexible = tracks.map((track) => {
@@ -108,7 +111,8 @@ export function fitTracks(tracks: readonly string[], width: number): string {
     tracks.reduce((sum, track) => sum + trackMinimum(track), 0);
   const frs = flexible.reduce((sum, track) => sum + (track?.fr ?? 0), 0);
   // Every column's cap is in proportion to its `fr`, so they all reach it together.
-  const perFr = frs > 0 ? Math.max(0, Math.min(room / frs, GROWTH_PER_FR)) : 0;
+  const fills = room - frs * GROWTH_PER_FR <= width * SPARE_SHARE;
+  const perFr = frs > 0 ? Math.max(0, fills ? room / frs : GROWTH_PER_FR) : 0;
   return tracks
     .map((track, i) => {
       const flex = flexible[i];

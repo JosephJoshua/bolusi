@@ -61,7 +61,7 @@ export { MessageDraftCard } from './MessageDraftCard.js';
 export { whatsAppAppUrl, whatsAppUrl } from '../../shared/whatsapp.js';
 export { registerRepairCatalog, tn, type RepairKey } from '../i18n.js';
 export { AttentionList, type AttentionListProps } from './AttentionList.js';
-export type { AttentionCount, AttentionRequest } from '../attention.js';
+export type { AttentionCount, AttentionRequest, ReportSpot } from '../attention.js';
 export {
   attentionTime,
   describeAttentionRequest,

@@ -7,6 +7,8 @@ import { afterEach, describe, expect, test } from 'vitest';
 
 import { fire, render, textsIn, type RenderResult } from '../../../../packages/ui/test/render.js';
 
+import { __emitAppState, __linkingCalls } from '../../test/doubles/react-native.js';
+
 import { useScanHost, type ScanHost, type ScanPlatform, type TextReader } from './ScanHost.js';
 import { ScanScreen } from './ScanScreen.js';
 
@@ -28,8 +30,9 @@ function fakeCamera(granted = true, lines?: (readonly string[] | Error)[]) {
     const next = lines?.shift() ?? [];
     return next instanceof Error ? Promise.reject(next) : Promise.resolve(next);
   };
+  let allowed = granted;
   const platform: ScanPlatform = {
-    ensurePermission: () => Promise.resolve(granted),
+    ensurePermission: () => Promise.resolve(allowed),
     renderScanner: (onCode, publishReader) => {
       read = onCode;
       return (
@@ -41,6 +44,7 @@ function fakeCamera(granted = true, lines?: (readonly string[] | Error)[]) {
     platform,
     read: (code: string) => act(() => read?.(code)),
     stills: () => stills,
+    allow: () => (allowed = true),
   };
 }
 
@@ -67,6 +71,7 @@ function mount(platform: ScanPlatform | null): { readonly host: () => ScanHost }
         syncChip={null}
         avatar={null}
         onBack={host.surface.onBack}
+        onRetry={host.surface.onRetry}
         onTyped={host.surface.onTyped}
         refused={host.surface.refused}
         digits={host.surface.digits}
@@ -129,6 +134,26 @@ describe('the code scanner', () => {
     camera.read('8991234567890');
     await settle();
     expect(result).toBe('8991234567890');
+  });
+
+  test('a camera not allowed offers the phone settings, and opens once allowed there', async () => {
+    const camera = fakeCamera(false);
+    const { host } = mount(camera.platform);
+    await act(async () => {
+      void host().scanCode!();
+    });
+    await settle();
+    // The OS prompt closing also makes the app active: that alone asks nothing again.
+    camera.allow();
+    await act(async () => __emitAppState('active'));
+    expect(mounted!.query('scan-unauthorized')).not.toBeNull();
+    const before = __linkingCalls.length;
+    act(() => void fire(mounted!.get('scan-unauthorized.action'), 'onPress'));
+    expect(__linkingCalls.slice(before)).toEqual(['openSettings']);
+    await act(async () => __emitAppState('active'));
+    await settle();
+    expect(mounted!.query('scan-unauthorized')).toBeNull();
+    expect(mounted!.query('scan-viewfinder')).not.toBeNull();
   });
 
   test('back ends it with nothing read', async () => {

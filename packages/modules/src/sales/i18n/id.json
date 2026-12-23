@@ -258,7 +258,7 @@
     "short": "Kurang {amount}. Tambah pembayaran lain."
   },
   "done": {
-    "title": "Penjualan tersimpan",
+    "title": "Penjualan disimpan",
     "summary": "{number} · {amount}",
     "change": "Kembalian",
     "exact": "Tidak ada kembalian",
@@ -621,7 +621,7 @@
     "paidHint": "Barang lama dicatat kembali, stok barang baru berkurang, dan uang masuk ke Kas.",
     "dueNow": "Dibayar sekarang",
     "lessBy": "Lebih murah {amount}",
-    "saved": "Tukar barang tersimpan",
+    "saved": "Tukar barang disimpan",
     "paid": "Dibayar {amount}",
     "moved": "Nilai tukar ke barang pengganti",
     "badge": "Ditukar {amount}",
@@ -855,7 +855,7 @@
     "validUntil": "Berlaku sampai {date}",
     "note": "Catatan untuk pelanggan",
     "notePlaceholder": "Contoh: ongkir dihitung terpisah",
-    "saved": "Penawaran tersimpan",
+    "saved": "Penawaran disimpan",
     "savedSummary": "{number} · {amount}",
     "savedFor": "Untuk {name}, berlaku sampai {date}.",
     "print": "Cetak",

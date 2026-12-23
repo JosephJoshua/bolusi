@@ -118,6 +118,14 @@ export interface ReportSheetTable {
   readonly detailHeader: string | null;
 }
 
+/** A report's tables with the one it was opened for before the others. */
+export function tableFirst<T extends { readonly id: string }>(
+  tables: readonly T[],
+  lead: string | undefined,
+): readonly T[] {
+  return [...tables].sort((a, b) => Number(b.id === lead) - Number(a.id === lead));
+}
+
 interface ReportSheetRow {
   readonly label: string;
   readonly detail: string | null;

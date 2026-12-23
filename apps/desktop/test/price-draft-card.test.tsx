@@ -101,7 +101,7 @@ describe('prices filled in by Tanya AI', () => {
       { ...listed, listAmount: 170_000 },
       { id: 'p-9', models: [A57], listAmount: 160_000 },
     ]);
-    expect(await text()).toContain('Harga tersimpan');
+    expect(await text()).toContain('Harga disimpan');
     expect(primary()).toBeNull();
   });
 
@@ -142,7 +142,7 @@ describe('prices filled in by Tanya AI', () => {
       rows: [{ ...row, priceId: 'p-1', beforeRp: 150_000, afterRp: 170_000 }],
     });
     expect(await text()).toContain('Toko Manokwari');
-    expect(await text()).not.toContain('Harga tersimpan');
+    expect(await text()).not.toContain('Harga disimpan');
     expect(primary()).toBeNull();
   });
 

@@ -310,7 +310,7 @@
       "review": "Periksa kembali"
     },
     "waiting": "Pelanggan menunggu di toko",
-    "waitingHint": "Dikerjakan lebih dulu",
+    "waitingHint": "Dikerjakan terlebih dahulu",
     "technicianLater": "Pilih nanti",
     "suggested": "Disarankan: {name} · {facts}"
   },
@@ -419,7 +419,7 @@
     "negativeTotal": "Diskon lebih besar dari total biaya.",
     "downPaymentAboveTotal": "DP lebih besar dari total biaya.",
     "downPaymentMethod": "Pilih metode pembayaran DP.",
-    "downPaymentDeposit": "DP melebihi sisa titipan pelanggan.",
+    "downPaymentDeposit": "Kurangi jumlah DP dari titipan.",
     "downPaymentReference": "Isi kode approval dari struk EDC.",
     "screenLock": "Isi kunci layar, atau pilih Tidak ada.",
     "ownershipVideo": "Video kepemilikan belum direkam.",
@@ -1058,7 +1058,7 @@
     "noneHint": "Sudah dicek, HP berfungsi baik",
     "whichPart": "Sparepart mana yang rusak?",
     "partNotListed": "Tidak ada di daftar",
-    "rusakFirst": "Sparepart yang rusak belum masuk Rusak. Kembalikan dulu lewat bagian Sparepart di servisan ini."
+    "rusakFirst": "Sparepart yang rusak belum masuk Rusak. Kembalikan terlebih dahulu lewat bagian Sparepart di servisan ini."
   },
   "warrantyClaim": {
     "action": "Klaim garansi",
@@ -2930,7 +2930,7 @@
       "notReady": "Server belum disiapkan untuk menghubungkan WhatsApp.",
       "changed": "Nomor ini sudah diubah di perangkat lain.",
       "slow": "Server belum menjawab. Coba lagi.",
-      "inUse": "Nomor ini sudah dihubungkan oleh toko atau pemilik lain. Putuskan dulu di sana."
+      "inUse": "Nomor ini sudah dihubungkan oleh toko atau pemilik lain. Putuskan terlebih dahulu di sana."
     },
     "next": "Lanjut",
     "webText": "WhatsApp di PC keluar sendiri saat nomor dihubungkan. Gunakan WhatsApp Web, bukan WhatsApp untuk Windows.",

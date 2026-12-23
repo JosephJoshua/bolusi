@@ -718,6 +718,7 @@ function imeiScanScreen(state: string, read: 'idle' | 'reading' | 'missing'): Re
         syncChip={slot('harness-scan-chip')}
         avatar={slot('harness-scan-avatar')}
         onBack={noop}
+        onRetry={noop}
         onTyped={() => false}
         digits
         readText={noop}

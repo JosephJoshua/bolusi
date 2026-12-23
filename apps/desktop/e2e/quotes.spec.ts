@@ -95,7 +95,7 @@ for (const [width, height] of [
     await check(`save-${size}`);
     await page.getByTestId('sales.desk.sell.cart.quoteSave.primary').click();
     await expect(page.getByTestId('sales.desk.sell.cart.quoteSaved')).toContainText(
-      'Penawaran tersimpan',
+      'Penawaran disimpan',
     );
     await check(`saved-${size}`);
     await page.getByTestId('sales.desk.sell.cart.new').click();
