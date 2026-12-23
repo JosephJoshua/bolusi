@@ -33,6 +33,9 @@ catalog:
   '@hono/node-server': 2.0.12
   ws: 8.21.1
   '@hono/zod-validator': 0.8.0
+  # Reading a PDF someone asks Tanya AI about, and drawing a scanned page of one (Apache-2.0, MIT).
+  pdfjs-dist: 6.5.438
+  '@napi-rs/canvas': 1.2.1
   pg: 8.22.0
   kysely-ctl: 0.21.0
   kysely-codegen: 0.20.0

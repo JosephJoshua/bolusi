@@ -95,9 +95,20 @@ export interface LayoutAuditOptions {
 
 /**
  * Runs inside the page (Playwright serializes it), so it must stay self-contained: no imports and
- * nothing from the enclosing module.
+ * nothing from the enclosing module. Answers `null`, unless `evenMoving`, while a finite animation
+ * runs: colours and boxes are then halfway to their settled values.
  */
-export function auditLayout(options: LayoutAuditOptions): LayoutIssue[] {
+export function auditLayout(
+  options: LayoutAuditOptions & { readonly evenMoving?: boolean },
+): LayoutIssue[] | null {
+  const moving = document
+    .getAnimations()
+    .some(
+      (animation) =>
+        animation.playState === 'running' &&
+        animation.effect?.getComputedTiming().endTime !== Infinity,
+    );
+  if (moving && options.evenMoving !== true) return null;
   const issues: LayoutIssue[] = [];
   const skip = new Set(options.skip ?? []);
   const report = (rule: LayoutRule, where: string, detail: string): void => {
@@ -1014,14 +1025,24 @@ export async function settleAnimations(timeoutMs: number): Promise<void> {
   }
 }
 
+/** How long a page may take to stop moving. Past it, the page is checked as it is. */
+const SETTLE_LIMIT_MS = 2000;
+
 /** Throws one readable error listing every issue on the page, for a failing test to show. */
 export async function expectCleanLayout(
   page: AuditPage,
   options: LayoutAuditOptions,
   label = '',
 ): Promise<void> {
-  await page.evaluate(settleAnimations, 2000);
-  const issues = await page.evaluate(auditLayout, options);
+  const deadline = Date.now() + SETTLE_LIMIT_MS;
+  let issues: LayoutIssue[] | null = null;
+  // The settling and the audit are two calls into the page, and a transition can start between
+  // them (a button that becomes active again on a timer). The audit then answers `null`.
+  while (issues === null) {
+    const left = Math.max(0, deadline - Date.now());
+    await page.evaluate(settleAnimations, left);
+    issues = await page.evaluate(auditLayout, { ...options, evenMoving: left === 0 });
+  }
   if (issues.length === 0) return;
   const lines = issues.map((issue) => `  ${issue.rule}: ${issue.where} (${issue.detail})`);
   throw new Error(`Layout check failed${label ? ` on ${label}` : ''}:\n${lines.join('\n')}`);

@@ -528,6 +528,8 @@ export interface AppProps {
   readonly useVoiceRecorder?: (() => VoiceRecorder | undefined) | undefined;
   /** Reads a file of the app's in base64, bound at index.ts; absent, no photo is asked about. */
   readonly fileBase64?: ((uri: string) => Promise<string>) | undefined;
+  /** Chooses a PDF, Excel or CSV file for a question to Tanya AI. */
+  readonly pickQuestionFile?: ChatPhotoParts['pickFile'];
   /** Keeping and playing voice notes in the staff chat; absent where the device can do neither. */
   readonly chatVoices?: Pick<ChatVoices, 'keep' | 'usePlayback'> | undefined;
   /** Chat: choosing a PDF and handing one to the app that opens it; absent on a device without them. */
@@ -1398,12 +1400,17 @@ export default function App(props: AppProps): React.JSX.Element {
   );
   // And in a question to Tanya AI, sent as a small copy; the file stays on this phone.
   const base64Of = props.fileBase64;
+  const { pickQuestionFile } = props;
   const askPhotos = useMemo<ChatPhotoParts | undefined>(
     () =>
       chatPhotos === undefined || base64Of === undefined
         ? undefined
-        : { ...chatPhotos, read: createAskPhotoReader(chatPhotos.load, base64Of) },
-    [base64Of, chatPhotos],
+        : {
+            ...chatPhotos,
+            read: createAskPhotoReader(chatPhotos.load, base64Of),
+            pickFile: pickQuestionFile,
+          },
+    [base64Of, chatPhotos, pickQuestionFile],
   );
   const chatVideoParts = props.chatVideos;
   const chatVideos = useMemo<StaffChatVideos | undefined>(

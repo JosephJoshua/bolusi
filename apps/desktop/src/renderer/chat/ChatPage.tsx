@@ -1562,7 +1562,6 @@ function Bubble({
         {items.length === 0 ? null : (
           <Menu
             align={line.mine ? 'end' : 'start'}
-            tooltip={{ label: t('auth.chat.more'), side: 'top' }}
             trigger={
               <IconButton
                 icon={EllipsisVertical}
@@ -2005,7 +2004,6 @@ function Composer({
               ) : (
                 <Menu
                   align="start"
-                  tooltip={{ label: addLabel, side: 'top' }}
                   trigger={addButton}
                   items={[
                     ...room.photoSources.map((source) => ({

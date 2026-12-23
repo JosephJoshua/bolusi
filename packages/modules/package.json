@@ -161,6 +161,18 @@
       "types": "./dist/screen-kit/desktop/day-field.d.ts",
       "default": "./dist/screen-kit/desktop/day-field.js"
     },
+    "./shared/xlsx": {
+      "types": "./dist/shared/xlsx.d.ts",
+      "default": "./dist/shared/xlsx.js"
+    },
+    "./shared/xls": {
+      "types": "./dist/shared/xls.d.ts",
+      "default": "./dist/shared/xls.js"
+    },
+    "./shared/csv": {
+      "types": "./dist/shared/csv.d.ts",
+      "default": "./dist/shared/csv.js"
+    },
     "./search-words": {
       "types": "./dist/search-words/index.d.ts",
       "default": "./dist/search-words/index.js"
