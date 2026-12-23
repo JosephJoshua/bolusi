@@ -1235,7 +1235,7 @@ function PaketDialog({
       testId={dialog}
     >
       <p className="mb-2 text-small text-text-muted">{tsales('sales.paket.pickHint')}</p>
-      <ul className="-mx-3 flex flex-col">
+      <ul className="-mx-2 flex flex-col">
         {sale.paketList.map((paket) => (
           <li key={paket.id} className="border-b border-border last:border-b-0">
             <button
@@ -1244,7 +1244,7 @@ function PaketDialog({
                 sale.addPaket(paket);
                 onClose();
               }}
-              className="flex w-full items-start gap-4 rounded-sm px-3 py-2 text-left hover:bg-surface-alt focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+              className="flex w-full items-start gap-4 rounded-sm px-2 py-2 text-left hover:bg-surface-alt focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
               data-testid={`${dialog}.${paket.id}`}
             >
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -1281,7 +1281,7 @@ function HeldDialog({
     onClose();
   };
   const rowClass =
-    'flex w-full items-start gap-4 rounded-sm px-3 py-2 text-left hover:bg-surface-alt focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary';
+    'flex w-full items-start gap-4 rounded-sm px-2 py-2 text-left hover:bg-surface-alt focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary';
   return (
     <Dialog
       open
@@ -1295,7 +1295,7 @@ function HeldDialog({
         <section className="flex flex-col gap-1" data-testid={`${dialog}.paid`}>
           <h3 className="text-body font-semibold text-text">{tsales('sales.paid.title')}</h3>
           <p className="mb-1 text-small text-text-muted">{tsales('sales.paid.about')}</p>
-          <ul className="-mx-3 flex flex-col">
+          <ul className="-mx-2 flex flex-col">
             {sale.paidCarts.map((paid) => {
               const lines = paidLines(paid);
               return (
@@ -1335,7 +1335,7 @@ function HeldDialog({
           {both ? (
             <h3 className="text-body font-semibold text-text">{tsales('sales.held.title')}</h3>
           ) : null}
-          <ul className="-mx-3 flex flex-col">
+          <ul className="-mx-2 flex flex-col">
             {sale.held.map((cart) => (
               <li key={cart.key} className="border-b border-border last:border-b-0">
                 <button
@@ -1392,7 +1392,7 @@ function CustomerDialog({
   const form = useNewCustomer(sale, onClose);
   const dialog = `${testId}.customers`;
   const item =
-    'flex w-full items-center gap-3 rounded-sm px-3 py-2 text-left hover:bg-surface-alt focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary';
+    'flex w-full items-center gap-3 rounded-sm px-2 py-2 text-left hover:bg-surface-alt focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary';
   return (
     <Dialog
       open
