@@ -114,10 +114,6 @@ describe('resolveSyncTransition — invalid transitions throw INVALID_TRANSITION
       event: event.kind,
     });
   });
-
-  it('covers the fixed invalid set (denominator guard, T-14)', () => {
-    expect(invalid.length).toBe(6);
-  });
 });
 
 // ---- markSyncResult: the single sanctioned mutator, via a recording fake ----

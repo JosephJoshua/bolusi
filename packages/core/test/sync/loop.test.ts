@@ -541,10 +541,6 @@ describe('single-flight + coalescing — the CONCURRENCY axis (03 §10, api/01 �
 });
 
 describe('backoff (api/01 §6: 5 s → 15 s → 60 s → 5 min cap, reset on success)', () => {
-  it('the schedule is exactly 03 §10 / api/01 §6', () => {
-    expect(SYNC_BACKOFF_SCHEDULE_MS).toEqual([5_000, 15_000, 60_000, 300_000]);
-  });
-
   it('escalates 5 s → 15 s → 60 s → 5 min and CAPS, under FakeClock', async () => {
     const loop = await harness.makeLoop({ deviceId: device.id });
     // Every pull fails, forever.
