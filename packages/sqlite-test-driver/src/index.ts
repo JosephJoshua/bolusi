@@ -85,7 +85,7 @@ export function createDriver(db: BetterSqlite3Database): DbDriver {
     if (statement === undefined) {
       statement = db.prepare(sql);
       if (/^\s*(?:select|insert|update|delete|with)\b/i.test(sql)) compiled.set(sql, statement);
-      else if (!/^\s*(?:begin|commit|rollback)\b/i.test(sql)) compiled.clear();
+      else if (!/^\s*(?:begin|commit|rollback|savepoint|release)\b/i.test(sql)) compiled.clear();
     }
     return runStatement(statement, params ?? []);
   };

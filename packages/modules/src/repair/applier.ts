@@ -128,7 +128,8 @@ export const repairTicketsTable: ProjectionTableManifest = {
   // 2: a re-fold fills who cancelled and when for tickets cancelled before the columns existed.
   // 3: it fills when each finished phone was ready to collect.
   // 4: it settles tickets whose ops folded in another order than the server judged them.
-  projectionVersion: 4,
+  // 5: a lost phone keeps the work judged before it was closed, and an undo what was changed since.
+  projectionVersion: 5,
 };
 
 export const repairQuoteLinesTable: ProjectionTableManifest = {
@@ -729,10 +730,15 @@ const TICKET_CHANGES: Readonly<Record<string, (event: TicketEvent) => TicketChan
   }),
 };
 
+/** Where a phone's work steps and reopens still count, whatever order they fold in. */
+const WORKED_AT = ['in_store', 'lost'] as const;
+
 /**
  * Write `change` on the ticket. A cancel is final: the server refuses every work step on a cancelled
  * servisan, so one that folds after the cancel (an undo of a start too) was judged before it and must
- * not reopen it. A phone handed back is not put back to work either.
+ * not reopen it. A phone handed back is not put back to work either. One closed as lost (HP hilang)
+ * keeps every step judged before that: the server takes none after it, so a step that folds after it
+ * was only signed later.
  */
 async function writeTicketChange(
   db: Db,
@@ -752,13 +758,13 @@ async function writeTicketChange(
   // The server takes a cancel back only on a phone in the store, so one that left since stays as it
   // left (the handover's own fold decides that).
   if (uncancels === true) {
-    update = update.where('location', '=', 'in_store');
+    update = update.where('location', 'in', WORKED_AT);
   } else if (
     change.outcome === 'received' ||
     change.outcome === 'in_repair' ||
     change.outcome === 'waiting_for_parts'
   ) {
-    update = update.where('outcome', '!=', 'cancelled').where('location', '=', 'in_store');
+    update = update.where('outcome', '!=', 'cancelled').where('location', 'in', WORKED_AT);
   } else if (change.outcome === 'repaired') {
     update = update.where('outcome', '!=', 'cancelled');
   }
@@ -819,8 +825,10 @@ async function settleHandover(
     .where('id', '=', ticketId)
     .where('storeId', '=', storeId)
     .execute();
-  // A phone let go of or lost keeps the status it left with; work steps need it in the store.
-  if (!returned && closed === undefined) await replayOutcome(db, ticketId, storeId, updatedAt);
+  // A phone let go of keeps the status it left with.
+  if (!returned && closed?.kind !== REPAIR_OP.deviceReleased) {
+    await replayOutcome(db, ticketId, storeId, updatedAt);
+  }
   return { returned, latest: latest?.id ?? null };
 }
 
@@ -1280,9 +1288,10 @@ function workStateAfter(
 }
 
 /**
- * Take back the person's own slip: the servisan's status and technician go back to what they were
- * before its first op (the server allowed it only while nothing else changed since). The values are
- * kept in the history entry, so a ticket opened later replays them like any other change.
+ * Take back the person's own slip: the servisan's status and technician become what they are without
+ * its ops. The server allowed it only while nothing else had changed since, so another change that
+ * folds between them was judged after the undo, and stands. The values are kept in the history entry,
+ * so a ticket opened later replays them like any other change.
  */
 export const changeRevertedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
   const { undoes } = payloadOf<{ undoes: string[] }>(op);
@@ -1295,9 +1304,8 @@ export const changeRevertedApplier: ProjectionApplier<RepairDatabase> = async (d
     .orderBy('id')
     .execute();
   const taken = new Set(undoes);
-  const first = events.findIndex((event) => taken.has(event.id));
-  const before = first === -1 ? events : events.slice(0, first);
-  await changeTicket(db, op, { undoes, ...workStateAfter(before) });
+  const kept = events.filter((event) => !taken.has(event.id));
+  await changeTicket(db, op, { undoes, ...workStateAfter(kept) });
 };
 
 export const workPhotosAddedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
