@@ -2436,7 +2436,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.keyboard.press('Escape');
     await expect(slip).toHaveCount(0);
     // Found: it moves down with today's finds, still open to a "Tidak ada di mutasi".
-    await page.getByRole('button', { name: /^Cocok: EDC Mandiri/ }).click();
+    await page.getByRole('button', { name: /^Cocok: EDC Mandiri Rp.7\.255\.000/ }).click();
     await expect(page.getByText(/^Dicocokkan\soleh/)).toBeVisible();
     await check(`payment-checks-found-${size}`);
     // A deposit not on the statement: the owner settles it as the depositor's kasbon or a loss.
