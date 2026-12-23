@@ -48,8 +48,8 @@ test('a request asked of this store is sent as a Kiriman, short parts and all', 
   await shoot(page, 'phone-02-incoming');
   await tap(page, 'inventory.request.send');
   await expect(page.getByTestId('inventory.send.answers')).toContainText(
-    // Store time: the request was asked on 21 July at the store, as its detail says.
-    'Permintaan Toko Manokwari, 21 Jul',
+    // Store time: the request was asked today at the store, as its detail says.
+    'Permintaan Toko Manokwari, hari ini',
   );
   // Fewer than asked because this store has no more: the line says so.
   await expect(page.getByTestId('inventory.send')).toContainText(

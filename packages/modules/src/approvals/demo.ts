@@ -22,8 +22,8 @@ export interface DemoDecision {
   readonly counted?: (input: Input) => number | null;
   readonly open?: (input: Input) => boolean | null;
   readonly subject?: (input: Input) => ApprovalSubject | null;
-  /** The made-up store's own command, which approving runs; absent for a permit. */
-  readonly apply?: (input: Input) => unknown;
+  /** The made-up store's own command, which approving this request runs; absent for a permit. */
+  readonly apply?: (input: Input, requestId: string) => unknown;
 }
 
 export interface DemoActor {
@@ -260,7 +260,7 @@ export function demoApprovals(options: {
         throw refuse('overLimit', { code: 'PERMISSION_DENIED' });
       }
       // The decision's own rules may still refuse it: then the request goes on waiting.
-      await decisionOf(kind).apply?.(request.input);
+      await decisionOf(kind).apply?.(request.input, request.id);
       return answer(request, 'approved', me, given['note']);
     },
     rejectRequest: async (given, me) => {

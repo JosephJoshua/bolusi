@@ -17,7 +17,7 @@ import {
   DEMO_WAITED_PART,
   type DemoInventoryRuntime,
 } from '../inventory/demo.js';
-import { arrivalDays, daysOverdue, type ArrivalDays } from '../inventory/reorder.js';
+import { daysOverdue, type ArrivalDays } from '../inventory/reorder.js';
 import type { ItemPack } from '../inventory/item-pack.js';
 import type { DemoMoneyLedger } from '../money/demo.js';
 import { CASH_ACCOUNT, MONEY_PERMISSION } from '../money/constants.js';
@@ -59,6 +59,7 @@ import {
   type OrderLineRow,
   type OrderRow,
   type ReceiptCostRow,
+  type RepricedDeliveryRow,
   type ReceiptRow,
   type SupplierRow,
 } from './queries.js';
@@ -67,6 +68,9 @@ import { notaWord, type NotaReadOutcome } from './nota-match.js';
 import type { PhotoCapture } from '../screen-kit/index.js';
 import { demoClock, type DemoClock } from '../shared/demo-clock.js';
 import { demoSynonyms } from '../shared/demo-search-words.js';
+import { costOfPieces } from '../inventory/cost.js';
+import { SALES_PERMISSION } from '../sales/constants.js';
+import { deliveryCosts, storableCosts } from './bills/landed.js';
 
 /** Parts the preview's stories need short: none is on an order. */
 const NEVER_ORDERED: ReadonlySet<string> = new Set([
@@ -97,16 +101,25 @@ export interface DemoPurchasingOptions {
   readonly capturePhoto?: PhotoCapture | undefined;
 }
 
+interface Person {
+  readonly userId: string;
+  readonly name: string;
+}
+
+/** Who bought and paid before the preview opened. */
+const DEMO_OWNER: Person = { userId: 'u-andi', name: 'Andi Pratama' };
+
 interface DemoOrder {
   id: string;
   orderNumber: string;
   supplierId: string;
   status: OrderStatus;
   note: string | null;
-  createdBy: string;
+  by: Person;
   createdAt: number;
   orderedAt: number | null;
   cancelledAt: number | null;
+  cancelReason: string | null;
   lines: { itemId: string; name: string; qty: number; inPack?: ItemPack | null }[];
   /** Saved from a form Tanya AI filled. */
   aiDrafted?: boolean;
@@ -124,8 +137,10 @@ interface DemoBill {
   discount: number;
   note: string | null;
   status: BillStatus;
+  by: Person;
   createdAt: number;
   voidedAt: number | null;
+  voidedBy: Person | null;
   voidReason: string | null;
   lines: { itemId: string; name: string; qty: number; unitPrice: number; pack: ItemPack | null }[];
 }
@@ -140,8 +155,10 @@ interface DemoPayment {
   note: string | null;
   /** Paid through "Bayar titip jual". */
   consignment: boolean;
+  by: Person;
   createdAt: number;
   voidedAt: number | null;
+  voidedBy: Person | null;
   voidReason: string | null;
 }
 
@@ -172,6 +189,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       severalDrawers: money.payoutAccounts().filter((row) => row.kind === 'cash').length > 1,
     };
   };
+  const person = (): Person => ({ userId: actor().userId, name: actor().name });
   let ids = 0;
   const { now: later, tick: clock } = options.clock ?? demoClock(now);
   const newId = (prefix: string): string => `${prefix}-${String((ids += 1))}`;
@@ -328,7 +346,8 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
   const returns = demoReturns({
     clock,
     newId: (prefix) => newId(prefix),
-    userName: () => actor().name,
+    actor: person,
+    orderNumber: (orderId) => orders.find((o) => o.id === orderId)?.orderNumber ?? null,
     supplierName: (supplierId) => suppliers.find((s) => s.id === supplierId)?.name ?? '',
     billNumber: (billId) => bills.find((b) => b.id === billId)?.billNumber ?? null,
     itemName,
@@ -339,15 +358,20 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
   });
 
   const claims = demoClaims({
-    clock,
-    newId: (prefix) => newId(prefix),
-    userName: () => actor().name,
-    supplier: (supplierId) => suppliers.find((s) => s.id === supplierId) ?? null,
+    suppliers: () => suppliers,
     isItem: (itemId) => inventory.demoItem(itemId) !== null,
-    stockOf: async (itemId) => {
-      const item = (await inventory.query('getItem', { itemId })).rows[0];
-      return { onHand: item?.onHand ?? 0, rusak: item?.rusak ?? 0 };
-    },
+    stock: inventory.demoSupplierFaults,
+    supplierOfReceipt: () =>
+      new Map(
+        receipts
+          .filter((receipt) => receipt.voidedAt === null)
+          .map((receipt) => [
+            receipt.id,
+            orders.find((order) => order.id === receipt.orderId)!.supplierId,
+          ]),
+      ),
+    salesOfClaims: () =>
+      actor().permissions.includes(SALES_PERMISSION.read) ? inventory.demoSalesOfClaims : new Map(),
     seedRusak: inventory.seedDemoRusak,
     returnSupplier: (returnId) => returns.supplierOf(returnId),
     drawers: async () => {
@@ -387,35 +411,36 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     stands: (entryId) => entryId === seededShipping || money.stands(entryId),
   });
 
+  const itemPack = (itemId: string): ItemPack | null => inventory.demoItem(itemId)?.pack ?? null;
   const linesOf = (order: DemoOrder): OrderLineRow[] =>
     order.lines.map((line) => ({
       ...line,
       inPack: line.inPack ?? null,
-      // The demo reads part packs through the inventory demo only when an order is drafted.
-      itemPack: line.inPack ?? null,
+      itemPack: itemPack(line.itemId),
       received: receipts
         .filter((receipt) => receipt.orderId === order.id && receipt.voidedAt === null)
         .flatMap((receipt) => receipt.lines)
         .filter((got) => got.itemId === line.itemId)
         .reduce((sum, got) => sum + got.qty, 0),
     }));
-  /** How long the supplier's past orders took to arrive, as queries.ts learns it. */
-  const arrivalOf = (supplierId: string): ArrivalDays =>
-    arrivalDays(
-      orders.flatMap((order) => {
-        const first = receipts
-          .filter((receipt) => receipt.orderId === order.id && receipt.voidedAt === null)
-          .map((receipt) => receipt.at)
-          .sort((a, b) => a - b)[0];
-        return order.supplierId !== supplierId || first === undefined
-          ? []
-          : [{ askedAt: order.orderedAt ?? order.createdAt, arrivedAt: first }];
-      }),
-      null,
+  /** How many days each supplier takes to deliver, as Perlu dipesan counts them at `at`. */
+  const arrivalsAt = async (at: number | null): Promise<ReadonlyMap<string, ArrivalDays>> => {
+    if (at === null || !inventory.hasPermission(INVENTORY_PERMISSION.read)) return new Map();
+    const { sources } = (await inventory.query('reorderSources', { now: at })).rows[0]!;
+    return new Map(
+      sources.flatMap((source) =>
+        source.kind === 'supplier' ? [[source.id, source.arrival] as const] : [],
+      ),
     );
-  const row = (order: DemoOrder): OrderRow => {
+  };
+  const row = (
+    order: DemoOrder,
+    at: number | null,
+    arrivals: ReadonlyMap<string, ArrivalDays>,
+  ): OrderRow => {
     const lines = linesOf(order);
     const stage = orderStage(order.status, lines);
+    const takes = arrivals.get(order.supplierId);
     return {
       id: order.id,
       orderNumber: order.orderNumber,
@@ -429,29 +454,42 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       createdAt: order.createdAt,
       orderedAt: order.orderedAt,
       overdueDays:
-        stage === 'ordered' && order.orderedAt !== null
-          ? daysOverdue(order.orderedAt, arrivalOf(order.supplierId), later())
+        stage === 'ordered' && order.orderedAt !== null && at !== null && takes !== undefined
+          ? daysOverdue(order.orderedAt, takes, at)
           : null,
     };
   };
-  const detail = (order: DemoOrder): OrderDetailRow => ({
-    ...row(order),
+  const detail = (
+    order: DemoOrder,
+    at: number | null,
+    arrivals: ReadonlyMap<string, ArrivalDays>,
+  ): OrderDetailRow => ({
+    ...row(order, at, arrivals),
     supplierPhone: suppliers.find((s) => s.id === order.supplierId)?.phone ?? null,
     note: order.note,
-    createdBy: order.createdBy,
-    createdByName: actor().name,
+    createdBy: order.by.userId,
+    createdByName: order.by.name,
     aiDrafted: order.aiDrafted === true,
     cancelledAt: order.cancelledAt,
-    cancelReason: null,
+    cancelReason: order.cancelReason,
     lines: linesOf(order),
     receipts: receipts
       .filter((r) => r.orderId === order.id)
       .sort((a, b) => b.at - a.at)
       .map((receipt) => ({
-        ...receipt,
+        id: receipt.id,
+        at: receipt.at,
+        userId: receipt.userId,
+        userName: receipt.userName,
+        note: receipt.note,
+        voidedAt: receipt.voidedAt,
+        voidedByName: receipt.voidedByName,
+        voidReason: receipt.voidReason,
         lines: receipt.lines.map(({ itemId, name, qty }) => ({ itemId, name, qty })),
-        // The demo keeps no stock history to judge by: every standing delivery can be voided.
-        reversible: receipt.voidedAt === null,
+        // As `requireReversible`: while all its parts are still here.
+        reversible:
+          receipt.voidedAt === null &&
+          receipt.lines.every((line) => (inventory.demoItem(line.itemId)?.onHand ?? 0) >= line.qty),
       })),
     notaPhotos: notaPhotos
       .filter((photo) => photo.orderId === order.id)
@@ -529,12 +567,21 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     suppliers.map((s) => ({ id: s.id, name: s.name, archived: s.archived })),
   );
   const paymentRow = (payment: DemoPayment): PaymentRow => ({
-    ...payment,
+    id: payment.id,
+    supplierId: payment.supplierId,
+    billId: payment.billId,
+    amount: payment.amount,
+    source: payment.source,
     ...accountOf(payment.source),
-    createdBy: actor().userId,
-    createdByName: actor().name,
-    voidedByName: payment.voidedAt === null ? null : actor().name,
-    drawerSettled: money.settledAfter(payment.id),
+    reference: payment.reference,
+    note: payment.note,
+    createdBy: payment.by.userId,
+    createdByName: payment.by.name,
+    createdAt: payment.createdAt,
+    voidedAt: payment.voidedAt,
+    voidedByName: payment.voidedBy?.name ?? null,
+    voidReason: payment.voidReason,
+    drawerSettled: payment.voidedAt === null && money.settledAfter(payment.id),
   });
   const billRow = (bill: DemoBill): BillRow => {
     const total = billTotal(bill.lines, bill.charges - bill.discount);
@@ -587,12 +634,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       throw PURCHASING_REFUSALS.refuse('billOtherSupplier', { code: 'VALIDATION_FAILED' });
     }
   };
-  const itemPack = async (itemId: string): Promise<ItemPack | null> =>
-    (await inventory.query('getItem', { itemId })).rows[0]?.pack ?? null;
-  const billDetail = async (bill: DemoBill): Promise<BillDetailRow> => {
-    const packs = new Map(
-      await Promise.all(bill.lines.map(async (l) => [l.itemId, await itemPack(l.itemId)] as const)),
-    );
+  const billDetail = (bill: DemoBill): BillDetailRow => {
     const order = orders.find((o) => o.id === bill.orderId);
     const onOrder = order === undefined ? undefined : linesOf(order);
     return {
@@ -600,11 +642,11 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       charges: bill.charges,
       discount: bill.discount,
       note: bill.note,
-      createdBy: actor().userId,
-      createdByName: actor().name,
+      createdBy: bill.by.userId,
+      createdByName: bill.by.name,
       createdAt: bill.createdAt,
       voidedAt: bill.voidedAt,
-      voidedByName: bill.voidedAt === null ? null : actor().name,
+      voidedByName: bill.voidedBy?.name ?? null,
       voidReason: bill.voidReason,
       lines: bill.lines.map((line) => {
         const ordered = onOrder?.find((one) => one.itemId === line.itemId);
@@ -616,7 +658,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
           amount: line.qty * line.unitPrice,
           pack: line.pack,
           pieces: line.qty * (line.pack?.size ?? 1),
-          itemPack: packs.get(line.itemId) ?? null,
+          itemPack: itemPack(line.itemId),
           ordered: onOrder === undefined ? null : (ordered?.qty ?? null),
           received: onOrder === undefined ? null : (ordered?.received ?? 0),
           billedElsewhere: bills
@@ -653,7 +695,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       if (before.length === 0) requireOwnGoods([itemId]);
       if (pack == null) continue;
       const known = [
-        (await itemPack(itemId))?.size,
+        itemPack(itemId)?.size,
         ...before.map((line) => line.pack?.size),
         ...(orders.find((o) => o.id === orderId)?.lines ?? [])
           .filter((line) => line.itemId === itemId)
@@ -736,25 +778,59 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         b.supplierRef?.toLowerCase() === fields.supplierRef?.toLowerCase(),
     );
 
+  /** The deliveries of an order that stand, newest first, each part in the order's own order. */
+  const deliveriesOf = (order: DemoOrder) =>
+    receipts
+      .filter((receipt) => receipt.orderId === order.id && receipt.voidedAt === null)
+      .sort((a, b) => b.at - a.at)
+      .flatMap((receipt) =>
+        order.lines.flatMap((ordered) =>
+          receipt.lines
+            .filter((line) => line.itemId === ordered.itemId)
+            .map((line) => ({ ...line, receiptId: receipt.id, at: receipt.at })),
+        ),
+      );
+  const landedOf = (orderId: string) =>
+    storableCosts(bills.filter((bill) => bill.orderId === orderId && bill.status === 'open'));
+  /** What the order's standing bills say its deliveries cost, as `priceDeliveriesOps` writes it. */
+  const bringToBills = (orderId: string | null, wanted?: ReadonlySet<string>): void => {
+    const order = orders.find((one) => one.id === orderId);
+    if (order === undefined) return;
+    for (const [movementId, cost] of deliveryCosts(landedOf(order.id), deliveriesOf(order))) {
+      if (wanted !== undefined && !wanted.has(movementId)) continue;
+      const priced = costOfPieces(cost.total, cost.qty);
+      const was = inventory.demoCostOf(movementId);
+      if (was?.unitCost === priced.unitCost && was.totalCost === priced.totalCost) continue;
+      inventory.priceDemoStock(movementId, priced);
+    }
+  };
+  const priceDeliveries: typeof bringToBills = (orderId, wanted) => {
+    const may = actor().permissions;
+    if (may.includes(INVENTORY_PERMISSION.receive) && may.includes(INVENTORY_PERMISSION.readCost)) {
+      bringToBills(orderId, wanted);
+    }
+  };
+
   const receive = (
     order: DemoOrder,
     lines: readonly Line[],
     at: number,
     note: string | null,
-    receiptId?: string,
+    more: { readonly id?: string; readonly by?: Person; readonly firstMovementId?: string } = {},
   ): string => {
-    const id = receiptId ?? newId('rcpt');
+    const id = more.id ?? newId('rcpt');
+    const by = more.by ?? person();
     receipts.push({
       id,
       orderId: order.id,
       at,
-      userId: actor().userId,
-      userName: actor().name,
+      userId: by.userId,
+      userName: by.name,
       note,
       voidedAt: null,
       voidedByName: null,
       voidReason: null,
-      lines: lines.map((line) => ({
+      lines: lines.map((line, index) => ({
         itemId: line.itemId,
         qty: line.qty,
         name: order.lines.find((l) => l.itemId === line.itemId)?.name ?? '',
@@ -763,7 +839,12 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
           line.qty,
           { id, label: order.orderNumber },
           line.unitCost ?? null,
-          at,
+          {
+            at,
+            ...(index === 0 && more.firstMovementId !== undefined
+              ? { id: more.firstMovementId }
+              : {}),
+          },
         ),
       })),
     });
@@ -797,8 +878,6 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       }),
   );
 
-  /** The receipt the demo's repriced delivery came on, once seeded. */
-  let repricedReceipt: string | null = null;
   const recordVisit = (direction: 'in' | 'out', input: Input): { moveId: string } => {
     const supplierId = String(input['supplierId']);
     const supplier = suppliers.find((s) => s.id === supplierId);
@@ -846,7 +925,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       }),
     supplierPayment: (input) =>
       Promise.resolve({
-        rows: payments.filter((p) => p.id === input['paymentId']),
+        rows: payments.filter((p) => p.id === input['paymentId']).map(paymentRow),
         nextCursor: null,
       }),
     nextOrderNumber: () =>
@@ -877,7 +956,17 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
             (b) =>
               b.orderId === input['orderId'] && b.status === 'open' && b.id !== input['except'],
           )
-          .map((b) => ({ billId: b.id, charges: b.charges, discount: b.discount, lines: b.lines })),
+          .map((b) => ({
+            billId: b.id,
+            charges: b.charges,
+            discount: b.discount,
+            lines: b.lines.map(({ itemId, qty, unitPrice, pack }) => ({
+              itemId,
+              qty,
+              unitPrice,
+              pack: { size: pack?.size ?? 1 },
+            })),
+          })),
         nextCursor: null,
       }),
     supplierWords: (input) => {
@@ -898,17 +987,18 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
           .sort((a, b) => a.name.localeCompare(b.name, 'id')),
         nextCursor: null,
       }),
-    listOrders: (input) => {
+    listOrders: async (input) => {
       const parsed = listOrdersInput.parse(input);
+      const arrivals = await arrivalsAt(parsed.now);
       const rows = orders
-        .map(row)
+        .map((order) => row(order, parsed.now, arrivals))
         .filter((o) => parsed.supplierId === null || o.supplierId === parsed.supplierId)
         .filter((o) => parsed.supplierIds.length === 0 || parsed.supplierIds.includes(o.supplierId))
         .filter((o) =>
           orderKept(o, parsed, actor().permissions.includes(PURCHASING_PERMISSION.buy)),
         )
         .sort((a, b) => b.createdAt - a.createdAt);
-      return Promise.resolve(tablePage(overdueFirst(rows), parsed, ORDER_TABLE, demoSynonyms()));
+      return tablePage(overdueFirst(rows), parsed, ORDER_TABLE, demoSynonyms());
     },
     listBills: (input) => {
       const filter = input['filter'] ?? 'open';
@@ -926,7 +1016,13 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
           const ids = (input['supplierIds'] as string[] | undefined) ?? [];
           return ids.length === 0 || ids.includes(b.supplierId);
         })
-        .sort((a, b) => b.billedOn - a.billedOn || b.createdAt - a.createdAt)
+        .sort((a, b) =>
+          filter === 'all'
+            ? b.billedOn - a.billedOn || b.createdAt - a.createdAt
+            : (a.dueOn ?? Number.POSITIVE_INFINITY) === (b.dueOn ?? Number.POSITIVE_INFINITY)
+              ? a.billedOn - b.billedOn
+              : (a.dueOn ?? Number.POSITIVE_INFINITY) - (b.dueOn ?? Number.POSITIVE_INFINITY),
+        )
         .map(billRow)
         .filter(
           (row) =>
@@ -1015,9 +1111,12 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         nextCursor: null,
       });
     },
-    getBill: async (input) => {
+    getBill: (input) => {
       const bill = bills.find((b) => b.id === input['billId']);
-      return { rows: bill === undefined ? [] : [await billDetail(bill)], nextCursor: null };
+      return Promise.resolve({
+        rows: bill === undefined ? [] : [billDetail(bill)],
+        nextCursor: null,
+      });
     },
     billItems: async (input) => ({
       rows: (
@@ -1037,52 +1136,44 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       if (!actor().permissions.includes(INVENTORY_PERMISSION.readCost)) {
         throw new DomainError('PERMISSION_DENIED', {});
       }
-      const rows: ReceiptCostRow[] = receipts
-        .filter((r) => r.orderId === input['orderId'] && r.voidedAt === null)
-        .sort((a, b) => b.at - a.at)
-        .flatMap((receipt) =>
-          receipt.lines.map((line) => ({
-            receiptId: receipt.id,
-            at: receipt.at,
-            movementId: line.movementId,
-            itemId: line.itemId,
-            name: line.name,
-            qty: line.qty,
-            unitCost: inventory.demoCostOf(line.movementId),
-            totalCost: null,
-          })),
-        );
+      const order = orders.find((one) => one.id === input['orderId']);
+      const rows: ReceiptCostRow[] = (order === undefined ? [] : deliveriesOf(order)).map(
+        (line) => ({
+          receiptId: line.receiptId,
+          at: line.at,
+          movementId: line.movementId,
+          itemId: line.itemId,
+          name: line.name,
+          qty: line.qty,
+          unitCost: inventory.demoCostOf(line.movementId)?.unitCost ?? null,
+          totalCost: inventory.demoCostOf(line.movementId)?.totalCost ?? null,
+        }),
+      );
       return Promise.resolve({ rows, nextCursor: null });
     },
-    // The done order's first part, typed at receiving Rp 7.500 under what its bill says.
     repricedDeliveries: (input) => {
-      const receipt = receipts.find((r) => r.id === repricedReceipt);
-      const order = orders.find((o) => o.id === receipt?.orderId);
-      const line = receipt?.lines[0];
-      const wanted = (input['movementIds'] as readonly string[]).includes(
-        DEMO_REPRICED_MOVEMENT_ID,
+      const wanted = new Set(input['movementIds'] as readonly string[]);
+      const rows = orders.flatMap((order) =>
+        deliveriesOf(order).flatMap((line): RepricedDeliveryRow[] => {
+          const cost = inventory.demoCostOf(line.movementId);
+          if (!wanted.has(line.movementId) || cost === null || cost.replaced === null) return [];
+          return [
+            {
+              movementId: line.movementId,
+              orderId: order.id,
+              orderNumber: order.orderNumber,
+              supplierName: suppliers.find((one) => one.id === order.supplierId)?.name ?? '',
+              itemName: line.name,
+              qty: line.qty,
+              unitCost: cost.unitCost,
+              typedCost: cost.replaced.unitCost,
+              typedBy: cost.replaced.by,
+              receivedAt: line.at,
+            },
+          ];
+        }),
       );
-      if (!wanted || receipt === undefined || order === undefined || line === undefined) {
-        return Promise.resolve({ rows: [], nextCursor: null });
-      }
-      const unitCost = inventory.demoCostOf(line.movementId) ?? 0;
-      return Promise.resolve({
-        rows: [
-          {
-            movementId: DEMO_REPRICED_MOVEMENT_ID,
-            orderId: order.id,
-            orderNumber: order.orderNumber,
-            supplierName: suppliers.find((one) => one.id === order.supplierId)?.name ?? '',
-            itemName: line.name,
-            qty: line.qty,
-            unitCost,
-            typedCost: unitCost - 7_500,
-            typedBy: receipt.userName,
-            receivedAt: receipt.at,
-          },
-        ],
-        nextCursor: null,
-      });
+      return Promise.resolve({ rows, nextCursor: null });
     },
     receiptOrders: (input) => {
       const ids = new Set(input['receiptIds'] as readonly string[]);
@@ -1093,24 +1184,19 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         nextCursor: null,
       });
     },
-    getOrder: (input) => {
+    getOrder: async (input) => {
       const order = orders.find((o) => o.id === input['orderId']);
-      return Promise.resolve({
-        rows: order === undefined ? [] : [detail(order)],
+      const at = (input['now'] as number | null | undefined) ?? null;
+      return {
+        rows: order === undefined ? [] : [detail(order, at, await arrivalsAt(at))],
         nextCursor: null,
-      });
+      };
     },
   };
 
   const commands: Record<string, (input: Input, from?: CommandFrom) => Promise<unknown>> = {
     ...returns.commands,
     ...claims.commands,
-    // A return sent from Rusak uses up what was ready to claim.
-    sendReturn: async (input) => {
-      const sent = await returns.commands.sendReturn(input);
-      claims.consume(input['lines'] as { itemId: string; qty: number; place?: string }[]);
-      return sent;
-    },
     addSupplier: (input) => {
       const name = String(input['name']).trim();
       if (suppliers.some((s) => !s.archived && s.name.toLowerCase() === name.toLowerCase())) {
@@ -1151,10 +1237,11 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         supplierId: String(input['supplierId']),
         status: input['place'] === true ? 'ordered' : 'draft',
         note: (input['note'] as string | null) ?? null,
-        createdBy: actor().userId,
+        by: person(),
         createdAt: clock(),
         orderedAt: input['place'] === true ? clock() : null,
         cancelledAt: null,
+        cancelReason: null,
         lines: await named(input['lines'] as Line[]),
         aiDrafted: from !== undefined,
       };
@@ -1189,6 +1276,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       const order = find(input['orderId']);
       order.status = 'cancelled';
       order.cancelledAt = clock();
+      order.cancelReason = (input['reason'] as string | null | undefined) ?? null;
       return Promise.resolve({ orderId: order.id });
     },
     recordBill: async (input) => {
@@ -1199,11 +1287,14 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         billNumber: nextBillNumber(),
         ...fields,
         status: 'open',
+        by: person(),
         createdAt: clock(),
         voidedAt: null,
+        voidedBy: null,
         voidReason: null,
       };
       bills.push(bill);
+      priceDeliveries(bill.orderId);
       return { billId: bill.id, billNumber: bill.billNumber };
     },
     recordOpeningBill: (input) => {
@@ -1222,8 +1313,10 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         discount: 0,
         note: note === '' ? null : note,
         status: 'open',
+        by: person(),
         createdAt: clock(),
         voidedAt: null,
+        voidedBy: null,
         voidReason: null,
         lines: [],
       };
@@ -1238,7 +1331,10 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       }
       const fields = await billFields(input, bill.lines);
       if (notaTwice(fields, bill.id)) throw invalid('supplierRef', 'already recorded');
+      const before = bill.orderId;
       Object.assign(bill, fields);
+      priceDeliveries(bill.orderId);
+      if (before !== bill.orderId) priceDeliveries(before);
       return { billId: bill.id };
     },
     receiveConsignment: (input) => Promise.resolve(recordVisit('in', input)),
@@ -1258,8 +1354,10 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         reference: reference === '' ? null : reference,
         note: note === '' ? null : note,
         consignment: input['consignment'] === true,
+        by: person(),
         createdAt: clock(),
         voidedAt: null,
+        voidedBy: null,
         voidReason: null,
       };
       money.recordPayout({
@@ -1293,7 +1391,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         source,
         ...accountOf(source),
         reference: (input['reference'] as string | null) ?? null,
-        note: null,
+        note: (input['note'] as string | null | undefined) ?? null,
         createdByName: actor().name,
         createdAt: clock(),
         voidedAt: null,
@@ -1343,6 +1441,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       if (payment.voidedAt !== null) throw MONEY_REFUSALS.refuse('alreadyVoided');
       money.voidPayout(payment.id, String(input['reason']).trim());
       payment.voidedAt = clock();
+      payment.voidedBy = person();
       payment.voidReason = String(input['reason']).trim();
       return Promise.resolve({ paymentId: payment.id });
     },
@@ -1358,7 +1457,9 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       }
       bill.status = 'void';
       bill.voidedAt = clock();
+      bill.voidedBy = person();
       bill.voidReason = String(input['reason']).trim();
+      priceDeliveries(bill.orderId);
       return Promise.resolve({ billId: bill.id });
     },
     addNotaPhoto: (input) => {
@@ -1381,9 +1482,22 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         if (lines.some((line) => line.itemId === itemId)) words.set(notaWord(text), itemId);
       }
       supplierWords.set(order.supplierId, words);
-      return Promise.resolve({
-        receiptId: receive(order, lines, clock(), (input['note'] as string | null) ?? null),
-      });
+      const receiptId = receive(order, lines, clock(), (input['note'] as string | null) ?? null);
+      // A part its bills already priced comes in at that price, unless one was typed.
+      if (actor().permissions.includes(PURCHASING_PERMISSION.bills)) {
+        const untyped = new Set(
+          lines.filter((line) => line.unitCost == null).map((line) => line.itemId),
+        );
+        priceDeliveries(
+          order.id,
+          new Set(
+            deliveriesOf(order)
+              .filter((line) => line.receiptId === receiptId && untyped.has(line.itemId))
+              .map((line) => line.movementId),
+          ),
+        );
+      }
+      return Promise.resolve({ receiptId });
     },
     voidReceipt: (input) => {
       if (!actor().permissions.includes(INVENTORY_PERMISSION.voidReceipt)) {
@@ -1436,10 +1550,11 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         supplierId,
         status,
         note,
-        createdBy: actor().userId,
+        by: DEMO_OWNER,
         createdAt: now - daysAgo * DAY,
         orderedAt: status === 'draft' ? null : now - daysAgo * DAY + 3_600_000,
         cancelledAt: null,
+        cancelReason: null,
         lines: lines.map(([i, qty]) => ({ itemId: pick(i).id, name: pick(i).name, qty })),
       };
       orders.push(order);
@@ -1454,11 +1569,13 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       'ordered',
       8,
     );
-    repricedReceipt = receive(
+    // The first part's price was typed under what the nota says, which its bill below puts right.
+    receive(
       done,
-      done.lines.map((line, i) => ({ ...line, unitCost: i === 0 ? 185_000 : 45_000 })),
+      done.lines.map((line, i) => ({ ...line, unitCost: i === 0 ? 177_500 : 45_000 })),
       now - 5 * DAY,
       null,
+      { firstMovementId: DEMO_REPRICED_MOVEMENT_ID },
     );
     const half = await make(
       'sup-1',
@@ -1495,7 +1612,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       [{ itemId: over.lines[0]!.itemId, qty: 1 }],
       now - 2 * 3_600_000,
       'Datang satu lagi, katanya susulan',
-      DEMO_OVER_RECEIPT_ID,
+      { id: DEMO_OVER_RECEIPT_ID },
     );
     // A month's restock: every repair part (cases come from another supplier), so its nota runs
     // over two pages.
@@ -1514,7 +1631,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     const bill = (
       fields: Omit<
         DemoBill,
-        'id' | 'billNumber' | 'createdAt' | 'voidedAt' | 'voidReason' | 'status'
+        'id' | 'billNumber' | 'by' | 'createdAt' | 'voidedAt' | 'voidedBy' | 'voidReason' | 'status'
       >,
       status: BillStatus = 'open',
     ): void => {
@@ -1523,7 +1640,9 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         billNumber: nextBillNumber(),
         ...fields,
         status,
+        by: DEMO_OWNER,
         createdAt: fields.billedOn + 10 * 3_600_000,
+        voidedBy: status === 'void' ? DEMO_OWNER : null,
         voidedAt: status === 'void' ? fields.billedOn + 11 * 3_600_000 : null,
         voidReason: status === 'void' ? 'Nota dicatat dua kali' : null,
       });
@@ -1541,6 +1660,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       note: null,
       lines: priced(done, [185_000, 65_000]),
     });
+    bringToBills(done.id);
     bill({
       supplierId: half.supplierId,
       orderId: half.id,
@@ -1590,8 +1710,10 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
         reference: source === seededBank ? 'TRF 2611 0912' : null,
         note: null,
         consignment: false,
+        by: DEMO_OWNER,
         createdAt: day(daysAgo) + 14 * 3_600_000,
         voidedAt: null,
+        voidedBy: null,
         voidReason: null,
       });
     };
@@ -1607,8 +1729,10 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       reference: null,
       note: null,
       consignment: false,
+      by: DEMO_OWNER,
       createdAt: day(6) + 11 * 3_600_000,
       voidedAt: null,
+      voidedBy: null,
       voidReason: null,
     });
     await make(
@@ -1625,6 +1749,7 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       parts,
       ['sup-1', 'sup-2'],
       (days) => day(days) + 10 * 3_600_000,
+      DEMO_OWNER,
     );
     // Ready to claim: one whose warranty ends tomorrow and one with time left from the same
     // supplier, one past its warranty, and one no delivery names a supplier for. The return sent
@@ -1635,30 +1760,21 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
       supplierId: string | null,
       delivered: number | null,
       into: number,
-      source: { kind: 'repair_ticket'; id: string; label: string } | null,
+      ticket: { id: string; label: string } | null,
       note: string | null,
     ) => ({
       itemId: pick(i).id,
-      itemName: pick(i).name,
       qty,
       // Two in the afternoon, or a little ago when today has not come to it.
       at: Math.min(day(into) + 14 * 3_600_000, now - 60_000),
       supplierId,
       deliveredAt: delivered === null ? null : day(delivered) + 9 * 3_600_000,
-      source,
+      ticket,
       note,
     });
     claims.seed(
       [
-        lot(
-          0,
-          1,
-          'sup-1',
-          6,
-          1,
-          { kind: 'repair_ticket', id: 't-1', label: 'K7Q-0012' },
-          'Layar bergaris sejak dipasang',
-        ),
+        lot(0, 1, 'sup-1', 6, 1, { id: 't-1', label: 'K7Q-0012' }, 'Layar bergaris sejak dipasang'),
         lot(2, 2, 'sup-1', 3, 0, null, 'Tidak menyala saat dites'),
         lot(1, 1, 'sup-2', 16, 2, null, 'Sentuhan tidak berfungsi'),
         lot(5, 1, null, null, 1, null, 'Konektor longgar'),

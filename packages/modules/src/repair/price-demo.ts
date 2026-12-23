@@ -133,6 +133,7 @@ export function demoPrices({
   let prices = seedPrices(now);
   // This store charges more for the iPhone screen than the list.
   const store = new Map<string, number>([['p-10', 1_350_000]]);
+  const storeChangedAt = new Map<string, number>();
   let minted = 0;
   // The owner's minimum margin, the demo's spareparts at their cost now, and the part the demo's
   // servisan took for three rows: the A14 screen's LCD went up, so that row is under the margin.
@@ -370,7 +371,10 @@ export function demoPrices({
                 (type === null || p.repairType === type) &&
                 p.models.some((model) => keysOf(model).some((k) => wanted.has(k))),
             )
-            .map(row),
+            .map((p) => ({
+              ...row(p),
+              changedAt: Math.max(p.updatedAt, storeChangedAt.get(p.id) ?? 0),
+            })),
           nextCursor: null,
         });
       },
@@ -410,7 +414,7 @@ export function demoPrices({
         for (const id of ids) removed.add(id);
         prices = prices.filter((p) => !ids.has(p.id));
         notify();
-        return { priceIds: [...ids] };
+        return null;
       },
       setPriceMargin: (input) => {
         marginPercent = (input['percent'] as number | null) ?? null;
@@ -444,12 +448,14 @@ export function demoPrices({
       setStorePrices: (input) => {
         const set = input['prices'] as { priceId: string; amount: number | null }[];
         for (const { priceId } of set) if (!removed.has(priceId)) exists(priceId);
+        minted += 1;
         for (const { priceId, amount } of set) {
+          storeChangedAt.set(priceId, now + minted);
           if (amount === null) store.delete(priceId);
           else store.set(priceId, amount);
         }
         notify();
-        return {};
+        return null;
       },
     },
   };

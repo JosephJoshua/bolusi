@@ -14,6 +14,7 @@ test('reads the over-delivery flags within the real query limit', async () => {
   const conflicts = demoCountConflicts({
     flagged: [],
     practised: [],
+    now: () => 0,
     actor: () => 'u-owner',
     hasPermission: (id) => id === PLATFORM_PERMISSION.conflictAcknowledge,
     notify: () => undefined,

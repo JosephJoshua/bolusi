@@ -75,4 +75,40 @@ describe('the repairs the list does not price yet', () => {
     // Only whoever changes the list reads it.
     await expect(h.query('priceGaps', { since }, h.cashierId)).rejects.toThrow();
   });
+
+  test('a repair whose price was taken off the list has none again', async () => {
+    const h = await openRepairHarness(62);
+    open.push(h);
+    const since = h.now();
+    const { priceIds } = (await h.run(
+      'savePrices',
+      {
+        rows: [
+          {
+            repairType: 'screen',
+            models: [{ brand: 'Samsung', model: 'Galaxy A14' }],
+            grade: 'original',
+            amount: 650_000,
+          },
+        ],
+      } as never,
+      h.ownerId,
+    )) as { priceIds: string[] };
+    await h.run(
+      'openTicket',
+      intake(h, {
+        device: { ...intake(h).device, brand: 'Samsung', model: 'Galaxy A14' },
+        repairTypes: ['screen'],
+        quoteLines: [{ kind: 'part', description: 'Servis', amount: 650_000 }],
+      }),
+      h.cashierId,
+    );
+    const gaps = async () =>
+      ((await h.query('priceGaps', { since }, h.ownerId)).rows as PriceGapRow[]).map(
+        (gap) => gap.repairType,
+      );
+    expect(await gaps()).toEqual([]);
+    await h.run('removePrices', { priceIds } as never, h.ownerId);
+    expect(await gaps()).toEqual(['screen']);
+  });
 });

@@ -2,7 +2,7 @@
  * A real store and the made-up one (Latihan and the previews), driven by the same calls, so a twin
  * test can hold what the made-up one refuses, and does, to the real modules.
  */
-import { bindModulePort, refusalKeyOf, type ModuleOperations } from '@bolusi/core';
+import { bindModulePort, platformModule, refusalKeyOf, type ModuleOperations } from '@bolusi/core';
 
 import {
   approvalsModule,
@@ -32,7 +32,8 @@ export interface TwinPort {
 
 export const ROLES = Object.keys(DEMO_REPAIR_ROLES) as readonly DemoRepairRole[];
 
-type ModuleName = 'repair' | 'money' | 'inventory' | 'sales' | 'purchasing' | 'pay' | 'approvals';
+type ModuleName =
+  'repair' | 'money' | 'inventory' | 'sales' | 'purchasing' | 'pay' | 'approvals' | 'searchWords';
 type As = (role: DemoRepairRole) => TwinPort;
 
 export interface TwinStore {
@@ -43,6 +44,8 @@ export interface TwinStore {
   readonly purchasing: As;
   readonly pay: As;
   readonly approvals: As;
+  /** The business's own search words. */
+  readonly words: As;
   readonly userOf: (role: DemoRepairRole) => string;
   readonly receipt: () => unknown;
   readonly now: () => number;
@@ -62,7 +65,10 @@ export const NOBODY = '01920000-0000-7000-8000-0000000fffff';
 export async function realStore(
   seed: number,
 ): Promise<{ readonly store: TwinStore; readonly harness: RepairHarness }> {
-  const harness = await openRepairHarness(seed);
+  const harness = await openRepairHarness(seed, undefined, {
+    // At the store, where the made-up store's phones are.
+    location: { lat: -0.876512, lng: 131.25419, accuracyMeters: 12 },
+  });
   const people: Record<DemoRepairRole, string> = {
     owner: harness.ownerId,
     storeOwner: harness.storeOwnerId,
@@ -106,6 +112,7 @@ export async function realStore(
       purchasing: as(purchasingModule),
       pay: as(payModule),
       approvals: as(approvalsModule),
+      words: as(platformModule),
       userOf: (role) => people[role],
       receipt: () => harness.photo(1),
       now: harness.now,
@@ -201,6 +208,7 @@ export async function madeUpStore(settled = false, now = Date.now()): Promise<Tw
     purchasing: as('purchasing'),
     pay: as('pay'),
     approvals: as('approvals'),
+    words: as('searchWords'),
     userOf: (role) => DEMO_REPAIR_ROLES[role].userId,
     receipt: () => demoMedia(),
     now: () => now,

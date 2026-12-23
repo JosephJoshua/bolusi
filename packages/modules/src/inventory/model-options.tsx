@@ -64,7 +64,7 @@ export function useModelOptions(
   const picked = new Set(value.map(fitKey));
   // A model number typed is that phone's: "A14" never offers the A54 or the A15 a typo away.
   const suggestions = (found.status === 'ready' ? found.data : [])
-    .filter((option) => !picked.has(fitKey(option)) && namesModelNumbers(option.model, typed))
+    .filter((option) => !picked.has(fitKey(option)) && namesModelNumbers(option, typed))
     .slice(0, SUGGESTIONS);
   const typedKey = compactModel(typed);
   // A phone already picked is never offered again as typed ("A14" beside a picked Galaxy A14).

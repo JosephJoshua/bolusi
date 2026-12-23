@@ -415,7 +415,7 @@ const PROFIT: AskRes = {
 };
 
 /** The demo's "today": the end of the month the canned answers cover. */
-const DEMO_TODAY = '2026-11-30';
+export const DEMO_TODAY = '2026-11-30';
 
 /** Every canned figure, so a saved chart in the demo opens with one of them. */
 const FIGURES: readonly MeasureRes[] = [ANSWER, MONTH, COSTS, PARTS, STOCK].flatMap((one) =>

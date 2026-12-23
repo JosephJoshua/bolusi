@@ -370,8 +370,8 @@ test('a delivery repriced to its bill shows both prices and opens its order', as
   await readKind(page, 'billPrice', 'Harga disesuaikan tagihan');
   await expect(page.getByTestId('attention.billRepriceds')).toBeVisible();
   const row = page.getByTestId('attention.billRepriced.mv-repriced');
-  await expect(row).toContainText('+Rp\u00A07.500/pcs');
-  await expect(row).toContainText('Harga terima Rp\u00A0177.500, tagihan Rp\u00A0185.000');
+  await expect(row).toContainText('+Rp\u00A019.479/pcs');
+  await expect(row).toContainText('Harga terima Rp\u00A0177.500, tagihan Rp\u00A0196.979');
   await shoot(page, 'phone-bill-repriced');
   await row.click();
   await expect(page.getByTestId('attention.billRepriceds.open')).toBeVisible();

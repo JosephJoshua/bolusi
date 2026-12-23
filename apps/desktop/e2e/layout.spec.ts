@@ -1322,9 +1322,8 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('pay.desk.setCommission').click();
     await expect(page.getByTestId('pay.desk.storeCommission')).toBeVisible();
     await check(`gaji-store-commission-${size}`);
-    // Commission on sales: its own switch, then the seller's sales in their pay.
-    await page.getByTestId('pay.desk.storeCommission.salesOn').click();
-    await page.getByTestId('pay.desk.storeCommission.salesPercent').fill('5');
+    // Commission on sales: its own switch, on in this store, then the seller's sales in their pay.
+    await page.getByTestId('pay.desk.storeCommission.salesPercent').fill('4');
     await check(`gaji-store-commission-sales-${size}`);
     await page.getByTestId('pay.desk.storeCommission.submit').click();
     await expect(page.getByTestId('pay.desk.storeCommission')).toHaveCount(0);

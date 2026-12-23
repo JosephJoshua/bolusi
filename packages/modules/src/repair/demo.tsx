@@ -97,6 +97,7 @@ import {
   RELEASE_PHOTO_SLOT,
   IN_PROGRESS_OUTCOMES,
   REPAIR_CONFLICT_KEY,
+  REPAIR_OP,
   REPAIR_PERMISSION,
   REPAIR_TICKET_ENTITY,
   ownershipVideoSlot,
@@ -172,6 +173,7 @@ import type {
   QuoteLineRow,
   StoreMessages,
   TicketDetailRow,
+  TicketSummaryRow,
   TicketPhotoRow,
 } from './queries.js';
 import { standardCancelFee } from './queries.js';
@@ -198,6 +200,7 @@ import { belowList } from './listed-quote.js';
 import { claimProblem, missingPhotos, REPAIR_REFUSALS, requireProposal } from './rules.js';
 import type { DemoPayment } from '../money/demo-rules.js';
 import { MONEY_REFUSALS } from '../money/rules.js';
+import type { DocumentSettlement } from '../money/settlements.js';
 import { statusCodeFor } from './status-link.js';
 import {
   DEFAULT_REMINDER_SETTINGS,
@@ -265,6 +268,8 @@ export const DEMO_REPAIR_ROLES = {
       // Riwayat perubahan, where the demo has the owner's staff controls to read it with.
       AUTH_PERMISSION.auditView,
       AUTH_PERMISSION.userCreate,
+      AUTH_PERMISSION.userEdit,
+      AUTH_PERMISSION.tenantConfigure,
       AUTH_PERMISSION.roleManage,
       AUTH_PERMISSION.limitManage,
       PLATFORM_PERMISSION.viewOverview,
@@ -326,7 +331,10 @@ export const DEMO_REPAIR_ROLES = {
       // BPJS for the business is the business owner's alone.
       ...Object.values(PAY_PERMISSION).filter((id) => id !== PAY_PERMISSION.managePayroll),
       AUTH_PERMISSION.userCreate,
+      AUTH_PERMISSION.userEdit,
       AUTH_PERMISSION.limitManage,
+      PLATFORM_PERMISSION.conflictView,
+      PLATFORM_PERMISSION.conflictAcknowledge,
       PLATFORM_PERMISSION.viewOverview,
       // Price categories are the business owner's alone.
       ...Object.values(SALES_PERMISSION).filter((id) => id !== SALES_PERMISSION.manageCategories),
@@ -467,6 +475,20 @@ function photoRow(slot: string, ref: AnyMediaRef = demoMedia()): TicketPhotoRow 
 }
 
 const INTAKE_SLOTS = ['front', 'back', 'left', 'right', 'top', 'bottom'];
+
+/** History entries that leave the servisan's own record as it was, so it does not count as moved. */
+const HISTORY_ONLY: ReadonlySet<string> = new Set([
+  REPAIR_OP.customerWaitingSet,
+  REPAIR_OP.messagesAgreedSet,
+  REPAIR_OP.quoteChangeProposed,
+  REPAIR_OP.quoteProposalDeclined,
+  REPAIR_OP.priceChangeAsked,
+  REPAIR_OP.partGradesChecked,
+  REPAIR_OP.slipPrinted,
+  REPAIR_OP.pickupReminded,
+  REPAIR_OP.reviewAsked,
+  ...Object.values(FOLLOW_UP_OP),
+]);
 
 function line(
   kind: QuoteLineRow['kind'],
@@ -1284,7 +1306,10 @@ export interface DemoRepairOptions {
   readonly tickets?: number | undefined;
   /** Cash entries that came in after a count they predate; last night's float when left out. */
   readonly flaggedCash?: readonly string[] | undefined;
-  /** A dozen more requests waiting on an owner, with long reasons, so Perlu dicek is seen full. */
+  /**
+   * A dozen more requests waiting on an owner, with long reasons, so Perlu dicek is seen full; and
+   * commission on sales is on, so a seller's pay lists what they sold.
+   */
   readonly busyAttention?: boolean | undefined;
   /** A store before its first day: no items, no money yet, for "Siapkan toko" (store-setup.tsx). */
   readonly newStore?: boolean | undefined;
@@ -1545,6 +1570,8 @@ export function demoRepairRuntime(
     const claimed = tickets.find((other) => other.id === t.claimOfTicketId);
     return {
       ...t,
+      ...summary(t),
+      photos: [...t.photos].sort((a, b) => (a.slot < b.slot ? -1 : 1)),
       deposit: ticketDeposit(t),
       claimOf:
         claimed === undefined
@@ -1567,36 +1594,64 @@ export function demoRepairRuntime(
   };
   // What each servisan was before its latest change, so the demo can take that change back.
   const beforeChange = new Map<string, TicketDetailRow>();
+  // What each cancelled servisan's status said before its cancel, which Buka lagi puts back.
+  const noteBeforeCancel = new Map<string, string | null>();
+  const historyEntry = (
+    kind: string,
+    detail: Readonly<Record<string, unknown>>,
+    at: number,
+  ): TicketDetailRow['events'][number] => ({
+    id: `ev-${String(Math.random())}`,
+    kind,
+    actorId: actor.userId,
+    actorName: actor.name,
+    technicianName:
+      kind === REPAIR_OP.technicianAssigned
+        ? (DEMO_NAMES.get(String(detail['technicianId'])) ?? null)
+        : null,
+    at,
+    detail,
+  });
+  /** Changes a servisan, with its history entry as the device records it. */
   const update = (
     ticketId: string,
     kind: string,
     patch: Partial<TicketDetailRow>,
     detail: Readonly<Record<string, unknown>> = {},
-    at = clock.tick(),
+    // What the same tap recorded before it: whoever takes the servisan over, and their photos.
+    first: readonly (readonly [kind: string, detail: Readonly<Record<string, unknown>>])[] = [],
   ) => {
+    const at = clock.tick();
     beforeChange.set(ticketId, find(ticketId));
     tickets = tickets.map((t) =>
       t.id === ticketId
         ? withTotals({
             ...t,
             ...patch,
-            updatedAt: at,
+            updatedAt: HISTORY_ONLY.has(kind) ? t.updatedAt : at,
             events: [
               ...t.events,
-              {
-                id: `ev-${String(Math.random())}`,
-                kind,
-                actorId: actor.userId,
-                actorName: actor.name,
-                technicianName:
-                  kind === 'repair.technician_assigned' ? (patch.technicianName ?? null) : null,
-                at,
-                detail,
-              },
+              ...first.map(([before, of]) => historyEntry(before, of, at)),
+              historyEntry(kind, detail, at),
             ],
           })
         : t,
     );
+    notify();
+    return { ticketId };
+  };
+  /** Whoever starts or finishes a servisan holds it, and takes it over in the same tap. */
+  const takenWith = (t: TicketDetailRow, stage: string, photos: readonly MediaRef[]) => [
+    ...(t.technicianId === actor.userId ? [] : [claimEntry(t)]),
+    ...(photos.length === 0
+      ? []
+      : [[REPAIR_OP.workPhotosAdded, { stage, count: photos.length }] as const]),
+  ];
+  const claimEntry = (t: TicketDetailRow) =>
+    [REPAIR_OP.ticketClaimed, { technicianId: actor.userId, from: t.technicianId }] as const;
+  /** What a customer has paid is Kas's record, not one of the servisan's history. */
+  const paid = (ticketId: string, downPayment: number | null) => {
+    tickets = tickets.map((t) => (t.id === ticketId ? { ...t, downPayment } : t));
     notify();
     return { ticketId };
   };
@@ -1646,7 +1701,47 @@ export function demoRepairRuntime(
     }
     return ticketIndex.index;
   };
-  const summary = (t: TicketDetailRow) => t;
+  /** A servisan as a list shows it, without what only its page reads. */
+  const summary = (t: TicketDetailRow): TicketSummaryRow => {
+    const seesMoney = permitted.has(M.read);
+    return {
+      id: t.id,
+      ticketNumber: t.ticketNumber,
+      customerId: t.customerId,
+      customerName: t.customerName,
+      customerPhone: t.customerPhone,
+      deviceBrand: t.deviceBrand,
+      deviceModel: t.deviceModel,
+      deviceColor: t.deviceColor,
+      deviceImei: t.deviceImei,
+      complaint: t.complaint,
+      outcome: t.outcome,
+      outcomeNote: t.outcomeNote,
+      location: t.location,
+      technicianId: t.technicianId,
+      technicianName: t.technicianName,
+      quoteTotal: t.quoteTotal,
+      estimatedReadyAt: t.estimatedReadyAt,
+      pendingProposals: t.pendingProposals,
+      createdAt: t.createdAt,
+      updatedAt: t.updatedAt,
+      cancelFee: t.cancelFee,
+      cancelStandardFee: t.cancelStandardFee,
+      cancelledBy: t.cancelledBy,
+      cancelledByName: t.cancelledByName,
+      cancelledAt: t.cancelledAt,
+      downPayment: seesMoney ? t.downPayment : null,
+      reduced: seesMoney ? t.reduced : 0,
+      readyAt: t.readyAt,
+      missingSince: t.missingSince,
+      reminders: t.reminders,
+      remindedAt: t.remindedAt,
+      waiting: t.waiting,
+      bookedAt: t.bookedAt,
+      messagesAgreed: t.messagesAgreed,
+      failedMessage: t.failedMessage,
+    };
+  };
 
   // The same filters and sorts `listTickets` applies on a device, over the demo's rows.
   const filterTickets = (raw: unknown, cancelledOnly: boolean): TicketDetailRow[] => {
@@ -1820,7 +1915,7 @@ export function demoRepairRuntime(
       page(
         ticketSearch()
           .search(String(input['text']), Number(input['limit'] ?? 20), demoSynonyms())
-          .map((hit) => find(hit.id)),
+          .map((hit) => summary(find(hit.id))),
       ),
     searchDeviceModels: (input) =>
       page(demoSearchDeviceModels(String(input['text']), Number(input['limit'] ?? 6))),
@@ -1849,7 +1944,14 @@ export function demoRepairRuntime(
       return page(
         tickets
           .filter((t) => ids.has(t.id))
-          .map((t) => ({ id: t.id, repairTypes: t.repairTypes, events: t.events })),
+          .map((t) => ({
+            id: t.id,
+            repairTypes: t.repairTypes,
+            events: t.events
+              .filter((event) => event.kind === REPAIR_OP.partGradesChecked)
+              .map(({ kind, at }) => ({ kind, at })),
+          }))
+          .reverse(),
       );
     },
     nextTicketCounter: () => page([{ counter }]),
@@ -1906,7 +2008,8 @@ export function demoRepairRuntime(
     listFollowUps: (input) => {
       const now = Number(input['now']);
       const rows: FollowUpRow[] = [];
-      for (const t of tickets) {
+      const home = [...tickets].sort((a, b) => (a.returnedAt ?? 0) - (b.returnedAt ?? 0));
+      for (const t of home) {
         const phone = t.customerPhone;
         if (
           t.location !== 'returned' ||
@@ -2075,6 +2178,7 @@ export function demoRepairRuntime(
       const bookingId = (input['bookingId'] ?? null) as string | null;
       if (bookingId !== null) bookings.arrived(bookingId, { id, number });
       counter += 1;
+      const openedAt = clock.tick();
       const created = withTotals({
         ...seedTickets()[0]!,
         id,
@@ -2088,7 +2192,7 @@ export function demoRepairRuntime(
             actorId: actor.userId,
             actorName: actor.name,
             technicianName: null,
-            at: clock.tick(),
+            at: openedAt,
             detail: {},
           },
         ],
@@ -2108,7 +2212,8 @@ export function demoRepairRuntime(
         claimOfTicketId: claimOf,
         intakePhotos: photos.map(({ slot, label }) => ({ slot, label })),
         estimatedReadyAt: input['estimatedReadyAt'] as number | null,
-        createdAt: clock.tick(),
+        createdAt: openedAt,
+        updatedAt: openedAt,
         waiting: false,
         downPayment: paidDown > 0 ? paidDown : null,
         slipPrints: { intake: 0, handover: 0 },
@@ -2125,16 +2230,20 @@ export function demoRepairRuntime(
       });
       tickets = [{ ...created, bookedAt: bookings.bookedAt(id) }, ...tickets];
       const messagesAgreed = (input['messagesAgreed'] ?? null) as boolean | null;
-      tickets = tickets.map((t) => (t.id === id ? { ...t, messagesAgreed } : t));
       if (input['waiting'] === true) {
         waitingSince.set(id, clock.tick());
-        tickets = tickets.map((t) => (t.id === id ? { ...t, waiting: true } : t));
+        update(id, REPAIR_OP.customerWaitingSet, { waiting: true }, { waiting: true });
+      }
+      if (messagesAgreed !== null) {
+        update(id, REPAIR_OP.messagesAgreedSet, { messagesAgreed }, { agreed: messagesAgreed });
       }
       if (technicianId !== null) {
-        tickets = tickets.map((t) =>
-          t.id === id
-            ? { ...t, technicianId, technicianName: DEMO_NAMES.get(technicianId) ?? null }
-            : t,
+        const technicianName = DEMO_NAMES.get(technicianId) ?? null;
+        update(
+          id,
+          REPAIR_OP.technicianAssigned,
+          { technicianId, technicianName },
+          { technicianId },
         );
       }
       // As the real intake: a DP comes into Kas through the method the counter picked.
@@ -2154,10 +2263,8 @@ export function demoRepairRuntime(
       const t = find(String(input['ticketId']));
       demoStep('claim', t);
       if (t.technicianId === actor.userId) throw REPAIR_REFUSALS.refuse('alreadyYours');
-      return update(t.id, 'repair.ticket_claimed', {
-        technicianId: actor.userId,
-        technicianName: actor.name,
-      });
+      const [kind, detail] = claimEntry(t);
+      return update(t.id, kind, { technicianId: actor.userId, technicianName: actor.name }, detail);
     },
     assignTechnician: (input) => {
       const t = find(String(input['ticketId']));
@@ -2165,31 +2272,37 @@ export function demoRepairRuntime(
       demoStep('assign', t);
       if (t.technicianId === technicianId) throw REPAIR_REFUSALS.refuse('alreadyAssigned');
       requireTechnician(technicianId);
-      return update(t.id, 'repair.technician_assigned', {
-        technicianId,
-        technicianName: DEMO_NAMES.get(technicianId) ?? null,
-      });
+      return update(
+        t.id,
+        'repair.technician_assigned',
+        { technicianId, technicianName: DEMO_NAMES.get(technicianId) ?? null },
+        { technicianId },
+      );
     },
     startWork: (input) => {
       const t = find(String(input['ticketId']));
       demoStep('start', t);
-      const photos = addPhotos(
-        t,
-        'before',
-        (input['beforePhotos'] as MediaRef[] | undefined) ?? [],
-      );
+      const taken = (input['beforePhotos'] as MediaRef[] | undefined) ?? [];
+      const photos = addPhotos(t, 'before', taken);
       if (!photos.some((photo) => photo.slot.startsWith('before:'))) {
         throw missingPhotos('before', 'no before photo yet');
       }
       // Whoever starts it holds it: off the shelf, or over from someone else.
-      return update(t.id, 'repair.work_started', {
-        outcome: 'in_repair',
-        readyAt: null,
-        workStarted: true,
-        technicianId: actor.userId,
-        technicianName: actor.name,
-        photos,
-      });
+      return update(
+        t.id,
+        'repair.work_started',
+        {
+          outcome: 'in_repair',
+          outcomeNote: null,
+          readyAt: null,
+          workStarted: true,
+          technicianId: actor.userId,
+          technicianName: actor.name,
+          photos,
+        },
+        {},
+        takenWith(t, 'before', taken),
+      );
     },
     markWaitingForParts: (input) => {
       const t = find(String(input['ticketId']));
@@ -2211,26 +2324,33 @@ export function demoRepairRuntime(
         throw REPAIR_REFUSALS.refuse('undoChangedSince');
       }
       const { outcome, outcomeNote, readyAt, technicianId, technicianName, workStarted } = before;
-      return update(t.id, 'repair.change_reverted', {
-        outcome,
-        outcomeNote,
-        readyAt,
-        technicianId,
-        technicianName,
-        workStarted,
-      });
+      const undoes = t.events.slice(before.events.length).map((event) => event.id);
+      return update(
+        t.id,
+        'repair.change_reverted',
+        { outcome, outcomeNote, readyAt, technicianId, technicianName, workStarted },
+        { undoes, outcome, outcomeNote, readyAt, technicianId },
+      );
     },
     markRepaired: (input) => {
       const t = find(String(input['ticketId']));
       demoStep('finish', t);
-      return update(t.id, 'repair.marked_repaired', {
-        outcome: 'repaired',
-        technicianId: actor.userId,
-        technicianName: actor.name,
-        readyAt: clock.tick(),
-        outcomeNote: String(input['note'] ?? ''),
-        photos: addPhotos(t, 'after', input['afterPhotos'] as MediaRef[]),
-      });
+      const note = String(input['note'] ?? '');
+      const taken = input['afterPhotos'] as MediaRef[];
+      return update(
+        t.id,
+        'repair.marked_repaired',
+        {
+          outcome: 'repaired',
+          technicianId: actor.userId,
+          technicianName: actor.name,
+          readyAt: clock.tick(),
+          outcomeNote: note,
+          photos: addPhotos(t, 'after', taken),
+        },
+        { note },
+        takenWith(t, 'after', taken),
+      );
     },
     cancelTicket: (input) => {
       const t = find(String(input['ticketId']));
@@ -2239,16 +2359,23 @@ export function demoRepairRuntime(
       // Left out, the store's fee for the ticket's stage, as the command does.
       const fee = input['fee'] === undefined ? standard : Number(input['fee']);
       judgeCancelFee(judged(), t, fee, standard);
-      return update(t.id, 'repair.ticket_cancelled', {
-        outcome: 'cancelled',
-        outcomeNote: String(input['reason']),
-        cancelFee: fee,
-        cancelStandardFee: standard,
-        cancelledBy: actor.userId,
-        cancelledByName: actor.name,
-        cancelledAt: clock.tick(),
-        readyAt: clock.tick(),
-      });
+      const reason = String(input['reason']);
+      noteBeforeCancel.set(t.id, t.outcomeNote);
+      return update(
+        t.id,
+        'repair.ticket_cancelled',
+        {
+          outcome: 'cancelled',
+          outcomeNote: reason,
+          cancelFee: fee,
+          cancelStandardFee: standard,
+          cancelledBy: actor.userId,
+          cancelledByName: actor.name,
+          cancelledAt: clock.tick(),
+          readyAt: clock.tick(),
+        },
+        { reason, fee, standardFee: standard },
+      );
     },
     changeCancelFee: (input) => {
       const t = find(String(input['ticketId']));
@@ -2338,55 +2465,18 @@ export function demoRepairRuntime(
         if (t.events.some((event) => event.kind === FOLLOW_UP_OP[about])) {
           throw REPAIR_REFUSALS.refuse('followUpAlreadySent');
         }
-        tickets = tickets.map((row) =>
-          row.id === t.id
-            ? withTotals({
-                ...row,
-                events: [
-                  ...row.events,
-                  {
-                    id: `ev-${String(Math.random())}`,
-                    kind: FOLLOW_UP_OP[about],
-                    actorId: actor.userId,
-                    actorName: actor.name,
-                    technicianName: null,
-                    at: clock.tick(),
-                    detail: {},
-                  },
-                ],
-              })
-            : row,
-        );
-        notify();
-        return Promise.resolve({ ticketId: t.id });
+        return Promise.resolve(update(t.id, FOLLOW_UP_OP[about], {}));
       }
       const pickup = about === 'pickup';
       demoStep(pickup ? 'remindPickup' : 'askReview', t);
       if (!pickup && tickets.some((o) => o.customerId === t.customerId && reviewAsked(o.events))) {
         throw REPAIR_REFUSALS.refuse('reviewAlreadyAsked');
       }
-      tickets = tickets.map((row) =>
-        row.id === t.id
-          ? withTotals({
-              ...row,
-              failedMessage: pickup ? null : row.failedMessage,
-              events: [
-                ...row.events,
-                {
-                  id: `ev-${String(Math.random())}`,
-                  kind: pickup ? 'repair.pickup_reminded' : 'repair.review_asked',
-                  actorId: actor.userId,
-                  actorName: actor.name,
-                  technicianName: null,
-                  at: clock.tick(),
-                  detail: {},
-                },
-              ],
-            })
-          : row,
+      return Promise.resolve(
+        pickup
+          ? update(t.id, REPAIR_OP.pickupReminded, { failedMessage: null })
+          : update(t.id, REPAIR_OP.reviewAsked, {}),
       );
-      notify();
-      return Promise.resolve({ ticketId: t.id });
     },
     setLateDays: (input) => {
       lateLimit = Number(input['days']);
@@ -2460,10 +2550,30 @@ export function demoRepairRuntime(
         applies: true,
         lineId,
       });
-      return decide(input, 'applied', 'repair.quote_changed', {
-        amount,
-        description: String(input['description'] ?? proposal!.description),
-      });
+      const description = String(input['description'] ?? proposal!.description);
+      const given = String(input['note'] ?? '');
+      const reason = given === '' ? (proposal!.reason ?? proposal!.description) : given;
+      return decide(
+        t,
+        lineId,
+        'repair.quote_changed',
+        {
+          amount,
+          description,
+          status: 'applied',
+          customerAgreed: true,
+          decisionNote: reason,
+        },
+        {
+          lineId,
+          description,
+          amount,
+          reason,
+          customerAgreed: true,
+          fromProposal: true,
+          waitsForCustomer: false,
+        },
+      );
     },
     declineProposal: (input) => {
       const t = find(String(input['ticketId']));
@@ -2475,14 +2585,20 @@ export function demoRepairRuntime(
         lineId,
         'repair.quote_proposal_declined',
       );
-      return decide(input, 'declined', 'repair.quote_proposal_declined');
+      const note = String(input['note'] ?? '');
+      return decide(
+        t,
+        lineId,
+        'repair.quote_proposal_declined',
+        { status: 'declined', decisionNote: note },
+        { lineId, note },
+      );
     },
     setRepairTypes: (input) => {
       const t = find(String(input['ticketId']));
       demoStep('repairTypes', t);
-      return update(t.id, 'repair.ticket_repair_types_changed', {
-        repairTypes: recordedTypes(input['repairTypes'], input['grades'], t.repairTypes),
-      });
+      const repairTypes = recordedTypes(input['repairTypes'], input['grades'], t.repairTypes);
+      return update(t.id, 'repair.ticket_repair_types_changed', { repairTypes }, { repairTypes });
     },
     changeIntakeOptions: (input) => {
       const list = input['list'] as keyof IntakeOptionSettings['lists'];
@@ -2514,9 +2630,7 @@ export function demoRepairRuntime(
         t.customerId,
       );
       takePayment(t, account, amount);
-      return update(t.id, 'repair.down_payment_received', {
-        downPayment: (t.downPayment ?? 0) + amount,
-      });
+      return paid(t.id, (t.downPayment ?? 0) + amount);
     },
     // More keeps what was taken and takes the rest; less records the right amount in its place.
     correctDownPayment: (input) => {
@@ -2557,9 +2671,7 @@ export function demoRepairRuntime(
       } else {
         takePayment(t, account, taken);
       }
-      return update(t.id, 'repair.down_payment_corrected', {
-        downPayment: amount > 0 ? amount : null,
-      });
+      return paid(t.id, amount > 0 ? amount : null);
     },
     markPartGradesChecked: (input) =>
       update(String(input['ticketId']), 'repair.part_grades_checked', {}),
@@ -2567,9 +2679,12 @@ export function demoRepairRuntime(
       const t = find(String(input['ticketId']));
       const slip = input['slip'] as keyof TicketDetailRow['slipPrints'];
       if (slip === 'handover') demoStep('handoverSlip', t);
-      return update(t.id, 'repair.slip_printed', {
-        slipPrints: { ...t.slipPrints, [slip]: t.slipPrints[slip] + 1 },
-      });
+      return update(
+        t.id,
+        'repair.slip_printed',
+        { slipPrints: { ...t.slipPrints, [slip]: t.slipPrints[slip] + 1 } },
+        { slip },
+      );
     },
     setPrintSettings: (input) => {
       const name = String(input['name'] ?? '').trim();
@@ -2590,7 +2705,7 @@ export function demoRepairRuntime(
         receiptNote: String(input['receiptNote'] ?? '').trim() || null,
       };
       notify();
-      return printSettings;
+      return { storeId: DEMO_STORE_ID };
     },
     returnDevice: async (input) => {
       const by = actor;
@@ -2691,21 +2806,23 @@ export function demoRepairRuntime(
       const t = find(String(input['ticketId']));
       judgeReopen(judged(), t, ledger.documentMoney(t.id));
       const outcome = reopenTarget(t);
+      const outcomeNote = noteBeforeCancel.get(t.id) ?? null;
       const repairedAt = t.events.filter((event) => event.kind === 'repair.marked_repaired').at(-1);
+      const readyAt = outcome === 'repaired' ? (repairedAt?.at ?? clock.tick()) : null;
       return update(
         t.id,
         'repair.ticket_reopened',
         {
           outcome,
-          outcomeNote: null,
-          readyAt: outcome === 'repaired' ? (repairedAt?.at ?? clock.tick()) : null,
+          outcomeNote,
+          readyAt,
           cancelFee: null,
           cancelStandardFee: null,
           cancelledBy: null,
           cancelledByName: null,
           cancelledAt: null,
         },
-        { outcome },
+        { outcome, outcomeNote, readyAt, reason: String(input['reason']) },
       );
     },
     // The demo keeps one record per servisan: the customer's name and number change on it.
@@ -2850,6 +2967,8 @@ export function demoRepairRuntime(
 
   function priceLine(input: Input, status: QuoteLineRow['status'], kind: string) {
     const t = find(String(input['ticketId']));
+    const at = clock.tick();
+    const applied = status === 'applied';
     const added = line(
       input['kind'] as QuoteLineRow['kind'],
       String(input['description']),
@@ -2857,37 +2976,47 @@ export function demoRepairRuntime(
       {
         status,
         reason: String(input['reason']),
-        customerAgreed: (input['customerAgreed'] as boolean | undefined) ?? null,
+        customerAgreed: applied ? true : null,
         createdBy: actor.userId,
-        createdAt: clock.tick(),
+        createdAt: at,
+        decidedBy: applied ? actor.userId : null,
+        decidedAt: applied ? at : null,
       },
     );
-    update(t.id, kind, { quoteLines: [...t.quoteLines, added] });
-    return { ticketId: t.id, lineId: added.id };
+    // A discount an owner allowed goes by its request; two alike on one servisan stay two lines.
+    const twins = t.quoteLines.filter((l) => l.id.startsWith(added.id)).length;
+    const lineId = String(
+      input['lineId'] ?? (twins === 0 ? added.id : `${added.id}-${String(twins + 1)}`),
+    );
+    const { description, amount, reason } = added;
+    update(
+      t.id,
+      kind,
+      { quoteLines: [...t.quoteLines, { ...added, id: lineId }] },
+      {
+        lineId,
+        description,
+        amount,
+        reason,
+        ...(kind === REPAIR_OP.quoteChanged
+          ? { customerAgreed: applied, fromProposal: false, waitsForCustomer: !applied }
+          : {}),
+      },
+    );
+    return { ticketId: t.id, lineId };
   }
 
   function decide(
-    input: Input,
-    status: QuoteLineRow['status'],
+    t: TicketDetailRow,
+    lineId: string,
     kind: string,
-    agreed: Partial<Pick<QuoteLineRow, 'amount' | 'description'>> = {},
+    decision: Partial<QuoteLineRow>,
+    detail: Readonly<Record<string, unknown>>,
   ) {
-    const t = find(String(input['ticketId']));
-    update(t.id, kind, {
-      quoteLines: t.quoteLines.map((l) =>
-        l.id === input['lineId']
-          ? {
-              ...l,
-              ...agreed,
-              status,
-              customerAgreed: (input['customerAgreed'] as boolean | undefined) ?? null,
-              decidedBy: actor.userId,
-              decidedAt: clock.tick(),
-            }
-          : l,
-      ),
-    });
-    return { ticketId: t.id, lineId: String(input['lineId']) };
+    const decided = { ...decision, decidedBy: actor.userId, decidedAt: clock.tick() };
+    const quoteLines = t.quoteLines.map((l) => (l.id === lineId ? { ...l, ...decided } : l));
+    update(t.id, kind, { quoteLines }, detail);
+    return { ticketId: t.id, lineId };
   }
 
   // A colleague on another device: the harness's stand-in for a change that arrives by sync, so a
@@ -3388,6 +3517,7 @@ export function demoRepairRuntime(
         authors: [DEMO_REPAIR_ROLES.counter.userId],
       },
     ],
+    now: clock.now,
     actor: () => actor.userId,
     hasPermission: (id) => permitted.has(id),
     notify,
@@ -3470,9 +3600,57 @@ export function demoRepairRuntime(
     },
     notify,
   });
+  // What a bill came to and when it was paid, as commission reads it.
+  const settlementOf = (documentId: string): DocumentSettlement | undefined => {
+    const recorded = ledger.documentMoney(documentId);
+    if (recorded === null) return undefined;
+    const paid = recorded.entries.filter(
+      (entry) => entry.kind === 'payment_received' && entry.voidedAt === null,
+    );
+    return {
+      balance: recorded.balance,
+      revenue: recorded.charged - recorded.reduced,
+      lastPaidAt: paid.length === 0 ? null : Math.max(...paid.map((entry) => entry.createdAt)),
+    };
+  };
+  // Older history stays out: Gaji's own seeds stand for what was earned before the store opened.
+  const opened = HARNESS_NOW;
   pay = demoPayRuntime({
     now: HARNESS_NOW,
     clock,
+    paysOnSales: busyAttention,
+    servisanDone: () =>
+      tickets.flatMap((t) =>
+        t.outcome !== 'repaired' ||
+        t.location !== 'returned' ||
+        t.claimOfTicketId !== null ||
+        t.technicianId === null ||
+        (t.returnedAt ?? 0) <= opened
+          ? []
+          : [
+              {
+                ticketId: t.id,
+                ticketNumber: t.ticketNumber,
+                device: `${t.deviceBrand} ${t.deviceModel}`.trim(),
+                customer: t.customerName,
+                technicianId: t.technicianId,
+                doneAt: t.returnedAt!,
+                settled: settlementOf(t.id),
+                cost: inventory.demoCostOfUse(t.id),
+              },
+            ],
+      ),
+    salesMade: () =>
+      (salesDemo?.sales() ?? [])
+        .filter((sale) => sale.soldAt > opened)
+        .map((sale) => ({
+          saleId: sale.id,
+          saleNumber: sale.saleNumber,
+          sellerId: sale.soldBy,
+          doneAt: sale.soldAt,
+          settled: settlementOf(sale.id),
+          cost: inventory.demoCostOfUse(sale.id),
+        })),
     settled,
     actor: () => ({
       userId: actor.userId,

@@ -47,6 +47,7 @@ import {
   type MovementRow,
   type ReorderRow,
   type SlowItem,
+  type SupplierFaultStock,
   type TakenFieldValueRow,
   type UsedPartRow,
 } from './queries.js';
@@ -485,8 +486,13 @@ export type DemoInventoryRuntime = InventoryRuntime & {
     qty: number,
     source: { id: string; label: string },
     unitCost?: number | null,
-    at?: number,
+    more?: { readonly at?: number; readonly id?: string },
   ) => string;
+  /** The price a bill gives a delivery: a piece, and all its pieces when no piece price fits. */
+  readonly priceDemoStock: (
+    movementId: string,
+    cost: { readonly unitCost: number; readonly totalCost: number | null },
+  ) => void;
   /** A voided delivery's parts back out; refused when the store no longer has them all. */
   readonly reverseDemoStock: (
     itemId: string,
@@ -506,9 +512,15 @@ export type DemoInventoryRuntime = InventoryRuntime & {
     readonly at: number;
     readonly note: string | null;
     readonly ticket: { readonly id: string; readonly label: string } | null;
-  }) => void;
-  /** What a received movement cost a piece, or null while unpriced. */
-  readonly demoCostOf: (movementId: string) => number | null;
+  }) => string;
+  /** What the parts or goods still out on a servisan or a sale cost, as `costsOfUses` reads it. */
+  readonly demoCostOfUse: (useId: string) => number | null;
+  /** The parts that went into Rusak as a supplier's fault, as claims are worked out from them. */
+  readonly demoSupplierFaults: () => readonly SupplierFaultStock[];
+  /** The sale each warranty swap was made on, by its claim. */
+  readonly demoSalesOfClaims: ReadonlyMap<string, string>;
+  /** What a received movement cost, or null while unpriced. */
+  readonly demoCostOf: (movementId: string) => DemoCost | null;
   /** The counts that lowered stock, which the server would flag for the owner. */
   readonly demoLoweredCounts: readonly string[];
   /** Parts put into Rusak by hand, which the server would flag for the owner (Masuk Rusak). */
@@ -547,7 +559,12 @@ export type DemoInventoryRuntime = InventoryRuntime & {
   readonly swapDemoStock: (
     itemId: string,
     qty: number,
-    claim: { id: string; label: string },
+    claim: {
+      readonly id: string;
+      readonly label: string;
+      readonly saleId: string;
+      readonly cause: RusakCause | null;
+    },
   ) => void;
   /** Pieces a returned or cancelled sale brings back: to stock, or to Rusak when damaged. */
   readonly takeBackDemoStock: (
@@ -565,6 +582,7 @@ export type DemoInventoryRuntime = InventoryRuntime & {
     readonly archived: boolean;
     readonly cost: number | null;
     readonly onHand: number;
+    readonly pack: ItemPack | null;
   } | null;
   /** The items still on the list, by name. */
   readonly demoListed: () => readonly {
@@ -580,6 +598,15 @@ export type DemoInventoryRuntime = InventoryRuntime & {
   /** Where Perlu dipesan reads the demo's supplier orders from (purchasing's demo sets it). */
   readonly setDemoReorderSupplies: (supplies: () => readonly ReorderSupply[]) => void;
 };
+
+/** What a received movement cost, and the last other price it replaced. */
+export interface DemoCost {
+  readonly unitCost: number;
+  /** All its pieces together, when that is no whole price a piece. */
+  readonly totalCost: number | null;
+  readonly by: string;
+  readonly replaced: { readonly unitCost: number; readonly by: string } | null;
+}
 
 export interface DemoConsignment {
   /** The supplier whose Titip jual an item is, or null for the business's own goods. */
@@ -625,8 +652,22 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
   }));
   const items: DemoItem[] = [];
   const movements: (MovementRow & { at: number })[] = [];
-  /** What each received movement cost a piece, by movement id. */
-  const costs = new Map<string, number>();
+  /** What each received movement cost, by movement id. */
+  const costs = new Map<string, DemoCost>();
+  /** As the applier: the latest price stands, and keeps the other one it replaced. */
+  const setCost = (movementId: string, unitCost: number, totalCost: number | null = null): void => {
+    const before = costs.get(movementId);
+    costs.set(movementId, {
+      unitCost,
+      totalCost,
+      by: actor().name,
+      replaced:
+        before === undefined || before.unitCost === unitCost
+          ? null
+          : { unitCost: before.unitCost, by: before.by },
+    });
+  };
+  const salesOfClaims = new Map<string, string>();
   /** Each item's Titip jual terms, oldest first; none for the store's own. */
   const consignment = new Map<string, ConsignmentTerm[]>();
   let consignors: () => readonly ConsignorRow[] = () => [];
@@ -635,7 +676,11 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
   const costed = (itemId: string) => {
     const own = movements
       .filter((m) => m.itemId === itemId)
-      .map((m) => ({ ...m, unitCost: costs.get(m.id) ?? null }));
+      .map((m) => ({
+        ...m,
+        unitCost: costs.get(m.id)?.unitCost ?? null,
+        totalCost: costs.get(m.id)?.totalCost ?? null,
+      }));
     return { own, fold: foldCost(own, termsOf(itemId)) };
   };
 
@@ -646,7 +691,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     extra: Partial<MovementRow> = {},
   ): string => {
     const who = actor();
-    const id = newId('mv');
+    const id = extra.id ?? newId('mv');
     movements.push({
       id,
       itemId,
@@ -721,7 +766,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
         at: now - 86_400_000,
       });
       const opening = seed.category === null ? undefined : OPENING_COST[seed.category];
-      if (seed.stock > 0 && opening !== undefined) costs.set(counted, opening);
+      if (seed.stock > 0 && opening !== undefined) setCost(counted, opening);
     }
   }
   // Before the day's count, some parts came in lately and some long ago: the long-ago ones and those
@@ -733,7 +778,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       at: now - (at % 3 === 0 ? 20 + at : 120 + at * 3) * DAY_MS,
     });
     const opening = seed.category === null ? undefined : OPENING_COST[seed.category];
-    if (opening !== undefined) costs.set(received, opening);
+    if (opening !== undefined) setCost(received, opening);
   });
   // iPhone 11 screens went fast this month, before the day's count: that part now runs low, even with
   // what is ordered and asked for.
@@ -1514,7 +1559,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
               if (costedElsewhere(id, counted)) {
                 throw INVENTORY_REFUSALS.refuse('openingCostTaken', { code: 'VALIDATION_FAILED' });
               }
-              costs.set(counted, unit.unitCost);
+              setCost(counted, unit.unitCost);
             }
           }
           price(id, unit.listPrice);
@@ -1665,7 +1710,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       if (!movements.some((m) => m.id === movementId && m.kind === 'received')) {
         throw new DomainError('VALIDATION_FAILED', { field: 'movementId' });
       }
-      costs.set(movementId, Number(input['unitCost']));
+      setCost(movementId, Number(input['unitCost']));
       return { movementId };
     },
     setOpeningCost: (input) => {
@@ -1673,7 +1718,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       const { own, fold } = costed(String(input['itemId']));
       const from = openingCount(own, fold);
       if (from === undefined) throw new DomainError('VALIDATION_FAILED', { field: 'itemId' });
-      costs.set(from.id, Number(input['unitCost']));
+      setCost(from.id, Number(input['unitCost']));
       return { movementId: from.id };
     },
     putBackPart: (input) => {
@@ -1941,17 +1986,21 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       qty: number,
       source: { id: string; label: string },
       unitCost: number | null = null,
-      at?: number,
+      more: { at?: number; id?: string } = {},
     ) => {
       const id = record(itemId, 'received', qty, {
         useKind: 'purchase_receipt',
         useId: source.id,
         useLabel: source.label,
-        ...(at === undefined ? {} : { at }),
+        ...more,
       });
-      if (unitCost !== null) costs.set(id, unitCost);
+      if (unitCost !== null) setCost(id, unitCost);
       return id;
     },
+    priceDemoStock: (
+      movementId: string,
+      cost: { readonly unitCost: number; readonly totalCost: number | null },
+    ) => setCost(movementId, cost.unitCost, cost.totalCost),
     reverseDemoStock: (itemId: string, qty: number, source: { id: string; label: string }) => {
       if (onHand(itemId) < qty) {
         throw INVENTORY_REFUSALS.refuse('stockMovedOn', { code: 'VALIDATION_FAILED' });
@@ -1990,7 +2039,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       at,
       note,
       ticket,
-    }: Parameters<DemoInventoryRuntime['seedDemoRusak']>[0]) => {
+    }: Parameters<DemoInventoryRuntime['seedDemoRusak']>[0]) =>
       record(itemId, 'put_back', qty, {
         at,
         note,
@@ -1999,8 +2048,48 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
         useKind: ticket === null ? null : 'repair_ticket',
         useId: ticket?.id ?? null,
         useLabel: ticket?.label ?? null,
-      });
+      }),
+    // As `supplierFaultStock`; the made-up store does not hold the other stores' deliveries.
+    demoCostOfUse: (useId: string): number | null => {
+      const ids = new Set(movements.filter((m) => m.useId === useId).map((m) => m.itemId));
+      return [...ids].reduce<number | null>((total, itemId) => {
+        const { own, fold } = costed(itemId);
+        const { cost } = costOnUse(own, fold, useId);
+        return total === null || cost === null ? null : total + cost;
+      }, 0);
     },
+    demoSupplierFaults: (): readonly SupplierFaultStock[] =>
+      items
+        .filter((item) => (item.consignedBy ?? null) === null)
+        .flatMap((item) => {
+          const own = movements.filter((m) => m.itemId === item.id);
+          const lots = own.filter(
+            (m) => m.place === 'rusak' && m.rusakCause === 'supplier' && m.qty > 0,
+          );
+          if (lots.length === 0) return [];
+          return [
+            {
+              item: row(item),
+              lots,
+              moves: own.flatMap((m) => {
+                const qty = placeQty(m, 'rusak');
+                const kind = lots.includes(m)
+                  ? ('lot' as const)
+                  : m.kind === 'sent' && m.useKind === 'supplier_return'
+                    ? ('return' as const)
+                    : ('other' as const);
+                return qty === 0 ? [] : [{ id: m.id, at: m.at, qty, kind }];
+              }),
+              deliveries: own.flatMap((m) =>
+                m.kind === 'received' && m.useKind === 'purchase_receipt' && m.useId !== null
+                  ? [{ receiptId: m.useId, at: m.at }]
+                  : [],
+              ),
+              elsewhere: [],
+            },
+          ];
+        }),
+    demoSalesOfClaims: salesOfClaims,
     demoCostOf: (movementId: string) => costs.get(movementId) ?? null,
     demoLoweredCounts: [lowered],
     demoIntoRusak: intoRusak,
@@ -2035,6 +2124,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
             archived: item.archived,
             cost: costed(itemId).fold.average,
             onHand: onHand(itemId),
+            pack: item.pack ?? null,
           };
     },
     demoListed: () =>
@@ -2113,7 +2203,12 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
       categories
         .filter((c) => !c.archived)
         .map((c) => ({ id: c.id, name: c.name, service: c.service })),
-    swapDemoStock: (itemId: string, qty: number, claim: { id: string; label: string }) => {
+    swapDemoStock: (
+      itemId: string,
+      qty: number,
+      claim: { id: string; label: string; saleId: string; cause: RusakCause | null },
+    ) => {
+      salesOfClaims.set(claim.id, claim.saleId);
       intoRusak.push(
         record(itemId, 'sold', qty, {
           useKind: 'warranty',
@@ -2121,6 +2216,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
           useLabel: claim.label,
           place: 'rusak',
           fromPlace: 'stock',
+          rusakCause: claim.cause,
         }),
       );
     },

@@ -162,6 +162,29 @@ describe('finding a price', () => {
     expect(await list(h, { text: 'galaxy a1' })).toStrictEqual([]);
   });
 
+  test('a model typed with its spaces somewhere else finds the same phone', async () => {
+    const h = await harness(18);
+    const [a12, note10, iphone] = await saveRows(h, [
+      LCD_A12,
+      BATTERY_NOTE10,
+      { ...LCD_A12, models: [{ brand: 'Apple', model: 'iPhone 13 Pro' }] },
+    ]);
+    const first = async (text: string) => (await list(h, { text }))[0]?.id;
+    for (const text of ['a 12', 'samsung a 12', 'samsunga12', 'galaxya12', 'galaxy a-12']) {
+      expect(await first(text), text).toBe(a12);
+    }
+    for (const text of ['note10', 'redminote10', 'redmi note10']) {
+      expect(await first(text), text).toBe(note10);
+    }
+    for (const text of ['iphone13', 'iphone13 pro', 'iphone 13pro']) {
+      expect(await first(text), text).toBe(iphone);
+    }
+    // Still never the phone a digit away.
+    for (const text of ['a 13', 'note11', 'iphone12', 'a 1', 'note1']) {
+      expect(await list(h, { text }), text).toStrictEqual([]);
+    }
+  });
+
   test('a phone written another way still finds its exact rows', async () => {
     const h = await harness(7);
     const [lcd] = await saveRows(h, [LCD_A12, BATTERY_NOTE10]);

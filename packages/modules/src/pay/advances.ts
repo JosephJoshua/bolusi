@@ -41,16 +41,26 @@ export async function advanceBalance(
     .where('userId', '=', userId)
     .where('voidedAt', 'is', null)
     .execute();
-  let left = repaid.reduce((sum, row) => sum + Number(row.amount), 0);
+  return kasbonLeft(
+    advances.map((row) => ({ amount: Number(row.amount), installment: Number(row.installment) })),
+    repaid.reduce((sum, row) => sum + Number(row.amount), 0),
+  );
+}
+
+/** What is left of kasbon still standing, oldest first, once `repaid` came back. */
+export function kasbonLeft(
+  advances: readonly { readonly amount: number; readonly installment: number }[],
+  repaid: number,
+): AdvanceBalance {
+  let left = repaid;
   let balance = 0;
   let installment = 0;
   for (const advance of advances) {
-    const amount = Number(advance.amount);
-    const covered = Math.min(amount, left);
+    const covered = Math.min(advance.amount, left);
     left -= covered;
-    const open = amount - covered;
+    const open = advance.amount - covered;
     balance += open;
-    if (open > 0) installment += Math.min(open, Number(advance.installment));
+    if (open > 0) installment += Math.min(open, advance.installment);
   }
   // Repaid beyond every kasbon is owed back to the person.
   return left > 0

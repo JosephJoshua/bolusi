@@ -19,6 +19,8 @@ export interface Watched<W> {
   /** Null while what it asks about is not made yet. */
   readonly input?: (world: W, said: Said) => Fields | null;
   readonly by?: DemoRepairRole;
+  /** The rows to compare, where the read cannot be asked for them: all when left out. */
+  readonly rows?: (row: Fields, world: W) => boolean;
 }
 
 /** When a screen reads: later than everything recorded. */
@@ -33,9 +35,13 @@ const DAY = 86_400_000;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-/;
 /** A barcode the shop gives, worked out from the item's own id. */
 const SHOP_BARCODE = /^2\d{15}$/;
+/** The code of a public link, made up anew each time. */
+const LINK_CODE = /^[0-9A-Z]{12}$/;
 const KEYS = [
   'id',
   'documentId',
+  'ticketId',
+  'saleId',
   'ref',
   'itemId',
   'userId',
@@ -44,6 +50,8 @@ const KEYS = [
   'account',
   'categoryId',
   'key',
+  'brand',
+  'technicianId',
 ];
 
 const isRow = (value: unknown): value is Fields =>
@@ -112,6 +120,15 @@ class Teller {
 
   /** An id no step answered with is only known to be one: each store has its own. */
   #told(key: string, value: unknown): unknown {
+    // Each store makes up its own status links and takes photos of its own.
+    if (
+      key === 'statusCode' ||
+      key === 'mediaSha256' ||
+      (key === 'code' && LINK_CODE.test(String(value)))
+    )
+      return `<${key}>`;
+    // The history entries an undo took back, which no step names.
+    if (key === 'undoes' && Array.isArray(value)) return value.map(() => '<id>');
     const isId = key === 'id' || key.endsWith('Id');
     return isId && typeof value === 'string' && !this.#names.has(value) ? '<id>' : this.tell(value);
   }
@@ -211,11 +228,14 @@ export async function shownBy<W extends TwinStore>(
   const shown: Record<string, Record<string, unknown>> = {};
   const readAll = async () => {
     const all: Record<string, unknown> = {};
-    for (const [name, { of, query, input, by }] of Object.entries(watched)) {
+    for (const [name, { of, query, input, by, rows }] of Object.entries(watched)) {
       const port: TwinPort = world[of](by ?? 'owner');
       const asked = input === undefined ? {} : (input(world, said) ?? null);
       try {
-        all[name] = asked === null ? [] : sorted((await port.query(query, asked)).rows);
+        const read = asked === null ? [] : ((await port.query(query, asked)).rows as unknown[]);
+        all[name] = sorted(
+          rows === undefined ? read : read.filter((row) => isRow(row) && rows(row, world)),
+        );
       } catch (error) {
         throw new Error(`${name}: ${String(error)}`, { cause: error });
       }
