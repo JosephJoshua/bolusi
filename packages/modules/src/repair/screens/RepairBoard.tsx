@@ -715,7 +715,9 @@ export function RepairBoard({
           testID={`${testID}.check`}
         />
       ) : null}
-      {onOpenBookings === undefined || !can.intake || searching ? null : (
+      {/* On the open work alone: over a list picked for something else it only pushes that down, and
+          the count on Janji stays in sight. */}
+      {onOpenBookings === undefined || !can.intake || searching || view !== 'active' ? null : (
         <BookingsTodayStrip now={now} onOpen={onOpenBookings} testID={`${testID}.today`} />
       )}
       <List

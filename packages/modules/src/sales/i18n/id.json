@@ -239,6 +239,8 @@
     "noPrice": "Ada barang yang belum memiliki harga.",
     "pick": "Pilih metode pembayaran.",
     "payment": "Isi pembayaran sampai pas dengan total.",
+    "tendered": "Uang diterima masih kurang.",
+    "reference": "Isi kode approval dari struk EDC.",
     "ready": "Stok berkurang dan uang masuk ke Kas.",
     "readyBon": "Stok berkurang, uang masuk ke Kas, dan sisanya dicatat sebagai bon.",
     "readyDeposit": "Stok berkurang dan dibayar dari titipan pelanggan.",

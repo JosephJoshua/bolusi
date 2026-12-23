@@ -843,6 +843,27 @@ describe('a cart paid by QR before it is rung up', () => {
     expect(saleHintKey(sale(0))).toBe('sales.hint.ready');
   });
 
+  test('a payment that is not ready says what is missing, not that the amount is off', () => {
+    const sale = (problem: string | null) =>
+      ({
+        lines: [{}],
+        total: 70_000,
+        unpriced: [],
+        ready: false,
+        payment: {
+          paidByQr: 0,
+          qris: { blocking: 0, pending: 0 },
+          entry: { payments: [], overpaid: 0, problems: problem === null ? {} : { a: problem } },
+        },
+        discount: { status: 'none' },
+        bon: { status: 'off' },
+        exchange: null,
+      }) as unknown as Parameters<typeof saleHintKey>[0];
+    expect(saleHintKey(sale('tendered'))).toBe('sales.hint.tendered');
+    expect(saleHintKey(sale('reference'))).toBe('sales.hint.reference');
+    expect(saleHintKey(sale(null))).toBe('sales.hint.payment');
+  });
+
   test('the save footnote says money goes into Kas only when some does', () => {
     const sale = (
       payments: { account: string; amount: number }[],

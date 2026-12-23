@@ -278,7 +278,7 @@
     "payLaterNote": "Sisa {amount} dicatat sebagai utang pelanggan.",
     "checks": "Periksa bersama pelanggan",
     "accessoryBack": "{name} dikembalikan",
-    "noteNeeded": "Catatan",
+    "noteNeeded": "Alasan belum dicentang",
     "checked": "Diperiksa: {items}",
     "unchecked": "Belum: {items}",
     "payLaterLimit": "Batas bayar nanti Anda {amount}.",

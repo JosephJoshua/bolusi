@@ -1017,7 +1017,7 @@ const styles = StyleSheet.create({
   // The saved time wraps beside the link, which keeps the end, under the figure it redoes.
   keptRow: {
     flexDirection: 'row',
-    alignItems: 'flex-start',
+    alignItems: 'center',
     justifyContent: 'space-between',
     columnGap: space.md,
   },
