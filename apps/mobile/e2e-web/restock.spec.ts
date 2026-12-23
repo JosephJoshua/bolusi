@@ -21,6 +21,14 @@ test('the parts running low become an order draft per supplier', async ({ page }
   await expect(page.getByTestId('purchasing.restock.ask.store-jayapura')).toContainText(
     'Konektor cas micro USB universal',
   );
+  // What another store has lying still is asked of it, with one tap to the supplier and back.
+  const idle = page.locator('[data-testid^="purchasing.restock.ask."][data-testid$=".swap"]');
+  const back = idle.filter({ hasText: 'Mitra Ponsel Jayapura' });
+  await expect(back).toHaveCount(1);
+  await back.click();
+  await expect(back).toHaveCount(0);
+  await group.getByText(/^Minta\s4\sdari/).click();
+  await expect(back).toHaveCount(1);
   await shoot(page, 'restock', 'phone-01-plan');
   await page
     .getByText(/^Buat pesanan dan\spermintaan$/)

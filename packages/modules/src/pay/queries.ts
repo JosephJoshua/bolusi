@@ -8,7 +8,7 @@
 import { z } from 'zod';
 
 import type { QueryContext, QueryPage } from '@bolusi/core';
-import { storeMonth, zUuid } from '@bolusi/schemas';
+import { storeDayOf, storeMonth, zUuid } from '@bolusi/schemas';
 
 import { advanceBalance } from './advances.js';
 import { countSettledSince, settledCountsThrough } from '../money/rules.js';
@@ -35,8 +35,15 @@ import {
   type TaxYear,
 } from './pph21.js';
 import { ptkpAt, taxContextAt, taxOnAt, taxYearSoFar } from './pph21-records.js';
-import { PAY_PERMISSION } from './constants.js';
+import { MONTH_PATTERN, PAY_PERMISSION } from './constants.js';
 import { lastPayRecord } from './leavers.js';
+import {
+  NO_PAY_HISTORY,
+  payMonthDue,
+  unpaidMonths,
+  type PayHistory,
+  type PayMonthDue,
+} from './payday.js';
 import type { PayDatabase } from './schema.js';
 
 type Qctx = QueryContext<PayDatabase>;
@@ -110,11 +117,79 @@ function paidBpjs(paid: Pick<PayoutFigures, 'bpjs' | 'bpjsStore'> | undefined): 
   return paid === undefined ? null : { lines: [], worker: paid.bpjs, store: paid.bpjsStore };
 }
 
+// ── the month to pay ───────────────────────────────────────────────────────────────────────────
+
+async function historiesOf(
+  qctx: Qctx,
+  userIds: readonly string[],
+): Promise<Map<string, PayHistory>> {
+  if (userIds.length === 0) return new Map();
+  const first = await qctx.db
+    .selectFrom('payTerms')
+    .select((eb) => ['userId', eb.fn.min('setAt').as('at')])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId ?? '')
+    .where('userId', 'in', userIds)
+    .groupBy('userId')
+    .execute();
+  const paid = await qctx.db
+    .selectFrom('payPayouts')
+    .select(['userId', 'month', 'createdAt'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId ?? '')
+    .where('userId', 'in', userIds)
+    .where('voidedAt', 'is', null)
+    .execute();
+  const since = new Map(first.map((row) => [row.userId, storeDayOf(Number(row.at))]));
+  return new Map(
+    userIds.map((userId) => [
+      userId,
+      {
+        since: since.get(userId) ?? null,
+        paid: paid
+          .filter((row) => row.userId === userId)
+          .map((row) => ({ month: row.month, paidOn: storeDayOf(Number(row.createdAt)) })),
+      },
+    ]),
+  );
+}
+
+export const payMonthDueInput = z
+  .object({
+    userIds: z.array(zUuid).max(500),
+    /** People who left: each has a month of their own, but none opens Gaji on last month. */
+    former: z.array(zUuid).max(500),
+    at: z.number().int(),
+  })
+  .strict();
+
+/** The month Gaji opens on, and each person's own (payday.ts `payMonthDue`). */
+export const payMonthDueQuery = {
+  name: 'payMonthDue',
+  permission: PAY_PERMISSION.read,
+  input: payMonthDueInput,
+  handler: async (
+    input: z.output<typeof payMonthDueInput>,
+    qctx: Qctx,
+  ): Promise<QueryPage<PayMonthDue>> => {
+    const histories = await historiesOf(qctx, [...input.userIds, ...input.former]);
+    return {
+      rows: [payMonthDue(storeDayOf(input.at), input.userIds, histories)],
+      nextCursor: null,
+    };
+  },
+} as const;
+
 // ── payPeople ──────────────────────────────────────────────────────────────────────────────────
 
 /** `at`: the moment the figures are for (the screen's clock): handlers have none of their own. */
 export const payPeopleInput = z
-  .object({ userIds: z.array(zUuid).max(500), at: z.number().int() })
+  .object({
+    userIds: z.array(zUuid).max(500),
+    at: z.number().int(),
+    /** The month each person's figures are for (`payMonthDue`); the one `at` falls in if left out. */
+    months: z.record(z.string(), z.string().regex(MONTH_PATTERN)).optional(),
+  })
   .strict();
 
 /** Each person's payouts of a month added up. */
@@ -156,7 +231,9 @@ export interface PayPersonRow {
   readonly commissionPending: number;
   /** Absent for a reader who does not keep kasbon. */
   readonly kasbon?: { readonly balance: number; readonly installment: number };
-  /** Their payout for the month `at` falls in, if any; `month` is that month. */
+  /** The month these figures are for. */
+  readonly month: string;
+  /** Whether a payout for `month` stands. */
   readonly paidThisMonth: boolean;
   /** What that payout paid, when there is one. */
   readonly paid: PayoutFigures | null;
@@ -190,7 +267,8 @@ async function payPeopleHandler(
   qctx: Qctx,
 ): Promise<QueryPage<PayPeople>> {
   const { at } = input;
-  const month = monthOf(at);
+  const running = monthOf(at);
+  const monthFor = (userId: string): string => input.months?.[userId] ?? running;
   const percent = await storeCommission(qctx);
   const terms = await termsOf(qctx, input.userIds);
   const earned = await earnedServisan(dbOf(qctx), scopeOf(qctx), { until: at, technicianId: null });
@@ -220,32 +298,34 @@ async function payPeopleHandler(
             ])
             .where('tenantId', '=', qctx.tenantId)
             .where('storeId', '=', qctx.storeId ?? '')
-            .where('month', '=', month)
+            .where('month', 'in', [...new Set(input.userIds.map(monthFor))])
             .where('voidedAt', 'is', null)
             .where('userId', 'in', input.userIds)
             .execute()
-        ).map((row): readonly [string, PayoutFigures] => [
-          row.userId,
-          {
-            salary: Number(row.salary),
-            commission: Number(row.commission),
-            bpjs: Number(row.bpjs),
-            bpjsStore: Number(row.bpjsStore),
-            pph21: Number(row.pph21),
-            taxGross: Number(row.taxGross),
-            taxPension: Number(row.taxPension),
-            taxMethod: taxMethodOf(row.month, false),
-            deduction: Number(row.deduction),
-            paid: Number(row.paid),
-          } satisfies PayoutFigures,
-        ]),
+        )
+          .filter((row) => row.month === monthFor(row.userId))
+          .map((row): readonly [string, PayoutFigures] => [
+            row.userId,
+            {
+              salary: Number(row.salary),
+              commission: Number(row.commission),
+              bpjs: Number(row.bpjs),
+              bpjsStore: Number(row.bpjsStore),
+              pph21: Number(row.pph21),
+              taxGross: Number(row.taxGross),
+              taxPension: Number(row.taxPension),
+              taxMethod: taxMethodOf(row.month, false),
+              deduction: Number(row.deduction),
+              paid: Number(row.paid),
+            } satisfies PayoutFigures,
+          ]),
   );
   const bpjsOn = (await bpjsSettingAt(qctx.db, qctx.tenantId, at)).on;
   const taxOn = await taxOnAt(qctx.db, qctx.tenantId, at);
-  const method = taxMethodOf(month, false);
   const people: PayPersonRow[] = [];
   for (const userId of input.userIds) {
     const own = terms.get(userId) ?? null;
+    const month = monthFor(userId);
     const balance = await commissionBalance(dbOf(qctx), scopeOf(qctx), userId, at, earned, sold);
     people.push({
       userId,
@@ -254,11 +334,12 @@ async function payPeopleHandler(
       commissionOwed: balance.owed,
       commissionPending: balance.pending,
       ...(seesKasbon ? { kasbon: await advanceBalance(qctx.db, scopeOf(qctx), userId) } : {}),
+      month,
       paidThisMonth: paid.has(userId),
       paid: paid.get(userId) ?? null,
       bpjs: paidBpjs(paid.get(userId)) ?? (await bpjsMonthAt(qctx.db, scopeOf(qctx), userId, at)),
       tax: taxOn
-        ? await taxContextAt(qctx.db, scopeOf(qctx), userId, at, month, method)
+        ? await taxContextAt(qctx.db, scopeOf(qctx), userId, at, month, taxMethodOf(month, false))
         : NO_TAX_CONTEXT,
       lastPayRecord: await lastPayRecord(dbOf(qctx), scopeOf(qctx), userId, at, {
         earned,
@@ -269,7 +350,14 @@ async function payPeopleHandler(
   }
   return {
     rows: [
-      { storeCommission: percent, salesCommission: salesPercent, bpjsOn, taxOn, month, people },
+      {
+        storeCommission: percent,
+        salesCommission: salesPercent,
+        bpjsOn,
+        taxOn,
+        month: running,
+        people,
+      },
     ],
     nextCursor: null,
   };
@@ -301,7 +389,21 @@ async function withDrawerSettled<
 
 // ── payPerson ──────────────────────────────────────────────────────────────────────────────────
 
-export const payPersonInput = z.object({ userId: zUuid, at: z.number().int() }).strict();
+export const payPersonInput = z
+  .object({
+    userId: zUuid,
+    at: z.number().int(),
+    /** The month the figures are for; the one `at` falls in if left out. */
+    month: z.string().regex(MONTH_PATTERN).optional(),
+  })
+  .strict();
+
+/** A month still open for a payout, with what is held back from it. */
+export interface UnpaidMonth {
+  readonly month: string;
+  readonly bpjs: BpjsFigures;
+  readonly tax: TaxContext;
+}
 
 export interface PayoutRow {
   readonly id: string;
@@ -370,9 +472,11 @@ export interface PayStatement {
   readonly tax: TaxContext;
   /** The year of `month` so far as the A1 slip reports it; null when nothing was taxed in it. */
   readonly taxYear: TaxYear | null;
-  /** The month `at` falls in, and whether it is paid. */
+  /** The month these figures are for, and whether it is paid. */
   readonly month: string;
   readonly paidThisMonth: boolean;
+  /** The other months still open for a payout, oldest first (payday.ts `unpaidMonths`). */
+  readonly unpaid: readonly UnpaidMonth[];
 }
 
 async function payPersonHandler(
@@ -380,7 +484,7 @@ async function payPersonHandler(
   qctx: Qctx,
 ): Promise<QueryPage<PayStatement>> {
   const { at } = input;
-  const month = monthOf(at);
+  const month = input.month ?? monthOf(at);
   const scope = scopeOf(qctx);
   const percent = await storeCommission(qctx);
   const terms = (await termsOf(qctx, [input.userId])).get(input.userId) ?? null;
@@ -438,6 +542,16 @@ async function payPersonHandler(
   const taxOn = await taxOnAt(qctx.db, qctx.tenantId, at);
   const ptkp = await ptkpAt(qctx.db, scope, input.userId, at);
   const yearSoFar = await taxYearSoFar(qctx.db, scope, input.userId, month.slice(0, 4), null);
+  const bpjsNow = await bpjsMonthAt(qctx.db, scope, input.userId, at);
+  const taxFor = async (of: string): Promise<TaxContext> =>
+    taxOn
+      ? taxContextAt(qctx.db, scope, input.userId, at, of, taxMethodOf(of, false))
+      : NO_TAX_CONTEXT;
+  const history = (await historiesOf(qctx, [input.userId])).get(input.userId) ?? NO_PAY_HISTORY;
+  const unpaid: UnpaidMonth[] = [];
+  for (const of of unpaidMonths(storeDayOf(at), history, taxOn)) {
+    if (of !== month) unpaid.push({ month: of, bpjs: bpjsNow, tax: await taxFor(of) });
+  }
   const statement: PayStatement = {
     userId: input.userId,
     terms,
@@ -456,15 +570,14 @@ async function payPersonHandler(
       : {}),
     bpjsOn: (await bpjsSettingAt(qctx.db, qctx.tenantId, at)).on,
     bpjsTerms: await bpjsTermsAt(qctx.db, scope, input.userId, at),
-    bpjs: paidBpjs(thisMonth) ?? (await bpjsMonthAt(qctx.db, scope, input.userId, at)),
+    bpjs: paidBpjs(thisMonth) ?? bpjsNow,
     taxOn,
     ptkp,
-    tax: taxOn
-      ? await taxContextAt(qctx.db, scope, input.userId, at, month, taxMethodOf(month, false))
-      : NO_TAX_CONTEXT,
+    tax: await taxFor(month),
     taxYear: yearSoFar.months === 0 ? null : taxYear(ptkp ?? DEFAULT_PTKP, yearSoFar),
     month,
     paidThisMonth: thisMonth !== undefined,
+    unpaid,
   };
   return { rows: [statement], nextCursor: null };
 }

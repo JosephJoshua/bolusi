@@ -6,6 +6,7 @@
 import { storeClock, storeDayBounds, storeDayOf, storeTime } from '@bolusi/schemas';
 import { beforeAll, expect, test } from 'vitest';
 
+import { addMonths } from '../src/pay/payday.js';
 import { payModule } from '../src/index.js';
 import { monthOf } from '../src/pay/queries.js';
 import { madeUpStore, realStore, type TwinStore } from './support/twin-stores.js';
@@ -236,6 +237,16 @@ const ids =
   (s: Said) => ({ ids: steps.flatMap((step) => s[step]?.[field] ?? []) });
 
 const WATCHED: Readonly<Record<string, Read>> = {
+  payMonthDue: {
+    of,
+    query: 'payMonthDue',
+    // Read on the 2nd of next month: whether this month was paid moves the month to pay.
+    input: (w) => ({
+      userIds: [worker(w)],
+      former: [seller(w)],
+      at: Date.parse(`${addMonths(month(w, 0), 1)}-02T03:00:00Z`),
+    }),
+  },
   payPeople: { of, query: 'payPeople', input: (w) => ({ ...both(w), at: soon(w) }) },
   payPerson: { of, query: 'payPerson', input: (w) => ({ userId: worker(w), at: soon(w) }) },
   'payPerson, who sells': {

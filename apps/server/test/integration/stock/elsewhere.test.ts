@@ -1,5 +1,6 @@
 // Stok di toko lain over HTTP: a staff member who reads Barang at one store sees how many of a part
 // every store holds now, counted from its last count; never a cost, and never another business's.
+import { slowItems } from '@bolusi/modules/inventory';
 import type { StockElsewhereRes } from '@bolusi/schemas';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
@@ -121,6 +122,37 @@ test('a cashier sees every store’s pieces of a part, from the last count on, a
     'Sorong Kota',
   ]);
   expect(JSON.stringify(body)).not.toMatch(/cost/i);
+});
+
+test('a part lies still after 90 days with nothing but counts, the same as "Lama tidak keluar"', async () => {
+  const { p, storeA, storeB, storeC, cashier, item, move, ask } = await setup();
+  const lcd = await item('LCD A14');
+  const day = 86_400_000;
+  h.clock.set(T0 + 100 * day);
+  // Sorong: untouched since, though counted last week. Sentani: sold one last week. Gudang: sold out.
+  await move(storeA, lcd, 'received', 5, T0);
+  await move(storeA, lcd, 'counted', 0, T0 + 93 * day, { counted: 5 });
+  await move(storeB, lcd, 'received', 5, T0);
+  await move(storeB, lcd, 'sold', -1, T0 + 93 * day);
+  await move(storeC, lcd, 'received', 1, T0);
+  await move(storeC, lcd, 'sold', -1, T0 + 1000);
+
+  const { body } = await ask(cashier, [lcd]);
+  const idle = new Map(body.stores.map((store) => [store.id, store.items[0]?.idle]));
+  expect(idle).toEqual(
+    new Map([
+      [storeA, true],
+      [storeB, false],
+      [storeC, false],
+    ]),
+  );
+  for (const storeId of [storeA, storeB, storeC]) {
+    const slow = await slowItems(
+      { db: h.idb.db as never, tenantId: p.tenantId, storeId },
+      T0 + 100 * day,
+    );
+    expect(slow.has(lcd)).toBe(idle.get(storeId));
+  }
 });
 
 test('another business’s person, or someone without Barang, reads nothing', async () => {

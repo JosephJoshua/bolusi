@@ -42,3 +42,99 @@ export function paydaysToCome(input: {
     days.push(day);
   }
 }
+
+/** How many months back a payout may still be made for (`payableMonth`, rules.ts). */
+export const PAYABLE_MONTHS_BACK = 2;
+
+/** The month `by` months from `month` (`2026-12`). */
+export function addMonths(month: string, by: number): string {
+  const [year, number] = month.split('-').map(Number) as [number, number];
+  return new Date(Date.UTC(year, number - 1 + by, 1)).toISOString().slice(0, 7);
+}
+
+/** One person's payouts that stand, as the month to pay is worked out from them. */
+export interface PaidMonth {
+  readonly month: string;
+  /** The store day it was paid. */
+  readonly paidOn: string;
+}
+
+/** What the month to pay is worked out from. */
+export interface PayHistory {
+  /** The store day their pay was first set; null while it never was. */
+  readonly since: string | null;
+  readonly paid: readonly PaidMonth[];
+}
+export const NO_PAY_HISTORY: PayHistory = { since: null, paid: [] };
+
+/**
+ * The month someone is paid for on `today`. Stores pay on the last day or the first days after, so
+ * until pay for the running month could come early (`PAYDAY_SLIP_DAYS` before it ends), last month
+ * is the one to pay while it is unpaid, and stays the one shown once paid this month. A month
+ * before their pay was first set owes them nothing.
+ */
+export function dueMonth(today: string, { since, paid }: PayHistory): string {
+  const running = today.slice(0, 7);
+  const last = addMonths(running, -1);
+  if (since === null || since.slice(0, 7) > last) return running;
+  const end = Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0);
+  if (Date.parse(today) >= end - PAYDAY_SLIP_DAYS * DAY_MS) return running;
+  const before = paid.filter((one) => one.month === last);
+  return before.length === 0 || before.some((one) => one.paidOn >= `${running}-01`)
+    ? last
+    : running;
+}
+
+export interface PayMonthDue {
+  /** The month Gaji opens on. */
+  readonly month: string;
+  /** Each person's own month: `month`, but for whoever has no pay in it. */
+  readonly people: readonly { readonly userId: string; readonly month: string }[];
+}
+
+/**
+ * The month Gaji opens on: last month while any of the store's people (`active`) is still to be
+ * paid for it, or was these days; else the running one. So whoever was already paid before the
+ * month ended stands beside those who were not, for the same month. Someone who left has a month
+ * of their own, but does not open Gaji on last month.
+ */
+export function payMonthDue(
+  today: string,
+  active: readonly string[],
+  histories: ReadonlyMap<string, PayHistory>,
+): PayMonthDue {
+  const due = (id: string): string => dueMonth(today, histories.get(id) ?? NO_PAY_HISTORY);
+  const month = active.map(due).reduce((a, b) => (b < a ? b : a), today.slice(0, 7));
+  const people = [...histories].map(([userId, { paid }]) => ({
+    userId,
+    month: paid.some((one) => one.month === month) ? month : due(userId),
+  }));
+  return { month, people };
+}
+
+/** Each person's own month by id, as `payPeople` takes them. */
+export function monthsById(due: PayMonthDue): Record<string, string> {
+  return Object.fromEntries(due.people.map((one) => [one.userId, one.month]));
+}
+
+/**
+ * The months still open for a payout on `today`, oldest first: none that is paid, and none before
+ * the month ahead of the one their pay was first set in (a store starting on Bolusi may owe that
+ * one). With PPh 21 on, a month of a year December already settled is closed: its tax would be
+ * left out of the settlement.
+ */
+export function unpaidMonths(
+  today: string,
+  { since, paid }: PayHistory,
+  taxOn: boolean,
+): readonly string[] {
+  if (since === null) return [];
+  const running = today.slice(0, 7);
+  const first = addMonths(since.slice(0, 7), -1);
+  const isPaid = (month: string): boolean => paid.some((one) => one.month === month);
+  return Array.from({ length: PAYABLE_MONTHS_BACK + 1 }, (_, index) =>
+    addMonths(running, index - PAYABLE_MONTHS_BACK),
+  )
+    .filter((month) => month >= first && !isPaid(month))
+    .filter((month) => !taxOn || !isPaid(`${month.slice(0, 4)}-12`));
+}

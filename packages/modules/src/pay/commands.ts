@@ -599,8 +599,9 @@ export async function payMonthHandler(
   input: z.output<typeof payMonthInput>,
   ctx: CommandContext,
 ): Promise<CommandHandlerResult<{ payoutId: string } & PayoutFigures>> {
-  const statement = (await ctx.query(payPersonQuery, { userId: input.userId, at: input.at }))
-    .rows[0]!;
+  // BPJS and PPh 21 are the paid month's, which may be one before this one.
+  const { userId, at, month } = input;
+  const statement = (await ctx.query(payPersonQuery, { userId, at, month })).rows[0]!;
   const kasbon = (await ctx.query(kasbonQuery, { userId: input.userId })).rows[0]!.balance;
   const figures = payoutFigures({
     salary: input.salary,

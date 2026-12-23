@@ -18,6 +18,11 @@ export function paySheet(
       ...(seesPay
         ? ([
             {
+              kind: 'text',
+              header: tpay('pay.sheet.month'),
+              value: (row) => monthText(row.month),
+            },
+            {
               kind: 'rp',
               header: tpay('pay.desk.col.salary'),
               value: (row) => rowFigures(row)?.salary ?? null,

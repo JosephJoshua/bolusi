@@ -35,7 +35,7 @@
     "drawerSettled": "The drawer was closed and settled after this, so it can no longer be cancelled.",
     "writeOffStands": "A kasbon write-off cannot be cancelled.",
     "newerPayout": "Cancel the later month’s pay first. Pay is cancelled newest first.",
-    "monthPaid": "This month is already paid.",
+    "monthPaid": "That month is already paid.",
     "monthOutOfRange": "Pay is only for this month or one of the two before it.",
     "salaryAboveTerms": "The salary is more than the salary set for this person.",
     "salaryBelowTermsNote": "Add a note when the salary is less than the salary set.",
@@ -101,7 +101,7 @@
     "former": "Inactive",
     "bpjs": "BPJS {amount}",
     "pph21": "PPh 21 {amount}",
-    "dues": "To pay over this month: {parts}",
+    "dues": "To pay over for {month}: {parts}",
     "duesBpjs": "BPJS {amount} (incl. the store’s share)",
     "duesTax": "PPh 21 {amount}",
     "duesOff": "BPJS and PPh 21 off"
@@ -117,6 +117,7 @@
     "installment": "Monthly installment",
     "setTerms": "Set pay",
     "pay": "Pay salary",
+    "payMonth": "Pay {month}",
     "repay": "Take installment",
     "writeOff": "Write off remaining kasbon",
     "adjust": "Correct commission",
@@ -203,12 +204,12 @@
     "salary": "Salary",
     "commission": "Commission",
     "deduction": "Kasbon taken",
-    "paid": "This month is already paid.",
+    "paid": "That month is already paid.",
     "total": "Take-home pay",
-    "deductionField": "Kasbon taken this month",
+    "deductionField": "Kasbon taken this time",
     "deductionHint": "Kasbon left {balance}, usual installment {usual}.",
     "carry": "Negative commission of {amount} comes off the next pay.",
-    "pending": "Commission on {count} servisan waits for a part price and goes into next month.",
+    "pending": "Commission on {count} servisan waits for a part price and goes into the next pay.",
     "note": "Why the installment changed",
     "from": "Paid from",
     "save": "Pay {amount}",
@@ -321,7 +322,8 @@
   },
   "sheet": {
     "paid": "Paid",
-    "yes": "Yes"
+    "yes": "Yes",
+    "month": "Month"
   },
   "bpjs": {
     "set": "BPJS and PPh 21",

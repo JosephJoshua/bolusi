@@ -2261,7 +2261,11 @@ function demoStockElsewhere(itemIds: readonly string[]): StockElsewhereOutcome {
         id: store.id,
         name: store.name,
         kind: 'store',
-        items: itemIds.map((itemId) => ({ itemId, onHand: (seed(itemId) + index * 3) % 6 })),
+        items: itemIds.map((itemId) => {
+          const onHand = (seed(itemId) + index * 3) % 6;
+          // About one part in three has lain still where it is.
+          return { itemId, onHand, idle: onHand > 0 && (seed(itemId) + index) % 3 === 0 };
+        }),
       })),
     },
   };

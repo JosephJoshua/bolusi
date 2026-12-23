@@ -62,6 +62,7 @@ import { bpjsMonthAt } from './bpjs-records.js';
 import { heldTax, settlesYear, type TaxMethod } from './pph21.js';
 import { taxMonthAt } from './pph21-records.js';
 import { lastPayRecord } from './leavers.js';
+import { addMonths, PAYABLE_MONTHS_BACK } from './payday.js';
 import { payCancelRefusal, type PayCancel, type PayCancelFacts } from './machine.js';
 import { repaymentAccountOf } from './payout.js';
 import type { PayDatabase } from './schema.js';
@@ -569,20 +570,14 @@ export const repaymentVoidedRule: Rule = async (op, { db }) => {
 
 // ── payouts ──────────────────────────────────────────────────────────────────────────────────
 
-function monthIndex(month: string): number {
-  const [year, number] = month.split('-').map(Number) as [number, number];
-  return year * 12 + (number - 1);
-}
-
 /**
  * Whether a payout may be for `month` when made at `at`: the store's month then (WIT), or one of
  * the two before it. Never a month ahead, so nobody pays a year of salary in one go.
  */
 export function payableMonth(month: string, at: number): boolean {
   if (!MONTH_PATTERN.test(month)) return false;
-  const index = monthIndex(month);
-  const now = monthIndex(storeMonth(at));
-  return index <= now && index >= now - 2;
+  const now = storeMonth(at);
+  return month <= now && month >= addMonths(now, -PAYABLE_MONTHS_BACK);
 }
 
 /** A person's monthly salary for a payout: their terms as of it or now, the higher; 0 with none. */
