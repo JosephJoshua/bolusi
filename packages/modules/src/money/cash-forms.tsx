@@ -269,7 +269,9 @@ export function useCashMove(
   const spends =
     (kind === 'withdrawal' || (kind === 'expense' && !prefill?.recurring)) &&
     amount !== null &&
-    amount >= SPEND_WORTH_ASKING;
+    amount >= SPEND_WORTH_ASKING &&
+    // More than the drawer holds cannot be taken: that is said instead.
+    check.missing !== 'money.move.aboveDrawer';
   const spendWarning = useSpendWarning(
     runtime.checkSpend,
     spends ? { kind: kind === 'withdrawal' ? 'owner' : 'costs', amount } : null,

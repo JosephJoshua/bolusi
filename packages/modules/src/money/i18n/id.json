@@ -829,15 +829,22 @@
   },
   "spend": {
     "empty": "Setelah ini, uang diperkirakan kurang {amount} {day}.",
-    "safe": "Setelah ini, uang diperkirakan tinggal {amount} {day}, di bawah batas aman {safe}.",
+    "under": "Setelah ini, uang diperkirakan tinggal {amount} {day}.",
+    "orderEmpty": "Jika ini dipesan, uang diperkirakan kurang {amount} {day}.",
+    "orderUnder": "Jika ini dipesan, uang diperkirakan tinggal {amount} {day}.",
+    "safe": "Batas aman Anda {amount}.",
     "on": "pada {day}",
-    "order": "Pesanan ini sekitar {amount} menurut harga beli terakhir.",
+    "sameDay": "hari itu",
+    "order": "Harganya sekitar {amount} menurut harga beli terakhir.",
     "next": {
-      "bill": "Tagihan {name} {amount} harus dibayar {day}.",
-      "salary": "Gaji {amount} harus dibayar {day}.",
-      "recurring": "{name} {amount} harus dibayar {day}."
+      "bill": "Sudah dihitung: tagihan {name} {amount} {day}.",
+      "salary": "Sudah dihitung: gaji {amount} {day}.",
+      "recurring": "Sudah dihitung: {name} {amount} {day}."
     },
-    "spare": "Yang masih aman digunakan: {amount}."
+    "most": "Agar tetap aman, keluarkan paling banyak {amount}.",
+    "orderMost": "Agar tetap aman, pesan paling banyak {amount}.",
+    "hintEmpty": "Uang diperkirakan akan kurang.",
+    "hintUnder": "Uang diperkirakan akan di bawah batas aman."
   },
   "aiDraft": {
     "title": "Biaya toko · belum disimpan",

@@ -12,10 +12,14 @@ import { tm } from './i18n.js';
 export type SpendCheck = (asked: AheadSpendReq) => Promise<AheadSpendRes | null>;
 
 export interface SpendWarning {
-  /** What will be missing, and when. */
+  /** What will be missing or left, and when. */
   readonly lead: string;
-  /** Why, and what can still be spent: one line each. */
+  /** What that is counted from: one line each. */
   readonly details: readonly string[];
+  /** The most that can still be spent safely; null when nothing can. */
+  readonly most: string | null;
+  /** The lead in a few words, beside the button of a form the note may be scrolled out of. */
+  readonly hint: string;
 }
 
 const dayAt = (day: string): number => Date.parse(`${day}T00:00:00Z`);
@@ -28,35 +32,38 @@ export function spendWarningText(
 ): SpendWarning | null {
   const { warning } = res;
   if (warning === null) return null;
-  const at = dayAt(warning.day);
-  const day =
-    Math.abs(at - now) <= 86_400_000 * 1.5
-      ? formatDayInText(at, now)
-      : tm('money.spend.on', { day: formatShortDate(at, now) });
-  const lead =
-    warning.kind === 'empty'
-      ? tm('money.spend.empty', { amount: formatMoney(saidAtMost(-warning.left)), day })
-      : tm('money.spend.safe', {
-          amount: formatMoney(saidAtLeast(warning.left)),
-          day,
-          safe: formatMoney(warning.safe),
-        });
   const { next } = warning;
+  const order = asked.kind === 'order';
+  const empty = warning.kind === 'empty';
+  const when = (of: string): string =>
+    Math.abs(dayAt(of) - now) <= 86_400_000 * 1.5
+      ? formatDayInText(dayAt(of), now)
+      : tm('money.spend.on', { day: formatShortDate(dayAt(of), now) });
+  const said = { day: when(warning.day) };
+  const short = formatMoney(saidAtMost(-warning.left));
+  const left = formatMoney(saidAtLeast(warning.left));
   const spare = saidAtLeast(warning.spare);
-  const details = [
-    ...(asked.kind === 'order'
-      ? [tm('money.spend.order', { amount: formatMoney(saidAtMost(res.amount)) })]
-      : []),
-    ...(next === null
-      ? []
-      : [
-          tm(`money.spend.next.${next.kind}`, {
-            amount: formatMoney(next.amount),
-            name: next.name ?? '',
-            day: formatShortDate(dayAt(next.dueOn), now),
-          }),
-        ]),
-    ...(spare > 0 ? [tm('money.spend.spare', { amount: formatMoney(spare) })] : []),
-  ];
-  return { lead, details };
+  return {
+    lead: empty
+      ? tm(order ? 'money.spend.orderEmpty' : 'money.spend.empty', { ...said, amount: short })
+      : tm(order ? 'money.spend.orderUnder' : 'money.spend.under', { ...said, amount: left }),
+    details: [
+      ...(empty ? [] : [tm('money.spend.safe', { amount: formatMoney(warning.safe) })]),
+      ...(order ? [tm('money.spend.order', { amount: formatMoney(saidAtMost(res.amount)) })] : []),
+      ...(next === null
+        ? []
+        : [
+            tm(`money.spend.next.${next.kind}`, {
+              amount: formatMoney(next.amount),
+              name: next.name ?? '',
+              day: next.dueOn === warning.day ? tm('money.spend.sameDay') : when(next.dueOn),
+            }),
+          ]),
+    ],
+    most:
+      spare > 0
+        ? tm(order ? 'money.spend.orderMost' : 'money.spend.most', { amount: formatMoney(spare) })
+        : null,
+    hint: tm(empty ? 'money.spend.hintEmpty' : 'money.spend.hintUnder'),
+  };
 }

@@ -137,7 +137,7 @@ export function OrderDialog({
         submitLabel={tp(nota ? 'purchasing.notaOrder.place' : 'purchasing.action.place')}
         onSubmit={() => save(true)}
         submitDisabled={!ready}
-        hint={missing === null ? null : tp(missing)}
+        hint={missing === null ? (spendWarning?.hint ?? null) : tp(missing)}
         secondary={
           nota
             ? undefined

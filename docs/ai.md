@@ -437,6 +437,11 @@ at most three steps, and the page, the card on Ringkasan and Tanya AI (`cash_for
 - Each morning at 08.00 WIT the server counts it once per business and tells whoever may read all of it
   when the money is newly expected to run short (`push/ahead-push.ts`): once per shortage, with no day and
   no amount in the push.
+- `POST /v1/ai/ahead/spend` counts it once more with money about to go out, for the note on Uang keluar
+  (what the owner takes, a store cost), Pesanan baru and Perlu dipesan (`money/spend-check.ts`). It never
+  stops the person, and says nothing without a connection. The money takes the place of the usual
+  spending on the same thing, so an order of a usual size says nothing. An order is priced at what each
+  part last cost, and due after as many days as the supplier's last bill gave.
 - Parts lying still are offered last and never as enough alone: nobody bought them for 90 days.
 
 ## Saved charts (Beranda)

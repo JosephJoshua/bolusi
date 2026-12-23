@@ -124,7 +124,7 @@ export function OrderForm({
       primaryLabel={tp(nota ? 'purchasing.notaOrder.place' : 'purchasing.action.place')}
       onPrimary={() => save(true)}
       primaryDisabled={!canSave(draft)}
-      primaryHint={missing === null ? undefined : tp(missing)}
+      primaryHint={missing === null ? spendWarning?.hint : tp(missing)}
       secondary={
         nota
           ? undefined

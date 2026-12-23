@@ -171,7 +171,7 @@ function Lines({
 
 const styles = StyleSheet.create({
   muted: { ...type.bodySm, color: color.textMuted, marginBottom: space.sm },
-  spend: { marginBottom: space.lg },
+  spend: { marginBottom: space['2xl'] },
   line: { flexDirection: 'row', alignItems: 'baseline', gap: space.md, paddingVertical: space.sm },
   part: { flex: 1, gap: space.xs },
   name: { ...type.body, color: color.text },

@@ -425,7 +425,9 @@ export function MoveCashStep({
           </Text>
         ) : null}
         {move.spendWarning === null ? null : (
-          <SpendWarningNote warning={move.spendWarning} testID={`${testID}.spend`} />
+          <View style={styles.spend}>
+            <SpendWarningNote warning={move.spendWarning} testID={`${testID}.spend`} />
+          </View>
         )}
         {/* The receipt's own total, where it differs from the amount or was read unclearly. */}
         {move.amountNote === null ? null : (
@@ -1067,6 +1069,7 @@ const styles = StyleSheet.create({
   hint: { ...type.caption, color: color.textMuted, marginTop: space.sm },
   receiptSide: { flexShrink: 1, gap: space.xs },
   receiptHint: { ...type.caption, color: color.textMuted },
+  spend: { marginTop: space.sm },
   receiptWarning: { ...type.caption, fontWeight: '600', color: color.warning },
   fromDrawer: { ...type.bodyBold, color: color.text, marginBottom: space.lg },
   throughNote: { ...type.bodySm, color: color.textMuted, marginTop: space.sm },
