@@ -69,7 +69,7 @@ test('an owner sees a DP given back before the counter heard of a new fee', asyn
   await readKind(page, 'refundedUnheard', 'Belum dipotong biaya');
   const row = page.getByTestId('attention.refundedUnheard.m-refunded-unheard');
   await expect(row).toContainText('K7Q-0002');
-  await expect(row).toContainText('Periksa di servisan.');
+  await expect(row).toContainText('Periksa servisan ini.');
   await shoot(page, 'phone-refunded-unheard');
 });
 

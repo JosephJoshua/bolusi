@@ -1402,7 +1402,7 @@
     },
     "refundedUnheard": {
       "title": "Belum dipotong biaya",
-      "note": "Biayanya sudah diubah di perangkat lain. Periksa di servisan."
+      "note": "Uang dikembalikan sebelum kasir tahu biayanya diubah. Periksa servisan ini."
     },
     "notaMismatch": {
       "title": "Biaya tidak sesuai nota",

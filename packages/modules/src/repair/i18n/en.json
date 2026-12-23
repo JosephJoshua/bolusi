@@ -1402,7 +1402,7 @@
     },
     "refundedUnheard": {
       "title": "Fee not taken off",
-      "note": "Its fee was already changed on another device. Check it on the repair."
+      "note": "Money was given back before the cashier knew the fee had changed. Check this repair."
     },
     "notaMismatch": {
       "title": "Costs their nota does not match",
