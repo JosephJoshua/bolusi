@@ -268,6 +268,10 @@ every situation it can reach, in both orders of arrival and with either clock ah
 fold. When a servisan or a sale gets a new step, add it to that file's `STEPS`; a record that
 several people change offline is worth a file of its own.
 
+`forged-ops.test.ts` alters one thing in a real op, as a changed app could, and expects the rule
+to refuse it. A refusal the screens never trigger belongs there: the commands stop the honest case
+first, so no other test notices when its rule goes missing.
+
 Test behavior and meaningful negative cases, particularly permissions, integrity,
 and data loss. Copy edits and documentation changes do not need new tests. Do not
 add tests that parse guides, require task records, or count checklist coverage.
