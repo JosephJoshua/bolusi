@@ -167,7 +167,7 @@ describe('sync chips (§3.5)', () => {
     );
     const node = r.get('ui.syncStatusChip.rejected');
     const slop = node.props['hitSlop'] as { top: number; bottom: number };
-    const height = r.styleOf('ui.syncStatusChip.rejected')['height'] as number;
+    const height = r.styleOf('ui.syncStatusChip.rejected')['minHeight'] as number;
     expect(height + slop.top + slop.bottom).toBeGreaterThanOrEqual(touch.min);
   });
 

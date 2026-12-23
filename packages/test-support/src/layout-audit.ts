@@ -190,10 +190,11 @@ export function auditLayout(
 
   for (const el of document.body.querySelectorAll('*')) {
     const { overflowX, overflowY } = getComputedStyle(el);
-    // A pane that only scrolls down cuts what is too wide; a text button's padding may hang there.
+    // A pane that only scrolls down cuts what is too wide; a text button's padding or a
+    // row's pressed background may hang there.
     const pane = overflowX === 'hidden' && (overflowY === 'auto' || overflowY === 'scroll');
     if (overflowX !== 'auto' && overflowX !== 'scroll' && !pane) continue;
-    if (el.scrollWidth <= el.clientWidth + (pane ? 8 : 1) || el.clientWidth === 0) continue;
+    if (el.scrollWidth <= el.clientWidth + (pane ? 16 : 1) || el.clientWidth === 0) continue;
     if (el.closest('[data-scroll-x], [data-qa-ignore]') !== null || !shown(el)) continue;
     report(
       'side-scroll',

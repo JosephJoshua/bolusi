@@ -75,7 +75,7 @@ describe('touch targets (§1.4, §6.2)', () => {
   test('a tappable Chip below 48 dp compensates with hitSlop', () => {
     const r = render(<Chip testID="c" label="x" icon="pending" onPress={vi.fn()} />);
     // The visual really is smaller than the floor — otherwise this test proves nothing.
-    expect(r.styleOf('c')['height']).toBeLessThan(touch.min);
+    expect(r.styleOf('c')['minHeight']).toBeLessThan(touch.min);
     expect(extent(r, 'c', 'height')).toBeGreaterThanOrEqual(touch.min);
   });
 
