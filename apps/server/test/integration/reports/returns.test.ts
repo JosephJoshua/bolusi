@@ -1,6 +1,6 @@
 // Laporan › Kembali garansi: why phones came back, and which repairs, parts, suppliers and
 // technicians they came back from; a Manajer reads no costs and no technicians.
-import type { ReportRes, ReportTableId } from '@bolusi/schemas';
+import type { OftenFaultyRes, ReportRes, ReportTableId } from '@bolusi/schemas';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
 import { uuidv7 } from '../../../src/uuidv7.js';
@@ -211,7 +211,18 @@ async function shop() {
     });
     return { status: res.status, body: (await res.json()) as ReportRes };
   };
+  /** What an order form asks: the parts and suppliers that keep failing. */
+  const askFaulty = async (userId: string) => {
+    const res = await h.app.request('http://srv.test/v1/ai/stock/often-faulty', {
+      headers: {
+        Authorization: `Bearer ${device.token}`,
+        ...(await asPerson(h, device.token, userId)),
+      },
+    });
+    return { status: res.status, body: (await res.json()) as OftenFaultyRes };
+  };
   return {
+    askFaulty,
     owner: by,
     manager,
     yohanis,
@@ -375,4 +386,42 @@ test('a part from stock of two suppliers names neither', async () => {
   await s.said(claim, 'marked_repaired', nov(16), 'part', { itemId: lcd, name: 'LCD' });
   const { body } = await s.ask(s.owner, NOVEMBER);
   expect(rowsOf(body, 'returnSuppliers')).toStrictEqual([['supplierUnsure', [1, 1, 1000]]]);
+});
+
+test('an order form is told which part and supplier keep failing, and only who may order asks', async () => {
+  const s = await shop();
+  const now = h.clock.now();
+  const ago = (days: number) => now - days * DAY;
+  const kw = await s.item('LCD A55 KW');
+  const original = await s.item('LCD A55 Original');
+  const jaya = await s.supplier('Jaya Cell');
+  const mitra = await s.supplier('Mitra');
+  await s.delivered(jaya, kw, 20, ago(80), 90_000);
+  await s.delivered(mitra, original, 20, ago(80), 200_000);
+  const repaired = async (itemId: string, day: number) => {
+    const id = await s.ticket({ at: ago(day), returnedAt: ago(day - 1), types: [LCD] });
+    await s.move(itemId, 'taken', -1, ago(day), ['repair_ticket', id]);
+    return id;
+  };
+  const failed = async (first: string, itemId: string, day: number) => {
+    const claim = await s.ticket({ at: ago(day), claimOf: first });
+    await s.said(claim, 'marked_repaired', ago(day) + 1, 'part', { itemId, name: 'LCD' });
+  };
+  for (let n = 0; n < 6; n += 1) {
+    const cheap = await repaired(kw, 60 - n);
+    await repaired(original, 60 - n);
+    if (n < 2) await failed(cheap, kw, 30 - n);
+  }
+  expect((await s.askFaulty(s.owner)).body).toEqual({ days: 90, items: [], suppliers: [] });
+  await failed(await repaired(kw, 50), kw, 20);
+
+  const { status, body } = await s.askFaulty(s.owner);
+  expect(status).toBe(200);
+  expect(body).toEqual({
+    days: 90,
+    items: [{ id: kw, faulty: 3, used: 7 }],
+    suppliers: [{ id: jaya, faulty: 3, used: 7 }],
+  });
+  // A Manajer does not order parts.
+  expect((await s.askFaulty(s.manager)).status).toBe(403);
 });

@@ -21,6 +21,7 @@ import { QtyField } from '../../inventory/desktop/fields.js';
 import { MoneyField } from '../../screen-kit/desktop/money-field.js';
 import { PickList } from '../../screen-kit/desktop/pick-list.js';
 import { NotaOrderDialog } from './NotaOrderDialog.js';
+import { FaultyNote } from './FaultyNote.js';
 import { NotaReview } from './nota-review.js';
 import { PartSearch } from '../../inventory/desktop/PartSearch.js';
 import { useSaveOrder, useSupplierForm, useVoidReceipt } from '../actions.js';
@@ -54,6 +55,7 @@ import {
   supplierOptions,
   type OrderDraft,
 } from '../order-form.js';
+import { useOftenFaulty } from '../often-faulty.js';
 import type { OrderDetailRow, ReceiptRow, SupplierRow } from '../queries.js';
 import { notaGap, receivedRp, useReceiveForm, type ReceiveForm } from '../receive-form.js';
 import { usePurchasingQuery } from '../runtime.js';
@@ -108,6 +110,7 @@ export function OrderDialog({
     `desk.form.suppliers:${String(reloadNonce)}`,
   );
 
+  const oftenFaulty = useOftenFaulty();
   const save = (place: boolean): void => saveOrder(draft, place);
   const ready = canSave(draft);
   const missing = orderMissing(draft);
@@ -185,6 +188,12 @@ export function OrderDialog({
               )
             }
           </QueryPanel>
+          <div className="mt-2 empty:hidden">
+            <FaultyNote
+              note={oftenFaulty.supplier(draft.supplierId)}
+              testId={`${testId}.supplier.faulty`}
+            />
+          </div>
         </div>
 
         <div role="group" aria-label={tp('purchasing.order.lines')}>
@@ -229,6 +238,10 @@ export function OrderDialog({
                         data-testid={`${testId}.line.${line.itemId}.remove`}
                       />
                     </div>
+                    <FaultyNote
+                      note={oftenFaulty.item(line.itemId)}
+                      testId={`${testId}.line.${line.itemId}.faulty`}
+                    />
                     {units.length === 0 ? null : (
                       // Pieces or the supplier's pack, with what the count comes to beside it.
                       <div className="flex flex-wrap items-center gap-3">

@@ -25,6 +25,7 @@ import {
 } from '../order-form.js';
 
 import type { OrderDetailRow } from '../queries.js';
+import { FaultyNote } from './FaultyNote.js';
 import { sendToSupplier } from './send-message.js';
 
 const TEST_ID = 'purchasing.draft';
@@ -150,6 +151,9 @@ function OpenOrder({
       ]}
       testID={TEST_ID}
     >
+      {form.faulty.map(({ id, note }) => (
+        <FaultyNote key={id} note={note} testID={`${TEST_ID}.faulty.${id}`} />
+      ))}
       {form.editing && !form.empty ? (
         <View style={styles.fields}>
           <View style={styles.field}>

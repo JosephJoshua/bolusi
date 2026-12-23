@@ -84,6 +84,37 @@ test('an owner orders a part from a supplier and places it', async ({ page }) =>
   await shoot(page, '02-placed');
 });
 
+test('an order says which part and supplier keep coming back faulty, and is placed all the same', async ({
+  page,
+}) => {
+  await openBuying(page);
+  await tap(page, 'purchasing.orders.new');
+  await tap(page, 'purchasing.form.supplier.open');
+  await tap(page, 'purchasing.supplierPick.sup-3');
+  await expect(page.getByTestId('purchasing.form.supplier.faulty')).toContainText(
+    'Sparepartnya sering rusak: 7 dari 31 dalam 90 hari',
+  );
+  for (const words of ['Galaxy A14 KW', 'Redmi Note 10']) {
+    await tap(page, 'purchasing.form.addPart');
+    await page.getByTestId('purchasing.pick.search').locator('input').fill(words);
+    await page
+      .locator('[data-testid^="purchasing.pick.choice."]')
+      .filter({ hasText: words.split(' KW')[0]! })
+      .filter({ hasText: words.endsWith('KW') ? 'KW' : '' })
+      .first()
+      .click();
+  }
+  // Only the part it is about says so.
+  const notes = page.locator('[data-testid^="purchasing.form.line."][data-testid$=".faulty"]');
+  await expect(notes).toHaveCount(1);
+  await expect(notes).toContainText('Sering rusak: 5 dari 18 dalam 90 hari');
+  await shoot(page, '01c-often-faulty');
+  await page.getByText('Pesan', { exact: true }).last().click();
+  await expect(page.getByTestId('toast').filter({ visible: true })).toContainText(
+    'Pesanan dibuat.',
+  );
+});
+
 test('an owner adds a part that is not on the list yet, from the order itself', async ({
   page,
 }) => {

@@ -840,5 +840,11 @@
     "earlier": "Pesanan sebelumnya, {number}, sudah ada. Batalkan dahulu, lalu pesan yang ini.",
     "unreadable": "Belum dapat dibaca di perangkat ini. Buka lagi percakapan ini.",
     "closedTitle": "Pesanan ke supplier"
+  },
+  "oftenFaulty": {
+    "item": "Sering rusak: {faulty} dari {used} dalam {days} hari",
+    "itemTimes": "Sering rusak: {faulty} kali dalam {days} hari",
+    "supplier": "Sparepartnya sering rusak: {faulty} dari {used} dalam {days} hari",
+    "supplierTimes": "Sparepartnya sering rusak: {faulty} kali dalam {days} hari"
   }
 }

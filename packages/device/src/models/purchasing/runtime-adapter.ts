@@ -28,6 +28,8 @@ export interface PurchasingRuntimeDeps {
   readonly capturePhoto?: PurchasingRuntime['capturePhoto'];
   /** The server's nota reader for this person (`ai-transport.ts`); absent ⇒ no reading. */
   readonly readNota?: PurchasingRuntime['readNota'];
+  /** Parts and suppliers that keep coming back faulty, for this person (`ai-transport.ts`). */
+  readonly oftenFaulty?: PurchasingRuntime['oftenFaulty'];
   /** Shows a photo kept on an order, checked against its signed hash. */
   readonly loadPhoto?: PurchasingRuntime['loadPhoto'];
 }
@@ -51,6 +53,7 @@ export function createPurchasingRuntime(deps: PurchasingRuntimeDeps): Purchasing
     storeName: deps.storeName,
     capturePhoto: deps.capturePhoto,
     readNota: deps.readNota,
+    oftenFaulty: deps.oftenFaulty,
     loadPhoto: deps.loadPhoto,
     gudangs: async () =>
       (await readStores(deps.db))

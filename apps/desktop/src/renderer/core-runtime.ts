@@ -156,6 +156,7 @@ export function createCoreRepairRuntime(deps: {
     // The PC's camera, as for a servisan's photos; the core asks the server to read it.
     capturePhoto: (request) => runtime.capturePhoto(request),
     readNota: (mediaId) => call('purchasing.readNota', mediaId),
+    oftenFaulty: () => call('purchasing.oftenFaulty'),
     loadPhoto: (ref) => call('purchasing.loadPhoto', ref),
   };
 

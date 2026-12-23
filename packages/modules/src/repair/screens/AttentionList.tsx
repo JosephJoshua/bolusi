@@ -62,6 +62,7 @@ import {
   flaggedPhotoCopy,
   readAttention,
   unbrokenParts,
+  useFaultyCounts,
   useMarkAllCountsChecked,
   useChangeRusakCause,
   useMarkCountChecked,
@@ -131,6 +132,8 @@ export interface AttentionListProps {
   readonly onOpenOrder?: ((orderId: string) => void) | undefined;
   /** Opens someone's pay in Gaji; absent where this person does not run it. */
   readonly onOpenPay?: ((userId: string) => void) | undefined;
+  /** The report behind a flagged record; absent where Laporan does not open. */
+  readonly onOpenReport?: ((report: 'returns') => void) | undefined;
   /** A customer's page, from their bon to follow up; absent where Pelanggan does not open. */
   readonly onOpenCustomer?: ((customerId: string) => void) | undefined;
   /**
@@ -165,6 +168,7 @@ export function AttentionList({
   visiting = false,
   onOpenOrder,
   onOpenPay,
+  onOpenReport,
   onOpenCustomer,
   onRecordCost,
   onOpenReturns,
@@ -188,9 +192,11 @@ export function AttentionList({
   const [reloadNonce, setReloadNonce] = useState(0);
   // A phone passes into "not collected" with nobody touching anything, so read again now and then.
   const hour = useTick(UNCOLLECTED_REFRESH_MS);
-  const query = useRepairQuery(
-    (rt) => readAttention(rt, now()),
-    `attention:${String(reloadNonce)}:${String(hour)}`,
+  const query = useFaultyCounts(
+    useRepairQuery(
+      (rt) => readAttention(rt, now()),
+      `attention:${String(reloadNonce)}:${String(hour)}`,
+    ),
   );
   const bleed = useBleed();
   const readAt = now();
@@ -198,7 +204,11 @@ export function AttentionList({
   const [opened, setOpened] = useState<{ section: string; row: FlaggedRow } | null>(null);
   const recordFirst =
     opened !== null &&
-    (opened.row.payUserId === undefined ? onOpenTicket : onOpenPay) !== undefined &&
+    (opened.row.report !== undefined
+      ? onOpenReport
+      : opened.row.payUserId !== undefined
+        ? onOpenPay
+        : onOpenTicket) !== undefined &&
     recordLeads(opened.row);
   // Its photo full screen, to zoom into the figures; closing it lands back on the sheet.
   const [zoomed, setZoomed] = useState(false);
@@ -529,6 +539,15 @@ export function AttentionList({
                         const userId = opened.row.payUserId;
                         setOpened(null);
                         if (userId !== undefined) onOpenPay(userId);
+                      }
+                }
+                openReport={
+                  onOpenReport === undefined || opened.row.report === undefined
+                    ? null
+                    : () => {
+                        const report = opened.row.report;
+                        setOpened(null);
+                        if (report !== undefined) onOpenReport(report);
                       }
                 }
                 openTicket={
@@ -1131,6 +1150,7 @@ function FlaggedActions({
   check,
   openOrder,
   openPay,
+  openReport,
   openTicket,
   openLeads,
   testID,
@@ -1139,6 +1159,7 @@ function FlaggedActions({
   readonly openLeads: boolean;
   readonly openOrder: (() => void) | null;
   readonly openPay: (() => void) | null;
+  readonly openReport: (() => void) | null;
   readonly openTicket: (() => void) | null;
   readonly testID: string;
 }): React.JSX.Element {
@@ -1149,7 +1170,13 @@ function FlaggedActions({
         ? { label: tn('repair.attention.orderOver.open'), onPress: openOrder, id: 'openOrder' }
         : openPay !== null
           ? { label: tn('repair.attention.openPay'), onPress: openPay, id: 'openPay' }
-          : null;
+          : openReport !== null
+            ? {
+                label: tn('repair.attention.oftenFaulty.open'),
+                onPress: openReport,
+                id: 'openReport',
+              }
+            : null;
   if (open === null) return check;
   const opens = (
     <Button

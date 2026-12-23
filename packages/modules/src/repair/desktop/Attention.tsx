@@ -49,6 +49,7 @@ import {
   describeAttentionRequest,
   readAttention,
   unbrokenParts,
+  useFaultyCounts,
   useMarkAllCountsChecked,
   useChangeRusakCause,
   useMarkCountChecked,
@@ -109,6 +110,8 @@ export interface AttentionPageProps {
   readonly onOpenOrder?: ((orderId: string) => void) | undefined;
   /** Opens someone's pay in Gaji; absent where this person does not run it. */
   readonly onOpenPay?: ((userId: string) => void) | undefined;
+  /** The report behind a flagged record; absent where Laporan does not open. */
+  readonly onOpenReport?: ((report: 'returns') => void) | undefined;
   /** Opens a servisan a flagged record is on. */
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
   /** A customer's page, from their bon to follow up; absent where Pelanggan does not open. */
@@ -154,6 +157,7 @@ export function AttentionPage({
   onOpenList,
   onOpenOrder,
   onOpenPay,
+  onOpenReport,
   onOpenTicket,
   onOpenCustomer,
   onRecordCost,
@@ -174,9 +178,11 @@ export function AttentionPage({
     held.groups.length > 0 || held.failed || held.stillRefused > 0 || waiting.length > 0;
   const [reloadNonce, setReloadNonce] = useState(0);
   const hour = useTick(UNCOLLECTED_REFRESH_MS);
-  const query = useRepairQuery(
-    (rt) => readAttention(rt, now()),
-    `desk.attention:${String(reloadNonce)}:${String(hour)}`,
+  const query = useFaultyCounts(
+    useRepairQuery(
+      (rt) => readAttention(rt, now()),
+      `desk.attention:${String(reloadNonce)}:${String(hour)}`,
+    ),
   );
   const reload = (): void => setReloadNonce((n) => n + 1);
   const runtime = useRepairRuntime();
@@ -683,6 +689,15 @@ export function AttentionPage({
                           }
                         }
                   }
+                  onOpenReport={
+                    onOpenReport === undefined || shownOpen.flagged.report === undefined
+                      ? null
+                      : () => {
+                          if (shownOpen.flagged.report !== undefined) {
+                            onOpenReport(shownOpen.flagged.report);
+                          }
+                        }
+                  }
                   onOpenTicket={
                     onOpenTicket === undefined || shownOpen.flagged.ticketId === undefined
                       ? null
@@ -870,6 +885,7 @@ function FlaggedPane({
   onCheck,
   onOpenOrder,
   onOpenPay,
+  onOpenReport,
   onOpenTicket,
   onClose,
 }: {
@@ -885,12 +901,14 @@ function FlaggedPane({
   readonly onOpenOrder: (() => void) | null;
   /** Opens the person's pay in Gaji, to put it right there; null when it is not about pay. */
   readonly onOpenPay: (() => void) | null;
+  readonly onOpenReport: (() => void) | null;
   readonly onOpenTicket: (() => void) | null;
   readonly onClose: () => void;
 }): React.JSX.Element {
   const { line } = row;
   const testId = `${TEST_ID}.flagged`;
-  const opensFirst = (onOpenTicket !== null || onOpenPay !== null) && recordLeads(row);
+  const opensFirst =
+    (onOpenTicket !== null || onOpenPay !== null || onOpenReport !== null) && recordLeads(row);
   const checkButton = (
     <Button
       label={tn('repair.attention.countChanges.check')}
@@ -1006,6 +1024,14 @@ function FlaggedPane({
             variant="secondary"
             onClick={onOpenOrder}
             data-testid={`${testId}.openOrder`}
+          />
+        )}
+        {onOpenReport === null ? null : (
+          <Button
+            label={tn('repair.attention.oftenFaulty.open')}
+            variant={opensFirst ? 'primary' : 'secondary'}
+            onClick={onOpenReport}
+            data-testid={`${testId}.openReport`}
           />
         )}
         {opensFirst ? null : checkButton}

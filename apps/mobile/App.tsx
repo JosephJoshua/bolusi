@@ -2451,6 +2451,11 @@ export default function App(props: AppProps): React.JSX.Element {
         selectTab('sell', 'attention');
         return;
       }
+      if (target.place === 'reports') {
+        setBerandaSection(target.report);
+        selectTab('beranda', 'attention');
+        return;
+      }
       if (target.place === 'repair') setRepairOpen({ nonce, target: target.open });
       else setItemsOpen({ nonce, target: target.open });
       selectTab(target.place, 'attention');
@@ -3908,6 +3913,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                             )}
                                             banner={visitBanner}
                                             onOpen={openFromAttention}
+                                            opensReports={showsBeranda}
                                             onOpenSyncStatus={openSyncStatus}
                                             openRequestId={
                                               approvalHere ? approvalOpen.requestId : undefined
