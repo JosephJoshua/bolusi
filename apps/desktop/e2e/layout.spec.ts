@@ -660,6 +660,16 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByRole('tab', { name: 'Servisan' }).click();
     await page.getByTestId('desktop.reports.table.repairTypes').waitFor();
     await check(`reports-repairs-${size}`);
+    await page.getByRole('tab', { name: 'Kembali garansi' }).click();
+    await page.getByTestId('desktop.reports.table.returnTypes').waitFor();
+    await check(`reports-returns-${size}`);
+    await page.getByTestId('desktop.reports.table.returnTechnicians').scrollIntoViewIfNeeded();
+    await check(`reports-returns-technicians-${size}`);
+    await page.getByTestId('desktop.reports.open.returnTypes.lcd.blamed').click();
+    await expect(page.getByTestId('desktop.reports.records')).toContainText('K-01290');
+    await check(`reports-returns-records-${size}`);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('desktop.reports.records')).toHaveCount(0);
     await page.getByRole('tab', { name: 'Cek karyawan' }).click();
     await page.getByTestId('desktop.reports.table.staff').waitFor();
     await check(`reports-staff-${size}`);
