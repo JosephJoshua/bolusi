@@ -74,15 +74,17 @@ export function createCopyCheck(deps: CopyCheckDeps): CopyCheck {
   async function check(): Promise<void> {
     let batchSize = FIRST_BATCH;
     while (!stopped) {
-      const started = deps.clock.now();
-      const batch = await deps.db.transaction(() =>
-        checkCopiedOps(deps.db, {
+      // Timed from its turn on: waiting behind a pull says nothing about how fast this device checks.
+      let started = 0;
+      const batch = await deps.db.transaction(() => {
+        started = deps.clock.now();
+        return checkCopiedOps(deps.db, {
           crypto: deps.crypto,
           clock: deps.clock,
           refoldEntityOf: deps.refoldEntityOf,
           batchSize,
-        }),
-      );
+        });
+      });
       batchSize = nextBatchSize(batchSize, deps.clock.now() - started);
       if (batch.quarantined > 0) deps.onQuarantined();
       if (!batch.left) return;
