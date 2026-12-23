@@ -286,6 +286,8 @@ describe('filling from Perlu dipesan', () => {
       coming: 0,
       drafted: 0,
       packSize: 1,
+      daysLeft: 3,
+      arrival: { days: 5 },
       source: source === null ? null : { kind: 'store', id: source, name: null, pinned: false },
     });
     const answers: Record<string, unknown> = {
@@ -314,6 +316,9 @@ describe('filling from Perlu dipesan', () => {
         qty: 4,
         source: { kind: 'store', id: 'gudang', name: null, pinned: false },
         coming: 0,
+        daysLeft: 3,
+        arrivalDays: 5,
+        packSize: 1,
       },
     ]);
   });

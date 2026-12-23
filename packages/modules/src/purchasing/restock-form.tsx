@@ -3,15 +3,25 @@
 // on a draft), grouped by where it is restocked from. Saving makes or adds to one order draft per
 // supplier, to check and send from Belanja, and sends one Permintaan barang to each store (the
 // Gudang) the rest come from, for whoever may ask; parts with no source yet are listed apart, to add
-// to an order by hand. The screens only draw it.
+// to an order by hand. A part another store has lying still is asked of that store instead of bought
+// (idle-stock.ts), with one tap back to the supplier. The screens only draw it.
 import { joinFactsWhole } from '@bolusi/i18n';
+import { MAX_STOCK_ELSEWHERE_ITEMS } from '@bolusi/schemas';
+
+import { useState } from 'react';
 
 import { useActionRunner, type ActionRunner, type QueryState } from '../screen-kit/index.js';
 import { useInventoryRuntime, type InventoryRuntime } from '../inventory/runtime.js';
 import { INVENTORY_PERMISSION, MAX_TRANSFER_LINES } from '../inventory/constants.js';
-import { lowStockLines, waitingCaption } from '../inventory/transfers/request-forms.js';
+import { DEFAULT_ARRIVAL_DAYS } from '../inventory/reorder.js';
+import {
+  lowStockLines,
+  waitingCaption,
+  type LowStockLine,
+} from '../inventory/transfers/request-forms.js';
 import { MAX_ORDER_LINES } from './constants.js';
 import { tp } from './i18n.js';
+import { idleOffer, type IdleOffer } from './idle-stock.js';
 import { usePurchasingQuery, usePurchasingRuntime, type PurchasingRuntime } from './runtime.js';
 
 export interface RestockLine {
@@ -25,6 +35,10 @@ export interface RestockLine {
   readonly coming: number;
   /** The servisan here waiting for it, by number; empty when it only runs low. */
   readonly waiting: readonly string[];
+  /** Lying still at the store it is asked of. */
+  readonly idle?: boolean;
+  /** Its button to get it from the other place instead: "Minta 12 dari Sorong". */
+  readonly swap?: string;
 }
 
 /** Under a part's name: its stock, and what is already ordered when some is ("Stok 1 · 2 sudah dipesan"). */
@@ -33,6 +47,7 @@ export function restockCaption(line: RestockLine): string {
     waitingCaption(line.waiting) ?? '',
     tp('purchasing.restock.stock', { count: line.onHand }),
     line.coming > 0 ? tp('purchasing.restock.coming', { count: line.coming }) : '',
+    line.idle === true ? tp('purchasing.restock.idle') : '',
   ]);
 }
 
@@ -99,19 +114,53 @@ export interface RestockPlan {
   readonly unknown: readonly RestockLine[];
 }
 
-/** The plan, read through the parts list and this store's orders. */
-export function useRestockPlan(reload: number): QueryState<RestockPlan> {
-  const inventory = useInventoryRuntime();
-  return usePurchasingQuery(
-    (purchasing) => restockPlan(inventory, purchasing),
-    `restock:${String(reload)}`,
-  );
+/** A part to get in, where it comes from, and what another store has lying still of it. */
+interface RestockNeed {
+  readonly line: RestockLine;
+  readonly source: {
+    readonly kind: 'store' | 'supplier';
+    readonly id: string;
+    readonly name: string;
+  } | null;
+  readonly offer: IdleOffer | null;
 }
 
-async function restockPlan(
-  inventory: InventoryRuntime,
-  purchasing: PurchasingRuntime,
-): Promise<RestockPlan> {
+export interface RestockNeeds {
+  readonly needs: readonly RestockNeed[];
+  readonly drafts: ReadonlyMap<string, NonNullable<RestockGroup['draft']>>;
+}
+
+/**
+ * The plan, read through the parts list and this store's orders, and what other stores have lying
+ * still while there is a connection. `swap` moves a part between the supplier and the store that has
+ * it lying still.
+ */
+export function useRestockPlan(reload: number): {
+  readonly query: QueryState<RestockPlan>;
+  readonly swap: (itemId: string) => void;
+} {
+  const inventory = useInventoryRuntime();
+  const query = usePurchasingQuery(
+    (purchasing) => restockNeeds(inventory, purchasing),
+    `restock:${String(reload)}`,
+  );
+  const [swapped, setSwapped] = useState<ReadonlySet<string>>(new Set());
+  return {
+    query:
+      query.status === 'ready' ? { ...query, data: arrangeRestock(query.data, swapped) } : query,
+    swap: (itemId) =>
+      setSwapped((now) => {
+        const next = new Set(now);
+        if (!next.delete(itemId)) next.add(itemId);
+        return next;
+      }),
+  };
+}
+
+export async function restockNeeds(
+  inventory: Pick<InventoryRuntime, 'query' | 'now' | 'hasPermission' | 'stockElsewhere'>,
+  purchasing: Pick<PurchasingRuntime, 'query'>,
+): Promise<RestockNeeds> {
   const mayAsk = inventory.hasPermission(INVENTORY_PERMISSION.transfer);
   const low = await lowStockLines(
     inventory,
@@ -119,53 +168,138 @@ async function restockPlan(
     200,
     (source) => source === null || source.kind === 'supplier' || mayAsk,
   );
-  const groups = new Map<string, { supplierName: string; lines: RestockLine[] }>();
-  const asks = new Map<string, { storeName: string; lines: RestockLine[] }>();
-  const unknown: RestockLine[] = [];
-  for (const line of low) {
-    const restock = {
-      itemId: line.itemId,
-      name: line.name,
-      qty: line.qty,
-      onHand: line.onHand,
-      coming: line.coming,
-      waiting: line.waiting ?? [],
+  const bought = low.filter((line) => line.source?.kind !== 'store');
+  const offers = mayAsk ? await idleOffers(inventory, bought) : new Map<string, IdleOffer>();
+  const needs = low.map((line): RestockNeed => {
+    const { source } = line;
+    return {
+      line: {
+        itemId: line.itemId,
+        name: line.name,
+        qty: line.qty,
+        onHand: line.onHand,
+        coming: line.coming,
+        waiting: line.waiting ?? [],
+      },
+      source:
+        source === null || source.name === null
+          ? null
+          : { kind: source.kind, id: source.id, name: source.name },
+      offer: offers.get(line.itemId) ?? null,
     };
-    if (line.source === null || line.source.name === null) {
-      unknown.push(restock);
-      continue;
-    }
-    if (line.source.kind === 'store') {
-      const ask = asks.get(line.source.id) ?? { storeName: line.source.name, lines: [] };
-      ask.lines.push(restock);
-      asks.set(line.source.id, ask);
-      continue;
-    }
-    const group = groups.get(line.source.id) ?? { supplierName: line.source.name, lines: [] };
-    if (group.lines.length < MAX_ORDER_LINES) group.lines.push(restock);
-    groups.set(line.source.id, group);
-  }
+  });
+  const suppliers = new Set(
+    needs.flatMap(({ source }) => (source?.kind === 'supplier' ? [source.id] : [])),
+  );
   // The newest draft to each supplier, if any (listed newest first), and how many more there are.
-  const drafts = new Map<string, { orderId: string; orderNumber: string; others: number }>();
-  if (groups.size > 0) {
+  const drafts = new Map<string, NonNullable<RestockGroup['draft']>>();
+  if (suppliers.size > 0) {
     const open = await purchasing.query('listOrders', {
       filter: 'open',
       stages: ['draft'],
-      supplierIds: [...groups.keys()],
+      supplierIds: [...suppliers],
       limit: 100,
     });
     for (const order of open.rows) {
       const newest = drafts.get(order.supplierId);
-      if (newest === undefined) {
-        drafts.set(order.supplierId, {
-          orderId: order.id,
-          orderNumber: order.orderNumber,
-          others: 0,
+      drafts.set(
+        order.supplierId,
+        newest === undefined
+          ? { orderId: order.id, orderNumber: order.orderNumber, others: 0 }
+          : { ...newest, others: newest.others + 1 },
+      );
+    }
+  }
+  return { needs, drafts };
+}
+
+/** How long the other stores' stock is waited for; without it the parts are simply ordered. */
+const ELSEWHERE_MS = 5_000;
+
+/** What other stores have lying still of these parts, by part; none without a connection. */
+async function idleOffers(
+  inventory: Pick<InventoryRuntime, 'query' | 'now' | 'stockElsewhere'>,
+  lines: readonly LowStockLine[],
+): Promise<ReadonlyMap<string, IdleOffer>> {
+  const offers = new Map<string, IdleOffer>();
+  const read = inventory.stockElsewhere;
+  if (read === undefined || lines.length === 0) return offers;
+  const chunks: LowStockLine[][] = [];
+  for (let at = 0; at < lines.length; at += MAX_STOCK_ELSEWHERE_ITEMS) {
+    chunks.push(lines.slice(at, at + MAX_STOCK_ELSEWHERE_ITEMS));
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<null>((resolve) => {
+    timer = setTimeout(() => resolve(null), ELSEWHERE_MS);
+  });
+  const outcomes = await Promise.race([
+    Promise.all(chunks.map((chunk) => read(chunk.map((line) => line.itemId)))).catch(() => null),
+    late,
+  ]);
+  clearTimeout(timer);
+  if (outcomes === null) return offers;
+  const now = inventory.now?.() ?? Date.now();
+  const sources = (await inventory.query('reorderSources', { now })).rows[0]?.sources ?? [];
+  const storeDays = (storeId: string): number =>
+    sources.find((one) => one.kind === 'store' && one.id === storeId)?.arrival.days ??
+    DEFAULT_ARRIVAL_DAYS;
+  for (const [index, outcome] of outcomes.entries()) {
+    if (outcome.kind !== 'listed') continue;
+    for (const line of chunks[index] ?? []) {
+      const offer = idleOffer(line, outcome.res, storeDays);
+      if (offer !== null) offers.set(line.itemId, offer);
+    }
+  }
+  return offers;
+}
+
+/** The needs grouped by where each comes from, the parts in `swapped` the other way round. */
+export function arrangeRestock(
+  { needs, drafts }: RestockNeeds,
+  swapped: ReadonlySet<string> = new Set(),
+): RestockPlan {
+  const groups = new Map<string, { supplierName: string; lines: RestockLine[] }>();
+  const asks = new Map<string, { storeName: string; lines: RestockLine[] }>();
+  const unknown: RestockLine[] = [];
+  const ask = (storeId: string, storeName: string, line: RestockLine): void => {
+    const one = asks.get(storeId) ?? { storeName, lines: [] };
+    one.lines.push(line);
+    asks.set(storeId, one);
+  };
+  for (const { line: part, source, offer } of needs) {
+    if (source?.kind === 'store') {
+      ask(source.id, source.name, part);
+      continue;
+    }
+    const fromStore = offer !== null && offer.first !== swapped.has(part.itemId);
+    let line = part;
+    if (offer !== null) {
+      if (fromStore) {
+        ask(offer.storeId, offer.storeName, {
+          ...part,
+          qty: offer.qty,
+          idle: true,
+          swap:
+            source === null
+              ? tp('purchasing.restock.notAsked')
+              : tp('purchasing.restock.fromSupplier', { count: part.qty, name: source.name }),
         });
+        if (offer.rest === 0) continue;
+        line = { ...part, qty: offer.rest };
       } else {
-        drafts.set(order.supplierId, { ...newest, others: newest.others + 1 });
+        line = {
+          ...part,
+          swap: tp('purchasing.restock.fromStore', { count: offer.qty, name: offer.storeName }),
+        };
       }
     }
+    if (source === null) {
+      unknown.push(line);
+      continue;
+    }
+    const group = groups.get(source.id) ?? { supplierName: source.name, lines: [] };
+    if (group.lines.length < MAX_ORDER_LINES) group.lines.push(line);
+    groups.set(source.id, group);
   }
   return {
     groups: [...groups.entries()]
@@ -176,7 +310,7 @@ async function restockPlan(
       }))
       .sort((a, b) => a.supplierName.localeCompare(b.supplierName)),
     asks: [...asks.entries()]
-      .map(([storeId, ask]) => ({ storeId, ...ask }))
+      .map(([storeId, one]) => ({ storeId, ...one }))
       .sort((a, b) => a.storeName.localeCompare(b.storeName)),
     unknown,
   };

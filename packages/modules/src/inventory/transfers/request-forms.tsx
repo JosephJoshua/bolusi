@@ -410,6 +410,12 @@ export interface LowStockLine extends SendLine {
   readonly source: PartSource | null;
   /** Already on its way, asked for, or on a draft. */
   readonly coming: number;
+  /** Days the shelf still lasts: 0 when a servisan or booking waits, null when it is not used up. */
+  readonly daysLeft: number | null;
+  /** Days its source takes to bring it. */
+  readonly arrivalDays: number;
+  /** Pieces in the supplier's pack, or null when bought by the piece. */
+  readonly packSize: number | null;
 }
 
 /**
@@ -462,6 +468,9 @@ export async function lowStockLines(
         ],
         source: row.source,
         coming: row.coming + row.drafted,
+        daysLeft: 0,
+        arrivalDays: row.arrival.days,
+        packSize: row.packSize,
       });
     }
   }
@@ -484,6 +493,9 @@ export async function lowStockLines(
       qty: row.qty,
       source: row.source,
       coming: row.coming + row.drafted,
+      daysLeft: row.daysLeft,
+      arrivalDays: row.arrival.days,
+      packSize: row.packSize,
     });
   }
   return lines;

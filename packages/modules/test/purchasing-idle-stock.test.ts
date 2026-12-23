@@ -1,0 +1,128 @@
+// Idle stock before buying (owner decision 2026-12-23): what another store has lying still is asked
+// of it instead of bought, unless it would come too late, with one tap back to the supplier.
+import { beforeAll, describe, expect, test } from 'vitest';
+
+import { initI18n } from '@bolusi/i18n';
+import type { StockElsewhereRes } from '@bolusi/schemas';
+
+import enCatalog from '../src/purchasing/i18n/en.json' with { type: 'json' };
+import idCatalog from '../src/purchasing/i18n/id.json' with { type: 'json' };
+import { registerPurchasingCatalog } from '../src/purchasing/i18n.js';
+import { idleOffer } from '../src/purchasing/idle-stock.js';
+import { arrangeRestock, restockNeeds } from '../src/purchasing/restock-form.js';
+
+beforeAll(() => {
+  initI18n({ locale: 'id' });
+  registerPurchasingCatalog({ id: idCatalog, en: enCatalog });
+});
+
+const store = (id: string, onHand: number, idle = true, kind = 'store') => ({
+  id,
+  name: `Toko ${id}`,
+  kind,
+  items: [{ itemId: 'lcd', onHand, idle }],
+});
+const at = (...stores: StockElsewhereRes['stores']): StockElsewhereRes => ({ stores });
+const need = { itemId: 'lcd', qty: 12, daysLeft: 10, arrivalDays: 14, packSize: null };
+const days = (count: number) => () => count;
+
+describe('idleOffer', () => {
+  test('the store with the most lying still, never one where the part still sells', () => {
+    const res = at(store('A', 4), store('B', 20, false), store('C', 9), store('D', 0));
+    expect(idleOffer(need, res, days(7))).toEqual({
+      storeId: 'C',
+      storeName: 'Toko C',
+      qty: 9,
+      rest: 3,
+      first: true,
+    });
+    expect(idleOffer(need, at(store('B', 20, false)), days(7))).toBeNull();
+  });
+
+  test('a Gudang before a store when both have enough', () => {
+    const res = at(store('A', 30), store('G', 15, true, 'warehouse_only'));
+    expect(idleOffer(need, res, days(7))).toMatchObject({ storeId: 'G', qty: 12, rest: 0 });
+  });
+
+  test('the supplier stays first only when the part runs out first and the supplier is faster', () => {
+    const res = at(store('A', 12));
+    const first = (daysLeft: number | null, arrivalDays: number, storeDays: number) =>
+      idleOffer({ ...need, daysLeft, arrivalDays }, res, days(storeDays))?.first;
+    expect(first(3, 2, 7)).toBe(false);
+    expect(first(3, 14, 7)).toBe(true);
+    expect(first(8, 2, 7)).toBe(true);
+    expect(first(null, 2, 7)).toBe(true);
+  });
+
+  test('nothing is offered when the supplier’s pack is bought whole all the same', () => {
+    expect(idleOffer({ ...need, qty: 10, packSize: 10 }, at(store('A', 4)), days(7))).toBeNull();
+    expect(
+      idleOffer({ ...need, qty: 20, packSize: 10 }, at(store('A', 14)), days(7)),
+    ).toMatchObject({ qty: 14, rest: 10 });
+  });
+});
+
+describe('the restock plan', () => {
+  const inventory = (read: () => Promise<unknown>, mayAsk = true) =>
+    ({
+      hasPermission: () => mayAsk,
+      now: () => 0,
+      stockElsewhere: read,
+      query: (name: string) =>
+        Promise.resolve({
+          nextCursor: null,
+          rows: {
+            waitedItems: [],
+            listItems: [{ id: 'lcd', name: 'LCD', onHand: 1 }],
+            itemReorders: [
+              {
+                itemId: 'lcd',
+                qty: 12,
+                set: null,
+                upTo: 13,
+                coming: 0,
+                drafted: 0,
+                packSize: null,
+                daysLeft: 10,
+                arrival: { days: 14 },
+                source: { kind: 'supplier', id: 's', name: 'Mitra', pinned: false },
+              },
+            ],
+            reorderSources: [{ sources: [] }],
+          }[name],
+        }),
+    }) as unknown as Parameters<typeof restockNeeds>[0];
+  const purchasing = {
+    query: () => Promise.resolve({ rows: [], nextCursor: null }),
+  } as unknown as Parameters<typeof restockNeeds>[1];
+
+  test('asks the store for what lies still and the supplier for the rest; a tap turns it back', async () => {
+    const needs = await restockNeeds(
+      inventory(() => Promise.resolve({ kind: 'listed', res: at(store('A', 8)) })),
+      purchasing,
+    );
+    const plan = arrangeRestock(needs);
+    expect(plan.asks).toMatchObject([
+      { storeId: 'A', lines: [{ qty: 8, idle: true, swap: 'Pesan 12 ke Mitra' }] },
+    ]);
+    expect(plan.groups).toMatchObject([{ supplierId: 's', lines: [{ qty: 4 }] }]);
+
+    const back = arrangeRestock(needs, new Set(['lcd']));
+    expect(back.asks).toEqual([]);
+    expect(back.groups).toMatchObject([
+      { supplierId: 's', lines: [{ qty: 12, swap: 'Minta 8 dari Toko A' }] },
+    ]);
+  });
+
+  test('offline, or for someone who may not ask stores, the parts are simply ordered', async () => {
+    const all = { groups: [{ supplierId: 's', lines: [{ qty: 12 }] }], asks: [] };
+    const offline = inventory(() => Promise.resolve({ kind: 'offline' }));
+    expect(arrangeRestock(await restockNeeds(offline, purchasing))).toMatchObject(all);
+    const broken = inventory(() => Promise.reject(new Error('gone')));
+    expect(arrangeRestock(await restockNeeds(broken, purchasing))).toMatchObject(all);
+    let read = 0;
+    const barred = inventory(() => Promise.resolve({ kind: 'listed', read: (read += 1) }), false);
+    expect(arrangeRestock(await restockNeeds(barred, purchasing))).toMatchObject(all);
+    expect(read).toBe(0);
+  });
+});
