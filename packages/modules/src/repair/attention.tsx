@@ -1840,6 +1840,22 @@ export const ATTENTION_COUNT_KEY: Readonly<Record<AttentionCount, RepairKey>> = 
   refused: 'repair.attention.refused',
 };
 
+/** How many wait, with what they are, for the PC's Jumlah column, where a bare number says little. */
+export const ATTENTION_COUNTED_KEY: Readonly<Record<AttentionCount, RepairKey>> = {
+  missing: 'repair.attention.counted.phones',
+  uncollected: 'repair.attention.counted.phones',
+  belowZero: 'repair.attention.counted.items',
+  ordersOverdue: 'repair.attention.counted.orders',
+  partlyReceived: 'repair.attention.counted.orders',
+  transfersOver: 'repair.attention.counted.transfers',
+  transfersLate: 'repair.attention.counted.transfers',
+  opnameWaiting: 'repair.attention.counted.opnames',
+  opnameUnapplied: 'repair.attention.counted.opnames',
+  lostCarts: 'repair.attention.counted.carts',
+  kasDifference: 'repair.attention.counted.drawers',
+  refused: 'repair.attention.counted.changes',
+};
+
 /**
  * The lists a store visit works on (owner decision 2026-12-11): each is an owner's decision on a
  * record (settling a Selisih kas, approving an opname, settling a Kiriman), which a visit writes

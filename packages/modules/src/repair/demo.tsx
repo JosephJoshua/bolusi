@@ -22,6 +22,7 @@ import {
   DomainError,
   FuzzyIndex,
   NO_SYNONYMS,
+  OWNER_POWER_PERMISSIONS,
   AUTH_PERMISSION,
   PLATFORM_PERMISSION,
   PRACTICE_LATER,
@@ -44,6 +45,7 @@ import { markFresh } from '@bolusi/ui/fresh';
 
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
 import {
+  approvalKinds,
   approvalsModule,
   inventoryModule,
   moneyModule,
@@ -52,6 +54,7 @@ import {
   salesModule,
 } from '../index.js';
 import { permissionsFor, PRESET_ROLE_ABILITIES, ROLE_BASE_PERMISSIONS } from '../role-abilities.js';
+import { demoClock } from '../shared/demo-clock.js';
 import { judgedPort, type DemoCommands } from '../shared/demo-judge.js';
 import { repairModule } from './manifest.js';
 import type { SavedFile } from '../screen-kit/download.js';
@@ -94,15 +97,18 @@ import {
   RELEASE_PHOTO_SLOT,
   IN_PROGRESS_OUTCOMES,
   REPAIR_CONFLICT_KEY,
+  REPAIR_OP,
   REPAIR_PERMISSION,
   REPAIR_TICKET_ENTITY,
   ownershipVideoSlot,
   type MessageFailure,
   type RepairOutcome,
 } from './constants.js';
+import { replacedPayment, sortedSkills } from './commands.js';
 import { normalizePhone, recordedAs } from './contact.js';
 import { partsInWork, reopenTarget, ticketMoneyTarget, uncollectedBefore } from './flows.js';
 import { catalogModelSearch } from './model-picker.js';
+import { demoApprovalKinds } from './demo-approval-kinds.js';
 import { demoBookings } from './booking-demo.js';
 import { demoPrices } from './price-demo.js';
 import { intakeHints, NO_HINTS, type HintTicket } from './intake-hints.js';
@@ -121,10 +127,8 @@ import {
   PURCHASING_RECEIPT_ENTITY,
 } from '../purchasing/constants.js';
 import {
-  PAY_APPROVAL_KIND,
   PAY_ATTENDANCE_ENTITY,
   PAY_CONFLICT_KEY,
-  PAY_EMPLOYEE_ENTITY,
   PAY_ADVANCE_ENTITY,
   PAY_PAYOUT_ENTITY,
   PAY_PERMISSION,
@@ -143,11 +147,12 @@ import {
 import {
   SALES_APPROVAL_KIND,
   SALES_CONFLICT_KEY,
+  OPENING_BON_DOCUMENT_KIND,
   SALES_DOCUMENT_KIND,
   SALES_PERMISSION,
   SALES_RETURN_ENTITY,
-  SALES_SALE_ENTITY,
 } from '../sales/constants.js';
+import { customerDocument } from './search.js';
 import { DEMO_LATE_RETURN_ID, demoSalesPort, type DemoCustomer } from '../sales/demo.js';
 import { openingBonDocument } from '../sales/commands.js';
 import { demoOpeningSheet } from './opening-demo.js';
@@ -168,6 +173,7 @@ import type {
   QuoteLineRow,
   StoreMessages,
   TicketDetailRow,
+  TicketSummaryRow,
   TicketPhotoRow,
 } from './queries.js';
 import { standardCancelFee } from './queries.js';
@@ -194,6 +200,7 @@ import { belowList } from './listed-quote.js';
 import { claimProblem, missingPhotos, REPAIR_REFUSALS, requireProposal } from './rules.js';
 import type { DemoPayment } from '../money/demo-rules.js';
 import { MONEY_REFUSALS } from '../money/rules.js';
+import type { DocumentSettlement } from '../money/settlements.js';
 import { statusCodeFor } from './status-link.js';
 import {
   DEFAULT_REMINDER_SETTINGS,
@@ -261,6 +268,8 @@ export const DEMO_REPAIR_ROLES = {
       // Riwayat perubahan, where the demo has the owner's staff controls to read it with.
       AUTH_PERMISSION.auditView,
       AUTH_PERMISSION.userCreate,
+      AUTH_PERMISSION.userEdit,
+      AUTH_PERMISSION.tenantConfigure,
       AUTH_PERMISSION.roleManage,
       AUTH_PERMISSION.limitManage,
       PLATFORM_PERMISSION.viewOverview,
@@ -303,6 +312,7 @@ export const DEMO_REPAIR_ROLES = {
       ...ROLE_BASE_PERMISSIONS,
       P.read,
       P.intake,
+      P.work,
       P.quoteChange,
       P.hideIntakeOptions,
       P.cancel,
@@ -322,7 +332,10 @@ export const DEMO_REPAIR_ROLES = {
       // BPJS for the business is the business owner's alone.
       ...Object.values(PAY_PERMISSION).filter((id) => id !== PAY_PERMISSION.managePayroll),
       AUTH_PERMISSION.userCreate,
+      AUTH_PERMISSION.userEdit,
       AUTH_PERMISSION.limitManage,
+      PLATFORM_PERMISSION.conflictView,
+      PLATFORM_PERMISSION.conflictAcknowledge,
       PLATFORM_PERMISSION.viewOverview,
       // Price categories are the business owner's alone.
       ...Object.values(SALES_PERMISSION).filter((id) => id !== SALES_PERMISSION.manageCategories),
@@ -377,24 +390,27 @@ const DEMO_ACCOUNTS = [
 ] as const;
 export type DemoRepairRole = keyof typeof DEMO_REPAIR_ROLES;
 
+/** Someone of the made-up store, with what they may do there and up to how much. */
+interface DemoPerson {
+  readonly userId: string;
+  readonly name: string;
+  readonly permissions: readonly string[];
+  readonly limits?: Readonly<Record<string, number>>;
+}
+
 /** `ModulePort.limitOf` for a demo actor: their limit when they have one, else none if held. */
-function demoLimitOf(
-  actor: (typeof DEMO_REPAIR_ROLES)[DemoRepairRole],
-  permitted: ReadonlySet<string>,
-  id: string,
-): number | null {
+function demoLimitOf(actor: DemoPerson, permitted: ReadonlySet<string>, id: string): number | null {
   if (!permitted.has(id)) return 0;
-  const limits = (actor as { readonly limits?: Readonly<Record<string, number>> }).limits ?? {};
-  return limits[id] ?? null;
+  return actor.limits?.[id] ?? null;
 }
 
 const DEMO_TENANT_ID = '01920000-0000-7000-8000-0000000000de';
 
 /** The business's stores, for picking which ones share a central payment method. */
 const DEMO_STORES = [
-  { id: '01920000-0000-7000-8000-0000000005a1', name: 'Bolusi Jayapura' },
-  { id: '01920000-0000-7000-8000-0000000005a2', name: 'Bolusi Sorong' },
-  { id: '01920000-0000-7000-8000-0000000005a3', name: 'Bolusi Manokwari' },
+  { id: 'store-jayapura', name: 'Bolusi Jayapura' },
+  { id: DEMO_STORE_ID, name: 'Bolusi Sorong' },
+  { id: 'store-manokwari', name: 'Bolusi Manokwari' },
 ];
 
 /** The roles a drawer can be limited to, as the staff list names them. */
@@ -434,6 +450,9 @@ export function demoMedia(mime: 'image/jpeg' | 'image/png' = 'image/jpeg'): Medi
   };
 }
 
+/** A photo taken in the demo just now, by the device's own clock. */
+const demoTaken = (): MediaRef => ({ ...demoMedia(), capturedAt: Date.now() });
+
 export function demoVideo(): VideoRef {
   const { mediaId, sha256, sizeBytes, capturedAt, location, userId, deviceId } = demoMedia();
   return {
@@ -460,6 +479,20 @@ function photoRow(slot: string, ref: AnyMediaRef = demoMedia()): TicketPhotoRow 
 }
 
 const INTAKE_SLOTS = ['front', 'back', 'left', 'right', 'top', 'bottom'];
+
+/** History entries that leave the servisan's own record as it was, so it does not count as moved. */
+const HISTORY_ONLY: ReadonlySet<string> = new Set([
+  REPAIR_OP.customerWaitingSet,
+  REPAIR_OP.messagesAgreedSet,
+  REPAIR_OP.quoteChangeProposed,
+  REPAIR_OP.quoteProposalDeclined,
+  REPAIR_OP.priceChangeAsked,
+  REPAIR_OP.partGradesChecked,
+  REPAIR_OP.slipPrinted,
+  REPAIR_OP.pickupReminded,
+  REPAIR_OP.reviewAsked,
+  ...Object.values(FOLLOW_UP_OP),
+]);
 
 function line(
   kind: QuoteLineRow['kind'],
@@ -983,7 +1016,20 @@ function seedTickets(settled = false): TicketDetailRow[] {
         complaint: 'Tidak bisa mengisi daya',
         outcome: 'in_repair',
         technicianId: 'u-yosua',
-        lines: [line('part', 'Konektor cas A57', 60_000), line('labour', 'Ganti konektor', 50_000)],
+        lines: [
+          line('part', 'Konektor cas A57', 60_000),
+          line('labour', 'Ganti konektor', 50_000),
+          // Practice asks the customer about it.
+          ...(settled
+            ? [
+                line('part', 'Baterai A57', 180_000, {
+                  status: 'proposed',
+                  reason: 'Baterai kembung, harus diganti',
+                  createdBy: 'u-yosua',
+                }),
+              ]
+            : []),
+        ],
         repairTypes: ['chargingPort'],
         hoursAgo: 5 * 24 + 4,
         extraPhotos: [photoRow('before:m18')],
@@ -991,7 +1037,7 @@ function seedTickets(settled = false): TicketDetailRow[] {
       // Repaired at Rp 0 for a regular customer: it goes home free only with an owner's yes.
       ticket({
         id: 't-13',
-        number: 'K7Q-0010',
+        number: 'K7Q-0013',
         customer: 'Paulus Rumbiak',
         phone: '0812-7788-9900',
         brand: 'Samsung',
@@ -1264,7 +1310,10 @@ export interface DemoRepairOptions {
   readonly tickets?: number | undefined;
   /** Cash entries that came in after a count they predate; last night's float when left out. */
   readonly flaggedCash?: readonly string[] | undefined;
-  /** A dozen more requests waiting on an owner, with long reasons, so Perlu dicek is seen full. */
+  /**
+   * A dozen more requests waiting on an owner, with long reasons, so Perlu dicek is seen full; and
+   * commission on sales is on, so a seller's pay lists what they sold.
+   */
   readonly busyAttention?: boolean | undefined;
   /** A store before its first day: no items, no money yet, for "Siapkan toko" (store-setup.tsx). */
   readonly newStore?: boolean | undefined;
@@ -1282,6 +1331,11 @@ export interface DemoRepairOptions {
    * every one when left out.
    */
   readonly offers?: ((permission: string) => boolean) | undefined;
+  /**
+   * For Latihan: what the person practising may do, instead of what the made-up person they stand in
+   * for may.
+   */
+  readonly practising?: Pick<DemoPerson, 'permissions' | 'limits'> | undefined;
   /** Barcode labels print as a phone's: A4 sheets, not the counter PC's label roll. */
   readonly labelSheets?: boolean | undefined;
 }
@@ -1410,10 +1464,18 @@ export function demoRepairRuntime(
     settled = false,
     messaging = false,
     offers = () => true,
+    practising,
   }: DemoRepairOptions = {},
 ): DemoRepairRuntime {
   HARNESS_NOW = now;
-  let actor: (typeof DEMO_REPAIR_ROLES)[DemoRepairRole] = DEMO_REPAIR_ROLES[role];
+  const clock = demoClock(now);
+  let actor: DemoPerson = { ...DEMO_REPAIR_ROLES[role], ...practising };
+  /** What anyone here may do: whoever acts by their own permissions, a colleague by their role's. */
+  const may = (userId: string, permission: string): boolean =>
+    userId === actor.userId ? actor.permissions.includes(permission) : demoMay(userId, permission);
+  /** Whether they hold an owner's power, as the rules ask it (money/rules.ts). */
+  const holdsOwnerPower = (userId: string): boolean =>
+    OWNER_POWER_PERMISSIONS.some((permission) => may(userId, permission));
   const seeded = [...seedTickets(settled), ...(volume === 'store' ? storeTickets() : [])].map(
     (one): TicketDetailRow =>
       messaging && one.location === 'in_store' && one.customerPhone !== null
@@ -1423,10 +1485,19 @@ export function demoRepairRuntime(
   /** Customers recorded twice, joined into the record kept ("Gabungkan pelanggan yang sama"). */
   const joinedInto = new Map<string, string>();
   const keptOf = (customerId: string): string => joinedInto.get(customerId) ?? customerId;
+  /** Every record of the customer this one belongs to, the kept one first. */
+  const recordsOf = (customerId: string): readonly string[] => {
+    const kept = keptOf(customerId);
+    return [kept, ...[...joinedInto].filter(([, into]) => into === kept).map(([id]) => id)];
+  };
+  /** Customers added at the till, whether a phone of theirs came in since or not. */
+  const tillCustomers: DemoCustomer[] = [];
   let tickets = [...seeded, ...historyTickets(Math.max(0, ticketCount - seeded.length))];
-  let counter = 13;
+  let counter = 14;
   let options: IntakeOptionSettings = { lists: DEFAULT_INTAKE_OPTIONS, hidden: NOTHING_HIDDEN };
   let optionIds = 0;
+  /** Each list the business saved, for what an earlier version of it had. */
+  const savedLists: { readonly list: string; readonly items: readonly IntakeOption[] }[] = [];
   let cancelFees = { beforeWork: 0, afterWork: 50_000 };
   let uncollectedLimit = DEFAULT_UNCOLLECTED_DAYS;
   let lateLimit = DEFAULT_LATE_DAYS;
@@ -1467,12 +1538,20 @@ export function demoRepairRuntime(
     notify,
     typeOrder: () => options.lists.repairTypes.map((type) => type.id),
     gradeOrder: () => options.lists.grades.map((grade) => grade.id),
+    everListed: (list, id) =>
+      [
+        DEFAULT_INTAKE_OPTIONS[list],
+        ...savedLists.filter((saved) => saved.list === list).map((saved) => saved.items),
+      ].some((items) => items.some((item) => item.id === id)),
+    partInBarang: (itemId) => inventory.demoItem(itemId),
+    addedParts: () => inventory.demoAddedParts(),
   });
   const bookings = demoBookings({
     now,
     notify,
     actorName: () => actor.name,
     neededPart: { itemId: DEMO_BOOKED_PART, name: 'Baterai Xiaomi Redmi Note 12 Original' },
+    isPart: (itemId) => inventory.demoItem(itemId)?.archived === false,
   });
 
   // Recorded as the command does: the store's list now, a kept type keeps its terms.
@@ -1515,6 +1594,8 @@ export function demoRepairRuntime(
     const claimed = tickets.find((other) => other.id === t.claimOfTicketId);
     return {
       ...t,
+      ...summary(t),
+      photos: [...t.photos].sort((a, b) => (a.slot < b.slot ? -1 : 1)),
       deposit: ticketDeposit(t),
       claimOf:
         claimed === undefined
@@ -1537,36 +1618,64 @@ export function demoRepairRuntime(
   };
   // What each servisan was before its latest change, so the demo can take that change back.
   const beforeChange = new Map<string, TicketDetailRow>();
+  // What each cancelled servisan's status said before its cancel, which Buka lagi puts back.
+  const noteBeforeCancel = new Map<string, string | null>();
+  const historyEntry = (
+    kind: string,
+    detail: Readonly<Record<string, unknown>>,
+    at: number,
+  ): TicketDetailRow['events'][number] => ({
+    id: `ev-${String(Math.random())}`,
+    kind,
+    actorId: actor.userId,
+    actorName: actor.name,
+    technicianName:
+      kind === REPAIR_OP.technicianAssigned
+        ? (DEMO_NAMES.get(String(detail['technicianId'])) ?? null)
+        : null,
+    at,
+    detail,
+  });
+  /** Changes a servisan, with its history entry as the device records it. */
   const update = (
     ticketId: string,
     kind: string,
     patch: Partial<TicketDetailRow>,
     detail: Readonly<Record<string, unknown>> = {},
-    at = HARNESS_NOW,
+    // What the same tap recorded before it: whoever takes the servisan over, and their photos.
+    first: readonly (readonly [kind: string, detail: Readonly<Record<string, unknown>>])[] = [],
   ) => {
+    const at = clock.tick();
     beforeChange.set(ticketId, find(ticketId));
     tickets = tickets.map((t) =>
       t.id === ticketId
         ? withTotals({
             ...t,
             ...patch,
-            updatedAt: HARNESS_NOW,
+            updatedAt: HISTORY_ONLY.has(kind) ? t.updatedAt : at,
             events: [
               ...t.events,
-              {
-                id: `ev-${String(Math.random())}`,
-                kind,
-                actorId: actor.userId,
-                actorName: actor.name,
-                technicianName:
-                  kind === 'repair.technician_assigned' ? (patch.technicianName ?? null) : null,
-                at,
-                detail,
-              },
+              ...first.map(([before, of]) => historyEntry(before, of, at)),
+              historyEntry(kind, detail, at),
             ],
           })
         : t,
     );
+    notify();
+    return { ticketId };
+  };
+  /** Whoever starts or finishes a servisan holds it, and takes it over in the same tap. */
+  const takenWith = (t: TicketDetailRow, stage: string, photos: readonly MediaRef[]) => [
+    ...(t.technicianId === actor.userId ? [] : [claimEntry(t)]),
+    ...(photos.length === 0
+      ? []
+      : [[REPAIR_OP.workPhotosAdded, { stage, count: photos.length }] as const]),
+  ];
+  const claimEntry = (t: TicketDetailRow) =>
+    [REPAIR_OP.ticketClaimed, { technicianId: actor.userId, from: t.technicianId }] as const;
+  /** What a customer has paid is Kas's record, not one of the servisan's history. */
+  const paid = (ticketId: string, downPayment: number | null) => {
+    tickets = tickets.map((t) => (t.id === ticketId ? { ...t, downPayment } : t));
     notify();
     return { ticketId };
   };
@@ -1583,6 +1692,8 @@ export function demoRepairRuntime(
       limitOf: (id) => demoLimitOf(actor, held, id),
     };
   };
+  const claimed = (ticketId: string): boolean =>
+    tickets.some((other) => other.claimOfTicketId === ticketId);
   const page = <T,>(rows: readonly T[]) => Promise.resolve({ rows, nextCursor: null });
   // Pages like the device's `listTickets`: `limit` rows, with the next offset as the cursor.
   const paged = <T,>(rows: readonly T[], input: Input) => {
@@ -1614,7 +1725,47 @@ export function demoRepairRuntime(
     }
     return ticketIndex.index;
   };
-  const summary = (t: TicketDetailRow) => t;
+  /** A servisan as a list shows it, without what only its page reads. */
+  const summary = (t: TicketDetailRow): TicketSummaryRow => {
+    const seesMoney = permitted.has(M.read);
+    return {
+      id: t.id,
+      ticketNumber: t.ticketNumber,
+      customerId: t.customerId,
+      customerName: t.customerName,
+      customerPhone: t.customerPhone,
+      deviceBrand: t.deviceBrand,
+      deviceModel: t.deviceModel,
+      deviceColor: t.deviceColor,
+      deviceImei: t.deviceImei,
+      complaint: t.complaint,
+      outcome: t.outcome,
+      outcomeNote: t.outcomeNote,
+      location: t.location,
+      technicianId: t.technicianId,
+      technicianName: t.technicianName,
+      quoteTotal: t.quoteTotal,
+      estimatedReadyAt: t.estimatedReadyAt,
+      pendingProposals: t.pendingProposals,
+      createdAt: t.createdAt,
+      updatedAt: t.updatedAt,
+      cancelFee: t.cancelFee,
+      cancelStandardFee: t.cancelStandardFee,
+      cancelledBy: t.cancelledBy,
+      cancelledByName: t.cancelledByName,
+      cancelledAt: t.cancelledAt,
+      downPayment: seesMoney ? t.downPayment : null,
+      reduced: seesMoney ? t.reduced : 0,
+      readyAt: t.readyAt,
+      missingSince: t.missingSince,
+      reminders: t.reminders,
+      remindedAt: t.remindedAt,
+      waiting: t.waiting,
+      bookedAt: t.bookedAt,
+      messagesAgreed: t.messagesAgreed,
+      failedMessage: t.failedMessage,
+    };
+  };
 
   // The same filters and sorts `listTickets` applies on a device, over the demo's rows.
   const filterTickets = (raw: unknown, cancelledOnly: boolean): TicketDetailRow[] => {
@@ -1721,13 +1872,36 @@ export function demoRepairRuntime(
   };
 
   type Input = Record<string, unknown>;
-  const customerRow = (t: TicketDetailRow) => ({
-    id: t.customerId,
-    name: t.customerName,
-    phone: t.customerPhone,
-    createdAt: t.createdAt,
-    joined: [],
-  });
+  /** Everyone who brought a phone in, by record. */
+  const phoneCustomers = (): Map<string, DemoCustomer> => {
+    const byCustomer = new Map<string, DemoCustomer>();
+    for (const t of tickets) {
+      const seen = byCustomer.get(t.customerId);
+      byCustomer.set(t.customerId, {
+        id: t.customerId,
+        name: t.customerName,
+        phone: t.customerPhone,
+        createdAt: Math.min(seen?.createdAt ?? t.createdAt, t.createdAt),
+        repairs: (seen?.repairs ?? 0) + 1,
+        lastRepairAt: Math.max(seen?.lastRepairAt ?? 0, t.createdAt),
+      });
+    }
+    return byCustomer;
+  };
+  /** Every customer of the store, by record. */
+  const people = (): Map<string, DemoCustomer> =>
+    new Map([...tillCustomers.map((one) => [one.id, one] as const), ...phoneCustomers()]);
+  /** The customers these records belong to, each once, with the records joined into theirs. */
+  const keptCustomers = (all: ReadonlyMap<string, DemoCustomer>, ids: Iterable<string>) =>
+    [...new Set([...ids].map(keptOf))].flatMap((kept) => {
+      const row = all.get(kept);
+      if (row === undefined) return [];
+      const joined = recordsOf(kept).flatMap((id) => {
+        const other = id === kept ? undefined : all.get(id);
+        return other === undefined ? [] : [{ id, name: other.name, phone: other.phone }];
+      });
+      return [{ id: kept, name: row.name, phone: row.phone, createdAt: row.createdAt, joined }];
+    });
   const queries: Record<string, (input: Input) => Promise<unknown>> = {
     listTickets: (input) => {
       const sort = String(input['sort'] ?? 'createdAt.desc');
@@ -1765,32 +1939,28 @@ export function demoRepairRuntime(
       page(
         ticketSearch()
           .search(String(input['text']), Number(input['limit'] ?? 20), demoSynonyms())
-          .map((hit) => find(hit.id)),
+          .map((hit) => summary(find(hit.id))),
       ),
     searchDeviceModels: (input) =>
       page(demoSearchDeviceModels(String(input['text']), Number(input['limit'] ?? 6))),
     findDeviceModel: (input) =>
       page(demoFindDeviceModel(String(input['brand']), String(input['model']))),
     searchCustomers: (input) => {
-      const customers = new Map(tickets.map((t) => [t.customerId, t]));
-      const index = new FuzzyIndex(
-        [...customers.values()].map((t) => ({
-          id: t.customerId,
-          text: [t.customerName],
-          phones: [t.customerPhone],
-          rank: t.createdAt,
-        })),
-      );
+      const customers = people();
+      const index = new FuzzyIndex([...customers.values()].map(customerDocument));
+      const found = index.search(String(input['text']), Number(input['limit'] ?? 10), NO_SYNONYMS);
       return page(
-        index
-          .search(String(input['text']), Number(input['limit'] ?? 10), NO_SYNONYMS)
-          .map((hit) => customerRow(customers.get(hit.id)!)),
+        keptCustomers(
+          customers,
+          found.map((hit) => hit.id),
+        ),
       );
     },
     getCustomer: (input) => {
-      const known = tickets.find((t) => t.customerId === input['customerId']);
+      const known = people().get(String(input['customerId']));
       if (known === undefined) return Promise.reject(new DomainError('ENTITY_NOT_FOUND'));
-      return page([customerRow(known)]);
+      const { id, name, phone, createdAt } = known;
+      return page([{ id, name, phone, createdAt, joined: [] }]);
     },
     getTicket: (input) => page([withClaims(find(String(input['ticketId'])))]),
     ticketGrades: (input) => {
@@ -1798,7 +1968,14 @@ export function demoRepairRuntime(
       return page(
         tickets
           .filter((t) => ids.has(t.id))
-          .map((t) => ({ id: t.id, repairTypes: t.repairTypes, events: t.events })),
+          .map((t) => ({
+            id: t.id,
+            repairTypes: t.repairTypes,
+            events: t.events
+              .filter((event) => event.kind === REPAIR_OP.partGradesChecked)
+              .map(({ kind, at }) => ({ kind, at })),
+          }))
+          .reverse(),
       );
     },
     nextTicketCounter: () => page([{ counter }]),
@@ -1855,7 +2032,8 @@ export function demoRepairRuntime(
     listFollowUps: (input) => {
       const now = Number(input['now']);
       const rows: FollowUpRow[] = [];
-      for (const t of tickets) {
+      const home = [...tickets].sort((a, b) => (a.returnedAt ?? 0) - (b.returnedAt ?? 0));
+      for (const t of home) {
         const phone = t.customerPhone;
         if (
           t.location !== 'returned' ||
@@ -1896,10 +2074,10 @@ export function demoRepairRuntime(
     // Pelanggan's fix: every servisan of theirs reads the new name and number.
     editCustomer: (input) => {
       const customerId = String(input['customerId']);
-      const known = tickets.find((t) => t.customerId === customerId);
+      const known = people().get(customerId);
       const phone = input['phone'] === null ? null : normalizePhone(String(input['phone']));
       // A number is changed, never taken away.
-      if (known !== undefined && known.customerPhone !== null && phone === null) {
+      if (known !== undefined && known.phone !== null && phone === null) {
         throw REPAIR_REFUSALS.refuse('phoneKept', { code: 'VALIDATION_FAILED' });
       }
       tickets = tickets.map((t) =>
@@ -1911,20 +2089,34 @@ export function demoRepairRuntime(
             }
           : t,
       );
+      const till = tillCustomers.findIndex((one) => one.id === customerId);
+      if (till !== -1) {
+        tillCustomers[till] = { ...tillCustomers[till]!, name: String(input['name']), phone };
+      }
       notify();
       return { customerId };
     },
     joinCustomers: (input) => {
       const join = { customerId: String(input['customerId']), into: String(input['into']) };
-      judgeJoin(join, (id) => tickets.some((t) => t.customerId === id), joinedInto);
+      judgeJoin(join, (id) => people().has(id), joinedInto);
       joinedInto.set(join.customerId, join.into);
       notify();
       return { customerId: input['into'] };
     },
     separateCustomer: (input) => {
-      if (!joinedInto.delete(String(input['customerId']))) {
+      const customerId = String(input['customerId']);
+      if (!people().has(customerId)) {
+        throw REPAIR_REFUSALS.refuse('customerNotFound', { code: 'ENTITY_NOT_FOUND' });
+      }
+      if (!joinedInto.has(customerId)) {
         throw REPAIR_REFUSALS.refuse('notJoined', { code: 'INVALID_TRANSITION' });
       }
+      const own = ledger.depositOf([customerId]);
+      const others = ledger.depositLeft(customerId) - own;
+      if ((own < 0 && others > 0) || (own > 0 && others < 0)) {
+        throw REPAIR_REFUSALS.refuse('depositSpentTogether', { code: 'INVALID_TRANSITION' });
+      }
+      joinedInto.delete(customerId);
       notify();
       return { customerId: input['customerId'] };
     },
@@ -1946,7 +2138,7 @@ export function demoRepairRuntime(
       const phone = customer.phone == null ? null : normalizePhone(customer.phone);
       const existing =
         customer.name === undefined
-          ? tickets.find((t) => t.customerId === customer.customerId)
+          ? people().get(String(customer.customerId))
           : typedBefore({ name: customer.name, phone });
       const device = input['device'] as {
         brand: string;
@@ -1976,13 +2168,13 @@ export function demoRepairRuntime(
         const problem = claimProblem(
           { ...find(claimOf), claimInStore },
           {
-            customerId: existing?.customerId ?? '',
+            customerId: existing?.id ?? '',
             imei: (input['device'] as { imei?: string | null }).imei ?? null,
             brand: device.brand,
             model: device.model,
             repairTypes: (input['repairTypes'] as string[] | undefined) ?? [],
             total: lines.reduce((sum, l) => sum + l.amount, 0),
-            at: HARNESS_NOW,
+            at: clock.tick(),
           },
         );
         if (problem !== null && !(problem.owner && permitted.has(P.warrantyException))) {
@@ -2005,11 +2197,12 @@ export function demoRepairRuntime(
       const paidDown = Number(input['downPayment'] ?? 0);
       if (paidDown > 0) {
         const reference = (input['downPaymentReference'] ?? null) as string | null;
-        ledger.judgePayments([{ account, amount: paidDown, reference }]);
+        ledger.judgePayments([{ account, amount: paidDown, reference }], existing?.id ?? null);
       }
       const bookingId = (input['bookingId'] ?? null) as string | null;
       if (bookingId !== null) bookings.arrived(bookingId, { id, number });
       counter += 1;
+      const openedAt = clock.tick();
       const created = withTotals({
         ...seedTickets()[0]!,
         id,
@@ -2023,14 +2216,14 @@ export function demoRepairRuntime(
             actorId: actor.userId,
             actorName: actor.name,
             technicianName: null,
-            at: HARNESS_NOW,
+            at: openedAt,
             detail: {},
           },
         ],
         ticketNumber: number,
-        customerId: existing?.customerId ?? `c-${id}`,
-        customerName: existing?.customerName ?? customer.name ?? '',
-        customerPhone: existing?.customerPhone ?? phone,
+        customerId: existing?.id ?? `c-${id}`,
+        customerName: existing?.name ?? customer.name ?? '',
+        customerPhone: existing?.phone ?? phone,
         deviceBrand: device.brand,
         deviceModel: device.model,
         deviceColor: device.color,
@@ -2043,7 +2236,8 @@ export function demoRepairRuntime(
         claimOfTicketId: claimOf,
         intakePhotos: photos.map(({ slot, label }) => ({ slot, label })),
         estimatedReadyAt: input['estimatedReadyAt'] as number | null,
-        createdAt: HARNESS_NOW,
+        createdAt: openedAt,
+        updatedAt: openedAt,
         waiting: false,
         downPayment: paidDown > 0 ? paidDown : null,
         slipPrints: { intake: 0, handover: 0 },
@@ -2051,7 +2245,7 @@ export function demoRepairRuntime(
         givenBack: [],
         deposit: null,
         quoteLines: lines.map((l) =>
-          line(l.kind, l.description, l.amount, { createdAt: HARNESS_NOW }),
+          line(l.kind, l.description, l.amount, { createdAt: clock.tick() }),
         ),
         photos: [
           ...photos.map(({ slot, ref }) => photoRow(slot, ref)),
@@ -2060,16 +2254,20 @@ export function demoRepairRuntime(
       });
       tickets = [{ ...created, bookedAt: bookings.bookedAt(id) }, ...tickets];
       const messagesAgreed = (input['messagesAgreed'] ?? null) as boolean | null;
-      tickets = tickets.map((t) => (t.id === id ? { ...t, messagesAgreed } : t));
       if (input['waiting'] === true) {
-        waitingSince.set(id, HARNESS_NOW);
-        tickets = tickets.map((t) => (t.id === id ? { ...t, waiting: true } : t));
+        waitingSince.set(id, clock.tick());
+        update(id, REPAIR_OP.customerWaitingSet, { waiting: true }, { waiting: true });
+      }
+      if (messagesAgreed !== null) {
+        update(id, REPAIR_OP.messagesAgreedSet, { messagesAgreed }, { agreed: messagesAgreed });
       }
       if (technicianId !== null) {
-        tickets = tickets.map((t) =>
-          t.id === id
-            ? { ...t, technicianId, technicianName: DEMO_NAMES.get(technicianId) ?? null }
-            : t,
+        const technicianName = DEMO_NAMES.get(technicianId) ?? null;
+        update(
+          id,
+          REPAIR_OP.technicianAssigned,
+          { technicianId, technicianName },
+          { technicianId },
         );
       }
       // As the real intake: a DP comes into Kas through the method the counter picked.
@@ -2079,7 +2277,7 @@ export function demoRepairRuntime(
           document: { kind: REPAIR_DOCUMENT_KIND, id, label: number },
           account,
           amount: created.downPayment,
-          at: HARNESS_NOW,
+          at: clock.tick(),
         });
       }
       notify();
@@ -2089,10 +2287,8 @@ export function demoRepairRuntime(
       const t = find(String(input['ticketId']));
       demoStep('claim', t);
       if (t.technicianId === actor.userId) throw REPAIR_REFUSALS.refuse('alreadyYours');
-      return update(t.id, 'repair.ticket_claimed', {
-        technicianId: actor.userId,
-        technicianName: actor.name,
-      });
+      const [kind, detail] = claimEntry(t);
+      return update(t.id, kind, { technicianId: actor.userId, technicianName: actor.name }, detail);
     },
     assignTechnician: (input) => {
       const t = find(String(input['ticketId']));
@@ -2100,31 +2296,37 @@ export function demoRepairRuntime(
       demoStep('assign', t);
       if (t.technicianId === technicianId) throw REPAIR_REFUSALS.refuse('alreadyAssigned');
       requireTechnician(technicianId);
-      return update(t.id, 'repair.technician_assigned', {
-        technicianId,
-        technicianName: DEMO_NAMES.get(technicianId) ?? null,
-      });
+      return update(
+        t.id,
+        'repair.technician_assigned',
+        { technicianId, technicianName: DEMO_NAMES.get(technicianId) ?? null },
+        { technicianId },
+      );
     },
     startWork: (input) => {
       const t = find(String(input['ticketId']));
       demoStep('start', t);
-      const photos = addPhotos(
-        t,
-        'before',
-        (input['beforePhotos'] as MediaRef[] | undefined) ?? [],
-      );
+      const taken = (input['beforePhotos'] as MediaRef[] | undefined) ?? [];
+      const photos = addPhotos(t, 'before', taken);
       if (!photos.some((photo) => photo.slot.startsWith('before:'))) {
         throw missingPhotos('before', 'no before photo yet');
       }
       // Whoever starts it holds it: off the shelf, or over from someone else.
-      return update(t.id, 'repair.work_started', {
-        outcome: 'in_repair',
-        readyAt: null,
-        workStarted: true,
-        technicianId: actor.userId,
-        technicianName: actor.name,
-        photos,
-      });
+      return update(
+        t.id,
+        'repair.work_started',
+        {
+          outcome: 'in_repair',
+          outcomeNote: null,
+          readyAt: null,
+          workStarted: true,
+          technicianId: actor.userId,
+          technicianName: actor.name,
+          photos,
+        },
+        {},
+        takenWith(t, 'before', taken),
+      );
     },
     markWaitingForParts: (input) => {
       const t = find(String(input['ticketId']));
@@ -2146,26 +2348,33 @@ export function demoRepairRuntime(
         throw REPAIR_REFUSALS.refuse('undoChangedSince');
       }
       const { outcome, outcomeNote, readyAt, technicianId, technicianName, workStarted } = before;
-      return update(t.id, 'repair.change_reverted', {
-        outcome,
-        outcomeNote,
-        readyAt,
-        technicianId,
-        technicianName,
-        workStarted,
-      });
+      const undoes = t.events.slice(before.events.length).map((event) => event.id);
+      return update(
+        t.id,
+        'repair.change_reverted',
+        { outcome, outcomeNote, readyAt, technicianId, technicianName, workStarted },
+        { undoes, outcome, outcomeNote, readyAt, technicianId },
+      );
     },
     markRepaired: (input) => {
       const t = find(String(input['ticketId']));
       demoStep('finish', t);
-      return update(t.id, 'repair.marked_repaired', {
-        outcome: 'repaired',
-        technicianId: actor.userId,
-        technicianName: actor.name,
-        readyAt: HARNESS_NOW,
-        outcomeNote: String(input['note'] ?? ''),
-        photos: addPhotos(t, 'after', input['afterPhotos'] as MediaRef[]),
-      });
+      const note = String(input['note'] ?? '');
+      const taken = input['afterPhotos'] as MediaRef[];
+      return update(
+        t.id,
+        'repair.marked_repaired',
+        {
+          outcome: 'repaired',
+          technicianId: actor.userId,
+          technicianName: actor.name,
+          readyAt: clock.tick(),
+          outcomeNote: note,
+          photos: addPhotos(t, 'after', taken),
+        },
+        { note },
+        takenWith(t, 'after', taken),
+      );
     },
     cancelTicket: (input) => {
       const t = find(String(input['ticketId']));
@@ -2174,16 +2383,23 @@ export function demoRepairRuntime(
       // Left out, the store's fee for the ticket's stage, as the command does.
       const fee = input['fee'] === undefined ? standard : Number(input['fee']);
       judgeCancelFee(judged(), t, fee, standard);
-      return update(t.id, 'repair.ticket_cancelled', {
-        outcome: 'cancelled',
-        outcomeNote: String(input['reason']),
-        cancelFee: fee,
-        cancelStandardFee: standard,
-        cancelledBy: actor.userId,
-        cancelledByName: actor.name,
-        cancelledAt: HARNESS_NOW,
-        readyAt: HARNESS_NOW,
-      });
+      const reason = String(input['reason']);
+      noteBeforeCancel.set(t.id, t.outcomeNote);
+      return update(
+        t.id,
+        'repair.ticket_cancelled',
+        {
+          outcome: 'cancelled',
+          outcomeNote: reason,
+          cancelFee: fee,
+          cancelStandardFee: standard,
+          cancelledBy: actor.userId,
+          cancelledByName: actor.name,
+          cancelledAt: clock.tick(),
+          readyAt: clock.tick(),
+        },
+        { reason, fee, standardFee: standard },
+      );
     },
     changeCancelFee: (input) => {
       const t = find(String(input['ticketId']));
@@ -2210,7 +2426,9 @@ export function demoRepairRuntime(
         judgeCancelFee(judged(), t, fee, standardCancelFee(t, cancelFees));
       }
       const more = billed === null && t.location !== 'returned' ? 0 : wanted - (billed ?? 0);
-      if (more > 0) ledger.recordCharge({ document, amount: more });
+      if (more > 0) {
+        ledger.recordCharge({ document, amount: more, account: SYSTEM_ACCOUNT.cancelFeeRevenue });
+      }
       return update(
         t.id,
         'repair.cancel_fee_changed',
@@ -2236,7 +2454,7 @@ export function demoRepairRuntime(
       if (shelf) {
         lastCheck = {
           id: checkId,
-          checkedAt: HARNESS_NOW,
+          checkedAt: clock.tick(),
           checkedBy: actor.userId,
           checkedByName: actor.name,
           found: found.length,
@@ -2247,7 +2465,7 @@ export function demoRepairRuntime(
         found.includes(t.id)
           ? { ...t, missingSince: null }
           : missing.includes(t.id)
-            ? { ...t, missingSince: HARNESS_NOW }
+            ? { ...t, missingSince: clock.tick() }
             : t,
       );
       notify();
@@ -2271,55 +2489,18 @@ export function demoRepairRuntime(
         if (t.events.some((event) => event.kind === FOLLOW_UP_OP[about])) {
           throw REPAIR_REFUSALS.refuse('followUpAlreadySent');
         }
-        tickets = tickets.map((row) =>
-          row.id === t.id
-            ? withTotals({
-                ...row,
-                events: [
-                  ...row.events,
-                  {
-                    id: `ev-${String(Math.random())}`,
-                    kind: FOLLOW_UP_OP[about],
-                    actorId: actor.userId,
-                    actorName: actor.name,
-                    technicianName: null,
-                    at: HARNESS_NOW,
-                    detail: {},
-                  },
-                ],
-              })
-            : row,
-        );
-        notify();
-        return Promise.resolve({ ticketId: t.id });
+        return Promise.resolve(update(t.id, FOLLOW_UP_OP[about], {}));
       }
       const pickup = about === 'pickup';
       demoStep(pickup ? 'remindPickup' : 'askReview', t);
       if (!pickup && tickets.some((o) => o.customerId === t.customerId && reviewAsked(o.events))) {
         throw REPAIR_REFUSALS.refuse('reviewAlreadyAsked');
       }
-      tickets = tickets.map((row) =>
-        row.id === t.id
-          ? withTotals({
-              ...row,
-              failedMessage: pickup ? null : row.failedMessage,
-              events: [
-                ...row.events,
-                {
-                  id: `ev-${String(Math.random())}`,
-                  kind: pickup ? 'repair.pickup_reminded' : 'repair.review_asked',
-                  actorId: actor.userId,
-                  actorName: actor.name,
-                  technicianName: null,
-                  at: HARNESS_NOW,
-                  detail: {},
-                },
-              ],
-            })
-          : row,
+      return Promise.resolve(
+        pickup
+          ? update(t.id, REPAIR_OP.pickupReminded, { failedMessage: null })
+          : update(t.id, REPAIR_OP.reviewAsked, {}),
       );
-      notify();
-      return Promise.resolve({ ticketId: t.id });
     },
     setLateDays: (input) => {
       lateLimit = Number(input['days']);
@@ -2345,7 +2526,7 @@ export function demoRepairRuntime(
       return update(ticketId, 'repair.price_change_asked', { failedMessage: null }, {});
     },
     setTechnicianSkills: (input) => {
-      skills = input['technicians'] as typeof skills;
+      skills = sortedSkills(input['technicians'] as typeof skills);
       notify();
       return { technicians: skills.length };
     },
@@ -2355,7 +2536,7 @@ export function demoRepairRuntime(
       demoStep('waiting', find(ticketId));
       if (find(ticketId).waiting === waiting)
         throw REPAIR_REFUSALS.refuseOnDevice('nothingChanged');
-      if (waiting) waitingSince.set(ticketId, HARNESS_NOW);
+      if (waiting) waitingSince.set(ticketId, clock.tick());
       else waitingSince.delete(ticketId);
       return update(ticketId, 'repair.customer_waiting_set', { waiting }, { waiting });
     },
@@ -2393,10 +2574,30 @@ export function demoRepairRuntime(
         applies: true,
         lineId,
       });
-      return decide(input, 'applied', 'repair.quote_changed', {
-        amount,
-        description: String(input['description'] ?? proposal!.description),
-      });
+      const description = String(input['description'] ?? proposal!.description);
+      const given = String(input['note'] ?? '');
+      const reason = given === '' ? (proposal!.reason ?? proposal!.description) : given;
+      return decide(
+        t,
+        lineId,
+        'repair.quote_changed',
+        {
+          amount,
+          description,
+          status: 'applied',
+          customerAgreed: true,
+          decisionNote: reason,
+        },
+        {
+          lineId,
+          description,
+          amount,
+          reason,
+          customerAgreed: true,
+          fromProposal: true,
+          waitsForCustomer: false,
+        },
+      );
     },
     declineProposal: (input) => {
       const t = find(String(input['ticketId']));
@@ -2408,14 +2609,20 @@ export function demoRepairRuntime(
         lineId,
         'repair.quote_proposal_declined',
       );
-      return decide(input, 'declined', 'repair.quote_proposal_declined');
+      const note = String(input['note'] ?? '');
+      return decide(
+        t,
+        lineId,
+        'repair.quote_proposal_declined',
+        { status: 'declined', decisionNote: note },
+        { lineId, note },
+      );
     },
     setRepairTypes: (input) => {
       const t = find(String(input['ticketId']));
       demoStep('repairTypes', t);
-      return update(t.id, 'repair.ticket_repair_types_changed', {
-        repairTypes: recordedTypes(input['repairTypes'], input['grades'], t.repairTypes),
-      });
+      const repairTypes = recordedTypes(input['repairTypes'], input['grades'], t.repairTypes);
+      return update(t.id, 'repair.ticket_repair_types_changed', { repairTypes }, { repairTypes });
     },
     changeIntakeOptions: (input) => {
       const list = input['list'] as keyof IntakeOptionSettings['lists'];
@@ -2423,13 +2630,17 @@ export function demoRepairRuntime(
         optionIds += 1;
         return { ...item, id: item.id ?? `opt-${String(optionIds)}` };
       });
+      savedLists.push({ list, items });
       options = { ...options, lists: { ...options.lists, [list]: items } };
       notify();
       return { list };
     },
     hideIntakeOptions: (input) => {
       const list = input['list'] as keyof IntakeOptionSettings['lists'];
-      options = { ...options, hidden: { ...options.hidden, [list]: input['hidden'] as string[] } };
+      // Only items on the business's list, in its order.
+      const wanted = new Set(input['hidden'] as string[]);
+      const hidden = options.lists[list].map(({ id }) => id).filter((id) => wanted.has(id));
+      options = { ...options, hidden: { ...options.hidden, [list]: hidden } };
       notify();
       return { list };
     },
@@ -2438,16 +2649,15 @@ export function demoRepairRuntime(
       const amount = Number(input['amount']);
       const account = String(input['account'] ?? CASH_ACCOUNT);
       demoStep('downPayment', t);
-      ledger.judgePayments([
-        { account, amount, reference: input['reference'] as string | null | undefined },
-      ]);
+      ledger.judgePayments(
+        [{ account, amount, reference: input['reference'] as string | null | undefined }],
+        t.customerId,
+      );
       takePayment(t, account, amount);
-      return update(t.id, 'repair.down_payment_received', {
-        downPayment: (t.downPayment ?? 0) + amount,
-      });
+      return paid(t.id, (t.downPayment ?? 0) + amount);
     },
     // More keeps what was taken and takes the rest; less records the right amount in its place.
-    correctDownPayment: async (input) => {
+    correctDownPayment: (input) => {
       const t = find(String(input['ticketId']));
       demoStep('correctDownPayment', t);
       const amount = Number(input['amount']);
@@ -2458,30 +2668,47 @@ export function demoRepairRuntime(
       const account = String(input['account'] ?? live[0]?.account ?? CASH_ACCOUNT);
       const reference = (input['reference'] ?? live[0]?.reference ?? null) as string | null;
       const taken = amount > recorded ? amount - recorded : amount;
-      if (taken > 0) ledger.judgePayments([{ account, amount: taken, reference }]);
+      // Recorded again in place of what was taken, which goes back to the Titipan it came from.
+      const freed =
+        amount > recorded
+          ? 0
+          : live
+              .filter((e) => e.account === SYSTEM_ACCOUNT.customerDeposits)
+              .reduce((sum, e) => sum + e.amount, 0);
+      if (taken > 0) {
+        ledger.judgePayments([{ account, amount: taken, reference }], t.customerId, freed);
+      }
       if (t.quoteTotal > 0 && amount > t.quoteTotal) {
         throw MONEY_REFUSALS.refuse('aboveOwed', { code: 'VALIDATION_FAILED' });
       }
       if (amount < recorded) {
-        for (const { id } of live) {
-          await ledger.run('voidPayment', { entryId: id, reason: String(input['reason']) });
-        }
+        const replaces = amount > 0 ? replacedPayment(live, account)?.id : undefined;
+        ledger.voidPayments({
+          documentId: t.id,
+          ids: live.map((entry) => entry.id),
+          reason: String(input['reason']),
+          ...(replaces === undefined ? {} : { paying: { replaces, amount } }),
+          pay: () => {
+            if (amount > 0) takePayment(t, account, amount, replaces);
+          },
+        });
+      } else {
+        takePayment(t, account, taken);
       }
-      if (taken > 0) takePayment(t, account, taken);
-      return update(t.id, 'repair.down_payment_corrected', {
-        downPayment: amount > 0 ? amount : null,
-      });
+      return paid(t.id, amount > 0 ? amount : null);
     },
-    // Parts taken in the demo are stamped just after its clock, so the check lands after them.
     markPartGradesChecked: (input) =>
-      update(String(input['ticketId']), 'repair.part_grades_checked', {}, {}, HARNESS_NOW + 60_000),
+      update(String(input['ticketId']), 'repair.part_grades_checked', {}),
     recordSlipPrinted: (input) => {
       const t = find(String(input['ticketId']));
       const slip = input['slip'] as keyof TicketDetailRow['slipPrints'];
       if (slip === 'handover') demoStep('handoverSlip', t);
-      return update(t.id, 'repair.slip_printed', {
-        slipPrints: { ...t.slipPrints, [slip]: t.slipPrints[slip] + 1 },
-      });
+      return update(
+        t.id,
+        'repair.slip_printed',
+        { slipPrints: { ...t.slipPrints, [slip]: t.slipPrints[slip] + 1 } },
+        { slip },
+      );
     },
     setPrintSettings: (input) => {
       const name = String(input['name'] ?? '').trim();
@@ -2502,7 +2729,7 @@ export function demoRepairRuntime(
         receiptNote: String(input['receiptNote'] ?? '').trim() || null,
       };
       notify();
-      return printSettings;
+      return { storeId: DEMO_STORE_ID };
     },
     returnDevice: async (input) => {
       const by = actor;
@@ -2516,7 +2743,7 @@ export function demoRepairRuntime(
       const t = find(String(input['ticketId']));
       demoStep('handover', t);
       const payments = (input['payments'] as DemoPayment[] | undefined) ?? [];
-      ledger.judgePayments(payments);
+      ledger.judgePayments(payments, t.customerId);
       const money = ledger.documentMoney(t.id);
       const permit = (kind: string) =>
         asked.rows.find((row) => row.kind === kind && row.openPermit)?.amount;
@@ -2544,7 +2771,7 @@ export function demoRepairRuntime(
           refunds: [],
           returnedBy: by.userId,
           returnedByName: by.name,
-          returnedAt: t.returnedAt ?? HARNESS_NOW,
+          returnedAt: t.returnedAt ?? clock.tick(),
           photos: [
             ...t.photos,
             photoRow('handover', input['handoverPhoto'] as MediaRef),
@@ -2557,8 +2784,8 @@ export function demoRepairRuntime(
     undoHandover: (input) => {
       const t = find(String(input['ticketId']));
       judgeHandoverUndo(judged(), t, ledger.documentMoney(t.id), {
-        at: HARNESS_NOW,
-        claimed: tickets.some((other) => other.claimOfTicketId === t.id),
+        at: clock.now(),
+        claimed: claimed(t.id),
       });
       return update(
         t.id,
@@ -2574,7 +2801,7 @@ export function demoRepairRuntime(
     },
     releaseDevice: (input) => {
       const t = find(String(input['ticketId']));
-      demoStep('release', { ...t, waitedFrom: uncollectedBefore(uncollectedLimit, HARNESS_NOW) });
+      demoStep('release', { ...t, waitedFrom: uncollectedBefore(uncollectedLimit, clock.now()) });
       return update(
         t.id,
         'repair.device_released',
@@ -2603,21 +2830,23 @@ export function demoRepairRuntime(
       const t = find(String(input['ticketId']));
       judgeReopen(judged(), t, ledger.documentMoney(t.id));
       const outcome = reopenTarget(t);
+      const outcomeNote = noteBeforeCancel.get(t.id) ?? null;
       const repairedAt = t.events.filter((event) => event.kind === 'repair.marked_repaired').at(-1);
+      const readyAt = outcome === 'repaired' ? (repairedAt?.at ?? clock.tick()) : null;
       return update(
         t.id,
         'repair.ticket_reopened',
         {
           outcome,
-          outcomeNote: null,
-          readyAt: outcome === 'repaired' ? (repairedAt?.at ?? HARNESS_NOW) : null,
+          outcomeNote,
+          readyAt,
           cancelFee: null,
           cancelStandardFee: null,
           cancelledBy: null,
           cancelledByName: null,
           cancelledAt: null,
         },
-        { outcome },
+        { outcome, outcomeNote, readyAt, reason: String(input['reason']) },
       );
     },
     // The demo keeps one record per servisan: the customer's name and number change on it.
@@ -2696,9 +2925,10 @@ export function demoRepairRuntime(
   function typedBefore(typed: {
     readonly name: string;
     readonly phone: string | null;
-  }): TicketDetailRow | undefined {
+  }): Pick<DemoCustomer, 'id' | 'name' | 'phone'> | undefined {
     if (typed.phone === null) return undefined;
-    return tickets.find((t) => recordedAs(customerRow(t), typed));
+    const all = people();
+    return keptCustomers(all, all.keys()).find((row) => recordedAs(row, typed));
   }
 
   /**
@@ -2710,19 +2940,18 @@ export function demoRepairRuntime(
     given:
       { readonly name: string; readonly phone: string | null } | { readonly customerId: string },
   ): Pick<TicketDetailRow, 'customerId' | 'customerName' | 'customerPhone'> {
-    const of = ({ customerId, customerName, customerPhone }: TicketDetailRow) => ({
-      customerId,
-      customerName,
-      customerPhone,
+    const of = ({ id, name, phone }: Pick<DemoCustomer, 'id' | 'name' | 'phone'>) => ({
+      customerId: id,
+      customerName: name,
+      customerPhone: phone,
     });
-    if ('customerId' in given) {
-      return of(tickets.find((other) => other.customerId === given.customerId) ?? t);
-    }
+    const now = { id: t.customerId, name: t.customerName, phone: t.customerPhone };
+    if ('customerId' in given) return of(people().get(given.customerId) ?? now);
     const phone = given.phone === null ? null : normalizePhone(given.phone);
     const typed = { customerName: given.name, customerPhone: phone };
-    if (typed.customerName === t.customerName && phone === t.customerPhone) return of(t);
+    if (typed.customerName === t.customerName && phone === t.customerPhone) return of(now);
     const known = typedBefore({ name: given.name, phone });
-    if (known !== undefined && known.customerId !== t.customerId) return of(known);
+    if (known !== undefined && known.id !== t.customerId) return of(known);
     const theirs = tickets.filter((other) => other.customerId === t.customerId);
     if (known === undefined && theirs.length > 1) {
       customersMade += 1;
@@ -2739,23 +2968,31 @@ export function demoRepairRuntime(
   }
 
   function requireTechnician(userId: string): void {
-    if (demoMay(userId, P.work)) return;
+    if (may(userId, P.work)) return;
     throw REPAIR_REFUSALS.refuse('notTechnician', { code: 'VALIDATION_FAILED' });
   }
 
-  function takePayment(t: TicketDetailRow, account: string, amount: number): void {
+  function takePayment(
+    t: TicketDetailRow,
+    account: string,
+    amount: number,
+    replaces?: string,
+  ): void {
     paymentsTaken += 1;
     ledger.recordPayment({
       id: `m-${t.id}-dp-${String(paymentsTaken)}`,
       document: ticketMoneyTarget(t).document,
       account,
       amount,
-      at: HARNESS_NOW,
+      at: clock.tick(),
+      replaces,
     });
   }
 
   function priceLine(input: Input, status: QuoteLineRow['status'], kind: string) {
     const t = find(String(input['ticketId']));
+    const at = clock.tick();
+    const applied = status === 'applied';
     const added = line(
       input['kind'] as QuoteLineRow['kind'],
       String(input['description']),
@@ -2763,37 +3000,47 @@ export function demoRepairRuntime(
       {
         status,
         reason: String(input['reason']),
-        customerAgreed: (input['customerAgreed'] as boolean | undefined) ?? null,
+        customerAgreed: applied ? true : null,
         createdBy: actor.userId,
-        createdAt: HARNESS_NOW,
+        createdAt: at,
+        decidedBy: applied ? actor.userId : null,
+        decidedAt: applied ? at : null,
       },
     );
-    update(t.id, kind, { quoteLines: [...t.quoteLines, added] });
-    return { ticketId: t.id, lineId: added.id };
+    // A discount an owner allowed goes by its request; two alike on one servisan stay two lines.
+    const twins = t.quoteLines.filter((l) => l.id.startsWith(added.id)).length;
+    const lineId = String(
+      input['lineId'] ?? (twins === 0 ? added.id : `${added.id}-${String(twins + 1)}`),
+    );
+    const { description, amount, reason } = added;
+    update(
+      t.id,
+      kind,
+      { quoteLines: [...t.quoteLines, { ...added, id: lineId }] },
+      {
+        lineId,
+        description,
+        amount,
+        reason,
+        ...(kind === REPAIR_OP.quoteChanged
+          ? { customerAgreed: applied, fromProposal: false, waitsForCustomer: !applied }
+          : {}),
+      },
+    );
+    return { ticketId: t.id, lineId };
   }
 
   function decide(
-    input: Input,
-    status: QuoteLineRow['status'],
+    t: TicketDetailRow,
+    lineId: string,
     kind: string,
-    agreed: Partial<Pick<QuoteLineRow, 'amount' | 'description'>> = {},
+    decision: Partial<QuoteLineRow>,
+    detail: Readonly<Record<string, unknown>>,
   ) {
-    const t = find(String(input['ticketId']));
-    update(t.id, kind, {
-      quoteLines: t.quoteLines.map((l) =>
-        l.id === input['lineId']
-          ? {
-              ...l,
-              ...agreed,
-              status,
-              customerAgreed: (input['customerAgreed'] as boolean | undefined) ?? null,
-              decidedBy: actor.userId,
-              decidedAt: HARNESS_NOW,
-            }
-          : l,
-      ),
-    });
-    return { ticketId: t.id, lineId: String(input['lineId']) };
+    const decided = { ...decision, decidedBy: actor.userId, decidedAt: clock.tick() };
+    const quoteLines = t.quoteLines.map((l) => (l.id === lineId ? { ...l, ...decided } : l));
+    update(t.id, kind, { quoteLines }, detail);
+    return { ticketId: t.id, lineId };
   }
 
   // A colleague on another device: the harness's stand-in for a change that arrives by sync, so a
@@ -2904,11 +3151,13 @@ export function demoRepairRuntime(
   });
   const inventory = demoInventoryRuntime({
     now: HARNESS_NOW,
+    clock,
     labelPrinter: onSheets ? labelSheets : undefined,
     limitOf: (id) => demoLimitOf(actor, new Set(actor.permissions), id),
     openingSheet: demoOpeningSheet,
     actor: offeredActor,
-    capturePhoto: () => Promise.resolve({ mediaRef: demoMedia() }),
+    capturePhoto: () => Promise.resolve({ mediaRef: demoTaken() }),
+    takePrices: (prices) => salesDemo?.takePrices(prices),
     waited: () => ({
       tickets: [...tickets]
         .filter((t) => t.location === 'in_store')
@@ -2921,12 +3170,18 @@ export function demoRepairRuntime(
         }),
       bookings: bookings.needingParts(),
     }),
-    checkUse: (ticketId, who) => {
+    checkUse: (ticketId, who, action) => {
       const t = find(ticketId);
-      if (t.outcome === 'received') throw REPAIR_REFUSALS.refuse('partsNotInWork');
-      if (who.permissions.includes(I.correctUse)) return t.ticketNumber;
-      if (!partsInWork(t)) throw REPAIR_REFUSALS.refuse('partsNotInWork');
-      if (t.technicianId !== who.userId && !who.permissions.includes(P.assign)) {
+      const received = t.outcome === 'received';
+      const corrects = who.permissions.includes(I.correctUse);
+      if (action === 'take' && (received || t.outcome === 'cancelled')) {
+        throw REPAIR_REFUSALS.refuse('partsNotInWork');
+      }
+      if (!partsInWork(t) && !received) {
+        if (corrects) return t.ticketNumber;
+        throw REPAIR_REFUSALS.refuse('partsNotInWork');
+      }
+      if (t.technicianId !== who.userId && !who.permissions.includes(P.assign) && !corrects) {
         throw REPAIR_REFUSALS.refuse('partsNotYours', { code: 'PERMISSION_DENIED' });
       }
       return t.ticketNumber;
@@ -2947,17 +3202,27 @@ export function demoRepairRuntime(
   const ledger = demoMoneyLedger(
     {
       now,
+      clock,
       accounts: DEMO_ACCOUNTS,
       actor: () => actor.userId,
       nameOf: (userId) => DEMO_NAMES.get(userId) ?? null,
-      holds: (permission) => (actor.permissions as readonly string[]).includes(permission),
+      holds: (permission) => actor.permissions.includes(permission),
       limitOf: (permission) => demoLimitOf(actor, new Set(actor.permissions), permission),
       rolesHeld: () => DEMO_ROLES.filter((row) => row.heldBy === actor.userId).map((row) => row.id),
       priceOf: ({ kind, id }) => {
         const ticket = tickets.find((t) => t.id === id);
         if (ticket !== undefined) return amountOwed(ticket);
-        return kind === DEPOSIT_DOCUMENT_KIND || ledger.documentMoney(id) !== null ? 0 : null;
+        if (kind === DEPOSIT_DOCUMENT_KIND) {
+          return (salesDemo?.depositorsWith(id).length ?? 0) > 0 ? 0 : null;
+        }
+        return ledger.documentMoney(id) !== null || salesDemo?.openedCart(id) === true ? 0 : null;
       },
+      reducible: ({ kind, id }) =>
+        kind !== OPENING_BON_DOCUMENT_KIND || salesDemo?.openingBonStands(id) !== true,
+      depositorsWith: (customerId) => salesDemo?.depositorsWith(customerId) ?? [],
+      recordsOf,
+      storeId: DEMO_STORE_ID,
+      isOwner: holdsOwnerPower,
       approvedCashOut: ({ entryId, kind, drawer }) =>
         Math.max(
           0,
@@ -2968,7 +3233,6 @@ export function demoRepairRuntime(
             )
             .map((asked) => Number(asked['amount'])),
         ),
-      mayRefund: () => permitted.has(MONEY_PERMISSION.refund),
       seesPay: () => permitted.has(PAY_PERMISSION.read),
       customerOf: (documentId) =>
         tickets.find((t) => t.id === documentId)?.customerId ??
@@ -3008,6 +3272,12 @@ export function demoRepairRuntime(
    * The handover as the ledger records it: the charge, a DP taken by hand before it (in cash) and
    * what was paid now, so money can go back or the bill come down afterwards.
    */
+  const chargedTo = (t: TicketDetailRow) =>
+    t.outcome === 'cancelled'
+      ? SYSTEM_ACCOUNT.cancelFeeRevenue
+      : t.location === 'released'
+        ? SYSTEM_ACCOUNT.keptDepositRevenue
+        : SYSTEM_ACCOUNT.serviceRevenue;
   function settleInLedger(
     t: TicketDetailRow,
     payments: readonly { readonly account: string; readonly amount: number }[],
@@ -3018,7 +3288,7 @@ export function demoRepairRuntime(
     // One handed over again after it was taken back is charged only what its price went up by.
     const charged = before?.charged ?? 0;
     const owed = amountOwed({ ...t, reduced: 0 }) - charged;
-    if (owed > 0) ledger.recordCharge({ document, amount: owed, at });
+    if (owed > 0) ledger.recordCharge({ document, amount: owed, at, account: chargedTo(t) });
     const byHand = charged > 0 ? 0 : (t.downPayment ?? 0) - (before?.paid ?? 0);
     const earlier = charged > 0 ? `${String(before?.entries.length)}-` : '';
     const all = byHand > 0 ? [{ account: CASH_ACCOUNT, amount: byHand }, ...payments] : payments;
@@ -3060,7 +3330,7 @@ export function demoRepairRuntime(
   /** A servisan's money as the ledger has it now: Kas and refunds change it after pickup. */
   function syncTicketMoney(documentId: string): void {
     const recorded = ledger.documentMoney(documentId);
-    if (recorded === null || recorded.charged === 0) return;
+    if (recorded === null) return;
     tickets = tickets.map((t) =>
       t.id === documentId
         ? {
@@ -3070,6 +3340,15 @@ export function demoRepairRuntime(
           }
         : t,
     );
+  }
+  /** A Kas command, with the servisan it is about brought up to what the ledger now says. */
+  async function runMoney(name: string, input: Input): Promise<unknown> {
+    const result = await ledger.run(name, input);
+    const document = input['document'] as { readonly id: string } | undefined;
+    if (document !== undefined) syncTicketMoney(document.id);
+    else if (name === 'voidPayment') tickets.forEach((t) => syncTicketMoney(t.id));
+    notify();
+    return result;
   }
   // Everyone asks for and answers approvals; the decision's own permission says what.
   const offered = (permissions: readonly string[]): Set<string> =>
@@ -3262,223 +3541,38 @@ export function demoRepairRuntime(
         authors: [DEMO_REPAIR_ROLES.counter.userId],
       },
     ],
+    now: clock.now,
     actor: () => actor.userId,
     hasPermission: (id) => permitted.has(id),
     notify,
   });
-  // What a servisan's request depends on, as `ticketApprovalBasis` reads it: its status, where the
-  // phone is and its price. A cancel, HP hilang or a new price closes a request still waiting.
-  const ticketBasis = (input: Readonly<Record<string, unknown>>): string | null => {
-    const t = tickets.find((candidate) => candidate.id === String(input['ticketId']));
-    return t === undefined
-      ? null
-      : [t.outcome, t.location, t.quoteTotal, t.quoteLines.length, t.customerId].join('|');
-  };
   const approvals = demoApprovals({
-    kinds: {
-      // A sale's discount beyond the seller's own: a permit the cart's sale uses once approved.
-      [SALES_APPROVAL_KIND.discount]: {
-        permission: SALES_PERMISSION.discount,
-        commandPermission: SALES_PERMISSION.sell,
-        amount: (input) => Number(input['discount'] ?? 0),
-        targetId: (input) => String(input['saleId']),
-        targetType: SALES_SALE_ENTITY,
-        apply: () => undefined,
-        permit: true,
+    kinds: approvalKinds,
+    decisions: demoApprovalKinds({
+      now: clock.now,
+      ticket: (ticketId) => tickets.find((t) => t.id === ticketId),
+      claimed,
+      cancelFees: () => cancelFees,
+      listPrice: (t) =>
+        prices.listPrice({ brand: t.deviceBrand, model: t.deviceModel }, t.repairTypes),
+      ledger: () => ledger,
+      methodName: (account) => ledger.methodName(account),
+      sales: () => salesDemo!,
+      kasbon: (userId) => pay!.owed(userId),
+      run: {
+        repair: (name, input) => commands[name]!(input),
+        money: runMoney,
+        sales: (name, input) => salesDemo!.run(name, input),
+        pay: (name, input) => pay!.run(name as 'giveAdvance', input as never),
       },
-      // "Batalkan penjualan" asked by the counter: approving cancels the sale.
-      [SALES_APPROVAL_KIND.cancel]: {
-        permission: MONEY_PERMISSION.refund,
-        commandPermission: MONEY_PERMISSION.refund,
-        amount: () => 0,
-        targetId: (input) => String(input['saleId']),
-        targetType: SALES_SALE_ENTITY,
-        subject: (input) => salesDemo?.subject(input) ?? null,
-        apply: (input) => salesDemo?.run('cancelSale', input as never),
-      },
-      // "Retur barang" asked by the counter: approving takes the pieces back.
-      [SALES_APPROVAL_KIND.return]: {
-        permission: MONEY_PERMISSION.refund,
-        commandPermission: MONEY_PERMISSION.refund,
-        amount: () => 0,
-        targetId: (input) => String(input['saleId']),
-        targetType: SALES_SALE_ENTITY,
-        subject: (input) => salesDemo?.subject(input) ?? null,
-        apply: (input) => salesDemo?.run('returnSale', input as never),
-      },
-      // A kasbon above the Manajer's limit, asked of an owner.
-      [PAY_APPROVAL_KIND.advance]: {
-        permission: PAY_PERMISSION.advances,
-        commandPermission: PAY_PERMISSION.advances,
-        amount: (input) => Number(input['amount'] ?? 0),
-        targetId: (input) => String(input['userId']),
-        targetType: PAY_EMPLOYEE_ENTITY,
-        targetName: (input) => DEMO_NAMES.get(String(input['userId'])) ?? null,
-        apply: (input) => pay?.run('giveAdvance', input as never),
-      },
-      'repair.discount': {
-        permission: P.discount,
-        commandPermission: P.quoteChange,
-        amount: (input) => -Number(input['amount']),
-        targetId: (input) => String(input['ticketId']),
-        basis: ticketBasis,
-        apply: (input) => commands['changeQuote']!(input),
-      },
-      'repair.cancel': {
-        permission: P.cancel,
-        commandPermission: P.cancel,
-        amount: (input) => {
-          const standard = standardCancelFee(find(String(input['ticketId'])), cancelFees);
-          return Math.max(0, standard - Number(input['fee'] ?? standard));
-        },
-        targetId: (input) => String(input['ticketId']),
-        basis: ticketBasis,
-        apply: (input) => commands['cancelTicket']!(input),
-      },
-      // A cancelled servisan's fee lowered before pickup, beyond a manager's limit.
-      'repair.cancelFee': {
-        permission: P.cancel,
-        commandPermission: P.cancel,
-        amount: (input) => {
-          const standard = standardCancelFee(find(String(input['ticketId'])), cancelFees);
-          return Math.max(0, standard - Number(input['fee']));
-        },
-        targetId: (input) => String(input['ticketId']),
-        basis: ticketBasis,
-        apply: (input) => commands['changeCancelFee']!(input),
-      },
-      // A handover taken back beyond a manager's cancel limit: counted as the bill.
-      'repair.undoHandover': {
-        permission: P.cancel,
-        commandPermission: P.cancel,
-        amount: (input) => {
-          const money = ledger.documentMoney(String(input['ticketId']));
-          return money === null ? 0 : money.charged - money.reduced;
-        },
-        targetId: (input) => String(input['ticketId']),
-        basis: ticketBasis,
-        apply: (input) => commands['undoHandover']!(input),
-      },
-      // The same once charged: the bill comes down to the fee, as the ledger takes it off.
-      'repair.cancelFeeCharged': {
-        permission: P.cancel,
-        commandPermission: P.cancel,
-        limitPermission: MONEY_PERMISSION.refund,
-        amount: (input) => {
-          const money = ledger.documentMoney(String(input['ticketId']));
-          return money === null
-            ? 0
-            : Math.max(0, money.charged - money.reduced - Number(input['fee']));
-        },
-        targetId: (input) => String(input['ticketId']),
-        basis: ticketBasis,
-        apply: async (input) => {
-          const t = find(String(input['ticketId']));
-          const money = ledger.documentMoney(t.id);
-          const result = await ledger.run('reduceCharge', {
-            document: ticketMoneyTarget(t).document,
-            amount: Math.max(
-              0,
-              (money?.charged ?? 0) - (money?.reduced ?? 0) - Number(input['fee']),
-            ),
-            reason: input['reason'],
-          });
-          syncTicketMoney(t.id);
-          return result;
-        },
-      },
-      // A permit: approving changes nothing until the counter hands the phone over.
-      // A repaired phone at Rp 0 let go free: worth what the list asks for its repairs.
-      'repair.freeHandover': {
-        permission: P.warrantyException,
-        commandPermission: P.warrantyException,
-        amount: (input) => {
-          const t = find(String(input['ticketId']));
-          return prices.listPrice({ brand: t.deviceBrand, model: t.deviceModel }, t.repairTypes);
-        },
-        targetId: (input) => String(input['ticketId']),
-        basis: ticketBasis,
-        apply: () => null,
-        permit: true,
-      },
-      'repair.payLater': {
-        permission: MONEY_PERMISSION.extendCredit,
-        commandPermission: MONEY_PERMISSION.extendCredit,
-        amount: (input) => {
-          const t = find(String(input['ticketId']));
-          return Math.max(0, amountOwed(t) - (t.downPayment ?? 0));
-        },
-        targetId: (input) => String(input['ticketId']),
-        basis: ticketBasis,
-        apply: () => null,
-        permit: true,
-      },
-      // The demo counts a fix through the same method: what the DP goes down by.
-      'repair.downPayment': {
-        permission: P.correctDownPayment,
-        commandPermission: P.correctDownPayment,
-        limitPermission: MONEY_PERMISSION.voidPayment,
-        amount: (input) =>
-          Math.max(0, (find(String(input['ticketId'])).downPayment ?? 0) - Number(input['amount'])),
-        targetId: (input) => String(input['ticketId']),
-        basis: ticketBasis,
-        apply: (input) => commands['correctDownPayment']!(input),
-      },
-      // A payment cancelled from Kas, asked about its servisan.
-      'money.voidPayment': {
-        permission: MONEY_PERMISSION.voidPayment,
-        commandPermission: MONEY_PERMISSION.voidPayment,
-        amount: (input) =>
-          ledger
-            .documentMoney(String((input['document'] as { id: string }).id))
-            ?.entries.find((e) => e.id === input['entryId'])?.amount ?? 0,
-        targetId: (input) => String((input['document'] as { id: string }).id),
-        apply: async (input) => {
-          const result = await ledger.run('voidPayment', {
-            entryId: input['entryId'],
-            reason: input['reason'],
-          });
-          syncTicketMoney(String((input['document'] as { id: string }).id));
-          return result;
-        },
-      },
-      // Money given back or taken off the bill beyond a manager's limit, asked on the servisan.
-      'money.refund': {
-        permission: MONEY_PERMISSION.refund,
-        commandPermission: MONEY_PERMISSION.receive,
-        amount: (input) => Number(input['amount'] ?? 0),
-        targetId: (input) => String((input['document'] as { id: string }).id),
-        apply: async (input) => {
-          const refund = { ...input };
-          delete refund['methodLabel'];
-          const result = await ledger.run('refund', refund);
-          syncTicketMoney(String((input['document'] as { id: string }).id));
-          return result;
-        },
-      },
-      // A permit: approving changes nothing until the asker records that very cash-out.
-      [MONEY_APPROVAL_KIND.cashOut]: {
-        permission: MONEY_PERMISSION.manageAccounts,
-        commandPermission: MONEY_PERMISSION.moveCash,
-        amount: (input) => Number(input['amount'] ?? 0),
-        targetId: (input) => String(input['entryId']),
-        apply: () => null,
-        permit: true,
-      },
-      'money.reduceCharge': {
-        permission: MONEY_PERMISSION.refund,
-        commandPermission: MONEY_PERMISSION.refund,
-        amount: (input) => Number(input['amount'] ?? 0),
-        targetId: (input) => String((input['document'] as { id: string }).id),
-        apply: async (input) => {
-          const result = await ledger.run('reduceCharge', input);
-          syncTicketMoney(String((input['document'] as { id: string }).id));
-          return result;
-        },
-      },
+    }),
+    nameOf: (userId) => DEMO_NAMES.get(userId) ?? null,
+    commands: () => asCommands,
+    actor: () => {
+      const { holds: can, limitOf } = judged();
+      return { userId: actor.userId, name: actor.name, can, limitOf };
     },
-    actor: () => ({ userId: actor.userId, name: actor.name, can: (id) => permitted.has(id) }),
-    now: () => HARNESS_NOW,
+    now: clock.now,
     notify,
     // The counter asked for a discount on the first servisan, waiting for an owner.
     seed: [
@@ -3519,23 +3613,73 @@ export function demoRepairRuntime(
   const purchasing = demoPurchasingRuntime({
     money: ledger,
     now: HARNESS_NOW,
+    clock,
     actor: offeredActor,
     inventory,
     storeName: 'Toko Sorong Kota',
-    capturePhoto: () => Promise.resolve({ mediaRef: demoMedia() }),
+    capturePhoto: () => Promise.resolve({ mediaRef: demoTaken() }),
     subscribe: (listener) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
     notify,
   });
+  // What a bill came to and when it was paid, as commission reads it.
+  const settlementOf = (documentId: string): DocumentSettlement | undefined => {
+    const recorded = ledger.documentMoney(documentId);
+    if (recorded === null) return undefined;
+    const paid = recorded.entries.filter(
+      (entry) => entry.kind === 'payment_received' && entry.voidedAt === null,
+    );
+    return {
+      balance: recorded.balance,
+      revenue: recorded.charged - recorded.reduced,
+      lastPaidAt: paid.length === 0 ? null : Math.max(...paid.map((entry) => entry.createdAt)),
+    };
+  };
+  // Older history stays out: Gaji's own seeds stand for what was earned before the store opened.
+  const opened = HARNESS_NOW;
   pay = demoPayRuntime({
     now: HARNESS_NOW,
+    clock,
+    paysOnSales: busyAttention,
+    servisanDone: () =>
+      tickets.flatMap((t) =>
+        t.outcome !== 'repaired' ||
+        t.location !== 'returned' ||
+        t.claimOfTicketId !== null ||
+        t.technicianId === null ||
+        (t.returnedAt ?? 0) <= opened
+          ? []
+          : [
+              {
+                ticketId: t.id,
+                ticketNumber: t.ticketNumber,
+                device: `${t.deviceBrand} ${t.deviceModel}`.trim(),
+                customer: t.customerName,
+                technicianId: t.technicianId,
+                doneAt: t.returnedAt!,
+                settled: settlementOf(t.id),
+                cost: inventory.demoCostOfUse(t.id),
+              },
+            ],
+      ),
+    salesMade: () =>
+      (salesDemo?.sales() ?? [])
+        .filter((sale) => sale.soldAt > opened)
+        .map((sale) => ({
+          saleId: sale.id,
+          saleNumber: sale.saleNumber,
+          sellerId: sale.soldBy,
+          doneAt: sale.soldAt,
+          settled: settlementOf(sale.id),
+          cost: inventory.demoCostOfUse(sale.id),
+        })),
     settled,
     actor: () => ({
       userId: actor.userId,
       permissions: [...permitted],
-      limits: (actor as { readonly limits?: Readonly<Record<string, number>> }).limits ?? {},
+      limits: actor.limits ?? {},
     }),
     staff: [...DEMO_NAMES].map(([id, name]) => ({ id, name })),
     former: [{ id: 'u-yohan', name: 'Yohan Tabuni' }],
@@ -3582,7 +3726,7 @@ export function demoRepairRuntime(
     hasPermission: (id: string) => permitted.has(id),
     limitOf: (id: string) => demoLimitOf(actor, permitted, id),
     newId: () => `t-new-${String(counter)}-${String(Math.random()).slice(2, 8)}`,
-    colleagueHasPermission: (userId: string, id: string) => demoMay(userId, id),
+    colleagueHasPermission: may,
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -3591,13 +3735,9 @@ export function demoRepairRuntime(
     // The ledger as the screens read it: the store's methods, a servisan's payments and the Kas.
     money: {
       query: (name: string, input: Input) => {
-        if (name === 'storeStart') {
+        if (newStore && name === 'storeStart') {
           return Promise.resolve({
-            rows: [
-              newStore
-                ? { firstPaidAt: null, cashCounted: false }
-                : { firstPaidAt: HARNESS_NOW - 90 * 86_400_000, cashCounted: true },
-            ],
+            rows: [{ firstPaidAt: null, cashCounted: false }],
             nextCursor: null,
           });
         }
@@ -3613,7 +3753,7 @@ export function demoRepairRuntime(
           return Promise.resolve({
             rows: [
               {
-                balance: -paid,
+                balance: 0 - paid,
                 charged: 0,
                 reduced: 0,
                 paid,
@@ -3626,14 +3766,7 @@ export function demoRepairRuntime(
         return ledger.query(name, input);
       },
       qris,
-      run: async (name: string, input: Input) => {
-        const result = await ledger.run(name, input);
-        const document = input['document'] as { readonly id: string } | undefined;
-        if (document !== undefined) syncTicketMoney(document.id);
-        else if (name === 'voidPayment') tickets.forEach((t) => syncTicketMoney(t.id));
-        notify();
-        return result;
-      },
+      run: runMoney,
       hasPermission: (id: string) => permitted.has(id),
       colleagueHasPermission: () => false,
       limitOf: (id: string) => demoLimitOf(actor, permitted, id),
@@ -3686,8 +3819,13 @@ export function demoRepairRuntime(
         hasPermission: (id) => permitted.has(id),
         limitOf: (id) => demoLimitOf(actor, permitted, id),
         item: inventory.demoItem,
+        listed: inventory.demoListed,
+        itemDocuments: inventory.demoItemDocuments,
+        userId: () => actor.userId,
+        priced: inventory.demoPriced,
+        isItemCategory: inventory.demoIsCategory,
         takeBack: inventory.takeBackDemoStock,
-        judgePayments: (payments) => ledger.judgePayments(payments),
+        judgePayments: ledger.judgePayments,
         countedSince: (saleId, at) => ledger.countedSince(saleId, at),
         approvedDiscounts: (saleId) =>
           approvals.approvedInputs(SALES_APPROVAL_KIND.discount, saleId).map((asked) => ({
@@ -3697,21 +3835,8 @@ export function demoRepairRuntime(
         productOf: inventory.demoProductOf,
         notify,
         joinedInto: (id) => joinedInto.get(id) ?? null,
-        customers: () => {
-          const byCustomer = new Map<string, DemoCustomer>();
-          for (const t of tickets) {
-            const seen = byCustomer.get(t.customerId);
-            byCustomer.set(t.customerId, {
-              id: t.customerId,
-              name: t.customerName,
-              phone: t.customerPhone,
-              createdAt: Math.min(seen?.createdAt ?? t.createdAt, t.createdAt),
-              repairs: (seen?.repairs ?? 0) + 1,
-              lastRepairAt: Math.max(seen?.lastRepairAt ?? 0, t.createdAt),
-            });
-          }
-          return [...byCustomer.values()];
-        },
+        added: tillCustomers,
+        customers: () => [...phoneCustomers().values()],
         itemName: inventory.demoItemName,
         itemNamed: inventory.demoItemNamed,
         paidCart: (cart) => {
@@ -3719,7 +3844,7 @@ export function demoRepairRuntime(
             id: `m-${cart.id}`,
             document: { kind: SALES_DOCUMENT_KIND, id: cart.id, label: cart.saleNumber },
             account: ledger.qrisAccount(),
-            amount: cart.paid,
+            amount: cart.total,
             at: cart.paidAt,
             provider: 'xendit',
           });
@@ -3730,7 +3855,9 @@ export function demoRepairRuntime(
         categories: inventory.demoCategories,
         swap: inventory.swapDemoStock,
         sellerName: () => actor.name,
-        now: () => HARNESS_NOW,
+        clock,
+        judgeReduction: ({ id, saleNumber, total }) =>
+          ledger.judgeReduction({ kind: SALES_DOCUMENT_KIND, id, label: saleNumber }, total),
         cancel: (sale) => {
           void ledger.run('reduceCharge', {
             document: { kind: SALES_DOCUMENT_KIND, id: sale.id, label: sale.saleNumber },
@@ -3738,7 +3865,7 @@ export function demoRepairRuntime(
             reason: 'Penjualan dibatalkan',
           });
         },
-        exchange: ({ from, to, taken, moved }) => {
+        exchange: ({ from, to, taken, moved, at }) => {
           const document = (sale: { saleId: string; saleNumber: string }) => ({
             kind: SALES_DOCUMENT_KIND,
             id: sale.saleId,
@@ -3749,18 +3876,24 @@ export function demoRepairRuntime(
             to: document(to),
             taken,
             moved,
-            at: HARNESS_NOW,
+            at,
           });
         },
         owedOn: (saleId) => ledger.documentMoney(saleId)?.balance ?? 0,
-        depositLeft: (customerId) => ledger.depositLeft(customerId),
+        paidOn: (id) => {
+          const money = ledger.documentMoney(id);
+          return money === null
+            ? null
+            : { amount: -money.balance, since: Math.min(...money.entries.map((e) => e.createdAt)) };
+        },
+        depositOf: ledger.depositOf,
         openedDeposits: () => ledger.openedDeposits(),
         openingBonCharge: ({ id, amount, cancelled }) => {
           const document = openingBonDocument(id);
           if (cancelled) {
             void ledger.run('reduceCharge', { document, amount, reason: 'Catatan dibatalkan' });
           } else {
-            ledger.recordCharge({ document, amount });
+            ledger.recordCharge({ document, amount, account: SYSTEM_ACCOUNT.openingBalance });
           }
         },
         openDeposit: ({ customerId, amount }) => {
@@ -3780,6 +3913,7 @@ export function demoRepairRuntime(
           ledger.recordCharge({
             document: { kind: SALES_DOCUMENT_KIND, id: bon.id, label: bon.saleNumber },
             amount: bon.total,
+            account: SYSTEM_ACCOUNT.salesRevenue,
             at: bon.soldAt,
           });
         },
@@ -3788,7 +3922,12 @@ export function demoRepairRuntime(
             inventory.sellDemoStock(line.itemId, line.qty, { id: sale.id, label: sale.saleNumber });
           }
           const document = { kind: SALES_DOCUMENT_KIND, id: sale.id, label: sale.saleNumber };
-          ledger.recordCharge({ document, amount: sale.total });
+          ledger.recordCharge({
+            document,
+            amount: sale.total,
+            account: SYSTEM_ACCOUNT.salesRevenue,
+            at: sale.soldAt,
+          });
           sale.payments.forEach((payment, i) => {
             ledger.recordPayment({
               id: `m-${sale.id}-${String(i)}`,
@@ -3798,7 +3937,7 @@ export function demoRepairRuntime(
               tendered: payment.tendered ?? null,
               ...(payment.depositOf === undefined ? {} : { depositOf: payment.depositOf }),
               // Paid at the sale: stamped with it, as the core stamps a sale's unit.
-              at: HARNESS_NOW,
+              at: sale.soldAt,
             });
           });
         },
@@ -3840,7 +3979,7 @@ export function demoRepairRuntime(
     },
     technicians: () =>
       Promise.resolve(TECHNICIANS.map((id) => ({ id, name: DEMO_NAMES.get(id) ?? id }))),
-    capturePhoto: () => Promise.resolve({ mediaRef: demoMedia() }),
+    capturePhoto: () => Promise.resolve({ mediaRef: demoTaken() }),
     readPriceList: (mediaId: string) => {
       const page = priceListPages.get(mediaId) ?? demoPriceListPage(priceListPages.size);
       priceListPages.set(mediaId, page);
@@ -3920,22 +4059,30 @@ export function demoRepairRuntime(
     [moneyModule, runtime.money],
     [approvalsModule, runtime.approvals],
   ] as const;
+  type Declarations = Readonly<Record<string, { readonly permission: string | null }>>;
   type Ask = (name: string, input: unknown) => Promise<unknown>;
-  // Kept before the ports are judged: a command reads what its person may not list themselves.
+  // Kept before the ports are judged: a command's reads are judged by the permission they need.
   const asks = modules.map(([module, port]) => ({
     id: module.id as string,
     queries: module.queries as Readonly<Record<string, { readonly permission: string }>>,
     ask: (port as unknown as { readonly query: Ask }).query,
   }));
-  const run: DemoCommands = {
+  const asCommands: DemoCommands = {
     context: () => ({
       tenantId: DEMO_TENANT_ID,
       storeId: DEMO_STORE_ID,
       deviceId: 'd-demo',
       userId: actor.userId,
     }),
-    holds: demoMay,
+    holds: may,
+    permissionOf: (opType) =>
+      modules
+        .map(([{ operations }]) => (operations as Declarations)[opType])
+        .find((declared) => declared !== undefined)?.permission,
     read: (query, input) => {
+      if (!holds(query.permission)) {
+        return Promise.reject(new DomainError('PERMISSION_DENIED', { target: query.name }));
+      }
       // The module that declares it; one only commands ask goes by whose permission it needs.
       const owner =
         asks.find(({ queries }) => queries[query.name]?.permission === query.permission) ??
@@ -3947,17 +4094,17 @@ export function demoRepairRuntime(
   return judgedPort(
     repairModule,
     Object.assign(runtime, {
-      inventory: judgedPort(inventoryModule, runtime.inventory, holds, run),
-      purchasing: judgedPort(purchasingModule, runtime.purchasing, holds, run),
-      pay: judgedPort(payModule, runtime.pay, holds, run),
-      sales: judgedPort(salesModule, runtime.sales, holds, run),
-      money: judgedPort(moneyModule, runtime.money, holds, run),
+      inventory: judgedPort(inventoryModule, runtime.inventory, holds, asCommands),
+      purchasing: judgedPort(purchasingModule, runtime.purchasing, holds, asCommands),
+      pay: judgedPort(payModule, runtime.pay, holds, asCommands),
+      sales: judgedPort(salesModule, runtime.sales, holds, asCommands),
+      money: judgedPort(moneyModule, runtime.money, holds, asCommands),
       approvals: judgedPort(approvalsModule, runtime.approvals, holds),
       conflicts: judgedPort(platformModule, runtime.conflicts, holds),
       searchWords: judgedPort(platformModule, runtime.searchWords, holds),
     }),
     holds,
-    run,
+    asCommands,
   ) as unknown as DemoRepairRuntime;
 }
 

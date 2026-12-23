@@ -133,12 +133,16 @@ const LESSONS: readonly {
       ['Beri tahu Yohana harganya.', READ],
       ['Beri tahu Yohana kapan HP selesai.', READ],
       ['Semua benar. Simpan servisan.', 'repair.desk.intake.save'],
+      ['Cetak tanda terimanya.', 'repair.desk.print.submit'],
+      ['Beri tanda terimanya kepada Yohana.', READ],
+      ['Simpan HP di rak menurut nomornya.', READ],
     ],
   },
   {
     id: 'handover',
     steps: [
       ['Tekan Serahkan HP.', 'repair.desk.start.handover'],
+      ['Lihat nomor di tanda terimanya. Tulis: 0006', 'repair.desk.board.search', '0006'],
       ['Pilih Markus Yikwa.', 'repair.desk.board.table.row.t-7'],
       ['HP sudah selesai. Tekan Serahkan HP.', 'repair.desk.ticket.action.handover'],
       [
@@ -167,6 +171,8 @@ const LESSONS: readonly {
       ['Foto Markus menerima HP.', 'repair.desk.handover.photo'],
       ['Minta tanda tangan Markus.', 'repair.desk.handover.signature'],
       ['Semua lengkap. Tekan Serahkan HP.', 'repair.desk.handover.submit'],
+      ['Cetak nota servisannya.', 'repair.desk.print.submit'],
+      ['Beri nota dan HP kepada Markus. Garansinya tertulis di nota.', READ],
     ],
   },
   {
@@ -183,6 +189,8 @@ const LESSONS: readonly {
       ],
       ['Beri kembalian Rp\u00a025.000.', READ],
       ['Tekan Simpan penjualan.', 'sales.desk.sell.cart.save'],
+      ['Tekan Cetak struk.', 'sales.desk.sell.cart.print'],
+      ['Beri kabel dan struknya kepada pelanggan.', READ],
     ],
   },
   {
@@ -218,6 +226,69 @@ const LESSONS: readonly {
       ['HP sudah baik. Tekan Selesai dikerjakan.', 'repair.desk.ticket.action.markRepaired'],
       ['Foto HP yang sudah diperbaiki.', 'repair.desk.work.after.take'],
       ['Foto sudah ada. Tekan Selesai dikerjakan.', 'repair.desk.work.after.submit'],
+      ['Kembalikan HP ke rak menurut nomornya.', READ],
+    ],
+  },
+  {
+    id: 'tell',
+    steps: [
+      ['Tekan Servisan.', 'nav.repair'],
+      ['Pilih Siap diambil.', 'repair.desk.board.views.pickup'],
+      ['Pilih HP Ester Mandowen.', 'repair.desk.board.table.row.t-4'],
+      ['Tekan Kabari pelanggan.', 'repair.desk.ticket.action.message'],
+      ['WhatsApp terbuka dan pesannya sudah ditulis. Tekan kirim di sana.', READ],
+    ],
+  },
+  {
+    id: 'ask',
+    steps: [
+      ['Tekan Servisan.', 'nav.repair'],
+      ['Pilih HP Markus Wenda.', 'repair.desk.board.table.row.t-12'],
+      ['Tekan Konfirmasi harga.', 'repair.desk.ticket.action.decidePrice'],
+      ['Telepon Markus. Sebutkan harga baterai dan total barunya.', READ],
+      ['Markus setuju. Tekan Setuju.', 'repair.desk.proposal.agree'],
+    ],
+  },
+  {
+    id: 'claim',
+    steps: [
+      ['Tekan Servisan.', 'nav.repair'],
+      ['Lihat nomor di notanya. Tulis: 0005', 'repair.desk.board.search', '0005'],
+      ['Pilih HP Yakob Tabuni.', 'repair.desk.board.table.row.t-8'],
+      ['Lihat garansinya. Masih berlaku.', READ],
+      ['Tekan Klaim garansi.', 'repair.desk.ticket.action.warrantyClaim'],
+      ['Tulis kerusakannya: layar\u00a0mati', 'repair.desk.intake.complaint', 'layar mati'],
+      ['Layar mati. Pilih Rusak.', 'repair.desk.intake.check.screen.issue'],
+      ['Tekan Ambil semua foto.', 'repair.desk.intake.photo.all'],
+      ['Masih garansi. Yakob tidak membayar.', READ],
+      ['Semua benar. Simpan servisan.', 'repair.desk.intake.save'],
+      ['Cetak tanda terimanya.', 'repair.desk.print.submit'],
+      ['Beri tanda terimanya kepada Yakob.', READ],
+      ['Simpan HP di rak menurut nomornya.', READ],
+    ],
+  },
+  {
+    id: 'check',
+    steps: [
+      ['Tekan Servisan.', 'nav.repair'],
+      ['Pilih Di toko.', 'repair.desk.board.views.inStore'],
+      ['Tekan Cek HP.', 'repair.desk.board.check.start'],
+      ...['t-12', 't-11', 't-7', 't-5', 't-4', 't-3', 't-2', 't-1', 't-13'].map((id): Do => [
+        'Cari nomor ini di rak. HP-nya ada? Centang.',
+        `repair.desk.check.tick.${id}`,
+      ]),
+      ['Semua ada. Tekan Simpan hasil cek.', 'repair.desk.check.save'],
+    ],
+  },
+  {
+    id: 'deposit',
+    steps: [
+      ['Tekan Kas.', 'nav.kas'],
+      ['Tekan Uang keluar/masuk.', 'money.desk.kas.move'],
+      ['Tulis jumlahnya: Rp\u00a01.000.000', 'money.desk.move.amount', '1000000'],
+      ['Tulis keterangan: setoran\u00a0toko', 'money.desk.move.reason', 'setoran toko'],
+      ['Pilih Setor ke bank.', 'money.desk.move.kind.deposit'],
+      ['Tekan Simpan.', 'money.desk.move.submit'],
     ],
   },
   {

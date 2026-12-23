@@ -10,8 +10,9 @@ import type {
 } from '@bolusi/device/bootstrap/assistant';
 import { clsx } from 'clsx';
 import type { SummaryFindingView, SummaryView } from '@bolusi/device/models/assistant/summary';
-import type { ChartsFailure } from '@bolusi/device/bootstrap/ai-transport';
+import type { ChartsFailure, ReminderRefusal } from '@bolusi/device/bootstrap/ai-transport';
 import {
+  askedBack,
   ASSISTANT_EXAMPLES,
   ASSISTANT_QUESTION_MAX,
   askStepText,
@@ -22,8 +23,10 @@ import {
   forgottenLater,
   memoryGroups,
   openChoices,
+  retriable,
   transcribedText,
   type AnsweredDraft,
+  type AnsweredWork,
   voiceFailure,
   voiceListening,
   type AssistantConversation,
@@ -32,15 +35,21 @@ import {
 } from '@bolusi/device/models/assistant/model';
 import { openingGreeting, type OpeningPoint } from '@bolusi/device/models/assistant/opening';
 import { answerBlocks } from '@bolusi/device/models/assistant/answer';
+import type { AssistantReminder } from '@bolusi/device/models/assistant/reminders';
+import type { ScreenOpener } from '@bolusi/modules/repair';
 import { type AiMemory, type AskChoice } from '@bolusi/schemas';
 import { holdLastWord, t } from '@bolusi/i18n';
 import {
+  draftReceipt,
+  keptPhotos,
   useChartSaves,
   useChat,
+  type ChatPhotoParts,
   useKeptHistory,
   useLoaded,
   useHeld,
   useMemories,
+  useReminders,
   useLearned,
   type ChatMemories,
   useFindingVerdicts,
@@ -76,6 +85,7 @@ import {
   CornerDownRight,
   MessageCircleQuestion,
   MessageSquarePlus,
+  Bell,
   Bookmark,
   BookmarkX,
   Plus,
@@ -96,6 +106,8 @@ import {
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { AnswerBlocks, AnswerFoot, type SourceProps } from './AnswerView.js';
+import { AddPhoto, AskedPhotos, StagedPhotos } from './QuestionPhotos.js';
+import { ReminderDraftCard, ReminderHeading, ReminderNews, Reminders } from './Reminders.js';
 
 const TEST_ID = 'desktop.assistant';
 /**
@@ -103,7 +115,7 @@ const TEST_ID = 'desktop.assistant';
  * `leave` before going to its record, so Tanya AI opened next goes on in this conversation.
  */
 export type DraftCards = (
-  draft: AnsweredDraft,
+  draft: AnsweredWork,
   leave: () => void,
   /** A later answer here changed it: only that one is saved. */
   corrected: boolean,
@@ -118,10 +130,13 @@ const SUMMARY_OPENING = 'summary';
 export function AssistantPage({
   controls,
   onBack,
+  photoParts,
   draftCards = NO_CARDS,
   records,
+  screenOpener,
   left,
   summaryDay,
+  toldIn,
   offline = false,
 }: {
   readonly controls: AssistantControls;
@@ -129,20 +144,28 @@ export function AssistantPage({
   readonly offline?: boolean | undefined;
   /** Back to Beranda, where Tanya AI opens from. */
   readonly onBack: () => void;
+  /** This PC's webcam and files; absent, a question carries no photo. */
+  readonly photoParts?: ChatPhotoParts | undefined;
   /** The card a drafted piece of work is checked and saved on; absent where none can be. */
   readonly draftCards?: DraftCards | undefined;
   /** Finds the records an answer lists on this PC and opens them; absent, they are only read. */
   readonly records?: HeldRecords | undefined;
+  /** Opens the screen an answer is about; absent, it is only told where that is. */
+  readonly screenOpener?: ScreenOpener | undefined;
   /** The conversation left to open a record from it, to go on in. */
   readonly left?: LeftChat | undefined;
   /** Opens on this store day's summary (from the evening notification or Beranda). */
   readonly summaryDay?: string | undefined;
+  /** Opens the conversation a reminder was told in (from its notification). */
+  readonly toldIn?: string | undefined;
 }): React.JSX.Element {
   const chat = useChat<AssistantOutcome>({
     ask: controls.ask,
     keptOf: assistantKept,
     rate: controls.rateTurn,
     maxLength: ASSISTANT_QUESTION_MAX,
+    photoQuestion: t('auth.assistant.photo.question'),
+    photoParts,
   });
   const verdicts = useFindingVerdicts(controls.judgeFinding);
   const history = useKeptHistory<AssistantConversation, ChartsFailure>(
@@ -158,6 +181,12 @@ export function AssistantPage({
   const memories = useMemories<AssistantMemory, ChartsFailure>(controls);
   const { state: memoryState, open: openMemories, close: closeMemories } = memories.list;
   const inMemories = memoryState.kind !== 'closed';
+  const reminders = useReminders<AssistantReminder, ChartsFailure, ReminderRefusal>(controls);
+  const { open: openReminders, close: closeReminders } = reminders.list;
+  const inReminders = reminders.list.state.kind !== 'closed';
+  const inList = inMemories || inReminders;
+  const [dropping, setDropping] = useState<AssistantReminder | null>(null);
+  const { saw: sawTold } = reminders;
   const [forgetting, setForgetting] = useState<Note | null>(null);
   const loadOpening = useHeld<OpeningListed, ChartsFailure>(controls.opening);
   const saves = useChartSaves(controls.saveChart);
@@ -167,14 +196,23 @@ export function AssistantPage({
       setOpening(id);
       setOpenFailed(null);
       closeMemories();
+      closeReminders();
       const kept = chat.opening();
       void opened.then((outcome) => {
         setOpening((now) => (now === id ? null : now));
         if (!kept.wanted()) return;
         if (outcome.kind === 'opened') {
+          sawTold(outcome.id);
           kept.show(
             outcome.id,
-            outcome.turns.map((turn) => ({ ...turn, stopped: false, step: null, written: '' })),
+            outcome.turns.map(({ photos, ...turn }) => ({
+              ...turn,
+              photos: keptPhotos(photos, (id) => controls.questionPhoto(outcome.id, id)),
+              offered: false,
+              stopped: false,
+              step: null,
+              written: '',
+            })),
           );
         } else {
           setOpenFailed(
@@ -186,7 +224,7 @@ export function AssistantPage({
         }
       });
     },
-    [chat, closeMemories, historyGone],
+    [chat, closeMemories, closeReminders, controls, historyGone, sawTold],
   );
   const open = useCallback(
     (id: string) => load(id, controls.openConversation(id)),
@@ -202,8 +240,9 @@ export function AssistantPage({
     started.current = true;
     const last = left?.take() ?? null;
     if (summaryDay !== undefined) openSummary(summaryDay);
+    else if (toldIn !== undefined) open(toldIn);
     else if (last !== null) open(last);
-  }, [left, open, openSummary, summaryDay]);
+  }, [left, open, openSummary, summaryDay, toldIn]);
   const { conversationId } = chat;
   const corrected = useMemo(() => correctedAnswers(chat.turns), [chat.turns]);
   const later = useMemo(() => forgottenLater(chat.turns), [chat.turns]);
@@ -233,6 +272,18 @@ export function AssistantPage({
           }),
     };
   }, [conversationId, left, records]);
+  // Back from a screen an answer opened is on that answer again.
+  const openingScreen = useMemo((): ScreenOpener | undefined => {
+    if (screenOpener === undefined) return undefined;
+    return (screen) => {
+      const open = screenOpener(screen);
+      if (open === undefined) return undefined;
+      return () => {
+        left?.keep(conversationId);
+        open();
+      };
+    };
+  }, [conversationId, left, screenOpener]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={TEST_ID}>
@@ -251,10 +302,11 @@ export function AssistantPage({
             variant="secondary"
             icon={MessageSquarePlus}
             label={t('auth.assistant.newChat')}
-            disabled={chat.turns.length === 0 && !inMemories}
+            disabled={chat.turns.length === 0 && !inList}
             onClick={() => {
               chat.reset();
               closeMemories();
+              closeReminders();
             }}
             data-testid={`${TEST_ID}.new`}
           />
@@ -266,24 +318,34 @@ export function AssistantPage({
             onClick={() => openSummary()}
             data-testid={`${TEST_ID}.summaryOpen`}
           />
-          <button
-            type="button"
-            aria-current={inMemories ? 'true' : undefined}
-            className={`-mx-2 flex items-center gap-2 rounded-md p-2 text-left text-small font-medium text-text hover:bg-surface-alt focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary ${
-              inMemories ? 'bg-surface-alt' : ''
-            }`}
-            onClick={openMemories}
-            data-testid={`${TEST_ID}.memoriesOpen`}
-          >
-            <Bookmark size={16} className="shrink-0 text-primary" aria-hidden />
-            {t('auth.assistant.memory.title')}
-          </button>
+          <div className="-mx-2 flex flex-col">
+            <ListLink
+              icon={Bell}
+              label={t('auth.assistant.reminder.title')}
+              current={inReminders}
+              onOpen={() => {
+                closeMemories();
+                openReminders();
+              }}
+              testId={`${TEST_ID}.remindersOpen`}
+            />
+            <ListLink
+              icon={Bookmark}
+              label={t('auth.assistant.memory.title')}
+              current={inMemories}
+              onOpen={() => {
+                closeReminders();
+                openMemories();
+              }}
+              testId={`${TEST_ID}.memoriesOpen`}
+            />
+          </div>
           <h2 className="text-small font-semibold text-text-muted">
             {t('auth.assistant.history.title')}
           </h2>
           <History
             history={history}
-            current={inMemories ? null : chat.conversationId}
+            current={inList ? null : chat.conversationId}
             opening={opening}
             onOpen={open}
             onRemove={setRemoving}
@@ -291,6 +353,17 @@ export function AssistantPage({
         </aside>
         {inMemories ? (
           <Memories memories={memories} onForget={setForgetting} />
+        ) : inReminders ? (
+          <Reminders
+            reminders={reminders}
+            onAsk={(question) => {
+              closeReminders();
+              chat.reset();
+              chat.ask(question);
+            }}
+            onOpenTold={open}
+            onRemove={setDropping}
+          />
         ) : (
           <Conversation
             chat={chat}
@@ -299,28 +372,47 @@ export function AssistantPage({
             onSawLearned={controls.sawMemories}
             loading={opening !== null}
             onOpenSummary={() => openSummary()}
+            news={<ReminderNews news={reminders.news} onOpen={open} />}
             isWaiting={(one) => isAsked(one, memories)}
             remembered={(one, main) => (
               <Remembered
                 memory={one}
                 memories={memories}
-                main={main}
+                // Once something waits to be sent, sending it is.
+                main={main && !chat.canAsk}
                 gone={later.has(one.id)}
                 onForget={() => setForgetting(one)}
               />
             )}
             transcribe={controls.transcribe}
-            draftCards={(draft) =>
-              draftCards(
-                draft,
-                () => left?.keep(conversationId),
-                draft.turnId !== null && corrected.has(draft.turnId),
-              )
-            }
+            draftCards={(answered) => {
+              const { draft, turnId } = answered;
+              const replaced = turnId !== null && corrected.has(turnId);
+              if (draft.kind !== 'assistant.reminder') {
+                const receipt = draftReceipt(
+                  chat.turns.map((turn) => ({ ...turn, askedBack: askedBack(turn.outcome) })),
+                  answered,
+                );
+                return draftCards(
+                  { ...answered, draft, receipt },
+                  () => left?.keep(conversationId),
+                  replaced,
+                );
+              }
+              return turnId === null ? null : (
+                <ReminderDraftCard
+                  draft={draft}
+                  turnId={turnId}
+                  corrected={replaced}
+                  reminders={reminders}
+                />
+              );
+            }}
             openFailed={openFailed}
             offline={offline}
             verdicts={verdicts}
             records={heldRecords}
+            screenOpener={openingScreen}
             figureAction={(key, spec) => (
               <SaveChart state={saves.state(key)} onSave={() => saves.save(key, spec)} />
             )}
@@ -360,7 +452,53 @@ export function AssistantPage({
         onCancel={() => setForgetting(null)}
         testId={`${TEST_ID}.confirmForget`}
       />
+      <ConfirmDialog
+        open={dropping !== null}
+        title={t('auth.assistant.reminder.confirm')}
+        message={t('auth.assistant.reminder.confirmBody', { title: dropping?.title ?? '' })}
+        confirmLabel={t('core.action.delete')}
+        cancelLabel={t('core.action.back')}
+        closeLabel={t('core.action.close')}
+        destructive
+        onConfirm={() => {
+          if (dropping !== null) reminders.remove(dropping.id);
+          setDropping(null);
+        }}
+        onCancel={() => setDropping(null)}
+        testId={`${TEST_ID}.confirmReminder`}
+      />
     </div>
+  );
+}
+
+/** One of the lists that stand beside the conversation. */
+function ListLink({
+  icon: Glyph,
+  label,
+  current,
+  onOpen,
+  testId,
+}: {
+  readonly icon: LucideIcon;
+  readonly label: string;
+  readonly current: boolean;
+  readonly onOpen: () => void;
+  readonly testId: string;
+}): React.JSX.Element {
+  return (
+    <button
+      type="button"
+      aria-current={current ? 'true' : undefined}
+      className={clsx(
+        'flex items-center gap-2 rounded-md p-2 text-left text-small font-medium text-text hover:bg-surface-alt focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary',
+        current && 'bg-surface-alt',
+      )}
+      onClick={onOpen}
+      data-testid={testId}
+    >
+      <Glyph size={16} className="shrink-0 text-primary" aria-hidden />
+      {label}
+    </button>
   );
 }
 
@@ -673,7 +811,9 @@ function HistoryRows({
             onClick={() => onOpen(conversation.id)}
             data-testid={`${TEST_ID}.conversation`}
           >
-            <span className="text-small font-medium text-text">{conversation.title}</span>
+            <span className="text-pretty text-small font-medium text-text">
+              {holdLastWord(conversation.title)}
+            </span>
             {conversation.found === null ? null : (
               <span className="text-small text-text">{conversation.found}</span>
             )}
@@ -722,8 +862,8 @@ const CARD =
 
 /**
  * What Tanya AI says first, a titled section for each kind: what needs a look in the stores now,
- * each a tap from its question, what waits for this owner's yes, what was just remembered, then
- * questions to start from. Where nothing can be counted, only the questions.
+ * each a tap from its question, what their reminders told, what waits for this owner's yes, what was
+ * just remembered, then questions to start from. Where nothing can be counted, only the questions.
  */
 function Opening({
   load,
@@ -731,10 +871,13 @@ function Opening({
   onSawLearned,
   learnedNote,
   isWaiting,
+  news: told,
   onAsk,
   onOpenSummary,
 }: {
   readonly load: AssistantControls['opening'];
+  /** What their reminders told since they last looked. */
+  readonly news: ReactNode;
   readonly loadLearned: AssistantControls['memories'];
   readonly onSawLearned: AssistantControls['sawMemories'];
   readonly learnedNote: (memory: Note, main: boolean) => ReactNode;
@@ -770,6 +913,7 @@ function Opening({
             </p>
           )}
         </div>
+        {state.kind === 'loading' ? null : told}
         {points.length === 0 ? null : (
           <Section
             title={t('auth.assistant.summary.looks')}
@@ -867,6 +1011,7 @@ function Conversation({
   onSawLearned,
   loading,
   onOpenSummary,
+  news,
   remembered,
   isWaiting,
   transcribe,
@@ -875,6 +1020,7 @@ function Conversation({
   offline,
   verdicts,
   records,
+  screenOpener,
   figureAction,
 }: SourceProps & {
   readonly chat: ChatState<AssistantOutcome>;
@@ -884,6 +1030,7 @@ function Conversation({
   /** A kept conversation is on its way: nothing is said before it. */
   readonly loading: boolean;
   readonly onOpenSummary: () => void;
+  readonly news: ReactNode;
   readonly offline: boolean;
   readonly verdicts: FindingVerdicts;
   readonly transcribe: AssistantControls['transcribe'];
@@ -939,10 +1086,18 @@ function Conversation({
       ? last.key
       : null;
   useEffect(() => {
-    if (drafted === null) return;
+    if (drafted === null) return undefined;
     const cards = scroller.current?.querySelectorAll(`[data-testid="${TEST_ID}.draft"]`);
     const card = cards?.[cards.length - 1];
-    if (card instanceof HTMLElement) card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    if (!(card instanceof HTMLElement)) return undefined;
+    // The card takes its height once this device has read what became of the draft.
+    const observer = new ResizeObserver(() => {
+      if (card.offsetHeight === 0) return;
+      observer.disconnect();
+      card.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    });
+    observer.observe(card);
+    return () => observer.disconnect();
   }, [drafted]);
   const followUps =
     last?.outcome?.kind === 'answered' && !last.hidden ? last.outcome.answer.followUps : [];
@@ -984,6 +1139,7 @@ function Conversation({
               onSawLearned={onSawLearned}
               learnedNote={remembered}
               isWaiting={isWaiting}
+              news={news}
               onAsk={chat.ask}
               onOpenSummary={onOpenSummary}
             />
@@ -1001,12 +1157,13 @@ function Conversation({
                 <Turn
                   turn={turn}
                   asking={chat.asking}
-                  onAsk={chat.ask}
+                  onAgain={() => chat.again(turn.key)}
                   onRate={(helpful) => chat.rate(turn.key, helpful)}
                   draftCards={draftCards}
                   remembered={remembered}
                   verdicts={verdicts}
                   records={records}
+                  screenOpener={screenOpener}
                   figureAction={figureAction}
                 />
                 {latest ? followUpList : null}
@@ -1017,6 +1174,14 @@ function Conversation({
       </div>
       <form
         className="border-t border-border bg-surface px-6 py-3"
+        onPaste={(event) => {
+          // Cells and formatted text come with a picture of themselves: the text is what is pasted.
+          if (offline || event.clipboardData.getData('text/plain') !== '') return;
+          const picture = [...event.clipboardData.files].find(({ type }) =>
+            type.startsWith('image/'),
+          );
+          if (picture !== undefined && chat.photos.paste(picture)) event.preventDefault();
+        }}
         onSubmit={(event) => {
           event.preventDefault();
           if (!voice.busy && !offline) chat.submit();
@@ -1031,6 +1196,7 @@ function Conversation({
               dismissLabel={t('core.action.close')}
             />
           )}
+          <StagedPhotos photos={chat.photos} />
           {voice.busy ? (
             <VoiceBar voice={voice} />
           ) : (
@@ -1045,6 +1211,11 @@ function Conversation({
                 choices.length > 0 ? 'auth.assistant.choice.own' : 'auth.assistant.placeholder',
               )}
               label={t('auth.assistant.field')}
+              leading={
+                offline || chat.photos.sources.length === 0 ? undefined : (
+                  <AddPhoto photos={chat.photos} onAdded={() => field.current?.focus()} />
+                )
+              }
               maxLength={ASSISTANT_QUESTION_MAX}
               onSend={chat.submit}
               canSend={chat.canAsk && !offline}
@@ -1163,17 +1334,18 @@ function Suggestion({
 function Turn({
   turn,
   asking,
-  onAsk,
+  onAgain,
   onRate,
   draftCards,
   remembered,
   verdicts,
   records,
+  screenOpener,
   figureAction,
 }: SourceProps & {
   readonly turn: ChatTurn<AssistantOutcome>;
   readonly asking: boolean;
-  readonly onAsk: (question: string) => void;
+  readonly onAgain: () => void;
   readonly onRate: (helpful: boolean) => void;
   readonly draftCards: (draft: AnsweredDraft) => ReactNode;
   readonly remembered: (memory: Note, main: boolean) => ReactNode;
@@ -1200,12 +1372,19 @@ function Turn({
   }
   return (
     <article className="flex flex-col gap-3" data-testid={`${TEST_ID}.turn`}>
-      <p
-        className="max-w-[85%] self-end whitespace-pre-wrap rounded-lg rounded-br-sm bg-info-bg px-4 py-2 text-body text-text"
-        data-testid={`${TEST_ID}.asked`}
-      >
-        {turn.question}
-      </p>
+      {turn.reminded !== null ? (
+        <ReminderHeading title={turn.question} at={turn.reminded} />
+      ) : (
+        <>
+          <AskedPhotos photos={turn.photos} />
+          <p
+            className="max-w-[85%] self-end whitespace-pre-wrap rounded-lg rounded-br-sm bg-info-bg px-4 py-2 text-body text-text"
+            data-testid={`${TEST_ID}.asked`}
+          >
+            {turn.question}
+          </p>
+        </>
+      )}
       {outcome === null ? (
         turn.stopped ? (
           <div className="flex flex-wrap items-center gap-x-3" data-testid={`${TEST_ID}.stopped`}>
@@ -1215,7 +1394,7 @@ function Turn({
                 variant="text"
                 icon={RotateCcw}
                 label={t('auth.assistant.askAgain')}
-                onClick={() => onAsk(turn.question)}
+                onClick={onAgain}
                 data-testid={`${TEST_ID}.askAgain`}
               />
             )}
@@ -1232,9 +1411,10 @@ function Turn({
         ) : (
           <div className="flex flex-col gap-3" data-testid={`${TEST_ID}.writing`}>
             <AnswerBlocks
-              blocks={answerBlocks(turn.written, [])}
+              blocks={answerBlocks(turn.written, [], true)}
               writing
               records={undefined}
+              screenOpener={undefined}
               figureAction={() => null}
             />
           </div>
@@ -1244,6 +1424,17 @@ function Turn({
           tone={outcome.kind === 'offline' ? 'warning' : 'danger'}
           icon={outcome.kind === 'offline' ? WifiOff : CircleAlert}
           message={assistantFailure(outcome.kind)}
+          action={
+            asking || !retriable(outcome.kind) ? null : (
+              <Button
+                variant="secondary"
+                size="sm"
+                label={t('auth.assistant.askAgain')}
+                onClick={onAgain}
+                data-testid={`${TEST_ID}.askAgain`}
+              />
+            )
+          }
         />
       ) : turn.hidden ? (
         <p className="text-small italic text-text-muted">{t('auth.assistant.hidden')}</p>
@@ -1256,6 +1447,7 @@ function Turn({
               <AnswerBlocks
                 blocks={outcome.answer.blocks}
                 records={records}
+                screenOpener={screenOpener}
                 figureAction={(key, spec) => figureAction(`${turn.key}:${key}`, spec)}
               />
             )}
@@ -1281,6 +1473,7 @@ function Turn({
               )
             }
             records={records}
+            screenOpener={screenOpener}
             figureAction={(key, spec) => figureAction(`${turn.key}:${key}`, spec)}
           />
         </>

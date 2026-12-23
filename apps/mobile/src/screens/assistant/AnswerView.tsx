@@ -4,6 +4,7 @@
  */
 import type {
   AnswerBlock,
+  AnswerData,
   AnswerNote,
   AnswerRow,
   AnswerSection,
@@ -14,8 +15,10 @@ import type {
 import { listTitle, otherSourcesLabel, shownList } from '@bolusi/device/models/assistant/answer';
 import { t } from '@bolusi/i18n';
 import { useHeldRecords, type HeldRecords } from '@bolusi/modules/screen-kit';
+import { screenTitle, type ScreenOpener } from '@bolusi/modules/repair';
 import type { ChartSpec } from '@bolusi/schemas';
 import {
+  Button,
   Icon,
   Rows,
   Text,
@@ -39,6 +42,8 @@ export interface SourceProps {
   readonly records: HeldRecords | undefined;
   /** Under a figure: keeping it on Beranda. */
   readonly figureFooter: (key: string, spec: ChartSpec) => React.ReactNode;
+  /** Opens a screen of the app the answer is about; no button is drawn for one they may not open. */
+  readonly screenOpener: ScreenOpener | undefined;
 }
 
 export function AnswerBlocks({
@@ -62,7 +67,9 @@ export function AnswerBlocks({
               <View key={block.key} style={styles.points}>
                 {block.points.map((spans, i) => (
                   <View key={i} style={styles.point}>
-                    <Text style={styles.bullet}>{'\u2022'}</Text>
+                    <Text style={[styles.bullet, block.start !== null && styles.number]}>
+                      {block.start !== null ? `${String(block.start + i)}.` : '\u2022'}
+                    </Text>
                     <View style={styles.pointText}>
                       <Words spans={spans} caret={caret && i === block.points.length - 1} />
                     </View>
@@ -110,7 +117,7 @@ export function AnswerFoot({
   rating,
   ...props
 }: SourceProps & {
-  readonly sources: readonly AnswerSource[];
+  readonly sources: readonly AnswerData[];
   readonly rating: React.ReactNode;
 }): React.JSX.Element | null {
   const [open, setOpen] = useState(false);
@@ -145,8 +152,23 @@ function SourceCard({
   source,
   records,
   figureFooter,
-}: SourceProps & { readonly source: AnswerSource }): React.JSX.Element {
+  screenOpener,
+}: SourceProps & { readonly source: AnswerSource }): React.JSX.Element | null {
   const entrance = useEntrance();
+  if (source.kind === 'screen') {
+    const { screen } = source;
+    const open = screenOpener?.(screen);
+    return open === undefined ? null : (
+      <Animated.View style={entrance}>
+        <Button
+          label={t('auth.assistant.openScreen', { name: screenTitle(screen, 'phone') })}
+          variant="secondary"
+          onPress={open}
+          testID={`assistant-open-${screen}`}
+        />
+      </Animated.View>
+    );
+  }
   return (
     <Animated.View style={entrance}>
       {source.kind === 'figure' ? (
@@ -348,6 +370,7 @@ const styles = StyleSheet.create({
   point: { flexDirection: 'row', gap: space.sm },
   // Text, so it grows with the font and stays on the point's first line.
   bullet: { ...type.body, color: color.primary, paddingLeft: space.xs },
+  number: { ...numeric, paddingLeft: 0 },
   pointText: { flex: 1 },
   // The thumbs at the start and the sources at the end; at a large font they take a line each.
   foot: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', columnGap: space.md },

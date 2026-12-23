@@ -3,6 +3,7 @@
 // names a tool and what to pass; each runs here as the person asking. One they may not use says
 // "not allowed" to the model, so an answer never shows Rp 0 for what the person cannot read.
 import {
+  APP_SCREENS,
   ASK_RECORDS_MAX,
   AI_BREAKDOWNS,
   AI_CHOICE_LABEL_MAX,
@@ -13,12 +14,14 @@ import {
   AI_MEMORY_TEXT_MAX,
   AI_MESSAGE_NOTE_MAX,
   AI_ORDER_DRAFT_MAX_LINES,
+  AI_TASK_TEXT_MAX,
   MeasureReq,
   REPORTS,
   storeDayOf,
   type AiFilter,
   type AskLook,
   type ReportTable,
+  AI_INTAKE_DRAFT_MAX_REPAIRS,
 } from '@bolusi/schemas';
 import { INVENTORY_PERMISSION } from '@bolusi/modules/inventory';
 import { MONEY_PERMISSION } from '@bolusi/modules/money';
@@ -28,16 +31,22 @@ import { SALES_PERMISSION } from '@bolusi/modules/sales';
 import { z } from 'zod';
 
 import { ApiError } from '../errors.js';
+import { appHelp, SCREENS_TOLD } from './app-help.js';
 import { APP_TOOLS } from './app-tools.js';
 import { CHAT_TOOLS } from './chat-tools.js';
 import { RECORD_TOOLS } from './record-tools.js';
+import { REMINDER_TOOLS } from './reminder-tools.js';
 import { WHATSAPP_TOOLS } from './whatsapp-tools.js';
 import { runReport } from '../reports/reports.js';
 import { measureBreakdowns, measureFilters, measurePermission, runMeasure } from './catalog.js';
 import { draftedCost } from './cost-draft.js';
+import { draftedIntake } from './intake-draft.js';
 import { draftedMessage } from './message-draft.js';
 import { keeps, type Memory } from './memories.js';
+import { draftedGoodsPrices, draftedRepairPrices } from './price-draft.js';
 import { draftedOrder } from './order-draft.js';
+import { draftedTask } from './task-draft.js';
+import { draftedTransfer } from './transfer-draft.js';
 import type { AiTool, AiToolCall } from './providers.js';
 import {
   findBills,
@@ -78,6 +87,35 @@ const changeable = (person: AskPerson): Memory[] =>
 
 /** What the model reads when its question back was put to the person. */
 export const ASKED = 'asked';
+
+/** How a price moves; the server works out what it becomes. */
+const ASKED_PARTS = z
+  .array(
+    z.object({
+      part: z.string().max(200).describe('the part in their words'),
+      qty: z.number().int(),
+    }),
+  )
+  .min(1)
+  .max(AI_ORDER_DRAFT_MAX_LINES);
+
+const PRICE_STEP = {
+  how: z.enum(['set', 'raise', 'lower']).describe('set = the new price itself'),
+  amountRp: z
+    .number()
+    .int()
+    .optional()
+    .describe('the new price, or by how much it moves; "450rb" = 450000'),
+  percent: z
+    .number()
+    .int()
+    .optional()
+    .describe('by how many percent it moves, instead of amountRp'),
+};
+const THIS_STORE_ONLY = z
+  .boolean()
+  .optional()
+  .describe('true only when they say the price is for this store alone');
 
 const CORRECTS = z
   .boolean()
@@ -130,6 +168,7 @@ export const ASK_TOOLS = {
   ...APP_TOOLS,
   ...CHAT_TOOLS,
   ...RECORD_TOOLS,
+  ...REMINDER_TOOLS,
   ...WHATSAPP_TOOLS,
 
   count: tool({
@@ -547,7 +586,7 @@ export const ASK_TOOLS = {
         ...found(on, ids),
         over: over(args.from, args.to, on.now)!,
         direction: args.direction,
-        readable: on.person.readable,
+        person: on.person,
         ...(args.words === undefined ? {} : { words: args.words }),
       });
       return {
@@ -625,15 +664,7 @@ export const ASK_TOOLS = {
       'Fill in an order of parts from a supplier for the person to check and place, when they ask to order ("pesan 5 LCD A55 ke Sumber Jaya"). A follow-up passes the whole order again with the change.',
     args: z.object({
       supplierId: z.string().optional().describe('the supplier they named'),
-      lines: z
-        .array(
-          z.object({
-            part: z.string().max(200).describe('the part in their words'),
-            qty: z.number().int(),
-          }),
-        )
-        .min(1)
-        .max(AI_ORDER_DRAFT_MAX_LINES),
+      lines: ASKED_PARTS,
       corrects: CORRECTS,
     }),
     look: () => ({ kind: 'draft' }),
@@ -645,6 +676,181 @@ export const ASK_TOOLS = {
       if (order === null) throw new ToolRefusal('Name at least one part.');
       const { draft, readings } = order;
       return { result: { filledIn: draft }, draft, corrects: args.corrects, readings };
+    },
+  }),
+
+  draft_transfer: tool({
+    description:
+      'Fill in goods to send from this store to another store of the business, for the person to check and send, when they ask to send or move them ("kirim 3 LCD A15 ke Manokwari"). A follow-up passes all of it again with the change.',
+    args: z.object({
+      direction: z
+        .enum(['out', 'in'])
+        .describe(
+          'out: the goods leave this store ("kirim ke", "pindahkan ke"); in: they want goods from another store ("minta dari", "ambil dari")',
+        ),
+      toStoreId: z
+        .string()
+        .optional()
+        .describe('the id of the store they named, from STORES GOODS CAN GO TO'),
+      lines: ASKED_PARTS,
+      corrects: CORRECTS,
+    }),
+    look: () => ({ kind: 'draft' }),
+    async run(args, { db, person }) {
+      if (person.sendsTo === null) {
+        throw new ToolRefusal('This person is not allowed to send goods to another store.');
+      }
+      if (args.direction === 'in') {
+        throw new ToolRefusal(
+          'Goods from another store are asked for by the person, not filled in here: Barang, Kiriman, Permintaan, "Minta barang". Tell them that way.',
+        );
+      }
+      const { draft, readings } = await draftedTransfer(db, args, person.sendsTo);
+      return { result: { filledIn: draft }, draft, corrects: args.corrects, readings };
+    },
+  }),
+
+  draft_repair_prices: tool({
+    description:
+      'Fill in new prices of the servisan price list (Daftar harga) for the person to check and save, when they ask to change or add one ("ganti layar A14 original jadi 500rb", "naikkan semua harga baterai 10%"). A follow-up passes the whole change again.',
+    args: z.object({
+      changes: z
+        .array(
+          z.object({
+            repairId: z
+              .string()
+              .optional()
+              .describe('the id of the repair; leave out only when they mean every repair'),
+            gradeId: z.string().optional().describe('the id of its part grade, if they said one'),
+            phones: z
+              .array(
+                z.object({
+                  brand: z.string().max(100).describe('the maker ("A14" = Samsung)'),
+                  model: z.string().max(100).describe('as it is sold, such as "Galaxy A14"'),
+                }),
+              )
+              .max(20)
+              .optional()
+              .describe('leave out only when they mean every phone'),
+            ...PRICE_STEP,
+          }),
+        )
+        .min(1)
+        .max(20),
+      thisStoreOnly: THIS_STORE_ONLY,
+      corrects: CORRECTS,
+    }),
+    look: () => ({ kind: 'draft' }),
+    async run(args, on) {
+      const draft = await draftedRepairPrices(on, args);
+      return {
+        result: { filledIn: draft },
+        draft,
+        corrects: args.corrects,
+      };
+    },
+  }),
+
+  draft_goods_prices: tool({
+    description:
+      'Fill in new selling prices of goods or parts (Barang) for the person to check and save ("casing A14 jadi 60rb", "naikkan harga semua charger 5 ribu"). A follow-up passes the whole change again.',
+    args: z.object({
+      changes: z
+        .array(
+          z.object({
+            item: z.string().max(200).describe('the item in their words'),
+            every: z
+              .boolean()
+              .optional()
+              .describe('true when they mean every item these words fit'),
+            category: z
+              .string()
+              .max(200)
+              .optional()
+              .describe('the price category they said, such as "Reseller"; leave out for Umum'),
+            ...PRICE_STEP,
+          }),
+        )
+        .min(1)
+        .max(20),
+      thisStoreOnly: THIS_STORE_ONLY,
+      corrects: CORRECTS,
+    }),
+    look: () => ({ kind: 'draft' }),
+    async run(args, on) {
+      const draft = await draftedGoodsPrices(on, args);
+      return {
+        result: { filledIn: draft },
+        draft,
+        corrects: args.corrects,
+      };
+    },
+  }),
+
+  draft_intake: tool({
+    description:
+      'Fill in a new servisan, when they tell you a customer brings a phone to repair ("Yohana, A14 layar retak, ganti layar original 450rb") or ask to take one in. Fill in only what they said or their photo shows; leave out the rest, never ask for it. A follow-up passes the whole servisan again with the change.',
+    args: z.object({
+      customer: z.string().max(300).optional().describe("the customer's name"),
+      phone: z.string().max(60).optional().describe("the customer's phone number, digits as said"),
+      brand: z
+        .string()
+        .max(200)
+        .optional()
+        .describe('the phone\u2019s brand; for a well-known model, its maker ("A14" = Samsung)'),
+      model: z
+        .string()
+        .max(200)
+        .optional()
+        .describe('the model as it is sold, such as "Galaxy A14"'),
+      color: z.string().max(200).optional(),
+      complaint: z
+        .string()
+        .max(1000)
+        .optional()
+        .describe(
+          'what is wrong with the phone, in a few plain Indonesian words; never a PIN, pattern or password',
+        ),
+      repairs: z
+        .array(
+          z.object({
+            typeId: z.string().describe('the id of a repair this store offers'),
+            gradeId: z.string().optional().describe('the id of its part grade, if they said one'),
+          }),
+        )
+        .max(AI_INTAKE_DRAFT_MAX_REPAIRS)
+        .optional()
+        .describe('the repairs they said, or the one the damage clearly needs'),
+      priceRp: z
+        .number()
+        .int()
+        .optional()
+        .describe('the whole price they said, "450rb" = 450000; never one you looked up'),
+      downPaymentRp: z.number().int().optional().describe('the DP or uang muka they said'),
+      corrects: CORRECTS,
+    }),
+    look: () => ({ kind: 'draft' }),
+    run(args, { person, names }) {
+      if (!person.takesIn || person.repairs === null) {
+        throw new ToolRefusal('This person is not allowed to take a phone in.');
+      }
+      const draft = draftedIntake(
+        {
+          ...args,
+          customer: names.reveal(args.customer ?? ''),
+          complaint: names.reveal(args.complaint ?? ''),
+        },
+        person.repairs,
+      );
+      if (draft === null) throw new ToolRefusal('Say at least the phone or what is wrong with it.');
+      return Promise.resolve({
+        // What may name the customer stays out of what the model reads back.
+        result: {
+          filledIn: { brand: draft.brand, model: draft.model, repairs: draft.repairs },
+        },
+        draft,
+        corrects: args.corrects,
+      });
     },
   }),
 
@@ -689,6 +895,73 @@ export const ASK_TOOLS = {
             `The customer's number on servisan ${written.ticketNumber} cannot take WhatsApp; it must be corrected on that servisan first.`,
           );
       }
+    },
+  }),
+
+  draft_task: tool({
+    description:
+      'Fill in a task for a colleague, for the person to check and send to them in Chat, when they ask to have someone do something ("suruh Ani hitung stok LCD besok", "minta Budi telepon supplier", "ingatkan Rudi tutup kas"). One person each; never a customer, and never the person asking. A follow-up passes the whole task again with the change.',
+    args: z.object({
+      who: z.string().max(200).describe("the colleague's name, as the person said it"),
+      text: z
+        .string()
+        .max(AI_TASK_TEXT_MAX)
+        .describe(
+          'what is to be done, written to the colleague in one or two short, polite, formal Indonesian sentences: "Tolong hitung stok LCD di etalase." Keep an hour they said; leave out the name and a greeting, and add nothing they did not say',
+        ),
+      dueDay: day.optional().describe('YYYY-MM-DD, the last day for it; leave out when not said'),
+      corrects: CORRECTS,
+    }),
+    look: () => ({ kind: 'draft' }),
+    async run(args, { db, person, names, now }) {
+      const draft = await draftedTask(
+        db,
+        { ...args, who: names.reveal(args.who), text: names.reveal(args.text) },
+        { userId: person.userId, now },
+      );
+      return {
+        result: { filledIn: { ...draft, text: args.text } },
+        draft,
+        corrects: args.corrects,
+      };
+    },
+  }),
+
+  app_help: tool({
+    description: `How Bolusi itself is used: where a screen is, every label written on it, whether this person may open it, and a button that opens it. Give the screen; when no screen fits for sure, give only words. The screens: ${SCREENS_TOLD}.`,
+    args: z.object({
+      screen: z.enum(APP_SCREENS).optional(),
+      words: z
+        .array(z.string().max(40))
+        .max(6)
+        .optional()
+        .describe('Indonesian words likely written there: ["retur", "supplier"]'),
+    }),
+    look: () => ({ kind: 'app' }),
+    async run({ screen, words }, { db, person }) {
+      const help = await appHelp(
+        db,
+        { ...(screen === undefined ? {} : { screen }), ...(words === undefined ? {} : { words }) },
+        person,
+      );
+      // Its button opens the screen asked for, or the likeliest of those the words are on.
+      const open = [...help.screens, ...(help.wordsAreOn ?? [])].filter((one) => one.theyMayOpenIt);
+      const opens = open.find((one) => (screen ?? one.screen) === one.screen);
+      return {
+        result:
+          help.screens.length === 0
+            ? {
+                error:
+                  'written on no screen: pick the screen it would be on, or say it is not there',
+              }
+            : { ...(opens === undefined ? {} : { refOpens: opens.title }), ...help },
+        ...(opens === undefined
+          ? {}
+          : {
+              source: { kind: 'screen' as const, screen: opens.screen },
+              screens: [opens.screen, ...open.map((one) => one.screen)],
+            }),
+      };
     },
   }),
 

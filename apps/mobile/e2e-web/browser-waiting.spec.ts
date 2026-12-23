@@ -22,7 +22,7 @@ test('Perlu dicek lists Rina’s browser waiting and opens Perangkat on it', asy
   await page.getByTestId('attention.browsers.r-rina').click();
   await expect(page.getByTestId('devices-decide')).toHaveCount(0);
   await expect(page.getByText('Menunggu persetujuan')).toBeVisible();
-  await expect(page.getByText('Diminta Rina', { exact: false })).toBeVisible();
+  await expect(page.getByText('Diminta oleh Rina', { exact: false })).toBeVisible();
   await shoot(page, 'devices-from-attention');
 
   // Approved there, back on Perlu dicek nothing waits any more.

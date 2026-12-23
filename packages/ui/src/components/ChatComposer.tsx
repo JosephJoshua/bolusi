@@ -32,12 +32,66 @@ export interface ChatComposerProps {
   readonly send: string;
   /** Set while an answer is coming: the button stops it. */
   readonly stop?: { readonly label: string; readonly onPress: () => void } | undefined;
-  /** Set when the device can listen: shown while the field is empty. */
+  /**
+   * Set when the device can listen: shown while the field is empty, beside the send button where
+   * something can be sent without words (a photo).
+   */
   readonly speak?: { readonly label: string; readonly onPress: () => void } | undefined;
   /** Set when something can be sent with the text (a photo): a button at the start of the field. */
   readonly attach?:
     { readonly icon: IconName; readonly label: string; readonly onPress: () => void } | undefined;
   readonly testID?: string;
+}
+
+/** What a round button at the field's end does. */
+interface ComposerAction {
+  readonly icon: IconName;
+  readonly label: string;
+  readonly onPress: () => void;
+  readonly tone: 'primary' | 'neutral' | 'quiet';
+  readonly enabled: boolean;
+  readonly id: string;
+}
+
+function RoundButton({
+  action,
+  testID,
+}: {
+  readonly action: ComposerAction;
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <Pressable
+      testID={`${testID}.${action.id}`}
+      accessibilityRole="button"
+      accessibilityLabel={action.label}
+      accessibilityState={{ disabled: !action.enabled }}
+      disabled={!action.enabled}
+      onPress={action.onPress}
+      hitSlop={(touch.min - BUTTON) / 2}
+      style={({ pressed }) => [
+        styles.button,
+        action.tone === 'primary'
+          ? { backgroundColor: action.enabled ? color.primary : color.border }
+          : action.tone === 'neutral'
+            ? { backgroundColor: color.text }
+            : null,
+        pressed ? styles.pressed : null,
+      ]}
+    >
+      <Icon
+        name={action.icon}
+        size={action.tone === 'neutral' ? size.iconChip : size.iconInline}
+        color={
+          action.tone === 'quiet'
+            ? color.text
+            : action.enabled
+              ? color.onPrimary
+              : color.textDisabled
+        }
+      />
+    </Pressable>
+  );
 }
 
 export function ChatComposer({
@@ -62,14 +116,18 @@ export function ChatComposer({
     if (value === '') setWebHeight(null);
   }, [value]);
 
-  const action: {
-    readonly icon: IconName;
-    readonly label: string;
-    readonly onPress: () => void;
-    readonly tone: 'primary' | 'neutral' | 'quiet';
-    readonly enabled: boolean;
-    readonly id: string;
-  } =
+  const speaking: ComposerAction | null =
+    speak !== undefined && stop === undefined && value.trim() === ''
+      ? {
+          icon: 'speak',
+          label: speak.label,
+          onPress: speak.onPress,
+          tone: 'quiet',
+          enabled: true,
+          id: 'speak',
+        }
+      : null;
+  const action: ComposerAction | null =
     stop !== undefined
       ? {
           icon: 'stopSending',
@@ -79,15 +137,8 @@ export function ChatComposer({
           enabled: true,
           id: 'stop',
         }
-      : speak !== undefined && value.trim() === ''
-        ? {
-            icon: 'speak',
-            label: speak.label,
-            onPress: speak.onPress,
-            tone: 'quiet',
-            enabled: true,
-            id: 'speak',
-          }
+      : speaking !== null && !canSend
+        ? null
         : {
             icon: 'send',
             label: send,
@@ -145,36 +196,8 @@ export function ChatComposer({
         }
         style={[styles.field, webHeight === null ? null : { height: webHeight }]}
       />
-      <Pressable
-        testID={`${testID}.${action.id}`}
-        accessibilityRole="button"
-        accessibilityLabel={action.label}
-        accessibilityState={{ disabled: !action.enabled }}
-        disabled={!action.enabled}
-        onPress={action.onPress}
-        hitSlop={(touch.min - BUTTON) / 2}
-        style={({ pressed }) => [
-          styles.button,
-          action.tone === 'primary'
-            ? { backgroundColor: action.enabled ? color.primary : color.border }
-            : action.tone === 'neutral'
-              ? { backgroundColor: color.text }
-              : null,
-          pressed ? styles.pressed : null,
-        ]}
-      >
-        <Icon
-          name={action.icon}
-          size={action.tone === 'neutral' ? size.iconChip : size.iconInline}
-          color={
-            action.tone === 'quiet'
-              ? color.text
-              : action.enabled
-                ? color.onPrimary
-                : color.textDisabled
-          }
-        />
-      </Pressable>
+      {speaking === null ? null : <RoundButton action={speaking} testID={testID} />}
+      {action === null ? null : <RoundButton action={action} testID={testID} />}
     </View>
   );
 }

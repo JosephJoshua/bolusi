@@ -107,6 +107,9 @@ export type AssertHttpErrorCodeUnion = Expect<
     // AI: no model could answer, or a monthly AI limit is used up.
     | 'AI_UNAVAILABLE'
     | 'AI_BUDGET_USED'
+    // A reminder of Tanya AI.
+    | 'REMINDER_OVER'
+    | 'REMINDERS_FULL'
     // A store's or person's WhatsApp number linked through Dualhook.
     | 'WHATSAPP_NOT_SET_UP'
     | 'WHATSAPP_UNAVAILABLE'

@@ -907,9 +907,9 @@ async function moneyPositionsHandler(
   hidden: ReadonlySet<string>,
 ): Promise<QueryPage<MoneyPositionRow>> {
   const store = storeOf(qctx);
-  const drawers = (await drawersHandler({ includeInactive: true }, qctx)).rows.filter(
-    (row) => row.usable,
-  );
+  const everyDrawer = (await drawersHandler({ includeInactive: true }, qctx)).rows;
+  const drawers = everyDrawer.filter((row) => row.usable);
+  const keepsAccounts = qctx.hasPermission(MONEY_PERMISSION.recordAccountMoney);
   const accounts = (
     await paymentAccountsHandler({ includeInactive: false, everyStore: false }, qctx)
   ).rows;
@@ -929,10 +929,24 @@ async function moneyPositionsHandler(
     // A record cancelled since never moved money: neither it nor its reversal counts.
     .where('e.voidedAt', 'is', null)
     .$if(hidden.size > 0, (query) => query.where('e.kind', 'not in', [...hidden]))
+    // A cost or other income through an account is the owners' own business, as Kas lists it.
+    .$if(!keepsAccounts, (query) =>
+      query.where((eb) =>
+        eb.or([
+          eb('e.kind', '!=', 'cash_moved'),
+          eb('e.drawer', 'is', null),
+          eb(
+            'e.drawer',
+            'in',
+            everyDrawer.map((row) => row.ref),
+          ),
+        ]),
+      ),
+    )
     .groupBy('l.account')
     .execute();
   // The owners' book adds what they paid through a bank account (payouts.ts), for those who hold it.
-  const ownMoved = qctx.hasPermission(MONEY_PERMISSION.recordAccountMoney)
+  const ownMoved = keepsAccounts
     ? await qctx.db
         .selectFrom('moneyOwnerLines as l')
         .innerJoin('moneyOwnerEntries as e', 'e.id', 'l.entryId')

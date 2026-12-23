@@ -2,6 +2,15 @@
 export { repairModule, repairModuleManifest } from './manifest.js';
 export { placesAt, type StorePlaces } from './places.js';
 export {
+  BELANJA_TAB,
+  openScreens,
+  screenOpener,
+  screenTitle,
+  screenTrail,
+  type ScreenHolder,
+  type ScreenOpener,
+} from './app-screens.js';
+export {
   jobsOf,
   placeMap,
   sectionsOf,
@@ -37,6 +46,7 @@ export {
   PHONE_MODELS_TABLE,
   catalogKeys,
   sameDeviceModel,
+  sameModelAnySpelling,
   deviceModelSearchSource,
   type DeviceModelKind,
   type DeviceModelPhoto,
@@ -45,7 +55,15 @@ export {
   type SearchDeviceModelsInput,
 } from './device-models.js';
 export { priceDocument } from './prices.queries.js';
-export { modelNumbersMatch, parseModels, priceModelLabel } from './price-rows.js';
+export {
+  modelNumbersMatch,
+  parseModels,
+  priceModelLabel,
+  pricesForModels,
+  type PriceModel,
+} from './price-rows.js';
+export { priceModelsText } from './price-terms.js';
+export { adjustAmount, adjustReady, PERCENT_ROUNDING, type PriceAdjust } from './price-bulk.js';
 export { deviceCode, formatTicketNumber, ticketCounter } from './ticket-number.js';
 // Whether a customer's number can take a WhatsApp message, for the server's drafted messages.
 export { whatsAppNumber } from '../shared/whatsapp.js';
@@ -72,7 +90,7 @@ export { asksToStop, dueMessages, ticketsMessagedAt, type DueMessage } from './a
 export type { AutomaticStatus, AutomaticStatusOutcome } from './automatic-status.js';
 export type { CustomerRepliesReader } from './customer-replies.js';
 export type { NumberFailure, NumberOutcome, WhatsAppNumberPort } from './whatsapp-number.js';
-export { toStoreMessages, type StoreMessages } from './queries.js';
+export { readIntakeOptionSettings, toStoreMessages, type StoreMessages } from './queries.js';
 export type { PriceListReadOutcome, PriceReadRow } from './price-read.js';
 export type { HandoverPhotoAnswer } from './handover-photo.js';
 export type {

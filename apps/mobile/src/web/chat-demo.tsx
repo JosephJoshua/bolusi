@@ -22,7 +22,9 @@ import {
   type StaffChatFiles,
   type StaffChatPhotos,
   type StaffChatVideos,
+  type ChatPhotoParts,
 } from '@bolusi/modules/screen-kit';
+import { createAskPhotoReader } from '@bolusi/device/media/ask-photo';
 import { AvatarButton } from '@bolusi/ui';
 import { useState } from 'react';
 
@@ -52,6 +54,44 @@ export const DEMO_CHAT_PHOTOS: StaffChatPhotos = {
   capture: () => Promise.resolve({ mediaRef: demoMedia() }),
   pick: () => Promise.resolve({ mediaRef: demoMedia() }),
   load: (ref) => Promise.resolve({ kind: 'ready', uri: placeholderUri(ref.mediaId) }),
+};
+
+/** A picture as a JPEG in base64, as reading a photo's file gives it. */
+export async function demoJpeg(uri: string): Promise<string> {
+  const picture = new Image();
+  picture.src = uri;
+  await picture.decode();
+  const canvas = document.createElement('canvas');
+  canvas.width = picture.naturalWidth;
+  canvas.height = picture.naturalHeight;
+  canvas.getContext('2d')?.drawImage(picture, 0, 0);
+  const data = canvas.toDataURL('image/jpeg', 0.8);
+  return data.slice(data.indexOf(',') + 1);
+}
+
+/** A supplier's nota, as the demo's camera sees it for Tanya AI. */
+const NOTA_LINES = [
+  ['5  LCD Samsung A14', '950.000'],
+  ['3  Baterai Vivo Y12', '300.000'],
+] as const;
+const loadNota: StaffChatPhotos['load'] = () =>
+  Promise.resolve({
+    kind: 'ready',
+    uri: `data:image/svg+xml;utf8,${encodeURIComponent(
+      `<svg xmlns="http://www.w3.org/2000/svg" width="600" height="800"><rect width="600" height="800" fill="#8a7a66"/><g transform="rotate(-2 300 400)"><rect x="50" y="50" width="500" height="700" fill="#f7f4ec"/><g font-family="monospace" font-size="24" fill="#2f3136"><text x="300" y="120" text-anchor="middle" font-size="30" font-weight="bold">Sumber Jaya Sparepart</text><text x="80" y="180">28 November 2026</text>${NOTA_LINES.map(
+        ([name, price], i) =>
+          `<text x="80" y="${String(260 + i * 48)}">${name}</text><text x="520" y="${String(260 + i * 48)}" text-anchor="end">${price}</text>`,
+      ).join(
+        '',
+      )}<line x1="80" y1="350" x2="520" y2="350" stroke="#2f3136" stroke-dasharray="8 8"/><g font-size="28" font-weight="bold"><text x="80" y="400">TOTAL</text><text x="520" y="400" text-anchor="end">1.250.000</text></g></g></g></svg>`,
+    )}`,
+  });
+
+/** The same camera and gallery for a question to Tanya AI. */
+export const DEMO_ASK_PHOTOS: ChatPhotoParts = {
+  ...DEMO_CHAT_PHOTOS,
+  load: loadNota,
+  read: createAskPhotoReader(loadNota, demoJpeg),
 };
 
 /** A recorder that hands over a made-up clip at once, and a player that shows nothing. */

@@ -17,13 +17,16 @@ import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
 import { sql } from 'kysely';
 import { z } from 'zod';
 
-import { ASK_HISTORY_TURNS, AskTrace, type AskTurn } from './ask.js';
+import { ASK_HISTORY_TURNS, type AskTurn } from './ask.js';
+import { photosOf } from './ask-photos.js';
+import { AskTrace } from './trace.js';
 import type { AskRead } from './tool-kit.js';
 import type { MemoryChange } from './notes.js';
 import { recheckFindings } from './look.js';
 import { changeMemories, rememberedIn, type Keeper, type MemoriesChanged } from './memories.js';
 import { measurePermission, wordsIn } from './catalog.js';
 import { stillReadable } from '../chat/lookup.js';
+import { sentTasks, taskAsSent } from './task-draft.js';
 import { whatsAppStillReadable } from '../whatsapp/lookup.js';
 import type { ChatReader } from '../chat/service.js';
 import { uuidv7 } from '../uuidv7.js';
@@ -149,6 +152,10 @@ export async function conversationHistory(
     .limit(ASK_HISTORY_TURNS)
     .execute();
   const isHidden = hiddenCheck(db, person, readable);
+  const photos = await photosOf(
+    db,
+    rows.map((row) => row.id),
+  );
   const turns: AskTurn[] = [];
   for (const row of rows.reverse()) {
     const reads = StoredReads.catch(null).parse(row.reads);
@@ -163,6 +170,7 @@ export async function conversationHistory(
       reads: hidden ? [] : [...(reads ?? []), ...summaryReads(summary)],
       private: trace?.private === true,
       turnId: row.id,
+      photoIds: photos.get(row.id) ?? [],
       drafts: StoredDrafts.catch([]).parse(row.drafts),
     });
   }
@@ -177,6 +185,8 @@ export interface NewTurn {
   readonly question: string;
   /** One Tanya AI offered, tapped. */
   readonly offered?: boolean | undefined;
+  /** Nobody asked it: a reminder of theirs came. */
+  readonly reminded?: true;
   readonly answer: string | null;
   readonly sources: readonly AskSource[];
   readonly reads: readonly AskRead[];
@@ -185,6 +195,8 @@ export interface NewTurn {
   readonly choices?: readonly AskChoice[];
   readonly drafts: readonly AiDraft[];
   readonly memory: readonly MemoryChange[];
+  /** The stored photos it came with (ask-photos.ts). */
+  readonly photoIds?: readonly string[];
   readonly today: string;
   readonly now: number;
 }
@@ -227,6 +239,7 @@ export async function keepTurn(
       conversationId,
       question: turn.question,
       offered: turn.offered === true,
+      reminded: turn.reminded === true,
       answer: turn.answer,
       sources: JSON.stringify(turn.sources),
       reads: JSON.stringify(turn.reads),
@@ -238,6 +251,14 @@ export async function keepTurn(
       createdAt: String(turn.now),
     })
     .execute();
+  if (turn.photoIds !== undefined && turn.photoIds.length > 0) {
+    await db
+      .insertInto('aiTurnPhotos')
+      .values(
+        turn.photoIds.map((id, position) => ({ tenantId: turn.tenantId, id, turnId, position })),
+      )
+      .execute();
+  }
   return { conversationId, turnId, ...(await changeMemories(db, { ...turn, turnId })) };
 }
 
@@ -329,6 +350,7 @@ export async function readConversation(
       'summary',
       'today',
       'helpful',
+      'reminded',
       'createdAt',
     ])
     .where('conversationId', '=', id)
@@ -340,13 +362,32 @@ export async function readConversation(
     person.userId,
     rows.map((row) => row.id),
   );
+  const photos = await photosOf(
+    db,
+    rows.map((row) => row.id),
+  );
+  const draftsOf = new Map(
+    rows.map((row) => [row.id, StoredDrafts.catch([]).parse(row.drafts)] as const),
+  );
+  const sent = await sentTasks(
+    db,
+    person.userId,
+    [...draftsOf].flatMap(([turnId, drafts]) =>
+      drafts.some((draft) => draft.kind === 'chat.task') ? [turnId] : [],
+    ),
+  );
   const turns: ConversationTurn[] = [];
   for (const row of rows) {
     const sources = StoredSources.catch([]).parse(row.sources);
-    const drafts = StoredDrafts.catch([])
-      .parse(row.drafts)
+    const drafts = (draftsOf.get(row.id) ?? [])
+      .map((draft) => (draft.kind === 'chat.task' ? taskAsSent(draft, row.id, sent) : draft))
       .map((draft) =>
-        draft.kind === 'repair.message' || draft.store === undefined || draft.store.id === storeId
+        draft.kind === 'repair.message' ||
+        draft.kind === 'chat.task' ||
+        draft.kind === 'assistant.reminder' ||
+        draft.store === undefined ||
+        ('of' in draft && draft.of === 'business') ||
+        draft.store.id === storeId
           ? draft
           : { ...draft, elsewhere: true },
       );
@@ -366,6 +407,8 @@ export async function readConversation(
       ...(!hidden && remembered.has(row.id) ? { remembered: remembered.get(row.id)! } : {}),
       ...(summary === null || hidden ? {} : { summary }),
       helpful: row.helpful,
+      ...(row.reminded ? { reminded: true } : {}),
+      ...(photos.has(row.id) ? { photos: [...photos.get(row.id)!] } : {}),
       askedAt: Number(row.createdAt),
     });
   }
@@ -373,17 +416,24 @@ export async function readConversation(
 }
 
 /** Removes one of the person's own conversations; false when not theirs. */
-export async function deleteConversation(
-  db: TenantDb,
-  userId: string,
-  id: string,
-): Promise<boolean> {
-  const removed = await db
+/** Holds the person's conversation until the transaction ends, so no question joins it meanwhile. */
+export async function holdConversation(db: TenantDb, userId: string, id: string): Promise<boolean> {
+  const held = await db
+    .selectFrom('aiConversations')
+    .select('id')
+    .where('id', '=', id)
+    .where('userId', '=', userId)
+    .forUpdate()
+    .executeTakeFirst();
+  return held !== undefined;
+}
+
+export async function deleteConversation(db: TenantDb, userId: string, id: string): Promise<void> {
+  await db
     .deleteFrom('aiConversations')
     .where('id', '=', id)
     .where('userId', '=', userId)
-    .executeTakeFirst();
-  return Number(removed.numDeletedRows) > 0;
+    .execute();
 }
 
 /** Records whether an answer helped; false when the turn is not in the person's conversation. */

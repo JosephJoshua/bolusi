@@ -6,7 +6,8 @@ import type { Page } from '@playwright/test';
 
 import { expect, shoot as check, test } from './qa';
 
-const shoot = (page: Page, name: string) => check(page, 'lesson', name);
+const shoot = (page: Page, name: string, options?: Parameters<typeof check>[3]) =>
+  check(page, 'lesson', name, options);
 const field = (testID: string) => `${testID}.field`;
 
 // A walk does a whole lesson with a checked screenshot at most steps: about 30 seconds on CI.
@@ -138,6 +139,17 @@ test('a Kasir learns Terima HP by following the hand', async ({ page }) => {
   await shoot(page, '11b-save');
   await page.getByTestId(primary).click();
 
+  // The job is not over when it is saved: the slip is printed and the phone goes on the shelf.
+  await told(page, 'Cetak tanda terimanya.', 'repair.print.primary');
+  await shoot(page, '11c-print', { allow: ['row-misaligned'] });
+  await page.getByTestId('repair.print.primary').click();
+  await told(page, 'Beri tanda terimanya kepada Yohana.', 'repair.ticket.who');
+  await shoot(page, '11d-give');
+  await page.getByTestId('repair.practice.read').click();
+  await told(page, 'Simpan HP di rak menurut nomornya.', 'repair.ticket.title');
+  await shoot(page, '11e-shelf');
+  await page.getByTestId('repair.practice.read').click();
+
   await expect(page.getByTestId('repair.lessons.done')).toContainText('Hebat!');
   await page.waitForTimeout(1_000);
   await shoot(page, '12-done');
@@ -226,7 +238,12 @@ async function follow(page: Page, state: string, id: string, steps: readonly Do[
     }
     // The hand glides over from the last step.
     await page.waitForTimeout(700);
-    await shoot(page, `${id}-${String(index + 1).padStart(2, '0')}`);
+    await shoot(
+      page,
+      `${id}-${String(index + 1).padStart(2, '0')}`,
+      // On the paper a long name and what stands beside it take lines of their own.
+      testID === 'repair.print.primary' ? { allow: ['row-misaligned'] } : undefined,
+    );
     const target = page.getByTestId(at).filter({ visible: true }).first();
     if (steps) {
       for (let press = 0; press < type.length; press += 1) await target.click();
@@ -248,6 +265,7 @@ const CHOOSE = 'Setuju? Tekan Setujui. Tidak? Tekan Tolak.';
 test('a Kasir learns Serahkan HP', async ({ page }) => {
   await follow(page, 'counter', 'handover', [
     ['Tekan Serahkan HP.', 'repair.start.handover'],
+    ['Lihat nomor di tanda terimanya. Tulis: 0006', 'repair.board.search', '0006'],
     ['Pilih Markus Yikwa.', 'repair.board.row.t-7'],
     ['HP sudah selesai. Tekan Serahkan HP.', 'repair.ticket.action.handover'],
     [
@@ -273,6 +291,8 @@ test('a Kasir learns Serahkan HP', async ({ page }) => {
     ['Foto Markus menerima HP.', 'repair.handover.photo'],
     ['Minta tanda tangan Markus.', 'repair.handover.signature'],
     ['Semua lengkap. Tekan Serahkan HP.', 'repair.handover.primary'],
+    ['Cetak nota servisannya.', 'repair.print.primary'],
+    ['Beri nota dan HP kepada Markus. Garansinya tertulis di nota.', READ],
   ]);
 });
 
@@ -290,6 +310,8 @@ test('a Kasir learns Jual barang', async ({ page }) => {
     ],
     ['Beri kembalian Rp\u00a025.000.', READ],
     ['Tekan Simpan penjualan.', 'sales.sell.checkout.primary'],
+    ['Tekan Cetak struk.', 'sales.sell.done.print'],
+    ['Beri kabel dan struknya kepada pelanggan.', READ],
   ]);
 });
 
@@ -322,6 +344,76 @@ test('a Teknisi learns Servisan selesai', async ({ page }) => {
     ['HP sudah baik. Tekan Selesai dikerjakan.', 'repair.ticket.action.markRepaired'],
     ['Foto HP yang sudah diperbaiki.', 'repair.work.after.take'],
     ['Foto sudah ada. Tekan Selesai dikerjakan.', 'repair.work.after.primary'],
+    ['Kembalikan HP ke rak menurut nomornya.', READ],
+  ]);
+});
+
+test('a Kasir learns Kabari pelanggan', async ({ page }) => {
+  await follow(page, 'counter', 'tell', [
+    ['Tekan Servisan.', 'shell-tabs.repair'],
+    ['Pilih Siap diambil.', 'repair.board.views.pickup'],
+    ['Pilih HP Ester Mandowen.', 'repair.board.row.t-4'],
+    ['Tekan Lainnya.', 'repair.ticket.more.open'],
+    ['Tekan Kabari pelanggan.', 'repair.ticket.action.message'],
+    ['WhatsApp terbuka dan pesannya sudah ditulis. Tekan kirim di sana.', READ],
+  ]);
+});
+
+test('a Kasir learns Tanya harga baru', async ({ page }) => {
+  await follow(page, 'counter', 'ask', [
+    ['Tekan Servisan.', 'shell-tabs.repair'],
+    ['Pilih HP Markus Wenda.', 'repair.board.row.t-12'],
+    ['Tekan Konfirmasi harga.', 'repair.ticket.action.decidePrice'],
+    ['Telepon Markus. Sebutkan harga baterai dan total barunya.', READ],
+    ['Markus setuju. Tekan Setuju.', 'repair.proposal.primary'],
+  ]);
+});
+
+test('a Kasir learns Klaim garansi', async ({ page }) => {
+  await follow(page, 'counter', 'claim', [
+    ['Tekan Servisan.', 'shell-tabs.repair'],
+    ['Lihat nomor di notanya. Tulis: 0005', 'repair.board.search', '0005'],
+    ['Pilih HP Yakob Tabuni.', 'repair.board.row.t-8'],
+    ['Lihat garansinya. Masih berlaku.', READ],
+    ['Tekan Klaim garansi.', 'repair.ticket.action.warrantyClaim'],
+    ['Datanya sudah terisi. Tekan Lanjut.', 'repair.intake.primary'],
+    ['Datanya sudah terisi. Tekan Lanjut.', 'repair.intake.primary'],
+    ['Tulis kerusakannya: layar\u00a0mati', 'repair.intake.condition.complaint', 'layar mati'],
+    ['Layar mati. Pilih Rusak.', 'repair.intake.condition.check.screen.issue'],
+    ['Bagus! Tekan Lanjut.', 'repair.intake.primary'],
+    ...['front', 'back', 'left', 'right', 'top', 'bottom'].map(
+      (side) => ['Foto semua sisi HP.', `repair.intake.photos.slot.${side}`] as const,
+    ),
+    ['Foto lengkap. Tekan Lanjut.', 'repair.intake.primary'],
+    ['Masih garansi. Yakob tidak membayar.', READ],
+    ['Bagus! Tekan Lanjut.', 'repair.intake.primary'],
+    ['Semua benar. Simpan servisan.', 'repair.intake.primary'],
+    ['Cetak tanda terimanya.', 'repair.print.primary'],
+    ['Beri tanda terimanya kepada Yakob.', READ],
+    ['Simpan HP di rak menurut nomornya.', READ],
+  ]);
+});
+
+test('a Kasir learns Cek HP di rak', async ({ page }) => {
+  await follow(page, 'counter', 'check', [
+    ['Tekan Servisan.', 'shell-tabs.repair'],
+    ['Pilih Di toko.', 'repair.board.views.inStore'],
+    ['Tekan Cek HP.', 'repair.board.check.start'],
+    ...['t-12', 't-11', 't-7', 't-5', 't-4', 't-3', 't-2', 't-1', 't-13'].map(
+      (id) => ['Cari nomor ini di rak. HP-nya ada? Centang.', `repair.check.row.${id}`] as const,
+    ),
+    ['Semua ada. Tekan Simpan hasil cek.', 'repair.check.primary'],
+  ]);
+});
+
+test('a Kasir learns Setor ke bank', async ({ page }) => {
+  await follow(page, 'counter', 'deposit', [
+    ['Tekan Kas.', 'shell-tabs.kas'],
+    ['Tekan Uang keluar/masuk.', 'money.kas.move'],
+    ['Tulis jumlahnya: Rp\u00a01.000.000', 'money.move.amount', '1000000'],
+    ['Tulis keterangan: setoran\u00a0toko', 'money.move.reason', 'setoran toko'],
+    ['Pilih Setor ke bank.', 'money.move.kind.deposit'],
+    ['Tekan Simpan.', 'money.move.primary'],
   ]);
 });
 
@@ -370,6 +462,17 @@ test('an owner learns Terima barang datang', async ({ page }) => {
       'purchasing.receive.line.item-40.price',
       '90000',
     ],
+    ['Tekan Terima barang.', 'purchasing.receive.primary'],
+  ]);
+});
+
+test('a Kasir learns Terima barang datang, with no price to write', async ({ page }) => {
+  await follow(page, 'counter', 'arrive', [
+    ['Tekan Barang.', 'shell-tabs.items'],
+    ['Tekan Belanja.', 'items.sections.orders'],
+    ['Pilih Sumber Jaya Sparepart.', 'purchasing.orders.row.po-5'],
+    ['Tekan Terima barang.', 'purchasing.order.receive'],
+    ['Yang datang hanya 1 charger. Tekan\u00a0−.', 'purchasing.receive.line.item-40.qty.decrease'],
     ['Tekan Terima barang.', 'purchasing.receive.primary'],
   ]);
 });

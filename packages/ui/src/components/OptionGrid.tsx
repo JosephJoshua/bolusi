@@ -14,7 +14,13 @@
  * `SegmentedControl` (one answer, radios) and `CheckGrid` (several, checkboxes) draw with it.
  */
 import { useState } from 'react';
-import { StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
+import {
+  Platform,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type LayoutChangeEvent,
+} from 'react-native';
 
 import { CoachedPressable } from '../coach.js';
 import { gridColumns } from '../grid.js';
@@ -122,6 +128,9 @@ const styles = StyleSheet.create({
   // Until every label is measured each cell takes its label's own width, never squeezed, so its
   // text reports its one-line width.
   natural: { flexGrow: 0, flexShrink: 0 },
+  // The cells still move to their columns: in a browser a press that starts on one now would end
+  // beside it and pick nothing.
+  placing: { pointerEvents: 'none' },
   cell: {
     // Once measured, each cell takes the same fixed width (below), so a short last row keeps the
     // columns.
@@ -190,6 +199,9 @@ export function OptionGrid<V extends string>({
   const measured = measuredAt.fontScale === fontScale ? measuredAt.widths : {};
   const labels = options.map((option) => option.label);
   const ready = width > 0 && labels.every((label) => measured[label] !== undefined);
+  // Once the cells have been in place a press is never held back again.
+  const [placed, setPlaced] = useState(false);
+  if (ready && !placed) setPlaced(true);
   // A label's own width, with its count's beside it.
   const widestLabel = Math.max(
     ...options.map(
@@ -233,7 +245,7 @@ export function OptionGrid<V extends string>({
 
   return (
     <View
-      style={styles.grid}
+      style={[styles.grid, Platform.OS === 'web' && !placed ? styles.placing : null]}
       accessibilityRole={role === 'radio' ? 'radiogroup' : undefined}
       testID={testID}
       onLayout={onLayout}
@@ -286,6 +298,9 @@ export function OptionGrid<V extends string>({
               </View>
             ) : null}
             <Text
+              // A new text node for a new label: one as wide as the last ("(2)" to "(3)") would
+              // report no layout, and the cells would never be measured again.
+              key={option.label}
               onLayout={
                 measured[option.label] !== undefined
                   ? undefined

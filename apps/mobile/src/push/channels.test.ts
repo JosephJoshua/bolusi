@@ -26,7 +26,7 @@ beforeEach(() => {
 });
 
 describe('createNotificationChannels (api/04-push §3/§5)', () => {
-  test('creates one channel per VISIBLE category (conflict, device, summary, approval, part, price, order, booking, reorder, messages, chat); sync gets none', async () => {
+  test('creates one channel per VISIBLE category (conflict, device, summary, approval, part, price, order, booking, reorder, messages, chat, reminder); sync gets none', async () => {
     const created = await createNotificationChannels(defaultMuteState());
     const idsTouched = mocks.setNotificationChannelAsync.mock.calls.map((c) => c[0]);
 
@@ -44,6 +44,7 @@ describe('createNotificationChannels (api/04-push §3/§5)', () => {
       pushChannelId('reorder'),
       pushChannelId('messages'),
       pushChannelId('chat'),
+      pushChannelId('reminder'),
     ].sort();
     expect(idsTouched.sort()).toEqual(expected);
     expect([...created].sort()).toEqual(expected);

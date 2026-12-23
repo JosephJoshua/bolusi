@@ -263,7 +263,7 @@ function checkColumns(ticked: ReadonlySet<string>): Column[] {
         const on = ticked.has(row.id);
         // The whole row takes the click; the box only shows the tick, and a reader hears "Ada".
         return (
-          <span data-testid={`repair.desk.check.tick.${row.id}`} data-checked={on}>
+          <span data-testid={`repair.desk.check.tick.${row.id}`} data-checked={on} data-filled={on}>
             <span
               aria-hidden
               className={

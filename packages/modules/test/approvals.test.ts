@@ -9,11 +9,14 @@ import { formatMoney, initI18n } from '@bolusi/i18n';
 
 import approvalsEn from '../src/approvals/i18n/en.json' with { type: 'json' };
 import approvalsId from '../src/approvals/i18n/id.json' with { type: 'json' };
+import payEn from '../src/pay/i18n/en.json' with { type: 'json' };
+import payId from '../src/pay/i18n/id.json' with { type: 'json' };
 import { withdrawCopy } from '../src/approvals/decide.js';
 import { approvalKindKey } from '../src/approvals/i18n.js';
 import { approvalKinds } from '../src/index.js';
 import type { ApprovalRow } from '../src/approvals/queries.js';
 import { registerApprovalsCatalog } from '../src/approvals/i18n.js';
+import { registerPayCatalog } from '../src/pay/i18n.js';
 import { describeRepairApproval } from '../src/repair/approval-copy.js';
 import { repairModule } from '../src/repair/manifest.js';
 import { cancelFeeRequest } from '../src/repair/cancel-fee-ask.js';
@@ -810,6 +813,30 @@ describe('Bayar nanti asked for by the counter', () => {
     await h.run('returnDevice', unpaidHandover(h, ticketId, 50_000), h.cashierId);
   });
 
+  test.each(['approved', 'taken back'])(
+    'money paid in since leaves the ask standing: %s',
+    async (then) => {
+      h = await openRepairHarness(9535);
+      const ticketId = await repaired(h);
+      const store = h;
+      const pay = () =>
+        store.run('recordDownPayment', { ticketId, amount: 100_000 }, store.cashierId);
+      const requestId = await ask(h, 'repair.payLater', { ticketId }, h.cashierId);
+      if (then === 'approved') {
+        await pay();
+        expect((await request(h, requestId, h.storeOwnerId)).status).toBe('waiting');
+        await h.approvals('approveRequest', { requestId }, h.storeOwnerId);
+        expect((await request(h, requestId, h.cashierId)).openPermit).toBe(true);
+      } else {
+        await h.approvals('approveRequest', { requestId }, h.storeOwnerId);
+        await pay();
+        expect((await request(h, requestId, h.cashierId)).openPermit).toBe(true);
+        await h.approvals('withdrawRequest', { requestId }, h.cashierId);
+        expect((await request(h, requestId, h.cashierId)).status).toBe('withdrawn');
+      }
+    },
+  );
+
   test('a permit is for the customer it was approved for', async () => {
     h = await openRepairHarness(9534);
     const ticketId = await repaired(h);
@@ -1226,5 +1253,35 @@ describe('the ask a step stands on', () => {
     expect(saleCancelStatus(sale, manajer, null, 20_000, true)).toBe('own');
     // One's own waiting ask still reads as waiting.
     expect(saleCancelStatus(sale, manajer, { status: 'waiting' }, 100_000, true)).toBe('waiting');
+  });
+});
+
+describe('a kasbon asked on top of one', () => {
+  beforeAll(() => {
+    registerPayCatalog({ id: payId, en: payEn });
+  });
+
+  test('reads as what was asked, and says what the person would owe with it', async () => {
+    h = await openRepairHarness(9540);
+    const kasbon = (amount: number) => ({
+      userId: h!.technicianId,
+      amount,
+      account: 'cash',
+      reason: 'Biaya berobat',
+      installment: 100_000,
+    });
+    await h.money('moveCash', { kind: 'float', amount: 2_000_000, reason: 'Modal' }, h.ownerId);
+    await h.pay('giveAdvance', kasbon(800_000), h.ownerId);
+    const requestId = await ask(h, 'pay.advance', kasbon(300_000), h.ownerId);
+    const row = await request(h, requestId, h.managerId);
+    expect(row).toMatchObject({ amount: 300_000, counted: 1_100_000 });
+    const { amount, notes } = describeRepairApproval(row);
+    expect(amount).toBe(formatMoney(300_000));
+    expect(notes[0]).toBe(`Total kasbon jika disetujui: ${formatMoney(1_100_000)}`);
+    // The limit is on all of it.
+    await refused(
+      h.approvals('approveRequest', { requestId }, h.managerId),
+      'approvals.refusal.overLimit',
+    );
   });
 });

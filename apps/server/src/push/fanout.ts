@@ -13,6 +13,7 @@
 //              approve it (`auth.device_enroll` at its store), not the person who asked.
 //   summary  → the same, for the owners who ask Tanya AI and read supplier bills.
 //   approval → devices of the request's store whose current person can decide it (not the asker).
+//   reminder → the person who set it with Tanya AI, wherever they are the current person.
 //   part     → devices of the store whose current person holds a servisan waiting for a part that
 //              just came into the store's stock (a supplier delivery, a Kiriman's arrival).
 //
@@ -60,6 +61,7 @@ import {
   composePart,
   composePrice,
   composeMessageLimit,
+  composeReminder,
   composeReorder,
   composeSummary,
   composeSync,
@@ -892,6 +894,32 @@ export async function sendChatMessage(
     deps.logger?.({
       kind: 'dispatch_failed',
       category: 'chat',
+      tenantId: params.tenantId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
+/**
+ * `reminder`: a reminder the person set with Tanya AI came. Told to them alone, on every device they
+ * are the current person of. The push carries its conversation's id only.
+ */
+export async function sendReminder(
+  deps: PushDeliveryDeps,
+  params: { tenantId: string; userId: string; conversationId: string },
+): Promise<void> {
+  try {
+    const messages = await deps.forTenant(params.tenantId, async (db) =>
+      outgoing(
+        (await currentPeople(db, deps.now())).filter((one) => one.userId === params.userId),
+        (r) => composeReminder(params.conversationId, resolveLocale(localeRow(r))),
+      ),
+    );
+    await dispatch(deps, params.tenantId, 'reminder', messages);
+  } catch (err) {
+    deps.logger?.({
+      kind: 'dispatch_failed',
+      category: 'reminder',
       tenantId: params.tenantId,
       error: err instanceof Error ? err.message : String(err),
     });

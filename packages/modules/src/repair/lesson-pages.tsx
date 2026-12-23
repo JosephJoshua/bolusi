@@ -1,9 +1,11 @@
 /** Which page of Latihan is shown, and how a lesson ends: the same for the phone and the PC. */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { tn } from './i18n.js';
 import {
+  endsStage,
   LESSON_CHAPTER,
+  type LessonProgress,
   outcomeOf,
   type Lesson,
   type LessonChapter,
@@ -89,10 +91,18 @@ export function useLessonOutcome(
   lesson: Lesson | null,
   onEnd: LessonPages['end'],
 ): {
-  /** The lesson's job is saved, so there is nothing more to point at. */
+  /** The lesson's job is saved and all after it done, so there is nothing more to point at. */
   readonly ended: boolean;
+  /** 0 until the job is saved, then the stage after it that is being done. */
+  readonly progress: LessonProgress;
   readonly hear: (command: string, saved: Saved) => void;
 } {
+  // Kept beside the state too: two commands can go through before the page draws again.
+  const at = useRef<{ progress: LessonProgress; saved: Saved | null }>({
+    progress: 0,
+    saved: null,
+  });
+  const [progress, setProgress] = useState<LessonProgress>(0);
   const [ending, setEnding] = useState<{
     readonly outcome: 'done' | 'missed';
     readonly saved: Saved;
@@ -105,9 +115,32 @@ export function useLessonOutcome(
   }, [ending]);
   return {
     ended: ending !== null,
-    hear: (command, saved) => {
-      const outcome = lesson === null ? null : outcomeOf(lesson, command, saved);
-      if (outcome !== null) setEnding((before) => before ?? { outcome, saved });
+    progress,
+    hear: (command, input) => {
+      if (lesson === null) return;
+      const stages = lesson.then ?? [];
+      const { current } = at;
+      if (current.saved === null) {
+        const outcome = outcomeOf(lesson, command, input);
+        if (outcome === null) return;
+        if (outcome === 'missed' || stages.length === 0) {
+          setEnding((before) => before ?? { outcome, saved: input });
+          return;
+        }
+        current.saved = input;
+      } else if (
+        current.progress === 0 ||
+        !endsStage(stages[current.progress - 1]!, command, input)
+      ) {
+        return;
+      }
+      if (current.progress === stages.length) {
+        const { saved } = current;
+        setEnding((before) => before ?? { outcome: 'done', saved });
+        return;
+      }
+      current.progress += 1;
+      setProgress(current.progress);
     },
   };
 }

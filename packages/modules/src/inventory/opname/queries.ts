@@ -503,8 +503,10 @@ export async function opnameReviewHandler(
         seesCost ? (averages.get(line.itemId) ?? null) : null,
       ),
     );
+  // Once approved, as it was approved.
+  const missingAsZero = head.stage === 'approved' ? head.missingAsZero : input.missingAsZero;
   const adjustments = lines.flatMap((line) => {
-    const adjustment = adjustmentOf(line, input.missingAsZero, uncountedAt);
+    const adjustment = adjustmentOf(line, missingAsZero, uncountedAt);
     return adjustment === null ? [] : [{ itemId: line.itemId, ...adjustment }];
   });
   let gain = 0;
@@ -516,7 +518,7 @@ export async function opnameReviewHandler(
       {
         opname: await toRow(qctx, head),
         lines: reviewLines,
-        // What the approval would write: with "Anggap 0", uncounted stock goes missing too.
+        // What the approval writes: with "Anggap 0", uncounted stock goes missing too.
         missingQty: adjustments.reduce((sum, a) => sum + Math.max(0, a.expected - a.counted), 0),
         foundQty: adjustments.reduce((sum, a) => sum + Math.max(0, a.counted - a.expected), 0),
         uncountedWithStock: lines.filter((line) => line.count === null && line.expected !== 0)

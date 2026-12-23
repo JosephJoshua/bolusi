@@ -8,6 +8,7 @@ import {
   type AiFilters,
   type AiMeasure,
   AI_MEASURE_MAX_DAYS,
+  AI_MEASURE_UNITS,
   AI_REST_ROW_KEY,
   type MeasureReq,
   type MeasureRes,
@@ -28,6 +29,7 @@ import {
   PROFIT_LINES,
   NO_MONEY_ACCOUNTS,
   categoryList,
+  drawerOpenTo,
   type ProfitLine,
   paymentAccountRef,
   type CategoryKind,
@@ -49,6 +51,7 @@ import { sql, type RawBuilder } from 'kysely';
 import { ApiError } from '../errors.js';
 import { linesWithPayInCosts } from '../reports/profit.js';
 import { storeProfits } from './profit.js';
+import type { AskPerson } from './tool-kit.js';
 
 /** The kinds of store each module works in, for those that do not work in every kind. */
 const PLACES_BY_MODULE: ReadonlyMap<string, readonly StoreKind[]> = new Map(
@@ -85,7 +88,6 @@ export interface MeasureArgs {
 }
 
 interface MeasureDef {
-  readonly unit: MeasureRes['unit'];
   /** The read permission the figures need, in each store they cover. */
   readonly permission: string;
   readonly breakdowns: readonly AiBreakdown[];
@@ -284,6 +286,34 @@ export async function cashMovesReadable(
   return sql<boolean>`(${own} e.drawer IS NULL OR e.drawer = ${CASH_ACCOUNT}
     OR e.drawer IN (SELECT ${PAYMENT_ACCOUNT_REF_PREFIX} || a.id FROM money_accounts a
       WHERE a.kind = ${DRAWER_KIND}))`;
+}
+
+/**
+ * Which entries `e` a person may read by their drawer, as Kas keeps them: those of a drawer kept to
+ * some roles stay with who holds one, or manages the store's accounts.
+ */
+export async function openDrawers(
+  db: TenantDb,
+  storeIds: readonly string[],
+  person: Pick<AskPerson, 'readable' | 'rolesIn'>,
+): Promise<RawBuilder<boolean>> {
+  const drawers = await db
+    .selectFrom('moneyAccounts')
+    .select(['id', 'storeId', 'roleIdsJson'])
+    .where('kind', '=', DRAWER_KIND)
+    .where('storeId', 'in', [...storeIds])
+    .execute();
+  const manages = await person.readable(MONEY_PERMISSION.manageAccounts);
+  const closed = drawers.flatMap(({ id, storeId, roleIdsJson }) => {
+    const roles = JSON.parse(roleIdsJson ?? '[]') as string[];
+    return storeId === null ||
+      drawerOpenTo(roles, person.rolesIn(storeId), manages.includes(storeId))
+      ? []
+      : [sql`(${storeId}::uuid, ${id === storeId ? CASH_ACCOUNT : paymentAccountRef(id)})`];
+  });
+  return closed.length === 0
+    ? sql<boolean>`TRUE`
+    : sql<boolean>`(e.store_id, COALESCE(e.drawer, e.account, ${CASH_ACCOUNT})) NOT IN (${sql.join(closed)})`;
 }
 
 /** Parts taken for servisan (and any other use) less those put back, counted in pieces. */
@@ -940,7 +970,6 @@ async function unpricedParts(db: TenantDb, args: MeasureArgs): Promise<readonly 
 export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
   // Servisan taken in.
   'repair.received': {
-    unit: 'count',
     permission: REPAIR_PERMISSION.read,
     breakdowns: REPAIR_BREAKDOWNS,
     filters: REPAIR_FILTERS,
@@ -948,14 +977,12 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
   },
   // Servisan handed back to the customer after a repair (a cancelled one handed back is not).
   'repair.returned': {
-    unit: 'count',
     permission: REPAIR_PERMISSION.read,
     breakdowns: REPAIR_BREAKDOWNS,
     filters: REPAIR_FILTERS,
     run: ticketCount('returned_at', sql<boolean>`t.cancelled_at IS NULL`),
   },
   'repair.cancelled': {
-    unit: 'count',
     permission: REPAIR_PERMISSION.read,
     breakdowns: REPAIR_BREAKDOWNS,
     filters: REPAIR_FILTERS,
@@ -963,14 +990,12 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
   },
   // What customers paid, by every method, payments cancelled since left out.
   'money.payments': {
-    unit: 'rupiah',
     permission: MONEY_PERMISSION.read,
     breakdowns: MONEY_BREAKDOWNS,
     filters: [],
     run: entrySum('payment_received'),
   },
   'money.refunds': {
-    unit: 'rupiah',
     permission: MONEY_PERMISSION.read,
     breakdowns: MONEY_BREAKDOWNS,
     filters: [],
@@ -978,7 +1003,6 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
   },
   // Biaya toko: what the stores spent from Kas on running costs, by the category it was filed under.
   'money.costs': {
-    unit: 'rupiah',
     permission: MONEY_PERMISSION.read,
     breakdowns: CATEGORY_BREAKDOWNS,
     filters: [],
@@ -986,14 +1010,12 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
   },
   // Uang masuk lain: money in that is not a customer's payment (scrap sold, cashback).
   'money.income': {
-    unit: 'rupiah',
     permission: MONEY_PERMISSION.read,
     breakdowns: CATEGORY_BREAKDOWNS,
     filters: [],
     run: entrySum('cash_moved', 'income'),
   },
   'inventory.used': {
-    unit: 'count',
     permission: INVENTORY_PERMISSION.read,
     breakdowns: PART_BREAKDOWNS,
     filters: ['part'],
@@ -1001,7 +1023,6 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
   },
   // Servisan still in the shop at the end of the last day: taken in, not handed back or cancelled.
   'repair.open': {
-    unit: 'count',
     permission: REPAIR_PERMISSION.read,
     breakdowns: OPEN_BREAKDOWNS,
     filters: REPAIR_FILTERS,
@@ -1009,7 +1030,6 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
     run: ticketCount('open', sql<boolean>`TRUE`),
   },
   'inventory.stock': {
-    unit: 'count',
     permission: INVENTORY_PERMISSION.read,
     breakdowns: STOCK_BREAKDOWNS,
     filters: ['part'],
@@ -1018,7 +1038,6 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
   },
   // Bills carry buy prices, so they need "Tagihan supplier" (owners by default).
   'purchasing.bought': {
-    unit: 'rupiah',
     permission: PURCHASING_PERMISSION.bills,
     breakdowns: BOUGHT_BREAKDOWNS,
     filters: ['supplier', 'part'],
@@ -1026,7 +1045,6 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
   },
   // Parts to order at the end of the last day, as Barang's "Perlu dipesan" view.
   'inventory.low': {
-    unit: 'count',
     permission: INVENTORY_PERMISSION.read,
     breakdowns: STOCK_BREAKDOWNS,
     filters: ['part'],
@@ -1035,7 +1053,6 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
   },
   // Parts on the shelf that nothing happened to for 90 days, at the end of the last day.
   'inventory.slow': {
-    unit: 'count',
     permission: INVENTORY_PERMISSION.read,
     breakdowns: STOCK_BREAKDOWNS,
     filters: ['part'],
@@ -1044,7 +1061,6 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
   },
   // Servisan still unfinished in the shop past their store's late limit (Pengaturan › Batas waktu).
   'repair.late': {
-    unit: 'count',
     permission: REPAIR_PERMISSION.read,
     breakdowns: LATE_BREAKDOWNS,
     filters: REPAIR_FILTERS,
@@ -1053,7 +1069,6 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
   },
   // Cash in the drawers by their books at the end of the last day. A Manajer reads it in their stores.
   'money.cash': {
-    unit: 'rupiah',
     permission: MONEY_PERMISSION.read,
     breakdowns: CASH_BREAKDOWNS,
     filters: [],
@@ -1062,7 +1077,6 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
   },
   // Still owed to suppliers, and the part of it past its due date. Bills carry buy prices.
   'purchasing.owed': {
-    unit: 'rupiah',
     permission: PURCHASING_PERMISSION.bills,
     breakdowns: OWED_BREAKDOWNS,
     filters: ['supplier'],
@@ -1070,7 +1084,6 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
     run: owedToSuppliers(false),
   },
   'purchasing.overdue': {
-    unit: 'rupiah',
     permission: PURCHASING_PERMISSION.bills,
     breakdowns: OWED_BREAKDOWNS,
     filters: ['supplier'],
@@ -1079,7 +1092,6 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
   },
   // Laba rugi: it shows what parts cost, so it needs "Lihat harga beli" (owners by default).
   'money.profit': {
-    unit: 'rupiah',
     permission: INVENTORY_PERMISSION.readCost,
     breakdowns: PROFIT_BREAKDOWNS,
     filters: [],
@@ -1087,7 +1099,6 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
   },
   // What each store still owes the Gudangs at harga kirim: a buy price to the store.
   'purchasing.gudangOwed': {
-    unit: 'rupiah',
     permission: PURCHASING_PERMISSION.bills,
     breakdowns: ['total', 'store'],
     filters: [],
@@ -1095,7 +1106,6 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
     run: owedToGudangs,
   },
   'inventory.owedToGudang': {
-    unit: 'rupiah',
     permission: INVENTORY_PERMISSION.transfer,
     breakdowns: ['total', 'store'],
     filters: [],
@@ -1103,7 +1113,6 @@ export const MEASURES: Readonly<Record<AiMeasure, MeasureDef>> = {
     run: owedToTheGudang,
   },
   'inventory.unpriced': {
-    unit: 'count',
     permission: INVENTORY_PERMISSION.readCost,
     breakdowns: ['total', 'store', 'item'],
     filters: [],
@@ -1226,7 +1235,7 @@ export async function runMeasure(
     );
   return {
     measure: query.measure,
-    unit: def.unit,
+    unit: AI_MEASURE_UNITS[query.measure],
     from,
     to: query.to,
     by: query.by,

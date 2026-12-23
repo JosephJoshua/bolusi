@@ -5,13 +5,44 @@ import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { CASH_ACCOUNT, MONEY_PERMISSION } from '../money/constants.js';
 import { PAY_PERMISSION } from '../pay/constants.js';
 import { PURCHASING_PERMISSION } from '../purchasing/constants.js';
+import { REPAIR_PERMISSION } from './constants.js';
 import { opensAttention } from './flows.js';
 import type { RepairKey } from './i18n.js';
-import { inOrder, LESSON_READ, type Lesson, type LessonScreen, type LessonStep } from './lesson.js';
+import {
+  inOrder,
+  LESSON_READ,
+  type Lesson,
+  type LessonScreen,
+  type LessonStage,
+  type LessonStep,
+} from './lesson.js';
 import type { PracticeStart, StartTask } from './start.js';
 
 const INTAKE = 'repair.intake';
 const NEXT = `${INTAKE}.primary`;
+
+/** One thing to press that leads to the next screen. */
+const press = (target: string, say: RepairKey): LessonScreen => ({
+  on: target,
+  steps: [{ target, say }],
+});
+
+/** A slip printed, and then what is done with it and the phone, on the servisan just saved. */
+const slip = (
+  print: RepairKey,
+  given: { readonly phone: readonly LessonStep[]; readonly desk: readonly LessonStep[] },
+): readonly LessonStage[] => [
+  {
+    command: 'recordSlipPrinted',
+    screens: [press('repair.print.primary', print)],
+    desk: [press('repair.desk.print.submit', print)],
+  },
+  {
+    command: null,
+    screens: [{ on: 'repair.ticket.who', steps: given.phone }],
+    desk: [{ on: 'repair.desk.ticket.customer', steps: given.desk }],
+  },
+];
 
 /** Whether a saved list has a line that holds these answers. */
 function has(lines: unknown, answers: Readonly<Record<string, unknown>>): boolean {
@@ -42,6 +73,16 @@ const receive: Lesson = {
     'repair.lesson.receive.resultWork',
   ],
   missed: 'repair.lesson.receive.missed',
+  then: slip('repair.lesson.receive.print', {
+    phone: [
+      { target: 'repair.ticket.who', look: true, say: 'repair.lesson.receive.slip' },
+      { target: 'repair.ticket.title', look: true, say: 'repair.lesson.receive.shelf' },
+    ],
+    desk: [
+      { target: 'repair.desk.ticket.customer', look: true, say: 'repair.lesson.receive.slip' },
+      { target: 'repair.desk.ticket.number', look: true, say: 'repair.lesson.receive.shelf' },
+    ],
+  }),
   screens: [
     {
       on: 'repair.start.receive',
@@ -139,6 +180,12 @@ const handover: Lesson = {
     'repair.lesson.handover.resultWork',
   ],
   missed: 'repair.practice.missedHint',
+  then: slip('repair.lesson.handover.print', {
+    phone: [{ target: 'repair.ticket.who', look: true, say: 'repair.lesson.handover.slip' }],
+    desk: [
+      { target: 'repair.desk.ticket.customer', look: true, say: 'repair.lesson.handover.slip' },
+    ],
+  }),
   screens: [
     {
       on: 'repair.start.handover',
@@ -147,7 +194,10 @@ const handover: Lesson = {
     {
       on: 'repair.board.row.*',
       // Markus Yikwa's phone in the made-up store.
-      steps: [{ target: 'repair.board.row.t-7', say: 'repair.lesson.handover.pick' }],
+      steps: [
+        { target: 'repair.board.search', is: '0006', say: 'repair.lesson.handover.number' },
+        { target: 'repair.board.row.t-7', say: 'repair.lesson.handover.pick' },
+      ],
     },
     {
       on: 'repair.ticket.action.handover',
@@ -202,6 +252,32 @@ const sell: Lesson = {
     'repair.lesson.sell.resultChange',
   ],
   missed: 'repair.lesson.sell.missed',
+  then: [
+    {
+      command: 'print',
+      screens: [press('sales.sell.done.print', 'repair.lesson.sell.print')],
+      desk: [press('sales.desk.sell.cart.print', 'repair.lesson.sell.print')],
+    },
+    {
+      command: null,
+      screens: [
+        {
+          on: 'sales.sell.done.print',
+          steps: [
+            { target: 'sales.sell.done.print', look: true, say: 'repair.lesson.sell.receipt' },
+          ],
+        },
+      ],
+      desk: [
+        {
+          on: 'sales.desk.sell.cart.print',
+          steps: [
+            { target: 'sales.desk.sell.cart.print', look: true, say: 'repair.lesson.sell.receipt' },
+          ],
+        },
+      ],
+    },
+  ],
   screens: [
     {
       on: 'repair.start.sell',
@@ -322,6 +398,25 @@ const finish: Lesson = {
   able: 'repair.lesson.finish.able',
   result: ['repair.lesson.finish.resultPhone', 'repair.lesson.finish.resultState'],
   missed: 'repair.practice.missedHint',
+  then: [
+    {
+      command: null,
+      screens: [
+        {
+          on: 'repair.ticket.who',
+          steps: [{ target: 'repair.ticket.title', look: true, say: 'repair.lesson.finish.shelf' }],
+        },
+      ],
+      desk: [
+        {
+          on: 'repair.desk.ticket.customer',
+          steps: [
+            { target: 'repair.desk.ticket.number', look: true, say: 'repair.lesson.finish.shelf' },
+          ],
+        },
+      ],
+    },
+  ],
   screens: [
     OPEN_WORK,
     {
@@ -471,6 +566,12 @@ const arrive: Lesson = {
   ],
 };
 
+/** For whoever counts a delivery in without its prices: only who buys is asked what a piece cost. */
+const arriveUnpriced: Lesson = {
+  ...arrive,
+  done: { ...arrive.done, when: ({ lines }) => has(lines, { itemId: 'item-40', qty: 1 }) },
+};
+
 const count: Lesson = {
   id: 'count',
   done: {
@@ -591,12 +692,6 @@ const order: Lesson = {
     },
   ],
 };
-
-/** One thing to press that leads to the next screen. */
-const press = (target: string, say: RepairKey): LessonScreen => ({
-  on: target,
-  steps: [{ target, say }],
-});
 
 const part: Lesson = {
   id: 'part',
@@ -1058,6 +1153,215 @@ const figures: Lesson = {
   ],
 };
 
+const tell: Lesson = {
+  id: 'tell',
+  done: { command: 'message' },
+  scene: 'mended',
+  as: 'counter',
+  title: 'repair.lesson.tell.title',
+  hint: 'repair.lesson.tell.hint',
+  asks: 'repair.lesson.tell.asks',
+  intro: 'repair.lesson.tell.intro',
+  able: 'repair.lesson.tell.able',
+  result: ['repair.lesson.tell.resultWho', 'repair.lesson.tell.resultWhat'],
+  missed: 'repair.practice.missedHint',
+  // Pressing it opens WhatsApp with the message written; sending it there is up to the person.
+  then: [
+    {
+      command: null,
+      screens: [
+        {
+          on: 'repair.ticket.who',
+          steps: [{ target: 'repair.ticket.who', look: true, say: 'repair.lesson.tell.whatsapp' }],
+        },
+      ],
+      desk: [
+        {
+          on: 'repair.desk.ticket.customer',
+          steps: [
+            {
+              target: 'repair.desk.ticket.customer',
+              look: true,
+              say: 'repair.lesson.tell.whatsapp',
+            },
+          ],
+        },
+      ],
+    },
+  ],
+  screens: [
+    press('shell-tabs.repair', 'repair.lesson.tell.tab'),
+    press('repair.board.views.pickup', 'repair.lesson.tell.ready'),
+    press('repair.board.row.t-4', 'repair.lesson.tell.pick'),
+    press('repair.ticket.more.open', 'repair.lesson.tell.more'),
+    press('repair.ticket.action.message', 'repair.lesson.tell.send'),
+  ],
+};
+
+const ask: Lesson = {
+  id: 'ask',
+  // Markus says yes; without it the price does not count.
+  done: {
+    command: ['applyProposal', 'declineProposal'],
+    when: ({ customerAgreed }) => customerAgreed === true,
+  },
+  scene: 'request',
+  as: 'counter',
+  title: 'repair.lesson.ask.title',
+  hint: 'repair.lesson.ask.hint',
+  asks: 'repair.lesson.ask.asks',
+  intro: 'repair.lesson.ask.intro',
+  able: 'repair.lesson.ask.able',
+  result: [
+    'repair.lesson.ask.resultWho',
+    'repair.lesson.ask.resultWhat',
+    'repair.lesson.ask.resultSum',
+  ],
+  missed: 'repair.lesson.ask.missed',
+  screens: [
+    press('shell-tabs.repair', 'repair.lesson.tell.tab'),
+    press('repair.board.row.t-12', 'repair.lesson.ask.pick'),
+    press('repair.ticket.action.decidePrice', 'repair.lesson.ask.open'),
+    {
+      on: 'repair.proposal.primary',
+      steps: [
+        { target: 'repair.proposal.price', look: true, say: 'repair.lesson.ask.call' },
+        { target: 'repair.proposal.primary', say: 'repair.lesson.ask.agree' },
+      ],
+    },
+  ],
+};
+
+const claim: Lesson = {
+  id: 'claim',
+  done: { command: 'openTicket', when: ({ claimOf }) => claimOf !== null && claimOf !== undefined },
+  scene: 'claim',
+  as: 'counter',
+  title: 'repair.lesson.claim.title',
+  hint: 'repair.lesson.claim.hint',
+  asks: 'repair.lesson.claim.asks',
+  intro: 'repair.lesson.claim.intro',
+  able: 'repair.lesson.claim.able',
+  result: [
+    'repair.lesson.claim.resultPhone',
+    'repair.lesson.claim.resultWho',
+    'repair.lesson.claim.resultSum',
+  ],
+  missed: 'repair.practice.missedHint',
+  then: slip('repair.lesson.receive.print', {
+    phone: [
+      { target: 'repair.ticket.who', look: true, say: 'repair.lesson.claim.slip' },
+      { target: 'repair.ticket.title', look: true, say: 'repair.lesson.receive.shelf' },
+    ],
+    desk: [
+      { target: 'repair.desk.ticket.customer', look: true, say: 'repair.lesson.claim.slip' },
+      { target: 'repair.desk.ticket.number', look: true, say: 'repair.lesson.receive.shelf' },
+    ],
+  }),
+  screens: [
+    press('shell-tabs.repair', 'repair.lesson.tell.tab'),
+    {
+      on: 'repair.board.search',
+      steps: [
+        { target: 'repair.board.search', is: '0005', say: 'repair.lesson.claim.number' },
+        { target: 'repair.board.row.t-8', say: 'repair.lesson.claim.pick' },
+      ],
+    },
+    {
+      on: 'repair.ticket.action.warrantyClaim',
+      steps: [
+        { target: 'repair.ticket.repairTypes', look: true, say: 'repair.lesson.claim.valid' },
+        { target: 'repair.ticket.action.warrantyClaim', say: 'repair.lesson.claim.start' },
+      ],
+    },
+    // Who and which phone come from the servisan that went home.
+    press(NEXT, 'repair.lesson.claim.filled'),
+    {
+      on: `${INTAKE}.condition.complaint`,
+      steps: [
+        { target: `${INTAKE}.condition.complaint`, say: 'repair.lesson.claim.complaint' },
+        { target: `${INTAKE}.condition.check.screen.issue`, say: 'repair.lesson.claim.broken' },
+        { target: NEXT, say: 'repair.lesson.receive.next' },
+      ],
+    },
+    {
+      on: `${INTAKE}.photos.slot.*`,
+      steps: [
+        { target: `${INTAKE}.photos.slot.*`, each: true, say: 'repair.lesson.receive.photo' },
+        { target: NEXT, say: 'repair.lesson.receive.photosDone' },
+      ],
+    },
+    {
+      on: `${INTAKE}.price.toPay`,
+      steps: [
+        { target: `${INTAKE}.price.toPay`, look: true, say: 'repair.lesson.claim.free' },
+        { target: NEXT, say: 'repair.lesson.receive.next' },
+      ],
+    },
+    {
+      on: `${INTAKE}.review.phone`,
+      steps: [{ target: NEXT, say: 'repair.lesson.receive.save' }],
+    },
+  ],
+};
+
+const check: Lesson = {
+  id: 'check',
+  done: { command: 'checkPhones' },
+  scene: 'shelf',
+  as: 'counter',
+  title: 'repair.lesson.check.title',
+  hint: 'repair.lesson.check.hint',
+  asks: 'repair.lesson.check.asks',
+  intro: 'repair.lesson.check.intro',
+  able: 'repair.lesson.check.able',
+  result: ['repair.lesson.check.resultWhat', 'repair.lesson.check.resultState'],
+  missed: 'repair.practice.missedHint',
+  screens: [
+    press('shell-tabs.repair', 'repair.lesson.tell.tab'),
+    press('repair.board.views.inStore', 'repair.lesson.check.view'),
+    press('repair.board.check.start', 'repair.lesson.check.start'),
+    {
+      on: 'repair.check.row.*',
+      steps: [
+        { target: 'repair.check.row.*', each: true, say: 'repair.lesson.check.tick' },
+        { target: 'repair.check.primary', say: 'repair.lesson.check.save' },
+      ],
+    },
+  ],
+};
+
+const deposit: Lesson = {
+  id: 'deposit',
+  done: {
+    command: 'moveCash',
+    retry: () => true,
+    when: ({ kind, amount }) => kind === 'deposit' && amount === 1_000_000,
+  },
+  scene: 'count',
+  as: 'counter',
+  title: 'repair.lesson.deposit.title',
+  hint: 'repair.lesson.deposit.hint',
+  asks: 'repair.lesson.deposit.asks',
+  intro: 'repair.lesson.deposit.intro',
+  able: 'repair.lesson.deposit.able',
+  result: ['repair.lesson.deposit.resultSum', 'repair.lesson.deposit.resultWhat'],
+  missed: 'repair.practice.missedHint',
+  screens: [
+    press('shell-tabs.kas', 'repair.lesson.cost.tab'),
+    press('money.kas.move', 'repair.lesson.cost.open'),
+    {
+      on: 'money.move.amount',
+      steps: [
+        { target: 'money.move.amount', is: '1.000.000', say: 'repair.lesson.deposit.amount' },
+        { target: 'money.move.reason', say: 'repair.lesson.deposit.reason' },
+        { target: 'money.move.kind.deposit', say: 'repair.lesson.deposit.kind' },
+        { target: 'money.move.primary', say: 'repair.lesson.cost.save' },
+      ],
+    },
+  ],
+};
+
 const LESSONS: Readonly<Record<StartTask, readonly Lesson[]>> = {
   work: [take, part, wait, price, finish],
   receive: [receive],
@@ -1070,10 +1374,24 @@ type May = (permission: string) => boolean;
 
 /** The jobs that are not on Mulai, each for whoever may do it. */
 const MORE: readonly { readonly lesson: Lesson; readonly may: (may: May) => boolean }[] = [
-  { lesson: decide, may: (may) => opensAttention({ hasPermission: may }) },
+  // The request it answers asks for a discount.
+  {
+    lesson: decide,
+    may: (may) => opensAttention({ hasPermission: may }) && may(REPAIR_PERMISSION.discount),
+  },
   {
     lesson: arrive,
-    may: (may) => may(INVENTORY_PERMISSION.read) && may(INVENTORY_PERMISSION.receive),
+    may: (may) =>
+      may(INVENTORY_PERMISSION.read) &&
+      may(INVENTORY_PERMISSION.receive) &&
+      may(PURCHASING_PERMISSION.buy),
+  },
+  {
+    lesson: arriveUnpriced,
+    may: (may) =>
+      may(INVENTORY_PERMISSION.read) &&
+      may(INVENTORY_PERMISSION.receive) &&
+      !may(PURCHASING_PERMISSION.buy),
   },
   {
     lesson: unpack,
@@ -1089,6 +1407,11 @@ const MORE: readonly { readonly lesson: Lesson; readonly may: (may: May) => bool
     may: (may) => may(INVENTORY_PERMISSION.read) && may(INVENTORY_PERMISSION.count),
   },
   { lesson: cost, may: (may) => may(MONEY_PERMISSION.read) && may(MONEY_PERMISSION.moveCash) },
+  { lesson: deposit, may: (may) => may(MONEY_PERMISSION.read) && may(MONEY_PERMISSION.moveCash) },
+  { lesson: tell, may: (may) => may(REPAIR_PERMISSION.handover) },
+  { lesson: ask, may: (may) => may(REPAIR_PERMISSION.quoteChange) },
+  { lesson: claim, may: (may) => may(REPAIR_PERMISSION.intake) },
+  { lesson: check, may: (may) => may(REPAIR_PERMISSION.handover) },
   { lesson: leave, may: (may) => may(PAY_PERMISSION.attendance) },
   { lesson: kasbon, may: (may) => may(PAY_PERMISSION.advances) },
   { lesson: salary, may: (may) => may(PAY_PERMISSION.read) && may(PAY_PERMISSION.pay) },
@@ -1113,14 +1436,21 @@ const SHOP_DAY = ['open', 'repair', 'sell', 'stock', 'team', 'decide'] as const;
 const DECIDING_DAY = ['decide', 'open', 'stock', 'team', 'sell', 'repair'] as const;
 
 /** The lessons for what this person may do, in the order to go through them. */
-export function lessonsFor({ tasks, hasPermission }: PracticeStart): readonly Lesson[] {
+export function lessonsFor({
+  tasks,
+  hasPermission,
+}: Omit<PracticeStart, 'limitOf'>): readonly Lesson[] {
   const parts =
     hasPermission(INVENTORY_PERMISSION.read) && hasPermission(INVENTORY_PERMISSION.useParts);
   // Whoever sets the rules of Absen does not clock in themselves.
   const clocks = hasPermission(PAY_PERMISSION.clock) && !hasPermission(PAY_PERMISSION.manage);
   const daily = [
     ...(clocks ? [clock] : []),
-    ...tasks.flatMap((task) => LESSONS[task]).filter((lesson) => lesson !== part || parts),
+    ...tasks
+      .flatMap((task) => LESSONS[task])
+      .filter((lesson) => lesson !== part || parts)
+      // The customer pays as the phone goes home.
+      .filter((lesson) => lesson !== handover || hasPermission(MONEY_PERMISSION.receive)),
   ];
   const more = MORE.filter(({ may }) => may(hasPermission)).map(({ lesson }) => lesson);
   return inOrder([...daily, ...more], opensAttention({ hasPermission }) ? DECIDING_DAY : SHOP_DAY);

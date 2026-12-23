@@ -1518,24 +1518,26 @@ export function ProposalDialog({
         }
       >
         <div className="rounded-sm bg-surface-alt p-4">
-          <p className="text-small text-text-muted">{tn(PRICE_KIND_KEY[line.kind])}</p>
-          <p className="text-body font-semibold text-text">{line.description}</p>
-          <p
-            className="tabular mt-1 text-title font-bold text-text"
-            data-testid="repair.desk.proposal.amount"
-          >
-            {formatMoney(line.amount)}
-          </p>
-          {/* An extra zero shows here, where the customer hears it: 1.500.000 → 3.500.000. */}
-          <p
-            className="tabular mt-1 text-body text-text"
-            data-testid="repair.desk.proposal.newTotal"
-          >
-            {tn('repair.price.newTotal', {
-              from: formatMoney(total),
-              to: formatMoney(total + line.amount),
-            })}
-          </p>
+          <div data-testid="repair.desk.proposal.price">
+            <p className="text-small text-text-muted">{tn(PRICE_KIND_KEY[line.kind])}</p>
+            <p className="text-body font-semibold text-text">{line.description}</p>
+            <p
+              className="tabular mt-1 text-title font-bold text-text"
+              data-testid="repair.desk.proposal.amount"
+            >
+              {formatMoney(line.amount)}
+            </p>
+            {/* An extra zero shows here, where the customer hears it: 1.500.000 → 3.500.000. */}
+            <p
+              className="tabular mt-1 text-body text-text"
+              data-testid="repair.desk.proposal.newTotal"
+            >
+              {tn('repair.price.newTotal', {
+                from: formatMoney(total),
+                to: formatMoney(total + line.amount),
+              })}
+            </p>
+          </div>
           {line.reason === null ? null : (
             <>
               <p className="mt-3 text-small text-text-muted">{tn('repair.price.changeReason')}</p>

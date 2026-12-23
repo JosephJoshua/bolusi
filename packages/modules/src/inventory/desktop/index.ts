@@ -28,6 +28,7 @@ export {
   type PartsView,
 } from './PartsPage.js';
 export { PartsSection, type PartsSectionProps } from './PartsSection.js';
+export { TransferDraftCard, type TransferDraftCardProps } from './TransferDraftCard.js';
 export { TransfersPage, type TransfersPageProps } from './TransfersPage.js';
 export type { TransferFilter } from '../transfers/queries.js';
 export type { KirimanView } from '../transfers/form.js';

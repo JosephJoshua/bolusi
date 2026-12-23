@@ -393,9 +393,13 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('sales.desk.sell.cart.bon')).toContainText('Rp 20.000');
     await check(`jual-bon-done-${size}`);
     await page.getByTestId('sales.desk.sell.cart.new').click();
-    // Riwayat penjualan: today's sale, opened beside the table with its receipt again.
+    // Riwayat penjualan: Yakobus's sale, opened beside the table with its receipt again.
     await navButton(page, 'Riwayat penjualan').first().click();
-    const sold = page.getByTestId('sales.desk.history.table').getByRole('row').nth(1);
+    const sold = page
+      .getByTestId('sales.desk.history.table')
+      .getByRole('row')
+      .filter({ hasText: 'Softcase' })
+      .first();
     await expect(sold).toContainText('Tempered glass');
     await check(`jual-history-${size}`);
     await sold.click();
@@ -1318,16 +1322,13 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('pay.desk.setCommission').click();
     await expect(page.getByTestId('pay.desk.storeCommission')).toBeVisible();
     await check(`gaji-store-commission-${size}`);
-    // Commission on sales: its own switch, then the seller's sales in their pay.
+    // Commission on sales: its own switch.
     await page.getByTestId('pay.desk.storeCommission.salesOn').click();
     await page.getByTestId('pay.desk.storeCommission.salesPercent').fill('5');
     await check(`gaji-store-commission-sales-${size}`);
     await page.getByTestId('pay.desk.storeCommission.submit').click();
     await expect(page.getByTestId('pay.desk.storeCommission')).toHaveCount(0);
     await page.getByTestId('pay.desk.table').getByText('Siti Rahayu').first().click();
-    await expect(page.getByTestId('pay.desk.person.sales.lines')).toBeVisible();
-    await page.getByTestId('pay.desk.person.sales').scrollIntoViewIfNeeded();
-    await check(`gaji-sales-${size}`);
     // BPJS: the main owner turns it on for the business, then Siti's month holds her share back.
     await page.getByTestId('pay.desk.setBpjs').click();
     await expect(page.getByTestId('pay.desk.bpjs')).toBeVisible();
@@ -1588,7 +1589,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     // Tanya AI: a conversation. An example asks at once, answered beside the figures it came from,
     // with earlier conversations listed beside it.
     await expect(page.getByTestId('desktop.assistant')).toBeVisible();
-    await expect(page.getByTestId('desktop.assistant.conversation')).toHaveCount(2);
+    await expect(page.getByTestId('desktop.assistant.conversation')).toHaveCount(3);
     // It speaks first: what needs a look now, each a tap from its question.
     await expect(page.getByTestId('desktop.assistant.point')).toHaveCount(3);
     await expect(
@@ -1603,7 +1604,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('desktop.assistant.example').last().scrollIntoViewIfNeeded();
     await check(`assistant-empty-end-${size}`);
     await page.getByTestId('desktop.assistant.historySearch').fill('');
-    await expect(page.getByTestId('desktop.assistant.conversation')).toHaveCount(2);
+    await expect(page.getByTestId('desktop.assistant.conversation')).toHaveCount(3);
     const lastTurn = () => page.getByTestId('desktop.assistant.turn').last();
     await page.getByTestId('desktop.assistant.example').first().click();
     await expect(lastTurn().getByTestId('desktop.assistant.answer')).toContainText(
@@ -1615,7 +1616,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(lastTurn().getByTestId('desktop.assistant.figure')).toHaveCount(2);
     await expect(page.getByTestId('desktop.assistant.followUp')).toHaveCount(3);
     // The conversation is kept, at the top of the history.
-    await expect(page.getByTestId('desktop.assistant.conversation')).toHaveCount(3);
+    await expect(page.getByTestId('desktop.assistant.conversation')).toHaveCount(4);
     await check(`assistant-${size}`);
     // A month's costs by category, and the parts used most, each one figure with its rows, asked
     // on in the same conversation.
@@ -1716,6 +1717,97 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('desktop.chat')).toContainText('Masih dua.');
     await check(`assistant-chat-own-${size}`);
     await page.getByTestId('desktop.chat.back').click();
+    // A reminder is switched on under its answer, told as news, and switched off in its list.
+    await page.getByTestId('desktop.assistant.new').click();
+    await expect(page.getByTestId('desktop.assistant.news')).toContainText('Pengembalian dana');
+    await check(`assistant-reminder-news-${size}`);
+    await page.getByTestId('desktop.assistant.newsItem').click();
+    await expect(page.getByTestId('desktop.assistant.reminded')).toContainText('Pengingat');
+    await check(`assistant-reminder-told-${size}`);
+    await page.getByTestId('desktop.assistant.new').click();
+    await listAsk
+      .locator('textarea')
+      .or(listAsk)
+      .first()
+      .fill('Setiap Senin pagi, kirim pembayaran masuk minggu lalu');
+    await page.getByTestId('desktop.assistant.composer.send').click();
+    await expect(page.getByTestId('desktop.assistant.reminderCard.primary')).toBeVisible();
+    await page.waitForTimeout(400);
+    await check(`assistant-reminder-card-${size}`);
+    await page.getByTestId('desktop.assistant.reminderCard.primary').click();
+    await expect(page.getByTestId('desktop.assistant.reminderCard.outcome')).toContainText('Aktif');
+    await check(`assistant-reminder-on-${size}`);
+    await page.getByTestId('desktop.assistant.reminderCard.open').click();
+    await expect(page.getByTestId('desktop.assistant.reminder')).toHaveCount(4);
+    await check(`assistant-reminders-${size}`);
+    await page.getByTestId('desktop.assistant.reminderSwitch').first().click();
+    for (let left = 3; left >= 0; left -= 1) {
+      await page.getByTestId('desktop.assistant.reminderDelete').first().click();
+      if (left === 3) await check(`assistant-reminder-delete-${size}`);
+      await page
+        .getByTestId('desktop.assistant.confirmReminder')
+        .getByRole('button', { name: 'Hapus' })
+        .click();
+      await expect(page.getByTestId('desktop.assistant.reminder')).toHaveCount(left);
+    }
+    await expect(page.getByTestId('desktop.assistant.remindersEmpty')).toBeVisible();
+    await check(`assistant-reminders-empty-${size}`);
+    // A nota pasted from another program goes with the question, and opens whole from it.
+    await page.getByTestId('desktop.assistant.new').click();
+    const pasteNota = (): Promise<void> =>
+      listAsk
+        .locator('textarea')
+        .or(listAsk)
+        .first()
+        .evaluate(async (element) => {
+          const canvas = document.createElement('canvas');
+          canvas.width = 600;
+          canvas.height = 800;
+          const paper = canvas.getContext('2d');
+          if (paper === null) throw new Error('no canvas to draw the nota on');
+          paper.fillStyle = '#f7f4ec';
+          paper.fillRect(0, 0, 600, 800);
+          paper.fillStyle = '#2f3136';
+          paper.font = 'bold 30px monospace';
+          paper.fillText('Sumber Jaya Sparepart', 90, 120);
+          paper.font = '24px monospace';
+          paper.fillText('5  LCD Samsung A14    950.000', 60, 260);
+          paper.fillText('3  Baterai Vivo Y12   300.000', 60, 310);
+          paper.font = 'bold 28px monospace';
+          paper.fillText('TOTAL     1.250.000', 60, 400);
+          const png = await new Promise<Blob | null>((done) => canvas.toBlob(done));
+          if (png === null) throw new Error('the nota was not drawn');
+          const clipboardData = new DataTransfer();
+          clipboardData.items.add(new File([png], 'nota.png', { type: 'image/png' }));
+          element.dispatchEvent(
+            new ClipboardEvent('paste', { clipboardData, bubbles: true, cancelable: true }),
+          );
+        });
+    const staged = page.getByTestId('desktop.assistant.staged').locator('img');
+    await pasteNota();
+    await expect(staged).toHaveCount(1);
+    await pasteNota();
+    await expect(staged).toHaveCount(2);
+    await check(`assistant-photo-staged-${size}`);
+    await pasteNota();
+    await expect(staged).toHaveCount(3);
+    await check(`assistant-photo-most-${size}`);
+    await page.getByTestId('desktop.assistant.staged.open').nth(1).click();
+    await expect(page.getByRole('dialog')).toContainText('2 dari 3');
+    await page.keyboard.press('Escape');
+    await page.getByTestId('desktop.assistant.staged.remove').last().click();
+    await page.getByTestId('desktop.assistant.staged.remove').last().click();
+    await expect(staged).toHaveCount(1);
+    await page.getByTestId('desktop.assistant.composer.send').click();
+    await expect(lastTurn().getByTestId('desktop.assistant.answer')).toBeVisible();
+    await expect(page.getByTestId('desktop.assistant.staged')).toHaveCount(0);
+    await check(`assistant-photo-answer-${size}`);
+    await lastTurn().getByTestId('desktop.assistant.askedPhoto').click();
+    await expect(page.getByRole('dialog').locator('img')).toBeVisible();
+    // The shared viewer draws over a see-through backdrop, which the layout rules cannot measure.
+    await page.waitForTimeout(250);
+    await shoot(page, { path: path.join(ARTIFACTS, `assistant-photo-open-${size}.png`) });
+    await page.keyboard.press('Escape');
     // What it is told to remember shows under the answer and in its list, and is forgotten there.
     await page.getByTestId('desktop.assistant.new').click();
     await listAsk
@@ -1907,6 +1999,75 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect
       .poll(() => app.evaluate(() => (globalThis as { opened?: string[] }).opened ?? []))
       .toEqual([expect.stringMatching(/^https:\/\/wa\.me\/6281244556677\?text=Halo%20Yohanis/)]);
+    // New prices stand beside the old ones, and are saved in the chat.
+    const askNow = async (question: string): Promise<void> => {
+      await messageField.locator('textarea').or(messageField).first().fill(question);
+      await page.getByTestId('desktop.assistant.composer.send').click();
+    };
+    await askNow('Naikkan harga semua ganti layar 10%');
+    await page.getByTestId('repair.desk.aiPrices.all').click();
+    await expect(page.getByTestId('repair.desk.aiPrices')).toContainText('Galaxy A14');
+    await check(`assistant-draft-prices-${size}`);
+    await page.getByTestId('repair.desk.aiPrices.primary').scrollIntoViewIfNeeded();
+    await check(`assistant-draft-prices-end-${size}`);
+    await askNow('Harga reseller kabel data Vivan naik 5 ribu');
+    await page.getByTestId('sales.desk.aiPrices.primary').click();
+    await expect(page.getByTestId('sales.desk.aiPrices.outcome')).toContainText('Harga tersimpan');
+    await check(`assistant-draft-prices-saved-${size}`, ['stranded-action']);
+    // Goods for another store are checked and sent in the chat.
+    await askNow('Kirim 2 LCD A14, 2 LCD A57 dan 1 baterai Vivo Y12 ke Manokwari');
+    await expect(page.getByTestId('inventory.desk.aiTransfer')).toContainText('Ke Toko Manokwari');
+    await check(`assistant-draft-transfer-${size}`);
+    await page.getByTestId('inventory.desk.aiTransfer.edit').click();
+    await check(`assistant-draft-transfer-edit-${size}`);
+    await page.getByTestId('inventory.desk.aiTransfer.line.item-1.remove').click();
+    await page.getByTestId('inventory.desk.aiTransfer.primary').click();
+    await expect(page.getByTestId('inventory.desk.aiTransfer.outcome')).toContainText(
+      'Sudah dikirim',
+    );
+    await check(`assistant-draft-transfer-sent-${size}`);
+    // A task for a colleague is checked and sent to their chat.
+    await askNow('Suruh Ani hitung stok LCD besok');
+    await expect(page.getByTestId('desktop.assistant.task')).toContainText('Paling lambat besok');
+    await check(`assistant-draft-task-${size}`);
+    await page.getByTestId('desktop.assistant.task.edit').click();
+    await check(`assistant-draft-task-edit-${size}`);
+    await page.getByTestId('desktop.assistant.task.primary').click();
+    await expect(page.getByTestId('desktop.assistant.task.outcome')).toContainText('dikirim');
+    await check(`assistant-draft-task-sent-${size}`);
+    // How something is done: the way, the steps, and a button that opens the screen.
+    await askNow('Bagaimana cara retur barang ke supplier?');
+    await expect(page.getByTestId('desktop.assistant.open.supplierReturns')).toContainText(
+      'Buka Retur',
+    );
+    await check(`assistant-app-help-${size}`);
+    await page.getByTestId('desktop.assistant.open.supplierReturns').click();
+    await expect(page.getByTestId('desktop.assistant.composer.send')).toHaveCount(0);
+    await check(`assistant-app-help-opened-${size}`);
+    await page.getByTestId('desktop.assistant.backTo').click();
+    await expect(page.getByTestId('desktop.assistant.open.supplierReturns')).toBeVisible();
+    // A new servisan told in a sentence is finished on the usual form.
+    await messageField
+      .locator('textarea')
+      .or(messageField)
+      .first()
+      .fill(
+        'Servisan baru: Yohana Rumbiak 0812 3456 7890, Samsung A14 hitam, layar retak, sentuhan tidak merespons, ganti layar original 450rb, DP 100rb',
+      );
+    await page.getByTestId('desktop.assistant.composer.send').click();
+    await expect(page.getByTestId('desktop.assistant.draft').last()).toContainText('Yohana');
+    await check(`assistant-draft-intake-${size}`);
+    await page.getByTestId('repair.desk.newServisan.primary').click();
+    // An intake left unsaved earlier in this walk is replaced only once the person agrees.
+    const replace = page.getByRole('button', { name: 'Hapus dan mulai', exact: true });
+    const told = page.locator('input[value="Yohana Rumbiak"]').first();
+    await expect(replace.or(told).first()).toBeVisible();
+    if (await replace.isVisible()) {
+      await check(`assistant-draft-intake-replace-${size}`);
+      await replace.click();
+    }
+    await expect(told).toBeVisible();
+    await check(`assistant-draft-intake-form-${size}`);
     await openPlace(page, 'Beranda');
     await page.getByTestId('nav.beranda').click();
     // Today's cards lead, each said against the same weekday last week.
@@ -2225,6 +2386,14 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(page.getByTestId('repair.desk.attention.countChanges.checkTicked')).toBeVisible();
     await check(`perlu-dicek-busy-ticked-${size}`);
 
+    // The busy store pays commission on sales: a seller's pay lists the sales it came from.
+    await openPlace(page, 'Tim');
+    await navButton(page, 'Gaji').first().click();
+    await page.getByTestId('pay.desk.table').getByText('Siti Rahayu').first().click();
+    await expect(page.getByTestId('pay.desk.person.sales.lines')).toBeVisible();
+    await page.getByTestId('pay.desk.person.sales').scrollIntoViewIfNeeded();
+    await check(`gaji-sales-${size}`);
+
     // Cocokkan mutasi: the hand-taken transfer, QRIS and EDC payments, one flagged as missing.
     await navButton(page, 'Kas').first().click();
     await page.getByTestId('money.desk.kas.tabs.checks').click();
@@ -2393,6 +2562,14 @@ for (const [width, height] of [
     await expect(answer).toContainText(/Hari ini|Kemarin/);
     // Clear of the window's top bar, even at 1024 x 520.
     expect((await answer.boundingBox())?.y ?? 0).toBeGreaterThanOrEqual(40);
+    // Tolak and Setujui stand side by side.
+    const [reject, approve] = await Promise.all(
+      ['reject', 'approve'].map((id) =>
+        page.getByTestId(`approvals.desk.dialog.${id}`).boundingBox(),
+      ),
+    );
+    // The row may still be settling into place between the two readings.
+    expect(Math.abs((reject?.y ?? 0) - (approve?.y ?? Infinity))).toBeLessThan(2);
     await check(`perlu-dicek-cashout-${size}`);
     await answer.getByRole('button', { name: 'Setujui', exact: true }).click();
     await expect(answer).toHaveCount(0);

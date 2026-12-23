@@ -2,20 +2,24 @@
 // is and answers with, and the stores and days it reads.
 import type { TenantDb } from '@bolusi/db-server';
 import {
+  type App,
   storeDayOf,
   type AiDraft,
   type AskChoice,
   type AskLook,
   type AskRecordKind,
+  type AppScreen,
   type AskSource,
 } from '@bolusi/schemas';
 import { z } from 'zod';
 
 import { dayStart } from './catalog.js';
+import type { OfferedRepair } from './intake-draft.js';
 import type { Memory } from './memories.js';
 import type { NameBook } from './names.js';
 import type { NoteBook } from './notes.js';
 import type { FoundOver } from './records.js';
+import type { StoreNamed } from './transfer-draft.js';
 
 const DAY_MS = 86_400_000;
 const STORE_OFFSET_MS = 9 * 3_600_000;
@@ -26,6 +30,8 @@ export interface AskPerson {
   readonly userId: string;
   /** The store the asking device belongs to: work is filled in for it. */
   readonly storeId: string;
+  /** What they ask on: the screens differ a little. */
+  readonly app: App;
   /** The stores they may ask about, by name. */
   readonly stores: readonly { readonly id: string; readonly name: string }[];
   /** Of those, the stores where they hold a permission. */
@@ -40,6 +46,15 @@ export interface AskPerson {
   readonly costCategories: readonly { readonly id: string; readonly name: string }[] | null;
   /** The suppliers, or null when they may not order parts in this store. */
   readonly suppliers: readonly { readonly id: string; readonly name: string }[] | null;
+  /** The other stores goods of this one can go to, or null when they may not send any. */
+  readonly sendsTo: readonly StoreNamed[] | null;
+  /** Whether they may take a phone in at this store. */
+  readonly takesIn: boolean;
+  /** Whether they may change the prices of servisan, or of goods: the business's or this store's. */
+  readonly pricesRepairs: boolean;
+  readonly pricesGoods: boolean;
+  /** The repairs this store offers, or null when they neither take a phone in nor price one. */
+  readonly repairs: readonly OfferedRepair[] | null;
   /** Whether they may message this store's servisan customers. */
   readonly messagesCustomers: boolean;
   /** Whether they hold an owner's powers: what everyone should know is theirs to say. */
@@ -77,11 +92,15 @@ type SourceOf<T> = T extends unknown ? Omit<T, 'ref'> : never;
 export interface ToolOutcome {
   readonly result: unknown;
   readonly source?: SourceOf<AskSource>;
+  /** With a screen as its source: every screen found that they may open, the likeliest first. */
+  readonly screens?: readonly AppScreen[];
   readonly reads?: readonly AskRead[];
   /** Work filled in: the answer is this, for the person to check. */
   readonly draft?: AiDraft;
   /** The work filled in changes what was filled in earlier here, rather than adding to it. */
   readonly corrects?: boolean;
+  /** The answer that filled in the reminder, already on, that this one takes the place of. */
+  readonly insteadOf?: string;
   /** The model gave no amount at all, rather than one that cannot be used. */
   readonly amountLeftOut?: boolean;
   /** The parts of the list the one part of an order may be, when it is not clear which. */
@@ -91,6 +110,10 @@ export interface ToolOutcome {
 }
 
 export interface ToolRun {
+  /** The person's own words: the question, after the one it answers a question back to. */
+  readonly said: string;
+  /** What was filled in earlier in this conversation, newest first. */
+  readonly earlier: readonly AiDraft[];
   readonly db: TenantDb;
   readonly person: AskPerson;
   readonly names: NameBook;

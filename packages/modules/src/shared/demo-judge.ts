@@ -7,6 +7,7 @@ import {
   DomainError,
   describeParseFailure,
   type CommandContext,
+  type CommandHandlerResult,
   type ModuleOperations,
 } from '@bolusi/core';
 
@@ -30,6 +31,8 @@ export interface DemoCommands {
   readonly context: () => Pick<CommandContext, 'tenantId' | 'storeId' | 'deviceId' | 'userId'>;
   readonly holds: (userId: string, permission: string) => boolean;
   readonly read: Read;
+  /** What whoever writes a record of this type must hold, as its module declares it. */
+  readonly permissionOf: (opType: string) => string | null | undefined;
 }
 
 type Call = (name: string, input: unknown, ...rest: unknown[]) => Promise<unknown>;
@@ -101,7 +104,7 @@ function withRealId(value: unknown, path: readonly PropertyKey[]): unknown {
 }
 
 /** The input as the declaration's own schema reads it; the made-up store's ids may be its own. */
-function judgeInput(declared: Declared, input: unknown): unknown {
+export function judgeInput(declared: Pick<Declared, 'input'>, input: unknown): unknown {
   let judged = input;
   for (;;) {
     try {
@@ -119,14 +122,14 @@ function judgeInput(declared: Declared, input: unknown): unknown {
 
 /**
  * What the real command refuses, asked of its own handler: it reads the made-up store, and what it
- * would record is dropped. What a rule judges from what is already recorded is not asked here: the
+ * would record is dropped but for its types. What a rule judges from what is already recorded is not asked here: the
  * made-up command refuses that itself, and the twin tests hold it to the real module.
  */
-async function judgeCommand(
-  { handler }: DeclaredCommand,
+export async function judgeCommand(
+  handler: DeclaredCommand['handler'],
   input: unknown,
-  { context, holds, read }: DemoCommands,
-): Promise<void> {
+  { context, holds, read }: Omit<DemoCommands, 'permissionOf'>,
+): Promise<readonly string[]> {
   const who = context();
   let ids = 0;
   const ctx = {
@@ -142,7 +145,8 @@ async function judgeCommand(
     colleagueHasPermission: holds,
     query: read,
   } as unknown as CommandContext;
-  await handler(input, ctx);
+  const { ops } = (await handler(input, ctx)) as CommandHandlerResult<unknown>;
+  return ops.map(({ type }) => type);
 }
 
 /**
@@ -174,10 +178,16 @@ export function judgedPort<P extends object>(
       if (!holds(declared.permission)) {
         return Promise.reject(new DomainError('PERMISSION_DENIED', { target: name }));
       }
-      if (handled === undefined) return call(name, input, ...rest);
-      return judgeCommand(declared as DeclaredCommand, parsed, handled).then(() =>
-        call(name, input, ...rest),
-      );
+      if (handled === undefined) return call(name, parsed, ...rest);
+      return judgeCommand((declared as DeclaredCommand).handler, parsed, handled).then((types) => {
+        // Each record asks for its own permission besides the command's, as the core's do.
+        for (const type of types) {
+          const permission = handled.permissionOf(type);
+          if (typeof permission !== 'string') throw new Error(`${type} declares no permission`);
+          if (!holds(permission)) throw new DomainError('PERMISSION_DENIED', { permission });
+        }
+        return call(name, parsed, ...rest);
+      });
     };
   const { query, run } = port as unknown as { readonly query: Call; readonly run: Call };
   return Object.defineProperties({} as P, {

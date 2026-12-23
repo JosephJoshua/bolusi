@@ -101,7 +101,8 @@
     "team": "Store team",
     "notifyReorder": "Parts to order",
     "notifyMessages": "Automatic WhatsApp cost limit",
-    "notifyChat": "New chat messages"
+    "notifyChat": "New chat messages",
+    "notifyReminder": "Tanya AI reminders"
   },
   "language": {
     "id": "Bahasa Indonesia",

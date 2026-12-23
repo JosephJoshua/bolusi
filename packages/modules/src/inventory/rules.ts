@@ -277,6 +277,38 @@ async function requireCategoryOf(db: Db, op: SignedOperation): Promise<void> {
  * no other option of the product holds that value, and they all share the category. A product id is
  * never an item's own id, so a sell price set on the product never lands on one option.
  */
+export function checkOption(
+  item: { readonly categoryId: string | null; readonly values: FieldValues },
+  product: {
+    /** The fields of the item's category; null when it has none. */
+    readonly fields: readonly CategoryField[] | null;
+    readonly idIsAnItem: boolean;
+    /** Its other options on the list. */
+    readonly others: readonly {
+      readonly categoryId: string | null;
+      readonly values: FieldValues;
+    }[];
+  },
+): void {
+  const invalid = (issue: string) =>
+    refuse('optionInvalid', { code: 'VALIDATION_FAILED', details: { field: 'productId', issue } });
+  const field = product.fields === null ? null : stockedField({ fields: product.fields });
+  if (field === null) throw invalid('category has no stocked field');
+  const value = item.values[field.id] ?? [];
+  if (value.length !== 1) throw invalid('one option value');
+  if (product.idIsAnItem) throw invalid('product id is an item');
+  for (const other of product.others) {
+    if (other.categoryId !== item.categoryId) throw invalid('options share a category');
+    const held = other.values[field.id] ?? [];
+    if (held.some((v) => valueKey(v) === valueKey(value[0]!))) {
+      throw refuse('optionTaken', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'values', issue: 'option taken' },
+      });
+    }
+  }
+}
+
 async function requireSoundOption(db: Db, op: SignedOperation): Promise<void> {
   const { productId, categoryId, values } = payloadOf<{
     productId?: string | null;
@@ -284,29 +316,18 @@ async function requireSoundOption(db: Db, op: SignedOperation): Promise<void> {
     values: FieldValues;
   }>(op);
   if (productId === undefined || productId === null) return;
-  const invalid = (issue: string) =>
-    refuse('optionInvalid', { code: 'VALIDATION_FAILED', details: { field: 'productId', issue } });
-  if (categoryId === null) throw invalid('no category');
   const category = await db
     .selectFrom('inventoryCategories')
     .select('fields')
-    .where('id', '=', categoryId)
+    .where('id', '=', categoryId ?? '')
     .where('tenantId', '=', op.tenantId)
     .executeTakeFirst();
-  const field =
-    category === undefined
-      ? null
-      : stockedField({ fields: JSON.parse(category.fields) as CategoryField[] });
-  if (field === null) throw invalid('category has no stocked field');
-  const value = values[field.id] ?? [];
-  if (value.length !== 1) throw invalid('one option value');
   const clash = await db
     .selectFrom('inventoryItems')
     .select('id')
     .where('tenantId', '=', op.tenantId)
     .where('id', '=', productId)
     .executeTakeFirst();
-  if (clash !== undefined) throw invalid('product id is an item');
   const others = await db
     .selectFrom('inventoryItems')
     .select(['categoryId', 'fieldValues'])
@@ -315,16 +336,17 @@ async function requireSoundOption(db: Db, op: SignedOperation): Promise<void> {
     .where('id', '!=', op.entityId)
     .where('archived', '=', 0)
     .execute();
-  for (const other of others) {
-    if (other.categoryId !== categoryId) throw invalid('options share a category');
-    const held = (JSON.parse(other.fieldValues) as FieldValues)[field.id] ?? [];
-    if (held.some((v) => valueKey(v) === valueKey(value[0]!))) {
-      throw refuse('optionTaken', {
-        code: 'VALIDATION_FAILED',
-        details: { field: 'values', issue: 'option taken' },
-      });
-    }
-  }
+  checkOption(
+    { categoryId, values },
+    {
+      fields: category === undefined ? null : (JSON.parse(category.fields) as CategoryField[]),
+      idIsAnItem: clash !== undefined,
+      others: others.map((other) => ({
+        categoryId: other.categoryId,
+        values: JSON.parse(other.fieldValues) as FieldValues,
+      })),
+    },
+  );
 }
 
 export const itemAddedRule: Rule = async (op, { db }) => {

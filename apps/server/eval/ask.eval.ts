@@ -1,7 +1,9 @@
 // Asks Tanya AI real questions with the real models and checks each answer against what the seeded
 // business holds (docs/ai.md, "Measuring the answers"). Prints a line per question: right or not,
 // seconds to the first word and to the end, and what it cost.
-import { writeFileSync } from 'node:fs';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 import { expect, test } from 'vitest';
 
@@ -20,6 +22,7 @@ import {
 import { candidate } from './candidates.js';
 import { FRESH_QUESTIONS } from './fresh.js';
 import { clockWithoutLostTime, patient, withLostTime, type Try } from './patient.js';
+import { PHOTO_QUESTIONS, photoOf } from './photos.js';
 import { QUESTIONS, TAP, type Question } from './questions.js';
 import { FRESH_SHOP, SHOP, seedWorld } from './world.js';
 
@@ -48,7 +51,7 @@ const keyed: AiProviders = {
 const only = process.env['AI_EVAL_ONLY'];
 /** `AI_EVAL_SET=fresh` asks another shop's questions, never tuned against: the honest score. */
 const fresh = process.env['AI_EVAL_SET'] === 'fresh';
-const questions = fresh ? FRESH_QUESTIONS : QUESTIONS;
+const questions = fresh ? FRESH_QUESTIONS : [...QUESTIONS, ...PHOTO_QUESTIONS];
 const first = process.env['AI_EVAL_MODEL'] as AiModelId | undefined;
 const tries: Try[] = [];
 const outside = first === undefined ? null : candidate(first);
@@ -96,8 +99,9 @@ async function askOnce(
   userId: string,
   question: string,
   conversationId: string | undefined,
+  photo: string | undefined,
 ): Promise<Reply> {
-  return withLostTime((lostMs) => read(h, token, userId, question, conversationId, lostMs));
+  return withLostTime((lostMs) => read(h, token, userId, question, conversationId, photo, lostMs));
 }
 
 async function read(
@@ -106,6 +110,7 @@ async function read(
   userId: string,
   question: string,
   conversationId: string | undefined,
+  photo: string | undefined,
   lostMs: () => number,
 ): Promise<Reply> {
   const started = performance.now();
@@ -117,7 +122,11 @@ async function read(
       Authorization: `Bearer ${token}`,
       ...(await asPerson(h, token, userId)),
     },
-    body: JSON.stringify({ question, ...(conversationId === undefined ? {} : { conversationId }) }),
+    body: JSON.stringify({
+      question,
+      ...(conversationId === undefined ? {} : { conversationId }),
+      ...(photo === undefined ? {} : { photos: [photoOf(photo)] }),
+    }),
   });
   const seconds = () => (performance.now() - started - lostMs()) / 1000;
   if (response.status !== 200) {
@@ -153,6 +162,8 @@ async function read(
 }
 
 test('Tanya AI answers the shop’s questions', async () => {
+  const kept = mkdtempSync(path.join(os.tmpdir(), 'ai-eval-'));
+  process.env['MEDIA_STORAGE_DIR'] = kept;
   const h = await makeIdentityHarness({
     deps: (clock) => {
       const deps = {
@@ -215,11 +226,12 @@ test('Tanya AI answers the shop’s questions', async () => {
         let conversationId: string | undefined;
         let last: Awaited<ReturnType<typeof askOnce>> | undefined;
         const turns = typeof one.ask === 'string' ? [one.ask] : one.ask;
-        for (const turn of turns) {
+        for (const [at, turn] of turns.entries()) {
           // TAP: the first choice of the question it asked back.
           const question =
             turn === TAP ? (last?.res?.choices?.[0]?.label ?? '(nothing asked back)') : turn;
-          last = await askOnce(h, world.token, person, question, conversationId);
+          const photo = at === 0 ? one.photo : undefined;
+          last = await askOnce(h, world.token, person, question, conversationId, photo);
           conversationId = last.res?.conversationId;
         }
         const why =
@@ -271,5 +283,6 @@ test('Tanya AI answers the shop’s questions', async () => {
     expect(asked.length).toBeGreaterThan(0);
   } finally {
     await h.close();
+    rmSync(kept, { recursive: true, force: true });
   }
 });

@@ -91,7 +91,11 @@ test('the model looks up as the person: their stores only, and what does not fit
   expect(res.body.sources).toHaveLength(1);
   // The Manajer's store is all the model is told of.
   expect(model.calls[0]!.system).toContain('Sorong Kota');
-  expect(JSON.stringify(model.calls)).not.toContain('Sentani');
+  // The store's name is there only as one goods can be sent to, as Kirim barang names it.
+  expect(JSON.stringify(model.calls.map((call) => call.messages))).not.toContain('Sentani');
+  expect(model.calls[0]!.system.replace(/STORES GOODS CAN GO TO[^]*?\n\n/, '')).not.toContain(
+    'Sentani',
+  );
   const [counted, ...refused] = toolResults(model.calls[1]!);
   expect(counted).toMatchObject({ ref: 'S1', total: 1 });
   expect(refused).toHaveLength(5);
@@ -837,6 +841,94 @@ test('a message to a customer is drafted for a servisan of this store, by its nu
   }
 });
 
+test('a new servisan is filled in with the repairs this store offers, and changed in its place', async () => {
+  const { tenantId, owner, storeA, device } = await askShop(h);
+  // The store hides one of the built-in repairs; the others stay.
+  await h.idb.db
+    .insertInto('repairStoreIntakeOptions')
+    .values({
+      tenantId,
+      storeId: storeA,
+      list: 'repairTypes',
+      hiddenJson: '["battery"]',
+      updatedAt: String(NOV30),
+      updatedBy: owner,
+    })
+    .execute();
+  const told = {
+    customer: ' Yohana  Rumbiak ',
+    phone: '0812 3456 7890',
+    brand: 'Samsung',
+    model: 'Galaxy A14',
+    complaint: 'Layar retak',
+    repairs: [{ typeId: 'screen', gradeId: 'original' }, { typeId: 'battery' }],
+    priceRp: 450_000,
+    corrects: false,
+  };
+  model.script.push([['draft_intake', told]]);
+  const asked = await askIn(h, device.token, owner, 'Yohana, A14 layar retak, 450rb');
+  const filled = {
+    kind: 'repair.intake',
+    customerName: 'Yohana Rumbiak',
+    customerPhone: '0812 3456 7890',
+    brand: 'Samsung',
+    model: 'Galaxy A14',
+    color: '',
+    complaint: 'Layar retak',
+    repairs: [
+      { typeId: 'screen', name: 'Ganti layar', gradeId: 'original', gradeName: 'Original' },
+    ],
+    priceRp: 450_000,
+    downPaymentRp: null,
+    store: { id: storeA, name: expect.any(String) },
+  };
+  expect(asked.body.drafts).toStrictEqual([filled]);
+  expect(asked.body.answer).toContain('foto');
+  const { system } = model.calls[0]!;
+  expect(system).toContain('- screen: Ganti layar (grades: original = Original');
+  expect(system).not.toContain('- battery:');
+  // A repair, grade or price that does not fit is left for the counter.
+  model.script.push([
+    [
+      'draft_intake',
+      {
+        ...told,
+        repairs: [{ typeId: 'screen', gradeId: 'made-up' }, { typeId: 'made-up' }],
+        priceRp: -1,
+        downPaymentRp: 100_000,
+        corrects: true,
+      },
+    ],
+  ]);
+  const changed = await askIn(h, device.token, owner, 'DP 100rb ya', asked.body.conversationId!);
+  expect(changed.body.drafts).toStrictEqual([
+    {
+      ...filled,
+      repairs: [{ typeId: 'screen', name: 'Ganti layar', gradeId: null, gradeName: null }],
+      priceRp: null,
+      downPaymentRp: 100_000,
+      replaces: [asked.body.turnId],
+    },
+  ]);
+  // Another customer's phone is a servisan of its own.
+  model.script.push([
+    ['draft_intake', { ...told, customer: 'Markus', model: 'Samsung Galaxy A55' }],
+  ]);
+  const other = await askIn(
+    h,
+    device.token,
+    owner,
+    'catat servisan Markus, A55 layar retak',
+    asked.body.conversationId!,
+  );
+  expect(other.body.drafts![0]).not.toHaveProperty('replaces');
+  expect(other.body.drafts).toMatchObject([{ brand: 'Samsung', model: 'Galaxy A55' }]);
+  // Nothing told of a phone or a customer: there is nothing to fill in.
+  model.script.push([['draft_intake', { priceRp: 5_000, corrects: false }]]);
+  const nothing = await askIn(h, device.token, owner, 'servisan baru');
+  expect(nothing.body.drafts).toBeUndefined();
+});
+
 test('work the person may not do is not filled in for them', async () => {
   const { tenantId, owner, storeA, device } = await askShop(h);
   await seedServisan(h, {
@@ -860,6 +952,7 @@ test('work the person may not do is not filled in for them', async () => {
     ['draft_cost', { amountRp: 1_000, reason: 'x', corrects: false }],
     ['draft_order', { lines: [{ part: 'LCD', qty: 1 }], corrects: false }],
     ['draft_message', { servisan: 'A1-0001', text: 'Halo' }],
+    ['draft_intake', { model: 'A14', corrects: false }],
     ['find_repairs', { words: 'A1-0001' }],
     ['find_items', { words: 'LCD' }],
   ]);
@@ -868,7 +961,7 @@ test('work the person may not do is not filled in for them', async () => {
   expect(res.body.drafts).toBeUndefined();
   expect(res.body.sources).toStrictEqual([]);
   expect(toolResults(model.calls[1]!)).toStrictEqual(
-    Array.from({ length: 5 }, () => ({ error: expect.stringContaining('not allowed') })),
+    Array.from({ length: 6 }, () => ({ error: expect.stringContaining('not allowed') })),
   );
 });
 

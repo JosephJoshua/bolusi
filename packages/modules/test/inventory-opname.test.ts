@@ -244,6 +244,8 @@ describe('stock opname', () => {
       rusak: number;
     };
     expect([row.onHand, row.rusak]).toEqual([3, 0]);
+    // Its page still says so, asked with nothing said of the uncounted ones as it does.
+    expect((await review(h, opnameId)).missingQty).toBe(1);
   });
 
   test('one open opname per store; counts only for its parts', async () => {

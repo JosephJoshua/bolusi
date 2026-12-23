@@ -19,8 +19,9 @@ export const payApprovalKinds: ApprovalKinds = {
     askPermission: PAY_PERMISSION.advances,
     fits: () => true,
     target: (input) => ({ entityType: PAY_EMPLOYEE_ENTITY, entityId: input.userId }),
+    amount: async (_db, _scope, input) => input.amount,
     // What the person would owe with it: the limit is on that, as the rule judges it.
-    amount: async (db, scope, input) =>
+    counted: async (db, scope, input) =>
       (await advanceBalance(db as unknown as Kysely<PayDatabase>, scope, input.userId)).balance +
       input.amount,
     // A kasbon given or paid back since changes what the owner would be approving on top of.

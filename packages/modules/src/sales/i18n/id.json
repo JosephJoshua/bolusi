@@ -144,6 +144,8 @@
     "currency": "Rp"
   },
   "prices": {
+    "aiName": "Harga jual",
+    "allOptions": "{name}, semua pilihan",
     "title": "Harga jual",
     "notSet": "Belum diatur",
     "fromUmum": "Mengikuti harga Umum",
@@ -567,7 +569,7 @@
     "badge": "Retur {amount}",
     "refundReason": "Retur barang",
     "approvalTitleOf": "Retur {count} barang dari {number}",
-    "byAsked": "Diminta {asker}, disetujui {name}",
+    "byAsked": "Diminta oleh {asker}, disetujui oleh {name}",
     "backBy": "Dikembalikan melalui",
     "backByOne": "Melalui {method}",
     "backDeposit": "Titipan pelanggan",

@@ -4,7 +4,7 @@
 import { CamelCasePlugin, Kysely } from 'kysely';
 
 import { createClientDialect, type ClientDatabase } from '@bolusi/db-client';
-import type { MediaRef, SignedOperation, VideoRef } from '@bolusi/schemas';
+import type { Location, MediaRef, SignedOperation, VideoRef } from '@bolusi/schemas';
 import { mulberry32, noblePort, randomBytes as prngBytes, opRowOf } from '@bolusi/test-support';
 import { openMigratedDriver } from '@bolusi/sqlite-test-driver';
 
@@ -71,6 +71,8 @@ const I = INVENTORY_PERMISSION;
 const B = PURCHASING_PERMISSION;
 const W = PAY_PERMISSION;
 const S = SALES_PERMISSION;
+/** Perlu dicek: reading what the server flagged, and marking it checked. */
+const CHECKS = [PLATFORM_PERMISSION.conflictView, PLATFORM_PERMISSION.conflictAcknowledge];
 
 // Every role asks for and answers approvals (the decision's own permission says what), and sees
 // its own pay.
@@ -241,6 +243,8 @@ export async function openRepairHarness(
     readonly decisionProven?: (userId: string) => boolean;
     /** The app's approval PIN prompt (core port.ts `retryAfterDecision`). */
     readonly askDecision?: DecisionPrompt;
+    /** Where the device is; nowhere known when left out. */
+    readonly location?: Location;
   } = {},
 ): Promise<RepairHarness> {
   const driver = await openMigratedDriver();
@@ -346,8 +350,12 @@ export async function openRepairHarness(
                   ...Object.values(S),
                   PLATFORM_PERMISSION.manageSearchWords,
                   PLATFORM_PERMISSION.readSearchWords,
+                  PLATFORM_PERMISSION.setLocale,
+                  ...CHECKS,
                   // An owner's power over people (core auth/staff.ts OWNER_POWER_PERMISSIONS).
                   AUTH_PERMISSION.userCreate,
+                  AUTH_PERMISSION.userEdit,
+                  AUTH_PERMISSION.tenantConfigure,
                 ],
                 'tenant',
               ),
@@ -373,6 +381,7 @@ export async function openRepairHarness(
                 AUTH_PERMISSION.userCreate,
                 AUTH_PERMISSION.userEdit,
                 PLATFORM_PERMISSION.setLocale,
+                ...CHECKS,
                 // Categories are the business owner's alone (a tenant-wide permission).
                 ...Object.values(I).filter((id) => id !== I.manageCategories),
                 ...Object.values(M).filter(
@@ -420,6 +429,7 @@ export async function openRepairHarness(
                   S.setCustomerCategory,
                   P.editCustomer,
                   S.discount,
+                  PLATFORM_PERMISSION.setLocale,
                 ]),
                 limits: new Map([[storeId, MANAGER_LIMITS]]),
               },
@@ -446,7 +456,7 @@ export async function openRepairHarness(
     crypto: noblePort,
     clock: { now: () => (clock.value += 1) },
     idSource: newId,
-    location: { getBestFix: () => null },
+    location: { getBestFix: () => options.location ?? null },
     signingKey: { getSigningKey: () => keypair.secretKey },
     applyProjection: (op) => engine.applyAppendedOp(op).then(() => undefined),
     syncScheduler: { schedule: () => undefined },

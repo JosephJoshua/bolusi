@@ -61,11 +61,13 @@ export type ItemsOpenTarget =
       /** One supplier's bill (a card in the chat). */
       readonly billId?: string | undefined;
     }
-  | { readonly section: 'opname'; readonly show: OpnameShow }
+  | { readonly section: 'opname'; readonly show?: OpnameShow }
   | {
       readonly section: 'transfers';
       /** One Kiriman (an item's stock history). */
       readonly transferId?: string | undefined;
+      /** What another store asked for (Tanya AI). */
+      readonly requestId?: string | undefined;
     };
 
 export interface ItemsHomeProps {
@@ -169,7 +171,7 @@ export function ItemsHome({
   );
   const showOpname = useMemo(
     () =>
-      open !== null && open.target.section === 'opname'
+      open !== null && open.target.section === 'opname' && open.target.show !== undefined
         ? { nonce: open.nonce, target: open.target.show }
         : null,
     [open],
@@ -214,6 +216,13 @@ export function ItemsHome({
     () =>
       open !== null && open.target.section === 'transfers' && open.target.transferId !== undefined
         ? { nonce: open.nonce, target: open.target.transferId }
+        : null,
+    [open],
+  );
+  const showRequest = useMemo(
+    () =>
+      open !== null && open.target.section === 'transfers' && open.target.requestId !== undefined
+        ? { nonce: open.nonce, target: open.target.requestId }
         : null,
     [open],
   );
@@ -329,6 +338,7 @@ export function ItemsHome({
           <TransfersSurface
             chrome={chrome}
             showTransfer={showTransfer}
+            showRequest={showRequest}
             askStock={askStock}
             place={place}
             onRegisterPlaceStep={registerTransfersStep}

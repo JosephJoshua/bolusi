@@ -15,6 +15,7 @@ import { initI18n, isLocale, DEFAULT_LOCALE, type Locale } from '@bolusi/i18n';
 import { registerRootComponent } from 'expo';
 
 import { registerModuleCatalogs } from './src/bootstrap/module-catalogs.js';
+import { startHarnessClock } from './src/web/harness-clock.js';
 import { WebHarnessRoot } from './src/web/WebHarnessRoot.js';
 
 function bootLocale(): Locale {
@@ -23,6 +24,7 @@ function bootLocale(): Locale {
   return requested !== null && isLocale(requested) ? requested : DEFAULT_LOCALE;
 }
 
+startHarnessClock();
 initI18n({ locale: bootLocale() });
 // Merge the module catalogs (`notes.*`, 07-i18n §3.3) right after init — same contract as the native
 // boot (src/i18n.ts): AFTER init, BEFORE any screen resolves a label. Without it the harness renders

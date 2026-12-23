@@ -585,6 +585,59 @@ test('Tanya AI: pay, attendance, goods on their way, changes and chats are read 
   }
 });
 
+test('Tanya AI: a photo goes with the question and opens whole from it', async ({ page }) => {
+  await open(page, 'assistant', 'ready');
+  const add = async (source: 'camera' | 'file'): Promise<void> => {
+    await page.getByTestId('assistant-composer.attach').click();
+    await page.getByTestId(`assistant-photo-source-${source}`).click();
+  };
+  await page.getByTestId('assistant-composer.attach').click();
+  await expect(page.getByTestId('assistant-photo-source-camera')).toBeVisible();
+  await check(page, 'screens', 'assistant-photo-sources');
+  await page.getByTestId('assistant-photo-source-camera').click();
+  await expect(page.getByTestId('assistant-staged-remove-0')).toBeVisible();
+  await add('file');
+  await expect(page.getByTestId('assistant-staged-remove-1')).toBeVisible();
+  await check(page, 'screens', 'assistant-photo-staged');
+  // The most a question holds, said; one opens whole before it is sent.
+  await add('file');
+  await expect(page.getByTestId('assistant-staged-remove-2')).toBeVisible();
+  await expect(page.getByTestId('assistant-composer.attach')).toHaveCount(0);
+  await check(page, 'screens', 'assistant-photo-most');
+  await page.getByTestId('assistant-staged-open-1').click();
+  await expect(page.getByTestId('assistant-viewer.position')).toHaveText('2 dari 3');
+  await page.getByTestId('assistant-viewer').getByRole('button', { name: 'Tutup' }).click();
+  await page.getByTestId('assistant-staged-remove-2').click();
+  await page.getByTestId('assistant-staged-remove-1').click();
+  await expect(page.getByTestId('assistant-staged-remove-1')).toHaveCount(0);
+  // The photo alone is a question.
+  await page.getByTestId('assistant-composer.send').click();
+  await expect(page.getByTestId('assistant-answer')).toBeVisible();
+  await expect(page.getByTestId('assistant-staged')).toHaveCount(0);
+  await check(page, 'screens', 'assistant-photo-answer');
+  await page.getByTestId('assistant-asked-photo-0').click();
+  await expect(page.getByTestId('assistant-viewer').getByRole('img').first()).toBeVisible();
+  await check(page, 'screens', 'assistant-photo-open');
+});
+
+test('Tanya AI: a store cost asked for with its nota keeps that photo on the card', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=owner-ai');
+  await page.getByTestId('beranda-sections.summary').first().click();
+  await page.getByTestId('beranda-ask').click();
+  await page.getByTestId('assistant-composer.attach').click();
+  await page.getByTestId('assistant-photo-source-camera').click();
+  await expect(page.getByTestId('assistant-staged-remove-0')).toBeVisible();
+  await page
+    .getByTestId('assistant-composer.field')
+    .first()
+    .fill('Catat biaya token listrik 350 ribu');
+  await page.getByTestId('assistant-composer.send').click();
+  await expect(page.getByTestId('assistant-draft')).toContainText('Rp 350.000');
+  await check(page, 'screens', 'assistant-draft-nota');
+});
+
 test('Tanya AI: asking back, stopping, rating and the history of conversations', async ({
   page,
 }) => {
@@ -608,7 +661,7 @@ test('Tanya AI: asking back, stopping, rating and the history of conversations',
   await check(page, 'screens', 'assistant-stopped');
   // Earlier conversations, newest first; one opens with its questions and answers.
   await page.getByTestId('assistant-history').click();
-  await expect(page.getByTestId('assistant-conversation')).toHaveCount(3);
+  await expect(page.getByTestId('assistant-conversation')).toHaveCount(4);
   await check(page, 'screens', 'assistant-history');
   // Found by a question inside it, which is said under its title.
   await page.getByTestId('assistant-history-search.field').fill('sparepart');
@@ -616,7 +669,7 @@ test('Tanya AI: asking back, stopping, rating and the history of conversations',
   await expect(page.getByTestId('assistant-conversation')).toContainText('Di dalamnya');
   await check(page, 'screens', 'assistant-history-search');
   await page.getByTestId('assistant-history-search.field').fill('');
-  await expect(page.getByTestId('assistant-conversation')).toHaveCount(3);
+  await expect(page.getByTestId('assistant-conversation')).toHaveCount(4);
   await page.getByTestId('assistant-conversation').last().click();
   await expect(page.getByTestId('assistant-turn')).toHaveCount(2);
   await expect(page.getByTestId('assistant-answer').last()).toContainText('Baterai Samsung A55');
@@ -630,7 +683,62 @@ test('Tanya AI: asking back, stopping, rating and the history of conversations',
   await expect(page.getByTestId('assistant-confirm-delete')).toBeVisible();
   await check(page, 'screens', 'assistant-delete');
   await page.getByTestId('assistant-confirm-delete.confirm').click();
-  await expect(page.getByTestId('assistant-conversation')).toHaveCount(2);
+  await expect(page.getByTestId('assistant-conversation')).toHaveCount(3);
+});
+
+test('Tanya AI: a reminder is switched on under its answer, told as news, and switched off in its list', async ({
+  page,
+}) => {
+  await open(page, 'assistant', 'ready');
+  const ask = async (question: string) => {
+    await page.getByTestId('assistant-composer.field').first().fill(question);
+    await page.getByTestId('assistant-composer.send').click();
+  };
+  // What one told since they last looked stands first, and opens on its words.
+  await expect(page.getByTestId('assistant-news')).toContainText('Pengembalian dana besar');
+  await check(page, 'screens', 'assistant-reminder-news');
+  await page.getByTestId('assistant-news-item').click();
+  await expect(page.getByTestId('assistant-reminded')).toContainText('Pengingat · ');
+  await expect(page.getByTestId('assistant-asked')).toHaveCount(0);
+  await check(page, 'screens', 'assistant-reminder-told');
+  await page.getByTestId('assistant-new').click();
+  await expect(page.getByTestId('assistant-points')).toBeVisible();
+  await expect(page.getByTestId('assistant-news')).toHaveCount(0);
+  for (const [question, name] of [
+    ['Kabari jika ada pengembalian dana di atas 500 ribu', 'event'],
+    ['Setiap Senin pagi, kirim pembayaran masuk minggu lalu', 'week'],
+  ] as const) {
+    await ask(question);
+    await expect(page.getByTestId('assistant-reminder-card.primary').last()).toBeVisible();
+    await page.waitForTimeout(400);
+    await check(page, 'screens', `assistant-reminder-${name}`);
+  }
+  await page.getByTestId('assistant-reminder-card.primary').last().click();
+  await expect(page.getByTestId('assistant-reminder-card.outcome')).toContainText('Aktif');
+  await page.waitForTimeout(400);
+  await check(page, 'screens', 'assistant-reminder-on');
+  await page.getByTestId('assistant-reminder-card.open').click();
+  await expect(page.getByTestId('assistant-reminder')).toHaveCount(4);
+  await check(page, 'screens', 'assistant-reminders');
+  await page.getByTestId('assistant-reminder-switch').first().click();
+  await expect(page.getByTestId('assistant-reminder').first()).not.toContainText('Berikutnya');
+  await page.getByTestId('assistant-reminder-delete').first().click();
+  await check(page, 'screens', 'assistant-reminder-delete');
+  await page.getByTestId('assistant-confirm-reminder.confirm').click();
+  for (let left = 3; left > 0; left -= 1) {
+    await expect(page.getByTestId('assistant-reminder')).toHaveCount(left);
+    await page.getByTestId('assistant-reminder-delete').first().click();
+    await page.getByTestId('assistant-confirm-reminder.confirm').click();
+  }
+  await expect(page.getByTestId('assistant-reminders-empty')).toBeVisible();
+  await check(page, 'screens', 'assistant-reminders-empty');
+  await page.getByTestId('assistant-reminder-example-week').click();
+  await expect(page.getByTestId('assistant-reminder-card.primary')).toBeVisible();
+  // The list is a tap from the history too.
+  await page.getByTestId('assistant-history').click();
+  await check(page, 'screens', 'assistant-history-entries');
+  await page.getByTestId('assistant-reminders-open').click();
+  await expect(page.getByTestId('assistant-reminders-empty')).toBeVisible();
 });
 
 test('Tanya AI: it speaks first, and what needs a look is asked about with a tap', async ({
@@ -912,11 +1020,13 @@ test('Tutup bulan: an owner closes the first open month, and opens it again with
 }) => {
   await open(page, 'reports', 'profit');
   // Part of a month is not a month to close.
+  await page.getByTestId('reports-period').click();
+  await page.getByTestId('reports-period-last7').click();
   await expect(page.getByTestId('reports-table-profit')).toBeVisible();
   await expect(page.getByTestId('reports-month')).toHaveCount(0);
   // The demo's today is 30 November: November cannot close before 5 December.
   await page.getByTestId('reports-period').click();
-  await page.getByTestId('reports-period-month:2026-11').click();
+  await page.getByTestId('reports-period-thisMonth').click();
   await expect(page.getByTestId('reports-month')).toContainText('Dapat ditutup mulai 5');
   // July is before the business began: nothing to close there, and no earlier month to close first.
   await page.getByTestId('reports-period').click();
@@ -1247,6 +1357,134 @@ test('Tanya AI: a supplier order asked for is checked and placed inside the chat
   await page.getByTestId('purchasing.draft.open').click();
   await expect(page.getByText('Diisi Tanya AI').first()).toBeVisible();
   await check(page, 'screens', 'assistant-draft-order-placed');
+});
+
+test('Tanya AI: goods for another store are checked and sent in the chat', async ({ page }) => {
+  await page.goto('/?screen=repair&state=owner-ai');
+  await page.getByTestId('beranda-sections.summary').first().click();
+  await page.getByTestId('beranda-ask').click();
+  await page
+    .getByTestId('assistant-composer.field')
+    .first()
+    .fill('Kirim 2 LCD A14, 2 LCD A57 dan 1 baterai Vivo Y12 ke Manokwari');
+  await page.getByTestId('assistant-composer.send').click();
+  const draft = page.getByTestId('assistant-draft');
+  await expect(draft).toContainText('Ke Toko Manokwari');
+  await expect(draft).toContainText('Stok di sini hanya 1');
+  await expect(draft).toContainText('1 × baterai Vivo Y12');
+  await check(page, 'screens', 'assistant-draft-transfer');
+  await page.getByTestId('inventory.aiTransfer.edit').click();
+  await check(page, 'screens', 'assistant-draft-transfer-edit');
+  await page.getByTestId('inventory.aiTransfer.line.item-1.remove').click();
+  await page.getByTestId('inventory.aiTransfer.primary').click();
+  await expect(page.getByTestId('inventory.aiTransfer.outcome')).toContainText('Sudah dikirim');
+  await expect(draft).not.toContainText('LCD Samsung');
+  await expect(draft).toContainText('2 × LCD Oppo A57');
+  await check(page, 'screens', 'assistant-draft-transfer-sent');
+  await page.getByTestId('inventory.aiTransfer.open').click();
+  await expect(page.getByText('Toko Manokwari').first()).toBeVisible();
+  await check(page, 'screens', 'assistant-draft-transfer-opened');
+});
+
+test('Tanya AI: how something is done opens its screen, and back from a page returns to the answer', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=owner-ai');
+  await page.getByTestId('beranda-sections.summary').first().click();
+  await page.getByTestId('beranda-ask').click();
+  const ask = async (question: string): Promise<void> => {
+    await page.getByTestId('assistant-composer.field').first().fill(question);
+    await page.getByTestId('assistant-composer.send').click();
+  };
+  await ask('Bagaimana cara ganti printer struk?');
+  await page.getByTestId('assistant-open-device').click();
+  await expect(page.getByTestId('assistant-open-device')).not.toBeVisible();
+  await check(page, 'screens', 'assistant-app-help-page');
+  await page.getByRole('button', { name: 'Kembali' }).first().click();
+  await expect(page.getByTestId('assistant-open-device')).toBeVisible();
+  await ask('Bagaimana cara retur barang ke supplier?');
+  await expect(page.getByTestId('assistant-open-supplierReturns')).toContainText('Buka Retur');
+  await check(page, 'screens', 'assistant-app-help');
+  // A place has no back of its own: the way back stands over it.
+  await page.getByTestId('assistant-open-supplierReturns').click();
+  await expect(page.getByText('Retur baru').first()).toBeVisible();
+  await check(page, 'screens', 'assistant-app-help-opened');
+  await page.getByTestId('assistant-back-to').click();
+  await expect(page.getByTestId('assistant-open-supplierReturns')).toBeVisible();
+});
+
+test('Tanya AI: a task for a colleague is checked and sent to their chat', async ({ page }) => {
+  await page.goto('/?screen=repair&state=owner-ai');
+  await page.getByTestId('beranda-sections.summary').first().click();
+  await page.getByTestId('beranda-ask').click();
+  await page
+    .getByTestId('assistant-composer.field')
+    .first()
+    .fill('Suruh Ani hitung stok LCD besok');
+  await page.getByTestId('assistant-composer.send').click();
+  const card = page.getByTestId('assistant-task-card');
+  await expect(card).toContainText('Ani Wijayanti');
+  await expect(card).toContainText('Paling lambat besok');
+  await check(page, 'screens', 'assistant-draft-task');
+  await page.getByTestId('assistant-task-card.edit').click();
+  await check(page, 'screens', 'assistant-draft-task-edit');
+  await page.getByTestId('assistant-task-card.primary').click();
+  await expect(page.getByTestId('assistant-task-card.outcome')).toContainText('dikirim');
+  await check(page, 'screens', 'assistant-draft-task-sent');
+  await page.getByTestId('assistant-task-card.open').click();
+  await expect(page.getByText('Tugas untuk Ani Wijayanti').first()).toBeVisible();
+  await check(page, 'screens', 'assistant-draft-task-opened');
+});
+
+test('Tanya AI: new prices stand beside the old ones, and are saved in the chat', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=owner-ai');
+  await page.getByTestId('beranda-sections.summary').first().click();
+  await page.getByTestId('beranda-ask').click();
+  const ask = async (question: string): Promise<void> => {
+    await page.getByTestId('assistant-composer.field').first().fill(question);
+    await page.getByTestId('assistant-composer.send').click();
+  };
+  await ask('Harga reseller kabel data Vivan naik 5 ribu');
+  await expect(page.getByTestId('sales.aiPrices')).toContainText('Reseller');
+  await check(page, 'screens', 'assistant-draft-price');
+  await page.getByTestId('sales.aiPrices.primary').click();
+  await expect(page.getByTestId('sales.aiPrices.outcome')).toContainText('Harga tersimpan');
+  await check(page, 'screens', 'assistant-draft-price-saved');
+  await ask('Naikkan harga semua ganti layar 10%');
+  await page.getByTestId('repair.aiPrices.all').click();
+  await expect(page.getByTestId('repair.aiPrices')).toContainText('A16');
+  await check(page, 'screens', 'assistant-draft-prices');
+  await page.getByTestId('repair.aiPrices.primary').scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'assistant-draft-prices-end');
+  await page.getByTestId('repair.aiPrices.primary').click();
+  await expect(page.getByTestId('repair.aiPrices.outcome')).toContainText('Harga tersimpan');
+});
+
+test('Tanya AI: a new servisan told in a sentence is finished on the usual form', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=owner-ai');
+  await page.getByTestId('beranda-sections.summary').first().click();
+  await page.getByTestId('beranda-ask').click();
+  await page
+    .getByTestId('assistant-composer.field')
+    .first()
+    .fill(
+      'Servisan baru: Yohana Rumbiak 0812 3456 7890, Samsung A14 hitam, layar retak, sentuhan tidak merespons, ganti layar original 450rb, DP 100rb',
+    );
+  await page.getByTestId('assistant-composer.send').click();
+  const draft = page.getByTestId('assistant-draft');
+  await expect(draft).toContainText('Yohana');
+  await expect(draft).toContainText('Ganti layar (Original)');
+  await check(page, 'screens', 'assistant-draft-intake');
+  await page.getByTestId('repair.newServisan.primary').click();
+  await expect(page.locator('input[value="Yohana Rumbiak"]').first()).toBeVisible();
+  await check(page, 'screens', 'assistant-draft-intake-form');
+  // The repair, its grade and the price told are on their steps already.
+  await page.getByText('Lanjut', { exact: true }).last().click();
+  await check(page, 'screens', 'assistant-draft-intake-device');
 });
 
 test('Tanya AI: a message to a customer is written, and opens in WhatsApp on their number to send', async ({

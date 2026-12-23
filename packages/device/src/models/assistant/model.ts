@@ -11,15 +11,23 @@ import {
   type AskStep,
   type ConversationRes,
   type ConversationsRes,
+  type MediaRef,
   type MemoriesRes,
+  type ReminderDraft,
   type SummaryRes,
   storeDayOf,
 } from '@bolusi/schemas';
-import { t } from '@bolusi/i18n';
+import { formatDayTime, t } from '@bolusi/i18n';
 
 import { aiDayName } from '../ai-limits/model.js';
 
-import { answerBlocks, answerSources, type AnswerBlock, type AnswerSource } from './answer.js';
+import {
+  answerBlocks,
+  answerSources,
+  type AnswerBlock,
+  type AnswerData,
+  type AnswerSource,
+} from './answer.js';
 import { measureName } from './figure.js';
 import { summaryView, type SummaryView } from './summary.js';
 
@@ -34,13 +42,14 @@ export const ASSISTANT_EXAMPLES = [
   { id: 'parts', question: () => t('auth.assistant.example.parts') },
   { id: 'stock', question: () => t('auth.assistant.example.stock') },
   { id: 'chat', question: () => t('auth.assistant.example.chat') },
+  { id: 'reminder', question: () => t('auth.assistant.example.reminder') },
 ] as const;
 
 export interface AssistantAnswer {
   /** Its words, with each source where they name it; empty when nothing could answer it. */
   readonly blocks: readonly AnswerBlock[];
   /** What else it was worded from, waiting behind "Sumber lain": each number can be checked. */
-  readonly others: readonly AnswerSource[];
+  readonly others: readonly AnswerData[];
   /** Questions to ask next; tapping one asks it. */
   readonly followUps: readonly string[];
   /** What answers it when it is a question back, its best guess first; tapping one says it. */
@@ -72,12 +81,23 @@ export function openChoices(
   return last?.outcome?.kind === 'answered' && !last.hidden ? last.outcome.answer.choices : [];
 }
 
+/** Whether what came back is a question to the person. */
+export const askedBack = (outcome: AssistantOutcome | null): boolean =>
+  outcome?.kind === 'answered' && outcome.answer.choices.length > 0;
+
 /** A drafted piece of work, shown under the answer as the card that saves it. */
 export interface AnsweredDraft {
   readonly key: string;
   readonly draft: AiDraft;
   /** The answer that drafted it; what is saved from it carries the AI mark. Null if not kept. */
   readonly turnId: string | null;
+}
+
+/** One that is saved in the app itself, on its module's own card. */
+export interface AnsweredWork extends AnsweredDraft {
+  /** The photo of a cost's receipt, where the question that drafted it came with one. */
+  readonly receipt: MediaRef | null;
+  readonly draft: Exclude<AiDraft, ReminderDraft>;
 }
 
 /** The answers whose drafts a later answer of the conversation corrected: those are not saved. */
@@ -119,6 +139,7 @@ function lookText(look: AskLook): string {
     case 'report':
       return t('auth.assistant.look.report', { report: t(`auth.reports.tab.${look.report}`) });
     case 'sum':
+    case 'app':
     case 'draft':
       return t(`auth.assistant.look.${look.kind}`);
     default: {
@@ -144,22 +165,25 @@ export function askStepText(step: AskStep): string {
 }
 
 /** Whether a source shows more than the one number the answer's words already say. */
-const hasRows = (source: AnswerSource): boolean =>
-  source.kind === 'list' || source.figure.rows.length > 0;
+const showsMore = (source: AnswerSource): boolean =>
+  source.kind !== 'figure' || source.figure.rows.length > 0;
 
 export function assistantAnswer(res: AskRes, summary?: SummaryRes): AssistantAnswer {
   const sources = answerSources(res.sources, res.today ?? storeDayOf(Date.now()));
   const words = answerBlocks(res.answer ?? '', sources);
   const placed = words.flatMap((block) => (block.kind === 'source' ? [block.source] : []));
-  // An answer that names none still shows what it came down to: the last list it looked up.
-  const last = placed.length > 0 ? undefined : sources.filter(hasRows).at(-1);
+  // An answer that names none still shows what it came down to: the last list it looked up, or
+  // the screen it is about.
+  const last = placed.length > 0 ? undefined : sources.filter(showsMore).at(-1);
   const shown = last === undefined ? placed : [last];
   return {
     blocks:
       last === undefined
         ? words
         : [...words, { kind: 'source', key: `source:${last.ref}`, source: last }],
-    others: sources.filter((source) => !shown.includes(source)),
+    others: sources.filter(
+      (source): source is AnswerData => source.kind !== 'screen' && !shown.includes(source),
+    ),
     followUps: res.followUps ?? [],
     choices: res.choices ?? [],
     drafts: (res.drafts ?? []).map((draft, index) => ({
@@ -185,6 +209,10 @@ export interface AssistantTurn {
   readonly hidden: boolean;
   /** The person's thumbs up (true) or down (false), if given. */
   readonly helpful: boolean | null;
+  /** The photos sent with it, by the id each is read under. */
+  readonly photos: readonly string[];
+  /** When a reminder said it by itself ("Hari ini 08.00"); null where the person asked. */
+  readonly reminded: string | null;
 }
 
 /** A kept conversation, as the history lists it. */
@@ -342,6 +370,8 @@ export function conversationTurns(res: ConversationRes): readonly AssistantTurn[
     },
     hidden: turn.hidden === true,
     helpful: turn.helpful,
+    photos: turn.photos ?? [],
+    reminded: turn.reminded === true ? formatDayTime(turn.askedAt) : null,
   }));
 }
 
@@ -353,6 +383,10 @@ export function assistantKept(
   const { conversationId, turnId } = outcome.answer;
   return conversationId === null || turnId === null ? null : { conversationId, turnId };
 }
+
+/** Asking the same again may bring an answer. */
+export const retriable = (reason: AssistantFailure): boolean =>
+  reason === 'offline' || reason === 'unavailable';
 
 /** Why no answer came, as the screen says it. */
 export function assistantFailure(reason: AssistantFailure): string {

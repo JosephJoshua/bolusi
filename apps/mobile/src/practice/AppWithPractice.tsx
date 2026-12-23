@@ -137,7 +137,7 @@ function PracticeApp({
   readonly onLeave: () => void;
   readonly onEnd: LessonPages['end'];
 }): React.JSX.Element {
-  const { ended, hear } = useLessonOutcome(lesson, onEnd);
+  const { ended, progress, hear } = useLessonOutcome(lesson, onEnd);
   const practice = usePractice(start, real.clock ?? systemClock.now, hear, lesson?.as);
   const [registry] = useState(() => new CoachRegistry());
   const [said, setSaid] = useState<LessonSaid | null>(null);
@@ -172,7 +172,8 @@ function PracticeApp({
             practice={practice}
             onLeave={onLeave}
             topInset={topInset}
-            lesson={practice.held ? null : said}
+            // A lesson goes on: what was held back is for whoever tries things alone.
+            lesson={practice.held && lesson === null ? null : said}
           />
         ),
         onLeave,
@@ -217,6 +218,7 @@ function PracticeApp({
       {ended ? null : (
         <LessonCoach
           lesson={lesson}
+          progress={progress}
           registry={registry}
           onSay={say}
           onRead={(read) => hear(LESSON_READ, { say: read })}

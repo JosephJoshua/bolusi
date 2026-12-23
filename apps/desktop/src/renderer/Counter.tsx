@@ -8,11 +8,13 @@ import {
   NO_FILTER,
   PART_SORTABLE,
   PartsSection,
+  INVENTORY_PERMISSION,
   MOVEMENT_RECORD,
   PriceCheckPage,
   OpnamePage,
   partsView,
   type PartsView,
+  TransferDraftCard,
   TransfersPage,
   ti,
   type KirimanView,
@@ -31,6 +33,7 @@ import {
   useOrdersWaiting,
   SalePage,
   SalesHistoryPage,
+  SalesPricesCard,
   SalesRuntimeProvider,
   tsales,
   type SaleDraftKeeping,
@@ -52,12 +55,16 @@ import {
   keptIntakeDraft,
   placeMap,
   placesAt,
+  emptyIntakeDraft,
+  replacesIntakeText,
   sameIntakeSource,
   jobsOf,
   sectionsOf,
   shows,
   REPAIR_DOCUMENT_KIND,
   startedByOther,
+  BELANJA_TAB,
+  screenOpener,
 } from '@bolusi/modules/repair';
 import { cartsLeft, SALES_DOCUMENT_KIND } from '@bolusi/modules/sales';
 import { saleCardHit, salesCardSources, salesSearchSources } from '@bolusi/modules/sales/desktop';
@@ -78,6 +85,7 @@ import {
   SUPPLIER_RECORD_KIND,
 } from '@bolusi/modules/purchasing/desktop';
 import {
+  INTAKE_OPTION_LISTS,
   BookingsPage,
   CUSTOMER_RECORD_KIND,
   bookingsCount,
@@ -93,7 +101,7 @@ import {
   whatsAppUrl,
 } from '@bolusi/modules/repair/desktop';
 import type { PushNavigation } from '@bolusi/device/push/routes';
-import { CHAT_VIDEO_MAX_SECONDS, type StoreKind } from '@bolusi/schemas';
+import { CHAT_VIDEO_MAX_SECONDS, type AppScreen, type StoreKind } from '@bolusi/schemas';
 import {
   changeView,
   NO_STORE_VISITS,
@@ -112,6 +120,7 @@ import {
   type StaffChatCards,
   type StaffChatFiles,
   type StaffChatPhotos,
+  type ChatPhotoParts,
   type StaffChatVideos,
   type StaffChatVoices,
 } from '@bolusi/modules/screen-kit';
@@ -135,6 +144,8 @@ import {
   RepairBoardPage,
   BOARD_SORTABLE,
   MessageDraftCard,
+  NewServisanCard,
+  RepairPricesCard,
   boardFilters,
   onQueue,
   moneyRuntimeOf,
@@ -201,16 +212,24 @@ import {
 } from 'react';
 
 import type { SettingsAccess } from './settings/access.js';
-import { managesStaff, SettingsPage, type LeaveGuard } from './settings/SettingsPage.js';
-import { DeviceSetupPage, type StoreBasicSetting } from './setup/DeviceSetupPage.js';
+import {
+  managesStaff,
+  SettingsPage,
+  type LeaveGuard,
+  type SettingsPageKey,
+} from './settings/SettingsPage.js';
+import { DeviceSetupPage } from './setup/DeviceSetupPage.js';
 import { PrinterReminder } from './setup/PrinterReminder.js';
 import { StoreBanner, StoreMenu } from './StoreMenu.js';
 import { BAR_CONTROL, TitleBar } from './TitleBar.js';
 import { ToastHost } from './ToastHost.js';
 import { UpdateNotice } from './updates.js';
 import { EverywhereControl } from './Everywhere.js';
+import { askPhotoReader } from './capture.js';
 import { AssistantPage, type DraftCards } from './assistant/AssistantPage.js';
+import { BackToAnswer } from './assistant/BackToAnswer.js';
 import { PLATFORM_PERMISSION } from '@bolusi/core';
+import { TaskDraftCard } from './assistant/TaskDraftCard.js';
 import { ChatPage } from './chat/ChatPage.js';
 import type { ChatController } from '@bolusi/device/bootstrap/chat';
 import { unreadTotal } from '@bolusi/device/models/chat/view';
@@ -289,6 +308,8 @@ type Page =
       readonly kind: 'transfers';
       /** A Kiriman opened beside the list (from an item's history). */
       readonly transferId?: string | undefined;
+      /** What another store asked for, opened beside the requests (from Tanya AI). */
+      readonly requestId?: string | undefined;
     }
   | { readonly kind: 'opname'; readonly unapplied?: boolean }
   | {
@@ -301,18 +322,14 @@ type Page =
   | { readonly kind: 'pay' }
   | { readonly kind: 'attendance' }
   // Tim's Karyawan: the store's people, their PINs, jabatan and limits.
-  | { readonly kind: 'team'; readonly page?: 'limits' }
+  | { readonly kind: 'team'; readonly page?: SettingsPageKey }
   // Tim's Riwayat perubahan: who changed what and when, read live from the server; opened from a
   // record, that record's lines, with the page it came from to go back to.
   | { readonly kind: 'audit'; readonly record?: HistoryRecord; readonly back?: Page }
-  | {
-      readonly kind: 'settings';
-      readonly section?:
-        'computer' | 'devices' | 'messages' | 'priceCategories' | StoreBasicSetting;
-    }
+  | { readonly kind: 'settings'; readonly section?: SettingsPageKey }
   // "Tanya AI", and Beranda's saved charts, for an owner or Manajer.
   // Tanya AI, opened on a store day's evening summary from Beranda's card.
-  | { readonly kind: 'assistant'; readonly summaryDay?: string }
+  | { readonly kind: 'assistant'; readonly summaryDay?: string; readonly toldIn?: string }
   | { readonly kind: 'beranda' }
   // Laporan, beside Beranda for whoever may open it.
   | { readonly kind: 'reports' }
@@ -560,6 +577,11 @@ function CounterPages({
     }),
     [repair],
   );
+  // And in a question to Tanya AI, sent as a small copy; the file stays on this PC.
+  const askPhotos = useMemo<ChatPhotoParts>(
+    () => ({ ...chatPhotos, keep: repair.keepPhoto, read: askPhotoReader(repair.loadThumbnail) }),
+    [chatPhotos, repair],
+  );
   // Short videos in chat: the recorder and player the servisan ownership video uses.
   const chatVideos = useMemo<StaffChatVideos | undefined>(() => {
     const { recordVideo, playVideo } = repair;
@@ -652,7 +674,7 @@ function CounterPages({
     else if (sameIntakeSource(restoredDraft, draft)) setPage({ kind: 'intake' });
     else setIntakeAsked(draft);
   };
-  const fromBooking = intakeAsked !== null && intakeAsked.bookingId !== null;
+  const replaceText = replacesIntakeText(intakeAsked ?? emptyIntakeDraft());
   // Customers who asked for a booking, and those who booked for today and are still to come.
   const bookingsToday = useBookingsToday(Date.now);
   const bookingsWaiting = bookingsCount(bookingsToday);
@@ -704,14 +726,17 @@ function CounterPages({
   const showsSalesRecords = shows(placesShown, 'sell', 'history');
   // A cart left open at Jual (an idle lock, a restart) is where the counter carries on.
   const cartOpen = showsSale && (salesKeeping?.restored?.current?.lines.length ?? 0) > 0;
+  // A visit opens where it was asked to, whatever waits unfinished at this PC's own counter.
   const [chosen, setPage] = useState<Page>(() =>
-    setupPending
-      ? { kind: 'setup' }
-      : ownDraft && showsRepair
-        ? { kind: 'intake' }
-        : cartOpen
-          ? { kind: 'sell' }
-          : home,
+    visiting
+      ? home
+      : setupPending
+        ? { kind: 'setup' }
+        : ownDraft && showsRepair
+          ? { kind: 'intake' }
+          : cartOpen
+            ? { kind: 'sell' }
+            : home,
   );
   // A servisan page asked for at a Gudang (a kept intake, a stale link) shows its first place.
   const page: Page =
@@ -762,6 +787,11 @@ function CounterPages({
   // A page asked for at one of its records or sections opens afresh there, also from that same
   // page and after the person has moved on within it. Its own place in the sidebar leaves it be.
   const [visit, setVisit] = useState(0);
+  // The page an answer of Tanya AI opened, until another is.
+  const [fromAnswer, setFromAnswer] = useState<Page['kind'] | null>(null);
+  useEffect(() => {
+    setFromAnswer((from) => (from === page.kind ? from : null));
+  }, [page.kind]);
   const go = (next: Page): void => {
     const { kind, ...at } = next;
     const aimed = Object.values(at).some((value) => value !== undefined);
@@ -980,6 +1010,7 @@ function CounterPages({
   const practiceStart: PracticeStart = {
     tasks: jobsOf(placesShown, repair),
     hasPermission: repair.hasPermission,
+    limitOf: repair.limitOf,
   };
   const openPractice = (): void => onPractice?.(practiceStart);
   const practiceOffer =
@@ -1033,6 +1064,82 @@ function CounterPages({
       .filter((item) => item.tone === 'danger')
       .map((item) => ({ ...leaving(item), separated: true })),
   ];
+  /** A screen an answer of Tanya AI is about, with the way back to it above. */
+  const openScreen = (screen: AppScreen): void => {
+    const visit = (next: Page): void => {
+      setFromAnswer(next.kind);
+      go(next);
+    };
+    switch (screen) {
+      case 'summary':
+        visit({ kind: 'beranda' });
+        return;
+      case 'sale':
+        visit({ kind: 'sell' });
+        return;
+      case 'repairPrices':
+        visit({ kind: 'prices' });
+        return;
+      case 'stock':
+        visit({ kind: 'parts' });
+        return;
+      case 'orders':
+      case 'supplierBills':
+      case 'supplierReturns':
+      case 'suppliers':
+        setOrdersFilter(BELANJA_TAB[screen]);
+        visit({ kind: 'purchasing' });
+        return;
+      case 'payroll':
+        visit({ kind: 'pay' });
+        return;
+      case 'clock':
+        setClockOpen(true);
+        return;
+      case 'ownPay':
+        setOwnPayOpen(true);
+        return;
+      case 'practice':
+        leave(openPractice);
+        return;
+      case 'staff':
+      case 'staffPins':
+      case 'limits':
+      case 'roles':
+        visit({ kind: 'team', page: screen });
+        return;
+      case 'cancelFees':
+        visit({ kind: 'settings', section: 'fees' });
+        return;
+      case 'intakeOptions':
+        visit({ kind: 'settings', section: `options.${INTAKE_OPTION_LISTS[0]}` });
+        return;
+      case 'device':
+        visit({ kind: 'settings', section: 'computer' });
+        return;
+      case 'account':
+      case 'uncollected':
+      case 'messages':
+      case 'whatsAppNumber':
+      case 'skills':
+      case 'slip':
+      case 'paymentMethods':
+      case 'moneyCategories':
+      case 'moneyRecurring':
+      case 'priceCategories':
+      case 'warranties':
+      case 'pakets':
+      case 'cashRounding':
+      case 'stores':
+      case 'devices':
+      case 'searchWords':
+      case 'aiLimits':
+        visit({ kind: 'settings', section: screen });
+        return;
+      default:
+        visit({ kind: screen });
+    }
+  };
   const registerLeaveGuard = useCallback((guard: LeaveGuard | null) => {
     leaveGuard.current = guard;
   }, []);
@@ -1147,6 +1254,11 @@ function CounterPages({
       case 'summary':
         if (assistant !== undefined) go({ kind: 'assistant', summaryDay: place.params.day });
         return;
+      case 'assistant':
+        if (assistant !== undefined) {
+          go({ kind: 'assistant', toldIn: place.params.conversationId });
+        }
+        return;
       case 'servisan':
         if (showsRepair) openTicket(place.params.ticketId);
         return;
@@ -1237,7 +1349,7 @@ function CounterPages({
   // search, read by its own read, and opened where it lives.
   // What Tanya AI drafts is checked and saved on a card under its answer, by whoever could save it
   // on its own page: a store cost, a supplier order, a message to a customer.
-  const draftCards: DraftCards = ({ draft, turnId }, leave, corrected) => {
+  const draftCards: DraftCards = ({ draft, turnId, receipt }, leave, corrected) => {
     const open = (page: Page): void => {
       leave();
       go(page);
@@ -1246,7 +1358,7 @@ function CounterPages({
       case 'money.cost':
         return recordsCosts(money) ? (
           <CostDraftCard
-            draft={{ ...draft, turnId, corrected }}
+            draft={{ ...draft, turnId, corrected, receipt }}
             onOpenKas={() => open({ kind: 'kas' })}
           />
         ) : null;
@@ -1266,6 +1378,58 @@ function CounterPages({
             />
           </PurchasingRuntimeProvider>
         ) : null;
+      case 'chat.task':
+        return chat !== undefined ? (
+          <TaskDraftCard
+            draft={draft}
+            turnId={turnId}
+            corrected={corrected}
+            chat={chat}
+            onOpenChat={(at) => open({ kind: 'chat', ...at })}
+          />
+        ) : null;
+      case 'inventory.transfer':
+        return showsTransfers &&
+          inventory !== undefined &&
+          inventory.hasPermission(INVENTORY_PERMISSION.transfer) ? (
+          <InventoryRuntimeProvider runtime={inventory}>
+            <TransferDraftCard
+              draft={{ ...draft, turnId, corrected }}
+              onOpenTransfer={(transferId) => {
+                if (transfersFilter === 'requests') setTransfersFilter('all');
+                open({ kind: 'transfers', transferId });
+              }}
+              onOpenRequest={(requestId) => {
+                setTransfersFilter('requests');
+                open({ kind: 'transfers', requestId });
+              }}
+            />
+          </InventoryRuntimeProvider>
+        ) : null;
+      case 'repair.intake':
+        return showsRepair && repairAbilities(repair.hasPermission).intake ? (
+          <NewServisanCard
+            draft={{ ...draft, turnId, corrected }}
+            onOpenForm={(intake) => {
+              leave();
+              startIntakeFrom(intake);
+            }}
+            onOpenTicket={(ticketId) => {
+              selectTicket(ticketId);
+              open({ kind: 'board' });
+            }}
+          />
+        ) : null;
+      case 'repair.prices':
+        return showsRepair ? <RepairPricesCard draft={{ ...draft, turnId, corrected }} /> : null;
+      case 'sales.prices':
+        return sales === null || inventory === undefined ? null : (
+          <InventoryRuntimeProvider runtime={inventory}>
+            <SalesRuntimeProvider runtime={sales}>
+              <SalesPricesCard draft={{ ...draft, turnId, corrected }} />
+            </SalesRuntimeProvider>
+          </InventoryRuntimeProvider>
+        );
       case 'repair.message':
         return (
           <MessageDraftCard
@@ -1448,6 +1612,9 @@ function CounterPages({
             )}
           </TitleBar>
           {practiceBar}
+          {fromAnswer === page.kind ? (
+            <BackToAnswer onBack={() => go({ kind: 'assistant' })} />
+          ) : null}
         </>
       }
       sidebar={
@@ -1730,8 +1897,10 @@ function CounterPages({
         />
       ) : page.kind === 'assistant' && assistant !== undefined ? (
         <AssistantPage
+          key={visit}
           controls={assistant}
           summaryDay={page.summaryDay}
+          toldIn={page.toldIn}
           offline={offline}
           records={
             chat === undefined
@@ -1742,7 +1911,12 @@ function CounterPages({
                     go({ kind: 'chat', conversationId, messageId }),
                 }
           }
+          screenOpener={screenOpener(
+            { hasPermission: repair.hasPermission, storeKind, visiting },
+            openScreen,
+          )}
           left={leftAssistant}
+          photoParts={askPhotos}
           onBack={() => go(overview === undefined ? home : { kind: 'beranda' })}
           draftCards={draftCards}
         />
@@ -1880,6 +2054,7 @@ function CounterPages({
           <TransfersPage
             key={visit}
             openTransferId={page.transferId}
+            openRequestId={page.requestId}
             filter={transfersFilter}
             onFilterChange={setTransfersFilter}
             place={{ title: ti('inventory.transfer.section'), trail: itemsTrail }}
@@ -2082,13 +2257,9 @@ function CounterPages({
       )}
       <ConfirmDialog
         open={intakeAsked !== null}
-        title={tn(
-          fromBooking ? 'repair.booking.replaceTitle' : 'repair.warrantyClaim.replaceTitle',
-        )}
+        title={tn(replaceText.title)}
         message={tn('repair.warrantyClaim.replaceMessage')}
-        confirmLabel={tn(
-          fromBooking ? 'repair.booking.replaceConfirm' : 'repair.warrantyClaim.replaceConfirm',
-        )}
+        confirmLabel={tn(replaceText.confirm)}
         cancelLabel={t('core.action.back')}
         closeLabel={t('core.action.close')}
         destructive

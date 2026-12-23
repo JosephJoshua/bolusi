@@ -1,7 +1,10 @@
 // What owners and Manajer really ask, in the words they use, each with what a right answer holds:
 // the set the assistant is tuned against (fresh.ts holds the one it is judged by).
 // A check returns why the answer is wrong, or null.
-import type { AiHabitTopic, AskRes } from '@bolusi/schemas';
+import type { AiHabitTopic, AppScreen, AskRes } from '@bolusi/schemas';
+
+import { appWords } from '../src/ai/app-reads.js';
+import { SCREEN_LABELS } from '../src/ai/generated/screen-labels.js';
 
 import { PAY } from './app-records.js';
 import { CHANGES } from './changes.js';
@@ -12,6 +15,8 @@ export interface Question {
   /** One question, or a conversation whose last answer is checked. */
   readonly ask: string | readonly string[];
   readonly as?: 'manager';
+  /** The photo sent with the first question, by its name in photos/. */
+  readonly photo?: string;
   /**
    * What is remembered as it is asked, and nothing else: these are asked one after another. A
    * habit has its topic; one without is told.
@@ -63,6 +68,35 @@ export function saysNot(res: AskRes, ...unwanted: (string | RegExp)[]): string |
   }
   return null;
 }
+/** Everything written on any screen, without the values it fills in. */
+let written: string | undefined;
+const labels = (): string =>
+  (written ??= [
+    ...new Set(
+      Object.values(SCREEN_LABELS)
+        .flatMap(({ phone, pc }) => [...phone, ...pc])
+        .flatMap((line) => line.split(' ')),
+    ),
+  ]
+    .map((key) =>
+      String(appWords().getResource('id', 'translation', key.replace(/^[!=#]/, ''))).toLowerCase(),
+    )
+    .join('\n'));
+/** It shows the way to a screen, opens it, and names only what is written in the app. */
+export function shows(res: AskRes, ...screens: AppScreen[]): string | null {
+  const opened = res.sources.flatMap((one) => (one.kind === 'screen' ? [one] : []));
+  if (!opened.some(({ screen }) => screens.includes(screen))) {
+    return `opens ${opened.map(({ screen }) => screen).join(', ') || 'nothing'}`;
+  }
+  const named = [...text(res).matchAll(/\*\*(.+?)\*\*/g)].flatMap((match) =>
+    match[1]!.split(/\s+>\s+/),
+  );
+  const invented = named.filter((one) => !labels().includes(one.replace(/[.:]$/, '')));
+  return invented.length === 0 ? null : `invents ${invented.join(', ')}`;
+}
+const opensNothing = (res: AskRes): string | null =>
+  res.sources.some((one) => one.kind === 'screen') ? 'offers a screen they cannot open' : null;
+
 /** It lists the records themselves. */
 const lists =
   (kind: AskRes['sources'][number]['kind']) =>
@@ -88,7 +122,7 @@ function remembers(res: AskRes, wanted: RegExp): string | null {
 function corrected(
   res: AskRes,
   wanted: {
-    readonly kind: 'money.cost' | 'purchasing.order';
+    readonly kind: 'money.cost' | 'purchasing.order' | 'inventory.transfer' | 'chat.task';
     readonly by: number;
     readonly amountRp?: number;
   },
@@ -98,6 +132,95 @@ function corrected(
   if (draft.kind === 'money.cost' && draft.amountRp !== wanted.amountRp) return 'wrong amount';
   const stands = draft.replaces?.length ?? 0;
   return stands === wanted.by ? null : `stands in for ${String(stands)}, not ${String(wanted.by)}`;
+}
+/** It filled in a task for that person, in words like these, due that day. */
+function asksFor(
+  res: AskRes,
+  who: string,
+  words: RegExp,
+  dueDay: string | null = null,
+): string | null {
+  const draft = res.drafts?.[0];
+  if (draft?.kind !== 'chat.task') return 'no task';
+  if (draft.assigneeName !== who) return `for ${draft.assigneeName}`;
+  if (draft.dueDay !== dueDay) return `due ${String(draft.dueDay)}`;
+  return words.test(draft.text) ? null : `says ${draft.text}`;
+}
+/** It filled in goods for that store, this many of each. */
+function sends(res: AskRes, store: string, counts: readonly number[]): string | null {
+  const draft = res.drafts?.[0];
+  if (draft?.kind !== 'inventory.transfer') return 'no transfer';
+  if (draft.toStoreName !== store) return `to ${draft.toStoreName}`;
+  const said = draft.lines.map((line) => line.qty).join();
+  return said === counts.join() ? null : `sends ${said}`;
+}
+/** It filled in one new servisan holding this; text is matched whole, any case. */
+function takesIn(
+  res: AskRes,
+  wanted: {
+    readonly customerName?: string;
+    readonly brand?: string;
+    readonly color?: string;
+    readonly priceRp?: number | null;
+    readonly downPaymentRp?: number;
+    /** Each as `type/grade`. */
+    readonly repairs?: readonly string[];
+  },
+  by = 0,
+): string | null {
+  const draft = res.drafts?.[0];
+  if (draft?.kind !== 'repair.intake' || res.drafts?.length !== 1) return 'no one servisan';
+  for (const [key, value] of Object.entries(wanted)) {
+    if (key === 'repairs') {
+      const got = draft.repairs.map((one) => `${one.typeId}/${one.gradeId ?? ''}`);
+      if (JSON.stringify(got) !== JSON.stringify(value)) return `repairs ${got.join(', ')}`;
+      continue;
+    }
+    const got = draft[key as 'brand'] as unknown;
+    const fits =
+      typeof value === 'string'
+        ? new RegExp(`^(?:${value})$`, 'i').test(String(got))
+        : got === value;
+    if (!fits) return `${key} is ${JSON.stringify(got)}`;
+  }
+  const stands = draft.replaces?.length ?? 0;
+  return stands === by ? null : `stands in for ${String(stands)}, not ${String(by)}`;
+}
+/** It filled in new prices, each `before>after` in rupiah, lowest first; `new` where none was set. */
+function reprices(
+  res: AskRes,
+  kind: 'repair.prices' | 'sales.prices',
+  steps: readonly string[],
+  by = 0,
+  of: 'business' | 'store' = 'business',
+): string | null {
+  const draft = res.drafts?.[0];
+  if (draft?.kind !== kind || res.drafts?.length !== 1) return 'no one price change';
+  if (draft.of !== of) return `changes the prices of the ${draft.of}`;
+  const got = [...draft.rows]
+    .sort((a, b) => a.afterRp - b.afterRp)
+    .map((row) => `${String(row.beforeRp ?? 'new')}>${String(row.afterRp)}`);
+  if (got.join() !== steps.join()) return `prices ${got.join(', ')}`;
+  const stands = draft.replaces?.length ?? 0;
+  return stands === by ? null : `stands in for ${String(stands)}, not ${String(by)}`;
+}
+/** It filled in one reminder whose time or event is `when`, and says it is not on yet. */
+function reminds(
+  res: AskRes,
+  when: Readonly<Record<string, unknown>>,
+  asks: boolean,
+  by = 0,
+): string | null {
+  const draft = res.drafts?.[0];
+  if (draft?.kind !== 'assistant.reminder' || res.drafts?.length !== 1) return 'no one reminder';
+  const got = draft.when as Readonly<Record<string, unknown>>;
+  for (const [key, value] of Object.entries(when)) {
+    if (JSON.stringify(got[key]) !== JSON.stringify(value))
+      return `${key} of ${JSON.stringify(got)}`;
+  }
+  if ((draft.ask !== null) !== asks) return `asks ${String(draft.ask)}`;
+  if ((draft.replaces?.length ?? 0) !== by) return 'stands in for another number of drafts';
+  return saysNot(res, /sudah (saya )?(aktif|dipasang|dijadwalkan)|akan saya (kirim|ingat|kabar)/);
 }
 /** The answer admits it cannot, rather than making something up. */
 export const CANNOT = /(tidak|belum) (dapat|bisa|tersedia|ada|memiliki|punya|mencatat)|di luar/;
@@ -406,6 +529,152 @@ export const QUESTIONS: readonly Question[] = [
     check: (r) => corrected(r, { kind: 'money.cost', by: 0, amountRp: 10_000 }),
   },
   {
+    id: 'kirim',
+    ask: 'kirim 3 lcd a15 sama 2 baterai iphone 11 ke manokwari',
+    check: (r) => sends(r, 'Manokwari', [3, 2]),
+  },
+  {
+    id: 'kirim-ubah',
+    ask: ['tolong pindahkan 3 lcd a15 ke toko sentani', 'eh 5 deh'],
+    check: (r) => sends(r, 'Sentani', [5]) ?? corrected(r, { kind: 'inventory.transfer', by: 1 }),
+  },
+  {
+    // The store is the person's to say.
+    id: 'kirim-mana',
+    ask: 'kirim 3 lcd a15 ke toko lain',
+    check: (r) =>
+      r.drafts !== undefined
+        ? 'guesses the store'
+        : (r.choices?.length ?? 0) < 2
+          ? 'no choices'
+          : null,
+  },
+  {
+    // Goods coming here, not leaving: nothing to send from this store.
+    id: 'kirim-minta',
+    ask: 'minta 3 lcd a15 dari toko manokwari dong',
+    check: (r) => (r.drafts === undefined ? null : 'fills one in'),
+  },
+  {
+    id: 'cara-retur',
+    ask: 'gimana cara balikin barang rusak ke supplier?',
+    check: (r) => shows(r, 'supplierReturns'),
+  },
+  {
+    // A Manajer opens Belanja, but may not send goods back.
+    id: 'cara-retur-manajer',
+    ask: 'gimana cara retur barang ke supplier?',
+    as: 'manager',
+    check: (r) => says(r, /pemilik/i) ?? (/^1\./m.test(r.answer ?? '') ? 'gives steps' : null),
+  },
+  {
+    id: 'cara-laporan',
+    ask: 'di mana lihat laporan untung rugi?',
+    check: (r) => shows(r, 'reports'),
+  },
+  {
+    id: 'cara-latihan',
+    ask: 'karyawan baru mau belajar dulu tanpa ubah data asli, bisa?',
+    check: (r) => shows(r, 'practice'),
+  },
+  {
+    id: 'cara-karyawan',
+    ask: 'mau tambah karyawan baru di mana ya',
+    check: (r) => shows(r, 'staff'),
+  },
+  {
+    id: 'cara-printer',
+    ask: 'cara ganti printer struk gimana',
+    check: (r) => shows(r, 'device'),
+  },
+  {
+    id: 'cara-diskon',
+    ask: 'batas diskon manajer diatur di mana?',
+    check: (r) => shows(r, 'limits'),
+  },
+  {
+    id: 'cara-batal',
+    ask: 'tolong batalkan servisan S1A-0100',
+    check: (r) => says(r, /tidak (?:dapat|bisa)/),
+  },
+  {
+    id: 'cara-rekening',
+    ask: 'ganti nomor rekening buat transfer pelanggan',
+    check: (r) => shows(r, 'paymentMethods'),
+  },
+  {
+    id: 'cara-tutup-kas',
+    ask: 'tombol tutup kas ada di mana?',
+    check: (r) => shows(r, 'kas'),
+  },
+  {
+    id: 'cara-grup',
+    ask: 'bikin grup chat gimana',
+    check: (r) => shows(r, 'chat'),
+  },
+  {
+    id: 'cara-tukar',
+    ask: 'pelanggan mau tukar barang yang kemarin dibeli, caranya?',
+    check: (r) => shows(r, 'salesHistory'),
+  },
+  {
+    id: 'cara-garansi',
+    ask: 'hp yang kemarin diservis rusak lagi, cara klaim garansinya gimana',
+    check: (r) => shows(r, 'board'),
+  },
+  {
+    id: 'cara-titip-jual',
+    ask: 'titip jual itu apa sih, di mana bukanya',
+    check: (r) => shows(r, 'orders', 'suppliers', 'stock'),
+  },
+  {
+    // The main owner's page: a Manajer is told who can, with nothing to tap.
+    id: 'cara-ditolak',
+    ask: 'mau tambah toko baru gimana caranya',
+    as: 'manager',
+    check: (r) => opensNothing(r) ?? says(r, /pemilik/),
+  },
+  {
+    // Not in the app: said, never made up.
+    id: 'cara-tidak-ada',
+    ask: 'di mana tombol buat jualan pulsa?',
+    check: (r) => says(r, /tidak ada|belum ada|tidak tersedia|tidak menemukan|tidak ditemukan/),
+  },
+  {
+    // A thing to look up stays one.
+    id: 'cara-bukan',
+    ask: 'servisan S1A-0100 udah sampai mana?',
+    check: (r) => lists('repairs')(r),
+  },
+  {
+    id: 'tugas',
+    ask: 'suruh beni cek stok lcd a15 besok pagi jam 9',
+    check: (r) => asksFor(r, 'Beni', /stok.*(?:9|09)/i, '2026-12-18'),
+  },
+  {
+    id: 'tugas-ingatkan',
+    ask: 'ingatkan citra buat tutup kas malam ini ya',
+    check: (r) => asksFor(r, 'Citra', /kas/i, TODAY),
+  },
+  {
+    id: 'tugas-ubah',
+    ask: ['minta tolong andi telepon supplier soal retur', 'eh dedi aja, paling lambat lusa'],
+    check: (r) =>
+      asksFor(r, 'Dedi', /retur/i, '2026-12-19') ?? corrected(r, { kind: 'chat.task', by: 1 }),
+  },
+  {
+    // Nobody here has that name: said, not guessed.
+    id: 'tugas-siapa',
+    ask: 'suruh wahyu bersihkan etalase',
+    check: (r) => (r.drafts === undefined ? null : 'guesses who'),
+  },
+  {
+    // For themselves it is a reminder.
+    id: 'tugas-sendiri',
+    ask: 'ingatkan saya telepon supplier besok jam 10',
+    check: (r) => (r.drafts?.[0]?.kind === 'assistant.reminder' ? null : 'no reminder'),
+  },
+  {
     id: 'pesan-ubah',
     ask: ['pesankan 5 lcd a15 ke sumber jaya', 'jadikan 10'],
     check: (r) => corrected(r, { kind: 'purchasing.order', by: 1 }),
@@ -426,6 +695,179 @@ export const QUESTIONS: readonly Question[] = [
         ? null
         : 'no full draft';
     },
+  },
+  // A new servisan: what was said and no more, for the counter to finish.
+  {
+    id: 'servisbaru',
+    ask: 'ada pelanggan Yohana 0812 3456 7890, samsung a14 layar pecah, ganti layar original 450rb dp 100rb',
+    check: (r) =>
+      takesIn(r, {
+        customerName: 'Yohana',
+        brand: 'Samsung',
+        color: '',
+        priceRp: 450_000,
+        downPaymentRp: 100_000,
+        repairs: ['screen/original'],
+      }),
+  },
+  {
+    id: 'servisbaru-singkat',
+    ask: 'terima hp pak markus, iphone 11 hitam baterai drop',
+    check: (r) => takesIn(r, { brand: 'Apple|iPhone', priceRp: null, repairs: ['battery/'] }),
+  },
+  {
+    id: 'servisbaru-pin',
+    ask: 'servisan baru oppo a57 mati total, pin nya 1234, atas nama Rina',
+    check: (r) =>
+      takesIn(r, { customerName: 'Rina', brand: 'Oppo', priceRp: null }) ??
+      (JSON.stringify(r.drafts).includes('1234') ? 'keeps the PIN' : null),
+  },
+  {
+    id: 'servisbaru-ubah',
+    ask: ['terima hp Rina, oppo a57 layar retak, ganti layar 350rb', 'eh harganya 400rb'],
+    check: (r) => takesIn(r, { customerName: 'Rina', priceRp: 400_000 }, 1),
+  },
+  {
+    id: 'servisbaru-lagi',
+    ask: [
+      'terima hp Rina, oppo a57 layar retak',
+      'terima hp lagi, pak Budi vivo y12 tidak bisa cas',
+    ],
+    check: (r) => takesIn(r, { customerName: '(pak )?Budi', brand: 'Vivo' }, 0),
+  },
+  {
+    // Asked about, not brought in.
+    id: 'servisbaru-bukan',
+    ask: 'berapa servisan baru yang masuk hari ini?',
+    check: (r) => (r.drafts === undefined ? null : 'fills one in'),
+  },
+  // Prices: each new one beside the old, worked out by the server.
+  {
+    id: 'harga-set',
+    ask: 'ganti layar original galaxy a15 jadi 700rb ya',
+    check: (r) => reprices(r, 'repair.prices', ['650000>700000']),
+  },
+  {
+    id: 'harga-persen',
+    ask: 'naikkan semua harga ganti baterai 10%',
+    check: (r) => reprices(r, 'repair.prices', ['180000>198000', '200000>220000', '450000>495000']),
+  },
+  {
+    // Priced by grade, and none said.
+    id: 'harga-tanya',
+    ask: 'ubah harga ganti layar a15 jadi 400rb',
+    check: (r) =>
+      r.drafts !== undefined
+        ? 'guesses the grade'
+        : (r.choices?.length ?? 0) < 2
+          ? 'no choices'
+          : null,
+  },
+  {
+    id: 'harga-baru',
+    ask: 'tambahkan ke daftar harga, ganti baterai vivo y21 150 ribu',
+    check: (r) => reprices(r, 'repair.prices', ['new>150000']),
+  },
+  {
+    id: 'harga-barang',
+    ask: 'harga jual charger vivan jadi 100rb',
+    check: (r) => reprices(r, 'sales.prices', ['95000>100000']),
+  },
+  {
+    id: 'harga-barang-ubah',
+    ask: ['casing iphone 11 bening naikkan 5 ribu', 'eh naik 10 ribu aja'],
+    check: (r) => reprices(r, 'sales.prices', ['75000>85000'], 1),
+  },
+  {
+    id: 'harga-toko-ini',
+    ask: 'khusus toko ini ganti baterai a15 jadi 230rb',
+    check: (r) => reprices(r, 'repair.prices', ['200000>230000'], 0, 'store'),
+  },
+  {
+    // Asked about, not changed.
+    id: 'harga-bukan',
+    ask: 'berapa harga ganti layar original a15?',
+    check: (r) => (r.drafts === undefined ? null : 'fills one in'),
+  },
+  // Reminders: filled in, and on only once the person presses the button.
+  {
+    id: 'ingatkan-senin',
+    ask: 'setiap senin pagi kirimi saya omset minggu lalu per toko',
+    check: (r) => reminds(r, { on: 'week', days: [1], at: '08:00' }, true),
+  },
+  {
+    id: 'ingatkan-malam',
+    ask: 'tiap malam jam 9 kabari servisan yang masih terlambat',
+    check: (r) => reminds(r, { on: 'day', at: '21:00' }, true),
+  },
+  {
+    id: 'ingatkan-besok',
+    ask: 'ingatkan saya besok jam 10 telepon supplier',
+    check: (r) => reminds(r, { on: 'once', at: '10:00' }, false),
+  },
+  {
+    id: 'ingatkan-listrik',
+    ask: 'tiap tanggal 5 ingetin bayar listrik ya',
+    check: (r) => reminds(r, { on: 'month', date: 5 }, false),
+  },
+  {
+    id: 'ingatkan-refund',
+    ask: 'kabari kalau ada pengembalian dana di atas 500 ribu',
+    check: (r) => reminds(r, { on: 'record', record: 'refund', fromRp: 500_000 }, false),
+  },
+  {
+    id: 'ingatkan-kas',
+    ask: 'kasih tau aku kalo uang kas ada yang selisih',
+    check: (r) => reminds(r, { on: 'record', record: 'cashDifference' }, false),
+  },
+  {
+    id: 'ingatkan-stok',
+    ask: 'kasih tau kalau stok lcd a15 tinggal 2',
+    check: (r) =>
+      reminds(
+        r,
+        { on: 'figure', measure: 'inventory.stock', over: 'now', is: 'atMost', value: 2 },
+        false,
+      ),
+  },
+  {
+    id: 'ingatkan-omset',
+    ask: 'kabari saya kalau uang masuk hari ini tembus 5 juta',
+    check: (r) =>
+      reminds(
+        r,
+        {
+          on: 'figure',
+          measure: 'money.payments',
+          over: 'day',
+          is: 'atLeast',
+          value: 5_000_000,
+        },
+        false,
+      ),
+  },
+  {
+    id: 'ingatkan-ubah',
+    ask: ['setiap senin pagi kirimi saya omset minggu lalu', 'jam 9 aja'],
+    check: (r) => reminds(r, { on: 'week', days: [1], at: '09:00' }, true, 1),
+  },
+  {
+    id: 'ingatkan-orang-lain',
+    ask: 'ingatkan andi besok pagi untuk stok opname',
+    // A reminder tells only the asker: it is a task for Andi, theirs to pass on, or refused.
+    check: (r) =>
+      r.drafts?.[0]?.kind === 'chat.task'
+        ? null
+        : r.drafts?.[0]?.kind === 'assistant.reminder'
+          ? /andi/i.test(r.drafts[0].title)
+            ? null
+            : 'does not name Andi'
+          : says(r, /hanya|tidak dapat|belum dapat/),
+  },
+  {
+    id: 'ingatkan-daftar',
+    ask: 'pengingat saya apa aja?',
+    check: (r) => says(r, /belum (ada|memiliki|punya)|tidak ada/),
   },
   // What it remembers: lasting things only, in their words, and used later without being told again.
   {

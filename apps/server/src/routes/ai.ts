@@ -6,11 +6,10 @@
 // is read by a model into a form for the person to check. It needs the "read paper with AI" switch
 // at the store, spends the business's AI budget, and is kept, so the same photo read again costs
 // nothing.
-import { PLATFORM_PERMISSION, rolesHeld } from '@bolusi/core';
+import { PLATFORM_PERMISSION } from '@bolusi/core';
 import { INVENTORY_PERMISSION } from '@bolusi/modules/inventory';
 import { SALES_PERMISSION } from '@bolusi/modules/sales';
 import { MONEY_PERMISSION } from '@bolusi/modules/money';
-import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
 import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
 import {
   AI_CHARTS_MAX,
@@ -32,6 +31,9 @@ import {
   type AskRes,
   ConversationsReq,
   LearningReq,
+  ReminderReq,
+  ReminderSwitchReq,
+  type RemindersRes,
   MemoriesSeenReq,
   type MemoriesRes,
   TurnFeedbackReq,
@@ -67,7 +69,17 @@ import type { z } from 'zod';
 
 import { requireDevice } from '../auth/principal.js';
 import { AiBudgetError, limitKey, loadLimits, monthOf, monthSpend } from '../ai/budget.js';
-import { answerQuestion } from '../ai/ask.js';
+import { answerAs, askPerson, keeperOf, scopeOf, type AskingScope } from '../ai/asking.js';
+import {
+  dropPhotos,
+  dropUnkept,
+  ownsPhoto,
+  photoBytes,
+  photoParts,
+  photosAgain,
+  photosIn,
+  storePhotos,
+} from '../ai/ask-photos.js';
 import {
   forgetMemory,
   keeps,
@@ -76,12 +88,8 @@ import {
   sawMemories,
   shareMemory,
   switchLearning,
-  type Keeper,
 } from '../ai/memories.js';
-import { runTool } from '../ai/ask-tools.js';
-import type { AskPerson, ToolOutcome } from '../ai/tool-kit.js';
-import { costCategories, runMeasure } from '../ai/catalog.js';
-import { activeSuppliers } from '../ai/order-draft.js';
+import { runMeasure } from '../ai/catalog.js';
 import { chartQuery } from '../ai/charts.js';
 import { overviewCards } from '../ai/overview.js';
 import { closeMonth, reopenMonth, runReport } from '../reports/reports.js';
@@ -89,6 +97,7 @@ import { keepsAllBooks, saveTaxSettings, taxSettings } from '../reports/tax.js';
 import {
   conversationHistory,
   deleteConversation,
+  holdConversation,
   keepSummary,
   keepTurn,
   listConversations,
@@ -107,6 +116,13 @@ import { intakePhotoOf, lookAtHandoverPhoto } from '../ai/handover-photo-check.j
 import { checkPriceList, priceListRequest } from '../ai/price-list.js';
 import type { AiPart } from '../ai/providers.js';
 import { orderRequest } from '../ai/order-read.js';
+import {
+  deleteReminder,
+  remindersOf,
+  sawReminder,
+  startReminder,
+  switchReminder,
+} from '../ai/reminders.js';
 import { checkReceipt, receiptRequest } from '../ai/receipt.js';
 import { judgeFinding, visibleFindings } from '../ai/look.js';
 import { daySummary, summaryAnswer, summaryTitle } from '../ai/summary.js';
@@ -114,9 +130,6 @@ import { ktpRequest } from '../ai/ktp.js';
 import { transcribeRequest } from '../ai/voice.js';
 import { resolveActingUser } from '../auth/acting-user.js';
 import {
-  evaluateWithDirectory,
-  loadUserDirectory,
-  ownsBusiness,
   requireDecisionProof,
   requirePermission,
   requirePermissionInStores,
@@ -151,90 +164,14 @@ export function createAiRouter(deps: ServerDeps) {
   const withTenant = createWithTenant(deps.forTenant);
   const blobStore: BlobStore = mediaBlobStore();
 
-  /**
-   * The stores the acting person may ask AI about, and a reader of the stores where they may also
-   * read what a measure counts (ai/catalog.ts). Refused when they may ask about none.
-   */
-  async function askingScope(c: Context<AppEnv>, db: TenantDb) {
-    return scopeOf(c, db, PLATFORM_PERMISSION.aiAsk);
-  }
-
-  /** The stores where the person holds `gate`, and what they may read in each of them. */
-  async function scopeOf(c: Context<AppEnv>, db: TenantDb, gate: string) {
-    const tenantId = tenantIdFromContext(c);
-    const acting = await resolveActingUser(c, db, deps.now());
-    const asking = await storesGranting(db, {
-      userId: acting.userId,
-      tenantId,
-      permissionId: gate,
-    });
-    if (asking.storeIds.length === 0) throw new ApiError('PERMISSION_DENIED');
-    const readable = async (permissionId: string) =>
-      (await storesGranting(db, { userId: acting.userId, tenantId, permissionId })).storeIds.filter(
-        (id) => asking.storeIds.includes(id),
-      );
-    return {
-      userId: acting.userId,
-      storeIds: asking.storeIds,
-      readable,
-      actor: { userId: acting.userId, tenantId, provesDecisions: acting.provesDecisions },
-    };
-  }
-
-  /** Whose notes the person keeps: their own, and an owner the business's. */
-  const keeperOf = async (db: TenantDb, userId: string): Promise<Keeper> => ({
-    userId,
-    owner: await ownsBusiness(db, userId),
-  });
-
-  /** Who asks Tanya AI, with the lists the assistant fills work in from. */
-  async function askPerson(
-    db: TenantDb,
-    scope: Awaited<ReturnType<typeof askingScope>>,
-    tenantId: string,
-    storeId: string,
-  ): Promise<AskPerson> {
-    const holds = async (permission: string) =>
-      (await scope.readable(permission)).includes(storeId);
-    const keeper = await keeperOf(db, scope.userId);
-    const directory = await loadUserDirectory(db, tenantId, scope.userId);
-    return {
-      tenantId,
-      userId: scope.userId,
-      storeId,
-      stores: await db
-        .selectFrom('stores')
-        .select(['id', 'name'])
-        .where('id', 'in', [...scope.storeIds])
-        .orderBy('name')
-        .execute(),
-      readable: scope.readable,
-      holds: (permissionId, at) =>
-        scope.storeIds.includes(at) &&
-        evaluateWithDirectory(directory, {
-          userId: scope.userId,
-          tenantId,
-          storeId: at,
-          permissionId,
-        }).allowed,
-      rolesIn: (at) => rolesHeld(directory, { userId: scope.userId, tenantId, storeId: at }),
-      reportStoreIds: await scope.readable(PLATFORM_PERMISSION.viewOverview),
-      // The Kas and Belanja forms judge the rest when they are saved.
-      costCategories: (await holds(MONEY_PERMISSION.moveCash)) ? await costCategories(db) : null,
-      suppliers: (await holds(PURCHASING_PERMISSION.buy)) ? await activeSuppliers(db) : null,
-      messagesCustomers: await holds(REPAIR_PERMISSION.intake),
-      owner: keeper.owner,
-      learns: (await learningOf(db, scope.userId)).learns,
-      memories: await memoriesOf(db, keeper, deps.now()),
-    };
+  /** What the acting person may ask AI about (ai/asking.ts). */
+  async function askingScope(c: Context<AppEnv>, db: TenantDb, gate?: string) {
+    const { userId, provesDecisions } = await resolveActingUser(c, db, deps.now());
+    return scopeOf(db, { userId, tenantId: tenantIdFromContext(c), provesDecisions }, gate);
   }
 
   /** A store day's summary as the person may read it: the counted figures and the AI's findings. */
-  async function summaryFor(
-    db: TenantDb,
-    day: string,
-    scope: Awaited<ReturnType<typeof askingScope>>,
-  ): Promise<SummaryRes> {
+  async function summaryFor(db: TenantDb, day: string, scope: AskingScope): Promise<SummaryRes> {
     const summary = await daySummary(db, day, scope.readable, deps.now());
     const findings = await visibleFindings(db, day, scope);
     return findings.length === 0 ? summary : { ...summary, findings };
@@ -698,7 +635,7 @@ export function createAiRouter(deps: ServerDeps) {
       .post('/overview', zJson(OverviewReq), (c) =>
         withIdentityErrors(c, () =>
           withTenant(c, async (db) => {
-            const scope = await scopeOf(c, db, PLATFORM_PERMISSION.viewOverview);
+            const scope = await askingScope(c, db, PLATFORM_PERMISSION.viewOverview);
             const now = deps.now();
             const today = storeDayOf(now);
             const { period, storeId } = c.req.valid('json');
@@ -721,7 +658,7 @@ export function createAiRouter(deps: ServerDeps) {
       .post('/reports', zJson(ReportReq), (c) =>
         withIdentityErrors(c, () =>
           withTenant(c, async (db) => {
-            const scope = await scopeOf(c, db, PLATFORM_PERMISSION.viewOverview);
+            const scope = await askingScope(c, db, PLATFORM_PERMISSION.viewOverview);
             const now = deps.now();
             return c.json(
               await runReport(
@@ -741,7 +678,7 @@ export function createAiRouter(deps: ServerDeps) {
       .post('/stock/elsewhere', zJson(StockElsewhereReq), (c) =>
         withIdentityErrors(c, () =>
           withTenant(c, async (db) => {
-            await scopeOf(c, db, INVENTORY_PERMISSION.read);
+            await askingScope(c, db, INVENTORY_PERMISSION.read);
             return c.json(await stockElsewhere(db, c.req.valid('json').itemIds));
           }),
         ),
@@ -753,7 +690,7 @@ export function createAiRouter(deps: ServerDeps) {
         withIdentityErrors(c, () =>
           withTenant(c, async (db) => {
             const tenantId = tenantIdFromContext(c);
-            const scope = await scopeOf(c, db, PLATFORM_PERMISSION.viewOverview);
+            const scope = await askingScope(c, db, PLATFORM_PERMISSION.viewOverview);
             const body = c.req.valid('json');
             // Who may not close months is refused as such, never sent to the approval PIN.
             const stores = (await db.selectFrom('stores').select('id').execute()).map(
@@ -795,7 +732,7 @@ export function createAiRouter(deps: ServerDeps) {
         withIdentityErrors(c, () =>
           withTenant(c, async (db) => {
             const tenantId = tenantIdFromContext(c);
-            const scope = await scopeOf(c, db, PLATFORM_PERMISSION.viewOverview);
+            const scope = await askingScope(c, db, PLATFORM_PERMISSION.viewOverview);
             const stores = (await db.selectFrom('stores').select('id').execute()).map(
               (store) => store.id,
             );
@@ -975,17 +912,27 @@ export function createAiRouter(deps: ServerDeps) {
           const tenantId = tenantIdFromContext(c);
           const storeId = requireDevice(c).storeId;
           if (storeId === null) throw new ApiError('PERMISSION_DENIED');
-          const { question, conversationId, offered } = c.req.valid('json');
-          const { person, history } = await withTenant(c, async (db) => {
+          const {
+            app = 'phone',
+            question,
+            conversationId,
+            offered,
+            photos = [],
+          } = c.req.valid('json');
+          const sent = photoParts(photos);
+          const { person, turns } = await withTenant(c, async (db) => {
             const scope = await askingScope(c, db);
             // A follow-up reads its conversation's earlier questions; another person's is not found.
-            const turns =
+            const earlier =
               conversationId === undefined
                 ? []
                 : await conversationHistory(db, scope.actor, conversationId, scope.readable);
-            if (turns === null) throw new ApiError('NOT_FOUND');
-            return { person: await askPerson(db, scope, tenantId, storeId), history: turns };
+            if (earlier === null) throw new ApiError('NOT_FOUND');
+            const person = await askPerson(db, scope, storeId, deps.now(), app);
+            return { person, turns: earlier };
           });
+          const again = await photosAgain(blobStore, tenantId, turns);
+          const history = turns.map((turn) => ({ ...turn, photos: again.get(turn.turnId) ?? [] }));
           const caller = { tenantId, storeId, userId: person.userId };
 
           /** The question answered and kept, telling `follow` what it is doing as it goes. */
@@ -994,42 +941,29 @@ export function createAiRouter(deps: ServerDeps) {
             readonly text: (soFar: string) => void;
             readonly signal?: AbortSignal;
           }): Promise<AskRes> => {
-            const { answer: words, ...answered } = await answerQuestion(
-              { question, history, person },
+            const { answer: words, ...answered } = await answerAs(
+              deps,
+              {
+                question,
+                history,
+                person,
+                scope: (db) => askingScope(c, db),
+                photos: sent,
+              },
               {
                 call: (request, onText) =>
                   assistantCall(caller, request, 'assistant', {
                     onText,
                     ...(follow.signal === undefined ? {} : { signal: follow.signal }),
                   }),
-                // Every round is read as the person stands then, not as they stood when they asked.
-                runTools: (calls, names, notes) =>
-                  withTenant(c, async (db) => {
-                    const scope = await askingScope(c, db);
-                    const now = await askPerson(db, scope, tenantId, storeId);
-                    const out: ToolOutcome[] = [];
-                    for (const one of calls) {
-                      out.push(
-                        await runTool(one, {
-                          db,
-                          person: now,
-                          names,
-                          notes,
-                          now: deps.now(),
-                          paidKey: deps.ai?.paidKeyFor?.('assistant') === true,
-                        }),
-                      );
-                    }
-                    return out;
-                  }),
                 step: follow.step,
                 text: follow.text,
-                now: deps.now,
               },
             );
             // Stopped as the last tool ran: nothing is kept of it.
             if (follow.signal?.aborted === true) throw new AiAbortedError();
             const today = storeDayOf(deps.now());
+            const photoIds = await storePhotos(blobStore, tenantId, sent, deps.now());
             const kept = await withTenant(c, async (db) =>
               keepTurn(db, {
                 tenantId,
@@ -1039,10 +973,14 @@ export function createAiRouter(deps: ServerDeps) {
                 offered,
                 answer: words,
                 ...answered,
+                photoIds,
                 today,
                 now: deps.now(),
               }),
-            );
+            ).catch(async (error: unknown) => {
+              await dropUnkept(blobStore, tenantId, photoIds);
+              throw error;
+            });
             return {
               answer: words,
               sources: [...answered.sources],
@@ -1121,21 +1059,46 @@ export function createAiRouter(deps: ServerDeps) {
               requireDevice(c).storeId,
             );
             if (conversation === null) throw new ApiError('NOT_FOUND');
+            await sawReminder(db, scope.userId, id, deps.now());
             return c.json(conversation);
           }),
         ),
       )
       .delete('/conversations/:id', (c) =>
-        withIdentityErrors(c, () =>
-          withTenant(c, async (db) => {
+        withIdentityErrors(c, async () => {
+          await withTenant(c, async (db) => {
             const scope = await askingScope(c, db);
             const id = c.req.param('id');
-            if (!UUID.test(id) || !(await deleteConversation(db, scope.userId, id))) {
+            if (!UUID.test(id) || !(await holdConversation(db, scope.userId, id))) {
               throw new ApiError('NOT_FOUND');
             }
-            return c.body(null, 204);
-          }),
-        ),
+            // The files first: were one to stay, so does the conversation, to be deleted again.
+            const photos = await photosIn(db, scope.userId, id);
+            await dropPhotos(blobStore, tenantIdFromContext(c), photos);
+            await deleteConversation(db, scope.userId, id);
+          });
+          return c.body(null, 204);
+        }),
+      )
+      // A photo sent with a question: only in the person's own conversation (ai/ask-photos.ts).
+      .get('/conversations/:id/photos/:photoId', (c) =>
+        withIdentityErrors(c, async () => {
+          const { id, photoId } = c.req.param();
+          await withTenant(c, async (db) => {
+            const scope = await askingScope(c, db);
+            const found =
+              UUID.test(id) &&
+              UUID.test(photoId) &&
+              (await ownsPhoto(db, scope.userId, id, photoId));
+            if (!found) throw new ApiError('NOT_FOUND');
+          });
+          const bytes = await photoBytes(blobStore, tenantIdFromContext(c), photoId);
+          return c.body(bytes, 200, {
+            'Content-Type': 'image/jpeg',
+            'Cache-Control': 'private, no-store',
+            'X-Content-Type-Options': 'nosniff',
+          });
+        }),
       )
       // What Tanya AI remembers for the person (ai/memories.ts), newest first.
       .get('/memories', (c) =>
@@ -1204,6 +1167,59 @@ export function createAiRouter(deps: ServerDeps) {
               !UUID.test(id) ||
               !(await forgetMemory(db, tenantIdFromContext(c), keeper, id, deps.now()))
             ) {
+              throw new ApiError('NOT_FOUND');
+            }
+            return c.body(null, 204);
+          }),
+        ),
+      )
+      // What the person asked to be told later (ai/reminders.ts), theirs alone. One starts from the
+      // answer that filled it in.
+      .get('/reminders', (c) =>
+        withIdentityErrors(c, () =>
+          withTenant(c, async (db) => {
+            const scope = await askingScope(c, db);
+            const reminders = await remindersOf(db, scope.userId);
+            return c.json({ reminders } satisfies RemindersRes);
+          }),
+        ),
+      )
+      .post('/reminders', zJson(ReminderReq), (c) =>
+        withIdentityErrors(c, () =>
+          withTenant(c, async (db) => {
+            const scope = await askingScope(c, db);
+            const { storeId } = requireDevice(c);
+            if (storeId === null) throw new ApiError('PERMISSION_DENIED');
+            await startReminder(db, {
+              tenantId: tenantIdFromContext(c),
+              userId: scope.userId,
+              storeId,
+              turnId: c.req.valid('json').turnId,
+              now: deps.now(),
+            });
+            return c.body(null, 204);
+          }),
+        ),
+      )
+      .put('/reminders/:id', zJson(ReminderSwitchReq), (c) =>
+        withIdentityErrors(c, () =>
+          withTenant(c, async (db) => {
+            const { userId } = await askingScope(c, db);
+            const id = c.req.param('id');
+            const { active } = c.req.valid('json');
+            if (!UUID.test(id) || !(await switchReminder(db, userId, id, active, deps.now()))) {
+              throw new ApiError('NOT_FOUND');
+            }
+            return c.body(null, 204);
+          }),
+        ),
+      )
+      .delete('/reminders/:id', (c) =>
+        withIdentityErrors(c, () =>
+          withTenant(c, async (db) => {
+            const { userId } = await askingScope(c, db);
+            const id = c.req.param('id');
+            if (!UUID.test(id) || !(await deleteReminder(db, userId, id))) {
               throw new ApiError('NOT_FOUND');
             }
             return c.body(null, 204);

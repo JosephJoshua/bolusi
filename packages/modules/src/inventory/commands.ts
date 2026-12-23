@@ -51,6 +51,7 @@ import {
   itemCostQuery,
   productOptionsQuery,
 } from './queries.js';
+import { canonicalJson } from '../shared/canonical-json.js';
 import { zOptionalText } from '../shared/optional-text.js';
 import { SALES_OP, SALES_PRICES_ENTITY, SALES_STORE_PRICES_ENTITY } from '../sales/constants.js';
 import { zSellPrice } from '../sales/operations.js';
@@ -326,8 +327,9 @@ export const editItemInput = zPartDetails
   .extend({ itemId: z.string().min(1), archived: z.boolean() })
   .strict();
 
-function sameValues(a: FieldValues, b: FieldValues): boolean {
-  return JSON.stringify(a) === JSON.stringify(b);
+/** Whether two items' field values are the same, whatever order their keys came in. */
+export function sameValues(a: FieldValues, b: FieldValues): boolean {
+  return canonicalJson(a) === canonicalJson(b);
 }
 
 export async function editItemHandler(
@@ -412,7 +414,8 @@ export async function editCategoryHandler(
     current.name === shape.name &&
     current.isPart === shape.isPart &&
     current.nameFormat === shape.nameFormat &&
-    JSON.stringify(current.fields) === JSON.stringify(shape.fields) &&
+    // As stored, a field's keys are in canonical order.
+    canonicalJson(current.fields) === canonicalJson(shape.fields) &&
     current.archived === archived
   ) {
     throw nothingChanged('name');

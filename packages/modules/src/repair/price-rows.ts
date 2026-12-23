@@ -2,7 +2,7 @@
 // rows that price a phone, read by the price list's queries and by the servisan rules alike.
 import type { QueryContext } from '@bolusi/core';
 
-import { modelNumbers, namesModelNumbers } from '../shared/model-key.js';
+import { namesModelNumbers, saysModelNumber } from '../shared/model-key.js';
 import { catalogKeys } from './device-models.js';
 import type { RepairDatabase } from './schema.js';
 
@@ -39,8 +39,8 @@ export function priceModelLabel(model: PriceModel): string {
  * never finds the A5s or A7: a price quoted for the wrong phone is worse than none.
  */
 export function modelNumbersMatch(models: readonly PriceModel[], text: string): boolean {
-  if (modelNumbers(text).length === 0) return true;
-  return models.some((model) => namesModelNumbers(model.model, text));
+  if (!saysModelNumber(text)) return true;
+  return models.some((model) => namesModelNumbers(model, text));
 }
 
 export function parseModels(text: string): PriceModel[] {

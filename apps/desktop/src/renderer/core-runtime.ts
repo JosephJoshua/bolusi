@@ -306,6 +306,11 @@ export function createCoreRepairRuntime(deps: {
       if (photo === null) return null;
       return captured(await call('media.importImage', await compressPhoto(photo)));
     },
+    keepPhoto: async (picture) => {
+      const bytes = new Uint8Array(await picture.arrayBuffer());
+      const photo = await compressPhoto({ bytes, mime: picture.type });
+      return captured(await call('media.importImage', photo));
+    },
     captureSignature: (request?: CaptureRequest) =>
       capture.signature(request, async (signature) =>
         captured(await call('media.captureSignature', signature.strokes, signature.pad)),

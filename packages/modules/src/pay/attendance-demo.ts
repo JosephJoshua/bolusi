@@ -71,6 +71,7 @@ export function demoAttendance(options: {
   readonly actor: () => { readonly userId: string; readonly permissions: readonly string[] };
   readonly notify: () => void;
   readonly worksHere?: ((userId: string) => boolean) | undefined;
+  readonly nameOf?: ((userId: string) => string | null) | undefined;
   /** Whoever has not clocked in today. */
   readonly notInYet?: readonly string[] | undefined;
 }) {
@@ -209,7 +210,7 @@ export function demoAttendance(options: {
   const cancelled = new Set<string>();
   const rowOf = (clock: DemoClock): ClockRow => ({
     ...clock,
-    name: null,
+    name: options.nameOf?.(clock.userId) ?? null,
     distance: clockDistance(clock.place, setting.spot),
   });
   const between = (from: number, to: number, withLeave = false): AttendanceRead => {
@@ -261,6 +262,10 @@ export function demoAttendance(options: {
   const commands: Record<string, (input: Record<string, unknown>) => unknown> = {
     clock: (input) => {
       require(PAY_PERMISSION.clock);
+      const photo = input['photo'] as MediaRef;
+      if (clocks.some((clock) => clock.photo?.mediaId === photo.mediaId)) {
+        throw PAY_REFUSALS.refuse('stalePhoto', { code: 'VALIDATION_FAILED' });
+      }
       const id = `att-new-${String((n += 1))}`;
       clocks.push({
         id,
@@ -268,9 +273,9 @@ export function demoAttendance(options: {
         kind: input['kind'] as AttendanceKind,
         // The demo's own clock, so the clock lands on the day its screens read.
         at: now + (ticks += 1) * MINUTE,
-        photo: input['photo'] as MediaRef,
+        photo,
         // The demo device stands in the store.
-        place: near(n),
+        place: near(0),
       });
       notify();
       return { clockId: id };

@@ -56,6 +56,8 @@ describe('HTTP error-code registry (api/00 §7)', () => {
         'DECISION_PIN_REQUIRED',
         'AI_UNAVAILABLE',
         'AI_BUDGET_USED',
+        'REMINDER_OVER',
+        'REMINDERS_FULL',
       ].sort(),
     );
   });

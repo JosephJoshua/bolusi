@@ -1042,7 +1042,7 @@
     "intakeNote": "Jenis servisan dan garansi mengikuti {number}.",
     "ended": "Garansi sudah habis. Hanya pemilik yang dapat membuka klaim ini.",
     "replaceTitle": "Mulai klaim garansi?",
-    "replaceMessage": "Data yang belum disimpan akan dihapus.",
+    "replaceMessage": "Servisan lain yang belum selesai diisi akan dihapus.",
     "replaceConfirm": "Mulai klaim",
     "sameDevice": "Garansi hanya berlaku untuk HP ini."
   },
@@ -1348,6 +1348,16 @@
     "missing": "HP tidak ditemukan",
     "opnameUnapplied": "Stok opname belum diterapkan",
     "lostCarts": "Sudah dibayar QRIS, belum disimpan",
+    "counted": {
+      "phones": "{count} HP",
+      "items": "{count} barang",
+      "orders": "{count} pesanan",
+      "transfers": "{count} Kiriman",
+      "opnames": "{count} opname",
+      "carts": "{count} keranjang",
+      "drawers": "{count} selisih",
+      "changes": "{count} perubahan"
+    },
     "kasDifference": "Selisih kas belum diselesaikan",
     "paidAfterCancel": {
       "title": "Dibayar setelah batal",
@@ -1516,6 +1526,7 @@
     "check": "Tandai sudah dicek"
   },
   "prices": {
+    "aiName": "Harga servisan",
     "section": "Harga",
     "title": "Daftar harga",
     "searchHint": "Cari tipe HP",
@@ -2187,6 +2198,24 @@
     "errorHint": "Periksa koneksi internet, lalu coba lagi.",
     "retry": "Coba lagi"
   },
+  "aiIntake": {
+    "title": "Servisan baru · belum disimpan",
+    "closedTitle": "Servisan baru",
+    "noPhone": "HP belum disebut",
+    "price": "Harga {amount}",
+    "downPayment": "DP {amount}",
+    "toldPrice": "Harga di Tanya AI {amount}. Periksa totalnya.",
+    "continue": "Lengkapi servisan",
+    "saved": "Tersimpan, {number}",
+    "cancelled": "{number} sudah dibatalkan",
+    "open": "Buka servisan",
+    "corrected": "Sudah diganti servisan di bawah",
+    "elsewhere": "Disiapkan untuk {store}. Simpan di perangkat toko itu.",
+    "earlier": "Servisan sebelumnya, {number}, sudah disimpan. Ubah di sana.",
+    "unreadable": "Belum dapat dibaca di perangkat ini. Buka lagi percakapan ini.",
+    "replaceTitle": "Mulai servisan ini?",
+    "replaceConfirm": "Hapus dan mulai"
+  },
   "aiMessage": {
     "title": "Pesan ke pelanggan · belum dikirim",
     "servisan": "Servisan {number}",
@@ -2222,7 +2251,10 @@
       "resultWork": "Ganti layar",
       "able": "Anda sudah dapat menerima HP.",
       "photoAll": "Tekan Ambil semua foto.",
-      "missed": "Yohana ingin layar Original. Coba sekali lagi."
+      "missed": "Yohana ingin layar Original. Coba sekali lagi.",
+      "print": "Cetak tanda terimanya.",
+      "slip": "Beri tanda terimanya kepada Yohana.",
+      "shelf": "Simpan HP di rak menurut nomornya."
     },
     "handover": {
       "asks": "Saya Markus. HP saya sudah selesai?",
@@ -2243,7 +2275,10 @@
       "tried": "Minta Markus mencoba HP. Lalu tekan Sudah dicoba pelanggan.",
       "works": "HP sudah baik? Tekan Bagian yang diperbaiki berfungsi.",
       "charger": "Kembalikan charger. Lalu tekan Charger dikembalikan.",
-      "case": "Kembalikan casing. Lalu tekan Casing dikembalikan."
+      "case": "Kembalikan casing. Lalu tekan Casing dikembalikan.",
+      "number": "Lihat nomor di tanda terimanya. Tulis: 0006",
+      "print": "Cetak nota servisannya.",
+      "slip": "Beri nota dan HP kepada Markus. Garansinya tertulis di nota."
     },
     "sell": {
       "asks": "Saya ingin membeli satu kabel data.",
@@ -2261,7 +2296,9 @@
       "resultChange": "Kembalian Rp 25.000",
       "able": "Anda sudah dapat menjual barang.",
       "addRow": "Tekan Tambah di Kabel data Vivan.",
-      "missed": "Jual satu kabel data, dibayar Rp 50.000. Coba sekali lagi."
+      "missed": "Jual satu kabel data, dibayar Rp 50.000. Coba sekali lagi.",
+      "print": "Tekan Cetak struk.",
+      "receipt": "Beri kabel dan struknya kepada pelanggan."
     },
     "closeKas": {
       "asks": "Uang di laci sudah saya hitung: Rp 3.660.000.",
@@ -2302,7 +2339,8 @@
       "resultPhone": "Oppo A57",
       "resultState": "Siap diambil",
       "able": "Anda sudah dapat menandai servisan selesai.",
-      "tryIt": "Coba HP-nya. Keluhannya sudah hilang?"
+      "tryIt": "Coba HP-nya. Keluhannya sudah hilang?",
+      "shelf": "Kembalikan HP ke rak menurut nomornya."
     },
     "decide": {
       "title": "Beri keputusan",
@@ -2575,6 +2613,80 @@
       "resultIn": "Uang masuk dan untung sudah dilihat",
       "resultProfit": "Bulan ini toko untung",
       "missed": "Coba sekali lagi."
+    },
+    "tell": {
+      "title": "Kabari pelanggan",
+      "hint": "HP siap diambil",
+      "asks": "HP Ester sudah selesai. Tolong kabari Ester.",
+      "intro": "Kirim pesan WhatsApp agar Ester datang mengambil HP.",
+      "able": "Anda sudah dapat mengabari pelanggan.",
+      "tab": "Tekan Servisan.",
+      "ready": "Pilih Siap diambil.",
+      "pick": "Pilih HP Ester Mandowen.",
+      "more": "Tekan Lainnya.",
+      "send": "Tekan Kabari pelanggan.",
+      "resultWho": "Ester Mandowen",
+      "resultWhat": "Sudah dikabari",
+      "whatsapp": "WhatsApp terbuka dan pesannya sudah ditulis. Tekan kirim di sana."
+    },
+    "ask": {
+      "title": "Tanya harga baru",
+      "hint": "Pelanggan setuju atau tidak",
+      "asks": "Baterai HP Markus kembung. Harus diganti, Rp 180.000.",
+      "intro": "Tanya Markus dulu. Harga baru berlaku jika Markus setuju.",
+      "able": "Anda sudah dapat menanyakan harga baru.",
+      "pick": "Pilih HP Markus Wenda.",
+      "open": "Tekan Konfirmasi harga.",
+      "call": "Telepon Markus. Sebutkan harga baterai dan total barunya.",
+      "agree": "Markus setuju. Tekan Setuju.",
+      "resultWho": "Markus Wenda",
+      "resultWhat": "Setuju ganti baterai",
+      "resultSum": "Rp 180.000",
+      "missed": "Markus setuju dengan harganya. Coba sekali lagi."
+    },
+    "claim": {
+      "title": "Klaim garansi",
+      "hint": "HP rusak lagi",
+      "asks": "Saya Yakob. Layar HP saya mati lagi. Ini notanya.",
+      "intro": "Cari servisan yang lama, lalu terima HP tanpa biaya.",
+      "able": "Anda sudah dapat menerima klaim garansi.",
+      "number": "Lihat nomor di notanya. Tulis: 0005",
+      "pick": "Pilih HP Yakob Tabuni.",
+      "start": "Tekan Klaim garansi.",
+      "filled": "Datanya sudah terisi. Tekan Lanjut.",
+      "complaint": "Tulis kerusakannya: layar mati",
+      "free": "Masih garansi. Yakob tidak membayar.",
+      "slip": "Beri tanda terimanya kepada Yakob.",
+      "resultPhone": "Xiaomi Redmi Note 12",
+      "resultWho": "Yakob Tabuni",
+      "resultSum": "Garansi, tanpa biaya",
+      "valid": "Lihat garansinya. Masih berlaku.",
+      "broken": "Layar mati. Pilih Rusak."
+    },
+    "check": {
+      "title": "Cek HP di rak",
+      "hint": "Semua HP masih ada?",
+      "asks": "Apakah semua HP masih ada di rak?",
+      "intro": "Cocokkan HP di rak dengan daftar di aplikasi.",
+      "able": "Anda sudah dapat mengecek HP di rak.",
+      "view": "Pilih Di toko.",
+      "start": "Tekan Cek HP.",
+      "tick": "Cari nomor ini di rak. HP-nya ada? Centang.",
+      "save": "Semua ada. Tekan Simpan hasil cek.",
+      "resultWhat": "Rak sudah dicek",
+      "resultState": "Semua HP ditemukan"
+    },
+    "deposit": {
+      "title": "Setor ke bank",
+      "hint": "Uang laci ke rekening toko",
+      "asks": "Uang di laci sudah banyak. Tolong setor Rp 1.000.000.",
+      "intro": "Setor uangnya di bank, lalu catat jumlahnya.",
+      "able": "Anda sudah dapat mencatat setoran.",
+      "kind": "Pilih Setor ke bank.",
+      "amount": "Tulis jumlahnya: Rp 1.000.000",
+      "reason": "Tulis keterangan: setoran toko",
+      "resultSum": "Rp 1.000.000",
+      "resultWhat": "Setoran sudah dicatat"
     }
   },
   "messages": {

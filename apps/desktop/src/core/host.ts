@@ -163,6 +163,7 @@ import {
   VIDEO_MAX_SIZE_BYTES,
   isVideoMime,
   type AiFindingVerdict,
+  type AskPhoto,
   type ChartSpec,
   type ChatSearchAsk,
   type ChatSyncRequest,
@@ -933,7 +934,13 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
   function assistantFor(userId: string): AssistantControls {
     const current = actingSession(session, userId);
     if (!current.snapshot().canAskAi) throw new StaffAdminError('denied');
-    return createAssistantControls({ port: assistant, charts, conversations, session: current });
+    return createAssistantControls({
+      app: 'pc',
+      port: assistant,
+      charts,
+      conversations,
+      session: current,
+    });
   }
 
   /** Beranda's cards as the person signed in now: someone who may open Beranda. */
@@ -1719,6 +1726,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       conversationId?: string,
       askId?: string,
       offered = false,
+      photos: readonly AskPhoto[] = [],
     ) => {
       if (askId === undefined) return assistantFor(userId).ask(question, conversationId);
       const abort = new AbortController();
@@ -1729,6 +1737,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       try {
         return await assistantFor(userId).ask(question, conversationId, {
           offered,
+          photos,
           signal: abort.signal,
           onStep: (step) => tell({ askId, step }),
           onText: (text) => tell({ askId, text }),
@@ -1745,6 +1754,8 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       search: string,
       after: Parameters<AssistantControls['conversations']>[1],
     ) => assistantFor(userId).conversations(search, after),
+    'assistant.questionPhoto': (userId: string, conversationId: string, photoId: string) =>
+      assistantFor(userId).questionPhoto(conversationId, photoId),
     'assistant.openConversation': (userId: string, id: string) =>
       assistantFor(userId).openConversation(id),
     'assistant.openSummary': (userId: string, day?: string) =>
@@ -1758,6 +1769,13 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       assistantFor(userId).sawMemories(ids),
     'assistant.setLearning': (userId: string, learns: boolean) =>
       assistantFor(userId).setLearning(learns),
+    'assistant.reminders': (userId: string) => assistantFor(userId).reminders(),
+    'assistant.startReminder': (userId: string, turnId: string) =>
+      assistantFor(userId).startReminder(turnId),
+    'assistant.switchReminder': (userId: string, id: string, active: boolean) =>
+      assistantFor(userId).switchReminder(id, active),
+    'assistant.removeReminder': (userId: string, id: string) =>
+      assistantFor(userId).removeReminder(id),
     'assistant.rateTurn': (
       userId: string,
       conversationId: string,

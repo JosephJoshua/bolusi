@@ -2,7 +2,7 @@
 // method, the drawer's moves, a count's difference and what customers still owe.
 import { opensRecord, type RecordOpener } from '../screen-kit/record-opener.js';
 import { formatDayInText, formatDayTime, formatMoney, joinFactsWhole } from '@bolusi/i18n';
-import { storeDayBounds } from '@bolusi/schemas';
+import { storeDayBounds, type MediaRef } from '@bolusi/schemas';
 
 import { BUILT_IN_CATEGORIES, categoryList, type MoneyCategory } from './categories.js';
 import {
@@ -1165,6 +1165,8 @@ export interface CostPrefill {
   readonly entryId?: string | undefined;
   /** The month of a monthly cost ("Biaya rutin") it pays, opened from Perlu dicek; else absent. */
   readonly recurring?: { readonly id: string; readonly month: string } | null;
+  /** Its receipt, already photographed. */
+  readonly receipt?: MediaRef | null | undefined;
 }
 
 /** What another place may open on Kas: Tutup kas, or Uang keluar filled in (a Tanya AI draft). */

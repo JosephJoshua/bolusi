@@ -32,8 +32,8 @@ async function openTeam(page: Page, section: 'pay' | 'attendance'): Promise<void
   await tap(page, `team.sections.${section}`);
 }
 
-async function openPay(page: Page, role: string): Promise<void> {
-  await page.goto(`/?screen=repair&state=${role}`);
+async function openPay(page: Page, role: string, query = ''): Promise<void> {
+  await page.goto(`/?screen=repair&state=${role}${query}`);
   await expect(page.getByTestId('shell-tabs.kas').first()).toBeVisible();
   await openTeam(page, 'pay');
   await expect(page.getByTestId('pay.list')).toBeVisible();
@@ -159,6 +159,14 @@ test('an owner sets the store commission', async ({ page }) => {
   await shoot(page, '10b-store-commission-sales');
   await tap(page, 'pay.storeCommission.primary');
   await expect(page.getByTestId('pay.list')).toBeVisible();
+  // What was sold before it was on earned nothing.
+  await tap(page, 'pay.list.row.u-siti');
+  await expect(page.getByTestId('pay.person.kasbon')).toBeVisible();
+  await expect(page.getByTestId('pay.person.sales')).toHaveCount(0);
+});
+
+test('a seller’s pay lists the sales they earned commission on', async ({ page }) => {
+  await openPay(page, 'owner', '&busy=1');
   await tap(page, 'pay.list.row.u-siti');
   const sales = page.getByTestId('pay.person.sales');
   await sales.scrollIntoViewIfNeeded();
@@ -261,6 +269,40 @@ test('a Manajer over the store limit asks an owner', async ({ page }) => {
   await expect(
     page.getByRole('button', { name: 'Beri kasbon', exact: true }).filter({ visible: true }),
   ).toHaveCount(1);
+});
+
+test('an owner asked for a kasbon reads what was asked and what it comes to', async ({ page }) => {
+  await page.goto('/');
+  await tap(page, 'preview.role.manager');
+  await openTeam(page, 'pay');
+  await tap(page, 'pay.list.giveKasbon');
+  await tap(page, 'pay.kasbon.person.u-siti');
+  await fill(page, 'pay.kasbon.amount', '2000000');
+  await fill(page, 'pay.kasbon.installment', '500000');
+  await fill(page, 'pay.kasbon.reason', 'Sewa kamar');
+  await tap(page, 'pay.kasbon.primary');
+  await expect(page.getByTestId('pay.list.row.u-siti.asked')).toBeVisible();
+
+  // Out of the task and back to the tabs, whose menu switches people.
+  await tap(page, 'pay.list.back');
+  await page.getByTestId('ui.avatarButton').filter({ visible: true }).first().click();
+  await tap(page, 'account-menu-switch-user');
+  await page.getByText('Andi Pratama').first().click();
+  for (const digit of '123456') {
+    await page.getByRole('button', { name: digit, exact: true }).click();
+  }
+  await tap(page, 'shell-tabs.attention');
+  const request = page
+    .locator('[data-testid^="attention.request."]')
+    .filter({ hasText: 'Siti Rahayu' })
+    .filter({ hasText: /Kasbon/ });
+  await expect(request).toContainText(/Rp.2\.000\.000/);
+  await request.click();
+  // Siti owes Rp 1.000.000 already.
+  const asked = page.getByTestId('approvals.step').filter({ visible: true });
+  await expect(asked).toContainText(/Rp.2\.000\.000/);
+  await expect(asked).toContainText(/Total kasbon jika disetujui:\sRp.3\.000\.000/);
+  await shoot(page, '14-owner-decides');
 });
 
 test('a kasbon leaves from any drawer the owner uses', async ({ page }) => {

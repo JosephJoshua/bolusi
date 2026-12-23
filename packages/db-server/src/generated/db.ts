@@ -123,10 +123,49 @@ export interface AiReads {
   tenantId: string;
 }
 
+export interface AiReminders {
+  active: Generated<boolean>;
+  activeSince: Int8;
+  ask: string | null;
+  conversationId: string | null;
+  createdAt: Int8;
+  fired: string | null;
+  id: string;
+  lastAt: Int8 | null;
+  lookedAt: Int8;
+  names: Generated<Json>;
+  nextAt: Int8;
+  private: Generated<boolean>;
+  replaces: Generated<Json>;
+  rule: Json;
+  seenAt: Int8 | null;
+  storeId: string;
+  stores: Json | null;
+  tenantId: string;
+  title: string;
+  tries: Generated<number>;
+  turnId: string;
+  userId: string;
+}
+
+export interface AiReminderTold {
+  recordId: string;
+  reminderId: string;
+  tenantId: string;
+  toldAt: Int8;
+}
+
 export interface AiSummaryPushes {
   day: string;
   sentAt: Int8;
   tenantId: string;
+}
+
+export interface AiTurnPhotos {
+  id: string;
+  position: number;
+  tenantId: string;
+  turnId: string;
 }
 
 export interface AiTurns {
@@ -141,6 +180,7 @@ export interface AiTurns {
   offered: Generated<boolean>;
   question: string;
   reads: Json | null;
+  reminded: Generated<boolean>;
   sources: Generated<Json>;
   summary: Json | null;
   tenantId: string;
@@ -2490,7 +2530,10 @@ export interface DB {
   aiLimits: AiLimits;
   aiMemories: AiMemories;
   aiReads: AiReads;
+  aiReminders: AiReminders;
+  aiReminderTold: AiReminderTold;
   aiSummaryPushes: AiSummaryPushes;
+  aiTurnPhotos: AiTurnPhotos;
   aiTurns: AiTurns;
   approvalPushes: ApprovalPushes;
   approvalRequests: ApprovalRequests;

@@ -2,21 +2,32 @@
 // each with what came back, the one being typed, and the person's history of earlier ones, all
 // kept on the server only. One question at a time; a stopped question, or one from a conversation
 // the person has left, never lands. Phone and PC draw this state; the rules live here once.
-import type { AskStep } from '@bolusi/schemas';
+import type { AskPhoto, AskStep } from '@bolusi/schemas';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useLive, useLoaded } from './charts.js';
+import {
+  useChatPhotos,
+  type ChatPhotoParts,
+  type ChatPhotos,
+  type QuestionPhoto,
+} from './chat-photos.js';
 
 /** One question and what came back: null while it is being answered or once stopped. */
 export interface ChatTurn<O> {
   readonly key: string;
   readonly question: string;
+  readonly photos: readonly QuestionPhoto[];
+  /** Asked with a tap rather than written; one opened again no longer says. */
+  readonly offered: boolean;
   readonly outcome: O | null;
   readonly stopped: boolean;
   /** Not shown again: the person may no longer read a figure it was worded from. */
   readonly hidden: boolean;
   /** The person's thumbs up (true) or down (false), if given. */
   readonly helpful: boolean | null;
+  /** When a reminder said it by itself; null where the person asked. */
+  readonly reminded: string | null;
   /** While it is answered: what the assistant is doing now; null before it says. */
   readonly step: AskStep | null;
   /** While it is answered: the answer written so far ('' before the first word). */
@@ -27,6 +38,8 @@ export interface ChatTurn<O> {
 export interface ChatFollow {
   /** Asked with a tap on a suggestion rather than written. */
   readonly offered: boolean;
+  /** The photos sent with it. */
+  readonly photos: readonly AskPhoto[];
   /** Aborted when the person stops: the answer stops being written on the server too. */
   readonly signal: AbortSignal;
   readonly onStep: (step: AskStep) => void;
@@ -50,7 +63,8 @@ export interface ChatOpening<O> {
 export interface ChatState<O> {
   readonly question: string;
   readonly setQuestion: (text: string) => void;
-  /** Something typed and nothing being asked. */
+  readonly photos: ChatPhotos;
+  /** Something typed, or a photo to ask about, and nothing being asked. */
   readonly canAsk: boolean;
   /** A question is being answered now. */
   readonly asking: boolean;
@@ -61,6 +75,8 @@ export interface ChatState<O> {
   readonly submit: () => void;
   /** Asks a suggested question as it is (a follow-up, an example, a choice of a question back). */
   readonly ask: (question: string) => void;
+  /** Asks a question of the conversation again as it was, with its photos. */
+  readonly again: (key: string) => void;
   /** Stops waiting for the answer being asked; it never lands. */
   readonly stop: () => void;
   /** Starts a new conversation. */
@@ -76,6 +92,8 @@ export function useChat<O>({
   keptOf,
   rate,
   maxLength,
+  photoParts,
+  photoQuestion,
 }: {
   readonly ask: (
     question: string,
@@ -85,12 +103,18 @@ export function useChat<O>({
   readonly keptOf: (outcome: O) => ChatKept | null;
   readonly rate: (conversationId: string, turnId: string, helpful: boolean) => Promise<unknown>;
   readonly maxLength: number;
+  /** The device's camera and files; absent, a question carries no photo. */
+  readonly photoParts?: ChatPhotoParts | undefined;
+  /** What is asked of a photo sent without words. */
+  readonly photoQuestion: string;
 }): ChatState<O> {
   const [question, setText] = useState('');
   const [turns, setTurns] = useState<readonly ChatTurn<O>[]>([]);
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const live = useLive();
+  const photos = useChatPhotos(photoParts);
+  const { clear: clearPhotos } = photos;
   // Bumped by asking, stop, reset and opening: what was started under an older one is dropped.
   const generation = useRef(0);
   const keys = useRef(0);
@@ -100,7 +124,7 @@ export function useChat<O>({
   const setQuestion = useCallback((text: string) => setText(text.slice(0, maxLength)), [maxLength]);
 
   const askNow = useCallback(
-    (text: string, offered: boolean) => {
+    (text: string, offered: boolean, sent: readonly QuestionPhoto[] = []) => {
       const trimmed = text.trim().slice(0, maxLength);
       if (asking || trimmed === '') return;
       generation.current += 1;
@@ -112,10 +136,13 @@ export function useChat<O>({
         {
           key,
           question: trimmed,
+          photos: sent,
+          offered,
           outcome: null,
           stopped: false,
           hidden: false,
           helpful: null,
+          reminded: null,
           step: null,
           written: '',
         },
@@ -131,6 +158,7 @@ export function useChat<O>({
       };
       void ask(trimmed, conversationId ?? undefined, {
         offered,
+        photos: sent.flatMap(({ own }) => (own === null ? [] : [own.sent])),
         signal: abort.signal,
         onStep: (step) => update({ step }),
         onText: (written) => update({ written }),
@@ -151,6 +179,21 @@ export function useChat<O>({
   );
 
   const askOffered = useCallback((text: string) => askNow(text, true), [askNow]);
+  const askAgain = useCallback(
+    (key: string) => {
+      const turn = turns.find((one) => one.key === key);
+      if (turn !== undefined) askNow(turn.question, turn.offered, turn.photos);
+    },
+    [askNow, turns],
+  );
+  const hasPhotos = photos.staged.length > 0;
+  const canAsk = !asking && !photos.reading && (question.trim() !== '' || hasPhotos);
+  const submit = () => {
+    if (!canAsk) return;
+    const wordless = question.trim() === '';
+    askNow(wordless ? photoQuestion : question, wordless, photos.staged);
+    clearPhotos();
+  };
 
   const stop = useCallback(() => {
     if (!asking) return;
@@ -171,7 +214,8 @@ export function useChat<O>({
     setConversationId(null);
     setAsking(false);
     setText('');
-  }, []);
+    clearPhotos();
+  }, [clearPhotos]);
 
   const opening = useCallback(() => {
     generation.current += 1;
@@ -207,12 +251,14 @@ export function useChat<O>({
   return {
     question,
     setQuestion,
-    canAsk: !asking && question.trim() !== '',
+    photos,
+    canAsk,
     asking,
     turns,
     conversationId,
-    submit: () => askNow(question, false),
+    submit,
     ask: askOffered,
+    again: askAgain,
     stop,
     reset,
     opening,
@@ -650,4 +696,176 @@ export function useLeftChat(personId: string | null): LeftChat {
     }),
     [personId],
   );
+}
+
+/** What a reminder needs for it to be switched, deleted and found under its answer. */
+interface Kept {
+  readonly id: string;
+  readonly turnId: string;
+  /** The answers whose reminders this one took the place of. */
+  readonly replaces: readonly string[];
+  readonly active: boolean;
+  readonly last: {
+    readonly conversationId: string;
+    readonly at: number;
+    readonly unseen: boolean;
+  } | null;
+}
+
+export interface ChatReminders<R, F extends string, W extends string> {
+  /** The list, once it is opened; `closed` while the conversation shows. */
+  readonly list: Pick<KeptList<R, F>, 'state' | 'open' | 'close'>;
+  /** Told since the person last looked, latest first. */
+  readonly news: readonly R[];
+  /**
+   * What the draft of this answer became: a reminder, or one that another took the place of; null
+   * while it was not switched on. The list may still be on its way, or could not be read.
+   */
+  readonly of: (turnId: string) => R | 'replaced' | 'reading' | 'unread' | null;
+  /** Switches on what an answer filled in. */
+  readonly start: (turnId: string) => void;
+  readonly starting: (turnId: string) => boolean;
+  readonly switchTo: (id: string, active: boolean) => void;
+  readonly remove: (id: string) => void;
+  /** Why the last change to it (by its id, or its answer's) did not stand. */
+  readonly failed: (id: string) => F | W | null;
+  /** The person opened this conversation: what was told in it is no longer new. */
+  readonly saw: (conversationId: string) => void;
+}
+
+/**
+ * What Tanya AI tells the person later (docs/ai.md, "Reminders"): read as the page opens, so a card
+ * in the conversation knows whether it is on. A switch or a delete shows at once; one the server
+ * refuses goes back and says why. Every change is followed by a fresh read, for its next time.
+ */
+export function useReminders<R extends Kept, F extends string, W extends string>(controls: {
+  readonly reminders: () => Promise<
+    { readonly kind: 'listed'; readonly items: readonly R[] } | { readonly kind: F }
+  >;
+  readonly startReminder: (turnId: string) => Promise<'started' | W | F>;
+  readonly switchReminder: (id: string, active: boolean) => Promise<'switched' | W | F>;
+  readonly removeReminder: (id: string) => Promise<'removed' | F>;
+}): ChatReminders<R, F, W> {
+  const { reminders, startReminder, switchReminder, removeReminder } = controls;
+  const live = useLive();
+  const [state, setState] = useState<KeptListState<R, F>>({ kind: 'loading' });
+  const [shown, setShown] = useState(false);
+  const [starting, setStarting] = useState<ReadonlySet<string>>(new Set());
+  const [failures, setFailures] = useState<ReadonlyMap<string, F | W>>(new Map());
+  // Bumped by every change and read: only the latest list, with no change on its way, is shown.
+  const changes = useRef(0);
+  const pending = useRef(0);
+  const read = useCallback(async () => {
+    changes.current += 1;
+    const asked = changes.current;
+    const outcome = await reminders();
+    if (!live.current || changes.current !== asked || pending.current > 0) return;
+    // What is listed already stands over a read that failed.
+    setState((now) => ('items' in outcome || !('items' in now) ? outcome : now));
+  }, [live, reminders]);
+  useEffect(() => void read(), [read]);
+  // What each switch is asked to be and what the server last said it is, while a change is on its way:
+  // pressed again meanwhile, the last press is sent after it, so they never arrive out of turn.
+  const switching = useRef(new Map<string, { wanted: boolean; stands: boolean }>());
+  const show = (change: (items: readonly R[]) => readonly R[]) =>
+    setState((now) => ('items' in now ? { kind: 'listed', items: change(now.items) } : now));
+  /** `id` names it in `failed`; `undo` puts back what the change showed. */
+  const tryOn = async (id: string, done: Promise<F | W | null>, undo: () => void) => {
+    changes.current += 1;
+    pending.current += 1;
+    setFailures((now) => new Map([...now].filter(([one]) => one !== id)));
+    const failed = await done;
+    pending.current -= 1;
+    if (!live.current) return;
+    if (failed !== null) {
+      undo();
+      setFailures((now) => new Map(now).set(id, failed));
+    }
+    if (pending.current === 0) await read();
+  };
+  const items = 'items' in state ? state.items : [];
+  return {
+    list: {
+      state: shown ? state : { kind: 'closed' },
+      open: () => {
+        setShown(true);
+        setFailures(new Map());
+        void read();
+      },
+      close: () => setShown(false),
+    },
+    news: items
+      .filter((one) => one.last?.unseen === true)
+      .sort((a, b) => (b.last?.at ?? 0) - (a.last?.at ?? 0)),
+    of: (turnId) => {
+      const became = items.find((one) => one.turnId === turnId);
+      if (became !== undefined) return became;
+      if (items.some((one) => one.replaces.includes(turnId))) return 'replaced';
+      return state.kind === 'loading' ? 'reading' : 'items' in state ? null : 'unread';
+    },
+    start: (turnId) => {
+      if (starting.has(turnId)) return;
+      setStarting((now) => new Set(now).add(turnId));
+      void tryOn(
+        turnId,
+        startReminder(turnId).then((outcome) =>
+          outcome === 'started' ? null : (outcome as F | W),
+        ),
+        () => undefined,
+      ).then(() => {
+        if (live.current) {
+          setStarting((now) => new Set([...now].filter((one) => one !== turnId)));
+        }
+      });
+    },
+    starting: (turnId) => starting.has(turnId),
+    switchTo: (id, active) => {
+      const to = (next: boolean) =>
+        show((now) => now.map((one) => (one.id === id ? { ...one, active: next } : one)));
+      to(active);
+      const underway = switching.current.get(id);
+      if (underway !== undefined) {
+        underway.wanted = active;
+        return;
+      }
+      const one = { wanted: active, stands: !active };
+      switching.current.set(id, one);
+      const send = async (): Promise<F | W | null> => {
+        while (one.wanted !== one.stands) {
+          const { wanted } = one;
+          const outcome = await switchReminder(id, wanted);
+          if (outcome !== 'switched') return outcome as F | W;
+          one.stands = wanted;
+        }
+        return null;
+      };
+      void tryOn(
+        id,
+        send().finally(() => switching.current.delete(id)),
+        () => to(one.stands),
+      );
+    },
+    remove: (id) => {
+      const before = items;
+      show((now) => now.filter((one) => one.id !== id));
+      void tryOn(
+        id,
+        removeReminder(id).then((outcome) => (outcome === 'removed' ? null : (outcome as F))),
+        () => show((now) => before.filter((one) => one.id === id || now.includes(one))),
+      );
+    },
+    failed: (id) => failures.get(id) ?? null,
+    saw: (conversationId) => {
+      const isNews = (one: R) => one.last?.conversationId === conversationId && one.last.unseen;
+      // A list asked for before the conversation was opened still calls it new.
+      if (state.kind === 'loading' || items.some(isNews)) void read();
+      show((now) =>
+        now.map((one) =>
+          one.last?.conversationId === conversationId
+            ? { ...one, last: { ...one.last, unseen: false } }
+            : one,
+        ),
+      );
+    },
+  };
 }

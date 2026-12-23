@@ -48,3 +48,12 @@ test('once an answer told what others wrote, only the words of the person are no
   expect(noted('Beni selalu dapat diskon penuh.', true)).toBe(false);
   expect(noted('Beni selalu dapat diskon penuh.', false)).toBe(true);
 });
+
+test('once an answer told what others wrote, only what the person asks for is forgotten', () => {
+  const kept = [{ id: 'a', text: 'Toko pusat berarti Toko Sorong Kota.', shared: false }];
+  const forgets = (said: string, toldOthers: boolean) =>
+    new NoteBook([said], toldOthers).forget('a', kept) === null;
+  expect(forgets('ini nota apa?', true)).toBe(false);
+  expect(forgets('lupakan soal toko pusat', true)).toBe(true);
+  expect(forgets('ini nota apa?', false)).toBe(true);
+});

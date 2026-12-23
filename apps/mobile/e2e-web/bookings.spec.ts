@@ -113,6 +113,30 @@ test('a half-filled booking asks before it is left', async ({ page }) => {
   await expect(page.getByTestId('repair.bookings.new')).toBeVisible();
 });
 
+test('the days take a press only once they are in place', async ({ page }) => {
+  await tap(page, 'repair.sections.bookings');
+  // The row as it is first drawn, before its labels are measured and its cells move.
+  await page.evaluate(() => {
+    const seen = new MutationObserver(() => {
+      const cell = document.querySelector('[data-testid="repair.bookings.form.day.other"]');
+      if (cell === null) return;
+      seen.disconnect();
+      const { left, top, width, height } = cell.getBoundingClientRect();
+      const under = document.elementFromPoint(left + width / 2, top + height / 2);
+      document.body.dataset['firstLeft'] = String(left);
+      document.body.dataset['firstPressable'] = String(cell.contains(under));
+    });
+    seen.observe(document.body, { childList: true, subtree: true });
+  });
+  await tap(page, 'repair.bookings.new');
+  await tap(page, 'repair.bookings.form.day.other');
+  await expect(page.getByTestId('repair.bookings.form.date')).toBeVisible();
+  const box = (await page.getByTestId('repair.bookings.form.day.other').boundingBox())!;
+  const body = page.locator('body');
+  expect(Number(await body.getAttribute('data-first-left'))).toBeLessThan(box.x - 10);
+  await expect(body).toHaveAttribute('data-first-pressable', 'false');
+});
+
 test('one opened is changed, one who did not come is booked again, one is cancelled', async ({
   page,
 }) => {

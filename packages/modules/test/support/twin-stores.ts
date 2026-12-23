@@ -2,9 +2,10 @@
  * A real store and the made-up one (Latihan and the previews), driven by the same calls, so a twin
  * test can hold what the made-up one refuses, and does, to the real modules.
  */
-import { bindModulePort, refusalKeyOf, type ModuleOperations } from '@bolusi/core';
+import { bindModulePort, platformModule, refusalKeyOf, type ModuleOperations } from '@bolusi/core';
 
 import {
+  approvalsModule,
   inventoryModule,
   moneyModule,
   payModule,
@@ -29,7 +30,10 @@ export interface TwinPort {
 }
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
-type ModuleName = 'repair' | 'money' | 'inventory' | 'sales' | 'purchasing' | 'pay';
+export const ROLES = Object.keys(DEMO_REPAIR_ROLES) as readonly DemoRepairRole[];
+
+type ModuleName =
+  'repair' | 'money' | 'inventory' | 'sales' | 'purchasing' | 'pay' | 'approvals' | 'searchWords';
 type As = (role: DemoRepairRole) => TwinPort;
 
 export interface TwinStore {
@@ -39,12 +43,17 @@ export interface TwinStore {
   readonly sales: As;
   readonly purchasing: As;
   readonly pay: As;
+  readonly approvals: As;
+  /** The business's own search words. */
+  readonly words: As;
   readonly userOf: (role: DemoRepairRole) => string;
   readonly receipt: () => unknown;
   readonly now: () => number;
   /** The business, whose id is also its Umum price category's. */
   readonly tenantId: string;
   readonly storeId: string;
+  /** The role of whoever repairs phones. */
+  readonly technicians: string;
   /** A Gudang of the business: the real store takes any store it does not know for one. */
   readonly gudangId: string;
   readonly close: () => Promise<void>;
@@ -56,7 +65,10 @@ export const NOBODY = '01920000-0000-7000-8000-0000000fffff';
 export async function realStore(
   seed: number,
 ): Promise<{ readonly store: TwinStore; readonly harness: RepairHarness }> {
-  const harness = await openRepairHarness(seed);
+  const harness = await openRepairHarness(seed, undefined, {
+    // At the store, where the made-up store's phones are.
+    location: { lat: -0.876512, lng: 131.25419, accuracyMeters: 12 },
+  });
   const people: Record<DemoRepairRole, string> = {
     owner: harness.ownerId,
     storeOwner: harness.storeOwnerId,
@@ -73,6 +85,17 @@ export async function realStore(
         deviceId: harness.deviceId,
         userId: people[role],
       }) as unknown as TwinPort;
+  await harness.db
+    .insertInto('usersDirectory')
+    .values(
+      ROLES.map((role) => ({
+        id: people[role],
+        name: DEMO_REPAIR_ROLES[role].name,
+        status: 'active',
+        photoMediaId: null,
+      })),
+    )
+    .execute();
   // The made-up store's drawer starts with money in it too.
   await as(moneyModule)('owner').run('moveCash', {
     kind: 'float',
@@ -88,20 +111,83 @@ export async function realStore(
       sales: as(salesModule),
       purchasing: as(purchasingModule),
       pay: as(payModule),
+      approvals: as(approvalsModule),
+      words: as(platformModule),
       userOf: (role) => people[role],
       receipt: () => harness.photo(1),
       now: harness.now,
       tenantId: harness.tenantId,
       storeId: harness.storeId,
+      technicians: 'role-technician',
       gudangId: NOBODY,
       close: harness.close,
     },
   };
 }
 
+/** The port, noting in `ran` each command it runs. */
+export const noting =
+  (ran: Set<string>) =>
+  (port: TwinPort): TwinPort => ({
+    query: port.query,
+    run: (name, input) => (ran.add(name), port.run(name, input)),
+  });
+
+/** What a step reads back once done, for `ending` to compare: both stores must say the same. */
+export class Told {
+  readonly what: string;
+  constructor(value: unknown) {
+    this.what = JSON.stringify(value);
+  }
+}
+
+/** The business's other store as `realStore` has it: a phone of its own, pulling what reaches it. */
+export async function otherStore(home: RepairHarness, seed: number) {
+  const away = await openRepairHarness(seed, {
+    tenantId: home.tenantId,
+    storeId: '01920000-0000-7000-8000-00000000b0b0',
+    users: [
+      home.cashierId,
+      home.technicianId,
+      home.technician2Id,
+      home.zeroUserId,
+      home.ownerId,
+      home.storeOwnerId,
+    ],
+  });
+  await home.db
+    .insertInto('metaKv')
+    .values({
+      key: 'auth.stores',
+      value: JSON.stringify([{ id: away.storeId, name: 'Toko Manokwari', kind: 'store' }]),
+    })
+    .execute();
+  const seen = new Set<string>();
+  let arrival = 1;
+  const pull = async (to: RepairHarness, from: RepairHarness): Promise<void> => {
+    for (const op of await from.ownOps()) {
+      const other = inventoryModule.operations[op.type]?.otherStore?.(op.payload);
+      if (seen.has(op.id) || (op.storeId !== null && other !== to.storeId)) continue;
+      seen.add(op.id);
+      await to.deliverPulled(op, arrival++);
+    }
+  };
+  return {
+    storeId: away.storeId,
+    run: async (name: string, input: unknown): Promise<unknown> => {
+      await pull(away, home);
+      away.advance(Math.max(0, home.now() - away.now()));
+      const answer = await away.runInventory(name as never, input as never, home.storeOwnerId);
+      await pull(home, away);
+      home.advance(Math.max(0, away.now() - home.now()));
+      return answer;
+    },
+    close: away.close,
+  };
+}
+
 /** `settled` as Latihan has it, where the technician has no kasbon. */
-export async function madeUpStore(settled = false): Promise<TwinStore> {
-  const now = Date.now();
+export async function madeUpStore(settled = false, now = Date.now()): Promise<TwinStore> {
   const demo = demoRepairRuntime('owner', { now, settled }) as unknown as Readonly<
     Record<Exclude<ModuleName, 'repair'>, TwinPort>
   > &
@@ -121,11 +207,14 @@ export async function madeUpStore(settled = false): Promise<TwinStore> {
     sales: as('sales'),
     purchasing: as('purchasing'),
     pay: as('pay'),
+    approvals: as('approvals'),
+    words: as('searchWords'),
     userOf: (role) => DEMO_REPAIR_ROLES[role].userId,
     receipt: () => demoMedia(),
     now: () => now,
     tenantId: categories.find((row) => row.isUmum).id,
     storeId: DEMO_STORE_ID,
+    technicians: 'role-teknisi',
     gudangId: DEMO_GUDANG_ID,
     close: () => Promise.resolve(),
   };
@@ -153,7 +242,8 @@ export async function ending<W extends { readonly close: () => Promise<void> }>(
   const before = await read(world);
   let end = 'done';
   try {
-    await step(world);
+    const said = await step(world);
+    if (said instanceof Told) end = `done: ${said.what}`;
   } catch (error) {
     const { code, details } = error as {
       readonly code?: string;

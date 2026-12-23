@@ -1,26 +1,36 @@
 // Supplier claims in the preview app: the same reads and commands as the real module, held in
 // memory, so "Siap diklaim" and a return's shipping can be walked through without a database. The
-// lots are seeded, not worked out from the inventory preview's stock; a return sent from Rusak uses
-// up a supplier's oldest lots of the part, as claimable.ts does.
-import { DomainError } from '@bolusi/core';
+// lots are worked out from the made-up shelf by the module's own `claimLotRows`.
 import type { MediaRef } from '@bolusi/schemas';
 
 import { PURCHASING_REFUSALS } from '../rules.js';
+import type { SupplierFaultStock } from '../../inventory/queries.js';
 import { claimDeadline } from './claimable.js';
-import type { ClaimLotRow, ReturnShippingRow, ShippingDrawerRow } from './queries.js';
+import {
+  byDeadline,
+  claimLotRows,
+  type ClaimFacts,
+  type ReturnShippingRow,
+  type ShippingDrawerRow,
+} from './queries.js';
 
 type Input = Record<string, unknown>;
 
-interface DemoLot {
-  readonly movementId: string;
+interface SeededLot {
   readonly itemId: string;
-  readonly itemName: string;
-  qty: number;
+  readonly qty: number;
   readonly at: number;
   readonly supplierId: string | null;
   readonly deliveredAt: number | null;
-  readonly source: ClaimLotRow['source'];
+  readonly ticket: { readonly id: string; readonly label: string } | null;
   readonly note: string | null;
+}
+
+interface DemoSupplier {
+  readonly id: string;
+  readonly name: string;
+  readonly phone: string | null;
+  warrantyDays: number | null;
 }
 
 interface DemoShipping {
@@ -31,25 +41,19 @@ interface DemoShipping {
 }
 
 export interface DemoClaimsOptions {
-  readonly clock: () => number;
-  readonly newId: (prefix: string) => string;
-  readonly userName: () => string;
-  readonly supplier: (supplierId: string) => {
-    readonly name: string;
-    readonly phone: string | null;
-    warrantyDays: number | null;
-  } | null;
-  /** What the made-up shelf holds of an item. */
-  readonly stockOf: (
-    itemId: string,
-  ) => Promise<{ readonly onHand: number; readonly rusak: number }>;
+  readonly suppliers: () => readonly DemoSupplier[];
+  readonly isItem: (itemId: string) => boolean;
+  /** The parts in Rusak as a supplier's fault, off the made-up shelf. */
+  readonly stock: () => readonly SupplierFaultStock[];
+  readonly supplierOfReceipt: () => ClaimFacts['supplierOfReceipt'];
+  readonly salesOfClaims: () => ClaimFacts['sales'];
   readonly seedRusak: (lot: {
     readonly itemId: string;
     readonly qty: number;
     readonly at: number;
     readonly note: string | null;
     readonly ticket: { readonly id: string; readonly label: string } | null;
-  }) => void;
+  }) => string;
   /** The supplier a return went to; null when the return is not known. */
   readonly returnSupplier: (returnId: string) => string | null;
   /** The drawers of the made-up Kas the acting person pays shipping from. */
@@ -64,7 +68,10 @@ export interface DemoClaimsOptions {
 }
 
 export function demoClaims(options: DemoClaimsOptions) {
-  const lots: DemoLot[] = [];
+  /** The delivery each seeded lot came on, from before the made-up shelf began. */
+  const seededFrom = new Map<string, Pick<SeededLot, 'supplierId' | 'deliveredAt'>>();
+  const supplierOf = (id: string | null): DemoSupplier | null =>
+    options.suppliers().find((one) => one.id === id) ?? null;
   const itemDays = new Map<string, number>();
   const shipping = new Map<string, DemoShipping>();
 
@@ -80,37 +87,31 @@ export function demoClaims(options: DemoClaimsOptions) {
     return fresh;
   };
 
-  const rowOf = async (lot: DemoLot): Promise<ClaimLotRow> => {
-    const supplier = lot.supplierId === null ? null : options.supplier(lot.supplierId);
-    const days = itemDays.get(lot.itemId) ?? supplier?.warrantyDays ?? null;
-    return {
-      movementId: lot.movementId,
-      itemId: lot.itemId,
-      itemName: lot.itemName,
-      ...(await options.stockOf(lot.itemId)),
-      qty: lot.qty,
-      at: lot.at,
-      userName: options.userName(),
-      supplierId: lot.supplierId,
-      supplierName: supplier?.name ?? null,
-      supplierPhone: supplier?.phone ?? null,
-      deliveredAt: lot.deliveredAt,
-      deadline:
-        lot.deliveredAt === null || days === null ? null : claimDeadline(lot.deliveredAt, days),
-      source: lot.source,
-      note: lot.note,
-      photo: null,
-    };
-  };
-
   return {
     queries: {
-      claimable: async () => {
-        const last = Number.MAX_SAFE_INTEGER;
-        const rows = (
-          await Promise.all(lots.filter((lot) => lot.qty > 0).map((lot) => rowOf(lot)))
-        ).sort((a, b) => (a.deadline ?? last) - (b.deadline ?? last) || a.at - b.at);
-        return { rows, nextCursor: null };
+      claimable: () => {
+        const rows = claimLotRows(options.stock(), {
+          supplierOfReceipt: options.supplierOfReceipt(),
+          suppliers: new Map(options.suppliers().map((one) => [one.id, one])),
+          daysOfItem: itemDays,
+          sales: options.salesOfClaims(),
+        }).map((row) => {
+          const from = seededFrom.get(row.movementId);
+          if (from === undefined) return row;
+          const supplier = supplierOf(from.supplierId);
+          const days = itemDays.get(row.itemId) ?? supplier?.warrantyDays ?? null;
+          return {
+            ...row,
+            ...from,
+            supplierName: supplier?.name ?? null,
+            supplierPhone: supplier?.phone ?? null,
+            deadline:
+              from.deliveredAt === null || days === null
+                ? null
+                : claimDeadline(from.deliveredAt, days),
+          };
+        });
+        return Promise.resolve({ rows: rows.sort(byDeadline), nextCursor: null });
       },
       itemWarranty: (input: Input) =>
         Promise.resolve({
@@ -119,10 +120,10 @@ export function demoClaims(options: DemoClaimsOptions) {
         }),
       returnShipping: (input: Input) => {
         const returnId = String(input['returnId']);
-        const supplierId = options.returnSupplier(returnId);
+        const supplier = supplierOf(options.returnSupplier(returnId));
         const row: ReturnShippingRow = {
           ...shippingOf(returnId),
-          supplierPhone: supplierId === null ? null : (options.supplier(supplierId)?.phone ?? null),
+          supplierPhone: supplier?.phone ?? null,
         };
         return Promise.resolve({ rows: [row], nextCursor: null });
       },
@@ -131,13 +132,18 @@ export function demoClaims(options: DemoClaimsOptions) {
     commands: {
       setSupplierWarranty: (input: Input) => {
         const supplierId = String(input['supplierId']);
-        const supplier = options.supplier(supplierId);
-        if (supplier === null) throw new DomainError('ENTITY_NOT_FOUND', {});
+        const supplier = supplierOf(supplierId);
+        if (supplier === null) {
+          throw PURCHASING_REFUSALS.refuse('supplierNotFound', { code: 'ENTITY_NOT_FOUND' });
+        }
         supplier.warrantyDays = (input['days'] as number | null) ?? null;
         return Promise.resolve({ supplierId });
       },
       setItemWarranty: (input: Input) => {
         const itemId = String(input['itemId']);
+        if (!options.isItem(itemId)) {
+          throw PURCHASING_REFUSALS.refuse('itemNotFound', { code: 'ENTITY_NOT_FOUND' });
+        }
         const days = (input['days'] as number | null) ?? null;
         if (days === null) itemDays.delete(itemId);
         else itemDays.set(itemId, days);
@@ -168,26 +174,14 @@ export function demoClaims(options: DemoClaimsOptions) {
         return { returnId, entryId: paid == null ? null : held.paid!.entryId };
       },
     },
-    /** A return sent from Rusak uses up the supplier's oldest claimable lots of each part. */
-    consume: (lines: readonly { itemId: string; qty: number; place?: string }[]): void => {
-      for (const line of lines) {
-        if ((line.place ?? 'rusak') !== 'rusak') continue;
-        let left = line.qty;
-        for (const lot of lots.filter((row) => row.itemId === line.itemId)) {
-          const used = Math.min(left, lot.qty);
-          lot.qty -= used;
-          left -= used;
-        }
-      }
-    },
     /** Lots for the preview, and how one return travelled. */
     seed: (
-      seeded: readonly Omit<DemoLot, 'movementId'>[],
+      seeded: readonly SeededLot[],
       travelled: { readonly returnId: string } & DemoShipping,
     ): void => {
       for (const lot of seeded) {
-        lots.push({ ...lot, movementId: options.newId('mv') });
-        options.seedRusak({ ...lot, ticket: lot.source });
+        const { supplierId, deliveredAt } = lot;
+        seededFrom.set(options.seedRusak(lot), { supplierId, deliveredAt });
       }
       shipping.set(travelled.returnId, {
         courier: travelled.courier,

@@ -100,7 +100,7 @@ import {
 } from './staff-demo.js';
 import { AiLimitsDemo } from './ai-limits-demo.js';
 import { AssistantDemo, BerandaDemo, ReportsDemo } from './assistant-demo.js';
-import { CHAT_DEMO_STATES, ChatDemo, createDemoShellChat } from './chat-demo.js';
+import { CHAT_DEMO_STATES, ChatDemo, createDemoShellChat, demoJpeg } from './chat-demo.js';
 import { createDemoDeviceControls, DEVICES_DEMO, DevicesDemo } from './devices-demo.js';
 import {
   DEMO_DEVICE_INFO,
@@ -529,13 +529,15 @@ function AppMode({
       usersError={null}
       pinRow={() => null}
       now={HARNESS_NOW}
-      // The demo's servisan are dated from the same pinned time, so ages on screen stay put.
-      clock={harnessClock}
+      // The made-up store's own time: it stands still, so ages on screen stay put, and it is later
+      // than each step done in it.
+      clock={repair?.inventory?.now ?? harnessClock}
       session={current}
       deviceDrafts={current === null ? null : deviceDrafts}
       onDeviceDraftChange={onDeviceDraftChange}
       notes={notes}
       repair={visit?.repair ?? repair}
+      fileBase64={demoJpeg}
       stores={stores}
       pushRoute={pushRoute}
       devices={devices}

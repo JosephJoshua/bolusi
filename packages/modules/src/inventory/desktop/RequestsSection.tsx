@@ -74,8 +74,8 @@ export interface RequestsSectionProps {
   /** Kiriman's tabs, above the table. */
   readonly tabs: ReactNode;
   readonly label: string;
-  /** A request just made, to open beside the list with its notice. */
-  readonly opened: { readonly requestId: string; readonly notice: InventoryKey } | null;
+  /** A request to open beside the list, with its notice when it was just made. */
+  readonly opened: { readonly requestId: string; readonly notice: InventoryKey | null } | null;
   /** A send from a request made a Kiriman: the page shows it. */
   readonly onSent: (transferId: string) => void;
   readonly onAsk: () => void;

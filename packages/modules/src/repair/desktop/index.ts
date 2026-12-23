@@ -73,6 +73,7 @@ export {
   type SlipOutput,
 } from '../runtime.js';
 // A message drafted in Tanya AI, opened to the servisan's customer.
+export { NewServisanCard } from './NewServisanCard.js';
 export { MessageDraftCard } from './MessageDraftCard.js';
 export { registerRepairCatalog } from '../i18n.js';
 export { tn } from '../i18n.js';
@@ -92,3 +93,4 @@ export type { StoreSetup, StoreSetupStep } from '../store-setup.js';
 export { StoreSetupList } from './StoreSetupList.js';
 export { whatsAppUrl } from '../../shared/whatsapp.js';
 export { WhatsAppNumberSettings } from './WhatsAppNumber.js';
+export { RepairPricesCard } from './PricesDraftCard.js';

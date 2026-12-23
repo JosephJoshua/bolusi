@@ -27,7 +27,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "i18n:gen": "node scripts/gen.mjs",
+    "i18n:gen": "node scripts/gen.mjs && node scripts/screens.mjs",
     "i18n:check": "node scripts/check.mjs"
   }
 }

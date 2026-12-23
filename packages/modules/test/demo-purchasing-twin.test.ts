@@ -7,13 +7,16 @@
  */
 import { expect, test } from 'vitest';
 
+import { purchasingModule } from '../src/index.js';
 import type { DemoRepairRole } from '../src/repair/demo.js';
 import {
   ending,
   madeUpStore,
   NOBODY,
+  noting,
   realStore,
   settledCount,
+  Told,
   type TwinStore,
 } from './support/twin-stores.js';
 
@@ -33,7 +36,11 @@ interface World extends TwinStore {
   readonly bank: string;
 }
 
-async function stocked(store: TwinStore): Promise<World> {
+const ran = new Set<string>();
+const note = noting(ran);
+
+async function stocked(from: TwinStore): Promise<World> {
+  const store: TwinStore = { ...from, purchasing: (role) => note(from.purchasing(role)) };
   const inventory = store.inventory('owner');
   const owner = store.purchasing('owner');
   const item = async (name: string, counted: number): Promise<string> => {
@@ -152,6 +159,21 @@ const shipping = as('noteReturnShipping', (w) => ({
   track: true,
   paid: { amount: 30_000, drawer: 'cash', reason: 'Ongkir retur' },
 }));
+const notaPhoto = (w: World, orderId: string, role: DemoRepairRole = 'owner') =>
+  w.purchasing(role).run('addNotaPhoto', { orderId, photo: w.receipt() });
+const photosOf = async (w: World, orderId: string) =>
+  new Told(
+    (await w.purchasing('owner').query('getOrder', { orderId, now: null })).rows[0].notaPhotos
+      .length,
+  );
+const supplierDays = as('setSupplierWarranty', (w) => ({ supplierId: w.supplier, days: 14 }));
+const itemDays = as('setItemWarranty', (w) => ({ itemId: w.screen, days: 30 }));
+/** The supplier's days and the part's own. */
+const daysNow = async (w: World) => {
+  const suppliers = (await w.purchasing('owner').query('listSuppliers', {})).rows;
+  const [own] = (await w.purchasing('owner').query('itemWarranty', { itemId: w.screen })).rows;
+  return new Told([suppliers.find((row) => row.id === w.supplier).warrantyDays, own.days]);
+};
 const VOID = { reason: 'Salah catat' };
 
 /** Does the same twice; how the second ended is the step's. */
@@ -165,6 +187,54 @@ async function secondDrawer(w: World, fields: Fields = {}): Promise<string> {
 }
 
 const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
+  // ── how long a supplier answers for its parts ──
+  "a supplier's warranty": async (w) => {
+    await supplierDays(w);
+    return daysNow(w);
+  },
+  "a supplier's warranty taken away": async (w) => {
+    await supplierDays(w);
+    await supplierDays(w, { days: null });
+    return daysNow(w);
+  },
+  "a supplier's warranty by a manager": (w) => supplierDays(w, {}, 'manager'),
+  "a supplier's warranty by the counter": (w) => supplierDays(w, {}, 'counter'),
+  'a warranty of a supplier that is not there': (w) => supplierDays(w, { supplierId: NOBODY }),
+  "a part's own supplier warranty": async (w) => {
+    await supplierDays(w);
+    await itemDays(w);
+    return daysNow(w);
+  },
+  "a part's own supplier warranty taken away": async (w) => {
+    await itemDays(w);
+    await itemDays(w, { days: null });
+    return daysNow(w);
+  },
+  "a part's own supplier warranty by the counter": (w) => itemDays(w, {}, 'counter'),
+  'a supplier warranty of a part that is not there': (w) => itemDays(w, { itemId: NOBODY }),
+  // ── a nota's photo ──
+  'a nota photographed': async (w) => {
+    const { orderId } = await order(w);
+    await notaPhoto(w, orderId);
+    await notaPhoto(w, orderId);
+    return photosOf(w, orderId);
+  },
+  'a nota photographed on a draft': async (w) =>
+    notaPhoto(w, (await order(w, { place: false })).orderId),
+  'a nota photographed on a cancelled order': async (w) => {
+    const { orderId } = await order(w);
+    await w.purchasing('owner').run('cancelOrder', { orderId, reason: 'Batal' });
+    return notaPhoto(w, orderId);
+  },
+  'a nota photographed once all of it came': async (w) => {
+    const { orderId } = await order(w);
+    await receive(w, { orderId });
+    await notaPhoto(w, orderId);
+    return photosOf(w, orderId);
+  },
+  'a nota photographed on an order that is not there': (w) => notaPhoto(w, NOBODY),
+  'a nota photographed by a technician': async (w) =>
+    notaPhoto(w, (await order(w)).orderId, 'technician'),
   // ── suppliers ──
   'a supplier added twice': (w) =>
     w.purchasing('owner').run('addSupplier', { name: 'toko uji', phone: null, note: null }),
@@ -618,4 +688,8 @@ test.each(Object.entries(STEPS))('%s', async (name, step) => {
   const { store } = await realStore(Object.keys(STEPS).indexOf(name) + 1);
   const real = await ending(await stocked(store), step, read);
   expect(await ending(await stocked(await madeUpStore()), step, read)).toBe(real);
+});
+
+test('every command of Belanja is done in both stores', () => {
+  expect([...ran].sort()).toEqual(Object.keys(purchasingModule.commands).sort());
 });

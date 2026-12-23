@@ -18,6 +18,7 @@ import {
 import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import type { DraftLine } from '../draft.js';
 import { ActionErrorBanner } from './views.js';
 
 export interface DraftAction {
@@ -32,7 +33,7 @@ export interface DraftCardProps {
   readonly headline: string | null;
   /** The headline is the amount being decided: larger than a name. */
   readonly amount?: boolean | undefined;
-  readonly lines: readonly string[];
+  readonly lines: readonly DraftLine[];
   /** The store it is for. */
   readonly place?: string | undefined;
   /** Beside the words: the receipt photo. */
@@ -46,6 +47,8 @@ export interface DraftCardProps {
   readonly onClearError?: (() => void) | undefined;
   /** What still stops the button, said over it. */
   readonly hint?: string | null | undefined;
+  /** The hint is something to see to first, not only what the button does. */
+  readonly hintWarns?: boolean | undefined;
   readonly primary?:
     | (DraftAction & {
         readonly disabled?: boolean | undefined;
@@ -72,6 +75,31 @@ const OUTCOME: Readonly<
   muted: { icon: 'remove', color: color.textMuted },
 };
 
+/** Something to look at, marked, with what it is about under it. */
+export function Warned({
+  said,
+  items = [],
+}: {
+  readonly said: string;
+  readonly items?: readonly string[] | undefined;
+}): React.JSX.Element {
+  return (
+    <View style={styles.said}>
+      <View style={styles.mark}>
+        <Icon name="warning" size={size.iconChip} color={color.warning} />
+      </View>
+      <View style={styles.warned}>
+        <Text style={styles.warning}>{said}</Text>
+        {items.map((item) => (
+          <Text key={item} style={styles.line}>
+            {item}
+          </Text>
+        ))}
+      </View>
+    </View>
+  );
+}
+
 export function DraftCard({
   title,
   headline,
@@ -84,6 +112,7 @@ export function DraftCard({
   errorCode = null,
   onClearError,
   hint = null,
+  hintWarns = false,
   primary,
   secondary = [],
   outcome,
@@ -98,29 +127,27 @@ export function DraftCard({
           {headline === null ? null : (
             <Text style={amount ? styles.amount : styles.headline}>{headline}</Text>
           )}
-          {lines.map((line, i) => (
-            <Text key={i} style={styles.line}>
-              {line}
-            </Text>
-          ))}
+          {lines.map((line, i) =>
+            typeof line === 'string' ? (
+              <Text key={i} style={styles.line}>
+                {line}
+              </Text>
+            ) : line.tone === 'muted' ? (
+              <Text key={i} style={styles.place}>
+                {line.said}
+              </Text>
+            ) : (
+              <Warned key={i} said={line.said} />
+            ),
+          )}
           {place === undefined ? null : <Text style={styles.place}>{place}</Text>}
         </View>
         {aside === undefined || aside === null ? null : <View style={styles.aside}>{aside}</View>}
       </View>
       {children}
       {warned === null ? null : (
-        <View style={styles.said} accessibilityLiveRegion="polite">
-          <View style={styles.mark}>
-            <Icon name="warning" size={size.iconChip} color={color.warning} />
-          </View>
-          <View style={styles.warned}>
-            <Text style={styles.warning}>{warned.said}</Text>
-            {warned.items.map((item) => (
-              <Text key={item} style={styles.line}>
-                {item}
-              </Text>
-            ))}
-          </View>
+        <View accessibilityLiveRegion="polite">
+          <Warned {...warned} />
         </View>
       )}
       {onClearError === undefined ? null : (
@@ -150,7 +177,11 @@ export function DraftCard({
           )}
         </View>
       )}
-      {hint === null || primary === undefined ? null : (
+      {hint === null || primary === undefined ? null : hintWarns ? (
+        <View testID={`${testID}.hint`}>
+          <Warned said={hint} />
+        </View>
+      ) : (
         <Text style={styles.hint} testID={`${testID}.hint`}>
           {hint}
         </Text>

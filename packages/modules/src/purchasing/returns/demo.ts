@@ -20,11 +20,18 @@ import type { ReturnLineState } from './state.js';
 
 type Input = Record<string, unknown>;
 
+interface Person {
+  readonly userId: string;
+  readonly name: string;
+}
+
 interface DemoReturn {
   readonly id: string;
   readonly returnNumber: string;
   readonly supplierId: string;
+  readonly orderId: string | null;
   readonly reason: string;
+  readonly sentBy: Person;
   readonly sentAt: number;
   readonly lines: { itemId: string; name: string; qty: number; place: StockPlace }[];
 }
@@ -33,6 +40,7 @@ interface DemoSettlement {
   readonly id: string;
   readonly returnId: string;
   readonly outcome: ReturnOutcome;
+  readonly by: Person;
   readonly at: number;
   readonly note: string | null;
   readonly lines: { itemId: string; qty: number }[];
@@ -45,16 +53,19 @@ interface DemoCredit {
   readonly billId: string | null;
   readonly amount: number;
   readonly reference: string | null;
+  readonly by: Person;
   readonly createdAt: number;
   voidedAt: number | null;
+  voidedBy: Person | null;
   voidReason: string | null;
 }
 
 export interface DemoReturnsOptions {
   readonly clock: () => number;
   readonly newId: (prefix: string) => string;
-  readonly userName: () => string;
+  readonly actor: () => Person;
   readonly supplierName: (supplierId: string) => string;
+  readonly orderNumber: (orderId: string) => string | null;
   readonly billNumber: (billId: string) => string | null;
   readonly itemName: (itemId: string) => Promise<string>;
   /** Refuses a return to a supplier the made-up store does not have. */
@@ -76,6 +87,7 @@ export function demoReturns(options: DemoReturnsOptions) {
   const settlements: DemoSettlement[] = [];
   const credits: DemoCredit[] = [];
   let counter = 0;
+  const person = (): Person => ({ userId: options.actor().userId, name: options.actor().name });
 
   const linesOf = (ret: DemoReturn): ReturnLineState[] =>
     ret.lines.map((line) => {
@@ -106,8 +118,8 @@ export function demoReturns(options: DemoReturnsOptions) {
       returnNumber: ret.returnNumber,
       supplierId: ret.supplierId,
       supplierName: options.supplierName(ret.supplierId),
-      orderId: null,
-      orderNumber: null,
+      orderId: ret.orderId,
+      orderNumber: ret.orderId === null ? null : options.orderNumber(ret.orderId),
       reason: ret.reason,
       sentAt: ret.sentAt,
       sent: lines.reduce((sum, line) => sum + line.sent, 0),
@@ -116,8 +128,8 @@ export function demoReturns(options: DemoReturnsOptions) {
   };
   const detail = (ret: DemoReturn): ReturnDetailRow => ({
     ...row(ret),
-    sentBy: 'u-demo',
-    sentByName: options.userName(),
+    sentBy: ret.sentBy.userId,
+    sentByName: ret.sentBy.name,
     lines: linesOf(ret),
     settlements: settlements
       .filter((s) => s.returnId === ret.id)
@@ -126,7 +138,7 @@ export function demoReturns(options: DemoReturnsOptions) {
         id: s.id,
         outcome: s.outcome,
         at: s.at,
-        userName: options.userName(),
+        userName: s.by.name,
         note: s.note,
         lines: s.lines.map((l) => ({
           ...l,
@@ -144,6 +156,7 @@ export function demoReturns(options: DemoReturnsOptions) {
   const send = async (
     input: Input,
     at: number = options.clock(),
+    by: Person = person(),
   ): Promise<{ returnId: string; returnNumber: string }> => {
     const lines = (input['lines'] as { itemId: string; qty: number; place?: StockPlace }[]).filter(
       (line) => line.qty > 0,
@@ -153,7 +166,9 @@ export function demoReturns(options: DemoReturnsOptions) {
       id: options.newId('rt'),
       returnNumber: `RT-W4M-${String((counter += 1)).padStart(4, '0')}`,
       supplierId: String(input['supplierId']),
+      orderId: (input['orderId'] as string | null | undefined) ?? null,
       reason: String(input['reason']).trim(),
+      sentBy: by,
       sentAt: at,
       lines: await Promise.all(
         lines.map(async (line) => ({
@@ -168,7 +183,11 @@ export function demoReturns(options: DemoReturnsOptions) {
     return { returnId: ret.id, returnNumber: ret.returnNumber };
   };
 
-  const settle = (input: Input, at: number = options.clock()): { settlementId: string } => {
+  const settle = (
+    input: Input,
+    at: number = options.clock(),
+    by: Person = person(),
+  ): { settlementId: string } => {
     const ret = find(input['returnId']);
     const open = linesOf(ret);
     const lines = (input['lines'] as { itemId: string; qty: number }[]).filter((l) => l.qty > 0);
@@ -184,6 +203,7 @@ export function demoReturns(options: DemoReturnsOptions) {
       id,
       returnId: ret.id,
       outcome,
+      by,
       at,
       note: (input['note'] as string | null | undefined) ?? null,
       lines,
@@ -198,8 +218,10 @@ export function demoReturns(options: DemoReturnsOptions) {
         billId: credit.billId ?? null,
         amount: credit.amount,
         reference: credit.reference ?? null,
+        by,
         createdAt: at,
         voidedAt: null,
+        voidedBy: null,
         voidReason: null,
       });
     }
@@ -248,8 +270,8 @@ export function demoReturns(options: DemoReturnsOptions) {
               reference: credit.reference,
               voidedAt: credit.voidedAt,
               voidReason: credit.voidReason,
-              voidedByName: credit.voidedAt === null ? null : options.userName(),
-              createdByName: options.userName(),
+              voidedByName: credit.voidedBy?.name ?? null,
+              createdByName: credit.by.name,
               createdAt: credit.createdAt,
             })),
           nextCursor: null,
@@ -301,6 +323,7 @@ export function demoReturns(options: DemoReturnsOptions) {
           credit.voidedAt = null;
           throw PURCHASING_REFUSALS.refuse('creditRefunded', { code: 'VALIDATION_FAILED' });
         }
+        credit.voidedBy = person();
         credit.voidReason = String(input['reason'] ?? '');
         const at = settlements.findIndex((s) => s.id === credit.id);
         if (at !== -1) settlements.splice(at, 1);
@@ -318,6 +341,7 @@ export function demoReturns(options: DemoReturnsOptions) {
       parts: readonly { readonly id: string }[],
       supplierIds: readonly [string, string],
       daysAgo: (days: number) => number,
+      by: Person,
     ): Promise<string | null> => {
       if (parts.length < 3) return null;
       const waiting = await send(
@@ -327,6 +351,7 @@ export function demoReturns(options: DemoReturnsOptions) {
           lines: [{ itemId: parts[3 % parts.length]!.id, qty: 2, place: 'rusak' }],
         },
         daysAgo(16),
+        by,
       );
       await send(
         {
@@ -335,6 +360,7 @@ export function demoReturns(options: DemoReturnsOptions) {
           lines: [{ itemId: parts[2]!.id, qty: 1, place: 'stock' }],
         },
         daysAgo(9),
+        by,
       );
       settle(
         {
@@ -344,6 +370,7 @@ export function demoReturns(options: DemoReturnsOptions) {
           lines: [{ itemId: parts[2]!.id, qty: 1 }],
         },
         daysAgo(6),
+        by,
       );
       const open = await send(
         {
@@ -355,6 +382,7 @@ export function demoReturns(options: DemoReturnsOptions) {
           ],
         },
         daysAgo(2),
+        by,
       );
       settle(
         {
@@ -364,6 +392,7 @@ export function demoReturns(options: DemoReturnsOptions) {
           lines: [{ itemId: parts[0]!.id, qty: 1 }],
         },
         daysAgo(1),
+        by,
       );
       return waiting.returnId;
     },

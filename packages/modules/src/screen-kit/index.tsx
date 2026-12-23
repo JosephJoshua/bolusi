@@ -149,6 +149,15 @@ export {
   type ReportSheetTable,
 } from './reports.js';
 export {
+  keptPhotos,
+  draftReceipt,
+  useQuestionPhoto,
+  type ChatPhotoParts,
+  type ChatPhotoSource,
+  type ChatPhotos,
+  type QuestionPhoto,
+} from './chat-photos.js';
+export {
   useChat,
   useLeftChat,
   type LeftChat,
@@ -157,12 +166,14 @@ export {
   type KeptHistory,
   useMemories,
   useLearned,
+  useReminders,
   useFindingVerdicts,
   useOpenAttempt,
   type FindingVerdict,
   type FindingVerdicts,
   type OpenAttempt,
   type ChatMemories,
+  type ChatReminders,
   type KeptList,
   type KeptListState,
   type ChatKept,
@@ -188,6 +199,7 @@ export {
   useStaffChatPicker,
   useStaffChatRoom,
   useStaffChatTask,
+  useStaffTaskDraft,
   type StaffChatOlder,
   type StaffChatPhotoSource,
   type StaffChatPhotos,

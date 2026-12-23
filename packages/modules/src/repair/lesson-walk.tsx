@@ -52,7 +52,7 @@ export interface LessonPointing {
     readonly plain: boolean;
   } | null;
   /** The other controls in sight, which the hand keeps clear of where it can. */
-  readonly beside: readonly LessonRect[];
+  readonly beside: readonly (LessonRect & { readonly plain: boolean })[];
 }
 
 const sameRect = (a: LessonRect | null, b: LessonRect | null): boolean =>
@@ -148,7 +148,7 @@ export function useLessonWalk(
       const beside = drawn.flatMap((other) =>
         other === control || other === pressed || inside(other.at!, at) || inside(at, other.at!)
           ? []
-          : [other.at!],
+          : [{ ...other.at!, plain: other.plain }],
       );
       setPointing((before) => {
         const now: LessonPointing = {

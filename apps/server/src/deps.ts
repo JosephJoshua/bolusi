@@ -78,12 +78,17 @@ export const DECOMPRESSED_CAP_DEFAULT = 1024 * 1024; // 1 MiB
 export const WIRE_CAP_SYNC_PUSH = 1024 * 1024; // 1 MiB
 export const DECOMPRESSED_CAP_SYNC_PUSH = 10 * 1024 * 1024; // 10 MiB
 
+/** A question to Tanya AI with its photos in base64 (`ASK_PHOTOS_MAX` of `ASK_PHOTO_MAX_BYTES`). */
+const ASK_PATH = '/v1/ai/ask';
+export const CAP_ASK = 2 * 1024 * 1024; // 2 MiB
+
 export interface BodyCaps {
   readonly wireBytes: number;
   readonly decompressedBytes: number;
 }
 
 export function defaultBodyCaps(path: string): BodyCaps {
+  if (path === ASK_PATH) return { wireBytes: CAP_ASK, decompressedBytes: CAP_ASK };
   return path === SYNC_PUSH_PATH
     ? { wireBytes: WIRE_CAP_SYNC_PUSH, decompressedBytes: DECOMPRESSED_CAP_SYNC_PUSH }
     : { wireBytes: WIRE_CAP_DEFAULT, decompressedBytes: DECOMPRESSED_CAP_DEFAULT };
@@ -365,6 +370,9 @@ export interface ServerDeps {
   /** Tell the owners' phones at closing that the evening summary is ready (ai/summary-push.ts);
    *  production only, since tests send it by hand. */
   readonly summaryPush?: boolean;
+  /** Tell people what they asked Tanya AI to be told later (ai/reminder-run.ts); production only,
+   *  since tests tell it by hand. */
+  readonly reminders?: boolean;
   /** This server's VAPID public key (push/web-push.ts), which browsers subscribe with; absent ⇒
    *  Web Push is off and the web app offers no notifications. */
   readonly webPushPublicKey?: string;
@@ -574,6 +582,7 @@ export function resolveDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
     ...(overrides.qris === undefined ? {} : { qris: overrides.qris }),
     ...(overrides.qrisSweep === true ? { qrisSweep: true } : {}),
     ...(overrides.summaryPush === true ? { summaryPush: true } : {}),
+    ...(overrides.reminders === true ? { reminders: true } : {}),
     ...(overrides.approvalPushSweep === true ? { approvalPushSweep: true } : {}),
     ...(overrides.runoutPush === true ? { runoutPush: true } : {}),
     ...(overrides.whatsapp === undefined ? {} : { whatsapp: overrides.whatsapp }),

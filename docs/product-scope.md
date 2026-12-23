@@ -1661,7 +1661,8 @@ Agreed with the owner: someone with no primary schooling can do the job unaided.
 - Their own half-done intake, handover or cart comes before Mulai after the app was closed.
 - **Latihan** guides a person through each job on the real screens one step at a time, then lets
   them try freely. It runs in a made-up store that lives only in memory: no database, key or
-  connection, new each time, with the places the person's own role has. WhatsApp and printing are
+  connection, new each time, with exactly what the person's own role may do, a made role included,
+  and limited only where they are for real (by the made-up store's amounts). WhatsApp and printing are
   held back too, and the strip on top says so. A lock ends it. So practice never reaches real
   stock, money, customers or reports.
 - Every role has lessons, owners and Manajer included (owner, 2026-12-22): "proper, comprehensive,
@@ -1672,6 +1673,12 @@ Agreed with the owner: someone with no primary schooling can do the job unaided.
 - Beyond the daily jobs there are lessons for a servisan's parts, waiting for a part, asking a new
   price, Kiriman, Absen, Cuti atau izin, kasbon, paying salaries, adding staff, their limits and
   reading Beranda. Reading Beranda saves nothing, so it ends when each figure has been looked at.
+- Lessons follow the store's real work, paper and shelf included (owner, 2026-12-22: "model real
+  store workflows ... what about printing?"). After an intake the slip is printed and given, and
+  the phone goes on the shelf under its number; a handover starts from the number on the slip and
+  ends with the printed nota; a sale ends with the printed struk. Nothing leaves the printer in
+  practice. Kasir also learn Kabari pelanggan, Tanya harga baru, Klaim garansi, Cek HP and Setor
+  ke bank.
 - The lessons are one numbered way, in the order of a day in the store, with what is done ticked.
   After each the next one is offered; any other can be opened too (owner, 2026-12-22).
 - Every instruction can be played aloud, from recordings in the app, so it works offline. Customers
@@ -1834,6 +1841,17 @@ Agreed with the owner on 2026-12-22:
   are for the staff who handle that store's customers and for the owner. Linking a number stops
   WhatsApp for Windows on it, so the page explains the switch to WhatsApp Web before it is linked.
 - DeepSeek answers first in Tanya AI only; the other AI features keep their order.
+- Next skills, one at a time: reminders, a photo or file in a question, more kinds of work filled
+  in, and help with every screen and button of Bolusi.
+- Reminders: anyone who may use Tanya AI can ask to be told something at a time or when something
+  happens. It repeats what it understood, and one tap switches it on. Only that person is told, only
+  what their role may see, and it never changes anything. News comes between 08.00 and 22.00 WIT.
+  One list shows them all, and any can be switched off.
+- Photos: up to 3 go with a question. Only the person who asked sees them again, and they are
+  deleted with the conversation. A nota photographed for a store cost is kept with that cost.
+- More work filled in, in this order: a new servisan, price changes, sending goods to another store,
+  tasks for staff. Each is saved only by the person's own tap, for whoever may do it themselves. A
+  new servisan is finished on the usual form, since the phone is still photographed and checked.
 
 ## Open product choices
 

@@ -6,13 +6,18 @@ import {
   type MemoriesRes,
   type ChartSpec,
   type MeasureRes,
+  nextReminderAt,
+  type RemindersRes,
   type SummaryRes,
   type TaxSettings,
   storeTime,
+  storeDayOf,
 } from '@bolusi/schemas';
 
 import type { AssistantControls, OverviewControls } from '../../bootstrap/assistant.js';
 import type { VoiceRecorder } from '@bolusi/modules/screen-kit';
+
+import { DEMO_CHAT_ANI } from '../chat/demo.js';
 
 import { savedCharts } from './charts.js';
 import { asReported, DEMO_NOVEMBER_PAYMENTS, demoOverview } from './demo-overview.js';
@@ -28,6 +33,7 @@ import {
   type AssistantOutcome,
 } from './model.js';
 import { openingView } from './opening.js';
+import { assistantReminders } from './reminders.js';
 import { chartSpec } from './spec.js';
 import { summaryCardTitle, summaryView } from './summary.js';
 
@@ -409,12 +415,20 @@ const PROFIT: AskRes = {
 };
 
 /** The demo's "today": the end of the month the canned answers cover. */
-const DEMO_TODAY = '2026-11-30';
+export const DEMO_TODAY = '2026-11-30';
 
 /** Every canned figure, so a saved chart in the demo opens with one of them. */
 const FIGURES: readonly MeasureRes[] = [ANSWER, MONTH, COSTS, PARTS, STOCK].flatMap((one) =>
   figuresOf(one),
 );
+
+/** What it says of any photo sent to it. */
+const DEMO_PHOTO_ANSWER: AskRes = {
+  answer:
+    'Ini nota **Sumber Jaya Sparepart** tanggal 28 November, totalnya **Rp\u00a01.250.000**: 5 LCD Samsung A14 dan 3 baterai Vivo Y12. Tanggal jatuh temponya tidak terbaca di foto.',
+  sources: [],
+  followUps: ['Apakah nota ini sudah dicatat?', 'Berapa stok LCD Samsung A14 sekarang?'],
+};
 
 interface DemoConversation {
   readonly id: string;
@@ -424,6 +438,8 @@ interface DemoConversation {
     readonly question: string;
     readonly res: AskRes;
     readonly summary?: SummaryRes;
+    readonly reminded?: true;
+    readonly photos?: readonly string[];
   }[];
 }
 
@@ -588,7 +604,7 @@ const DEMO_SUMMARY: SummaryRes = {
 };
 
 const DEMO_SUMMARY_ANSWER = [
-  'Perlu dilihat:',
+  'Perlu perhatian:',
   '- Toko Sorong Kota: hanya 2 servisan masuk, biasanya sekitar 9.',
   '- Toko Sorong Kota: 1 barang perlu dipesan.',
   '- Toko Abepura: pengembalian dana Rp\u00a0750.000, biasanya paling banyak Rp\u00a0300.000.',
@@ -599,6 +615,43 @@ const DEMO_SUMMARY_ANSWER = [
 ].join('\n');
 
 /** The store the demo device is at. */
+/** A screen of the demo's own price list (repair price-demo), its price raised by a tenth. */
+const screenPrice = (
+  priceId: string,
+  gradeId: string | null,
+  grade: string | null,
+  beforeRp: number,
+  [brand = '', ...models]: readonly string[],
+) => ({
+  priceId,
+  typeId: 'screen',
+  gradeId,
+  name: grade === null ? 'Ganti layar' : `Ganti layar (${grade})`,
+  models: models.map((model) => ({ brand, model })),
+  beforeRp,
+  afterRp: Math.round((beforeRp * 1.1) / 1_000) * 1_000,
+});
+const DEMO_SCREEN_PRICES = [
+  screenPrice('p-1', 'original', 'Original', 450000, [
+    'Samsung',
+    'Galaxy A12',
+    'Galaxy A12s',
+    'Galaxy M12',
+  ]),
+  screenPrice('p-2', 'kw', 'KW', 275000, ['Samsung', 'Galaxy A12', 'Galaxy A12s', 'Galaxy M12']),
+  screenPrice('p-3', 'original', 'Original', 520000, ['Samsung', 'Galaxy A14', 'Galaxy A14 5G']),
+  screenPrice('p-4', 'original', 'Original', 380000, [
+    'Samsung',
+    'Galaxy A04',
+    'Galaxy A04s',
+    'Galaxy A04e',
+  ]),
+  screenPrice('p-5', 'original', 'Original', 650000, ['Xiaomi', 'Redmi Note 10', 'Redmi Note 10S']),
+  screenPrice('p-6', 'kw', 'KW', 350000, ['Xiaomi', 'Redmi Note 10', 'Redmi Note 10S']),
+  screenPrice('p-7', null, null, 250000, ['Xiaomi', 'Redmi 9A', 'Redmi 9C', 'Redmi 10A']),
+  screenPrice('p-8', 'original', 'Original', 400000, ['Oppo', 'A16', 'A16s', 'A16k', 'A54s']),
+];
+
 const DEMO_DRAFT_STORE = { id: STORE, name: 'Toko Sorong Kota' };
 
 /** The canned answer a question gets; "servisan" alone it asks back. */
@@ -632,6 +685,129 @@ function demoAnswer(question: string): AskRes {
       ],
     };
   }
+  if (/cara|di mana/i.test(question) && /printer/i.test(question)) {
+    return {
+      answer: [
+        'Ketuk foto profil Anda, lalu **Pengaturan**, lalu **HP ini**.',
+        '[[S1]]',
+        '1. Tekan **Printer struk**.',
+        '2. Pilih printer Anda.',
+        '3. Tekan **Cetak contoh** untuk mencoba.',
+      ].join('\n'),
+      sources: [{ ref: 'S1', kind: 'screen', screen: 'device' }],
+      followUps: [],
+    };
+  }
+  if (/retur/i.test(question) && /cara|di mana/i.test(question)) {
+    return {
+      answer: [
+        'Buka **Barang**, lalu **Belanja**, lalu **Retur**.',
+        '[[S1]]',
+        '1. Tekan **Retur baru**.',
+        '2. Pilih supplier dan barangnya.',
+        '3. Isi **Alasan retur**.',
+        '4. Tekan **Kirim retur**.',
+      ].join('\n'),
+      sources: [{ ref: 'S1', kind: 'screen', screen: 'supplierReturns' }],
+      followUps: [
+        'Retur mana yang belum diganti supplier?',
+        'Berapa nilai barang yang diretur bulan ini?',
+      ],
+    };
+  }
+  if (/^\s*setiap senin/i.test(question)) {
+    return {
+      answer: 'Begini pengingatnya. Aktifkan jika sudah benar.',
+      sources: [],
+      drafts: [
+        {
+          kind: 'assistant.reminder',
+          title: 'Pembayaran masuk minggu lalu',
+          when: { on: 'week', days: [1], at: '08:00' },
+          ask: 'Berapa pembayaran masuk minggu lalu per toko, dibanding minggu sebelumnya?',
+          stores: null,
+        },
+      ],
+    };
+  }
+  if (/^\s*kabari (jika|kalau)\b/i.test(question)) {
+    return {
+      answer: 'Begini pengingatnya. Aktifkan jika sudah benar.',
+      sources: [],
+      drafts: [
+        {
+          kind: 'assistant.reminder',
+          title: 'Pengembalian dana besar',
+          when: { on: 'record', record: 'refund', fromRp: 500_000 },
+          ask: null,
+          stores: [DEMO_SORONG],
+        },
+      ],
+    };
+  }
+  if (/^\s*naikkan harga/i.test(question)) {
+    return {
+      answer: 'Begini perubahan harganya. Simpan jika sudah benar.',
+      sources: [],
+      drafts: [
+        {
+          kind: 'repair.prices',
+          of: 'business',
+          rows: DEMO_SCREEN_PRICES,
+          apart: ['Toko Abepura'],
+          store: DEMO_DRAFT_STORE,
+        },
+      ],
+    };
+  }
+  if (/^\s*harga reseller/i.test(question)) {
+    return {
+      answer: 'Begini perubahan harganya. Simpan jika sudah benar.',
+      sources: [],
+      drafts: [
+        {
+          kind: 'sales.prices',
+          of: 'business',
+          rows: [
+            {
+              itemId: 'item-demo-titip-kabel',
+              productId: null,
+              name: 'Kabel data Vivan Type-C 1 m',
+              categoryId: 'c-reseller',
+              categoryName: 'Reseller',
+              beforeRp: 23_000,
+              afterRp: 28_000,
+            },
+          ],
+          apart: [],
+          store: DEMO_DRAFT_STORE,
+        },
+      ],
+    };
+  }
+  if (/^\s*servisan baru/i.test(question)) {
+    return {
+      answer: 'Sudah saya siapkan. Periksa, lalu tambahkan foto HP.',
+      sources: [],
+      drafts: [
+        {
+          kind: 'repair.intake',
+          customerName: 'Yohana Rumbiak',
+          customerPhone: '0812 3456 7890',
+          brand: 'Samsung',
+          model: 'Galaxy A14',
+          color: 'Hitam',
+          complaint: 'Layar retak, sentuhan tidak merespons',
+          repairs: [
+            { typeId: 'screen', name: 'Ganti layar', gradeId: 'original', gradeName: 'Original' },
+          ],
+          priceRp: 450_000,
+          downPaymentRp: 100_000,
+          store: DEMO_DRAFT_STORE,
+        },
+      ],
+    };
+  }
   if (/^\s*pesan/i.test(question)) {
     return {
       answer: 'Sudah saya siapkan. Periksa dahulu jumlahnya.',
@@ -650,6 +826,47 @@ function demoAnswer(question: string): AskRes {
             },
           ],
           unmatched: ['2 × LCD iPhone 11', '3 × baterai Vivo Y12'],
+          store: DEMO_DRAFT_STORE,
+        },
+      ],
+    };
+  }
+  if (/^\s*suruh/i.test(question)) {
+    return {
+      answer: 'Ini tugasnya. Kirim jika sudah benar.',
+      sources: [],
+      drafts: [
+        {
+          kind: 'chat.task',
+          assigneeId: DEMO_CHAT_ANI,
+          assigneeName: 'Ani Wijayanti',
+          assigneeStore: 'Toko Sorong',
+          text: 'Tolong hitung stok LCD di etalase, lalu catat yang kurang di Barang.',
+          dueDay: storeDayOf(Date.now() + 86_400_000),
+        },
+      ],
+    };
+  }
+  if (/^\s*kirim/i.test(question)) {
+    return {
+      answer: 'Sudah saya siapkan. Periksa dahulu jumlahnya.',
+      sources: [],
+      drafts: [
+        {
+          kind: 'inventory.transfer',
+          // The inventory demo's own store and parts.
+          toStoreId: 'store-manokwari',
+          toStoreName: 'Toko Manokwari',
+          lines: [
+            {
+              itemId: 'item-1',
+              name: 'LCD Samsung Galaxy A14/A14 5G Original + frame',
+              // One more than the demo's stock of it.
+              qty: 2,
+            },
+            { itemId: 'item-10', name: 'LCD Oppo A57/A57s Original + frame', qty: 2 },
+          ],
+          unmatched: ['1 × baterai Vivo Y12'],
           store: DEMO_DRAFT_STORE,
         },
       ],
@@ -710,7 +927,29 @@ export function createDemoAssistantControls({
     `01920000-0000-7000-8000-0000000e${String((turns += 1)).padStart(4, '0')}`;
   // Conversations live in memory, newest first, two kept from earlier days.
   const now = Date.now();
+  // News comes in the day (WIT): this morning's, or yesterday's before it.
+  const morning = Date.parse(storeDayOf(now)) + 15 * 60_000;
+  const toldAt = morning < now ? morning : morning - 86_400_000;
   const conversations: DemoConversation[] = [
+    {
+      id: '01920000-0000-7000-8000-0000000a0003',
+      updatedAt: toldAt,
+      turns: [
+        {
+          id: demoTurnId(),
+          question: 'Pengembalian dana besar',
+          reminded: true,
+          res: {
+            answer: 'Pengembalian dana **Rp\u00a0650.000**, S1A-0098, di Toko Sorong Kota.',
+            sources: [],
+            followUps: [
+              'Berapa pengembalian dana bulan ini?',
+              'Apa saja pengembalian dana minggu ini?',
+            ],
+          },
+        },
+      ],
+    },
     {
       id: '01920000-0000-7000-8000-0000000a0002',
       updatedAt: now - 86_400_000,
@@ -729,6 +968,8 @@ export function createDemoAssistantControls({
       ],
     },
   ];
+  /** The photos sent with its questions, as the server keeps them. */
+  const demoPhotos = new Map<string, string>();
   const conversationRes = (one: DemoConversation) => ({
     id: one.id,
     title: one.turns[0]?.question ?? '',
@@ -748,7 +989,9 @@ export function createDemoAssistantControls({
               memories.some((kept) => kept.id === one.id),
             ),
           }),
+      ...(turn.photos === undefined ? {} : { photos: [...turn.photos] }),
       ...(turn.summary === undefined ? {} : { summary: turn.summary }),
+      ...(turn.reminded === undefined ? {} : { reminded: turn.reminded }),
       helpful: null,
       askedAt: one.updatedAt,
     })),
@@ -787,6 +1030,56 @@ export function createDemoAssistantControls({
     },
   ];
   let learns = true;
+  // What they are told later, newest first: news not read yet, one by the clock, one switched off.
+  let reminders: RemindersRes['reminders'] = [
+    {
+      id: '01920000-0000-7000-8000-000000100001',
+      turnId: '01920000-0000-7000-8000-000000110001',
+      replaces: [],
+      title: 'Pengembalian dana besar',
+      when: { on: 'record', record: 'refund', fromRp: 500_000 },
+      ask: null,
+      stores: null,
+      active: true,
+      nextAt: null,
+      last: {
+        conversationId: '01920000-0000-7000-8000-0000000a0003',
+        at: toldAt,
+        unseen: true,
+      },
+    },
+    {
+      id: '01920000-0000-7000-8000-000000100002',
+      turnId: '01920000-0000-7000-8000-000000110002',
+      replaces: [],
+      title: 'Bayar listrik dan internet toko',
+      when: { on: 'month', date: 5, at: '09:00' },
+      ask: null,
+      stores: null,
+      active: true,
+      nextAt: nextReminderAt({ on: 'month', date: 5, at: '09:00' }, now),
+      last: null,
+    },
+    {
+      id: '01920000-0000-7000-8000-000000100003',
+      turnId: '01920000-0000-7000-8000-000000110003',
+      replaces: [],
+      title: 'Stok LCD Samsung A15 menipis',
+      when: {
+        on: 'figure',
+        measure: 'inventory.stock',
+        filter: { part: 'LCD Samsung A15' },
+        over: 'now',
+        is: 'atMost',
+        value: 2,
+      },
+      ask: null,
+      stores: [DEMO_SORONG],
+      active: false,
+      nextAt: null,
+      last: null,
+    },
+  ];
   const demoRemember = (question: string): AskRes | null => {
     const said = /^\s*ingat,?\s+(.+)$/i.exec(question)?.[1];
     if (said === undefined) return null;
@@ -824,7 +1117,11 @@ export function createDemoAssistantControls({
       const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
       const stopped = () => follow.signal?.aborted === true;
       const res =
-        demoCorrection(question, conversationId) ?? demoRemember(question) ?? demoAnswer(question);
+        demoCorrection(question, conversationId) ??
+        demoRemember(question) ??
+        ((follow.photos ?? []).length > 0 && !/^\s*catat/i.test(question)
+          ? DEMO_PHOTO_ANSWER
+          : demoAnswer(question));
       follow.onStep?.({ kind: 'thinking' });
       await wait(500);
       if (res.sources.length > 0) {
@@ -835,7 +1132,7 @@ export function createDemoAssistantControls({
               ? { kind: 'figure', measure: source.figure.measure }
               : source.kind === 'report'
                 ? { kind: 'report', report: source.report }
-                : { kind: source.kind },
+                : { kind: source.kind === 'screen' ? 'app' : source.kind },
           ),
         });
         await wait(500);
@@ -856,7 +1153,12 @@ export function createDemoAssistantControls({
         conversations.unshift(conversation);
       }
       const turnId = demoTurnId();
-      conversation.turns.push({ id: turnId, question, res });
+      const photos = (follow.photos ?? []).map(({ image }) => {
+        const id = demoTurnId();
+        demoPhotos.set(id, `data:image/jpeg;base64,${image}`);
+        return id;
+      });
+      conversation.turns.push({ id: turnId, question, res, photos });
       conversation.updatedAt = Date.now();
       const outcome: AssistantOutcome = {
         kind: 'answered',
@@ -900,10 +1202,16 @@ export function createDemoAssistantControls({
         ),
       };
     },
+    questionPhoto: (_conversationId, photoId) => Promise.resolve(demoPhotos.get(photoId) ?? null),
     openConversation: async (id) => {
       await new Promise((resolve) => setTimeout(resolve, 300));
       const one = conversations.find((each) => each.id === id);
       if (one === undefined) return { kind: 'gone' };
+      reminders = reminders.map((each) =>
+        each.last?.conversationId === id
+          ? { ...each, last: { ...each.last, unseen: false } }
+          : each,
+      );
       const res = conversationRes(one);
       return { kind: 'opened', id: res.id, title: res.title, turns: conversationTurns(res) };
     },
@@ -952,6 +1260,50 @@ export function createDemoAssistantControls({
     setLearning: async (next) => {
       learns = next;
       return 'saved';
+    },
+    reminders: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      return { kind: 'listed', items: assistantReminders({ reminders }, Date.now()) };
+    },
+    startReminder: async (turnId) => {
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      const draft = conversations
+        .flatMap((one) => one.turns)
+        .find((turn) => turn.id === turnId)
+        ?.res.drafts?.find((one) => one.kind === 'assistant.reminder');
+      if (draft === undefined) return 'unavailable';
+      if (reminders.some((one) => one.turnId === turnId || one.replaces.includes(turnId))) {
+        return 'started';
+      }
+      const replaces = [...(draft.replaces ?? [])];
+      reminders = [
+        {
+          id: `01920000-0000-7000-8000-00000010${String(reminders.length + 1).padStart(4, '0')}`,
+          turnId,
+          replaces,
+          title: draft.title,
+          when: draft.when,
+          ask: draft.ask,
+          stores: draft.stores,
+          active: true,
+          nextAt: nextReminderAt(draft.when, Date.now()),
+          last: null,
+        },
+        ...reminders.filter((one) => !replaces.includes(one.turnId)),
+      ];
+      return 'started';
+    },
+    switchReminder: async (id, active) => {
+      reminders = reminders.map((one) =>
+        one.id === id
+          ? { ...one, active, nextAt: active ? nextReminderAt(one.when, Date.now()) : null }
+          : one,
+      );
+      return 'switched';
+    },
+    removeReminder: async (id) => {
+      reminders = reminders.filter((one) => one.id !== id);
+      return 'removed';
     },
     rateTurn: async () => 'rated',
     judgeFinding: async () => {

@@ -3,7 +3,7 @@
 import { z } from 'zod';
 
 import { DomainError, type CommandContext, type CommandHandlerResult } from '@bolusi/core';
-import { storeDayBounds } from '@bolusi/schemas';
+import { AI_DRAFT_MAX_REPLACED, storeDayBounds, zUuidV7 } from '@bolusi/schemas';
 
 import { zOptionalText } from '../../shared/optional-text.js';
 import { receiptReversedOp, stockReceivedOp, type OpDraft } from '../commands.js';
@@ -86,6 +86,10 @@ export const sendTransferInput = z
     lines: zQtyLines,
     /** The Permintaan barang this Kiriman answers, from the store it goes to; it closes it. */
     requestId: z.string().min(1).optional(),
+    /** The id a Tanya AI draft is sent under, so it never becomes two transfers; else a new one. */
+    transferId: zUuidV7.optional(),
+    /** The transfers it was sent in place of: refused while one of them is not back. */
+    replaces: z.array(zUuidV7).max(AI_DRAFT_MAX_REPLACED).default([]),
   })
   .strict();
 
@@ -115,7 +119,7 @@ export async function sendTransferHandler(
   }
   const { transferNumber } = (await ctx.query(nextTransferNumberQuery, { deviceId: ctx.deviceId }))
     .rows[0]!;
-  const transferId = ctx.newId();
+  const transferId = input.transferId ?? ctx.newId();
   const sink = {
     kind: 'transfer' as const,
     id: transferId,
@@ -128,7 +132,13 @@ export async function sendTransferHandler(
         type: INVENTORY_OP.transferSent,
         entityType: INVENTORY_TRANSFER_ENTITY,
         entityId: transferId,
-        payload: { transferNumber, toStoreId: input.toStoreId, note: input.note, lines },
+        payload: {
+          transferNumber,
+          toStoreId: input.toStoreId,
+          note: input.note,
+          lines,
+          ...(input.replaces.length === 0 ? {} : { replaces: input.replaces }),
+        },
       }),
       ...lines.map((line) => stockSentOp(ctx, { itemId: line.itemId, qty: line.qty, sink })),
       ...(request === null

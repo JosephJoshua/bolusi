@@ -2,13 +2,33 @@
 // while it works, the answer with everything it was worded from, and the conversation it is kept in.
 import { z } from 'zod';
 
-import { AI_MEASURES, AiDraft, MeasureRes, SummaryRes, zStoreDay } from './ai.js';
+import { AI_MEASURES, MeasureRes, SummaryRes, zStoreDay } from './ai.js';
+import { APP_SCREENS, APPS } from './app-screens.js';
 import { CHAT_SEARCH_KINDS, zChatCardRef } from './chat.js';
+import { AiDraft } from './drafts.js';
 import { REPORTS, ReportTable } from './reports.js';
 
 // ============ POST /v1/ai/ask ============
 /** The most follow-up questions offered under one answer. */
 export const AI_FOLLOW_UPS_MAX = 3;
+
+/** The most photos one question carries. */
+export const ASK_PHOTOS_MAX = 3;
+/** The largest of them, in bytes: above what a device's own photo rule makes (06 §2.2). */
+export const ASK_PHOTO_MAX_BYTES = 500_000;
+
+/** A photo sent with a question, made small on the device, in base64. */
+export const AskPhoto = z
+  .object({
+    mimeType: z.literal('image/jpeg'),
+    image: z
+      .string()
+      .min(1)
+      .max(Math.ceil(ASK_PHOTO_MAX_BYTES / 3) * 4)
+      .regex(/^[A-Za-z0-9+/]+={0,2}$/),
+  })
+  .strict();
+export type AskPhoto = z.infer<typeof AskPhoto>;
 
 /**
  * An owner's question about the business's figures, in their own words. With `conversationId` it
@@ -18,8 +38,11 @@ export const AskReq = z
   .object({
     question: z.string().trim().min(1).max(500),
     conversationId: z.string().uuid().optional(),
+    /** The app it is asked in, whose screens an answer about the app tells of. */
+    app: z.enum(APPS).optional(),
     /** Tapped rather than written: a question Tanya AI offered says nothing about the person. */
     offered: z.boolean().optional(),
+    photos: z.array(AskPhoto).min(1).max(ASK_PHOTOS_MAX).optional(),
   })
   .strict();
 export type AskReq = z.infer<typeof AskReq>;
@@ -294,6 +317,8 @@ export const AskSource = z.discriminatedUnion('kind', [
     storeId: z.string().optional(),
     tables: z.array(ReportTable),
   }),
+  /** A screen of the app the person may open, for the answer to take them there. */
+  z.object({ ref: z.string(), kind: z.literal('screen'), screen: z.enum(APP_SCREENS) }),
   records('repairs', AskRepair),
   records('sales', AskSale),
   records('owing', AskOwing),
@@ -428,6 +453,8 @@ export const AskLook = z.discriminatedUnion('kind', [
     })
     .strict(),
   z.object({ kind: z.literal('sum') }).strict(),
+  /** Where something is in the app itself. */
+  z.object({ kind: z.literal('app') }).strict(),
   /** Filling in work for the person to check. */
   z.object({ kind: z.literal('draft') }).strict(),
 ]);
@@ -483,6 +510,10 @@ export const ConversationTurn = z.object({
   summary: SummaryRes.optional(),
   /** The person's thumbs up (true) or down (false), if given. */
   helpful: z.boolean().nullable(),
+  /** Nobody asked it: a reminder of the person's came (reminders.ts). */
+  reminded: z.literal(true).optional(),
+  /** The photos sent with it, each read at `GET /v1/ai/conversations/:id/photos/:photoId`. */
+  photos: z.array(z.string().uuid()).optional(),
   /** Epoch ms. */
   askedAt: z.number().int(),
 });

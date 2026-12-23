@@ -370,6 +370,8 @@ export interface RootProps {
   readonly videoPlatform?: VideoPlatform | undefined;
   /** The microphone for questions asked out loud (`expo-audio`). `undefined` ⇒ no microphone. */
   readonly useVoiceRecorder?: (() => VoiceRecorder | undefined) | undefined;
+  /** Reads a file of the app's in base64; absent, Tanya AI is asked about no photo. */
+  readonly fileBase64?: ((uri: string) => Promise<string>) | undefined;
   /** The phone's one player for voice notes in the staff chat; absent where nothing can play. */
   readonly voiceDeck?: VoiceDeck | undefined;
   /** The recordings of Latihan, played on the same one player. */
@@ -423,6 +425,7 @@ export function Root({
   scanPlatform,
   videoPlatform,
   useVoiceRecorder,
+  fileBase64,
   voiceDeck,
   lessonVoice,
   chatDocuments,
@@ -1082,7 +1085,13 @@ export function Root({
       conversations === undefined ||
       !canAskAi
         ? undefined
-        : createAssistantControls({ port: assistant, charts, conversations, session }),
+        : createAssistantControls({
+            app: 'phone',
+            port: assistant,
+            charts,
+            conversations,
+            session,
+          }),
     [session, assistant, charts, conversations, canAskAi],
   );
 
@@ -1661,6 +1670,7 @@ export function Root({
         chatVideos={chatVideos}
         chatFiles={chatFiles}
         useVoiceRecorder={useVoiceRecorder}
+        fileBase64={fileBase64}
         // Settings › Batas biaya AI, for someone who sets limits: the server's month, as them.
         aiLimits={
           session === null || aiLimits === undefined || sessionSnapshot?.canSetLimits !== true

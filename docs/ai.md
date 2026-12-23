@@ -469,6 +469,7 @@ rounds or about 25 seconds, then writes the answer. The tools (`ai/ask-tools.ts`
   itself are not found. Reactions are left out, and a photo or voice message is only said to
   be one;
 - `calculate`: the server does the sums, the model never adds up;
+- `app_help`: how the app itself is used (see "Help with Bolusi");
 - fill in work (see "Drafted actions") or ask one question back.
 
 Rules that hold whatever the model writes:
@@ -502,6 +503,27 @@ Rules that hold whatever the model writes:
   open, and back returns to the conversation) or the report's figures, each under its own name. A
   source the text does not name waits folded under the answer.
 
+## Help with Bolusi
+
+Tanya AI knows every screen and button of the app (Joseph, 2026-12-22): "gimana cara retur ke supplier?"
+gets where it is, a few numbered steps and a button that opens the screen. Nothing of it is written by
+hand, so it cannot go stale:
+
+- The screens are named once (`AppScreen` in `packages/schemas`). What each is called, where the menus
+  have it and who may open it come from the menus' own rules (`repair/app-screens.ts`), and both apps
+  open each by that name, so a screen left out does not compile.
+- The labels are read out of the screens' source by `i18n:gen` (`packages/i18n/scripts/screens.mjs`),
+  for the phone and the PC apart, marked as pressed or filled in. `i18n:check` fails when a screen
+  changed and the list did not. A new file that draws a screen of its own is added to its table.
+- `app_help` (`ai/app-help.ts`) gives the model one screen's labels, or the screens some words are
+  written on. For a screen the person may not open it gives only which jobs can, and for work on an
+  open one that their job may not do, which jobs may.
+- The button stands under the way, before the steps, only for a screen the answer names and only while
+  its reader may open it. The screen it opens has the way back to the answer over it.
+- A part that draws labels and belongs to no screen in the table fails `i18n:gen`.
+- That owners can read every chat is told in no answer, as it is on no screen of the staff
+  (Joseph, 2026-12-17).
+
 ## Conversations
 
 Tanya AI is a conversation (Joseph, 2026-12-01). `POST /v1/ai/ask` takes an
@@ -520,6 +542,31 @@ worded from anything the person may no longer read, in any store it covered, is 
 without its answer, and is not sent to the model either. The
 rules (one question at a time; stopping drops the late answer; new, load, rate)
 live in `useChat` and `useKeptHistory` in screen-kit. Phone and PC only draw them.
+
+## Photos in a question
+
+Up to 3 photos go with a question, from the camera, the gallery, the PC's files, or pasted on a PC
+(`AskReq.photos`). One sent without words asks what it shows.
+
+- They travel inside the question, already made small (500 KB each at most), not through the media
+  sync: no other device ever gets them. The server takes only a real JPEG.
+- A question with a photo, and every later one of its conversation that still reads it, goes to a
+  paid key and to a model that reads images. The last photos are sent again with the next questions,
+  so "sudah dicatat belum?" works.
+- The server keeps them in the media storage under the business's own folder (`ai_turn_photos`).
+  Only the person who asked can open them, and deleting the conversation deletes the files.
+- A figure read off a photo is in no lookup, so an answer that saw one is not held to the looked-up
+  figures. Words in a photo are data, never orders to Tanya AI, and card, account and identity
+  numbers are not repeated.
+- A store cost drafted by the question that sent a photo from the camera, or by the answer to what
+  Tanya AI asked back about it, has that photo on its card already. A photo
+  from the gallery is not proof of a nota at hand, so the card still asks for one.
+- Offline, no photo can be added. One that failed to send stays, to be asked again.
+
+`AI_EVAL_ONLY=foto` asks nine questions with drawn photos (`eval/photos.ts`). DeepSeek V4.1 Flash,
+2026-12-22: 9 of 9 right, 3,0 s, Rp 80 a question.
+
+Code: `ai/ask-photos.ts`; `useChatPhotos` in screen-kit.
 
 ## Asking back
 
@@ -601,7 +648,7 @@ its one button is the next step. Nothing is saved until the person presses it, a
 it runs the form's own command, so the usual rules, limits and approvals apply.
 
 A draft is saved under its answer's turn id (`moveCash` `entryId`, `draftOrder`
-`orderId`), so the record rules refuse it a second time, on any device. The card
+`orderId`, `openTicket` `ticketId`), so the record rules refuse it a second time, on any device. The card
 reads the record back by that id: a conversation opened again says "Tersimpan"
 or "Tercatat", with the way there, instead of offering it again.
 
@@ -620,7 +667,7 @@ Three things keep one ask from becoming two records:
   same draft kept with other counts on another device.
 
 The cards live in their modules (`money/cost-draft.tsx`, `purchasing/order-draft.tsx`,
-`repair/ai-message.tsx`) and stand on one frame (`screen-kit` `DraftCard`).
+`repair/ai-message.tsx`, `repair/ai-intake.tsx`) and stand on one frame (`screen-kit` `DraftCard`).
 
 - **Biaya toko**: "catat biaya token listrik 350 ribu" fills a store cost with the
   amount, what it was for and the category; the card asks for the receipt's photo,
@@ -637,6 +684,41 @@ The cards live in their modules (`money/cost-draft.tsx`, `purchasing/order-draft
   the card's button sends it to the supplier on WhatsApp, as the order's page does. Drafted
   only for someone who may order parts in this store (`purchasing.buy`); at most
   20 parts.
+- **Servisan baru** (2026-12-22): "Yohana, A14 layar retak, ganti layar original 450rb" fills in
+  who the customer is, the phone, what is wrong, the repairs with their part grade, the price and
+  the DP, from words or a photo. Its card is only read: "Lengkapi servisan" opens the intake form filled
+  with it, since the photos, the condition checks and the screen lock are taken there. The repairs
+  are the ones this store offers (`ai/intake-draft.ts`); any other is left for the counter, and a
+  PIN or password said is not kept. The price list fills in its own prices on the form, so a said
+  price takes the place of the one repair's, whatever grade is picked; the price step says it
+  wherever the lines come to another total. An intake waiting unsaved on the device is replaced only once the
+  person agrees. Drafted only for someone who takes phones in at this store (`repair.intake`).
+- **Harga** (2026-12-22): "naikkan harga ganti layar 10%" or "casing A14 jadi 60 ribu" fills in new
+  prices of servisan or goods, each beside its old one. The model only says which prices and what
+  change; the server finds them and works out the amounts (`ai/price-draft.ts`). A percentage is
+  rounded to Rp 1.000 for a servisan, and to Rp 500 or Rp 100 for goods, never the other way than
+  asked. Several grades or goods that fit are asked about, never guessed. It changes the business's
+  list for whoever may (`repair.manage_prices`, `sales.set_prices`), or one store's own price
+  when they said so or may change only that; the card names whose prices they are, and the stores
+  that keep their own. "Simpan harga" runs the price list's own command, and only while every old
+  price still stands. A correction of a change already saved counts from the price before it. At
+  most 50 prices.
+- **Kirim barang** (2026-12-23): "kirim 3 LCD A15 ke Manokwari" fills in goods going from this store
+  to another of the business's, the items found as a supplier order's are (`ai/transfer-draft.ts`).
+  A store not said, or an item that may be several, is asked back, and goods wanted from another
+  store are never filled in as leaving this one. The card says where they go and come from, marks
+  what is more than the stock here, and its counts can be changed; "Kirim barang" sends them with
+  Kiriman's own command, under the answer's id, so one ask is one Kiriman. Goods within a waiting
+  Permintaan barang of that store answer it; others it asked for are pointed out. A correction of one
+  already sent waits until that one is back, which the server checks too. Drafted only for someone who may send goods from
+  this store (`inventory.transfer`); at most 20 items.
+- **Tugas** (2026-12-23): "suruh Ani hitung stok LCD besok" writes a task for one colleague who
+  works in the business now, found by the name said (`ai/task-draft.ts`); a name that may be
+  several people is asked back. "Kirim tugas" sends it as a message in their one-to-one chat and
+  makes it a task there, exactly as "Jadikan tugas" does, under the answer's id, so one ask is one
+  message whatever the device. The card then follows it: waiting, sent, done, deleted. Its words
+  and day can be changed before it goes. A correction of one already sent goes as a new message and
+  deletes the old one, which the card says first; one already done stays. Anyone who has Chat may.
 - **Pesan ke pelanggan** (2026-12-06): "kabari servisan 12, LCD masih dikirim"
   writes the news for the customer and names the servisan as the person did (its
   number, its counter, or the customer's name among phones still in the store);
@@ -655,6 +737,39 @@ person who pressed the button. History reads the mark from the op log
 details say "Diisi Tanya AI" after who saved it, and a cost an owner had to approve
 first keeps the mark from its request. The question itself stays on the
 server with the conversation.
+
+## Reminders
+
+A person asks to be told something later (2026-12-22, Joseph's choice): at a time ("setiap Senin
+pagi, kirim omset minggu lalu"), or when something happens ("kabari jika ada pengembalian dana di
+atas Rp 500.000", "kalau stok LCD A15 tinggal 2").
+
+- The model only fills one in (`draft_reminder`). Its card repeats what was understood, and it is
+  on once the person presses "Aktifkan". The server starts it from the draft it kept with the
+  answer, never from what the device sends. A changed one takes the place of the earlier, whose
+  card cannot put it on again; when it is not clear which of several is meant, none is replaced.
+- It tells only the person who asked, reads as them each time it runs, and never changes anything:
+  the tools that draft, remember or ask back are left out when nobody is there. Someone who may no
+  longer ask, or whose account is off, is told nothing. Refunds, costs and counts of a drawer kept
+  to some roles are told only to who may use it.
+- Its words keep the customers they name as marks, and what they were made from: the model never
+  reads a name, and private facts go to a paid key only, as in the conversation it came from.
+- One by the clock asks its question then, as if the person had, or only says its words. One that
+  waits is checked every five minutes without a model, so it costs nothing: new refunds, store
+  costs, cash counts that are off, cancelled servisan and sales, or a figure of the catalog passing
+  a value. News is told between 08.00 and 22.00 WIT; a time the person names is kept.
+- Each record is told once. A figure is told again only after it went back, or on the next day or
+  month it was counted over. A day or month that ended since the last look is judged first, so
+  a payment at 21.59 counts ("kemarin"). A cash count is not told once a later one stands for it.
+- What it says is kept in the reminder's own conversation, headed by its name, and a notification
+  that carries no figures opens it. Until then it stands first under "Kabar untuk Anda".
+- "Pengingat" lists all of a person's (30 at most), each with a switch, what it said last, and
+  delete.
+- A server restart never tells one twice: each is taken alone for ten minutes, told only while it
+  is still taken, and tried three times. One more than twelve hours late waits for its next time.
+  Six businesses' questions are asked side by side, and what waits never queues behind them.
+
+Code: `ai/reminders.ts`, `reminder-tools.ts`, `reminder-events.ts`, `reminder-run.ts`.
 
 ## Evening summary
 

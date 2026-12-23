@@ -38,6 +38,7 @@ import { DownloadProvider, downloadsFor, type SaveFile } from '../screen-kit/dow
 import {
   createRuntimeContext,
   useLiveQuery,
+  type CapturedMedia,
   useThumbnailState,
   useTick,
   type EntitySyncStatuses,
@@ -259,8 +260,10 @@ export interface RepairRuntime extends ModulePort<typeof repairModule>, LiveSour
   readonly playVideo?: VideoPlayback | undefined;
   /** Whether a clip taken here is still kept: a restored intake draft can outlive its video. */
   readonly videoKept?: ((ref: VideoMediaRef) => Promise<boolean>) | undefined;
-  /** Pick a picture from the device's gallery (the store logo). Absent ⇒ this build cannot. */
+  /** Pick a picture from the device's gallery (a photo, the store logo). Absent ⇒ this build cannot. */
   readonly pickPhoto?: PhotoCapture | undefined;
+  /** Keeps a picture pasted into the page as one picked from the files is. Absent ⇒ none is. */
+  readonly keepPhoto?: ((picture: Blob) => Promise<CapturedMedia>) | undefined;
   /** Reads the NIK and name off a KTP just photographed. Absent ⇒ both are typed. */
   readonly readKtp?: KtpReader | undefined;
   /** Absent ⇒ this build cannot print, and no print action shows. */

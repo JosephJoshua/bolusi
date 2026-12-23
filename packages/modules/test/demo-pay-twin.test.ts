@@ -7,14 +7,17 @@
 import { storeClock, storeTime } from '@bolusi/schemas';
 import { expect, test } from 'vitest';
 
+import { payModule } from '../src/index.js';
 import { monthOf } from '../src/pay/queries.js';
 import type { DemoRepairRole } from '../src/repair/demo.js';
 import {
   ending,
   madeUpStore,
   NOBODY,
+  noting,
   realStore,
   settledCount,
+  Told,
   type TwinStore,
 } from './support/twin-stores.js';
 
@@ -33,12 +36,26 @@ function monthBack(at: number, back: number): string {
   return monthOf(storeTime(year, month - back, 15));
 }
 
-async function staffed(store: TwinStore): Promise<World> {
+const ran = new Set<string>();
+const note = noting(ran);
+
+async function staffed(from: TwinStore): Promise<World> {
+  const store: TwinStore = { ...from, pay: (role) => note(from.pay(role)) };
   const worker = store.userOf('technician');
   const owner = store.pay('owner');
   await store.money('owner').run('moveCash', { kind: 'float', amount: 3_000_000, reason: 'Gaji' });
   await owner.run('setStoreCommission', { commissionPercent: null });
   await owner.run('setTerms', { userId: worker, salary: 2_000_000, commissionPercent: null });
+  // The made-up store owes the worker commission already; a new business owes none.
+  const [{ commission }] = (await owner.query('payPerson', { userId: worker, at: store.now() }))
+    .rows;
+  if (commission.owed !== 0) {
+    await owner.run('adjustCommission', {
+      userId: worker,
+      amount: -commission.owed,
+      reason: 'Disamakan',
+    });
+  }
   const { accountId } = await store
     .money('owner')
     .run('saveAccount', { kind: 'transfer', name: 'BRI uji' });
@@ -104,6 +121,68 @@ const leave = as('recordLeave', (w) => ({
   note: null,
 }));
 const REASON = { reason: 'Salah catat' };
+const salesCommission = as('setStoreSalesCommission', () => ({ commissionPercent: 3 }));
+const tax = as('setTax', () => ({ on: true }));
+const personOf = async (w: World, userId: string) =>
+  (await w.pay('owner').query('payPerson', { userId, at: w.now() })).rows[0];
+const SPOT = { latE6: -876_300, lngE6: 131_255_000 };
+const attendance = as('setAttendance', () => ({
+  startMinutes: 8 * 60,
+  graceMinutes: 10,
+  spot: SPOT,
+}));
+const attendanceNow = async (w: World) => {
+  const [{ startMinutes, graceMinutes, spot }] = (
+    await w.pay('owner').query('attendanceSetting', {})
+  ).rows;
+  return new Told([startMinutes, graceMinutes, spot]);
+};
+/** Clocks in or out with a photo taken just now by whoever clocks. */
+const clock = (
+  w: World,
+  kind: 'in' | 'out',
+  role: DemoRepairRole = 'technician',
+  photo: object = {},
+) =>
+  w.pay(role).run('clock', {
+    kind,
+    photo: { ...(w.receipt() as object), userId: w.userOf(role), ...photo },
+  });
+/** Whose clocks today has, and which way. */
+const clocksToday = async (w: World) => {
+  const people = [w.worker, w.userOf('counter')];
+  const [{ clocks }] = (await w.pay('owner').query('attendanceToday', { at: w.now() })).rows;
+  return new Told(
+    clocks
+      .filter((row: Fields) => people.includes(String(row['userId'])))
+      .slice(-2)
+      .map((row: Fields) => [people.indexOf(String(row['userId'])), row['kind']]),
+  );
+};
+/** A deposit of 50.000 by the counter that never reached the bank. */
+const missing = async (w: World, outcome: string | null = 'missing'): Promise<string> => {
+  const { entryId } = await w
+    .money('counter')
+    .run('moveCash', { kind: 'deposit', account: w.bank, amount: 50_000, reason: 'Setor' });
+  if (outcome !== null) await w.money('owner').run('checkPayment', { entryId, outcome });
+  return entryId;
+};
+const asKasbon = async (
+  w: World,
+  depositId: string,
+  over: Fields = {},
+  role: DemoRepairRole = 'owner',
+) =>
+  w.pay(role).run('kasbonFromDeposit', {
+    depositId,
+    userId: w.userOf('counter'),
+    amount: 50_000,
+    account: w.bank,
+    reason: 'Setoran hilang',
+    ...over,
+  });
+const kasbonOf = async (w: World, role: DemoRepairRole) =>
+  (await w.pay('owner').query('kasbon', { userId: w.userOf(role) })).rows[0].balance as number;
 
 /** The month's pay, and how to cancel it as its screen does. */
 async function paid(w: World, over: Fields = {}) {
@@ -295,6 +374,91 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   'pay that is not there cancelled': (w) =>
     w.pay('owner').run('voidPayout', { payoutId: NOBODY, repaymentId: null, paid: 1, ...REASON }),
 
+  // ── the store's settings ──
+  'the sales commission set': async (w) => {
+    await salesCommission(w);
+    return new Told((await personOf(w, w.worker)).storeSalesCommission ?? null);
+  },
+  'the sales commission taken away': async (w) => {
+    await salesCommission(w);
+    await salesCommission(w, { commissionPercent: null });
+  },
+  'the sales commission set by a manager': (w) => salesCommission(w, {}, 'manager'),
+  "the sales commission set by the store's owner": (w) => salesCommission(w, {}, 'storeOwner'),
+  'the sales commission set past all of it': (w) => salesCommission(w, { commissionPercent: 100 }),
+  'PPh 21 switched on': (w) => tax(w),
+  'PPh 21 switched off': async (w) => {
+    await tax(w);
+    await tax(w, { on: false });
+  },
+  'PPh 21 switched on by a manager': (w) => tax(w, {}, 'manager'),
+  "PPh 21 switched on by the store's owner": (w) => tax(w, {}, 'storeOwner'),
+
+  // ── attendance ──
+  'when work starts set': async (w) => {
+    await attendance(w);
+    return attendanceNow(w);
+  },
+  'when work starts taken away': async (w) => {
+    await attendance(w);
+    await attendance(w, { startMinutes: null, spot: null });
+    return attendanceNow(w);
+  },
+  'when work starts set by a manager': (w) => attendance(w, {}, 'manager'),
+  'when work starts set by the counter': (w) => attendance(w, {}, 'counter'),
+  'clocked in': async (w) => {
+    await clock(w, 'in');
+    return clocksToday(w);
+  },
+  'clocked in, then out': async (w) => {
+    await clock(w, 'in');
+    await clock(w, 'out');
+    return clocksToday(w);
+  },
+  'clocked in twice': async (w) => {
+    await clock(w, 'in');
+    await clock(w, 'in');
+    return clocksToday(w);
+  },
+  'two people clocked in': async (w) => {
+    await clock(w, 'in');
+    await clock(w, 'in', 'counter');
+    return clocksToday(w);
+  },
+  'clocked in and out with one photo': async (w) => {
+    const photo = w.receipt() as object;
+    await clock(w, 'in', 'technician', { ...photo, userId: w.worker });
+    return clock(w, 'out', 'technician', { ...photo, userId: w.worker });
+  },
+
+  // ── a deposit that never reached the bank, owed by who took it ──
+  'a missing deposit made a kasbon': async (w) => {
+    const before = await kasbonOf(w, 'counter');
+    await asKasbon(w, await missing(w));
+    return new Told((await kasbonOf(w, 'counter')) - before);
+  },
+  'a missing deposit made a kasbon twice': async (w) => {
+    const depositId = await missing(w);
+    return twice(() => asKasbon(w, depositId));
+  },
+  'a missing deposit made a kasbon of someone else': async (w) =>
+    asKasbon(w, await missing(w), { userId: w.worker }),
+  'a missing deposit made a kasbon for less': async (w) =>
+    asKasbon(w, await missing(w), { amount: 40_000 }),
+  'a missing deposit made a kasbon from the drawer': async (w) =>
+    asKasbon(w, await missing(w), { account: 'cash' }),
+  'a missing deposit made a kasbon by a manager': async (w) =>
+    asKasbon(w, await missing(w), {}, 'manager'),
+  'a deposit not checked made a kasbon': async (w) => asKasbon(w, await missing(w, null)),
+  'a deposit that arrived made a kasbon': async (w) => asKasbon(w, await missing(w, 'matched')),
+  'a deposit that is not there made a kasbon': (w) => asKasbon(w, NOBODY),
+  'a missing deposit made a kasbon again once cancelled': async (w) => {
+    const depositId = await missing(w);
+    const { advanceId } = await asKasbon(w, depositId);
+    await w.pay('owner').run('voidAdvance', { id: advanceId, ...REASON });
+    return asKasbon(w, depositId);
+  },
+
   // ── leave ──
   'leave recorded by a manager': (w) => leave(w, {}, 'manager'),
   'leave recorded by the counter': (w) => leave(w, {}, 'counter'),
@@ -312,4 +476,8 @@ test.each(Object.entries(STEPS))('%s', async (name, step) => {
   const { store } = await realStore(Object.keys(STEPS).indexOf(name) + 1);
   const real = await ending(await staffed(store), step, read);
   expect(await ending(await staffed(await madeUpStore(true)), step, read)).toBe(real);
+});
+
+test('every command of Gaji is done in both stores', () => {
+  expect([...ran].sort()).toEqual(Object.keys(payModule.commands).sort());
 });

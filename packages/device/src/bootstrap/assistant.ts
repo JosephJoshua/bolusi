@@ -5,6 +5,7 @@ import {
   latestSummaryDay,
   storeDayOf,
   type AiFindingVerdict,
+  type App,
   type ChartSpec,
   type MonthCloseReq,
   type OverviewPeriod,
@@ -12,6 +13,8 @@ import {
   type ReportId,
   type ReportOpen,
 } from '@bolusi/schemas';
+
+import { bytesToBase64 } from '@bolusi/core';
 
 import { savedCharts, type SavedChart } from '../models/assistant/charts.js';
 import { overviewModel, type OverviewModel } from '../models/assistant/overview.js';
@@ -33,6 +36,7 @@ import {
   type AssistantOutcome,
   type AssistantTurn,
 } from '../models/assistant/model.js';
+import { assistantReminders, type AssistantReminder } from '../models/assistant/reminders.js';
 
 import type {
   AskFollow,
@@ -41,6 +45,7 @@ import type {
   ChartsPort,
   ConversationsPort,
   MonthOutcome,
+  ReminderRefusal,
   TranscribeOutcome,
   VoiceRecording,
 } from './ai-transport.js';
@@ -96,6 +101,10 @@ export type ConversationsOutcome =
 export type MemoriesListed = { readonly kind: 'listed' } & AssistantMemories;
 export type MemoriesOutcome = MemoriesListed | { readonly kind: ChartsFailure };
 
+export type RemindersOutcome =
+  | { readonly kind: 'listed'; readonly items: readonly AssistantReminder[] }
+  | { readonly kind: ChartsFailure };
+
 export type OpenConversationOutcome =
   | {
       readonly kind: 'opened';
@@ -123,6 +132,8 @@ export interface AssistantControls {
     search: string,
     after: AssistantConversation | null,
   ) => Promise<ConversationsOutcome>;
+  /** A photo sent with a kept question, to show; null when it cannot be read now. Never rejects. */
+  readonly questionPhoto: (conversationId: string, photoId: string) => Promise<string | null>;
   /** A kept conversation, to read and ask on in. Never rejects. */
   readonly openConversation: (id: string) => Promise<OpenConversationOutcome>;
   /**
@@ -142,6 +153,17 @@ export interface AssistantControls {
   readonly sawMemories: (ids: readonly string[]) => Promise<void>;
   /** Whether it learns from their questions by itself. Never rejects. */
   readonly setLearning: (learns: boolean) => Promise<'saved' | ChartsFailure>;
+  /** What the person asked to be told later, newest first. Never rejects. */
+  readonly reminders: () => Promise<RemindersOutcome>;
+  /** Switches on the reminder an answer filled in. Never rejects. */
+  readonly startReminder: (turnId: string) => Promise<'started' | ReminderRefusal | ChartsFailure>;
+  /** Switches one of those on or off. Never rejects. */
+  readonly switchReminder: (
+    id: string,
+    active: boolean,
+  ) => Promise<'switched' | ReminderRefusal | ChartsFailure>;
+  /** Deletes one of those. Never rejects. */
+  readonly removeReminder: (id: string) => Promise<'removed' | ChartsFailure>;
   /** Whether an answer helped. Never rejects. */
   readonly rateTurn: (
     conversationId: string,
@@ -196,6 +218,8 @@ export interface OverviewControls {
 
 export function createAssistantControls(deps: {
   readonly port: AssistantPort;
+  /** The app these are used in. */
+  readonly app: App;
   readonly charts: ChartsPort;
   readonly conversations: ConversationsPort;
   readonly session: Pick<AppSessionController, 'staffContext'>;
@@ -209,6 +233,7 @@ export function createAssistantControls(deps: {
       const outcome = await deps.port(
         {
           actingUserId,
+          app: deps.app,
           question,
           ...(conversationId === undefined ? {} : { conversationId }),
         },
@@ -235,6 +260,12 @@ export function createAssistantControls(deps: {
             more: outcome.res.more,
           }
         : outcome;
+    },
+    questionPhoto: async (conversationId, photoId) => {
+      const actingUserId = acting();
+      if (actingUserId === null) return null;
+      const bytes = await deps.conversations.photo({ actingUserId, conversationId, photoId });
+      return bytes === null ? null : `data:image/jpeg;base64,${bytesToBase64(bytes)}`;
     },
     openConversation: async (id) => {
       const actingUserId = acting();
@@ -291,6 +322,32 @@ export function createAssistantControls(deps: {
       return actingUserId === null
         ? 'denied'
         : deps.conversations.setLearning({ actingUserId, learns });
+    },
+    reminders: async () => {
+      const actingUserId = acting();
+      if (actingUserId === null) return { kind: 'denied' };
+      const outcome = await deps.conversations.reminders({ actingUserId });
+      return outcome.kind === 'listed'
+        ? { kind: 'listed', items: assistantReminders(outcome.res, Date.now()) }
+        : outcome;
+    },
+    startReminder: async (turnId) => {
+      const actingUserId = acting();
+      return actingUserId === null
+        ? 'denied'
+        : deps.conversations.startReminder({ actingUserId, turnId });
+    },
+    switchReminder: async (id, active) => {
+      const actingUserId = acting();
+      return actingUserId === null
+        ? 'denied'
+        : deps.conversations.switchReminder({ actingUserId, id, active });
+    },
+    removeReminder: async (id) => {
+      const actingUserId = acting();
+      return actingUserId === null
+        ? 'denied'
+        : deps.conversations.removeReminder({ actingUserId, id });
     },
     rateTurn: async (conversationId, turnId, helpful) => {
       const actingUserId = acting();
