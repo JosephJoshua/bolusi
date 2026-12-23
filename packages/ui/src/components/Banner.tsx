@@ -151,11 +151,6 @@ const styles = StyleSheet.create({
     paddingVertical: space.md,
     minHeight: touch.min,
   },
-  message: {
-    ...type.bodySm,
-    flex: 1,
-    marginLeft: space.sm,
-  },
   affix: {
     ...type.caption,
     marginLeft: space.sm,
@@ -251,12 +246,12 @@ export function Banner({
   const summary = (
     <>
       {inline === null ? (
-        <>
-          {glyph}
-          <Text testID={`${testID}.message`} style={[styles.message, { color: fg }]}>
+        <View style={[styles.messageLine, styles.withAction]}>
+          <View style={styles.firstLine}>{glyph}</View>
+          <Text testID={`${testID}.message`} style={[styles.actionMessage, { color: fg }]}>
             {message}
           </Text>
-        </>
+        </View>
       ) : (
         // The icon sits on the message's first line, beside or above its action.
         <View style={styles.withAction}>

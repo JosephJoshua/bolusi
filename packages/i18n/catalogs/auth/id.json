@@ -1611,7 +1611,7 @@
         "reopen": "Buka lagi"
       },
       "tooEarly": "Dapat ditutup mulai {day}",
-      "earlierOpen": "Tutup bulan sebelumnya dulu",
+      "earlierOpen": "Tutup bulan sebelumnya terlebih dahulu",
       "closeTitle": "Tutup {month}?",
       "closeBody": "Angka {month} tidak berubah lagi. Catatan yang masuk setelah ini dihitung di {next} sebagai Koreksi bulan lalu.",
       "reopenTitle": "Buka lagi {month}?",
@@ -2125,7 +2125,7 @@
       "deletedCount": "{count} dihapus",
       "deletedAt": "Dihapus {when}",
       "editedAt": "Sebelum diedit {when}",
-      "search": "Cari nama orang atau grup",
+      "search": "Cari orang atau grup",
       "none": "Belum ada percakapan",
       "noneHint": "Percakapan karyawan tampil di sini setelah ada pesan.",
       "noMatch": "Tidak ada percakapan dengan nama itu",

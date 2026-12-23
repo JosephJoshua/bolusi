@@ -462,9 +462,10 @@ export function PageHeader({
           {title}
         </h1>
       </div>
-      <div className="flex min-w-0 flex-1 basis-48 items-center">{children}</div>
+      {/* Never narrower than what it holds, or that would lie under the actions. */}
+      <div className="flex min-w-min flex-1 basis-48 items-center">{children}</div>
       {actions === undefined ? null : (
-        <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-3">
+        <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-3 text-button-end">
           {actions}
         </div>
       )}

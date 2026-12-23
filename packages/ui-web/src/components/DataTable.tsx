@@ -48,7 +48,6 @@ declare module '@tanstack/react-table' {
 
 const ROW_PADDING = 48; // px-6 on both sides
 const COLUMN_GAP = 12; // gap-x-3
-const SCROLLBAR = 16; // the gutter both row groups reserve
 
 /** The smallest width a grid track can take: its fixed size, or the minimum of its `minmax`. */
 function trackMinimum(track: string): number {
@@ -69,8 +68,7 @@ export function foldColumns(
   const needed = (shown: readonly { readonly track: string }[]): number =>
     shown.reduce((sum, column) => sum + trackMinimum(column.track), 0) +
     COLUMN_GAP * Math.max(0, shown.length - 1) +
-    ROW_PADDING +
-    SCROLLBAR;
+    ROW_PADDING;
   let shown = [...columns];
   const folded: string[] = [];
   const order = columns
@@ -106,7 +104,6 @@ export function fitTracks(tracks: readonly string[], width: number): string {
   const room =
     width -
     ROW_PADDING -
-    SCROLLBAR -
     COLUMN_GAP * Math.max(0, tracks.length - 1) -
     tracks.reduce((sum, track) => sum + trackMinimum(track), 0);
   const frs = flexible.reduce((sum, track) => sum + (track?.fr ?? 0), 0);
@@ -430,12 +427,9 @@ export function DataTable<T>({
       ref={frameRef}
       className="flex min-h-0 flex-1 flex-col"
     >
-      {/* Both row groups reserve the scrollbar's width so the header lines up with the rows. */}
-      <div
-        role="rowgroup"
-        className="overflow-hidden border-y border-border [scrollbar-gutter:stable]"
-      >
-        {/* The band stops where the rows' dividers stop, before the scrollbar's space. */}
+      {/* The columns are sized from the table's whole width, so they line up with the rows and end
+          on the page's right edge whether or not a scrollbar stands in the rows' right padding. */}
+      <div role="rowgroup" className="shrink-0 overflow-hidden border-y border-border">
         {table.getHeaderGroups().map((group) => (
           <div
             key={group.id}
@@ -521,14 +515,14 @@ export function DataTable<T>({
             : undefined
         }
         onKeyDown={onKeyDown}
-        className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden [scrollbar-gutter:stable] focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset"
+        className="relative min-h-0 flex-1 overflow-y-auto overflow-x-hidden focus:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-inset"
       >
         {(loading || arriving) && modelRows.length === 0 ? (
           Array.from({ length: SKELETON_ROWS }, (_, index) => (
             <div
               key={index}
               aria-hidden
-              className="grid items-center justify-start gap-x-3 border-b border-border px-6"
+              className="grid items-center justify-start gap-x-3 border-b border-border pl-6"
               style={{ gridTemplateColumns: template, height: rowHeight }}
             >
               {visibleColumns.map((column) => (
@@ -539,7 +533,8 @@ export function DataTable<T>({
         ) : modelRows.length === 0 ? (
           empty
         ) : (
-          <div style={{ height: virtualizer.getTotalSize() }} className="relative">
+          // Clipped at the scrollbar the rows run under, or focusing one would scroll them sideways.
+          <div style={{ height: virtualizer.getTotalSize() }} className="relative overflow-x-clip">
             {items.map((item) => {
               const row = modelRows[item.index]!;
               const selected = row.id === selectedId;
@@ -563,12 +558,15 @@ export function DataTable<T>({
                   }}
                   onDoubleClick={activateOnClick ? undefined : () => onActivate?.(row.original)}
                   className={clsx(
-                    'absolute inset-x-0 grid cursor-pointer justify-start gap-x-3 border-b border-border px-6 transition-colors',
-                    rowAlign === 'start' ? 'items-start pt-3' : 'items-center',
+                    'absolute left-0 grid cursor-pointer justify-start gap-x-3 border-b border-border px-6 transition-colors',
+                    rowAlign === 'start' ? 'items-start py-3' : 'items-center py-2',
                     selected || ticked ? 'bg-info-bg' : 'hover:bg-surface-alt',
                   )}
                   style={{
                     gridTemplateColumns: template,
+                    // The table's whole width, scrollbar included, as the header has: it stands in
+                    // the row's right padding.
+                    width: width > 0 ? width : '100%',
                     minHeight: rowHeight,
                     transform: `translateY(${String(item.start)}px)`,
                   }}

@@ -209,11 +209,10 @@ export function PaySurface({
             chrome={chrome}
             userId={view.userId}
             balance={view.balance}
-            onDone={(amount) =>
+            onDone={() =>
               done(
                 home(view.userId),
                 tpay('pay.repay.doneFor', {
-                  amount: formatMoney(amount),
                   name: nameWhole(name(view.userId)),
                 }),
               )
@@ -233,7 +232,6 @@ export function PaySurface({
               done(
                 home(view.userId),
                 tpay('pay.payout.doneFor', {
-                  month: monthText(view.statement.month),
                   name: nameWhole(name(view.userId)),
                 }),
               )

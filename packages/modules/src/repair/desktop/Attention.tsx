@@ -601,7 +601,7 @@ export function AttentionPage({
                         bodyRef={tableRef}
                         // Two lines a row when some text in the section wraps, one when all of
                         // it is short; a line more for each column whose text moved under the title.
-                        rowHeight={attentionRowHeight(sectionItems, foldedUnder)}
+                        rowHeight={56}
                         rowAlign="start"
                         onHiddenChange={setHiddenColumns}
                         empty={null}
@@ -806,6 +806,7 @@ function RecurringPane({
           <p className="mt-1 text-body text-text-muted">{copy.month}</p>
         </div>
         <Button
+          edge="end"
           label={t('core.action.close')}
           icon={X}
           variant="text"
@@ -813,7 +814,7 @@ function RecurringPane({
           data-testid={`${testId}.close`}
         />
       </header>
-      <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 py-4">
+      <div className="flex min-h-0 flex-1 flex-col gap-6 scroll-pane-6 py-4">
         <FactGrid>
           <Fact label={tm('money.recurring.amount')} value={copy.amount} />
           <Fact label={tm('money.recurring.dueLabel')} value={copy.dueDate} />
@@ -896,6 +897,7 @@ function FlaggedPane({
           )}
         </div>
         <Button
+          edge="end"
           label={t('core.action.close')}
           icon={X}
           variant="text"
@@ -903,7 +905,7 @@ function FlaggedPane({
           data-testid={`${testId}.close`}
         />
       </header>
-      <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 py-4">
+      <div className="flex min-h-0 flex-1 flex-col gap-6 scroll-pane-6 py-4">
         {line.on === null && line.note === null ? null : (
           <div className="flex flex-col gap-1">
             {line.on === null ? null : (
@@ -1356,29 +1358,6 @@ function attentionColumns(
 
 /** A value longer than an amount in the millions ("Lebih Rp 200.000") never wraps, so its column is wider. */
 const PLAIN_AMOUNT = 13;
-
-/** Text longer than this may wrap in its column at the narrowest width, so its rows get two lines. */
-const ONE_LINE = 26;
-
-/**
- * A section's row height: one line of text, or two when any of its text may wrap, and a line more
- * for each of what it is on, why, and who and when that moved under the title.
- */
-function attentionRowHeight(items: readonly RankedRow[], hidden: readonly string[]): number {
-  const wraps = items.some(
-    ({ line }) =>
-      line.what.length > ONE_LINE ||
-      (!hidden.includes('on') && (line.on?.length ?? 0) > ONE_LINE) ||
-      (!hidden.includes('note') && (line.note?.length ?? 0) > ONE_LINE) ||
-      (!hidden.includes('meta') && line.meta.length > ONE_LINE),
-  );
-  const under = (['on', 'note', 'meta'] as const).filter(
-    (column) =>
-      hidden.includes(column) &&
-      items.some(({ line }) => (column === 'meta' ? line.meta !== '' : line[column] !== null)),
-  ).length;
-  return (wraps ? 76 : 60) + 18 * under;
-}
 
 /**
  * A request answered on its row: Tolak beside Setujui, each naming the row to a screen reader. Both

@@ -288,7 +288,6 @@ export function useRefund(target: MoneyTarget, done: MoneyFormDone): RefundForm 
         ? {
             title: tm('money.refund.confirmTitle', { amount: formatMoney(input.amount) }),
             message: tm('money.refund.confirmMessage', {
-              amount: formatMoney(input.amount),
               name: who,
               method: method.label,
             }),

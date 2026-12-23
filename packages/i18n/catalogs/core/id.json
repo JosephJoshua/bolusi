@@ -299,7 +299,7 @@
   },
   "bulk": {
     "selected": "{count} dipilih",
-    "clear": "Hapus pilihan",
+    "clear": "Kosongkan pilihan",
     "checkAll": "Pilih semua",
     "checkRow": "Pilih {name}",
     "refused": "{count} tidak dapat diubah:"

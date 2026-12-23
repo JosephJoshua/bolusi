@@ -19,7 +19,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import type { DiscardGuard, StepBack } from '../../screen-kit/index.js';
+import { useDoneNote, type DiscardGuard, type StepBack } from '../../screen-kit/index.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
 
@@ -56,7 +56,7 @@ export function RecurringCostsSurface({
 }: RecurringCostsSurfaceProps): React.JSX.Element {
   const costs = useRecurringCosts();
   const [view, setView] = useState<RecurringView>({ kind: 'list' });
-  const [notice, setNotice] = useState<string | null>(null);
+  const { note: notice, say: setNotice } = useDoneNote();
   const guardRef = useRef<DiscardGuard | null>(null);
   const registerGuard = useCallback(
     (guard: DiscardGuard | null): void => {

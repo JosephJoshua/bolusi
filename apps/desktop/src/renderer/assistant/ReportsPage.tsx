@@ -118,7 +118,7 @@ export function ReportsPage({
           testId={`${TEST_ID}.tabs`}
         />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-4 pb-6">
+      <div className="min-h-0 flex-1 scroll-pane-6 pt-4 pb-6">
         <div className="flex flex-col gap-4">
           {failed === null ? null : (
             <Banner
@@ -165,6 +165,7 @@ export function ReportsPage({
                 align="start"
                 trigger={
                   <Button
+                    edge="start"
                     variant={period.kind === 'preset' ? 'text' : 'secondary'}
                     icon={CalendarDays}
                     label={
@@ -575,6 +576,7 @@ function RecordsDialog({
           )}
           {download === null || table === null || table.rows.length === 0 ? null : (
             <Button
+              edge="end"
               variant="text"
               icon={FileDown}
               label={download.label}
@@ -726,6 +728,7 @@ function ReportTable({
             )}
             {download === null ? null : (
               <Button
+                edge="end"
                 variant="text"
                 icon={FileDown}
                 label={download.label}

@@ -40,6 +40,7 @@ import {
   useThumbnailState,
   type ActionRunner,
   type DiscardGuard,
+  useDoneNote,
 } from '../../screen-kit/index.js';
 import { DayField } from '../../screen-kit/screens/day-field.js';
 import { DayStepper } from '../../screen-kit/screens/day-stepper.js';
@@ -246,7 +247,7 @@ export function AttendanceSurface({
   onRegisterDiscardGuard,
 }: AttendanceSurfaceProps): React.JSX.Element {
   const [view, setView] = useState<AttendanceView>({ kind: 'list' });
-  const [notice, setNotice] = useState<string | null>(null);
+  const { note: notice, say: setNotice } = useDoneNote();
   const toList = (): void => {
     onRegisterBack?.(null);
     setView({ kind: 'list' });

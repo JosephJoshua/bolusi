@@ -245,6 +245,7 @@ function CategoryDialog({
             {edit.canRemove ? (
               <span className="mr-auto">
                 <Button
+                  edge="start"
                   label={tsales('sales.categories.removeNamed')}
                   variant="dangerText"
                   onClick={() => setRemoving(true)}

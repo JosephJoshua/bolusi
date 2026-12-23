@@ -375,7 +375,7 @@ function GradeTermsField({
 }): React.JSX.Element {
   return (
     <div
-      className="mb-1 flex flex-wrap items-center gap-x-6 gap-y-2"
+      className="mb-1 mt-2 flex flex-wrap items-center gap-x-6 gap-y-2"
       role="group"
       aria-label={`${tn('repair.options.grades')}: ${name}`}
       data-testid={testId}
@@ -623,7 +623,7 @@ function SwitchOnly({
 /** The save bar, pinned to the bottom of the settings view while the form scrolls. */
 export function FormFooter({ children }: { readonly children: ReactNode }): React.JSX.Element {
   return (
-    <div className="sticky bottom-0 z-10 -mx-6 -mb-6 mt-auto flex flex-wrap items-center justify-end gap-3 border-t border-border bg-surface px-6 py-3">
+    <div className="sticky bottom-0 z-10 -mb-6 mt-auto flex flex-wrap items-center justify-end gap-3 border-t border-border bg-surface scroll-pane-bleed-6 py-3">
       {children}
     </div>
   );

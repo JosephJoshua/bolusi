@@ -330,6 +330,7 @@
     "categorySaved": "Price category changed.",
     "bonSaved": "Credit limit changed.",
     "notFound": "This customer is not in this store",
+    "noPhone": "No phone number yet",
     "nothingYet": "No repairs or purchases yet",
     "bonOf": "Credit limit {amount}",
     "bonOwn": "{amount} · own limit",

@@ -1156,6 +1156,7 @@ function Room({
         </Tooltip>
         {conversation.kind === 'direct' ? null : (
           <Button
+            edge="end"
             label={
               conversation.kind === 'group'
                 ? t('auth.chat.group.info')
@@ -1178,7 +1179,7 @@ function Room({
         onWheel={() => (shownFind.current = null)}
         onPointerDown={() => (shownFind.current = null)}
         onKeyDown={() => (shownFind.current = null)}
-        className="flex min-h-0 flex-1 flex-col overflow-y-auto px-6 py-4"
+        className="flex min-h-0 flex-1 flex-col scroll-pane-6 py-4"
         data-testid={`${TEST_ID}.lines`}
       >
         <div className="mx-auto mt-auto flex w-full max-w-4xl flex-col gap-1">

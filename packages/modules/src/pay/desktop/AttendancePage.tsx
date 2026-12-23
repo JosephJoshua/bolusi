@@ -41,7 +41,7 @@ import { DayField } from '../../screen-kit/desktop/day-field.js';
 import { ActionError, QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
 import { PickList } from '../../screen-kit/desktop/pick-list.js';
 import { TableFrame } from '../../screen-kit/desktop/table.js';
-import { capturedThumbnailRef, useThumbnailState } from '../../screen-kit/index.js';
+import { capturedThumbnailRef, useDoneNote, useThumbnailState } from '../../screen-kit/index.js';
 import { tableView, useTableView } from '../../screen-kit/table-view.js';
 
 import {
@@ -200,7 +200,7 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
   const [opened, setOpened] = useState<DayRowItem | null>(null);
   const [setOpen, setSetOpen] = useState(false);
   const [leaveFor, setLeaveFor] = useState<LeaveStartWith | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const { note: notice, say: setNotice } = useDoneNote();
   const testId = 'pay.attendance.desk';
   const recordsLeave = attendance.canRecordLeave && attendance.leavePeople.length > 0;
   const columns = useMemo(() => attendanceColumns(), []);
@@ -784,7 +784,6 @@ function LeaveDialog({
       onSubmit={form.submit}
       submitDisabled={form.missing !== null}
       hint={form.missing === null ? null : tpay(form.missing)}
-      summary={<span className="text-small text-text-muted">{tpay('pay.leave.noPay')}</span>}
       testId={testId}
     >
       {start.userId === null ? (
@@ -811,6 +810,7 @@ function LeaveDialog({
           onChange={form.setKind}
           testId={`${testId}.kind`}
         />
+        <p className="mt-2 text-small text-text-muted">{tpay('pay.leave.noPay')}</p>
       </div>
       <div className="flex flex-col gap-4">
         <div role="group" aria-label={tpay('pay.leave.from')}>
@@ -927,6 +927,7 @@ function AttendanceSettingDialog({
         labelAside={
           form.mapUrl === null ? undefined : (
             <ButtonLink
+              edge="end"
               label={tpay('pay.attendance.seeMap')}
               href={form.mapUrl}
               target="_blank"

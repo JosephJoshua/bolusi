@@ -37,8 +37,8 @@ export type HandoverTicket = Pick<
 >;
 
 /**
- * Why a handover cannot finish yet, first things first: the owner, the QR, the payment, the checks,
- * then whichever of the photo and the signature is still missing.
+ * Why a handover cannot finish yet, in the order the form asks: the owner, a QR already shown, the
+ * checks, the payment, then whichever of the photo and the signature is still missing.
  */
 export function handoverHint(state: {
   readonly ownerNeeded: boolean;
@@ -51,8 +51,8 @@ export function handoverHint(state: {
   const { ownerNeeded, free, payment, checksBlock, photo, signature } = state;
   if (ownerNeeded) return freeHandoverHintKey(free);
   if (payment.qris.pending > 0) return 'repair.hint.handoverQris';
-  if (!payment.settled) return payLaterHintKey(payment);
   if (checksBlock) return 'repair.hint.handoverChecks';
+  if (!payment.settled) return payLaterHintKey(payment);
   if (photo === null && signature === null) return 'repair.hint.handover';
   return photo === null ? 'repair.hint.handoverPhoto' : 'repair.hint.handoverSignature';
 }

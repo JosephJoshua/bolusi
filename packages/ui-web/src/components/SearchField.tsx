@@ -69,7 +69,7 @@ export const SearchField = forwardRef<
           }
         }}
         data-testid={testId}
-        className="h-10 w-full rounded-sm border border-border bg-surface-alt pl-10 pr-12 text-body text-text placeholder:text-text-muted transition-colors focus:border-primary focus:bg-surface focus:outline-none focus:ring-2 focus:ring-primary/25 [&::-webkit-search-cancel-button]:hidden"
+        className="h-10 w-full rounded-sm border border-border bg-surface-alt pl-10 pr-10 text-body text-text placeholder:text-text-muted transition-colors focus:border-primary focus:bg-surface focus:outline-none focus:ring-2 focus:ring-primary/25 [&::-webkit-search-cancel-button]:hidden"
       />
       <div className="absolute inset-y-0 right-2 flex items-center">
         {value === '' ? (

@@ -70,7 +70,7 @@ export function DeviceSetupPage({
         }
       />
       <div
-        className="min-h-0 flex-1 overflow-y-auto border-t border-border px-6"
+        className="min-h-0 flex-1 scroll-pane-6 border-t border-border"
         data-testid={`desktop.setup.${step}`}
       >
         <div className="mx-auto flex w-full max-w-3xl flex-col gap-4 py-6">
@@ -184,7 +184,7 @@ function Ready({
 
   return (
     <div
-      className="flex min-h-0 flex-1 flex-col items-center overflow-y-auto px-6 py-12"
+      className="flex min-h-0 flex-1 flex-col items-center scroll-pane-6 py-12"
       data-testid="desktop.setup.done"
     >
       <div className="flex w-full max-w-xl flex-col items-center gap-6 text-center">

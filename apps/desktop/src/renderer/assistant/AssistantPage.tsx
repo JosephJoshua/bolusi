@@ -318,7 +318,7 @@ export function AssistantPage({
             onClick={() => openSummary()}
             data-testid={`${TEST_ID}.summaryOpen`}
           />
-          <div className="-mx-2 flex flex-col">
+          <nav className="-mx-2 flex flex-col">
             <ListLink
               icon={Bell}
               label={t('auth.assistant.reminder.title')}
@@ -339,7 +339,7 @@ export function AssistantPage({
               }}
               testId={`${TEST_ID}.memoriesOpen`}
             />
-          </div>
+          </nav>
           <h2 className="text-small font-semibold text-text-muted">
             {t('auth.assistant.history.title')}
           </h2>

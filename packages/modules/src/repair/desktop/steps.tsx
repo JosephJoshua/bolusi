@@ -1799,6 +1799,7 @@ export function HandoverDialog({
               <h3 className="text-body font-semibold text-text">{tn('repair.handover.payment')}</h3>
               {payment.access.kind === 'none' ? null : (
                 <Button
+                  edge="end"
                   label={tn(payment.unpaid ? 'repair.handover.payNow' : 'repair.handover.payLater')}
                   variant="text"
                   size="sm"

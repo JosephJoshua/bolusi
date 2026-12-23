@@ -487,7 +487,7 @@ function BookingPane({
           data-testid={`${pane}.close`}
         />
       </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-4 pb-4">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 scroll-pane-4 pb-4">
         <QueryPanel query={view.query} onRetry={view.retry}>
           {(row) => (
             <>

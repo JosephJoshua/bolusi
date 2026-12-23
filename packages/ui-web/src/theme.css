@@ -111,6 +111,35 @@
   }
 }
 
+/*
+ * A page or pane that scrolls down, with its own side padding (`scroll-pane-6`): the scrollbar stands
+ * inside the right padding, so what scrolls ends on the same edge as the header and the buttons
+ * around it, and nothing changes width when the content grows past the window.
+ */
+@utility scroll-pane-* {
+  overflow-y: auto;
+  scrollbar-gutter: stable;
+  padding-left: --spacing(--value(integer));
+  padding-right: max(0px, calc(--spacing(--value(integer)) - var(--b-scrollbar, 0px)));
+}
+
+/* A bar in such a pane that runs from edge to edge (`scroll-pane-bleed-6`), up to the scrollbar. */
+@utility scroll-pane-bleed-* {
+  --b-pane-end: max(0px, calc(--spacing(--value(integer)) - var(--b-scrollbar, 0px)));
+  margin-left: calc(-1 * --spacing(--value(integer)));
+  margin-right: calc(-1 * var(--b-pane-end));
+  padding-left: --spacing(--value(integer));
+  padding-right: var(--b-pane-end);
+}
+
+/* The end of a row that holds actions: a text button there gives its padding back, so its words, not
+ * its unseen box, end on the edge. */
+@utility text-button-end {
+  > [data-text-button]:last-child {
+    margin-right: --spacing(-2);
+  }
+}
+
 @utility tabular {
   font-variant-numeric: tabular-nums;
 }

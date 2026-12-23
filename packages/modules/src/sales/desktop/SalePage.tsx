@@ -200,7 +200,7 @@ export function SalePage({
             clearLabel={t('core.action.clearSearch')}
             shortcut="/"
             autoFocus
-            className="w-full min-w-[220px] max-w-[520px]"
+            className="w-full min-w-[228px] max-w-[520px]"
             testId={`${testId}.search`}
           />
           {sale.paketList.length > 0 ? (
@@ -209,6 +209,7 @@ export function SalePage({
               label={tsales('sales.paket.open')}
               icon={Gift}
               variant="secondary"
+              size="field"
               onClick={() => setPickingPaket(true)}
               className="ml-3 shrink-0"
               data-testid={`${testId}.paketsOpen`}
@@ -221,6 +222,7 @@ export function SalePage({
               label={tsales('sales.order.open')}
               icon={MessageSquareText}
               variant="secondary"
+              size="field"
               onClick={() => setReadingOrder(true)}
               className={`ml-3 shrink-0 ${WORDS_FROM_1360}`}
               title={tsales('sales.order.open')}
@@ -236,6 +238,7 @@ export function SalePage({
               label={otherCarts.label}
               icon={sale.paidCarts.length > 0 ? ShoppingCart : PauseCircle}
               variant="secondary"
+              size="field"
               onClick={() => setViewingHeld(true)}
               className="ml-3 shrink-0 max-[1599px]:[&>span]:hidden"
               trailing={
@@ -247,7 +250,7 @@ export function SalePage({
             />
           )}
         </PageHeader>
-        <div className="min-h-0 flex-1 overflow-auto px-6 pb-6">
+        <div className="min-h-0 flex-1 scroll-pane-6 pb-6">
           {sale.full ? (
             <div className="pb-3">
               <Banner tone="warning" message={tsales('sales.sell.full', { max: MAX_SALE_LINES })} />
@@ -291,7 +294,7 @@ export function SalePage({
                       <col />
                       <col className="w-[72px]" />
                       <col className="w-[128px]" />
-                      <col className="w-[104px]" />
+                      <col className="w-[112px]" />
                     </colgroup>
                     <thead>
                       <tr className="border-b border-border text-small text-text-muted">
@@ -878,7 +881,7 @@ function CartPane({
           />
         </div>
       )}
-      <div className="min-h-0 flex-1 overflow-auto px-4">
+      <div className="min-h-0 flex-1 scroll-pane-4">
         {sale.lines.length === 0 ? (
           <StatePanel
             icon={ShoppingCart}
@@ -887,7 +890,7 @@ function CartPane({
           />
         ) : (
           <>
-            <div className="flex items-center justify-between pt-3">
+            <div className="flex items-center justify-between overflow-x-clip pt-3">
               <span className="text-small font-semibold text-text">
                 {tsales('sales.sell.cartSummary', { pieces: sale.pieces })}
               </span>

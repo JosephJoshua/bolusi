@@ -58,7 +58,7 @@ export function MarginPane({
           data-testid={`${TEST_ID}.close`}
         />
       </header>
-      <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 py-4">
+      <div className="flex min-h-0 flex-1 flex-col gap-6 scroll-pane-6 py-4">
         <ActionError errorCode={answers.runner.errorCode} onDismiss={answers.runner.clearError} />
         {/* The part watched, where it comes from, and the way to name another beside it. */}
         <div className="flex flex-col items-start gap-1">

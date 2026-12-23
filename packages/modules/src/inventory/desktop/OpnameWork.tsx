@@ -198,14 +198,16 @@ export function OpnameWork({
             <span className="break-words text-body text-text">
               {opnameScopeText(opname, categories)}
             </span>
-            <Progress
-              done={opname.countedCount}
-              total={opname.partCount}
-              unit={ti('inventory.opname.progressUnit')}
-              label={opnameProgressText(opname)}
-              testId={`${testId}.progress`}
-            />
-            {review === null ? null : (
+            {/* The review's own filters count what is left, damaged parts included. */}
+            {review === null ? (
+              <Progress
+                done={opname.countedCount}
+                total={opname.partCount}
+                unit={ti('inventory.opname.progressUnit')}
+                label={opnameProgressText(opname)}
+                testId={`${testId}.progress`}
+              />
+            ) : (
               <span className="flex flex-wrap gap-x-1.5 text-body" data-testid={`${testId}.totals`}>
                 <span className="whitespace-nowrap text-text-muted">
                   {ti('inventory.opname.review.missing', { count: review.missingQty })}

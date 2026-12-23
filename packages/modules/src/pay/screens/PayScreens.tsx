@@ -61,6 +61,7 @@ import {
   usePayAccountNames,
   useAskedText,
   useStaffName,
+  whenInText,
   whenText,
   kasbonFact,
 } from '../statement-view.js';
@@ -360,7 +361,7 @@ function MonthSummary({
           {paid !== null ? (
             <Text style={styles.status} testID={`${testID}.paidOn`}>
               {tpay('pay.person.paidOn', {
-                time: whenText(paid.createdAt),
+                time: whenInText(paid.createdAt),
                 account: nameWhole(accountName(paid.account)),
               })}
             </Text>

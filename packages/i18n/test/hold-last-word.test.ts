@@ -11,6 +11,20 @@ describe('holdLastWord', () => {
     expect(holdLastWord('Ganti layar (Original)')).toBe('Ganti layar (Original)');
   });
 
+  it('leaves the first of three words company', () => {
+    expect(holdLastWord('Tekan Selesai hitung')).toBe('Tekan Selesai hitung');
+    expect(holdLastWord('Lalu tekan Selesai hitung')).toBe('Lalu tekan Selesai hitung');
+    expect(holdLastWord('Lalu tekan tombol Simpan')).toBe('Lalu tekan tombol\u00A0Simpan');
+  });
+
+  it('keeps a single letter with its hyphen', () => {
+    expect(holdLastWord('Konektor cas Type-C Oppo A57/A77')).toBe(
+      'Konektor cas Type-\u2060C Oppo\u00A0A57/A77',
+    );
+    expect(holdLastWord('Semua Samsung A-series yang lama')).toContain('A-\u2060series');
+    expect(holdLastWord('Tidak boleh di-reset sekarang juga')).toContain('di-reset');
+  });
+
   it('lets the last fact of a line stand alone', () => {
     expect(holdLastWord('Yohanis Mandowen · K7Q-0031')).toBe('Yohanis Mandowen · K7Q-0031');
   });

@@ -63,6 +63,7 @@ export function ReceiptButtons({
       {receipt.invoice === null ? null : (
         <div>
           <Button
+            edge="start"
             label={tsales('sales.invoice.print')}
             icon={FileText}
             variant="text"
@@ -82,6 +83,7 @@ export function ReceiptButtons({
             action={
               receipt.problem !== null && onOpenSettings !== undefined ? (
                 <Button
+                  edge="start"
                   label={tsales('sales.receipt.openSettings')}
                   size="sm"
                   variant="text"

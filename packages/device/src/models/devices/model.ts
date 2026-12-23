@@ -1,7 +1,7 @@
 // "Perangkat" (owner decision 2026-11-25): the store's phones and PCs, and blocking a lost one. Both
 // apps render these rows; the wording and order live here once.
 import type { DeviceRequest, RegisteredDevice, StaffAdminFailure } from '@bolusi/core';
-import { formatDateTime, formatRelative, t } from '@bolusi/i18n';
+import { formatDateTime, formatDayTimeInText, formatRelative, t } from '@bolusi/i18n';
 
 /** One device as the list shows it. */
 export interface DeviceRow {
@@ -123,7 +123,7 @@ function toRow(device: RegisteredDevice, context: DeviceListContext): DeviceRow 
 export function blockConsequence(row: DeviceRow): string {
   return row.lastSyncAt === null
     ? t('auth.devices.blockBodyNever')
-    : t('auth.devices.blockBody', { time: formatDateTime(row.lastSyncAt) });
+    : t('auth.devices.blockBody', { time: formatDayTimeInText(row.lastSyncAt) });
 }
 
 /** Why loading or blocking failed, in the owner's words. */

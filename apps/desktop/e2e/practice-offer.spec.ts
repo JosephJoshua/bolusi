@@ -55,7 +55,7 @@ for (const [width, height] of [
     const offer = page.getByTestId('repair.desk.practice.offer');
 
     // Siti starts it: her first lesson, then back at work without being asked again.
-    await expect(offer).toContainText('Ingin belajar dulu?');
+    await expect(offer).toContainText('Ingin belajar terlebih dahulu?');
     await picture('offer');
     await page.getByTestId('repair.desk.practice.offer.begin').click();
     await page.getByTestId('repair.desk.lessons').waitFor();

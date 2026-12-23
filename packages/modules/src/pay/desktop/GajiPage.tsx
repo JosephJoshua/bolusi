@@ -87,6 +87,7 @@ import {
   usePayAccountNames,
   useAskedText,
   useStaffName,
+  whenInText,
   whenText,
   kasbonFact,
 } from '../statement-view.js';
@@ -688,8 +689,8 @@ function PersonPane({
           testId={`${testId}.withdrawConfirm`}
         />
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
-        <div className="flex flex-col gap-8 px-6 pb-10 pt-4">
+      <div className="min-h-0 flex-1 scroll-pane-6">
+        <div className="flex flex-col gap-8 pb-10 pt-4">
           {notice === null ? null : (
             <Banner
               tone="success"
@@ -750,9 +751,7 @@ function PersonPane({
           userId={userId}
           balance={task.balance}
           onClose={close}
-          onDone={(amount) =>
-            done(tpay('pay.repay.doneFor', { amount: formatMoney(amount), name: nameWhole(title) }))
-          }
+          onDone={() => done(tpay('pay.repay.doneFor', { name: nameWhole(title) }))}
         />
       ) : task.kind === 'payout' ? (
         <PayMonthDialog
@@ -763,7 +762,6 @@ function PersonPane({
           onDone={() =>
             done(
               tpay('pay.payout.doneFor', {
-                month: monthText(task.statement.month),
                 name: nameWhole(title),
               }),
             )
@@ -825,7 +823,7 @@ function Summary({
           <Button
             label={tpay('pay.person.setTerms')}
             variant="text"
-            className="-mr-3"
+            edge="end"
             onClick={onTerms}
             data-testid={`${testId}.setTerms`}
           />
@@ -859,7 +857,7 @@ function Summary({
             {paid !== null ? (
               <span className="text-small text-text-muted" data-testid={`${testId}.paidOn`}>
                 {tpay('pay.person.paidOn', {
-                  time: whenText(paid.createdAt),
+                  time: whenInText(paid.createdAt),
                   account: accountName(paid.account),
                 })}
               </span>
@@ -1013,7 +1011,7 @@ function KasbonHistory({
       // The section's moves sit at the end of its title, so the facts under it keep their grid.
       action={
         onKasbon === undefined && !repay ? undefined : (
-          <span className="-mr-3 flex items-center gap-1">
+          <span className="text-button-end flex items-center gap-1">
             {repay ? (
               <Button
                 label={tpay('pay.person.repay')}

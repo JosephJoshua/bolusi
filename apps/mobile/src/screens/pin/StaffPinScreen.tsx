@@ -209,7 +209,7 @@ export function StaffPinScreen({
           onBack={back}
           bottomAction={
             <Button
-              label={t('auth.pin.staff.handedOver', { name: target.name })}
+              label={t('auth.pin.staff.handedOver')}
               onPress={() => dispatchReset({ kind: 'proceed' })}
               testID="staff-pin-proceed"
             />

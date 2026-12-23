@@ -220,6 +220,7 @@ export function PaymentLines({
                     <Button
                       label={tm('money.qris.show')}
                       icon={QrCode}
+                      size="field"
                       disabled={!qrAmountOk(line) || entry.overpaid > 0}
                       onClick={() => qris.show(line.key)}
                       data-testid={`${id}.showQr`}
@@ -303,6 +304,7 @@ export function PaymentLines({
         // Nothing left to pay (a QR took it all): there is nothing to split.
         (entry.paid > 0 || entry.remaining > 0) ? (
           <Button
+            edge="start"
             label={tm('money.pay.addMethod')}
             icon={Plus}
             variant="text"
