@@ -12,6 +12,7 @@ import { useState } from 'react';
 import type { MoneyCategory } from '../categories.js';
 import { categoryRows, useCategoryForm, useMoneyCategories } from '../category-settings.js';
 import { CATEGORY_KINDS, MAX_CATEGORY_NAME, type CategoryKind } from '../constants.js';
+import { useDoneNote } from '../../screen-kit/index.js';
 import { tm } from '../i18n.js';
 import type { MoneyCategoryLists } from '../queries.js';
 
@@ -30,7 +31,7 @@ interface Editing {
 export function MoneyCategoriesSettings(): React.JSX.Element {
   const lists = useMoneyCategories();
   const [editing, setEditing] = useState<Editing | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const { note: notice, say: setNotice } = useDoneNote();
   const testId = 'money.desk.categories';
   const open = (next: Editing): void => {
     setNotice(null);

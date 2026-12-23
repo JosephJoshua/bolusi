@@ -115,7 +115,7 @@ export function BerandaPage({
           )
         }
       />
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
+      <div className="min-h-0 flex-1 scroll-pane-6 pb-6">
         <div className="flex flex-col gap-4">
           {failure === null ? null : (
             <Banner
@@ -225,6 +225,7 @@ export function BerandaPage({
                   action={
                     card.place === null || card.openLabel === null ? null : (
                       <Button
+                        edge="end"
                         variant="text"
                         label={card.openLabel}
                         onClick={() => {
@@ -317,6 +318,7 @@ function Unpriced({
               key={part.id}
               variant="text"
               size="sm"
+              edge="start"
               label={part.name}
               onClick={() => onOpen(part.id)}
               data-testid={`${TEST_ID}.unpriced.part`}
@@ -348,6 +350,7 @@ function Chart({
     <div className="mt-2 flex items-center gap-3 border-t border-border pt-2">
       <p className="min-w-0 flex-1 text-small text-text-muted">{chart.period ?? ''}</p>
       <Button
+        edge="end"
         variant="dangerText"
         label={t('auth.charts.remove')}
         onClick={onRemove}
@@ -388,6 +391,7 @@ function SummaryCard({
         <h2 className="text-body font-semibold text-text">{title}</h2>
         <Button
           variant="text"
+          edge="end"
           icon={ClipboardCheck}
           label={t('auth.assistant.summary.openCard')}
           onClick={() => onOpen(day)}

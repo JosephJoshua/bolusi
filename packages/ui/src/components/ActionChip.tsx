@@ -22,6 +22,8 @@ export interface ActionChipProps {
   readonly active?: boolean | undefined;
   /** False draws the icon alone, for a row too narrow for the words; they are still read aloud. */
   readonly labelShown?: boolean | undefined;
+  /** As tall as the field it stands beside. */
+  readonly besideField?: boolean | undefined;
   readonly testID?: string | undefined;
 }
 
@@ -45,6 +47,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: space.xs,
   },
+  fieldTall: { minHeight: touch.min, paddingHorizontal: space.lg },
+  iconFieldTall: { minHeight: touch.min, minWidth: touch.min },
   label: { ...type.bodySm, flexShrink: 1 },
   // A circle the chip's height, the icon in its middle.
   iconOnly: { minWidth: size.control, paddingHorizontal: space.sm, justifyContent: 'center' },
@@ -57,6 +61,7 @@ export function ActionChip({
   accessibilityLabel,
   active = false,
   labelShown = true,
+  besideField = false,
   testID = 'ui.actionChip',
 }: ActionChipProps): React.JSX.Element {
   return (
@@ -69,6 +74,7 @@ export function ActionChip({
       style={({ pressed }) => [
         styles.chip,
         labelShown ? null : styles.iconOnly,
+        besideField ? (labelShown ? styles.fieldTall : styles.iconFieldTall) : null,
         {
           backgroundColor: active ? color.infoBg : color.surface,
           borderColor: active ? color.primary : color.border,

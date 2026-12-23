@@ -162,6 +162,7 @@ export function OrderDialog({
           <div className="mb-2 flex items-center justify-between gap-2">
             <p className="text-small font-semibold text-text">{tp('purchasing.form.supplier')}</p>
             <Button
+              edge="end"
               label={tp('purchasing.supplier.add')}
               variant="text"
               size="sm"

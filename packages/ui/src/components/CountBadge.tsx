@@ -5,7 +5,8 @@
 import { Text } from '../text.js';
 import { StyleSheet, View } from 'react-native';
 
-import { color, numeric, radius, size, space, type } from '../tokens.js';
+import { color, numeric, radius, space, type } from '../tokens.js';
+import { useViewport } from '../viewport.js';
 
 export interface CountBadgeProps {
   readonly count: number;
@@ -18,6 +19,9 @@ export interface CountBadgeProps {
   readonly testID?: string | undefined;
 }
 
+/** A line's height, as a share of the font size: one digit's badge is a circle, never an oval. */
+const LINE = 1.35;
+
 export function CountBadge({
   count,
   selected = false,
@@ -25,11 +29,13 @@ export function CountBadge({
   silent = false,
   testID,
 }: CountBadgeProps): React.JSX.Element {
+  const { textScale } = useViewport();
   return (
     <View
       testID={testID}
       style={[
         styles.badge,
+        { minWidth: Math.ceil(LINE * type.caption.fontSize * textScale) },
         {
           backgroundColor: unseen
             ? color.primary
@@ -58,7 +64,6 @@ export function CountBadge({
 
 const styles = StyleSheet.create({
   badge: {
-    minWidth: size.iconChip,
     paddingHorizontal: space.xs,
     borderRadius: radius.full,
     alignItems: 'center',

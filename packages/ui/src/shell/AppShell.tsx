@@ -47,7 +47,18 @@ import {
   useShellToast,
 } from './shell-tabs.js';
 
-export interface AppShellProps {
+/** The way back and its name, or neither on a root that has nothing to go back to. */
+export type AppShellBack =
+  | {
+      readonly onBack: () => void;
+      /** Already-localized: the back arrow has no words of its own to read out. */
+      readonly backLabel: string;
+    }
+  | { readonly onBack?: undefined; readonly backLabel?: string | undefined };
+
+export type AppShellProps = AppShellBase & AppShellBack;
+
+interface AppShellBase {
   /** Already-localized screen title. */
   readonly title: string;
   /**
@@ -62,10 +73,6 @@ export interface AppShellProps {
   readonly titleChip?: ReactNode;
   /** The title lands like a stamp: the number of a servisan that was just opened. */
   readonly stampTitle?: boolean | undefined;
-  /** Omit on roots that have nothing to go back to. */
-  readonly onBack?: (() => void) | undefined;
-  /** Already-localized accessibility label for the back control. */
-  readonly backLabel?: string | undefined;
   /** §8.1: always present. Supply a `<SyncChip />`. */
   readonly syncChip: ReactNode;
   /**
@@ -218,9 +225,12 @@ const styles = StyleSheet.create({
   },
   actionBar: { padding: space.lg },
   toastSlot: { paddingHorizontal: space.lg, paddingTop: space.md },
+  // Last in the dock, or over the tabs: its own room under it, where the action has the bar's.
+  toastAlone: { paddingBottom: space.md },
   // The tabs under it give the action its bottom breathing room, so the dock stays compact: the
   // button and tabs keep their full touch size, only the padding between them is trimmed.
-  actionBarAboveTabs: { paddingTop: space.md, paddingBottom: space.xs },
+  // Enough that the button clears the counts on the tabs' icons.
+  actionBarAboveTabs: { paddingTop: space.md, paddingBottom: space.sm },
   /**
    * Content and the bottom action are one centred column no wider than `size.contentMax`. On a phone
    * that is the whole width; on a tablet lines and buttons stop at a readable width instead of
@@ -480,7 +490,10 @@ export function AppShell({
               {!hasAction && tabs === null && docked === null ? null : (
                 <View testID={`${testID}.dock`} style={styles.dock}>
                   {docked === null ? null : (
-                    <View testID={`${testID}.toast`} style={styles.toastSlot}>
+                    <View
+                      testID={`${testID}.toast`}
+                      style={[styles.toastSlot, hasAction ? null : styles.toastAlone]}
+                    >
                       <View style={styles.column}>{docked}</View>
                     </View>
                   )}

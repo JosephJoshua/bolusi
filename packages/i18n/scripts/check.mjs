@@ -9,6 +9,7 @@ import {
   checkModuleCatalogCoverage,
   checkErrorCodeCoverage,
   checkExtraction,
+  checkFilledLabels,
   checkGlossary,
   checkIcuSubset,
   checkKeyGrammar,
@@ -164,6 +165,7 @@ async function main() {
       `the extraction gate found only ${used.keys.length} t() key(s) (floor ${EXTRACTION_KEY_FLOOR}) — T_CALL_RE is matching nothing; the gate would pass vacuously`,
     );
   }
+  const code = collectCode();
   /** @type {{ name: string, errors: string[] }[]} */
   const results = [
     { name: 'key grammar (catalogs)', errors: checkKeyGrammar(sources) },
@@ -178,7 +180,8 @@ async function main() {
     { name: 'ICU restricted subset', errors: checkIcuSubset(sources) },
     { name: 'error-code coverage', errors: checkErrorCodeCoverage(sources) },
     { name: 'extraction', errors: extraction },
-    { name: 'unused labels', errors: checkUnusedLabels(collectCode(), sources) },
+    { name: 'unused labels', errors: checkUnusedLabels(code, sources) },
+    { name: 'filled labels', errors: checkFilledLabels(code, sources) },
     { name: 'bundled resources', errors: await checkGenerated(RESOURCES_PATH, renderResources) },
     { name: 'screen labels', errors: await checkGenerated(SCREENS_PATH, renderScreens) },
   ];

@@ -981,7 +981,7 @@ test('a phone back under warranty opens a free claim linked to its servisan', as
   const link = page.getByTestId('repair.ticket.claimLink');
   await expect(link).toContainText('K7Q-0005');
   await expect(link).toContainText(
-    /Ganti layar \(Original\) ·\sgaransi\ssampai\s\d{2}\/\u2060?\d{2}\/\u2060?\d{4}/,
+    /Ganti layar \(Original\)\s·\sgaransi\ssampai\s\d{2}\/\u2060?\d{2}\/\u2060?\d{4}/,
   );
   await expect(page.getByTestId('repair.ticket.repairTypes')).toHaveCount(0);
   await shoot(page, 'claim-ticket');

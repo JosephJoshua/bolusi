@@ -61,7 +61,7 @@ export function PriceCheckPage({ place }: PriceCheckPageProps): React.JSX.Elemen
           testId={`${testId}.search`}
         />
       </PageHeader>
-      <div className="min-h-0 flex-1 overflow-auto px-6 pb-6">
+      <div className="min-h-0 flex-1 scroll-pane-6 pb-6">
         {check.categories.length > 1 && shown !== null ? (
           <div className="flex items-center gap-2 pb-3">
             <span className="text-small text-text-muted">
@@ -84,7 +84,11 @@ export function PriceCheckPage({ place }: PriceCheckPageProps): React.JSX.Elemen
             products.length === 0 ? (
               <StatePanel
                 icon={Tags}
-                title={searchText === '' ? t('core.status.empty') : ti('inventory.list.noMatches')}
+                title={
+                  searchText === ''
+                    ? ti('inventory.list.emptyTitle')
+                    : ti('inventory.list.noMatches')
+                }
               />
             ) : (
               <>

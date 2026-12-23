@@ -130,6 +130,8 @@ export interface AttentionListProps {
   readonly visiting?: boolean | undefined;
   /** A supplier order a flagged delivery came on; absent where Belanja does not open. */
   readonly onOpenOrder?: ((orderId: string) => void) | undefined;
+  /** Opens someone's pay in Gaji; absent where this person does not run it. */
+  readonly onOpenPay?: ((userId: string) => void) | undefined;
   /** The report behind a flagged record; absent where Laporan does not open. */
   readonly onOpenReport?: ((report: 'returns') => void) | undefined;
   /** A customer's page, from their bon to follow up; absent where Pelanggan does not open. */
@@ -165,6 +167,7 @@ export function AttentionList({
   onOpenList,
   visiting = false,
   onOpenOrder,
+  onOpenPay,
   onOpenReport,
   onOpenCustomer,
   onRecordCost,
@@ -201,7 +204,11 @@ export function AttentionList({
   const [opened, setOpened] = useState<{ section: string; row: FlaggedRow } | null>(null);
   const recordFirst =
     opened !== null &&
-    (opened.row.report === undefined ? onOpenTicket : onOpenReport) !== undefined &&
+    (opened.row.report !== undefined
+      ? onOpenReport
+      : opened.row.payUserId !== undefined
+        ? onOpenPay
+        : onOpenTicket) !== undefined &&
     recordLeads(opened.row);
   // Its photo full screen, to zoom into the figures; closing it lands back on the sheet.
   const [zoomed, setZoomed] = useState(false);
@@ -523,6 +530,15 @@ export function AttentionList({
                         const orderId = opened.row.orderId;
                         setOpened(null);
                         if (orderId !== undefined) onOpenOrder(orderId);
+                      }
+                }
+                openPay={
+                  onOpenPay === undefined || opened.row.payUserId === undefined
+                    ? null
+                    : () => {
+                        const userId = opened.row.payUserId;
+                        setOpened(null);
+                        if (userId !== undefined) onOpenPay(userId);
                       }
                 }
                 openReport={
@@ -1129,10 +1145,11 @@ function MarginDetail({
   );
 }
 
-/** The opened record's step, with its supplier order beside it when it came on one. */
+/** The opened record's step, with the way to its servisan, supplier order or pay when it has one. */
 function FlaggedActions({
   check,
   openOrder,
+  openPay,
   openReport,
   openTicket,
   openLeads,
@@ -1141,6 +1158,7 @@ function FlaggedActions({
   readonly check: React.JSX.Element;
   readonly openLeads: boolean;
   readonly openOrder: (() => void) | null;
+  readonly openPay: (() => void) | null;
   readonly openReport: (() => void) | null;
   readonly openTicket: (() => void) | null;
   readonly testID: string;
@@ -1150,13 +1168,15 @@ function FlaggedActions({
       ? { label: tn('repair.attention.openTicket'), onPress: openTicket, id: 'openTicket' }
       : openOrder !== null
         ? { label: tn('repair.attention.orderOver.open'), onPress: openOrder, id: 'openOrder' }
-        : openReport !== null
-          ? {
-              label: tn('repair.attention.oftenFaulty.open'),
-              onPress: openReport,
-              id: 'openReport',
-            }
-          : null;
+        : openPay !== null
+          ? { label: tn('repair.attention.openPay'), onPress: openPay, id: 'openPay' }
+          : openReport !== null
+            ? {
+                label: tn('repair.attention.oftenFaulty.open'),
+                onPress: openReport,
+                id: 'openReport',
+              }
+            : null;
   if (open === null) return check;
   const opens = (
     <Button

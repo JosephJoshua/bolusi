@@ -289,6 +289,7 @@ export function SalesHistoryPage({
               // Wraps rather than clips: with a sale open at 1024 the summary drops to its own line.
               <div className="flex min-w-0 flex-wrap items-center gap-1">
                 <Button
+                  edge="start"
                   label={tsales('sales.history.previousDay')}
                   icon={ChevronLeft}
                   variant="text"
@@ -595,7 +596,7 @@ function SalePane({
         </div>
       )}
       {sale === null ? null : (
-        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-4 pb-4">
+        <div className="flex min-h-0 flex-1 flex-col gap-4 scroll-pane-4 pb-4">
           {cancel.cancelled === null ? null : (
             <div
               className="flex flex-col gap-1 rounded-sm bg-danger-bg p-3 text-on-danger-bg"

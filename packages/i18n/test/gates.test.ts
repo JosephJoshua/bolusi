@@ -20,6 +20,7 @@ import {
   checkKeyGrammar,
   checkModuleCatalogCoverage,
   checkParity,
+  checkFilledLabels,
   checkUnusedLabels,
 } from '../scripts/gates.mjs';
 import { loadModuleCatalogs, loadReservedCatalogs } from '../scripts/catalog.mjs';
@@ -361,6 +362,28 @@ describe('unused labels', () => {
 
   it('ignores a template that names only the module', () => {
     expect(checkUnusedLabels('`pay.${rest}`', [pay])).toHaveLength(2);
+  });
+});
+
+describe('filled labels', () => {
+  const sales = source('sales', 'id', { bon: 'Kategori {category}: {amount}', none: 'Tanpa bon' });
+
+  it('passes a call that gives each place its value', () => {
+    const code = "tsales('sales.bon', { category: names(a, { b: 1 }), amount })";
+    expect(checkFilledLabels(code, [sales])).toEqual([]);
+  });
+
+  it('FAILS on a value the text never says and on a place left empty', () => {
+    expect(checkFilledLabels("t('sales.none', { amount: 1 })", [sales])).toEqual([
+      "'sales.none' is given 'amount', which it never says",
+    ]);
+    expect(checkFilledLabels("t('sales.bon', { amount: 1 })", [sales])).toEqual([
+      "'sales.bon' says {category}, which a call leaves out",
+    ]);
+  });
+
+  it('leaves a call that spreads its values alone', () => {
+    expect(checkFilledLabels("t('sales.bon', { ...values })", [sales])).toEqual([]);
   });
 });
 

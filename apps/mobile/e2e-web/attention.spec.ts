@@ -483,6 +483,12 @@ test('an owner sees kasbon paid back after it was written off, and what the stor
   await sheetUp(page, 'attention.kasbonOverpaids.open');
   await expect(page.getByTestId('attention.kasbonOverpaids.open').first()).toContainText('Oleh');
   await shoot(page, 'phone-kasbon-overpaid-open');
+  // It is put right in Gaji: his pay opens, and back returns here.
+  await page.getByTestId('attention.kasbonOverpaids.open.openPay').click();
+  await expect(page.getByTestId('pay.person').first()).toContainText('Budi');
+  await shoot(page, 'phone-kasbon-overpaid-pay');
+  await page.getByRole('button', { name: 'Kembali' }).filter({ visible: true }).first().click();
+  await expect(page.getByTestId('attention')).toBeVisible();
 });
 
 test('an owner sees a month of pay that paid more commission than was owed', async ({ page }) => {

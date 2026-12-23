@@ -82,7 +82,7 @@ export function PriceCheck({
             kind: 'empty',
             empty:
               searchText === ''
-                ? { title: t('core.status.empty') }
+                ? { title: ti('inventory.list.emptyTitle') }
                 : { title: ti('inventory.list.noMatches') },
           };
         }

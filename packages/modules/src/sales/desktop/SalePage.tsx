@@ -200,7 +200,7 @@ export function SalePage({
             clearLabel={t('core.action.clearSearch')}
             shortcut="/"
             autoFocus
-            className="w-full min-w-[220px] max-w-[520px]"
+            className="w-full min-w-[228px] max-w-[520px]"
             testId={`${testId}.search`}
           />
           {sale.paketList.length > 0 ? (
@@ -209,6 +209,7 @@ export function SalePage({
               label={tsales('sales.paket.open')}
               icon={Gift}
               variant="secondary"
+              size="field"
               onClick={() => setPickingPaket(true)}
               className="ml-3 shrink-0"
               data-testid={`${testId}.paketsOpen`}
@@ -221,6 +222,7 @@ export function SalePage({
               label={tsales('sales.order.open')}
               icon={MessageSquareText}
               variant="secondary"
+              size="field"
               onClick={() => setReadingOrder(true)}
               className={`ml-3 shrink-0 ${WORDS_FROM_1360}`}
               title={tsales('sales.order.open')}
@@ -236,6 +238,7 @@ export function SalePage({
               label={otherCarts.label}
               icon={sale.paidCarts.length > 0 ? ShoppingCart : PauseCircle}
               variant="secondary"
+              size="field"
               onClick={() => setViewingHeld(true)}
               className="ml-3 shrink-0 max-[1599px]:[&>span]:hidden"
               trailing={
@@ -247,7 +250,7 @@ export function SalePage({
             />
           )}
         </PageHeader>
-        <div className="min-h-0 flex-1 overflow-auto px-6 pb-6">
+        <div className="min-h-0 flex-1 scroll-pane-6 pb-6">
           {sale.full ? (
             <div className="pb-3">
               <Banner tone="warning" message={tsales('sales.sell.full', { max: MAX_SALE_LINES })} />
@@ -274,7 +277,11 @@ export function SalePage({
                 ) : (
                   <StatePanel
                     icon={Tags}
-                    title={searchText === '' ? t('core.status.empty') : t('core.status.noMatches')}
+                    title={
+                      searchText === ''
+                        ? ti('inventory.list.emptyTitle')
+                        : t('core.status.noMatches')
+                    }
                   />
                 )
               ) : (
@@ -291,11 +298,13 @@ export function SalePage({
                       <col />
                       <col className="w-[72px]" />
                       <col className="w-[128px]" />
-                      <col className="w-[104px]" />
+                      <col className="w-[128px]" />
                     </colgroup>
                     <thead>
                       <tr className="border-b border-border text-small text-text-muted">
-                        <th className="py-2 pr-4 font-medium">{ti('inventory.desk.col.name')}</th>
+                        <th className="py-2 pl-2 pr-4 font-medium">
+                          {ti('inventory.desk.col.name')}
+                        </th>
                         <th className="px-3 py-2 text-right font-medium">
                           {ti('inventory.desk.col.stock')}
                         </th>
@@ -426,7 +435,7 @@ function ProductRow({
       onClick={lone ? add : undefined}
       data-testid={row}
     >
-      <td className="py-2 pr-4">
+      <td className="py-2 pl-2 pr-4">
         <div className="break-words text-body font-semibold text-text">{product.name}</div>
         {product.fits === null && product.code === null ? null : (
           <div className="break-words text-small text-text-muted">
@@ -489,7 +498,7 @@ function ProductRow({
           formatMoney(price)
         )}
       </td>
-      <td className="py-1 pl-2 text-right">
+      <td className="px-2 py-1 text-right">
         {lone ? (
           <Button
             icon={Plus}
@@ -850,6 +859,7 @@ function CartPane({
                   label={tsales('sales.exchange.drop')}
                   size="sm"
                   variant="text"
+                  edge="start"
                   onClick={sale.lines.length === 0 ? sale.exchange.detach : () => setDropping(true)}
                   data-testid={`${pane}.exchangeDetach`}
                 />
@@ -870,6 +880,7 @@ function CartPane({
                   label={tsales('sales.quote.detach')}
                   size="sm"
                   variant="text"
+                  edge="start"
                   onClick={() => sale.quote?.detach()}
                   data-testid={`${pane}.quoteDetach`}
                 />
@@ -878,7 +889,7 @@ function CartPane({
           />
         </div>
       )}
-      <div className="min-h-0 flex-1 overflow-auto px-4">
+      <div className="min-h-0 flex-1 scroll-pane-4">
         {sale.lines.length === 0 ? (
           <StatePanel
             icon={ShoppingCart}
@@ -887,7 +898,7 @@ function CartPane({
           />
         ) : (
           <>
-            <div className="flex items-center justify-between pt-3">
+            <div className="flex items-center justify-between overflow-x-clip pt-3">
               <span className="text-small font-semibold text-text">
                 {tsales('sales.sell.cartSummary', { pieces: sale.pieces })}
               </span>
@@ -899,6 +910,7 @@ function CartPane({
                     icon={PauseCircle}
                     variant="text"
                     size="sm"
+                    edge="start"
                     onClick={sale.hold}
                     disabled={!sale.canHold}
                     data-testid={`${pane}.hold`}
@@ -1232,7 +1244,7 @@ function PaketDialog({
       testId={dialog}
     >
       <p className="mb-2 text-small text-text-muted">{tsales('sales.paket.pickHint')}</p>
-      <ul className="-mx-3 flex flex-col">
+      <ul className="-mx-2 flex flex-col">
         {sale.paketList.map((paket) => (
           <li key={paket.id} className="border-b border-border last:border-b-0">
             <button
@@ -1241,7 +1253,7 @@ function PaketDialog({
                 sale.addPaket(paket);
                 onClose();
               }}
-              className="flex w-full items-start gap-4 rounded-sm px-3 py-2 text-left hover:bg-surface-alt focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
+              className="flex w-full items-start gap-4 rounded-sm px-2 py-2 text-left hover:bg-surface-alt focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
               data-testid={`${dialog}.${paket.id}`}
             >
               <span className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -1278,7 +1290,7 @@ function HeldDialog({
     onClose();
   };
   const rowClass =
-    'flex w-full items-start gap-4 rounded-sm px-3 py-2 text-left hover:bg-surface-alt focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary';
+    'flex w-full items-start gap-4 rounded-sm px-2 py-2 text-left hover:bg-surface-alt focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary';
   return (
     <Dialog
       open
@@ -1292,7 +1304,7 @@ function HeldDialog({
         <section className="flex flex-col gap-1" data-testid={`${dialog}.paid`}>
           <h3 className="text-body font-semibold text-text">{tsales('sales.paid.title')}</h3>
           <p className="mb-1 text-small text-text-muted">{tsales('sales.paid.about')}</p>
-          <ul className="-mx-3 flex flex-col">
+          <ul className="-mx-2 flex flex-col">
             {sale.paidCarts.map((paid) => {
               const lines = paidLines(paid);
               return (
@@ -1332,7 +1344,7 @@ function HeldDialog({
           {both ? (
             <h3 className="text-body font-semibold text-text">{tsales('sales.held.title')}</h3>
           ) : null}
-          <ul className="-mx-3 flex flex-col">
+          <ul className="-mx-2 flex flex-col">
             {sale.held.map((cart) => (
               <li key={cart.key} className="border-b border-border last:border-b-0">
                 <button
@@ -1389,7 +1401,7 @@ function CustomerDialog({
   const form = useNewCustomer(sale, onClose);
   const dialog = `${testId}.customers`;
   const item =
-    'flex w-full items-center gap-3 rounded-sm px-3 py-2 text-left hover:bg-surface-alt focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary';
+    'flex w-full items-center gap-3 rounded-sm px-2 py-2 text-left hover:bg-surface-alt focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary';
   return (
     <Dialog
       open

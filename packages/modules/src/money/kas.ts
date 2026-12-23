@@ -528,8 +528,11 @@ export interface HistoryLine {
   readonly voided: boolean;
 }
 
-/** A fact longer than this in a record's line (a reason typed) may wrap between its words. */
-export const WHOLE_FACT_MAX = 24;
+/**
+ * A fact longer than this in a record's line (a reason typed) may wrap between its words. Beside an
+ * amount at a large font a phone's column holds no more, and a longer one would break inside a word.
+ */
+export const WHOLE_FACT_MAX = 15;
 
 /**
  * A record's facts on one line, each short one kept whole (a name, a time, a code) and a long one

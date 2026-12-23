@@ -606,6 +606,8 @@ export function EditableGrid({
                   className="group absolute left-0 top-0 grid w-full border-b border-border"
                   style={{
                     gridTemplateColumns: template,
+                    // Cells as tall as their row, so their lines meet the rows above and below.
+                    gridTemplateRows: '100%',
                     height: ROW_HEIGHT,
                     transform: `translateY(${String(item.start)}px)`,
                   }}

@@ -161,6 +161,7 @@ export function UsedPartsSection({
                           label={ti('inventory.use.putBack')}
                           accessibilityLabel={`${ti('inventory.use.putBack')} ${part.name}`}
                           onPress={() => onPutBack(part)}
+                          edge="end"
                           testID={`${testID}.putBack.${part.itemId}`}
                         />
                       ) : null}

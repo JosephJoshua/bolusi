@@ -72,7 +72,7 @@ export function Segmented<T extends string>({
       // In a row that scrolls sideways the options keep one line, however narrow the row: a
       // table's toolbar marks its row, so a list's own tabs there never stand as a list over it.
       const scrolls = keepWidth || (box.current?.closest('[data-scroll-x="row"]') ?? null) !== null;
-      setStacked(!scrolls && width > roomIn(box.current) + 0.5);
+      setStacked(!scrolls && width > roomIn(box.current) + 1);
     };
     measure();
     const parent = box.current?.parentElement;
@@ -139,9 +139,13 @@ export function Segmented<T extends string>({
               key={option.value}
               value={MARK + option.value}
               data-testid={testId === undefined ? undefined : `${testId}.${option.value}`}
+              // As wide as when it is chosen, so choosing moves nothing and a row in a space sized to
+              // it is exactly as wide as the row it is measured by.
+              data-label={option.label}
               className={clsx(
                 pad,
-                'cursor-pointer transition-colors',
+                'inline-flex cursor-pointer flex-col items-center justify-center transition-colors',
+                'after:invisible after:h-0 after:overflow-hidden after:font-semibold after:content-[attr(data-label)]',
                 fill
                   ? FILLED
                   : clsx(

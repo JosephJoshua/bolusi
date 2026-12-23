@@ -568,7 +568,11 @@ function CustomerPane({
                 <div className="flex items-start gap-2">
                   <div className="min-w-0 flex-1">
                     <h2 className="break-words text-title font-bold text-text">{row.name}</h2>
-                    {row.phone === null ? null : (
+                    {row.phone === null ? (
+                      <p className="text-body text-text-muted">
+                        {tsales('sales.customerList.noPhone')}
+                      </p>
+                    ) : (
                       <p className="text-body font-semibold text-text">{formatPhone(row.phone)}</p>
                     )}
                   </div>
@@ -622,8 +626,8 @@ function CustomerPane({
                   ) : null}
                 </div>
               </header>
-              <div className="min-h-0 flex-1 overflow-y-auto">
-                <div className="flex flex-col gap-8 px-6 pb-10 pt-4">
+              <div className="min-h-0 flex-1 scroll-pane-6">
+                <div className="flex flex-col gap-8 pb-10 pt-4">
                   {note === null ? null : (
                     <Banner
                       tone="success"
@@ -716,10 +720,11 @@ function CustomerPane({
                           row.deposit > 0 ? formatMoney(row.deposit) : tsales('sales.deposit.none')
                         }
                         action={
-                          <span className="flex flex-wrap justify-end gap-x-3">
+                          <span className="flex flex-wrap justify-end gap-x-5">
                             {row.deposit > 0 && deposits.giveBack ? (
                               <Button
                                 variant="text"
+                                edge="end"
                                 label={tsales('sales.deposit.giveBack')}
                                 onClick={() => {
                                   say(null);
@@ -730,6 +735,7 @@ function CustomerPane({
                             ) : null}
                             {deposits.take ? (
                               <Button
+                                edge="end"
                                 variant="text"
                                 label={tsales(
                                   row.deposit > 0 ? 'sales.deposit.add' : 'sales.deposit.take',
@@ -1134,16 +1140,18 @@ function OrderLinkFact({
         link.state === 'off' ? (
           <Button
             variant="text"
+            edge="end"
             label={tsales('sales.orderLink.make')}
             onClick={onMake}
             busy={link.runner.busy}
             data-testid={`${id}.make`}
           />
         ) : link.state === 'on' ? (
-          <span className="flex flex-wrap justify-end gap-x-3">
+          <span className="flex flex-wrap justify-end gap-x-5">
             {url === null ? null : (
               <Button
                 variant="text"
+                edge="end"
                 label={tsales('sales.orderLink.copy')}
                 onClick={() => {
                   void navigator.clipboard.writeText(url).then(onCopied, () => undefined);
@@ -1154,6 +1162,7 @@ function OrderLinkFact({
             {message === null || message.number === null ? null : (
               <Button
                 variant="text"
+                edge="end"
                 label={tsales('sales.orderLink.send')}
                 onClick={() => openLink(whatsAppUrl(message.number!, message.text))}
                 data-testid={`${id}.send`}

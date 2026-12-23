@@ -357,8 +357,8 @@ export function IntakePage({
       ) : (
         // Laid out by the room the page has, not the screen: the sidebar may be open or not. The
         // summary narrows, then drops under the form; field pairs stack when a column is narrow.
-        <div className="@container min-h-0 flex-1 overflow-y-auto">
-          <div className="mx-auto grid max-w-[1180px] grid-cols-1 gap-8 px-6 pb-12 pt-2 @3xl:grid-cols-[minmax(0,1fr)_248px] @5xl:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="@container min-h-0 flex-1 scroll-pane-6">
+          <div className="mx-auto grid max-w-[1180px] grid-cols-1 gap-8 pb-12 pt-2 @3xl:grid-cols-[minmax(0,1fr)_248px] @5xl:grid-cols-[minmax(0,1fr)_300px]">
             <div className="@container flex min-w-0 flex-col gap-6">
               {draft.bookingId === null ? null : (
                 <div data-testid="repair.desk.intake.booking">
@@ -1445,6 +1445,7 @@ function ListedPrice({
       </span>
       {!below ? null : mayDiscount ? (
         <Button
+          edge="start"
           label={tn('repair.price.toDiscount', {
             amount: formatMoney(listed.amount - line.amount),
           })}
@@ -1455,6 +1456,7 @@ function ListedPrice({
         />
       ) : (
         <Button
+          edge="start"
           label={tn('repair.price.restore', { amount })}
           variant="text"
           size="sm"

@@ -795,7 +795,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('desktop.reports.monthDialog').waitFor();
     await check(`reports-month-close-${size}`);
     await page.getByTestId('desktop.reports.monthDialog.submit').click();
-    await expect(page.getByText('Oktober 2026 ditutup', { exact: true })).toBeVisible();
+    await expect(page.getByText('Oktober 2026 ditutup.', { exact: true })).toBeVisible();
     await check(`reports-month-closed-${size}`);
     await page.getByTestId('desktop.reports.monthBar.reopen').click();
     await page.getByTestId('desktop.reports.monthDialog.reason').fill('Nota supplier datang telat');
@@ -954,7 +954,11 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('repair.desk.attention.flagged').waitFor();
     await expect(page.getByTestId('repair.desk.attention.flagged')).toContainText('bayar ulang');
     await check(`perlu-dicek-pay-offline-open-${size}`);
-    await page.getByTestId('repair.desk.attention.flagged.close').click();
+    // It is put right in Gaji, which opens on them.
+    await page.getByTestId('repair.desk.attention.flagged.openPay').click();
+    await page.getByTestId('pay.desk.person').waitFor();
+    await check(`perlu-dicek-pay-offline-gaji-${size}`);
+    await page.getByTestId('nav.attention').click();
     // Money recorded offline through an account turned off meanwhile.
     await page.getByRole('tab', { name: /Metode atau laci nonaktif/ }).click();
     await page.getByTestId('repair.desk.attention.accountCloseds').waitFor();
@@ -1504,7 +1508,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('pay.attendance.desk.leaveForm.kind').getByText('Izin').click();
     await check(`attendance-leave-form-${size}`);
     await page.getByTestId('pay.attendance.desk.leaveForm.submit').click();
-    await expect(page.getByTestId('pay.attendance.desk.notice')).toContainText('Izin Maria');
+    await expect(page.getByTestId('toast')).toContainText('Izin Maria');
     await expect(page.getByTestId('pay.attendance.desk.tally.u-maria')).toContainText(
       'Izin 1 hari',
     );

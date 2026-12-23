@@ -17,6 +17,7 @@
 import { t } from '@bolusi/i18n';
 import {
   AppShell,
+  type AppShellBack,
   Banner,
   Chip,
   List,
@@ -158,14 +159,14 @@ export function SwitcherScreen({
                 }
               : { kind: 'ready', items: shown };
 
+  const back: AppShellBack = onBack === null ? {} : { onBack, backLabel: t('core.action.back') };
   return (
     <AppShell
       title={t('auth.switcher.title')}
       // Opened from a session it is a step with a back arrow, titled like every other step; as the
       // lock it is the top of the app.
-      {...(onBack !== null
-        ? { onBack, backLabel: t('core.action.back'), titleVariant: 'detail' as const }
-        : {})}
+      {...back}
+      titleVariant={onBack === null ? undefined : 'detail'}
       syncChip={
         <SyncChip
           state={syncChip}

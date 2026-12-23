@@ -356,8 +356,16 @@ export const CHECK_STATE_KEY = {
 export interface CheckAnswers {
   /** The payment being answered, '' for a moment after one, or null. */
   readonly answering: string | null;
-  /** `title` names the payment in the done note ("Maria Kogoya: cocok."). */
-  readonly answer: (entry: MoneyEntryRow, outcome: PaymentCheckOutcome, title: string) => void;
+  /**
+   * `title` names the payment in the done note ("Maria Kogoya: cocok."); `on` is the paper it was
+   * looked for on, a card machine's slip or the account's statement.
+   */
+  readonly answer: (
+    entry: MoneyEntryRow,
+    outcome: PaymentCheckOutcome,
+    title: string,
+    on?: 'slip',
+  ) => void;
   readonly errorCode: string | null;
   readonly clearError: () => void;
   /** The done note, where no toast host shows it (a screen drawn on its own). */
@@ -380,7 +388,7 @@ export function useCheckAnswers(): CheckAnswers {
   const [answering, setAnswering] = useState<string | null>(null);
   return {
     answering,
-    answer: (entry, outcome, title) => {
+    answer: (entry, outcome, title, on) => {
       if (answering !== null) return;
       setAnswering(entry.id);
       // Batalkan puts back the answer it had: unchecked, or flagged missing.
@@ -402,7 +410,12 @@ export function useCheckAnswers(): CheckAnswers {
           setAnswering('');
           setTimeout(() => setAnswering(null), SETTLE_MS);
           say(
-            tm(DONE_KEY[outcome], { title }),
+            tm(
+              on === 'slip' && outcome === 'missing'
+                ? 'money.checks.card.doneMissing'
+                : DONE_KEY[outcome],
+              { title },
+            ),
             async () => {
               await runtime.run('checkPayment', { entryId: entry.id, outcome: before });
             },

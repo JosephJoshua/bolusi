@@ -308,7 +308,7 @@ function Reading({
       {room.stage !== 'ready' ? (
         <Trouble stage={room.stage} onRetry={room.retry} testId={`${TEST_ID}.roomState`} />
       ) : (
-        <div ref={lines} className="min-h-0 flex-1 overflow-y-auto px-6 py-3">
+        <div ref={lines} className="min-h-0 flex-1 scroll-pane-6 py-3">
           <div className="mx-auto flex max-w-3xl flex-col gap-1">
             {room.hasOlder ? (
               <div className="flex justify-center pb-2">

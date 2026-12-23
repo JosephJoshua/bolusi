@@ -440,11 +440,14 @@ function Heading({
       <View style={styles.heading}>
         <Text style={styles.number}>{shownNumber(number.phoneNumber)}</Text>
         <View style={styles.status}>
-          <Chip label={tn(`repair.number.${status}`)} {...STATUS[status]} />
+          <View>
+            <Chip label={tn(`repair.number.${status}`)} {...STATUS[status]} />
+          </View>
           {onEdit === undefined ? null : (
             <TextButton
               label={tn('repair.number.edit')}
               onPress={onEdit}
+              edge="end"
               testID="repair.number.edit"
             />
           )}

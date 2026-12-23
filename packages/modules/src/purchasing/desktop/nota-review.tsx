@@ -316,6 +316,7 @@ export function NotaReview({
               </span>
             )}
             <Button
+              edge="end"
               label={tp('purchasing.receive.note')}
               icon={NotebookPen}
               variant="text"
@@ -658,6 +659,7 @@ function MissingRow({
             tone="warning"
           />
           <Button
+            edge="start"
             label={tp('purchasing.receive.nota.confirmMissing')}
             icon={CircleCheck}
             variant="text"

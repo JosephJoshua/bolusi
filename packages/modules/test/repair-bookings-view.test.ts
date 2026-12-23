@@ -137,10 +137,10 @@ describe('the moves an opened booking offers', () => {
   test('a message sent before is offered as another one', () => {
     const label = (more: Partial<BookingRow>) =>
       bookingMoveLabel('remind', listedBooking(booking(more), NOON));
-    expect(label({})).toBe('Ingatkan lewat WhatsApp');
-    expect(label({ remindedAt: NOON })).toBe('Ingatkan lagi lewat WhatsApp');
-    expect(label({ at: NOON - DAY, remindedAt: NOON - 2 * DAY })).toBe('Hubungi lewat WhatsApp');
-    expect(label({ at: NOON - DAY, remindedAt: NOON })).toBe('Hubungi lagi lewat WhatsApp');
+    expect(label({})).toBe('Ingatkan pelanggan');
+    expect(label({ remindedAt: NOON })).toBe('Ingatkan lagi');
+    expect(label({ at: NOON - DAY, remindedAt: NOON - 2 * DAY })).toBe('Hubungi pelanggan');
+    expect(label({ at: NOON - DAY, remindedAt: NOON })).toBe('Hubungi lagi');
   });
 });
 

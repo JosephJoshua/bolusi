@@ -287,14 +287,17 @@ export function BookingsPage({
             <StatePanel
               icon={CalendarClock}
               title={
-                status === 'ready' && bookings.query.data.length === 0
+                status === 'ready' && bookings.query.data.length === 0 && filter === 'upcoming'
                   ? tn('repair.booking.none')
                   : view.text.trim() === ''
                     ? tn(`repair.booking.noneIn.${filter}`)
                     : tn('repair.booking.noMatches')
               }
               hint={
-                status === 'ready' && bookings.query.data.length === 0 && canBook
+                status === 'ready' &&
+                bookings.query.data.length === 0 &&
+                filter === 'upcoming' &&
+                canBook
                   ? tn('repair.booking.noneHint')
                   : undefined
               }
@@ -487,7 +490,7 @@ function BookingPane({
           data-testid={`${pane}.close`}
         />
       </div>
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto px-4 pb-4">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 scroll-pane-4 pb-4">
         <QueryPanel query={view.query} onRetry={view.retry}>
           {(row) => (
             <>

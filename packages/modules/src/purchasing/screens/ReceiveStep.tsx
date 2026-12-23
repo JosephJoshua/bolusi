@@ -780,10 +780,10 @@ function NotaLine({
         : Number(form.prices[row.itemId]);
   const summary = lineSummary(count, price);
   // Saying the line is right: always the quiet text action, so it reads the same on every row.
-  const confirm = (
+  const confirm = (edge: 'start' | 'end') => (
     <TextButton
       label={notaConfirmLabel(row)}
-      edge="start"
+      edge={edge}
       onPress={() => onSettle(() => nota.confirm(row.key))}
       testID={`${testID}.confirm`}
     />
@@ -906,7 +906,11 @@ function NotaLine({
           </Pressable>
           {row.itemId === null ? (
             // With no part, the line's amount; a marked line says it is right at its end.
-            <InlineAction action={row.check && row.suggest === null ? confirm : null}>
+            <InlineAction
+              action={
+                row.check && row.suggest === null ? confirm(summary === '' ? 'start' : 'end') : null
+              }
+            >
               {summary === '' ? null : <Text style={styles.muted}>{summary}</Text>}
             </InlineAction>
           ) : (
@@ -941,7 +945,7 @@ function NotaLine({
                   </Text>
                 </Pressable>
               )}
-              {confirm}
+              {confirm('start')}
             </View>
           ) : null}
         </View>

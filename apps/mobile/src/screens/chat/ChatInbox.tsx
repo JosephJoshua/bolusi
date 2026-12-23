@@ -14,6 +14,7 @@ import { CHAT_SEARCH_PAGE, type StaffChatSearch } from '@bolusi/modules/screen-k
 import type { ChatSearchKind } from '@bolusi/schemas';
 import {
   AppShell,
+  type AppShellBack,
   Banner,
   Button,
   ChipRow,
@@ -330,12 +331,13 @@ export function ChatInbox({
     [conversations, onOpen, openFind, setText, scope, state.userId],
   );
 
+  const back: AppShellBack =
+    scope === undefined ? {} : { onBack: scope.onBack, backLabel: t('core.action.back') };
   return (
     <AppShell
       title={scope === undefined ? t('auth.chat.title') : scope.title}
       titleVariant={scope === undefined ? 'root' : 'detail'}
-      onBack={scope?.onBack}
-      backLabel={scope === undefined ? undefined : t('core.action.back')}
+      {...back}
       syncChip={scope === undefined ? syncChip : null}
       avatar={scope === undefined ? avatar : null}
       overlay={

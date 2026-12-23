@@ -329,7 +329,7 @@ type Page =
       /** Opens on where the money sits, with what the store owed before Bolusi under it. */
       readonly positions?: true;
     }
-  | { readonly kind: 'pay' }
+  | { readonly kind: 'pay'; readonly userId?: string | undefined }
   | { readonly kind: 'attendance' }
   // Tim's Karyawan: the store's people, their PINs, jabatan and limits.
   | { readonly kind: 'team'; readonly page?: SettingsPageKey }
@@ -2128,6 +2128,7 @@ function CounterPages({
             setOrdersFilter('done');
             go({ kind: 'purchasing', orderId });
           }}
+          onOpenPay={visiting || !showsPay ? undefined : (userId) => go({ kind: 'pay', userId })}
           onOpenReport={
             visiting || overview === undefined
               ? undefined
@@ -2224,7 +2225,12 @@ function CounterPages({
         />
       ) : page.kind === 'pay' && showsPay && pay !== null ? (
         <PayRuntimeProvider runtime={pay}>
-          <GajiPage now={Date.now} place={{ title: tpay('pay.place.title'), trail: teamTrail }} />
+          <GajiPage
+            key={page.userId ?? 'all'}
+            now={Date.now}
+            openUserId={page.userId}
+            place={{ title: tpay('pay.place.title'), trail: teamTrail }}
+          />
         </PayRuntimeProvider>
       ) : page.kind === 'attendance' && showsAttendance && pay !== null ? (
         <PayRuntimeProvider runtime={pay}>
@@ -2335,22 +2341,24 @@ function CounterPages({
           <ClockDialog now={Date.now} onClose={() => setClockOpen(false)} />
         </PayRuntimeProvider>
       ) : null}
-      {/* Asked once a day of whoever signs in here without having clocked in, after this PC's setup;
-          then, once, Latihan. */}
-      {clockOpen || page.kind === 'setup' ? null : !inBrowser && showsClock && pay !== null ? (
-        <PayRuntimeProvider runtime={pay}>
-          <ClockAsk
-            key={person.userId}
-            now={Date.now}
-            onClock={() => setClockOpen(true)}
-            next={practiceOffer}
-          />
-        </PayRuntimeProvider>
-      ) : (
-        practiceOffer
-      )}
     </AppShell>
   );
+  // Asked once a day of whoever signs in here without having clocked in, after this PC's setup; then,
+  // once, Latihan. Beside the shell, whose page starts over at every move: an answer given is not
+  // asked for again on the next page.
+  const asks =
+    clockOpen || page.kind === 'setup' ? null : !inBrowser && showsClock && pay !== null ? (
+      <PayRuntimeProvider runtime={pay}>
+        <ClockAsk
+          key={person.userId}
+          now={Date.now}
+          onClock={() => setClockOpen(true)}
+          next={practiceOffer}
+        />
+      </PayRuntimeProvider>
+    ) : (
+      practiceOffer
+    );
   return (
     <MoneyRuntimeProvider runtime={money}>
       <RecordHistoryProvider open={openHistory}>
@@ -2360,6 +2368,7 @@ function CounterPages({
           collapsed={collapsed}
         >
           {shell}
+          {asks}
         </ToastHost>
       </RecordHistoryProvider>
     </MoneyRuntimeProvider>

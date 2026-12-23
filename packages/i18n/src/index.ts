@@ -51,6 +51,7 @@ export {
   keepCodeWhole,
   joinFactsWhole,
   holdLastWord,
+  holdSeparators,
   keepNumbersWhole,
   formatRelative,
   formatTime,

@@ -61,8 +61,6 @@ export function cashMoveHint(move: {
   readonly ask: CashOutAsk;
   readonly blocked: boolean;
 }): string | undefined {
-  // A missing receipt is said by the empty photo tile itself, not again under the button.
-  if (move.missing === 'money.move.hintReceipt') return undefined;
   if (move.missing !== null) return tm(move.missing, move.missingValues);
   if (!move.ask.asking) return undefined;
   // The day's running total with this one, against the drawer's limit.

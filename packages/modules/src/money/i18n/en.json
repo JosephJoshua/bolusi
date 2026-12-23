@@ -633,6 +633,8 @@
       "refund": "Money given back",
       "ask": "Flag the payment that is not on the slip.",
       "confirm": "Mark matched anyway",
+      "missing": "Not on the slip",
+      "doneMissing": "{title} marked as not on the slip.",
       "none": "Bolusi has no card payment for this settlement."
     }
   },
@@ -845,6 +847,7 @@
     "unreadable": "It cannot be read on this device yet. Open this conversation again."
   },
   "card": {
+    "record": "Record",
     "title": "Card settlement",
     "waiting": "{count, plural, one {# payment} other {# payments}} not settled yet",
     "noneWaiting": "Every payment is settled",

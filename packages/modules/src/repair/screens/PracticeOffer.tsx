@@ -85,6 +85,7 @@ export function PracticeProgress({
           <TextButton
             label={tn('repair.practice.restart')}
             icon="restart"
+            edge="end"
             onPress={() =>
               ask(
                 <ConfirmSheet

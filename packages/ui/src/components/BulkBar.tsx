@@ -48,6 +48,7 @@ export function BulkBar({
         <TextButton
           label={clearLabel}
           onPress={onClear}
+          edge="end"
           testID={testID === undefined ? undefined : `${testID}.clear`}
         />
       </View>

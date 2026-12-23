@@ -54,4 +54,16 @@ export function themeVariables(): Record<string, string> {
 /** Install the theme on the document root once, before the first render. */
 export function applyTheme(root: HTMLElement = document.documentElement): void {
   for (const [name, value] of Object.entries(themeVariables())) root.style.setProperty(name, value);
+  root.style.setProperty('--b-scrollbar', `${String(scrollbarWidth(root))}px`);
+}
+
+/** How wide this computer draws a scrollbar: 0 where it floats over the content (a Mac). */
+function scrollbarWidth(root: HTMLElement): number {
+  const probe = root.ownerDocument.createElement('div');
+  probe.style.cssText =
+    'position:absolute;visibility:hidden;width:100px;height:100px;overflow-y:scroll';
+  root.append(probe);
+  const width = probe.offsetWidth - probe.clientWidth;
+  probe.remove();
+  return width;
 }

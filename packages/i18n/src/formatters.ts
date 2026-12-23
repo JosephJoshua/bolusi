@@ -142,18 +142,42 @@ export function keepNumbersWhole(text: string): string {
     .replace(/(\d)\/(?=\d)/g, '$1/\u2060');
 }
 
+/** A hyphen between a word and a single letter ("Type-C", "A-series"), one word; not a code's. */
+const LETTER_HYPHEN =
+  /(?<=(?:^|[^\p{L}\p{N}])\p{L})-(?=\p{Ll}{2})|(?<=\p{Ll}{2})-(?=\p{L}(?:$|[^\p{L}\p{N}\u2060]))/gu;
+
+/**
+ * A "·" between two facts holds to the fact before it, as in `joinFactsWhole`: a line that wraps
+ * never starts with one. A model's number ("Redmi Note 8 · 2 pcs") holds to its name too, or it would
+ * start the next line and read as part of the fact after it. Screen text only, as for
+ * `keepNumbersWhole`.
+ */
+export function holdSeparators(text: string): string {
+  return text.replace(/(?:(?<=\p{L}) (\d{1,3}))? · /gu, (_, model: string | undefined) =>
+    model === undefined ? '\u00A0· ' : `\u00A0${model}\u00A0· `,
+  );
+}
+
 /**
  * Text long enough to wrap whose last word is short, held to the word before it by a no-break
  * space, so the word never stands alone on the last line ("Samsung Galaxy" / "A12"). Shared text
  * components apply it. The two together are no longer than one long word, so they still fit a narrow
- * column. A fact after a "·" may stand alone, as `joinFactsWhole` has it. Screen text only, as for
- * `keepNumbersWhole`.
+ * column. Of three words, only a very short last one is held: another would leave the first word
+ * alone on its line instead ("Tekan" / "Selesai hitung"). A fact after a "·" may stand alone, as
+ * `joinFactsWhole` has it. A hyphen beside a single letter never ends a line ("Type-" / "C"). Screen
+ * text only, as for `keepNumbersWhole`.
  */
-export function holdLastWord(text: string): string {
+export function holdLastWord(joined: string): string {
+  const text = holdSeparators(joined);
   if (text.length < 16) return text;
-  return text.replace(/(?<=(?:^|\s)(\S+)) (\S{1,10})$/u, (space, before: string, last: string) =>
-    before !== '·' && before.length + last.length <= 14 ? `\u00A0${last}` : space,
-  );
+  const few = text.trim().split(/\s+/).length <= 3;
+  return text
+    .replace(LETTER_HYPHEN, JOINED_HYPHEN)
+    .replace(/(?<=(?:^|\s)(\S+)) (\S{1,10})$/u, (space, before: string, last: string) =>
+      before !== '·' && before.length + last.length <= 12 && (!few || last.length <= 4)
+        ? `\u00A0${last}`
+        : space,
+    );
 }
 
 /**

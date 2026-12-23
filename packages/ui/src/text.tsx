@@ -10,7 +10,7 @@
  *
  * Every text in the app goes through these instead of `react-native`'s (the lint rule says so).
  */
-import { holdLastWord } from '@bolusi/i18n';
+import { holdLastWord, holdSeparators } from '@bolusi/i18n';
 import { createContext, useContext, type ComponentPropsWithRef, type ReactNode } from 'react';
 import {
   Animated,
@@ -42,7 +42,8 @@ export function useFontScale(): number {
  */
 const PRETTY = Platform.OS === 'web' ? ({ textWrap: 'pretty' } as object as TextStyle) : null;
 
-const hold = (text: string): string => (Platform.OS === 'ios' ? text : holdLastWord(text));
+const hold = (text: string): string =>
+  Platform.OS === 'ios' ? holdSeparators(text) : holdLastWord(text);
 const held = (children: ReactNode): ReactNode =>
   typeof children === 'string' ? hold(children) : children;
 

@@ -390,8 +390,8 @@ function AuditPane({
           data-testid={`${testId}.close`}
         />
       </header>
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="flex flex-col gap-8 px-6 pb-10 pt-4">
+      <div className="min-h-0 flex-1 scroll-pane-6">
+        <div className="flex flex-col gap-8 pb-10 pt-4">
           {refusal === null ? null : (
             <div data-testid={`${testId}.refusal`}>
               <Banner tone="danger" message={refusal} />

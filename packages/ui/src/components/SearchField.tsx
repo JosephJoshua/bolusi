@@ -58,6 +58,9 @@ export interface SearchFieldProps {
  */
 const ROOM_FOR_SCAN_WORDS = 330;
 
+/** What is left inside the outline, so the box is as tall as the buttons beside it. */
+const INNER = touch.min - 2 * border.hairline;
+
 const styles = StyleSheet.create({
   box: {
     minHeight: touch.min,
@@ -70,7 +73,7 @@ const styles = StyleSheet.create({
     paddingLeft: space.md,
   },
   // The field's height is the placeholder's while it shows (one or more lines), else one line.
-  field: { flex: 1, minHeight: touch.min, marginLeft: space.sm, justifyContent: 'center' },
+  field: { flex: 1, minHeight: INNER, marginLeft: space.sm, justifyContent: 'center' },
   placeholder: { ...type.bodySm, color: color.textMuted, paddingVertical: space.sm },
   input: {
     ...type.bodySm,
@@ -92,7 +95,9 @@ const styles = StyleSheet.create({
   focused: { borderColor: color.primary },
   clear: {
     width: touch.min,
+    // Over the outline, so the target keeps its floor without making the box taller.
     height: touch.min,
+    marginVertical: -border.hairline,
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -142,6 +147,7 @@ export function SearchField({
             icon="scan"
             onPress={scan.onPress}
             labelShown={labelShown}
+            besideField
             testID={scan.testID ?? `${testID}.scan`}
           />
         </View>
@@ -153,6 +159,7 @@ export function SearchField({
             icon="camera"
             onPress={photo.onPress}
             labelShown={labelShown}
+            besideField
             testID={photo.testID ?? `${testID}.photo`}
           />
         </View>

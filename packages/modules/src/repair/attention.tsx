@@ -409,6 +409,8 @@ export interface FlaggedRow {
   readonly faultyKind?: OftenFaulty['kind'] | undefined;
   /** The servisan the record is on, which the opened record offers to open (to undo or reopen). */
   readonly ticketId?: string | undefined;
+  /** The person whose pay the record is on, which the opened record offers to open in Gaji. */
+  readonly payUserId?: string | undefined;
   /**
    * A move into Rusak: why the parts broke as recorded (null on a move made before causes were
    * asked), and whether this person may say otherwise (an owner).
@@ -417,11 +419,14 @@ export interface FlaggedRow {
 }
 
 /**
- * Something on the servisan is still to be put right, so opening it leads and "Tandai sudah dicek"
- * stands second: checked first, the flag would go with nothing done about it.
+ * Something on the servisan or in someone's pay is still to be put right, so opening it leads and
+ * "Tandai sudah dicek" stands second: checked first, the flag would go with nothing done about it.
  */
 export function recordLeads(row: FlaggedRow): boolean {
-  return (row.ticketId !== undefined || row.report !== undefined) && row.line.noteWarns === true;
+  return (
+    (row.ticketId !== undefined || row.payUserId !== undefined || row.report !== undefined) &&
+    row.line.noteWarns === true
+  );
 }
 
 export interface FlaggedGroup {
@@ -1201,6 +1206,7 @@ function commissionOverpaidRow(
   return {
     conflictId,
     entityId: payout.id,
+    payUserId: payout.userId,
     label: name,
     photo: null,
     at: payout.createdAt,
@@ -1215,9 +1221,7 @@ function commissionOverpaidRow(
         month: monthText(payout.month),
         amount: formatMoney(payout.commission),
       }),
-      ...(over > 0
-        ? { note: tn('repair.attention.commissionOverpaid.note'), noteWarns: true as const }
-        : { note: null }),
+      ...(over > 0 ? { note: tn('repair.attention.commissionOverpaid.note') } : { note: null }),
       meta: metaLine(payout.createdByName, payout.createdAt, readAt),
       tone: payout.voidedAt === null ? 'text' : 'struck',
     },
@@ -1272,6 +1276,7 @@ function payOfflineRow(one: StandingPay, readAt: number): FlaggedRow {
   return {
     conflictId,
     entityId: record.id,
+    payUserId: record.userId,
     label: name,
     photo: null,
     at: record.createdAt,
@@ -1325,6 +1330,7 @@ function kasbonOverpaidRow(
   return {
     conflictId,
     entityId: repayment.id,
+    payUserId: repayment.userId,
     label: name,
     photo: null,
     at: repayment.createdAt,
