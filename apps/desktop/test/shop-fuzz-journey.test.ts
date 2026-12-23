@@ -2,8 +2,8 @@
 // A random shop day across the modules, over the real offline core and a real server: a counter
 // PC (owner and Kasir) and a technician's phone that drop off the network at random, running a
 // seeded random walk of the commands the screens run (sales in cash, by transfer, on bon and from
-// a deposit; returns and cancels with their money back; servisan from intake to handover or
-// cancel; restock with and without a nota; supplier returns; a supplier's Titip jual counted in,
+// a deposit; returns, exchanges and cancels with their money back; servisan from intake to
+// handover or cancel, paid in cash or from the customer's deposit; restock with and without a nota; supplier returns; a supplier's Titip jual counted in,
 // sold, lost, taken back, repriced and paid; store costs, owner's draws and their
 // voids; bank deposits found or missing on the statement; blind drawer counts that come out short
 // or over; kasbon, pay), and a Gudang on its own PC that sends the store parts at harga kirim, has
@@ -132,6 +132,9 @@ interface Ticket {
   readonly number: string;
   readonly price: number;
   readonly dp: number;
+  /** The customer a Titipan may pay for; null for the one-off customer. */
+  readonly customerId: string | null;
+  readonly dpFromTitipan: boolean;
   stage: 'received' | 'repaired' | 'cancelled' | 'done';
   /** How it ended before it went home: what a handover taken back returns it to. */
   outcome: 'repaired' | 'cancelled';
@@ -828,7 +831,7 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
     },
     {
       name: 'leave a deposit',
-      weight: 2,
+      weight: 3,
       async run() {
         const customerId = rnd.pick(customers);
         const amount = rnd.int(1, 8) * 25_000;
@@ -1125,6 +1128,80 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
       },
     },
     {
+      // Tukar barang: a piece comes back and another good is sold for it in one step. Its worth
+      // comes off the bon first, then pays the new sale; what the new sale leaves of it goes back.
+      name: 'exchange goods',
+      weight: 4,
+      async run() {
+        const open = sales.flatMap((sale) =>
+          sale.cancelled
+            ? []
+            : sale.lines
+                .filter((line) => line.qty > (sale.back.get(line.itemId) ?? 0))
+                .map((line) => ({ sale, itemId: line.itemId })),
+        );
+        const taken = rnd.pick(saleItems);
+        if (open.length === 0 || (stock.get(taken.id) ?? 0) < 1) return false;
+        const { sale, itemId } = rnd.pick(open);
+        const damaged = rnd.chance(0.3);
+        await asOwner();
+        const row = (await read(counter, 'sales', 'sale', { saleId: sale.id }))[0]!;
+        // A discount is shared over the pieces: only a sale at its list price is plain to reckon.
+        if (Number(row['discount']) > 0) return false;
+        const worth = (row['lines'] as { itemId: string; unitPrice: number }[]).find(
+          (line) => line.itemId === itemId,
+        )!.unitPrice;
+        const owed = Math.max(
+          0,
+          Number((await moneyOf({ kind: 'sales.sale', id: sale.id }))['balance']),
+        );
+        const value = worth - Math.min(owed, worth);
+        const pay = Math.max(0, taken.price - value);
+        const swapped = (await ownerAt('sales')('exchangeSale', {
+          back: {
+            saleId: sale.id,
+            reason: 'Tukar model',
+            lines: [{ itemId, qty: 1, damaged, cause: damaged ? 'store' : null }],
+          },
+          sale: {
+            customerId: sale.customerId,
+            lines: [{ itemId: taken.id, qty: 1 }],
+            payments: pay > 0 ? [{ account: 'cash', amount: pay, tendered: pay }] : [],
+          },
+        })) as { saleId: string; saleNumber: string; total: number; left: number };
+        const left = Math.max(0, value - taken.price);
+        if (swapped.total !== taken.price || swapped.left !== left) {
+          surprises.push(
+            `exchange ${JSON.stringify(swapped)}, expected ${taken.price} left ${left}`,
+          );
+        }
+        sale.back.set(itemId, (sale.back.get(itemId) ?? 0) + 1);
+        if (damaged) rusak.set(itemId, (rusak.get(itemId) ?? 0) + 1);
+        else stock.set(itemId, stock.get(itemId)! + 1);
+        gone(itemId, -1, sale.id);
+        stock.set(taken.id, stock.get(taken.id)! - 1);
+        gone(taken.id, 1, swapped.saleId);
+        credit('cash', pay);
+        sales.push({
+          id: swapped.saleId,
+          number: swapped.saleNumber,
+          account: 'cash',
+          lines: [{ itemId: taken.id, qty: 1 }],
+          back: new Map(),
+          cancelled: false,
+          counted: false,
+          customerId: sale.customerId,
+          bon: 0,
+          paidBack: [],
+        });
+        note(
+          `  ${sale.number} worth ${worth} for ${swapped.saleNumber} ${taken.price}, paid ${pay}`,
+        );
+        await giveBack(sale);
+        return true;
+      },
+    },
+    {
       name: 'cancel a sale',
       weight: 2,
       async run() {
@@ -1151,9 +1228,19 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
       async run() {
         const price = rnd.int(3, 12) * 50_000;
         const dp = rnd.chance(0.6) ? rnd.int(1, 3) * 50_000 : 0;
+        // Often whoever left the most money, so it pays for the servisan.
+        const known = rnd.chance(0.7)
+          ? customers.reduce((most, one) =>
+              (deposits.get(one) ?? 0) > (deposits.get(most) ?? 0) ? one : most,
+            )
+          : null;
+        const fromTitipan = known !== null && dp > 0 && (deposits.get(known) ?? 0) >= dp;
         await asCashier();
         const { ticketId } = (await kasir('repair')('openTicket', {
-          customer: { name: 'Ester Mandowen', phone: '0812-3456-7890' },
+          customer:
+            known === null
+              ? { name: 'Ester Mandowen', phone: '0812-3456-7890' }
+              : { customerId: known },
           device: { brand: 'Oppo', model: 'A58', color: 'Hitam', imei: '' },
           complaint: 'Mati total',
           checklist: [],
@@ -1162,8 +1249,10 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
           repairTypes: [],
           photos: await photos(counter),
           downPayment: dp,
+          ...(fromTitipan ? { downPaymentAccount: 'customer_deposits' } : {}),
         })) as { ticketId: string };
-        cash += dp;
+        if (fromTitipan) deposits.set(known, deposits.get(known)! - dp);
+        else cash += dp;
         const { ticketNumber } = (await read(counter, 'repair', 'getTicket', { ticketId }))[0] as {
           ticketNumber: string;
         };
@@ -1172,11 +1261,13 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
           number: ticketNumber,
           price,
           dp,
+          customerId: known,
+          dpFromTitipan: fromTitipan,
           stage: 'received',
           outcome: 'repaired',
           undone: false,
         });
-        note(`  ${ticketNumber} price ${price} dp ${dp}`);
+        note(`  ${ticketNumber} price ${price} dp ${dp}${fromTitipan ? ' from Titipan' : ''}`);
         return true;
       },
     },
@@ -1281,11 +1372,19 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
         await asCashier();
         await settle(counter);
         const rest = ticket.stage === 'repaired' && !ticket.undone ? ticket.price - ticket.dp : 0;
+        const held = ticket.customerId === null ? 0 : (deposits.get(ticket.customerId) ?? 0);
+        const titipan = rnd.chance(0.7) ? Math.min(held, rest) : 0;
+        const inCash = rest - titipan;
         await kasir('repair')('returnDevice', {
           ticketId: ticket.id,
           handoverPhoto: await photo(counter),
           signature: await signature(counter),
-          payments: rest > 0 ? [{ account: 'cash', amount: rest, tendered: rest }] : [],
+          payments: [
+            ...(titipan > 0
+              ? [{ account: 'customer_deposits', amount: titipan, depositOf: ticket.customerId }]
+              : []),
+            ...(inCash > 0 ? [{ account: 'cash', amount: inCash, tendered: inCash }] : []),
+          ],
           checklist:
             ticket.stage === 'repaired'
               ? [
@@ -1294,9 +1393,16 @@ test(`a random shop day keeps its books together (seed ${SEED})`, async () => {
                 ]
               : [],
         });
-        // A cancelled servisan's DP goes back from the drawer at the handover.
-        if (!ticket.undone) cash += ticket.stage === 'repaired' ? rest : -ticket.dp;
-        note(`  ${ticket.number} handed over (${ticket.stage})`);
+        if (titipan > 0) deposits.set(ticket.customerId!, held - titipan);
+        cash += inCash;
+        // A cancelled servisan's DP goes back at the handover to where it came from.
+        if (!ticket.undone && ticket.stage === 'cancelled') {
+          if (ticket.dpFromTitipan) deposits.set(ticket.customerId!, held + ticket.dp);
+          else cash -= ticket.dp;
+        }
+        note(
+          `  ${ticket.number} handed over (${ticket.stage})${titipan > 0 ? `, ${titipan} from Titipan` : ''}`,
+        );
         ticket.stage = 'done';
         return true;
       },

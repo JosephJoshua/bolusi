@@ -50,6 +50,9 @@ import {
   useWorkPhotos,
 } from '../work-steps.js';
 import { useRepairTypesPick } from '../repair-types-pick.js';
+import { useChangeClaimReason } from '../claim-reason-pick.js';
+import type { ClaimReason } from '../claim-reason.js';
+import { ClaimReasonPicker } from './ClaimReasonPicker.js';
 import { GradePicker } from './GradePicker.js';
 import { useDecideProposal, usePriceChange } from '../price-change.js';
 import { tn } from '../i18n.js';
@@ -101,20 +104,20 @@ export function WorkPhotosStep({
   ticketId,
   stale,
   stage,
+  claimOf,
   onDone,
   onCancel,
   onRegisterDiscardGuard,
   testID = `repair.work.${stage}`,
 }: StepProps & {
   readonly stage: WorkPhotoStage;
+  /** The servisan a warranty claim is on: finishing it also asks why the phone came back. */
+  readonly claimOf: string | null;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
   const runtime = useRepairRuntime();
-  const { runner, photos, setPhotos, note, setNote, copy, dirty, submit } = useWorkPhotos(
-    ticketId,
-    stage,
-    onDone,
-  );
+  const { runner, photos, setPhotos, note, setNote, claimReason, missing, copy, dirty, submit } =
+    useWorkPhotos(ticketId, stage, claimOf, onDone);
   const discard = useDiscardConfirm({
     // Nothing to keep once the step cannot finish: leaving it goes straight back.
     dirty: stale === null && dirty,
@@ -138,8 +141,8 @@ export function WorkPhotosStep({
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={tn(copy.submit)}
       onPrimary={submit}
-      primaryDisabled={photos.length === 0}
-      primaryHint={tn('repair.hint.photo')}
+      primaryDisabled={missing !== null}
+      primaryHint={missing ?? undefined}
       overlay={discard.overlay}
       busy={runner.busy}
       errorCode={runner.errorCode}
@@ -147,7 +150,14 @@ export function WorkPhotosStep({
       onClearError={runner.clearError}
       testID={testID}
     >
-      <Text style={repairStyles.muted}>{tn(copy.hint)}</Text>
+      {claimReason === null ? null : (
+        <View style={styles.claimReason}>
+          <ClaimReasonPicker pick={claimReason} testID={`${testID}.claimReason`} />
+        </View>
+      )}
+      <Text style={claimReason === null ? repairStyles.muted : styles.photoLabel}>
+        {tn(copy.hint)}
+      </Text>
       <View style={repairStyles.gap}>
         <TileGrid testID={`${testID}.grid`}>
           {photos.map((photo, index) => (
@@ -1058,6 +1068,45 @@ export function RepairTypesStep({
   );
 }
 
+/** Why a finished claim's phone came back, put right by an owner or Manajer. */
+export function ClaimReasonStep({
+  chrome,
+  ticketId,
+  claimOf,
+  current,
+  stale,
+  onDone,
+  onCancel,
+  testID = 'repair.claimReason',
+}: StepProps & {
+  readonly claimOf: string | null;
+  readonly current: ClaimReason | null;
+  readonly testID?: string | undefined;
+}): React.JSX.Element {
+  const { runner, pick, submit } = useChangeClaimReason(
+    { ticketId, claimOf, current },
+    { onDone, onUnchanged: onCancel },
+  );
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tn('repair.claimReason.title')}
+      onBack={onCancel}
+      primaryLabel={tn('repair.claimReason.save')}
+      onPrimary={submit}
+      primaryDisabled={pick.missing !== null}
+      primaryHint={pick.missing ?? undefined}
+      busy={runner.busy}
+      errorCode={runner.errorCode}
+      stale={stale}
+      onClearError={runner.clearError}
+      testID={testID}
+    >
+      <ClaimReasonPicker pick={pick} testID={`${testID}.pick`} />
+    </FlowScreen>
+  );
+}
+
 // ── assign ────────────────────────────────────────────────────────────────────────────────────
 
 export function AssignStep({
@@ -1473,6 +1522,8 @@ export function ProposalStep({
 }
 
 const styles = StyleSheet.create({
+  claimReason: { marginBottom: space.lg },
+  photoLabel: { ...type.caption, color: color.textMuted },
   listedSection: { marginBottom: space['2xl'] },
   listedAmount: { ...type.body, ...numeric, color: color.text },
   proposal: {

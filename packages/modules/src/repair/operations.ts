@@ -57,6 +57,7 @@ import {
   quoteProposalDeclinedApplier,
   slipPrintedApplier,
   partGradesCheckedApplier,
+  claimReasonChangedApplier,
   statusLinkMadeApplier,
   phonesCheckedApplier,
   storePrintSettingsChangedApplier,
@@ -162,6 +163,7 @@ import {
   quoteProposalDeclinedRule,
   slipPrintedRule,
   partGradesCheckedRule,
+  claimReasonChangedRule,
   statusLinkMadeRule,
   storePricesSetRule,
   priceMarginSetRule,
@@ -180,6 +182,7 @@ import {
 import type { RepairDatabase } from './schema.js';
 import { INVENTORY_PERMISSION, MAX_PART_FITS } from '../inventory/constants.js';
 import { MAX_PART_NAME, zPartFit } from '../inventory/operations.js';
+import { zClaimReason } from './claim-reason.js';
 import { STATUS_CODE_PATTERN, STATUS_NONCE_PATTERN } from './status-link.js';
 
 const MAX_TEXT = 2000;
@@ -458,6 +461,13 @@ export const notePayload = z.object({ note: zLongText }).strict();
 const zNeededPart = z
   .object({ itemId: z.string().min(1), name: z.string().trim().min(1).max(MAX_PART_NAME) })
   .strict();
+
+/** Selesai, v3: a warranty claim also says why the phone came back; null on any other servisan. */
+export const markedRepairedPayload = notePayload
+  .extend({ claimReason: zClaimReason.nullable() })
+  .strict();
+
+export const claimReasonChangedPayload = z.object({ claimReason: zClaimReason }).strict();
 
 /**
  * `repair.work_paused` v2: what is awaited, and optionally the part from the store's Barang, by id
@@ -989,10 +999,10 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     conflict: { key: REPAIR_CONFLICT_KEY.outcome, severity: 'significant' },
   },
   [REPAIR_OP.markedRepaired]: {
-    // v2 is marked only by whoever holds the servisan; v1 by anyone.
-    schemaVersion: 2,
-    payload: notePayload,
-    payloadByVersion: { 1: notePayload },
+    // v2 is marked only by whoever holds the servisan; v1 by anyone. v3 says why a claim came back.
+    schemaVersion: 3,
+    payload: markedRepairedPayload,
+    payloadByVersion: { 1: notePayload, 2: notePayload },
     minPushVersion: 2,
     reversal: 'Reversed by repair.work_started (reopening) while the device is still in store.',
     apply: markedRepairedApplier,
@@ -1288,6 +1298,16 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     reversal: 'Not reversible: a later take in another Kualitas flags the servisan again.',
     apply: partGradesCheckedApplier,
     rule: partGradesCheckedRule,
+    permission: REPAIR_PERMISSION.warrantyException,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_TICKET_ENTITY,
+  },
+  [REPAIR_OP.claimReasonChanged]: {
+    schemaVersion: 1,
+    payload: claimReasonChangedPayload,
+    reversal: 'Changed again by another repair.claim_reason_changed.',
+    apply: claimReasonChangedApplier,
+    rule: claimReasonChangedRule,
     permission: REPAIR_PERMISSION.warrantyException,
     read: REPAIR_PERMISSION.read,
     entityType: REPAIR_TICKET_ENTITY,

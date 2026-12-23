@@ -68,6 +68,9 @@ import {
   useWorkPhotos,
 } from '../work-steps.js';
 import { useRepairTypesPick } from '../repair-types-pick.js';
+import { useChangeClaimReason } from '../claim-reason-pick.js';
+import type { ClaimReason } from '../claim-reason.js';
+import { ClaimReasonPicker } from './ClaimReasonPicker.js';
 import { GradePicker } from './GradePicker.js';
 import { useDecideProposal, usePriceChange } from '../price-change.js';
 import { tn, type RepairKey } from '../i18n.js';
@@ -220,15 +223,17 @@ export function WorkPhotosDialog({
   ticketId,
   stale,
   stage,
+  claimOf,
   onDone,
   onClose,
-}: StepDialogProps & { readonly stage: WorkPhotoStage }): React.JSX.Element {
+}: StepDialogProps & {
+  readonly stage: WorkPhotoStage;
+  /** The servisan a warranty claim is on: finishing it also asks why the phone came back. */
+  readonly claimOf: string | null;
+}): React.JSX.Element {
   const runtime = useRepairRuntime();
-  const { runner, photos, setPhotos, note, setNote, copy, dirty, submit } = useWorkPhotos(
-    ticketId,
-    stage,
-    onDone,
-  );
+  const { runner, photos, setPhotos, note, setNote, claimReason, missing, copy, dirty, submit } =
+    useWorkPhotos(ticketId, stage, claimOf, onDone);
   const leave = useLeaveGuard(stale === null && dirty, onClose);
   const testId = `repair.desk.work.${stage}`;
 
@@ -250,13 +255,13 @@ export function WorkPhotosDialog({
     <>
       <StepDialog
         title={tn(copy.title)}
-        description={tn(copy.hint)}
+        description={claimReason === null ? tn(copy.hint) : undefined}
         runner={runner}
         stale={stale}
         onRequestClose={leave.requestClose}
         size="lg"
         testId={testId}
-        note={photos.length === 0 ? tn('repair.hint.photo') : null}
+        note={missing}
         footer={
           <>
             <CancelButton onClick={leave.requestClose} />
@@ -265,12 +270,18 @@ export function WorkPhotosDialog({
               variant="primary"
               onClick={submit}
               busy={media.busy}
-              disabled={photos.length === 0 || stale !== null}
+              disabled={missing !== null || stale !== null}
               data-testid={`${testId}.submit`}
             />
           </>
         }
       >
+        {claimReason === null ? null : (
+          <div className="mb-6">
+            <ClaimReasonPicker pick={claimReason} testId={`${testId}.claimReason`} />
+            <p className="mt-6 text-small font-medium text-text-muted">{tn(copy.hint)}</p>
+          </div>
+        )}
         <div className="grid grid-cols-4 gap-3">
           {photos.map((photo, index) => (
             <CapturedTile
@@ -508,6 +519,52 @@ export function RepairTypesDialog({
           </div>
         )}
       </QueryPanel>
+    </StepDialog>
+  );
+}
+
+/** Why a finished claim's phone came back, put right (the phone's ClaimReasonStep). */
+export function ClaimReasonDialog({
+  ticketId,
+  claimOf,
+  current,
+  stale,
+  onDone,
+  onClose,
+}: StepDialogProps & {
+  readonly claimOf: string | null;
+  readonly current: ClaimReason | null;
+}): React.JSX.Element {
+  const { runner, pick, submit } = useChangeClaimReason(
+    { ticketId, claimOf, current },
+    { onDone, onUnchanged: onClose },
+  );
+  return (
+    <StepDialog
+      title={tn('repair.claimReason.title')}
+      runner={runner}
+      stale={stale}
+      onRequestClose={onClose}
+      size="lg"
+      testId="repair.desk.claimReason"
+      footer={
+        <>
+          {pick.missing === null ? null : (
+            <p className="mr-auto text-small text-text-muted">{pick.missing}</p>
+          )}
+          <CancelButton onClick={onClose} />
+          <Button
+            label={tn('repair.claimReason.save')}
+            variant="primary"
+            onClick={submit}
+            busy={runner.busy}
+            disabled={pick.missing !== null || stale !== null}
+            data-testid="repair.desk.claimReason.submit"
+          />
+        </>
+      }
+    >
+      <ClaimReasonPicker pick={pick} testId="repair.desk.claimReason.pick" />
     </StepDialog>
   );
 }

@@ -10,6 +10,7 @@ import { ta } from '../approvals/i18n.js';
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
 
+import { useClaimReasonPick } from './claim-reason-pick.js';
 import { REPAIR_APPROVAL_KIND, REPAIR_PERMISSION, type WorkPhotoStage } from './constants.js';
 import { reopenTarget } from './flows.js';
 import { tn, type RepairKey } from './i18n.js';
@@ -36,18 +37,42 @@ export const WORK_STAGE_COPY: Readonly<
   },
 };
 
-/** At least one photo is required either way (owner decision, 2026-10-25). */
-export function useWorkPhotos(ticketId: string, stage: WorkPhotoStage, onDone: () => void) {
+/** A claim's finish first asks why the phone came back, so it is not only the photos. */
+const CLAIM_AFTER_COPY = {
+  ...WORK_STAGE_COPY.after,
+  title: 'repair.action.markRepaired',
+  hint: 'repair.work.afterClaimHint',
+} as const satisfies (typeof WORK_STAGE_COPY)['after'];
+
+/** At least one photo is required either way (owner decision, 2026-10-25), and a claim's reason. */
+export function useWorkPhotos(
+  ticketId: string,
+  stage: WorkPhotoStage,
+  /** The servisan this warranty claim is on: finishing it also says why the phone came back. */
+  claimOf: string | null,
+  onDone: () => void,
+) {
   const runtime = useRepairRuntime();
   const runner = useActionRunner();
   const [photos, setPhotos] = useState<readonly MediaRef[]>([]);
   const [note, setNote] = useState('');
+  const asksReason = stage === 'after' && claimOf !== null;
+  const claimReason = useClaimReasonPick(ticketId, asksReason ? claimOf : null);
+  const missing =
+    (asksReason ? claimReason.missing : null) ??
+    (photos.length === 0 ? tn('repair.hint.photo') : null);
   const submit = (): void => {
+    if (missing !== null) return;
     void runner
       .run(() =>
         stage === 'before'
           ? runtime.run('startWork', { ticketId, beforePhotos: [...photos] })
-          : runtime.run('markRepaired', { ticketId, afterPhotos: [...photos], note }),
+          : runtime.run('markRepaired', {
+              ticketId,
+              afterPhotos: [...photos],
+              note,
+              claimReason: asksReason ? claimReason.answer : null,
+            }),
       )
       .then((result) => {
         if (result !== undefined) onDone();
@@ -59,8 +84,12 @@ export function useWorkPhotos(ticketId: string, stage: WorkPhotoStage, onDone: (
     setPhotos,
     note,
     setNote,
-    copy: WORK_STAGE_COPY[stage],
-    dirty: photos.length > 0 || note.trim() !== '',
+    /** Null when nothing is asked. */
+    claimReason: asksReason ? claimReason : null,
+    /** What is still to do before it can be saved, for the button; null once ready. */
+    missing,
+    copy: asksReason ? CLAIM_AFTER_COPY : WORK_STAGE_COPY[stage],
+    dirty: photos.length > 0 || note.trim() !== '' || (asksReason && claimReason.dirty),
     submit,
   };
 }
