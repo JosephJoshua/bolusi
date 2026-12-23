@@ -84,7 +84,10 @@ export interface BillDetailRow extends BillRow {
   readonly lines: readonly BillLineRow[];
   /** The payments made for it, cancelled ones too, oldest first. */
   readonly payments: readonly PaymentRow[];
-  /** What of `paid` came from the supplier's credit (paid ahead, or beyond another bill). */
+  /**
+   * What of `paid` came from the supplier's credit (paid ahead, or beyond another bill); below
+   * zero, what the supplier gave back of its payments (balances.ts).
+   */
   readonly fromCredit: number;
   /** The supplier's credit left once every bill of theirs here is paid. */
   readonly supplierCredit: number;

@@ -148,3 +148,16 @@ test('a paid bill shows what it came to; a void one why, struck through, with no
   // What had been paid for it became the supplier's credit.
   expect(shown.blocks.map((block) => block.id)).toEqual(['lines', 'payments', 'paidToCredit']);
 });
+
+test('payments the supplier gave back some of say so, so they add up to what is paid', () => {
+  const shown = page({ ...bill, paid: 160_000, balance: 360_000, fromCredit: -40_000 });
+  const payments = shown.blocks.find((block) => block.id === 'payments') as Extract<
+    RecordBlock<unknown>,
+    { kind: 'rows' }
+  >;
+  expect(payments.rows.map((row) => [row.title, row.amount]).at(-1)).toEqual([
+    'Uang kembali dari supplier',
+    -40_000,
+  ]);
+  expect(payments.rows.reduce((sum, row) => sum + (row.amount ?? 0), 0)).toBe(160_000);
+});

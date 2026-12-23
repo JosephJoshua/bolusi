@@ -420,6 +420,7 @@
     "balanceDue": "Sisa {amount}",
     "overdue": "Lewat jatuh tempo {date}",
     "fromCredit": "Dari kredit supplier",
+    "givenBack": "Uang kembali dari supplier",
     "credit": "Kredit supplier {amount} digunakan untuk tagihan berikutnya.",
     "listEmptyUnpaid": "Semua tagihan sudah lunas.",
     "listEmptyOverdue": "Tidak ada tagihan yang lewat jatuh tempo.",

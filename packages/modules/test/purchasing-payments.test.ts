@@ -814,6 +814,25 @@ describe('allocate', () => {
     );
     expect(allocate([...bills].reverse(), [...payments].reverse())).toEqual(once);
   });
+
+  test('money the supplier gave back beyond their credit is owed again, on the bill due last', () => {
+    const { paid, fromCredit, credit } = allocate(bills, [
+      { supplierId: 's', billId: 'a', amount: 80 },
+      { supplierId: 's', billId: 'b', amount: 100 },
+      { supplierId: 's', billId: null, amount: 30 },
+      { supplierId: 's', billId: null, amount: -120 },
+    ]);
+    expect([...paid]).toEqual([
+      ['a', 0],
+      ['b', 90],
+    ]);
+    // Each bill's page can then say why it reads less paid than its payments come to.
+    expect([...fromCredit]).toEqual([
+      ['a', -80],
+      ['b', -10],
+    ]);
+    expect(credit.size).toBe(0);
+  });
 });
 
 describe('how a bill reads in the list', () => {
