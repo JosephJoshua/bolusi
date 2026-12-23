@@ -10,6 +10,7 @@
  * surface's back/leave to the shell, so hardware back and a header tap go through the screen's
  * discard confirm instead of dropping edits.
  */
+import { repairAbilities } from '@bolusi/modules/repair';
 import {
   CancelFeesScreen,
   IntakeOptionsScreen,
@@ -25,7 +26,7 @@ import {
 } from '@bolusi/modules/repair/screens';
 import { ReceiptPrinterScreen } from '@bolusi/modules/sales/screens';
 import { SearchWordsScreen } from '@bolusi/modules/search-words/screens';
-import type { ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 
 import type { SurfaceNav } from '../../navigation/surface.js';
 import { useRouteSurfaceNav } from '../../navigation/useRouteSurfaceNav.js';
@@ -63,6 +64,19 @@ export function RepairSettingsRoute({
     onRegisterSurfaceNav,
   );
 
+  // "Nomor WhatsApp" opened from the automatic messages, which it goes back to.
+  const [linking, setLinking] = useState(false);
+  const mayLink =
+    runtime.whatsAppNumber !== undefined && repairAbilities(runtime.hasPermission).linkWhatsApp;
+  useEffect(() => {
+    if (!linking) return undefined;
+    registerStepBack(() => {
+      setLinking(false);
+      return true;
+    });
+    return () => registerStepBack(null);
+  }, [linking, registerStepBack]);
+
   return (
     <RepairRuntimeProvider runtime={runtime}>
       {page === 'openingKit' ? (
@@ -90,10 +104,16 @@ export function RepairSettingsRoute({
           onClose={onClose}
           onRegisterDiscardGuard={registerDiscardGuard}
         />
+      ) : page === 'automaticMessages' && linking ? (
+        <WhatsAppNumberScreen
+          chrome={{ syncChip, avatar: null }}
+          onClose={() => setLinking(false)}
+        />
       ) : page === 'automaticMessages' ? (
         <MessagesScreen
           chrome={{ syncChip, avatar: null }}
           onClose={onClose}
+          onLinkNumber={mayLink ? () => setLinking(true) : undefined}
           onRegisterDiscardGuard={registerDiscardGuard}
         />
       ) : page === 'whatsAppNumber' ? (

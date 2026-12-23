@@ -2034,8 +2034,8 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       return read === undefined ? Promise.resolve(null) : read(ticketId);
     },
     'repair.number.read': (userId: string) => numberOf(userId).read(),
-    'repair.number.begin': (userId: string, phoneNumber: string) =>
-      numberOf(userId).begin(phoneNumber),
+    'repair.number.begin': (userId: string, phoneNumber: string, personal: boolean) =>
+      numberOf(userId).begin(phoneNumber, personal),
     'repair.number.saveKey': (userId: string, id: string, apiKey: string) =>
       numberOf(userId).saveKey(id, apiKey),
     'repair.number.unlink': (userId: string, id: string) => numberOf(userId).unlink(id),
