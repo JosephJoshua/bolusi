@@ -913,6 +913,8 @@ export default function App(props: AppProps): React.JSX.Element {
   const [orderQuote, setOrderQuote] = useState<{ readonly quoteId: string } | null>(null);
   // A run-out notification opens Barang on Perlu dipesan, once per tap.
   const [reorderTap, setReorderTap] = useState<{ readonly storeId: string } | null>(null);
+  // A shortage notification opens Perkiraan uang in Beranda.
+  const [aheadTap, setAheadTap] = useState(false);
   // A chat notification opens Chat on its conversation, once per tap.
   const [chatTap, setChatTap] = useState<{
     readonly conversationId: string;
@@ -939,6 +941,7 @@ export default function App(props: AppProps): React.JSX.Element {
       setOrderQuote(quoteId === undefined ? null : { quoteId });
       const reorderStoreId = pushRoute.reorderStoreId;
       setReorderTap(reorderStoreId === undefined ? null : { storeId: reorderStoreId });
+      setAheadTap(pushRoute.ahead === true);
       const conversationId = pushRoute.chatConversationId;
       if (conversationId !== undefined) chatTaps.current += 1;
       setChatTap(conversationId === undefined ? null : { conversationId, nonce: chatTaps.current });
@@ -1676,6 +1679,14 @@ export default function App(props: AppProps): React.JSX.Element {
     setItemsOpen({ nonce: askNonce.current, target: { section: 'stock', stock: 'low' } });
     selectTab('items');
   }, [reorderTap, homeTabs, selectTab]);
+  // A tapped shortage notification shows Perkiraan uang, to someone who may read it here.
+  useEffect(() => {
+    if (!aheadTap) return;
+    setAheadTap(false);
+    if (!showsAhead) return;
+    setBerandaSection('ahead');
+    selectTab('beranda');
+  }, [aheadTap, showsAhead, selectTab, setBerandaSection]);
   // A tapped chat notification shows Chat on the conversation it is about.
   useEffect(() => {
     if (chatTap === null) return;
@@ -2908,30 +2919,33 @@ export default function App(props: AppProps): React.JSX.Element {
                               ? props.canDecideConflicts === true
                               : category === 'approval'
                                 ? props.canDecideApprovals === true
-                                : category === 'reorder'
-                                  ? // Told to whoever buys for the store.
-                                    props.repair?.purchasing !== undefined &&
-                                    buysParts(props.repair.purchasing)
-                                  : category === 'messages'
-                                    ? // Told to whoever sets the store's WhatsApp limit.
-                                      repairSettings.messages
-                                    : category === 'part' || category === 'price'
-                                      ? // Told to whoever works on servisan: a part came in, or a
-                                        // customer answered a price change.
-                                        props.repair !== undefined &&
-                                        repairAbilities(props.repair.hasPermission).work
-                                      : category === 'booking'
-                                        ? // Told to whoever takes phones in, who answers it in Janji servis.
+                                : category === 'ahead'
+                                  ? // Told to whoever keeps the books.
+                                    showsAhead
+                                  : category === 'reorder'
+                                    ? // Told to whoever buys for the store.
+                                      props.repair?.purchasing !== undefined &&
+                                      buysParts(props.repair.purchasing)
+                                    : category === 'messages'
+                                      ? // Told to whoever sets the store's WhatsApp limit.
+                                        repairSettings.messages
+                                      : category === 'part' || category === 'price'
+                                        ? // Told to whoever works on servisan: a part came in, or a
+                                          // customer answered a price change.
                                           props.repair !== undefined &&
-                                          repairAbilities(props.repair.hasPermission).intake
-                                        : category === 'order'
-                                          ? // Told to whoever sells, who takes the order up in Pesanan.
-                                            salesRuntime !== null &&
-                                            salesRuntime.hasPermission(SALES_PERMISSION.sell)
-                                          : category !== 'summary' ||
-                                            (props.assistant !== undefined &&
-                                              props.repair !== undefined &&
-                                              landsOnBeranda(props.repair)),
+                                          repairAbilities(props.repair.hasPermission).work
+                                        : category === 'booking'
+                                          ? // Told to whoever takes phones in, who answers it in Janji servis.
+                                            props.repair !== undefined &&
+                                            repairAbilities(props.repair.hasPermission).intake
+                                          : category === 'order'
+                                            ? // Told to whoever sells, who takes the order up in Pesanan.
+                                              salesRuntime !== null &&
+                                              salesRuntime.hasPermission(SALES_PERMISSION.sell)
+                                            : category !== 'summary' ||
+                                              (props.assistant !== undefined &&
+                                                props.repair !== undefined &&
+                                                landsOnBeranda(props.repair)),
                           )}
                           device={props.deviceInfo}
                           currentUser={currentUser}

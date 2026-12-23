@@ -382,6 +382,9 @@ export interface ServerDeps {
   /** Tell whoever buys each morning when parts will run out before an order arrives
    *  (push/runout-push.ts); production only, since tests send it by hand. */
   readonly runoutPush?: boolean;
+  /** Tell owners each morning of a shortage newly expected (push/ahead-push.ts); production only,
+   *  since tests send it by hand. */
+  readonly aheadPush?: boolean;
   /** Opens each linked number's webhook secret (whatsapp/incoming.ts). Absent ⇒ no event is taken. */
   readonly whatsappSealer?: SecretSealer;
   /** Asks the partner whether a linked number can send (whatsapp/linking.ts). Absent ⇒ no number can
@@ -585,6 +588,7 @@ export function resolveDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
     ...(overrides.reminders === true ? { reminders: true } : {}),
     ...(overrides.approvalPushSweep === true ? { approvalPushSweep: true } : {}),
     ...(overrides.runoutPush === true ? { runoutPush: true } : {}),
+    ...(overrides.aheadPush === true ? { aheadPush: true } : {}),
     ...(overrides.whatsapp === undefined ? {} : { whatsapp: overrides.whatsapp }),
     ...(overrides.whatsappHealth === undefined ? {} : { whatsappHealth: overrides.whatsappHealth }),
     ...(overrides.whatsappLinkChecks === true ? { whatsappLinkChecks: true } : {}),

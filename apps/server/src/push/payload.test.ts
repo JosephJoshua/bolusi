@@ -8,6 +8,7 @@ import { pushChannelId } from '@bolusi/schemas';
 import { beforeAll, describe, expect, test } from 'vitest';
 
 import {
+  composeAhead,
   composeApproval,
   composeBooking,
   composeChat,
@@ -221,6 +222,7 @@ const PLACED: Record<Exclude<(typeof PUSH_CATEGORIES)[number], 'sync'>, Composed
   order: composeOrder(REQUEST_ID, 'ordered', 'id'),
   booking: composeBooking(REQUEST_ID, 'id'),
   reorder: composeReorder(STORE_ID, 'id'),
+  ahead: composeAhead('id'),
   messages: composeMessageLimit(STORE_ID, false, 'id'),
   chat: composeChat(REQUEST_ID, 'message', 'id'),
   reminder: composeReminder(REQUEST_ID, 'id'),

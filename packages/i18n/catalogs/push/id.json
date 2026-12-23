@@ -51,6 +51,10 @@
     "title": "Barang perlu dipesan",
     "body": "Ada barang yang akan habis sebelum pesanan baru sampai. Ketuk untuk melihat Perlu dipesan."
   },
+  "ahead": {
+    "title": "Uang diperkirakan kurang",
+    "body": "Uang mungkin tidak cukup dalam 30 hari ke depan. Ketuk untuk melihat apa yang dapat dilakukan."
+  },
   "messages": {
     "title": "Batas biaya WhatsApp otomatis",
     "nearBody": "Biaya bulan ini sudah melewati 80% dari batas. Ketuk untuk melihat atau mengubah batasnya.",

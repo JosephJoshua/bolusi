@@ -33,7 +33,7 @@ import {
 import type { ForTenant, TenantDb } from '@bolusi/db-server';
 import { approvalKinds } from '@bolusi/modules';
 import { APPROVAL_ENTITY, APPROVAL_OP, decisionNeeds } from '@bolusi/modules/approvals';
-import { REPAIR_PERMISSION, ticketsAwaitingParts } from '@bolusi/modules/repair';
+import { AHEAD_PERMISSIONS, REPAIR_PERMISSION, ticketsAwaitingParts } from '@bolusi/modules/repair';
 import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
 import { SALES_PERMISSION } from '@bolusi/modules/sales';
 import type { Locale } from '@bolusi/i18n';
@@ -51,6 +51,7 @@ import {
 } from '../auth/permissions.js';
 import type { SurfacedConflict } from '../sync/conflict-detection.js';
 import {
+  composeAhead,
   composeApproval,
   composeChat,
   composeConflict,
@@ -836,6 +837,48 @@ export function sendReorderNeeded(
     { tenantId, storeId, permissionId: PURCHASING_PERMISSION.buy, category: 'reorder' },
     (locale) => composeReorder(storeId, locale),
   );
+}
+
+/**
+ * `ahead`: the money of the whole business is expected to run short (ahead-push.ts). Told to whoever
+ * may read that forecast in every store, since the shortage is of all of them together.
+ */
+export async function sendShortageAhead(
+  deps: PushDeliveryDeps,
+  { tenantId }: { readonly tenantId: string },
+): Promise<void> {
+  try {
+    const messages = await deps.forTenant(tenantId, async (db) => {
+      const stores = await db.selectFrom('stores').select('id').execute();
+      const reads = new Map<string, boolean>();
+      const readsAll = async (userId: string): Promise<boolean> => {
+        for (const { id: storeId } of stores) {
+          for (const permissionId of AHEAD_PERMISSIONS) {
+            if (!(await hasPermission(db, { userId, tenantId, storeId, permissionId }))) {
+              return false;
+            }
+          }
+        }
+        return stores.length > 0;
+      };
+      const readers: Recipient[] = [];
+      for (const person of await currentPeople(db, deps.now())) {
+        if (!reads.has(person.userId)) {
+          reads.set(person.userId, await readsAll(person.userId));
+        }
+        if (reads.get(person.userId) === true) readers.push(person);
+      }
+      return outgoing(readers, (r) => composeAhead(resolveLocale(localeRow(r))));
+    });
+    await dispatch(deps, tenantId, 'ahead', messages);
+  } catch (err) {
+    deps.logger?.({
+      kind: 'dispatch_failed',
+      category: 'ahead',
+      tenantId,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
 }
 
 /**
