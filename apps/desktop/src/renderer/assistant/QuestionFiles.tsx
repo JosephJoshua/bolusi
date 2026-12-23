@@ -163,7 +163,6 @@ export function Attach({
   ) : (
     <Menu
       align="start"
-      tooltip={{ label, side: 'top' }}
       trigger={button}
       items={sources.map((source) => ({
         key: source,
