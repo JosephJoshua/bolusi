@@ -6,9 +6,11 @@ import { AUTH_PERMISSION, PLATFORM_PERMISSION } from '@bolusi/core';
 import { DEMO_REPAIR_ROLES } from '@bolusi/modules/repair/demo';
 import { storeDayOf } from '@bolusi/schemas';
 
+import type { ChatController } from './bootstrap/chat.js';
 import type { OverviewControls } from './bootstrap/assistant.js';
 import type { StaffControls } from './bootstrap/staff.js';
 import { createDemoAssistantControls } from './models/assistant/demo.js';
+import { createPracticeChat } from './models/chat/practice.js';
 import { createDemoStaff } from './models/staff/demo.js';
 
 /** The role catalog key each person of the made-up store holds. */
@@ -22,6 +24,8 @@ const ROLE_KEYS = {
 
 export function practiceControls({
   hasPermission,
+  chats,
+  name,
   names,
   storeName,
   now,
@@ -31,13 +35,18 @@ export function practiceControls({
   readonly hasPermission: (permission: string) => boolean;
   /** Everyone's name in the made-up store, by id. */
   readonly names: Readonly<Record<string, string>>;
+  /** The staff chat is theirs in the real store. */
+  readonly chats: boolean;
+  /** The person practising. */
+  readonly name: string;
   readonly storeName: string;
-  readonly now: number;
+  readonly now: () => number;
   /** Told each change that went through. */
   readonly hear: (command: string, input: Readonly<Record<string, unknown>>) => void;
 }): {
   readonly staff: StaffControls | undefined;
   readonly overview: OverviewControls | undefined;
+  readonly chat: ChatController | undefined;
 } {
   const staff = createDemoStaff({
     people: (Object.keys(ROLE_KEYS) as (keyof typeof ROLE_KEYS)[]).map((role) => {
@@ -45,7 +54,7 @@ export function practiceControls({
       return { userId, name: names[userId] ?? name, roleKey: ROLE_KEYS[role] };
     }),
     home: { id: 's-practice', name: storeName, kind: 'store' },
-    now,
+    now: now(),
   });
   return {
     staff: hasPermission(AUTH_PERMISSION.userCreate)
@@ -70,5 +79,6 @@ export function practiceControls({
       ? // The day Laporan opens on, which reads the device's own clock.
         createDemoAssistantControls({ today: storeDayOf(Date.now()) })
       : undefined,
+    chat: chats ? createPracticeChat({ name, storeName, now, hear }) : undefined,
   };
 }

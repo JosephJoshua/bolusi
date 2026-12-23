@@ -41,18 +41,20 @@ export interface RankRow {
 
 /**
  * Round axis steps: the top tick at or above `max`, about `count` steps from zero. `whole` keeps a
- * count's steps whole (no 2,5 servisan).
+ * count's steps whole (no 2,5 servisan). With a `min` below zero the steps go on down past it.
  */
-export function niceTicks(max: number, count = 4, whole = false): readonly number[] {
-  if (!(max > 0)) return [0, 1];
-  const rough = max / count;
+export function niceTicks(max: number, count = 4, whole = false, min = 0): readonly number[] {
+  if (!(max > 0) && min >= 0) return [0, 1];
+  const rough = (Math.max(0, max) - Math.min(0, min)) / count;
   const power = 10 ** Math.floor(Math.log10(rough));
   const steps = whole ? [1, 2, 5, 10] : [1, 2, 2.5, 5, 10];
   const nice = (steps.find((m) => m * power >= rough) ?? 10) * power;
   const step = whole ? Math.max(1, Math.round(nice)) : nice;
   const ticks: number[] = [];
+  const under = Math.ceil(Math.max(0, -min) / step - 0.001);
+  for (let k = under; k > 0; k -= 1) ticks.push(round(-k * step));
   for (let tick = 0; tick < max + step * 0.001; tick += step) ticks.push(round(tick));
-  if ((ticks[ticks.length - 1] ?? 0) < max) ticks.push(round(ticks.length * step));
+  if ((ticks[ticks.length - 1] ?? 0) < max) ticks.push(round((ticks.length - under) * step));
   return ticks;
 }
 
@@ -89,9 +91,9 @@ export function nearestIndex(
   return Math.min(count - 1, Math.max(0, Math.round(raw)));
 }
 
-/** A value's height from the top of the drawing, against the axis's top tick. */
-export function yOf(value: number, top: number, box: PlotBox): number {
-  const share = top <= 0 ? 0 : Math.max(0, Math.min(1, value / top));
+/** A value's height from the top of the drawing, between the axis's top and bottom ticks. */
+export function yOf(value: number, top: number, box: PlotBox, bottom = 0): number {
+  const share = top <= bottom ? 0 : Math.max(0, Math.min(1, (value - bottom) / (top - bottom)));
   return box.top + box.height * (1 - share);
 }
 
@@ -170,6 +172,11 @@ export function keepApart(
 /** The highest value drawn, the comparison included. */
 export function trendMax(points: readonly TrendPoint[]): number {
   return Math.max(0, ...points.map((p) => Math.max(p.value, p.compare ?? 0)));
+}
+
+/** The lowest value a line goes down to: zero, unless one is under it. */
+export function trendMin(points: readonly TrendPoint[]): number {
+  return Math.min(0, ...points.map((p) => p.value));
 }
 
 /** Where a readout of `width` sits over point `x` without leaving the drawing. */

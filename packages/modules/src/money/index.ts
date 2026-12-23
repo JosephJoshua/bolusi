@@ -74,3 +74,20 @@ export type { DrawerRow } from './queries.js';
 export type { ReceiptReader, ReceiptReadOutcome } from './receipt-scan.js';
 export type { CostPrefill, DocumentOpener, KasOpenTarget } from './kas.js';
 export { registerMoneyCatalog } from './i18n.js';
+export { recurringUntil } from './recurring.js';
+export {
+  FORECAST_DAYS,
+  FORECAST_WEEKS_MAX,
+  FORECAST_WEEKS_MIN,
+  addDays,
+  cashForecast,
+  daysFrom,
+  saidAtLeast,
+  saidAtMost,
+  suggestedSafe,
+  type Forecast,
+  type ForecastInput,
+  type KnownOut,
+  type PastDay,
+} from './forecast.js';
+export { cashAdvice, type Advice, type AdviceFacts } from './advice.js';

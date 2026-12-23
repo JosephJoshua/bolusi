@@ -76,6 +76,7 @@ import {
   createFetchCountSheetReader,
   createFetchHandoverPhotoCheck,
   createFetchPriceListReader,
+  createFetchOftenFaulty,
   createFetchStockElsewhere,
   createFetchReceiptReader,
   createFetchKtpReader,
@@ -169,6 +170,7 @@ import {
   type ChatSyncRequest,
   type MonthCloseReq,
   type OverviewPeriod,
+  type AheadSettings,
   type TaxSettings,
   type ReportId,
   type HandoffAsk,
@@ -470,6 +472,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     ...fetchOptions,
   });
   const stockElsewhereFor = createFetchStockElsewhere({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
+  const oftenFaultyFor = createFetchOftenFaulty({
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
     personSession,
@@ -790,6 +798,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       readNota: notaReaderFor,
       readCountSheet: countSheetReaderFor,
       stockElsewhere: stockElsewhereFor,
+      oftenFaulty: oftenFaultyFor,
       readReceipt: receiptReaderFor,
       readPriceList: priceListReaderFor,
       automaticStatus: automaticStatusFor,
@@ -1805,6 +1814,10 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     'assistant.month': (userId: string, req: MonthCloseReq) => overviewFor(userId).month(req),
     'assistant.tax': (userId: string, settings: TaxSettings | null) =>
       overviewFor(userId).tax(settings),
+    'assistant.ahead': (userId: string, storeId: string | null) =>
+      overviewFor(userId).ahead(storeId),
+    'assistant.aheadSettings': (userId: string, settings: AheadSettings) =>
+      overviewFor(userId).aheadSettings(settings),
     'assistant.opening': (userId: string) => assistantFor(userId).opening(),
     'assistant.latestSummary': (userId: string) => assistantFor(userId).latestSummary(),
 
@@ -2006,6 +2019,8 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       const read = purchasingFor(userId).readNota;
       return read === undefined ? Promise.resolve({ kind: 'unavailable' }) : read(mediaId);
     },
+    'purchasing.oftenFaulty': (userId: string) =>
+      purchasingFor(userId).oftenFaulty?.() ?? Promise.resolve({ kind: 'unavailable' }),
     'purchasing.loadPhoto': (userId: string, ref: ThumbnailRef) => {
       const load = purchasingFor(userId).loadPhoto;
       return load === undefined ? Promise.resolve({ kind: 'unavailable' }) : load(ref);

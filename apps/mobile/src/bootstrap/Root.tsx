@@ -127,7 +127,7 @@ import {
 } from '@bolusi/core';
 import type { NotesRuntime } from '@bolusi/modules/notes/screens';
 import type { LessonVoice, RepairRuntime } from '@bolusi/modules/repair/screens';
-import type { StoreVisits, VisitStore } from '@bolusi/modules/screen-kit';
+import type { ChatPhotoParts, StoreVisits, VisitStore } from '@bolusi/modules/screen-kit';
 import {
   useTick,
   type PhotoCapture,
@@ -372,6 +372,8 @@ export interface RootProps {
   readonly useVoiceRecorder?: (() => VoiceRecorder | undefined) | undefined;
   /** Reads a file of the app's in base64; absent, Tanya AI is asked about no photo. */
   readonly fileBase64?: ((uri: string) => Promise<string>) | undefined;
+  /** Chooses a PDF, Excel or CSV file for a question to Tanya AI. */
+  readonly pickQuestionFile?: ChatPhotoParts['pickFile'];
   /** The phone's one player for voice notes in the staff chat; absent where nothing can play. */
   readonly voiceDeck?: VoiceDeck | undefined;
   /** The recordings of Latihan, played on the same one player. */
@@ -426,6 +428,7 @@ export function Root({
   videoPlatform,
   useVoiceRecorder,
   fileBase64,
+  pickQuestionFile,
   voiceDeck,
   lessonVoice,
   chatDocuments,
@@ -1522,6 +1525,7 @@ export function Root({
     >
       <AppWithPractice
         lessonVoice={lessonVoice}
+        ownPhone={personalDevice}
         device={shell.device}
         users={sessionSnapshot?.users ?? null}
         usersError={sessionSnapshot?.usersError ?? null}
@@ -1671,6 +1675,7 @@ export function Root({
         chatFiles={chatFiles}
         useVoiceRecorder={useVoiceRecorder}
         fileBase64={fileBase64}
+        pickQuestionFile={pickQuestionFile}
         // Settings › Batas biaya AI, for someone who sets limits: the server's month, as them.
         aiLimits={
           session === null || aiLimits === undefined || sessionSnapshot?.canSetLimits !== true

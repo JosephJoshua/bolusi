@@ -1697,8 +1697,15 @@ Agreed with the owner: someone with no primary schooling can do the job unaided.
   After each the next one is offered; any other can be opened too (owner, 2026-12-22).
 - Every instruction can be played aloud, from recordings in the app, so it works offline. Customers
   have voices of their own (ElevenLabs, chosen by the owner 2026-12-22).
-- Latihan is offered at the first sign-in, can be skipped and never blocks work. Owners see in
-  Karyawan who finished which job; that mark is the only thing practice saves.
+- Most people chat and clock in on their own phone and do the counter work on the store's PC or
+  phone (owner, 2026-12-23). So on a person's own phone the way starts with what they do there
+  (Absen, Chat; for owners and Manajer also Cuti atau izin, Beri keputusan and Baca Beranda), and
+  the rest follows under "Di toko", still open to learn there. A store device has one way.
+- Latihan is offered at the first sign-in, once at the store and once on their own phone, can be
+  skipped and never blocks work. Owners see in Karyawan who finished which job; those marks are
+  the only thing practice saves.
+- Whoever may edit staff can press "Mulai ulang" there (owner, 2026-12-23: "get this up again for
+  new employees"): the marks go in every store they work in, and Latihan is offered again at that person's next sign-in.
 
 ## WhatsApp that sends itself (2026-12-22)
 
@@ -1736,6 +1743,27 @@ the switch cannot be turned on.
 - **Who reads the chats** (owner, 2026-12-22): a store number's chats are for the staff who handle
   its customers and for the owner; a person's own number's chats are only for that person, family
   and friends included, and the page says so before linking.
+
+## Perkiraan uang: cash and stock looking ahead (2026-12-23)
+
+Agreed with the owner. Part of Beranda, for whoever keeps the books; how it is counted is in `docs/ai.md`.
+
+- **One forecast for the whole business** over the next 30 days (every drawer, bank, QRIS and EDC), and
+  the same for one store.
+- **Money in** is the usual income of each weekday over the last 8 weeks, leaning towards a weak week.
+  What customers owe is shown beside it and never counted.
+- **Money out** is supplier bills by due date (overdue counts as today), pay, Biaya rutin, usual daily
+  costs, usual buying of goods and what owners usually take out. The payday is a setting: the end of the
+  month, the 1st, or another day.
+- **"Batas aman"** is the least money the owner wants to keep. Beranda shows the lowest day and its
+  cause. One push for each expected shortage.
+- **Too little history:** before 4 full weeks of records only known bills and pay are counted and it says
+  it is not ready. After that it is always called an estimate.
+- **Idle stock before buying:** parts unmoved for 90 days in another store are offered as a request to that
+  store before a supplier order, with one tap back to the supplier. The other store still agrees. The
+  supplier stays first when the part would run out before a Kiriman arrives and the supplier is faster.
+- **It helps decide, it never forbids:** at most three plain steps, with amounts and names, which open the
+  place where the work is done. Tanya AI answers from the same count.
 
 ## Internal chat (2026-12-16)
 
@@ -1893,6 +1921,12 @@ Agreed with the owner, so owners see which repairs, parts and suppliers keep com
 - **Suppliers only when certain:** stock keeps no batches, so a part counts for a supplier only if
   they alone brought it since the store last had none (a Kiriman carries this to the other store).
   Everything else is "Supplier tidak pasti".
+- **The alert:** a part or supplier with at least 3 faulty returns in 90 days, and at least twice the
+  usual for the same repair types, goes to Perlu dicek as "Sering kembali rusak", which opens the
+  report. The usual is never taken as less than 2%. A part is flagged before its supplier, and not
+  again while the flag waits or for 30 days after. Whoever orders sees "Sering rusak: 5 dari 18
+  dalam 90 hari" under that part or supplier, counted over every store. It never blocks an order,
+  and offline the order says nothing.
 
 ## Open product choices
 

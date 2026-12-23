@@ -418,6 +418,27 @@ count when the parts are used. Parts that moved before they had any cost are cou
 says "Laba belum lengkap" with how many, never prices them at 0. A late price changes past months
 too, until Tutup bulan (bookkeeping) keeps a month.
 
+## Perkiraan uang
+
+`POST /v1/ai/ahead` counts the money at the end of each of the next 30 days, for whoever keeps the books
+(`AHEAD_PERMISSIONS` in `repair/ahead-access.ts`: one of them left out would make it wrong). No model:
+`reports/ahead.ts` gathers what the modules know, `money/forecast.ts` counts, `money/advice.ts` picks
+at most three steps, and the page, the card on Ringkasan and Tanya AI (`cash_forecast`) say the same.
+
+- Known, on its own day: supplier bills (overdue = today, no due date = 30 days after it was billed), pay
+  as Gaji works it out, and Biaya rutin.
+- Usual, from the last 4 to 8 whole weeks: money in per weekday, lowered towards a weak week; daily costs;
+  buying goods beyond the bills already known; what the owners take out.
+- Not counted: what customers owe (said beside it), new loans, moves between stores. An account recorded
+  below nothing has no true balance yet, so it counts as nothing and is named.
+- Before 4 whole weeks of records nothing is estimated and the page says so.
+- "Batas aman" is the whole business's, so one store alone is held to none. It and the payday are saved
+  by `PUT /v1/ai/ahead/settings` with the decision proof, audited as `ahead.changed`.
+- Each morning at 08.00 WIT the server counts it once per business and tells whoever may read all of it
+  when the money is newly expected to run short (`push/ahead-push.ts`): once per shortage, with no day and
+  no amount in the push.
+- Parts lying still are offered last and never as enough alone: nobody bought them for 90 days.
+
 ## Saved charts (Beranda)
 
 Any figure under an answer can be kept with "Simpan ke Beranda". What is kept is only the
@@ -468,6 +489,8 @@ rounds or about 25 seconds, then writes the answer. The tools (`ai/ask-tools.ts`
   its customer's name, a part of it too, and every mobile number are marks. Messages Bolusi sent by
   itself are not found. Reactions are left out, and a photo or voice message is only said to
   be one;
+- `cash_forecast` (`ai/ahead-tool.ts`): Perkiraan uang as its page counts it, and what one more payment
+  would do to it ("boleh saya ambil 5 juta?"); see "Perkiraan uang";
 - `calculate`: the server does the sums, the model never adds up;
 - `app_help`: how the app itself is used (see "Help with Bolusi");
 - fill in work (see "Drafted actions") or ask one question back.
@@ -488,7 +511,7 @@ Rules that hold whatever the model writes:
 - WhatsApp on a person's own number is read by them alone, not by the owner. A store's number is read
   by whoever may take in servisan there (`repair.intake`), and by the owner. An answer from it hides
   once that is no longer so, or once a message it was told is deleted.
-- Pay, kasbon, attendance, requests to approve, the change history, chats and WhatsApp are **private** tools. From the moment one is read,
+- Pay, kasbon, attendance, Perkiraan uang, requests to approve, the change history, chats and WhatsApp are **private** tools. From the moment one is read,
   every model that question is sent to is on a paid key, and so is every later question of the
   conversation: a free key's provider may learn from what it is sent. With no paid key they are
   refused. A question Tanya AI offered in such a conversation is not learned from at night.
@@ -542,6 +565,33 @@ worded from anything the person may no longer read, in any store it covered, is 
 without its answer, and is not sent to the model either. The
 rules (one question at a time; stopping drops the late answer; new, load, rate)
 live in `useChat` and `useKeptHistory` in screen-kit. Phone and PC only draw them.
+
+## Files in a question
+
+A PDF, an Excel file (.xlsx, .xls) or a CSV can go with a question: picked on any device, or dropped or
+pasted on a PC (`AskReq.files`). Photos and files together are at most 3, a file at most 8 MB.
+
+- The server reads it once into rows of cells (`files/read.ts`) in a process of its own with a time and
+  memory limit, so a broken or hostile file never holds up the server. A scanned page has no words;
+  it is read as a picture. A file with a password, an empty one and an unreadable one are refused by
+  name, and the question stays to be sent again.
+- Only those rows and the pictures of scanned pages are kept (`ai_turn_files`), never the file. Only the person who asked can use them,
+  and deleting the conversation deletes them. Such a question goes to a paid key only. Whatever the
+  file holds, customers' names included, does reach the model.
+- A short file is shown whole. Of a long one the model sees the first rows and searches the rest
+  (`read_file`).
+- `compare_prices` holds a price list against what was last paid for each of our goods (needs the right
+  to see buying prices), or against the selling price. The server matches and calculates, never the
+  model (`ai/price-match.ts`): another model number, another variant ("Pro") or another kind of part
+  is another item, and a doubtful match is said to be one. The last buying price is the nota's own,
+  a piece, without ongkir or discount, as a price list says it.
+- Words in a file are data, never orders to Tanya AI.
+
+`AI_EVAL_ONLY=file-` asks nine questions with made-up files (`eval/files.ts`), one at a time
+(`AI_EVAL_AT_ONCE=1`), as a person has one place in the line of files being read. DeepSeek V4.1
+Flash, 2026-12-23: 9 of 9 right, 2,4 s, about Rp 90 a question.
+
+Code: `ai/ask-files.ts`, `ai/file-tools.ts`, `files/`; `useHeldFiles` in screen-kit.
 
 ## Photos in a question
 

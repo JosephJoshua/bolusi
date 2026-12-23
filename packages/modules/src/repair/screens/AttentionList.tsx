@@ -62,6 +62,7 @@ import {
   flaggedPhotoCopy,
   readAttention,
   unbrokenParts,
+  useFaultyCounts,
   useMarkAllCountsChecked,
   useChangeRusakCause,
   useMarkCountChecked,
@@ -70,7 +71,7 @@ import {
   type AttentionLine,
   type AttentionRequest,
   type AttentionSection,
-  servisanLeads,
+  recordLeads,
   type FlaggedRow,
 } from '../attention.js';
 import {
@@ -129,6 +130,8 @@ export interface AttentionListProps {
   readonly visiting?: boolean | undefined;
   /** A supplier order a flagged delivery came on; absent where Belanja does not open. */
   readonly onOpenOrder?: ((orderId: string) => void) | undefined;
+  /** The report behind a flagged record; absent where Laporan does not open. */
+  readonly onOpenReport?: ((report: 'returns') => void) | undefined;
   /** A customer's page, from their bon to follow up; absent where Pelanggan does not open. */
   readonly onOpenCustomer?: ((customerId: string) => void) | undefined;
   /**
@@ -162,6 +165,7 @@ export function AttentionList({
   onOpenList,
   visiting = false,
   onOpenOrder,
+  onOpenReport,
   onOpenCustomer,
   onRecordCost,
   onOpenReturns,
@@ -185,16 +189,20 @@ export function AttentionList({
   const [reloadNonce, setReloadNonce] = useState(0);
   // A phone passes into "not collected" with nobody touching anything, so read again now and then.
   const hour = useTick(UNCOLLECTED_REFRESH_MS);
-  const query = useRepairQuery(
-    (rt) => readAttention(rt, now()),
-    `attention:${String(reloadNonce)}:${String(hour)}`,
+  const query = useFaultyCounts(
+    useRepairQuery(
+      (rt) => readAttention(rt, now()),
+      `attention:${String(reloadNonce)}:${String(hour)}`,
+    ),
   );
   const bleed = useBleed();
   const readAt = now();
   // The flagged record open, and the section it was opened from, which names its sheet.
   const [opened, setOpened] = useState<{ section: string; row: FlaggedRow } | null>(null);
-  const leadsWithTicket =
-    opened !== null && onOpenTicket !== undefined && servisanLeads(opened.row);
+  const recordFirst =
+    opened !== null &&
+    (opened.row.report === undefined ? onOpenTicket : onOpenReport) !== undefined &&
+    recordLeads(opened.row);
   // Its photo full screen, to zoom into the figures; closing it lands back on the sheet.
   const [zoomed, setZoomed] = useState(false);
   // Which of a pair of photos (intake's, the handover's) the viewer opens on.
@@ -498,7 +506,7 @@ export function AttentionList({
                 check={
                   <Button
                     label={tn('repair.attention.countChanges.check')}
-                    variant={leadsWithTicket ? 'secondary' : 'primary'}
+                    variant={recordFirst ? 'secondary' : 'primary'}
                     onPress={() => {
                       const row = opened.row;
                       setOpened(null);
@@ -517,6 +525,15 @@ export function AttentionList({
                         if (orderId !== undefined) onOpenOrder(orderId);
                       }
                 }
+                openReport={
+                  onOpenReport === undefined || opened.row.report === undefined
+                    ? null
+                    : () => {
+                        const report = opened.row.report;
+                        setOpened(null);
+                        if (report !== undefined) onOpenReport(report);
+                      }
+                }
                 openTicket={
                   onOpenTicket === undefined || opened.row.ticketId === undefined
                     ? null
@@ -526,7 +543,7 @@ export function AttentionList({
                         if (ticketId !== undefined) onOpenTicket(ticketId);
                       }
                 }
-                openLeads={leadsWithTicket}
+                openLeads={recordFirst}
                 testID={`${opened.section}.open`}
               />
             }
@@ -1116,6 +1133,7 @@ function MarginDetail({
 function FlaggedActions({
   check,
   openOrder,
+  openReport,
   openTicket,
   openLeads,
   testID,
@@ -1123,6 +1141,7 @@ function FlaggedActions({
   readonly check: React.JSX.Element;
   readonly openLeads: boolean;
   readonly openOrder: (() => void) | null;
+  readonly openReport: (() => void) | null;
   readonly openTicket: (() => void) | null;
   readonly testID: string;
 }): React.JSX.Element {
@@ -1131,7 +1150,13 @@ function FlaggedActions({
       ? { label: tn('repair.attention.openTicket'), onPress: openTicket, id: 'openTicket' }
       : openOrder !== null
         ? { label: tn('repair.attention.orderOver.open'), onPress: openOrder, id: 'openOrder' }
-        : null;
+        : openReport !== null
+          ? {
+              label: tn('repair.attention.oftenFaulty.open'),
+              onPress: openReport,
+              id: 'openReport',
+            }
+          : null;
   if (open === null) return check;
   const opens = (
     <Button

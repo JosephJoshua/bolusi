@@ -748,6 +748,22 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     unauthenticated: UNAUTH_DENIED,
     unauthenticatedRequest: unauthLeg('GET', () => '/v1/ai/usage'),
   },
+  'GET /v1/ai/stock/often-faulty': {
+    // Sering rusak is read as the acting person; another business's person is not one of this device's.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/ai/stock/often-faulty',
+      init: { method: 'GET', headers: actingHeaders(ctx, ctx.tenantBUserId) },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason:
+        'every store of the business is counted by design (counts only, never a cost), for whoever orders parts',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('GET', () => '/v1/ai/stock/often-faulty'),
+  },
   'GET /v1/pay/own': {
     // Pay is read as the acting person; another business's person is not one of this device's.
     crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
@@ -1173,6 +1189,43 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     },
     unauthenticated: UNAUTH_DENIED,
     unauthenticatedRequest: unauthLeg('PUT', () => '/v1/ai/reports/tax'),
+  },
+  'POST /v1/ai/ahead': {
+    // The forecast is counted as the acting person; another business's person is not one of this device's.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/ai/ahead',
+      init: {
+        method: 'POST',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+        body: JSON.stringify({}),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'the forecast covers only the stores whose books the acting person keeps',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('POST', () => '/v1/ai/ahead'),
+  },
+  'PUT /v1/ai/ahead/settings': {
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/ai/ahead/settings',
+      init: {
+        method: 'PUT',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+        body: JSON.stringify({ payday: 1, safe: null }),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'set for the whole business, only by a person who keeps every store’s books',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('PUT', () => '/v1/ai/ahead/settings'),
   },
   'GET /v1/ai/summary': {
     // The summary is counted as the acting person; another business's person is not one of this device's.

@@ -24,6 +24,8 @@ const ABOUT: Readonly<Record<AppScreen, string>> = {
   start: 'the day’s main jobs of whoever works the counter or the bench',
   attention: 'requests and problems waiting for a decision: approvals, prices, flagged work',
   summary: 'the business’s figures and saved charts',
+  ahead:
+    'the money expected over the next 30 days, what brings it lowest, what the owner can do, bills and pay to come, the payday and “Batas aman”',
   reports: 'sales, profit, cash flow, balance and other reports, and the Excel for an accountant',
   sale: 'sell items at the counter: cart, discount, payment, receipt',
   quotes: 'orders and price offers written for a named buyer, order links',

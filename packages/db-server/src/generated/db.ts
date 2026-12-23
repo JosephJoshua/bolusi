@@ -23,6 +23,21 @@ export type JsonPrimitive = boolean | number | string | null;
 
 export type JsonValue = JsonArray | JsonObject | JsonPrimitive;
 
+export interface AheadPushes {
+  lookedOn: string;
+  seenOn: string | null;
+  shortOn: string | null;
+  tenantId: string;
+}
+
+export interface AheadSettings {
+  payday: number | null;
+  safe: Int8 | null;
+  tenantId: string;
+  updatedAt: Int8;
+  updatedBy: string;
+}
+
 export interface AiCalls {
   account: Generated<string>;
   cachedTokens: Generated<number>;
@@ -159,6 +174,16 @@ export interface AiSummaryPushes {
   day: string;
   sentAt: Int8;
   tenantId: string;
+}
+
+export interface AiTurnFiles {
+  id: string;
+  kind: string;
+  name: string;
+  position: number;
+  sizeBytes: number;
+  tenantId: string;
+  turnId: string;
 }
 
 export interface AiTurnPhotos {
@@ -2528,6 +2553,8 @@ export interface WhatsappSends {
 }
 
 export interface DB {
+  aheadPushes: AheadPushes;
+  aheadSettings: AheadSettings;
   aiCalls: AiCalls;
   aiCharts: AiCharts;
   aiConversations: AiConversations;
@@ -2539,6 +2566,7 @@ export interface DB {
   aiReminders: AiReminders;
   aiReminderTold: AiReminderTold;
   aiSummaryPushes: AiSummaryPushes;
+  aiTurnFiles: AiTurnFiles;
   aiTurnPhotos: AiTurnPhotos;
   aiTurns: AiTurns;
   approvalPushes: ApprovalPushes;

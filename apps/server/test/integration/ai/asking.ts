@@ -106,6 +106,7 @@ export async function askIn(
   conversationId?: string,
   offered = false,
   photos?: readonly { readonly mimeType: string; readonly image: string }[],
+  files?: readonly { readonly name: string; readonly data: string }[],
 ): Promise<{ status: number; body: AskRes }> {
   const res = await h.app.request('http://srv.test/v1/ai/ask', {
     method: 'POST',
@@ -119,6 +120,7 @@ export async function askIn(
       ...(conversationId === undefined ? {} : { conversationId }),
       ...(offered ? { offered } : {}),
       ...(photos === undefined ? {} : { photos }),
+      ...(files === undefined ? {} : { files }),
     }),
   });
   return { status: res.status, body: (await res.json()) as AskRes };
@@ -134,6 +136,7 @@ export interface Conversation {
     readonly drafts?: readonly unknown[];
     readonly hidden?: boolean;
     readonly photos?: readonly string[];
+    readonly files?: readonly { readonly name: string; readonly kind: string }[];
   }[];
 }
 

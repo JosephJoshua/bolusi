@@ -63,6 +63,16 @@ test('an owner sees a bill that was paid on a servisan already cancelled', async
   await shoot(page, 'phone-paid-after-cancel');
 });
 
+test('an owner sees a DP given back before the counter heard of a new fee', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await open(page, 'owner');
+  await readKind(page, 'refundedUnheard', 'Belum dipotong biaya');
+  const row = page.getByTestId('attention.refundedUnheard.m-refunded-unheard');
+  await expect(row).toContainText('K7Q-0002');
+  await expect(row).toContainText('Periksa servisan ini.');
+  await shoot(page, 'phone-refunded-unheard');
+});
+
 test('an owner marks a cash record that changed a count as checked', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await open(page, 'owner');
@@ -615,4 +625,28 @@ test('an owner sees a customer whose bon is overdue and opens their page', async
       .filter({ visible: true })
       .first(),
   ).toBeVisible();
+});
+
+test('an owner sees a part that keeps coming back faulty and opens the report behind it', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await page.goto('/?screen=repair&state=owner-ai');
+  await readKind(page, 'oftenFaulty', 'Sering kembali rusak');
+  const row = page.locator('[data-testid^="attention.oftenFaulty."]').first();
+  await expect(row).toContainText('LCD Samsung Galaxy A14 KW');
+  await expect(row).toContainText('5 dari 18 yang dipasang kembali rusak dalam 90 hari');
+  await shoot(page, 'phone-often-faulty');
+  await row.click();
+  await sheetUp(page, 'attention.oftenFaultys.open');
+  await shoot(page, 'phone-often-faulty-open');
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await shoot(page, 'tablet-often-faulty-open');
+  await page.setViewportSize({ width: 360, height: 760 });
+
+  await page.getByTestId('attention.oftenFaultys.open.openReport').click();
+  await expect(page.getByTestId('reports-table-returnTypes')).toContainText('Persen kembali');
+  await expect(page.getByTestId('attention')).toHaveCount(0);
+  await page.getByTestId('reports-table-returnTypes').scrollIntoViewIfNeeded();
+  await shoot(page, 'phone-often-faulty-report');
 });

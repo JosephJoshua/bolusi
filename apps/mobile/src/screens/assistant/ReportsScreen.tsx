@@ -692,7 +692,6 @@ function ReportTable({
             {table.title}
           </Text>
           {table.asOf === null ? null : <Text style={styles.compared}>{table.asOf}</Text>}
-          {noteFirst ? <Text style={styles.compared}>{table.note}</Text> : null}
         </View>
         {download === null ? null : (
           <TextButton
@@ -704,6 +703,8 @@ function ReportTable({
           />
         )}
       </View>
+      {/* Under the title and its button, on the full width. */}
+      {noteFirst ? <Text style={styles.leadNote}>{table.note}</Text> : null}
       {table.rows.length === 0 ? (
         <Text style={styles.compared}>{t('auth.reports.emptyTable')}</Text>
       ) : table.columns.length <= 2 ? (
@@ -891,28 +892,35 @@ function ShortRow({
   );
 }
 
-/** What Beranda shows on the phone: Perlu dicek, its cards (Ringkasan), or one of the reports. */
-export type BerandaSection = 'attention' | 'summary' | ReportId;
+/**
+ * What Beranda shows on the phone: Perlu dicek, its cards (Ringkasan), Perkiraan uang, or one of the
+ * reports.
+ */
+export type BerandaSection = 'attention' | 'summary' | 'ahead' | ReportId;
 
 /**
- * Beranda's one row of tabs: Perlu dicek for whoever answers requests, Ringkasan, then each report
- * by its short name. Past three it scrolls sideways rather than squeezing each tab's words.
+ * Beranda's one row of tabs: Perlu dicek for whoever answers requests, Ringkasan, Perkiraan uang for
+ * whoever keeps the books, then each report by its short name. Past three it scrolls sideways rather than squeezing each tab's words.
  */
 export function BerandaSections({
   value,
   onChange,
   attentionLabel,
+  ahead = false,
 }: {
   readonly value: BerandaSection;
   readonly onChange: (section: BerandaSection) => void;
   /** Perlu dicek's name, where it is Beranda's first section. */
   readonly attentionLabel?: string | undefined;
+  /** Perkiraan uang is theirs to read. */
+  readonly ahead?: boolean;
 }): React.JSX.Element {
   const options = [
     ...(attentionLabel === undefined
       ? []
       : [{ value: 'attention' as BerandaSection, label: attentionLabel }]),
     { value: 'summary' as BerandaSection, label: t('auth.reports.summary') },
+    ...(ahead ? [{ value: 'ahead' as BerandaSection, label: t('auth.ahead.tab') }] : []),
     ...REPORTS.map((id) => ({ value: id as BerandaSection, label: t(`auth.reports.tab.${id}`) })),
   ];
   return (
@@ -932,6 +940,7 @@ const styles = StyleSheet.create({
   page: { paddingTop: space.md, gap: space.md, width: '100%', maxWidth: 720, alignSelf: 'center' },
   range: { ...type.bodySm, fontWeight: '600', color: color.text },
   compared: { ...type.caption, color: color.textMuted },
+  leadNote: { ...type.caption, color: color.textMuted, marginBottom: space.sm },
   // All three in sight: wrapped to a second line rather than scrolled past the edge.
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   rangeBlock: { gap: space.xs },

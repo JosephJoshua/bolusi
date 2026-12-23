@@ -257,6 +257,8 @@ export const INVENTORY_CONFLICT_KEY = {
    * stock and count as still on the way again. Flagged the same way (review choice 5).
    */
   transferArrivalVoided: 'inventory.transfer_arrival_voided',
+  /** A part, or a supplier, whose pieces come back faulty far more often than usual. */
+  oftenFaulty: 'inventory.often_faulty',
 } as const;
 
 export const INVENTORY_PERMISSION = {

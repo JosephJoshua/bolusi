@@ -3,28 +3,9 @@
  * bubble, and whole in the viewer.
  */
 import { t } from '@bolusi/i18n';
-import {
-  useQuestionPhoto,
-  type ChatPhotos,
-  type ChatPhotoSource,
-  type QuestionPhoto,
-} from '@bolusi/modules/screen-kit';
+import { useQuestionPhoto, type ChatPhotos, type QuestionPhoto } from '@bolusi/modules/screen-kit';
 import { ThumbnailView } from '@bolusi/modules/repair/screens';
-import {
-  Icon,
-  type IconName,
-  ListRow,
-  PhotoViewer,
-  Sheet,
-  Text,
-  color,
-  radius,
-  size,
-  space,
-  touch,
-  type,
-} from '@bolusi/ui';
-import { ASK_PHOTOS_MAX } from '@bolusi/schemas';
+import { Icon, PhotoViewer, color, radius, space, touch } from '@bolusi/ui';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 const STAGED = 72;
@@ -107,18 +88,6 @@ export function StagedPhotos({
           ) : null}
         </ScrollView>
       )}
-      {photos.staged.length === ASK_PHOTOS_MAX ? (
-        <Text style={styles.most}>{t('auth.assistant.photo.most', { count: ASK_PHOTOS_MAX })}</Text>
-      ) : null}
-      {photos.failed ? (
-        <Text
-          style={styles.failed}
-          accessibilityLiveRegion="polite"
-          testID="assistant-photo-failed"
-        >
-          {t('auth.chat.photo.failed')}
-        </Text>
-      ) : null}
     </>
   );
 }
@@ -186,43 +155,6 @@ export function AskedPhotoViewer({
   );
 }
 
-const SOURCE: Record<ChatPhotoSource, { icon: IconName; label: () => string }> = {
-  camera: { icon: 'camera', label: () => t('auth.chat.photo.camera') },
-  file: { icon: 'photos', label: () => t('auth.chat.photo.gallery') },
-};
-
-/** Where the photo comes from, asked where there is a choice. */
-export function PhotoSourceSheet({
-  sources,
-  onPick,
-  onClose,
-}: {
-  readonly sources: readonly ChatPhotoSource[];
-  readonly onPick: (source: ChatPhotoSource) => void;
-  readonly onClose: () => void;
-}): React.JSX.Element {
-  return (
-    <Sheet
-      title={t('auth.chat.photo.add')}
-      closeLabel={t('core.action.close')}
-      onClose={onClose}
-      testID="assistant-photo-sources"
-    >
-      <View style={styles.sources}>
-        {sources.map((source) => (
-          <ListRow
-            key={source}
-            primaryText={SOURCE[source].label()}
-            leading={<Icon name={SOURCE[source].icon} size={size.iconInline} color={color.text} />}
-            onPress={() => onPick(source)}
-            testID={`assistant-photo-source-${source}`}
-          />
-        ))}
-      </View>
-    </Sheet>
-  );
-}
-
 const styles = StyleSheet.create({
   staged: { gap: space.lg, paddingTop: space.sm, paddingRight: space.sm },
   stagedTile: { width: STAGED, height: STAGED },
@@ -242,14 +174,12 @@ const styles = StyleSheet.create({
     borderRadius: radius.full,
     backgroundColor: color.text,
   },
-  most: { ...type.bodySm, color: color.textMuted },
   reading: {
     alignItems: 'center',
     justifyContent: 'center',
     borderRadius: radius.md,
     backgroundColor: color.surfaceAlt,
   },
-  failed: { ...type.bodySm, color: color.danger },
   asked: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -257,5 +187,4 @@ const styles = StyleSheet.create({
     gap: space.xs,
   },
   pressed: { opacity: 0.8 },
-  sources: { marginHorizontal: -space.md },
 });

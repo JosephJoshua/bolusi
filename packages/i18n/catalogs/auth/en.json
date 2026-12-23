@@ -788,7 +788,7 @@
     "placeholder": "Type your question",
     "photo": {
       "reading": "Preparing the photo",
-      "most": "At most {count} photos.",
+      "most": "At most {count} photos or documents in all.",
       "question": "Please explain this photo."
     },
     "send": "Send question",
@@ -1026,6 +1026,7 @@
       "repairPrices": "repair prices",
       "sum": "the sums",
       "app": "how Bolusi works",
+      "ahead": "the 30-day cash forecast",
       "draft": "the form for you",
       "pay": "pay and salary advances",
       "attendance": "attendance",
@@ -1039,7 +1040,9 @@
       "chatTasks": "chat tasks",
       "changes": "change history",
       "customers": "customers",
-      "whatsApp": "customers’ WhatsApp"
+      "whatsApp": "customers’ WhatsApp",
+      "file": "the document you sent",
+      "filePrices": "the prices in the document"
     },
     "list": {
       "inChat": "chat {name}",
@@ -1083,7 +1086,8 @@
         "chatTasks": "Tasks",
         "changes": "Change history",
         "customers": "Customers",
-        "whatsApp": "Customer WhatsApp"
+        "whatsApp": "Customer WhatsApp",
+        "filePrices": "Prices in the document"
       },
       "done": "Done",
       "lastHere": "Last here {day}",
@@ -1196,6 +1200,21 @@
         "unavailable": "Not saved yet. Try again."
       },
       "everyStore": "Every store"
+    },
+    "file": {
+      "add": "Add a photo or document",
+      "pick": "Choose a PDF or Excel file",
+      "remove": "Remove document",
+      "reading": "Preparing the document",
+      "question": "Please explain what is in this document.",
+      "pdf": "PDF",
+      "sheet": "Excel",
+      "csv": "CSV",
+      "unreadable": "This document can’t be read. Send a PDF, Excel or CSV file.",
+      "locked": "This document is locked with a password. Ask the sender for one without a password.",
+      "empty": "This document is empty.",
+      "tooLarge": "The document is too large. Send only the part you need.",
+      "drop": "Drop photos or documents here"
     }
   },
   "charts": {
@@ -1303,6 +1322,133 @@
       "named": "Parts: {parts}.",
       "and": "{first} and {last}"
     }
+  },
+  "ahead": {
+    "title": "Cash forecast",
+    "tab": "Cash forecast",
+    "allStores": "All stores",
+    "storeLabel": "Store",
+    "short": "Money is expected to fall short by {amount}",
+    "belowSafe": "Money is expected to be {amount} under your safe limit",
+    "enough": "Money is expected to be enough for the next 30 days",
+    "early": "The forecast is not ready yet",
+    "earlyShort": "The money you have now does not cover what must be paid",
+    "earlyHint": "The forecast appears after {min} full weeks of records. So far there are {weeks}.",
+    "earlyHintNone": "The forecast appears after {min} full weeks of records. There is not one full week yet.",
+    "earlyGap": "{amount} short over 30 days, before counting money still to come in.",
+    "earlyKnown": "You have to pay {total} within 30 days. Money now: {money}.",
+    "starts": "The money runs out from {when}.",
+    "startsUnder": "It is already under your safe limit from {when}.",
+    "lowest": "The least is {amount} {when}.",
+    "lowestLacking": "The most is missing {when}.",
+    "on": "on {day}",
+    "causes": "The most money goes out until {day} for: {list}.",
+    "causesToday": "The most money goes out today for: {list}.",
+    "cause": "{name} {amount}",
+    "and": "{first} and {last}",
+    "spare": "You can use up to {amount} and still stay above your safe limit.",
+    "estimate": "This is an estimate from the last {weeks} weeks of records, not a certainty.",
+    "lacking": "{amount} short",
+    "chart": {
+      "left": "Money at the end of the day",
+      "safe": "Safe limit",
+      "lowest": "Least · {day}",
+      "mostLacking": "Most missing · {day}",
+      "flows": "In {income}, out {out}",
+      "label": "Cash forecast for 30 days"
+    },
+    "out": {
+      "bill": "supplier bills",
+      "salary": "pay",
+      "recurring": "recurring costs",
+      "stock": "buying stock",
+      "costs": "daily costs",
+      "owner": "money taken by the owner"
+    },
+    "steps": "What you can do",
+    "closes": "Covers what is missing",
+    "step": {
+      "pickup": "Contact customers who have not collected their phones",
+      "pickupDetail": "Phones not fully paid: {count}",
+      "owing": "Collect what customers owe",
+      "owingDetail": "Unpaid debts: {count}",
+      "bill": "Ask {name} to wait until {day}",
+      "billNoName": "Ask the supplier to wait until {day}",
+      "billDetail": "This bill is paid once money comes in again",
+      "owner": "Hold off taking money for yourself",
+      "ownerDetail": "Until {day}, as much as is usually taken",
+      "stock": "Hold off buying stock that is not urgent",
+      "stockDetail": "Until {day}, as much as is usually bought",
+      "idle": "Sell or move stock that has not moved for long",
+      "idleDetail": "Kinds of items: {count}, at their buy price"
+    },
+    "open": {
+      "pickup": "See phones",
+      "owing": "See customers",
+      "bills": "See bills",
+      "idle": "See items"
+    },
+    "stores": {
+      "two": "{first} and {second}",
+      "more": "{first} and {count} more"
+    },
+    "coming": "To pay",
+    "comingTotal": "30-day total",
+    "comingNone": "No bills, pay or recurring costs within 30 days.",
+    "salary": "Pay for {count} staff",
+    "bills": "Bills: {count}",
+    "supplier": "Supplier",
+    "recurring": "Recurring cost",
+    "overdue": "Overdue since {day}",
+    "overdueSalary": "Past payday {day}",
+    "showAll": "Show all ({count})",
+    "showLess": "Show fewer",
+    "now": "Money now",
+    "drawers": "In cash drawers",
+    "accounts": "In bank, QRIS and EDC accounts",
+    "nowTotal": "Total",
+    "unset": "{names} is recorded below Rp 0, so it counts as Rp 0. Correct its balance in Cash to make the forecast right.",
+    "week": "A week, estimated",
+    "weekIncome": "Money in",
+    "weekCosts": "Daily costs",
+    "weekStock": "Buying stock",
+    "weekOwner": "Taken by the owner",
+    "weekHint": "Pay, bills and recurring costs come on top. Goods that already have a bill are not counted twice. Money in is counted as in a rather quiet week, so the forecast is not too high.",
+    "owingNote": "Customer debts of {amount} are not counted, as it is not certain when they will be paid.",
+    "settings": {
+      "title": "Forecast settings",
+      "change": "Change",
+      "payday": "Payday",
+      "monthEnd": "End of the month",
+      "first": "The 1st",
+      "other": "Another day",
+      "day": "Day {day}",
+      "otherDay": "Other payday",
+      "dayExample": "Example: 25",
+      "dayBad": "Enter a day from 1 to 30.",
+      "slip": "If pay is late, the forecast still counts it.",
+      "safe": "Safe limit",
+      "safeHint": "The least money you want to keep. Leave empty if you do not need one.",
+      "unset": "Not set",
+      "suggest": "Use {amount}",
+      "suggestHint": "About as much as goes out in a week, pay and recurring costs included.",
+      "currency": "Rp",
+      "wholeOnly": "The safe limit is for all stores together, not one store.",
+      "save": "Save",
+      "saved": "Forecast settings saved",
+      "failed": "The forecast settings were not saved. Try again.",
+      "offline": "Saving the forecast settings needs internet."
+    },
+    "card": {
+      "open": "See the forecast"
+    },
+    "failure": {
+      "offline": "Seeing the cash forecast needs internet.",
+      "denied": "You do not have access to the cash forecast.",
+      "unavailable": "The cash forecast could not be counted. Try again."
+    },
+    "closesSafe": "Enough to reach the safe limit",
+    "openAt": "See at {store}"
   },
   "reports": {
     "title": "Reports",

@@ -241,6 +241,25 @@ describe('Tanya AI', () => {
       headers: { 'Content-Type': 'text/event-stream' },
     });
 
+  test('its files go along, and what is wrong with one is said', async () => {
+    const files = [{ name: 'harga.pdf', data: 'JVBERg==' }];
+    const asked = async (status: number, body: unknown) => {
+      const doFetch = vi.fn(async () => jsonResponse(status, body));
+      const outcome = await ask(doFetch as unknown as typeof fetch)(
+        { actingUserId: 'u', app: 'pc', question: 'q' },
+        { files },
+      );
+      const [, init] = doFetch.mock.calls[0] as unknown as [string, RequestInit];
+      expect(JSON.parse(init.body as string)).toMatchObject({ files });
+      return outcome.kind;
+    };
+    const refused = (details?: object) => ({ error: { code: 'VALIDATION_FAILED', details } });
+    expect(await asked(422, refused({ file: 'locked' }))).toBe('file.locked');
+    expect(await asked(422, refused({ file: 'virus' }))).toBe('unavailable');
+    expect(await asked(422, refused())).toBe('unavailable');
+    expect(await asked(413, { error: { code: 'BODY_TOO_LARGE' } })).toBe('file.tooLarge');
+  });
+
   test('a streamed answer tells each step and the words as they come, then lands whole', async () => {
     const doFetch = vi.fn(async () =>
       streamed([

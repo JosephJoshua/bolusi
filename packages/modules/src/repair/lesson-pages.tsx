@@ -12,7 +12,7 @@ import {
   type Saved,
   lessonAfter,
 } from './lesson.js';
-import { lessonsFor } from './lessons.js';
+import { lessonsHere } from './lessons.js';
 import { useMyPractice, type PracticePort } from './practice-marks.js';
 import type { PracticeStart } from './start.js';
 
@@ -25,10 +25,13 @@ export type LessonPage =
 
 export interface LessonPages {
   readonly page: LessonPage;
+  /** This device's own work, and on someone's own phone the store's after it. */
   readonly lessons: readonly Lesson[];
+  /** Those of the lessons that are done at the store, on someone's own phone. */
+  readonly atStore: readonly Lesson[];
   /** The lessons this person has done, now or before. */
   readonly finished: ReadonlySet<string>;
-  /** The lesson to go on with after one: the first not done, or null when all are. */
+  /** The lesson to go on with after one: the first of the same work not done, else of this phone's own. */
   readonly after: (lesson: Lesson) => Lesson | null;
   readonly show: (page: LessonPage) => void;
   /** Back to the lessons, or out where there are none. */
@@ -43,7 +46,8 @@ export function useLessonPages(
   /** The real store's records, where a lesson done is noted. */
   port: PracticePort,
 ): LessonPages {
-  const lessons = useMemo(() => lessonsFor(start), [start]);
+  const { here, atStore } = useMemo(() => lessonsHere(start), [start]);
+  const lessons = useMemo(() => [...here, ...atStore], [here, atStore]);
   const [page, show] = useState<LessonPage>(
     lessons.length === 0 ? { kind: 'store', lesson: null } : { kind: 'list' },
   );
@@ -51,8 +55,11 @@ export function useLessonPages(
   return {
     page,
     lessons,
+    atStore,
     finished,
-    after: (lesson) => lessonAfter(lesson, lessons, finished),
+    after: (lesson) =>
+      (atStore.includes(lesson) ? lessonAfter(lesson, atStore, finished) : null) ??
+      lessonAfter(lesson, here, finished),
     show,
     back: page.kind === 'list' || lessons.length === 0 ? onLeave : () => show({ kind: 'list' }),
     end: (lesson, outcome, saved) => {
@@ -71,12 +78,28 @@ export interface LessonPart {
 }
 
 /** The way through the lessons, part by part. */
-export function partsOf(lessons: readonly Lesson[]): readonly LessonPart[] {
-  const numbered = lessons.map((lesson, index) => ({ lesson, number: index + 1 }));
+export function partsOf(
+  lessons: readonly Lesson[],
+  /** How many come before them on the way. */
+  before = 0,
+): readonly LessonPart[] {
+  const numbered = lessons.map((lesson, index) => ({ lesson, number: before + index + 1 }));
   return [...new Set(lessons.map(({ id }) => LESSON_CHAPTER[id]))].map((chapter) => ({
     chapter,
     lessons: numbered.filter(({ lesson }) => LESSON_CHAPTER[lesson.id] === chapter),
   }));
+}
+
+/** The way in its groups: this device's own work, then under a heading of its own the store's. */
+export function groupsOf(
+  lessons: readonly Lesson[],
+  atStore: readonly Lesson[],
+): readonly { readonly atStore: boolean; readonly parts: readonly LessonPart[] }[] {
+  const here = lessons.filter((lesson) => !atStore.includes(lesson));
+  return [
+    { atStore: false, parts: partsOf(here) },
+    ...(atStore.length === 0 ? [] : [{ atStore: true, parts: partsOf(atStore, here.length) }]),
+  ];
 }
 
 /** What stands finished, in words. */

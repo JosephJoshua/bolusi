@@ -52,6 +52,7 @@ import {
   INVENTORY_TRANSFER_ARRIVAL_VOIDED,
   INVENTORY_TRANSFER_LOST,
 } from './inventory-conflicts.js';
+import { INVENTORY_OFTEN_FAULTY } from './often-faulty-conflicts.js';
 import {
   MONEY_CARD_AFTER_MATCH,
   MONEY_CHANGED_AFTER_COUNT,
@@ -210,7 +211,10 @@ export function buildConflictDetection(deps: ConflictDetectionWiringDeps): Detec
       REPAIR_NO_REPAIR_TYPE,
       REPAIR_CANCEL_FEE_LOW,
       REPAIR_CLAIM_ARRIVED_LATE,
+      // A failed part nobody put into Rusak comes first: that part is lost if nobody looks for it,
+      // while one that keeps failing is flagged again by the next claim.
       REPAIR_CLAIM_PART_MISSING,
+      INVENTORY_OFTEN_FAULTY,
       REPAIR_PART_AFTER_CANCEL,
       SALES_RETURN_ARRIVED_LATE,
       SALES_CLAIM_ARRIVED_LATE,

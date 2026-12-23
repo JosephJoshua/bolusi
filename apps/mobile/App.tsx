@@ -148,12 +148,14 @@ import { BackToAnswer } from './src/screens/assistant/BackToAnswer.js';
 import { TaskDraftCard } from './src/screens/assistant/TaskDraftCard.js';
 import { ChatHome, type ChatAsked } from './src/screens/chat/ChatHome.js';
 import type { ChatVoices } from './src/screens/chat/voice.js';
+import { AheadScreen } from './src/screens/assistant/AheadScreen.js';
 import { BerandaScreen } from './src/screens/assistant/BerandaScreen.js';
 import {
   BerandaSections,
   ReportsScreen,
   type BerandaSection,
 } from './src/screens/assistant/ReportsScreen.js';
+import type { AheadPlace } from '@bolusi/device/models/assistant/ahead';
 import type { OverviewPlace } from '@bolusi/device/models/assistant/overview';
 import { DevicesScreen } from './src/screens/settings/DevicesScreen.js';
 import { ChangePasswordScreen } from './src/screens/settings/ChangePasswordScreen.js';
@@ -319,6 +321,8 @@ import { formatRelative, t, type Locale } from '@bolusi/i18n';
 export interface AppProps {
   /** Opens Latihan from Mulai; absent while practising. */
   readonly onPractice?: ((start: PracticeStart) => void) | undefined;
+  /** Whether this is the person's own phone, not one of the store's; null until that is known. */
+  readonly ownPhone?: boolean | null | undefined;
   /**
    * This is the practice: its strip stays over every screen, and switching person, Tanya AI and the
    * settings are not offered, because those are real. Absen and Tim are the made-up store's.
@@ -524,6 +528,8 @@ export interface AppProps {
   readonly useVoiceRecorder?: (() => VoiceRecorder | undefined) | undefined;
   /** Reads a file of the app's in base64, bound at index.ts; absent, no photo is asked about. */
   readonly fileBase64?: ((uri: string) => Promise<string>) | undefined;
+  /** Chooses a PDF, Excel or CSV file for a question to Tanya AI. */
+  readonly pickQuestionFile?: ChatPhotoParts['pickFile'];
   /** Keeping and playing voice notes in the staff chat; absent where the device can do neither. */
   readonly chatVoices?: Pick<ChatVoices, 'keep' | 'usePlayback'> | undefined;
   /** Chat: choosing a PDF and handing one to the app that opens it; absent on a device without them. */
@@ -911,6 +917,8 @@ export default function App(props: AppProps): React.JSX.Element {
   const [orderQuote, setOrderQuote] = useState<{ readonly quoteId: string } | null>(null);
   // A run-out notification opens Barang on Perlu dipesan, once per tap.
   const [reorderTap, setReorderTap] = useState<{ readonly storeId: string } | null>(null);
+  // A shortage notification opens Perkiraan uang in Beranda.
+  const [aheadTap, setAheadTap] = useState(false);
   // A chat notification opens Chat on its conversation, once per tap.
   const [chatTap, setChatTap] = useState<{
     readonly conversationId: string;
@@ -937,6 +945,7 @@ export default function App(props: AppProps): React.JSX.Element {
       setOrderQuote(quoteId === undefined ? null : { quoteId });
       const reorderStoreId = pushRoute.reorderStoreId;
       setReorderTap(reorderStoreId === undefined ? null : { storeId: reorderStoreId });
+      setAheadTap(pushRoute.ahead === true);
       const conversationId = pushRoute.chatConversationId;
       if (conversationId !== undefined) chatTaps.current += 1;
       setChatTap(conversationId === undefined ? null : { conversationId, nonce: chatTaps.current });
@@ -1394,12 +1403,17 @@ export default function App(props: AppProps): React.JSX.Element {
   );
   // And in a question to Tanya AI, sent as a small copy; the file stays on this phone.
   const base64Of = props.fileBase64;
+  const { pickQuestionFile } = props;
   const askPhotos = useMemo<ChatPhotoParts | undefined>(
     () =>
       chatPhotos === undefined || base64Of === undefined
         ? undefined
-        : { ...chatPhotos, read: createAskPhotoReader(chatPhotos.load, base64Of) },
-    [base64Of, chatPhotos],
+        : {
+            ...chatPhotos,
+            read: createAskPhotoReader(chatPhotos.load, base64Of),
+            pickFile: pickQuestionFile,
+          },
+    [base64Of, chatPhotos, pickQuestionFile],
   );
   const chatVideoParts = props.chatVideos;
   const chatVideos = useMemo<StaffChatVideos | undefined>(
@@ -1462,9 +1476,12 @@ export default function App(props: AppProps): React.JSX.Element {
   const showsAttention = attentionInBeranda || shows(placesShown, 'attention');
   // Beranda leads for owners and Manajer, Tanya AI on or off: the business's figures at a glance.
   const showsBeranda = shows(placesShown, 'beranda');
-  // Beranda's sections: the cards (Ringkasan), and Laporan.
-  const [berandaSection, setBerandaSection] =
+  // Beranda's sections: the cards (Ringkasan), Perkiraan uang, and Laporan.
+  const [pickedSection, setBerandaSection] =
     useState<Exclude<BerandaSection, 'attention'>>('summary');
+  const showsAhead = shows(placesShown, 'beranda', 'ahead');
+  // The next person on this phone may not read what the last one left open.
+  const berandaSection = pickedSection === 'ahead' && !showsAhead ? 'summary' : pickedSection;
   const homeTabs: readonly HomeTab[] = [
     // Tim is no tab: it opens from the account menu.
     ...placesShown.flatMap((place) => (place.key === 'team' ? [] : [place.key])),
@@ -1582,6 +1599,7 @@ export default function App(props: AppProps): React.JSX.Element {
     <BerandaSections
       value={tab === 'attention' ? 'attention' : berandaSection}
       attentionLabel={attentionInBeranda ? tn('repair.attention.title') : undefined}
+      ahead={showsAhead}
       onChange={(next) => {
         if (next === 'attention') {
           selectTab('attention');
@@ -1670,6 +1688,14 @@ export default function App(props: AppProps): React.JSX.Element {
     setItemsOpen({ nonce: askNonce.current, target: { section: 'stock', stock: 'low' } });
     selectTab('items');
   }, [reorderTap, homeTabs, selectTab]);
+  // A tapped shortage notification shows Perkiraan uang, to someone who may read it here.
+  useEffect(() => {
+    if (!aheadTap) return;
+    setAheadTap(false);
+    if (!showsAhead) return;
+    setBerandaSection('ahead');
+    selectTab('beranda');
+  }, [aheadTap, showsAhead, selectTab, setBerandaSection]);
   // A tapped chat notification shows Chat on the conversation it is about.
   useEffect(() => {
     if (chatTap === null) return;
@@ -1704,6 +1730,8 @@ export default function App(props: AppProps): React.JSX.Element {
           tasks: jobsOf(placesShown, practisedFrom),
           hasPermission: practisedFrom.hasPermission,
           limitOf: practisedFrom.limitOf,
+          chats: props.chat !== undefined,
+          ownPhone: props.ownPhone === true,
         };
   const openPractice =
     onPractice === undefined || practiceStart === undefined
@@ -1712,6 +1740,7 @@ export default function App(props: AppProps): React.JSX.Element {
   const practiceOffer =
     openPractice === undefined ||
     practiceStart === undefined ||
+    props.ownPhone === null ||
     practisedFrom === undefined ? null : (
       <RepairRuntimeProvider key={practisedFrom.userId} runtime={practisedFrom}>
         <PracticeOffer start={practiceStart} onPractice={openPractice} />
@@ -1720,9 +1749,9 @@ export default function App(props: AppProps): React.JSX.Element {
   const practiceOf =
     practisedFrom === undefined
       ? undefined
-      : (userId: string) => (
+      : (userId: string, name: string, ask: (sheet: React.JSX.Element | null) => void) => (
           <RepairRuntimeProvider runtime={practisedFrom}>
-            <PracticeProgress userId={userId} />
+            <PracticeProgress userId={userId} name={name} ask={ask} />
           </RepairRuntimeProvider>
         );
   const openStartJob = useCallback(
@@ -2022,8 +2051,9 @@ export default function App(props: AppProps): React.JSX.Element {
         place(screen);
         return;
       case 'summary':
+      case 'ahead':
       case 'reports':
-        setBerandaSection(screen === 'reports' ? REPORTS[0] : 'summary');
+        setBerandaSection(screen === 'reports' ? REPORTS[0] : screen);
         place('beranda');
         return;
       case 'sale':
@@ -2420,6 +2450,11 @@ export default function App(props: AppProps): React.JSX.Element {
         selectTab('sell', 'attention');
         return;
       }
+      if (target.place === 'reports') {
+        setBerandaSection(target.report);
+        selectTab('beranda', 'attention');
+        return;
+      }
       if (target.place === 'repair') setRepairOpen({ nonce, target: target.open });
       else setItemsOpen({ nonce, target: target.open });
       selectTab(target.place, 'attention');
@@ -2466,7 +2501,7 @@ export default function App(props: AppProps): React.JSX.Element {
    * as a visit to that store.
    */
   const openFromBeranda = useCallback(
-    (place: OverviewPlace, partId: string | null, store: VisitStore | null): void => {
+    (place: OverviewPlace | AheadPlace, partId: string | null, store: VisitStore | null): void => {
       if (store !== null) {
         afterVisit.current = () => selectTab('kas');
         chooseStore(store);
@@ -2480,17 +2515,23 @@ export default function App(props: AppProps): React.JSX.Element {
           return;
         case 'board':
         case 'late':
+        case 'pickup':
           setRepairOpen({
             nonce,
-            target: { kind: 'board', view: place === 'late' ? 'late' : 'inStore' },
+            target: { kind: 'board', view: place === 'board' ? 'inStore' : place },
           });
           selectTab('repair', 'beranda');
           return;
+        case 'owing':
+          setSellOpen({ nonce, target: 'customers' });
+          selectTab('sell', 'beranda');
+          return;
         case 'parts':
         case 'low':
+        case 'idle':
           setItemsOpen({
             nonce,
-            target: { section: 'stock', stock: place === 'low' ? 'low' : 'active' },
+            target: { section: 'stock', stock: BERANDA_STOCK[place] },
           });
           selectTab('items', 'beranda');
           return;
@@ -2895,30 +2936,33 @@ export default function App(props: AppProps): React.JSX.Element {
                               ? props.canDecideConflicts === true
                               : category === 'approval'
                                 ? props.canDecideApprovals === true
-                                : category === 'reorder'
-                                  ? // Told to whoever buys for the store.
-                                    props.repair?.purchasing !== undefined &&
-                                    buysParts(props.repair.purchasing)
-                                  : category === 'messages'
-                                    ? // Told to whoever sets the store's WhatsApp limit.
-                                      repairSettings.messages
-                                    : category === 'part' || category === 'price'
-                                      ? // Told to whoever works on servisan: a part came in, or a
-                                        // customer answered a price change.
-                                        props.repair !== undefined &&
-                                        repairAbilities(props.repair.hasPermission).work
-                                      : category === 'booking'
-                                        ? // Told to whoever takes phones in, who answers it in Janji servis.
+                                : category === 'ahead'
+                                  ? // Told to whoever keeps the books.
+                                    showsAhead
+                                  : category === 'reorder'
+                                    ? // Told to whoever buys for the store.
+                                      props.repair?.purchasing !== undefined &&
+                                      buysParts(props.repair.purchasing)
+                                    : category === 'messages'
+                                      ? // Told to whoever sets the store's WhatsApp limit.
+                                        repairSettings.messages
+                                      : category === 'part' || category === 'price'
+                                        ? // Told to whoever works on servisan: a part came in, or a
+                                          // customer answered a price change.
                                           props.repair !== undefined &&
-                                          repairAbilities(props.repair.hasPermission).intake
-                                        : category === 'order'
-                                          ? // Told to whoever sells, who takes the order up in Pesanan.
-                                            salesRuntime !== null &&
-                                            salesRuntime.hasPermission(SALES_PERMISSION.sell)
-                                          : category !== 'summary' ||
-                                            (props.assistant !== undefined &&
-                                              props.repair !== undefined &&
-                                              landsOnBeranda(props.repair)),
+                                          repairAbilities(props.repair.hasPermission).work
+                                        : category === 'booking'
+                                          ? // Told to whoever takes phones in, who answers it in Janji servis.
+                                            props.repair !== undefined &&
+                                            repairAbilities(props.repair.hasPermission).intake
+                                          : category === 'order'
+                                            ? // Told to whoever sells, who takes the order up in Pesanan.
+                                              salesRuntime !== null &&
+                                              salesRuntime.hasPermission(SALES_PERMISSION.sell)
+                                            : category !== 'summary' ||
+                                              (props.assistant !== undefined &&
+                                                props.repair !== undefined &&
+                                                landsOnBeranda(props.repair)),
                           )}
                           device={props.deviceInfo}
                           currentUser={currentUser}
@@ -3793,6 +3837,22 @@ export default function App(props: AppProps): React.JSX.Element {
                                     ) : null}
                                     {tab === 'beranda' &&
                                     props.overview !== undefined &&
+                                    berandaSection === 'ahead' ? (
+                                      <View style={FILL}>
+                                        <ShellTabsProvider tabs={bottomTabs('beranda')}>
+                                          <AheadScreen
+                                            controls={props.overview}
+                                            syncChip={homeSyncChip}
+                                            avatar={homeAvatar}
+                                            sections={berandaSections}
+                                            onOpen={(place) => openFromBeranda(place, null, null)}
+                                          />
+                                        </ShellTabsProvider>
+                                      </View>
+                                    ) : null}
+                                    {tab === 'beranda' &&
+                                    props.overview !== undefined &&
+                                    berandaSection !== 'ahead' &&
                                     berandaSection !== 'summary' ? (
                                       <View style={FILL}>
                                         <ShellTabsProvider tabs={bottomTabs('beranda')}>
@@ -3820,6 +3880,11 @@ export default function App(props: AppProps): React.JSX.Element {
                                             onAsk={() => leaveHome(() => setRoute('assistant'))}
                                             onOpen={openFromBeranda}
                                             visit={storeSwitch}
+                                            onOpenAhead={
+                                              showsAhead
+                                                ? () => setBerandaSection('ahead')
+                                                : undefined
+                                            }
                                             onOpenSummary={(day) =>
                                               leaveHome(() => {
                                                 assistantTaps.current += 1;
@@ -3846,6 +3911,7 @@ export default function App(props: AppProps): React.JSX.Element {
                                             visiting={visiting}
                                             banner={visitBanner}
                                             onOpen={openFromAttention}
+                                            opensReports={showsBeranda}
                                             onOpenSyncStatus={openSyncStatus}
                                             openRequestId={
                                               approvalHere ? approvalOpen.requestId : undefined
@@ -3962,12 +4028,18 @@ export default function App(props: AppProps): React.JSX.Element {
                                             videos={chatVideos}
                                             files={chatFiles}
                                             cards={chatCards}
-                                            canAnnounce={props.repair.hasPermission(
-                                              PLATFORM_PERMISSION.chatAnnounce,
-                                            )}
-                                            canOversee={props.repair.hasPermission(
-                                              PLATFORM_PERMISSION.chatReadAll,
-                                            )}
+                                            canAnnounce={
+                                              props.practice === undefined &&
+                                              props.repair.hasPermission(
+                                                PLATFORM_PERMISSION.chatAnnounce,
+                                              )
+                                            }
+                                            canOversee={
+                                              props.practice === undefined &&
+                                              props.repair.hasPermission(
+                                                PLATFORM_PERMISSION.chatReadAll,
+                                              )
+                                            }
                                           />
                                         </ShellTabsProvider>
                                       </View>
@@ -4296,6 +4368,9 @@ function homeTabItem(
 
 const subscribeToNothing = (): (() => void) => () => undefined;
 const FILL = { flex: 1 } as const;
+
+/** The view of Stok each way in from Beranda opens on. */
+const BERANDA_STOCK = { parts: 'active', low: 'low', idle: 'slow' } as const;
 const HIDDEN = { display: 'none' } as const;
 /** A visit keeps no repair draft: the home store's half-done work stays as it was. */
 function ignoreRepairDraft(): void {

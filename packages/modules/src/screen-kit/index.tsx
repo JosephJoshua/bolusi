@@ -120,6 +120,15 @@ export {
   type SheetColumn,
 } from './sheet.js';
 export {
+  PAYDAY_CHOICES,
+  useAhead,
+  useAheadForm,
+  useAheadHeadline,
+  type Ahead,
+  type AheadForm,
+  type PaydayChoice,
+} from './ahead.js';
+export {
   DownloadProvider,
   downloadsFor,
   useListDownload,
@@ -157,6 +166,7 @@ export {
   type ChatPhotos,
   type QuestionPhoto,
 } from './chat-photos.js';
+export { keptFiles, type ChatFiles, type PickedFile, type QuestionFile } from './chat-files.js';
 export {
   useChat,
   useLeftChat,

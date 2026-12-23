@@ -9,7 +9,7 @@ import type { Kysely } from 'kysely';
 import type { MoneyDocumentSource } from '../money/documents.js';
 import { SYSTEM_ACCOUNT, type RevenueAccount } from '../money/constants.js';
 import { documentPaidIn, documentTotal } from '../money/rules.js';
-import { REPAIR_TICKET_ENTITY } from './constants.js';
+import { REPAIR_OP, REPAIR_TICKET_ENTITY } from './constants.js';
 import type { RepairDatabase } from './schema.js';
 
 /** The document kind money records name a servisan by. */
@@ -53,6 +53,8 @@ export const repairMoneyDocument: MoneyDocumentSource = {
     const amount = kept + reduced;
     return amount > 0 ? { amount, account: SYSTEM_ACCOUNT.keptDepositRevenue } : null;
   },
+
+  chargeChangedBy: [REPAIR_OP.ticketCancelled, REPAIR_OP.cancelFeeChanged, REPAIR_OP.quoteChanged],
 
   // A cancelled servisan takes no DP (the work ended), so what is paid on it is the handover's money,
   // perhaps taken on a phone that had not heard of the cancel: it is taken whole, as with no fee,

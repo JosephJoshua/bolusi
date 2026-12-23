@@ -298,7 +298,10 @@ export function dueMonths(
   return due;
 }
 
-async function costsOf(qctx: Qctx): Promise<RecurringCost[]> {
+/** What reading the monthly costs needs: a query's context, or the server's own read of a store. */
+type RecurringScope = Pick<Qctx, 'db' | 'tenantId' | 'storeId'>;
+
+async function costsOf(qctx: RecurringScope): Promise<RecurringCost[]> {
   const rows = await qctx.db
     .selectFrom('moneyRecurringCosts')
     .selectAll()
@@ -355,3 +358,33 @@ export const recurringDueQuery = {
     return { rows, nextCursor: null };
   },
 } as const;
+
+/**
+ * The months of the store's monthly costs still to pay up to the store day `until`: those due now
+ * (`dueMonths`) and those to come, for the cash forecast.
+ */
+export async function recurringUntil(
+  scope: RecurringScope,
+  at: number,
+  until: string,
+): Promise<readonly RecurringDue[]> {
+  const costs = (await costsOf(scope)).filter((cost) => cost.active);
+  const settled = await settledMonths(
+    scope.db,
+    scope.tenantId,
+    scope.storeId ?? '',
+    addMonths(storeMonth(at), -RECURRING_MONTHS_BACK),
+    costs.map((cost) => cost.id),
+  );
+  return costs.flatMap((cost) => {
+    const months = settled.get(cost.id) ?? new Map<string, RecurringSettled>();
+    const coming: RecurringDue[] = [];
+    for (let month = storeMonth(at); ; month = addMonths(month, 1)) {
+      const dueOn = recurringDueOn(month, cost.dueDay);
+      if (dueOn > until) break;
+      const stage = recurringMonthStage({ cost, month, settled: months.get(month) ?? null, at });
+      if (stage === 'upcoming') coming.push({ cost, month, dueOn });
+    }
+    return [...dueMonths(cost, months, at), ...coming];
+  });
+}

@@ -5,6 +5,8 @@
 import type { Kysely } from 'kysely';
 
 import type { MoneyDocumentSource } from '../money/documents.js';
+import { reachable } from '../repair/contact.js';
+import { customerRecords } from '../shared/same-customer.js';
 import { SALES_CUSTOMER_ENTITY } from './constants.js';
 import type { SalesDatabase } from './schema.js';
 
@@ -36,16 +38,18 @@ export async function customersSharingPhone(
 export const depositMoneyDocument: MoneyDocumentSource = {
   entityType: SALES_CUSTOMER_ENTITY,
 
-  // A customer of this store the store can reach: money is left only by someone with a phone.
+  // A customer of this store the store can reach: money is left only by someone with a phone, under
+  // any of their records.
   async exists(db, lookup) {
-    const customer = await (db as unknown as Kysely<SalesDatabase>)
+    const records = await customerRecords(db, lookup.storeId);
+    const rows = await (db as unknown as Kysely<SalesDatabase>)
       .selectFrom('repairCustomers')
-      .select('phone')
-      .where('id', '=', lookup.documentId)
+      .select(['id', 'phone'])
+      .where('id', 'in', [...records.all(lookup.documentId)])
       .where('tenantId', '=', lookup.tenantId)
       .where('storeId', '=', lookup.storeId)
-      .executeTakeFirst();
-    return customer !== undefined && customer.phone !== null && customer.phone.trim() !== '';
+      .execute();
+    return rows.some((row) => row.id === lookup.documentId) && reachable(rows);
   },
 
   async charge() {

@@ -78,9 +78,9 @@ export const DECOMPRESSED_CAP_DEFAULT = 1024 * 1024; // 1 MiB
 export const WIRE_CAP_SYNC_PUSH = 1024 * 1024; // 1 MiB
 export const DECOMPRESSED_CAP_SYNC_PUSH = 10 * 1024 * 1024; // 10 MiB
 
-/** A question to Tanya AI with its photos in base64 (`ASK_PHOTOS_MAX` of `ASK_PHOTO_MAX_BYTES`). */
+/** A question to Tanya AI with its photos and files in base64 (`ASK_FILE_MAX_BYTES` of files). */
 const ASK_PATH = '/v1/ai/ask';
-export const CAP_ASK = 2 * 1024 * 1024; // 2 MiB
+export const CAP_ASK = 13 * 1024 * 1024; // 13 MiB
 
 export interface BodyCaps {
   readonly wireBytes: number;
@@ -382,6 +382,9 @@ export interface ServerDeps {
   /** Tell whoever buys each morning when parts will run out before an order arrives
    *  (push/runout-push.ts); production only, since tests send it by hand. */
   readonly runoutPush?: boolean;
+  /** Tell owners each morning of a shortage newly expected (push/ahead-push.ts); production only,
+   *  since tests send it by hand. */
+  readonly aheadPush?: boolean;
   /** Opens each linked number's webhook secret (whatsapp/incoming.ts). Absent ⇒ no event is taken. */
   readonly whatsappSealer?: SecretSealer;
   /** Asks the partner whether a linked number can send (whatsapp/linking.ts). Absent ⇒ no number can
@@ -585,6 +588,7 @@ export function resolveDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
     ...(overrides.reminders === true ? { reminders: true } : {}),
     ...(overrides.approvalPushSweep === true ? { approvalPushSweep: true } : {}),
     ...(overrides.runoutPush === true ? { runoutPush: true } : {}),
+    ...(overrides.aheadPush === true ? { aheadPush: true } : {}),
     ...(overrides.whatsapp === undefined ? {} : { whatsapp: overrides.whatsapp }),
     ...(overrides.whatsappHealth === undefined ? {} : { whatsappHealth: overrides.whatsappHealth }),
     ...(overrides.whatsappLinkChecks === true ? { whatsappLinkChecks: true } : {}),

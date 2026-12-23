@@ -150,6 +150,30 @@ export function markPracticeHandler(
   };
 }
 
+// ── restartPractice ────────────────────────────────────────────────────────────────────────────
+
+export const restartPracticeInput = z.object({ userId: z.string().min(1) }).strict();
+
+export type RestartPracticeInput = z.infer<typeof restartPracticeInput>;
+
+/** Start someone's Latihan over: their lessons stand undone again, and it is offered again. */
+export function restartPracticeHandler(
+  input: RestartPracticeInput,
+  ctx: CommandContext,
+): CommandHandlerResult<{ userId: string }> {
+  return {
+    ops: [
+      ctx.op({
+        type: PLATFORM_OP.practiceRestarted,
+        entityType: PLATFORM_ENTITY.practice,
+        entityId: input.userId,
+        payload: {},
+      }),
+    ],
+    result: { userId: input.userId },
+  };
+}
+
 // ── changeSearchWords ──────────────────────────────────────────────────────────────────────────
 
 /** The owner's whole set of groups; cleaned (blanks and repeats dropped) before it is checked. */

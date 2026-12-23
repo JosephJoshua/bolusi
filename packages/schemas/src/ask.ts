@@ -30,6 +30,38 @@ export const AskPhoto = z
   .strict();
 export type AskPhoto = z.infer<typeof AskPhoto>;
 
+/** The most files and photos together one question carries. */
+export const ASK_ATTACHED_MAX = 3;
+/** The largest file, and the most all files of a question may be, in bytes. */
+export const ASK_FILE_MAX_BYTES = 8_000_000;
+export const ASK_FILE_NAME_MAX = 120;
+
+/** A PDF, Excel workbook or CSV sent with a question, in base64; what it is, its bytes say. */
+export const AskFile = z
+  .object({
+    name: z.string().trim().min(1).max(ASK_FILE_NAME_MAX),
+    data: z
+      .string()
+      .min(1)
+      .max(Math.ceil(ASK_FILE_MAX_BYTES / 3) * 4)
+      .regex(/^[A-Za-z0-9+/]+={0,2}$/),
+  })
+  .strict();
+export type AskFile = z.infer<typeof AskFile>;
+
+/** A file of a question, as its conversation shows it again. */
+export const AskedFile = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  kind: z.enum(['pdf', 'sheet']),
+  sizeBytes: z.number().int(),
+});
+export type AskedFile = z.infer<typeof AskedFile>;
+
+/** Why a file could not be read (`VALIDATION_FAILED`, `details.file`). */
+export const ASK_FILE_TROUBLES = ['unreadable', 'locked', 'empty', 'tooLarge'] as const;
+export type AskFileTrouble = (typeof ASK_FILE_TROUBLES)[number];
+
 /**
  * An owner's question about the business's figures, in their own words. With `conversationId` it
  * follows on from that conversation's earlier questions ("dan bulan lalu?"); without, it starts one.
@@ -43,8 +75,15 @@ export const AskReq = z
     /** Tapped rather than written: a question Tanya AI offered says nothing about the person. */
     offered: z.boolean().optional(),
     photos: z.array(AskPhoto).min(1).max(ASK_PHOTOS_MAX).optional(),
+    files: z.array(AskFile).min(1).max(ASK_ATTACHED_MAX).optional(),
   })
-  .strict();
+  .strict()
+  .refine(
+    ({ photos = [], files = [] }) =>
+      photos.length + files.length <= ASK_ATTACHED_MAX &&
+      files.reduce((sum, { data }) => sum + (data.length * 3) / 4, 0) <= ASK_FILE_MAX_BYTES + 6,
+    { message: 'too much attached' },
+  );
 export type AskReq = z.infer<typeof AskReq>;
 
 // ── what an answer is worded from ───────────────────────────────────────────────────────────────
@@ -177,6 +216,8 @@ export const ASK_ENTRY_KINDS = [
   'returns',
   'changes',
   'customers',
+  /** The prices of a file someone sent beside the business's own. */
+  'filePrices',
 ] as const;
 export type AskEntryKind = (typeof ASK_ENTRY_KINDS)[number];
 
@@ -200,9 +241,17 @@ export const AskEntry = z.object({
   at: zAt.nullable(),
   /** The number it is read by. */
   value: zEntryNumber.nullable(),
-  /** Where it stands; `alert` when somebody has to do something about it, `good` when it is done. */
+  /**
+   * Where it stands; `alert` when somebody has to do something about it, `good` when it is done.
+   * `trend`: a price that went up or down.
+   */
   status: z
-    .object({ text: z.string(), alert: z.boolean(), good: z.literal(true).optional() })
+    .object({
+      text: z.string(),
+      alert: z.boolean(),
+      good: z.literal(true).optional(),
+      trend: z.enum(['up', 'down']).optional(),
+    })
     .nullable(),
   facts: z.array(z.string()),
   /** The goods on it, or the largest differences of a count. */
@@ -336,6 +385,7 @@ export const AskSource = z.discriminatedUnion('kind', [
   records('returns', AskEntry),
   records('changes', AskEntry),
   records('customers', AskEntry),
+  records('filePrices', AskEntry),
   records('messages', AskMessage),
   records('chatTasks', AskMessage),
   /** `unanswered`: each row is a chat whose last message is the customer's. */
@@ -453,8 +503,12 @@ export const AskLook = z.discriminatedUnion('kind', [
     })
     .strict(),
   z.object({ kind: z.literal('sum') }).strict(),
+  /** A file they sent. */
+  z.object({ kind: z.literal('file') }).strict(),
   /** Where something is in the app itself. */
   z.object({ kind: z.literal('app') }).strict(),
+  /** Perkiraan uang: the money over the next 30 days. */
+  z.object({ kind: z.literal('ahead') }).strict(),
   /** Filling in work for the person to check. */
   z.object({ kind: z.literal('draft') }).strict(),
 ]);
@@ -514,6 +568,7 @@ export const ConversationTurn = z.object({
   reminded: z.literal(true).optional(),
   /** The photos sent with it, each read at `GET /v1/ai/conversations/:id/photos/:photoId`. */
   photos: z.array(z.string().uuid()).optional(),
+  files: z.array(AskedFile).optional(),
   /** Epoch ms. */
   askedAt: z.number().int(),
 });

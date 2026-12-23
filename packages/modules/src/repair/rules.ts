@@ -178,6 +178,7 @@ export const REPAIR_REFUSALS = defineRefusals(
     'notCancelled',
     'beforeCancel',
     'feeBelowCharged',
+    'feeChangedElsewhere',
     'priceBelowCharged',
     'takenElsewhere',
     'handoverHasClaim',
@@ -2180,6 +2181,18 @@ export const cancelFeeChangedRule: Rule = async (op, ctx) => {
   );
   if (fee < charged) {
     throw invalidTransition(ticket, op.type, 'feeBelowCharged', 'the fee is already charged');
+  }
+  // After pickup the fee is charged in the same step, for the difference this phone saw. One that had
+  // not heard of the pickup or of another fee would charge a wrong difference, or none, and the fee
+  // would stand without its charge.
+  if (
+    ticket.location === 'returned' &&
+    (await ctx.unheardFrom?.(
+      [REPAIR_OP.cancelFeeChanged, REPAIR_OP.deviceReturned],
+      [op.entityId],
+    )) != null
+  ) {
+    throw invalidTransition(ticket, op.type, 'feeChangedElsewhere', 'changed on another device');
   }
 };
 

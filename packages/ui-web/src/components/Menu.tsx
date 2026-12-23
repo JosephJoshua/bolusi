@@ -48,6 +48,11 @@ export function Menu({
         <RadixMenu.Content
           align={align}
           sideOffset={6}
+          onCloseAutoFocus={(event) => {
+            // It fades out first: by then the choice may have put the cursor in a field, which keeps it.
+            const { activeElement } = document;
+            if (activeElement !== null && activeElement !== document.body) event.preventDefault();
+          }}
           className="z-50 min-w-56 origin-(--radix-dropdown-menu-content-transform-origin) rounded-sm border border-border bg-surface p-1 shadow-lg data-[state=open]:animate-pop-in data-[state=closed]:animate-pop-out"
         >
           {header === undefined ? null : (

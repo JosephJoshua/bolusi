@@ -70,6 +70,8 @@ export const ICON_GLYPHS = Object.freeze({
   lock: 'lock-outline',
   /** Open again: a month's books not closed (Tutup bulan). */
   unlocked: 'lock-open-variant-outline',
+  /** Latihan done over from the first lesson. */
+  restart: 'restart',
   /** A PIN the server did not take: sign in again (not "no access", which is the lock). */
   key: 'key-outline',
   /** Settings: PIN rows (change your own, manage staff PINs). */
@@ -117,6 +119,11 @@ export const ICON_GLYPHS = Object.freeze({
   paper: 'file-outline',
   /** A chat: a document (a PDF) sent with a message. */
   document: 'file-document-outline',
+  /** Tanya AI: an Excel or CSV file sent with a question. */
+  sheetFile: 'file-table-outline',
+  /** Tanya AI: a price in a file that is above, or below, what was paid last. */
+  priceUp: 'arrow-up',
+  priceDown: 'arrow-down',
   /** Settings: how long until something is flagged (phones not collected). */
   clock: 'clock-outline',
   /** A report's period. */

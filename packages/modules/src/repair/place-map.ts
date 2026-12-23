@@ -15,6 +15,7 @@ import { opensKas } from '../money/kas.js';
 import { opensAttendance, opensPay } from '../pay/access.js';
 import { opensPurchasing } from '../purchasing/constants.js';
 import { opensSale, opensSalesRecords } from '../sales/sale-access.js';
+import { opensAhead } from './ahead-access.js';
 import { opensAttention } from './flows.js';
 import { placesAt } from './places.js';
 import { startTasks, type StartTask } from './start.js';
@@ -25,8 +26,11 @@ type Permissions = { hasPermission(permissionId: string): boolean };
 export interface PlaceSections {
   /** Mulai: the few jobs of whoever works the counter or the bench, where their day starts. */
   readonly start: StartTask;
-  /** Beranda: Perlu dicek for whoever answers requests, the cards, and Laporan. */
-  readonly beranda: 'attention' | 'summary' | 'reports';
+  /**
+   * Beranda: Perlu dicek for whoever answers requests, the cards, Perkiraan uang for whoever keeps
+   * the books, and Laporan.
+   */
+  readonly beranda: 'attention' | 'summary' | 'ahead' | 'reports';
   readonly attention: never;
   /** Jual: the counter, Cek harga, the day's sales (Riwayat), and Pelanggan. */
   readonly sell: 'sale' | 'quotes' | 'prices' | 'history' | 'customers';
@@ -116,7 +120,14 @@ export function placeMap({
     },
     {
       key: 'beranda',
-      sections: beranda ? [...(decides ? (['attention'] as const) : []), 'summary', 'reports'] : [],
+      sections: beranda
+        ? [
+            ...(decides ? (['attention'] as const) : []),
+            'summary',
+            ...(opensAhead(runtime) ? (['ahead'] as const) : []),
+            'reports',
+          ]
+        : [],
     },
     // Perlu dicek stands alone for whoever decides without Beranda (a visit, a made role).
     { key: 'attention', sections: [] },

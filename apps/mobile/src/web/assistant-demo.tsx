@@ -7,11 +7,13 @@ import {
   createDemoAssistantControls,
   createDemoVoiceRecorder,
 } from '@bolusi/device/models/assistant/demo';
+import type { DemoAhead } from '@bolusi/device/models/assistant/demo-ahead';
 import type { ReportId } from '@bolusi/schemas';
 import { useMemo, useState } from 'react';
 
 import { DEMO_ASK_PHOTOS } from './chat-demo.js';
 import { AssistantScreen } from '../screens/assistant/AssistantScreen.js';
+import { AheadScreen } from '../screens/assistant/AheadScreen.js';
 import { BerandaScreen } from '../screens/assistant/BerandaScreen.js';
 import { BerandaSections, ReportsScreen } from '../screens/assistant/ReportsScreen.js';
 
@@ -69,6 +71,7 @@ export function BerandaDemo({
           overview: () => Promise.resolve({ kind: 'offline' as const }),
           report: () => Promise.resolve({ kind: 'offline' as const }),
           latestSummary: () => Promise.resolve({ kind: 'offline' as const }),
+          ahead: () => Promise.resolve({ kind: 'offline' as const }),
         }
       : demo;
   }, [charts, offline]);
@@ -81,6 +84,30 @@ export function BerandaDemo({
       onAsk={() => undefined}
       onOpen={() => undefined}
       onOpenSummary={() => undefined}
+      onOpenAhead={() => undefined}
+    />
+  );
+}
+
+/** Perkiraan uang in the visual harness: the real screen over the demo's two stores. */
+export function AheadDemo({
+  ahead,
+  offline = false,
+}: {
+  readonly ahead: DemoAhead;
+  readonly offline?: boolean;
+}): React.JSX.Element {
+  const controls = useMemo(() => {
+    const demo = createDemoAssistantControls({ charts: 'none', ahead });
+    return offline ? { ...demo, ahead: () => Promise.resolve({ kind: 'offline' as const }) } : demo;
+  }, [ahead, offline]);
+  return (
+    <AheadScreen
+      controls={controls}
+      syncChip={null}
+      avatar={null}
+      sections={<BerandaSections value="ahead" ahead onChange={() => undefined} />}
+      onOpen={() => undefined}
     />
   );
 }
@@ -110,7 +137,9 @@ export function ReportsDemo({
         <BerandaSections
           value={report}
           onChange={(section) => {
-            if (section !== 'summary' && section !== 'attention') setReport(section);
+            if (section !== 'summary' && section !== 'attention' && section !== 'ahead') {
+              setReport(section);
+            }
           }}
         />
       }
