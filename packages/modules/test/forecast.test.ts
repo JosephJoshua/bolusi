@@ -236,14 +236,14 @@ describe('the payday someone is still to be paid on', () => {
       payday: 31,
       today: TODAY,
       until: '2027-01-22',
-      lastPaidOn: '2026-11-30',
+      paidMonths: ['2026-11'],
       since: '2026-01-01',
       ...over,
     });
 
   test('the last day of the month, however long the month is', () => {
     expect(days({})).toEqual(['2026-12-31']);
-    expect(days({ today: '2027-02-10', until: '2027-03-12', lastPaidOn: '2027-01-31' })).toEqual([
+    expect(days({ today: '2027-02-10', until: '2027-03-12', paidMonths: ['2027-01'] })).toEqual([
       '2027-02-28',
     ]);
     expect(days({ payday: 1 })).toEqual(['2027-01-01']);
@@ -252,15 +252,30 @@ describe('the payday someone is still to be paid on', () => {
   test('pay that slips past its day is still to pay, and once paid is not asked again', () => {
     const slipped = { today: '2027-01-03', until: '2027-02-02' };
     expect(days(slipped)).toEqual(['2026-12-31', '2027-01-31']);
-    expect(days({ ...slipped, lastPaidOn: '2027-01-02' })).toEqual(['2027-01-31']);
-    // Paid a few days early.
-    expect(days({ lastPaidOn: '2026-12-23' })).toEqual([]);
+    expect(days({ ...slipped, paidMonths: ['2026-12'] })).toEqual(['2027-01-31']);
+    // Paid a few days early, or weeks early.
+    expect(days({ paidMonths: ['2026-12'] })).toEqual([]);
+    // November's, handed over late in December, leaves December's to pay.
+    expect(days({ paidMonths: ['2026-11', '2026-10'] })).toEqual(['2026-12-31']);
+  });
+
+  test('a payday early or halfway in a month is for the month before', () => {
+    const early = { payday: 1, today: '2027-01-02', until: '2027-02-01' };
+    expect(days(early)).toEqual(['2027-01-01', '2027-02-01']);
+    expect(days({ ...early, paidMonths: ['2026-12'] })).toEqual(['2027-02-01']);
+    expect(days({ ...early, since: '2027-01-01', paidMonths: [] })).toEqual(['2027-02-01']);
+    expect(days({ payday: 15, paidMonths: ['2026-11'] })).toEqual(['2027-01-15']);
+    // The 20th is for the month before in February too, though that month ends sooner.
+    const short = { payday: 20, today: '2027-02-12', until: '2027-03-14' };
+    expect(days({ ...short, paidMonths: ['2026-12'] })).toEqual(['2027-02-20']);
+    expect(days({ ...short, paidMonths: ['2027-01'] })).toEqual([]);
+    expect(days({ payday: 25, paidMonths: ['2026-11'] })).toEqual(['2026-12-25']);
   });
 
   test('a payday long gone, or before their pay was set, owes nothing', () => {
     expect(days({ today: '2027-01-11', until: '2027-02-10' })).toEqual(['2027-01-31']);
     expect(
-      days({ today: '2027-01-03', until: '2027-02-02', lastPaidOn: null, since: '2027-01-02' }),
+      days({ today: '2027-01-03', until: '2027-02-02', paidMonths: [], since: '2027-01-02' }),
     ).toEqual(['2027-01-31']);
   });
 });

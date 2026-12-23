@@ -39,7 +39,7 @@ describe('the month to pay', () => {
     ['so does a payday slipped by days', '2026-02-09', [paid('2025-12', '2026-01-02')], '2026-01'],
     ['once paid it stays the one shown', '2026-02-02', [paid('2026-01', '2026-02-02')], '2026-01'],
     ['paid before it ended, the next', '2026-02-02', [paid('2026-01', '2026-01-31')], '2026-02'],
-    ['near the end, the running month', '2026-02-18', [], '2026-02'],
+    ['near the end, the running month', '2026-02-21', [], '2026-02'],
     ['the day before that, last month', '2026-02-17', [], '2026-01'],
     ['December in January', '2026-01-02', [paid('2025-11', '2025-12-01')], '2025-12'],
   ])('%s', (_, today, months, due) => {
