@@ -911,7 +911,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('repair.desk.attention.accountCloseds').waitFor();
     await check(`perlu-dicek-account-closed-${size}`);
     // A DP given back before the counter heard of a new fee.
-    await page.getByRole('tab', { name: /Dikembalikan dengan biaya lama/ }).click();
+    await page.getByRole('tab', { name: /Belum dipotong biaya/ }).click();
     await page.getByTestId('repair.desk.attention.refundedUnheards').waitFor();
     await check(`perlu-dicek-refunded-unheard-${size}`);
     // A month of a monthly cost waits: "Catat" opens Kas's store-cost form filled in.

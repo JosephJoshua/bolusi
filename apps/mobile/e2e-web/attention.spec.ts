@@ -66,10 +66,10 @@ test('an owner sees a bill that was paid on a servisan already cancelled', async
 test('an owner sees a DP given back before the counter heard of a new fee', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await open(page, 'owner');
-  await readKind(page, 'refundedUnheard', 'Dikembalikan dengan biaya lama');
+  await readKind(page, 'refundedUnheard', 'Belum dipotong biaya');
   const row = page.getByTestId('attention.refundedUnheard.m-refunded-unheard');
   await expect(row).toContainText('K7Q-0002');
-  await expect(row).toContainText('Periksa biayanya di servisan.');
+  await expect(row).toContainText('Periksa di servisan.');
   await shoot(page, 'phone-refunded-unheard');
 });
 

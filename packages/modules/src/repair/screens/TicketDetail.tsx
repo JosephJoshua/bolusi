@@ -86,6 +86,7 @@ import {
   failedMessageNote,
   messagesAnswerKey,
   remindedLine,
+  claimReasonLabel,
   warrantyLine,
 } from '../labels.js';
 import {
@@ -94,6 +95,7 @@ import {
   amountOwed,
   besideFact,
   finalActions,
+  canChangeClaimReason,
   canSetRepairTypes,
   canTakeParts,
   canUseParts,
@@ -150,6 +152,7 @@ import { tm } from '../../money/i18n.js';
 import { MoneyRuntimeProvider } from '../../money/runtime.js';
 import { ReduceChargeStep, RefundStep } from '../../money/screens/KasSteps.js';
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
+import { claimReasonOf } from '../claim-reason.js';
 import { ti } from '../../inventory/i18n.js';
 import type { UsedPartRow } from '../../inventory/queries.js';
 import { InventoryRuntimeProvider } from '../../inventory/runtime.js';
@@ -168,6 +171,7 @@ import {
   WaitForPartsStep,
   PriceChangeStep,
   ProposalStep,
+  ClaimReasonStep,
   RepairTypesStep,
   WorkPhotosStep,
 } from './TicketSteps.js';
@@ -181,6 +185,7 @@ type Step =
   | { readonly kind: 'correctDetails'; readonly ticket: TicketDetailRow }
   | { readonly kind: 'downPayment'; readonly mode: 'record' | 'correct' }
   | { readonly kind: 'repairTypes' }
+  | { readonly kind: 'claimReason' }
   | { readonly kind: 'print' }
   | { readonly kind: 'takePart' }
   | { readonly kind: 'putBackPart'; readonly part: UsedPartRow }
@@ -353,6 +358,7 @@ export function TicketDetail({
         <WorkPhotosStep
           {...stepProps}
           stage={step.kind}
+          claimOf={ticket?.claimOfTicketId ?? null}
           onDone={() => {
             closeStep();
             if (step.kind === 'before') changed(tn('repair.done.start'), 'repair.work_started');
@@ -523,6 +529,18 @@ export function TicketDetail({
           onDone={() => {
             closeStep();
             setDone(tn('repair.done.repairTypes'));
+          }}
+        />
+      );
+    case 'claimReason':
+      return (
+        <ClaimReasonStep
+          {...stepProps}
+          claimOf={ticket?.claimOfTicketId ?? null}
+          current={ticket === undefined ? null : claimReasonOf(ticket.outcome, ticket.events)}
+          onDone={() => {
+            closeStep();
+            setDone(tn('repair.done.claimReasonChanged'));
           }}
         />
       );
@@ -1154,6 +1172,7 @@ export function TicketDetail({
               <View style={styles.facts}>
                 <FactGrid>
                   {renderRepairTypes(row)}
+                  {renderClaimReason(row)}
                   {renderClaimLinks(row)}
                   {/* Each on its own line: "Ganti" ends the line on the page's right edge like every
                     other action, and a date never breaks in half a row at a large font. */}
@@ -1584,6 +1603,37 @@ export function TicketDetail({
           ) : null
         }
         testID={`${testID}.repairTypes`}
+      />
+    );
+  }
+
+  /** Why a finished claim's phone came back; an owner or Manajer puts it right from here. */
+  function renderClaimReason(row: TicketDetailRow): ReactNode {
+    const reason = claimReasonOf(row.outcome, row.events);
+    const editable = canChangeClaimReason(row, can);
+    if (reason === null && !editable) return null;
+    return (
+      <Fact
+        label={tn('repair.claimReason.title')}
+        value={reason === null ? tn('repair.claimReason.empty') : claimReasonLabel(reason)}
+        wide
+        action={
+          editable ? (
+            <TextButton
+              label={tn(
+                reason === null ? 'repair.claimReason.choose' : 'repair.claimReason.change',
+              )}
+              accessibilityLabel={tn('repair.claimReason.title')}
+              onPress={() => {
+                setDone(null);
+                setStep({ kind: 'claimReason' });
+              }}
+              disabled={runner.busy}
+              testID={`${testID}.action.claimReason`}
+            />
+          ) : null
+        }
+        testID={`${testID}.claimReason`}
       />
     );
   }

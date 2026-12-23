@@ -39,6 +39,7 @@ import type { ApprovalRow } from '../approvals/queries.js';
 import { INVENTORY_PERMISSION, type RusakCause } from '../inventory/constants.js';
 import { ti } from '../inventory/i18n.js';
 import { rusakCauseLabel } from '../inventory/labels.js';
+import { claimReasonLabel } from './labels.js';
 import { SALES_PERMISSION } from '../sales/constants.js';
 import { LOST_CART_AFTER_MS } from '../sales/queries.js';
 import { readIntoRusak, type IntoRusak } from '../inventory/into-rusak.js';
@@ -85,7 +86,9 @@ import {
   readBelowList,
   readCancelFeesLow,
   readNoRepairType,
+  readClaimPartsMissing,
   readPartsAfterCancel,
+  type ClaimPartMissing,
   type AccessoryRemoval,
   type BelowListTicket,
   type CancelFeeLow,
@@ -316,6 +319,7 @@ export const FLAGGED_KINDS = [
   'noRepairType',
   'cancelFee',
   'partAfterCancel',
+  'claimPart',
   'accessory',
   'handoverPhoto',
   'order',
@@ -401,6 +405,14 @@ export interface FlaggedRow {
    * asked), and whether this person may say otherwise (an owner).
    */
   readonly rusak?: { readonly cause: RusakCause | null; readonly mayChange: boolean } | undefined;
+}
+
+/**
+ * Something on the servisan is still to be put right, so opening it leads and "Tandai sudah dicek"
+ * stands second: checked first, the flag would go with nothing done about it.
+ */
+export function servisanLeads(row: FlaggedRow): boolean {
+  return row.ticketId !== undefined && row.line.noteWarns === true;
 }
 
 export interface FlaggedGroup {
@@ -885,6 +897,45 @@ function partAfterCancelRow(taken: PartAfterCancel, readAt: number): FlaggedRow 
             },
           ]),
       { label: tn('repair.attention.partAfterCancel.takenAt'), value: factDateTime(at) },
+      ...(by === null ? [] : [{ label: tn('repair.attention.fact.by'), value: by }]),
+    ],
+  };
+}
+
+/**
+ * A claim finished as a failed part that nobody put into Rusak: the part, the servisan, what to do
+ * (or that it is settled by now), then who finished it and when.
+ */
+function claimPartRow(claim: ClaimPartMissing, readAt: number): FlaggedRow {
+  const { conflictId, ticket, reason, inRusak, by, at } = claim;
+  const settled = inRusak
+    ? tn('repair.attention.claimPart.inRusak')
+    : reason?.reason === 'part'
+      ? null
+      : reason === null
+        ? tn('repair.attention.claimPart.notFinished')
+        : tn('repair.attention.claimPart.changed', { reason: claimReasonLabel(reason) });
+  return {
+    conflictId,
+    entityId: ticket.id,
+    photo: null,
+    label: [ticket.ticketNumber, `${ticket.deviceBrand} ${ticket.deviceModel}`.trim()]
+      .filter((part) => part !== '')
+      .join(' · '),
+    at,
+    stake: null,
+    ticketId: ticket.id,
+    line: {
+      what: reason?.part?.name ?? tn('repair.claimReason.part'),
+      value: null,
+      on: ticketLine(ticket),
+      note: settled ?? tn('repair.attention.claimPart.note'),
+      ...(settled === null ? { noteWarns: true as const } : {}),
+      meta: metaLine(by, at, readAt),
+      tone: 'text',
+    },
+    facts: [
+      { label: tn('repair.attention.fact.finishedAt'), value: factDateTime(at) },
       ...(by === null ? [] : [{ label: tn('repair.attention.fact.by'), value: by }]),
     ],
   };
@@ -1431,6 +1482,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     noRepairType,
     cancelFee,
     partAfterCancel,
+    claimPart,
     accessory,
     handoverPhoto,
     order,
@@ -1454,6 +1506,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     readNoRepairType(rt, rt.conflicts),
     readCancelFeesLow(rt, rt.conflicts),
     readPartsAfterCancel(rt, rt.conflicts),
+    readClaimPartsMissing(rt, rt.conflicts),
     readAccessoryRemovals(rt, rt.conflicts),
     readHandoverPhotoFlags(rt, rt.conflicts),
     opensPurchasing(rt.inventory, rt.purchasing)
@@ -1527,6 +1580,10 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     {
       kind: 'partAfterCancel',
       rows: byTime((partAfterCancel ?? []).map((taken) => partAfterCancelRow(taken, now))),
+    },
+    {
+      kind: 'claimPart',
+      rows: byTime((claimPart ?? []).map((claim) => claimPartRow(claim, now))),
     },
     {
       kind: 'accessory',
@@ -2064,6 +2121,7 @@ export const ATTENTION_SECTIONS = [
   'noRepairType',
   'cancelFee',
   'partAfterCancel',
+  'claimPart',
   'margins',
   'accessory',
   'handoverPhoto',
@@ -2101,6 +2159,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   noRepairType: { title: 'repair.attention.noRepairType.title', id: 'noRepairType' },
   cancelFee: { title: 'repair.attention.cancelFeeLow.title', id: 'cancelFeeLow' },
   partAfterCancel: { title: 'repair.attention.partAfterCancel.title', id: 'partAfterCancel' },
+  claimPart: { title: 'repair.attention.claimPart.title', id: 'claimPart' },
   accessory: { title: 'repair.attention.accessoryRemoved.title', id: 'accessoryRemoved' },
   handoverPhoto: { title: 'repair.attention.handoverPhoto.title', id: 'handoverPhoto' },
   margins: { title: 'repair.attention.margins.title', id: 'margin' },

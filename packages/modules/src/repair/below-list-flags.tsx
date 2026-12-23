@@ -15,6 +15,7 @@ import {
 import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { removedAccessories } from './applier.js';
 
+import { claimReasonOf, type ClaimReason } from './claim-reason.js';
 import { APPROVALS_VIEW_MAX, finishedRepair } from './flows.js';
 import { optionLabel, repairTypeLabel } from './labels.js';
 import { listFloor, listedLines } from './listed-quote.js';
@@ -285,6 +286,47 @@ export interface PartAfterCancel {
   /** Who took the latest part and when; the cancel's time when the take can no longer be read. */
   readonly by: string | null;
   readonly at: number;
+}
+
+/** A claim finished as a failed part with nothing put into Rusak (`repair:claim_part_missing`). */
+export interface ClaimPartMissing {
+  readonly conflictId: string;
+  readonly ticket: TicketSummaryRow;
+  /** Why it came back, as it stands now; null once the finish was taken back. */
+  readonly reason: ClaimReason | null;
+  /** The part is in Rusak by now, so only the flag is left. */
+  readonly inRusak: boolean;
+  /** Who finished it and when. */
+  readonly by: string | null;
+  readonly at: number;
+}
+
+/** The claims whose failed part was not in Rusak when they were finished. */
+export async function readClaimPartsMissing(
+  rt: RepairRuntime,
+  conflicts: ModulePort<typeof platformModule> | undefined,
+): Promise<readonly ClaimPartMissing[] | null> {
+  const flagged = await flaggedTickets(rt, conflicts, REPAIR_CONFLICT_KEY.claimPartMissing);
+  if (flagged === null) return null;
+  return Promise.all(
+    flagged.map(async ({ conflict, ticket }) => {
+      const events = (await rt.query('getTicket', { ticketId: ticket.id })).rows[0]?.events ?? [];
+      const used = (
+        await rt.inventory?.query('partsForUse', { useKind: 'repair_ticket', useId: ticket.id })
+      )?.rows[0];
+      const event = events.find((row) => row.id === conflict.opAId);
+      return {
+        conflictId: conflict.id,
+        ticket,
+        reason: claimReasonOf(ticket.outcome, events),
+        inRusak: (used?.movements ?? []).some(
+          (movement) => movement.kind === 'put_back' && movement.place === 'rusak',
+        ),
+        by: event?.actorName ?? null,
+        at: event?.at ?? conflict.detectedAt,
+      };
+    }),
+  );
 }
 
 /** The cancelled servisan parts were taken for afterwards, with the parts still out on each. */

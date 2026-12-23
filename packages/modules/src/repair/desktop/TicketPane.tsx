@@ -67,6 +67,7 @@ import {
   amountOwed,
   balanceAfterDownPayment,
   balanceLabelKey,
+  canChangeClaimReason,
   canSetRepairTypes,
   canTakeParts,
   canUseParts,
@@ -120,6 +121,7 @@ import {
   failedMessageNote,
   messagesAnswerKey,
   remindedLine,
+  claimReasonLabel,
   warrantyLine,
 } from '../labels.js';
 import {
@@ -135,6 +137,7 @@ import { tm } from '../../money/i18n.js';
 import { ReduceChargeDialog, RefundDialog } from '../../money/desktop/KasDialogs.js';
 import { MoneyRuntimeProvider } from '../../money/runtime.js';
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
+import { claimReasonOf } from '../claim-reason.js';
 import { TakePartDialog, UsedPartsSection } from '../../inventory/desktop/UsedParts.js';
 import { ti } from '../../inventory/i18n.js';
 import { InventoryRuntimeProvider } from '../../inventory/runtime.js';
@@ -149,6 +152,7 @@ import {
   PriceChangeDialog,
   PrintDialog,
   ProposalDialog,
+  ClaimReasonDialog,
   RepairTypesDialog,
   UndoHandoverDialog,
   ReleaseDeviceDialog,
@@ -165,6 +169,7 @@ type Step =
   | { readonly kind: 'proposal'; readonly lineId: string; readonly line: QuoteLineRow }
   | { readonly kind: 'downPayment'; readonly mode: 'record' | 'correct' }
   | { readonly kind: 'repairTypes' }
+  | { readonly kind: 'claimReason' }
   | { readonly kind: 'print' }
   | { readonly kind: 'approval'; readonly requestId: string }
   | { readonly kind: 'refund' }
@@ -711,6 +716,7 @@ export function TicketPane({
 
         <FactGrid>
           {renderRepairTypes(row)}
+          {renderClaimReason(row)}
           {renderClaimLinks(row)}
           <Fact
             label={tn('repair.ticket.technician')}
@@ -1120,6 +1126,39 @@ export function TicketPane({
     );
   }
 
+  /** Why a finished claim's phone came back (the phone's ticket shows the same). */
+  function renderClaimReason(row: TicketDetailRow): React.ReactNode {
+    const reason = claimReasonOf(row.outcome, row.events);
+    const editable = canChangeClaimReason(row, can);
+    if (reason === null && !editable) return null;
+    return (
+      <Fact
+        label={tn('repair.claimReason.title')}
+        value={reason === null ? tn('repair.claimReason.empty') : claimReasonLabel(reason)}
+        action={
+          editable ? (
+            <Button
+              label={tn(
+                reason === null ? 'repair.claimReason.choose' : 'repair.claimReason.change',
+              )}
+              aria-label={tn('repair.claimReason.title')}
+              variant="text"
+              size="sm"
+              onClick={() => {
+                setDone(null);
+                setStep({ kind: 'claimReason' });
+              }}
+              disabled={runner.busy}
+              data-testid="repair.desk.ticket.action.claimReason"
+            />
+          ) : null
+        }
+        wide
+        testId="repair.desk.ticket.claimReason"
+      />
+    );
+  }
+
   /**
    * The servisan a claim is on, with the warranty the claim runs under, or the claims on this one,
    * each a click away (the phone's ticket shows the same).
@@ -1226,6 +1265,7 @@ export function TicketPane({
           <WorkPhotosDialog
             {...common}
             stage={step.kind}
+            claimOf={row.claimOfTicketId}
             onDone={() => {
               closeStep();
               if (step.kind === 'after')
@@ -1375,6 +1415,15 @@ export function TicketPane({
             {...common}
             current={row.repairTypes}
             onDone={() => finishStep('repair.done.repairTypes')}
+          />
+        );
+      case 'claimReason':
+        return (
+          <ClaimReasonDialog
+            {...common}
+            claimOf={row.claimOfTicketId}
+            current={claimReasonOf(row.outcome, row.events)}
+            onDone={() => finishStep('repair.done.claimReasonChanged')}
           />
         );
       case 'refund':
