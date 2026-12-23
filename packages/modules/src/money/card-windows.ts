@@ -162,3 +162,25 @@ export async function tookInWindow(
     .executeTakeFirst();
   return own !== undefined;
 }
+
+/**
+ * The settlements that cannot be cancelled: the next one on their machine is matched, and would take
+ * over their payments as answered for.
+ */
+export function lockedSettlements(
+  rows: readonly {
+    readonly id: string;
+    readonly account: string | null;
+    readonly createdAt: number;
+    readonly checkedOutcome: string | null;
+  }[],
+): ReadonlySet<string> {
+  const locked = new Set<string>();
+  const before = new Map<string, string>();
+  for (const { row, window } of settlementWindows(rows)) {
+    const previous = before.get(window.account);
+    if (previous !== undefined && row.checkedOutcome === 'matched') locked.add(previous);
+    before.set(window.account, row.id);
+  }
+  return locked;
+}

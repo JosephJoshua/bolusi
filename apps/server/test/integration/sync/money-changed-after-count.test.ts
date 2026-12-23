@@ -146,6 +146,15 @@ async function store(seed: number) {
       }),
     pushPc: (specs: OpSpec[]) => push(pc, pcChain, specs),
     pushPhone: (specs: OpSpec[]) => push(phone, phoneChain, specs),
+    /** The phone has pulled everything the server holds. */
+    phonePulls: () =>
+      db
+        .updateTable('devices')
+        .set((eb) => ({
+          lastPullCursor: eb.selectFrom('operations').select(sql<bigint>`MAX(server_seq)`.as('at')),
+        }))
+        .where('id', '=', phone.deviceId)
+        .execute(),
     /** The phone's push, answered op by op, whatever the server said. */
     answerPhone: (specs: OpSpec[]) => answer(phone, phoneChain, specs),
     /** Signs the phone's next ops without pushing them, to push in batches of the test's own. */
@@ -599,9 +608,23 @@ test('a card payment that arrives after its settlement was matched is flagged fo
   // Not matched yet: a late one only moves the difference the owner still has to look at.
   await s.pushPhone([paid(0x712, T0 + 2_000, 10_000)]);
   expect(await late()).toEqual([]);
+  await s.phonePulls();
   await s.pushPhone([money('money.payment_checked', 0x711, T0 + 700_000, { outcome: 'matched' })]);
   await s.pushPhone([paid(0x713, T0 + 3_000, 20_000)]);
   // One taken after the settlement waits for the next.
   await s.pushPhone([paid(0x714, T0 + 800_000, 30_000)]);
   expect(await late()).toEqual([id(0x713)]);
+
+  // A "Cocok" from a phone that had not heard of a payment, or of a corrected total, is one too.
+  await s.pushPc([
+    s.settled(0x715, T0 + 900_000, {
+      account,
+      amount: 30_000,
+      receipt: { ...slip, mediaId: id(0x716), sha256: 'b'.repeat(64) },
+    }),
+  ]);
+  await s.phonePulls();
+  await s.pushPc([paid(0x717, T0 + 850_000, 5_000)]);
+  await s.pushPhone([money('money.payment_checked', 0x715, T0 + 950_000, { outcome: 'matched' })]);
+  expect(await late()).toEqual([id(0x713), id(0x717)]);
 });

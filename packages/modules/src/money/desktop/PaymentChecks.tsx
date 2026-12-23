@@ -110,16 +110,13 @@ export function PaymentChecks({ now }: { readonly now: () => number }): React.JS
               {line.takenBy === null ? null : (
                 <OverflowText text={line.takenBy} className="text-small text-text-muted" />
               )}
-              {item.card === null ? null : (
+              {line.gap === null ? null : (
                 <span className="flex items-center gap-3">
-                  {line.gap === null ? null : (
-                    <GapText {...line.gap} testId={`${testId}.gap.${item.id}`} />
-                  )}
+                  <GapText {...line.gap} testId={`${testId}.gap.${item.id}`} />
                   <Button
                     label={tm('money.checks.card.view')}
                     variant="text"
                     size="sm"
-                    edge={line.gap === null ? 'start' : undefined}
                     onClick={(event) => {
                       event.stopPropagation();
                       setCard(item.card);
@@ -177,7 +174,21 @@ export function PaymentChecks({ now }: { readonly now: () => number }): React.JS
         cell: ({ row: { original: item } }) => {
           const line = lineFor(item);
           const { entry } = item;
-          if (entry === null) return null;
+          // Not settled yet: nothing to answer, only its payments to look at.
+          if (entry === null) {
+            return (
+              <Button
+                label={tm('money.checks.card.view')}
+                size="sm"
+                className="w-full"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setCard(item.card);
+                }}
+                data-testid={`${testId}.view.${item.id}`}
+              />
+            );
+          }
           return (
             <span className="grid w-full grid-cols-2 gap-2">
               {(['matched', 'missing'] as const).map((outcome) =>

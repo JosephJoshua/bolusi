@@ -37,7 +37,14 @@ import {
 } from './constants.js';
 import { zCategoryId } from './categories.js';
 import { zDocument, type MoneyDocument } from './documents.js';
-import { zAccountRef, zAmount, zPaymentAccountRef, zReason, zRoleId } from './operations.js';
+import {
+  zAccountRef,
+  zAmount,
+  zSlipTotal,
+  zPaymentAccountRef,
+  zReason,
+  zRoleId,
+} from './operations.js';
 import {
   countDrawerQuery,
   documentMoneyQuery,
@@ -641,7 +648,7 @@ export function countCashHandler(
 }
 
 export const settleCardsInput = z
-  .object({ account: zAccountRef, amount: zAmount, receipt: zMediaRef })
+  .object({ account: zAccountRef, amount: zSlipTotal, receipt: zMediaRef })
   .strict();
 
 /** The counter records a card machine's settlement slip: its total and photo. */
@@ -654,7 +661,7 @@ export function settleCardsHandler(
 }
 
 export const correctCardSettlementInput = z
-  .object({ entryId: zUuid, amount: zAmount, receipt: zMediaRef })
+  .object({ entryId: zUuid, amount: zSlipTotal, receipt: zMediaRef })
   .strict();
 
 /** The slip's total typed wrong, put right before an owner checks it. */

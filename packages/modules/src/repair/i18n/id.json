@@ -1515,8 +1515,8 @@
     "all": "Semua",
     "worth": "nilai {amount}",
     "cardAfterMatch": {
-      "title": "Pembayaran EDC masuk setelah dicocokkan",
-      "note": "Settlement mesin ini sudah ditandai cocok tanpa pembayaran ini. Cek lagi di mutasi."
+      "title": "EDC berubah setelah dicocokkan",
+      "note": "Settlement mesin ini ditandai cocok tanpa melihat perubahan ini. Cek lagi di mutasi."
     }
   },
   "bulk": {

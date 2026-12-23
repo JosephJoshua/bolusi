@@ -25,7 +25,7 @@ import { storeDayBounds, type SignedOperation } from '@bolusi/schemas';
 
 import { approvedPermitInputs } from '../approvals/permits.js';
 import { bookAccountOf, isBookKind, LOAN_DOCUMENT, type BookRecorded } from './books.js';
-import { tookInWindow } from './card-windows.js';
+import { lockedSettlements, standingSettlements, tookInWindow } from './card-windows.js';
 import {
   CASH_ACCOUNT,
   DEFAULT_CASH_OUT_LIMIT,
@@ -127,6 +127,7 @@ export const MONEY_REFUSALS = defineRefusals(
     'settlementChecked',
     'settlementOthers',
     'slipUsed',
+    'nextSettlementChecked',
     // A deposit found missing, settled as a kasbon or a loss.
     'depositNotMissing',
     'depositSettled',
@@ -222,7 +223,7 @@ export async function usableAccount(
   tenantId: string,
   storeId: string,
   accountId: string,
-  options: { includeInactive?: boolean } = {},
+  options: { includeInactive?: boolean; unsharedToo?: boolean } = {},
 ): Promise<{ kind: MoneyAccountKind } | null> {
   let query = db
     .selectFrom('moneyAccounts')
@@ -232,7 +233,12 @@ export async function usableAccount(
   if (options.includeInactive !== true) query = query.where('active', '=', 1);
   const row = await query.executeTakeFirst();
   if (row === undefined) return null;
-  if (!accountVisibleTo({ ...row, storeIds: centralStoreIds(row.storeIdsJson) }, storeId)) {
+  // A central account no longer shared with this store still holds what it took here.
+  const sharedOnce = options.unsharedToo === true && row.storeId === null;
+  if (
+    !sharedOnce &&
+    !accountVisibleTo({ ...row, storeIds: centralStoreIds(row.storeIdsJson) }, storeId)
+  ) {
     return null;
   }
   return { kind: row.kind as MoneyAccountKind };
@@ -1103,7 +1109,7 @@ async function requireSlipUnused(db: Db, op: SignedOperation, slip: ReceiptRef) 
 async function requireSettlement(db: Db, op: SignedOperation) {
   const entry = await db
     .selectFrom('moneyEntries')
-    .select(['voidedBy', 'checkedOutcome', 'createdBy'])
+    .select(['voidedBy', 'checkedOutcome', 'checkedBy', 'createdBy'])
     .where('id', '=', op.entityId)
     .where('storeId', '=', storeOf(op))
     .where('kind', '=', 'card_settled')
@@ -1118,6 +1124,21 @@ async function requireSettlement(db: Db, op: SignedOperation) {
     throw refuse('alreadyVoided', { details: { entityId: op.entityId } });
   }
   return entry;
+}
+
+/** An owner's tick stands until an owner changes it. */
+async function requireOwnersTickKept(
+  ctx: Pick<DrawerCtx, 'holdsPermission'>,
+  op: SignedOperation,
+  entry: { readonly checkedOutcome: string | null; readonly checkedBy: string | null },
+): Promise<void> {
+  if (entry.checkedOutcome === null || entry.checkedBy === null) return;
+  if (entry.checkedBy === op.userId || (await isOwner(ctx, op.userId))) return;
+  if (!(await isOwner(ctx, entry.checkedBy))) return;
+  throw refuse('checkedByOwner', {
+    code: 'PERMISSION_DENIED',
+    details: { permissionId: MONEY_PERMISSION.checkPayments, issue: 'checked by an owner' },
+  });
 }
 
 /** One of this store's drawers cash moved in or out of, which the author may use. */
@@ -1923,7 +1944,10 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     const account =
       accountId === null
         ? null
-        : await usableAccount(db, op.tenantId, storeOf(op), accountId, { includeInactive: true });
+        : await usableAccount(db, op.tenantId, storeOf(op), accountId, {
+            includeInactive: true,
+            unsharedToo: true,
+          });
     if (account === null || account.kind === DRAWER_KIND || entry.provider !== null) {
       throw refuse('notCheckable', { details: { entityId: op.entityId } });
     }
@@ -1955,18 +1979,7 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     }
     // An owner's tick stands until an owner changes it: a Manajer given Cocokkan mutasi does not
     // turn a payment the owner found missing back into a matched one.
-    if (
-      entry.checkedOutcome !== null &&
-      entry.checkedBy !== null &&
-      entry.checkedBy !== op.userId &&
-      (await isOwner(ctx, entry.checkedBy)) &&
-      !(await isOwner(ctx, op.userId))
-    ) {
-      throw refuse('checkedByOwner', {
-        code: 'PERMISSION_DENIED',
-        details: { permissionId: MONEY_PERMISSION.checkPayments, issue: 'checked by an owner' },
-      });
-    }
+    await requireOwnersTickKept(ctx, op, entry);
   };
 
   /**
@@ -2222,7 +2235,16 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
   const cardSettledRule: Rule = async (op, ctx) => {
     const { account, receipt } = payloadOf<{ account: string; receipt: ReceiptRef }>(op);
     await requireFreshEntry(ctx.db, op);
-    if ((await requireAccountUsed(ctx, op, account)) !== 'edc') {
+    // One switched off, or no longer shared with this store, is settled a last time.
+    const id = paymentAccountIdOf(account);
+    const machine =
+      id === null
+        ? null
+        : await usableAccount(ctx.db, op.tenantId, storeOf(op), id, {
+            includeInactive: true,
+            unsharedToo: true,
+          });
+    if (machine?.kind !== 'edc') {
       throw refuse('notCardMachine', {
         code: 'VALIDATION_FAILED',
         details: { field: 'account', issue: 'not a card machine', account },
@@ -2245,8 +2267,16 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     await requireSlipUnused(ctx.db, op, receipt);
   };
 
+  /**
+   * A cancelled settlement leaves its payments to the next one, so not once that one is matched:
+   * they would be answered for unseen. One an owner answered is an owner's to cancel.
+   */
   const cardSettlementVoidedRule: Rule = async (op, ctx) => {
-    await requireSettlement(ctx.db, op);
+    const entry = await requireSettlement(ctx.db, op);
+    await requireOwnersTickKept(ctx, op, entry);
+    if (lockedSettlements(await standingSettlements(ctx.db, storeOf(op))).has(op.entityId)) {
+      throw refuse('nextSettlementChecked', { details: { entityId: op.entityId } });
+    }
   };
 
   /**

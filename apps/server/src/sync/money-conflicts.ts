@@ -7,6 +7,8 @@
 import { paidAfterCancel } from '@bolusi/modules';
 import {
   landedInMatchedSettlement,
+  settlementWindows,
+  standingSettlements,
   countShrankUnsettled,
   DRAWER_CHANGING_OPS,
   MONEY_CONFLICT_KEY,
@@ -86,16 +88,70 @@ export const MONEY_COUNT_REDONE: InvariantCheck = {
 };
 
 /**
+ * What changed a settlement's total before this "Cocok" reached the server, unseen by the device it
+ * was made on (01 §8.2 Rule 1's test: accepted after that device's last pull); null when nothing did.
+ */
+async function changedUnseen(db: TenantDb, op: SignedOperation): Promise<string | null> {
+  if (op.storeId === null || op.payload['outcome'] !== 'matched') return null;
+  const settlements = await standingSettlements(
+    db as unknown as Parameters<typeof standingSettlements>[0],
+    op.storeId,
+  );
+  const window = settlementWindows(settlements).find(({ row }) => row.id === op.entityId)?.window;
+  if (window === undefined) return null;
+  const changed = await db
+    .selectFrom('operations as o')
+    .innerJoin('devices as d', (join) => join.on('d.id', '=', op.deviceId))
+    .innerJoin('moneyEntries as e', 'e.id', 'o.entityId')
+    .select('e.id')
+    .where('o.storeId', '=', op.storeId)
+    .where('o.type', 'in', [
+      MONEY_OP.paymentReceived,
+      MONEY_OP.refundPaid,
+      MONEY_OP.paymentVoided,
+      MONEY_OP.cardSettlementCorrected,
+    ])
+    .where('o.deviceId', '!=', op.deviceId)
+    .whereRef('o.serverSeq', '>', 'd.lastPullCursor')
+    .where((eb) =>
+      eb.or([
+        eb('e.id', '=', op.entityId),
+        eb.and([
+          eb('e.account', '=', window.account),
+          eb('e.kind', 'in', ['payment_received', 'refund_paid']),
+          eb('e.provider', 'is', null),
+          eb('e.createdAt', '>', sql<string>`${window.after ?? 0}::bigint`),
+          eb('e.createdAt', '<=', sql<string>`${window.upTo ?? 0}::bigint`),
+        ]),
+      ]),
+    )
+    .orderBy('o.serverSeq')
+    .executeTakeFirst();
+  return changed?.id ?? null;
+}
+
+/**
  * `money:card_after_match`: a card payment or refund that reached the server after an owner matched
  * the settlement that covers it (modules money/card-settlements.ts): the total they agreed to did
- * not have it. It stands, since a phone that was offline sends late quite properly; an owner looks
+ * not have it. Or the other way round: a "Cocok" made on a device that had not yet seen a payment, a
+ * refund, a cancelled payment or a corrected slip total of that settlement. It stands, since a phone that was offline sends late quite properly; an owner looks
  * at that settlement again.
  */
 export const MONEY_CARD_AFTER_MATCH: InvariantCheck = {
   name: 'money:card_after_match',
-  appliesTo: [MONEY_OP.paymentReceived, MONEY_OP.refundPaid],
+  appliesTo: [MONEY_OP.paymentReceived, MONEY_OP.refundPaid, MONEY_OP.paymentChecked],
   conflictKey: MONEY_CONFLICT_KEY.cardAfterMatch,
   severity: 'significant',
-  fires: (db, op) =>
-    landedInMatchedSettlement(db as unknown as Parameters<typeof landedInMatchedSettlement>[0], op),
+  fires: async (db, op) =>
+    op.type === MONEY_OP.paymentChecked
+      ? (await changedUnseen(db, op)) !== null
+      : landedInMatchedSettlement(
+          db as unknown as Parameters<typeof landedInMatchedSettlement>[0],
+          op,
+        ),
+  entity: async (db, op) => ({
+    entityType: op.entityType,
+    entityId:
+      (op.type === MONEY_OP.paymentChecked ? await changedUnseen(db, op) : null) ?? op.entityId,
+  }),
 };

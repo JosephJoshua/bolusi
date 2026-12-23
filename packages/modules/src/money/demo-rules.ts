@@ -30,7 +30,7 @@ import {
   type PaymentAccountKind,
 } from './constants.js';
 import { isOpenCheck } from './count-checks.js';
-import { demoSettlementCovers } from './demo-cards.js';
+import { demoLockedSettlements, demoSettlementCovers } from './demo-cards.js';
 import type { MoneyDocument } from './documents.js';
 import type { PayoutKind } from './payouts.js';
 import { dayStart, seesExpected } from './kas.js';
@@ -422,6 +422,9 @@ export function demoVoidLock(book: DemoBook, entry: DemoEntry): MoneyEntryRow['v
     }
     return cashMoveLock(entry, through, settledDeposits(book));
   }
+  if (entry.kind === 'card_settled') {
+    return demoLockedSettlements(book.entries).has(entry.id) ? 'nextSettlementChecked' : null;
+  }
   if (entry.kind !== 'payment_received' || entry.documentId === null) return null;
   const onDocument = book.entries.filter((e) => e.documentId === entry.documentId);
   const total = (kind: string, account?: string | null): number =>
@@ -671,6 +674,11 @@ function checkPayment(book: DemoBook, input: Input): void {
   ) {
     throw refuse('ownEntry');
   }
+  requireOwnersTickKept(book, entry);
+}
+
+function requireOwnersTickKept(book: DemoBook, entry: DemoEntry): void {
+  if (book.isOwner(book.actor()) || entry.checkedBy === book.actor()) return;
   if (entry.checkedOutcome !== null && entry.checkedBy !== null && book.isOwner(entry.checkedBy)) {
     throw refuse('checkedByOwner');
   }
@@ -690,9 +698,7 @@ function requireSlipUnused(book: DemoBook, input: Input): void {
 }
 
 function settleCards(book: DemoBook, input: Input): void {
-  const kind = kindOf(book, String(input['account']));
-  if (kind === null) throw refuse('accountNotUsable');
-  if (kind !== 'edc') throw refuse('notCardMachine');
+  if (kindOf(book, String(input['account']), true) !== 'edc') throw refuse('notCardMachine');
   requireSlipUnused(book, input);
 }
 
@@ -708,6 +714,12 @@ function correctCardSettlement(book: DemoBook, input: Input): void {
   if (entry.checkedOutcome !== null) throw MONEY_REFUSALS.refuse('settlementChecked');
   if (entry.createdBy !== book.actor()) throw MONEY_REFUSALS.refuse('settlementOthers');
   requireSlipUnused(book, input);
+}
+
+function voidCardSettlement(book: DemoBook, input: Input): void {
+  const entry = requireSettlement(book, input);
+  requireOwnersTickKept(book, entry);
+  if (demoLockedSettlements(book.entries).has(entry.id)) throw refuse('nextSettlementChecked');
 }
 
 function recordBookEntry(book: DemoBook, input: Input): void {
@@ -807,8 +819,7 @@ export function judgeMoney(book: DemoBook, name: string, input: Input): void {
     case 'correctCardSettlement':
       return correctCardSettlement(book, input);
     case 'voidCardSettlement':
-      requireSettlement(book, input);
-      return undefined;
+      return voidCardSettlement(book, input);
     case 'checkPayment':
       return checkPayment(book, input);
     case 'recordBookEntry':

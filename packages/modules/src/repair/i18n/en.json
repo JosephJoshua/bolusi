@@ -1515,8 +1515,8 @@
     "all": "All",
     "worth": "worth {amount}",
     "cardAfterMatch": {
-      "title": "Card payments after the match",
-      "note": "This machine’s settlement was matched without this payment. Check the statement again."
+      "title": "Card machine changed after the match",
+      "note": "This machine’s settlement was matched without seeing this change. Check the statement again."
     }
   },
   "bulk": {

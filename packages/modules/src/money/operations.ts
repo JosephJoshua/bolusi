@@ -299,8 +299,11 @@ export const cashAdjustedPayload = z
   .strict();
 
 /** A card machine's settlement slip: the machine, the total it prints and its photo. */
+/** What a slip prints; 0 on a day whose payments all went back. */
+export const zSlipTotal = zMoneyIdr.min(0).max(MAX_AMOUNT);
+
 export const cardSettledPayload = z
-  .object({ account: zAccountRef, amount: zAmount, receipt: zMediaRef })
+  .object({ account: zAccountRef, amount: zSlipTotal, receipt: zMediaRef })
   .strict();
 export const cardSettlementCorrectedPayload = cardSettledPayload.omit({ account: true }).strict();
 

@@ -278,6 +278,83 @@ describe('the counter', () => {
   });
 });
 
+describe('machines that close', () => {
+  test('one switched off is settled a last time, and that slip can still be put right', async () => {
+    const { edc, pay, slip, settle } = await shop(9841);
+    await pay(10_000);
+    await h.money(
+      'saveAccount',
+      { accountId: edc.slice('account:'.length), kind: 'edc', name: 'EDC BCA', active: false },
+      h.ownerId,
+    );
+    expect((await machines())[0]).toMatchObject({ account: edc, waiting: 1 });
+    const id = await settle(9_000);
+    expect((await machines())[0]).toMatchObject({ waiting: 0, last: { agrees: false } });
+    await h.money(
+      'correctCardSettlement',
+      { entryId: id, amount: 10_000, receipt: slip() },
+      h.cashierId,
+    );
+    await check(id, 'matched');
+    expect(await machines()).toEqual([]);
+    expect(await settlements()).toEqual([]);
+  });
+
+  test('a central one no longer shared with the store still shows what it took here', async () => {
+    const { edc, pay, settle } = await shop(9842);
+    await pay(10_000);
+    await h.db
+      .updateTable('moneyAccounts')
+      .set({ storeId: null, storeIdsJson: '["01920000-0000-7000-8000-00000000ffff"]' })
+      .where('id', '=', edc.slice('account:'.length))
+      .execute();
+    expect(summary(await settlements())).toEqual([[null, 10_000, 1, null]]);
+    await check(await settle(10_000), 'matched');
+    expect(await settlements()).toEqual([]);
+  });
+});
+
+test('a settlement is not cancelled into the next one once that is matched', async () => {
+  const { pay, settle } = await shop(9851);
+  await pay(10_000);
+  const first = await settle(10_000);
+  await pay(5_000);
+  const second = await settle(5_000);
+  await check(second, 'matched');
+  const cancel = () =>
+    h.money('voidCardSettlement', { entryId: first, reason: 'Salah' }, h.ownerId);
+  await refused(cancel(), 'nextSettlementChecked');
+  expect((await settlements())[0]!.entry!.voidLock).toBe('nextSettlementChecked');
+  await check(second, null);
+  await cancel();
+  expect(summary(await settlements())).toEqual([[5_000, 15_000, 2, -10_000]]);
+});
+
+test('Posisi kas does not tell the counter what a card machine took', async () => {
+  const { pay, edc } = await shop(9861);
+  await pay(10_000);
+  const refs = async (by: string) =>
+    (
+      (await h.moneyQuery('moneyPositions', { from: 0, to: h.now() + HOUR }, by)).rows as {
+        ref: string;
+      }[]
+    ).map((row) => row.ref);
+  expect(await refs(h.cashierId)).not.toContain(edc);
+  expect(await refs(h.ownerId)).toContain(edc);
+});
+
+test('a slip may print 0, once everything the machine took went back', async () => {
+  const { document, edc, pay, settle } = await shop(9871);
+  await pay(10_000);
+  await h.money(
+    'refund',
+    { document, account: edc, amount: 10_000, reason: 'Batal', reference: null },
+    h.ownerId,
+  );
+  await settle(0);
+  expect(summary(await settlements())).toEqual([[0, 0, 1, 0]]);
+});
+
 test('someone given Cocokkan mutasi does not pass their own card payments through a colleague’s slip', async () => {
   const { pay, settle, edc } = await shop(9831);
   await pay(10_000, edc, h.managerId);

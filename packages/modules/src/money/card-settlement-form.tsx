@@ -84,9 +84,11 @@ export function useCardSettlement(onDone: () => void): CardSettlementForm {
   const gap =
     receipt === null
       ? tm('money.card.slipFirst')
-      : amount === null || amount <= 0
+      : amount === null
         ? tm('money.card.totalFirst')
         : null;
+  /** Once a slip is being entered its machine stays, whatever syncs in meanwhile. */
+  const keepMachine = (): void => setPicked(machine?.account ?? null);
   const clear = (): void => {
     setPicked(null);
     setDigits('');
@@ -112,9 +114,13 @@ export function useCardSettlement(onDone: () => void): CardSettlementForm {
           ? tm('money.card.noneWaiting')
           : tm('money.card.waiting', { count: machine.waiting }),
     digits,
-    setDigits,
+    setDigits: (typed) => {
+      keepMachine();
+      setDigits(typed);
+    },
     receipt,
     takeSlip: () => {
+      keepMachine();
       void runner
         .run(() => runtime.capturePhoto({ title: tm('money.card.slip') }))
         .then((captured) => {
@@ -161,7 +167,7 @@ export function useCardSettlement(onDone: () => void): CardSettlementForm {
           }
           const { rows } = await runtime.query('cardMachines', {});
           const saved = rows.find((row) => row.account === account)?.last;
-          return { entryId, agrees: saved?.entryId === entryId ? saved.agrees : true };
+          return { entryId, agrees: saved?.entryId === entryId && saved.agrees };
         })
         .then((saved) => {
           if (saved === undefined) return;

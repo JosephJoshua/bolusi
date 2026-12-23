@@ -2,7 +2,12 @@
  * The card machines of the made-up store (demo.ts): what their settlements cover and what the counter
  * and an owner read of them, over its ledger. The windows are the real module's own.
  */
-import { settlementWindows, type CardTotals, type CardWindow } from './card-windows.js';
+import {
+  lockedSettlements,
+  settlementWindows,
+  type CardTotals,
+  type CardWindow,
+} from './card-windows.js';
 import type { CardMachineRow, CardSettlementRow } from './card-settlements.js';
 import { paymentAccountRef } from './constants.js';
 import type { DemoEntry } from './demo-rules.js';
@@ -62,6 +67,11 @@ export function demoSettlementCovers(
   return found === undefined ? null : covered(entries, found.window);
 }
 
+/** The settlements the next one, matched, keeps from being cancelled. */
+export function demoLockedSettlements(entries: readonly DemoEntry[]): ReadonlySet<string> {
+  return lockedSettlements(settlements(entries).map(({ row }) => row));
+}
+
 export function demoCardMachines(
   entries: readonly DemoEntry[],
   machines: readonly PaymentAccountRow[],
@@ -70,8 +80,9 @@ export function demoCardMachines(
   return machines.flatMap((machine) => {
     const account = paymentAccountRef(machine.id);
     const waiting = totals(entries, openWindow(entries, account)).payments;
-    if (!machine.active && waiting === 0) return [];
     const last = settlements(entries, account).at(-1);
+    const fixable = last?.row.checkedOutcome === null && last.row.createdBy === reader;
+    if (!machine.active && waiting === 0 && !fixable) return [];
     return [
       {
         account,
@@ -86,7 +97,7 @@ export function demoCardMachines(
                 settledAt: last.row.createdAt,
                 agrees: last.row.amount === totals(entries, last.window).expected,
                 receipt: last.row.receipt,
-                fixable: last.row.checkedOutcome === null && last.row.createdBy === reader,
+                fixable,
               },
       },
     ];

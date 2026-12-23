@@ -17,20 +17,42 @@ import {
   type StandingSettlement,
 } from './card-windows.js';
 import { MONEY_PERMISSION, paymentAccountRef } from './constants.js';
-import {
-  entryRows,
-  receiptOf,
-  paymentAccountsHandler,
-  type MoneyEntryRow,
-  type PaymentAccountRow,
-} from './queries.js';
+import { accountVisibleTo, centralStoreIds } from './rules.js';
+import { entryRows, receiptOf, type MoneyEntryRow } from './queries.js';
 import type { MoneyDatabase } from './schema.js';
 
 type Qctx = QueryContext<MoneyDatabase>;
 
-async function cardAccounts(qctx: Qctx): Promise<readonly PaymentAccountRow[]> {
-  const { rows } = await paymentAccountsHandler({ includeInactive: true, everyStore: false }, qctx);
-  return rows.filter((row) => row.kind === 'edc');
+/** A card machine this store has or had: `open` while it takes payments here. */
+interface StoreMachine {
+  readonly account: string;
+  readonly name: string;
+  readonly open: boolean;
+}
+
+/** Those open first. A central one no longer shared with the store may still have payments waiting. */
+async function cardAccounts(qctx: Qctx): Promise<readonly StoreMachine[]> {
+  const store = qctx.storeId ?? '';
+  const rows = await qctx.db
+    .selectFrom('moneyAccounts')
+    .select(['id', 'name', 'active', 'storeId', 'storeIdsJson'])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('kind', '=', 'edc')
+    .where((eb) => eb.or([eb('storeId', '=', store), eb('storeId', 'is', null)]))
+    .orderBy('name')
+    .orderBy('id')
+    .execute();
+  const machines = rows.map((row) => ({
+    account: paymentAccountRef(row.id),
+    name: row.name,
+    open:
+      Number(row.active) === 1 &&
+      accountVisibleTo(
+        { storeId: row.storeId, storeIds: centralStoreIds(row.storeIdsJson) },
+        store,
+      ),
+  }));
+  return [...machines.filter((row) => row.open), ...machines.filter((row) => !row.open)];
 }
 
 // ── cardMachines (what the counter settles at closing) ─────────────────────────────────────────
@@ -84,17 +106,13 @@ async function cardMachinesHandler(
   const store = qctx.storeId ?? '';
   const settlements = await standingSettlements(qctx.db, store);
   const rows: CardMachineRow[] = [];
-  for (const account of await cardAccounts(qctx)) {
-    const window = openWindow(settlements, paymentAccountRef(account.id));
+  for (const { account, name, open } of await cardAccounts(qctx)) {
+    const window = openWindow(settlements, account);
     const { payments } = await windowTotals(qctx.db, store, window);
-    // One switched off is settled a last time while payments wait on it.
-    if (!account.active && payments === 0) continue;
-    rows.push({
-      account: window.account,
-      name: account.name,
-      waiting: payments,
-      last: await lastSettlement(qctx, store, settlements, window.account),
-    });
+    const last = await lastSettlement(qctx, store, settlements, account);
+    // One closed is settled a last time while payments wait on it, and that slip put right after.
+    if (!open && payments === 0 && last?.fixable !== true) continue;
+    rows.push({ account, name, waiting: payments, last });
   }
   return { rows, nextCursor: null };
 }
@@ -131,9 +149,7 @@ async function cardSettlementsHandler(
 ): Promise<QueryPage<CardSettlementRow>> {
   const store = qctx.storeId ?? '';
   const settlements = await standingSettlements(qctx.db, store);
-  const names = new Map(
-    (await cardAccounts(qctx)).map((row) => [paymentAccountRef(row.id), row.name] as const),
-  );
+  const names = new Map((await cardAccounts(qctx)).map((row) => [row.account, row.name] as const));
   const listed = settlementWindows(settlements).filter(
     ({ row }) =>
       row.checkedOutcome !== 'matched' ||
@@ -196,7 +212,10 @@ async function cardPaymentsHandler(
     settlementId === null
       ? openWindow(settlements, account)
       : settlementWindows(settlements).find(({ row }) => row.id === settlementId)?.window;
-  if (window === undefined || window.account !== account) return { rows: [], nextCursor: null };
+  const isMachine = (await cardAccounts(qctx)).some((row) => row.account === account);
+  if (window === undefined || window.account !== account || !isMachine) {
+    return { rows: [], nextCursor: null };
+  }
   const rows = await windowEntries(qctx.db, store, window)
     .selectAll()
     .orderBy('createdAt')

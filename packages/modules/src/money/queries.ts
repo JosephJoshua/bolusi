@@ -12,6 +12,7 @@ import {
 } from '@bolusi/core';
 import { storeDayBounds, zMediaRef, zMsEpoch, zUuid, type MediaRef } from '@bolusi/schemas';
 
+import { lockedSettlements, standingSettlements } from './card-windows.js';
 import { BOOK_KINDS } from './books.js';
 import type { MoneyCategory } from './categories.js';
 import {
@@ -222,8 +223,8 @@ export interface MoneyEntryRow {
   /** Saved from a form Tanya AI filled; history marks it. */
   readonly aiDrafted: boolean;
   /**
-   * Why this standing cash move or payment can no longer be cancelled, as its rule judges it
-   * (`cashMoveLock`, `paymentVoidLock`); null for one that can and for every other record.
+   * Why this standing cash move, payment or settlement can no longer be cancelled, as its rule
+   * judges it (`cashMoveLock`, `paymentVoidLock`, `lockedSettlements`); null for one that can and for every other record.
    */
   readonly voidLock:
     | 'depositSettled'
@@ -231,6 +232,7 @@ export interface MoneyEntryRow {
     | 'paymentRefunded'
     | 'depositSpent'
     | 'paidByExchange'
+    | 'nextSettlementChecked'
     | null;
 }
 
@@ -323,6 +325,18 @@ async function cashMoveLocks(
     moves.map((move) => move.id),
   );
   return new Map(moves.map((move) => [move.id, cashMoveLock(move, through, deposits)]));
+}
+
+/** For each settlement among `rows` that the next one, matched, would take over: its lock. */
+async function settlementLocks(
+  qctx: Qctx,
+  rows: readonly Record<string, unknown>[],
+): Promise<ReadonlyMap<string, MoneyEntryRow['voidLock']>> {
+  if (!rows.some((row) => row['kind'] === 'card_settled' && row['voidedBy'] == null)) {
+    return new Map();
+  }
+  const locked = lockedSettlements(await standingSettlements(qctx.db, storeOf(qctx)));
+  return new Map([...locked].map((id) => [id, 'nextSettlementChecked']));
 }
 
 /** For each standing payment on a document among `rows`, why it can no longer be cancelled. */
@@ -420,11 +434,12 @@ export async function entryRows(
     rows.map((row) => row.id),
   );
   const records = rows as unknown as readonly Record<string, unknown>[];
-  const [moves, payments] = await Promise.all([
+  const [moves, payments, settlements] = await Promise.all([
     cashMoveLocks(qctx, records),
     paymentLocks(qctx, records),
+    settlementLocks(qctx, records),
   ]);
-  const locks = new Map([...moves, ...payments]);
+  const locks = new Map([...moves, ...payments, ...settlements]);
   return records.map((row) => entryRow(row, names, drafted, locks));
 }
 
@@ -895,6 +910,13 @@ export interface MoneyPositionRow {
   readonly out: number;
 }
 
+/** Whoever checks money, or cancels it, reads what a card machine took. */
+const CARD_TOTAL_READERS = [
+  MONEY_PERMISSION.checkPayments,
+  MONEY_PERMISSION.adjustCash,
+  MONEY_PERMISSION.voidPayment,
+] as const;
+
 /**
  * The drawers this person uses, then the store's QRIS, EDC and bank accounts: what each took in
  * and paid out over a period, and each drawer's cash now. A drawer someone does not use is not
@@ -910,9 +932,12 @@ async function moneyPositionsHandler(
   const everyDrawer = (await drawersHandler({ includeInactive: true }, qctx)).rows;
   const drawers = everyDrawer.filter((row) => row.usable);
   const keepsAccounts = qctx.hasPermission(MONEY_PERMISSION.recordAccountMoney);
+  // The counter reads a card machine's slip unaided (`cardMachines`), so whoever checks nothing is
+  // not told here what the machine took.
+  const seesCards = CARD_TOTAL_READERS.some((permission) => qctx.hasPermission(permission));
   const accounts = (
     await paymentAccountsHandler({ includeInactive: false, everyStore: false }, qctx)
-  ).rows;
+  ).rows.filter((row) => row.kind !== 'edc' || seesCards);
   const refs = [...drawers.map((row) => row.ref), ...accounts.map((row) => `account:${row.id}`)];
   const moved = await qctx.db
     .selectFrom('moneyLines as l')

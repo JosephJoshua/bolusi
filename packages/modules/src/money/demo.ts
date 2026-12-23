@@ -1233,6 +1233,13 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
               })),
             ...accounts
               .filter((row) => row.active && demoAccountVisible(options, row))
+              .filter(
+                (row) =>
+                  row.kind !== 'edc' ||
+                  options.holds(MONEY_PERMISSION.checkPayments) ||
+                  options.holds(MONEY_PERMISSION.adjustCash) ||
+                  options.holds(MONEY_PERMISSION.voidPayment),
+              )
               .map((row) => ({
                 ref: `account:${row.id}`,
                 kind: row.kind,
