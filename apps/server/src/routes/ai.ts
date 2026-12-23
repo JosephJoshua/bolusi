@@ -8,6 +8,7 @@
 // nothing.
 import { PLATFORM_PERMISSION } from '@bolusi/core';
 import { INVENTORY_PERMISSION } from '@bolusi/modules/inventory';
+import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
 import { SALES_PERMISSION } from '@bolusi/modules/sales';
 import { MONEY_PERMISSION } from '@bolusi/modules/money';
 import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
@@ -51,6 +52,7 @@ import {
   TaxSettingsReq,
   ReportReq,
   StockElsewhereReq,
+  type OftenFaultyRes,
   type OverviewRes,
   ReadOrderReq,
   ReadOrderRes,
@@ -146,6 +148,7 @@ import { appendAudit } from '../identity/audit.js';
 import { withIdentityErrors } from '../identity/errors.js';
 import { PERM } from '../identity/permissions.js';
 import { zJson, zQuery } from '../middleware/validator-hook.js';
+import { FAULT_DAYS, readOftenFaulty, type OftenFaulty } from '../reports/often-faulty.js';
 import { stockElsewhere } from '../stock/elsewhere.js';
 import { createWithTenant, tenantIdFromContext } from '../tenant.js';
 import { uuidv7 } from '../uuidv7.js';
@@ -680,6 +683,25 @@ export function createAiRouter(deps: ServerDeps) {
           withTenant(c, async (db) => {
             await askingScope(c, db, INVENTORY_PERMISSION.read);
             return c.json(await stockElsewhere(db, c.req.valid('json').itemIds));
+          }),
+        ),
+      )
+      // Sering rusak (reports/often-faulty.ts): whoever orders parts sees which parts and suppliers
+      // keep coming back faulty across the business; counts only.
+      .get('/stock/often-faulty', (c) =>
+        withIdentityErrors(c, () =>
+          withTenant(c, async (db) => {
+            await askingScope(c, db, PURCHASING_PERMISSION.buy);
+            const found = await readOftenFaulty(db, deps.now());
+            const of = (kind: OftenFaulty['kind']) =>
+              found
+                .filter((one) => one.kind === kind)
+                .map(({ id, faulty, used }) => ({ id, faulty, used }));
+            return c.json({
+              days: FAULT_DAYS,
+              items: of('item'),
+              suppliers: of('supplier'),
+            } satisfies OftenFaultyRes);
           }),
         ),
       )

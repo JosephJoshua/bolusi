@@ -288,6 +288,8 @@ interface Seed {
   /** The product it is an option of. */
   readonly productId?: string;
   readonly pack?: ItemPack;
+  /** It keeps coming back faulty: flagged in Perlu dicek, and said when it is ordered. */
+  readonly oftenFaulty?: true;
   /** A supplier's Titip jual: left `days` ago, `sold` of them gone since. */
   readonly consigned?: {
     readonly supplierId: string;
@@ -325,7 +327,13 @@ const SEED: readonly Seed[] = [
     tags: ['Laris'],
     stock: 3,
   },
-  { category: 'cat-lcd', phones: 'Samsung Galaxy A14', values: { q: ['KW'] }, stock: 4 },
+  {
+    category: 'cat-lcd',
+    phones: 'Samsung Galaxy A14',
+    values: { q: ['KW'] },
+    stock: 4,
+    oftenFaulty: true,
+  },
   {
     category: 'cat-lcd',
     phones: 'Xiaomi Redmi Note 10; Xiaomi Redmi Note 10S',
@@ -525,6 +533,8 @@ export type DemoInventoryRuntime = InventoryRuntime & {
   readonly demoLoweredCounts: readonly string[];
   /** Parts put into Rusak by hand, which the server would flag for the owner (Masuk Rusak). */
   readonly demoIntoRusak: readonly string[];
+  /** The parts that keep coming back faulty. */
+  readonly demoOftenFaulty: readonly string[];
   /** The product an item is an option of, or null: its sell prices follow the product's. */
   readonly demoProductOf: (itemId: string) => string | null;
   /** Pieces sold over the counter out of stock, as the sale's `item_sold` does. */
@@ -723,8 +733,10 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
   const isPart = (item: DemoItem): boolean =>
     item.categoryId === null || categoryOf(item.categoryId)?.isPart === true;
 
+  const oftenFaulty: string[] = [];
   for (const seed of SEED) {
     const id = seed.id ?? newId('item');
+    if (seed.oftenFaulty === true) oftenFaulty.push(id);
     const category = categoryOf(seed.category);
     const values = category === null ? {} : cleanValues(category.fields, seed.values ?? {});
     const models = phones(seed.phones ?? '');
@@ -2097,6 +2109,7 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     demoCostOf: (movementId: string) => costs.get(movementId) ?? null,
     demoLoweredCounts: [lowered],
     demoIntoRusak: intoRusak,
+    demoOftenFaulty: oftenFaulty,
     demoProductOf: (itemId: string) => items.find((p) => p.id === itemId)?.productId ?? null,
     sellDemoStock: (itemId: string, qty: number, sale: { id: string; label: string }) => {
       // As the sale: Jasa leaves no stock.

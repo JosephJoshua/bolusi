@@ -76,6 +76,7 @@ import {
   createFetchCountSheetReader,
   createFetchHandoverPhotoCheck,
   createFetchPriceListReader,
+  createFetchOftenFaulty,
   createFetchStockElsewhere,
   createFetchReceiptReader,
   createFetchKtpReader,
@@ -475,6 +476,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     personSession,
     ...fetchOptions,
   });
+  const oftenFaultyFor = createFetchOftenFaulty({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
   const orderReaderFor = createFetchOrderReader({
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
@@ -790,6 +797,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       readNota: notaReaderFor,
       readCountSheet: countSheetReaderFor,
       stockElsewhere: stockElsewhereFor,
+      oftenFaulty: oftenFaultyFor,
       readReceipt: receiptReaderFor,
       readPriceList: priceListReaderFor,
       automaticStatus: automaticStatusFor,
@@ -2006,6 +2014,8 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       const read = purchasingFor(userId).readNota;
       return read === undefined ? Promise.resolve({ kind: 'unavailable' }) : read(mediaId);
     },
+    'purchasing.oftenFaulty': (userId: string) =>
+      purchasingFor(userId).oftenFaulty?.() ?? Promise.resolve({ kind: 'unavailable' }),
     'purchasing.loadPhoto': (userId: string, ref: ThumbnailRef) => {
       const load = purchasingFor(userId).loadPhoto;
       return load === undefined ? Promise.resolve({ kind: 'unavailable' }) : load(ref);

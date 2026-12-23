@@ -13,6 +13,7 @@ import {
   type ScreenChrome,
 } from '../../screen-kit/screens/views.js';
 import { tp } from '../i18n.js';
+import { useOftenFaulty } from '../often-faulty.js';
 import {
   restockCaption,
   restockGroupCaption,
@@ -21,6 +22,7 @@ import {
   useRestockPlan,
   type RestockLine,
 } from '../restock-form.js';
+import { FaultyNote } from './FaultyNote.js';
 
 export interface RestockStepProps {
   readonly chrome: ScreenChrome;
@@ -38,6 +40,7 @@ export function RestockStep({
 }: RestockStepProps): React.JSX.Element {
   const query = useRestockPlan(0);
   const { runner, make } = useMakeRestockDrafts(onDone);
+  const oftenFaulty = useOftenFaulty();
   const plan = query.status === 'ready' ? query.data : null;
   const count = (plan?.groups.length ?? 0) + (plan?.asks.length ?? 0);
   return (
@@ -73,7 +76,15 @@ export function RestockStep({
                     {restockGroupCaption(group)}
                   </Text>
                 )}
-                <Lines lines={group.lines} testID={`${testID}.group.${group.supplierId}`} />
+                <FaultyNote
+                  note={oftenFaulty.supplier(group.supplierId)}
+                  testID={`${testID}.group.${group.supplierId}.faulty`}
+                />
+                <Lines
+                  lines={group.lines}
+                  noteOf={oftenFaulty.item}
+                  testID={`${testID}.group.${group.supplierId}`}
+                />
               </Section>
             ))}
             {data.asks.map((ask, index) => (
@@ -94,7 +105,11 @@ export function RestockStep({
                 testID={`${testID}.unknown`}
               >
                 <Text style={styles.muted}>{tp('purchasing.restock.unknownHint')}</Text>
-                <Lines lines={data.unknown} testID={`${testID}.unknown`} />
+                <Lines
+                  lines={data.unknown}
+                  noteOf={oftenFaulty.item}
+                  testID={`${testID}.unknown`}
+                />
               </Section>
             )}
           </View>
@@ -106,9 +121,12 @@ export function RestockStep({
 
 function Lines({
   lines,
+  noteOf,
   testID,
 }: {
   readonly lines: readonly RestockLine[];
+  /** What to say of a part that keeps failing; absent where it is asked from another store. */
+  readonly noteOf?: ((itemId: string) => string | null) | undefined;
   readonly testID: string;
 }): React.JSX.Element {
   return (
@@ -118,6 +136,10 @@ function Lines({
           <View style={styles.part}>
             <Text style={styles.name}>{line.name}</Text>
             <Text style={styles.caption}>{restockCaption(line)}</Text>
+            <FaultyNote
+              note={noteOf?.(line.itemId) ?? null}
+              testID={`${testID}.line.${line.itemId}.faulty`}
+            />
           </View>
           <Text style={styles.qty}>{tp('purchasing.restock.line', { count: line.qty })}</Text>
         </View>

@@ -5,7 +5,7 @@
 // collected, stock below zero, orders partly in, transfers the sending owner must settle, a stock
 // opname waiting on this approver). Every part is read only for whoever may act on it, so nobody is
 // shown a number they cannot act on.
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 
 import { normalizeText } from '@bolusi/core';
 import type { MediaRef } from '@bolusi/schemas';
@@ -45,6 +45,7 @@ import { LOST_CART_AFTER_MS } from '../sales/queries.js';
 import { readIntoRusak, type IntoRusak } from '../inventory/into-rusak.js';
 import { readLoweredCounts, type LoweredCount } from '../inventory/lowered-counts.js';
 import { readOverDeliveries, type OverDelivery } from '../purchasing/over-orders.js';
+import { readOftenFaulty, type OftenFaulty } from '../inventory/often-faulty.js';
 import { readRepricedDeliveries, type RepricedDelivery } from '../purchasing/repriced.js';
 import { readCountChanges, type CountChange } from '../money/count-changes.js';
 import { readFarClocks, type FarClock } from '../pay/attendance-flags.js';
@@ -66,6 +67,7 @@ import { waitsOnApprover } from '../inventory/opname/view.js';
 import { transferLate } from '../inventory/transfers/tracking-view.js';
 import type { TakenFieldValueRow } from '../inventory/queries.js';
 import { opensPurchasing } from '../purchasing/constants.js';
+import { useFaultCounts } from '../purchasing/often-faulty.js';
 import { readClaimReminders, type ClaimReminders } from '../purchasing/claims/attention.js';
 import { claimChip, type ClaimGroup } from '../purchasing/claims/claim-list.js';
 import type { ReturnRow } from '../purchasing/returns/queries.js';
@@ -120,6 +122,7 @@ import {
 import { tm } from '../money/i18n.js';
 import { isLate, recurringDueCopy } from '../money/recurring-forms.js';
 import type { RecurringDue } from '../money/recurring.js';
+import type { QueryState } from '../screen-kit/query-state.js';
 import { useRepairRuntime, type RepairRuntime } from './runtime.js';
 
 /**
@@ -319,6 +322,7 @@ export const FLAGGED_KINDS = [
   'cancelFee',
   'partAfterCancel',
   'claimPart',
+  'oftenFaulty',
   'accessory',
   'handoverPhoto',
   'order',
@@ -397,6 +401,10 @@ export interface FlaggedRow {
   readonly photoOf?: 'nota' | 'part' | 'person' | undefined;
   /** The supplier order a delivery came on, which the opened record offers to open. */
   readonly orderId?: string | undefined;
+  /** The report that counts what the record is about, which the opened record offers to open. */
+  readonly report?: 'returns' | undefined;
+  /** What keeps coming back faulty, on a "Sering kembali rusak" row. */
+  readonly faultyKind?: OftenFaulty['kind'] | undefined;
   /** The servisan the record is on, which the opened record offers to open (to undo or reopen). */
   readonly ticketId?: string | undefined;
   /**
@@ -410,8 +418,8 @@ export interface FlaggedRow {
  * Something on the servisan is still to be put right, so opening it leads and "Tandai sudah dicek"
  * stands second: checked first, the flag would go with nothing done about it.
  */
-export function servisanLeads(row: FlaggedRow): boolean {
-  return row.ticketId !== undefined && row.line.noteWarns === true;
+export function recordLeads(row: FlaggedRow): boolean {
+  return (row.ticketId !== undefined || row.report !== undefined) && row.line.noteWarns === true;
 }
 
 export interface FlaggedGroup {
@@ -928,6 +936,34 @@ function claimPartRow(claim: ClaimPartMissing, readAt: number): FlaggedRow {
       { label: tn('repair.attention.fact.finishedAt'), value: factDateTime(at) },
       ...(by === null ? [] : [{ label: tn('repair.attention.fact.by'), value: by }]),
     ],
+  };
+}
+
+/**
+ * A part or supplier whose pieces keep coming back faulty: which, that it is far more than usual
+ * (how many, once {@link useFaultyCounts} has read it), then when it was noticed. The opened record
+ * offers its report in Laporan.
+ */
+function oftenFaultyRow(found: OftenFaulty, readAt: number): FlaggedRow {
+  return {
+    faultyKind: found.kind,
+    conflictId: found.conflictId,
+    entityId: found.id,
+    photo: null,
+    label: found.name,
+    at: found.at,
+    stake: null,
+    report: 'returns',
+    line: {
+      what: found.name,
+      value: null,
+      on: null,
+      note: tn(`repair.attention.oftenFaulty.${found.kind}`),
+      noteWarns: true,
+      meta: metaLine(null, found.at, readAt),
+      tone: 'text',
+    },
+    facts: [{ label: tn('repair.attention.fact.noticedAt'), value: factDateTime(found.at) }],
   };
 }
 
@@ -1472,6 +1508,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     cancelFee,
     partAfterCancel,
     claimPart,
+    oftenFaulty,
     accessory,
     handoverPhoto,
     order,
@@ -1495,6 +1532,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     readCancelFeesLow(rt, rt.conflicts),
     readPartsAfterCancel(rt, rt.conflicts),
     readClaimPartsMissing(rt, rt.conflicts),
+    readOftenFaulty(rt.inventory, rt.purchasing, rt.conflicts),
     readAccessoryRemovals(rt, rt.conflicts),
     readHandoverPhotoFlags(rt, rt.conflicts),
     opensPurchasing(rt.inventory, rt.purchasing)
@@ -1568,6 +1606,10 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     {
       kind: 'claimPart',
       rows: byTime((claimPart ?? []).map((claim) => claimPartRow(claim, now))),
+    },
+    {
+      kind: 'oftenFaulty',
+      rows: byTime((oftenFaulty ?? []).map((found) => oftenFaultyRow(found, now))),
     },
     {
       kind: 'accessory',
@@ -1955,6 +1997,34 @@ export function attentionCount(key: AttentionCount, attention: Attention, refuse
   }
 }
 
+/** Perlu dicek with how many came back beside each "Sering kembali rusak", once the server says. */
+export function useFaultyCounts(query: QueryState<Attention>): QueryState<Attention> {
+  const { purchasing } = useRepairRuntime();
+  const asks =
+    query.status === 'ready' && query.data.flagged.some((group) => group.kind === 'oftenFaulty');
+  const counts = useFaultCounts(asks ? purchasing?.oftenFaulty : undefined);
+  return useMemo(() => {
+    if (query.status !== 'ready' || counts === null) return query;
+    const counted = (row: FlaggedRow): FlaggedRow => {
+      const found = counts[row.faultyKind === 'supplier' ? 'suppliers' : 'items'].find(
+        (one) => one.id === row.entityId,
+      );
+      if (found === undefined) return row;
+      const { faulty, used } = found;
+      // Pieces fitted before the days counted may outnumber those used in them.
+      const note =
+        used > faulty
+          ? tn('repair.attention.oftenFaulty.counted', { faulty, used, days: counts.days })
+          : tn('repair.attention.oftenFaulty.times', { faulty, days: counts.days });
+      return { ...row, line: { ...row.line, note } };
+    };
+    const flagged = query.data.flagged.map((group) =>
+      group.kind === 'oftenFaulty' ? { ...group, rows: group.rows.map(counted) } : group,
+    );
+    return { ...query, data: { ...query.data, flagged } };
+  }, [query, counts]);
+}
+
 /** Whether anything waits at all: an empty Perlu dicek says so instead of showing empty sections. */
 export function attentionEmpty(attention: Attention, refused: number): boolean {
   return (
@@ -2105,6 +2175,7 @@ export const ATTENTION_SECTIONS = [
   'cancelFee',
   'partAfterCancel',
   'claimPart',
+  'oftenFaulty',
   'margins',
   'accessory',
   'handoverPhoto',
@@ -2142,6 +2213,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   cancelFee: { title: 'repair.attention.cancelFeeLow.title', id: 'cancelFeeLow' },
   partAfterCancel: { title: 'repair.attention.partAfterCancel.title', id: 'partAfterCancel' },
   claimPart: { title: 'repair.attention.claimPart.title', id: 'claimPart' },
+  oftenFaulty: { title: 'repair.attention.oftenFaulty.title', id: 'oftenFaulty' },
   accessory: { title: 'repair.attention.accessoryRemoved.title', id: 'accessoryRemoved' },
   handoverPhoto: { title: 'repair.attention.handoverPhoto.title', id: 'handoverPhoto' },
   margins: { title: 'repair.attention.margins.title', id: 'margin' },

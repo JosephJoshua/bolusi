@@ -692,7 +692,6 @@ function ReportTable({
             {table.title}
           </Text>
           {table.asOf === null ? null : <Text style={styles.compared}>{table.asOf}</Text>}
-          {noteFirst ? <Text style={styles.compared}>{table.note}</Text> : null}
         </View>
         {download === null ? null : (
           <TextButton
@@ -704,6 +703,8 @@ function ReportTable({
           />
         )}
       </View>
+      {/* Under the title and its button, on the full width. */}
+      {noteFirst ? <Text style={styles.leadNote}>{table.note}</Text> : null}
       {table.rows.length === 0 ? (
         <Text style={styles.compared}>{t('auth.reports.emptyTable')}</Text>
       ) : table.columns.length <= 2 ? (
@@ -932,6 +933,7 @@ const styles = StyleSheet.create({
   page: { paddingTop: space.md, gap: space.md, width: '100%', maxWidth: 720, alignSelf: 'center' },
   range: { ...type.bodySm, fontWeight: '600', color: color.text },
   compared: { ...type.caption, color: color.textMuted },
+  leadNote: { ...type.caption, color: color.textMuted, marginBottom: space.sm },
   // All three in sight: wrapped to a second line rather than scrolled past the edge.
   filters: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   rangeBlock: { gap: space.xs },

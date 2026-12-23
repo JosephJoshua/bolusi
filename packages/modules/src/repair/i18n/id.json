@@ -1357,7 +1357,8 @@
       "arrived": "Datang",
       "finishedAt": "Selesai",
       "removedAt": "Dihapus",
-      "cancelledAt": "Dibatalkan"
+      "cancelledAt": "Dibatalkan",
+      "noticedAt": "Terdeteksi"
     },
     "intoRusak": {
       "title": "Masuk rusak",
@@ -1547,7 +1548,15 @@
       "other": "Lainnya"
     },
     "all": "Semua",
-    "worth": "nilai {amount}"
+    "worth": "nilai {amount}",
+    "oftenFaulty": {
+      "title": "Sering kembali rusak",
+      "item": "Sparepart ini jauh lebih sering kembali rusak daripada biasanya.",
+      "supplier": "Sparepart dari supplier ini jauh lebih sering kembali rusak daripada biasanya.",
+      "counted": "{faulty} dari {used} yang dipasang kembali rusak dalam {days} hari.",
+      "times": "{faulty} kali kembali rusak dalam {days} hari.",
+      "open": "Lihat laporan"
+    }
   },
   "bulk": {
     "assignTitle": "Pilih teknisi untuk {count} servisan",

@@ -101,7 +101,12 @@ import {
   whatsAppUrl,
 } from '@bolusi/modules/repair/desktop';
 import type { PushNavigation } from '@bolusi/device/push/routes';
-import { CHAT_VIDEO_MAX_SECONDS, type AppScreen, type StoreKind } from '@bolusi/schemas';
+import {
+  CHAT_VIDEO_MAX_SECONDS,
+  type AppScreen,
+  type ReportId,
+  type StoreKind,
+} from '@bolusi/schemas';
 import {
   changeView,
   NO_STORE_VISITS,
@@ -332,7 +337,8 @@ type Page =
   | { readonly kind: 'assistant'; readonly summaryDay?: string; readonly toldIn?: string }
   | { readonly kind: 'beranda' }
   // Laporan, beside Beranda for whoever may open it.
-  | { readonly kind: 'reports' }
+  /** Laporan, on the first report or the one asked for. */
+  | { readonly kind: 'reports'; readonly report?: ReportId }
   // The first-run setup of this PC (setup/DeviceSetupPage.tsx).
   | { readonly kind: 'setup' };
 
@@ -1940,7 +1946,7 @@ function CounterPages({
           onOpenSummary={(day) => go({ kind: 'assistant', summaryDay: day })}
         />
       ) : page.kind === 'reports' && overview !== undefined ? (
-        <ReportsPage controls={overview} />
+        <ReportsPage key={visit} controls={overview} report={page.report} />
       ) : page.kind === 'settings' ? (
         settingsPage
       ) : page.kind === 'parts' && showsParts ? (
@@ -2078,6 +2084,11 @@ function CounterPages({
             setOrdersFilter('done');
             go({ kind: 'purchasing', orderId });
           }}
+          onOpenReport={
+            visiting || overview === undefined
+              ? undefined
+              : (report) => go({ kind: 'reports', report })
+          }
           onOpenReturns={
             visiting
               ? undefined

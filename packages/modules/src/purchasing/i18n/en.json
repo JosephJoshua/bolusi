@@ -840,5 +840,11 @@
     "earlier": "The earlier order, {number}, already exists. Cancel it first, then place this one.",
     "unreadable": "It cannot be read on this device yet. Open this conversation again.",
     "closedTitle": "Supplier order"
+  },
+  "oftenFaulty": {
+    "item": "Often faulty: {faulty} of {used} in {days} days",
+    "itemTimes": "Often faulty: {faulty} times in {days} days",
+    "supplier": "Its parts are often faulty: {faulty} of {used} in {days} days",
+    "supplierTimes": "Its parts are often faulty: {faulty} times in {days} days"
   }
 }

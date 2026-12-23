@@ -13,6 +13,7 @@ export { settledBefore } from './returns/stock.js';
 export { landedCosts, landedTotals, type LandedLine } from './bills/landed.js';
 export { orderMessage } from './order-message.js';
 export type { NotaReadOutcome } from './nota-match.js';
+export type { OftenFaultyOutcome } from './often-faulty-outcome.js';
 export type { OrderDraft } from './order-form.js';
 export { registerPurchasingCatalog, tp } from './i18n.js';
 export { linesInPieces, orderChip } from './order-form.js';
