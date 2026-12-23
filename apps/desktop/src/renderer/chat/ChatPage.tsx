@@ -1149,6 +1149,8 @@ function Room({
             label={t(conversation.muted ? 'auth.chat.mute.off' : 'auth.chat.mute.on')}
             icon={conversation.muted ? Bell : BellOff}
             variant="text"
+            // A direct chat has nobody to list, so this ends the bar.
+            edge={conversation.kind === 'direct' ? 'end' : undefined}
             size="sm"
             onClick={() => controller.mute(conversationId, !conversation.muted)}
             data-testid={`${TEST_ID}.mute`}
@@ -1581,6 +1583,7 @@ function Bubble({
             label={entry.announcement.readers}
             variant="text"
             size="sm"
+            edge="end"
             className="mb-2"
             onClick={() => onReaders(line.id)}
             data-testid={`${TEST_ID}.readers`}
@@ -1702,7 +1705,7 @@ function Bubble({
       )}
       {entry.refusal === null ? null : (
         <div
-          className="flex flex-wrap items-center justify-end gap-x-2"
+          className="flex flex-wrap items-center justify-end gap-x-4"
           data-testid={`${TEST_ID}.refused`}
         >
           <span className="flex items-center gap-1.5 text-small text-danger">
@@ -1713,12 +1716,14 @@ function Bubble({
             label={retryLabel(line)}
             variant="text"
             size="sm"
+            edge="end"
             onClick={() => onAct('retry', entry)}
           />
           <Button
             label={t('auth.chat.discard')}
             variant="dangerText"
             size="sm"
+            edge="end"
             onClick={() => onAct('discard', entry)}
           />
         </div>

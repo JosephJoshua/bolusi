@@ -163,15 +163,22 @@ export function auditLayout(
     for (let n = 0; n < 3 && row !== null && getComputedStyle(row).flexWrap !== 'wrap'; n += 1)
       row = row.parentElement;
     const first = row?.firstElementChild;
+    // The row carries the id its amount is named after; a form's own `.value` field has no such row.
+    const id = (el.getAttribute('data-testid') ?? '').replace(/\.value$/, '');
+    if (row?.closest(`[data-testid="${CSS.escape(id)}"]`) == null) continue;
     if (!row || !first || first.contains(el) || getComputedStyle(row).flexWrap !== 'wrap') continue;
     const label = first.firstElementChild;
+    // With its mark ("⚠ Kurang Rp 10.000") or the line under it.
+    let amount: Element = el;
+    while (amount.parentElement !== null && amount.parentElement !== row)
+      amount = amount.parentElement;
     if (label === null || el.getBoundingClientRect().top < label.getBoundingClientRect().bottom - 1)
       continue;
     const words = document.createRange();
     words.selectNodeContents(label);
     const lines = [...words.getClientRects()].filter((box) => box.width > 0);
     const needs =
-      lines.reduce((sum, box) => sum + box.width, 0) + 12 + el.getBoundingClientRect().width;
+      lines.reduce((sum, box) => sum + box.width, 0) + 12 + amount.getBoundingClientRect().width;
     const room = row.getBoundingClientRect().width;
     if (needs <= room - 4)
       report(
@@ -182,9 +189,11 @@ export function auditLayout(
   }
 
   for (const el of document.body.querySelectorAll('*')) {
-    const { overflowX } = getComputedStyle(el);
-    if (overflowX !== 'auto' && overflowX !== 'scroll') continue;
-    if (el.scrollWidth <= el.clientWidth + 1 || el.clientWidth === 0) continue;
+    const { overflowX, overflowY } = getComputedStyle(el);
+    // A pane that only scrolls down cuts what is too wide; a text button's padding may hang there.
+    const pane = overflowX === 'hidden' && (overflowY === 'auto' || overflowY === 'scroll');
+    if (overflowX !== 'auto' && overflowX !== 'scroll' && !pane) continue;
+    if (el.scrollWidth <= el.clientWidth + (pane ? 8 : 1) || el.clientWidth === 0) continue;
     if (el.closest('[data-scroll-x], [data-qa-ignore]') !== null || !shown(el)) continue;
     report(
       'side-scroll',
@@ -801,6 +810,11 @@ export function auditLayout(
     const row = item.parentElement;
     if (row === null || getComputedStyle(row).display !== 'flex') continue;
     const top = item.getBoundingClientRect();
+    // Facts written one under another ("\n" kept) are lines of their own, not a sentence broken up.
+    const written = getComputedStyle(el).whiteSpace.startsWith('pre')
+      ? (el.textContent ?? '').split('\n').length
+      : 1;
+    if (lines.length <= written) continue;
     // A line of twenty letters' width or more reads well, whatever stands beside it.
     if (top.width >= 20 * Number.parseFloat(getComputedStyle(el).fontSize)) continue;
     const buttons = [...row.children].filter((node) => {
@@ -833,6 +847,14 @@ export function auditLayout(
     el.closest(
       '[data-qa-ignore], [role=tablist], [role=menu], [role=listbox], [role=radiogroup], [role=grid], nav, li',
     ) === null;
+  /** In a centred column (an error's title, words and buttons) an edge two share is a chance. */
+  const centred = (el: Element): boolean => {
+    for (let up = el.parentElement, n = 0; up !== null && n < 3; up = up.parentElement, n += 1) {
+      const style = getComputedStyle(up);
+      if (style.flexDirection === 'column' && style.alignItems === 'center') return true;
+    }
+    return false;
+  };
   /** Where what is drawn in `el` starts and ends: a box with an edge or a fill, else its words. */
   const inkOf = (el: Element): { left: number; right: number } | null => {
     if (texts.includes(el)) {
@@ -848,7 +870,7 @@ export function auditLayout(
     return isPanel(el) || el.matches('svg, img, input') ? el.getBoundingClientRect() : null;
   };
   for (const el of controls) {
-    if (!shown(el) || !quiet(el)) continue;
+    if (!shown(el) || !quiet(el) || centred(el)) continue;
     const box = el.getBoundingClientRect();
     // A wide one is a row of a list and a letter or two is a round button, not one of a few words.
     if (box.width > 280 || (el.textContent ?? '').trim().length < 3 || !onTop(el, box)) continue;

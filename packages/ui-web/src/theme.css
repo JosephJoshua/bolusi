@@ -118,6 +118,8 @@
  */
 @utility scroll-pane-* {
   overflow-y: auto;
+  /* A text button at its end hangs its unseen padding outside (`edge`): no reason to scroll sideways. */
+  overflow-x: hidden;
   scrollbar-gutter: stable;
   padding-left: --spacing(--value(integer));
   padding-right: max(0px, calc(--spacing(--value(integer)) - var(--b-scrollbar, 0px)));

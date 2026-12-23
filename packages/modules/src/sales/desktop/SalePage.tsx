@@ -294,11 +294,13 @@ export function SalePage({
                       <col />
                       <col className="w-[72px]" />
                       <col className="w-[128px]" />
-                      <col className="w-[112px]" />
+                      <col className="w-[128px]" />
                     </colgroup>
                     <thead>
                       <tr className="border-b border-border text-small text-text-muted">
-                        <th className="py-2 pr-4 font-medium">{ti('inventory.desk.col.name')}</th>
+                        <th className="py-2 pl-2 pr-4 font-medium">
+                          {ti('inventory.desk.col.name')}
+                        </th>
                         <th className="px-3 py-2 text-right font-medium">
                           {ti('inventory.desk.col.stock')}
                         </th>
@@ -429,7 +431,7 @@ function ProductRow({
       onClick={lone ? add : undefined}
       data-testid={row}
     >
-      <td className="py-2 pr-4">
+      <td className="py-2 pl-2 pr-4">
         <div className="break-words text-body font-semibold text-text">{product.name}</div>
         {product.fits === null && product.code === null ? null : (
           <div className="break-words text-small text-text-muted">
@@ -492,7 +494,7 @@ function ProductRow({
           formatMoney(price)
         )}
       </td>
-      <td className="py-1 pl-2 text-right">
+      <td className="px-2 py-1 text-right">
         {lone ? (
           <Button
             icon={Plus}
@@ -853,6 +855,7 @@ function CartPane({
                   label={tsales('sales.exchange.drop')}
                   size="sm"
                   variant="text"
+                  edge="start"
                   onClick={sale.lines.length === 0 ? sale.exchange.detach : () => setDropping(true)}
                   data-testid={`${pane}.exchangeDetach`}
                 />
@@ -873,6 +876,7 @@ function CartPane({
                   label={tsales('sales.quote.detach')}
                   size="sm"
                   variant="text"
+                  edge="start"
                   onClick={() => sale.quote?.detach()}
                   data-testid={`${pane}.quoteDetach`}
                 />

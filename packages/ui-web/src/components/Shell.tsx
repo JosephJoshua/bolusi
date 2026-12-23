@@ -417,7 +417,8 @@ export function PageHeader({
     // One line when it fits; in a narrow window (a browser zoomed in) the page's own controls and
     // its actions wrap under the title instead of covering it.
     <header className="flex min-h-16 shrink-0 flex-wrap items-center gap-x-6 gap-y-2 px-6 py-3">
-      <div className="flex min-w-0 shrink-0 items-center gap-2">
+      {/* As tall as the controls beside it, so the title keeps its height when they wrap under it. */}
+      <div className="flex min-h-10 min-w-0 shrink-0 items-center gap-2">
         {onBack === undefined ? null : (
           <IconButton
             icon={ArrowLeft}
