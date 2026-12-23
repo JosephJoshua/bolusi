@@ -999,8 +999,8 @@ with BPJS and PPh 21 comes later and builds on these records.
   Pay is never negative: what does not fit stays on the kasbon or carries to
   the next month. Commission is a running balance (earned − paid), so whatever
   changes after a payout comes off or onto the next one.
-  Which month (2026-12-23): Gaji opens on last month until 10 days before the
-  running month ends, while anyone still working here is unpaid for it or was
+  Which month (2026-12-23): Gaji opens on last month until the 21st of the
+  running month, while anyone still working here is unpaid for it or was
   paid for it this month; so pay handed over on the 1st is last month's, with
   that month's PPh 21. Another unpaid month, at most two back, is under
   "Lainnya". Perkiraan uang counts the next payday the same way.

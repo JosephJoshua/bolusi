@@ -1,11 +1,13 @@
 // Payday ("Tanggal gajian"): one day a month for the whole business, set by an owner. Pay slips a few
-// days in some months, and comes a few days early in others, so a payday is told apart from the
-// payouts themselves: one paid near it is that payday's, whatever month it was recorded for.
+// days in some months, and comes a few days early in others, so a payday is paid by whichever payout
+// is for its month, on whatever day that was handed over.
 
 /** The last day of any month: 31 in the setting is "akhir bulan". */
 export const PAYDAY_MONTH_END = 31;
-/** Paid within this many days of a payday, either side, is that payday's pay. */
+/** A payday longer ago than this with nothing paid was paid outside Bolusi. */
 export const PAYDAY_SLIP_DAYS = 10;
+/** From this day on, pay handed over is the running month's, come early; before it, last month's. */
+const EARLY_FROM = 21;
 
 const DAY_MS = 86_400_000;
 
@@ -15,19 +17,26 @@ function paydayIn(year: number, month: number, payday: number): string {
   return new Date(Date.UTC(year, month, Math.min(payday, last))).toISOString().slice(0, 10);
 }
 
+/** The month pay handed over on `day` is for. The same day of any month, so no month is passed over. */
+export function monthPaidOn(day: string): string {
+  const running = day.slice(0, 7);
+  return Number(day.slice(8)) >= EARLY_FROM ? running : addMonths(running, -1);
+}
+
 /**
  * The paydays someone is still to be paid on, up to `until`: a past one within the slip that
- * nothing was paid for yet, then those to come. `lastPaidOn` is the day of their last payout, and
- * `since` the day their pay was first set: a payday before that owes them nothing.
+ * nothing was paid for yet, then those to come. `paidMonths` are the months of their payouts, and
+ * `since` the day their pay was first set: a payday before that, or for a month before that one,
+ * owes them nothing.
  */
 export function paydaysToCome(input: {
   readonly payday: number;
   readonly today: string;
   readonly until: string;
-  readonly lastPaidOn: string | null;
+  readonly paidMonths: readonly string[];
   readonly since: string;
 }): readonly string[] {
-  const { today, until, lastPaidOn, since } = input;
+  const { today, until, paidMonths, since } = input;
   const year = Number(today.slice(0, 4));
   const month = Number(today.slice(5, 7)) - 1;
   const from = (day: string, by: number) =>
@@ -38,7 +47,8 @@ export function paydaysToCome(input: {
     if (day > until) return days;
     // Longer ago than pay slips, it was paid outside Bolusi.
     if (from(day, PAYDAY_SLIP_DAYS) < today || day < since) continue;
-    if (lastPaidOn !== null && lastPaidOn >= from(day, -PAYDAY_SLIP_DAYS)) continue;
+    const paidFor = monthPaidOn(day);
+    if (paidFor < since.slice(0, 7) || paidMonths.includes(paidFor)) continue;
     days.push(day);
   }
 }
@@ -69,7 +79,7 @@ export const NO_PAY_HISTORY: PayHistory = { since: null, paid: [] };
 
 /**
  * The month someone is paid for on `today`. Stores pay on the last day or the first days after, so
- * until pay for the running month could come early (`PAYDAY_SLIP_DAYS` before it ends), last month
+ * until pay for the running month could come early (`EARLY_FROM`), last month
  * is the one to pay while it is unpaid, and stays the one shown once paid this month. A month
  * before their pay was first set owes them nothing.
  */
@@ -77,8 +87,7 @@ export function dueMonth(today: string, { since, paid }: PayHistory): string {
   const running = today.slice(0, 7);
   const last = addMonths(running, -1);
   if (since === null || since.slice(0, 7) > last) return running;
-  const end = Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)), 0);
-  if (Date.parse(today) >= end - PAYDAY_SLIP_DAYS * DAY_MS) return running;
+  if (monthPaidOn(today) === running) return running;
   const before = paid.filter((one) => one.month === last);
   return before.length === 0 || before.some((one) => one.paidOn >= `${running}-01`)
     ? last

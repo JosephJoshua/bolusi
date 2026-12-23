@@ -227,17 +227,15 @@ async function payToCome(
         one,
       ]),
     );
+    // The newest first: a month may be paid up to two months late.
     const payouts = await db
       .selectFrom('payPayouts')
-      .distinctOn('userId')
-      .select(['userId', 'createdAt', 'commission'])
+      .select(['userId', 'month', 'commission'])
       .where('storeId', '=', storeId)
       .where('userId', 'in', staff)
       .where('voidedAt', 'is', null)
-      .orderBy('userId')
-      .orderBy('createdAt', 'desc')
+      .orderBy('month', 'desc')
       .execute();
-    const lastPaid = new Map(payouts.map((one) => [one.userId, one]));
     const first = await db
       .selectFrom('payTerms')
       .select(['userId', sql<string>`MIN(set_at)`.as('setAt')])
@@ -249,20 +247,20 @@ async function payToCome(
     for (const person of people) {
       const { userId, terms } = person;
       if (terms === null) continue;
-      const last = lastPaid.get(userId);
+      const paid = payouts.filter((one) => one.userId === userId);
       const days = paydaysToCome({
         payday,
         today,
         until: addDays(today, FORECAST_DAYS),
-        lastPaidOn: last === undefined ? null : storeDayOf(Number(last.createdAt)),
+        paidMonths: paid.map((one) => one.month),
         since: since.get(userId) ?? today,
       });
-      const usualCommission = Math.max(0, Number(last?.commission ?? 0));
+      const usualCommission = Math.max(0, Number(paid[0]?.commission ?? 0));
       let kasbon = person.kasbon?.balance ?? 0;
       let owed = person.commissionOwed;
       const next = due.get(userId);
       for (const [index, day] of days.entries()) {
-        const { paid, deduction } = payoutFigures({
+        const { paid: amount, deduction } = payoutFigures({
           salary: terms.salary,
           owed: day <= today ? owed : Math.max(owed, usualCommission),
           deduction: person.kasbon?.installment ?? 0,
@@ -272,12 +270,12 @@ async function payToCome(
         });
         kasbon -= deduction;
         owed = 0;
-        if (paid <= 0) continue;
+        if (amount <= 0) continue;
         coming.push({
           id: `${storeId}:${userId}:${day}`,
           kind: 'salary',
           dueOn: day,
-          amount: paid,
+          amount,
           storeId,
           name: null,
         });
