@@ -86,6 +86,12 @@
 }
 
 @layer base {
+  /* A browser keeps a fieldset as wide as its widest row; here it takes its place's width, so a choice
+     too long for the place stands as a list. */
+  fieldset {
+    min-width: 0;
+  }
+
   html,
   body,
   #root {
