@@ -113,6 +113,50 @@ test('an owner pays a technician the month, commission included', async ({ page 
   await shoot(page, '06b-more');
 });
 
+test('early in January, Bayar gaji still pays December, and January waits in Lainnya', async ({
+  page,
+}) => {
+  await openPay(page, 'owner', '&today=2027-01-02');
+  // Everyone was paid before December ended: the list is on January.
+  await expect(page.getByTestId('pay.list')).toContainText('Januari 2027');
+  await tap(page, 'pay.list.row.u-budi');
+  await tap(page, 'pay.person.more.open');
+  await tap(page, 'pay.person.more.payout.po-2');
+  await fill(page, 'pay.undo.reason', 'Belum diterima');
+  await tap(page, 'pay.undo.primary');
+  await page.getByTestId('pay.person.back').click();
+  await expect(page.getByTestId('pay.list')).toContainText('Desember 2026');
+  await shoot(page, '35-list-budi-unpaid');
+  await tap(page, 'pay.list.row.u-budi');
+
+  // Budi's December is unpaid again, so that is the month to pay.
+  await expect(page.getByTestId('pay.person.summary')).toContainText('Desember 2026');
+  await shoot(page, '30-december-unpaid');
+  await tap(page, 'pay.person.more.open');
+  await expect(page.getByTestId('pay.person.more.payMonth.2027-01')).toContainText('Januari 2027');
+  await shoot(page, '31-other-month');
+  await page.getByTestId('pay.person.more.scrim').click({ position: { x: 20, y: 20 } });
+  await tap(page, 'pay.person.pay');
+  await expect(page.getByTestId('pay.payout')).toContainText('Desember 2026');
+  await shoot(page, '32-pay-december');
+  await tap(page, 'pay.payout.primary');
+  await expect(toast(page)).toContainText('Desember 2026');
+
+  // Paid, December stays on show, so January is not paid by a second tap.
+  await expect(page.getByTestId('pay.person.paidOn')).toBeVisible();
+  await expect(page.getByTestId('pay.person.summary')).toContainText('Desember 2026');
+  await expect(page.getByTestId('pay.person.pay')).toHaveCount(0);
+  await shoot(page, '33-december-paid');
+  await tap(page, 'pay.person.more.open');
+  await tap(page, 'pay.person.more.payMonth.2027-01');
+  await expect(page.getByTestId('pay.payout')).toContainText('Januari 2027');
+  await shoot(page, '36-pay-january');
+  await page.getByTestId('pay.payout.back').click();
+  await page.getByTestId('pay.person.back').click();
+  await expect(page.getByTestId('pay.list')).toContainText('Desember 2026');
+  await shoot(page, '34-list-december');
+});
+
 test('a note about one person goes once the owner moves on to another', async ({ page }) => {
   await openPay(page, 'owner');
   await tap(page, 'pay.list.row.u-budi');
@@ -187,7 +231,7 @@ test('the main owner turns BPJS on, and Bayar gaji holds the worker’s share ba
   await page.getByTestId('pay.bpjs.jkm').scrollIntoViewIfNeeded();
   await shoot(page, '19b-bpjs-end');
   await tap(page, 'pay.bpjs.primary');
-  await expect(page.getByTestId('pay.list.bpjs')).toContainText('Setor bulan ini: BPJS');
+  await expect(page.getByTestId('pay.list.bpjs')).toContainText('Setor untuk Juli 2026: BPJS');
   await shoot(page, '20-list-bpjs');
 
   // Siti is in every programme: her month shows what is held back and the store's share.

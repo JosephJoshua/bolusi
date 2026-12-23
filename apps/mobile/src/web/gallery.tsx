@@ -433,6 +433,7 @@ function AppMode({
     repairRole === undefined
       ? undefined
       : demoRepairRuntime(repairRole, {
+          now: HARNESS_NOW,
           messaging: demoMessaging(typeof window === 'undefined' ? '' : window.location.search),
           labelSheets: true,
           newStore: demoNewStore(typeof window === 'undefined' ? '' : window.location.search),

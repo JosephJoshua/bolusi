@@ -73,6 +73,7 @@ import {
   advancesByIdQuery,
   repaymentsByIdQuery,
   payoutsByIdQuery,
+  payMonthDueQuery,
   payPeopleQuery,
   payPersonQuery,
 } from './queries.js';
@@ -225,6 +226,7 @@ export const payModuleManifest = {
   },
 
   queries: {
+    payMonthDue: payMonthDueQuery,
     payPeople: payPeopleQuery,
     payPerson: payPersonQuery,
     kasbon: kasbonQuery,
