@@ -320,7 +320,6 @@ export function PayMonthDialog({
   return (
     <PayDialog
       title={tpay('pay.payout.title', { name })}
-      description={monthText(statement.month)}
       runner={form.runner}
       dirty={form.dirty}
       onClose={onClose}
@@ -331,6 +330,7 @@ export function PayMonthDialog({
       size="md"
       testId={testId}
     >
+      <p className="text-heading font-semibold text-text">{monthText(statement.month)}</p>
       {/* The kasbon taken this month first: the sum below follows it. */}
       {form.kasbon.balance > 0 ? (
         <div className="flex flex-col gap-1">

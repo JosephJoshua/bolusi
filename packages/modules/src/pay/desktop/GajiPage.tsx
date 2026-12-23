@@ -53,6 +53,8 @@ import { tableView, useTableView, type ColumnSort } from '../../screen-kit/table
 
 import {
   kasbonOf,
+  otherMonth,
+  statementFor,
   useOwnPay,
   usePayBoard,
   usePersonPay,
@@ -153,7 +155,8 @@ export function GajiPage({ now, openUserId, place }: GajiPageProps): React.JSX.E
 
   const bpjsOn = ready?.bpjs?.on === true;
   const taxOn = ready?.taxOn === true;
-  const columns = useMemo(() => payColumns(can, bpjsOn, taxOn), [can, bpjsOn, taxOn]);
+  const month = ready?.month ?? '';
+  const columns = useMemo(() => payColumns(can, bpjsOn, taxOn, month), [can, bpjsOn, taxOn, month]);
   const [view, setView] = useTableView('pay.people', () => tableView(NO_FACETS));
   const rows = useMemo(
     () => sortRows(ready?.rows ?? [], columns, view.sort),
@@ -351,7 +354,13 @@ function sortRows(
   return keyed.map((entry) => entry.row);
 }
 
-function payColumns(can: PayAbilities, bpjsOn: boolean, taxOn: boolean): Column[] {
+function payColumns(
+  can: PayAbilities,
+  bpjsOn: boolean,
+  taxOn: boolean,
+  /** The month the page is open on: a row for another one names it. */
+  month: string,
+): Column[] {
   const money = (amount: number | null): React.JSX.Element => (
     <span className="tabular whitespace-nowrap text-body text-text">
       {amount === null ? '–' : formatMoney(amount)}
@@ -379,6 +388,9 @@ function payColumns(can: PayAbilities, bpjsOn: boolean, taxOn: boolean): Column[
           ) : (
             <OverflowText text={row.person.name} className="text-body font-semibold text-text" />
           )}
+          {can.view && otherMonth(month, row) !== null ? (
+            <span className="text-small text-text-muted">{monthText(row.month)}</span>
+          ) : null}
           {row.paidThisMonth ? (
             <span className="mt-1 flex" data-testid={`pay.desk.table.paid.${row.person.id}`}>
               <Chip label={tpay('pay.board.paid')} icon={Check} tone="success" />
@@ -582,6 +594,14 @@ function PersonPane({
           },
         ]
       : []),
+    ...(statement !== null && can.pay && statement.terms !== null
+      ? statement.unpaid.map((unpaid) => ({
+          key: `payMonth.${unpaid.month}`,
+          label: tpay('pay.person.payMonth', { month: monthText(unpaid.month) }),
+          onSelect: () =>
+            setTask({ kind: 'payout', statement: statementFor(statement, unpaid), at: now() }),
+        }))
+      : []),
     ...correctionsOf(userId, statement, kasbon, can).map((item, index) => ({
       key: item.key,
       label: item.label,
@@ -764,6 +784,7 @@ function PersonPane({
           onDone={() =>
             done(
               tpay('pay.payout.doneFor', {
+                month: monthText(task.statement.month),
                 name: nameWhole(title),
               }),
             )

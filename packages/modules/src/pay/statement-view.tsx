@@ -55,22 +55,23 @@ export function storeCommissionLine(rates: {
 }
 
 /**
- * "Setor bulan ini: BPJS Rp 466.800, PPh 21 Rp 120.000": what the store pays over for the month,
+ * "Setor untuk Januari 2026: BPJS Rp 466.800, PPh 21 Rp 120.000": what the store pays over for the month,
  * the workers' and the store's BPJS shares and the PPh 21 held back. Null while both are off.
  */
 export function monthDuesLine(board: PayBoard): string | null {
   const bpjsOn = board.bpjs?.on === true;
   if (!bpjsOn && !board.taxOn) return null;
+  const rows = board.rows.filter((row) => row.month === board.month);
   const parts: string[] = [];
   if (bpjsOn) {
-    const bpjs = board.rows.reduce((sum, row) => sum + row.bpjs.worker + row.bpjs.store, 0);
+    const bpjs = rows.reduce((sum, row) => sum + row.bpjs.worker + row.bpjs.store, 0);
     parts.push(tpay('pay.board.duesBpjs', { amount: formatMoney(bpjs) }));
   }
   if (board.taxOn) {
-    const tax = board.rows.reduce((sum, row) => sum + Math.max(0, rowFigures(row)?.pph21 ?? 0), 0);
+    const tax = rows.reduce((sum, row) => sum + Math.max(0, rowFigures(row)?.pph21 ?? 0), 0);
     parts.push(tpay('pay.board.duesTax', { amount: formatMoney(tax) }));
   }
-  return tpay('pay.board.dues', { parts: parts.join(', ') });
+  return tpay('pay.board.dues', { month: monthText(board.month), parts: parts.join(', ') });
 }
 
 /**
@@ -136,7 +137,7 @@ export function rowFigures(row: PayRow): PayoutFigures | null {
   });
 }
 
-/** This month's payout that stands, if any. */
+/** The shown month's payout that stands, if any. */
 export function monthPayout(statement: PayStatement): PayoutRow | null {
   return (
     statement.payouts.find((row) => row.month === statement.month && row.voidedAt === null) ?? null

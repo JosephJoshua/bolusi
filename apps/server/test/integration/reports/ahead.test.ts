@@ -1,5 +1,6 @@
 // Perkiraan uang over HTTP (reports/ahead.ts): what each module knows of money to come and go lands on
 // its day, only whoever keeps the books reads it, and the settings are the whole business's.
+import { payModule, payoutFigures } from '@bolusi/modules/pay';
 import type { AheadRes, AheadSettings } from '@bolusi/schemas';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
@@ -417,4 +418,53 @@ test('an account recorded below nothing is named, and takes nothing from the mon
   expect(body.money).toEqual({ drawers: 1_000_000, accounts: 0 });
   expect(body.unset).toEqual([{ id: `account:${bank}`, name: 'BCA' }]);
   expect(body).toMatchObject({ ready: false, short: null, steps: [] });
+});
+
+test("December's pay still to come early in January is what Bayar gaji pays, its year's tax with it", async () => {
+  const shop = await setup();
+  const { p, tenantId, storeA } = shop;
+  const userId = await employee(shop, 20_000_000);
+  await usualWeeks(shop, storeA, 100_000, 50_000);
+  const january = Date.parse('2027-01-02T03:00:00Z');
+  await h.idb.db
+    .insertInto('payTaxSettings')
+    .values({
+      id: shop.id(),
+      tenantId,
+      enabled: 1,
+      setAt: String(NOW - 90 * DAY),
+      setBy: p.ownerUserId,
+    })
+    .execute();
+  h.clock.set(january);
+  const coming = (await shop.ahead()).body.coming.filter((one) => one.kind === 'salary');
+  const reader = {
+    tenantId,
+    storeId: storeA,
+    userId: p.ownerUserId,
+    hasPermission: () => true,
+    rolesHeld: () => [],
+  };
+  const read = async (month: string) => {
+    const statement = (
+      await payModule.queries.payPerson.handler(
+        { userId, at: january, month },
+        { ...reader, db: h.idb.db as never },
+      )
+    ).rows[0]!;
+    return payoutFigures({
+      salary: 20_000_000,
+      owed: 0,
+      deduction: 0,
+      kasbon: 0,
+      bpjs: statement.bpjs,
+      tax: statement.tax,
+    }).paid;
+  };
+  const [december, next] = [await read('2026-12'), await read('2027-01')];
+  expect(december).not.toBe(next);
+  expect(coming.map(({ dueOn, amount }) => [dueOn, amount])).toEqual([
+    ['2026-12-31', december],
+    ['2027-01-31', next],
+  ]);
 });

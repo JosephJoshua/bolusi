@@ -20,7 +20,7 @@ import { type PayUndo, type StoreRates } from '../forms.js';
 import { tpay } from '../i18n.js';
 import type { BpjsSettingRow, PayStatement } from '../queries.js';
 import { usePayRuntime } from '../runtime.js';
-import { nameWhole } from '../statement-view.js';
+import { monthText, nameWhole } from '../statement-view.js';
 
 import { PayList } from './PayList.js';
 import { NoPersonOpen, PersonPay } from './PayScreens.js';
@@ -254,6 +254,7 @@ export function PaySurface({
               done(
                 home(view.userId),
                 tpay('pay.payout.doneFor', {
+                  month: monthText(view.statement.month),
                   name: nameWhole(name(view.userId)),
                 }),
               )
