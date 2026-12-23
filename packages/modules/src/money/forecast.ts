@@ -38,6 +38,13 @@ export interface PastDay {
   readonly owner: number;
 }
 
+/** Money about to be spent on what a usual week already holds some of. */
+export interface Spend {
+  readonly kind: 'costs' | 'stock' | 'owner';
+  readonly dueOn: string;
+  readonly amount: number;
+}
+
 export interface ForecastInput {
   readonly today: string;
   /** In every drawer and account now. */
@@ -49,6 +56,11 @@ export interface ForecastInput {
   readonly past: readonly PastDay[];
   /** The first day with any record; null with none. */
   readonly recordsFrom: string | null;
+  /**
+   * What the person is about to spend. It takes the place of the usual spending on the same thing
+   * until that is used up, so an order of a usual size changes little.
+   */
+  readonly spend?: Spend;
 }
 
 export interface ForecastDay {
@@ -177,6 +189,8 @@ export function cashForecast(input: ForecastInput): Forecast {
       .map((one) => one.amount),
   );
   const buying = Math.max(0, (usual?.stock ?? 0) - billed / FORECAST_DAYS);
+  const { spend } = input;
+  let instead = spend?.amount ?? 0;
   for (let index = 0; index <= FORECAST_DAYS; index += 1) {
     const day = addDays(today, index);
     const outs = { ...NO_OUTS, ...known.get(day) };
@@ -186,6 +200,14 @@ export function cashForecast(input: ForecastInput): Forecast {
       outs.costs = usual.costs;
       outs.owner = usual.owner;
       income = usual.income[weekdayOf(day)] ?? 0;
+      if (spend !== undefined) {
+        const covered = Math.min(instead, outs[spend.kind]);
+        outs[spend.kind] -= covered;
+        instead -= covered;
+      }
+    }
+    if (spend !== undefined && day === (spend.dueOn < today ? today : spend.dueOn)) {
+      outs[spend.kind] += spend.amount;
     }
     left += income - sumOf(Object.values(outs));
     days.push({ day, income, outs, left });

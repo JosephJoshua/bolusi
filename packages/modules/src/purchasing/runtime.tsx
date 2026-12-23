@@ -5,6 +5,7 @@ import type { ReactNode } from 'react';
 
 import type { ModulePort } from '@bolusi/core';
 
+import type { SpendCheck } from '../money/spend-check.js';
 import type { PurchasingModule } from './manifest.js';
 import type { BillListFilter, BillRow } from './bills/queries.js';
 import type { NotaReadOutcome } from './nota-match.js';
@@ -30,6 +31,8 @@ export type PurchasingRuntime = ModulePort<PurchasingModule> &
     readonly readNota?: ((mediaId: string) => Promise<NotaReadOutcome>) | undefined;
     /** Parts and suppliers that keep coming back faulty, from the server; absent ⇒ none said. */
     readonly oftenFaulty?: (() => Promise<OftenFaultyOutcome>) | undefined;
+    /** What an order would do to the forecast (`MoneyPort.checkSpend`), the same people. */
+    readonly checkSpend?: SpendCheck | undefined;
     /** Show a photo kept on an order, checked against its signed hash; absent ⇒ none is shown. */
     readonly loadPhoto?: ThumbnailLoader | undefined;
     /** The business's Gudangs other than this store, as the device last heard. */

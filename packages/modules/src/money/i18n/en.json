@@ -827,6 +827,25 @@
       "dec": "December {year}"
     }
   },
+  "spend": {
+    "empty": "After this, money is expected to be {amount} short {day}.",
+    "under": "After this, money is expected to be down to {amount} {day}.",
+    "orderEmpty": "If this is ordered, money is expected to be {amount} short {day}.",
+    "orderUnder": "If this is ordered, money is expected to be down to {amount} {day}.",
+    "safe": "Your safe limit is {amount}.",
+    "on": "on {day}",
+    "sameDay": "that day",
+    "order": "It costs about {amount} at the last buy prices.",
+    "next": {
+      "bill": "Already counted: {name}’s bill of {amount} {day}.",
+      "salary": "Already counted: pay of {amount} {day}.",
+      "recurring": "Already counted: {name} of {amount} {day}."
+    },
+    "most": "To stay safe, take out at most {amount}.",
+    "orderMost": "To stay safe, order at most {amount}.",
+    "hintEmpty": "Money is expected to run short.",
+    "hintUnder": "Money is expected to go under your safe limit."
+  },
   "aiDraft": {
     "title": "Store cost · not saved yet",
     "savedTitle": "Store cost",

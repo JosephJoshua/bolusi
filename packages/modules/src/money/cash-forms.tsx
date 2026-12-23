@@ -45,6 +45,7 @@ import { tm, type MoneyKey } from './i18n.js';
 import { rupiah } from './payment-entry.js';
 import type { CashCountRow, DrawerRow } from './queries.js';
 import { receiptEmpty, receiptFill, receiptNote } from './receipt-scan.js';
+import { useSpendWarning } from './spend-warning.js';
 import { useMoneyQuery, useMoneyRuntime, type MoneyRuntime } from './runtime.js';
 
 /** This device's drawer as the ledger has it: what should be in it, and its counts. */
@@ -159,6 +160,9 @@ export function useCashCount(onDone: () => void, now: () => number) {
   };
 }
 
+/** Smaller amounts change no forecast worth a word. */
+const SPEND_WORTH_ASKING = 100_000;
+
 /** The drawer itself, among the accounts a cost or other income may go through. */
 export const DRAWER_CHOICE = 'drawer';
 
@@ -261,6 +265,17 @@ export function useCashMove(
     takenToday.status === 'ready' ? takenToday.data : 0,
   );
   const blocked = ask.asking && !ask.mayAsk;
+  // A Biaya rutin is already in the forecast, so paying it brings nothing new.
+  const spends =
+    (kind === 'withdrawal' || (kind === 'expense' && !prefill?.recurring)) &&
+    amount !== null &&
+    amount >= SPEND_WORTH_ASKING &&
+    // More than the drawer holds cannot be taken: that is said instead.
+    check.missing !== 'money.move.aboveDrawer';
+  const spendWarning = useSpendWarning(
+    runtime.checkSpend,
+    spends ? { kind: kind === 'withdrawal' ? 'owner' : 'costs', amount } : null,
+  );
   // A store cost carries its receipt photo; one asked of the owner is photographed once approved.
   const [receipt, setReceipt] = useState<MediaRef | null>(prefill?.receipt ?? null);
   const needsReceipt = kind === 'expense' && !ask.asking;
@@ -453,6 +468,8 @@ export function useCashMove(
     reason,
     setReason,
     amount,
+    /** What this would do to the money expected, when it would run short (owners). */
+    spendWarning,
     ...check,
     missing,
     /** The receipt photo a store cost saves with; `takeReceipt` opens the camera. */

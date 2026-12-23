@@ -49,6 +49,7 @@ import {
   createFetchConversations,
   createFetchCountSheetReader,
   createFetchOftenFaulty,
+  createFetchSpendCheck,
   createFetchStockElsewhere,
   createFetchHandoverPhotoCheck,
   createFetchPriceListReader,
@@ -616,6 +617,12 @@ function createRepair(
     }),
     // What keeps coming back faulty, said on an order form.
     oftenFaulty: createFetchOftenFaulty({
+      baseUrl: apiBaseUrl(),
+      deviceToken: () => keystore.loadDeviceToken(),
+      personSession: (userId) => app.person.sessionFor(userId),
+    }),
+    // What spending an amount would do to Perkiraan uang.
+    checkSpend: createFetchSpendCheck({
       baseUrl: apiBaseUrl(),
       deviceToken: () => keystore.loadDeviceToken(),
       personSession: (userId) => app.person.sessionFor(userId),

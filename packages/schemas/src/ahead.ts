@@ -35,6 +35,78 @@ export type AheadSettings = z.infer<typeof AheadSettings>;
 export const AheadReq = z.object({ storeId: z.string().uuid().optional() }).strict();
 export type AheadReq = z.infer<typeof AheadReq>;
 
+/**
+ * Money about to go out, asked before it does: what the forecast becomes. An order carries its parts,
+ * priced on the server at what each last cost.
+ */
+export const AheadSpendReq = z.discriminatedUnion('kind', [
+  z
+    .object({
+      kind: z.enum(['costs', 'owner']),
+      amount: z.number().int().min(1).max(AHEAD_SAFE_MAX),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal('order'),
+      orders: z
+        .array(
+          z
+            .object({
+              supplierId: z.string().uuid(),
+              lines: z
+                .array(
+                  z
+                    .object({
+                      itemId: z.string().uuid(),
+                      qty: z.number().int().min(1).max(1_000_000),
+                    })
+                    .strict(),
+                )
+                .min(1)
+                .max(500),
+            })
+            .strict(),
+        )
+        .min(1)
+        .max(100),
+    })
+    .strict(),
+]);
+export type AheadSpendReq = z.infer<typeof AheadSpendReq>;
+
+export const AheadSpendRes = z.object({
+  /** What it comes to: as asked, or the order's parts at their last buy prices. */
+  amount: zRupiah,
+  /** Parts of the order never bought before, so not in `amount`. */
+  unpriced: z.number().int(),
+  /**
+   * What it leads to, when it brings the money below nothing (`empty`) or under "Batas aman"
+   * (`safe`), or further below; null when there is nothing to warn of, or too few records to say.
+   */
+  warning: z
+    .object({
+      kind: z.enum(['empty', 'safe']),
+      /** The lowest day, and what is left then. */
+      day: zStoreDay,
+      left: zRupiah,
+      safe: zRupiah,
+      /** What can still be spent now without it; 0 when nothing can. */
+      spare: zRupiah,
+      /** The largest payment to come by then; null when there is none. */
+      next: z
+        .object({
+          kind: z.enum(['bill', 'salary', 'recurring']),
+          dueOn: zStoreDay,
+          amount: zRupiah,
+          name: z.string().nullable(),
+        })
+        .nullable(),
+    })
+    .nullable(),
+});
+export type AheadSpendRes = z.infer<typeof AheadSpendRes>;
+
 export const AheadRes = z.object({
   today: zStoreDay,
   stores: z.array(zNamed),

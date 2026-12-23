@@ -7,7 +7,7 @@
 // server has it, or while there is no connection, the answer is `notYet` and the screen asks again.
 import type { NotaReadOutcome, OftenFaultyOutcome } from '@bolusi/modules/purchasing';
 import type { CountSheetReadOutcome, StockElsewhereOutcome } from '@bolusi/modules/inventory';
-import type { ReceiptReadOutcome } from '@bolusi/modules/money';
+import type { ReceiptReadOutcome, SpendCheck } from '@bolusi/modules/money';
 import type { HandoverPhotoAnswer, PriceListReadOutcome } from '@bolusi/modules/repair';
 import type { KtpReadOutcome, OrderReader } from '@bolusi/modules/sales';
 import type { AskFailure, TranscribeOutcome } from '../models/assistant/model.js';
@@ -17,6 +17,7 @@ import { StaffAdminError } from '@bolusi/core';
 import type { AheadSettings, App, MonthCloseReq, ReportReq, TaxSettings } from '@bolusi/schemas';
 import {
   AheadRes,
+  AheadSpendRes,
   AiUsageRes,
   ASK_FILE_TROUBLES,
   type AskFile,
@@ -639,6 +640,21 @@ async function personCall(
     return 'offline';
   }
   return response;
+}
+
+/** What spending an amount would do to the forecast, asked as the person; null when it cannot be told. */
+export function createFetchSpendCheck(
+  config: AiTransportConfig,
+): (actingUserId: string) => SpendCheck {
+  return (actingUserId) => async (asked) => {
+    const response = await personCall(config, actingUserId, '/ahead/spend', {
+      method: 'POST',
+      body: JSON.stringify(asked),
+    });
+    if (typeof response === 'string' || !response.ok) return null;
+    const parsed = AheadSpendRes.safeParse(await response.json().catch(() => null));
+    return parsed.success ? parsed.data : null;
+  };
 }
 
 /** Stok di toko lain: every store's pieces of some parts, read live as the person. */

@@ -184,3 +184,25 @@ test('an owner photographs a receipt first and the cost is filled from it', asyn
   await tap(page, 'money.move.primary');
   await expect(page.getByTestId('money.kas.moves')).toContainText('Bensin motor');
 });
+
+test('an owner is told when taking money would leave too little, and may still take it', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=owner');
+  await toServisan(page);
+  await tap(page, 'shell-tabs.kas');
+  await tap(page, 'money.kas.move');
+  await fill(page, 'money.move.amount', '3000000');
+  await fill(page, 'money.move.reason', 'Setor');
+  const note = page.getByTestId('money.move.spend');
+  await expect(note).toContainText('Setelah ini, uang diperkirakan tinggal');
+  await expect(note).toContainText('keluarkan paling banyak');
+  await shoot(page, 'spend-warning');
+  // An amount that leaves enough says nothing.
+  await fill(page, 'money.move.amount', '500000');
+  await expect(note).toBeHidden();
+  await fill(page, 'money.move.amount', '3000000');
+  await expect(note).toBeVisible();
+  await tap(page, 'money.move.primary');
+  await expect(page.getByTestId('money.kas.moves')).toContainText('Setor');
+});

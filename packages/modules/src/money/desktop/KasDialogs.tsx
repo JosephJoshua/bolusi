@@ -1,6 +1,7 @@
 // The tasks the Kas page opens on the counter PC, each a dialog over it: Tutup kas, cash out of or
 // into the drawer, an owner settling a counted difference, a customer paying a debt, money going
 // back to a customer, an owner lowering a bill and an owner cancelling a payment. The rules are the phone's (kas.ts and the commands); only the layout differs.
+import { SpendWarningNote } from './SpendWarningNote.js';
 import { useReceiveDebt } from '../receive-debt.js';
 import { useVoidPayment } from '../void-ask.js';
 import { cardsWaiting, useCardMachines } from '../card-settlement-form.js';
@@ -346,6 +347,9 @@ export function MoveCashDialog({
       testId={testId}
     >
       {checked}
+      {move.spendWarning === null ? null : (
+        <SpendWarningNote warning={move.spendWarning} testId={`${testId}.spend`} />
+      )}
       <div className="flex flex-col gap-2">
         <span className="text-small font-semibold text-text">{tm('money.move.kind')}</span>
         <Segmented
