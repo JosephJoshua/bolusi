@@ -1072,7 +1072,7 @@ test('Tutup bulan: an owner closes the first open month, and opens it again with
   await expect(page.getByTestId('reports-month-sheet')).toContainText('Tutup Oktober 2026?');
   await check(page, 'screens', 'reports-month-close');
   await page.getByTestId('reports-month-submit').click();
-  await expect(page.getByText('Oktober 2026 ditutup', { exact: true })).toBeVisible();
+  await expect(page.getByText('Oktober 2026 ditutup.', { exact: true })).toBeVisible();
   await expect(page.getByTestId('reports-month')).toContainText('Ditutup');
   // Closed as it was shown.
   await expect(page.getByTestId('reports-headline')).toHaveText(profit ?? '');
@@ -1086,7 +1086,7 @@ test('Tutup bulan: an owner closes the first open month, and opens it again with
     .fill('Nota supplier datang telat');
   await check(page, 'screens', 'reports-month-reopen');
   await page.getByTestId('reports-month-submit').click();
-  await expect(page.getByText('Oktober 2026 dibuka lagi', { exact: true })).toBeVisible();
+  await expect(page.getByText('Oktober 2026 dibuka lagi.', { exact: true })).toBeVisible();
   await expect(page.getByTestId('reports-month')).toContainText('Belum ditutup');
 });
 

@@ -1167,10 +1167,10 @@ function WhatCell({
       {!withNote || line.note === null ? null : line.noteChip !== undefined ? (
         <NoteChip label={line.note} tone={line.noteChip} />
       ) : (
-        // Why it is asked, read before answering on the row: two lines, not one.
+        // Why it is asked, read before answering on the row, whole.
         <OverflowText
           text={line.note}
-          lines={2}
+          lines={3}
           className={
             line.noteWarns === true
               ? 'text-small font-semibold text-warning'
@@ -1326,7 +1326,7 @@ function attentionColumns(
         ) : (
           <OverflowText
             text={item.line.note}
-            lines={2}
+            lines={3}
             className={
               item.line.noteWarns === true
                 ? 'text-body font-semibold text-warning'

@@ -795,7 +795,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('desktop.reports.monthDialog').waitFor();
     await check(`reports-month-close-${size}`);
     await page.getByTestId('desktop.reports.monthDialog.submit').click();
-    await expect(page.getByText('Oktober 2026 ditutup', { exact: true })).toBeVisible();
+    await expect(page.getByText('Oktober 2026 ditutup.', { exact: true })).toBeVisible();
     await check(`reports-month-closed-${size}`);
     await page.getByTestId('desktop.reports.monthBar.reopen').click();
     await page.getByTestId('desktop.reports.monthDialog.reason').fill('Nota supplier datang telat');

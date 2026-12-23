@@ -97,6 +97,18 @@ interface AmountRowBase {
 /** The text size from which every amount row puts its amount under its label. */
 export const STACK_AMOUNT_SCALE = 1.6;
 
+/** A letter's width as a share of the font size, a little over most words' average. */
+const LETTER = 0.6;
+
+/**
+ * The room a label keeps beside its amount: what a short one needs ("Tunai"), so its amount stays
+ * on its line, and a fair share of the row for a longer one, which wraps in it. A value in words
+ * ("Kurang Rp 5.000") leaves the label more, as it can wrap too.
+ */
+function labelFloor(label: string, share: number, textScale: number, width: number): number {
+  return Math.min(label.length * LETTER * type.bodyBold.fontSize * textScale, width * share);
+}
+
 export function AmountRow({
   label,
   detail,
@@ -119,7 +131,8 @@ export function AmountRow({
   const below = detailWide || footer !== undefined;
   // At a very large font every row's amount goes under its label, so a list reads one way whatever
   // each amount's width; below that, only an amount with no room beside the label moves.
-  const stacked = useViewport().textScale >= STACK_AMOUNT_SCALE;
+  const { textScale, width } = useViewport();
+  const stacked = textScale >= STACK_AMOUNT_SCALE;
   const shown =
     typeof value === 'string' ? value : signed ? formatSignedMoney(value) : formatMoney(value);
   const detailText =
@@ -157,7 +170,14 @@ export function AmountRow({
         <View
           style={[
             styles.rowText,
-            typeof value === 'string' && styles.rowTextBesideWords,
+            {
+              minWidth: labelFloor(
+                label,
+                typeof value === 'string' ? 0.45 : 0.36,
+                textScale,
+                width,
+              ),
+            },
             stacked && styles.rowTextStacked,
           ]}
         >
@@ -267,10 +287,7 @@ const styles = StyleSheet.create({
   },
   // The label takes what the amount leaves and wraps there; the amount moves under it only when
   // even a fair share of the row is not left for the label.
-  rowText: { flex: 1, minWidth: '40%' },
-  // Beside a value in words ("Kurang Rp 5.000") the label keeps more: the words wrap at their
-  // spaces instead of squeezing the label to a few letters a line at a large font.
-  rowTextBesideWords: { minWidth: '55%' },
+  rowText: { flex: 1 },
   rowTextStacked: { minWidth: '100%' },
   // Level with the amount, on the label's first line.
   action: { alignSelf: 'flex-start' },

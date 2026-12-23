@@ -147,6 +147,7 @@ export function SearchField({
             icon="scan"
             onPress={scan.onPress}
             labelShown={labelShown}
+            besideField
             testID={scan.testID ?? `${testID}.scan`}
           />
         </View>
@@ -158,6 +159,7 @@ export function SearchField({
             icon="camera"
             onPress={photo.onPress}
             labelShown={labelShown}
+            besideField
             testID={photo.testID ?? `${testID}.photo`}
           />
         </View>

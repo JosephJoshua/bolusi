@@ -103,8 +103,8 @@ export function Dialog({
           {hasBody ? (
             <div
               className={clsx(
-                'min-h-0 flex-1 px-6 py-4',
-                size === 'xl' ? 'flex flex-col' : 'overflow-y-auto',
+                'min-h-0 flex-1 py-4',
+                size === 'xl' ? 'flex flex-col px-6' : 'scroll-pane-6',
               )}
             >
               {children}

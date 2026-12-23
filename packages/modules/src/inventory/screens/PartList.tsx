@@ -521,7 +521,7 @@ const PartListRow = memo(
       >
         <TickMark tick={tick} testID={`${testID}.tick`} />
         <View style={styles.rowText}>
-          <ValueText lines={2} style={styles.name}>
+          <ValueText lines={3} style={styles.name}>
             {row.name}
           </ValueText>
           {details === '' ? null : (

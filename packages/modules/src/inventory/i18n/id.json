@@ -889,7 +889,7 @@
       },
       "save": "Simpan {count} baris",
       "left": "{count} baris belum disimpan. Hitung ulang, atau ketik angka dari lembar.",
-      "done": "Hitungan dari foto disimpan",
+      "done": "Hitungan dari foto disimpan.",
       "photoUnavailable": "Foto belum tersedia",
       "photoMismatch": "Foto tidak cocok",
       "zoomIn": "Perbesar",
