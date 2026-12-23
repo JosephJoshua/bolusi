@@ -23,6 +23,7 @@
     "downPaymentReceived": "DP diterima",
     "downPaymentCorrected": "DP diubah",
     "partGradesChecked": "Kualitas sparepart sudah dicek",
+    "claimReasonChanged": "Alasan klaim garansi diubah",
     "slipPrinted": "Nota dicetak",
     "statusLinkMade": "Link status dibuat",
     "storePrintSettingsChanged": "Tampilan nota dan struk diubah",
@@ -462,6 +463,7 @@
     "markLeft": "Tandai pelanggan kembali nanti"
   },
   "work": {
+    "afterClaimHint": "Foto sesudah dikerjakan, minimal satu.",
     "afterHint": "Minimal satu, setelah HP diperbaiki.",
     "afterShot": "Foto sesudah {n}",
     "afterTitle": "Foto sesudah dikerjakan",
@@ -491,6 +493,7 @@
     "waitForParts": "Ditandai tunggu sparepart.",
     "assigned": "Teknisi ditunjuk.",
     "partGradesChecked": "Ditandai sudah dicek.",
+    "claimReasonChanged": "Alasan disimpan.",
     "waiting": "Pelanggan menunggu di toko",
     "notWaiting": "Pelanggan kembali nanti",
     "messagesOn": "Pelanggan dikabari otomatis lewat WhatsApp.",
@@ -505,6 +508,8 @@
     "handoverPhoto": "Foto serah terima belum ada.",
     "handoverSignature": "Tanda tangan pelanggan belum ada.",
     "photo": "Ambil minimal satu foto terlebih dahulu.",
+    "claimReason": "Pilih alasannya terlebih dahulu.",
+    "claimPart": "Pilih sparepart yang rusak terlebih dahulu.",
     "reason": "Tulis alasan terlebih dahulu.",
     "priceLine": "Isi keterangan, harga, dan alasan.",
     "priceDescription": "Isi keterangan terlebih dahulu.",
@@ -879,6 +884,9 @@
     "claimOfClaim": "Klaim garansi dibuat dari servisan aslinya, bukan dari klaim lain.",
     "claimStillOpen": "HP ini masih di toko untuk klaim garansi sebelumnya. Selesaikan klaim itu terlebih dahulu.",
     "claimWithTypes": "Klaim garansi menggunakan jenis servisan dari servisan aslinya.",
+    "claimReasonNeeded": "Pilih alasannya terlebih dahulu.",
+    "claimReasonOnlyClaim": "Alasan kembali hanya untuk klaim garansi yang sudah selesai.",
+    "claimPartNotUsed": "Sparepart ini tidak tercatat di servisan aslinya.",
     "warrantyEnded": "Garansi sudah habis. Hanya pemilik yang dapat membuka klaim ini.",
     "claimChargeOwnerOnly": "Klaim garansi gratis. Hanya pemilik yang dapat menagih biaya.",
     "claimOtherPhone": "Klaim garansi hanya untuk pelanggan dan HP yang sama dengan servisan aslinya.",
@@ -1031,6 +1039,25 @@
     "choose": "Pilih",
     "title": "Jenis servisan",
     "save": "Simpan"
+  },
+  "claimReason": {
+    "title": "Alasan kembali",
+    "question": "Mengapa HP ini kembali?",
+    "change": "Ubah",
+    "choose": "Pilih",
+    "empty": "Belum diisi",
+    "save": "Simpan",
+    "part": "Sparepart rusak",
+    "partHint": "Sparepart dari toko bermasalah",
+    "work": "Pengerjaan kurang baik",
+    "workHint": "Sparepart bagus, tetapi pemasangannya salah",
+    "damage": "Rusak oleh pelanggan",
+    "damageHint": "Contoh: jatuh atau terkena air",
+    "none": "Tidak ada kerusakan",
+    "noneHint": "Sudah dicek, HP berfungsi baik",
+    "whichPart": "Sparepart mana yang rusak?",
+    "partNotListed": "Tidak ada di daftar",
+    "rusakFirst": "Sparepart yang rusak belum masuk Rusak. Kembalikan dulu lewat bagian Sparepart di servisan ini."
   },
   "warrantyClaim": {
     "action": "Klaim garansi",
@@ -1397,6 +1424,13 @@
       "note": "Kembalikan ke stok atau buka lagi servisannya.",
       "returned": "Sparepart sudah dikembalikan",
       "takenAt": "Diambil"
+    },
+    "claimPart": {
+      "title": "Belum masuk Rusak",
+      "note": "Masukkan sparepart ini ke Rusak, atau ubah alasannya.",
+      "inRusak": "Sparepart sudah masuk Rusak",
+      "notFinished": "Servisan ini dibuka lagi",
+      "changed": "Alasan sudah diubah: {reason}"
     },
     "accessoryRemoved": {
       "title": "Kelengkapan dihapus"

@@ -31,6 +31,7 @@ export {
   REPAIR_REFUSALS,
   accessoriesRemoved,
   changeBelowList,
+  claimPartMissing,
   firstPriceBelowList,
   cancelFeeUnflagged,
   pricedWithoutRepairType,
@@ -38,6 +39,13 @@ export {
 export { REPAIR_DOCUMENT_KIND, repairMoneyDocument } from './money-document.js';
 export { claimArrivedLate } from './arrived-late.js';
 export { partTakenAfterCancel } from './part-use.js';
+export {
+  BLAMING_REASONS,
+  CLAIM_REASONS,
+  claimReasonOf,
+  type ClaimReason,
+  type ClaimReasonKind,
+} from './claim-reason.js';
 // The module's translator, for device code that names a servisan outside the screens (sync problems).
 export { registerRepairCatalog, tn } from './i18n.js';
 // The phone catalog as the parts list's "fits" picker searches it, bound by the device core.

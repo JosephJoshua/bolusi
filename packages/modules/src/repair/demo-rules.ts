@@ -6,6 +6,7 @@
  */
 import { MONEY_PERMISSION } from '../money/constants.js';
 import type { DocumentMoney } from '../money/queries.js';
+import type { ClaimReason } from './claim-reason.js';
 import { REPAIR_PERMISSION, type QuoteLineKind } from './constants.js';
 import { amountOwed, finishedRepair } from './flows.js';
 import { stepRefusal, type TicketStepFacts, type TicketStepName } from './machine.js';
@@ -95,6 +96,23 @@ export function judgePrice(
     !actor.holds(P.warrantyException)
   ) {
     throw refuse('claimChargeOwnerOnly', { code: 'PERMISSION_DENIED' });
+  }
+}
+
+/** Why a claim's phone came back: a claim needs it, an ordinary servisan has none. */
+export function judgeClaimReason(
+  ticket: Pick<TicketDetailRow, 'claimOfTicketId'>,
+  claimReason: ClaimReason | null,
+  /** Whether a part was taken for the servisan claimed on, or for a claim on it. */
+  taken: (itemId: string) => boolean,
+): void {
+  if (ticket.claimOfTicketId === null) {
+    if (claimReason !== null) throw refuse('claimReasonOnlyClaim', { code: 'VALIDATION_FAILED' });
+    return;
+  }
+  if (claimReason === null) throw refuse('claimReasonNeeded', { code: 'VALIDATION_FAILED' });
+  if (claimReason.part !== null && !taken(claimReason.part.itemId)) {
+    throw refuse('claimPartNotUsed', { code: 'VALIDATION_FAILED' });
   }
 }
 
