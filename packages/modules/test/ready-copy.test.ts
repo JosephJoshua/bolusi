@@ -16,6 +16,7 @@ import {
   runCopyPhase,
   runPullPhase,
   signedCoreJcsOf,
+  writePinAttempt,
   type CopyTransportPort,
 } from '@bolusi/core';
 import {
@@ -373,6 +374,35 @@ describe('a device set up from a ready copy', () => {
     const checked = await dump(device);
     await device.conn.close();
     for (const table of Object.keys(pulled)) expect(checked[table], table).toEqual(pulled[table]);
+  });
+
+  // 2026-12-16, on a phone: a PIN entered while the copy installed or was checked froze the app and
+  // the setup with it. The PIN's own write waited its turn behind the copy's transaction, holding a
+  // lock that transaction then needed.
+  test('takes PINs while it installs the copy and checks it', async () => {
+    const device = await openFreshDevice(folder('copy-pin-'), 'cd'.repeat(32));
+    const enterPinsDuring = async <T>(setup: Promise<T>): Promise<T> => {
+      let going = true;
+      const done = setup.finally(() => (going = false));
+      let entered = 0;
+      while (going) {
+        await writePinAttempt(device.conn.db, {
+          userId: 'siti',
+          deviceId: 'hp',
+          consecutiveFailures: entered,
+          windowStartedAt: null,
+          notBefore: null,
+        });
+        entered += 1;
+      }
+      expect(entered).toBeGreaterThan(3);
+      return done;
+    };
+    expect(await enterPinsDuring(runCopyPhase(phaseDeps(device, new CopyServer())))).toBe(
+      'installed',
+    );
+    expect(await enterPinsDuring(checkAll(device))).toBe(0);
+    await device.conn.close();
   });
 
   test('its background check holds aside a copied change that fails, as the pull would', async () => {
