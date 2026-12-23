@@ -326,6 +326,27 @@ function script(): SignedOperation[] {
         at,
       ),
     ),
+    // Started over, and one lesson done again: only that one is left.
+    op(
+      {
+        type: 'platform.practice_restarted',
+        entityType: 'practice',
+        entityId: 'user-7',
+        storeId: null,
+        payload: {},
+      },
+      12,
+    ),
+    op(
+      {
+        type: 'platform.practice_marked',
+        entityType: 'practice',
+        entityId: 'user-7',
+        storeId: null,
+        payload: { mark: 'take' },
+      },
+      13,
+    ),
   ];
 }
 
@@ -373,10 +394,11 @@ describe('platform applier conformance: SQLite vs Postgres (T-8 / 04 §2)', () =
 
       // THE DENOMINATOR (T-14), pinned rather than assumed — two empty projections digest
       // identically, so equality alone would prove nothing.
-      expect(result.opsApplied).toBe(11);
-      // 2 conflicts + 1 user_pref + 1 search_words + 1 practice_mark = 5 rows on each engine. NOT 11: three acks fold
+      expect(result.opsApplied).toBe(13);
+      // 2 conflicts + 1 user_pref + 1 search_words + 1 practice_mark = 5 rows on each engine. NOT 13: three acks fold
       // into existing rows (one updates, two are no-ops), the second locale change replaces the
-      // first, the second set of words the first, and a lesson done again adds nothing. The number encodes the fold's semantics,
+      // first, the second set of words the first, a lesson done again adds nothing, and
+      // starting over takes the lessons away. The number encodes the fold's semantics,
       // which is why it is asserted rather than `> 0`.
       expect(result.rowCounts.get('sqlite')).toBe(5);
       expect(result.rowCounts.get('postgres')).toBe(5);

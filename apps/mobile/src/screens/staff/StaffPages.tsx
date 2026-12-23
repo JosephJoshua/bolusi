@@ -77,7 +77,7 @@ export function PersonForm({
   readonly onDeactivate: (member: StaffMember) => Promise<void>;
   readonly onMakePin?: ((userId: string) => void) | undefined;
   /** What they have done of Latihan. */
-  readonly practice?: ReactNode;
+  readonly practice?: ((ask: (sheet: React.JSX.Element | null) => void) => ReactNode) | undefined;
   /** The "Akses web" row: its state line, and opening its page once the state is known. */
   readonly web?: { readonly status: string; readonly onOpen: (() => void) | null } | undefined;
   /** Asked as the confirm opens: store devices that may still hold their unsynced changes. */
@@ -90,7 +90,7 @@ export function PersonForm({
   const [attempted, setAttempted] = useState(false);
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<StaffAdminFailure | null>(null);
-  const [sheet, setSheet] = useState<'discard' | 'deactivate' | null>(null);
+  const [sheet, setSheet] = useState<'discard' | 'deactivate' | React.JSX.Element | null>(null);
   // The confirm says the consequence at once; devices still holding unsynced work lead it once
   // the server answered. No answer (offline) leaves the plain consequence: deactivating fails too.
   const [unsynced, setUnsynced] = useState<readonly UnsyncedDevice[]>([]);
@@ -211,6 +211,8 @@ export function PersonForm({
             tone="destructive"
             testID="staff-deactivate-confirm"
           />
+        ) : typeof sheet === 'object' ? (
+          sheet
         ) : null
       }
     >
@@ -276,7 +278,7 @@ export function PersonForm({
                 </View>
               </View>
             )}
-            {practice}
+            {practice?.(setSheet)}
             {web === undefined ? null : (
               <View>
                 <Text style={styles.label}>{t('auth.staff.webTitle')}</Text>

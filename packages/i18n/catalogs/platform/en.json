@@ -4,7 +4,8 @@
     "conflictAcknowledged": "Mark as checked",
     "userLocaleChanged": "Language changed",
     "searchWordsChanged": "Search words changed",
-    "practiceMarked": "Practice noted"
+    "practiceMarked": "Practice noted",
+    "practiceRestarted": "Practice started over"
   },
   "refusal": {
     "conflictNotFound": "This conflict wasn’t found.",

@@ -64,7 +64,7 @@ export function PracticeCounter({
   onLeave,
   records,
 }: PractisingProps): React.JSX.Element {
-  const { page, lessons, finished, after, show, back, end } = useLessonPages(
+  const { page, lessons, atStore, finished, after, show, back, end } = useLessonPages(
     start,
     onLeave,
     records,
@@ -88,6 +88,7 @@ export function PracticeCounter({
       {page.kind === 'list' ? (
         <LessonList
           lessons={lessons}
+          atStore={atStore}
           finished={finished}
           onLesson={again}
           onTry={() => show({ kind: 'store', lesson: null })}
@@ -102,6 +103,7 @@ export function PracticeCounter({
           lesson={page.lesson}
           saved={page.saved}
           next={after(page.lesson)}
+          left={lessons.some(({ id }) => !finished.has(id))}
           onContinue={again}
           onNext={back}
           onAgain={() => again(page.lesson)}
@@ -134,12 +136,14 @@ function PracticeStore({
     () => practiceNames(practice.userId, person.name),
     [practice.userId, person.name],
   );
-  const [{ staff, overview }] = useState(() =>
+  const [{ staff, overview, chat }] = useState(() =>
     practiceControls({
       hasPermission: start.hasPermission,
+      chats: start.chats,
+      name: person.name,
       names,
       storeName: PRACTICE_STORE_NAME,
-      now: Date.now(),
+      now: Date.now,
       hear,
     }),
   );
@@ -152,6 +156,9 @@ function PracticeStore({
         nameOf={(userId) => names[userId] ?? null}
         settings={{ staff }}
         overview={overview}
+        chat={chat}
+        chatAnnounces={false}
+        chatOversees={false}
         menuItems={[]}
         {...drafts}
         practiceBar={

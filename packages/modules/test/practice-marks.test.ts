@@ -2,7 +2,7 @@
 // themselves and by whoever manages Karyawan.
 import { afterEach, expect, test } from 'vitest';
 
-import { PRACTICE_LATER } from '@bolusi/core';
+import { PRACTICE_LATER, PRACTICE_LATER_OWN_PHONE } from '@bolusi/core';
 
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
@@ -34,4 +34,30 @@ test('a lesson is noted once for whoever did it; staff see their own, the owner 
     [h.cashierId, 'receive'],
     [h.technicianId, 'take'],
   ]);
+});
+
+test('whoever manages Karyawan starts someone’s Latihan over; staff cannot, not even their own', async () => {
+  const h = await openRepairHarness(7202);
+  open.push(h);
+  const marks = async () =>
+    (await h.queryPlatform('practiceMarks', {}, h.storeOwnerId)).rows.map((row) => {
+      const { userId, mark } = row as { userId: string; mark: string };
+      return [userId, mark];
+    });
+  for (const mark of [PRACTICE_LATER, PRACTICE_LATER_OWN_PHONE, 'receive']) {
+    await h.platform('markPractice', { mark }, h.cashierId);
+  }
+  await h.platform('markPractice', { mark: 'take' }, h.technicianId);
+
+  for (const by of [h.cashierId, h.technicianId]) {
+    await expect(h.platform('restartPractice', { userId: h.cashierId }, by)).rejects.toMatchObject({
+      code: 'PERMISSION_DENIED',
+    });
+  }
+  expect(await marks()).toHaveLength(4);
+
+  await h.platform('restartPractice', { userId: h.cashierId }, h.storeOwnerId);
+  expect(await marks()).toEqual([[h.technicianId, 'take']]);
+  await h.platform('markPractice', { mark: 'sell' }, h.cashierId);
+  expect(await marks()).toContainEqual([h.cashierId, 'sell']);
 });
