@@ -2029,10 +2029,19 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
         });
       }
       if (!(await chargedInFull(db, source, document, lookup))) {
-        return refuse('notCharged', {
+        const notCharged = refuse('notCharged', {
           code: 'PERMISSION_DENIED',
           details: { permissionId: MONEY_PERMISSION.refund, issue: 'the document is not charged' },
         });
+        // A phone that had not heard of a new fee or price gave back what the old one left over.
+        // The money is gone, so its record stands and an owner looks at it. Never on a document
+        // that cannot be charged yet: there the counter knew it had no say.
+        const settled = (await source.charge(db as unknown as Kysely<never>, lookup)) !== null;
+        const changed = settled
+          ? await ctx.unheardFrom?.(source.chargeChangedBy ?? [], [document.id])
+          : null;
+        if (changed == null) return notCharged;
+        ctx.stands?.(notCharged.refusal);
       }
       const balance = -(await documentBalance(db, store, document));
       const credit = depositKnown ?? balance;

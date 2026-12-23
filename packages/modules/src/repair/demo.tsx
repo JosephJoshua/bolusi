@@ -78,6 +78,7 @@ import {
 } from '../money/constants.js';
 import {
   DEMO_CLOSED_ACCOUNT_ENTRY_ID,
+  DEMO_REFUNDED_UNHEARD_ID,
   DEMO_CLOSED_ACCOUNT_ID,
   DEMO_COST_ENTRY_ID,
   DEMO_COST_NOTA_ID,
@@ -3448,6 +3449,13 @@ export function demoRepairRuntime(
         entryId: DEMO_CLOSED_ACCOUNT_ENTRY_ID,
         detectedAt: now - 40 * 60 * 60 * 1000,
         conflictKey: MONEY_CONFLICT_KEY.accountClosed,
+        authors: [DEMO_REPAIR_ROLES.counter.userId],
+      },
+      // A DP handed back whole while an owner had just set a fee.
+      {
+        entryId: DEMO_REFUNDED_UNHEARD_ID,
+        detectedAt: now - 15 * 60 * 60 * 1000,
+        conflictKey: MONEY_CONFLICT_KEY.refundedUnheard,
         authors: [DEMO_REPAIR_ROLES.counter.userId],
       },
       // Today's fuel was recorded above what its nota says.

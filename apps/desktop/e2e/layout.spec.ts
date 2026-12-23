@@ -910,6 +910,10 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByRole('tab', { name: /Metode atau laci nonaktif/ }).click();
     await page.getByTestId('repair.desk.attention.accountCloseds').waitFor();
     await check(`perlu-dicek-account-closed-${size}`);
+    // A DP given back before the counter heard of a new fee.
+    await page.getByRole('tab', { name: /Dikembalikan dengan biaya lama/ }).click();
+    await page.getByTestId('repair.desk.attention.refundedUnheards').waitFor();
+    await check(`perlu-dicek-refunded-unheard-${size}`);
     // A month of a monthly cost waits: "Catat" opens Kas's store-cost form filled in.
     await page.getByRole('tab', { name: /Biaya rutin belum dicatat/ }).click();
     await page.getByTestId('repair.desk.attention.recurringCosts').waitFor();

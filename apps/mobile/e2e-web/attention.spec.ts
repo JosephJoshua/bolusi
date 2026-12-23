@@ -63,6 +63,16 @@ test('an owner sees a bill that was paid on a servisan already cancelled', async
   await shoot(page, 'phone-paid-after-cancel');
 });
 
+test('an owner sees a DP given back before the counter heard of a new fee', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 760 });
+  await open(page, 'owner');
+  await readKind(page, 'refundedUnheard', 'Dikembalikan dengan biaya lama');
+  const row = page.getByTestId('attention.refundedUnheard.m-refunded-unheard');
+  await expect(row).toContainText('K7Q-0002');
+  await expect(row).toContainText('Periksa biayanya di servisan.');
+  await shoot(page, 'phone-refunded-unheard');
+});
+
 test('an owner marks a cash record that changed a count as checked', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 760 });
   await open(page, 'owner');

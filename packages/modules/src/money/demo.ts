@@ -511,6 +511,26 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     }),
   );
 
+  // A DP given back whole at a handover, on a phone that had not heard of the owner's new fee.
+  entries.push(
+    entry({
+      kind: 'payment_received',
+      account: CASH_ACCOUNT,
+      amount: 100_000,
+      createdAt: lastNight - 5 * HOUR,
+      ...document('t-demo-refunded', 'K7Q-0002'),
+    }),
+    entry({
+      id: DEMO_REFUNDED_UNHEARD_ID,
+      kind: 'refund_paid',
+      account: CASH_ACCOUNT,
+      amount: 100_000,
+      reason: 'Dikembalikan saat serah terima',
+      createdAt: lastNight - 3 * HOUR,
+      ...document('t-demo-refunded', 'K7Q-0002'),
+    }),
+  );
+
   // Paid into an account the owner had turned off, on a phone that had not heard.
   if (accounts.some((row) => row.id === DEMO_CLOSED_ACCOUNT_ID)) {
     entries.push(
@@ -1694,6 +1714,8 @@ export function demoQris(options: {
 export const DEMO_COST_ENTRY_ID = 'm-cost';
 /** A bill the demo's counter took on a servisan its owner had already cancelled. */
 export const DEMO_PAID_AFTER_CANCEL_ID = 'm-paid-cancelled';
+/** A DP the demo's counter gave back at a handover before it heard of a new fee. */
+export const DEMO_REFUNDED_UNHEARD_ID = 'm-refunded-unheard';
 /** A bank account the demo's owner turned off, and a payment a phone still took through it. */
 export const DEMO_CLOSED_ACCOUNT_ID = '01920000-0000-7000-8000-00000000a004';
 export const DEMO_CLOSED_ACCOUNT_ENTRY_ID = 'm-closed-account';

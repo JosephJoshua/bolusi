@@ -908,6 +908,7 @@
     "repairTypeTerms": "The owner changed this repair type. Pick the repair types again.",
     "intakePhotoMissing": "Take photos of the phone from every angle the store asks for first.",
     "feeBelowCharged": "The bill was already recorded on another device. Change the bill again.",
+    "feeChangedElsewhere": "This repair was already changed on another device. Change the fee again.",
     "priceBelowCharged": "The new total is below the bill already recorded. Use Lower the bill instead.",
     "notCancelled": "This repair isn’t cancelled.",
     "beforeCancel": "This change is dated before the servisan was cancelled. Check the phone’s date and time, then try again.",
@@ -1371,6 +1372,10 @@
       "title": "Inactive method or drawer",
       "into": "Check that the money really came into {account}.",
       "outOf": "Check that the money really left {account}."
+    },
+    "refundedUnheard": {
+      "title": "Given back at the old fee",
+      "note": "This repair’s fee was already changed on another device. Check the fee on the repair."
     },
     "notaMismatch": {
       "title": "Costs their nota does not match",

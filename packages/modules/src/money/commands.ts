@@ -139,6 +139,7 @@ export function refundOp(
     reason: string;
     reference: string | null;
     exchangeTo?: string;
+    reducedBy?: string;
   },
 ): OpDraft {
   return entryOp(ctx, MONEY_OP.refundPaid, { document, ...refund });
@@ -408,19 +409,23 @@ export async function refundHandler(
   const credit = Math.max(0, -money.balance);
   // Never lower the bill past what was paid: beyond that the refund's own rule refuses it.
   const backed = Math.min(input.amount, Math.max(0, money.paid));
-  const ops: OpDraft[] = [];
+  let reduction: OpDraft | null = null;
   if (backed > credit && ctx.colleagueHasPermission(ctx.userId, MONEY_PERMISSION.refund)) {
-    ops.push(reduceChargeOp(ctx, input.document, backed - credit, input.reason));
-  }
-  ops.push(
-    refundOp(ctx, input.document, {
-      account: input.account,
-      amount: input.amount,
+    reduction = entryOp(ctx, MONEY_OP.chargeReduced, {
+      document: input.document,
+      amount: backed - credit,
       reason: input.reason,
-      reference: input.reference,
-    }),
-  );
-  return { ops, result: null };
+      forRefund: true,
+    });
+  }
+  const refund = refundOp(ctx, input.document, {
+    account: input.account,
+    amount: input.amount,
+    reason: input.reason,
+    reference: input.reference,
+    ...(reduction === null ? {} : { reducedBy: reduction.entityId }),
+  });
+  return { ops: reduction === null ? [refund] : [reduction, refund], result: null };
 }
 
 export const reduceChargeInput = z

@@ -48,6 +48,12 @@ export interface MoneyDocumentSource {
    */
   charge(db: Kysely<never>, lookup: DocumentLookup): Promise<DocumentCharge | null>;
   /**
+   * The ops on the document's own record that change what it charges once it can be charged. Money
+   * given back by a phone that had not heard of one stands (rules.ts `refundPaidRule`). Absent for
+   * a kind charged in full as it is recorded.
+   */
+  readonly chargeChangedBy?: readonly string[];
+  /**
    * What the document costs as its records stand now, even before it can be charged (a repair's
    * quoted price while it is worked on): a DP is never more than this, less what was paid. 0 when
    * there is no price yet.
