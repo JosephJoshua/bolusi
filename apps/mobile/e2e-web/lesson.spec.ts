@@ -200,7 +200,9 @@ test('the hand glides from one answer to the next and never jumps', async ({ pag
   const jumps = seen.slice(1).filter(([at, x, y, shown], index) => {
     const [before, fromX, fromY, was] = seen[index]!;
     const far = Math.hypot(x! - fromX!, y! - fromY!);
-    return Math.min(shown!, was!) > 0.1 && far > 60 && far / (at! - before!) > 6;
+    // Seen a frame after it is moved, so what a stalled page catches up on belongs to the frame before.
+    const took = Math.max(at! - before!, before! - (seen[index - 1]?.[0] ?? before!));
+    return Math.min(shown!, was!) > 0.1 && far > 60 && far / took > 6;
   });
   expect(jumps).toEqual([]);
 });
