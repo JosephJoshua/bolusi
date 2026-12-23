@@ -372,7 +372,7 @@ from another number is answered 503, so WhatsApp sends it again after the owner 
 number. Then the API key is checked with Dualhook, sealed with `PAYMENT_SECRETS_KEY`, and never
 shown again. Without that key and `PUBLIC_URL` nothing can be linked. Every hour the server asks
 Dualhook how each number is, and the page says when one can no longer send. A personal number whose
-person is no longer a main owner is unlinked then.
+person is no longer a main owner is unlinked then, and its stores' messages are switched off.
 
 ## Current limits
 

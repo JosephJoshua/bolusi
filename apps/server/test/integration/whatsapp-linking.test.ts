@@ -9,6 +9,7 @@ import type { AuthDirectory } from '../../src/auth/directory.js';
 import { createSecretSealer } from '../../src/qris/seal.js';
 import { uuidv7 } from '../../src/uuidv7.js';
 import type { DualhookAccount, DualhookHealth } from '../../src/whatsapp/dualhook.js';
+import { resolveDeps, type ServerDeps } from '../../src/deps.js';
 import { checkLinks, dualhookAccount } from '../../src/whatsapp/linking.js';
 import { storeConnection } from '../../src/whatsapp/sends.js';
 import {
@@ -88,6 +89,19 @@ async function call(
   const json = (await res.json().catch(() => null)) as { error?: { code: string } } | null;
   return { status: res.status, json, code: json?.error?.code };
 }
+const hourlyLook = (asks: NonNullable<ServerDeps['whatsappHealth']> = whatsappHealth) =>
+  checkLinks(
+    resolveDeps({
+      forTenant: h.idb.forTenant,
+      now: () => h.clock.now(),
+      whatsappSealer: sealer,
+      whatsappHealth: asks,
+      publicUrl: 'https://toko.test',
+      authDirectory: {
+        findEveningTenants: () => Promise.resolve([tenantId]),
+      } as unknown as AuthDirectory,
+    }),
+  );
 const start = async (phoneNumber = '0811-1222-333', over = {}) =>
   (await call('POST', '/number', { storeId, phoneNumber, personal: false }, over))
     .json as WhatsAppNumber;
@@ -282,18 +296,9 @@ test('an hourly look with the old key does not undo a key saved meanwhile', asyn
   await arrives(begun);
   await call('PUT', `/number/${begun.id}/key`, { apiKey: KEY });
   h.clock.advance(3_600_000);
-  await checkLinks({
-    forTenant: h.idb.forTenant,
-    now: () => h.clock.now(),
-    whatsappSealer: sealer,
-    publicUrl: 'https://toko.test',
-    authDirectory: {
-      findEveningTenants: () => Promise.resolve([tenantId]),
-    } as unknown as AuthDirectory,
-    whatsappHealth: async () => {
-      await call('PUT', `/number/${begun.id}/key`, { apiKey: `${KEY}-baru` });
-      return 'refused';
-    },
+  await hourlyLook(async () => {
+    await call('PUT', `/number/${begun.id}/key`, { apiKey: `${KEY}-baru` });
+    return 'refused';
   });
   expect((await read())!.healthy).toBe(true);
 });
@@ -320,16 +325,7 @@ test('the hourly look notices a link that stopped, and one that works again', as
   const look = async (says: DualhookHealth) => {
     health = says;
     h.clock.advance(3_600_000);
-    await checkLinks({
-      forTenant: h.idb.forTenant,
-      now: () => h.clock.now(),
-      whatsappSealer: sealer,
-      whatsappHealth,
-      publicUrl: 'https://toko.test',
-      authDirectory: {
-        findEveningTenants: () => Promise.resolve([tenantId]),
-      } as unknown as AuthDirectory,
-    });
+    await hourlyLook();
     return (await read())!.healthy;
   };
   expect(await look('blocked')).toBe(false);
@@ -502,19 +498,24 @@ describe("an owner's own WhatsApp", () => {
     await h.idb.db.deleteFrom('userRoles').where('userId', '=', ownerId).execute();
     expect(await sender(storeId)).toBeNull();
     expect((await seen(storeId, device, yohana)).number).toMatchObject({ healthy: false });
-    await checkLinks({
-      forTenant: h.idb.forTenant,
-      now: () => h.clock.now(),
-      whatsappSealer: sealer,
-      whatsappHealth,
-      publicUrl: 'https://toko.test',
-      authDirectory: {
-        findEveningTenants: () => Promise.resolve([tenantId]),
-      } as unknown as AuthDirectory,
-    });
+    await hourlyLook();
     expect((await seen(storeId, device, yohana)).number).toBeNull();
     // Nothing more is kept from it.
     expect(await arrives(begun, OWN_DIGITS, 'm2')).toBe(200);
     expect(await words()).toEqual(['m1']);
+  });
+
+  test('a main owner again, they pick its stores again', async () => {
+    const begun = await linkOwn();
+    await startOwn(otherStoreId, otherDevice);
+    const roles = await h.idb.db
+      .deleteFrom('userRoles')
+      .where('userId', '=', ownerId)
+      .returningAll()
+      .execute();
+    await hourlyLook();
+    await h.idb.db.insertInto('userRoles').values(roles).execute();
+    expect((await startOwn()).json).toMatchObject({ id: begun.id, otherStores: [] });
+    expect((await seen(otherStoreId, otherDevice)).number).toBeNull();
   });
 });
