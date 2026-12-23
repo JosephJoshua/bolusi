@@ -15,6 +15,7 @@ import {
   type ReturnBackLine,
   type PiecesForm,
   type SaleReturn,
+  returnHint,
 } from '../sale-return.js';
 import { ReturnStatus } from './CancelStatus.js';
 
@@ -130,6 +131,8 @@ export function ReturnSaleDialog({
             label={tsales('sales.return.reason')}
             value={sale.reason}
             onChange={(event) => sale.setReason(event.target.value)}
+            // Here, not beside the amount in the footer, where it would push the buttons down.
+            hint={held || sale.ready ? undefined : returnHint(sale)}
             data-testid={`${testId}.reason`}
           />
         )}

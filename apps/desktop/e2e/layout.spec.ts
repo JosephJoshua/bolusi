@@ -450,6 +450,10 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
       .getByTestId(/^sales\.desk\.history\.sale\.return\.line\.[^.]+\.cause\.store$/)
       .first()
       .click();
+    // The button is off until a reason is written, and the dialog says so.
+    await expect(page.getByTestId('sales.desk.history.sale.return')).toContainText(
+      /Tulis alasan\sretur\./,
+    );
     await page.getByTestId('sales.desk.history.sale.return.reason').fill('Retak di sudut');
     await check(`jual-return-ask-${size}`);
     await page.getByTestId('sales.desk.history.sale.return.primary').click();
@@ -480,6 +484,9 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     // Klaim garansi: the tempered glass cracked by itself, swapped for the same one at once.
     await page.getByTestId('sales.desk.history.sale.more').click();
     await page.getByRole('menuitem', { name: 'Klaim garansi' }).click();
+    await expect(page.getByTestId('sales.desk.history.sale.claim')).toContainText(
+      /tulis\skerusakannya\./,
+    );
     await page.getByTestId('sales.desk.history.sale.claim.reason').fill('Retak sendiri');
     await page.getByTestId('sales.desk.history.sale.claim.cause.supplier').click();
     await check(`jual-claim-${size}`);
@@ -489,6 +496,9 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     // Batalkan penjualan: the counter gives a reason and asks an owner or Manajer.
     await page.getByTestId('sales.desk.history.sale.more').click();
     await page.getByRole('menuitem', { name: 'Batalkan penjualan' }).click();
+    await expect(page.getByTestId('sales.desk.history.sale.cancel')).toContainText(
+      /Tulis alasan\spembatalan\./,
+    );
     await page.getByTestId('sales.desk.history.sale.cancel.reason').fill('Salah ukuran');
     await check(`jual-cancel-ask-${size}`);
     await page.getByTestId('sales.desk.history.sale.cancel.primary').click();

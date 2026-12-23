@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { useActionRunner, useDoneNote, type ActionRunner } from '../screen-kit/index.js';
 
 import type { RusakCause } from '../inventory/constants.js';
+import { ti } from '../inventory/i18n.js';
 
 import { MAX_DISCOUNT_REASON, SALES_PERMISSION } from './constants.js';
 import { tsales } from './i18n.js';
@@ -139,4 +140,11 @@ export function useWarrantyClaim(saleId: string, now: number): WarrantyClaim {
       });
     },
   };
+}
+
+/** What the claim still needs before the item is swapped: the item and what is wrong, or the cause. */
+export function claimHint(claim: Pick<WarrantyClaim, 'itemId' | 'reason' | 'cause'>): string {
+  return claim.itemId !== null && claim.reason.trim() !== '' && claim.cause === null
+    ? ti('inventory.rusak.causeHint')
+    : tsales('sales.claim.reasonHint');
 }

@@ -36,6 +36,7 @@ export function CancelSaleDialog({
       banner={
         <ActionError errorCode={cancel.runner.errorCode} onDismiss={cancel.runner.clearError} />
       }
+      note={held || cancel.reason.trim() !== '' ? null : tsales('sales.cancel.reasonHint')}
       footer={
         <>
           <Button
