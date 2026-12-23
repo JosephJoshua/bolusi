@@ -1010,6 +1010,7 @@ function CounterPages({
   const practiceStart: PracticeStart = {
     tasks: jobsOf(placesShown, repair),
     hasPermission: repair.hasPermission,
+    limitOf: repair.limitOf,
   };
   const openPractice = (): void => onPractice?.(practiceStart);
   const practiceOffer =

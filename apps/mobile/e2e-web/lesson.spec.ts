@@ -466,6 +466,17 @@ test('an owner learns Terima barang datang', async ({ page }) => {
   ]);
 });
 
+test('a Kasir learns Terima barang datang, with no price to write', async ({ page }) => {
+  await follow(page, 'counter', 'arrive', [
+    ['Tekan Barang.', 'shell-tabs.items'],
+    ['Tekan Belanja.', 'items.sections.orders'],
+    ['Pilih Sumber Jaya Sparepart.', 'purchasing.orders.row.po-5'],
+    ['Tekan Terima barang.', 'purchasing.order.receive'],
+    ['Yang datang hanya 1 charger. Tekan\u00a0−.', 'purchasing.receive.line.item-40.qty.decrease'],
+    ['Tekan Terima barang.', 'purchasing.receive.primary'],
+  ]);
+});
+
 test('an owner learns Pesan ke supplier', async ({ page }) => {
   await follow(page, 'owner', 'order', [
     ['Tekan Barang.', 'shell-tabs.items'],

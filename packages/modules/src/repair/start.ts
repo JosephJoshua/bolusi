@@ -51,4 +51,6 @@ export function workNowFilter(userId: string): ListTicketsInput['filter'] {
 export interface PracticeStart {
   readonly tasks: readonly StartTask[];
   readonly hasPermission: (permission: string) => boolean;
+  /** Up to how much, null without a limit (`ModulePort.limitOf`). */
+  readonly limitOf: (permission: string) => number | null;
 }

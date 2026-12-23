@@ -1703,6 +1703,7 @@ export default function App(props: AppProps): React.JSX.Element {
       : {
           tasks: jobsOf(placesShown, practisedFrom),
           hasPermission: practisedFrom.hasPermission,
+          limitOf: practisedFrom.limitOf,
         };
   const openPractice =
     onPractice === undefined || practiceStart === undefined

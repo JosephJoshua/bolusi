@@ -1,18 +1,40 @@
 // Latihan's made-up store (src/repair/practice.tsx) and the way out of the app it closes
 // (src/shared/outside.ts).
-import { afterEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest';
 
-import { OWNER_POWER_PERMISSIONS, refusalKeyOf } from '@bolusi/core';
+import { OWNER_POWER_PERMISSIONS, PLATFORM_PERMISSION, refusalKeyOf } from '@bolusi/core';
+import { initI18n } from '@bolusi/i18n';
 
 import { MONEY_PERMISSION } from '../src/money/constants.js';
+import { NOTES_PERMISSION } from '../src/notes/constants.js';
 import { PAY_PERMISSION } from '../src/pay/constants.js';
 import { REPAIR_PERMISSION } from '../src/repair/constants.js';
+import { readAttention } from '../src/repair/attention.js';
+import { DEMO_REPAIR_ROLES } from '../src/repair/demo.js';
+import { opensAttention } from '../src/repair/flows.js';
+import { outcomeOf } from '../src/repair/lesson.js';
+import { lessonsFor } from '../src/repair/lessons.js';
 import { practiceRuntime } from '../src/repair/practice.js';
+import type { StartTask } from '../src/repair/start.js';
+import {
+  permissionsFor,
+  PRESET_ROLE_ABILITIES,
+  ROLE_ABILITIES,
+  toggleAbility,
+  type RoleAbilityId,
+} from '../src/role-abilities.js';
 import { heldInPractice, holdOutside } from '../src/shared/outside.js';
 
+/** Asking the assistant and notes: the made-up store has neither. */
+const NOT_THERE: readonly string[] = [
+  PLATFORM_PERMISSION.aiAsk,
+  ...Object.values(NOTES_PERMISSION),
+];
 const NOW = Date.UTC(2026, 11, 22, 3);
 const everything = (): boolean => true;
+const unlimited = (): number | null => null;
 
+beforeAll(() => void initI18n({ locale: 'id' }));
 let release: (() => void) | undefined;
 afterEach(() => release?.());
 
@@ -21,7 +43,7 @@ describe('the practice store', () => {
     const count = async (runtime: ReturnType<typeof practiceRuntime>): Promise<number> =>
       (await runtime.query('listTickets', { filter: {}, sort: 'createdAt.desc', limit: 100 })).rows
         .length;
-    const start = { tasks: ['work'] as const, hasPermission: everything };
+    const start = { tasks: ['work'] as const, hasPermission: everything, limitOf: unlimited };
     const first = practiceRuntime(start, NOW);
     const seeded = await count(first);
     const open = (
@@ -45,6 +67,7 @@ describe('the practice store', () => {
       {
         tasks: ['receive', 'handover', 'sell'],
         hasPermission: (permission) => permission !== MONEY_PERMISSION.countCash,
+        limitOf: unlimited,
       },
       NOW,
     );
@@ -55,14 +78,125 @@ describe('the practice store', () => {
   });
 
   test('someone who works the counter and the bench practises both', () => {
-    const both = practiceRuntime({ tasks: ['receive', 'work'], hasPermission: everything }, NOW);
+    const both = practiceRuntime(
+      { tasks: ['receive', 'work'], hasPermission: everything, limitOf: unlimited },
+      NOW,
+    );
     expect(both.hasPermission(REPAIR_PERMISSION.intake)).toBe(true);
     expect(both.hasPermission(REPAIR_PERMISSION.work)).toBe(true);
   });
 
+  describe('someone with a role of their own has all of it there', () => {
+    /** A role the owner made: `abilities` on, and `limited` where the role has limits. */
+    const made = (abilities: readonly RoleAbilityId[], limited = false) => {
+      const held = permissionsFor(new Set(abilities));
+      return {
+        hasPermission: (permission: string) => held.includes(permission),
+        limitOf: (permission: string) => (!held.includes(permission) ? 0 : limited ? 25_000 : null),
+      };
+    };
+    // Every switch on its own, at the counter, the bench, both and neither.
+    test.each(ROLE_ABILITIES.map(({ id }) => id as RoleAbilityId))('%s', async (id) => {
+      const role = made([...toggleAbility(new Set(), id, true)] as RoleAbilityId[]);
+      const theirs = permissionsFor(toggleAbility(new Set(), id, true)).filter(
+        (permission) => permission !== PAY_PERMISSION.own && !NOT_THERE.includes(permission),
+      );
+      for (const tasks of [[], ['receive', 'sell'], ['work'], ['work', 'receive']] as const) {
+        const runtime = practiceRuntime({ tasks, ...role }, NOW);
+        const { hasPermission } = runtime;
+        expect(theirs.filter((permission) => !hasPermission(permission))).toEqual([]);
+        // And nothing more: neither shown, nor done when asked for anyway.
+        const more = DEMO_REPAIR_ROLES.owner.permissions.filter(
+          (permission) => hasPermission(permission) && !theirs.includes(permission),
+        );
+        expect(more).toEqual([]);
+        if (opensAttention(runtime)) await readAttention(runtime, NOW);
+      }
+    });
+
+    test('a Kasir who also orders goes through with it', async () => {
+      const buyer = made([...PRESET_ROLE_ABILITIES.cashier, 'stockBuy']);
+      const { purchasing } = practiceRuntime({ tasks: ['receive', 'sell'], ...buyer }, NOW);
+      await expect(
+        purchasing!.run('addSupplier', { name: 'Toko Baru', phone: null, note: null }),
+      ).resolves.toMatchObject({ supplierId: expect.any(String) as string });
+      const kasir = made(PRESET_ROLE_ABILITIES.cashier);
+      const plain = practiceRuntime({ tasks: ['receive', 'sell'], ...kasir }, NOW);
+      await expect(
+        plain.purchasing!.run('addSupplier', { name: 'Toko Baru', phone: null, note: null }),
+      ).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    });
+
+    test('is limited there where they are for real, by the made-up store’s amounts', () => {
+      const abilities = [...PRESET_ROLE_ABILITIES.cashier, 'repairDiscount'] as const;
+      const limitOf = (limited: boolean) =>
+        practiceRuntime({ tasks: ['receive', 'sell'], ...made(abilities, limited) }, NOW).limitOf(
+          REPAIR_PERMISSION.discount,
+        );
+      expect(limitOf(true)).toBe(DEMO_REPAIR_ROLES.manager.limits[REPAIR_PERMISSION.discount]);
+      expect(limitOf(false)).toBeNull();
+    });
+
+    test('checks the payments of the counter, but not over an owner', async () => {
+      const checker = made([...PRESET_ROLE_ABILITIES.cashier, 'moneyCheck']);
+      const { money } = practiceRuntime({ tasks: ['receive', 'sell'], ...checker }, NOW);
+      const check = (entryId: string) =>
+        money!.run('checkPayment', { entryId, outcome: 'matched' }).then(
+          () => 'checked',
+          (error: unknown) => refusalKeyOf(error),
+        );
+      const { rows } = await money!.query('paymentChecks', {});
+      const waiting = rows.find((row) => row.checkedOutcome === null)!;
+      expect(await check(waiting.id)).toBe('checked');
+      const missing = rows.find((row) => row.checkedOutcome === 'missing')!;
+      expect(await check(missing.id)).toBe('money.refusal.checkedByOwner');
+    });
+
+    test('is offered the lessons they can finish', () => {
+      const lessons = (tasks: readonly StartTask[], ...abilities: RoleAbilityId[]) =>
+        lessonsFor({ tasks, ...made(abilities) }).map(({ id }) => id);
+      const { cashier } = PRESET_ROLE_ABILITIES;
+      // The request to answer asks for a discount.
+      expect(lessons(['receive'], ...cashier, 'moneyRefund')).not.toContain('decide');
+      expect(lessons(['receive'], ...cashier, 'repairDiscount')).toContain('decide');
+      // The customer pays as the phone goes home.
+      expect(lessons(['handover'], 'repairView', 'repairHandover')).not.toContain('handover');
+      expect(lessons(['handover'], ...cashier)).toContain('handover');
+    });
+
+    test('counts a delivery in with its price only where they buy', async () => {
+      const outcome = (abilities: readonly RoleAbilityId[], unitCost: number | undefined) =>
+        outcomeOf(
+          lessonsFor({ tasks: ['receive'], ...made(abilities) }).find(({ id }) => id === 'arrive')!,
+          'receiveOrder',
+          {
+            lines: [{ itemId: 'item-40', qty: 1, ...(unitCost === undefined ? {} : { unitCost }) }],
+          },
+        );
+      const { cashier } = PRESET_ROLE_ABILITIES;
+      expect(outcome(cashier, undefined)).toBe('done');
+      expect(outcome([...cashier, 'stockBuy'], undefined)).toBe('missed');
+      expect(outcome([...cashier, 'stockBuy'], 90_000)).toBe('done');
+    });
+
+    test('is no owner there, whatever else they may do', async () => {
+      const all = made(ROLE_ABILITIES.map(({ id }) => id as RoleAbilityId));
+      const { money, pay } = practiceRuntime({ tasks: ['work', 'receive'], ...all }, NOW);
+      expect(OWNER_POWER_PERMISSIONS.filter((id) => money!.hasPermission(id))).toEqual([]);
+      expect(pay!.hasPermission(PAY_PERMISSION.manage)).toBe(false);
+    });
+
+    test('a lesson keeps to what whoever it is told of may do', () => {
+      const start = { tasks: ['receive', 'sell'] as const, hasPermission: everything };
+      const told = practiceRuntime({ ...start, limitOf: unlimited }, NOW, 'counter');
+      expect(told.hasPermission(REPAIR_PERMISSION.intake)).toBe(true);
+      expect(told.hasPermission(REPAIR_PERMISSION.discount)).toBe(false);
+    });
+  });
+
   test('keeps what an owner decides from someone who only stands in for one', async () => {
     const settle = async (hasPermission: (permission: string) => boolean) => {
-      const { money } = practiceRuntime({ tasks: [], hasPermission }, NOW);
+      const { money } = practiceRuntime({ tasks: [], hasPermission, limitOf: unlimited }, NOW);
       const { entryId } = (await money!.run('moveCash', {
         kind: 'deposit',
         amount: 50_000,
@@ -84,7 +218,7 @@ describe('the practice store', () => {
 
   test('has someone else check a deposit of theirs, unless they are an owner', async () => {
     const check = async (hasPermission: (permission: string) => boolean) => {
-      const { money } = practiceRuntime({ tasks: [], hasPermission }, NOW);
+      const { money } = practiceRuntime({ tasks: [], hasPermission, limitOf: unlimited }, NOW);
       const { entryId } = (await money!.run('moveCash', {
         kind: 'deposit',
         amount: 50_000,
@@ -103,7 +237,10 @@ describe('the practice store', () => {
   test('prints nothing and says so', async () => {
     const heard = vi.fn();
     release = holdOutside(heard);
-    const { printing } = practiceRuntime({ tasks: ['receive'], hasPermission: everything }, NOW);
+    const { printing } = practiceRuntime(
+      { tasks: ['receive'], hasPermission: everything, limitOf: unlimited },
+      NOW,
+    );
     await printing!.output({} as never, {} as never);
     expect(heard).toHaveBeenCalledWith('print');
   });

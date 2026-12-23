@@ -566,6 +566,12 @@ const arrive: Lesson = {
   ],
 };
 
+/** For whoever counts a delivery in without its prices: only who buys is asked what a piece cost. */
+const arriveUnpriced: Lesson = {
+  ...arrive,
+  done: { ...arrive.done, when: ({ lines }) => has(lines, { itemId: 'item-40', qty: 1 }) },
+};
+
 const count: Lesson = {
   id: 'count',
   done: {
@@ -1368,10 +1374,24 @@ type May = (permission: string) => boolean;
 
 /** The jobs that are not on Mulai, each for whoever may do it. */
 const MORE: readonly { readonly lesson: Lesson; readonly may: (may: May) => boolean }[] = [
-  { lesson: decide, may: (may) => opensAttention({ hasPermission: may }) },
+  // The request it answers asks for a discount.
+  {
+    lesson: decide,
+    may: (may) => opensAttention({ hasPermission: may }) && may(REPAIR_PERMISSION.discount),
+  },
   {
     lesson: arrive,
-    may: (may) => may(INVENTORY_PERMISSION.read) && may(INVENTORY_PERMISSION.receive),
+    may: (may) =>
+      may(INVENTORY_PERMISSION.read) &&
+      may(INVENTORY_PERMISSION.receive) &&
+      may(PURCHASING_PERMISSION.buy),
+  },
+  {
+    lesson: arriveUnpriced,
+    may: (may) =>
+      may(INVENTORY_PERMISSION.read) &&
+      may(INVENTORY_PERMISSION.receive) &&
+      !may(PURCHASING_PERMISSION.buy),
   },
   {
     lesson: unpack,
@@ -1416,14 +1436,21 @@ const SHOP_DAY = ['open', 'repair', 'sell', 'stock', 'team', 'decide'] as const;
 const DECIDING_DAY = ['decide', 'open', 'stock', 'team', 'sell', 'repair'] as const;
 
 /** The lessons for what this person may do, in the order to go through them. */
-export function lessonsFor({ tasks, hasPermission }: PracticeStart): readonly Lesson[] {
+export function lessonsFor({
+  tasks,
+  hasPermission,
+}: Omit<PracticeStart, 'limitOf'>): readonly Lesson[] {
   const parts =
     hasPermission(INVENTORY_PERMISSION.read) && hasPermission(INVENTORY_PERMISSION.useParts);
   // Whoever sets the rules of Absen does not clock in themselves.
   const clocks = hasPermission(PAY_PERMISSION.clock) && !hasPermission(PAY_PERMISSION.manage);
   const daily = [
     ...(clocks ? [clock] : []),
-    ...tasks.flatMap((task) => LESSONS[task]).filter((lesson) => lesson !== part || parts),
+    ...tasks
+      .flatMap((task) => LESSONS[task])
+      .filter((lesson) => lesson !== part || parts)
+      // The customer pays as the phone goes home.
+      .filter((lesson) => lesson !== handover || hasPermission(MONEY_PERMISSION.receive)),
   ];
   const more = MORE.filter(({ may }) => may(hasPermission)).map(({ lesson }) => lesson);
   return inOrder([...daily, ...more], opensAttention({ hasPermission }) ? DECIDING_DAY : SHOP_DAY);

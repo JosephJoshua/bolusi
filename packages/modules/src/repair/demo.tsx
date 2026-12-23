@@ -312,6 +312,7 @@ export const DEMO_REPAIR_ROLES = {
       ...ROLE_BASE_PERMISSIONS,
       P.read,
       P.intake,
+      P.work,
       P.quoteChange,
       P.hideIntakeOptions,
       P.cancel,
@@ -389,15 +390,18 @@ const DEMO_ACCOUNTS = [
 ] as const;
 export type DemoRepairRole = keyof typeof DEMO_REPAIR_ROLES;
 
+/** Someone of the made-up store, with what they may do there and up to how much. */
+interface DemoPerson {
+  readonly userId: string;
+  readonly name: string;
+  readonly permissions: readonly string[];
+  readonly limits?: Readonly<Record<string, number>>;
+}
+
 /** `ModulePort.limitOf` for a demo actor: their limit when they have one, else none if held. */
-function demoLimitOf(
-  actor: (typeof DEMO_REPAIR_ROLES)[DemoRepairRole],
-  permitted: ReadonlySet<string>,
-  id: string,
-): number | null {
+function demoLimitOf(actor: DemoPerson, permitted: ReadonlySet<string>, id: string): number | null {
   if (!permitted.has(id)) return 0;
-  const limits = (actor as { readonly limits?: Readonly<Record<string, number>> }).limits ?? {};
-  return limits[id] ?? null;
+  return actor.limits?.[id] ?? null;
 }
 
 const DEMO_TENANT_ID = '01920000-0000-7000-8000-0000000000de';
@@ -1328,10 +1332,10 @@ export interface DemoRepairOptions {
    */
   readonly offers?: ((permission: string) => boolean) | undefined;
   /**
-   * For Latihan: whether the person practising is an owner for real. Someone who is not can stand
-   * in for the made-up owner, and what only an owner decides stays closed to them.
+   * For Latihan: what the person practising may do, instead of what the made-up person they stand in
+   * for may.
    */
-  readonly practisingOwner?: boolean | undefined;
+  readonly practising?: Pick<DemoPerson, 'permissions' | 'limits'> | undefined;
   /** Barcode labels print as a phone's: A4 sheets, not the counter PC's label roll. */
   readonly labelSheets?: boolean | undefined;
 }
@@ -1409,11 +1413,6 @@ function demoMay(userId: string, permission: string): boolean {
   return permissions.includes(permission);
 }
 
-/** Whether they hold an owner's power, as the rules ask it (money/rules.ts). */
-function demoOwner(userId: string): boolean {
-  return OWNER_POWER_PERMISSIONS.some((permission) => demoMay(userId, permission));
-}
-
 /** Everyone has answered the offer of Latihan, and two of Karyawan have done some lessons. */
 function demoPractised(now: number): readonly PracticeMarkRow[] {
   const mark = (role: DemoRepairRole, what: string): PracticeMarkRow => ({
@@ -1446,12 +1445,18 @@ export function demoRepairRuntime(
     settled = false,
     messaging = false,
     offers = () => true,
-    practisingOwner = true,
+    practising,
   }: DemoRepairOptions = {},
 ): DemoRepairRuntime {
   HARNESS_NOW = now;
   const clock = demoClock(now);
-  let actor: (typeof DEMO_REPAIR_ROLES)[DemoRepairRole] = DEMO_REPAIR_ROLES[role];
+  let actor: DemoPerson = { ...DEMO_REPAIR_ROLES[role], ...practising };
+  /** What anyone here may do: whoever acts by their own permissions, a colleague by their role's. */
+  const may = (userId: string, permission: string): boolean =>
+    userId === actor.userId ? actor.permissions.includes(permission) : demoMay(userId, permission);
+  /** Whether they hold an owner's power, as the rules ask it (money/rules.ts). */
+  const holdsOwnerPower = (userId: string): boolean =>
+    OWNER_POWER_PERMISSIONS.some((permission) => may(userId, permission));
   const seeded = [...seedTickets(settled), ...(volume === 'store' ? storeTickets() : [])].map(
     (one): TicketDetailRow =>
       messaging && one.location === 'in_store' && one.customerPhone !== null
@@ -2944,7 +2949,7 @@ export function demoRepairRuntime(
   }
 
   function requireTechnician(userId: string): void {
-    if (demoMay(userId, P.work)) return;
+    if (may(userId, P.work)) return;
     throw REPAIR_REFUSALS.refuse('notTechnician', { code: 'VALIDATION_FAILED' });
   }
 
@@ -3182,7 +3187,7 @@ export function demoRepairRuntime(
       accounts: DEMO_ACCOUNTS,
       actor: () => actor.userId,
       nameOf: (userId) => DEMO_NAMES.get(userId) ?? null,
-      holds: (permission) => (actor.permissions as readonly string[]).includes(permission),
+      holds: (permission) => actor.permissions.includes(permission),
       limitOf: (permission) => demoLimitOf(actor, new Set(actor.permissions), permission),
       rolesHeld: () => DEMO_ROLES.filter((row) => row.heldBy === actor.userId).map((row) => row.id),
       priceOf: ({ kind, id }) => {
@@ -3198,7 +3203,7 @@ export function demoRepairRuntime(
       depositorsWith: (customerId) => salesDemo?.depositorsWith(customerId) ?? [],
       recordsOf,
       storeId: DEMO_STORE_ID,
-      isOwner: (userId) => demoOwner(userId) && (userId !== actor.userId || practisingOwner),
+      isOwner: holdsOwnerPower,
       approvedCashOut: ({ entryId, kind, drawer }) =>
         Math.max(
           0,
@@ -3655,7 +3660,7 @@ export function demoRepairRuntime(
     actor: () => ({
       userId: actor.userId,
       permissions: [...permitted],
-      limits: (actor as { readonly limits?: Readonly<Record<string, number>> }).limits ?? {},
+      limits: actor.limits ?? {},
     }),
     staff: [...DEMO_NAMES].map(([id, name]) => ({ id, name })),
     former: [{ id: 'u-yohan', name: 'Yohan Tabuni' }],
@@ -3702,7 +3707,7 @@ export function demoRepairRuntime(
     hasPermission: (id: string) => permitted.has(id),
     limitOf: (id: string) => demoLimitOf(actor, permitted, id),
     newId: () => `t-new-${String(counter)}-${String(Math.random()).slice(2, 8)}`,
-    colleagueHasPermission: (userId: string, id: string) => demoMay(userId, id),
+    colleagueHasPermission: may,
     subscribe: (listener: () => void) => {
       listeners.add(listener);
       return () => listeners.delete(listener);
@@ -4041,13 +4046,13 @@ export function demoRepairRuntime(
       deviceId: 'd-demo',
       userId: actor.userId,
     }),
-    holds: demoMay,
+    holds: may,
     permissionOf: (opType) =>
       modules
         .map(([{ operations }]) => (operations as Declarations)[opType])
         .find((declared) => declared !== undefined)?.permission,
     read: (query, input) => {
-      if (!demoMay(actor.userId, query.permission)) {
+      if (!holds(query.permission)) {
         return Promise.reject(new DomainError('PERMISSION_DENIED', { target: query.name }));
       }
       // The module that declares it; one only commands ask goes by whose permission it needs.
