@@ -77,7 +77,7 @@ export const AheadRes = z.object({
     z.object({
       kind: z.enum(AHEAD_STEPS),
       amount: zRupiah,
-      /** Alone it is enough to stay above "Batas aman". */
+      /** Alone it covers what is missing on the lowest day: to Rp 0, or above it to "Batas aman". */
       closes: z.boolean(),
       /** Phones, servisan and sales owed on, or kinds of parts. */
       count: z.number().int().optional(),

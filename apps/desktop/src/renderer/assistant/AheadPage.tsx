@@ -74,6 +74,16 @@ export function AheadPage({
   const ahead = useAhead<AheadModel, ChartsFailure>(controls.ahead);
   const { shown, failed, stores, state } = ahead;
   const form = useAheadForm(controls.aheadSettings, shown?.settings.current ?? null, ahead.reload);
+  const steps =
+    shown === null || shown.steps.length === 0 ? null : (
+      <Section title={t('auth.ahead.steps')} testId={`${TEST_ID}.steps`}>
+        <ul className="flex flex-col divide-y divide-border border-y border-border">
+          {shown.steps.map((step) => (
+            <Step key={step.kind} step={step} onOpen={onOpen} />
+          ))}
+        </ul>
+      </Section>
+    );
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={TEST_ID}>
       <PageHeader title={t('auth.ahead.title')} />
@@ -131,35 +141,35 @@ export function AheadPage({
                 state.kind === 'loading' && 'opacity-50',
               )}
             >
-              <Card testId={`${TEST_ID}.headline`}>
-                <div className="flex flex-col gap-4">
+              <div className="flex flex-col gap-6">
+                <Card testId={`${TEST_ID}.headline`}>
                   <Headline headline={shown.headline} />
-                  {shown.chart === null ? null : (
-                    <div className="flex flex-col gap-2">
-                      <TrendChart
-                        points={shown.chart.points}
-                        kind={shown.chart.kind}
-                        formatTick={shown.chart.tick}
-                        legend={shown.chart.legend}
-                        resting={shown.chart.resting}
-                        label={`${shown.chart.label}. ${shown.headline.title}`}
-                        testId={`${TEST_ID}.chart`}
-                      />
-                      <p className="text-small text-text-muted">{shown.chart.note}</p>
-                    </div>
-                  )}
-                </div>
-              </Card>
-              <Columns>
-                {shown.steps.length === 0 ? null : (
-                  <Section title={t('auth.ahead.steps')} testId={`${TEST_ID}.steps`}>
-                    <ul className="flex flex-col divide-y divide-border border-y border-border">
-                      {shown.steps.map((step) => (
-                        <Step key={step.kind} step={step} onOpen={onOpen} />
-                      ))}
-                    </ul>
-                  </Section>
+                </Card>
+                {/* Side by side where both fit; else what to do comes first when money runs short. */}
+                {shown.chart === null && steps === null ? null : (
+                  <div className="grid grid-cols-[repeat(auto-fit,minmax(26rem,1fr))] items-start gap-x-10 gap-y-6">
+                    {shown.headline.tone === 'short' ? steps : null}
+                    {shown.chart === null ? null : (
+                      <Card>
+                        <div className="flex flex-col gap-2">
+                          <TrendChart
+                            points={shown.chart.points}
+                            kind={shown.chart.kind}
+                            formatTick={shown.chart.tick}
+                            legend={shown.chart.legend}
+                            resting={shown.chart.resting}
+                            label={`${shown.chart.label}. ${shown.headline.title}`}
+                            testId={`${TEST_ID}.chart`}
+                          />
+                          <p className="text-small text-text-muted">{shown.chart.note}</p>
+                        </div>
+                      </Card>
+                    )}
+                    {shown.headline.tone === 'short' ? null : steps}
+                  </div>
                 )}
+              </div>
+              <Columns>
                 <Coming coming={shown.coming} />
                 <Section title={t('auth.ahead.now')} testId={`${TEST_ID}.now`}>
                   <Lines
@@ -298,7 +308,7 @@ function Step({
         </div>
         <p className="break-words text-small text-text-muted">{detail}</p>
         {closes === null && open === null ? null : (
-          <div className="mt-1 flex flex-wrap items-center gap-3">
+          <div className="mt-1 flex flex-wrap items-center gap-x-5 gap-y-1">
             {closes === null ? null : <Chip label={closes} icon={Check} tone="success" />}
             {open === null ? null : (
               <Button
@@ -306,7 +316,7 @@ function Step({
                 size="sm"
                 label={open.label}
                 onClick={() => onOpen(open.place)}
-                className={closes === null ? '-ml-2' : undefined}
+                className="-ml-2"
                 data-testid={`${TEST_ID}.step.${kind}.open`}
               />
             )}
@@ -470,7 +480,7 @@ function SettingsDialog({
             data-testid={`${TEST_ID}.form.safe`}
           />
           {suggested === null || form.safe === suggested ? null : (
-            <div className="flex flex-wrap items-center gap-x-3">
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-2">
               <Button
                 variant="secondary"
                 label={t('auth.ahead.settings.suggest', { amount: formatMoney(suggested) })}

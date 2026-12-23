@@ -18,7 +18,10 @@ export interface Advice {
   readonly kind: AdviceKind;
   /** What it can bring in, or keep until the lowest day has passed; `bill`: what the bill is. */
   readonly amount: number;
-  /** Alone it is enough for the money to stay above "Batas aman"; false when nothing is missing. */
+  /**
+   * Alone it covers what is missing: down to nothing when the money runs out, else to "Batas aman".
+   * False when nothing is missing.
+   */
   readonly closes: boolean;
   /** Phones waiting, customers owing, or kinds of parts lying still. */
   readonly count?: number;
@@ -115,6 +118,9 @@ export function cashAdvice(
   ];
   // Past the gap a step brings no more, so of two that close it the easier comes first.
   const ease = ({ step }: Weighed): number => ADVICE_KINDS.indexOf(step.kind);
+  // What the headline says is missing: with nothing left, "Batas aman" comes after.
+  const { left } = forecast.lowest;
+  const missing = left < 0 ? -left : short.gap;
   // Parts nobody bought for 90 days will not all be sold in time: last, and never enough alone.
   const slow = ({ step }: Weighed): number => (step.kind === 'idle' ? 1 : 0);
   const helps = ({ adds }: Weighed): number => Math.min(adds, short.gap);
@@ -122,5 +128,5 @@ export function cashAdvice(
     .filter(({ adds }) => adds >= WORTH_SAYING)
     .sort((a, b) => slow(a) - slow(b) || helps(b) - helps(a) || ease(a) - ease(b))
     .slice(0, ADVICE_MAX)
-    .map(({ step, adds }) => ({ ...step, closes: step.kind !== 'idle' && adds >= short.gap }));
+    .map(({ step, adds }) => ({ ...step, closes: step.kind !== 'idle' && adds >= missing }));
 }

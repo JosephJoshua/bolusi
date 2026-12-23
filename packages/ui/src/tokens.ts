@@ -202,6 +202,8 @@ export const chart = Object.freeze({
   /** The gradient under a line, from its top to the baseline. */
   washTop: 0.26,
   washBottom: 0,
+  /** The even red between a line under zero and zero. */
+  washUnder: 0.12,
   /** Columns fade a little towards the baseline. */
   columnFoot: 0.72,
   /** The others while one column is pointed at. */

@@ -81,6 +81,40 @@ export function AheadScreen({
   const ahead = useAhead<AheadModel, ChartsFailure>(controls.ahead);
   const { shown, failed, stores, state } = ahead;
   const form = useAheadForm(controls.aheadSettings, shown?.settings.current ?? null, ahead.reload);
+  const steps =
+    shown === null || shown.steps.length === 0 ? null : (
+      <Section title={t('auth.ahead.steps')} testID="ahead-steps">
+        <Rows>
+          {shown.steps.map((step) => (
+            <Step key={step.kind} step={step} onOpen={onOpen} />
+          ))}
+        </Rows>
+      </Section>
+    );
+  const chart =
+    shown === null || shown.chart === null ? null : (
+      <View style={[styles.card, styles.chart]}>
+        <TrendChart
+          points={shown.chart.points}
+          kind={shown.chart.kind}
+          formatTick={shown.chart.tick}
+          legend={shown.chart.legend}
+          resting={shown.chart.resting}
+          accessibilityLabel={`${shown.chart.label}. ${shown.headline.title}`}
+          testID="ahead-chart"
+        />
+        <Text style={styles.note}>
+          {[
+            shown.chart.note,
+            state.kind === 'listed'
+              ? t('auth.overview.updated', { time: formatTime(state.at) }).replace(' ', '\u00a0')
+              : '',
+          ]
+            .filter((part) => part !== '')
+            .join(' ')}
+        </Text>
+      </View>
+    );
   return (
     <AppShell
       scrollable
@@ -131,42 +165,10 @@ export function AheadScreen({
           <View style={state.kind === 'loading' && styles.stale}>
             <View style={styles.card} testID="ahead-headline">
               <Headline headline={shown.headline} />
-              {shown.chart === null ? null : (
-                <>
-                  <TrendChart
-                    points={shown.chart.points}
-                    kind={shown.chart.kind}
-                    formatTick={shown.chart.tick}
-                    legend={shown.chart.legend}
-                    resting={shown.chart.resting}
-                    accessibilityLabel={`${shown.chart.label}. ${shown.headline.title}`}
-                    testID="ahead-chart"
-                  />
-                  <Text style={styles.note}>
-                    {[
-                      shown.chart.note,
-                      state.kind === 'listed'
-                        ? t('auth.overview.updated', { time: formatTime(state.at) }).replace(
-                            ' ',
-                            '\u00a0',
-                          )
-                        : '',
-                    ]
-                      .filter((part) => part !== '')
-                      .join(' ')}
-                  </Text>
-                </>
-              )}
             </View>
-            {shown.steps.length === 0 ? null : (
-              <Section title={t('auth.ahead.steps')} testID="ahead-steps">
-                <Rows>
-                  {shown.steps.map((step) => (
-                    <Step key={step.kind} step={step} onOpen={onOpen} />
-                  ))}
-                </Rows>
-              </Section>
-            )}
+            {shown.headline.tone === 'short' ? steps : null}
+            {chart}
+            {shown.headline.tone === 'short' ? null : steps}
             <Coming coming={shown.coming} />
             <Section title={t('auth.ahead.now')} testID="ahead-now">
               <Rows>
@@ -384,16 +386,18 @@ function SettingsSheet({
             testID="ahead-form-payday"
           />
           {form.payday === 'other' ? (
-            <TextInput
-              label={t('auth.ahead.settings.otherDay')}
-              value={form.day}
-              onChangeText={form.setDay}
-              placeholder={t('auth.ahead.settings.dayExample')}
-              keyboardType="number-pad"
-              maxLength={2}
-              errorMessage={form.dayError ?? undefined}
-              testID="ahead-form-day"
-            />
+            <View style={styles.otherDay}>
+              <TextInput
+                label={t('auth.ahead.settings.otherDay')}
+                value={form.day}
+                onChangeText={form.setDay}
+                placeholder={t('auth.ahead.settings.dayExample')}
+                keyboardType="number-pad"
+                maxLength={2}
+                errorMessage={form.dayError ?? undefined}
+                testID="ahead-form-day"
+              />
+            </View>
           ) : null}
           <Text style={styles.note}>{t('auth.ahead.settings.slip')}</Text>
         </View>
@@ -460,6 +464,7 @@ const styles = StyleSheet.create({
     borderColor: color.border,
     backgroundColor: color.surface,
   },
+  chart: { marginTop: space.xl },
   headline: { gap: space.xs },
   headlineTop: {
     flexDirection: 'row',
@@ -485,6 +490,7 @@ const styles = StyleSheet.create({
   closes: { flexDirection: 'row', marginTop: space.xs },
   form: { gap: space.xl },
   field: { gap: space.sm },
+  otherDay: { marginTop: space.sm },
   fieldTitle: { ...type.caption, color: color.textMuted },
-  suggestHint: { ...type.caption, color: color.textMuted },
+  suggestHint: { ...type.caption, color: color.textMuted, marginBottom: space.md },
 });

@@ -28,7 +28,7 @@ export interface AheadStepModel {
   readonly title: string;
   readonly detail: string;
   readonly amount: number;
-  /** "Ini saja sudah cukup", when this step alone is. */
+  /** "Cukup untuk menutup kekurangan", when this step alone is. */
   readonly closes: string | null;
   /** Its list, when it is about this device's store; null when it is nowhere to open. */
   readonly open: { readonly place: AheadPlace; readonly label: string } | null;
@@ -103,13 +103,16 @@ export function aheadModel(res: AheadRes): AheadModel {
     Math.abs(at(of) - now) <= 86_400_000
       ? formatDayInText(at(of), now)
       : t('auth.ahead.on', { day: day(of) });
+  /** "besok", "2 Jan": the day something starts. */
+  const start = (of: string): string =>
+    Math.abs(at(of) - now) <= 86_400_000 ? formatDayInText(at(of), now) : day(of);
   const storeNames = new Map(res.stores.map((store) => [store.id, store.name]));
   const total = res.money.drawers + res.money.accounts;
   const comingTotal = res.coming.reduce((sum, one) => sum + one.amount, 0);
   const several = res.stores.length > 1;
   return {
     stores: res.stores,
-    headline: headlineOf(res, { day, when, total, comingTotal }),
+    headline: headlineOf(res, { day, when, start, total, comingTotal }),
     chart: res.ready ? chartOf(res, day) : null,
     steps: res.steps.map((step) => {
       const place = STEP_PLACE[step.kind];
@@ -128,8 +131,22 @@ export function aheadModel(res: AheadRes): AheadModel {
         // What is held back is estimated; the others are as recorded.
         amount:
           step.kind === 'owner' || step.kind === 'stock' ? saidAtLeast(step.amount) : step.amount,
-        closes: step.closes ? t('auth.ahead.closes') : null,
-        open: opens ? { place, label: t(`auth.ahead.open.${place}`) } : null,
+        closes: !step.closes
+          ? null
+          : t(res.lowest.left < 0 ? 'auth.ahead.closes' : 'auth.ahead.closesSafe'),
+        // The list is this device's store's alone, so a step about several says which it opens.
+        open: !opens
+          ? null
+          : {
+              place,
+              label:
+                step.storeIds.length > 1
+                  ? t('auth.ahead.openAt', {
+                      open: t(`auth.ahead.open.${place}`),
+                      store: storeNames.get(res.deviceStoreId ?? '') ?? '',
+                    })
+                  : t(`auth.ahead.open.${place}`),
+            },
       };
     }),
     coming: {
@@ -140,11 +157,7 @@ export function aheadModel(res: AheadRes): AheadModel {
           ? t(one.kind === 'salary' ? 'auth.ahead.overdueSalary' : 'auth.ahead.overdue', {
               day: day(one.dueOn),
             })
-          : capital(
-              Math.abs(at(one.dueOn) - now) <= 86_400_000
-                ? formatDayInText(at(one.dueOn), now)
-                : day(one.dueOn),
-            );
+          : capital(start(one.dueOn));
         return {
           key: `${String(index)}:${one.dueOn}`,
           label:
@@ -157,7 +170,8 @@ export function aheadModel(res: AheadRes): AheadModel {
             one.kind === 'bill' && one.count > 1
               ? t('auth.ahead.bills', { count: one.count })
               : null,
-            several ? (storeNames.get(one.storeId) ?? null) : null,
+            // Kept whole: a store's name never breaks over two lines.
+            several ? (storeNames.get(one.storeId)?.replaceAll(' ', '\u00a0') ?? null) : null,
           ]
             .filter((part) => part !== null)
             .join(' · '),
@@ -240,11 +254,13 @@ function headlineOf(
   {
     day,
     when,
+    start,
     total,
     comingTotal,
   }: {
     readonly day: (of: string) => string;
     readonly when: (day: string) => string;
+    readonly start: (day: string) => string;
     readonly total: number;
     readonly comingTotal: number;
   },
@@ -283,10 +299,12 @@ function headlineOf(
       : t('auth.ahead.lowest', { amount: atLeast(lowest.left), when: when(lowest.day) });
   const causes = causesText(res, day(lowest.day));
   if (short !== null) {
-    const starts = t(
-      res.whole && res.settings.safe !== null ? 'auth.ahead.startsUnder' : 'auth.ahead.starts',
-      { when: when(short.day) },
-    );
+    // The day the money is gone comes first; "Batas aman" is passed before that.
+    const gone = res.days.find((one) => one.left < 0)?.day;
+    const starts = [
+      ...(gone === undefined ? [] : [t('auth.ahead.starts', { when: start(gone) })]),
+      ...(gone === short.day ? [] : [t('auth.ahead.startsUnder', { when: start(short.day) })]),
+    ].join(' ');
     return {
       tone: 'short',
       title: t(lowest.left < 0 ? 'auth.ahead.short' : 'auth.ahead.belowSafe', {
@@ -294,7 +312,7 @@ function headlineOf(
         amount: atMost(lowest.left < 0 ? -lowest.left : short.gap),
       }),
       details: [starts, ...causes],
-      brief: short.day === lowest.day ? least : `${starts} ${least}`,
+      brief: (gone ?? short.day) === lowest.day ? starts : `${starts} ${least}`,
     };
   }
   return {
@@ -338,8 +356,7 @@ function chartOf(res: AheadRes, day: (of: string) => string): NonNullable<AheadM
     tick: formatShortAmount,
     points: res.days.map((one) => ({
       key: one.day,
-      // Below nothing draws on the floor; the readout says how much is missing.
-      value: Math.max(0, one.left),
+      value: one.left,
       compare: safe,
       axisLabel: day(one.day),
       tip: {
@@ -357,6 +374,7 @@ function chartOf(res: AheadRes, day: (of: string) => string): NonNullable<AheadM
         ? null
         : { value: t('auth.ahead.chart.left'), compare: t('auth.ahead.chart.safe') },
     resting: {
+      key: res.lowest.day,
       title: t(res.lowest.left < 0 ? 'auth.ahead.chart.mostLacking' : 'auth.ahead.chart.lowest', {
         day: day(res.lowest.day),
       }),
