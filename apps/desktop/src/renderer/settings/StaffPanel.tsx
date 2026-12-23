@@ -506,32 +506,35 @@ function PersonDialog({
             />
           )
         }
-        footer={
-          <>
-            {editing === null ? null : (
+        aside={
+          editing === null ? undefined : (
+            <>
               <Button
                 label={t('auth.staff.deactivate')}
                 variant="dangerText"
                 onClick={() => setAsk('deactivate')}
                 disabled={busy}
-                className={offersHistory ? undefined : 'mr-auto'}
+                edge="start"
                 data-testid="desktop.staff.deactivate"
               />
-            )}
-            {!offersHistory || editing === null || openHistory === null ? null : (
-              <Button
-                label={t('auth.audit.title')}
-                variant="text"
-                icon={History}
-                onClick={() => {
-                  onClose();
-                  openHistory({ id: editing.id, name: editing.name });
-                }}
-                disabled={busy}
-                className="-ml-2 mr-auto"
-                data-testid="desktop.staff.history"
-              />
-            )}
+              {!offersHistory || openHistory === null ? null : (
+                <Button
+                  label={t('auth.audit.title')}
+                  variant="text"
+                  icon={History}
+                  onClick={() => {
+                    onClose();
+                    openHistory({ id: editing.id, name: editing.name });
+                  }}
+                  disabled={busy}
+                  data-testid="desktop.staff.history"
+                />
+              )}
+            </>
+          )
+        }
+        footer={
+          <>
             <Button label={t('core.action.back')} onClick={leave} disabled={busy} />
             <Button
               label={t(editing === null ? 'auth.staff.add' : 'auth.staff.save')}

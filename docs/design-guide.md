@@ -154,6 +154,10 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
     last and in red in "Lainnya".
   - A few equal actions share the full width (`ButtonRow`); a lone full-width
     outlined button inside a card is a row wasted.
+  - Buttons that answer together stay on one line. A PC dialog gives its
+    `footer` only buttons, a sentence as `note` and a total or a quiet move
+    (Arsipkan) as `aside` (`Dialog`, `ActionRow`): the words wrap or take their
+    own line, the buttons never part.
   - Over the bottom buttons, one line at most: what still blocks the primary,
     else the question the buttons answer.
 - Things side by side line up: values beside each other start on the same line,
@@ -162,8 +166,8 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
   panel and from the button under it, and the dock's buttons from the screen's
   bottom edge.
 - The layout check (`packages/test-support/src/layout-audit.ts`, run on every
-  screenshot of both apps) refuses `stranded-action`, `row-misaligned`,
-  `stacked-tabs`, `nested-scroll`, `cramped-edge` and `uneven-choice`, so
+  screenshot of both apps) refuses `stranded-action`, `actions-split`,
+  `row-misaligned`, `stacked-tabs`, `nested-scroll`, `cramped-edge` and `uneven-choice`, so
   these come back as a failing test. It does not judge hierarchy or
   readability: §10's fresh-eyes review does.
 - Group with background (`surfaceAlt` box, card) or spacing before reaching for

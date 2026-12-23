@@ -37,6 +37,7 @@ the design guide that a machine can see:
   beside it
 - a font size off the type ladder, text under 4.5:1 contrast, a control under its minimum size
 - two filled primary buttons in view
+- buttons that belong together drawn on two lines because of the text beside them
 
 A failure names the rule, the element's testID and its text. Fix the layout, not the check. A
 state that breaks a rule on purpose passes `allow: ['rule']` to `shoot` and says why next to it.

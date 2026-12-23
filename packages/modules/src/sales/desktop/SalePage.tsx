@@ -1400,7 +1400,7 @@ function CustomerDialog({
       testId={dialog}
       footer={
         adding ? (
-          <div className="flex justify-end gap-2">
+          <>
             <Button
               label={t('core.action.back')}
               variant="secondary"
@@ -1418,7 +1418,7 @@ function CustomerDialog({
               busy={form.runner.busy}
               data-testid={`${dialog}.new.save`}
             />
-          </div>
+          </>
         ) : undefined
       }
     >

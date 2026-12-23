@@ -140,7 +140,7 @@ export function SignatureDialog({
       size="lg"
       testId={testId}
       banner={saveFailed ? <Banner tone="danger" message={labels.saveFailed} /> : undefined}
-      footer={
+      aside={
         <>
           <Button
             label={labels.clear}
@@ -150,16 +150,18 @@ export function SignatureDialog({
             disabled={empty || saving}
             data-testid={`${testId}.clear`}
           />
-          <span className="mr-auto">{fallback}</span>
-          <Button
-            label={labels.use}
-            variant="primary"
-            onClick={use}
-            disabled={empty}
-            busy={saving}
-            data-testid={`${testId}.use`}
-          />
+          {fallback}
         </>
+      }
+      footer={
+        <Button
+          label={labels.use}
+          variant="primary"
+          onClick={use}
+          disabled={empty}
+          busy={saving}
+          data-testid={`${testId}.use`}
+        />
       }
     >
       <canvas
