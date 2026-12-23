@@ -92,7 +92,8 @@ history, clearing the cancel and its fee. Every work step needs `location = in_s
 | Ganti teknisi           | open; new person holds `repair.work`                                                               | open + assign                              |
 | Mulai / Lanjut / Buka   | received, waiting or repaired; holder is the author; a before photo                                | same three outcomes                        |
 | Tunggu sparepart        | received or in repair; a named part (v2) is on the business's list                                 | same                                       |
-| Selesai                 | in repair; an after photo since the last start; author holds it (takes over)                       | in repair                                  |
+| Selesai                 | in repair; an after photo since the last start; author holds it (takes over); a claim's reason     | in repair                                  |
+| Ubah alasan kembali     | a warranty claim, repaired; owner or Manajer; a failed part is one the earlier repair took         | same                                       |
 | Ubah harga / usul harga | open; owner permission for anything lowering the bill                                              | open; counter changes, technician proposes |
 | Batalkan                | open; never handed over; fee below the store's (a finished phone's price) counts against the limit | open, never handed over                    |
 | Serah terima            | repaired or cancelled; no undecided proposal (repaired); paid or allowed                           | same                                       |
@@ -122,7 +123,9 @@ history). Tunggu sparepart may name the part awaited from Barang: the servisan
 shows it while it waits, and its technician gets a `part` push when it comes into
 the store's stock (`repair/awaited-part.ts`). One op carries one flag, so a correction that also leaves the price
 below the list is flagged below the list. A **warranty claim** is a new servisan linking to a repaired one
-that went home; it runs the same machine.
+that went home; it runs the same machine. Its reason (`claim-reason.ts`) is read from its history: the last
+Selesai or correction not taken back. **Belum masuk Rusak** flags a Selesai blamed on a part
+while the claim put nothing into Rusak.
 
 **Price lines:** `intake` at opening; a technician's proposal or a counter
 change waiting for the customer is `proposed`, then `applied` or `declined`.
