@@ -1334,6 +1334,7 @@
       "money": "Posisi uang",
       "sales": "Penjualan",
       "repairs": "Servisan",
+      "returns": "Kembali garansi",
       "staff": "Karyawan",
       "stock": "Stok",
       "tax": "Pajak"
@@ -1348,6 +1349,7 @@
       "money": "Posisi uang",
       "sales": "Penjualan",
       "repairs": "Servisan",
+      "returns": "Kembali garansi",
       "staff": "Cek karyawan",
       "stock": "Stok",
       "tax": "Pajak"
@@ -1361,6 +1363,7 @@
       "money": "Posisi uang",
       "sales": "Penjualan",
       "repairs": "Servisan",
+      "returns": "Kembali garansi",
       "staff": "Cek karyawan",
       "stock": "Stok",
       "tax": "Pajak"
@@ -1388,7 +1391,11 @@
       "methods": "Semua uang yang diterima dari pelanggan, termasuk DP, sebelum dikurangi pengembalian dana.",
       "cashflow": "Uang dari pelanggan sudah dikurangi pengembalian dana.",
       "stockCard": "Tidak termasuk stok rusak.",
-      "stockCardStores": "Tidak termasuk stok rusak. Pilih satu toko untuk melihat tiap barang."
+      "stockCardStores": "Tidak termasuk stok rusak. Pilih satu toko untuk melihat tiap barang.",
+      "returnTypes": "Kembali tanpa klaim: HP yang sama masuk lagi dalam 30 hari untuk servis yang sama.",
+      "returnParts": "Sparepart rusak dibanding yang terpakai di periode ini.",
+      "returnSuppliers": "Supplier hanya dihitung jika pasti. Jika stok berasal dari beberapa supplier, sparepart masuk ke Supplier tidak pasti.",
+      "returnTechnicians": "Dihitung untuk teknisi servisan yang pertama, bukan teknisi yang mengerjakan klaimnya."
     },
     "fromTo": "dari {before} jadi {now}",
     "new": "Dari 0",
@@ -1448,7 +1455,16 @@
       "cameIn": "Masuk",
       "wentOut": "Keluar",
       "recounted": "Selisih hitung",
-      "closing": "Stok akhir"
+      "closing": "Stok akhir",
+      "reason": "Alasan",
+      "claims": "Klaim garansi",
+      "blamed": "Sparepart atau pengerjaan",
+      "returnRate": "Persen kembali",
+      "repeats": "Kembali tanpa klaim",
+      "used": "Terpakai",
+      "faulty": "Rusak",
+      "faultRate": "Persen rusak",
+      "partsCost": "Modal sparepart"
     },
     "table": {
       "trial": "Neraca saldo",
@@ -1475,7 +1491,12 @@
       "customers": "Per pelanggan",
       "cashiers": "Per kasir",
       "hours": "Per jam",
-      "stockCard": "Kartu stok"
+      "stockCard": "Kartu stok",
+      "returnReasons": "Alasan kembali",
+      "returnTypes": "Kembali per jenis servis",
+      "returnParts": "Sparepart yang rusak",
+      "returnSuppliers": "Sparepart rusak per supplier",
+      "returnTechnicians": "Kembali per teknisi"
     },
     "row": {
       "total": "Total",
@@ -1606,7 +1627,16 @@
         "fromRusak": "Dipindah dari Rusak"
       },
       "otherCustomers": "Pelanggan lainnya",
-      "noCustomer": "Umum, tanpa nama"
+      "noCustomer": "Umum, tanpa nama",
+      "supplierUnsure": "Supplier tidak pasti",
+      "return": {
+        "part": "Sparepart rusak",
+        "work": "Pengerjaan kurang baik",
+        "damage": "Rusak oleh pelanggan",
+        "none": "Tidak ada kerusakan",
+        "open": "Belum selesai",
+        "unsaid": "Alasan belum diisi"
+      }
     },
     "empty": "Belum ada angka yang dapat Anda lihat di laporan ini.",
     "emptyTable": "Tidak ada.",
