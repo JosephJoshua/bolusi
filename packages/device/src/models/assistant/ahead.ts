@@ -142,7 +142,6 @@ export function aheadModel(res: AheadRes): AheadModel {
               label:
                 step.storeIds.length > 1
                   ? t('auth.ahead.openAt', {
-                      open: t(`auth.ahead.open.${place}`),
                       store: storeNames.get(res.deviceStoreId ?? '') ?? '',
                     })
                   : t(`auth.ahead.open.${place}`),

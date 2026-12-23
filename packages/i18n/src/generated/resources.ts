@@ -1772,7 +1772,7 @@ const source = {
           unavailable: 'Perkiraan uang belum dapat dihitung. Coba lagi.',
         },
         closesSafe: 'Cukup untuk mencapai batas aman',
-        openAt: '{open} di {store}',
+        openAt: 'Lihat di {store}',
       },
       reports: {
         title: 'Laporan',
@@ -4666,7 +4666,7 @@ export const resources = {
             unavailable: 'The cash forecast could not be counted. Try again.',
           },
           closesSafe: 'Enough to reach the safe limit',
-          openAt: '{open} at {store}',
+          openAt: 'See at {store}',
         },
         reports: {
           title: 'Reports',

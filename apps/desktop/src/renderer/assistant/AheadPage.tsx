@@ -306,21 +306,21 @@ function Step({
           <p className="min-w-0 break-words text-body font-semibold text-text">{title}</p>
           <p className="tabular shrink-0 text-body text-text">{formatMoney(amount)}</p>
         </div>
-        <p className="break-words text-small text-text-muted">{detail}</p>
-        {closes === null && open === null ? null : (
-          <div className="mt-1 flex flex-wrap items-center gap-x-5 gap-y-1">
-            {closes === null ? null : <Chip label={closes} icon={Check} tone="success" />}
-            {open === null ? null : (
-              <Button
-                variant="text"
-                size="sm"
-                label={open.label}
-                onClick={() => onOpen(open.place)}
-                className="-ml-2"
-                data-testid={`${TEST_ID}.step.${kind}.open`}
-              />
-            )}
-          </div>
+        <div className="flex items-start justify-between gap-4">
+          <p className="min-w-0 break-words text-small text-text-muted">{detail}</p>
+          {open === null ? null : (
+            <Button
+              variant="text"
+              size="sm"
+              label={open.label}
+              onClick={() => onOpen(open.place)}
+              className="-mr-2 shrink-0"
+              data-testid={`${TEST_ID}.step.${kind}.open`}
+            />
+          )}
+        </div>
+        {closes === null ? null : (
+          <Chip label={closes} icon={Check} tone="success" className="self-start" />
         )}
       </div>
     </li>

@@ -1430,7 +1430,7 @@
       "unavailable": "Perkiraan uang belum dapat dihitung. Coba lagi."
     },
     "closesSafe": "Cukup untuk mencapai batas aman",
-    "openAt": "{open} di {store}"
+    "openAt": "Lihat di {store}"
   },
   "reports": {
     "title": "Laporan",

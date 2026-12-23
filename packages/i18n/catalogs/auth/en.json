@@ -1430,7 +1430,7 @@
       "unavailable": "The cash forecast could not be counted. Try again."
     },
     "closesSafe": "Enough to reach the safe limit",
-    "openAt": "{open} at {store}"
+    "openAt": "See at {store}"
   },
   "reports": {
     "title": "Reports",
