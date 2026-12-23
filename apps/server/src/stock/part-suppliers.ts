@@ -1,0 +1,174 @@
+// Which supplier a used piece came from, said only when it is certain. Stock keeps no batches, so a
+// piece could be from any supplier that brought the part since the store last had none of it. With
+// one supplier in that time it is theirs; with two, or with pieces nobody brought in (opening stock,
+// a count that found more), nobody can say. Pieces sent to another store carry what they could be.
+import type { TenantDb } from '@bolusi/db-server';
+import { placeQty } from '@bolusi/modules/inventory';
+
+/** One change to what a store holds of a part. */
+export interface SourcedMove {
+  readonly id: string;
+  readonly storeId: string;
+  readonly at: number;
+  readonly kind: string;
+  readonly useId: string | null;
+  /** What it changed the usable stock by. */
+  readonly qty: number;
+}
+
+/** What the stock's own records say of where pieces came from, by the id a movement is filed under. */
+export interface StockSources {
+  /** The supplier behind a delivery, a replacement or pieces left on consignment. */
+  readonly supplierOf: ReadonlyMap<string, string>;
+  /** The Kiriman behind an arrival, a cancel or a settlement. */
+  readonly transferOf: ReadonlyMap<string, string>;
+  /** Deliveries and arrivals recorded by mistake: they never brought anything. */
+  readonly voided: ReadonlySet<string>;
+}
+
+/** Pieces nobody can name a supplier for. */
+const UNKNOWN = '';
+
+/** The supplier of the pieces each `taken` movement took, or null where it is not certain. */
+export function takenFrom(
+  moves: readonly SourcedMove[],
+  sources: StockSources,
+): Map<string, string | null> {
+  const out = new Map<string, string | null>();
+  /** By store: pieces on the shelf, and who they could be from since there were last none. */
+  const shelves = new Map<string, { held: number; from: Set<string> }>();
+  /** Who the pieces that left could be from, by what they left for (a servisan, a sale, a Kiriman). */
+  const left = new Map<string, ReadonlySet<string>>();
+  const ordered = [...moves].sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1));
+  for (const move of ordered) {
+    if (move.useId !== null && sources.voided.has(move.useId)) continue;
+    const shelf = shelves.get(move.storeId) ?? { held: 0, from: new Set<string>() };
+    shelves.set(move.storeId, shelf);
+    if (move.qty < 0) {
+      if (move.kind === 'taken') {
+        const [only] = shelf.from;
+        out.set(
+          move.id,
+          shelf.from.size === 1 && only !== undefined && only !== UNKNOWN ? only : null,
+        );
+      }
+      // Two takes for one servisan may be from two lots: a piece put back could be from either.
+      if (move.useId !== null) {
+        const from = shelf.from.size === 0 ? [UNKNOWN] : shelf.from;
+        left.set(move.useId, new Set([...(left.get(move.useId) ?? []), ...from]));
+      }
+    } else if (move.qty > 0) {
+      const supplier = move.useId === null ? undefined : sources.supplierOf.get(move.useId);
+      const leftFor =
+        move.useId === null ? undefined : (sources.transferOf.get(move.useId) ?? move.useId);
+      const from =
+        supplier !== undefined
+          ? [supplier]
+          : ((leftFor === undefined ? undefined : left.get(leftFor)) ?? [UNKNOWN]);
+      for (const one of from) shelf.from.add(one);
+    }
+    shelf.held += move.qty;
+    if (shelf.held <= 0) shelf.from.clear();
+  }
+  return out;
+}
+
+/** The certain supplier of every take of these parts, over every store and all their history. */
+export async function takenSuppliers(
+  db: TenantDb,
+  itemIds: readonly string[],
+): Promise<ReadonlyMap<string, string | null>> {
+  const out = new Map<string, string | null>();
+  if (itemIds.length === 0) return out;
+  const rows = await db
+    .selectFrom('inventoryMovements')
+    .select(['id', 'storeId', 'itemId', 'at', 'kind', 'useKind', 'useId', 'qty', 'place'])
+    .select('fromPlace')
+    .where('itemId', 'in', [...itemIds])
+    .execute();
+  const useIds = (kinds: readonly string[]) => [
+    ...new Set(
+      rows
+        .filter((row) => row.useKind !== null && kinds.includes(row.useKind))
+        .flatMap((row) => (row.useId === null ? [] : [row.useId])),
+    ),
+  ];
+  const supplierOf = new Map<string, string>();
+  const transferOf = new Map<string, string>();
+  const voided = new Set<string>();
+
+  const receiptIds = useIds(['purchase_receipt']);
+  if (receiptIds.length > 0) {
+    for (const row of await db
+      .selectFrom('purchasingReceipts as r')
+      .innerJoin('purchasingOrders as o', 'o.id', 'r.orderId')
+      .select(['r.id', 'r.voidedAt', 'o.supplierId'])
+      .where('r.id', 'in', receiptIds)
+      .execute()) {
+      supplierOf.set(row.id, row.supplierId);
+      if (row.voidedAt !== null) voided.add(row.id);
+    }
+  }
+  const returnIds = useIds(['return_replacement', 'return_refused']);
+  if (returnIds.length > 0) {
+    for (const row of await db
+      .selectFrom('purchasingReturnSettlements as s')
+      .innerJoin('purchasingReturns as r', 'r.id', 's.returnId')
+      .select(['s.id', 'r.supplierId'])
+      .where('s.id', 'in', returnIds)
+      .execute()) {
+      supplierOf.set(row.id, row.supplierId);
+    }
+  }
+  const consignmentIds = useIds(['consignment_receipt']);
+  if (consignmentIds.length > 0) {
+    for (const row of await db
+      .selectFrom('purchasingConsignmentMoves')
+      .select(['id', 'supplierId'])
+      .where('id', 'in', consignmentIds)
+      .execute()) {
+      supplierOf.set(row.id, row.supplierId);
+    }
+  }
+  const arrivalIds = useIds(['transfer_arrival']);
+  if (arrivalIds.length > 0) {
+    for (const row of await db
+      .selectFrom('inventoryTransferArrivals')
+      .select(['id', 'transferId', 'voidedAt'])
+      .where('id', 'in', arrivalIds)
+      .execute()) {
+      transferOf.set(row.id, row.transferId);
+      if (row.voidedAt !== null) voided.add(row.id);
+    }
+  }
+  const settlementIds = useIds(['transfer_settlement']);
+  if (settlementIds.length > 0) {
+    for (const row of await db
+      .selectFrom('inventoryTransferSettlements')
+      .select(['id', 'transferId'])
+      .where('id', 'in', settlementIds)
+      .execute()) {
+      transferOf.set(row.id, row.transferId);
+    }
+  }
+
+  const byItem = new Map<string, SourcedMove[]>();
+  for (const row of rows) {
+    const of = byItem.get(row.itemId) ?? [];
+    byItem.set(row.itemId, of);
+    of.push({
+      id: row.id,
+      storeId: row.storeId,
+      at: Number(row.at),
+      kind: row.kind,
+      useId: row.useId,
+      qty: placeQty({ qty: Number(row.qty), place: row.place, fromPlace: row.fromPlace }, 'stock'),
+    });
+  }
+  for (const moves of byItem.values()) {
+    for (const [id, supplier] of takenFrom(moves, { supplierOf, transferOf, voided })) {
+      out.set(id, supplier);
+    }
+  }
+  return out;
+}
