@@ -194,9 +194,9 @@ describe('putting the reason right', () => {
 
 describe('a failed part that is not in Rusak', () => {
   async function flags(h: RepairHarness, claim: string): Promise<boolean> {
-    const finished = (await h.ownOps()).findLast(
-      (op) => op.type === REPAIR_OP.markedRepaired && op.entityId === claim,
-    );
+    const finished = (await h.ownOps())
+      .filter((op) => op.type === REPAIR_OP.markedRepaired && op.entityId === claim)
+      .at(-1);
     return claimPartMissing(h.db as never, finished as unknown as SignedOperation);
   }
 
