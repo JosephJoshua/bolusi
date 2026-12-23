@@ -130,8 +130,13 @@ export const chargeRecordedPayload = z
   .object({ document: zDocument, amount: zAmount, account: z.enum(CHARGE_ACCOUNTS) })
   .strict();
 
+const chargeReducedFields = { document: zDocument, amount: zAmount, reason: zReason };
 export const chargeReducedPayload = z
-  .object({ document: zDocument, amount: zAmount, reason: zReason })
+  .object({
+    ...chargeReducedFields,
+    /** Made room for an owner's refund, which names it (`reducedBy`): neither stands alone. */
+    forRefund: z.literal(true).optional(),
+  })
   .strict();
 
 /** Where a customer's payment went: an account, or their own deposit ("Titipan"). */
@@ -142,7 +147,9 @@ export const zPaymentAccountRef = z.union([
 ]);
 
 /** `chargeReducedPayload` with the sale of the goods taken instead, which its unit shares. */
-export const chargeExchangedPayload = chargeReducedPayload.extend({ exchangeTo: zUuid }).strict();
+export const chargeExchangedPayload = z
+  .object({ ...chargeReducedFields, exchangeTo: zUuid })
+  .strict();
 
 export const paymentReceivedPayload = z
   .object({
@@ -181,6 +188,8 @@ export const refundPaidPayload = z
     reference: zReference,
     /** With `exchangedSale` only: the sale the value of goods brought back moves to. */
     exchangeTo: zUuid.optional(),
+    /** The `money.charge_reduced` that made room for it, when it gives back money still charged. */
+    reducedBy: zUuid.optional(),
   })
   .strict();
 
@@ -357,6 +366,14 @@ const exchangeOf: OperationUnit['key'] = (op) => {
   const id = (op.payload as { readonly exchangeTo?: unknown }).exchangeTo;
   return typeof id === 'string' ? id : null;
 };
+
+/** What a refund stands only with: its exchange, or the reduction that made room for it. */
+const refundUnit: OperationUnit['key'] = (op) => {
+  const id = (op.payload as { readonly reducedBy?: unknown }).reducedBy;
+  return typeof id === 'string' ? id : exchangeOf(op);
+};
+const reductionUnit: OperationUnit['key'] = (op) =>
+  (op.payload as { readonly forRefund?: unknown }).forRefund === true ? op.entityId : null;
 
 const NOT_REVERSIBLE = 'Not reversible: money moved. A mistake is corrected by a new record.';
 
@@ -547,6 +564,7 @@ export function createMoneyOperations(
     [MONEY_OP.chargeReduced]: {
       ...entry,
       schemaVersion: 1,
+      unit: { key: reductionUnit, role: 'close' },
       payload: chargeReducedPayload,
       reversal:
         'Not reversible: what the customer owes was lowered. Charging again is a new charge.',
@@ -658,8 +676,7 @@ export function createMoneyOperations(
     [MONEY_OP.refundPaid]: {
       ...entry,
       schemaVersion: 1,
-      // Only an exchange's value moving to its new sale is part of a unit.
-      unit: { key: exchangeOf, role: 'part' },
+      unit: { key: refundUnit, role: 'part' },
       payload: refundPaidPayload,
       reversal: NOT_REVERSIBLE,
       rule: rules.refundPaidRule,

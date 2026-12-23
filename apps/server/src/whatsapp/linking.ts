@@ -499,13 +499,44 @@ export async function dualhookAccount(
   };
 }
 
-type HealthDeps = LinkDeps & Pick<ServerDeps, 'authDirectory'>;
+/**
+ * Takes the own WhatsApp of someone who is no longer a main owner off every store and ends its link:
+ * they cannot do it themselves any more, and linked again later it serves only the stores picked then.
+ */
+async function endPersonal(
+  deps: ServerDeps,
+  tenantId: string,
+  { id, userId }: { readonly id: string; readonly userId: string },
+): Promise<void> {
+  const switchedOff = await deps.tenantPushQueue(tenantId, () =>
+    deps.forTenant(tenantId, async (db) => {
+      await lockTenantCounter(db, tenantId);
+      // Made a main owner again meanwhile.
+      if (await maySpeakForStores(db, { tenantId, userId })) return [];
+      await current(db).where('id', '=', id).forUpdate().executeTakeFirst();
+      const stores = await forStores(db, id);
+      await db.deleteFrom('whatsappPersonalStores').where('connectionId', '=', id).execute();
+      await end(db, id, deps.now());
+      const off: string[] = [];
+      for (const { storeId } of stores) {
+        if (await switchOff(deps, db, { tenantId, storeId })) off.push(storeId);
+      }
+      return off;
+    }),
+  );
+  if (switchedOff.length > 0) {
+    announceChange(
+      deps,
+      switchedOff.map((storeId) => ({ tenantId, storeId })),
+    );
+  }
+}
 
 /**
  * Asks after every linked number once. No answer changes nothing. The own WhatsApp of someone who is
  * no longer a main owner is unlinked.
  */
-export async function checkLinks(deps: HealthDeps): Promise<void> {
+export async function checkLinks(deps: ServerDeps): Promise<void> {
   const { whatsappSealer: sealer, whatsappHealth } = ready(deps);
   for (const tenantId of await deps.authDirectory.findEveningTenants()) {
     try {
@@ -516,12 +547,12 @@ export async function checkLinks(deps: HealthDeps): Promise<void> {
           .execute(),
       );
       for (const { id, userId } of linked) {
-        // Someone who is no longer a main owner cannot unlink their own WhatsApp here any more.
-        const stays =
+        if (
           userId === null ||
-          (await deps.forTenant(tenantId, (db) => maySpeakForStores(db, { tenantId, userId })));
-        if (stays) await checkLink(deps, sealer, whatsappHealth, tenantId, id);
-        else await deps.forTenant(tenantId, (db) => end(db, id, deps.now()));
+          (await deps.forTenant(tenantId, (db) => maySpeakForStores(db, { tenantId, userId })))
+        ) {
+          await checkLink(deps, sealer, whatsappHealth, tenantId, id);
+        } else await endPersonal(deps, tenantId, { id, userId });
       }
     } catch (error) {
       console.error('whatsapp link check failed', { tenantId, error });
@@ -530,7 +561,7 @@ export async function checkLinks(deps: HealthDeps): Promise<void> {
 }
 
 async function checkLink(
-  deps: HealthDeps,
+  deps: LinkDeps,
   sealer: SecretSealer,
   whatsappHealth: NonNullable<ServerDeps['whatsappHealth']>,
   tenantId: string,
@@ -557,7 +588,7 @@ async function checkLink(
 /** How long after a start the first look is, so a server started often still looks. */
 const FIRST_LOOK_MS = 60_000;
 
-export function startLinkChecks(deps: HealthDeps, everyMs = HOUR_MS): () => void {
+export function startLinkChecks(deps: ServerDeps, everyMs = HOUR_MS): () => void {
   const look = () => {
     checkLinks(deps).catch((error: unknown) => console.error('whatsapp link check failed', error));
   };

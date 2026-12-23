@@ -243,7 +243,7 @@ async function customerHandler(
     .select((eb) => eb.fn.max('markedAt').as('at'))
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', qctx.storeId ?? '')
-    .where('customerId', '=', row.id)
+    .where('customerId', 'in', [row.id, ...others])
     .executeTakeFirst();
   const ktpAt = ktp?.at ?? null;
   const changed = Number(row.updatedAt) !== Number(row.createdAt);

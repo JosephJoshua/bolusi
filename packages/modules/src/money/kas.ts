@@ -955,11 +955,16 @@ export function debtPayment(
  * debt still open, then the next, so a lump sum settles whole bills before it starts a new one. The
  * cash handed over (`tendered`) stays on a line that lands whole on one debt; a line split over
  * several keeps none, since no piece of it was handed over alone. What goes past every debt is left
- * out; the screen refuses an overpayment before this runs.
+ * out; the screen refuses an overpayment before this runs. Paid from the customer's deposit, each
+ * debt names the record it is under (`payer`), as its rule asks.
  */
 export function allocatePayments(
   payments: readonly PaymentInput[],
-  debts: readonly { readonly document: MoneyDocument; readonly owed: number }[],
+  debts: readonly {
+    readonly document: MoneyDocument;
+    readonly owed: number;
+    readonly payer?: string | undefined;
+  }[],
 ): { readonly document: MoneyDocument; readonly payments: PaymentInput[] }[] {
   const left = debts.map((debt) => debt.owed);
   const out = debts.map((debt) => ({ document: debt.document, payments: [] as PaymentInput[] }));
@@ -980,6 +985,9 @@ export function allocatePayments(
       out[piece.at]!.payments.push({
         ...payment,
         amount: piece.amount,
+        ...(payment.depositOf === undefined
+          ? {}
+          : { depositOf: debts[piece.at]!.payer ?? payment.depositOf }),
         tendered: pieces.length === 1 ? (payment.tendered ?? null) : null,
       });
     }

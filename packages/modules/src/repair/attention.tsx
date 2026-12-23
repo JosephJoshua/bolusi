@@ -312,6 +312,7 @@ export const FLAGGED_KINDS = [
   'countRedone',
   'cardAfterMatch',
   'accountClosed',
+  'refundedUnheard',
   'nota',
   'stock',
   'rusak',
@@ -565,6 +566,15 @@ function accountClosedRow(change: CountChange, readAt: number): FlaggedRow {
       ),
       noteWarns: true,
     },
+  };
+}
+
+/** Money given back at a handover that had not heard of a new fee: the refund, and where to look. */
+function refundedUnheardRow(change: CountChange, readAt: number): FlaggedRow {
+  const row = cashRow(change, readAt);
+  return {
+    ...row,
+    line: { ...row.line, note: tn('repair.attention.refundedUnheard.note'), noteWarns: true },
   };
 }
 
@@ -1482,6 +1492,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     countRedone,
     cardAfterMatch,
     accountClosed,
+    refundedUnheard,
     nota,
     stock,
     rusak,
@@ -1506,6 +1517,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.countRedone),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.cardAfterMatch),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.accountClosed),
+    readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.refundedUnheard),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.notaMismatch),
     readLoweredCounts(rt.inventory, rt.conflicts),
     readIntoRusak(rt.inventory, rt.conflicts),
@@ -1556,6 +1568,10 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     {
       kind: 'accountClosed',
       rows: byTime((accountClosed ?? []).map((change) => accountClosedRow(change, now))),
+    },
+    {
+      kind: 'refundedUnheard',
+      rows: byTime((refundedUnheard ?? []).map((change) => refundedUnheardRow(change, now))),
     },
     { kind: 'nota', rows: byTime((nota ?? []).map((change) => notaRow(change, now))) },
     {
@@ -2121,6 +2137,7 @@ export const ATTENTION_SECTIONS = [
   'countRedone',
   'cardAfterMatch',
   'accountClosed',
+  'refundedUnheard',
   'nota',
   'stock',
   'rusak',
@@ -2159,6 +2176,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   countRedone: { title: 'repair.attention.countRedone.title', id: 'countRedone' },
   cardAfterMatch: { title: 'repair.attention.cardAfterMatch.title', id: 'cardAfterMatch' },
   accountClosed: { title: 'repair.attention.accountClosed.title', id: 'accountClosed' },
+  refundedUnheard: { title: 'repair.attention.refundedUnheard.title', id: 'refundedUnheard' },
   nota: { title: 'repair.attention.notaMismatch.title', id: 'notaMismatch' },
   stock: { title: 'repair.attention.loweredCounts.title', id: 'loweredCount' },
   rusak: { title: 'repair.attention.intoRusak.title', id: 'intoRusak' },

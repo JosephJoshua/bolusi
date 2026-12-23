@@ -51,7 +51,7 @@ import {
   type MoneyAccountKind,
   type PaymentAccountKind,
 } from './constants.js';
-import { depositTakenUnseen, depositThatPaid } from './deposits.js';
+import { depositRecordsKnown, depositTakenUnseen, depositThatPaid } from './deposits.js';
 import { categoryList, categoryListProblems, type MoneyCategory } from './categories.js';
 import type {
   DocumentLookup,
@@ -1686,8 +1686,8 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
 
   /**
    * What a customer had left in their deposit as the sending phone knew it: what is left now, plus
-   * what other phones took out of it (spent or gave back) that this one had not pulled yet. On the
-   * device itself (no sync time) only what is left counts.
+   * what other phones took out of it that this one had not pulled yet, over every record that was
+   * theirs then. On the device itself (no sync time) only what is left counts.
    */
   async function depositLeftAsKnown(
     db: Db,
@@ -1695,16 +1695,14 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     customerId: string,
     deviceSyncedAt: number | null,
   ): Promise<number> {
-    const unseen =
-      deviceSyncedAt === null
-        ? 0
-        : await depositTakenUnseen(
-            db as unknown as Parameters<typeof depositTakenUnseen>[0],
-            op,
-            customerId,
-            Math.min(deviceSyncedAt, op.timestamp),
-          );
-    return (await depositLeft(db, storeOf(op), customerId)) + unseen;
+    if (deviceSyncedAt === null) return depositLeft(db, storeOf(op), customerId);
+    const log = db as unknown as Parameters<typeof depositTakenUnseen>[0];
+    const knownFrom = Math.min(deviceSyncedAt, op.timestamp);
+    const records = await depositRecordsKnown(log, op, customerId, knownFrom);
+    return (
+      (await depositHeld(db, storeOf(op), records)) +
+      (await depositTakenUnseen(log, op, records, knownFrom))
+    );
   }
 
   /**
@@ -2108,10 +2106,19 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
         });
       }
       if (!(await chargedInFull(db, source, document, lookup))) {
-        return refuse('notCharged', {
+        const notCharged = refuse('notCharged', {
           code: 'PERMISSION_DENIED',
           details: { permissionId: MONEY_PERMISSION.refund, issue: 'the document is not charged' },
         });
+        // A phone that had not heard of a new fee or price gave back what the old one left over.
+        // The money is gone, so its record stands and an owner looks at it. Never on a document
+        // that cannot be charged yet: there the counter knew it had no say.
+        const settled = (await source.charge(db as unknown as Kysely<never>, lookup)) !== null;
+        const changed = settled
+          ? await ctx.unheardFrom?.(source.chargeChangedBy ?? [], [document.id])
+          : null;
+        if (changed == null) return notCharged;
+        ctx.stands?.(notCharged.refusal);
       }
       const balance = -(await documentBalance(db, store, document));
       const credit = depositKnown ?? balance;

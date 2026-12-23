@@ -95,6 +95,7 @@ import {
 } from '../customer-owed.js';
 import { MoneyRuntimeProvider } from '../../money/runtime.js';
 import { ReceiveDebtDialog } from '../../money/desktop/KasDialogs.js';
+import { reachable } from '../../repair/contact.js';
 import { depositAccess } from '../customer-deposit.js';
 import { DepositDialog } from './CustomerDeposit.js';
 import { KtpDialog, KtpFact, KtpViewDialog } from './CustomerKtp.js';
@@ -712,7 +713,7 @@ function CustomerPane({
                       testId={`${pane}.bon`}
                     />
                     {/* Money is left only by someone the store can reach. */}
-                    {(row.phone ?? '').trim() !== '' && (row.deposit > 0 || deposits.take) ? (
+                    {reachable([row, ...row.joined]) && (row.deposit > 0 || deposits.take) ? (
                       <Fact
                         label={tsales('sales.deposit.label')}
                         value={

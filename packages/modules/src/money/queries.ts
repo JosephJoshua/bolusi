@@ -51,6 +51,7 @@ import {
   settledCountsThrough,
   settledDeposits,
   voidCounted,
+  depositHeld,
   depositLeft,
 } from './rules.js';
 import { zAccountRef } from './operations.js';
@@ -450,12 +451,15 @@ async function documentMoneyHandler(
   qctx: Qctx,
 ): Promise<QueryPage<DocumentMoney>> {
   const store = storeOf(qctx);
+  // A customer recorded twice and joined has one deposit, paid in under any of their records.
+  const deposit = input.kind === DEPOSIT_DOCUMENT_KIND;
+  const ids = deposit ? (await customerRecords(qctx.db, store)).all(input.id) : [input.id];
   const rows = await qctx.db
     .selectFrom('moneyEntries')
     .selectAll()
     .where('storeId', '=', store)
     .where('documentKind', '=', input.kind)
-    .where('documentId', '=', input.id)
+    .where('documentId', 'in', [...ids])
     .orderBy('createdAt')
     .orderBy('id')
     .execute();
@@ -465,7 +469,9 @@ async function documentMoneyHandler(
     entries.filter((entry) => entry.kind === kind).reduce((sum, entry) => sum + entry.amount, 0);
   const charged = total('charge_recorded');
   const reduced = total('charge_reduced');
-  const balance = await documentBalance(qctx.db, store, input);
+  const balance = deposit
+    ? 0 - (await depositHeld(qctx.db, store, ids))
+    : await documentBalance(qctx.db, store, input);
   return {
     rows: [{ balance, charged, reduced, paid: charged - reduced - balance, entries }],
     nextCursor: null,
@@ -497,26 +503,32 @@ export const customerDepositInput = z.union([
 export interface CustomerDepositRow {
   readonly customerId: string;
   readonly left: number;
+  /** The record each document asked for is under, in that order: a customer joined has several. */
+  readonly payers: readonly string[];
 }
 
-/** The customer every one of `documents` is for; null when one names nobody, or another person. */
-async function customerOfAll(
+/**
+ * The customer record each of `documents` is under, all of one customer; null when one names
+ * nobody, or another person.
+ */
+async function payersOf(
   sources: MoneyDocumentSources,
   qctx: Qctx,
   documents: readonly { readonly kind: string; readonly id: string }[],
-): Promise<string | null> {
+): Promise<string[] | null> {
   const scope = { tenantId: qctx.tenantId, storeId: storeOf(qctx) };
-  let customer: string | null = null;
+  const records = await customerRecords(qctx.db, scope.storeId);
+  const payers: string[] = [];
   for (const { kind, id } of documents) {
     const found =
       (await sources[kind]?.customer?.(qctx.db as unknown as Kysely<never>, {
         ...scope,
         documentId: id,
       })) ?? null;
-    if (found === null || (customer !== null && customer !== found)) return null;
-    customer = found;
+    if (found === null || records.kept(found) !== records.kept(payers[0] ?? found)) return null;
+    payers.push(found);
   }
-  return customer;
+  return payers;
 }
 
 /** What the customer has left with this store, while something is: the counter's "Titipan" method. */
@@ -529,13 +541,12 @@ export function createCustomerDepositQuery(sources: MoneyDocumentSources) {
       input: z.output<typeof customerDepositInput>,
       qctx: Qctx,
     ): Promise<QueryPage<CustomerDepositRow>> => {
-      const customerId =
-        'customerId' in input
-          ? input.customerId
-          : await customerOfAll(sources, qctx, input.documents);
-      if (customerId === null) return { rows: [], nextCursor: null };
+      const payers =
+        'customerId' in input ? [input.customerId] : await payersOf(sources, qctx, input.documents);
+      const customerId = payers?.[0];
+      if (payers === null || customerId === undefined) return { rows: [], nextCursor: null };
       const left = await depositLeft(qctx.db, storeOf(qctx), customerId);
-      return { rows: left > 0 ? [{ customerId, left }] : [], nextCursor: null };
+      return { rows: left > 0 ? [{ customerId, left, payers }] : [], nextCursor: null };
     },
   } as const;
 }

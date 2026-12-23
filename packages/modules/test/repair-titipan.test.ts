@@ -177,7 +177,7 @@ describe('Titipan pays a servisan', () => {
           h.cashierId,
         )
       ).rows,
-    ).toEqual([{ customerId, left: TOTAL }]);
+    ).toEqual([{ customerId, left: TOTAL, payers: [customerId] }]);
     await h.money(
       'receivePayments',
       { document, payments: [{ account: TITIPAN, amount: TOTAL, depositOf: customerId }] },

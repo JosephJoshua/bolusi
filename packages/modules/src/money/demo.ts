@@ -555,6 +555,26 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     }),
   );
 
+  // A DP given back whole at a handover, on a phone that had not heard of the owner's new fee.
+  entries.push(
+    entry({
+      kind: 'payment_received',
+      account: CASH_ACCOUNT,
+      amount: 100_000,
+      createdAt: lastNight - 5 * HOUR,
+      ...document('t-demo-refunded', 'K7Q-0002'),
+    }),
+    entry({
+      id: DEMO_REFUNDED_UNHEARD_ID,
+      kind: 'refund_paid',
+      account: CASH_ACCOUNT,
+      amount: 100_000,
+      reason: 'Dikembalikan saat serah terima',
+      createdAt: lastNight - 3 * HOUR,
+      ...document('t-demo-refunded', 'K7Q-0002'),
+    }),
+  );
+
   // Paid into an account the owner had turned off, on a phone that had not heard.
   if (accounts.some((row) => row.id === DEMO_CLOSED_ACCOUNT_ID)) {
     entries.push(
@@ -713,13 +733,15 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
   const documentMoney = (
     documentId: string,
   ): (DocumentMoney & { readonly entries: readonly DemoEntry[] }) | null => {
+    // A joined customer's deposit is paid in under any of their records.
+    const ids = recordsOf(documentId);
     const mine = entries
-      .filter((e) => e.documentId === documentId)
+      .filter((e) => ids.includes(e.documentId ?? ''))
       .sort((a, b) => a.createdAt - b.createdAt);
     if (mine.length === 0) return null;
     // A deposit's "paid" is what is left of it: what it paid for has gone to that sale.
     if (mine[0]!.documentKind === DEPOSIT_DOCUMENT_KIND) {
-      const left = depositOf([documentId]);
+      const left = depositOf(ids);
       return { balance: -left, charged: 0, reduced: 0, paid: left, entries: mine };
     }
     const total = (kind: EntryKind) =>
@@ -1096,14 +1118,15 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         }
         case 'customerDeposit': {
           const documents = input['documents'] as readonly { readonly id: string }[] | undefined;
-          const payers = new Set(
+          const payers =
             documents === undefined
               ? [String(input['customerId'])]
-              : documents.map(({ id }) => options.customerOf?.(id) ?? null),
-          );
-          const customerId = payers.size === 1 ? ([...payers][0] ?? null) : null;
-          const left = customerId === null ? 0 : depositLeft(customerId);
-          return page(left > 0 ? [{ customerId, left }] : []);
+              : documents.map(({ id }) => options.customerOf?.(id) ?? null);
+          const customerId = payers[0] ?? null;
+          const records = customerId === null ? [] : recordsOf(customerId);
+          const one = payers.every((payer) => payer !== null && records.includes(payer));
+          const left = customerId === null || !one ? 0 : depositLeft(customerId);
+          return page(left > 0 ? [{ customerId, left, payers }] : []);
         }
         case 'storeStart': {
           const first = (kind: EntryKind) =>
@@ -1794,6 +1817,8 @@ export function demoQris(options: {
 export const DEMO_COST_ENTRY_ID = 'm-cost';
 /** A bill the demo's counter took on a servisan its owner had already cancelled. */
 export const DEMO_PAID_AFTER_CANCEL_ID = 'm-paid-cancelled';
+/** A DP the demo's counter gave back at a handover before it heard of a new fee. */
+export const DEMO_REFUNDED_UNHEARD_ID = 'm-refunded-unheard';
 /** A bank account the demo's owner turned off, and a payment a phone still took through it. */
 export const DEMO_CLOSED_ACCOUNT_ID = '01920000-0000-7000-8000-00000000a004';
 export const DEMO_CLOSED_ACCOUNT_ENTRY_ID = 'm-closed-account';

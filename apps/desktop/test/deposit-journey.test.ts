@@ -445,3 +445,93 @@ test('a deposit given back on one PC while another spends it keeps both and the 
     ).toMatchObject({ deposit: 0, bonOwed: CHARGER });
   }
 }, 300_000);
+
+test('a sale paid from a deposit offline stands when the deposit was cancelled or parted elsewhere', async () => {
+  const { lane } = rig;
+  const owner = lane.ownerUserId;
+  const CHARGER = 85_000;
+  const TAKEN = 100_000;
+
+  const front = await rig.openDevice('PC Depan 3');
+  await waitForPeople(front);
+  await settle(front);
+  await signIn(front, owner, lane.pin);
+  await settle(front);
+  expect(await approve(front)).toBe('opened');
+  const at = (device: Device, module: string) => act(device, module);
+  const { itemId: charger } = (await at(front, 'inventory')('addItem', {
+    name: 'Charger Robot 33W',
+    code: null,
+    fits: [],
+  })) as { itemId: string };
+  await at(front, 'inventory')('countStock', {
+    counts: [{ itemId: charger, counted: 5 }],
+    note: null,
+  });
+  const categories = await read(front, 'sales', 'priceCategories', {});
+  const umum = categories.find((row) => row['isUmum'] === true) ?? categories[0]!;
+  await at(front, 'sales')('setPrices', {
+    itemId: charger,
+    prices: [{ categoryId: umum['id'], price: CHARGER }],
+  });
+  const add = async (name: string, phone: string) =>
+    (
+      (await at(front, 'sales')('addSaleCustomer', { name, phone })) as {
+        customerId: string;
+      }
+    ).customerId;
+  const mistyped = await add('Yance Rumbiak', '0812-1010-2020');
+  const kept = await add('Dorkas Yoku', '0812-3030-4040');
+  const twice = await add('Ibu Dorkas', '0812-5050-6060');
+  const leave = (customerId: string) =>
+    at(front, 'money')('receivePayments', {
+      document: { kind: 'customer_deposit', id: customerId, label: 'Titipan' },
+      payments: [{ account: 'cash', amount: TAKEN, tendered: TAKEN }],
+    });
+  await leave(mistyped);
+  await leave(twice);
+  await at(front, 'repair')('joinCustomers', { customerId: twice, into: kept });
+  await settle(front);
+
+  const back = await rig.openDevice('PC Belakang 3');
+  await waitForPeople(back);
+  await settle(back);
+  await signIn(back, owner, lane.pin);
+  await settle(back);
+  expect(await approve(back)).toBe('opened');
+
+  // The front counter loses the internet and sells to both from the deposits it last saw...
+  await front.setOnline(false);
+  for (const customerId of [mistyped, kept]) {
+    await at(front, 'sales')('recordSale', {
+      customerId,
+      lines: [{ itemId: charger, qty: 1 }],
+      payments: [{ account: 'customer_deposits', amount: CHARGER, depositOf: customerId }],
+    });
+  }
+  // ...while the owner cancels one that was never paid in and parts the customer joined by mistake.
+  const paidIn = (
+    (await read(back, 'money', 'documentMoney', { kind: 'customer_deposit', id: mistyped }))[0]![
+      'entries'
+    ] as { id: string }[]
+  )[0]!;
+  await at(back, 'money')('voidPayment', { entryId: paidIn.id, reason: 'Salah catat' });
+  await at(back, 'repair')('separateCustomer', { customerId: twice });
+  await settle(back);
+  await front.setOnline(true);
+  await settle(front);
+  await settle(back);
+
+  // The chargers went home, so both sales stand and each customer owes what they had not left.
+  await expectNothingRefused(front);
+  await expectNothingRefused(back);
+  for (const device of [front, back]) {
+    const terms = await read(device, 'sales', 'customerTerms', {
+      customerIds: [mistyped, kept, twice],
+    });
+    const of = (id: string) => terms.find((row) => row['customerId'] === id);
+    expect(of(mistyped)).toMatchObject({ deposit: 0, bonOwed: CHARGER });
+    expect(of(kept)).toMatchObject({ deposit: 0, bonOwed: CHARGER });
+    expect(of(twice)).toMatchObject({ deposit: TAKEN, bonOwed: 0 });
+  }
+}, 300_000);
