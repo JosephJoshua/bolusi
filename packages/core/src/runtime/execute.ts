@@ -63,6 +63,11 @@ import {
 import type { OpDraft } from '../oplog/draft.js';
 import type { CryptoPort } from '../crypto/port.js';
 import {
+  assertDeviceClockTrusted,
+  notBeforeServer,
+  type ClockReading,
+} from '../sync/clock-guard.js';
+import {
   createCommandContext,
   CTX_RUNTIME_BRAND,
   defaultInvocation,
@@ -223,10 +228,11 @@ export interface CommandRuntimeOptions {
    */
   readonly checkOp?: OpCheck;
   /**
-   * Refuses a command when this device's clock is known to run ahead of the server
-   * (sync/clock-guard.ts), before the handler runs. Devices wire it; the harness and tests may not.
+   * What the last pull told of this device's clock (sync/clock-guard.ts): a command is refused on a
+   * clock known to be wrong, and never stamped before a time the server already gave. Devices wire
+   * it; the harness and tests may not.
    */
-  readonly guardClock?: () => Promise<void>;
+  readonly readClock?: () => Promise<ClockReading>;
   readonly syncScheduler: SyncSchedulerPort;
   /** Overrides the §7 denial-throttle window. For the suite's boundary cases only. */
   readonly denialThrottleWindowMs?: number;
@@ -280,7 +286,7 @@ export class CommandRuntime {
   readonly #queryExecutor: QueryExecutorPort;
   readonly #applyProjection: ProjectionApply;
   readonly #checkOp: OpCheck | undefined;
-  readonly #guardClock: (() => Promise<void>) | undefined;
+  readonly #readClock: (() => Promise<ClockReading>) | undefined;
   readonly #syncScheduler: SyncSchedulerPort;
   readonly #denialEmitter: DenialEmitter;
   /**
@@ -306,7 +312,7 @@ export class CommandRuntime {
     this.#queryExecutor = options.queryExecutor;
     this.#applyProjection = options.applyProjection;
     this.#checkOp = options.checkOp;
-    this.#guardClock = options.guardClock;
+    this.#readClock = options.readClock;
     this.#syncScheduler = options.syncScheduler;
 
     // The emitter is constructed HERE, with its port bound to this runtime's emission channel —
@@ -540,7 +546,8 @@ export class CommandRuntime {
     );
 
     // A device whose clock runs ahead would stamp ops the server refuses, so it saves nothing.
-    await this.#guardClock?.();
+    const clock = await this.#readClock?.();
+    if (clock !== undefined) assertDeviceClockTrusted(clock, this.#clock.now());
 
     // Step 3 — the handler. PURE (§5.2): its whole surface is the ctx built here.
     //
@@ -642,7 +649,9 @@ export class CommandRuntime {
     // FR-802). The `timestamp` is stamped once for the whole command by `appendLocalOps` (04 §5.2
     // atomic stamp) — every draft of this command shares it.
     const location: Location | null = this.#location.getBestFix();
-    const timestamp = this.#clock.now();
+    const now = this.#clock.now();
+    const ownClock = handlerResult.ops.some((draft) => this.#operations.ownClockFor(draft.type));
+    const timestamp = clock === undefined || ownClock ? now : notBeforeServer(clock, now);
 
     const appendContext: AppendContext = {
       tenantId: identity.tenantId,

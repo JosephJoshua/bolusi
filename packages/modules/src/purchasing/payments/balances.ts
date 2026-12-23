@@ -9,7 +9,9 @@
 // A payment goes first to the bill it names, as far as that bill still owes. Whatever is left, a
 // payment made ahead (no bill), more than its bill came to, or one whose bill was voided, is the
 // supplier's credit, and pays their bills in the order they fall due (the earliest due date, then
-// the earliest nota). What remains after every bill is paid is credit still held.
+// the earliest nota). What remains after every bill is paid is credit still held. Where the
+// supplier gave back more than is left (a bill corrected up, or a payment cancelled, after its money
+// came back), that much was not paid after all: the bills due last owe it again.
 //
 // Titip jual (owner decision 2026-12-16) stands beside the bills, never among them. What a store
 // owes a supplier for pieces that are gone (inventory consignment-owed.ts) is paid only by money
@@ -47,13 +49,16 @@ export interface PaymentPart {
 export interface Balances {
   /** By bill: what its own payments and the supplier's credit have paid of it, at most its total. */
   readonly paid: ReadonlyMap<string, number>;
-  /** By bill: what of `paid` came from the supplier's credit rather than its own payments. */
+  /**
+   * By bill: what of `paid` came from the supplier's credit rather than its own payments. Below
+   * zero: what the supplier gave back of those payments, which the bill owes again.
+   */
   readonly fromCredit: ReadonlyMap<string, number>;
   /** By supplier: credit left once every bill is paid. */
   readonly credit: ReadonlyMap<string, number>;
   /**
-   * By supplier: the same, below zero where more was given back than there is credit (a credit
-   * note voided after its money came back), which `credit` leaves out.
+   * By supplier: the same, below zero where more was given back than there is credit, which
+   * `credit` leaves out and the bills owe again.
    */
   readonly creditLeft: ReadonlyMap<string, number>;
 }
@@ -105,9 +110,16 @@ export function allocate(bills: readonly BillToPay[], payments: readonly Payment
     addTo(fromCredit, bill.id, applied);
   }
 
-  // A refund is checked against the credit it takes, so none is left below zero but by a payment
-  // cancelled after it: then there is no credit, never a negative one.
+  // A refund is checked against the credit it takes, so none is left below zero but by a bill
+  // corrected or a payment cancelled after it: then there is no credit, never a negative one.
   const creditLeft = new Map(pool);
+  for (const bill of [...bills].sort(dueOrder).reverse()) {
+    const back = Math.min(-(pool.get(bill.supplierId) ?? 0), paid.get(bill.id) ?? 0);
+    if (back <= 0) continue;
+    addTo(pool, bill.supplierId, back);
+    addTo(paid, bill.id, -back);
+    addTo(fromCredit, bill.id, -back);
+  }
   for (const [supplierId, credit] of pool) if (credit <= 0) pool.delete(supplierId);
   return { paid, fromCredit, credit: pool, creditLeft };
 }

@@ -1,7 +1,7 @@
 // A full `repair` runtime over in-memory SQLite: the real command and query runtimes, the real
 // projection engine and the real client migrations, with the agreed role split — a cashier, two
 // technicians, the owners (only they cancel) and a user with no grants. Built the same way as the notes harness.
-import { CamelCasePlugin, Kysely } from 'kysely';
+import { sql, CamelCasePlugin, Kysely } from 'kysely';
 
 import { createClientDialect, type ClientDatabase, type DbDriver } from '@bolusi/db-client';
 import type { Location, MediaRef, SignedOperation, VideoRef } from '@bolusi/schemas';
@@ -503,6 +503,18 @@ export async function openRepairHarness(
     store: new SqliteOpStore(driver, db),
     crypto: noblePort,
     clock: { now: () => (clock.value += 1) },
+    // The server's clock is right, and it took the newest op it sent here just after it was made.
+    readClock: async () => {
+      const { rows } = await sql<{ latest: number }>`
+        SELECT timestamp_ms AS latest FROM operations WHERE sync_status = 'synced'
+        ORDER BY timestamp_ms DESC LIMIT 1
+      `.execute(db);
+      const latest = rows[0]?.latest;
+      return {
+        lastServerTime: latest === undefined ? null : latest + 1,
+        lastServerTimeReceivedAt: null,
+      };
+    },
     idSource: newId,
     location: { getBestFix: () => options.location ?? null },
     signingKey: { getSigningKey: () => keypair.secretKey },

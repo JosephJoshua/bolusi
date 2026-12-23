@@ -199,6 +199,11 @@ export interface OperationDeclaration<DB> {
    */
   readonly anyStore?: true;
   /**
+   * Stamped by this device's clock even when it runs behind the server's (sync/clock-guard.ts
+   * `notBeforeServer`): its rule holds the stamp against a photo's, which is that clock's.
+   */
+  readonly ownClock?: true;
+  /**
    * The permission the op's author must hold, in the emitting device's store, for the server to
    * accept a pushed op of this type. A device checks it locally before writing; the server checks
    * it again against its own directory, so a tampered client cannot record what its user may not

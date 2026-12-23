@@ -10,6 +10,7 @@ import {
   isAheadOfServer,
   isDeviceClockAhead,
   isDeviceClockBehind,
+  notBeforeServer,
 } from '../../src/index.js';
 
 const SERVER = 1_726_000_000_000;
@@ -111,5 +112,16 @@ describe('isDeviceClockBehind', () => {
       thrown = error;
     }
     expect((thrown as DomainError).code).toBe('CLOCK_BEHIND');
+  });
+});
+
+describe('notBeforeServer', () => {
+  it('stamps a slow clock by the last server time, and leaves any other clock alone', () => {
+    const reading = { lastServerTime: SERVER, lastServerTimeReceivedAt: SERVER };
+    expect(notBeforeServer(reading, SERVER - 60_000)).toBe(SERVER);
+    expect(notBeforeServer(reading, SERVER + 60_000)).toBe(SERVER + 60_000);
+    expect(
+      notBeforeServer({ lastServerTime: null, lastServerTimeReceivedAt: null }, SERVER - 60_000),
+    ).toBe(SERVER - 60_000);
   });
 });
