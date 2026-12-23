@@ -6,6 +6,8 @@
  */
 import type { RuleRefusal } from '@bolusi/core';
 
+import type { MediaRef } from '@bolusi/schemas';
+
 import type { BookEntryRow } from './book-entries.js';
 import { bookAccountOf } from './books.js';
 import { categoryListProblems, type MoneyCategory } from './categories.js';
@@ -28,6 +30,7 @@ import {
   type PaymentAccountKind,
 } from './constants.js';
 import { isOpenCheck } from './count-checks.js';
+import { demoLockedSettlements, demoSettlementCovers } from './demo-cards.js';
 import type { MoneyDocument } from './documents.js';
 import type { PayoutKind } from './payouts.js';
 import { dayStart, seesExpected } from './kas.js';
@@ -118,6 +121,7 @@ const CODES: Partial<Record<Refusal, string>> = {
   loanNotFound: 'ENTITY_NOT_FOUND',
   bookEntryNotFound: 'ENTITY_NOT_FOUND',
   recurringNotFound: 'ENTITY_NOT_FOUND',
+  settlementNotFound: 'ENTITY_NOT_FOUND',
 };
 
 function refuse(reason: Refusal): RuleRefusal {
@@ -418,6 +422,9 @@ export function demoVoidLock(book: DemoBook, entry: DemoEntry): MoneyEntryRow['v
     }
     return cashMoveLock(entry, through, settledDeposits(book));
   }
+  if (entry.kind === 'card_settled') {
+    return demoLockedSettlements(book.entries).has(entry.id) ? 'nextSettlementChecked' : null;
+  }
   if (entry.kind !== 'payment_received' || entry.documentId === null) return null;
   const onDocument = book.entries.filter((e) => e.documentId === entry.documentId);
   const total = (kind: string, account?: string | null): number =>
@@ -660,9 +667,59 @@ function checkPayment(book: DemoBook, input: Input): void {
   }
   if (book.isOwner(book.actor())) return;
   if (entry.createdBy === book.actor()) throw refuse('ownEntry');
+  if (
+    entry.kind === 'card_settled' &&
+    input['outcome'] === 'matched' &&
+    demoSettlementCovers(book.entries, entry.id)?.some((e) => e.createdBy === book.actor())
+  ) {
+    throw refuse('ownEntry');
+  }
+  requireOwnersTickKept(book, entry);
+}
+
+function requireOwnersTickKept(book: DemoBook, entry: DemoEntry): void {
+  if (book.isOwner(book.actor()) || entry.checkedBy === book.actor()) return;
   if (entry.checkedOutcome !== null && entry.checkedBy !== null && book.isOwner(entry.checkedBy)) {
     throw refuse('checkedByOwner');
   }
+}
+
+/** A settlement slip counts once, whichever machine it is said to be of. */
+function requireSlipUnused(book: DemoBook, input: Input): void {
+  const slip = input['receipt'] as MediaRef;
+  const used = book.entries.some(
+    (e) =>
+      e.kind === 'card_settled' &&
+      e.voidedBy === null &&
+      e.id !== input['entryId'] &&
+      (e.receipt?.mediaId === slip.mediaId || e.receipt?.sha256 === slip.sha256),
+  );
+  if (used) throw refuse('slipUsed');
+}
+
+function settleCards(book: DemoBook, input: Input): void {
+  if (kindOf(book, String(input['account']), true) !== 'edc') throw refuse('notCardMachine');
+  requireSlipUnused(book, input);
+}
+
+function requireSettlement(book: DemoBook, input: Input): DemoEntry {
+  const entry = book.entries.find((e) => e.id === input['entryId'] && e.kind === 'card_settled');
+  if (entry === undefined) throw refuse('settlementNotFound');
+  if (entry.voidedBy !== null) throw MONEY_REFUSALS.refuse('alreadyVoided');
+  return entry;
+}
+
+function correctCardSettlement(book: DemoBook, input: Input): void {
+  const entry = requireSettlement(book, input);
+  if (entry.checkedOutcome !== null) throw MONEY_REFUSALS.refuse('settlementChecked');
+  if (entry.createdBy !== book.actor()) throw MONEY_REFUSALS.refuse('settlementOthers');
+  requireSlipUnused(book, input);
+}
+
+function voidCardSettlement(book: DemoBook, input: Input): void {
+  const entry = requireSettlement(book, input);
+  requireOwnersTickKept(book, entry);
+  if (demoLockedSettlements(book.entries).has(entry.id)) throw refuse('nextSettlementChecked');
 }
 
 function recordBookEntry(book: DemoBook, input: Input): void {
@@ -757,6 +814,12 @@ export function judgeMoney(book: DemoBook, name: string, input: Input): void {
       return refundMoney(book, input);
     case 'reduceCharge':
       return judgeReduction(book, input['document'] as MoneyDocument, Number(input['amount']));
+    case 'settleCards':
+      return settleCards(book, input);
+    case 'correctCardSettlement':
+      return correctCardSettlement(book, input);
+    case 'voidCardSettlement':
+      return voidCardSettlement(book, input);
     case 'checkPayment':
       return checkPayment(book, input);
     case 'recordBookEntry':

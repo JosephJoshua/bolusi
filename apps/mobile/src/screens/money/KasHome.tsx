@@ -5,6 +5,7 @@
  * Gaji and Absensi are Tim's (TeamHome).
  */
 import {
+  CardSettlementStep,
   CountCashStep,
   KasBoard,
   KasHistory,
@@ -56,6 +57,11 @@ type KasView =
   | { readonly kind: 'reduce'; readonly target: MoneyTarget }
   | { readonly kind: 'refund'; readonly target: MoneyTarget }
   | { readonly kind: 'history' }
+  | {
+      readonly kind: 'cards';
+      /** Opened from Tutup kas, it goes back there, which may itself go back to Mulai. */
+      readonly count?: Extract<KasView, { readonly kind: 'count' }> | undefined;
+    }
   | { readonly kind: 'checks' }
   | { readonly kind: 'positions' }
   | { readonly kind: 'void'; readonly entry: MoneyEntryRow; readonly cancelling: boolean };
@@ -128,6 +134,10 @@ export function KasHome({
   returnRef.current = onReturn;
   /** Leaves an open step: to the place that opened it, or to the board. */
   const closeStep = useCallback((step: KasView): void => {
+    if (step.kind === 'cards' && step.count !== undefined) {
+      setView(step.count);
+      return;
+    }
     setView({ kind: step.kind === 'void' ? 'history' : 'board' });
     if (step.kind === 'count' && step.returns === true) returnRef.current?.();
   }, []);
@@ -193,6 +203,7 @@ export function KasHome({
               toHistory();
             }}
             onChecks={() => setView({ kind: 'checks' })}
+            onCards={() => setView({ kind: 'cards' })}
             onPositions={() => setView({ kind: 'positions' })}
             onBooks={onOpenBooks}
             beforeBolusi={beforeBolusi}
@@ -211,6 +222,16 @@ export function KasHome({
             now={now}
             cartsLeft={cartsLeft}
             onOpenSell={onOpenSell}
+            onOpenCards={() => leave(() => setView({ kind: 'cards', count: view }))}
+            onRegisterDiscardGuard={registerGuard}
+            onDone={() => closeStep(view)}
+            onCancel={() => closeStep(view)}
+          />
+        );
+      case 'cards':
+        return (
+          <CardSettlementStep
+            chrome={stepChrome}
             onRegisterDiscardGuard={registerGuard}
             onDone={() => closeStep(view)}
             onCancel={() => closeStep(view)}

@@ -61,6 +61,15 @@ export const MONEY_OP = {
   cashCounted: 'money.cash_counted',
   /** An owner settles a counted difference, so the drawer's book matches the cash again. */
   cashAdjusted: 'money.cash_adjusted',
+  /**
+   * A card machine settled at closing ("Settlement EDC"): the total its slip prints, with the slip's
+   * photo. No money moves; it covers the machine's card payments since its settlement before.
+   */
+  cardSettled: 'money.card_settled',
+  /** The counter read the slip wrong: its total and photo again. The first total stays shown. */
+  cardSettlementCorrected: 'money.card_settlement_corrected',
+  /** An owner cancels a settlement recorded by mistake: its payments wait for the next one. */
+  cardSettlementVoided: 'money.card_settlement_voided',
   /** The business's list of one kind of category replaced (last save wins). */
   categoriesChanged: 'money.categories_changed',
   /** An owner adds or changes a store's monthly cost ("Biaya rutin"): name, amount, day due. */
@@ -158,6 +167,11 @@ export const MONEY_CONFLICT_KEY = {
    * owner checks the drawer.
    */
   countRedone: 'money.count_redone',
+  /**
+   * A card payment or refund that reached the server after an owner had matched the settlement that
+   * covers it: the total they agreed to did not have it.
+   */
+  cardAfterMatch: 'money.card_after_match',
   /**
    * Money recorded offline through an account or drawer another device had turned off meanwhile: it
    * stands (rules.ts `accountUsed`), under the refusal's own key. An owner checks where it went.
@@ -487,6 +501,7 @@ export const ENTRY_KINDS = [
   'cash_moved',
   'cash_counted',
   'cash_adjusted',
+  'card_settled',
   'supplier_paid',
   'gudang_paid',
   'kasbon_granted',

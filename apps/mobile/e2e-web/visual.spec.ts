@@ -121,6 +121,16 @@ const MATRIX: readonly Row[] = [
     testId: 'beranda-screen',
     text: 'Belum terhubung internet. Angka muncul lagi setelah terhubung.',
   },
+  // Perkiraan uang: short, enough, too few records to estimate, and no connection.
+  { screen: 'ahead', state: 'short', testId: 'ahead-steps', text: 'Yang dapat Anda lakukan' },
+  { screen: 'ahead', state: 'enough', testId: 'ahead-chart', text: 'Batas aman' },
+  { screen: 'ahead', state: 'early', testId: 'ahead-unset', text: 'Perkiraan belum siap' },
+  {
+    screen: 'ahead',
+    state: 'offline',
+    testId: 'ahead-failure',
+    text: 'Perlu internet untuk melihat perkiraan uang.',
+  },
   // Laporan: each store beside last month; money by method and age; with no connection it says so.
   { screen: 'reports', state: 'stores', testId: 'reports-table-stores', text: 'Toko Abepura' },
   { screen: 'reports', state: 'money', testId: 'reports-table-methods', text: 'QRIS' },
@@ -135,6 +145,12 @@ const MATRIX: readonly Row[] = [
     state: 'repairs',
     testId: 'reports-table-technicians',
     text: 'Yohanis Wenda',
+  },
+  {
+    screen: 'reports',
+    state: 'returns',
+    testId: 'reports-table-returnTechnicians',
+    text: 'Ganti LCD',
   },
   { screen: 'reports', state: 'staff', testId: 'reports-table-staff', text: 'Maria Kaisiepo' },
   { screen: 'reports', state: 'stock', testId: 'reports-table-stockStores', text: 'Nilai stok' },
@@ -534,6 +550,15 @@ test('Tanya AI: an example question is answered beside the figures it came from'
     }
   }
   await expect(page.getByTestId('assistant-turn')).toHaveCount(5);
+});
+
+test('Kembali garansi: the claims behind a repair type open', async ({ page }) => {
+  await open(page, 'reports', 'returns');
+  const types = page.getByTestId('reports-table-returnTypes');
+  await expect(types).toContainText('Persen kembali');
+  await types.scrollIntoViewIfNeeded();
+  await types.getByText('Ganti LCD').click();
+  await check(page, 'screens', 'reports-returns-open');
 });
 
 test('Tanya AI: records and a report are read in the answer that names them', async ({ page }) => {

@@ -71,7 +71,7 @@ function cashMove(
   }
 }
 
-/** The balanced lines of one record. A count posts nothing: only an owner's adjustment does. */
+/** The balanced lines of one record. A count or a card settlement posts nothing. */
 export function postingsFor(input: PostingInput): Posting[] {
   const { amount, account } = input;
   const drawer = input.drawer ?? CASH_ACCOUNT;
@@ -88,6 +88,7 @@ export function postingsFor(input: PostingInput): Posting[] {
     case 'cash_moved':
       return cashMove(input.subKind as CashMoveKind, amount, account, drawer);
     case 'cash_counted':
+    case 'card_settled':
       return [];
     case 'cash_adjusted':
       return amount >= 0

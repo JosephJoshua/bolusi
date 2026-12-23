@@ -49,6 +49,9 @@ import {
   OverviewReq,
   MonthCloseReq,
   TaxSettingsReq,
+  AheadReq,
+  AheadSettings,
+  type AheadRes,
   ReportReq,
   StockElsewhereReq,
   type OverviewRes,
@@ -93,6 +96,7 @@ import { runMeasure } from '../ai/catalog.js';
 import { chartQuery } from '../ai/charts.js';
 import { overviewCards } from '../ai/overview.js';
 import { closeMonth, reopenMonth, runReport } from '../reports/reports.js';
+import { aheadSettings, aheadStores, countAhead, saveAheadSettings } from '../reports/ahead.js';
 import { keepsAllBooks, saveTaxSettings, taxSettings } from '../reports/tax.js';
 import {
   conversationHistory,
@@ -756,6 +760,73 @@ export function createAiRouter(deps: ServerDeps) {
               at: now,
             });
             return c.json({ settings: await taxSettings(db) });
+          }),
+        ),
+      )
+      // Perkiraan uang (reports/ahead.ts): the money at the end of each of the next 30 days and what
+      // to do about it, in one store or every store whose books the person keeps; owners only.
+      .post('/ahead', zJson(AheadReq), (c) =>
+        withIdentityErrors(c, () =>
+          withTenant(c, async (db) => {
+            const tenantId = tenantIdFromContext(c);
+            const scope = await askingScope(c, db, PLATFORM_PERMISSION.viewOverview);
+            const { storeId } = c.req.valid('json');
+            const readable = await aheadStores(scope.readable);
+            const storeIds = storeId === undefined ? readable : [storeId];
+            if (storeIds.length === 0 || !storeIds.every((id) => readable.includes(id))) {
+              throw new ApiError('PERMISSION_DENIED');
+            }
+            const every = await db
+              .selectFrom('stores')
+              .select(['id', 'name'])
+              .orderBy('name')
+              .execute();
+            const { body } = await countAhead(db, {
+              tenantId,
+              storeIds,
+              now: deps.now(),
+              whole: every.every((store) => storeIds.includes(store.id)),
+            });
+            return c.json({
+              ...body,
+              stores: every.filter((store) => readable.includes(store.id)),
+              deviceStoreId: requireDevice(c).storeId,
+              canChange: every.every((store) => readable.includes(store.id)),
+            } satisfies AheadRes);
+          }),
+        ),
+      )
+      // The payday and "Batas aman": the whole business's, set as Pajak is.
+      .put('/ahead/settings', zJson(AheadSettings), (c) =>
+        withIdentityErrors(c, () =>
+          withTenant(c, async (db) => {
+            const tenantId = tenantIdFromContext(c);
+            const scope = await askingScope(c, db, PLATFORM_PERMISSION.viewOverview);
+            const readable = await aheadStores(scope.readable);
+            const every = await db.selectFrom('stores').select('id').execute();
+            if (!every.every((store) => readable.includes(store.id))) {
+              throw new ApiError('PERMISSION_DENIED');
+            }
+            requireDecisionProof(scope.actor, MONEY_PERMISSION.recordAccountMoney);
+            const now = deps.now();
+            const before = await aheadSettings(db);
+            await saveAheadSettings(db, {
+              tenantId,
+              settings: c.req.valid('json'),
+              userId: scope.userId,
+              nowMs: now,
+            });
+            const after = await aheadSettings(db);
+            await appendAudit(db, tenantId, {
+              actorUserId: scope.userId,
+              action: 'ahead.changed',
+              entityType: 'ahead_settings',
+              entityId: null,
+              before,
+              after,
+              at: now,
+            });
+            return c.json(after);
           }),
         ),
       )

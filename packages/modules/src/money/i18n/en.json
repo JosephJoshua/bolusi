@@ -37,7 +37,10 @@
     "bookVoided": "Bookkeeping entry cancelled",
     "recurringCostSaved": "Monthly cost set",
     "recurringCostSettled": "Monthly cost done",
-    "chargeExchanged": "Bill reduced (exchange)"
+    "chargeExchanged": "Bill reduced (exchange)",
+    "cardSettled": "Card machine settled",
+    "cardSettlementCorrected": "Card settlement corrected",
+    "cardSettlementVoided": "Card settlement cancelled"
   },
   "refusal": {
     "alreadyRecorded": "This record already exists.",
@@ -110,7 +113,13 @@
     "recurringSettled": "This month is already recorded or skipped.",
     "recurringNotDue": "This month is not due yet, or the cost was stopped.",
     "notExchanged": "The exchange value does not match the goods brought back.",
-    "paidByExchange": "A payment made by an exchange cannot be cancelled alone. Cancel its sale."
+    "paidByExchange": "A payment made by an exchange cannot be cancelled alone. Cancel its sale.",
+    "notCardMachine": "Choose a card machine.",
+    "settlementNotFound": "This settlement was not found.",
+    "settlementChecked": "An owner already checked this settlement, so it cannot change.",
+    "settlementOthers": "Only the person who recorded this settlement can correct it.",
+    "slipUsed": "This slip photo is already on another settlement.",
+    "nextSettlementChecked": "The settlement after this one is already matched, so this one cannot be cancelled."
   },
   "method": {
     "cash": "Cash",
@@ -320,7 +329,8 @@
     },
     "openDocument": "Open {label}",
     "bill": "Bill",
-    "openBill": "Open"
+    "openBill": "Open",
+    "voidCardLabel": "Cancel the {amount} settlement at {time}"
   },
   "void": {
     "title": "Payment cancellation",
@@ -335,7 +345,10 @@
     "cashTitle": "Cash record cancellation",
     "cashSave": "Cancel record",
     "cashExplain": "The record stays, marked cancelled. The drawer is counted as if it was never recorded, including later counts.",
-    "withEarlier": "With earlier reductions on this servisan, the total is {amount}."
+    "withEarlier": "With earlier reductions on this servisan, the total is {amount}.",
+    "cardTitle": "Cancel the settlement",
+    "cardSave": "Cancel settlement",
+    "cardExplain": "The record stays, marked cancelled. Its payments move to the next settlement."
   },
   "ask": {
     "needsApproval": "Needs the store owner’s approval.",
@@ -603,6 +616,24 @@
       "keep": "Check again",
       "doneKasbon": "Deposit made a kasbon for {name}.",
       "doneLoss": "Deposit recorded as a loss."
+    },
+    "card": {
+      "payments": "{count, plural, one {# payment} other {# payments}}",
+      "open": "Not settled yet",
+      "since": "since {date}",
+      "recordedBy": "Recorded by {name}",
+      "inBolusi": "In Bolusi",
+      "agrees": "Same as Bolusi",
+      "over": "{amount} more than Bolusi",
+      "under": "{amount} less than Bolusi",
+      "view": "See payments",
+      "confirmTitle": "Mark as found though {amount} apart?",
+      "confirmMessage": "The slip says {slip}, Bolusi says {book}.",
+      "keep": "Check again",
+      "refund": "Money given back",
+      "ask": "Flag the payment that is not on the slip.",
+      "confirm": "Mark matched anyway",
+      "none": "Bolusi has no card payment for this settlement."
     }
   },
   "receiptScan": {
@@ -812,5 +843,32 @@
     "refused": "The owner did not approve this cost.",
     "returned": "This was not saved after all. Check it before saving again.",
     "unreadable": "It cannot be read on this device yet. Open this conversation again."
+  },
+  "card": {
+    "title": "Card settlement",
+    "waiting": "{count, plural, one {# payment} other {# payments}} not settled yet",
+    "noneWaiting": "Every payment is settled",
+    "machine": "Card machine",
+    "slip": "Settlement slip",
+    "slipTake": "Photograph the slip",
+    "slipRetake": "Retake",
+    "slipHint": "Run settlement on the card machine, then photograph its slip.",
+    "total": "Total on the slip",
+    "slipFirst": "Photograph the slip first.",
+    "totalFirst": "Enter the total on the slip.",
+    "save": "Save",
+    "fix": "Correct",
+    "right": "It is right",
+    "agrees": "Same as Bolusi",
+    "differs": "Different from Bolusi",
+    "checkSlip": "Is the total on the slip right?",
+    "differsHint": "The owner will check the difference.",
+    "another": "Record another slip",
+    "done": "Done",
+    "last": "Last settled {time}",
+    "firstTotal": "First total {amount}",
+    "beforeCount": "{count, plural, one {# card payment} other {# card payments}} not settled yet.",
+    "doneAgrees": "Settlement saved. It matches Bolusi.",
+    "slipOpen": "Open the photo"
   }
 }

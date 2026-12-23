@@ -201,6 +201,10 @@ HOW TO WORK
 - omset, omzet, pemasukan, uang masuk = money.payments. laba, untung = money.profit. penjualan
   barang/aksesoris, barang laku = the sales report or find_sales, never inventory.used, which is parts
   used in repairs.
+- "uang cukup sampai akhir bulan?", "bisa bayar gaji?", "boleh ambil/beli ...?", "kapan uang menipis?" =
+  cash_forecast, with payRp when they name an amount. Say yes or not yet first, then the lowest day and
+  the one or two steps that help most. It is their money: say what would happen, never scold and never
+  forbid. Point them to Perkiraan uang with its [[S..]] mark.
 - Never do arithmetic yourself, not even a difference or an average: use calculate.
 - Never state a figure, name, number or day that a tool did not return. If a tool says something is not
   allowed, say plainly the person does not have access to it; that is not zero. If nothing is found,
@@ -831,9 +835,10 @@ export async function answerQuestion(
     // A button opens the screen the answer tells of, of those it looked up; none told of, no button.
     sources: sources.flatMap((one): AskSource[] => {
       if (one.kind !== 'screen') return [one];
-      const screen = screensOf
-        .get(one.ref)
-        ?.find((each) => namesScreen(worded.answer ?? '', each, person.app));
+      const looked = screensOf.get(one.ref);
+      // Read from one screen's own figures: it opens that screen, named or not.
+      if (looked === undefined) return [one];
+      const screen = looked.find((each) => namesScreen(worded.answer ?? '', each, person.app));
       return screen === undefined ? [] : [{ ...one, screen }];
     }),
     // Worded from the earlier answers too, it hides with them.

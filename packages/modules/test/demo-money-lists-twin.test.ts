@@ -301,6 +301,39 @@ const STEPS: Steps<TwinStore> = {
       dueDay: 5,
       active: false,
     }),
+  'card machine': (w) => owner(w).run('saveAccount', { kind: 'edc', name: 'EDC uji' }),
+  'paid by card': (w, s) =>
+    counter(w).run('receivePayments', {
+      document: { kind: 'customer_deposit', id: s['customer'].customerId, label: 'Uji Coba' },
+      payments: [
+        { account: `account:${s['card machine'].accountId}`, amount: 40_000, reference: 'A-1' },
+        { account: `account:${s['card machine'].accountId}`, amount: 25_000, reference: 'A-2' },
+      ],
+    }),
+  'card machine settled': (w, s) =>
+    counter(w).run('settleCards', {
+      account: `account:${s['card machine'].accountId}`,
+      amount: 60_000,
+      receipt: w.receipt(),
+    }),
+  'its slip read again': (w, s) =>
+    counter(w).run('correctCardSettlement', {
+      entryId: s['card machine settled'].entryId,
+      amount: 40_000,
+      receipt: w.receipt(),
+    }),
+  'card payment not there': (w, s) =>
+    owner(w).run('checkPayment', {
+      entryId: s['paid by card'].entryIds[1],
+      outcome: 'missing',
+    }),
+  'paid by card later': (w, s) =>
+    counter(w).run('receivePayments', {
+      document: { kind: 'customer_deposit', id: s['customer'].customerId, label: 'Uji Coba' },
+      payments: [
+        { account: `account:${s['card machine'].accountId}`, amount: 15_000, reference: 'A-3' },
+      ],
+    }),
   count: async (w) => {
     const [{ expected }] = (await owner(w).query('cashDrawer', {})).rows;
     return counter(w).run('countCash', { counted: expected - 5_000, note: 'Kurang' });
@@ -350,6 +383,9 @@ const STEPS: Steps<TwinStore> = {
       active: false,
     }),
 };
+
+/** The made-up store has a card machine of its own; the steps add this one to both. */
+const testedMachine = (row: Readonly<Record<string, unknown>>) => row['name'] === 'EDC uji';
 
 const of = 'money';
 const WATCHED: Readonly<Record<string, Watched<TwinStore>>> = {
@@ -425,6 +461,37 @@ const WATCHED: Readonly<Record<string, Watched<TwinStore>>> = {
     of,
     query: 'paymentChecks',
     input: (w) => ({ matchedSince: today(w), limit: 200 }),
+  },
+  cardMachines: { of, query: 'cardMachines', rows: testedMachine },
+  'cardMachines, by the counter': {
+    of,
+    query: 'cardMachines',
+    by: 'counter',
+    rows: testedMachine,
+  },
+  cardSettlements: {
+    of,
+    query: 'cardSettlements',
+    input: (w) => ({ matchedSince: today(w) }),
+    rows: testedMachine,
+  },
+  cardPayments: {
+    of,
+    query: 'cardPayments',
+    input: (_, s) =>
+      s['card machine settled'] && {
+        account: `account:${s['card machine'].accountId}`,
+        settlementId: s['card machine settled'].entryId,
+      },
+  },
+  'cardPayments not settled': {
+    of,
+    query: 'cardPayments',
+    input: (_, s) =>
+      s['card machine'] && {
+        account: `account:${s['card machine'].accountId}`,
+        settlementId: null,
+      },
   },
   openBalances: { of, query: 'openBalances' },
   bookEntries: { of, query: 'bookEntries' },

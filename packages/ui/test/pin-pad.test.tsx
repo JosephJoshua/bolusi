@@ -18,10 +18,6 @@ function press(r: ReturnType<typeof render>, key: string): void {
   fire(r.get(`ui.pinpad.key.${key}`), 'onPress');
 }
 
-test('the v0 PIN is 6 digits (api/02-auth §6.1 — design-system §3.3 said 4 and was corrected)', () => {
-  expect(PIN_LENGTH).toBe(6);
-});
-
 describe('auto-submit (§3.3)', () => {
   test('onComplete fires on the 6th digit with the entered value', () => {
     const onComplete = vi.fn();

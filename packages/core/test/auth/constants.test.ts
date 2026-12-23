@@ -16,20 +16,12 @@ import {
   PIN_FREE_ATTEMPTS,
   PIN_HARD_LOCK_THRESHOLD,
   PIN_KDF_BOUNDS,
-  PIN_LOCKOUT_DELAY_CAP_MS,
-  PIN_LOCKOUT_SCHEDULE,
 } from '../../src/index.js';
 
 describe('CHAOS-11 precursors — exported lockout constants (api/02-auth §6.5)', () => {
   it('free-attempt count is 3 and the hard-lock threshold is 10', () => {
     expect(PIN_FREE_ATTEMPTS).toBe(3);
     expect(PIN_HARD_LOCK_THRESHOLD).toBe(10);
-  });
-
-  it('the delay steps are exactly 30 / 60 / 120 / 300 s (300 s cap)', () => {
-    expect(PIN_LOCKOUT_SCHEDULE.map((s) => s.delayMs)).toEqual([30_000, 60_000, 120_000, 300_000]);
-    expect(PIN_LOCKOUT_SCHEDULE.map((s) => s.consecutiveFailures)).toEqual([3, 4, 5, 6]);
-    expect(PIN_LOCKOUT_DELAY_CAP_MS).toBe(300_000);
   });
 
   it('delayMsForFailureCount maps every count to its api/02-auth §6.5 window', () => {

@@ -1,0 +1,420 @@
+// Perkiraan uang over HTTP (reports/ahead.ts): what each module knows of money to come and go lands on
+// its day, only whoever keeps the books reads it, and the settings are the whole business's.
+import type { AheadRes, AheadSettings } from '@bolusi/schemas';
+import { afterEach, beforeEach, expect, test } from 'vitest';
+
+import { uuidv7 } from '../../../src/uuidv7.js';
+import {
+  asPerson,
+  makeIdentityHarness,
+  provision,
+  seedDevice,
+  seedUser,
+  type IdentityHarness,
+} from '../../helpers/identity-app.js';
+
+let h: IdentityHarness;
+beforeEach(async () => {
+  h = await makeIdentityHarness();
+});
+afterEach(async () => {
+  await h.close();
+});
+
+const DAY = 86_400_000;
+/** 23 Dec 2026, 10.00 WIT, a Wednesday. */
+const NOW = Date.UTC(2026, 11, 23, 1);
+
+async function setup() {
+  h.clock.set(NOW);
+  const p = await provision(h, {
+    tenantName: 'T',
+    storeNames: ['Sorong Kota', 'Sentani'],
+    ownerName: 'O',
+    ownerLogin: `o-${Math.random()}`,
+  });
+  const [storeA, storeB] = p.storeIds as [string, string];
+  const device = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
+  const { tenantId, ownerUserId } = p;
+  let n = 0;
+  const id = () => uuidv7(NOW - 100 * DAY + (n += 1));
+  /** One Kas record: money in (or out, below nothing) against what it was for. */
+  const moved = async (
+    storeId: string,
+    at: number,
+    amount: number,
+    other: string,
+    account = 'cash',
+  ) => {
+    const entryId = id();
+    const side = (value: number) => ({
+      debit: String(Math.max(0, value)),
+      credit: String(Math.max(0, -value)),
+    });
+    await h.idb.db
+      .insertInto('moneyLines')
+      .values(
+        [
+          { account, ...side(amount) },
+          { account: other, ...side(-amount) },
+        ].map((line) => ({ id: id(), tenantId, storeId, entryId, at: String(at), ...line })),
+      )
+      .execute();
+    return entryId;
+  };
+  const by = (at: number) => ({
+    createdAt: String(at),
+    createdBy: ownerUserId,
+    updatedAt: String(at),
+    updatedBy: ownerUserId,
+  });
+  const call = async (
+    method: string,
+    path: string,
+    userId: string,
+    body: unknown,
+    decides = false,
+  ) => {
+    const res = await h.app.request(`http://srv.test/v1/ai${path}`, {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${device.token}`,
+        ...(await asPerson(h, device.token, userId, { decides })),
+      },
+      body: JSON.stringify(body),
+    });
+    return { status: res.status, body: (await res.json()) as unknown };
+  };
+  const ahead = async (userId = ownerUserId, storeId?: string) => {
+    const res = await call('POST', '/ahead', userId, storeId === undefined ? {} : { storeId });
+    return { status: res.status, body: res.body as AheadRes };
+  };
+  const set = (userId: string, settings: AheadSettings, decides = true) =>
+    call('PUT', '/ahead/settings', userId, settings, decides);
+  return { p, tenantId, storeA, storeB, id, moved, by, ahead, set };
+}
+
+type Shop = Awaited<ReturnType<typeof setup>>;
+
+/** Eight weeks of money in and costs at a store, the same every day, ending with nothing in hand. */
+async function usualWeeks(shop: Shop, storeId: string, income: number, costs: number) {
+  for (let back = 60; back >= 1; back -= 1) {
+    await shop.moved(storeId, NOW - back * DAY, income, 'service_revenue');
+    await shop.moved(storeId, NOW - back * DAY, -costs, 'expense');
+  }
+}
+
+async function employee(shop: Shop, salary: number): Promise<string> {
+  const userId = await seedUser(h, {
+    tenantId: shop.tenantId,
+    name: 'Andi',
+    storeIds: [shop.storeA],
+    roleKeys: ['technician'],
+  });
+  await h.idb.db
+    .insertInto('payTerms')
+    .values({
+      id: shop.id(),
+      tenantId: shop.tenantId,
+      storeId: shop.storeA,
+      userId,
+      salary: String(salary),
+      commissionPercent: null,
+      setAt: String(NOW - 90 * DAY),
+      setBy: shop.p.ownerUserId,
+    })
+    .execute();
+  return userId;
+}
+
+const leftOn = (body: AheadRes, day: string) => body.days.find((one) => one.day === day)?.left;
+
+test('bills, pay and Biaya rutin land on their days, and are not counted again as usual costs', async () => {
+  const shop = await setup();
+  const { tenantId, storeA, id, by, p } = shop;
+  await usualWeeks(shop, storeA, 300_000, 100_000);
+  // Rent of 2.000.000 was paid on 5 December as a Biaya rutin; the next falls on 5 January.
+  const rent = id();
+  await h.idb.db
+    .insertInto('moneyRecurringCosts')
+    .values({
+      id: rent,
+      tenantId,
+      storeId: storeA,
+      name: 'Sewa toko',
+      category: null,
+      amount: '2000000',
+      dueDay: 5,
+      active: 1,
+      createdAt: String(NOW - 40 * DAY),
+      updatedAt: String(NOW - 40 * DAY),
+      updatedBy: p.ownerUserId,
+    })
+    .execute();
+  const paidRent = await shop.moved(storeA, NOW - 18 * DAY, -2_000_000, 'expense');
+  await h.idb.db
+    .insertInto('moneyEntries')
+    .values({
+      id: paidRent,
+      tenantId,
+      storeId: storeA,
+      kind: 'cash_moved',
+      subKind: 'expense',
+      amount: '2000000',
+      createdAt: String(NOW - 18 * DAY),
+      createdBy: p.ownerUserId,
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('moneyRecurringSettled')
+    .values({
+      id: id(),
+      tenantId,
+      storeId: storeA,
+      recurringId: rent,
+      month: '2026-12',
+      entryId: paidRent,
+      settledAt: String(NOW - 18 * DAY),
+      settledBy: p.ownerUserId,
+    })
+    .execute();
+  await employee(shop, 3_000_000);
+  // One bill overdue, one due on 28 December.
+  const supplierId = id();
+  await h.idb.db
+    .insertInto('purchasingSuppliers')
+    .values({ id: supplierId, tenantId, name: 'Jaya Cell', archived: 0, ...by(NOW - 50 * DAY) })
+    .execute();
+  for (const [billNumber, charges, dueOn] of [
+    ['B-1', '500000', NOW - 5 * DAY],
+    ['B-2', '4000000', NOW + 5 * DAY],
+  ] as const) {
+    await h.idb.db
+      .insertInto('purchasingBills')
+      .values({
+        id: id(),
+        tenantId,
+        storeId: storeA,
+        supplierId,
+        billNumber,
+        billedOn: String(NOW - 30 * DAY),
+        dueOn: String(dueOn),
+        charges,
+        status: 'open',
+        ...by(NOW - 30 * DAY),
+      })
+      .execute();
+  }
+
+  const { status, body } = await shop.ahead();
+  expect(status).toBe(200);
+  // 60 days of 200.000 left over, less the rent.
+  expect(body.money).toEqual({ drawers: 10_000_000, accounts: 0 });
+  expect(body).toMatchObject({ ready: true, weeks: 8, whole: true, canChange: true });
+  expect(body.week).toEqual({ income: 2_100_000, costs: 700_000, stock: 0, owner: 0 });
+  expect(body.coming).toEqual([
+    {
+      kind: 'bill',
+      dueOn: '2026-12-18',
+      amount: 500_000,
+      name: 'Jaya Cell',
+      count: 1,
+      storeId: storeA,
+    },
+    {
+      kind: 'bill',
+      dueOn: '2026-12-28',
+      amount: 4_000_000,
+      name: 'Jaya Cell',
+      count: 1,
+      storeId: storeA,
+    },
+    {
+      kind: 'salary',
+      dueOn: '2026-12-31',
+      amount: 3_000_000,
+      name: null,
+      count: 1,
+      storeId: storeA,
+    },
+    {
+      kind: 'recurring',
+      dueOn: '2027-01-05',
+      amount: 2_000_000,
+      name: 'Sewa toko',
+      count: 1,
+      storeId: storeA,
+    },
+  ]);
+  expect(leftOn(body, '2026-12-23')).toBe(9_500_000);
+  expect(leftOn(body, '2026-12-28')).toBe(6_500_000);
+  expect(leftOn(body, '2026-12-31')).toBe(4_100_000);
+  expect(body.lowest).toEqual({ day: '2027-01-05', left: 3_100_000 });
+  expect(body.short).toBeNull();
+  expect(body.spare).toBe(3_100_000);
+});
+
+test('Batas aman and the payday change what is short, and only for the whole business', async () => {
+  const shop = await setup();
+  const { p, storeA, storeB } = shop;
+  await usualWeeks(shop, storeA, 100_000, 50_000);
+  const paid = await employee(shop, 2_500_000);
+  const cashier = await seedUser(h, {
+    tenantId: shop.tenantId,
+    name: 'K',
+    storeIds: [storeA],
+    roleKeys: ['cashier'],
+  });
+  const manager = await seedUser(h, {
+    tenantId: shop.tenantId,
+    name: 'M',
+    storeIds: [storeA],
+    roleKeys: ['manager'],
+  });
+  // Owners only, and set with the approval PIN on a shared device.
+  expect((await shop.ahead(cashier)).status).toBe(403);
+  expect((await shop.ahead(manager)).status).toBe(403);
+  expect((await shop.set(manager, { payday: 1, safe: null })).status).toBe(403);
+  expect((await shop.set(p.ownerUserId, { payday: 1, safe: null }, false)).status).toBe(403);
+
+  // Not set: the last day of the month, held to nothing.
+  const before = (await shop.ahead()).body;
+  expect(before.settings).toEqual({ payday: null, safe: null });
+  expect(before.coming.map((one) => one.dueOn)).toEqual(['2026-12-31']);
+  expect(before.short).toBeNull();
+  expect(before.suggestedSafe).toBe(1_000_000);
+
+  expect((await shop.set(p.ownerUserId, { payday: 1, safe: 2_000_000 })).status).toBe(200);
+  const after = (await shop.ahead()).body;
+  expect(after.coming.map((one) => one.dueOn)).toEqual(['2027-01-01']);
+  // 3.000.000 now, 50.000 more a day, 2.500.000 of pay on the ninth day.
+  expect(after.lowest).toEqual({ day: '2027-01-01', left: 950_000 });
+  expect(after.short).toEqual({ day: '2027-01-01', gap: 1_050_000 });
+
+  // One store alone is held to no Batas aman; another store holds nothing of this one's.
+  const one = (await shop.ahead(p.ownerUserId, storeA)).body;
+  expect(one).toMatchObject({ whole: false, short: null, suggestedSafe: null });
+  const other = (await shop.ahead(p.ownerUserId, storeB)).body;
+  expect(other).toMatchObject({ ready: false, coming: [], money: { drawers: 0, accounts: 0 } });
+
+  const audit = await h.idb.db
+    .selectFrom('identityAudit')
+    .select(['action', 'after'])
+    .where('entityType', '=', 'ahead_settings')
+    .execute();
+  expect(audit).toEqual([{ action: 'ahead.changed', after: { payday: 1, safe: 2_000_000 } }]);
+
+  // Paid a few days early: nothing more until February.
+  await h.idb.db
+    .insertInto('payPayouts')
+    .values({
+      id: shop.id(),
+      tenantId: shop.tenantId,
+      storeId: storeA,
+      userId: paid,
+      month: '2026-12',
+      salary: '2500000',
+      commission: '0',
+      deduction: '0',
+      paid: '2500000',
+      repaymentId: null,
+      account: 'cash',
+      note: null,
+      createdAt: String(NOW - DAY / 4),
+      createdBy: p.ownerUserId,
+    })
+    .execute();
+  expect((await shop.ahead()).body.coming).toEqual([]);
+});
+
+test('phones to collect and what customers owe are said apart, and never counted as money', async () => {
+  const shop = await setup();
+  const { tenantId, storeA, storeB, id, p } = shop;
+  await usualWeeks(shop, storeA, 100_000, 100_000);
+  const owed = async (storeId: string, documentId: string, amount: number) => {
+    const entryId = id();
+    const line = {
+      tenantId,
+      storeId,
+      entryId,
+      at: String(NOW - DAY),
+      documentId,
+      documentKind: 'repair_ticket',
+    };
+    await h.idb.db
+      .insertInto('moneyLines')
+      .values([
+        { ...line, id: id(), account: 'receivable', debit: String(amount), credit: '0' },
+        { ...line, id: id(), account: 'service_revenue', debit: '0', credit: String(amount) },
+      ])
+      .execute();
+  };
+  const ticket = async (storeId: string, outcome: string, location: string) => {
+    const ticketId = id();
+    await h.idb.db
+      .insertInto('repairTickets')
+      .values({
+        id: ticketId,
+        tenantId,
+        storeId,
+        ticketNumber: `K-${ticketId.slice(-5)}`,
+        customerId: id(),
+        deviceBrand: 'Samsung',
+        deviceModel: 'A55',
+        deviceColor: 'Hitam',
+        complaint: 'LCD',
+        intakeNotes: '',
+        checklistJson: '[]',
+        peripheralsJson: '[]',
+        repairTypesJson: '[]',
+        location,
+        outcome,
+        quoteTotal: '0',
+        createdAt: String(NOW - 2 * DAY),
+        createdBy: p.ownerUserId,
+        updatedAt: String(NOW - 2 * DAY),
+      })
+      .execute();
+    return ticketId;
+  };
+  await owed(storeA, await ticket(storeA, 'repaired', 'in_store'), 700_000);
+  await owed(storeB, await ticket(storeB, 'repaired', 'in_store'), 900_000);
+  await owed(storeA, await ticket(storeA, 'in_repair', 'in_store'), 5_000_000);
+  await owed(storeA, await ticket(storeA, 'repaired', 'returned'), 400_000);
+  await owed(storeA, id(), 200_000);
+
+  const { body } = await shop.ahead();
+  expect(body.money.drawers).toBe(0);
+  expect(leftOn(body, '2027-01-22')).toBe(0);
+  expect(body.owing).toEqual({ amount: 600_000, count: 2 });
+  expect(body.steps).toEqual([
+    { kind: 'pickup', amount: 1_600_000, count: 2, closes: false, storeIds: [storeB, storeA] },
+    { kind: 'owing', amount: 600_000, count: 2, closes: false, storeIds: [storeA] },
+  ]);
+});
+
+test('an account recorded below nothing is named, and takes nothing from the money there is', async () => {
+  const shop = await setup();
+  const { tenantId, storeA, id, p } = shop;
+  await shop.moved(storeA, NOW - DAY, 1_000_000, 'service_revenue');
+  const bank = id();
+  await h.idb.db
+    .insertInto('moneyAccounts')
+    .values({
+      id: bank,
+      tenantId,
+      kind: 'bank',
+      name: 'BCA',
+      active: 1,
+      createdAt: String(NOW - DAY),
+      updatedAt: String(NOW - DAY),
+      updatedBy: p.ownerUserId,
+    })
+    .execute();
+  await shop.moved(storeA, NOW - DAY, -5_000_000, 'payable', `account:${bank}`);
+  const { body } = await shop.ahead();
+  expect(body.money).toEqual({ drawers: 1_000_000, accounts: 0 });
+  expect(body.unset).toEqual([{ id: `account:${bank}`, name: 'BCA' }]);
+  expect(body).toMatchObject({ ready: false, short: null, steps: [] });
+});

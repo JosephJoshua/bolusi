@@ -500,3 +500,65 @@ test('a request agreed to on one phone keeps that hour when another phone propos
   expect(booking.confirmedAt).not.toBeNull();
   await expectSameAsServer(ctx, [agrees, proposes]);
 });
+
+test('work started again before the phone was closed as lost counts, though signed after it', async () => {
+  const ctx = await devices(493);
+  const { a: owner, b: bench, server, sync } = ctx;
+  const ticketId = await repairedOn(ctx, bench, [owner, server]);
+  // The technician's phone, its clock ahead, reaches the server first.
+  await bench.run('startWork', { ticketId, beforePhotos: [bench.photo(50)] }, bench.technicianId);
+  await owner.run('markDeviceLost', { ticketId, reason: 'Hilang' }, owner.storeOwnerId);
+  await sync(bench, server);
+  await sync(owner, server);
+
+  const ticket = await ticketOf(server, ticketId);
+  expect(ticket.location).toBe('lost');
+  expect(ticket.outcome).toBe('in_repair');
+  expect(ticket.readyAt).toBeNull();
+  await expectSameAsServer(ctx, [owner, bench]);
+});
+
+test('a cancel taken back before the phone was closed as lost stays taken back', async () => {
+  const ctx = await devices(494);
+  const { a: owner, b: second, server, sync } = ctx;
+  const ticketId = await repairedOn(ctx, second, [owner, server]);
+  await second.run('cancelTicket', { ticketId, reason: 'Batal', fee: 20_000 }, second.ownerId);
+  await sync(second, owner);
+  second.advance(60_000);
+  await second.run('reopenCancelled', { ticketId, reason: 'Jadi diservis' }, second.ownerId);
+  await owner.run('markDeviceLost', { ticketId, reason: 'Hilang' }, owner.storeOwnerId);
+  await sync(second, server);
+  await sync(owner, server);
+
+  const ticket = await ticketOf(server, ticketId);
+  expect(ticket).toMatchObject({ location: 'lost', outcome: 'repaired', cancelFee: null });
+  await expectSameAsServer(ctx, [owner, second]);
+});
+
+test('a technician assigned after an undo keeps the servisan, though signed before the undo', async () => {
+  const ctx = await devices(495);
+  const { a: counter, b: bench, server, sync } = ctx;
+  const ticketId = await repairedOn(ctx, bench, [counter, server]);
+  const change = { ticketId, beforePhotos: [bench.photo(50)] };
+  await bench.run('startWork', change, bench.technicianId);
+  const startedAt = bench.now();
+  bench.advance(60_000);
+  await bench.run(
+    'undoChange',
+    { ticketId, change: 'repair.work_started' } as never,
+    bench.technicianId,
+  );
+  counter.advance(startedAt + 30_000 - counter.now());
+  await counter.run(
+    'assignTechnician',
+    { ticketId, technicianId: counter.technician2Id },
+    counter.cashierId,
+  );
+  await sync(bench, server);
+  await sync(counter, server);
+
+  const ticket = await ticketOf(server, ticketId);
+  expect(ticket.technicianId).toBe(counter.technician2Id);
+  expect(ticket.outcome).toBe('repaired');
+  await expectSameAsServer(ctx, [counter, bench]);
+});

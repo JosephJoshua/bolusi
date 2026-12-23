@@ -479,13 +479,20 @@ describe('with the production registry', () => {
     for (const type of [
       'money.cash_adjusted',
       'money.cash_move_voided',
+      'money.card_settlement_voided',
       'inventory.opname_approved',
       'inventory.opname_stock_adjusted',
       'inventory.transfer_settled',
     ]) {
       expect(serverOpRegistry.anyStore(type), type).toBe(true);
     }
-    for (const type of ['money.cash_moved', 'money.cash_counted', 'inventory.opname_counted']) {
+    for (const type of [
+      'money.cash_moved',
+      'money.cash_counted',
+      'money.card_settled',
+      'money.card_settlement_corrected',
+      'inventory.opname_counted',
+    ]) {
       expect(serverOpRegistry.anyStore(type), type).toBe(false);
     }
   });

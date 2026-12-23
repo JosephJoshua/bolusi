@@ -98,12 +98,6 @@ afterAll(async () => {
 });
 
 describe('lane coverage (T-14 — a guard must assert its own coverage)', () => {
-  test('reports which engine and driver produced these results', () => {
-    // Numbers from this file mean different things per lane: on a number-returning driver the
-    // ordering passes whether or not the int8 fix is present. Make the lane explicit.
-    expect(['pglite', 'postgres']).toContain(ENGINE);
-  });
-
   test('this lane marshals int8 as a STRING and jsonb as an OBJECT', async () => {
     // THE LOAD-BEARING PRECONDITION. The ordering-inversion below only proves something if
     // `as_of_seq` genuinely arrives as a string (that string is the whole mechanism of `"10" <

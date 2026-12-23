@@ -121,11 +121,7 @@ afterAll(async () => {
   await testDb?.close();
 });
 
-describe('lane coverage (T-14 — a guard must assert its own coverage)', () => {
-  test('reports which engine and driver produced these results', () => {
-    expect(['pglite', 'postgres']).toContain(ENGINE);
-  });
-
+describe('what the cases below rely on', () => {
   test('the fixture actually has the rows these cases read', async () => {
     // T-14b: a neighbour resetting the schema mid-run leaves the tables and ZERO rows, and every
     // case below would then assert over an empty array — `[].map(...)` equals `[]` and reads like

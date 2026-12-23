@@ -185,14 +185,10 @@ function PeopleStepDialog({
       }
       closeLabel={t('core.action.close')}
       size="md"
+      note={picker.peopleMissing ? { text: t('auth.chat.group.needPeople'), tone: 'danger' } : null}
       footer={
         many ? (
           <>
-            {picker.peopleMissing ? (
-              <span role="alert" className="mr-auto text-small text-danger">
-                {t('auth.chat.group.needPeople')}
-              </span>
-            ) : null}
             {step.kind === 'group' ? (
               <Button
                 label={t('core.action.back')}
@@ -325,30 +321,28 @@ export function GroupInfoDialog({
         title={group ? t('auth.chat.group.info') : title}
         closeLabel={t('core.action.close')}
         size="md"
-        footer={
-          canAdd || canLeave ? (
-            <>
-              {canLeave ? (
-                <Button
-                  label={t('auth.chat.group.leave')}
-                  icon={LogOut}
-                  variant="dangerText"
-                  className="mr-auto"
-                  onClick={() => setLeaving(true)}
-                  data-testid={`${TEST_ID}.leave`}
-                />
-              ) : null}
-              {canAdd ? (
-                <Button
-                  label={t('auth.chat.group.add')}
-                  icon={UserPlus}
-                  variant="secondary"
-                  onClick={onAdd}
-                  data-testid={`${TEST_ID}.add`}
-                />
-              ) : null}
-            </>
+        aside={
+          canLeave ? (
+            <Button
+              label={t('auth.chat.group.leave')}
+              icon={LogOut}
+              variant="dangerText"
+              edge="start"
+              onClick={() => setLeaving(true)}
+              data-testid={`${TEST_ID}.leave`}
+            />
           ) : undefined
+        }
+        footer={
+          canAdd ? (
+            <Button
+              label={t('auth.chat.group.add')}
+              icon={UserPlus}
+              variant="secondary"
+              onClick={onAdd}
+              data-testid={`${TEST_ID}.add`}
+            />
+          ) : canLeave ? null : undefined
         }
         testId={`${TEST_ID}.infoDialog`}
       >
