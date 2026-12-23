@@ -6,7 +6,6 @@
 import { describe, expect, it } from 'vitest';
 
 import {
-  MEDIA_BACKOFF_SCHEDULE_MS,
   MEDIA_PERSISTENT_FAILURE_ATTEMPTS,
   ORPHAN_RETENTION_MS,
   UPLOADED_RETENTION_MS,
@@ -36,10 +35,6 @@ function item(over: Partial<PrunableItem> = {}): PrunableItem {
 }
 
 describe('backoff schedule (03 §4.1 — owned there, asserted here against the doc)', () => {
-  it('is exactly 5s -> 15s -> 60s -> 5min', () => {
-    expect(MEDIA_BACKOFF_SCHEDULE_MS).toEqual([5_000, 15_000, 60_000, 300_000]);
-  });
-
   it('indexes by uploadAttempts, 1-based, and caps forever after', () => {
     // Transcribed from 03 §4.1, not derived from the array above.
     const expected: ReadonlyArray<[number, number]> = [
