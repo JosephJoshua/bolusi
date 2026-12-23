@@ -18,6 +18,7 @@ import {
   TextArea,
   TextField,
   ChipGrid,
+  type ActionRowProps,
 } from '@bolusi/ui-web';
 import { Check, CircleCheck, Printer, Signature } from 'lucide-react';
 import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -113,6 +114,7 @@ function StepDialog({
   stale,
   onRequestClose,
   footer,
+  note,
   size,
   children,
   testId,
@@ -123,6 +125,7 @@ function StepDialog({
   readonly stale: StaleStep | null;
   readonly onRequestClose: () => void;
   readonly footer: ReactNode;
+  readonly note?: ActionRowProps['note'];
   readonly size?: 'sm' | 'md' | 'lg';
   readonly children: ReactNode;
   readonly testId: string;
@@ -145,6 +148,7 @@ function StepDialog({
       banner={banner}
       size={size}
       footer={footer}
+      note={note}
       testId={testId}
     >
       {/* A step overtaken elsewhere stays readable but cannot be filled in for a refusal. */}
@@ -252,11 +256,9 @@ export function WorkPhotosDialog({
         onRequestClose={leave.requestClose}
         size="lg"
         testId={testId}
+        note={photos.length === 0 ? tn('repair.hint.photo') : null}
         footer={
           <>
-            {photos.length === 0 ? (
-              <p className="mr-auto text-small text-text-muted">{tn('repair.hint.photo')}</p>
-            ) : null}
             <CancelButton onClick={leave.requestClose} />
             <Button
               label={tn(copy.submit)}
@@ -567,9 +569,9 @@ export function CancelDialog({
         stale={stale}
         onRequestClose={leave.requestClose}
         testId="repair.desk.cancel"
+        note={complete ? null : cancel.hint}
         footer={
           <>
-            {complete ? null : <p className="mr-auto text-small text-text-muted">{cancel.hint}</p>}
             <CancelButton onClick={leave.requestClose} />
             <Button
               label={cancel.submitLabel}
@@ -875,11 +877,9 @@ export function ReopenCancelledDialog({
         onRequestClose={leave.requestClose}
         size="sm"
         testId="repair.desk.reopenCancelled"
+        note={complete ? null : tn('repair.hint.reason')}
         footer={
           <>
-            {complete ? null : (
-              <p className="mr-auto text-small text-text-muted">{tn('repair.hint.reason')}</p>
-            )}
             <CancelButton onClick={leave.requestClose} />
             <Button
               label={tn('repair.action.reopenCancelled')}
@@ -942,11 +942,9 @@ export function ChangeCancelFeeDialog({
         onRequestClose={leave.requestClose}
         size="sm"
         testId="repair.desk.cancelFee"
+        note={form.complete ? null : form.hint}
         footer={
           <>
-            {form.complete ? null : (
-              <p className="mr-auto text-small text-text-muted">{form.hint}</p>
-            )}
             <CancelButton onClick={leave.requestClose} />
             <Button
               label={form.submitLabel}
@@ -1308,6 +1306,17 @@ export function PriceChangeDialog({
         stale={stale}
         onRequestClose={leave.requestClose}
         testId={testId}
+        note={
+          form.reduce !== null
+            ? null
+            : form.deciding
+              ? {
+                  id: `${testId}.question`,
+                  text: tn('repair.price.alreadyAgreed'),
+                  tone: 'question',
+                }
+              : form.hint
+        }
         footer={
           form.reduce !== null ? (
             // Below a charged bill, the way on is lowering the bill itself.
@@ -1322,9 +1331,6 @@ export function PriceChangeDialog({
             </>
           ) : form.deciding ? (
             <>
-              <p id={`${testId}.question`} className="mr-auto text-body font-semibold text-text">
-                {tn('repair.price.alreadyAgreed')}
-              </p>
               <Button
                 label={tn('repair.action.applyUnconfirmed')}
                 onClick={() => form.submit(false)}
@@ -1344,9 +1350,6 @@ export function PriceChangeDialog({
             </>
           ) : (
             <>
-              {form.hint === null ? null : (
-                <p className="mr-auto text-small text-text-muted">{form.hint}</p>
-              )}
               <CancelButton onClick={leave.requestClose} />
               <Button
                 label={form.sendLabel}
@@ -1490,14 +1493,13 @@ export function ProposalDialog({
         stale={stale}
         onRequestClose={leave.requestClose}
         testId="repair.desk.proposal"
+        note={{
+          id: 'repair.desk.proposal.question',
+          text: tn('repair.price.customerAgrees'),
+          tone: 'question',
+        }}
         footer={
           <>
-            <p
-              id="repair.desk.proposal.question"
-              className="mr-auto text-body font-semibold text-text"
-            >
-              {tn('repair.price.customerAgrees')}
-            </p>
             <Button
               label={tn('repair.action.declinePrice')}
               onClick={() => decide('declined')}
@@ -1645,11 +1647,9 @@ export function HandoverDialog({
         stale={stale}
         onRequestClose={leave.requestClose}
         testId="repair.desk.handover"
+        note={complete ? null : tn(handover.hint)}
         footer={
           <>
-            {complete ? null : (
-              <p className="mr-auto text-small text-text-muted">{tn(handover.hint)}</p>
-            )}
             <CancelButton onClick={leave.requestClose} />
             <Button
               label={tn('repair.action.handover')}
@@ -1961,12 +1961,12 @@ export function DownPaymentDialog({
         onRequestClose={leave.requestClose}
         size="sm"
         testId={testId}
+        note={
+          // A wrong amount is said under the amount; anything else missing is said here.
+          form.amountError === undefined ? form.gapHint : null
+        }
         footer={
           <>
-            {/* A wrong amount is said under the amount; anything else missing is said here. */}
-            {form.gapHint === null || form.amountError !== undefined ? null : (
-              <p className="mr-auto text-small text-text-muted">{form.gapHint}</p>
-            )}
             <CancelButton onClick={leave.requestClose} />
             <Button
               label={form.submitLabel}

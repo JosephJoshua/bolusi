@@ -118,6 +118,21 @@ export function CameraDialog({
       size="lg"
       testId={testId}
       banner={saveFailed ? <Banner tone="danger" message={labels.saveFailed} /> : undefined}
+      aside={
+        shot !== null || (!webcam.canSwitch && aside === undefined) ? undefined : (
+          <>
+            {webcam.canSwitch ? (
+              <IconButton
+                icon={SwitchCamera}
+                label={labels.switchCamera}
+                onClick={webcam.switchCamera}
+                data-testid={`${testId}.switch`}
+              />
+            ) : null}
+            {aside}
+          </>
+        )
+      }
       footer={
         problem !== null ? undefined : shot !== null ? (
           <>
@@ -137,27 +152,15 @@ export function CameraDialog({
             />
           </>
         ) : (
-          <>
-            {webcam.canSwitch ? (
-              <IconButton
-                icon={SwitchCamera}
-                label={labels.switchCamera}
-                onClick={webcam.switchCamera}
-                className={aside === undefined ? 'mr-auto' : undefined}
-                data-testid={`${testId}.switch`}
-              />
-            ) : null}
-            {aside === undefined ? null : <div className="mr-auto">{aside}</div>}
-            <Button
-              label={labels.shoot}
-              icon={Camera}
-              variant="primary"
-              onClick={take}
-              disabled={state.kind !== 'live'}
-              autoFocus
-              data-testid={`${testId}.shoot`}
-            />
-          </>
+          <Button
+            label={labels.shoot}
+            icon={Camera}
+            variant="primary"
+            onClick={take}
+            disabled={state.kind !== 'live'}
+            autoFocus
+            data-testid={`${testId}.shoot`}
+          />
         )
       }
     >

@@ -22,6 +22,9 @@
  * - `stranded-action`: a short button pushed onto a line of its own under the text it belongs to,
  *   at the left with most of the width empty beside it: it costs a whole row of a phone's height.
  *   Text and its action share one row (`InlineAction`), the text wrapping and the button at the end.
+ * - `actions-split`: buttons side by side that a text beside them pushed onto different lines, when
+ *   they fit on one together. The text takes a line of its own, or wraps, and they stay a group
+ *   (`ActionRow` on the PC, `ButtonRow` on the phone).
  * - `row-misaligned`: cells side by side whose matching lines sit at different heights (a value
  *   beside an action drawn lower than its neighbour's value).
  * - `stacked-tabs`: two tab bars one above the other. A screen has one level of tabs; a second
@@ -52,6 +55,7 @@ export type LayoutRule =
   | 'target-size'
   | 'two-primaries'
   | 'stranded-action'
+  | 'actions-split'
   | 'row-misaligned'
   | 'stacked-tabs'
   | 'nested-scroll'
@@ -416,6 +420,51 @@ export function auditLayout(options: LayoutAuditOptions): LayoutIssue[] {
         name(el),
         `${String(Math.round(box.width))}px button on its own line of ${String(Math.round(inner))}px`,
       );
+    }
+  }
+
+  // Buttons next to each other in a wrapping row that also holds something else: together they fit
+  // on a line, yet they are drawn on two.
+  const isAction = (el: Element): boolean => {
+    const buttons = el.matches('button, a[href], [role=button]')
+      ? [el]
+      : [...el.querySelectorAll('button, a[href], [role=button]')].filter(shown);
+    const only = buttons.length === 1 ? buttons[0]! : null;
+    return (
+      only !== null &&
+      (!only.hasAttribute('role') || only.matches('[role=button], [role=link]')) &&
+      textOf(only) !== '' &&
+      textOf(only) === textOf(el)
+    );
+  };
+  for (const row of new Set(
+    [...controls].flatMap((el) => [el.parentElement, el.parentElement?.parentElement]),
+  )) {
+    if (row === null || row === undefined || row.closest('[data-qa-ignore]') !== null) continue;
+    const style = getComputedStyle(row);
+    if (style.display !== 'flex' || !style.flexDirection.startsWith('row')) continue;
+    if (style.flexWrap === 'nowrap') continue;
+    const items = [...row.children].filter(shown);
+    if (items.every(isAction)) continue;
+    const inner =
+      row.getBoundingClientRect().width -
+      parseFloat(style.paddingLeft) -
+      parseFloat(style.paddingRight);
+    const gap = parseFloat(style.columnGap) || 0;
+    const runs: Element[][] = [[]];
+    for (const item of items) {
+      if (isAction(item)) runs.at(-1)!.push(item);
+      else runs.push([]);
+    }
+    for (const run of runs) {
+      if (run.length < 2) continue;
+      const boxes = run.map((item) => item.getBoundingClientRect());
+      const together = boxes.reduce((sum, box) => sum + box.width, gap * (run.length - 1));
+      if (together > inner + 1) continue;
+      const at = boxes.findIndex((box, i) => i > 0 && box.top >= boxes[i - 1]!.bottom - 1);
+      if (at > 0) {
+        report('actions-split', `${name(run[at - 1]!)} / ${name(run[at]!)}`, 'on two lines');
+      }
     }
   }
 

@@ -211,59 +211,50 @@ export function TaskDialog({
         }
         size={size}
         testId={testId}
-        footer={
-          // The hint takes the rest of the line beside the buttons, or a line of its own over them
-          // when that would leave it a narrow column.
-          <div className="flex w-full flex-wrap items-center justify-end gap-x-3 gap-y-2">
-            {remove === undefined ? null : (
-              <Button
-                label={remove.label}
-                variant="dangerText"
-                edge="start"
-                className="mr-auto"
-                onClick={remove.onClick}
-                disabled={runner.busy || (remove.disabled ?? false)}
-                data-testid={remove.testId}
-              />
-            )}
-            {summary === undefined || summary === null ? null : (
-              <div className="max-w-full shrink-0" data-testid={`${testId}.summary`}>
-                {summary}
-              </div>
-            )}
-            {hint === null || hint === undefined ? null : (
-              <p
-                className="min-w-0 flex-[1_1_16rem] text-small text-text-muted"
-                data-testid={`${testId}.hint`}
-              >
-                {hint}
-              </p>
-            )}
-            {/* The buttons stay one group at the end, so a wrap moves them together. */}
-            <div className="ml-auto flex shrink-0 items-center gap-3">
-              {/* "Kembali", never "Batal": beside "Batalkan …" the two read alike. With two ways to
-                  finish, those two are the footer and the ✕ (or Escape) leaves. */}
-              {secondary === undefined ? (
-                <Button label={t('core.action.back')} onClick={requestClose} />
-              ) : null}
-              {secondary === undefined ? null : (
+        note={hint == null ? undefined : { text: hint, testId: `${testId}.hint` }}
+        aside={
+          remove === undefined && (summary === undefined || summary === null) ? undefined : (
+            <>
+              {remove === undefined ? null : (
                 <Button
-                  label={secondary.label}
-                  onClick={secondary.onClick}
-                  disabled={runner.busy || (secondary.disabled ?? submitDisabled)}
-                  data-testid={secondary.testId}
+                  label={remove.label}
+                  variant="dangerText"
+                  edge="start"
+                  onClick={remove.onClick}
+                  disabled={runner.busy || (remove.disabled ?? false)}
+                  data-testid={remove.testId}
                 />
               )}
+              {summary === undefined || summary === null ? null : (
+                <div data-testid={`${testId}.summary`}>{summary}</div>
+              )}
+            </>
+          )
+        }
+        footer={
+          <>
+            {/* "Kembali", never "Batal": beside "Batalkan …" the two read alike. With two ways to
+                finish, those two are the footer and the ✕ (or Escape) leaves. */}
+            {secondary === undefined ? (
+              <Button label={t('core.action.back')} onClick={requestClose} />
+            ) : null}
+            {secondary === undefined ? null : (
               <Button
-                label={submitLabel}
-                variant={destructive ? 'danger' : 'primary'}
-                onClick={onSubmit}
-                busy={runner.busy}
-                disabled={submitDisabled}
-                data-testid={`${testId}.submit`}
+                label={secondary.label}
+                onClick={secondary.onClick}
+                disabled={runner.busy || (secondary.disabled ?? submitDisabled)}
+                data-testid={secondary.testId}
               />
-            </div>
-          </div>
+            )}
+            <Button
+              label={submitLabel}
+              variant={destructive ? 'danger' : 'primary'}
+              onClick={onSubmit}
+              busy={runner.busy}
+              disabled={submitDisabled}
+              data-testid={`${testId}.submit`}
+            />
+          </>
         }
       >
         <form

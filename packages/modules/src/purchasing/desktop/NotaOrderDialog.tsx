@@ -55,13 +55,13 @@ export function NotaOrderDialog({
       title={tp('purchasing.notaOrder.title')}
       closeLabel={t('core.action.close')}
       size="lg"
+      note={
+        none || skipped === null
+          ? null
+          : { text: skipped, tone: 'warning', testId: `${testId}.skipped` }
+      }
       footer={
         <>
-          {none || skipped === null ? null : (
-            <span className="mr-auto text-small text-warning" data-testid={`${testId}.skipped`}>
-              {skipped}
-            </span>
-          )}
           <Button
             label={t('core.action.back')}
             variant="secondary"

@@ -240,19 +240,20 @@ function CategoryDialog({
         closeLabel={t('core.action.close')}
         size="md"
         testId={testId}
+        aside={
+          edit.canRemove ? (
+            <Button
+              label={tsales('sales.categories.removeNamed')}
+              variant="dangerText"
+              edge="start"
+              onClick={() => setRemoving(true)}
+              disabled={busy}
+              data-testid={`${testId}.remove`}
+            />
+          ) : null
+        }
         footer={
           <>
-            {edit.canRemove ? (
-              <span className="mr-auto">
-                <Button
-                  label={tsales('sales.categories.removeNamed')}
-                  variant="dangerText"
-                  onClick={() => setRemoving(true)}
-                  disabled={busy}
-                  data-testid={`${testId}.remove`}
-                />
-              </span>
-            ) : null}
             <Button label={t('core.action.back')} onClick={onClose} disabled={busy} />
             <Button
               label={tsales('sales.categories.save')}

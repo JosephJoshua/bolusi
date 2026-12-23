@@ -29,16 +29,18 @@ export function ExchangeDialog({
       title={tsales('sales.exchange.title')}
       closeLabel={t('core.action.close')}
       size="md"
+      aside={
+        worth === undefined ? undefined : (
+          <span className="flex min-w-0 flex-col" data-testid={`${testId}.${worth.key}`}>
+            <span className="text-small text-text-muted">{worth.label}</span>
+            <span className="tabular text-heading font-semibold text-text">
+              {formatMoney(worth.amount)}
+            </span>
+          </span>
+        )
+      }
       footer={
         <>
-          {worth === undefined ? null : (
-            <span className="mr-auto flex min-w-0 flex-col" data-testid={`${testId}.${worth.key}`}>
-              <span className="text-small text-text-muted">{worth.label}</span>
-              <span className="tabular text-heading font-semibold text-text">
-                {formatMoney(worth.amount)}
-              </span>
-            </span>
-          )}
           <Button
             label={t('core.action.back')}
             variant="secondary"

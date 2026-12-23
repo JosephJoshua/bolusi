@@ -41,20 +41,22 @@ export function ReturnSaleDialog({
       closeLabel={t('core.action.close')}
       size="md"
       banner={<ActionError errorCode={sale.runner.errorCode} onDismiss={sale.runner.clearError} />}
+      aside={
+        // What goes back stays in view however long the list of items is; how it adds up is said in
+        // the body, above it.
+        last === undefined ? undefined : (
+          <span className="flex min-w-0 flex-col" data-testid={`${testId}.${last.key}`}>
+            <span className="text-small text-text-muted">
+              {waiting ? tsales('sales.return.willGive') : last.label}
+            </span>
+            <span className="tabular text-heading font-semibold text-text">
+              {formatMoney(last.amount)}
+            </span>
+          </span>
+        )
+      }
       footer={
         <>
-          {/* What goes back stays in view however long the list of items is; how it adds up is
-              said in the body, above it. */}
-          {last === undefined ? null : (
-            <span className="mr-auto flex min-w-0 flex-col" data-testid={`${testId}.${last.key}`}>
-              <span className="text-small text-text-muted">
-                {waiting ? tsales('sales.return.willGive') : last.label}
-              </span>
-              <span className="tabular text-heading font-semibold text-text">
-                {formatMoney(last.amount)}
-              </span>
-            </span>
-          )}
           <Button
             // Only looking at a request someone else decides: closing, not leaving a task.
             label={waiting ? t('core.action.close') : t('core.action.back')}

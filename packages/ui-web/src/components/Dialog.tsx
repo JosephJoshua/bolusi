@@ -6,6 +6,8 @@ import { clsx } from 'clsx';
 import { X } from 'lucide-react';
 import type { ReactNode } from 'react';
 
+import { ActionRow, type ActionRowProps } from './ActionRow.js';
+
 export interface DialogProps {
   readonly open: boolean;
   /** Called when the user asks to leave (Escape, the close button, the scrim). */
@@ -17,7 +19,12 @@ export interface DialogProps {
   readonly size?: 'sm' | 'md' | 'lg' | 'xl' | undefined;
   /** Above the body, always visible: a refusal or a "changed elsewhere" notice. */
   readonly banner?: ReactNode;
+  /** The answer buttons only, the primary last; words and quiet moves go in the two below. */
   readonly footer?: ReactNode;
+  /** One sentence beside the buttons: what is still missing, or the question they answer. */
+  readonly note?: ActionRowProps['note'];
+  /** At the start of the buttons' line: a total, or a quiet move such as Arsipkan. */
+  readonly aside?: ActionRowProps['aside'];
   readonly children?: ReactNode;
   readonly testId?: string | undefined;
 }
@@ -40,6 +47,8 @@ export function Dialog({
   size = 'md',
   banner,
   footer,
+  note,
+  aside,
   children,
   testId,
 }: DialogProps): React.JSX.Element {
@@ -102,8 +111,10 @@ export function Dialog({
             </div>
           ) : null}
           {footer === undefined ? null : (
-            <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border px-6 py-4">
-              {footer}
+            <div className="border-t border-border px-6 py-4">
+              <ActionRow note={note} aside={aside}>
+                {footer}
+              </ActionRow>
             </div>
           )}
         </RadixDialog.Content>
