@@ -545,6 +545,10 @@ export type DemoInventoryRuntime = InventoryRuntime & {
   readonly demoConsignment: DemoConsignment;
   /** Whether an item was added during the preview, so it has no made-up prices. */
   readonly demoIsNew: (itemId: string) => boolean;
+  /** Whether this servisan put a part into Rusak. */
+  readonly demoIntoRusakFor: (useId: string) => boolean;
+  /** Whether a part was ever taken for this servisan. */
+  readonly demoTakenFor: (itemId: string, useId: string) => boolean;
   /** The parts added during the preview, still on the list. */
   readonly demoAddedParts: () => readonly (ItemRow & { readonly cost: number | null })[];
   /** An item's category, for its warranty; null when it has none. */
@@ -2193,6 +2197,10 @@ export function demoInventoryRuntime(options: DemoInventoryOptions): DemoInvento
     demoIsService: (itemId: string) =>
       categoryOf(items.find((p) => p.id === itemId)?.categoryId ?? null)?.service === true,
     demoIsNew: (itemId: string) => addedItems.has(itemId),
+    demoIntoRusakFor: (useId: string) =>
+      movements.some((m) => m.useId === useId && m.kind === 'put_back' && m.place === 'rusak'),
+    demoTakenFor: (itemId: string, useId: string) =>
+      movements.some((m) => m.itemId === itemId && m.useId === useId && m.kind === 'taken'),
     demoAddedParts: () =>
       items
         .filter((p) => addedItems.has(p.id) && !p.archived)

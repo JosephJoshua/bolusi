@@ -70,6 +70,7 @@ import {
   type AttentionLine,
   type AttentionRequest,
   type AttentionSection,
+  servisanLeads,
   type FlaggedRow,
 } from '../attention.js';
 import {
@@ -192,6 +193,8 @@ export function AttentionList({
   const readAt = now();
   // The flagged record open, and the section it was opened from, which names its sheet.
   const [opened, setOpened] = useState<{ section: string; row: FlaggedRow } | null>(null);
+  const leadsWithTicket =
+    opened !== null && onOpenTicket !== undefined && servisanLeads(opened.row);
   // Its photo full screen, to zoom into the figures; closing it lands back on the sheet.
   const [zoomed, setZoomed] = useState(false);
   // Which of a pair of photos (intake's, the handover's) the viewer opens on.
@@ -495,6 +498,7 @@ export function AttentionList({
                 check={
                   <Button
                     label={tn('repair.attention.countChanges.check')}
+                    variant={leadsWithTicket ? 'secondary' : 'primary'}
                     onPress={() => {
                       const row = opened.row;
                       setOpened(null);
@@ -522,6 +526,7 @@ export function AttentionList({
                         if (ticketId !== undefined) onOpenTicket(ticketId);
                       }
                 }
+                openLeads={leadsWithTicket}
                 testID={`${opened.section}.open`}
               />
             }
@@ -1112,9 +1117,11 @@ function FlaggedActions({
   check,
   openOrder,
   openTicket,
+  openLeads,
   testID,
 }: {
   readonly check: React.JSX.Element;
+  readonly openLeads: boolean;
   readonly openOrder: (() => void) | null;
   readonly openTicket: (() => void) | null;
   readonly testID: string;
@@ -1126,17 +1133,20 @@ function FlaggedActions({
         ? { label: tn('repair.attention.orderOver.open'), onPress: openOrder, id: 'openOrder' }
         : null;
   if (open === null) return check;
-  // The check leads, the full width; the way to its record sits under it. Side by side, "Tandai
-  // sudah dicek" wraps even at the normal font size on a phone.
+  const opens = (
+    <Button
+      label={open.label}
+      variant={openLeads ? 'primary' : 'secondary'}
+      onPress={open.onPress}
+      testID={`${testID}.${open.id}`}
+    />
+  );
+  // What leads takes the full width with the other under it. Side by side, "Tandai sudah dicek"
+  // wraps even at the normal font size on a phone.
   return (
     <View style={styles.answers}>
-      {check}
-      <Button
-        label={open.label}
-        variant="secondary"
-        onPress={open.onPress}
-        testID={`${testID}.${open.id}`}
-      />
+      {openLeads ? opens : check}
+      {openLeads ? check : opens}
     </View>
   );
 }

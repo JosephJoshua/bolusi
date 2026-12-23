@@ -97,6 +97,7 @@ import { zPaymentAccountRef } from '../money/operations.js';
 import { documentMoneyQuery, type DocumentMoney } from '../money/queries.js';
 import { refundSplit } from '../money/rules.js';
 import { readyToCollect } from './machine.js';
+import { zClaimReason } from './claim-reason.js';
 import { REPAIR_DOCUMENT_KIND, ticketCharge } from './money-document.js';
 import { REPAIR_REFUSALS, checkDownPayment, requireProposal, requireStep } from './rules.js';
 import { STATUS_NONCE_BYTES, statusCodeFor, statusNonceFrom } from './status-link.js';
@@ -688,6 +689,8 @@ export const markRepairedInput = z
     ticketId: z.string().min(1),
     note: zText(2000).default(''),
     afterPhotos: zWorkPhotos.min(1),
+    /** Why the phone came back: a warranty claim needs one, nothing else has one. */
+    claimReason: zClaimReason.nullable().default(null),
   })
   .strict();
 
@@ -705,7 +708,10 @@ export async function markRepairedHandler(
     ops: [
       ...(ticket.technicianId === ctx.userId ? [] : [claimOp(ctx, ticket)]),
       ...workPhotosOp(ctx, ticket.id, 'after', input.afterPhotos),
-      ticketOp(ctx, ticket.id, REPAIR_OP.markedRepaired, { note: input.note }),
+      ticketOp(ctx, ticket.id, REPAIR_OP.markedRepaired, {
+        note: input.note,
+        claimReason: input.claimReason,
+      }),
     ],
     result: { ticketId: ticket.id },
   };
@@ -1759,6 +1765,24 @@ export async function recordSlipPrintedHandler(
   const ticket = await loadTicket(ctx, input.ticketId);
   return {
     ops: [ticketOp(ctx, ticket.id, REPAIR_OP.slipPrinted, { slip: input.slip })],
+    result: { ticketId: ticket.id },
+  };
+}
+
+export const changeClaimReasonInput = z
+  .object({ ticketId: z.string().min(1), claimReason: zClaimReason })
+  .strict();
+
+/** Put right why a warranty claim's phone came back. */
+export async function changeClaimReasonHandler(
+  input: z.output<typeof changeClaimReasonInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ ticketId: string }>> {
+  const ticket = await loadTicket(ctx, input.ticketId);
+  return {
+    ops: [
+      ticketOp(ctx, ticket.id, REPAIR_OP.claimReasonChanged, { claimReason: input.claimReason }),
+    ],
     result: { ticketId: ticket.id },
   };
 }

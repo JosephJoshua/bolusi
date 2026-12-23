@@ -10,6 +10,7 @@ import {
   downPaymentStale,
   photoInSlot,
   photoThumbnailRef,
+  claimReasonStale,
   repairTypesStale,
   staleStep,
   ticketActions,
@@ -90,6 +91,7 @@ export type OpenTicketStep =
   | TicketStep
   | { readonly kind: 'downPayment'; readonly mode: 'record' | 'correct' }
   | { readonly kind: 'repairTypes' }
+  | { readonly kind: 'claimReason' }
   /** Steps that do not follow the servisan's state (printing, parts, approvals, money). */
   | { readonly kind: 'print' | 'takePart' | 'putBackPart' | 'approval' | 'refund' | 'reduce' };
 
@@ -120,6 +122,8 @@ export function openStepStale(
       return downPaymentStale(ticket, can, step.mode);
     case 'repairTypes':
       return repairTypesStale(ticket, can);
+    case 'claimReason':
+      return claimReasonStale(ticket, can);
     default:
       return staleStep(step, ticket, can, userId, now, uncollectedLimit);
   }

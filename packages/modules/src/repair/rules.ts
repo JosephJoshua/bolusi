@@ -50,6 +50,7 @@ import {
 } from './intake-options.js';
 import { sameModelAnySpelling } from './device-models.js';
 import { removedAccessories } from './applier.js';
+import { claimPutIntoRusak, type ClaimReason } from './claim-reason.js';
 import { finishedRepair, uncollectedBefore } from './flows.js';
 import { belowList, listedRow } from './listed-quote.js';
 import { REPAIR_DOCUMENT_KIND, repairMoneyDocument } from './money-document.js';
@@ -156,6 +157,9 @@ export const REPAIR_REFUSALS = defineRefusals(
     'claimOfClaim',
     'claimStillOpen',
     'claimWithTypes',
+    'claimReasonNeeded',
+    'claimReasonOnlyClaim',
+    'claimPartNotUsed',
     'warrantyEnded',
     'claimChargeOwnerOnly',
     'claimOtherPhone',
@@ -1711,7 +1715,8 @@ export const workPausedRule: Rule = async (op, { db }) => {
 
 /**
  * Done, with at least one after photo taken since work last (re)started (owner decision). From v2,
- * by whoever holds the servisan: someone else takes it over first (markRepaired does).
+ * by whoever holds the servisan: someone else takes it over first (markRepaired does). From v3, a
+ * warranty claim says why the phone came back, and nothing else does.
  */
 export const markedRepairedRule: Rule = async (op, { db }) => {
   const ticket = await loadTicket(db, op);
@@ -1726,7 +1731,77 @@ export const markedRepairedRule: Rule = async (op, { db }) => {
       `ticket ${ticket.ticketNumber} has no after photo for this repair`,
     );
   }
+  if (op.schemaVersion < 3) return;
+  const { claimReason } = payloadOf<{ claimReason: ClaimReason | null }>(op);
+  if (ticket.claimOfTicketId === null) {
+    if (claimReason === null) return;
+    throw refuse('claimReasonOnlyClaim', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'claimReason', issue: 'not a warranty claim' },
+    });
+  }
+  if (claimReason === null) {
+    throw refuse('claimReasonNeeded', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'claimReason', issue: 'a warranty claim says why it came back' },
+    });
+  }
+  await requireClaimPart(db, op, ticket.claimOfTicketId, claimReason);
 };
+
+/** A failed part is one taken for the servisan claimed on, or for a claim on it since. */
+async function requireClaimPart(
+  db: Db,
+  op: SignedOperation,
+  claimOf: string,
+  { part }: ClaimReason,
+): Promise<void> {
+  if (part === null) return;
+  const chain = await db
+    .selectFrom('repairTickets')
+    .select('id')
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', storeOf(op))
+    .where((eb) => eb.or([eb('id', '=', claimOf), eb('claimOfTicketId', '=', claimOf)]))
+    .execute();
+  const taken = await (db as unknown as Kysely<InventoryDatabase>)
+    .selectFrom('inventoryMovements')
+    .select('id')
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', storeOf(op))
+    .where('itemId', '=', part.itemId)
+    .where('kind', '=', 'taken')
+    .where(
+      'useId',
+      'in',
+      chain.map((ticket) => ticket.id),
+    )
+    .executeTakeFirst();
+  if (taken !== undefined) return;
+  throw refuse('claimPartNotUsed', {
+    code: 'VALIDATION_FAILED',
+    details: { field: 'claimReason.part', issue: 'not taken for this repair' },
+  });
+}
+
+/** Why a finished claim came back, put right by an owner or Manajer. */
+export const claimReasonChangedRule: Rule = async (op, { db }) => {
+  const ticket = await loadTicket(db, op);
+  requireStep(ticket, 'claimReason', ticket, op.type);
+  const { claimReason } = payloadOf<{ claimReason: ClaimReason }>(op);
+  await requireClaimPart(db, op, ticket.claimOfTicketId ?? '', claimReason);
+};
+
+/**
+ * Whether a finish blames a failed part that the claim never put into Rusak: the part cannot be
+ * claimed from its supplier, or it did not fail. An owner or Manajer looks at it.
+ */
+export async function claimPartMissing(db: Db, op: SignedOperation): Promise<boolean> {
+  if (op.type !== REPAIR_OP.markedRepaired) return false;
+  const { claimReason } = payloadOf<{ claimReason?: ClaimReason | null }>(op);
+  if (claimReason?.reason !== 'part') return false;
+  return !(await claimPutIntoRusak(db, { tenantId: op.tenantId, ticketId: op.entityId }));
+}
 
 /**
  * Cancel an open ticket. A fee below the store's standard fee is a price drop: an owner's to give,

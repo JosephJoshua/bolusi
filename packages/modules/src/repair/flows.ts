@@ -1016,6 +1016,14 @@ export function canSetRepairTypes(
   return (can.intake || can.work) && stepAllowed('repairTypes', ticket);
 }
 
+/** Whether this user may put right why a finished claim's phone came back. Mirrors the op's rule. */
+export function canChangeClaimReason(
+  ticket: Pick<TicketDetailRow, 'location' | 'outcome' | 'claimOfTicketId'>,
+  can: Pick<RepairAbilities, 'warrantyException'>,
+): boolean {
+  return can.warrantyException && stepAllowed('claimReason', ticket);
+}
+
 /**
  * Whether the counter can open a warranty claim on this servisan now: `free` while its warranty
  * runs, `owner` once it ended (only an owner may still open one), null when it cannot be claimed
@@ -1230,6 +1238,14 @@ export function claimWarrantyEnded(
   now: number,
 ): boolean {
   return claimOf.warrantyUntil === null || now > claimOf.warrantyUntil;
+}
+
+/** Why an open correction of a claim's reason can no longer finish: its finish was taken back. */
+export function claimReasonStale(
+  ticket: Pick<TicketDetailRow, 'location' | 'outcome' | 'claimOfTicketId'>,
+  can: Pick<RepairAbilities, 'warrantyException'>,
+): StaleStep | null {
+  return canChangeClaimReason(ticket, can) ? null : { kind: 'changed' };
 }
 
 /** Why an open repair type step can no longer finish. */

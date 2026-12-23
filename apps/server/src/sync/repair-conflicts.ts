@@ -9,6 +9,7 @@ import {
   accessoriesRemoved,
   cancelFeeUnflagged,
   claimArrivedLate,
+  claimPartMissing,
   changeBelowList,
   firstPriceBelowList,
   partTakenAfterCancel,
@@ -130,4 +131,20 @@ export const REPAIR_PART_AFTER_CANCEL: InvariantCheck = {
     entityType: REPAIR_TICKET_ENTITY,
     entityId: (await partTakenAfterCancel(db as unknown as RepairDb, op)) ?? op.entityId,
   }),
+};
+
+/**
+ * `repair:claim_part_missing`: a warranty claim finished as a failed part while nothing went into
+ * Rusak for it (modules repair/rules.ts `claimPartMissing`). The claim stands; an owner or Manajer
+ * finds the part, which may be claimed from its supplier, or puts the reason right. One waiting flag
+ * per servisan.
+ */
+export const REPAIR_CLAIM_PART_MISSING: InvariantCheck = {
+  name: 'repair:claim_part_missing',
+  appliesTo: [REPAIR_OP.markedRepaired],
+  conflictKey: REPAIR_CONFLICT_KEY.claimPartMissing,
+  severity: 'significant',
+  fires: async (db, op) =>
+    (await claimPartMissing(db as unknown as RepairDb, op)) &&
+    noneWaiting(db, REPAIR_CONFLICT_KEY.claimPartMissing, op.entityId),
 };

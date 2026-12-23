@@ -45,6 +45,8 @@ export interface TicketStepFacts {
   readonly pause: TicketStanding;
   /** Selesai. */
   readonly finish: TicketStanding;
+  /** Why a claim's phone came back, put right once it is finished. */
+  readonly claimReason: TicketStanding & { readonly claimOfTicketId: string | null };
   /** Work photos: before ones come with a (re)start, after ones with Selesai. */
   readonly photos: TicketStanding & { readonly stage: 'before' | 'after' };
   /** Ubah harga, usul harga, and deciding a proposal. */
@@ -179,6 +181,14 @@ const GUARDS: {
   start: (t) => openIn(t, STARTABLE),
   pause: (t) => openIn(t, ['received', 'in_repair']),
   finish: (t) => openIn(t, ['in_repair']),
+  // Whether the phone is still here or gone home: a wrong reason is often found later.
+  claimReason: (t) =>
+    closed(t) ??
+    (t.claimOfTicketId === null
+      ? { reason: 'claimReasonOnlyClaim', why: 'not a warranty claim' }
+      : t.outcome === 'repaired'
+        ? null
+        : { reason: 'notFinished', why: `not allowed while ${t.outcome}` }),
   photos: (t) => openIn(t, t.stage === 'before' ? STARTABLE : ['in_repair']),
   price: open,
   repairTypes: (t) =>
