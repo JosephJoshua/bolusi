@@ -65,6 +65,7 @@ import type { LabelPrinter } from '../inventory/runtime.js';
 import { DEMO_BOOKED_PART, DEMO_WAITED_PART, demoInventoryRuntime } from '../inventory/demo.js';
 import {
   INVENTORY_CONFLICT_KEY,
+  INVENTORY_ITEM_ENTITY,
   INVENTORY_TRANSFER_ARRIVAL_ENTITY,
   INVENTORY_TRANSFER_SETTLEMENT_ENTITY,
   INVENTORY_COST_ENTITY,
@@ -3464,6 +3465,14 @@ export function demoRepairRuntime(
         conflictKey: INVENTORY_CONFLICT_KEY.intoRusak,
         entityType: 'inventory_movement',
         authors: [DEMO_REPAIR_ROLES.counter.userId],
+      })),
+      // A screen that keeps coming back faulty, noticed by yesterday's claim.
+      ...inventory.demoOftenFaulty.map((entryId) => ({
+        entryId,
+        detectedAt: now - 22 * 60 * 60 * 1000,
+        conflictKey: INVENTORY_CONFLICT_KEY.oftenFaulty,
+        entityType: INVENTORY_ITEM_ENTITY,
+        authors: [DEMO_REPAIR_ROLES.technician.userId],
       })),
       // A glass written off as lost on the boat, and an arrival counted in on the wrong Kiriman.
       {

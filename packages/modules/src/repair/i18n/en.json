@@ -1358,7 +1358,8 @@
       "arrived": "Came in",
       "finishedAt": "Finished",
       "removedAt": "Removed",
-      "cancelledAt": "Cancelled"
+      "cancelledAt": "Cancelled",
+      "noticedAt": "Noticed"
     },
     "intoRusak": {
       "title": "Into Rusak",
@@ -1553,6 +1554,14 @@
     },
     "all": "All",
     "worth": "worth {amount}",
+    "oftenFaulty": {
+      "title": "Keeps coming back faulty",
+      "item": "This part comes back faulty far more often than usual.",
+      "supplier": "Parts from this supplier come back faulty far more often than usual.",
+      "counted": "{faulty} of {used} fitted came back faulty in {days} days.",
+      "times": "Came back faulty {faulty} times in {days} days.",
+      "open": "See report"
+    },
     "cardAfterMatch": {
       "title": "Card machine changed after the match",
       "note": "This machine’s settlement was matched without seeing this change. Check the statement again."

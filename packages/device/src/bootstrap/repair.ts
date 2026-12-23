@@ -39,6 +39,7 @@ import type { GalleryPort } from '../media/import.js';
 import { createPhotoSharer, type SharePlatform } from '../media/share.js';
 import { createInventoryRuntime } from '../models/inventory/runtime-adapter.js';
 import type { InventoryRuntime } from '@bolusi/modules/inventory/screens';
+import type { PurchasingRuntime } from '@bolusi/modules/purchasing/screens';
 import { createPurchasingRuntime } from '../models/purchasing/runtime-adapter.js';
 import { createRepairRuntime, type RepairMediaSeams } from '../models/repair/runtime-adapter.js';
 
@@ -115,6 +116,9 @@ export function createSessionRepairRuntime(deps: {
   /** The server's nota reader for a user (`ai-transport.ts`); absent ⇒ receiving reads no nota. */
   readonly readNota?:
     ((userId: string) => (mediaId: string) => Promise<NotaReadOutcome>) | undefined;
+  /** What keeps coming back faulty, for a user (`ai-transport.ts`); absent ⇒ orders say nothing. */
+  readonly oftenFaulty?:
+    ((userId: string) => NonNullable<PurchasingRuntime['oftenFaulty']>) | undefined;
   /** The server's count-sheet reader for a user (`ai-transport.ts`); absent ⇒ no sheet is read. */
   readonly readCountSheet?:
     ((userId: string) => (mediaId: string) => Promise<CountSheetReadOutcome>) | undefined;
@@ -217,6 +221,7 @@ export function createSessionRepairRuntime(deps: {
       null,
     capturePhoto: deps.media.capturePhoto,
     readNota: deps.readNota?.(identity.userId),
+    oftenFaulty: deps.oftenFaulty?.(identity.userId),
     loadPhoto: deps.media.loadThumbnail,
   });
   repair = createRepairRuntime({
