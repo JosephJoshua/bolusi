@@ -71,13 +71,16 @@ const TEST_ID = 'desktop.reports';
 
 export function ReportsPage({
   controls,
+  report: first = 'stores',
 }: {
   readonly controls: OverviewControls;
+  /** The report to open on. */
+  readonly report?: ReportId | undefined;
 }): React.JSX.Element {
   const load = useMemo(() => reportLoader(controls), [controls]);
   const report = useReport<ReportModel, ReportId, ChartsFailure>(
     load,
-    'stores',
+    first,
     'thisMonth',
     reportPeriodFor,
   );

@@ -213,7 +213,7 @@ export async function readClaims(
   db: TenantDb,
   stores: readonly string[],
   partStores: ReadonlySet<string>,
-  period: Period,
+  period: Pick<Period, 'fromMs' | 'beforeMs'>,
 ): Promise<readonly ReturnedClaim[]> {
   if (stores.length === 0) return [];
   const claimed = (
@@ -308,7 +308,7 @@ export interface UsedPieces {
 export async function readUsedPieces(
   db: TenantDb,
   partStores: ReadonlySet<string>,
-  period: Period,
+  period: Pick<Period, 'fromMs' | 'beforeMs'>,
 ): Promise<readonly UsedPieces[]> {
   if (partStores.size === 0) return [];
   const uses = await db

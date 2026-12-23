@@ -1358,7 +1358,8 @@
       "arrived": "Datang",
       "finishedAt": "Selesai",
       "removedAt": "Dihapus",
-      "cancelledAt": "Dibatalkan"
+      "cancelledAt": "Dibatalkan",
+      "noticedAt": "Terdeteksi"
     },
     "intoRusak": {
       "title": "Masuk rusak",
@@ -1553,6 +1554,14 @@
     },
     "all": "Semua",
     "worth": "nilai {amount}",
+    "oftenFaulty": {
+      "title": "Sering kembali rusak",
+      "item": "Sparepart ini jauh lebih sering kembali rusak daripada biasanya.",
+      "supplier": "Sparepart dari supplier ini jauh lebih sering kembali rusak daripada biasanya.",
+      "counted": "{faulty} dari {used} yang dipasang kembali rusak dalam {days} hari.",
+      "times": "{faulty} kali kembali rusak dalam {days} hari.",
+      "open": "Lihat laporan"
+    },
     "cardAfterMatch": {
       "title": "EDC berubah setelah dicocokkan",
       "note": "Settlement mesin ini ditandai cocok tanpa melihat perubahan ini. Cek lagi di mutasi."

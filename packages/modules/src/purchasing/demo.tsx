@@ -65,6 +65,7 @@ import {
 } from './queries.js';
 import type { PurchasingRuntime } from './runtime.js';
 import { notaWord, type NotaReadOutcome } from './nota-match.js';
+import type { OftenFaultyOutcome } from './often-faulty-outcome.js';
 import type { PhotoCapture } from '../screen-kit/index.js';
 import { demoClock, type DemoClock } from '../shared/demo-clock.js';
 import { demoSynonyms } from '../shared/demo-search-words.js';
@@ -1824,6 +1825,15 @@ export function demoPurchasingRuntime(options: DemoPurchasingOptions): Purchasin
     storeName: () => Promise.resolve(options.storeName),
     gudangs: () => Promise.resolve([gudang]),
     capturePhoto: options.capturePhoto,
+    oftenFaulty: (): Promise<OftenFaultyOutcome> =>
+      Promise.resolve({
+        kind: 'listed',
+        res: {
+          days: 90,
+          items: options.inventory.demoOftenFaulty.map((id) => ({ id, faulty: 5, used: 18 })),
+          suppliers: [{ id: 'sup-3', faulty: 7, used: 31 }],
+        },
+      }),
     readNota: async (mediaId: string): Promise<NotaReadOutcome> => {
       // A photo on no order yet is a nota for goods bought on the spot.
       return { kind: 'read', result: notaPageOf(mediaId) ?? (await readLooseNota(mediaId)) };

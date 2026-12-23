@@ -7,6 +7,7 @@ import { DraftCard } from '../../screen-kit/desktop/draft-card.js';
 import { PickList } from '../../screen-kit/desktop/pick-list.js';
 import { MAX_LINE_QTY } from '../constants.js';
 import { tp } from '../i18n.js';
+import { FaultyNote } from './FaultyNote.js';
 import {
   draftLineText,
   draftedText,
@@ -153,6 +154,9 @@ function OpenOrder({
       ]}
       testId={TEST_ID}
     >
+      {form.faulty.map(({ id, note }) => (
+        <FaultyNote key={id} note={note} testId={`${TEST_ID}.faulty.${id}`} />
+      ))}
       {form.editing && !form.empty ? (
         <div className="flex flex-col gap-3">
           <PickList

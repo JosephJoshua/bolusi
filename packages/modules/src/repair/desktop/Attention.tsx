@@ -49,6 +49,7 @@ import {
   describeAttentionRequest,
   readAttention,
   unbrokenParts,
+  useFaultyCounts,
   useMarkAllCountsChecked,
   useChangeRusakCause,
   useMarkCountChecked,
@@ -57,7 +58,7 @@ import {
   type AttentionLine,
   type AttentionRequest,
   type AttentionSection,
-  servisanLeads,
+  recordLeads,
   type FlaggedRow,
 } from '../attention.js';
 import {
@@ -107,6 +108,8 @@ export interface AttentionPageProps {
   readonly onOpenList: (list: AttentionCount) => void;
   /** A supplier order a flagged delivery came on; absent where Belanja does not open. */
   readonly onOpenOrder?: ((orderId: string) => void) | undefined;
+  /** The report behind a flagged record; absent where Laporan does not open. */
+  readonly onOpenReport?: ((report: 'returns') => void) | undefined;
   /** Opens a servisan a flagged record is on. */
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
   /** A customer's page, from their bon to follow up; absent where Pelanggan does not open. */
@@ -151,6 +154,7 @@ export function AttentionPage({
   refused,
   onOpenList,
   onOpenOrder,
+  onOpenReport,
   onOpenTicket,
   onOpenCustomer,
   onRecordCost,
@@ -171,9 +175,11 @@ export function AttentionPage({
     held.groups.length > 0 || held.failed || held.stillRefused > 0 || waiting.length > 0;
   const [reloadNonce, setReloadNonce] = useState(0);
   const hour = useTick(UNCOLLECTED_REFRESH_MS);
-  const query = useRepairQuery(
-    (rt) => readAttention(rt, now()),
-    `desk.attention:${String(reloadNonce)}:${String(hour)}`,
+  const query = useFaultyCounts(
+    useRepairQuery(
+      (rt) => readAttention(rt, now()),
+      `desk.attention:${String(reloadNonce)}:${String(hour)}`,
+    ),
   );
   const reload = (): void => setReloadNonce((n) => n + 1);
   const runtime = useRepairRuntime();
@@ -671,6 +677,15 @@ export function AttentionPage({
                           }
                         }
                   }
+                  onOpenReport={
+                    onOpenReport === undefined || shownOpen.flagged.report === undefined
+                      ? null
+                      : () => {
+                          if (shownOpen.flagged.report !== undefined) {
+                            onOpenReport(shownOpen.flagged.report);
+                          }
+                        }
+                  }
                   onOpenTicket={
                     onOpenTicket === undefined || shownOpen.flagged.ticketId === undefined
                       ? null
@@ -856,6 +871,7 @@ function FlaggedPane({
   cause,
   onCheck,
   onOpenOrder,
+  onOpenReport,
   onOpenTicket,
   onClose,
 }: {
@@ -869,16 +885,18 @@ function FlaggedPane({
   readonly onCheck: () => void;
   /** Opens the supplier order a delivery came on, to send the extra back; null when none. */
   readonly onOpenOrder: (() => void) | null;
+  readonly onOpenReport: (() => void) | null;
   readonly onOpenTicket: (() => void) | null;
   readonly onClose: () => void;
 }): React.JSX.Element {
   const { line } = row;
   const testId = `${TEST_ID}.flagged`;
-  const ticketLeads = onOpenTicket !== null && servisanLeads(row);
+  const recordFirst =
+    (row.report === undefined ? onOpenTicket : onOpenReport) !== null && recordLeads(row);
   const checkButton = (
     <Button
       label={tn('repair.attention.countChanges.check')}
-      variant={ticketLeads ? 'secondary' : 'primary'}
+      variant={recordFirst ? 'secondary' : 'primary'}
       disabled={busy}
       onClick={onCheck}
       data-testid={`${testId}.check`}
@@ -966,11 +984,11 @@ function FlaggedPane({
         </FactGrid>
       </div>
       <footer className="flex justify-end gap-2 border-t border-border px-6 py-3">
-        {ticketLeads ? checkButton : null}
+        {recordFirst ? checkButton : null}
         {onOpenTicket === null ? null : (
           <Button
             label={tn('repair.attention.openTicket')}
-            variant={ticketLeads ? 'primary' : 'secondary'}
+            variant={recordFirst ? 'primary' : 'secondary'}
             onClick={onOpenTicket}
             data-testid={`${testId}.openTicket`}
           />
@@ -983,7 +1001,15 @@ function FlaggedPane({
             data-testid={`${testId}.openOrder`}
           />
         )}
-        {ticketLeads ? null : checkButton}
+        {onOpenReport === null ? null : (
+          <Button
+            label={tn('repair.attention.oftenFaulty.open')}
+            variant={recordFirst ? 'primary' : 'secondary'}
+            onClick={onOpenReport}
+            data-testid={`${testId}.openReport`}
+          />
+        )}
+        {recordFirst ? null : checkButton}
       </footer>
     </section>
   );
