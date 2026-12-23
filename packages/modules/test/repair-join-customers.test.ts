@@ -6,8 +6,8 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { DomainError, refusalKeyOf } from '@bolusi/core';
 
 import { DEPOSIT_DOCUMENT_KIND, depositDocument } from '../src/money/constants.js';
-import { allocatePayments } from '../src/money/kas.js';
-import type { CustomerDepositRow } from '../src/money/queries.js';
+import { allocatePayments, moneyInByMethod } from '../src/money/kas.js';
+import type { CustomerDepositRow, DocumentMoney } from '../src/money/queries.js';
 import type { CustomerRow as FoundCustomer } from '../src/repair/queries.js';
 import type { CustomerListRow, CustomerRow } from '../src/sales/customers.js';
 import { intake, openRepairHarness, type RepairHarness } from './support/repair-harness.js';
@@ -166,6 +166,15 @@ describe('a customer recorded twice', () => {
     const nameless = await register('Yohanis K.', null);
     await leave(twice, 80_000);
     await join(twice, nameless);
+    // The way it came in is offered, as the step to give it back reads it.
+    const { rows } = await h.moneyQuery(
+      'documentMoney',
+      { kind: DEPOSIT_DOCUMENT_KIND, id: nameless },
+      h.ownerId,
+    );
+    const money = rows[0] as DocumentMoney;
+    expect(money).toMatchObject({ balance: -80_000, paid: 80_000 });
+    expect(moneyInByMethod(money.entries)).toMatchObject([{ account: 'cash', amount: 80_000 }]);
     await h.money(
       'refund',
       {

@@ -50,6 +50,7 @@ import {
   settledCountsThrough,
   settledDeposits,
   voidCounted,
+  depositHeld,
   depositLeft,
 } from './rules.js';
 import { zAccountRef } from './operations.js';
@@ -435,12 +436,15 @@ async function documentMoneyHandler(
   qctx: Qctx,
 ): Promise<QueryPage<DocumentMoney>> {
   const store = storeOf(qctx);
+  // A customer recorded twice and joined has one deposit, paid in under any of their records.
+  const deposit = input.kind === DEPOSIT_DOCUMENT_KIND;
+  const ids = deposit ? (await customerRecords(qctx.db, store)).all(input.id) : [input.id];
   const rows = await qctx.db
     .selectFrom('moneyEntries')
     .selectAll()
     .where('storeId', '=', store)
     .where('documentKind', '=', input.kind)
-    .where('documentId', '=', input.id)
+    .where('documentId', 'in', [...ids])
     .orderBy('createdAt')
     .orderBy('id')
     .execute();
@@ -450,7 +454,9 @@ async function documentMoneyHandler(
     entries.filter((entry) => entry.kind === kind).reduce((sum, entry) => sum + entry.amount, 0);
   const charged = total('charge_recorded');
   const reduced = total('charge_reduced');
-  const balance = await documentBalance(qctx.db, store, input);
+  const balance = deposit
+    ? 0 - (await depositHeld(qctx.db, store, ids))
+    : await documentBalance(qctx.db, store, input);
   return {
     rows: [{ balance, charged, reduced, paid: charged - reduced - balance, entries }],
     nextCursor: null,

@@ -669,13 +669,15 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
   const documentMoney = (
     documentId: string,
   ): (DocumentMoney & { readonly entries: readonly DemoEntry[] }) | null => {
+    // A joined customer's deposit is paid in under any of their records.
+    const ids = recordsOf(documentId);
     const mine = entries
-      .filter((e) => e.documentId === documentId)
+      .filter((e) => ids.includes(e.documentId ?? ''))
       .sort((a, b) => a.createdAt - b.createdAt);
     if (mine.length === 0) return null;
     // A deposit's "paid" is what is left of it: what it paid for has gone to that sale.
     if (mine[0]!.documentKind === DEPOSIT_DOCUMENT_KIND) {
-      const left = depositOf([documentId]);
+      const left = depositOf(ids);
       return { balance: -left, charged: 0, reduced: 0, paid: left, entries: mine };
     }
     const total = (kind: EntryKind) =>
