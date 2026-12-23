@@ -171,6 +171,15 @@ test('a file is read with its question on a paid key, and again by a follow-up',
   expect(toolsOf(model.calls.at(-1)!)).not.toContain('compare_prices');
 });
 
+test('the person is told of the file by its own name', async () => {
+  const { owner, device } = await askShop(h);
+  const { body } = await ask(device.token, owner, [LIST]);
+  const ref = refIn(model.calls.at(-1)!);
+  model.script.push(`Di daftar itu (${ref}) ada 4 LCD. ${ref} tidak memuat baterai.`);
+  const next = await ask(device.token, owner, undefined, body.conversationId, 'Ada baterai?');
+  expect(next.body.answer).toBe('Di daftar itu ada 4 LCD. price-list.xlsx tidak memuat baterai.');
+});
+
 test('a scan goes as a picture, and its figures are not held to the results', async () => {
   const { owner, device } = await askShop(h);
   model.script.push('LCD A14 Rp 185.000.');
@@ -280,6 +289,22 @@ test('the price is the one on the nota, a piece, without its ongkir', async () =
   expect(result.rows).toEqual([
     expect.objectContaining({ lastBoughtRp: 185_000, status: 'Harga sama' }),
   ]);
+});
+
+test('what may be another item is said to be so, and not counted as ours', async () => {
+  const shop = await askShop(h);
+  await goods(shop, 'LCD Samsung A55', [{ storeId: shop.storeA, rp: 200_000, daysAgo: 3 }]);
+  const list = csv('Nama;Harga\nKaca LCD Samsung A55;50.000');
+  const { result, body } = await askWith(shop.device.token, shop.owner, list, 'compare_prices', {
+    ...PRICES,
+    nameColumns: [1],
+    priceColumn: 2,
+  });
+  expect(result).toMatchObject({ surelyOurs: { higher: 0, lower: 0, same: 0 }, maybeOurs: 1 });
+  expect(result.rows[0]).toMatchObject({ maybeAnotherItem: true });
+  expect(body.sources![0]).toMatchObject({
+    rows: [{ status: { text: 'Turun 75%, jika barangnya sama', alert: false } }],
+  });
 });
 
 test('a row whose price is no price is told, not dropped', async () => {

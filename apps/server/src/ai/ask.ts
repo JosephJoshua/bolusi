@@ -31,7 +31,7 @@ import { NoteBook, type MemoryChange } from './notes.js';
 import type { AiMessage, AiToolCall } from './providers.js';
 import { namesScreen } from './app-help.js';
 import { ASKED, ASK_TOOL_LIST, isPrivate, lookOf, readsFile } from './ask-tools.js';
-import { fileParts, type FileAsked } from './ask-files.js';
+import { byFileName, fileParts, type FileAsked } from './ask-files.js';
 import type { PhotoPart } from './ask-photos.js';
 import type { AskPerson, AskRead, ToolOutcome } from './tool-kit.js';
 import type { AskTrace, Unattended } from './trace.js';
@@ -903,13 +903,13 @@ export async function answerQuestion(
         },
       },
       (soFar) => {
-        hooks.text(names.revealSoFar(answerSoFar(soFar)));
+        hooks.text(byFileName(names.revealSoFar(answerSoFar(soFar)), allFiles));
       },
     );
     if (reply.worded !== null) {
       return done({
-        answer: names.reveal(reply.worded.answer),
-        followUps: reply.worded.followUps.map((one) => names.reveal(one)),
+        answer: byFileName(names.reveal(reply.worded.answer), allFiles),
+        followUps: reply.worded.followUps.map((one) => byFileName(names.reveal(one), allFiles)),
       });
     }
 

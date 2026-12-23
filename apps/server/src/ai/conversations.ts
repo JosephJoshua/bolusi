@@ -221,7 +221,11 @@ export async function keepTurn(
         tenantId: turn.tenantId,
         id: conversationId,
         userId: turn.keeper.userId,
-        title: titleOf(turn.question),
+        // A file sent without words is asked about in the same words each time: its name tells it.
+        title: titleOf(
+          (turn.offered === true && turn.files?.[0]?.name.replace(/\.\w{1,5}$/, '')) ||
+            turn.question,
+        ),
         createdAt: String(turn.now),
         updatedAt: String(turn.now),
       })

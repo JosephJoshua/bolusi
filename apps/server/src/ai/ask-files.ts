@@ -153,6 +153,13 @@ function partText(part: FilePart, room: number): { readonly text: string; readon
   return { text: lines.join('\n'), shown: lines.length };
 }
 
+/** The words for the person: the file by its own name, never by the one it has for the model. */
+export const byFileName = (text: string, files: readonly FileAsked[]): string =>
+  files.reduce(
+    (said, { ref, name }) => said.replaceAll(` (${ref})`, '').replaceAll(ref, () => name),
+    text,
+  );
+
 /** The file beside the question: whole when short, else how it starts and how to read on. */
 export function fileParts(file: FileAsked): AiPart[] {
   const { parts, scans, cut } = file.content;

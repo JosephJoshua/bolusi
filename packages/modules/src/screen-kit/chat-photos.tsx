@@ -5,7 +5,7 @@ import { ASK_ATTACHED_MAX, type AiDraft, type AskPhoto, type MediaRef } from '@b
 import { useCallback, useRef, useState } from 'react';
 
 import { useLive } from './charts.js';
-import type { PickedFile } from './chat-files.js';
+import { useShare, type PickedFile, type Places } from './chat-files.js';
 import { capturedThumbnailRef, type CapturedMedia, type PhotoCapture } from './media.js';
 import { useThumbnailState, type ThumbnailLoader, type ThumbnailState } from './thumbnail.js';
 
@@ -57,8 +57,14 @@ export interface ChatPhotos {
   readonly clear: () => void;
 }
 
-/** `others`: how many files the question holds beside them. */
-export function useChatPhotos(parts: ChatPhotoParts | undefined, others: number): ChatPhotos {
+/** `others`: how many files the question holds beside them, of the same `places`. */
+export function useChatPhotos(
+  parts: ChatPhotoParts | undefined,
+  places: Places,
+  others: number,
+): ChatPhotos {
+  const share = useShare(places);
+  const keys = useRef(new Set<string>());
   const [staged, setStaged] = useState<readonly QuestionPhoto[]>([]);
   // Those being taken, picked or made ready; each has its place among the most a question holds.
   const [coming, setComing] = useState(0);
@@ -69,11 +75,12 @@ export function useChatPhotos(parts: ChatPhotoParts | undefined, others: number)
 
   const stage = useCallback(
     (source: ChatPhotoSource, take: () => Promise<CapturedMedia | null>) => {
-      if (parts === undefined) return;
+      if (parts === undefined || !share.take()) return false;
       const asked = generation.current;
       const current = () => live.current && generation.current === asked;
       setFailed(false);
       setComing((was) => was + 1);
+      let kept = false;
       void (async () => {
         const taken = await take();
         if (taken === null || !current()) return;
@@ -89,16 +96,21 @@ export function useChatPhotos(parts: ChatPhotoParts | undefined, others: number)
           load: () => parts.load(capturedThumbnailRef(ref)),
           own: { ref, source, sent },
         };
+        kept = true;
+        keys.current.add(photo.key);
         setStaged((was) => [...was, photo]);
       })()
         .catch(() => {
           if (current()) setFailed(true);
         })
         .finally(() => {
-          if (current()) setComing((was) => was - 1);
+          if (!current()) return;
+          setComing((was) => was - 1);
+          if (!kept) share.give(1);
         });
+      return true;
     },
-    [live, parts],
+    [live, parts, share],
   );
   const add = useCallback(
     (source: ChatPhotoSource) => {
@@ -108,15 +120,20 @@ export function useChatPhotos(parts: ChatPhotoParts | undefined, others: number)
     [parts, stage],
   );
   const remove = useCallback(
-    (key: string) => setStaged((was) => was.filter((photo) => photo.key !== key)),
-    [],
+    (key: string) => {
+      if (keys.current.delete(key)) share.give(1);
+      setStaged((was) => was.filter((photo) => photo.key !== key));
+    },
+    [share],
   );
   const clear = useCallback(() => {
     generation.current += 1;
+    share.clear();
+    keys.current.clear();
     setStaged([]);
     setComing(0);
     setFailed(false);
-  }, []);
+  }, [share]);
 
   const held = staged.length + coming;
   const full = held + others >= ASK_ATTACHED_MAX;
@@ -131,11 +148,7 @@ export function useChatPhotos(parts: ChatPhotoParts | undefined, others: number)
           ...(parts?.pick === undefined ? [] : (['file'] as const)),
         ],
     add,
-    paste: (picture) => {
-      if (keep === undefined || full) return false;
-      stage('file', () => keep(picture));
-      return true;
-    },
+    paste: (picture) => keep !== undefined && stage('file', () => keep(picture)),
     remove,
     reading: coming > 0,
     failed,

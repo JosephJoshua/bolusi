@@ -9,7 +9,7 @@ import {
   type AskFileTrouble,
   type AskedFile,
 } from '@bolusi/schemas';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 
 import { useLive } from './charts.js';
 
@@ -65,10 +65,51 @@ function shortName(name: string): string {
 export interface HeldFiles extends Omit<ChatFiles, 'add' | 'bring'> {
   /** Those staged and on their way. */
   readonly held: number;
-  readonly take: (read: () => Promise<PickedFile | null>) => void;
+  /** False where there is no room for one more. */
+  readonly take: (read: () => Promise<PickedFile | null>) => boolean;
 }
 
-export function useHeldFiles(): HeldFiles {
+/** The places a question has for photos and files together, counted as they are taken. */
+export interface Places {
+  /** Takes one; false when the question holds the most. */
+  readonly take: () => boolean;
+  readonly give: (count: number) => void;
+}
+
+export function usePlaces(most: number): Places {
+  const taken = useRef(0);
+  const take = useCallback(() => {
+    if (taken.current >= most) return false;
+    taken.current += 1;
+    return true;
+  }, [most]);
+  const give = useCallback((count: number) => {
+    taken.current -= count;
+  }, []);
+  return useMemo(() => ({ take, give }), [give, take]);
+}
+
+/** One kind's share of the places: what it holds or is taking in. */
+export function useShare(places: Places): Places & { readonly clear: () => void } {
+  const mine = useRef(0);
+  const take = useCallback(() => {
+    if (!places.take()) return false;
+    mine.current += 1;
+    return true;
+  }, [places]);
+  const give = useCallback(
+    (count: number) => {
+      mine.current -= count;
+      places.give(count);
+    },
+    [places],
+  );
+  const clear = useCallback(() => give(mine.current), [give]);
+  return useMemo(() => ({ take, give, clear }), [clear, give, take]);
+}
+
+export function useHeldFiles(places: Places): HeldFiles {
+  const share = useShare(places);
   const [staged, setStaged] = useState<readonly QuestionFile[]>([]);
   const [coming, setComing] = useState(0);
   const [trouble, setTrouble] = useState<AskFileTrouble | null>(null);
@@ -81,10 +122,12 @@ export function useHeldFiles(): HeldFiles {
 
   const take = useCallback(
     (read: () => Promise<PickedFile | null>) => {
+      if (!share.take()) return false;
       const asked = generation.current;
       const current = () => live.current && generation.current === asked;
       setTrouble(null);
       setComing((was) => was + 1);
+      let kept = false;
       void read()
         .then((picked) => {
           if (picked === null || !current()) return;
@@ -114,29 +157,37 @@ export function useHeldFiles(): HeldFiles {
             sizeBytes: bytes.length,
             sent: { name, data: bytesToBase64(bytes) },
           };
+          kept = true;
           setStaged((was) => [...was, file]);
         })
         .catch(() => {
           if (current()) setTrouble('unreadable');
         })
         .finally(() => {
-          if (current()) setComing((was) => was - 1);
+          if (!current()) return;
+          setComing((was) => was - 1);
+          if (!kept) share.give(1);
         });
+      return true;
     },
-    [live],
+    [live, share],
   );
-  const remove = useCallback((key: string) => {
-    sizes.current.delete(key);
-    setTrouble(null);
-    setStaged((was) => was.filter((file) => file.key !== key));
-  }, []);
+  const remove = useCallback(
+    (key: string) => {
+      if (sizes.current.delete(key)) share.give(1);
+      setTrouble(null);
+      setStaged((was) => was.filter((file) => file.key !== key));
+    },
+    [share],
+  );
   const clear = useCallback(() => {
     generation.current += 1;
+    share.clear();
     sizes.current.clear();
     setStaged([]);
     setComing(0);
     setTrouble(null);
-  }, []);
+  }, [share]);
   return {
     staged,
     held: staged.length + coming,

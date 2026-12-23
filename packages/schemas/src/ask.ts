@@ -241,9 +241,17 @@ export const AskEntry = z.object({
   at: zAt.nullable(),
   /** The number it is read by. */
   value: zEntryNumber.nullable(),
-  /** Where it stands; `alert` when somebody has to do something about it, `good` when it is done. */
+  /**
+   * Where it stands; `alert` when somebody has to do something about it, `good` when it is done.
+   * `trend`: a price that went up or down.
+   */
   status: z
-    .object({ text: z.string(), alert: z.boolean(), good: z.literal(true).optional() })
+    .object({
+      text: z.string(),
+      alert: z.boolean(),
+      good: z.literal(true).optional(),
+      trend: z.enum(['up', 'down']).optional(),
+    })
     .nullable(),
   facts: z.array(z.string()),
   /** The goods on it, or the largest differences of a count. */

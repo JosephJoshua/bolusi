@@ -31,7 +31,11 @@ function FileWords({ file }: { readonly file: QuestionFile }): React.JSX.Element
   return (
     <>
       <View style={styles.tile}>
-        <Icon name="document" size={size.iconInline} color={color.primary} />
+        <Icon
+          name={file.kind === 'pdf' ? 'document' : 'sheetFile'}
+          size={size.iconInline}
+          color={color.primary}
+        />
       </View>
       <View style={styles.words}>
         <Text style={styles.name}>{file.name}</Text>
@@ -178,8 +182,7 @@ const styles = StyleSheet.create({
   staged: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: space.md,
-    paddingVertical: space.xs,
+    gap: space.sm,
     paddingLeft: space.sm,
     borderRadius: radius.md,
     borderWidth: border.hairline,
@@ -193,8 +196,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  words: { flexShrink: 1, flexGrow: 1, minWidth: 0 },
-  name: { ...type.bodyBold, color: color.text },
+  words: { flexShrink: 1, flexGrow: 1, minWidth: 0, paddingVertical: space.xs },
+  name: { ...type.bodySm, fontWeight: '700', color: color.text },
   detail: { ...type.bodySm, color: color.textMuted },
   remove: {
     width: touch.min,

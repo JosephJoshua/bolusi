@@ -6,7 +6,7 @@ import { ASK_ATTACHED_MAX, type AskFile, type AskPhoto, type AskStep } from '@bo
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useLive, useLoaded } from './charts.js';
-import { useHeldFiles, type ChatFiles, type QuestionFile } from './chat-files.js';
+import { useHeldFiles, usePlaces, type ChatFiles, type QuestionFile } from './chat-files.js';
 import {
   useChatPhotos,
   type ChatPhotoParts,
@@ -123,20 +123,17 @@ export function useChat<O>({
   const [conversationId, setConversationId] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
   const live = useLive();
-  const heldFiles = useHeldFiles();
-  const photos = useChatPhotos(photoParts, heldFiles.held);
+  const places = usePlaces(ASK_ATTACHED_MAX);
+  const heldFiles = useHeldFiles(places);
+  const photos = useChatPhotos(photoParts, places, heldFiles.held);
   const { clear: clearPhotos } = photos;
   const { take: takeFile, clear: clearFiles } = heldFiles;
   const pickFile = photoParts?.pickFile;
   const room = photos.held + heldFiles.held < ASK_ATTACHED_MAX;
   const files: ChatFiles = {
     ...heldFiles,
-    add: pickFile === undefined || !room ? undefined : () => takeFile(pickFile),
-    bring: (read) => {
-      if (pickFile === undefined || !room) return false;
-      takeFile(read);
-      return true;
-    },
+    add: pickFile === undefined || !room ? undefined : () => void takeFile(pickFile),
+    bring: (read) => pickFile !== undefined && takeFile(read),
   };
   // Bumped by asking, stop, reset and opening: what was started under an older one is dropped.
   const generation = useRef(0);

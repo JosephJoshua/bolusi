@@ -303,7 +303,11 @@ export const FILE_TOOLS = {
         const over = one.fileRp - one.own.rp;
         const status =
           args.against === 'bought'
-            ? { text: changeText(one.change), alert: up }
+            ? {
+                text: changeText(one.change),
+                alert: up,
+                ...(one.change === 0 ? {} : { trend: up ? ('up' as const) : ('down' as const) }),
+              }
             : over >= 0
               ? { text: 'Tidak ada untung', alert: true }
               : { text: `Untung ${changeText(over / one.fileRp).split(' ')[1]!}`, alert: false };
@@ -313,16 +317,21 @@ export const FILE_TOOLS = {
           storeName: on.person.stores.find(({ id }) => id === one.own.storeId)?.name ?? '',
           title,
           at: one.own.at,
-          value: { value: one.fileRp, unit: 'rp' },
-          status: status.alert || one.change === 0 ? status : { ...status, good: true },
+          value: null,
+          // Of what may be another item nothing is told as good or bad.
+          status: !one.match.sure
+            ? { ...status, text: `${status.text}, jika barangnya sama`, alert: false }
+            : status.alert || one.change === 0
+              ? status
+              : { ...status, good: true },
           facts: [
             // Said only where the file words it otherwise.
             ...(notaWord(one.name) === notaWord(title) ? [] : [`Di dokumen: ${one.name}`]),
-            ...(one.match.sure ? [] : ['Mungkin bukan barang yang sama']),
             ...(one.placed ? [] : ['Harga perlu dicek di dokumen']),
           ],
           figures: [
             figure(args.against === 'bought' ? 'Harga beli terakhir' : 'Harga jual', one.own.rp),
+            figure('Harga di dokumen', one.fileRp),
           ],
         };
       });

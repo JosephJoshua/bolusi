@@ -1151,7 +1151,7 @@ const source = {
         placeholder: 'Tulis pertanyaan',
         photo: {
           reading: 'Menyiapkan foto',
-          most: 'Maksimal {count} foto dan dokumen.',
+          most: 'Maksimal {count} foto atau dokumen.',
           question: 'Tolong jelaskan foto ini.',
         },
         send: 'Kirim pertanyaan',
@@ -1553,7 +1553,7 @@ const source = {
         },
         file: {
           add: 'Tambah foto atau dokumen',
-          pick: 'PDF atau Excel',
+          pick: 'Pilih PDF atau Excel',
           remove: 'Hapus dokumen',
           reading: 'Menyiapkan dokumen',
           question: 'Tolong jelaskan isi dokumen ini.',
@@ -1561,10 +1561,11 @@ const source = {
           sheet: 'Excel',
           csv: 'CSV',
           unreadable: 'Dokumen ini tidak dapat dibaca. Kirim PDF, Excel, atau CSV.',
-          locked: 'Dokumen ini memerlukan kata sandi. Simpan tanpa kata sandi, lalu kirim lagi.',
+          locked:
+            'Dokumen ini terkunci dengan kata sandi. Minta dokumen tanpa kata sandi dari pengirimnya.',
           empty: 'Dokumen ini kosong.',
           tooLarge: 'Dokumen terlalu besar. Kirim bagian yang diperlukan saja.',
-          drop: 'Lepaskan di sini untuk ditanyakan',
+          drop: 'Lepaskan foto atau dokumen di sini',
         },
       },
       charts: {
@@ -3935,7 +3936,7 @@ export const resources = {
           placeholder: 'Type your question',
           photo: {
             reading: 'Preparing the photo',
-            most: 'At most {count} photos and documents.',
+            most: 'At most {count} photos or documents in all.',
             question: 'Please explain this photo.',
           },
           send: 'Send question',
@@ -4337,7 +4338,7 @@ export const resources = {
           },
           file: {
             add: 'Add a photo or document',
-            pick: 'PDF or Excel',
+            pick: 'Choose a PDF or Excel file',
             remove: 'Remove document',
             reading: 'Preparing the document',
             question: 'Please explain what is in this document.',
@@ -4345,10 +4346,11 @@ export const resources = {
             sheet: 'Excel',
             csv: 'CSV',
             unreadable: 'This document can’t be read. Send a PDF, Excel or CSV file.',
-            locked: 'This document needs a password. Save it without one, then send it again.',
+            locked:
+              'This document is locked with a password. Ask the sender for one without a password.',
             empty: 'This document is empty.',
             tooLarge: 'The document is too large. Send only the part you need.',
-            drop: 'Drop here to ask about it',
+            drop: 'Drop photos or documents here',
           },
         },
         charts: {

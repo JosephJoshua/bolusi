@@ -87,11 +87,16 @@ const loadNota: StaffChatPhotos['load'] = () =>
     )}`,
   });
 
+let demoFiles = 0;
 /** A supplier's price list chosen on the phone: an Excel workbook by its first bytes. */
 const demoFile: ChatPhotoParts['pickFile'] = () => {
   const bytes = new Uint8Array(84_000);
   bytes.set([0x50, 0x4b]);
-  return Promise.resolve({ name: 'Daftar harga LCD Desember.xlsx', bytes });
+  // The next one chosen is another: one that answers with a price list, then one that is locked.
+  demoFiles += 1;
+  const name =
+    demoFiles % 2 === 1 ? 'Daftar harga LCD Desember.xlsx' : 'Daftar harga terkunci.xlsx';
+  return Promise.resolve({ name, bytes });
 };
 
 /** The same camera and gallery for a question to Tanya AI. */

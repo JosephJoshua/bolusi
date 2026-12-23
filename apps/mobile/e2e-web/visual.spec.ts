@@ -550,7 +550,6 @@ test('Tanya AI: records and a report are read in the answer that names them', as
     if (name === 'records') {
       // The first few, the rest behind "Lihat semua (7)".
       await expect(turn.getByTestId('assistant-list-row')).toHaveCount(4);
-      await turn.getByTestId('assistant-list-more').click();
       await expect(turn.getByTestId('assistant-list-row')).toHaveCount(7);
       await turn.getByTestId('assistant-list-more').scrollIntoViewIfNeeded();
     } else {
@@ -593,7 +592,10 @@ test('Tanya AI: a price list goes with the question and is held against what was
     await page.getByTestId('assistant-composer.attach').click();
     await page.getByTestId(`assistant-photo-source-${source}`).click();
   };
-  await add('document');
+  await page.getByTestId('assistant-composer.attach').click();
+  await expect(page.getByTestId('assistant-photo-source-document')).toBeVisible();
+  await check(page, 'screens', 'assistant-file-sources');
+  await page.getByTestId('assistant-photo-source-document').click();
   await expect(page.getByTestId('assistant-staged-file-0')).toBeVisible();
   await check(page, 'screens', 'assistant-file-staged');
   await add('file');
@@ -608,8 +610,14 @@ test('Tanya AI: a price list goes with the question and is held against what was
   await expect(turn.getByTestId('assistant-asked-files')).toBeVisible();
   await expect(turn.getByTestId('assistant-list')).toBeVisible();
   await check(page, 'screens', 'assistant-file-answer');
-  await turn.getByTestId('assistant-asked-files').scrollIntoViewIfNeeded();
-  await check(page, 'screens', 'assistant-file-asked');
+  await turn.getByText('jika barangnya sama').scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'assistant-file-doubt');
+  await add('document');
+  await add('document');
+  await page.getByTestId('assistant-staged-file-remove-0').click();
+  await page.getByTestId('assistant-composer.send').click();
+  await expect(page.getByTestId('assistant-turn').last()).toContainText('kata sandi');
+  await check(page, 'screens', 'assistant-file-locked');
 });
 
 test('Tanya AI: a photo goes with the question and opens whole from it', async ({ page }) => {

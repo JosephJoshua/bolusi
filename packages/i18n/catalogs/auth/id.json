@@ -788,7 +788,7 @@
     "placeholder": "Tulis pertanyaan",
     "photo": {
       "reading": "Menyiapkan foto",
-      "most": "Maksimal {count} foto dan dokumen.",
+      "most": "Maksimal {count} foto atau dokumen.",
       "question": "Tolong jelaskan foto ini."
     },
     "send": "Kirim pertanyaan",
@@ -1202,7 +1202,7 @@
     },
     "file": {
       "add": "Tambah foto atau dokumen",
-      "pick": "PDF atau Excel",
+      "pick": "Pilih PDF atau Excel",
       "remove": "Hapus dokumen",
       "reading": "Menyiapkan dokumen",
       "question": "Tolong jelaskan isi dokumen ini.",
@@ -1210,10 +1210,10 @@
       "sheet": "Excel",
       "csv": "CSV",
       "unreadable": "Dokumen ini tidak dapat dibaca. Kirim PDF, Excel, atau CSV.",
-      "locked": "Dokumen ini memerlukan kata sandi. Simpan tanpa kata sandi, lalu kirim lagi.",
+      "locked": "Dokumen ini terkunci dengan kata sandi. Minta dokumen tanpa kata sandi dari pengirimnya.",
       "empty": "Dokumen ini kosong.",
       "tooLarge": "Dokumen terlalu besar. Kirim bagian yang diperlukan saja.",
-      "drop": "Lepaskan di sini untuk ditanyakan"
+      "drop": "Lepaskan foto atau dokumen di sini"
     }
   },
   "charts": {

@@ -278,7 +278,13 @@ const TONE = {
 function Note({ note }: { readonly note: AnswerNote }): React.JSX.Element {
   return (
     <View style={styles.note}>
-      {note.tone === 'danger' ? (
+      {note.trend !== undefined ? (
+        <Icon
+          name={note.trend === 'up' ? 'priceUp' : 'priceDown'}
+          size={size.iconInline}
+          color={TONE[note.tone]}
+        />
+      ) : note.tone === 'danger' ? (
         <Icon name="warning" size={size.iconInline} color={color.danger} />
       ) : note.tone === 'success' ? (
         <Icon name="check" size={size.iconInline} color={color.success} />

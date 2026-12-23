@@ -448,14 +448,19 @@ const demoFilePrice = (
   title,
   customerName: null,
   at: Date.UTC(2026, 10, 30 - at * 4),
-  value: { value: fileRp, unit: 'rp' },
-  status: { text: status, alert: fileRp > boughtRp, ...(fileRp < boughtRp ? { good: true } : {}) },
-  facts: [
-    ...(row.toLowerCase() === title.toLowerCase() ? [] : [`Di dokumen: ${row}`]),
-    ...(sure ? [] : ['Mungkin bukan barang yang sama']),
-  ],
+  value: null,
+  status: {
+    text: sure ? status : `${status}, jika barangnya sama`,
+    alert: sure && fileRp > boughtRp,
+    trend: fileRp > boughtRp ? 'up' : 'down',
+    ...(fileRp < boughtRp ? { good: true } : {}),
+  },
+  facts: [...(row.toLowerCase() === title.toLowerCase() ? [] : [`Di dokumen: ${row}`])],
   lines: [],
-  figures: [{ label: 'Harga beli terakhir', value: boughtRp, unit: 'rp' }],
+  figures: [
+    { label: 'Harga beli terakhir', value: boughtRp, unit: 'rp' },
+    { label: 'Harga di dokumen', value: fileRp, unit: 'rp' },
+  ],
   record: null,
 });
 const demoFileAnswer = (name: string): AskRes => ({

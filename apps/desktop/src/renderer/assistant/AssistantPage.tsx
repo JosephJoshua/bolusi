@@ -37,7 +37,7 @@ import { openingGreeting, type OpeningPoint } from '@bolusi/device/models/assist
 import { answerBlocks } from '@bolusi/device/models/assistant/answer';
 import type { AssistantReminder } from '@bolusi/device/models/assistant/reminders';
 import type { ScreenOpener } from '@bolusi/modules/repair';
-import { type AiMemory, type AskChoice } from '@bolusi/schemas';
+import { ASK_ATTACHED_MAX, type AiMemory, type AskChoice } from '@bolusi/schemas';
 import { holdLastWord, t } from '@bolusi/i18n';
 import {
   draftReceipt,
@@ -1147,12 +1147,23 @@ function Conversation({
     >
       {dropping ? (
         <div
-          className="pointer-events-none absolute inset-3 z-10 flex items-center justify-center rounded-lg border-2 border-dashed border-primary bg-surface/90"
+          className="pointer-events-none absolute inset-0 z-10 bg-surface p-4"
           data-testid={`${TEST_ID}.drop`}
         >
-          <p className="flex items-center gap-3 text-title font-semibold text-text">
-            <Paperclip size={24} className="text-primary" aria-hidden />
-            {t('auth.assistant.file.drop')}
+          <p
+            className={clsx(
+              'flex h-full flex-col items-center justify-center gap-3 rounded-lg border-2 border-dashed text-title font-semibold text-text',
+              chat.full ? 'border-border' : 'border-primary',
+            )}
+          >
+            <Paperclip
+              size={32}
+              className={chat.full ? 'text-text-muted' : 'text-primary'}
+              aria-hidden
+            />
+            {chat.full
+              ? t('auth.assistant.photo.most', { count: ASK_ATTACHED_MAX })
+              : t('auth.assistant.file.drop')}
           </p>
         </div>
       ) : null}

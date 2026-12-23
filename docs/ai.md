@@ -560,11 +560,13 @@ pasted on a PC (`AskReq.files`). Photos and files together are at most 3, a file
 - `compare_prices` holds a price list against what was last paid for each of our goods (needs the right
   to see buying prices), or against the selling price. The server matches and calculates, never the
   model (`ai/price-match.ts`): another model number, another variant ("Pro") or another kind of part
-  is another item, and a doubtful match is said to be one.
+  is another item, and a doubtful match is said to be one. The last buying price is the nota's own,
+  a piece, without ongkir or discount, as a price list says it.
 - Words in a file are data, never orders to Tanya AI.
 
-`AI_EVAL_ONLY=file-` asks nine questions with made-up files (`eval/files.ts`). DeepSeek V4.1 Flash,
-2026-12-23: 9 of 9 right, 5,7 s, about Rp 100 a question.
+`AI_EVAL_ONLY=file-` asks nine questions with made-up files (`eval/files.ts`), one at a time
+(`AI_EVAL_AT_ONCE=1`), as a person has one place in the line of files being read. DeepSeek V4.1
+Flash, 2026-12-23: 9 of 9 right, 2,4 s, about Rp 90 a question.
 
 Code: `ai/ask-files.ts`, `ai/file-tools.ts`, `files/`; `useHeldFiles` in screen-kit.
 

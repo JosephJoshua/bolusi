@@ -1815,7 +1815,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
         (element, { name, only }) => {
           const dataTransfer = new DataTransfer();
           const bytes = new Uint8Array(84_000);
-          bytes.set([0x50, 0x4b]);
+          bytes.set(name.endsWith('.pdf') ? [0x25, 0x50, 0x44, 0x46] : [0x50, 0x4b]);
           dataTransfer.items.add(new File([bytes], name));
           for (const type of only === undefined ? ['dragover', 'drop'] : [only]) {
             element.dispatchEvent(
@@ -1837,6 +1837,17 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('desktop.assistant.composer.send').click();
     await expect(lastTurn().getByTestId('desktop.assistant.answer')).toBeVisible();
     await check(`assistant-file-answer-${size}`);
+    await expect(lastTurn()).toContainText('jika barangnya sama');
+    await lastTurn().getByText('jika barangnya sama').scrollIntoViewIfNeeded();
+    await check(`assistant-file-doubt-${size}`);
+    for (const name of ['Daftar harga.xlsx', 'Nota November.pdf', 'Mutasi rekening toko pusat.csv'])
+      await dropFile(name);
+    await check(`assistant-file-most-${size}`);
+    await dropFile('Daftar harga lagi.xlsx', 'dragover');
+    await shoot(page, { path: path.join(ARTIFACTS, `assistant-file-drop-full-${size}.png`) });
+    await dropFile('Daftar harga lagi.xlsx');
+    while ((await page.getByTestId('desktop.assistant.stagedFile.remove').count()) > 0)
+      await page.getByTestId('desktop.assistant.stagedFile.remove').first().click();
     await dropFile('Daftar harga terkunci.xlsx');
     await page.getByTestId('desktop.assistant.composer.send').click();
     await expect(lastTurn()).toContainText('kata sandi');

@@ -38,7 +38,8 @@ function FileWords({ file }: { readonly file: QuestionFile }): React.JSX.Element
   );
 }
 
-const CARD = 'flex max-w-sm min-w-0 items-center gap-3 rounded-md border border-border p-2';
+const CARD =
+  'flex max-w-sm min-w-0 items-center gap-3 rounded-md border border-border py-2 pr-3 pl-2';
 
 /** The files going with the next question, each with a way to leave it out. */
 export function StagedFiles({ files }: { readonly files: ChatFiles }): React.JSX.Element | null {

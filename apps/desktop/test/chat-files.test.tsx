@@ -67,6 +67,31 @@ describe('files in a question', () => {
     expect(now().files.add).toBeDefined();
   });
 
+  it('are at most three when more are dropped at once', async () => {
+    const { now } = chat();
+    let taken: boolean[] = [];
+    await act(async () => {
+      const { files } = now();
+      taken = [1, 2, 3, 4, 5].map(() => files.bring(() => Promise.resolve(XLSX)));
+      await Promise.resolve();
+    });
+    expect(taken).toEqual([true, true, true, false, false]);
+    expect(now().files.staged).toHaveLength(3);
+    // One that turns out unreadable leaves its place, and sending frees them all.
+    act(() => now().files.remove(now().files.staged[0]!.key));
+    await act(async () => {
+      now().files.bring(() => Promise.resolve({ name: 'a.docx', bytes: bytes('PK') }));
+      await Promise.resolve();
+    });
+    act(() => now().submit());
+    await act(async () => {
+      const { files } = now();
+      taken = [1, 2, 3, 4].map(() => files.bring(() => Promise.resolve(XLSX)));
+      await Promise.resolve();
+    });
+    expect(taken).toEqual([true, true, true, false]);
+  });
+
   it.each<[string, PickedFile, string]>([
     ['too large', { name: 'a.pdf', bytes: null }, 'tooLarge'],
     ['a Word document', { name: 'a.docx', bytes: bytes('PK') }, 'unreadable'],
