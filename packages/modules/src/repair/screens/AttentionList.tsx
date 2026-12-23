@@ -70,7 +70,7 @@ import {
   type AttentionLine,
   type AttentionRequest,
   type AttentionSection,
-  servisanLeads,
+  recordLeads,
   type FlaggedRow,
 } from '../attention.js';
 import {
@@ -129,6 +129,8 @@ export interface AttentionListProps {
   readonly visiting?: boolean | undefined;
   /** A supplier order a flagged delivery came on; absent where Belanja does not open. */
   readonly onOpenOrder?: ((orderId: string) => void) | undefined;
+  /** Opens someone's pay in Gaji; absent where this person does not run it. */
+  readonly onOpenPay?: ((userId: string) => void) | undefined;
   /** A customer's page, from their bon to follow up; absent where Pelanggan does not open. */
   readonly onOpenCustomer?: ((customerId: string) => void) | undefined;
   /**
@@ -162,6 +164,7 @@ export function AttentionList({
   onOpenList,
   visiting = false,
   onOpenOrder,
+  onOpenPay,
   onOpenCustomer,
   onRecordCost,
   onOpenReturns,
@@ -193,8 +196,10 @@ export function AttentionList({
   const readAt = now();
   // The flagged record open, and the section it was opened from, which names its sheet.
   const [opened, setOpened] = useState<{ section: string; row: FlaggedRow } | null>(null);
-  const leadsWithTicket =
-    opened !== null && onOpenTicket !== undefined && servisanLeads(opened.row);
+  const recordFirst =
+    opened !== null &&
+    (opened.row.payUserId === undefined ? onOpenTicket : onOpenPay) !== undefined &&
+    recordLeads(opened.row);
   // Its photo full screen, to zoom into the figures; closing it lands back on the sheet.
   const [zoomed, setZoomed] = useState(false);
   // Which of a pair of photos (intake's, the handover's) the viewer opens on.
@@ -498,7 +503,7 @@ export function AttentionList({
                 check={
                   <Button
                     label={tn('repair.attention.countChanges.check')}
-                    variant={leadsWithTicket ? 'secondary' : 'primary'}
+                    variant={recordFirst ? 'secondary' : 'primary'}
                     onPress={() => {
                       const row = opened.row;
                       setOpened(null);
@@ -517,6 +522,15 @@ export function AttentionList({
                         if (orderId !== undefined) onOpenOrder(orderId);
                       }
                 }
+                openPay={
+                  onOpenPay === undefined || opened.row.payUserId === undefined
+                    ? null
+                    : () => {
+                        const userId = opened.row.payUserId;
+                        setOpened(null);
+                        if (userId !== undefined) onOpenPay(userId);
+                      }
+                }
                 openTicket={
                   onOpenTicket === undefined || opened.row.ticketId === undefined
                     ? null
@@ -526,7 +540,7 @@ export function AttentionList({
                         if (ticketId !== undefined) onOpenTicket(ticketId);
                       }
                 }
-                openLeads={leadsWithTicket}
+                openLeads={recordFirst}
                 testID={`${opened.section}.open`}
               />
             }
@@ -1112,10 +1126,11 @@ function MarginDetail({
   );
 }
 
-/** The opened record's step, with its supplier order beside it when it came on one. */
+/** The opened record's step, with the way to its servisan, supplier order or pay when it has one. */
 function FlaggedActions({
   check,
   openOrder,
+  openPay,
   openTicket,
   openLeads,
   testID,
@@ -1123,6 +1138,7 @@ function FlaggedActions({
   readonly check: React.JSX.Element;
   readonly openLeads: boolean;
   readonly openOrder: (() => void) | null;
+  readonly openPay: (() => void) | null;
   readonly openTicket: (() => void) | null;
   readonly testID: string;
 }): React.JSX.Element {
@@ -1131,7 +1147,9 @@ function FlaggedActions({
       ? { label: tn('repair.attention.openTicket'), onPress: openTicket, id: 'openTicket' }
       : openOrder !== null
         ? { label: tn('repair.attention.orderOver.open'), onPress: openOrder, id: 'openOrder' }
-        : null;
+        : openPay !== null
+          ? { label: tn('repair.attention.openPay'), onPress: openPay, id: 'openPay' }
+          : null;
   if (open === null) return check;
   const opens = (
     <Button

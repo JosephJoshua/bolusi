@@ -245,6 +245,7 @@
     "taken": "Taken for {use}",
     "putBack": "Put back from {use}",
     "received": "Received on {source}",
+    "receivedPlain": "Goods received",
     "transferOut": "Sent on {transfer}",
     "transferIn": "Received from {transfer}",
     "transferBack": "Back from {transfer}",

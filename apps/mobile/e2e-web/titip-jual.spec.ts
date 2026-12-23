@@ -52,7 +52,10 @@ test('Barang marks Titip jual items, filters to them, and an owner sets one', as
   await expect(page.getByText(/^LCD /)).toHaveCount(0);
   await shoot(page, '03-list-filtered');
 
-  await page.getByText('Kabel data Vivan Type-C 1 m').first().click();
+  await page
+    .getByText(/Kabel data Vivan Type-\u2060?C 1\sm/)
+    .first()
+    .click();
   await expect(page.getByTestId('inventory.part.consignment').first()).toContainText(
     'Titip jual dari Cahaya Cell Sorong',
   );

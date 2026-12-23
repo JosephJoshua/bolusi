@@ -34,6 +34,8 @@ export type AttentionTarget =
   /** Kas; with `cost`, its store-cost form filled in for a month of a monthly cost. */
   | { readonly place: 'kas'; readonly cost?: CostPrefill | undefined }
   | { readonly place: 'sell' }
+  /** Someone's pay, in Gaji under Tim. */
+  | { readonly place: 'pay'; readonly userId: string }
   | { readonly place: 'customer'; readonly customerId: string }
   | { readonly place: 'syncStatus' };
 
@@ -74,6 +76,8 @@ export interface AttentionHomeProps {
    * store, only counts.
    */
   readonly visiting?: boolean | undefined;
+  /** This person runs Gaji here, so a flag on someone's pay opens it. */
+  readonly opensPay?: boolean | undefined;
   /** The place's lasting banner (another store open). */
   readonly banner?: ReactNode;
   /** Work of staff who have since left, for an owner (online; absent for everyone else). */
@@ -97,6 +101,7 @@ export function AttentionHome({
   openRequestId,
   onOpenedRequest,
   visiting = false,
+  opensPay,
   banner,
   heldWork,
   browsers,
@@ -170,6 +175,9 @@ export function AttentionHome({
             ? undefined
             : (orderId) =>
                 onOpen({ place: 'items', open: { section: 'orders', orders: 'done', orderId } })
+        }
+        onOpenPay={
+          visiting || opensPay !== true ? undefined : (userId) => onOpen({ place: 'pay', userId })
         }
         onOpenCustomer={
           visiting ? undefined : (customerId) => onOpen({ place: 'customer', customerId })

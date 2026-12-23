@@ -760,7 +760,8 @@ export function auditLayout(options: LayoutAuditOptions): LayoutIssue[] {
   for (const el of controls) {
     if (!shown(el) || !quiet(el)) continue;
     const box = el.getBoundingClientRect();
-    if (!onTop(el, box)) continue;
+    // A wide one is a row of a list and a letter or two is a round button, not one of a few words.
+    if (box.width > 280 || (el.textContent ?? '').trim().length < 3 || !onTop(el, box)) continue;
     const parts = [el, ...el.querySelectorAll('*')].filter(
       (part) => part !== el || texts.includes(el),
     );
@@ -797,18 +798,33 @@ export function auditLayout(options: LayoutAuditOptions): LayoutIssue[] {
         if (Math.abs(ink.left - box.left - padStart) < 1) onStart = true;
         if (Math.abs(ink.right - box.right + padEnd) < 1) onEnd = true;
       }
-      if (start || end || isPanel(up)) break;
+      if (((start || end) && (onStart || onEnd)) || isPanel(up)) break;
     }
-    if (start && !onEnd && box.left - rowStart < 1 && padStart > 3 && padStart <= 16)
+    // One hanging outside its row already has its words on the edge.
+    if (
+      start &&
+      !onStart &&
+      !onEnd &&
+      Math.abs(box.left - rowStart) < 1 &&
+      padStart > 3 &&
+      padStart <= 16
+    )
       report('edge-missed', name(el), `${String(Math.round(padStart))}px in from the left edge`);
-    else if (end && !onStart && rowEnd - box.right < 1 && padEnd > 3 && padEnd <= 16)
+    else if (
+      end &&
+      !onStart &&
+      !onEnd &&
+      Math.abs(rowEnd - box.right) < 1 &&
+      padEnd > 3 &&
+      padEnd <= 16
+    )
       report('edge-missed', name(el), `${String(Math.round(padEnd))}px short of the right edge`);
   }
 
   for (const field of document.body.querySelectorAll('input')) {
     if (!shown(field) || field.closest('[data-qa-ignore]') !== null) continue;
     const style = getComputedStyle(field);
-    if (field.value === '' && field.placeholder !== '') {
+    if (field.value === '' && field.placeholder.length > 3) {
       const pen = document.createElement('canvas').getContext('2d');
       if (pen !== null) {
         pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;

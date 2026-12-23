@@ -106,6 +106,8 @@ import {
 
 export interface GajiPageProps {
   readonly now: () => number;
+  /** Someone to show open, reached from another page. */
+  readonly openUserId?: string | undefined;
   /** Where the page sits in Tim: its name as the title and the place above it. */
   readonly place?: { readonly title: string; readonly trail: readonly Crumb[] } | undefined;
 }
@@ -116,10 +118,10 @@ type Task =
   | { readonly kind: 'storeCommission'; readonly current: StoreRates }
   | { readonly kind: 'bpjs'; readonly current: BpjsSettingRow };
 
-export function GajiPage({ now, place }: GajiPageProps): React.JSX.Element {
+export function GajiPage({ now, openUserId, place }: GajiPageProps): React.JSX.Element {
   const { board, can } = usePayBoard(now);
   const [, setReload] = useState(0);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(openUserId ?? null);
   useToastScope(selectedId);
   const [task, setTask] = useState<Task>({ kind: 'none' });
   // Done steps are said in a toast; the note is only kept where no toast is shown.

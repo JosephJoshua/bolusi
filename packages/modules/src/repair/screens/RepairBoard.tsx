@@ -1067,7 +1067,12 @@ function CheckStrip({
       </Text>
       {onCheck === undefined ? null : (
         // The action beside the fact it changes, quieter than a pill that reads as one more filter.
-        <TextButton label={tn('repair.check.start')} onPress={onCheck} testID={`${testID}.start`} />
+        <TextButton
+          label={tn('repair.check.start')}
+          onPress={onCheck}
+          edge="end"
+          testID={`${testID}.start`}
+        />
       )}
     </View>
   );

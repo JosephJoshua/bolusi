@@ -37,6 +37,10 @@ the design guide that a machine can see:
   beside it
 - a font size off the type ladder, text under 4.5:1 contrast, a control under its minimum size
 - two filled primary buttons in view
+- a text button whose hidden padding, not its words, stands on the column's edge (`edge="start"` or
+  `edge="end"` lines the words up; `InlineAction` and `Section` do it themselves)
+- a field and the button beside it a few pixels different in height, or a placeholder that does not
+  fit its field
 
 A failure names the rule, the element's testID and its text. Fix the layout, not the check. A
 state that breaks a rule on purpose passes `allow: ['rule']` to `shoot` and says why next to it.
@@ -67,7 +71,8 @@ finding or say why it stays, then re-shoot. The 2026-11-28 critique of Android r
 the project files under `qa/visual-critique/`.
 
 Copy is also checked by machine: `pnpm i18n:check` refuses glossary words (online, kalau,
-pengguna, PO, and the rest of the table in design guide §8) in the `id` catalogs.
+pengguna, PO, and the rest of the table in design guide §8) in the `id` catalogs, and a call that gives a text other values than
+it has places for.
 
 ## Report
 

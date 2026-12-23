@@ -319,7 +319,7 @@ type Page =
       /** Opens on where the money sits, with what the store owed before Bolusi under it. */
       readonly positions?: true;
     }
-  | { readonly kind: 'pay' }
+  | { readonly kind: 'pay'; readonly userId?: string | undefined }
   | { readonly kind: 'attendance' }
   // Tim's Karyawan: the store's people, their PINs, jabatan and limits.
   | { readonly kind: 'team'; readonly page?: SettingsPageKey }
@@ -2078,6 +2078,7 @@ function CounterPages({
             setOrdersFilter('done');
             go({ kind: 'purchasing', orderId });
           }}
+          onOpenPay={visiting || !showsPay ? undefined : (userId) => go({ kind: 'pay', userId })}
           onOpenReturns={
             visiting
               ? undefined
@@ -2169,7 +2170,12 @@ function CounterPages({
         />
       ) : page.kind === 'pay' && showsPay && pay !== null ? (
         <PayRuntimeProvider runtime={pay}>
-          <GajiPage now={Date.now} place={{ title: tpay('pay.place.title'), trail: teamTrail }} />
+          <GajiPage
+            key={page.userId ?? 'all'}
+            now={Date.now}
+            openUserId={page.userId}
+            place={{ title: tpay('pay.place.title'), trail: teamTrail }}
+          />
         </PayRuntimeProvider>
       ) : page.kind === 'attendance' && showsAttendance && pay !== null ? (
         <PayRuntimeProvider runtime={pay}>

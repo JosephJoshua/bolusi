@@ -95,7 +95,9 @@ const styles = StyleSheet.create({
   focused: { borderColor: color.primary },
   clear: {
     width: touch.min,
-    height: INNER,
+    // Over the outline, so the target keeps its floor without making the box taller.
+    height: touch.min,
+    marginVertical: -border.hairline,
     alignItems: 'center',
     justifyContent: 'center',
   },

@@ -399,6 +399,8 @@ export interface FlaggedRow {
   readonly orderId?: string | undefined;
   /** The servisan the record is on, which the opened record offers to open (to undo or reopen). */
   readonly ticketId?: string | undefined;
+  /** The person whose pay the record is on, which the opened record offers to open in Gaji. */
+  readonly payUserId?: string | undefined;
   /**
    * A move into Rusak: why the parts broke as recorded (null on a move made before causes were
    * asked), and whether this person may say otherwise (an owner).
@@ -407,11 +409,11 @@ export interface FlaggedRow {
 }
 
 /**
- * Something on the servisan is still to be put right, so opening it leads and "Tandai sudah dicek"
- * stands second: checked first, the flag would go with nothing done about it.
+ * Something on the servisan or in someone's pay is still to be put right, so opening it leads and
+ * "Tandai sudah dicek" stands second: checked first, the flag would go with nothing done about it.
  */
-export function servisanLeads(row: FlaggedRow): boolean {
-  return row.ticketId !== undefined && row.line.noteWarns === true;
+export function recordLeads(row: FlaggedRow): boolean {
+  return (row.ticketId !== undefined || row.payUserId !== undefined) && row.line.noteWarns === true;
 }
 
 export interface FlaggedGroup {
@@ -1143,6 +1145,7 @@ function commissionOverpaidRow(
   return {
     conflictId,
     entityId: payout.id,
+    payUserId: payout.userId,
     label: name,
     photo: null,
     at: payout.createdAt,
@@ -1214,6 +1217,7 @@ function payOfflineRow(one: StandingPay, readAt: number): FlaggedRow {
   return {
     conflictId,
     entityId: record.id,
+    payUserId: record.userId,
     label: name,
     photo: null,
     at: record.createdAt,
@@ -1267,6 +1271,7 @@ function kasbonOverpaidRow(
   return {
     conflictId,
     entityId: repayment.id,
+    payUserId: repayment.userId,
     label: name,
     photo: null,
     at: repayment.createdAt,

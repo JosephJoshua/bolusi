@@ -1062,6 +1062,7 @@ export function PriceStep({
                     icon="remove"
                     tone="danger"
                     onPress={() => remove(index)}
+                    edge="end"
                     testID={`${testID}.remove.${index}`}
                   />
                 </View>

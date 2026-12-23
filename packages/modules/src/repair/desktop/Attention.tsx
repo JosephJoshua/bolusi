@@ -57,7 +57,7 @@ import {
   type AttentionLine,
   type AttentionRequest,
   type AttentionSection,
-  servisanLeads,
+  recordLeads,
   type FlaggedRow,
 } from '../attention.js';
 import {
@@ -107,6 +107,8 @@ export interface AttentionPageProps {
   readonly onOpenList: (list: AttentionCount) => void;
   /** A supplier order a flagged delivery came on; absent where Belanja does not open. */
   readonly onOpenOrder?: ((orderId: string) => void) | undefined;
+  /** Opens someone's pay in Gaji; absent where this person does not run it. */
+  readonly onOpenPay?: ((userId: string) => void) | undefined;
   /** Opens a servisan a flagged record is on. */
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
   /** A customer's page, from their bon to follow up; absent where Pelanggan does not open. */
@@ -151,6 +153,7 @@ export function AttentionPage({
   refused,
   onOpenList,
   onOpenOrder,
+  onOpenPay,
   onOpenTicket,
   onOpenCustomer,
   onRecordCost,
@@ -671,6 +674,15 @@ export function AttentionPage({
                           }
                         }
                   }
+                  onOpenPay={
+                    onOpenPay === undefined || shownOpen.flagged.payUserId === undefined
+                      ? null
+                      : () => {
+                          if (shownOpen.flagged.payUserId !== undefined) {
+                            onOpenPay(shownOpen.flagged.payUserId);
+                          }
+                        }
+                  }
                   onOpenTicket={
                     onOpenTicket === undefined || shownOpen.flagged.ticketId === undefined
                       ? null
@@ -857,6 +869,7 @@ function FlaggedPane({
   cause,
   onCheck,
   onOpenOrder,
+  onOpenPay,
   onOpenTicket,
   onClose,
 }: {
@@ -870,16 +883,18 @@ function FlaggedPane({
   readonly onCheck: () => void;
   /** Opens the supplier order a delivery came on, to send the extra back; null when none. */
   readonly onOpenOrder: (() => void) | null;
+  /** Opens the person's pay in Gaji, to put it right there; null when it is not about pay. */
+  readonly onOpenPay: (() => void) | null;
   readonly onOpenTicket: (() => void) | null;
   readonly onClose: () => void;
 }): React.JSX.Element {
   const { line } = row;
   const testId = `${TEST_ID}.flagged`;
-  const ticketLeads = onOpenTicket !== null && servisanLeads(row);
+  const opensFirst = (onOpenTicket !== null || onOpenPay !== null) && recordLeads(row);
   const checkButton = (
     <Button
       label={tn('repair.attention.countChanges.check')}
-      variant={ticketLeads ? 'secondary' : 'primary'}
+      variant={opensFirst ? 'secondary' : 'primary'}
       disabled={busy}
       onClick={onCheck}
       data-testid={`${testId}.check`}
@@ -968,13 +983,21 @@ function FlaggedPane({
         </FactGrid>
       </div>
       <footer className="flex justify-end gap-2 border-t border-border px-6 py-3">
-        {ticketLeads ? checkButton : null}
+        {opensFirst ? checkButton : null}
         {onOpenTicket === null ? null : (
           <Button
             label={tn('repair.attention.openTicket')}
-            variant={ticketLeads ? 'primary' : 'secondary'}
+            variant={opensFirst ? 'primary' : 'secondary'}
             onClick={onOpenTicket}
             data-testid={`${testId}.openTicket`}
+          />
+        )}
+        {onOpenPay === null ? null : (
+          <Button
+            label={tn('repair.attention.openPay')}
+            variant={opensFirst ? 'primary' : 'secondary'}
+            onClick={onOpenPay}
+            data-testid={`${testId}.openPay`}
           />
         )}
         {onOpenOrder === null ? null : (
@@ -985,7 +1008,7 @@ function FlaggedPane({
             data-testid={`${testId}.openOrder`}
           />
         )}
-        {ticketLeads ? null : checkButton}
+        {opensFirst ? null : checkButton}
       </footer>
     </section>
   );

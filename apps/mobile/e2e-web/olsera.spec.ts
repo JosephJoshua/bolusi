@@ -41,7 +41,7 @@ test('an Olsera export is previewed, then imported into Barang', async ({ page }
 
   // Items Barang already has here are skipped, never counted twice.
   await tap(page, 'inventory.olsera.view.skip');
-  await expect(preview).toContainText('Konektor cas Type-C universal');
+  await expect(preview).toContainText(/Konektor cas Type-\u2060?C universal/);
   await expect(preview).toContainText('Sudah ada, stok tidak ditambah');
   await shoot('skipped');
 
