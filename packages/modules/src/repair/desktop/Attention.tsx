@@ -1305,12 +1305,12 @@ function attentionColumns(
       header: tn('repair.attention.col.on'),
       enableSorting: false,
       meta: { track: 'minmax(200px, 3fr)', fold: 3 },
-      // Two lines at most, wrapping between its parts, the whole of it in a tooltip.
+      // Three lines at most, wrapping between its parts, the whole of it in a tooltip.
       cell: ({ row: { original: item } }) =>
         item.line.on === null ? null : (
           <OverflowText
             text={unbrokenParts(item.line.on)}
-            lines={2}
+            lines={3}
             className="text-body text-text"
           />
         ),

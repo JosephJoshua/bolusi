@@ -479,6 +479,7 @@ export function KasBoard({
                         key={entry.id}
                         label={factsLine([tm(label), about])}
                         detail={factsLine([formatTime(entry.createdAt), entry.reason])}
+                        detailWide
                         value={delta ?? ''}
                         signed
                         testID={`${testID}.moves.${entry.id}`}
@@ -496,6 +497,7 @@ export function KasBoard({
                         key={row.documentId}
                         label={row.customer ?? row.documentLabel}
                         detail={owedDetail(row)}
+                        detailWide
                         value={row.balance}
                         onPress={mayReceive ? () => onReceive(row) : undefined}
                         testID={`${testID}.owed.${row.documentId}`}

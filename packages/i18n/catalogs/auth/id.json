@@ -1507,7 +1507,7 @@
       "returnSuppliers": "Supplier hanya dihitung jika pasti. Jika stok berasal dari beberapa supplier, sparepart masuk ke Supplier tidak pasti.",
       "returnTechnicians": "Dihitung untuk teknisi servisan yang pertama, bukan teknisi yang mengerjakan klaimnya."
     },
-    "fromTo": "dari {before} jadi {now}",
+    "from": "dari {before}",
     "new": "Dari 0",
     "column": {
       "account": "Akun",

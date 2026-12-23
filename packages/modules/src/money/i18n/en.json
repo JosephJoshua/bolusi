@@ -633,6 +633,8 @@
       "refund": "Money given back",
       "ask": "Flag the payment that is not on the slip.",
       "confirm": "Mark matched anyway",
+      "missing": "Not on the slip",
+      "doneMissing": "{title} marked as not on the slip.",
       "none": "Bolusi has no card payment for this settlement."
     }
   },

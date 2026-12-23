@@ -1507,7 +1507,7 @@
       "returnSuppliers": "A supplier counts only when it is certain. Parts from stock of several suppliers go under Supplier not certain.",
       "returnTechnicians": "Counted for the technician of the first repair, not whoever did the claim."
     },
-    "fromTo": "from {before} to {now}",
+    "from": "from {before}",
     "new": "New",
     "column": {
       "account": "Account",

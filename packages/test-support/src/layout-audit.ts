@@ -46,6 +46,7 @@
  *   shares, so the words sit a few pixels off everything above and below them (PC: `edge`).
  * - `uneven-heights`: a field and the button beside it drawn a few pixels different in height.
  * - `placeholder-cut`: an empty field whose placeholder does not fit in it.
+ * - `amount-dropped`: an amount moved under its label although both fit on one line (`AmountRow`).
  */
 
 export type LayoutRule =
@@ -70,7 +71,8 @@ export type LayoutRule =
   | 'text-squeezed'
   | 'edge-missed'
   | 'uneven-heights'
-  | 'placeholder-cut';
+  | 'placeholder-cut'
+  | 'amount-dropped';
 
 export interface LayoutIssue {
   readonly rule: LayoutRule;
@@ -141,6 +143,31 @@ export function auditLayout(options: LayoutAuditOptions): LayoutIssue[] {
       'page',
       `${String(document.documentElement.scrollHeight)}px tall in ${String(viewHeight)}px`,
     );
+  }
+
+  // `AmountRow` names its amount `<row>.value`, inside the wrapping row it shares with its label.
+  for (const el of document.body.querySelectorAll('[data-testid$=".value"]')) {
+    if (el.closest('[data-qa-ignore]') !== null || !shown(el)) continue;
+    let row = el.parentElement;
+    for (let n = 0; n < 3 && row !== null && getComputedStyle(row).flexWrap !== 'wrap'; n += 1)
+      row = row.parentElement;
+    const first = row?.firstElementChild;
+    if (!row || !first || first.contains(el) || getComputedStyle(row).flexWrap !== 'wrap') continue;
+    const label = first.firstElementChild;
+    if (label === null || el.getBoundingClientRect().top < label.getBoundingClientRect().bottom - 1)
+      continue;
+    const words = document.createRange();
+    words.selectNodeContents(label);
+    const lines = [...words.getClientRects()].filter((box) => box.width > 0);
+    const needs =
+      lines.reduce((sum, box) => sum + box.width, 0) + 12 + el.getBoundingClientRect().width;
+    const room = row.getBoundingClientRect().width;
+    if (needs <= room - 4)
+      report(
+        'amount-dropped',
+        name(row),
+        `${String(Math.round(needs))}px in ${String(Math.round(room))}px`,
+      );
   }
 
   for (const el of document.body.querySelectorAll('*')) {

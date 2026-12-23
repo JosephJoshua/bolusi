@@ -1854,7 +1854,7 @@ const source = {
           returnTechnicians:
             'Dihitung untuk teknisi servisan yang pertama, bukan teknisi yang mengerjakan klaimnya.',
         },
-        fromTo: 'dari {before} jadi {now}',
+        from: 'dari {before}',
         new: 'Dari 0',
         column: {
           account: 'Akun',
@@ -4781,7 +4781,7 @@ export const resources = {
             returnTechnicians:
               'Counted for the technician of the first repair, not whoever did the claim.',
           },
-          fromTo: 'from {before} to {now}',
+          from: 'from {before}',
           new: 'New',
           column: {
             account: 'Account',

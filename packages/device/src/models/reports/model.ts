@@ -386,8 +386,8 @@ function changeOf(column: ReportColumn, now: number | null, before: number | nul
   const up = crossed ? now > before : Math.abs(now) > Math.abs(before);
   const said = (change: string) => t(up ? 'auth.reports.up' : 'auth.reports.down', { change });
   if (column.unit === 'permille') {
-    // Both shares, as people read them ("turun dari 30% jadi 25,6%"), not a difference in points.
-    return said(t('auth.reports.fromTo', { before: percent(before), now: percent(now) }));
+    // The share it was, as people read it ("turun dari 30%" under 25,6%), not a difference in points.
+    return said(t('auth.reports.from', { before: percent(before) }));
   }
   if (column.unit === 'rupiah' && (crossed || before === 0)) {
     return before === 0 && now > 0

@@ -633,6 +633,8 @@
       "refund": "Uang dikembalikan",
       "ask": "Tandai pembayaran yang tidak ada di struk.",
       "confirm": "Tetap tandai cocok",
+      "missing": "Tidak ada di struk",
+      "doneMissing": "{title} ditandai tidak ada di struk.",
       "none": "Tidak ada pembayaran EDC di Bolusi untuk settlement ini."
     }
   },

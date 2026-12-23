@@ -335,6 +335,8 @@ export function DataTable<T>({
     count: modelRows.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: () => rowHeight,
+    // A measured height belongs to its row, not to its place: rows that move up bring their own.
+    getItemKey: (index) => modelRows[index]?.id ?? index,
     // Never shorter than rowHeight: the row's min height (and what an unmeasured row is taken as).
     measureElement: (element) => Math.max(rowHeight, element.getBoundingClientRect().height),
     overscan: 8,

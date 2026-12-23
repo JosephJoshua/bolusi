@@ -97,16 +97,33 @@ interface AmountRowBase {
 /** The text size from which every amount row puts its amount under its label. */
 export const STACK_AMOUNT_SCALE = 1.6;
 
-/** A letter's width as a share of the font size, a little over most words' average. */
-const LETTER = 0.6;
+/** A letter's width as a share of the font size: narrow ones ("i", "t"), capitals, and the rest. */
+const NARROW = 0.33;
+const CAPITAL = 0.7;
+const LETTER = 0.57;
+
+/** A little more than the label takes on one line, without measuring it on screen. */
+function lineWidth(label: string, fontSize: number): number {
+  let share = 0;
+  for (const letter of label)
+    share += /[ .,:'()\-ijlrtf]/.test(letter) ? NARROW : /[A-Zmw]/.test(letter) ? CAPITAL : LETTER;
+  return share * fontSize;
+}
 
 /**
  * The room a label keeps beside its amount: what a short one needs ("Tunai"), so its amount stays
  * on its line, and a fair share of the row for a longer one, which wraps in it. A value in words
  * ("Kurang Rp 5.000") leaves the label more, as it can wrap too.
  */
-function labelFloor(label: string, share: number, textScale: number, width: number): number {
-  return Math.min(label.length * LETTER * type.bodyBold.fontSize * textScale, width * share);
+function labelFloor(
+  label: string,
+  strong: boolean,
+  share: number,
+  textScale: number,
+  width: number,
+): number {
+  const { fontSize } = strong ? type.bodyBold : type.bodySm;
+  return Math.min(lineWidth(label, fontSize * textScale), width * share);
 }
 
 export function AmountRow({
@@ -173,6 +190,7 @@ export function AmountRow({
             {
               minWidth: labelFloor(
                 label,
+                strong,
                 typeof value === 'string' ? 0.45 : 0.36,
                 textScale,
                 width,

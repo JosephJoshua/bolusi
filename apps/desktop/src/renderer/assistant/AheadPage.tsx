@@ -87,7 +87,7 @@ export function AheadPage({
   return (
     <div className="flex min-h-0 flex-1 flex-col" data-testid={TEST_ID}>
       <PageHeader title={t('auth.ahead.title')} />
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
+      <div className="scroll-pane-6 min-h-0 flex-1 pb-6">
         <div className="flex flex-col gap-4">
           {failed === null ? null : (
             <Banner
@@ -513,6 +513,7 @@ export function AheadCard({
         <Headline headline={{ ...headline, details: [headline.brief] }} />
         <Button
           variant="text"
+          edge="end"
           label={t('auth.ahead.card.open')}
           onClick={onOpen}
           className="ml-auto"

@@ -139,6 +139,34 @@ describe('DataTable keyboard', () => {
     expect(onActivate).toHaveBeenCalledWith(ROWS[2]);
   });
 
+  it('keeps a row its own height when a taller one above it leaves', () => {
+    // Alpha takes three lines, the others one.
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (
+      this: HTMLElement,
+    ) {
+      const height = this.textContent?.includes('Alpha') === true ? 120 : 40;
+      return new DOMRect(0, 0, 800, height);
+    });
+    const list = (rows: Row[]) => (
+      <DataTable
+        rows={rows}
+        columns={COLUMNS}
+        getRowId={(row) => row.id}
+        selectedId={null}
+        onSelect={() => undefined}
+        rowHeight={40}
+        label="Rows"
+        testId="t"
+      />
+    );
+    const top = (id: string) => screen.getByTestId(`t.row.${id}`).style.transform;
+    const { rerender } = render(list(ROWS));
+    expect(top('b')).toBe('translateY(120px)');
+    rerender(list([ROWS[1]!, ROWS[2]!]));
+    expect(top('c')).toBe('translateY(40px)');
+    vi.mocked(HTMLElement.prototype.getBoundingClientRect).mockRestore();
+  });
+
   it('activates on a single click and on Space when asked, never twice for a double click', () => {
     const onSelect = vi.fn();
     const onActivate = vi.fn();

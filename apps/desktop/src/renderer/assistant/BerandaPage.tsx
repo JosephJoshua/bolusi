@@ -390,6 +390,7 @@ function SummaryCard({
         <h2 className="text-body font-semibold text-text">{title}</h2>
         <Button
           variant="text"
+          edge="end"
           icon={ClipboardCheck}
           label={t('auth.assistant.summary.openCard')}
           onClick={() => onOpen(day)}
