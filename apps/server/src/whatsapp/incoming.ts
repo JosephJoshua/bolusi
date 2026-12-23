@@ -283,6 +283,23 @@ async function hearNumber(
   return updated.numUpdatedRows > 0n ? { businessId: it.businessId! } : 'elsewhere';
 }
 
+/** The stores whose messages go out from this number: its own, or those its person chose it for. */
+async function storesServed(
+  deps: IncomingDeps,
+  { tenantId, connectionId }: Connection,
+  storeId: string | null,
+): Promise<readonly string[]> {
+  if (storeId !== null) return [storeId];
+  const rows = await deps.forTenant(tenantId, (db) =>
+    db
+      .selectFrom('whatsappPersonalStores')
+      .select('storeId')
+      .where('connectionId', '=', connectionId)
+      .execute(),
+  );
+  return rows.map((row) => row.storeId);
+}
+
 export type IncomingOutcome = 'taken' | 'unauthorized' | 'retry';
 
 /** One post from WhatsApp's side about a linked number. */
@@ -316,7 +333,7 @@ export async function takeIncoming(
   if (heard === 'elsewhere') return 'retry';
   const events = readEvents(body, own, heard.businessId);
   let answer: IncomingOutcome = 'taken';
-  const { storeId } = connection;
+  const stores = await storesServed(deps, at, connection.storeId);
   for (const event of events) {
     if (event.type === 'delivery') {
       const known = await recordDelivery(deps, tenantId, connectionId, event.event);
@@ -324,8 +341,10 @@ export async function takeIncoming(
       if (known === 'notYet') answer = 'retry';
     } else if (event.type === 'message' || event.type === 'edited') {
       const { customer: from, words: text, sentAt: writtenAt, fromCustomer, live } = event.message;
-      if (storeId === null || !fromCustomer || !live) continue;
-      await stopIfAsked(deps, { tenantId, storeId, from, text, writtenAt });
+      if (!fromCustomer || !live) continue;
+      for (const storeId of stores) {
+        await stopIfAsked(deps, { tenantId, storeId, from, text, writtenAt });
+      }
     }
   }
   await deps.forTenant(tenantId, async (db) => {

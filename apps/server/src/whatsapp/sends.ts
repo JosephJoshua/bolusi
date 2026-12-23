@@ -1,4 +1,4 @@
-// Sending an approved WhatsApp template from a store's connected number, and following what became
+// Sending an approved WhatsApp template from the number a store sends from, and following what became
 // of it.
 //
 // AT MOST ONCE. The caller picks the message's id, and the row is written before WhatsApp is asked,
@@ -6,8 +6,12 @@
 // row starts `unconfirmed` and stays so when no answer came: the message may have gone out. A later
 // delivery event settles it when the carrier hands our id back with it.
 //
-// A person's own connection is never used here: only the store's.
+// A store sends from its own number, or else from an owner's own WhatsApp once that owner chose it for
+// the store (whatsapp_personal_stores), for as long as they are a main owner.
 import type { ForTenant, TenantDb } from '@bolusi/db-server';
+
+import { hasPermission } from '../auth/permissions.js';
+import { TENANT_ADMIN_PERMISSION } from '../identity/permissions.js';
 
 import {
   WhatsAppRefusal,
@@ -42,9 +46,18 @@ export interface StoreConnection {
   readonly id: string;
   readonly phoneNumber: string;
   readonly healthy: boolean;
+  /** Whose own WhatsApp it is, whose chats are theirs alone; null for the store's number. */
+  readonly personId: string | null;
 }
 
-/** The store's connected number, or null when it has none. */
+/** Whether this person's own WhatsApp may still speak for stores: a main owner, and active. */
+export const maySpeakForStores = (
+  db: TenantDb,
+  person: { readonly tenantId: string; readonly userId: string },
+): Promise<boolean> =>
+  hasPermission(db, { ...person, storeId: null, permissionId: TENANT_ADMIN_PERMISSION });
+
+/** The connected number the store's messages go out from, or null when it has none. */
 export async function storeConnection(
   db: TenantDb,
   storeId: string,
@@ -56,7 +69,20 @@ export async function storeConnection(
     .where('connectedAt', 'is not', null)
     .where('disconnectedAt', 'is', null)
     .executeTakeFirst();
-  return row ?? null;
+  if (row !== undefined) return { ...row, personId: null };
+  const own = await db
+    .selectFrom('whatsappPersonalStores as p')
+    .innerJoin('whatsappConnections as c', 'c.id', 'p.connectionId')
+    .select(['c.id', 'c.phoneNumber', 'c.healthy', 'c.userId', 'c.tenantId'])
+    .where('p.storeId', '=', storeId)
+    .where('c.connectedAt', 'is not', null)
+    .where('c.disconnectedAt', 'is', null)
+    .executeTakeFirst();
+  if (own === undefined || own.userId === null) return null;
+  const { userId, tenantId, ...connection } = own;
+  return (await maySpeakForStores(db, { tenantId, userId }))
+    ? { ...connection, personId: userId }
+    : null;
 }
 
 type Reached = 'accepted' | 'sent' | 'delivered' | 'read';

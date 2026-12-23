@@ -14,7 +14,6 @@ import {
   PERSON_SESSION_HEADER,
   zWhatsAppNumber,
   zWhatsAppNumberRes,
-  type WhatsAppNumber,
 } from '@bolusi/schemas';
 
 import type { AiTransportConfig } from './ai-transport.js';
@@ -97,6 +96,7 @@ const FAILURE_OF: Readonly<Record<string, NumberFailure>> = {
   PERMISSION_DENIED: 'denied',
   VALIDATION_FAILED: 'badNumber',
   WHATSAPP_ALREADY_LINKED: 'taken',
+  WHATSAPP_NUMBER_IN_USE: 'inUse',
   WHATSAPP_NOT_HEARD: 'notHeard',
   WHATSAPP_KEY_REFUSED: 'keyRefused',
   WHATSAPP_NOT_SET_UP: 'notReady',
@@ -112,7 +112,7 @@ export function createFetchWhatsAppNumber(
     const call = async (
       method: 'GET' | 'POST' | 'PUT' | 'DELETE',
       path: string,
-      numberIn: (json: unknown) => WhatsAppNumber | null,
+      read: (json: unknown) => Omit<Extract<NumberOutcome, { kind: 'done' }>, 'kind'>,
       body?: unknown,
     ): Promise<NumberOutcome> => {
       const token = await config.deviceToken();
@@ -144,7 +144,7 @@ export function createFetchWhatsAppNumber(
       if (response.ok) {
         try {
           const json: unknown = response.status === 204 ? null : await response.json();
-          return { kind: 'done', number: numberIn(json) };
+          return { kind: 'done', ...read(json) };
         } catch {
           return { kind: 'failed', reason: 'unexpected' };
         }
@@ -157,17 +157,14 @@ export function createFetchWhatsAppNumber(
       const reason = FAILURE_OF[String(json?.error?.code)];
       return { kind: 'failed', reason: reason ?? 'unexpected' };
     };
-    const one = (json: unknown) => zWhatsAppNumber.parse(json);
+    const one = (json: unknown) => ({ number: zWhatsAppNumber.parse(json), own: null });
+    const here = `?storeId=${encodeURIComponent(storeId)}`;
     return {
-      read: () =>
-        call(
-          'GET',
-          `?storeId=${encodeURIComponent(storeId)}`,
-          (json) => zWhatsAppNumberRes.parse(json).number,
-        ),
-      begin: (phoneNumber) => call('POST', '', one, { storeId, phoneNumber }),
+      read: () => call('GET', here, (json) => zWhatsAppNumberRes.parse(json)),
+      begin: (phoneNumber, personal) => call('POST', '', one, { storeId, phoneNumber, personal }),
       saveKey: (id, apiKey) => call('PUT', `/${encodeURIComponent(id)}/key`, one, { apiKey }),
-      unlink: (id) => call('DELETE', `/${encodeURIComponent(id)}`, () => null),
+      unlink: (id) =>
+        call('DELETE', `/${encodeURIComponent(id)}${here}`, () => ({ number: null, own: null })),
     };
   };
 }
