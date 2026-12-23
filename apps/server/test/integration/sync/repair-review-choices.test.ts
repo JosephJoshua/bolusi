@@ -5,6 +5,7 @@
 // finished a repair that someone else reopened and finished again.
 import { type DB, type ForTenant, type TenantDb } from '@bolusi/db-server';
 import { createTestDatabase } from '@bolusi/db-server/testing';
+import { INVENTORY_CONFLICT_KEY } from '@bolusi/modules/inventory';
 import { MONEY_CONFLICT_KEY } from '@bolusi/modules/money';
 import { earnedServisan } from '@bolusi/modules/pay';
 import { REPAIR_CONFLICT_KEY, formatTicketNumber } from '@bolusi/modules/repair';
@@ -223,7 +224,7 @@ function worked(world: ChainWorld, from: string | null, beforePhoto: boolean): O
 async function flags(conflictKey: string) {
   return db
     .selectFrom('conflicts')
-    .select(['entityId', 'severity', 'opAId', 'authorsJson'])
+    .select(['entityType', 'entityId', 'severity', 'opAId', 'authorsJson'])
     .where('conflictKey', '=', conflictKey)
     .execute();
 }
@@ -288,8 +289,9 @@ function handedOver(world: ChainWorld): OpSpec {
   );
 }
 
-test('a claim blamed on a part that never went into Rusak is flagged once; other reasons are not', async () => {
-  const s = await store(7405);
+/** A servisan handed back repaired, its warranty running, and claims on it finished for a reason. */
+async function claimed(seed: number) {
+  const s = await store(seed);
   await s.pushPc([
     ...opened(s.pc, 50_000),
     // Its warranty runs, so the claim needs nobody's exception.
@@ -312,7 +314,7 @@ test('a claim blamed on a part that never went into Rusak is flagged once; other
     }),
     handedOver(s.pc),
   ]);
-  const finishedClaim = async (n: number, reason: string) => {
+  const finishedClaim = async (n: number, reason: string, part: object | null = null) => {
     const [, intakeOp] = opened(s.pc, 0) as [OpSpec, OpSpec];
     const steps: OpSpec[] = [
       {
@@ -325,12 +327,17 @@ test('a claim blamed on a part that never went into Rusak is flagged once; other
         },
       },
       ...worked(s.pc, null, true).slice(0, -1),
-      ticketOp('repair.marked_repaired', { note: '', claimReason: { reason, part: null } }, 3),
+      ticketOp('repair.marked_repaired', { note: '', claimReason: { reason, part } }, 3),
       // Home again, so the next claim may open.
       handedOver(s.pc),
     ];
     return s.pushPc(steps.map((step) => ({ ...step, entityId: id(0x30 + n) })));
   };
+  return { ...s, finishedClaim };
+}
+
+test('a claim blamed on a part that never went into Rusak is flagged once; other reasons are not', async () => {
+  const { finishedClaim } = await claimed(7405);
   await finishedClaim(2, 'work');
   expect(await flags(REPAIR_CONFLICT_KEY.claimPartMissing)).toEqual([]);
   const ops = await finishedClaim(3, 'part');
@@ -341,6 +348,63 @@ test('a claim blamed on a part that never went into Rusak is flagged once; other
       opAId: ops.find((op) => op.type === 'repair.marked_repaired')!.id,
     }),
   ]);
+});
+
+test('a part that failed a third time is flagged on the part, once while its flag waits', async () => {
+  const { pc, finishedClaim } = await claimed(7406);
+  const lcd = id(0x70);
+  const stamp = { createdBy: pc.userId, updatedBy: pc.userId };
+  await db
+    .insertInto('inventoryItems')
+    .values({
+      id: lcd,
+      tenantId: pc.tenantId,
+      name: 'LCD',
+      nameAuto: 0,
+      archived: 0,
+      fieldValues: '{}',
+      createdAt: String(T0),
+      updatedAt: String(T0),
+      ...stamp,
+    })
+    .execute();
+  const move = (n: number, kind: string, qty: number, ticketId: string, place: string) =>
+    db
+      .insertInto('inventoryMovements')
+      .values({
+        id: id(0x70 + n),
+        tenantId: pc.tenantId,
+        storeId: pc.storeId,
+        itemId: lcd,
+        kind,
+        qty,
+        at: String(T0 + n),
+        userId: pc.userId,
+        place,
+        useKind: 'repair_ticket',
+        useId: ticketId,
+      })
+      .execute();
+  await move(1, 'taken', -1, TICKET, 'stock');
+  const failed = async (n: number) => {
+    // The old one went into Rusak, so nothing else about the claim is flagged.
+    await move(n, 'put_back', 1, id(0x30 + n), 'rusak');
+    return finishedClaim(n, 'part', { itemId: lcd, name: 'LCD' });
+  };
+  await failed(2);
+  await failed(3);
+  expect(await flags(INVENTORY_CONFLICT_KEY.oftenFaulty)).toEqual([]);
+  const ops = await failed(4);
+  const once = [
+    expect.objectContaining({
+      entityId: lcd,
+      entityType: 'inventory_item',
+      opAId: ops.find((op) => op.type === 'repair.marked_repaired')!.id,
+    }),
+  ];
+  expect(await flags(INVENTORY_CONFLICT_KEY.oftenFaulty)).toEqual(once);
+  await failed(5);
+  expect(await flags(INVENTORY_CONFLICT_KEY.oftenFaulty)).toEqual(once);
 });
 
 test('an accessory taken off the list is flagged with who removed it; one added is not', async () => {

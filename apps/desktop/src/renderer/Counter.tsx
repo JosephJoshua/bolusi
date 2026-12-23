@@ -101,7 +101,12 @@ import {
   whatsAppUrl,
 } from '@bolusi/modules/repair/desktop';
 import type { PushNavigation } from '@bolusi/device/push/routes';
-import { CHAT_VIDEO_MAX_SECONDS, type AppScreen, type StoreKind } from '@bolusi/schemas';
+import {
+  CHAT_VIDEO_MAX_SECONDS,
+  type AppScreen,
+  type ReportId,
+  type StoreKind,
+} from '@bolusi/schemas';
 import {
   changeView,
   NO_STORE_VISITS,
@@ -226,6 +231,7 @@ import { BAR_CONTROL, TitleBar } from './TitleBar.js';
 import { ToastHost } from './ToastHost.js';
 import { UpdateNotice } from './updates.js';
 import { EverywhereControl } from './Everywhere.js';
+import { pickQuestionFile } from './assistant/QuestionFiles.js';
 import { askPhotoReader } from './capture.js';
 import { AssistantPage, type DraftCards } from './assistant/AssistantPage.js';
 import { BackToAnswer } from './assistant/BackToAnswer.js';
@@ -338,7 +344,8 @@ type Page =
   // Perkiraan uang, for whoever keeps the books.
   | { readonly kind: 'ahead' }
   // Laporan, beside Beranda for whoever may open it.
-  | { readonly kind: 'reports' }
+  /** Laporan, on the first report or the one asked for. */
+  | { readonly kind: 'reports'; readonly report?: ReportId }
   // The first-run setup of this PC (setup/DeviceSetupPage.tsx).
   | { readonly kind: 'setup' };
 
@@ -585,7 +592,12 @@ function CounterPages({
   );
   // And in a question to Tanya AI, sent as a small copy; the file stays on this PC.
   const askPhotos = useMemo<ChatPhotoParts>(
-    () => ({ ...chatPhotos, keep: repair.keepPhoto, read: askPhotoReader(repair.loadThumbnail) }),
+    () => ({
+      ...chatPhotos,
+      keep: repair.keepPhoto,
+      read: askPhotoReader(repair.loadThumbnail),
+      pickFile: pickQuestionFile,
+    }),
     [chatPhotos, repair],
   );
   // Short videos in chat: the recorder and player the servisan ownership video uses.
@@ -1026,6 +1038,9 @@ function CounterPages({
     tasks: jobsOf(placesShown, repair),
     hasPermission: repair.hasPermission,
     limitOf: repair.limitOf,
+    chats: chat !== undefined,
+    // A PC is always the store's.
+    ownPhone: false,
   };
   const openPractice = (): void => onPractice?.(practiceStart);
   const practiceOffer =
@@ -1975,7 +1990,7 @@ function CounterPages({
       ) : page.kind === 'ahead' && showsAhead && overview !== undefined ? (
         <AheadPage controls={overview} onOpen={(place) => openFromBeranda(place, null, null)} />
       ) : page.kind === 'reports' && overview !== undefined ? (
-        <ReportsPage controls={overview} />
+        <ReportsPage key={visit} controls={overview} report={page.report} />
       ) : page.kind === 'settings' ? (
         settingsPage
       ) : page.kind === 'parts' && showsParts ? (
@@ -2113,6 +2128,11 @@ function CounterPages({
             setOrdersFilter('done');
             go({ kind: 'purchasing', orderId });
           }}
+          onOpenReport={
+            visiting || overview === undefined
+              ? undefined
+              : (report) => go({ kind: 'reports', report })
+          }
           onOpenReturns={
             visiting
               ? undefined

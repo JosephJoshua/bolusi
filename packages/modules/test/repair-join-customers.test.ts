@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { DomainError, refusalKeyOf } from '@bolusi/core';
 
 import { DEPOSIT_DOCUMENT_KIND, depositDocument } from '../src/money/constants.js';
+import { allocatePayments, moneyInByMethod } from '../src/money/kas.js';
+import type { CustomerDepositRow, DocumentMoney } from '../src/money/queries.js';
 import type { CustomerRow as FoundCustomer } from '../src/repair/queries.js';
 import type { CustomerListRow, CustomerRow } from '../src/sales/customers.js';
 import { intake, openRepairHarness, type RepairHarness } from './support/repair-harness.js';
@@ -158,6 +160,63 @@ describe('a customer recorded twice', () => {
     await leave(kept, PRICE);
     await separate();
     expect((await page(twice)).deposit).toBe(PRICE + 30_000);
+  });
+
+  test('gets Titipan back when only the joined record has a number', async () => {
+    const nameless = await register('Yohanis K.', null);
+    await leave(twice, 80_000);
+    await join(twice, nameless);
+    // The way it came in is offered, as the step to give it back reads it.
+    const { rows } = await h.moneyQuery(
+      'documentMoney',
+      { kind: DEPOSIT_DOCUMENT_KIND, id: nameless },
+      h.ownerId,
+    );
+    const money = rows[0] as DocumentMoney;
+    expect(money).toMatchObject({ balance: -80_000, paid: 80_000 });
+    expect(moneyInByMethod(money.entries)).toMatchObject([{ account: 'cash', amount: 80_000 }]);
+    await h.money(
+      'refund',
+      {
+        document: depositDocument(nameless),
+        account: 'cash',
+        amount: 80_000,
+        reason: 'Diminta kembali',
+      },
+      h.ownerId,
+    );
+    expect((await page(nameless)).deposit).toBe(0);
+  });
+
+  test('pays bills under both records together from the one Titipan', async () => {
+    const documents = [];
+    for (const customerId of [kept, twice]) {
+      const { ticketId } = (await h.run(
+        'openTicket',
+        { ...intake(h), customer: { customerId } },
+        h.cashierId,
+      )) as { ticketId: string };
+      documents.push({ kind: 'repair.ticket', id: ticketId, label: 'x' });
+    }
+    await leave(kept, 100_000);
+    const asked = { documents: documents.map(({ kind, id }) => ({ kind, id })) };
+    const offered = async () =>
+      (await h.moneyQuery('customerDeposit', asked, h.cashierId)).rows as CustomerDepositRow[];
+    expect(await offered()).toEqual([]);
+    await join();
+    const [deposit] = await offered();
+    expect(deposit).toEqual({ customerId: kept, left: 100_000, payers: [kept, twice] });
+    const paid = allocatePayments(
+      [{ account: 'customer_deposits', amount: 100_000, depositOf: deposit!.customerId }],
+      documents.map((document, index) => ({
+        document,
+        owed: 50_000,
+        payer: deposit!.payers[index],
+      })),
+    );
+    expect(paid).toHaveLength(2);
+    for (const one of paid) await h.money('receivePayments', one, h.cashierId);
+    expect((await page(kept)).deposit).toBe(0);
   });
 
   test('a sale saved offline under the joined record still counts for the customer', async () => {

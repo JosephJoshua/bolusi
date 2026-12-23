@@ -34,6 +34,7 @@ import { ApiError } from '../errors.js';
 import { appHelp, SCREENS_TOLD } from './app-help.js';
 import { APP_TOOLS } from './app-tools.js';
 import { CHAT_TOOLS } from './chat-tools.js';
+import { FILE_TOOLS } from './file-tools.js';
 import { RECORD_TOOLS } from './record-tools.js';
 import { AHEAD_TOOLS } from './ahead-tool.js';
 import { REMINDER_TOOLS } from './reminder-tools.js';
@@ -168,6 +169,7 @@ function tableRead(table: ReportTable): object {
 export const ASK_TOOLS = {
   ...APP_TOOLS,
   ...CHAT_TOOLS,
+  ...FILE_TOOLS,
   ...RECORD_TOOLS,
   ...REMINDER_TOOLS,
   ...AHEAD_TOOLS,
@@ -1086,6 +1088,9 @@ function readCall(call: AiToolCall): { tool: Tool<unknown>; args: unknown } | { 
   const args = one.args.safeParse(given);
   return args.success ? { tool: one, args: args.data } : { error: issueOf(args.error) };
 }
+
+/** Whether a tool is only for a conversation with a file in it. */
+export const readsFile = (name: string): boolean => Object.hasOwn(FILE_TOOLS, name);
 
 /** The tools that read what is about people. */
 const PRIVATE_TOOLS: ReadonlySet<string> = new Set(

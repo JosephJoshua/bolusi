@@ -416,7 +416,7 @@ describe('recording the payment', () => {
   });
 
   test('a QR long expired loses its key, and a late callback still records with the account’s', async () => {
-    world.h.clock.advance(2 * QRIS_TTL_MS + 1);
+    world.h.clock.advance(4 * 24 * 60 * 60 * 1000);
     // Another QR made later clears the keys no longer needed.
     expect((await call('POST', '/v1/money/qris/charges', { body: chargeBody() })).status).toBe(200);
     expect(await sealedKey(chargeId)).toBeNull();
@@ -628,6 +628,26 @@ describe('the server follows unpaid QRs itself', () => {
     await call('POST', `/v1/money/qris/charges/${chargeId}/cancel`);
     world.h.clock.advance(QRIS_TTL_MS - 60_000);
     world.xendit.pay('qr_1');
+    await world.h.sweepQris();
+    expect(await paymentOps()).toHaveLength(1);
+  });
+
+  test('a payment made just before a long outage is recorded once Xendit answers again', async () => {
+    world.xendit.pay('qr_1');
+    world.xendit.down = true;
+    await world.h.sweepQris();
+    world.h.clock.advance(5 * 60 * 60 * 1000);
+    await world.h.sweepQris();
+    // A new QR meanwhile keeps the key the old one is asked about with.
+    expect(
+      (
+        await call('POST', '/v1/money/qris/charges', {
+          body: chargeBody({ id: uuidv7(world.h.clock.now() + 20) }),
+        })
+      ).status,
+    ).toBe(200);
+    expect(await paymentOps()).toHaveLength(0);
+    world.xendit.down = false;
     await world.h.sweepQris();
     expect(await paymentOps()).toHaveLength(1);
   });

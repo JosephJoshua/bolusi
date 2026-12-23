@@ -310,6 +310,7 @@ export type LessonSceneKind =
   | 'delivery'
   | 'shelf'
   | 'request'
+  | 'message'
   | 'clock'
   | 'pay'
   | 'calendar'
@@ -369,6 +370,7 @@ export function LessonPicture({ scene }: { readonly scene: LessonSceneKind }): R
       {scene === 'delivery' ? <Delivery /> : null}
       {scene === 'shelf' ? <Shelving /> : null}
       {scene === 'request' ? <Requesting /> : null}
+      {scene === 'message' ? <Requesting message /> : null}
       {scene === 'clock' ? <ClockingIn /> : null}
       {scene === 'pay' ? <Paying /> : null}
       {scene === 'calendar' ? <MarkingDay /> : null}
@@ -889,7 +891,7 @@ function Shelving(): React.JSX.Element {
 }
 
 /** What is wanted, sent off from the phone in a message. */
-function Requesting(): React.JSX.Element {
+function Requesting({ message = false }: { readonly message?: boolean }): React.JSX.Element {
   const rise: Track = {
     at: [0, 0.15, 0.4, 0.7, 1],
     to: [40, 40, 0, 0, -50],
@@ -902,16 +904,20 @@ function Requesting(): React.JSX.Element {
   return (
     <>
       <Layer>
-        <Rect x={88} y={246} width={72} height={50} rx={4} fill={color.surface} />
-        <Path
-          d="M112 258h38M112 270h38M112 282h26"
-          stroke={art.shelf}
-          strokeWidth={4}
-          strokeLinecap="round"
-        />
-        <Tick x={100} y={258} r={5} />
-        <Tick x={100} y={270} r={5} />
-        <Tick x={100} y={282} r={5} />
+        {message ? null : (
+          <>
+            <Rect x={88} y={246} width={72} height={50} rx={4} fill={color.surface} />
+            <Path
+              d="M112 258h38M112 270h38M112 282h26"
+              stroke={art.shelf}
+              strokeWidth={4}
+              strokeLinecap="round"
+            />
+            <Tick x={100} y={258} r={5} />
+            <Tick x={100} y={270} r={5} />
+            <Tick x={100} y={282} r={5} />
+          </>
+        )}
         <Rect x={190} y={206} width={44} height={74} rx={7} fill={art.hair} />
         <Rect x={195} y={212} width={34} height={60} rx={3} fill={art.screen} />
         <G strokeLinecap="round" fill="none">
@@ -926,8 +932,19 @@ function Requesting(): React.JSX.Element {
           d="M246 116h62q12 0 12 12v44q0 12-12 12h-44l-16 16v-16h-2q-12 0-12-12v-44q0-12 12-12Z"
           fill={art.leaf}
         />
-        <Rect x={256} y={134} width={42} height={32} rx={3} fill={art.shirt} />
-        <Rect x={272} y={134} width={10} height={32} fill={art.sun} />
+        {message ? (
+          <Path
+            d="M252 136h50M252 150h50M252 164h30"
+            stroke={color.surface}
+            strokeWidth={6}
+            strokeLinecap="round"
+          />
+        ) : (
+          <>
+            <Rect x={256} y={134} width={42} height={32} rx={3} fill={art.shirt} />
+            <Rect x={272} y={134} width={10} height={32} fill={art.sun} />
+          </>
+        )}
       </Layer>
     </>
   );

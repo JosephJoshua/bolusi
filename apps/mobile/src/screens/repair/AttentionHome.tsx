@@ -35,6 +35,8 @@ export type AttentionTarget =
   | { readonly place: 'kas'; readonly cost?: CostPrefill | undefined }
   | { readonly place: 'sell' }
   | { readonly place: 'customer'; readonly customerId: string }
+  /** Laporan, on this report. */
+  | { readonly place: 'reports'; readonly report: 'returns' }
   | { readonly place: 'syncStatus' };
 
 const LIST_TARGET: Readonly<Record<AttentionCount, AttentionTarget>> = {
@@ -84,6 +86,8 @@ export interface AttentionHomeProps {
   readonly setup?: StoreSetup | undefined;
   /** Beranda's name and sections, where Perlu dicek is Beranda's first section. */
   readonly place?: { readonly title: string; readonly sections: ReactNode } | undefined;
+  /** Laporan opens on this phone for this person. */
+  readonly opensReports?: boolean | undefined;
 }
 
 export function AttentionHome({
@@ -102,6 +106,7 @@ export function AttentionHome({
   browsers,
   setup,
   place,
+  opensReports = false,
 }: AttentionHomeProps): React.JSX.Element {
   const [deciding, setDeciding] = useState<AttentionRequest | null>(null);
   const openRequest = (item: AttentionRequest): void => {
@@ -170,6 +175,9 @@ export function AttentionHome({
             ? undefined
             : (orderId) =>
                 onOpen({ place: 'items', open: { section: 'orders', orders: 'done', orderId } })
+        }
+        onOpenReport={
+          visiting || !opensReports ? undefined : (report) => onOpen({ place: 'reports', report })
         }
         onOpenCustomer={
           visiting ? undefined : (customerId) => onOpen({ place: 'customer', customerId })

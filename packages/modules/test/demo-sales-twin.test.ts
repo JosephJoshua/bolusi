@@ -867,6 +867,15 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     await ktp(w, customerId, { nik: '9201011508900002', name: 'Uji Dua' });
     return ktpsNow(w, customerId);
   },
+  'a KTP kept under a record joined into another': async (w) => {
+    const joined = await buyer(w);
+    const { customerId } = await w
+      .sales('counter')
+      .run('addSaleCustomer', { name: 'Uji Lain', phone: '081234567899' });
+    await ktp(w, joined);
+    await w.repair('owner').run('joinCustomers', { customerId: joined, into: customerId });
+    return ktpsNow(w, customerId);
+  },
   'a KTP of a customer who is not there': (w) => ktp(w, NOBODY),
   'a KTP with a number no KTP carries': async (w) =>
     ktp(w, await buyer(w), { nik: '0000000000000000' }),

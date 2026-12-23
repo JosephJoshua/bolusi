@@ -26,6 +26,7 @@
 // emits is asserted here; the fold is asserted by the server registration suite and the T-8
 // conformance suite.
 import { DomainError } from '../../src/errors/domain-error.js';
+import { authModule } from '../../src/auth/index.js';
 import { registerModules, type AnyModuleDefinition } from '../../src/module/registry.js';
 import { setLocaleInput } from '../../src/platform/commands.js';
 import { platformModule } from '../../src/platform/index.js';
@@ -68,7 +69,11 @@ import { openMemoryDriver } from '@bolusi/sqlite-test-driver';
  * registry would be asserting its own opinion of the manifest rather than the manifest (T-13).
  * Assembly also VALIDATES the manifest, so a malformed platform module fails here loudly.
  */
-const platformRegistry = registerModules([platformModule as unknown as AnyModuleDefinition<never>]);
+const platformRegistry = registerModules([
+  platformModule as unknown as AnyModuleDefinition<never>,
+  // Karyawan's permission, which starting someone's Latihan over needs.
+  authModule as unknown as AnyModuleDefinition<never>,
+]);
 
 /** The signed op of an `appended` outcome. `AppendedOp` is a union (`appended` | `duplicate`), so
  *  the narrowing is real: a `duplicate` carries no op, and a test that assumed otherwise would be
@@ -183,15 +188,18 @@ describe('01 §6 envelope scope — the mechanism review-17 deleted and nothing 
   });
 
   test('the manifest declares exactly the tenant-scoped types (the T-14 denominator)', () => {
-    // The mechanism's whole footprint, asserted from the REAL registry. Five types examined, three
+    // The mechanism's whole footprint, asserted from the REAL registry. Six types examined, four
     // tenant-scoped — so "scopes resolve" is not vacuously true over an empty set, and a type
     // silently flipping scope is a red test rather than a shipped bug.
-    const types = platformRegistry.operations.types();
-    expect(types).toHaveLength(5);
+    const types = platformRegistry.operations
+      .types()
+      .filter((type) => type.startsWith('platform.'));
+    expect(types).toHaveLength(6);
     const tenantWide = [
       'platform.user_locale_changed',
       'platform.search_words_changed',
       'platform.practice_marked',
+      'platform.practice_restarted',
     ];
     const tenantScoped = types.filter((t) => platformRegistry.operations.scopeFor(t) === 'tenant');
     expect([...tenantScoped].sort()).toEqual([...tenantWide].sort());
@@ -531,6 +539,7 @@ describe('acknowledgeConflict end-to-end through the REAL query runtime (task 10
     // The REAL platform registry drives operations AND the query-name resolution.
     const registry = registerModules<PlatformDatabase>([
       platformModule as unknown as AnyModuleDefinition<PlatformDatabase>,
+      authModule as unknown as AnyModuleDefinition<PlatformDatabase>,
     ]);
 
     // The owner holds BOTH platform.conflict_view (the internal read) and platform.conflict_acknowledge

@@ -31,7 +31,8 @@
 //
 // THE SERVER FOLLOWS EVERY QR ITSELF. Xendit's webhook can be lost and the counter's device can be
 // closed, so `sweepUnpaidCharges` asks Xendit about each unpaid QR every half minute until it is
-// paid or settled as expired: a customer who paid is always recorded.
+// paid or settled as expired. After an outage longer than a QR's time it still asks (`FOLLOW_MS`),
+// so a customer who paid is recorded late rather than never.
 import { createServerProjectionEngine, type DB, type TenantDb } from '@bolusi/db-server';
 import { sql } from 'kysely';
 import {
@@ -88,6 +89,15 @@ const SWEEP_RECHECK_MS = 20_000;
  * to be expired: a customer who paid in its last second must not be asked to pay again.
  */
 const SETTLE_MS = 10_000;
+
+/**
+ * How long after its time a QR no look has settled is still asked about: this server or Xendit may
+ * have been out of reach for hours just after the customer paid.
+ */
+const FOLLOW_MS = 3 * 24 * 60 * 60 * 1000;
+
+/** The sweep asks about such late QRs in its first run and every this many runs after (10 minutes). */
+const LATE_SWEEP_RUNS = 20;
 
 /** What integrated QRIS needs from the deployment. Absent ⇒ every QRIS route is 503. */
 export interface QrisConfig {
@@ -636,7 +646,7 @@ export async function createCharge(
       .set({ secretSealed: null })
       .where('secretSealed', 'is not', null)
       .where('paidAt', 'is', null)
-      .where('expiresAt', '<', String(ready.now() - QRIS_TTL_MS))
+      .where('expiresAt', '<', String(ready.now() - FOLLOW_MS))
       .execute();
     await db
       .insertInto('qrisCharges')
@@ -699,7 +709,7 @@ export async function chargeStatus(
 /**
  * Claim the next look at Xendit for a charge: at most one asker per `recheckMs`, so two devices
  * (or a device and the sweep) asking at once ask Xendit once. Past the QR's time, the look that
- * settles it is always due. Nothing is due once it is paid or can no longer be paid.
+ * settles it is always due. Nothing is due once it is paid, settled or older than `FOLLOW_MS`.
  */
 async function claimCheck(
   db: TenantDb,
@@ -707,8 +717,8 @@ async function claimCheck(
   now: number,
   recheckMs: number,
 ): Promise<boolean> {
-  // A QR that expired a while ago can no longer be paid; a callback still records a late one.
-  if (charge.paidAt !== null || now > charge.expiresAt + QRIS_TTL_MS) return false;
+  // Nobody asks about a QR for ever; a callback still records a late one.
+  if (charge.paidAt !== null || now > charge.expiresAt + FOLLOW_MS) return false;
   const settles = charge.expiresAt + SETTLE_MS;
   // Settled: asked after its time and its last second, and not paid.
   if (charge.checkedAt !== null && charge.checkedAt >= settles) return false;
@@ -829,13 +839,14 @@ export async function cancelCharge(
 /**
  * The server's own look at every unpaid QR (see the file header), run every `SWEEP_EVERY_MS`. Each
  * charge is claimed like a device's look, so the sweep and a device asking never ask Xendit twice.
- * One tenant's trouble (Xendit refusing its key) never stops the others.
+ * One tenant's trouble (Xendit refusing its key) never stops the others. `followMs`: how long past
+ * its time a QR may be to be asked about.
  */
-export async function sweepUnpaidCharges(deps: QrisSweepDeps): Promise<void> {
+export async function sweepUnpaidCharges(deps: QrisSweepDeps, followMs = FOLLOW_MS): Promise<void> {
   if (deps.qris === undefined || deps.systemKeyStore === undefined) return;
   const ready = deps as QrisSweepDeps & Ready;
   const now = ready.now();
-  const due = await ready.authDirectory.findUnpaidQrisCharges(now - QRIS_TTL_MS, SETTLE_MS);
+  const due = await ready.authDirectory.findUnpaidQrisCharges(now - followMs, SETTLE_MS);
   for (const { tenantId, chargeId } of due) {
     try {
       const charge = await ready.forTenant(tenantId, async (db) => {
@@ -850,13 +861,19 @@ export async function sweepUnpaidCharges(deps: QrisSweepDeps): Promise<void> {
   }
 }
 
-/** Runs the sweep every `everyMs` until stopped; one run at a time. */
+/**
+ * Runs the sweep every `everyMs` until stopped; one run at a time. Late QRs are looked at only now
+ * and then: those of an account whose key Xendit refuses stay unsettled, and must not slow the rest.
+ */
 export function startQrisSweep(deps: QrisSweepDeps, everyMs = SWEEP_EVERY_MS): () => void {
   let running = false;
+  let runs = 0;
   const timer = setInterval(() => {
     if (running) return;
     running = true;
-    sweepUnpaidCharges(deps)
+    const late = runs % LATE_SWEEP_RUNS === 0;
+    runs += 1;
+    sweepUnpaidCharges(deps, late ? FOLLOW_MS : QRIS_TTL_MS)
       .catch((error: unknown) => console.error('qris sweep failed', error))
       .finally(() => {
         running = false;

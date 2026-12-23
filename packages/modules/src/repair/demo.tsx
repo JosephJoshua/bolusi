@@ -26,6 +26,7 @@ import {
   AUTH_PERMISSION,
   PLATFORM_PERMISSION,
   PRACTICE_LATER,
+  PRACTICE_LATER_OWN_PHONE,
   platformModule,
   shopWordsSchema,
   type PaperSettings,
@@ -64,6 +65,7 @@ import type { LabelPrinter } from '../inventory/runtime.js';
 import { DEMO_BOOKED_PART, DEMO_WAITED_PART, demoInventoryRuntime } from '../inventory/demo.js';
 import {
   INVENTORY_CONFLICT_KEY,
+  INVENTORY_ITEM_ENTITY,
   INVENTORY_TRANSFER_ARRIVAL_ENTITY,
   INVENTORY_TRANSFER_SETTLEMENT_ENTITY,
   INVENTORY_COST_ENTITY,
@@ -78,6 +80,7 @@ import {
 } from '../money/constants.js';
 import {
   DEMO_CLOSED_ACCOUNT_ENTRY_ID,
+  DEMO_REFUNDED_UNHEARD_ID,
   DEMO_CLOSED_ACCOUNT_ID,
   DEMO_COST_ENTRY_ID,
   DEMO_CARD_SLIP_ID,
@@ -1171,6 +1174,11 @@ export function demoNewHere(search: string): boolean {
   return new URLSearchParams(search).get('newcomer') === '1';
 }
 
+/** Whether a preview URL makes the phone the person's own (`?own=1`), not one of the store's. */
+export function demoOwnPhone(search: string): boolean {
+  return new URLSearchParams(search).get('own') === '1';
+}
+
 /** Whether a preview URL asks for a full Perlu dicek (`?busy=1`): many requests and flagged records. */
 export function demoBusy(search: string): boolean {
   return new URLSearchParams(search).get('busy') === '1';
@@ -1481,9 +1489,10 @@ function demoPractised(now: number): readonly PracticeMarkRow[] {
     markedAt: now,
   });
   return [
-    ...(Object.keys(DEMO_REPAIR_ROLES) as DemoRepairRole[]).map((role) =>
+    ...(Object.keys(DEMO_REPAIR_ROLES) as DemoRepairRole[]).flatMap((role) => [
       mark(role, PRACTICE_LATER),
-    ),
+      mark(role, PRACTICE_LATER_OWN_PHONE),
+    ]),
     mark('technician', 'take'),
     mark('manager', 'decide'),
     mark('manager', 'handover'),
@@ -3457,6 +3466,14 @@ export function demoRepairRuntime(
         entityType: 'inventory_movement',
         authors: [DEMO_REPAIR_ROLES.counter.userId],
       })),
+      // A screen that keeps coming back faulty, noticed by yesterday's claim.
+      ...inventory.demoOftenFaulty.map((entryId) => ({
+        entryId,
+        detectedAt: now - 22 * 60 * 60 * 1000,
+        conflictKey: INVENTORY_CONFLICT_KEY.oftenFaulty,
+        entityType: INVENTORY_ITEM_ENTITY,
+        authors: [DEMO_REPAIR_ROLES.technician.userId],
+      })),
       // A glass written off as lost on the boat, and an arrival counted in on the wrong Kiriman.
       {
         entryId: DEMO_LOST_SETTLEMENT_ID,
@@ -3494,6 +3511,13 @@ export function demoRepairRuntime(
         entryId: DEMO_CLOSED_ACCOUNT_ENTRY_ID,
         detectedAt: now - 40 * 60 * 60 * 1000,
         conflictKey: MONEY_CONFLICT_KEY.accountClosed,
+        authors: [DEMO_REPAIR_ROLES.counter.userId],
+      },
+      // A DP handed back whole while an owner had just set a fee.
+      {
+        entryId: DEMO_REFUNDED_UNHEARD_ID,
+        detectedAt: now - 15 * 60 * 60 * 1000,
+        conflictKey: MONEY_CONFLICT_KEY.refundedUnheard,
         authors: [DEMO_REPAIR_ROLES.counter.userId],
       },
       // Today's fuel was recorded above what its nota says.

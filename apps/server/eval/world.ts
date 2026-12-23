@@ -59,6 +59,8 @@ export interface Shop {
     price: number,
   ])[];
   readonly suppliers: readonly string[];
+  /** What each part was last bought for, a piece. */
+  readonly boughtFor?: Readonly<Record<string, number>>;
   readonly bills: readonly {
     readonly supplier: number;
     readonly part: string;
@@ -132,6 +134,14 @@ export const SHOP: Shop = {
     ['battery', null, 5, 450_000],
   ],
   suppliers: ['Sumber Jaya', 'Papua Cellular'],
+  boughtFor: {
+    'LCD Samsung A15': 300_000,
+    'LCD Samsung A55': 520_000,
+    'LCD iPhone 11': 420_000,
+    'Baterai iPhone 11': 95_000,
+    'Baterai Redmi Note 13': 80_000,
+    'Konektor cas Vivo Y21': 35_000,
+  },
   bills: [
     { supplier: 0, part: 'LCD iPhone 11', qty: 10, price: 420_000, dueInDays: -4 },
     { supplier: 1, part: 'Baterai iPhone 11', qty: 20, price: 95_000, dueInDays: 12 },
@@ -386,6 +396,9 @@ export async function seedWorld(h: IdentityHarness, shop: Shop): Promise<World> 
       .values(catalogKeys(brand, model).map((modelKey) => ({ priceId, modelKey, tenantId })))
       .execute();
   }
+  // What the parts were last bought for: what a supplier's price list is held against (files.ts).
+  const costs: Insertable<DB['inventoryCosts']>[] = [];
+  const nameOf = new Map([...items].map(([name, itemId]) => [itemId, name]));
   const move = (
     storeId: string,
     itemId: string,
@@ -406,6 +419,18 @@ export async function seedWorld(h: IdentityHarness, shop: Shop): Promise<World> 
       place: 'stock',
       ...use,
     });
+    const cost = kind === 'received' ? shop.boughtFor?.[nameOf.get(itemId) ?? ''] : undefined;
+    if (cost !== undefined) {
+      costs.push({
+        tenantId,
+        storeId,
+        itemId,
+        movementId: String(movements.at(-1)!.id),
+        unitCost: String(cost),
+        userId: owner,
+        at: String(at),
+      });
+    }
   };
 
   for (const [storeAt, storeId] of storeIds.entries()) {
@@ -648,6 +673,7 @@ export async function seedWorld(h: IdentityHarness, shop: Shop): Promise<World> 
   await inBatches(entries, (some) => db.insertInto('moneyEntries').values(some).execute());
   await inBatches(lines, (some) => db.insertInto('moneyLines').values(some).execute());
   await inBatches(movements, (some) => db.insertInto('inventoryMovements').values(some).execute());
+  await inBatches(costs, (some) => db.insertInto('inventoryCosts').values(some).execute());
   await inBatches(sales, (some) => db.insertInto('salesSales').values(some).execute());
   await inBatches(
     saleLines.map((sold) => sold.line),

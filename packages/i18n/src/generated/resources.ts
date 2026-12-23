@@ -1152,7 +1152,7 @@ const source = {
         placeholder: 'Tulis pertanyaan',
         photo: {
           reading: 'Menyiapkan foto',
-          most: 'Paling banyak {count} foto.',
+          most: 'Maksimal {count} foto atau dokumen.',
           question: 'Tolong jelaskan foto ini.',
         },
         send: 'Kirim pertanyaan',
@@ -1395,6 +1395,8 @@ const source = {
           changes: 'riwayat perubahan',
           customers: 'pelanggan',
           whatsApp: 'WhatsApp pelanggan',
+          file: 'dokumen yang dikirim',
+          filePrices: 'harga di dokumen',
         },
         list: {
           inChat: 'chat {name}',
@@ -1439,6 +1441,7 @@ const source = {
             changes: 'Riwayat perubahan',
             customers: 'Pelanggan',
             whatsApp: 'WhatsApp pelanggan',
+            filePrices: 'Harga di dokumen',
           },
           done: 'Selesai',
           lastHere: 'Terakhir datang {day}',
@@ -1549,6 +1552,22 @@ const source = {
             unavailable: 'Belum tersimpan. Coba lagi.',
           },
           everyStore: 'Semua toko',
+        },
+        file: {
+          add: 'Tambah foto atau dokumen',
+          pick: 'Pilih PDF atau Excel',
+          remove: 'Hapus dokumen',
+          reading: 'Menyiapkan dokumen',
+          question: 'Tolong jelaskan isi dokumen ini.',
+          pdf: 'PDF',
+          sheet: 'Excel',
+          csv: 'CSV',
+          unreadable: 'Dokumen ini tidak dapat dibaca. Kirim PDF, Excel, atau CSV.',
+          locked:
+            'Dokumen ini terkunci dengan kata sandi. Minta dokumen tanpa kata sandi dari pengirimnya.',
+          empty: 'Dokumen ini kosong.',
+          tooLarge: 'Dokumen terlalu besar. Kirim bagian yang diperlukan saja.',
+          drop: 'Lepaskan foto atau dokumen di sini',
         },
       },
       charts: {
@@ -2792,6 +2811,7 @@ const source = {
         userLocaleChanged: 'Bahasa diubah',
         searchWordsChanged: 'Kata pencarian diubah',
         practiceMarked: 'Latihan dicatat',
+        practiceRestarted: 'Latihan dimulai ulang',
       },
       refusal: {
         conflictNotFound: 'Data bentrok ini tidak ditemukan.',
@@ -4083,7 +4103,7 @@ export const resources = {
           placeholder: 'Type your question',
           photo: {
             reading: 'Preparing the photo',
-            most: 'At most {count} photos.',
+            most: 'At most {count} photos or documents in all.',
             question: 'Please explain this photo.',
           },
           send: 'Send question',
@@ -4326,6 +4346,8 @@ export const resources = {
             changes: 'change history',
             customers: 'customers',
             whatsApp: 'customers’ WhatsApp',
+            file: 'the document you sent',
+            filePrices: 'the prices in the document',
           },
           list: {
             inChat: 'chat {name}',
@@ -4370,6 +4392,7 @@ export const resources = {
               changes: 'Change history',
               customers: 'Customers',
               whatsApp: 'Customer WhatsApp',
+              filePrices: 'Prices in the document',
             },
             done: 'Done',
             lastHere: 'Last here {day}',
@@ -4480,6 +4503,22 @@ export const resources = {
               unavailable: 'Not saved yet. Try again.',
             },
             everyStore: 'Every store',
+          },
+          file: {
+            add: 'Add a photo or document',
+            pick: 'Choose a PDF or Excel file',
+            remove: 'Remove document',
+            reading: 'Preparing the document',
+            question: 'Please explain what is in this document.',
+            pdf: 'PDF',
+            sheet: 'Excel',
+            csv: 'CSV',
+            unreadable: 'This document can’t be read. Send a PDF, Excel or CSV file.',
+            locked:
+              'This document is locked with a password. Ask the sender for one without a password.',
+            empty: 'This document is empty.',
+            tooLarge: 'The document is too large. Send only the part you need.',
+            drop: 'Drop photos or documents here',
           },
         },
         charts: {
@@ -5720,6 +5759,7 @@ export const resources = {
           userLocaleChanged: 'Language changed',
           searchWordsChanged: 'Search words changed',
           practiceMarked: 'Practice noted',
+          practiceRestarted: 'Practice started over',
         },
         refusal: {
           conflictNotFound: 'This conflict wasn’t found.',

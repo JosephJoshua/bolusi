@@ -44,7 +44,13 @@
 // on Hermes (it is the production engine the device already folds through), `noblePort` arrives via the
 // sibling transport.js, `kysely`'s `sql` is the on-device query builder. `chaos-bundle-safe.test.ts`
 // guards the no-`node:` claim.
-import { PLATFORM_OP, platformModule, platformModuleManifest } from '@bolusi/core';
+import {
+  authModule,
+  authModuleManifest,
+  PLATFORM_OP,
+  platformModule,
+  platformModuleManifest,
+} from '@bolusi/core';
 import type { SignedOperation } from '@bolusi/schemas';
 import { sql } from 'kysely';
 
@@ -71,13 +77,14 @@ const NOTE_EDITED = 'notes.note_body_edited';
  *  not part of leg 2 but still pulls note-2's ops (store-wide pull scope), so it converges on both. */
 export const CHAOS07_DEVICE_COUNT = 3;
 
-/** Register `platform` on each device so it can fold the server-minted `platform.conflict_detected` op
- *  into its `conflicts` projection (04 §5.1). The cast mirrors the Node scenario's — `platformModule`'s
- *  db generic is the server flavour, structurally identical to the client one the rig registers. */
-const platformExtra = {
-  module: platformModule,
-  permissionManifest: platformModuleManifest,
-} as unknown as ExtraModule;
+/** `platform` on a device, so it can fold the server-minted `platform.conflict_detected` op into its
+ *  `conflicts` projection (04 §5.1), with `auth`, which declares a permission its commands need. The
+ *  cast mirrors the Node scenario's — the modules' db generic is the server flavour, structurally
+ *  identical to the client one the rig registers. */
+export const platformOnDevice = [
+  { module: platformModule, permissionManifest: platformModuleManifest },
+  { module: authModule, permissionManifest: authModuleManifest },
+] as unknown as readonly ExtraModule[];
 
 /** The server seam: a `fetch` to the host `@bolusi/server` + one bearer per device in `mintIdentities`
  *  order (index `i` ↔ device `i`). The host driver seeds those keys AND the system device out-of-band and
@@ -242,7 +249,7 @@ export async function runChaos07(
           identity,
           clock: new FakeClock(CLOCK_BASE + i),
           prng: mulberry32(deviceSeed(seed, i)),
-          extraModules: [platformExtra],
+          extraModules: platformOnDevice,
         },
         seams,
       ),

@@ -176,6 +176,16 @@ export interface AiSummaryPushes {
   tenantId: string;
 }
 
+export interface AiTurnFiles {
+  id: string;
+  kind: string;
+  name: string;
+  position: number;
+  sizeBytes: number;
+  tenantId: string;
+  turnId: string;
+}
+
 export interface AiTurnPhotos {
   id: string;
   position: number;
@@ -2556,6 +2566,7 @@ export interface DB {
   aiReminders: AiReminders;
   aiReminderTold: AiReminderTold;
   aiSummaryPushes: AiSummaryPushes;
+  aiTurnFiles: AiTurnFiles;
   aiTurnPhotos: AiTurnPhotos;
   aiTurns: AiTurns;
   approvalPushes: ApprovalPushes;

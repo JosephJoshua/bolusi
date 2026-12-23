@@ -16,7 +16,15 @@ import { useHeldRecords, type HeldRecords } from '@bolusi/modules/screen-kit';
 import { screenTitle, screenTrail, type ScreenOpener } from '@bolusi/modules/repair';
 import type { ChartSpec } from '@bolusi/schemas';
 import { clsx } from 'clsx';
-import { Check, ChevronDown, ChevronRight, ChevronUp, TriangleAlert } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowUp,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
+  TriangleAlert,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { FigureCard } from './FigureCard.js';
@@ -278,10 +286,14 @@ const TONE = {
 } as const;
 
 function Note({ note }: { readonly note: AnswerNote }): React.JSX.Element {
+  const Trend = note.trend === undefined ? null : note.trend === 'up' ? ArrowUp : ArrowDown;
   return (
     <span className={clsx('inline-flex items-center gap-1 font-medium', TONE[note.tone])}>
+      {Trend === null ? null : <Trend size={14} aria-hidden className="shrink-0" />}
       {note.tone === 'danger' ? <TriangleAlert size={14} aria-hidden className="shrink-0" /> : null}
-      {note.tone === 'success' ? <Check size={14} aria-hidden className="shrink-0" /> : null}
+      {note.tone === 'success' && Trend === null ? (
+        <Check size={14} aria-hidden className="shrink-0" />
+      ) : null}
       {note.text}
     </span>
   );
