@@ -547,11 +547,9 @@ export function ClaimReasonDialog({
       onRequestClose={onClose}
       size="lg"
       testId="repair.desk.claimReason"
+      note={pick.missing}
       footer={
         <>
-          {pick.missing === null ? null : (
-            <p className="mr-auto text-small text-text-muted">{pick.missing}</p>
-          )}
           <CancelButton onClick={onClose} />
           <Button
             label={tn('repair.claimReason.save')}
