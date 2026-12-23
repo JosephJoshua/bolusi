@@ -80,6 +80,75 @@ export function CardSettlementStep({
     );
   }
 
+  const lastSlip =
+    last === null ? null : (
+      <View style={styles.last} testID={`${testID}.last`}>
+        <InlineAction
+          action={
+            <TextButton
+              label={tm('money.card.fix')}
+              edge="end"
+              onPress={form.fixLast}
+              testID={`${testID}.fixLast`}
+            />
+          }
+        >
+          <Text style={styles.label}>{last.line}</Text>
+          <View style={styles.outcome}>
+            <Icon
+              name={last.agrees ? 'success' : 'warning'}
+              size={size.iconChip}
+              color={last.agrees ? color.success : color.danger}
+            />
+            <Text style={last.agrees ? styles.agrees : styles.differs}>
+              {tm(last.agrees ? 'money.card.agrees' : 'money.card.differs')}
+            </Text>
+          </View>
+        </InlineAction>
+      </View>
+    );
+  const machine = form.choosesMachine ? (
+    <View style={styles.machines}>
+      <Text style={styles.label}>{tm('money.card.machine')}</Text>
+      <SegmentedControl
+        options={form.machines.map((row) => ({ value: row.account, label: row.name }))}
+        value={form.machine?.account ?? ''}
+        onChange={form.chooseMachine}
+        testID={`${testID}.machine`}
+      />
+    </View>
+  ) : (
+    <Text style={styles.name}>{form.machine?.name ?? ''}</Text>
+  );
+
+  if (form.settled) {
+    return (
+      <FlowScreen
+        chrome={chrome}
+        title={tm('money.card.title')}
+        onBack={leave.onBack}
+        busy={runner.busy}
+        errorCode={runner.errorCode}
+        onClearError={runner.clearError}
+        testID={testID}
+      >
+        {machine}
+        <View style={styles.settled} testID={`${testID}.settled`}>
+          <Icon name="success" size={size.iconChip} color={color.success} />
+          <Text style={styles.agrees}>{form.waiting}</Text>
+        </View>
+        {lastSlip}
+        <View style={styles.gap}>
+          <TextButton
+            label={tm('money.card.another')}
+            onPress={form.startAnyway}
+            testID={`${testID}.another`}
+          />
+        </View>
+      </FlowScreen>
+    );
+  }
+
   return (
     <FlowScreen
       chrome={chrome}
@@ -95,19 +164,7 @@ export function CardSettlementStep({
       onClearError={runner.clearError}
       testID={testID}
     >
-      {form.choosesMachine ? (
-        <View style={styles.machines}>
-          <Text style={styles.label}>{tm('money.card.machine')}</Text>
-          <SegmentedControl
-            options={form.machines.map((row) => ({ value: row.account, label: row.name }))}
-            value={form.machine?.account ?? ''}
-            onChange={form.chooseMachine}
-            testID={`${testID}.machine`}
-          />
-        </View>
-      ) : (
-        <Text style={styles.name}>{form.machine?.name ?? ''}</Text>
-      )}
+      {machine}
       {form.waiting === null ? null : (
         <Text style={styles.waiting} testID={`${testID}.waiting`}>
           {form.waiting}
@@ -126,9 +183,11 @@ export function CardSettlementStep({
             onPress={form.takeSlip}
             testID={`${testID}.slip`}
           />
-          <View style={styles.side}>
-            <Text style={styles.label}>{tm('money.card.slipHint')}</Text>
-          </View>
+          {receipt === null ? (
+            <View style={styles.side}>
+              <Text style={styles.label}>{tm('money.card.slipHint')}</Text>
+            </View>
+          ) : null}
         </TileGrid>
       </View>
       <View style={styles.gap}>
@@ -139,32 +198,7 @@ export function CardSettlementStep({
           testID={`${testID}.total`}
         />
       </View>
-      {last === null ? null : (
-        <View style={styles.last} testID={`${testID}.last`}>
-          <InlineAction
-            action={
-              <TextButton
-                label={tm('money.card.fix')}
-                edge="end"
-                onPress={form.fixLast}
-                testID={`${testID}.fixLast`}
-              />
-            }
-          >
-            <Text style={styles.label}>{last.line}</Text>
-            <View style={styles.outcome}>
-              <Icon
-                name={last.agrees ? 'success' : 'warning'}
-                size={size.iconChip}
-                color={last.agrees ? color.success : color.danger}
-              />
-              <Text style={last.agrees ? styles.agrees : styles.differs}>
-                {tm(last.agrees ? 'money.card.agrees' : 'money.card.differs')}
-              </Text>
-            </View>
-          </InlineAction>
-        </View>
-      )}
+      {lastSlip}
     </FlowScreen>
   );
 }
@@ -175,7 +209,8 @@ const styles = StyleSheet.create({
   waiting: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
   gap: { marginTop: space.lg },
   side: { flexShrink: 1 },
-  slip: { height: 280, marginTop: space.lg },
+  slip: { height: 200, marginTop: space.lg },
+  settled: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginTop: space.sm },
   label: { ...type.caption, color: color.textMuted },
   hint: { ...type.bodySm, color: color.textMuted, marginTop: space.sm },
   last: { marginTop: space['2xl'] },

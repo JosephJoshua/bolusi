@@ -259,6 +259,10 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
         await check(`card-settlement-differs-${size}`);
         await page.getByRole('button', { name: 'Sudah benar', exact: true }).click();
         await expect(page.getByTestId('money.desk.card.differs')).toHaveCount(0);
+        await page.getByTestId('money.desk.kas.cards').click();
+        await expect(page.getByTestId('money.desk.card.settled')).toBeVisible();
+        await check(`card-settlement-settled-${size}`);
+        await page.getByRole('button', { name: 'Selesai', exact: true }).click();
         // The counter counts blind: a count checked is saved, so left and opened again it shows
         // the same figure, said to be kept, to count again or explain.
         if (size === '1024x520') {
@@ -2429,9 +2433,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
       .getByRole('button', { name: /^Tidak ada.*Rp.350\.000/ })
       .first()
       .click();
-    await expect(slip.getByTestId('money.desk.checks.card.gap')).toContainText(
-      'Sama dengan Bolusi',
-    );
+    await expect(slip.getByTestId('money.desk.checks.card.gap')).toContainText('Rp\u00a00');
     await check(`card-payments-flagged-${size}`);
     await page.keyboard.press('Escape');
     await expect(slip).toHaveCount(0);

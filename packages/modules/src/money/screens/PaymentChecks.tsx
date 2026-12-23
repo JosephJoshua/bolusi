@@ -130,7 +130,8 @@ export function PaymentChecksStep({
           <ConfirmSheet
             title={cardAnswers.confirm.title}
             message={cardAnswers.confirm.message}
-            confirmLabel={tm('money.checks.matched')}
+            confirmLabel={tm('money.checks.card.confirm')}
+            tone="primary"
             onConfirm={cardAnswers.confirmed}
             cancelLabel={tm('money.checks.card.keep')}
             onCancel={cardAnswers.cancel}
@@ -286,6 +287,7 @@ function CheckRow({
       {onView === undefined ? null : (
         <View style={styles.view}>
           <InlineAction
+            besideMax={0.4}
             action={
               <TextButton
                 label={tm('money.checks.card.view')}
@@ -296,7 +298,7 @@ function CheckRow({
             }
           >
             {line.gap === null ? null : (
-              <View style={styles.checked} testID={`${testID}.gap`}>
+              <View style={styles.gap} testID={`${testID}.gap`}>
                 <Icon
                   name={line.gap.tone === 'success' ? 'success' : 'warning'}
                   size={16}
@@ -439,6 +441,7 @@ const styles = StyleSheet.create({
   fact: { ...type.bodySm, color: color.text, marginTop: space.xs },
   detail: { ...type.caption, color: color.textMuted, marginTop: space.xs, flexShrink: 1 },
   checked: { flex: 1, flexDirection: 'row', alignItems: 'flex-start', gap: space.xs },
+  gap: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.xs },
   checkedText: { ...type.caption, color: color.textMuted, flexShrink: 1 },
   answers: { marginTop: space.md },
   view: { marginTop: space.xs },

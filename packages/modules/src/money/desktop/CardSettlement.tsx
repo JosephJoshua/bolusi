@@ -4,8 +4,9 @@
  * phone's (card-settlement-form.tsx, payment-checks.tsx); only the layout differs.
  */
 import { formatDayTimeInText, formatMoney, t } from '@bolusi/i18n';
-import { Banner, Button, Dialog, PhotoTile, Segmented } from '@bolusi/ui-web';
-import { CircleCheck, TriangleAlert } from 'lucide-react';
+import { Banner, Button, Chip, Dialog, PhotoTile, Segmented } from '@bolusi/ui-web';
+import { CircleAlert, CircleCheck, TriangleAlert } from 'lucide-react';
+import type { MediaRef } from '@bolusi/schemas';
 import { useState } from 'react';
 
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
@@ -17,6 +18,7 @@ import { tm } from '../i18n.js';
 import {
   CHECK_ANSWER_KEY,
   CHECK_ANSWER_SPOKEN_KEY,
+  CHECK_STATE_KEY,
   cardLine,
   cardPaymentLine,
   useCardPayments,
@@ -52,14 +54,19 @@ export function CardSettlementDialog({ onDone, onClose }: TaskProps): React.JSX.
         testId={`${testId}.differs`}
       >
         <Banner tone="warning" message={tm('money.card.differs')} />
-        <AmountLine
-          label={tm('money.card.total')}
-          value={formatMoney(form.differs.amount)}
-          strong
-          testId={`${testId}.saved`}
-        />
-        <p className="text-body text-text">{tm('money.card.checkSlip')}</p>
-        <p className="text-small text-text-muted">{tm('money.card.differsHint')}</p>
+        <div className="grid grid-cols-[1fr_9rem] items-start gap-4">
+          <div className="flex min-w-0 flex-col gap-2">
+            <p className="text-body font-semibold text-text">{tm('money.card.checkSlip')}</p>
+            <AmountLine
+              label={tm('money.card.total')}
+              value={formatMoney(form.differs.amount)}
+              strong
+              testId={`${testId}.saved`}
+            />
+            <p className="text-small text-text-muted">{tm('money.card.differsHint')}</p>
+          </div>
+          {form.receipt === null ? null : <SlipPhoto receipt={form.receipt} testId={testId} />}
+        </div>
       </MoneyDialog>
     );
   }
@@ -67,14 +74,14 @@ export function CardSettlementDialog({ onDone, onClose }: TaskProps): React.JSX.
   return (
     <MoneyDialog
       title={tm('money.card.title')}
-      description={tm('money.card.slipHint')}
+      description={form.receipt === null && !form.settled ? tm('money.card.slipHint') : undefined}
       runner={runner}
       dirty={form.dirty}
       onClose={onClose}
-      submitLabel={tm('money.card.save')}
-      onSubmit={form.submit}
-      submitDisabled={form.gap !== null || form.machine === null}
-      hint={form.gap}
+      submitLabel={tm(form.settled ? 'money.card.done' : 'money.card.save')}
+      onSubmit={form.settled ? onClose : form.submit}
+      submitDisabled={!form.settled && (form.gap !== null || form.machine === null)}
+      hint={form.settled ? null : form.gap}
       size="md"
       testId={testId}
     >
@@ -90,33 +97,50 @@ export function CardSettlementDialog({ onDone, onClose }: TaskProps): React.JSX.
           />
         </div>
       ) : null}
-      <div className="grid grid-cols-[1fr_9rem] items-start gap-4">
-        <div className="flex min-w-0 flex-col gap-4">
-          <div>
+      {form.settled ? (
+        <div className="flex items-center justify-between gap-4" data-testid={`${testId}.settled`}>
+          <div className="min-w-0">
             {form.choosesMachine ? null : (
               <p className="text-body font-semibold text-text">{form.machine?.name ?? ''}</p>
             )}
-            {form.waiting === null ? null : (
-              <p className="text-small text-text-muted" data-testid={`${testId}.waiting`}>
-                {form.waiting}
-              </p>
-            )}
+            <GapText text={form.waiting ?? ''} tone="success" />
           </div>
-          <AmountField
-            label={tm('money.card.total')}
-            digits={form.digits}
-            onChange={form.setDigits}
-            testId={`${testId}.total`}
+          <Button
+            label={tm('money.card.another')}
+            size="sm"
+            onClick={form.startAnyway}
+            data-testid={`${testId}.another`}
           />
         </div>
-        <ReceiptTile
-          label={tm('money.card.slip')}
-          take={tm('money.card.slipTake')}
-          receipt={form.receipt}
-          onCapture={form.takeSlip}
-          testId={`${testId}.slip`}
-        />
-      </div>
+      ) : (
+        <div className="grid grid-cols-[1fr_9rem] items-start gap-4">
+          <div className="flex min-w-0 flex-col gap-4">
+            <div>
+              {form.choosesMachine ? null : (
+                <p className="text-body font-semibold text-text">{form.machine?.name ?? ''}</p>
+              )}
+              {form.waiting === null ? null : (
+                <p className="text-small text-text-muted" data-testid={`${testId}.waiting`}>
+                  {form.waiting}
+                </p>
+              )}
+            </div>
+            <AmountField
+              label={tm('money.card.total')}
+              digits={form.digits}
+              onChange={form.setDigits}
+              testId={`${testId}.total`}
+            />
+          </div>
+          <ReceiptTile
+            label={tm('money.card.slip')}
+            take={tm('money.card.slipTake')}
+            receipt={form.receipt}
+            onCapture={form.takeSlip}
+            testId={`${testId}.slip`}
+          />
+        </div>
+      )}
       {last === null ? null : (
         <div
           className="flex items-center justify-between gap-4 border-t border-border pt-3"
@@ -163,6 +187,39 @@ export function GapText({
   );
 }
 
+/** A settlement's slip, opened large to read its figures. */
+function SlipPhoto({
+  receipt,
+  testId,
+}: {
+  readonly receipt: MediaRef;
+  readonly testId: string;
+}): React.JSX.Element {
+  const [zoomed, setZoomed] = useState(false);
+  const runtime = useMoneyRuntime();
+  const slip = useThumbnailState(runtime.loadThumbnail, capturedThumbnailRef(receipt));
+  return (
+    <>
+      <PhotoTile
+        caption={tm('money.card.slip')}
+        openLabel={tm('money.card.slipOpen')}
+        state={slip}
+        labels={{
+          unavailable: tm('money.move.photoUnavailable'),
+          mismatch: tm('money.move.photoMismatch'),
+        }}
+        onOpen={() => setZoomed(true)}
+        testId={`${testId}.slip`}
+      />
+      <ReceiptViewer
+        title={tm('money.card.slip')}
+        receipt={zoomed ? receipt : null}
+        onClose={() => setZoomed(false)}
+      />
+    </>
+  );
+}
+
 /** One settlement's slip beside Bolusi, and its payments, where one is flagged missing. */
 export function CardPaymentsDialog({
   card,
@@ -174,15 +231,9 @@ export function CardPaymentsDialog({
   readonly onClose: () => void;
 }): React.JSX.Element {
   const [nonce, setNonce] = useState(0);
-  const [zoomed, setZoomed] = useState(false);
-  const runtime = useMoneyRuntime();
   const payments = useCardPayments(card, nonce);
   const line = cardLine(card);
   const receipt = card.entry?.receipt ?? null;
-  const slip = useThumbnailState(
-    runtime.loadThumbnail,
-    receipt === null ? null : capturedThumbnailRef(receipt),
-  );
   const { answering, answer } = answers;
   const testId = 'money.desk.checks.card';
   return (
@@ -204,19 +255,7 @@ export function CardPaymentsDialog({
       >
         <div className="flex flex-col gap-4">
           <div className="flex items-start gap-6">
-            {receipt === null ? null : (
-              <PhotoTile
-                caption={tm('money.card.slip')}
-                openLabel={tm('money.card.slipOpen')}
-                state={slip}
-                labels={{
-                  unavailable: tm('money.move.photoUnavailable'),
-                  mismatch: tm('money.move.photoMismatch'),
-                }}
-                onOpen={() => setZoomed(true)}
-                testId={`${testId}.slip`}
-              />
-            )}
+            {receipt === null ? null : <SlipPhoto receipt={receipt} testId={testId} />}
             <div className="flex min-w-0 flex-1 flex-col gap-2">
               {card.entry === null ? null : (
                 <AmountLine
@@ -233,11 +272,7 @@ export function CardPaymentsDialog({
               {line.gap === null ? null : (
                 <AmountLine
                   label={tm('money.count.difference')}
-                  value={
-                    card.difference === 0 || card.difference === null
-                      ? line.gap.text
-                      : formatMoney(card.difference)
-                  }
+                  value={formatMoney(card.difference ?? 0)}
                   tone={line.gap.tone}
                   strong
                   testId={`${testId}.gap`}
@@ -253,69 +288,72 @@ export function CardPaymentsDialog({
               data.rows.length === 0 ? (
                 <p className="text-body text-text-muted">{tm('money.checks.card.none')}</p>
               ) : (
-                <ul className="flex flex-col" data-testid={`${testId}.payments`}>
-                  {data.rows.map((entry) => {
-                    const row = cardPaymentLine(entry, data);
-                    return (
-                      <li
-                        key={entry.id}
-                        className="grid grid-cols-[minmax(0,1fr)_auto_6.5rem] items-start gap-x-4 border-t border-border py-2"
-                        data-testid={`${testId}.entry.${entry.id}`}
-                      >
-                        <div className="min-w-0">
-                          <p className="break-words text-body font-semibold text-text">
-                            {row.title}
-                          </p>
-                          <p className="tabular text-small text-text">{row.facts.join(' · ')}</p>
-                          {row.takenBy === null ? null : (
-                            <p className="text-small text-text-muted">{row.takenBy}</p>
-                          )}
-                          {row.state === 'missing' ? (
-                            <p
-                              className="text-small font-semibold text-danger"
-                              data-testid={`${testId}.missing.${entry.id}`}
-                            >
-                              {row.checkedBy}
+                <section>
+                  <p className="pb-2 text-small text-text-muted">{tm('money.checks.card.ask')}</p>
+                  <ul className="flex flex-col" data-testid={`${testId}.payments`}>
+                    {data.rows.map((entry) => {
+                      const row = cardPaymentLine(entry, data);
+                      return (
+                        <li
+                          key={entry.id}
+                          className="grid grid-cols-[minmax(0,1fr)_auto_6.5rem] items-start gap-x-4 border-t border-border py-2"
+                          data-testid={`${testId}.entry.${entry.id}`}
+                        >
+                          <div className="min-w-0">
+                            <p className="break-words text-body font-semibold text-text">
+                              {row.title}
                             </p>
-                          ) : null}
-                        </div>
-                        <span className="tabular whitespace-nowrap text-body font-semibold text-text">
-                          {formatMoney(row.amount)}
-                        </span>
-                        <span>
-                          {row.answers.map((outcome) => (
-                            <Button
-                              key={outcome}
-                              label={tm(CHECK_ANSWER_KEY[outcome])}
-                              aria-label={tm('money.checks.answerLabel', {
-                                answer: tm(CHECK_ANSWER_SPOKEN_KEY[outcome]),
-                                method: card.name,
-                                amount: formatMoney(entry.amount),
-                                time: formatDayTimeInText(entry.createdAt),
-                              })}
-                              size="sm"
-                              className="w-full"
-                              busy={answering === entry.id}
-                              disabled={answering !== null && answering !== entry.id}
-                              onClick={() => answer(entry, outcome, row.title)}
-                              data-testid={`${testId}.${outcome}.${entry.id}`}
-                            />
-                          ))}
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ul>
+                            <p className="tabular text-small text-text">{row.facts.join(' · ')}</p>
+                            {row.takenBy === null ? null : (
+                              <p className="text-small text-text-muted">{row.takenBy}</p>
+                            )}
+                            {row.state === 'missing' ? (
+                              <p
+                                className="mt-1 flex flex-wrap items-center gap-2 text-small text-text-muted"
+                                data-testid={`${testId}.missing.${entry.id}`}
+                              >
+                                <Chip
+                                  label={tm(CHECK_STATE_KEY.missing)}
+                                  icon={CircleAlert}
+                                  tone="danger"
+                                />
+                                {row.checkedBy}
+                              </p>
+                            ) : null}
+                          </div>
+                          <span className="tabular whitespace-nowrap text-body font-semibold text-text">
+                            {formatMoney(row.amount)}
+                          </span>
+                          <span>
+                            {row.answers.map((outcome) => (
+                              <Button
+                                key={outcome}
+                                label={tm(CHECK_ANSWER_KEY[outcome])}
+                                aria-label={tm('money.checks.answerLabel', {
+                                  answer: tm(CHECK_ANSWER_SPOKEN_KEY[outcome]),
+                                  method: card.name,
+                                  amount: formatMoney(entry.amount),
+                                  time: formatDayTimeInText(entry.createdAt),
+                                })}
+                                size="sm"
+                                className="w-full"
+                                busy={answering === entry.id}
+                                disabled={answering !== null && answering !== entry.id}
+                                onClick={() => answer(entry, outcome, row.title)}
+                                data-testid={`${testId}.${outcome}.${entry.id}`}
+                              />
+                            ))}
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </section>
               )
             }
           </QueryPanel>
         </div>
       </Dialog>
-      <ReceiptViewer
-        title={tm('money.card.slip')}
-        receipt={zoomed ? receipt : null}
-        onClose={() => setZoomed(false)}
-      />
     </>
   );
 }

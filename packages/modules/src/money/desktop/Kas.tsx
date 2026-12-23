@@ -33,7 +33,7 @@ import { useMemo, useState, type ReactNode } from 'react';
 
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { usePlaceOpen, type PlaceOpen } from '../../screen-kit/index.js';
-import { useCardMachines } from '../card-settlement-form.js';
+import { cardsButtonLabel, useCardMachines } from '../card-settlement-form.js';
 import { countsBlind, type CostPrefill } from '../cash-forms.js';
 import type { KasOpenTarget } from '../kas.js';
 import { ChoiceFacet, TableFrame } from '../../screen-kit/desktop/table.js';
@@ -212,7 +212,7 @@ export function KasPage({
             ) : null}
             {machines.length > 0 && !visiting && tab !== 'positions' && tab !== 'checks' ? (
               <Button
-                label={tm('money.card.title')}
+                label={cardsButtonLabel(machines)}
                 icon={CreditCard}
                 onClick={() => setTask({ kind: 'cards' })}
                 data-testid="money.desk.kas.cards"

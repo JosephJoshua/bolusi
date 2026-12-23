@@ -631,6 +631,8 @@
       "confirmMessage": "Total di struk {slip}, di Bolusi {book}.",
       "keep": "Periksa lagi",
       "refund": "Uang dikembalikan",
+      "ask": "Tandai pembayaran yang tidak ada di struk.",
+      "confirm": "Tetap tandai cocok",
       "none": "Tidak ada pembayaran EDC di Bolusi untuk settlement ini."
     }
   },
@@ -860,7 +862,9 @@
     "agrees": "Sama dengan Bolusi",
     "differs": "Berbeda dari Bolusi",
     "checkSlip": "Total di struk sudah benar?",
-    "differsHint": "Cocokkan lagi dengan struk. Jika sudah benar, pemilik akan mengeceknya.",
+    "differsHint": "Pemilik akan mengecek selisihnya.",
+    "another": "Catat struk lain",
+    "done": "Selesai",
     "last": "Settlement terakhir {time}",
     "firstTotal": "Total pertama {amount}",
     "beforeCount": "{count} pembayaran EDC belum settlement.",

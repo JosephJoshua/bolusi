@@ -35,6 +35,12 @@ export function cardsWaitingLine(machines: readonly CardMachineRow[]): string {
   return count === 0 ? tm('money.card.noneWaiting') : tm('money.card.waiting', { count });
 }
 
+/** The PC's way in: how many payments wait, beside the name. */
+export function cardsButtonLabel(machines: readonly CardMachineRow[]): string {
+  const count = cardsWaiting(machines);
+  return count === 0 ? tm('money.card.title') : `${tm('money.card.title')} (${String(count)})`;
+}
+
 export interface CardSettlementForm {
   readonly machines: readonly CardMachineRow[];
   readonly machine: CardMachineRow | null;
@@ -42,6 +48,9 @@ export interface CardSettlementForm {
   readonly choosesMachine: boolean;
   readonly chooseMachine: (account: string) => void;
   readonly waiting: string | null;
+  /** Nothing waits on the machine and no slip is being entered: said, with a way to record one. */
+  readonly settled: boolean;
+  readonly startAnyway: () => void;
   readonly digits: string;
   readonly setDigits: (digits: string) => void;
   readonly receipt: MediaRef | null;
@@ -70,6 +79,8 @@ export function useCardSettlement(onDone: () => void): CardSettlementForm {
   const [receipt, setReceipt] = useState<MediaRef | null>(null);
   /** The settlement being put right; null for a new one. */
   const [fixing, setFixing] = useState<string | null>(null);
+  /** A slip entered though Bolusi has no card payment waiting: one was forgotten. */
+  const [started, setStarted] = useState(false);
   const [differs, setDiffers] = useState<{
     readonly entryId: string;
     readonly amount: number;
@@ -94,6 +105,7 @@ export function useCardSettlement(onDone: () => void): CardSettlementForm {
     setDigits('');
     setReceipt(null);
     setFixing(null);
+    setStarted(false);
     setDiffers(null);
   };
   /** Another machine still has payments waiting: on to its slip. Else this is done. */
@@ -113,6 +125,17 @@ export function useCardSettlement(onDone: () => void): CardSettlementForm {
         : machine.waiting === 0
           ? tm('money.card.noneWaiting')
           : tm('money.card.waiting', { count: machine.waiting }),
+    settled:
+      machine !== null &&
+      machine.waiting === 0 &&
+      fixing === null &&
+      !started &&
+      digits === '' &&
+      receipt === null,
+    startAnyway: () => {
+      keepMachine();
+      setStarted(true);
+    },
     digits,
     setDigits: (typed) => {
       keepMachine();

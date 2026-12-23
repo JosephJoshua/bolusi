@@ -631,6 +631,8 @@
       "confirmMessage": "The slip says {slip}, Bolusi says {book}.",
       "keep": "Check again",
       "refund": "Money given back",
+      "ask": "Flag the payment that is not on the slip.",
+      "confirm": "Mark matched anyway",
       "none": "Bolusi has no card payment for this settlement."
     }
   },
@@ -860,7 +862,9 @@
     "agrees": "Same as Bolusi",
     "differs": "Different from Bolusi",
     "checkSlip": "Is the total on the slip right?",
-    "differsHint": "Compare it with the slip again. If it is right, the owner will check it.",
+    "differsHint": "The owner will check the difference.",
+    "another": "Record another slip",
+    "done": "Done",
     "last": "Last settled {time}",
     "firstTotal": "First total {amount}",
     "beforeCount": "{count, plural, one {# card payment} other {# card payments}} not settled yet.",

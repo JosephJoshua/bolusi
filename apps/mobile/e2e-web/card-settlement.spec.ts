@@ -87,7 +87,7 @@ test('an owner opens last night’s slip and flags the payment it never took', a
     .getByTestId(/^money\.checks\.card\.entry\.[^.]+$/)
     .filter({ hasText: 'Rp\u00a0350.000' });
   await wrong.getByTestId(/\.missing$/).click();
-  await expect(page.getByTestId('money.checks.card.gap')).toContainText('Sama dengan Bolusi');
+  await expect(page.getByTestId('money.checks.card.gap')).toContainText('Rp\u00a00');
   await wrong.scrollIntoViewIfNeeded();
   await shoot(page, 'flagged');
   await page.getByRole('button', { name: 'Kembali' }).first().click();

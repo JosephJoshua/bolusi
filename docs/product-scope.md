@@ -494,7 +494,7 @@ book for repairs and starts the store's money ledger.
   slip's total with a photo of the slip. It covers what that machine took since
   its last settlement, less refunds. The counter is told only whether it agrees
   with Bolusi, never the amount, and can correct their own slip until an owner
-  checks it; the first total stays on record. Cocokkan mutasi then lists one line
+  checks it; the first total stays on record. Posisi kas leaves card machines out for the counter for the same reason. Cocokkan mutasi then lists one line
   per settlement with its difference: "Cocok" answers for all its payments, and
   a payment the machine never took is flagged "Tidak ada" on its own. The owner
   still ticks that line against the bank statement, because the slip's total is

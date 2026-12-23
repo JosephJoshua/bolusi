@@ -4,7 +4,18 @@
  * With no settlement yet, only the payments waiting for one.
  */
 import { formatMoney, t } from '@bolusi/i18n';
-import { Amount, Button, PhotoViewer, Rows, Text, color, space, type } from '@bolusi/ui';
+import {
+  Amount,
+  Button,
+  Chip,
+  InlineAction,
+  PhotoViewer,
+  Rows,
+  Text,
+  color,
+  space,
+  type,
+} from '@bolusi/ui';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
@@ -19,6 +30,7 @@ import type { CardSettlementRow } from '../card-settlements.js';
 import { tm } from '../i18n.js';
 import {
   CHECK_ANSWER_KEY,
+  CHECK_STATE_KEY,
   cardKey,
   cardLine,
   cardPaymentLine,
@@ -100,11 +112,7 @@ export function CardPaymentsStep({
         {line.gap === null ? null : (
           <Line
             label={tm('money.count.difference')}
-            value={
-              card.difference === 0 || card.difference === null
-                ? line.gap.text
-                : formatMoney(card.difference)
-            }
+            value={formatMoney(card.difference ?? 0)}
             strong
             tone={line.gap.tone}
             testID={`${testID}.gap`}
@@ -137,6 +145,7 @@ export function CardPaymentsStep({
               count={data.rows.length}
               testID={`${testID}.payments`}
             >
+              <Text style={styles.ask}>{tm('money.checks.card.ask')}</Text>
               <Rows>
                 {data.rows.map((entry) => (
                   <PaymentRow
@@ -175,28 +184,30 @@ function PaymentRow({
         <Amount value={line.amount} size="strong" testID={`${testID}.amount`} />
       </View>
       <View style={styles.foot}>
-        <View style={styles.about}>
+        <InlineAction
+          action={line.answers.map((outcome) => (
+            <Button
+              key={outcome}
+              label={tm(CHECK_ANSWER_KEY[outcome])}
+              variant="secondary"
+              size="compact"
+              busy={answering === entry.id}
+              disabled={answering !== null && answering !== entry.id}
+              onPress={() => answer(entry, outcome, line.title)}
+              testID={`${testID}.${outcome}`}
+            />
+          ))}
+        >
           <Text style={styles.facts}>{line.facts.join(' ')}</Text>
-          {line.takenBy === null ? null : <Text style={styles.detail}>{line.takenBy}</Text>}
-          {line.state === 'missing' ? (
-            <Text style={styles.missing} testID={`${testID}.missing`}>
-              {line.checkedBy}
-            </Text>
-          ) : null}
-        </View>
-        {line.answers.map((outcome) => (
-          <Button
-            key={outcome}
-            label={tm(CHECK_ANSWER_KEY[outcome])}
-            variant="secondary"
-            size="compact"
-            busy={answering === entry.id}
-            disabled={answering !== null && answering !== entry.id}
-            onPress={() => answer(entry, outcome, line.title)}
-            testID={`${testID}.${outcome}`}
-          />
-        ))}
+        </InlineAction>
       </View>
+      {line.takenBy === null ? null : <Text style={styles.detail}>{line.takenBy}</Text>}
+      {line.state === 'missing' ? (
+        <View style={styles.missing} testID={`${testID}.missing`}>
+          <Chip icon="rejected" tone="danger" label={tm(CHECK_STATE_KEY.missing)} />
+          <Text style={styles.detail}>{line.checkedBy}</Text>
+        </View>
+      ) : null}
     </View>
   );
 }
@@ -218,7 +229,7 @@ const styles = StyleSheet.create({
   item: { paddingVertical: space.md },
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
   title: { ...type.bodyBold, color: color.text, flex: 1 },
-  foot: { flexDirection: 'row', alignItems: 'flex-end', gap: space.md, marginTop: space.xs },
-  about: { flex: 1 },
-  missing: { ...type.caption, color: color.danger, marginTop: space.xs },
+  foot: { marginTop: space.xs },
+  ask: { ...type.bodySm, color: color.textMuted },
+  missing: { alignItems: 'flex-start', marginTop: space.sm },
 });

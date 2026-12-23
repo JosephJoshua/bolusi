@@ -548,7 +548,7 @@ const styles = StyleSheet.create({
   lead: { ...type.body, color: color.text },
   status: { marginBottom: space.sm },
   drawers: { marginBottom: space.md },
-  links: { marginTop: space.md },
+  links: { marginTop: space.lg },
 });
 
 /**

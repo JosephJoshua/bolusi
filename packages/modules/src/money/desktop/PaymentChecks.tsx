@@ -92,6 +92,18 @@ export function PaymentChecks({ now }: { readonly now: () => number }): React.JS
 
   const columns = useMemo((): ColumnDef<CheckItem, unknown>[] => {
     const lineFor = (item: CheckItem) => itemLine(item, loaded ?? NOTHING_LOADED);
+    const viewButton = (opened: CardSettlementRow) => (
+      <Button
+        label={tm('money.checks.card.view')}
+        size="sm"
+        className="w-full"
+        onClick={(event) => {
+          event.stopPropagation();
+          setCard(opened);
+        }}
+        data-testid={`${testId}.view.${cardKey(opened)}`}
+      />
+    );
     return [
       {
         id: 'payment',
@@ -111,19 +123,7 @@ export function PaymentChecks({ now }: { readonly now: () => number }): React.JS
                 <OverflowText text={line.takenBy} className="text-small text-text-muted" />
               )}
               {line.gap === null ? null : (
-                <span className="flex items-center gap-3">
-                  <GapText {...line.gap} testId={`${testId}.gap.${item.id}`} />
-                  <Button
-                    label={tm('money.checks.card.view')}
-                    variant="text"
-                    size="sm"
-                    onClick={(event) => {
-                      event.stopPropagation();
-                      setCard(item.card);
-                    }}
-                    data-testid={`${testId}.view.${item.id}`}
-                  />
-                </span>
+                <GapText {...line.gap} testId={`${testId}.gap.${item.id}`} />
               )}
             </span>
           );
@@ -176,18 +176,7 @@ export function PaymentChecks({ now }: { readonly now: () => number }): React.JS
           const { entry } = item;
           // Not settled yet: nothing to answer, only its payments to look at.
           if (entry === null) {
-            return (
-              <Button
-                label={tm('money.checks.card.view')}
-                size="sm"
-                className="w-full"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  setCard(item.card);
-                }}
-                data-testid={`${testId}.view.${item.id}`}
-              />
-            );
+            return item.card === null ? null : viewButton(item.card);
           }
           return (
             <span className="grid w-full grid-cols-2 gap-2">
@@ -230,6 +219,9 @@ export function PaymentChecks({ now }: { readonly now: () => number }): React.JS
                   <span key={outcome} />
                 ),
               )}
+              {item.card === null ? null : (
+                <span className="col-span-2">{viewButton(item.card)}</span>
+              )}
             </span>
           );
         },
@@ -264,7 +256,7 @@ export function PaymentChecks({ now }: { readonly now: () => number }): React.JS
         open={confirm !== null}
         title={confirm?.title ?? ''}
         message={confirm?.message ?? ''}
-        confirmLabel={tm('money.checks.matched')}
+        confirmLabel={tm('money.checks.card.confirm')}
         cancelLabel={tm('money.checks.card.keep')}
         closeLabel={t('core.action.close')}
         onConfirm={confirmed}
@@ -319,7 +311,7 @@ export function PaymentChecks({ now }: { readonly now: () => number }): React.JS
               />
             }
             // Three lines a payment (for whom, by what and when, who took it), and a fourth for a
-            // settlement's way in, or for who answered while any shown line has an answer.
+            // settlement's difference, or for who answered while any shown line has an answer.
             rowHeight={
               rows.some((row) => row.card !== null)
                 ? 108
