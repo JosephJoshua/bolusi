@@ -141,6 +141,7 @@ function lookText(look: AskLook): string {
     case 'sum':
     case 'app':
     case 'draft':
+    case 'file':
       return t(`auth.assistant.look.${look.kind}`);
     default: {
       const what = t(`auth.assistant.look.${look.kind}`);

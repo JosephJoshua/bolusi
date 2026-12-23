@@ -1393,6 +1393,8 @@ const source = {
           changes: 'riwayat perubahan',
           customers: 'pelanggan',
           whatsApp: 'WhatsApp pelanggan',
+          file: 'file yang dikirim',
+          filePrices: 'harga di file',
         },
         list: {
           inChat: 'chat {name}',
@@ -1437,6 +1439,7 @@ const source = {
             changes: 'Riwayat perubahan',
             customers: 'Pelanggan',
             whatsApp: 'WhatsApp pelanggan',
+            filePrices: 'Harga di file',
           },
           done: 'Selesai',
           lastHere: 'Terakhir datang {day}',
@@ -4159,6 +4162,8 @@ export const resources = {
             changes: 'change history',
             customers: 'customers',
             whatsApp: 'customers’ WhatsApp',
+            file: 'the file you sent',
+            filePrices: 'the prices in the file',
           },
           list: {
             inChat: 'chat {name}',
@@ -4203,6 +4208,7 @@ export const resources = {
               changes: 'Change history',
               customers: 'Customers',
               whatsApp: 'Customer WhatsApp',
+              filePrices: 'Prices in the file',
             },
             done: 'Done',
             lastHere: 'Last here {day}',

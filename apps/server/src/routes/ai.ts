@@ -71,15 +71,17 @@ import { requireDevice } from '../auth/principal.js';
 import { AiBudgetError, limitKey, loadLimits, monthOf, monthSpend } from '../ai/budget.js';
 import { answerAs, askPerson, keeperOf, scopeOf, type AskingScope } from '../ai/asking.js';
 import {
-  dropPhotos,
+  askedBytes,
+  dropAsked,
   dropUnkept,
   ownsPhoto,
-  photoBytes,
   photoParts,
   photosAgain,
   photosIn,
   storePhotos,
 } from '../ai/ask-photos.js';
+import { filesAgain, filesIn, readAsked, storeFiles } from '../ai/ask-files.js';
+import { createFileReader } from '../files/reader.js';
 import {
   forgetMemory,
   keeps,
@@ -163,6 +165,7 @@ const READABLE_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
 export function createAiRouter(deps: ServerDeps) {
   const withTenant = createWithTenant(deps.forTenant);
   const blobStore: BlobStore = mediaBlobStore();
+  const readFile = createFileReader();
 
   /** What the acting person may ask AI about (ai/asking.ts). */
   async function askingScope(c: Context<AppEnv>, db: TenantDb, gate?: string) {
@@ -918,6 +921,7 @@ export function createAiRouter(deps: ServerDeps) {
             conversationId,
             offered,
             photos = [],
+            files = [],
           } = c.req.valid('json');
           const sent = photoParts(photos);
           const { person, turns } = await withTenant(c, async (db) => {
@@ -932,7 +936,13 @@ export function createAiRouter(deps: ServerDeps) {
             return { person, turns: earlier };
           });
           const again = await photosAgain(blobStore, tenantId, turns);
-          const history = turns.map((turn) => ({ ...turn, photos: again.get(turn.turnId) ?? [] }));
+          const filesRead = await filesAgain(blobStore, tenantId, turns);
+          const history = turns.map((turn) => ({
+            ...turn,
+            photos: again.get(turn.turnId) ?? [],
+            filesRead: filesRead.get(turn.turnId) ?? [],
+          }));
+          const sentFiles = await readAsked(readFile, files, deps.now());
           const caller = { tenantId, storeId, userId: person.userId };
 
           /** The question answered and kept, telling `follow` what it is doing as it goes. */
@@ -949,6 +959,7 @@ export function createAiRouter(deps: ServerDeps) {
                 person,
                 scope: (db) => askingScope(c, db),
                 photos: sent,
+                files: sentFiles,
               },
               {
                 call: (request, onText) =>
@@ -964,6 +975,11 @@ export function createAiRouter(deps: ServerDeps) {
             if (follow.signal?.aborted === true) throw new AiAbortedError();
             const today = storeDayOf(deps.now());
             const photoIds = await storePhotos(blobStore, tenantId, sent, deps.now());
+            const fileIds = sentFiles.map(({ id }) => id);
+            await storeFiles(blobStore, tenantId, sentFiles).catch(async (error: unknown) => {
+              await dropUnkept(blobStore, tenantId, photoIds);
+              throw error;
+            });
             const kept = await withTenant(c, async (db) =>
               keepTurn(db, {
                 tenantId,
@@ -974,11 +990,12 @@ export function createAiRouter(deps: ServerDeps) {
                 answer: words,
                 ...answered,
                 photoIds,
+                files: sentFiles,
                 today,
                 now: deps.now(),
               }),
             ).catch(async (error: unknown) => {
-              await dropUnkept(blobStore, tenantId, photoIds);
+              await dropUnkept(blobStore, tenantId, [...photoIds, ...fileIds]);
               throw error;
             });
             return {
@@ -1073,8 +1090,11 @@ export function createAiRouter(deps: ServerDeps) {
               throw new ApiError('NOT_FOUND');
             }
             // The files first: were one to stay, so does the conversation, to be deleted again.
-            const photos = await photosIn(db, scope.userId, id);
-            await dropPhotos(blobStore, tenantIdFromContext(c), photos);
+            const kept = [
+              ...(await photosIn(db, scope.userId, id)),
+              ...(await filesIn(db, scope.userId, id)),
+            ];
+            await dropAsked(blobStore, tenantIdFromContext(c), kept);
             await deleteConversation(db, scope.userId, id);
           });
           return c.body(null, 204);
@@ -1092,7 +1112,7 @@ export function createAiRouter(deps: ServerDeps) {
               (await ownsPhoto(db, scope.userId, id, photoId));
             if (!found) throw new ApiError('NOT_FOUND');
           });
-          const bytes = await photoBytes(blobStore, tenantIdFromContext(c), photoId);
+          const bytes = await askedBytes(blobStore, tenantIdFromContext(c), photoId);
           return c.body(bytes, 200, {
             'Content-Type': 'image/jpeg',
             'Cache-Control': 'private, no-store',

@@ -1,13 +1,14 @@
-// Reading the first sheet of an Excel file (.xlsx) into rows of text, as an import reads a
-// back-office export. An .xlsx is a zip of XML parts: the sheet's cells point into a shared list of
+// Reading an Excel file (.xlsx) into rows of text: its first sheet as an import reads a back-office
+// export, or every sheet as a person sees them (Tanya AI). An .xlsx is a zip of XML parts: the sheet's cells point into a shared list of
 // strings or hold their value inline. Numbers come back as Excel stores them ("91047.62"), never
-// formatted, so a reader parses them without guessing the locale. Pure and platform-free: the same
+// formatted, so a reader parses them without guessing the locale; only a day read from every sheet
+// is written out, since its number says nothing. Pure and platform-free: the same
 // code runs on the PC, the phone and in tests.
 import { strFromU8, unzipSync } from 'fflate';
 
 /** Why a file could not be read as an Excel sheet. */
 export class XlsxReadError extends Error {
-  constructor(readonly reason: 'notXlsx' | 'noSheet') {
+  constructor(readonly reason: 'notXlsx' | 'noSheet' | 'tooLarge' | 'locked') {
     super(`xlsx: ${reason}`);
     this.name = 'XlsxReadError';
   }
@@ -51,61 +52,88 @@ function columnIndex(ref: string): number {
   return index - 1;
 }
 
-/** Where the workbook's first sheet sits in the zip, by the workbook's own order. */
-function firstSheetPath(files: Readonly<Record<string, Uint8Array>>): string | null {
+type Files = Readonly<Record<string, Uint8Array>>;
+
+/** The most Excel itself holds: a file saying more is not one it wrote. */
+export const MAX_COLUMNS = 16_384;
+const MAX_ROWS = 1_048_576;
+
+/** The workbook's sheets by the workbook's own order, each with its name and place in the zip. */
+function sheetsOf(files: Files): { readonly name: string; readonly path: string }[] {
   const workbook = files['xl/workbook.xml'];
   const rels = files['xl/_rels/workbook.xml.rels'];
   if (workbook !== undefined && rels !== undefined) {
-    const sheet = /<sheet\b[^>]*>/.exec(strFromU8(workbook))?.[0];
-    const relId = sheet === undefined ? null : attribute(sheet, 'r:id');
-    if (relId !== null) {
-      for (const rel of strFromU8(rels).matchAll(/<Relationship\b[^>]*>/g)) {
-        if (attribute(rel[0], 'Id') !== relId) continue;
-        const target = attribute(rel[0], 'Target') ?? '';
-        const path = target.startsWith('/') ? target.slice(1) : `xl/${target}`;
-        if (files[path] !== undefined) return path;
-      }
-    }
+    const targets = new Map(
+      [...strFromU8(rels).matchAll(/<Relationship\b[^>]*>/g)].map(([rel]) => {
+        const target = attribute(rel, 'Target') ?? '';
+        return [attribute(rel, 'Id'), target.startsWith('/') ? target.slice(1) : `xl/${target}`];
+      }),
+    );
+    const listed = [...strFromU8(workbook).matchAll(/<sheet\b[^>]*>/g)].flatMap(([sheet]) => {
+      const path = targets.get(attribute(sheet, 'r:id'));
+      return path == null || files[path] === undefined
+        ? []
+        : [{ name: attribute(sheet, 'name') ?? '', path }];
+    });
+    if (listed.length > 0) return listed;
   }
-  const sheets = Object.keys(files)
+  return Object.keys(files)
     .filter((path) => /^xl\/worksheets\/sheet\d+\.xml$/.test(path))
-    .sort((a, b) => a.length - b.length || a.localeCompare(b));
-  return sheets[0] ?? null;
+    .sort((a, b) => a.length - b.length || a.localeCompare(b))
+    .map((path) => ({ name: '', path }));
 }
 
-/**
- * The first sheet's rows, each a list of cell texts by column (empty cells are ''). Trailing empty
- * cells and empty rows at the end are dropped; rows keep their place, so row 5 of the sheet is
- * index 4 here.
- */
-export function readXlsxRows(bytes: Uint8Array): string[][] {
-  let files: Record<string, Uint8Array>;
+/** The parts of the zip a sheet is read from; `maxBytes` is the most they may unpack to. */
+function unpacked(bytes: Uint8Array, maxBytes: number): Files {
+  let left = maxBytes;
+  let over = false;
   try {
-    files = unzipSync(bytes, {
-      filter: (file) =>
-        file.name === 'xl/workbook.xml' ||
-        file.name === 'xl/_rels/workbook.xml.rels' ||
-        file.name === 'xl/sharedStrings.xml' ||
-        file.name.startsWith('xl/worksheets/sheet'),
+    const files = unzipSync(bytes, {
+      filter: (file) => {
+        const wanted =
+          file.name === 'xl/workbook.xml' ||
+          file.name === 'xl/_rels/workbook.xml.rels' ||
+          file.name === 'xl/sharedStrings.xml' ||
+          file.name === 'xl/styles.xml' ||
+          file.name.startsWith('xl/worksheets/sheet');
+        if (!wanted) return false;
+        left -= file.originalSize;
+        if (left < 0) over = true;
+        return !over;
+      },
     });
-  } catch {
-    throw new XlsxReadError('notXlsx');
+    if (over) throw new XlsxReadError('tooLarge');
+    return files;
+  } catch (error) {
+    throw error instanceof XlsxReadError ? error : new XlsxReadError('notXlsx');
   }
-  const path = firstSheetPath(files);
-  if (path === null) throw new XlsxReadError(files['xl/workbook.xml'] ? 'noSheet' : 'notXlsx');
+}
 
-  const shared: string[] = [];
+function sharedStrings(files: Files): string[] {
   const sst = files['xl/sharedStrings.xml'];
-  if (sst !== undefined) {
-    for (const si of strFromU8(sst).matchAll(/<si>([\s\S]*?)<\/si>|<si\/>/g)) {
-      shared.push(textOf(si[1] ?? ''));
-    }
-  }
+  if (sst === undefined) return [];
+  return [...strFromU8(sst).matchAll(/<si>([\s\S]*?)<\/si>|<si\/>/g)].map((si) =>
+    textOf(si[1] ?? ''),
+  );
+}
 
-  const rows: string[][] = [];
-  const sheet = strFromU8(files[path]!);
-  for (const row of sheet.matchAll(/<row\b([^>]*)>([\s\S]*?)<\/row>/g)) {
-    const at = Number(attribute(row[1] ?? '', 'r') ?? rows.length + 1) - 1;
+/** A row that says something: where it stands on the sheet, from 0, and its cells by column. */
+export interface SheetRow {
+  readonly at: number;
+  readonly cells: string[];
+}
+
+/** The sheet's rows in order. Trailing empty cells are dropped. */
+function* sheetRows(
+  xml: string,
+  shared: readonly string[],
+  numberAs: (raw: string, style: string | null) => string = (raw) => raw,
+): Generator<SheetRow> {
+  let after = 0;
+  for (const row of xml.matchAll(/<row\b([^>]*)>([\s\S]*?)<\/row>/g)) {
+    const at = Number(attribute(row[1] ?? '', 'r') ?? after + 1) - 1;
+    if (!(at >= 0 && at < MAX_ROWS)) continue;
+    after = at + 1;
     const cells: string[] = [];
     let next = 0;
     for (const cell of (row[2] ?? '').matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
@@ -113,6 +141,7 @@ export function readXlsxRows(bytes: Uint8Array): string[][] {
       const body = cell[2] ?? '';
       const ref = attribute(attrs, 'r');
       const column = ref === null ? next : columnIndex(ref);
+      if (!(column >= 0 && column < MAX_COLUMNS)) continue;
       next = column + 1;
       const type = attribute(attrs, 't');
       const raw = /<v>([\s\S]*?)<\/v>/.exec(body)?.[1];
@@ -120,14 +149,114 @@ export function readXlsxRows(bytes: Uint8Array): string[][] {
       if (type === 's') value = shared[Number(raw)] ?? '';
       else if (type === 'inlineStr') value = textOf(/<is>([\s\S]*?)<\/is>/.exec(body)?.[1] ?? '');
       else if (type === 'b') value = raw === '1' ? 'TRUE' : 'FALSE';
-      else value = raw === undefined ? '' : decodeXml(raw);
+      else if (raw === undefined) value = '';
+      else
+        value =
+          type === null || type === 'n' ? numberAs(raw, attribute(attrs, 's')) : decodeXml(raw);
       while (cells.length < column) cells.push('');
       cells[column] = value;
     }
     while (cells.length > 0 && cells[cells.length - 1]!.trim() === '') cells.pop();
+    yield { at, cells };
+  }
+}
+
+/** What a workbook of the business itself unpacks to at most. */
+const IMPORT_MAX_BYTES = 400_000_000;
+
+/**
+ * The first sheet's rows, each a list of cell texts by column (empty cells are ''). Trailing empty
+ * cells and empty rows at the end are dropped; rows keep their place, so row 5 of the sheet is
+ * index 4 here.
+ */
+export function readXlsxRows(bytes: Uint8Array): string[][] {
+  const files = unpacked(bytes, IMPORT_MAX_BYTES);
+  const [first] = sheetsOf(files);
+  if (first === undefined) {
+    throw new XlsxReadError(files['xl/workbook.xml'] ? 'noSheet' : 'notXlsx');
+  }
+  const rows: string[][] = [];
+  for (const { at, cells } of sheetRows(strFromU8(files[first.path]!), sharedStrings(files))) {
+    if (cells.length === 0) continue;
     while (rows.length < at) rows.push([]);
     rows[at] = cells;
   }
-  while (rows.length > 0 && rows[rows.length - 1]!.length === 0) rows.pop();
   return rows;
+}
+
+/** Excel's own number formats that are a day, or a day and a time. */
+export const DAY_FORMATS: ReadonlySet<number> = new Set([14, 15, 16, 17, 22]);
+
+/** Whether a number format of the workbook's own writes a day. */
+export function writesDay(code: string): boolean {
+  // What is quoted, escaped or in brackets is printed as it is: "Rp", [$Rp-421], [Red].
+  const bare = code.replace(/"[^"]*"|\\.|\[[^\]]*\]/g, '');
+  return /y/i.test(bare) || /d.*m|m.*d/i.test(bare);
+}
+
+/** For each cell style, whether its number is a day. */
+function dayStyles(files: Files): boolean[] {
+  const styles = files['xl/styles.xml'];
+  if (styles === undefined) return [];
+  const xml = strFromU8(styles);
+  const own = new Set(
+    [...xml.matchAll(/<numFmt\b[^>]*>/g)].flatMap(([format]) => {
+      return writesDay(attribute(format, 'formatCode') ?? '')
+        ? [Number(attribute(format, 'numFmtId'))]
+        : [];
+    }),
+  );
+  const cells = /<cellXfs\b[^>]*>([\s\S]*?)<\/cellXfs>/.exec(xml)?.[1] ?? '';
+  return [...cells.matchAll(/<xf\b[^>]*>/g)].map(([style]) => {
+    const format = Number(attribute(style, 'numFmtId'));
+    return DAY_FORMATS.has(format) || own.has(format);
+  });
+}
+
+/** Excel counts days from the end of 1899. */
+const EXCEL_DAY_0 = Date.UTC(1899, 11, 30);
+const DAY_MS = 86_400_000;
+
+/** "2026-12-22" for the number Excel keeps a day as; null for one no calendar has. */
+function dayOf(raw: string): string | null {
+  const day = Math.floor(Number(raw));
+  return day >= 1 && day < 2_958_466
+    ? new Date(EXCEL_DAY_0 + day * DAY_MS).toISOString().slice(0, 10)
+    : null;
+}
+
+/** A sum kept as 91047.619999999995 is 91047.62. */
+const tidy = (raw: string): string => {
+  const value = Number(raw);
+  return raw.trim() === '' || !Number.isFinite(value) ? raw : String(Number(value.toPrecision(12)));
+};
+
+function* withoutEmpty(rows: Iterable<SheetRow>): Generator<SheetRow> {
+  for (const row of rows) if (row.cells.length > 0) yield row;
+}
+
+/** A number as it is told: the day it stands for where its cell shows one. */
+export const numberText = (raw: string, isDay: boolean): string =>
+  (isDay ? dayOf(raw) : null) ?? tidy(raw);
+
+export interface XlsxSheet {
+  readonly name: string;
+  /** Without the empty ones. */
+  readonly rows: Iterable<SheetRow>;
+}
+
+/** Every sheet, read as it is gone through, so a reader stops where it has enough. */
+export function* readXlsxSheets(bytes: Uint8Array, maxBytes: number): Generator<XlsxSheet> {
+  const files = unpacked(bytes, maxBytes);
+  const sheets = sheetsOf(files);
+  if (sheets.length === 0) {
+    throw new XlsxReadError(files['xl/workbook.xml'] ? 'noSheet' : 'notXlsx');
+  }
+  const shared = sharedStrings(files);
+  const days = dayStyles(files);
+  const numberAs = (raw: string, style: string | null): string =>
+    numberText(raw, days[Number(style ?? 0)] === true);
+  for (const { name, path } of sheets) {
+    yield { name, rows: withoutEmpty(sheetRows(strFromU8(files[path]!), shared, numberAs)) };
+  }
 }

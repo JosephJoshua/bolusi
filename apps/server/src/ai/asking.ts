@@ -20,6 +20,7 @@ import {
 import { ApiError } from '../errors.js';
 
 import { answerQuestion, type Answered, type AskHooks, type AskTurn } from './ask.js';
+import type { FileAsked } from './ask-files.js';
 import type { PhotoPart } from './ask-photos.js';
 import { runTool } from './ask-tools.js';
 import { costCategories } from './catalog.js';
@@ -136,6 +137,7 @@ export async function answerAs(
     /** Nobody is there to check work, answer a question back, or have something remembered. */
     readonly unattended?: Unattended;
     readonly photos?: readonly PhotoPart[];
+    readonly files?: readonly FileAsked[];
   },
   follow: {
     readonly call: AskHooks['call'];
@@ -143,7 +145,7 @@ export async function answerAs(
     readonly text: (soFar: string) => void;
   },
 ): Promise<Answered> {
-  const { question, history, person, unattended, photos } = asked;
+  const { question, history, person, unattended, photos, files = [] } = asked;
   return answerQuestion(
     {
       question,
@@ -151,6 +153,7 @@ export async function answerAs(
       person,
       ...(unattended === undefined ? {} : { unattended }),
       ...(photos === undefined ? {} : { photos }),
+      files,
     },
     {
       ...follow,
@@ -171,6 +174,7 @@ export async function answerAs(
                 person: now,
                 names,
                 notes,
+                files: [...history.flatMap((turn) => turn.filesRead ?? []), ...files],
                 said: [...history.slice(-1).map((turn) => turn.question), question].join('\n'),
                 earlier: history.flatMap((turn) => turn.drafts ?? []).reverse(),
                 now: deps.now(),

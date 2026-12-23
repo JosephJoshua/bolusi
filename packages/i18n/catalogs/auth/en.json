@@ -1039,7 +1039,9 @@
       "chatTasks": "chat tasks",
       "changes": "change history",
       "customers": "customers",
-      "whatsApp": "customers’ WhatsApp"
+      "whatsApp": "customers’ WhatsApp",
+      "file": "the file you sent",
+      "filePrices": "the prices in the file"
     },
     "list": {
       "inChat": "chat {name}",
@@ -1083,7 +1085,8 @@
         "chatTasks": "Tasks",
         "changes": "Change history",
         "customers": "Customers",
-        "whatsApp": "Customer WhatsApp"
+        "whatsApp": "Customer WhatsApp",
+        "filePrices": "Prices in the file"
       },
       "done": "Done",
       "lastHere": "Last here {day}",

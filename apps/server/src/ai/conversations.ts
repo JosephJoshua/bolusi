@@ -6,6 +6,7 @@ import {
   AiDraft,
   AskSource,
   SummaryRes,
+  type AskedFile,
   type ConversationRes,
   type ConversationTurn,
   type ConversationsReq,
@@ -18,6 +19,7 @@ import { sql } from 'kysely';
 import { z } from 'zod';
 
 import { ASK_HISTORY_TURNS, type AskTurn } from './ask.js';
+import { filesOf } from './ask-files.js';
 import { photosOf } from './ask-photos.js';
 import { AskTrace } from './trace.js';
 import type { AskRead } from './tool-kit.js';
@@ -152,10 +154,9 @@ export async function conversationHistory(
     .limit(ASK_HISTORY_TURNS)
     .execute();
   const isHidden = hiddenCheck(db, person, readable);
-  const photos = await photosOf(
-    db,
-    rows.map((row) => row.id),
-  );
+  const turnIds = rows.map((row) => row.id);
+  const photos = await photosOf(db, turnIds);
+  const files = await filesOf(db, turnIds);
   const turns: AskTurn[] = [];
   for (const row of rows.reverse()) {
     const reads = StoredReads.catch(null).parse(row.reads);
@@ -171,6 +172,7 @@ export async function conversationHistory(
       private: trace?.private === true,
       turnId: row.id,
       photoIds: photos.get(row.id) ?? [],
+      files: files.get(row.id) ?? [],
       drafts: StoredDrafts.catch([]).parse(row.drafts),
     });
   }
@@ -197,6 +199,8 @@ export interface NewTurn {
   readonly memory: readonly MemoryChange[];
   /** The stored photos it came with (ask-photos.ts). */
   readonly photoIds?: readonly string[];
+  /** The files it came with, as they were kept (ask-files.ts). */
+  readonly files?: readonly AskedFile[];
   readonly today: string;
   readonly now: number;
 }
@@ -256,6 +260,22 @@ export async function keepTurn(
       .insertInto('aiTurnPhotos')
       .values(
         turn.photoIds.map((id, position) => ({ tenantId: turn.tenantId, id, turnId, position })),
+      )
+      .execute();
+  }
+  if (turn.files !== undefined && turn.files.length > 0) {
+    await db
+      .insertInto('aiTurnFiles')
+      .values(
+        turn.files.map(({ id, name, kind, sizeBytes }, position) => ({
+          tenantId: turn.tenantId,
+          id,
+          turnId,
+          position,
+          name,
+          kind,
+          sizeBytes,
+        })),
       )
       .execute();
   }
@@ -362,10 +382,9 @@ export async function readConversation(
     person.userId,
     rows.map((row) => row.id),
   );
-  const photos = await photosOf(
-    db,
-    rows.map((row) => row.id),
-  );
+  const turnIds = rows.map((row) => row.id);
+  const photos = await photosOf(db, turnIds);
+  const files = await filesOf(db, turnIds);
   const draftsOf = new Map(
     rows.map((row) => [row.id, StoredDrafts.catch([]).parse(row.drafts)] as const),
   );
@@ -409,6 +428,7 @@ export async function readConversation(
       helpful: row.helpful,
       ...(row.reminded ? { reminded: true } : {}),
       ...(photos.has(row.id) ? { photos: [...photos.get(row.id)!] } : {}),
+      ...(files.has(row.id) ? { files: [...files.get(row.id)!] } : {}),
       askedAt: Number(row.createdAt),
     });
   }

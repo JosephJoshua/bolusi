@@ -1039,7 +1039,9 @@
       "chatTasks": "tugas di Chat",
       "changes": "riwayat perubahan",
       "customers": "pelanggan",
-      "whatsApp": "WhatsApp pelanggan"
+      "whatsApp": "WhatsApp pelanggan",
+      "file": "file yang dikirim",
+      "filePrices": "harga di file"
     },
     "list": {
       "inChat": "chat {name}",
@@ -1083,7 +1085,8 @@
         "chatTasks": "Tugas",
         "changes": "Riwayat perubahan",
         "customers": "Pelanggan",
-        "whatsApp": "WhatsApp pelanggan"
+        "whatsApp": "WhatsApp pelanggan",
+        "filePrices": "Harga di file"
       },
       "done": "Selesai",
       "lastHere": "Terakhir datang {day}",
