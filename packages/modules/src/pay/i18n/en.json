@@ -149,6 +149,7 @@
     "askedYou": "Your kasbon request of {amount} is waiting for the owner.",
     "kasbonOverNotice": "Kasbon overpaid by {amount}.",
     "kasbonOverFix": "Kasbon overpaid by {amount}. Give the money back, then cancel the payment.",
+    "kasbonOverUndo": "Undo cash advance repayment",
     "cancelAdvance": "Cancel kasbon {amount} ({date})",
     "cancelRepayment": "Cancel kasbon payment {amount} ({date})",
     "cancelPayout": "Cancel the {month} payout",

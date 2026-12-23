@@ -760,7 +760,7 @@ export function AttentionList({
                                 <CountRow
                                   key={row.id}
                                   label={row.line.what}
-                                  count={row.line.value ?? ''}
+                                  count={row.counted}
                                   onPress={opener(row)}
                                   testID={`${testID}.list.${row.id}`}
                                 />
@@ -848,7 +848,7 @@ export function AttentionList({
                       <CountRow
                         key={list.id}
                         label={list.line.what}
-                        count={list.line.value ?? ''}
+                        count={list.counted}
                         muted
                         onPress={undefined}
                         testID={`${testID}.list.${list.id}`}

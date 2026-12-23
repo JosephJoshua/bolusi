@@ -38,6 +38,8 @@ declare module '@tanstack/react-table' {
      * up by place value (docs/design-guide.md). Never centred.
      */
     readonly align?: 'start' | 'end';
+    /** Words or a chip right after a column of numbers: set in a little, so the two read apart. */
+    readonly afterNumbers?: boolean;
     /**
      * When the table is too narrow for every column's minimum width, columns with a `fold` give
      * way, lowest first; columns sharing a level go together; columns without one always stay.
@@ -484,7 +486,11 @@ export function DataTable<T>({
                         ? 'descending'
                         : undefined
                   }
-                  className={clsx('flex h-10 min-w-0 items-center', end && 'justify-end')}
+                  className={clsx(
+                    'flex h-10 min-w-0 items-center',
+                    end && 'justify-end',
+                    header.column.columnDef.meta?.afterNumbers === true && 'pl-3',
+                  )}
                 >
                   {sortable ? (
                     <button
@@ -604,6 +610,7 @@ export function DataTable<T>({
                           'min-w-0',
                           cell.column.columnDef.meta?.align === 'end' &&
                             'justify-self-end text-right tabular',
+                          cell.column.columnDef.meta?.afterNumbers === true && 'pl-3',
                         )}
                       >
                         {flexRender(cell.column.columnDef.cell, cell.getContext())}

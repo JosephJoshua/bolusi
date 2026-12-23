@@ -45,7 +45,7 @@ test('the counter records an approved cash-out, then asks for one above the limi
   await tap(page, 'money.move.category.supplies');
   // The photo tile may be scrolled away, so the button says what is still missing.
   await expect(page.getByTestId('money.move.primaryHint')).toHaveText(
-    /^Foto nota terlebih\sdahulu\.$/,
+    /^Ambil foto nota terlebih\sdahulu\.$/,
   );
   await page.getByTestId('money.move.receipt').scrollIntoViewIfNeeded();
   await shoot(page, 'move-receipt-empty');

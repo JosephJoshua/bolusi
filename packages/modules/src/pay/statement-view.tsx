@@ -394,8 +394,8 @@ export function kasbonOverNotice(
     message: tpay(last === undefined ? 'pay.person.kasbonOverNotice' : 'pay.person.kasbonOverFix', {
       amount: formatMoney(-kasbon.balance),
     }),
-    // The question it opens says how much.
-    label: last === undefined ? null : tpay('pay.undo.repaymentConfirm'),
+    // Which payment, as a salary may just have been paid under it; the question it opens says how much.
+    label: last === undefined ? null : tpay('pay.person.kasbonOverUndo'),
     undo: last?.undo ?? null,
   };
 }

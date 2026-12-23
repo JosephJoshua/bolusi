@@ -149,6 +149,7 @@
     "askedYou": "Kasbon {amount} yang Anda minta menunggu persetujuan pemilik.",
     "kasbonOverNotice": "Lebih bayar kasbon {amount}.",
     "kasbonOverFix": "Lebih bayar kasbon {amount}. Kembalikan uangnya, lalu batalkan pembayarannya.",
+    "kasbonOverUndo": "Batalkan pembayaran kasbon",
     "cancelAdvance": "Batalkan kasbon {amount} ({date})",
     "cancelRepayment": "Batalkan pembayaran kasbon {amount} ({date})",
     "cancelPayout": "Batalkan pembayaran gaji {month}",

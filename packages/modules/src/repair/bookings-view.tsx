@@ -489,7 +489,11 @@ export function bookingsCount(today: BookingsToday): { count: number; label: str
   ];
   return parts.length === 0
     ? null
-    : { count: today.requests + today.count, label: parts.join(', ') };
+    : // Each count stays with its noun where the line wraps.
+      {
+        count: today.requests + today.count,
+        label: parts.map((part) => part.replaceAll(' ', '\u00a0')).join(', '),
+      };
 }
 
 /** What may be done with an opened booking, besides cancelling it. */

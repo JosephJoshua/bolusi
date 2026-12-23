@@ -1327,7 +1327,7 @@ const styles = StyleSheet.create({
   warning: { color: color.warning, fontWeight: '600' },
   reason: { marginTop: space.md, marginBottom: space.sm },
   cause: { marginTop: space.sm, marginBottom: space.md },
-  banner: { marginBottom: space.md },
+  banner: { marginTop: space.sm, marginBottom: space.md },
   saleActions: { marginTop: space['2xl'] },
   link: { alignItems: 'flex-start' },
   returnLines: { marginTop: space.md },

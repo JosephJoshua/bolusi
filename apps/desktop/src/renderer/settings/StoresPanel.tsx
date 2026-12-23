@@ -142,7 +142,7 @@ export function StoresPanel({ controls }: { readonly controls: StaffControls }):
                 {store.id === business.homeStoreId ? (
                   <Chip label={t('auth.stores.here')} icon={MapPin} />
                 ) : null}
-                <span className="w-48 shrink-0 text-small text-text-muted">
+                <span className="w-48 shrink-0 text-right text-small text-text-muted">
                   {storeKindLabel(storeKindOf(store))}
                 </span>
               </button>

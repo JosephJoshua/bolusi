@@ -28,7 +28,7 @@ const fill = (page: Page, testID: string, text: string) =>
 
 test('the board says who comes today, and the list has every day', async ({ page }) => {
   await expect(page.getByTestId('repair.board.today')).toContainText(
-    '1 permintaan janji, 2 janji hari ini',
+    /1\spermintaan\sjanji, 2\sjanji\shari\sini/,
   );
   await shoot(page, 'board-today');
 

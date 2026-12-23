@@ -143,7 +143,7 @@ export function PaymentChecks({ now }: { readonly now: () => number }): React.JS
         // The phone's groups, as a column: where each payment stands, and who answered it when.
         id: 'status',
         header: tm('money.checks.col.status'),
-        meta: { track: '196px' },
+        meta: { track: 'minmax(208px, 1fr)', afterNumbers: true },
         cell: ({ row: { original: item } }) => {
           const line = lineFor(item);
           return (

@@ -214,7 +214,7 @@ describe('the drawer', () => {
     expect(screen.query('money.move.kind.income')).toBeNull();
     await press(screen, 'money.move.category.transport');
     // A store cost waits on its receipt photo, said beside the button: the tile may be out of view.
-    expect(text(screen, 'money.move.primaryHint')).toBe('Foto nota terlebih dahulu.');
+    expect(text(screen, 'money.move.primaryHint')).toBe('Ambil foto nota terlebih dahulu.');
     await press(screen, 'money.move.receipt.press');
     await press(screen, 'money.move.primary');
 

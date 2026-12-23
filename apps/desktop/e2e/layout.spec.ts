@@ -13,6 +13,8 @@ import {
   type Page,
 } from '@playwright/test';
 
+import { storeDayOf } from '@bolusi/schemas';
+
 // A fresh profile for this file, so a setting saved by an earlier run (the sidebar left expanded)
 // never changes the layout these tests measure. Restarts within the file keep it.
 const DATA_DIR = mkdtempSync(path.join(tmpdir(), 'bolusi-e2e-'));
@@ -832,7 +834,10 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByText(/tanggal 15 bulan berikutnya/).scrollIntoViewIfNeeded();
     await check(`reports-tax-note-${size}`);
     await page.locator('[data-testid^="desktop.reports.taxYear.month:"]').click();
-    await expect(page.getByRole('table').first()).toContainText('Desember');
+    // Last year's figures, not this year's still dimmed while they load.
+    await expect(page.getByRole('table').first()).toContainText(
+      `Desember ${String(Number(storeDayOf(Date.now()).slice(0, 4)) - 1)}`,
+    );
     await check(`reports-tax-last-year-${size}`);
     // The owner's toolbars carry "Unduh Excel" too: the board's, the busiest, and Barang's.
     await page.getByTestId('nav.repair').click();

@@ -2782,7 +2782,7 @@ const source = {
       },
       capture: {
         refusedTitle: 'Penyimpanan hampir habis',
-        refusedBody: 'Penyimpanan hampir habis. Kosongkan ruang terlebih dahulu, lalu coba lagi.',
+        refusedBody: 'Kosongkan ruang terlebih dahulu, lalu coba lagi.',
       },
       scan: {
         title: 'Pindai kode',
@@ -2797,7 +2797,7 @@ const source = {
         retake: 'Rekam ulang',
         use: 'Gunakan video ini',
         time: '{elapsed} / {max}',
-        refusedBody: 'Penyimpanan hampir habis. Kosongkan ruang terlebih dahulu, lalu coba lagi.',
+        refusedBody: 'Kosongkan ruang terlebih dahulu, lalu coba lagi.',
         unavailableTitle: 'Video belum ada di HP ini',
         unavailableBody: 'Video belum disinkronkan dari HP yang merekamnya. Coba lagi nanti.',
         tooLarge: 'Video terlalu besar. Rekam lebih singkat.',

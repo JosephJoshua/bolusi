@@ -490,6 +490,10 @@ test('an owner sees kasbon paid back after it was written off, and what the stor
   await expect(page.getByTestId('pay.person.kasbonOver')).toContainText(
     'Lebih bayar kasbon Rp\u00a0200.000',
   );
+  // It names the payment: a salary just paid stands right under it.
+  await expect(page.getByTestId('pay.person.kasbonOver.action')).toHaveText(
+    /Batalkan pembayaran\skasbon/,
+  );
   await shoot(page, 'phone-kasbon-overpaid-pay');
   await page.getByRole('button', { name: 'Kembali' }).filter({ visible: true }).first().click();
   await expect(page.getByTestId('attention')).toBeVisible();

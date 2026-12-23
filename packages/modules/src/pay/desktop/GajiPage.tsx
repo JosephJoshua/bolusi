@@ -372,7 +372,7 @@ function payColumns(
       id: 'person',
       accessorFn: (row) => row.person.name,
       header: tpay('pay.desk.col.person'),
-      meta: { track: 'minmax(180px, 320px)' },
+      meta: { track: 'minmax(180px, 2fr)' },
       cell: ({ row: { original: row } }) => (
         <span className="flex min-w-0 flex-col">
           {row.former ? (
@@ -503,7 +503,8 @@ function payColumns(
                   data-testid={`pay.desk.table.overpaid.${row.person.id}`}
                 >
                   {money(-balance)}
-                  <span className="whitespace-nowrap text-small text-text-muted">
+                  {/* Theirs to get back, not a debt like the figures above and under it. */}
+                  <span className="whitespace-nowrap text-small font-semibold text-warning">
                     {tpay('pay.desk.overpaid')}
                   </span>
                 </span>

@@ -235,7 +235,7 @@ describe('a request from the store page', () => {
     expect(bookingsCount({ requests: 0, count: 0, next: null })).toBeNull();
     expect(bookingsCount({ requests: 2, count: 3, next: null })).toEqual({
       count: 5,
-      label: '2 permintaan janji, 3 janji hari ini',
+      label: '2\u00a0permintaan\u00a0janji, 3\u00a0janji\u00a0hari\u00a0ini',
     });
   });
 
