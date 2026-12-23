@@ -42,6 +42,7 @@ describe('createNotificationChannels (api/04-push §3/§5)', () => {
       pushChannelId('order'),
       pushChannelId('booking'),
       pushChannelId('reorder'),
+      pushChannelId('ahead'),
       pushChannelId('messages'),
       pushChannelId('chat'),
       pushChannelId('reminder'),

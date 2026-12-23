@@ -106,6 +106,12 @@ describe('resolvePushRoute (api/04-push §4)', () => {
     expect(resolvePushRoute({ route: 'messages', params: {} })).toBeNull();
   });
 
+  test('money expected to run short opens Perkiraan uang', () => {
+    const data = { category: 'ahead', route: 'ahead', params: {} };
+    expect(resolvePushRoute(data)).toEqual({ screen: 'ahead', params: {} });
+    expect(resolvePushRequest(data)).toEqual({ route: 'home', ahead: true });
+  });
+
   test('a new chat message opens its conversation; one with no conversation is ignored', () => {
     const data = { category: 'chat', route: 'chat', params: { conversationId: DEVICE_ID } };
     expect(resolvePushRoute(data)).toEqual({

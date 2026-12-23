@@ -1257,6 +1257,12 @@ function CounterPages({
       onOpenSyncStatus?.();
       return;
     }
+    // The whole business's money, so whatever store is shown.
+    if (place.screen === 'ahead') {
+      onPushOpened();
+      if (showsAhead) go({ kind: 'ahead' });
+      return;
+    }
     const here = stores?.visiting ?? stores?.home ?? null;
     if (place.screen === 'approvals' || place.screen === 'reorder' || place.screen === 'messages') {
       const there =

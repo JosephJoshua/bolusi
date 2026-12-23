@@ -81,6 +81,7 @@ export {
   FORECAST_WEEKS_MIN,
   addDays,
   cashForecast,
+  daysFrom,
   saidAtLeast,
   saidAtMost,
   suggestedSafe,

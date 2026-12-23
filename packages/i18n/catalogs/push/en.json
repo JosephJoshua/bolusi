@@ -51,6 +51,10 @@
     "title": "Parts to order",
     "body": "Some parts will run out before a new order arrives. Tap to see what to order."
   },
+  "ahead": {
+    "title": "Money may run short",
+    "body": "There may not be enough money in the next 30 days. Tap to see what you can do."
+  },
   "messages": {
     "title": "Automatic WhatsApp cost limit",
     "nearBody": "This month’s cost is past 80% of the limit. Tap to see or change it.",

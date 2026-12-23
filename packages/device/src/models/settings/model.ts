@@ -47,6 +47,7 @@ export const MUTABLE_PUSH_CATEGORIES = [
   'order',
   'booking',
   'reorder',
+  'ahead',
   'messages',
   'chat',
   'reminder',
@@ -61,6 +62,7 @@ export function defaultMuteState(): PushMuteState {
   // Nothing is muted by default: a conflict needing the owner's decision, a device anomaly, the
   // owner's evening summary, a request waiting for their decision and the part a technician waits
   // for, a customer's answer to a price change, parts that will run out before an order arrives,
+  // money expected to run short,
   // a reseller's order from their link, a customer's ask for a booking, and what they asked
   // Tanya AI to be told, are worth the
   // interruption; each can be muted in the phone's own settings.
@@ -74,6 +76,7 @@ export function defaultMuteState(): PushMuteState {
     order: false,
     booking: false,
     reorder: false,
+    ahead: false,
     messages: false,
     chat: false,
     reminder: false,

@@ -434,6 +434,9 @@ at most three steps, and the page, the card on Ringkasan and Tanya AI (`cash_for
 - Before 4 whole weeks of records nothing is estimated and the page says so.
 - "Batas aman" is the whole business's, so one store alone is held to none. It and the payday are saved
   by `PUT /v1/ai/ahead/settings` with the decision proof, audited as `ahead.changed`.
+- Each morning at 08.00 WIT the server counts it once per business and tells whoever may read all of it
+  when the money is newly expected to run short (`push/ahead-push.ts`): once per shortage, with no day and
+  no amount in the push.
 - Parts lying still are offered last and never as enough alone: nobody bought them for 90 days.
 
 ## Saved charts (Beranda)
