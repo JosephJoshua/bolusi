@@ -1705,16 +1705,23 @@ the switch cannot be turned on.
   staff tell customers by hand. The partner's own fee comes on top.
 - **A message that fails** never counts as told: the customer goes to "Perlu dikabari", and the
   servisan says what to do ("Telepon" for a number without WhatsApp, otherwise the usual message).
-- **Replies** arrive in the store's own WhatsApp and also show on the servisan, to whoever takes in
-  customers there: what this customer wrote from the intake until a week after pickup, read live
+- **Replies** arrive in the number's own WhatsApp and also show on the servisan, to whoever takes in
+  customers there (only to the owner when it is their personal number): what this customer wrote from the intake until a week after pickup, read live
   and never kept on a device. With two servisan at once, both show them. Staff answer in WhatsApp.
   A typed "setuju" never approves a price; only the status page's button does.
-- **Number:** the stores' existing numbers, linked through a Meta partner; if possible people also
-  link their own. Automatic messages always go out from the store's number.
+- **Optional** (owner, 2026-12-23): a store without a linked number works as before, staff telling
+  customers by hand, and the screens say so.
+- **Number:** the store's existing number, or a main owner's personal WhatsApp for one who serves
+  customers from it (owner, 2026-12-23), linked through a Meta partner. The owner picks which on
+  "Nomor WhatsApp". A personal number can serve several stores, and automatic messages go out from it
+  only at the stores its owner picked; a store's own number comes first. It stops speaking for stores
+  when its person is no longer a main owner. Taking the number off a store switches that store's
+  automatic messages off. Another main owner can take it off a store but not read or change it.
   Before linking, the page says what changes: WhatsApp for Windows stops, so the PC moves to
   WhatsApp Web.
 - **Who reads the chats** (owner, 2026-12-22): a store number's chats are for the staff who handle
-  its customers and for the owner; a person's own number's chats are only for that person.
+  its customers and for the owner; a person's own number's chats are only for that person, family
+  and friends included, and the page says so before linking.
 
 ## Internal chat (2026-12-16)
 
@@ -1852,6 +1859,18 @@ Agreed with the owner on 2026-12-22:
 - More work filled in, in this order: a new servisan, price changes, sending goods to another store,
   tasks for staff. Each is saved only by the person's own tap, for whoever may do it themselves. A
   new servisan is finished on the usual form, since the phone is still photographed and checked.
+
+## Fewer repeat repairs (2026-12-23)
+
+Agreed with the owner, so owners see which repairs, parts and suppliers keep coming back.
+
+- **A repeat repair** is every warranty claim. The same phone back for the same repair type within
+  30 days as an ordinary new servisan counts too, shown apart, as it may be a claim nobody made.
+- **Why it came back:** whoever finishes a claim picks one reason: faulty part (and which one, from
+  the parts recorded on the earlier repair), poor workmanship, new damage by the customer, or
+  nothing wrong. Only the first two count against a part, supplier or technician. An owner or
+  Manajer can put the reason right later. A claim blamed on a part with nothing put into Rusak goes
+  to Perlu dicek.
 
 ## Open product choices
 

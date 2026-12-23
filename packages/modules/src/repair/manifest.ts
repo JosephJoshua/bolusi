@@ -91,6 +91,8 @@ import {
   recordDownPaymentHandler,
   recordDownPaymentInput,
   recordSlipPrintedHandler,
+  changeClaimReasonHandler,
+  changeClaimReasonInput,
   markPartGradesCheckedHandler,
   markPartGradesCheckedInput,
   recordSlipPrintedInput,
@@ -510,6 +512,11 @@ export const repairModuleManifest = {
       permission: REPAIR_PERMISSION.read,
       input: recordSlipPrintedInput,
       handler: recordSlipPrintedHandler,
+    },
+    changeClaimReason: {
+      permission: REPAIR_PERMISSION.warrantyException,
+      input: changeClaimReasonInput,
+      handler: changeClaimReasonHandler,
     },
     markPartGradesChecked: {
       permission: REPAIR_PERMISSION.warrantyException,

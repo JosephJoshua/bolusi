@@ -1,5 +1,5 @@
 /**
- * IconChoice — one answer out of two or three, each a large tile with a picture, its name and one
+ * IconChoice — one answer out of two to four, each a large tile with a picture, its name and one
  * short line on what picking it means ("Cacat dari supplier", "Dapat diklaim ke supplier"). For a
  * question whose answer has a consequence a person should see before saving, asked of people who
  * read slowly: the picture carries the meaning, the words confirm it.
@@ -10,6 +10,7 @@
  * colour. The heavier outline takes its width from the padding and the check has its place kept,
  * so picking moves nothing.
  */
+import { Fragment, type ReactNode } from 'react';
 import { Animated, Pressable, StyleSheet, View } from 'react-native';
 
 import { usePop, usePressScale } from '../motion.js';
@@ -24,6 +25,8 @@ export interface IconChoiceOption<V extends string> {
   readonly label: string;
   /** Already-localized: what picking this means, in a few words. */
   readonly hint: string;
+  /** What picking this asks next, drawn right under its tile while it is the answer. */
+  readonly next?: ReactNode;
 }
 
 export interface IconChoiceProps<V extends string> {
@@ -136,13 +139,15 @@ export function IconChoice<V extends string>({
       <Text style={styles.question}>{label}</Text>
       <View accessibilityRole="radiogroup" accessibilityLabel={label} style={styles.column}>
         {options.map((option) => (
-          <Tile
-            key={option.value}
-            option={option}
-            picked={option.value === value}
-            onPress={() => onChange(option.value)}
-            testID={`${testID}.${option.value}`}
-          />
+          <Fragment key={option.value}>
+            <Tile
+              option={option}
+              picked={option.value === value}
+              onPress={() => onChange(option.value)}
+              testID={`${testID}.${option.value}`}
+            />
+            {option.value === value ? option.next : null}
+          </Fragment>
         ))}
       </View>
     </View>

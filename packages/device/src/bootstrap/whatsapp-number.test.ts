@@ -12,9 +12,12 @@ const NUMBER = {
   setup: null,
   otherNumber: null,
   healthy: false,
+  whose: 'store',
+  personName: null,
+  otherStores: [],
 };
 const answer = (status: number, body?: unknown) =>
-  vi.fn(() =>
+  vi.fn<typeof fetch>(() =>
     Promise.resolve(new Response(body === undefined ? null : JSON.stringify(body), { status })),
   );
 const port = (fetchImpl: unknown) =>
@@ -28,12 +31,19 @@ const refusal = (code: string) => ({ error: { code, message: 'x' } });
 afterEach(() => vi.useRealTimers());
 
 test('a number is read, and none at all', async () => {
-  expect(await port(answer(200, { number: NUMBER })).read()).toEqual({
-    kind: 'done',
-    number: NUMBER,
-  });
-  expect(await port(answer(200, { number: null })).read()).toEqual({ kind: 'done', number: null });
-  expect(await port(answer(204)).unlink(NUMBER.id)).toEqual({ kind: 'done', number: null });
+  const none = { number: null, own: null };
+  const linked = { number: NUMBER, own: null };
+  expect(await port(answer(200, linked)).read()).toEqual({ kind: 'done', ...linked });
+  const own = { phoneNumber: '6281248005678', stores: ['Aimas'] };
+  const offered = { number: null, own };
+  expect(await port(answer(200, offered)).read()).toEqual({ kind: 'done', ...offered });
+  const ended = answer(204);
+  expect(await port(ended).unlink(NUMBER.id)).toEqual({ kind: 'done', ...none });
+  // Which store leaves it: an owner's own number can serve several.
+  expect(ended).toHaveBeenCalledWith(
+    `https://api.example.com/v1/whatsapp/number/${NUMBER.id}?storeId=s-1`,
+    expect.objectContaining({ method: 'DELETE' }),
+  );
 });
 
 test.each([
@@ -41,6 +51,7 @@ test.each([
   ['NOT_FOUND', 404, 'changed'],
   ['WHATSAPP_ALREADY_LINKED', 409, 'taken'],
   ['WHATSAPP_KEY_REFUSED', 422, 'keyRefused'],
+  ['WHATSAPP_NUMBER_IN_USE', 409, 'inUse'],
   ['WHATSAPP_NOT_HEARD', 409, 'notHeard'],
   ['WHATSAPP_NOT_SET_UP', 503, 'notReady'],
   ['WHATSAPP_UNAVAILABLE', 503, 'unavailable'],
@@ -51,7 +62,7 @@ test.each([
 });
 
 test('the approval PIN is asked for, not explained', async () => {
-  const asked = port(answer(403, refusal('DECISION_PIN_REQUIRED'))).begin('08111222333');
+  const asked = port(answer(403, refusal('DECISION_PIN_REQUIRED'))).begin('08111222333', false);
   await expect(asked).rejects.toSatisfy(needsApprovalPin);
 });
 

@@ -1,5 +1,5 @@
-// "Nomor WhatsApp toko" on the PC, the phone's WhatsAppNumberScreen over the same
-// `useWhatsAppNumber`: what linking changes, the steps at Dualhook with the two texts to copy there,
+// "Nomor WhatsApp" on the PC, the phone's WhatsAppNumberScreen over the same `useWhatsAppNumber`:
+// whose number it is and what linking changes, the steps at Dualhook with the two texts to copy there,
 // the key, and how the linked number is.
 import { t } from '@bolusi/i18n';
 import type { WhatsAppNumber } from '@bolusi/schemas';
@@ -11,6 +11,7 @@ import {
   ConfirmDialog,
   Fact,
   FactGrid,
+  IconChoice,
   SecretField,
   Section,
   SettingsPanel,
@@ -24,9 +25,12 @@ import {
   CircleDashed,
   Copy,
   ExternalLink,
+  MessageCircle,
   Monitor,
   OctagonX,
   Smartphone,
+  Store,
+  UserRound,
   type LucideIcon,
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
@@ -37,14 +41,23 @@ import { useRepairRuntime } from '../runtime.js';
 import {
   DUALHOOK_SITE,
   NUMBER_FAILURE_KEY,
+  endingWords,
   keySteps,
   linkChanges,
+  mineHint,
+  numberFacts,
+  numberOwner,
   numberStatus,
+  scanText,
   shownNumber,
+  waitText,
   webSteps,
+  type LinkChange,
+  type NumberKind,
   type NumberStatus,
 } from '../whatsapp-number.js';
 import { useWhatsAppNumber, type NumberControl } from '../whatsapp-number-hook.js';
+import { FormFooter } from './Settings.js';
 
 const TEST_ID = 'repair.desk.number';
 
@@ -62,6 +75,14 @@ export function WhatsAppNumberSettings(): React.JSX.Element {
       )}
       {state.status === 'loading' ? (
         <Skeleton className="h-40" />
+      ) : state.status === 'failed' && state.reason === 'notReady' ? (
+        // Asking again changes nothing, and the store loses nothing by it.
+        <div data-testid={`${TEST_ID}.notReady`}>
+          <Banner
+            tone="info"
+            message={`${tn('repair.number.failure.notReady')} ${tn('repair.number.optional')}`}
+          />
+        </div>
       ) : state.status === 'failed' ? (
         <Card testId={`${TEST_ID}.failed`}>
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -79,6 +100,8 @@ export function WhatsAppNumberSettings(): React.JSX.Element {
         </Card>
       ) : state.number === null ? (
         <Begin control={control} />
+      ) : state.number.whose === 'colleague' ? (
+        <Colleague control={control} number={state.number} />
       ) : state.number.step === 'linked' ? (
         <Linked control={control} number={state.number} />
       ) : (
@@ -88,33 +111,19 @@ export function WhatsAppNumberSettings(): React.JSX.Element {
   );
 }
 
-const CHANGE_ICON: Readonly<Record<'phone' | 'pc' | 'reads', LucideIcon>> = {
+const CHANGE_ICON: Readonly<Record<LinkChange, LucideIcon>> = {
   phone: Smartphone,
   pc: Monitor,
   reads: Bot,
+  sends: MessageCircle,
 };
 
+/** Whose number it is, then what linking that one takes and changes, and the number. */
 function Begin({ control }: { readonly control: NumberControl }): React.JSX.Element {
-  return (
-    <div className="flex flex-col gap-6">
-      <Card>
-        <Section title={tn('repair.number.changes')} testId={`${TEST_ID}.changes`}>
-          <ul className="flex flex-col gap-4">
-            {linkChanges().map(({ key, title, text }) => {
-              const Icon = CHANGE_ICON[key];
-              return (
-                <li key={key} className="flex gap-3">
-                  <Icon className="mt-0.5 size-5 shrink-0 text-text-muted" aria-hidden />
-                  <div className="flex flex-col gap-0.5">
-                    <p className="text-body font-semibold text-text">{title}</p>
-                    <p className="text-body text-text-muted">{text}</p>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </Section>
-      </Card>
+  const { kind, own } = control;
+  const [typing, setTyping] = useState(false);
+  if (typing && kind !== null) {
+    return (
       <Card>
         <form
           className="flex flex-col items-start gap-4"
@@ -123,19 +132,147 @@ function Begin({ control }: { readonly control: NumberControl }): React.JSX.Elem
             void control.begin();
           }}
         >
-          <PhoneField control={control} hint={tn('repair.number.phoneHint')} />
-          <Button
-            type="submit"
-            variant="primary"
-            label={tn('repair.number.begin')}
-            disabled={!control.phoneTyped}
-            busy={control.busy}
-            data-testid={`${TEST_ID}.begin`}
-          />
+          <PhoneField control={control} kind={kind} />
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="submit"
+              variant="primary"
+              label={tn('repair.number.begin')}
+              disabled={!control.phoneTyped}
+              busy={control.busy}
+              data-testid={`${TEST_ID}.begin`}
+            />
+            <Button variant="text" label={t('core.action.back')} onClick={() => setTyping(false)} />
+          </div>
         </form>
       </Card>
+    );
+  }
+  return (
+    <div className="flex flex-1 flex-col gap-6">
+      <Card>
+        <div className="flex flex-col gap-4">
+          <IconChoice
+            label={tn('repair.number.whose')}
+            value={kind}
+            onChange={control.setKind}
+            options={[
+              {
+                value: 'store',
+                icon: Store,
+                label: tn('repair.number.whoseStore'),
+                hint: tn('repair.number.whoseStoreHint'),
+              },
+              {
+                value: 'mine',
+                icon: UserRound,
+                label: tn('repair.number.whoseMine'),
+                hint: mineHint(control.state.status === 'ready' ? control.state.own : null),
+              },
+            ]}
+            testId={`${TEST_ID}.whose`}
+          />
+          {own !== null ? (
+            <div
+              className="flex flex-wrap items-center justify-between gap-3"
+              data-testid={`${TEST_ID}.own`}
+            >
+              {own.stores.length === 0 ? null : (
+                <Fact label={tn('repair.number.alsoFor')} value={own.stores.join(', ')} />
+              )}
+              <Button
+                variant="primary"
+                label={tn('repair.number.useHere')}
+                busy={control.busy}
+                onClick={() => void control.useOwn()}
+                data-testid={`${TEST_ID}.useOwn`}
+              />
+            </div>
+          ) : (
+            <p className="text-body text-text-muted" data-testid={`${TEST_ID}.optional`}>
+              {tn('repair.number.optional')}
+            </p>
+          )}
+        </div>
+      </Card>
+      {own === null && kind !== null ? (
+        <>
+          <Card>
+            <Section title={tn('repair.number.before')} testId={`${TEST_ID}.before`}>
+              <div className="flex flex-col gap-1">
+                <p className="text-body text-text">{tn('repair.number.beforeApp')}</p>
+                <p className="text-body text-text-muted">{tn('repair.number.beforeMove')}</p>
+              </div>
+            </Section>
+          </Card>
+          <Card>
+            <Section title={tn('repair.number.changes')} testId={`${TEST_ID}.changes`}>
+              <ul className="flex flex-col gap-4">
+                {linkChanges(kind).map(({ key, title, text }) => {
+                  const Icon = CHANGE_ICON[key];
+                  return (
+                    <li key={key} className="flex gap-3">
+                      <Icon className="mt-0.5 size-5 shrink-0 text-text-muted" aria-hidden />
+                      <div className="flex flex-col gap-0.5">
+                        <p className="text-body font-semibold text-text">{title}</p>
+                        <p className="text-body text-text-muted">{text}</p>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </Section>
+          </Card>
+          <FormFooter>
+            <Button
+              variant="primary"
+              label={tn('repair.number.next')}
+              onClick={() => setTyping(true)}
+              data-testid={`${TEST_ID}.next`}
+            />
+          </FormFooter>
+        </>
+      ) : null}
     </div>
   );
+}
+
+/** Another owner's own WhatsApp: only its person looks after it. */
+function Colleague({ control, number }: NumberProps): React.JSX.Element {
+  const name = number.personName ?? '';
+  return (
+    <div className="flex flex-col gap-6">
+      <Card>
+        <div className="flex flex-col gap-4">
+          <Heading number={number} />
+          {number.step !== 'linked' ? (
+            <p className="text-body text-text-muted">
+              {tn('repair.number.colleagueLinking', { name })}
+            </p>
+          ) : number.healthy ? null : (
+            <Banner tone="danger" message={tn('repair.number.colleagueBroken', { name })} />
+          )}
+          <Facts number={number} />
+        </div>
+      </Card>
+      <End control={control} number={number} />
+    </div>
+  );
+}
+
+function Facts({ number }: { readonly number: WhatsAppNumber }): React.JSX.Element {
+  return (
+    <FactGrid>
+      {numberFacts(number).map(({ label, value }) => (
+        <Fact key={label} label={label} value={value} />
+      ))}
+    </FactGrid>
+  );
+}
+
+interface NumberProps {
+  readonly control: NumberControl;
+  readonly number: WhatsAppNumber;
 }
 
 /** Opening WhatsApp on the PC again, which linking signed out. */
@@ -158,18 +295,18 @@ function Web(): React.JSX.Element {
 
 function PhoneField({
   control,
-  hint,
+  kind,
 }: {
   readonly control: NumberControl;
-  readonly hint?: string;
+  readonly kind: NumberKind;
 }): React.JSX.Element {
   return (
     <TextField
       className="w-full max-w-xs"
-      label={tn('repair.number.phone')}
-      hint={hint}
+      label={tn(kind === 'mine' ? 'repair.number.myPhone' : 'repair.number.phone')}
       inputMode="tel"
       autoComplete="off"
+      placeholder={tn('repair.number.example')}
       value={control.phone}
       onChange={(event) => control.setPhone(event.target.value)}
       error={
@@ -231,23 +368,21 @@ const STATUS: Readonly<
 /** The number and how it is, at the top of its page. */
 function Heading({ number }: { readonly number: WhatsAppNumber }): React.JSX.Element {
   const status = numberStatus(number);
+  const owner = numberOwner(number);
   return (
-    <div className="flex flex-wrap items-center gap-3">
-      <p className="tabular text-title font-semibold text-text">
-        {shownNumber(number.phoneNumber)}
-      </p>
-      <Chip label={tn(`repair.number.${status}`)} {...STATUS[status]} />
+    <div>
+      <div className="flex flex-wrap items-center gap-3">
+        <p className="tabular text-title font-semibold text-text">
+          {shownNumber(number.phoneNumber)}
+        </p>
+        <Chip label={tn(`repair.number.${status}`)} {...STATUS[status]} />
+      </div>
+      {owner === null ? null : <p className="text-body text-text-muted">{owner}</p>}
     </div>
   );
 }
 
-function Linking({
-  control,
-  number,
-}: {
-  readonly control: NumberControl;
-  readonly number: WhatsAppNumber;
-}): React.JSX.Element {
+function Linking({ control, number }: NumberProps): React.JSX.Element {
   const [editing, setEditing] = useState(false);
   const { otherNumber, setup, step } = number;
   return (
@@ -279,7 +414,7 @@ function Linking({
                 });
               }}
             >
-              <PhoneField control={control} />
+              <PhoneField control={control} kind={number.whose === 'mine' ? 'mine' : 'store'} />
               <div className="flex flex-wrap gap-2">
                 <Button
                   type="submit"
@@ -346,15 +481,11 @@ function Linking({
                   </div>
                 )}
               </Step>
-              <Step
-                at={3}
-                title={tn('repair.number.step.scan')}
-                text={tn('repair.number.step.scanText')}
-              />
+              <Step at={3} title={tn('repair.number.step.scan')} text={scanText(number)} />
               <Step
                 at={4}
                 title={tn('repair.number.step.wait')}
-                text={otherNumber === null ? tn('repair.number.step.waitText') : undefined}
+                text={otherNumber === null ? waitText(number) : undefined}
               >
                 {otherNumber !== null ? (
                   <div className="flex w-full flex-col gap-3" data-testid={`${TEST_ID}.other`}>
@@ -418,7 +549,7 @@ function Linking({
           </Section>
         </Card>
       )}
-      <End control={control} linked={false} />
+      <End control={control} number={number} />
     </div>
   );
 }
@@ -516,13 +647,7 @@ function KeyForm({
   );
 }
 
-function Linked({
-  control,
-  number,
-}: {
-  readonly control: NumberControl;
-  readonly number: WhatsAppNumber;
-}): React.JSX.Element {
+function Linked({ control, number }: NumberProps): React.JSX.Element {
   const [replacing, setReplacing] = useState(false);
   return (
     <div className="flex flex-col gap-6">
@@ -532,10 +657,7 @@ function Linked({
           {number.healthy ? null : (
             <Banner tone="danger" message={tn('repair.number.brokenText')} />
           )}
-          <FactGrid>
-            <Fact label={tn('repair.number.receives')} value={tn('repair.number.receivesText')} />
-            <Fact label={tn('repair.number.sends')} value={tn('repair.number.sendsText')} />
-          </FactGrid>
+          <Facts number={number} />
           {replacing ? (
             <KeyForm
               control={control}
@@ -560,21 +682,15 @@ function Linked({
         </div>
       </Card>
       <Web />
-      <End control={control} linked />
+      <End control={control} number={number} />
     </div>
   );
 }
 
-/** Ending the link, or giving up on making it; asks first. */
-function End({
-  control,
-  linked,
-}: {
-  readonly control: NumberControl;
-  readonly linked: boolean;
-}): React.JSX.Element {
+/** Ending the link, giving up on making it, or leaving it to the other stores; asks first. */
+function End({ control, number }: NumberProps): React.JSX.Element {
   const [asking, setAsking] = useState(false);
-  const action = tn(linked ? 'repair.number.unlink' : 'repair.number.stop');
+  const { action, title, text } = endingWords(number);
   return (
     // The words, not the hit box, line up with the cards.
     <div className="-ml-2">
@@ -588,8 +704,8 @@ function End({
       />
       <ConfirmDialog
         open={asking}
-        title={tn(linked ? 'repair.number.unlinkTitle' : 'repair.number.stopTitle')}
-        message={tn(linked ? 'repair.number.unlinkText' : 'repair.number.stopText')}
+        title={title}
+        message={text}
         confirmLabel={action}
         cancelLabel={t('core.action.back')}
         closeLabel={tn('repair.number.close')}

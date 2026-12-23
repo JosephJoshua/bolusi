@@ -2516,6 +2516,12 @@ export interface WhatsappMessages {
   words: string;
 }
 
+export interface WhatsappPersonalStores {
+  connectionId: string;
+  storeId: string;
+  tenantId: string;
+}
+
 export interface WhatsappSends {
   chargeCategory: string | null;
   charged: boolean | null;
@@ -2743,5 +2749,6 @@ export interface DB {
   whatsappContacts: WhatsappContacts;
   whatsappLimitAlerts: WhatsappLimitAlerts;
   whatsappMessages: WhatsappMessages;
+  whatsappPersonalStores: WhatsappPersonalStores;
   whatsappSends: WhatsappSends;
 }

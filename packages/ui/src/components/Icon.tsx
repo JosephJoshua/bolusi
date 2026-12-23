@@ -265,6 +265,10 @@ export const ICON_GLYPHS = Object.freeze({
   openFile: 'open-in-new',
   /** Why a part broke: it came faulty from its supplier, or it broke in the store. */
   supplierFault: 'truck-alert-outline',
+  /** Why a claim's phone came back: the part failed, the customer damaged it, nothing is wrong. */
+  partFault: 'package-variant-remove',
+  customerFault: 'account-remove-outline',
+  noFault: 'cellphone-check',
   storeFault: 'store-alert-outline',
   /** How a parcel travels: the courier and resi of a supplier return. */
   shipping: 'truck-delivery-outline',
