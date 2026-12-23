@@ -177,6 +177,11 @@ export const MONEY_CONFLICT_KEY = {
    * stands (rules.ts `accountUsed`), under the refusal's own key. An owner checks where it went.
    */
   accountClosed: 'money.refusal.accountNotUsable',
+  /**
+   * Money given back at a handover by a phone that had not heard of a new fee or price: it stands
+   * (rules.ts `refundPaidRule`), under the refusal's own key. An owner sets the fee again.
+   */
+  refundedUnheard: 'money.refusal.notCharged',
 } as const;
 
 /** A nota dated more than this many store days before its cost is flagged as old. */

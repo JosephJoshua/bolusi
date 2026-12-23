@@ -10,6 +10,7 @@ import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { NativeTextInput as RNTextInput } from '../text.js';
 import { border, color, radius, size, space, touch, type } from '../tokens.js';
 
+import { CoachedPressable, useCoachTarget, useTypedAnswer } from '../coach.js';
 import { Icon, type IconName } from './Icon.js';
 import { fitWithin } from './TextInput.js';
 
@@ -61,7 +62,7 @@ function RoundButton({
   readonly testID: string;
 }): React.JSX.Element {
   return (
-    <Pressable
+    <CoachedPressable
       testID={`${testID}.${action.id}`}
       accessibilityRole="button"
       accessibilityLabel={action.label}
@@ -90,7 +91,7 @@ function RoundButton({
               : color.textDisabled
         }
       />
-    </Pressable>
+    </CoachedPressable>
   );
 }
 
@@ -109,6 +110,11 @@ export function ChatComposer({
   testID = 'ui.chatComposer',
 }: ChatComposerProps): React.JSX.Element {
   const [focused, setFocused] = useState(false);
+  const target = useCoachTarget(`${testID}.field`, {
+    filled: useTypedAnswer(value, focused),
+    value,
+    field: true,
+  });
   // A web textarea keeps its height; it takes the height its content reports.
   const [webHeight, setWebHeight] = useState<number | null>(null);
   // A textarea never reports shrinking, so a cleared field (just sent) starts again at one line.
@@ -174,6 +180,9 @@ export function ChatComposer({
         </Pressable>
       )}
       <RNTextInput
+        ref={(field) => {
+          target.current = field;
+        }}
         testID={`${testID}.field`}
         accessibilityLabel={accessibilityLabel}
         value={value}

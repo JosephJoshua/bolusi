@@ -1190,6 +1190,43 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     unauthenticated: UNAUTH_DENIED,
     unauthenticatedRequest: unauthLeg('PUT', () => '/v1/ai/reports/tax'),
   },
+  'POST /v1/ai/ahead': {
+    // The forecast is counted as the acting person; another business's person is not one of this device's.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/ai/ahead',
+      init: {
+        method: 'POST',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+        body: JSON.stringify({}),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'the forecast covers only the stores whose books the acting person keeps',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('POST', () => '/v1/ai/ahead'),
+  },
+  'PUT /v1/ai/ahead/settings': {
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/ai/ahead/settings',
+      init: {
+        method: 'PUT',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+        body: JSON.stringify({ payday: 1, safe: null }),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: 'set for the whole business, only by a person who keeps every store’s books',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('PUT', () => '/v1/ai/ahead/settings'),
+  },
   'GET /v1/ai/summary': {
     // The summary is counted as the acting person; another business's person is not one of this device's.
     crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },

@@ -9,6 +9,7 @@ import {
   type ChatConversation,
   type ChatAttachment,
   type ChatCard,
+  type ChatChange,
   type ChatMessage,
   type ChatOverseenConversation,
   type ChatOverseenMessage,
@@ -503,7 +504,12 @@ export function demoOverseen(now: number): {
   };
 }
 
-export function createDemoChatController(initial: ChatState, now: () => number): ChatController {
+export function createDemoChatController(
+  initial: ChatState,
+  now: () => number,
+  /** What becomes of what the person did: it waits for a connection, unless told otherwise. */
+  take: (state: ChatState, change: ChatChange) => ChatState = withChange,
+): ChatController {
   let state = initial;
   let n = 5000;
   const listeners = new Set<() => void>();
@@ -528,14 +534,14 @@ export function createDemoChatController(initial: ChatState, now: () => number):
     openDirect(peerId) {
       const conversationId = directConversationId(state.userId, peerId);
       if (!state.conversations.has(conversationId)) {
-        set(withChange(state, { changeId: next(), type: 'direct.open', peerId }));
+        set(take(state, { changeId: next(), type: 'direct.open', peerId }));
       }
       return conversationId;
     },
     createGroup(title, memberIds) {
       const conversationId = next();
       set(
-        withChange(state, {
+        take(state, {
           changeId: next(),
           type: 'group.create',
           conversationId,
@@ -551,7 +557,7 @@ export function createDemoChatController(initial: ChatState, now: () => number):
     send(conversationId, body, replyTo = null, media = [], card = null, more = {}) {
       const messageId = more.messageId ?? next();
       set(
-        withChange(state, {
+        take(state, {
           changeId: next(),
           type: 'message.send',
           messageId,
@@ -568,21 +574,20 @@ export function createDemoChatController(initial: ChatState, now: () => number):
       return messageId;
     },
     edit: (messageId, body) =>
-      set(withChange(state, { changeId: next(), type: 'message.edit', messageId, body })),
+      set(take(state, { changeId: next(), type: 'message.edit', messageId, body })),
     remove: (messageId) =>
-      set(withChange(state, { changeId: next(), type: 'message.delete', messageId })),
+      set(take(state, { changeId: next(), type: 'message.delete', messageId })),
     mute: (conversationId, muted) =>
-      set(withChange(state, { changeId: next(), type: 'mute', conversationId, muted })),
-    ack: (messageId) =>
-      set(withChange(state, { changeId: next(), type: 'message.ack', messageId })),
+      set(take(state, { changeId: next(), type: 'mute', conversationId, muted })),
+    ack: (messageId) => set(take(state, { changeId: next(), type: 'message.ack', messageId })),
     setTask: (messageId, assigneeId, dueDay) =>
-      set(withChange(state, { changeId: next(), type: 'task.set', messageId, assigneeId, dueDay })),
+      set(take(state, { changeId: next(), type: 'task.set', messageId, assigneeId, dueDay })),
     doneTask: (messageId, done) =>
-      set(withChange(state, { changeId: next(), type: 'task.done', messageId, done })),
+      set(take(state, { changeId: next(), type: 'task.done', messageId, done })),
     removeTask: (messageId) =>
-      set(withChange(state, { changeId: next(), type: 'task.remove', messageId })),
+      set(take(state, { changeId: next(), type: 'task.remove', messageId })),
     react: (messageId, emoji) =>
-      set(withChange(state, { changeId: next(), type: 'message.react', messageId, emoji })),
+      set(take(state, { changeId: next(), type: 'message.react', messageId, emoji })),
     markRead(conversationId) {
       const conversation = state.conversations.get(conversationId);
       if (conversation === undefined || conversation.unread === 0) return;

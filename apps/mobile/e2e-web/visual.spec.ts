@@ -121,6 +121,16 @@ const MATRIX: readonly Row[] = [
     testId: 'beranda-screen',
     text: 'Belum terhubung internet. Angka muncul lagi setelah terhubung.',
   },
+  // Perkiraan uang: short, enough, too few records to estimate, and no connection.
+  { screen: 'ahead', state: 'short', testId: 'ahead-steps', text: 'Yang dapat Anda lakukan' },
+  { screen: 'ahead', state: 'enough', testId: 'ahead-chart', text: 'Batas aman' },
+  { screen: 'ahead', state: 'early', testId: 'ahead-unset', text: 'Perkiraan belum siap' },
+  {
+    screen: 'ahead',
+    state: 'offline',
+    testId: 'ahead-failure',
+    text: 'Perlu internet untuk melihat perkiraan uang.',
+  },
   // Laporan: each store beside last month; money by method and age; with no connection it says so.
   { screen: 'reports', state: 'stores', testId: 'reports-table-stores', text: 'Toko Abepura' },
   { screen: 'reports', state: 'money', testId: 'reports-table-methods', text: 'QRIS' },
@@ -598,6 +608,42 @@ test('Tanya AI: pay, attendance, goods on their way, changes and chats are read 
       await check(page, 'screens', `assistant-${name}-${String(at + 1)}`);
     }
   }
+});
+
+test('Tanya AI: a price list goes with the question and is held against what was paid', async ({
+  page,
+}) => {
+  await open(page, 'assistant', 'ready');
+  const add = async (source: 'file' | 'document'): Promise<void> => {
+    await page.getByTestId('assistant-composer.attach').click();
+    await page.getByTestId(`assistant-photo-source-${source}`).click();
+  };
+  await page.getByTestId('assistant-composer.attach').click();
+  await expect(page.getByTestId('assistant-photo-source-document')).toBeVisible();
+  await check(page, 'screens', 'assistant-file-sources');
+  await page.getByTestId('assistant-photo-source-document').click();
+  await expect(page.getByTestId('assistant-staged-file-0')).toBeVisible();
+  await check(page, 'screens', 'assistant-file-staged');
+  await add('file');
+  await add('document');
+  await expect(page.getByTestId('assistant-composer.attach')).toHaveCount(0);
+  await check(page, 'screens', 'assistant-file-most');
+  await page.getByTestId('assistant-staged-file-remove-1').click();
+  await page.getByTestId('assistant-staged-remove-0').click();
+  await page.getByTestId('assistant-composer.field').first().fill('Apa saja yang naik?');
+  await page.getByTestId('assistant-composer.send').click();
+  const turn = page.getByTestId('assistant-turn').last();
+  await expect(turn.getByTestId('assistant-asked-files')).toBeVisible();
+  await expect(turn.getByTestId('assistant-list')).toBeVisible();
+  await check(page, 'screens', 'assistant-file-answer');
+  await turn.getByText('jika barangnya sama').scrollIntoViewIfNeeded();
+  await check(page, 'screens', 'assistant-file-doubt');
+  await add('document');
+  await add('document');
+  await page.getByTestId('assistant-staged-file-remove-0').click();
+  await page.getByTestId('assistant-composer.send').click();
+  await expect(page.getByTestId('assistant-turn').last()).toContainText('kata sandi');
+  await check(page, 'screens', 'assistant-file-locked');
 });
 
 test('Tanya AI: a photo goes with the question and opens whole from it', async ({ page }) => {

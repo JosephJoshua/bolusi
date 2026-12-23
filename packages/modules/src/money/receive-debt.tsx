@@ -112,9 +112,10 @@ export function useDebtReceipt(balances: readonly NamedBalance[]): DebtReceipt {
       : several
         ? allocatePayments(
             payment.taken.payments,
-            balances.map((one) => ({
+            balances.map((one, index) => ({
               document: { kind: one.documentKind, id: one.documentId, label: one.documentLabel },
               owed: Math.max(0, one.balance),
+              payer: deposit?.payers[index],
             })),
           )
         : [{ document, payments: [...payment.taken.payments] }];

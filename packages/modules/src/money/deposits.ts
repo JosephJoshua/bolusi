@@ -7,6 +7,7 @@ import type { SignedOperation } from '@bolusi/schemas';
 
 import { DEPOSIT_DOCUMENT_KIND, MONEY_OP, SYSTEM_ACCOUNT } from './constants.js';
 import type { MoneyDatabase } from './schema.js';
+import { REPAIR_OP } from '../repair/constants.js';
 import { customerRecords } from '../shared/same-customer.js';
 
 type Db = Pick<Kysely<MoneyDatabase>, 'selectFrom'>;
@@ -37,21 +38,68 @@ interface ArrivalDatabase {
   readonly operations: {
     readonly entityId: string;
     readonly type: string;
+    readonly storeId: string | null;
     readonly deviceId: string;
+    readonly payload: unknown;
+    readonly serverSeq: string | number | bigint;
     readonly receivedAt: string | number | bigint;
   };
 }
 
 /**
- * What other devices took out of this customer's deposit (spent on a sale or gave back in cash) that
- * reached the server after `knownFrom` (what this phone had pulled by the time it made the op): money
- * the phone could not have known was gone. Two phones offline that each spend or hand back the same deposit both stand, as
- * the goods or the cash have left; the customer then owes the difference.
+ * Every record of the customer as a phone that knew the server's log up to `knownFrom` reads them:
+ * the ones joined now, and any another device parted from them since.
+ */
+export async function depositRecordsKnown(
+  db: Kysely<MoneyDatabase & ArrivalDatabase>,
+  op: Pick<SignedOperation, 'storeId' | 'deviceId'>,
+  customerId: string,
+  knownFrom: number,
+): Promise<readonly string[]> {
+  const storeId = op.storeId ?? '';
+  const records = await customerRecords(db, storeId);
+  const parted = await db
+    .selectFrom('operations as o')
+    .select((eb) => [
+      'o.entityId',
+      eb
+        .selectFrom('operations as joined')
+        .select(sql<string>`joined.payload ->> 'into'`.as('into'))
+        .whereRef('joined.entityId', '=', 'o.entityId')
+        .where('joined.type', '=', REPAIR_OP.customerJoined)
+        .whereRef('joined.serverSeq', '<', 'o.serverSeq')
+        .orderBy('joined.serverSeq', 'desc')
+        .limit(1)
+        .as('into'),
+    ])
+    .where('o.type', '=', REPAIR_OP.customerSeparated)
+    .where('o.storeId', '=', storeId)
+    .where('o.deviceId', '!=', op.deviceId)
+    .where('o.receivedAt', '>', knownFrom)
+    .execute();
+  const known = new Set(records.all(customerId));
+  let size = 0;
+  while (known.size > size) {
+    size = known.size;
+    for (const { entityId, into } of parted) {
+      if (into === null || !(known.has(entityId) || known.has(into))) continue;
+      for (const id of [...records.all(entityId), ...records.all(into)]) known.add(id);
+    }
+  }
+  return [...known];
+}
+
+/**
+ * What other devices took out of these records' deposit (spent on a sale, gave back in cash, or
+ * cancelled as never paid in) that reached the server after `knownFrom` (what this phone had pulled
+ * by the time it made the op): money the phone could not have known was gone. Two phones offline
+ * that each spend or hand back the same deposit both stand, as the goods or the cash have left; the
+ * customer then owes the difference.
  */
 export async function depositTakenUnseen(
   db: Kysely<MoneyDatabase & ArrivalDatabase>,
   op: Pick<SignedOperation, 'storeId' | 'deviceId'>,
-  customerId: string,
+  customerIds: readonly string[],
   knownFrom: number,
 ): Promise<number> {
   const row = await db
@@ -62,16 +110,26 @@ export async function depositTakenUnseen(
     .where('l.storeId', '=', op.storeId ?? '')
     .where('l.account', '=', SYSTEM_ACCOUNT.receivable)
     .where('l.documentKind', '=', DEPOSIT_DOCUMENT_KIND)
-    .where('l.documentId', 'in', [...(await customerRecords(db, op.storeId ?? '')).all(customerId)])
-    .where('e.voidedAt', 'is', null)
+    .where('l.documentId', 'in', [...customerIds])
     .where((eb) =>
       eb.or([
         eb.and([
+          eb('e.voidedAt', 'is', null),
           eb('e.kind', '=', 'payment_received'),
           eb('e.account', '=', SYSTEM_ACCOUNT.customerDeposits),
           eb('o.type', '=', MONEY_OP.paymentReceived),
         ]),
-        eb.and([eb('e.kind', '=', 'refund_paid'), eb('o.type', '=', MONEY_OP.refundPaid)]),
+        eb.and([
+          eb('e.voidedAt', 'is', null),
+          eb('e.kind', '=', 'refund_paid'),
+          eb('o.type', '=', MONEY_OP.refundPaid),
+        ]),
+        // Its reversal is what the deposit lost.
+        eb.and([
+          eb('e.kind', '=', 'payment_received'),
+          eb('e.documentKind', '=', DEPOSIT_DOCUMENT_KIND),
+          eb('o.type', '=', MONEY_OP.paymentVoided),
+        ]),
       ]),
     )
     .where('o.deviceId', '!=', op.deviceId)

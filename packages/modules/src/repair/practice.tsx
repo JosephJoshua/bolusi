@@ -23,8 +23,9 @@ import { opensAttention } from './flows.js';
 import type { RepairKey } from './i18n.js';
 import { PRACTICE_PHOTO, PRACTICE_RECEIPT, PRACTICE_SIGNATURE } from './practice-photo.js';
 import type { RepairPrinting, RepairRuntime } from './runtime.js';
+export * from './practice-chat.js';
 import type { SalesPort } from '../sales/runtime.js';
-import type { PracticeStart } from './start.js';
+import type { PracticeWork } from './start.js';
 
 /** How long the bar says what practice held back. */
 const HELD_SAID_MS = 5_000;
@@ -59,7 +60,7 @@ export function practiceNames(
  * Who a person is in the made-up store: whoever there does the work most like theirs. It says which
  * servisan, sales and requests there are theirs, never what they may do.
  */
-function practiceRole({ tasks, hasPermission }: PracticeStart): DemoRepairRole {
+function practiceRole({ tasks, hasPermission }: PracticeWork): DemoRepairRole {
   if (OWNER_POWER_PERMISSIONS.some(hasPermission)) return 'owner';
   // The payments to check there came in at the counter, and nobody checks their own.
   if (opensAttention({ hasPermission }) || hasPermission(MONEY_PERMISSION.checkPayments)) {
@@ -74,7 +75,7 @@ function practiceRole({ tasks, hasPermission }: PracticeStart): DemoRepairRole {
  * what whoever it is told of may do too, so its steps are the ones it tells.
  */
 function practisedPermissions(
-  { hasPermission, limitOf }: PracticeStart,
+  { hasPermission, limitOf }: PracticeWork,
   lessonAs: DemoRepairRole | undefined,
 ): NonNullable<DemoRepairOptions['practising']> {
   const { permissions }: { readonly permissions: readonly string[] } =
@@ -121,7 +122,7 @@ function withoutLostCarts(sales: SalesPort): SalesPort {
 
 /** The made-up store with the places and jobs this person has in the real one, fresh each time. */
 export function practiceRuntime(
-  start: PracticeStart,
+  start: PracticeWork,
   now: number,
   /** Who a lesson is told of; left out to try things freely. */
   lessonAs?: DemoRepairRole,
@@ -183,7 +184,7 @@ function heard<P extends { readonly run: (...args: never[]) => Promise<unknown> 
 
 /** One practice, from opening it to leaving it. */
 export function usePractice(
-  start: PracticeStart,
+  start: PracticeWork,
   clock: () => number,
   /** Told each command that went through and each message or print held back, which is how a lesson knows its job is done. */
   onDone?: CommandHeard,

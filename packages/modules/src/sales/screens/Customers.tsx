@@ -99,6 +99,7 @@ import type { DocumentPrinter, ReceiptPrinter } from '../../screen-kit/index.js'
 import { CustomerPayStep } from './CustomerPayStep.js';
 import { DepositBackStep, DepositTakeStep } from './CustomerDeposit.js';
 import { KtpFact, KtpStep, KtpViewStep } from './CustomerKtp.js';
+import { reachable } from '../../repair/contact.js';
 import { depositAccess } from '../customer-deposit.js';
 import { sendByWhatsApp } from './ReceiptActions.js';
 import type { ExchangeStart } from '../sale-exchange.js';
@@ -871,7 +872,7 @@ function CustomerBody({
   const sales = useCustomerSales(row.id);
   const deposits = depositAccess(useRepairRuntime().hasPermission);
   // Money is left only by someone the store can reach.
-  const reachable = (row.phone ?? '').trim() !== '';
+  const canReach = reachable([row, ...row.joined]);
   const bill = useCustomerBill(row, owedRows);
   const [billFailed, setBillFailed] = useState(false);
   const sendBill = (): void => {
@@ -955,7 +956,7 @@ function CustomerBody({
             </Text>
           )}
         </Fact>
-        {reachable && (row.deposit > 0 || deposits.take) ? (
+        {canReach && (row.deposit > 0 || deposits.take) ? (
           <Fact
             label={tsales('sales.deposit.label')}
             value={row.deposit > 0 ? formatMoney(row.deposit) : tsales('sales.deposit.none')}

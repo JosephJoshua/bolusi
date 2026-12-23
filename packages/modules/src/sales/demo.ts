@@ -687,6 +687,10 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   const orderLinks = new Map<string, string>();
   /** Each customer's kept KTPs, newest first. */
   const ktps = new Map<string, readonly CustomerKtpRow[]>();
+  const ktpsOf = (customerId: string): readonly CustomerKtpRow[] =>
+    recordsOf(customerId)
+      .flatMap((one) => ktps.get(one.id) ?? [])
+      .sort((a, b) => b.recordedAt - a.recordedAt);
   let linkSeeded = false;
   const seedLinkOrder = (): void => {
     if (linkSeeded) return;
@@ -1285,7 +1289,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
                     updatedAt: null,
                     orderCode: orderLinks.get(row.id) ?? null,
                     joined: joinedTo(row.id),
-                    ktpAt: ktps.get(row.id)?.[0]?.recordedAt ?? null,
+                    ktpAt: ktpsOf(row.id)[0]?.recordedAt ?? null,
                   },
                 ],
           nextCursor: null,
@@ -1296,7 +1300,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           return Promise.reject(new DomainError('PERMISSION_DENIED'));
         }
         return Promise.resolve({
-          rows: ktps.get(String(input['customerId'])) ?? [],
+          rows: ktpsOf(String(input['customerId'])),
           nextCursor: null,
         });
       }

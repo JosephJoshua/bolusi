@@ -269,9 +269,9 @@ export function StaffDemo({
         change((all) => all.map((m) => (m.id === userId ? { ...m, active } : m)));
       }}
       onMakePin={setPinFor}
-      practiceOf={(userId) => (
+      practiceOf={(userId, name, ask) => (
         <RepairRuntimeProvider runtime={practised}>
-          <PracticeProgress userId={userId} />
+          <PracticeProgress userId={userId} name={name} ask={ask} />
         </RepairRuntimeProvider>
       )}
       webLogin={{

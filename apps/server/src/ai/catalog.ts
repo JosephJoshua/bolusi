@@ -143,7 +143,7 @@ function ticketFilter(filter: AiFilters): RawBuilder<boolean>[] {
 }
 
 /** The store day an epoch-ms column falls on, as `YYYY-MM-DD`. */
-function dayOf(column: RawBuilder<unknown>): RawBuilder<string> {
+export function dayOf(column: RawBuilder<unknown>): RawBuilder<string> {
   return sql<string>`to_char(to_timestamp((${column} + ${STORE_OFFSET_MS}) / 1000.0) AT TIME ZONE 'UTC', 'YYYY-MM-DD')`;
 }
 

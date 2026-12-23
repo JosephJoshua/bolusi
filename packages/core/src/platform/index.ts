@@ -5,7 +5,7 @@ export * from './operations.js';
 export * from './projections/conflicts.js';
 export * from './projections/user-prefs.js';
 export * from './projections/search-words.js';
-export { PRACTICE_LATER } from './projections/practice-marks.js';
+export { PRACTICE_LATER, PRACTICE_LATER_OWN_PHONE } from './projections/practice-marks.js';
 export * from './commands.js';
 export * from './queries.js';
 export * from './module.js';

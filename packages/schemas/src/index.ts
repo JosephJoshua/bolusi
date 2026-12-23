@@ -19,6 +19,7 @@ export * from './booking-page.js';
 export * from './qris.js';
 export * from './ai.js';
 export * from './reports.js';
+export * from './ahead.js';
 export * from './app-screens.js';
 export * from './ask.js';
 export * from './drafts.js';

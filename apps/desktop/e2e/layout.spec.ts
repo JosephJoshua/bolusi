@@ -68,7 +68,7 @@ async function check(name: string, allow: readonly LayoutRule[] = []): Promise<v
 for (const [width, height] of LAYOUT_WALK_SIZES) {
   test(layoutWalkTitle(width, height), async () => {
     // One walk through every main screen, each checked and shot: longer than one screen's test.
-    test.setTimeout(300_000);
+    test.setTimeout(480_000);
     const env = { ...process.env, BOLUSI_DESKTOP_DEMO: '1', BOLUSI_DESKTOP_DATA_DIR: DATA_DIR };
     // A fake webcam, for the photos the screens take.
     const args = ['--no-sandbox', '--use-fake-device-for-media-stream'];
@@ -802,6 +802,20 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await check(`reports-month-reopen-${size}`);
     await page.getByTestId('desktop.reports.monthDialog.submit').click();
     await expect(page.getByTestId('desktop.reports.monthBar')).toContainText('Belum ditutup');
+    // Perkiraan uang: the card on Ringkasan opens it; the payday and Batas aman are changed in place.
+    await page.getByTestId('nav.beranda').click();
+    await expect(page.getByTestId('desktop.beranda.ahead')).toContainText('kurang');
+    await page.getByTestId('desktop.beranda.ahead.open').click();
+    await expect(page.getByTestId('desktop.ahead.steps')).toBeVisible();
+    await check(`ahead-short-${size}`);
+    await page.getByTestId('desktop.ahead.settings').scrollIntoViewIfNeeded();
+    await check(`ahead-lower-${size}`);
+    await page.getByTestId('desktop.ahead.settings.change').click();
+    await expect(page.getByTestId('desktop.ahead.form')).toBeVisible();
+    await check(`ahead-settings-${size}`);
+    await page.getByTestId('desktop.ahead.form.save').click();
+    await expect(page.getByTestId('desktop.ahead.form')).toBeHidden();
+    await page.getByTestId('nav.reports').click();
     // Pajak: off until the owner turns it on, then each month's omzet and PPh final for the year.
     await page.getByRole('tab', { name: 'Pajak' }).click();
     await page.getByTestId('desktop.reports.tax').waitFor();
@@ -945,6 +959,10 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByRole('tab', { name: /Metode atau laci nonaktif/ }).click();
     await page.getByTestId('repair.desk.attention.accountCloseds').waitFor();
     await check(`perlu-dicek-account-closed-${size}`);
+    // A DP given back before the counter heard of a new fee.
+    await page.getByRole('tab', { name: /Belum dipotong biaya/ }).click();
+    await page.getByTestId('repair.desk.attention.refundedUnheards').waitFor();
+    await check(`perlu-dicek-refunded-unheard-${size}`);
     // A month of a monthly cost waits: "Catat" opens Kas's store-cost form filled in.
     await page.getByRole('tab', { name: /Biaya rutin belum dicatat/ }).click();
     await page.getByTestId('repair.desk.attention.recurringCosts').waitFor();
@@ -1843,6 +1861,54 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.waitForTimeout(250);
     await shoot(page, { path: path.join(ARTIFACTS, `assistant-photo-open-${size}.png`) });
     await page.keyboard.press('Escape');
+    // A price list dropped on the page goes with the question; one that needs a password says so.
+    await page.getByTestId('desktop.assistant.new').click();
+    const dropFile = (name: string, only?: 'dragover'): Promise<void> =>
+      listAsk.evaluate(
+        (element, { name, only }) => {
+          const dataTransfer = new DataTransfer();
+          const bytes = new Uint8Array(84_000);
+          bytes.set(name.endsWith('.pdf') ? [0x25, 0x50, 0x44, 0x46] : [0x50, 0x4b]);
+          dataTransfer.items.add(new File([bytes], name));
+          for (const type of only === undefined ? ['dragover', 'drop'] : [only]) {
+            element.dispatchEvent(
+              new DragEvent(type, { dataTransfer, bubbles: true, cancelable: true }),
+            );
+          }
+        },
+        { name, only },
+      );
+    await dropFile('Daftar harga LCD Desember.xlsx', 'dragover');
+    await expect(page.getByTestId('desktop.assistant.drop')).toBeVisible();
+    await shoot(page, { path: path.join(ARTIFACTS, `assistant-file-drop-${size}.png`) });
+    await dropFile('Daftar harga LCD Desember.xlsx');
+    await expect(page.getByTestId('desktop.assistant.stagedFiles')).toBeVisible();
+    await check(`assistant-file-staged-${size}`);
+    await page.getByTestId('desktop.assistant.photo.add').click();
+    await check(`assistant-file-sources-${size}`);
+    await page.keyboard.press('Escape');
+    await page.getByTestId('desktop.assistant.composer.send').click();
+    await expect(lastTurn().getByTestId('desktop.assistant.answer')).toBeVisible();
+    // The menu just closed gives the focus back only where nothing else has taken it, so the
+    // button's name tag does not come back over the answer.
+    await page.mouse.move(700, 300);
+    await expect(page.getByRole('tooltip')).toHaveCount(0);
+    await check(`assistant-file-answer-${size}`);
+    await expect(lastTurn()).toContainText('jika barangnya sama');
+    await lastTurn().getByText('jika barangnya sama').scrollIntoViewIfNeeded();
+    await check(`assistant-file-doubt-${size}`);
+    for (const name of ['Daftar harga.xlsx', 'Nota November.pdf', 'Mutasi rekening toko pusat.csv'])
+      await dropFile(name);
+    await check(`assistant-file-most-${size}`);
+    await dropFile('Daftar harga lagi.xlsx', 'dragover');
+    await shoot(page, { path: path.join(ARTIFACTS, `assistant-file-drop-full-${size}.png`) });
+    await dropFile('Daftar harga lagi.xlsx');
+    while ((await page.getByTestId('desktop.assistant.stagedFile.remove').count()) > 0)
+      await page.getByTestId('desktop.assistant.stagedFile.remove').first().click();
+    await dropFile('Daftar harga terkunci.xlsx');
+    await page.getByTestId('desktop.assistant.composer.send').click();
+    await expect(lastTurn()).toContainText('kata sandi');
+    await check(`assistant-file-locked-${size}`);
     // What it is told to remember shows under the answer and in its list, and is forgotten there.
     await page.getByTestId('desktop.assistant.new').click();
     await listAsk
@@ -2611,13 +2677,15 @@ for (const [width, height] of [
     // Clear of the window's top bar, even at 1024 x 520.
     expect((await answer.boundingBox())?.y ?? 0).toBeGreaterThanOrEqual(40);
     // Tolak and Setujui stand side by side.
-    const [reject, approve] = await Promise.all(
-      ['reject', 'approve'].map((id) =>
-        page.getByTestId(`approvals.desk.dialog.${id}`).boundingBox(),
-      ),
-    );
-    // The row may still be settling into place between the two readings.
-    expect(Math.abs((reject?.y ?? 0) - (approve?.y ?? Infinity))).toBeLessThan(2);
+    // Read again until the dialog has settled: it may still move between the two readings.
+    await expect(async () => {
+      const [reject, approve] = await Promise.all(
+        ['reject', 'approve'].map((id) =>
+          page.getByTestId(`approvals.desk.dialog.${id}`).boundingBox(),
+        ),
+      );
+      expect(Math.abs((reject?.y ?? 0) - (approve?.y ?? Infinity))).toBeLessThan(1);
+    }).toPass({ timeout: 5_000 });
     await check(`perlu-dicek-cashout-${size}`);
     await answer.getByRole('button', { name: 'Setujui', exact: true }).click();
     await expect(answer).toHaveCount(0);

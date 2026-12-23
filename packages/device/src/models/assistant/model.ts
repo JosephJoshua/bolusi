@@ -6,6 +6,8 @@ import {
   type AiDraft,
   type AiMemory,
   type AskChoice,
+  type AskedFile,
+  type AskFileTrouble,
   type AskLook,
   type AskRes,
   type AskStep,
@@ -20,6 +22,7 @@ import {
 import { formatDayTime, t } from '@bolusi/i18n';
 
 import { aiDayName } from '../ai-limits/model.js';
+import { fileSize } from '../chat/words.js';
 
 import {
   answerBlocks,
@@ -127,9 +130,11 @@ export function forgottenLater(
 /** Why there is no answer, as the screen says it. */
 export type AssistantFailure = 'offline' | 'denied' | 'budget' | 'unavailable';
 
+/** The same of a question: also that a file of it cannot be read. */
+export type AskFailure = AssistantFailure | `file.${AskFileTrouble}`;
+
 export type AssistantOutcome =
-  | { readonly kind: 'answered'; readonly answer: AssistantAnswer }
-  | { readonly kind: AssistantFailure };
+  { readonly kind: 'answered'; readonly answer: AssistantAnswer } | { readonly kind: AskFailure };
 
 /** What one look-up looks at: "servisan masuk", "laporan Penjualan", "servisan “S1A-0100”". */
 function lookText(look: AskLook): string {
@@ -139,8 +144,10 @@ function lookText(look: AskLook): string {
     case 'report':
       return t('auth.assistant.look.report', { report: t(`auth.reports.tab.${look.report}`) });
     case 'sum':
+    case 'ahead':
     case 'app':
     case 'draft':
+    case 'file':
       return t(`auth.assistant.look.${look.kind}`);
     default: {
       const what = t(`auth.assistant.look.${look.kind}`);
@@ -211,6 +218,7 @@ export interface AssistantTurn {
   readonly helpful: boolean | null;
   /** The photos sent with it, by the id each is read under. */
   readonly photos: readonly string[];
+  readonly files: readonly AskedFile[];
   /** When a reminder said it by itself ("Hari ini 08.00"); null where the person asked. */
   readonly reminded: string | null;
 }
@@ -371,6 +379,7 @@ export function conversationTurns(res: ConversationRes): readonly AssistantTurn[
     hidden: turn.hidden === true,
     helpful: turn.helpful,
     photos: turn.photos ?? [],
+    files: turn.files ?? [],
     reminded: turn.reminded === true ? formatDayTime(turn.askedAt) : null,
   }));
 }
@@ -384,13 +393,27 @@ export function assistantKept(
   return conversationId === null || turnId === null ? null : { conversationId, turnId };
 }
 
+/** What a file of a question is and how large: "Excel · 120 KB". */
+export function fileDetail(file: Pick<AskedFile, 'name' | 'kind' | 'sizeBytes'>): string {
+  const kind = file.kind === 'pdf' ? 'pdf' : /\.xl\w+$/i.test(file.name) ? 'sheet' : 'csv';
+  return `${t(`auth.assistant.file.${kind}`)} · ${fileSize(file.sizeBytes)}`;
+}
+
 /** Asking the same again may bring an answer. */
-export const retriable = (reason: AssistantFailure): boolean =>
+export const retriable = (reason: AskFailure): boolean =>
   reason === 'offline' || reason === 'unavailable';
 
 /** Why no answer came, as the screen says it. */
-export function assistantFailure(reason: AssistantFailure): string {
-  return t(`auth.assistant.failure.${reason}`);
+export function assistantFailure(reason: AskFailure): string {
+  switch (reason) {
+    case 'file.unreadable':
+    case 'file.locked':
+    case 'file.empty':
+    case 'file.tooLarge':
+      return t(`auth.assistant.${reason}`);
+    default:
+      return t(`auth.assistant.failure.${reason}`);
+  }
 }
 
 /** What asking the server to write down a question asked out loud came to. */

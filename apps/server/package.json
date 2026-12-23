@@ -44,9 +44,11 @@
     "@hono/zod-validator": "catalog:",
     "@noble/curves": "catalog:",
     "@noble/hashes": "catalog:",
+    "@napi-rs/canvas": "catalog:",
     "aws4fetch": "1.0.20",
     "hash-wasm": "4.12.0",
     "hono": "catalog:",
+    "pdfjs-dist": "catalog:",
     "ws": "catalog:",
     "zod": "catalog:"
   },
@@ -59,6 +61,7 @@
     "@types/node": "catalog:",
     "@types/ws": "catalog:",
     "eslint": "catalog:",
+    "fflate": "catalog:",
     "kysely": "catalog:",
     "tsx": "catalog:"
   }

@@ -161,3 +161,8 @@ export function sameCustomer(
     name(a.name) === name(b.name)
   );
 }
+
+/** Whether the store has a number for a customer, on any of their records. */
+export function reachable(records: readonly { readonly phone: string | null }[]): boolean {
+  return records.some((record) => (record.phone ?? '').trim() !== '');
+}

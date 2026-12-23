@@ -341,7 +341,8 @@ method. Xendit cannot withdraw a dynamic QR, so "Batalkan QR" is the server's ow
 mark; a QR paid after it is still recorded and shows as an overpayment to give
 back. The server also sweeps every unpaid QR with Xendit every 30 seconds (a
 definer lookup across tenants, like token auth), so a payment is recorded even
-with no webhook and no device asking. Where a connected QRIS method exists it is
+with no webhook and no device asking. One it could not ask about in time (an outage)
+is still asked about for three days. Where a connected QRIS method exists it is
 the default on a new payment line. `test/integration/xendit-live.test.ts` runs
 the flow against Xendit's test mode when `XENDIT_TEST_SECRET_KEY` holds a test
 key.
@@ -371,7 +372,7 @@ from another number is answered 503, so WhatsApp sends it again after the owner 
 number. Then the API key is checked with Dualhook, sealed with `PAYMENT_SECRETS_KEY`, and never
 shown again. Without that key and `PUBLIC_URL` nothing can be linked. Every hour the server asks
 Dualhook how each number is, and the page says when one can no longer send. A personal number whose
-person is no longer a main owner is unlinked then.
+person is no longer a main owner is unlinked then, and its stores' messages are switched off.
 
 ## Current limits
 

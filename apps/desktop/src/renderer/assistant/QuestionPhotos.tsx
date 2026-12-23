@@ -4,21 +4,12 @@ import { t } from '@bolusi/i18n';
 import {
   useQuestionPhoto,
   type ChatPhotos,
-  type ChatPhotoSource,
   type QuestionPhoto,
   type ThumbnailState,
 } from '@bolusi/modules/screen-kit';
-import {
-  IconButton,
-  Menu,
-  PhotoFace,
-  PhotoViewer,
-  Spinner,
-  type PhotoLabels,
-} from '@bolusi/ui-web';
-import { ASK_PHOTOS_MAX } from '@bolusi/schemas';
+import { PhotoFace, PhotoViewer, Spinner, type PhotoLabels } from '@bolusi/ui-web';
 import { clsx } from 'clsx';
-import { Camera, ImagePlus, X, type LucideIcon } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 
 const TEST_ID = 'desktop.assistant';
@@ -46,52 +37,6 @@ function Photo({
   readonly alt: string;
 }): React.JSX.Element {
   return <PhotoFace state={useQuestionPhoto(photo)} labels={labels()} alt={alt} fromTop />;
-}
-
-const SOURCE: Record<ChatPhotoSource, { icon: LucideIcon; label: () => string }> = {
-  camera: { icon: Camera, label: () => t('auth.chat.photo.camera') },
-  file: { icon: ImagePlus, label: () => t('auth.chat.photo.computer') },
-};
-
-/** The button before the field that adds a photo; null where none can be added now. */
-export function AddPhoto({
-  photos,
-  onAdded,
-}: {
-  readonly photos: ChatPhotos;
-  /** Back to the field, to say what is asked of it. */
-  readonly onAdded: () => void;
-}): React.JSX.Element | null {
-  const [only, ...others] = photos.sources;
-  if (only === undefined) return null;
-  const add = (source: ChatPhotoSource): void => {
-    photos.add(source);
-    onAdded();
-  };
-  const label = t('auth.chat.photo.add');
-  const button = (
-    <IconButton
-      icon={ImagePlus}
-      label={label}
-      {...(others.length === 0 ? { onClick: () => add(only) } : {})}
-      data-testid={`${TEST_ID}.photo.add`}
-    />
-  );
-  return others.length === 0 ? (
-    button
-  ) : (
-    <Menu
-      align="start"
-      tooltip={{ label, side: 'top' }}
-      trigger={button}
-      items={photos.sources.map((source) => ({
-        key: source,
-        label: SOURCE[source].label(),
-        icon: SOURCE[source].icon,
-        onSelect: () => add(source),
-      }))}
-    />
-  );
 }
 
 /** The photos going with the next question, each with a way to leave it out. */
@@ -138,11 +83,6 @@ export function StagedPhotos({
           ) : null}
         </ul>
       )}
-      {photos.staged.length === ASK_PHOTOS_MAX ? (
-        <p className="text-small text-text-muted">
-          {t('auth.assistant.photo.most', { count: ASK_PHOTOS_MAX })}
-        </p>
-      ) : null}
       {viewing === null || photos.staged[viewing] === undefined ? null : (
         <Viewer
           photos={photos.staged}
@@ -151,11 +91,6 @@ export function StagedPhotos({
           onClose={() => setViewing(null)}
         />
       )}
-      {photos.failed ? (
-        <p className="text-small text-danger" role="status" data-testid={`${TEST_ID}.photo.failed`}>
-          {t('auth.chat.photo.failed')}
-        </p>
-      ) : null}
     </>
   );
 }

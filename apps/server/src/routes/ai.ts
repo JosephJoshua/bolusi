@@ -50,6 +50,9 @@ import {
   OverviewReq,
   MonthCloseReq,
   TaxSettingsReq,
+  AheadReq,
+  AheadSettings,
+  type AheadRes,
   ReportReq,
   StockElsewhereReq,
   type OftenFaultyRes,
@@ -73,15 +76,17 @@ import { requireDevice } from '../auth/principal.js';
 import { AiBudgetError, limitKey, loadLimits, monthOf, monthSpend } from '../ai/budget.js';
 import { answerAs, askPerson, keeperOf, scopeOf, type AskingScope } from '../ai/asking.js';
 import {
-  dropPhotos,
+  askedBytes,
+  dropAsked,
   dropUnkept,
   ownsPhoto,
-  photoBytes,
   photoParts,
   photosAgain,
   photosIn,
   storePhotos,
 } from '../ai/ask-photos.js';
+import { filesAgain, filesIn, readAsked, storeFiles } from '../ai/ask-files.js';
+import { createFileReader } from '../files/reader.js';
 import {
   forgetMemory,
   keeps,
@@ -95,6 +100,7 @@ import { runMeasure } from '../ai/catalog.js';
 import { chartQuery } from '../ai/charts.js';
 import { overviewCards } from '../ai/overview.js';
 import { closeMonth, reopenMonth, runReport } from '../reports/reports.js';
+import { aheadSettings, aheadStores, countAhead, saveAheadSettings } from '../reports/ahead.js';
 import { keepsAllBooks, saveTaxSettings, taxSettings } from '../reports/tax.js';
 import {
   conversationHistory,
@@ -166,6 +172,7 @@ const READABLE_MIME = new Set(['image/jpeg', 'image/png', 'image/webp']);
 export function createAiRouter(deps: ServerDeps) {
   const withTenant = createWithTenant(deps.forTenant);
   const blobStore: BlobStore = mediaBlobStore();
+  const readFile = createFileReader();
 
   /** What the acting person may ask AI about (ai/asking.ts). */
   async function askingScope(c: Context<AppEnv>, db: TenantDb, gate?: string) {
@@ -781,6 +788,73 @@ export function createAiRouter(deps: ServerDeps) {
           }),
         ),
       )
+      // Perkiraan uang (reports/ahead.ts): the money at the end of each of the next 30 days and what
+      // to do about it, in one store or every store whose books the person keeps; owners only.
+      .post('/ahead', zJson(AheadReq), (c) =>
+        withIdentityErrors(c, () =>
+          withTenant(c, async (db) => {
+            const tenantId = tenantIdFromContext(c);
+            const scope = await askingScope(c, db, PLATFORM_PERMISSION.viewOverview);
+            const { storeId } = c.req.valid('json');
+            const readable = await aheadStores(scope.readable);
+            const storeIds = storeId === undefined ? readable : [storeId];
+            if (storeIds.length === 0 || !storeIds.every((id) => readable.includes(id))) {
+              throw new ApiError('PERMISSION_DENIED');
+            }
+            const every = await db
+              .selectFrom('stores')
+              .select(['id', 'name'])
+              .orderBy('name')
+              .execute();
+            const { body } = await countAhead(db, {
+              tenantId,
+              storeIds,
+              now: deps.now(),
+              whole: every.every((store) => storeIds.includes(store.id)),
+            });
+            return c.json({
+              ...body,
+              stores: every.filter((store) => readable.includes(store.id)),
+              deviceStoreId: requireDevice(c).storeId,
+              canChange: every.every((store) => readable.includes(store.id)),
+            } satisfies AheadRes);
+          }),
+        ),
+      )
+      // The payday and "Batas aman": the whole business's, set as Pajak is.
+      .put('/ahead/settings', zJson(AheadSettings), (c) =>
+        withIdentityErrors(c, () =>
+          withTenant(c, async (db) => {
+            const tenantId = tenantIdFromContext(c);
+            const scope = await askingScope(c, db, PLATFORM_PERMISSION.viewOverview);
+            const readable = await aheadStores(scope.readable);
+            const every = await db.selectFrom('stores').select('id').execute();
+            if (!every.every((store) => readable.includes(store.id))) {
+              throw new ApiError('PERMISSION_DENIED');
+            }
+            requireDecisionProof(scope.actor, MONEY_PERMISSION.recordAccountMoney);
+            const now = deps.now();
+            const before = await aheadSettings(db);
+            await saveAheadSettings(db, {
+              tenantId,
+              settings: c.req.valid('json'),
+              userId: scope.userId,
+              nowMs: now,
+            });
+            const after = await aheadSettings(db);
+            await appendAudit(db, tenantId, {
+              actorUserId: scope.userId,
+              action: 'ahead.changed',
+              entityType: 'ahead_settings',
+              entityId: null,
+              before,
+              after,
+              at: now,
+            });
+            return c.json(after);
+          }),
+        ),
+      )
       // The evening summary's figures (ai/summary.ts): a store day, today by default, each figure
       // beside the store's usual day, counted as the person; no model, no cost.
       .get('/summary', zQuery(SummaryReq), (c) =>
@@ -940,6 +1014,7 @@ export function createAiRouter(deps: ServerDeps) {
             conversationId,
             offered,
             photos = [],
+            files = [],
           } = c.req.valid('json');
           const sent = photoParts(photos);
           const { person, turns } = await withTenant(c, async (db) => {
@@ -954,7 +1029,19 @@ export function createAiRouter(deps: ServerDeps) {
             return { person, turns: earlier };
           });
           const again = await photosAgain(blobStore, tenantId, turns);
-          const history = turns.map((turn) => ({ ...turn, photos: again.get(turn.turnId) ?? [] }));
+          const filesRead = await filesAgain(blobStore, tenantId, turns);
+          const history = turns.map((turn) => ({
+            ...turn,
+            photos: again.get(turn.turnId) ?? [],
+            filesRead: filesRead.get(turn.turnId) ?? [],
+          }));
+          const sentFiles = await readAsked(
+            readFile,
+            files,
+            { tenantId, userId: person.userId },
+            deps.now(),
+            c.req.raw.signal,
+          );
           const caller = { tenantId, storeId, userId: person.userId };
 
           /** The question answered and kept, telling `follow` what it is doing as it goes. */
@@ -971,6 +1058,7 @@ export function createAiRouter(deps: ServerDeps) {
                 person,
                 scope: (db) => askingScope(c, db),
                 photos: sent,
+                files: sentFiles,
               },
               {
                 call: (request, onText) =>
@@ -986,6 +1074,11 @@ export function createAiRouter(deps: ServerDeps) {
             if (follow.signal?.aborted === true) throw new AiAbortedError();
             const today = storeDayOf(deps.now());
             const photoIds = await storePhotos(blobStore, tenantId, sent, deps.now());
+            const fileIds = sentFiles.map(({ id }) => id);
+            await storeFiles(blobStore, tenantId, sentFiles).catch(async (error: unknown) => {
+              await dropUnkept(blobStore, tenantId, photoIds);
+              throw error;
+            });
             const kept = await withTenant(c, async (db) =>
               keepTurn(db, {
                 tenantId,
@@ -996,11 +1089,12 @@ export function createAiRouter(deps: ServerDeps) {
                 answer: words,
                 ...answered,
                 photoIds,
+                files: sentFiles,
                 today,
                 now: deps.now(),
               }),
             ).catch(async (error: unknown) => {
-              await dropUnkept(blobStore, tenantId, photoIds);
+              await dropUnkept(blobStore, tenantId, [...photoIds, ...fileIds]);
               throw error;
             });
             return {
@@ -1095,8 +1189,11 @@ export function createAiRouter(deps: ServerDeps) {
               throw new ApiError('NOT_FOUND');
             }
             // The files first: were one to stay, so does the conversation, to be deleted again.
-            const photos = await photosIn(db, scope.userId, id);
-            await dropPhotos(blobStore, tenantIdFromContext(c), photos);
+            const kept = [
+              ...(await photosIn(db, scope.userId, id)),
+              ...(await filesIn(db, scope.userId, id)),
+            ];
+            await dropAsked(blobStore, tenantIdFromContext(c), kept);
             await deleteConversation(db, scope.userId, id);
           });
           return c.body(null, 204);
@@ -1114,7 +1211,7 @@ export function createAiRouter(deps: ServerDeps) {
               (await ownsPhoto(db, scope.userId, id, photoId));
             if (!found) throw new ApiError('NOT_FOUND');
           });
-          const bytes = await photoBytes(blobStore, tenantIdFromContext(c), photoId);
+          const bytes = await askedBytes(blobStore, tenantIdFromContext(c), photoId);
           return c.body(bytes, 200, {
             'Content-Type': 'image/jpeg',
             'Cache-Control': 'private, no-store',

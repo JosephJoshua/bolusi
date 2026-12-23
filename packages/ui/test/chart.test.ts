@@ -25,6 +25,13 @@ describe('niceTicks', () => {
     expect(niceTicks(3, 4, true)).toEqual([0, 1, 2, 3]);
   });
 
+  it('goes on below zero in the same steps', () => {
+    expect(niceTicks(16_000_000, 4, false, -2_940_000)).toEqual([
+      -5_000_000, 0, 5_000_000, 10_000_000, 15_000_000, 20_000_000,
+    ]);
+    expect(niceTicks(0, 4, false, -8)).toEqual([-8, -6, -4, -2, 0]);
+  });
+
   it('draws an empty chart on a scale of one rather than dividing by zero', () => {
     expect(niceTicks(0)).toEqual([0, 1]);
   });
@@ -78,6 +85,8 @@ describe('columns', () => {
     expect(yOf(0, 10, box)).toBe(120);
     expect(yOf(10, 10, box)).toBe(20);
     expect(yOf(-5, 10, box)).toBe(120);
+    expect(yOf(-10, 10, box, -10)).toBe(120);
+    expect(yOf(0, 10, box, -10)).toBe(70);
   });
 });
 
