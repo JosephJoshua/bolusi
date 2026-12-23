@@ -14,7 +14,13 @@
  * `SegmentedControl` (one answer, radios) and `CheckGrid` (several, checkboxes) draw with it.
  */
 import { useState } from 'react';
-import { StyleSheet, useWindowDimensions, View, type LayoutChangeEvent } from 'react-native';
+import {
+  Platform,
+  StyleSheet,
+  useWindowDimensions,
+  View,
+  type LayoutChangeEvent,
+} from 'react-native';
 
 import { CoachedPressable } from '../coach.js';
 import { gridColumns } from '../grid.js';
@@ -122,6 +128,9 @@ const styles = StyleSheet.create({
   // Until every label is measured each cell takes its label's own width, never squeezed, so its
   // text reports its one-line width.
   natural: { flexGrow: 0, flexShrink: 0 },
+  // The cells still move to their columns: in a browser a press that starts on one now would end
+  // beside it and pick nothing.
+  placing: { pointerEvents: 'none' },
   cell: {
     // Once measured, each cell takes the same fixed width (below), so a short last row keeps the
     // columns.
@@ -233,7 +242,7 @@ export function OptionGrid<V extends string>({
 
   return (
     <View
-      style={styles.grid}
+      style={[styles.grid, Platform.OS === 'web' && !ready ? styles.placing : null]}
       accessibilityRole={role === 'radio' ? 'radiogroup' : undefined}
       testID={testID}
       onLayout={onLayout}
