@@ -1,6 +1,11 @@
-// Linking a store's own WhatsApp number through Dualhook, and looking after the link.
+// Linking the WhatsApp number a store sends from through Dualhook, and looking after the link.
 //
-// 1. An owner types the store's number. Bolusi makes the number's own address (incoming.ts) and the
+// It is the store's own number, or a main owner's own WhatsApp for one who serves customers from it.
+// That one belongs to the person, who has one and picks each store it speaks for
+// (whatsapp_personal_stores); its chats are theirs alone (lookup.ts, replies.ts). It speaks for a
+// store only while they are a main owner.
+//
+// 1. An owner types the number. Bolusi makes the number's own address (incoming.ts) and the
 //    token that goes with it, and both are typed at Dualhook.
 // 2. The number is linked at Dualhook with the store's phone. Its first event proves that messages
 //    arrive, and names the number and its WhatsApp account as Meta knows them.
@@ -15,8 +20,13 @@
 import { randomBytes } from 'node:crypto';
 
 import type { TenantDb } from '@bolusi/db-server';
-import { whatsAppNumber } from '@bolusi/modules/repair';
-import type { WhatsAppNumber } from '@bolusi/schemas';
+import {
+  REPAIR_OP,
+  REPAIR_STORE_MESSAGES_ENTITY,
+  toStoreMessages,
+  whatsAppNumber,
+} from '@bolusi/modules/repair';
+import type { OwnWhatsApp, WhatsAppNumber } from '@bolusi/schemas';
 
 import type { ActingUser } from '../auth/acting-user.js';
 import { hasPermission, requirePermission } from '../auth/permissions.js';
@@ -25,12 +35,16 @@ import type { ServerDeps } from '../deps.js';
 import { ApiError } from '../errors.js';
 import { PermissionDeniedError } from '../identity/denial-audit.js';
 import { TENANT_ADMIN_PERMISSION } from '../identity/permissions.js';
+import { lockTenantCounter } from '../oplog/server-seq.js';
 import type { SecretSealer } from '../qris/seal.js';
+import { announceChange } from '../realtime/announce.js';
+import { recordPublicWrite } from '../sync/public-write.js';
 import { uuidv7 } from '../uuidv7.js';
 
 import type { DualhookAccount } from './dualhook.js';
 import { webhookSecretContext, webhookVerifyToken } from './incoming.js';
 import type { WhatsAppConnectionRef } from './port.js';
+import { maySpeakForStores, storeConnection } from './sends.js';
 
 /** What a connection's sealed key is bound to: copied onto another row, it does not open. */
 export const apiKeyContext = (tenantId: string, connectionId: string): string =>
@@ -54,6 +68,7 @@ function ready(deps: LinkDeps) {
 const COLUMNS = [
   'id',
   'storeId',
+  'userId',
   'phoneNumber',
   'connectedAt',
   'healthy',
@@ -65,6 +80,64 @@ const COLUMNS = [
 const current = (db: TenantDb) =>
   db.selectFrom('whatsappConnections').select(COLUMNS).where('disconnectedAt', 'is', null);
 type Row = NonNullable<Awaited<ReturnType<ReturnType<typeof current>['executeTakeFirst']>>>;
+
+const forStores = (db: TenantDb, connectionId: string) =>
+  db
+    .selectFrom('whatsappPersonalStores as p')
+    .innerJoin('stores as s', 's.id', 'p.storeId')
+    .select(['p.storeId', 's.name'])
+    .where('p.connectionId', '=', connectionId)
+    .orderBy('s.name')
+    .execute();
+
+/** The number the store sends from, or is about to: its own, or an owner's own WhatsApp. */
+async function numberOf(db: TenantDb, storeId: string): Promise<Row | undefined> {
+  const own = await current(db).where('storeId', '=', storeId).executeTakeFirst();
+  if (own !== undefined) return own;
+  return current(db)
+    .where('id', 'in', (eb) =>
+      eb.selectFrom('whatsappPersonalStores').select('connectionId').where('storeId', '=', storeId),
+    )
+    .executeTakeFirst();
+}
+
+interface Shown {
+  readonly acting: ActingUser;
+  readonly storeId: string;
+  readonly publicUrl: string;
+  readonly sealer: SecretSealer;
+}
+
+/** The number as one person sees it at one store. */
+async function shown(
+  db: TenantDb,
+  row: Row,
+  { acting, storeId, publicUrl, sealer }: Shown,
+): Promise<WhatsAppNumber> {
+  const { tenantId, userId } = acting;
+  const number = view(tenantId, row, publicUrl, sealer);
+  if (row.userId === null) return number;
+  const otherStores = (await forStores(db, row.id))
+    .filter((one) => one.storeId !== storeId)
+    .map((one) => one.name);
+  if (row.userId === userId) return { ...number, whose: 'mine', otherStores };
+  const { name } = await db
+    .selectFrom('users')
+    .select('name')
+    .where('id', '=', row.userId)
+    .executeTakeFirstOrThrow();
+  const speaks = await maySpeakForStores(db, { tenantId, userId: row.userId });
+  return {
+    ...number,
+    // Whoever holds these can write chats in that person's name.
+    setup: null,
+    otherNumber: null,
+    healthy: number.healthy && speaks,
+    whose: 'colleague',
+    personName: name,
+    otherStores,
+  };
+}
 
 function view(tenantId: string, row: Row, publicUrl: string, sealer: SecretSealer): WhatsAppNumber {
   const linked = row.connectedAt !== null;
@@ -85,6 +158,9 @@ function view(tenantId: string, row: Row, publicUrl: string, sealer: SecretSeale
           },
     otherNumber: row.otherNumber,
     healthy: row.healthy,
+    whose: 'store',
+    personName: null,
+    otherStores: [],
   };
 }
 
@@ -103,7 +179,7 @@ export async function storeNumber(
   deps: LinkDeps,
   acting: ActingUser,
   storeId: string,
-): Promise<WhatsAppNumber | null> {
+): Promise<{ readonly number: WhatsAppNumber | null; readonly own: OwnWhatsApp | null }> {
   const { tenantId, userId } = acting;
   return deps.forTenant(tenantId, async (db) => {
     const asked = { userId, tenantId, storeId: null, permissionId: TENANT_ADMIN_PERMISSION };
@@ -117,102 +193,60 @@ export async function storeNumber(
         reason: 'not_granted',
       });
     }
-    const { publicUrl, whatsappSealer } = ready(deps);
+    const { publicUrl, whatsappSealer: sealer } = ready(deps);
     requireHere(acting, storeId);
-    const row = await current(db).where('storeId', '=', storeId).executeTakeFirst();
-    if (row === undefined) return null;
-    const number = view(tenantId, row, publicUrl, whatsappSealer);
-    return acting.provesDecisions ? number : { ...number, setup: null };
+    const row = await numberOf(db, storeId);
+    if (row !== undefined) {
+      const number = await shown(db, row, { acting, storeId, publicUrl, sealer });
+      return { number: acting.provesDecisions ? number : { ...number, setup: null }, own: null };
+    }
+    const mine = await current(db).where('userId', '=', userId).executeTakeFirst();
+    if (mine === undefined) return { number: null, own: null };
+    const stores = (await forStores(db, mine.id)).map((one) => one.name);
+    return { number: null, own: { phoneNumber: mine.phoneNumber, stores } };
   });
 }
 
-/** Starts linking a store's number, or corrects the number while it has not been heard from. */
+/**
+ * Starts linking the store's number or the actor's own WhatsApp, corrects the number while it has not
+ * been heard from, or has the store send from the actor's own WhatsApp linked before.
+ */
 export async function startLinking(
   deps: LinkDeps,
   acting: ActingUser,
-  asked: { readonly storeId: string; readonly phoneNumber: string },
+  asked: { readonly storeId: string; readonly phoneNumber: string; readonly personal: boolean },
 ): Promise<WhatsAppNumber> {
-  const { tenantId } = acting;
+  const { tenantId, userId } = acting;
   const phoneNumber = whatsAppNumber(asked.phoneNumber);
   if (phoneNumber === null) throw new ApiError('VALIDATION_FAILED');
   return deps
     .forTenant(tenantId, async (db) => {
       await requireOwner(db, acting);
-      const { publicUrl, whatsappSealer } = ready(deps);
-      const { storeId } = asked;
+      const { publicUrl, whatsappSealer: sealer } = ready(deps);
+      const { storeId, personal } = asked;
       requireHere(acting, storeId);
+      // Held to the end, so a store is never given two numbers at once.
       const store = await db
         .selectFrom('stores')
         .select('id')
         .where('id', '=', storeId)
+        .forNoKeyUpdate()
         .executeTakeFirst();
       if (store === undefined) throw new ApiError('NOT_FOUND');
-      const known = await current(db).where('storeId', '=', storeId).forUpdate().executeTakeFirst();
-      if (known !== undefined) {
-        if (known.phoneNumber === phoneNumber) {
-          return view(tenantId, known, publicUrl, whatsappSealer);
-        }
-        if (known.phoneNumberId !== null) throw new ApiError('WHATSAPP_ALREADY_LINKED');
+      const there = await numberOf(db, storeId);
+      if (there !== undefined && there.userId !== (personal ? userId : null)) {
+        throw new ApiError('WHATSAPP_ALREADY_LINKED');
+      }
+      const row = await started(db, deps, sealer, acting, { storeId, phoneNumber, personal });
+      if (personal) {
+        // One left from a number that is no longer linked.
+        await db.deleteFrom('whatsappPersonalStores').where('storeId', '=', storeId).execute();
         await db
-          .updateTable('whatsappConnections')
-          .set({ phoneNumber, otherNumber: null })
-          .where('id', '=', known.id)
+          .insertInto('whatsappPersonalStores')
+          .values({ storeId, tenantId, connectionId: row.id })
           .execute();
-        const corrected = { ...known, phoneNumber, otherNumber: null };
-        return view(tenantId, corrected, publicUrl, whatsappSealer);
       }
-      const before = await db
-        .selectFrom('whatsappConnections')
-        .select(['id', 'phoneNumber', 'phoneNumberId', 'webhookSecretSealed'])
-        .where('storeId', '=', storeId)
-        .orderBy('id', 'desc')
-        .limit(1)
-        .forUpdate()
-        .executeTakeFirst();
-      // Its chats stay with the number they were written to.
-      if (
-        before !== undefined &&
-        before.webhookSecretSealed !== null &&
-        (before.phoneNumberId === null || before.phoneNumber === phoneNumber)
-      ) {
-        const again = await db
-          .updateTable('whatsappConnections')
-          .set({
-            phoneNumber,
-            connectedAt: null,
-            disconnectedAt: null,
-            healthy: false,
-            healthAt: null,
-            phoneNumberId: null,
-            businessId: null,
-            apiKeySealed: null,
-            otherNumber: null,
-            connectedBy: acting.userId,
-          })
-          .where('id', '=', before.id)
-          .returning(COLUMNS)
-          .executeTakeFirstOrThrow();
-        return view(tenantId, again, publicUrl, whatsappSealer);
-      }
-      const id = uuidv7(deps.now());
-      const row: Row = {
-        id,
-        storeId,
-        phoneNumber,
-        connectedAt: null,
-        healthy: false,
-        phoneNumberId: null,
-        otherNumber: null,
-        webhookSecretSealed: whatsappSealer.seal(
-          randomBytes(32).toString('base64url'),
-          webhookSecretContext(tenantId, id),
-        ),
-      };
-      await db
-        .insertInto('whatsappConnections')
-        .values({ ...row, tenantId, connectedBy: acting.userId })
-        .execute();
-      return view(tenantId, row, publicUrl, whatsappSealer);
+      return shown(db, row, { acting, storeId, publicUrl, sealer });
     })
     .catch((error: unknown) => {
       // Two devices started it at once: the other one's is the store's.
@@ -221,7 +255,97 @@ export async function startLinking(
     });
 }
 
-const byId = (db: TenantDb, id: string) => current(db).where('id', '=', id);
+/** The connection of the store, or of the person, for this number: the one there is, or a new one. */
+async function started(
+  db: TenantDb,
+  deps: LinkDeps,
+  sealer: SecretSealer,
+  { tenantId, userId }: ActingUser,
+  asked: { readonly storeId: string; readonly phoneNumber: string; readonly personal: boolean },
+): Promise<Row> {
+  const { phoneNumber, personal } = asked;
+  const [owner, ownerId] = personal
+    ? (['userId', userId] as const)
+    : (['storeId', asked.storeId] as const);
+  const known = await current(db).where(owner, '=', ownerId).forUpdate().executeTakeFirst();
+  if (known?.phoneNumber === phoneNumber) return known;
+  // Dualhook tells one address about a number, so a second link of it would never hear anything.
+  const elsewhere = await current(db).where('phoneNumber', '=', phoneNumber).executeTakeFirst();
+  if (elsewhere !== undefined) throw new ApiError('WHATSAPP_NUMBER_IN_USE');
+  if (known !== undefined) {
+    if (known.phoneNumberId !== null) throw new ApiError('WHATSAPP_ALREADY_LINKED');
+    return db
+      .updateTable('whatsappConnections')
+      .set({ phoneNumber, otherNumber: null })
+      .where('id', '=', known.id)
+      .returning(COLUMNS)
+      .executeTakeFirstOrThrow();
+  }
+  const before = await db
+    .selectFrom('whatsappConnections')
+    .select(['id', 'phoneNumber', 'phoneNumberId', 'webhookSecretSealed'])
+    .where(owner, '=', ownerId)
+    .orderBy('id', 'desc')
+    .limit(1)
+    .forUpdate()
+    .executeTakeFirst();
+  // Its chats stay with the number they were written to.
+  if (
+    before !== undefined &&
+    before.webhookSecretSealed !== null &&
+    (before.phoneNumberId === null || before.phoneNumber === phoneNumber)
+  ) {
+    return db
+      .updateTable('whatsappConnections')
+      .set({
+        phoneNumber,
+        connectedAt: null,
+        disconnectedAt: null,
+        healthy: false,
+        healthAt: null,
+        phoneNumberId: null,
+        businessId: null,
+        apiKeySealed: null,
+        otherNumber: null,
+        connectedBy: userId,
+      })
+      .where('id', '=', before.id)
+      .returning(COLUMNS)
+      .executeTakeFirstOrThrow();
+  }
+  const id = uuidv7(deps.now());
+  return db
+    .insertInto('whatsappConnections')
+    .values({
+      id,
+      tenantId,
+      storeId: personal ? null : asked.storeId,
+      userId: personal ? userId : null,
+      phoneNumber,
+      healthy: false,
+      webhookSecretSealed: sealer.seal(
+        randomBytes(32).toString('base64url'),
+        webhookSecretContext(tenantId, id),
+      ),
+      connectedBy: userId,
+    })
+    .returning(COLUMNS)
+    .executeTakeFirstOrThrow();
+}
+
+/** The stores a connection speaks for; none that a shared device may not touch. */
+async function storesOf(
+  db: TenantDb,
+  acting: ActingUser,
+  row: { readonly id: string; readonly storeId: string | null } | undefined,
+): Promise<[string, ...string[]]> {
+  if (row === undefined) throw new ApiError('NOT_FOUND');
+  const stores =
+    row.storeId === null ? (await forStores(db, row.id)).map((one) => one.storeId) : [row.storeId];
+  const here = stores.find((one) => acting.deviceStoreId === null || acting.deviceStoreId === one);
+  if (here === undefined) throw new ApiError('NOT_FOUND');
+  return [here, ...stores.filter((one) => one !== here)];
+}
 
 /** Keeps the number's key once Dualhook takes it; a linked number's key can be replaced. */
 export async function saveKey(
@@ -231,14 +355,16 @@ export async function saveKey(
   apiKey: string,
 ): Promise<WhatsAppNumber> {
   const { tenantId } = acting;
-  const row = await deps.forTenant(tenantId, async (db) => {
+  const { row, storeId } = await deps.forTenant(tenantId, async (db) => {
     await requireOwner(db, acting);
-    const found = await byId(db, id).executeTakeFirst();
-    requireHere(acting, found?.storeId ?? null);
-    return found!;
+    const found = await current(db).where('id', '=', id).executeTakeFirst();
+    const [here] = await storesOf(db, acting, found);
+    // Another owner's own WhatsApp takes their key from them alone.
+    if (found!.userId !== null && found!.userId !== acting.userId) throw new ApiError('NOT_FOUND');
+    return { row: found!, storeId: here };
   });
-  const { publicUrl, whatsappSealer, whatsappHealth } = ready(deps);
-  const { phoneNumberId } = row;
+  const { publicUrl, whatsappSealer: sealer, whatsappHealth } = ready(deps);
+  const { phoneNumberId, userId: personId, phoneNumber } = row;
   if (phoneNumberId === null) throw new ApiError('WHATSAPP_NOT_HEARD');
   // Outside a transaction: an answer can take seconds.
   const health = await whatsappHealth({ phoneNumberId, apiKey });
@@ -248,7 +374,7 @@ export async function saveKey(
     const saved = await db
       .updateTable('whatsappConnections')
       .set({
-        apiKeySealed: whatsappSealer.seal(apiKey, apiKeyContext(tenantId, id)),
+        apiKeySealed: sealer.seal(apiKey, apiKeyContext(tenantId, id)),
         healthy: health === 'works',
         // Newer than an hourly look still under way with the key before it.
         healthAt: deps.now(),
@@ -259,28 +385,98 @@ export async function saveKey(
       .returning(COLUMNS)
       .executeTakeFirst();
     if (saved === undefined) throw new ApiError('NOT_FOUND');
-    return view(tenantId, saved, publicUrl, whatsappSealer);
+    if (personId !== null) {
+      // Linked as a store's before, its old chats were the store's staff's to read. Now that it is
+      // proven to be this person's own, they are theirs alone too.
+      await db
+        .updateTable('whatsappConnections')
+        .set({ storeId: null, userId: personId })
+        .where('phoneNumber', '=', phoneNumber)
+        .where('storeId', 'is not', null)
+        .where('disconnectedAt', 'is not', null)
+        .execute();
+    }
+    return shown(db, saved, { acting, storeId, publicUrl, sealer });
   });
 }
 
-/** Ends the link on this side: nothing more is taken from the number or sent from it. */
-export async function unlink(deps: LinkDeps, acting: ActingUser, id: string): Promise<void> {
-  await deps.forTenant(acting.tenantId, async (db) => {
-    await requireOwner(db, acting);
-    // One already ended is what was asked: its first answer was lost, or another device did it.
-    const row = await db
-      .selectFrom('whatsappConnections')
-      .select('storeId')
-      .where('id', '=', id)
-      .executeTakeFirst();
-    requireHere(acting, row?.storeId ?? null);
+/** Nothing more is taken from the number or sent from it. */
+async function end(db: TenantDb, id: string, now: number): Promise<void> {
+  await db
+    .updateTable('whatsappConnections')
+    .set({ disconnectedAt: now, healthy: false, apiKeySealed: null })
+    .where('id', '=', id)
+    .where('disconnectedAt', 'is', null)
+    .execute();
+}
+
+/**
+ * The store stops using the number, which ends the link on this side unless other stores still send
+ * from it. A store left with no number has its automatic messages switched off: left on, intake would
+ * go on asking about them and every one would fail.
+ */
+export async function unlink(
+  deps: ServerDeps,
+  acting: ActingUser,
+  id: string,
+  storeId: string,
+): Promise<void> {
+  const { tenantId } = acting;
+  const switchedOff = await deps.tenantPushQueue(tenantId, () =>
+    deps.forTenant(tenantId, async (db) => {
+      await lockTenantCounter(db, tenantId);
+      await requireOwner(db, acting);
+      requireHere(acting, storeId);
+      const row = await db
+        .selectFrom('whatsappConnections')
+        .select(['storeId', 'userId'])
+        .where('id', '=', id)
+        // Another store may be starting to use it.
+        .forUpdate()
+        .executeTakeFirst();
+      if (row === undefined) throw new ApiError('NOT_FOUND');
+      if (row.userId === null) {
+        if (row.storeId !== storeId) throw new ApiError('NOT_FOUND');
+        await end(db, id, deps.now());
+      } else {
+        // One already given up is what was asked: its first answer was lost, or another device did it.
+        await db
+          .deleteFrom('whatsappPersonalStores')
+          .where('storeId', '=', storeId)
+          .where('connectionId', '=', id)
+          .execute();
+        if ((await forStores(db, id)).length === 0) await end(db, id, deps.now());
+      }
+      return switchOff(deps, db, { tenantId, storeId });
+    }),
+  );
+  if (switchedOff) announceChange(deps, [{ tenantId, storeId }]);
+}
+
+/** Switches the store's automatic messages off, when they are on and no number is left to send them. */
+async function switchOff(
+  deps: ServerDeps,
+  db: TenantDb,
+  { tenantId, storeId }: { readonly tenantId: string; readonly storeId: string },
+): Promise<boolean> {
+  const { sends, monthlyLimit } = toStoreMessages(
     await db
-      .updateTable('whatsappConnections')
-      .set({ disconnectedAt: deps.now(), healthy: false, apiKeySealed: null })
-      .where('id', '=', id)
-      .where('disconnectedAt', 'is', null)
-      .execute();
+      .selectFrom('repairStoreMessages')
+      .select(['sends', 'monthlyLimit'])
+      .where('storeId', '=', storeId)
+      .executeTakeFirst(),
+  );
+  if (!sends || (await storeConnection(db, storeId)) !== null) return false;
+  const taken = await recordPublicWrite(deps, db, tenantId, {
+    storeId,
+    type: REPAIR_OP.storeMessagesChanged,
+    entityType: REPAIR_STORE_MESSAGES_ENTITY,
+    entityId: storeId,
+    schemaVersion: 1,
+    payload: { sends: false, monthlyLimit },
   });
+  if (!taken) throw new Error(`could not switch off the messages of ${storeId}`);
+  return true;
 }
 
 /** What sending from a linked number takes (dualhook.ts); null when it is not linked. */
@@ -305,15 +501,28 @@ export async function dualhookAccount(
 
 type HealthDeps = LinkDeps & Pick<ServerDeps, 'authDirectory'>;
 
-/** Asks after every linked number once. No answer changes nothing. */
+/**
+ * Asks after every linked number once. No answer changes nothing. The own WhatsApp of someone who is
+ * no longer a main owner is unlinked.
+ */
 export async function checkLinks(deps: HealthDeps): Promise<void> {
   const { whatsappSealer: sealer, whatsappHealth } = ready(deps);
   for (const tenantId of await deps.authDirectory.findEveningTenants()) {
     try {
       const linked = await deps.forTenant(tenantId, (db) =>
-        current(db).where('connectedAt', 'is not', null).execute(),
+        current(db)
+          // A person's number keeps chats from its first one on, before it is linked.
+          .where((eb) => eb.or([eb('connectedAt', 'is not', null), eb('userId', 'is not', null)]))
+          .execute(),
       );
-      for (const { id } of linked) await checkLink(deps, sealer, whatsappHealth, tenantId, id);
+      for (const { id, userId } of linked) {
+        // Someone who is no longer a main owner cannot unlink their own WhatsApp here any more.
+        const stays =
+          userId === null ||
+          (await deps.forTenant(tenantId, (db) => maySpeakForStores(db, { tenantId, userId })));
+        if (stays) await checkLink(deps, sealer, whatsappHealth, tenantId, id);
+        else await deps.forTenant(tenantId, (db) => end(db, id, deps.now()));
+      }
     } catch (error) {
       console.error('whatsapp link check failed', { tenantId, error });
     }

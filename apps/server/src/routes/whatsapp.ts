@@ -8,10 +8,10 @@
 //
 // Linking the store's number (whatsapp/linking.ts), for the main owner:
 //
-//   GET    /v1/whatsapp/number?storeId=   the store's number, and how far linking it is
-//   POST   /v1/whatsapp/number            start linking a number, or correct it
-//   PUT    /v1/whatsapp/number/:id/key    the partner's key to send with
-//   DELETE /v1/whatsapp/number/:id        end the link
+//   GET    /v1/whatsapp/number?storeId=       the number the store sends from, and how far linking it is
+//   POST   /v1/whatsapp/number                start linking a number, or correct it
+//   PUT    /v1/whatsapp/number/:id/key        the partner's key to send with
+//   DELETE /v1/whatsapp/number/:id?storeId=   the store stops using it, which ends the link of its last
 //
 // And WhatsApp's side, outside /v1 with no bearer token (whatsapp/incoming.ts):
 //
@@ -99,7 +99,7 @@ export function createWhatsAppRouter(deps: ServerDeps) {
             storeId: ticket.storeId,
             permissionId: REPAIR_PERMISSION.intake,
           });
-          return { replies: await customerReplies(db, ticket) };
+          return { replies: await customerReplies(db, ticket, actor.userId) };
         })
         .catch(identityErrors);
       return c.json(body);
@@ -107,8 +107,7 @@ export function createWhatsAppRouter(deps: ServerDeps) {
     .get('/number', async (c) => {
       const storeId = zUuid.safeParse(c.req.query('storeId'));
       if (!storeId.success) throw new ApiError('VALIDATION_FAILED');
-      const number = await storeNumber(deps, await acting(c), storeId.data);
-      return c.json({ number });
+      return c.json(await storeNumber(deps, await acting(c), storeId.data));
     })
     .post('/number', zJson(zWhatsAppNumberBody), async (c) => {
       const body: WhatsAppNumber = await startLinking(deps, await acting(c), c.req.valid('json'));
@@ -120,7 +119,9 @@ export function createWhatsAppRouter(deps: ServerDeps) {
       return c.json(body);
     })
     .delete('/number/:id', async (c) => {
-      await unlink(deps, await acting(c), idParam(c));
+      const storeId = zUuid.safeParse(c.req.query('storeId'));
+      if (!storeId.success) throw new ApiError('VALIDATION_FAILED');
+      await unlink(deps, await acting(c), idParam(c), storeId.data);
       return c.body(null, 204);
     });
 }

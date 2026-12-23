@@ -1,6 +1,6 @@
 /**
- * WhatsAppNumberScreen: "Nomor WhatsApp toko", linking the store's own number through Dualhook. It
- * says what linking changes first, asks for the number, then shows the steps with the two texts
+ * WhatsAppNumberScreen: "Nomor WhatsApp", linking the number the store sends from through Dualhook. It
+ * asks whose it is, the store's or the owner's own, and says what linking changes, asks for the number, then shows the steps with the two texts
  * Dualhook asks for, then the key, and once linked how the number is. Dualhook's own page needs a PC,
  * so the texts are sent to one.
  */
@@ -14,6 +14,7 @@ import {
   Fact,
   FactGrid,
   Icon,
+  IconChoice,
   LoadingState,
   Text,
   TextButton,
@@ -33,21 +34,30 @@ import { tn } from '../i18n.js';
 import { useRepairRuntime } from '../runtime.js';
 import {
   NUMBER_FAILURE_KEY,
+  endingWords,
   keySteps,
   linkChanges,
+  mineHint,
+  numberFacts,
+  numberOwner,
   numberStatus,
+  scanText,
   setupText,
   shownNumber,
+  waitText,
   webSteps,
+  type LinkChange,
+  type NumberKind,
   type NumberStatus,
 } from '../whatsapp-number.js';
 import { useWhatsAppNumber, type NumberControl } from '../whatsapp-number-hook.js';
 import { FlowScreen, Section, repairStyles, type RepairChrome } from './parts.js';
 
-const CHANGE_ICON: Readonly<Record<'phone' | 'pc' | 'reads', IconName>> = {
+const CHANGE_ICON: Readonly<Record<LinkChange, IconName>> = {
   phone: 'phoneDevice',
   pc: 'computer',
   reads: 'aiFinding',
+  sends: 'chat',
 };
 
 export function WhatsAppNumberScreen({
@@ -62,9 +72,10 @@ export function WhatsAppNumberScreen({
   const control = useWhatsAppNumber(useRepairRuntime().whatsAppNumber);
   const [asking, setAsking] = useState(false);
   const [typing, setTyping] = useState(false);
+  const [editing, setEditing] = useState(false);
   const { state } = control;
   const number = state.status === 'ready' ? state.number : null;
-  const linked = number?.step === 'linked';
+  const mayKey = number?.step === 'key' && number.whose !== 'colleague';
   const primary =
     state.status !== 'ready'
       ? null
@@ -78,15 +89,25 @@ export function WhatsAppNumberScreen({
                   if (done) setTyping(false);
                 }),
             }
-          : { label: tn('repair.number.next'), ready: true, press: () => setTyping(true) }
-        : number.step === 'key'
+          : control.own !== null
+            ? {
+                label: tn('repair.number.useHere'),
+                ready: true,
+                press: () => void control.useOwn(),
+              }
+            : {
+                label: tn('repair.number.next'),
+                ready: control.kind !== null,
+                press: () => setTyping(true),
+              }
+        : mayKey
           ? {
               label: tn('repair.number.connect'),
               ready: control.keyTyped,
               press: () => void control.saveKey(),
             }
           : null;
-  const end = tn(linked ? 'repair.number.unlink' : 'repair.number.stop');
+  const ending = number === null ? null : endingWords(number);
   return (
     <FlowScreen
       chrome={chrome}
@@ -100,11 +121,11 @@ export function WhatsAppNumberScreen({
       errorCode={null}
       onClearError={() => undefined}
       overlay={
-        asking ? (
+        asking && ending !== null ? (
           <ConfirmSheet
-            title={tn(linked ? 'repair.number.unlinkTitle' : 'repair.number.stopTitle')}
-            message={tn(linked ? 'repair.number.unlinkText' : 'repair.number.stopText')}
-            confirmLabel={end}
+            title={ending.title}
+            message={ending.text}
+            confirmLabel={ending.action}
             onConfirm={() => {
               setAsking(false);
               void control.unlink();
@@ -119,6 +140,13 @@ export function WhatsAppNumberScreen({
     >
       {state.status === 'loading' ? (
         <LoadingState />
+      ) : state.status === 'failed' && state.reason === 'notReady' ? (
+        // Asking again changes nothing, and the store loses nothing by it.
+        <Banner
+          variant="info"
+          message={`${tn('repair.number.failure.notReady')} ${tn('repair.number.optional')}`}
+          testID={`${testID}.notReady`}
+        />
       ) : state.status === 'failed' ? (
         <View style={styles.group}>
           <Banner
@@ -135,13 +163,23 @@ export function WhatsAppNumberScreen({
         </View>
       ) : number === null ? (
         typing ? (
-          <PhoneField control={control} testID={testID} />
+          <PhoneField control={control} kind={control.kind} testID={testID} />
         ) : (
-          <Changes testID={testID} />
+          <Begin control={control} testID={testID} />
         )
       ) : (
         <>
-          <Heading number={number} />
+          <Heading
+            number={number}
+            onEdit={
+              number.step === 'address' && number.whose !== 'colleague' && !editing
+                ? () => {
+                    control.setPhone('');
+                    setEditing(true);
+                  }
+                : undefined
+            }
+          />
           {control.failure.page === null ? null : (
             <Banner
               variant="danger"
@@ -149,8 +187,16 @@ export function WhatsAppNumberScreen({
               testID={`${testID}.pageFailed`}
             />
           )}
-          {number.step === 'address' ? (
-            <Address control={control} number={number} testID={testID} />
+          {number.whose === 'colleague' ? (
+            <Colleague number={number} testID={testID} />
+          ) : number.step === 'address' ? (
+            <Address
+              control={control}
+              number={number}
+              editing={editing}
+              onEdited={() => setEditing(false)}
+              testID={testID}
+            />
           ) : number.step === 'key' ? (
             <Section title={tn('repair.number.key')} testID={`${testID}.key`}>
               <View style={styles.group}>
@@ -169,7 +215,7 @@ export function WhatsAppNumberScreen({
           )}
           <View style={styles.end}>
             <TextButton
-              label={end}
+              label={ending!.action}
               tone="danger"
               disabled={control.busy}
               onPress={() => setAsking(true)}
@@ -187,11 +233,77 @@ interface PartProps {
   readonly testID: string;
 }
 
-function Changes({ testID }: { readonly testID: string }): React.JSX.Element {
+/** Whose number it is, then what linking that one takes and changes. */
+function Begin({ control, testID }: PartProps): React.JSX.Element {
+  const { kind, own } = control;
+  return (
+    <View style={styles.begin}>
+      {control.failure.page === null ? null : (
+        <Banner
+          variant="danger"
+          message={tn(NUMBER_FAILURE_KEY[control.failure.page])}
+          testID={`${testID}.pageFailed`}
+        />
+      )}
+      <IconChoice
+        label={tn('repair.number.whose')}
+        value={kind}
+        onChange={control.setKind}
+        options={[
+          {
+            value: 'store',
+            icon: 'store',
+            label: tn('repair.number.whoseStore'),
+            hint: tn('repair.number.whoseStoreHint'),
+          },
+          {
+            value: 'mine',
+            icon: 'customer',
+            label: tn('repair.number.whoseMine'),
+            hint: mineHint(control.state.status === 'ready' ? control.state.own : null),
+          },
+        ]}
+        testID={`${testID}.whose`}
+      />
+      {own !== null ? null : (
+        <Text style={repairStyles.muted} testID={`${testID}.optional`}>
+          {tn('repair.number.optional')}
+        </Text>
+      )}
+      {own !== null ? (
+        <Section title={tn('repair.number.ownLinked')} testID={`${testID}.own`}>
+          <FactGrid>
+            {own.stores.length === 0 ? null : (
+              <Fact label={tn('repair.number.alsoFor')} value={own.stores.join(', ')} wide />
+            )}
+          </FactGrid>
+        </Section>
+      ) : kind !== null ? (
+        <>
+          <Section title={tn('repair.number.before')} testID={`${testID}.before`}>
+            <View style={styles.group}>
+              <Text style={styles.sentence}>{tn('repair.number.beforeApp')}</Text>
+              <Text style={repairStyles.muted}>{tn('repair.number.beforeMove')}</Text>
+            </View>
+          </Section>
+          <Changes kind={kind} testID={testID} />
+        </>
+      ) : null}
+    </View>
+  );
+}
+
+function Changes({
+  kind,
+  testID,
+}: {
+  readonly kind: NumberKind;
+  readonly testID: string;
+}): React.JSX.Element {
   return (
     <Section title={tn('repair.number.changes')} testID={`${testID}.changes`}>
       <View style={styles.list}>
-        {linkChanges().map(({ key, title, text }) => (
+        {linkChanges(kind).map(({ key, title, text }) => (
           <View key={key} style={styles.row}>
             <Icon name={CHANGE_ICON[key]} size={size.iconInline} color={color.textMuted} />
             <View style={styles.words}>
@@ -205,20 +317,57 @@ function Changes({ testID }: { readonly testID: string }): React.JSX.Element {
   );
 }
 
-function PhoneField({ control, testID }: PartProps): React.JSX.Element {
+/** Another owner's own WhatsApp: only its person looks after it. */
+function Colleague({
+  number,
+  testID,
+}: {
+  readonly number: WhatsAppNumber;
+  readonly testID: string;
+}): React.JSX.Element {
+  const name = number.personName ?? '';
+  return (
+    <View style={styles.linked}>
+      {number.step !== 'linked' ? (
+        <Text style={repairStyles.muted}>{tn('repair.number.colleagueLinking', { name })}</Text>
+      ) : number.healthy ? null : (
+        <Banner
+          variant="danger"
+          message={tn('repair.number.colleagueBroken', { name })}
+          testID={`${testID}.broken`}
+        />
+      )}
+      <Facts number={number} />
+    </View>
+  );
+}
+
+function Facts({ number }: { readonly number: WhatsAppNumber }): React.JSX.Element {
+  return (
+    <FactGrid>
+      {numberFacts(number).map(({ label, value }) => (
+        <Fact key={label} label={label} value={value} wide />
+      ))}
+    </FactGrid>
+  );
+}
+
+function PhoneField({
+  control,
+  kind,
+  testID,
+}: PartProps & { readonly kind: NumberKind | null }): React.JSX.Element {
   const { phone } = control.failure;
   return (
-    <View style={styles.field}>
-      <TextInput
-        label={tn('repair.number.phone')}
-        value={control.phone}
-        onChangeText={control.setPhone}
-        keyboardType="phone-pad"
-        errorMessage={phone === null ? undefined : tn(NUMBER_FAILURE_KEY[phone])}
-        testID={`${testID}.phone`}
-      />
-      <Text style={repairStyles.muted}>{tn('repair.number.phoneHint')}</Text>
-    </View>
+    <TextInput
+      label={tn(kind === 'mine' ? 'repair.number.myPhone' : 'repair.number.phone')}
+      placeholder={tn('repair.number.example')}
+      value={control.phone}
+      onChangeText={control.setPhone}
+      keyboardType="phone-pad"
+      errorMessage={phone === null ? undefined : tn(NUMBER_FAILURE_KEY[phone])}
+      testID={`${testID}.phone`}
+    />
   );
 }
 
@@ -277,12 +426,31 @@ const STATUS: Readonly<
 };
 
 /** The number and how it is, at the top. */
-function Heading({ number }: { readonly number: WhatsAppNumber }): React.JSX.Element {
+function Heading({
+  number,
+  onEdit,
+}: {
+  readonly number: WhatsAppNumber;
+  readonly onEdit: (() => void) | undefined;
+}): React.JSX.Element {
   const status = numberStatus(number);
+  const owner = numberOwner(number);
   return (
-    <View style={styles.heading}>
-      <Text style={styles.number}>{shownNumber(number.phoneNumber)}</Text>
-      <Chip label={tn(`repair.number.${status}`)} {...STATUS[status]} />
+    <View>
+      <View style={styles.heading}>
+        <Text style={styles.number}>{shownNumber(number.phoneNumber)}</Text>
+        <View style={styles.status}>
+          <Chip label={tn(`repair.number.${status}`)} {...STATUS[status]} />
+          {onEdit === undefined ? null : (
+            <TextButton
+              label={tn('repair.number.edit')}
+              onPress={onEdit}
+              testID="repair.number.edit"
+            />
+          )}
+        </View>
+      </View>
+      {owner === null ? null : <Text style={repairStyles.muted}>{owner}</Text>}
     </View>
   );
 }
@@ -290,22 +458,31 @@ function Heading({ number }: { readonly number: WhatsAppNumber }): React.JSX.Ele
 function Address({
   control,
   number,
+  editing,
+  onEdited,
   testID,
-}: PartProps & { readonly number: WhatsAppNumber }): React.JSX.Element {
-  const [editing, setEditing] = useState(false);
+}: PartProps & {
+  readonly number: WhatsAppNumber;
+  readonly editing: boolean;
+  readonly onEdited: () => void;
+}): React.JSX.Element {
   const { setup, otherNumber } = number;
   return (
     <>
       {editing ? (
         <View style={styles.group}>
-          <PhoneField control={control} testID={testID} />
+          <PhoneField
+            control={control}
+            kind={number.whose === 'mine' ? 'mine' : 'store'}
+            testID={testID}
+          />
           <Button
             label={tn('repair.number.saveEdit')}
             variant="secondary"
             disabled={!control.phoneTyped || control.busy}
             onPress={() =>
               void control.begin().then((done) => {
-                if (done) setEditing(false);
+                if (done) onEdited();
               })
             }
             testID={`${testID}.saveEdit`}
@@ -315,23 +492,12 @@ function Address({
             variant="secondary"
             onPress={() => {
               control.setPhone('');
-              setEditing(false);
+              onEdited();
             }}
             testID={`${testID}.keepNumber`}
           />
         </View>
-      ) : (
-        <View style={styles.start}>
-          <TextButton
-            label={tn('repair.number.edit')}
-            onPress={() => {
-              control.setPhone('');
-              setEditing(true);
-            }}
-            testID={`${testID}.edit`}
-          />
-        </View>
-      )}
+      ) : null}
       <Section title={tn('repair.number.steps')} testID={`${testID}.steps`}>
         <View style={styles.list}>
           <Step
@@ -358,15 +524,11 @@ function Address({
               />
             </View>
           </Step>
-          <Step
-            at={3}
-            title={tn('repair.number.step.scan')}
-            text={tn('repair.number.step.scanText')}
-          />
+          <Step at={3} title={tn('repair.number.step.scan')} text={scanText(number)} />
           <Step
             at={4}
             title={tn('repair.number.step.wait')}
-            text={otherNumber === null ? tn('repair.number.step.waitText') : undefined}
+            text={otherNumber === null ? waitText(number) : undefined}
           >
             {otherNumber !== null ? (
               <Other control={control} number={number} other={otherNumber} testID={testID} />
@@ -441,10 +603,7 @@ function Linked({
           testID={`${testID}.broken`}
         />
       )}
-      <FactGrid>
-        <Fact label={tn('repair.number.receives')} value={tn('repair.number.receivesText')} wide />
-        <Fact label={tn('repair.number.sends')} value={tn('repair.number.sendsText')} wide />
-      </FactGrid>
+      <Facts number={number} />
       {replacing ? (
         <>
           <KeyField control={control} testID={testID} />
@@ -489,7 +648,7 @@ const styles = StyleSheet.create({
   group: { gap: space.md },
   linked: { gap: space.lg, paddingTop: space.lg },
   sends: { paddingTop: space.sm },
-  field: { gap: space.sm },
+  begin: { gap: space.lg },
   waiting: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   // Apart from the steps, so it is not taken for one of them.
   end: { alignItems: 'center', paddingTop: space.xl },
@@ -508,6 +667,7 @@ const styles = StyleSheet.create({
     backgroundColor: color.infoBg,
   },
   atText: { ...type.bodySm, color: color.primary },
+  status: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
   heading: {
     flexDirection: 'row',
     flexWrap: 'wrap',
