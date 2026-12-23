@@ -30,7 +30,6 @@ import type { CardSettlementRow } from '../card-settlements.js';
 import { tm } from '../i18n.js';
 import {
   CHECK_ANSWER_KEY,
-  CHECK_STATE_KEY,
   cardKey,
   cardLine,
   cardPaymentLine,
@@ -193,7 +192,7 @@ function PaymentRow({
               size="compact"
               busy={answering === entry.id}
               disabled={answering !== null && answering !== entry.id}
-              onPress={() => answer(entry, outcome, line.title)}
+              onPress={() => answer(entry, outcome, line.title, 'slip')}
               testID={`${testID}.${outcome}`}
             />
           ))}
@@ -204,7 +203,7 @@ function PaymentRow({
       {line.takenBy === null ? null : <Text style={styles.detail}>{line.takenBy}</Text>}
       {line.state === 'missing' ? (
         <View style={styles.missing} testID={`${testID}.missing`}>
-          <Chip icon="rejected" tone="danger" label={tm(CHECK_STATE_KEY.missing)} />
+          <Chip icon="rejected" tone="danger" label={tm('money.checks.card.missing')} />
           <Text style={styles.detail}>{line.checkedBy}</Text>
         </View>
       ) : null}

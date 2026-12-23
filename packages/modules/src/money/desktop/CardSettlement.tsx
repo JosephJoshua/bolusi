@@ -18,7 +18,6 @@ import { tm } from '../i18n.js';
 import {
   CHECK_ANSWER_KEY,
   CHECK_ANSWER_SPOKEN_KEY,
-  CHECK_STATE_KEY,
   cardLine,
   cardPaymentLine,
   useCardPayments,
@@ -51,16 +50,16 @@ export function CardSettlementDialog({ onDone, onClose }: TaskProps): React.JSX.
           disabled: false,
           testId: `${testId}.fix`,
         }}
+        size="md"
         testId={`${testId}.differs`}
       >
         <Banner tone="warning" message={tm('money.card.differs')} />
-        <div className="grid grid-cols-[1fr_9rem] items-start gap-4">
+        <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-4">
           <div className="flex min-w-0 flex-col gap-2">
             <p className="text-body font-semibold text-text">{tm('money.card.checkSlip')}</p>
             <AmountLine
               label={tm('money.card.total')}
               value={formatMoney(form.differs.amount)}
-              strong
               testId={`${testId}.saved`}
             />
             <p className="text-small text-text-muted">{tm('money.card.differsHint')}</p>
@@ -80,6 +79,7 @@ export function CardSettlementDialog({ onDone, onClose }: TaskProps): React.JSX.
       onClose={onClose}
       submitLabel={tm(form.settled ? 'money.card.done' : 'money.card.save')}
       onSubmit={form.settled ? onClose : form.submit}
+      nothingToKeep={form.settled}
       submitDisabled={!form.settled && (form.gap !== null || form.machine === null)}
       hint={form.settled ? null : form.gap}
       size="md"
@@ -313,7 +313,7 @@ export function CardPaymentsDialog({
                                 data-testid={`${testId}.missing.${entry.id}`}
                               >
                                 <Chip
-                                  label={tm(CHECK_STATE_KEY.missing)}
+                                  label={tm('money.checks.card.missing')}
                                   icon={CircleAlert}
                                   tone="danger"
                                 />
@@ -339,7 +339,7 @@ export function CardPaymentsDialog({
                                 className="w-full"
                                 busy={answering === entry.id}
                                 disabled={answering !== null && answering !== entry.id}
-                                onClick={() => answer(entry, outcome, row.title)}
+                                onClick={() => answer(entry, outcome, row.title, 'slip')}
                                 data-testid={`${testId}.${outcome}.${entry.id}`}
                               />
                             ))}

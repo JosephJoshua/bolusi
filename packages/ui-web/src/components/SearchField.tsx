@@ -42,7 +42,7 @@ export const SearchField = forwardRef<
   ref,
 ) {
   return (
-    <div className={clsx('relative', className)}>
+    <div className={clsx('@container relative', className)}>
       <Search
         size={18}
         aria-hidden
@@ -69,12 +69,15 @@ export const SearchField = forwardRef<
           }
         }}
         data-testid={testId}
-        className="h-10 w-full rounded-sm border border-border bg-surface-alt pl-10 pr-12 text-body text-text placeholder:text-text-muted transition-colors focus:border-primary focus:bg-surface focus:outline-none focus:ring-2 focus:ring-primary/25 [&::-webkit-search-cancel-button]:hidden"
+        className="h-10 w-full rounded-sm border border-border bg-surface-alt pl-10 pr-3 text-body not-placeholder-shown:pr-10 @min-[16rem]:pr-10 text-text placeholder:text-text-muted transition-colors focus:border-primary focus:bg-surface focus:outline-none focus:ring-2 focus:ring-primary/25 [&::-webkit-search-cancel-button]:hidden"
       />
       <div className="absolute inset-y-0 right-2 flex items-center">
         {value === '' ? (
           shortcut === undefined ? null : (
-            <Kbd>{shortcut}</Kbd>
+            // A narrow field keeps its room for the words.
+            <span className="hidden @min-[16rem]:flex">
+              <Kbd>{shortcut}</Kbd>
+            </span>
           )
         ) : (
           <Tooltip label={clearLabel} shortcut="Esc">

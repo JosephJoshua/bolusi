@@ -386,8 +386,8 @@ export function TicketPane({
           ) : (
             <>
               {renderHeader(data.ticket)}
-              <div className="min-h-0 flex-1 overflow-y-auto">
-                <div className="flex flex-col gap-8 px-6 pb-10 pt-2">{renderBody(data.ticket)}</div>
+              <div className="min-h-0 flex-1 scroll-pane-6">
+                <div className="flex flex-col gap-8 pb-10 pt-2">{renderBody(data.ticket)}</div>
               </div>
             </>
           )

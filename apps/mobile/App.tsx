@@ -1662,7 +1662,11 @@ export default function App(props: AppProps): React.JSX.Element {
   useEffect(() => {
     if (sellOpen !== null) setSellOpen(null);
   }, [sellOpen]);
-  const [teamOpen, setTeamOpen] = useState<PlaceSections['team'] | null>(null);
+  const [teamOpen, setTeamOpen] = useState<{
+    readonly section: PlaceSections['team'];
+    /** Whose pay to show in Gaji. */
+    readonly payOf?: string;
+  } | null>(null);
   useEffect(() => {
     if (teamOpen !== null) setTeamOpen(null);
   }, [teamOpen]);
@@ -2040,7 +2044,7 @@ export default function App(props: AppProps): React.JSX.Element {
       setFromAnswer(key);
     };
     const team = (section: PlaceSections['team']): void => {
-      setTeamOpen(section);
+      setTeamOpen({ section });
       page('team');
     };
     switch (screen) {
@@ -2444,6 +2448,14 @@ export default function App(props: AppProps): React.JSX.Element {
         selectTab(target.place, 'attention');
         return;
       }
+      if (target.place === 'pay') {
+        leaveHome(() => {
+          setTeamOpen({ section: 'pay', payOf: target.userId });
+          setJumped({ to: 'team', back: 'home' });
+          setRoute('team');
+        });
+        return;
+      }
       if (target.place === 'customer') {
         // Pelanggan, under Jual, opens on them.
         setCustomerOpen({ nonce, customerId: target.customerId });
@@ -2459,7 +2471,7 @@ export default function App(props: AppProps): React.JSX.Element {
       else setItemsOpen({ nonce, target: target.open });
       selectTab(target.place, 'attention');
     },
-    [openSyncStatus, selectTab],
+    [leaveHome, openSyncStatus, selectTab],
   );
   /** A step of "Siapkan toko": its place or its page, each coming back to Perlu dicek. */
   const openSetupStep = useCallback(
@@ -3287,7 +3299,8 @@ export default function App(props: AppProps): React.JSX.Element {
                       return (
                         <TeamHome
                           sections={teamSections}
-                          opensOn={teamOpen}
+                          opensOn={teamOpen?.section}
+                          payOf={teamOpen?.payOf}
                           pay={payRuntime}
                           now={props.clock ?? systemClock.now}
                           syncChip={routeSyncChip}
@@ -3909,6 +3922,9 @@ export default function App(props: AppProps): React.JSX.Element {
                                             syncChip={homeSyncChip}
                                             avatar={storeAvatar}
                                             visiting={visiting}
+                                            opensPay={(teamSections as readonly string[]).includes(
+                                              'pay',
+                                            )}
                                             banner={visitBanner}
                                             onOpen={openFromAttention}
                                             opensReports={showsBeranda}

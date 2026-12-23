@@ -41,7 +41,9 @@ export function movementTitle(movement: MovementRow): string {
         case 'consignment_receipt':
           return ti('inventory.movement.consignmentIn', { source: movement.useLabel ?? '' });
         default:
-          return ti('inventory.movement.received', { source: movement.useLabel ?? '' });
+          return movement.useLabel === null
+            ? ti('inventory.movement.receivedPlain')
+            : ti('inventory.movement.received', { source: movement.useLabel });
       }
     case 'sent':
       if (movement.useKind === 'supplier_return') {

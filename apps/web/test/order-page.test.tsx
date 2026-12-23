@@ -74,7 +74,7 @@ test('an order asks pickup or delivery first, then goes with the total the resel
   fireEvent.click(screen.getByTestId('cart-open'));
 
   fireEvent.click(await screen.findByTestId('order-send'));
-  expect((await screen.findByRole('alert')).textContent).toBe('Pilih dulu: diambil atau dikirim.');
+  expect((await screen.findByRole('alert')).textContent).toBe('Pilih diambil atau dikirim.');
   expect(posted).toHaveLength(0);
 
   fireEvent.click(screen.getByText('Saya ambil di toko'));

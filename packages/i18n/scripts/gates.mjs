@@ -435,6 +435,78 @@ export function checkUnusedLabels(code, sources) {
     .map((key) => `no source names '${key}'; delete it from every locale`);
 }
 
+/** A call that names a whole label and fills it from an object written in place. */
+const FILLED_CALL_RE = /\bt[a-z]*\(\s*'([a-zA-Z]\w*(?:\.\w+)+)',\s*\{/g;
+
+/** The names an object literal starting at `from` gives a value, or null when it spreads another. */
+function namesGiven(code, from) {
+  const names = new Set();
+  let depth = 0;
+  let quote = '';
+  let word = '';
+  // Reading a name, until its value starts.
+  let naming = true;
+  for (let i = from; i < code.length; i += 1) {
+    const at = code[i];
+    if (quote !== '') {
+      if (at === '\\') i += 1;
+      else if (at === quote) quote = '';
+      continue;
+    }
+    if (at === '/' && code[i + 1] === '/') {
+      i = code.indexOf('\n', i);
+      continue;
+    }
+    if (at === "'" || at === '"' || at === '`') quote = at;
+    else if (at === '{' || at === '(' || at === '[') depth += 1;
+    else if (at === '}' || at === ')' || at === ']') {
+      depth -= 1;
+      if (depth === 0) {
+        if (naming && word !== '') names.add(word);
+        return names;
+      }
+    } else if (depth !== 1) continue;
+    else if (at === ',') {
+      if (naming && word !== '') names.add(word);
+      naming = true;
+      word = '';
+    } else if (naming && at === ':') {
+      names.add(word);
+      naming = false;
+    } else if (naming && at === '.') return null;
+    else if (naming && /\w/.test(at)) word += at;
+  }
+  return null;
+}
+
+/**
+ * Gate: filled labels. A call gives a label exactly the values its text has places for: one more is
+ * a fact the person was meant to read and does not, one fewer shows its `{name}` on the screen.
+ * @param {string} code every shipping source file, joined
+ * @param {CatalogSource[]} sources
+ * @returns {string[]}
+ */
+export function checkFilledLabels(code, sources) {
+  const texts = new Map(
+    sources
+      .filter((source) => source.locale === SOURCE_LOCALE)
+      .flatMap((source) => flattenSource(source).map((entry) => [entry.key, entry.value])),
+  );
+  const errors = new Set();
+  for (const match of code.matchAll(FILLED_CALL_RE)) {
+    const text = texts.get(match[1]);
+    if (typeof text !== 'string') continue;
+    const given = namesGiven(code, match.index + match[0].length - 1);
+    if (given === null) continue;
+    const places = new Set(Array.from(text.matchAll(/\{(\w+)/g), (place) => place[1]));
+    for (const name of given)
+      if (!places.has(name)) errors.add(`'${match[1]}' is given '${name}', which it never says`);
+    for (const name of places)
+      if (!given.has(name)) errors.add(`'${match[1]}' says {${name}}, which a call leaves out`);
+  }
+  return [...errors];
+}
+
 /** Every key the source locale ships. */
 function labelsOf(sources) {
   return sources

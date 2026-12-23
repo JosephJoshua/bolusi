@@ -1525,7 +1525,7 @@
       "returnSuppliers": "A supplier counts only when it is certain. Parts from stock of several suppliers go under Supplier not certain.",
       "returnTechnicians": "Counted for the technician of the first repair, not whoever did the claim."
     },
-    "fromTo": "from {before} to {now}",
+    "from": "from {before}",
     "new": "New",
     "column": {
       "account": "Account",
@@ -1794,8 +1794,8 @@
       "reopenBody": "Records that arrived after closing count in {month} again, so its figures may change.",
       "reason": "Reason",
       "reasonHint": "For example: a supplier bill came late",
-      "closedDone": "{month} closed",
-      "reopenedDone": "{month} reopened",
+      "closedDone": "{month} closed.",
+      "reopenedDone": "{month} reopened.",
       "refused": "This month can’t be changed now. The report was loaded again.",
       "offline": "Closing or reopening a month needs internet.",
       "unavailable": "That didn’t go through. Try again."
@@ -1818,7 +1818,7 @@
       "pkp": "VAT-registered (PKP)",
       "pkpHint": "VAT isn’t counted here.",
       "save": "Save",
-      "saved": "Tax settings saved",
+      "saved": "Tax settings saved.",
       "turnedOff": "Tax turned off",
       "failed": "Tax settings weren’t saved. Try again.",
       "offline": "Saving tax settings needs internet.",

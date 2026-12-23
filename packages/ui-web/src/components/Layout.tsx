@@ -23,7 +23,7 @@ export function Section({
       <div className="flex min-h-8 flex-wrap items-center justify-between gap-x-3">
         <h3 className="text-heading font-semibold text-text">{title}</h3>
         {action === undefined || action === null ? null : (
-          <div className="ml-auto flex items-center">{action}</div>
+          <div className="ml-auto flex items-center text-button-end">{action}</div>
         )}
       </div>
       {children}
@@ -62,8 +62,9 @@ export function Fact({
       <div data-testid={testId} className="col-span-full min-w-0">
         <dt className="flex items-center justify-between gap-2 text-small text-text-muted">
           {label}
-          {/* A text button's own padding given back, so its word ends on the pane's edge. */}
-          {action === undefined || action === null ? null : <span className="-mr-2">{action}</span>}
+          {action === undefined || action === null ? null : (
+            <span className="text-button-end">{action}</span>
+          )}
         </dt>
         <dd className="break-words text-body font-semibold text-text">{value}</dd>
       </div>

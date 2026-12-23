@@ -976,7 +976,7 @@ test('Tanya AI: a figure is kept on Beranda, and Beranda takes one off after ask
   // Its warning names every part to price, each opening in Barang.
   await expect(page.getByTestId('beranda-unpriced-part')).toHaveCount(2);
   await expect(page.getByTestId('beranda-unpriced')).toContainText('LCD iPhone 11');
-  await expect(page.getByTestId('beranda-unpriced')).toContainText('Konektor cas Type-C');
+  await expect(page.getByTestId('beranda-unpriced')).toContainText(/Konektor cas Type-\u2060?C/);
   await page.getByTestId('beranda-unpriced').scrollIntoViewIfNeeded();
   await check(page, 'screens', 'beranda-price');
   await expect(page.getByTestId('beranda-open-open')).toHaveText('Lihat yang terlambat');
@@ -1108,7 +1108,7 @@ test('Tutup bulan: an owner closes the first open month, and opens it again with
   await expect(page.getByTestId('reports-month-sheet')).toContainText('Tutup Oktober 2026?');
   await check(page, 'screens', 'reports-month-close');
   await page.getByTestId('reports-month-submit').click();
-  await expect(page.getByText('Oktober 2026 ditutup', { exact: true })).toBeVisible();
+  await expect(page.getByText('Oktober 2026 ditutup.', { exact: true })).toBeVisible();
   await expect(page.getByTestId('reports-month')).toContainText('Ditutup');
   // Closed as it was shown.
   await expect(page.getByTestId('reports-headline')).toHaveText(profit ?? '');
@@ -1122,7 +1122,7 @@ test('Tutup bulan: an owner closes the first open month, and opens it again with
     .fill('Nota supplier datang telat');
   await check(page, 'screens', 'reports-month-reopen');
   await page.getByTestId('reports-month-submit').click();
-  await expect(page.getByText('Oktober 2026 dibuka lagi', { exact: true })).toBeVisible();
+  await expect(page.getByText('Oktober 2026 dibuka lagi.', { exact: true })).toBeVisible();
   await expect(page.getByTestId('reports-month')).toContainText('Belum ditutup');
 });
 

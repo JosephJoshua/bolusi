@@ -102,7 +102,7 @@ export function StartPage({
           )
         }
       />
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 pb-6 pt-2">
+      <div className="min-h-0 flex-1 scroll-pane-6 pb-6 pt-2">
         <div className="flex max-w-6xl flex-col gap-6">
           {works ? <Work now={now} onOpenTicket={onOpenTicket} onMine={onMine} /> : null}
           {jobs.length === 0 ? null : (

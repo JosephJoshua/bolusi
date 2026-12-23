@@ -49,6 +49,26 @@ test('the checks come before the photo and signature', () => {
   ).toBe('repair.hint.handoverChecks');
 });
 
+test('the checks come before a payment still to enter, but not before an answer being waited for', () => {
+  const unpaid = (access: { kind: string }, isUnpaid: boolean) =>
+    handoverHint({
+      ownerNeeded: false,
+      free: notAsked,
+      payment: {
+        ...paid,
+        settled: false,
+        access,
+        unpaid: isUnpaid,
+        entry: { problems: {} },
+      } as unknown as Parameters<typeof handoverHint>[0]['payment'],
+      checksBlock: true,
+      photo: null,
+      signature: null,
+    });
+  expect(unpaid({ kind: 'ask' }, false)).toBe('repair.hint.handoverChecks');
+  expect(unpaid({ kind: 'waiting' }, true)).toBe('repair.hint.payLaterWaiting');
+});
+
 test('a free repair says whether to write why, to ask, to wait, or to call an owner', () => {
   const free = (access: Parameters<typeof handoverHint>[0]['free']['access'], reason = '') =>
     handoverHint({

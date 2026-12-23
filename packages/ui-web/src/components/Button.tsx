@@ -14,7 +14,8 @@ import { Kbd } from './Kbd.js';
 import { Spinner } from './Spinner.js';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'text' | 'danger' | 'dangerText';
-export type ButtonSize = 'sm' | 'md' | 'lg';
+/** `field` stands beside a text field or a search, at their height. */
+export type ButtonSize = 'sm' | 'md' | 'lg' | 'field';
 
 export interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> {
   readonly label: string;
@@ -49,6 +50,7 @@ const SIZE: Readonly<Record<ButtonSize, string>> = {
   sm: 'h-8 px-3 text-small',
   md: 'h-9 px-4 text-body',
   lg: 'h-11 px-6 text-body',
+  field: 'h-10 px-4 text-body',
 };
 
 /** Pulls a text button's padding outside its box, matching `TEXT_SIZE`. */
@@ -56,6 +58,7 @@ const EDGE: Readonly<Record<ButtonSize, Record<'start' | 'end', string>>> = {
   sm: { start: '-ml-2', end: '-mr-2' },
   md: { start: '-ml-2', end: '-mr-2' },
   lg: { start: '-ml-3', end: '-mr-3' },
+  field: { start: '-ml-2', end: '-mr-2' },
 };
 
 /** Text buttons sit on the text edge of their column, so their padding is tighter. */
@@ -63,6 +66,7 @@ const TEXT_SIZE: Readonly<Record<ButtonSize, string>> = {
   sm: 'h-8 px-2 text-small',
   md: 'h-9 px-2 text-body',
   lg: 'h-11 px-3 text-body',
+  field: 'h-10 px-2 text-body',
 };
 
 const BASE =
@@ -90,18 +94,18 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
   },
   ref,
 ) {
+  const textual = variant === 'text' || variant === 'dangerText';
   return (
     <button
       ref={ref}
       type={type}
       disabled={disabled === true || busy}
       aria-busy={busy || undefined}
+      data-text-button={textual || undefined}
       className={clsx(
         buttonClass(variant, size),
         'enabled:active:scale-[0.98] disabled:cursor-not-allowed',
-        edge !== undefined && (variant === 'text' || variant === 'dangerText')
-          ? EDGE[size][edge]
-          : null,
+        edge !== undefined && textual ? EDGE[size][edge] : null,
         className,
       )}
       {...rest}
@@ -131,6 +135,8 @@ export interface ButtonLinkProps extends Omit<AnchorHTMLAttributes<HTMLAnchorEle
   readonly variant?: Exclude<ButtonVariant, 'danger' | 'dangerText'> | undefined;
   readonly size?: ButtonSize | undefined;
   readonly icon?: LucideIcon | undefined;
+  /** As for `Button`. */
+  readonly edge?: 'start' | 'end' | undefined;
 }
 
 /** A link that looks like a button: an action that leaves the page (WhatsApp, a call). */
@@ -139,11 +145,21 @@ export function ButtonLink({
   variant = 'secondary',
   size = 'md',
   icon: Icon,
+  edge,
   className,
   ...rest
 }: ButtonLinkProps): React.JSX.Element {
   return (
-    <a className={clsx(buttonClass(variant, size), 'active:scale-[0.98]', className)} {...rest}>
+    <a
+      data-text-button={variant === 'text' || undefined}
+      className={clsx(
+        buttonClass(variant, size),
+        'active:scale-[0.98]',
+        edge !== undefined && variant === 'text' ? EDGE[size][edge] : null,
+        className,
+      )}
+      {...rest}
+    >
       {Icon === undefined ? null : <Icon size={16} aria-hidden />}
       <span>{label}</span>
     </a>

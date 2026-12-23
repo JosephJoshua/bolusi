@@ -100,7 +100,7 @@ export function OpnameReview({
               label={ti('inventory.opname.sheet.search')}
               clearLabel={ti('inventory.pick.clear')}
               shortcut="/"
-              className="w-64 shrink-0"
+              className="w-56 shrink-0"
               testId={`${testId}.search`}
             />
             <Tabs<ReviewFilter>

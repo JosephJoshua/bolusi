@@ -308,8 +308,8 @@ function RequestPane({
           ) : (
             <>
               {renderHeader(row)}
-              <div className="min-h-0 flex-1 overflow-y-auto">
-                <div className="flex flex-col gap-8 px-6 pb-10 pt-4">
+              <div className="min-h-0 flex-1 scroll-pane-6">
+                <div className="flex flex-col gap-8 pb-10 pt-4">
                   {runner.errorCode !== null ? (
                     <ActionError errorCode={runner.errorCode} onDismiss={runner.clearError} />
                   ) : shown !== null ? (

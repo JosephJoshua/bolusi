@@ -16,6 +16,7 @@ import {
 import { CalendarClock, CircleOff, Plus } from 'lucide-react';
 import { useState } from 'react';
 
+import { useDoneNote } from '../../screen-kit/index.js';
 import { tm } from '../i18n.js';
 import {
   MAX_RECURRING_NAME,
@@ -33,7 +34,7 @@ const OTHER_CATEGORY = '__other';
 export function RecurringCostsSettings(): React.JSX.Element {
   const costs = useRecurringCosts();
   const [editing, setEditing] = useState<{ readonly cost: RecurringCost | null } | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const { note: notice, say: setNotice } = useDoneNote();
   const testId = 'money.desk.recurring';
   const open = (cost: RecurringCost | null): void => {
     setNotice(null);

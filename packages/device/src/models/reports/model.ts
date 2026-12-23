@@ -167,6 +167,8 @@ export interface ReportCell {
   readonly text: string;
   /** "naik 25%", "turun Rp 50.000", "Dari 0", or null when not compared or unchanged. */
   readonly change: string | null;
+  /** The same for a narrow table column, its arrow saying the direction: "↑ 25%". */
+  readonly changeShort: string | null;
   /** The change is a fall. */
   readonly fell: boolean;
 }
@@ -380,21 +382,27 @@ export function reportValueText(unit: ReportUnit, value: number | null): string 
  * (a profit turned loss) moves by its sign. A share moves by points; an amount that crossed or
  * started from zero moves by rupiah, as a percent of it says nothing.
  */
-function changeOf(column: ReportColumn, now: number | null, before: number | null): string | null {
+function changeOf(
+  column: ReportColumn,
+  now: number | null,
+  before: number | null,
+): { readonly full: string; readonly short: string } | null {
   if (!column.compares || now === null || before === null || now === before) return null;
   const crossed = (now < 0 && before > 0) || (now > 0 && before < 0);
   const up = crossed ? now > before : Math.abs(now) > Math.abs(before);
-  const said = (change: string) => t(up ? 'auth.reports.up' : 'auth.reports.down', { change });
+  const said = (change: string) => ({
+    full: t(up ? 'auth.reports.up' : 'auth.reports.down', { change }),
+    short: `${up ? '↑' : '↓'}\u00a0${change}`,
+  });
+  const started = () => ({ full: t('auth.reports.new'), short: t('auth.reports.new') });
   if (column.unit === 'permille') {
-    // Both shares, as people read them ("turun dari 30% jadi 25,6%"), not a difference in points.
-    return said(t('auth.reports.fromTo', { before: percent(before), now: percent(now) }));
+    // The share it was, as people read it ("turun dari 30%" under 25,6%), not a difference in points.
+    return said(t('auth.reports.from', { before: percent(before) }));
   }
   if (column.unit === 'rupiah' && (crossed || before === 0)) {
-    return before === 0 && now > 0
-      ? t('auth.reports.new')
-      : said(formatMoney(Math.abs(now - before)));
+    return before === 0 && now > 0 ? started() : said(formatMoney(Math.abs(now - before)));
   }
-  if (before === 0) return t('auth.reports.new');
+  if (before === 0) return started();
   const ratio = Math.round((Math.abs(Math.abs(now) - Math.abs(before)) * 100) / Math.abs(before));
   // A move too small to show as a whole percent reads as unchanged, never "naik 0%".
   if (ratio === 0) return null;
@@ -462,7 +470,8 @@ function rowModel(
         value,
         // An account sits on one side: the other is left blank, as an accountant writes it.
         text: table === 'trial' && value === 0 ? '' : reportValueText(column.unit, value),
-        change,
+        change: change?.full ?? null,
+        changeShort: change?.short ?? null,
         fell: change !== null && (value ?? 0) < (before ?? 0),
       };
     }),

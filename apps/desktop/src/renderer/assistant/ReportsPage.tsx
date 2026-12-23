@@ -121,7 +121,7 @@ export function ReportsPage({
           testId={`${TEST_ID}.tabs`}
         />
       </div>
-      <div className="min-h-0 flex-1 overflow-y-auto px-6 pt-4 pb-6">
+      <div className="min-h-0 flex-1 scroll-pane-6 pt-4 pb-6">
         <div className="flex flex-col gap-4">
           {failed === null ? null : (
             <Banner
@@ -168,6 +168,7 @@ export function ReportsPage({
                 align="start"
                 trigger={
                   <Button
+                    edge="start"
                     variant={period.kind === 'preset' ? 'text' : 'secondary'}
                     icon={CalendarDays}
                     label={
@@ -211,7 +212,13 @@ export function ReportsPage({
             </div>
           )}
           {shown === null ? null : (
-            <p className="text-small text-text-muted" data-testid={`${TEST_ID}.range`}>
+            <p
+              className={clsx(
+                'text-small text-text-muted transition-opacity',
+                report.state.kind === 'loading' && 'opacity-50',
+              )}
+              data-testid={`${TEST_ID}.range`}
+            >
               <span className="font-semibold text-text">{shown.range}</span>
               {[
                 shown.compared,
@@ -220,7 +227,7 @@ export function ReportsPage({
                   : '',
               ]
                 .filter((part) => part !== '')
-                .map((part) => ` · ${part}`)
+                .map((part) => `\u00a0· ${part}`)
                 .join('')}
             </p>
           )}
@@ -578,6 +585,7 @@ function RecordsDialog({
           )}
           {download === null || table === null || table.rows.length === 0 ? null : (
             <Button
+              edge="end"
               variant="text"
               icon={FileDown}
               label={download.label}
@@ -729,6 +737,7 @@ function ReportTable({
             )}
             {download === null ? null : (
               <Button
+                edge="end"
                 variant="text"
                 icon={FileDown}
                 label={download.label}
@@ -901,8 +910,9 @@ function Row({
             </span>
           )}
           {cell.change === null ? null : (
-            <span className="block text-small whitespace-normal text-text-muted tabular-nums">
-              {cell.change}
+            <span className="relative block text-small whitespace-normal text-text-muted tabular-nums">
+              <span aria-hidden>{cell.changeShort}</span>
+              <span className="sr-only">{cell.change}</span>
             </span>
           )}
         </td>

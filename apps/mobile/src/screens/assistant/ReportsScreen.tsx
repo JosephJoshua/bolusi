@@ -586,7 +586,7 @@ function RecordsSheet({
               const column = others.find((one) => one.id === id);
               if (column !== undefined) records.open({ ...figure, column });
             }}
-            layout={others.length > 3 ? 'scroll' : 'fill'}
+            layout={others.length > 2 ? 'scroll' : 'fill'}
             size="compact"
             testID="reports-records-figures"
           />

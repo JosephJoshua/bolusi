@@ -139,6 +139,7 @@ export function ListDownloadLink({
         label={downloader.label}
         onPress={downloader.start}
         disabled={downloader.busy}
+        edge="start"
         testID={`${testID}.download`}
       />
     </View>

@@ -57,7 +57,10 @@ export function BonPanel({
     );
   }
   return (
-    <div className="flex flex-col gap-2 border-t border-border py-3" data-testid={testId}>
+    <div
+      className="flex flex-col gap-2 overflow-x-clip border-t border-border py-3"
+      data-testid={testId}
+    >
       {overdue}
       <Switch
         label={tsales('sales.bon.toggle')}

@@ -257,6 +257,7 @@ export function KtpFact({
           ) : null}
           {access.keep ? (
             <Button
+              edge="end"
               variant="text"
               label={ktpAction(row)}
               onClick={onRead}

@@ -1445,6 +1445,7 @@
       "title": "Margin below minimum"
     },
     "openTicket": "Open servisan",
+    "openPay": "Open pay",
     "orderOver": {
       "title": "Orders received over",
       "value": "{count} over",

@@ -438,7 +438,7 @@ function VisitDifferences({
   const differences = useDrawerDifferences(null);
   if (differences.length === 0) return null;
   return (
-    <div className="px-6 pt-4">
+    <div className="max-w-[calc(64rem+3rem)] px-6 pt-4">
       <Section title={tm('money.kas.difference')} testId="money.desk.kas.differences">
         <Card>
           {differences.map(({ drawer, count }) => (
@@ -481,10 +481,7 @@ function Today({
   const totalled = moneyIn.methods.length + (moneyIn.refunded === 0 ? 0 : 1) > 1;
 
   return (
-    <div
-      className="min-h-0 flex-1 overflow-y-auto px-6 py-6 @container"
-      data-testid={`${testId}.today`}
-    >
+    <div className="min-h-0 flex-1 scroll-pane-6 py-6 @container" data-testid={`${testId}.today`}>
       <div className="grid w-full max-w-7xl grid-cols-1 items-start gap-6 @[900px]:grid-cols-2">
         {/* The drawer and what changed it on the start side; what came in and what customers owe
             on the end side. Both open with a section title, so they start level, and the grid keeps
@@ -1037,6 +1034,7 @@ function History({
     <div className="flex min-h-0 flex-1 flex-col" data-testid={testId}>
       <div className="flex h-14 items-center gap-2 px-6">
         <Button
+          edge="start"
           label={tm('money.history.previousDay')}
           icon={ChevronLeft}
           variant="text"

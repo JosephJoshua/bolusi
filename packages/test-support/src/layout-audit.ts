@@ -42,6 +42,11 @@
  *   it to the word before (`holdLastWord`), so this is text drawn without a shared component.
  * - `text-squeezed`: a sentence broken into three lines or more by the button beside it, when it
  *   needs fewer on the row's full width. The button goes under it.
+ * - `edge-missed`: a text button whose unseen box, not its words, stands on the edge its column
+ *   shares, so the words sit a few pixels off everything above and below them (PC: `edge`).
+ * - `uneven-heights`: a field and the button beside it drawn a few pixels different in height.
+ * - `placeholder-cut`: an empty field whose placeholder does not fit in it.
+ * - `amount-dropped`: an amount moved under its label although both fit on one line (`AmountRow`).
  */
 
 export type LayoutRule =
@@ -63,7 +68,11 @@ export type LayoutRule =
   | 'uneven-choice'
   | 'column-misaligned'
   | 'word-alone'
-  | 'text-squeezed';
+  | 'text-squeezed'
+  | 'edge-missed'
+  | 'uneven-heights'
+  | 'placeholder-cut'
+  | 'amount-dropped';
 
 export interface LayoutIssue {
   readonly rule: LayoutRule;
@@ -147,10 +156,45 @@ export function auditLayout(
     );
   }
 
+  // `AmountRow` names its amount `<row>.value`, inside the wrapping row it shares with its label.
+  for (const el of document.body.querySelectorAll('[data-testid$=".value"]')) {
+    if (el.closest('[data-qa-ignore]') !== null || !shown(el)) continue;
+    let row = el.parentElement;
+    for (let n = 0; n < 3 && row !== null && getComputedStyle(row).flexWrap !== 'wrap'; n += 1)
+      row = row.parentElement;
+    const first = row?.firstElementChild;
+    // The row carries the id its amount is named after; a form's own `.value` field has no such row.
+    const id = (el.getAttribute('data-testid') ?? '').replace(/\.value$/, '');
+    if (row?.closest(`[data-testid="${CSS.escape(id)}"]`) == null) continue;
+    if (!row || !first || first.contains(el) || getComputedStyle(row).flexWrap !== 'wrap') continue;
+    const label = first.firstElementChild;
+    // With its mark ("⚠ Kurang Rp 10.000") or the line under it.
+    let amount: Element = el;
+    while (amount.parentElement !== null && amount.parentElement !== row)
+      amount = amount.parentElement;
+    if (label === null || el.getBoundingClientRect().top < label.getBoundingClientRect().bottom - 1)
+      continue;
+    const words = document.createRange();
+    words.selectNodeContents(label);
+    const lines = [...words.getClientRects()].filter((box) => box.width > 0);
+    const needs =
+      lines.reduce((sum, box) => sum + box.width, 0) + 12 + amount.getBoundingClientRect().width;
+    const room = row.getBoundingClientRect().width;
+    if (needs <= room - 4)
+      report(
+        'amount-dropped',
+        name(row),
+        `${String(Math.round(needs))}px in ${String(Math.round(room))}px`,
+      );
+  }
+
   for (const el of document.body.querySelectorAll('*')) {
-    const { overflowX } = getComputedStyle(el);
-    if (overflowX !== 'auto' && overflowX !== 'scroll') continue;
-    if (el.scrollWidth <= el.clientWidth + 1 || el.clientWidth === 0) continue;
+    const { overflowX, overflowY } = getComputedStyle(el);
+    // A pane that only scrolls down cuts what is too wide; a text button's padding or a
+    // row's pressed background may hang there.
+    const pane = overflowX === 'hidden' && (overflowY === 'auto' || overflowY === 'scroll');
+    if (overflowX !== 'auto' && overflowX !== 'scroll' && !pane) continue;
+    if (el.scrollWidth <= el.clientWidth + (pane ? 16 : 1) || el.clientWidth === 0) continue;
     if (el.closest('[data-scroll-x], [data-qa-ignore]') !== null || !shown(el)) continue;
     report(
       'side-scroll',
@@ -376,7 +420,8 @@ export function auditLayout(
   const textOf = (el: Element): string => (el.textContent ?? '').trim();
   for (const el of controls) {
     if (!el.matches('button, [role=button]') || !shown(el)) continue;
-    if (el.closest('[data-qa-ignore]') !== null) continue;
+    // A banner's action goes under its words when it does not fit beside them.
+    if (el.closest('[data-qa-ignore], [role=status], [role=alert]') !== null) continue;
     // The button with the wrappers that hold only it: the item that sits in the row.
     let item: Element = el;
     while (
@@ -738,12 +783,14 @@ export function auditLayout(
     const widest = Math.max(...lines.map((line) => line.width));
     // Two words longer together than a narrow column can hold may part, and so may
     // two facts (`holdLastWord`).
-    const ending = textOf(el).trim().split(/\s+/).slice(-2);
+    const said = textOf(el).trim().split(/\s+/);
+    const ending = said.slice(-2);
     if (
       last.words === 1 &&
       last.width < widest * 0.3 &&
       ending[0] !== '·' &&
-      ending.join('').length <= 14
+      ending.join('').length <= 12 &&
+      (said.length > 3 || ending[1]!.length <= 4)
     ) {
       report('word-alone', name(el), `${String(lines.length)} lines, the last one word`);
     }
@@ -764,6 +811,11 @@ export function auditLayout(
     const row = item.parentElement;
     if (row === null || getComputedStyle(row).display !== 'flex') continue;
     const top = item.getBoundingClientRect();
+    // Facts written one under another ("\n" kept) are lines of their own, not a sentence broken up.
+    const written = getComputedStyle(el).whiteSpace.startsWith('pre')
+      ? (el.textContent ?? '').split('\n').length
+      : 1;
+    if (lines.length <= written) continue;
     // A line of twenty letters' width or more reads well, whatever stands beside it.
     if (top.width >= 20 * Number.parseFloat(getComputedStyle(el).fontSize)) continue;
     const buttons = [...row.children].filter((node) => {
@@ -783,6 +835,149 @@ export function auditLayout(
     const room = buttons.reduce((sum, node) => sum + node.getBoundingClientRect().width, top.width);
     if (buttons.length > 0 && Math.ceil((all * 1.05) / room) < lines.length) {
       report('text-squeezed', name(el), `${String(lines.length)} lines beside a button`);
+    }
+  }
+
+  // A text button has no drawn edge, so its padding only shows as words that miss the column's edge.
+  const quiet = (el: Element): boolean =>
+    el.matches('button, [role=button], a[href]') &&
+    !bordered(el) &&
+    !ownFill(el) &&
+    !iconOnly(textOf(el)) &&
+    textOf(el) !== '' &&
+    el.closest(
+      '[data-qa-ignore], [role=tablist], [role=menu], [role=listbox], [role=radiogroup], [role=grid], nav, li',
+    ) === null;
+  /** In a centred column (an error's title, words and buttons) an edge two share is a chance. */
+  const centred = (el: Element): boolean => {
+    for (let up = el.parentElement, n = 0; up !== null && n < 3; up = up.parentElement, n += 1) {
+      const style = getComputedStyle(up);
+      if (style.flexDirection === 'column' && style.alignItems === 'center') return true;
+    }
+    return false;
+  };
+  /** Where what is drawn in `el` starts and ends: a box with an edge or a fill, else its words. */
+  const inkOf = (el: Element): { left: number; right: number } | null => {
+    if (texts.includes(el)) {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      const lines = [...range.getClientRects()].filter((box) => box.width > 1);
+      if (lines.length === 0) return null;
+      return {
+        left: Math.min(...lines.map((box) => box.left)),
+        right: Math.max(...lines.map((box) => box.right)),
+      };
+    }
+    return isPanel(el) || el.matches('svg, img, input') ? el.getBoundingClientRect() : null;
+  };
+  for (const el of controls) {
+    if (!shown(el) || !quiet(el) || centred(el)) continue;
+    const box = el.getBoundingClientRect();
+    // A wide one is a row of a list and a letter or two is a round button, not one of a few words.
+    if (box.width > 280 || (el.textContent ?? '').trim().length < 3 || !onTop(el, box)) continue;
+    const parts = [el, ...el.querySelectorAll('*')].filter(
+      (part) => part !== el || texts.includes(el),
+    );
+    const words = parts.map(inkOf).filter((ink) => ink !== null);
+    if (words.length === 0) continue;
+    const padStart = Math.min(...words.map((ink) => ink.left)) - box.left;
+    const padEnd = box.right - Math.max(...words.map((ink) => ink.right));
+    // With room or words beside it on its line, it only happens to stand at that edge.
+    const row = el.parentElement!;
+    const rowEnd =
+      row.getBoundingClientRect().right - parseFloat(getComputedStyle(row).paddingRight);
+    const rowStart =
+      row.getBoundingClientRect().left + parseFloat(getComputedStyle(row).paddingLeft);
+    // The column: the nearest box around it with something else drawn above or under the button.
+    let start = false;
+    let end = false;
+    // Words already on one edge may end wherever they do on the other.
+    let onStart = false;
+    let onEnd = false;
+    for (let up = el.parentElement, n = 0; up !== null && n < 5; up = up.parentElement, n += 1) {
+      for (const other of up.querySelectorAll('*')) {
+        if (el.contains(other) || other.contains(el) || !shown(other) || quiet(other)) continue;
+        if (
+          other.closest('button, [role=button], a[href]') !== other &&
+          quiet(other.closest('button, [role=button], a[href]') ?? up)
+        )
+          continue;
+        const at = other.getBoundingClientRect();
+        if (at.bottom > box.top + 4 && at.top < box.bottom - 4) continue;
+        const ink = inkOf(other);
+        if (ink === null) continue;
+        if (Math.abs(ink.left - box.left) < 1) start = true;
+        if (Math.abs(ink.right - box.right) < 1) end = true;
+        if (Math.abs(ink.left - box.left - padStart) < 1) onStart = true;
+        if (Math.abs(ink.right - box.right + padEnd) < 1) onEnd = true;
+      }
+      if (((start || end) && (onStart || onEnd)) || isPanel(up)) break;
+    }
+    // One hanging outside its row already has its words on the edge.
+    if (
+      start &&
+      !onStart &&
+      !onEnd &&
+      Math.abs(box.left - rowStart) < 1 &&
+      padStart > 3 &&
+      padStart <= 16
+    )
+      report('edge-missed', name(el), `${String(Math.round(padStart))}px in from the left edge`);
+    else if (
+      end &&
+      !onStart &&
+      !onEnd &&
+      Math.abs(rowEnd - box.right) < 1 &&
+      padEnd > 3 &&
+      padEnd <= 16
+    )
+      report('edge-missed', name(el), `${String(Math.round(padEnd))}px short of the right edge`);
+  }
+
+  for (const field of document.body.querySelectorAll('input')) {
+    if (!shown(field) || field.closest('[data-qa-ignore]') !== null) continue;
+    const style = getComputedStyle(field);
+    if (field.value === '' && field.placeholder.length > 3) {
+      const pen = document.createElement('canvas').getContext('2d');
+      if (pen !== null) {
+        pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+        // A search field's own `clientWidth` already leaves its padding out, so its box is measured.
+        const room =
+          field.offsetWidth -
+          parseFloat(style.paddingLeft) -
+          parseFloat(style.paddingRight) -
+          parseFloat(style.borderLeftWidth) -
+          parseFloat(style.borderRightWidth);
+        const needs = pen.measureText(field.placeholder).width;
+        if (needs > room + 1)
+          report(
+            'placeholder-cut',
+            `${name(field)} "${field.placeholder}"`,
+            `${String(Math.round(needs))}px in ${String(Math.round(room))}px`,
+          );
+      }
+    }
+    // The field as drawn: the bordered box around it, its unit and its clear button.
+    let shell: Element = field;
+    while (!bordered(shell) && shell.parentElement !== null) shell = shell.parentElement;
+    const box = shell.getBoundingClientRect();
+    if (box.height < 28 || box.height > 60 * options.fontScale) continue;
+    for (const el of drawn) {
+      // A chip is its own kind of control, and a bar under a scrolling list is not beside its fields.
+      if (shell.contains(el) || el.matches('[aria-pressed], [role=checkbox], [role=switch]'))
+        continue;
+      if (scrollerOf(el) !== scrollerOf(shell)) continue;
+      const other = el.getBoundingClientRect();
+      const gap = Math.max(other.left - box.right, box.left - other.right);
+      const off = Math.abs(other.height - box.height);
+      const beside = other.top < box.bottom - 8 && other.bottom > box.top + 8;
+      const level = Math.abs(other.top - box.top) < 1 && Math.abs(other.bottom - box.bottom) < 1;
+      if (gap >= 0 && gap <= 16 && beside && !level && off < 12)
+        report(
+          'uneven-heights',
+          `${name(shell)} / ${name(el)}`,
+          `${String(Math.round(box.height))}px beside ${String(Math.round(other.height))}px`,
+        );
     }
   }
 

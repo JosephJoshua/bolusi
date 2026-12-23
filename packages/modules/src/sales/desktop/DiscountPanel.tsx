@@ -42,6 +42,7 @@ export function DiscountPanel({
     return (
       <div className="pb-2">
         <Button
+          edge="start"
           label={tsales('sales.discount.open')}
           icon={Percent}
           variant="text"
@@ -61,10 +62,11 @@ export function DiscountPanel({
       className="flex flex-col gap-2 border-t border-border py-3"
       data-testid={testId}
     >
-      <div className="flex items-baseline justify-between gap-2">
+      <div className="flex items-baseline justify-between gap-2 overflow-x-clip">
         <p className="text-small font-semibold text-text">{tsales('sales.discount.title')}</p>
         {locked ? null : (
           <Button
+            edge="end"
             label={tsales('sales.discount.remove')}
             variant="text"
             size="sm"

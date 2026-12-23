@@ -1017,7 +1017,7 @@ export function TicketDetail({
     // Beside the technician's name the verb alone says it: "Pilih" or "Ganti".
     const shortAssignKey: RepairKey =
       row.technicianId === null ? 'repair.action.assignShort' : 'repair.action.reassignShort';
-    const contextual = (action: TicketAction): ReactNode =>
+    const contextual = (action: TicketAction, edge?: 'end'): ReactNode =>
       besideFact(action, row) && actions.includes(action) && primary !== action ? (
         <TextButton
           label={
@@ -1032,6 +1032,7 @@ export function TicketDetail({
           accessibilityLabel={label(action)}
           onPress={() => perform(action, row)}
           disabled={runner.busy}
+          edge={edge}
           testID={`${testID}.action.${action}`}
         />
       ) : null;
@@ -1122,7 +1123,7 @@ export function TicketDetail({
                       {row.customerName}
                     </Text>
                   </CoachedView>
-                  {contextual('correctDetails')}
+                  {contextual('correctDetails', 'end')}
                 </View>
                 {row.customerPhone === null ? null : (
                   // Tap to call: the counter rings the customer when the phone is ready or a price changes.

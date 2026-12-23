@@ -108,6 +108,8 @@ export interface AttentionPageProps {
   readonly onOpenList: (list: AttentionCount) => void;
   /** A supplier order a flagged delivery came on; absent where Belanja does not open. */
   readonly onOpenOrder?: ((orderId: string) => void) | undefined;
+  /** Opens someone's pay in Gaji; absent where this person does not run it. */
+  readonly onOpenPay?: ((userId: string) => void) | undefined;
   /** The report behind a flagged record; absent where Laporan does not open. */
   readonly onOpenReport?: ((report: 'returns') => void) | undefined;
   /** Opens a servisan a flagged record is on. */
@@ -154,6 +156,7 @@ export function AttentionPage({
   refused,
   onOpenList,
   onOpenOrder,
+  onOpenPay,
   onOpenReport,
   onOpenTicket,
   onOpenCustomer,
@@ -608,7 +611,7 @@ export function AttentionPage({
                         bodyRef={tableRef}
                         // Two lines a row when some text in the section wraps, one when all of
                         // it is short; a line more for each column whose text moved under the title.
-                        rowHeight={attentionRowHeight(sectionItems, foldedUnder)}
+                        rowHeight={56}
                         rowAlign="start"
                         onHiddenChange={setHiddenColumns}
                         empty={null}
@@ -674,6 +677,15 @@ export function AttentionPage({
                       : () => {
                           if (shownOpen.flagged.orderId !== undefined) {
                             onOpenOrder(shownOpen.flagged.orderId);
+                          }
+                        }
+                  }
+                  onOpenPay={
+                    onOpenPay === undefined || shownOpen.flagged.payUserId === undefined
+                      ? null
+                      : () => {
+                          if (shownOpen.flagged.payUserId !== undefined) {
+                            onOpenPay(shownOpen.flagged.payUserId);
                           }
                         }
                   }
@@ -822,6 +834,7 @@ function RecurringPane({
           <p className="mt-1 text-body text-text-muted">{copy.month}</p>
         </div>
         <Button
+          edge="end"
           label={t('core.action.close')}
           icon={X}
           variant="text"
@@ -829,7 +842,7 @@ function RecurringPane({
           data-testid={`${testId}.close`}
         />
       </header>
-      <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 py-4">
+      <div className="flex min-h-0 flex-1 flex-col gap-6 scroll-pane-6 py-4">
         <FactGrid>
           <Fact label={tm('money.recurring.amount')} value={copy.amount} />
           <Fact label={tm('money.recurring.dueLabel')} value={copy.dueDate} />
@@ -871,6 +884,7 @@ function FlaggedPane({
   cause,
   onCheck,
   onOpenOrder,
+  onOpenPay,
   onOpenReport,
   onOpenTicket,
   onClose,
@@ -885,18 +899,20 @@ function FlaggedPane({
   readonly onCheck: () => void;
   /** Opens the supplier order a delivery came on, to send the extra back; null when none. */
   readonly onOpenOrder: (() => void) | null;
+  /** Opens the person's pay in Gaji, to put it right there; null when it is not about pay. */
+  readonly onOpenPay: (() => void) | null;
   readonly onOpenReport: (() => void) | null;
   readonly onOpenTicket: (() => void) | null;
   readonly onClose: () => void;
 }): React.JSX.Element {
   const { line } = row;
   const testId = `${TEST_ID}.flagged`;
-  const recordFirst =
-    (row.report === undefined ? onOpenTicket : onOpenReport) !== null && recordLeads(row);
+  const opensFirst =
+    (onOpenTicket !== null || onOpenPay !== null || onOpenReport !== null) && recordLeads(row);
   const checkButton = (
     <Button
       label={tn('repair.attention.countChanges.check')}
-      variant={recordFirst ? 'secondary' : 'primary'}
+      variant={opensFirst ? 'secondary' : 'primary'}
       disabled={busy}
       onClick={onCheck}
       data-testid={`${testId}.check`}
@@ -925,6 +941,7 @@ function FlaggedPane({
           )}
         </div>
         <Button
+          edge="end"
           label={t('core.action.close')}
           icon={X}
           variant="text"
@@ -932,7 +949,7 @@ function FlaggedPane({
           data-testid={`${testId}.close`}
         />
       </header>
-      <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 py-4">
+      <div className="flex min-h-0 flex-1 flex-col gap-6 scroll-pane-6 py-4">
         {line.on === null && line.note === null ? null : (
           <div className="flex flex-col gap-1">
             {line.on === null ? null : (
@@ -984,13 +1001,21 @@ function FlaggedPane({
         </FactGrid>
       </div>
       <footer className="flex justify-end gap-2 border-t border-border px-6 py-3">
-        {recordFirst ? checkButton : null}
+        {opensFirst ? checkButton : null}
         {onOpenTicket === null ? null : (
           <Button
             label={tn('repair.attention.openTicket')}
-            variant={recordFirst ? 'primary' : 'secondary'}
+            variant={opensFirst ? 'primary' : 'secondary'}
             onClick={onOpenTicket}
             data-testid={`${testId}.openTicket`}
+          />
+        )}
+        {onOpenPay === null ? null : (
+          <Button
+            label={tn('repair.attention.openPay')}
+            variant={opensFirst ? 'primary' : 'secondary'}
+            onClick={onOpenPay}
+            data-testid={`${testId}.openPay`}
           />
         )}
         {onOpenOrder === null ? null : (
@@ -1004,12 +1029,12 @@ function FlaggedPane({
         {onOpenReport === null ? null : (
           <Button
             label={tn('repair.attention.oftenFaulty.open')}
-            variant={recordFirst ? 'primary' : 'secondary'}
+            variant={opensFirst ? 'primary' : 'secondary'}
             onClick={onOpenReport}
             data-testid={`${testId}.openReport`}
           />
         )}
-        {recordFirst ? null : checkButton}
+        {opensFirst ? null : checkButton}
       </footer>
     </section>
   );
@@ -1168,10 +1193,10 @@ function WhatCell({
       {!withNote || line.note === null ? null : line.noteChip !== undefined ? (
         <NoteChip label={line.note} tone={line.noteChip} />
       ) : (
-        // Why it is asked, read before answering on the row: two lines, not one.
+        // Why it is asked, read before answering on the row, whole.
         <OverflowText
           text={line.note}
-          lines={2}
+          lines={3}
           className={
             line.noteWarns === true
               ? 'text-small font-semibold text-warning'
@@ -1306,12 +1331,12 @@ function attentionColumns(
       header: tn('repair.attention.col.on'),
       enableSorting: false,
       meta: { track: 'minmax(200px, 3fr)', fold: 3 },
-      // Two lines at most, wrapping between its parts, the whole of it in a tooltip.
+      // Three lines at most, wrapping between its parts, the whole of it in a tooltip.
       cell: ({ row: { original: item } }) =>
         item.line.on === null ? null : (
           <OverflowText
             text={unbrokenParts(item.line.on)}
-            lines={2}
+            lines={3}
             className="text-body text-text"
           />
         ),
@@ -1327,7 +1352,7 @@ function attentionColumns(
         ) : (
           <OverflowText
             text={item.line.note}
-            lines={2}
+            lines={3}
             className={
               item.line.noteWarns === true
                 ? 'text-body font-semibold text-warning'
@@ -1388,29 +1413,6 @@ function attentionColumns(
 
 /** A value longer than an amount in the millions ("Lebih Rp 200.000") never wraps, so its column is wider. */
 const PLAIN_AMOUNT = 13;
-
-/** Text longer than this may wrap in its column at the narrowest width, so its rows get two lines. */
-const ONE_LINE = 26;
-
-/**
- * A section's row height: one line of text, or two when any of its text may wrap, and a line more
- * for each of what it is on, why, and who and when that moved under the title.
- */
-function attentionRowHeight(items: readonly RankedRow[], hidden: readonly string[]): number {
-  const wraps = items.some(
-    ({ line }) =>
-      line.what.length > ONE_LINE ||
-      (!hidden.includes('on') && (line.on?.length ?? 0) > ONE_LINE) ||
-      (!hidden.includes('note') && (line.note?.length ?? 0) > ONE_LINE) ||
-      (!hidden.includes('meta') && line.meta.length > ONE_LINE),
-  );
-  const under = (['on', 'note', 'meta'] as const).filter(
-    (column) =>
-      hidden.includes(column) &&
-      items.some(({ line }) => (column === 'meta' ? line.meta !== '' : line[column] !== null)),
-  ).length;
-  return (wraps ? 76 : 60) + 18 * under;
-}
 
 /**
  * A request answered on its row: Tolak beside Setujui, each naming the row to a screen reader. Both

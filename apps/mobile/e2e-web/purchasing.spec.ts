@@ -247,8 +247,8 @@ test('with two deliveries standing, the owner picks which one to void', async ({
   const sheet = page.getByTestId('purchasing.order.voidChoice.sheet');
   const choices = sheet.locator('[data-testid$=".primary"]');
   await expect(choices).toHaveCount(2);
-  await expect(choices.first()).toHaveText(/^[^ ]+\u00a0\d\d\.\d\d · 1\u00a0barang$/);
-  await expect(choices.nth(1)).toHaveText(/ · 2\u00a0barang$/);
+  await expect(choices.first()).toHaveText(/^[^ ]+\u00a0\d\d\.\d\d\u00a0· 1\u00a0barang$/);
+  await expect(choices.nth(1)).toHaveText(/\s· 2\u00a0barang$/);
   await expect(sheet.locator('[data-testid$=".secondary"]').nth(1)).toHaveText(/×\u00a02$/);
   await shoot(page, 'void-receipt-choice');
   await choices.nth(1).click();
