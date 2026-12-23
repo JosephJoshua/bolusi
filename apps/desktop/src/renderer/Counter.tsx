@@ -2324,22 +2324,24 @@ function CounterPages({
           <ClockDialog now={Date.now} onClose={() => setClockOpen(false)} />
         </PayRuntimeProvider>
       ) : null}
-      {/* Asked once a day of whoever signs in here without having clocked in, after this PC's setup;
-          then, once, Latihan. */}
-      {clockOpen || page.kind === 'setup' ? null : !inBrowser && showsClock && pay !== null ? (
-        <PayRuntimeProvider runtime={pay}>
-          <ClockAsk
-            key={person.userId}
-            now={Date.now}
-            onClock={() => setClockOpen(true)}
-            next={practiceOffer}
-          />
-        </PayRuntimeProvider>
-      ) : (
-        practiceOffer
-      )}
     </AppShell>
   );
+  // Asked once a day of whoever signs in here without having clocked in, after this PC's setup; then,
+  // once, Latihan. Beside the shell, whose page starts over at every move: an answer given is not
+  // asked for again on the next page.
+  const asks =
+    clockOpen || page.kind === 'setup' ? null : !inBrowser && showsClock && pay !== null ? (
+      <PayRuntimeProvider runtime={pay}>
+        <ClockAsk
+          key={person.userId}
+          now={Date.now}
+          onClock={() => setClockOpen(true)}
+          next={practiceOffer}
+        />
+      </PayRuntimeProvider>
+    ) : (
+      practiceOffer
+    );
   return (
     <MoneyRuntimeProvider runtime={money}>
       <RecordHistoryProvider open={openHistory}>
@@ -2349,6 +2351,7 @@ function CounterPages({
           collapsed={collapsed}
         >
           {shell}
+          {asks}
         </ToastHost>
       </RecordHistoryProvider>
     </MoneyRuntimeProvider>

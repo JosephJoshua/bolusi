@@ -941,8 +941,13 @@ export function auditLayout(
       const pen = document.createElement('canvas').getContext('2d');
       if (pen !== null) {
         pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+        // A search field's own `clientWidth` already leaves its padding out, so its box is measured.
         const room =
-          field.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+          field.offsetWidth -
+          parseFloat(style.paddingLeft) -
+          parseFloat(style.paddingRight) -
+          parseFloat(style.borderLeftWidth) -
+          parseFloat(style.borderRightWidth);
         const needs = pen.measureText(field.placeholder).width;
         if (needs > room + 1)
           report(
