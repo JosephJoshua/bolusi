@@ -28,17 +28,28 @@ type Ops = readonly SignedOperation[];
 export interface RaceStep<R> {
   /** Two steps that set the same thing: the later clock's stands, by design. */
   readonly sets?: string;
+  /** Judged on the shelf as it was when it was signed (`requireHeld`), so the clock may decide. */
+  readonly dated?: true;
+  /** Taken at the other store of a record two stores share (`Races.otherStoreId`). */
+  readonly atOther?: true;
   /** Runs commands on `h`; a step the device refuses is not one from here. */
   run(h: RepairHarness, record: R): Promise<unknown>;
 }
 
 export interface Races<R, S> {
   readonly seed: number;
+  /**
+   * The second store of a record two stores share. Each store's devices then hold only what the
+   * server sends them, and once everything is synced both stores must read the record alike.
+   */
+  readonly otherStoreId?: string;
   /** Makes the record, and all it needs, on one device. */
   start(h: RepairHarness): Promise<R>;
   readonly steps: Readonly<Record<string, RaceStep<R>>>;
   /** What the record comes to, as the screens read it. */
   standing(h: RepairHarness, record: R): Promise<S>;
+  /** What both stores read of it: asked at each when `otherStoreId` is given. */
+  sharedBy?(h: RepairHarness, record: R): Promise<unknown>;
   /** Situations of one name are gone on from once. */
   situation(standing: S): string;
   /** What is wrong with a record, which `step` brought from `before` to `standing`. */
@@ -49,6 +60,30 @@ export interface Races<R, S> {
 
 const { operations } = registerModules(ALL_MODULES as readonly AnyModuleDefinition<never>[]);
 const SECOND = 1_000;
+const MINUTE = 60 * SECOND;
+
+const otherStoreOf = new Map(
+  ALL_MODULES.flatMap((module) =>
+    Object.entries((module as unknown as AnyModuleDefinition<never>).operations).map(
+      ([type, declared]) => [type, declared.otherStore] as const,
+    ),
+  ),
+);
+
+/** A device at each store of the record; one store's records are only ever at `here`. */
+interface Devices {
+  readonly here: RepairHarness;
+  readonly there: RepairHarness | null;
+}
+
+/** What the server sends a store: the business's records, its own, and those that name it. */
+const reaching = (h: RepairHarness, ops: Ops): Ops =>
+  ops.filter(
+    (op) =>
+      op.storeId === null ||
+      op.storeId === h.storeId ||
+      otherStoreOf.get(op.type)?.(op.payload) === h.storeId,
+  );
 
 /** Runs every race: how many situations there were, and each problem found. */
 export async function runRaces<R, S>(
@@ -61,16 +96,29 @@ export async function runRaces<R, S>(
   const second = await openRepairHarness(races.seed + 1, shared);
   const server = await openRepairHarness(races.seed + 2, shared);
   const other = await openRepairHarness(races.seed + 3, shared);
+  const { otherStoreId } = races;
+  const there = [];
+  if (otherStoreId !== undefined) {
+    const atOther = { ...shared, storeId: otherStoreId };
+    for (const n of [4, 5]) there.push(await openRepairHarness(races.seed + n, atOther));
+  }
   try {
-    return await raceOn(races, { first, second, server, other });
+    return await raceOn(races, {
+      first: { here: first, there: there[0] ?? null },
+      second: { here: second, there: there[1] ?? null },
+      server,
+      other,
+    });
   } finally {
-    for (const h of [first, second, server, other]) await h.close();
+    for (const h of [first, second, server, other, ...there]) await h.close();
   }
 }
 
 async function raceOn<R, S>(
   races: Races<R, S>,
-  devices: Readonly<Record<'first' | 'second' | 'server' | 'other', RepairHarness>>,
+  devices: Readonly<
+    Record<'first' | 'second', Devices> & Record<'server' | 'other', RepairHarness>
+  >,
 ): Promise<{ situations: number; problems: string[] }> {
   const { server, other } = devices;
   let arrivals = 0;
@@ -89,14 +137,29 @@ async function raceOn<R, S>(
     return JSON.stringify(out);
   };
 
-  /** The ops each step writes on `h`, which holds `base`, `after` ms later. */
-  const stepsFrom = async (h: RepairHarness, base: Ops, record: R, after: number) => {
+  /** The ops each step writes on its store's device, which holds `base`, `after` ms later. */
+  const stepsFrom = async ({ here, there }: Devices, base: Ops, record: R, after: number) => {
+    const made = new Map<string, Ops>();
+    for (const h of [here, there]) {
+      if (h !== null) await stepsOn(h, h === there, base, record, after, made);
+    }
+    return made;
+  };
+
+  const stepsOn = async (
+    h: RepairHarness,
+    atOther: boolean,
+    base: Ops,
+    record: R,
+    after: number,
+    made: Map<string, Ops>,
+  ): Promise<void> => {
     const at = Math.max(...base.map((op) => op.timestamp)) + after;
     const held = new Set(base.map((op) => op.id));
-    const made = new Map<string, Ops>();
     await h.attempt(async () => {
-      await deliver(h, base);
+      await deliver(h, reaching(h, base));
       for (const [name, step] of Object.entries(races.steps)) {
+        if ((step.atOther === true) !== atOther) continue;
         h.advance(at - h.now());
         await h.attempt(async () => {
           try {
@@ -110,7 +173,20 @@ async function raceOn<R, S>(
         });
       }
     });
-    return made;
+  };
+
+  /** What each store reads of the record once it holds all the server took. */
+  const readByStores = async (all: Ops, record: R): Promise<string[]> => {
+    const { here, there } = devices.first;
+    const read: string[] = [];
+    for (const h of [here, there]) {
+      if (h === null || races.sharedBy === undefined) continue;
+      await h.attempt(async () => {
+        await deliver(h, reaching(h, all));
+        read.push(JSON.stringify(await races.sharedBy!(h, record)));
+      });
+    }
+    return read;
   };
 
   /**
@@ -157,9 +233,9 @@ async function raceOn<R, S>(
   };
 
   // Taken back like everything else: each device is handed the ops it holds before its steps.
-  const { record, made } = await devices.first.attempt(async () => ({
-    record: await races.start(devices.first),
-    made: await devices.first.ownOps(),
+  const { record, made } = await devices.first.here.attempt(async () => ({
+    record: await races.start(devices.first.here),
+    made: await devices.first.here.ownOps(),
   }));
   const problems: string[] = [];
   const seen = new Set<string>();
@@ -168,8 +244,8 @@ async function raceOn<R, S>(
   ];
 
   const raceFrom = async (path: readonly string[], base: Ops): Promise<void> => {
-    // The second device's clock runs half a minute ahead of the first's.
-    const early = await stepsFrom(devices.first, base, record, SECOND);
+    // The first device's clock runs ten minutes behind all it has heard, the second's is right.
+    const early = await stepsFrom(devices.first, base, record, -10 * MINUTE);
     const late = await stepsFrom(devices.second, base, record, 30 * SECOND);
     const steps = [...early.keys()].filter((name) => late.has(name));
     for (const one of steps) {
@@ -204,6 +280,12 @@ async function raceOn<R, S>(
               });
               if (!same) problems.push(`${where}: another device ends up elsewhere`);
 
+              const all = [...base, ...arrived.taken, ...followed.taken];
+              const read = await readByStores(all, record);
+              if (new Set(read).size > 1) {
+                problems.push(`${where}: the stores read ${read.join(' and ')}`);
+              }
+
               const before = outcomes.get(two);
               if (before === undefined) {
                 outcomes.set(two, { verdicts, ended });
@@ -211,6 +293,7 @@ async function raceOn<R, S>(
               }
               const { sets } = races.steps[one]!;
               const lastStands = sets !== undefined && sets === races.steps[two]!.sets;
+              if (races.steps[one]!.dated === true || races.steps[two]!.dated === true) return;
               if (
                 before.verdicts !== verdicts ||
                 (!lastStands && JSON.stringify(before.ended) !== JSON.stringify(ended))
