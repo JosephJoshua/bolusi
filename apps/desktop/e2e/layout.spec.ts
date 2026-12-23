@@ -1836,6 +1836,10 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.keyboard.press('Escape');
     await page.getByTestId('desktop.assistant.composer.send').click();
     await expect(lastTurn().getByTestId('desktop.assistant.answer')).toBeVisible();
+    // The menu just closed gives the focus back only where nothing else has taken it, so the
+    // button's name tag does not come back over the answer.
+    await page.mouse.move(700, 300);
+    await expect(page.getByRole('tooltip')).toHaveCount(0);
     await check(`assistant-file-answer-${size}`);
     await expect(lastTurn()).toContainText('jika barangnya sama');
     await lastTurn().getByText('jika barangnya sama').scrollIntoViewIfNeeded();
