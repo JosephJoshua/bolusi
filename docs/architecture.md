@@ -347,7 +347,8 @@ the flow against Xendit's test mode when `XENDIT_TEST_SECRET_KEY` holds a test
 key.
 
 WhatsApp messages the server sends by itself go through `apps/server/src/whatsapp`:
-a store's own connected number (never a person's), approved templates only, and at most
+the store's own connected number, or else the personal one a main owner chose for that store
+(`whatsapp_personal_stores`, `storeConnection` in `sends.ts`), approved templates only, and at most
 once per message id. A message with no answer stays `unconfirmed` and is not sent again;
 delivery events, in any order, only move it forward. `automatic.ts` looks every minute for
 the messages each store owes (modules `repair/auto-messages.ts`), claims each before sending
@@ -360,16 +361,17 @@ logged, since Meta signs its posts with the partner's app secret, which we canno
 `events.ts` reads WhatsApp's format; messages both ways, edits, deletions and contact names are
 kept once each in `whatsapp_messages` and `whatsapp_contacts`, whatever order they arrive in. A
 deleted message loses its words. Devices never hold any of it: a servisan's page reads what its
-customer wrote back live, from the store's number only (`GET /v1/whatsapp/replies`,
-`whatsapp/replies.ts`).
+customer wrote back live, from the number the store sends from (`GET /v1/whatsapp/replies`,
+`whatsapp/replies.ts`), and from a personal number only for its own person.
 
-A store's number is linked in Pengaturan, "Nomor WhatsApp" (`whatsapp/linking.ts`), by the main
+A number is linked in Pengaturan, "Nomor WhatsApp" (`whatsapp/linking.ts`), by the main
 owner only, with their approval PIN on a shared device. The server makes the address and the
 verify token to paste at Dualhook. The number is heard from when Dualhook posts its first chat; one
 from another number is answered 503, so WhatsApp sends it again after the owner corrects the
 number. Then the API key is checked with Dualhook, sealed with `PAYMENT_SECRETS_KEY`, and never
 shown again. Without that key and `PUBLIC_URL` nothing can be linked. Every hour the server asks
-Dualhook how each number is, and the page says when one can no longer send.
+Dualhook how each number is, and the page says when one can no longer send. A personal number whose
+person is no longer a main owner is unlinked then.
 
 ## Current limits
 

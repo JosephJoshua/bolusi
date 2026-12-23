@@ -1,11 +1,16 @@
-// What the phone's and the PC's "Nomor WhatsApp toko" share while they are open: the number as the
+// What the phone's and the PC's "Nomor WhatsApp" share while they are open: the number as the
 // server has it, looked at again while it waits for its first chat, and the changes to it.
 import { needsApprovalPin } from '@bolusi/core';
-import { zWhatsAppKeyBody, type WhatsAppNumber } from '@bolusi/schemas';
+import { zWhatsAppKeyBody, type OwnWhatsApp, type WhatsAppNumber } from '@bolusi/schemas';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { whatsAppNumber } from '../shared/whatsapp.js';
-import type { NumberFailure, NumberOutcome, WhatsAppNumberPort } from './whatsapp-number.js';
+import type {
+  NumberFailure,
+  NumberKind,
+  NumberOutcome,
+  WhatsAppNumberPort,
+} from './whatsapp-number.js';
 
 /** How often a number being linked is asked about, while its page is open. */
 export const NUMBER_POLL_MS = 5_000;
@@ -13,7 +18,11 @@ export const NUMBER_POLL_MS = 5_000;
 export type NumberState =
   | { readonly status: 'loading' }
   | { readonly status: 'failed'; readonly reason: NumberFailure }
-  | { readonly status: 'ready'; readonly number: WhatsAppNumber | null };
+  | {
+      readonly status: 'ready';
+      readonly number: WhatsAppNumber | null;
+      readonly own: OwnWhatsApp | null;
+    };
 
 export type FailedAt = 'phone' | 'key' | 'page';
 const NO_FAILURE: NumberControl['failure'] = { phone: null, key: null, page: null };
@@ -26,6 +35,12 @@ export interface NumberControl {
   readonly busy: boolean;
   /** Why the last change failed, said where it was asked: its field, or the page for a button. */
   readonly failure: Readonly<Record<FailedAt, NumberFailure | null>>;
+  /** Whose number is about to be linked; null until picked. */
+  readonly kind: NumberKind | null;
+  readonly setKind: (kind: NumberKind) => void;
+  /** One's own WhatsApp, linked for other stores and picked for this one. */
+  readonly own: OwnWhatsApp | null;
+  readonly useOwn: () => Promise<boolean>;
   readonly phone: string;
   readonly setPhone: (phone: string) => void;
   readonly phoneTyped: boolean;
@@ -54,6 +69,7 @@ export function useWhatsAppNumber(port: WhatsAppNumberPort | undefined): NumberC
   const [state, setState] = useState<NumberState>({ status: 'loading' });
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState(NO_FAILURE);
+  const [kind, setKind] = useState<NumberKind | null>(null);
   const [phone, setPhone] = useState('');
   const [apiKey, setApiKey] = useState('');
   // Read at the press, so a second one before the re-render does not send it twice.
@@ -74,7 +90,7 @@ export function useWhatsAppNumber(port: WhatsAppNumberPort | undefined): NumberC
     looking.current = false;
     setLost(said.kind === 'failed');
     if (said.kind === 'done') {
-      const { number } = said;
+      const { number, own } = said;
       // A look on a shared device leaves out the texts already shown here.
       setState((now) =>
         now.status === 'ready' &&
@@ -82,8 +98,8 @@ export function useWhatsAppNumber(port: WhatsAppNumberPort | undefined): NumberC
         number.id === now.number?.id &&
         number.step === 'address' &&
         number.setup === null
-          ? { status: 'ready', number: { ...number, setup: now.number.setup } }
-          : { status: 'ready', number },
+          ? { status: 'ready', own, number: { ...number, setup: now.number.setup } }
+          : { status: 'ready', own, number },
       );
     }
     // What is already shown stays: the next look may get through.
@@ -99,7 +115,8 @@ export function useWhatsAppNumber(port: WhatsAppNumberPort | undefined): NumberC
     };
   }, [look]);
 
-  const waiting = state.status === 'ready' && state.number?.step === 'address';
+  const waiting =
+    state.status === 'ready' && state.number !== null && state.number.step !== 'linked';
   useEffect(() => {
     if (!waiting) return;
     const timer = setInterval(() => {
@@ -130,11 +147,21 @@ export function useWhatsAppNumber(port: WhatsAppNumberPort | undefined): NumberC
       return false;
     }
     setLost(false);
-    setState({ status: 'ready', number: said.number });
+    setState({ status: 'ready', number: said.number, own: said.own });
+    // One's own that other stores still use can be picked for this one again.
+    if (said.number === null) {
+      setKind(null);
+      void look();
+    }
     setPhone('');
     setApiKey('');
     return true;
   };
+  const own = kind === 'mine' && state.status === 'ready' ? state.own : null;
+  const personal =
+    state.status === 'ready' && state.number !== null
+      ? state.number.whose === 'mine'
+      : kind === 'mine';
   const id = state.status === 'ready' ? state.number?.id : undefined;
   const other = state.status === 'ready' ? state.number?.otherNumber : undefined;
 
@@ -147,6 +174,16 @@ export function useWhatsAppNumber(port: WhatsAppNumberPort | undefined): NumberC
     lost,
     busy,
     failure,
+    kind,
+    setKind: (next) => {
+      setKind(next);
+      setFailure(NO_FAILURE);
+    },
+    own,
+    useOwn: () =>
+      own === null
+        ? Promise.resolve(false)
+        : act('page', (asked) => asked.begin(`+${own.phoneNumber}`, true)),
     phone,
     setPhone: (next) => {
       setPhone(next);
@@ -162,15 +199,15 @@ export function useWhatsAppNumber(port: WhatsAppNumberPort | undefined): NumberC
     begin: () =>
       whatsAppNumber(phone) === null
         ? Promise.resolve(fail('phone', 'badNumber'))
-        : act('phone', (asked) => asked.begin(phone)),
+        : act('phone', (asked) => asked.begin(phone, personal)),
     showSetup: () =>
       state.status !== 'ready' || state.number === null
         ? Promise.resolve(false)
-        : act('page', (asked) => asked.begin(`+${state.number!.phoneNumber}`)),
+        : act('page', (asked) => asked.begin(`+${state.number!.phoneNumber}`, personal)),
     useOther: () =>
       other === undefined || other === null
         ? Promise.resolve(false)
-        : act('page', (asked) => asked.begin(`+${other}`)),
+        : act('page', (asked) => asked.begin(`+${other}`, personal)),
     saveKey: () => {
       const typed = zWhatsAppKeyBody.safeParse({ apiKey });
       if (!typed.success || id === undefined) {
