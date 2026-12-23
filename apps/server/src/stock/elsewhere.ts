@@ -1,13 +1,18 @@
 // Stok di toko lain (owner decision 2026-12-10): every store's pieces on the shelf of the parts
 // asked, counted as Barang counts them (inventory queries `stockByPart`): the latest count of the
-// shelf plus every movement after it, by when it happened. Pieces only, never a cost.
+// shelf plus every movement after it, by when it happened, and whether the part lies still there
+// (inventory `slowItems`). Pieces only, never a cost.
+import { SLOW_DAYS } from '@bolusi/modules/inventory';
 import type { StockElsewhereRes } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
 import { sql } from 'kysely';
 
+const DAY_MS = 86_400_000;
+
 export async function stockElsewhere(
   db: TenantDb,
   itemIds: readonly string[],
+  now: number,
 ): Promise<StockElsewhereRes> {
   const stores = await db
     .selectFrom('stores')
@@ -46,17 +51,30 @@ export async function stockElsewhere(
         then (case when m.place = 'stock' then m.qty else 0 end)
           - (case when m.from_place = 'stock' then m.qty else 0 end)
         else 0 end), 0)`.as('onHand'),
+      // A count alone does not wake a part.
+      sql<string | null>`max(m.at) filter (where m.kind <> 'counted'
+        and (m.place = 'stock' or m.from_place = 'stock'))`.as('movedAt'),
     ])
     .where('m.itemId', 'in', ids)
     .groupBy(['m.storeId', 'm.itemId'])
     .execute();
-  const held = new Map(rows.map((row) => [`${row.storeId}:${row.itemId}`, Number(row.onHand)]));
+  const idleSince = now - SLOW_DAYS * DAY_MS;
+  const held = new Map(
+    rows.map((row) => {
+      const onHand = Number(row.onHand);
+      const idle = onHand > 0 && (row.movedAt === null || Number(row.movedAt) < idleSince);
+      return [`${row.storeId}:${row.itemId}`, { onHand, idle }];
+    }),
+  );
   return {
     stores: stores.map((store) => ({
       id: store.id,
       name: store.name,
       kind: store.kind,
-      items: ids.map((itemId) => ({ itemId, onHand: held.get(`${store.id}:${itemId}`) ?? 0 })),
+      items: ids.map((itemId) => ({
+        itemId,
+        ...(held.get(`${store.id}:${itemId}`) ?? { onHand: 0, idle: false }),
+      })),
     })),
   };
 }

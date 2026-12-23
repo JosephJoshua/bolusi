@@ -22,7 +22,16 @@ export const StockElsewhereRes = z
           name: z.string(),
           kind: z.string(),
           /** Pieces on the shelf per part asked; a part it never held is 0. */
-          items: z.array(z.object({ itemId: z.string(), onHand: z.number().int() }).strict()),
+          items: z.array(
+            z
+              .object({
+                itemId: z.string(),
+                onHand: z.number().int(),
+                /** On the shelf there and nothing happened to it for `SLOW_DAYS`: "Lama tidak keluar". */
+                idle: z.boolean(),
+              })
+              .strict(),
+          ),
         })
         .strict(),
     ),

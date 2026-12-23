@@ -632,7 +632,15 @@
     "saveBoth": "Make orders and requests",
     "saveAsks": "Send {count} stock requests",
     "asked": "{count} stock requests sent.",
-    "askHint": "Sent now as a stock request."
+    "askHint": "Sent now as a stock request.",
+    "idle": "Has not moved at {name} for over {days} days.",
+    "fromStore": "Ask {name} for {count}",
+    "fromSupplier": "Order {count} from {name}",
+    "notAsked": "Do not ask {name}",
+    "stockHere": "{count} in stock here",
+    "someStore": "Ask {name} for {count} of them",
+    "allSupplier": "Order all {count} from {name}",
+    "askedToo": "{count} more will be asked of {name}."
   },
   "supplierPage": {
     "owed": "Unpaid bills",

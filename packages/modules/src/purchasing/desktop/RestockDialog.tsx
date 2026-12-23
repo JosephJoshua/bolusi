@@ -1,7 +1,7 @@
 // "Buat pesanan dari Perlu dipesan" on the counter PC: the parts to get in, grouped by where each
 // comes from; one order draft per supplier and one request per store on save. It reads and does
 // what the phone's step does (restock-form).
-import { Section } from '@bolusi/ui-web';
+import { Button, Section } from '@bolusi/ui-web';
 
 import { QueryPanel, TaskDialog } from '../../screen-kit/desktop/index.js';
 import { tp } from '../i18n.js';
@@ -25,7 +25,7 @@ export function RestockDialog({
   /** Gets what to say about the drafts saved. */
   readonly onDone: (done: string) => void;
 }): React.JSX.Element {
-  const query = useRestockPlan(0);
+  const { query, swap } = useRestockPlan(0);
   const { runner, make } = useMakeRestockDrafts(onDone);
   const oftenFaulty = useOftenFaulty();
   const plan = query.status === 'ready' ? query.data : null;
@@ -78,6 +78,7 @@ export function RestockDialog({
                   testId={`${testId}.group.${group.supplierId}.faulty`}
                 />
                 <Lines
+                  onSwap={swap}
                   lines={group.lines}
                   noteOf={oftenFaulty.item}
                   testId={`${testId}.group.${group.supplierId}`}
@@ -91,13 +92,14 @@ export function RestockDialog({
                 testId={`${testId}.ask.${ask.storeId}`}
               >
                 <p className="text-small text-text-muted">{tp('purchasing.restock.askHint')}</p>
-                <Lines lines={ask.lines} testId={`${testId}.ask.${ask.storeId}`} />
+                <Lines onSwap={swap} lines={ask.lines} testId={`${testId}.ask.${ask.storeId}`} />
               </Section>
             ))}
             {data.unknown.length === 0 ? null : (
               <Section title={tp('purchasing.restock.unknown')} testId={`${testId}.unknown`}>
                 <p className="text-small text-text-muted">{tp('purchasing.restock.unknownHint')}</p>
                 <Lines
+                  onSwap={swap}
                   lines={data.unknown}
                   noteOf={oftenFaulty.item}
                   testId={`${testId}.unknown`}
@@ -114,11 +116,13 @@ export function RestockDialog({
 function Lines({
   lines,
   noteOf,
+  onSwap,
   testId,
 }: {
   readonly lines: readonly RestockLine[];
   /** What to say of a part that keeps failing; absent where it is asked from another store. */
   readonly noteOf?: ((itemId: string) => string | null) | undefined;
+  readonly onSwap: (itemId: string) => void;
   readonly testId: string;
 }): React.JSX.Element {
   return (
@@ -136,6 +140,19 @@ function Lines({
               note={noteOf?.(line.itemId) ?? null}
               testId={`${testId}.line.${line.itemId}.faulty`}
             />
+            {line.note === undefined ? null : (
+              <span className="text-small text-text-muted">{line.note}</span>
+            )}
+            {line.swap === undefined ? null : (
+              <Button
+                variant="text"
+                size="sm"
+                label={line.swap}
+                onClick={() => onSwap(line.itemId)}
+                className="-ml-2 self-start"
+                data-testid={`${testId}.line.${line.itemId}.swap`}
+              />
+            )}
           </span>
           <span className="tabular text-body font-semibold text-text">
             {tp('purchasing.restock.line', { count: line.qty })}
