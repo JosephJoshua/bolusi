@@ -59,6 +59,8 @@ export interface PushRouteRequest {
   readonly bookingId?: string;
   /** Parts of this store will run out before an order arrives: Barang opens Perlu dipesan (`home`). */
   readonly reorderStoreId?: string;
+  /** The money is expected to run short: Beranda opens Perkiraan uang (`home`). */
+  readonly ahead?: true;
   /** A conversation with a new message, which Chat opens (route `home`). */
   readonly chatConversationId?: string;
 }
@@ -92,6 +94,8 @@ export function resolvePushRequest(data: unknown): PushRouteRequest | null {
       return { route: 'home', quoteId: nav.params.quoteId };
     case 'reorder':
       return { route: 'home', reorderStoreId: nav.params.storeId };
+    case 'ahead':
+      return { route: 'home', ahead: true };
     // Its limit is changed on "WhatsApp otomatis"; the shell shows home to someone who may not.
     case 'messages':
       return { route: 'automaticMessages' };

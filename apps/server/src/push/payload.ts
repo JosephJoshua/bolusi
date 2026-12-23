@@ -31,6 +31,7 @@ export const PUSH_CATEGORIES = [
   'order',
   'booking',
   'reorder',
+  'ahead',
   'messages',
   'chat',
   'reminder',
@@ -104,6 +105,13 @@ export type ReorderPushData = {
   readonly category: 'reorder';
   readonly route: 'reorder';
   readonly params: { readonly storeId: string };
+};
+
+/** The money is expected to run short: opens Perkiraan uang. Never a day or an amount. */
+export type AheadPushData = {
+  readonly category: 'ahead';
+  readonly route: 'ahead';
+  readonly params: Readonly<Record<string, never>>;
 };
 
 /**
@@ -197,6 +205,12 @@ export type ComposedPush =
       readonly channelId: 'bolusi.reorder';
     }
   | {
+      readonly data: AheadPushData;
+      readonly title: string;
+      readonly body: string;
+      readonly channelId: 'bolusi.ahead';
+    }
+  | {
       readonly data: MessagesPushData;
       readonly title: string;
       readonly body: string;
@@ -286,6 +300,12 @@ const zReorderData = z.strictObject({
   params: z.strictObject({ storeId: z.uuid() }),
 });
 
+const zAheadData = z.strictObject({
+  category: z.literal('ahead'),
+  route: z.literal('ahead'),
+  params: z.strictObject({}),
+});
+
 const zMessagesData = z.strictObject({
   category: z.literal('messages'),
   route: z.literal('messages'),
@@ -368,6 +388,13 @@ export const zComposedPush = z.discriminatedUnion('__kind', [
     title: z.string().min(1),
     body: z.string().min(1),
     channelId: z.literal('bolusi.reorder'),
+  }),
+  z.strictObject({
+    __kind: z.literal('ahead'),
+    data: zAheadData,
+    title: z.string().min(1),
+    body: z.string().min(1),
+    channelId: z.literal('bolusi.ahead'),
   }),
   z.strictObject({
     __kind: z.literal('messages'),
@@ -538,6 +565,16 @@ export function composeReorder(storeId: string, locale: Locale): ComposedPush {
     title: pushString(locale, 'push.reorder.title'),
     body: pushString(locale, 'push.reorder.body'),
     channelId: pushChannelId('reorder'),
+  };
+}
+
+/** `ahead` — visible; the money is expected to run short, deep link to Perkiraan uang. */
+export function composeAhead(locale: Locale): ComposedPush {
+  return {
+    data: { category: 'ahead', route: 'ahead', params: {} },
+    title: pushString(locale, 'push.ahead.title'),
+    body: pushString(locale, 'push.ahead.body'),
+    channelId: pushChannelId('ahead'),
   };
 }
 

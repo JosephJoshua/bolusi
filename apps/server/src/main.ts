@@ -132,6 +132,7 @@ const app = createApp({
   reminders: true,
   approvalPushSweep: true,
   runoutPush: true,
+  aheadPush: true,
   automaticMessages: true,
   ...(config.publicUrl === undefined ? {} : { publicUrl: config.publicUrl }),
   ...(config.webDir === undefined ? {} : { webDir: resolve(config.webDir) }),
