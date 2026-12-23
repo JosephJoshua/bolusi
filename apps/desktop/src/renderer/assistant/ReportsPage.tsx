@@ -24,7 +24,7 @@ import {
   type ReportRowModel,
   type ReportTableModel,
 } from '@bolusi/device/models/reports/model';
-import { formatTime, t } from '@bolusi/i18n';
+import { formatTime, holdLastWord, t } from '@bolusi/i18n';
 import {
   reportDownload,
   useDaysForm,
@@ -648,7 +648,7 @@ function RecordsDialog({
                         row.label.includes(' ') ? 'min-w-48' : 'whitespace-nowrap',
                       )}
                     >
-                      {row.label}
+                      {holdLastWord(row.label)}
                     </th>
                     <td className="px-3 py-2 align-top whitespace-nowrap tabular-nums text-text-muted">
                       {row.cells[0]?.text}
@@ -868,7 +868,7 @@ function Row({
           total ? 'font-semibold text-text' : 'font-normal text-text',
         )}
       >
-        {row.label}
+        {holdLastWord(row.label)}
       </th>
       {row.cells.map((cell, index) => (
         <td key={index} className={clsx(cellPad(table), 'text-right align-top whitespace-nowrap')}>

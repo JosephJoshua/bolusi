@@ -221,11 +221,22 @@ export interface ReportTableModel {
 /** Tables whose figures stand apart: none of them is the row's amount. */
 const APART_TABLES: ReadonlySet<ReportTableId> = new Set(['staff', 'trial']);
 
+/** Tables whose leading figure needs its name: one count or share among several. */
+const LEAD_NAMED: ReadonlySet<ReportTableId> = new Set([
+  'stockCard',
+  'returnTypes',
+  'returnParts',
+  'returnSuppliers',
+  'returnTechnicians',
+]);
+
 /** Which figure leads a table's row: see {@link ReportTableModel.lead}. */
 function leadOf(table: ReportTableId, figures: readonly ReportColumnModel[]): number {
   if (APART_TABLES.has(table)) return -1;
   const ids = figures.map((figure) => figure.id);
   if (table === 'tax' && ids.includes('pph')) return ids.indexOf('pph');
+  // How many claims a reason had, not what their parts cost.
+  if (table === 'returnReasons') return 0;
   if (table === 'stockCard' && ids.includes('closing')) return ids.indexOf('closing');
   return Math.max(
     0,
@@ -298,6 +309,10 @@ const EXPLAINED: Partial<Record<ReportTableId, TranslationKey>> = {
   profit: 'auth.reports.explain.profit',
   methods: 'auth.reports.explain.methods',
   cashflow: 'auth.reports.explain.cashflow',
+  returnTypes: 'auth.reports.explain.returnTypes',
+  returnParts: 'auth.reports.explain.returnParts',
+  returnSuppliers: 'auth.reports.explain.returnSuppliers',
+  returnTechnicians: 'auth.reports.explain.returnTechnicians',
 };
 
 function explainedOf(table: ReportRes['tables'][number]): string | null {
@@ -392,15 +407,32 @@ function hourLabel(hour: string): string {
   return `${hour}.00\u2060–\u2060${next}.00`;
 }
 
+/** A claim's record keeps its number as its name: its term says why it came back. */
+const saysWhy = (table: ReportTableId, row: ReportRow): boolean =>
+  table === 'records' && row.term?.startsWith('return.') === true;
+
 /** A row's name: a term the app words, a repair type built into the app, or the business's own. */
 function rowLabel(table: ReportTableId, row: ReportRow): string {
-  if (row.term !== undefined) return t(`auth.reports.row.${row.term}`);
+  if (row.term !== undefined && !saysWhy(table, row)) {
+    return t(`auth.reports.row.${row.term}`);
+  }
   if (table === 'tax' && row.label === '') return aiMonthName(row.key);
   if (table === 'hours') return hourLabel(row.key);
-  if (table === 'repairTypes' && row.label === '') {
+  if (table === 'returnTechnicians') {
+    const type = row.key.slice(row.key.indexOf('|') + 1);
+    return `${row.label} · ${row.detail ?? builtInLabel('repairTypes', type) ?? type}`;
+  }
+  if ((table === 'repairTypes' || table === 'returnTypes') && row.label === '') {
     return builtInLabel('repairTypes', row.key) ?? row.key;
   }
   return row.label;
+}
+
+/** A record's line: why it came back, then where and who. */
+function recordDetail(row: ReportRow): string | null {
+  const why =
+    row.term !== undefined && saysWhy('records', row) ? t(`auth.reports.row.${row.term}`) : null;
+  return [why, row.detail].filter(Boolean).join(' · ') || null;
 }
 
 function rowModel(
@@ -412,7 +444,7 @@ function rowModel(
   return {
     key: row.key,
     label: rowLabel(table, row),
-    detail: row.detail ?? null,
+    detail: table === 'records' ? recordDetail(row) : null,
     // A correction is the closed months' change as one sum: there is no one record behind it.
     opens: row.term === undefined || !NOT_OPENED.has(row.term),
     cells: figures.map((column, index) => {
@@ -502,7 +534,7 @@ export function reportModel(res: ReportRes): ReportModel {
             .join(' ') || null,
         apart: APART_TABLES.has(table.id),
         lead: leadOf(table.id, figures),
-        leadNamed: table.id === 'stockCard',
+        leadNamed: LEAD_NAMED.has(table.id),
         detailHeader: table.id === 'records' ? t('auth.reports.detail') : null,
       };
     }),

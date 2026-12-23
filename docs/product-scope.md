@@ -1871,6 +1871,14 @@ Agreed with the owner, so owners see which repairs, parts and suppliers keep com
   nothing wrong. Only the first two count against a part, supplier or technician. An owner or
   Manajer can put the reason right later. A claim blamed on a part with nothing put into Rusak goes
   to Perlu dicek.
+- **Laporan › Kembali garansi:** claims that came in over the days, beside the work done in the same
+  days: by reason (with what their new parts cost), by repair type, by part, by supplier, and by
+  technician and repair type. Every count opens its servisan. A Manajer sees their own stores,
+  without costs. Technicians are for owners only, counted against whoever did the first repair and
+  always beside how many of that repair they did.
+- **Suppliers only when certain:** stock keeps no batches, so a part counts for a supplier only if
+  they alone brought it since the store last had none (a Kiriman carries this to the other store).
+  Everything else is "Supplier tidak pasti".
 
 ## Open product choices
 
