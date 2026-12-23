@@ -199,6 +199,9 @@ export function OptionGrid<V extends string>({
   const measured = measuredAt.fontScale === fontScale ? measuredAt.widths : {};
   const labels = options.map((option) => option.label);
   const ready = width > 0 && labels.every((label) => measured[label] !== undefined);
+  // Once the cells have been in place a press is never held back again.
+  const [placed, setPlaced] = useState(false);
+  if (ready && !placed) setPlaced(true);
   // A label's own width, with its count's beside it.
   const widestLabel = Math.max(
     ...options.map(
@@ -242,7 +245,7 @@ export function OptionGrid<V extends string>({
 
   return (
     <View
-      style={[styles.grid, Platform.OS === 'web' && !ready ? styles.placing : null]}
+      style={[styles.grid, Platform.OS === 'web' && !placed ? styles.placing : null]}
       accessibilityRole={role === 'radio' ? 'radiogroup' : undefined}
       testID={testID}
       onLayout={onLayout}
@@ -295,6 +298,9 @@ export function OptionGrid<V extends string>({
               </View>
             ) : null}
             <Text
+              // A new text node for a new label: one as wide as the last ("(2)" to "(3)") would
+              // report no layout, and the cells would never be measured again.
+              key={option.label}
               onLayout={
                 measured[option.label] !== undefined
                   ? undefined
