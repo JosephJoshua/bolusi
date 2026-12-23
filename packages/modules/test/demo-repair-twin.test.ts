@@ -105,6 +105,7 @@ const does =
     w.repair(role).run(name, { ticketId: w.ticketId, ...fields(w), ...over });
 
 const claim = does('claimTicket', 'technician');
+const changeReason = does('changeClaimReason', 'owner', () => ({ claimReason: WORKMANSHIP }));
 const assign = does('assignTechnician', 'counter', (w) => ({
   technicianId: w.userOf('technician'),
 }));
@@ -197,11 +198,21 @@ const cancelledHome = async (w: World) => (
   await give(w, { payments: [{ account: 'cash', amount: 25_000 }] })
 );
 
+const WORKMANSHIP = { reason: 'work', part: null };
+/** A claim in work, and what follows on it. */
+async function claimInWork(w: World, then: (on: World) => Promise<unknown>) {
+  await collected(w);
+  const { ticketId } = await claimOn(w);
+  const on = { ...w, ticketId };
+  await start(on);
+  return then(on);
+}
+
 /** A claim repaired and collected for nothing. */
 async function sendHome(w: World, claim: { readonly ticketId: string }, role: DemoRepairRole) {
   const on = { ...w, ticketId: claim.ticketId };
   await start(on);
-  await finish(on);
+  await finish(on, { claimReason: WORKMANSHIP });
   return give(on, { payments: [] }, role);
 }
 
@@ -717,6 +728,33 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     await claimOn(w),
     takeBack(w)
   ),
+
+  'a claim finished with no reason': (w) => claimInWork(w, (on) => finish(on)),
+  'a claim finished with its reason': (w) =>
+    claimInWork(w, (on) => finish(on, { claimReason: WORKMANSHIP })),
+  'a claim blamed on a part never taken': (w) =>
+    claimInWork(w, (on) =>
+      finish(on, { claimReason: { reason: 'part', part: { itemId: NOBODY, name: 'LCD' } } }),
+    ),
+  'an ordinary servisan finished with a claim’s reason': async (w) => (
+    await start(w),
+    finish(w, { claimReason: WORKMANSHIP })
+  ),
+  'a claim’s reason changed': (w) =>
+    claimInWork(
+      w,
+      async (on) => (await finish(on, { claimReason: WORKMANSHIP }), changeReason(on)),
+    ),
+  'a claim’s reason changed by a technician': (w) =>
+    claimInWork(
+      w,
+      async (on) => (
+        await finish(on, { claimReason: WORKMANSHIP }),
+        changeReason(on, {}, 'technician')
+      ),
+    ),
+  'a claim’s reason changed before it is finished': (w) => claimInWork(w, (on) => changeReason(on)),
+  'a reason changed on an ordinary servisan': async (w) => (await collected(w), changeReason(w)),
 
   // ── its details ──
   'the complaint corrected': (w) => correct(w, { complaint: 'Layar hitam' }),

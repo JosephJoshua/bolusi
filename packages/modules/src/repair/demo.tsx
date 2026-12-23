@@ -104,6 +104,7 @@ import {
   type MessageFailure,
   type RepairOutcome,
 } from './constants.js';
+import type { ClaimReason } from './claim-reason.js';
 import { replacedPayment, sortedSkills } from './commands.js';
 import { normalizePhone, recordedAs } from './contact.js';
 import { partsInWork, reopenTarget, ticketMoneyTarget, uncollectedBefore } from './flows.js';
@@ -190,6 +191,7 @@ import {
   judgeHandoverUndo,
   judgeIntakePrice,
   judgeJoin,
+  judgeClaimReason,
   judgePrice,
   judgeRename,
   judgeReopen,
@@ -1590,6 +1592,17 @@ export function demoRepairRuntime(
       .reduce((sum, e) => sum + e.amount, 0);
     return paid === 0 ? null : { paid, left: Math.max(0, ledger.depositLeft(t.customerId)) };
   };
+  /** Whether a part was taken for the servisan a claim is on, or for any claim on it. */
+  const claimPartTaken =
+    (t: TicketDetailRow) =>
+    (itemId: string): boolean =>
+      tickets
+        .filter(
+          (other) =>
+            other.id === t.claimOfTicketId ||
+            (t.claimOfTicketId !== null && other.claimOfTicketId === t.claimOfTicketId),
+        )
+        .some((other) => inventory.demoTakenFor(itemId, other.id));
   const withClaims = (t: TicketDetailRow): TicketDetailRow => {
     const claimed = tickets.find((other) => other.id === t.claimOfTicketId);
     return {
@@ -2359,9 +2372,11 @@ export function demoRepairRuntime(
     markRepaired: (input) => {
       const t = find(String(input['ticketId']));
       demoStep('finish', t);
+      const claimReason = (input['claimReason'] as ClaimReason | null | undefined) ?? null;
+      judgeClaimReason(t, claimReason, claimPartTaken(t));
       const note = String(input['note'] ?? '');
       const taken = input['afterPhotos'] as MediaRef[];
-      return update(
+      const done = update(
         t.id,
         'repair.marked_repaired',
         {
@@ -2372,9 +2387,22 @@ export function demoRepairRuntime(
           outcomeNote: note,
           photos: addPhotos(t, 'after', taken),
         },
-        { note },
+        claimReason === null ? { note } : { note, claimReason },
         takenWith(t, 'after', taken),
       );
+      // The server flags a failed part that is not in Rusak: Perlu dicek.
+      if (claimReason?.reason === 'part' && !inventory.demoIntoRusakFor(t.id)) {
+        conflicts.raise({
+          entryId: t.id,
+          opAId: find(t.id).events.at(-1)!.id,
+          detectedAt: clock.now(),
+          conflictKey: REPAIR_CONFLICT_KEY.claimPartMissing,
+          entityType: REPAIR_TICKET_ENTITY,
+          authors: [actor.userId],
+        });
+        notify();
+      }
+      return done;
     },
     cancelTicket: (input) => {
       const t = find(String(input['ticketId']));
@@ -2696,6 +2724,13 @@ export function demoRepairRuntime(
         takePayment(t, account, taken);
       }
       return paid(t.id, amount > 0 ? amount : null);
+    },
+    changeClaimReason: (input) => {
+      const t = find(String(input['ticketId']));
+      demoStep('claimReason', t);
+      const claimReason = input['claimReason'] as ClaimReason;
+      judgeClaimReason(t, claimReason, claimPartTaken(t));
+      return update(t.id, REPAIR_OP.claimReasonChanged, {}, { claimReason });
     },
     markPartGradesChecked: (input) =>
       update(String(input['ticketId']), 'repair.part_grades_checked', {}),

@@ -23,6 +23,7 @@
     "downPaymentReceived": "Down payment received",
     "downPaymentCorrected": "Down payment changed",
     "partGradesChecked": "Part grade checked",
+    "claimReasonChanged": "Warranty claim reason changed",
     "slipPrinted": "Slip printed",
     "statusLinkMade": "Status link made",
     "storePrintSettingsChanged": "Slip and receipt details changed",
@@ -462,6 +463,7 @@
     "markLeft": "Mark the customer as coming back later"
   },
   "work": {
+    "afterClaimHint": "Photo after the work, at least one.",
     "afterHint": "At least one, once the phone is fixed.",
     "afterShot": "After photo {n}",
     "afterTitle": "Photos after the repair",
@@ -491,6 +493,7 @@
     "waitForParts": "Marked as waiting for parts.",
     "assigned": "Technician assigned.",
     "partGradesChecked": "Marked as checked.",
+    "claimReasonChanged": "Reason saved.",
     "waiting": "Customer waits in the store",
     "notWaiting": "Customer comes back later",
     "messagesOn": "The customer gets automatic WhatsApp updates.",
@@ -505,6 +508,8 @@
     "handoverPhoto": "No handover photo yet.",
     "handoverSignature": "No customer signature yet.",
     "photo": "Take at least one photo first.",
+    "claimReason": "First pick why this phone came back.",
+    "claimPart": "First pick the part that failed.",
     "reason": "Write the reason first.",
     "priceLine": "Fill in the description, amount and reason.",
     "priceDescription": "Fill in the description first.",
@@ -879,6 +884,9 @@
     "claimOfClaim": "Open the claim from the original repair, not from another claim.",
     "claimStillOpen": "This phone is still in the store for an earlier warranty claim. Finish that claim first.",
     "claimWithTypes": "A warranty claim uses the repair types of the original repair.",
+    "claimReasonNeeded": "First pick why this phone came back.",
+    "claimReasonOnlyClaim": "Only a finished warranty claim has a reason.",
+    "claimPartNotUsed": "This part is not recorded on the original servisan.",
     "warrantyEnded": "The warranty has ended. Only an owner can open this claim.",
     "claimChargeOwnerOnly": "Warranty claims are free. Only an owner can charge for one.",
     "claimOtherPhone": "A warranty claim is only for the same customer and phone as its servisan.",
@@ -1031,6 +1039,25 @@
     "choose": "Choose",
     "title": "Repair type",
     "save": "Save"
+  },
+  "claimReason": {
+    "title": "Why it came back",
+    "question": "Why did this phone come back?",
+    "change": "Change",
+    "choose": "Choose",
+    "empty": "Not filled in",
+    "save": "Save",
+    "part": "Faulty part",
+    "partHint": "The part fitted before has failed",
+    "work": "Poor workmanship",
+    "workHint": "The part is good, but it was fitted wrong",
+    "damage": "Damaged by the customer",
+    "damageHint": "For example: dropped or got wet",
+    "none": "Nothing is wrong",
+    "noneHint": "Checked, and the phone works well",
+    "whichPart": "Which part failed?",
+    "partNotListed": "Not in the list",
+    "rusakFirst": "The faulty part is not in Rusak yet. Put it back first under Parts on this servisan."
   },
   "warrantyClaim": {
     "action": "Warranty claim",
@@ -1397,6 +1424,13 @@
       "note": "Put it back in stock or reopen the servisan.",
       "returned": "Part already put back",
       "takenAt": "Taken"
+    },
+    "claimPart": {
+      "title": "Faulty part not in Rusak",
+      "note": "Find the part and put it in Rusak, or change the reason.",
+      "inRusak": "The part is in Rusak now",
+      "notFinished": "This servisan was opened again",
+      "changed": "Reason changed to: {reason}"
     },
     "accessoryRemoved": {
       "title": "Accessories removed"

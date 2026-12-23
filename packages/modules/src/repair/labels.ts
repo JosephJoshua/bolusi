@@ -14,6 +14,7 @@ import {
 } from '@bolusi/i18n';
 
 import type { DetailChange } from './applier.js';
+import { zClaimReason, type ClaimReason } from './claim-reason.js';
 import type { TicketEventRow } from './queries.js';
 import {
   MAX_PICKUP_REMINDERS,
@@ -410,6 +411,12 @@ function changeLine(change: DetailChange): string {
   return tn('repair.changed.line', { field, from: value(change.from), to: value(change.to) });
 }
 
+/** Why a warranty claim's phone came back, with the part that failed: "Sparepart rusak · LCD A18". */
+export function claimReasonLabel({ reason, part }: ClaimReason): string {
+  const label = tn(`repair.claimReason.${reason}`);
+  return part === null ? label : `${label} · ${part.name}`;
+}
+
 export function eventNote(detail: Readonly<Record<string, unknown>>): string | null {
   const lines: string[] = [];
   const changes = detail['changes'];
@@ -456,6 +463,8 @@ export function eventNote(detail: Readonly<Record<string, unknown>>): string | n
       break;
     }
   }
+  const claimReason = zClaimReason.safeParse(detail['claimReason']);
+  if (claimReason.success) lines.push(claimReasonLabel(claimReason.data));
   // Why an automatic message did not reach the customer.
   const failure = detail['failure'];
   if (typeof failure === 'string') lines.push(tn(MESSAGE_FAILURE_KEY[failure as MessageFailure]));

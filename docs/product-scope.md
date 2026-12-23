@@ -1853,6 +1853,18 @@ Agreed with the owner on 2026-12-22:
   tasks for staff. Each is saved only by the person's own tap, for whoever may do it themselves. A
   new servisan is finished on the usual form, since the phone is still photographed and checked.
 
+## Fewer repeat repairs (2026-12-23)
+
+Agreed with the owner, so owners see which repairs, parts and suppliers keep coming back.
+
+- **A repeat repair** is every warranty claim. The same phone back for the same repair type within
+  30 days as an ordinary new servisan counts too, shown apart, as it may be a claim nobody made.
+- **Why it came back:** whoever finishes a claim picks one reason: faulty part (and which one, from
+  the parts recorded on the earlier repair), poor workmanship, new damage by the customer, or
+  nothing wrong. Only the first two count against a part, supplier or technician. An owner or
+  Manajer can put the reason right later. A claim blamed on a part with nothing put into Rusak goes
+  to Perlu dicek.
+
 ## Open product choices
 
 - **Going live:** server hosting, Windows installer signing, phone release accounts

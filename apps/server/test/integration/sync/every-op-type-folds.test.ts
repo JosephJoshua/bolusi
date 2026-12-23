@@ -202,6 +202,7 @@ function journey(world: ChainWorld): OpSpec[] {
   const ticket = id(2);
   const cancelledTicket = id(3);
   const lostTicket = id(0x2e0);
+  const claimTicket = id(0x2e4);
   const note = id(4);
   const screen = {
     item: 'screen',
@@ -1102,6 +1103,41 @@ function journey(world: ChainWorld): OpSpec[] {
     entityId: ticket,
     payload,
   });
+  const claimFinished = (): OpSpec[] => {
+    const onClaim = (type: string, payload: Record<string, unknown>): OpSpec => ({
+      ...onTicket(type, payload),
+      entityId: claimTicket,
+    });
+    const intakeOp = opened(claimTicket, formatTicketNumber(world.deviceId, 4), id(0x2e5));
+    return [
+      {
+        ...intakeOp,
+        payload: {
+          ...(intakeOp.payload as object),
+          claimOf: ticket,
+          device: {
+            brand: 'Samsung',
+            model: 'Galaxy A15',
+            color: 'Hitam',
+            imei: null,
+            passcode: null,
+          },
+        },
+      },
+      { ...onClaim('repair.ticket_claimed', { from: null }), schemaVersion: 2 },
+      onClaim('repair.work_photos_added', { stage: 'before', photos: [photo(7)] }),
+      { ...onClaim('repair.work_started', {}), schemaVersion: 2 },
+      onClaim('repair.work_photos_added', { stage: 'after', photos: [photo(8)] }),
+      {
+        ...onClaim('repair.marked_repaired', {
+          note: '',
+          claimReason: { reason: 'part', part: { itemId: part, name: 'LCD Samsung A14' } },
+        }),
+        schemaVersion: 3,
+      },
+      onClaim('repair.claim_reason_changed', { claimReason: { reason: 'work', part: null } }),
+    ];
+  };
   const booking = {
     customerName: 'Yohana Wenda',
     customerPhone: '081234567890',
@@ -1482,7 +1518,7 @@ function journey(world: ChainWorld): OpSpec[] {
       payload: bookingPage(world),
     },
     onTicket('repair.work_photos_added', { stage: 'after', photos: [photo(8)] }),
-    { ...onTicket('repair.marked_repaired', { note: '' }), schemaVersion: 2 },
+    { ...onTicket('repair.marked_repaired', { note: '', claimReason: null }), schemaVersion: 3 },
     onTicket('repair.pickup_reminded', {}),
     onTicket('repair.ticket_details_corrected', {
       device: { brand: 'Samsung', model: 'Galaxy A15', color: 'Hitam', imei: null },
@@ -2198,6 +2234,8 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId: lostTicket,
       payload: { reason: 'Dicuri dari rak', settlement: 'Diganti HP bekas setara' },
     },
+    // The first phone comes back under warranty with a dead LCD, which an owner reads as the work.
+    ...claimFinished(),
 
     // auth (the genesis `auth.device_enrolled` is pushed first, by the test)
     {
@@ -3143,6 +3181,13 @@ test('every sampled op is accepted and folds on PostgreSQL', async () => {
       ticketNumber: formatTicketNumber(world.deviceId, 3),
       outcome: 'received',
       location: 'lost',
+      downPayment: null,
+      repairTypesJson: '[]',
+    },
+    {
+      ticketNumber: formatTicketNumber(world.deviceId, 4),
+      outcome: 'repaired',
+      location: 'in_store',
       downPayment: null,
       repairTypesJson: '[]',
     },
