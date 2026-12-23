@@ -507,6 +507,8 @@ export const AskLook = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('file') }).strict(),
   /** Where something is in the app itself. */
   z.object({ kind: z.literal('app') }).strict(),
+  /** Perkiraan uang: the money over the next 30 days. */
+  z.object({ kind: z.literal('ahead') }).strict(),
   /** Filling in work for the person to check. */
   z.object({ kind: z.literal('draft') }).strict(),
 ]);

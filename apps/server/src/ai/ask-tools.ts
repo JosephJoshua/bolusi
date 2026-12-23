@@ -36,6 +36,7 @@ import { APP_TOOLS } from './app-tools.js';
 import { CHAT_TOOLS } from './chat-tools.js';
 import { FILE_TOOLS } from './file-tools.js';
 import { RECORD_TOOLS } from './record-tools.js';
+import { AHEAD_TOOLS } from './ahead-tool.js';
 import { REMINDER_TOOLS } from './reminder-tools.js';
 import { WHATSAPP_TOOLS } from './whatsapp-tools.js';
 import { runReport } from '../reports/reports.js';
@@ -171,6 +172,7 @@ export const ASK_TOOLS = {
   ...FILE_TOOLS,
   ...RECORD_TOOLS,
   ...REMINDER_TOOLS,
+  ...AHEAD_TOOLS,
   ...WHATSAPP_TOOLS,
 
   count: tool({

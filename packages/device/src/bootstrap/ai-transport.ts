@@ -14,8 +14,9 @@ import type { AskFailure, TranscribeOutcome } from '../models/assistant/model.js
 
 export type { TranscribeOutcome };
 import { StaffAdminError } from '@bolusi/core';
-import type { App, MonthCloseReq, ReportReq, TaxSettings } from '@bolusi/schemas';
+import type { AheadSettings, App, MonthCloseReq, ReportReq, TaxSettings } from '@bolusi/schemas';
 import {
+  AheadRes,
   AiUsageRes,
   ASK_FILE_TROUBLES,
   type AskFile,
@@ -576,6 +577,18 @@ export interface ChartsPort {
     readonly actingUserId: string;
     readonly settings: TaxSettings | null;
   }): Promise<'saved' | ChartsFailure>;
+  /** Perkiraan uang for one store or every one, counted now. */
+  ahead(input: {
+    readonly actingUserId: string;
+    readonly storeId: string | null;
+  }): Promise<
+    { readonly kind: 'listed'; readonly res: AheadRes } | { readonly kind: ChartsFailure }
+  >;
+  /** Perkiraan uang's payday and "Batas aman". */
+  aheadSettings(input: {
+    readonly actingUserId: string;
+    readonly settings: AheadSettings;
+  }): Promise<'saved' | ChartsFailure>;
   /** A store day's evening summary, counted now, for Beranda's card. */
   summary(input: {
     readonly actingUserId: string;
@@ -707,6 +720,27 @@ export function createFetchCharts(config: AiTransportConfig): ChartsPort {
         actingUserId,
         '/reports/tax',
         { method: 'PUT', body: JSON.stringify({ settings }) },
+        { decides: true },
+      );
+      if (typeof response === 'string') return response;
+      return response.ok ? 'saved' : 'unavailable';
+    },
+    ahead: async ({ actingUserId, storeId }) => {
+      const response = await personCall(config, actingUserId, '/ahead', {
+        method: 'POST',
+        body: JSON.stringify(storeId === null ? {} : { storeId }),
+      });
+      if (typeof response === 'string') return { kind: response };
+      if (!response.ok) return { kind: 'unavailable' };
+      const parsed = AheadRes.safeParse(await response.json().catch(() => null));
+      return parsed.success ? { kind: 'listed', res: parsed.data } : { kind: 'unavailable' };
+    },
+    aheadSettings: async ({ actingUserId, settings }) => {
+      const response = await personCall(
+        config,
+        actingUserId,
+        '/ahead/settings',
+        { method: 'PUT', body: JSON.stringify(settings) },
         { decides: true },
       );
       if (typeof response === 'string') return response;

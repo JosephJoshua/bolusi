@@ -3,7 +3,8 @@
  * took by hand, beside the bank statement, and answers each one: "Cocok", or "Tidak ada" (in mutasi),
  * which keeps it on the list, in its own group at the top with who flagged it, until it turns up
  * or is cancelled. Each answer can be taken back from its toast, and those found today stay at the
- * foot of the list, so a slip seen later can still be put right.
+ * foot of the list, so a slip seen later can still be put right. Card payments are answered a
+ * settlement at a time, which opens to its slip and payments (CardPayments.tsx).
  */
 import {
   Amount,
@@ -12,6 +13,7 @@ import {
   ConfirmSheet,
   EmptyState,
   Icon,
+  InlineAction,
   Rows,
   SegmentedControl,
   TextButton,
@@ -33,20 +35,30 @@ import {
 
 import { tm } from '../i18n.js';
 import { dayStart } from '../kas.js';
+import type { CardSettlementRow } from '../card-settlements.js';
 import {
   CHECK_ANSWER_KEY,
+  checkGroups,
   checkLine,
+  itemAmount,
+  itemLine,
   settlesAsDeposit,
+  useCardAnswers,
   useCheckAnswers,
   useMaySettleDeposits,
   usePaymentChecks,
   useSettleDeposit,
+  type CardAnswers,
   type CheckAnswers,
+  type CheckItem,
+  type CheckLine,
   type DepositSettlement,
 } from '../payment-checks.js';
 import { MAX_REASON, type PaymentCheckOutcome } from '../constants.js';
 import { useDoneNote } from '../../screen-kit/index.js';
 import type { MoneyEntryRow, PaymentAccountRow } from '../queries.js';
+
+import { CardPaymentsStep, liveCard } from './CardPayments.js';
 
 export interface PaymentChecksStepProps {
   readonly chrome: ScreenChrome;
@@ -67,6 +79,9 @@ export function PaymentChecksStep({
   const checks = usePaymentChecks(pages, nonce, dayStart(now()));
   // The payment being answered: its buttons wait, the others stay usable.
   const answers = useCheckAnswers();
+  const cardAnswers = useCardAnswers(answers);
+  // The settlement opened to its payments.
+  const [card, setCard] = useState<CardSettlementRow | null>(null);
   // A deposit found missing being settled by an owner, with the accounts that name its bank.
   const [settling, setSettling] = useState<{
     readonly entry: MoneyEntryRow;
@@ -92,12 +107,38 @@ export function PaymentChecksStep({
     );
   }
 
+  if (card !== null) {
+    return (
+      <CardPaymentsStep
+        chrome={chrome}
+        card={liveCard(checks.status === 'ready' ? checks.data.cards : [], card)}
+        answers={answers}
+        onBack={() => setCard(null)}
+        testID={`${testID}.card`}
+      />
+    );
+  }
+
   return (
     <FlowScreen
       chrome={chrome}
       title={tm('money.checks.title')}
       onBack={onBack}
       busy={false}
+      overlay={
+        cardAnswers.confirm === null ? null : (
+          <ConfirmSheet
+            title={cardAnswers.confirm.title}
+            message={cardAnswers.confirm.message}
+            confirmLabel={tm('money.checks.card.confirm')}
+            tone="primary"
+            onConfirm={cardAnswers.confirmed}
+            cancelLabel={tm('money.checks.card.keep')}
+            onCancel={cardAnswers.cancel}
+            testID={`${testID}.confirmGap`}
+          />
+        )
+      }
       notice={settled.note ?? answers.note}
       onClearNotice={() => {
         settled.say(null);
@@ -113,32 +154,32 @@ export function PaymentChecksStep({
         onRetry={() => setNonce((n) => n + 1)}
         testID={testID}
       >
-        {({ rows, matched, more, customers, accounts }) => {
-          if (rows.length === 0 && matched.length === 0) {
+        {(data) => {
+          const { missing, open, unsettled, matched } = checkGroups(data);
+          const waiting = missing.length + open.length + unsettled.length;
+          if (waiting === 0 && matched.length === 0) {
             return <EmptyState title={tm('money.checks.none')} testID={`${testID}.empty`} />;
           }
-          // Flagged ones first, apart: they wait on a different question (has it turned up yet?).
-          const missing = rows.filter((row) => row.checkedOutcome === 'missing');
-          const open = rows.filter((row) => row.checkedOutcome !== 'missing');
-          const group = (list: readonly MoneyEntryRow[]) => (
+          const group = (list: readonly CheckItem[]) => (
             <Rows>
-              {list.map((entry) => (
-                <CheckRow
-                  key={entry.id}
-                  entry={entry}
-                  accounts={accounts}
-                  customer={
-                    entry.documentId === null ? null : (customers.get(entry.documentId) ?? null)
-                  }
-                  answers={answers}
-                  onSettle={
-                    maySettle && settlesAsDeposit(entry)
-                      ? () => setSettling({ entry, accounts })
-                      : undefined
-                  }
-                  testID={`${testID}.entry.${entry.id}`}
-                />
-              ))}
+              {list.map((item) => {
+                const { entry } = item;
+                return (
+                  <CheckRow
+                    key={item.id}
+                    item={item}
+                    line={itemLine(item, data)}
+                    answers={{ answering: answers.answering, answer: cardAnswers.answer }}
+                    onView={item.card === null ? undefined : () => setCard(item.card)}
+                    onSettle={
+                      maySettle && entry !== null && settlesAsDeposit(entry)
+                        ? () => setSettling({ entry, accounts: data.accounts })
+                        : undefined
+                    }
+                    testID={`${testID}.entry.${item.id}`}
+                  />
+                );
+              })}
             </Rows>
           );
           return (
@@ -163,10 +204,20 @@ export function PaymentChecksStep({
                   {group(open)}
                 </Section>
               )}
-              {rows.length === 0 ? (
+              {unsettled.length === 0 ? null : (
+                <Section
+                  first={missing.length + open.length === 0}
+                  title={tm('money.checks.card.open')}
+                  count={unsettled.length}
+                  testID={`${testID}.unsettled`}
+                >
+                  {group(unsettled)}
+                </Section>
+              )}
+              {waiting === 0 ? (
                 <EmptyState title={tm('money.checks.none')} testID={`${testID}.empty`} />
               ) : null}
-              {more ? (
+              {data.more ? (
                 <View style={styles.more}>
                   <Button
                     label={tm('money.history.more')}
@@ -194,22 +245,22 @@ export function PaymentChecksStep({
 }
 
 function CheckRow({
-  entry,
-  accounts,
-  customer,
+  item,
+  line,
   answers: { answering, answer },
+  onView,
   onSettle,
   testID,
 }: {
-  readonly entry: MoneyEntryRow;
-  readonly accounts: readonly PaymentAccountRow[];
-  readonly customer: string | null;
-  readonly answers: CheckAnswers;
+  readonly item: CheckItem;
+  readonly line: CheckLine;
+  readonly answers: Pick<CheckAnswers, 'answering'> & Pick<CardAnswers, 'answer'>;
+  /** A settlement: its slip and payments. */
+  readonly onView?: (() => void) | undefined;
   /** A deposit found missing: the owner's next step for it. */
   readonly onSettle?: (() => void) | undefined;
   readonly testID: string;
 }): React.JSX.Element {
-  const line = checkLine(entry, accounts, customer);
   const answerButton = (outcome: PaymentCheckOutcome) => (
     <Button
       key={outcome}
@@ -217,9 +268,9 @@ function CheckRow({
       // Every row has its answers: none is filled, so nothing outranks the rest.
       variant="secondary"
       size="compact"
-      busy={answering === entry.id}
-      disabled={answering !== null && answering !== entry.id}
-      onPress={() => answer(entry, outcome, line.title)}
+      busy={answering === item.id}
+      disabled={answering !== null && answering !== item.id}
+      onPress={() => answer(item, outcome, line.title)}
       testID={`${testID}.${outcome}`}
     />
   );
@@ -227,12 +278,41 @@ function CheckRow({
     <View style={styles.item} testID={testID}>
       <View style={styles.head}>
         <Text style={styles.title}>{line.title}</Text>
-        <Amount value={entry.amount} size="strong" testID={`${testID}.amount`} />
+        <Amount value={itemAmount(item)} size="strong" testID={`${testID}.amount`} />
       </View>
       {/* By what, when and its reference on one line, wrapping between whole facts. */}
       <Text style={styles.fact}>{line.facts.join('\u00a0· ')}</Text>
       {line.takenBy === null ? null : <Text style={styles.detail}>{line.takenBy}</Text>}
-      {line.answers.length > 1 ? (
+      {/* A settlement's slip beside Bolusi's sum, with the way into its payments at the end. */}
+      {onView === undefined ? null : (
+        <View style={styles.view}>
+          <InlineAction
+            besideMax={0.4}
+            action={
+              <TextButton
+                label={tm('money.checks.card.view')}
+                edge="end"
+                onPress={onView}
+                testID={`${testID}.view`}
+              />
+            }
+          >
+            {line.gap === null ? null : (
+              <View style={styles.gap} testID={`${testID}.gap`}>
+                <Icon
+                  name={line.gap.tone === 'success' ? 'success' : 'warning'}
+                  size={16}
+                  color={line.gap.tone === 'success' ? color.success : color.danger}
+                />
+                <Text style={line.gap.tone === 'success' ? styles.same : styles.differs}>
+                  {line.gap.text}
+                </Text>
+              </View>
+            )}
+          </InlineAction>
+        </View>
+      )}
+      {line.answers.length === 0 ? null : line.answers.length > 1 ? (
         // Both answers share the row in equal halves, "Cocok" first, so it sits in one column
         // down the list.
         <View style={styles.answers}>
@@ -361,8 +441,12 @@ const styles = StyleSheet.create({
   fact: { ...type.bodySm, color: color.text, marginTop: space.xs },
   detail: { ...type.caption, color: color.textMuted, marginTop: space.xs, flexShrink: 1 },
   checked: { flex: 1, flexDirection: 'row', alignItems: 'flex-start', gap: space.xs },
+  gap: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: space.xs },
   checkedText: { ...type.caption, color: color.textMuted, flexShrink: 1 },
   answers: { marginTop: space.md },
+  view: { marginTop: space.xs },
+  same: { ...type.bodySm, color: color.success, flexShrink: 1 },
+  differs: { ...type.bodySm, fontWeight: '600', color: color.danger, flexShrink: 1 },
   answered: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.md },
   more: { marginTop: space.lg },
   settle: { alignItems: 'flex-start', marginLeft: -space.sm, marginTop: space.xs },

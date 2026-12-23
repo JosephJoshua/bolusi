@@ -19,6 +19,7 @@ import type {
 } from '@bolusi/device/models/assistant/overview';
 import { formatTime, t } from '@bolusi/i18n';
 import {
+  useAheadHeadline,
   useLoaded,
   useOverview,
   useSavedCharts,
@@ -45,6 +46,7 @@ import {
 import { clsx } from 'clsx';
 import { useEffect, useState } from 'react';
 
+import { AheadCard } from './AheadPage.js';
 import { FigureCard } from './FigureCard.js';
 
 const TEST_ID = 'desktop.beranda';
@@ -58,6 +60,7 @@ export function BerandaPage({
   onAsk,
   onOpen,
   onOpenSummary,
+  onOpenAhead,
 }: {
   readonly controls: OverviewControls;
   /** Tanya AI's parts (Ask, evening summary, saved charts), absent when it is off for this person. */
@@ -71,9 +74,12 @@ export function BerandaPage({
   readonly onOpen: (place: OverviewPlace, partId: string | null, store: VisitStore | null) => void;
   /** Opens a store day's evening summary in Tanya AI. */
   readonly onOpenSummary: (day: string) => void;
+  /** Opens Perkiraan uang; absent for someone who may not read it, whose page has no card of it. */
+  readonly onOpenAhead?: (() => void) | undefined;
 }): React.JSX.Element {
   const ai = assistant ?? NO_AI_PARTS;
   const summary = useLoaded<LatestSummary, ChartsFailure>(ai.latestSummary);
+  const ahead = useAheadHeadline(onOpenAhead === undefined ? null : controls.ahead);
   const charts = useSavedCharts<SavedChart, ChartsFailure>(ai.charts, ai.removeChart);
   const overview = useOverview<OverviewModel, OverviewPeriod, ChartsFailure>(
     controls.overview,
@@ -126,6 +132,7 @@ export function BerandaPage({
                   label={t('auth.charts.retry')}
                   onClick={() => {
                     summary.reload();
+                    ahead.reload();
                     overview.reload();
                     charts.reload();
                   }}
@@ -137,6 +144,9 @@ export function BerandaPage({
           {'summary' in summary.state ? (
             <SummaryCard latest={summary.state} onOpen={onOpenSummary} />
           ) : null}
+          {ahead.headline === null || onOpenAhead === undefined ? null : (
+            <AheadCard headline={ahead.headline} onOpen={onOpenAhead} />
+          )}
           <div className="flex flex-wrap items-center gap-3">
             <Segmented
               options={OVERVIEW_PERIODS.map((period) => ({

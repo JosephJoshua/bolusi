@@ -23,6 +23,14 @@ export type JsonPrimitive = boolean | number | string | null;
 
 export type JsonValue = JsonArray | JsonObject | JsonPrimitive;
 
+export interface AheadSettings {
+  payday: number | null;
+  safe: Int8 | null;
+  tenantId: string;
+  updatedAt: Int8;
+  updatedBy: string;
+}
+
 export interface AiCalls {
   account: Generated<string>;
   cachedTokens: Generated<number>;
@@ -2538,6 +2546,7 @@ export interface WhatsappSends {
 }
 
 export interface DB {
+  aheadSettings: AheadSettings;
   aiCalls: AiCalls;
   aiCharts: AiCharts;
   aiConversations: AiConversations;

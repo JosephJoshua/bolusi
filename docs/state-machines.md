@@ -278,7 +278,11 @@ one `stock_adjusted` per changed part; an approved opname missing some shows as
 
 Entries are facts; corrections are new entries. A payment is `live` → `voided`
 (owner or Manajer within the refund limit, drawer user), and a non-cash one is
-ticked `matched` or `missing` in Cocokkan mutasi (re-tickable). A cash move is
+ticked `matched` or `missing` in Cocokkan mutasi (re-tickable). A card machine's
+settlement (`card_settled`) books nothing: it is `live`, correctable only by who
+recorded it, until ticked the same way, for every card payment between it and the
+settlement before it. Voided by an owner, its payments wait for the next one. A
+cash move is
 voided until a later count of its drawer is settled; the same lock
 (`settledCountsThrough`, `countSettledSince`) hides Batalkan on Kas, Gaji and supplier or Gudang
 payments, so a cancel is never offered for a refusal. A count records what was

@@ -120,6 +120,15 @@ export {
   type SheetColumn,
 } from './sheet.js';
 export {
+  PAYDAY_CHOICES,
+  useAhead,
+  useAheadForm,
+  useAheadHeadline,
+  type Ahead,
+  type AheadForm,
+  type PaydayChoice,
+} from './ahead.js';
+export {
   DownloadProvider,
   downloadsFor,
   useListDownload,

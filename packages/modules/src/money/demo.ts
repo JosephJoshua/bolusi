@@ -26,6 +26,7 @@ import { demoClock, type DemoClock } from '../shared/demo-clock.js';
 import type { BookEntryRow } from './book-entries.js';
 import { BOOK_DIRECTION, bookAccountOf, type BookKind } from './books.js';
 import type { MoneyCategory } from './categories.js';
+import { demoCardMachines, demoCardPayments, demoCardSettlements } from './demo-cards.js';
 import type { ConflictsPort } from './count-changes.js';
 import {
   demoAccountVisible,
@@ -251,6 +252,30 @@ export interface DemoOpenedDeposit {
   readonly voidedAt: number | null;
 }
 
+/** Yesterday on the card machine: hours before the count, amount, approval code, document. */
+const DEMO_CARD_DAY = [
+  [9, 750_000, '118204', 't-card-1', 'K7Q-0084'],
+  [8.2, 1_450_000, '118391', 't-card-2', 'K7Q-0086'],
+  [7.5, 325_000, '118560', 't-card-3', 'K7Q-0087'],
+  [6.1, 2_100_000, '119002', 't-card-4', 'K7Q-0089'],
+  [5.4, 350_000, '119114', 't-card-5', 'K7Q-0090'],
+  [3.8, 480_000, '119377', 't-card-6', 'K7Q-0092'],
+  [2.6, 1_875_000, '119630', 't-card-7', 'K7Q-0094'],
+  [1.2, 275_000, '119845', 't-card-8', 'K7Q-0095'],
+] as const;
+
+const demoSlip = (capturedAt: number): MediaRef => ({
+  mediaId: DEMO_CARD_SLIP_ID,
+  sha256: 'e'.repeat(64),
+  mime: 'image/jpeg',
+  type: 'image',
+  sizeBytes: 52_000,
+  capturedAt,
+  location: null,
+  userId: 'u-siti',
+  deviceId: 'd-demo',
+});
+
 export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): DemoMoneyLedger {
   const { now, clock = demoClock(now) } = options;
   // Settings adds, renames and switches off methods; the payment step offers the ones in use.
@@ -461,6 +486,25 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             reference: '004512',
             createdAt: today(2.5),
             ...document('t-demo-e', 'K7Q-0101'),
+          }),
+          // Yesterday's card payments, and the slip that came out Rp 350.000 short of them: one
+          // was recorded that the machine never took.
+          ...DEMO_CARD_DAY.map(([hoursBefore, amount, reference, id, label]) =>
+            entry({
+              kind: 'payment_received',
+              account: `account:${edc.id}`,
+              amount,
+              reference,
+              createdAt: lastNight - hoursBefore * HOUR,
+              ...document(id, label),
+            }),
+          ),
+          entry({
+            kind: 'card_settled',
+            account: `account:${edc.id}`,
+            amount: DEMO_CARD_DAY.reduce((sum, [, amount]) => sum + amount, 0) - 350_000,
+            createdAt: lastNight + 0.1 * HOUR,
+            receipt: demoSlip(lastNight),
           }),
         ]),
     entry({
@@ -849,6 +893,12 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     recurringStage,
   };
 
+  /** The card machines this store sees, closed ones too. */
+  const machines = () =>
+    accounts.filter((row) => row.kind === 'edc' && demoAccountVisible(ledgerBook, row));
+  const isCard = (account: string | null): boolean =>
+    machines().some((row) => paymentAccountRef(row.id) === account);
+
   /** An entry as the queries read it. */
   const rowOf = ({ relatedEntryId, ownersOnly, ...e }: DemoEntry): MoneyEntryRow => ({
     ...e,
@@ -1183,6 +1233,13 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
               })),
             ...accounts
               .filter((row) => row.active && demoAccountVisible(options, row))
+              .filter(
+                (row) =>
+                  row.kind !== 'edc' ||
+                  options.holds(MONEY_PERMISSION.checkPayments) ||
+                  options.holds(MONEY_PERMISSION.adjustCash) ||
+                  options.holds(MONEY_PERMISSION.voidPayment),
+              )
               .map((row) => ({
                 ref: `account:${row.id}`,
                 kind: row.kind,
@@ -1287,6 +1344,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
                   e.account?.startsWith('account:') === true &&
                   !drawerRows.some((row) => row.ref === e.account) &&
                   e.provider === null &&
+                  // A card payment waits on its machine's settlement until answered for alone.
+                  (e.checkedOutcome !== null || !isCard(e.account)) &&
                   !depositSettled(e.id) &&
                   (typeof input['matchedSince'] === 'number'
                     ? e.checkedOutcome === 'matched' && (e.checkedAt ?? 0) >= input['matchedSince']
@@ -1294,6 +1353,25 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
               )
               .sort((a, b) => a.createdAt - b.createdAt)
               .map(rowOf),
+          );
+        case 'cardMachines':
+          return page(demoCardMachines(entries, machines(), options.actor()));
+        case 'cardSettlements':
+          return page(
+            demoCardSettlements(
+              entries,
+              machines(),
+              (input['matchedSince'] as number | undefined) ?? null,
+              rowOf,
+            ),
+          );
+        case 'cardPayments':
+          return page(
+            demoCardPayments(
+              entries,
+              String(input['account']),
+              (input['settlementId'] as string | null) ?? null,
+            ).map(rowOf),
           );
         default:
           return Promise.reject(new Error(`demo money: no query ${name}`));
@@ -1576,6 +1654,31 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           markVoided(String(input['entryId']), String(input['reason']));
           return Promise.resolve(null);
         }
+        case 'settleCards': {
+          const entryId = add({
+            kind: 'card_settled',
+            account: String(input['account']),
+            amount: Number(input['amount']),
+            receipt: input['receipt'] as MediaRef,
+          });
+          return Promise.resolve({ entryId });
+        }
+        case 'correctCardSettlement': {
+          const at = entries.findIndex((e) => e.id === input['entryId']);
+          const slip = entries[at]!;
+          const amount = Number(input['amount']);
+          entries[at] = {
+            ...slip,
+            amount,
+            receipt: input['receipt'] as MediaRef,
+            firstCounted: slip.firstCounted ?? (slip.amount === amount ? null : slip.amount),
+          };
+          clock.tick();
+          ids += 1;
+          notify();
+          return Promise.resolve(null);
+        }
+        case 'voidCardSettlement':
         case 'voidPayment':
         case 'voidCashMove': {
           markVoided(String(input['entryId']), String(input['reason']));
@@ -1696,6 +1799,8 @@ export const DEMO_CLOSED_ACCOUNT_ID = '01920000-0000-7000-8000-00000000a004';
 export const DEMO_CLOSED_ACCOUNT_ENTRY_ID = 'm-closed-account';
 /** The cost's nota photo; the demo draws it as a small fuel nota. */
 export const DEMO_COST_NOTA_ID = '0193a000-0000-7000-8000-00000000c057';
+/** The photo of last night's card machine slip. */
+export const DEMO_CARD_SLIP_ID = '0193a000-0000-7000-8000-00000000ca2d';
 
 /** A record the server would flag, as the demo names it. */
 interface DemoFlag {

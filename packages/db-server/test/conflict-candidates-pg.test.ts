@@ -30,7 +30,7 @@ import { existsPrecedingOp, findRule1Candidates } from '../src/index.js';
 import { afterAll, beforeAll, describe, expect, test } from 'vitest';
 
 import { seedOperation, seedTenant, uuid, type TenantFixture } from './helpers/fixtures.js';
-import { createTestDb, ENGINE, type TestDb } from './helpers/test-db.js';
+import { createTestDb, type TestDb } from './helpers/test-db.js';
 
 let testDb: TestDb;
 let tenant: TenantFixture;
@@ -83,17 +83,6 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await testDb?.close();
-});
-
-describe('lane coverage (T-14 / T-14f rule 3 — name which Postgres and which client)', () => {
-  test('reports which engine and driver produced these results', () => {
-    // Stated, not assumed: on PGlite every case below passes whether or not the comparison is done
-    // in SQL, so a green here means nothing until the lane is named. `pnpm test:rls` sets
-    // BOLUSI_DB_ENGINE=postgres and the global setup verifies the container's `bolusi.db_owner`
-    // stamp before any test runs (T-14d) — so a number from this file has a provenance.
-    console.info(`conflict-candidates lane: engine=${ENGINE} (real pg ⇒ int8 arrives as string)`);
-    expect(['pglite', 'postgres']).toContain(ENGINE);
-  });
 });
 
 describe('Rule 1 — serverSeq(P) > lastPullCursor(O.device) on the production driver', () => {

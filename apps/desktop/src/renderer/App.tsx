@@ -38,6 +38,7 @@ import type {
   OpeningOutcome,
   OpenConversationOutcome,
   LatestSummaryOutcome,
+  AheadOutcome,
   OverviewOutcome,
   ReportOutcome,
   RemoveChartOutcome,
@@ -752,6 +753,19 @@ function LiveCounter({
             tax: (settings) =>
               retryAfterDecision(
                 () => client.call<'saved' | ChartsFailure>('assistant.tax', userId, settings),
+                (about) => askDecision.current(about),
+              ).catch((error: unknown): ChartsFailure => {
+                if (needsApprovalPin(error)) throw error;
+                return 'unavailable';
+              }),
+            ahead: (storeId) =>
+              client
+                .call<AheadOutcome>('assistant.ahead', userId, storeId)
+                .catch((): AheadOutcome => ({ kind: 'unavailable' })),
+            aheadSettings: (settings) =>
+              retryAfterDecision(
+                () =>
+                  client.call<'saved' | ChartsFailure>('assistant.aheadSettings', userId, settings),
                 (about) => askDecision.current(about),
               ).catch((error: unknown): ChartsFailure => {
                 if (needsApprovalPin(error)) throw error;

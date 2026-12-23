@@ -198,6 +198,7 @@ import {
   LayoutDashboard,
   MessagesSquare,
   ChartColumn,
+  ChartLine,
   FileClock,
   GraduationCap,
 } from 'lucide-react';
@@ -237,7 +238,9 @@ import { unreadTotal } from '@bolusi/device/models/chat/view';
 import { BrowserAlertsOffer } from './browser-push.js';
 import { useWindowAlerts } from './window-alerts.js';
 import { ReportsPage } from './assistant/ReportsPage.js';
+import { AheadPage } from './assistant/AheadPage.js';
 import { BerandaPage } from './assistant/BerandaPage.js';
+import type { AheadPlace } from '@bolusi/device/models/assistant/ahead';
 import type { OverviewPlace } from '@bolusi/device/models/assistant/overview';
 import type { AssistantControls, OverviewControls } from '@bolusi/device/bootstrap/assistant';
 
@@ -256,6 +259,7 @@ const HOME_STORE_PAGES: ReadonlySet<Page['kind']> = new Set([
   'setup',
   'assistant',
   'beranda',
+  'ahead',
   'reports',
 ]);
 
@@ -332,6 +336,8 @@ type Page =
   // Tanya AI, opened on a store day's evening summary from Beranda's card.
   | { readonly kind: 'assistant'; readonly summaryDay?: string; readonly toldIn?: string }
   | { readonly kind: 'beranda' }
+  // Perkiraan uang, for whoever keeps the books.
+  | { readonly kind: 'ahead' }
   // Laporan, beside Beranda for whoever may open it.
   | { readonly kind: 'reports' }
   // The first-run setup of this PC (setup/DeviceSetupPage.tsx).
@@ -628,6 +634,7 @@ function CounterPages({
   // Perlu dicek is Beranda's first section where Beranda shows, else a place of its own.
   const attentionInBeranda = shows(placesShown, 'beranda', 'attention');
   const showsAttention = attentionInBeranda || shows(placesShown, 'attention');
+  const showsAhead = shows(placesShown, 'beranda', 'ahead');
   // A Gudang takes no servisan, and a pure Gudang keeps no drawer.
   const places = placesAt(storeKind);
   const showsRepair = shows(placesShown, 'repair');
@@ -970,7 +977,7 @@ function CounterPages({
   };
   // A Beranda card opens the list its figure comes from; another store's Kas as a visit there.
   const openFromBeranda = (
-    place: OverviewPlace,
+    place: OverviewPlace | AheadPlace,
     partId: string | null,
     store: VisitStore | null,
   ): void => {
@@ -985,14 +992,22 @@ function CounterPages({
         return;
       case 'board':
       case 'late':
-        openBoardOn(place === 'late' ? 'late' : 'inStore');
+      case 'pickup':
+        openBoardOn(place === 'board' ? 'inStore' : place);
+        return;
+      case 'owing':
+        go({ kind: 'customers' });
         return;
       case 'parts':
       case 'low':
+      case 'idle':
         setPartsList(
           changeView(partsList, {
             text: '',
-            facets: place === 'low' ? { ...NO_FILTER, stock: 'low' } : NO_FILTER,
+            facets:
+              place === 'parts'
+                ? NO_FILTER
+                : { ...NO_FILTER, stock: place === 'low' ? 'low' : 'slow' },
           }),
         );
         go({ kind: 'parts' });
@@ -1656,6 +1671,17 @@ function CounterPages({
                         active: page.kind === 'beranda' || page.kind === 'assistant',
                         onSelect: () => go({ kind: 'beranda' }),
                       },
+                      ...(showsAhead
+                        ? [
+                            {
+                              key: 'ahead',
+                              label: t('auth.ahead.title'),
+                              icon: ChartLine,
+                              active: page.kind === 'ahead',
+                              onSelect: () => go({ kind: 'ahead' }),
+                            },
+                          ]
+                        : []),
                       {
                         key: 'reports',
                         label: t('auth.reports.title'),
@@ -1944,7 +1970,10 @@ function CounterPages({
           onAsk={() => go({ kind: 'assistant' })}
           onOpen={openFromBeranda}
           onOpenSummary={(day) => go({ kind: 'assistant', summaryDay: day })}
+          onOpenAhead={showsAhead ? () => go({ kind: 'ahead' }) : undefined}
         />
+      ) : page.kind === 'ahead' && showsAhead && overview !== undefined ? (
+        <AheadPage controls={overview} onOpen={(place) => openFromBeranda(place, null, null)} />
       ) : page.kind === 'reports' && overview !== undefined ? (
         <ReportsPage controls={overview} />
       ) : page.kind === 'settings' ? (

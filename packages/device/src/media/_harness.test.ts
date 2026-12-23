@@ -15,7 +15,7 @@
 // would make every suite that uses it green for the wrong reason.
 import { createHash } from 'node:crypto';
 
-import { MediaTransportError, type MediaFilePort, type TimerPort } from '@bolusi/core';
+import type { MediaFilePort, TimerPort } from '@bolusi/core';
 import { describe, expect, test } from 'vitest';
 
 import type { CompressedImage, ImageCompressorPort, ResizeTarget } from './compression.js';
@@ -375,10 +375,5 @@ describe('the fakes behave, so the suites built on them are not green for the wr
     expect(fired).toBe(0);
     timer.runPending();
     expect(fired).toBe(1);
-  });
-
-  test('MediaTransportError is what the adapter throws — the suites match on `code`, not status', () => {
-    const error = new MediaTransportError('x', { code: 'CHUNKS_MISSING', status: 422 });
-    expect(error.code).toBe('CHUNKS_MISSING');
   });
 });

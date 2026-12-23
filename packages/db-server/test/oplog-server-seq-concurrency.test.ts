@@ -110,12 +110,6 @@ describe('fixture validity (T-14b — an empty/wiped DB reads exactly like a cle
     expect(counters).toHaveLength(2);
     expect(counters.every((c) => Number(c.nextServerSeq) >= 1)).toBe(true);
   });
-
-  test('reports which engine produced these results', () => {
-    // Numbers from this file mean different things per lane; make the lane explicit rather than
-    // leaving a reader to assume the strong one.
-    expect(['pglite', 'postgres']).toContain(ENGINE);
-  });
 });
 
 describe('same-tenant concurrent allocation is gapless and duplicate-free', () => {

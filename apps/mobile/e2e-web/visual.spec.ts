@@ -121,6 +121,16 @@ const MATRIX: readonly Row[] = [
     testId: 'beranda-screen',
     text: 'Belum terhubung internet. Angka muncul lagi setelah terhubung.',
   },
+  // Perkiraan uang: short, enough, too few records to estimate, and no connection.
+  { screen: 'ahead', state: 'short', testId: 'ahead-steps', text: 'Yang dapat Anda lakukan' },
+  { screen: 'ahead', state: 'enough', testId: 'ahead-chart', text: 'Batas aman' },
+  { screen: 'ahead', state: 'early', testId: 'ahead-unset', text: 'Perkiraan belum siap' },
+  {
+    screen: 'ahead',
+    state: 'offline',
+    testId: 'ahead-failure',
+    text: 'Perlu internet untuk melihat perkiraan uang.',
+  },
   // Laporan: each store beside last month; money by method and age; with no connection it says so.
   { screen: 'reports', state: 'stores', testId: 'reports-table-stores', text: 'Toko Abepura' },
   { screen: 'reports', state: 'money', testId: 'reports-table-methods', text: 'QRIS' },

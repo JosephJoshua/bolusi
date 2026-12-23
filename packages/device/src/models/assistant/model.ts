@@ -144,6 +144,7 @@ function lookText(look: AskLook): string {
     case 'report':
       return t('auth.assistant.look.report', { report: t(`auth.reports.tab.${look.report}`) });
     case 'sum':
+    case 'ahead':
     case 'app':
     case 'draft':
     case 'file':

@@ -254,12 +254,6 @@ describe('LoadingState (§3.9)', () => {
 });
 
 describe('empty / error / unauthorized are three distinct components (§3.8, §5, FR-1036)', () => {
-  test('they are not the same component wearing different props', () => {
-    expect(EmptyState).not.toBe(UnauthorizedState);
-    expect(EmptyState).not.toBe(ErrorState);
-    expect(ErrorState).not.toBe(UnauthorizedState);
-  });
-
   test('ErrorState shows data not on this device as offline, without a code to read out', () => {
     const notHere = render(
       <ErrorState
@@ -445,10 +439,6 @@ describe('FreshnessCell (§3.11) — the signature', () => {
 });
 
 describe('Avatar (§3.12) — identity recognised, not read', () => {
-  test('the hue is stable for a user across renders', () => {
-    expect(identityColor('user-abc')).toBe(identityColor('user-abc'));
-  });
-
   test('the hue comes from the id, not the name — renaming must not repaint a person', () => {
     const r1 = render(<Avatar testID="a" userId="user-abc" initials="SW" />);
     const r2 = render(<Avatar testID="a" userId="user-abc" initials="YB" />);

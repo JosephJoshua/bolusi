@@ -418,6 +418,24 @@ count when the parts are used. Parts that moved before they had any cost are cou
 says "Laba belum lengkap" with how many, never prices them at 0. A late price changes past months
 too, until Tutup bulan (bookkeeping) keeps a month.
 
+## Perkiraan uang
+
+`POST /v1/ai/ahead` counts the money at the end of each of the next 30 days, for whoever keeps the books
+(`AHEAD_PERMISSIONS` in `repair/ahead-access.ts`: one of them left out would make it wrong). No model:
+`reports/ahead.ts` gathers what the modules know, `money/forecast.ts` counts, `money/advice.ts` picks
+at most three steps, and the page, the card on Ringkasan and Tanya AI (`cash_forecast`) say the same.
+
+- Known, on its own day: supplier bills (overdue = today, no due date = 30 days after it was billed), pay
+  as Gaji works it out, and Biaya rutin.
+- Usual, from the last 4 to 8 whole weeks: money in per weekday, lowered towards a weak week; daily costs;
+  buying goods beyond the bills already known; what the owners take out.
+- Not counted: what customers owe (said beside it), new loans, moves between stores. An account recorded
+  below nothing has no true balance yet, so it counts as nothing and is named.
+- Before 4 whole weeks of records nothing is estimated and the page says so.
+- "Batas aman" is the whole business's, so one store alone is held to none. It and the payday are saved
+  by `PUT /v1/ai/ahead/settings` with the decision proof, audited as `ahead.changed`.
+- Parts lying still are offered last and never as enough alone: nobody bought them for 90 days.
+
 ## Saved charts (Beranda)
 
 Any figure under an answer can be kept with "Simpan ke Beranda". What is kept is only the
@@ -468,6 +486,8 @@ rounds or about 25 seconds, then writes the answer. The tools (`ai/ask-tools.ts`
   its customer's name, a part of it too, and every mobile number are marks. Messages Bolusi sent by
   itself are not found. Reactions are left out, and a photo or voice message is only said to
   be one;
+- `cash_forecast` (`ai/ahead-tool.ts`): Perkiraan uang as its page counts it, and what one more payment
+  would do to it ("boleh saya ambil 5 juta?"); see "Perkiraan uang";
 - `calculate`: the server does the sums, the model never adds up;
 - `app_help`: how the app itself is used (see "Help with Bolusi");
 - fill in work (see "Drafted actions") or ask one question back.
@@ -488,7 +508,7 @@ Rules that hold whatever the model writes:
 - WhatsApp on a person's own number is read by them alone, not by the owner. A store's number is read
   by whoever may take in servisan there (`repair.intake`), and by the owner. An answer from it hides
   once that is no longer so, or once a message it was told is deleted.
-- Pay, kasbon, attendance, requests to approve, the change history, chats and WhatsApp are **private** tools. From the moment one is read,
+- Pay, kasbon, attendance, Perkiraan uang, requests to approve, the change history, chats and WhatsApp are **private** tools. From the moment one is read,
   every model that question is sent to is on a paid key, and so is every later question of the
   conversation: a free key's provider may learn from what it is sent. With no paid key they are
   refused. A question Tanya AI offered in such a conversation is not learned from at night.

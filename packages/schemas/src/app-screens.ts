@@ -40,6 +40,8 @@ export const APP_SCREENS = [
   'start',
   'attention',
   'summary',
+  /** Perkiraan uang: the money over the next 30 days. */
+  'ahead',
   'reports',
   'sale',
   'quotes',
