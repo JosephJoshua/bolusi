@@ -26,6 +26,7 @@ import {
 } from './_fixtures.js';
 import { notesModule } from '../projection/notes-fixture.js';
 import {
+  authModule,
   clearHeldText,
   createProjectionEngine,
   dropPersonStoreTables,
@@ -295,7 +296,10 @@ describe('a device that may no longer read a type', () => {
 
 describe('a device that may no longer read a type drops the conflicts about it', () => {
   beforeEach(() => {
-    const platform = registerModules([platformModule as unknown as AnyModuleDefinition<never>]);
+    const platform = registerModules([
+      platformModule as unknown as AnyModuleDefinition<never>,
+      authModule as unknown as AnyModuleDefinition<never>,
+    ]);
     for (const module of platform.projections.modules()) {
       projections.register(module as never);
     }

@@ -12,6 +12,8 @@ export const missedLine = (lesson: Lesson): LessonLine => ['repair.practice.miss
 
 /** Said when Latihan is offered. */
 export const OFFER_LINE: LessonLine = ['repair.practice.offer', 'repair.practice.offerHint'];
+/** Said when it is offered on their own phone, for the work done there. */
+export const OFFER_OWN_LINE: LessonLine = ['repair.practice.offer', 'repair.practice.offerHintOwn'];
 
 /** Said over the list of lessons: the question, and the one to do now. */
 export const chooseLines = (lead: Lesson | null): readonly LessonLine[] => [
@@ -39,6 +41,7 @@ export function linesOf(lesson: Lesson): readonly LessonLine[] {
   ].flatMap((screen) => screen.steps);
   return [
     OFFER_LINE,
+    OFFER_OWN_LINE,
     ...chooseLines(lesson),
     [lesson.asks],
     [lesson.intro],

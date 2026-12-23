@@ -82,5 +82,13 @@ for (const [width, height] of [
     await expect(progress).toContainText(/3 dari \d+ latihan selesai/u);
     await progress.scrollIntoViewIfNeeded();
     await picture('karyawan');
+
+    await page.getByTestId('repair.desk.practice.restart').click();
+    await expect(page.getByText('Mulai ulang Latihan Maria Kogoya?')).toBeVisible();
+    await picture('restart');
+    await page.getByTestId('repair.desk.practice.restart.ask.confirm').click();
+    await expect(progress).toContainText('Belum mulai berlatih');
+    await expect(page.getByTestId('repair.desk.practice.restart')).toHaveCount(0);
+    await picture('restarted');
   });
 }

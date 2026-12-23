@@ -59,6 +59,8 @@ type Do = readonly [say: string, testId: string, type?: string];
 /** A step only to read: its button is in the bubble. */
 /** The made-up store's bank account. */
 const BRI = 'account:01920000-0000-7000-8000-00000000a003';
+/** The made-up store's conversation with Maria. */
+const MARIA = '00000000-0000-8000-8000-000000000003';
 const READ = 'repair.practice.read';
 /** The one step with two right answers, both ringed. */
 const CHOOSE = 'Setuju? Tekan Setujui. Tidak? Tekan Tolak.';
@@ -110,6 +112,19 @@ async function told(page: Page, say: string, testId: string): Promise<void> {
     );
     expect(reached).toBe(true);
   }).toPass({ timeout: 5_000 });
+}
+
+/** The hand leaves the question that is to be answered in sight. */
+async function questionInSight(page: Page): Promise<void> {
+  const [hand, asked] = await Promise.all([
+    page.getByTestId('ui.coach.hand').locator('svg').boundingBox(),
+    page.getByText('Anda sudah sampai di toko?').last().boundingBox(),
+  ]);
+  const beside =
+    hand!.x > asked!.x + asked!.width ||
+    hand!.x + hand!.width < asked!.x ||
+    hand!.y > asked!.y + asked!.height;
+  expect(beside).toBe(true);
 }
 
 const LESSONS: readonly {
@@ -437,6 +452,15 @@ const LESSONS: readonly {
     ],
   },
   {
+    id: 'chat',
+    steps: [
+      ['Tekan Chat.', 'nav.chat'],
+      ['Pilih Maria Kogoya.', `desktop.chat.row.${MARIA}`],
+      ['Maria bertanya. Tulis: Sudah', 'desktop.chat.composer.field', 'Sudah'],
+      ['Tekan tombol kirim.', 'desktop.chat.composer.send'],
+    ],
+  },
+  {
     id: 'leave',
     person: 'Andi Pratama',
     steps: [
@@ -558,6 +582,7 @@ for (const size of [
         await told(page, say, testId);
         // The hand glides over from the last step.
         await page.waitForTimeout(600);
+        if (testId === 'desktop.chat.composer.field') await questionInSight(page);
         await picture(page, `${at}-${id}-${String(index + 2).padStart(2, '0')}`);
         const target = page.getByTestId(testId).first();
         if (type === undefined) await target.click();

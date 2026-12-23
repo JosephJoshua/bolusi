@@ -1032,6 +1032,9 @@ function CounterPages({
     tasks: jobsOf(placesShown, repair),
     hasPermission: repair.hasPermission,
     limitOf: repair.limitOf,
+    chats: chat !== undefined,
+    // A PC is always the store's.
+    ownPhone: false,
   };
   const openPractice = (): void => onPractice?.(practiceStart);
   const practiceOffer =

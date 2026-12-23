@@ -4,7 +4,8 @@
     "conflictAcknowledged": "Ditandai sudah dicek",
     "userLocaleChanged": "Bahasa diubah",
     "searchWordsChanged": "Kata pencarian diubah",
-    "practiceMarked": "Latihan dicatat"
+    "practiceMarked": "Latihan dicatat",
+    "practiceRestarted": "Latihan dimulai ulang"
   },
   "refusal": {
     "conflictNotFound": "Data bentrok ini tidak ditemukan.",

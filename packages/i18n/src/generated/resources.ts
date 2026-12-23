@@ -2810,6 +2810,7 @@ const source = {
         userLocaleChanged: 'Bahasa diubah',
         searchWordsChanged: 'Kata pencarian diubah',
         practiceMarked: 'Latihan dicatat',
+        practiceRestarted: 'Latihan dimulai ulang',
       },
       refusal: {
         conflictNotFound: 'Data bentrok ini tidak ditemukan.',
@@ -5752,6 +5753,7 @@ export const resources = {
           userLocaleChanged: 'Language changed',
           searchWordsChanged: 'Search words changed',
           practiceMarked: 'Practice noted',
+          practiceRestarted: 'Practice started over',
         },
         refusal: {
           conflictNotFound: 'This conflict wasn’t found.',

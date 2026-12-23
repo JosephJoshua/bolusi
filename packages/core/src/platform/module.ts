@@ -22,6 +22,8 @@ import {
   changeSearchWordsInput,
   markPracticeHandler,
   markPracticeInput,
+  restartPracticeHandler,
+  restartPracticeInput,
   setLocaleHandler,
   setLocaleInput,
 } from './commands.js';
@@ -33,6 +35,7 @@ import {
   SEARCH_WORDS_TABLE,
   USER_PREFS_TABLE,
 } from './constants.js';
+import { AUTH_PERMISSION } from '../auth/operations.js';
 import { PLATFORM_REFUSALS } from './rules.js';
 import { platformOperations } from './operations.js';
 import { conflictsTable } from './projections/conflicts.js';
@@ -152,6 +155,11 @@ export const platformModuleManifest = {
       permission: PLATFORM_PERMISSION.setLocale,
       input: markPracticeInput,
       handler: markPracticeHandler,
+    },
+    restartPractice: {
+      permission: AUTH_PERMISSION.userEdit,
+      input: restartPracticeInput,
+      handler: restartPracticeHandler,
     },
     changeSearchWords: {
       permission: PLATFORM_PERMISSION.manageSearchWords,

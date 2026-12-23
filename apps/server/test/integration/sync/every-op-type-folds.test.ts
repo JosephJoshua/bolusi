@@ -1199,6 +1199,13 @@ function journey(world: ChainWorld): OpSpec[] {
       storeId: null,
       payload: { mark: 'receive' },
     },
+    {
+      type: 'platform.practice_restarted',
+      entityType: 'practice',
+      entityId: world.userId,
+      storeId: null,
+      payload: {},
+    },
 
     // notes
     {

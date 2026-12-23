@@ -9,6 +9,7 @@ import { REPAIR_PERMISSION } from './constants.js';
 import { opensAttention } from './flows.js';
 import type { RepairKey } from './i18n.js';
 import {
+  forOwnPhone,
   inOrder,
   LESSON_READ,
   type Lesson,
@@ -16,6 +17,7 @@ import {
   type LessonStage,
   type LessonStep,
 } from './lesson.js';
+import { PRACTICE_CHAT_WITH } from './practice-chat.js';
 import type { PracticeStart, StartTask } from './start.js';
 
 const INTAKE = 'repair.intake';
@@ -942,6 +944,35 @@ const clock: Lesson = {
   ],
 };
 
+/** Any answer is right: what matters is finding Maria's message and answering her. */
+const chat: Lesson = {
+  id: 'chat',
+  done: {
+    command: 'sendChat',
+    when: ({ conversationId }) => conversationId === PRACTICE_CHAT_WITH,
+  },
+  scene: 'message',
+  as: 'counter',
+  title: 'repair.lesson.chat.title',
+  hint: 'repair.lesson.chat.hint',
+  asks: 'repair.lesson.chat.asks',
+  intro: 'repair.lesson.chat.intro',
+  able: 'repair.lesson.chat.able',
+  result: ['repair.lesson.chat.resultWho', 'repair.lesson.chat.resultWhat'],
+  missed: 'repair.practice.missedHint',
+  screens: [
+    press('shell-tabs.chat', 'repair.lesson.chat.tab'),
+    press(`chat-row-${PRACTICE_CHAT_WITH}`, 'repair.lesson.chat.pick'),
+    {
+      on: 'chat-composer.field',
+      steps: [
+        { target: 'chat-composer.field', say: 'repair.lesson.chat.write' },
+        { target: 'chat-composer.send', say: 'repair.lesson.chat.send' },
+      ],
+    },
+  ],
+};
+
 const leave: Lesson = {
   id: 'leave',
   done: {
@@ -1426,6 +1457,7 @@ const MORE: readonly { readonly lesson: Lesson; readonly may: (may: May) => bool
 /** All of them, whoever each is for: what has to be recorded. */
 export const EVERY_LESSON: readonly Lesson[] = [
   clock,
+  chat,
   ...Object.values(LESSONS).flat(),
   ...MORE.map(({ lesson }) => lesson),
 ];
@@ -1435,17 +1467,33 @@ const SHOP_DAY = ['open', 'repair', 'sell', 'stock', 'team', 'decide'] as const;
 /** Whoever answers requests starts with the work only they do, as their own day does. */
 const DECIDING_DAY = ['decide', 'open', 'stock', 'team', 'sell', 'repair'] as const;
 
+/**
+ * The lessons of this device's own work, which its way goes through first, and those after it: on
+ * someone's own phone the store's work comes second, as it is done at the counter.
+ */
+export function lessonsHere(start: Omit<PracticeStart, 'limitOf'>): {
+  readonly here: readonly Lesson[];
+  readonly atStore: readonly Lesson[];
+} {
+  const lessons = lessonsFor(start);
+  if (!start.ownPhone) return { here: lessons, atStore: [] };
+  const here = lessons.filter(forOwnPhone);
+  return { here, atStore: lessons.filter((lesson) => !here.includes(lesson)) };
+}
+
 /** The lessons for what this person may do, in the order to go through them. */
 export function lessonsFor({
   tasks,
   hasPermission,
-}: Omit<PracticeStart, 'limitOf'>): readonly Lesson[] {
+  chats,
+}: Omit<PracticeStart, 'limitOf' | 'ownPhone'>): readonly Lesson[] {
   const parts =
     hasPermission(INVENTORY_PERMISSION.read) && hasPermission(INVENTORY_PERMISSION.useParts);
   // Whoever sets the rules of Absen does not clock in themselves.
   const clocks = hasPermission(PAY_PERMISSION.clock) && !hasPermission(PAY_PERMISSION.manage);
   const daily = [
     ...(clocks ? [clock] : []),
+    ...(chats ? [chat] : []),
     ...tasks
       .flatMap((task) => LESSONS[task])
       .filter((lesson) => lesson !== part || parts)

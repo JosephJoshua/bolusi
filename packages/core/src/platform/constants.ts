@@ -20,6 +20,8 @@ export const PLATFORM_OP = {
   searchWordsChanged: 'platform.search_words_changed',
   /** Command `platform.markPractice`: a lesson of Latihan done, or its offer put off. */
   practiceMarked: 'platform.practice_marked',
+  /** Command `platform.restartPractice`: someone's Latihan starts over and is offered again. */
+  practiceRestarted: 'platform.practice_restarted',
 } as const;
 
 /** The entity types the platform ops carry (01 §6). */
@@ -30,7 +32,7 @@ export const PLATFORM_ENTITY = {
   userPref: 'user_pref',
   /** `search_words_changed` — entityId is the tenant: one set of words per business. */
   searchWords: 'search_words',
-  /** `practice_marked` — entityId is the acting user. */
+  /** `practice_marked` (entityId is the acting user) and `practice_restarted` (whoever it is for). */
   practice: 'practice',
 } as const;
 
