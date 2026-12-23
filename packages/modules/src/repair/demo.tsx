@@ -31,7 +31,7 @@ import {
   type PaperSettings,
   type PracticeMarkRow,
 } from '@bolusi/core';
-import type { ReadPriceListRes, WhatsAppNumber } from '@bolusi/schemas';
+import type { ReadPriceListRes, OwnWhatsApp, WhatsAppNumber } from '@bolusi/schemas';
 import type {
   AnyMediaRef,
   MediaRef,
@@ -1353,10 +1353,13 @@ export interface DemoRepairOptions {
 
 /**
  * Linking a number in the demo: the first look after it starts hears from another number, and once
- * that is corrected the next hears from the store's.
+ * that is corrected the next hears from it. The owner's own WhatsApp, once linked, serves another
+ * store too, so leaving it here offers it again.
  */
 function demoNumber(linked: boolean): WhatsAppNumberPort {
   const OTHER = '6281148001235';
+  const ELSEWHERE = ['Bolusi Waisai'];
+  const NOBODY = { whose: 'store' as const, personName: null, otherStores: [] };
   let looks = 0;
   let number: WhatsAppNumber | null = linked
     ? {
@@ -1366,11 +1369,21 @@ function demoNumber(linked: boolean): WhatsAppNumberPort {
         setup: null,
         otherNumber: null,
         healthy: true,
+        ...NOBODY,
       }
     : null;
+  let own: OwnWhatsApp | null = null;
   const done = (next: WhatsAppNumber | null) => {
-    number = next;
-    return Promise.resolve({ kind: 'done' as const, number });
+    number =
+      next?.whose === 'mine' && next.step === 'linked' ? { ...next, otherStores: ELSEWHERE } : next;
+    if (number?.otherStores === ELSEWHERE) {
+      own = { phoneNumber: number.phoneNumber, stores: ELSEWHERE };
+    }
+    return Promise.resolve({
+      kind: 'done' as const,
+      number,
+      own: number === null ? own : null,
+    });
   };
   return {
     read: () => {
@@ -1379,10 +1392,24 @@ function demoNumber(linked: boolean): WhatsAppNumberPort {
       if (number.phoneNumber === OTHER) return done({ ...number, step: 'key', otherNumber: null });
       return done(looks > 1 ? { ...number, otherNumber: OTHER } : number);
     },
-    begin: (phone) =>
-      done({
+    begin: (phone, personal) => {
+      if (personal && own !== null) {
+        return done({
+          id: '0193b7de-5a0c-7f16-8e2b-c94d17fa60e3',
+          phoneNumber: own.phoneNumber,
+          step: 'linked',
+          setup: null,
+          otherNumber: null,
+          healthy: true,
+          ...NOBODY,
+          whose: 'mine',
+        });
+      }
+      return done({
         id: '0193b7de-5a0c-7f16-8e2b-c94d17fa60e3',
         phoneNumber: whatsAppNumber(phone) ?? OTHER,
+        ...NOBODY,
+        whose: personal ? 'mine' : 'store',
         step: 'address',
         setup: {
           address:
@@ -1391,7 +1418,8 @@ function demoNumber(linked: boolean): WhatsAppNumberPort {
         },
         otherNumber: null,
         healthy: false,
-      }),
+      });
+    },
     saveKey: (_id, apiKey) =>
       apiKey.endsWith('salah')
         ? Promise.resolve({ kind: 'failed' as const, reason: 'keyRefused' as const })

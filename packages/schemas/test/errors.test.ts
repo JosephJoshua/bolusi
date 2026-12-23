@@ -45,6 +45,7 @@ describe('HTTP error-code registry (api/00 §7)', () => {
         'WHATSAPP_NOT_SET_UP',
         'WHATSAPP_UNAVAILABLE',
         'WHATSAPP_ALREADY_LINKED',
+        'WHATSAPP_NUMBER_IN_USE',
         'WHATSAPP_NOT_HEARD',
         'WHATSAPP_KEY_REFUSED',
         'CHANGE_REFUSED',

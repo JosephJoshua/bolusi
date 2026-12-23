@@ -2256,7 +2256,11 @@ export const PROBE_REGISTRY: ProbeRegistry = {
       init: {
         method: 'POST',
         headers: actingHeaders(ctx, ctx.tenantAUserId),
-        body: JSON.stringify({ storeId: ctx.tenantBStoreId, phoneNumber: '081234567890' }),
+        body: JSON.stringify({
+          storeId: ctx.tenantBStoreId,
+          phoneNumber: '081234567890',
+          personal: false,
+        }),
       },
       foreignId: ctx.tenantBStoreId,
     }),
@@ -2293,7 +2297,7 @@ export const PROBE_REGISTRY: ProbeRegistry = {
   'DELETE /v1/whatsapp/number/:id': {
     crossTenant: { kind: 'denied', verdict: PERMISSION_DENIED, rule: RULE_CROSS_TENANT },
     crossTenantRequest: (ctx) => ({
-      path: `/v1/whatsapp/number/${ctx.tenantBStoreId}`,
+      path: `/v1/whatsapp/number/${ctx.tenantBStoreId}?storeId=${ctx.tenantBStoreId}`,
       init: { method: 'DELETE', headers: actingHeaders(ctx, ctx.tenantAUserId) },
       foreignId: ctx.tenantBStoreId,
     }),
@@ -2305,7 +2309,7 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     unauthenticated: UNAUTH_DENIED,
     unauthenticatedRequest: unauthLeg(
       'DELETE',
-      (ctx) => `/v1/whatsapp/number/${ctx.tenantBStoreId}`,
+      (ctx) => `/v1/whatsapp/number/${ctx.tenantBStoreId}?storeId=${ctx.tenantBStoreId}`,
     ),
   },
   // ── QRIS through Xendit ───────────────────────────────────────────────────────────────────────

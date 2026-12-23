@@ -206,6 +206,20 @@ test('only the store’s linked number is read: never a person’s, another stor
   expect(await words(id)).toEqual([]);
 });
 
+test('an owner’s own WhatsApp the store sends from is read by that owner alone', async () => {
+  const id = await ticket();
+  await h.idb.db.updateTable('whatsappConnections').set({ disconnectedAt: 1 }).execute();
+  const own = await connect({ userId: ownerId });
+  await h.idb.db
+    .insertInto('whatsappPersonalStores')
+    .values({ storeId: storeA, tenantId, connectionId: own })
+    .execute();
+  await wrote('Kapan selesai?', takenIn + HOUR, { connectionId: own });
+  expect(await words(id)).toEqual([]);
+  const theirs = (await (await read(id, ownerId)).json()) as { replies: CustomerReply[] };
+  expect(theirs.replies.map((one) => one.words)).toEqual(['Kapan selesai?']);
+});
+
 test('a customer without a WhatsApp number has no replies', async () => {
   await wrote('Siapa ini', takenIn + HOUR);
   expect(await words(await ticket({ phone: null }))).toEqual([]);

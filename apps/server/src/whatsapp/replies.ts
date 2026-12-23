@@ -1,6 +1,6 @@
-// What a servisan's customer wrote to the store's linked number while the servisan was theirs to talk
-// about: from the intake until a few days after the phone went home. A person's own number is never
-// read here, and a message the customer deleted is not shown.
+// What a servisan's customer wrote to the number the store sends from while the servisan was theirs to
+// talk about: from the intake until a few days after the phone went home. An owner's own WhatsApp is
+// read here by that owner alone, and a message the customer deleted is not shown.
 import type { TenantDb } from '@bolusi/db-server';
 import { whatsAppNumber } from '@bolusi/modules/repair';
 import type { CustomerReply } from '@bolusi/schemas';
@@ -46,10 +46,12 @@ export async function repliedTicket(
 export async function customerReplies(
   db: TenantDb,
   ticket: RepliedTicket,
+  readerId: string,
 ): Promise<CustomerReply[]> {
   const customer = whatsAppNumber(ticket.phone);
   const connection = await storeConnection(db, ticket.storeId);
   if (customer === null || connection === null) return [];
+  if (connection.personId !== null && connection.personId !== readerId) return [];
   let theirs = db
     .selectFrom('whatsappMessages')
     .select(['id', 'kind', 'words', 'sentAt'])
