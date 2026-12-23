@@ -257,7 +257,8 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
         </div>
         {setting === null ? null : (
           <span className="text-body text-text-muted" data-testid={`${testId}.start`}>
-            {start ?? tpay('pay.attendance.noStart')}
+            {start ??
+              tpay(attendance.canSet ? 'pay.attendance.noStart' : 'pay.attendance.noStartOwner')}
           </span>
         )}
       </div>

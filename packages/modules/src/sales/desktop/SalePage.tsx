@@ -277,7 +277,11 @@ export function SalePage({
                 ) : (
                   <StatePanel
                     icon={Tags}
-                    title={searchText === '' ? t('core.status.empty') : t('core.status.noMatches')}
+                    title={
+                      searchText === ''
+                        ? ti('inventory.list.emptyTitle')
+                        : t('core.status.noMatches')
+                    }
                   />
                 )
               ) : (

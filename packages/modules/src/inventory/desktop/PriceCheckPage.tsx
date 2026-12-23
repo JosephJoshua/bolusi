@@ -84,7 +84,11 @@ export function PriceCheckPage({ place }: PriceCheckPageProps): React.JSX.Elemen
             products.length === 0 ? (
               <StatePanel
                 icon={Tags}
-                title={searchText === '' ? t('core.status.empty') : ti('inventory.list.noMatches')}
+                title={
+                  searchText === ''
+                    ? ti('inventory.list.emptyTitle')
+                    : ti('inventory.list.noMatches')
+                }
               />
             ) : (
               <>

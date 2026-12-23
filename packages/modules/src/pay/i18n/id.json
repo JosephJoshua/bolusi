@@ -402,6 +402,7 @@
     "noneLate": "Tidak ada yang terlambat atau tidak masuk.",
     "empty": "Belum ada absen di bulan ini.",
     "noStart": "Atur jam masuk agar keterlambatan terhitung.",
+    "noStartOwner": "Jam masuk belum diatur pemilik.",
     "setup": "Atur jam masuk",
     "startLine": "Masuk {time} · boleh telat {grace} menit",
     "farIn": "Masuk jauh dari toko",

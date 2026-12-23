@@ -428,7 +428,8 @@ function AttendanceList({
         <View style={styles.startRow}>
           <View style={styles.startText}>
             <Text style={styles.muted} testID={`${testID}.start`}>
-              {start ?? tpay('pay.attendance.noStart')}
+              {start ??
+                tpay(attendance.canSet ? 'pay.attendance.noStart' : 'pay.attendance.noStartOwner')}
             </Text>
           </View>
           {attendance.canSet ? (
