@@ -942,7 +942,13 @@ export function createAiRouter(deps: ServerDeps) {
             photos: again.get(turn.turnId) ?? [],
             filesRead: filesRead.get(turn.turnId) ?? [],
           }));
-          const sentFiles = await readAsked(readFile, files, deps.now());
+          const sentFiles = await readAsked(
+            readFile,
+            files,
+            { tenantId, userId: person.userId },
+            deps.now(),
+            c.req.raw.signal,
+          );
           const caller = { tenantId, storeId, userId: person.userId };
 
           /** The question answered and kept, telling `follow` what it is doing as it goes. */

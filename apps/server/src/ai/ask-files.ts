@@ -6,7 +6,7 @@ import { ASK_ATTACHED_MAX, type AskFile, type AskedFile } from '@bolusi/schemas'
 
 import { ApiError } from '../errors.js';
 import { FileReadError, type FileContent, type FilePart, type FileRow } from '../files/content.js';
-import { FilesWaitingError, type FileReader } from '../files/reader.js';
+import { FilesWaitingError, type FileReader, type FileSender } from '../files/reader.js';
 import type { BlobStore } from '../media/blob-store.js';
 import { uuidv7 } from '../uuidv7.js';
 import { askedBytes, storeAsked } from './ask-photos.js';
@@ -25,13 +25,15 @@ const refOf = (id: string): string => `F-${id.slice(-4)}`;
 export async function readAsked(
   reader: FileReader,
   files: readonly AskFile[],
+  sender: FileSender,
   now: number,
+  signal?: AbortSignal,
 ): Promise<FileAsked[]> {
   const read: FileAsked[] = [];
   for (const { name, data } of files) {
     const bytes = Buffer.from(data, 'base64');
     try {
-      const content = await reader(new Uint8Array(bytes));
+      const content = await reader(new Uint8Array(bytes), sender, signal);
       const id = uuidv7(now);
       read.push({
         id,

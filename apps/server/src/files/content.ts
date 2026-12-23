@@ -6,6 +6,8 @@ import type { AskFileTrouble } from '@bolusi/schemas';
 export interface FileRow {
   readonly at: number;
   readonly cells: readonly string[];
+  /** A printed line whose cells could not be put under the columns of its page. */
+  readonly loose?: true;
 }
 
 /** A sheet of a workbook, or a page. */

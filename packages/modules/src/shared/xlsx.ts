@@ -58,8 +58,14 @@ type Files = Readonly<Record<string, Uint8Array>>;
 export const MAX_COLUMNS = 16_384;
 const MAX_ROWS = 1_048_576;
 
+interface SheetPlace {
+  readonly name: string;
+  readonly path: string;
+  readonly hidden: boolean;
+}
+
 /** The workbook's sheets by the workbook's own order, each with its name and place in the zip. */
-function sheetsOf(files: Files): { readonly name: string; readonly path: string }[] {
+function sheetsOf(files: Files): SheetPlace[] {
   const workbook = files['xl/workbook.xml'];
   const rels = files['xl/_rels/workbook.xml.rels'];
   if (workbook !== undefined && rels !== undefined) {
@@ -73,14 +79,20 @@ function sheetsOf(files: Files): { readonly name: string; readonly path: string 
       const path = targets.get(attribute(sheet, 'r:id'));
       return path == null || files[path] === undefined
         ? []
-        : [{ name: attribute(sheet, 'name') ?? '', path }];
+        : [
+            {
+              name: attribute(sheet, 'name') ?? '',
+              path,
+              hidden: /hidden/i.test(attribute(sheet, 'state') ?? ''),
+            },
+          ];
     });
     if (listed.length > 0) return listed;
   }
   return Object.keys(files)
     .filter((path) => /^xl\/worksheets\/sheet\d+\.xml$/.test(path))
     .sort((a, b) => a.length - b.length || a.localeCompare(b))
-    .map((path) => ({ name: '', path }));
+    .map((path) => ({ name: '', path, hidden: false }));
 }
 
 /** The parts of the zip a sheet is read from; `maxBytes` is the most they may unpack to. */
@@ -97,7 +109,8 @@ function unpacked(bytes: Uint8Array, maxBytes: number): Files {
           file.name === 'xl/styles.xml' ||
           file.name.startsWith('xl/worksheets/sheet');
         if (!wanted) return false;
-        left -= file.originalSize;
+        // A part kept unpacked takes its own size, whatever it says to unpack to.
+        left -= Math.max(file.size, file.originalSize);
         if (left < 0) over = true;
         return !over;
       },
@@ -239,13 +252,60 @@ function* withoutEmpty(rows: Iterable<SheetRow>): Generator<SheetRow> {
 export const numberText = (raw: string, isDay: boolean): string =>
   (isDay ? dayOf(raw) : null) ?? tidy(raw);
 
+/** Cells joined into one: their rows and columns, from 0, the last ones included. */
+export interface Merged {
+  readonly top: number;
+  readonly bottom: number;
+  readonly left: number;
+}
+
+/**
+ * Says a cell joined over several rows in each of them, as a person reads it: the maker beside all
+ * of its phones.
+ */
+export function* saidInEach(
+  rows: Iterable<SheetRow>,
+  merged: readonly Merged[],
+): Generator<SheetRow> {
+  const coming = merged.filter(({ top, bottom }) => bottom > top).sort((a, b) => a.top - b.top);
+  let from = 0;
+  let open: (Merged & { readonly text: string })[] = [];
+  for (const { at, cells } of rows) {
+    open = open.filter(({ bottom }) => bottom >= at);
+    for (const { left, text } of open) {
+      while (cells.length <= left) cells.push('');
+      if (cells[left]!.trim() === '') cells[left] = text;
+    }
+    for (; from < coming.length && coming[from]!.top <= at; from += 1) {
+      const one = coming[from]!;
+      const text = one.top === at ? (cells[one.left] ?? '') : '';
+      if (text.trim() !== '') open.push({ ...one, text });
+    }
+    yield { at, cells };
+  }
+}
+
+function mergedOf(xml: string): Merged[] {
+  const from = xml.lastIndexOf('<mergeCells');
+  if (from < 0) return [];
+  return [
+    ...xml
+      .slice(from)
+      .matchAll(/<mergeCell\b[^>]*\bref="([A-Z]{1,3})(\d{1,7}):[A-Z]{1,3}(\d{1,7})"/g),
+  ].map(([, column, top, bottom]) => ({
+    top: Number(top) - 1,
+    bottom: Number(bottom) - 1,
+    left: columnIndex(column!),
+  }));
+}
+
 export interface XlsxSheet {
   readonly name: string;
   /** Without the empty ones. */
   readonly rows: Iterable<SheetRow>;
 }
 
-/** Every sheet, read as it is gone through, so a reader stops where it has enough. */
+/** Every sheet that is not hidden, read as it is gone through, so a reader stops where it has enough. */
 export function* readXlsxSheets(bytes: Uint8Array, maxBytes: number): Generator<XlsxSheet> {
   const files = unpacked(bytes, maxBytes);
   const sheets = sheetsOf(files);
@@ -256,7 +316,10 @@ export function* readXlsxSheets(bytes: Uint8Array, maxBytes: number): Generator<
   const days = dayStyles(files);
   const numberAs = (raw: string, style: string | null): string =>
     numberText(raw, days[Number(style ?? 0)] === true);
-  for (const { name, path } of sheets) {
-    yield { name, rows: withoutEmpty(sheetRows(strFromU8(files[path]!), shared, numberAs)) };
+  for (const { name, path, hidden } of sheets) {
+    if (hidden) continue;
+    const xml = strFromU8(files[path]!);
+    const rows = withoutEmpty(sheetRows(xml, shared, numberAs));
+    yield { name, rows: saidInEach(rows, mergedOf(xml)) };
   }
 }

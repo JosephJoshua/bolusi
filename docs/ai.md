@@ -548,7 +548,7 @@ live in `useChat` and `useKeptHistory` in screen-kit. Phone and PC only draw the
 A PDF, an Excel file (.xlsx, .xls) or a CSV can go with a question: picked on any device, or dropped or
 pasted on a PC (`AskReq.files`). Photos and files together are at most 3, a file at most 8 MB.
 
-- The server reads it once into rows of cells (`files/read.ts`) in a thread of its own with a time and
+- The server reads it once into rows of cells (`files/read.ts`) in a process of its own with a time and
   memory limit, so a broken or hostile file never holds up the server. A scanned page has no words;
   it is read as a picture. A file with a password, an empty one and an unreadable one are refused by
   name, and the question stays to be sent again.

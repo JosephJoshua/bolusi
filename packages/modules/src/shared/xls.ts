@@ -5,8 +5,10 @@ import {
   DAY_FORMATS,
   MAX_COLUMNS,
   numberText,
+  saidInEach,
   writesDay,
   XlsxReadError,
+  type Merged,
   type SheetRow,
   type XlsxSheet,
 } from './xlsx.js';
@@ -97,6 +99,7 @@ const RECORD = {
   password: 0x2f,
   more: 0x3c,
   sheet: 0x85,
+  merged: 0xe5,
   numbers: 0xbd,
   style: 0xe0,
   strings: 0xfc,
@@ -214,13 +217,18 @@ function rowsOf(
     cells[column] = text;
     rows.set(row, cells);
   };
+  const merged: Merged[] = [];
   let formulaAt: readonly [number, number] | null = null;
   for (const { id, data } of recordsOf(stream, from)) {
     const row = u16(data, 0);
     const column = u16(data, 2);
     const number = (value: number, style = u16(data, 4), at = column): void =>
       put(row, at, numberText(String(value), isDay(style)));
-    if (id === RECORD.stringCell) put(row, column, strings[u32(data, 6)] ?? '');
+    if (id === RECORD.merged) {
+      for (let at = 2; at + 8 <= data.length; at += 8) {
+        merged.push({ top: u16(data, at), bottom: u16(data, at + 2), left: u16(data, at + 4) });
+      }
+    } else if (id === RECORD.stringCell) put(row, column, strings[u32(data, 6)] ?? '');
     else if (id === RECORD.number) number(doubleAt(data, 6));
     else if (id === RECORD.packed) number(unpackedNumber(u32(data, 6)));
     else if (id === RECORD.numbers) {
@@ -240,10 +248,11 @@ function rowsOf(
       formulaAt = null;
     }
   }
-  return [...rows].sort(([a], [b]) => a - b).map(([at, cells]) => ({ at, cells }));
+  const inOrder = [...rows].sort(([a], [b]) => a - b).map(([at, cells]) => ({ at, cells }));
+  return [...saidInEach(inOrder, merged)];
 }
 
-/** Every sheet of an .xls; a newer workbook kept in the same kind of file is one with a password. */
+/** Every sheet of an .xls that is not hidden; a newer workbook kept in the same kind of file is one with a password. */
 export function* readXlsSheets(bytes: Uint8Array): Generator<XlsxSheet> {
   let streams: ReturnType<typeof streamsOf>;
   try {
@@ -256,7 +265,7 @@ export function* readXlsSheets(bytes: Uint8Array): Generator<XlsxSheet> {
   if (stream === null || u16(stream, 0) !== RECORD.start || u16(stream, 4) !== BIFF8) {
     throw new XlsxReadError('notXlsx');
   }
-  const sheets: { readonly name: string; readonly from: number }[] = [];
+  const sheets: { readonly name: string; readonly from: number; readonly hidden: boolean }[] = [];
   const styles: number[] = [];
   const days = new Set(DAY_FORMATS);
   const stringPieces: Uint8Array[] = [];
@@ -265,7 +274,12 @@ export function* readXlsSheets(bytes: Uint8Array): Generator<XlsxSheet> {
     if (id === RECORD.password) throw new XlsxReadError('locked');
     // Kind 0 is a sheet of cells; the others are charts and macros.
     if (id === RECORD.sheet && data[5] === 0) {
-      sheets.push({ from: u32(data, 0), name: new Reader([data.subarray(7)]).text(data[6] ?? 0) });
+      const hidden = ((data[4] ?? 0) & 3) !== 0;
+      sheets.push({
+        hidden,
+        from: u32(data, 0),
+        name: new Reader([data.subarray(7)]).text(data[6] ?? 0),
+      });
     } else if (id === RECORD.style) styles.push(u16(data, 2));
     else if (id === RECORD.format) {
       if (writesDay(new Reader([data.subarray(4)]).text(u16(data, 2)))) days.add(u16(data, 0));
@@ -281,7 +295,8 @@ export function* readXlsSheets(bytes: Uint8Array): Generator<XlsxSheet> {
   const reader = new Reader(stringPieces);
   reader.skip(8);
   while (!reader.done && strings.length < stream.length) strings.push(reader.text(reader.short()));
-  for (const { name, from } of sheets) {
+  for (const { name, from, hidden } of sheets) {
+    if (hidden) continue;
     yield {
       name,
       rows: rowsOf(stream, from, strings, (style) => days.has(styles[style] ?? 0)),

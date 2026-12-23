@@ -6,9 +6,16 @@ import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 
 import type { FileContent } from './content.js';
-import { createFileReader } from './reader.js';
+import { createFileReader, FilesWaitingError } from './reader.js';
 
-const read = createFileReader();
+const readAs = createFileReader();
+let people = 0;
+/** Each by someone else, as one person has one place in the line. */
+const read = (bytes: Uint8Array) => {
+  people += 1;
+  return readAs(bytes, { tenantId: `t${String(people)}`, userId: 'u' });
+};
+const SENDER = { tenantId: 't', userId: 'u' };
 const sample = (name: string) =>
   new Uint8Array(readFileSync(new URL(`../../test/fixtures/files/${name}`, import.meta.url)));
 const cellsOf = (content: FileContent) =>
@@ -67,13 +74,57 @@ describe('a file someone sent', () => {
       () => zipSync({ 'xl/worksheets/sheet1.xml': new Uint8Array(130_000_000) }),
       'tooLarge',
     ],
+    [
+      'takes more memory than it is given',
+      () =>
+        zipSync({
+          'xl/workbook.xml': strToU8('<workbook/>'),
+          'xl/worksheets/sheet1.xml': strToU8('<row><c><v>1</v></c></row>'),
+          'xl/sharedStrings.xml': strToU8('<si/>'.repeat(22_000_000)),
+        }),
+      'tooLarge',
+    ],
   ])('one that %s is refused', async (_, bytes, trouble) => {
     await expect(read(bytes())).rejects.toMatchObject({ trouble });
   });
 
   it('one that takes too long is given up, and the next is read', async () => {
     const hurried = createFileReader(1);
-    await expect(hurried(sample('price-list.pdf'))).rejects.toMatchObject({ trouble: 'tooLarge' });
+    await expect(hurried(sample('price-list.pdf'), SENDER)).rejects.toMatchObject({
+      trouble: 'tooLarge',
+    });
     expect((await read(sample('price-list.csv'))).kind).toBe('sheet');
+  });
+
+  it('a person has one place in the line and a business three', async () => {
+    const line = createFileReader();
+    const file = sample('price-list.csv');
+    const of = (tenantId: string, userId: string) => line(file, { tenantId, userId });
+    const first = [of('a', '1'), of('a', '2'), of('a', '3')];
+    await expect(of('a', '1')).rejects.toBeInstanceOf(FilesWaitingError);
+    await expect(of('a', '4')).rejects.toBeInstanceOf(FilesWaitingError);
+    await expect(of('b', '1')).resolves.toMatchObject({ kind: 'sheet' });
+    await Promise.all(first);
+    await expect(of('a', '1')).resolves.toMatchObject({ kind: 'sheet' });
+  });
+
+  it('one whose sender is gone is not read', async () => {
+    const line = createFileReader();
+    const gone = new AbortController();
+    const read = line(sample('price-list.pdf'), SENDER, gone.signal);
+    gone.abort();
+    await expect(read).rejects.toBeInstanceOf(FilesWaitingError);
+  });
+
+  it('a line of a PDF with an empty cell keeps the others under their columns', async () => {
+    const { parts } = await read(sample('price-gaps.pdf'));
+    const rows = parts[0]!.rows.map(({ cells, loose }) => [...cells, ...(loose ? ['loose'] : [])]);
+    expect(rows).toEqual([
+      ['Nama', 'Mutu', 'Harga toko', 'Harga umum'],
+      ['LCD Samsung A14', 'OEM', '185.000', '250.000'],
+      ['LCD Samsung A15', '', '195.000', '270.000'],
+      ['LCD Samsung A16', 'OEM', '', '280.000'],
+      ['LCD Oppo A57', 'ORI', '210.000', '290.000'],
+    ]);
   });
 });

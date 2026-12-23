@@ -21,44 +21,85 @@ const SCORED_MAX = 12;
 /** Two goods this close are not told apart. */
 const TIE = 0.02;
 
-/** Words that make another product of the same name. */
+/** Words that make another product of the same name; "X" and "XR" are models as "11" is. */
 const VARIANTS: ReadonlySet<string> = new Set(
-  'pro max plus ultra lite mini note air se fe neo prime play core duos oem ori original copy kw incell oled amoled tft ips super'.split(
+  'pro max plus ultra lite mini note air se fe neo prime play core duos x xr xs oem ori copy kw incell oled amoled tft ips super'.split(
     ' ',
   ),
 );
-/** Makers: a list for one maker leaves its name out. */
-const MAKERS: ReadonlySet<string> = new Set(
-  'samsung galaxy apple iphone ip xiaomi redmi poco oppo vivo realme infinix tecno itel huawei nokia asus honor'.split(
+/** Each maker by the words for it. */
+const MAKERS: ReadonlyMap<string, string> = new Map(
+  Object.entries({
+    samsung: 'samsung galaxy',
+    apple: 'apple iphone',
+    xiaomi: 'xiaomi redmi poco',
+    oppo: 'oppo',
+    vivo: 'vivo',
+    realme: 'realme',
+    infinix: 'infinix',
+    tecno: 'tecno',
+    itel: 'itel',
+    huawei: 'huawei',
+    honor: 'honor',
+    nokia: 'nokia',
+    asus: 'asus',
+  }).flatMap(([maker, words]) => words.split(' ').map((word) => [word, maker])),
+);
+/** Lines of one maker that number their phones each their own way. */
+const LINES: ReadonlySet<string> = new Set(['redmi', 'poco']);
+/** Words that say nothing of which product it is: the unit it is priced by, its colour. */
+const ASIDE: ReadonlySet<string> = new Set(
+  'pcs pc buah unit hp hitam putih biru merah hijau kuning ungu pink abu silver gold black white blue red green purple gray grey'.split(
     ' ',
   ),
 );
-/** How many come in a pack says nothing of what it is. */
-const PACK = /\b\d+\s*(?:pcs|pc|buah|unit|set|lembar)\b/g;
 
-/** A name's words, "iphone11" as two and "A 14" also as one. */
-function wordsOf(name: string): { readonly all: ReadonlySet<string>; readonly telling: string[] } {
+interface Words {
+  /** The name in the words both sides are compared by. */
+  readonly text: string;
+  readonly all: ReadonlySet<string>;
+  /** Those that tell one model or grade from another. */
+  readonly telling: readonly string[];
+  readonly makers: ReadonlySet<string>;
+  readonly lines: ReadonlySet<string>;
+}
+
+/** A name's words, "iphone11" and "11promax" taken apart and "A 14" put together. */
+function wordsOf(name: string): Words {
   const plain = name
     .normalize('NFKC')
     .toLowerCase()
-    .replace(PACK, ' ')
+    // One of a thing says nothing; a pack of ten is another thing to buy.
+    .replace(/\b1\s*(?:pcs|pc|buah|unit|set|lembar)\b/g, ' ')
+    .replace(/\bip(?=\s?(?:\d|x[rs]?\b))/g, 'iphone ')
     .replace(/(\p{L}{4,})(\d)/gu, '$1 $2')
+    .replace(/(\d)(pro|plus|max|ultra|lite|mini|fe|neo|prime)/g, '$1 $2')
+    .replace(/\bx([rs])?max\b/g, 'x$1 max')
+    .replace(/\b(?:promax|pm)\b/g, 'pro max')
+    .replace(/\b(?:original|orisinil|orisinal)\b/g, 'ori')
     .replace(/(\d)\s+(gb|tb|mah|w|mm|inch)\b/g, '$1$2')
     .split(/[^\p{L}\d+]+/u)
     .map((word) => word.replace(/\++$/, (plus) => (plus === '' ? '' : ' plus')).split(' '))
     .flat()
     .filter((word) => word !== '');
-  // "A 14" is "A14": a lone letter belongs to the number after it.
+  // "A 14" is "A14" and "A15 S" is "A15S": a lone letter belongs to the number beside it.
   const joined: string[] = [];
   for (const word of plain) {
     const before = joined.at(-1);
-    if (before !== undefined && /^\p{L}$/u.test(before) && /^\d/.test(word)) {
+    if (
+      before !== undefined &&
+      ((/^\p{L}$/u.test(before) && before !== 'x' && /^\d/.test(word)) ||
+        (/\d$/.test(before) && /^\p{L}$/u.test(word) && word !== 'x'))
+    ) {
       joined[joined.length - 1] = before + word;
     } else joined.push(word);
   }
   return {
+    text: joined.join(' '),
     all: new Set(joined),
     telling: joined.filter((word) => /\d/.test(word) || VARIANTS.has(word)),
+    makers: new Set(joined.flatMap((word) => MAKERS.get(word) ?? [])),
+    lines: new Set(joined.filter((word) => LINES.has(word))),
   };
 }
 
@@ -70,32 +111,42 @@ const holds = (text: string, word: string): boolean => {
   return query !== null && scoreDocument(query, documentOf(text)) >= SURE_MATCH;
 };
 
-/** Each names a thing the other does not ("LCD" and "Konektor cas"): two kinds of goods. */
-function differ(
-  ours: ReadonlySet<string>,
-  row: string,
-  rows: ReadonlySet<string>,
-  name: string,
-): boolean {
-  const lacksOne = (all: ReadonlySet<string>, other: ReadonlySet<string>, text: string) =>
-    [...all].some(
-      (word) =>
-        !other.has(word) &&
-        !/\d/.test(word) &&
-        !VARIANTS.has(word) &&
-        !MAKERS.has(word) &&
-        !holds(text, word),
-    );
-  return lacksOne(ours, rows, row) && lacksOne(rows, ours, name);
+/** Whether `of` names a thing, a part or a condition, that the other name does not. */
+const addsThing = (of: Words, other: Words): boolean =>
+  [...of.all].some(
+    (word) =>
+      !other.all.has(word) &&
+      !/\d/.test(word) &&
+      !VARIANTS.has(word) &&
+      !MAKERS.has(word) &&
+      !ASIDE.has(word) &&
+      !holds(other.text, word),
+  );
+
+/** Whether two sets each hold something, and nothing in common. */
+const apart = (one: ReadonlySet<string>, other: ReadonlySet<string>): boolean =>
+  one.size > 0 && other.size > 0 && ![...one].some((each) => other.has(each));
+
+/** How one of our goods stands to a row by its words: another product, plainly the same, or between. */
+function alike(ours: Words, row: Words): 'no' | 'maybe' | 'sure' {
+  if (apart(ours.makers, row.makers) || apart(ours.lines, row.lines)) return 'no';
+  const lacks = ours.telling.some((word) => !row.all.has(word));
+  const adds = row.telling.some((word) => !ours.all.has(word));
+  const oursAdds = addsThing(ours, row);
+  const rowAdds = addsThing(row, ours);
+  // Each names something the other does not: two models, or two kinds of goods.
+  if ((lacks && adds) || (oursAdds && rowAdds)) return 'no';
+  const sameMaker = [...ours.makers].every((maker) => row.makers.has(maker));
+  const sameLine = ours.lines.size === row.lines.size;
+  return lacks || adds || oursAdds || rowAdds || !sameMaker || !sameLine ? 'maybe' : 'sure';
 }
 
 /** Finds what a row of a price list is among the goods; null when it is none of them. */
 export function goodsMatcher(goods: readonly OwnGoods[]): (name: string) => GoodsMatch | null {
-  const known = goods.map((one) => ({
-    ...one,
-    ...wordsOf(one.name),
-    query: compileQuery(one.name, DEFAULT_SYNONYMS),
-  }));
+  const known = goods.map((one) => {
+    const words = wordsOf(one.name);
+    return { ...one, ...words, query: compileQuery(words.text, DEFAULT_SYNONYMS) };
+  });
   const holding = new Map<string, number[]>();
   known.forEach((one, i) => {
     for (const word of one.all) holding.set(word, [...(holding.get(word) ?? []), i]);
@@ -111,7 +162,7 @@ export function goodsMatcher(goods: readonly OwnGoods[]): (name: string) => Good
       if (coded !== undefined) return { id: known[coded]!.id, sure: true };
     }
     const row = wordsOf(name);
-    const query = compileQuery(name, DEFAULT_SYNONYMS);
+    const query = compileQuery(row.text, DEFAULT_SYNONYMS);
     if (query === null) return null;
     const shared = new Map<number, number>();
     for (const word of row.all) {
@@ -125,20 +176,21 @@ export function goodsMatcher(goods: readonly OwnGoods[]): (name: string) => Good
       .slice(0, SCORED_MAX)
       .flatMap(([i]) => {
         const one = known[i]!;
-        const lacks = one.telling.filter((word) => !row.all.has(word)).length;
-        const adds = row.telling.filter((word) => !one.all.has(word)).length;
-        // Each names a number the other does not: two products.
-        if (lacks > 0 && adds > 0) return [];
+        const like = alike(one, row);
+        if (like === 'no') return [];
+        const missing =
+          one.telling.filter((word) => !row.all.has(word)).length +
+          row.telling.filter((word) => !one.all.has(word)).length;
         const words = Math.max(
-          scoreDocument(query, documentOf(one.name)),
-          one.query === null ? 0 : scoreDocument(one.query, documentOf(name)),
+          scoreDocument(query, documentOf(one.text)),
+          one.query === null ? 0 : scoreDocument(one.query, documentOf(row.text)),
         );
-        if (words < MIN_SCORE || differ(one.all, name, row.all, one.name)) return [];
+        if (words < MIN_SCORE) return [];
         return [
           {
             id: one.id,
-            sure: words >= SURE_MATCH && lacks + adds === 0,
-            score: words - (lacks + adds) * 0.1,
+            sure: words >= SURE_MATCH && like === 'sure',
+            score: words - missing * 0.1,
           },
         ];
       })
@@ -158,7 +210,7 @@ const TIMES: Readonly<Record<string, number>> = {
   juta: 1_000_000,
 };
 const MONEY =
-  /^(?:rp\.?|idr)?\s*(\d+(?:[.,]\d+)*)\s*(rb|ribu|k|jt|juta)?\s*(?:[.,]?-+)?\s*(?:\/\s*\p{L}+)?$/iu;
+  /^@?\s*(?:rp\.?|idr)?\s*(\d{1,3}(?: \d{3})+|\d+(?:[.,]\d+)*)\s*(rb|ribu|k|jt|juta)?\s*(?:[.,]?-+)?\s*(?:\/\s*\p{L}+|nett?)?\s*[*;]*$/iu;
 
 /**
  * The rupiah a cell of a price column says: "Rp 1.250.000,-", "450rb", "185000", "12500.5"; null when
@@ -167,7 +219,7 @@ const MONEY =
 export function rupiahIn(cell: string, inThousands = false): number | null {
   const said = MONEY.exec(cell.normalize('NFKC').trim());
   if (said === null) return null;
-  const digits = said[1]!;
+  const digits = said[1]!.replaceAll(' ', '');
   const marks = new Set(digits.replace(/\d/g, ''));
   // Marks between groups of three are thousands; a last one before other digits is the decimals.
   const last = Math.max(digits.lastIndexOf('.'), digits.lastIndexOf(','));

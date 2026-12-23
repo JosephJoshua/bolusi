@@ -1,5 +1,5 @@
 // Reading a PDF, an Excel workbook or a CSV into rows of cells (docs/ai.md, "Files in a question").
-// It runs in a thread of its own (worker.ts): a file is made by strangers, and one built to never
+// It runs in a process of its own (worker.ts): a file is made by strangers, and one built to never
 // end or to unpack without end must stop nobody else.
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
@@ -23,6 +23,7 @@ const MAX_CHARS = 1_500_000;
 const MAX_CELL = 500;
 const MAX_CELLS = 60;
 const MAX_PAGES = 200;
+const MAX_SHEETS = 50;
 /** What an .xlsx may unpack to. */
 const MAX_UNPACKED_BYTES = 120_000_000;
 
@@ -33,7 +34,7 @@ const SCAN_QUALITY = 78;
 /** A page with fewer letters than this is a picture with at most a page number on it. */
 const WORDLESS = 20;
 /** The largest picture inside a PDF that is drawn, in pixels. */
-const MAX_IMAGE_PIXELS = 60_000_000;
+const MAX_IMAGE_PIXELS = 40_000_000;
 
 /** Takes rows in until the file's share is used. */
 class Taken {
@@ -99,6 +100,7 @@ function readWorkbook(sheets: Iterable<XlsxSheet>): FileContent {
   const parts: FilePart[] = [];
   try {
     for (const sheet of sheets) {
+      if (parts.length === MAX_SHEETS) return { kind: 'sheet', parts, scans: [], cut: true };
       const rows: FileRow[] = [];
       for (const { at, cells } of sheet.rows) {
         const row = taken.row(at + 1, cells);
@@ -166,25 +168,38 @@ async function readPdf(bytes: Uint8Array): Promise<FileContent> {
   const parts: FilePart[] = [];
   const scans: { page: number; base64: string }[] = [];
   let cut = pdf.numPages > MAX_PAGES;
+  let columns: readonly Span[] = [];
   for (let number = 1; number <= Math.min(pdf.numPages, MAX_PAGES) && !taken.cut; number += 1) {
     const page = await pdf.getPage(number);
-    const lines = await linesOf(page);
-    const letters = lines.reduce((sum, cells) => sum + cells.join('').length, 0);
+    const printed = await linesOf(page);
+    columns = columnsOf(printed, columns);
+    const lines = printed.map((line) => underColumns(line, columns));
+    const letters = lines.reduce((sum, { cells }) => sum + cells.join('').length, 0);
     if (letters < WORDLESS && (await isDrawn(page))) {
       if (scans.length < MAX_SCANS) scans.push({ page: number, base64: await picture(page) });
       else cut = true;
     }
     const rows: FileRow[] = [];
-    for (const [i, cells] of lines.entries()) {
+    for (const [i, { cells, loose }] of lines.entries()) {
       const row = taken.row(i + 1, cells);
       if (row === null) break;
-      rows.push(row);
+      rows.push(loose ? { ...row, loose } : row);
     }
     if (rows.length > 0) parts.push({ title: `halaman ${String(number)}`, rows });
     page.cleanup();
   }
   await task.destroy();
   return { kind: 'pdf', parts, scans, cut: cut || taken.cut };
+}
+
+/** From where to where across the page. */
+interface Span {
+  readonly from: number;
+  readonly to: number;
+}
+
+interface PrintedCell extends Span {
+  readonly text: string;
 }
 
 interface Word {
@@ -199,7 +214,7 @@ interface Word {
  * The page's words as lines of cells: words on one height are a line, and a gap wider than a letter
  * starts the next cell, as a printed table looks.
  */
-async function linesOf(page: PDFPageProxy): Promise<string[][]> {
+async function linesOf(page: PDFPageProxy): Promise<PrintedCell[][]> {
   const { transform } = page.getViewport({ scale: 1 });
   const [a, b, c, d, e, f] = transform as [number, number, number, number, number, number];
   const { items } = await page.getTextContent();
@@ -236,16 +251,69 @@ async function linesOf(page: PDFPageProxy): Promise<string[][]> {
   }
   return lines.map((line) => {
     line.sort((one, other) => one.x - other.x);
-    const cells: string[] = [];
+    const cells: PrintedCell[] = [];
     let end = Number.NEGATIVE_INFINITY;
     for (const { text, x, width, height } of line) {
       const gap = x - end;
-      if (gap > height * 0.9) cells.push(text);
-      else cells[cells.length - 1] += gap > height * 0.12 ? ` ${text}` : text;
+      const last = cells.at(-1);
       end = Math.max(end, x + width);
+      if (last === undefined || gap > height * 0.9) cells.push({ text, from: x, to: end });
+      else {
+        cells[cells.length - 1] = {
+          text: `${last.text}${gap > height * 0.12 ? ' ' : ''}${text}`,
+          from: last.from,
+          to: end,
+        };
+      }
     }
     return cells;
   });
+}
+
+/** The columns a table's lines stand in: taken from the fullest kind of line the page has twice. */
+function columnsOf(lines: readonly (readonly Span[])[], before: readonly Span[]): readonly Span[] {
+  const times = new Map<number, number>();
+  for (const { length } of lines) times.set(length, (times.get(length) ?? 0) + 1);
+  const fullest = Math.max(0, ...[...times].flatMap(([cells, n]) => (n > 1 ? [cells] : [])));
+  const full = lines.filter((line) => line.length === fullest);
+  const own = (full[0] ?? []).map((_, i) => ({
+    from: Math.min(...full.map((line) => line[i]!.from)),
+    to: Math.max(...full.map((line) => line[i]!.to)),
+  }));
+  // A table that goes on from the page before may have a column empty all down this one.
+  return before.length > own.length && full.every((line) => placesOf(line, before) !== null)
+    ? before
+    : own;
+}
+
+/** The column each cell stands under, from the left; null when one is under none or two share one. */
+function placesOf(line: readonly Span[], columns: readonly Span[]): number[] | null {
+  const places: number[] = [];
+  for (const { from, to } of line) {
+    const under = columns.flatMap((column, i) =>
+      Math.min(to, column.to) - Math.max(from, column.from) > 0 ? [i] : [],
+    );
+    const [only] = under;
+    if (only === undefined || under.length > 1 || only <= (places.at(-1) ?? -1)) return null;
+    places.push(only);
+  }
+  return places;
+}
+
+/** The line's cells each in its column, an empty one where it has none; `loose` when that fails. */
+function underColumns(
+  line: readonly PrintedCell[],
+  columns: readonly Span[],
+): { readonly cells: string[]; readonly loose?: true } {
+  const said = line.map(({ text }) => text);
+  if (line.length === columns.length || line.length < 2) return { cells: said };
+  const places = placesOf(line, columns);
+  if (places === null) return { cells: said, loose: true };
+  const cells = Array.from({ length: places.at(-1)! + 1 }, () => '');
+  places.forEach((place, i) => {
+    cells[place] = said[i]!;
+  });
+  return { cells };
 }
 
 /** Whether anything is drawn on it: a scan is one picture, a brochure many shapes. */

@@ -191,6 +191,8 @@ test('prices are held against the last delivery that stands, in the stores the p
     { storeId: storeB, rp: 170_000, daysAgo: 9 },
     { storeId: storeA, rp: 999_000, daysAgo: 5, voided: true },
     { storeId: storeA, rp: 160_000, daysAgo: 2, useKind: 'transfer_arrival' },
+    { storeId: storeB, rp: 120_000, daysAgo: 1, useKind: 'return_replacement' },
+    { storeId: storeB, rp: 120_000, daysAgo: 1, useKind: 'return_refused' },
   ]);
   await goods(shop, 'LCD iPhone 11 Original', [{ storeId: storeA, rp: 700_000, daysAgo: 3 }]);
   await goods(shop, 'LCD Oppo A58', [{ storeId: storeA, rp: 1, daysAgo: 3 }]);
@@ -217,6 +219,85 @@ test('prices are held against the last delivery that stands, in the stores the p
   expect(body.sources).toEqual([
     expect.objectContaining({ kind: 'filePrices', about: 'price-list.xlsx', found: 2 }),
   ]);
+});
+
+test('the price is the one on the nota, a piece, without its ongkir', async () => {
+  const shop = await askShop(h);
+  const { tenantId, owner, device, storeA } = shop;
+  const itemId = await goods(shop, 'LCD Samsung A14 OEM', [
+    { storeId: storeA, rp: 189_500, daysAgo: 4 },
+  ]);
+  const { useId } = await h.idb.db
+    .selectFrom('inventoryMovements')
+    .select('useId')
+    .where('itemId', '=', itemId)
+    .executeTakeFirstOrThrow();
+  const orderId = uuidv7();
+  const stamp = String(NOV30 - 4 * DAY);
+  await h.idb.db
+    .insertInto('purchasingReceipts')
+    .values({ id: useId!, tenantId, storeId: storeA, orderId, at: stamp, userId: owner })
+    .execute();
+  const bill = async (voidedAt: string | null, unitPrice: number, billedOn: number) => {
+    const billId = uuidv7();
+    await h.idb.db
+      .insertInto('purchasingBills')
+      .values({
+        id: billId,
+        tenantId,
+        storeId: storeA,
+        orderId,
+        billNumber: `TG-${String(unitPrice)}`,
+        supplierId: uuidv7(),
+        billedOn: String(billedOn),
+        charges: '45000',
+        status: voidedAt === null ? 'open' : 'voided',
+        voidedAt,
+        createdAt: stamp,
+        createdBy: owner,
+        updatedAt: stamp,
+        updatedBy: owner,
+      })
+      .execute();
+    await h.idb.db
+      .insertInto('purchasingBillLines')
+      .values({
+        billId,
+        position: 0,
+        tenantId,
+        itemId,
+        itemName: 'LCD',
+        qty: 1,
+        packSize: 10,
+        unitPrice: String(unitPrice),
+      })
+      .execute();
+  };
+  await bill(null, 1_850_000, NOV30 - 4 * DAY);
+  await bill(stamp, 990_000, NOV30 - 3 * DAY);
+
+  const { result } = await askWith(device.token, owner, LIST, 'compare_prices', PRICES);
+  expect(result.rows).toEqual([
+    expect.objectContaining({ lastBoughtRp: 185_000, status: 'Harga sama' }),
+  ]);
+});
+
+test('a row whose price is no price is told, not dropped', async () => {
+  const shop = await askShop(h);
+  const list = csv('Nama;Harga\nLCD Samsung A14 OEM;185.000\nLCD Samsung A15;tanya dahulu');
+  const { result } = await askWith(shop.device.token, shop.owner, list, 'compare_prices', {
+    ...PRICES,
+    nameColumns: [1],
+    priceColumn: 2,
+  });
+  expect(result).toMatchObject({
+    rowsWithAPrice: 1,
+    rowsLeftOut: 2,
+    leftOutFirst: [
+      ['Nama', 'Harga'],
+      ['LCD Samsung A15', 'tanya dahulu'],
+    ],
+  });
 });
 
 test('who may not see buying prices is told none', async () => {
