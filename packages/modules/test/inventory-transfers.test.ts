@@ -26,9 +26,10 @@ import {
   transferHistory,
 } from '../src/inventory/transfers/view.js';
 import type { TransferDetailRow } from '../src/inventory/index.js';
+import { reorderPlan, transferSupplies } from '../src/inventory/index.js';
 import { settlesLost, type FlaggedTransferRecord } from '../src/inventory/transfers/flags.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
-import { transferLate } from '../src/inventory/transfers/tracking-view.js';
+import { canTrack, transferLate } from '../src/inventory/transfers/tracking-view.js';
 
 beforeAll(() => {
   initI18n({ locale: 'id' });
@@ -751,6 +752,55 @@ describe('cancelling', () => {
     // A phone that heard of the cancel is not offered receiving.
     await sync(a, b);
     expect((await transfer(b, transferId)).can.receive).toBe(false);
+  });
+
+  test('an arrival voided after the cancelled Kiriman was settled on it leaves its parts to settle again', async () => {
+    const { a, b, sync, lcd, transferId } = await sent(7345);
+    await b.runInventory(
+      'receiveTransfer',
+      { transferId, lines: [{ itemId: lcd, qty: 5 }], note: null },
+      b.storeOwnerId,
+    );
+    a.advance(b.now() - a.now() + 60_000);
+    await a.runInventory('cancelTransfer', { transferId, reason: null }, a.storeOwnerId);
+    await sync(b, a);
+    await a.runInventory(
+      'settleTransfer',
+      { transferId, reason: null, lines: [{ itemId: lcd, outcome: 'arrived', qty: 5 }] },
+      a.storeOwnerId,
+    );
+    await sync(a, b);
+    // It was not at B after all: neither store counts the five now.
+    const arrivalId = (await transfer(b, transferId)).arrivals[0]!.id;
+    b.advance(a.now() - b.now() + 60_000);
+    await b.runInventory(
+      'voidTransferArrival',
+      { transferId, arrivalId, reason: 'Salah hitung' },
+      b.storeOwnerId,
+    );
+    await sync(b, a);
+    expect(await onHand(a, lcd)).toBe(5);
+    expect(await onHand(b, lcd)).toBe(0);
+    for (const phone of [a, b]) {
+      const row = await transfer(phone, transferId);
+      expect(row).toMatchObject({ stage: 'sent', missingQty: 5 });
+      expect(row.can).toMatchObject({ receive: true, settleMissing: true, cancel: false });
+      // How a cancelled Kiriman travels can no longer be noted.
+      expect(canTrack(row, { hasPermission: () => true })).toBe(false);
+    }
+    // Perlu dipesan at B counts them as coming.
+    const plan = await reorderPlan(
+      { db: b.db as never, tenantId: b.tenantId, storeId: b.storeId, storeKind: 'store' },
+      { now: b.now(), itemIds: [lcd], supplies: [transferSupplies] },
+    );
+    expect(plan.get(lcd)?.coming).toBe(5);
+    await a.runInventory(
+      'settleTransfer',
+      { transferId, reason: null, lines: [{ itemId: lcd, outcome: 'back', qty: 5 }] },
+      a.storeOwnerId,
+    );
+    expect(await onHand(a, lcd)).toBe(10);
+    expect(await transfer(a, transferId)).toMatchObject({ stage: 'cancelled', missingQty: 0 });
   });
 });
 

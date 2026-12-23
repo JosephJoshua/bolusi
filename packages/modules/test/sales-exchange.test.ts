@@ -254,6 +254,39 @@ describe('Tukar barang', () => {
     );
   });
 
+  test('a swap made offline stands after another device cancelled what the sale was paid with', async () => {
+    h = await openRepairHarness(7407);
+    const s = await shop();
+    const old = await sell({ lines: [{ itemId: s.softcase, qty: 1 }], payments: [cash(35_000)] });
+    const [paid] = await ops('money.payment_received');
+    const held = new Set((await h.ownOps()).map((op) => op.id));
+    const offline = await h.attempt(async () => {
+      await swap(back(old.saleId, s.softcase), {
+        lines: [{ itemId: s.softcase, qty: 1 }],
+        payments: [],
+      });
+      return (await h.ownOps()).filter((op) => !held.has(op.id));
+    });
+    await h.money('voidPayment', { entryId: paid!.entityId, reason: 'Salah' }, h.storeOwnerId);
+
+    const push = (heard: boolean) =>
+      h.attempt(async () => {
+        for (const [at, made] of offline.entries()) {
+          // Another device's work, so numbered by itself.
+          const op = { ...made, seq: made.seq + 1_000 };
+          await h.checkRule(op, undefined, {
+            unheard: (ids) =>
+              Promise.resolve(new Set(heard ? [] : ids.filter((id) => id === paid!.entityId))),
+          });
+          await h.deliverPulled(op, 1_000 + at);
+        }
+        return money(old.saleId);
+      });
+    // The goods are swapped, and the first sale is still to be paid, as after the cancel alone.
+    expect((await push(false)).balance).toBe(35_000);
+    await expectRefused(push(true), 'money.refusal.notExchanged');
+  });
+
   test('a forged exchange moves no value it did not bring back', async () => {
     h = await openRepairHarness(7406);
     const s = await shop();

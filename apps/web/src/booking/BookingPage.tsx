@@ -175,29 +175,45 @@ function Asking({
   const update = (patch: Partial<BookingPageDraft>): void =>
     setDraft((current) => ({ ...current, ...patch }));
 
-  const goTo = useCallback((index: number): void => {
-    // The browser's place in the questions always says which one is on screen.
-    window.history.replaceState({ bookingStep: index }, '');
+  const show = useCallback((index: number): void => {
     setStepIndex(index);
     setChecked(false);
     window.scrollTo(0, 0);
   }, []);
-  // The phone's own back button goes a question back, not off the page.
+  // Each question has its own place in the browser's history, so one press of the phone's back button
+  // goes one question back. The page itself moves along it too, and then shows the question at once.
+  const moving = useRef(false);
+  const goBackTo = useCallback(
+    (from: number, index: number): void => {
+      if (index < from) {
+        moving.current = true;
+        window.history.go(index - from);
+      }
+      show(index);
+    },
+    [show],
+  );
   const filled = useRef(draft);
   filled.current = draft;
   useEffect(() => {
+    // Opened anew where it was left, it starts at the first question with nothing filled in.
+    window.history.replaceState({ bookingStep: 0 }, '');
     const onBack = (event: PopStateEvent): void => {
+      if (moving.current) {
+        moving.current = false;
+        return;
+      }
       const to = (event.state as { bookingStep?: number } | null)?.bookingStep ?? 0;
       // Never past a question that has no answer yet (forward, after a new request began).
       const open = BOOKING_PAGE_STEPS.findIndex(
         (one) => Object.keys(bookingPageProblems(filled.current, one)).length > 0,
       );
       setNotice(null);
-      goTo(open === -1 ? to : Math.min(to, open));
+      goBackTo(to, open === -1 ? to : Math.min(to, open));
     };
     window.addEventListener('popstate', onBack);
     return () => window.removeEventListener('popstate', onBack);
-  }, [goTo]);
+  }, [goBackTo]);
 
   const send = async (): Promise<void> => {
     const request = bookingPageRequest(draft);
@@ -222,7 +238,7 @@ function Asking({
       case 'refused': {
         const refusal = bookingPageRefusal(result.reason);
         if (refusal.step === 'when') update({ at: null });
-        goTo(BOOKING_PAGE_STEPS.indexOf(refusal.step));
+        goBackTo(stepIndex, BOOKING_PAGE_STEPS.indexOf(refusal.step));
         setNotice(refusal.message);
         setFull(result.reason === 'busy');
         return;
@@ -246,7 +262,7 @@ function Asking({
       return;
     }
     window.history.pushState({ bookingStep: stepIndex + 1 }, '');
-    goTo(stepIndex + 1);
+    show(stepIndex + 1);
   };
 
   if (sent !== null) {
@@ -258,7 +274,7 @@ function Asking({
           setSent(null);
           // Their name and number stay; the phone, its problem and the time are asked anew.
           setDraft({ ...EMPTY_BOOKING_PAGE, name: draft.name, phone: draft.phone });
-          goTo(0);
+          goBackTo(stepIndex, 0);
         }}
       />
     );

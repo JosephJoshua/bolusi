@@ -1640,14 +1640,17 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
   /**
    * An exchange's value leaving the sale its pieces came from: to the sale that exchange names, up
    * to what the exchange took off and the customer had paid of it (a bon owed is lowered first).
+   * What another phone cancelled of those payments or gave back, unheard by this one, counts as
+   * paid still: the goods were swapped, so the swap stands and the customer owes for the sale.
    */
   async function requireExchangeRefund(
-    db: Db,
+    ctx: Pick<DrawerCtx, 'db' | 'unheard'>,
     op: SignedOperation,
     document: MoneyDocument,
     found: { source: MoneyDocumentSource; lookup: DocumentLookup },
     refund: { readonly amount: number; readonly exchangeTo: string | undefined },
   ): Promise<void> {
+    const { db } = ctx;
     const from =
       refund.exchangeTo === undefined
         ? null
@@ -1661,9 +1664,37 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
         : Math.min(
             from.amount,
             await exchangeWaiting(db, op, document, found),
-            -(await documentBalance(db, storeOf(op), document)),
+            (await paidBackUnheard(ctx, op, document)) -
+              (await documentBalance(db, storeOf(op), document)),
           );
     if (refund.amount > most) throw notExchanged(most);
+  }
+
+  /** What other phones took off a document's payments, by a cancel or a refund this one had not heard of. */
+  async function paidBackUnheard(
+    ctx: Pick<DrawerCtx, 'db' | 'unheard'>,
+    op: SignedOperation,
+    document: MoneyDocument,
+  ): Promise<number> {
+    const entries = await ctx.db
+      .selectFrom('moneyEntries')
+      .select(['id', 'amount'])
+      .where('storeId', '=', storeOf(op))
+      .where('documentKind', '=', document.kind)
+      .where('documentId', '=', document.id)
+      .where((eb) =>
+        eb.or([
+          eb.and([eb('kind', '=', 'payment_received'), eb('voidedBy', 'is not', null)]),
+          eb.and([eb('kind', '=', 'refund_paid'), eb('voidedBy', 'is', null)]),
+        ]),
+      )
+      .execute();
+    if (entries.length === 0) return 0;
+    const unheard = await ctx.unheard?.(entries.map((entry) => entry.id));
+    return entries.reduce(
+      (sum, { id, amount }) => sum + (unheard?.has(id) === true ? Number(amount) : 0),
+      0,
+    );
   }
 
   /**
@@ -2051,7 +2082,7 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     // Its value moving on to the goods taken instead: whoever sells does it, no money leaves.
     if (account === SYSTEM_ACCOUNT.exchangedSale || exchangeTo !== undefined) {
       if (account !== SYSTEM_ACCOUNT.exchangedSale) throw notExchanged(0);
-      return requireExchangeRefund(db, op, document, { source, lookup }, { amount, exchangeTo });
+      return requireExchangeRefund(ctx, op, document, { source, lookup }, { amount, exchangeTo });
     }
     // An account the customer paid this document through gives it back, even one since
     // deactivated or no longer shared with this store; any other is one this store may use.
