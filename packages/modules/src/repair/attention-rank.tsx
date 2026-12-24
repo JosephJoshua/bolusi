@@ -72,6 +72,7 @@ const COUNT_BAND: Readonly<Record<AttentionCount, AttentionBand>> = {
   opnameWaiting: 'waiting',
   refused: 'waiting',
   missing: 'loss',
+  outside: 'other',
   kasDifference: 'loss',
   belowZero: 'loss',
   transfersOver: 'loss',

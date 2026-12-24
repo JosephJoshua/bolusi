@@ -89,6 +89,8 @@ import {
   useMarkLost,
   useMarkUnrepairable,
   useReleaseDevice,
+  useSendDeviceOut,
+  useTakeDeviceBack,
   useReopenCancelled,
   useUndoHandover,
   useWaitForParts,
@@ -974,6 +976,164 @@ export function ReleaseDeviceDialog({
             />
           </div>
         </div>
+      </StepDialog>
+      {leave.confirm}
+    </>
+  );
+}
+
+// ── repair elsewhere (Servis di luar) ───────────────────────────────────────────────────────
+
+/** The phone leaves for someone else to repair: who takes it, their number, and a photo of it. */
+export function SendDeviceOutDialog({
+  ticketId,
+  stale,
+  onDone,
+  onClose,
+}: StepDialogProps): React.JSX.Element {
+  const runtime = useRepairRuntime();
+  const form = useSendDeviceOut(ticketId, onDone);
+  const { runner, photo } = form;
+  const leave = useLeaveGuard(stale === null && form.dirty, onClose);
+  const photoState = usePhotoState(photo === null ? null : capturedThumbnailRef(photo));
+  const media = useCapture(runner);
+  const testId = 'repair.desk.sendOut';
+  const takePhoto = (): void => {
+    void media
+      .capture(() => runtime.capturePhoto({ title: tn('repair.outside.photo') }))
+      .then((captured) => {
+        if (captured !== undefined && captured !== null) form.setPhoto(captured.mediaRef);
+      });
+  };
+  return (
+    <>
+      <StepDialog
+        title={tn('repair.outside.title')}
+        runner={runner}
+        stale={stale}
+        onRequestClose={leave.requestClose}
+        size="sm"
+        testId={testId}
+        note={form.missing}
+        footer={
+          <>
+            <CancelButton onClick={leave.requestClose} />
+            <Button
+              label={tn('repair.outside.submit')}
+              variant="primary"
+              onClick={form.submit}
+              busy={runner.busy}
+              disabled={form.missing !== null || stale !== null}
+              data-testid={`${testId}.submit`}
+            />
+          </>
+        }
+      >
+        <div className="flex flex-col gap-4">
+          {form.known.length === 0 ? null : (
+            <div className="flex flex-col gap-2">
+              <p className="text-small font-semibold text-text">{tn('repair.outside.known')}</p>
+              <ChipGrid
+                label={tn('repair.outside.known')}
+                options={form.known.map(({ name }) => ({ value: name, label: name }))}
+                isSelected={(name) => name === form.to}
+                onToggle={(name) => form.pick(name === form.to ? null : name)}
+                skipTab
+                testId={`${testId}.known`}
+              />
+            </div>
+          )}
+          <TextField
+            label={tn('repair.outside.name')}
+            value={form.to}
+            onChange={(event) => form.setTo(event.target.value)}
+            maxLength={200}
+            autoComplete="off"
+            autoFocus
+            data-testid={`${testId}.name`}
+          />
+          <TextField
+            label={tn('repair.outside.phone')}
+            value={form.phone}
+            onChange={(event) => form.setPhone(event.target.value)}
+            inputMode="tel"
+            autoComplete="off"
+            error={form.phoneError}
+            data-testid={`${testId}.phone`}
+          />
+          <div className="grid grid-cols-2 gap-4">
+            <CaptureTile
+              label={tn('repair.outside.photo')}
+              actionLabel={tn(photo === null ? 'repair.photo.take' : 'repair.photo.retake')}
+              state={photo === null ? null : photoState}
+              labels={photoLabels()}
+              onCapture={takePhoto}
+              testId={`${testId}.photo`}
+            />
+          </div>
+          <TextArea
+            label={tn('repair.outside.note')}
+            placeholder={tn('repair.outside.noteHint')}
+            value={form.note}
+            onChange={(event) => form.setNote(event.target.value)}
+            data-testid={`${testId}.note`}
+          />
+        </div>
+      </StepDialog>
+      {leave.confirm}
+    </>
+  );
+}
+
+/** The phone is back in the store, with what whoever had it said of it. */
+export function TakeDeviceBackDialog({
+  ticketId,
+  stale,
+  onDone,
+  onClose,
+  from,
+}: StepDialogProps & {
+  /** Which phone and from whom (`outsideFrom`); null while the servisan is not read. */
+  readonly from: string | null;
+}): React.JSX.Element {
+  const { runner, note, setNote, dirty, submit } = useTakeDeviceBack(ticketId, onDone);
+  const leave = useLeaveGuard(stale === null && dirty, onClose);
+  return (
+    <>
+      <StepDialog
+        title={tn('repair.outside.backTitle')}
+        description={
+          <>
+            {from === null ? null : <span className="block font-semibold text-text">{from}</span>}
+            {tn('repair.outside.backExplain')}
+          </>
+        }
+        runner={runner}
+        stale={stale}
+        onRequestClose={leave.requestClose}
+        size="sm"
+        testId="repair.desk.takeBack"
+        footer={
+          <>
+            <CancelButton onClick={leave.requestClose} />
+            <Button
+              label={tn('repair.outside.backSubmit')}
+              variant="primary"
+              onClick={submit}
+              busy={runner.busy}
+              disabled={stale !== null}
+              data-testid="repair.desk.takeBack.submit"
+            />
+          </>
+        }
+      >
+        <TextArea
+          label={tn('repair.outside.backNote')}
+          value={note}
+          onChange={(event) => setNote(event.target.value)}
+          autoFocus
+          data-testid="repair.desk.takeBack.note"
+        />
       </StepDialog>
       {leave.confirm}
     </>

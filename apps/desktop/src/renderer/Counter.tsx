@@ -943,6 +943,7 @@ function CounterPages({
   const openFromAttention = (list: AttentionCount): void => {
     switch (list) {
       case 'missing':
+      case 'outside':
       case 'uncollected':
         openBoardOn(list);
         return;

@@ -20,7 +20,7 @@ import {
   type RepairOutcome,
   type UnrepairableReason,
 } from './constants.js';
-import { ticketStatus } from './flows.js';
+import { customerTicketStatus } from './flows.js';
 import { warrantyUntil, type RecordedRepairType } from './intake-options.js';
 import { REPAIR_DOCUMENT_KIND, ticketCharge } from './money-document.js';
 import type { RepairDatabase } from './schema.js';
@@ -32,6 +32,8 @@ type Db = Kysely<RepairDatabase & MoneyDatabase>;
 const STEP_OF_EVENT: Readonly<Record<string, RepairStatusStep>> = {
   [REPAIR_OP.ticketOpened]: 'received',
   [REPAIR_OP.workStarted]: 'in_repair',
+  // Repaired elsewhere is still this store's repair to its customer.
+  [REPAIR_OP.deviceSentOut]: 'in_repair',
   [REPAIR_OP.workPaused]: 'waiting_for_parts',
   [REPAIR_OP.markedRepaired]: 'repaired',
   [REPAIR_OP.ticketCancelled]: 'cancelled',
@@ -82,6 +84,7 @@ export function customerAnswersPrice(
   ticket: {
     readonly outcome: string;
     readonly location: string;
+    readonly outAt: number | string | null;
     readonly claimOfTicketId: string | null;
   },
   line: { readonly amount: number },
@@ -168,6 +171,7 @@ export async function readCustomerStatus(
       'deviceModel',
       'outcome',
       'location',
+      'outAt',
       'quoteTotal',
       'cancelFee',
       'unrepairableReason',
@@ -263,7 +267,7 @@ export async function readCustomerStatus(
     },
     ticketNumber: ticket.ticketNumber,
     device: [ticket.deviceBrand, ticket.deviceModel].filter((part) => part.trim() !== '').join(' '),
-    status: ticketStatus({
+    status: customerTicketStatus({
       outcome: ticket.outcome as RepairOutcome,
       location: ticket.location as DeviceLocation,
       unrepairableReason: ticket.unrepairableReason as UnrepairableReason | null,
@@ -323,7 +327,7 @@ export async function customerPriceAnswer(
   const [ticket, line] = await Promise.all([
     db
       .selectFrom('repairTickets')
-      .select(['outcome', 'location', 'claimOfTicketId', 'technicianId'])
+      .select(['outcome', 'location', 'outAt', 'claimOfTicketId', 'technicianId'])
       .where('id', '=', lookup.ticketId)
       .where('tenantId', '=', lookup.tenantId)
       .where('storeId', '=', lookup.storeId)

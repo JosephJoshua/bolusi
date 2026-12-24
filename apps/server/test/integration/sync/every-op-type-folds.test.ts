@@ -206,6 +206,7 @@ function journey(world: ChainWorld): OpSpec[] {
   const lostTicket = id(0x2e0);
   const claimTicket = id(0x2e4);
   const hopelessTicket = id(0x2e6);
+  const outsideTicket = id(0x2e8);
   const note = id(4);
   const screen = {
     item: 'screen',
@@ -1154,6 +1155,23 @@ function journey(world: ChainWorld): OpSpec[] {
       { ...on('repair.work_started', {}), schemaVersion: 2 },
       on('repair.work_photos_added', { stage: 'after', photos: [photo(8)] }),
       on('repair.unrepairable_marked', { reason: 'water', note: '', fee: 0 }),
+    ];
+  };
+  // A fifth phone goes to someone else to repair and comes back (Kirim ke teknisi luar).
+  const repairedElsewhere = (): OpSpec[] => {
+    const on = (type: string, payload: Record<string, unknown>): OpSpec => ({
+      ...onTicket(type, payload),
+      entityId: outsideTicket,
+    });
+    return [
+      opened(outsideTicket, formatTicketNumber(world.deviceId, 6), id(0x2e9)),
+      on('repair.device_sent_out', {
+        to: 'Teknisi luar',
+        phone: '081234567890',
+        note: 'Ganti IC',
+        photo: photo(9),
+      }),
+      on('repair.device_came_back', { note: '' }),
     ];
   };
   const booking = {
@@ -2427,6 +2445,7 @@ function journey(world: ChainWorld): OpSpec[] {
       payload: { reason: 'Pelanggan batal lagi', fee: 0, standardFee: 0 },
     },
     ...gaveUp(),
+    ...repairedElsewhere(),
     // A third phone is stolen from the shelf: an owner closes it as lost (HP hilang).
     opened(lostTicket, formatTicketNumber(world.deviceId, 3), id(0x2e1)),
     {
@@ -3395,6 +3414,13 @@ test('every sampled op is accepted and folds on PostgreSQL', async () => {
     {
       ticketNumber: formatTicketNumber(world.deviceId, 5),
       outcome: 'cancelled',
+      location: 'in_store',
+      downPayment: null,
+      repairTypesJson: '[]',
+    },
+    {
+      ticketNumber: formatTicketNumber(world.deviceId, 6),
+      outcome: 'in_repair',
       location: 'in_store',
       downPayment: null,
       repairTypesJson: '[]',

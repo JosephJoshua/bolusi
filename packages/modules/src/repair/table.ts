@@ -66,6 +66,7 @@ export function facetCount(facets: Narrowing): number {
 /** Every status a search can find. */
 export const TICKET_STATUSES: readonly TicketStatus[] = [
   ...REPAIR_OUTCOMES,
+  'outside',
   'returned',
   'released',
   'lost',
@@ -92,6 +93,7 @@ export function statusChoices(view: BoardView | 'search'): readonly TicketStatus
     case 'remind':
     case 'uncollected':
       return ['repaired', 'cancelled'];
+    case 'outside':
     case 'returned':
     case 'review':
     case 'cancelled':
@@ -124,6 +126,7 @@ export function tableFilter(
     const outcomes = facets.statuses.filter(
       (status): status is RepairOutcome =>
         status !== 'unrepairable' &&
+        status !== 'outside' &&
         status !== 'returned' &&
         status !== 'released' &&
         status !== 'lost' &&

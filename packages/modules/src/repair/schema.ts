@@ -84,6 +84,14 @@ export interface RepairTicketsTable {
   readyAt: number | null;
   /** The customer's status link code (status-link.ts); null before the servisan has one. */
   statusCode: string | null;
+  /**
+   * Who has the phone while it is out of the store for repair, their number, since when and who sent
+   * it; all null while it is in the store.
+   */
+  outTo: string | null;
+  outPhone: string | null;
+  outAt: number | null;
+  outBy: string | null;
 }
 
 export interface RepairQuoteLinesTable {

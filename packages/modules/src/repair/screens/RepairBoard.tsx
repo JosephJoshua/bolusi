@@ -85,7 +85,7 @@ import {
   type BoardView,
   type TicketStatus,
 } from '../flows.js';
-import { reminderStepLine, statusLabel, outcomeText } from '../labels.js';
+import { reminderStepLine, statusLabel, outcomeText, outsideLine } from '../labels.js';
 import { flaggedMissing, lastCheckText, showsPhoneCheck } from '../phone-check.js';
 import type { PhoneCheckRow } from '../queries.js';
 import { StatusChip, repairStyles } from './parts.js';
@@ -524,6 +524,7 @@ export function RepairBoard({
         tick={tickOf(row.id)}
         onTick={toggleTick}
         missing={flagMissing && flaggedMissing(row)}
+        outside={loaded === null ? null : outsideLine(row, loaded.readAt)}
         reminded={showReminded && row.reminders > 0 ? row.reminders : null}
         step={searching || loaded === null ? null : boardReminderStep(view, row, loaded.due)}
         onOpen={openTicket}
@@ -769,6 +770,8 @@ interface TicketRowProps {
   readonly onTick: (ticketId: string) => void;
   /** The latest check of the phones did not find it, and this user answers for that. */
   readonly missing: boolean;
+  /** Who has it for repair elsewhere and for how long; null while it is in the store. */
+  readonly outside: string | null;
   /** How often the customer was reminded since it was ready; null where the view does not say. */
   readonly reminded: number | null;
   /** On the reminder view: how long it waited and which reminder is due, in the technician's place. */
@@ -799,6 +802,7 @@ function sameRow(prev: TicketRowProps, next: TicketRowProps): boolean {
     prev.tick === next.tick &&
     prev.onTick === next.onTick &&
     prev.missing === next.missing &&
+    prev.outside === next.outside &&
     prev.onOpen === next.onOpen &&
     prev.onOpenSyncStatus === next.onOpenSyncStatus &&
     prev.testID === next.testID &&
@@ -827,6 +831,7 @@ const TicketRow = memo(function TicketRow({
   tick,
   onTick,
   missing,
+  outside,
   reminded,
   step,
   onOpen,
@@ -873,6 +878,7 @@ const TicketRow = memo(function TicketRow({
     row.pendingProposals > 0 ? tn('repair.board.priceChangeWaiting') : '',
     approvalWaiting ? tn('repair.board.approvalWaiting') : '',
     missing ? tn('repair.board.missing') : '',
+    outside ?? '',
     row.failedMessage === null ? '' : tn('repair.messages.untold'),
     late === null ? '' : tn(OVERDUE_KEY[late.kind], { days: late.days }),
     reminded === null ? '' : tn('repair.board.reminded', { count: reminded }),
@@ -936,6 +942,14 @@ const TicketRow = memo(function TicketRow({
                   {/* Alone on its line: joined whole, a name or "Belum ada teknisi" too long for
                       the line at a large font broke inside a word, with nowhere else to go. */}
                   {who}
+                </Text>
+              </View>
+            )}
+            {outside === null ? null : (
+              <View style={styles.who}>
+                <Icon name="shipping" size={size.iconChip} color={color.textMuted} />
+                <Text style={[styles.details, styles.whoText]} testID={`${testID}.outside`}>
+                  {outside}
                 </Text>
               </View>
             )}

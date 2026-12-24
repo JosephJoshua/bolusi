@@ -83,6 +83,7 @@ export const BOARD_VIEWS = [
   'remind',
   'uncollected',
   'inStore',
+  'outside',
   'missing',
   'returned',
   'review',
@@ -98,6 +99,7 @@ export const VIEW_STATUS: Readonly<Partial<Record<BoardView, TicketStatus>>> = {
   pickup: 'repaired',
   remind: 'repaired',
   uncollected: 'repaired',
+  outside: 'outside',
   returned: 'returned',
   cancelled: 'cancelled',
 };
@@ -112,6 +114,7 @@ export const BOARD_EMPTY_KEY = {
   remind: 'repair.board.empty.remind',
   uncollected: 'repair.board.empty.uncollected',
   inStore: 'repair.board.empty.inStore',
+  outside: 'repair.board.empty.outside',
   missing: 'repair.board.empty.missing',
   returned: 'repair.board.empty.returned',
   review: 'repair.board.empty.review',
@@ -127,6 +130,7 @@ const BOARD_VIEW_KEY = {
   remind: 'repair.board.view.remind',
   uncollected: 'repair.board.view.uncollected',
   inStore: 'repair.board.view.inStore',
+  outside: 'repair.board.view.outside',
   missing: 'repair.board.view.missing',
   returned: 'repair.board.view.returned',
   review: 'repair.board.view.review',
@@ -229,6 +233,8 @@ export function boardSort(view: BoardView): ListTicketsInput['sort'] {
   if (view === 'uncollected' || view === 'remind') return 'readyAt.asc';
   // The longest late first.
   if (view === 'late') return 'createdAt.asc';
+  // Sent out the longest ago first.
+  if (view === 'outside') return 'outAt.asc';
   // In the order they sit on the shelves.
   if (view === 'inStore' || view === 'missing') return 'number.asc';
   // A technician's work and the work nobody took yet, in the order it should be done (queue.ts).
@@ -285,6 +291,18 @@ export function flagsMissing(can: Pick<RepairAbilities, 'handover' | 'cancel'>):
   return can.handover || can.cancel;
 }
 
+/** Whole days a phone has been out for repair elsewhere; null while it is in the store or gone. */
+export function outsideDays(
+  ticket: Pick<TicketSummaryRow, 'location' | 'outAt'>,
+  now: number,
+): number | null {
+  if (ticket.location !== 'in_store' || ticket.outAt === null) return null;
+  return Math.max(
+    0,
+    Math.round((storeDayBounds(now).start - storeDayBounds(ticket.outAt).start) / DAY_MS),
+  );
+}
+
 /** Who walks the shelves and ticks off the phones: whoever hands them back. */
 export function checksPhones(can: Pick<RepairAbilities, 'handover'>): boolean {
   return can.handover;
@@ -334,7 +352,7 @@ export function lateDays(
  * since a finished one is simply handed over.
  */
 export function customerWaits(
-  ticket: Pick<TicketSummaryRow, 'waiting' | 'outcome' | 'location'>,
+  ticket: Pick<TicketSummaryRow, 'waiting' | 'outcome' | 'location' | 'outAt'>,
 ): boolean {
   return ticket.waiting && stepAllowed('waiting', standingOf(ticket));
 }
@@ -344,7 +362,7 @@ export function customerWaits(
  * counter sees and changes it; others see it only when the customer waits. Null when not shown.
  */
 export function waitingFact(
-  ticket: Pick<TicketSummaryRow, 'waiting' | 'outcome' | 'location'>,
+  ticket: Pick<TicketSummaryRow, 'waiting' | 'outcome' | 'location' | 'outAt'>,
   canChange: boolean,
 ): { readonly waiting: boolean; readonly canChange: boolean } | null {
   if (!stepAllowed('waiting', standingOf(ticket)) || (!ticket.waiting && !canChange)) return null;
@@ -357,7 +375,10 @@ export function waitingFact(
  * takes WhatsApp, or the store sends none and nobody was asked.
  */
 export function messagesFact(
-  ticket: Pick<TicketSummaryRow, 'messagesAgreed' | 'location' | 'outcome' | 'customerPhone'>,
+  ticket: Pick<
+    TicketSummaryRow,
+    'messagesAgreed' | 'location' | 'outAt' | 'outcome' | 'customerPhone'
+  >,
   sendsMessages: boolean,
   canChange: boolean,
 ): { readonly agreed: boolean | null; readonly canChange: boolean } | null {
@@ -373,7 +394,10 @@ export function messagesFact(
  * came on another day than booked.
  */
 export function bookedHour(
-  ticket: Pick<TicketSummaryRow, 'waiting' | 'outcome' | 'location' | 'bookedAt' | 'createdAt'>,
+  ticket: Pick<
+    TicketSummaryRow,
+    'waiting' | 'outcome' | 'location' | 'outAt' | 'bookedAt' | 'createdAt'
+  >,
 ): number | null {
   const { bookedAt } = ticket;
   if (bookedAt === null || !stepAllowed('waiting', standingOf(ticket)) || ticket.waiting)
@@ -481,9 +505,11 @@ export function boardFilter(
     case 'uncollected':
       return { outcomes: ['repaired', 'cancelled'], location: 'in_store', readyBefore };
     case 'inStore':
-      return { location: 'in_store' };
+      return { location: 'in_store', outside: false };
+    case 'outside':
+      return { location: 'in_store', outside: true };
     case 'missing':
-      return { location: 'in_store', missing: true };
+      return { location: 'in_store', outside: false, missing: true };
     case 'returned':
       return { location: 'returned' };
     case 'cancelled':
@@ -500,14 +526,24 @@ export function defaultBoardView(can: RepairAbilities): BoardView {
 
 /**
  * One label for where a ticket stands: the outcome ("unrepairable" for a cancel that is its technician
- * giving up) while the phone is in the store, else where it
- * went ("returned" to its owner, "released" by an owner when nobody collected it, or "lost").
+ * giving up) while the phone is in the store, else where it is: "outside" for repair elsewhere, or
+ * gone ("returned" to its owner, "released" by an owner when nobody collected it, or "lost").
  */
-export type TicketStatus = RepairOutcome | 'unrepairable' | 'returned' | 'released' | 'lost';
+export type TicketStatus =
+  RepairOutcome | 'unrepairable' | 'outside' | 'returned' | 'released' | 'lost';
 
 export function ticketStatus(
-  ticket: Pick<TicketSummaryRow, 'outcome' | 'location' | 'unrepairableReason'>,
+  ticket: Pick<TicketSummaryRow, 'outcome' | 'location' | 'outAt' | 'unrepairableReason'>,
 ): TicketStatus {
+  return ticket.location === 'in_store' && ticket.outAt !== null
+    ? 'outside'
+    : customerTicketStatus(ticket);
+}
+
+/** The same label for the customer: whoever repairs their phone, it is this store's repair to them. */
+export function customerTicketStatus(
+  ticket: Pick<TicketSummaryRow, 'outcome' | 'location' | 'unrepairableReason'>,
+): Exclude<TicketStatus, 'outside'> {
   if (ticket.location !== 'in_store') return ticket.location;
   return ticket.unrepairableReason === null ? ticket.outcome : 'unrepairable';
 }
@@ -515,6 +551,7 @@ export function ticketStatus(
 export function statusTone(status: TicketStatus): 'neutral' | 'warning' | 'danger' | 'success' {
   switch (status) {
     case 'waiting_for_parts':
+    case 'outside':
       return 'warning';
     case 'repaired':
     case 'returned':
@@ -684,6 +721,8 @@ export type TicketAction =
   | 'waitForParts'
   | 'markRepaired'
   | 'markUnrepairable'
+  | 'sendOut'
+  | 'takeBack'
   | 'assign'
   | 'changePrice'
   | 'proposePrice'
@@ -706,6 +745,7 @@ export function ticketActions(
     TicketDetailRow,
     | 'outcome'
     | 'location'
+    | 'outAt'
     | 'technicianId'
     | 'pendingProposals'
     | 'returnedAt'
@@ -727,11 +767,17 @@ export function ticketActions(
   // A technician's proposal waits on the counter, and on a repaired phone it holds up the handover.
   if (pricing && can.quoteChange && ticket.pendingProposals > 0) actions.push('decidePrice');
   if (can.handover && stepAllowed('handover', ticket)) actions.push('handover');
+  if ((can.intake || can.work) && stepAllowed('takeBack', ticket)) actions.push('takeBack');
   if (can.work && stepAllowed('finish', ticket)) actions.push('markRepaired');
   if (working && ticket.outcome === 'received') actions.push('start');
   if (working && ticket.outcome === 'waiting_for_parts') actions.push('resume');
   if (can.work && stepAllowed('pause', ticket)) actions.push('waitForParts');
   if (can.work && stepAllowed('giveUp', ticket)) actions.push('markUnrepairable');
+  // The counter, or whoever holds the servisan (any technician when nobody does).
+  const theirs = ticket.technicianId === null || ticket.technicianId === userId;
+  if ((can.intake || (can.work && theirs)) && stepAllowed('sendOut', ticket)) {
+    actions.push('sendOut');
+  }
   // claimTicket would also take a repaired phone, but there is no work left to take over; only a
   // reopen brings it back to a technician, so the board does not offer it.
   if (
@@ -790,6 +836,7 @@ const ASKED_AS: Partial<Record<TicketAction, readonly string[]>> = {
 /** The outcome each work step leaves a servisan in, as its applier writes it. */
 const OUTCOME_OF_EVENT: Readonly<Record<string, RepairOutcome>> = {
   'repair.work_started': 'in_repair',
+  'repair.device_sent_out': 'in_repair',
   'repair.work_paused': 'waiting_for_parts',
   'repair.marked_repaired': 'repaired',
   'repair.ticket_cancelled': 'cancelled',
@@ -911,6 +958,7 @@ export interface TicketActionLayout {
 /** The steps that move a repair forward, likeliest first. */
 const FORWARD: readonly TicketAction[] = [
   'decidePrice',
+  'takeBack',
   'handover',
   'markRepaired',
   'start',
@@ -960,7 +1008,7 @@ export function arrangeTicketActions(
  * asks one to.
  */
 export function downPaymentAction(
-  ticket: Pick<TicketSummaryRow, 'location' | 'outcome' | 'downPayment'>,
+  ticket: Pick<TicketSummaryRow, 'location' | 'outAt' | 'outcome' | 'downPayment'>,
   can: RepairAbilities,
 ): 'record' | 'correct' | null {
   // Once the phone is back with its owner the DP is part of the bill it paid, not a figure to edit;
@@ -1025,7 +1073,7 @@ export function takePartIsCorrection(ticket: Pick<TicketSummaryRow, 'location'>)
  * technician, while the servisan is open (the warranty taken home must not change).
  */
 export function canSetRepairTypes(
-  ticket: Pick<TicketDetailRow, 'location' | 'outcome' | 'claimOfTicketId'>,
+  ticket: Pick<TicketDetailRow, 'location' | 'outAt' | 'outcome' | 'claimOfTicketId'>,
   can: Pick<RepairAbilities, 'intake' | 'work'>,
 ): boolean {
   return (can.intake || can.work) && stepAllowed('repairTypes', ticket);
@@ -1033,7 +1081,7 @@ export function canSetRepairTypes(
 
 /** Whether this user may put right why a finished claim's phone came back. Mirrors the op's rule. */
 export function canChangeClaimReason(
-  ticket: Pick<TicketDetailRow, 'location' | 'outcome' | 'claimOfTicketId'>,
+  ticket: Pick<TicketDetailRow, 'location' | 'outAt' | 'outcome' | 'claimOfTicketId'>,
   can: Pick<RepairAbilities, 'warrantyException'>,
 ): boolean {
   return can.warrantyException && stepAllowed('claimReason', ticket);
@@ -1257,7 +1305,7 @@ export function claimWarrantyEnded(
 
 /** Why an open correction of a claim's reason can no longer finish: its finish was taken back. */
 export function claimReasonStale(
-  ticket: Pick<TicketDetailRow, 'location' | 'outcome' | 'claimOfTicketId'>,
+  ticket: Pick<TicketDetailRow, 'location' | 'outAt' | 'outcome' | 'claimOfTicketId'>,
   can: Pick<RepairAbilities, 'warrantyException'>,
 ): StaleStep | null {
   return canChangeClaimReason(ticket, can) ? null : { kind: 'changed' };
@@ -1265,7 +1313,7 @@ export function claimReasonStale(
 
 /** Why an open repair type step can no longer finish. */
 export function repairTypesStale(
-  ticket: Pick<TicketDetailRow, 'location' | 'outcome' | 'claimOfTicketId'>,
+  ticket: Pick<TicketDetailRow, 'location' | 'outAt' | 'outcome' | 'claimOfTicketId'>,
   can: Pick<RepairAbilities, 'intake' | 'work'>,
 ): StaleStep | null {
   if (canSetRepairTypes(ticket, can)) return null;
@@ -1332,7 +1380,7 @@ export function paidLabelKey(
 
 /** Why an open down payment step can no longer finish: what it would do is no longer offered. */
 export function downPaymentStale(
-  ticket: Pick<TicketSummaryRow, 'location' | 'outcome' | 'downPayment'>,
+  ticket: Pick<TicketSummaryRow, 'location' | 'outAt' | 'outcome' | 'downPayment'>,
   can: RepairAbilities,
   mode: 'record' | 'correct',
 ): StaleStep | null {
@@ -1406,7 +1454,7 @@ export function downPaymentEntry(input: {
 
 /** The slips a ticket can print: the intake receipt always, the handover slip once it is ready. */
 export function printableSlips(
-  ticket: Pick<TicketSummaryRow, 'outcome' | 'location'>,
+  ticket: Pick<TicketSummaryRow, 'outcome' | 'location' | 'outAt'>,
 ): readonly SlipKind[] {
   return stepAllowed('handoverSlip', ticket) ? ['intake', 'handover'] : ['intake'];
 }
@@ -1441,6 +1489,8 @@ export type TicketStep =
         | 'before'
         | 'after'
         | 'markUnrepairable'
+        | 'sendOut'
+        | 'takeBack'
         | 'waitForParts'
         | 'cancel'
         | 'assign'
@@ -1473,6 +1523,8 @@ const STEP_ACTIONS: Readonly<Record<TicketStep['kind'], readonly TicketAction[]>
   before: ['start', 'resume', 'reopen'],
   after: ['markRepaired'],
   markUnrepairable: ['markUnrepairable'],
+  sendOut: ['sendOut'],
+  takeBack: ['takeBack'],
   waitForParts: ['waitForParts'],
   cancel: ['cancel'],
   assign: ['assign'],
@@ -1500,6 +1552,7 @@ export function staleStep(
     TicketDetailRow,
     | 'outcome'
     | 'location'
+    | 'outAt'
     | 'technicianId'
     | 'pendingProposals'
     | 'quoteLines'

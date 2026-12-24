@@ -49,6 +49,7 @@ import {
   REPAIR_STORE_UNCOLLECTED_ENTITY,
   REPAIR_PHONE_CHECK_ENTITY,
   RELEASE_PHOTO_SLOT,
+  sentOutPhotoSlot,
   REPAIR_TICKET_ENTITY,
   ownershipVideoSlot,
   workPhotoSlot,
@@ -127,6 +128,10 @@ export const repairTicketsTable: ProjectionTableManifest = {
     repair_types_json: 'text',
     claim_of_ticket_id: 'text',
     status_code: 'text',
+    out_to: 'text',
+    out_phone: 'text',
+    out_at: 'integer',
+    out_by: 'text',
   },
   primaryKey: ['id'],
   entityType: REPAIR_TICKET_ENTITY,
@@ -726,6 +731,9 @@ const TICKET_CHANGES: Readonly<Record<string, (event: TicketEvent) => TicketChan
   }),
   // Starting again on a repaired phone (a reopen) means it is no longer waiting to be collected.
   [REPAIR_OP.workStarted]: () => ({ outcome: 'in_repair', outcomeNote: null, readyAt: null }),
+  // Repaired elsewhere is work too, and it stays so once the phone is back. Where the phone is
+  // follows from every trip out and back together (`settleOutside`).
+  [REPAIR_OP.deviceSentOut]: () => ({ outcome: 'in_repair', outcomeNote: null, readyAt: null }),
   [REPAIR_OP.workPaused]: ({ detail }) => ({
     outcome: 'waiting_for_parts',
     outcomeNote: detail['note'] as string,
@@ -893,6 +901,7 @@ async function settleHandover(
  */
 const OUTCOME_KINDS = [
   REPAIR_OP.workStarted,
+  REPAIR_OP.deviceSentOut,
   REPAIR_OP.workPaused,
   REPAIR_OP.markedRepaired,
   REPAIR_OP.ticketCancelled,
@@ -955,6 +964,46 @@ async function replayOutcome(
     );
     await writeTicketChange(db, ticketId, storeId, outcomeOnly, updatedAt);
   }
+}
+
+/**
+ * Whether the phone is out for repair elsewhere, whatever order its trips fold in: the server takes a
+ * trip out only on a phone that is here, and one back only on a phone that is out, so it is out while
+ * there are more trips out than back. Who has it is the latest trip's.
+ */
+async function settleOutside(
+  db: Db,
+  ticketId: string,
+  storeId: string,
+  updatedAt: number,
+): Promise<void> {
+  const events = await db
+    .selectFrom('repairTicketEvents')
+    .select(['kind', 'actorId', 'at', 'detailJson'])
+    .where('ticketId', '=', ticketId)
+    .where('storeId', '=', storeId)
+    .where('kind', 'in', [REPAIR_OP.deviceSentOut, REPAIR_OP.deviceCameBack])
+    .orderBy('at')
+    .orderBy('id')
+    .execute();
+  const trips = events.filter((event) => event.kind === REPAIR_OP.deviceSentOut);
+  const latest = trips.length > events.length - trips.length ? trips.at(-1) : undefined;
+  const detail =
+    latest === undefined
+      ? null
+      : (JSON.parse(latest.detailJson) as { sentTo: string; sentPhone: string | null });
+  await db
+    .updateTable('repairTickets')
+    .set({
+      outTo: detail?.sentTo ?? null,
+      outPhone: detail?.sentPhone ?? null,
+      outAt: latest === undefined ? null : Number(latest.at),
+      outBy: latest?.actorId ?? null,
+      updatedAt,
+    })
+    .where('id', '=', ticketId)
+    .where('storeId', '=', storeId)
+    .execute();
 }
 
 /** The handover photo and signature belong to a phone that is out, from its latest handover. */
@@ -1276,7 +1325,10 @@ export const ticketOpenedApplier: ProjectionApplier<RepairDatabase> = async (db,
   ]);
   // Ops judged after the intake but signed earlier have folded already; their changes and their
   // price lines (inserted then, with no ticket to total) count now.
-  if (await replayEarlierChanges(db, op)) await refreshQuoteTotal(db, op);
+  if (await replayEarlierChanges(db, op)) {
+    await refreshQuoteTotal(db, op);
+    await settleOutside(db, op.entityId, storeId, op.timestamp);
+  }
   await recordEvent(db, op, {});
 };
 
@@ -1716,6 +1768,24 @@ export const deviceReleasedApplier: ProjectionApplier<RepairDatabase> = async (d
   await recordEvent(db, op, { reason });
   await settleHandover(db, op.entityId, storeIdOf(op), op.timestamp);
   await insertPhotos(db, op, [[RELEASE_PHOTO_SLOT, photo]], true);
+};
+
+/** Servis di luar: who has the phone, with a photo of it as it left. The work has started. */
+export const deviceSentOutApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  const { to, phone, note, photo } = payloadOf<{
+    to: string;
+    phone: string | null;
+    note: string;
+    photo: MediaRef;
+  }>(op);
+  await changeTicket(db, op, { sentTo: to, sentPhone: phone, note });
+  await settleOutside(db, op.entityId, storeIdOf(op), op.timestamp);
+  await insertPhotos(db, op, [[sentOutPhotoSlot(photo.mediaId), photo]]);
+};
+
+export const deviceCameBackApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  await recordEvent(db, op, payloadOf<{ note: string }>(op));
+  await settleOutside(db, op.entityId, storeIdOf(op), op.timestamp);
 };
 
 /**

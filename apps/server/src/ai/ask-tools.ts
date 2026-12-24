@@ -318,7 +318,10 @@ export const ASK_TOOLS = {
         .string()
         .optional()
         .describe('servisan number, customer name or phone model; every word must match'),
-      state: z.enum(REPAIR_STATES).optional(),
+      state: z
+        .enum(REPAIR_STATES)
+        .optional()
+        .describe('outside: the phone is with a technician outside the store'),
       technician: z.string().optional().describe("technician's name"),
       from: day.optional().describe('taken in from this day (returned or cancelled: that day)'),
       to: day.optional(),

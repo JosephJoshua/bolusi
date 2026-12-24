@@ -90,6 +90,8 @@ import {
   warrantyLine,
   outcomeText,
   outcomeTextLabel,
+  outsideFact,
+  outsideFrom,
 } from '../labels.js';
 import {
   discountsStanding,
@@ -166,6 +168,8 @@ import {
   CancelStep,
   UndoHandoverStep,
   ReleaseDeviceStep,
+  SendDeviceOutStep,
+  TakeDeviceBackStep,
   MarkLostStep,
   ReopenCancelledStep,
   ChangeCancelFeeStep,
@@ -378,6 +382,27 @@ export function TicketDetail({
           onDone={() => {
             closeStep();
             setDone(tn('repair.done.unrepairable'));
+          }}
+        />
+      );
+    case 'sendOut':
+      return (
+        <SendDeviceOutStep
+          {...stepProps}
+          onDone={() => {
+            closeStep();
+            setDone(tn('repair.outside.sent'));
+          }}
+        />
+      );
+    case 'takeBack':
+      return (
+        <TakeDeviceBackStep
+          {...stepProps}
+          from={outsideFrom(ticket)}
+          onDone={() => {
+            closeStep();
+            setDone(tn('repair.outside.back'));
           }}
         />
       );
@@ -1070,6 +1095,7 @@ export function TicketDetail({
         ? uncollectedDays(row, uncollectedLimit.data.days, now())
         : null;
     const cancelled = row.outcome === 'cancelled';
+    const outside = outsideFact(row, now());
     return (
       <View testID={`${testID}.content`}>
         {/* On a tablet the photos and history sit beside the record instead of under it. */}
@@ -1198,6 +1224,29 @@ export function TicketDetail({
                 {/* Why it ended comes first: it is what the customer asks at pickup. */}
                 {cancelled ? renderOutcomeNote(row) : null}
                 <FactGrid>
+                  {outside === null ? null : (
+                    <Fact
+                      label={tn('repair.outside.at')}
+                      value={outside.who}
+                      action={
+                        row.outPhone === null ? undefined : (
+                          <TextButton
+                            label={tn('repair.outside.call')}
+                            onPress={() => void openLink(`tel:${row.outPhone ?? ''}`)}
+                            testID={`${testID}.outside.call`}
+                          />
+                        )
+                      }
+                      testID={`${testID}.outside`}
+                      wide
+                    >
+                      {outside.lines.map((line) => (
+                        <Text key={line} style={repairStyles.muted}>
+                          {line}
+                        </Text>
+                      ))}
+                    </Fact>
+                  )}
                   {renderRepairTypes(row)}
                   {renderClaimReason(row)}
                   {renderClaimLinks(row)}

@@ -1,7 +1,7 @@
 // The technician's and the counter's small ticket steps, the same on the phone and the PC: before
 // photos to start work, after photos (and a note) to mark it repaired, waiting for parts, and an
 // owner taking back a handover recorded by mistake. Each app only draws the form.
-import { formatMoney } from '@bolusi/i18n';
+import { formatMoney, formatPhone } from '@bolusi/i18n';
 import type { MediaRef } from '@bolusi/schemas';
 import { useState } from 'react';
 
@@ -18,7 +18,8 @@ import {
   type UnrepairableReason,
   type WorkPhotoStage,
 } from './constants.js';
-import { reopenTarget } from './flows.js';
+import { phoneInvalid } from './contact.js';
+import { phoneText, reopenTarget } from './flows.js';
 import { tn, type RepairKey } from './i18n.js';
 import { REPAIR_DOCUMENT_KIND } from './money-document.js';
 import { statusLabel } from './labels.js';
@@ -290,6 +291,92 @@ export function useReleaseDevice(ticketId: string, onDone: () => void) {
     dirty: reason.trim() !== '' || photo !== null,
     submit,
   };
+}
+
+/**
+ * Servis di luar: who takes the phone (one of those it was sent to before, or a new name), the
+ * number to reach them on, and a photo of the phone as it leaves.
+ */
+export function useSendDeviceOut(ticketId: string, onDone: () => void) {
+  const runtime = useRepairRuntime();
+  const runner = useActionRunner();
+  const [to, setTo] = useState('');
+  const [phone, setPhone] = useState('');
+  const [note, setNote] = useState('');
+  const [photo, setPhoto] = useState<MediaRef | null>(null);
+  const known = useRepairQuery(
+    async (rt) => (await rt.query('outsideTechnicians', {})).rows,
+    'outsideTechnicians',
+  );
+  const number = phone.trim();
+  const badPhone = number !== '' && phoneInvalid(number);
+  const missing =
+    to.trim() === ''
+      ? tn('repair.outside.needsName')
+      : badPhone
+        ? tn('repair.problem.customerPhone')
+        : photo === null
+          ? tn('repair.release.photoNeeded')
+          : null;
+  const submit = (): void => {
+    if (missing !== null || photo === null) return;
+    void runner
+      .run(() =>
+        runtime.run('sendDeviceOut', {
+          ticketId,
+          to: to.trim(),
+          phone: number === '' ? null : number,
+          note: note.trim(),
+          photo,
+          // A technician keeps following what they sent out; the counter leaves it to be assigned.
+          takes:
+            runtime.hasPermission(REPAIR_PERMISSION.work) &&
+            !runtime.hasPermission(REPAIR_PERMISSION.intake),
+        }),
+      )
+      .then((result) => {
+        if (result !== undefined) onDone();
+      });
+  };
+  return {
+    runner,
+    to,
+    setTo,
+    phone,
+    setPhone: (text: string) => setPhone(phoneText(text)),
+    phoneError: badPhone ? tn('repair.problem.customerPhone') : undefined,
+    note,
+    setNote,
+    photo,
+    setPhoto,
+    /** Whoever the store sent phones to before, the latest first. */
+    known: known.status === 'ready' ? known.data : [],
+    /** One of those fills both fields; picked again, it empties them. */
+    pick: (name: string | null) => {
+      const who =
+        known.status === 'ready' ? known.data.find((one) => one.name === name) : undefined;
+      setTo(who?.name ?? '');
+      setPhone(formatPhone(who?.phone ?? ''));
+    },
+    missing,
+    dirty: to.trim() !== '' || number !== '' || note.trim() !== '' || photo !== null,
+    submit,
+  };
+}
+
+/** The phone is back from whoever repaired it elsewhere, with what they said of it. */
+export function useTakeDeviceBack(ticketId: string, onDone: () => void) {
+  const runtime = useRepairRuntime();
+  const runner = useActionRunner();
+  const [note, setNote] = useState('');
+  const submit = (): void => {
+    void runner
+      .run(() => runtime.run('takeDeviceBack', { ticketId, note: note.trim() }))
+      .then((result) => {
+        if (result !== undefined) onDone();
+      });
+  };
+  return { runner, note, setNote, dirty: note.trim() !== '', submit };
 }
 
 /** What HP hilang says of a DP the servisan holds: it goes back through Kas. Null when none. */

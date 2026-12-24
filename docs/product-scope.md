@@ -2027,6 +2027,25 @@ came first. The connection needs KlikBCA Bisnis and BCA's approval.
 - An account several stores share is not matched yet: a line may be another store's money.
 - Card settlements are still ticked by hand.
 
+## Servis di luar: sending a phone out for repair (2026-12-24)
+
+Joseph agreed to the feature. Who may send is the recommended answer, not confirmed yet.
+
+- "Kirim ke teknisi luar" on a servisan still being worked on: who has the phone (a technician or a
+  shop, picked from names used before or typed), their number if known, a note, and a photo of the
+  phone as it leaves. It works offline.
+- The counter sends it, or the technician who holds the servisan (any technician when nobody does,
+  who then takes it). Whoever is in the store takes it back with "HP sudah kembali".
+- While it is out the servisan stays this store's and stays open, but nobody can work on it, finish,
+  cancel or hand it over. Its price, DP and technician can still change, and an owner can still
+  close it as HP hilang.
+- "Di teknisi luar" on the board lists these phones, the longest out first, with who has each and
+  for how many days. Perlu dicek counts those out longer than the store's late days (3 at first). Cek HP does not ask for them, and they are not in a
+  technician's number of phones being worked on.
+- Sending it out counts as work started, for the cancel fee.
+- The customer only sees that it is being repaired, not where.
+- What the outside technician charges is not recorded yet.
+
 ## Open product choices
 
 - **Going live:** server hosting, Windows installer signing, phone release accounts

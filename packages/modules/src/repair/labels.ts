@@ -5,6 +5,7 @@ import { tm } from '../money/i18n.js';
 import { type PaymentDeposit } from '../money/payment-entry.js';
 import { SYSTEM_ACCOUNT } from '../money/constants.js';
 import {
+  formatDayTimeInText,
   formatMoney,
   formatPhone,
   formatSignedMoney,
@@ -15,7 +16,7 @@ import {
 
 import type { DetailChange } from './applier.js';
 import { zClaimReason, type ClaimReason } from './claim-reason.js';
-import type { TicketEventRow, TicketSummaryRow } from './queries.js';
+import type { TicketDetailRow, TicketEventRow, TicketSummaryRow } from './queries.js';
 import {
   MAX_PICKUP_REMINDERS,
   REPAIR_OP,
@@ -36,6 +37,7 @@ import {
   type TicketStatus,
   INTAKE_PROBLEM_KEY,
   type IntakeProblem,
+  outsideDays,
 } from './flows.js';
 import type { SpecFactKey } from './device-specs.js';
 import type { ScreenLockKind } from './screen-lock.js';
@@ -67,6 +69,7 @@ const STATUS_KEY: Readonly<Record<TicketStatus, RepairKey>> = {
   repaired: 'repair.status.repaired',
   cancelled: 'repair.status.cancelled',
   unrepairable: 'repair.status.unrepairable',
+  outside: 'repair.status.outside',
   returned: 'repair.status.returned',
   released: 'repair.status.released',
   lost: 'repair.status.lost',
@@ -386,6 +389,8 @@ const ACTION_KEY: Readonly<Record<TicketAction, RepairKey>> = {
   waitForParts: 'repair.action.waitForParts',
   markRepaired: 'repair.action.markRepaired',
   markUnrepairable: 'repair.action.markUnrepairable',
+  sendOut: 'repair.action.sendOut',
+  takeBack: 'repair.action.takeBack',
   assign: 'repair.action.assign',
   changePrice: 'repair.action.changePrice',
   proposePrice: 'repair.action.proposePrice',
@@ -452,6 +457,64 @@ export function claimReasonLabel({ reason, part }: ClaimReason): string {
   return part === null ? label : `${label} · ${part.name}`;
 }
 
+/** Whoever has a phone out for repair elsewhere, with their number: "Pak Budi · 0812 3456 7890". */
+function outsideName(name: string, phone: unknown): string {
+  return typeof phone === 'string' ? `${name} · ${keepNumbersWhole(formatPhone(phone))}` : name;
+}
+
+/** A list row's line on a phone out for repair elsewhere: who has it and for how long. */
+export function outsideLine(
+  ticket: Pick<TicketSummaryRow, 'location' | 'outAt' | 'outTo'>,
+  now: number,
+): string | null {
+  const days = outsideDays(ticket, now);
+  if (days === null || ticket.outTo === null) return null;
+  return days === 0
+    ? tn('repair.outside.rowToday', { name: ticket.outTo })
+    : tn('repair.outside.row', { name: ticket.outTo, days });
+}
+
+/**
+ * What the servisan's page says of a phone out for repair elsewhere: who has it, then their number,
+ * when it left and what was said of it, a line each. Null while it is here.
+ */
+export function outsideFact(
+  ticket: Pick<
+    TicketDetailRow,
+    'location' | 'outAt' | 'outTo' | 'outPhone' | 'outByName' | 'events'
+  >,
+  now: number,
+): { readonly who: string; readonly lines: readonly string[] } | null {
+  const days = outsideDays(ticket, now);
+  if (days === null || ticket.outAt === null || ticket.outTo === null) return null;
+  const time = formatDayTimeInText(ticket.outAt);
+  const sent =
+    ticket.outByName === null
+      ? tn('repair.outside.since', { time })
+      : tn('repair.outside.sinceBy', { time, name: ticket.outByName });
+  const trips = ticket.events.filter((event) => event.kind === REPAIR_OP.deviceSentOut);
+  const note = trips.at(-1)?.detail['note'];
+  return {
+    who: ticket.outTo,
+    lines: [
+      ...(ticket.outPhone === null ? [] : [keepNumbersWhole(formatPhone(ticket.outPhone))]),
+      days === 0 ? sent : `${sent} · ${tn('repair.outside.days', { days })}`,
+      ...(typeof note === 'string' && note !== '' ? [note] : []),
+    ],
+  };
+}
+
+/** Which phone is taken back and from whom, on the step that does it. */
+export function outsideFrom(
+  ticket: Pick<TicketSummaryRow, 'deviceBrand' | 'deviceModel' | 'outTo'> | undefined,
+): string | null {
+  if (ticket === undefined || ticket.outTo === null) return null;
+  return tn('repair.outside.from', {
+    device: `${ticket.deviceBrand} ${ticket.deviceModel}`.trim(),
+    name: ticket.outTo,
+  });
+}
+
 export function eventNote(detail: Readonly<Record<string, unknown>>): string | null {
   const lines: string[] = [];
   const changes = detail['changes'];
@@ -491,6 +554,9 @@ export function eventNote(detail: Readonly<Record<string, unknown>>): string | n
         .join(' · '),
     );
   }
+  // Who took the phone for repair elsewhere, and the number to reach them on.
+  const sentTo = detail['sentTo'];
+  if (typeof sentTo === 'string') lines.push(outsideName(sentTo, detail['sentPhone']));
   const unrepairable = detail['unrepairable'];
   if (typeof unrepairable === 'string')
     lines.push(unrepairableReasonLabel(unrepairable as UnrepairableReason));

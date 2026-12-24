@@ -68,7 +68,9 @@
     "unrepairableMarked": "Can’t be repaired",
     "storeHoursChanged": "Opening hours changed",
     "storeClosureAdded": "Closed dates added",
-    "storeClosureCancelled": "Closed dates removed"
+    "storeClosureCancelled": "Closed dates removed",
+    "deviceSentOut": "Sent to an outside technician",
+    "deviceCameBack": "Back from the outside technician"
   },
   "action": {
     "assign": "Assign technician",
@@ -104,7 +106,9 @@
     "release": "Release phone",
     "markLost": "Mark phone lost",
     "reopenCancelled": "Reopen",
-    "markUnrepairable": "Can’t be repaired"
+    "markUnrepairable": "Can’t be repaired",
+    "sendOut": "Send to outside technician",
+    "takeBack": "Phone is back"
   },
   "assign": {
     "none": "No technician can be assigned in this store yet.",
@@ -134,7 +138,8 @@
       "inStore": "In store",
       "missing": "Not found",
       "remind": "To remind",
-      "review": "Ask for a review"
+      "review": "Ask for a review",
+      "outside": "With outside technician"
     },
     "clearSearch": "Clear search",
     "checkSync": "Check sync status",
@@ -156,7 +161,8 @@
       "inStore": "No customer phones are in the store.",
       "missing": "Every phone was found at the last check.",
       "remind": "No customer to remind today.",
-      "review": "No customer to ask for a review today."
+      "review": "No customer to ask for a review today.",
+      "outside": "No phones are with an outside technician."
     },
     "missing": "Not found at the check",
     "reminded": "Reminded {count}x",
@@ -355,7 +361,8 @@
     "shareFailed": "Couldn’t save the photo. Try again.",
     "beforeN": "Before {n}",
     "afterN": "After {n}",
-    "released": "Photo when released"
+    "released": "Photo when released",
+    "sentOut": "Photo when sent out"
   },
   "price": {
     "amount": "Amount",
@@ -449,7 +456,8 @@
     "waitingForParts": "Waiting for parts",
     "released": "Released",
     "lost": "Lost",
-    "unrepairable": "Can’t be repaired"
+    "unrepairable": "Can’t be repaired",
+    "outside": "With outside technician"
   },
   "ticket": {
     "history": "History",
@@ -962,7 +970,10 @@
     "unrepairableFeeChanged": "The store’s check fee has changed. Try again with the new fee.",
     "bookingClosed": "The store is closed then. Pick another day or hour.",
     "closureNotFound": "These closed dates are not this store’s.",
-    "closureCancelled": "These closed dates were already removed."
+    "closureCancelled": "These closed dates were already removed.",
+    "outside": "This phone is still with an outside technician. Record that it is back first.",
+    "notOutside": "This phone is already in the store.",
+    "outsideNotYours": "Only the counter or the technician holding this repair can send the phone out."
   },
   "paper": {
     "title": "Slip paper",
@@ -1607,7 +1618,8 @@
       "reopened": "Opened again",
       "photo": "Damage photo",
       "photoHint": "Damage photo · tap to enlarge"
-    }
+    },
+    "outside": "Phones long with outside technicians"
   },
   "bulk": {
     "assignTitle": "Choose a technician for {count} repairs",
@@ -3084,5 +3096,30 @@
     "removed": "Closed dates removed: {days}.",
     "fixTimes": "Fix the times in red.",
     "savedBooked": "Opening hours saved. {count} customers to contact in Bookings."
+  },
+  "outside": {
+    "title": "Send to outside technician",
+    "name": "Technician or shop name",
+    "known": "Sent to before",
+    "phone": "Technician’s phone number (optional)",
+    "note": "Note (optional)",
+    "noteHint": "Example: replace the IC, promised for Friday",
+    "photo": "Photo of the phone",
+    "needsName": "Write the name of the technician or shop first.",
+    "submit": "Send phone",
+    "sent": "The phone is with the outside technician.",
+    "row": "With {name} · {days} days",
+    "rowToday": "With {name} · today",
+    "from": "{device}, from {name}",
+    "at": "The phone is with",
+    "since": "Sent {time}",
+    "sinceBy": "Sent {time} by {name}",
+    "days": "{days, plural, one {# day} other {# days}}",
+    "backTitle": "Phone is back",
+    "backExplain": "Check the phone first. The repair then goes on in the store.",
+    "backNote": "What was done (optional)",
+    "backSubmit": "Phone is back",
+    "back": "The phone is back in the store.",
+    "call": "Call"
   }
 }

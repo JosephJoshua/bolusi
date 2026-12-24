@@ -112,9 +112,16 @@ type State =
   | 'in_repair'
   | 'proposed'
   | 'waiting_for_parts'
+  | 'outside'
   | 'repaired'
   | 'cancelled'
   | 'returned';
+
+const sentOut = (harness: RepairHarness, ticketId: string) => ({
+  ticketId,
+  to: 'Pak Budi',
+  photo: harness.photo(15),
+});
 
 /** A fresh ticket walked into `state` through the real commands. */
 async function ticketIn(harness: RepairHarness, state: State): Promise<string> {
@@ -127,6 +134,7 @@ async function ticketIn(harness: RepairHarness, state: State): Promise<string> {
   if (
     state === 'in_repair' ||
     state === 'proposed' ||
+    state === 'outside' ||
     state === 'repaired' ||
     state === 'returned'
   ) {
@@ -142,6 +150,7 @@ async function ticketIn(harness: RepairHarness, state: State): Promise<string> {
   if (state === 'waiting_for_parts') {
     await harness.run('markWaitingForParts', { ticketId, note: 'LCD' }, tech);
   }
+  if (state === 'outside') await harness.run('sendDeviceOut', sentOut(harness, ticketId), tech);
   if (state === 'repaired' || state === 'returned') {
     await harness.run('markRepaired', { ticketId, afterPhotos: [harness.photo(8)] }, tech);
   }
@@ -196,6 +205,10 @@ async function perform(
         { ticketId, photos: [harness.photo(13)], reason: 'board' },
         userId,
       );
+    case 'sendOut':
+      return harness.run('sendDeviceOut', sentOut(harness, ticketId), userId);
+    case 'takeBack':
+      return harness.run('takeDeviceBack', { ticketId }, userId);
     case 'assign': {
       // The picker offers whoever does not hold it already.
       const ticket = (await harness.query('getTicket', { ticketId }, userId)).rows[0];
@@ -314,6 +327,7 @@ describe('ticket actions', () => {
       'in_repair',
       'proposed',
       'waiting_for_parts',
+      'outside',
       'repaired',
       'cancelled',
       'returned',
@@ -344,6 +358,7 @@ describe('ticket actions', () => {
       'in_repair',
       'proposed',
       'waiting_for_parts',
+      'outside',
       'repaired',
       'cancelled',
       'returned',
@@ -356,6 +371,8 @@ describe('ticket actions', () => {
       'reopen',
       'waitForParts',
       'markRepaired',
+      'sendOut',
+      'takeBack',
       'assign',
       'changePrice',
       'proposePrice',
@@ -408,6 +425,7 @@ describe('ticket actions', () => {
     const row = (ticket: Partial<Parameters<typeof ticketActions>[0]> = {}) => ({
       outcome: 'received' as const,
       location: 'in_store' as const,
+      outAt: null,
       technicianId: null,
       pendingProposals: 0,
       returnedAt: null,
@@ -420,17 +438,20 @@ describe('ticket actions', () => {
     expect(ticketActions(row(), tech, h.technicianId)).toEqual([
       'start',
       'waitForParts',
+      'sendOut',
       'claim',
       'proposePrice',
     ]);
     // Unassigned, the counter's next step is picking a technician; once assigned, pricing leads.
     expect(ticketActions(row(), cashier, h.cashierId)).toEqual([
+      'sendOut',
       'assign',
       'changePrice',
       'correctDetails',
       'cancel',
     ]);
     expect(ticketActions(row({ technicianId: h.technicianId }), cashier, h.cashierId)).toEqual([
+      'sendOut',
       'changePrice',
       'assign',
       'correctDetails',
@@ -500,6 +521,7 @@ describe('ticket actions', () => {
       const row = {
         outcome: 'received' as const,
         location: 'in_store' as const,
+        outAt: null,
         technicianId: null,
         pendingProposals: 0,
         returnedAt: null,
@@ -517,18 +539,18 @@ describe('ticket actions', () => {
     expect(layout({}, tech, mine)).toEqual({
       next: 'start',
       alternative: null,
-      more: ['waitForParts', 'claim'],
+      more: ['waitForParts', 'sendOut', 'claim'],
     });
     // At the bench the one real fork is running out of parts.
     expect(layout({ outcome: 'in_repair', technicianId: mine }, tech, mine)).toEqual({
       next: 'markRepaired',
       alternative: 'waitForParts',
-      more: ['markUnrepairable'],
+      more: ['markUnrepairable', 'sendOut'],
     });
     expect(layout({ outcome: 'waiting_for_parts', technicianId: mine }, tech, mine)).toEqual({
       next: 'resume',
       alternative: null,
-      more: ['markUnrepairable'],
+      more: ['markUnrepairable', 'sendOut'],
     });
     // Someone else's repair is theirs to work on: this person can only take it over.
     expect(layout({ outcome: 'in_repair', technicianId: h.storeOwnerId }, tech, mine)).toEqual({
@@ -540,12 +562,12 @@ describe('ticket actions', () => {
     expect(layout({}, cashier, h.cashierId)).toEqual({
       next: 'assign',
       alternative: null,
-      more: [],
+      more: ['sendOut'],
     });
     expect(layout({ technicianId: mine }, cashier, h.cashierId)).toEqual({
       next: null,
       alternative: null,
-      more: [],
+      more: ['sendOut'],
     });
     expect(
       layout(
@@ -553,7 +575,7 @@ describe('ticket actions', () => {
         cashier,
         h.cashierId,
       ),
-    ).toEqual({ next: 'decidePrice', alternative: null, more: [] });
+    ).toEqual({ next: 'decidePrice', alternative: null, more: ['sendOut'] });
     expect(layout({ outcome: 'repaired', technicianId: mine }, cashier, h.cashierId)).toEqual({
       next: 'handover',
       alternative: null,
@@ -582,6 +604,8 @@ describe('servisan walks', () => {
     'reopen',
     'waitForParts',
     'markRepaired',
+    'sendOut',
+    'takeBack',
     'assign',
     'changePrice',
     'proposePrice',
@@ -702,6 +726,10 @@ describe('servisan walks', () => {
         if (action === 'handover' && money !== undefined && money.balance > 0) {
           problems.push(`${path.join(' > ')} :: handed over owing ${money.balance}`);
         }
+        // A phone out for repair elsewhere is still this store's to repair: never finished or home.
+        if (ticket.outAt !== null && ticket.location !== 'lost' && ticket.outcome !== 'in_repair') {
+          problems.push(`${path.join(' > ')} :: out while ${ticket.outcome}`);
+        }
         if (ticket.pendingProposals < 0) problems.push(`${path.join(' > ')} :: proposals < 0`);
         if (problems.length > 0) break;
       }
@@ -720,6 +748,7 @@ describe("a servisan's page", () => {
       'in_repair',
       'proposed',
       'waiting_for_parts',
+      'outside',
       'repaired',
       'cancelled',
       'returned',
@@ -773,12 +802,14 @@ describe('down payment and slips', () => {
   });
 
   test('the handover slip prints once the phone is ready or gone, and a large deposit is a refund', () => {
-    expect(printableSlips({ outcome: 'in_repair', location: 'in_store' })).toEqual(['intake']);
-    expect(printableSlips({ outcome: 'repaired', location: 'in_store' })).toEqual([
+    expect(printableSlips({ outcome: 'in_repair', location: 'in_store', outAt: null })).toEqual([
+      'intake',
+    ]);
+    expect(printableSlips({ outcome: 'repaired', location: 'in_store', outAt: null })).toEqual([
       'intake',
       'handover',
     ]);
-    expect(printableSlips({ outcome: 'cancelled', location: 'in_store' })).toEqual([
+    expect(printableSlips({ outcome: 'cancelled', location: 'in_store', outAt: null })).toEqual([
       'intake',
       'handover',
     ]);
@@ -815,6 +846,7 @@ describe('an open step after the ticket changed elsewhere', () => {
   const row = (ticket: Partial<StepTicket> = {}): StepTicket => ({
     outcome: 'received',
     location: 'in_store',
+    outAt: null,
     technicianId: null,
     pendingProposals: 0,
     quoteLines: [],

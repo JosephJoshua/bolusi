@@ -23,7 +23,13 @@ import type { SignedOperation } from '@bolusi/schemas';
 
 import { INVENTORY_OP, INVENTORY_PERMISSION } from '../inventory/constants.js';
 import type { PartUseTarget } from '../inventory/part-use.js';
-import { REPAIR_OP, REPAIR_PERMISSION, REPAIR_TICKET_ENTITY, CANCEL_KINDS } from './constants.js';
+import {
+  REPAIR_OP,
+  REPAIR_PERMISSION,
+  REPAIR_TICKET_ENTITY,
+  CANCEL_KINDS,
+  WORK_START_KINDS,
+} from './constants.js';
 import { partsInWork } from './flows.js';
 import { REPAIR_REFUSALS } from './rules.js';
 import type { RepairDatabase } from './schema.js';
@@ -34,6 +40,7 @@ const { refuse } = REPAIR_REFUSALS;
 const WORK_STATE_EVENTS = [
   REPAIR_OP.ticketOpened,
   REPAIR_OP.workStarted,
+  REPAIR_OP.deviceSentOut,
   REPAIR_OP.workPaused,
   REPAIR_OP.markedRepaired,
   ...CANCEL_KINDS,
@@ -83,7 +90,7 @@ async function inWorkAt(
 ): Promise<boolean> {
   const last = await lastWorkStateAt(db, op, ticketId, at);
   if (last === null) return false;
-  if (last.kind === REPAIR_OP.workStarted || last.kind === REPAIR_OP.workPaused) return true;
+  if (WORK_START_KINDS.includes(last.kind) || last.kind === REPAIR_OP.workPaused) return true;
   if (!OUTCOME_IN_DETAIL.has(last.kind)) return false;
   const outcome = (JSON.parse(last.detailJson) as { outcome?: unknown }).outcome;
   return outcome === 'in_repair' || outcome === 'waiting_for_parts';

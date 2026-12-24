@@ -70,6 +70,7 @@ export async function dueMessages(
       't.id',
       't.outcome',
       't.location',
+      't.outAt',
       't.readyAt',
       't.statusCode',
       't.claimOfTicketId',

@@ -76,7 +76,7 @@ import {
 import { flaggedMissing, lastCheckText, showsPhoneCheck } from '../phone-check.js';
 import { SEARCH_TICKETS_MAX, type PhoneCheckRow, type TicketSummaryRow } from '../queries.js';
 import { tn } from '../i18n.js';
-import { reminderNthLine, statusLabel, outcomeText } from '../labels.js';
+import { reminderNthLine, statusLabel, outcomeText, outsideLine } from '../labels.js';
 import { readApprovals, useRepairQuery, useRepairRuntime, type RepairRuntime } from '../runtime.js';
 import { useNextTicket } from '../queue-hooks.js';
 import { TechnicianWorkDialog } from './TechnicianWork.js';
@@ -431,7 +431,9 @@ export function RepairBoardPage({
         approvalWaiting: (row) => loaded?.approvalWaiting.has(row.id) === true,
         // The counter and owners answer for a phone the last check did not find.
         missing: flagsMissing(can) ? flaggedMissing : () => false,
+        outside: (row) => (loaded === null ? null : outsideLine(row, loaded.readAt)),
         // How often a waiting customer was told already, where the counter decides whom to message.
+        showOutside: !searching && view === 'outside',
         showReminded: !searching && (view === 'remind' || view === 'uncollected'),
         // The reminder view dates each phone by when it was ready, and names the reminder due.
         step: (row) =>
@@ -801,6 +803,8 @@ function boardColumns({
   overdue: overdueOf,
   approvalWaiting,
   missing,
+  outside,
+  showOutside,
   showReminded,
   step,
   showReady,
@@ -811,8 +815,12 @@ function boardColumns({
   readonly approvalWaiting: (row: TicketSummaryRow) => boolean;
   /** The latest check of the phones did not find it, and this user answers for that. */
   readonly missing: (row: TicketSummaryRow) => boolean;
+  /** Who has it for repair elsewhere and for how long; null while it is in the store. */
+  readonly outside: (row: TicketSummaryRow) => string | null;
   /** Work gone late, or a finished phone waiting past the store's limit; null when neither. */
   readonly overdue: (row: TicketSummaryRow) => Overdue | null;
+  /** The list of phones out for repair elsewhere: who has each comes before any other line. */
+  readonly showOutside: boolean;
   /** Say under the status how often the customer was reminded. */
   readonly showReminded: boolean;
   /** How long a phone on the reminder view waited and which reminder is due; null elsewhere. */
@@ -916,6 +924,7 @@ function boardColumns({
         const late = overdueOf(row);
         const lost = missing(row);
         const due = step(row);
+        const away = outside(row);
         const warning = lost
           ? tn('repair.board.missing')
           : row.failedMessage !== null
@@ -934,12 +943,16 @@ function boardColumns({
         const bookedFor = bookedHour(row);
         // A row is two lines high: the status, then the one line that matters most.
         const second =
-          warning !== null ? (
+          warning !== null && !(showOutside && away !== null) ? (
             <span
               className={`flex items-center gap-1 text-small font-semibold ${lost ? 'text-danger' : 'text-warning'}`}
             >
               <TriangleAlert size={14} aria-hidden />
               {warning}
+            </span>
+          ) : away !== null ? (
+            <span className="text-small text-text-muted" data-testid="repair.desk.board.outside">
+              {away}
             </span>
           ) : customerWaits(row) ? (
             // The customer waits in the store: this goes first.

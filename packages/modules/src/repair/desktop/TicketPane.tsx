@@ -126,6 +126,8 @@ import {
   outcomeText,
   outcomeTextLabel,
   endFeeLabel,
+  outsideFact,
+  outsideFrom,
 } from '../labels.js';
 import {
   useDueReviewLink,
@@ -159,6 +161,8 @@ import {
   RepairTypesDialog,
   UndoHandoverDialog,
   ReleaseDeviceDialog,
+  SendDeviceOutDialog,
+  TakeDeviceBackDialog,
   MarkLostDialog,
   ReopenCancelledDialog,
   ChangeCancelFeeDialog,
@@ -658,6 +662,7 @@ export function TicketPane({
     // The phone's name reads as one; its colour is a line of its own, as on the phone.
     const device = [row.deviceBrand, row.deviceModel].filter((s) => s !== '').join(' ');
     const finals = finalActions(actions, 'page');
+    const outside = outsideFact(row, now());
     return (
       <>
         {row.failedMessage === null ? null : (
@@ -685,6 +690,27 @@ export function TicketPane({
               )
             }
           />
+        )}
+
+        {/* Where the phone is comes before what is wrong with it: it is not on the shelf. */}
+        {outside === null ? null : (
+          <FactGrid>
+            <Fact
+              label={tn('repair.outside.at')}
+              value={
+                <>
+                  {outside.who}
+                  {outside.lines.map((line) => (
+                    <span key={line} className="block text-small font-normal text-text-muted">
+                      {line}
+                    </span>
+                  ))}
+                </>
+              }
+              wide
+              testId="repair.desk.ticket.outside"
+            />
+          </FactGrid>
         )}
 
         <div className="flex items-start gap-4 rounded-sm bg-surface-alt px-4 py-3">
@@ -1288,6 +1314,16 @@ export function TicketPane({
             {...common}
             ticket={row}
             onDone={() => finishStep('repair.done.unrepairable')}
+          />
+        );
+      case 'sendOut':
+        return <SendDeviceOutDialog {...common} onDone={() => finishStep('repair.outside.sent')} />;
+      case 'takeBack':
+        return (
+          <TakeDeviceBackDialog
+            {...common}
+            from={outsideFrom(row)}
+            onDone={() => finishStep('repair.outside.back')}
           />
         );
       case 'waitForParts':

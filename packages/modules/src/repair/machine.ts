@@ -16,14 +16,21 @@ import type { RepairRefusal } from './rules.js';
 export interface TicketStanding {
   readonly outcome: RepairOutcome;
   readonly location: DeviceLocation;
+  /** Since when the phone is out of the store for repair elsewhere; null while it is here. */
+  readonly outAt: number | null;
 }
 
 /** A servisan's standing as a row stores it: the columns hold only the machine's values. */
 export function standingOf(row: {
   readonly outcome: string;
   readonly location: string;
+  readonly outAt: number | string | null;
 }): TicketStanding {
-  return { outcome: row.outcome as RepairOutcome, location: row.location as DeviceLocation };
+  return {
+    outcome: row.outcome as RepairOutcome,
+    location: row.location as DeviceLocation,
+    outAt: row.outAt === null ? null : Number(row.outAt),
+  };
 }
 
 /** When it was first handed over; kept when a handover is taken back. */
@@ -91,6 +98,10 @@ export interface TicketStepFacts {
     readonly readyAt: number | null;
     readonly waitedFrom: number;
   };
+  /** Servis di luar: the phone leaves for someone else to repair. */
+  readonly sendOut: TicketStanding;
+  /** The phone sent out is back. */
+  readonly takeBack: TicketStanding;
   /** HP hilang. */
   readonly markLost: TicketStanding;
 }
@@ -127,6 +138,11 @@ function inStore(ticket: TicketStanding): StepRefusal | null {
   return closed(ticket);
 }
 
+/** In someone's hands here: not out for repair elsewhere, so it can be worked on or closed. */
+function atHand(ticket: TicketStanding): StepRefusal | null {
+  return ticket.outAt === null ? null : { reason: 'outside', why: 'the phone is out for repair' };
+}
+
 /** Still being worked on: in the store and not cancelled. */
 export function servisanOpen(ticket: TicketStanding): boolean {
   return open(ticket) === null;
@@ -154,7 +170,7 @@ export function readyToCollect(ticket: TicketStanding): boolean {
 }
 
 function waitingPickup(ticket: TicketStanding): StepRefusal | null {
-  const away = inStore(ticket);
+  const away = inStore(ticket) ?? atHand(ticket);
   if (away !== null) return away;
   if (finished(ticket)) return null;
   return { reason: 'notFinished', why: 'repair is not finished' };
@@ -178,14 +194,15 @@ const GUARDS: {
 } = {
   // A finished phone waits for its customer by the not-collected clock, not the queue.
   waiting: (t) => openIn(t, IN_PROGRESS_OUTCOMES),
-  claim: open,
+  claim: (t) => open(t) ?? atHand(t),
   assign: open,
-  start: (t) => openIn(t, STARTABLE),
-  pause: (t) => openIn(t, ['received', 'in_repair']),
-  finish: (t) => openIn(t, ['in_repair']),
+  start: (t) => openIn(t, STARTABLE) ?? atHand(t),
+  pause: (t) => openIn(t, ['received', 'in_repair']) ?? atHand(t),
+  finish: (t) => openIn(t, ['in_repair']) ?? atHand(t),
   // Waiting for a part counts: the part may turn out not to exist.
   giveUp: (t) =>
     openIn(t, ['in_repair', 'waiting_for_parts']) ??
+    atHand(t) ??
     (t.returnedAt === null
       ? null
       : { reason: 'handedOverBefore', why: 'it was handed over before' }),
@@ -197,7 +214,8 @@ const GUARDS: {
       : t.outcome === 'repaired'
         ? null
         : { reason: 'notFinished', why: `not allowed while ${t.outcome}` }),
-  photos: (t) => openIn(t, t.stage === 'before' ? STARTABLE : ['in_repair', 'waiting_for_parts']),
+  photos: (t) =>
+    openIn(t, t.stage === 'before' ? STARTABLE : ['in_repair', 'waiting_for_parts']) ?? atHand(t),
   price: open,
   repairTypes: (t) =>
     open(t) ??
@@ -209,8 +227,10 @@ const GUARDS: {
   undo: open,
   correct: inStore,
   // A handover taken back was charged and paid for: it goes home again, it is not cancelled.
+  // One out for repair comes back first, so a cancelled phone is always here to hand back.
   cancel: (t) =>
     open(t) ??
+    atHand(t) ??
     (t.returnedAt === null
       ? null
       : { reason: 'handedOverBefore', why: 'it was handed over before' }),
@@ -271,6 +291,11 @@ const GUARDS: {
     (t.readyAt !== null && t.readyAt < t.waitedFrom
       ? null
       : { reason: 'notUncollected', why: 'not waited long enough' }),
+  // A finished phone is reopened first: there is nothing left for anyone else to repair.
+  sendOut: (t) => openIn(t, IN_PROGRESS_OUTCOMES) ?? atHand(t),
+  takeBack: (t) =>
+    open(t) ?? (t.outAt === null ? { reason: 'notOutside', why: 'the phone is here' } : null),
+  // Whoever repairs it elsewhere may lose it too.
   markLost: inStore,
 };
 

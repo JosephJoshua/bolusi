@@ -53,6 +53,9 @@ function runtime(): { readonly rt: RepairRuntime; readonly pages: number[] } {
       query: async () => ({ rows: requests }),
     },
     query: async (name: string, input: { filter: { ids: readonly string[] }; limit: number }) => {
+      // Phones long out for repair elsewhere are counted, not listed.
+      if (name === 'lateDays') return { rows: [{ days: 3 }] };
+      if (name === 'countTickets') return { rows: [{ count: 0 }] };
       expect(name).toBe('listTickets');
       expect(input.filter.ids.length).toBeLessThanOrEqual(input.limit);
       pages.push(input.filter.ids.length);

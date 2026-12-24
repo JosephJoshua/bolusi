@@ -121,6 +121,13 @@ export const REPAIR_OP = {
    * The servisan returns to where it stood before the cancel, without the cancel or its fee.
    */
   ticketReopened: 'repair.ticket_reopened',
+  /**
+   * Servis di luar: the phone leaves the store to be repaired by someone else, with who has it and a
+   * photo. The store still answers for it, and it starts the work as Mulai does.
+   */
+  deviceSentOut: 'repair.device_sent_out',
+  /** The phone sent out for repair is back in the store. */
+  deviceCameBack: 'repair.device_came_back',
   /** The counter corrects what intake wrote down about the phone or the customer. */
   ticketDetailsCorrected: 'repair.ticket_details_corrected',
   intakeOptionsChanged: 'repair.intake_options_changed',
@@ -257,6 +264,9 @@ export const REPAIR_PERMISSION = {
 export const SLIP_KINDS = ['intake', 'handover'] as const;
 export type SlipKind = (typeof SLIP_KINDS)[number];
 
+/** The steps that begin the work on a phone: Mulai, or sending it out to be repaired. */
+export const WORK_START_KINDS: readonly string[] = [REPAIR_OP.workStarted, REPAIR_OP.deviceSentOut];
+
 /** What happened to the repair. Tracked separately from where the device is. */
 export const REPAIR_OUTCOMES = [
   'received',
@@ -281,7 +291,8 @@ export const IN_PROGRESS_OUTCOMES = [
 export const LATE_OUTCOMES = ['received', 'in_repair'] as const satisfies readonly RepairOutcome[];
 
 /**
- * Where the device is. "Cancelled, still in store" is outcome=cancelled + location=in_store;
+ * Where the device is. A phone out for repair elsewhere is still `in_store`, the store's to answer
+ * for: its `outAt` says it is out. "Cancelled, still in store" is outcome=cancelled + location=in_store;
  * `released` is a finished phone nobody collected that an owner let go of (Lepas HP); `lost` is a phone
  * an owner closed as gone (HP hilang).
  */
@@ -429,6 +440,12 @@ export const CHECK_IN_DAYS = 90;
 export const HANDOVER_UNDO_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export const HANDOVER_PHOTO_SLOTS = ['handover', 'signature'] as const;
+
+/** The photo of a phone as it left for repair elsewhere: one per trip, keyed by its media id. */
+export const SENT_OUT_PHOTO_PREFIX = 'sentOut';
+export function sentOutPhotoSlot(mediaId: string): string {
+  return `${SENT_OUT_PHOTO_PREFIX}:${mediaId}`;
+}
 
 /** The photo of a released phone, as the owner let it go. */
 export const RELEASE_PHOTO_SLOT = 'released';

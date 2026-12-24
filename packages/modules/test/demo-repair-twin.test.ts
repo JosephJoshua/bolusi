@@ -93,6 +93,9 @@ async function read(w: World) {
     ),
     types: ticket.repairTypes.length,
     claims: ticket.claims.length,
+    out: ticket.outAt === null ? 0 : 1,
+    with: String(ticket.outTo ?? '').length,
+    withPhone: Number(ticket.outPhone ?? 0),
     waiting: ticket.waiting ? 1 : 0,
     customer: ticket.customerId === w.customerId ? 1 : 0,
     named: String(ticket.customerName).length,
@@ -120,6 +123,12 @@ const giveUp = does('markUnrepairable', 'technician', (w) => ({
   reason: 'water',
   note: 'Mesin berkarat',
 }));
+const sendOut = does('sendDeviceOut', 'counter', (w) => ({
+  to: 'Pak Budi',
+  phone: '0812-3456-7890',
+  photo: photo(w),
+}));
+const comeBack = does('takeDeviceBack', 'counter');
 const undo = does('undoChange', 'technician');
 const cancel = does('cancelTicket', 'owner', () => REASON);
 const cancelFee = does('changeCancelFee', 'owner', () => ({ fee: 10_000, ...REASON }));
@@ -569,6 +578,22 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   'given up on twice': async (w) => (await start(w), twice(() => giveUp(w))),
   'given up on, then opened again': async (w) => (await start(w), await giveUp(w), reopen(w)),
   'given up on, then its fee changed': async (w) => (await start(w), await giveUp(w), cancelFee(w)),
+
+  // ── repaired elsewhere ──
+  'sent out': (w) => sendOut(w),
+  'sent out by a technician who takes it': (w) => sendOut(w, { takes: true }, 'technician'),
+  'sent out by a technician who does not hold it': async (w) => (
+    await claim(w, {}, 'owner'),
+    sendOut(w, {}, 'technician')
+  ),
+  'sent out twice': (w) => twice(() => sendOut(w)),
+  'sent out once repaired': async (w) => (await repaired(w), sendOut(w)),
+  'sent out, then finished': async (w) => (await start(w), await sendOut(w), finish(w)),
+  'sent out, then cancelled': async (w) => (await sendOut(w), cancel(w)),
+  'sent out, then lost': async (w) => (await sendOut(w), lose(w)),
+  'sent out, then back': async (w) => (await sendOut(w), comeBack(w, {}, 'technician')),
+  'sent out, back, then finished': async (w) => (await sendOut(w), await comeBack(w), finish(w)),
+  'back though it was here': (w) => comeBack(w),
 
   // ── a cancel ──
   cancelled: (w) => cancel(w),

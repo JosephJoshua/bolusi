@@ -101,6 +101,7 @@ import {
   DEFAULT_UNCOLLECTED_DAYS,
   REVIEW_WINDOW_DAYS,
   RELEASE_PHOTO_SLOT,
+  sentOutPhotoSlot,
   IN_PROGRESS_OUTCOMES,
   REPAIR_CONFLICT_KEY,
   REPAIR_OP,
@@ -189,7 +190,7 @@ import type {
   TicketSummaryRow,
   TicketPhotoRow,
 } from './queries.js';
-import { standardCancelFee, unrepairableFee } from './queries.js';
+import { outsideNames, standardCancelFee, unrepairableFee } from './queries.js';
 import type { RepairPrinting, RepairRuntime } from './runtime.js';
 import type { WhatsAppNumberPort } from './whatsapp-number.js';
 import { refundsFor } from './commands.js';
@@ -595,6 +596,10 @@ function ticket(spec: {
     cancelFee: spec.cancel?.fee ?? null,
     cancelStandardFee: spec.cancel?.standardFee ?? null,
     unrepairableReason: spec.cancel?.unrepairable ?? null,
+    outAt: null,
+    outTo: null,
+    outPhone: null,
+    outByName: null,
     cancelledBy: spec.cancel?.by ?? null,
     cancelledByName: spec.cancel === undefined ? null : (DEMO_NAMES.get(spec.cancel.by) ?? null),
     cancelledAt: spec.cancel === undefined ? null : HARNESS_NOW - spec.cancel.hoursAgo * HOUR,
@@ -1881,6 +1886,10 @@ export function demoRepairRuntime(
       cancelFee: t.cancelFee,
       cancelStandardFee: t.cancelStandardFee,
       unrepairableReason: t.unrepairableReason,
+      outAt: t.outAt,
+      outTo: t.outTo,
+      outPhone: t.outPhone,
+      outByName: t.outByName,
       cancelledBy: t.cancelledBy,
       cancelledByName: t.cancelledByName,
       cancelledAt: t.cancelledAt,
@@ -1935,6 +1944,8 @@ export function demoRepairRuntime(
       (t) =>
         (outcomes === undefined || outcomes.includes(t.outcome)) &&
         (f['location'] === undefined || t.location === f['location']) &&
+        (f['outside'] === undefined || (t.outAt !== null) === f['outside']) &&
+        (f['outBefore'] === undefined || (t.outAt !== null && t.outAt < Number(f['outBefore']))) &&
         (ids === undefined || ids.includes(t.id)) &&
         (f['customerId'] === undefined ||
           keptOf(t.customerId) === keptOf(String(f['customerId']))) &&
@@ -1988,7 +1999,9 @@ export function demoRepairRuntime(
               ? (t.cancelledAt ?? 0)
               : key === 'readyAt'
                 ? (t.readyAt ?? 0)
-                : t.createdAt;
+                : key === 'outAt'
+                  ? (t.outAt ?? 0)
+                  : t.createdAt;
     const sign = direction === 'asc' ? 1 : -1;
     return (a: TicketDetailRow, b: TicketDetailRow): number => {
       const x = value(a);
@@ -2111,6 +2124,16 @@ export function demoRepairRuntime(
     nextTicketCounter: () => page([{ counter }]),
     intakeOptionSettings: () => page([options]),
     cancelFees: () => page([cancelFees]),
+    outsideTechnicians: () =>
+      page(
+        outsideNames(
+          tickets
+            .flatMap((t) => t.events)
+            .filter((event) => event.kind === REPAIR_OP.deviceSentOut)
+            .sort((a, b) => b.at - a.at)
+            .map((event) => event.detail as { sentTo: string; sentPhone: string | null }),
+        ),
+      ),
     unrepairableCounts: (input) => {
       const counts = new Map<string, number>();
       for (const t of tickets) {
@@ -3016,6 +3039,50 @@ export function demoRepairRuntime(
           photos: [...t.photos, photoRow(RELEASE_PHOTO_SLOT, input['photo'] as MediaRef)],
         },
         { reason: String(input['reason']) },
+      );
+    },
+    sendDeviceOut: (input) => {
+      const t = find(String(input['ticketId']));
+      demoStep('sendOut', t);
+      const theirs = t.technicianId === null || t.technicianId === actor.userId;
+      if (!judged().holds(P.intake) && !(judged().holds(P.work) && theirs)) {
+        throw REPAIR_REFUSALS.refuse('outsideNotYours', { code: 'PERMISSION_DENIED' });
+      }
+      const takes = input['takes'] === true && t.technicianId === null;
+      const photo = input['photo'] as MediaRef;
+      const sentTo = String(input['to']);
+      const phone = (input['phone'] ?? null) as string | null;
+      const sentPhone = phone === null ? null : normalizePhone(phone);
+      const sent = update(
+        t.id,
+        REPAIR_OP.deviceSentOut,
+        {
+          outcome: 'in_repair',
+          outcomeNote: null,
+          readyAt: null,
+          workStarted: true,
+          ...(takes ? { technicianId: actor.userId, technicianName: actor.name } : {}),
+          outTo: sentTo,
+          outPhone: sentPhone,
+          outByName: actor.name,
+          photos: [...t.photos, photoRow(sentOutPhotoSlot(photo.mediaId), photo)],
+        },
+        { sentTo, sentPhone, note: String(input['note'] ?? '') },
+        takes ? [claimEntry(t)] : [],
+      );
+      // Out since the moment its history says it left.
+      tickets = tickets.map((one) => (one.id === t.id ? { ...one, outAt: one.updatedAt } : one));
+      notify();
+      return sent;
+    },
+    takeDeviceBack: (input) => {
+      const t = find(String(input['ticketId']));
+      demoStep('takeBack', t);
+      return update(
+        t.id,
+        REPAIR_OP.deviceCameBack,
+        { outAt: null, outTo: null, outPhone: null, outByName: null },
+        { note: String(input['note'] ?? '') },
       );
     },
     markDeviceLost: (input) => {

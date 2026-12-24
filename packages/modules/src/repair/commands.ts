@@ -1461,6 +1461,57 @@ export async function releaseDeviceHandler(
   };
 }
 
+export const sendDeviceOutInput = z
+  .object({
+    ticketId: z.string().min(1),
+    to: zRequiredText(200),
+    phone: zPhone.default(null),
+    note: zText(2000).default(''),
+    photo: zMediaRef,
+    /** Whether whoever sends it out takes the servisan too, while nobody holds it. */
+    takes: z.boolean().default(false),
+  })
+  .strict();
+
+/**
+ * Servis di luar: the phone leaves for someone else to repair. A technician sending out a servisan
+ * nobody holds takes it in the same command (`takes`), so it stays theirs to follow.
+ */
+export async function sendDeviceOutHandler(
+  input: z.output<typeof sendDeviceOutInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ ticketId: string }>> {
+  const ticket = await loadTicket(ctx, input.ticketId);
+  return {
+    ops: [
+      ...(input.takes && ticket.technicianId === null ? [claimOp(ctx, ticket)] : []),
+      ticketOp(ctx, ticket.id, REPAIR_OP.deviceSentOut, {
+        to: input.to,
+        phone: input.phone,
+        note: input.note,
+        photo: input.photo,
+      }),
+    ],
+    result: { ticketId: ticket.id },
+  };
+}
+
+export const takeDeviceBackInput = z
+  .object({ ticketId: z.string().min(1), note: zText(2000).default('') })
+  .strict();
+
+/** The phone sent out is in the store again; the servisan goes on where it was. */
+export async function takeDeviceBackHandler(
+  input: z.output<typeof takeDeviceBackInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ ticketId: string }>> {
+  const ticket = await loadTicket(ctx, input.ticketId);
+  return {
+    ops: [ticketOp(ctx, ticket.id, REPAIR_OP.deviceCameBack, { note: input.note })],
+    result: { ticketId: ticket.id },
+  };
+}
+
 export const markDeviceLostInput = z
   .object({
     ticketId: z.string().min(1),

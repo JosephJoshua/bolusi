@@ -42,8 +42,10 @@ export function checkMatches(
 }
 
 /** A phone the latest check did not find and that is still here: it waits on someone. */
-export function flaggedMissing(row: Pick<TicketSummaryRow, 'location' | 'missingSince'>): boolean {
-  return row.location === 'in_store' && row.missingSince !== null;
+export function flaggedMissing(
+  row: Pick<TicketSummaryRow, 'location' | 'outAt' | 'missingSince'>,
+): boolean {
+  return row.location === 'in_store' && row.outAt === null && row.missingSince !== null;
 }
 
 /** The board views a check is started from, and that say when the last one was. */

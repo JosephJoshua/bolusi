@@ -308,6 +308,15 @@ const STEPS: Steps<TwinStore> = {
     });
     return { ticketId, ticketNumber };
   },
+  'one sent out': async (w) => {
+    const { ticketId, ticketNumber } = await take(w, {
+      device: { ...PHONE, model: 'Uji 95', imei: null },
+      peripherals: [],
+    });
+    const out = { ticketId, to: 'Teknisi Uji', phone: '081299001122', photo: w.receipt() };
+    await run(w, 'counter', 'sendDeviceOut', out);
+    return { ticketId, ticketNumber };
+  },
   'one lost': async (w) => {
     const { ticketId, ticketNumber } = await take(w, {
       device: { ...PHONE, model: 'Uji 90', imei: null },
@@ -457,6 +466,11 @@ const WATCHED: Readonly<Record<string, Read>> = {
     query: 'unrepairableCounts',
     input: (w) => ({ since: hourOn(w, -1) }),
     rows: (row, w) => row['technicianId'] === w.userOf('technician'),
+  },
+  outsideTechnicians: {
+    of,
+    query: 'outsideTechnicians',
+    rows: (row) => row['name'] === 'Teknisi Uji',
   },
   printSettings: { of, query: 'printSettings' },
   uncollectedDays: { of, query: 'uncollectedDays' },
