@@ -341,6 +341,26 @@ const STEPS: Steps<TwinStore> = {
         { account: `account:${s['card machine'].accountId}`, amount: 15_000, reference: 'A-3' },
       ],
     }),
+  'change from the bank': (w, s) =>
+    owner(w).run('moveBankMoney', {
+      from: `account:${s['card machine'].accountId}`,
+      to: 'cash',
+      amount: 20_000,
+      fee: 2_500,
+      note: 'Uang kembalian',
+    }),
+  'more change, a mistake': (w, s) =>
+    owner(w).run('moveBankMoney', {
+      from: `account:${s['card machine'].accountId}`,
+      to: 'cash',
+      amount: 5_000,
+      fee: 2_500,
+    }),
+  'taken back with its fee': (w, s) =>
+    owner(w).run('voidCashMove', {
+      entryId: s['more change, a mistake'].entryId,
+      reason: 'Salah catat',
+    }),
   count: async (w) => {
     const [{ expected }] = (await owner(w).query('cashDrawer', {})).rows;
     return counter(w).run('countCash', { counted: expected - 5_000, note: 'Kurang' });
@@ -501,6 +521,12 @@ const WATCHED: Readonly<Record<string, Watched<TwinStore>>> = {
       },
   },
   openBalances: { of, query: 'openBalances' },
+  bankCharges: {
+    of,
+    query: 'bankCharges',
+    input: (_, s) => s['change from the bank'] && { moveId: s['change from the bank'].entryId },
+    rows: (row) => row['amount'] === 2_500,
+  },
   methodFees: { of, query: 'methodFees', rows: (row) => row['percent'] === 150 },
   bookEntries: { of, query: 'bookEntries' },
   'bookEntries, voided too': { of, query: 'bookEntries', input: () => ({ includeVoided: true }) },

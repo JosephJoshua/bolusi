@@ -33,17 +33,19 @@ import { categoryChoices, useMoneyCategories } from './category-settings.js';
 import {
   CASH_ACCOUNT,
   CASH_MOVE_KINDS,
+  FROM_BANK,
+  paymentAccountRef,
+  type CashEntryKind,
   MAX_AMOUNT,
   MONEY_PERMISSION,
   hasCategory,
   isCashOut,
-  type CashMoveKind,
 } from './constants.js';
 import { cashOutAsk, cashOutRequest } from './cash-out.js';
 import { drawerLabel, useCashDrawer } from './drawers.js';
 import { tm, type MoneyKey } from './i18n.js';
 import { rupiah } from './payment-entry.js';
-import type { CashCountRow, DrawerRow } from './queries.js';
+import type { CashCountRow, DrawerRow, PaymentAccountRow } from './queries.js';
 import { receiptEmpty, receiptFill, receiptNote } from './receipt-scan.js';
 import { useSpendWarning } from './spend-warning.js';
 import { useMoneyQuery, useMoneyRuntime, type MoneyRuntime } from './runtime.js';
@@ -163,6 +165,54 @@ export function useCashCount(onDone: () => void, now: () => number) {
 /** Smaller amounts change no forecast worth a word. */
 const SPEND_WORTH_ASKING = 100_000;
 
+/** What the person picked, or the only choice: a guess among several could be the wrong account. */
+function pickedOrOnly(
+  options: readonly { readonly value: string }[],
+  picked: string | null,
+): string | null {
+  if (options.some((row) => row.value === picked)) return picked;
+  return options.length === 1 ? (options[0]?.value ?? null) : null;
+}
+
+/**
+ * Where money moved out of an account comes from and goes: an owner's, from any account that is not
+ * a drawer, into a drawer they use or another bank account.
+ */
+function useBankMove(
+  kind: CashEntryKind,
+  accounts: readonly PaymentAccountRow[],
+  cash: ReturnType<typeof useCashDrawer>,
+) {
+  const runtime = useMoneyRuntime();
+  const [fromPicked, setFrom] = useState<string | null>(null);
+  const [toPicked, setTo] = useState<string | null>(null);
+  const [feeDigits, setFee] = useState('');
+  const picks = kind === FROM_BANK;
+  const banks = accounts.filter((row) => row.kind === 'transfer');
+  // Bank accounts first: that is where most of it is taken from.
+  const sources = [...banks, ...accounts.filter((row) => row.kind !== 'transfer')].map((row) => ({
+    value: paymentAccountRef(row.id),
+    label: row.name,
+  }));
+  const from = pickedOrOnly(sources, fromPicked);
+  const targets = [
+    ...cash.drawers.map((row) => ({ value: row.ref, label: drawerLabel(row) })),
+    ...banks.map((row) => ({ value: paymentAccountRef(row.id), label: row.name })),
+  ].filter((row) => row.value !== from);
+  return {
+    offered: sources.length > 0 && runtime.hasPermission(MONEY_PERMISSION.recordAccountMoney),
+    sources: picks ? sources : [],
+    from,
+    fromName: picks ? (sources.find((row) => row.value === from)?.label ?? null) : null,
+    setFrom,
+    targets: picks ? targets : [],
+    to: pickedOrOnly(targets, toPicked),
+    setTo,
+    feeDigits: picks ? feeDigits : '',
+    setFee,
+  };
+}
+
 /** The drawer itself, among the accounts a cost or other income may go through. */
 export const DRAWER_CHOICE = 'drawer';
 
@@ -187,16 +237,20 @@ export function useCashMove(
   );
   const cash = useCashDrawer();
   const drawer = useDrawer(cash.ref);
-  const [kind, setKind] = useState<CashMoveKind>(prefill ? 'expense' : 'withdrawal');
+  const [kind, setKind] = useState<CashEntryKind>(prefill ? 'expense' : 'withdrawal');
   const [account, setAccount] = useState<string | null>(null);
   // Pindah kas, to another drawer this person uses: offered only where there is one.
   const targets = cash.drawers.filter((row) => row.ref !== cash.ref);
   // Other money in is the owners' and the Manajer's (`money.record_income`).
-  const kinds = CASH_MOVE_KINDS.filter(
-    (option) =>
-      (option !== 'transfer' || targets.length > 0) &&
-      (option !== 'income' || runtime.hasPermission(MONEY_PERMISSION.recordIncome)),
-  );
+  const bank = useBankMove(kind, accounts.status === 'ready' ? accounts.data : [], cash);
+  const kinds: readonly CashEntryKind[] = [
+    ...CASH_MOVE_KINDS.filter(
+      (option) =>
+        (option !== 'transfer' || targets.length > 0) &&
+        (option !== 'income' || runtime.hasPermission(MONEY_PERMISSION.recordIncome)),
+    ),
+    ...(bank.offered ? [FROM_BANK] : []),
+  ];
   // A cost or other income may go through a bank account instead of the drawer, for those who may
   // record one (`money.record_account_money`, owners). QRIS and card machines only take payments.
   const [through, setThrough] = useState<string | null>(null);
@@ -209,7 +263,7 @@ export function useCashMove(
   const via = throughAccounts.some((row) => `account:${row.id}` === through) ? through : null;
   const lists = useMoneyCategories();
   // The category picked for each kind: undefined until one is, null for "Lainnya".
-  const [picked, setPicked] = useState<Readonly<Partial<Record<CashMoveKind, string | null>>>>(
+  const [picked, setPicked] = useState<Readonly<Partial<Record<CashEntryKind, string | null>>>>(
     // A monthly cost with no category is filed under "Lainnya" (null), not left to pick.
     prefill?.categoryId
       ? { expense: prefill.categoryId }
@@ -237,14 +291,14 @@ export function useCashMove(
       : undefined;
   const check = cashMoveCheck({
     kind,
-    account,
+    account: kind === FROM_BANK ? bank.from : account,
     amount,
     reason,
     accounts: accounts.status === 'ready' ? accounts.data : [],
     // Money through an account is not the drawer's, so the drawer's cash does not limit it.
     drawer: via === null && drawer.status === 'ready' ? drawer.data.expected : null,
     blind: countsBlind(runtime),
-    to: to?.ref ?? null,
+    to: kind === FROM_BANK ? bank.to : (to?.ref ?? null),
     category,
   });
   // What this person already took out of this drawer today, for the owner and as costs together:
@@ -341,7 +395,7 @@ export function useCashMove(
   // Where several drawers are kept, the form says which one the money moves in or out of: it was
   // picked on the board behind it.
   const fromDrawer =
-    via === null && cash.several && cash.current !== null
+    kind !== FROM_BANK && via === null && cash.several && cash.current !== null
       ? tm('money.move.inDrawer', { drawer: drawerLabel(cash.current) })
       : null;
   const target =
@@ -364,6 +418,33 @@ export function useCashMove(
       Date.now() - receipt.capturedAt >= ORPHAN_RETENTION_MS
     ) {
       setReceipt(null);
+      return;
+    }
+    const saved = (): void => {
+      toast?.({
+        message: tm('money.move.saved', {
+          kind: tm(CASH_MOVE_LABEL[kind]),
+          amount: formatMoney(amount),
+        }),
+      });
+      onDone();
+    };
+    if (kind === FROM_BANK) {
+      const { from, to: into } = bank;
+      if (from === null || into === null) return;
+      void runner
+        .run(() =>
+          runtime.run('moveBankMoney', {
+            from,
+            to: into,
+            amount,
+            fee: rupiah(bank.feeDigits) ?? 0,
+            note: reason,
+          }),
+        )
+        .then((result) => {
+          if (result !== undefined) saved();
+        });
       return;
     }
     if (ask.asking) {
@@ -411,14 +492,7 @@ export function useCashMove(
         ),
       )
       .then((result) => {
-        if (result === undefined) return;
-        toast?.({
-          message: tm('money.move.saved', {
-            kind: tm(CASH_MOVE_LABEL[kind]),
-            amount: formatMoney(amount),
-          }),
-        });
-        onDone();
+        if (result !== undefined) saved();
       });
   };
   return {
@@ -453,11 +527,23 @@ export function useCashMove(
     throughNote: via === null ? null : tm('money.move.drawerUntouched'),
     setThrough: (value: string) => setThrough(value === DRAWER_CHOICE ? null : value),
     kinds,
+    /** "Pindah dari rekening": where from, where to, and what the bank took. */
+    bank,
+    /** The charge comes on top of the amount: said before saving, so it is not typed into both. */
+    leaves:
+      bank.fromName !== null && amount !== null && (rupiah(bank.feeDigits) ?? 0) > 0
+        ? tm('money.move.leaves', {
+            account: bank.fromName,
+            amount: formatMoney(amount + (rupiah(bank.feeDigits) ?? 0)),
+          })
+        : null,
+    /** A move out of an account needs no reason: where it went says it. */
+    reasonLabel: tm(kind === FROM_BANK ? 'money.move.note' : 'money.move.reason'),
     targets,
     to,
     kind,
     /** A new kind starts from the drawer again, so an account picked for a cost never carries over. */
-    setKind: (next: CashMoveKind) => {
+    setKind: (next: CashEntryKind) => {
       setKind(next);
       setThrough(null);
     },
@@ -488,7 +574,7 @@ export function useCashMove(
     /** Above the drawer's limit: saving asks a store owner (`blocked` when this person cannot). */
     ask,
     blocked,
-    dirty: digits !== '' || reason.trim() !== '' || receipt !== null,
+    dirty: digits !== '' || reason.trim() !== '' || receipt !== null || bank.feeDigits !== '',
     submit,
   };
 }

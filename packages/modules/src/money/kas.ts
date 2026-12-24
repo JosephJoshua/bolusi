@@ -7,6 +7,8 @@ import { storeDayBounds, type MediaRef } from '@bolusi/schemas';
 import { BUILT_IN_CATEGORIES, categoryList, type MoneyCategory } from './categories.js';
 import {
   CASH_ACCOUNT,
+  FROM_BANK,
+  type CashEntryKind,
   HANDOVER_REFUND_REASON,
   MONEY_PERMISSION,
   hasCategory,
@@ -17,9 +19,9 @@ import {
   PAYOUT_KINDS,
   NO_MONEY_ACCOUNTS,
   SYSTEM_ACCOUNT,
-  type CashMoveKind,
   type CategoryKind,
 } from './constants.js';
+import { isBankMove } from './bank-moves.js';
 import { BOOK_DIRECTION, isBookKind } from './books.js';
 import { isOpenCheck, type NextCounter } from './count-checks.js';
 import type { PaymentInput } from './commands.js';
@@ -120,6 +122,23 @@ export function accountLabel(
   );
 }
 
+/** Where money out of a bank account went, both ends in one phrase; null for any other record. */
+export function bankRoute(
+  entry: Pick<MoneyEntryRow, 'kind' | 'subKind' | 'account' | 'drawer' | 'toAccount'>,
+  accounts: readonly PaymentAccountRow[],
+  drawers: readonly DrawerRow[],
+): string | null {
+  const fromBank = entry.kind === 'cash_moved' && entry.subKind === FROM_BANK;
+  if (!fromBank && (entry.kind as string) !== 'bank_moved') return null;
+  const drawer = drawers.find((row) => row.ref === (entry.drawer ?? CASH_ACCOUNT));
+  return tm('money.move.route', {
+    from: accountLabel(entry.account ?? '', accounts, drawers),
+    to: fromBank
+      ? (drawer?.name ?? tm('money.drawer.main'))
+      : accountLabel(entry.toAccount ?? '', accounts, drawers),
+  });
+}
+
 export interface MethodTotal {
   readonly account: string;
   readonly amount: number;
@@ -200,13 +219,14 @@ export function moneyInByMethod(entries: readonly MoneyEntryRow[]): MethodTotal[
 }
 
 /** How each move reads, in the order the counter is offered them. */
-export const CASH_MOVE_LABEL: Readonly<Record<CashMoveKind, MoneyKey>> = {
+export const CASH_MOVE_LABEL: Readonly<Record<CashEntryKind, MoneyKey>> = {
   withdrawal: 'money.moveKind.withdrawal',
   expense: 'money.moveKind.expense',
   deposit: 'money.moveKind.deposit',
   float: 'money.moveKind.float',
   transfer: 'money.moveKind.transfer',
   income: 'money.moveKind.income',
+  [FROM_BANK]: 'money.moveKind.fromBank',
 };
 
 /** The built-in categories' app names. */
@@ -264,7 +284,7 @@ const isPayout = (kind: string): kind is PayoutKind =>
 export interface DrawerMove {
   readonly entry: MoneyEntryRow;
   readonly label: MoneyKey;
-  /** A cost's or other income's category, or the other drawer of a move between drawers. */
+  /** A cost's or other income's category, the other drawer of a move, or the account it came from. */
   readonly about: string | null;
   /**
    * What it did to the drawer: positive in, negative out. Null for an amount this reader may not
@@ -282,6 +302,7 @@ function drawerMove(
   drawer: string,
   categories: MoneyCategoryLists,
   drawers: readonly DrawerRow[] = [],
+  accounts: readonly PaymentAccountRow[] = [],
 ): DrawerMove | null {
   const drawerName = (ref: string | null): string | null => {
     const row = drawers.find((item) => item.ref === (ref ?? CASH_ACCOUNT));
@@ -289,7 +310,7 @@ function drawerMove(
   };
   const here = (entry.drawer ?? CASH_ACCOUNT) === drawer;
   if (entry.kind === 'cash_moved') {
-    const kind = (entry.subKind ?? 'expense') as CashMoveKind;
+    const kind = entry.subKind ?? 'expense';
     // A transfer leaves one drawer and lands in the other: each reads it from its own side.
     if (kind === 'transfer' && entry.account === drawer) {
       return {
@@ -300,6 +321,14 @@ function drawerMove(
       };
     }
     if (!here) return null;
+    if (kind === FROM_BANK) {
+      return {
+        entry,
+        label: CASH_MOVE_LABEL[kind],
+        about: accounts.length === 0 ? null : accountLabel(entry.account ?? '', accounts, drawers),
+        delta: entry.amount,
+      };
+    }
     return {
       entry,
       label: kind === 'transfer' ? 'money.moveKind.transferOut' : CASH_MOVE_LABEL[kind],
@@ -336,10 +365,11 @@ export function drawerMoves(
   drawer: string,
   categories: MoneyCategoryLists,
   drawers: readonly DrawerRow[] = [],
+  accounts: readonly PaymentAccountRow[] = [],
 ): DrawerMove[] {
   return entries.flatMap((entry) => {
     if (entry.voidedAt !== null) return [];
-    const move = drawerMove(entry, drawer, categories, drawers);
+    const move = drawerMove(entry, drawer, categories, drawers, accounts);
     return move === null ? [] : [move];
   });
 }
@@ -501,7 +531,15 @@ const ENTRY_LABEL: Readonly<Record<string, MoneyKey>> = {
   loan_paid: 'money.book.kind.loanPaid',
   opening_balance: 'money.book.kind.openingBalance',
   [BANK_FEE_KIND]: 'money.fee.title',
+  bank_moved: 'money.moveKind.fromBank',
+  bank_charged: 'money.moveKind.bankCharge',
 };
+
+/** The record's own name over it while it is only being read. */
+export function recordTitle(entry: Pick<MoneyEntryRow, 'kind'>): MoneyKey {
+  if (entry.kind === 'cash_moved') return 'money.history.cashRecord';
+  return ENTRY_LABEL[entry.kind] ?? 'money.opType.paymentReceived';
+}
 
 const isBankFee = (entry: { readonly kind: string }): boolean => entry.kind === BANK_FEE_KIND;
 
@@ -629,7 +667,8 @@ export function historyLine(
       ].includes(entry.kind) ||
       isPayout(entry.kind) ||
       isBookKind(entry.kind) ||
-      isBankFee(entry)
+      isBankFee(entry) ||
+      isBankMove(entry.kind)
     )
       ? null
       : accountLabel(entry.account, accounts, drawers);
@@ -639,6 +678,7 @@ export function historyLine(
     entry.drawer === null || drawers.length < 2
       ? null
       : accountLabel(entry.drawer, accounts, drawers);
+  const route = bankRoute(entry, accounts, drawers);
   // Kasbon taken off pay or written off moved no money: it reads as it is, neither in nor out.
   // A month's pay whose amount is not this reader's reads as "Gaji" alone.
   const signed = entry.amountHidden
@@ -649,6 +689,7 @@ export function historyLine(
           entry.kind === 'refund_paid' ||
           entry.kind === 'deposit_loss_recorded' ||
           isBankFee(entry) ||
+          (entry.kind as string) === 'bank_charged' ||
           (isBookKind(entry.kind) && BOOK_DIRECTION[entry.kind] === 'out')
         ? -entry.amount
         : entry.amount;
@@ -658,6 +699,8 @@ export function historyLine(
     (move === null &&
       (settledWithoutMoney(entry) ||
         entry.kind === 'cash_counted' ||
+        // Still the store's, in another of its accounts.
+        (entry.kind as string) === 'bank_moved' ||
         // The total a card machine's slip prints: its payments are listed themselves.
         entry.kind === 'card_settled' ||
         // Held for the customer from the start: no drawer or bank took it in.
@@ -669,8 +712,7 @@ export function historyLine(
     details: [
       customer,
       entry.documentLabel,
-      inDrawer,
-      method,
+      ...(route === null ? [inDrawer, method] : [route]),
       move?.about ?? null,
       voidedPayment
         ? entry.voidReason
@@ -713,6 +755,8 @@ export interface VoidAbilities {
   /** May ask an owner to cancel a payment on a servisan instead (as `useVoidAsk` allows). */
   readonly askPayments: boolean;
   readonly cashMoves: boolean;
+  /** Money moved out of a bank account, and the bank's charge for it (owners). */
+  readonly bankMoves: boolean;
 }
 
 export function voidAbilities(
@@ -728,6 +772,7 @@ export function voidAbilities(
       (hasPermission(MONEY_PERMISSION.receive) || hasPermission(MONEY_PERMISSION.voidPayment)) &&
       mayAsk,
     cashMoves: hasPermission(MONEY_PERMISSION.adjustCash),
+    bankMoves: hasPermission(MONEY_PERMISSION.recordAccountMoney),
   };
 }
 
@@ -737,14 +782,16 @@ export function voidAbilities(
  */
 export function voidable(entry: MoneyEntryRow, can: VoidAbilities): boolean {
   if (entry.voidedAt !== null || entry.voidLock !== null) return false;
+  if (isBankMove(entry.kind)) return can.bankMoves;
+  if (entry.subKind === FROM_BANK && !can.bankMoves) return false;
   return entry.kind === 'payment_received'
     ? can.payments || (can.askPayments && entry.documentId !== null)
     : (entry.kind === 'cash_moved' || entry.kind === 'card_settled') && can.cashMoves;
 }
 
 /** How a record is cancelled, and what the screen calls it. */
-export function voidKind(entry: Pick<MoneyEntryRow, 'kind'>): {
-  readonly command: 'voidPayment' | 'voidCashMove' | 'voidCardSettlement';
+export function voidKind(entry: Pick<MoneyEntryRow, 'kind' | 'subKind'>): {
+  readonly command: 'voidPayment' | 'voidCashMove' | 'voidBankMove' | 'voidCardSettlement';
   readonly title: MoneyKey;
   readonly save: MoneyKey;
   readonly explain: MoneyKey;
@@ -760,12 +807,18 @@ export function voidKind(entry: Pick<MoneyEntryRow, 'kind'>): {
       label: 'money.history.voidCardLabel',
     };
   }
-  return entry.kind === 'cash_moved'
+  const bank = isBankMove(entry.kind);
+  return entry.kind === 'cash_moved' || bank
     ? {
-        command: 'voidCashMove',
+        command: bank ? 'voidBankMove' : 'voidCashMove',
         title: 'money.void.cashTitle',
         save: 'money.void.cashSave',
-        explain: 'money.void.cashExplain',
+        explain:
+          (entry.kind as string) === 'bank_charged'
+            ? 'money.void.chargeExplain'
+            : bank || entry.subKind === FROM_BANK
+              ? 'money.void.bankExplain'
+              : 'money.void.cashExplain',
         label: 'money.history.voidCashLabel',
       }
     : {
@@ -880,7 +933,7 @@ export interface CashMoveCheck {
  * server records real cash as it comes, so the device is where an over-withdrawal is stopped.
  */
 export function cashMoveCheck(move: {
-  readonly kind: CashMoveKind;
+  readonly kind: CashEntryKind;
   readonly account: string | null;
   readonly amount: number | null;
   readonly reason: string;
@@ -916,15 +969,21 @@ export function cashMoveCheck(move: {
   const missing: MoneyKey | null =
     move.amount === null || move.amount <= 0
       ? 'money.move.hintAmount'
-      : move.reason.trim() === ''
-        ? 'money.move.hintReason'
-        : move.kind === 'deposit' && depositAccount === null
-          ? 'money.move.noAccount'
-          : move.kind === 'transfer' && (move.to ?? null) === null
-            ? 'money.move.hintTo'
-            : hasCategory(move.kind) && move.category === undefined
-              ? 'money.move.hintCategory'
-              : null;
+      : move.kind === FROM_BANK
+        ? move.account === null
+          ? 'money.move.hintBankFrom'
+          : (move.to ?? null) === null
+            ? 'money.move.hintBankTo'
+            : null
+        : move.reason.trim() === ''
+          ? 'money.move.hintReason'
+          : move.kind === 'deposit' && depositAccount === null
+            ? 'money.move.noAccount'
+            : move.kind === 'transfer' && (move.to ?? null) === null
+              ? 'money.move.hintTo'
+              : hasCategory(move.kind) && move.category === undefined
+                ? 'money.move.hintCategory'
+                : null;
   return { banks, depositAccount, missing };
 }
 

@@ -5,7 +5,8 @@ import {
   CASH_ACCOUNT,
   DEPOSIT_DOCUMENT_KIND,
   SYSTEM_ACCOUNT,
-  type CashMoveKind,
+  type CashEntryKind,
+  FROM_BANK,
   type EntryKind,
 } from './constants.js';
 
@@ -51,7 +52,7 @@ const dr = (account: string, amount: number): Posting => ({ account, debit: amou
 const cr = (account: string, amount: number): Posting => ({ account, debit: 0, credit: amount });
 
 function cashMove(
-  kind: CashMoveKind,
+  kind: CashEntryKind,
   amount: number,
   account: string | null,
   drawer: string,
@@ -64,6 +65,8 @@ function cashMove(
     case 'deposit':
     case 'transfer':
       return [dr(account ?? drawer, amount), cr(drawer, amount)];
+    case FROM_BANK:
+      return [dr(drawer, amount), cr(account ?? drawer, amount)];
     case 'float':
       return [dr(drawer, amount), cr(SYSTEM_ACCOUNT.ownerCapital, amount)];
     case 'income':
@@ -86,7 +89,7 @@ export function postingsFor(input: PostingInput): Posting[] {
     case 'refund_paid':
       return [dr(receivable, amount), { ...depositSide(input), debit: 0, credit: amount }];
     case 'cash_moved':
-      return cashMove(input.subKind as CashMoveKind, amount, account, drawer);
+      return cashMove(input.subKind as CashEntryKind, amount, account, drawer);
     case 'cash_counted':
     case 'card_settled':
       return [];

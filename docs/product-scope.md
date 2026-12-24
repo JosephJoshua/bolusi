@@ -1998,6 +1998,20 @@ Agreed with the owner, who should not have to type what a bank keeps.
 - **Through Xendit** the fee Xendit reports is used instead, once its key may read transactions.
 - A card machine's real fee differs by card, so its percentage is an estimate.
 
+## Moving money out of an account (2026-12-24)
+
+Only owners record it (Joseph, 2026-12-24): whoever may record bank account money.
+
+- "Pindah dari rekening" in Uang keluar/masuk: from any of the store's QRIS, card machine or bank
+  accounts, into a drawer of the store or another of its bank accounts. An amount, and what the bank
+  took for it if anything. The note is optional.
+- The move is neither income nor cost. The bank's charge is a cost ("Biaya bank") in Laba rugi and
+  Arus kas, its own line in Riwayat kas, saved with the move or not at all.
+- Cash into a drawer is in the store's book, so the drawer's next count expects it and the counter
+  sees it come in. A move between accounts and the charge are only in the owners' book.
+- Cancelling the move cancels its charge. The charge can also be cancelled on its own.
+- Moving money between the accounts of two different stores is not covered.
+
 ## Open product choices
 
 - **Going live:** server hosting, Windows installer signing, phone release accounts

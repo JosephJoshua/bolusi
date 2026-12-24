@@ -117,6 +117,8 @@ const central = (w: World, over: object = {}, role: DemoRepairRole = 'owner') =>
     storeIds: [w.storeId],
     ...over,
   });
+const fromBank = (w: World, over: object) =>
+  w.money('owner').run('moveBankMoney', { from: w.bank, amount: 200_000, fee: 0, ...over });
 const accountOf = (ref: string) => ref.replace('account:', '');
 const qrisOf = async (w: World): Promise<string> =>
   (await w.money('owner').run('saveAccount', { kind: 'qris', name: 'QRIS baru' })).accountId;
@@ -919,6 +921,26 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     await fee(w, { accountId, percent: 30 }, 'setCentralMethodFee');
     const { rows } = await w.money('owner').query('methodFees', {});
     return rows.filter((row: { accountId: string }) => row.accountId === accountId)[0];
+  },
+  'money from a bank into the drawer': (w) => fromBank(w, { to: 'cash', fee: 6_500 }),
+  'money from a QRIS into a bank': async (w) =>
+    fromBank(w, { from: `account:${await qrisOf(w)}`, to: w.bank }),
+  'money from a bank into the same one': (w) => fromBank(w, { to: w.bank }),
+  'money from a bank into a QRIS': async (w) => fromBank(w, { to: `account:${await qrisOf(w)}` }),
+  'money from the drawer as if a bank': (w) => fromBank(w, { from: w.second, to: w.bank }),
+  'money from an unknown account': (w) => fromBank(w, { from: `account:${NOBODY}`, to: 'cash' }),
+  'money from a bank taken back, twice': async (w) => {
+    const { entryId } = await fromBank(w, { to: 'cash', fee: 6_500 });
+    const go = () => w.money('owner').run('voidCashMove', { entryId, reason: 'x' });
+    await go();
+    return go();
+  },
+  'money between accounts taken back, twice': async (w) => {
+    const from = `account:${await qrisOf(w)}`;
+    const { entryId } = await fromBank(w, { from, to: w.bank, fee: 6_500 });
+    const go = () => w.money('owner').run('voidBankMove', { entryId, reason: 'x' });
+    await go();
+    return go();
   },
   'a book entry that is not there': (w) =>
     w.money('owner').run('voidBookEntry', { entryId: NOBODY, reason: 'x' }),

@@ -151,6 +151,14 @@ export const MONEY_OP = {
   centralFeeRateSet: 'money.central_fee_rate_set',
   /** A method's fee for one store day, counted by the server into the owners' book. */
   bankFeeRecorded: 'money.bank_fee_recorded',
+  /** An owner takes money out of an account into a drawer ("Dari rekening bank", bank-moves.ts). */
+  bankCashTaken: 'money.bank_cash_taken',
+  /** The same into another bank account: into the owners' book. */
+  bankMoved: 'money.bank_moved',
+  /** What the bank took for such a move. */
+  bankCharged: 'money.bank_charged',
+  /** A move between accounts, or a charge, cancelled as a mistake. */
+  bankMoveVoided: 'money.bank_move_voided',
 } as const;
 
 /**
@@ -438,6 +446,11 @@ export const CASH_MOVE_KINDS = [
   'income',
 ] as const;
 export type CashMoveKind = (typeof CASH_MOVE_KINDS)[number];
+/** A cash move into a drawer out of an account (`money.bank_cash_taken`), beside those of the form. */
+export const FROM_BANK = 'from_bank' as const;
+/** How a cash move stands in Kas's book (`money_entries.sub_kind`). */
+export type CashEntryKind = CashMoveKind | typeof FROM_BANK;
+
 /** The kinds `money.cash_moved` v1 knew. */
 export const CASH_MOVE_KINDS_V1 = [
   'withdrawal',
@@ -473,14 +486,14 @@ export function isCashOut(kind: string): boolean {
 export const DEFAULT_CASH_OUT_LIMIT = 500_000;
 
 /** Whether a move takes cash out of the drawer (all but change money put in and other income). */
-export function movesOut(kind: CashMoveKind): boolean {
-  return kind !== 'float' && kind !== 'income';
+export function movesOut(kind: CashEntryKind): boolean {
+  return kind !== 'float' && kind !== 'income' && kind !== FROM_BANK;
 }
 
 /** The cash moves that name a category, each from its own list. */
 export const CATEGORY_KINDS = ['expense', 'income'] as const;
 export type CategoryKind = (typeof CATEGORY_KINDS)[number];
-export function hasCategory(kind: CashMoveKind): kind is CategoryKind {
+export function hasCategory(kind: CashEntryKind): kind is CategoryKind {
   return kind === 'expense' || kind === 'income';
 }
 export const MAX_CATEGORIES = 50;

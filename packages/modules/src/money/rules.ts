@@ -24,10 +24,12 @@ import {
 import { storeDayBounds, type SignedOperation } from '@bolusi/schemas';
 
 import { approvedPermitInputs } from '../approvals/permits.js';
+import { isBankMove } from './bank-moves.js';
 import { bookAccountOf, isBookKind, LOAN_DOCUMENT, type BookRecorded } from './books.js';
 import { lockedSettlements, standingSettlements, tookInWindow } from './card-windows.js';
 import {
   CASH_ACCOUNT,
+  FROM_BANK,
   DEFAULT_CASH_OUT_LIMIT,
   DEPOSIT_SETTLING_KINDS,
   DEPOSIT_DOCUMENT_KIND,
@@ -110,6 +112,7 @@ export const MONEY_REFUSALS = defineRefusals(
     'notADrawer',
     'drawerNotYours',
     'sameDrawer',
+    'sameAccount',
     'mainDrawerStays',
     'categoryNotUsable',
     'categoryListInvalid',
@@ -2045,6 +2048,16 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
         details: { entityType: MONEY_ENTRY_ENTITY, entityId: op.entityId },
       });
     }
+    // Money out of an account is the owners' to record, so theirs to take back.
+    if (
+      entry.subKind === FROM_BANK &&
+      !(await ctx.holdsPermission(op.userId, MONEY_PERMISSION.recordAccountMoney))
+    ) {
+      throw refuse('accountMoneyNotAllowed', {
+        code: 'PERMISSION_DENIED',
+        details: { permissionId: MONEY_PERMISSION.recordAccountMoney },
+      });
+    }
     // Only someone who uses the drawer, and for a transfer both drawers, takes a move back.
     await requireDrawerUse(ctx, op, entry.drawer ?? CASH_ACCOUNT);
     if (entry.subKind === 'transfer' && entry.account !== null) {
@@ -2260,6 +2273,14 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
         details: { field: 'account', issue: `${kind} moves only drawer cash` },
       });
     }
+  };
+
+  /** Money out of an account the store uses into a drawer the owner uses. */
+  const bankCashTakenRule: Rule = async (op, ctx) => {
+    await requireFreshEntry(ctx.db, op);
+    const { account, drawer } = payloadOf<{ account: string; drawer: string }>(op);
+    await requireBankSource(ctx, op, account);
+    await requireDrawerOfKind(ctx, op, drawer, await requireAccount(ctx.db, op, drawer));
   };
 
   /** A count is of one of the store's open drawers, by someone who uses it: no money moves by it. */
@@ -2751,6 +2772,7 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
     cashMoveVoidedRule,
     refundPaidRule,
     cashMovedRule,
+    bankCashTakenRule,
     cashCountedRule,
     cashAdjustedRule,
     cardSettledRule,
@@ -3057,6 +3079,64 @@ export const bookRecordedRule: Rule = async (op, { db }) => {
         },
       });
     }
+  }
+};
+
+/** Money leaves a bank account, or what a QRIS or card machine holds: never a drawer (Setor ke bank). */
+async function requireBankSource(
+  ctx: Pick<DrawerCtx, 'db' | 'unheard' | 'stands'>,
+  op: SignedOperation,
+  account: string,
+): Promise<void> {
+  if (isDrawerKind(await requireAccountUsed(ctx, op, account))) {
+    throw refuse('accountNotUsable', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'account', issue: 'not a bank account', account },
+    });
+  }
+}
+
+/** Money between two of the store's accounts: only a bank account receives it. */
+export const bankMovedRule: Rule = async (op, ctx) => {
+  await requireFreshEntry(ctx.db, op);
+  const { account, to } = payloadOf<{ account: string; to: string }>(op);
+  await requireBankSource(ctx, op, account);
+  if ((await requireAccountUsed(ctx, op, to)) !== 'transfer') {
+    throw refuse('accountNotUsable', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'to', issue: 'money moves into a bank account', account: to },
+    });
+  }
+  if (to === account) {
+    throw refuse('sameAccount', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'to', issue: 'a move goes to another account' },
+    });
+  }
+};
+
+/** A charge stands only with its move, from the same command (`bankChargeUnit`). */
+export const bankChargedRule: Rule = async (op, ctx) => {
+  await requireFreshEntry(ctx.db, op);
+  await requireBankSource(ctx, op, payloadOf<{ account: string }>(op).account);
+};
+
+/** A move between accounts or a charge cancelled as a mistake, once. */
+export const bankMoveVoidedRule: Rule = async (op, { db }) => {
+  const entry = await db
+    .selectFrom('moneyOwnerEntries')
+    .select(['kind', 'voidedBy'])
+    .where('id', '=', op.entityId)
+    .where('storeId', '=', storeOf(op))
+    .executeTakeFirst();
+  if (entry === undefined || !isBankMove(entry.kind)) {
+    throw refuse('cashMoveNotFound', {
+      code: 'ENTITY_NOT_FOUND',
+      details: { entityType: MONEY_OWNER_ENTRY_ENTITY, entityId: op.entityId },
+    });
+  }
+  if (entry.voidedBy !== null) {
+    throw refuse('alreadyVoided', { details: { entityId: op.entityId } });
   }
 };
 
