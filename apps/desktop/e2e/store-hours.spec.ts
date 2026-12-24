@@ -93,8 +93,6 @@ for (const [width, height] of [
     await check(`per-day-${size}`);
     await page.getByRole('button', { name: 'Simpan jam buka' }).click();
     await expect(page.getByTestId('toast')).toContainText('Jam buka toko disimpan.');
-    // From the top: the fixed bar would otherwise cover half a row of fields.
-    await page.getByTestId(`${id}.closed.mon`).scrollIntoViewIfNeeded();
     await check(`saved-${size}`);
 
     // Two customers come at 10.00 tomorrow.

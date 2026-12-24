@@ -68,3 +68,24 @@ test('words on the left that happen to end where the button does make no column'
   });
   await audit(page);
 });
+
+// A field 40 px high in a scrolling region, and a button of 36 px standing right of it.
+const fieldBeside = (bar: string) => `<!doctype html>
+  <style>
+    body { margin: 0; font: 16px Arial; color: #18181b }
+    .pane { height: 200px; width: 328px; overflow-y: auto; position: relative }
+    input { box-sizing: border-box; width: 120px; height: 40px; font: inherit; color: inherit; border: 1px solid #71717a; margin: 20px 0 600px 16px; display: block }
+    .bar { ${bar}; padding-left: 146px }
+    button { height: 36px; width: 100px; padding: 0; border-radius: 6px; font: inherit; border: 1px solid #71717a; background: #fff; color: inherit }
+  </style>
+  <div class="pane"><input value="08.00"><div class="bar"><button>Simpan</button></div></div>`;
+
+test('a button beside a field of another height is refused, one on a pinned bar over it is not', async ({
+  page,
+}) => {
+  await page.setContent(fieldBeside('position: absolute; top: 22px; left: 0'));
+  await expect(audit(page)).rejects.toThrow(/uneven-heights/);
+  // The field slides under the bar as the region scrolls: they only happen to be level.
+  await page.setContent(fieldBeside('position: sticky; bottom: 142px; width: 100px'));
+  await audit(page);
+});

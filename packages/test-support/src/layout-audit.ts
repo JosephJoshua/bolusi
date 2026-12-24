@@ -680,8 +680,10 @@ export function auditLayout(
   );
   const scrollerOf = (el: Element): Element | null => {
     for (let up = el.parentElement; up !== null; up = up.parentElement) {
-      const overflow = getComputedStyle(up).overflowY;
-      if (overflow === 'auto' || overflow === 'scroll') return up;
+      const { overflowY, position } = getComputedStyle(up);
+      // A bar pinned inside a scrolling region stays put while the rest slides under it.
+      if (position === 'sticky' || position === 'fixed') return up;
+      if (overflowY === 'auto' || overflowY === 'scroll') return up;
     }
     return null;
   };
