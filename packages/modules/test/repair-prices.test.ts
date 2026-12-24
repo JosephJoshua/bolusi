@@ -410,3 +410,29 @@ test('a row names each brand, and a series it shares, once for its run of phones
     ]),
   ).toBe('Oppo A16, A16s, Samsung Galaxy A12, M12, A12 x');
 });
+
+test('a phone never gets the price of one with a name like it', async () => {
+  const h = await harness(7611);
+  const row = { repairType: 'battery', grade: null };
+  await saveRows(h, [
+    { ...row, models: [{ brand: 'Xiaomi', model: '12' }], amount: 500_000 },
+    { ...row, models: [{ brand: 'Oppo', model: 'A5' }], amount: 200_000 },
+  ]);
+  const amounts = async (brand: string, model: string): Promise<number[]> =>
+    (
+      await h.query(
+        'pricesForModels',
+        { models: [{ brand, model }], repairType: null },
+        h.cashierId,
+      )
+    ).rows.map((one) => (one as { amount: number }).amount);
+  expect(await amounts('Xiaomi', 'Redmi 12')).toEqual([]);
+  expect(await amounts('Samsung', 'A5')).toEqual([]);
+  expect(await amounts('xiaomi', '12')).toEqual([500_000]);
+  // Nor does the owner have to change that row to price the other phone.
+  await saveRows(h, [
+    { ...row, models: [{ brand: 'Xiaomi', model: 'Redmi 12' }], amount: 150_000 },
+  ]);
+  expect(await amounts('Xiaomi', '12')).toEqual([500_000]);
+  expect(await amounts('Xiaomi', 'Redmi 12')).toEqual([150_000]);
+});

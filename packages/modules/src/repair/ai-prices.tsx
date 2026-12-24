@@ -10,7 +10,7 @@ import {
   type PriceStep,
 } from '../screen-kit/price-change.js';
 
-import { sameModelAnySpelling } from './device-models.js';
+import { samePhone } from './device-models.js';
 import { tn } from './i18n.js';
 import { priceAbilities, priceModelsText } from './price-terms.js';
 import { MAX_PRICE_PAGE, type PriceRow } from './prices.queries.js';
@@ -31,7 +31,7 @@ const listedAs = (row: Row, list: readonly PriceRow[]): PriceRow | undefined =>
     row.priceId === null
       ? one.repairType === row.typeId &&
         one.grade === row.gradeId &&
-        one.models.some((model) => row.models.some((asked) => sameModelAnySpelling(model, asked)))
+        one.models.some((model) => row.models.some((asked) => samePhone(model, asked)))
       : one.id === row.priceId &&
         one.repairType === row.typeId &&
         one.grade === row.gradeId &&

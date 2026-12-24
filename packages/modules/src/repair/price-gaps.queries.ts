@@ -10,6 +10,7 @@ import type { QueryContext, QueryPage } from '@bolusi/core';
 import { REPAIR_PERMISSION } from './constants.js';
 import { catalogKeys, phoneKey } from './device-models.js';
 import type { RecordedRepairType } from './intake-options.js';
+import { parseModels } from './price-rows.js';
 import type { RepairDatabase } from './schema.js';
 
 type Qctx = QueryContext<RepairDatabase>;
@@ -61,11 +62,11 @@ export interface GapTicket {
 
 /**
  * The repairs on phones the list does not price, the most common first. `listed` says whether the
- * list prices a repair at a grade for a phone known by any of these catalog keys.
+ * list prices a repair at a grade for the phone of this `phoneKey`.
  */
 export function priceGaps(
   tickets: readonly GapTicket[],
-  listed: (keys: readonly string[], repairType: string, grade: string | null) => boolean,
+  listed: (phone: string, repairType: string, grade: string | null) => boolean,
 ): PriceGapRow[] {
   const gaps = new Map<
     string,
@@ -79,13 +80,13 @@ export function priceGaps(
     }
   >();
   for (const ticket of tickets) {
-    const keys = keysOf(ticket.brand, ticket.model);
-    if (keys.length === 0) continue;
+    const phone = phoneKey(ticket.brand, ticket.model);
+    if (phone === '') continue;
     const types = ticket.types;
     for (const type of types) {
       const grade = type.grade?.item ?? null;
-      if (listed(keys, type.item, grade)) continue;
-      const id = `${type.item}|${grade ?? ''}|${phoneKey(ticket.brand, ticket.model)}`;
+      if (listed(phone, type.item, grade)) continue;
+      const id = `${type.item}|${grade ?? ''}|${phone}`;
       const gap = gaps.get(id) ?? {
         repairType: type.item,
         grade,
@@ -95,13 +96,13 @@ export function priceGaps(
         lastAt: 0,
       };
       const written = `${ticket.brand.trim()} ${ticket.model.trim()}`;
-      const phone = gap.phones.get(written) ?? {
+      const spelling = gap.phones.get(written) ?? {
         brand: ticket.brand.trim(),
         model: ticket.model.trim(),
         n: 0,
       };
-      phone.n += 1;
-      gap.phones.set(written, phone);
+      spelling.n += 1;
+      gap.phones.set(written, spelling);
       gap.count += 1;
       gap.lastAt = Math.max(gap.lastAt, ticket.createdAt);
       if (types.length === 1 && ticket.charged > 0) gap.alone.push(ticket.charged);
@@ -155,19 +156,20 @@ export async function priceGapsHandler(
     const rows = await db
       .selectFrom('repairPriceModels as m')
       .innerJoin('repairPrices as p', 'p.id', 'm.priceId')
-      .select(['m.modelKey', 'p.repairType', 'p.grade'])
+      .select(['p.modelsJson', 'p.repairType', 'p.grade'])
       .where('m.tenantId', '=', tenantId)
       .where('p.tenantId', '=', tenantId)
       .where('p.removed', '=', 0)
       .where('m.modelKey', 'in', allKeys.slice(at, at + 500))
       .execute();
-    for (const row of rows) priced.add(`${row.modelKey}|${row.repairType}|${row.grade ?? ''}`);
+    for (const row of rows) {
+      for (const model of parseModels(row.modelsJson)) {
+        priced.add(`${phoneKey(model.brand, model.model)}|${row.repairType}|${row.grade ?? ''}`);
+      }
+    }
   }
-  const listed = (keys: readonly string[], type: string, grade: string | null): boolean =>
-    keys.some(
-      (key) =>
-        priced.has(`${key}|${type}|`) || (grade !== null && priced.has(`${key}|${type}|${grade}`)),
-    );
+  const listed = (phone: string, type: string, grade: string | null): boolean =>
+    priced.has(`${phone}|${type}|`) || (grade !== null && priced.has(`${phone}|${type}|${grade}`));
 
   // What each servisan charged: its parts and labour.
   const charges = new Map<string, number>();

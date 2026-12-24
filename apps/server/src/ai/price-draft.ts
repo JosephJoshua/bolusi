@@ -11,7 +11,7 @@ import {
   priceModelsText,
   pricesForModels,
   REPAIR_PERMISSION,
-  sameModelAnySpelling,
+  samePhone,
   type PriceAdjust,
   type PriceModel,
 } from '@bolusi/modules/repair';
@@ -228,8 +228,7 @@ export async function draftedRepairPrices(
       if (readings.size > 1) throw whichOf([...readings]);
     }
     const missing = phones.filter(
-      (phone) =>
-        !found.some((row) => row.models.some((model) => sameModelAnySpelling(model, phone))),
+      (phone) => !found.some((row) => row.models.some((model) => samePhone(model, phone))),
     );
     if (found.length === 0 && missing.length === 0) {
       throw new ToolRefusal('The price list has no such price to change.');

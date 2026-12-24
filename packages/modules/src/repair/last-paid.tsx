@@ -9,7 +9,7 @@ import { MONEY_PERMISSION } from '../money/constants.js';
 import { useSettledValue } from '../screen-kit/settled.js';
 
 import { PAST_REPAIRS_LIMIT } from './customer-repairs.js';
-import { sameDeviceModel } from './device-models.js';
+import { samePhone } from './device-models.js';
 import type { IntakeDraft } from './flows.js';
 import { tn } from './i18n.js';
 import { gradeOf, type IntakeOptionLists } from './intake-options.js';
@@ -61,8 +61,7 @@ export async function lastPaid(
     });
     for (const row of page.rows) {
       if (row.outcome !== 'repaired' || row.location !== 'returned') continue;
-      // The catalog's own spelling, letter for letter: a near name can be another phone.
-      if (!sameDeviceModel({ brand: row.deviceBrand, model: row.deviceModel }, asked)) continue;
+      if (!samePhone({ brand: row.deviceBrand, model: row.deviceModel }, asked)) continue;
       const [ticket, money] = await Promise.all([
         rt.query('getTicket', { ticketId: row.id }),
         rt.money.query('documentMoney', { kind: REPAIR_DOCUMENT_KIND, id: row.id }),
