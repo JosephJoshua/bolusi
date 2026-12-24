@@ -1,4 +1,4 @@
-// Kirim ke teknisi luar: the phone leaves for someone else to repair and comes back. It stays this
+// Servis di luar: the phone leaves for someone else to repair and comes back. It stays this
 // store's servisan, but nothing done to the phone itself can be recorded until it is here again.
 import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 

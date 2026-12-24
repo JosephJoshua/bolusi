@@ -100,13 +100,20 @@ out, never stored: `unpriced`, `owed` (price above what the standing store costs
 `settled`, or `overpaid`. `repair.outside_priced` sets the price; `money.cash_moved` with `outsideJob`
 pays; `money.cash_move_voided` takes a payment back.
 
+A repair by another store of the business is one row in `repair_store_jobs`, held by both stores. Each op
+fills only its own columns, so the order they arrive in does not matter: sent (`repair.store_job_sent`,
+with the trip out), taken (`repair.store_job_taken`, with the other store's intake), returned
+(`repair.store_job_returned`, with that servisan's handover, at what it came to) and closed
+(`repair.store_job_closed`, when the first store has the phone again or records it lost). A returned
+bill stands over any `repair.outside_priced`.
+
 | Step                    | Server rule demands                                                                                | Screen offers it when                      |
 | ----------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------ |
 | Ambil (claim)           | open; not already yours; v2 names whom it takes from                                               | open, not yours, not repaired              |
 | Ganti teknisi           | open; new person holds `repair.work`                                                               | open + assign                              |
 | Mulai / Lanjut / Buka   | received, waiting or repaired; holder is the author; a before photo                                | same three outcomes                        |
 | Tunggu sparepart        | received or in repair; a named part (v2) is on the business's list                                 | same                                       |
-| Kirim ke teknisi luar   | received, in repair or waiting, not out already; the counter or its holder; a photo                | same                                       |
+| Servis di luar          | received, in repair or waiting, not out already; the counter or its holder; a photo                | same                                       |
 | HP sudah kembali        | out; the counter or any technician                                                                 | same                                       |
 | Selesai                 | in repair; an after photo since the last start; author holds it (takes over); a claim's reason     | in repair                                  |
 | Ubah alasan kembali     | a warranty claim, repaired; owner or Manajer; a failed part is one the earlier repair took         | same                                       |

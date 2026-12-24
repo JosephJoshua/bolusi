@@ -137,7 +137,9 @@ function withCountTime(spec: OpSpec, signed: readonly SignedOperation[]): OpSpec
 /** What an outside technician asks names the trip back it is for, known only once that is signed. */
 function withTrip(spec: OpSpec, signed: readonly SignedOperation[]): OpSpec {
   if (spec.type !== 'repair.outside_priced') return spec;
-  const back = signed.find((op) => op.type === 'repair.device_came_back');
+  const back = signed.find(
+    (op) => op.type === 'repair.device_came_back' && op.entityId === spec.entityId,
+  );
   return { ...spec, payload: { ...(spec.payload as object), jobId: back?.id } };
 }
 
@@ -186,6 +188,8 @@ const ASKER = id(0x5ff);
 const OTHER_STORE = id(0x700);
 /** Sent from OTHER_STORE by a device the journey does not include, so it is seeded. */
 const INCOMING_TRANSFER = id(0x701);
+/** Another phone OTHER_STORE sent here to repair, by a device not in the journey: seeded. */
+const INCOMING_PHONE = id(0x707);
 /** Asked of this store by OTHER_STORE's device, which the journey does not include: seeded. */
 const DECLINED_REQUEST = id(0x731);
 const ANSWERED_REQUEST = id(0x732);
@@ -214,6 +218,7 @@ function journey(world: ChainWorld): OpSpec[] {
   const claimTicket = id(0x2e4);
   const hopelessTicket = id(0x2e6);
   const outsideTicket = id(0x2e8);
+  const storeTicket = id(0x2ec);
   const note = id(4);
   const screen = {
     item: 'screen',
@@ -1183,6 +1188,71 @@ function journey(world: ChainWorld): OpSpec[] {
         schemaVersion: 2,
       },
       on('repair.outside_priced', { price: 90_000 }),
+    ];
+  };
+  // A sixth goes to the other store and comes back, and one of theirs is repaired here.
+  const repairedByAStore = (): OpSpec[] => {
+    const on = (type: string, payload: Record<string, unknown>): OpSpec => ({
+      ...onTicket(type, payload),
+      entityId: storeTicket,
+    });
+    const onJob = (type: string, entityId: string, payload: Record<string, unknown>): OpSpec => ({
+      type,
+      entityType: 'repair_store_job',
+      entityId,
+      payload,
+    });
+    const job = id(0x708);
+    const number = formatTicketNumber(world.deviceId, 7);
+    return [
+      opened(storeTicket, number, id(0x2ed)),
+      on('repair.device_sent_out', { to: 'Toko B', phone: null, note: '', photo: photo(9) }),
+      onJob('repair.store_job_sent', job, {
+        toStoreId: OTHER_STORE,
+        ticketId: storeTicket,
+        ticketNumber: number,
+        device: {
+          brand: 'Samsung',
+          model: 'Galaxy A14',
+          color: 'Hitam',
+          imei: null,
+          passcode: null,
+        },
+        complaint: 'Mati total',
+        note: '',
+      }),
+      {
+        ...on('repair.device_came_back', {
+          note: '',
+          from: 'Toko B',
+          price: null,
+          storeJobId: job,
+        }),
+        schemaVersion: 3,
+      },
+      onJob('repair.store_job_closed', job, { toStoreId: OTHER_STORE }),
+      on('repair.outside_priced', { price: 40_000 }),
+      // The servisan given up on is the other store's phone: handed back at nothing.
+      onJob('repair.store_job_taken', INCOMING_PHONE, {
+        fromStoreId: OTHER_STORE,
+        ticketId: hopelessTicket,
+      }),
+      {
+        ...onTicket('repair.device_returned', {
+          handoverPhoto: photo(10),
+          signature: photo(11),
+          note: '',
+          unpaidReason: null,
+          checklist: [{ item: 'charger', label: null, kind: 'accessory', done: true }],
+        }),
+        entityId: hopelessTicket,
+        schemaVersion: 3,
+      },
+      onJob('repair.store_job_returned', INCOMING_PHONE, {
+        fromStoreId: OTHER_STORE,
+        price: 0,
+        repaired: false,
+      }),
     ];
   };
   const booking = {
@@ -2457,6 +2527,7 @@ function journey(world: ChainWorld): OpSpec[] {
     },
     ...gaveUp(),
     ...repairedElsewhere(),
+    ...repairedByAStore(),
     // A third phone is stolen from the shelf: an owner closes it as lost (HP hilang).
     opened(lostTicket, formatTicketNumber(world.deviceId, 3), id(0x2e1)),
     {
@@ -3253,6 +3324,20 @@ async function foldJourney(): Promise<ChainWorld> {
       at: 1_726_000_000_000n,
     })
     .execute();
+  await db
+    .insertInto('repairStoreJobs')
+    .values({
+      id: INCOMING_PHONE,
+      tenantId: world.tenantId,
+      storeId: OTHER_STORE,
+      toStoreId: world.storeId,
+      ticketId: id(0x709),
+      ticketNumber: 'B0B-0001',
+      complaint: 'Mati total',
+      sentBy: ASKER,
+      sentAt: 1_726_000_000_000n,
+    })
+    .execute();
   // Two asks from the other store, which this store answers.
   for (const requestId of [DECLINED_REQUEST, ANSWERED_REQUEST]) {
     await db
@@ -3425,17 +3510,17 @@ test('every sampled op is accepted and folds on PostgreSQL', async () => {
     {
       ticketNumber: formatTicketNumber(world.deviceId, 5),
       outcome: 'cancelled',
-      location: 'in_store',
+      location: 'returned',
       downPayment: null,
       repairTypesJson: '[]',
     },
-    {
-      ticketNumber: formatTicketNumber(world.deviceId, 6),
+    ...[6, 7].map((counter) => ({
+      ticketNumber: formatTicketNumber(world.deviceId, counter),
       outcome: 'in_repair',
       location: 'in_store',
       downPayment: null,
       repairTypesJson: '[]',
-    },
+    })),
   ]);
   const notes = await db.selectFrom('notes').select('archived').execute();
   expect(notes).toEqual([{ archived: true }]);

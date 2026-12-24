@@ -97,6 +97,7 @@ import {
   useWorkPhotos,
 } from '../work-steps.js';
 import type { OutsideJob } from '../outside-jobs.js';
+import type { StoreJobOut } from '../store-jobs.js';
 import { usePriceOutsideJob, type OutsidePriceForm } from '../outside-pay.js';
 import { useRepairTypesPick } from '../repair-types-pick.js';
 import { useChangeClaimReason } from '../claim-reason-pick.js';
@@ -1032,37 +1033,61 @@ export function SendDeviceOutDialog({
         }
       >
         <div className="flex flex-col gap-4">
-          {form.known.length === 0 ? null : (
+          {form.places.length === 0 ? null : (
+            <Segmented
+              label={tn('repair.storeJob.who')}
+              options={form.places}
+              value={form.place}
+              onChange={form.setPlace}
+              testId={`${testId}.place`}
+            />
+          )}
+          {form.place === 'store' ? (
             <div className="flex flex-col gap-2">
-              <p className="text-small font-semibold text-text">{tn('repair.outside.known')}</p>
+              <p className="text-small font-semibold text-text">{tn('repair.storeJob.which')}</p>
               <ChipGrid
-                label={tn('repair.outside.known')}
-                options={form.known.map(({ name }) => ({ value: name, label: name }))}
-                isSelected={(name) => name === form.to}
-                onToggle={(name) => form.pick(name === form.to ? null : name)}
-                skipTab
-                testId={`${testId}.known`}
+                label={tn('repair.storeJob.which')}
+                options={form.shops.map(({ id, name }) => ({ value: id, label: name }))}
+                isSelected={(id) => id === form.store}
+                onToggle={(id) => form.setStore(id === form.store ? null : id)}
+                testId={`${testId}.stores`}
               />
             </div>
+          ) : (
+            <>
+              {form.known.length === 0 ? null : (
+                <div className="flex flex-col gap-2">
+                  <p className="text-small font-semibold text-text">{tn('repair.outside.known')}</p>
+                  <ChipGrid
+                    label={tn('repair.outside.known')}
+                    options={form.known.map(({ name }) => ({ value: name, label: name }))}
+                    isSelected={(name) => name === form.to}
+                    onToggle={(name) => form.pick(name === form.to ? null : name)}
+                    skipTab
+                    testId={`${testId}.known`}
+                  />
+                </div>
+              )}
+              <TextField
+                label={tn('repair.outside.name')}
+                value={form.to}
+                onChange={(event) => form.setTo(event.target.value)}
+                maxLength={200}
+                autoComplete="off"
+                autoFocus
+                data-testid={`${testId}.name`}
+              />
+              <TextField
+                label={tn('repair.outside.phone')}
+                value={form.phone}
+                onChange={(event) => form.setPhone(event.target.value)}
+                inputMode="tel"
+                autoComplete="off"
+                error={form.phoneError}
+                data-testid={`${testId}.phone`}
+              />
+            </>
           )}
-          <TextField
-            label={tn('repair.outside.name')}
-            value={form.to}
-            onChange={(event) => form.setTo(event.target.value)}
-            maxLength={200}
-            autoComplete="off"
-            autoFocus
-            data-testid={`${testId}.name`}
-          />
-          <TextField
-            label={tn('repair.outside.phone')}
-            value={form.phone}
-            onChange={(event) => form.setPhone(event.target.value)}
-            inputMode="tel"
-            autoComplete="off"
-            error={form.phoneError}
-            data-testid={`${testId}.phone`}
-          />
           <div className="grid grid-cols-2 gap-4">
             <CaptureTile
               label={tn('repair.outside.photo')}
@@ -1094,11 +1119,18 @@ export function TakeDeviceBackDialog({
   onDone,
   onClose,
   from,
+  storeJob,
 }: StepDialogProps & {
+  /** The repair by another of the business's stores it comes back from; null for anyone else. */
+  readonly storeJob: StoreJobOut | null;
   /** Which phone and from whom (`outsideFrom`); null while the servisan is not read. */
   readonly from: string | null;
 }): React.JSX.Element {
-  const { runner, cost, note, setNote, dirty, submit } = useTakeDeviceBack(ticketId, onDone);
+  const { runner, cost, missing, bill, note, setNote, dirty, submit } = useTakeDeviceBack(
+    ticketId,
+    storeJob,
+    onDone,
+  );
   const leave = useLeaveGuard(stale === null && dirty, onClose);
   return (
     <>
@@ -1115,7 +1147,7 @@ export function TakeDeviceBackDialog({
         onRequestClose={leave.requestClose}
         size="md"
         testId="repair.desk.takeBack"
-        note={cost.missing}
+        note={missing}
         footer={
           <>
             <CancelButton onClick={leave.requestClose} />
@@ -1124,14 +1156,26 @@ export function TakeDeviceBackDialog({
               variant="primary"
               onClick={submit}
               busy={runner.busy}
-              disabled={cost.missing !== null || stale !== null}
+              disabled={missing !== null || stale !== null}
               data-testid="repair.desk.takeBack.submit"
             />
           </>
         }
       >
         <div className="flex flex-col gap-4">
-          <OutsidePriceField form={cost} titled testId="repair.desk.takeBack.cost" />
+          {bill === null ? (
+            <OutsidePriceField form={cost} titled testId="repair.desk.takeBack.cost" />
+          ) : (
+            <div className="flex flex-col gap-1" data-testid="repair.desk.takeBack.bill">
+              <p className="text-small font-semibold text-text">
+                {tn('repair.outside.cost.title')}
+              </p>
+              {bill.amount === null ? null : (
+                <p className="text-title font-semibold text-text">{bill.amount}</p>
+              )}
+              <p className="text-small text-text-muted">{bill.note}</p>
+            </div>
+          )}
           <TextArea
             label={tn('repair.outside.backNote')}
             value={note}
@@ -2042,6 +2086,8 @@ export function HandoverDialog({
     | 'ticketNumber'
     | 'deviceBrand'
     | 'deviceModel'
+    | 'customerName'
+    | 'forStore'
   >;
   readonly customerName: string;
 }): React.JSX.Element {

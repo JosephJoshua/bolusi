@@ -120,6 +120,7 @@ import {
   REPAIR_STORE_UNCOLLECTED_ENTITY,
   REPAIR_STORE_LATE_ENTITY,
   REPAIR_STORE_CLOSURE_ENTITY,
+  REPAIR_STORE_JOB_ENTITY,
   REPAIR_STORE_HOURS_ENTITY,
   REPAIR_STORE_MESSAGES_ENTITY,
   REPAIR_STORE_SKILLS_ENTITY,
@@ -172,6 +173,10 @@ import {
   priceChangeAskedRule,
   bookingArrivedRule,
   storeClosureCancelledRule,
+  storeJobClosedRule,
+  storeJobReturnedRule,
+  storeJobSentRule,
+  storeJobTakenRule,
   bookingRequestedRule,
   bookingAnsweredRule,
   bookingPartSetRule,
@@ -207,6 +212,12 @@ import {
   unrepairableMarkedRule,
 } from './rules.js';
 import type { RepairDatabase } from './schema.js';
+import {
+  storeJobClosedApplier,
+  storeJobReturnedApplier,
+  storeJobSentApplier,
+  storeJobTakenApplier,
+} from './store-jobs.js';
 import { INVENTORY_PERMISSION, MAX_PART_FITS } from '../inventory/constants.js';
 import { MAX_PART_NAME, zPartFit } from '../inventory/operations.js';
 import { zClaimReason } from './claim-reason.js';
@@ -781,6 +792,14 @@ export const deviceSentOutPayload = z
   })
   .strict();
 
+/** The other store of a job, which holds its records beside the store that wrote them. */
+function storeNamed(field: 'toStoreId' | 'fromStoreId') {
+  return (payload: unknown): string | null => {
+    const id = (payload as Partial<Record<typeof field, unknown>>)[field];
+    return typeof id === 'string' ? id : null;
+  };
+}
+
 /** Integer IDR an outside technician asks for a repair; 0 when they ask nothing. */
 export const zOutsidePrice = zMoneyIdr.min(0).max(MAX_LINE_AMOUNT);
 
@@ -791,13 +810,40 @@ export const deviceCameBackPayloadV1 = z.object({ note: zLongText }).strict();
  * The phone is back in the store: from whom, what they said of it, and what they ask for it (null
  * while nobody knows yet).
  */
-export const deviceCameBackPayload = z
+export const deviceCameBackPayloadV2 = z
   .object({
     note: zLongText,
     from: z.string().trim().min(1).max(200),
     price: zOutsidePrice.nullable(),
   })
   .strict();
+
+/** v3: which repair by another of the business's stores it comes back from; null for anyone else. */
+export const deviceCameBackPayload = deviceCameBackPayloadV2
+  .extend({ storeJobId: zUuid.nullable() })
+  .strict();
+
+/** What the other store needs to know of a phone sent to it. Its owner stays the first store's. */
+export const storeJobSentPayload = z
+  .object({
+    toStoreId: zUuid,
+    ticketId: zUuid,
+    ticketNumber: z.string().min(1).max(40),
+    device: zDevice,
+    complaint: z.string().trim().min(1).max(MAX_TEXT),
+    note: zLongText,
+  })
+  .strict();
+
+/** The other store's own servisan for it. */
+export const storeJobTakenPayload = z.object({ fromStoreId: zUuid, ticketId: zUuid }).strict();
+
+/** Integer IDR the other store's servisan came to, and whether the phone was repaired. */
+export const storeJobReturnedPayload = z
+  .object({ fromStoreId: zUuid, price: zOutsidePrice, repaired: z.boolean() })
+  .strict();
+
+export const storeJobClosedPayload = z.object({ toStoreId: zUuid }).strict();
 
 /** What an outside technician asks for one repair (`jobId`), said later or put right. */
 export const outsidePricedPayload = z.object({ jobId: zUuid, price: zOutsidePrice }).strict();
@@ -1269,10 +1315,10 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     conflict: { key: REPAIR_CONFLICT_KEY.location, severity: 'significant' },
   },
   [REPAIR_OP.deviceCameBack]: {
-    // v2 says who it came back from and their price; v1 said neither.
-    schemaVersion: 2,
+    // v2 says who it came back from and their price, v3 which other store's repair it was.
+    schemaVersion: 3,
     payload: deviceCameBackPayload,
-    payloadByVersion: { 1: deviceCameBackPayloadV1 },
+    payloadByVersion: { 1: deviceCameBackPayloadV1, 2: deviceCameBackPayloadV2 },
     reversal: 'Reversed by sending the phone out again (repair.device_sent_out).',
     apply: deviceCameBackApplier,
     rule: deviceCameBackRule,
@@ -1291,6 +1337,52 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     permission: REPAIR_PERMISSION.read,
     read: REPAIR_PERMISSION.read,
     entityType: REPAIR_TICKET_ENTITY,
+  },
+  [REPAIR_OP.storeJobSent]: {
+    schemaVersion: 1,
+    payload: storeJobSentPayload,
+    otherStore: storeNamed('toStoreId'),
+    reversal: 'Reversed by repair.store_job_closed: the first store has the phone again.',
+    apply: storeJobSentApplier,
+    rule: storeJobSentRule,
+    // As sending the phone out: its technician or the counter, which the rule checks.
+    permission: REPAIR_PERMISSION.read,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_STORE_JOB_ENTITY,
+  },
+  [REPAIR_OP.storeJobTaken]: {
+    schemaVersion: 1,
+    payload: storeJobTakenPayload,
+    otherStore: storeNamed('fromStoreId'),
+    reversal: 'Reversed by cancelling the servisan it opened and giving the phone back.',
+    apply: storeJobTakenApplier,
+    rule: storeJobTakenRule,
+    permission: REPAIR_PERMISSION.intake,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_STORE_JOB_ENTITY,
+  },
+  [REPAIR_OP.storeJobReturned]: {
+    schemaVersion: 1,
+    payload: storeJobReturnedPayload,
+    otherStore: storeNamed('fromStoreId'),
+    reversal: 'Replaced by the next handover of the same servisan, once an owner takes one back.',
+    apply: storeJobReturnedApplier,
+    rule: storeJobReturnedRule,
+    permission: REPAIR_PERMISSION.intake,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_STORE_JOB_ENTITY,
+  },
+  [REPAIR_OP.storeJobClosed]: {
+    schemaVersion: 1,
+    payload: storeJobClosedPayload,
+    otherStore: storeNamed('toStoreId'),
+    reversal: 'Final: sending the phone there again is a new job.',
+    apply: storeJobClosedApplier,
+    rule: storeJobClosedRule,
+    // As taking the phone back, or closing its servisan as lost; the rule checks for either.
+    permission: REPAIR_PERMISSION.read,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_STORE_JOB_ENTITY,
   },
   [REPAIR_OP.ticketReopened]: {
     // v2 says why; v1 carried nothing.

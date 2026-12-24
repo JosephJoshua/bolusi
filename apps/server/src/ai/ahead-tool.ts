@@ -24,7 +24,7 @@ const COMING_WHAT = {
   salary: 'gaji',
   thr: 'THR',
   recurring: 'biaya rutin',
-  outside: 'teknisi luar',
+  outside: 'servis di luar',
 } as const;
 
 /** What a step asks of the owner, for the model to say in its own words. */

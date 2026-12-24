@@ -2029,10 +2029,11 @@ came first. The connection needs KlikBCA Bisnis and BCA's approval.
 
 ## Servis di luar: sending a phone out for repair (2026-12-24)
 
-Joseph agreed to the feature. Who may send, and when they are paid, are the recommended answers, not
-confirmed yet.
+Joseph agreed to the feature, that its technician or the counter sends a phone out, that an outside
+technician is paid right away or later, and that when another own store repairs it, the first store
+earns and pays the other.
 
-- "Kirim ke teknisi luar" on a servisan still being worked on: who has the phone (a technician or a
+- "Servis di luar" on a servisan still being worked on: who has the phone (a technician or a
   shop, picked from names used before or typed), their number if known, a note, and a photo of the
   phone as it leaves. It works offline.
 - The counter sends it, or the technician who holds the servisan (any technician when nobody does,
@@ -2040,21 +2041,38 @@ confirmed yet.
 - While it is out the servisan stays this store's and stays open, but nobody can work on it, finish,
   cancel or hand it over. Its price, DP and technician can still change, and an owner can still
   close it as HP hilang.
-- "Di teknisi luar" on the board lists these phones, the longest out first, with who has each and
+- "Servis di luar" on the board lists these phones, the longest out first, with who has each and
   for how many days. Perlu dicek counts those out longer than the store's late days (3 at first). Cek HP does not ask for them, and they are not in a
   technician's number of phones being worked on.
 - Sending it out counts as work started, for the cancel fee.
 - The customer only sees that it is being repaired, not where.
 - Taking it back asks what they charge: an amount, free, or not known yet. The counter or its
   technician fills it in or corrects it later.
-- Paying them is a store cost in Kas that names the repair ("Bayar teknisi"), so the drawer, its
+- Paying them is a store cost in Kas that names the repair ("Bayar servis"), so the drawer, its
   limit, the owner's approval, the receipt photo and an owner's bank account work as for any cost. It
-  can be paid the same day, later, or in parts (recommended answer, not confirmed yet). Cancelling
+  can be paid the same day, later, or in parts. Cancelling
   the cost in Kas makes it owed again.
 - Perlu dicek lists repairs not priced, not paid in full or paid too much, for whoever records store
   costs. Perkiraan uang counts what is owed as due today.
 - The price comes off the technician's commission, which waits until it is known. Laporan Servisan
-  shows it as "Teknisi luar" from the day the phone came back; Laba rugi counts it when it is paid.
+  shows it as "Servis di luar" from the day the phone came back; Laba rugi counts it when it is paid.
+
+**Repaired by another store of the business** (2026-12-24)
+
+- "Toko lain" beside "Teknisi luar" picks one of the business's shops; a Gudang takes none.
+  The first store keeps the customer, the price and its technician's commission.
+- The other store sees "HP dari {toko}" over its board and takes it in with "Terima HP": an ordinary
+  intake with the store as the customer and the phone, its lock and its problem filled in. It repairs
+  it as a servisan of its own, with its own queue, parts, technician's commission and price. The
+  owner of the phone is not told to it.
+- Handing it back, it may leave unpaid without an owner's approval ("Dibayar {toko} nanti"). What that
+  servisan came to is what the first store owes: nobody types or changes it there. If the other store
+  has not synced yet, the first store may fill in a price, which the bill later replaces.
+- The first store pays as for any outside repair, and the other records the money it gets as a payment
+  on its servisan. Neither store records for the other.
+- A phone taken back before it was taken in leaves the other store's list. It works offline at both.
+- Both stores count the repair as revenue, so adding stores together counts it twice; profit does not,
+  once it is paid.
 
 ## Open product choices
 

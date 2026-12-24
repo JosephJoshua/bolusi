@@ -69,9 +69,13 @@
     "storeHoursChanged": "Jam buka toko diubah",
     "storeClosureAdded": "Tanggal tutup toko ditambah",
     "storeClosureCancelled": "Tanggal tutup toko dihapus",
-    "deviceSentOut": "Dikirim ke teknisi luar",
-    "deviceCameBack": "Kembali dari teknisi luar",
-    "outsidePriced": "Biaya teknisi luar diisi"
+    "deviceSentOut": "Dikirim untuk diservis di luar",
+    "deviceCameBack": "Kembali dari servis di luar",
+    "outsidePriced": "Biaya servis di luar diisi",
+    "storeJobSent": "HP dikirim ke toko lain",
+    "storeJobTaken": "HP dari toko lain diterima",
+    "storeJobReturned": "HP diserahkan kembali ke toko asal",
+    "storeJobClosed": "Servis di toko lain ditutup"
   },
   "action": {
     "assign": "Pilih teknisi",
@@ -108,7 +112,7 @@
     "markLost": "Tandai HP hilang",
     "reopenCancelled": "Buka lagi",
     "markUnrepairable": "Tidak dapat diperbaiki",
-    "sendOut": "Kirim ke teknisi luar",
+    "sendOut": "Servis di luar",
     "takeBack": "HP sudah kembali"
   },
   "assign": {
@@ -140,7 +144,7 @@
       "missing": "Tidak ditemukan",
       "remind": "Perlu dikabari",
       "review": "Minta ulasan",
-      "outside": "Di teknisi luar"
+      "outside": "Servis di luar"
     },
     "clearSearch": "Hapus pencarian",
     "checkSync": "Periksa status sinkronisasi",
@@ -163,7 +167,7 @@
       "missing": "Semua HP ditemukan saat cek terakhir.",
       "remind": "Tidak ada pelanggan yang perlu dikabari hari ini.",
       "review": "Tidak ada pelanggan yang perlu dimintai ulasan hari ini.",
-      "outside": "Tidak ada HP di teknisi luar."
+      "outside": "Tidak ada HP yang diservis di luar."
     },
     "missing": "Tidak ditemukan saat cek",
     "reminded": "Dikabari {count} kali",
@@ -458,7 +462,7 @@
     "released": "Dilepas",
     "lost": "Hilang",
     "unrepairable": "Tidak dapat diperbaiki",
-    "outside": "Di teknisi luar"
+    "outside": "Servis di luar"
   },
   "ticket": {
     "history": "Riwayat",
@@ -972,11 +976,16 @@
     "bookingClosed": "Toko tutup di jam itu. Pilih hari atau jam lain.",
     "closureNotFound": "Tanggal tutup ini tidak ada di toko ini.",
     "closureCancelled": "Tanggal tutup ini sudah dihapus.",
-    "outside": "HP ini masih di teknisi luar. Catat HP sudah kembali terlebih dahulu.",
+    "outside": "HP ini masih diservis di luar. Catat HP sudah kembali terlebih dahulu.",
     "notOutside": "HP ini sudah ada di toko.",
     "outsideNotYours": "Hanya kasir atau teknisi yang memegang servisan ini yang dapat mengirim HP ke luar.",
-    "outsideOther": "HP ini sedang di teknisi luar yang lain. Buka lagi servisannya.",
-    "outsideJobNotFound": "Servis luar ini tidak ditemukan. Buka lagi servisannya."
+    "outsideOther": "HP ini sedang di tempat servis yang lain. Buka lagi servisannya.",
+    "outsideJobNotFound": "Servis luar ini tidak ditemukan. Buka lagi servisannya.",
+    "outsidePriceTheirs": "Biaya ini mengikuti tagihan toko yang memperbaiki, jadi tidak dapat diubah di sini.",
+    "storeNotAShop": "Toko itu tidak menerima servisan. Pilih toko lain.",
+    "storeJobNotFound": "Kiriman HP ini tidak ditemukan. Sinkronkan, lalu coba lagi.",
+    "storeJobTakenBack": "Toko asal sudah mengambil kembali HP ini.",
+    "storeJobPrice": "Biaya yang dikirim ke toko asal tidak sama dengan tagihan servisan ini. Buka lagi servisannya."
   },
   "paper": {
     "title": "Kertas nota",
@@ -1622,9 +1631,9 @@
       "photo": "Foto kerusakan",
       "photoHint": "Foto kerusakan · ketuk untuk memperbesar"
     },
-    "outside": "HP lama di teknisi luar",
+    "outside": "HP lama diservis di luar",
     "outsidePay": {
-      "title": "Teknisi luar",
+      "title": "Biaya servis di luar",
       "unpriced": "Biaya {name} belum diisi",
       "owed": "Belum bayar {name}",
       "overpaid": "{name} dibayar lebih",
@@ -3108,7 +3117,7 @@
     "savedBooked": "Jam buka toko disimpan. {count} pelanggan perlu dihubungi di Janji."
   },
   "outside": {
-    "title": "Kirim ke teknisi luar",
+    "title": "Servis di luar",
     "name": "Nama teknisi atau toko",
     "known": "Pernah dikirim ke",
     "phone": "Nomor HP teknisi (opsional)",
@@ -3117,7 +3126,7 @@
     "photo": "Foto HP",
     "needsName": "Tulis nama teknisi atau toko terlebih dahulu.",
     "submit": "Kirim HP",
-    "sent": "HP sudah di teknisi luar.",
+    "sent": "HP sudah dikirim.",
     "row": "Di {name} · {days} hari",
     "rowToday": "Di {name} · hari ini",
     "from": "{device}, dari {name}",
@@ -3132,16 +3141,16 @@
     "back": "HP sudah kembali di toko.",
     "call": "Telepon",
     "cost": {
-      "title": "Biaya teknisi luar",
+      "title": "Biaya servis di luar",
       "asks": "Ada biaya",
       "free": "Gratis",
       "unknown": "Belum tahu"
     },
     "costAmount": "Jumlah biaya",
-    "needsCost": "Pilih biaya teknisi luar.",
+    "needsCost": "Pilih biaya servis di luar.",
     "needsAmount": "Isi jumlah biaya.",
     "costSave": "Simpan biaya",
-    "costSaved": "Biaya teknisi luar disimpan.",
+    "costSaved": "Biaya servis di luar disimpan.",
     "unpriced": "Belum diisi",
     "unpaid": "Belum dibayar",
     "left": "Kurang {amount}",
@@ -3150,7 +3159,33 @@
     "doneBy": "{name} · kembali {day}",
     "fillCost": "Isi biaya",
     "changeCost": "Ubah",
-    "pay": "Bayar teknisi",
+    "pay": "Bayar servis",
     "payReason": "Servis luar {number}, {name}"
+  },
+  "storeJob": {
+    "who": "Siapa yang memperbaiki",
+    "place": {
+      "technician": "Teknisi luar",
+      "store": "Toko lain"
+    },
+    "which": "Toko yang memperbaiki",
+    "needsStore": "Pilih toko yang memperbaiki.",
+    "otherStore": "toko lain",
+    "from": "HP dari {name}",
+    "take": "Terima HP",
+    "all": "Lihat semua ({count} HP)",
+    "title": "HP dikirim toko lain",
+    "notTaken": "Belum diterima di sana",
+    "taken": "Sudah diterima di sana",
+    "repaired": "Sudah selesai diperbaiki",
+    "unrepaired": "Tidak jadi diperbaiki",
+    "bill": "Tagihan dari {name}",
+    "returning": "HP dikirim kembali dari",
+    "billLater": "Terisi otomatis setelah toko itu mencatat HP diserahkan.",
+    "paysLater": "Dibayar {name} nanti",
+    "debt": "Sisa {amount} dicatat sebagai utang {name}.",
+    "number": "Nomor di {name}",
+    "replaceTitle": "Terima HP dari toko lain?",
+    "replaceConfirm": "Terima HP"
   }
 }

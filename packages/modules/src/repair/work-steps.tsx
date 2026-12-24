@@ -22,10 +22,12 @@ import { phoneInvalid } from './contact.js';
 import { phoneText, reopenTarget } from './flows.js';
 import { tn, type RepairKey } from './i18n.js';
 import { REPAIR_DOCUMENT_KIND } from './money-document.js';
-import { statusLabel } from './labels.js';
+import { statusLabel, storeJobBill } from './labels.js';
 import { useOutsidePrice } from './outside-pay.js';
 import { unrepairableFee, type TicketDetailRow } from './queries.js';
 import { useCancelFees, useRepairQuery, useRepairRuntime } from './runtime.js';
+import { useOtherShops } from './store-jobs-view.js';
+import type { StoreJobOut } from './store-jobs.js';
 
 /** What each work-photo step is called and asks for. */
 export const WORK_STAGE_COPY: Readonly<
@@ -302,6 +304,10 @@ export function useSendDeviceOut(ticketId: string, onDone: () => void) {
   const runtime = useRepairRuntime();
   const runner = useActionRunner();
   const [to, setTo] = useState('');
+  /** Another of the business's stores repairs it, instead of someone outside. */
+  const [ownStore, setOwnStore] = useState(false);
+  const [store, setStore] = useState<string | null>(null);
+  const shops = useOtherShops();
   const [phone, setPhone] = useState('');
   const [note, setNote] = useState('');
   const [photo, setPhoto] = useState<MediaRef | null>(null);
@@ -311,22 +317,23 @@ export function useSendDeviceOut(ticketId: string, onDone: () => void) {
   );
   const number = phone.trim();
   const badPhone = number !== '' && phoneInvalid(number);
-  const missing =
-    to.trim() === ''
-      ? tn('repair.outside.needsName')
-      : badPhone
-        ? tn('repair.problem.customerPhone')
-        : photo === null
-          ? tn('repair.release.photoNeeded')
-          : null;
+  const shop = shops.find((one) => one.id === store);
+  const missing = (ownStore ? shop === undefined : to.trim() === '')
+    ? tn(ownStore ? 'repair.storeJob.needsStore' : 'repair.outside.needsName')
+    : !ownStore && badPhone
+      ? tn('repair.problem.customerPhone')
+      : photo === null
+        ? tn('repair.release.photoNeeded')
+        : null;
   const submit = (): void => {
     if (missing !== null || photo === null) return;
     void runner
       .run(() =>
         runtime.run('sendDeviceOut', {
           ticketId,
-          to: to.trim(),
-          phone: number === '' ? null : number,
+          to: ownStore ? (shop?.name ?? '') : to.trim(),
+          toStoreId: ownStore ? (shop?.id ?? null) : null,
+          phone: ownStore || number === '' ? null : number,
           note: note.trim(),
           photo,
           // A technician keeps following what they sent out; the counter leaves it to be assigned.
@@ -341,6 +348,19 @@ export function useSendDeviceOut(ticketId: string, onDone: () => void) {
   };
   return {
     runner,
+    /** Who repairs it: offered only where the business has another shop. */
+    places:
+      shops.length === 0
+        ? []
+        : (['technician', 'store'] as const).map((value) => ({
+            value,
+            label: tn(`repair.storeJob.place.${value}`),
+          })),
+    place: ownStore ? ('store' as const) : ('technician' as const),
+    setPlace: (place: 'technician' | 'store') => setOwnStore(place === 'store'),
+    shops,
+    store,
+    setStore,
     to,
     setTo,
     phone,
@@ -360,21 +380,35 @@ export function useSendDeviceOut(ticketId: string, onDone: () => void) {
       setPhone(formatPhone(who?.phone ?? ''));
     },
     missing,
-    dirty: to.trim() !== '' || number !== '' || note.trim() !== '' || photo !== null,
+    dirty:
+      to.trim() !== '' || store !== null || number !== '' || note.trim() !== '' || photo !== null,
     submit,
   };
 }
 
 /** The phone is back from whoever repaired it elsewhere, with what they said of it and what they ask. */
-export function useTakeDeviceBack(ticketId: string, onDone: () => void) {
+export function useTakeDeviceBack(
+  ticketId: string,
+  storeJob: StoreJobOut | null,
+  onDone: () => void,
+) {
   const runtime = useRepairRuntime();
   const runner = useActionRunner();
   const [note, setNote] = useState('');
   const cost = useOutsidePrice(null, true);
+  const shop = useOtherShops().find((one) => one.id === storeJob?.toStoreId);
+  // Another store's price is its own bill: there is nothing to ask.
+  const missing = storeJob === null ? cost.missing : null;
   const submit = (): void => {
-    if (cost.missing !== null) return;
+    if (missing !== null) return;
     void runner
-      .run(() => runtime.run('takeDeviceBack', { ticketId, note: note.trim(), price: cost.price }))
+      .run(() =>
+        runtime.run('takeDeviceBack', {
+          ticketId,
+          note: note.trim(),
+          price: storeJob === null ? cost.price : null,
+        }),
+      )
       .then((result) => {
         if (result !== undefined) onDone();
       });
@@ -382,6 +416,12 @@ export function useTakeDeviceBack(ticketId: string, onDone: () => void) {
   return {
     runner,
     cost,
+    missing,
+    /** What another store charges, in words; null for anyone else, whose price is asked. */
+    bill:
+      storeJob === null
+        ? null
+        : storeJobBill(storeJob, shop?.name ?? tn('repair.storeJob.otherStore')),
     note,
     setNote,
     dirty: note.trim() !== '' || cost.choice !== null,

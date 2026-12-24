@@ -269,6 +269,7 @@ describe('counter intake', () => {
       bookingId: null,
       aiTurnId: null,
       toldPrice: null,
+      storeJob: null,
     };
     const onDraftChange = vi.fn();
     const screen = await mount(h, h.cashierId, { restoredDraft: draft, onDraftChange });
@@ -1917,6 +1918,7 @@ describe('price and assignment details', () => {
       bookingId: null,
       aiTurnId: null,
       toldPrice: null,
+      storeJob: null,
     };
     const screen = await mount(h, h.cashierId, { restoredDraft: draft });
     type(screen, 'repair.intake.price.amount.0', '150000');
@@ -1958,6 +1960,7 @@ describe('price and assignment details', () => {
       bookingId: null,
       aiTurnId: null,
       toldPrice: null,
+      storeJob: null,
     };
     const runtime = repairRuntimeFor(h, h.cashierId);
     const screen = await mount(h, h.cashierId, {
@@ -2015,6 +2018,7 @@ describe('price and assignment details', () => {
       bookingId: null,
       aiTurnId: null,
       toldPrice: null,
+      storeJob: null,
     };
     const runtime = repairRuntimeFor(h, h.cashierId);
     const asked: string[] = [];

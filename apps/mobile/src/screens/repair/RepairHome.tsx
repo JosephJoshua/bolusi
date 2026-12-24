@@ -412,6 +412,7 @@ export function RepairHome({
       onEmptyChange={setBoardEmpty}
       sections={sections}
       onOpenBookings={() => runLeave(() => setSection('bookings'))}
+      onTakeStoreJob={(draft) => runLeave(() => startIntakeFrom(draft))}
       bulk={bulk}
     />
   );

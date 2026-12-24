@@ -42,6 +42,8 @@ export const REPAIR_BOOKING_LINK_ENTITY = 'repair_booking_link' as const;
 export const REPAIR_STORE_HOURS_ENTITY = 'repair_store_hours' as const;
 /** Dates one store is closed. */
 export const REPAIR_STORE_CLOSURE_ENTITY = 'repair_store_closure' as const;
+/** A phone sent to another of the business's stores to be repaired there. */
+export const REPAIR_STORE_JOB_ENTITY = 'repair_store_job' as const;
 
 export const REPAIR_TABLE = {
   customers: 'repair_customers',
@@ -72,6 +74,7 @@ export const REPAIR_TABLE = {
   storeHours: 'repair_store_hours',
   storeClosures: 'repair_store_closures',
   outsideJobs: 'repair_outside_jobs',
+  storeJobs: 'repair_store_jobs',
 } as const;
 
 export const REPAIR_OP = {
@@ -131,6 +134,14 @@ export const REPAIR_OP = {
   deviceCameBack: 'repair.device_came_back',
   /** What the outside technician asks for a repair of theirs, filled in later or put right. */
   outsidePriced: 'repair.outside_priced',
+  /** The phone went to another of the business's stores, which sees it coming. */
+  storeJobSent: 'repair.store_job_sent',
+  /** The other store took it in, as a servisan of its own. */
+  storeJobTaken: 'repair.store_job_taken',
+  /** The other store gave it back, with what its servisan came to. */
+  storeJobReturned: 'repair.store_job_returned',
+  /** The first store has it again, or closed its servisan: nothing is expected of the other. */
+  storeJobClosed: 'repair.store_job_closed',
   /** The counter corrects what intake wrote down about the phone or the customer. */
   ticketDetailsCorrected: 'repair.ticket_details_corrected',
   intakeOptionsChanged: 'repair.intake_options_changed',

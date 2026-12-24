@@ -61,26 +61,34 @@ async function snap(shots: number): Promise<void> {
   await expect(camera).toBeHidden();
 }
 
+/** Opens the made-up store on the board, set up by `demo` (`stores=1`: its other stores send phones). */
+async function start(width: number, height: number, demo = ''): Promise<void> {
+  const env = { ...process.env, BOLUSI_DESKTOP_DEMO: '1', BOLUSI_DESKTOP_DATA_DIR: DATA_DIR };
+  const args = ['--no-sandbox', '--use-fake-device-for-media-stream'];
+  app = await electron.launch(
+    INSTALLED === undefined
+      ? { args: [...args, `${import.meta.dirname}/..`], env }
+      : { executablePath: INSTALLED, args, env },
+  );
+  page = await app.firstWindow();
+  page.on('dialog', (dialog) => void dialog.dismiss().catch(() => undefined));
+  await page.setViewportSize({ width, height });
+  await toBoard(page);
+  await page.evaluate((query) => {
+    window.localStorage.clear();
+    if (query !== '') window.localStorage.setItem('bolusi.demo.attention', query);
+  }, demo);
+  await page.reload();
+  await toBoard(page);
+}
+
 for (const [width, height] of [
   [1024, 520],
   [1366, 768],
 ] as const) {
   test(`sent out and taken back at ${String(width)}×${String(height)}`, async () => {
     test.setTimeout(120_000);
-    const env = { ...process.env, BOLUSI_DESKTOP_DEMO: '1', BOLUSI_DESKTOP_DATA_DIR: DATA_DIR };
-    const args = ['--no-sandbox', '--use-fake-device-for-media-stream'];
-    app = await electron.launch(
-      INSTALLED === undefined
-        ? { args: [...args, `${import.meta.dirname}/..`], env }
-        : { executablePath: INSTALLED, args, env },
-    );
-    page = await app.firstWindow();
-    page.on('dialog', (dialog) => void dialog.dismiss().catch(() => undefined));
-    await page.setViewportSize({ width, height });
-    await toBoard(page);
-    await page.evaluate(() => window.localStorage.clear());
-    await page.reload();
-    await toBoard(page);
+    await start(width, height);
     const size = `${String(width)}x${String(height)}`;
     await page.getByTestId('desktop.person').click();
     await page.getByRole('menuitem', { name: 'Budi Santoso' }).click();
@@ -90,7 +98,7 @@ for (const [width, height] of [
     await page.getByText('Maria Kogoya').click();
     await page.getByTestId('repair.desk.ticket.more').click();
     await check(`more-${size}`);
-    await page.getByRole('menuitem', { name: 'Kirim ke teknisi luar' }).click();
+    await page.getByRole('menuitem', { name: 'Servis di luar' }).click();
     const submit = page.getByTestId('repair.desk.sendOut.submit');
     await expect(submit).toBeDisabled();
     await check(`empty-${size}`);
@@ -108,7 +116,7 @@ for (const [width, height] of [
     await check(`ticket-${size}`);
 
     await page.getByTestId('repair.desk.board.search').fill('');
-    await page.getByRole('tab', { name: /Di teknisi luar/ }).click();
+    await page.getByRole('tab', { name: /Servis di luar/ }).click();
     await expect(page.getByText('Pak Budi, Sinar Cell').first()).toBeVisible();
     await check(`board-${size}`);
     await page.getByText('Maria Kogoya').first().click();
@@ -134,7 +142,7 @@ for (const [width, height] of [
     await page.getByTestId('repair.desk.outsidePrice.submit').click();
     await expect(job).toContainText('250.000');
     await page.getByTestId('repair.desk.ticket.more').click();
-    await page.getByRole('menuitem', { name: 'Kirim ke teknisi luar' }).click();
+    await page.getByRole('menuitem', { name: 'Servis di luar' }).click();
     await page.getByTestId('repair.desk.sendOut.known').getByText('Pak Budi, Sinar Cell').click();
     await expect(page.getByTestId('repair.desk.sendOut.phone')).toHaveValue(/3456/);
     await check(`known-${size}`);
@@ -150,7 +158,7 @@ for (const [width, height] of [
     await page.getByTestId('repair.desk.board.search').fill('K7Q-0011');
     await page.getByText('Maria Kogoya').click();
     await page.getByTestId('repair.desk.ticket.more').click();
-    await page.getByRole('menuitem', { name: 'Kirim ke teknisi luar' }).click();
+    await page.getByRole('menuitem', { name: 'Servis di luar' }).click();
     await page.getByTestId('repair.desk.sendOut.name').fill('Pak Budi, Sinar Cell');
     await page.getByTestId('repair.desk.sendOut.photo').click();
     await snap(1);
@@ -162,7 +170,7 @@ for (const [width, height] of [
     await page.getByTestId('repair.desk.takeBack.submit').click();
     await expect(job).toContainText('250.000');
     await page.getByTestId('nav.attention').click();
-    await page.getByRole('tab', { name: /Teknisi luar/ }).click();
+    await page.getByRole('tab', { name: /[Ss]ervis di luar/ }).click();
     const row = page.locator('[data-testid^="repair.desk.attention.outsidePays.row."]').first();
     await expect(row).toContainText('Belum bayar Pak Budi');
     await check(`attention-${size}`);
@@ -175,5 +183,62 @@ for (const [width, height] of [
       /^Servis luar K7Q-.*Pak Budi/,
     );
     await check(`pay-${size}`);
+  });
+
+  test(`repaired by another own store at ${String(width)}×${String(height)}`, async () => {
+    test.setTimeout(120_000);
+    await start(width, height, 'stores=1');
+    const size = `${String(width)}x${String(height)}`;
+    // A phone another store sent waits over the board; taking it in fills in the store and the phone.
+    const sent = page.getByTestId('repair.desk.board.incoming.0');
+    await expect(sent).toContainText('HP dari Toko Jayapura');
+    await check(`incoming-${size}`);
+    await sent.getByRole('button', { name: 'Terima HP' }).click();
+    await expect(page.getByTestId('repair.desk.intake.name')).toHaveValue('Toko Jayapura');
+    await expect(page.getByTestId('repair.desk.intake.model')).toHaveValue('Galaxy A54');
+    await expect(page.getByTestId('repair.desk.intake.complaint')).toHaveValue(
+      'Mati total setelah kena air',
+    );
+    await check(`incoming-intake-${size}`);
+    await page.getByTestId('nav.repair').click();
+
+    // One repaired here for another store goes back unpaid, with no owner asked.
+    await page.getByTestId('repair.desk.board.search').fill('K7Q-0009');
+    await page.getByText('Toko Manokwari').first().click();
+    await expect(page.getByTestId('repair.desk.ticket.forStore')).toContainText(/M2K-.?0031/);
+    await check(`theirs-${size}`);
+    await page.getByTestId('repair.desk.ticket.action.handover').click();
+    await expect(page.getByTestId('repair.desk.handover.unpaidReason')).toHaveValue(
+      'Dibayar Toko Manokwari nanti',
+    );
+    await check(`theirs-handover-${size}`);
+    await page
+      .getByTestId('repair.desk.handover')
+      .getByRole('button', { name: 'Kembali', exact: true })
+      .click();
+
+    // And one of this store's goes to another, whose bill is what it costs.
+    await page.getByTestId('repair.desk.board.search').fill('K7Q-0011');
+    await page.getByText('Maria Kogoya').click();
+    await page.getByTestId('repair.desk.ticket.more').click();
+    await page.getByRole('menuitem', { name: 'Servis di luar' }).click();
+    await page.getByRole('radio', { name: 'Toko lain' }).click();
+    await check(`store-empty-${size}`);
+    await page.getByTestId('repair.desk.sendOut.stores').getByText('Toko Manokwari').click();
+    await page.getByTestId('repair.desk.sendOut.photo').click();
+    await snap(1);
+    await page.mouse.move(0, 0);
+    await check(`store-ready-${size}`);
+    await page.getByTestId('repair.desk.sendOut.submit').click();
+    await expect(page.getByText('Toko Manokwari').first()).toBeVisible();
+    await check(`store-ticket-${size}`);
+    await page.getByRole('button', { name: 'HP sudah kembali' }).first().click();
+    await expect(page.getByTestId('repair.desk.takeBack.bill')).toContainText('350.000');
+    await check(`store-back-${size}`);
+    await page.getByTestId('repair.desk.takeBack.submit').click();
+    const job = page.getByTestId('repair.desk.ticket.outsideJob.0');
+    await expect(job).toContainText('350.000');
+    await job.scrollIntoViewIfNeeded();
+    await check(`store-owed-${size}`);
   });
 }

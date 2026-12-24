@@ -81,6 +81,7 @@ import {
   demoRoleOf,
   demoBusy,
   demoMessaging,
+  demoBetweenStores,
   demoNewStore,
   demoNewHere,
   demoOwnPhone,
@@ -435,6 +436,9 @@ function AppMode({
       : demoRepairRuntime(repairRole, {
           now: HARNESS_NOW,
           messaging: demoMessaging(typeof window === 'undefined' ? '' : window.location.search),
+          betweenStores: demoBetweenStores(
+            typeof window === 'undefined' ? '' : window.location.search,
+          ),
           labelSheets: true,
           newStore: demoNewStore(typeof window === 'undefined' ? '' : window.location.search),
           newHere: demoNewHere(typeof window === 'undefined' ? '' : window.location.search),

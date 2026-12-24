@@ -60,6 +60,7 @@ import {
   useSendsMessages,
 } from '../runtime.js';
 
+import { intakeTitle } from '../store-jobs-view.js';
 import {
   ConditionStep,
   CustomerStep,
@@ -296,7 +297,7 @@ export function IntakeWizard({
       chrome={chrome}
       // Staff hand the phone over mid-intake: the colleague switches in here and carries on.
       account
-      title={tn(draft.claimOf === null ? 'repair.action.newIntake' : 'repair.warrantyClaim.title')}
+      title={intakeTitle(draft)}
       onBack={back}
       help={stepHelp}
       scrollKey={step}

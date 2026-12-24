@@ -2312,6 +2312,7 @@ function CounterPages({
                 : 'claim'
           }
           onStartClaim={startIntakeFrom}
+          onTakeStoreJob={visiting ? undefined : startIntakeFrom}
           onOpenPart={openPartPage}
           onRecordCost={recordCost}
           onOpenSyncStatus={onOpenSyncStatus}

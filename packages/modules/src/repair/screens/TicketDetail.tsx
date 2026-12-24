@@ -91,6 +91,7 @@ import {
   warrantyLine,
   outcomeText,
   outcomeTextLabel,
+  forStoreFact,
   outsideFact,
   outsideFrom,
 } from '../labels.js';
@@ -410,6 +411,7 @@ export function TicketDetail({
         <TakeDeviceBackStep
           {...stepProps}
           from={outsideFrom(ticket)}
+          storeJob={ticket?.storeJob ?? null}
           onDone={() => {
             closeStep();
             setDone(tn('repair.outside.back'));
@@ -1117,6 +1119,7 @@ export function TicketDetail({
         : null;
     const cancelled = row.outcome === 'cancelled';
     const outside = outsideFact(row, now());
+    const theirs = forStoreFact(row);
     return (
       <View testID={`${testID}.content`}>
         {/* On a tablet the photos and history sit beside the record instead of under it. */}
@@ -1247,7 +1250,7 @@ export function TicketDetail({
                 <FactGrid>
                   {outside === null ? null : (
                     <Fact
-                      label={tn('repair.outside.at')}
+                      label={outside.label}
                       value={outside.who}
                       action={
                         row.outPhone === null ? undefined : (
@@ -1268,6 +1271,7 @@ export function TicketDetail({
                       ))}
                     </Fact>
                   )}
+                  {theirs === null ? null : <Fact {...theirs} wide testID={`${testID}.forStore`} />}
                   {outsideJobs.map((one, index) => (
                     <Fact
                       key={one.job.id}

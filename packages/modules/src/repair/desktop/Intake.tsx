@@ -103,6 +103,7 @@ import { OwnershipVideoField } from './video.js';
 import { GradePicker } from './GradePicker.js';
 
 import { ActionError, focusSoon } from '../../screen-kit/desktop/index.js';
+import { intakeTitle } from '../store-jobs-view.js';
 import { ModelPhoto, MoneyField, photoLabels, rupiahText, usePhotoState } from './parts.js';
 
 /** The sections in page order; the phone's review step is the summary column here. */
@@ -321,9 +322,7 @@ export function IntakePage({
   return (
     <div ref={pageRef} className="flex min-h-0 flex-1 flex-col" data-testid="repair.desk.intake">
       <PageHeader
-        title={tn(
-          draft.claimOf === null ? 'repair.action.newIntake' : 'repair.warrantyClaim.title',
-        )}
+        title={intakeTitle(draft)}
         onBack={requestLeave}
         backLabel={t('core.action.back')}
         trail={[{ key: 'repair', label: tn('repair.board.title'), onSelect: requestLeave }]}

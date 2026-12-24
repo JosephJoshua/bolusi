@@ -83,6 +83,7 @@ import {
   VIEW_STATUS,
   type BoardDue,
   type BoardView,
+  type IntakeDraft,
   type TicketStatus,
 } from '../flows.js';
 import { reminderStepLine, statusLabel, outcomeText, outsideLine } from '../labels.js';
@@ -90,6 +91,7 @@ import { flaggedMissing, lastCheckText, showsPhoneCheck } from '../phone-check.j
 import type { PhoneCheckRow } from '../queries.js';
 import { StatusChip, repairStyles } from './parts.js';
 import { BookingsTodayStrip } from './Bookings.js';
+import { IncomingPhones } from './IncomingPhones.js';
 import { TechnicianWorkSheet } from './TechnicianWorkSheet.js';
 import {
   TickMark,
@@ -148,6 +150,8 @@ export interface RepairBoardProps {
   readonly sections?: ReactNode;
   /** Opens "Janji", from the line that says who booked for today. */
   readonly onOpenBookings?: (() => void) | undefined;
+  /** Starts the intake of a phone another store sent here. */
+  readonly onTakeStoreJob?: ((draft: IntakeDraft) => void) | undefined;
   /**
    * Ticking servisan (a long press) to give them to one technician together. Held by the screen
    * above, so the ticks outlive the step that gives them. Left out, the board ticks nothing.
@@ -206,6 +210,7 @@ export function RepairBoard({
   onFilterStep,
   sections,
   onOpenBookings,
+  onTakeStoreJob,
   bulk,
   onEmptyChange,
   testID = 'repair.board',
@@ -720,6 +725,9 @@ export function RepairBoard({
           the count on Janji stays in sight. */}
       {onOpenBookings === undefined || !can.intake || searching || view !== 'active' ? null : (
         <BookingsTodayStrip now={now} onOpen={onOpenBookings} testID={`${testID}.today`} />
+      )}
+      {onTakeStoreJob === undefined || !can.intake || searching || view !== 'active' ? null : (
+        <IncomingPhones onTake={onTakeStoreJob} testID={`${testID}.incoming`} />
       )}
       <List
         // A new view or search starts at the top, not at the depth the last list was scrolled to.

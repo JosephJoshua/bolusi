@@ -10,6 +10,7 @@ import {
   formatPhone,
   formatSignedMoney,
   joinFactsWhole,
+  keepCodeWhole,
   keepNumbersWhole,
   translateOpType,
 } from '@bolusi/i18n';
@@ -17,6 +18,7 @@ import {
 import type { DetailChange } from './applier.js';
 import { zClaimReason, type ClaimReason } from './claim-reason.js';
 import type { TicketDetailRow, TicketEventRow, TicketSummaryRow } from './queries.js';
+import type { StoreJobOut } from './store-jobs.js';
 import {
   MAX_PICKUP_REMINDERS,
   REPAIR_OP,
@@ -481,10 +483,10 @@ export function outsideLine(
 export function outsideFact(
   ticket: Pick<
     TicketDetailRow,
-    'location' | 'outAt' | 'outTo' | 'outPhone' | 'outByName' | 'events'
+    'location' | 'outAt' | 'outTo' | 'outPhone' | 'outByName' | 'events' | 'storeJob'
   >,
   now: number,
-): { readonly who: string; readonly lines: readonly string[] } | null {
+): { readonly label: string; readonly who: string; readonly lines: readonly string[] } | null {
   const days = outsideDays(ticket, now);
   if (days === null || ticket.outAt === null || ticket.outTo === null) return null;
   const time = formatDayTimeInText(ticket.outAt);
@@ -494,9 +496,13 @@ export function outsideFact(
       : tn('repair.outside.sinceBy', { time, name: ticket.outByName });
   const trips = ticket.events.filter((event) => event.kind === REPAIR_OP.deviceSentOut);
   const note = trips.at(-1)?.detail['note'];
+  // Once the other store handed it back it is on its way here, not there.
+  const returning = (ticket.storeJob?.returnedAt ?? null) !== null;
   return {
+    label: tn(returning ? 'repair.storeJob.returning' : 'repair.outside.at'),
     who: ticket.outTo,
     lines: [
+      ...(ticket.storeJob === null ? [] : [storeJobLine(ticket.storeJob)]),
       ...(ticket.outPhone === null ? [] : [keepNumbersWhole(formatPhone(ticket.outPhone))]),
       days === 0 ? sent : `${sent} · ${tn('repair.outside.days', { days })}`,
       ...(typeof note === 'string' && note !== '' ? [note] : []),
@@ -833,4 +839,36 @@ export function intakeDownPaymentError(
   return problems.includes('downPaymentDeposit') && deposit !== null
     ? tm('money.pay.problem.deposit', { amount: formatMoney(deposit.left) })
     : undefined;
+}
+
+/** Where a phone at another store stands, as this store's servisan says it. */
+export function storeJobLine(job: StoreJobOut): string {
+  if (job.returnedAt !== null) {
+    return tn(job.repaired === true ? 'repair.storeJob.repaired' : 'repair.storeJob.unrepaired');
+  }
+  return tn(job.takenAt === null ? 'repair.storeJob.notTaken' : 'repair.storeJob.taken');
+}
+
+/** What store `name` charges for the phone being taken back: theirs, never typed here. */
+export function storeJobBill(
+  job: StoreJobOut,
+  name: string,
+): { readonly amount: string | null; readonly note: string } {
+  if (job.price === null) return { amount: null, note: tn('repair.storeJob.billLater') };
+  return {
+    amount: job.price === 0 ? tn('repair.outside.cost.free') : formatMoney(job.price),
+    note: tn('repair.storeJob.bill', { name }),
+  };
+}
+
+/** A servisan opened for another store, its customer here: that store's own number for the phone. */
+export function forStoreFact(
+  ticket: Pick<TicketDetailRow, 'forStore' | 'customerName'>,
+): { readonly label: string; readonly value: string } | null {
+  const number = ticket.forStore?.ticketNumber;
+  if (number === undefined || number === null) return null;
+  return {
+    label: tn('repair.storeJob.number', { name: ticket.customerName }),
+    value: keepCodeWhole(number),
+  };
 }

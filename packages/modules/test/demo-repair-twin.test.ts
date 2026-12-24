@@ -95,6 +95,8 @@ async function read(w: World) {
     claims: ticket.claims.length,
     out: ticket.outAt === null ? 0 : 1,
     trips: ticket.outsideJobs.length,
+    atStore: ticket.storeJob === null ? 0 : 1,
+    theirBills: ticket.outsideJobs.filter((job: { theirBill: boolean }) => job.theirBill).length,
     outsidePrice: ticket.outsideJobs.reduce(
       (sum: number, job: { price: number | null }) => sum + (job.price ?? -1),
       0,
@@ -608,6 +610,24 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   'sent out, back, then finished': async (w) => (await sendOut(w), await comeBack(w), finish(w)),
   'back though it was here': (w) => comeBack(w),
   'sent out, back at a price': async (w) => (await sendOut(w), comeBack(w, { price: 90_000 })),
+  'sent to another store': (w) => sendOut(w, { toStoreId: NOBODY }),
+  'sent to this very store': (w) => sendOut(w, { toStoreId: w.storeId }),
+  // What the other store charges is its own to say: a price typed here is not kept.
+  'back from another store at a price': async (w) => (
+    await sendOut(w, { toStoreId: NOBODY }),
+    comeBack(w, { price: 90_000 })
+  ),
+  'back from another store, then priced': async (w) => (
+    await sendOut(w, { toStoreId: NOBODY }),
+    await comeBack(w),
+    priceTrip(w)
+  ),
+  'sent to another store, then lost': async (w) => (
+    await sendOut(w, { toStoreId: NOBODY }),
+    lose(w)
+  ),
+  'taken in for another store that sent nothing': (w) =>
+    open(w, { storeJob: { id: NOBODY, fromStoreId: NOBODY } }),
   'back, then priced': async (w) => (await sendOut(w), await comeBack(w), priceTrip(w)),
   'back, priced by a technician who does not hold it': async (w) => (
     await claim(w, {}, 'owner'),

@@ -281,7 +281,7 @@
     "receiptRetake": "Foto ulang",
     "photoUnavailable": "Belum ada di perangkat ini",
     "photoMismatch": "Foto rusak",
-    "receiptHintOutside": "Foto nota teknisi luar. Tanpa nota, foto HP yang diservis.",
+    "receiptHintOutside": "Foto nota servis. Tanpa nota, foto HP yang diservis.",
     "receiptHintScan": "Foto nota untuk mengisi otomatis. Tanpa nota, foto barang yang dibeli."
   },
   "settle": {
@@ -925,7 +925,7 @@
       "salary": "Sudah dihitung: gaji {amount} {day}.",
       "thr": "Sudah dihitung: THR {amount} {day}.",
       "recurring": "Sudah dihitung: {name} {amount} {day}.",
-      "outside": "Sudah dihitung: teknisi luar {name} {amount} {day}."
+      "outside": "Sudah dihitung: servis di luar {name} {amount} {day}."
     },
     "most": "Agar tetap aman, keluarkan paling banyak {amount}.",
     "orderMost": "Agar tetap aman, pesan paling banyak {amount}.",

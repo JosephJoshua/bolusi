@@ -67,6 +67,7 @@ import { readyToCollect, standingOf, stepAllowed } from './machine.js';
 import type { MoneyDatabase } from '../money/schema.js';
 import { REPAIR_DOCUMENT_KIND } from './money-document.js';
 import type { OutsideJob } from './outside-jobs.js';
+import { openStoreJob, storeJobHere, type StoreJobHere, type StoreJobOut } from './store-jobs.js';
 import type { RepairDatabase } from './schema.js';
 import { customerSearchSource, ticketSearchSource } from './search.js';
 import { deviceCode } from './ticket-number.js';
@@ -281,6 +282,10 @@ export interface TicketDetailRow extends TicketSummaryRow {
   readonly events: readonly TicketEventRow[];
   /** Its repairs by outside technicians and what each asks, oldest first (outside-jobs.ts). */
   readonly outsideJobs: readonly OutsideJob[];
+  /** Where it stands at another of the business's stores; null while no store of ours has it. */
+  readonly storeJob: StoreJobOut | null;
+  /** The other store's phone this servisan is about; null for a customer's own. */
+  readonly forStore: StoreJobHere | null;
 }
 
 // ── shared pieces ──────────────────────────────────────────────────────────────────────────────
@@ -1269,13 +1274,21 @@ export async function getTicketHandler(
     .execute();
 
   const outsideJobs = await qctx.db
-    .selectFrom('repairOutsideJobs')
-    .select(['id', 'technician', 'backAt', 'price'])
-    .where('ticketId', '=', input.ticketId)
-    .where('storeId', '=', qctx.storeId)
-    .orderBy('backAt', 'asc')
-    .orderBy('id', 'asc')
+    .selectFrom('repairOutsideJobs as j')
+    .leftJoin('repairStoreJobs as s', 's.id', 'j.storeJobId')
+    .select(['j.id', 'j.technician', 'j.backAt', 'j.price', 's.price as billed'])
+    .where('j.ticketId', '=', input.ticketId)
+    .where('j.storeId', '=', qctx.storeId)
+    .orderBy('j.backAt', 'asc')
+    .orderBy('j.id', 'asc')
     .execute();
+  const here = {
+    tenantId: qctx.tenantId,
+    storeId: qctx.storeId ?? '',
+    ticketId: input.ticketId,
+  };
+  const storeJob = await openStoreJob(qctx.db, here);
+  const forStore = await storeJobHere(qctx.db, here);
 
   const assignedTo = (event: (typeof events)[number]): string | null => {
     if (event.kind !== REPAIR_OP.technicianAssigned) return null;
@@ -1375,7 +1388,10 @@ export async function getTicketHandler(
           technician: job.technician,
           backAt: Number(job.backAt),
           price: job.price === null ? null : Number(job.price),
+          theirBill: job.billed !== null,
         })),
+        storeJob,
+        forStore,
       },
     ],
     nextCursor: null,
