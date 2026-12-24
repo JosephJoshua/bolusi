@@ -9,7 +9,7 @@ export interface DayRange {
 }
 
 /** The store's midnight at the start of a yyyy-mm-dd day, as epoch ms. */
-function dayStart(day: string, plusDays = 0): number {
+export function dayStart(day: string, plusDays = 0): number {
   const [year, month, date] = day.split('-').map(Number) as [number, number, number];
   return storeTime(year, month, date + plusDays);
 }

@@ -20,7 +20,10 @@
     "leaveVoided": "Cuti atau izin dihapus",
     "scheduleSet": "Jadwal karyawan diatur",
     "clockCorrected": "Absen yang terlupa ditambahkan",
-    "clockCorrectionVoided": "Absen tambahan dihapus"
+    "clockCorrectionVoided": "Absen tambahan dihapus",
+    "thrTermsSet": "Data THR karyawan diatur",
+    "extraRecorded": "THR atau bonus dicatat",
+    "extraVoided": "THR atau bonus dibatalkan"
   },
   "refusal": {
     "notStaff": "Orang ini tidak bekerja di toko ini.",
@@ -43,7 +46,7 @@
     "salaryAboveTerms": "Melebihi gaji yang diatur untuk karyawan ini.",
     "salaryBelowTermsNote": "Tulis alasan jika gaji lebih kecil dari gaji yang diatur.",
     "commissionAboveOwed": "Komisi tidak sesuai. Buka lagi pembayaran gaji untuk melihat angka terbaru.",
-    "paidNotTotal": "Jumlah dibayar harus gaji ditambah komisi dikurangi cicilan.",
+    "paidNotTotal": "Jumlah dibayar harus gaji ditambah komisi dan bonus, dikurangi potongan.",
     "zeroAdjustment": "Masukkan jumlah selain nol.",
     "writeOffOwners": "Hanya pemilik yang dapat menghapus kasbon.",
     "otherStore": "Pengaturan ini milik toko lain.",
@@ -64,7 +67,15 @@
     "ownClock": "Absen Anda sendiri ditambahkan oleh atasan.",
     "ownSchedule": "Jadwal Anda sendiri diatur oleh atasan.",
     "clockTime": "Jam absen harus sudah lewat dan paling lama dua bulan lalu.",
-    "clockNotFound": "Absen tambahan ini tidak ditemukan."
+    "clockNotFound": "Absen tambahan ini tidak ditemukan.",
+    "bonusNotOpen": "Bonus ini sudah dibayar atau dibatalkan. Buka lagi Bayar gaji.",
+    "thrNotSet": "Pilih terlebih dahulu hari raya dan hari pertama kerja karyawan ini.",
+    "thrPaid": "THR untuk hari raya ini sudah dibayar.",
+    "thrDayOutOfRange": "Hari raya ini terlalu jauh dari hari ini.",
+    "thrChangedNote": "Tulis alasan jika jumlah THR diubah.",
+    "startDayAhead": "Hari pertama kerja tidak boleh setelah hari ini.",
+    "extraNotFound": "THR atau bonus ini tidak ditemukan di toko ini.",
+    "extraSettled": "Ini sudah dihitung di pembayaran gaji. Batalkan terlebih dahulu gaji itu."
   },
   "place": {
     "title": "Gaji"
@@ -111,7 +122,11 @@
     "dues": "Setor untuk {month}: {parts}",
     "duesBpjs": "BPJS {amount} (termasuk bagian toko)",
     "duesTax": "PPh 21 {amount}",
-    "duesOff": "BPJS dan PPh 21 tidak aktif"
+    "duesOff": "BPJS dan PPh 21 tidak aktif",
+    "bonus": "Bonus {amount}",
+    "thrDue": "THR {amount}, paling lambat {date}",
+    "thrLate": "THR {amount} terlambat, batasnya {date}",
+    "thrUnset": "THR {count} karyawan belum diatur"
   },
   "person": {
     "salary": "Gaji per bulan",
@@ -163,7 +178,10 @@
     "bpjs": "Potongan BPJS",
     "bpjsStore": "Bagian toko {amount}",
     "pph21": "Potongan PPh 21",
-    "pph21Refund": "Kelebihan PPh 21"
+    "pph21Refund": "Kelebihan PPh 21",
+    "bonus": "Bonus",
+    "cancelThr": "Batalkan THR {amount} ({date})",
+    "cancelBonus": "Batalkan bonus {amount} ({date})"
   },
   "kasbon": {
     "title": "Beri kasbon",
@@ -233,7 +251,8 @@
     "pph21Refund": "Kelebihan PPh 21 dikembalikan",
     "pph21Ter": "Tarif efektif {rate}% dari {amount}.",
     "pph21Year": "Dihitung untuk setahun, dikurangi yang sudah dipotong.",
-    "pph21Settled": "PPh 21 (hitung setahun)"
+    "pph21Settled": "PPh 21 (hitung setahun)",
+    "bonus": "Bonus"
   },
   "terms": {
     "title": "Gaji dan komisi",
@@ -293,7 +312,13 @@
     "reason": "Alasan",
     "missingReason": "Tulis alasannya.",
     "done": "Dibatalkan.",
-    "writtenOff": "Sisa kasbon dihapus."
+    "writtenOff": "Sisa kasbon dihapus.",
+    "thrTitle": "Batalkan THR {amount}?",
+    "thrMessage": "THR ini terhitung belum dibayar lagi.",
+    "thrConfirm": "Batalkan THR",
+    "bonusTitle": "Batalkan bonus {amount}?",
+    "bonusMessage": "Bonus ini dianggap tidak pernah diberikan.",
+    "bonusConfirm": "Batalkan bonus"
   },
   "discard": {
     "title": "Buang perubahan ini?",
@@ -323,7 +348,8 @@
       "kasbon": "Sisa kasbon",
       "toPay": "Gaji bersih",
       "bpjs": "BPJS",
-      "pph21": "PPh 21"
+      "pph21": "PPh 21",
+      "bonus": "Bonus"
     },
     "overpaid": "Lebih bayar",
     "close": "Tutup"
@@ -591,5 +617,61 @@
     "removeConfirm": "Hapus",
     "removeKeep": "Kembali",
     "removed": "Absen tambahan dihapus."
+  },
+  "thr": {
+    "title": "THR dan bonus",
+    "holiday": {
+      "natal": "Natal",
+      "idulFitri": "Idul Fitri",
+      "nyepi": "Nyepi",
+      "waisak": "Waisak",
+      "imlek": "Imlek"
+    },
+    "about": "sekitar {day}",
+    "unset": "Hari raya untuk THR belum dipilih.",
+    "set": "Atur THR",
+    "change": "Ubah data THR",
+    "forHoliday": "Hari raya",
+    "basisFull": "Satu bulan gaji",
+    "basisPart": "{months} dari 12 bulan kerja",
+    "dueBy": "Paling lambat dibayar {date}.",
+    "late": "Terlambat dibayar. Batasnya {date}.",
+    "next": "THR berikutnya: {holiday}",
+    "given": "THR {holiday} {year}",
+    "pay": "Bayar THR",
+    "payTitle": "Bayar THR {name}",
+    "payAmount": "THR yang dibayar",
+    "note": "Alasan jumlah diubah",
+    "taxHint": "PPh 21 dipotong di gaji berikutnya.",
+    "missingAmount": "Isi jumlahnya.",
+    "missingNote": "Tulis alasan jumlah diubah.",
+    "doneFor": "THR {name} sudah dibayar.",
+    "formTitle": "THR {name}",
+    "startDay": "Hari pertama kerja",
+    "formHint": "Setelah 12 bulan kerja, THR satu bulan gaji. Sebelum itu, dihitung per bulan kerja.",
+    "save": "Simpan",
+    "missingHoliday": "Pilih hari raya.",
+    "missingStart": "Pilih hari pertama kerja.",
+    "done": "Data THR {name} disimpan.",
+    "byRule": "THR sesuai aturan",
+    "setShort": "Atur"
+  },
+  "bonus": {
+    "give": "Beri bonus",
+    "title": "Bonus {name}",
+    "amount": "Jumlah bonus",
+    "reason": "Alasan",
+    "when": "Dibayar",
+    "now": "Sekarang",
+    "withPay": "Bersama gaji",
+    "saveLater": "Tambahkan ke gaji",
+    "saveEmpty": "Beri bonus",
+    "missingAmount": "Isi jumlah bonus.",
+    "missingReason": "Tulis alasannya.",
+    "doneNow": "Bonus {name} sudah dibayar.",
+    "doneLater": "Bonus {name} dibayar bersama gaji.",
+    "given": "Bonus: {reason}",
+    "waiting": "Belum dibayar, ikut Bayar gaji",
+    "paidWith": "Bersama gaji {month}"
   }
 }

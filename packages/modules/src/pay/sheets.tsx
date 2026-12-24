@@ -32,6 +32,11 @@ export function paySheet(
               header: tpay('pay.desk.col.commission'),
               value: (row) => rowFigures(row)?.commission ?? null,
             },
+            {
+              kind: 'rp',
+              header: tpay('pay.desk.col.bonus'),
+              value: (row) => rowFigures(row)?.bonus ?? null,
+            },
           ] satisfies SheetColumn<PayRow>[])
         : []),
       ...(seesPay && seesKasbon

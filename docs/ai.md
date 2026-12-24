@@ -426,7 +426,7 @@ too, until Tutup bulan (bookkeeping) keeps a month.
 at most three steps, and the page, the card on Ringkasan and Tanya AI (`cash_forecast`) say the same.
 
 - Known, on its own day: supplier bills (overdue = today, no due date = 30 days after it was billed), pay
-  as Gaji works it out, and Biaya rutin.
+  as Gaji works it out with a bonus waiting for it, each THR on its last day, and Biaya rutin.
 - Usual, from the last 4 to 8 whole weeks: money in per weekday, lowered towards a weak week; daily costs;
   buying goods beyond the bills already known; what the owners take out.
 - Not counted: what customers owe (said beside it), new loans, moves between stores. An account recorded

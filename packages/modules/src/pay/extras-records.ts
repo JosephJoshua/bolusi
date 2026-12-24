@@ -1,0 +1,142 @@
+// The THR and bonus records as of a moment: someone's THR terms, the holidays they were paid for,
+// and what their next payout takes with it. Read by the rules, the commands and the queries, so all
+// of them work out the same payout (thr.ts).
+import type { ReadonlyProjectionDb } from '@bolusi/core';
+import { storeDayOf } from '@bolusi/schemas';
+
+import { salaryAt } from './bpjs-records.js';
+import type { PayDatabase } from './schema.js';
+import {
+  extrasFor,
+  THR_HOLIDAYS,
+  thrDue,
+  type PayoutExtras,
+  type ThrDue,
+  type ThrHoliday,
+  type ThrTerms,
+} from './thr.js';
+
+type Db = ReadonlyProjectionDb<PayDatabase>;
+interface Scope {
+  readonly tenantId: string;
+  readonly storeId: string;
+}
+
+export function holidayOf(value: string): ThrHoliday {
+  return THR_HOLIDAYS.find((one) => one === value) ?? 'natal';
+}
+
+/** Someone's THR terms at a store as of `at`, and when they were first set; null while none are. */
+export async function thrTermsAt(
+  db: Db,
+  scope: Scope,
+  userId: string,
+  at: number,
+): Promise<{ readonly terms: ThrTerms; readonly firstSetAt: number } | null> {
+  const rows = await db
+    .selectFrom('payThrTerms')
+    .select(['holiday', 'startDay', 'setAt'])
+    .where('tenantId', '=', scope.tenantId)
+    .where('storeId', '=', scope.storeId)
+    .where('userId', '=', userId)
+    .where('setAt', '<=', at)
+    .orderBy('setAt', 'desc')
+    .orderBy('id', 'desc')
+    .execute();
+  const last = rows[0];
+  if (last === undefined) return null;
+  return {
+    terms: { holiday: holidayOf(last.holiday), startDay: last.startDay },
+    firstSetAt: Number(rows[rows.length - 1]!.setAt),
+  };
+}
+
+/** The THR standing for someone at a store: their ids and the holidays they were for. */
+export async function standingThr(
+  db: Db,
+  scope: Scope,
+  userId: string,
+): Promise<readonly { readonly id: string; readonly holidayDay: string }[]> {
+  const rows = await db
+    .selectFrom('payExtras')
+    .select(['id', 'holidayDay'])
+    .where('tenantId', '=', scope.tenantId)
+    .where('storeId', '=', scope.storeId)
+    .where('userId', '=', userId)
+    .where('kind', '=', 'thr')
+    .where('voidedAt', 'is', null)
+    .execute();
+  return rows.map((row) => ({ id: row.id, holidayDay: row.holidayDay ?? '' }));
+}
+
+/** The next THR someone is to be paid as of `at` (thr.ts `thrDue`). */
+export async function thrDueAt(
+  db: Db,
+  scope: Scope,
+  userId: string,
+  at: number,
+): Promise<ThrDue | null> {
+  const set = await thrTermsAt(db, scope, userId, at);
+  if (set === null) return null;
+  return thrDue({
+    terms: set.terms,
+    since: storeDayOf(set.firstSetAt),
+    salary: await salaryAt(db, scope, userId, at),
+    today: storeDayOf(at),
+    paidFor: (await standingThr(db, scope, userId)).map((row) => row.holidayDay),
+  });
+}
+
+/** Each THR and bonus a standing payout settled, with that payout's id. */
+export async function settledExtras(
+  db: Db,
+  scope: Scope,
+  userId: string,
+): Promise<ReadonlyMap<string, string>> {
+  const payouts = await db
+    .selectFrom('payPayouts')
+    .select(['id', 'extrasJson'])
+    .where('tenantId', '=', scope.tenantId)
+    .where('storeId', '=', scope.storeId)
+    .where('userId', '=', userId)
+    .where('voidedAt', 'is', null)
+    .where('extrasJson', '!=', '[]')
+    .execute();
+  return new Map(
+    payouts.flatMap((row) =>
+      (JSON.parse(row.extrasJson) as string[]).map((id) => [id, row.id] as const),
+    ),
+  );
+}
+
+/** What a payout for `month` made at `at` takes with it (thr.ts `extrasFor`). */
+export async function openExtras(
+  db: Db,
+  scope: Scope,
+  userId: string,
+  at: number,
+  month: string,
+): Promise<PayoutExtras> {
+  const settled = await settledExtras(db, scope, userId);
+  const rows = await db
+    .selectFrom('payExtras')
+    .select(['id', 'amount', 'account', 'createdAt'])
+    .where('tenantId', '=', scope.tenantId)
+    .where('storeId', '=', scope.storeId)
+    .where('userId', '=', userId)
+    .where('voidedAt', 'is', null)
+    .where('createdAt', '<=', at)
+    .orderBy('createdAt')
+    .orderBy('id')
+    .execute();
+  return extrasFor(
+    month,
+    rows
+      .filter((row) => !settled.has(row.id))
+      .map((row) => ({
+        ...row,
+        amount: Number(row.amount),
+        createdAt: Number(row.createdAt),
+      })),
+  );
+}

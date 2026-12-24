@@ -334,6 +334,8 @@
     "choose": "Pilih tanggal",
     "previous": "Bulan sebelumnya",
     "next": "Bulan berikutnya",
+    "previousYear": "Tahun sebelumnya",
+    "nextYear": "Tahun berikutnya",
     "pickEnd": "Pilih tanggal akhir"
   }
 }

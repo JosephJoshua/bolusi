@@ -1519,7 +1519,11 @@
       "salaryChanged": "The salary had changed to {set}. Cancel it in Pay, then pay again.",
       "bpjsChanged": "The BPJS settings had changed. Check what was held back in Pay.",
       "taxChanged": "The PPh 21 settings had changed. Check what was held back in Pay.",
-      "overLimit": "Kasbon now {amount}, above the Manajer limit. Check it in Pay."
+      "overLimit": "Kasbon now {amount}, above the Manajer limit. Check it in Pay.",
+      "thr": "THR",
+      "bonusChanged": "The bonus was already paid or cancelled on another device. Check it in Pay.",
+      "thrPaid": "THR was paid twice. Get the money back, then cancel one of them in Pay.",
+      "thrChanged": "The salary or first day of work changed. Check the THR amount in Pay."
     },
     "transferLost": {
       "title": "Lost in transfer",
@@ -1556,6 +1560,10 @@
     },
     "recurring": {
       "title": "Monthly costs to record"
+    },
+    "thr": {
+      "title": "THR",
+      "what": "THR for {name}"
     },
     "handoverPhoto": {
       "title": "Handover photo differs",

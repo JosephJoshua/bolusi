@@ -1519,7 +1519,11 @@
       "salaryChanged": "Gaji sudah diubah menjadi {set}. Batalkan di Gaji, lalu bayar ulang.",
       "bpjsChanged": "Pengaturan BPJS sudah diubah. Periksa potongannya di Gaji.",
       "taxChanged": "Pengaturan PPh 21 sudah diubah. Periksa potongannya di Gaji.",
-      "overLimit": "Total kasbon {amount}, melebihi batas Manajer. Periksa di Gaji."
+      "overLimit": "Total kasbon {amount}, melebihi batas Manajer. Periksa di Gaji.",
+      "thr": "THR",
+      "bonusChanged": "Bonusnya sudah dibayar atau dibatalkan di perangkat lain. Periksa di Gaji.",
+      "thrPaid": "THR dibayar dua kali. Minta kembali uangnya, lalu batalkan salah satunya di Gaji.",
+      "thrChanged": "Gaji atau hari pertama kerja sudah diubah. Periksa jumlah THR di Gaji."
     },
     "transferLost": {
       "title": "Hilang dalam Kiriman",
@@ -1556,6 +1560,10 @@
     },
     "recurring": {
       "title": "Biaya rutin belum dicatat"
+    },
+    "thr": {
+      "title": "THR",
+      "what": "THR {name}"
     },
     "handoverPhoto": {
       "title": "Foto serah terima berbeda",

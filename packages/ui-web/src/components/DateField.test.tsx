@@ -105,3 +105,27 @@ test('a date filter takes its span as two days on one month', () => {
   // Earlier than the first: the span runs from it to the first.
   expect(onChange).toHaveBeenLastCalledWith({ from: '2026-12-04', to: '2026-12-10' });
 });
+
+test('a field for a day years back moves by the year too', () => {
+  const field = (years?: { previous: string; next: string }) => (
+    <DateField
+      label="Hari pertama kerja"
+      value={null}
+      onChange={() => undefined}
+      now={storeTime(2026, 12, 17)}
+      max={storeTime(2026, 12, 17)}
+      say={String}
+      labels={{ ...labels, years }}
+      startOpen
+      testId="date"
+    />
+  );
+  const { rerender } = render(field());
+  expect(screen.queryByTestId('date.month.previousYear')).toBeNull();
+  rerender(field({ previous: 'Tahun sebelumnya', next: 'Tahun berikutnya' }));
+  expect((screen.getByTestId('date.month.nextYear') as HTMLButtonElement).disabled).toBe(true);
+  fireEvent.click(screen.getByTestId('date.month.previousYear'));
+  fireEvent.click(screen.getByTestId('date.month.previousYear'));
+  expect(screen.getByTestId('date.month.year').textContent).toBe('2024');
+  expect(screen.getByTestId('date.month.title').textContent).toBe('Desember');
+});

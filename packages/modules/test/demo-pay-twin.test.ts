@@ -4,7 +4,7 @@
  * drawer they leave. Each step here is done in both stores, by the same person: they refuse for the
  * same reason, or both let it through and the drawer, the kasbon and what is owed move the same.
  */
-import { storeClock, storeTime } from '@bolusi/schemas';
+import { storeClock, storeDayOf, storeTime } from '@bolusi/schemas';
 import { expect, test } from 'vitest';
 
 import { payModule } from '../src/index.js';
@@ -77,6 +77,8 @@ async function read(w: World) {
     kasbon: kasbon.balance,
     commission: person.commission.owed,
     paid: person.paidThisMonth ? 1 : 0,
+    waiting: person.extras.bonus,
+    given: person.given.filter((row: { voidedAt: number | null }) => row.voidedAt === null).length,
   };
 }
 
@@ -113,6 +115,32 @@ const adjust = as('adjustCommission', (w) => ({
   amount: 50_000,
   reason: 'Bonus',
 }));
+/** `by` days from today. */
+const dayFrom = (w: World, by: number) => storeDayOf(w.now() + by * 86_400_000);
+const thrTerms = as('setThrTerms', (w) => ({ holiday: 'natal', startDay: dayFrom(w, -800) }));
+const thr = as('payThr', (w) => ({
+  userId: w.worker,
+  amount: 2_000_000,
+  account: 'cash',
+  holiday: 'natal',
+  holidayDay: dayFrom(w, 30),
+  note: null,
+}));
+const settled = async (w: World, over: Fields = {}) =>
+  w.pay('owner').run('setThrTerms', {
+    userId: w.worker,
+    holiday: 'natal',
+    startDay: dayFrom(w, -800),
+    ...over,
+  });
+const bonus = as('giveBonus', (w) => ({
+  userId: w.worker,
+  amount: 250_000,
+  account: 'cash',
+  reason: 'Penjualan bagus',
+}));
+const unextra = async (w: World, given: Fields, handed = true, role: DemoRepairRole = 'owner') =>
+  w.pay(role).run('voidExtra', { extraId: given['extraId'], handed, ...REASON });
 const leave = as('recordLeave', (w) => ({
   userId: w.worker,
   kind: 'cuti',
@@ -383,6 +411,78 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   },
   'pay that is not there cancelled': (w) =>
     w.pay('owner').run('voidPayout', { payoutId: NOBODY, repaymentId: null, paid: 1, ...REASON }),
+
+  // ── THR and bonus ──
+  'a holiday set by a manager': (w) => thrTerms(w, { userId: w.worker }, 'manager'),
+  'their own holiday set by an owner': (w) => thrTerms(w, { userId: w.userOf('owner') }),
+  'a holiday of someone who does not work here': (w) => thrTerms(w, { userId: NOBODY }),
+  'a first day of work still ahead': (w) => settled(w, { startDay: dayFrom(w, 1) }),
+  'a THR': async (w) => (await settled(w), thr(w)),
+  'a THR by a manager': async (w) => (await settled(w), thr(w, {}, 'manager')),
+  'a THR with no holiday set': (w) => thr(w),
+  'a THR for themselves': (w) => thr(w, { userId: w.userOf('owner') }),
+  'a THR for someone who does not work here': (w) => thr(w, { userId: NOBODY }),
+  'a THR twice for one holiday': async (w) => (await settled(w), twice(() => thr(w))),
+  'a THR of another amount with no note': async (w) => (
+    await settled(w),
+    thr(w, { amount: 1_500_000 })
+  ),
+  'a THR of another amount with a note': async (w) => (
+    await settled(w),
+    thr(w, { amount: 1_500_000, note: 'Sebagian sudah dibayar' })
+  ),
+  'a THR for part of a year': async (w) => {
+    await settled(w, { startDay: dayFrom(w, 30 - 200) });
+    return thr(w, { amount: 1_000_000 });
+  },
+  'a THR for a holiday too far off': async (w) => (
+    await settled(w),
+    thr(w, { holidayDay: dayFrom(w, 201) })
+  ),
+  'a THR from a bank': async (w) => (await settled(w), thr(w, { account: w.bank })),
+  'a THR of more than the drawer holds': async (w) => (
+    await settled(w),
+    thr(w, { amount: 90_000_000, note: 'Lebih' })
+  ),
+  'a THR cancelled': async (w) => (await settled(w), unextra(w, await thr(w))),
+  'a THR cancelled, then paid again': async (w) => {
+    await settled(w);
+    await unextra(w, await thr(w));
+    return thr(w);
+  },
+  'a bonus': (w) => bonus(w),
+  'a bonus by a manager': (w) => bonus(w, {}, 'manager'),
+  'a bonus for themselves': (w) => bonus(w, { userId: w.userOf('owner') }),
+  'a bonus for someone who does not work here': (w) => bonus(w, { userId: NOBODY }),
+  "a bonus from the owner's own money": (w) => bonus(w, { account: 'owner_capital' }),
+  'a bonus from an account that is not there': (w) => bonus(w, { account: `account:${NOBODY}` }),
+  "a bonus with the next month's pay": (w) => bonus(w, { account: null }),
+  "a bonus paid with the month's pay": async (w) => (
+    await bonus(w, { account: null }),
+    payMonth(w)
+  ),
+  'a waiting bonus cancelled': async (w) => unextra(w, await bonus(w, { account: null }), false),
+  'a bonus cancelled twice': async (w) => {
+    const given = await bonus(w);
+    return twice(() => unextra(w, given));
+  },
+  'a bonus cancelled by a manager': async (w) => unextra(w, await bonus(w), true, 'manager'),
+  'a bonus cancelled once a month was paid on it': async (w) => {
+    const given = await bonus(w);
+    await payMonth(w);
+    return unextra(w, given);
+  },
+  'a bonus cancelled after that pay was': async (w) => {
+    const given = await bonus(w, { account: null });
+    await w.pay('owner').run('voidPayout', { ...(await paid(w)), ...REASON });
+    return unextra(w, given, false);
+  },
+  'a bonus cancelled after its drawer was settled': async (w) => {
+    const given = await bonus(w);
+    await settledCount(w);
+    return unextra(w, given);
+  },
+  'a bonus that is not there cancelled': (w) => unextra(w, { extraId: NOBODY }),
 
   // ── the store's settings ──
   'the sales commission set': async (w) => {

@@ -36,6 +36,7 @@ import {
 } from './pph21.js';
 import { ptkpAt, taxContextAt, taxOnAt, taxYearSoFar } from './pph21-records.js';
 import { MONTH_PATTERN, PAY_PERMISSION } from './constants.js';
+import { holidayOf, openExtras, settledExtras, thrDueAt, thrTermsAt } from './extras-records.js';
 import { lastPayRecord } from './leavers.js';
 import {
   NO_PAY_HISTORY,
@@ -45,6 +46,14 @@ import {
   type PayMonthDue,
 } from './payday.js';
 import type { PayDatabase } from './schema.js';
+import {
+  NO_EXTRAS,
+  type ExtraKind,
+  type PayoutExtras,
+  type ThrDue,
+  type ThrHoliday,
+  type ThrTerms,
+} from './thr.js';
 
 type Qctx = QueryContext<PayDatabase>;
 
@@ -212,6 +221,7 @@ function byPersonTotal(
             taxGross: sum.taxGross + one.taxGross,
             taxPension: sum.taxPension + one.taxPension,
             taxMethod: one.taxMethod,
+            bonus: sum.bonus + one.bonus,
             deduction: sum.deduction + one.deduction,
             paid: sum.paid + one.paid,
           },
@@ -241,6 +251,12 @@ export interface PayPersonRow {
   readonly bpjs: BpjsFigures;
   /** The month's PPh 21 context; `NO_TAX_CONTEXT` while it is off. */
   readonly tax: TaxContext;
+  /** The THR and bonus the month's payout takes with it; nothing once it is paid. */
+  readonly extras: PayoutExtras;
+  /** Whether an owner set whose holiday their THR goes with. */
+  readonly thrSet: boolean;
+  /** The next THR to pay them; null while none can be worked out. */
+  readonly thrDue: ThrDue | null;
   /** Their latest pay record at this store (`lastPayRecord`); null when they have none. */
   readonly lastPayRecord: number | null;
 }
@@ -295,6 +311,7 @@ async function payPeopleHandler(
               'pph21',
               'taxGross',
               'taxPension',
+              'bonus',
             ])
             .where('tenantId', '=', qctx.tenantId)
             .where('storeId', '=', qctx.storeId ?? '')
@@ -315,6 +332,7 @@ async function payPeopleHandler(
               taxGross: Number(row.taxGross),
               taxPension: Number(row.taxPension),
               taxMethod: taxMethodOf(row.month, false),
+              bonus: Number(row.bonus),
               deduction: Number(row.deduction),
               paid: Number(row.paid),
             } satisfies PayoutFigures,
@@ -341,6 +359,11 @@ async function payPeopleHandler(
       tax: taxOn
         ? await taxContextAt(qctx.db, scopeOf(qctx), userId, at, month, taxMethodOf(month, false))
         : NO_TAX_CONTEXT,
+      extras: paid.has(userId)
+        ? NO_EXTRAS
+        : await openExtras(qctx.db, scopeOf(qctx), userId, at, month),
+      thrSet: (await thrTermsAt(qctx.db, scopeOf(qctx), userId, at)) !== null,
+      thrDue: await thrDueAt(qctx.db, scopeOf(qctx), userId, at),
       lastPayRecord: await lastPayRecord(dbOf(qctx), scopeOf(qctx), userId, at, {
         earned,
         sold,
@@ -403,6 +426,27 @@ export interface UnpaidMonth {
   readonly month: string;
   readonly bpjs: BpjsFigures;
   readonly tax: TaxContext;
+  readonly extras: PayoutExtras;
+}
+
+/** One THR or bonus, standing or cancelled. */
+export interface ExtraRow {
+  readonly id: string;
+  readonly kind: ExtraKind;
+  readonly amount: number;
+  /** Null for a bonus that goes with a month's pay. */
+  readonly account: string | null;
+  readonly note: string | null;
+  /** The day of the holiday a THR was for. */
+  readonly holidayDay: string | null;
+  readonly holiday: ThrHoliday | null;
+  readonly createdBy: string;
+  readonly createdAt: number;
+  readonly voidedAt: number | null;
+  readonly voidReason: string | null;
+  /** The month whose pay settled it (paid it out, or counted its PPh 21); null while none has. */
+  readonly settledIn: string | null;
+  readonly drawerSettled: boolean;
 }
 
 export interface PayoutRow {
@@ -413,6 +457,7 @@ export interface PayoutRow {
   readonly bpjs: number;
   readonly bpjsStore: number;
   readonly pph21: number;
+  readonly bonus: number;
   readonly deduction: number;
   readonly paid: number;
   readonly account: string;
@@ -477,6 +522,50 @@ export interface PayStatement {
   readonly paidThisMonth: boolean;
   /** The other months still open for a payout, oldest first (payday.ts `unpaidMonths`). */
   readonly unpaid: readonly UnpaidMonth[];
+  /** The THR and bonus the month's payout takes with it. */
+  readonly extras: PayoutExtras;
+  /** Every THR and bonus given them, newest first. */
+  readonly given: readonly ExtraRow[];
+  /** Whose holiday their THR goes with and their first day of work; null while an owner set none. */
+  readonly thrTerms: ThrTerms | null;
+  readonly thrDue: ThrDue | null;
+}
+
+/** The THR and bonus given someone, newest first, each with the month whose pay settled it. */
+async function givenTo(
+  qctx: Qctx,
+  userId: string,
+  payouts: readonly PayoutRow[],
+): Promise<readonly ExtraRow[]> {
+  const scope = scopeOf(qctx);
+  const settled = await settledExtras(qctx.db, scope, userId);
+  const months = new Map(payouts.map((row) => [row.id, row.month]));
+  const rows = (
+    await qctx.db
+      .selectFrom('payExtras')
+      .selectAll()
+      .where('tenantId', '=', scope.tenantId)
+      .where('storeId', '=', scope.storeId)
+      .where('userId', '=', userId)
+      .orderBy('createdAt', 'desc')
+      .orderBy('id', 'desc')
+      .execute()
+  ).map((row): ExtraRow => ({
+    id: row.id,
+    kind: row.kind === 'thr' ? 'thr' : 'bonus',
+    amount: Number(row.amount),
+    account: row.account,
+    note: row.note,
+    holiday: row.holiday === null ? null : holidayOf(row.holiday),
+    holidayDay: row.holidayDay,
+    createdBy: row.createdBy,
+    createdAt: Number(row.createdAt),
+    voidedAt: row.voidedAt === null ? null : Number(row.voidedAt),
+    voidReason: row.voidReason,
+    settledIn: months.get(settled.get(row.id) ?? '') ?? null,
+    drawerSettled: false,
+  }));
+  return withDrawerSettled(qctx, rows, (row) => row.account ?? '');
 }
 
 async function payPersonHandler(
@@ -509,6 +598,7 @@ async function payPersonHandler(
     bpjs: Number(row.bpjs),
     bpjsStore: Number(row.bpjsStore),
     pph21: Number(row.pph21),
+    bonus: Number(row.bonus),
     deduction: Number(row.deduction),
     paid: Number(row.paid),
     account: row.account,
@@ -550,7 +640,13 @@ async function payPersonHandler(
   const history = (await historiesOf(qctx, [input.userId])).get(input.userId) ?? NO_PAY_HISTORY;
   const unpaid: UnpaidMonth[] = [];
   for (const of of unpaidMonths(storeDayOf(at), history, taxOn)) {
-    if (of !== month) unpaid.push({ month: of, bpjs: bpjsNow, tax: await taxFor(of) });
+    if (of === month) continue;
+    unpaid.push({
+      month: of,
+      bpjs: bpjsNow,
+      tax: await taxFor(of),
+      extras: await openExtras(qctx.db, scope, input.userId, at, of),
+    });
   }
   const statement: PayStatement = {
     userId: input.userId,
@@ -578,6 +674,13 @@ async function payPersonHandler(
     month,
     paidThisMonth: thisMonth !== undefined,
     unpaid,
+    extras:
+      thisMonth === undefined
+        ? await openExtras(qctx.db, scope, input.userId, at, month)
+        : NO_EXTRAS,
+    given: await givenTo(qctx, input.userId, payouts),
+    thrTerms: (await thrTermsAt(qctx.db, scope, input.userId, at))?.terms ?? null,
+    thrDue: await thrDueAt(qctx.db, scope, input.userId, at),
   };
   return { rows: [statement], nextCursor: null };
 }
@@ -888,6 +991,59 @@ export const advancesByIdQuery = {
   },
 } as const;
 
+/** A THR or bonus the server flagged. */
+export interface FlaggedExtraRow {
+  readonly id: string;
+  readonly userId: string;
+  /** Their name on this device; null for someone it does not know. */
+  readonly name: string | null;
+  readonly kind: ExtraKind;
+  readonly amount: number;
+  readonly createdBy: string;
+  readonly createdByName: string | null;
+  readonly createdAt: number;
+  readonly voidedAt: number | null;
+}
+
+/** THR and bonus by id, for the ones the server flagged in Perlu dicek (stands-flags.ts). */
+export const extrasByIdQuery = {
+  name: 'extrasById',
+  permission: PAY_PERMISSION.read,
+  input: repaymentsByIdInput,
+  handler: async (
+    input: z.output<typeof repaymentsByIdInput>,
+    qctx: Qctx,
+  ): Promise<QueryPage<FlaggedExtraRow>> => {
+    if (input.ids.length === 0) return { rows: [], nextCursor: null };
+    const scope = scopeOf(qctx);
+    const found = await qctx.db
+      .selectFrom('payExtras')
+      .select(['id', 'userId', 'kind', 'amount', 'createdBy', 'createdAt', 'voidedAt'])
+      .where('tenantId', '=', scope.tenantId)
+      .where('storeId', '=', scope.storeId)
+      .where('id', 'in', input.ids)
+      .execute();
+    const names = await userNames(
+      qctx.db,
+      found.flatMap((row) => [row.userId, row.createdBy]),
+    );
+    return {
+      rows: found.map((row) => ({
+        id: row.id,
+        userId: row.userId,
+        name: names.get(row.userId) ?? null,
+        kind: row.kind === 'thr' ? 'thr' : 'bonus',
+        amount: Number(row.amount),
+        createdBy: row.createdBy,
+        createdByName: names.get(row.createdBy) ?? null,
+        createdAt: Number(row.createdAt),
+        voidedAt: row.voidedAt === null ? null : Number(row.voidedAt),
+      })),
+      nextCursor: null,
+    };
+  },
+} as const;
+
 export const payoutsByIdInput = z
   .object({ ids: z.array(zUuid).max(200), at: z.number().int().nonnegative() })
   .strict();
@@ -1030,6 +1186,51 @@ export const openingKasbonsQuery = {
         createdAt: Number(row.createdAt),
         voidedAt: row.voidedAt === null ? null : Number(row.voidedAt),
       })),
+      nextCursor: null,
+    };
+  },
+} as const;
+
+// ── thrToPay ───────────────────────────────────────────────────────────────────────────────────
+
+export const thrToPayInput = z.object({ at: z.number().int().nonnegative() }).strict();
+
+/** One person's THR an owner is reminded of. */
+export interface ThrToPayRow extends ThrDue {
+  readonly userId: string;
+  /** Their name on this device; null for someone it does not know. */
+  readonly name: string | null;
+}
+
+/** Every THR at this store that is near its last day or past it, the soonest first. */
+export const thrToPayQuery = {
+  name: 'thrToPay',
+  permission: PAY_PERMISSION.read,
+  input: thrToPayInput,
+  handler: async (
+    input: z.output<typeof thrToPayInput>,
+    qctx: Qctx,
+  ): Promise<QueryPage<ThrToPayRow>> => {
+    const scope = scopeOf(qctx);
+    const people = await qctx.db
+      .selectFrom('payThrTerms')
+      .select('userId')
+      .distinct()
+      .where('tenantId', '=', scope.tenantId)
+      .where('storeId', '=', scope.storeId)
+      .orderBy('userId')
+      .execute();
+    const names = await userNames(
+      qctx.db,
+      people.map((row) => row.userId),
+    );
+    const rows: ThrToPayRow[] = [];
+    for (const { userId } of people) {
+      const due = await thrDueAt(qctx.db, scope, userId, input.at);
+      if (due?.remind === true) rows.push({ userId, name: names.get(userId) ?? null, ...due });
+    }
+    return {
+      rows: rows.sort((a, b) => a.deadline.localeCompare(b.deadline)),
       nextCursor: null,
     };
   },

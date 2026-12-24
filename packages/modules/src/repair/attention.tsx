@@ -52,9 +52,16 @@ import { readRepricedDeliveries, type RepricedDelivery } from '../purchasing/rep
 import { readCountChanges, type CountChange } from '../money/count-changes.js';
 import { readFarClocks, type FarClock } from '../pay/attendance-flags.js';
 import { readOverpaidCommission, type OverpaidCommission } from '../pay/commission-flags.js';
-import { readStandingPay, type PayoutStands, type StandingPay } from '../pay/stands-flags.js';
+import {
+  readStandingPay,
+  type ExtraStands,
+  type PayoutStands,
+  type StandingPay,
+} from '../pay/stands-flags.js';
 import { readOverpaidKasbon, type OverpaidKasbon } from '../pay/kasbon-flags.js';
-import { monthText } from '../pay/statement-view.js';
+import { PAY_PERMISSION } from '../pay/constants.js';
+import type { ThrToPayRow } from '../pay/queries.js';
+import { monthText, thrFacts, thrNotice } from '../pay/statement-view.js';
 import { readArrivedLate, type ArrivedLate } from './arrived-late-flags.js';
 import { readFlaggedTransfers, type FlaggedTransfer } from '../inventory/transfers/flags.js';
 import { clockFarCopy } from '../pay/attendance-view.js';
@@ -291,6 +298,11 @@ export interface Attention {
    * for whoever does not record store costs. A state too: each leaves once recorded or skipped.
    */
   readonly recurring: readonly RecurringDue[] | null;
+  /**
+   * THR near its last day or past it, the soonest first; null for whoever does not pay it. A state:
+   * each leaves once paid.
+   */
+  readonly thr: readonly ThrToPayRow[] | null;
   /** Drawers whose last count is off and not settled yet, for whoever settles a difference. */
   readonly kasDifference: number | null;
   /** What those counts are off by together, over or short; null with `kasDifference`. */
@@ -1307,11 +1319,17 @@ const PAY_OFFLINE_NOTE = {
   salaryBelowTermsNote: 'repair.attention.payOffline.salaryChanged',
   bpjsNotAsSet: 'repair.attention.payOffline.bpjsChanged',
   taxNotAsSet: 'repair.attention.payOffline.taxChanged',
-} as const satisfies Record<PayoutStands, RepairKey>;
+  bonusNotOpen: 'repair.attention.payOffline.bonusChanged',
+  thrPaid: 'repair.attention.payOffline.thrPaid',
+  thrChangedNote: 'repair.attention.payOffline.thrChanged',
+} as const satisfies Record<PayoutStands | ExtraStands, RepairKey>;
 
 /** The rupiah handed out beyond what was due, when one figure says it. */
 function payOfflineStake(one: StandingPay): number | null {
   if (one.kind === 'advance') return one.advance.voidedAt === null ? one.advance.amount : null;
+  if (one.kind === 'extra') {
+    return one.why === 'thrPaid' && one.extra.voidedAt === null ? one.extra.amount : null;
+  }
   const { paid, salary, salarySet, voidedAt } = one.payout;
   if (voidedAt !== null) return null;
   if (one.why === 'monthPaid') return paid;
@@ -1321,6 +1339,7 @@ function payOfflineStake(one: StandingPay): number | null {
 /** How far off the salary paid was, when that is what changed; else what was handed over. */
 function payOfflineValue(one: StandingPay): string {
   if (one.kind === 'advance') return formatMoney(one.advance.amount);
+  if (one.kind === 'extra') return formatMoney(one.extra.amount);
   const { paid, salary, salarySet } = one.payout;
   const changed = one.why === 'salaryAboveTerms' || one.why === 'salaryBelowTermsNote';
   if (!changed || salary === salarySet) return formatMoney(paid);
@@ -1336,7 +1355,8 @@ function payOfflineValue(one: StandingPay): string {
  */
 function payOfflineRow(one: StandingPay, readAt: number): FlaggedRow {
   const { conflictId, detectedAt } = one;
-  const record = one.kind === 'payout' ? one.payout : one.advance;
+  const record =
+    one.kind === 'payout' ? one.payout : one.kind === 'extra' ? one.extra : one.advance;
   const name = record.name ?? tn('repair.attention.payOffline.someone');
   const voided = record.voidedAt !== null;
   return {
@@ -1356,7 +1376,9 @@ function payOfflineRow(one: StandingPay, readAt: number): FlaggedRow {
               month: monthText(one.payout.month),
               amount: formatMoney(one.payout.paid),
             })
-          : tn('repair.attention.payOffline.kasbon'),
+          : one.kind === 'extra'
+            ? tn('repair.attention.payOffline.thr')
+            : tn('repair.attention.payOffline.kasbon'),
       ...(voided
         ? { note: null }
         : {
@@ -1365,9 +1387,11 @@ function payOfflineRow(one: StandingPay, readAt: number): FlaggedRow {
                 ? tn(PAY_OFFLINE_NOTE[one.why], {
                     set: formatMoney(one.payout.salarySet),
                   })
-                : tn('repair.attention.payOffline.overLimit', {
-                    amount: formatMoney(one.advance.balance),
-                  }),
+                : one.kind === 'extra'
+                  ? tn(PAY_OFFLINE_NOTE[one.why])
+                  : tn('repair.attention.payOffline.overLimit', {
+                      amount: formatMoney(one.advance.balance),
+                    }),
             noteWarns: true as const,
           }),
       meta: metaLine(record.createdByName, record.createdAt, readAt),
@@ -1880,6 +1904,8 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     ? ((await rt.money.query('recurringDue', { at: now })).rows as readonly RecurringDue[])
     : null;
 
+  const thr = await readThrToPay(rt.pay, now);
+
   const lostCarts =
     sales?.hasPermission(SALES_PERMISSION.sell) === true
       ? (await sales.query('lostCarts', { paidBefore: now - LOST_CART_AFTER_MS })).rows.length
@@ -1907,12 +1933,29 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     lostCarts,
     bon,
     recurring,
+    thr,
     kasDifference: kasDifference?.drawers ?? null,
     kasDifferenceAmount: kasDifference?.amount ?? null,
     claims: await readClaimReminders(inventory, purchasing, now),
     flagged,
     margins: null,
   };
+}
+
+/** The THR of the people working here now that is near its last day; null for who does not pay it. */
+async function readThrToPay(
+  pay: RepairRuntime['pay'],
+  now: number,
+): Promise<readonly ThrToPayRow[] | null> {
+  if (
+    pay === undefined ||
+    !pay.hasPermission(PAY_PERMISSION.manage) ||
+    !pay.hasPermission(PAY_PERMISSION.read)
+  ) {
+    return null;
+  }
+  const { rows } = await pay.query('thrToPay', { at: now });
+  return rows.filter((row) => pay.colleagueHasPermission(row.userId, PAY_PERMISSION.own));
 }
 
 /** Customers past their bon's due date or above their limit, the longest overdue first. */
@@ -2186,6 +2229,7 @@ export function attentionEmpty(attention: Attention, refused: number): boolean {
     (attention.wrongGrades ?? []).length === 0 &&
     (attention.bon ?? []).length === 0 &&
     (attention.recurring ?? []).length === 0 &&
+    (attention.thr ?? []).length === 0 &&
     (attention.claims?.claims ?? []).length === 0 &&
     (attention.claims?.unanswered ?? []).length === 0 &&
     ATTENTION_COUNTS.every((key) => attentionCount(key, attention, refused) === 0)
@@ -2313,6 +2357,7 @@ export const ATTENTION_SECTIONS = [
   'wrongGrades',
   'bon',
   'recurring',
+  'thr',
   'claimSoon',
   'unanswered',
   'paidAfterCancel',
@@ -2354,6 +2399,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   wrongGrades: { title: 'repair.attention.wrongGrades', id: 'wrongGrade' },
   bon: { title: 'repair.attention.bon.title', id: 'bonCustomer' },
   recurring: { title: 'repair.attention.recurring.title', id: 'recurringCost' },
+  thr: { title: 'repair.attention.thr.title', id: 'thr' },
   claimSoon: { title: 'repair.attention.claimSoon.title', id: 'claimSoon' },
   unanswered: { title: 'repair.attention.unanswered.title', id: 'unanswered' },
   paidAfterCancel: { title: 'repair.attention.paidAfterCancel.title', id: 'paidAfterCancel' },
@@ -2430,6 +2476,12 @@ type AttentionRecord =
       readonly id: string;
       readonly line: AttentionLine;
       readonly due: RecurringDue;
+    }
+  | {
+      readonly section: 'thr';
+      readonly id: string;
+      readonly line: AttentionLine;
+      readonly thr: ThrToPayRow;
     }
   | {
       readonly section: 'margins';
@@ -2565,6 +2617,22 @@ export function recurringLine(due: RecurringDue, readAt: number): AttentionLine 
   };
 }
 
+/** A THR to be paid: whose, how much, for which holiday, and by when, in warning colour. */
+export function thrLine(row: ThrToPayRow): AttentionLine {
+  const facts = thrFacts(row);
+  return {
+    what: tn('repair.attention.thr.what', {
+      name: row.name ?? tn('repair.attention.payOffline.someone'),
+    }),
+    value: facts.amount,
+    on: facts.holiday,
+    note: thrNotice(row),
+    noteWarns: true,
+    meta: '',
+    tone: 'text',
+  };
+}
+
 /**
  * A supplier's claim running out: the supplier and how many pieces, the parts, then the soonest
  * deadline as its chip, red once it has passed. Nobody did anything, so there is no who and when.
@@ -2651,6 +2719,17 @@ export function attentionGroups(attention: Attention, readAt: number): readonly 
         stake: null,
         since: recurringDueAt(due),
         due,
+      })),
+    },
+    {
+      section: 'thr',
+      items: (attention.thr ?? []).map((row) => ({
+        section: 'thr' as const,
+        id: row.userId,
+        line: thrLine(row),
+        stake: null,
+        since: Date.parse(`${row.deadline}T12:00:00Z`) - STORE_UTC_OFFSET_MS,
+        thr: row,
       })),
     },
     {

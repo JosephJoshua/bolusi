@@ -14,6 +14,7 @@
 import {
   calendarWeeks,
   monthAllowed,
+  monthName,
   monthOf,
   monthTitle,
   shiftMonth,
@@ -33,6 +34,8 @@ export interface DateFieldLabels {
   readonly choose: string;
   readonly previous: string;
   readonly next: string;
+  /** Present ⇒ a year row over the month's, for a day that may be years back. */
+  readonly years?: { readonly previous: string; readonly next: string } | undefined;
 }
 
 export interface DateFieldProps {
@@ -210,38 +213,49 @@ function Month({
     return monthOf(max != null && (value ?? now) > max ? max : (min ?? now));
   });
   const entrance = useEntrance({ from: 'above' });
-  const before = shiftMonth(month, -1);
-  const after = shiftMonth(month, 1);
-  const canBefore = monthAllowed(before, bounds);
-  const canAfter = monthAllowed(after, bounds);
+  const { years } = labels;
+  const arrow = (
+    at: 'previousYear' | 'previous' | 'next' | 'nextYear',
+    label: string,
+    months: number,
+  ) => {
+    const to = shiftMonth(month, months);
+    const allowed = monthAllowed(to, bounds);
+    return (
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ disabled: !allowed }}
+        disabled={!allowed}
+        onPress={() => setMonth(to)}
+        style={({ pressed }) => [styles.arrow, pressed ? styles.dayPressed : null]}
+        testID={`${testID}.${at}`}
+      >
+        <Icon
+          name={months < 0 ? 'previous' : 'next'}
+          size={28}
+          color={allowed ? color.text : color.textDisabled}
+        />
+      </Pressable>
+    );
+  };
   return (
     <Animated.View style={[styles.month, entrance]} testID={testID}>
+      {years === undefined ? null : (
+        <View style={styles.head}>
+          {arrow('previousYear', years.previous, -12)}
+          <Text style={styles.title} testID={`${testID}.year`}>
+            {String(month.year)}
+          </Text>
+          {arrow('nextYear', years.next, 12)}
+        </View>
+      )}
       <View style={styles.head}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={labels.previous}
-          accessibilityState={{ disabled: !canBefore }}
-          disabled={!canBefore}
-          onPress={() => setMonth(before)}
-          style={({ pressed }) => [styles.arrow, pressed ? styles.dayPressed : null]}
-          testID={`${testID}.previous`}
-        >
-          <Icon name="previous" size={28} color={canBefore ? color.text : color.textDisabled} />
-        </Pressable>
+        {arrow('previous', labels.previous, -1)}
         <Text style={styles.title} accessibilityRole="header" testID={`${testID}.title`}>
-          {monthTitle(month)}
+          {years === undefined ? monthTitle(month) : monthName(month)}
         </Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={labels.next}
-          accessibilityState={{ disabled: !canAfter }}
-          disabled={!canAfter}
-          onPress={() => setMonth(after)}
-          style={({ pressed }) => [styles.arrow, pressed ? styles.dayPressed : null]}
-          testID={`${testID}.next`}
-        >
-          <Icon name="next" size={28} color={canAfter ? color.text : color.textDisabled} />
-        </Pressable>
+        {arrow('next', labels.next, 1)}
       </View>
       <View style={styles.week}>
         {weekdayNames().map((name) => (

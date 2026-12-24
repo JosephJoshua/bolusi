@@ -9,6 +9,7 @@ import { beforeAll, expect, test } from 'vitest';
 import { addMonths } from '../src/pay/payday.js';
 import { payModule } from '../src/index.js';
 import { monthOf } from '../src/pay/queries.js';
+import { holidayFrom } from '../src/pay/thr.js';
 import { madeUpStore, realStore, type TwinStore } from './support/twin-stores.js';
 import {
   ANSWERS,
@@ -210,6 +211,37 @@ const STEPS: Steps<TwinStore> = {
   PTKP: (w) => owner(w).run('setTaxTerms', { userId: worker(w), ptkp: 'K/1' }),
   'salary raised': (w) =>
     owner(w).run('setTerms', { userId: worker(w), salary: 9_000_000, commissionPercent: 20 }),
+  'holiday set': (w) =>
+    owner(w).run('setThrTerms', { userId: worker(w), holiday: 'natal', startDay: '2024-01-08' }),
+  THR: (w) =>
+    owner(w).run('payThr', {
+      userId: worker(w),
+      amount: 8_000_000,
+      account: 'cash',
+      holiday: 'natal',
+      holidayDay: storeDayOf(w.now() + 30 * DAY),
+      note: 'Sebagian sudah dibayar',
+    }),
+  'bonus to a bank': (w, s) =>
+    owner(w).run('giveBonus', {
+      userId: worker(w),
+      amount: 150_000,
+      account: `account:${s['bank'].accountId}`,
+      reason: 'Lembur',
+    }),
+  'bonus with the pay': (w) =>
+    owner(w).run('giveBonus', {
+      userId: worker(w),
+      amount: 250_000,
+      account: null,
+      reason: 'Penjualan bagus',
+    }),
+  'bonus taken back': (w, s) =>
+    owner(w).run('voidExtra', {
+      extraId: s['bonus to a bank'].extraId,
+      handed: true,
+      ...VOID,
+    }),
   'this month paid': (w) => pays(w, 0, { salary: 9_000_000, deduction: 100_000 }),
   'bonus after it': (w) =>
     owner(w).run('adjustCommission', { userId: worker(w), amount: 25_000, reason: 'Lembur' }),
@@ -248,6 +280,9 @@ const STEPS: Steps<TwinStore> = {
   'leave cancelled': (w, s) => owner(w).run('voidLeave', { id: s['leave'].leaveId }),
 };
 
+const nextNatal = (w: TwinStore) =>
+  // Past the one a THR was just paid for, wherever in the year the stores stand.
+  holidayFrom('natal', storeDayOf(w.now() + 250 * DAY))!;
 type Read = Watched<TwinStore>;
 const of = 'pay';
 const both = (w: TwinStore) => ({ userIds: [worker(w), seller(w)] });
@@ -281,6 +316,11 @@ const WATCHED: Readonly<Record<string, Read>> = {
     query: 'advancesById',
     input: (_, s) => ids('advanceId', 'kasbon', 'kasbon from the bank')(s),
   },
+  extrasById: {
+    of,
+    query: 'extrasById',
+    input: (_, s) => ids('extraId', 'THR', 'bonus with the pay', 'bonus taken back')(s),
+  },
   repaymentsById: {
     of,
     query: 'repaymentsById',
@@ -293,6 +333,12 @@ const WATCHED: Readonly<Record<string, Read>> = {
       ...ids('payoutId', 'half a month paid', 'this month paid')(s),
       at: soon(w),
     }),
+  },
+  // Read as the holiday nears, so the reminder shows.
+  thrToPay: {
+    of,
+    query: 'thrToPay',
+    input: (w) => ({ at: Date.parse(`${nextNatal(w)}T03:00:00Z`) - 10 * DAY }),
   },
   bpjsSetting: { of, query: 'bpjsSetting', input: (w) => ({ at: soon(w) }) },
   attendanceSetting: { of, query: 'attendanceSetting' },

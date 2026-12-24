@@ -5,7 +5,7 @@ import { describe, expect, test } from 'vitest';
 import type { CommissionDb } from '../src/pay/commission.js';
 import type { PayRow } from '../src/pay/forms.js';
 import { NO_BPJS } from '../src/pay/bpjs.js';
-import { NO_TAX_CONTEXT } from '../src/pay/index.js';
+import { NO_EXTRAS, NO_TAX_CONTEXT } from '../src/pay/index.js';
 import { lastPayRecord } from '../src/pay/leavers.js';
 import { takeHome } from '../src/pay/statement-view.js';
 
@@ -60,6 +60,7 @@ describe('Gaji bersih', () => {
       paid: null,
       bpjs: NO_BPJS,
       tax: NO_TAX_CONTEXT,
+      extras: NO_EXTRAS,
       asked: 0,
       former: false,
     }) as unknown as PayRow;

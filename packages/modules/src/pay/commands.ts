@@ -24,6 +24,7 @@ import {
   PAY_ADVANCE_ENTITY,
   PAY_BUSINESS_ENTITY,
   PAY_EMPLOYEE_ENTITY,
+  PAY_EXTRA_ENTITY,
   PAY_OP,
   PAY_PAYOUT_ENTITY,
   PAY_REPAYMENT_ENTITY,
@@ -62,6 +63,7 @@ import {
   zStartMinutes,
 } from './attendance.js';
 import { zWorkWeek } from './schedule.js';
+import { zThrHoliday, type PayoutExtras } from './thr.js';
 import { repaymentAccountOf } from './payout.js';
 import { PAY_REFUSALS } from './rules.js';
 import { kasbonQuery, payPersonQuery } from './queries.js';
@@ -618,13 +620,15 @@ export interface PayoutFigures {
   readonly taxGross: number;
   readonly taxPension: number;
   readonly taxMethod: TaxMethod;
+  /** Bonus paid with it. */
+  readonly bonus: number;
   readonly deduction: number;
   readonly paid: number;
 }
 
 /**
  * What a payout pays: all the commission owed (a take-back at most down to no pay at all; the rest
- * waits for next month), the worker's BPJS share held back, then the installment as far as the
+ * waits for next month) and any bonus waiting for it, the worker's BPJS share held back, then the installment as far as the
  * balance and the pay go.
  */
 export function payoutFigures(input: {
@@ -636,11 +640,15 @@ export function payoutFigures(input: {
   readonly bpjs: BpjsFigures;
   /** The month's PPh 21 context (`NO_TAX_CONTEXT` while the business has it off). */
   readonly tax: TaxContext;
+  /** The THR and bonus it takes with it (`NO_EXTRAS` for none). */
+  readonly extras: PayoutExtras;
 }): PayoutFigures {
   const commission = Math.max(input.owed, -input.salary);
-  const gross = input.salary + commission;
+  const { bonus, handed } = input.extras;
+  const gross = input.salary + commission + bonus;
   const bpjs = heldBpjs(input.bpjs.worker, gross);
-  const tax = monthTax(input.tax, gross, input.bpjs, bpjs);
+  // THR and bonus handed over before this pay are the month's income too, so their tax is held here.
+  const tax = monthTax(input.tax, gross + handed, input.bpjs, bpjs);
   const pph21 = heldTax(tax.due, gross - bpjs);
   const deduction = Math.max(0, Math.min(input.deduction, input.kasbon, gross - bpjs - pph21));
   return {
@@ -652,6 +660,7 @@ export function payoutFigures(input: {
     taxGross: tax.gross,
     taxPension: tax.pension,
     taxMethod: tax.method,
+    bonus,
     deduction,
     paid: gross - bpjs - pph21 - deduction,
   };
@@ -672,6 +681,7 @@ export async function payMonthHandler(
     kasbon,
     bpjs: statement.bpjs,
     tax: { ...statement.tax, method: taxMethodOf(input.month, input.leaving) },
+    extras: statement.extras,
   });
   if (figures.paid > 0) await requireCashInDrawer(ctx, input.account, figures.paid);
   const payoutId = ctx.newId();
@@ -685,6 +695,7 @@ export async function payMonthHandler(
         userId: input.userId,
         month: input.month,
         ...figures,
+        extraIds: statement.extras.ids,
         repaymentId,
         account: input.account,
         note: input.note,
@@ -759,6 +770,122 @@ export function voidPayoutHandler(
       moneyOp(ctx, MONEY_OP.kasbonSettledVoided, input.repaymentId, payload),
     );
   }
+  return { ops, result: null };
+}
+
+// ── THR and bonus ────────────────────────────────────────────────────────────────────────────
+
+export const setThrTermsInput = z
+  .object({ userId: zUserId, holiday: zThrHoliday, startDay: zStoreDay })
+  .strict();
+
+/** Whose holiday someone's THR goes with, and their first day of work. */
+export function setThrTermsHandler(
+  input: z.output<typeof setThrTermsInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<null> {
+  const op = ctx.op({
+    type: PAY_OP.thrTermsSet,
+    entityType: PAY_EMPLOYEE_ENTITY,
+    entityId: input.userId,
+    payload: { holiday: input.holiday, startDay: input.startDay },
+  });
+  return { ops: [op], result: null };
+}
+
+/** A THR or bonus and, paid now, its money, which follows it as a month's pay does. */
+async function giveExtra(
+  ctx: CommandContext,
+  payload: {
+    readonly kind: 'thr' | 'bonus';
+    readonly userId: string;
+    readonly amount: number;
+    readonly account: string | null;
+    readonly holiday: string | null;
+    readonly holidayDay: string | null;
+    readonly note: string | null;
+  },
+): Promise<CommandHandlerResult<{ extraId: string }>> {
+  const { amount, account } = payload;
+  if (account !== null) await requireCashInDrawer(ctx, account, amount);
+  const extraId = ctx.newId();
+  const ops = [
+    ctx.op({
+      type: PAY_OP.extraRecorded,
+      entityType: PAY_EXTRA_ENTITY,
+      entityId: extraId,
+      payload: { ...payload },
+    }),
+  ];
+  if (account !== null) ops.push(moneyOp(ctx, MONEY_OP.salaryPaid, extraId, { amount, account }));
+  return { ops, result: { extraId } };
+}
+
+export const payThrInput = z
+  .object({
+    userId: zUserId,
+    amount: zAmount,
+    account: zPayOutAccount,
+    holiday: zThrHoliday,
+    /** The day of the holiday it is for. */
+    holidayDay: zStoreDay,
+    note: zOptionalText(MAX_PAY_NOTE),
+  })
+  .strict();
+
+export function payThrHandler(input: z.output<typeof payThrInput>, ctx: CommandContext) {
+  return giveExtra(ctx, { kind: 'thr', ...input });
+}
+
+export const giveBonusInput = z
+  .object({
+    userId: zUserId,
+    amount: zAmount,
+    /** Null: with the next month's pay. */
+    account: zPayOutAccount.nullable(),
+    reason: zReason,
+  })
+  .strict();
+
+export function giveBonusHandler(
+  { userId, amount, account, reason }: z.output<typeof giveBonusInput>,
+  ctx: CommandContext,
+) {
+  return giveExtra(ctx, {
+    kind: 'bonus',
+    userId,
+    amount,
+    account,
+    holiday: null,
+    holidayDay: null,
+    note: reason,
+  });
+}
+
+export const voidExtraInput = z
+  .object({
+    extraId: z.string().min(1),
+    /** Whether it was handed over: a bonus waiting for a month's pay moved no money. */
+    handed: z.boolean(),
+    reason: zReason,
+  })
+  .strict();
+
+/** A THR or bonus cancelled, and the money it moved with it. */
+export function voidExtraHandler(
+  input: z.output<typeof voidExtraInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<null> {
+  const payload = { reason: input.reason };
+  const ops = [
+    ctx.op({
+      type: PAY_OP.extraVoided,
+      entityType: PAY_EXTRA_ENTITY,
+      entityId: input.extraId,
+      payload,
+    }),
+  ];
+  if (input.handed) ops.push(moneyOp(ctx, MONEY_OP.salaryPaidVoided, input.extraId, payload));
   return { ops, result: null };
 }
 

@@ -1,0 +1,299 @@
+// THR and bonus (owner decision 2026-12-24): the rule's figures and dates, what the server holds a
+// THR, a bonus and the payout that settles them to, and their PPh 21. What each step does to the
+// drawer is in demo-pay-twin.test.ts; two offline devices in pay-extras-races.test.ts.
+import { afterEach, describe, expect, test } from 'vitest';
+
+import { refusalKeyOf } from '@bolusi/core';
+import { storeDayOf, type SignedOperation } from '@bolusi/schemas';
+
+import { monthOf } from '../src/pay/index.js';
+import type { PayStatement } from '../src/pay/queries.js';
+import {
+  extrasFor,
+  holidayEstimated,
+  holidayFrom,
+  monthsWorked,
+  sameHoliday,
+  THR_HOLIDAYS,
+  thrAmount,
+  thrDeadline,
+  thrDue,
+} from '../src/pay/thr.js';
+import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
+
+const DAY = 86_400_000;
+
+describe('the THR rule', () => {
+  test('a month of pay after a year, a twelfth for each whole month before it', () => {
+    expect(monthsWorked('2025-12-25', '2026-12-25')).toBe(12);
+    expect(monthsWorked('2025-12-26', '2026-12-25')).toBe(11);
+    expect(monthsWorked('2026-11-25', '2026-12-25')).toBe(1);
+    expect(monthsWorked('2026-11-26', '2026-12-25')).toBe(0);
+    expect(monthsWorked('2027-01-01', '2026-12-25')).toBe(0);
+    expect(thrAmount(3_000_000, 30)).toBe(3_000_000);
+    expect(thrAmount(3_000_000, 7)).toBe(1_750_000);
+    // Never a rupiah under the rule.
+    expect(thrAmount(1_000_000, 1)).toBe(83_334);
+    expect(thrAmount(3_000_000, 0)).toBe(0);
+  });
+
+  test('each holiday has a date every year to 2035, and the official ones are not guesses', () => {
+    for (const holiday of THR_HOLIDAYS) {
+      for (let year = 2026; year <= 2035; year += 1) {
+        const day = holidayFrom(holiday, `${year}-01-01`);
+        expect(day?.slice(0, 4)).toBe(String(year));
+      }
+    }
+    // SKB 3 Menteri 2027.
+    expect(holidayFrom('idulFitri', '2027-01-01')).toBe('2027-03-10');
+    expect(holidayFrom('nyepi', '2027-01-01')).toBe('2027-03-08');
+    expect(holidayFrom('waisak', '2027-01-01')).toBe('2027-05-20');
+    expect(holidayFrom('imlek', '2027-01-01')).toBe('2027-02-06');
+    expect(holidayEstimated('idulFitri', '2027-03-10')).toBe(false);
+    expect(holidayEstimated('idulFitri', '2028-02-26')).toBe(true);
+    expect(holidayEstimated('natal', '2031-12-25')).toBe(false);
+    expect(thrDeadline('2027-03-10')).toBe('2027-03-03');
+    // Two Idul Fitri in 2033 are two holidays, never one.
+    expect(sameHoliday('2033-01-02', '2033-12-23')).toBe(false);
+  });
+
+  const due = (over: Partial<Parameters<typeof thrDue>[0]>) =>
+    thrDue({
+      terms: { holiday: 'natal', startDay: '2020-01-01' },
+      since: '2026-01-10',
+      salary: 3_000_000,
+      today: '2026-11-26',
+      paidFor: [],
+      ...over,
+    });
+
+  test('is reminded from three weeks before its deadline, and late after it', () => {
+    expect(due({})).toMatchObject({ day: '2026-12-25', deadline: '2026-12-18', remind: false });
+    expect(due({ today: '2026-11-27' })).toMatchObject({ remind: true, late: false });
+    expect(due({ today: '2026-12-18' })).toMatchObject({ remind: true, late: false });
+    expect(due({ today: '2026-12-19' })).toMatchObject({ remind: true, late: true });
+    // Still payable a month after the holiday, then the next one is next.
+    expect(due({ today: '2027-01-24' })).toMatchObject({ day: '2026-12-25', late: true });
+    expect(due({ today: '2027-01-25' })).toMatchObject({ day: '2027-12-25', late: false });
+  });
+
+  test('is for the next holiday once paid, whichever date the device that paid it had', () => {
+    expect(due({ today: '2026-12-01', paidFor: ['2026-12-25'] })?.day).toBe('2027-12-25');
+    expect(due({ today: '2026-12-01', paidFor: ['2026-12-24'] })?.day).toBe('2027-12-25');
+  });
+
+  test('nothing is said to be late from before the holiday was set', () => {
+    expect(due({ since: '2026-12-20', today: '2026-12-20' })).toMatchObject({
+      day: '2026-12-25',
+      remind: false,
+    });
+    expect(due({ since: '2026-12-26', today: '2026-12-26' })?.day).toBe('2027-12-25');
+  });
+
+  test('skips a holiday someone has not worked a month by', () => {
+    const terms = { holiday: 'natal', startDay: '2026-12-01' } as const;
+    expect(due({ terms, today: '2026-12-10' })).toMatchObject({ day: '2027-12-25', months: 12 });
+    expect(due({ salary: 0 })).toBeNull();
+  });
+
+  test('a payout takes every waiting bonus, and what was handed over by the end of its month', () => {
+    const at = (day: string) => Date.parse(`${day}T03:00:00Z`);
+    const open = [
+      { id: 'a', amount: 100, account: null, createdAt: at('2027-01-05') },
+      { id: 'b', amount: 200, account: 'cash', createdAt: at('2026-12-31') },
+      { id: 'c', amount: 400, account: 'cash', createdAt: at('2027-01-01') },
+    ];
+    expect(extrasFor('2026-12', open)).toEqual({ ids: ['a', 'b'], bonus: 100, handed: 200 });
+    expect(extrasFor('2027-01', open)).toEqual({ ids: ['a', 'b', 'c'], bonus: 100, handed: 600 });
+  });
+});
+
+describe('what the server holds them to', () => {
+  let h: RepairHarness;
+  const open: RepairHarness[] = [];
+  afterEach(async () => {
+    for (const each of open.splice(0)) await each.close();
+  });
+
+  async function start(seed: number, salary = 3_000_000): Promise<void> {
+    h = await openRepairHarness(seed);
+    open.push(h);
+    // On 5 December 2025: Natal is near.
+    h.advance(Date.UTC(2025, 11, 5) - h.now());
+    await h.money('moveCash', { kind: 'float', amount: 90_000_000, reason: 'Modal' }, h.cashierId);
+    for (const userId of [h.technicianId, h.technician2Id]) {
+      await h.pay('setTerms', { userId, salary, commissionPercent: null }, h.storeOwnerId);
+      await h.pay(
+        'setThrTerms',
+        { userId, holiday: 'natal', startDay: '2020-01-06' },
+        h.storeOwnerId,
+      );
+    }
+  }
+  const thr = (over: object = {}) =>
+    h.pay(
+      'payThr',
+      {
+        userId: h.technicianId,
+        amount: 3_000_000,
+        account: 'cash',
+        holiday: 'natal',
+        holidayDay: '2025-12-25',
+        note: null,
+        ...over,
+      },
+      h.storeOwnerId,
+    );
+  const bonus = (over: object = {}) =>
+    h.pay(
+      'giveBonus',
+      { userId: h.technicianId, amount: 250_000, account: null, reason: 'Rajin', ...over },
+      h.storeOwnerId,
+    ) as Promise<{ extraId: string }>;
+  const month = (over: object = {}) =>
+    h.pay(
+      'payMonth',
+      {
+        userId: h.technicianId,
+        month: monthOf(h.now()),
+        salary: 3_000_000,
+        deduction: 0,
+        account: 'cash',
+        note: null,
+        at: h.now(),
+        ...over,
+      },
+      h.storeOwnerId,
+    );
+  const read = async (userId = h.technicianId) =>
+    (await h.payQuery('payPerson', { userId, at: h.now() }, h.storeOwnerId))
+      .rows[0] as PayStatement;
+  const last = async (type: string) => (await h.ownOps()).filter((op) => op.type === type).at(-1)!;
+  let fresh = 0;
+  /** What the server says to the last op of `type` pushed again with other words, or null. */
+  async function again(type: string, payload: object, envelope: object = {}) {
+    const op = await last(type);
+    const id = `0191e000-0000-7000-8000-0000000d${String((fresh += 1)).padStart(4, '0')}`;
+    const other = {
+      ...op,
+      id,
+      entityId: id,
+      ...envelope,
+      payload: { ...(op.payload as object), ...payload },
+    } as unknown as SignedOperation;
+    return h.checkRule(other).then(
+      () => null,
+      (error: unknown) => refusalKeyOf(error) ?? String(error),
+    );
+  }
+
+  test('a waiting bonus is paid out once, by the payout that names it', async () => {
+    await start(9801);
+    const { extraId } = await bonus();
+    expect((await read()).extras).toEqual({ ids: [extraId], bonus: 250_000, handed: 0 });
+    expect(await month()).toMatchObject({ bonus: 250_000, paid: 3_250_000 });
+    expect((await read()).given[0]).toMatchObject({ settledIn: '2025-12' });
+    // The next month's pay cannot take it again, and one never given is not paid.
+    const next = { month: '2025-11' };
+    expect(await again('pay.salary_paid', next)).toBe('pay.refusal.bonusNotOpen');
+    expect(await again('pay.salary_paid', { ...next, extraIds: [] })).toBe(
+      'pay.refusal.paidNotTotal',
+    );
+    expect(
+      await again('pay.salary_paid', { ...next, extraIds: [], bonus: 0, paid: 3_000_000 }),
+    ).toBeNull();
+  });
+
+  test('a payout never pays out one bonus twice over, someone else’s, or another store’s', async () => {
+    await start(9802);
+    const mine = await bonus();
+    const theirs = await bonus({ userId: h.technician2Id, amount: 250_000 });
+    await month();
+    const { payouts } = await read();
+    const op = await last('pay.salary_paid');
+    await h.pay(
+      'voidPayout',
+      { payoutId: payouts[0]!.id, repaymentId: null, paid: 3_250_000, reason: 'x' },
+      h.storeOwnerId,
+    );
+    expect(await again(op.type, {})).toBeNull();
+    const twice = { extraIds: [mine.extraId, mine.extraId], bonus: 500_000, paid: 3_500_000 };
+    expect(await again(op.type, twice)).toBe('pay.refusal.extraNotFound');
+    expect(await again(op.type, { extraIds: [theirs.extraId] })).toBe('pay.refusal.extraNotFound');
+    // A bonus is not in the total it is said to be.
+    expect(await again(op.type, { bonus: 900_000, paid: 3_900_000 })).toBe(
+      'pay.refusal.paidNotTotal',
+    );
+    const tenantId = '0191e000-0000-7000-8000-00000000aaaa';
+    const voided = await h.pay(
+      'voidExtra',
+      { extraId: mine.extraId, handed: false, reason: 'Salah orang' },
+      h.storeOwnerId,
+    );
+    expect(voided).toBeNull();
+    const cancel = { entityId: theirs.extraId };
+    expect(await again('pay.extra_voided', {}, cancel)).toBeNull();
+    expect(await again('pay.extra_voided', {}, { ...cancel, tenantId })).toBe(
+      'pay.refusal.extraNotFound',
+    );
+    expect(await again('pay.extra_voided', {}, { ...cancel, storeId: tenantId })).toBe(
+      'pay.refusal.extraNotFound',
+    );
+  });
+
+  test('a THR moves exactly its money, once for each holiday', async () => {
+    await start(9803);
+    const { extraId } = (await thr()) as { extraId: string };
+    expect((await read()).thrDue).toMatchObject({ day: '2026-12-25', remind: false });
+    expect(await again('pay.extra_recorded', { holidayDay: '2025-12-24' })).toBe(
+      'pay.refusal.thrPaid',
+    );
+    const other = { userId: h.technician2Id };
+    expect(await again('pay.extra_recorded', { ...other, amount: 2_900_000 })).toBe(
+      'pay.refusal.thrChangedNote',
+    );
+    expect(await again('pay.extra_recorded', { ...other, holidayDay: '2026-12-25' })).toBe(
+      'pay.refusal.thrDayOutOfRange',
+    );
+    expect(await again('pay.extra_recorded', { userId: h.storeOwnerId })).toBe('pay.refusal.self');
+    // Its money leaves once, and a bonus waiting for the month's pay has none of its own.
+    expect(await again('money.salary_paid', {}, { entityId: extraId })).toBe(
+      'money.refusal.alreadyRecorded',
+    );
+    const waiting = await bonus();
+    expect(
+      await again('money.salary_paid', { amount: 250_000 }, { entityId: waiting.extraId }),
+    ).toBe('money.refusal.payoutNotFound');
+    const entry = await last('money.salary_paid');
+    expect(entry.payload).toMatchObject({ amount: 3_000_000, account: 'cash' });
+  });
+
+  test('PPh 21 on a THR paid before the month’s pay is held back from that pay', async () => {
+    await start(9804, 10_000_000);
+    await h.pay('setTaxTerms', { userId: h.technicianId, ptkp: 'K/0' }, h.storeOwnerId);
+    await h.pay('setTax', { on: true }, h.ownerId);
+    await thr({ amount: 10_000_000 });
+    // November is not the THR's month: TER 2% on ten million alone.
+    expect(await month({ month: '2025-11', salary: 10_000_000 })).toMatchObject({
+      taxGross: 10_000_000,
+      pph21: 200_000,
+    });
+    h.advance(31 * DAY);
+    expect(storeDayOf(h.now())).toBe('2026-01-05');
+    // December settles 2025 on both: thirty million in two months, under a year's PTKP.
+    expect(await month({ month: '2025-12', salary: 10_000_000 })).toMatchObject({
+      taxGross: 20_000_000,
+      taxMethod: 'year',
+      pph21: -200_000,
+    });
+    const op = await last('pay.salary_paid');
+    const { payouts } = await read();
+    await h.pay(
+      'voidPayout',
+      { payoutId: payouts[0]!.id, repaymentId: null, paid: 10_200_000, reason: 'x' },
+      h.storeOwnerId,
+    );
+    expect(await again(op.type, { taxGross: 10_000_000 })).toBe('pay.refusal.taxNotAsSet');
+    expect(await again(op.type, {})).toBeNull();
+  });
+});

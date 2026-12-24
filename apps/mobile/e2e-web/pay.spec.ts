@@ -10,7 +10,7 @@
 import type { Page } from '@playwright/test';
 
 import { expect, sheetUp, shoot as check, test } from './qa';
-import { addDrawer, toServisan } from './shell.js';
+import { addDrawer, readKind, toServisan } from './shell.js';
 
 // The store's own clock (WIT), so times read as the store sees them.
 test.use({ timezoneId: 'Asia/Jayapura' });
@@ -556,4 +556,80 @@ test('whoever keeps Absensi sets each person’s week, and adds a clock someone 
   await tap(page, 'pay.correction.primary');
   await expect(toast(page)).toContainText('ditambahkan');
   await shoot(page, '43-clock-added');
+});
+
+test('THR is set once, reminded of in Perlu dicek and paid; a bonus waits for the pay', async ({
+  page,
+}) => {
+  await openPay(page, 'owner', '&today=2027-02-20');
+  await shoot(page, '40-list-thr-unset');
+  await tap(page, 'pay.list.row.u-budi');
+  await page.getByTestId('pay.person.extras').scrollIntoViewIfNeeded();
+  await shoot(page, '41-thr-unset');
+  await tap(page, 'pay.person.extras.set');
+  await shoot(page, '42-thr-terms-empty');
+  await tap(page, 'pay.thrTerms.holiday.idulFitri');
+  await tap(page, 'pay.thrTerms.startDay.field');
+  await tap(page, 'pay.thrTerms.startDay.month.previousYear');
+  await tap(page, 'pay.thrTerms.startDay.month.previousYear');
+  await shoot(page, '43-thr-terms-day');
+  await tap(page, 'pay.thrTerms.startDay.month.day.3');
+  await shoot(page, '44-thr-terms');
+  await tap(page, 'pay.thrTerms.primary');
+  await expect(page.getByTestId('pay.person.extras.due')).toContainText(/paling\s+lambat/);
+  await page.getByTestId('pay.person.extras').scrollIntoViewIfNeeded();
+  await shoot(page, '45-thr-due');
+
+  // Back on the list, and in Perlu dicek, which opens this person's page.
+  await tap(page, 'pay.person.back');
+  await expect(page.getByTestId('pay.list.row.u-budi')).toContainText('THR');
+  await shoot(page, '46-list-thr-due');
+  // The rest are set from the list, one after another.
+  await tap(page, 'pay.list.setThr');
+  await expect(page.getByTestId('pay.thrTerms')).toBeVisible();
+  await tap(page, 'pay.thrTerms.back');
+  await expect(page.getByTestId('pay.list')).toBeVisible();
+  await page.getByRole('button', { name: 'Kembali' }).filter({ visible: true }).first().click();
+  await tap(page, 'shell-tabs.attention');
+  await readKind(page, 'thr', 'THR');
+  const row = page.getByTestId('attention.thr.u-budi');
+  await expect(row).toContainText('THR Budi');
+  await row.scrollIntoViewIfNeeded();
+  await shoot(page, '47-attention-thr');
+  await row.click();
+  await expect(page.getByTestId('pay.person.title')).toHaveText('Budi Santoso');
+
+  await tap(page, 'pay.person.extras.payThr');
+  await shoot(page, '48-pay-thr');
+  // Another amount asks why.
+  await fill(page, 'pay.payThr.amount', '3500000');
+  await expect(page.getByTestId('pay.payThr.note')).toBeVisible();
+  await shoot(page, '49-pay-thr-changed');
+  await fill(page, 'pay.payThr.note', 'Tambahan untuk Lebaran');
+  await tap(page, 'pay.payThr.primary');
+  await expect(toast(page)).toContainText('THR');
+  await expect(page.getByTestId('pay.person.extras.due')).toHaveCount(0);
+
+  await tap(page, 'pay.person.extras.giveBonus');
+  await fill(page, 'pay.bonus.amount', '250000');
+  await fill(page, 'pay.bonus.reason', 'Penjualan terbaik');
+  await shoot(page, '50-bonus-now');
+  await tap(page, 'pay.bonus.when.pay');
+  await shoot(page, '51-bonus-later');
+  await tap(page, 'pay.bonus.primary');
+  await page.getByTestId('pay.person.extras').scrollIntoViewIfNeeded();
+  await shoot(page, '52-extras-given');
+  // Either may be cancelled until a month's pay took it along.
+  await tap(page, 'pay.person.more.open');
+  await expect(page.getByTestId('pay.person.more')).toContainText(/Batalkan THR/);
+  await expect(page.getByTestId('pay.person.more')).toContainText(/Batalkan bonus/);
+  await shoot(page, '52b-more-cancel');
+  await page.getByTestId('pay.person.more.scrim').click({ position: { x: 20, y: 20 } });
+  await tap(page, 'pay.person.pay');
+  await expect(page.getByTestId('pay.payout')).toContainText('Bonus');
+  await shoot(page, '53-payout-with-bonus');
+  await page.getByTestId('pay.payout.accounts').getByText('Transfer BRI').click();
+  await tap(page, 'pay.payout.primary');
+  await page.getByTestId('pay.person.extras').scrollIntoViewIfNeeded();
+  await shoot(page, '54-paid-with-bonus');
 });

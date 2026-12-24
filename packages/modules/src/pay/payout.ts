@@ -79,14 +79,23 @@ export const salaryPaidPayout: MoneyPayoutSource = {
   recordFirst: {
     follows: () => true,
     async find(db, { tenantId, storeId, id }) {
-      const row = await asPay(db)
-        .selectFrom('payPayouts')
-        .select(['paid', 'account', 'createdBy', 'voidedAt'])
-        .where('id', '=', id)
-        .where('tenantId', '=', tenantId)
-        .where('storeId', '=', storeId)
-        .executeTakeFirst();
-      if (row === undefined) return null;
+      const row =
+        (await asPay(db)
+          .selectFrom('payPayouts')
+          .select(['paid', 'account', 'createdBy', 'voidedAt'])
+          .where('id', '=', id)
+          .where('tenantId', '=', tenantId)
+          .where('storeId', '=', storeId)
+          .executeTakeFirst()) ??
+        // A THR or bonus paid on its own is pay too. One waiting for a month's pay moves nothing.
+        (await asPay(db)
+          .selectFrom('payExtras')
+          .select(['amount as paid', 'account', 'createdBy', 'voidedAt'])
+          .where('id', '=', id)
+          .where('tenantId', '=', tenantId)
+          .where('storeId', '=', storeId)
+          .executeTakeFirst());
+      if (row === undefined || row.account === null) return null;
       return {
         amount: Number(row.paid),
         account: row.account,

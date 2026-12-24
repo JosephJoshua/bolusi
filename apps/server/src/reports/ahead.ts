@@ -28,7 +28,14 @@ import {
   type PastDay,
   type Spend,
 } from '@bolusi/modules/money';
-import { monthsById, PAYDAY_MONTH_END, payoutFigures, paydaysToCome } from '@bolusi/modules/pay';
+import {
+  monthPaidOn,
+  monthsById,
+  openExtras,
+  PAYDAY_MONTH_END,
+  payoutFigures,
+  paydaysToCome,
+} from '@bolusi/modules/pay';
 import { AHEAD_PERMISSIONS } from '@bolusi/modules/repair';
 import { storeDayOf } from '@bolusi/schemas';
 import { sql } from 'kysely';
@@ -96,6 +103,8 @@ interface Scope {
   /** Every store of the business: what "Batas aman" is set for. One store alone is held to none. */
   readonly whole: boolean;
 }
+
+const monthOfDay = (day: string): string => day.slice(0, 7);
 
 /** A known payment, with what the page says of it. */
 interface Coming extends KnownOut {
@@ -194,8 +203,8 @@ async function billsToPay(db: TenantDb, scope: Scope): Promise<Coming[]> {
 
 /**
  * Everyone's pay on the paydays to come, worked out as Gaji does: the salary, the commission owed,
- * less kasbon, BPJS and tax. Commission still grows until payday, so at least what the last pay
- * held is expected.
+ * and bonus owed, less kasbon, BPJS and tax. Commission still grows until payday, so at least what
+ * the last pay held is expected. A THR is due on its own last day.
  */
 async function payToCome(
   db: TenantDb,
@@ -246,8 +255,19 @@ async function payToCome(
       .execute();
     const since = new Map(first.map((one) => [one.userId, storeDayOf(Number(one.setAt))]));
     for (const person of people) {
-      const { userId, terms } = person;
+      const { userId, terms, thrDue } = person;
       if (terms === null) continue;
+      const thr = thrDue !== null && (thrDue.remind || thrDue.deadline >= today) ? thrDue : null;
+      if (thr !== null) {
+        coming.push({
+          id: `${storeId}:${userId}:thr`,
+          kind: 'thr',
+          dueOn: thr.deadline,
+          amount: thr.amount,
+          storeId,
+          name: null,
+        });
+      }
       const paid = payouts.filter((one) => one.userId === userId);
       const days = paydaysToCome({
         payday,
@@ -260,7 +280,18 @@ async function payToCome(
       let kasbon = person.kasbon?.balance ?? 0;
       let owed = person.commissionOwed;
       const next = due.get(userId);
+      // The THR and bonus the paydays before took with them.
+      const taken = { bonus: 0, handed: 0 };
       for (const [index, day] of days.entries()) {
+        const month = monthPaidOn(day);
+        const open = await openExtras(db as never, { tenantId, storeId }, userId, now, month);
+        const extras = {
+          ids: open.ids,
+          bonus: open.bonus - taken.bonus,
+          handed: open.handed - taken.handed,
+        };
+        taken.bonus = open.bonus;
+        taken.handed = open.handed;
         const { paid: amount, deduction } = payoutFigures({
           salary: terms.salary,
           owed: day <= today ? owed : Math.max(owed, usualCommission),
@@ -268,6 +299,11 @@ async function payToCome(
           kasbon,
           bpjs: person.bpjs,
           tax: index === 0 && next?.paidThisMonth === false ? next.tax : person.tax,
+          extras:
+            // The tax on a THR to come is held back from its month's pay.
+            thr !== null && monthOfDay(thr.deadline > today ? thr.deadline : today) === month
+              ? { ...extras, handed: extras.handed + thr.amount }
+              : extras,
         });
         kasbon -= deduction;
         owed = 0;

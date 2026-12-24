@@ -2,6 +2,7 @@
 // their pay, one person's statement, and the steps (kasbon out and back, the monthly payout, a
 // person's salary and rate, the store's rate, commission by hand, cancelling a mistake). Each app
 // only draws the form; every rule here is the one the op's rule checks again on save.
+import { storeDayOf } from '@bolusi/schemas';
 import { useEffect, useState } from 'react';
 
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
@@ -10,6 +11,7 @@ import { CASH_ACCOUNT, MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constan
 import { rupiah } from '../money/payment-entry.js';
 import { accountLabel, seesExpected } from '../money/kas.js';
 import type { DrawerRow, PaymentAccountRow } from '../money/queries.js';
+import { dayStart } from '../screen-kit/days.js';
 import { useActionRunner, type QueryState } from '../screen-kit/index.js';
 
 import {
@@ -45,6 +47,15 @@ import {
 import { payAbilities } from './access.js';
 import { formerStillListed } from './leavers.js';
 import { monthsById, type PayMonthDue } from './payday.js';
+import {
+  NO_EXTRAS,
+  thrDayInRange,
+  type ExtraKind,
+  type PayoutExtras,
+  type ThrDue,
+  type ThrHoliday,
+  type ThrTerms,
+} from './thr.js';
 import { usePayQuery, usePayRuntime, type PayPerson, type PayRuntime } from './runtime.js';
 
 export type { PayAbilities } from './access.js';
@@ -195,6 +206,11 @@ export interface PayRow {
   readonly bpjs: BpjsFigures;
   /** The month's PPh 21 context (`NO_TAX_CONTEXT` while it is off, or for a reader of kasbon only). */
   readonly tax: TaxContext;
+  /** The THR and bonus the month's payout takes with it. */
+  readonly extras: PayoutExtras;
+  /** Whether an owner set whose holiday their THR goes with. */
+  readonly thrSet: boolean;
+  readonly thrDue: ThrDue | null;
   /** Kasbon asked of an owner for this person and still waiting, in total. */
   readonly asked: number;
   /** No longer active: listed only while something is owed or they left recently ("Tidak aktif"). */
@@ -290,7 +306,11 @@ export async function readPayBoard(rt: PayRuntime, at: number): Promise<PayBoard
         row !== undefined &&
         formerStillListed(
           row.lastPayRecord,
-          { kasbon: row.kasbon?.balance ?? 0, commission: row.commissionOwed },
+          {
+            kasbon: row.kasbon?.balance ?? 0,
+            commission: row.commissionOwed,
+            bonus: row.extras.bonus,
+          },
           at,
         )
       );
@@ -319,6 +339,9 @@ export async function readPayBoard(rt: PayRuntime, at: number): Promise<PayBoard
             row === undefined
               ? NO_TAX_CONTEXT
               : { ...row.tax, method: taxMethodOf(row.month, leftIds.has(person.id)) },
+          extras: row?.extras ?? NO_EXTRAS,
+          thrSet: row?.thrSet ?? false,
+          thrDue: row?.thrDue ?? null,
           asked: askedFor(waiting, person.id),
           former: leftIds.has(person.id),
         };
@@ -347,6 +370,9 @@ export async function readPayBoard(rt: PayRuntime, at: number): Promise<PayBoard
       paid: null,
       bpjs: NO_BPJS,
       tax: NO_TAX_CONTEXT,
+      extras: NO_EXTRAS,
+      thrSet: false,
+      thrDue: null,
       asked: askedFor(waiting, person.id),
       former: leftIds.has(person.id),
     })),
@@ -672,6 +698,7 @@ export function usePayMonthForm(
     kasbon: kasbon.balance,
     bpjs: statement.bpjs,
     tax,
+    extras: statement.extras,
   });
   const [deductionDigits, setDeductionDigits] = useState<string | null>(null);
   const [account, setAccount] = useState<string>(CASH_ACCOUNT);
@@ -684,6 +711,7 @@ export function usePayMonthForm(
     kasbon: kasbon.balance,
     bpjs: statement.bpjs,
     tax,
+    extras: statement.extras,
   });
   const changed = figures.deduction !== usual.deduction;
   const holds = useDrawerHolds(account);
@@ -947,6 +975,147 @@ export function useAdjustForm(userId: string, onDone: () => void) {
   };
 }
 
+// ── THR and bonus ─────────────────────────────────────────────────────────────────────────────
+
+/** Whether a THR may be paid now: some are asked for months ahead of their holiday. */
+export function thrPayable(due: ThrDue | null, now: number): due is ThrDue {
+  return due !== null && thrDayInRange(due.day, storeDayOf(now));
+}
+
+/** Whose holiday someone's THR goes with and since when they work here: asked once per person. */
+export function useThrTermsForm(userId: string, current: ThrTerms | null, onDone: () => void) {
+  const runtime = usePayRuntime();
+  const runner = useActionRunner();
+  const [holiday, setHoliday] = useState<ThrHoliday | null>(current?.holiday ?? null);
+  const [startDay, setStartDay] = useState<string | null>(current?.startDay ?? null);
+  const missing: MissingKey | null =
+    holiday === null ? 'pay.thr.missingHoliday' : startDay === null ? 'pay.thr.missingStart' : null;
+  const submit = (): void => {
+    if (holiday === null || startDay === null) return;
+    void runner
+      .run(() => runtime.run('setThrTerms', { userId, holiday, startDay }))
+      .then((result) => {
+        if (result !== undefined) onDone();
+      });
+  };
+  return {
+    runner,
+    holiday,
+    setHoliday,
+    /** The first day of work as the calendar takes it. */
+    startAt: startDay === null ? null : dayStart(startDay),
+    setStartAt: (at: number) => setStartDay(storeDayOf(at)),
+    missing,
+    dirty: holiday !== (current?.holiday ?? null) || startDay !== (current?.startDay ?? null),
+    submit,
+  };
+}
+
+/** A person's THR for one holiday: the rule's amount, or another with a note saying why. */
+export function usePayThrForm(userId: string, due: ThrDue, onDone: () => void) {
+  const runtime = usePayRuntime();
+  const runner = useActionRunner();
+  const accounts = usePayAccounts('out');
+  const [digits, setDigits] = useState(String(due.amount));
+  const [account, setAccount] = useState<string>(CASH_ACCOUNT);
+  const [note, setNote] = useState('');
+  const amount = payAmount(digits);
+  const changed = amount !== due.amount;
+  const holds = useDrawerHolds(account);
+  const missing: MissingKey | null =
+    amount === null || amount === 0
+      ? 'pay.thr.missingAmount'
+      : changed && note.trim() === ''
+        ? 'pay.thr.missingNote'
+        : holds !== null && amount > holds
+          ? otherSource(accounts, 'pay.payout.aboveDrawer', 'pay.payout.aboveDrawerOther')
+          : null;
+  const submit = (): void => {
+    if (missing !== null || amount === null) return;
+    void runner
+      .run(() =>
+        runtime.run('payThr', {
+          userId,
+          amount,
+          account,
+          holiday: due.holiday,
+          holidayDay: due.day,
+          note: note.trim() === '' ? null : note.trim(),
+        }),
+      )
+      .then((result) => {
+        if (result !== undefined) onDone();
+      });
+  };
+  return {
+    runner,
+    accounts,
+    digits,
+    setDigits,
+    amount,
+    changed,
+    account,
+    setAccount,
+    note,
+    setNote,
+    missing,
+    dirty: changed || note.trim() !== '',
+    submit,
+  };
+}
+
+/** A bonus: how much and what for, paid now or with the next month's pay. */
+export function useBonusForm(userId: string, onDone: (when: 'now' | 'pay') => void) {
+  const runtime = usePayRuntime();
+  const runner = useActionRunner();
+  const accounts = usePayAccounts('out');
+  const [digits, setDigits] = useState('');
+  const [reason, setReason] = useState('');
+  const [when, setWhen] = useState<'now' | 'pay'>('now');
+  const [account, setAccount] = useState<string>(CASH_ACCOUNT);
+  const amount = payAmount(digits);
+  const holds = useDrawerHolds(account);
+  const missing: MissingKey | null =
+    amount === null || amount === 0
+      ? 'pay.bonus.missingAmount'
+      : reason.trim() === ''
+        ? 'pay.bonus.missingReason'
+        : when === 'now' && holds !== null && amount > holds
+          ? otherSource(accounts, 'pay.payout.aboveDrawer', 'pay.payout.aboveDrawerOther')
+          : null;
+  const submit = (): void => {
+    if (missing !== null || amount === null) return;
+    void runner
+      .run(() =>
+        runtime.run('giveBonus', {
+          userId,
+          amount,
+          account: when === 'now' ? account : null,
+          reason: reason.trim(),
+        }),
+      )
+      .then((result) => {
+        if (result !== undefined) onDone(when);
+      });
+  };
+  return {
+    runner,
+    accounts,
+    digits,
+    setDigits,
+    amount,
+    reason,
+    setReason,
+    when,
+    setWhen,
+    account,
+    setAccount,
+    missing,
+    dirty: digits !== '' || reason.trim() !== '',
+    submit,
+  };
+}
+
 // ── cancelling a mistake ───────────────────────────────────────────────────────────────────────
 
 /** What is being cancelled or written off. */
@@ -958,6 +1127,14 @@ export type PayUndo =
       readonly id: string;
       readonly repaymentId: string | null;
       readonly amount: number;
+    }
+  | {
+      readonly kind: 'extra';
+      readonly id: string;
+      readonly amount: number;
+      readonly what: ExtraKind;
+      /** Paid already, rather than waiting for a month's pay. */
+      readonly handed: boolean;
     }
   | { readonly kind: 'writeOff'; readonly userId: string; readonly amount: number };
 
@@ -982,6 +1159,12 @@ export function useUndoForm(undo: PayUndo, onDone: () => void) {
               payoutId: undo.id,
               repaymentId: undo.repaymentId,
               paid: undo.amount,
+              reason: why,
+            });
+          case 'extra':
+            return runtime.run('voidExtra', {
+              extraId: undo.id,
+              handed: undo.handed,
               reason: why,
             });
           case 'writeOff':

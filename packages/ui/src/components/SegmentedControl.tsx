@@ -43,7 +43,8 @@ export type SegmentedOption<V extends string> = GridOption<V> & {
 
 export interface SegmentedControlProps<V extends string> {
   readonly options: readonly SegmentedOption<V>[];
-  readonly value: V;
+  /** Null while nothing is picked yet. */
+  readonly value: V | null;
   readonly onChange: (value: V) => void;
   readonly layout?: 'fill' | 'sections' | 'scroll' | 'inline' | undefined;
   readonly size?: 'regular' | 'compact' | undefined;

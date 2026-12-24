@@ -12,6 +12,7 @@ export function DayField({
   max,
   say,
   startOpen,
+  years = false,
   hint,
   error,
   className,
@@ -28,6 +29,8 @@ export function DayField({
   readonly say?: ((at: number) => string) | undefined;
   /** Shows the month at once, once the person asked for another day. */
   readonly startOpen?: boolean | undefined;
+  /** A row that moves by the year too, for a day that may be years back. */
+  readonly years?: boolean | undefined;
   readonly hint?: string | undefined;
   readonly error?: string | undefined;
   readonly className?: string | undefined;
@@ -47,6 +50,14 @@ export function DayField({
         choose: t('core.datePicker.choose'),
         previous: t('core.datePicker.previous'),
         next: t('core.datePicker.next'),
+        ...(years
+          ? {
+              years: {
+                previous: t('core.datePicker.previousYear'),
+                next: t('core.datePicker.nextYear'),
+              },
+            }
+          : {}),
       }}
       hint={hint}
       error={error}

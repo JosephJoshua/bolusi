@@ -1,6 +1,6 @@
 // Perkiraan uang over HTTP (reports/ahead.ts): what each module knows of money to come and go lands on
 // its day, only whoever keeps the books reads it, and the settings are the whole business's.
-import { payModule, payoutFigures } from '@bolusi/modules/pay';
+import { NO_EXTRAS, payModule, payoutFigures } from '@bolusi/modules/pay';
 import type { AheadRes, AheadSettings, AheadSpendReq, AheadSpendRes } from '@bolusi/schemas';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
@@ -463,6 +463,7 @@ test("December's pay still to come early in January is what Bayar gaji pays, its
       kasbon: 0,
       bpjs: statement.bpjs,
       tax: statement.tax,
+      extras: NO_EXTRAS,
     }).paid;
   };
   const [december, next] = [await read('2026-12'), await read('2027-01')];
@@ -470,6 +471,48 @@ test("December's pay still to come early in January is what Bayar gaji pays, its
   expect(coming.map(({ dueOn, amount }) => [dueOn, amount])).toEqual([
     ['2026-12-31', december],
     ['2027-01-31', next],
+  ]);
+});
+
+test('a THR is counted on its last day and a waiting bonus with the next pay', async () => {
+  const shop = await setup();
+  const { p, tenantId, storeA } = shop;
+  const userId = await employee(shop, 3_000_000);
+  await usualWeeks(shop, storeA, 100_000, 50_000);
+  const now = Date.parse('2027-02-15T03:00:00Z');
+  h.clock.set(now);
+  const at = { tenantId, storeId: storeA, userId };
+  await h.idb.db
+    .insertInto('payThrTerms')
+    .values({
+      ...at,
+      id: shop.id(),
+      holiday: 'idulFitri',
+      startDay: '2026-09-10',
+      setAt: String(NOW - 30 * DAY),
+      setBy: p.ownerUserId,
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('payExtras')
+    .values({
+      ...at,
+      id: shop.id(),
+      kind: 'bonus',
+      amount: '250000',
+      account: null,
+      note: 'Rajin',
+      createdAt: String(now - DAY),
+      createdBy: p.ownerUserId,
+    })
+    .execute();
+  const { coming } = (await shop.ahead()).body;
+  // Idul Fitri is 10 March 2027: six months worked by then, due seven days before.
+  expect(
+    coming.filter((one) => one.kind !== 'bill').map((one) => [one.kind, one.dueOn, one.amount]),
+  ).toEqual([
+    ['salary', '2027-02-28', 3_250_000],
+    ['thr', '2027-03-03', 1_500_000],
   ]);
 });
 

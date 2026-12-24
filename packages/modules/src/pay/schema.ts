@@ -138,7 +138,7 @@ export interface PayPayoutsTable {
   /** Kasbon taken off it (its repayment is `repaymentId`). */
   deduction: number;
   repaymentId: string | null;
-  /** salary + commission − deduction − bpjs: what left the account. */
+  /** salary + commission + bonus − deduction − bpjs − pph21: what left the account. */
   paid: number;
   account: string;
   note: string | null;
@@ -157,6 +157,47 @@ export interface PayPayoutsTable {
   taxGross: number;
   /** The worker's own JHT and JP held back, which the year's tax is counted after. */
   taxPension: number;
+  /** Bonus paid with it, on top of the salary. */
+  bonus: number;
+  /** The THR and bonus records it settles (`PayoutExtras`), their ids in a JSON array. */
+  extrasJson: string;
+}
+
+/** One change to someone's THR terms at a store. Keyed by the op; the entity is the employee. */
+export interface PayThrTermsTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  userId: string;
+  /** `ThrHoliday` (thr.ts). */
+  holiday: string;
+  /** Their first day of work, `2026-01-05`. */
+  startDay: string;
+  setBy: string;
+  setAt: number;
+}
+
+/** One THR or bonus. */
+export interface PayExtrasTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  userId: string;
+  /** `thr` or `bonus`. */
+  kind: string;
+  amount: number;
+  /** The drawer or account it was paid from; null while it waits for a month's pay. */
+  account: string | null;
+  /** Why: a bonus always says; a THR only when it is not the rule's amount. */
+  note: string | null;
+  /** A THR's holiday (`ThrHoliday`) and its day; null for a bonus. */
+  holiday: string | null;
+  holidayDay: string | null;
+  createdBy: string;
+  createdAt: number;
+  voidedBy: string | null;
+  voidedAt: number | null;
+  voidReason: string | null;
 }
 
 export interface PayAdjustmentsTable {
@@ -263,6 +304,8 @@ export interface PayDatabase {
   payRepayments: PayRepaymentsTable;
   payPayouts: PayPayoutsTable;
   payAdjustments: PayAdjustmentsTable;
+  payThrTerms: PayThrTermsTable;
+  payExtras: PayExtrasTable;
   payAttendance: PayAttendanceTable;
   payStoreAttendance: PayStoreAttendanceTable;
   payLeaves: PayLeavesTable;

@@ -840,6 +840,7 @@
     "next": {
       "bill": "Already counted: {name}’s bill of {amount} {day}.",
       "salary": "Already counted: pay of {amount} {day}.",
+      "thr": "Already counted: THR of {amount} {day}.",
       "recurring": "Already counted: {name} of {amount} {day}."
     },
     "most": "To stay safe, take out at most {amount}.",

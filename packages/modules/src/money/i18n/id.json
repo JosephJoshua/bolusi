@@ -840,6 +840,7 @@
     "next": {
       "bill": "Sudah dihitung: tagihan {name} {amount} {day}.",
       "salary": "Sudah dihitung: gaji {amount} {day}.",
+      "thr": "Sudah dihitung: THR {amount} {day}.",
       "recurring": "Sudah dihitung: {name} {amount} {day}."
     },
     "most": "Agar tetap aman, keluarkan paling banyak {amount}.",

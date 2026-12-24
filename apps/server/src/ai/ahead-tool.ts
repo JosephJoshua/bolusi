@@ -19,6 +19,13 @@ import { day, tool, ToolRefusal } from './tool-kit.js';
 /** The most payments to come told at once. */
 const COMING_TOLD = 12;
 
+const COMING_WHAT = {
+  bill: 'tagihan supplier',
+  salary: 'gaji',
+  thr: 'THR',
+  recurring: 'biaya rutin',
+} as const;
+
 /** What a step asks of the owner, for the model to say in its own words. */
 const STEP: Readonly<Record<string, string>> = {
   pickup: 'contact customers whose finished phone is not collected and not fully paid',
@@ -47,7 +54,7 @@ function told({ lowest, short }: Pick<Forecast, 'lowest' | 'short'>) {
 
 export const AHEAD_TOOLS = {
   cash_forecast: tool({
-    description: `Perkiraan uang: the money expected over the next ${String(FORECAST_DAYS)} days in every drawer and account, the day it is lowest and why, the bills, pay and Biaya rutin to come, and what the owner can do. With payRp: what paying, buying or taking that much more on a day would do. For the owner only. Use it for "uang cukup?", "bisa bayar gaji?", "boleh ambil uang?", "sanggup beli?".`,
+    description: `Perkiraan uang: the money expected over the next ${String(FORECAST_DAYS)} days in every drawer and account, the day it is lowest and why, the bills, pay, THR and Biaya rutin to come, and what the owner can do. With payRp: what paying, buying or taking that much more on a day would do. For the owner only. Use it for "uang cukup?", "bisa bayar gaji?", "boleh ambil uang?", "sanggup beli?".`,
     args: z.object({
       storeId: z.string().optional().describe('only this store; leave out for the whole business'),
       payRp: z
@@ -81,10 +88,9 @@ export const AHEAD_TOOLS = {
         whole: every.every((one) => storeIds.includes(one.id)),
       });
       const coming = body.coming.map((one) => ({
-        what:
-          one.kind === 'salary' ? 'gaji' : one.kind === 'bill' ? 'tagihan supplier' : 'biaya rutin',
+        what: COMING_WHAT[one.kind],
         ...(one.name === null ? {} : { name: one.name }),
-        ...(one.kind === 'salary' ? { people: one.count } : {}),
+        ...(one.kind === 'salary' || one.kind === 'thr' ? { people: one.count } : {}),
         due: one.dueOn,
         ...(one.dueOn < today ? { overdue: true } : {}),
         amountRp: one.amount,

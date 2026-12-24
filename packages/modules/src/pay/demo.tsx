@@ -49,6 +49,7 @@ import { PAY_PERMISSION, SALARY_REPAYMENT, WRITTEN_OFF } from './constants.js';
 import type {
   AdjustmentRow,
   AdvanceRow,
+  ExtraRow,
   KasbonStatement,
   PayoutRow,
   PayPeople,
@@ -60,6 +61,19 @@ import { payCancelRefusal, type PayCancel, type PayCancelFacts } from './machine
 import { monthOf } from './queries.js';
 import { payMonthDue, unpaidMonths, type PayHistory } from './payday.js';
 import { PAY_REFUSALS, payableMonth } from './rules.js';
+import {
+  extrasFor,
+  monthsWorked,
+  NO_EXTRAS,
+  sameHoliday,
+  thrAmount,
+  thrDayInRange,
+  thrDue,
+  type PayoutExtras,
+  type ThrDue,
+  type ThrHoliday,
+  type ThrTerms,
+} from './thr.js';
 import type { PayPerson, PayPort } from './runtime.js';
 
 type Input = Record<string, unknown>;
@@ -113,7 +127,7 @@ export interface DemoPayOptions {
 const DAY = 86_400_000;
 
 /** What the made-up records keep that the module's lists do not show. */
-const HIDDEN = ['userId', 'taxGross', 'taxPension', 'taxMethod'] as const;
+const HIDDEN = ['userId', 'taxGross', 'taxPension', 'taxMethod', 'extraIds'] as const;
 type HiddenField = (typeof HIDDEN)[number];
 
 /** The demo refuses a cancel as the server would (machine.ts). */
@@ -320,7 +334,14 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
   // The calendar month before now's: 28 days back is still this month on its last days.
   const today = storeClock(now);
   const lastMonth = monthOf(storeTime(today.year, today.month, 0));
-  const payouts: Mutable<PayoutRow & { userId: string; taxGross: number; taxPension: number }>[] = [
+  const payouts: Mutable<
+    PayoutRow & {
+      userId: string;
+      taxGross: number;
+      taxPension: number;
+      extraIds?: readonly string[];
+    }
+  >[] = [
     {
       id: DEMO_OFFLINE_PAYOUT_ID,
       userId: 'u-siti',
@@ -332,6 +353,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       pph21: 0,
       taxGross: 0,
       taxPension: 0,
+      bonus: 0,
       deduction: 500_000,
       paid: 2_000_000,
       account: 'cash',
@@ -353,6 +375,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       pph21: 0,
       taxGross: 0,
       taxPension: 0,
+      bonus: 0,
       deduction: 0,
       paid: 2_180_000,
       account: 'cash',
@@ -374,6 +397,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       pph21: 0,
       taxGross: 0,
       taxPension: 0,
+      bonus: 0,
       deduction: 0,
       paid: 6_500_000,
       account: 'cash',
@@ -386,6 +410,30 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     },
   ];
   const adjustments: (AdjustmentRow & { userId: string })[] = [];
+  /** THR and bonus: none yet, and nobody's holiday picked, as every store starts. */
+  const extras: Mutable<Omit<ExtraRow, 'settledIn'> & { userId: string }>[] = [];
+  const thrTerms = new Map<string, { readonly terms: ThrTerms; readonly since: string }>();
+  const settledIn = (extraId: string): string | null =>
+    payouts.find((row) => row.voidedAt === null && row.extraIds?.includes(extraId))?.month ?? null;
+  const extrasOf = (id: string, month: string): PayoutExtras =>
+    extrasFor(
+      month,
+      extras.filter(
+        (row) => row.userId === id && row.voidedAt === null && settledIn(row.id) === null,
+      ),
+    );
+  const paidThr = (id: string) =>
+    extras.filter((row) => row.userId === id && row.kind === 'thr' && row.voidedAt === null);
+  const thrDueOf = (id: string, at: number): ThrDue | null => {
+    const set = thrTerms.get(id);
+    if (set === undefined) return null;
+    return thrDue({
+      ...set,
+      salary: termsOf(id)?.salary ?? 0,
+      today: storeDayOf(at),
+      paidFor: paidThr(id).map((row) => row.holidayDay ?? ''),
+    });
+  };
   const paidInFull = (days: number, revenue: number, cost: number | null): DemoPaidWork => {
     const doneAt = now - days * DAY;
     return { doneAt, settled: { balance: 0, revenue, lastPaidAt: doneAt }, cost };
@@ -549,7 +597,19 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       paidThisMonth: mine.some((row) => row.month === month && row.voidedAt === null),
       unpaid: unpaidMonths(storeDayOf(at), historyOf(id), taxOn)
         .filter((open) => open !== month)
-        .map((open) => ({ month: open, bpjs: bpjsOf(id), tax: taxOf(id, open) })),
+        .map((open) => ({
+          month: open,
+          bpjs: bpjsOf(id),
+          tax: taxOf(id, open),
+          extras: extrasOf(id, open),
+        })),
+      extras: paidFigures(id, month) === null ? extrasOf(id, month) : NO_EXTRAS,
+      given: extras
+        .filter((row) => row.userId === id)
+        .map((row) => ({ ...withDrawer(row), settledIn: settledIn(row.id) }))
+        .sort((a, b) => b.createdAt - a.createdAt),
+      thrTerms: thrTerms.get(id)?.terms ?? null,
+      thrDue: thrDueOf(id, at),
     };
   };
   const paidBpjs = (id: string, month: string): BpjsFigures | null => {
@@ -571,6 +631,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
           taxGross: row.taxGross,
           taxPension: row.taxPension,
           taxMethod: taxMethodOf(row.month, false),
+          bonus: row.bonus,
           deduction: row.deduction,
           paid: row.paid,
         };
@@ -588,6 +649,38 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
   const requireStaff = (id: string): void => {
     requireOther(id);
     if (!worksHere(id)) throw PAY_REFUSALS.refuse('notStaff', { code: 'VALIDATION_FAILED' });
+  };
+  /** Someone paid here, or gone from it with pay records here. */
+  const requirePayee = (id: string): void => {
+    requireOther(id);
+    if (!worksHere(id) && lastRecord(id) === null) {
+      throw PAY_REFUSALS.refuse('notStaff', { code: 'VALIDATION_FAILED' });
+    }
+  };
+  const giveExtra = (
+    given: Pick<ExtraRow, 'kind' | 'amount' | 'account' | 'note' | 'holiday' | 'holidayDay'> & {
+      userId: string;
+    },
+  ) => {
+    const id = newId('px');
+    const { account, amount } = given;
+    if (account !== null) {
+      requireOwn(account);
+      if (!isOwn(account) && !money.payoutAccounts().some((one) => one.ref === account)) {
+        throw PAY_REFUSALS.refuse('accountNotUsable', { code: 'VALIDATION_FAILED' });
+      }
+      money.recordPayout({ id, kind: 'salary_paid', amount, account, own: isOwn(account) });
+    }
+    extras.push({
+      id,
+      ...given,
+      createdBy: actor().userId,
+      createdAt: clock(),
+      voidedAt: null,
+      voidReason: null,
+      drawerSettled: false,
+    });
+    return done({ extraId: id });
   };
   /** Kasbon and salaries from the owner's own money, or owed from before Bolusi, are the owners'. */
   const isOwn = (account: string): boolean =>
@@ -617,7 +710,12 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
   /** As `lastPayRecord`: the latest of this person's pay records, terms and commission too. */
   const lastRecord = (id: string, seesKasbon = true): number | null => {
     const times = [
-      ...[...(seesKasbon ? [...advances, ...repayments] : []), ...payouts, ...adjustments]
+      ...[
+        ...(seesKasbon ? [...advances, ...repayments] : []),
+        ...payouts,
+        ...adjustments,
+        ...extras,
+      ]
         .filter((row) => row.userId === id)
         .map((row) => row.createdAt),
       ...(terms.get(id) ?? []).map((set) => set.at),
@@ -660,6 +758,9 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
           paid: paidFigures(id, month),
           bpjs: paidBpjs(id, month) ?? bpjsOf(id),
           tax: taxOf(id, month),
+          extras: paidFigures(id, month) === null ? extrasOf(id, month) : NO_EXTRAS,
+          thrSet: thrTerms.has(id),
+          thrDue: thrDueOf(id, at),
           lastPayRecord: lastRecord(id, can(PAY_PERMISSION.advances)),
         };
       });
@@ -691,6 +792,31 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     bpjsSetting: () => {
       require(PAY_PERMISSION.read);
       return [{ on: bpjs.on, rates: bpjs.rates, taxOn }];
+    },
+    thrToPay: (input) => {
+      require(PAY_PERMISSION.read);
+      return [...thrTerms.keys()]
+        .flatMap((id) => {
+          const due = thrDueOf(id, Number(input['at']));
+          return due?.remind === true ? [{ userId: id, name: nameOf(id), ...due }] : [];
+        })
+        .sort((a, b) => a.deadline.localeCompare(b.deadline));
+    },
+    extrasById: (input) => {
+      require(PAY_PERMISSION.read);
+      return extras
+        .filter((row) => (input['ids'] as string[]).includes(row.id))
+        .map((row) => ({
+          id: row.id,
+          userId: row.userId,
+          name: nameOf(row.userId),
+          kind: row.kind,
+          amount: row.amount,
+          createdBy: row.createdBy,
+          createdByName: nameOf(row.createdBy),
+          createdAt: row.createdAt,
+          voidedAt: row.voidedAt,
+        }));
     },
     repaymentsById: (input) => {
       require(PAY_PERMISSION.advances);
@@ -973,11 +1099,8 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     payMonth: (input) => {
       require(PAY_PERMISSION.pay);
       const id = userId(input);
-      requireOther(id);
       // Someone gone is paid what was still owed: their records here say they worked here.
-      if (!worksHere(id) && lastRecord(id) === null) {
-        throw PAY_REFUSALS.refuse('notStaff', { code: 'VALIDATION_FAILED' });
-      }
+      requirePayee(id);
       const account = String(input['account']);
       const month = String(input['month']);
       requireOwn(account);
@@ -1002,6 +1125,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
       if (salary < set && String(input['note'] ?? '').trim() === '') {
         throw PAY_REFUSALS.refuse('salaryBelowTermsNote', { code: 'VALIDATION_FAILED' });
       }
+      const taken = extrasOf(id, month);
       const figures = payoutFigures({
         salary,
         owed: statement(id, at).commission.owed,
@@ -1012,6 +1136,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
           ...taxOf(id, month),
           method: taxMethodOf(month, Boolean(input['leaving'])),
         },
+        extras: taken,
       });
       const payoutId = newId('po');
       const createdAt = clock();
@@ -1029,6 +1154,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
         userId: id,
         month,
         ...figures,
+        extraIds: taken.ids,
         account,
         note: (input['note'] as string | null) ?? null,
         createdBy: actor().userId,
@@ -1078,6 +1204,79 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
         repayment.voidedAt = at;
         repayment.voidReason = String(input['reason']);
       }
+      return done(null);
+    },
+    setThrTerms: (input) => {
+      require(PAY_PERMISSION.manage);
+      const id = userId(input);
+      requireStaff(id);
+      const startDay = String(input['startDay']);
+      if (startDay > storeDayOf(clock())) {
+        throw PAY_REFUSALS.refuse('startDayAhead', { code: 'VALIDATION_FAILED' });
+      }
+      thrTerms.set(id, {
+        terms: { holiday: input['holiday'] as ThrHoliday, startDay },
+        since: thrTerms.get(id)?.since ?? storeDayOf(clock()),
+      });
+      return done(null);
+    },
+    payThr: (input) => {
+      require(PAY_PERMISSION.manage);
+      const id = userId(input);
+      const day = String(input['holidayDay']);
+      requirePayee(id);
+      if (!thrDayInRange(day, storeDayOf(clock()))) {
+        throw PAY_REFUSALS.refuse('thrDayOutOfRange', { code: 'VALIDATION_FAILED' });
+      }
+      if (paidThr(id).some((row) => sameHoliday(row.holidayDay ?? '', day))) {
+        throw PAY_REFUSALS.refuse('thrPaid');
+      }
+      const set = thrTerms.get(id);
+      if (set === undefined) {
+        throw PAY_REFUSALS.refuse('thrNotSet', { code: 'VALIDATION_FAILED' });
+      }
+      const due = thrAmount(termsOf(id)?.salary ?? 0, monthsWorked(set.terms.startDay, day));
+      if (Number(input['amount']) !== due && String(input['note'] ?? '').trim() === '') {
+        throw PAY_REFUSALS.refuse('thrChangedNote', { code: 'VALIDATION_FAILED' });
+      }
+      return giveExtra({
+        kind: 'thr',
+        userId: id,
+        amount: Number(input['amount']),
+        account: String(input['account']),
+        holiday: input['holiday'] as ThrHoliday,
+        holidayDay: day,
+        note: (input['note'] as string | null) ?? null,
+      });
+    },
+    giveBonus: (input) => {
+      require(PAY_PERMISSION.manage);
+      requirePayee(userId(input));
+      return giveExtra({
+        kind: 'bonus',
+        userId: userId(input),
+        amount: Number(input['amount']),
+        account: (input['account'] as string | null) ?? null,
+        holiday: null,
+        holidayDay: null,
+        note: String(input['reason']),
+      });
+    },
+    voidExtra: (input) => {
+      require(PAY_PERMISSION.manage);
+      const row = extras.find((r) => r.id === input['extraId']);
+      if (row === undefined) {
+        throw PAY_REFUSALS.refuse('extraNotFound', { code: 'ENTITY_NOT_FOUND' });
+      }
+      requireOther(row.userId);
+      demoCancel('extra', {
+        ...row,
+        drawerSettled: money.settledAfter(row.id),
+        settled: settledIn(row.id) !== null,
+      });
+      if (row.account !== null) money.voidPayout(row.id, String(input['reason']));
+      row.voidedAt = clock();
+      row.voidReason = String(input['reason']);
       return done(null);
     },
     adjustCommission: (input) => {

@@ -46,6 +46,8 @@ import {
   payParts,
   storeCommissionLine,
   takeHome,
+  thrLine,
+  thrUnset,
   kasbonBoardLine,
 } from '../statement-view.js';
 import type { BpjsSettingRow } from '../queries.js';
@@ -63,6 +65,8 @@ export interface PayListProps {
   readonly onSetCommission: (current: StoreRates) => void;
   /** The main owner's BPJS setting for the whole business. */
   readonly onSetBpjs: (current: BpjsSettingRow) => void;
+  /** Someone's holiday for their THR, never chosen yet. */
+  readonly onSetThr: (row: PayRow) => void;
   /** Said at the top once a task is done; pressing it clears it. */
   readonly notice?: string | null | undefined;
   readonly onClearNotice?: (() => void) | undefined;
@@ -78,6 +82,7 @@ export function PayList({
   onGiveKasbon,
   onSetCommission,
   onSetBpjs,
+  onSetThr,
   notice,
   onClearNotice,
   selectedId = null,
@@ -123,6 +128,7 @@ export function PayList({
   }, [board, place.onOpenSyncStatus]);
 
   const ready = board.status === 'ready' ? board.data : null;
+  const unset = ready === null ? null : thrUnset(ready, can);
   const month = ready?.month ?? '';
   const openRef = useRef(onOpenPerson);
   openRef.current = onOpenPerson;
@@ -210,6 +216,23 @@ export function PayList({
                 onSet={can.bpjs && ready.bpjs !== null ? () => onSetBpjs(ready.bpjs!) : undefined}
                 testID={`${testID}.bpjs`}
               />
+              {unset === null ? null : (
+                <InlineAction
+                  action={
+                    <View style={styles.rateAction}>
+                      <TextButton
+                        label={tpay('pay.thr.setShort')}
+                        onPress={() => onSetThr(unset.first)}
+                        testID={`${testID}.setThr`}
+                      />
+                    </View>
+                  }
+                >
+                  <Text style={styles.rateText} testID={`${testID}.thrUnset`}>
+                    {unset.line}
+                  </Text>
+                </InlineAction>
+              )}
               <View style={styles.headTop}>
                 <Text style={styles.month}>
                   {tpay('pay.board.heading', { month: monthText(ready.month) })}
@@ -295,6 +318,7 @@ const PayListRow = memo(function PayListRow({
       ? null
       : (kasbonBoardLine(row.kasbon.balance) ?? (can.view ? null : tpay('pay.board.noKasbon')));
   const asked = row.asked > 0 ? tpay('pay.board.asked', { amount: formatMoney(row.asked) }) : null;
+  const thr = can.view ? thrLine(row.thrDue) : null;
   const amount = can.view ? takeHome(row) : null;
   const paid = can.view && row.paidThisMonth ? tpay('pay.board.paid') : null;
   // Gone from the store, still listed while their last pay or kasbon is settled.
@@ -311,6 +335,7 @@ const PayListRow = memo(function PayListRow({
         amount === null ? null : `${tpay('pay.board.toPay')} ${formatMoney(amount)}`,
         pay,
         kasbon,
+        thr,
         asked,
       ]
         .filter((part) => part !== null)
@@ -344,6 +369,12 @@ const PayListRow = memo(function PayListRow({
       {paid === null ? null : (
         <View style={styles.chipRow}>
           <Chip label={paid} icon="check" tone="success" />
+        </View>
+      )}
+      {thr === null ? null : (
+        <View style={styles.askedRow} testID={`${testID}.thr`}>
+          <Icon name="clock" size={size.iconChip} color={color.warning} />
+          <Text style={styles.asked}>{thr}</Text>
         </View>
       )}
       {asked === null ? null : (

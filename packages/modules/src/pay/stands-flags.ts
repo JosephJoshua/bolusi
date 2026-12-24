@@ -12,7 +12,7 @@ import {
 
 import { PAY_PERMISSION } from './constants.js';
 import type { PayModule } from './manifest.js';
-import type { FlaggedAdvanceRow, FlaggedPayoutRow } from './queries.js';
+import type { FlaggedAdvanceRow, FlaggedExtraRow, FlaggedPayoutRow } from './queries.js';
 
 /** The refusals a month's pay may stand despite. */
 export const PAYOUT_STANDS = [
@@ -21,8 +21,13 @@ export const PAYOUT_STANDS = [
   'salaryBelowTermsNote',
   'bpjsNotAsSet',
   'taxNotAsSet',
+  'bonusNotOpen',
 ] as const;
 export type PayoutStands = (typeof PAYOUT_STANDS)[number];
+/** The refusals a THR may stand despite. */
+export const EXTRA_STANDS = ['thrPaid', 'thrChangedNote'] as const;
+export type ExtraStands = (typeof EXTRA_STANDS)[number];
+type Stands = PayoutStands | ExtraStands | 'overLimit';
 
 interface Standing {
   readonly conflictId: string;
@@ -36,10 +41,15 @@ export type StandingPay =
       readonly why: PayoutStands;
       readonly payout: FlaggedPayoutRow;
     })
+  | (Standing & {
+      readonly kind: 'extra';
+      readonly why: ExtraStands;
+      readonly extra: FlaggedExtraRow;
+    })
   | (Standing & { readonly kind: 'advance'; readonly advance: FlaggedAdvanceRow });
 
 /** The conflict key of a record that stands despite `reason`: the refusal's own key. */
-export function standsKey(reason: PayoutStands | 'overLimit'): string {
+export function standsKey(reason: Stands): string {
   return `pay.refusal.${reason}`;
 }
 
@@ -62,7 +72,7 @@ export async function readStandingPay(
   ) {
     return null;
   }
-  const flagged = async (reason: PayoutStands | 'overLimit') =>
+  const flagged = async (reason: Stands) =>
     (
       await conflicts.query('listConflicts', {
         conflictKey: standsKey(reason),
@@ -70,17 +80,24 @@ export async function readStandingPay(
         limit: CONFLICTS_PAGE_MAX,
       })
     ).rows.filter((row) => mayCheckConflict(row, conflicts));
-  const paid = (
-    await Promise.all(
-      PAYOUT_STANDS.map(async (why) => (await flagged(why)).map((row) => ({ why, row }))),
-    )
-  ).flat();
+  const flaggedFor = async <W extends Stands>(reasons: readonly W[]) =>
+    (
+      await Promise.all(
+        reasons.map(async (why) => (await flagged(why)).map((row) => ({ why, row }))),
+      )
+    ).flat();
+  const paid = await flaggedFor(PAYOUT_STANDS);
+  const thr = await flaggedFor(EXTRA_STANDS);
   const given = pay.hasPermission(PAY_PERMISSION.advances) ? await flagged('overLimit') : [];
   const payouts =
     paid.length === 0
       ? []
       : (await pay.query('payoutsById', { ids: paid.map(({ row }) => row.entityId), at: now }))
           .rows;
+  const extras =
+    thr.length === 0
+      ? []
+      : (await pay.query('extrasById', { ids: thr.map(({ row }) => row.entityId) })).rows;
   const advances =
     given.length === 0
       ? []
@@ -91,6 +108,12 @@ export async function readStandingPay(
       return payout === undefined
         ? []
         : [{ kind: 'payout', conflictId: row.id, detectedAt: row.detectedAt, why, payout }];
+    }),
+    ...thr.flatMap(({ why, row }): StandingPay[] => {
+      const extra = extras.find((one) => one.id === row.entityId);
+      return extra === undefined
+        ? []
+        : [{ kind: 'extra', conflictId: row.id, detectedAt: row.detectedAt, why, extra }];
     }),
     ...given.flatMap((row): StandingPay[] => {
       const advance = advances.find((one) => one.id === row.entityId);
