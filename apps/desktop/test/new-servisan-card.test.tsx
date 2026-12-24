@@ -45,6 +45,7 @@ function show(
                   id: input.ticketId,
                   ticketNumber: 'K7Q-0031',
                   location: 'in_store',
+                  unrepairableReason: null,
                   ...ticket,
                 },
               ],

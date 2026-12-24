@@ -115,7 +115,7 @@ for (const [width, height] of [
     await page.getByTestId('nav.attention').click();
     await page.getByRole('tab', { name: /Tidak dapat diperbaiki/ }).click();
     await check(`attention-${size}`);
-    await page.getByText('Naomi Kogoya').first().click();
+    await page.getByText('Ruben Mandowen').first().click();
     await expect(page.getByTestId('repair.desk.attention.flagged.openTicket')).toBeVisible();
     await check(`attention-open-${size}`);
   });
