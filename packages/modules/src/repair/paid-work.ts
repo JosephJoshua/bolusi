@@ -106,3 +106,48 @@ async function firstFinishers(
   }
   return first;
 }
+
+/** A servisan `technicianId` may be paid for, wherever its phone is now. */
+export interface FinishedRepair {
+  readonly id: string;
+  /** When the phone went home; null while it is in the store. */
+  readonly returnedAt: number | null;
+}
+
+/**
+ * Every servisan a technician ever marked repaired or has in hand: all that `handedOverRepairs` can
+ * have named as theirs at any moment, before a handover taken back or another's Selesai.
+ */
+export async function finishedRepairs(
+  db: ReadonlyProjectionDb<RepairDatabase>,
+  scope: { readonly tenantId: string; readonly storeId: string },
+  technicianId: string,
+): Promise<FinishedRepair[]> {
+  const rows = await db
+    .selectFrom('repairTickets as t')
+    .select(['t.id', 't.returnedAt'])
+    .where('t.tenantId', '=', scope.tenantId)
+    .where('t.storeId', '=', scope.storeId)
+    .where('t.claimOfTicketId', 'is', null)
+    .where((eb) =>
+      eb.or([
+        eb('t.technicianId', '=', technicianId),
+        eb(
+          't.id',
+          'in',
+          eb
+            .selectFrom('repairTicketEvents as e')
+            .select('e.ticketId')
+            .where('e.tenantId', '=', scope.tenantId)
+            .where('e.storeId', '=', scope.storeId)
+            .where('e.kind', '=', REPAIR_OP.markedRepaired)
+            .where('e.actorId', '=', technicianId),
+        ),
+      ]),
+    )
+    .execute();
+  return rows.map((row) => ({
+    id: row.id,
+    returnedAt: row.returnedAt === null ? null : Number(row.returnedAt),
+  }));
+}

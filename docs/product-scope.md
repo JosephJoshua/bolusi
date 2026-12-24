@@ -1028,6 +1028,9 @@ with BPJS and PPh 21 comes later and builds on these records.
   shown there; goods sold, used or sent after they left the list, a sale at the category
   the phone knew for its customer, and a payment on a bill voided meanwhile (it becomes
   the supplier's credit) are kept. A right lost meanwhile is still refused (2026-12-14).
+  Commission is kept only up to what a device that missed those changes can have shown;
+  above it the pay is refused, also when it counted work the server refused (Joseph,
+  2026-12-24).
 - **In Kas:** a kasbon leaving the drawer, an installment paid back into it and
   a month's pay going out each show in Kas and its books (kasbon as money the
   staff owe; an installment held back from pay and a write-off move no cash).
