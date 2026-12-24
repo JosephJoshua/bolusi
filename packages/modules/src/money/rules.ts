@@ -1728,11 +1728,10 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
   ): Promise<number> {
     if (deviceSyncedAt === null) return depositLeft(db, storeOf(op), customerId);
     const log = db as unknown as Parameters<typeof depositTakenUnseen>[0];
-    const knownFrom = Math.min(deviceSyncedAt, op.timestamp);
-    const records = await depositRecordsKnown(log, op, customerId, knownFrom);
+    const records = await depositRecordsKnown(log, op, customerId, deviceSyncedAt);
     return (
       (await depositHeld(db, storeOf(op), records)) +
-      (await depositTakenUnseen(log, op, records, knownFrom))
+      (await depositTakenUnseen(log, op, records, deviceSyncedAt))
     );
   }
 

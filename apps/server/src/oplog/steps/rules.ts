@@ -9,6 +9,7 @@
 // op by accident.
 import {
   allowanceCovers,
+  CLOCK_AHEAD_MARGIN_MS,
   DomainError,
   refusalKeyOf,
   rolesHeld,
@@ -29,7 +30,7 @@ export type RuleOutcome =
 
 /**
  * Of `entityIds`, those another device changed that `op`'s device had not heard of: changed by an op
- * that arrived after the device last knew the server's records, or after the op was made if sooner.
+ * that arrived after `knewUntil` ({@link knewWhenMade}).
  */
 async function changedUnheard(
   db: TenantDb,
@@ -71,7 +72,7 @@ function unheardOps(
     .selectFrom('operations')
     .where('entityId', 'in', [...entityIds])
     .where('deviceId', '!=', op.deviceId)
-    .where('receivedAt', '>', String(Math.min(knewUntil, op.timestamp)));
+    .where('receivedAt', '>', String(knewUntil));
 }
 
 /**
@@ -106,11 +107,39 @@ export async function deviceKnewUntil(
   return first === undefined ? now : Number(first.receivedAt) - 1;
 }
 
+/**
+ * Up to when the device knew the server's records when it made `op`: `knewUntil`, or the op's own
+ * stamp when that is older (made, then pulled, then pushed). The stamp is the device's word, so it
+ * counts from no earlier than what the device recorded before it: an old stamp on a new change
+ * cannot make the device miss what it had heard of. A clock may have run up to
+ * `CLOCK_AHEAD_MARGIN_MS` fast and been set right in between.
+ */
+async function knewWhenMade(
+  db: TenantDb,
+  op: SignedOperation,
+  storeId: string | null,
+  knewUntil: number | null,
+): Promise<number | null> {
+  if (knewUntil === null || knewUntil <= op.timestamp) return knewUntil;
+  let newest = db
+    .selectFrom('operations')
+    .select('timestampMs')
+    .where('tenantId', '=', op.tenantId)
+    .where('deviceId', '=', op.deviceId)
+    .where('seq', '<', String(op.seq))
+    .where('timestampMs', '>', String(op.timestamp + CLOCK_AHEAD_MARGIN_MS));
+  if (storeId !== null) newest = newest.where('storeId', '=', storeId);
+  const before = await newest.orderBy('timestampMs', 'desc').limit(1).executeTakeFirst();
+  const madeAfter =
+    before === undefined ? op.timestamp : Number(before.timestampMs) - CLOCK_AHEAD_MARGIN_MS;
+  return Math.min(knewUntil, madeAfter);
+}
+
 export async function checkRules(
   db: TenantDb,
   op: SignedOperation,
   device: Pick<DeviceRecord, 'storeId'> & {
-    /** What the device knew up to ({@link deviceKnewUntil}); absent or null: never synced. */
+    /** What the device knew up to when it pushed ({@link deviceKnewUntil}); null: never synced. */
     readonly knewUntil?: number | null;
   },
   registry: OpRegistry,
@@ -126,14 +155,14 @@ export async function checkRules(
   };
   // The store the op is judged in: the device's, or the one a store visit writes into.
   const storeId = actingStoreOf(op, device);
-  const knewUntil = device.knewUntil ?? null;
+  const knewUntil = await knewWhenMade(db, op, storeId, device.knewUntil ?? null);
   let stands: string | null = null;
   try {
     await registry.checkRule(op, {
       db,
       // The server's clock, for a rule that must not take the author's clock on trust.
       receivedAt,
-      // Up to when the device knew what the server held: what it may have known offline.
+      // Up to when the device knew what the server held when it made the op.
       deviceSyncedAt: knewUntil,
       unheard: (entityIds) => changedUnheard(db, op, knewUntil, entityIds),
       unheardFrom: (types, entityIds) => changedUnheardFrom(db, op, knewUntil, types, entityIds),

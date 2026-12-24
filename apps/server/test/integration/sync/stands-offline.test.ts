@@ -295,6 +295,19 @@ test.each([
   expect((await s.pushPc(50, august))[0]).toBe(`pay.refusal.${why}`);
 });
 
+test('an old stamp does not pay a month twice that the device had heard was paid', async () => {
+  const s = await store(7513);
+  await s.pushPc(1, [terms(2_000_000)]);
+  await s.pcHears(5);
+  await s.pushPhone(10, paid(0x20, 2_000_000));
+  await s.pcHears(20);
+  // The PC records something after that, then stamps a pay before it.
+  expect(await s.pushPc(40, kasbon(0x30, 100_000))).toEqual(ACCEPTED);
+  const again = paid(0x21, 2_000_000).map((spec) => ({ ...spec, timestamp: T0 + 7 * MINUTE }));
+  expect((await s.pushPc(50, again))[0]).toBe('pay.refusal.monthPaid');
+  expect(await standing('payPayouts')).toEqual([id(0x20)]);
+});
+
 test('a salary nobody ever set is refused, whatever the device had not heard', async () => {
   const s = await store(7507);
   await s.pushPc(1, [terms(2_000_000)]);
