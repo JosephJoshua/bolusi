@@ -2,6 +2,7 @@
   "action": {
     "takePhoto": "Ambil foto",
     "retake": "Foto ulang",
+    "switchCamera": "Ganti kamera",
     "usePhoto": "Gunakan foto ini"
   },
   "permission": {
@@ -15,6 +16,7 @@
     "lowCritical": "Penyimpanan hampir habis. Foto yang sudah disinkronkan dihapus dari HP ini; foto lainnya tetap aman."
   },
   "capture": {
+    "otherCamera": "Kamera ini tidak dapat dibuka. Gunakan kamera lain.",
     "refusedTitle": "Penyimpanan hampir habis",
     "refusedBody": "Kosongkan ruang terlebih dahulu, lalu coba lagi."
   },

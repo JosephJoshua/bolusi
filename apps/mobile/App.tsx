@@ -2653,6 +2653,7 @@ export default function App(props: AppProps): React.JSX.Element {
         onRetake={capture.onRetake}
         onUsePhoto={capture.onUsePhoto}
         onRetry={capture.onRetry}
+        onSwitchCamera={capture.onSwitchCamera}
         onBack={capture.onBack}
       />
     ) : signing !== null ? (

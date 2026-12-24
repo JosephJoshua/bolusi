@@ -675,11 +675,11 @@ function pinScreen(
   );
 }
 
-function captureScreen(state: string, kind: CaptureScreenState): React.JSX.Element {
+function captureScreen(state: string, kind: CaptureScreenState, ofSelf = false): React.JSX.Element {
   return (
     <ApproxFrame screen="capture" state={state}>
       <CaptureScreen
-        title="Foto kerusakan"
+        title={ofSelf ? 'Foto absen masuk' : 'Foto kerusakan'}
         state={kind}
         // A camera cannot be faked meaningfully in a browser — a real photo here would be a lie
         // (task 116: "render a clearly-labelled placeholder — do not fake a photo").
@@ -696,6 +696,7 @@ function captureScreen(state: string, kind: CaptureScreenState): React.JSX.Eleme
         onRetake={noop}
         onUsePhoto={noop}
         onRetry={noop}
+        onSwitchCamera={ofSelf ? noop : undefined}
         onBack={noop}
       />
     </ApproxFrame>
@@ -1544,6 +1545,17 @@ export const ENTRIES: readonly HarnessEntry[] = [
     screen: 'capture',
     state: 'error',
     render: () => captureScreen('error', { kind: 'failed', code: 'CAPTURE_FAILED' }),
+  },
+  {
+    screen: 'capture',
+    state: 'ofSelf',
+    render: () => captureScreen('ofSelf', { kind: 'ready', band: 'normal' }, true),
+  },
+  {
+    screen: 'capture',
+    state: 'noFrontCamera',
+    render: () =>
+      captureScreen('noFrontCamera', { kind: 'failed', code: 'CAMERA_UNAVAILABLE' }, true),
   },
   {
     screen: 'capture',

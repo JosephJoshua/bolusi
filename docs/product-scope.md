@@ -1416,7 +1416,7 @@ Agreed with the owner on 2026-12-09.
 Agreed with the owner on 2026-12-10.
 
 - **Absen:** everyone clocks in and out on the store's phone or PC with a photo of
-  themselves (front camera), from the account menu. The photo must be their own, taken
+  themselves (front camera, or the back one when that is broken), from the account menu. The photo must be their own, taken
   on that device for that clock: one taken more than 5 minutes before, or one an earlier
   clock used, is refused.
 - **Place as evidence:** where the device knows its place (the phone asks once, in
