@@ -17,7 +17,7 @@ import { App } from '../src/renderer/App.js';
 import type * as CaptureDialogs from '../src/renderer/capture-dialogs.js';
 import type * as Capture from '../src/renderer/capture.js';
 import { onBoard } from './desk.js';
-import { fakePrinters, setBridge, type FakePrinters } from './fake-printers.js';
+import { drawerPrinter } from './fake-printers.js';
 
 // jsdom has no webcam: a photo or signature asked for is taken at once. The dialogs have their own tests.
 vi.mock('../src/renderer/capture-dialogs.js', async (importOriginal) => {
@@ -130,15 +130,6 @@ async function tickHandoverChecks(): Promise<void> {
  * The checklist ticked, then the handover photo and signature, one after the other as the counter
  * takes them.
  */
-/** This PC's receipt printer, with the cash drawer wired to it turned on. */
-async function drawerPrinter(): Promise<FakePrinters> {
-  const printers = fakePrinters();
-  await printers.chooseReceipt('Xprinter XP-Q80A');
-  await printers.setOpensDrawer(true);
-  setBridge(printers);
-  return printers;
-}
-
 async function captureHandover(): Promise<void> {
   await tickHandoverChecks();
   for (const tile of ['photo', 'signature']) {
@@ -742,6 +733,7 @@ describe('counter app over demo data', () => {
   });
 
   it('records a down payment at the counter, and only an owner changes one', async () => {
+    const { printReceipt } = await drawerPrinter();
     renderApp();
     await openTicket('Petrus Yikwa');
     fireEvent.click(byTestId('repair.desk.ticket.downPayment.record'));
@@ -795,6 +787,8 @@ describe('counter app over demo data', () => {
     await waitFor(() =>
       expect(byTestId('repair.desk.ticket.balance').textContent).toContain('35.000'),
     );
+    // Taken by EDC, then a record put right: no cash moved, so the drawer stays shut.
+    expect(printReceipt).not.toHaveBeenCalled();
   });
 
   it('tells a manager a DP change goes to an owner as soon as the amount is typed', async () => {
@@ -843,6 +837,7 @@ describe('counter app over demo data', () => {
   });
 
   it('hands a phone back only once the rest is paid, with the change shown', async () => {
+    const { printReceipt } = await drawerPrinter();
     renderApp();
     await onBoard();
     await showView('pickup');
@@ -891,7 +886,8 @@ describe('counter app over demo data', () => {
     await waitFor(() =>
       expect(screen.queryByTestId('repair.desk.handover.changeCheck')).toBeNull(),
     );
-    // Nothing was saved: the handover is still open to put right.
+    // Nothing was saved: the handover is still open to put right, and the drawer shut.
+    expect(printReceipt).not.toHaveBeenCalled();
     expect(byTestId('repair.desk.handover')).toBeTruthy();
     fireEvent.change(byTestId('repair.desk.handover.pay.line0.tendered'), {
       target: { value: '20000' },
@@ -899,6 +895,9 @@ describe('counter app over demo data', () => {
     fireEvent.click(byTestId('repair.desk.handover.submit'));
     await waitFor(() => expect(screen.queryByTestId('repair.desk.handover')).toBeNull());
     expect(screen.queryByTestId('repair.desk.handover.changeCheck')).toBeNull();
+    await waitFor(() =>
+      expect(printReceipt.mock.calls.map(([bytes]) => bytes)).toEqual([DRAWER_PULSE]),
+    );
     // Then the bill the customer takes home is offered, as it stands after the handover.
     await waitFor(() =>
       expect(byTestId('repair.desk.print.about').textContent).toContain(

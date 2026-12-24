@@ -1,6 +1,6 @@
-// The cash drawer wired to the receipt printer opens for a sale paid in cash and for cash given
-// back to a customer, once each, and for nothing else: not another way of paying, not a reprint, not with
-// the setting off.
+// The cash drawer wired to the receipt printer opens for cash a customer pays (a sale, a servisan,
+// Titipan) and for cash given back, once each, and for nothing else: not another way of paying, not
+// a reprint, not with the setting off.
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -28,7 +28,11 @@ test.afterEach(async () => {
 async function launch(): Promise<Page> {
   const dataDir = mkdtempSync(path.join(tmpdir(), 'bolusi-e2e-'));
   const env = { ...process.env, BOLUSI_DESKTOP_DEMO: '1', BOLUSI_DESKTOP_DATA_DIR: dataDir };
-  const args = ['--no-sandbox'];
+  const args = [
+    '--no-sandbox',
+    '--use-fake-device-for-media-stream',
+    '--use-fake-ui-for-media-stream',
+  ];
   app = await electron.launch(
     INSTALLED === undefined
       ? { args: [...args, `${import.meta.dirname}/..`], env }
@@ -167,12 +171,12 @@ test('the drawer opens when a sale gives its cash back: a return, a swap for les
   expect(await opened()).toBe(6);
 });
 
-test('the drawer opens when Titipan goes back in cash, not by transfer', async () => {
+test('the drawer opens when Titipan is left and given back in cash, not by transfer', async () => {
   const page = await launch();
   await page.getByTestId('desktop.person').click();
   await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
   await turnOn(page);
-  const giveBack = async (method: string): Promise<void> => {
+  const leaveAndGiveBack = async (method: string): Promise<void> => {
     await page.getByTestId('sales.desk.customers.pane.deposit.take').click();
     await page
       .getByTestId('sales.desk.deposit.pay.line0.methods')
@@ -195,9 +199,67 @@ test('the drawer opens when Titipan goes back in cash, not by transfer', async (
   await page.getByTestId('nav.customers').click();
   await page.getByTestId('sales.desk.customers.search').fill('yulianus');
   await page.getByTestId('sales.desk.customers.table').getByRole('row').nth(1).click();
-  await giveBack('Transfer BRI');
+  await leaveAndGiveBack('Transfer BRI');
   await page.waitForTimeout(300);
   expect(await jobs()).toEqual([]);
-  await giveBack('Tunai');
+  await leaveAndGiveBack('Tunai');
+  await expect.poll(jobs).toEqual(['Buka laci kas', 'Buka laci kas']);
+});
+
+test('the drawer opens for a cash DP, at intake or later, and not for an intake without one', async () => {
+  test.slow();
+  const page = await launch();
+  await turnOn(page);
+  const intake = async (name: string, downPayment: string | null): Promise<void> => {
+    await page.getByTestId('nav.repair').click();
+    await page.keyboard.press('F2');
+    const field = (id: string) =>
+      page
+        .locator(`[data-testid="repair.desk.intake.${id}"]`)
+        .locator('xpath=descendant-or-self::*[self::input or self::textarea]')
+        .first();
+    await field('name').fill(name);
+    await field('brand').fill('Samsung');
+    await field('model').fill('Galaxy A12');
+    await field('complaint').fill('Layar pecah');
+    await page.getByTestId('repair.desk.intake.restOk').click();
+    await field('line.0.description').fill('Ganti layar');
+    await field('line.0.amount').fill('450000');
+    if (downPayment !== null) {
+      await field('downPayment').fill(downPayment);
+      await page
+        .getByTestId('repair.desk.intake.downPaymentMethod.methods')
+        .getByText('Tunai', { exact: true })
+        .click();
+    }
+    await page.getByTestId('repair.desk.intake.photo.all').click();
+    const camera = page.getByTestId('desktop.camera');
+    for (let shot = 0; shot < 6; shot += 1) {
+      await expect(camera.getByTestId('desktop.camera.shoot')).toBeEnabled();
+      await camera.getByTestId('desktop.camera.shoot').click();
+      await camera.getByTestId('desktop.camera.use').click();
+    }
+    await expect(camera).toBeHidden();
+    expect(await jobs()).toEqual([]);
+    await page.getByTestId('repair.desk.intake.save').click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Kembali' }).click();
+  };
+
+  await intake('Rut Mofu', null);
+  await page.waitForTimeout(300);
+  expect(await jobs()).toEqual([]);
+  await page.getByTestId('repair.desk.ticket.downPayment.record').click();
+  await page.getByTestId('repair.desk.downPayment.record.amount').fill('100000');
+  await page
+    .getByTestId('repair.desk.downPayment.record.method')
+    .getByText('Tunai', { exact: true })
+    .click();
+  await page.getByTestId('repair.desk.downPayment.record.submit').click();
+  await expect.poll(jobs).toEqual(['Buka laci kas']);
+  await app.evaluate(() => {
+    (globalThis as { receiptJobs?: string[] }).receiptJobs!.length = 0;
+  });
+
+  await intake('Lina Rumbiak', '150000');
   await expect.poll(jobs).toEqual(['Buka laci kas']);
 });

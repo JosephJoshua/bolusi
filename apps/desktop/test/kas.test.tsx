@@ -20,6 +20,7 @@ import { App } from '../src/renderer/App.js';
 import type * as CaptureDialogs from '../src/renderer/capture-dialogs.js';
 import type * as Capture from '../src/renderer/capture.js';
 import { onBoard } from './desk.js';
+import { drawerPrinter } from './fake-printers.js';
 
 // jsdom has no webcam: a receipt photo asked for is taken at once. The dialogs have their own tests.
 vi.mock('../src/renderer/capture-dialogs.js', async (importOriginal) => {
@@ -65,6 +66,7 @@ afterEach(() => {
   vi.useRealTimers();
   // Each test opens fresh demo data: QRs shown in one are not the next one's.
   forgetShownQrs();
+  delete (window as { bolusi?: unknown }).bolusi;
 });
 
 const byTestId = (id: string): HTMLElement => screen.getByTestId(id);
@@ -348,6 +350,7 @@ describe('Kas on the PC', () => {
   });
 
   it('takes a debt paid later, then an owner cancels it in Riwayat and the debt is back', async () => {
+    const { printReceipt } = await drawerPrinter();
     await openKas('Andi Pratama');
     const owed = await screen.findByTestId('money.desk.kas.owed.t-9');
     const inBefore = Number(text('money.desk.kas.in.total.value').replace(/\D/g, ''));
@@ -379,8 +382,11 @@ describe('Kas on the PC', () => {
     const check = await screen.findByTestId('money.desk.receive.changeCheck');
     expect(check.textContent).toMatch(/Kembalian Rp\s?1\.800\.000, sudah benar\?/);
     expect(screen.getByTestId('money.desk.receive')).toBeTruthy();
+    expect(printReceipt).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Sudah benar' }));
     await waitFor(() => expect(screen.queryByTestId('money.desk.receive')).toBeNull());
+    // Its cash goes into the drawer, which opens once.
+    await waitFor(() => expect(printReceipt).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(text('money.desk.kas.owed.t-9.value')).toBe('Rp250.000'));
     expect(Number(text('money.desk.kas.in.total.value').replace(/\D/g, ''))).toBe(
       inBefore + 200_000,

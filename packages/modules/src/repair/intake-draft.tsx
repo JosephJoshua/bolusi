@@ -17,7 +17,7 @@ import {
 } from './flows.js';
 import type { IntakeOptionLists } from './intake-options.js';
 import { useRestoredVideoCheck } from './ownership-video.js';
-import { useCustomerDeposit, useRepairCashDrawer, useRepairRuntime } from './runtime.js';
+import { useCustomerDeposit, useRepairDrawerHere, useRepairRuntime } from './runtime.js';
 
 /** `onOpenedAlready` gets the id of a kept draft's servisan that was opened before the app died. */
 export function useIntakeDraft(
@@ -125,7 +125,7 @@ export function useOpenTicket(
 ) {
   const runtime = useRepairRuntime();
   // A cash DP goes into the drawer this device takes cash into.
-  const cash = useRepairCashDrawer();
+  const drawer = useRepairDrawerHere();
   return (
     draft: IntakeDraft,
     options: IntakeOptionLists,
@@ -133,14 +133,17 @@ export function useOpenTicket(
     deposit: PaymentDeposit | null,
   ): void => {
     void runner
-      .run(() =>
-        runtime.run(
+      .run(async () => {
+        const input = toOpenTicketInput(draft, options, now(), accounts, drawer.ref, deposit);
+        const result = await runtime.run(
           'openTicket',
-          toOpenTicketInput(draft, options, now(), accounts, cash.ref, deposit),
+          input,
           // An intake Tanya AI filled in is saved with the AI mark.
           draft.aiTurnId === null ? undefined : { aiTurnId: draft.aiTurnId },
-        ),
-      )
+        );
+        if ((input.downPayment ?? 0) > 0 && input.downPaymentAccount === drawer.ref) drawer.open();
+        return result;
+      })
       .then((opened) => {
         if (opened !== undefined) onOpened(opened.ticketId);
       });

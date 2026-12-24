@@ -28,6 +28,7 @@ import {
   usePaidFromDeposit,
   usePaymentAccounts,
   useRepairCashDrawer,
+  useRepairDrawerHere,
   useRepairRuntime,
 } from './runtime.js';
 
@@ -86,6 +87,7 @@ export function useDownPaymentForm(
       : undefined;
   const complete = gap === null && loadedAccounts !== null;
   const cash = useRepairCashDrawer();
+  const drawer = useRepairDrawerHere();
   const drawers = cash.drawers;
   const through = chosenMethod(method.account, method.reference, accounts, cash.ref, deposit);
   const fix =
@@ -113,7 +115,10 @@ export function useDownPaymentForm(
             : runtime.run('correctDownPayment', fix),
       )
       .then((result) => {
-        if (result !== undefined) (asking ? done.onAsked : done.onDone)();
+        if (result === undefined) return;
+        // A fix only puts the record right: no cash changes hands.
+        if (!correcting && through.account === drawer.ref) drawer.open();
+        (asking ? done.onAsked : done.onDone)();
       });
   };
 
