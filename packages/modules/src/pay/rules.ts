@@ -13,9 +13,10 @@
 //   (core `refuseUnlessUnheard`, stands-flags.ts).
 // - One payout per person per month, for a month around now. Its salary is never more than the set
 //   salary; its commission never more than the server's own figure (commission.ts), and a take-back
-//   never more than what is owed back, unless the paying phone had not heard of a change made on
-//   another device (then it stands, and the next payout takes the difference back); its kasbon installment never more than the balance; what
-//   leaves the account is exactly salary + commission − installment, never below zero.
+//   never more than what is owed back. A phone that missed a change made on another device pays
+//   what it showed, within what it can have shown (commission-limit.ts), and the next payout takes
+//   the difference back. Its kasbon installment is never more than the balance; what leaves the
+//   account is exactly salary + commission − installment, never below zero.
 // - A kasbon, a repayment and their cancels follow their money in Kas, recorded first in the same
 //   command (money payouts.ts): exactly that amount, account and person, or its cancel.
 // - A payout's installment is a repayment of its own, recorded with it and only as it says.
@@ -47,6 +48,7 @@ import {
 import type { MoneyDatabase } from '../money/schema.js';
 import { advanceBalance } from './advances.js';
 import { commissionBalance, type CommissionDb } from './commission.js';
+import { commissionShown, type CommissionRange } from './commission-limit.js';
 import {
   MONTH_PATTERN,
   PAY_ADVANCE_ENTITY,
@@ -611,41 +613,6 @@ async function highestSalarySet(db: Db, op: SignedOperation, userId: string): Pr
   return row === undefined ? 0 : Number(row.salary);
 }
 
-/**
- * Whether the paying device had not heard of something another device of the store recorded
- * before it paid: a refund, a cancelled payment, a handover taken back or a part's price, each of
- * which moves commission. The payout form pays what that device read as owed, and the cash is
- * handed over, so the payout stands; what it paid beyond what is owed now comes off the next one,
- * which the form takes back by itself. A device that had heard of everything pays the server's
- * own figure. On the device itself (no sync time) its own figure is the server's.
- */
-async function heardLess(
-  db: Kysely<PayDatabase>,
-  op: SignedOperation,
-  deviceSyncedAt: number | null,
-): Promise<boolean> {
-  if (deviceSyncedAt === null) return false;
-  const row = await (db as unknown as Kysely<ArrivalDatabase>)
-    .selectFrom('operations')
-    .select('id')
-    .where('storeId', '=', op.storeId ?? '')
-    .where('deviceId', '!=', op.deviceId)
-    .where('receivedAt', '>', Math.min(deviceSyncedAt, op.timestamp))
-    .limit(1)
-    .executeTakeFirst();
-  return row !== undefined;
-}
-
-/** The server's op log, as far as `heardLess` reads it. */
-interface ArrivalDatabase {
-  readonly operations: {
-    readonly id: string;
-    readonly storeId: string | null;
-    readonly deviceId: string;
-    readonly receivedAt: string | number | bigint;
-  };
-}
-
 export const paidRule: Rule = async (op, ctx) => {
   const { db } = ctx;
   const payload = payloadOf<{
@@ -719,23 +686,29 @@ export const paidRule: Rule = async (op, ctx) => {
       [payload.userId],
     );
   }
-  const { owed } = await commissionBalance(
-    db as unknown as CommissionDb,
-    scopeOf(op),
-    payload.userId,
-    op.timestamp,
-  );
-  if (
-    (payload.commission > Math.max(owed, 0) || payload.commission < Math.min(owed, 0)) &&
-    !(await heardLess(db, op, ctx.deviceSyncedAt ?? null))
-  ) {
-    throw refuse('commissionAboveOwed', {
-      code: 'VALIDATION_FAILED',
-      details: {
-        field: 'commission',
-        issue: `between ${Math.min(owed, 0)} and ${Math.max(owed, 0)}`,
-      },
-    });
+  // Paid as the form read it, so a device that missed a refund, a handover taken back or a part's
+  // price stands at what it can have shown; the next payout takes the difference back by itself.
+  const commissionDb = db as unknown as CommissionDb;
+  const { owed } = await commissionBalance(commissionDb, scopeOf(op), payload.userId, op.timestamp);
+  const within = ({ least, most }: CommissionRange) =>
+    payload.commission <= Math.max(most, 0) && payload.commission >= Math.min(least, 0);
+  if (!within({ least: owed, most: owed })) {
+    const shown = await commissionShown(
+      commissionDb,
+      op,
+      payload.userId,
+      owed,
+      ctx.deviceSyncedAt ?? null,
+    );
+    if (!within(shown)) {
+      throw refuse('commissionAboveOwed', {
+        code: 'VALIDATION_FAILED',
+        details: {
+          field: 'commission',
+          issue: `between ${Math.min(shown.least, 0)} and ${Math.max(shown.most, 0)}`,
+        },
+      });
+    }
   }
   // The installment is what the payout form read as owed: the pay was handed over less it. One
   // taken on a phone that had not heard of a repayment since stands, the person owed the
