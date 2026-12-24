@@ -55,6 +55,7 @@ import {
   AheadSpendReq,
   type AheadRes,
   ReportReq,
+  StatementElsewhereReq,
   StockElsewhereReq,
   type OftenFaultyRes,
   type OverviewRes,
@@ -162,6 +163,7 @@ import { withIdentityErrors } from '../identity/errors.js';
 import { PERM } from '../identity/permissions.js';
 import { zJson, zQuery } from '../middleware/validator-hook.js';
 import { FAULT_DAYS, readOftenFaulty, type OftenFaulty } from '../reports/often-faulty.js';
+import { statementElsewhere } from '../money/statement-elsewhere.js';
 import { stockElsewhere } from '../stock/elsewhere.js';
 import { createWithTenant, tenantIdFromContext } from '../tenant.js';
 import { uuidv7 } from '../uuidv7.js';
@@ -697,6 +699,16 @@ export function createAiRouter(deps: ServerDeps) {
           withTenant(c, async (db) => {
             await askingScope(c, db, INVENTORY_PERMISSION.read);
             return c.json(await stockElsewhere(db, c.req.valid('json').itemIds, deps.now()));
+          }),
+        ),
+      )
+      // A shared account's statement (money/statement-elsewhere.ts): what every store using it
+      // recorded into it, for someone who may tick payments at all of them.
+      .post('/statement/elsewhere', zJson(StatementElsewhereReq), (c) =>
+        withIdentityErrors(c, () =>
+          withTenant(c, async (db) => {
+            const scope = await askingScope(c, db, MONEY_PERMISSION.checkPayments);
+            return c.json(await statementElsewhere(db, scope, c.req.valid('json'), deps.now()));
           }),
         ),
       )

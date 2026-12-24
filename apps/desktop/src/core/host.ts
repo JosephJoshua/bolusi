@@ -78,6 +78,7 @@ import {
   createFetchPriceListReader,
   createFetchOftenFaulty,
   createFetchSpendCheck,
+  createFetchStatementElsewhere,
   createFetchStockElsewhere,
   createFetchReceiptReader,
   createFetchKtpReader,
@@ -179,6 +180,7 @@ import {
   type MediaRef,
   type QrisChargeBody,
   type AheadSpendReq,
+  type StatementElsewhereReq,
   type ReceiptCategoryChoice,
   type StoreKind,
   type VideoMime,
@@ -474,6 +476,12 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     ...fetchOptions,
   });
   const stockElsewhereFor = createFetchStockElsewhere({
+    baseUrl: deps.apiBaseUrl,
+    deviceToken: loadDeviceToken,
+    personSession,
+    ...fetchOptions,
+  });
+  const statementElsewhereFor = createFetchStatementElsewhere({
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
     personSession,
@@ -806,6 +814,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       readNota: notaReaderFor,
       readCountSheet: countSheetReaderFor,
       stockElsewhere: stockElsewhereFor,
+      statementElsewhere: statementElsewhereFor,
       oftenFaulty: oftenFaultyFor,
       checkSpend: spendCheckFor,
       readReceipt: receiptReaderFor,
@@ -1915,6 +1924,9 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     },
     'money.checkSpend': (userId: string, asked: AheadSpendReq) =>
       repairFor(userId).money.checkSpend?.(asked) ?? Promise.resolve(null),
+    'money.statementElsewhere': (userId: string, ask: StatementElsewhereReq) =>
+      repairFor(userId).money.statementElsewhere?.(ask) ??
+      Promise.resolve({ kind: 'unavailable' as const }),
     // The drawer this PC takes cash into: the PC's own setting, whoever is signed in.
     'money.drawer.read': async (userId: string) => {
       repairFor(userId);

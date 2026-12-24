@@ -3,6 +3,7 @@
 import { utf8ToBytes } from '@bolusi/core';
 
 import type { MoneyPort } from './runtime.js';
+import type { StatementElsewhere } from './statement-elsewhere.js';
 import { bankDayOf, bankDayStart } from './statement.js';
 
 const DAYS = 14;
@@ -50,3 +51,22 @@ export async function demoStatement(
   const file = ['Tanggal,Keterangan,Jumlah,,Saldo', ...table].join('\r\n');
   return { name: 'mutasi.csv', bytes: utf8ToBytes(file) };
 }
+
+/** The other store on a shared account: one transfer of its own, and offline since yesterday. */
+export const demoStatementElsewhere: StatementElsewhere = ({ before }) => {
+  const at = before - 5 * 86_400_000;
+  return Promise.resolve({
+    kind: 'listed',
+    res: {
+      stores: [
+        {
+          id: 'store-jayapura',
+          name: 'Bolusi Jayapura',
+          reportedUntil: before - 3 * 86_400_000,
+          bank: [{ id: 'elsewhere-1', at, amount: 65_000 }],
+          qris: [],
+        },
+      ],
+    },
+  });
+};

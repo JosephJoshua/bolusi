@@ -9,6 +9,23 @@ import { toServisan } from './shell';
 
 const shoot = (page: Page, name: string) => check(page, 'statement-check', name);
 
+test('a bank account another store uses too is matched up to the day that store last sent', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=owner&sharedbank=1');
+  await toServisan(page);
+  await page.getByTestId('shell-tabs.kas').click();
+  await page.getByTestId('money.kas.checks.open').click();
+  await page.getByTestId('money.checks.file').click();
+  await expect(page.getByTestId('money.checks.statement.shared')).toBeVisible();
+  await shoot(page, 'shared-pick');
+  await page.getByRole('button', { name: 'Pilih file' }).click();
+  const step = page.getByTestId('money.checks.statement');
+  await expect(step).toContainText('Data Bolusi Jayapura baru ada sampai kemarin');
+  await expect(step).toContainText('Hasil ini hanya untuk toko ini');
+  await shoot(page, 'shared-result');
+});
+
 test('an owner ticks payments off with a statement file', async ({ page }) => {
   await page.goto('/?screen=repair&state=owner');
   await toServisan(page);

@@ -1151,6 +1151,31 @@ export const PROBE_REGISTRY: ProbeRegistry = {
     unauthenticated: UNAUTH_DENIED,
     unauthenticatedRequest: unauthLeg('POST', () => '/v1/ai/stock/elsewhere'),
   },
+  'POST /v1/ai/statement/elsewhere': {
+    // A shared account's statement is asked as the acting person, never another business's.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: '/v1/ai/statement/elsewhere',
+      init: {
+        method: 'POST',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+        body: JSON.stringify({
+          bankId: '0190a000-0000-7000-8000-000000000001',
+          qrisIds: [],
+          from: 0,
+          before: 1,
+        }),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason:
+        'names an account, not a store: refused unless the person may tick payments at every store using it',
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg('POST', () => '/v1/ai/statement/elsewhere'),
+  },
   'POST /v1/ai/reports/month': {
     // Tutup bulan is asked as the acting person; another business's person is not one of this device's.
     crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },

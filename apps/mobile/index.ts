@@ -50,6 +50,7 @@ import {
   createFetchCountSheetReader,
   createFetchOftenFaulty,
   createFetchSpendCheck,
+  createFetchStatementElsewhere,
   createFetchStockElsewhere,
   createFetchHandoverPhotoCheck,
   createFetchPriceListReader,
@@ -611,6 +612,12 @@ function createRepair(
     }),
     // Stok di toko lain, read live as the person.
     stockElsewhere: createFetchStockElsewhere({
+      baseUrl: apiBaseUrl(),
+      deviceToken: () => keystore.loadDeviceToken(),
+      personSession: (userId) => app.person.sessionFor(userId),
+    }),
+    // A shared bank account's statement: the other stores' money on it, read live as the person.
+    statementElsewhere: createFetchStatementElsewhere({
       baseUrl: apiBaseUrl(),
       deviceToken: () => keystore.loadDeviceToken(),
       personSession: (userId) => app.person.sessionFor(userId),

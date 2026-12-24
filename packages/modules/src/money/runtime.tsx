@@ -20,6 +20,7 @@ import type { MoneyModule } from './manifest.js';
 import type { QrisPort } from './qris.js';
 import type { ReceiptReader } from './receipt-scan.js';
 import type { SpendCheck } from './spend-check.js';
+import type { StatementElsewhere } from './statement-elsewhere.js';
 
 /** What "Jadikan kasbon" records: the deposit, who owes it, and its amount and bank account. */
 export interface KasbonFromDeposit {
@@ -62,6 +63,11 @@ export interface MoneyPort extends ModulePort<MoneyModule> {
    * read it; absent for anyone else, and where the device cannot ask.
    */
   readonly checkSpend?: SpendCheck | undefined;
+  /**
+   * What the other stores recorded into an account they share with this one
+   * (`POST /v1/ai/statement/elsewhere`); absent where the device cannot ask.
+   */
+  readonly statementElsewhere?: StatementElsewhere | undefined;
 }
 
 export interface MoneyRuntime extends MoneyPort, LiveSource {

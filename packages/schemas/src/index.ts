@@ -26,6 +26,7 @@ export * from './ask.js';
 export * from './drafts.js';
 export * from './reminders.js';
 export * from './often-faulty.js';
+export * from './statement-elsewhere.js';
 export * from './stock-elsewhere.js';
 export * from './whatsapp.js';
 export * from './store-day.js';

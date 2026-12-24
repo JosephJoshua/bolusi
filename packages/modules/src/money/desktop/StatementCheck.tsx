@@ -4,7 +4,7 @@
  */
 import { formatMoney } from '@bolusi/i18n';
 import { Banner, Button, ChoiceList, Spinner, Switch } from '@bolusi/ui-web';
-import { CircleAlert, CircleCheck, CircleDashed } from 'lucide-react';
+import { CircleAlert, CircleCheck, CircleDashed, TriangleAlert } from 'lucide-react';
 import { useRef, useState } from 'react';
 
 import { tm } from '../i18n.js';
@@ -111,6 +111,11 @@ export function StatementCheckDialog({
                 testId={`${testId}.account`}
               />
             )}
+            {check.sharedNote === null ? null : (
+              <p className="text-small text-text-muted" data-testid={`${testId}.shared`}>
+                {check.sharedNote}
+              </p>
+            )}
           </div>
           {qris.length === 0 || bank === null ? null : (
             <div className="flex flex-col gap-2">
@@ -136,6 +141,12 @@ export function StatementCheckDialog({
               {check.heading}
             </p>
             <p className="text-small text-text-muted">{check.period}</p>
+            {check.behind === null ? null : (
+              <p className="mt-1 flex items-center gap-2 text-small text-text-muted">
+                <TriangleAlert size={16} aria-hidden className="shrink-0 text-warning" />
+                {check.behind}
+              </p>
+            )}
             {check.matched === null ? null : (
               <div data-testid={`${testId}.found`}>
                 <div className="mt-2 flex items-center justify-between gap-4">
@@ -170,6 +181,9 @@ export function StatementCheckDialog({
             rows={result.rest}
             testId={`${testId}.rest`}
           />
+          {check.othersNote === null ? null : (
+            <p className="text-small text-text-muted">{check.othersNote}</p>
+          )}
         </div>
       )}
     </MoneyDialog>

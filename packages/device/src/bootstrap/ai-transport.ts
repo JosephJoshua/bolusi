@@ -7,7 +7,7 @@
 // server has it, or while there is no connection, the answer is `notYet` and the screen asks again.
 import type { NotaReadOutcome, OftenFaultyOutcome } from '@bolusi/modules/purchasing';
 import type { CountSheetReadOutcome, StockElsewhereOutcome } from '@bolusi/modules/inventory';
-import type { ReceiptReadOutcome, SpendCheck } from '@bolusi/modules/money';
+import type { ReceiptReadOutcome, SpendCheck, StatementElsewhere } from '@bolusi/modules/money';
 import type { HandoverPhotoAnswer, PriceListReadOutcome } from '@bolusi/modules/repair';
 import type { KtpReadOutcome, OrderReader } from '@bolusi/modules/sales';
 import type { AskFailure, TranscribeOutcome } from '../models/assistant/model.js';
@@ -31,6 +31,7 @@ import {
   OverviewRes,
   ReportRes,
   OftenFaultyRes,
+  StatementElsewhereRes,
   StockElsewhereRes,
   type OverviewReq,
   ConversationRes,
@@ -669,6 +670,22 @@ export function createFetchStockElsewhere(
     if (typeof response === 'string') return { kind: response };
     if (!response.ok) return { kind: response.status === 403 ? 'denied' : 'unavailable' };
     const parsed = StockElsewhereRes.safeParse(await response.json().catch(() => null));
+    return parsed.success ? { kind: 'listed', res: parsed.data } : { kind: 'unavailable' };
+  };
+}
+
+/** What every store using a bank account recorded into it, read live as the person. */
+export function createFetchStatementElsewhere(
+  config: AiTransportConfig,
+): (actingUserId: string) => StatementElsewhere {
+  return (actingUserId) => async (ask) => {
+    const response = await personCall(config, actingUserId, '/statement/elsewhere', {
+      method: 'POST',
+      body: JSON.stringify(ask),
+    });
+    if (typeof response === 'string') return { kind: response };
+    if (!response.ok) return { kind: 'unavailable' };
+    const parsed = StatementElsewhereRes.safeParse(await response.json().catch(() => null));
     return parsed.success ? { kind: 'listed', res: parsed.data } : { kind: 'unavailable' };
   };
 }
