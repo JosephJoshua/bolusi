@@ -1263,6 +1263,11 @@ export function demoMessaging(search: string): boolean {
   return new URLSearchParams(search).get('whatsapp') === '1';
 }
 
+/** The bon limit a preview URL gives the customer of the phone ready at the counter (`?bon=500000`). */
+export function demoKonterBon(search: string): number | null {
+  return Number(new URLSearchParams(search).get('bon')) || null;
+}
+
 /** Whether a preview URL's other stores send phones here and repair this one's (`?stores=1`). */
 export function demoBetweenStores(search: string): boolean {
   return new URLSearchParams(search).get('stores') === '1';
@@ -1432,6 +1437,8 @@ export interface DemoRepairOptions {
    * by it at once. Left out, none is on its way and a phone sent there waits to be taken in.
    */
   readonly betweenStores?: boolean | undefined;
+  /** The bon limit of the customer whose phone waits at the counter; null for none (`demoKonterBon`). */
+  readonly konterBon?: number | null | undefined;
   /** The store sends WhatsApp messages by itself, and two did not arrive. */
   readonly messaging?: boolean | undefined;
   /**
@@ -1601,6 +1608,7 @@ export function demoRepairRuntime(
     settled = false,
     messaging = false,
     betweenStores = false,
+    konterBon = null,
     offers = () => true,
     practising,
   }: DemoRepairOptions = {},
@@ -3063,6 +3071,8 @@ export function demoRepairRuntime(
       const payments = (input['payments'] as DemoPayment[] | undefined) ?? [];
       ledger.judgePayments(payments, t.customerId);
       const money = ledger.documentMoney(t.id);
+      const bonLimit =
+        t.customerPhone === null ? 0 : (salesDemo?.handoverBon(t.customerId, t.id).bonLimit ?? 0);
       const permit = (kind: string) =>
         asked.rows.find((row) => row.kind === kind && row.openPermit)?.amount;
       judgeHandover(who, t, {
@@ -3070,8 +3080,12 @@ export function demoRepairRuntime(
         unpaidReason: (input['unpaidReason'] ?? null) as string | null,
         permits: {
           free: permit('repair.freeHandover') !== undefined,
-          // Another of the business's stores pays later without asking an owner.
-          later: t.forStore === null ? (permit('repair.payLater') ?? 0) : Number.MAX_SAFE_INTEGER,
+          // Another of the business's stores pays later without asking an owner, and a customer
+          // with a bon limit up to that limit.
+          later:
+            t.forStore === null
+              ? Math.max(permit('repair.payLater') ?? 0, bonLimit)
+              : Number.MAX_SAFE_INTEGER,
         },
       });
       const paidNow = payments.reduce((sum, payment) => sum + payment.amount, 0);
@@ -4355,6 +4369,7 @@ export function demoRepairRuntime(
             : { amount: -money.balance, since: Math.min(...money.entries.map((e) => e.createdAt)) };
         },
         depositOf: ledger.depositOf,
+        bonLimits: konterBon === null ? [] : [[find('t-4').customerId, konterBon]],
         openedDeposits: () => ledger.openedDeposits(),
         openingBonCharge: ({ id, amount, cancelled }) => {
           const document = openingBonDocument(id);
@@ -4374,9 +4389,17 @@ export function demoRepairRuntime(
           });
         },
         repairOwed: (customerId) =>
-          tickets
-            .filter((t) => t.customerId === customerId)
-            .reduce((sum, t) => sum + Math.max(0, ledger.documentMoney(t.id)?.balance ?? 0), 0),
+          tickets.flatMap((t) => {
+            const money = t.customerId === customerId ? ledger.documentMoney(t.id) : null;
+            if (money === null || money.balance <= 0) return [];
+            const charge = money.entries.filter((entry) => entry.kind === 'charge_recorded');
+            const since = Math.min(
+              ...(charge.length > 0 ? charge : money.entries).map((entry) => entry.createdAt),
+            );
+            return [{ id: t.id, owed: money.balance, since }];
+          }),
+        repairsOf: (customerId) =>
+          tickets.filter((t) => t.customerId === customerId).map((t) => t.id),
         openBon: (bon) => {
           ledger.recordCharge({
             document: { kind: SALES_DOCUMENT_KIND, id: bon.id, label: bon.saleNumber },

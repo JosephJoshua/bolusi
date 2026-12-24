@@ -59,13 +59,14 @@ import { handoverLineLabel } from '../handover-checks.js';
 import { useHandoverForm } from '../handover-form.js';
 import { HANDOVER_PHOTO_WARNING_KEY, useHandoverPhotoWarning } from '../handover-photo-warning.js';
 import { freeHandoverLines } from '../free-handover.js';
-import { payLaterLines } from '../handover-payment.js';
+import { bonNotice, payLaterLines } from '../handover-payment.js';
 import { ta } from '../../approvals/i18n.js';
 import { useRepairQuery, useRepairRuntime } from '../runtime.js';
 
 export interface HandoverProps {
   readonly ticketId: string;
   readonly chrome: RepairChrome;
+  readonly now: () => number;
   readonly onDone: () => void;
   readonly onCancel: () => void;
   /** Lets hardware back ask before dropping the photo and signature taken here. */
@@ -80,6 +81,7 @@ export interface HandoverProps {
 export function Handover({
   ticketId,
   chrome,
+  now,
   onDone,
   onCancel,
   onRegisterDiscardGuard,
@@ -107,7 +109,7 @@ export function Handover({
   const handover = useHandoverForm(
     ticketId,
     ticket,
-    { photo, signature, note },
+    { photo, signature, note, now },
     () => {
       onDraftChange?.(null);
       onDone();
@@ -115,6 +117,7 @@ export function Handover({
     restored,
   );
   const { runner, accounts, due, qris, payment, checks, ready, changeCheck } = handover;
+  const bon = bonNotice(payment, due);
   const stale =
     ticket === undefined ? null : staleStep({ kind: 'handover' }, ticket, can, runtime.userId);
   // The payment section shows: something is left to pay and the handover can still finish.
@@ -378,13 +381,18 @@ export function Handover({
               >
                 {payment.unpaid ? (
                   <View style={styles.payLater}>
-                    <TextInput
-                      label={tn('repair.handover.payLaterReason')}
-                      value={payment.unpaidReason}
-                      onChangeText={payment.setUnpaidReason}
-                      multiline
-                      testID={`${testID}.unpaidReason`}
-                    />
+                    {bon === null ? null : (
+                      <Banner variant={bon.tone} message={bon.text} testID={`${testID}.bon`} />
+                    )}
+                    {payment.needsReason ? (
+                      <TextInput
+                        label={tn('repair.handover.payLaterReason')}
+                        value={payment.unpaidReason}
+                        onChangeText={payment.setUnpaidReason}
+                        multiline
+                        testID={`${testID}.unpaidReason`}
+                      />
+                    ) : null}
                     {payLaterLines(payment, due).map((line) => (
                       <Text
                         key={line.id}

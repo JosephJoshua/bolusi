@@ -26,6 +26,8 @@ import { stockHere } from '../inventory/queries.js';
 import type { InventoryDatabase } from '../inventory/schema.js';
 import { itemSearchFor } from '../inventory/search.js';
 import { costedItems } from '../inventory/use-costs.js';
+import { REPAIR_PERMISSION } from '../repair/constants.js';
+import { REPAIR_DOCUMENT_KIND } from '../repair/money-document.js';
 import { keptCustomers, type JoinedRecord } from '../repair/queries.js';
 import { customerSearchFor } from '../repair/search.js';
 import { deviceCode } from '../shared/device-code.js';
@@ -141,8 +143,13 @@ export interface CustomerTermsRow {
   readonly ownBonLimit: number | null;
   /** The limit in force: their own, else their category's. */
   readonly bonLimit: number;
-  /** What they still owe on bon at this store: their sales' open balances. */
+  /**
+   * What they still owe on bon at this store: goods, and for a customer with a bon limit also
+   * repaired phones taken home unpaid, since the limit is on both together.
+   */
   readonly bonOwed: number;
+  /** Everything they still owe here: `bonOwed`, and servisan unpaid without a bon limit. */
+  readonly owed: number;
   /** Days their category gives a sale's bon before it is overdue. */
   readonly bonDays: number;
   /** Of `bonOwed`, what is past its due date at `now`; 0 when `now` was not asked. */
@@ -167,6 +174,42 @@ export async function customerTermsHandler(
 ): Promise<QueryPage<CustomerTermsRow>> {
   return { rows: await termsOfCustomers(qctx, input.customerIds, input.now), nextCursor: null };
 }
+
+export const handoverBonInput = z
+  .object({ customerId: zUuid, ticketId: zUuid, now: zMsEpoch })
+  .strict();
+
+/** One customer's terms under the record they are kept under, without what `ticketId` owes itself. */
+export async function handoverBonTerms(
+  qctx: Qctx,
+  customerId: string,
+  ticketId: string,
+  now?: number,
+): Promise<CustomerTermsRow[]> {
+  const records = await customerRecords(qctx.db, qctx.storeId ?? '');
+  const { open, deposits } = await termsLedgerOf(qctx, records.all(customerId));
+  const others = new Map(
+    [...open].map(([id, list]) => [id, list.filter((bon) => bon.documentId !== ticketId)]),
+  );
+  return termsOfCustomers(qctx, [records.kept(customerId)], now, { open: others, deposits });
+}
+
+/**
+ * The bon terms a repaired phone is handed over on ("Bayar nanti"): the customer's, under the record
+ * they are kept under, with what they owe besides this servisan itself.
+ */
+export const handoverBonQuery = {
+  name: 'handoverBon',
+  permission: REPAIR_PERMISSION.read,
+  input: handoverBonInput,
+  handler: async (
+    { customerId, ticketId, now }: z.output<typeof handoverBonInput>,
+    qctx: Qctx,
+  ): Promise<QueryPage<CustomerTermsRow>> => ({
+    rows: await handoverBonTerms(qctx, customerId, ticketId, now),
+    nextCursor: null,
+  }),
+} as const;
 
 /** Past this many customers the store's whole bon and deposit ledger is read once, not by id. */
 const TERMS_BY_ID_MAX = 500;
@@ -248,6 +291,11 @@ export async function termsOfCustomers(
   });
 }
 
+/** Of what a customer owes, what counts as bon: all of it once they have a bon limit, else goods. */
+function onBon(bonLimit: number, open: readonly OpenBon[]): readonly OpenBon[] {
+  return bonLimit > 0 ? open : open.filter((bon) => !bon.repair);
+}
+
 /** One customer's terms from what stands: their category, own limit, open bon and signed deposit. */
 export function customerTermsRow({
   customerId,
@@ -265,19 +313,22 @@ export function customerTermsRow({
   readonly now: number | undefined;
 }): CustomerTermsRow {
   const dueAt = (bon: OpenBon): number => bon.dueOn ?? bon.soldAt + category.bonDays * DAY_MS;
+  const bonLimit = ownBonLimit ?? category.bonLimit;
+  // Without a bon limit a servisan left unpaid is an owner's one-off "Bayar nanti", not bon.
+  const bons = onBon(bonLimit, open);
+  // A deposit two phones spent offline past what was in it: the customer owes the rest.
+  const overspent = Math.max(0, -deposit);
+  const sum = (list: readonly OpenBon[]): number => list.reduce((all, bon) => all + bon.owed, 0);
   return {
     customerId,
     categoryId: category.id,
     ownBonLimit,
-    bonLimit: ownBonLimit ?? category.bonLimit,
-    // A deposit two phones spent offline past what was in it: the customer owes the rest.
-    bonOwed: open.reduce((sum, bon) => sum + bon.owed, 0) + Math.max(0, -deposit),
+    bonLimit,
+    bonOwed: sum(bons) + overspent,
+    owed: sum(open) + overspent,
     bonDays: category.bonDays,
-    bonOverdue:
-      now === undefined
-        ? 0
-        : open.filter((bon) => dueAt(bon) <= now).reduce((sum, bon) => sum + bon.owed, 0),
-    bonDueAt: open.length === 0 ? null : Math.min(...open.map(dueAt)),
+    bonOverdue: now === undefined ? 0 : sum(bons.filter((bon) => dueAt(bon) <= now)),
+    bonDueAt: bons.length === 0 ? null : Math.min(...bons.map(dueAt)),
     deposit: Math.max(0, deposit),
   };
 }
@@ -324,8 +375,10 @@ async function depositBalancesOf(
 }
 
 export interface OpenBon {
-  /** The sale, or the bon from before Bolusi. */
-  readonly saleId: string;
+  /** The sale, the servisan taken home unpaid, or the bon from before Bolusi. */
+  readonly documentId: string;
+  /** A servisan: bon only for a customer with a bon limit (`onBon`). */
+  readonly repair: boolean;
   readonly soldAt: number;
   readonly owed: number;
   /** A bon from before Bolusi falls due when the owner said; a sale's by its category's days. */
@@ -333,8 +386,8 @@ export interface OpenBon {
 }
 
 /**
- * Each customer's sales here still owing: the receivable left on each sale's money document (bon
- * not yet paid back from Kas), and what they owed from before Bolusi. Read from the ledger, so a
+ * What each customer here still owes: the receivable left on each sale's and each servisan's money
+ * document (not yet paid back from Kas), and what they owed from before Bolusi. Read from the ledger, so a
  * payment counts at once.
  */
 async function bonOpenOf(
@@ -364,7 +417,13 @@ async function bonOpenOf(
     const owed = Number(row.owed);
     if (row.customerId === null || owed <= 0) continue;
     const list = open.get(row.customerId) ?? [];
-    list.push({ saleId: row.saleId, soldAt: Number(row.soldAt), owed, dueOn: null });
+    list.push({
+      documentId: row.saleId,
+      repair: false,
+      soldAt: Number(row.soldAt),
+      owed,
+      dueOn: null,
+    });
     open.set(row.customerId, list);
   }
   let opening = db
@@ -395,10 +454,48 @@ async function bonOpenOf(
     if (owed <= 0) continue;
     const list = open.get(row.customerId) ?? [];
     list.push({
-      saleId: row.bonId,
+      documentId: row.bonId,
+      repair: false,
       soldAt: Number(row.recordedAt),
       owed,
       dueOn: Number(row.dueOn),
+    });
+    open.set(row.customerId, list);
+  }
+  let repairs = db
+    .selectFrom('moneyLines')
+    .innerJoin('moneyEntries', 'moneyEntries.id', 'moneyLines.entryId')
+    .innerJoin('repairTickets', 'repairTickets.id', 'moneyLines.documentId')
+    .select([
+      'repairTickets.id as ticketId',
+      'repairTickets.customerId as customerId',
+      // Since when it is owed, as Kas lists it (money/queries.ts, `balancesOf`).
+      sql<
+        string | number
+      >`COALESCE(MIN(CASE WHEN money_entries.kind = 'charge_recorded' THEN money_entries.created_at END), MIN(money_entries.created_at))`.as(
+        'chargedAt',
+      ),
+      sql<string | number>`COALESCE(SUM(money_lines.debit - money_lines.credit), 0)`.as('owed'),
+    ])
+    .where('moneyLines.storeId', '=', storeId)
+    .where('moneyLines.account', '=', SYSTEM_ACCOUNT.receivable)
+    .where('moneyLines.documentKind', '=', REPAIR_DOCUMENT_KIND)
+    .where('repairTickets.tenantId', '=', qctx.tenantId)
+    .groupBy(['repairTickets.id', 'repairTickets.customerId']);
+  if (customerIds !== null) {
+    repairs = repairs.where('repairTickets.customerId', 'in', [...customerIds]);
+  }
+  for (const row of await repairs.execute()) {
+    const owed = Number(row.owed);
+    // A DP paid ahead on a servisan still in work is money held, not a debt.
+    if (owed <= 0) continue;
+    const list = open.get(row.customerId) ?? [];
+    list.push({
+      documentId: row.ticketId,
+      repair: true,
+      soldAt: Number(row.chargedAt),
+      owed,
+      dueOn: null,
     });
     open.set(row.customerId, list);
   }

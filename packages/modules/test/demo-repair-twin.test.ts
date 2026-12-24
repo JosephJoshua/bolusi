@@ -712,6 +712,20 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     await repaired(w),
     give(w, { payments: [], unpaidReason: 'Bayar besok' })
   ),
+  'handed over on bon by the counter': async (w) => (
+    await repaired(w),
+    await w
+      .sales('owner')
+      .run('setCustomerBonLimit', { customerId: w.customerId, bonLimit: PRICE }),
+    give(w, { payments: [], unpaidReason: 'Masuk bon' })
+  ),
+  'handed over past the bon limit by the counter': async (w) => (
+    await repaired(w),
+    await w
+      .sales('owner')
+      .run('setCustomerBonLimit', { customerId: w.customerId, bonLimit: PRICE - 1 }),
+    give(w, { payments: [], unpaidReason: 'Masuk bon' })
+  ),
   'handed over for more than the bill': async (w) => (
     await repaired(w),
     give(w, { payments: [{ account: 'cash', amount: 800_000 }] })

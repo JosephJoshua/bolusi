@@ -1,7 +1,8 @@
 // What the counter enters to settle a handover, the same on the phone and the PC: the payment
 // lines for what is due, or "Bayar nanti" with a reason, which leaves a debt. Bayar nanti is an
-// owner's decision (a manager's within their limit); anyone else asks for it, and an approval lets
-// the counter use it at this handover. A QRIS line on a method connected to Xendit is paid by its
+// owner's decision (a manager's within their limit), unless the debt fits what is left of the
+// customer's bon limit; anyone else asks for it, and an approval lets the counter use it at this
+// handover. A QRIS line on a method connected to Xendit is paid by its
 // QR (money/qris-hooks.tsx); the handover then waits for that payment to sync, since the ledger
 // must show the phone paid in full.
 import { formatMoney } from '@bolusi/i18n';
@@ -25,6 +26,8 @@ import type { ReturnDeviceInput } from './commands.js';
 import { REPAIR_APPROVAL_KIND } from './constants.js';
 import { payLaterAccess, type PayLaterAccess } from './flows.js';
 import { readApprovals, useRepairCashDrawer, useRepairQuery, useRepairRuntime } from './runtime.js';
+import { tsales } from '../sales/i18n.js';
+import type { CustomerTermsRow } from '../sales/queries.js';
 import { tn, type RepairKey } from './i18n.js';
 
 export interface HandoverPayment {
@@ -42,10 +45,14 @@ export interface HandoverPayment {
   readonly access: PayLaterAccess;
   /** The business's other store whose phone this is, which pays later; null for a customer's own. */
   readonly between: string | null;
+  /** The customer's bon terms, without this servisan; null when they have no bon limit. */
+  readonly bon: CustomerTermsRow | null;
   /** This person's Bayar nanti limit, null when they have none. */
   readonly limit: number | null;
   readonly togglePayLater: () => void;
   readonly unpaidReason: string;
+  /** Whether the counter says why: bon within the limit needs no words. */
+  readonly needsReason: boolean;
   readonly setUnpaidReason: (reason: string) => void;
   /** Paid in full, nothing due, or let go unpaid with a reason. */
   readonly settled: boolean;
@@ -67,7 +74,12 @@ export interface HandoverPaymentDraft {
 }
 
 /** Whether this person may let the phone go unpaid, read live so an approval shows as it lands. */
-function usePayLaterAccess(ticketId: string, due: number, limit: number | null): PayLaterAccess {
+function usePayLaterAccess(
+  ticketId: string,
+  due: number,
+  limit: number | null,
+  bon: CustomerTermsRow | null,
+): PayLaterAccess {
   const runtime = useRepairRuntime();
   const requests = useRepairQuery(
     async (rt) =>
@@ -82,7 +94,39 @@ function usePayLaterAccess(ticketId: string, due: number, limit: number | null):
     canAsk: runtime.approvals.hasPermission(APPROVAL_PERMISSION.use),
     due,
     requests: requests.status === 'ready' ? requests.data : [],
+    bonRoom: bon === null || bon.bonOverdue > 0 ? null : bonRoomOf(bon),
   });
+}
+
+function bonRoomOf(bon: CustomerTermsRow): number {
+  return Math.max(0, bon.bonLimit - bon.bonOwed);
+}
+
+/** Whose phone it is, as bon asks: a customer the store can call, and when they owe past due. */
+export interface HandoverCustomer {
+  readonly id: string;
+  readonly phone: string | null;
+  readonly now: () => number;
+}
+
+/** The customer's bon terms beside this servisan; null without a bon limit or a number. */
+function useHandoverBon(
+  ticketId: string,
+  customer: HandoverCustomer | null,
+): CustomerTermsRow | null {
+  const read = useRepairQuery(
+    async (rt): Promise<CustomerTermsRow | null> => {
+      if (customer === null || customer.phone === null || rt.sales === undefined) return null;
+      const { rows } = await rt.sales.query('handoverBon', {
+        customerId: customer.id,
+        ticketId,
+        now: customer.now(),
+      });
+      return rows[0] ?? null;
+    },
+    `handoverBon:${ticketId}:${customer?.id ?? ''}:${customer?.phone ?? ''}`,
+  );
+  return read.status === 'ready' && read.data !== null && read.data.bonLimit > 0 ? read.data : null;
 }
 
 export interface HandoverQris {
@@ -106,6 +150,7 @@ export function useHandoverPayment(
    * counter takes the money now, and no owner is asked.
    */
   between: string | null = null,
+  customer: HandoverCustomer | null = null,
 ): HandoverPayment {
   const runtime = useRepairRuntime();
   // Someone who cannot do it at all has no limit to show (`limitOf` reads it as 0).
@@ -113,7 +158,8 @@ export function useHandoverPayment(
     between === null && runtime.hasPermission(MONEY_PERMISSION.extendCredit)
       ? runtime.limitOf(MONEY_PERMISSION.extendCredit)
       : null;
-  const asked = usePayLaterAccess(ticketId, due, limit);
+  const bon = useHandoverBon(ticketId, between === null ? customer : null);
+  const asked = usePayLaterAccess(ticketId, due, limit, bon);
   const access: PayLaterAccess = between === null ? asked : { kind: 'own' };
   // Null until the counter touches the payment: the first line follows what is due as it loads.
   const [typedLines, setLines] = useState<readonly PaymentLine[] | null>(restored?.lines ?? null);
@@ -122,7 +168,10 @@ export function useHandoverPayment(
   const [typedReason, setUnpaidReason] = useState<string | null>(restored?.unpaidReason ?? null);
   const payLater = chosenLater ?? between !== null;
   const unpaidReason =
-    typedReason ?? (between === null ? '' : tn('repair.storeJob.paysLater', { name: between }));
+    access.kind === 'bon'
+      ? tn('repair.handover.bonReason')
+      : (typedReason ??
+        (between === null ? '' : tn('repair.storeJob.paysLater', { name: between })));
   const keys = useRef(lastLineNumber(restored?.lines ?? []));
   const qris = useQrisCheckout({
     ...qrisInput,
@@ -142,7 +191,7 @@ export function useHandoverPayment(
     deposit,
   );
   const unpaid = access.kind !== 'none' && payLater && due > 0;
-  const allowed = access.kind === 'own' || access.kind === 'permitted';
+  const allowed = access.kind === 'own' || access.kind === 'bon' || access.kind === 'permitted';
   const waiting = qris.pending > 0;
   return {
     lines,
@@ -155,8 +204,10 @@ export function useHandoverPayment(
     access,
     limit,
     between,
+    bon,
     togglePayLater: () => setPayLater(!unpaid),
     unpaidReason,
+    needsReason: access.kind !== 'bon',
     setUnpaidReason,
     // One way at a time: a QR the customer can still pay settles first, even before Bayar nanti.
     settled:
@@ -176,6 +227,31 @@ export function useHandoverPayment(
       }),
     draft: { lines: typedLines, payLater, unpaidReason },
   };
+}
+
+/**
+ * What Bayar nanti opens with for a customer with a bon limit: that it goes on their bon, or why it
+ * does not fit, before anyone is asked for a reason. Null without a limit, or once an owner said yes.
+ */
+export function bonNotice(
+  { access, bon }: Pick<HandoverPayment, 'access' | 'bon'>,
+  due: number,
+): { readonly tone: 'info' | 'warning'; readonly text: string } | null {
+  if (bon === null || access.kind === 'permitted') return null;
+  const amount = formatMoney(due);
+  const room = bonRoomOf(bon);
+  if (bon.bonOverdue > 0) {
+    return {
+      tone: 'warning',
+      text: tsales('sales.bon.overdue', { amount: formatMoney(bon.bonOverdue) }),
+    };
+  }
+  return due > room
+    ? { tone: 'warning', text: tn('repair.handover.bonOver', { amount, room: formatMoney(room) }) }
+    : {
+        tone: 'info',
+        text: tn('repair.handover.bonNote', { amount, room: formatMoney(room - due) }),
+      };
 }
 
 /** What the Bayar nanti part says under the reason, line by line, the same on the phone and PC. */
@@ -202,6 +278,9 @@ export function payLaterLines(
           },
         ];
   switch (access.kind) {
+    // Said whole by the notice over it (`bonNotice`).
+    case 'bon':
+      return [];
     case 'own':
       return [debt, ...limitLine];
     case 'permitted':
@@ -229,7 +308,15 @@ export function payLaterLines(
                     : tn('repair.handover.payLaterRejectedNote', { name, note: rejected.note }),
               },
             ]),
-        { id: 'asks', text: tn(access.because) },
+        {
+          id: 'asks',
+          // Not theirs to decide at all: what to do next. Past their own limit, that says why.
+          text: tn(
+            access.because === 'repair.approval.needsApproval'
+              ? 'repair.handover.askFirst'
+              : access.because,
+          ),
+        },
         ...limitLine,
       ];
     }

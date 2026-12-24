@@ -18,6 +18,7 @@ import {
   demoBusy,
   demoMessaging,
   demoBetweenStores,
+  demoKonterBon,
   demoNewStore,
   demoNewHere,
   demoRepairRuntime,
@@ -152,6 +153,7 @@ export function demoRuntimeFor(
     volume: 'store',
     messaging: demoMessaging(window.localStorage.getItem(DEMO_BUSY_KEY) ?? ''),
     betweenStores: demoBetweenStores(window.localStorage.getItem(DEMO_BUSY_KEY) ?? ''),
+    konterBon: demoKonterBon(window.localStorage.getItem(DEMO_BUSY_KEY) ?? ''),
     newStore: demoNewStore(window.localStorage.getItem(DEMO_BUSY_KEY) ?? ''),
     newHere: demoNewHere(window.localStorage.getItem(DEMO_NEW_KEY) ?? window.location.search),
     // The layout check fills Perlu dicek, to see it at volume: the file page keeps no query, so it

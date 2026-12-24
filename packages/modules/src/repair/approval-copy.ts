@@ -13,6 +13,7 @@ import type { MoneyCategory } from '../money/categories.js';
 import { tm } from '../money/i18n.js';
 import { describePayApproval, isPayApproval } from '../pay/approval-copy.js';
 import { describeSalesApproval, isSalesApproval } from '../sales/approval-copy.js';
+import { bonTermsLine } from '../sales/bon-copy.js';
 import { REPAIR_APPROVAL_KIND } from './constants.js';
 
 /**
@@ -64,7 +65,18 @@ export function describeRepairApproval(
     return {
       title: tn('repair.approval.payLaterDebt'),
       amount: formatMoney(row.amount),
-      notes: [tn('repair.approval.payLaterAfter')],
+      notes: [
+        // What the customer already owes, so the owner sees what this one adds to.
+        ...(row.subject?.bon == null
+          ? []
+          : [
+              bonTermsLine({
+                ...row.subject.bon,
+                room: Math.max(0, row.subject.bon.limit - row.subject.bon.owed),
+              }),
+            ]),
+        tn('repair.approval.payLaterAfter'),
+      ],
     };
   }
   if (row.kind === MONEY_APPROVAL_KIND.voidPayment) {

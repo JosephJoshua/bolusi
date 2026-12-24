@@ -454,9 +454,10 @@ test('a customer whose bon is past due gets no new bon until it is paid, paid fr
   await page.getByTestId('sales.sell.checkout.bon').first().scrollIntoViewIfNeeded();
   await shoot(page, 'bon-overdue');
 
-  // The cashier takes the old bon there and then, and the sale goes on with bon open again.
+  // The cashier takes the old bon there and then, and the sale goes on with bon open again. The
+  // Rp 450.000 still owed on a repaired phone is in the same total.
   await tap(page, 'sales.sell.checkout.bon.payOld');
-  await expect(page.getByTestId('sales.sell.payBon.owed').first()).toContainText('350.000');
+  await expect(page.getByTestId('sales.sell.payBon.owed').first()).toContainText('800.000');
   await page.getByRole('radio', { name: 'Tunai' }).first().click();
   await shoot(page, 'bon-overdue-pay');
   await tap(page, 'sales.sell.payBon.primary');

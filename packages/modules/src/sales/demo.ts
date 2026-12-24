@@ -47,6 +47,7 @@ import {
   type CategoryPrice,
   type CheckoutCart,
   type LostCartRow,
+  type CustomerTermsRow,
   type OpenBon,
   type UmumPriced,
   type PaketRow,
@@ -62,6 +63,7 @@ import { normalizePhone, sameCustomer } from '../repair/contact.js';
 import type { DemoClock } from '../shared/demo-clock.js';
 import { canonicalJson } from '../shared/canonical-json.js';
 import { returnAmount, returnSplit, saleSubjectOf, warrantyEnds } from './returns.js';
+import { REPAIR_DOCUMENT_KIND } from '../repair/money-document.js';
 import { customerDocument } from '../repair/search.js';
 import { demoSynonyms } from '../shared/demo-search-words.js';
 import { saleAllows, saleStage } from './machine.js';
@@ -176,8 +178,13 @@ export interface DemoSalesDeps {
   readonly clock?: DemoClock | undefined;
   /** What a sale still owes in Kas, as bon owed counts it. */
   readonly owedOn?: ((saleId: string) => number) | undefined;
-  /** What a customer's servisan still owe in Kas, beside bon on Pelanggan. */
-  readonly repairOwed?: ((customerId: string) => number) | undefined;
+  /** A customer's servisan still owing in Kas, and since when. */
+  readonly repairOwed?:
+    ((customerId: string) => readonly { id: string; owed: number; since: number }[]) | undefined;
+  /** Customers' own bon limits from before the preview. */
+  readonly bonLimits?: readonly (readonly [customerId: string, limit: number])[] | undefined;
+  /** The ids of every servisan of a customer. */
+  readonly repairsOf?: ((customerId: string) => readonly string[]) | undefined;
   /** Money a regular left with the store before the preview ("Titipan"), taken in cash. */
   readonly openDeposit?: ((deposit: { customerId: string; amount: number }) => void) | undefined;
   /** What a customer left with the store as a deposit ("Titipan") and has not spent. */
@@ -294,6 +301,8 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   run: (name: string, input: Input) => Promise<unknown>;
   /** A cancel's or return's sale and pieces by name, as the real approval kinds read them. */
   subject: (input: Input) => ApprovalSubject | null;
+  /** A customer's bon terms besides this servisan, as the `handoverBon` query reads them. */
+  handoverBon: (customerId: string, ticketId: string) => CustomerTermsRow;
   /** Every sale rung up here, cancelled ones too. */
   readonly sales: () => readonly Pick<SaleRow, 'id' | 'saleNumber' | 'soldBy' | 'soldAt'>[];
   /** Whether this cart was rung up, cancelled since or not. */
@@ -418,7 +427,17 @@ export function demoSalesPort(deps: DemoSalesDeps): {
   /** Every customer the store knows, one row a record: a servisan of theirs says it best. */
   const everyone = (): DemoCustomer[] => {
     const known = deps.customers?.() ?? [];
-    return [...added.filter((one) => !known.some((row) => row.id === one.id)), ...known];
+    return [
+      ...added.filter((one) => !known.some((row) => row.id === one.id)),
+      // Added at the till first: known since then, not since their first phone.
+      ...known.map((one) => ({
+        ...one,
+        createdAt: Math.min(
+          one.createdAt,
+          added.find((row) => row.id === one.id)?.createdAt ?? one.createdAt,
+        ),
+      })),
+    ];
   };
   const actorId = (): string => deps.userId?.() ?? 'u-siti';
   const customerIndex = () => new FuzzyIndex(everyone().map(customerDocument));
@@ -431,7 +450,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
       .map(({ id, name, phone }) => ({ id, name, phone }));
   /** Categories and own bon limits set in this preview, over the demo's own. */
   const categorySet = new Map<string, string>();
-  const bonSet = new Map<string, number | null>();
+  const bonSet = new Map<string, number | null>(deps.bonLimits);
   /** Sales rung up to a named customer in this preview, newest last. */
   const sold: {
     id: string;
@@ -871,12 +890,52 @@ export function demoSalesPort(deps: DemoSalesDeps): {
     return { ...sold, left: Math.max(0, refunds - sold.total) };
   };
 
+  // Bon still owed on this customer's sales: what Kas says each sale owes, so paying it
+  // back from Pelanggan or Kas lowers it.
+  const owedOn = (saleId: string): number =>
+    deps.owedOn === undefined ? (recorded.get(saleId)?.bon ?? 0) : Math.max(0, deps.owedOn(saleId));
+  const openBon = (customerId: string): OpenBon[] =>
+    [
+      ...sold.map((sale) => ({ ...sale, dueOn: null })),
+      ...openingBons.map((bon) => ({ ...bon, soldAt: bon.recordedAt })),
+    ]
+      .filter((bon) => keptOf(bon.customerId) === keptOf(customerId))
+      .map(({ id, soldAt, dueOn }) => ({
+        documentId: id,
+        repair: false,
+        soldAt,
+        dueOn,
+        owed: owedOn(id),
+      }))
+      .concat(
+        recordsOf(keptOf(customerId)).flatMap((one) =>
+          (deps.repairOwed?.(one.id) ?? []).map(({ id, owed, since }) => ({
+            documentId: id,
+            repair: true,
+            soldAt: since,
+            dueOn: null,
+            owed,
+          })),
+        ),
+      )
+      .filter((bon) => bon.owed > 0);
+  const termsAt = (customerId: string, now: number | undefined, exceptTicketId?: string) =>
+    customerTermsRow({
+      customerId,
+      category: categories.find((row) => row.id === categoryOf(customerId)) ?? categories[0]!,
+      ownBonLimit: bonSet.get(customerId) ?? null,
+      open: openBon(customerId).filter((bon) => bon.documentId !== exceptTicketId),
+      deposit: deps.depositOf?.([customerId, ...recordsOf(customerId).map((one) => one.id)]) ?? 0,
+      now,
+    });
+
   const port: ReturnType<typeof demoSalesPort> = {
     takePrices,
     customerOf: (documentId) =>
       recorded.get(documentId)?.customerId ??
       openingBons.find((bon) => bon.id === documentId)?.customerId ??
       null,
+    handoverBon: (customerId, ticketId) => termsAt(keptOf(customerId), undefined, ticketId),
     subject: (input) => {
       const sale = recorded.get(String(input['saleId']));
       if (sale === undefined) return null;
@@ -1096,30 +1155,12 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           nextCursor: null,
         });
       }
-      // Bon still owed on this customer's sales: what Kas says each sale owes, so paying it
-      // back from Pelanggan or Kas lowers it.
-      const owedOn = (saleId: string): number =>
-        deps.owedOn === undefined
-          ? (recorded.get(saleId)?.bon ?? 0)
-          : Math.max(0, deps.owedOn(saleId));
-      const openBon = (customerId: string): OpenBon[] =>
-        [
-          ...sold.map((sale) => ({ ...sale, saleId: sale.id, dueOn: null })),
-          ...openingBons.map((bon) => ({ ...bon, saleId: bon.id, soldAt: bon.recordedAt })),
-        ]
-          .filter((bon) => keptOf(bon.customerId) === keptOf(customerId))
-          .map(({ saleId, soldAt, dueOn }) => ({ saleId, soldAt, dueOn, owed: owedOn(saleId) }))
-          .filter((bon) => bon.owed > 0);
-      const termsOf = (customerId: string) =>
-        customerTermsRow({
+      const termsOf = (customerId: string, exceptTicketId?: string) =>
+        termsAt(
           customerId,
-          category: categories.find((row) => row.id === categoryOf(customerId)) ?? categories[0]!,
-          ownBonLimit: bonSet.get(customerId) ?? null,
-          open: openBon(customerId),
-          deposit:
-            deps.depositOf?.([customerId, ...recordsOf(customerId).map((one) => one.id)]) ?? 0,
-          now: input['now'] === undefined ? undefined : Number(input['now']),
-        });
+          input['now'] === undefined ? undefined : Number(input['now']),
+          exceptTicketId,
+        );
       const everyKept = () => everyone().filter((row) => keptOf(row.id) === row.id);
       if (name === 'customers') {
         const rows = everyKept().map((row): CustomerListRow => {
@@ -1136,10 +1177,7 @@ export function demoSalesPort(deps: DemoSalesDeps): {
             phone: row.phone,
             categoryId: termsOf(row.id).categoryId,
             bonOwed: termsOf(row.id).bonOwed,
-            owed: mine.reduce(
-              (sum, one) => sum + (deps.repairOwed?.(one.id) ?? 0),
-              termsOf(row.id).bonOwed,
-            ),
+            owed: termsOf(row.id).owed,
             joined: joinedTo(row.id),
             bonLimit: termsOf(row.id).bonLimit,
             deposit: termsOf(row.id).deposit,
@@ -1158,6 +1196,10 @@ export function demoSalesPort(deps: DemoSalesDeps): {
           rows: ids.map((customerId) => termsOf(customerId)),
           nextCursor: null,
         });
+      }
+      if (name === 'handoverBon') {
+        const terms = termsOf(keptOf(String(input['customerId'])), String(input['ticketId']));
+        return Promise.resolve({ rows: [terms], nextCursor: null });
       }
       if (name === 'lostCarts') {
         if (!deps.hasPermission(SALES_PERMISSION.sell)) {
@@ -1325,6 +1367,15 @@ export function demoSalesPort(deps: DemoSalesDeps): {
                 documentId: bon.id,
                 dueOn: bon.dueOn,
               })),
+            ...(termsOf(keptOf(customerId)).bonLimit > 0
+              ? recordsOf(keptOf(customerId)).flatMap((one) =>
+                  (deps.repairsOf?.(one.id) ?? []).map((id) => ({
+                    documentKind: REPAIR_DOCUMENT_KIND,
+                    documentId: id,
+                    dueOn: null,
+                  })),
+                )
+              : []),
             { documentKind: DEPOSIT_DOCUMENT_KIND, documentId: keptOf(customerId), dueOn: null },
           ],
           nextCursor: null,

@@ -35,6 +35,8 @@ export interface ApprovalSubject {
   readonly customer?: string | null;
   /** What the record's customer still owes on it now (a sale's bon); absent when none is read. */
   readonly owed?: number;
+  /** The customer's bon limit and what they owe on it besides this record; null without a limit. */
+  readonly bon?: { readonly limit: number; readonly owed: number } | null;
 }
 
 export interface ApprovalKind<Input = never> {

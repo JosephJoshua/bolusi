@@ -170,6 +170,36 @@ const STEPS: Steps<TwinStore> = {
       document: { kind: 'sales.sale', id: s['bon'].saleId, label: s['bon'].saleNumber },
       payments: cash(20_000),
     }),
+  servisan: (w, s) =>
+    w.repair('counter').run('openTicket', {
+      customer: { customerId: s['buyer'].customerId },
+      device: { brand: 'Samsung', model: 'Galaxy A14', color: 'Hitam', imei: '356789104455660' },
+      complaint: 'Layar retak',
+      peripherals: [],
+      quoteLines: [{ kind: 'labour', description: 'Pasang LCD', amount: 45_000 }],
+      photos: ['front', 'back', 'left', 'right', 'top', 'bottom'].map((slot) => ({
+        slot,
+        label: null,
+        ref: w.receipt(),
+      })),
+      repairTypes: [],
+      grades: {},
+    }),
+  'servisan repaired': async (w, s) => {
+    const { ticketId } = s['servisan'];
+    const port = w.repair('technician');
+    await port.run('startWork', { ticketId, beforePhotos: [w.receipt()] });
+    await port.run('markRepaired', { ticketId, afterPhotos: [w.receipt()] });
+  },
+  'servisan on bon': (w, s) =>
+    w.repair('counter').run('returnDevice', {
+      ticketId: s['servisan'].ticketId,
+      handoverPhoto: w.receipt(),
+      signature: w.receipt(),
+      payments: [],
+      checklist: [],
+      unpaidReason: 'Masuk bon',
+    }),
   'limit lowered': (w, s) =>
     owner(w).run('setCustomerBonLimit', { customerId: s['buyer'].customerId, bonLimit: 30_000 }),
   returned: (w, s) =>
@@ -354,6 +384,16 @@ const WATCHED: Readonly<Record<string, Watched<TwinStore>>> = {
     of,
     query: 'customerTerms',
     input: (w, s) => ({ customerIds: people(s), now: w.now() + 10 * DAY }),
+  },
+  'handoverBon, the servisan itself': {
+    of,
+    query: 'handoverBon',
+    input: (w, s) =>
+      s['servisan'] && {
+        customerId: s['buyer'].customerId,
+        ticketId: s['servisan'].ticketId,
+        now: soon(w),
+      },
   },
   openingCustomers: { of, query: 'openingCustomers' },
   itemPrices: { of, query: 'itemPrices', input: (_, s) => ({ itemIds: items(s) }) },

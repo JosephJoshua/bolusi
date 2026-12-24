@@ -19,7 +19,7 @@ import { SALES_APPROVAL_KIND, SALES_DOCUMENT_KIND } from '../sales/constants.js'
 import { replacedPayment } from './commands.js';
 import { REPAIR_APPROVAL_KIND } from './constants.js';
 import { discountsStanding, handoverBalance } from './demo-rules.js';
-import { finishedRepair } from './flows.js';
+import { finishedRepair, handoverSubjectOf } from './flows.js';
 import { readyToCollect, servisanOpen, stepAllowed } from './machine.js';
 import { REPAIR_DOCUMENT_KIND } from './money-document.js';
 import {
@@ -52,6 +52,10 @@ export interface DemoApprovalFacts {
     ) => { readonly total: number; readonly returned: number } | null;
     readonly returnable: (input: Input) => number | null;
     readonly subject: (input: Input) => ApprovalSubject | null;
+    readonly handoverBon: (
+      customerId: string,
+      ticketId: string,
+    ) => { readonly bonLimit: number; readonly bonOwed: number };
   };
   /** What an employee owes on kasbon. */
   readonly kasbon: (userId: string) => number;
@@ -222,6 +226,9 @@ export function demoApprovalKinds(
         readyToCollect(t) ? Math.max(0, handoverBalance(t, money(t.id), [])) : null,
       ),
       basis: onTicket(ticketBasis),
+      subject: onTicket((t) =>
+        handoverSubjectOf(t.ticketNumber, facts.sales().handoverBon(t.customerId, t.id)),
+      ),
     },
     [REPAIR_APPROVAL_KIND.freeHandover]: {
       amount: onTicket((t) =>

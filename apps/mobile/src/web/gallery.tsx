@@ -82,6 +82,7 @@ import {
   demoBusy,
   demoMessaging,
   demoBetweenStores,
+  demoKonterBon,
   demoNewStore,
   demoNewHere,
   demoOwnPhone,
@@ -439,6 +440,7 @@ function AppMode({
           betweenStores: demoBetweenStores(
             typeof window === 'undefined' ? '' : window.location.search,
           ),
+          konterBon: demoKonterBon(typeof window === 'undefined' ? '' : window.location.search),
           labelSheets: true,
           newStore: demoNewStore(typeof window === 'undefined' ? '' : window.location.search),
           newHere: demoNewHere(typeof window === 'undefined' ? '' : window.location.search),

@@ -26,6 +26,7 @@ import {
 export type HandoverTicket = Pick<
   TicketDetailRow,
   | 'customerId'
+  | 'customerPhone'
   | 'outcome'
   | 'peripherals'
   | 'unrepairableReason'
@@ -73,6 +74,7 @@ export function useHandoverForm(
     readonly photo: MediaRef | null;
     readonly signature: MediaRef | null;
     readonly note: string;
+    readonly now: () => number;
   },
   onDone: () => void,
   restored: HandoverDraft | null = null,
@@ -95,6 +97,9 @@ export function useHandoverForm(
     useCustomerDeposit(ticket?.customerId ?? null),
     restored?.payment,
     ticket === undefined || ticket.forStore === null ? null : ticket.customerName,
+    ticket === undefined
+      ? null
+      : { id: ticket.customerId, phone: ticket.customerPhone, now: form.now },
   );
   const checks = useHandoverChecks(ticket, restored?.ticked);
   const free = useFreeHandover(ticketId);
