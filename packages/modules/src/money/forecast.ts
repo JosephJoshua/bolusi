@@ -22,16 +22,17 @@ export const FORECAST_OUTS = [
   'salary',
   'thr',
   'recurring',
+  'outside',
   'stock',
   'costs',
   'owner',
 ] as const;
 export type ForecastOut = (typeof FORECAST_OUTS)[number];
 
-/** Something known to be paid: a supplier's bill, pay, THR, or a Biaya rutin. */
+/** Something known to be paid: a supplier's bill, pay, THR, a Biaya rutin, or an outside technician. */
 export interface KnownOut {
   readonly id: string;
-  readonly kind: 'bill' | 'salary' | 'thr' | 'recurring';
+  readonly kind: 'bill' | 'salary' | 'thr' | 'recurring' | 'outside';
   /** The store day it is due, `2026-12-31`; before today it should have been paid already. */
   readonly dueOn: string;
   readonly amount: number;
@@ -169,6 +170,7 @@ const NO_OUTS: Readonly<Record<ForecastOut, number>> = {
   salary: 0,
   thr: 0,
   recurring: 0,
+  outside: 0,
   stock: 0,
   costs: 0,
   owner: 0,
@@ -184,7 +186,7 @@ export function cashForecast(input: ForecastInput): Forecast {
   const known = new Map<string, Record<KnownOut['kind'], number>>();
   for (const one of input.known) {
     const day = one.dueOn < today ? today : one.dueOn;
-    const sums = known.get(day) ?? { bill: 0, salary: 0, thr: 0, recurring: 0 };
+    const sums = known.get(day) ?? { bill: 0, salary: 0, thr: 0, recurring: 0, outside: 0 };
     sums[one.kind] += one.amount;
     known.set(day, sums);
   }

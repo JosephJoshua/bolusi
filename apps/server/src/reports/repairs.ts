@@ -2,8 +2,10 @@
 // - Selesai: servisan handed back after a repair; Batal: servisan cancelled (`repair.read`).
 // - Pendapatan: what the ledger charged for the technician's servisan in the days, less what owners
 //   took off, as Laba rugi counts it (`money.read`).
-// - Modal sparepart and Laba: the parts the servisan took, at the store's moving average when they
-//   were taken, as Laba rugi counts parts used (`inventory.read_cost`).
+// - Modal and Laba: the parts the servisan took, at the store's moving average when they were taken,
+//   as Laba rugi counts parts used (`inventory.read_cost`).
+// - Teknisi luar: what outside technicians asked, from the day the phone came back, less from Laba
+//   here; Laba rugi counts it once paid, as a store cost. Left out where nothing was sent out.
 // A servisan with no technician yet counts under "Belum ada teknisi".
 import type { ReportColumn, ReportColumnId, ReportTable } from '@bolusi/schemas';
 import type { TenantDb } from '@bolusi/db-server';
@@ -28,10 +30,12 @@ interface Work {
   revenue: number;
   /** Parts taken less parts put back, null once one of them has no cost yet. */
   parts: number | null;
+  /** What outside technicians asked, null once one of them has no price yet. */
+  outside: number | null;
 }
 
 function empty(): Work {
-  return { returned: 0, cancelled: 0, revenue: 0, parts: 0 };
+  return { returned: 0, cancelled: 0, revenue: 0, parts: 0, outside: 0 };
 }
 
 async function workBy(
@@ -117,6 +121,21 @@ async function workBy(
     // Taken pieces move out (below zero): their cost is what the work used.
     work.parts = work.parts === null || one.value === null ? null : work.parts - one.value;
   }
+  if (ids.cost.length > 0) {
+    const outside = await db
+      .selectFrom('repairOutsideJobs as j')
+      .innerJoin('repairTickets as t', 't.id', 'j.ticketId')
+      .select(['t.technicianId', 'j.price'])
+      .where('j.storeId', 'in', [...ids.cost])
+      .where('j.backAt', '>=', from)
+      .where('j.backAt', '<', before)
+      .execute();
+    for (const job of outside) {
+      const work = at(job.technicianId);
+      work.outside =
+        work.outside === null || job.price === null ? null : work.outside + Number(job.price);
+    }
+  }
   return out;
 }
 
@@ -182,7 +201,11 @@ export async function repairsReport(db: TenantDb, scope: ReportScope): Promise<R
         );
   const rows = [...now.entries()]
     .filter(
-      ([, work]) => work.returned + work.cancelled !== 0 || work.revenue !== 0 || work.parts !== 0,
+      ([, work]) =>
+        work.returned + work.cancelled !== 0 ||
+        work.revenue !== 0 ||
+        work.parts !== 0 ||
+        work.outside !== 0,
     )
     .sort(
       ([a, x], [b, y]) =>
@@ -203,12 +226,17 @@ export async function repairsReport(db: TenantDb, scope: ReportScope): Promise<R
     unit,
     compares: true,
   });
-  const profitOf = (work: Work) => (work.parts === null ? null : work.revenue - work.parts);
-  // A total leaving out a servisan whose part has no price yet would not add up: none.
-  const known = (sums: Map<string, Work>, pick: (work: Work) => number) =>
-    [...sums.values()].some((work) => work.parts === null)
-      ? null
-      : [...sums.values()].reduce((sum, w) => sum + pick(w), 0);
+  const profitOf = (work: Work) =>
+    work.parts === null || work.outside === null ? null : work.revenue - work.parts - work.outside;
+  // A total leaving out a servisan with something not priced yet would not add up: none.
+  const known = (sums: Map<string, Work>, pick: (work: Work) => number | null) =>
+    [...sums.values()].reduce<number | null>((sum, work) => {
+      const value = pick(work);
+      return sum === null || value === null ? null : sum + value;
+    }, 0);
+  const revenueKnown = (work: Work) => (profitOf(work) === null ? null : work.revenue);
+  // Most stores repair everything themselves: the column is there only for days that need it.
+  const sentOut = [...now.values(), ...before.values()].some((work) => work.outside !== 0);
   const columns: Counted[] = [
     {
       column: column('returned', 'count'),
@@ -225,24 +253,32 @@ export async function repairsReport(db: TenantDb, scope: ReportScope): Promise<R
   }
   if (ids.cost.length > 0) {
     const marginTotal = (sums: Map<string, Work>) =>
-      permille(
-        known(sums, (work) => work.revenue - (work.parts ?? 0)),
-        known(sums, (work) => work.revenue),
-      );
+      permille(known(sums, profitOf), known(sums, revenueKnown));
     columns.push(
       {
         column: column('cost', 'rupiah'),
         now: cell(now, (work) => work.parts),
         before: cell(before, (work) => work.parts),
-        total: known(now, (work) => work.parts ?? 0),
-        totalBefore: known(before, (work) => work.parts ?? 0),
+        total: known(now, (work) => work.parts),
+        totalBefore: known(before, (work) => work.parts),
       },
+      ...(sentOut
+        ? [
+            {
+              column: column('outside', 'rupiah'),
+              now: cell(now, (work) => work.outside),
+              before: cell(before, (work) => work.outside),
+              total: known(now, (work) => work.outside),
+              totalBefore: known(before, (work) => work.outside),
+            },
+          ]
+        : []),
       {
         column: column('profit', 'rupiah'),
         now: cell(now, profitOf),
         before: cell(before, profitOf),
-        total: known(now, (work) => work.revenue - (work.parts ?? 0)),
-        totalBefore: known(before, (work) => work.revenue - (work.parts ?? 0)),
+        total: known(now, profitOf),
+        totalBefore: known(before, profitOf),
       },
       {
         column: column('margin', 'permille'),

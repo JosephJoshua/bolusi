@@ -404,9 +404,7 @@ export function MoveCashStep({
           )}
           {/* Once a receipt is read, what it said takes the hint's place. */}
           {move.receiptScans && move.receipt !== null ? null : (
-            <Text style={styles.receiptHint}>
-              {tm(move.receiptScans ? 'money.move.receiptHintScan' : 'money.move.receiptHint')}
-            </Text>
+            <Text style={styles.receiptHint}>{move.receiptHint}</Text>
           )}
         </View>
       </TileGrid>
@@ -419,6 +417,8 @@ export function MoveCashStep({
         label={move.reasonLabel}
         value={reason}
         onChangeText={setReason}
+        // One filled in from a monthly cost or a servisan can be longer than the field is wide.
+        multiline="fit"
         maxLength={MAX_REASON}
         testID={`${testID}.reason`}
       />

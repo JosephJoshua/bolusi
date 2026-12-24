@@ -130,6 +130,7 @@ export async function noteReturnShippingHandler(
         receipt: input.photo,
         recurring: null,
         shippingOfReturn: input.returnId,
+        outsideJob: null,
       },
       ctx,
     );

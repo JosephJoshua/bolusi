@@ -16,6 +16,7 @@ import {
   type IntakeDraft,
   type RepairDraft,
 } from '@bolusi/modules/repair';
+import type { CostPrefill } from '@bolusi/modules/money';
 import {
   AssignManyStep,
   BookingsSurface,
@@ -123,6 +124,8 @@ export interface RepairHomeProps {
   readonly onReturn?: (() => void) | undefined;
   /** Opens a part taken for a servisan on its Barang page; absent where Barang does not open. */
   readonly onOpenPart?: ((itemId: string) => void) | undefined;
+  /** Opens Kas's store-cost form filled in; absent for whoever does not record store costs. */
+  readonly onRecordCost?: ((prefill: CostPrefill) => void) | undefined;
 }
 
 export function RepairHome({
@@ -139,6 +142,7 @@ export function RepairHome({
   open = null,
   onReturn,
   onOpenPart,
+  onRecordCost,
 }: RepairHomeProps): React.JSX.Element {
   // Read once at mount: the lock unmounts this surface and the unlock remounts it.
   const [view, setView] = useState<RepairView>(() =>
@@ -429,6 +433,7 @@ export function RepairHome({
         onStartClaim={startIntakeFrom}
         onOpenTicket={(ticketId) => setView({ kind: 'ticket', ticketId })}
         onOpenPart={onOpenPart}
+        onRecordCost={onRecordCost}
         onOpenSyncStatus={onOpenSyncStatus}
         onRegisterStepBack={registerStepBack}
         onRegisterDiscardGuard={registerDiscardGuard}

@@ -96,6 +96,7 @@ export type OpenTicketStep =
   | { readonly kind: 'downPayment'; readonly mode: 'record' | 'correct' }
   | { readonly kind: 'repairTypes' }
   | { readonly kind: 'claimReason' }
+  | { readonly kind: 'outsidePrice' }
   /** Steps that do not follow the servisan's state (printing, parts, approvals, money). */
   | { readonly kind: 'print' | 'takePart' | 'putBackPart' | 'approval' | 'refund' | 'reduce' };
 
@@ -121,6 +122,7 @@ export function openStepStale(
     case 'approval':
     case 'refund':
     case 'reduce':
+    case 'outsidePrice':
       return null;
     case 'downPayment':
       return downPaymentStale(ticket, can, step.mode);

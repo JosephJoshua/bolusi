@@ -18,6 +18,7 @@ import type { MoneyDatabase } from '../money/schema.js';
 import { documentSettlements, type DocumentSettlement } from '../money/settlements.js';
 import { REPAIR_DOCUMENT_KIND } from '../repair/money-document.js';
 import { handedOverRepairs } from '../repair/paid-work.js';
+import { outsideCosts } from '../repair/outside-jobs.js';
 import type { RepairDatabase } from '../repair/schema.js';
 import { SALE_SINK_KIND, SALES_DOCUMENT_KIND } from '../sales/constants.js';
 import type { SalesDatabase } from '../sales/schema.js';
@@ -45,7 +46,10 @@ export interface EarnedServisan {
   readonly earnedAt: number;
   /** What the customer was charged, after any owner reduction. */
   readonly revenue: number;
-  /** What its parts cost the store; null while a price is not typed yet. */
+  /**
+   * What it cost the store, its parts and any outside technician; null while a price is not typed
+   * yet.
+   */
   readonly partCost: number | null;
   readonly percent: number;
   /** Null while `partCost` is unknown: it counts once the price is typed. */
@@ -191,10 +195,18 @@ export async function earnedServisan(
     PART_USE_KINDS[0],
     candidates.map((candidate) => candidate.repair.id),
   );
+  // Work an outside technician was paid for earns no commission on what they ask.
+  const outside = await outsideCosts(
+    db as unknown as ReadonlyProjectionDb<RepairDatabase>,
+    scope,
+    candidates.map((candidate) => candidate.repair.id),
+  );
   return candidates
     .map(({ repair, earning }) => {
       // Null (a price not typed yet) must stay null: only a servisan that took nothing costs 0.
-      const partCost = costs.has(repair.id) ? costs.get(repair.id)! : 0;
+      const parts = costs.has(repair.id) ? costs.get(repair.id)! : 0;
+      const elsewhere = outside.has(repair.id) ? outside.get(repair.id)! : 0;
+      const partCost = parts === null || elsewhere === null ? null : parts + elsewhere;
       return {
         ticketId: repair.id,
         ticketNumber: repair.ticketNumber,

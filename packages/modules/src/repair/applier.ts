@@ -143,6 +143,24 @@ export const repairTicketsTable: ProjectionTableManifest = {
   projectionVersion: 5,
 };
 
+/** What outside technicians ask for their repairs, one row each time a phone comes back from one. */
+export const repairOutsideJobsTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    ticket_id: 'text',
+    technician: 'text',
+    back_by: 'text',
+    back_at: 'integer',
+    price: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: REPAIR_TICKET_ENTITY,
+  entityIdColumn: 'ticket_id',
+  projectionVersion: 1,
+};
+
 export const repairQuoteLinesTable: ProjectionTableManifest = {
   columns: {
     id: 'text',
@@ -1784,9 +1802,71 @@ export const deviceSentOutApplier: ProjectionApplier<RepairDatabase> = async (db
 };
 
 export const deviceCameBackApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
-  await recordEvent(db, op, payloadOf<{ note: string }>(op));
+  const payload = payloadOf<{ note: string; from?: string; price?: number | null }>(op);
+  const { note, from, price } = payload;
+  await recordEvent(db, op, {
+    note,
+    ...(from === undefined ? {} : { from }),
+    ...(typeof price === 'number' ? { amount: price } : {}),
+  });
   await settleOutside(db, op.entityId, storeIdOf(op), op.timestamp);
+  // v1 named nobody and no price: there is nothing to pay on it.
+  if (from === undefined) return;
+  await db
+    .insertInto('repairOutsideJobs')
+    .values({
+      id: op.id,
+      tenantId: op.tenantId,
+      storeId: storeIdOf(op),
+      ticketId: op.entityId,
+      technician: from,
+      backBy: op.userId,
+      backAt: op.timestamp,
+      price: price ?? null,
+    })
+    .execute();
+  await settleOutsidePrice(db, op.entityId, storeIdOf(op), op.id);
 };
+
+/** What an outside technician asks for one repair, said later or put right. */
+export const outsidePricedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  const { jobId, price } = payloadOf<{ jobId: string; price: number }>(op);
+  await recordEvent(db, op, { jobId, amount: price });
+  await settleOutsidePrice(db, op.entityId, storeIdOf(op), jobId);
+};
+
+/**
+ * The latest price said for one outside repair stands over the one it came back with. A phone whose
+ * clock runs behind signs its price before the trip it is about, so it may fold first and wait here.
+ */
+async function settleOutsidePrice(
+  db: Db,
+  ticketId: string,
+  storeId: string,
+  jobId: string,
+): Promise<void> {
+  const events = await db
+    .selectFrom('repairTicketEvents')
+    .select('detailJson')
+    .where('ticketId', '=', ticketId)
+    .where('storeId', '=', storeId)
+    .where('kind', '=', REPAIR_OP.outsidePriced)
+    .orderBy('at')
+    .orderBy('id')
+    .execute();
+  const said = events
+    .map((event) => JSON.parse(event.detailJson) as { jobId: string; amount: number })
+    .filter((detail) => detail.jobId === jobId)
+    .at(-1);
+  if (said === undefined) return;
+  await db
+    .updateTable('repairOutsideJobs')
+    .set({ price: said.amount })
+    .where('id', '=', jobId)
+    .where('ticketId', '=', ticketId)
+    .where('storeId', '=', storeId)
+    .execute();
+}
 
 /**
  * HP hilang: an owner closed a servisan whose phone is gone. It leaves the store's servisan for good

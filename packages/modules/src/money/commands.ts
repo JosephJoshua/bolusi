@@ -509,6 +509,8 @@ export const moveCashInput = z
     recurring: z.object({ id: zUuid, month: zMonth }).strict().nullable().default(null),
     /** The supplier return whose shipping this store cost pays (purchasing records it beside). */
     shippingOfReturn: zUuidV7.nullable().default(null),
+    /** The outside technician's repair this store cost pays (repair outside-jobs.ts). */
+    outsideJob: zUuid.nullable().default(null),
   })
   .strict();
 
@@ -554,6 +556,7 @@ export async function moveCashHandler(
       category: hasCategory(kind) ? input.category : null,
       receipt: kind === 'expense' ? input.receipt : null,
       shippingOfReturn: kind === 'expense' ? input.shippingOfReturn : null,
+      outsideJob: kind === 'expense' ? input.outsideJob : null,
     },
     input.entryId,
   );

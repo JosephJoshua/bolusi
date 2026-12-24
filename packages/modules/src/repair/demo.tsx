@@ -190,6 +190,7 @@ import type {
   TicketSummaryRow,
   TicketPhotoRow,
 } from './queries.js';
+import { outsideJobStage } from './outside-jobs.js';
 import { outsideNames, standardCancelFee, unrepairableFee } from './queries.js';
 import type { RepairPrinting, RepairRuntime } from './runtime.js';
 import type { WhatsAppNumberPort } from './whatsapp-number.js';
@@ -657,6 +658,7 @@ function ticket(spec: {
     downPayment: spec.downPayment ?? null,
     reduced: 0,
     slipPrints: { intake: 1, handover: 0 },
+    outsideJobs: [],
     refunds: spec.refunds ?? [],
     deposit: null,
     givenBack: [],
@@ -2134,6 +2136,27 @@ export function demoRepairRuntime(
             .map((event) => event.detail as { sentTo: string; sentPhone: string | null }),
         ),
       ),
+    outsideJobs: (input) =>
+      page(
+        tickets
+          .filter((t) => input['ticketId'] == null || t.id === input['ticketId'])
+          .flatMap((t) =>
+            t.outsideJobs.map((job) => {
+              const money = { price: job.price, paid: ledger.paidOnOutsideJob(job.id) };
+              return {
+                ...job,
+                ...money,
+                ticketId: t.id,
+                ticketNumber: t.ticketNumber,
+                deviceBrand: t.deviceBrand,
+                deviceModel: t.deviceModel,
+                stage: outsideJobStage(money),
+              };
+            }),
+          )
+          .filter((job) => input['ticketId'] != null || job.stage !== 'settled')
+          .sort((a, b) => a.backAt - b.backAt),
+      ),
     unrepairableCounts: (input) => {
       const counts = new Map<string, number>();
       for (const t of tickets) {
@@ -3078,11 +3101,45 @@ export function demoRepairRuntime(
     takeDeviceBack: (input) => {
       const t = find(String(input['ticketId']));
       demoStep('takeBack', t);
+      const price = (input['price'] ?? null) as number | null;
+      const from = t.outTo ?? '';
       return update(
         t.id,
         REPAIR_OP.deviceCameBack,
-        { outAt: null, outTo: null, outPhone: null, outByName: null },
-        { note: String(input['note'] ?? '') },
+        {
+          outAt: null,
+          outTo: null,
+          outPhone: null,
+          outByName: null,
+          outsideJobs: [
+            ...t.outsideJobs,
+            {
+              id: `${t.id}-outside-${String(t.outsideJobs.length + 1)}`,
+              technician: from,
+              backAt: clock.tick(),
+              price,
+            },
+          ],
+        },
+        { note: String(input['note'] ?? ''), from, price },
+      );
+    },
+    priceOutsideJob: (input) => {
+      const t = find(String(input['ticketId']));
+      const theirs = t.technicianId === null || t.technicianId === actor.userId;
+      if (!judged().holds(P.intake) && !(judged().holds(P.work) && theirs)) {
+        throw REPAIR_REFUSALS.refuse('outsideNotYours', { code: 'PERMISSION_DENIED' });
+      }
+      const jobId = String(input['jobId']);
+      if (!t.outsideJobs.some((job) => job.id === jobId)) {
+        throw REPAIR_REFUSALS.refuse('outsideJobNotFound', { code: 'VALIDATION_FAILED' });
+      }
+      const price = Number(input['price']);
+      return update(
+        t.id,
+        REPAIR_OP.outsidePriced,
+        { outsideJobs: t.outsideJobs.map((job) => (job.id === jobId ? { ...job, price } : job)) },
+        { jobId, price },
       );
     },
     markDeviceLost: (input) => {
@@ -3940,6 +3997,15 @@ export function demoRepairRuntime(
       lastPaidAt: paid.length === 0 ? null : Math.max(...paid.map((entry) => entry.createdAt)),
     };
   };
+  /** What a repair cost: its parts and its outside technicians; null while one of them is unknown. */
+  const withOutsideCost = (
+    parts: number | null,
+    jobs: TicketDetailRow['outsideJobs'],
+  ): number | null =>
+    jobs.reduce<number | null>(
+      (sum, job) => (sum === null || job.price === null ? null : sum + job.price),
+      parts,
+    );
   // Older history stays out: Gaji's own seeds stand for what was earned before the store opened.
   const opened = HARNESS_NOW;
   pay = demoPayRuntime({
@@ -3964,7 +4030,7 @@ export function demoRepairRuntime(
                 technicianId: t.technicianId,
                 doneAt: t.returnedAt!,
                 settled: settlementOf(t.id),
-                cost: inventory.demoCostOfUse(t.id),
+                cost: withOutsideCost(inventory.demoCostOfUse(t.id), t.outsideJobs),
               },
             ],
       ),

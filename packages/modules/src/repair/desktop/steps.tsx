@@ -96,6 +96,8 @@ import {
   useWaitForParts,
   useWorkPhotos,
 } from '../work-steps.js';
+import type { OutsideJob } from '../outside-jobs.js';
+import { usePriceOutsideJob, type OutsidePriceForm } from '../outside-pay.js';
 import { useRepairTypesPick } from '../repair-types-pick.js';
 import { useChangeClaimReason } from '../claim-reason-pick.js';
 import type { ClaimReason } from '../claim-reason.js';
@@ -1096,7 +1098,7 @@ export function TakeDeviceBackDialog({
   /** Which phone and from whom (`outsideFrom`); null while the servisan is not read. */
   readonly from: string | null;
 }): React.JSX.Element {
-  const { runner, note, setNote, dirty, submit } = useTakeDeviceBack(ticketId, onDone);
+  const { runner, cost, note, setNote, dirty, submit } = useTakeDeviceBack(ticketId, onDone);
   const leave = useLeaveGuard(stale === null && dirty, onClose);
   return (
     <>
@@ -1111,8 +1113,9 @@ export function TakeDeviceBackDialog({
         runner={runner}
         stale={stale}
         onRequestClose={leave.requestClose}
-        size="sm"
+        size="md"
         testId="repair.desk.takeBack"
+        note={cost.missing}
         footer={
           <>
             <CancelButton onClick={leave.requestClose} />
@@ -1121,19 +1124,102 @@ export function TakeDeviceBackDialog({
               variant="primary"
               onClick={submit}
               busy={runner.busy}
-              disabled={stale !== null}
+              disabled={cost.missing !== null || stale !== null}
               data-testid="repair.desk.takeBack.submit"
             />
           </>
         }
       >
-        <TextArea
-          label={tn('repair.outside.backNote')}
-          value={note}
-          onChange={(event) => setNote(event.target.value)}
-          autoFocus
-          data-testid="repair.desk.takeBack.note"
+        <div className="flex flex-col gap-4">
+          <OutsidePriceField form={cost} titled testId="repair.desk.takeBack.cost" />
+          <TextArea
+            label={tn('repair.outside.backNote')}
+            value={note}
+            onChange={(event) => setNote(event.target.value)}
+            data-testid="repair.desk.takeBack.note"
+          />
+        </div>
+      </StepDialog>
+      {leave.confirm}
+    </>
+  );
+}
+
+/** Whether the outside technician asks anything for the repair, and how much. */
+function OutsidePriceField({
+  form,
+  titled,
+  testId,
+}: {
+  readonly form: OutsidePriceForm;
+  /** Named over its choices, where the dialog is not about it alone. */
+  readonly titled: boolean;
+  readonly testId: string;
+}): React.JSX.Element {
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-2">
+        {titled ? (
+          <p className="text-small font-semibold text-text">{tn('repair.outside.cost.title')}</p>
+        ) : null}
+        <ChipGrid
+          label={tn('repair.outside.cost.title')}
+          options={form.choices}
+          isSelected={(value) => value === form.choice}
+          onToggle={(value) => form.setChoice(value === form.choice ? null : value)}
+          testId={`${testId}.choice`}
         />
+      </div>
+      {form.choice === 'asks' ? (
+        <MoneyField
+          label={tn('repair.outside.costAmount')}
+          value={form.amount}
+          onChange={form.setAmount}
+          autoFocus
+          data-testid={`${testId}.amount`}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+/** What an outside technician asks for one repair, filled in after the phone came back. */
+export function OutsidePriceDialog({
+  ticketId,
+  job,
+  stale,
+  onDone,
+  onClose,
+}: StepDialogProps & { readonly job: OutsideJob }): React.JSX.Element {
+  const { runner, form, dirty, submit } = usePriceOutsideJob(ticketId, job, onDone);
+  const leave = useLeaveGuard(stale === null && dirty, onClose);
+  const testId = 'repair.desk.outsidePrice';
+  return (
+    <>
+      <StepDialog
+        title={tn('repair.outside.cost.title')}
+        description={job.technician}
+        runner={runner}
+        stale={stale}
+        onRequestClose={leave.requestClose}
+        size="sm"
+        testId={testId}
+        note={form.missing}
+        footer={
+          <>
+            <CancelButton onClick={leave.requestClose} />
+            <Button
+              label={tn('repair.outside.costSave')}
+              variant="primary"
+              onClick={submit}
+              busy={runner.busy}
+              disabled={form.missing !== null || stale !== null}
+              data-testid={`${testId}.submit`}
+            />
+          </>
+        }
+      >
+        <OutsidePriceField form={form} titled={false} testId={`${testId}.cost`} />
       </StepDialog>
       {leave.confirm}
     </>

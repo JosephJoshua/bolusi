@@ -30,6 +30,7 @@ export const REPORT_COLUMNS = [
   'income',
   'profit',
   'margin',
+  'outside',
   'returned',
   'cashDifference',
   'method',

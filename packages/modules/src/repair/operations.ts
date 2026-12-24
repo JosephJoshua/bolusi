@@ -60,6 +60,7 @@ import {
   handoverReversedApplier,
   deviceReleasedApplier,
   deviceCameBackApplier,
+  outsidePricedApplier,
   deviceLostApplier,
   deviceSentOutApplier,
   ticketReopenedApplier,
@@ -154,6 +155,7 @@ import {
   handoverReversedRule,
   deviceReleasedRule,
   deviceCameBackRule,
+  outsidePricedRule,
   deviceLostRule,
   deviceSentOutRule,
   ticketReopenedRule,
@@ -779,8 +781,26 @@ export const deviceSentOutPayload = z
   })
   .strict();
 
-/** The phone is back in the store, with what whoever had it said of it. */
-export const deviceCameBackPayload = z.object({ note: zLongText }).strict();
+/** Integer IDR an outside technician asks for a repair; 0 when they ask nothing. */
+export const zOutsidePrice = zMoneyIdr.min(0).max(MAX_LINE_AMOUNT);
+
+/** Before their price was recorded. */
+export const deviceCameBackPayloadV1 = z.object({ note: zLongText }).strict();
+
+/**
+ * The phone is back in the store: from whom, what they said of it, and what they ask for it (null
+ * while nobody knows yet).
+ */
+export const deviceCameBackPayload = z
+  .object({
+    note: zLongText,
+    from: z.string().trim().min(1).max(200),
+    price: zOutsidePrice.nullable(),
+  })
+  .strict();
+
+/** What an outside technician asks for one repair (`jobId`), said later or put right. */
+export const outsidePricedPayload = z.object({ jobId: zUuid, price: zOutsidePrice }).strict();
 
 /**
  * Buka lagi: nothing to say but that the cancel is taken back. Where the servisan returns to is
@@ -1249,8 +1269,10 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     conflict: { key: REPAIR_CONFLICT_KEY.location, severity: 'significant' },
   },
   [REPAIR_OP.deviceCameBack]: {
-    schemaVersion: 1,
+    // v2 says who it came back from and their price; v1 said neither.
+    schemaVersion: 2,
     payload: deviceCameBackPayload,
+    payloadByVersion: { 1: deviceCameBackPayloadV1 },
     reversal: 'Reversed by sending the phone out again (repair.device_sent_out).',
     apply: deviceCameBackApplier,
     rule: deviceCameBackRule,
@@ -1258,6 +1280,17 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     read: REPAIR_PERMISSION.read,
     entityType: REPAIR_TICKET_ENTITY,
     conflict: { key: REPAIR_CONFLICT_KEY.location, severity: 'significant' },
+  },
+  [REPAIR_OP.outsidePriced]: {
+    schemaVersion: 1,
+    payload: outsidePricedPayload,
+    reversal: 'Reversed by another repair.outside_priced with the previous price.',
+    apply: outsidePricedApplier,
+    rule: outsidePricedRule,
+    // Its technician and the counter both know it; the rule checks for either.
+    permission: REPAIR_PERMISSION.read,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_TICKET_ENTITY,
   },
   [REPAIR_OP.ticketReopened]: {
     // v2 says why; v1 carried nothing.

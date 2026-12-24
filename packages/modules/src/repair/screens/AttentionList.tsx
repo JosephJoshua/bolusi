@@ -241,6 +241,7 @@ export function AttentionList({
     if (item.section === 'list') onOpenList?.(item.id);
     else if (item.section === 'requests') onOpenRequest(item.request);
     else if (item.section === 'wrongGrades') onOpenTicket?.(item.ticket.ticket.id);
+    else if (item.section === 'outsidePay') onOpenTicket?.(item.job.ticketId);
     else if (item.section === 'margins') setPricing(item.margin);
     else if (item.section === 'bon') onOpenCustomer?.(item.bon.customerId);
     else if (item.section === 'recurring') setDueOpen(item.due);
@@ -259,7 +260,8 @@ export function AttentionList({
     answers.runner.busy ||
     skipper.runner.busy ||
     (item.section === 'list' && onOpenList === undefined) ||
-    (item.section === 'wrongGrades' && onOpenTicket === undefined) ||
+    ((item.section === 'wrongGrades' || item.section === 'outsidePay') &&
+      onOpenTicket === undefined) ||
     (item.section === 'bon' && onOpenCustomer === undefined) ||
     (item.section === 'thr' && onOpenPay === undefined) ||
     ((item.section === 'claimSoon' || item.section === 'unanswered') && onOpenReturns === undefined)

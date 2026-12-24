@@ -52,6 +52,8 @@ import {
   type DiscardGuard,
 } from '../../screen-kit/index.js';
 import { groupedRupiah } from '../../shared/rupiah.js';
+import type { OutsideJob } from '../outside-jobs.js';
+import { usePriceOutsideJob, type OutsidePriceForm } from '../outside-pay.js';
 
 import { useAssignMany, useAssignTechnician } from '../assign-technician.js';
 import { useCancelTicket } from '../cancel-ticket.js';
@@ -810,7 +812,7 @@ export function TakeDeviceBackStep({
   readonly from: string | null;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
-  const { runner, note, setNote, dirty, submit } = useTakeDeviceBack(ticketId, onDone);
+  const { runner, cost, note, setNote, dirty, submit } = useTakeDeviceBack(ticketId, onDone);
   const discard = useDiscardConfirm({
     dirty: stale === null && dirty,
     onRegisterDiscardGuard,
@@ -823,6 +825,8 @@ export function TakeDeviceBackStep({
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={tn('repair.outside.backSubmit')}
       onPrimary={submit}
+      primaryDisabled={cost.missing !== null}
+      primaryHint={cost.missing ?? undefined}
       overlay={discard.overlay}
       busy={runner.busy}
       errorCode={runner.errorCode}
@@ -835,16 +839,98 @@ export function TakeDeviceBackStep({
           {from}
         </Text>
       )}
-      <Text style={[repairStyles.body, styles.consequence]} testID={`${testID}.explain`}>
+      <Text style={[repairStyles.muted, styles.consequence]} testID={`${testID}.explain`}>
         {tn('repair.outside.backExplain')}
       </Text>
-      <TextInput
-        label={tn('repair.outside.backNote')}
-        value={note}
-        onChangeText={setNote}
-        multiline
-        testID={`${testID}.note`}
+      <Text style={styles.photoLabel}>{tn('repair.outside.cost.title')}</Text>
+      <OutsidePriceField form={cost} testID={`${testID}.cost`} />
+      <View style={repairStyles.gap}>
+        <TextInput
+          label={tn('repair.outside.backNote')}
+          value={note}
+          onChangeText={setNote}
+          multiline
+          testID={`${testID}.note`}
+        />
+      </View>
+    </FlowScreen>
+  );
+}
+
+/** Whether the outside technician asks anything for the repair, and how much. */
+function OutsidePriceField({
+  form,
+  testID,
+}: {
+  readonly form: OutsidePriceForm;
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <>
+      <SegmentedControl
+        options={form.choices}
+        value={form.choice}
+        onChange={form.setChoice}
+        testID={`${testID}.choice`}
       />
+      {form.choice === 'asks' ? (
+        <View style={repairStyles.gap}>
+          <TextInput
+            label={tn('repair.outside.costAmount')}
+            prefix={tn('repair.desk.currency')}
+            value={form.text}
+            onChangeText={(text) => {
+              if (acceptsRupiahText(text)) form.setText(groupedRupiah(text));
+            }}
+            keyboardType="number-pad"
+            selectTextOnFocus
+            autoFocus
+            testID={`${testID}.amount`}
+          />
+        </View>
+      ) : null}
+    </>
+  );
+}
+
+/** What an outside technician asks for one repair, filled in after the phone came back. */
+export function OutsidePriceStep({
+  chrome,
+  ticketId,
+  job,
+  stale,
+  onDone,
+  onCancel,
+  onRegisterDiscardGuard,
+  testID = 'repair.outsidePrice',
+}: StepProps & {
+  readonly job: OutsideJob;
+  readonly testID?: string | undefined;
+}): React.JSX.Element {
+  const { runner, form, dirty, submit } = usePriceOutsideJob(ticketId, job, onDone);
+  const discard = useDiscardConfirm({
+    dirty: stale === null && dirty,
+    onRegisterDiscardGuard,
+    testID,
+  });
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tn('repair.outside.cost.title')}
+      onBack={() => discard.requestLeave(onCancel)}
+      primaryLabel={tn('repair.outside.costSave')}
+      onPrimary={submit}
+      primaryDisabled={form.missing !== null}
+      primaryHint={form.missing ?? undefined}
+      overlay={discard.overlay}
+      busy={runner.busy}
+      errorCode={runner.errorCode}
+      stale={stale}
+      onClearError={runner.clearError}
+      testID={testID}
+    >
+      <Text style={styles.from}>{job.technician}</Text>
+      <OutsidePriceField form={form} testID={`${testID}.cost`} />
     </FlowScreen>
   );
 }

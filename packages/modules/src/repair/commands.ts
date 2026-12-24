@@ -62,6 +62,7 @@ import {
   storeMessagesChangedPayload,
   storeSkillsChangedPayload,
   storeRemindersChangedPayload,
+  zOutsidePrice,
 } from './operations.js';
 import {
   cancelFeesQuery,
@@ -1497,7 +1498,12 @@ export async function sendDeviceOutHandler(
 }
 
 export const takeDeviceBackInput = z
-  .object({ ticketId: z.string().min(1), note: zText(2000).default('') })
+  .object({
+    ticketId: z.string().min(1),
+    note: zText(2000).default(''),
+    /** What whoever had it asks for the repair; null while that is not known yet. */
+    price: zOutsidePrice.nullable().default(null),
+  })
   .strict();
 
 /** The phone sent out is in the store again; the servisan goes on where it was. */
@@ -1507,9 +1513,36 @@ export async function takeDeviceBackHandler(
 ): Promise<CommandHandlerResult<{ ticketId: string }>> {
   const ticket = await loadTicket(ctx, input.ticketId);
   return {
-    ops: [ticketOp(ctx, ticket.id, REPAIR_OP.deviceCameBack, { note: input.note })],
+    ops: [
+      ticketOp(ctx, ticket.id, REPAIR_OP.deviceCameBack, {
+        note: input.note,
+        // The rule refuses the step on a phone nobody has out; the name only fills its payload.
+        from: ticket.outTo ?? '-',
+        price: input.price,
+      }),
+    ],
     result: { ticketId: ticket.id },
   };
+}
+
+export const priceOutsideJobInput = z
+  .object({ ticketId: z.string().min(1), jobId: z.string().min(1), price: zOutsidePrice })
+  .strict();
+
+/** What an outside technician asks for a repair of theirs, said after the phone came back. */
+export async function priceOutsideJobHandler(
+  input: z.output<typeof priceOutsideJobInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ ticketId: string }>> {
+  return Promise.resolve({
+    ops: [
+      ticketOp(ctx, input.ticketId, REPAIR_OP.outsidePriced, {
+        jobId: input.jobId,
+        price: input.price,
+      }),
+    ],
+    result: { ticketId: input.ticketId },
+  });
 }
 
 export const markDeviceLostInput = z

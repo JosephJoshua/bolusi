@@ -95,6 +95,11 @@ and becomes `in_repair`. Until `repair.device_came_back` nothing done to the pho
 accepted (`atHand` in `machine.ts`). It is out while its history holds more trips out than back, so
 the order they arrive in does not matter.
 
+Each trip back is a row in `repair_outside_jobs` with the price asked, or none yet. Its stage is worked
+out, never stored: `unpriced`, `owed` (price above what the standing store costs that name it paid),
+`settled`, or `overpaid`. `repair.outside_priced` sets the price; `money.cash_moved` with `outsideJob`
+pays; `money.cash_move_voided` takes a payment back.
+
 | Step                    | Server rule demands                                                                                | Screen offers it when                      |
 | ----------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------ |
 | Ambil (claim)           | open; not already yours; v2 names whom it takes from                                               | open, not yours, not repaired              |

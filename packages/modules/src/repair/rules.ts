@@ -220,6 +220,8 @@ export const REPAIR_REFUSALS = defineRefusals(
     'outside',
     'notOutside',
     'outsideNotYours',
+    'outsideOther',
+    'outsideJobNotFound',
     'phoneKept',
     'bookingNotFound',
     'bookingPast',
@@ -709,6 +711,8 @@ export interface TicketState {
   readonly customerId: string;
   /** Since when it is out for repair elsewhere; null while it is in the store. */
   readonly outAt: number | null;
+  /** Who has it meanwhile. */
+  readonly outTo: string | null;
 }
 
 export function invalidTransition(
@@ -792,6 +796,7 @@ async function findTicket(db: Db, op: TicketRef): Promise<TicketState | undefine
       'unrepairableReason',
       'customerId',
       'outAt',
+      'outTo',
     ])
     .where('id', '=', op.entityId)
     .where('tenantId', '=', op.tenantId)
@@ -813,6 +818,7 @@ async function findTicket(db: Db, op: TicketRef): Promise<TicketState | undefine
     unrepairableReason: row.unrepairableReason,
     customerId: row.customerId,
     outAt: row.outAt === null ? null : Number(row.outAt),
+    outTo: row.outTo,
   };
 }
 
@@ -2218,6 +2224,40 @@ export const deviceCameBackRule: Rule = async (op, { db, holdsPermission }) => {
   ) {
     throw outsideNotYours(op);
   }
+  const { from } = op.payload as { readonly from?: string };
+  if (from !== undefined && from !== ticket.outTo) {
+    throw refuse('outsideOther', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'from', issue: 'the phone is not with them' },
+    });
+  }
+};
+
+/**
+ * What an outside technician asks: said or put right by the counter, or by whoever holds the
+ * servisan (any technician when nobody does). What was paid on it stays paid, so a price put right
+ * after leaves the rest to pay, or shows what was paid too much.
+ */
+export const outsidePricedRule: Rule = async (op, { db, holdsPermission }) => {
+  const ticket = await loadTicket(db, op);
+  const { jobId } = op.payload as { readonly jobId: string };
+  const job = await db
+    .selectFrom('repairOutsideJobs')
+    .select('id')
+    .where('id', '=', jobId)
+    .where('ticketId', '=', op.entityId)
+    .where('storeId', '=', storeOf(op))
+    .executeTakeFirst();
+  if (job === undefined) {
+    throw refuse('outsideJobNotFound', {
+      code: 'ENTITY_NOT_FOUND',
+      details: { entityType: REPAIR_TICKET_ENTITY, entityId: op.entityId },
+    });
+  }
+  if (await holdsPermission(op.userId, REPAIR_PERMISSION.intake)) return;
+  const technician = await holdsPermission(op.userId, REPAIR_PERMISSION.work);
+  if (technician && (ticket.technicianId === null || ticket.technicianId === op.userId)) return;
+  throw outsideNotYours(op);
 };
 
 function outsideNotYours(op: Pick<SignedOperation, 'userId'>): DomainError {

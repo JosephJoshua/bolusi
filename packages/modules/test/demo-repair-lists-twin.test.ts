@@ -317,6 +317,16 @@ const STEPS: Steps<TwinStore> = {
     await run(w, 'counter', 'sendDeviceOut', out);
     return { ticketId, ticketNumber };
   },
+  'one back from outside': async (w) => {
+    const { ticketId, ticketNumber } = await take(w, {
+      device: { ...PHONE, model: 'Uji 96', imei: null },
+      peripherals: [],
+    });
+    const out = { ticketId, to: 'Servis Uji', phone: null, photo: w.receipt() };
+    await run(w, 'counter', 'sendDeviceOut', out);
+    await run(w, 'counter', 'takeDeviceBack', { ticketId, price: 65_000 });
+    return { ticketId, ticketNumber };
+  },
   'one lost': async (w) => {
     const { ticketId, ticketNumber } = await take(w, {
       device: { ...PHONE, model: 'Uji 90', imei: null },
@@ -471,6 +481,12 @@ const WATCHED: Readonly<Record<string, Read>> = {
     of,
     query: 'outsideTechnicians',
     rows: (row) => row['name'] === 'Teknisi Uji',
+  },
+  outsideJobs: {
+    of,
+    query: 'outsideJobs',
+    input: () => ({ ticketId: null }),
+    rows: (row) => row['deviceModel'] === 'Uji 96',
   },
   printSettings: { of, query: 'printSettings' },
   uncollectedDays: { of, query: 'uncollectedDays' },

@@ -143,6 +143,9 @@ import { ReduceChargeDialog, RefundDialog } from '../../money/desktop/KasDialogs
 import { MoneyRuntimeProvider } from '../../money/runtime.js';
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
 import { claimReasonOf } from '../claim-reason.js';
+import type { CostPrefill } from '../../money/kas.js';
+import type { OutsideJob } from '../outside-jobs.js';
+import { useOutsideJobs } from '../outside-pay.js';
 import { TakePartDialog, UsedPartsSection } from '../../inventory/desktop/UsedParts.js';
 import { ti } from '../../inventory/i18n.js';
 import { InventoryRuntimeProvider } from '../../inventory/runtime.js';
@@ -163,6 +166,7 @@ import {
   ReleaseDeviceDialog,
   SendDeviceOutDialog,
   TakeDeviceBackDialog,
+  OutsidePriceDialog,
   MarkLostDialog,
   ReopenCancelledDialog,
   ChangeCancelFeeDialog,
@@ -178,6 +182,7 @@ type Step =
   | { readonly kind: 'downPayment'; readonly mode: 'record' | 'correct' }
   | { readonly kind: 'repairTypes' }
   | { readonly kind: 'claimReason' }
+  | { readonly kind: 'outsidePrice'; readonly job: OutsideJob }
   | { readonly kind: 'print' }
   | { readonly kind: 'approval'; readonly requestId: string }
   | { readonly kind: 'refund' }
@@ -197,6 +202,8 @@ export interface TicketPaneProps {
   readonly onStartClaim?: ((draft: IntakeDraft) => void) | undefined;
   /** Opens a part taken for a servisan on its Barang page; without it the part's name only reads. */
   readonly onOpenPart?: ((itemId: string) => void) | undefined;
+  /** Opens Kas's store-cost form filled in, to pay an outside technician; without it, no button. */
+  readonly onRecordCost?: ((prefill: CostPrefill) => void) | undefined;
   /** Opens a linked servisan: the one a claim is on, or a claim on this one. */
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
   /** Just opened by an intake: offers its slip at once, as the customer is still at the counter. */
@@ -217,6 +224,7 @@ export function TicketPane({
   onOpenSyncStatus,
   onStartClaim,
   onOpenPart,
+  onRecordCost,
   onOpenTicket,
   answerRequestId,
 }: TicketPaneProps): React.JSX.Element {
@@ -240,6 +248,7 @@ export function TicketPane({
     replies,
     priceWaits,
   } = useTicketPage(ticketId, 'desk.ticket');
+  const outsideJobs = useOutsideJobs(ticket);
   const printing = runtime.printing;
   const [step, setStep] = useState<Step>(() =>
     answerRequestId === undefined
@@ -710,6 +719,60 @@ export function TicketPane({
               wide
               testId="repair.desk.ticket.outside"
             />
+          </FactGrid>
+        )}
+        {outsideJobs.length === 0 ? null : (
+          <FactGrid>
+            {outsideJobs.map((one, index) => (
+              <Fact
+                key={one.job.id}
+                label={tn('repair.outside.cost.title')}
+                value={
+                  <>
+                    {one.value}
+                    <span className="block text-small font-normal text-text-muted">{one.from}</span>
+                    {one.paid === null ? null : (
+                      <span
+                        className={`block text-small ${
+                          one.paid.warns
+                            ? 'font-semibold text-warning'
+                            : 'font-normal text-text-muted'
+                        }`}
+                      >
+                        {one.paid.text}
+                      </span>
+                    )}
+                  </>
+                }
+                action={
+                  <span className="flex items-center gap-2">
+                    {one.priceLabel === null ? null : (
+                      <Button
+                        label={one.priceLabel}
+                        aria-label={tn('repair.outside.cost.title')}
+                        variant="text"
+                        size="sm"
+                        edge={one.pays === null || onRecordCost === undefined ? 'end' : undefined}
+                        onClick={() => setStep({ kind: 'outsidePrice', job: one.job })}
+                        data-testid={`repair.desk.ticket.outsideJob.${String(index)}.price`}
+                      />
+                    )}
+                    {one.pays === null || onRecordCost === undefined ? null : (
+                      <Button
+                        label={tn('repair.outside.pay')}
+                        size="sm"
+                        onClick={() => {
+                          if (one.pays !== null) onRecordCost(one.pays);
+                        }}
+                        data-testid={`repair.desk.ticket.outsideJob.${String(index)}.pay`}
+                      />
+                    )}
+                  </span>
+                }
+                wide
+                testId={`repair.desk.ticket.outsideJob.${String(index)}`}
+              />
+            ))}
           </FactGrid>
         )}
 
@@ -1324,6 +1387,14 @@ export function TicketPane({
             {...common}
             from={outsideFrom(row)}
             onDone={() => finishStep('repair.outside.back')}
+          />
+        );
+      case 'outsidePrice':
+        return (
+          <OutsidePriceDialog
+            {...common}
+            job={step.job}
+            onDone={() => finishStep('repair.outside.costSaved')}
           />
         );
       case 'waitForParts':

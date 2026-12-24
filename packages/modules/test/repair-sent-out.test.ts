@@ -5,7 +5,7 @@ import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 import { refusalKeyOf } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
 
-import { readAttention } from '../src/repair/attention.js';
+import { attentionGroups, readAttention } from '../src/repair/attention.js';
 import { REPAIR_OP, SENT_OUT_PHOTO_PREFIX } from '../src/repair/constants.js';
 import {
   arrangeTicketActions,
@@ -20,6 +20,7 @@ import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
 import { registerRepairCatalog } from '../src/repair/i18n.js';
 import { historyEntry, outsideFact, outsideLine } from '../src/repair/labels.js';
+import type { OutsideJobMoney } from '../src/repair/outside-jobs.js';
 import type { RepairRuntime } from '../src/repair/runtime.js';
 import type { TicketDetailRow } from '../src/repair/queries.js';
 
@@ -256,6 +257,182 @@ describe('a phone sent to someone else to repair', () => {
   });
 });
 
+describe('what an outside technician asks, and paying them', () => {
+  /** A phone back from "Pak Budi", at the price said then; with its job. */
+  const came = async (h: RepairHarness, price: number | null) => {
+    const ticketId = await opened(h);
+    await send(h, ticketId);
+    await h.run('takeDeviceBack', { ticketId, note: '', price }, h.cashierId);
+    return { ticketId, jobId: (await ticketOf(h, ticketId)).outsideJobs[0]!.id };
+  };
+  let receipt = 900;
+  const pay = async (h: RepairHarness, outsideJob: string, amount: number, by = h.cashierId) =>
+    (
+      (await h.money(
+        'moveCash',
+        {
+          kind: 'expense',
+          amount,
+          reason: 'Servis luar Pak Budi',
+          receipt: h.photo((receipt += 1)),
+          outsideJob,
+        },
+        by,
+      )) as { entryId: string }
+    ).entryId;
+  const standing = async (h: RepairHarness, ticketId: string | null = null) =>
+    (await h.query('outsideJobs', { ticketId }, h.cashierId)).rows as unknown as OutsideJobMoney[];
+  const float = (h: RepairHarness) =>
+    h.money('moveCash', { kind: 'float', amount: 2_000_000, reason: 'Modal' }, h.storeOwnerId);
+
+  test('a price said when it comes back is owed until store costs that name it cover it', async () => {
+    const h = await harness(6821);
+    await float(h);
+    const { ticketId, jobId } = await came(h, 150_000);
+    expect(await standing(h)).toMatchObject([
+      { id: jobId, ticketId, technician: 'Pak Budi', price: 150_000, paid: 0, stage: 'owed' },
+    ]);
+    await pay(h, jobId, 100_000);
+    expect(await standing(h)).toMatchObject([{ paid: 100_000, stage: 'owed' }]);
+    const last = await pay(h, jobId, 50_000);
+    expect(await standing(h)).toEqual([]);
+    expect(await standing(h, ticketId)).toMatchObject([{ paid: 150_000, stage: 'settled' }]);
+    // The money left the drawer as any store cost does.
+    const [drawer] = (await h.moneyQuery('cashDrawer', {}, h.cashierId)).rows;
+    expect(drawer).toMatchObject({ expected: 1_850_000 });
+    // A cost cancelled in Kas is owed again.
+    await h.money('voidCashMove', { entryId: last, reason: 'Salah' }, h.storeOwnerId);
+    expect(await standing(h)).toMatchObject([{ paid: 100_000, stage: 'owed' }]);
+  });
+
+  test('a price not known yet waits to be filled in, free owes nothing, and too much stays seen', async () => {
+    const h = await harness(6822);
+    await float(h);
+    expect(await standing(h, (await came(h, 0)).ticketId)).toMatchObject([{ stage: 'settled' }]);
+    const { ticketId, jobId } = await came(h, null);
+    expect(await standing(h)).toMatchObject([{ id: jobId, price: null, stage: 'unpriced' }]);
+    await h.run('priceOutsideJob', { ticketId, jobId, price: 80_000 }, h.technicianId);
+    await pay(h, jobId, 80_000);
+    await h.run('priceOutsideJob', { ticketId, jobId, price: 60_000 }, h.cashierId);
+    expect(await standing(h)).toMatchObject([{ price: 60_000, paid: 80_000, stage: 'overpaid' }]);
+    const said = (await ticketOf(h, ticketId)).events.filter(
+      (event) => event.kind === REPAIR_OP.outsidePriced,
+    );
+    expect(said).toHaveLength(2);
+  });
+
+  test('each trip has its own price, and a price names a trip of that servisan', async () => {
+    const h = await harness(6823);
+    const { ticketId, jobId } = await came(h, 10_000);
+    await send(h, ticketId, { to: 'Sinar Cell' });
+    await h.run('takeDeviceBack', { ticketId, note: '', price: 20_000 }, h.cashierId);
+    expect((await ticketOf(h, ticketId)).outsideJobs).toMatchObject([
+      { technician: 'Pak Budi', price: 10_000 },
+      { technician: 'Sinar Cell', price: 20_000 },
+    ]);
+    const other = await opened(h);
+    expect(
+      await refusal(
+        h.run('priceOutsideJob', { ticketId: other, jobId, price: 5_000 }, h.cashierId),
+      ),
+    ).toBe('repair.refusal.outsideJobNotFound');
+    await expect(
+      h.run('priceOutsideJob', { ticketId, jobId, price: -1 }, h.cashierId),
+    ).rejects.toThrow();
+  });
+
+  test('the counter or its technician says the price; nobody else', async () => {
+    const h = await harness(6824);
+    const { ticketId, jobId } = await came(h, null);
+    await h.run('claimTicket', { ticketId }, h.technicianId);
+    const price = (by: string) => h.run('priceOutsideJob', { ticketId, jobId, price: 5_000 }, by);
+    expect(await refusal(price(h.technician2Id))).toBe('repair.refusal.outsideNotYours');
+    await expect(price(h.zeroUserId)).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
+    await price(h.technicianId);
+    expect((await ticketOf(h, ticketId)).outsideJobs[0]!.price).toBe(5_000);
+  });
+
+  test('a payment names a real repair, and only a store cost pays one', async () => {
+    const h = await harness(6825);
+    await float(h);
+    const { jobId } = await came(h, 50_000);
+    expect(await refusal(pay(h, h.photo(1).mediaId, 50_000))).toBe(
+      'money.refusal.outsideJobNotFound',
+    );
+    // An altered app cannot tie money that is no cost to it, nor name someone who never had it.
+    const paid = await pay(h, jobId, 50_000);
+    const op = (await h.ownOps()).find((one) => one.entityId === paid)!;
+    await expect(
+      h.checkRule({
+        ...op,
+        entityId: h.photo(2).mediaId,
+        payload: { ...(op.payload as object), outsideJob: h.photo(3).mediaId },
+      } as typeof op),
+    ).rejects.toThrow();
+    const ticketId = await opened(h);
+    await send(h, ticketId);
+    const back = (await h.ownOps()).find((one) => one.type === REPAIR_OP.deviceCameBack)!;
+    const forged = (from: string) =>
+      h.checkRule({
+        ...back,
+        entityId: ticketId,
+        payload: { note: '', from, price: 999_000 },
+      } as typeof back);
+    expect(await refusal(forged('Orang lain'))).toBe('repair.refusal.outsideOther');
+    expect(await refusal(forged('Pak Budi'))).toBe('accepted');
+  });
+
+  test('its technician’s commission waits for the price, then is counted after it', async () => {
+    const h = await harness(6826);
+    await float(h);
+    await h.pay('setStoreCommission', { commissionPercent: 50 }, h.storeOwnerId);
+    const { ticketId, jobId } = await came(h, null);
+    await h.run('claimTicket', { ticketId }, h.technicianId);
+    await h.run('markRepaired', { ticketId, afterPhotos: [h.photo(41)] }, h.technicianId);
+    await h.run('returnDevice', (await paidHandover(h, ticketId)) as never, h.cashierId);
+    const earned = async () =>
+      (
+        (await h.payQuery('payPerson', { userId: h.technicianId, at: h.now() }, h.storeOwnerId))
+          .rows[0] as unknown as {
+          servisan: { revenue: number; partCost: number | null; commission: number | null }[];
+        }
+      ).servisan[0]!;
+    expect(await earned()).toMatchObject({ partCost: null, commission: null });
+    await h.run('priceOutsideJob', { ticketId, jobId, price: 40_000 }, h.cashierId);
+    const after = await earned();
+    expect(after.partCost).toBe(40_000);
+    expect(after.commission).toBe((after.revenue - 40_000) / 2);
+  });
+
+  test('Perlu dicek lists what is left to price or pay, for whoever records store costs', async () => {
+    const h = await harness(6827);
+    const { jobId } = await came(h, 70_000);
+    await came(h, 0);
+    const read = async (records: boolean) => {
+      const rt = {
+        userId: h.cashierId,
+        hasPermission: (id: string) => h.hasPermission(h.cashierId, id),
+        query: (name: string, input: unknown) => h.query(name as never, input, h.cashierId),
+        approvals: { hasPermission: () => false },
+        money: {
+          hasPermission: (id: string) =>
+            records && (id === 'money.read' || id === 'money.move_cash' || id === 'money.receive'),
+          query: () => Promise.resolve({ rows: [], nextCursor: null }),
+        },
+      } as unknown as RepairRuntime;
+      return readAttention(rt, h.now());
+    };
+    expect((await read(false)).outsidePay).toBeNull();
+    const seen = await read(true);
+    expect(seen.outsidePay).toMatchObject([{ id: jobId, stage: 'owed' }]);
+    const [group] = attentionGroups(seen, h.now()).filter((one) => one.section === 'outsidePay');
+    expect(group!.items[0]!.line).toMatchObject({
+      what: 'Belum bayar Pak Budi',
+      value: 'Rp\u00A070.000',
+    });
+  });
+});
+
 test('two phones record a trip out and back in any order; every one ends where the server did', async () => {
   const a = await openRepairHarness(6811);
   const shared = {
@@ -278,6 +455,9 @@ test('two phones record a trip out and back in any order; every one ends where t
   for (const op of sent) await a.deliverPulled(op, (n += 1));
   // Signed on the phone running behind: it folds before the trip it ends, even before the intake.
   await back(a, ticketId);
+  // Its price too, said on the same phone, over the none it came back with.
+  const [trip] = (await a.ownOps()).filter((op) => op.type === REPAIR_OP.deviceCameBack);
+  await a.run('priceOutsideJob', { ticketId, jobId: trip!.id, price: 45_000 }, a.cashierId);
   const returned = await a.ownOps();
 
   let arrived = 0;
@@ -292,6 +472,7 @@ test('two phones record a trip out and back in any order; every one ends where t
   for (const h of [server, other]) {
     const ticket = await ticketOf(h, ticketId);
     expect(ticket).toMatchObject({ outAt: null, outTo: null, outcome: 'in_repair' });
+    expect(ticket.outsideJobs).toMatchObject([{ technician: 'Pak Budi', price: 45_000 }]);
     expect(ticket.events.map((event) => event.kind)).toEqual(
       expect.arrayContaining([REPAIR_OP.deviceSentOut, REPAIR_OP.deviceCameBack]),
     );

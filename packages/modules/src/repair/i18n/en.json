@@ -70,7 +70,8 @@
     "storeClosureAdded": "Closed dates added",
     "storeClosureCancelled": "Closed dates removed",
     "deviceSentOut": "Sent to an outside technician",
-    "deviceCameBack": "Back from the outside technician"
+    "deviceCameBack": "Back from the outside technician",
+    "outsidePriced": "Outside technician’s price filled in"
   },
   "action": {
     "assign": "Assign technician",
@@ -973,7 +974,9 @@
     "closureCancelled": "These closed dates were already removed.",
     "outside": "This phone is still with an outside technician. Record that it is back first.",
     "notOutside": "This phone is already in the store.",
-    "outsideNotYours": "Only the counter or the technician holding this repair can send the phone out."
+    "outsideNotYours": "Only the counter or the technician holding this repair can send the phone out.",
+    "outsideOther": "The phone is with another outside technician now. Open the repair again.",
+    "outsideJobNotFound": "This outside repair was not found. Open the ticket again."
   },
   "paper": {
     "title": "Slip paper",
@@ -1619,7 +1622,14 @@
       "photo": "Damage photo",
       "photoHint": "Damage photo · tap to enlarge"
     },
-    "outside": "Phones long with outside technicians"
+    "outside": "Phones long with outside technicians",
+    "outsidePay": {
+      "title": "Outside technicians",
+      "unpriced": "{name}’s price is not filled in",
+      "owed": "{name} is not paid yet",
+      "overpaid": "{name} was paid too much",
+      "back": "Phone back {day}"
+    }
   },
   "bulk": {
     "assignTitle": "Choose a technician for {count} repairs",
@@ -3120,6 +3130,27 @@
     "backNote": "What was done (optional)",
     "backSubmit": "Phone is back",
     "back": "The phone is back in the store.",
-    "call": "Call"
+    "call": "Call",
+    "cost": {
+      "title": "Outside technician’s price",
+      "asks": "They charge",
+      "free": "Free",
+      "unknown": "Not known yet"
+    },
+    "costAmount": "Amount",
+    "needsCost": "Choose what the outside technician charges.",
+    "needsAmount": "Enter the amount.",
+    "costSave": "Save price",
+    "costSaved": "Outside technician’s price saved.",
+    "unpriced": "Not filled in",
+    "unpaid": "Not paid yet",
+    "left": "{amount} left to pay",
+    "paid": "Paid in full",
+    "overpaid": "Paid {amount} too much",
+    "doneBy": "{name} · back {day}",
+    "fillCost": "Fill in price",
+    "changeCost": "Change",
+    "pay": "Pay technician",
+    "payReason": "Outside repair {number}, {name}"
   }
 }

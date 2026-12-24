@@ -70,7 +70,8 @@
     "storeClosureAdded": "Tanggal tutup toko ditambah",
     "storeClosureCancelled": "Tanggal tutup toko dihapus",
     "deviceSentOut": "Dikirim ke teknisi luar",
-    "deviceCameBack": "Kembali dari teknisi luar"
+    "deviceCameBack": "Kembali dari teknisi luar",
+    "outsidePriced": "Biaya teknisi luar diisi"
   },
   "action": {
     "assign": "Pilih teknisi",
@@ -973,7 +974,9 @@
     "closureCancelled": "Tanggal tutup ini sudah dihapus.",
     "outside": "HP ini masih di teknisi luar. Catat HP sudah kembali terlebih dahulu.",
     "notOutside": "HP ini sudah ada di toko.",
-    "outsideNotYours": "Hanya kasir atau teknisi yang memegang servisan ini yang dapat mengirim HP ke luar."
+    "outsideNotYours": "Hanya kasir atau teknisi yang memegang servisan ini yang dapat mengirim HP ke luar.",
+    "outsideOther": "HP ini sedang di teknisi luar yang lain. Buka lagi servisannya.",
+    "outsideJobNotFound": "Servis luar ini tidak ditemukan. Buka lagi servisannya."
   },
   "paper": {
     "title": "Kertas nota",
@@ -1619,7 +1622,14 @@
       "photo": "Foto kerusakan",
       "photoHint": "Foto kerusakan · ketuk untuk memperbesar"
     },
-    "outside": "HP lama di teknisi luar"
+    "outside": "HP lama di teknisi luar",
+    "outsidePay": {
+      "title": "Teknisi luar",
+      "unpriced": "Biaya {name} belum diisi",
+      "owed": "Belum bayar {name}",
+      "overpaid": "{name} dibayar lebih",
+      "back": "HP kembali {day}"
+    }
   },
   "bulk": {
     "assignTitle": "Pilih teknisi untuk {count} servisan",
@@ -3116,10 +3126,31 @@
     "sinceBy": "Dikirim {time} oleh {name}",
     "days": "{days} hari",
     "backTitle": "HP sudah kembali",
-    "backExplain": "Cek HP terlebih dahulu. Servisan ini lalu dilanjutkan di toko.",
+    "backExplain": "Cek HP terlebih dahulu, lalu lanjutkan servisan di toko.",
     "backNote": "Yang sudah dikerjakan (opsional)",
     "backSubmit": "HP sudah kembali",
     "back": "HP sudah kembali di toko.",
-    "call": "Telepon"
+    "call": "Telepon",
+    "cost": {
+      "title": "Biaya teknisi luar",
+      "asks": "Ada biaya",
+      "free": "Gratis",
+      "unknown": "Belum tahu"
+    },
+    "costAmount": "Jumlah biaya",
+    "needsCost": "Pilih biaya teknisi luar.",
+    "needsAmount": "Isi jumlah biaya.",
+    "costSave": "Simpan biaya",
+    "costSaved": "Biaya teknisi luar disimpan.",
+    "unpriced": "Belum diisi",
+    "unpaid": "Belum dibayar",
+    "left": "Kurang {amount}",
+    "paid": "Lunas",
+    "overpaid": "Dibayar lebih {amount}",
+    "doneBy": "{name} · kembali {day}",
+    "fillCost": "Isi biaya",
+    "changeCost": "Ubah",
+    "pay": "Bayar teknisi",
+    "payReason": "Servis luar {number}, {name}"
   }
 }

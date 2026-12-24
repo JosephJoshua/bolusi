@@ -85,6 +85,8 @@ export const cashOutRequestInput = z
     category: zCategoryId.nullable().default(null),
     /** The month of a monthly cost ("Biaya rutin") the store cost pays, recorded with it. */
     recurring: z.object({ id: zUuid, month: zMonth }).strict().nullable().default(null),
+    /** The outside technician's repair the store cost pays. */
+    outsideJob: zUuid.nullable().default(null),
   })
   .strict();
 

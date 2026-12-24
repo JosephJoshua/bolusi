@@ -115,12 +115,65 @@ for (const [width, height] of [
     await page.getByRole('button', { name: 'HP sudah kembali' }).first().click();
     await check(`back-${size}`);
     await page.getByTestId('repair.desk.takeBack.note').fill('IC sudah diganti');
+    const cost = page.getByTestId('repair.desk.takeBack.cost.choice');
+    await expect(page.getByTestId('repair.desk.takeBack.submit')).toBeDisabled();
+    await cost.getByText('Ada biaya').click();
+    await page.getByTestId('repair.desk.takeBack.cost.amount').fill('250000');
+    await check(`back-price-${size}`);
+    await cost.getByText('Belum tahu').click();
     await page.getByTestId('repair.desk.takeBack.submit').click();
     await expect(page.getByTestId('repair.desk.takeBack.submit')).toHaveCount(0);
+    const job = page.getByTestId('repair.desk.ticket.outsideJob.0');
+    await expect(job).toContainText('Belum diisi');
+    await job.scrollIntoViewIfNeeded();
+    await check(`unpriced-${size}`);
+    await page.getByTestId('repair.desk.ticket.outsideJob.0.price').click();
+    await page.getByTestId('repair.desk.outsidePrice.cost.choice').getByText('Ada biaya').click();
+    await page.getByTestId('repair.desk.outsidePrice.cost.amount').fill('250000');
+    await check(`price-${size}`);
+    await page.getByTestId('repair.desk.outsidePrice.submit').click();
+    await expect(job).toContainText('250.000');
     await page.getByTestId('repair.desk.ticket.more').click();
     await page.getByRole('menuitem', { name: 'Kirim ke teknisi luar' }).click();
     await page.getByTestId('repair.desk.sendOut.known').getByText('Pak Budi, Sinar Cell').click();
     await expect(page.getByTestId('repair.desk.sendOut.phone')).toHaveValue(/3456/);
     await check(`known-${size}`);
+    await page.keyboard.press('Escape');
+    const leave = page.getByRole('button', { name: 'Keluar', exact: true });
+    if (await leave.isVisible()) await leave.click();
+
+    // An owner takes one back at its price, sees it waiting in Perlu dicek and pays it from the drawer.
+    // Each person of the demo has a store of their own.
+    await page.getByTestId('desktop.person').click();
+    await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+    await page.getByTestId('nav.repair').click();
+    await page.getByTestId('repair.desk.board.search').fill('K7Q-0011');
+    await page.getByText('Maria Kogoya').click();
+    await page.getByTestId('repair.desk.ticket.more').click();
+    await page.getByRole('menuitem', { name: 'Kirim ke teknisi luar' }).click();
+    await page.getByTestId('repair.desk.sendOut.name').fill('Pak Budi, Sinar Cell');
+    await page.getByTestId('repair.desk.sendOut.photo').click();
+    await snap(1);
+    await submit.click();
+    await expect(submit).toHaveCount(0);
+    await page.getByRole('button', { name: 'HP sudah kembali' }).first().click();
+    await cost.getByText('Ada biaya').click();
+    await page.getByTestId('repair.desk.takeBack.cost.amount').fill('250000');
+    await page.getByTestId('repair.desk.takeBack.submit').click();
+    await expect(job).toContainText('250.000');
+    await page.getByTestId('nav.attention').click();
+    await page.getByRole('tab', { name: /Teknisi luar/ }).click();
+    const row = page.locator('[data-testid^="repair.desk.attention.outsidePays.row."]').first();
+    await expect(row).toContainText('Belum bayar Pak Budi');
+    await check(`attention-${size}`);
+    await row.click();
+    await expect(job).toContainText('Belum dibayar');
+    await job.scrollIntoViewIfNeeded();
+    await check(`owed-${size}`);
+    await page.getByTestId('repair.desk.ticket.outsideJob.0.pay').click();
+    await expect(page.getByTestId('money.desk.move.reason')).toHaveValue(
+      /^Servis luar K7Q-.*Pak Budi/,
+    );
+    await check(`pay-${size}`);
   });
 }

@@ -91,6 +91,7 @@ import {
   centralAccountSavedRule,
   createMoneyRules,
 } from './rules.js';
+import type { OutsideJobSource } from './outside-job.js';
 import type { MoneyDatabase } from './schema.js';
 import {
   recurringCostSavedApplier,
@@ -246,12 +247,30 @@ export const cashMovedPayloadV3 = z.object(cashMovedV3Fields).strict();
  * v4: a store cost that paid a supplier return's shipping names that return, and then stands only
  * beside the return's own record of it (`shippingReturnOf`); null for every other cash move.
  */
-export const cashMovedPayload = z
-  .object({ ...cashMovedV3Fields, shippingOfReturn: zUuidV7.nullable() })
+const cashMovedV4Fields = { ...cashMovedV3Fields, shippingOfReturn: zUuidV7.nullable() };
+const onlyCostPaysShipping = {
+  message: "only a store cost pays a return's shipping",
+  path: ['shippingOfReturn'],
+};
+export const cashMovedPayloadV4 = z
+  .object(cashMovedV4Fields)
   .strict()
-  .refine((payload) => payload.shippingOfReturn === null || payload.kind === 'expense', {
-    message: "only a store cost pays a return's shipping",
-    path: ['shippingOfReturn'],
+  .refine(
+    (payload) => payload.shippingOfReturn === null || payload.kind === 'expense',
+    onlyCostPaysShipping,
+  );
+
+/** v5: a store cost that pays an outside technician names the repair it pays (outside-job.ts). */
+export const cashMovedPayload = z
+  .object({ ...cashMovedV4Fields, outsideJob: zUuid.nullable() })
+  .strict()
+  .refine(
+    (payload) => payload.shippingOfReturn === null || payload.kind === 'expense',
+    onlyCostPaysShipping,
+  )
+  .refine((payload) => payload.outsideJob === null || payload.kind === 'expense', {
+    message: 'only a store cost pays an outside technician',
+    path: ['outsideJob'],
   });
 
 /**
@@ -402,8 +421,9 @@ const NOT_REVERSIBLE = 'Not reversible: money moved. A mistake is corrected by a
 export function createMoneyOperations(
   sources: MoneyDocumentSources,
   payouts: MoneyPayoutSources,
+  outsideJobs: OutsideJobSource,
 ): Record<string, OperationDeclaration<MoneyDatabase>> {
-  const rules = createMoneyRules(sources, payouts);
+  const rules = createMoneyRules(sources, payouts, outsideJobs);
   // Money taken or given back for a document changes how that document looks: a servisan's row
   // shows what is still owed.
   const concerns: OperationConcerns = (op) => {
@@ -781,9 +801,14 @@ export function createMoneyOperations(
     },
     [MONEY_OP.cashMoved]: {
       ...entry,
-      schemaVersion: 4,
+      schemaVersion: 5,
       payload: cashMovedPayload,
-      payloadByVersion: { 1: cashMovedPayloadV1, 2: cashMovedPayloadV2, 3: cashMovedPayloadV3 },
+      payloadByVersion: {
+        1: cashMovedPayloadV1,
+        2: cashMovedPayloadV2,
+        3: cashMovedPayloadV3,
+        4: cashMovedPayloadV4,
+      },
       // A cost that pays a return's shipping stands only beside the return's record of it.
       unit: { key: shippingReturnOf, role: 'part' },
       // A store cost without its receipt photo is never accepted again, from any app version.

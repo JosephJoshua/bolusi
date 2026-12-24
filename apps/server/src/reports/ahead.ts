@@ -36,7 +36,7 @@ import {
   payoutFigures,
   paydaysToCome,
 } from '@bolusi/modules/pay';
-import { AHEAD_PERMISSIONS } from '@bolusi/modules/repair';
+import { AHEAD_PERMISSIONS, outsideJobsMoney } from '@bolusi/modules/repair';
 import { storeDayOf } from '@bolusi/schemas';
 import { sql } from 'kysely';
 
@@ -347,6 +347,25 @@ async function recurringToCome(
   return coming;
 }
 
+/** What outside technicians are still owed for repairs that came back: due now. */
+async function outsideToPay(db: TenantDb, { tenantId, storeIds, now }: Scope): Promise<Coming[]> {
+  const coming: Coming[] = [];
+  for (const storeId of storeIds) {
+    for (const job of await outsideJobsMoney(db as never, { tenantId, storeId })) {
+      if (job.stage !== 'owed' || job.price === null) continue;
+      coming.push({
+        id: job.id,
+        kind: 'outside',
+        dueOn: storeDayOf(now),
+        amount: job.price - job.paid,
+        storeId,
+        name: job.technician,
+      });
+    }
+  }
+  return coming;
+}
+
 /** An amount lying still, by store. */
 interface Lying {
   readonly amount: number;
@@ -446,6 +465,7 @@ export async function countAhead(db: TenantDb, scope: Scope): Promise<Ahead> {
     ...(await billsToPay(db, scope)),
     ...(await payToCome(db, scope, settings.payday ?? PAYDAY_MONTH_END)),
     ...(await recurringToCome(db, scope)),
+    ...(await outsideToPay(db, scope)),
   ];
   const input: ForecastInput = {
     today,

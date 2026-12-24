@@ -48,7 +48,10 @@ export interface MoneyEntriesTable {
   reason: string | null;
   /** What the customer handed over in cash, when the counter typed it, for the change. */
   tendered: number | null;
-  /** The count an owner's adjustment settles; the payment a payment is recorded in place of. */
+  /**
+   * The count an owner's adjustment settles; the payment a payment is recorded in place of; the
+   * outside technician's repair a store cost pays.
+   */
   relatedEntryId: string | null;
   /** The drawer a cash move, count or adjustment is about (`cash` or `account:<id>`). */
   drawer: string | null;

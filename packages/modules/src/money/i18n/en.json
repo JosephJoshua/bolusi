@@ -129,7 +129,8 @@
     "slipUsed": "This slip photo is already on another settlement.",
     "nextSettlementChecked": "The settlement after this one is already matched, so this one cannot be cancelled.",
     "feeStart": "Choose a date in the last 31 days.",
-    "onlyByServer": "Only the server can record this."
+    "onlyByServer": "Only the server can record this.",
+    "outsideJobNotFound": "The outside repair being paid was not found. Open the ticket again."
   },
   "method": {
     "cash": "Cash",
@@ -280,6 +281,7 @@
     "receiptRetake": "Retake",
     "photoUnavailable": "Not on this device yet",
     "photoMismatch": "Photo damaged",
+    "receiptHintOutside": "Photograph their receipt. Without one, photograph the repaired phone.",
     "receiptHintScan": "Photograph the receipt to fill the amount, note and category. Without one, photograph what was bought."
   },
   "settle": {
@@ -922,7 +924,8 @@
       "bill": "Already counted: {name}’s bill of {amount} {day}.",
       "salary": "Already counted: pay of {amount} {day}.",
       "thr": "Already counted: THR of {amount} {day}.",
-      "recurring": "Already counted: {name} of {amount} {day}."
+      "recurring": "Already counted: {name} of {amount} {day}.",
+      "outside": "Already counted: outside technician {name}, {amount} {day}."
     },
     "most": "To stay safe, take out at most {amount}.",
     "orderMost": "To stay safe, order at most {amount}.",

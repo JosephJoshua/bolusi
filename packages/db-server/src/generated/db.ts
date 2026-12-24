@@ -1809,6 +1809,17 @@ export interface RepairIntakeOptions {
   updatedBy: string;
 }
 
+export interface RepairOutsideJobs {
+  backAt: Int8;
+  backBy: string;
+  id: string;
+  price: Int8 | null;
+  storeId: string;
+  technician: string;
+  tenantId: string;
+  ticketId: string;
+}
+
 export interface RepairPhoneCheckItems {
   checkedAt: Int8;
   checkId: string;
@@ -2797,6 +2808,7 @@ export interface DB {
   repairBookings: RepairBookings;
   repairCustomers: RepairCustomers;
   repairIntakeOptions: RepairIntakeOptions;
+  repairOutsideJobs: RepairOutsideJobs;
   repairPhoneCheckItems: RepairPhoneCheckItems;
   repairPhoneChecks: RepairPhoneChecks;
   repairPriceMargin: RepairPriceMargin;
