@@ -25,7 +25,7 @@ import {
   PAYOUT_KINDS,
   DEPOSIT_DOCUMENT_KIND,
   SYSTEM_ACCOUNT,
-  type CashMoveKind,
+  type CashEntryKind,
   type EntryKind,
   drawerRef,
   paymentAccountIdOf,
@@ -186,13 +186,15 @@ export interface MoneyEntryRow {
    * figure needs: those are read from the ledger's lines.
    */
   readonly amountHidden: boolean;
-  readonly subKind: CashMoveKind | null;
+  readonly subKind: CashEntryKind | null;
   readonly reference: string | null;
   readonly reason: string | null;
   readonly tendered: number | null;
   readonly documentKind: string | null;
   readonly documentId: string | null;
   readonly documentLabel: string | null;
+  /** The bank account a move between accounts went to (bank-moves.ts); null for every other record. */
+  readonly toAccount: string | null;
   /** The drawer a cash move, count or settlement is about; null for every other record. */
   readonly drawer: string | null;
   /** A cost's or other income's category; null for "Lainnya" and every other record. */
@@ -274,7 +276,7 @@ function entryRow(
     // A loan payment in the owners' book moved its interest too (books.ts).
     amount: Number(row['amount']) + Number(row['interest'] ?? 0),
     amountHidden: false,
-    subKind: (row['subKind'] as CashMoveKind | null) ?? null,
+    subKind: (row['subKind'] as CashEntryKind | null) ?? null,
     reference: (row['reference'] as string | null) ?? null,
     reason: (row['reason'] as string | null) ?? null,
     tendered: num(row['tendered']),
@@ -287,6 +289,7 @@ function entryRow(
     firstCounted: num(row['firstCounted']),
     checkedCount:
       row['kind'] === 'cash_counted' ? ((row['relatedEntryId'] as string | null) ?? null) : null,
+    toAccount: (row['toAccount'] as string | null) ?? null,
     drawer: (row['drawer'] as string | null) ?? null,
     createdBy: row['createdBy'] as string,
     createdByName: names.get(row['createdBy'] as string) ?? null,

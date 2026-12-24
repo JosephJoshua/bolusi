@@ -62,4 +62,36 @@ describe('a query touching data the device does not hold says so', () => {
       await h.close();
     }
   });
+
+  test('an owner cancels an ordinary cash record without the owners’ book, a bank’s only with it', async () => {
+    let bookHere = true;
+    const h = await openRepairHarness(4504, undefined, {
+      readHere: (read) => read !== 'money.record_account_money' || bookHere,
+    });
+    try {
+      const { accountId } = (await h.money(
+        'saveAccount',
+        { kind: 'transfer', name: 'BCA' },
+        h.ownerId,
+      )) as { accountId: string };
+      const float = (await h.money(
+        'moveCash',
+        { kind: 'float', amount: 50_000, reason: 'Kembalian' },
+        h.ownerId,
+      )) as { entryId: string };
+      const taken = (await h.money(
+        'moveBankMoney',
+        { from: `account:${accountId}`, to: 'cash', amount: 100_000, fee: 2_500 },
+        h.ownerId,
+      )) as { entryId: string };
+      bookHere = false;
+      await h.money('voidCashMove', { entryId: float.entryId, reason: 'Salah' }, h.ownerId);
+      // Its charge is not here to cancel with it: said, never left standing on its own.
+      await expect(
+        h.money('voidCashMove', { entryId: taken.entryId, reason: 'Salah' }, h.ownerId),
+      ).rejects.toMatchObject({ code: 'NOT_ON_DEVICE' });
+    } finally {
+      await h.close();
+    }
+  });
 });

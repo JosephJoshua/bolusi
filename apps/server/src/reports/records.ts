@@ -711,7 +711,7 @@ async function profitLines(db: TenantDb, scope: ReportScope, open: Open): Promis
           .execute();
 
   // The owners' book: interest paid on a loan, named by the loan (money books.ts), and what a bank
-  // kept of a method's payments, named by the method.
+  // kept of a method's payments or took for a transfer, named by the method.
   const owners =
     accounts.length === 0
       ? []
@@ -722,7 +722,7 @@ async function profitLines(db: TenantDb, scope: ReportScope, open: Open): Promis
             .leftJoin('moneyOwnerEntries as loan', 'loan.id', 'e.loanId')
             .leftJoin('moneyAccounts as method', (join) =>
               join
-                .on('e.kind', '=', BANK_FEE_KIND)
+                .on('e.kind', 'in', [BANK_FEE_KIND, 'bank_charged'])
                 .on(sql<boolean>`e.account = 'account:' || method.id`),
             )
             .leftJoin('users as u', 'u.id', 'e.createdBy')

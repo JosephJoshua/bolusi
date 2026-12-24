@@ -10,6 +10,7 @@ import type { ProjectionApplier, ProjectionOperation, ProjectionTableManifest } 
 
 import {
   CASH_ACCOUNT,
+  FROM_BANK,
   DRAWER_KIND,
   MONEY_ACCOUNT_ENTITY,
   MONEY_CATEGORIES_ENTITY,
@@ -132,6 +133,8 @@ export const moneyOwnerEntriesTable: ProjectionTableManifest = {
     voided_by: 'text',
     voided_at: 'integer',
     void_reason: 'text',
+    to_account: 'text',
+    move_id: 'text',
   },
   primaryKey: ['id'],
   entityType: MONEY_OWNER_ENTRY_ENTITY,
@@ -172,6 +175,7 @@ function payloadOf<T>(op: ProjectionOperation): T {
 }
 
 function entryKindOf(op: ProjectionOperation): EntryKind {
+  if (op.type === MONEY_OP.bankCashTaken) return 'cash_moved';
   // Goods swapped take their value off a sale as any reduction does.
   if (op.type === MONEY_OP.chargeExchanged) return 'charge_reduced';
   return op.type.slice(MONEY_MODULE_ID.length + 1) as EntryKind;
@@ -212,7 +216,7 @@ interface EntryPayload {
   readonly account?: string | null;
   readonly kind?: string;
   readonly reference?: string | null;
-  readonly reason?: string;
+  readonly reason?: string | null;
   readonly note?: string;
   readonly tendered?: number | null;
   readonly countId?: string | null;
@@ -313,7 +317,12 @@ export const entryRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db,
   // A count's figure is what was counted; a cash move's kind sits in `subKind`.
   const amount =
     kind === 'cash_counted' ? payloadOf<{ counted: number }>(op).counted : payload.amount;
-  const subKind = kind === 'cash_moved' ? (payload.kind ?? null) : null;
+  const subKind =
+    op.type === MONEY_OP.bankCashTaken
+      ? FROM_BANK
+      : kind === 'cash_moved'
+        ? (payload.kind ?? null)
+        : null;
   const document = payload.document ?? null;
   const account =
     kind === 'charge_reduced'

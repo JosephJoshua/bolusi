@@ -1014,9 +1014,11 @@ export interface MoneyOwnerEntries {
   kind: string;
   lifeMonths: number | null;
   loanId: string | null;
+  moveId: string | null;
   name: string | null;
   storeId: string;
   tenantId: string;
+  toAccount: string | null;
   voidedAt: Int8 | null;
   voidedBy: string | null;
   voidReason: string | null;

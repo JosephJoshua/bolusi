@@ -53,7 +53,7 @@ import {
   voidable,
 } from '../src/money/kas.js';
 import { periodRange, positionLines } from '../src/money/positions.js';
-import { BUILT_IN_CATEGORY_LISTS as C } from '../src/money/kas.js';
+import { bankRoute, BUILT_IN_CATEGORY_LISTS as C } from '../src/money/kas.js';
 import type {
   CashCountRow,
   DrawerRow,
@@ -96,6 +96,7 @@ function entry(overrides: Partial<MoneyEntryRow>): MoneyEntryRow {
     aiDrafted: false,
     voidLock: null,
     checkedCount: null,
+    toAccount: null,
     drawer: null,
     firstCounted: null,
     category: null,
@@ -384,7 +385,7 @@ describe('several drawers', () => {
 describe('a cash-out above the drawer limit', () => {
   test("says the day's running total against the limit", () => {
     const ask = { asking: true, mayAsk: true, limit: 500_000, today: 250_000 };
-    const base = { kind: 'expense' as const, amount: 800_000, missing: null, ask };
+    const base = { kind: 'expense' as const, amount: 800_000, missing: null, ask, leaves: null };
     expect(cashMoveHint({ ...base, blocked: false })).toBe(
       'Uang keluar hari ini Rp\u00A01.050.000, melebihi batas Rp\u00A0500.000. Perlu persetujuan pemilik.',
     );
@@ -394,6 +395,10 @@ describe('a cash-out above the drawer limit', () => {
     expect(
       cashMoveHint({ ...base, ask: { ...ask, asking: false }, blocked: false }),
     ).toBeUndefined();
+    const leaves = 'Keluar dari BCA';
+    expect(cashMoveHint({ ...base, ask: { ...ask, asking: false }, blocked: false, leaves })).toBe(
+      leaves,
+    );
   });
 });
 
@@ -685,7 +690,7 @@ describe('history', () => {
   });
 
   test('a payment or a cash move still standing can be cancelled, each by whoever may', () => {
-    const owner = { payments: true, askPayments: false, cashMoves: true };
+    const owner = { payments: true, askPayments: false, cashMoves: true, bankMoves: true };
     expect(voidable(entry({}), owner)).toBe(true);
     const voided = entry({ voidedAt: 5, voidReason: 'Salah metode' });
     expect(voidable(voided, owner)).toBe(false);
@@ -698,7 +703,7 @@ describe('history', () => {
     // Not once a later count of its drawer was settled: the rule refuses it (cashMoveLock).
     expect(voidable({ ...move, voidLock: 'laterCountSettled' }, owner)).toBe(false);
     // A manager may cancel a payment within limits, but settling the drawer is the owner's.
-    expect(voidable(move, { payments: true, askPayments: true, cashMoves: false })).toBe(false);
+    expect(voidable(move, { ...owner, askPayments: true, cashMoves: false })).toBe(false);
     expect(voidKind(move).command).toBe('voidCashMove');
     // A payment whose money went back, or a deposit already spent, stays (paymentVoidLock).
     expect(
@@ -729,12 +734,50 @@ describe('history', () => {
     );
   });
 
+  test('money out of a bank account names both ends, and is an owner’s to cancel', () => {
+    const accounts = [
+      { id: 'a', kind: 'transfer', name: 'BCA' },
+      { id: 'b', kind: 'transfer', name: 'BRI' },
+    ] as unknown as readonly PaymentAccountRow[];
+    const taken = entry({
+      kind: 'cash_moved',
+      subKind: 'from_bank',
+      account: 'account:a',
+      amount: 9,
+    });
+    const moved = entry({
+      kind: 'bank_moved' as MoneyEntryRow['kind'],
+      account: 'account:a',
+      toAccount: 'account:b',
+    });
+    expect(bankRoute(taken, accounts, [])).toBe('BCA ke Laci utama');
+    expect(bankRoute(moved, accounts, [])).toBe('BCA ke BRI');
+    expect(bankRoute(entry({ kind: 'payment_received' }), accounts, [])).toBeNull();
+    expect(drawerMoves([taken], 'cash', C, [], accounts)).toMatchObject([
+      { about: 'BCA', delta: 9 },
+    ]);
+    const settler = { payments: false, askPayments: false, cashMoves: true };
+    expect([taken, moved].map((e) => voidable(e, { ...settler, bankMoves: false }))).toEqual([
+      false,
+      false,
+    ]);
+    expect([taken, moved].map((e) => voidable(e, { ...settler, bankMoves: true }))).toEqual([
+      true,
+      true,
+    ]);
+    expect([taken, moved].map((e) => voidKind(e).command)).toEqual([
+      'voidCashMove',
+      'voidBankMove',
+    ]);
+  });
+
   test('a void limit of 0 cancels no payment, the same as not holding it', () => {
     const holds = (id: string) => id === MONEY_PERMISSION.voidPayment;
     expect(voidAbilities(holds, () => 100_000)).toEqual({
       payments: true,
       askPayments: false,
       cashMoves: false,
+      bankMoves: false,
     });
     expect(voidAbilities(holds, () => 0).payments).toBe(false);
     expect(voidAbilities(holds).payments).toBe(true);

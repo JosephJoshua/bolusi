@@ -174,7 +174,7 @@ export function useKasDay(now: () => number): KasDay {
     accounts: readyOr(accounts) ?? [],
     entriesReady: entries.status === 'ready',
     moneyIn: moneyIn(todayEntries, takenInto(cash.ref, storeDrawers)),
-    moves: drawerMoves(todayEntries, cash.ref, categories, storeDrawers),
+    moves: drawerMoves(todayEntries, cash.ref, categories, storeDrawers, readyOr(accounts) ?? []),
     categories,
     open: splitOpenBalances(readyOr(balances) ?? []),
     difference: drawer === null ? null : differenceToSettle(drawer.counts),

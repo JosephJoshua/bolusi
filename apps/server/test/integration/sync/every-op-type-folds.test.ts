@@ -1603,6 +1603,51 @@ function journey(world: ChainWorld): OpSpec[] {
       storeId: null,
       payload: { accountId: id(0x64c), percent: 30, freeUpTo: 500_000, from: '2024-09-10' },
     },
+    // Money out of a bank account into the drawer and into another account, each with its charge,
+    // and the first cancelled with its charge.
+    {
+      type: 'money.central_account_saved',
+      entityType: 'money_account',
+      entityId: id(0x64d),
+      storeId: null,
+      payload: { kind: 'transfer', name: 'BRI pusat', active: true, storeIds: [] },
+    },
+    ...[
+      { move: 0x64e, charge: 0x64f, type: 'money.bank_cash_taken' as const },
+      { move: 0x650, charge: 0x651, type: 'money.bank_moved' as const },
+    ].flatMap(({ move, charge, type }) => [
+      {
+        type,
+        entityType: type === 'money.bank_moved' ? 'money_owner_entry' : 'money_entry',
+        entityId: id(move),
+        payload: {
+          account: `account:${id(0x401)}`,
+          amount: 500_000,
+          charged: true,
+          ...(type === 'money.bank_moved'
+            ? { to: `account:${id(0x64d)}`, note: null }
+            : { drawer: 'cash', reason: 'Uang kembalian' }),
+        },
+      },
+      {
+        type: 'money.bank_charged',
+        entityType: 'money_owner_entry',
+        entityId: id(charge),
+        payload: { account: `account:${id(0x401)}`, amount: 6_500, moveId: id(move) },
+      },
+    ]),
+    {
+      type: 'money.cash_move_voided',
+      entityType: 'money_entry',
+      entityId: id(0x64e),
+      payload: { reason: 'Salah catat' },
+    },
+    {
+      type: 'money.bank_move_voided',
+      entityType: 'money_owner_entry',
+      entityId: id(0x64f),
+      payload: { reason: 'Salah catat' },
+    },
     // The owners' guided entries: equipment, a loan paid on, a bank's balance at the start.
     {
       type: 'money.book_recorded',

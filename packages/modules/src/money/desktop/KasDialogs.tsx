@@ -18,6 +18,7 @@ import { tm } from '../i18n.js';
 import { ta } from '../../approvals/i18n.js';
 import {
   CASH_MOVE_LABEL,
+  bankRoute,
   accountLabel,
   differenceText,
   differenceTone,
@@ -286,7 +287,7 @@ export function MoveCashDialog({
           )}
         </div>
         <ReasonField
-          label={tm('money.move.reason')}
+          label={move.reasonLabel}
           value={reason}
           onChange={setReason}
           testId={`${testId}.reason`}
@@ -336,7 +337,7 @@ export function MoveCashDialog({
       title={tm('money.kas.move')}
       description={move.fromDrawer ?? undefined}
       runner={runner}
-      dirty={digits !== '' || reason.trim() !== ''}
+      dirty={move.dirty}
       onClose={onClose}
       submitLabel={ask.asking ? tm('money.move.ask') : tm('money.move.save')}
       onSubmit={submit}
@@ -391,6 +392,38 @@ export function MoveCashDialog({
             testId={`${testId}.category`}
           />
         </div>
+      )}
+      {move.bank.sources.length === 0 ? null : (
+        <>
+          <div className="flex flex-col gap-2" ref={intoView}>
+            <span className="text-small font-semibold text-text">
+              {tm('money.move.fromAccount')}
+            </span>
+            <Segmented
+              label={tm('money.move.fromAccount')}
+              options={move.bank.sources}
+              value={move.bank.from}
+              onChange={move.bank.setFrom}
+              testId={`${testId}.bankFrom`}
+            />
+          </div>
+          <div className="flex flex-col gap-2">
+            <span className="text-small font-semibold text-text">{tm('money.move.bankTo')}</span>
+            <Segmented
+              label={tm('money.move.bankTo')}
+              options={move.bank.targets}
+              value={move.bank.to}
+              onChange={move.bank.setTo}
+              testId={`${testId}.bankTo`}
+            />
+          </div>
+          <AmountField
+            label={tm('money.move.bankFee')}
+            digits={move.bank.feeDigits}
+            onChange={move.bank.setFee}
+            testId={`${testId}.bankFee`}
+          />
+        </>
       )}
       {kind === 'deposit' && banks.length > 1 ? (
         <div className="flex flex-col gap-2">
@@ -855,6 +888,11 @@ export function ReduceChargeDialog({
 
 // ── an owner cancels a payment (the counter asks one to) ───────────────────────────────────────
 
+/** The questions a kind adds under the long list: at 1024 x 520 they would open out of sight. */
+const intoView = (node: HTMLElement | null): void => {
+  node?.scrollIntoView({ block: 'center' });
+};
+
 /**
  * A payment recorded by mistake is cancelled with a reason; the customer's balance goes back up.
  * Someone who may not cancel it (or not this much) asks an owner instead.
@@ -870,10 +908,8 @@ export function VoidPaymentDialog({
   readonly accounts: readonly PaymentAccountRow[];
   readonly onAsked: () => void;
 }): React.JSX.Element {
-  const { runner, reason, setReason, kind, ask, customer, blocked, submit } = useVoidPayment(
-    entry,
-    { onDone, onAsked },
-  );
+  const { runner, reason, setReason, kind, explain, ask, customer, blocked, submit } =
+    useVoidPayment(entry, { onDone, onAsked });
   const drawers = useStoreDrawers();
   const testId = 'money.desk.void';
 
@@ -897,7 +933,8 @@ export function VoidPaymentDialog({
         <span className="text-body text-text-muted">
           {[
             customer,
-            accountLabel(entry.account ?? '', accounts, drawers),
+            bankRoute(entry, accounts, drawers) ??
+              accountLabel(entry.account ?? '', accounts, drawers),
             entry.documentLabel,
             formatDayTime(entry.createdAt),
           ]
@@ -905,7 +942,7 @@ export function VoidPaymentDialog({
             .join(' · ')}
         </span>
       </div>
-      <p className="text-body text-text">{tm(kind.explain)}</p>
+      <p className="text-body text-text">{explain}</p>
       {ask.limit === null ? null : (
         <p className="text-small text-text-muted" data-testid={`${testId}.limit`}>
           {tm('money.void.limit', { amount: formatMoney(ask.limit) })}

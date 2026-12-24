@@ -2,6 +2,8 @@
 // (see repair/schema.ts). No boolean columns (0/1 integers instead); times are ms epoch integers;
 // money is integer IDR. Column order is the DDL order in both migrations and the manifest.
 
+import type { ColumnType } from 'kysely';
+
 /** A configured payment account: a store's own, or a central one shared by stores. */
 export interface MoneyAccountsTable {
   id: string;
@@ -107,6 +109,10 @@ export interface MoneyOwnerEntriesTable {
   interest: number | null;
   /** The loan a payment pays. */
   loanId: string | null;
+  /** The bank account a move between accounts went to (bank-moves.ts). */
+  toAccount: ColumnType<string | null, string | null | undefined, string | null>;
+  /** The move a bank's charge was taken for. */
+  moveId: ColumnType<string | null, string | null | undefined, string | null>;
   createdBy: string;
   createdAt: number;
   voidedBy: string | null;

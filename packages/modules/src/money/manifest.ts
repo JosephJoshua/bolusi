@@ -14,6 +14,12 @@ import {
   moneyOwnerLinesTable,
 } from './applier.js';
 import {
+  bankChargesQuery,
+  moveBankMoneyInput,
+  voidBankMoveHandler,
+  voidBankMoveInput,
+} from './bank-moves.js';
+import {
   adjustCashHandler,
   adjustCashInput,
   countCashHandler,
@@ -23,6 +29,7 @@ import {
   settleCardsInput,
   voidCardSettlementHandler,
   countCashInput,
+  moveBankMoneyHandler,
   moveCashHandler,
   moveCashInput,
   receivePaymentsHandler,
@@ -331,6 +338,16 @@ function moneyManifest(sources: MoneyDocumentSources, payouts: MoneyPayoutSource
         input: voidCashMoveInput,
         handler: voidCashMoveHandler,
       },
+      moveBankMoney: {
+        permission: MONEY_PERMISSION.recordAccountMoney,
+        input: moveBankMoneyInput,
+        handler: moveBankMoneyHandler,
+      },
+      voidBankMove: {
+        permission: MONEY_PERMISSION.recordAccountMoney,
+        input: voidBankMoveInput,
+        handler: voidBankMoveHandler,
+      },
       recordBookEntry: {
         permission: MONEY_PERMISSION.recordAccountMoney,
         input: recordBookEntryInput,
@@ -366,6 +383,7 @@ function moneyManifest(sources: MoneyDocumentSources, payouts: MoneyPayoutSource
       voidCount: createVoidCountQuery(sources),
       bookEntries: bookEntriesQuery,
       methodFees: methodFeesQuery,
+      bankCharges: bankChargesQuery,
       storeStart: storeStartQuery,
     },
   } as const satisfies ModuleManifest<MoneyDatabase>;

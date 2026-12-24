@@ -42,7 +42,7 @@ import { DayStepper } from '../../screen-kit/screens/day-stepper.js';
 import { MAX_REASON } from '../constants.js';
 import { APPROVAL_PERMISSION } from '../../approvals/constants.js';
 import { useStoreDrawers } from '../drawers.js';
-import { tm, type MoneyKey } from '../i18n.js';
+import { tm } from '../i18n.js';
 import {
   historyEmptyKey,
   readDayRecords,
@@ -50,12 +50,13 @@ import {
   useDayRecords,
   WHOLE_DAY,
 } from '../day-records.js';
-import type { voidKind } from '../kas.js';
 import {
   accountLabel,
   dayStart,
   factsLine,
+  bankRoute,
   historyLine,
+  recordTitle,
   historyPlaceOptions,
   historyPlaces,
   opensDocument,
@@ -436,10 +437,8 @@ export function VoidPaymentStep({
   openDocument,
   testID = 'money.void',
 }: VoidPaymentStepProps): React.JSX.Element {
-  const { runner, reason, setReason, kind, ask, customer, blocked, submit } = useVoidPayment(
-    entry,
-    { onDone, onAsked },
-  );
+  const { runner, reason, setReason, kind, explain, ask, customer, blocked, submit } =
+    useVoidPayment(entry, { onDone, onAsked });
   const accounts = useMoneyQuery(
     async (rt) => (await rt.query('paymentAccounts', { includeInactive: true })).rows,
     'accounts',
@@ -458,11 +457,9 @@ export function VoidPaymentStep({
   const drawers = useStoreDrawers();
   // A tap on a record opens it to read; cancelling it is a choice made here, never the landing.
   const [cancelling, setCancelling] = useState(startCancelling);
-  const method = accountLabel(
-    entry.account ?? '',
-    accounts.status === 'ready' ? accounts.data : [],
-    drawers,
-  );
+  const named = accounts.status === 'ready' ? accounts.data : [];
+  const method =
+    bankRoute(entry, named, drawers) ?? accountLabel(entry.account ?? '', named, drawers);
 
   return (
     <FlowScreen
@@ -533,27 +530,27 @@ export function VoidPaymentStep({
           />
         </View>
       ) : (
-        <CancelFields kind={kind} ask={ask} reason={reason} setReason={setReason} testID={testID} />
+        <CancelFields
+          explain={explain}
+          ask={ask}
+          reason={reason}
+          setReason={setReason}
+          testID={testID}
+        />
       )}
     </FlowScreen>
   );
 }
 
-/** The record's own name over it while it is only being read. */
-function recordTitle(entry: Pick<MoneyEntryRow, 'kind'>): MoneyKey {
-  if (entry.kind === 'card_settled') return 'money.card.title';
-  return entry.kind === 'cash_moved' ? 'money.history.cashRecord' : 'money.opType.paymentReceived';
-}
-
 /** What cancelling the record does, the limit it is judged against, and the reason asked. */
 function CancelFields({
-  kind,
+  explain,
   ask,
   reason,
   setReason,
   testID,
 }: {
-  readonly kind: ReturnType<typeof voidKind>;
+  readonly explain: string;
   readonly ask: ReturnType<typeof useVoidPayment>['ask'];
   readonly reason: string;
   readonly setReason: (reason: string) => void;
@@ -561,7 +558,7 @@ function CancelFields({
 }): React.JSX.Element {
   return (
     <>
-      <Text style={styles.body}>{tm(kind.explain)}</Text>
+      <Text style={styles.body}>{explain}</Text>
       {ask.limit === null ? null : (
         <Text style={styles.muted} testID={`${testID}.limit`}>
           {tm('money.void.limit', { amount: formatMoney(ask.limit) })}

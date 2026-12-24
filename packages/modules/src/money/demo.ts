@@ -25,6 +25,7 @@ import {
 import { demoClock, type DemoClock } from '../shared/demo-clock.js';
 import type { BookEntryRow } from './book-entries.js';
 import { feeOn, QRIS_FEES, type MethodFee } from './bank-fees.js';
+import { isBankMove } from './bank-moves.js';
 import { BOOK_DIRECTION, bookAccountOf, type BookKind } from './books.js';
 import type { MoneyCategory } from './categories.js';
 import { demoCardMachines, demoCardPayments, demoCardSettlements } from './demo-cards.js';
@@ -49,6 +50,7 @@ import {
 import {
   BANK_FEE_KIND,
   CASH_ACCOUNT,
+  FROM_BANK,
   DEPOSIT_DOCUMENT_KIND,
   depositDocument,
   SYSTEM_ACCOUNT,
@@ -295,6 +297,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     documentKind: null,
     documentId: null,
     documentLabel: null,
+    toAccount: null,
     drawer: null,
     category: null,
     receipt: null,
@@ -394,6 +397,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
     Math.floor(Math.max(now - hoursAgo * HOUR, start + ((now - start) * (4 - hoursAgo)) / 4));
   // The last count, always before midnight, so today's cash is still to count at any hour.
   const lastNight = Math.min(now - 14 * HOUR, start - HOUR);
+  /** The bank's charge recorded with a move, by the move. */
+  const chargeOf = new Map<string, string>();
   const entries: DemoEntry[] = [
     entry({ kind: 'cash_moved', subKind: 'float', amount: 200_000, reason: 'Modal kembalian' }),
     // Brought in two parts, so no line gives the pay away to whoever does not read it.
@@ -1235,6 +1240,14 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
                   a.dueOn.localeCompare(b.dueOn) || a.cost.name.localeCompare(b.cost.name, 'id'),
               ),
           );
+        case 'bankCharges': {
+          const charge = byId(chargeOf.get(String(input['moveId'])) ?? null);
+          return page(
+            charge === undefined || charge.voidedAt !== null
+              ? []
+              : [{ id: charge.id, amount: charge.amount }],
+          );
+        }
         case 'methodFees':
           return page(fees);
         case 'bookEntries':
@@ -1265,7 +1278,9 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             if (e.kind === 'cash_moved' && e.drawer === ref) {
               return e.subKind === 'income' ? e.amount : e.subKind === 'expense' ? -e.amount : 0;
             }
+            if (e.toAccount === ref) return e.amount;
             if (e.account !== ref) return 0;
+            if (e.subKind === FROM_BANK || isBankMove(e.kind)) return -e.amount;
             if (e.kind === 'payment_received') return e.amount;
             if (e.kind === 'refund_paid' || e.kind === 'deposit_loss_recorded') return -e.amount;
             if (e.kind === 'cash_moved' && e.subKind === 'deposit') return e.amount;
@@ -1458,6 +1473,23 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           if (paying != null && input['kind'] === 'expense') {
             settledMonths.push({ recurringId: paying.id, month: paying.month, entryId });
             notify();
+          }
+          return Promise.resolve({ entryId });
+        }
+        case 'moveBankMoney': {
+          const from = String(input['from']);
+          const to = String(input['to']);
+          const amount = Number(input['amount']);
+          const fee = Number(input['fee'] ?? 0);
+          const note = String(input['note'] ?? '').trim() || null;
+          const move = drawerRows.some((row) => row.ref === to)
+            ? { kind: 'cash_moved', subKind: FROM_BANK, drawer: to, reason: note }
+            : { kind: 'bank_moved', toAccount: to, documentLabel: note, ownersOnly: true };
+          const entryId = add({ ...(move as { kind: EntryKind }), amount, account: from });
+          if (fee > 0) {
+            const kind = 'bank_charged' as unknown as EntryKind;
+            const charge = add({ kind, amount: fee, account: from, ownersOnly: true });
+            chargeOf.set(entryId, charge);
           }
           return Promise.resolve({ entryId });
         }
@@ -1749,8 +1781,13 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
         }
         case 'voidCardSettlement':
         case 'voidPayment':
+        case 'voidBankMove':
         case 'voidCashMove': {
           markVoided(String(input['entryId']), String(input['reason']));
+          const charge = byId(chargeOf.get(String(input['entryId'])) ?? null);
+          if (charge !== undefined && charge.voidedAt === null) {
+            markVoided(charge.id, String(input['reason']));
+          }
           return Promise.resolve(null);
         }
         default:

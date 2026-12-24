@@ -10,10 +10,12 @@ import { storeDayOf, type MediaRef } from '@bolusi/schemas';
 
 import { FEE_KINDS, feeStartDays } from './bank-fees.js';
 import type { BookEntryRow } from './book-entries.js';
+import { isBankMove } from './bank-moves.js';
 import { bookAccountOf } from './books.js';
 import { categoryListProblems, type MoneyCategory } from './categories.js';
 import {
   CASH_ACCOUNT,
+  FROM_BANK,
   DEFAULT_CASH_OUT_LIMIT,
   DEPOSIT_DOCUMENT_KIND,
   DEPOSIT_SETTLING_KINDS,
@@ -573,6 +575,9 @@ function requireVoidable(book: DemoBook, entry: DemoEntry): void {
   if (entry.voidedBy !== null) throw MONEY_REFUSALS.refuse('alreadyVoided');
   const lock = demoVoidLock(book, entry);
   if (lock !== null) throw MONEY_REFUSALS.refuse(lock);
+  if (entry.subKind === FROM_BANK && !book.holds(MONEY_PERMISSION.recordAccountMoney)) {
+    throw refuse('accountMoneyNotAllowed');
+  }
   const touched =
     entry.kind === 'cash_moved' ? cashMoveDrawers(entry) : [entry.account ?? CASH_ACCOUNT];
   for (const drawer of touched) requireUse(book, drawer);
@@ -757,6 +762,22 @@ function voidBookEntry(book: DemoBook, input: Input): void {
   }
 }
 
+function moveBankMoney(book: DemoBook, input: Input): void {
+  const from = String(input['from']);
+  const to = String(input['to']);
+  const source = kindOf(book, from);
+  if (source === null || source === DRAWER_KIND) throw refuse('accountNotUsable');
+  if (book.drawers.some((row) => row.ref === to)) return requireDrawer(book, to);
+  if (kindOf(book, to) !== 'transfer') throw refuse('accountNotUsable');
+  if (from === to) throw refuse('sameAccount');
+}
+
+function voidBankMove(book: DemoBook, input: Input): void {
+  const entry = book.entries.find((e) => e.id === input['entryId'] && isBankMove(e.kind));
+  if (entry === undefined) throw refuse('cashMoveNotFound');
+  if (entry.voidedBy !== null) throw MONEY_REFUSALS.refuse('alreadyVoided');
+}
+
 function saveCategory(book: DemoBook, input: Input): void {
   const kind = input['kind'] as CategoryKind;
   const before = book.categories[kind];
@@ -832,6 +853,10 @@ export function judgeMoney(book: DemoBook, name: string, input: Input): void {
       return voidCardSettlement(book, input);
     case 'checkPayment':
       return checkPayment(book, input);
+    case 'moveBankMoney':
+      return moveBankMoney(book, input);
+    case 'voidBankMove':
+      return voidBankMove(book, input);
     case 'recordBookEntry':
       return recordBookEntry(book, input);
     case 'voidBookEntry':

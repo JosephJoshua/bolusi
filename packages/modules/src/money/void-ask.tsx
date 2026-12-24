@@ -9,7 +9,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
 import { useActionRunner } from '../screen-kit/index.js';
 import type { ApprovalRow } from '../approvals/queries.js';
-import { MONEY_APPROVAL_KIND, MONEY_PERMISSION } from './constants.js';
+import { FROM_BANK, MONEY_APPROVAL_KIND, MONEY_PERMISSION } from './constants.js';
 import { tm, type MoneyKey } from './i18n.js';
 import { voidKind } from './kas.js';
 import type { MoneyEntryRow } from './queries.js';
@@ -259,6 +259,24 @@ export function useVoidPayment(
   const kind = voidKind(entry);
   const ask = useVoidAsk(entry);
   const customer = useEntryCustomer(entry);
+  // What the bank took for this move, cancelled with it.
+  const charge = useMoneyQuery(
+    async (rt) =>
+      entry.subKind === FROM_BANK || (entry.kind as string) === 'bank_moved'
+        ? (await rt.query('bankCharges', { moveId: entry.id })).rows.reduce(
+            (sum, row) => sum + row.amount,
+            0,
+          )
+        : 0,
+    `bankCharges:${entry.id}`,
+  );
+  const taken = charge.status === 'ready' ? charge.data : 0;
+  const explain = [
+    tm(kind.explain),
+    taken === 0 ? null : tm('money.void.chargeToo', { amount: formatMoney(taken) }),
+  ]
+    .filter((part) => part !== null)
+    .join(' ');
   const blocked = ask.asking && !ask.mayAsk;
   const submit = (): void => {
     if (reason.trim() === '' || blocked || ask.pending) return;
@@ -272,5 +290,5 @@ export function useVoidPayment(
         if (result !== undefined) (ask.asking ? done.onAsked : done.onDone)();
       });
   };
-  return { runner, reason, setReason, kind, ask, customer, blocked, submit };
+  return { runner, reason, setReason, kind, explain, ask, customer, blocked, submit };
 }

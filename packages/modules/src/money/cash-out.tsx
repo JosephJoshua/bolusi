@@ -12,7 +12,7 @@ import type { ApprovalRow } from '../approvals/queries.js';
 import { useActionRunner } from '../screen-kit/index.js';
 
 import { CASH_ACCOUNT, isCashOut, MONEY_APPROVAL_KIND, MONEY_PERMISSION } from './constants.js';
-import type { CashMoveKind } from './constants.js';
+import type { CashEntryKind, CashMoveKind } from './constants.js';
 import { tm, type MoneyKey } from './i18n.js';
 import { CASH_MOVE_LABEL } from './kas.js';
 import type { DrawerRow } from './queries.js';
@@ -36,7 +36,7 @@ export function cashOutAsk(
   runtime: Pick<MoneyRuntime, 'hasPermission'> & {
     readonly approvals: Pick<MoneyRuntime['approvals'], 'hasPermission'>;
   },
-  move: { readonly kind: CashMoveKind; readonly amount: number | null },
+  move: { readonly kind: CashEntryKind; readonly amount: number | null },
   drawer: Pick<DrawerRow, 'cashOutLimit'> | null,
   today: number,
 ): CashOutAsk {
@@ -54,15 +54,17 @@ export function cashOutAsk(
 
 /** What still stops a cash move, or that it goes to a store owner: one line under its button. */
 export function cashMoveHint(move: {
-  readonly kind: CashMoveKind;
+  readonly kind: CashEntryKind;
   readonly amount: number | null;
   readonly missing: MoneyKey | null;
   readonly missingValues?: { readonly amount: string } | undefined;
   readonly ask: CashOutAsk;
   readonly blocked: boolean;
+  /** Out of a bank account with a charge: what leaves it in all. */
+  readonly leaves: string | null;
 }): string | undefined {
   if (move.missing !== null) return tm(move.missing, move.missingValues);
-  if (!move.ask.asking) return undefined;
+  if (!move.ask.asking) return move.leaves ?? undefined;
   // The day's running total with this one, against the drawer's limit.
   return tm(move.blocked ? 'money.move.askBlocked' : 'money.move.askHint', {
     total: formatMoney(move.ask.today + (move.amount ?? 0)),

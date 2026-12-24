@@ -42,7 +42,13 @@ import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
 
 import { cardsWaiting, useCardMachines } from '../card-settlement-form.js';
-import { CASH_ACCOUNT, MAX_REASON, MAX_REFERENCE, MONEY_PERMISSION } from '../constants.js';
+import {
+  CASH_ACCOUNT,
+  FROM_BANK,
+  MAX_REASON,
+  MAX_REFERENCE,
+  MONEY_PERMISSION,
+} from '../constants.js';
 import { ta } from '../../approvals/i18n.js';
 import { drawerLabel } from '../drawers.js';
 import { tm } from '../i18n.js';
@@ -407,6 +413,18 @@ export function MoveCashStep({
     </View>
   ) : null;
 
+  const note = (
+    <View style={styles.gap}>
+      <TextInput
+        label={move.reasonLabel}
+        value={reason}
+        onChangeText={setReason}
+        maxLength={MAX_REASON}
+        testID={`${testID}.reason`}
+      />
+    </View>
+  );
+
   // What the person checks leads, as on the PC: the amount and what the limit says of it stay in
   // view above the kinds and categories, and a draft from Tanya AI opens with them first.
   const checked = (
@@ -436,15 +454,7 @@ export function MoveCashStep({
           </Text>
         )}
       </View>
-      <View style={styles.gap}>
-        <TextInput
-          label={tm('money.move.reason')}
-          value={reason}
-          onChangeText={setReason}
-          maxLength={MAX_REASON}
-          testID={`${testID}.reason`}
-        />
-      </View>
+      {kind === FROM_BANK ? null : note}
     </>
   );
 
@@ -516,6 +526,38 @@ export function MoveCashStep({
             size="compact"
             testID={`${testID}.category`}
           />
+        </View>
+      )}
+      {move.bank.sources.length === 0 ? null : (
+        <View style={styles.gap}>
+          <Text style={styles.fieldLabel}>{tm('money.move.fromAccount')}</Text>
+          <SegmentedControl
+            options={move.bank.sources}
+            value={move.bank.from ?? ''}
+            onChange={move.bank.setFrom}
+            testID={`${testID}.bankFrom`}
+          />
+          <View style={styles.gap} />
+          <Text style={styles.fieldLabel}>{tm('money.move.bankTo')}</Text>
+          <SegmentedControl
+            options={move.bank.targets}
+            value={move.bank.to ?? ''}
+            onChange={move.bank.setTo}
+            testID={`${testID}.bankTo`}
+          />
+          <View style={styles.gap} />
+          <AmountField
+            label={tm('money.move.bankFee')}
+            digits={move.bank.feeDigits}
+            onChange={move.bank.setFee}
+            testID={`${testID}.bankFee`}
+          />
+          {move.leaves === null ? null : (
+            <Text style={styles.hint} testID={`${testID}.leaves`}>
+              {move.leaves}
+            </Text>
+          )}
+          {note}
         </View>
       )}
       {kind === 'deposit' && banks.length > 1 ? (

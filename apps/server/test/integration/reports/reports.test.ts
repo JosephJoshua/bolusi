@@ -1444,6 +1444,61 @@ test('Kartu stok adds up per part: before the days, in, out, corrected by counts
   expect((await opened('wentOut', there)).rows).toStrictEqual([]);
 });
 
+test('what a bank took for a transfer is a bank cost, opened by its account', async () => {
+  const { p, storeA, report } = await setup();
+  const own = { tenantId: p.tenantId, storeId: storeA };
+  const [bank, entryId] = [uuidv7(NOV15 + 1), uuidv7(NOV15 + 2)];
+  await h.idb.db
+    .insertInto('moneyAccounts')
+    .values({
+      id: bank,
+      ...own,
+      kind: 'transfer',
+      name: 'BCA toko',
+      active: 1,
+      roleIdsJson: '[]',
+      createdAt: String(NOV15),
+      updatedAt: String(NOV15),
+      updatedBy: p.ownerUserId,
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('moneyOwnerEntries')
+    .values({
+      id: entryId,
+      ...own,
+      kind: 'bank_charged',
+      account: `account:${bank}`,
+      amount: '6500',
+      moveId: uuidv7(NOV15 + 3),
+      createdBy: p.ownerUserId,
+      createdAt: String(NOV15),
+    })
+    .execute();
+  for (const [n, account, debit, credit] of [
+    [4, 'bank_fees', '6500', '0'],
+    [5, `account:${bank}`, '0', '6500'],
+  ] as const) {
+    await h.idb.db
+      .insertInto('moneyOwnerLines')
+      .values({ id: uuidv7(NOV15 + n), ...own, entryId, account, at: String(NOV15), debit, credit })
+      .execute();
+  }
+  const asked = {
+    report: 'profit',
+    from: '2026-11-01',
+    to: '2026-11-30',
+    storeId: storeA,
+  } as const;
+  const row = (await report(p.ownerUserId, asked)).body.tables[0]!.rows.find(
+    (one) => one.term === 'line.bankFees',
+  );
+  expect(row?.values[0]).toBe(-6_500);
+  const open = { table: 'profit', column: 'amount', row: 'bankFees' };
+  const opened = (await report(p.ownerUserId, { ...asked, open })).body.tables[0]!.rows;
+  expect(opened.map((one) => [one.label, one.term])).toStrictEqual([['BCA toko', undefined]]);
+});
+
 test('a figure opens the records it counts, newest first, as the person may read them', async () => {
   const { p, storeA, storeB, manager, payment, report } = await setup();
   await payment(storeA, NOV15, 600_000);

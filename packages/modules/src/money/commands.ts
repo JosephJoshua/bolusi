@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { DomainError, type CommandContext, type CommandHandlerResult } from '@bolusi/core';
 import { zMediaRef, zUuid, zUuidV7 } from '@bolusi/schemas';
 
+import { chargeVoids, createMoveBankMoneyHandler } from './bank-moves.js';
 import {
   CASH_ACCOUNT,
   CASH_MOVE_KINDS,
@@ -411,13 +412,21 @@ export function voidDepositOpeningHandler(
 
 export const voidCashMoveInput = voidPaymentInput;
 
-/** An owner cancels a cash move typed wrong; the drawer reads as if it was never recorded. */
-export function voidCashMoveHandler(
+/**
+ * An owner cancels a cash move typed wrong; the drawer reads as if it was never recorded. One out of
+ * a bank account takes the bank's charge for it back too (an owner's: nobody else can cancel it).
+ */
+export async function voidCashMoveHandler(
   input: z.output<typeof voidCashMoveInput>,
   ctx: CommandContext,
-): CommandHandlerResult<null> {
+): Promise<CommandHandlerResult<null>> {
+  const { entryId, reason } = input;
+  const owner = ctx.colleagueHasPermission(ctx.userId, MONEY_PERMISSION.recordAccountMoney);
   return {
-    ops: [entryOp(ctx, MONEY_OP.cashMoveVoided, { reason: input.reason }, input.entryId)],
+    ops: [
+      entryOp(ctx, MONEY_OP.cashMoveVoided, { reason }, entryId),
+      ...(owner ? await chargeVoids(ctx, entryId, reason) : []),
+    ],
     result: null,
   };
 }
@@ -562,6 +571,13 @@ export async function moveCashHandler(
       : [];
   return { ops: [op, ...settled], result: { entryId: op.entityId } };
 }
+
+/** An owner moves money out of a bank account, into another or into a drawer (bank-moves.ts). */
+export const moveBankMoneyHandler = createMoveBankMoneyHandler({
+  isDrawer: async (ref, ctx) =>
+    ref === CASH_ACCOUNT ||
+    (await ctx.query(drawersQuery, { includeInactive: true })).rows.some((row) => row.ref === ref),
+});
 
 // ── monthly costs ("Biaya rutin") ──────────────────────────────────────────────────────────────
 
