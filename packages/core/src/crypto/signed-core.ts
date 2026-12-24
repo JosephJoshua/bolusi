@@ -92,28 +92,40 @@ export function signOp(
  * was rewritten to match a mutated payload.
  */
 export function verifyOp(op: SignedOperation, publicKey: Uint8Array, crypto: CryptoPort): boolean {
+  return verifiedCoreJcs(op, publicKey, crypto) !== null;
+}
+
+/**
+ * `verifyOp`, answering with the signed text it checked (`signedCoreJcsOf`), or null for a refusal:
+ * a caller that stores the op does not canonicalize and hash it a second time.
+ */
+export function verifiedCoreJcs(
+  op: SignedOperation,
+  publicKey: Uint8Array,
+  crypto: CryptoPort,
+): string | null {
   const { hash: claimedHash, signature, ...core } = op;
 
   let recomputed: SignedCoreDigest;
   try {
     recomputed = hashSignedCore(core as SignedCore, crypto);
   } catch {
-    return false;
+    return null;
   }
 
-  if (recomputed.hashHex !== claimedHash) return false;
+  if (recomputed.hashHex !== claimedHash) return null;
 
   let signatureBytes: Uint8Array;
   try {
     signatureBytes = base64ToBytes(signature);
   } catch {
-    return false;
+    return null;
   }
 
   try {
-    return crypto.verify(signatureBytes, recomputed.hash, publicKey);
+    return crypto.verify(signatureBytes, recomputed.hash, publicKey) ? recomputed.jcs : null;
   } catch {
-    return false;
+    return null;
   }
 }
 

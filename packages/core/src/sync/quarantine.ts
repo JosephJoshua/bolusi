@@ -32,16 +32,17 @@ import type { SignedOperation } from '@bolusi/schemas';
 import { base64ToBytes } from '../crypto/bytes.js';
 import { encryptColumnValue, SIGNED_CORE_SEAL } from '../crypto/column-cipher.js';
 import type { CryptoPort } from '../crypto/port.js';
-import { operationFromSignedCoreJcs, verifyOp } from '../crypto/signed-core.js';
+import { operationFromSignedCoreJcs, verifiedCoreJcs } from '../crypto/signed-core.js';
 import type { DeviceRegistryEntry } from './devices.js';
 import type { QuarantineReason } from './ports.js';
 
 /** Label key for quarantine surfacing (07-i18n §10.3; api/01 §4.2 mandates `sync.quarantine.*`). */
 export const QUARANTINE_LABEL_KEY = 'sync.quarantine.title';
 
-/** Verification outcome for one pulled op. */
+/** Verification outcome for one pulled op; a good one comes with the signed text it checked. */
 export type PulledOpVerification =
-  { readonly ok: true } | { readonly ok: false; readonly reason: QuarantineReason };
+  | { readonly ok: true; readonly signedCoreJcs: string }
+  | { readonly ok: false; readonly reason: QuarantineReason };
 
 /**
  * Verify one pulled op against the device registry (api/01-sync §4.2).
@@ -64,8 +65,11 @@ export function verifyPulledOp(
   const publicKey = signerKeyOf(op, registry);
   if (publicKey === null) return { ok: false, reason: 'unknown_pubkey' };
 
-  // Total by contract — `verifyOp` never throws on hostile input (crypto/signed-core.ts).
-  return verifyOp(op, publicKey, crypto) ? { ok: true } : { ok: false, reason: 'bad_signature' };
+  // Total by contract — `verifiedCoreJcs` never throws on hostile input (crypto/signed-core.ts).
+  const signedCoreJcs = verifiedCoreJcs(op, publicKey, crypto);
+  return signedCoreJcs === null
+    ? { ok: false, reason: 'bad_signature' }
+    : { ok: true, signedCoreJcs };
 }
 
 /**

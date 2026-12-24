@@ -23,8 +23,9 @@ import { sql, type Kysely } from 'kysely';
 import type { CryptoPort } from '../crypto/port.js';
 import { signedCoreJcsOf } from '../crypto/signed-core.js';
 import type { OperationRegistry } from '../module/registry.js';
-import { insertOpLogRow } from '../oplog/row.js';
-import { readOwnOps } from '../projection/oplog-source.js';
+import type { OpRow } from '../oplog/append.js';
+import { insertSessionLogRows } from '../oplog/row.js';
+import { DEVICE_OP_TABLE, readEntitiesOps, readOwnOps } from '../projection/oplog-source.js';
 import {
   createPersonProjectionEngine,
   PERSON_OP_TABLE,
@@ -158,7 +159,9 @@ export class PersonStore<DB> {
       const records = new Set(
         visit === null && wanted.size === 0 ? [] : storeRecordTypes(deps.operations),
       );
-      const recordKinds = new Set([...records].map((type) => deps.operations.entityTypeFor(type)));
+      const recordKinds = new Set(
+        [...records].flatMap((type) => deps.operations.entityTypeFor(type) ?? []),
+      );
       const recordTables = new Set<string>();
       for (const module of deps.projections.modules()) {
         for (const [table, manifest] of Object.entries(module.tables)) {
@@ -181,11 +184,14 @@ export class PersonStore<DB> {
       if (tables.length > 0) {
         await copyTable(deps.db, 'operations', PERSON_OP_TABLE);
         for (const table of tables) await copyTable(deps.db, table, table);
+        // The records the device holds of the store's own fold first: its tables of them are
+        // shadowed from here on, and until the pull ends a screen would read them as "none".
+        if (visit === null) await store.foldDeviceRecords(recordKinds);
         // The person's own changes on this device fold at once, sent or not: the server may not
         // have them yet, and a lock and unlock must not hide them. A visit's: those written there.
         const types = deps.operations.types().filter(folds);
         for (const op of await readOwnOps(deps.db, types, visit ?? undefined)) {
-          await store.fold(op, 'append');
+          await store.foldOwn(op);
         }
       }
       return store;
@@ -232,18 +238,9 @@ export class PersonStore<DB> {
         // Checked inside the transaction: once the store closed, its tables are gone and the
         // same names are the device's own, which must never receive the person's rows.
         if (this.closed) return;
-        const signers = await readDeviceRegistry(this.deps.db);
-        for (const entry of parsed.ops) {
-          // An op that does not parse cannot be verified or identified; it is skipped, as the
-          // device's pull drops it, and the cursor moves past it.
-          if (!entry.ok) continue;
-          const verification = verifyPulledOp(entry.op, signers, this.deps.crypto);
-          if (!verification.ok) {
-            if (verification.reason === 'unknown_pubkey') this.unverified.push(entry.op);
-            continue;
-          }
-          await this.fold(entry.op, 'pull');
-        }
+        // An op that does not parse cannot be verified or identified; it is skipped, as the
+        // device's pull drops it, and the cursor moves past it.
+        await this.foldPulled(parsed.ops.flatMap((entry) => (entry.ok ? [entry.op] : [])));
       });
       if (this.closed) return CURRENT;
       this.cursor = parsed.envelope.nextCursor;
@@ -257,7 +254,7 @@ export class PersonStore<DB> {
    */
   async applyAppended(op: SignedOperation): Promise<void> {
     if (!this.folds(op.type) || !this.ownsStore(op.storeId)) return;
-    await this.fold(op, 'append');
+    await this.foldOwn(op);
   }
 
   /**
@@ -299,22 +296,84 @@ export class PersonStore<DB> {
     this.deps.invalidation.emit(new Set(this.tables));
   }
 
-  private async fold(op: SignedOperation, source: 'pull' | 'append'): Promise<void> {
-    if (this.closed) return;
-    const present = await sql<{ one: number }>`
-      SELECT 1 AS one FROM ${sql.table(PERSON_OP_TABLE)} WHERE id = ${op.id} LIMIT 1
-    `.execute(this.deps.db);
-    if (present.rows.length > 0) return;
-    await insertOpLogRow(
-      this.deps.db,
-      { op, signedCoreJcs: signedCoreJcsOf(op, this.deps.crypto) },
-      source === 'pull'
-        ? { syncStatus: 'synced', syncedAt: this.deps.clock.now(), arrivalSeq: this.nextArrival++ }
-        : { syncStatus: 'local', syncedAt: null, arrivalSeq: null },
-      PERSON_OP_TABLE,
+  /** Fold one of this device's own changes the log does not hold yet. */
+  private async foldOwn(op: SignedOperation): Promise<void> {
+    if (this.closed || (await this.heldIds([op.id])).has(op.id)) return;
+    await insertSessionLogRows(this.deps.db, PERSON_OP_TABLE, [
+      {
+        row: { op, signedCoreJcs: signedCoreJcsOf(op, this.deps.crypto) },
+        bookkeeping: { syncStatus: 'local', syncedAt: null, arrivalSeq: null },
+      },
+    ]);
+    await this.engine.applyAppendedOp(op);
+  }
+
+  /**
+   * Verify and fold a page of pulled ops, leaving out those the log holds. One whose signer the
+   * device does not know yet waits (`unverified`); one with a bad signature is dropped.
+   */
+  private async foldPulled(ops: readonly SignedOperation[]): Promise<void> {
+    const signers = await readDeviceRegistry(this.deps.db);
+    const held = await this.heldIds(ops.map((op) => op.id));
+    const rows: OpRow[] = [];
+    for (const op of ops) {
+      if (held.has(op.id)) continue;
+      const verification = verifyPulledOp(op, signers, this.deps.crypto);
+      if (verification.ok) {
+        held.add(op.id);
+        rows.push({ op, signedCoreJcs: verification.signedCoreJcs });
+      } else if (verification.reason === 'unknown_pubkey') this.unverified.push(op);
+    }
+    await this.foldRows(rows);
+  }
+
+  /** Fold every record of these kinds the device's own log holds. */
+  private async foldDeviceRecords(kinds: ReadonlySet<string>): Promise<void> {
+    for (const kind of kinds) {
+      const ids = await sql<{ id: string }>`
+        SELECT DISTINCT entity_id AS "id" FROM ${sql.table(DEVICE_OP_TABLE)}
+        WHERE entity_type = ${kind}
+      `.execute(this.deps.db);
+      const all = ids.rows.map((row) => row.id);
+      for (let at = 0; at < all.length; at += MAX_PULL_LIMIT) {
+        const page = await readEntitiesOps(this.deps.db, kind, all.slice(at, at + MAX_PULL_LIMIT), {
+          skipRefused: true,
+          skipVisits: true,
+        });
+        await this.foldRows(
+          [...page.values()]
+            .flat()
+            .map((op) => ({ op, signedCoreJcs: signedCoreJcsOf(op, this.deps.crypto) })),
+        );
+      }
+    }
+  }
+
+  /** Put these ops, none of which the log holds, in it and fold them. */
+  private async foldRows(rows: readonly OpRow[]): Promise<void> {
+    if (rows.length === 0) return;
+    const syncedAt = this.deps.clock.now();
+    await this.engine.applyPulledPage(
+      rows.map((row) => row.op),
+      () =>
+        insertSessionLogRows(
+          this.deps.db,
+          PERSON_OP_TABLE,
+          rows.map((row) => ({
+            row,
+            bookkeeping: { syncStatus: 'synced', syncedAt, arrivalSeq: this.nextArrival++ },
+          })),
+        ),
     );
-    if (source === 'pull') await this.engine.applyPulledOp(op);
-    else await this.engine.applyAppendedOp(op);
+  }
+
+  /** Which of `ids` the person's log holds. */
+  private async heldIds(ids: readonly string[]): Promise<Set<string>> {
+    if (ids.length === 0) return new Set();
+    const present = await sql<{ id: string }>`
+      SELECT id FROM ${sql.table(PERSON_OP_TABLE)} WHERE id IN (${sql.join(ids)})
+    `.execute(this.deps.db);
+    return new Set(present.rows.map((row) => row.id));
   }
 
   private async retryUnverified(): Promise<void> {
@@ -323,12 +382,7 @@ export class PersonStore<DB> {
     this.unverified = [];
     await this.deps.transaction(async () => {
       if (this.closed) return;
-      const signers = await readDeviceRegistry(this.deps.db);
-      for (const op of waiting) {
-        const verification = verifyPulledOp(op, signers, this.deps.crypto);
-        if (verification.ok) await this.fold(op, 'pull');
-        else if (verification.reason === 'unknown_pubkey') this.unverified.push(op);
-      }
+      await this.foldPulled(waiting);
     });
   }
 }

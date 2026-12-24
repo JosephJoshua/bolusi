@@ -374,6 +374,39 @@ describe('a device that may no longer read a type drops the conflicts about it',
     expect(await conflictOps()).toBe(2);
   });
 
+  it('stay in sight while a signed-in person’s extra still comes down', async () => {
+    const unread = note(other, 1);
+    const [found, checked] = flag(unread) as [SignedOperation, SignedOperation];
+    const [open] = flag(unread) as [SignedOperation, SignedOperation];
+    transport.scriptPull(page([found, checked, open], 10, []));
+    await pull(undefined, (op) => engine.applyPulledOp(op));
+    const operations = {
+      types: () => [...scope.types(), ...Object.values(PLATFORM_OP)],
+      readPermissionFor: (type: string) =>
+        type.startsWith('platform.') ? null : scope.readPermissionFor(type),
+      entityTypeFor: (type: string) =>
+        type.startsWith('platform.') ? PLATFORM_ENTITY.conflict : scope.entityTypeFor(type),
+    };
+    const only = new ProjectionRegistry<ClientDatabase>();
+    only.register(notesModule);
+    for (const module of projections.modules()) if (module.id === 'platform') only.register(module);
+    const person = await PersonStore.open(
+      { db, transaction, crypto: noblePort, clock, projections: only, operations, invalidation },
+      [NOTES_READ],
+    );
+    const statuses = async () =>
+      (
+        await sql<{ status: string }>`SELECT status FROM conflicts ORDER BY detected_at`.execute(db)
+      ).rows.map((row) => row.status);
+    expect(person.tables).toContain('conflicts');
+    expect(await statuses()).toEqual(['acknowledged', 'surfaced']);
+
+    // The pull brings them again with the person's own: each is there once.
+    const theirs = flag(unread)[0]!;
+    await person.pull(personPort(page([found, checked, open, theirs], 40, [NOTES_READ])));
+    expect(await statuses()).toEqual(['acknowledged', 'surfaced', 'surfaced']);
+  });
+
   it('held from before conflicts followed reads, once its read set is forgotten', async () => {
     // An older server sent a conflict about a change the device never read.
     const unread = note(other, 1);
@@ -572,6 +605,72 @@ describe('a person store holds a signed-in person’s extra in memory only', () 
       kind: 'current',
     });
     expect(await count('SELECT COUNT(*) AS n FROM main.notes')).toBe(0);
+  });
+
+  it('folds pages of changes in any order, some repeated, exactly as the device folds them', async () => {
+    const ids = [1, 2, 3, 4].map(() => uuidV7(prng, nextAt));
+    const ops: SignedOperation[] = [];
+    const add = (entityId: string, type: string, payload: Record<string, unknown>) => {
+      nextAt += 1000;
+      ops.push(
+        makeSignedNoteOp({
+          device: other,
+          seq: ops.length + 1,
+          timestamp: nextAt,
+          tenantId,
+          storeId,
+          userId,
+          entityId,
+          type,
+          payload,
+          prng,
+        }),
+      );
+    };
+    for (const id of ids) add(id, 'notes.note_created', { title: 'awal', body: 'b' });
+    for (let n = 0; n < 40; n += 1) {
+      add(ids[n % ids.length]!, 'notes.note_body_edited', { body: `isi ${String(n)}` });
+    }
+    // One record in order, the rest shuffled, and a change sent twice.
+    const first = ops.filter((op) => op.entityId === ids[0]);
+    const rest = ops.filter((op) => op.entityId !== ids[0]);
+    for (let n = rest.length - 1; n > 0; n -= 1) {
+      const swap = Math.floor(prng() * (n + 1));
+      [rest[n], rest[swap]] = [rest[swap]!, rest[n]!];
+    }
+    const sent = [...first.slice(0, 5), ...rest, ...first.slice(5), rest[0]!];
+
+    const person = await store();
+    const pages: PullResponse[] = [];
+    for (let at = 0; at < sent.length; at += 7) {
+      const more = at + 7 < sent.length;
+      pages.push({ ...page(sent.slice(at, at + 7), at + 7, [NOTES_READ]), hasMore: more });
+    }
+    await person.pull(personPort(...pages));
+    const rows = async (table: string) =>
+      (await sql`SELECT * FROM ${sql.raw(table)} ORDER BY id`.execute(db)).rows;
+    const folded = await rows('temp.notes');
+    expect(folded).toHaveLength(ids.length);
+    expect(folded.map((row) => (row as { body: string }).body).sort()).toEqual([
+      'isi 36',
+      'isi 37',
+      'isi 38',
+      'isi 39',
+    ]);
+
+    const device = createProjectionEngine(db, projections, { invalidation });
+    await transaction(async () => {
+      for (const op of new Set(sent)) {
+        await insertOpLogRow(
+          db,
+          { op, signedCoreJcs: signedCoreJcsOf(op, noblePort) },
+          { syncStatus: 'synced', syncedAt: 1, arrivalSeq: sent.indexOf(op) + 1 },
+        );
+        await sql`DROP TABLE IF EXISTS temp.notes`.execute(db);
+        await device.applyPulledOp(op);
+      }
+    });
+    expect(folded).toEqual(await rows('main.notes'));
   });
 
   it('an empty extra holds nothing and pulls nothing', async () => {
