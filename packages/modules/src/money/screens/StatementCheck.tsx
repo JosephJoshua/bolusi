@@ -1,0 +1,253 @@
+/**
+ * File mutasi on a phone: which account the downloaded statement is of, the file, then how many
+ * payments it proves, with those it does not, so one tap ticks the proved ones off.
+ */
+import {
+  Amount,
+  Icon,
+  InlineAction,
+  LoadingState,
+  Rows,
+  SegmentedControl,
+  SwitchRow,
+  TextButton,
+  color,
+  space,
+  type,
+  Text,
+} from '@bolusi/ui';
+import { useState } from 'react';
+import { StyleSheet, View } from 'react-native';
+
+import { FlowScreen, Section, type ScreenChrome } from '../../screen-kit/screens/views.js';
+
+import { tm } from '../i18n.js';
+import { useStatementCheck, type StatementRow } from '../statement-check.js';
+
+export function StatementCheckStep({
+  chrome,
+  now,
+  onBack,
+  onDone,
+  testID,
+}: {
+  readonly chrome: ScreenChrome;
+  readonly now: () => number;
+  readonly onBack: () => void;
+  readonly onDone: (note: string) => void;
+  readonly testID: string;
+}): React.JSX.Element {
+  const check = useStatementCheck(now, onDone);
+  const { result, runner, bank, banks, qris, pick } = check;
+  const count = result?.found.length ?? 0;
+  const [listed, setListed] = useState(false);
+  const primary =
+    !check.ready || banks.length === 0
+      ? {}
+      : count > 0
+        ? {
+            primaryLabel: check.progress ?? tm('money.statement.save', { count }),
+            onPrimary: check.save,
+          }
+        : result !== null
+          ? { primaryLabel: tm('money.statement.byHand'), onPrimary: onBack }
+          : {
+              primaryLabel: tm(
+                check.problem === null ? 'money.statement.pick' : 'money.statement.pickOther',
+              ),
+              onPrimary: pick,
+              primaryDisabled: bank === null,
+              primaryHint: bank === null ? tm('money.statement.accountFirst') : undefined,
+            };
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tm('money.statement.title')}
+      // From a result, back to choosing another file.
+      onBack={result === null ? onBack : check.again}
+      {...primary}
+      busy={runner.busy}
+      errorCode={runner.errorCode}
+      onClearError={runner.clearError}
+      // The result starts at its heading, wherever the choices were scrolled to.
+      scrollKey={result === null ? 'pick' : 'result'}
+      testID={testID}
+    >
+      {!check.ready ? (
+        <LoadingState testID={`${testID}.loading`} />
+      ) : banks.length === 0 ? (
+        <Text style={styles.body} testID={`${testID}.noAccount`}>
+          {tm('money.statement.noAccount')}
+        </Text>
+      ) : result === null ? (
+        <View>
+          {check.problem === null ? null : (
+            <Text accessibilityRole="alert" style={styles.problem} testID={`${testID}.problem`}>
+              {check.problem}
+            </Text>
+          )}
+          {(['stepDownload', 'stepPick'] as const).map((step, index) => (
+            <View key={step} style={styles.step}>
+              <Text style={styles.number}>{`${String(index + 1)}.`}</Text>
+              <Text style={styles.stepText}>{tm(`money.statement.${step}`)}</Text>
+            </View>
+          ))}
+          <Text style={styles.muted}>{tm('money.statement.private')}</Text>
+          <Text style={styles.label}>
+            {tm(banks.length === 1 ? 'money.statement.account' : 'money.statement.which')}
+          </Text>
+          {banks.length === 1 ? (
+            <Text style={styles.only}>{bank?.name}</Text>
+          ) : (
+            <SegmentedControl
+              options={banks.map(({ id, name }) => ({ value: id, label: name }))}
+              value={bank?.id ?? ''}
+              onChange={check.setBank}
+              testID={`${testID}.account`}
+            />
+          )}
+          {qris.length === 0 || bank === null ? null : (
+            <View>
+              <Text style={styles.label}>{tm('money.statement.qris')}</Text>
+              <Rows>
+                {qris.map((row) => (
+                  <SwitchRow
+                    key={row.id}
+                    label={row.name}
+                    value={row.on}
+                    onValueChange={(on) => check.setQris(row.id, on)}
+                    testID={`${testID}.qris.${row.id}`}
+                  />
+                ))}
+              </Rows>
+            </View>
+          )}
+        </View>
+      ) : (
+        <View>
+          <Text accessibilityRole="header" style={styles.heading} testID={`${testID}.heading`}>
+            {check.heading}
+          </Text>
+          <InlineAction
+            action={
+              <TextButton
+                label={tm('money.statement.change')}
+                edge="end"
+                onPress={() => pick?.()}
+                disabled={runner.busy}
+                testID={`${testID}.other`}
+              />
+            }
+          >
+            <Text style={styles.muted}>{check.period}</Text>
+          </InlineAction>
+          {check.matched === null ? null : (
+            <View testID={`${testID}.found`}>
+              <InlineAction
+                action={
+                  <TextButton
+                    label={tm(listed ? 'money.statement.hide' : 'money.statement.show')}
+                    edge="end"
+                    onPress={() => setListed(!listed)}
+                    testID={`${testID}.found.show`}
+                  />
+                }
+              >
+                <View style={styles.state}>
+                  <Icon name="success" size={16} color={color.success} />
+                  <Text style={styles.matched}>{check.matched}</Text>
+                </View>
+              </InlineAction>
+              {listed ? <Payments rows={result.found} testID={`${testID}.found`} /> : null}
+            </View>
+          )}
+          <Left
+            missing
+            title={tm('money.statement.absent')}
+            hint={tm('money.statement.absentHint')}
+            rows={result.absent}
+            testID={`${testID}.absent`}
+          />
+          <Left
+            title={tm('money.statement.rest')}
+            hint={tm('money.statement.restHint')}
+            rows={result.rest}
+            testID={`${testID}.rest`}
+          />
+        </View>
+      )}
+    </FlowScreen>
+  );
+}
+
+function Left({
+  missing = false,
+  title,
+  hint,
+  rows,
+  testID,
+}: {
+  readonly missing?: boolean;
+  readonly title: string;
+  readonly hint: string;
+  readonly rows: readonly StatementRow[];
+  readonly testID: string;
+}): React.JSX.Element | null {
+  if (rows.length === 0) return null;
+  return (
+    <Section title={title} count={rows.length} testID={testID}>
+      <View style={styles.state}>
+        <Icon
+          name={missing ? 'rejected' : 'pending'}
+          size={16}
+          color={missing ? color.danger : color.textMuted}
+        />
+        <Text style={styles.hint}>{hint}</Text>
+      </View>
+      <Payments rows={rows} testID={testID} />
+    </Section>
+  );
+}
+
+function Payments({
+  rows,
+  testID,
+}: {
+  readonly rows: readonly StatementRow[];
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <Rows>
+      {rows.map(({ entry, line }) => (
+        <View key={entry.id} style={styles.item} testID={`${testID}.${entry.id}`}>
+          <View style={styles.head}>
+            <Text style={styles.title}>{line.title}</Text>
+            <Amount value={entry.amount} size="strong" />
+          </View>
+          <Text style={styles.fact}>{line.facts.join('\u00a0· ')}</Text>
+          {line.takenBy === null ? null : <Text style={styles.detail}>{line.takenBy}</Text>}
+        </View>
+      ))}
+    </Rows>
+  );
+}
+
+const styles = StyleSheet.create({
+  body: { ...type.body, color: color.text },
+  muted: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
+  problem: { ...type.body, fontWeight: '600', color: color.danger, marginBottom: space.lg },
+  label: { ...type.bodySm, color: color.textMuted, marginTop: space.lg, marginBottom: space.sm },
+  only: { ...type.bodyBold, color: color.text },
+  heading: { ...type.title, color: color.text },
+  step: { flexDirection: 'row', gap: space.sm, marginBottom: space.sm },
+  number: { ...type.bodyBold, color: color.primary },
+  stepText: { ...type.body, color: color.text, flex: 1 },
+  state: { flexDirection: 'row', alignItems: 'flex-start', gap: space.sm },
+  matched: { ...type.bodyBold, color: color.success, flexShrink: 1 },
+  hint: { ...type.bodySm, color: color.textMuted, marginBottom: space.xs, flex: 1 },
+  item: { paddingVertical: space.md },
+  head: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
+  title: { ...type.bodyBold, color: color.text, flex: 1 },
+  fact: { ...type.bodySm, color: color.text, marginTop: space.xs },
+  detail: { ...type.caption, color: color.textMuted, marginTop: space.xs },
+});

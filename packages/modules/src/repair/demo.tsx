@@ -167,6 +167,8 @@ import { customerDocument } from './search.js';
 import { DEMO_LATE_RETURN_ID, demoSalesPort, type DemoCustomer } from '../sales/demo.js';
 import { openingBonDocument } from '../sales/commands.js';
 import { demoOpeningSheet } from './opening-demo.js';
+import { demoStatement } from '../money/demo-statement.js';
+import type { MoneyPort } from '../money/runtime.js';
 import {
   DEFAULT_INTAKE_OPTIONS,
   NOTHING_HIDDEN,
@@ -389,7 +391,7 @@ const DEMO_ACCOUNTS = [
     name: 'Transfer BRI',
     active: true,
     central: true,
-    storeIds: [],
+    storeIds: [DEMO_STORE_ID],
   },
   {
     id: DEMO_CLOSED_ACCOUNT_ID,
@@ -3360,6 +3362,7 @@ export function demoRepairRuntime(
     labelPrinter: onSheets ? labelSheets : undefined,
     limitOf: (id) => demoLimitOf(actor, new Set(actor.permissions), id),
     openingSheet: demoOpeningSheet,
+    statementFile: () => demoStatement(ledger as unknown as Pick<MoneyPort, 'query'>, HARNESS_NOW),
     actor: offeredActor,
     capturePhoto: () => Promise.resolve({ mediaRef: demoTaken() }),
     takePrices: (prices) => salesDemo?.takePrices(prices),

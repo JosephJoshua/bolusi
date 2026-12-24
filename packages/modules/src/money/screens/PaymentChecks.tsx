@@ -59,6 +59,7 @@ import { useDoneNote } from '../../screen-kit/index.js';
 import type { MoneyEntryRow, PaymentAccountRow } from '../queries.js';
 
 import { CardPaymentsStep, liveCard } from './CardPayments.js';
+import { StatementCheckStep } from './StatementCheck.js';
 
 export interface PaymentChecksStepProps {
   readonly chrome: ScreenChrome;
@@ -87,8 +88,26 @@ export function PaymentChecksStep({
     readonly entry: MoneyEntryRow;
     readonly accounts: readonly PaymentAccountRow[];
   } | null>(null);
+  // A downloaded statement being matched against the list.
+  const [reading, setReading] = useState(false);
   const settled = useDoneNote();
   const maySettle = useMaySettleDeposits();
+
+  if (reading) {
+    return (
+      <StatementCheckStep
+        chrome={chrome}
+        now={now}
+        onBack={() => setReading(false)}
+        onDone={(note) => {
+          setReading(false);
+          settled.say(note);
+          setNonce((n) => n + 1);
+        }}
+        testID={`${testID}.statement`}
+      />
+    );
+  }
 
   if (settling !== null) {
     return (
@@ -184,6 +203,18 @@ export function PaymentChecksStep({
           );
           return (
             <View>
+              {/* The list by hand is for what the file leaves over. */}
+              {data.rows.length === 0 ? null : (
+                <View style={styles.file}>
+                  <Button
+                    label={tm('money.statement.action')}
+                    variant="secondary"
+                    size="compact"
+                    onPress={() => setReading(true)}
+                    testID={`${testID}.file`}
+                  />
+                </View>
+              )}
               {missing.length === 0 ? null : (
                 <Section
                   first
@@ -449,6 +480,7 @@ const styles = StyleSheet.create({
   differs: { ...type.bodySm, fontWeight: '600', color: color.danger, flexShrink: 1 },
   answered: { flexDirection: 'row', alignItems: 'center', gap: space.md, marginTop: space.md },
   more: { marginTop: space.lg },
+  file: { marginBottom: space['2xl'] },
   settle: { alignItems: 'flex-start', marginLeft: -space.sm, marginTop: space.xs },
   field: { marginTop: space.lg },
 });

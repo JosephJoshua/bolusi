@@ -73,6 +73,13 @@ export interface MoneyRuntime extends MoneyPort, LiveSource {
   readonly capturePhoto: PhotoCapture;
   /** A receipt photo, hash-checked, for the form and the history. */
   readonly loadThumbnail: ThumbnailLoader;
+  /**
+   * The device's file picker, for a statement downloaded from the bank; the file, or null when the
+   * person backs out. Absent where the platform has none; the PC uses the browser's own.
+   */
+  readonly pickStatement?:
+    | (() => Promise<{ readonly name: string; readonly bytes: Uint8Array | null } | null>)
+    | undefined;
   /** A colleague's name for "counted by"; null for someone this device does not know. */
   nameOf(userId: string): string | null;
   /**

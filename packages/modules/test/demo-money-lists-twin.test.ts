@@ -489,6 +489,11 @@ const WATCHED: Readonly<Record<string, Watched<TwinStore>>> = {
     query: 'paymentChecks',
     input: (w) => ({ matchedSince: today(w), limit: 200 }),
   },
+  'paymentChecks, between two days': {
+    of,
+    query: 'paymentChecks',
+    input: (w) => ({ between: { from: 0, before: today(w) + 86_400_000 }, limit: 200 }),
+  },
   cardMachines: { of, query: 'cardMachines', rows: testedMachine },
   'cardMachines, by the counter': {
     of,

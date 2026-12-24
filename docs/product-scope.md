@@ -2012,6 +2012,21 @@ Only owners record it (Joseph, 2026-12-24): whoever may record bank account mone
 - Cancelling the move cancels its charge. The charge can also be cancelled on its own.
 - Moving money between the accounts of two different stores is not covered.
 
+## Matching a bank statement by itself (2026-12-24)
+
+Joseph asked for both a downloaded file and a BCA connection; both feed the same matching. The file
+came first. The connection needs KlikBCA Bisnis and BCA's approval.
+
+- "Cocokkan dengan file" in Cocokkan mutasi, for whoever may tick payments: they download the
+  statement (CSV or Excel) and pick it. It is read on the device and not sent or kept.
+- Bolusi ticks only what the file proves, after one tap to agree: a transfer or "Setor ke bank" by a
+  line of its exact amount from a day before to four days after; QRIS by batches that follow each
+  other without a gap. Two payments and one line prove neither. The rest stays on the list, and
+  Bolusi never flags a payment missing by itself.
+- A file whose balances do not fit its lines is refused.
+- An account several stores share is not matched yet: a line may be another store's money.
+- Card settlements are still ticked by hand.
+
 ## Open product choices
 
 - **Going live:** server hosting, Windows installer signing, phone release accounts
