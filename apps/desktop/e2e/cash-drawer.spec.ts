@@ -48,6 +48,14 @@ async function launch(): Promise<Page> {
       return { ok: true };
     });
   });
+  // An installed app keeps this PC's settings from one run to the next: each test starts with it off.
+  await page.evaluate(() =>
+    (
+      window as unknown as {
+        bolusi: { printers: { setOpensDrawer(on: boolean): Promise<void> } };
+      }
+    ).bolusi.printers.setOpensDrawer(false),
+  );
   await page.setViewportSize({ width: 1366, height: 768 });
   await toBoard(page);
   return page;
