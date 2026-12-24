@@ -180,7 +180,11 @@ for (const counterSignsFirst of [false, true]) {
 
 test('a paid handover after a cancel with a fee keeps the payment and the handover', async () => {
   const { counter, owner, server, other, push, pull, refused } = await devices(805);
-  await owner.run('setCancelFees', { beforeWork: 0, afterWork: 50_000 }, owner.storeOwnerId);
+  await owner.run(
+    'setCancelFees',
+    { beforeWork: 0, afterWork: 50_000, unrepairable: 0 },
+    owner.storeOwnerId,
+  );
   await push(owner);
   await pull(counter);
   const { ticketId } = (await counter.run('openTicket', intake(counter), counter.cashierId)) as {
@@ -312,7 +316,11 @@ test('only a cancelled servisan has a fee to change, and only when it changes', 
 test('a manager lowers a fee only within the limit, counted from the store’s fee', async () => {
   const h = await openRepairHarness(881);
   open.push(h);
-  await h.run('setCancelFees', { beforeWork: 100_000, afterWork: 150_000 }, h.storeOwnerId);
+  await h.run(
+    'setCancelFees',
+    { beforeWork: 100_000, afterWork: 150_000, unrepairable: 0 },
+    h.storeOwnerId,
+  );
   const { ticketId } = (await h.run('openTicket', intake(h), h.cashierId)) as { ticketId: string };
   await h.run('cancelTicket', { ticketId, reason: 'Batal' }, h.storeOwnerId);
   expect((await ticketOf(h, ticketId)).cancelFee).toBe(100_000);

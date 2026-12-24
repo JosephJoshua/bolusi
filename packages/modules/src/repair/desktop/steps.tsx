@@ -6,7 +6,6 @@ import { formatMoney, t } from '@bolusi/i18n';
 import type { MediaRef } from '@bolusi/schemas';
 import {
   Avatar,
-  Banner,
   Button,
   CaptureTile,
   Chip,
@@ -19,9 +18,30 @@ import {
   TextField,
   ChipGrid,
   type ActionRowProps,
+  IconChoice,
+  Banner,
 } from '@bolusi/ui-web';
-import { Check, CircleCheck, Printer, Signature } from 'lucide-react';
-import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
+import {
+  Check,
+  CircleCheck,
+  Printer,
+  Signature,
+  type LucideIcon,
+  Cpu,
+  Droplets,
+  LockKeyhole,
+  PackageX,
+  Pencil,
+} from 'lucide-react';
+import {
+  Fragment,
+  useEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type Dispatch,
+  type SetStateAction,
+} from 'react';
 
 import { ChangeCheckDialog, PaymentLines } from '../../money/desktop/PaymentLines.js';
 import { QrisDialog } from '../../money/desktop/QrisDialog.js';
@@ -40,7 +60,13 @@ import {
   type BulkRow,
   useToastScope,
 } from '../../screen-kit/index.js';
-import { WORK_PHOTOS_MAX, type SlipKind, type WorkPhotoStage } from '../constants.js';
+import {
+  WORK_PHOTOS_MAX,
+  type SlipKind,
+  type WorkPhotoStage,
+  UNREPAIRABLE_REASONS,
+  type UnrepairableReason,
+} from '../constants.js';
 import { useChangeCancelFee, type CancelFeeTicket } from '../cancel-fee-ask.js';
 import { useDownPaymentForm } from '../down-payment-form.js';
 import {
@@ -61,6 +87,7 @@ import { useCancelTicket } from '../cancel-ticket.js';
 import { useCorrectDetails } from '../correct-details.js';
 import {
   useMarkLost,
+  useMarkUnrepairable,
   useReleaseDevice,
   useReopenCancelled,
   useUndoHandover,
@@ -81,6 +108,8 @@ import {
   optionLabel,
   refundLabel,
   technicianFacts,
+  unrepairableReasonLabel,
+  endFeeLabel,
 } from '../labels.js';
 import { useRepairRuntime, type RepairPrinting } from '../runtime.js';
 import { PartSearchList } from '../../inventory/desktop/UsedParts.js';
@@ -231,25 +260,12 @@ export function WorkPhotosDialog({
   /** The servisan a warranty claim is on: finishing it also asks why the phone came back. */
   readonly claimOf: string | null;
 }): React.JSX.Element {
-  const runtime = useRepairRuntime();
   const { runner, photos, setPhotos, note, setNote, claimReason, missing, copy, dirty, submit } =
     useWorkPhotos(ticketId, stage, claimOf, onDone);
   const leave = useLeaveGuard(stale === null && dirty, onClose);
   const testId = `repair.desk.work.${stage}`;
 
   const media = useCapture(runner);
-  const take = (index: number): void => {
-    void media
-      .capture(() => runtime.capturePhoto({ title: tn(copy.shot, { n: index + 1 }) }))
-      .then((captured) => {
-        if (captured === undefined || captured === null) return;
-        setPhotos((current) =>
-          index < current.length
-            ? current.map((photo, i) => (i === index ? captured.mediaRef : photo))
-            : [...current, captured.mediaRef],
-        );
-      });
-  };
 
   return (
     <>
@@ -282,27 +298,7 @@ export function WorkPhotosDialog({
             <p className="mt-6 text-small font-medium text-text-muted">{tn(copy.hint)}</p>
           </div>
         )}
-        <div className="grid grid-cols-4 gap-3">
-          {photos.map((photo, index) => (
-            <CapturedTile
-              key={photo.mediaId}
-              label={tn(copy.shot, { n: index + 1 })}
-              photo={photo}
-              onRetake={() => take(index)}
-              testId={`${testId}.photo.${String(index)}`}
-            />
-          ))}
-          {photos.length < WORK_PHOTOS_MAX ? (
-            <CaptureTile
-              label={tn(copy.shot, { n: photos.length + 1 })}
-              actionLabel={tn('repair.photo.take')}
-              state={null}
-              labels={photoLabels()}
-              onCapture={() => take(photos.length)}
-              testId={`${testId}.take`}
-            />
-          ) : null}
-        </div>
+        <WorkPhotoGrid {...{ photos, setPhotos, media }} shot={copy.shot} testId={testId} />
         {stage === 'after' ? (
           <TextArea
             className="mt-6"
@@ -312,6 +308,152 @@ export function WorkPhotosDialog({
             data-testid={`${testId}.note`}
           />
         ) : null}
+      </StepDialog>
+      {leave.confirm}
+    </>
+  );
+}
+
+/** The photos taken so far, each to take again, and the tile that takes the next one. */
+function WorkPhotoGrid({
+  photos,
+  setPhotos,
+  media,
+  shot,
+  testId,
+}: {
+  readonly photos: readonly MediaRef[];
+  readonly setPhotos: Dispatch<SetStateAction<readonly MediaRef[]>>;
+  readonly media: ReturnType<typeof useCapture>;
+  /** What each photo is called: "Foto sesudah {n}". */
+  readonly shot: RepairKey;
+  readonly testId: string;
+}): React.JSX.Element {
+  const runtime = useRepairRuntime();
+  const take = (index: number): void => {
+    void media
+      .capture(() => runtime.capturePhoto({ title: tn(shot, { n: index + 1 }) }))
+      .then((captured) => {
+        if (captured === undefined || captured === null) return;
+        setPhotos((current) =>
+          index < current.length
+            ? current.map((photo, i) => (i === index ? captured.mediaRef : photo))
+            : [...current, captured.mediaRef],
+        );
+      });
+  };
+  return (
+    <div className="grid grid-cols-4 gap-3">
+      {photos.map((photo, index) => (
+        <CapturedTile
+          key={photo.mediaId}
+          label={tn(shot, { n: index + 1 })}
+          photo={photo}
+          onRetake={() => take(index)}
+          testId={`${testId}.photo.${String(index)}`}
+        />
+      ))}
+      {photos.length < WORK_PHOTOS_MAX ? (
+        <CaptureTile
+          label={tn(shot, { n: photos.length + 1 })}
+          actionLabel={tn('repair.photo.take')}
+          state={null}
+          labels={photoLabels()}
+          onCapture={() => take(photos.length)}
+          testId={`${testId}.take`}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+// ── beyond repair ───────────────────────────────────────────────────────────────────────────
+
+const UNREPAIRABLE_ICON: Readonly<Record<UnrepairableReason, LucideIcon>> = {
+  board: Cpu,
+  water: Droplets,
+  noPart: PackageX,
+  accountLocked: LockKeyhole,
+  other: Pencil,
+};
+
+/** Tidak dapat diperbaiki: why, a photo of it, and what the customer pays. */
+export function UnrepairableDialog({
+  ticket,
+  stale,
+  onDone,
+  onClose,
+}: Omit<StepDialogProps, 'ticketId'> & {
+  readonly ticket: TicketDetailRow;
+}): React.JSX.Element {
+  const form = useMarkUnrepairable(ticket, onDone);
+  const { runner, missing } = form;
+  const media = useCapture(runner);
+  const leave = useLeaveGuard(stale === null && form.dirty, onClose);
+  const testId = 'repair.desk.unrepairable';
+  // Another reason needs its words, so the field opens right under it; else they may follow the photos.
+  const noteField = (
+    <TextArea
+      label={form.noteLabel}
+      value={form.note}
+      onChange={(event) => form.setNote(event.target.value)}
+      autoFocus={form.noteNeeded}
+      rows={2}
+      data-testid={`${testId}.note`}
+    />
+  );
+  return (
+    <>
+      <StepDialog
+        title={tn('repair.unrepairable.title')}
+        runner={runner}
+        stale={stale}
+        onRequestClose={leave.requestClose}
+        size="lg"
+        testId={testId}
+        note={missing ?? form.charges}
+        footer={
+          <>
+            <CancelButton onClick={leave.requestClose} />
+            <Button
+              label={tn('repair.unrepairable.submit')}
+              variant="primary"
+              onClick={form.submit}
+              busy={media.busy}
+              disabled={missing !== null || stale !== null}
+              data-testid={`${testId}.submit`}
+            />
+          </>
+        }
+      >
+        <div className="flex flex-col gap-6">
+          {form.partsOut === null ? null : (
+            <div data-testid={`${testId}.partsOut`}>
+              <Banner tone="warning" message={form.partsOut} />
+            </div>
+          )}
+          <IconChoice
+            label={tn('repair.unrepairable.ask')}
+            options={UNREPAIRABLE_REASONS.map((reason) => ({
+              value: reason,
+              icon: UNREPAIRABLE_ICON[reason],
+              label: unrepairableReasonLabel(reason),
+              hint: tn(`repair.unrepairable.hint.${reason}`),
+            }))}
+            value={form.reason}
+            onChange={form.setReason}
+            testId={`${testId}.reason`}
+          />
+          {form.noteNeeded ? noteField : null}
+          <WorkPhotoGrid
+            photos={form.photos}
+            setPhotos={form.setPhotos}
+            media={media}
+            shot="repair.unrepairable.shot"
+            testId={testId}
+          />
+          {form.noteNeeded ? null : noteField}
+        </div>
       </StepDialog>
       {leave.confirm}
     </>
@@ -1643,6 +1785,7 @@ export function HandoverDialog({
     TicketDetailRow,
     | 'outcome'
     | 'peripherals'
+    | 'unrepairableReason'
     | 'quoteTotal'
     | 'cancelFee'
     | 'reduced'
@@ -1723,7 +1866,7 @@ export function HandoverDialog({
             <div className="min-w-0">
               <p className="text-small text-text-muted">{customerName}</p>
               <p className="text-body font-semibold text-text">
-                {tn(cancelled ? 'repair.cancel.fee' : 'repair.price.total')}
+                {cancelled ? endFeeLabel(ticket) : tn('repair.price.total')}
               </p>
             </div>
             <p

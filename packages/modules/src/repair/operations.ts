@@ -69,6 +69,7 @@ import {
   workPausedApplier,
   workPhotosAddedApplier,
   workStartedApplier,
+  unrepairableMarkedApplier,
 } from './applier.js';
 import {
   CHECKLIST_STATES,
@@ -113,6 +114,8 @@ import {
   SLIP_KINDS,
   WORK_PHOTO_STAGES,
   WORK_PHOTOS_MAX,
+  CANCEL_KINDS,
+  UNREPAIRABLE_REASONS,
 } from './constants.js';
 import { LINK_CODE_PATTERN, LINK_NONCE_PATTERN } from '../shared/link-code.js';
 import { isBookingHour } from './booking-machine.js';
@@ -178,6 +181,7 @@ import {
   workPausedRule,
   workPhotosAddedRule,
   workStartedRule,
+  unrepairableMarkedRule,
 } from './rules.js';
 import type { RepairDatabase } from './schema.js';
 import { INVENTORY_PERMISSION, MAX_PART_FITS } from '../inventory/constants.js';
@@ -490,9 +494,27 @@ export const ticketCancelledPayload = ticketCancelledPayloadV1
   .extend({ fee: zFee, standardFee: zFee })
   .strict();
 
-/** Both of a store's cancellation fees, replacing the previous ones. */
-export const storeCancelFeesChangedPayload = z
+/** Why it cannot be repaired, in the technician's words too when no reason fits, and what it costs. */
+export const unrepairableMarkedPayload = z
+  .object({
+    reason: z.enum(UNREPAIRABLE_REASONS),
+    note: z.string().trim().max(MAX_TEXT),
+    fee: zFee,
+  })
+  .strict()
+  .refine((payload) => payload.reason !== 'other' || payload.note !== '', {
+    path: ['note'],
+    message: 'says why',
+  });
+
+/** `repair.store_cancel_fees_changed` v1: no fee for a phone that could not be repaired. */
+export const storeCancelFeesChangedPayloadV1 = z
   .object({ beforeWork: zFee, afterWork: zFee })
+  .strict();
+
+/** All of a store's cancellation fees, replacing the previous ones. */
+export const storeCancelFeesChangedPayload = storeCancelFeesChangedPayloadV1
+  .extend({ unrepairable: zFee })
   .strict();
 
 /** After how many days a ready phone still in the store is flagged, replacing the previous number. */
@@ -1029,6 +1051,17 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
       fields: [{ field: 'cancelFeeCharged', after: 'fee', before: { key: 'standardFee' } }],
     },
   },
+  [REPAIR_OP.unrepairableMarked]: {
+    schemaVersion: 1,
+    payload: unrepairableMarkedPayload,
+    reversal: 'Reversed by an owner with repair.ticket_reopened while the phone is in the store.',
+    apply: unrepairableMarkedApplier,
+    rule: unrepairableMarkedRule,
+    permission: REPAIR_PERMISSION.work,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_TICKET_ENTITY,
+    conflict: { key: REPAIR_CONFLICT_KEY.outcome, severity: 'significant' },
+  },
   [REPAIR_OP.quoteChangeProposed]: {
     schemaVersion: 1,
     payload: quoteChangeProposedPayload,
@@ -1184,7 +1217,7 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
         {
           field: 'cancelFee',
           after: 'fee',
-          before: { previous: [REPAIR_OP.ticketCancelled, REPAIR_OP.cancelFeeChanged] },
+          before: { previous: [...CANCEL_KINDS, REPAIR_OP.cancelFeeChanged] },
         },
       ],
     },
@@ -1237,8 +1270,11 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     entityType: REPAIR_STORE_INTAKE_OPTIONS_ENTITY,
   },
   [REPAIR_OP.storeCancelFeesChanged]: {
-    schemaVersion: 1,
+    schemaVersion: 2,
     payload: storeCancelFeesChangedPayload,
+    payloadByVersion: { 1: storeCancelFeesChangedPayloadV1 },
+    // v1 would silently set the fee for a phone beyond repair back to nothing.
+    minPushVersion: 2,
     reversal: 'Reversed by saving the previous fees again; cancelled tickets keep the fee charged.',
     apply: storeCancelFeesChangedApplier,
     rule: ownStoreSettingRule,
@@ -1255,6 +1291,11 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
         {
           field: 'cancelFeeAfterWork',
           after: 'afterWork',
+          before: { previous: [REPAIR_OP.storeCancelFeesChanged] },
+        },
+        {
+          field: 'cancelFeeUnrepairable',
+          after: 'unrepairable',
           before: { previous: [REPAIR_OP.storeCancelFeesChanged] },
         },
       ],

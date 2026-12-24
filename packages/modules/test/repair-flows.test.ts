@@ -190,6 +190,12 @@ async function perform(
       return harness.run('markWaitingForParts', { ticketId, note: '' }, userId);
     case 'markRepaired':
       return harness.run('markRepaired', { ticketId, afterPhotos: [harness.photo(12)] }, userId);
+    case 'markUnrepairable':
+      return harness.run(
+        'markUnrepairable',
+        { ticketId, photos: [harness.photo(13)], reason: 'board' },
+        userId,
+      );
     case 'assign': {
       // The picker offers whoever does not hold it already.
       const ticket = (await harness.query('getTicket', { ticketId }, userId)).rows[0];
@@ -517,12 +523,12 @@ describe('ticket actions', () => {
     expect(layout({ outcome: 'in_repair', technicianId: mine }, tech, mine)).toEqual({
       next: 'markRepaired',
       alternative: 'waitForParts',
-      more: [],
+      more: ['markUnrepairable'],
     });
     expect(layout({ outcome: 'waiting_for_parts', technicianId: mine }, tech, mine)).toEqual({
       next: 'resume',
       alternative: null,
-      more: [],
+      more: ['markUnrepairable'],
     });
     // Someone else's repair is theirs to work on: this person can only take it over.
     expect(layout({ outcome: 'in_repair', technicianId: h.storeOwnerId }, tech, mine)).toEqual({

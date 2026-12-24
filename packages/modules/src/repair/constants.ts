@@ -84,6 +84,11 @@ export const REPAIR_OP = {
   workPaused: 'repair.work_paused',
   markedRepaired: 'repair.marked_repaired',
   ticketCancelled: 'repair.ticket_cancelled',
+  /**
+   * Tidak dapat diperbaiki: its technician gives a phone back unrepaired, with why and a photo. It
+   * ends the servisan as a cancel does, at the store's own fee for it, and an owner checks each one.
+   */
+  unrepairableMarked: 'repair.unrepairable_marked',
   quoteChangeProposed: 'repair.quote_change_proposed',
   quoteChanged: 'repair.quote_changed',
   quoteProposalDeclined: 'repair.quote_proposal_declined',
@@ -439,6 +444,16 @@ export const CHECKLIST_STATES = ['ok', 'issue', 'not_checked'] as const;
 export const HANDOVER_CHECK_KINDS = ['check', 'accessory'] as const;
 export type ChecklistState = (typeof CHECKLIST_STATES)[number];
 
+/** The ops that end a servisan as cancelled: an owner's cancel, and its technician giving up on it. */
+export const CANCEL_KINDS: readonly string[] = [
+  REPAIR_OP.ticketCancelled,
+  REPAIR_OP.unrepairableMarked,
+];
+
+/** Why a phone cannot be repaired. A customer who only changes their mind is a cancel instead. */
+export const UNREPAIRABLE_REASONS = ['board', 'water', 'noPart', 'accountLocked', 'other'] as const;
+export type UnrepairableReason = (typeof UNREPAIRABLE_REASONS)[number];
+
 /** Conflict keys: two devices changing a ticket's outcome or location without seeing each other. */
 export const REPAIR_CONFLICT_KEY = {
   outcome: 'repair_ticket.outcome',
@@ -454,6 +469,8 @@ export const REPAIR_CONFLICT_KEY = {
   noRepairType: 'repair_ticket.no_repair_type',
   /** Not two devices: the server flags a cancel charging less than its record shows. */
   cancelFeeLow: 'repair_ticket.cancel_fee_low',
+  /** Not two devices: every servisan a technician gave up on as beyond repair waits for an owner. */
+  unrepairable: 'repair_ticket.unrepairable',
   /** Not two devices: the server flags an accessory taken off intake's list. */
   accessoryRemoved: 'repair_ticket.accessory_removed',
   /** Not two devices: a warranty claim made in time that reached the server after it ended. */

@@ -14,14 +14,21 @@ export const AUTOMATIC_TEMPLATES = {
   servisan_belum_diambil: `Halo {{1}}, kami mengingatkan bahwa HP {{2}} sudah selesai diperbaiki dan dapat diambil di {{3}}. Sisa bayar {{4}}. Rincian servisan ada di {{5}} jika ingin dilihat. ${STOP}`,
   servisan_batal_siap_diambil: `Halo {{1}}, servisan HP {{2}} dibatalkan dan HP dapat diambil kembali di {{3}}. Sisa bayar {{4}}. Rincian servisan ada di {{5}} jika ingin dilihat. ${STOP}`,
   servisan_batal_belum_diambil: `Halo {{1}}, kami mengingatkan bahwa HP {{2}} dari servisan yang dibatalkan dapat diambil kembali di {{3}}. Sisa bayar {{4}}. Rincian servisan ada di {{5}} jika ingin dilihat. ${STOP}`,
+  servisan_tidak_dapat_diperbaiki: `Halo {{1}}, mohon maaf, HP {{2}} tidak dapat diperbaiki. HP dapat diambil kembali di {{3}}. Sisa bayar {{4}}. Rincian servisan ada di {{5}} jika ingin dilihat. ${STOP}`,
+  servisan_tidak_diperbaiki_belum_diambil: `Halo {{1}}, kami mengingatkan bahwa HP {{2}} yang tidak dapat diperbaiki dapat diambil kembali di {{3}}. Sisa bayar {{4}}. Rincian servisan ada di {{5}} jika ingin dilihat. ${STOP}`,
 } as const;
 
 export type AutomaticTemplate = keyof typeof AUTOMATIC_TEMPLATES;
 
 export const AUTOMATIC_LANGUAGE = 'id';
 
-function templateOf(due: DueMessage): AutomaticTemplate {
+function templateOf(due: DueMessage, status: PublicRepairStatus): AutomaticTemplate {
   if (due.about === 'price') return 'servisan_harga_berubah';
+  if (status.status === 'unrepairable') {
+    return due.reminder
+      ? 'servisan_tidak_diperbaiki_belum_diambil'
+      : 'servisan_tidak_dapat_diperbaiki';
+  }
   if (due.cancelled) {
     return due.reminder ? 'servisan_batal_belum_diambil' : 'servisan_batal_siap_diambil';
   }
@@ -46,7 +53,7 @@ export function automaticMessage(
       ? total + status.pendingPrices.reduce((sum, line) => sum + line.amount, 0)
       : Math.max(0, total - paid);
   return {
-    template: templateOf(due),
+    template: templateOf(due, status),
     values: [
       // "Halo Yakobus", as the counter greets them.
       value(due.customerName.trim().split(/\s+/)[0] ?? ''),

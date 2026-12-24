@@ -1,5 +1,5 @@
 /**
- * IconChoice — one answer out of two to four, each a large tile with a picture, its name and one
+ * IconChoice — one answer out of two to five, each a large tile with a picture, its name and one
  * short line on what picking it means ("Cacat dari supplier", "Dapat diklaim ke supplier"). For a
  * question whose answer has a consequence a person should see before saving, asked of people who
  * read slowly: the picture carries the meaning, the words confirm it.

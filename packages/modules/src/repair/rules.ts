@@ -63,6 +63,8 @@ import {
   standardCancelFee,
   storeUncollectedDays,
   type CancelFees,
+  cancelFeesOf,
+  unrepairableFee,
 } from './queries.js';
 import { bookingCodeFor } from './booking-link.js';
 import {
@@ -94,6 +96,7 @@ import type {
   ticketDetailsCorrectedPayload,
   ticketOpenedPayload,
   workPhotosAddedPayload,
+  unrepairableMarkedPayload,
 } from './operations.js';
 import {
   readyToCollect,
@@ -194,6 +197,7 @@ export const REPAIR_REFUSALS = defineRefusals(
     'notJoined',
     'depositSpentTogether',
     'cancelFeeChanged',
+    'unrepairableFeeChanged',
     'repairTypeTerms',
     'intakePhotoMissing',
     'undoChangedSince',
@@ -457,12 +461,16 @@ export async function cancelFeeUnflagged(db: Db, op: SignedOperation): Promise<b
   const inForce =
     rows[0] === undefined
       ? NO_CANCEL_FEES
-      : (JSON.parse(rows[0].signedCoreJcs) as { payload: CancelFees }).payload;
+      : {
+          ...NO_CANCEL_FEES,
+          ...(JSON.parse(rows[0].signedCoreJcs) as { payload: CancelFees }).payload,
+        };
   const standard = standardCancelFee(
     {
       workStarted: (await lastStartedAt(db, op)) > 0,
       claimOfTicketId: ticket.claimOfTicketId,
       quoteTotal: ticket.quoteTotal,
+      unrepairableReason: ticket.unrepairableReason,
     },
     inForce,
   );
@@ -685,6 +693,8 @@ export interface TicketState {
   readonly readyAt: number | null;
   /** When it was cancelled; null while it is not. */
   readonly cancelledAt: number | null;
+  /** Why its technician could not repair it; null on any other servisan. */
+  readonly unrepairableReason: string | null;
   /** Whose phone it is. */
   readonly customerId: string;
 }
@@ -767,6 +777,7 @@ async function findTicket(db: Db, op: TicketRef): Promise<TicketState | undefine
       'returnedAt',
       'readyAt',
       'cancelledAt',
+      'unrepairableReason',
       'customerId',
     ])
     .where('id', '=', op.entityId)
@@ -786,6 +797,7 @@ async function findTicket(db: Db, op: TicketRef): Promise<TicketState | undefine
     returnedAt: row.returnedAt === null ? null : Number(row.returnedAt),
     readyAt: row.readyAt === null ? null : Number(row.readyAt),
     cancelledAt: row.cancelledAt === null ? null : Number(row.cancelledAt),
+    unrepairableReason: row.unrepairableReason,
     customerId: row.customerId,
   };
 }
@@ -1854,6 +1866,43 @@ export const ticketCancelledRule: Rule = async (op, ctx) => {
   await requireWithinLimit(op, ctx, REPAIR_PERMISSION.cancel, counted);
 };
 
+/**
+ * Tidak dapat diperbaiki: only by whoever holds the servisan, once work started, with a photo taken
+ * since then. It charges the store's own fee and nothing else, so a technician never sets what a
+ * customer pays: one the store has had, since a device offline may have known an older one.
+ */
+export const unrepairableMarkedRule: Rule = async (op, { db }) => {
+  const ticket = await loadTicket(db, op);
+  requireStep(ticket, 'giveUp', ticket, op.type);
+  if (ticket.technicianId !== op.userId) {
+    throw invalidTransition(ticket, op.type, 'takenElsewhere', 'someone else holds it');
+  }
+  if (!(await hasWorkPhoto(db, op, 'after', await lastStartedAt(db, op)))) {
+    throw missingPhotos('after', `ticket ${ticket.ticketNumber} has no photo of why`);
+  }
+  const { fee } = payloadOf<Payload<typeof unrepairableMarkedPayload>>(op);
+  const versions = [
+    NO_CANCEL_FEES,
+    ...(await pastPayloads<Partial<CancelFees>>(db, REPAIR_OP.storeCancelFeesChanged, storeOf(op))),
+  ];
+  const known = versions.some(({ unrepairable = 0 }) =>
+    // Capped at the price as it stands here, or not at all: a price another device added since.
+    [ticket.quoteTotal, 0].some(
+      (quoteTotal) =>
+        unrepairableFee(
+          { claimOfTicketId: ticket.claimOfTicketId, quoteTotal },
+          { unrepairable },
+        ) === fee,
+    ),
+  );
+  if (!known) {
+    throw refuse('unrepairableFeeChanged', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'fee', issue: `the store never had a fee of ${fee}` },
+    });
+  }
+};
+
 /** Whether the ticket was finished (`finishedRepair`), read from its history. */
 async function finishedOf(db: Db, ref: TicketRef, ticket: TicketState): Promise<boolean> {
   const events = await db
@@ -1864,6 +1913,7 @@ async function finishedOf(db: Db, ref: TicketRef, ticket: TicketState): Promise<
     .execute();
   return finishedRepair({
     outcome: ticket.outcome,
+    unrepairableReason: ticket.unrepairableReason,
     events: events.map((event) => ({
       id: event.id,
       kind: event.kind,
@@ -1885,7 +1935,7 @@ async function cancelBasis(db: Db, ref: TicketRef, ticket: TicketState): Promise
 async function standardFeeOf(db: Db, ref: TicketRef, ticket: TicketState): Promise<number> {
   const fees = await db
     .selectFrom('repairStoreCancelFees')
-    .select(['beforeWork', 'afterWork'])
+    .select(['beforeWork', 'afterWork', 'unrepairable'])
     .where('storeId', '=', storeOf(ref))
     .executeTakeFirst();
   return standardCancelFee(
@@ -1893,10 +1943,9 @@ async function standardFeeOf(db: Db, ref: TicketRef, ticket: TicketState): Promi
       workStarted: (await lastStartedAt(db, ref)) > 0,
       claimOfTicketId: ticket.claimOfTicketId,
       quoteTotal: ticket.quoteTotal,
+      unrepairableReason: ticket.unrepairableReason,
     },
-    fees === undefined
-      ? NO_CANCEL_FEES
-      : { beforeWork: Number(fees.beforeWork), afterWork: Number(fees.afterWork) },
+    fees === undefined ? NO_CANCEL_FEES : cancelFeesOf(fees),
   );
 }
 

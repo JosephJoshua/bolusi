@@ -14,7 +14,12 @@ import {
 
 import type { MoneyDatabase } from '../money/schema.js';
 import { paidOnDocumentSql, reducedOnDocumentSql } from '../money/queries.js';
-import { REPAIR_OP, type DeviceLocation, type RepairOutcome } from './constants.js';
+import {
+  REPAIR_OP,
+  type DeviceLocation,
+  type RepairOutcome,
+  type UnrepairableReason,
+} from './constants.js';
 import { ticketStatus } from './flows.js';
 import { warrantyUntil, type RecordedRepairType } from './intake-options.js';
 import { REPAIR_DOCUMENT_KIND, ticketCharge } from './money-document.js';
@@ -30,6 +35,7 @@ const STEP_OF_EVENT: Readonly<Record<string, RepairStatusStep>> = {
   [REPAIR_OP.workPaused]: 'waiting_for_parts',
   [REPAIR_OP.markedRepaired]: 'repaired',
   [REPAIR_OP.ticketCancelled]: 'cancelled',
+  [REPAIR_OP.unrepairableMarked]: 'unrepairable',
   [REPAIR_OP.deviceReturned]: 'returned',
   [REPAIR_OP.deviceReleased]: 'released',
   [REPAIR_OP.deviceLost]: 'lost',
@@ -164,6 +170,7 @@ export async function readCustomerStatus(
       'location',
       'quoteTotal',
       'cancelFee',
+      'unrepairableReason',
       'estimatedReadyAt',
       'returnedAt',
       'repairTypesJson',
@@ -259,6 +266,7 @@ export async function readCustomerStatus(
     status: ticketStatus({
       outcome: ticket.outcome as RepairOutcome,
       location: ticket.location as DeviceLocation,
+      unrepairableReason: ticket.unrepairableReason as UnrepairableReason | null,
     }),
     steps,
     estimatedReadyAt: numOrNull(ticket.estimatedReadyAt),

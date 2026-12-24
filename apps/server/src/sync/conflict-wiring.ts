@@ -71,6 +71,7 @@ import {
   REPAIR_ACCESSORY_REMOVED,
   REPAIR_BELOW_LIST,
   REPAIR_CANCEL_FEE_LOW,
+  REPAIR_UNREPAIRABLE,
   REPAIR_CLAIM_ARRIVED_LATE,
   REPAIR_CLAIM_PART_MISSING,
   REPAIR_PART_AFTER_CANCEL,
@@ -210,6 +211,7 @@ export function buildConflictDetection(deps: ConflictDetectionWiringDeps): Detec
       REPAIR_ACCESSORY_REMOVED,
       REPAIR_NO_REPAIR_TYPE,
       REPAIR_CANCEL_FEE_LOW,
+      REPAIR_UNREPAIRABLE,
       REPAIR_CLAIM_ARRIVED_LATE,
       // A failed part nobody put into Rusak comes first: that part is lost if nobody looks for it,
       // while one that keeps failing is flagged again by the next claim.

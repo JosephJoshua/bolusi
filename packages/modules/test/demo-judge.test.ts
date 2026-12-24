@@ -34,7 +34,7 @@ describe('the made-up store', () => {
       code: 'PERMISSION_DENIED',
     });
     await expect(
-      technician.run('setCancelFees', { beforeWork: 0, afterWork: 0 } as never),
+      technician.run('setCancelFees', { beforeWork: 0, afterWork: 0, unrepairable: 0 } as never),
     ).rejects.toMatchObject({ code: 'PERMISSION_DENIED' });
   });
 

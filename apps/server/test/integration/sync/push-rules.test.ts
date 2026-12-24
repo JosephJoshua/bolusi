@@ -584,10 +584,11 @@ describe('owner-only prices and settings', () => {
     const setFees = (entityId: string) =>
       builder.append({
         type: 'repair.store_cancel_fees_changed',
+        schemaVersion: 2,
         entityType: 'repair_store_cancel_fees',
         entityId,
         storeId: world.storeId,
-        payload: { beforeWork: 0, afterWork: 50_000 },
+        payload: { beforeWork: 0, afterWork: 50_000, unrepairable: 0 },
       });
 
     const result = await push(world, [setFees(testId(3344)), setFees(world.storeId)]);

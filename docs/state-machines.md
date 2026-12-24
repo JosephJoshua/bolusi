@@ -55,6 +55,8 @@ stateDiagram-v2
   received --> cancelled: ticket_cancelled (owner/Manajer, or approved request)
   in_repair --> cancelled
   waiting_for_parts --> cancelled
+  in_repair --> cancelled: unrepairable_marked (its technician, with a photo)
+  waiting_for_parts --> cancelled: unrepairable_marked
   repaired --> cancelled: only if never handed over
   repaired --> handedOver: device_returned (paid or Bayar nanti, checks done)
   cancelled --> handedOver: device_returned (fee settled)

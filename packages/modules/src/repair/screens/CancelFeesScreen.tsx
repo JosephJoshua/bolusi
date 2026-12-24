@@ -1,6 +1,6 @@
 /**
  * CancelFeesScreen — what a cancelled servisan costs the customer at this store: one fee before work
- * starts and one once it has. The owner fills them in here; whoever cancels gets the right one filled
+ * starts, one once it has, and one for a phone its technician could not repair. The owner fills them in here; whoever cancels gets the right one filled
  * in and may still change it, with the reason on record. Leaving with unsaved changes asks first.
  */
 import { formatMoney } from '@bolusi/i18n';
@@ -61,6 +61,7 @@ function moneyText(amount: number | null): string {
 const FIELDS: readonly { readonly key: keyof CancelFees; readonly label: RepairKey }[] = [
   { key: 'beforeWork', label: 'repair.fees.beforeWork' },
   { key: 'afterWork', label: 'repair.fees.afterWork' },
+  { key: 'unrepairable', label: 'repair.fees.unrepairable' },
 ];
 
 function FeesForm({

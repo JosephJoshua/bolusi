@@ -53,6 +53,8 @@ import {
   type DeviceLocation,
   type RepairOutcome,
   type WorkPhotoStage,
+  CANCEL_KINDS,
+  type UnrepairableReason,
 } from './constants.js';
 import type { ClaimReason } from './claim-reason.js';
 import { catalogKeys } from './device-models.js';
@@ -113,6 +115,7 @@ export const repairTicketsTable: ProjectionTableManifest = {
     intake_photos_json: 'text',
     cancel_fee: 'integer',
     cancel_standard_fee: 'integer',
+    unrepairable_reason: 'text',
     cancelled_by: 'text',
     cancelled_at: 'integer',
     down_payment: 'integer',
@@ -231,6 +234,7 @@ export const repairStoreCancelFeesTable: ProjectionTableManifest = {
     tenant_id: 'text',
     before_work: 'integer',
     after_work: 'integer',
+    unrepairable: 'integer',
     updated_by: 'text',
     updated_at: 'integer',
   },
@@ -622,6 +626,7 @@ type TicketChange = Partial<{
   returnedAt: number | RawBuilder<number>;
   cancelFee: number | null;
   cancelStandardFee: number | null;
+  unrepairableReason: UnrepairableReason | null;
   cancelledBy: string | null;
   cancelledAt: number | null;
   downPayment: number | null;
@@ -649,6 +654,7 @@ const UNCANCEL = {
   uncancels: true,
   cancelFee: null,
   cancelStandardFee: null,
+  unrepairableReason: null,
   cancelledBy: null,
   cancelledAt: null,
 } as const satisfies TicketChange;
@@ -699,6 +705,18 @@ const TICKET_CHANGES: Readonly<Record<string, (event: TicketEvent) => TicketChan
     outcomeNote: detail['reason'] as string,
     cancelFee: (detail['fee'] as number | undefined) ?? null,
     cancelStandardFee: (detail['standardFee'] as number | undefined) ?? null,
+    unrepairableReason: null,
+    cancelledBy: actorId,
+    cancelledAt: at,
+    readyAt: at,
+  }),
+  // It charges exactly the store's own fee for it, so both fees are the same.
+  [REPAIR_OP.unrepairableMarked]: ({ detail, actorId, at }) => ({
+    outcome: 'cancelled',
+    outcomeNote: detail['note'] as string,
+    cancelFee: detail['fee'] as number,
+    cancelStandardFee: detail['fee'] as number,
+    unrepairableReason: detail['unrepairable'] as UnrepairableReason,
     cancelledBy: actorId,
     cancelledAt: at,
     readyAt: at,
@@ -842,6 +860,7 @@ const OUTCOME_KINDS = [
   REPAIR_OP.workPaused,
   REPAIR_OP.markedRepaired,
   REPAIR_OP.ticketCancelled,
+  REPAIR_OP.unrepairableMarked,
   REPAIR_OP.cancelFeeChanged,
   REPAIR_OP.changeReverted,
   REPAIR_OP.ticketReopened,
@@ -857,6 +876,7 @@ const OUTCOME_FIELDS = [
   'readyAt',
   'cancelFee',
   'cancelStandardFee',
+  'unrepairableReason',
   'cancelledBy',
   'cancelledAt',
 ] as const;
@@ -1175,6 +1195,7 @@ export const ticketOpenedApplier: ProjectionApplier<RepairDatabase> = async (db,
       intakePhotosJson: intakePhotos === null ? null : canonicalJson(intakePhotos),
       cancelFee: null,
       cancelStandardFee: null,
+      unrepairableReason: null,
       cancelledBy: null,
       cancelledAt: null,
       downPayment: null,
@@ -1348,6 +1369,17 @@ export const ticketCancelledApplier: ProjectionApplier<RepairDatabase> = async (
     fee === undefined ? { reason } : { reason, fee, standardFee: standardFee ?? null },
   );
   // An owner's later fee change signed on a phone whose clock ran behind folded first, and waited.
+  await settleCancelFee(db, op.entityId, storeIdOf(op), op.timestamp);
+};
+
+/** Tidak dapat diperbaiki: the technician's reason, note and the fee it costs. */
+export const unrepairableMarkedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  const { reason, note, fee } = payloadOf<{
+    reason: UnrepairableReason;
+    note: string;
+    fee: number;
+  }>(op);
+  await changeTicket(db, op, { unrepairable: reason, note, fee });
   await settleCancelFee(db, op.entityId, storeIdOf(op), op.timestamp);
 };
 
@@ -1693,7 +1725,7 @@ export const ticketReopenedApplier: ProjectionApplier<RepairDatabase> = async (d
 export function stateBeforeLatestCancel(
   events: Parameters<typeof workStateAfter>[0],
 ): ReturnType<typeof workStateAfter> {
-  const cancels = events.filter((event) => event.kind === REPAIR_OP.ticketCancelled);
+  const cancels = events.filter((event) => CANCEL_KINDS.includes(event.kind));
   const cancel = cancels.length === 0 ? -1 : events.indexOf(cancels.at(-1)!);
   return workStateAfter(cancel === -1 ? events : events.slice(0, cancel));
 }
@@ -1955,8 +1987,22 @@ export const storeIntakeOptionsChangedApplier: ProjectionApplier<RepairDatabase>
 export const storeCancelFeesChangedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
   const storeId = storeIdOf(op);
   if (op.entityId !== storeId) return;
-  const { beforeWork, afterWork } = payloadOf<{ beforeWork: number; afterWork: number }>(op);
-  const values = { beforeWork, afterWork, updatedBy: op.userId, updatedAt: op.timestamp };
+  const {
+    beforeWork,
+    afterWork,
+    unrepairable = 0,
+  } = payloadOf<{
+    beforeWork: number;
+    afterWork: number;
+    unrepairable?: number;
+  }>(op);
+  const values = {
+    beforeWork,
+    afterWork,
+    unrepairable,
+    updatedBy: op.userId,
+    updatedAt: op.timestamp,
+  };
   await db
     .insertInto('repairStoreCancelFees')
     .values({ storeId, tenantId: op.tenantId, ...values })

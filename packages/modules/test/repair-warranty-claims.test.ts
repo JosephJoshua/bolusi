@@ -284,7 +284,11 @@ describe('whose phone, and when', () => {
 
   test('cancelling a claim costs nothing unless the owner sets a fee', async () => {
     const h = await harness(6210);
-    await h.run('setCancelFees', { beforeWork: 10_000, afterWork: 50_000 }, h.storeOwnerId);
+    await h.run(
+      'setCancelFees',
+      { beforeWork: 10_000, afterWork: 50_000, unrepairable: 0 },
+      h.storeOwnerId,
+    );
     const free = await claim(h, await pickedUp(h), h.cashierId);
     await h.run('cancelTicket', { ticketId: free, reason: 'Tidak jadi' }, h.storeOwnerId);
     expect((await ticket(h, free)).cancelFee).toBe(0);

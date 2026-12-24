@@ -28,6 +28,7 @@ export type HandoverTicket = Pick<
   | 'customerId'
   | 'outcome'
   | 'peripherals'
+  | 'unrepairableReason'
   | 'quoteTotal'
   | 'cancelFee'
   | 'reduced'

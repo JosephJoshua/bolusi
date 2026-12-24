@@ -76,7 +76,7 @@ import {
 import { flaggedMissing, lastCheckText, showsPhoneCheck } from '../phone-check.js';
 import { SEARCH_TICKETS_MAX, type PhoneCheckRow, type TicketSummaryRow } from '../queries.js';
 import { tn } from '../i18n.js';
-import { reminderNthLine, statusLabel } from '../labels.js';
+import { reminderNthLine, statusLabel, outcomeText } from '../labels.js';
 import { readApprovals, useRepairQuery, useRepairRuntime, type RepairRuntime } from '../runtime.js';
 import { useNextTicket } from '../queue-hooks.js';
 import { TechnicianWorkDialog } from './TechnicianWork.js';
@@ -880,7 +880,7 @@ function boardColumns({
       cell: ({ row: { original: row } }) => (
         <TwoLines
           first={device(row)}
-          second={showCancel ? (row.outcomeNote ?? '') : row.complaint}
+          second={showCancel ? (outcomeText(row) ?? '') : row.complaint}
         />
       ),
     },

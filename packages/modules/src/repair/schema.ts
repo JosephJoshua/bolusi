@@ -65,6 +65,8 @@ export interface RepairTicketsTable {
    */
   cancelFee: number | null;
   cancelStandardFee: number | null;
+  /** Why its technician could not repair it (an `UnrepairableReason`); null on any other. */
+  unrepairableReason: string | null;
   cancelledBy: string | null;
   cancelledAt: number | null;
   /** Integer IDR the customer paid up front; null when nothing was. Not a cash ledger. */
@@ -165,6 +167,7 @@ export interface RepairStoreCancelFeesTable {
   beforeWork: number;
   /** Once a technician has started work on it. */
   afterWork: number;
+  unrepairable: number;
   updatedBy: string;
   updatedAt: number;
 }

@@ -7,7 +7,7 @@ import {
 } from '../screen-kit/sheet.js';
 import { amountOwed, ticketStatus } from './flows.js';
 import { tn } from './i18n.js';
-import { statusLabel } from './labels.js';
+import { statusLabel, outcomeText } from './labels.js';
 import { gradesInOrder, priceGrid, type PriceGridLine } from './price-grid.js';
 import type { PriceRow } from './price-rows.js';
 import {
@@ -53,7 +53,7 @@ export function ticketSheet(part: string | null): Sheet<TicketSummaryRow> {
         value: (row) => row.cancelledByName,
       },
       { kind: 'rp', header: tn('repair.sheet.cancelFee'), value: (row) => row.cancelFee },
-      { kind: 'text', header: tn('repair.sheet.note'), value: (row) => row.outcomeNote },
+      { kind: 'text', header: tn('repair.sheet.note'), value: outcomeText },
     ],
   };
 }

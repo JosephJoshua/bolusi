@@ -58,7 +58,7 @@ async function ticket(h: RepairHarness, ticketId: string) {
   return (await h.query('getTicket', { ticketId }, h.cashierId)).rows[0];
 }
 
-const FEES = { beforeWork: 10_000, afterWork: 50_000 };
+const FEES = { beforeWork: 10_000, afterWork: 50_000, unrepairable: 0 };
 
 describe('who may cancel', () => {
   test('a cashier and a technician are refused; a store owner and the owner may cancel', async () => {
@@ -116,6 +116,7 @@ describe('the store’s cancellation fees', () => {
     expect((await h.query('cancelFees', {}, h.cashierId)).rows[0]).toStrictEqual({
       beforeWork: 0,
       afterWork: 0,
+      unrepairable: 0,
     });
     await expectCode(h.run('setCancelFees', FEES, h.cashierId), 'PERMISSION_DENIED');
     await expectCode(h.run('setCancelFees', FEES, h.technicianId), 'PERMISSION_DENIED');
@@ -128,9 +129,9 @@ describe('the store’s cancellation fees', () => {
   test('a fee is whole rupiah, never negative, never above the price cap', async () => {
     const h = await harness(5104);
     for (const bad of [
-      { beforeWork: -1, afterWork: 0 },
-      { beforeWork: 0, afterWork: 1.5 },
-      { beforeWork: 0, afterWork: 1_000_000_000_001 },
+      { beforeWork: -1, afterWork: 0, unrepairable: 0 },
+      { beforeWork: 0, afterWork: 1.5, unrepairable: 0 },
+      { beforeWork: 0, afterWork: 1_000_000_000_001, unrepairable: 0 },
     ]) {
       await expectCode(h.run('setCancelFees', bad, h.storeOwnerId), 'VALIDATION_FAILED');
     }
@@ -200,7 +201,11 @@ describe('what a cancel charges', () => {
       { ticketId, reason: 'Sparepart tidak ada, biaya dibebaskan', fee: 0 },
       h.storeOwnerId,
     );
-    await h.run('setCancelFees', { beforeWork: 0, afterWork: 75_000 }, h.storeOwnerId);
+    await h.run(
+      'setCancelFees',
+      { beforeWork: 0, afterWork: 75_000, unrepairable: 0 },
+      h.storeOwnerId,
+    );
 
     const row = await ticket(h, ticketId);
     expect(row).toMatchObject({ cancelFee: 0, cancelStandardFee: 50_000 });
@@ -215,7 +220,11 @@ describe('what a cancel charges', () => {
   test('a cancel naming a standard fee the store never had is refused by its rule', async () => {
     const a = await harness(5130);
     const server = await peer(a, 5131);
-    await a.run('setCancelFees', { beforeWork: 25_000, afterWork: 50_000 }, a.storeOwnerId);
+    await a.run(
+      'setCancelFees',
+      { beforeWork: 25_000, afterWork: 50_000, unrepairable: 0 },
+      a.storeOwnerId,
+    );
     const ticketId = await openTicket(a);
     await a.run('cancelTicket', { ticketId, reason: 'Batal', fee: 0 }, a.storeOwnerId);
     const ops = await a.ownOps();
@@ -238,12 +247,20 @@ describe('what a cancel charges', () => {
   test('a cancel made offline before the owner changed the fees still counts', async () => {
     const a = await harness(5132);
     const server = await peer(a, 5133);
-    await a.run('setCancelFees', { beforeWork: 25_000, afterWork: 50_000 }, a.storeOwnerId);
+    await a.run(
+      'setCancelFees',
+      { beforeWork: 25_000, afterWork: 50_000, unrepairable: 0 },
+      a.storeOwnerId,
+    );
     const ticketId = await openTicket(a);
     await a.run('cancelTicket', { ticketId, reason: 'Batal' }, a.storeOwnerId);
     const cancel = (await a.ownOps()).at(-1)!;
     // The owner raised the fees before the cancel reached the server.
-    await a.run('setCancelFees', { beforeWork: 40_000, afterWork: 60_000 }, a.storeOwnerId);
+    await a.run(
+      'setCancelFees',
+      { beforeWork: 40_000, afterWork: 60_000, unrepairable: 0 },
+      a.storeOwnerId,
+    );
     let arrival = 0;
     for (const op of await a.ownOps()) {
       if (op.id !== cancel.id) await server.deliverPulled(op, (arrival += 1));
@@ -257,7 +274,11 @@ describe('never more than the repair', () => {
   // Joseph, 2026-11-01: no customer pays more to cancel than to repair.
   test('the store’s fee stops at the agreed repair price; with no price yet it stands', async () => {
     const h = await harness(5134);
-    await h.run('setCancelFees', { beforeWork: 80_000, afterWork: 160_000 }, h.storeOwnerId);
+    await h.run(
+      'setCancelFees',
+      { beforeWork: 80_000, afterWork: 160_000, unrepairable: 0 },
+      h.storeOwnerId,
+    );
     const cheap = (
       (await h.run(
         'openTicket',
@@ -298,7 +319,11 @@ describe('never more than the repair', () => {
   test('the server takes a capped cancel, and one from a phone that does not cap yet', async () => {
     const a = await harness(5135);
     const server = await peer(a, 5136);
-    await a.run('setCancelFees', { beforeWork: 80_000, afterWork: 0 }, a.storeOwnerId);
+    await a.run(
+      'setCancelFees',
+      { beforeWork: 80_000, afterWork: 0, unrepairable: 0 },
+      a.storeOwnerId,
+    );
     const { ticketId } = (await a.run(
       'openTicket',
       intake(a, { quoteLines: [{ kind: 'labour', description: 'Ganti tombol', amount: 50_000 }] }),
@@ -430,7 +455,7 @@ describe('folding on another device', () => {
     await storeCancelFeesChangedApplier(h.db as never, {
       ...changed!,
       entityId: '01920000-0000-7000-8000-00000000beef',
-      payload: { beforeWork: 1, afterWork: 1 },
+      payload: { beforeWork: 1, afterWork: 1, unrepairable: 0 },
     });
     expect((await h.query('cancelFees', {}, h.cashierId)).rows[0]).toStrictEqual(FEES);
     const n = await sql<{ n: number }>`SELECT COUNT(*) AS n FROM repair_store_cancel_fees`.execute(

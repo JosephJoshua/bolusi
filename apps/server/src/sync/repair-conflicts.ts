@@ -86,6 +86,19 @@ export const REPAIR_CANCEL_FEE_LOW: InvariantCheck = {
 };
 
 /**
+ * `repair:unrepairable`: a technician gave a phone back as beyond repair (owner decision 2026-12-24).
+ * It stands at once; an owner or Manajer looks at each, since a phone fixed off the books would look
+ * the same. One waiting flag per servisan.
+ */
+export const REPAIR_UNREPAIRABLE: InvariantCheck = {
+  name: 'repair:unrepairable',
+  appliesTo: [REPAIR_OP.unrepairableMarked],
+  conflictKey: REPAIR_CONFLICT_KEY.unrepairable,
+  severity: 'significant',
+  fires: (db, op) => noneWaiting(db, REPAIR_CONFLICT_KEY.unrepairable, op.entityId),
+};
+
+/**
  * `repair:accessory_removed`: Ubah data took an accessory off a servisan's intake list, so the
  * handover no longer asks for it (owner decision 2026-12-09). An owner checks who removed what.
  */

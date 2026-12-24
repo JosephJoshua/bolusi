@@ -1226,10 +1226,10 @@ function FlaggedPhoto({
   photo,
   testID,
 }: {
-  readonly photo: MediaRef;
+  readonly photo: MediaRef | ThumbnailRef;
   readonly testID: string;
 }): React.JSX.Element {
-  const state = useRepairThumbnail(capturedThumbnailRef(photo));
+  const state = useRepairThumbnail('kind' in photo ? photo : capturedThumbnailRef(photo));
   return <ThumbnailView state={state} full testID={testID} />;
 }
 

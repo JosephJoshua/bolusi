@@ -4,12 +4,16 @@
  * refusal shown when it fails, and calls `onDone` when it lands.
  */
 import { formatMoney, t } from '@bolusi/i18n';
+import type { MediaRef } from '@bolusi/schemas';
 import {
+  Banner,
   CoachedView,
   color,
   Fact,
   FactGrid,
   Icon,
+  IconChoice,
+  type IconName,
   ListRow,
   numeric,
   PhotoSlot,
@@ -29,20 +33,31 @@ import {
   bleedMargins,
   useBleed,
 } from '@bolusi/ui';
-import { useState } from 'react';
+import { useState, type Dispatch, type SetStateAction } from 'react';
 import { StyleSheet, View } from 'react-native';
 
-import { WORK_PHOTOS_MAX, type WorkPhotoStage } from '../constants.js';
+import {
+  UNREPAIRABLE_REASONS,
+  WORK_PHOTOS_MAX,
+  type UnrepairableReason,
+  type WorkPhotoStage,
+} from '../constants.js';
 import { useChangeCancelFee, type CancelFeeTicket } from '../cancel-fee-ask.js';
 import { useDownPaymentForm } from '../down-payment-form.js';
 import { type QuoteLineRow, type TicketDetailRow } from '../queries.js';
-import { type BulkOutcome, type BulkRow, type DiscardGuard } from '../../screen-kit/index.js';
+import {
+  type ActionRunner,
+  type BulkOutcome,
+  type BulkRow,
+  type DiscardGuard,
+} from '../../screen-kit/index.js';
 import { groupedRupiah } from '../../shared/rupiah.js';
 
 import { useAssignMany, useAssignTechnician } from '../assign-technician.js';
 import { useCancelTicket } from '../cancel-ticket.js';
 import {
   useMarkLost,
+  useMarkUnrepairable,
   useReleaseDevice,
   useReopenCancelled,
   useUndoHandover,
@@ -55,8 +70,13 @@ import type { ClaimReason } from '../claim-reason.js';
 import { ClaimReasonPicker } from './ClaimReasonPicker.js';
 import { GradePicker } from './GradePicker.js';
 import { useDecideProposal, usePriceChange, type PriceChangeDone } from '../price-change.js';
-import { tn } from '../i18n.js';
-import { PRICE_KIND_KEY, optionLabel, technicianFacts } from '../labels.js';
+import { tn, type RepairKey } from '../i18n.js';
+import {
+  PRICE_KIND_KEY,
+  optionLabel,
+  technicianFacts,
+  unrepairableReasonLabel,
+} from '../labels.js';
 import {
   acceptsRupiahText,
   capturedThumbnailRef,
@@ -115,7 +135,6 @@ export function WorkPhotosStep({
   readonly claimOf: string | null;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
-  const runtime = useRepairRuntime();
   const { runner, photos, setPhotos, note, setNote, claimReason, missing, copy, dirty, submit } =
     useWorkPhotos(ticketId, stage, claimOf, onDone);
   const discard = useDiscardConfirm({
@@ -124,15 +143,6 @@ export function WorkPhotosStep({
     onRegisterDiscardGuard,
     testID,
   });
-
-  const takePhoto = (): void => {
-    void runner
-      .run(() => runtime.capturePhoto({ title: tn(copy.shot, { n: photos.length + 1 }) }))
-      .then((captured) => {
-        if (captured !== undefined && captured !== null)
-          setPhotos((current) => [...current, captured.mediaRef]);
-      });
-  };
 
   return (
     <FlowScreen
@@ -158,27 +168,7 @@ export function WorkPhotosStep({
       <Text style={claimReason === null ? repairStyles.muted : styles.photoLabel}>
         {tn(copy.hint)}
       </Text>
-      <View style={repairStyles.gap}>
-        <TileGrid testID={`${testID}.grid`}>
-          {photos.map((photo, index) => (
-            <PhotoThumb
-              key={photo.mediaId}
-              photo={capturedThumbnailRef(photo)}
-              testID={`${testID}.photo.${index}`}
-            />
-          ))}
-          {photos.length < WORK_PHOTOS_MAX ? (
-            <PhotoSlot
-              key="take"
-              label={tn(copy.shot, { n: photos.length + 1 })}
-              image={null}
-              actionLabel={tn('repair.photo.take')}
-              onPress={takePhoto}
-              testID={`${testID}.take`}
-            />
-          ) : null}
-        </TileGrid>
-      </View>
+      <WorkPhotoGrid {...{ photos, setPhotos, runner }} shot={copy.shot} testID={testID} />
       {stage === 'after' ? (
         <View style={repairStyles.gap}>
           <TextInput
@@ -190,6 +180,148 @@ export function WorkPhotosStep({
           />
         </View>
       ) : null}
+    </FlowScreen>
+  );
+}
+
+/** The photos taken so far, and the tile that takes the next one. */
+function WorkPhotoGrid({
+  photos,
+  setPhotos,
+  runner,
+  shot,
+  testID,
+}: {
+  readonly photos: readonly MediaRef[];
+  readonly setPhotos: Dispatch<SetStateAction<readonly MediaRef[]>>;
+  readonly runner: ActionRunner;
+  /** What each photo is called: "Foto sesudah {n}". */
+  readonly shot: RepairKey;
+  readonly testID: string;
+}): React.JSX.Element {
+  const runtime = useRepairRuntime();
+  const takePhoto = (): void => {
+    void runner
+      .run(() => runtime.capturePhoto({ title: tn(shot, { n: photos.length + 1 }) }))
+      .then((captured) => {
+        if (captured !== undefined && captured !== null)
+          setPhotos((current) => [...current, captured.mediaRef]);
+      });
+  };
+  return (
+    <View style={repairStyles.gap}>
+      <TileGrid testID={`${testID}.grid`}>
+        {photos.map((photo, index) => (
+          <PhotoThumb
+            key={photo.mediaId}
+            photo={capturedThumbnailRef(photo)}
+            testID={`${testID}.photo.${index}`}
+          />
+        ))}
+        {photos.length < WORK_PHOTOS_MAX ? (
+          <PhotoSlot
+            key="take"
+            label={tn(shot, { n: photos.length + 1 })}
+            image={null}
+            actionLabel={tn('repair.photo.take')}
+            onPress={takePhoto}
+            testID={`${testID}.take`}
+          />
+        ) : null}
+      </TileGrid>
+    </View>
+  );
+}
+
+// ── beyond repair ─────────────────────────────────────────────────────────────────────────
+
+const UNREPAIRABLE_ICON: Readonly<Record<UnrepairableReason, IconName>> = {
+  board: 'boardFault',
+  water: 'water',
+  noPart: 'partFault',
+  accountLocked: 'phoneLocked',
+  other: 'edit',
+};
+
+/** Tidak dapat diperbaiki: why, a photo of it, and what the customer pays. */
+export function UnrepairableStep({
+  chrome,
+  ticket,
+  stale,
+  onDone,
+  onCancel,
+  onRegisterDiscardGuard,
+  testID = 'repair.unrepairable',
+}: Omit<StepProps, 'ticketId'> & {
+  readonly ticket: TicketDetailRow;
+  readonly testID?: string | undefined;
+}): React.JSX.Element {
+  const form = useMarkUnrepairable(ticket, onDone);
+  const { runner, missing } = form;
+  const discard = useDiscardConfirm({
+    dirty: stale === null && form.dirty,
+    onRegisterDiscardGuard,
+    testID,
+  });
+  // Another reason needs its words, so the field opens right under it; else they may follow the photos.
+  const renderNote = (needed: boolean): React.JSX.Element => (
+    <View style={repairStyles.gap}>
+      <TextInput
+        label={form.noteLabel}
+        value={form.note}
+        onChangeText={form.setNote}
+        multiline
+        autoFocus={needed}
+        testID={`${testID}.note`}
+      />
+    </View>
+  );
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tn('repair.unrepairable.title')}
+      onBack={() => discard.requestLeave(onCancel)}
+      primaryLabel={tn('repair.unrepairable.submit')}
+      onPrimary={form.submit}
+      primaryDisabled={missing !== null}
+      primaryHint={missing ?? undefined}
+      question={form.charges ?? undefined}
+      overlay={discard.overlay}
+      busy={runner.busy}
+      errorCode={runner.errorCode}
+      stale={stale}
+      onClearError={runner.clearError}
+      testID={testID}
+    >
+      {form.partsOut === null ? null : (
+        <View style={repairStyles.gap}>
+          <Banner variant="warning" message={form.partsOut} testID={`${testID}.partsOut`} />
+        </View>
+      )}
+      <IconChoice
+        label={tn('repair.unrepairable.ask')}
+        options={UNREPAIRABLE_REASONS.map((reason) => ({
+          value: reason,
+          icon: UNREPAIRABLE_ICON[reason],
+          label: unrepairableReasonLabel(reason),
+          hint: tn(`repair.unrepairable.hint.${reason}`),
+        }))}
+        value={form.reason}
+        onChange={form.setReason}
+        testID={`${testID}.reason`}
+      />
+      {form.noteNeeded ? renderNote(true) : null}
+      <Text style={[styles.photoLabel, styles.photosBelow]}>
+        {tn('repair.unrepairable.photoHint')}
+      </Text>
+      <WorkPhotoGrid
+        photos={form.photos}
+        setPhotos={form.setPhotos}
+        runner={runner}
+        shot="repair.unrepairable.shot"
+        testID={testID}
+      />
+      {form.noteNeeded ? null : renderNote(false)}
     </FlowScreen>
   );
 }
@@ -1524,6 +1656,7 @@ export function ProposalStep({
 
 const styles = StyleSheet.create({
   claimReason: { marginBottom: space.lg },
+  photosBelow: { marginTop: space.lg },
   photoLabel: { ...type.caption, color: color.textMuted },
   listedSection: { marginBottom: space['2xl'] },
   listedAmount: { ...type.body, ...numeric, color: color.text },

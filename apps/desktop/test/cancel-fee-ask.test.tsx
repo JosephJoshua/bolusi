@@ -32,7 +32,7 @@ const byTestId = (id: string): HTMLElement => screen.getByTestId(id);
 it('asks an owner for a cancelled servisan’s fee beyond the manager’s limit', async () => {
   const runtime = demoRepairRuntime('owner', { now: Date.now() });
   // Rp\u00A0150.000 after work: the manager may come down to Rp\u00A0100.000 alone.
-  await runtime.run('setCancelFees', { beforeWork: 0, afterWork: 150_000 });
+  await runtime.run('setCancelFees', { beforeWork: 0, afterWork: 150_000, unrepairable: 0 });
   await runtime.run('changeCancelFee', { ticketId: 't-5', fee: 150_000, reason: 'Biaya toko' });
   runtime.actAs('manager');
   render(

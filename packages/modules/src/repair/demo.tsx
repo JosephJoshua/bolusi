@@ -109,6 +109,7 @@ import {
   ownershipVideoSlot,
   type MessageFailure,
   type RepairOutcome,
+  type UnrepairableReason,
 } from './constants.js';
 import type { ClaimReason } from './claim-reason.js';
 import { replacedPayment, sortedSkills } from './commands.js';
@@ -183,7 +184,7 @@ import type {
   TicketSummaryRow,
   TicketPhotoRow,
 } from './queries.js';
-import { standardCancelFee } from './queries.js';
+import { standardCancelFee, unrepairableFee } from './queries.js';
 import type { RepairPrinting, RepairRuntime } from './runtime.js';
 import type { WhatsAppNumberPort } from './whatsapp-number.js';
 import { refundsFor } from './commands.js';
@@ -542,7 +543,14 @@ function ticket(spec: {
   hoursAgo: number;
   extraPhotos?: TicketPhotoRow[];
   location?: TicketDetailRow['location'];
-  cancel?: { fee: number; standardFee: number; by: string; reason: string; hoursAgo: number };
+  cancel?: {
+    fee: number;
+    standardFee: number;
+    by: string;
+    reason: string;
+    hoursAgo: number;
+    unrepairable?: UnrepairableReason;
+  };
   downPayment?: number;
   returnedBy?: string;
   /** Hours since it was marked repaired; a cancel is ready to collect when it was cancelled. */
@@ -581,6 +589,7 @@ function ticket(spec: {
     updatedAt: createdAt,
     cancelFee: spec.cancel?.fee ?? null,
     cancelStandardFee: spec.cancel?.standardFee ?? null,
+    unrepairableReason: spec.cancel?.unrepairable ?? null,
     cancelledBy: spec.cancel?.by ?? null,
     cancelledByName: spec.cancel === undefined ? null : (DEMO_NAMES.get(spec.cancel.by) ?? null),
     cancelledAt: spec.cancel === undefined ? null : HARNESS_NOW - spec.cancel.hoursAgo * HOUR,
@@ -676,6 +685,7 @@ function demoRepairTypes(
 export const DEMO_FINISHED_UNTYPED_EVENT = 'ev-t-9-done';
 export const DEMO_ACCESSORY_REMOVED_EVENT = 'ev-t-2-corrected';
 export const DEMO_CANCEL_FEE_LOW_EVENT = 'ev-t-6-cancelled';
+export const DEMO_UNREPAIRABLE_EVENT = 'ev-t-14-unrepairable';
 
 /**
  * The history entries behind two flags: a priced servisan finished with no repair type, and the
@@ -697,6 +707,23 @@ function withFlaggedChanges(tickets: TicketDetailRow[]): TicketDetailRow[] {
             technicianName: null,
             at: t.cancelledAt,
             detail: { reason: t.outcomeNote ?? '', fee: t.cancelFee ?? 0 },
+          },
+        ],
+      };
+    }
+    if (t.id === 't-14' && t.cancelledAt !== null) {
+      return {
+        ...t,
+        events: [
+          ...t.events,
+          {
+            id: DEMO_UNREPAIRABLE_EVENT,
+            kind: 'repair.unrepairable_marked',
+            actorId: 'u-yosua',
+            actorName: t.cancelledByName,
+            technicianName: null,
+            at: t.cancelledAt,
+            detail: { unrepairable: t.unrepairableReason, note: t.outcomeNote ?? '', fee: 0 },
           },
         ],
       };
@@ -967,6 +994,35 @@ function seedTickets(settled = false): TicketDetailRow[] {
         // Picked up this morning: recent enough that an owner can still take the handover back.
         returnedHoursAgo: 2,
         extraPhotos: [photoRow('before:m12'), photoRow('after:m13')],
+      }),
+      // Its technician gave it back unrepaired: an owner checks each one.
+      ticket({
+        id: 't-14',
+        number: 'M4T-0002',
+        customer: 'Ruben Mandowen',
+        customerId: 'c-ruben',
+        phone: '0813-7012-4456',
+        brand: 'Infinix',
+        model: 'Hot 30',
+        color: 'Biru',
+        complaint: 'Mati total setelah jatuh ke laut',
+        outcome: 'cancelled',
+        technicianId: 'u-yosua',
+        lines: [line('labour', 'Servis mesin', 60_000)],
+        repairTypes: ['board'],
+        hoursAgo: 60,
+        location: 'returned',
+        returnedBy: 'u-siti',
+        returnedHoursAgo: 26,
+        extraPhotos: [photoRow('before:m18'), photoRow('after:m19')],
+        cancel: {
+          fee: 0,
+          standardFee: 0,
+          by: 'u-yosua',
+          reason: 'Jalur mesin sudah berkarat',
+          hoursAgo: 30,
+          unrepairable: 'water',
+        },
       }),
       // Yohanis came in three months ago with another phone: a regular, as his servisan shows.
       ticket({
@@ -1286,7 +1342,10 @@ function withTotals(row: TicketDetailRow): TicketDetailRow {
   return {
     ...row,
     quoteTotal: counted.reduce((sum, l) => sum + l.amount, 0),
-    pendingProposals: row.quoteLines.filter((l) => l.status === 'proposed').length,
+    pendingProposals:
+      row.outcome === 'cancelled'
+        ? 0
+        : row.quoteLines.filter((l) => l.status === 'proposed').length,
     reminders: reminded?.count ?? 0,
     remindedAt: reminded?.lastAt ?? null,
   };
@@ -1550,7 +1609,7 @@ export function demoRepairRuntime(
   let optionIds = 0;
   /** Each list the business saved, for what an earlier version of it had. */
   const savedLists: { readonly list: string; readonly items: readonly IntakeOption[] }[] = [];
-  let cancelFees = { beforeWork: 0, afterWork: 50_000 };
+  let cancelFees = { beforeWork: 0, afterWork: 50_000, unrepairable: 0 };
   let uncollectedLimit = DEFAULT_UNCOLLECTED_DAYS;
   let lateLimit = DEFAULT_LATE_DAYS;
   let storeMessages: StoreMessages = { sends: messaging, monthlyLimit: DEFAULT_MESSAGE_LIMIT };
@@ -1814,6 +1873,7 @@ export function demoRepairRuntime(
       updatedAt: t.updatedAt,
       cancelFee: t.cancelFee,
       cancelStandardFee: t.cancelStandardFee,
+      unrepairableReason: t.unrepairableReason,
       cancelledBy: t.cancelledBy,
       cancelledByName: t.cancelledByName,
       cancelledAt: t.cancelledAt,
@@ -2044,6 +2104,15 @@ export function demoRepairRuntime(
     nextTicketCounter: () => page([{ counter }]),
     intakeOptionSettings: () => page([options]),
     cancelFees: () => page([cancelFees]),
+    unrepairableCounts: (input) => {
+      const counts = new Map<string, number>();
+      for (const t of tickets) {
+        if (t.unrepairableReason === null || t.cancelledBy === null) continue;
+        if ((t.cancelledAt ?? 0) < Number(input['since'])) continue;
+        counts.set(t.cancelledBy, (counts.get(t.cancelledBy) ?? 0) + 1);
+      }
+      return page([...counts].map(([technicianId, count]) => ({ technicianId, count })));
+    },
     printSettings: () => page([printSettings]),
     uncollectedDays: () => page([{ days: uncollectedLimit }]),
     lateDays: () => page([{ days: lateLimit }]),
@@ -2454,6 +2523,45 @@ export function demoRepairRuntime(
       }
       return done;
     },
+    markUnrepairable: (input) => {
+      const t = find(String(input['ticketId']));
+      demoStep('giveUp', t);
+      const reason = input['reason'] as UnrepairableReason;
+      const note = String(input['note'] ?? '').trim();
+      const taken = input['photos'] as MediaRef[];
+      const fee = unrepairableFee(t, cancelFees);
+      noteBeforeCancel.set(t.id, t.outcomeNote);
+      const done = update(
+        t.id,
+        'repair.unrepairable_marked',
+        {
+          outcome: 'cancelled',
+          technicianId: actor.userId,
+          technicianName: actor.name,
+          outcomeNote: note,
+          cancelFee: fee,
+          cancelStandardFee: fee,
+          unrepairableReason: reason,
+          cancelledBy: actor.userId,
+          cancelledByName: actor.name,
+          cancelledAt: clock.tick(),
+          readyAt: clock.tick(),
+          photos: addPhotos(t, 'after', taken),
+        },
+        { unrepairable: reason, note, fee },
+        takenWith(t, 'after', taken),
+      );
+      conflicts.raise({
+        entryId: t.id,
+        opAId: find(t.id).events.at(-1)!.id,
+        detectedAt: clock.now(),
+        conflictKey: REPAIR_CONFLICT_KEY.unrepairable,
+        entityType: REPAIR_TICKET_ENTITY,
+        authors: [actor.userId],
+      });
+      notify();
+      return done;
+    },
     cancelTicket: (input) => {
       const t = find(String(input['ticketId']));
       demoStep('cancel', t);
@@ -2471,6 +2579,7 @@ export function demoRepairRuntime(
           outcomeNote: reason,
           cancelFee: fee,
           cancelStandardFee: standard,
+          unrepairableReason: null,
           cancelledBy: actor.userId,
           cancelledByName: actor.name,
           cancelledAt: clock.tick(),
@@ -2628,6 +2737,7 @@ export function demoRepairRuntime(
       cancelFees = {
         beforeWork: Number(input['beforeWork']),
         afterWork: Number(input['afterWork']),
+        unrepairable: Number(input['unrepairable']),
       };
       notify();
       return cancelFees;
@@ -2929,6 +3039,7 @@ export function demoRepairRuntime(
           readyAt,
           cancelFee: null,
           cancelStandardFee: null,
+          unrepairableReason: null,
           cancelledBy: null,
           cancelledByName: null,
           cancelledAt: null,
@@ -3632,6 +3743,15 @@ export function demoRepairRuntime(
         opAId: DEMO_CANCEL_FEE_LOW_EVENT,
         detectedAt: now - 100 * 60 * 60 * 1000,
         conflictKey: REPAIR_CONFLICT_KEY.cancelFeeLow,
+        entityType: REPAIR_TICKET_ENTITY,
+        authors: ['u-yosua'],
+      },
+      // A phone its technician gave back unrepaired.
+      {
+        entryId: 't-14',
+        opAId: DEMO_UNREPAIRABLE_EVENT,
+        detectedAt: now - 30 * 60 * 60 * 1000,
+        conflictKey: REPAIR_CONFLICT_KEY.unrepairable,
         entityType: REPAIR_TICKET_ENTITY,
         authors: ['u-yosua'],
       },

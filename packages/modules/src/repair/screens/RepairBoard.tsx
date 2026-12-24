@@ -85,7 +85,7 @@ import {
   type BoardView,
   type TicketStatus,
 } from '../flows.js';
-import { reminderStepLine, statusLabel } from '../labels.js';
+import { reminderStepLine, statusLabel, outcomeText } from '../labels.js';
 import { flaggedMissing, lastCheckText, showsPhoneCheck } from '../phone-check.js';
 import type { PhoneCheckRow } from '../queries.js';
 import { StatusChip, repairStyles } from './parts.js';
@@ -845,7 +845,7 @@ const TicketRow = memo(function TicketRow({
         ? (row.technicianName ?? tn('repair.ticket.unassigned'))
         : null;
   const details = [device, who].filter((s) => s !== null && s !== '').join(' · ');
-  const reason = showCancel ? row.outcomeNote : null;
+  const reason = showCancel ? outcomeText(row) : null;
   // Not yet sent is a quiet mark beside the number; a refusal keeps its chip, to open and fix.
   const syncKind = resolveSyncChip(syncStatuses);
   // A cancelled servisan costs the customer its fee, never the repair price (none before fees).

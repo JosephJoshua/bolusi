@@ -45,9 +45,11 @@ export interface TicketStepFacts {
   readonly pause: TicketStanding;
   /** Selesai. */
   readonly finish: TicketStanding;
+  /** Tidak dapat diperbaiki: only once work has started, so someone has looked inside. */
+  readonly giveUp: TicketStanding & HandedOver;
   /** Why a claim's phone came back, put right once it is finished. */
   readonly claimReason: TicketStanding & { readonly claimOfTicketId: string | null };
-  /** Work photos: before ones come with a (re)start, after ones with Selesai. */
+  /** Work photos: before ones come with a (re)start, after ones with Selesai or giving up. */
   readonly photos: TicketStanding & { readonly stage: 'before' | 'after' };
   /** Ubah harga, usul harga, and deciding a proposal. */
   readonly price: TicketStanding;
@@ -181,6 +183,12 @@ const GUARDS: {
   start: (t) => openIn(t, STARTABLE),
   pause: (t) => openIn(t, ['received', 'in_repair']),
   finish: (t) => openIn(t, ['in_repair']),
+  // Waiting for a part counts: the part may turn out not to exist.
+  giveUp: (t) =>
+    openIn(t, ['in_repair', 'waiting_for_parts']) ??
+    (t.returnedAt === null
+      ? null
+      : { reason: 'handedOverBefore', why: 'it was handed over before' }),
   // Whether the phone is still here or gone home: a wrong reason is often found later.
   claimReason: (t) =>
     closed(t) ??
@@ -189,7 +197,7 @@ const GUARDS: {
       : t.outcome === 'repaired'
         ? null
         : { reason: 'notFinished', why: `not allowed while ${t.outcome}` }),
-  photos: (t) => openIn(t, t.stage === 'before' ? STARTABLE : ['in_repair']),
+  photos: (t) => openIn(t, t.stage === 'before' ? STARTABLE : ['in_repair', 'waiting_for_parts']),
   price: open,
   repairTypes: (t) =>
     open(t) ??

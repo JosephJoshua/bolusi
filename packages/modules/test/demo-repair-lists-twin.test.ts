@@ -83,7 +83,8 @@ const discount = (s: Said, step: string, amount: number): Fields => ({
 
 const STEPS: Steps<TwinStore> = {
   // ── how the store works ──
-  'cancel fees': (w) => run(w, 'owner', 'setCancelFees', { beforeWork: 10_000, afterWork: 40_000 }),
+  'cancel fees': (w) =>
+    run(w, 'owner', 'setCancelFees', { beforeWork: 10_000, afterWork: 40_000, unrepairable: 0 }),
   'late days': (w) => run(w, 'owner', 'setLateDays', { days: 9 }),
   'uncollected days': (w) => run(w, 'owner', 'setUncollectedDays', { days: 21 }),
   'automatic messages': (w) =>
@@ -286,6 +287,19 @@ const STEPS: Steps<TwinStore> = {
   'cancelled again': (w, s) =>
     run(w, 'owner', 'cancelTicket', { ...on(s, 'another phone'), ...REASON }),
   'collected cancelled': (w, s) => hands(w, on(s, 'another phone'), 10_000),
+  'one beyond repair': async (w) => {
+    const { ticketId, ticketNumber } = await take(w, {
+      device: { ...PHONE, model: 'Uji 85', imei: null },
+      peripherals: [],
+    });
+    await run(w, 'technician', 'startWork', { ticketId, beforePhotos: [w.receipt()] });
+    await run(w, 'technician', 'markUnrepairable', {
+      ticketId,
+      photos: [w.receipt()],
+      reason: 'board',
+    });
+    return { ticketId, ticketNumber };
+  },
   'one lost': async (w) => {
     const { ticketId, ticketNumber } = await take(w, {
       device: { ...PHONE, model: 'Uji 90', imei: null },
@@ -430,6 +444,12 @@ const WATCHED: Readonly<Record<string, Read>> = {
   ),
   intakeOptionSettings: { of, query: 'intakeOptionSettings' },
   cancelFees: { of, query: 'cancelFees' },
+  unrepairableCounts: {
+    of,
+    query: 'unrepairableCounts',
+    input: (w) => ({ since: hourOn(w, -1) }),
+    rows: (row, w) => row['technicianId'] === w.userOf('technician'),
+  },
   printSettings: { of, query: 'printSettings' },
   uncollectedDays: { of, query: 'uncollectedDays' },
   lateDays: { of, query: 'lateDays' },
@@ -504,7 +524,7 @@ const WATCHED: Readonly<Record<string, Read>> = {
 
 /** Both stores begin with the same settings, and with a servisan the technician holds. */
 async function level<W extends TwinStore>(w: W): Promise<W> {
-  await run(w, 'owner', 'setCancelFees', { beforeWork: 5_000, afterWork: 45_000 });
+  await run(w, 'owner', 'setCancelFees', { beforeWork: 5_000, afterWork: 45_000, unrepairable: 0 });
   await run(w, 'owner', 'setTechnicianSkills', {
     technicians: [{ userId: w.userOf('technician'), repairTypes: ['battery'] }],
   });

@@ -26,7 +26,14 @@ import { useCancelFees, useRepairQuery, useRepairRuntime } from './runtime.js';
 
 export type CancelFeeTicket = Pick<
   TicketDetailRow,
-  'id' | 'outcome' | 'workStarted' | 'claimOfTicketId' | 'quoteLines' | 'quoteTotal' | 'events'
+  | 'id'
+  | 'outcome'
+  | 'workStarted'
+  | 'claimOfTicketId'
+  | 'quoteLines'
+  | 'quoteTotal'
+  | 'events'
+  | 'unrepairableReason'
 >;
 
 /** Where a fee change stands against a limit, from what the servisan's money says now. */

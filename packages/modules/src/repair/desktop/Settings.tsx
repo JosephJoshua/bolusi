@@ -653,7 +653,7 @@ function FeesForm({
   useReportDirty(dirty, onDirtyChange);
   const testId = 'repair.desk.fees';
 
-  const field = (key: 'beforeWork' | 'afterWork', label: RepairKey): React.JSX.Element => (
+  const field = (key: keyof CancelFees, label: RepairKey): React.JSX.Element => (
     <MoneyField
       label={tn(label)}
       value={fees[key]}
@@ -669,6 +669,7 @@ function FeesForm({
         <div className="grid max-w-xl grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-4">
           {field('beforeWork', 'repair.fees.beforeWork')}
           {field('afterWork', 'repair.fees.afterWork')}
+          {field('unrepairable', 'repair.fees.unrepairable')}
         </div>
       </Card>
       <ActionError errorCode={runner.errorCode} onDismiss={runner.clearError} />
