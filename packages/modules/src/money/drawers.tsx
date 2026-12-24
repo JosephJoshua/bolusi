@@ -55,6 +55,19 @@ export function useCashDrawer(): CashDrawer {
   return useCashDrawerOf(runtime.drawerChoice, drawers);
 }
 
+/** The drawer this device takes cash into, which its receipt printer opens. */
+export interface DrawerHere {
+  readonly ref: string;
+  readonly open: () => void;
+}
+
+/** For cash given to or taken from a customer, once it is recorded. */
+export function useDrawerHere(): DrawerHere {
+  const { openDrawer } = useMoneyRuntime();
+  const { ref } = useCashDrawer();
+  return { ref, open: () => void openDrawer() };
+}
+
 const NO_DRAWERS: readonly DrawerRow[] = [];
 
 /** Every drawer of the store, switched off ones too, for naming records; none while they load. */

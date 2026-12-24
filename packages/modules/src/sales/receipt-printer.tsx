@@ -1,8 +1,6 @@
 // This device's receipt printer for the sale screens, from the repair printing the app already
 // has: the store's header as slips carry it, the device's roll, and a printer problem said for
 // receipts (the receipt printer is picked apart from the slip printer).
-import { DRAWER_PULSE } from '@bolusi/core';
-
 import { PRINTER_PROBLEM_KEY } from '../repair/document-printer.js';
 import { tn } from '../repair/i18n.js';
 import { PrinterProblem, type RepairRuntime } from '../repair/runtime.js';
@@ -22,16 +20,6 @@ export function receiptPrinter(runtime: RepairRuntime): ReceiptPrinter | null {
         name: settings?.name ?? (await printing.storeName()),
         receiptNote: settings?.receiptNote ?? null,
       };
-    },
-    async openDrawer() {
-      const direct = receipt.printers;
-      try {
-        if (direct === undefined || !(await direct.opensDrawer())) return;
-        if ((await direct.chosen()) === null) return;
-        await direct.pulseDrawer(DRAWER_PULSE, tsales('sales.receipt.drawerJob'));
-      } catch {
-        // The printer is off or away: printing the receipt says so, and the drawer has its key.
-      }
     },
     async print(build) {
       try {

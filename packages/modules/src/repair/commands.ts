@@ -1332,9 +1332,11 @@ export function refundsFor(
 export async function returnDeviceHandler(
   input: z.output<typeof returnDeviceInput>,
   ctx: CommandContext,
-): Promise<CommandHandlerResult<{ ticketId: string }>> {
+): Promise<CommandHandlerResult<{ ticketId: string; refundedFrom: readonly string[] }>> {
   const ticket = await loadTicket(ctx, input.ticketId);
   const ops: OpDraft[] = [];
+  /** The accounts money went back to the customer from. */
+  const refundedFrom: string[] = [];
   let balance = 0;
   // A phone that cannot leave yet is left to `deviceReturnedRule` to refuse, in its own words.
   const settles = readyToCollect(ticket);
@@ -1352,6 +1354,7 @@ export async function returnDeviceHandler(
     if (balance < 0) {
       const bill = money.charged + toCharge - money.reduced;
       for (const refund of refundsFor(money, -balance, bill, input.payments)) {
+        refundedFrom.push(refund.account);
         ops.push(
           refundOp(ctx, document, { ...refund, reason: HANDOVER_REFUND_REASON, reference: null }),
         );
@@ -1368,7 +1371,7 @@ export async function returnDeviceHandler(
       checklist: input.checklist,
     }),
   );
-  return { ops, result: { ticketId: ticket.id } };
+  return { ops, result: { ticketId: ticket.id, refundedFrom } };
 }
 
 export const undoHandoverInput = z

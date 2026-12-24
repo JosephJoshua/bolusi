@@ -58,6 +58,7 @@ export { INTAKE_LIST_KEY } from '../labels.js';
 export { INTAKE_OPTION_LISTS, type IntakeOptionList } from '../intake-options.js';
 export {
   moneyRuntimeOf,
+  openCashDrawer,
   payRuntimeOf,
   salesRuntimeOf,
   PrinterProblem,

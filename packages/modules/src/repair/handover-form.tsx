@@ -15,8 +15,10 @@ import type { RepairKey } from './i18n.js';
 import type { TicketDetailRow } from './queries.js';
 import { freeHandoverNeedsOwner } from './rules.js';
 import {
+  openCashDrawer,
   useCustomerDeposit,
   usePaymentAccounts,
+  useRepairCashDrawer,
   useRepairRuntime,
   useTicketQris,
 } from './runtime.js';
@@ -117,6 +119,7 @@ export function useHandoverForm(
   });
 
   const changeCheck = useChangeCheck();
+  const drawer = useRepairCashDrawer().ref;
   const submit = (): void => {
     if (!ready || photo === null || signature === null) return;
     changeCheck.guard(payment.input.payments, () => {
@@ -132,7 +135,9 @@ export function useHandoverForm(
           }),
         )
         .then((result) => {
-          if (result !== undefined) onDone();
+          if (result === undefined) return;
+          if (result.refundedFrom.includes(drawer)) void openCashDrawer(runtime);
+          onDone();
         });
     });
   };

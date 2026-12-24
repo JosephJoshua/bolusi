@@ -1,0 +1,85 @@
+// This PC's printers and updates as the page sees them, standing in for the main process.
+import { vi } from 'vitest';
+
+import type {
+  PrintResult,
+  PrintersBridge,
+  UpdatesBridge,
+  UpdateState,
+} from '../src/main/bridge.js';
+
+export interface FakePrinters extends PrintersBridge {
+  readonly printRaw: ReturnType<typeof vi.fn<PrintersBridge['printRaw']>>;
+  readonly printPage: ReturnType<typeof vi.fn<PrintersBridge['printPage']>>;
+  readonly printLabels: ReturnType<typeof vi.fn<PrintersBridge['printLabels']>>;
+  readonly printReceipt: ReturnType<typeof vi.fn<PrintersBridge['printReceipt']>>;
+}
+
+export function fakePrinters(
+  options: { chosen?: string | null; result?: PrintResult; installed?: string[] } = {},
+): FakePrinters {
+  let printer = options.chosen ?? null;
+  let paper: unknown = null;
+  let labelPrinter: string | null = null;
+  let receiptPrinter: string | null = null;
+  let receiptWidth: 58 | 80 = 80;
+  let opensDrawer = false;
+  const result = options.result ?? { ok: true };
+  const installed = options.installed ?? ['EPSON LX-310', 'Microsoft Print to PDF'];
+  return {
+    list: () => Promise.resolve(installed.map((name) => ({ name, displayName: name }))),
+    settings: () =>
+      Promise.resolve({
+        printer,
+        paper,
+        labelPrinter,
+        receiptPrinter,
+        receiptWidth,
+        opensDrawer,
+      }),
+    choose: (name) => {
+      printer = name;
+      return Promise.resolve();
+    },
+    setPaper: (next) => {
+      paper = next;
+      return Promise.resolve();
+    },
+    printRaw: vi.fn<PrintersBridge['printRaw']>(() => Promise.resolve(result)),
+    printPage: vi.fn<PrintersBridge['printPage']>(() => Promise.resolve(result)),
+    chooseLabel: (name) => {
+      labelPrinter = name;
+      return Promise.resolve();
+    },
+    printLabels: vi.fn<PrintersBridge['printLabels']>(() => Promise.resolve(result)),
+    chooseReceipt: (name) => {
+      receiptPrinter = name;
+      return Promise.resolve();
+    },
+    setReceiptWidth: (width) => {
+      receiptWidth = width;
+      return Promise.resolve();
+    },
+    setOpensDrawer: (on) => {
+      opensDrawer = on;
+      return Promise.resolve();
+    },
+    printReceipt: vi.fn<PrintersBridge['printReceipt']>(() => Promise.resolve(result)),
+  };
+}
+
+export function fakeUpdates(state: UpdateState = { kind: 'none' }): UpdatesBridge & {
+  readonly install: ReturnType<typeof vi.fn<UpdatesBridge['install']>>;
+} {
+  return {
+    version: () => Promise.resolve('0.1.0'),
+    state: () => Promise.resolve(state),
+    onChange: () => () => undefined,
+    install: vi.fn<UpdatesBridge['install']>(() => Promise.resolve()),
+    busy: vi.fn<UpdatesBridge['busy']>(),
+  };
+}
+
+export function setBridge(printers: PrintersBridge, updates: UpdatesBridge = fakeUpdates()): void {
+  (window as { bolusi?: unknown }).bolusi = { printers, updates };
+}

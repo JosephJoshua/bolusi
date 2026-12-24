@@ -1,3 +1,4 @@
+import { DRAWER_PULSE } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
 import idRepairCatalog from '@bolusi/modules/repair/i18n/id.json';
 import enRepairCatalog from '@bolusi/modules/repair/i18n/en.json';
@@ -16,6 +17,7 @@ import { App } from '../src/renderer/App.js';
 import type * as CaptureDialogs from '../src/renderer/capture-dialogs.js';
 import type * as Capture from '../src/renderer/capture.js';
 import { onBoard } from './desk.js';
+import { fakePrinters, setBridge, type FakePrinters } from './fake-printers.js';
 
 // jsdom has no webcam: a photo or signature asked for is taken at once. The dialogs have their own tests.
 vi.mock('../src/renderer/capture-dialogs.js', async (importOriginal) => {
@@ -76,6 +78,7 @@ afterEach(() => {
   cleanup();
   // Each test opens fresh demo data: QRs shown in one are not the next one's.
   forgetShownQrs();
+  delete (window as { bolusi?: unknown }).bolusi;
 });
 
 function renderApp(): void {
@@ -127,6 +130,15 @@ async function tickHandoverChecks(): Promise<void> {
  * The checklist ticked, then the handover photo and signature, one after the other as the counter
  * takes them.
  */
+/** This PC's receipt printer, with the cash drawer wired to it turned on. */
+async function drawerPrinter(): Promise<FakePrinters> {
+  const printers = fakePrinters();
+  await printers.chooseReceipt('Xprinter XP-Q80A');
+  await printers.setOpensDrawer(true);
+  setBridge(printers);
+  return printers;
+}
+
 async function captureHandover(): Promise<void> {
   await tickHandoverChecks();
   for (const tile of ['photo', 'signature']) {
@@ -807,6 +819,7 @@ describe('counter app over demo data', () => {
   });
 
   it('says what goes back, and through what, when a cancelled servisan’s DP was above its fee', async () => {
+    const { printReceipt } = await drawerPrinter();
     renderApp();
     await onBoard();
     await showView('pickup');
@@ -820,6 +833,13 @@ describe('counter app over demo data', () => {
     const handover = byTestId('repair.desk.handover').textContent;
     expect(handover).toContain('Kembalikan tunai');
     expect(handover).toMatch(/Kembalikan melalui QRIS BCA\s*Rp\u00A030\.000/);
+    // The cash part comes out of the drawer, so it opens: once, and only once the handover is saved.
+    await captureHandover();
+    expect(printReceipt).not.toHaveBeenCalled();
+    fireEvent.click(byTestId('repair.desk.handover.submit'));
+    await waitFor(() => expect(screen.queryByTestId('repair.desk.handover')).toBeNull());
+    await waitFor(() => expect(printReceipt).toHaveBeenCalledTimes(1));
+    expect(printReceipt.mock.calls[0]![0]).toEqual(DRAWER_PULSE);
   });
 
   it('hands a phone back only once the rest is paid, with the change shown', async () => {
@@ -1192,6 +1212,7 @@ describe('money after pickup on the servisan', () => {
   }
 
   it('lets an owner give part of a paid bill back, and the bill shows it came off', async () => {
+    const { printReceipt } = await drawerPrinter();
     renderApp();
     await onBoard();
     await showView('returned');
@@ -1216,11 +1237,13 @@ describe('money after pickup on the servisan', () => {
     fireEvent.click(await screen.findByTestId('money.desk.refund.confirm.confirm'));
     await waitFor(() => expect(screen.queryByTestId('money.desk.refund')).toBeNull());
     await waitFor(() => expect(text('repair.desk.ticket.reduced')).toBe('−Rp50.000'));
+    expect(printReceipt.mock.calls.map(([bytes]) => bytes)).toEqual([DRAWER_PULSE]);
     expect(byTestId('repair.desk.ticket.balance').textContent).toContain('Sisa bayar');
     expect(text('repair.desk.ticket.balance')).toContain('SisabayarRp0');
   });
   // Android QA round B: beyond the limit the manager was only told "Melebihi batasmu".
   it('lets a manager ask an owner to give back beyond their limit', async () => {
+    const { printReceipt } = await drawerPrinter();
     renderApp();
     await onBoard();
     await switchTo('Maria Kogoya');
@@ -1235,7 +1258,8 @@ describe('money after pickup on the servisan', () => {
     expect(byTestId('money.desk.refund.submit').textContent).toBe('Minta persetujuan');
     fireEvent.click(byTestId('money.desk.refund.submit'));
     await screen.findByText('Permintaan dibuat. Pemilik toko akan memutuskan.');
-    // Nothing came off yet: the owner decides first.
+    // Nothing came off yet: the owner decides first, and the drawer stays shut.
+    expect(printReceipt).not.toHaveBeenCalled();
     expect(screen.queryByTestId('repair.desk.ticket.reduced')).toBeNull();
     expect(byTestId('repair.desk.ticket.approvals').textContent).toContain('Kembalikan uang');
   });

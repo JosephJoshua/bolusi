@@ -9,12 +9,12 @@ import { answerableAsk, standingAsk } from '../approvals/standing.js';
 import { useState } from 'react';
 
 import { MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
-import { useCashDrawer } from '../money/drawers.js';
+import { useDrawerHere, type DrawerHere } from '../money/drawers.js';
 import { accountLabel } from '../money/kas.js';
 import type { DocumentMoney, DrawerRow, PaymentAccountRow } from '../money/queries.js';
 import { useMoneyQuery, useMoneyRuntime, type MoneyRuntime } from '../money/runtime.js';
 import { asksApproval } from '../repair/flows.js';
-import { useActionRunner, type ActionRunner, type ReceiptPrinter } from '../screen-kit/index.js';
+import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
 import {
   MAX_DISCOUNT_REASON,
   SALES_APPROVAL_KIND,
@@ -137,14 +137,10 @@ export function giveBackOf(
   return cashTotal + other === 0 ? null : { cash, cashTotal, other };
 }
 
-export function useSaleCancel(
-  saleId: string,
-  /** Where cash given back opens the drawer; null where this device prints no receipts. */
-  printer: ReceiptPrinter | null,
-): SaleCancel {
+export function useSaleCancel(saleId: string): SaleCancel {
   const sales = useSalesRuntime();
   const money = useMoneyRuntime();
-  const drawer = useDrawerHere(printer);
+  const drawer = useDrawerHere();
   const runner = useActionRunner();
   const [reason, setReasonState] = useReason();
   const holds = money.hasPermission(MONEY_PERMISSION.refund);
@@ -252,17 +248,6 @@ export function useSaleCancel(
       void runner.run(() => handCashBack(money, sale, cancelled !== null, drawer));
     },
   };
-}
-
-/** The drawer this device takes cash into, which its receipt printer opens. */
-export interface DrawerHere {
-  readonly ref: string;
-  readonly open: () => void;
-}
-
-export function useDrawerHere(printer: ReceiptPrinter | null): DrawerHere {
-  const { ref } = useCashDrawer();
-  return { ref, open: () => void printer?.openDrawer() };
 }
 
 /**

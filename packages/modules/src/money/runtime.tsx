@@ -67,6 +67,8 @@ export interface MoneyPort extends ModulePort<MoneyModule> {
 export interface MoneyRuntime extends MoneyPort, LiveSource {
   /** Approval requests: a cancel this person may not make is asked of an owner instead. */
   readonly approvals: ApprovalsPort;
+  /** Opens the drawer wired to this device's receipt printer, where that is turned on; never rejects. */
+  readonly openDrawer: () => Promise<void>;
   /** The camera, for a store cost's receipt. */
   readonly capturePhoto: PhotoCapture;
   /** A receipt photo, hash-checked, for the form and the history. */

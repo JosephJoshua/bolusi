@@ -10,7 +10,13 @@ import type { HandoverPhotoAnswer } from './handover-photo.js';
 import type { PriceListReadOutcome } from './price-read.js';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import type { ModulePort, PaperSettings, PrintDocument, ReceiptWidth } from '@bolusi/core';
+import {
+  DRAWER_PULSE,
+  type ModulePort,
+  type PaperSettings,
+  type PrintDocument,
+  type ReceiptWidth,
+} from '@bolusi/core';
 
 import type { IntakeOptionSettings } from './intake-options.js';
 import type { DeviceModelPhoto } from './device-models.js';
@@ -22,6 +28,7 @@ import type { InventoryRuntime } from '../inventory/runtime.js';
 import type { PurchasingRuntime } from '../purchasing/runtime.js';
 import type { PayPort, PayRuntime } from '../pay/runtime.js';
 import { SALES_DOCUMENT_KIND } from '../sales/constants.js';
+import { tsales } from '../sales/i18n.js';
 import type { KtpReader } from '../sales/ktp.js';
 import { DEPOSIT_DOCUMENT_KIND } from '../money/constants.js';
 import type { SalesPort, SalesRuntime } from '../sales/runtime.js';
@@ -141,7 +148,7 @@ export interface ReceiptOutput {
         chosen(): Promise<string | null>;
         choose(name: string | null): Promise<void>;
         setWidth(width: ReceiptWidth): Promise<void>;
-        /** Whether a cash sale, or its cash given back, opens the drawer wired to this printer; off until turned on. */
+        /** Whether a cash sale, or cash given back to a customer, opens the drawer wired to this printer; off until turned on. */
         opensDrawer(): Promise<boolean>;
         setOpensDrawer(on: boolean): Promise<void>;
         /** Sends the drawer's pulse to the picked printer. */
@@ -686,6 +693,18 @@ async function depositCustomers(
   return names;
 }
 
+/** Opens the drawer wired to this device's receipt printer, where Settings turned that on. */
+export async function openCashDrawer(repair: Pick<RepairRuntime, 'printing'>): Promise<void> {
+  const direct = repair.printing?.receipt?.printers;
+  try {
+    if (direct === undefined || !(await direct.opensDrawer())) return;
+    if ((await direct.chosen()) === null) return;
+    await direct.pulseDrawer(DRAWER_PULSE, tsales('sales.receipt.drawerJob'));
+  } catch {
+    // The printer is off or away: printing the receipt says so, and the drawer has its key.
+  }
+}
+
 /**
  * The ledger as the Kas screens read it, from a repair runtime: its money port, live on the same
  * change feed, naming each servisan's customer. `nameOf` names a colleague ("counted by").
@@ -697,6 +716,7 @@ export function moneyRuntimeOf(
   return {
     ...repair.money,
     approvals: repair.approvals,
+    openDrawer: () => openCashDrawer(repair),
     subscribe: repair.subscribe,
     capturePhoto: repair.capturePhoto,
     loadThumbnail: repair.loadThumbnail,

@@ -31,9 +31,4 @@ export interface ReceiptPrinter {
   print(
     build: (header: PrintHeader, receiptNote: string | null) => ReceiptDocument,
   ): Promise<PrintResult>;
-  /**
-   * Opens the cash drawer wired to the receipt printer, where this device's settings say so.
-   * Never rejects: a drawer that stays shut is opened with its key, and the sale stands.
-   */
-  openDrawer(): Promise<void>;
 }

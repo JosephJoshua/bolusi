@@ -2847,8 +2847,8 @@ export function demoRepairRuntime(
       const note = String(input['note'] ?? '');
       const problem = handoverProblem(checklist, t.peripherals, note);
       if (problem !== null) throw REPAIR_REFUSALS.refuse(problem);
-      settleInLedger(t, payments);
-      return update(
+      const refundedFrom = settleInLedger(t, payments);
+      const result = await update(
         t.id,
         'repair.device_returned',
         {
@@ -2866,6 +2866,7 @@ export function demoRepairRuntime(
         },
         { note, checklist },
       );
+      return { ...result, refundedFrom };
     },
     undoHandover: (input) => {
       const t = find(String(input['ticketId']));
@@ -3368,7 +3369,7 @@ export function demoRepairRuntime(
     t: TicketDetailRow,
     payments: readonly { readonly account: string; readonly amount: number }[],
     at?: number,
-  ): void {
+  ): readonly string[] {
     const document = { kind: REPAIR_DOCUMENT_KIND, id: t.id, label: t.ticketNumber };
     const before = ledger.documentMoney(t.id);
     // One handed over again after it was taken back is charged only what its price went up by.
@@ -3383,8 +3384,9 @@ export function demoRepairRuntime(
     });
     // As the real handover: what was paid beyond the bill goes back through how it came in.
     const money = ledger.documentMoney(t.id);
-    if (money === null || money.balance >= 0) return;
-    for (const refund of refundsFor(money, -money.balance, money.charged - money.reduced)) {
+    if (money === null || money.balance >= 0) return [];
+    const refunds = refundsFor(money, -money.balance, money.charged - money.reduced);
+    for (const refund of refunds) {
       void ledger.run('refund', {
         document,
         ...refund,
@@ -3392,6 +3394,7 @@ export function demoRepairRuntime(
         reference: null,
       });
     }
+    return refunds.map((refund) => refund.account);
   }
   // What went home before today was paid in full at the counter, except the one debt.
   tickets = tickets.map((t) => {
