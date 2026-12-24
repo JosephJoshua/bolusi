@@ -16,7 +16,7 @@ import {
   TextArea,
   type ColumnDef,
 } from '@bolusi/ui-web';
-import { BadgeCheck, CircleAlert, CircleCheck, CircleDashed, Clock } from 'lucide-react';
+import { BadgeCheck, CircleAlert, CircleCheck, CircleDashed, Clock, FileCheck } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
@@ -50,6 +50,7 @@ import type { MoneyEntryRow, PaymentAccountRow } from '../queries.js';
 import { useDoneNote } from '../../screen-kit/index.js';
 import { CardPaymentsDialog, GapText } from './CardSettlement.js';
 import { MoneyDialog } from './parts.js';
+import { StatementCheckDialog } from './StatementCheck.js';
 
 export function PaymentChecks({ now }: { readonly now: () => number }): React.JSX.Element {
   const answers = useCheckAnswers();
@@ -63,6 +64,8 @@ export function PaymentChecks({ now }: { readonly now: () => number }): React.JS
   const checks = usePaymentChecks(pages, nonce, dayStart(now()));
   // A deposit found missing being settled by an owner.
   const [settling, setSettling] = useState<MoneyEntryRow | null>(null);
+  // A downloaded statement being matched against the list.
+  const [reading, setReading] = useState(false);
   const settled = useDoneNote();
   const maySettle = useMaySettleDeposits();
   const loaded = checks.status === 'ready' ? checks.data : null;
@@ -232,6 +235,17 @@ export function PaymentChecks({ now }: { readonly now: () => number }): React.JS
   return (
     // As wide as the Today tab, so a payment and its amount stay close on a wide screen.
     <div className="flex min-h-0 w-full max-w-6xl flex-1 flex-col" data-testid={testId}>
+      {!reading ? null : (
+        <StatementCheckDialog
+          now={now}
+          onClose={() => setReading(false)}
+          onDone={(words) => {
+            setReading(false);
+            settled.say(words);
+            setNonce((n) => n + 1);
+          }}
+        />
+      )}
       {settling === null ? null : (
         <SettleDepositDialog
           entry={settling}
@@ -290,6 +304,18 @@ export function PaymentChecks({ now }: { readonly now: () => number }): React.JS
           <TableFrame
             view={view}
             onViewChange={setView}
+            lead={
+              // The list by hand is for what the file leaves over.
+              (loaded?.rows.length ?? 0) === 0 ? null : (
+                <Button
+                  label={tm('money.statement.action')}
+                  icon={FileCheck}
+                  size="sm"
+                  onClick={() => setReading(true)}
+                  data-testid={`${testId}.file`}
+                />
+              )
+            }
             rows={rows}
             total={loaded === null ? null : rows.length}
             paged={false}

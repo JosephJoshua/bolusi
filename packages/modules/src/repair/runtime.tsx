@@ -735,8 +735,10 @@ export function moneyRuntimeOf(
   repair: RepairRuntime,
   nameOf: (userId: string) => string | null,
 ): MoneyRuntime {
+  const pick = repair.inventory?.pickSpreadsheet;
   return {
     ...repair.money,
+    pickStatement: pick === undefined ? undefined : () => pick('statement'),
     approvals: repair.approvals,
     openDrawer: () => openCashDrawer(repair),
     subscribe: repair.subscribe,

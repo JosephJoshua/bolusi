@@ -1761,7 +1761,7 @@ function DownPaymentLines({
                     aria-label={correctLabel}
                     variant="text"
                     size="sm"
-                    className="-my-1"
+                    className="-my-1 -mr-2"
                     onClick={() => onAction('correct')}
                     disabled={disabled}
                     data-testid="repair.desk.ticket.downPayment.correct"

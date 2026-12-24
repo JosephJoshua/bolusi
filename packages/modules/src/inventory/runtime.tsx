@@ -103,12 +103,12 @@ export type InventoryRuntime = ModulePort<InventoryModule> &
     readonly readCountSheet?: ((mediaId: string) => Promise<CountSheetReadOutcome>) | undefined;
     /**
      * The system file picker, for an Excel workbook or CSV (the Olsera import, the sheet of debts
-     * from before Bolusi): the file, or null when the person backs out. Absent where the platform
+     * from before Bolusi, a bank statement): the file, or null when the person backs out. Absent where the platform
      * has none; the PC page uses a browser file input. `purpose` only picks the preview's made-up
      * file.
      */
     readonly pickSpreadsheet?:
-      ((purpose?: 'olsera' | 'opening') => Promise<PickedFile | null>) | undefined;
+      ((purpose?: 'olsera' | 'opening' | 'statement') => Promise<PickedFile | null>) | undefined;
     /** Shows a photo just taken here, beside what was read from it. */
     readonly loadPhoto?: ThumbnailLoader | undefined;
     /**

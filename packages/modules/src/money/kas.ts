@@ -277,7 +277,7 @@ export const PAYOUT_LABEL: Readonly<Record<PayoutKind, MoneyKey>> = {
   supplier_refunded: 'money.kas.supplierRefunded',
 };
 
-const isPayout = (kind: string): kind is PayoutKind =>
+export const isPayout = (kind: string): kind is PayoutKind =>
   (PAYOUT_KINDS as readonly string[]).includes(kind);
 
 /** A change to the drawer the counter did not take at the counter: a move, or a settled difference. */

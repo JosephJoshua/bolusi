@@ -475,7 +475,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             kind: 'payment_received',
             account: `account:${transfer.id}`,
             amount: 220_000,
-            createdAt: now - 50 * HOUR,
+            createdAt: now - 122 * HOUR,
             checkedOutcome: 'missing',
             checkedBy: 'u-andi',
             checkedByName: options.nameOf?.('u-andi') ?? null,
@@ -1403,7 +1403,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
               }),
           );
         }
-        case 'paymentChecks':
+        case 'paymentChecks': {
+          const between = input['between'] as { from: number; before: number } | undefined;
           // As the query: hand-taken non-cash payments still counting, unchecked or missing.
           return page(
             entries
@@ -1420,11 +1421,14 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
                   !depositSettled(e.id) &&
                   (typeof input['matchedSince'] === 'number'
                     ? e.checkedOutcome === 'matched' && (e.checkedAt ?? 0) >= input['matchedSince']
-                    : input['open'] === false || e.checkedOutcome !== 'matched'),
+                    : between !== undefined
+                      ? e.createdAt >= between.from && e.createdAt < between.before
+                      : input['open'] === false || e.checkedOutcome !== 'matched'),
               )
               .sort((a, b) => a.createdAt - b.createdAt)
               .map(rowOf),
           );
+        }
         case 'cardMachines':
           return page(demoCardMachines(entries, machines(), options.actor()));
         case 'cardSettlements':
