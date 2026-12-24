@@ -30,7 +30,7 @@ export interface PrinterSettings {
   /** The thermal receipt printer for sales, apart from the slips'; null until picked. */
   readonly receiptPrinter: string | null;
   readonly receiptWidth: 58 | 80;
-  /** A sale paid in cash opens the drawer wired to the receipt printer. */
+  /** A sale paid in cash, or a sale's cash given back, opens the drawer wired to the receipt printer. */
   readonly opensDrawer: boolean;
 }
 

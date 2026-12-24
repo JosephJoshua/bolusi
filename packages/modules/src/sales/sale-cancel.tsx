@@ -9,11 +9,12 @@ import { answerableAsk, standingAsk } from '../approvals/standing.js';
 import { useState } from 'react';
 
 import { MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
+import { useCashDrawer } from '../money/drawers.js';
 import { accountLabel } from '../money/kas.js';
 import type { DocumentMoney, DrawerRow, PaymentAccountRow } from '../money/queries.js';
 import { useMoneyQuery, useMoneyRuntime, type MoneyRuntime } from '../money/runtime.js';
 import { asksApproval } from '../repair/flows.js';
-import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
+import { useActionRunner, type ActionRunner, type ReceiptPrinter } from '../screen-kit/index.js';
 import {
   MAX_DISCOUNT_REASON,
   SALES_APPROVAL_KIND,
@@ -136,9 +137,14 @@ export function giveBackOf(
   return cashTotal + other === 0 ? null : { cash, cashTotal, other };
 }
 
-export function useSaleCancel(saleId: string): SaleCancel {
+export function useSaleCancel(
+  saleId: string,
+  /** Where cash given back opens the drawer; null where this device prints no receipts. */
+  printer: ReceiptPrinter | null,
+): SaleCancel {
   const sales = useSalesRuntime();
   const money = useMoneyRuntime();
+  const drawer = useDrawerHere(printer);
   const runner = useActionRunner();
   const [reason, setReasonState] = useReason();
   const holds = money.hasPermission(MONEY_PERMISSION.refund);
@@ -224,7 +230,7 @@ export function useSaleCancel(saleId: string): SaleCancel {
       if (status === 'own') {
         void runner.run(async () => {
           await sales.run('cancelSale', input);
-          await cashBackAfter(money, sale, true);
+          await cashBackAfter(money, sale, true, drawer);
         });
       } else if (status === 'ask' || status === 'rejected') {
         void runner
@@ -243,19 +249,32 @@ export function useSaleCancel(saleId: string): SaleCancel {
     },
     giveCashBack: () => {
       if (sale === null) return;
-      void runner.run(() => handCashBack(money, sale, cancelled !== null));
+      void runner.run(() => handCashBack(money, sale, cancelled !== null, drawer));
     },
   };
+}
+
+/** The drawer this device takes cash into, which its receipt printer opens. */
+export interface DrawerHere {
+  readonly ref: string;
+  readonly open: () => void;
+}
+
+export function useDrawerHere(printer: ReceiptPrinter | null): DrawerHere {
+  const { ref } = useCashDrawer();
+  return { ref, open: () => void printer?.openDrawer() };
 }
 
 /**
  * Hands back, from the drawers it was paid into, the cash a cancelled or returned sale now owes
  * the customer. What was paid by QRIS, EDC or transfer stays for an owner to give back from Kas.
+ * Cash that goes back from this device's own drawer opens it, once.
  */
 export async function handCashBack(
   money: MoneyRuntime,
   sale: Pick<SaleRow, 'id' | 'saleNumber'>,
   cancelled: boolean,
+  drawer: DrawerHere,
   /** Told of each amount as it goes back. */
   given: (amount: number) => void = () => undefined,
 ): Promise<void> {
@@ -269,15 +288,22 @@ export async function handCashBack(
     new Set(rows.map((row) => row.ref)),
     new Set(rows.filter((row) => row.usable).map((row) => row.ref)),
   );
-  for (const line of giveBack?.cash ?? []) {
-    await money.run('refund', {
-      document: { kind: SALES_DOCUMENT_KIND, id: sale.id, label: sale.saleNumber },
-      account: line.account,
-      amount: line.amount,
-      reason: tsales(cancelled ? 'sales.cancel.refundReason' : 'sales.return.refundReason'),
-      reference: null,
-    });
-    given(line.amount);
+  let opens = false;
+  try {
+    for (const line of giveBack?.cash ?? []) {
+      await money.run('refund', {
+        document: { kind: SALES_DOCUMENT_KIND, id: sale.id, label: sale.saleNumber },
+        account: line.account,
+        amount: line.amount,
+        reason: tsales(cancelled ? 'sales.cancel.refundReason' : 'sales.return.refundReason'),
+        reference: null,
+      });
+      given(line.amount);
+      opens ||= line.account === drawer.ref;
+    }
+  } finally {
+    // Also when a later amount could not go: what was recorded has to come out.
+    if (opens) drawer.open();
   }
 }
 
@@ -291,10 +317,11 @@ export async function cashBackAfter(
   money: MoneyRuntime,
   sale: Pick<SaleRow, 'id' | 'saleNumber'>,
   cancelled: boolean,
+  drawer: DrawerHere,
 ): Promise<number> {
   if (!money.hasPermission(MONEY_PERMISSION.refund)) return 0;
   let cash = 0;
-  await handCashBack(money, sale, cancelled, (amount) => {
+  await handCashBack(money, sale, cancelled, drawer, (amount) => {
     cash += amount;
   }).catch(() => undefined);
   return cash;

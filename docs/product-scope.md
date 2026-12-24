@@ -1266,8 +1266,9 @@ checked by the server, and the whole sale works offline.
 - **Receipt text and drawer** (Joseph, 2026-12-22): the owner sets each store's closing text in
   Pengaturan > Tampilan nota dan struk; it follows the 7-day return terms, which always stay, on
   paper and in WhatsApp. "Jumlah barang" counts the pieces, without Jasa. A device can open the
-  cash drawer wired to its receipt printer (Printer struk, off at first): only as a sale paid in
-  cash is saved, never on a reprint, and with no button to open it by hand.
+  cash drawer wired to its receipt printer (Printer struk, off at first): as a sale paid in
+  cash is saved and, since 2026-12-24 (Joseph), as a cancel, return or swap gives a sale's cash
+  back from this device's drawer. Never on a reprint, and with no button to open it by hand.
 - **Emptied carts** (Joseph, 2026-12-22): a cart emptied before it is paid stays on record with who
   emptied it, when, all it held at its most and what that
   came to before any discount, whether wiped at once or item by item. Kontrol staf

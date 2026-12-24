@@ -1,5 +1,6 @@
-// The cash drawer wired to the receipt printer opens for a sale paid in cash, once, and for
-// nothing else: not another way of paying, not a reprint, not with the setting off.
+// The cash drawer wired to the receipt printer opens for a sale paid in cash and for a sale's cash
+// given back, once each, and for nothing else: not another way of paying, not a reprint, not with
+// the setting off.
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
@@ -11,7 +12,7 @@ import {
   type ElectronApplication,
   type Page,
 } from '@playwright/test';
-import { toBoard } from './sidebar.js';
+import { navButton, toBoard } from './sidebar.js';
 
 const INSTALLED = process.env['BOLUSI_E2E_EXECUTABLE'];
 
@@ -92,4 +93,62 @@ test('a cash sale opens the drawer once it is turned on in Settings, and nothing
   await sell(page, 'Transfer BRI');
   await page.waitForTimeout(300);
   expect((await jobs()).filter((name) => name === 'Buka laci kas')).toHaveLength(1);
+});
+
+test('the drawer opens when a sale gives its cash back: a return, a swap for less, a cancel', async () => {
+  const page = await launch();
+  await page.getByTestId('desktop.person').click();
+  await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+  await page.getByTestId('nav.settings').click();
+  await page.getByTestId('desktop.settings.nav.computer').click();
+  await page.getByTestId('sales.desk.receiptPrinter').getByText('Xprinter XP-Q80A').click();
+  await page.getByTestId('sales.desk.receiptPrinter.drawer').click();
+  const opened = async () => (await jobs()).filter((name) => name === 'Buka laci kas').length;
+  const sale = 'sales.desk.history.sale';
+  const openSold = async (action: string): Promise<void> => {
+    await page.getByTestId('sales.desk.sell.cart.new').click();
+    await navButton(page, 'Riwayat penjualan').first().click();
+    await page.getByTestId('sales.desk.history.table').getByRole('row').nth(1).click();
+    await page.getByTestId(`${sale}.more`).click();
+    await page.getByRole('menuitem', { name: action }).click();
+  };
+  const pickOne = (form: string) =>
+    page
+      .locator(`[data-testid^="${sale}.${form}.line."][data-testid$=".qty.increase"]`)
+      .first()
+      .click();
+
+  // ── A return ─────────────────────────────────────────────────────────────────────────────────
+  await sell(page, 'Tunai');
+  await expect.poll(opened).toBe(1);
+  await openSold('Retur barang');
+  await pickOne('return');
+  await page.getByTestId(`${sale}.return.reason`).fill('Salah ukuran');
+  await page.getByTestId(`${sale}.return.primary`).click();
+  expect(await opened()).toBe(1);
+  await page.getByTestId(`${sale}.return.confirm.confirm`).click();
+  await expect.poll(opened).toBe(2);
+
+  // ── A cancel ─────────────────────────────────────────────────────────────────────────────────
+  await sell(page, 'Tunai');
+  await expect.poll(opened).toBe(3);
+  await openSold('Batalkan penjualan');
+  await page.getByTestId(`${sale}.cancel.reason`).fill('Salah barang');
+  await page.getByTestId(`${sale}.cancel.primary`).click();
+  await expect.poll(opened).toBe(4);
+
+  // ── A swap for goods worth less ──────────────────────────────────────────────────────────────
+  await sell(page, 'Tunai');
+  await expect.poll(opened).toBe(5);
+  await openSold('Tukar barang');
+  await pickOne('exchange');
+  await page.getByTestId(`${sale}.exchange.reason`).fill('Salah tipe HP');
+  await page.getByTestId(`${sale}.exchange.primary`).click();
+  await page.getByTestId('sales.desk.sell.search').fill('vivan');
+  await page.getByTestId('sales.desk.sell.row.item-demo-titip-kabel.add').click();
+  await page.getByTestId('sales.desk.sell.cart.save').click();
+  await expect(page.getByTestId('sales.desk.sell.cart.done')).toBeVisible();
+  await expect.poll(opened).toBe(6);
+  await page.waitForTimeout(300);
+  expect(await opened()).toBe(6);
 });

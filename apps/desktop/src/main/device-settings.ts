@@ -22,7 +22,7 @@ export interface DeviceSettings {
   readonly receiptPrinter: string | null;
   /** Its roll in millimetres. */
   readonly receiptWidth: ReceiptRoll;
-  /** A sale paid in cash opens the drawer wired to the receipt printer. */
+  /** A sale paid in cash, or a sale's cash given back, opens the drawer wired to the receipt printer. */
   readonly opensDrawer: boolean;
   /** Null: the first one Windows lists. */
   readonly camera: MediaInputChoice | null;
