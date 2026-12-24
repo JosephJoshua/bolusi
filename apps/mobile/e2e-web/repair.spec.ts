@@ -1779,3 +1779,36 @@ test('Tunggu sparepart can name the part awaited, and the servisan shows it', as
   await expect(awaited).toContainText(name);
   await shoot(page, 'wait-for-parts-awaited');
 });
+
+test('the price step says what this customer paid the last time for the same repair', async ({
+  page,
+}) => {
+  await open(page, 'counter');
+  await tap(page, 'repair.board.newIntake');
+  await fill(page, 'repair.intake.customer.name', 'Yohanis Wenda');
+  await page.getByTestId('repair.intake.customer.matches').getByText('Yohanis Wenda').click();
+  if ((await page.getByTestId('repair.intake.device.model').count()) === 0)
+    await tap(page, 'repair.intake.primary');
+  await fill(page, 'repair.intake.device.model', 'A57');
+  await fill(page, 'repair.intake.device.brand', 'Oppo');
+  await fill(page, 'repair.intake.device.color', 'Hijau');
+  await tap(page, 'repair.intake.primary');
+  await fill(page, 'repair.intake.condition.complaint', 'Baterai cepat habis');
+  await tap(page, 'repair.intake.condition.repairType.battery');
+  await page.getByTestId('repair.intake.condition.grade.battery').getByText('Original').click();
+  await tap(page, 'repair.intake.condition.restOk');
+  await tap(page, 'repair.intake.primary');
+  for (let shot = 0; shot < 6; shot += 1) await tap(page, 'repair.intake.primary');
+  await tap(page, 'repair.intake.primary');
+  // It is said, never filled in: the price stays the counter's to type.
+  await expect(page.getByTestId('repair.intake.price.lastPaid')).toContainText('Rp 300.000');
+  await shoot(page, 'intake-last-paid');
+  // Taken in at Rp 0 to be checked first, its price is typed later: the same fact stands there.
+  await fill(page, 'repair.intake.price.description.0', 'Cek baterai');
+  await tap(page, 'repair.intake.primary');
+  await tap(page, 'repair.intake.primary');
+  await skipSlip(page);
+  await tap(page, 'repair.ticket.action.changePrice');
+  await expect(page.getByTestId('repair.price.change.lastPaid')).toContainText('Rp 300.000');
+  await shoot(page, 'price-change-last-paid');
+});

@@ -104,6 +104,7 @@ import { useChangeClaimReason } from '../claim-reason-pick.js';
 import type { ClaimReason } from '../claim-reason.js';
 import { ClaimReasonPicker } from './ClaimReasonPicker.js';
 import { GradePicker } from './GradePicker.js';
+import { LastPaidNote } from './LastPaidNote.js';
 import { useDecideProposal, usePriceChange, type PriceChangeDone } from '../price-change.js';
 import { tn, type RepairKey } from '../i18n.js';
 import {
@@ -1890,6 +1891,9 @@ export function PriceChangeDialog({
                 })}
               </div>
             </div>
+          )}
+          {form.lastPaid === null ? null : (
+            <LastPaidNote fact={form.lastPaid} testId={`${testId}.lastPaid`} />
           )}
           <Segmented
             label={tn('repair.desk.priceKind')}

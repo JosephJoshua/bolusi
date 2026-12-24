@@ -6,6 +6,7 @@
 import type { PaymentDeposit } from '../../money/payment-entry.js';
 import { useIntakeDeposit, useIntakeDraft, useOpenTicket } from '../intake-draft.js';
 import { useIntakeHints, type IntakeHintsView } from '../intake-hints-view.js';
+import { useIntakeLastPaid, type LastPaidFact } from '../last-paid.js';
 import { useListedQuote } from '../intake-prices.js';
 import type { ListedLine } from '../listed-quote.js';
 import { formatMoney, formatPhone, holdLastWord, t } from '@bolusi/i18n';
@@ -101,6 +102,7 @@ import type { MediaRef } from '@bolusi/schemas';
 import { useOwnershipVideo } from '../ownership-video.js';
 import { OwnershipVideoField } from './video.js';
 import { GradePicker } from './GradePicker.js';
+import { LastPaidNote } from './LastPaidNote.js';
 
 import { ActionError, focusSoon } from '../../screen-kit/desktop/index.js';
 import { intakeTitle } from '../store-jobs-view.js';
@@ -207,6 +209,7 @@ export function IntakePage({
   const deposit = useIntakeDeposit(draft);
   const quote = useListedQuote(draft, setDraft, options, settings.status !== 'loading');
   const hints = useIntakeHints(draft, options, now);
+  const lastPaid = useIntakeLastPaid(draft, options);
   const sendsMessages = useSendsMessages();
   const problemsBy = useMemo(
     () =>
@@ -472,6 +475,7 @@ export function IntakePage({
                     problemText('quoteLines')
                   }
                   listed={quote.listed}
+                  lastPaid={lastPaid}
                   // Wrong as soon as it is typed, not merely unfinished, so it shows straight away.
                   downPaymentError={intakeDownPaymentError(problems, deposit)}
                   deposit={deposit}
@@ -1480,6 +1484,7 @@ function PriceFields({
   accounts,
   referenceError,
   listed,
+  lastPaid,
   now,
 }: {
   readonly draft: IntakeDraft;
@@ -1490,6 +1495,8 @@ function PriceFields({
   readonly kinds: readonly PriceKind[];
   /** The list's price for each picked repair it prices, by a line's `listed`. */
   readonly listed: ReadonlyMap<string, ListedLine>;
+  /** What this customer paid the last time for the same repair; null when nothing matches. */
+  readonly lastPaid: LastPaidFact | null;
   readonly lineError: string | undefined;
   readonly totalError: string | undefined;
   readonly downPaymentError: string | undefined;
@@ -1512,6 +1519,11 @@ function PriceFields({
   return (
     <div className="flex flex-col gap-6">
       <div data-testid="repair.desk.intake.lines" tabIndex={-1} className="focus:outline-none">
+        {lastPaid === null ? null : (
+          <div className="mb-4">
+            <LastPaidNote fact={lastPaid} testId="repair.desk.intake.lastPaid" />
+          </div>
+        )}
         <div
           className={`grid ${columns} items-center gap-x-3 border-b border-border pb-2 text-small font-semibold text-text-muted`}
         >

@@ -74,6 +74,7 @@ import { useChangeClaimReason } from '../claim-reason-pick.js';
 import type { ClaimReason } from '../claim-reason.js';
 import { ClaimReasonPicker } from './ClaimReasonPicker.js';
 import { GradePicker } from './GradePicker.js';
+import { LastPaidNote } from './LastPaidNote.js';
 import { useDecideProposal, usePriceChange, type PriceChangeDone } from '../price-change.js';
 import { tn, type RepairKey } from '../i18n.js';
 import {
@@ -1795,6 +1796,9 @@ export function PriceChangeStep({
             </Rows>
           </Section>
         </View>
+      )}
+      {form.lastPaid === null ? null : (
+        <LastPaidNote fact={form.lastPaid} testID={`${testID}.lastPaid`} />
       )}
       <SegmentedControl
         options={form.kinds.map((value) => ({ value, label: tn(PRICE_KIND_KEY[value]) }))}

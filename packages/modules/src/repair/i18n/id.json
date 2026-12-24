@@ -424,6 +424,8 @@
     "belowListedAsk": "Di bawah harga daftar ({amount}). Diskon perlu persetujuan pemilik atau Manajer.",
     "restore": "Kembalikan ke {amount}",
     "restoreShort": "Kembalikan",
+    "lastPaid": "Pelanggan ini terakhir membayar",
+    "lastPaidSame": "HP dan servis yang sama",
     "editLine": "Ubah",
     "chargedBill": "Sudah ditagih {amount}.",
     "belowBill": "Total baru di bawah tagihan yang sudah dicatat. Gunakan Kurangi tagihan.",

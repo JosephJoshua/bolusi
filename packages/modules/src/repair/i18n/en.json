@@ -424,6 +424,8 @@
     "belowListedAsk": "Below the price list ({amount}). A discount needs an owner or Manajer.",
     "restore": "Back to {amount}",
     "restoreShort": "Put back",
+    "lastPaid": "This customer last paid",
+    "lastPaidSame": "Same phone and repair",
     "editLine": "Edit",
     "chargedBill": "Already billed {amount}.",
     "belowBill": "The new total is below the bill already recorded. Use Lower the bill instead.",
