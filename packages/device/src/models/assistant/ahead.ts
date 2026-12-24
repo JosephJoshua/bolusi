@@ -165,7 +165,13 @@ export function aheadModel(res: AheadRes): AheadModel {
               : one.kind === 'thr'
                 ? t('auth.ahead.thr', { count: one.count })
                 : (one.name ??
-                  t(one.kind === 'bill' ? 'auth.ahead.supplier' : 'auth.ahead.recurring')),
+                  t(
+                    one.kind === 'bill'
+                      ? 'auth.ahead.supplier'
+                      : one.kind === 'outside'
+                        ? 'auth.ahead.outside'
+                        : 'auth.ahead.recurring',
+                  )),
           detail: [
             due,
             one.kind === 'bill' && one.count > 1

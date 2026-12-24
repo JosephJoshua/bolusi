@@ -26,6 +26,7 @@ import {
   color,
   Columns,
   Icon,
+  InlineAction,
   ListRow,
   numeric,
   PatternLock,
@@ -157,6 +158,9 @@ import { MoneyRuntimeProvider } from '../../money/runtime.js';
 import { ReduceChargeStep, RefundStep } from '../../money/screens/KasSteps.js';
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
 import { claimReasonOf } from '../claim-reason.js';
+import type { CostPrefill } from '../../money/kas.js';
+import type { OutsideJob } from '../outside-jobs.js';
+import { useOutsideJobs } from '../outside-pay.js';
 import { ti } from '../../inventory/i18n.js';
 import type { UsedPartRow } from '../../inventory/queries.js';
 import { InventoryRuntimeProvider } from '../../inventory/runtime.js';
@@ -170,6 +174,7 @@ import {
   ReleaseDeviceStep,
   SendDeviceOutStep,
   TakeDeviceBackStep,
+  OutsidePriceStep,
   MarkLostStep,
   ReopenCancelledStep,
   ChangeCancelFeeStep,
@@ -193,6 +198,7 @@ type Step =
   | { readonly kind: 'downPayment'; readonly mode: 'record' | 'correct' }
   | { readonly kind: 'repairTypes' }
   | { readonly kind: 'claimReason' }
+  | { readonly kind: 'outsidePrice'; readonly job: OutsideJob }
   | { readonly kind: 'print' }
   | { readonly kind: 'takePart' }
   | { readonly kind: 'putBackPart'; readonly part: UsedPartRow }
@@ -225,6 +231,8 @@ export interface TicketDetailProps {
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
   /** Opens a part taken for it on its Barang page; without it the part's name only reads. */
   readonly onOpenPart?: ((itemId: string) => void) | undefined;
+  /** Opens Kas's store-cost form filled in, to pay an outside technician; without it, no button. */
+  readonly onRecordCost?: ((prefill: CostPrefill) => void) | undefined;
   /** Hardware back closes an open step back to the ticket before it leaves the ticket. */
   readonly onRegisterStepBack?: ((back: StepBack | null) => void) | undefined;
   /** Leaving the surface (header sync chip, lock) asks the open step first, like back does. */
@@ -246,6 +254,7 @@ export function TicketDetail({
   onStartClaim,
   onOpenTicket,
   onOpenPart,
+  onRecordCost,
   onRegisterStepBack,
   onRegisterDiscardGuard,
   testID = 'repair.ticket',
@@ -271,6 +280,7 @@ export function TicketDetail({
     replies,
     priceWaits,
   } = useTicketPage(ticketId, 'ticket');
+  const outsideJobs = useOutsideJobs(ticket);
   const [step, setStep] = useState<Step>(() =>
     answerRequestId !== undefined
       ? { kind: 'approval', requestId: answerRequestId }
@@ -403,6 +413,17 @@ export function TicketDetail({
           onDone={() => {
             closeStep();
             setDone(tn('repair.outside.back'));
+          }}
+        />
+      );
+    case 'outsidePrice':
+      return (
+        <OutsidePriceStep
+          {...stepProps}
+          job={step.job}
+          onDone={() => {
+            closeStep();
+            setDone(tn('repair.outside.costSaved'));
           }}
         />
       );
@@ -1247,6 +1268,53 @@ export function TicketDetail({
                       ))}
                     </Fact>
                   )}
+                  {outsideJobs.map((one, index) => (
+                    <Fact
+                      key={one.job.id}
+                      label={tn('repair.outside.cost.title')}
+                      value={one.value}
+                      action={
+                        one.priceLabel === null ? undefined : (
+                          <TextButton
+                            label={one.priceLabel}
+                            accessibilityLabel={tn('repair.outside.cost.title')}
+                            onPress={() => {
+                              setStep({ kind: 'outsidePrice', job: one.job });
+                            }}
+                            testID={`${testID}.outsideJob.${String(index)}.price`}
+                          />
+                        )
+                      }
+                      testID={`${testID}.outsideJob.${String(index)}`}
+                      wide
+                    >
+                      <Text style={repairStyles.muted}>{one.from}</Text>
+                      <InlineAction
+                        action={
+                          one.pays === null || onRecordCost === undefined ? null : (
+                            <Button
+                              label={tn('repair.outside.pay')}
+                              variant="secondary"
+                              size="compact"
+                              onPress={() => {
+                                if (one.pays !== null) onRecordCost(one.pays);
+                              }}
+                              testID={`${testID}.outsideJob.${String(index)}.pay`}
+                            />
+                          )
+                        }
+                      >
+                        {one.paid === null ? null : (
+                          <Text
+                            style={one.paid.warns ? styles.outsideOwed : repairStyles.muted}
+                            testID={`${testID}.outsideJob.${String(index)}.paid`}
+                          >
+                            {one.paid.text}
+                          </Text>
+                        )}
+                      </InlineAction>
+                    </Fact>
+                  ))}
                   {renderRepairTypes(row)}
                   {renderClaimReason(row)}
                   {renderClaimLinks(row)}
@@ -1812,6 +1880,7 @@ export function TicketDetail({
 const SHEET_BLEED = { left: space.lg, right: space.lg };
 
 const styles = StyleSheet.create({
+  outsideOwed: { ...type.bodySm, color: color.warning, fontWeight: '600' },
   untold: { marginBottom: space.md },
   // The name wraps and "Ubah" keeps the row's end: it never drops to a line of its own. Its short
   // label leaves the name room, so a long name at a large font wraps between words, not inside one.

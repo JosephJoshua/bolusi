@@ -466,6 +466,22 @@ export interface RepairStoreClosuresTable {
   voidedAt: number | null;
 }
 
+/** One repair done by an outside technician: written when the phone comes back from them. */
+export interface RepairOutsideJobsTable {
+  /** The id of the op that took the phone back. */
+  id: string;
+  tenantId: string;
+  storeId: string;
+  ticketId: string;
+  /** Who did it, as the phone was sent to them. */
+  technician: string;
+  backBy: string;
+  backAt: number;
+  /** Integer IDR they ask for it, 0 when nothing; null until someone knows. */
+  price: number | null;
+  /** When the price was last said. */
+}
+
 export interface RepairDatabase {
   phoneModels: PhoneModelsTable;
   repairCustomers: RepairCustomersTable;
@@ -495,4 +511,5 @@ export interface RepairDatabase {
   repairBookingLinks: RepairBookingLinksTable;
   repairStoreHours: RepairStoreHoursTable;
   repairStoreClosures: RepairStoreClosuresTable;
+  repairOutsideJobs: RepairOutsideJobsTable;
 }

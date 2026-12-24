@@ -129,7 +129,8 @@
     "slipUsed": "Foto struk ini sudah ada di settlement lain.",
     "nextSettlementChecked": "Settlement berikutnya sudah ditandai cocok, jadi yang ini tidak dapat dibatalkan.",
     "feeStart": "Pilih tanggal dalam 31 hari terakhir.",
-    "onlyByServer": "Hanya server yang dapat mencatat ini."
+    "onlyByServer": "Hanya server yang dapat mencatat ini.",
+    "outsideJobNotFound": "Servis luar yang dibayar tidak ditemukan. Buka lagi servisannya."
   },
   "method": {
     "cash": "Tunai",
@@ -280,6 +281,7 @@
     "receiptRetake": "Foto ulang",
     "photoUnavailable": "Belum ada di perangkat ini",
     "photoMismatch": "Foto rusak",
+    "receiptHintOutside": "Foto nota teknisi luar. Tanpa nota, foto HP yang diservis.",
     "receiptHintScan": "Foto nota untuk mengisi otomatis. Tanpa nota, foto barang yang dibeli."
   },
   "settle": {
@@ -922,7 +924,8 @@
       "bill": "Sudah dihitung: tagihan {name} {amount} {day}.",
       "salary": "Sudah dihitung: gaji {amount} {day}.",
       "thr": "Sudah dihitung: THR {amount} {day}.",
-      "recurring": "Sudah dihitung: {name} {amount} {day}."
+      "recurring": "Sudah dihitung: {name} {amount} {day}.",
+      "outside": "Sudah dihitung: teknisi luar {name} {amount} {day}."
     },
     "most": "Agar tetap aman, keluarkan paling banyak {amount}.",
     "orderMost": "Agar tetap aman, pesan paling banyak {amount}.",

@@ -94,6 +94,11 @@ async function read(w: World) {
     types: ticket.repairTypes.length,
     claims: ticket.claims.length,
     out: ticket.outAt === null ? 0 : 1,
+    trips: ticket.outsideJobs.length,
+    outsidePrice: ticket.outsideJobs.reduce(
+      (sum: number, job: { price: number | null }) => sum + (job.price ?? -1),
+      0,
+    ),
     with: String(ticket.outTo ?? '').length,
     withPhone: Number(ticket.outPhone ?? 0),
     waiting: ticket.waiting ? 1 : 0,
@@ -129,6 +134,14 @@ const sendOut = does('sendDeviceOut', 'counter', (w) => ({
   photo: photo(w),
 }));
 const comeBack = does('takeDeviceBack', 'counter');
+/** Says what the first trip out costs. */
+async function priceTrip(w: World, over: Fields = {}, role: DemoRepairRole = 'counter') {
+  const [ticket] = (await w.repair('owner').query('getTicket', { ticketId: w.ticketId })).rows;
+  const jobId = ticket.outsideJobs[0]?.id ?? '01890000-0000-7000-8000-000000000001';
+  return w
+    .repair(role)
+    .run('priceOutsideJob', { ticketId: w.ticketId, jobId, price: 75_000, ...over });
+}
 const undo = does('undoChange', 'technician');
 const cancel = does('cancelTicket', 'owner', () => REASON);
 const cancelFee = does('changeCancelFee', 'owner', () => ({ fee: 10_000, ...REASON }));
@@ -594,6 +607,15 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   'sent out, then back': async (w) => (await sendOut(w), comeBack(w, {}, 'technician')),
   'sent out, back, then finished': async (w) => (await sendOut(w), await comeBack(w), finish(w)),
   'back though it was here': (w) => comeBack(w),
+  'sent out, back at a price': async (w) => (await sendOut(w), comeBack(w, { price: 90_000 })),
+  'back, then priced': async (w) => (await sendOut(w), await comeBack(w), priceTrip(w)),
+  'back, priced by a technician who does not hold it': async (w) => (
+    await claim(w, {}, 'owner'),
+    await sendOut(w),
+    await comeBack(w),
+    priceTrip(w, {}, 'technician')
+  ),
+  'priced though it never went out': (w) => priceTrip(w),
 
   // ── a cancel ──
   cancelled: (w) => cancel(w),

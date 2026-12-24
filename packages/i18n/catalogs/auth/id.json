@@ -1362,6 +1362,7 @@
       "salary": "gaji",
       "thr": "THR",
       "recurring": "biaya rutin",
+      "outside": "teknisi luar",
       "stock": "belanja barang",
       "costs": "biaya harian",
       "owner": "uang yang diambil pemilik"
@@ -1401,6 +1402,7 @@
     "bills": "{count} tagihan",
     "supplier": "Supplier",
     "recurring": "Biaya rutin",
+    "outside": "Teknisi luar",
     "overdue": "Lewat jatuh tempo {day}",
     "overdueSalary": "Lewat tanggal gajian {day}",
     "showAll": "Tampilkan semua ({count})",
@@ -1556,6 +1558,7 @@
       "category": "Kategori",
       "sold": "Terjual",
       "cost": "Modal",
+      "outside": "Teknisi luar",
       "technician": "Teknisi",
       "repairType": "Jenis servis",
       "cancelled": "Servisan batal",

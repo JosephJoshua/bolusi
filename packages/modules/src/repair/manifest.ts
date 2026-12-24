@@ -29,6 +29,7 @@ import {
   repairTicketEventsTable,
   repairTicketPhotosTable,
   repairTicketsTable,
+  repairOutsideJobsTable,
 } from './applier.js';
 import {
   applyProposalHandler,
@@ -77,6 +78,8 @@ import {
   sendDeviceOutInput,
   takeDeviceBackHandler,
   takeDeviceBackInput,
+  priceOutsideJobHandler,
+  priceOutsideJobInput,
   markDeviceLostInput,
   reopenCancelledHandler,
   reopenCancelledInput,
@@ -151,6 +154,7 @@ import {
 } from './store-hours.commands.js';
 import { storeHoursQuery } from './store-hours.queries.js';
 import { bookingLinkQuery, getBookingQuery, listBookingsQuery } from './bookings.queries.js';
+import { outsideJobsQuery } from './outside-jobs.js';
 import { REPAIR_MODULE_ID, REPAIR_PERMISSION, REPAIR_TABLE } from './constants.js';
 import { findDeviceModelQuery, searchDeviceModelsQuery } from './device-models.js';
 import {
@@ -243,6 +247,7 @@ export const repairModuleManifest = {
       [REPAIR_TABLE.bookingLinks]: repairBookingLinksTable,
       [REPAIR_TABLE.storeHours]: repairStoreHoursTable,
       [REPAIR_TABLE.storeClosures]: repairStoreClosuresTable,
+      [REPAIR_TABLE.outsideJobs]: repairOutsideJobsTable,
     },
   },
 
@@ -500,6 +505,11 @@ export const repairModuleManifest = {
       input: takeDeviceBackInput,
       handler: takeDeviceBackHandler,
     },
+    priceOutsideJob: {
+      permission: REPAIR_PERMISSION.read,
+      input: priceOutsideJobInput,
+      handler: priceOutsideJobHandler,
+    },
     markDeviceLost: {
       permission: REPAIR_PERMISSION.releaseDevice,
       input: markDeviceLostInput,
@@ -720,6 +730,7 @@ export const repairModuleManifest = {
     cancelFees: cancelFeesQuery,
     unrepairableCounts: unrepairableCountsQuery,
     outsideTechnicians: outsideTechniciansQuery,
+    outsideJobs: outsideJobsQuery,
     printSettings: printSettingsQuery,
     uncollectedDays: uncollectedDaysQuery,
     priceList: priceListQuery,

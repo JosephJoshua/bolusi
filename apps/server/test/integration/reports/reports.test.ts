@@ -1056,6 +1056,39 @@ test("Servisan counts each technician's work, income and parts at cost, and each
     'income',
     'cancelled',
   ]);
+
+  // What an outside technician asked has a column of its own, from the day the phone came back, and
+  // comes off the profit; until someone says the price, neither is known.
+  const job = uuidv7(NOV15);
+  await h.idb.db
+    .insertInto('repairOutsideJobs')
+    .values({
+      id: job,
+      tenantId: p.tenantId,
+      storeId: storeA,
+      ticketId: done,
+      technician: 'Pak Budi',
+      backBy: p.ownerUserId,
+      backAt: String(NOV15),
+      price: '60000',
+    })
+    .execute();
+  const costs = async () =>
+    (
+      await report(p.ownerUserId, {
+        report: 'repairs',
+        from: '2026-11-01',
+        to: '2026-11-30',
+        storeId: storeA,
+      })
+    ).body.tables[0]!.rows[0]!.values.slice(2, 5);
+  expect(await costs()).toStrictEqual([100_000, 60_000, 240_000]);
+  await h.idb.db
+    .updateTable('repairOutsideJobs')
+    .set({ price: null })
+    .where('id', '=', job)
+    .execute();
+  expect(await costs()).toStrictEqual([100_000, null, null]);
 });
 
 test('Kontrol staf counts what each person did that an owner checks; a Manajer sees their store', async () => {

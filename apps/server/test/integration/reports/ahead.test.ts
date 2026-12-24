@@ -608,3 +608,77 @@ test('spending that would leave too little is warned of, for owners only', async
     .execute();
   expect((await shop.spend(order)).body).toMatchObject({ amount: 1_000_000, warning: null });
 });
+
+test('what an outside technician is still owed is due now, less what was paid', async () => {
+  const shop = await setup();
+  const { tenantId, storeA, id, p } = shop;
+  await usualWeeks(shop, storeA, 300_000, 100_000);
+  const ticketId = id();
+  await h.idb.db
+    .insertInto('repairTickets')
+    .values({
+      id: ticketId,
+      tenantId,
+      storeId: storeA,
+      ticketNumber: 'K-1',
+      customerId: id(),
+      deviceBrand: 'Samsung',
+      deviceModel: 'A55',
+      deviceColor: 'Hitam',
+      complaint: 'IC',
+      intakeNotes: '',
+      checklistJson: '[]',
+      peripheralsJson: '[]',
+      location: 'in_store',
+      outcome: 'in_repair',
+      quoteTotal: '0',
+      createdAt: String(NOW - DAY),
+      createdBy: p.ownerUserId,
+      updatedAt: String(NOW - DAY),
+    })
+    .execute();
+  const back = async (price: number | null) => {
+    const jobId = id();
+    await h.idb.db
+      .insertInto('repairOutsideJobs')
+      .values({
+        id: jobId,
+        tenantId,
+        storeId: storeA,
+        ticketId,
+        technician: 'Pak Budi',
+        backBy: p.ownerUserId,
+        backAt: String(NOW - DAY),
+        price: price === null ? null : String(price),
+      })
+      .execute();
+    return jobId;
+  };
+  const jobId = await back(200_000);
+  await back(null);
+  await back(0);
+  await h.idb.db
+    .insertInto('moneyEntries')
+    .values({
+      id: id(),
+      tenantId,
+      storeId: storeA,
+      kind: 'cash_moved',
+      subKind: 'expense',
+      amount: '50000',
+      relatedEntryId: jobId,
+      createdAt: String(NOW),
+      createdBy: p.ownerUserId,
+    })
+    .execute();
+  expect((await shop.ahead()).body.coming).toEqual([
+    {
+      kind: 'outside',
+      dueOn: '2026-12-23',
+      amount: 150_000,
+      name: 'Pak Budi',
+      count: 1,
+      storeId: storeA,
+    },
+  ]);
+});

@@ -119,7 +119,7 @@ function signAsCommands(builder: ChainBuilder, specs: OpSpec[]): SignedOperation
       builder.append(
         follows.has(index) && previous !== undefined
           ? { ...spec, timestamp: previous.timestamp }
-          : withCountTime(spec, ops),
+          : withTrip(withCountTime(spec, ops), ops),
       ),
     );
   });
@@ -132,6 +132,13 @@ function withCountTime(spec: OpSpec, signed: readonly SignedOperation[]): OpSpec
   if (spec.type !== 'money.cash_adjusted' || payload?.countedAt !== 0) return spec;
   const count = signed.find((op) => op.entityId === payload.countId);
   return { ...spec, payload: { ...payload, countedAt: count?.timestamp } };
+}
+
+/** What an outside technician asks names the trip back it is for, known only once that is signed. */
+function withTrip(spec: OpSpec, signed: readonly SignedOperation[]): OpSpec {
+  if (spec.type !== 'repair.outside_priced') return spec;
+  const back = signed.find((op) => op.type === 'repair.device_came_back');
+  return { ...spec, payload: { ...(spec.payload as object), jobId: back?.id } };
 }
 
 function productionDeps(now = 1_726_010_000_000): OplogPipelineDeps {
@@ -1171,7 +1178,11 @@ function journey(world: ChainWorld): OpSpec[] {
         note: 'Ganti IC',
         photo: photo(9),
       }),
-      on('repair.device_came_back', { note: '' }),
+      {
+        ...on('repair.device_came_back', { note: '', from: 'Teknisi luar', price: null }),
+        schemaVersion: 2,
+      },
+      on('repair.outside_priced', { price: 90_000 }),
     ];
   };
   const booking = {

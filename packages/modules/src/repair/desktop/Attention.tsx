@@ -612,7 +612,11 @@ export function AttentionPage({
                           else if (item.section === 'claimSoon') onOpenReturns?.();
                           else if (item.section === 'unanswered') onOpenReturns?.(item.waiting.id);
                           // Another store's servisan is worked on its own devices.
-                          else if (!(visiting && item.section === 'wrongGrades')) setOpen(item);
+                          else if (!(
+                            visiting &&
+                            (item.section === 'wrongGrades' || item.section === 'outsidePay')
+                          ))
+                            setOpen(item);
                         }}
                         bodyRef={tableRef}
                         // Two lines a row when some text in the section wraps, one when all of
@@ -759,7 +763,9 @@ export function AttentionPage({
                       ? shownOpen.request.request.targetId
                       : shownOpen.section === 'wrongGrades'
                         ? shownOpen.ticket.ticket.id
-                        : ''
+                        : shownOpen.section === 'outsidePay'
+                          ? shownOpen.job.ticketId
+                          : ''
                   }
                   answerRequestId={shownOpen.section === 'requests' ? shownOpen.id : undefined}
                   now={now}
@@ -767,6 +773,7 @@ export function AttentionPage({
                   onOpenSyncStatus={onOpenSyncStatus}
                   onStartClaim={onStartClaim}
                   onOpenPart={onOpenPart}
+                  onRecordCost={visiting ? undefined : onRecordCost}
                 />
               )}
             </div>
@@ -1272,6 +1279,7 @@ function kindTitle(item: RankedRow): string {
 function itemTicketNumber(item: RankedRow): string {
   if (item.section === 'requests') return item.request.ticket?.ticketNumber ?? '';
   if (item.section === 'wrongGrades') return item.ticket.ticket.ticketNumber;
+  if (item.section === 'outsidePay') return item.job.ticketNumber;
   return '';
 }
 

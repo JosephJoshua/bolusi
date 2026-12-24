@@ -85,6 +85,8 @@ export interface CashOutRequest {
   readonly category: string | null;
   /** The month of a monthly cost ("Biaya rutin") it pays; null for none. */
   readonly recurring: { readonly id: string; readonly month: string } | null;
+  /** The outside technician's repair it pays; null for none. */
+  readonly outsideJob: string | null;
   readonly status: ApprovalRow['status'];
   readonly decidedByName: string | null;
   readonly requestedAt: number;
@@ -109,6 +111,7 @@ export function requestOf(row: ApprovalRow): CashOutRequest | null {
     account?: unknown;
     category?: unknown;
     recurring?: unknown;
+    outsideJob?: unknown;
   };
   if (
     typeof input.entryId !== 'string' ||
@@ -129,6 +132,7 @@ export function requestOf(row: ApprovalRow): CashOutRequest | null {
     account: typeof input.account === 'string' ? input.account : null,
     category: typeof input.category === 'string' ? input.category : null,
     recurring: recurringOf(input.recurring),
+    outsideJob: typeof input.outsideJob === 'string' ? input.outsideJob : null,
     status: row.status,
     decidedByName: row.decidedByName,
     requestedAt: row.requestedAt,
@@ -191,6 +195,7 @@ export function cashOutRequest(
     readonly account: string | null;
     readonly category: string | null;
     readonly recurring: { readonly id: string; readonly month: string } | null;
+    readonly outsideJob: string | null;
     /** The id it is recorded under once approved; a new one when absent. */
     readonly entryId?: string | undefined;
   },
@@ -206,6 +211,7 @@ export function cashOutRequest(
       account: move.account,
       category: move.category,
       ...(move.recurring === null ? {} : { recurring: move.recurring }),
+      ...(move.outsideJob === null ? {} : { outsideJob: move.outsideJob }),
     },
     reason: move.reason,
   };
@@ -241,6 +247,7 @@ export function useRecordCashOut() {
         entryId: request.entryId,
         receipt,
         recurring: request.kind === 'expense' ? request.recurring : null,
+        outsideJob: request.kind === 'expense' ? request.outsideJob : null,
       };
       // One Tanya AI filled in is asked for under its answer's id, so that is the draft it came from.
       return runtime.run(

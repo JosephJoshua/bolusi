@@ -11,6 +11,7 @@ export const AHEAD_OUTS = [
   'salary',
   'thr',
   'recurring',
+  'outside',
   'stock',
   'costs',
   'owner',
@@ -104,7 +105,7 @@ export const AheadSpendRes = z.object({
       /** The largest payment to come by then; null when there is none. */
       next: z
         .object({
-          kind: z.enum(['bill', 'salary', 'thr', 'recurring']),
+          kind: z.enum(['bill', 'salary', 'thr', 'recurring', 'outside']),
           dueOn: zStoreDay,
           amount: zRupiah,
           name: z.string().nullable(),
@@ -141,7 +142,7 @@ export const AheadRes = z.object({
   /** Bills, pay, THR and Biaya rutin to pay, in the order they fall due. */
   coming: z.array(
     z.object({
-      kind: z.enum(['bill', 'salary', 'thr', 'recurring']),
+      kind: z.enum(['bill', 'salary', 'thr', 'recurring', 'outside']),
       dueOn: zStoreDay,
       amount: zRupiah,
       /** The supplier or the cost; null for pay and THR, which are everyone's of that day. */

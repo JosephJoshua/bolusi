@@ -1278,6 +1278,7 @@ describe('a cash-out request as a line', () => {
       account: null,
       category: null,
       recurring: null,
+      outsideJob: null,
       decidedByName: 'Andi Pratama',
       requestedAt: new Date(2026, 6, 21, 3, 0).getTime(),
       aiDrafted: false,

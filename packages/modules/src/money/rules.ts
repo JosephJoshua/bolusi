@@ -63,6 +63,7 @@ import type {
 } from './documents.js';
 import type { MoneyPayoutSource, MoneyPayoutSources, PayoutKind } from './payouts.js';
 import { isOpenCheck, type OpenCheckFacts } from './count-checks.js';
+import type { OutsideJobSource } from './outside-job.js';
 import type { MoneyDatabase } from './schema.js';
 import { voidedOff, type VoidsJudged } from './voided-off.js';
 import { customerRecords } from '../shared/same-customer.js';
@@ -159,6 +160,8 @@ export const MONEY_REFUSALS = defineRefusals(
     'recurringSkipOwners',
     'recurringSettled',
     'recurringNotDue',
+    // A cost paying an outside technician (outside-job.ts).
+    'outsideJobNotFound',
   ] as const,
   // The server records cash as it really moved, so only a device that sees the drawer stops a
   // move above it.
@@ -1522,7 +1525,11 @@ export async function storeCostStands(
   );
 }
 
-export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPayoutSources) {
+export function createMoneyRules(
+  sources: MoneyDocumentSources,
+  payouts: MoneyPayoutSources,
+  outsideJobs: OutsideJobSource,
+) {
   async function requireDocument(db: Db, op: SignedOperation, document: MoneyDocument) {
     const source = sources[document.kind];
     const lookup = { tenantId: op.tenantId, storeId: storeOf(op), documentId: document.id };
@@ -2196,13 +2203,14 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
    */
   const cashMovedRule: Rule = async (op, ctx) => {
     const { db } = ctx;
-    const { kind, amount, account, drawer, category, receipt } = payloadOf<{
+    const { kind, amount, account, drawer, category, receipt, outsideJob } = payloadOf<{
       kind: CashMoveKind;
       amount: number;
       account: string | null;
       drawer?: string;
       category?: string | null;
       receipt?: object | null;
+      outsideJob?: string | null;
     }>(op);
     await requireFreshEntry(db, op);
     const from = drawer ?? CASH_ACCOUNT;
@@ -2243,6 +2251,19 @@ export function createMoneyRules(sources: MoneyDocumentSources, payouts: MoneyPa
       });
     }
     if (kind === 'expense') await requireReceiptUnused(db, op, receipt as ReceiptRef);
+    if (
+      outsideJob != null &&
+      !(await outsideJobs.exists(db as unknown as Kysely<never>, {
+        tenantId: op.tenantId,
+        storeId: storeOf(op),
+        jobId: outsideJob,
+      }))
+    ) {
+      throw refuse('outsideJobNotFound', {
+        code: 'ENTITY_NOT_FOUND',
+        details: { field: 'outsideJob', issue: 'no such repair by an outside technician here' },
+      });
+    }
     if (kind === 'deposit') {
       // Into a bank account: QRIS and card machines only take customers' payments.
       if (account === null || (await requireAccountUsed(ctx, op, account)) !== 'transfer') {

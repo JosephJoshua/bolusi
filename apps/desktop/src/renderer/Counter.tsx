@@ -26,6 +26,7 @@ import {
   recordsCosts,
   tm,
 } from '@bolusi/modules/money/desktop';
+import type { CostPrefill } from '@bolusi/modules/money';
 import {
   CustomersPage,
   QuotesPage,
@@ -1364,6 +1365,12 @@ function CounterPages({
         go({ kind: 'parts' });
       }
     : undefined;
+  // Kas's store-cost form filled in, from Perlu dicek or a servisan, for whoever records costs here.
+  const recordCost =
+    visiting || !recordsCosts(money)
+      ? undefined
+      : (prefill: CostPrefill): void =>
+          go({ kind: 'kas', open: { nonce: Date.now(), target: { kind: 'move', prefill } } });
   const openHit = (hit: SearchHit): void => {
     if (hit.kind === REPAIR_DOCUMENT_KIND) openTicket(hit.id);
     else if (hit.kind === SALES_DOCUMENT_KIND) openSaleRecord(hit);
@@ -2150,15 +2157,7 @@ function CounterPages({
               ? (customerId) => go({ kind: 'customers', customerId })
               : undefined
           }
-          onRecordCost={
-            visiting || !recordsCosts(money)
-              ? undefined
-              : (prefill) =>
-                  go({
-                    kind: 'kas',
-                    open: { nonce: Date.now(), target: { kind: 'move', prefill } },
-                  })
-          }
+          onRecordCost={recordCost}
           onOpenSyncStatus={onOpenSyncStatus}
           onStartClaim={visiting ? undefined : startIntakeFrom}
           onOpenPart={openPartPage}
@@ -2314,6 +2313,7 @@ function CounterPages({
           }
           onStartClaim={startIntakeFrom}
           onOpenPart={openPartPage}
+          onRecordCost={recordCost}
           onOpenSyncStatus={onOpenSyncStatus}
           onCheckPhones={() => setPage({ kind: 'check' })}
         />

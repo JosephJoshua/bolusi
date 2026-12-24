@@ -235,6 +235,8 @@ export interface DemoMoneyLedger {
   };
   /** One document's money, as `documentMoney` reads it; null for a document it never saw. */
   documentMoney(documentId: string): DocumentMoney | null;
+  /** What the store costs that stand paid on an outside technician's repair. */
+  paidOnOutsideJob(jobId: string): number;
   /** The QRIS account's ref, where a QR payment lands. */
   qrisAccount(): string;
   /** A deposit found missing made a kasbon (pay's demo): its money, naming the deposit. */
@@ -1016,6 +1018,10 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
       );
     },
     documentMoney,
+    paidOnOutsideJob: (jobId) =>
+      entries
+        .filter((e) => e.kind === 'cash_moved' && e.voidedAt === null && e.relatedEntryId === jobId)
+        .reduce((sum, e) => sum + e.amount, 0),
     depositLeft,
     depositOf,
     openedDeposits: () =>
@@ -1472,6 +1478,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             category: (input['category'] as string | null | undefined) ?? null,
             receipt: (input['receipt'] as MediaRef | null | undefined) ?? null,
             aiDrafted: from !== undefined,
+            relatedEntryId: (input['outsideJob'] as string | null | undefined) ?? null,
           });
           const paying = input['recurring'] as { id: string; month: string } | null | undefined;
           if (paying != null && input['kind'] === 'expense') {

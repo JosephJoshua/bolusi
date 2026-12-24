@@ -1267,6 +1267,8 @@ export interface CostPrefill {
   readonly entryId?: string | undefined;
   /** The month of a monthly cost ("Biaya rutin") it pays, opened from Perlu dicek; else absent. */
   readonly recurring?: { readonly id: string; readonly month: string } | null;
+  /** The outside technician's repair it pays, opened from Perlu dicek or its servisan. */
+  readonly outsideJob?: string | null;
   /** Its receipt, already photographed. */
   readonly receipt?: MediaRef | null | undefined;
 }

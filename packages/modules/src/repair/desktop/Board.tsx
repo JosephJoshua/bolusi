@@ -73,6 +73,7 @@ import {
   type RepairAbilities,
   type TicketStatus,
 } from '../flows.js';
+import type { CostPrefill } from '../../money/kas.js';
 import { flaggedMissing, lastCheckText, showsPhoneCheck } from '../phone-check.js';
 import { SEARCH_TICKETS_MAX, type PhoneCheckRow, type TicketSummaryRow } from '../queries.js';
 import { tn } from '../i18n.js';
@@ -121,6 +122,8 @@ export interface RepairBoardPageProps {
   readonly waitingDraft?: 'intake' | 'claim' | null | undefined;
   /** Starts a warranty claim's intake from the open servisan. */
   readonly onStartClaim?: ((draft: IntakeDraft) => void) | undefined;
+  /** Opens Kas's store-cost form filled in; absent for whoever does not record store costs. */
+  readonly onRecordCost?: ((prefill: CostPrefill) => void) | undefined;
   /** Opens a part taken for a servisan on its Barang page; without it the part's name only reads. */
   readonly onOpenPart?: ((itemId: string) => void) | undefined;
   readonly onOpenSyncStatus?: (() => void) | undefined;
@@ -191,6 +194,7 @@ export function RepairBoardPage({
   waitingDraft = null,
   onStartClaim,
   onOpenPart,
+  onRecordCost,
   onOpenSyncStatus,
   onCheckPhones,
   filters,
@@ -780,6 +784,7 @@ export function RepairBoardPage({
                 onStartClaim={onStartClaim}
                 onOpenTicket={onSelectTicket}
                 onOpenPart={onOpenPart}
+                onRecordCost={onRecordCost}
                 printFirst={openedTicketId === selectedTicketId}
                 onPrintOffered={onOpenedShown}
               />

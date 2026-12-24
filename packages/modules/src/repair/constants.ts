@@ -71,6 +71,7 @@ export const REPAIR_TABLE = {
   bookingLinks: 'repair_booking_links',
   storeHours: 'repair_store_hours',
   storeClosures: 'repair_store_closures',
+  outsideJobs: 'repair_outside_jobs',
 } as const;
 
 export const REPAIR_OP = {
@@ -128,6 +129,8 @@ export const REPAIR_OP = {
   deviceSentOut: 'repair.device_sent_out',
   /** The phone sent out for repair is back in the store. */
   deviceCameBack: 'repair.device_came_back',
+  /** What the outside technician asks for a repair of theirs, filled in later or put right. */
+  outsidePriced: 'repair.outside_priced',
   /** The counter corrects what intake wrote down about the phone or the customer. */
   ticketDetailsCorrected: 'repair.ticket_details_corrected',
   intakeOptionsChanged: 'repair.intake_options_changed',

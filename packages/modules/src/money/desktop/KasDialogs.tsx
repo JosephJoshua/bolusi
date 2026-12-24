@@ -323,9 +323,7 @@ export function MoveCashDialog({
           )}
           {/* Once a receipt is read, what it said takes the hint's place. */}
           {move.receiptScans && move.receipt !== null ? null : (
-            <p className="text-small text-text-muted">
-              {tm(move.receiptScans ? 'money.move.receiptHintScan' : 'money.move.receiptHint')}
-            </p>
+            <p className="text-small text-text-muted">{move.receiptHint}</p>
           )}
         </div>
       ) : null}

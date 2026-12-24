@@ -104,13 +104,18 @@ import {
   recurringCostsQuery,
   recurringDueQuery,
 } from './recurring.js';
+import type { OutsideJobSource } from './outside-job.js';
 import type { MoneyDatabase } from './schema.js';
 
-function moneyManifest(sources: MoneyDocumentSources, payouts: MoneyPayoutSources) {
+function moneyManifest(
+  sources: MoneyDocumentSources,
+  payouts: MoneyPayoutSources,
+  outsideJobs: OutsideJobSource,
+) {
   return {
     id: MONEY_MODULE_ID,
 
-    operations: createMoneyOperations(sources, payouts),
+    operations: createMoneyOperations(sources, payouts, outsideJobs),
     refusals: MONEY_REFUSALS.reasons,
 
     // DDL lives in the client and server migrations, as for repair.
@@ -392,10 +397,16 @@ function moneyManifest(sources: MoneyDocumentSources, payouts: MoneyPayoutSource
 export type MoneyModuleManifest = ReturnType<typeof moneyManifest>;
 export type MoneyModule = ModuleDefinition<MoneyDatabase, MoneyModuleManifest>;
 
-/** The `money` module, checking charges against these document sources and payouts against these. */
+/**
+ * The `money` module, checking charges against these document sources, payouts against these, and
+ * a cost paying an outside technician against these repairs.
+ */
 export function createMoneyModule(
   sources: MoneyDocumentSources,
   payouts: MoneyPayoutSources,
+  outsideJobs: OutsideJobSource,
 ): MoneyModule {
-  return defineModule<MoneyDatabase, MoneyModuleManifest>(moneyManifest(sources, payouts));
+  return defineModule<MoneyDatabase, MoneyModuleManifest>(
+    moneyManifest(sources, payouts, outsideJobs),
+  );
 }

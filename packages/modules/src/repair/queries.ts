@@ -66,6 +66,7 @@ import { amountOwed } from './flows.js';
 import { readyToCollect, standingOf, stepAllowed } from './machine.js';
 import type { MoneyDatabase } from '../money/schema.js';
 import { REPAIR_DOCUMENT_KIND } from './money-document.js';
+import type { OutsideJob } from './outside-jobs.js';
 import type { RepairDatabase } from './schema.js';
 import { customerSearchSource, ticketSearchSource } from './search.js';
 import { deviceCode } from './ticket-number.js';
@@ -278,6 +279,8 @@ export interface TicketDetailRow extends TicketSummaryRow {
   readonly quoteLines: readonly QuoteLineRow[];
   readonly photos: readonly TicketPhotoRow[];
   readonly events: readonly TicketEventRow[];
+  /** Its repairs by outside technicians and what each asks, oldest first (outside-jobs.ts). */
+  readonly outsideJobs: readonly OutsideJob[];
 }
 
 // ── shared pieces ──────────────────────────────────────────────────────────────────────────────
@@ -1265,6 +1268,15 @@ export async function getTicketHandler(
     .orderBy('id', 'asc')
     .execute();
 
+  const outsideJobs = await qctx.db
+    .selectFrom('repairOutsideJobs')
+    .select(['id', 'technician', 'backAt', 'price'])
+    .where('ticketId', '=', input.ticketId)
+    .where('storeId', '=', qctx.storeId)
+    .orderBy('backAt', 'asc')
+    .orderBy('id', 'asc')
+    .execute();
+
   const assignedTo = (event: (typeof events)[number]): string | null => {
     if (event.kind !== REPAIR_OP.technicianAssigned) return null;
     const { technicianId } = parseJson<{ technicianId?: unknown }>(event.detailJson, {});
@@ -1357,6 +1369,12 @@ export async function getTicketHandler(
           technicianName: names.get(assignedTo(event) ?? '') ?? null,
           at: Number(event.at),
           detail: parseJson(event.detailJson, {}),
+        })),
+        outsideJobs: outsideJobs.map((job) => ({
+          id: job.id,
+          technician: job.technician,
+          backAt: Number(job.backAt),
+          price: job.price === null ? null : Number(job.price),
         })),
       },
     ],

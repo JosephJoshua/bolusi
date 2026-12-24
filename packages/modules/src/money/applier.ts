@@ -225,6 +225,8 @@ interface EntryPayload {
   readonly deposit?: string;
   /** The sale the value of goods brought back moves to ("Tukar barang"). */
   readonly exchangeTo?: string;
+  /** The outside technician's repair a store cost pays. */
+  readonly outsideJob?: string | null;
   readonly drawer?: string;
   readonly provider?: string;
   readonly category?: string | null;
@@ -346,13 +348,15 @@ export const entryRecordedApplier: ProjectionApplier<MoneyDatabase> = async (db,
       reason: payload.reason ?? payload.note ?? null,
       tendered: payload.tendered ?? null,
       // The count an adjustment settles, the payment one replaces, the check a count follows.
-      // The deposit a write-off settles, the sale an exchange's value moves to.
+      // The deposit a write-off settles, the sale an exchange's value moves to, the outside repair
+      // a store cost pays.
       relatedEntryId:
         payload.countId ??
         payload.replaces ??
         payload.checkedCount ??
         payload.deposit ??
         payload.exchangeTo ??
+        payload.outsideJob ??
         null,
       drawer,
       createdBy: op.userId,

@@ -96,6 +96,13 @@ export {
   type CustomerStatusRead,
   type StatusNoteSource,
 } from './customer-status.js';
+export {
+  outsideJobsMoney,
+  outsideJobStage,
+  type OutsideJob,
+  type OutsideJobMoney,
+  type OutsideJobStage,
+} from './outside-jobs.js';
 export { asksToStop, dueMessages, ticketsMessagedAt, type DueMessage } from './auto-messages.js';
 export type { AutomaticStatus, AutomaticStatusOutcome } from './automatic-status.js';
 export type { CustomerRepliesReader } from './customer-replies.js';

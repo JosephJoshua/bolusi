@@ -264,10 +264,10 @@ export function useCashMove(
   const lists = useMoneyCategories();
   // The category picked for each kind: undefined until one is, null for "Lainnya".
   const [picked, setPicked] = useState<Readonly<Partial<Record<CashEntryKind, string | null>>>>(
-    // A monthly cost with no category is filed under "Lainnya" (null), not left to pick.
+    // An outside technician's, or a monthly cost with no category, is filed under "Lainnya" (null), not left to pick.
     prefill?.categoryId
       ? { expense: prefill.categoryId }
-      : prefill?.recurring
+      : prefill?.recurring || prefill?.outsideJob
         ? { expense: null }
         : {},
   );
@@ -319,9 +319,10 @@ export function useCashMove(
     takenToday.status === 'ready' ? takenToday.data : 0,
   );
   const blocked = ask.asking && !ask.mayAsk;
-  // A Biaya rutin is already in the forecast, so paying it brings nothing new.
+  // A Biaya rutin or an outside technician's price is already in the forecast: paying it is no news.
   const spends =
-    (kind === 'withdrawal' || (kind === 'expense' && !prefill?.recurring)) &&
+    (kind === 'withdrawal' ||
+      (kind === 'expense' && !prefill?.recurring && !prefill?.outsideJob)) &&
     amount !== null &&
     amount >= SPEND_WORTH_ASKING &&
     // More than the drawer holds cannot be taken: that is said instead.
@@ -460,6 +461,7 @@ export function useCashMove(
               account: target,
               category: category ?? null,
               recurring: kind === 'expense' ? (prefill?.recurring ?? null) : null,
+              outsideJob: kind === 'expense' ? (prefill?.outsideJob ?? null) : null,
               entryId: prefill?.entryId,
             }),
             aiFrom,
@@ -486,6 +488,7 @@ export function useCashMove(
             receipt: needsReceipt ? receipt : null,
             // A month of a monthly cost opened from Perlu dicek is done with the cost that pays it.
             recurring: kind === 'expense' ? (prefill?.recurring ?? null) : null,
+            outsideJob: kind === 'expense' ? (prefill?.outsideJob ?? null) : null,
             entryId: prefill?.entryId,
           },
           aiFrom,
@@ -562,8 +565,16 @@ export function useCashMove(
     needsReceipt,
     receipt,
     takeReceipt,
-    /** The receipt fills the form when photographed (AI reading); the hint says so. */
+    /** The receipt fills the form when photographed (AI reading), so it is asked for first. */
     receiptScans: scans,
+    /** What to photograph, and that the receipt fills the form where the AI reads it. */
+    receiptHint: tm(
+      prefill?.outsideJob
+        ? 'money.move.receiptHintOutside'
+        : scans
+          ? 'money.move.receiptHintScan'
+          : 'money.move.receiptHint',
+    ),
     /** What the reading of the receipt says, under the photo; null when there is nothing to say. */
     receiptNote:
       note === null || note.at === 'amount'

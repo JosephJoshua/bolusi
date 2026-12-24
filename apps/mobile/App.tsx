@@ -276,6 +276,7 @@ import {
   managesCategories,
   managesPaymentMethods,
   recordsCosts,
+  type CostPrefill,
   type KasOpenTarget,
 } from '@bolusi/modules/money';
 import {
@@ -1901,6 +1902,15 @@ export default function App(props: AppProps): React.JSX.Element {
       askNonce.current += 1;
       setItemsOpen({ nonce: askNonce.current, target: { section: 'stock', part: itemId } });
       selectTab('items', 'repair');
+    },
+    [selectTab],
+  );
+  /** Kas's store-cost form filled in from a servisan, with back returning to it. */
+  const recordRepairCost = useCallback(
+    (prefill: CostPrefill): void => {
+      askNonce.current += 1;
+      setKasOpen({ nonce: askNonce.current, target: { kind: 'move', prefill } });
+      selectTab('kas', 'repair');
     },
     [selectTab],
   );
@@ -3748,6 +3758,13 @@ export default function App(props: AppProps): React.JSX.Element {
                             open={repairOpen}
                             onReturn={returnToOpener}
                             onOpenPart={homeTabs.includes('items') ? openPart : undefined}
+                            onRecordCost={
+                              visiting ||
+                              !homeTabs.includes('kas') ||
+                              !recordsCosts(props.repair.money)
+                                ? undefined
+                                : recordRepairCost
+                            }
                           />
                         );
                         if (homeTabs.length === 1 && showsRepair) return repairHome;

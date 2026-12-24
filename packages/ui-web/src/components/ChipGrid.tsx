@@ -64,8 +64,9 @@ export function ChipGrid<V extends string>({
     const measure = (): void => {
       const width = box.current?.clientWidth ?? 0;
       const cells = Array.from(probe.current?.children ?? []);
-      const widest = Math.max(0, ...cells.map((cell) => cell.getBoundingClientRect().width));
-      setColumns(width > 0 ? gridColumns(width, Math.ceil(widest), options.length, GAP) : 0);
+      const widest = Math.max(0, ...cells.map((cell) => (cell as HTMLElement).offsetWidth));
+      // `offsetWidth`, rounded: a dialog still growing into place scales what is drawn, not this.
+      setColumns(width > 0 ? gridColumns(width, widest + 1, options.length, GAP) : 0);
     };
     measure();
     if (box.current === null || typeof ResizeObserver === 'undefined') return;

@@ -73,6 +73,7 @@ import { repairApprovalKinds } from './repair/approval-kinds.js';
 import { salesApprovalKinds } from './sales/approval-kinds.js';
 import { repairModule } from './repair/manifest.js';
 import { REPAIR_DOCUMENT_KIND, repairMoneyDocument } from './repair/money-document.js';
+import { repairOutsideJobSource } from './repair/outside-jobs.js';
 import { repairPartUse } from './repair/part-use.js';
 import { salesModule } from './sales/manifest.js';
 import { OPENING_BON_DOCUMENT_KIND, SALES_DOCUMENT_KIND } from './sales/constants.js';
@@ -151,14 +152,18 @@ const moneyDocumentSources = {
   [DEPOSIT_DOCUMENT_KIND]: depositMoneyDocument,
   [OPENING_BON_DOCUMENT_KIND]: openingBonMoneyDocument,
 };
-export const moneyModule = createMoneyModule(moneyDocumentSources, {
-  supplier_paid: supplierPaymentPayout,
-  gudang_paid: gudangPaymentPayout,
-  kasbon_granted: kasbonGrantedPayout,
-  kasbon_settled: kasbonSettledPayout,
-  salary_paid: salaryPaidPayout,
-  supplier_refunded: supplierRefundPayout,
-});
+export const moneyModule = createMoneyModule(
+  moneyDocumentSources,
+  {
+    supplier_paid: supplierPaymentPayout,
+    gudang_paid: gudangPaymentPayout,
+    kasbon_granted: kasbonGrantedPayout,
+    kasbon_settled: kasbonSettledPayout,
+    salary_paid: salaryPaidPayout,
+    supplier_refunded: supplierRefundPayout,
+  },
+  repairOutsideJobSource,
+);
 
 /** Whether an accepted payment landed on a called-off document and overpaid it (the server's flag). */
 export const paidAfterCancel: PaidAfterCancel = createPaidAfterCancel(moneyDocumentSources);

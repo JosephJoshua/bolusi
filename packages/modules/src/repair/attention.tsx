@@ -12,6 +12,7 @@ import type { MediaRef } from '@bolusi/schemas';
 import { STORE_UTC_OFFSET_MS, storeDayBounds } from '@bolusi/schemas';
 import {
   formatDay,
+  formatDayInText,
   formatMoney,
   formatShortDate,
   formatTime,
@@ -36,6 +37,7 @@ import {
   drawerSourceLine,
   recordsCosts,
 } from '../money/kas.js';
+import type { OutsideJobMoney } from './outside-jobs.js';
 import { wrongGradeLines, wrongPartText } from './part-grade-notice.js';
 import type { ApprovalRow } from '../approvals/queries.js';
 import { INVENTORY_PERMISSION, type RusakCause } from '../inventory/constants.js';
@@ -265,6 +267,11 @@ export interface BonCustomer {
 
 export interface Attention {
   readonly requests: readonly AttentionRequest[];
+  /**
+   * Repairs outside technicians did that are not priced, not paid in full or paid too much; null for
+   * whoever does not record the store's costs. Each leaves by itself once it is settled.
+   */
+  readonly outsidePay: readonly OutsideJobMoney[] | null;
   /** Null for whoever may not mark them checked: they could not act on it. */
   readonly wrongGrades: readonly WrongGradeTicket[] | null;
   /** Null where this person is not told: they could not act on it. */
@@ -1911,6 +1918,10 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
   const bon =
     keepsTerms && sales !== undefined && sales !== null ? await readBon(sales, now) : null;
 
+  const outsidePay = recordsCosts(rt.money)
+    ? (await rt.query('outsideJobs', { ticketId: null })).rows
+    : null;
+
   const recurring = recordsCosts(rt.money)
     ? ((await rt.money.query('recurringDue', { at: now })).rows as readonly RecurringDue[])
     : null;
@@ -1931,6 +1942,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
 
   return {
     requests,
+    outsidePay,
     wrongGrades,
     uncollected,
     missing,
@@ -2245,6 +2257,7 @@ export function attentionEmpty(attention: Attention, refused: number): boolean {
     (attention.margins ?? []).length === 0 &&
     (attention.wrongGrades ?? []).length === 0 &&
     (attention.bon ?? []).length === 0 &&
+    (attention.outsidePay ?? []).length === 0 &&
     (attention.recurring ?? []).length === 0 &&
     (attention.thr ?? []).length === 0 &&
     (attention.claims?.claims ?? []).length === 0 &&
@@ -2373,6 +2386,7 @@ export const ATTENTION_SECTIONS = [
   'requests',
   'wrongGrades',
   'bon',
+  'outsidePay',
   'recurring',
   'thr',
   'claimSoon',
@@ -2415,6 +2429,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   requests: { title: 'repair.attention.requests', id: 'request' },
   wrongGrades: { title: 'repair.attention.wrongGrades', id: 'wrongGrade' },
   bon: { title: 'repair.attention.bon.title', id: 'bonCustomer' },
+  outsidePay: { title: 'repair.attention.outsidePay.title', id: 'outsidePay' },
   recurring: { title: 'repair.attention.recurring.title', id: 'recurringCost' },
   thr: { title: 'repair.attention.thr.title', id: 'thr' },
   claimSoon: { title: 'repair.attention.claimSoon.title', id: 'claimSoon' },
@@ -2487,6 +2502,12 @@ type AttentionRecord =
       readonly id: string;
       readonly line: AttentionLine;
       readonly bon: BonCustomer;
+    }
+  | {
+      readonly section: 'outsidePay';
+      readonly id: string;
+      readonly line: AttentionLine;
+      readonly job: OutsideJobMoney;
     }
   | {
       readonly section: 'recurring';
@@ -2650,6 +2671,26 @@ export function thrLine(row: ThrToPayRow): AttentionLine {
   };
 }
 
+/** An outside technician's repair to price, pay or look at: who, what is left, and its servisan. */
+function outsidePayLine(job: OutsideJobMoney): AttentionLine {
+  const left = job.price === null ? null : Math.abs(job.price - job.paid);
+  return {
+    what: tn(
+      job.stage === 'unpriced'
+        ? 'repair.attention.outsidePay.unpriced'
+        : job.stage === 'overpaid'
+          ? 'repair.attention.outsidePay.overpaid'
+          : 'repair.attention.outsidePay.owed',
+      { name: job.technician },
+    ),
+    value: left === null ? null : formatMoney(left),
+    on: ticketLine({ ...job, customerName: '' }),
+    note: null,
+    meta: tn('repair.attention.outsidePay.back', { day: formatDayInText(job.backAt) }),
+    tone: job.stage === 'overpaid' ? 'warning' : 'text',
+  };
+}
+
 /**
  * A supplier's claim running out: the supplier and how many pieces, the parts, then the soonest
  * deadline as its chip, red once it has passed. Nobody did anything, so there is no who and when.
@@ -2725,6 +2766,17 @@ export function attentionGroups(attention: Attention, readAt: number): readonly 
         stake: bon.overdue > 0 ? bon.overdue : (bon.overLimit?.owed ?? 0),
         since: bon.dueAt ?? readAt,
         bon,
+      })),
+    },
+    {
+      section: 'outsidePay',
+      items: (attention.outsidePay ?? []).map((job) => ({
+        section: 'outsidePay' as const,
+        id: job.id,
+        line: outsidePayLine(job),
+        stake: null,
+        since: job.backAt,
+        job,
       })),
     },
     {

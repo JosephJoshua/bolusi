@@ -23,6 +23,7 @@ import { phoneText, reopenTarget } from './flows.js';
 import { tn, type RepairKey } from './i18n.js';
 import { REPAIR_DOCUMENT_KIND } from './money-document.js';
 import { statusLabel } from './labels.js';
+import { useOutsidePrice } from './outside-pay.js';
 import { unrepairableFee, type TicketDetailRow } from './queries.js';
 import { useCancelFees, useRepairQuery, useRepairRuntime } from './runtime.js';
 
@@ -364,19 +365,28 @@ export function useSendDeviceOut(ticketId: string, onDone: () => void) {
   };
 }
 
-/** The phone is back from whoever repaired it elsewhere, with what they said of it. */
+/** The phone is back from whoever repaired it elsewhere, with what they said of it and what they ask. */
 export function useTakeDeviceBack(ticketId: string, onDone: () => void) {
   const runtime = useRepairRuntime();
   const runner = useActionRunner();
   const [note, setNote] = useState('');
+  const cost = useOutsidePrice(null, true);
   const submit = (): void => {
+    if (cost.missing !== null) return;
     void runner
-      .run(() => runtime.run('takeDeviceBack', { ticketId, note: note.trim() }))
+      .run(() => runtime.run('takeDeviceBack', { ticketId, note: note.trim(), price: cost.price }))
       .then((result) => {
         if (result !== undefined) onDone();
       });
   };
-  return { runner, note, setNote, dirty: note.trim() !== '', submit };
+  return {
+    runner,
+    cost,
+    note,
+    setNote,
+    dirty: note.trim() !== '' || cost.choice !== null,
+    submit,
+  };
 }
 
 /** What HP hilang says of a DP the servisan holds: it goes back through Kas. Null when none. */
