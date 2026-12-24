@@ -1,6 +1,7 @@
 // Perlu dicek on the PC: a cash record dated before a drawer count that came in after it, and a
 // stock count that lowered stock, wait for an owner, who marks them checked; the counter never sees
 // either section.
+import { DomainError } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
 import idRepairCatalog from '@bolusi/modules/repair/i18n/id.json';
 import enRepairCatalog from '@bolusi/modules/repair/i18n/en.json';
@@ -111,6 +112,42 @@ it('a new PC still bringing in the store data does not say nothing waits', async
   } finally {
     setDataArriving(false);
   }
+});
+
+/** The demo with the price margins, which need what parts cost, answering as `margins` says. */
+function costsComingDown(margins: () => Promise<never>) {
+  const runtime = demoRepairRuntime('owner', { now: Date.now() });
+  const query = ((name: string, input: never) =>
+    name === 'priceMargins'
+      ? margins()
+      : runtime.query(name as 'cancelFees', input)) as typeof runtime.query;
+  return { ...runtime, query };
+}
+
+it('shows an owner what waits while what parts cost is still coming down', async () => {
+  let arrive: (rows: never) => void = () => undefined;
+  const arrived = new Promise<never>((resolve) => (arrive = resolve));
+  renderAttention(costsComingDown(() => arrived));
+  const table = await screen.findByTestId(ALL);
+  expect(
+    within(table).getAllByTestId(/^repair\.desk\.attention\.all\.row\./).length,
+  ).toBeGreaterThan(1);
+  expect(screen.getByTestId('repair.desk.attention.prices').textContent).toBe(
+    'Harga dengan persen untung di bawah batas masih dimuat…',
+  );
+  arrive({ rows: [], nextCursor: null } as never);
+  await waitFor(() => expect(screen.queryByTestId('repair.desk.attention.prices')).toBeNull());
+});
+
+it('says the prices were not checked where what parts cost is not here', async () => {
+  const offline = () => Promise.reject(new DomainError('NOT_ON_DEVICE', {}, 'offline'));
+  renderAttention(costsComingDown(offline));
+  expect(await screen.findByTestId(ALL)).not.toBeNull();
+  await waitFor(() =>
+    expect(screen.getByTestId('repair.desk.attention.prices').textContent).toBe(
+      'Harga dengan persen untung di bawah batas belum dimuat. Perlu internet.',
+    ),
+  );
 });
 
 it('opens a list from its row, also when nothing but lists waits', async () => {

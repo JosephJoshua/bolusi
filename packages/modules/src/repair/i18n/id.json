@@ -1445,7 +1445,10 @@
       "title": "Kelengkapan dihapus"
     },
     "margins": {
-      "title": "Persen untung di bawah batas"
+      "title": "Persen untung di bawah batas",
+      "checking": "Harga dengan persen untung di bawah batas masih dimuat…",
+      "offline": "Harga dengan persen untung di bawah batas belum dimuat. Perlu internet.",
+      "unchecked": "Harga dengan persen untung di bawah batas belum dimuat."
     },
     "openTicket": "Buka servisan",
     "openPay": "Buka Gaji",

@@ -27,7 +27,7 @@ import {
   type ColumnDef,
 } from '@bolusi/ui-web';
 import { useDataArriving } from '@bolusi/ui/arrival';
-import { Check, ClipboardCheck, Clock, TriangleAlert, X } from 'lucide-react';
+import { Check, ClipboardCheck, Clock, CloudOff, RefreshCw, TriangleAlert, X } from 'lucide-react';
 import { useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { ApprovalDialog } from '../../approvals/desktop/ApprovalViews.js';
@@ -47,9 +47,9 @@ import {
   flaggedPhotoCopy,
   attentionTime,
   describeAttentionRequest,
-  readAttention,
+  pricesWaitText,
+  useAttention,
   unbrokenParts,
-  useFaultyCounts,
   useMarkAllCountsChecked,
   useChangeRusakCause,
   useMarkCountChecked,
@@ -79,7 +79,7 @@ import { StoreSetupList } from './StoreSetupList.js';
 import { useWaitingBrowsers, type WaitingBrowsersPort } from '../waiting-browsers.js';
 import { tn } from '../i18n.js';
 import { answersInPlace } from '../approval-copy.js';
-import { useRepairQuery, useRepairRuntime } from '../runtime.js';
+import { useRepairRuntime } from '../runtime.js';
 import { photoLabels, usePhotoState } from './parts.js';
 import { capturedThumbnailRef } from '../../screen-kit/index.js';
 import type { MediaRef } from '@bolusi/schemas';
@@ -179,11 +179,9 @@ export function AttentionPage({
     held.groups.length > 0 || held.failed || held.stillRefused > 0 || waiting.length > 0;
   const [reloadNonce, setReloadNonce] = useState(0);
   const hour = useTick(UNCOLLECTED_REFRESH_MS);
-  const query = useFaultyCounts(
-    useRepairQuery(
-      (rt) => readAttention(rt, now()),
-      `desk.attention:${String(reloadNonce)}:${String(hour)}`,
-    ),
+  const { query, prices } = useAttention(
+    now,
+    `desk.attention:${String(reloadNonce)}:${String(hour)}`,
   );
   const reload = (): void => setReloadNonce((n) => n + 1);
   const runtime = useRepairRuntime();
@@ -484,6 +482,11 @@ export function AttentionPage({
                 </>
               ) : heldShown ? (
                 waitingNav()
+              ) : prices !== null ? (
+                // Not empty news before the prices are looked at.
+                <QueryPanel query={prices} onRetry={reload}>
+                  {() => null}
+                </QueryPanel>
               ) : (
                 <StatePanel
                   icon={ClipboardCheck}
@@ -637,6 +640,19 @@ export function AttentionPage({
                   </>
                 )}
                 {waitingNav()}
+                {prices === null ? null : (
+                  <p
+                    className="flex shrink-0 items-center gap-2 px-6 pb-4 pt-2 text-small text-text-muted"
+                    data-testid={`${TEST_ID}.prices`}
+                  >
+                    {prices.status === 'loading' ? (
+                      <RefreshCw className="size-4 shrink-0" aria-hidden />
+                    ) : (
+                      <CloudOff className="size-4 shrink-0" aria-hidden />
+                    )}
+                    {pricesWaitText(prices)}
+                  </p>
+                )}
               </>
             )}
           </div>
