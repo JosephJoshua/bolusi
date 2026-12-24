@@ -68,7 +68,9 @@
     "unrepairableMarked": "Tidak dapat diperbaiki",
     "storeHoursChanged": "Jam buka toko diubah",
     "storeClosureAdded": "Tanggal tutup toko ditambah",
-    "storeClosureCancelled": "Tanggal tutup toko dihapus"
+    "storeClosureCancelled": "Tanggal tutup toko dihapus",
+    "deviceSentOut": "Dikirim ke teknisi luar",
+    "deviceCameBack": "Kembali dari teknisi luar"
   },
   "action": {
     "assign": "Pilih teknisi",
@@ -104,7 +106,9 @@
     "release": "Lepas HP",
     "markLost": "Tandai HP hilang",
     "reopenCancelled": "Buka lagi",
-    "markUnrepairable": "Tidak dapat diperbaiki"
+    "markUnrepairable": "Tidak dapat diperbaiki",
+    "sendOut": "Kirim ke teknisi luar",
+    "takeBack": "HP sudah kembali"
   },
   "assign": {
     "none": "Belum ada teknisi di toko ini.",
@@ -134,7 +138,8 @@
       "inStore": "Di toko",
       "missing": "Tidak ditemukan",
       "remind": "Perlu dikabari",
-      "review": "Minta ulasan"
+      "review": "Minta ulasan",
+      "outside": "Di teknisi luar"
     },
     "clearSearch": "Hapus pencarian",
     "checkSync": "Periksa status sinkronisasi",
@@ -156,7 +161,8 @@
       "inStore": "Tidak ada HP pelanggan di toko.",
       "missing": "Semua HP ditemukan saat cek terakhir.",
       "remind": "Tidak ada pelanggan yang perlu dikabari hari ini.",
-      "review": "Tidak ada pelanggan yang perlu dimintai ulasan hari ini."
+      "review": "Tidak ada pelanggan yang perlu dimintai ulasan hari ini.",
+      "outside": "Tidak ada HP di teknisi luar."
     },
     "missing": "Tidak ditemukan saat cek",
     "reminded": "Dikabari {count} kali",
@@ -355,7 +361,8 @@
     "shareFailed": "Foto gagal disimpan. Coba lagi.",
     "beforeN": "Sebelum {n}",
     "afterN": "Sesudah {n}",
-    "released": "Foto saat dilepas"
+    "released": "Foto saat dilepas",
+    "sentOut": "Foto saat dikirim"
   },
   "price": {
     "amount": "Harga",
@@ -449,7 +456,8 @@
     "waitingForParts": "Tunggu sparepart",
     "released": "Dilepas",
     "lost": "Hilang",
-    "unrepairable": "Tidak dapat diperbaiki"
+    "unrepairable": "Tidak dapat diperbaiki",
+    "outside": "Di teknisi luar"
   },
   "ticket": {
     "history": "Riwayat",
@@ -962,7 +970,10 @@
     "unrepairableFeeChanged": "Biaya cek toko sudah berubah. Coba lagi dengan biaya baru.",
     "bookingClosed": "Toko tutup di jam itu. Pilih hari atau jam lain.",
     "closureNotFound": "Tanggal tutup ini tidak ada di toko ini.",
-    "closureCancelled": "Tanggal tutup ini sudah dihapus."
+    "closureCancelled": "Tanggal tutup ini sudah dihapus.",
+    "outside": "HP ini masih di teknisi luar. Catat HP sudah kembali terlebih dahulu.",
+    "notOutside": "HP ini sudah ada di toko.",
+    "outsideNotYours": "Hanya kasir atau teknisi yang memegang servisan ini yang dapat mengirim HP ke luar."
   },
   "paper": {
     "title": "Kertas nota",
@@ -1607,7 +1618,8 @@
       "reopened": "Sudah dibuka lagi",
       "photo": "Foto kerusakan",
       "photoHint": "Foto kerusakan · ketuk untuk memperbesar"
-    }
+    },
+    "outside": "HP lama di teknisi luar"
   },
   "bulk": {
     "assignTitle": "Pilih teknisi untuk {count} servisan",
@@ -3084,5 +3096,30 @@
     "removed": "Tanggal tutup dihapus: {days}.",
     "fixTimes": "Perbaiki jam yang berwarna merah.",
     "savedBooked": "Jam buka toko disimpan. {count} pelanggan perlu dihubungi di Janji."
+  },
+  "outside": {
+    "title": "Kirim ke teknisi luar",
+    "name": "Nama teknisi atau toko",
+    "known": "Pernah dikirim ke",
+    "phone": "Nomor HP teknisi (opsional)",
+    "note": "Catatan (opsional)",
+    "noteHint": "Contoh: ganti IC, janji selesai Jumat",
+    "photo": "Foto HP",
+    "needsName": "Tulis nama teknisi atau toko terlebih dahulu.",
+    "submit": "Kirim HP",
+    "sent": "HP sudah di teknisi luar.",
+    "row": "Di {name} · {days} hari",
+    "rowToday": "Di {name} · hari ini",
+    "from": "{device}, dari {name}",
+    "at": "HP ada di",
+    "since": "Dikirim {time}",
+    "sinceBy": "Dikirim {time} oleh {name}",
+    "days": "{days} hari",
+    "backTitle": "HP sudah kembali",
+    "backExplain": "Cek HP terlebih dahulu. Servisan ini lalu dilanjutkan di toko.",
+    "backNote": "Yang sudah dikerjakan (opsional)",
+    "backSubmit": "HP sudah kembali",
+    "back": "HP sudah kembali di toko.",
+    "call": "Telepon"
   }
 }

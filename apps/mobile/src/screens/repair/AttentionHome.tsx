@@ -44,6 +44,7 @@ export type AttentionTarget =
 
 const LIST_TARGET: Readonly<Record<AttentionCount, AttentionTarget>> = {
   missing: { place: 'repair', open: { kind: 'board', view: 'missing' } },
+  outside: { place: 'repair', open: { kind: 'board', view: 'outside' } },
   uncollected: { place: 'repair', open: { kind: 'board', view: 'uncollected' } },
   belowZero: { place: 'items', open: { section: 'stock', stock: 'belowZero' } },
   ordersOverdue: { place: 'items', open: { section: 'orders', orders: 'open' } },

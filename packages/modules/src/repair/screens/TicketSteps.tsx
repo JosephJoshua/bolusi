@@ -59,6 +59,8 @@ import {
   useMarkLost,
   useMarkUnrepairable,
   useReleaseDevice,
+  useSendDeviceOut,
+  useTakeDeviceBack,
   useReopenCancelled,
   useUndoHandover,
   useWaitForParts,
@@ -681,6 +683,167 @@ export function UndoHandoverStep({
         onChangeText={setReason}
         multiline
         testID={`${testID}.reason`}
+      />
+    </FlowScreen>
+  );
+}
+
+// ── repair elsewhere (Servis di luar) ─────────────────────────────────────────────────────────
+
+/** The phone leaves for someone else to repair: who takes it, their number, and a photo of it. */
+export function SendDeviceOutStep({
+  chrome,
+  ticketId,
+  stale,
+  onDone,
+  onCancel,
+  onRegisterDiscardGuard,
+  testID = 'repair.sendOut',
+}: StepProps & { readonly testID?: string | undefined }): React.JSX.Element {
+  const runtime = useRepairRuntime();
+  const form = useSendDeviceOut(ticketId, onDone);
+  const { runner, photo } = form;
+  const discard = useDiscardConfirm({
+    dirty: stale === null && form.dirty,
+    onRegisterDiscardGuard,
+    testID,
+  });
+  const takePhoto = (): void => {
+    void runner
+      .run(() => runtime.capturePhoto({ title: tn('repair.outside.photo') }))
+      .then((captured) => {
+        if (captured !== undefined && captured !== null) form.setPhoto(captured.mediaRef);
+      });
+  };
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tn('repair.outside.title')}
+      onBack={() => discard.requestLeave(onCancel)}
+      primaryLabel={tn('repair.outside.submit')}
+      onPrimary={form.submit}
+      primaryDisabled={form.missing !== null}
+      primaryHint={form.missing ?? undefined}
+      overlay={discard.overlay}
+      busy={runner.busy}
+      errorCode={runner.errorCode}
+      stale={stale}
+      onClearError={runner.clearError}
+      testID={testID}
+    >
+      {form.known.length === 0 ? null : (
+        <View style={styles.known}>
+          <Text style={styles.photoLabel}>{tn('repair.outside.known')}</Text>
+          <ChipWrap testID={`${testID}.known`}>
+            {form.known.map((who, index) => (
+              <ToggleChip
+                key={who.name}
+                label={who.name}
+                selected={form.to === who.name}
+                onToggle={() => form.pick(form.to === who.name ? null : who.name)}
+                testID={`${testID}.known.${String(index)}`}
+              />
+            ))}
+          </ChipWrap>
+        </View>
+      )}
+      <TextInput
+        label={tn('repair.outside.name')}
+        value={form.to}
+        onChangeText={form.setTo}
+        autoCapitalize="words"
+        autoCorrect={false}
+        maxLength={200}
+        testID={`${testID}.name`}
+      />
+      <View style={repairStyles.gap}>
+        <TextInput
+          label={tn('repair.outside.phone')}
+          value={form.phone}
+          onChangeText={form.setPhone}
+          keyboardType="phone-pad"
+          errorMessage={form.phoneError}
+          testID={`${testID}.phone`}
+        />
+      </View>
+      <View style={repairStyles.gap}>
+        <TileGrid testID={`${testID}.grid`}>
+          <PhotoSlot
+            label={tn('repair.outside.photo')}
+            image={
+              photo === null ? null : (
+                <PhotoThumb photo={capturedThumbnailRef(photo)} testID={`${testID}.photoThumb`} />
+              )
+            }
+            actionLabel={tn(photo === null ? 'repair.photo.take' : 'repair.photo.retake')}
+            onPress={takePhoto}
+            testID={`${testID}.photo`}
+          />
+        </TileGrid>
+      </View>
+      <View style={repairStyles.gap}>
+        <TextInput
+          label={tn('repair.outside.note')}
+          placeholder={tn('repair.outside.noteHint')}
+          value={form.note}
+          onChangeText={form.setNote}
+          multiline
+          testID={`${testID}.note`}
+        />
+      </View>
+    </FlowScreen>
+  );
+}
+
+/** The phone is back in the store, with what whoever had it said of it. */
+export function TakeDeviceBackStep({
+  chrome,
+  ticketId,
+  stale,
+  onDone,
+  onCancel,
+  onRegisterDiscardGuard,
+  from,
+  testID = 'repair.takeBack',
+}: StepProps & {
+  /** Which phone and from whom (`outsideFrom`); null while the servisan is not read. */
+  readonly from: string | null;
+  readonly testID?: string | undefined;
+}): React.JSX.Element {
+  const { runner, note, setNote, dirty, submit } = useTakeDeviceBack(ticketId, onDone);
+  const discard = useDiscardConfirm({
+    dirty: stale === null && dirty,
+    onRegisterDiscardGuard,
+    testID,
+  });
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tn('repair.outside.backTitle')}
+      onBack={() => discard.requestLeave(onCancel)}
+      primaryLabel={tn('repair.outside.backSubmit')}
+      onPrimary={submit}
+      overlay={discard.overlay}
+      busy={runner.busy}
+      errorCode={runner.errorCode}
+      stale={stale}
+      onClearError={runner.clearError}
+      testID={testID}
+    >
+      {from === null ? null : (
+        <Text style={styles.from} testID={`${testID}.from`}>
+          {from}
+        </Text>
+      )}
+      <Text style={[repairStyles.body, styles.consequence]} testID={`${testID}.explain`}>
+        {tn('repair.outside.backExplain')}
+      </Text>
+      <TextInput
+        label={tn('repair.outside.backNote')}
+        value={note}
+        onChangeText={setNote}
+        multiline
+        testID={`${testID}.note`}
       />
     </FlowScreen>
   );
@@ -1656,6 +1819,8 @@ export function ProposalStep({
 
 const styles = StyleSheet.create({
   claimReason: { marginBottom: space.lg },
+  known: { marginBottom: space.md },
+  from: { ...type.bodyBold, color: color.text, marginBottom: space.xs },
   photosBelow: { marginTop: space.lg },
   photoLabel: { ...type.caption, color: color.textMuted },
   listedSection: { marginBottom: space['2xl'] },

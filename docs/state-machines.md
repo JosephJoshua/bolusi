@@ -89,12 +89,20 @@ server takes off a charge a handover taken back left, and a DP is owed back
 history, clearing the cancel and its fee. Every work step needs `location = in_store` and not cancelled
 (`requireOpen`).
 
+**Servis di luar** is a third fact, `out_at`: a phone sent out for repair elsewhere
+(`repair.device_sent_out`) keeps `location = in_store`, since it is still this store's to answer for,
+and becomes `in_repair`. Until `repair.device_came_back` nothing done to the phone itself is
+accepted (`atHand` in `machine.ts`). It is out while its history holds more trips out than back, so
+the order they arrive in does not matter.
+
 | Step                    | Server rule demands                                                                                | Screen offers it when                      |
 | ----------------------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------ |
 | Ambil (claim)           | open; not already yours; v2 names whom it takes from                                               | open, not yours, not repaired              |
 | Ganti teknisi           | open; new person holds `repair.work`                                                               | open + assign                              |
 | Mulai / Lanjut / Buka   | received, waiting or repaired; holder is the author; a before photo                                | same three outcomes                        |
 | Tunggu sparepart        | received or in repair; a named part (v2) is on the business's list                                 | same                                       |
+| Kirim ke teknisi luar   | received, in repair or waiting, not out already; the counter or its holder; a photo                | same                                       |
+| HP sudah kembali        | out; the counter or any technician                                                                 | same                                       |
 | Selesai                 | in repair; an after photo since the last start; author holds it (takes over); a claim's reason     | in repair                                  |
 | Ubah alasan kembali     | a warranty claim, repaired; owner or Manajer; a failed part is one the earlier repair took         | same                                       |
 | Ubah harga / usul harga | open; owner permission for anything lowering the bill                                              | open; counter changes, technician proposes |

@@ -73,6 +73,10 @@ import {
   releaseDeviceHandler,
   releaseDeviceInput,
   markDeviceLostHandler,
+  sendDeviceOutHandler,
+  sendDeviceOutInput,
+  takeDeviceBackHandler,
+  takeDeviceBackInput,
   markDeviceLostInput,
   reopenCancelledHandler,
   reopenCancelledInput,
@@ -177,6 +181,7 @@ import { REPAIR_REFUSALS } from './rules.js';
 import { repairOperations } from './operations.js';
 import {
   cancelFeesQuery,
+  outsideTechniciansQuery,
   unrepairableCountsQuery,
   countTicketsQuery,
   getCustomerQuery,
@@ -484,6 +489,17 @@ export const repairModuleManifest = {
       input: releaseDeviceInput,
       handler: releaseDeviceHandler,
     },
+    // Its technician and the counter both do these; the op's rule checks for either.
+    sendDeviceOut: {
+      permission: REPAIR_PERMISSION.read,
+      input: sendDeviceOutInput,
+      handler: sendDeviceOutHandler,
+    },
+    takeDeviceBack: {
+      permission: REPAIR_PERMISSION.read,
+      input: takeDeviceBackInput,
+      handler: takeDeviceBackHandler,
+    },
     markDeviceLost: {
       permission: REPAIR_PERMISSION.releaseDevice,
       input: markDeviceLostInput,
@@ -703,6 +719,7 @@ export const repairModuleManifest = {
     findDeviceModel: findDeviceModelQuery,
     cancelFees: cancelFeesQuery,
     unrepairableCounts: unrepairableCountsQuery,
+    outsideTechnicians: outsideTechniciansQuery,
     printSettings: printSettingsQuery,
     uncollectedDays: uncollectedDaysQuery,
     priceList: priceListQuery,

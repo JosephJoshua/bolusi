@@ -85,6 +85,7 @@ import type { OrderRow } from '../purchasing/queries.js';
 import {
   APPROVALS_VIEW_MAX,
   boardFilter,
+  lateBefore,
   flagsMissing,
   flagsUncollected,
   photoThumbnailRef,
@@ -270,6 +271,8 @@ export interface Attention {
   readonly uncollected: number | null;
   /** Phones still in the store that the latest check of them did not find. */
   readonly missing: number | null;
+  /** Phones out of the store for repair elsewhere. */
+  readonly outside: number | null;
   readonly belowZero: number | null;
   readonly partlyReceived: number | null;
   /** Orders nothing of which has arrived, past the days their supplier usually takes. */
@@ -1833,6 +1836,14 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
       ).rows[0]?.count ?? 0;
   }
 
+  // Out as long as makes a servisan late: a phone sent out yesterday is nothing to check yet.
+  const late = (await rt.query('lateDays', {})).rows[0]!.days;
+  const outside =
+    (
+      await rt.query('countTickets', {
+        filter: { ...boardFilter('outside', rt.userId, 0), outBefore: lateBefore(late, now) },
+      })
+    ).rows[0]?.count ?? 0;
   const missing = flagsMissing(can)
     ? ((
         await rt.query('countTickets', {
@@ -1923,6 +1934,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     wrongGrades,
     uncollected,
     missing,
+    outside,
     belowZero,
     partlyReceived,
     ordersOverdue,
@@ -2068,6 +2080,7 @@ export async function readWrongGrades(rt: RepairRuntime, now: number): Promise<W
 /** The other things Perlu dicek counts, each opening where it is worked off. */
 export const ATTENTION_COUNTS = [
   'missing',
+  'outside',
   'uncollected',
   'belowZero',
   'ordersOverdue',
@@ -2084,6 +2097,7 @@ export type AttentionCount = (typeof ATTENTION_COUNTS)[number];
 
 export const ATTENTION_COUNT_KEY: Readonly<Record<AttentionCount, RepairKey>> = {
   missing: 'repair.attention.missing',
+  outside: 'repair.attention.outside',
   uncollected: 'repair.attention.uncollected',
   belowZero: 'repair.attention.belowZero',
   ordersOverdue: 'repair.attention.ordersOverdue',
@@ -2100,6 +2114,7 @@ export const ATTENTION_COUNT_KEY: Readonly<Record<AttentionCount, RepairKey>> = 
 /** How many wait, with what they are, for the PC's Jumlah column, where a bare number says little. */
 export const ATTENTION_COUNTED_KEY: Readonly<Record<AttentionCount, RepairKey>> = {
   missing: 'repair.attention.counted.phones',
+  outside: 'repair.attention.counted.phones',
   uncollected: 'repair.attention.counted.phones',
   belowZero: 'repair.attention.counted.items',
   ordersOverdue: 'repair.attention.counted.orders',
@@ -2130,6 +2145,8 @@ export function attentionCount(key: AttentionCount, attention: Attention, refuse
   switch (key) {
     case 'missing':
       return attention.missing ?? 0;
+    case 'outside':
+      return attention.outside ?? 0;
     case 'uncollected':
       return attention.uncollected ?? 0;
     case 'belowZero':

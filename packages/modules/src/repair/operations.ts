@@ -59,7 +59,9 @@ import {
   cancelFeeChangedApplier,
   handoverReversedApplier,
   deviceReleasedApplier,
+  deviceCameBackApplier,
   deviceLostApplier,
+  deviceSentOutApplier,
   ticketReopenedApplier,
   changeRevertedApplier,
   ticketDetailsCorrectedApplier,
@@ -151,7 +153,9 @@ import {
   cancelFeeChangedRule,
   handoverReversedRule,
   deviceReleasedRule,
+  deviceCameBackRule,
   deviceLostRule,
+  deviceSentOutRule,
   ticketReopenedRule,
   changeRevertedRule,
   ticketDetailsCorrectedRule,
@@ -763,6 +767,22 @@ export const deviceLostPayload = z
   .strict();
 
 /**
+ * Servis di luar: who has the phone (a technician or a shop), the number to reach them on, and a
+ * photo of the phone as it left.
+ */
+export const deviceSentOutPayload = z
+  .object({
+    to: z.string().trim().min(1).max(200),
+    phone: z.string().max(40).nullable(),
+    note: zLongText,
+    photo: zMediaRef,
+  })
+  .strict();
+
+/** The phone is back in the store, with what whoever had it said of it. */
+export const deviceCameBackPayload = z.object({ note: zLongText }).strict();
+
+/**
  * Buka lagi: nothing to say but that the cancel is taken back. Where the servisan returns to is
  * worked out from its history when the op folds.
  */
@@ -1212,6 +1232,29 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     // Closing a customer's phone as lost is the owners' alone (owner decision 2026-12-08), the same
     // switch as letting one go (Lepas HP).
     permission: REPAIR_PERMISSION.releaseDevice,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_TICKET_ENTITY,
+    conflict: { key: REPAIR_CONFLICT_KEY.location, severity: 'significant' },
+  },
+  [REPAIR_OP.deviceSentOut]: {
+    schemaVersion: 1,
+    payload: deviceSentOutPayload,
+    reversal: 'Reversed by repair.device_came_back: the phone is in the store again.',
+    apply: deviceSentOutApplier,
+    rule: deviceSentOutRule,
+    // Its technician and the counter both send phones out; the rule checks for either.
+    permission: REPAIR_PERMISSION.read,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_TICKET_ENTITY,
+    conflict: { key: REPAIR_CONFLICT_KEY.location, severity: 'significant' },
+  },
+  [REPAIR_OP.deviceCameBack]: {
+    schemaVersion: 1,
+    payload: deviceCameBackPayload,
+    reversal: 'Reversed by sending the phone out again (repair.device_sent_out).',
+    apply: deviceCameBackApplier,
+    rule: deviceCameBackRule,
+    permission: REPAIR_PERMISSION.read,
     read: REPAIR_PERMISSION.read,
     entityType: REPAIR_TICKET_ENTITY,
     conflict: { key: REPAIR_CONFLICT_KEY.location, severity: 'significant' },

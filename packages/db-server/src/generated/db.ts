@@ -2060,8 +2060,12 @@ export interface RepairTickets {
   intakeNotes: string;
   intakePhotosJson: string | null;
   location: string;
+  outAt: Int8 | null;
+  outBy: string | null;
   outcome: string;
   outcomeNote: string | null;
+  outPhone: string | null;
+  outTo: string | null;
   peripheralsJson: string;
   quoteTotal: Int8;
   readyAt: Int8 | null;

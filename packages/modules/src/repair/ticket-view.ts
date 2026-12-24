@@ -3,7 +3,7 @@
 // these, so the two never disagree on what a servisan offers.
 import type { ThumbnailRef } from '@bolusi/schemas';
 
-import { HANDOVER_PHOTO_SLOTS, RELEASE_PHOTO_SLOT } from './constants.js';
+import { HANDOVER_PHOTO_SLOTS, RELEASE_PHOTO_SLOT, SENT_OUT_PHOTO_PREFIX } from './constants.js';
 import { customerMessageKind, type CustomerMessageKind } from './customer-message.js';
 import {
   arrangeTicketActions,
@@ -74,6 +74,8 @@ export function ticketMove(action: TicketAction, row: TicketDetailRow): TicketMo
     case 'handover':
     case 'waitForParts':
     case 'markUnrepairable':
+    case 'sendOut':
+    case 'takeBack':
     case 'cancel':
     case 'undoHandover':
     case 'changeCancelFee':
@@ -167,7 +169,7 @@ export interface TicketPhoto {
 
 /**
  * Every photo on the ticket in the order it was taken: at intake (the angles the ticket asked for,
- * named as they were then), before, after, at handover, and as an owner let it go (Lepas HP).
+ * named as they were then), before, after, as it left for repair elsewhere, at handover, and as an owner let it go (Lepas HP).
  */
 export function ticketPhotos(row: TicketDetailRow): TicketPhoto[] {
   const intake = row.intakePhotos.flatMap(({ slot, label }) => {
@@ -193,6 +195,14 @@ export function ticketPhotos(row: TicketDetailRow): TicketPhoto[] {
       photo,
     })),
   );
+  const sentOut = row.photos
+    .filter((photo) => photo.slot.startsWith(`${SENT_OUT_PHOTO_PREFIX}:`))
+    .map((photo) => ({
+      key: photo.slot,
+      label: tn('repair.photo.sentOut'),
+      group: tn('repair.photo.sentOut'),
+      photo,
+    }));
   const handover = HANDOVER_PHOTO_SLOTS.flatMap((slot) => {
     const photo = photoInSlot(row, slot);
     return photo === null
@@ -218,7 +228,7 @@ export function ticketPhotos(row: TicketDetailRow): TicketPhoto[] {
             photo: releasedPhoto,
           },
         ];
-  return [...intake, ...work, ...handover, ...released].map(({ photo, ...rest }) => ({
+  return [...intake, ...work, ...sentOut, ...handover, ...released].map(({ photo, ...rest }) => ({
     ...rest,
     ref: photoThumbnailRef(photo),
   }));

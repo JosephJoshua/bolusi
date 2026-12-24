@@ -82,6 +82,7 @@ const STATUS_ICON: Readonly<Record<TicketStatus, IconName>> = {
   repaired: 'success',
   cancelled: 'remove',
   unrepairable: 'unrepairable',
+  outside: 'shipping',
   returned: 'check',
   released: 'ban',
   lost: 'ban',

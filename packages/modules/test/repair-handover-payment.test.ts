@@ -525,6 +525,7 @@ describe('the DP once the phone went home', () => {
     const ticket = (await h.query('getTicket', { ticketId }, h.cashierId)).rows[0] as {
       location: 'returned';
       outcome: 'repaired';
+      outAt: null;
       downPayment: number;
       deposit: null;
     };

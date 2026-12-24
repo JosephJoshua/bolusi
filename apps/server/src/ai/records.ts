@@ -89,6 +89,7 @@ export const REPAIR_STATES = [
   'late',
   'waiting_for_parts',
   'ready_for_pickup',
+  'outside',
   'returned',
   'cancelled',
   'unpaid',
@@ -133,6 +134,7 @@ export async function findRepairs(
       't.outcome',
       't.location',
       't.unrepairableReason',
+      't.outAt',
       't.quoteTotal',
       't.createdAt',
       't.returnedAt',
@@ -157,7 +159,10 @@ export async function findRepairs(
     case undefined:
       break;
     case 'in_shop':
-      query = query.where('t.location', '=', 'in_store');
+      query = query.where('t.location', '=', 'in_store').where('t.outAt', 'is', null);
+      break;
+    case 'outside':
+      query = query.where('t.location', '=', 'in_store').where('t.outAt', 'is not', null);
       break;
     case 'late':
       query = query.where(isLate);

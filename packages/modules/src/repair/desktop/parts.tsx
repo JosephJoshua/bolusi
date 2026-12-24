@@ -21,6 +21,7 @@ import {
   Smartphone,
   Wrench,
   type LucideIcon,
+  Truck,
 } from 'lucide-react';
 import { useCallback, useState } from 'react';
 
@@ -51,6 +52,7 @@ const STATUS_ICON: Readonly<Record<TicketStatus, LucideIcon>> = {
   repaired: CircleCheck,
   cancelled: Ban,
   unrepairable: CircleOff,
+  outside: Truck,
   returned: PackageCheck,
   released: Ban,
   lost: Ban,

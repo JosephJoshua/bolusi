@@ -32,6 +32,7 @@ import {
   type QuoteLineStatus,
   type RepairOutcome,
   type WorkPhotoStage,
+  WORK_START_KINDS,
 } from './constants.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
 import { depositHeld, depositLeft, documentBalance, documentTotal } from '../money/rules.js';
@@ -216,6 +217,9 @@ export const REPAIR_REFUSALS = defineRefusals(
     'released',
     'notUncollected',
     'lost',
+    'outside',
+    'notOutside',
+    'outsideNotYours',
     'phoneKept',
     'bookingNotFound',
     'bookingPast',
@@ -703,6 +707,8 @@ export interface TicketState {
   readonly unrepairableReason: string | null;
   /** Whose phone it is. */
   readonly customerId: string;
+  /** Since when it is out for repair elsewhere; null while it is in the store. */
+  readonly outAt: number | null;
 }
 
 export function invalidTransition(
@@ -785,6 +791,7 @@ async function findTicket(db: Db, op: TicketRef): Promise<TicketState | undefine
       'cancelledAt',
       'unrepairableReason',
       'customerId',
+      'outAt',
     ])
     .where('id', '=', op.entityId)
     .where('tenantId', '=', op.tenantId)
@@ -805,6 +812,7 @@ async function findTicket(db: Db, op: TicketRef): Promise<TicketState | undefine
     cancelledAt: row.cancelledAt === null ? null : Number(row.cancelledAt),
     unrepairableReason: row.unrepairableReason,
     customerId: row.customerId,
+    outAt: row.outAt === null ? null : Number(row.outAt),
   };
 }
 
@@ -915,7 +923,7 @@ async function lastStartedAt(db: Db, op: TicketRef): Promise<number> {
     .select((eb) => eb.fn.max('at').as('at'))
     .where('ticketId', '=', op.entityId)
     .where('storeId', '=', storeOf(op))
-    .where('kind', '=', REPAIR_OP.workStarted)
+    .where('kind', 'in', WORK_START_KINDS)
     .executeTakeFirst();
   return row?.at === null || row?.at === undefined ? 0 : Number(row.at);
 }
@@ -2186,6 +2194,39 @@ export const deviceLostRule: Rule = async (op, ctx) => {
   const ticket = await loadTicket(ctx.db, op);
   requireStep(ticket, 'markLost', ticket, op.type);
 };
+
+/**
+ * Servis di luar (owner decision 2026-12-24): the counter, or the technician who holds the servisan
+ * (any technician when nobody does), sends the phone out.
+ */
+export const deviceSentOutRule: Rule = async (op, { db, holdsPermission }) => {
+  const ticket = await loadTicket(db, op);
+  requireStep(ticket, 'sendOut', ticket, op.type);
+  if (await holdsPermission(op.userId, REPAIR_PERMISSION.intake)) return;
+  const technician = await holdsPermission(op.userId, REPAIR_PERMISSION.work);
+  if (technician && (ticket.technicianId === null || ticket.technicianId === op.userId)) return;
+  throw outsideNotYours(op);
+};
+
+/** Whoever is in the store when the phone comes back takes it in: the counter or any technician. */
+export const deviceCameBackRule: Rule = async (op, { db, holdsPermission }) => {
+  const ticket = await loadTicket(db, op);
+  requireStep(ticket, 'takeBack', ticket, op.type);
+  if (
+    !(await holdsPermission(op.userId, REPAIR_PERMISSION.intake)) &&
+    !(await holdsPermission(op.userId, REPAIR_PERMISSION.work))
+  ) {
+    throw outsideNotYours(op);
+  }
+};
+
+function outsideNotYours(op: Pick<SignedOperation, 'userId'>): DomainError {
+  return refuse('outsideNotYours', {
+    code: 'PERMISSION_DENIED',
+    details: { permissionId: REPAIR_PERMISSION.work },
+    message: `user ${op.userId} is neither its technician nor the counter`,
+  });
+}
 
 /** A limited role (a Manajer) never covers this: only an unlimited canceller, an owner. */
 const OWNERS_ONLY = Number.MAX_SAFE_INTEGER;

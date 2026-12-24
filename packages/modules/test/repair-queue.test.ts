@@ -205,6 +205,7 @@ describe('the work queue', () => {
     const at = (outcome: RepairOutcome, location: DeviceLocation = 'in_store') => ({
       outcome,
       location,
+      outAt: null,
     });
     for (const outcome of ['received', 'in_repair', 'waiting_for_parts'] as const) {
       expect(stepAllowed('waiting', at(outcome))).toBe(true);

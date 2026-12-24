@@ -103,6 +103,7 @@ export const ASK_REPAIR_STATUSES = [
   'repaired',
   'cancelled',
   'unrepairable',
+  'outside',
   'returned',
   'released',
   'lost',

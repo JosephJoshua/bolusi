@@ -321,6 +321,7 @@ test('the board says the booked hour while the phone is worked on, on the day it
     waiting: false,
     outcome: 'received' as const,
     location: 'in_store' as const,
+    outAt: null,
     createdAt: NOON,
     bookedAt: NOON + 2 * HOUR,
   };

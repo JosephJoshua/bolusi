@@ -40,6 +40,7 @@ import {
   type RepairOutcome,
   type SlipKind,
   type UnrepairableReason,
+  WORK_START_KINDS,
 } from './constants.js';
 import {
   DEFAULT_INTAKE_OPTIONS,
@@ -145,6 +146,12 @@ export interface TicketSummaryRow {
   readonly remindedAt: number | null;
   /** The customer waits in the store for it (`Ditunggu di toko`): such work goes first in the queue. */
   readonly waiting: boolean;
+  /** Since when the phone is out for repair elsewhere; null while it is in the store. */
+  readonly outAt: number | null;
+  /** Who has it, the number to reach them on, and who sent it out; null while it is in the store. */
+  readonly outTo: string | null;
+  readonly outPhone: string | null;
+  readonly outByName: string | null;
   /** The hour its customer had booked; null for one who came without a booking. */
   readonly bookedAt: number | null;
   /** The customer's yes or no to automatic WhatsApp messages about it; null while not asked. */
@@ -304,6 +311,10 @@ function summaryQuery(qctx: Qctx) {
       't.cancelFee',
       't.cancelStandardFee',
       't.unrepairableReason',
+      't.outAt',
+      't.outTo',
+      't.outPhone',
+      't.outBy',
       't.cancelledBy',
       't.cancelledAt',
       money
@@ -444,6 +455,10 @@ function toSummary(row: RawSummary, names: Map<string, string>): TicketSummaryRo
     cancelFee: row.cancelFee === null ? null : Number(row.cancelFee),
     cancelStandardFee: row.cancelStandardFee === null ? null : Number(row.cancelStandardFee),
     unrepairableReason: row.unrepairableReason as UnrepairableReason | null,
+    outAt: row.outAt === null ? null : Number(row.outAt),
+    outTo: row.outTo,
+    outPhone: row.outPhone,
+    outByName: row.outBy === null ? null : (names.get(row.outBy) ?? null),
     cancelledBy: row.cancelledBy,
     cancelledByName: row.cancelledBy === null ? null : (names.get(row.cancelledBy) ?? null),
     cancelledAt: row.cancelledAt === null ? null : Number(row.cancelledAt),
@@ -483,7 +498,7 @@ function failedMessageOf(row: RawSummary): MessageFailure | null {
 async function toSummaries(qctx: Qctx, rows: readonly RawSummary[]): Promise<TicketSummaryRow[]> {
   const names = await userNames(
     qctx.db,
-    rows.flatMap((row) => [row.technicianId, row.cancelledBy]),
+    rows.flatMap((row) => [row.technicianId, row.cancelledBy, row.outBy]),
   );
   return rows.map((row) => toSummary(row, names));
 }
@@ -526,6 +541,10 @@ const ticketFilter = z
     brands: z.array(z.string().min(1).max(100)).min(1).max(100).optional(),
     /** Ready to collect before this time (epoch ms): with the outcomes and location, not collected. */
     readyBefore: z.number().int().nonnegative().optional(),
+    /** Only phones out for repair elsewhere, or with false only those that are not. */
+    outside: z.boolean().optional(),
+    /** Only phones sent out for repair elsewhere before this time (epoch ms) and not back yet. */
+    outBefore: z.number().int().nonnegative().optional(),
     /** Only phones the latest check of them did not find (`missingSince`). */
     missing: z.boolean().optional(),
     /** Ready to collect at or after this time (epoch ms): not yet flagged as not collected. */
@@ -565,6 +584,8 @@ const CURSOR_SORTS = [
   'createdAt.asc',
   'cancelledAt.desc',
   'readyAt.asc',
+  // Phones out for repair elsewhere, the longest out first.
+  'outAt.asc',
   // The order phones sit on the shelves (Di toko); a table pages it by offset like any column.
   'number.asc',
 ] as const;
@@ -613,7 +634,11 @@ export const listTicketsInput = z
       input.filter?.readyBefore !== undefined ||
       input.filter?.pickupDue !== undefined,
     { message: 'readyAt.asc needs filter.readyBefore or filter.pickupDue' },
-  );
+  )
+  // Only a phone that is out has a time it left.
+  .refine((input) => input.sort !== 'outAt.asc' || input.filter?.outside === true, {
+    message: 'outAt.asc needs filter.outside',
+  });
 
 export type ListTicketsInput = z.infer<typeof listTicketsInput>;
 export type TicketFilter = z.infer<typeof ticketFilter>;
@@ -663,6 +688,10 @@ function filteredSummaries(qctx: Qctx, filter: TicketFilter, cancelledOnly: bool
   if (filter.readyBefore !== undefined) {
     query = query.where('t.readyAt', '<', filter.readyBefore);
   }
+  if (filter.outside !== undefined) {
+    query = query.where('t.outAt', filter.outside ? 'is not' : 'is', null);
+  }
+  if (filter.outBefore !== undefined) query = query.where('t.outAt', '<', filter.outBefore);
   if (filter.missing === true) {
     query = query.where((eb) =>
       eb.exists(
@@ -800,6 +829,7 @@ export async function listTicketsHandler(
   const filter = input.filter ?? {};
   const byCancel = input.sort === 'cancelledAt.desc';
   const byReady = input.sort === 'readyAt.asc';
+  const byOut = input.sort === 'outAt.asc';
   const query = filteredSummaries(qctx, filter, byCancel);
 
   if (input.sort === 'queue.asc') {
@@ -826,14 +856,16 @@ export async function listTicketsHandler(
   }
 
   const byNumber = input.sort === 'number.asc';
-  const descending = input.sort !== 'createdAt.asc' && !byReady && !byNumber;
+  const descending = input.sort !== 'createdAt.asc' && !byReady && !byNumber && !byOut;
   const column = byCancel
     ? ('t.cancelledAt' as const)
     : byReady
       ? READY_SINCE
       : byNumber
         ? ('t.ticketNumber' as const)
-        : ('t.createdAt' as const);
+        : byOut
+          ? ('t.outAt' as const)
+          : ('t.createdAt' as const);
   let paged = query
     .orderBy(column, descending ? 'desc' : 'asc')
     .orderBy('t.id', descending ? 'desc' : 'asc');
@@ -856,7 +888,9 @@ export async function listTicketsHandler(
               ? last.cancelledAt
               : byReady
                 ? (last.readyAt ?? last.createdAt)
-                : last.createdAt,
+                : byOut
+                  ? last.outAt
+                  : last.createdAt,
           ),
       last.id,
     ],
@@ -1294,7 +1328,7 @@ export async function getTicketHandler(
         returnedByName: detail.returnedBy === null ? null : (names.get(detail.returnedBy) ?? null),
         returnedAt: detail.returnedAt === null ? null : Number(detail.returnedAt),
         workStarted: events.some(
-          (event) => event.kind === REPAIR_OP.workStarted && !undone.has(event.id),
+          (event) => WORK_START_KINDS.includes(event.kind) && !undone.has(event.id),
         ),
         slipPrints,
         refunds,
@@ -1408,6 +1442,8 @@ export async function technicianLoadsHandler(
     .where('storeId', '=', qctx.storeId)
     .where('outcome', 'in', IN_PROGRESS_OUTCOMES)
     .where('location', '=', 'in_store')
+    // One out for repair elsewhere is on nobody's bench here.
+    .where('outAt', 'is', null)
     .where('technicianId', 'is not', null)
     .groupBy('technicianId')
     .execute();
@@ -1954,6 +1990,65 @@ export const reminderSettingsQuery = {
   permission: REPAIR_PERMISSION.read,
   input: reminderSettingsInput,
   handler: reminderSettingsHandler,
+} as const;
+
+// ── outsideTechnicians (who this store sends phones to) ───────────────────────────────────────
+
+export interface OutsideTechnician {
+  readonly name: string;
+  readonly phone: string | null;
+}
+
+/** The latest trips read for the names, and the most names offered. */
+const OUTSIDE_TRIPS_READ = 100;
+const OUTSIDE_NAMES_MAX = 6;
+
+/** What a trip's history entry says of whoever took the phone. */
+interface OutsideTrip {
+  readonly sentTo: string;
+  readonly sentPhone: string | null;
+}
+
+/** Each name once, from the trips latest first, with the latest number given for it. */
+export function outsideNames(trips: readonly OutsideTrip[]): readonly OutsideTechnician[] {
+  const known = new Map<string, OutsideTechnician>();
+  for (const { sentTo, sentPhone } of trips) {
+    const key = sentTo.toLowerCase();
+    const seen = known.get(key);
+    if (seen === undefined) known.set(key, { name: sentTo, phone: sentPhone });
+    else if (seen.phone === null) known.set(key, { ...seen, phone: sentPhone });
+  }
+  return [...known.values()].slice(0, OUTSIDE_NAMES_MAX);
+}
+
+export const outsideTechniciansInput = z.object({}).strict();
+
+/** Who this store sent phones to before, the latest first, so a name is picked, not typed again. */
+export async function outsideTechniciansHandler(
+  _input: z.infer<typeof outsideTechniciansInput>,
+  qctx: Qctx,
+): Promise<QueryPage<OutsideTechnician>> {
+  const trips = await qctx.db
+    .selectFrom('repairTicketEvents')
+    .select('detailJson')
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId)
+    .where('kind', '=', REPAIR_OP.deviceSentOut)
+    .orderBy('at', 'desc')
+    .orderBy('id', 'desc')
+    .limit(OUTSIDE_TRIPS_READ)
+    .execute();
+  return {
+    rows: outsideNames(trips.map((trip) => JSON.parse(trip.detailJson) as OutsideTrip)),
+    nextCursor: null,
+  };
+}
+
+export const outsideTechniciansQuery = {
+  name: 'outsideTechnicians',
+  permission: REPAIR_PERMISSION.read,
+  input: outsideTechniciansInput,
+  handler: outsideTechniciansHandler,
 } as const;
 
 // ── unrepairableCounts (how often each technician gave up on a phone) ────────────────────────
