@@ -87,7 +87,7 @@ export class SearchIndexCache {
    * without one the index is built in one go.
    */
   constructor(invalidation: InvalidationBus, timer?: RuntimeTimerPort) {
-    invalidation.subscribe((tables, change) => this.#noteChange(tables, change));
+    invalidation.subscribeChanges((tables, change) => this.#noteChange(tables, change));
     this.#pause =
       timer === undefined
         ? undefined

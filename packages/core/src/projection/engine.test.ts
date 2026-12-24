@@ -327,7 +327,7 @@ describe('live-query invalidation (§7)', () => {
 
   test("this device's own change is not marked as another device's", async () => {
     const changes: (EntityChange | undefined)[] = [];
-    harness.engine.invalidation.subscribe((_tables, change) => changes.push(change));
+    harness.engine.invalidation.subscribeChanges((_tables, change) => changes.push(change));
     const create = noteOp({
       id: 'own',
       entityId: 'n8',
@@ -343,7 +343,7 @@ describe('live-query invalidation (§7)', () => {
 
   test('each applied op names the entity it changed; a rebuild batch names none', async () => {
     const changes: (EntityChange | undefined)[] = [];
-    harness.engine.invalidation.subscribe((_tables, change) => changes.push(change));
+    harness.engine.invalidation.subscribeChanges((_tables, change) => changes.push(change));
     const create = noteOp({
       id: 'a',
       entityId: 'n7',
@@ -383,7 +383,7 @@ describe('records an op concerns', () => {
   test('a pulled op names the other records it concerns, for screens to mark too', async () => {
     harness = await recordingHarness(concerning);
     const changes: (EntityChange | undefined)[] = [];
-    harness.engine.invalidation.subscribe((_tables, change) => changes.push(change));
+    harness.engine.invalidation.subscribeChanges((_tables, change) => changes.push(change));
     await deliverPulled(harness, [{ op: create, arrivalSeq: null }]);
     expect(changes).toEqual([
       {
@@ -399,7 +399,7 @@ describe('records an op concerns', () => {
   test("this device's own op names none, so nothing of its own glows", async () => {
     harness = await recordingHarness(concerning);
     const changes: (EntityChange | undefined)[] = [];
-    harness.engine.invalidation.subscribe((_tables, change) => changes.push(change));
+    harness.engine.invalidation.subscribeChanges((_tables, change) => changes.push(change));
     await deliverAppended(harness, [create]);
     expect(changes).toEqual([{ entityType: create.entityType, entityId: 'n9' }]);
     expect(changedRemotely(changes[0])).toEqual([]);

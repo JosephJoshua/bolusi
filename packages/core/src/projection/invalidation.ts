@@ -58,8 +58,11 @@ export interface EntityRef {
  */
 export const OP_SYNC_STATUS_TABLE = 'operations';
 
-/** A change notification carrying the set of tables written and, per op, the entity changed. */
-export type InvalidationListener = (tables: ReadonlySet<string>, change?: EntityChange) => void;
+/** Told the set of tables written. */
+export type InvalidationListener = (tables: ReadonlySet<string>) => void;
+
+/** Told every op's written tables and the entity it changed. */
+export type ChangeListener = (tables: ReadonlySet<string>, change?: EntityChange) => void;
 
 /** Fires when a SPECIFIC table is among those written. */
 export type TableInvalidationListener = () => void;
@@ -74,6 +77,7 @@ export interface TransactionBoundaries {
 
 export class InvalidationBus {
   private readonly all = new Set<InvalidationListener>();
+  private readonly changes = new Set<ChangeListener>();
   private readonly perTable = new Map<string, Set<TableInvalidationListener>>();
   /** Emitted inside the open transaction, delivered once it ends. */
   private readonly held: Array<readonly [ReadonlySet<string>, EntityChange | undefined]> = [];
@@ -81,14 +85,30 @@ export class InvalidationBus {
   /** Without `transactions` (the server, tests) every emission is delivered at once. */
   constructor(private readonly transactions?: TransactionBoundaries) {
     transactions?.onTransactionEnd(() => {
-      for (const [tables, change] of this.held.splice(0)) this.deliver(tables, change);
+      const held = this.held.splice(0);
+      if (held.length === 0) return;
+      for (const [tables, change] of held) this.deliverChange(tables, change);
+      this.deliver(new Set(held.flatMap(([tables]) => [...tables])));
     });
   }
 
-  /** Subscribe to every emission (receives the full written-table set). Returns unsubscribe. */
+  /**
+   * Subscribe to writes, for reading again: called once per transaction with every table it wrote,
+   * however many ops it applied. A pull applies hundreds in one, and a listener that read again for
+   * each kept a phone busy for minutes. Returns unsubscribe.
+   */
   subscribe(listener: InvalidationListener): () => void {
     this.all.add(listener);
     return () => this.all.delete(listener);
+  }
+
+  /**
+   * Subscribe to every op's change, for keeping track of WHICH records changed. Called for each op
+   * of a transaction, so a listener notes the change and reads nothing. Returns unsubscribe.
+   */
+  subscribeChanges(listener: ChangeListener): () => void {
+    this.changes.add(listener);
+    return () => this.changes.delete(listener);
   }
 
   /** Subscribe to a single table's changes. Returns unsubscribe. */
@@ -107,7 +127,7 @@ export class InvalidationBus {
   }
 
   /**
-   * Subscribe to changes in ANY of `tables`: one call per emission that wrote at least one of them.
+   * Subscribe to changes in ANY of `tables`: one call per transaction that wrote at least one of them.
    * What a screen reading several tables wants (a ticket joins customers, lines and photos).
    */
   subscribeTables(tables: readonly string[], listener: TableInvalidationListener): () => void {
@@ -130,15 +150,22 @@ export class InvalidationBus {
   emit(tables: ReadonlySet<string>, change?: EntityChange): void {
     if (tables.size === 0) return;
     if (this.transactions?.inTransaction === true) this.held.push([tables, change]);
-    else this.deliver(tables, change);
+    else {
+      this.deliverChange(tables, change);
+      this.deliver(tables);
+    }
   }
 
-  private deliver(tables: ReadonlySet<string>, change: EntityChange | undefined): void {
+  private deliverChange(tables: ReadonlySet<string>, change: EntityChange | undefined): void {
+    for (const listener of this.changes) listener(tables, change);
+  }
+
+  private deliver(tables: ReadonlySet<string>): void {
     for (const table of tables) {
       const listeners = this.perTable.get(table);
       if (listeners === undefined) continue;
       for (const listener of listeners) listener();
     }
-    for (const listener of this.all) listener(tables, change);
+    for (const listener of this.all) listener(tables);
   }
 }

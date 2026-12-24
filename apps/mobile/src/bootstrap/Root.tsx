@@ -1446,7 +1446,7 @@ export function Root({
   // What a colleague just changed on another device glows once wherever it shows (ui `FreshGlow`).
   useEffect(() => {
     if (app === null) return;
-    return app.invalidation.subscribe((_tables, change) => {
+    return app.invalidation.subscribeChanges((_tables, change) => {
       for (const id of changedRemotely(change)) markFresh(id);
     });
   }, [app]);

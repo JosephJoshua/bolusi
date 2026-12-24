@@ -74,6 +74,7 @@ export {
   changedRemotely,
   type EntityChange,
   type EntityRef,
+  type ChangeListener,
   type InvalidationListener,
   type TableInvalidationListener,
   type TransactionBoundaries,

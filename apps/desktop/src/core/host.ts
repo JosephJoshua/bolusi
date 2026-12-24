@@ -1305,9 +1305,14 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       asked = parseAskedBrowser(await readMeta(booting.db.db, ASKED_BROWSER_META_KEY));
       if (asked !== null) scheduleCollect(0);
     }
+    let changedByOthers: string[] = [];
     cleanups.push(
-      booting.invalidation.subscribe((_tables, change) => {
-        const freshIds = changedRemotely(change);
+      booting.invalidation.subscribeChanges((_tables, change) => {
+        changedByOthers.push(...changedRemotely(change));
+      }),
+      booting.invalidation.subscribe(() => {
+        const freshIds = changedByOthers;
+        changedByOthers = [];
         const fresh: RepairChange | null = freshIds.length > 0 ? { freshIds } : null;
         for (const listener of repairListeners) listener(fresh);
         void rereadSyncStatus();
