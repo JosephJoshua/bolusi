@@ -107,6 +107,7 @@ import {
   canUseParts,
   partUse,
   claimIntakeDraft,
+  nextPhoneIntakeDraft,
   downPaymentAction,
   paidLabelKey,
   takePartIsCorrection,
@@ -226,7 +227,7 @@ export interface TicketDetailProps {
   readonly justOpened?: boolean | undefined;
   readonly onHandover: (ticketId: string) => void;
   readonly onOpenSyncStatus: () => void;
-  /** Starts a warranty claim's intake from this servisan; without it the claim is not offered. */
+  /** Starts an intake from this servisan (a warranty claim, the customer's next phone); without it neither is offered. */
   readonly onStartClaim?: ((draft: IntakeDraft) => void) | undefined;
   /** Opens a linked servisan: the one a claim is on, or a claim on this one. */
   readonly onOpenTicket?: ((ticketId: string) => void) | undefined;
@@ -1120,6 +1121,9 @@ export function TicketDetail({
     const cancelled = row.outcome === 'cancelled';
     const outside = outsideFact(row, now());
     const theirs = forStoreFact(row);
+    // Just taken in, its customer may still have phones on the counter.
+    const nextPhone =
+      justOpened && can.intake && onStartClaim !== undefined ? nextPhoneIntakeDraft(row) : null;
     return (
       <View testID={`${testID}.content`}>
         {/* On a tablet the photos and history sit beside the record instead of under it. */}
@@ -1236,6 +1240,16 @@ export function TicketDetail({
                   </View>
                 </View>
               </Card>
+              {nextPhone === null ? null : (
+                <TextButton
+                  label={tn('repair.action.nextPhone')}
+                  accessibilityLabel={tn('repair.action.nextPhoneFull')}
+                  icon="add"
+                  onPress={() => onStartClaim?.(nextPhone)}
+                  disabled={runner.busy}
+                  testID={`${testID}.action.nextPhone`}
+                />
+              )}
 
               <ApprovalSection
                 rows={approvals}

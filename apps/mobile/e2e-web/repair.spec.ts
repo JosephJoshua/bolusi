@@ -1812,3 +1812,44 @@ test('the price step says what this customer paid the last time for the same rep
   await expect(page.getByTestId('repair.price.change.lastPaid')).toContainText('Rp 300.000');
   await shoot(page, 'price-change-last-paid');
 });
+
+test('a customer with several phones is written down once, each phone its own servisan', async ({
+  page,
+}) => {
+  const phone = async (brand: string, model: string, price: string): Promise<void> => {
+    await fill(page, 'repair.intake.device.model', model);
+    await fill(page, 'repair.intake.device.brand', brand);
+    await fill(page, 'repair.intake.device.color', 'Hitam');
+    await tap(page, 'repair.intake.primary');
+    await fill(page, 'repair.intake.condition.complaint', 'Layar retak');
+    await tap(page, 'repair.intake.condition.restOk');
+    await tap(page, 'repair.intake.primary');
+    for (let shot = 0; shot < 6; shot += 1) await tap(page, 'repair.intake.primary');
+    await tap(page, 'repair.intake.primary');
+    await fill(page, 'repair.intake.price.description.0', 'LCD');
+    await fill(page, 'repair.intake.price.amount.0', price);
+    await tap(page, 'repair.intake.primary');
+    await tap(page, 'repair.intake.primary');
+    await skipSlip(page);
+  };
+  await open(page, 'counter');
+  await tap(page, 'repair.board.newIntake');
+  await fill(page, 'repair.intake.customer.name', 'Konter Maju');
+  await fill(page, 'repair.intake.customer.phone', '081299887755');
+  await tap(page, 'repair.intake.primary');
+  await phone('Oppo', 'A58', '400000');
+  await shoot(page, 'next-phone');
+  // Straight to the next phone: nothing about the customer is asked again.
+  await tap(page, 'repair.ticket.action.nextPhone');
+  await expect(page.getByTestId('repair.intake.device.model.field')).toHaveValue('');
+  await shoot(page, 'next-phone-device');
+  await phone('Vivo', 'Y17', '350000');
+  await expect(page.getByTestId('repair.ticket.customer')).toHaveText('Konter Maju');
+  await expect(page.getByTestId('repair.ticket.device')).toContainText('Y17');
+  await expect(page.getByTestId('repair.ticket.pastRepairs')).toContainText('Oppo A58');
+  // Opened again later it is an ordinary servisan.
+  await tap(page, 'repair.ticket.back');
+  await page.getByText('Vivo Y17').first().click();
+  await expect(page.getByTestId('repair.ticket.customer')).toHaveText('Konter Maju');
+  await expect(page.getByTestId('repair.ticket.action.nextPhone')).toHaveCount(0);
+});

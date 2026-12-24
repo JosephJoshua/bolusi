@@ -87,6 +87,8 @@
     "handover": "Hand back to customer",
     "markRepaired": "Mark repaired",
     "newIntake": "New repair",
+    "nextPhone": "Take in another phone",
+    "nextPhoneFull": "Take in another phone from this customer",
     "next": "Next",
     "openTicket": "Open repair ticket",
     "proposePrice": "Propose price change",

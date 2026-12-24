@@ -73,6 +73,7 @@ import {
   canUseParts,
   takePartIsCorrection,
   claimIntakeDraft,
+  nextPhoneIntakeDraft,
   besideFact,
   finalActions,
   downPaymentAction,
@@ -199,7 +200,7 @@ export interface TicketPaneProps {
   readonly onClose: () => void;
   /** Where a refused change is explained; without it the banner only says so. */
   readonly onOpenSyncStatus?: (() => void) | undefined;
-  /** Starts a warranty claim's intake from this servisan; without it the claim is not offered. */
+  /** Starts an intake from this servisan (a warranty claim, the customer's next phone); without it neither is offered. */
   readonly onStartClaim?: ((draft: IntakeDraft) => void) | undefined;
   /** Opens a part taken for a servisan on its Barang page; without it the part's name only reads. */
   readonly onOpenPart?: ((itemId: string) => void) | undefined;
@@ -476,6 +477,9 @@ export function TicketPane({
         onSelect: () => perform(action, row),
       })),
     ];
+    // Just taken in, its customer may still have phones on the counter.
+    const nextPhone =
+      justOpened && can.intake && onStartClaim !== undefined ? nextPhoneIntakeDraft(row) : null;
     return (
       <header className="relative isolate flex flex-col gap-4 border-b border-border px-6 pb-4 pt-4">
         {/* The open servisan glows once when another device changes it. */}
@@ -608,6 +612,7 @@ export function TicketPane({
         next === null &&
         layout.alternative === null &&
         messageKind === null &&
+        nextPhone === null &&
         claimAction === null ? null : (
           // The next step leads. A narrow pane wraps the buttons rather than push the last one out
           // of sight.
@@ -645,6 +650,16 @@ export function TicketPane({
                 onClick={() => sendMessage(messageKind, row)}
                 disabled={runner.busy}
                 data-testid="repair.desk.ticket.action.message"
+              />
+            )}
+            {nextPhone === null ? null : (
+              <Button
+                label={tn('repair.action.nextPhone')}
+                aria-label={tn('repair.action.nextPhoneFull')}
+                icon={Plus}
+                onClick={() => onStartClaim?.(nextPhone)}
+                disabled={runner.busy}
+                data-testid="repair.desk.ticket.action.nextPhone"
               />
             )}
             {claimAction === null ? null : (

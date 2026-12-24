@@ -230,6 +230,13 @@ export function IntakePage({
     onDraftChange?.(dirty ? draft : null);
   }, [dirty, draft, onDraftChange]);
 
+  // Started for a customer already known (their next phone), it goes straight to the phone.
+  const asksDevice =
+    startedAs.customer.kind === 'existing' && startedAs.device.model === '' && prefilled;
+  useEffect(() => {
+    if (asksDevice) focusSoon('repair.desk.intake.model');
+  }, [asksDevice]);
+
   const requestLeave = (): void => {
     if (!dirty) {
       onDraftChange?.(null);
