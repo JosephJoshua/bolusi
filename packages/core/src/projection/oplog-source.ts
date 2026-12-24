@@ -83,6 +83,29 @@ export async function hasNewerEntityOp<DB>(
   return result.rows.length > 0;
 }
 
+/** The newest op time this log holds for each of `entityIds`, keyed by `entityKey`. */
+export async function newestEntityTimes<DB>(
+  db: Kysely<DB>,
+  entityIds: readonly string[],
+  opTable: string,
+): Promise<Map<string, number>> {
+  if (entityIds.length === 0) return new Map();
+  const result = await sql<{ entityType: string; entityId: string; newest: Int8Value }>`
+    SELECT entity_type AS "entityType", entity_id AS "entityId", MAX(timestamp_ms) AS "newest"
+    FROM ${sql.table(opTable)}
+    WHERE entity_id IN (${sql.join(entityIds)})
+    GROUP BY entity_type, entity_id
+  `.execute(db);
+  return new Map(
+    result.rows.map((row) => [entityKey(row), int8ToNumber(row.newest, 'timestamp_ms')]),
+  );
+}
+
+/** One entity's key in a map: ids are only unique within their type. */
+export function entityKey(op: Pick<SignedOperation, 'entityType' | 'entityId'>): string {
+  return `${op.entityType}:${op.entityId}`;
+}
+
 /**
  * Which ops of a log fold. A device keeps its own ops the server refused in its log, because they
  * are links in its signed chain, but they never happened as far as anyone else is concerned, so

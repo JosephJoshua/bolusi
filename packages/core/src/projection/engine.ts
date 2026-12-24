@@ -25,13 +25,16 @@
 // — the engine's re-fold is inherently idempotent, and this contract keeps head-apply so too.
 import { sql, SqliteAdapter, type Kysely } from 'kysely';
 
+import { compareCanonicalOrder } from '../crypto/order.js';
 import type { ProjectionApply } from '../oplog/append.js';
 import type { ModuleProjectionManifest, ProjectionOperation } from './manifest.js';
 import { moduleVersionSignature } from './manifest.js';
 import {
   DEVICE_OP_TABLE,
+  entityKey,
   hasNewerEntityOp,
   highestContiguousSeq,
+  newestEntityTimes,
   type FoldReadOptions,
   type OpSeqColumn,
 } from './oplog-source.js';
@@ -175,12 +178,58 @@ export class ProjectionEngine<DB> {
     return this.applyOp(op, 'pull');
   }
 
+  /**
+   * Apply a page of pulled ops, with the reads per op of `applyPulledOp` done once for the page.
+   * `insert` puts exactly these ops in the log, none of which it held. An entity whose ops here are
+   * all newer than what the log held folds them as they come; any other re-folds once, at its last
+   * op here. The rows end as `applyPulledOp` one by one would leave them.
+   */
+  async applyPulledPage(
+    ops: readonly ProjectionOperation[],
+    insert: () => Promise<void>,
+  ): Promise<void> {
+    const held = await newestEntityTimes(
+      this.db,
+      [...new Set(ops.map((op) => op.entityId))],
+      this.opTable,
+    );
+    await insert();
+    // By module too: two may fold the same record, each into its own tables.
+    const last = new Map<string, ProjectionOperation>();
+    const refolds = new Set<string>();
+    const folded = ops.map((op) => {
+      const module = this.registry.moduleForType(op.type);
+      if (module === undefined || this.fold.folds?.(op.type) === false) return { op, key: null };
+      const key = `${module.id}:${entityKey(op)}`;
+      const before = last.get(key);
+      const newest = held.get(entityKey(op));
+      const inOrder =
+        before === undefined
+          ? newest === undefined || op.timestamp > newest
+          : compareCanonicalOrder(before, op) < 0;
+      if (!inOrder) refolds.add(key);
+      last.set(key, op);
+      return { op, key, module };
+    });
+    for (const { op, key, module } of folded) {
+      if (key !== null && module !== undefined && refolds.has(key) && last.get(key) !== op) {
+        this.announce(module, op, 'page');
+      } else await this.applyOp(op, 'page', key !== null && refolds.has(key));
+    }
+    await this.advancePulledWatermarks();
+  }
+
   /** The `ProjectionApply` seam for the append path (04 §5.1). */
   asAppendSeam(): ProjectionApply {
     return (op) => this.applyAppendedOp(op).then(() => undefined);
   }
 
-  private async applyOp(op: ProjectionOperation, source: 'append' | 'pull'): Promise<ApplyOutcome> {
+  private async applyOp(
+    op: ProjectionOperation,
+    source: 'append' | 'pull' | 'page',
+    /** Whether the entity needs a re-fold, where a page already knows; else this asks the log. */
+    known?: boolean,
+  ): Promise<ApplyOutcome> {
     const module = this.registry.moduleForType(op.type);
     if (module === undefined) {
       // No registered applier — defined no-op: nothing written, no watermark moved, no
@@ -196,8 +245,7 @@ export class ProjectionEngine<DB> {
       return { module: module.id, mode: 'held', writtenTables: [] };
     }
 
-    const entityTables = this.registry.tablesForEntityType(module, op.entityType);
-    const outOfOrder = await hasNewerEntityOp(this.db, op, this.opTable);
+    const outOfOrder = known ?? (await hasNewerEntityOp(this.db, op, this.opTable));
 
     let mode: ApplyMode;
     if (!outOfOrder) {
@@ -214,25 +262,35 @@ export class ProjectionEngine<DB> {
 
     await this.advanceWatermarkFor(module.id, op, source);
 
+    return { module: module.id, mode, writtenTables: this.announce(module, op, source) };
+  }
+
+  /** Report the tables an op's fold writes, and what it changed; returns those tables. */
+  private announce(
+    module: ModuleProjectionManifest<DB>,
+    op: ProjectionOperation,
+    source: 'append' | 'pull' | 'page',
+  ): string[] {
+    const entityTables = this.registry.tablesForEntityType(module, op.entityType);
     const written = new Set(entityTables.map((ref) => ref.table));
-    const concerns = source === 'pull' ? module.concerns?.[op.type]?.(op) : undefined;
+    const concerns = source !== 'append' ? module.concerns?.[op.type]?.(op) : undefined;
     this.invalidation.emit(written, {
       entityType: op.entityType,
       entityId: op.entityId,
-      ...(source === 'pull' ? { remote: true } : {}),
+      ...(source !== 'append' ? { remote: true } : {}),
       ...(concerns !== undefined && concerns.length > 0 ? { concerns } : {}),
     });
-    return { module: module.id, mode, writtenTables: [...written] };
+    return [...written];
   }
 
   private async advanceWatermarkFor(
     moduleId: string,
     op: ProjectionOperation,
-    source: 'append' | 'pull',
+    source: 'append' | 'pull' | 'page',
   ): Promise<void> {
     if (source === 'append') {
       await this.watermarks.advanceLocalSeq(moduleId, op.seq);
-    } else if (this.batchPulledWatermarks) {
+    } else if (source === 'page' || this.batchPulledWatermarks) {
       this.pulledModules.add(moduleId);
     } else {
       await this.advancePulledWatermark(moduleId);

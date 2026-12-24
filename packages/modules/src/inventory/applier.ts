@@ -3,6 +3,7 @@
 // A part's row is keyed to the part entity; each movement is its own entity and row, so stock never
 // needs a re-fold of anything but the one movement that arrived late. Appliers stay total: the rules
 // refuse what must not be recorded, and whatever the server accepted still folds.
+import { sql } from 'kysely';
 import type { ProjectionApplier, ProjectionOperation, ProjectionTableManifest } from '@bolusi/core';
 import type { MediaRef } from '@bolusi/schemas';
 
@@ -565,19 +566,10 @@ export const stockCostedApplier: Applier = async (db, op) => {
   // The latest price stands: the fold runs a movement's prices in order, so a fix replaces a typo.
   // It keeps the price it replaced, and who gave it, so the owner sees a bill's price that replaced
   // one typed at receiving.
-  const before = await db
-    .selectFrom('inventoryCosts')
-    .select(['unitCost', 'userId'])
-    .where('movementId', '=', op.entityId)
-    .where('tenantId', '=', op.tenantId)
-    .executeTakeFirst();
-  const replaced =
-    before === undefined || Number(before.unitCost) === payload.unitCost ? null : before;
-  await db
-    .deleteFrom('inventoryCosts')
-    .where('movementId', '=', op.entityId)
-    .where('tenantId', '=', op.tenantId)
-    .execute();
+  // One statement: an owner's phone folds a year of these after every sign-in.
+  const kept = (column: 'unitCost' | 'userId') =>
+    sql<never>`CASE WHEN ${sql.ref('inventoryCosts.unitCost')} = ${sql.ref('excluded.unitCost')}
+      THEN NULL ELSE ${sql.ref(`inventoryCosts.${column}`)} END`;
   await db
     .insertInto('inventoryCosts')
     .values({
@@ -589,9 +581,24 @@ export const stockCostedApplier: Applier = async (db, op) => {
       totalCost: payload.totalCost ?? null,
       userId: op.userId,
       at: op.timestamp,
-      replacedCost: replaced === null ? null : Number(replaced.unitCost),
-      replacedBy: replaced?.userId ?? null,
+      replacedCost: null,
+      replacedBy: null,
     })
+    .onConflict((conflict) =>
+      conflict
+        .column('movementId')
+        .doUpdateSet((eb) => ({
+          storeId: eb.ref('excluded.storeId'),
+          itemId: eb.ref('excluded.itemId'),
+          unitCost: eb.ref('excluded.unitCost'),
+          totalCost: eb.ref('excluded.totalCost'),
+          userId: eb.ref('excluded.userId'),
+          at: eb.ref('excluded.at'),
+          replacedCost: kept('unitCost'),
+          replacedBy: kept('userId'),
+        }))
+        .where('inventoryCosts.tenantId', '=', op.tenantId),
+    )
     .execute();
 };
 
