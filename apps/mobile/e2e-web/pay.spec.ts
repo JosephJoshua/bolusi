@@ -492,3 +492,68 @@ test('a missing day and leave in Absensi: Tidak masuk, a day opened, leave recor
   await page.getByTestId('pay.leave.from').getByText('Tanggal lain').click();
   await shoot(page, '31-leave-form-new');
 });
+
+test('a forgotten Absen pulang is asked about, sent for approval, and taken back', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=counter');
+  await toServisan(page);
+  await tap(page, 'ui.avatarButton');
+  await tap(page, 'account-menu-clock');
+  await expect(page.getByTestId('pay.clock.unclosed')).toBeVisible();
+  await shoot(page, '32-clock-unclosed');
+  await page.getByRole('button', { name: 'Isi jam pulang' }).click();
+  await expect(page.getByTestId('pay.correction.time')).toBeVisible();
+  await shoot(page, '33-forgot-out');
+  await fill(page, 'pay.correction.time', '17.10');
+  await fill(page, 'pay.correction.note', 'Lupa, langsung pulang');
+  await shoot(page, '34-forgot-out-filled');
+  await tap(page, 'pay.correction.primary');
+  await expect(toast(page)).toContainText('Permintaan terkirim.');
+  await expect(page.getByTestId('pay.clock.unclosed')).toHaveCount(0);
+  await expect(page.getByTestId('pay.clock.asks')).toContainText('jam 17.10');
+  await shoot(page, '35-forgot-asked');
+  await page.getByTestId('pay.clock.asks').getByRole('button').first().click();
+  await shoot(page, '36-forgot-withdraw');
+  await tap(page, 'pay.clock.withdrawConfirm.confirm');
+  await expect(page.getByTestId('pay.clock.asks')).toHaveCount(0);
+  await expect(page.getByTestId('pay.clock.unclosed')).toBeVisible();
+});
+
+test('whoever keeps Absensi sets each person’s week, and adds a clock someone forgot', async ({
+  page,
+}) => {
+  await page.goto('/?screen=repair&state=owner');
+  await expect(page.getByTestId('shell-tabs.kas').first()).toBeVisible();
+  await openTeam(page, 'attendance');
+  await tap(page, 'pay.attendance.schedules');
+  await expect(page.getByTestId('pay.schedule.person.u-maria')).toContainText('jam masuk berbeda');
+  await expect(page.getByTestId('pay.schedule.person.u-budi')).toContainText('Libur Minggu');
+  await shoot(page, '37-schedules');
+  await tap(page, 'pay.schedule.person.u-siti');
+  await page.getByTestId('pay.schedule.form.off').getByText('Senin').click();
+  await page.getByTestId('pay.schedule.form.mode').getByText('Jam sendiri').click();
+  await fill(page, 'pay.schedule.form.time', '10.00');
+  await shoot(page, '38-schedule-own');
+  await page.getByTestId('pay.schedule.form.mode').getByText('Berbeda per hari').click();
+  await shoot(page, '39-schedule-per-day');
+  await page.getByTestId('pay.schedule.form.mode').getByText('Jam sendiri').click();
+  await tap(page, 'pay.schedule.form.primary');
+  await expect(toast(page)).toContainText('Jadwal Siti');
+  await expect(page.getByTestId('pay.schedule.person.u-siti')).toContainText(
+    'Libur Senin · masuk 10.00',
+  );
+  await shoot(page, '40-schedules-set');
+  await page.getByTestId('pay.schedule').getByRole('button', { name: 'Kembali' }).first().click();
+  // Siti went home without clocking out: the owner adds it from that day.
+  await page.getByText('Belum absen pulang').first().click();
+  await sheetUp(page, 'pay.attendance.open');
+  await shoot(page, '41-unclosed-day');
+  await tap(page, 'pay.attendance.open.addClock');
+  await fill(page, 'pay.correction.time', '20.00');
+  await fill(page, 'pay.correction.note', 'Dilihat Andi waktu tutup toko');
+  await shoot(page, '42-add-clock');
+  await tap(page, 'pay.correction.primary');
+  await expect(toast(page)).toContainText('ditambahkan');
+  await shoot(page, '43-clock-added');
+});

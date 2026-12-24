@@ -15,6 +15,8 @@ import {
   PAY_STORE_ATTENDANCE_ENTITY,
   PAY_ATTENDANCE_ENTITY,
   PAY_LEAVE_ENTITY,
+  PAY_SCHEDULE_ENTITY,
+  PAY_CLOCK_CORRECTION_ENTITY,
   PAY_STORE_ENTITY,
 } from './constants.js';
 import { LATE_GRACE_MINUTES, clockPlaceOf, leaveLastDay, type Spot } from './attendance.js';
@@ -534,6 +536,42 @@ export const payLeavesTable: ProjectionTableManifest = {
   projectionVersion: 1,
 };
 
+export const paySchedulesTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    user_id: 'text',
+    week_json: 'text',
+    set_by: 'text',
+    set_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: PAY_SCHEDULE_ENTITY,
+  entityIdColumn: 'user_id',
+  projectionVersion: 1,
+};
+
+export const payClockCorrectionsTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    user_id: 'text',
+    kind: 'text',
+    at: 'integer',
+    note: 'text',
+    created_by: 'text',
+    created_at: 'integer',
+    voided_by: 'text',
+    voided_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: PAY_CLOCK_CORRECTION_ENTITY,
+  entityIdColumn: 'id',
+  projectionVersion: 1,
+};
+
 /** A clock and where its device was: the place comes from the signed envelope, never the payload. */
 export const clockedApplier: Applier = async (db, op) => {
   const payload = payloadOf<{ kind: string; photo: unknown }>(op);
@@ -609,6 +647,53 @@ export const leaveRecordedApplier: Applier = async (db, op) => {
 export const leaveVoidedApplier: Applier = async (db, op) => {
   await db
     .updateTable('payLeaves')
+    .set({ voidedBy: op.userId, voidedAt: op.timestamp })
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .where('voidedAt', 'is', null)
+    .execute();
+};
+
+export const scheduleSetApplier: Applier = async (db, op) => {
+  const { week } = payloadOf<{ week: unknown }>(op);
+  await db
+    .insertInto('paySchedules')
+    .values({
+      id: op.id,
+      tenantId: op.tenantId,
+      storeId: storeOf(op),
+      userId: op.entityId,
+      weekJson: canonicalJson(week),
+      setBy: op.userId,
+      setAt: op.timestamp,
+    })
+    .execute();
+};
+
+export const clockCorrectedApplier: Applier = async (db, op) => {
+  const payload = payloadOf<{ userId: string; kind: string; at: number; note: string }>(op);
+  await db
+    .insertInto('payClockCorrections')
+    .values({
+      id: op.entityId,
+      tenantId: op.tenantId,
+      storeId: storeOf(op),
+      userId: payload.userId,
+      kind: payload.kind,
+      at: payload.at,
+      note: payload.note,
+      createdBy: op.userId,
+      createdAt: op.timestamp,
+      voidedBy: null,
+      voidedAt: null,
+    })
+    .execute();
+};
+
+/** An added clock taken away; a second (two devices, offline) changes nothing. */
+export const clockCorrectionVoidedApplier: Applier = async (db, op) => {
+  await db
+    .updateTable('payClockCorrections')
     .set({ voidedBy: op.userId, voidedAt: op.timestamp })
     .where('id', '=', op.entityId)
     .where('tenantId', '=', op.tenantId)

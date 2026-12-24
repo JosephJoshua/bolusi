@@ -229,7 +229,10 @@ export function demoApprovals(options: {
       if (against === null) throw new DomainError('ENTITY_NOT_FOUND');
       await judgeDecision(kind, input);
       if (!kind.fits(input as never)) throw refuse('notNeeded', { code: 'VALIDATION_FAILED' });
-      if (!me.can(kind.askPermission) && !me.can(kind.permission)) {
+      if (
+        (!me.can(kind.askPermission) && !me.can(kind.permission)) ||
+        kind.asksFor?.(input as never, me.userId) === false
+      ) {
         throw refuse('cannotAsk', { code: 'PERMISSION_DENIED' });
       }
       if (decisionOf(kind).open?.(input) === false) {
@@ -240,6 +243,7 @@ export function demoApprovals(options: {
         (other) =>
           other.status === 'waiting' &&
           other.kind === kind.id &&
+          other.basis === against.basis &&
           stands(other) &&
           targetOf(kind, other.input).entityId === target,
       );

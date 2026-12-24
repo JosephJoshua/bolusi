@@ -120,6 +120,16 @@ const leave = as('recordLeave', (w) => ({
   days: 2,
   note: null,
 }));
+const schedule = as('setSchedule', (w) => ({
+  userId: w.worker,
+  week: ['off', null, null, null, null, 600, null],
+}));
+const addClock = as('correctClock', (w) => ({
+  userId: w.worker,
+  kind: 'out',
+  at: w.now() - 60_000,
+  note: 'Lupa absen',
+}));
 const REASON = { reason: 'Salah catat' };
 const salesCommission = as('setStoreSalesCommission', () => ({ commissionPercent: 3 }));
 const tax = as('setTax', () => ({ on: true }));
@@ -458,6 +468,25 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     await w.pay('owner').run('voidAdvance', { id: advanceId, ...REASON });
     return asKasbon(w, depositId);
   },
+
+  // ── days off and forgotten clocks ──
+  'a schedule set by a manager': (w) => schedule(w, {}, 'manager'),
+  'a schedule set by the counter': (w) => schedule(w, {}, 'counter'),
+  'their own schedule set by a manager': (w) =>
+    schedule(w, { userId: w.userOf('manager') }, 'manager'),
+  'a schedule of someone who does not work here': (w) => schedule(w, { userId: NOBODY }),
+  'a clock added by the counter': (w) => addClock(w, {}, 'counter'),
+  'their own clock added by a manager': (w) =>
+    addClock(w, { userId: w.userOf('manager') }, 'manager'),
+  'a clock added ahead of time': (w) => addClock(w, { at: w.now() + 3_600_000 }),
+  'a clock added after too long': (w) => addClock(w, { at: w.now() - 63 * 86_400_000 }),
+  'a clock added for someone who does not work here': (w) => addClock(w, { userId: NOBODY }),
+  'an added clock taken away twice': async (w) => {
+    const { correctionId } = await addClock(w);
+    return twice(() => w.pay('owner').run('voidClockCorrection', { id: correctionId }));
+  },
+  'an added clock that is not there taken away': (w) =>
+    w.pay('owner').run('voidClockCorrection', { id: NOBODY }),
 
   // ── leave ──
   'leave recorded by a manager': (w) => leave(w, {}, 'manager'),

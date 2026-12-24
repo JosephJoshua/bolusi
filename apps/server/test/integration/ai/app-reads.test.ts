@@ -299,7 +299,7 @@ test('attendance: one day says who is late or not in yet, several add up each pe
   // Those with something to look at first, and how many there are of each.
   expect(day.rows.at(-1)!['title']).toBe('Andi');
   expect(day['counts']).toEqual({
-    'Sorong Kota': { came: 2, late: 1, onLeave: 0, missing: 0, notInYet: 2 },
+    'Sorong Kota': { came: 2, late: 1, onLeave: 0, dayOff: 0, missing: 0, notInYet: 2 },
   });
 
   const yesterday = await reads(shop.manager, 'attendance', {
@@ -324,6 +324,48 @@ test('attendance: one day says who is late or not in yet, several add up each pe
   expect(
     (await reads(shop.manager, 'attendance', { from: '2026-01-01', to: '2026-11-30' })).error,
   ).toMatch(/at most/i);
+});
+
+test('attendance: a weekly day off is not a missed day, and a clock added afterwards counts', async () => {
+  // The 29th is a Sunday: Beni is off on Sundays, and the cashier forgot to clock in on it.
+  const cashier = await h.idb.db
+    .selectFrom('users')
+    .select('id')
+    .where('name', '=', 'K')
+    .executeTakeFirstOrThrow();
+  await h.idb.db
+    .insertInto('paySchedules')
+    .values({
+      id: uuidv7(),
+      tenantId: shop.tenantId,
+      storeId: shop.storeA,
+      userId: staff[1],
+      weekJson: JSON.stringify([null, null, null, null, null, null, 'off']),
+      setBy: shop.owner,
+      setAt: String(NOV30 - 20 * DAY),
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('payClockCorrections')
+    .values({
+      id: uuidv7(),
+      tenantId: shop.tenantId,
+      storeId: shop.storeA,
+      userId: cashier.id,
+      kind: 'in',
+      at: String(NOV30 - DAY),
+      note: 'Lupa absen',
+      createdBy: shop.owner,
+      createdAt: String(NOV30),
+    })
+    .execute();
+  const day = await reads(shop.manager, 'attendance', { from: '2026-11-29', to: '2026-11-29' });
+  const of = (read: Read, name: string) => read.rows.find((row) => row['title'] === name);
+  expect(of(day, 'Beni')).toMatchObject({ status: 'Hari libur' });
+  expect(of(day, 'K')?.['status']).not.toBe('Tidak masuk');
+  expect(day['counts']).toMatchObject({ 'Sorong Kota': { dayOff: 1 } });
+  const month = await reads(shop.manager, 'attendance', { from: '2026-11-01', to: '2026-11-30' });
+  expect(of(month, 'Beni')).toMatchObject({ 'Hari masuk': 2, 'Hari tidak masuk': 0 });
 });
 
 test('a request to approve shows to who may answer it and who asked', async () => {

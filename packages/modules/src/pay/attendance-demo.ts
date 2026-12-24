@@ -8,6 +8,7 @@ import {
   LATE_GRACE_MINUTES,
   clockDistance,
   spotOf,
+  correctableAt,
   leaveLastDay,
   type AttendanceKind,
   type ClockPlace,
@@ -23,6 +24,7 @@ import type {
 } from './attendance-queries.js';
 import { PAY_PERMISSION } from './constants.js';
 import { PAY_REFUSALS } from './rules.js';
+import { STORE_WEEK, type ScheduleSet, type WorkWeek } from './schedule.js';
 
 /** The demo's clock out made far from the store, which its Perlu dicek flags. */
 export const DEMO_FAR_CLOCK_ID = 'att-far';
@@ -31,6 +33,10 @@ export const DEMO_TIME_OFF_CLOCK_ID = 'att-time-off';
 /** When that clock reached the server: 09.06 on the store's last open day. */
 export function demoTimeOffReached(now: number): number {
   return openDayBefore(storeDayBounds(now).start, 1) + (9 * 60 + 6) * MINUTE;
+}
+/** When Siti went home that day, as she asks to have it added: 17.10. */
+export function demoForgottenOut(now: number): number {
+  return openDayBefore(storeDayBounds(now).start, 1) + (17 * 60 + 10) * MINUTE;
 }
 
 const DAY = 86_400_000;
@@ -163,7 +169,11 @@ export function demoAttendance(options: {
       }
       const left = day + habit.left * MINUTE + (n % 9) * MINUTE;
       // Yesterday Yosua clocked out from home (below).
-      if (isToday || left > now || (day === lastOpen && habit.userId === 'u-yosua')) continue;
+      // Siti went home yesterday without clocking out, so her Absen asks when.
+      const forgot = day === lastOpen && habit.userId === 'u-siti';
+      if (isToday || left > now || forgot || (day === lastOpen && habit.userId === 'u-yosua')) {
+        continue;
+      }
       clocks.push({
         id: `att-${String(n)}-out`,
         userId: habit.userId,
@@ -197,6 +207,13 @@ export function demoAttendance(options: {
     place: near(3),
   });
   clocks.sort((a, b) => a.at - b.at);
+  // Maria starts at ten on Saturdays, and Budi is off on Sundays.
+  const schedules: ScheduleSet[] = [
+    { userId: 'u-maria', from: 0, week: STORE_WEEK.map((own, day) => (day === 5 ? 10 * 60 : own)) },
+    { userId: 'u-budi', from: 0, week: STORE_WEEK.map((own, day) => (day === 6 ? 'off' : own)) },
+  ];
+  /** Clocks added afterwards for who forgot; one taken away keeps its id in `cancelled`. */
+  const corrections: ClockRow[] = [];
 
   const can = (permission: string): boolean => actor().permissions.includes(permission);
   const require = (permission: string): void => {
@@ -212,7 +229,12 @@ export function demoAttendance(options: {
     ...clock,
     name: options.nameOf?.(clock.userId) ?? null,
     distance: clockDistance(clock.place, setting.spot),
+    added: null,
   });
+  const allClocks = (from: number, to: number): readonly ClockRow[] =>
+    [...clocks.map(rowOf), ...corrections]
+      .filter((clock) => clock.at >= from && clock.at < to)
+      .sort((a, b) => a.at - b.at);
   const between = (from: number, to: number, withLeave = false): AttendanceRead => {
     const firstDay = storeDayOf(from);
     const lastDay = storeDayOf(to - 1);
@@ -223,7 +245,8 @@ export function demoAttendance(options: {
     return {
       setting,
       starts,
-      clocks: clocks.filter((clock) => clock.at >= from && clock.at < to).map(rowOf),
+      schedules,
+      clocks: allClocks(from, to),
       leaves: withLeave
         ? leaves.filter((leave) => leave.fromDay <= lastDay && leave.toDay >= firstDay)
         : [],
@@ -252,6 +275,7 @@ export function demoAttendance(options: {
         {
           setting,
           starts,
+          schedules,
           clocks: clocks.filter((clock) => ids.has(clock.id)).map(rowOf),
           leaves: [],
           firstClocks: [],
@@ -259,7 +283,78 @@ export function demoAttendance(options: {
       ];
     },
   };
+  queries['schedules'] = () => {
+    require(PAY_PERMISSION.attendance);
+    return schedules;
+  };
+  queries['unclosedDay'] = (input) => {
+    require(PAY_PERMISSION.clock);
+    const to = storeDayBounds(Number(input['at'])).start;
+    const last = allClocks(to - 7 * DAY, to)
+      .filter((clock) => clock.userId === actor().userId)
+      .at(-1);
+    return last?.kind === 'in' ? [{ inAt: last.at }] : [];
+  };
+  const requireStaff = (userId: string): void => {
+    if (worksHere?.(userId) !== false) return;
+    throw PAY_REFUSALS.refuse('notStaff', { code: 'VALIDATION_FAILED' });
+  };
+  const requireOtherClock = (userId: string): void => {
+    if (userId !== actor().userId) return;
+    throw PAY_REFUSALS.refuse('ownClock', { code: 'PERMISSION_DENIED' });
+  };
   const commands: Record<string, (input: Record<string, unknown>) => unknown> = {
+    setSchedule: (input) => {
+      require(PAY_PERMISSION.attendance);
+      const userId = input['userId'] as string;
+      if (userId === actor().userId) {
+        throw PAY_REFUSALS.refuse('ownSchedule', { code: 'PERMISSION_DENIED' });
+      }
+      requireStaff(userId);
+      schedules.push({
+        userId,
+        from: now + (ticks += 1) * MINUTE,
+        week: input['week'] as WorkWeek,
+      });
+      notify();
+      return null;
+    },
+    correctClock: (input) => {
+      require(PAY_PERMISSION.attendance);
+      const userId = input['userId'] as string;
+      const at = Number(input['at']);
+      requireOtherClock(userId);
+      if (!correctableAt(at, now + ticks * MINUTE)) {
+        throw PAY_REFUSALS.refuse('clockTime', { code: 'VALIDATION_FAILED' });
+      }
+      requireStaff(userId);
+      const id = `corr-new-${String((n += 1))}`;
+      corrections.push({
+        id,
+        userId,
+        name: options.nameOf?.(userId) ?? null,
+        kind: input['kind'] as AttendanceKind,
+        at,
+        photo: null,
+        place: null,
+        distance: null,
+        added: { by: actor().userId, note: String(input['note']).trim() },
+      });
+      notify();
+      return { correctionId: id };
+    },
+    voidClockCorrection: (input) => {
+      require(PAY_PERMISSION.attendance);
+      const id = input['id'] as string;
+      if (cancelled.has(id)) throw PAY_REFUSALS.refuse('alreadyVoided');
+      const at = corrections.findIndex((clock) => clock.id === id);
+      if (at === -1) throw PAY_REFUSALS.refuse('clockNotFound', { code: 'ENTITY_NOT_FOUND' });
+      requireOtherClock(corrections[at]!.userId);
+      corrections.splice(at, 1);
+      cancelled.add(id);
+      notify();
+      return null;
+    },
     clock: (input) => {
       require(PAY_PERMISSION.clock);
       const photo = input['photo'] as MediaRef;
@@ -299,9 +394,7 @@ export function demoAttendance(options: {
       require(PAY_PERMISSION.attendance);
       const userId = input['userId'] as string;
       requireOther(userId);
-      if (worksHere?.(userId) === false) {
-        throw PAY_REFUSALS.refuse('notStaff', { code: 'VALIDATION_FAILED' });
-      }
+      requireStaff(userId);
       const fromDay = input['fromDay'] as string;
       const days = input['days'] as number;
       const id = `leave-new-${String((n += 1))}`;
@@ -331,5 +424,16 @@ export function demoAttendance(options: {
       return null;
     },
   };
-  return { queries, commands };
+  /** The clocks of `kind` added for someone on the store day of `at`, as an ask for one counts them. */
+  const addedOn = (userId: string, kind: AttendanceKind, at: number): number => {
+    const day = storeDayBounds(at);
+    return corrections.filter(
+      (clock) =>
+        clock.userId === userId &&
+        clock.kind === kind &&
+        clock.at >= day.start &&
+        clock.at < day.end,
+    ).length;
+  };
+  return { queries, commands, addedOn };
 }

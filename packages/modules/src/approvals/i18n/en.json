@@ -36,7 +36,8 @@
     "payAdvance": "Kasbon",
     "salesDiscount": "Sale discount",
     "salesCancel": "Cancel sale",
-    "salesReturn": "Return goods"
+    "salesReturn": "Return goods",
+    "payClockCorrection": "Forgotten clock"
   },
   "status": {
     "waiting": "Waiting",
@@ -74,6 +75,7 @@
     "titleAmount": "Withdraw the request for {amount}?",
     "titleKasbon": "Withdraw the advance request for {amount}?",
     "message": "The request is cancelled and the owner need not decide it.",
+    "messageClock": "Nobody will look at this request any more.",
     "messageApproved": "The owner’s approval is cancelled and can no longer be used.",
     "messageCashOutApproved": "The money is not taken out and the owner’s approval is cancelled.",
     "messageKasbonApproved": "The advance is not given and the owner’s approval is cancelled."

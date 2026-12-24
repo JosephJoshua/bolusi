@@ -27,6 +27,7 @@ import {
   describeRepairApproval,
   type CashOutPlaces,
 } from './approval-copy.js';
+import { isClockApproval } from '../pay/approval-copy.js';
 import { repairApprovalKinds } from './approval-kinds.js';
 import type { ApprovalDescription } from '../approvals/copy.js';
 import {
@@ -2476,7 +2477,7 @@ function requestLine(row: AttentionRequest, readAt: number): AttentionLine {
             .join(' · ')
         : ticket !== null
           ? ticketLine(ticket)
-          : (request.targetName ??
+          : ((isClockApproval(request) ? description.title : request.targetName) ??
             (request.kind in repairApprovalKinds
               ? t('core.errors.NOT_ON_DEVICE')
               : request.subject === null

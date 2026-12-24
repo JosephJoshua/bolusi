@@ -31,6 +31,8 @@ import {
   PAY_ATTENDANCE_ENTITY,
   PAY_STORE_ATTENDANCE_ENTITY,
   PAY_LEAVE_ENTITY,
+  PAY_SCHEDULE_ENTITY,
+  PAY_CLOCK_CORRECTION_ENTITY,
   SALARY_REPAYMENT,
   WRITTEN_OFF,
 } from './constants.js';
@@ -59,6 +61,7 @@ import {
   zSpot,
   zStartMinutes,
 } from './attendance.js';
+import { zWorkWeek } from './schedule.js';
 import { repaymentAccountOf } from './payout.js';
 import { PAY_REFUSALS } from './rules.js';
 import { kasbonQuery, payPersonQuery } from './queries.js';
@@ -257,6 +260,65 @@ export function voidLeaveHandler(
   const op = ctx.op({
     type: PAY_OP.leaveVoided,
     entityType: PAY_LEAVE_ENTITY,
+    entityId: input.id,
+    payload: {},
+  });
+  return { ops: [op], result: null };
+}
+
+// ── days off and forgotten clocks ──────────────────────────────────────────────────────────────
+
+export const setScheduleInput = z.object({ userId: zUserId, week: zWorkWeek }).strict();
+
+/** Someone's days off and start times, from now on. */
+export function setScheduleHandler(
+  input: z.output<typeof setScheduleInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<null> {
+  const op = ctx.op({
+    type: PAY_OP.scheduleSet,
+    entityType: PAY_SCHEDULE_ENTITY,
+    entityId: input.userId,
+    payload: { week: input.week },
+  });
+  return { ops: [op], result: null };
+}
+
+export const correctClockInput = z
+  .object({
+    userId: zUserId,
+    kind: zAttendanceKind,
+    /** When they came or went. */
+    at: z.number().int().positive(),
+    note: zReason,
+  })
+  .strict();
+
+/** A clock someone forgot, added at the time they came or went; run by approving their ask too. */
+export function correctClockHandler(
+  input: z.output<typeof correctClockInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<{ correctionId: string }> {
+  const correctionId = ctx.newId();
+  const op = ctx.op({
+    type: PAY_OP.clockCorrected,
+    entityType: PAY_CLOCK_CORRECTION_ENTITY,
+    entityId: correctionId,
+    payload: { userId: input.userId, kind: input.kind, at: input.at, note: input.note },
+  });
+  return { ops: [op], result: { correctionId } };
+}
+
+export const voidClockCorrectionInput = z.object({ id: z.string().min(1) }).strict();
+
+/** An added clock taken away again. */
+export function voidClockCorrectionHandler(
+  input: z.output<typeof voidClockCorrectionInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<null> {
+  const op = ctx.op({
+    type: PAY_OP.clockCorrectionVoided,
+    entityType: PAY_CLOCK_CORRECTION_ENTITY,
     entityId: input.id,
     payload: {},
   });

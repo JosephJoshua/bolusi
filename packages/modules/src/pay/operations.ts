@@ -27,6 +27,9 @@ import {
   attendanceSetApplier,
   leaveRecordedApplier,
   leaveVoidedApplier,
+  scheduleSetApplier,
+  clockCorrectedApplier,
+  clockCorrectionVoidedApplier,
 } from './applier.js';
 import {
   MAX_COMMISSION_PERCENT,
@@ -45,6 +48,8 @@ import {
   PAY_ATTENDANCE_ENTITY,
   PAY_STORE_ATTENDANCE_ENTITY,
   PAY_LEAVE_ENTITY,
+  PAY_SCHEDULE_ENTITY,
+  PAY_CLOCK_CORRECTION_ENTITY,
   SALARY_REPAYMENT,
   WRITTEN_OFF,
 } from './constants.js';
@@ -65,6 +70,9 @@ import {
   clockedRule,
   leaveRecordedRule,
   leaveVoidedRule,
+  scheduleSetRule,
+  clockCorrectedRule,
+  clockCorrectionVoidedRule,
 } from './rules.js';
 import {
   zAttendanceKind,
@@ -74,6 +82,7 @@ import {
   zSpot,
   zStartMinutes,
 } from './attendance.js';
+import { zWorkWeek } from './schedule.js';
 import type { PayDatabase } from './schema.js';
 import { zBpjsProgrammes, zBpjsRates, zBpjsWage } from './bpjs.js';
 import { zPtkpStatus } from './pph21.js';
@@ -224,6 +233,21 @@ export const leaveRecordedPayload = z
   .strict();
 
 export const leaveVoidedPayload = z.object({}).strict();
+
+/** Someone's week, Monday first (schedule.ts). */
+export const scheduleSetPayload = z.object({ week: zWorkWeek }).strict();
+
+/** Whose clock, in or out, when they came or went, and why it is added. */
+export const clockCorrectedPayload = z
+  .object({
+    userId: zUuid,
+    kind: zAttendanceKind,
+    at: z.number().int().positive(),
+    note: zReason,
+  })
+  .strict();
+
+export const clockCorrectionVoidedPayload = z.object({}).strict();
 
 const P = PAY_PERMISSION;
 
@@ -452,5 +476,39 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
     permission: P.attendance,
     read: P.attendance,
     entityType: PAY_LEAVE_ENTITY,
+  },
+  [PAY_OP.scheduleSet]: {
+    schemaVersion: 1,
+    payload: scheduleSetPayload,
+    reversal: 'Superseded by the next pay.schedule_set for the same person.',
+    apply: scheduleSetApplier,
+    rule: scheduleSetRule,
+    permission: P.attendance,
+    // Late is judged on Absen too, which every colleague reads.
+    read: P.clock,
+    entityType: PAY_SCHEDULE_ENTITY,
+  },
+  [PAY_OP.clockCorrected]: {
+    // Approved from any store: the correction asked for is a decision on a record.
+    anyStore: true,
+    schemaVersion: 1,
+    payload: clockCorrectedPayload,
+    reversal: 'Taken away by pay.clock_correction_voided.',
+    apply: clockCorrectedApplier,
+    rule: clockCorrectedRule,
+    permission: P.attendance,
+    // It counts on Absen beside the clocks themselves.
+    read: P.clock,
+    entityType: PAY_CLOCK_CORRECTION_ENTITY,
+  },
+  [PAY_OP.clockCorrectionVoided]: {
+    schemaVersion: 1,
+    payload: clockCorrectionVoidedPayload,
+    reversal: 'Final: a clock taken away by mistake is added again.',
+    apply: clockCorrectionVoidedApplier,
+    rule: clockCorrectionVoidedRule,
+    permission: P.attendance,
+    read: P.clock,
+    entityType: PAY_CLOCK_CORRECTION_ENTITY,
   },
 };

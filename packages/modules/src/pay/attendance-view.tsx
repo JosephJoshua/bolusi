@@ -36,6 +36,7 @@ import {
 } from './attendance-days.js';
 import { setsAttendance } from './access.js';
 import { tpay } from './i18n.js';
+import { isDayOff } from './schedule.js';
 import { usePayQuery, usePayRuntime, type PayPerson, type PayRuntime } from './runtime.js';
 import { PAY_PERMISSION } from './constants.js';
 import { monthText } from './statement-view.js';
@@ -83,6 +84,7 @@ export function leaveText(leave: LeaveRow): string {
 export function dayNotes(person: PersonDay): readonly string[] {
   return [
     ...(person.absent ? [tpay('pay.attendance.absent')] : []),
+    ...(person.unclosed ? [tpay('pay.attendance.unclosed')] : []),
     ...(person.late > 0 ? [lateText(person.late)] : []),
     ...flagNotes(person),
   ];
@@ -101,8 +103,22 @@ export function flagNotes(person: PersonDay): readonly string[] {
   ];
 }
 
-/** Where one clock was: its distance from the store, or that it had no place. */
-export function placeText(clock: ClockRow): string {
+/** The clock that a person's day still lacks, for whoever adds it: going home, once they came in. */
+export function lackingKind(person: PersonDay): AttendanceKind {
+  return person.firstIn !== null && person.lastOut === null ? 'out' : 'in';
+}
+
+/** Where one clock was: its distance from the store, or that it had no place; who added it. */
+export function placeText(
+  clock: ClockRow,
+  nameOf: (userId: string) => string | null = () => null,
+): string {
+  if (clock.added !== null) {
+    const by = tpay('pay.correction.addedBy', {
+      name: nameOf(clock.added.by) ?? tpay('pay.attendance.someone'),
+    });
+    return `${by} · ${clock.added.note}`;
+  }
   if (clock.place === null) return tpay('pay.attendance.noPlace');
   if (clock.distance === null) return tpay('pay.attendance.placeNoSpot');
   return tpay('pay.attendance.near', { distance: distanceText(clock.distance.meters) });
@@ -166,6 +182,8 @@ export interface Clock {
   readonly today: ReturnType<typeof usePayQuery<AttendanceRead>>;
   /** The signed-in person's day so far; null before their first clock. */
   readonly mine: PersonDay | null;
+  /** Today is the signed-in person's weekly day off; they may still clock in. */
+  readonly dayOff: boolean;
   /** Everyone's day at the store, first in first. */
   readonly people: readonly PersonDay[];
   /** The clock the button makes: in, or out once they are in. */
@@ -203,6 +221,8 @@ export function useClock(now: () => number): Clock {
     [today, runtime],
   );
   const mine = people.find((person) => person.userId === runtime.userId) ?? null;
+  const dayOff =
+    today.status === 'ready' && isDayOff(today.data.schedules, runtime.userId, storeDayOf(at));
   const next: AttendanceKind = mine?.inNow === true ? 'out' : 'in';
   const running = useRef(false);
 
@@ -249,7 +269,7 @@ export function useClock(now: () => number): Clock {
   };
 
   const retry = (): void => setTries((n) => n + 1);
-  return { today, mine, people, next, phase, runner, locationNote, clock, retry };
+  return { today, mine, dayOff, people, next, phase, runner, locationNote, clock, retry };
 }
 
 // ── the ask after signing in ───────────────────────────────────────────────────────────────────
@@ -290,6 +310,7 @@ export function useClockAsk(now: () => number): {
     signedIn.has(runtime.userId) &&
     !setsAttendance(runtime) &&
     today.status === 'ready' &&
+    !isDayOff(today.data.schedules, runtime.userId, storeDayOf(at)) &&
     !clockedIn &&
     !askedToday.has(key);
   const answered = (): void => {
@@ -538,6 +559,8 @@ export function attendanceSheet(title: string): Sheet<AttendanceRow> {
           const notes = [
             ...(row.person.absent ? [tpay('pay.attendance.absent')] : []),
             ...(row.person.leave === null ? [] : [leaveText(row.person.leave)]),
+            ...(row.person.dayOff ? [tpay('pay.schedule.dayOff')] : []),
+            ...(row.person.unclosed ? [tpay('pay.attendance.unclosed')] : []),
             ...flagNotes(row.person),
           ];
           return notes.length === 0 ? null : notes.join('; ');

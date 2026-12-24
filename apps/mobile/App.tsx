@@ -48,6 +48,7 @@ import {
 } from './src/screens/stores/StoreSwitch.js';
 import { KasHome } from './src/screens/money/KasHome.js';
 import { TeamHome } from './src/screens/team/TeamHome.js';
+import { ClockRoute } from './src/screens/pay/ClockRoute.js';
 import { PaymentMethodsRoute } from './src/screens/money/PaymentMethodsRoute.js';
 import { PriceCategoriesRoute } from './src/screens/sales/PriceCategoriesRoute.js';
 import { WarrantiesRoute } from './src/screens/sales/WarrantiesRoute.js';
@@ -263,7 +264,6 @@ import {
 import {
   OwnPay,
   opensOwnPay,
-  ClockScreen,
   opensClock,
   ClockAsk,
   noteSignIn,
@@ -1282,6 +1282,7 @@ export default function App(props: AppProps): React.JSX.Element {
     [jumped],
   );
   const backToSettings = useCallback(() => backTo('settings'), [backTo]);
+  const backToHome = useCallback(() => backTo('home'), [backTo]);
   const backToTeam = useCallback(() => backTo('team'), [backTo]);
   const setupPercent =
     props.sync.firstSync === null ? null : firstSyncPercent(props.sync.firstSync);
@@ -3341,10 +3342,11 @@ export default function App(props: AppProps): React.JSX.Element {
                     if (shellZone.route === 'clock' && payRuntime !== null) {
                       return (
                         <PayRuntimeProvider runtime={payRuntime}>
-                          <ClockScreen
+                          <ClockRoute
                             chrome={{ syncChip: routeSyncChip, avatar: null }}
                             now={props.clock ?? systemClock.now}
-                            onBack={() => backTo('home')}
+                            onClose={backToHome}
+                            onRegisterSurfaceNav={registerSurfaceNav}
                           />
                         </PayRuntimeProvider>
                       );

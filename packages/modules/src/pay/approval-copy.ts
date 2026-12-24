@@ -1,18 +1,36 @@
-// How a kasbon request reads to the owner deciding it (approvals' `ApprovalDescription`): who it
-// is for, how much, what they would owe with it, how much comes off each month, and what it is for.
-import { formatMoney } from '@bolusi/i18n';
+// How pay's requests read to whoever decides them (approvals' `ApprovalDescription`). A kasbon: who
+// it is for, how much, what they would owe with it, how much comes off each month, and what it is
+// for. A forgotten clock: in or out, and the day and time it should have been.
+import { formatDayInText, formatMoney, formatTime } from '@bolusi/i18n';
 
 import type { ApprovalDescription } from '../approvals/copy.js';
 import type { ApprovalRow } from '../approvals/queries.js';
+import type { AttendanceKind } from './attendance.js';
 import { PAY_APPROVAL_KIND } from './constants.js';
 import { tpay } from './i18n.js';
 
-export function isPayApproval(row: ApprovalRow): boolean {
-  return row.kind === PAY_APPROVAL_KIND.advance;
+export function isPayApproval(row: Pick<ApprovalRow, 'kind'>): boolean {
+  return row.kind === PAY_APPROVAL_KIND.advance || isClockApproval(row);
+}
+
+export function isClockApproval(row: Pick<ApprovalRow, 'kind'>): boolean {
+  return row.kind === PAY_APPROVAL_KIND.clockCorrection;
 }
 
 export function describePayApproval(row: ApprovalRow): ApprovalDescription {
   const input = row.input;
+  if (isClockApproval(row)) {
+    const at = Number(input['at'] ?? 0);
+    return {
+      title: tpay(input['kind'] === 'out' ? 'pay.correction.askedOut' : 'pay.correction.askedIn', {
+        name: row.targetName ?? '–',
+        date: formatDayInText(at),
+      }),
+      // What is decided on: the time, where a request for money says how much.
+      amount: formatTime(at),
+      notes: [tpay('pay.correction.approvalAfter')],
+    };
+  }
   return {
     title: tpay('pay.approval.title', { name: row.targetName ?? '–' }),
     amount: formatMoney(row.amount),
@@ -28,4 +46,12 @@ export function describePayApproval(row: ApprovalRow): ApprovalDescription {
         : [tpay('pay.approval.reason', { reason: String(input['reason'] ?? '') })]),
     ],
   };
+}
+
+/** "Pulang 23/12/2026 jam 17.05": a clock asked for or added, by its day and time. */
+export function clockAsked(kind: AttendanceKind, at: number): string {
+  return tpay(kind === 'in' ? 'pay.correction.inOn' : 'pay.correction.outOn', {
+    date: formatDayInText(at),
+    time: formatTime(at),
+  });
 }

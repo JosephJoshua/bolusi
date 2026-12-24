@@ -12,6 +12,8 @@ import {
   type CASH_OUT_REQUEST_KINDS,
 } from '../money/constants.js';
 import type { DemoMoneyLedger } from '../money/demo.js';
+import { clockCorrectionBasis } from '../pay/approval-kinds.js';
+import { correctableAt, type AttendanceKind } from '../pay/attendance.js';
 import { PAY_APPROVAL_KIND } from '../pay/constants.js';
 import { SALES_APPROVAL_KIND, SALES_DOCUMENT_KIND } from '../sales/constants.js';
 import { replacedPayment } from './commands.js';
@@ -53,6 +55,8 @@ export interface DemoApprovalFacts {
   };
   /** What an employee owes on kasbon. */
   readonly kasbon: (userId: string) => number;
+  /** Clocks added for someone on the store day of `at`, coming in or going home. */
+  readonly clocksAdded: (userId: string, kind: AttendanceKind, at: number) => number;
   /** The modules' own commands, which an approval runs. */
   readonly run: {
     readonly repair: Run;
@@ -142,6 +146,12 @@ export function demoApprovalKinds(
   const cashOutOpen = (input: Input): boolean =>
     isCashOut(input['kind'] as (typeof CASH_OUT_REQUEST_KINDS)[number]) &&
     facts.ledger().entry(String(input['entryId'])) === null;
+
+  const clockOf = (input: Input) => ({
+    userId: String(input['userId']),
+    kind: input['kind'] === 'out' ? ('out' as const) : ('in' as const),
+    at: Number(input['at']),
+  });
 
   const standing = (input: Input) => facts.sales().standing(String(input['saleId']));
   const leftOf = (input: Input): number | null => {
@@ -305,6 +315,15 @@ export function demoApprovalKinds(
         return `${userId}|${String(facts.kasbon(userId))}`;
       },
       apply: (input) => run.pay('giveAdvance', input),
+    },
+    [PAY_APPROVAL_KIND.clockCorrection]: {
+      amount: () => 0,
+      basis: (input) => {
+        const clock = clockOf(input);
+        return clockCorrectionBasis(clock, facts.clocksAdded(clock.userId, clock.kind, clock.at));
+      },
+      open: (input) => correctableAt(clockOf(input).at, facts.now()),
+      apply: (input) => run.pay('correctClock', input),
     },
   };
 }

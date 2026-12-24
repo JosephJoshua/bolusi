@@ -17,10 +17,10 @@ import {
 } from '../src/pay/attendance-demo.js';
 import { tpay } from '../src/pay/i18n.js';
 import {
+  CORRECTION_MAX_DAYS,
   clockDistance,
   inIndonesia,
   lateMinutes,
-  startAt,
   parseSpot,
   parseStartTime,
   spotText,
@@ -28,6 +28,14 @@ import {
 import { attendanceDays, lateTallies } from '../src/pay/attendance-days.js';
 import { dayNotes, parseGrace, spotMapUrl } from '../src/pay/attendance-view.js';
 import type { AttendanceRead, ClockRow } from '../src/pay/attendance-queries.js';
+import {
+  STORE_WEEK,
+  isDayOff,
+  startFor,
+  zWorkWeek,
+  type WorkDay,
+  type WorkWeek,
+} from '../src/pay/schedule.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
 initI18n({ locale: 'id' });
@@ -117,6 +125,7 @@ describe('late and far', () => {
       photo: null,
       place: null,
       distance: null,
+      added: null,
     });
     const read: AttendanceRead = {
       setting: { startMinutes: 8 * 60, graceMinutes: 10, spot: null },
@@ -129,6 +138,7 @@ describe('late and far', () => {
         clock('e', 'Budi', 'out', at(17, 0)),
         clock('f', 'Ani', 'in', at(8, 40) + 86_400_000),
       ],
+      schedules: [],
       leaves: [],
       firstClocks: [],
     };
@@ -165,6 +175,7 @@ describe('late and far', () => {
       photo: null,
       place: null,
       distance: null,
+      added: null,
     });
     // Ani clocks every day from the 8th; Budi started on the 9th, was sick on the 10th and 11th, and
     // did not come on the 12th; nobody came on the 13th (the store was shut). Cici never clocked.
@@ -180,6 +191,7 @@ describe('late and far', () => {
         clock('a12', 'Ani', at(8, 0) + 2 * day),
         clock('a14', 'Ani', at(8, 0) + 4 * day),
       ],
+      schedules: [],
       leaves: [
         {
           id: 'l1',
@@ -244,11 +256,13 @@ describe('late and far', () => {
       photo: null,
       place: { spot: STORE, accuracyMeters: 10 },
       distance: { meters: 2_400, far: true },
+      added: null,
     };
     const read: AttendanceRead = {
       setting: { startMinutes: null, graceMinutes: 10, spot: STORE },
       starts: [],
       clocks: [far],
+      schedules: [],
       leaves: [],
       firstClocks: [],
     };
@@ -277,6 +291,7 @@ describe('late and far', () => {
       photo: null,
       place: null,
       distance: null,
+      added: null,
     });
     const day = 86_400_000;
     const read: AttendanceRead = {
@@ -291,6 +306,7 @@ describe('late and far', () => {
         clock('eight', at(8, 40)),
         clock('nine', at(9, 25) + 2 * day),
       ],
+      schedules: [],
       leaves: [],
       firstClocks: [],
     };
@@ -298,7 +314,7 @@ describe('late and far', () => {
     // Newest day first: 09.25 under 09.00 with 30 minutes' grace is on time; 08.40 under 08.00 with
     // 10 is 40 minutes late (the later grace does not reach back); before any start time, nobody is.
     expect(late).toEqual([0, 40, 0]);
-    expect(startAt(read.starts, at(5, 0))).toBeNull();
+    expect(startFor(read.starts, [], 'Ani', at(5, 0))).toBeNull();
   });
 });
 
@@ -370,6 +386,177 @@ describe('leave', () => {
   });
 });
 
+describe('a week of their own', () => {
+  const day = 86_400_000;
+  const clock = (id: string, userId: string, when: number, kind: 'in' | 'out' = 'in') =>
+    ({
+      id,
+      userId,
+      name: userId,
+      kind,
+      at: when,
+      photo: null,
+      place: null,
+      distance: null,
+      added: null,
+    }) satisfies ClockRow;
+  // 2026-12-10 is a Thursday.
+  const week = (over: Readonly<Record<number, WorkDay>>): WorkWeek =>
+    STORE_WEEK.map((one, index) => over[index] ?? one);
+
+  test('a week needs a day worked, and seven of them', () => {
+    expect(zWorkWeek.safeParse(STORE_WEEK).success).toBe(true);
+    expect(zWorkWeek.safeParse(week({ 0: 'off', 5: 600 })).success).toBe(true);
+    expect(zWorkWeek.safeParse(STORE_WEEK.map(() => 'off')).success).toBe(false);
+    expect(zWorkWeek.safeParse(STORE_WEEK.slice(1)).success).toBe(false);
+    expect(zWorkWeek.safeParse(week({ 0: 24 * 60 })).success).toBe(false);
+  });
+
+  test('their own start time comes before the store’s, with the store’s grace; a day off has none', () => {
+    const starts = [{ from: 0, startMinutes: 480, graceMinutes: 5 }];
+    const schedules = [{ userId: 'Ani', from: 0, week: week({ 3: 600, 4: 'off' }) }];
+    expect(startFor(starts, schedules, 'Ani', at(8, 0))).toEqual({
+      startMinutes: 600,
+      graceMinutes: 5,
+    });
+    expect(startFor(starts, schedules, 'Budi', at(8, 0))?.startMinutes).toBe(480);
+    expect(startFor(starts, schedules, 'Ani', at(8, 0) + day)).toBeNull();
+    // Without a store start time their own still counts.
+    expect(startFor([], schedules, 'Ani', at(8, 0))?.startMinutes).toBe(600);
+  });
+
+  test('a later schedule never rewrites the days before it', () => {
+    const schedules = [
+      { userId: 'Ani', from: at(12, 0) - 7 * day, week: week({ 3: 'off' }) },
+      // Set at noon on Thursday the 10th: Thursdays are worked from that day on.
+      { userId: 'Ani', from: at(12, 0), week: week({ 4: 'off' }) },
+    ];
+    expect(isDayOff(schedules, 'Ani', '2026-12-03')).toBe(true);
+    expect(isDayOff(schedules, 'Ani', '2026-12-10')).toBe(false);
+    expect(isDayOff(schedules, 'Ani', '2026-12-04')).toBe(false);
+    expect(isDayOff(schedules, 'Ani', '2026-12-11')).toBe(true);
+    // Before the first one: by the first. Someone else has none.
+    expect(isDayOff(schedules, 'Ani', '2026-11-26')).toBe(true);
+    expect(isDayOff(schedules, 'Budi', '2026-12-03')).toBe(false);
+  });
+
+  test('a day off is no missed day; a day never closed is said once it is over', () => {
+    const read: AttendanceRead = {
+      setting: { startMinutes: null, graceMinutes: 10, spot: null },
+      starts: [],
+      schedules: [{ userId: 'Ani', from: 0, week: week({ 4: 'off' }) }],
+      leaves: [],
+      clocks: [
+        clock('a10', 'Ani', at(8, 0)),
+        clock('b10', 'Budi', at(8, 0)),
+        clock('b10o', 'Budi', at(17, 0), 'out'),
+        clock('b11', 'Budi', at(8, 0) + day),
+        clock('a12', 'Ani', at(8, 0) + 2 * day),
+      ],
+      firstClocks: [
+        { userId: 'Ani', at: at(8, 0) },
+        { userId: 'Budi', at: at(8, 0) },
+      ],
+    };
+    const days = attendanceDays(read, () => null, [], {
+      firstDay: '2026-12-01',
+      lastDay: '2026-12-31',
+      today: '2026-12-12',
+      staff: ['Ani', 'Budi'].map((id) => ({ id, name: id })),
+    });
+    const person = (one: string, id: string) =>
+      days.find((entry) => entry.day === one)?.people.find((entry) => entry.userId === id);
+    expect(person('2026-12-10', 'Ani')).toMatchObject({ unclosed: true, inNow: false });
+    expect(person('2026-12-10', 'Budi')).toMatchObject({ unclosed: false });
+    expect(person('2026-12-11', 'Ani')).toMatchObject({ dayOff: true, absent: false });
+    // Nothing to look into: the row says the day off in its own words.
+    expect(dayNotes(person('2026-12-11', 'Ani')!)).toEqual([]);
+    // Today is not over.
+    expect(person('2026-12-12', 'Ani')).toMatchObject({ unclosed: false, inNow: true });
+    expect(lateTallies(days).some((tally) => tally.absent > 0)).toBe(false);
+  });
+
+  test('whoever keeps Absensi sets it for staff, never for themselves; anyone reads what they are judged by', async () => {
+    const h = await harness(9606);
+    const set = (userId: string, by: string) =>
+      h.pay('setSchedule', { userId, week: week({ 0: 'off' }) }, by).then(
+        () => null,
+        (e: unknown) => refusalKeyOf(e) ?? 'refused',
+      );
+    expect(await set(h.technicianId, h.cashierId)).not.toBeNull();
+    expect(await set(h.managerId, h.managerId)).toBe('pay.refusal.ownSchedule');
+    expect(await set('0191e000-0000-7000-8000-0000000c9999', h.managerId)).toBe(
+      'pay.refusal.notStaff',
+    );
+    expect(await set(h.cashierId, h.managerId)).toBeNull();
+    const today = (await h.payQuery('attendanceToday', { at: h.now() }, h.cashierId))
+      .rows[0] as AttendanceRead;
+    expect(today.schedules).toMatchObject([{ userId: h.cashierId, week: week({ 0: 'off' }) }]);
+    await expect(h.payQuery('schedules', {}, h.cashierId)).rejects.toBeInstanceOf(DomainError);
+  });
+});
+
+describe('a forgotten clock', () => {
+  const key = (work: Promise<unknown>) =>
+    work.then(
+      () => null,
+      (e: unknown) => refusalKeyOf(e) ?? 'refused',
+    );
+
+  test('added by whoever keeps Absensi, never for themselves, ahead of time or too long ago', async () => {
+    const h = await harness(9607);
+    const add = (over: object, by = h.managerId) =>
+      h.pay(
+        'correctClock',
+        { userId: h.cashierId, kind: 'out', at: h.now() - 60_000, note: 'Lupa absen', ...over },
+        by,
+      );
+    expect(await key(add({}, h.cashierId))).not.toBeNull();
+    expect(await key(add({ userId: h.managerId }))).toBe('pay.refusal.ownClock');
+    expect(await key(add({ at: h.now() + 3_600_000 }))).toBe('pay.refusal.clockTime');
+    expect(await key(add({ at: h.now() - (CORRECTION_MAX_DAYS + 1) * 86_400_000 }))).toBe(
+      'pay.refusal.clockTime',
+    );
+    const { correctionId } = (await add({})) as { correctionId: string };
+    const month = { from: 0, to: h.now() + 1 };
+    const read = async () =>
+      (await h.payQuery('attendance', month, h.storeOwnerId)).rows[0] as AttendanceRead;
+    expect((await read()).clocks).toMatchObject([
+      {
+        id: correctionId,
+        userId: h.cashierId,
+        kind: 'out',
+        photo: null,
+        added: { by: h.managerId, note: 'Lupa absen' },
+      },
+    ]);
+    const remove = (by: string) => key(h.pay('voidClockCorrection', { id: correctionId }, by));
+    expect(await remove(h.cashierId)).not.toBeNull();
+    expect(await remove(h.storeOwnerId)).toBeNull();
+    expect(await remove(h.storeOwnerId)).toBe('pay.refusal.alreadyVoided');
+    expect((await read()).clocks).toEqual([]);
+  });
+
+  test('a day left open is asked about the next day, until its clock out is added', async () => {
+    const h = await harness(9608);
+    await h.pay('clock', { kind: 'in', photo: h.photo(1) }, h.cashierId);
+    const inAt = h.now();
+    const asked = async (days: number) =>
+      (await h.payQuery('unclosedDay', { at: inAt + days * 86_400_000 }, h.cashierId)).rows;
+    // The same day is still going on.
+    expect(await asked(0)).toEqual([]);
+    expect(await asked(1)).toHaveLength(1);
+    expect(await asked(9)).toEqual([]);
+    h.advance(3_600_000);
+    await h.pay(
+      'correctClock',
+      { userId: h.cashierId, kind: 'out', at: h.now(), note: 'Lupa' },
+      h.managerId,
+    );
+    expect(await asked(1)).toEqual([]);
+  });
+});
+
 describe('clocking', () => {
   test('anyone at the store clocks with their own photo; Absensi is the owners’ and Manajer’s', async () => {
     const h = await harness(9601);
@@ -385,6 +572,7 @@ describe('clocking', () => {
       // The harness device has no fix: recorded without a place, never judged.
       place: null,
       distance: null,
+      added: null,
     });
     await expect(
       h.payQuery('attendance', { from: 0, to: h.now() + 1 }, h.cashierId),

@@ -17,7 +17,10 @@
     "attendanceClocked": "Clocked in or out",
     "attendanceSet": "Clock-in rules set",
     "leaveRecorded": "Leave recorded",
-    "leaveVoided": "Leave removed"
+    "leaveVoided": "Leave removed",
+    "scheduleSet": "Staff schedule set",
+    "clockCorrected": "Forgotten clock added",
+    "clockCorrectionVoided": "Added clock removed"
   },
   "refusal": {
     "notStaff": "This person does not work at this store.",
@@ -57,7 +60,11 @@
     "notOwnPhoto": "Take the attendance photo yourself on this device.",
     "stalePhoto": "Take a new attendance photo for this clock.",
     "ownLeave": "Your own leave is recorded by whoever you report to.",
-    "leaveNotFound": "This leave was not found."
+    "leaveNotFound": "This leave was not found.",
+    "ownClock": "Someone else adds a clock for you.",
+    "ownSchedule": "Someone else sets your schedule.",
+    "clockTime": "The time must be in the past, and at most two months ago.",
+    "clockNotFound": "This added clock was not found."
   },
   "place": {
     "title": "Pay"
@@ -460,7 +467,8 @@
     "filterAway": "Away",
     "emptyAway": "Nobody was away this month.",
     "leaveDays": "{from} to {to}",
-    "leaveRecorded": "Recorded by {name}"
+    "leaveRecorded": "Recorded by {name}",
+    "unclosed": "Did not clock out"
   },
   "attendanceSet": {
     "title": "Clock-in rules",
@@ -521,5 +529,67 @@
     "more": "More days",
     "badDays": "Enter 1 to 31 days.",
     "daysUnit": "days"
+  },
+  "schedule": {
+    "title": "Staff schedule",
+    "titleFor": "Schedule for {name}",
+    "dayOff": "Day off",
+    "offHint": "No need to clock in on a day off.",
+    "start": "Start time",
+    "modeStore": "Store’s time",
+    "modeOwn": "Own time",
+    "modePerDay": "Different per day",
+    "storeStart": "The store starts at {time}.",
+    "noStoreStart": "The store has no start time yet.",
+    "perDayHint": "A day left empty follows the store.",
+    "noOff": "No day off",
+    "offOn": "Off {days}",
+    "startStore": "store’s start time",
+    "startOwn": "starts {time}",
+    "startPerDay": "different start per day",
+    "save": "Save",
+    "done": "Schedule for {name} saved.",
+    "noDay": "Leave at least one working day.",
+    "empty": "No staff at this store yet.",
+    "todayOff": "Today is your day off"
+  },
+  "correction": {
+    "open": "Forgot to clock?",
+    "title": "Forgot to clock",
+    "titleFor": "Add a clock for {name}",
+    "add": "Add a clock",
+    "kind": "Which one was forgotten",
+    "in": "In",
+    "out": "Out",
+    "day": "Day",
+    "time": "Time",
+    "timePlaceholder": "Example: 17.00",
+    "note": "Reason",
+    "ask": "Ask for approval",
+    "save": "Save",
+    "asked": "Request sent.",
+    "done": "Clock added for {name}.",
+    "badDate": "Pick the date.",
+    "badTime": "Write the time like 17.00.",
+    "ahead": "This time has not come yet.",
+    "tooOld": "Pick a date in the last two months.",
+    "beforeIn": "Going home must be after coming in at {time}.",
+    "askedIn": "{name} · In {date}",
+    "askedOut": "{name} · Out {date}",
+    "missingTime": "Fill in the time first.",
+    "waiting": "Waiting for approval",
+    "missingNote": "Write the reason.",
+    "unclosed": "You did not clock out on {date}.",
+    "unclosedAction": "Fill in the time",
+    "inOn": "In {date}, at {time}",
+    "outOn": "Out {date}, at {time}",
+    "approvalAfter": "It shows in Attendance once approved.",
+    "addedBy": "Added by {name}",
+    "mine": "Your requests",
+    "removeTitle": "Remove the {time} clock?",
+    "removeMessage": "Clocks with a photo stay.",
+    "removeConfirm": "Remove",
+    "removeKeep": "Back",
+    "removed": "Added clock removed."
   }
 }

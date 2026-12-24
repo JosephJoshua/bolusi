@@ -1961,6 +1961,25 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId: id(0xa7d),
       payload: {},
     },
+    // A colleague's week, and the clock out they forgot, then taken away.
+    {
+      type: 'pay.schedule_set',
+      entityType: 'pay_schedule',
+      entityId: ASKER,
+      payload: { week: ['off', null, null, null, null, 600, null] },
+    },
+    {
+      type: 'pay.clock_corrected',
+      entityType: 'pay_clock_correction',
+      entityId: id(0xa7e),
+      payload: { userId: ASKER, kind: 'out', at: 1_726_000_000_000, note: 'Lupa absen' },
+    },
+    {
+      type: 'pay.clock_correction_voided',
+      entityType: 'pay_clock_correction',
+      entityId: id(0xa7e),
+      payload: {},
+    },
     {
       type: 'money.kasbon_granted',
       entityType: 'money_entry',

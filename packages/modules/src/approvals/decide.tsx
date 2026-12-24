@@ -84,7 +84,13 @@ export function withdrawCopy(
     title: !named
       ? ta('approvals.withdraw.title')
       : ta(kasbon ? 'approvals.withdraw.titleKasbon' : 'approvals.withdraw.titleAmount', amount),
-    message: ta(request.status === 'approved' ? approvedMessage : 'approvals.withdraw.message'),
+    message: ta(
+      what === 'approvals.kind.payClockCorrection'
+        ? 'approvals.withdraw.messageClock'
+        : request.status === 'approved'
+          ? approvedMessage
+          : 'approvals.withdraw.message',
+    ),
     confirm: ta('approvals.action.withdraw'),
     done: !named
       ? ta('approvals.done.withdrawn')

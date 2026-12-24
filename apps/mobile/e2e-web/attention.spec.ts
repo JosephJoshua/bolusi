@@ -299,7 +299,7 @@ test('a busy store: requests lead, then losses by rupiah, then the rest', async 
     'attention.band.other',
   ]);
   // The count is a badge beside the title, never "(14)" in it.
-  await expect(page.getByTestId('attention.kinds.requests.count')).toHaveText('14');
+  await expect(page.getByTestId('attention.kinds.requests.count')).toHaveText('15');
   const rows = page
     .getByTestId('attention.band.waiting')
     .locator('[data-testid^="attention.request."]');
@@ -307,7 +307,7 @@ test('a busy store: requests lead, then losses by rupiah, then the rest', async 
   // A band shows its first rows; the rest open under them.
   await expect(rows.and(page.getByRole('button'))).toHaveCount(3);
   await page.getByTestId('attention.band.waiting.seeAll').click();
-  await expect(rows.and(page.getByRole('button'))).toHaveCount(14);
+  await expect(rows.and(page.getByRole('button'))).toHaveCount(15);
   // A list worked off in its own place stands among the records it is worth as much as.
   const lost = page.getByTestId('attention.list.lostCarts');
   await expect(page.getByTestId('attention.band.waiting')).toContainText('belum disimpan');

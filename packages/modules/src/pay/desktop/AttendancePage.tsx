@@ -3,9 +3,10 @@
 // kept and nothing is flagged for it); and for the owners, Absensi in Tim, with who came late
 // this month, each day's clocks in a table, their photos, and the store's start time and spot. The
 // rules and copy are the phone's (../attendance-view.tsx).
-import { formatTime, t } from '@bolusi/i18n';
+import { formatDayInText, formatTime, t } from '@bolusi/i18n';
 import type { MediaRef } from '@bolusi/schemas';
 import {
+  Banner,
   Button,
   ButtonLink,
   Chip,
@@ -26,6 +27,7 @@ import {
   CalendarClock,
   CalendarOff,
   CalendarPlus,
+  CalendarDays,
   ChevronLeft,
   ChevronRight,
   CircleCheck,
@@ -61,6 +63,7 @@ import {
   filterOptions,
   flagNotes,
   leaveDaysText,
+  lackingKind,
   leaveText,
   placeText,
   startLine,
@@ -81,10 +84,17 @@ import {
   useLeaveRemove,
   type LeaveStartWith,
 } from '../leave-form.js';
+import {
+  useCorrectionRemove,
+  useOwnCorrections,
+  type CorrectionStart,
+} from '../clock-correction.js';
 import type { PayPerson } from '../runtime.js';
 import { tpay } from '../i18n.js';
 import { usePayRuntime } from '../runtime.js';
 import { monthText } from '../statement-view.js';
+import { ta } from '../../approvals/i18n.js';
+import { CorrectionDialog, SchedulesDialog } from './attendance-dialogs.js';
 
 // ── Absen ──────────────────────────────────────────────────────────────────────────────────────
 
@@ -99,9 +109,37 @@ export function ClockDialog({
   readonly now: () => number;
   readonly onClose: () => void;
 }): React.JSX.Element {
+  const [asking, setAsking] = useState<CorrectionStart | null>(null);
+  const { say } = useDoneNote();
+  if (asking === null) return <ClockToday now={now} onClose={onClose} onAsk={setAsking} />;
+  return (
+    <CorrectionDialog
+      now={now}
+      start={asking}
+      onClose={() => setAsking(null)}
+      onDone={(notice) => {
+        say(notice);
+        setAsking(null);
+      }}
+    />
+  );
+}
+
+function ClockToday({
+  now,
+  onClose,
+  onAsk,
+}: {
+  readonly now: () => number;
+  readonly onClose: () => void;
+  /** Asks for a clock that was forgotten. */
+  readonly onAsk: (start: CorrectionStart) => void;
+}): React.JSX.Element {
   const runtime = usePayRuntime();
   const clock = useClock(now);
-  const { today, mine, people, next, phase, runner } = clock;
+  const { today, mine, dayOff, people, next, phase, runner } = clock;
+  const forgotten = useOwnCorrections(now);
+  const { withdraw } = forgotten;
   const setting = today.status === 'ready' ? today.data.setting : null;
   const start = setting === null ? null : startLine(setting);
   const testId = 'pay.desk.clock';
@@ -128,21 +166,103 @@ export function ClockDialog({
       <QueryPanel query={today} onRetry={clock.retry}>
         {() => (
           <div className="flex flex-col gap-5">
-            <div className="flex flex-col gap-1">
-              <p className="text-heading font-semibold text-text" data-testid={`${testId}.status`}>
-                {mine === null || clockTimes(mine) === ''
-                  ? tpay('pay.clock.notYet')
-                  : clockTimes(mine)}
-              </p>
-              {mine !== null && mine.late > 0 ? (
-                <p className="text-body text-warning" data-testid={`${testId}.late`}>
-                  {lateText(mine.late)}
+            {forgotten.unclosed === null ? null : (
+              <div data-testid={`${testId}.unclosed`}>
+                <Banner
+                  tone="warning"
+                  message={tpay('pay.correction.unclosed', {
+                    date: formatDayInText(forgotten.unclosed.inAt),
+                  })}
+                  action={
+                    <Button
+                      label={tpay('pay.correction.unclosedAction')}
+                      size="sm"
+                      onClick={() => onAsk(forgotten.startWith(forgotten.unclosed))}
+                      data-testid={`${testId}.unclosed.action`}
+                    />
+                  }
+                />
+              </div>
+            )}
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex min-w-0 flex-col gap-1">
+                <p
+                  className="text-heading font-semibold text-text"
+                  data-testid={`${testId}.status`}
+                >
+                  {mine === null || clockTimes(mine) === ''
+                    ? tpay(dayOff ? 'pay.schedule.todayOff' : 'pay.clock.notYet')
+                    : clockTimes(mine)}
                 </p>
+                {mine !== null && mine.late > 0 ? (
+                  <p className="text-body text-warning" data-testid={`${testId}.late`}>
+                    {lateText(mine.late)}
+                  </p>
+                ) : null}
+                {start === null || mine !== null ? null : (
+                  <p className="text-body text-text-muted">{start}</p>
+                )}
+              </div>
+              {forgotten.offered ? (
+                <Button
+                  label={tpay('pay.correction.open')}
+                  variant="text"
+                  size="sm"
+                  edge="end"
+                  onClick={() => onAsk(forgotten.startWith(null))}
+                  data-testid={`${testId}.forgot`}
+                />
               ) : null}
-              {start === null || mine !== null ? null : (
-                <p className="text-body text-text-muted">{start}</p>
-              )}
             </div>
+            <ActionError
+              errorCode={withdraw.runner.errorCode}
+              onDismiss={withdraw.runner.clearError}
+            />
+            {forgotten.asks.length === 0 ? null : (
+              <section className="flex flex-col gap-2" data-testid={`${testId}.asks`}>
+                <h3 className="text-small font-semibold text-text-muted">
+                  {tpay('pay.correction.mine')}
+                </h3>
+                <ul className="flex flex-col divide-y divide-border rounded-sm border border-border">
+                  {forgotten.asks.map((ask) => (
+                    <li
+                      key={ask.id}
+                      className="flex items-center justify-between gap-4 px-3 py-2"
+                      data-testid={`${testId}.ask.${ask.id}`}
+                    >
+                      <span className="flex min-w-0 flex-col">
+                        <span className="text-body font-semibold text-text">{ask.title}</span>
+                        <span className="text-small break-words text-text-muted">
+                          {ask.standing}
+                        </span>
+                      </span>
+                      {ask.waiting ? (
+                        <Button
+                          label={ta('approvals.action.withdraw')}
+                          variant="dangerText"
+                          size="sm"
+                          edge="end"
+                          onClick={() => withdraw.ask({ id: ask.id, status: 'waiting', amount: 0 })}
+                          data-testid={`${testId}.ask.${ask.id}.withdraw`}
+                        />
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+            <ConfirmDialog
+              open={withdraw.confirming !== null}
+              title={withdraw.copy.title}
+              message={withdraw.copy.message}
+              confirmLabel={withdraw.copy.confirm}
+              cancelLabel={t('core.action.back')}
+              closeLabel={t('core.action.close')}
+              destructive
+              onConfirm={withdraw.confirm}
+              onCancel={withdraw.cancel}
+              testId={`${testId}.withdrawConfirm`}
+            />
             <section className="flex flex-col gap-2" data-testid={`${testId}.today`}>
               <h3 className="text-small font-semibold text-text-muted">
                 {tpay('pay.clock.today')}
@@ -200,6 +320,8 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
   const [opened, setOpened] = useState<DayRowItem | null>(null);
   const [setOpen, setSetOpen] = useState(false);
   const [leaveFor, setLeaveFor] = useState<LeaveStartWith | null>(null);
+  const [correcting, setCorrecting] = useState<CorrectionStart | null>(null);
+  const [schedulesOpen, setSchedulesOpen] = useState(false);
   const { note: notice, say: setNotice } = useDoneNote();
   const testId = 'pay.attendance.desk';
   const recordsLeave = attendance.canRecordLeave && attendance.leavePeople.length > 0;
@@ -219,6 +341,14 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
                 icon={CalendarPlus}
                 onClick={() => setLeaveFor({ userId: null, day: null })}
                 data-testid={`${testId}.leave`}
+              />
+            ) : null}
+            {recordsLeave && setting !== null ? (
+              <Button
+                label={tpay('pay.schedule.title')}
+                icon={CalendarDays}
+                onClick={() => setSchedulesOpen(true)}
+                data-testid={`${testId}.schedules`}
               />
             ) : null}
             {attendance.canSet && setting !== null ? (
@@ -358,6 +488,26 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
                 }
               : null
           }
+          onAddClock={
+            attendance.canRecordLeave &&
+            attendance.leavePeople.some((one) => one.id === opened.person.userId)
+              ? () => {
+                  const { day, person } = opened;
+                  setOpened(null);
+                  setCorrecting({
+                    userId: person.userId,
+                    name: person.name,
+                    kind: lackingKind(person),
+                    day: day.day,
+                    inAt: person.firstIn?.at ?? null,
+                  });
+                }
+              : null
+          }
+          onClockRemoved={() => {
+            setOpened(null);
+            setNotice(tpay('pay.correction.removed'));
+          }}
           canRemoveLeave={attendance.canRecordLeave && opened.person.userId !== attendance.readerId}
           onLeaveRemoved={(leave) => {
             setOpened(null);
@@ -379,6 +529,25 @@ export function AttendancePage({ now, trail }: AttendancePageProps): React.JSX.E
           }}
         />
       )}
+      {correcting === null ? null : (
+        <CorrectionDialog
+          now={now}
+          start={correcting}
+          onClose={() => setCorrecting(null)}
+          onDone={(done) => {
+            setCorrecting(null);
+            setNotice(done);
+          }}
+        />
+      )}
+      {schedulesOpen && setting !== null ? (
+        <SchedulesDialog
+          people={attendance.leavePeople}
+          storeStart={setting.startMinutes}
+          onClose={() => setSchedulesOpen(false)}
+          onDone={setNotice}
+        />
+      ) : null}
       {setOpen && setting !== null ? (
         <AttendanceSettingDialog current={setting} onClose={() => setSetOpen(false)} />
       ) : null}
@@ -447,7 +616,9 @@ function attendanceColumns(): Column[] {
     {
       id: 'notes',
       accessorFn: (row) =>
-        row.person.far.length + row.person.open.length + (row.person.absent ? 1 : 0),
+        row.person.far.length +
+        row.person.open.length +
+        (row.person.absent || row.person.unclosed ? 1 : 0),
       header: tpay('pay.attendance.col.notes'),
       enableSorting: false,
       meta: { track: 'minmax(200px, 2fr)', fold: 1 },
@@ -465,6 +636,15 @@ function attendanceColumns(): Column[] {
               <OverflowText text={leaveText(row.person.leave)} className="text-body text-text" />
             </span>
           )}
+          {row.person.dayOff ? (
+            <span className="text-body text-text-muted">{tpay('pay.schedule.dayOff')}</span>
+          ) : null}
+          {row.person.unclosed ? (
+            <span className="flex items-center gap-1 text-body text-warning">
+              <Clock size={14} aria-hidden className="shrink-0" />
+              {tpay('pay.attendance.unclosed')}
+            </span>
+          ) : null}
           {flagNotes(row.person).map((note) => (
             <span key={note} className="flex items-center gap-1 text-body text-warning">
               <MapPin size={14} aria-hidden className="shrink-0" />
@@ -485,6 +665,8 @@ function PersonDayDialog({
   onClose,
   onChecked,
   onRecordLeave,
+  onAddClock,
+  onClockRemoved,
   canRemoveLeave,
   onLeaveRemoved,
 }: {
@@ -495,12 +677,17 @@ function PersonDayDialog({
   readonly onChecked: () => void;
   /** A missing day opened by whoever records leave: record it from here. */
   readonly onRecordLeave: (() => void) | null;
+  /** Adds a clock they forgot, and may take one away; null for whoever may not. */
+  readonly onAddClock: (() => void) | null;
+  readonly onClockRemoved: () => void;
   readonly canRemoveLeave: boolean;
   readonly onLeaveRemoved: (leave: LeaveRow) => void;
 }): React.JSX.Element {
   const check = dayCheck.check(person, onChecked);
   const remover = useLeaveRemove(onLeaveRemoved);
   const [confirming, setConfirming] = useState(false);
+  const dropper = useCorrectionRemove(onClockRemoved);
+  const [dropping, setDropping] = useState<ClockRow | null>(null);
   const leave = person.leave;
   const [zoomed, setZoomed] = useState<number | null>(null);
   const runtime = usePayRuntime();
@@ -574,6 +761,7 @@ function PersonDayDialog({
       <div className="flex flex-col gap-4 pb-4">
         <ActionError errorCode={dayCheck.runner.errorCode} onDismiss={dayCheck.runner.clearError} />
         <ActionError errorCode={remover.runner.errorCode} onDismiss={remover.runner.clearError} />
+        <ActionError errorCode={dropper.runner.errorCode} onDismiss={dropper.runner.clearError} />
         {leave === null ? null : (
           <dl
             className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-4"
@@ -590,18 +778,35 @@ function PersonDayDialog({
             />
           </dl>
         )}
-        {notes.length === 0 ? null : (
-          <ul className="flex flex-col gap-1">
-            {notes.map((note) => (
-              <li
-                key={note}
-                className="flex items-center gap-2 text-body font-semibold text-warning"
-              >
-                <TriangleAlert size={16} aria-hidden className="shrink-0" />
-                {note}
-              </li>
-            ))}
-          </ul>
+        {notes.length === 0 && onAddClock === null ? null : (
+          <div className="flex items-center justify-between gap-4">
+            {notes.length === 0 ? null : (
+              <ul className="flex flex-col gap-1">
+                {notes.map((note) => (
+                  <li
+                    key={note}
+                    className="flex items-center gap-2 text-body font-semibold text-warning"
+                  >
+                    <TriangleAlert size={16} aria-hidden className="shrink-0" />
+                    {note}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {onAddClock === null ? null : (
+              <Button
+                label={tpay(
+                  person.unclosed ? 'pay.correction.unclosedAction' : 'pay.correction.add',
+                )}
+                variant="text"
+                size="sm"
+                edge={notes.length === 0 ? 'start' : 'end'}
+                className="shrink-0"
+                onClick={onAddClock}
+                data-testid={`${testId}.addClock`}
+              />
+            )}
+          </div>
         )}
         <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-4">
           {person.clocks.map((clock) => (
@@ -614,14 +819,28 @@ function PersonDayDialog({
                 <span className="text-small text-text-muted">{clockLabel(clock)}</span>
                 <span
                   className={
-                    clock.distance?.far === true
-                      ? 'text-body font-semibold text-warning'
-                      : 'text-body font-semibold text-text'
+                    clock.added !== null
+                      ? 'text-small break-words text-text-muted'
+                      : clock.distance?.far === true
+                        ? 'text-body font-semibold text-warning'
+                        : 'text-body font-semibold text-text'
                   }
                 >
-                  {placeText(clock)}
+                  {placeText(clock, runtime.nameOf)}
                 </span>
               </figcaption>
+              {clock.added === null || onAddClock === null ? null : (
+                <Button
+                  label={tpay('pay.leave.remove')}
+                  variant="dangerText"
+                  size="sm"
+                  edge="start"
+                  className="self-start"
+                  busy={dropper.runner.busy}
+                  onClick={() => setDropping(clock)}
+                  data-testid={`${testId}.dropClock.${clock.id}`}
+                />
+              )}
               {clock.photo === null ? null : (
                 <button
                   type="button"
@@ -637,6 +856,21 @@ function PersonDayDialog({
           ))}
         </div>
       </div>
+      <ConfirmDialog
+        open={dropping !== null}
+        title={tpay('pay.correction.removeTitle', { time: formatTime(dropping?.at ?? 0) })}
+        message={tpay('pay.correction.removeMessage')}
+        confirmLabel={tpay('pay.correction.removeConfirm')}
+        cancelLabel={tpay('pay.correction.removeKeep')}
+        closeLabel={t('core.action.close')}
+        destructive
+        onConfirm={() => {
+          if (dropping !== null) dropper.remove(dropping);
+          setDropping(null);
+        }}
+        onCancel={() => setDropping(null)}
+        testId={`${testId}.dropConfirm`}
+      />
       {leave === null ? null : (
         <ConfirmDialog
           open={confirming}

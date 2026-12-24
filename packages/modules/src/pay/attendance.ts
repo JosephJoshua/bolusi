@@ -36,6 +36,8 @@ export const CLOCK_PHOTO_MAX_AHEAD_MS = 60_000;
  */
 export const CLOCK_TIME_OFF_MS = 15 * 60_000;
 
+const DAY_MS = 86_400_000;
+
 export const ATTENDANCE_KINDS = ['in', 'out'] as const;
 export type AttendanceKind = (typeof ATTENDANCE_KINDS)[number];
 export const zAttendanceKind = z.enum(ATTENDANCE_KINDS);
@@ -110,29 +112,6 @@ export interface StartTime {
 }
 
 /**
- * The start time in force at `at`: the last one set at or before it; null before any was set or
- * while the last one cleared it.
- */
-export function startAt(
-  starts: readonly {
-    readonly from: number;
-    readonly startMinutes: number | null;
-    readonly graceMinutes: number;
-  }[],
-  at: number,
-): StartTime | null {
-  let start: StartTime | null = null;
-  for (const set of starts) {
-    if (set.from > at) break;
-    start =
-      set.startMinutes === null
-        ? null
-        : { startMinutes: set.startMinutes, graceMinutes: set.graceMinutes };
-  }
-  return start;
-}
-
-/**
  * Minutes a first clock in of the day came after the start time; 0 within the grace or before it.
  * Late is counted from the start time itself: 08.27 against 08.00 is 27 minutes.
  */
@@ -191,6 +170,14 @@ export function spotText(spot: Spot): string {
   return `${(spot.latE6 / 1e6).toFixed(6)}, ${(spot.lngE6 / 1e6).toFixed(6)}`;
 }
 
+/** How long after it a forgotten clock may still be added: the month it falls in and the next. */
+export const CORRECTION_MAX_DAYS = 62;
+
+/** Whether a clock at `at` may be added at `now`: it is past, and not too long ago. */
+export function correctableAt(at: number, now: number): boolean {
+  return at <= now && at >= now - CORRECTION_MAX_DAYS * DAY_MS;
+}
+
 // ── leave ──────────────────────────────────────────────────────────────────────────────────────
 
 /**
@@ -205,8 +192,6 @@ export const zLeaveKind = z.enum(LEAVE_KINDS);
 export const LEAVE_MAX_DAYS = 31;
 
 export const zLeaveDays = z.number().int().min(1).max(LEAVE_MAX_DAYS);
-
-const DAY_MS = 86_400_000;
 
 /** The store day `days` after `day` (`2026-12-31` + 1 is `2027-01-01`). */
 export function addStoreDays(day: string, days: number): string {

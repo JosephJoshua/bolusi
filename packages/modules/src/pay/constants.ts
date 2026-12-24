@@ -29,6 +29,10 @@ export const PAY_ATTENDANCE_ENTITY = 'pay_attendance' as const;
 export const PAY_STORE_ATTENDANCE_ENTITY = 'pay_store_attendance' as const;
 /** Days someone is away with leave ("Cuti", "Izin", "Sakit", "Libur"), so they are not missing. */
 export const PAY_LEAVE_ENTITY = 'pay_leave' as const;
+/** Someone's own week at a store: their days off and start times. Id = user id. */
+export const PAY_SCHEDULE_ENTITY = 'pay_schedule' as const;
+/** A clock someone forgot or got wrong, added for them with its time and why. */
+export const PAY_CLOCK_CORRECTION_ENTITY = 'pay_clock_correction' as const;
 
 export const PAY_TABLE = {
   terms: 'pay_terms',
@@ -45,6 +49,8 @@ export const PAY_TABLE = {
   attendance: 'pay_attendance',
   storeAttendance: 'pay_store_attendance',
   leaves: 'pay_leaves',
+  schedules: 'pay_schedules',
+  clockCorrections: 'pay_clock_corrections',
 } as const;
 
 export const PAY_OP = {
@@ -81,6 +87,12 @@ export const PAY_OP = {
   leaveRecorded: 'pay.leave_recorded',
   /** Leave recorded by mistake, taken away: those days count as missing again where nobody came. */
   leaveVoided: 'pay.leave_voided',
+  /** Someone with Absensi sets a person's weekly days off and start times. */
+  scheduleSet: 'pay.schedule_set',
+  /** A clock in or out added for someone who forgot it, at the time they came or went. */
+  clockCorrected: 'pay.clock_corrected',
+  /** A clock added by mistake, taken away. */
+  clockCorrectionVoided: 'pay.clock_correction_voided',
 } as const;
 
 /**
@@ -99,8 +111,12 @@ export const PAY_CONFLICT_KEY = {
   commissionOverpaid: 'pay_payout.overpaid',
 } as const;
 
-/** Kasbon above a Manajer's store limit, asked of an owner (approvals). */
-export const PAY_APPROVAL_KIND = { advance: 'pay.advance' } as const;
+export const PAY_APPROVAL_KIND = {
+  /** Kasbon above a Manajer's store limit, asked of an owner. */
+  advance: 'pay.advance',
+  /** Someone's own forgotten clock in or out, asked of whoever keeps Absensi. */
+  clockCorrection: 'pay.clockCorrection',
+} as const;
 
 export const PAY_PERMISSION = {
   /** Each person's own pay statement. Every role holds it. */

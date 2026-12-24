@@ -184,6 +184,14 @@ export async function accountedFor(
     .where('at', '>=', String(dayStart(during.from)))
     .where('at', '<', String(dayStart(during.to) + DAY_MS))
     .execute();
+  const added = await db
+    .selectFrom('payClockCorrections')
+    .select(['userId', 'at'])
+    .where('userId', 'in', userIds)
+    .where('voidedAt', 'is', null)
+    .where('at', '>=', String(dayStart(during.from)))
+    .where('at', '<', String(dayStart(during.to) + DAY_MS))
+    .execute();
   const leaves = await db
     .selectFrom('payLeaves')
     .select(['userId', 'fromDay', 'toDay'])
@@ -192,7 +200,9 @@ export async function accountedFor(
     .where('fromDay', '<=', during.to)
     .where('toDay', '>=', during.from)
     .execute();
-  const clocked = new Set(clocks.map((row) => `${row.userId}|${storeDayOf(Number(row.at))}`));
+  const clocked = new Set(
+    [...clocks, ...added].map((row) => `${row.userId}|${storeDayOf(Number(row.at))}`),
+  );
   return (userId, day) =>
     clocked.has(`${userId}|${day}`) ||
     leaves.some((row) => row.userId === userId && row.fromDay <= day && row.toDay >= day);

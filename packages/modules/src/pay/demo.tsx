@@ -20,6 +20,7 @@ import {
   type BpjsRates,
   type BpjsTerms,
 } from './bpjs.js';
+import type { AttendanceKind } from './attendance.js';
 import { demoAttendance } from './attendance-demo.js';
 import { payoutFigures, type PayoutFigures } from './commands.js';
 import {
@@ -140,6 +141,8 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
   subscribe: (listener: () => void) => () => void;
   /** What this person owes on kasbon. */
   owed: (userId: string) => number;
+  /** Clocks added for them on the store day of `at`, coming in or going home. */
+  clocksAdded: (userId: string, kind: AttendanceKind, at: number) => number;
 } {
   const { now, actor, staff, owners, notify, money, settled = false } = options;
   let ids = 0;
@@ -1129,6 +1132,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     },
     subscribe: options.subscribe,
     owed: (id: string) => kasbon(id).balance,
+    clocksAdded: attendance.addedOn,
   };
   return port as unknown as ReturnType<typeof demoPayRuntime>;
 }

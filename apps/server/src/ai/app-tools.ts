@@ -20,6 +20,7 @@ import {
 } from '@bolusi/modules/inventory';
 import {
   attendanceDays,
+  isDayOff,
   clockTimes,
   formerStillListed,
   lateTallies,
@@ -301,6 +302,7 @@ function daysAbout(from: string, to: string, now: number): string {
 function dayStatus(one: PersonDay): { readonly text: string; readonly alert: boolean } | null {
   if (one.late > 0) return { text: lateText(one.late), alert: true };
   if (one.leave !== null) return { text: leaveKindText(one.leave.kind), alert: false };
+  if (one.dayOff) return { text: tpay('pay.schedule.dayOff'), alert: false };
   return one.absent ? { text: tpay('pay.attendance.absent'), alert: true } : null;
 }
 
@@ -309,6 +311,8 @@ interface DayCount {
   came: number;
   late: number;
   onLeave: number;
+  /** On their weekly day off, and not here. */
+  dayOff: number;
   missing: number;
   notInYet: number;
 }
@@ -337,6 +341,7 @@ async function attendanceRows(
     from: dayStart(asked.from),
     to: dayStart(asked.to) + DAY_MS,
   });
+  const { schedules } = page.rows[0]!;
   const staff = await staffOf(on.db, storeId);
   const names = new Map([...former, ...staff].map((one) => [one.id, one.name]));
   const accounted = await accountedFor(
@@ -358,8 +363,10 @@ async function attendanceRows(
     const here = new Set(people.map((one) => one.userId));
     const others = staff.filter((one) => !here.has(one.id));
     // Today is not over: whoever has not clocked in yet is not missing, only not here yet.
-    const waited =
+    const expected =
       asked.from === today ? others.filter((one) => !accounted(one.id, asked.from)) : [];
+    const off = expected.filter((one) => isDayOff(schedules, one.id, asked.from));
+    const waited = expected.filter((one) => !off.includes(one));
     const rows = [
       ...people.map((one): EntryOf => ({
         id: `${storeId}:${one.userId}`,
@@ -374,6 +381,12 @@ async function attendanceRows(
         title: one.name,
         status: { text: 'Belum absen', alert: true },
       })),
+      ...off.map((one): EntryOf => ({
+        id: `${storeId}:${one.id}`,
+        storeId,
+        title: one.name,
+        status: { text: tpay('pay.schedule.dayOff'), alert: false },
+      })),
     ];
     return {
       rows: rows.filter((row) => says(row.title, asked.name)),
@@ -381,6 +394,7 @@ async function attendanceRows(
         came: people.filter((one) => one.clocks.length > 0).length,
         late: people.filter((one) => one.late > 0).length,
         onLeave: people.filter((one) => one.clocks.length === 0 && one.leave !== null).length,
+        dayOff: off.length + people.filter((one) => one.dayOff).length,
         missing: people.filter((one) => one.absent).length,
         notInYet: waited.length,
       },

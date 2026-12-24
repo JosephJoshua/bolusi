@@ -69,6 +69,7 @@ export {
   type LateTally,
   type PersonDay,
 } from './attendance-days.js';
+export { isDayOff } from './schedule.js';
 export { registerPayCatalog, tpay, type PayKey } from './i18n.js';
 export { clockFar, clockTimeOff } from './attendance-check.js';
 export { standsKey } from './stands-flags.js';

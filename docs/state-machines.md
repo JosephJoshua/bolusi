@@ -154,7 +154,8 @@ stateDiagram-v2
 ```
 
 Kinds: repair discount, cancel, cancel fee, charged cancel fee, Bayar nanti, DP
-fix; money void, refund, cash out, reduce charge; pay kasbon. One waiting request
+fix; money void, refund, cash out, reduce charge; pay kasbon; a forgotten clock
+(only for oneself; approving adds it to Absensi). One waiting request
 per decision and record. `closed` is not stored: a waiting request whose record
 moved on reads as closed and the server refuses answering it. A permit (cash out,
 Bayar nanti) decides nothing when approved; its asker can still take it back
