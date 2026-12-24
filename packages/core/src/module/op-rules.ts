@@ -86,8 +86,8 @@ export interface OpRuleContext<DB> {
    */
   readonly receivedAt?: number;
   /**
-   * Up to when the op's device knew what the server held when it pushed (ms epoch, server clock):
-   * everything that reached the server before this, it had pulled. Null if it never synced; absent
+   * Up to when the op's device knew what the server held when it made the op (ms epoch, server
+   * clock): everything that reached the server before this, it had pulled. Null if it never synced; absent
    * on a device. A rule weighing what the author could have known offline (a price changed since
    * the phone last heard) may accept what stood any time since then.
    */

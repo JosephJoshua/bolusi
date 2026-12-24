@@ -119,7 +119,7 @@ async function inWorkBeforeUnseenCancel(
     .where('type', '=', REPAIR_OP.ticketCancelled)
     .where('entityId', '=', ticketId)
     .where('deviceId', '!=', op.deviceId)
-    .where('receivedAt', '>', Math.min(knownFrom, op.timestamp))
+    .where('receivedAt', '>', knownFrom)
     .executeTakeFirst();
   return unseen !== undefined && inWorkAt(db, op, ticketId, last.at - 1);
 }

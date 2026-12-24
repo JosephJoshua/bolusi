@@ -44,8 +44,6 @@ interface ArrivalDatabase {
     readonly tenantId: string;
     readonly storeId: string | null;
     readonly deviceId: string;
-    readonly seq: string | number | bigint;
-    readonly timestampMs: string | number | bigint;
     readonly entityId: string;
     readonly receivedAt: string | number | bigint;
   };
@@ -57,43 +55,18 @@ interface Missed {
   readonly records: ReadonlySet<string>;
 }
 
-/** How far a device's clock may have run ahead and been set right: the server takes no more. */
-const CLOCK_AHEAD_MS = 10 * 60_000;
-
-/**
- * Up to when, at the earliest, the device had heard: its last pull, or the payout's own stamp when
- * that is older (paid, then pulled, then sent). The stamp is the device's word, so it counts from
- * no earlier than what the device recorded before it: an old stamp cannot make it miss more.
- */
-async function heardUntil(
-  arrivals: Kysely<ArrivalDatabase>,
-  op: SignedOperation,
-  deviceSyncedAt: number,
-): Promise<number> {
-  if (deviceSyncedAt <= op.timestamp) return deviceSyncedAt;
-  const before = await arrivals
-    .selectFrom('operations')
-    .select((eb) => eb.fn.max('timestampMs').as('at'))
-    .where('deviceId', '=', op.deviceId)
-    .where('seq', '<', op.seq)
-    .executeTakeFirst();
-  const recorded = before?.at == null ? 0 : Number(before.at) - CLOCK_AHEAD_MS;
-  return Math.min(deviceSyncedAt, Math.max(op.timestamp, recorded));
-}
-
 async function missedBy(
   db: CommissionDb,
   op: SignedOperation,
   deviceSyncedAt: number,
 ): Promise<Missed> {
-  const arrivals = db as unknown as Kysely<ArrivalDatabase>;
-  const rows = await arrivals
+  const rows = await (db as unknown as Kysely<ArrivalDatabase>)
     .selectFrom('operations')
     .select(['id', 'entityId'])
     .where('tenantId', '=', op.tenantId)
     .where((eb) => eb.or([eb('storeId', 'is', null), eb('storeId', '=', op.storeId ?? '')]))
     .where('deviceId', '!=', op.deviceId)
-    .where('receivedAt', '>', await heardUntil(arrivals, op, deviceSyncedAt))
+    .where('receivedAt', '>', deviceSyncedAt)
     .execute();
   return {
     ops: new Set(rows.map((row) => row.id)),
