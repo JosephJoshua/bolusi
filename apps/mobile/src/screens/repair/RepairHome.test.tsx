@@ -642,7 +642,11 @@ describe('price changes and handover', () => {
   // counter being told; now the cancel form and the handover both say what goes back, and how.
   test('a DP above the cancel fee is said to go back, and the handover says through what', async () => {
     h = await openRepairScreenHarness(5307);
-    await h.run('setCancelFees', { beforeWork: 10_000, afterWork: 50_000 }, h.storeOwnerId);
+    await h.run(
+      'setCancelFees',
+      { beforeWork: 10_000, afterWork: 50_000, unrepairable: 0 },
+      h.storeOwnerId,
+    );
     const ticketId = await openTicket(h);
     await h.run('recordDownPayment', { ticketId, amount: 90_000 }, h.cashierId);
 
@@ -990,7 +994,11 @@ describe('a down payment fix (owners; the counter asks)', () => {
 describe('putting a mistake right', () => {
   test('a manager past the limit on Ubah biaya asks an owner instead, and the owner’s yes sets it', async () => {
     h = await openRepairScreenHarness(5534);
-    await h.run('setCancelFees', { beforeWork: 100_000, afterWork: 150_000 }, h.storeOwnerId);
+    await h.run(
+      'setCancelFees',
+      { beforeWork: 100_000, afterWork: 150_000, unrepairable: 0 },
+      h.storeOwnerId,
+    );
     const ticketId = await openTicket(h);
     await h.run('cancelTicket', { ticketId, reason: 'Batal' }, h.storeOwnerId);
 
@@ -1096,7 +1104,11 @@ describe('putting a mistake right', () => {
 describe('cancelling (owners; the counter asks)', () => {
   test('the counter asks an owner to cancel, and the owner’s yes cancels it at the asked fee', async () => {
     h = await openRepairScreenHarness(5501);
-    await h.run('setCancelFees', { beforeWork: 10_000, afterWork: 50_000 }, h.storeOwnerId);
+    await h.run(
+      'setCancelFees',
+      { beforeWork: 10_000, afterWork: 50_000, unrepairable: 0 },
+      h.storeOwnerId,
+    );
     const ticketId = await openTicket(h);
     await h.run('startWork', { ticketId, beforePhotos: [h.photo(60)] }, h.technicianId);
     await h.run('markRepaired', { ticketId, afterPhotos: [h.photo(61)] }, h.technicianId);
@@ -1145,7 +1157,11 @@ describe('cancelling (owners; the counter asks)', () => {
 
   test('a free cancel shows its Rp 0 fee and why', async () => {
     h = await openRepairScreenHarness(5509);
-    await h.run('setCancelFees', { beforeWork: 0, afterWork: 50_000 }, h.storeOwnerId);
+    await h.run(
+      'setCancelFees',
+      { beforeWork: 0, afterWork: 50_000, unrepairable: 0 },
+      h.storeOwnerId,
+    );
     const ticketId = await openTicket(h);
 
     const screen = await mount(h, h.storeOwnerId);
@@ -1162,7 +1178,11 @@ describe('cancelling (owners; the counter asks)', () => {
 
   test('the store’s after-work fee is filled in; a changed fee asks why and both are recorded', async () => {
     h = await openRepairScreenHarness(5502);
-    await h.run('setCancelFees', { beforeWork: 10_000, afterWork: 50_000 }, h.storeOwnerId);
+    await h.run(
+      'setCancelFees',
+      { beforeWork: 10_000, afterWork: 50_000, unrepairable: 0 },
+      h.storeOwnerId,
+    );
     const ticketId = await openTicket(h);
     await h.run('startWork', { ticketId, beforePhotos: [h.photo(62)] }, h.technicianId);
 
@@ -1201,7 +1221,11 @@ describe('cancelling (owners; the counter asks)', () => {
 
   test('a manager sees how far below the store fee they may cancel before changing it', async () => {
     h = await openRepairScreenHarness(5508);
-    await h.run('setCancelFees', { beforeWork: 10_000, afterWork: 50_000 }, h.storeOwnerId);
+    await h.run(
+      'setCancelFees',
+      { beforeWork: 10_000, afterWork: 50_000, unrepairable: 0 },
+      h.storeOwnerId,
+    );
     const ticketId = await openTicket(h);
 
     const screen = await mount(h, h.managerId);
@@ -1217,7 +1241,11 @@ describe('cancelling (owners; the counter asks)', () => {
 
   test('a manager’s room to cut the fee counts the discounts already on the servisan', async () => {
     h = await openRepairScreenHarness(5509);
-    await h.run('setCancelFees', { beforeWork: 50_000, afterWork: 80_000 }, h.storeOwnerId);
+    await h.run(
+      'setCancelFees',
+      { beforeWork: 50_000, afterWork: 80_000, unrepairable: 0 },
+      h.storeOwnerId,
+    );
     const ticketId = await openTicket(h);
     await h.run(
       'changeQuote',
@@ -1250,7 +1278,11 @@ describe('cancelling (owners; the counter asks)', () => {
 
   test('the owners’ cancelled view shows who cancelled, why, the fee, and a changed fee', async () => {
     h = await openRepairScreenHarness(5503);
-    await h.run('setCancelFees', { beforeWork: 10_000, afterWork: 50_000 }, h.storeOwnerId);
+    await h.run(
+      'setCancelFees',
+      { beforeWork: 10_000, afterWork: 50_000, unrepairable: 0 },
+      h.storeOwnerId,
+    );
     const kept = await openTicket(h);
     const changed = await openTicket(h);
     await h.run(

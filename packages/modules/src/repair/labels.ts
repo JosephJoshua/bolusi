@@ -15,7 +15,7 @@ import {
 
 import type { DetailChange } from './applier.js';
 import { zClaimReason, type ClaimReason } from './claim-reason.js';
-import type { TicketEventRow } from './queries.js';
+import type { TicketEventRow, TicketSummaryRow } from './queries.js';
 import {
   MAX_PICKUP_REMINDERS,
   REPAIR_OP,
@@ -23,6 +23,7 @@ import {
   type IntakePhotoSlot,
   type MessageFailure,
   type QuoteLineKind,
+  type UnrepairableReason,
 } from './constants.js';
 
 import { tn, type RepairKey } from './i18n.js';
@@ -65,6 +66,7 @@ const STATUS_KEY: Readonly<Record<TicketStatus, RepairKey>> = {
   waiting_for_parts: 'repair.status.waitingForParts',
   repaired: 'repair.status.repaired',
   cancelled: 'repair.status.cancelled',
+  unrepairable: 'repair.status.unrepairable',
   returned: 'repair.status.returned',
   released: 'repair.status.released',
   lost: 'repair.status.lost',
@@ -143,6 +145,38 @@ export const statusLabel = (status: TicketStatus): string => tn(STATUS_KEY[statu
  */
 export function cancelFeeText(amount: number): string {
   return amount === 0 ? tn('repair.cancel.noFee') : formatMoney(amount);
+}
+
+/** Why a phone cannot be repaired: "Mesin rusak". */
+export function unrepairableReasonLabel(reason: UnrepairableReason): string {
+  return tn(`repair.unrepairable.reason.${reason}`);
+}
+
+/** What a servisan that ended without a repair charges: "Biaya pembatalan", or "Biaya cek". */
+export function endFeeLabel(ticket: Pick<TicketSummaryRow, 'unrepairableReason'>): string {
+  return tn(ticket.unrepairableReason === null ? 'repair.cancel.fee' : 'repair.unrepairable.fee');
+}
+
+/** The latest word on a servisan: its note, led by the reason when it could not be repaired. */
+export function outcomeText(
+  ticket: Pick<TicketSummaryRow, 'outcomeNote' | 'unrepairableReason'>,
+): string | null {
+  const note = ticket.outcomeNote?.trim() ?? '';
+  const parts = [
+    ...(ticket.unrepairableReason === null
+      ? []
+      : [unrepairableReasonLabel(ticket.unrepairableReason)]),
+    ...(note === '' ? [] : [note]),
+  ];
+  return parts.length === 0 ? null : parts.join(' · ');
+}
+
+/** What `outcomeText` is, above it. */
+export function outcomeTextLabel(
+  ticket: Pick<TicketSummaryRow, 'outcome' | 'unrepairableReason'>,
+): string {
+  if (ticket.unrepairableReason !== null) return tn('repair.unrepairable.reasonLabel');
+  return tn(ticket.outcome === 'cancelled' ? 'repair.cancel.reason' : 'repair.ticket.lastNote');
 }
 
 /** What cancelling tells the owner happens at pickup, for the fee it will charge. */
@@ -351,6 +385,7 @@ const ACTION_KEY: Readonly<Record<TicketAction, RepairKey>> = {
   reopen: 'repair.action.reopen',
   waitForParts: 'repair.action.waitForParts',
   markRepaired: 'repair.action.markRepaired',
+  markUnrepairable: 'repair.action.markUnrepairable',
   assign: 'repair.action.assign',
   changePrice: 'repair.action.changePrice',
   proposePrice: 'repair.action.proposePrice',
@@ -456,6 +491,9 @@ export function eventNote(detail: Readonly<Record<string, unknown>>): string | n
         .join(' · '),
     );
   }
+  const unrepairable = detail['unrepairable'];
+  if (typeof unrepairable === 'string')
+    lines.push(unrepairableReasonLabel(unrepairable as UnrepairableReason));
   for (const field of ['note', 'reason'] as const) {
     const value = detail[field];
     if (typeof value === 'string' && value.trim() !== '') {

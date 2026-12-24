@@ -14,6 +14,7 @@ import {
 import {
   Ban,
   CircleCheck,
+  CircleOff,
   Hourglass,
   Inbox,
   PackageCheck,
@@ -49,6 +50,7 @@ const STATUS_ICON: Readonly<Record<TicketStatus, LucideIcon>> = {
   waiting_for_parts: Hourglass,
   repaired: CircleCheck,
   cancelled: Ban,
+  unrepairable: CircleOff,
   returned: PackageCheck,
   released: Ban,
   lost: Ban,

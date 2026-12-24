@@ -11,13 +11,19 @@ import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
 
 import { useClaimReasonPick } from './claim-reason-pick.js';
-import { REPAIR_APPROVAL_KIND, REPAIR_PERMISSION, type WorkPhotoStage } from './constants.js';
+import {
+  REPAIR_APPROVAL_KIND,
+  REPAIR_PERMISSION,
+  REPAIR_TICKET_ENTITY,
+  type UnrepairableReason,
+  type WorkPhotoStage,
+} from './constants.js';
 import { reopenTarget } from './flows.js';
 import { tn, type RepairKey } from './i18n.js';
 import { REPAIR_DOCUMENT_KIND } from './money-document.js';
 import { statusLabel } from './labels.js';
-import type { TicketDetailRow } from './queries.js';
-import { useRepairQuery, useRepairRuntime } from './runtime.js';
+import { unrepairableFee, type TicketDetailRow } from './queries.js';
+import { useCancelFees, useRepairQuery, useRepairRuntime } from './runtime.js';
 
 /** What each work-photo step is called and asks for. */
 export const WORK_STAGE_COPY: Readonly<
@@ -90,6 +96,83 @@ export function useWorkPhotos(
     missing,
     copy: asksReason ? CLAIM_AFTER_COPY : WORK_STAGE_COPY[stage],
     dirty: photos.length > 0 || note.trim() !== '' || (asksReason && claimReason.dirty),
+    submit,
+  };
+}
+
+/** What the step reads of the servisan it ends. */
+type UnrepairableTicket = Pick<TicketDetailRow, 'id' | 'claimOfTicketId' | 'quoteTotal'>;
+
+/**
+ * Tidak dapat diperbaiki: why, with a photo, at the store's own fee, which the technician sees but
+ * cannot change. Parts still out on it are named first, since only an owner can return them after.
+ */
+export function useMarkUnrepairable(ticket: UnrepairableTicket, onDone: () => void) {
+  const runtime = useRepairRuntime();
+  const runner = useActionRunner();
+  const [reason, setReason] = useState<UnrepairableReason | null>(null);
+  const [photos, setPhotos] = useState<readonly MediaRef[]>([]);
+  const [note, setNote] = useState('');
+  const fees = useCancelFees(0);
+  const parts = useRepairQuery(async ({ inventory }) => {
+    if (inventory?.hasPermission(INVENTORY_PERMISSION.read) !== true) return [];
+    const used = await inventory.query('partsForUse', {
+      useKind: REPAIR_TICKET_ENTITY,
+      useId: ticket.id,
+    });
+    return (used.rows[0]?.parts ?? []).filter((part) => part.out > 0);
+  }, `unrepairableParts:${ticket.id}`);
+  const out = parts.status === 'ready' ? parts.data : [];
+  const noteNeeded = reason === 'other';
+  const missing =
+    reason === null
+      ? tn('repair.unrepairable.needsReason')
+      : noteNeeded && note.trim() === ''
+        ? tn('repair.unrepairable.needsNote')
+        : photos.length === 0
+          ? tn('repair.hint.photo')
+          : null;
+  const fee = fees.status === 'ready' ? unrepairableFee(ticket, fees.data) : null;
+  const submit = (): void => {
+    if (missing !== null || reason === null) return;
+    void runner
+      .run(() =>
+        runtime.run('markUnrepairable', {
+          ticketId: ticket.id,
+          photos: [...photos],
+          reason,
+          note,
+        }),
+      )
+      .then((result) => {
+        if (result !== undefined) onDone();
+      });
+  };
+  return {
+    runner,
+    reason,
+    setReason,
+    photos,
+    setPhotos,
+    note,
+    setNote,
+    noteNeeded,
+    noteLabel: tn(noteNeeded ? 'repair.unrepairable.noteNeeded' : 'repair.unrepairable.note'),
+    /** What the customer pays at pickup; null until the store's fee is read. */
+    charges:
+      fee === null
+        ? null
+        : fee === 0
+          ? tn('repair.cancel.consequenceFree')
+          : tn('repair.unrepairable.charges', { amount: formatMoney(fee) }),
+    partsOut:
+      out.length === 0
+        ? null
+        : tn('repair.unrepairable.partsOut', {
+            parts: out.map((part) => `${part.name}\u00a0×${String(part.out)}`).join(', '),
+          }),
+    missing,
+    dirty: reason !== null || photos.length > 0 || note.trim() !== '',
     submit,
   };
 }

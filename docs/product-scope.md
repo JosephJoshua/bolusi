@@ -1939,6 +1939,20 @@ Agreed with the owner, so owners see which repairs, parts and suppliers keep com
   dalam 90 hari" under that part or supplier, counted over every store. It never blocks an order,
   and offline the order says nothing.
 
+## A servisan that cannot be repaired (2026-12-24)
+
+Agreed with the owner, so a technician no longer leaves such a phone open or waits for an owner.
+
+- **Tidak dapat diperbaiki:** once work has started, whoever repairs the phone closes it with a
+  reason (mesin rusak, rusak karena air, sparepart tidak ada, akun terkunci, or another in words)
+  and at least one photo of the damage. It ends the servisan as a cancel does and is then ready to
+  collect. A customer who changes their mind is still a cancel, by an owner or Manajer only.
+- **What it costs:** nothing, unless the store sets a fee (Biaya cek, Rp 0 at first), never above
+  the agreed price, and nothing on a warranty claim. The DP goes back less that fee.
+- **The owner sees every one** in Perlu dicek with its photo and how many phones that technician
+  gave back unrepaired in 30 days. Only an owner opens it again, while the phone is in the store.
+- The customer's message and status page say it could not be repaired, why, and what they pay.
+
 ## Open product choices
 
 - **Going live:** server hosting, Windows installer signing, phone release accounts

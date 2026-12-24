@@ -310,6 +310,7 @@ describe('a cancel charging less than its record shows', () => {
       complaint: 'Layar retak',
       quoteTotal: 750_000,
       cancelFee: 50_000,
+      unrepairableReason: null,
       updatedAt: 0,
     };
     const events = [
@@ -352,7 +353,7 @@ describe('a cancel charging less than its record shows', () => {
     ];
     const queries: Record<string, unknown[]> = {
       listTickets: [summary],
-      cancelFees: [{ beforeWork: 25_000, afterWork: 100_000 }],
+      cancelFees: [{ beforeWork: 25_000, afterWork: 100_000, unrepairable: 0 }],
       getTicket: [
         { ...summary, outcome: 'cancelled', workStarted: true, claimOfTicketId: null, events },
       ],

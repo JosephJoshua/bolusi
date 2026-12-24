@@ -16,10 +16,15 @@ import { INVENTORY_PERMISSION } from '../inventory/constants.js';
 import { removedAccessories } from './applier.js';
 
 import { claimReasonOf, type ClaimReason } from './claim-reason.js';
-import { APPROVALS_VIEW_MAX, finishedRepair } from './flows.js';
+import { APPROVALS_VIEW_MAX, DAY_MS, finishedRepair, workPhotos } from './flows.js';
 import { optionLabel, repairTypeLabel } from './labels.js';
 import { listFloor, listedLines } from './listed-quote.js';
-import { INTAKE_PHOTO_SLOTS, REPAIR_CONFLICT_KEY, REPAIR_PERMISSION } from './constants.js';
+import {
+  INTAKE_PHOTO_SLOTS,
+  REPAIR_CONFLICT_KEY,
+  REPAIR_OP,
+  REPAIR_PERMISSION,
+} from './constants.js';
 import {
   cancelBase,
   NO_CANCEL_FEES,
@@ -270,6 +275,52 @@ export async function readCancelFeesLow(
         reason: detail?.outcomeNote ?? null,
         by: event?.actorName ?? null,
         at: event?.at ?? conflict.detectedAt,
+      };
+    }),
+  );
+}
+
+/** Over how long a technician's servisan beyond repair are counted. */
+const UNREPAIRABLE_COUNT_DAYS = 30;
+
+/** A servisan its technician gave up on, for an owner to look at. */
+export interface UnrepairableFlag {
+  readonly conflictId: string;
+  readonly ticket: TicketSummaryRow;
+  /** The latest photo of why, taken with it. */
+  readonly photo: TicketPhotoRow | null;
+  readonly by: string | null;
+  readonly at: number;
+  /** How many this technician gave up on lately, this one among them. */
+  readonly count: number;
+}
+
+/** Every servisan a technician said cannot be repaired and no owner has checked yet. */
+export async function readUnrepairable(
+  rt: RepairRuntime,
+  conflicts: ModulePort<typeof platformModule> | undefined,
+  now: number,
+): Promise<readonly UnrepairableFlag[] | null> {
+  const flagged = await flaggedTickets(rt, conflicts, REPAIR_CONFLICT_KEY.unrepairable);
+  if (flagged === null || flagged.length === 0) return flagged === null ? null : [];
+  const counts = new Map(
+    (
+      await rt.query('unrepairableCounts', { since: now - UNREPAIRABLE_COUNT_DAYS * DAY_MS })
+    ).rows.map((row) => [row.technicianId, row.count]),
+  );
+  return Promise.all(
+    flagged.map(async ({ conflict, ticket }) => {
+      const detail = (await rt.query('getTicket', { ticketId: ticket.id })).rows[0];
+      const event = detail?.events
+        .filter((row) => row.kind === REPAIR_OP.unrepairableMarked)
+        .at(-1);
+      return {
+        conflictId: conflict.id,
+        ticket,
+        photo: (detail === undefined ? undefined : workPhotos(detail, 'after').at(-1)) ?? null,
+        by: event?.actorName ?? null,
+        at: event?.at ?? conflict.detectedAt,
+        count: event === undefined ? 0 : (counts.get(event.actorId) ?? 0),
       };
     }),
   );

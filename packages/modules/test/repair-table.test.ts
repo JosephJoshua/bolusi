@@ -42,6 +42,7 @@ function row(overrides: Partial<TicketSummaryRow>): TicketSummaryRow {
     updatedAt: NOW,
     cancelFee: null,
     cancelStandardFee: null,
+    unrepairableReason: null,
     cancelledBy: null,
     cancelledByName: null,
     cancelledAt: null,

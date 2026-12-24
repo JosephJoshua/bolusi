@@ -31,6 +31,7 @@ import {
   SLIP_KINDS,
   WORK_PHOTOS_MAX,
   type WorkPhotoStage,
+  UNREPAIRABLE_REASONS,
 } from './constants.js';
 import { findDeviceModelQuery } from './device-models.js';
 import { sameReminderSettings, type ReminderSettings } from './reminders.js';
@@ -81,6 +82,7 @@ import {
   type PrintSettings,
   type StoreMessages,
   type TicketDetailRow,
+  unrepairableFee,
 } from './queries.js';
 import { CASH_ACCOUNT, HANDOVER_REFUND_REASON, SYSTEM_ACCOUNT } from '../money/constants.js';
 import {
@@ -717,6 +719,43 @@ export async function markRepairedHandler(
   };
 }
 
+export const markUnrepairableInput = z
+  .object({
+    ticketId: z.string().min(1),
+    photos: zWorkPhotos.min(1),
+    reason: z.enum(UNREPAIRABLE_REASONS),
+    note: zText(2000).default(''),
+  })
+  .strict()
+  .refine((input) => input.reason !== 'other' || input.note.trim() !== '', {
+    path: ['note'],
+    message: 'says why',
+  });
+
+/**
+ * Give a phone back unrepaired, with a photo of why, at the store's own fee for that. As with
+ * Selesai, whoever records it holds the servisan, so an owner is told who gave up on it.
+ */
+export async function markUnrepairableHandler(
+  input: z.output<typeof markUnrepairableInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ ticketId: string }>> {
+  const ticket = await loadTicket(ctx, input.ticketId);
+  const fees = (await ctx.query(cancelFeesQuery, {})).rows[0]!;
+  return {
+    ops: [
+      ...(ticket.technicianId === ctx.userId ? [] : [claimOp(ctx, ticket)]),
+      ...workPhotosOp(ctx, ticket.id, 'after', input.photos),
+      ticketOp(ctx, ticket.id, REPAIR_OP.unrepairableMarked, {
+        reason: input.reason,
+        note: input.note,
+        fee: unrepairableFee(ticket, fees),
+      }),
+    ],
+    result: { ticketId: ticket.id },
+  };
+}
+
 /** The status and technician changes a person may take back from the toast right after. */
 const UNDOABLE_COMMAND_ENDS = [
   REPAIR_OP.ticketClaimed,
@@ -848,10 +887,10 @@ export async function changeCancelFeeHandler(
 }
 
 export const setCancelFeesInput = z
-  .object({ beforeWork: zFeeInput, afterWork: zFeeInput })
+  .object({ beforeWork: zFeeInput, afterWork: zFeeInput, unrepairable: zFeeInput })
   .strict();
 
-/** Set this store's two cancellation fees. Tickets already cancelled keep what they charged. */
+/** Set this store's cancellation fees. Tickets already cancelled keep what they charged. */
 export async function setCancelFeesHandler(
   input: z.output<typeof setCancelFeesInput>,
   ctx: CommandContext,
@@ -864,10 +903,14 @@ export async function setCancelFeesHandler(
     );
   }
   const current = (await ctx.query(cancelFeesQuery, {})).rows[0]!;
-  if (current.beforeWork === input.beforeWork && current.afterWork === input.afterWork) {
+  if (
+    current.beforeWork === input.beforeWork &&
+    current.afterWork === input.afterWork &&
+    current.unrepairable === input.unrepairable
+  ) {
     throw nothingChanged('beforeWork');
   }
-  const fees = { beforeWork: input.beforeWork, afterWork: input.afterWork };
+  const fees = { ...input };
   return {
     ops: [
       ctx.op({

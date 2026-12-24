@@ -118,6 +118,7 @@ import { salesExchangeMigration } from './122-sales-exchange.js';
 import { practiceMarksMigration } from './123-practice-marks.js';
 import { repairJoinedCustomersMigration } from './124-repair-joined-customers.js';
 import { repairMessagesMigration } from './125-repair-messages.js';
+import { repairUnrepairableMigration } from './126-repair-unrepairable.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -240,6 +241,7 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   practiceMarksMigration,
   repairJoinedCustomersMigration,
   repairMessagesMigration,
+  repairUnrepairableMigration,
 ];
 
 export interface RunMigrationsOptions {

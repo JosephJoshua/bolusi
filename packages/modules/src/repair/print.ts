@@ -35,6 +35,8 @@ import {
   repairTypeLabel,
   statusLabel,
   warrantyTerms,
+  outcomeText,
+  endFeeLabel,
 } from './labels.js';
 import type {
   PrintSettings,
@@ -376,15 +378,23 @@ export function handoverSlip(ticket: TicketDetailRow, ctx: HandoverSlipContext):
   // A returned phone's status reads "Sudah diambil"; the slip says how the repair ended instead.
   fields.push({
     label: tn('repair.slip.field.status'),
-    value: statusLabel(ticketStatus({ outcome: ticket.outcome, location: 'in_store' })),
+    value: statusLabel(ticketStatus({ ...ticket, location: 'in_store' })),
   });
-  if (cancelled && ticket.outcomeNote !== null && ticket.outcomeNote.trim() !== '') {
-    fields.push({ label: tn('repair.slip.field.cancelReason'), value: ticket.outcomeNote });
+  const reason = cancelled ? outcomeText(ticket) : null;
+  if (reason !== null) {
+    fields.push({
+      label: tn(
+        ticket.unrepairableReason === null
+          ? 'repair.slip.field.cancelReason'
+          : 'repair.slip.field.unrepairableReason',
+      ),
+      value: reason,
+    });
   }
   const amounts: PrintBlock = cancelled
     ? {
         kind: 'amounts',
-        rows: [{ label: tn('repair.cancel.fee'), amount: formatMoney(ticket.cancelFee ?? 0) }],
+        rows: [{ label: endFeeLabel(ticket), amount: formatMoney(ticket.cancelFee ?? 0) }],
         totals: totals(
           tn('repair.slip.total'),
           ticket.cancelFee ?? 0,

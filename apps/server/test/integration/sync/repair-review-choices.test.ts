@@ -564,9 +564,10 @@ test('a Rp 0 servisan priced before its Selesai is flagged at the Selesai only',
 // Cancels and fees are decisions, so a person's own phone records them, after the work it shows.
 const fees = (beforeWork: number, afterWork: number): OpSpec => ({
   type: 'repair.store_cancel_fees_changed',
+  schemaVersion: 2,
   entityType: 'repair_store_cancel_fees',
   entityId: '',
-  payload: { beforeWork, afterWork },
+  payload: { beforeWork, afterWork, unrepairable: 0 },
 });
 const cancel = (fee: number, standardFee: number): OpSpec =>
   ticketOp('repair.ticket_cancelled', { reason: 'Pelanggan batal', fee, standardFee }, 2);
@@ -602,6 +603,27 @@ test('a finished servisan cancelled at the store fee is flagged against its pric
   expect(await flags(REPAIR_CONFLICT_KEY.cancelFeeLow)).toEqual([
     expect.objectContaining({ opAId: low!.id }),
   ]);
+});
+
+test('every servisan a technician gave up on waits for an owner, once', async () => {
+  const s = await store(7411);
+  await s.pushPc(opened(s.pc));
+  await s.pushAni([
+    ticketOp('repair.ticket_claimed', { from: null }, 2),
+    ticketOp('repair.work_photos_added', { stage: 'before', photos: [photo(s.ani)] }),
+    ticketOp('repair.work_started', {}, 2),
+    ticketOp('repair.work_photos_added', { stage: 'after', photos: [photo(s.ani)] }),
+  ]);
+  const giveUp = ticketOp('repair.unrepairable_marked', { reason: 'board', note: '', fee: 0 });
+  const [marked] = await s.pushAni([giveUp]);
+  const waiting = [
+    expect.objectContaining({ entityId: TICKET, severity: 'significant', opAId: marked!.id }),
+  ];
+  expect(await flags(REPAIR_CONFLICT_KEY.unrepairable)).toEqual(waiting);
+  // Opened again and given up on again before anyone checked: still one flag.
+  await s.pushBudi([ticketOp('repair.ticket_reopened', { reason: 'Coba teknisi lain' }, 2)]);
+  await s.pushAni([giveUp]);
+  expect(await flags(REPAIR_CONFLICT_KEY.unrepairable)).toEqual(waiting);
 });
 
 test('a finished servisan cancelled at its price is not flagged', async () => {

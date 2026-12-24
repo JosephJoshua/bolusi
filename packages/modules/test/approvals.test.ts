@@ -340,7 +340,11 @@ describe('a shared device whose PIN was not checked online', () => {
   test('asks for a decision but cannot make one', async () => {
     let proven = true;
     h = await openRepairHarness(9507, undefined, { decisionProven: () => proven });
-    await h.run('setCancelFees', { beforeWork: 100_000, afterWork: 150_000 }, h.storeOwnerId);
+    await h.run(
+      'setCancelFees',
+      { beforeWork: 100_000, afterWork: 150_000, unrepairable: 0 },
+      h.storeOwnerId,
+    );
     const cancelledId = await openTicket(h);
     await h.run('cancelTicket', { ticketId: cancelledId, reason: 'Batal' }, h.storeOwnerId);
     const ticketId = await openTicket(h);
@@ -382,7 +386,11 @@ describe('a shared device whose PIN was not checked online', () => {
 describe('a cancel asked for by the counter', () => {
   test('the owner approves it at the asked fee', async () => {
     h = await openRepairHarness(9511);
-    await h.run('setCancelFees', { beforeWork: 100_000, afterWork: 150_000 }, h.storeOwnerId);
+    await h.run(
+      'setCancelFees',
+      { beforeWork: 100_000, afterWork: 150_000, unrepairable: 0 },
+      h.storeOwnerId,
+    );
     const ticketId = await openTicket(h);
     const input = { ticketId, reason: 'Pelanggan batal', fee: 30_000 };
     await expect(h.run('cancelTicket', input, h.cashierId)).rejects.toMatchObject({
@@ -401,7 +409,11 @@ describe('a cancel asked for by the counter', () => {
 
   test('a smaller fee counts with the discounts on the servisan, as the rule counts it', async () => {
     h = await openRepairHarness(9513);
-    await h.run('setCancelFees', { beforeWork: 100_000, afterWork: 150_000 }, h.storeOwnerId);
+    await h.run(
+      'setCancelFees',
+      { beforeWork: 100_000, afterWork: 150_000, unrepairable: 0 },
+      h.storeOwnerId,
+    );
     const ticketId = await openTicket(h);
     await h.run('changeQuote', discountLine(ticketId, 30_000), h.ownerId);
     const input = { ticketId, reason: 'Pelanggan batal', fee: 70_000 };
@@ -500,7 +512,11 @@ describe('an ask for a step the servisan no longer allows', () => {
 describe('a finished servisan cancelled by a Manajer', () => {
   test('a fee below the repair price counts against the cancel limit, so the Manajer asks', async () => {
     h = await openRepairHarness(9521);
-    await h.run('setCancelFees', { beforeWork: 10_000, afterWork: 50_000 }, h.storeOwnerId);
+    await h.run(
+      'setCancelFees',
+      { beforeWork: 10_000, afterWork: 50_000, unrepairable: 0 },
+      h.storeOwnerId,
+    );
     const ticketId = await repaired(h);
     const input = { ticketId, reason: 'Pelanggan batal', fee: 50_000 };
     // At the store's fee the phone would go home Rp 700.000 cheaper: past the Manajer's 50.000.
@@ -520,7 +536,11 @@ describe('a finished servisan cancelled by a Manajer', () => {
 
   test('cancelled at its price, its fee lowered afterwards still counts from that price', async () => {
     h = await openRepairHarness(9522);
-    await h.run('setCancelFees', { beforeWork: 10_000, afterWork: 50_000 }, h.storeOwnerId);
+    await h.run(
+      'setCancelFees',
+      { beforeWork: 10_000, afterWork: 50_000, unrepairable: 0 },
+      h.storeOwnerId,
+    );
     const ticketId = await repaired(h);
     await h.run('cancelTicket', { ticketId, reason: 'Batal', fee: 750_000 }, h.managerId);
     await refused(
@@ -541,7 +561,11 @@ describe('a finished servisan cancelled by a Manajer', () => {
 
   test('reopening the finished work first still counts the cancel from its price', async () => {
     h = await openRepairHarness(9523);
-    await h.run('setCancelFees', { beforeWork: 10_000, afterWork: 50_000 }, h.storeOwnerId);
+    await h.run(
+      'setCancelFees',
+      { beforeWork: 10_000, afterWork: 50_000, unrepairable: 0 },
+      h.storeOwnerId,
+    );
     const ticketId = await repaired(h);
     // Mulai again on the finished phone: it is in repair, but its Selesai still stands.
     await h.run('startWork', { ticketId, beforePhotos: [h.photo(22)] }, h.technicianId);
@@ -563,7 +587,11 @@ describe('a finished servisan cancelled by a Manajer', () => {
 
   test('a Selesai taken back by its undo leaves the store fee as the base', async () => {
     h = await openRepairHarness(9524);
-    await h.run('setCancelFees', { beforeWork: 10_000, afterWork: 50_000 }, h.storeOwnerId);
+    await h.run(
+      'setCancelFees',
+      { beforeWork: 10_000, afterWork: 50_000, unrepairable: 0 },
+      h.storeOwnerId,
+    );
     const ticketId = await repaired(h);
     await h.run('undoChange', { ticketId, change: 'repair.marked_repaired' }, h.technicianId);
     expect((await ticket(h, ticketId)).outcome).toBe('in_repair');
@@ -585,7 +613,7 @@ describe('a cancelled servisan’s fee lowered beyond a manager’s limit (Ubah 
   async function cancelled(harness: RepairHarness) {
     await harness.run(
       'setCancelFees',
-      { beforeWork: 100_000, afterWork: 150_000 },
+      { beforeWork: 100_000, afterWork: 150_000, unrepairable: 0 },
       harness.storeOwnerId,
     );
     const ticketId = await openTicket(harness);

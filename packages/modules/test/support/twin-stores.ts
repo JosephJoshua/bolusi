@@ -210,7 +210,11 @@ export async function madeUpStore(settled = false, now = Date.now()): Promise<Tw
     approvals: as('approvals'),
     words: as('searchWords'),
     userOf: (role) => DEMO_REPAIR_ROLES[role].userId,
-    receipt: () => demoMedia(),
+    receipt: () => {
+      // Out of the way of the demo's other counted ids, so a photo never reads as the category's.
+      const taken = demoMedia();
+      return { ...taken, mediaId: taken.mediaId.replace('01920000', '01920001') };
+    },
     now: () => now,
     tenantId: categories.find((row) => row.isUmum).id,
     storeId: DEMO_STORE_ID,

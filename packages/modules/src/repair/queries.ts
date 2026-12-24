@@ -39,6 +39,7 @@ import {
   type QuoteLineStatus,
   type RepairOutcome,
   type SlipKind,
+  type UnrepairableReason,
 } from './constants.js';
 import {
   DEFAULT_INTAKE_OPTIONS,
@@ -119,6 +120,8 @@ export interface TicketSummaryRow {
   readonly cancelFee: number | null;
   /** The store's fee in force at that cancel, so a changed fee stands out. */
   readonly cancelStandardFee: number | null;
+  /** Why its technician could not repair it; null on any other servisan. */
+  readonly unrepairableReason: UnrepairableReason | null;
   readonly cancelledBy: string | null;
   readonly cancelledByName: string | null;
   readonly cancelledAt: number | null;
@@ -300,6 +303,7 @@ function summaryQuery(qctx: Qctx) {
       't.updatedAt',
       't.cancelFee',
       't.cancelStandardFee',
+      't.unrepairableReason',
       't.cancelledBy',
       't.cancelledAt',
       money
@@ -433,11 +437,13 @@ function toSummary(row: RawSummary, names: Map<string, string>): TicketSummaryRo
     technicianName: row.technicianId === null ? null : (names.get(row.technicianId) ?? null),
     quoteTotal: Number(row.quoteTotal),
     estimatedReadyAt: row.estimatedReadyAt === null ? null : Number(row.estimatedReadyAt),
-    pendingProposals: Number(row.pendingProposals ?? 0),
+    // A closed servisan's price waits for nobody.
+    pendingProposals: row.outcome === 'cancelled' ? 0 : Number(row.pendingProposals ?? 0),
     createdAt: Number(row.createdAt),
     updatedAt: Number(row.updatedAt),
     cancelFee: row.cancelFee === null ? null : Number(row.cancelFee),
     cancelStandardFee: row.cancelStandardFee === null ? null : Number(row.cancelStandardFee),
+    unrepairableReason: row.unrepairableReason as UnrepairableReason | null,
     cancelledBy: row.cancelledBy,
     cancelledByName: row.cancelledBy === null ? null : (names.get(row.cancelledBy) ?? null),
     cancelledAt: row.cancelledAt === null ? null : Number(row.cancelledAt),
@@ -637,6 +643,7 @@ function filteredSummaries(qctx: Qctx, filter: TicketFilter, cancelledOnly: bool
   }
   if (filter.ids !== undefined) query = query.where('t.id', 'in', filter.ids);
   if (filter.hasPendingProposals === true) {
+    query = query.where('t.outcome', '!=', 'cancelled');
     query = query.where((eb) =>
       eb.exists(
         eb
@@ -1531,6 +1538,8 @@ export interface CancelFees {
   readonly beforeWork: number;
   /** Once a technician has started work on it. */
   readonly afterWork: number;
+  /** When a technician could not repair it. */
+  readonly unrepairable: number;
 }
 
 /**
@@ -1540,11 +1549,28 @@ export interface CancelFees {
  * costs nothing to cancel unless the owner sets a fee.
  */
 export function standardCancelFee(
-  ticket: Pick<TicketDetailRow, 'workStarted' | 'claimOfTicketId' | 'quoteTotal'>,
+  ticket: Pick<TicketDetailRow, 'workStarted' | 'claimOfTicketId' | 'quoteTotal'> & {
+    readonly unrepairableReason?: string | null;
+  },
   fees: CancelFees,
 ): number {
+  if (ticket.unrepairableReason != null) return unrepairableFee(ticket, fees);
+  return feeWithin(ticket, ticket.workStarted ? fees.afterWork : fees.beforeWork);
+}
+
+/** The store's fee for a phone its technician could not repair, under the same limits as a cancel. */
+export function unrepairableFee(
+  ticket: Pick<TicketDetailRow, 'claimOfTicketId' | 'quoteTotal'>,
+  fees: Pick<CancelFees, 'unrepairable'>,
+): number {
+  return feeWithin(ticket, fees.unrepairable);
+}
+
+function feeWithin(
+  ticket: Pick<TicketDetailRow, 'claimOfTicketId' | 'quoteTotal'>,
+  fee: number,
+): number {
   if (ticket.claimOfTicketId !== null) return 0;
-  const fee = ticket.workStarted ? fees.afterWork : fees.beforeWork;
   return ticket.quoteTotal > 0 ? Math.min(fee, ticket.quoteTotal) : fee;
 }
 
@@ -1595,7 +1621,18 @@ export function cancelRoom(
 }
 
 /** A store that never set its fees charges nothing, as before fees existed. */
-export const NO_CANCEL_FEES: CancelFees = { beforeWork: 0, afterWork: 0 };
+export const NO_CANCEL_FEES: CancelFees = { beforeWork: 0, afterWork: 0, unrepairable: 0 };
+
+/** A stored fees row as numbers (Postgres hands them back as text). */
+export function cancelFeesOf(row: {
+  readonly [K in keyof CancelFees]: number | string;
+}): CancelFees {
+  return {
+    beforeWork: Number(row.beforeWork),
+    afterWork: Number(row.afterWork),
+    unrepairable: Number(row.unrepairable),
+  };
+}
 
 export const cancelFeesInput = z.object({}).strict();
 
@@ -1605,14 +1642,11 @@ export async function cancelFeesHandler(
 ): Promise<QueryPage<CancelFees>> {
   const row = await qctx.db
     .selectFrom('repairStoreCancelFees')
-    .select(['beforeWork', 'afterWork'])
+    .select(['beforeWork', 'afterWork', 'unrepairable'])
     .where('tenantId', '=', qctx.tenantId)
     .where('storeId', '=', qctx.storeId)
     .executeTakeFirst();
-  const fees =
-    row === undefined
-      ? NO_CANCEL_FEES
-      : { beforeWork: Number(row.beforeWork), afterWork: Number(row.afterWork) };
+  const fees = row === undefined ? NO_CANCEL_FEES : cancelFeesOf(row);
   return { rows: [fees], nextCursor: null };
 }
 
@@ -1920,4 +1954,42 @@ export const reminderSettingsQuery = {
   permission: REPAIR_PERMISSION.read,
   input: reminderSettingsInput,
   handler: reminderSettingsHandler,
+} as const;
+
+// ── unrepairableCounts (how often each technician gave up on a phone) ────────────────────────
+
+export interface UnrepairableCount {
+  readonly technicianId: string;
+  readonly count: number;
+}
+
+export const unrepairableCountsInput = z.object({ since: z.number().int() }).strict();
+
+/** This store's servisan standing as beyond repair since then, by the technician who said so. */
+export async function unrepairableCountsHandler(
+  input: z.infer<typeof unrepairableCountsInput>,
+  qctx: Qctx,
+): Promise<QueryPage<UnrepairableCount>> {
+  const rows = await qctx.db
+    .selectFrom('repairTickets')
+    .select((eb) => ['cancelledBy', eb.fn.countAll().as('count')])
+    .where('tenantId', '=', qctx.tenantId)
+    .where('storeId', '=', qctx.storeId)
+    .where('unrepairableReason', 'is not', null)
+    .where('cancelledAt', '>=', input.since)
+    .groupBy('cancelledBy')
+    .execute();
+  return {
+    rows: rows.flatMap((row) =>
+      row.cancelledBy === null ? [] : [{ technicianId: row.cancelledBy, count: Number(row.count) }],
+    ),
+    nextCursor: null,
+  };
+}
+
+export const unrepairableCountsQuery = {
+  name: 'unrepairableCounts',
+  permission: REPAIR_PERMISSION.read,
+  input: unrepairableCountsInput,
+  handler: unrepairableCountsHandler,
 } as const;

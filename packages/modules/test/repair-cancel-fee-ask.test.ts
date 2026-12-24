@@ -12,6 +12,7 @@ const ticket = (discount = 0): CancelFeeTicket => ({
   outcome: 'cancelled',
   workStarted: false,
   claimOfTicketId: null,
+  unrepairableReason: null,
   quoteTotal: 0,
   events: [],
   quoteLines:

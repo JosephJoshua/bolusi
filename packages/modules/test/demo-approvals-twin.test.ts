@@ -31,7 +31,9 @@ const MOVE = '01920000-0000-7000-8000-00000000abce';
 const REASON = { reason: 'Permintaan pelanggan' };
 
 async function opened(store: TwinStore): Promise<World> {
-  await store.repair('owner').run('setCancelFees', { beforeWork: 10_000, afterWork: 100_000 });
+  await store
+    .repair('owner')
+    .run('setCancelFees', { beforeWork: 10_000, afterWork: 100_000, unrepairable: 0 });
   const inventory = store.inventory('owner');
   const { categoryId } = await inventory.run('addCategory', {
     name: 'Uji',
@@ -466,7 +468,10 @@ const STEPS: Readonly<Record<string, Step>> = {
   'a cancel asked on one taken back': then(collected, takeBack, askCancel),
   'a cancel asked again after the store changed its fee': then(
     over(askCancel, { fee: 4_000 }),
-    (w) => w.repair('owner').run('setCancelFees', { beforeWork: 20_000, afterWork: 100_000 }),
+    (w) =>
+      w
+        .repair('owner')
+        .run('setCancelFees', { beforeWork: 20_000, afterWork: 100_000, unrepairable: 0 }),
     over(askCancel, { fee: 4_000 }),
   ),
   'a cancel approved': then(askCancel, approve),

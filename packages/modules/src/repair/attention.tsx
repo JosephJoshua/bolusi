@@ -40,7 +40,7 @@ import type { ApprovalRow } from '../approvals/queries.js';
 import { INVENTORY_PERMISSION, type RusakCause } from '../inventory/constants.js';
 import { ti } from '../inventory/i18n.js';
 import { rusakCauseLabel } from '../inventory/labels.js';
-import { claimReasonLabel } from './labels.js';
+import { claimReasonLabel, unrepairableReasonLabel } from './labels.js';
 import { SALES_PERMISSION } from '../sales/constants.js';
 import { LOST_CART_AFTER_MS } from '../sales/queries.js';
 import { readIntoRusak, type IntoRusak } from '../inventory/into-rusak.js';
@@ -91,6 +91,7 @@ import {
   readNoRepairType,
   readClaimPartsMissing,
   readPartsAfterCancel,
+  readUnrepairable,
   type ClaimPartMissing,
   type AccessoryRemoval,
   type BelowListTicket,
@@ -98,6 +99,7 @@ import {
   type HandoverPhotoFlag,
   type NoRepairTypeTicket,
   type PartAfterCancel,
+  type UnrepairableFlag,
 } from './below-list-flags.js';
 import { marginDetail, marginPart, readMarginFlags, type MarginFlag } from './price-margins.js';
 import { tn, type RepairKey } from './i18n.js';
@@ -330,6 +332,7 @@ export const FLAGGED_KINDS = [
   'claimPart',
   'oftenFaulty',
   'accessory',
+  'unrepairable',
   'handoverPhoto',
   'order',
   'billPrice',
@@ -402,7 +405,7 @@ export interface FlaggedRow {
    * The photo the owner checks it against (a store cost's nota, a damaged part); null when there
    * is none.
    */
-  readonly photo: MediaRef | null;
+  readonly photo: MediaRef | ThumbnailRef | null;
   /**
    * Two photos to hold against each other, in place of `photo`: the phone as it was left and as
    * it was handed back (the server's handover photo check). Either is null when it is gone.
@@ -410,7 +413,7 @@ export interface FlaggedRow {
   readonly compare?:
     { readonly before: ThumbnailRef | null; readonly after: ThumbnailRef | null } | undefined;
   /** What the photo is of, which names it on screen; `nota` where absent. */
-  readonly photoOf?: 'nota' | 'part' | 'person' | undefined;
+  readonly photoOf?: 'nota' | 'part' | 'person' | 'damage' | undefined;
   /** The supplier order a delivery came on, which the opened record offers to open. */
   readonly orderId?: string | undefined;
   /** The report that counts what the record is about, which the opened record offers to open. */
@@ -776,6 +779,12 @@ export function flaggedPhotoCopy(row: Pick<FlaggedRow, 'photoOf'>): {
       hint: tn('repair.attention.clockFar.photoHint'),
     };
   }
+  if (row.photoOf === 'damage') {
+    return {
+      label: tn('repair.attention.unrepairable.photo'),
+      hint: tn('repair.attention.unrepairable.photoHint'),
+    };
+  }
   return row.photoOf === 'part'
     ? {
         label: tn('repair.attention.intoRusak.photo'),
@@ -891,9 +900,52 @@ function cancelFeeRow(low: CancelFeeLow, readAt: number): FlaggedRow {
 }
 
 /**
- * Accessories taken off a servisan's list: which, warning-coloured as what went wrong would be, the
- * servisan, the reason given, then who removed them and when.
+ * A servisan its technician could not repair: why, the fee when it costs one, the servisan, the
+ * technician's own words and how many they gave up on lately, then who and when, with their photo.
  */
+function unrepairableRow(flag: UnrepairableFlag, readAt: number): FlaggedRow {
+  const { conflictId, ticket, photo, by, at, count } = flag;
+  const fee = ticket.cancelFee ?? 0;
+  const often =
+    by === null || count === 0
+      ? null
+      : tn('repair.attention.unrepairable.count', { name: by, count });
+  const words = ticket.outcomeNote?.trim() ?? '';
+  // An owner may have opened it again since (Buka lagi).
+  const standing = ticket.unrepairableReason !== null;
+  return {
+    conflictId,
+    entityId: ticket.id,
+    photo: photo === null ? null : photoThumbnailRef(photo),
+    photoOf: 'damage',
+    label: [ticket.ticketNumber, `${ticket.deviceBrand} ${ticket.deviceModel}`.trim()]
+      .filter((part) => part !== '')
+      .join(' · '),
+    at,
+    stake: standing ? ticket.quoteTotal : null,
+    ticketId: ticket.id,
+    line: {
+      what:
+        ticket.unrepairableReason !== null
+          ? unrepairableReasonLabel(ticket.unrepairableReason)
+          : tn('repair.attention.unrepairable.reopened'),
+      value: standing && fee > 0 ? formatMoney(fee) : null,
+      on: ticketLine(ticket),
+      note:
+        [...(standing && words !== '' ? [words] : []), ...(often === null ? [] : [often])].join(
+          ' · ',
+        ) || null,
+      // The count already names the technician.
+      meta: metaLine(often === null ? by : null, at, readAt),
+      tone: 'text',
+    },
+    facts: [
+      { label: tn('repair.attention.fact.closedAt'), value: factDateTime(at) },
+      ...(by === null ? [] : [{ label: tn('repair.attention.fact.by'), value: by }]),
+    ],
+  };
+}
+
 /**
  * A part taken for a servisan after another device cancelled it: the parts still out on it, the
  * servisan, what to do (warning-coloured), then who took it and when.
@@ -1553,6 +1605,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     claimPart,
     oftenFaulty,
     accessory,
+    unrepairable,
     handoverPhoto,
     order,
     billPrice,
@@ -1579,6 +1632,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     readClaimPartsMissing(rt, rt.conflicts),
     readOftenFaulty(rt.inventory, rt.purchasing, rt.conflicts),
     readAccessoryRemovals(rt, rt.conflicts),
+    readUnrepairable(rt, rt.conflicts, now),
     readHandoverPhotoFlags(rt, rt.conflicts),
     opensPurchasing(rt.inventory, rt.purchasing)
       ? readOverDeliveries(rt.purchasing, rt.conflicts)
@@ -1667,6 +1721,10 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     {
       kind: 'accessory',
       rows: byTime((accessory ?? []).map((removal) => accessoryRow(removal, now))),
+    },
+    {
+      kind: 'unrepairable',
+      rows: byTime((unrepairable ?? []).map((flag) => unrepairableRow(flag, now))),
     },
     {
       kind: 'handoverPhoto',
@@ -2273,6 +2331,7 @@ export const ATTENTION_SECTIONS = [
   'oftenFaulty',
   'margins',
   'accessory',
+  'unrepairable',
   'handoverPhoto',
   'order',
   'billPrice',
@@ -2312,6 +2371,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   claimPart: { title: 'repair.attention.claimPart.title', id: 'claimPart' },
   oftenFaulty: { title: 'repair.attention.oftenFaulty.title', id: 'oftenFaulty' },
   accessory: { title: 'repair.attention.accessoryRemoved.title', id: 'accessoryRemoved' },
+  unrepairable: { title: 'repair.attention.unrepairable.title', id: 'unrepairable' },
   handoverPhoto: { title: 'repair.attention.handoverPhoto.title', id: 'handoverPhoto' },
   margins: { title: 'repair.attention.margins.title', id: 'margin' },
   order: { title: 'repair.attention.orderOver.title', id: 'orderOver' },

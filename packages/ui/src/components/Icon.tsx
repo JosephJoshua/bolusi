@@ -271,6 +271,11 @@ export const ICON_GLYPHS = Object.freeze({
   partFault: 'package-variant-remove',
   customerFault: 'account-remove-outline',
   noFault: 'cellphone-check',
+  /** A phone that cannot be repaired, and why: its board, water, or locked to an account. */
+  unrepairable: 'cellphone-off',
+  boardFault: 'chip',
+  water: 'water-alert-outline',
+  phoneLocked: 'cellphone-lock',
   storeFault: 'store-alert-outline',
   /** How a parcel travels: the courier and resi of a supplier return. */
   shipping: 'truck-delivery-outline',

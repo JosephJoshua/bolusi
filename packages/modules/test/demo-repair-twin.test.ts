@@ -60,7 +60,9 @@ const open = (w: TwinStore, over: Fields = {}, role: DemoRepairRole = 'counter')
 
 async function taken(store: TwinStore): Promise<World> {
   // The made-up store has fees of its own set from the start.
-  await store.repair('owner').run('setCancelFees', { beforeWork: 10_000, afterWork: 40_000 });
+  await store
+    .repair('owner')
+    .run('setCancelFees', { beforeWork: 10_000, afterWork: 40_000, unrepairable: 0 });
   const { ticketId, customerId } = await open(store);
   return { ...store, ticketId, customerId };
 }
@@ -112,6 +114,11 @@ const assign = does('assignTechnician', 'counter', (w) => ({
 const start = does('startWork', 'technician', (w) => ({ beforePhotos: [photo(w)] }));
 const pause = does('markWaitingForParts', 'technician', () => ({ note: 'Tunggu LCD' }));
 const finish = does('markRepaired', 'technician', (w) => ({ afterPhotos: [photo(w)] }));
+const giveUp = does('markUnrepairable', 'technician', (w) => ({
+  photos: [photo(w)],
+  reason: 'water',
+  note: 'Mesin berkarat',
+}));
 const undo = does('undoChange', 'technician');
 const cancel = does('cancelTicket', 'owner', () => REASON);
 const cancelFee = does('changeCancelFee', 'owner', () => ({ fee: 10_000, ...REASON }));
@@ -551,6 +558,15 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
     correctDownPayment(w, { amount: 900_000 })
   ),
   'a DP that was never taken corrected': (w) => correctDownPayment(w),
+
+  // ── beyond repair ──
+  'given up on': async (w) => (await start(w), giveUp(w)),
+  'given up on while waiting for a part': async (w) => (await start(w), await pause(w), giveUp(w)),
+  'given up on before it was started': (w) => giveUp(w),
+  'given up on by the counter': async (w) => (await start(w), giveUp(w, {}, 'counter')),
+  'given up on twice': async (w) => (await start(w), twice(() => giveUp(w))),
+  'given up on, then opened again': async (w) => (await start(w), await giveUp(w), reopen(w)),
+  'given up on, then its fee changed': async (w) => (await start(w), await giveUp(w), cancelFee(w)),
 
   // ── a cancel ──
   cancelled: (w) => cancel(w),

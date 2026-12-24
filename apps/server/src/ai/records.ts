@@ -132,6 +132,7 @@ export async function findRepairs(
       't.repairTypesJson',
       't.outcome',
       't.location',
+      't.unrepairableReason',
       't.quoteTotal',
       't.createdAt',
       't.returnedAt',

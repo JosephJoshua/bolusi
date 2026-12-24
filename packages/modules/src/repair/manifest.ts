@@ -80,6 +80,8 @@ import {
   declineProposalInput,
   markRepairedHandler,
   markRepairedInput,
+  markUnrepairableHandler,
+  markUnrepairableInput,
   markWaitingForPartsHandler,
   undoChangeHandler,
   undoChangeInput,
@@ -164,6 +166,7 @@ import { REPAIR_REFUSALS } from './rules.js';
 import { repairOperations } from './operations.js';
 import {
   cancelFeesQuery,
+  unrepairableCountsQuery,
   countTicketsQuery,
   getCustomerQuery,
   getTicketQuery,
@@ -412,6 +415,11 @@ export const repairModuleManifest = {
       permission: REPAIR_PERMISSION.work,
       input: markRepairedInput,
       handler: markRepairedHandler,
+    },
+    markUnrepairable: {
+      permission: REPAIR_PERMISSION.work,
+      input: markUnrepairableInput,
+      handler: markUnrepairableHandler,
     },
     undoChange: {
       permission: REPAIR_PERMISSION.read,
@@ -666,6 +674,7 @@ export const repairModuleManifest = {
     searchDeviceModels: searchDeviceModelsQuery,
     findDeviceModel: findDeviceModelQuery,
     cancelFees: cancelFeesQuery,
+    unrepairableCounts: unrepairableCountsQuery,
     printSettings: printSettingsQuery,
     uncollectedDays: uncollectedDaysQuery,
     priceList: priceListQuery,

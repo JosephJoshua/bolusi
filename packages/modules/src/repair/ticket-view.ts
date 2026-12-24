@@ -34,6 +34,7 @@ export const TICKET_DONE_KEY: Partial<Record<TicketAction | 'before' | 'after', 
   reopen: 'repair.done.start',
   before: 'repair.done.start',
   handover: 'repair.desk.done.handover',
+  markUnrepairable: 'repair.done.unrepairable',
 };
 
 /** What an action does on the servisan's page: open a step, or run in place. */
@@ -72,6 +73,7 @@ export function ticketMove(action: TicketAction, row: TicketDetailRow): TicketMo
       return { kind: 'step', step: { kind: 'after' } };
     case 'handover':
     case 'waitForParts':
+    case 'markUnrepairable':
     case 'cancel':
     case 'undoHandover':
     case 'changeCancelFee':

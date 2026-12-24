@@ -33,7 +33,7 @@ export {
 export const UNASSIGNED = 'unassigned';
 
 export interface TicketFacets {
-  /** As the status chip says it: an outcome, or "returned" once the phone is back with its owner. */
+  /** As the status chip says it (beyond repair counts as cancelled): an outcome, or "returned" once the phone is back with its owner. */
   readonly statuses: readonly TicketStatus[];
   /** Technician ids, and `UNASSIGNED` for tickets nobody holds. */
   readonly technicians: readonly string[];
@@ -123,6 +123,7 @@ export function tableFilter(
     const allowed = statusChoices(view);
     const outcomes = facets.statuses.filter(
       (status): status is RepairOutcome =>
+        status !== 'unrepairable' &&
         status !== 'returned' &&
         status !== 'released' &&
         status !== 'lost' &&
@@ -159,7 +160,10 @@ export function facetsFor<F extends Narrowing>(view: BoardView, facets: F): F {
 
 /** The facets applied to search results, the same way `tableFilter` narrows a queue. */
 export function matchesFacets(row: TicketSummaryRow, facets: TicketFacets): boolean {
-  if (facets.statuses.length > 0 && !facets.statuses.includes(ticketStatus(row))) return false;
+  if (facets.statuses.length > 0) {
+    const status = ticketStatus(row);
+    if (!facets.statuses.includes(status === 'unrepairable' ? 'cancelled' : status)) return false;
+  }
   if (facets.technicians.length > 0) {
     const held =
       row.technicianId === null

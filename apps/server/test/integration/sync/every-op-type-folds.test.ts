@@ -203,6 +203,7 @@ function journey(world: ChainWorld): OpSpec[] {
   const cancelledTicket = id(3);
   const lostTicket = id(0x2e0);
   const claimTicket = id(0x2e4);
+  const hopelessTicket = id(0x2e6);
   const note = id(4);
   const screen = {
     item: 'screen',
@@ -1138,6 +1139,21 @@ function journey(world: ChainWorld): OpSpec[] {
       onClaim('repair.claim_reason_changed', { claimReason: { reason: 'work', part: null } }),
     ];
   };
+  // A fourth phone cannot be repaired: the technician gives it back (Tidak dapat diperbaiki).
+  const gaveUp = (): OpSpec[] => {
+    const on = (type: string, payload: Record<string, unknown>): OpSpec => ({
+      ...onTicket(type, payload),
+      entityId: hopelessTicket,
+    });
+    return [
+      opened(hopelessTicket, formatTicketNumber(world.deviceId, 5), id(0x2e7)),
+      { ...on('repair.ticket_claimed', { from: null }), schemaVersion: 2 },
+      on('repair.work_photos_added', { stage: 'before', photos: [photo(7)] }),
+      { ...on('repair.work_started', {}), schemaVersion: 2 },
+      on('repair.work_photos_added', { stage: 'after', photos: [photo(8)] }),
+      on('repair.unrepairable_marked', { reason: 'water', note: '', fee: 0 }),
+    ];
+  };
   const booking = {
     customerName: 'Yohana Wenda',
     customerPhone: '081234567890',
@@ -1265,9 +1281,10 @@ function journey(world: ChainWorld): OpSpec[] {
     },
     {
       type: 'repair.store_cancel_fees_changed',
+      schemaVersion: 2,
       entityType: 'repair_store_cancel_fees',
       entityId: world.storeId,
-      payload: { beforeWork: 0, afterWork: 25_000 },
+      payload: { beforeWork: 0, afterWork: 25_000, unrepairable: 0 },
     },
     {
       type: 'repair.store_uncollected_days_changed',
@@ -2250,6 +2267,7 @@ function journey(world: ChainWorld): OpSpec[] {
       schemaVersion: 2,
       payload: { reason: 'Pelanggan batal lagi', fee: 0, standardFee: 0 },
     },
+    ...gaveUp(),
     // A third phone is stolen from the shelf: an owner closes it as lost (HP hilang).
     opened(lostTicket, formatTicketNumber(world.deviceId, 3), id(0x2e1)),
     {
@@ -3211,6 +3229,13 @@ test('every sampled op is accepted and folds on PostgreSQL', async () => {
     {
       ticketNumber: formatTicketNumber(world.deviceId, 4),
       outcome: 'repaired',
+      location: 'in_store',
+      downPayment: null,
+      repairTypesJson: '[]',
+    },
+    {
+      ticketNumber: formatTicketNumber(world.deviceId, 5),
+      outcome: 'cancelled',
       location: 'in_store',
       downPayment: null,
       repairTypesJson: '[]',

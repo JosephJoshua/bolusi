@@ -49,6 +49,7 @@ import {
   type SlipKind,
   type WorkPhotoStage,
   REPAIR_APPROVAL_KIND,
+  CANCEL_KINDS,
 } from './constants.js';
 import {
   gradeChoices,
@@ -498,13 +499,17 @@ export function defaultBoardView(can: RepairAbilities): BoardView {
 // ── status ────────────────────────────────────────────────────────────────────────────────────
 
 /**
- * One label for where a ticket stands: the outcome while the phone is in the store, else where it
+ * One label for where a ticket stands: the outcome ("unrepairable" for a cancel that is its technician
+ * giving up) while the phone is in the store, else where it
  * went ("returned" to its owner, "released" by an owner when nobody collected it, or "lost").
  */
-export type TicketStatus = RepairOutcome | 'returned' | 'released' | 'lost';
+export type TicketStatus = RepairOutcome | 'unrepairable' | 'returned' | 'released' | 'lost';
 
-export function ticketStatus(ticket: Pick<TicketSummaryRow, 'outcome' | 'location'>): TicketStatus {
-  return ticket.location === 'in_store' ? ticket.outcome : ticket.location;
+export function ticketStatus(
+  ticket: Pick<TicketSummaryRow, 'outcome' | 'location' | 'unrepairableReason'>,
+): TicketStatus {
+  if (ticket.location !== 'in_store') return ticket.location;
+  return ticket.unrepairableReason === null ? ticket.outcome : 'unrepairable';
 }
 
 export function statusTone(status: TicketStatus): 'neutral' | 'warning' | 'danger' | 'success' {
@@ -516,6 +521,7 @@ export function statusTone(status: TicketStatus): 'neutral' | 'warning' | 'dange
       return 'success';
     // A cancel is settled, not a problem to act on: grey like a cancelled bill, not red.
     case 'cancelled':
+    case 'unrepairable':
     case 'released':
     case 'lost':
     case 'received':
@@ -675,6 +681,7 @@ export type TicketAction =
   | 'reopen'
   | 'waitForParts'
   | 'markRepaired'
+  | 'markUnrepairable'
   | 'assign'
   | 'changePrice'
   | 'proposePrice'
@@ -722,6 +729,7 @@ export function ticketActions(
   if (working && ticket.outcome === 'received') actions.push('start');
   if (working && ticket.outcome === 'waiting_for_parts') actions.push('resume');
   if (can.work && stepAllowed('pause', ticket)) actions.push('waitForParts');
+  if (can.work && stepAllowed('giveUp', ticket)) actions.push('markUnrepairable');
   // claimTicket would also take a repaired phone, but there is no work left to take over; only a
   // reopen brings it back to a technician, so the board does not offer it.
   if (
@@ -783,6 +791,7 @@ const OUTCOME_OF_EVENT: Readonly<Record<string, RepairOutcome>> = {
   'repair.work_paused': 'waiting_for_parts',
   'repair.marked_repaired': 'repaired',
   'repair.ticket_cancelled': 'cancelled',
+  'repair.unrepairable_marked': 'cancelled',
 };
 
 /**
@@ -794,7 +803,7 @@ const OUTCOME_OF_EVENT: Readonly<Record<string, RepairOutcome>> = {
 export function reopenTarget(
   ticket: Pick<TicketDetailRow, 'events' | 'workStarted'>,
 ): RepairOutcome {
-  const cancels = ticket.events.filter((event) => event.kind === 'repair.ticket_cancelled');
+  const cancels = ticket.events.filter((event) => CANCEL_KINDS.includes(event.kind));
   const last = cancels.at(-1);
   const before =
     last === undefined ? ticket.events : ticket.events.slice(0, ticket.events.indexOf(last));
@@ -819,12 +828,15 @@ export function reopenTarget(
  */
 export function finishedRepair(ticket: {
   readonly outcome: RepairOutcome;
+  readonly unrepairableReason: string | null;
   readonly events: readonly {
     readonly id: string;
     readonly kind: string;
     readonly detail: Readonly<Record<string, unknown>>;
   }[];
 }): boolean {
+  // Its last word is that it could not be repaired: the price was never earned.
+  if (ticket.unrepairableReason !== null) return false;
   if (ticket.outcome === 'repaired') return true;
   const undone = new Set(
     ticket.events.flatMap((event) =>
@@ -907,6 +919,7 @@ const BENCH_WORK: ReadonlySet<TicketAction> = new Set([
   'start',
   'resume',
   'markRepaired',
+  'markUnrepairable',
   'waitForParts',
 ]);
 
@@ -1425,6 +1438,7 @@ export type TicketStep =
       readonly kind:
         | 'before'
         | 'after'
+        | 'markUnrepairable'
         | 'waitForParts'
         | 'cancel'
         | 'assign'
@@ -1456,6 +1470,7 @@ export type StaleStep =
 const STEP_ACTIONS: Readonly<Record<TicketStep['kind'], readonly TicketAction[]>> = {
   before: ['start', 'resume', 'reopen'],
   after: ['markRepaired'],
+  markUnrepairable: ['markUnrepairable'],
   waitForParts: ['waitForParts'],
   cancel: ['cancel'],
   assign: ['assign'],

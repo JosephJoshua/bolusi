@@ -10,6 +10,8 @@ export const REPAIR_STATUS_STEPS = [
   'waiting_for_parts',
   'repaired',
   'cancelled',
+  /** The technician could not repair it: it goes back as it came. */
+  'unrepairable',
   'returned',
   'released',
   'lost',

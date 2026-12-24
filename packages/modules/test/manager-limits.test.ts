@@ -150,7 +150,11 @@ describe('discounts', () => {
 describe('cancel fees', () => {
   test('a manager cancels at the store fee, or lower by no more than the limit', async () => {
     h = await openRepairHarness(9201);
-    await h.run('setCancelFees', { beforeWork: 100_000, afterWork: 150_000 }, h.storeOwnerId);
+    await h.run(
+      'setCancelFees',
+      { beforeWork: 100_000, afterWork: 150_000, unrepairable: 0 },
+      h.storeOwnerId,
+    );
     const first = await openTicket(h);
     await expectOverLimit(
       h.run('cancelTicket', { ticketId: first, reason: 'Batal', fee: 49_999 }, h.managerId),
@@ -168,7 +172,11 @@ describe('cancel fees', () => {
 
   test('a smaller cancel fee counts with the discounts on the servisan', async () => {
     h = await openRepairHarness(9203);
-    await h.run('setCancelFees', { beforeWork: 100_000, afterWork: 150_000 }, h.storeOwnerId);
+    await h.run(
+      'setCancelFees',
+      { beforeWork: 100_000, afterWork: 150_000, unrepairable: 0 },
+      h.storeOwnerId,
+    );
     const ticketId = await openTicket(h);
     await changePrice(h, ticketId, 30_000, h.managerId);
     const cancel = (fee: number, userId: string, id = ticketId) =>
@@ -186,7 +194,11 @@ describe('cancel fees', () => {
 
   test('an older phone cancelling with no fee (v1) charges nothing, so the whole fee counts', async () => {
     h = await openRepairHarness(9202);
-    await h.run('setCancelFees', { beforeWork: 100_000, afterWork: 150_000 }, h.storeOwnerId);
+    await h.run(
+      'setCancelFees',
+      { beforeWork: 100_000, afterWork: 150_000, unrepairable: 0 },
+      h.storeOwnerId,
+    );
     const ticketId = await openTicket(h);
     const opened = (await h.ownOps()).find(
       (op) => op.type === 'repair.ticket_opened' && op.entityId === ticketId,

@@ -1828,6 +1828,7 @@ export interface RepairStoreCancelFees {
   beforeWork: Int8;
   storeId: string;
   tenantId: string;
+  unrepairable: Generated<Int8>;
   updatedAt: Int8;
   updatedBy: string;
 }
@@ -1980,6 +1981,7 @@ export interface RepairTickets {
   technicianId: string | null;
   tenantId: string;
   ticketNumber: string;
+  unrepairableReason: string | null;
   updatedAt: Int8;
 }
 

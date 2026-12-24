@@ -102,6 +102,7 @@ export const ASK_REPAIR_STATUSES = [
   'waiting_for_parts',
   'repaired',
   'cancelled',
+  'unrepairable',
   'returned',
   'released',
   'lost',

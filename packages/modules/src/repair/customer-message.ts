@@ -4,6 +4,7 @@
 // sends by itself are templates of their own (apps/server/src/whatsapp/templates.ts).
 //
 // Platform-free, so the phone and the counter PC write the same words.
+import { unrepairableReasonLabel } from './labels.js';
 import { formatMoney } from '@bolusi/i18n';
 
 import { amountOwed, balanceAfterDownPayment, type RepairAbilities } from './flows.js';
@@ -100,6 +101,13 @@ const READY_OPENING = {
       at: 'repair.message.reminderCancelledAt',
     },
   },
+  unrepairable: {
+    first: { plain: 'repair.message.unrepairable', at: 'repair.message.unrepairableAt' },
+    reminder: {
+      plain: 'repair.message.reminderCancelled',
+      at: 'repair.message.reminderCancelledAt',
+    },
+  },
 } as const satisfies Record<string, Record<string, { plain: RepairKey; at: RepairKey }>>;
 
 function device(ticket: Pick<TicketDetailRow, 'deviceBrand' | 'deviceModel'>): string {
@@ -125,7 +133,14 @@ function owedLines(ticket: TicketDetailRow): string[] {
   const lines: string[] = [];
   if (!cancelled || owed > 0) {
     lines.push(
-      tn(cancelled ? 'repair.message.fee' : 'repair.message.total', { amount: formatMoney(owed) }),
+      tn(
+        ticket.unrepairableReason !== null
+          ? 'repair.message.checkFee'
+          : cancelled
+            ? 'repair.message.fee'
+            : 'repair.message.total',
+        { amount: formatMoney(owed) },
+      ),
     );
   }
   if (ticket.downPayment !== null) {
@@ -194,14 +209,33 @@ export function customerMessage(
   }
   // Told before since it was ready: the next message reminds rather than announces.
   const key =
-    READY_OPENING[ticket.outcome === 'cancelled' ? 'cancelled' : 'repaired'][
-      ticket.reminders > 0 ? 'reminder' : 'first'
-    ];
+    READY_OPENING[
+      ticket.unrepairableReason !== null
+        ? 'unrepairable'
+        : ticket.outcome === 'cancelled'
+          ? 'cancelled'
+          : 'repaired'
+    ][ticket.reminders > 0 ? 'reminder' : 'first'];
   const opening =
     storeName === null
       ? tn(key.plain, { name, device: phone })
       : tn(key.at, { name, device: phone, store: storeName });
-  return [opening, number, ...owedLines(ticket), ...track, tn('repair.message.thanks')].join('\n');
+  const why =
+    ticket.unrepairableReason === null || ticket.reminders > 0
+      ? []
+      : [
+          tn('repair.message.unrepairableReason', {
+            reason: unrepairableReasonLabel(ticket.unrepairableReason),
+          }),
+        ];
+  return [
+    opening,
+    number,
+    ...why,
+    ...owedLines(ticket),
+    ...track,
+    tn('repair.message.thanks'),
+  ].join('\n');
 }
 
 /**

@@ -88,6 +88,8 @@ import {
   remindedLine,
   claimReasonLabel,
   warrantyLine,
+  outcomeText,
+  outcomeTextLabel,
 } from '../labels.js';
 import {
   discountsStanding,
@@ -173,6 +175,7 @@ import {
   ProposalStep,
   ClaimReasonStep,
   RepairTypesStep,
+  UnrepairableStep,
   WorkPhotosStep,
 } from './TicketSteps.js';
 
@@ -363,6 +366,18 @@ export function TicketDetail({
             closeStep();
             if (step.kind === 'before') changed(tn('repair.done.start'), 'repair.work_started');
             else changed(tn(repairedDoneKey(ticket)), 'repair.marked_repaired');
+          }}
+        />
+      );
+    case 'markUnrepairable':
+      if (ticket === undefined) break;
+      return (
+        <UnrepairableStep
+          {...stepProps}
+          ticket={ticket}
+          onDone={() => {
+            closeStep();
+            setDone(tn('repair.done.unrepairable'));
           }}
         />
       );
@@ -1180,6 +1195,8 @@ export function TicketDetail({
               />
 
               <View style={styles.facts}>
+                {/* Why it ended comes first: it is what the customer asks at pickup. */}
+                {cancelled ? renderOutcomeNote(row) : null}
                 <FactGrid>
                   {renderRepairTypes(row)}
                   {renderClaimReason(row)}
@@ -1303,27 +1320,7 @@ export function TicketDetail({
                     </Fact>
                   )}
                 </FactGrid>
-                {row.outcomeNote === null || row.outcomeNote === '' ? null : (
-                  // A cancel's note is its reason, with who cancelled it and when.
-                  <View style={styles.note} testID={`${testID}.note`}>
-                    <Text style={styles.complaintLabel}>
-                      {tn(
-                        row.outcome === 'cancelled'
-                          ? 'repair.cancel.reason'
-                          : 'repair.ticket.lastNote',
-                      )}
-                    </Text>
-                    <Text style={styles.complaint}>{row.outcomeNote}</Text>
-                    {row.outcome === 'cancelled' && row.cancelledAt !== null ? (
-                      <Text style={styles.noteMeta} testID={`${testID}.note.meta`}>
-                        {joinFactsWhole([
-                          ...(row.cancelledByName === null ? [] : [row.cancelledByName]),
-                          formatDayTime(row.cancelledAt),
-                        ])}
-                      </Text>
-                    ) : null}
-                  </View>
-                )}
+                {cancelled ? null : renderOutcomeNote(row)}
                 {reminded === null ? null : (
                   <Text style={styles.complaintLabel} testID={`${testID}.reminded`}>
                     {remindedLine(reminded)}
@@ -1578,6 +1575,27 @@ export function TicketDetail({
     );
   }
 
+  /** The last note on it; a cancel's is its reason, with who cancelled it and when. */
+  function renderOutcomeNote(row: TicketDetailRow): React.JSX.Element | null {
+    return outcomeText(row) === null ? null : (
+      <View
+        style={[styles.note, row.outcome === 'cancelled' ? styles.endNote : null]}
+        testID={`${testID}.note`}
+      >
+        <Text style={styles.complaintLabel}>{outcomeTextLabel(row)}</Text>
+        <Text style={styles.complaint}>{outcomeText(row)}</Text>
+        {row.outcome === 'cancelled' && row.cancelledAt !== null ? (
+          <Text style={styles.noteMeta} testID={`${testID}.note.meta`}>
+            {joinFactsWhole([
+              ...(row.cancelledByName === null ? [] : [row.cancelledByName]),
+              formatDayTime(row.cancelledAt),
+            ])}
+          </Text>
+        ) : null}
+      </View>
+    );
+  }
+
   /**
    * What is being repaired, changed from here once the diagnosis shows it, and each type's
    * warranty: how long while the phone is in the store, until when once it went home.
@@ -1780,6 +1798,7 @@ const styles = StyleSheet.create({
   complaint: { ...type.bodySm, color: color.text },
   facts: { marginTop: space.lg },
   note: { marginTop: space.xs },
+  endNote: { marginBottom: space.lg },
   noteMeta: { ...type.caption, color: color.textMuted },
   statusRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: space.sm },
   // At the end of the chips' line, or of a line of its own at a large font, never at its start; as

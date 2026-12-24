@@ -68,7 +68,7 @@ export type CancelFeesFields = { readonly [K in keyof CancelFees]: number | null
 export interface CancelFeesFormState extends SettingsFormBase {
   readonly fees: CancelFeesFields;
   readonly setFee: (key: keyof CancelFees, value: number | null) => void;
-  /** Both fees are filled in. */
+  /** Every fee is filled in. */
   readonly complete: boolean;
   /** A save was tried with a fee left empty. */
   readonly attempted: boolean;
@@ -81,7 +81,10 @@ export function useCancelFeesForm(saved: CancelFees): CancelFeesFormState {
   const [fees, setFees] = useState<CancelFeesFields>(saved);
   const [attempted, setAttempted] = useState(false);
   const { note: notice, say: setNotice } = useDoneNote();
-  const dirty = fees.beforeWork !== baseline.beforeWork || fees.afterWork !== baseline.afterWork;
+  const dirty =
+    fees.beforeWork !== baseline.beforeWork ||
+    fees.afterWork !== baseline.afterWork ||
+    fees.unrepairable !== baseline.unrepairable;
   useFollowSaved(saved, (next) => {
     setFees((current) => rebaseForm<CancelFeesFields>(current, baseline, next));
     setBaseline(next);
@@ -93,13 +96,13 @@ export function useCancelFeesForm(saved: CancelFees): CancelFeesFormState {
       onUnchanged?.();
       return;
     }
-    const { beforeWork, afterWork } = fees;
-    if (beforeWork === null || afterWork === null) {
+    const { beforeWork, afterWork, unrepairable } = fees;
+    if (beforeWork === null || afterWork === null || unrepairable === null) {
       setAttempted(true);
       return;
     }
     void runner
-      .run(() => runtime.run('setCancelFees', { beforeWork, afterWork }))
+      .run(() => runtime.run('setCancelFees', { beforeWork, afterWork, unrepairable }))
       .then((result) => {
         if (result === undefined) return;
         setBaseline(result);
@@ -116,7 +119,7 @@ export function useCancelFeesForm(saved: CancelFees): CancelFeesFormState {
       setNotice(null);
       setFees((current) => ({ ...current, [key]: value }));
     },
-    complete: fees.beforeWork !== null && fees.afterWork !== null,
+    complete: fees.beforeWork !== null && fees.afterWork !== null && fees.unrepairable !== null,
     attempted,
     dirty,
     notice,

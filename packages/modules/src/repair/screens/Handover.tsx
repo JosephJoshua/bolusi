@@ -24,7 +24,7 @@ import {
   type,
   Text,
 } from '@bolusi/ui';
-import { cancelFeeText } from '../labels.js';
+import { cancelFeeText, endFeeLabel } from '../labels.js';
 import type { MediaRef } from '@bolusi/schemas';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
@@ -262,11 +262,9 @@ export function Handover({
                           stackedRows && repairStyles.rowTextStacked,
                         ]}
                       >
-                        {tn(
-                          shown.outcome === 'cancelled'
-                            ? 'repair.cancel.fee'
-                            : 'repair.price.total',
-                        )}
+                        {shown.outcome === 'cancelled'
+                          ? endFeeLabel(shown)
+                          : tn('repair.price.total')}
                       </Text>
                       <RollingText
                         value={amountOwed(shown) + shown.reduced}

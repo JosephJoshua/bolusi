@@ -64,7 +64,8 @@
     "storeMessagesChanged": "WhatsApp otomatis diubah",
     "messagesAgreedSet": "Izin kabar WhatsApp diubah",
     "priceChangeAsked": "Pelanggan ditanya soal harga",
-    "messageFailed": "WhatsApp otomatis tidak terkirim"
+    "messageFailed": "WhatsApp otomatis tidak terkirim",
+    "unrepairableMarked": "Tidak dapat diperbaiki"
   },
   "action": {
     "assign": "Pilih teknisi",
@@ -99,7 +100,8 @@
     "changeCancelFee": "Ubah biaya pembatalan",
     "release": "Lepas HP",
     "markLost": "Tandai HP hilang",
-    "reopenCancelled": "Buka lagi"
+    "reopenCancelled": "Buka lagi",
+    "markUnrepairable": "Tidak dapat diperbaiki"
   },
   "assign": {
     "none": "Belum ada teknisi di toko ini.",
@@ -443,7 +445,8 @@
     "returned": "Sudah diambil",
     "waitingForParts": "Tunggu sparepart",
     "released": "Dilepas",
-    "lost": "Hilang"
+    "lost": "Hilang",
+    "unrepairable": "Tidak dapat diperbaiki"
   },
   "ticket": {
     "history": "Riwayat",
@@ -500,7 +503,8 @@
     "waiting": "Pelanggan menunggu di toko",
     "notWaiting": "Pelanggan kembali nanti",
     "messagesOn": "Pelanggan dikabari otomatis lewat WhatsApp.",
-    "messagesOff": "Pelanggan tidak lagi dikabari otomatis."
+    "messagesOff": "Pelanggan tidak lagi dikabari otomatis.",
+    "unrepairable": "Ditandai tidak dapat diperbaiki. HP siap diambil pelanggan."
   },
   "passcode": {
     "show": "Tampilkan",
@@ -652,13 +656,14 @@
   },
   "fees": {
     "title": "Biaya pembatalan",
-    "summary": "Sebelum dan sesudah mulai dikerjakan",
-    "intro": "Dibayar pelanggan jika servisan dibatalkan. Biaya masih dapat diubah saat membatalkan.",
+    "summary": "Saat dibatalkan atau tidak dapat diperbaiki",
+    "intro": "Dibayar pelanggan jika servisan dibatalkan atau HP tidak dapat diperbaiki.",
     "beforeWork": "Belum mulai dikerjakan",
     "afterWork": "Sudah mulai dikerjakan",
     "save": "Simpan",
     "saved": "Biaya pembatalan disimpan.",
-    "hint": "Isi kedua biaya terlebih dahulu."
+    "hint": "Isi semua biaya terlebih dahulu.",
+    "unrepairable": "Tidak dapat diperbaiki (biaya cek)"
   },
   "slip": {
     "intakeTitle": "TANDA TERIMA SERVISAN",
@@ -682,7 +687,8 @@
       "technician": "Teknisi",
       "status": "Status",
       "cancelReason": "Alasan batal",
-      "claimOf": "Klaim dari"
+      "claimOf": "Klaim dari",
+      "unrepairableReason": "Alasan"
     },
     "section": {
       "complaint": "Keluhan",
@@ -949,7 +955,8 @@
     "bookingOnlyByServer": "Permintaan janji hanya datang dari link janji toko.",
     "bookingLinkOff": "Link janji toko ini tidak aktif.",
     "bookingLinkCode": "Link janji ini bukan milik toko ini.",
-    "messageOnlyByServer": "Pesan otomatis hanya dicatat oleh server."
+    "messageOnlyByServer": "Pesan otomatis hanya dicatat oleh server.",
+    "unrepairableFeeChanged": "Biaya cek toko sudah berubah. Coba lagi dengan biaya baru."
   },
   "paper": {
     "title": "Kertas nota",
@@ -995,7 +1002,11 @@
     "reviewAt": "Halo {name}, terima kasih telah mempercayakan perbaikan HP {device} kepada {store}. Semoga HP berfungsi dengan baik.",
     "reviewLink": "Jika berkenan, mohon beri ulasan untuk kami di sini: {link}",
     "update": "Halo {name}, kami ingin mengabarkan servisan HP {device}.",
-    "updateAt": "Halo {name}, kami ingin mengabarkan servisan HP {device} di {store}."
+    "updateAt": "Halo {name}, kami ingin mengabarkan servisan HP {device} di {store}.",
+    "unrepairable": "Halo {name}, mohon maaf, HP {device} tidak dapat diperbaiki. HP dapat diambil kembali.",
+    "unrepairableAt": "Halo {name}, mohon maaf, HP {device} tidak dapat diperbaiki. HP dapat diambil kembali di {store}.",
+    "unrepairableReason": "Alasan: {reason}",
+    "checkFee": "Biaya cek: {amount}"
   },
   "testPage": {
     "job": "Halaman uji",
@@ -1096,7 +1107,8 @@
       "cancelled": "Dibatalkan",
       "returned": "Sudah diambil",
       "released": "Tidak diambil",
-      "lost": "HP hilang"
+      "lost": "HP hilang",
+      "unrepairable": "Tidak dapat diperbaiki"
     },
     "hint": {
       "estimate": "Estimasi selesai {date}",
@@ -1132,7 +1144,8 @@
       "paid": "Sudah dibayar",
       "due": "Sisa bayar",
       "overpaid": "Dikembalikan ke Anda",
-      "settled": "Lunas"
+      "settled": "Lunas",
+      "checkFee": "Biaya cek"
     },
     "history": "Riwayat",
     "contact": {
@@ -1362,7 +1375,8 @@
       "finishedAt": "Selesai",
       "removedAt": "Dihapus",
       "cancelledAt": "Dibatalkan",
-      "noticedAt": "Terdeteksi"
+      "noticedAt": "Terdeteksi",
+      "closedAt": "Ditandai"
     },
     "intoRusak": {
       "title": "Masuk rusak",
@@ -1572,6 +1586,13 @@
     "cardAfterMatch": {
       "title": "EDC berubah setelah dicocokkan",
       "note": "Settlement mesin ini ditandai cocok tanpa melihat perubahan ini. Cek lagi di mutasi."
+    },
+    "unrepairable": {
+      "title": "Tidak dapat diperbaiki",
+      "count": "{name}: {count} HP tidak dapat diperbaiki dalam 30 hari",
+      "reopened": "Sudah dibuka lagi",
+      "photo": "Foto kerusakan",
+      "photoHint": "Foto kerusakan · ketuk untuk memperbesar"
     }
   },
   "bulk": {
@@ -2976,5 +2997,34 @@
     "readersMine": "Hanya Anda",
     "readersColleague": "Hanya {name}",
     "example": "Contoh: 0812‑3456‑7890"
+  },
+  "unrepairable": {
+    "title": "Tidak dapat diperbaiki",
+    "ask": "Apa penyebabnya?",
+    "reasonLabel": "Alasan tidak dapat diperbaiki",
+    "reason": {
+      "board": "Mesin rusak",
+      "water": "Rusak karena air",
+      "noPart": "Sparepart tidak ada",
+      "accountLocked": "Akun terkunci",
+      "other": "Alasan lain"
+    },
+    "photoHint": "Foto kerusakan HP, minimal satu",
+    "shot": "Foto {n}",
+    "note": "Keterangan (opsional)",
+    "noteNeeded": "Keterangan",
+    "fee": "Biaya cek",
+    "charges": "Pelanggan membayar biaya cek {amount} saat mengambil HP.",
+    "partsOut": "Kembalikan ke stok terlebih dahulu jika tidak terpakai: {parts}.",
+    "submit": "Tandai tidak dapat diperbaiki",
+    "needsReason": "Pilih alasannya terlebih dahulu.",
+    "needsNote": "Tulis keterangannya terlebih dahulu.",
+    "hint": {
+      "board": "IC atau jalurnya tidak berfungsi",
+      "water": "Bagian dalam berkarat atau korslet",
+      "noPart": "Tidak dijual lagi atau tidak ditemukan",
+      "accountLocked": "iCloud, Google, atau akun Mi",
+      "other": "Tulis di keterangan"
+    }
   }
 }

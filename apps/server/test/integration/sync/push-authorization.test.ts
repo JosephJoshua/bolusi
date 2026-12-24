@@ -215,9 +215,10 @@ describe('every pushed op is authorized against the server directory', () => {
     const cancelled = cancel(builder);
     const fees = builder.append({
       type: 'repair.store_cancel_fees_changed',
+      schemaVersion: 2,
       entityType: 'repair_store_cancel_fees',
       entityId: world.storeId,
-      payload: { beforeWork: 0, afterWork: 0 },
+      payload: { beforeWork: 0, afterWork: 0, unrepairable: 0 },
     });
 
     const result = await push(world, [cancelled, fees]);

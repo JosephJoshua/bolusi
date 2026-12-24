@@ -81,7 +81,7 @@ import { tn } from '../i18n.js';
 import { answersInPlace } from '../approval-copy.js';
 import { useRepairRuntime } from '../runtime.js';
 import { photoLabels, usePhotoState } from './parts.js';
-import { capturedThumbnailRef } from '../../screen-kit/index.js';
+import { capturedThumbnailRef, type ThumbnailRef } from '../../screen-kit/index.js';
 import type { MediaRef } from '@bolusi/schemas';
 import type { IntakeDraft } from '../flows.js';
 import { useMarginAnswers } from '../price-margins.js';
@@ -1068,7 +1068,7 @@ function FlaggedPhoto({
   detail,
   testId,
 }: {
-  readonly photo: MediaRef;
+  readonly photo: MediaRef | ThumbnailRef;
   /** What the photo is of ("Foto nota"), over it. */
   readonly caption: string;
   /** The record it is the photo of and what it was for, which the viewer names under it. */
@@ -1076,7 +1076,7 @@ function FlaggedPhoto({
   readonly detail: string;
   readonly testId: string;
 }): React.JSX.Element {
-  const state = usePhotoState(capturedThumbnailRef(photo));
+  const state = usePhotoState('kind' in photo ? photo : capturedThumbnailRef(photo));
   const [open, setOpen] = useState(false);
   return (
     <figure className="flex flex-col gap-1">

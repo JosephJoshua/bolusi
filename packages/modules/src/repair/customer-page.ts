@@ -24,6 +24,7 @@ const STEP_KEY: Readonly<Record<RepairStatusStep, RepairKey>> = {
   waiting_for_parts: 'repair.customerPage.step.waitingForParts',
   repaired: 'repair.customerPage.step.repaired',
   cancelled: 'repair.customerPage.step.cancelled',
+  unrepairable: 'repair.customerPage.step.unrepairable',
   returned: 'repair.customerPage.step.returned',
   released: 'repair.customerPage.step.released',
   lost: 'repair.customerPage.step.lost',
@@ -35,6 +36,7 @@ const STEP_TONE: Readonly<Record<RepairStatusStep, CustomerStatusTone>> = {
   waiting_for_parts: 'warning',
   repaired: 'success',
   cancelled: 'danger',
+  unrepairable: 'danger',
   returned: 'success',
   released: 'danger',
   lost: 'danger',
@@ -114,6 +116,7 @@ function statusHint(status: PublicRepairStatus): string | null {
         : tn('repair.customerPage.hint.ready');
     }
     case 'cancelled':
+    case 'unrepairable':
       return tn('repair.customerPage.hint.cancelled');
     case 'returned':
       return status.returnedAt === null
@@ -127,14 +130,19 @@ function statusHint(status: PublicRepairStatus): string | null {
 }
 
 /**
- * Whether the servisan ended cancelled: cancelled now, or handed back after a cancel that was not
- * taken back (Buka lagi) and followed by a repair.
+ * Whether the servisan ended cancelled: cancelled (or beyond repair) now, or handed back after a
+ * cancel that was not taken back (Buka lagi) and followed by a repair.
  */
 function endedCancelled(status: PublicRepairStatus): boolean {
-  if (status.status === 'cancelled') return true;
-  if (status.status !== 'returned') return false;
-  const last = status.steps.filter((s) => s.step === 'cancelled' || s.step === 'repaired').at(-1);
-  return last?.step === 'cancelled';
+  return endStep(status) === 'cancelled' || endStep(status) === 'unrepairable';
+}
+
+/** How the work ended, wherever the phone is now; null while it goes on. */
+function endStep(status: PublicRepairStatus): RepairStatusStep | null {
+  const ends: readonly RepairStatusStep[] = ['cancelled', 'unrepairable', 'repaired'];
+  if (ends.includes(status.status)) return status.status;
+  if (status.status !== 'returned') return null;
+  return status.steps.filter((s) => ends.includes(s.step)).at(-1)?.step ?? null;
 }
 
 /** A warranty covers only a phone that was repaired and went home or will: not one cancelled, let go of or lost. */
@@ -148,9 +156,11 @@ function moneyOf(status: PublicRepairStatus): CustomerPageView['money'] {
   const rows: CustomerPageRow[] = [
     {
       label: tn(
-        endedCancelled(status)
-          ? 'repair.customerPage.money.cancelFee'
-          : 'repair.customerPage.money.total',
+        endStep(status) === 'unrepairable'
+          ? 'repair.customerPage.money.checkFee'
+          : endedCancelled(status)
+            ? 'repair.customerPage.money.cancelFee'
+            : 'repair.customerPage.money.total',
       ),
       amount: formatMoney(total),
     },

@@ -64,7 +64,8 @@
     "storeMessagesChanged": "Automatic WhatsApp changed",
     "messagesAgreedSet": "WhatsApp permission changed",
     "priceChangeAsked": "Customer asked about the price",
-    "messageFailed": "Automatic WhatsApp not sent"
+    "messageFailed": "Automatic WhatsApp not sent",
+    "unrepairableMarked": "Can’t be repaired"
   },
   "action": {
     "assign": "Assign technician",
@@ -99,7 +100,8 @@
     "changeCancelFee": "Change cancellation bill",
     "release": "Release phone",
     "markLost": "Mark phone lost",
-    "reopenCancelled": "Reopen"
+    "reopenCancelled": "Reopen",
+    "markUnrepairable": "Can’t be repaired"
   },
   "assign": {
     "none": "No technician can be assigned in this store yet.",
@@ -443,7 +445,8 @@
     "returned": "Returned",
     "waitingForParts": "Waiting for parts",
     "released": "Released",
-    "lost": "Lost"
+    "lost": "Lost",
+    "unrepairable": "Can’t be repaired"
   },
   "ticket": {
     "history": "History",
@@ -500,7 +503,8 @@
     "waiting": "Customer waits in the store",
     "notWaiting": "Customer comes back later",
     "messagesOn": "The customer gets automatic WhatsApp updates.",
-    "messagesOff": "The customer no longer gets automatic updates."
+    "messagesOff": "The customer no longer gets automatic updates.",
+    "unrepairable": "Marked as beyond repair. The customer can collect the phone."
   },
   "passcode": {
     "show": "Show",
@@ -652,13 +656,14 @@
   },
   "fees": {
     "title": "Cancellation fees",
-    "summary": "Before and after work starts",
-    "intro": "What the customer pays when a repair is cancelled. It can still be changed when cancelling.",
+    "summary": "When cancelled or beyond repair",
+    "intro": "What the customer pays when a repair is cancelled or the phone can’t be repaired.",
     "beforeWork": "Work hasn’t started",
     "afterWork": "Work has started",
     "save": "Save",
     "saved": "Cancellation fees saved.",
-    "hint": "Enter both fees first."
+    "hint": "Enter every fee first.",
+    "unrepairable": "Can’t be repaired (check fee)"
   },
   "slip": {
     "intakeTitle": "REPAIR RECEIPT",
@@ -682,7 +687,8 @@
       "technician": "Technician",
       "status": "Status",
       "cancelReason": "Cancel reason",
-      "claimOf": "Claim on"
+      "claimOf": "Claim on",
+      "unrepairableReason": "Reason"
     },
     "section": {
       "complaint": "Complaint",
@@ -949,7 +955,8 @@
     "bookingOnlyByServer": "Booking requests only come from the store’s booking link.",
     "bookingLinkOff": "This store’s booking link is off.",
     "bookingLinkCode": "This booking link is not this store’s.",
-    "messageOnlyByServer": "Only the server records automatic messages."
+    "messageOnlyByServer": "Only the server records automatic messages.",
+    "unrepairableFeeChanged": "The store’s check fee has changed. Try again with the new fee."
   },
   "paper": {
     "title": "Slip paper",
@@ -995,7 +1002,11 @@
     "reviewAt": "Hello {name}, thank you for having your {device} repaired at {store}. We hope it works well.",
     "reviewLink": "If you have a moment, please leave us a review here: {link}",
     "update": "Hello {name}, an update on the repair of your {device}.",
-    "updateAt": "Hello {name}, an update on the repair of your {device} at {store}."
+    "updateAt": "Hello {name}, an update on the repair of your {device} at {store}.",
+    "unrepairable": "Hi {name}, we’re sorry, your {device} can’t be repaired. You can collect the phone.",
+    "unrepairableAt": "Hi {name}, we’re sorry, your {device} can’t be repaired. You can collect the phone at {store}.",
+    "unrepairableReason": "Reason: {reason}",
+    "checkFee": "Check fee: {amount}"
   },
   "testPage": {
     "job": "Test page",
@@ -1096,7 +1107,8 @@
       "cancelled": "Cancelled",
       "returned": "Collected",
       "released": "Not collected",
-      "lost": "Phone lost"
+      "lost": "Phone lost",
+      "unrepairable": "Can’t be repaired"
     },
     "hint": {
       "estimate": "Expected by {date}",
@@ -1132,7 +1144,8 @@
       "paid": "Paid",
       "due": "Left to pay",
       "overpaid": "Returned to you",
-      "settled": "Paid"
+      "settled": "Paid",
+      "checkFee": "Check fee"
     },
     "history": "History",
     "contact": {
@@ -1362,7 +1375,8 @@
       "finishedAt": "Finished",
       "removedAt": "Removed",
       "cancelledAt": "Cancelled",
-      "noticedAt": "Noticed"
+      "noticedAt": "Noticed",
+      "closedAt": "Marked"
     },
     "intoRusak": {
       "title": "Into Rusak",
@@ -1572,6 +1586,13 @@
     "cardAfterMatch": {
       "title": "Card machine changed after the match",
       "note": "This machine’s settlement was matched without seeing this change. Check the statement again."
+    },
+    "unrepairable": {
+      "title": "Can’t be repaired",
+      "count": "{name}: {count, plural, one {# phone} other {# phones}} could not be repaired in 30 days",
+      "reopened": "Opened again",
+      "photo": "Damage photo",
+      "photoHint": "Damage photo · tap to enlarge"
     }
   },
   "bulk": {
@@ -2976,5 +2997,34 @@
     "readersMine": "Only you",
     "readersColleague": "Only {name}",
     "example": "Example: 0812‑3456‑7890"
+  },
+  "unrepairable": {
+    "title": "Can’t be repaired",
+    "ask": "What is the cause?",
+    "reasonLabel": "Why it can’t be repaired",
+    "reason": {
+      "board": "Board damaged",
+      "water": "Water damage",
+      "noPart": "Part not available",
+      "accountLocked": "Locked to an account",
+      "other": "Other"
+    },
+    "photoHint": "Photos of the damage, at least one.",
+    "shot": "Photo {n}",
+    "note": "Details (optional)",
+    "noteNeeded": "Details",
+    "fee": "Check fee",
+    "charges": "The customer pays a check fee of {amount} when collecting the phone.",
+    "partsOut": "Put these back in stock first if they weren’t used: {parts}.",
+    "submit": "Mark as beyond repair",
+    "needsReason": "Choose a reason first.",
+    "needsNote": "Write the details first.",
+    "hint": {
+      "board": "The board or a chip can’t be saved",
+      "water": "Rust or a short circuit inside",
+      "noPart": "The part is no longer sold or can’t be found",
+      "accountLocked": "Locked to iCloud, Google or a Mi account",
+      "other": "Write why in the details"
+    }
   }
 }

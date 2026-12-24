@@ -123,6 +123,9 @@ import {
   remindedLine,
   claimReasonLabel,
   warrantyLine,
+  outcomeText,
+  outcomeTextLabel,
+  endFeeLabel,
 } from '../labels.js';
 import {
   useDueReviewLink,
@@ -160,6 +163,7 @@ import {
   ReopenCancelledDialog,
   ChangeCancelFeeDialog,
   WaitForPartsDialog,
+  UnrepairableDialog,
   WorkPhotosDialog,
 } from './steps.js';
 
@@ -714,6 +718,8 @@ export function TicketPane({
           />
         ) : null}
 
+        {/* Why it ended comes first: it is what the customer asks at pickup. */}
+        {row.outcome === 'cancelled' ? renderOutcomeNote(row) : null}
         <FactGrid>
           {renderRepairTypes(row)}
           {renderClaimReason(row)}
@@ -796,13 +802,13 @@ export function TicketPane({
               testId="repair.desk.ticket.awaitedPart"
             />
           )}
-          {row.estimatedReadyAt === null ? null : (
+          {row.outcome === 'cancelled' || row.estimatedReadyAt === null ? null : (
             <Fact label={tn('repair.ticket.readyBy')} value={formatDayTime(row.estimatedReadyAt)} />
           )}
           {row.outcome === 'cancelled' ? (
             <Fact
               // Once cut, the bill is what the customer pays, as the board's total says.
-              label={tn(row.reduced > 0 ? 'repair.price.billed' : 'repair.cancelFee.title')}
+              label={row.reduced > 0 ? tn('repair.price.billed') : endFeeLabel(row)}
               value={cancelFeeText((row.cancelFee ?? 0) - row.reduced)}
               action={contextual('changeCancelFee', row)}
               wide
@@ -814,23 +820,7 @@ export function TicketPane({
           )}
           {row.devicePasscode === null ? null : <Passcode value={row.devicePasscode} />}
         </FactGrid>
-        {row.outcomeNote === null || row.outcomeNote === '' ? null : (
-          // A cancel's note is its reason, with who cancelled it and when.
-          <div className="-mt-4" data-testid="repair.desk.ticket.note">
-            <p className="text-small text-text-muted">
-              {tn(row.outcome === 'cancelled' ? 'repair.cancel.reason' : 'repair.ticket.lastNote')}
-            </p>
-            <p className="text-body text-text">{row.outcomeNote}</p>
-            {row.outcome === 'cancelled' && row.cancelledAt !== null ? (
-              <p className="text-small text-text-muted">
-                {joinFactsWhole([
-                  ...(row.cancelledByName === null ? [] : [row.cancelledByName]),
-                  formatDayTime(row.cancelledAt),
-                ])}
-              </p>
-            ) : null}
-          </div>
-        )}
+        {row.outcome === 'cancelled' ? null : renderOutcomeNote(row, '-mt-4')}
         {reminded === null ? null : (
           // Who told the customer their phone waits, and when: so nobody messages them twice a day.
           <p className="-mt-4 text-small text-text-muted" data-testid="repair.desk.ticket.reminded">
@@ -1084,6 +1074,24 @@ export function TicketPane({
     );
   }
 
+  /** The last note on it; a cancel's is its reason, with who cancelled it and when. */
+  function renderOutcomeNote(row: TicketDetailRow, className?: string): React.JSX.Element | null {
+    return outcomeText(row) === null ? null : (
+      <div className={className} data-testid="repair.desk.ticket.note">
+        <p className="text-small text-text-muted">{outcomeTextLabel(row)}</p>
+        <p className="text-body text-text">{outcomeText(row)}</p>
+        {row.outcome === 'cancelled' && row.cancelledAt !== null ? (
+          <p className="text-small text-text-muted">
+            {joinFactsWhole([
+              ...(row.cancelledByName === null ? [] : [row.cancelledByName]),
+              formatDayTime(row.cancelledAt),
+            ])}
+          </p>
+        ) : null}
+      </div>
+    );
+  }
+
   /** What is being repaired and each type's warranty (the phone's ticket shows the same). */
   function renderRepairTypes(row: TicketDetailRow): React.JSX.Element | null {
     const editable = canSetRepairTypes(row, can);
@@ -1272,6 +1280,14 @@ export function TicketPane({
                 changed(tn(repairedDoneKey(row)), 'repair.marked_repaired');
               else changed(tn('repair.done.start'), 'repair.work_started');
             }}
+          />
+        );
+      case 'markUnrepairable':
+        return (
+          <UnrepairableDialog
+            {...common}
+            ticket={row}
+            onDone={() => finishStep('repair.done.unrepairable')}
           />
         );
       case 'waitForParts':
