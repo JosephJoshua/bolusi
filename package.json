@@ -62,7 +62,8 @@
       "esbuild"
     ],
     "patchedDependencies": {
-      "expo-print@57.0.2": "patches/expo-print@57.0.2.patch"
+      "expo-print@57.0.2": "patches/expo-print@57.0.2.patch",
+      "react-native-nitro-modules@0.36.1": "patches/react-native-nitro-modules@0.36.1.patch"
     }
   },
   "lint-staged": {

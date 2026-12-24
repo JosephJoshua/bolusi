@@ -77,7 +77,7 @@ test('a rebuild batch that rolls back still tells the search index to reload its
   open.push(h);
   await h.run('openTicket', intake(h), h.cashierId);
   const signalled: string[][] = [];
-  h.engine.invalidation.subscribe((tables, change) => {
+  h.engine.invalidation.subscribeChanges((tables, change) => {
     if (change === undefined) signalled.push([...tables].sort());
   });
 

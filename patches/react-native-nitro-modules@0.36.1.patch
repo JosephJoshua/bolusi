@@ -1,0 +1,208 @@
+diff --git a/cpp/jsi/JSICache.hpp b/cpp/jsi/JSICache.hpp
+index 75785796aa14cd0a38711e8c8f231cf8064251ae..06fb8dc258ff98689b99122df8666327719283a4 100644
+--- a/cpp/jsi/JSICache.hpp
++++ b/cpp/jsi/JSICache.hpp
+@@ -10,6 +10,7 @@
+ #include "BorrowingReference.hpp"
+ #include "NitroLogger.hpp"
+ #include "WeakReference.hpp"
++#include <algorithm>
+ #include <jsi/jsi.h>
+ #include <memory>
+ #include <mutex>
+@@ -86,35 +87,51 @@ public:
+ public:
+   BorrowingReference<jsi::Value> makeShared(jsi::Value&& value) {
+     BorrowingReference<jsi::Value> owning(new jsi::Value(std::move(value)));
+-    _strongCache->_valueCache.push_back(owning.weak());
++    track(_strongCache->_valueCache, owning.weak());
+     return owning;
+   }
+   BorrowingReference<jsi::Object> makeShared(jsi::Object&& value) {
+     BorrowingReference<jsi::Object> owning(new jsi::Object(std::move(value)));
+-    _strongCache->_objectCache.push_back(owning.weak());
++    track(_strongCache->_objectCache, owning.weak());
+     return owning;
+   }
+   BorrowingReference<jsi::Function> makeShared(jsi::Function&& value) {
+     BorrowingReference<jsi::Function> owning(new jsi::Function(std::move(value)));
+-    _strongCache->_functionCache.push_back(owning.weak());
++    track(_strongCache->_functionCache, owning.weak());
+     return owning;
+   }
+   BorrowingReference<jsi::WeakObject> makeShared(jsi::WeakObject&& value) {
+     BorrowingReference<jsi::WeakObject> owning(new jsi::WeakObject(std::move(value)));
+-    _strongCache->_weakObjectCache.push_back(owning.weak());
++    track(_strongCache->_weakObjectCache, owning.weak());
+     return owning;
+   }
+   BorrowingReference<jsi::PropNameID> makeShared(jsi::PropNameID&& value) {
+     BorrowingReference<jsi::PropNameID> owning(new jsi::PropNameID(std::move(value)));
+-    _strongCache->_propNameIDCache.push_back(owning.weak());
++    track(_strongCache->_propNameIDCache, owning.weak());
+     return owning;
+   }
+   BorrowingReference<jsi::ArrayBuffer> makeShared(jsi::ArrayBuffer&& value) {
+     BorrowingReference<jsi::ArrayBuffer> owning(new jsi::ArrayBuffer(std::move(value)));
+-    _strongCache->_arrayBufferCache.push_back(owning.weak());
++    track(_strongCache->_arrayBufferCache, owning.weak());
+     return owning;
+   }
+ 
++private:
++  /**
++   * Remembers `reference`. A full list first drops the references whose value is already gone, so
++   * the cache grows with the values that are alive and not with every value ever passed.
++   */
++  template <typename T>
++  static void track(std::vector<WeakReference<T>>& references, WeakReference<T>&& reference) {
++    if (references.size() == references.capacity()) {
++      std::erase_if(references, [](const WeakReference<T>& one) { return one.isExpired(); });
++      if (references.size() > references.capacity() / 2) {
++        references.reserve(std::max<size_t>(64, references.capacity() * 2));
++      }
++    }
++    references.push_back(std::move(reference));
++  }
++
+ private:
+   explicit JSICacheReference(const std::shared_ptr<JSICache>& cache) : _strongCache(cache) {
+     _strongCache->_mutex.lock();
+diff --git a/cpp/utils/BorrowingReference.hpp b/cpp/utils/BorrowingReference.hpp
+index 2100469af280037634db7c37f22bde1ff2594061..1c977707026026e3595dffd9c0a21d72a119c4e9 100644
+--- a/cpp/utils/BorrowingReference.hpp
++++ b/cpp/utils/BorrowingReference.hpp
+@@ -56,8 +56,8 @@ public:
+       bool shouldDestroy = _state->decrementStrongRefCount();
+       if (shouldDestroy) {
+         forceDestroyValue();
++        releaseState();
+       }
+-      maybeDestroyState();
+     }
+ 
+     _value = ref._value;
+@@ -97,8 +97,8 @@ public:
+     bool shouldDestroy = _state->decrementStrongRefCount();
+     if (shouldDestroy) {
+       forceDestroyValue();
++      releaseState();
+     }
+-    maybeDestroyState();
+   }
+ 
+ public:
+@@ -192,12 +192,13 @@ public:
+   }
+ 
+ private:
+-  void maybeDestroyState() {
+-    if (_state->strongRefCount == 0 && _state->weakRefCount == 0) {
++  // The last strong reference gives up the weak one they all shared.
++  void releaseState() {
++    if (_state->decrementWeakRefCount()) {
+       // free the full memory if there are no more references at all
+       delete _state;
+-      _state = nullptr;
+     }
++    _state = nullptr;
+   }
+ 
+   void forceDestroyValue() {
+diff --git a/cpp/utils/ReferenceState.hpp b/cpp/utils/ReferenceState.hpp
+index 7bc6316946a1a232ad3aaaa1d8274526e36d89e0..e978b5c3d66b605f6902fafb937bae9f1151b085 100644
+--- a/cpp/utils/ReferenceState.hpp
++++ b/cpp/utils/ReferenceState.hpp
+@@ -22,6 +22,8 @@ namespace margelo::nitro {
+  */
+ struct ReferenceState {
+   std::atomic_size_t strongRefCount;
++  // All strong references together hold one weak reference, so whichever count is given up last
++  // deletes the state, exactly once, whatever threads they are given up on.
+   std::atomic_size_t weakRefCount;
+   std::atomic<bool> isDeleted;
+   std::mutex mutex;
+@@ -34,7 +36,15 @@ struct ReferenceState {
+     return oldRefCount <= 1;
+   }
+ 
+-  explicit ReferenceState() : strongRefCount(1), weakRefCount(0), isDeleted(false) {}
++  /**
++   * Decrements the weak ref count by one, and returns whether the state itself should be deleted.
++   */
++  inline bool decrementWeakRefCount() {
++    size_t oldRefCount = weakRefCount.fetch_sub(1);
++    return oldRefCount <= 1;
++  }
++
++  explicit ReferenceState() : strongRefCount(1), weakRefCount(1), isDeleted(false) {}
+ };
+ 
+ } // namespace margelo::nitro
+diff --git a/cpp/utils/WeakReference.hpp b/cpp/utils/WeakReference.hpp
+index 22ca5c77fbf7383343e6e0e0be3d13c6604a76fd..1f4017a9d382ea77d169e38bcb08539a7dcb3ab9 100644
+--- a/cpp/utils/WeakReference.hpp
++++ b/cpp/utils/WeakReference.hpp
+@@ -49,8 +49,7 @@ public:
+       return *this;
+ 
+     if (_state != nullptr) {
+-      _state->weakRefCount--;
+-      maybeDestroy();
++      releaseState();
+     }
+ 
+     _value = ref._value;
+@@ -67,8 +66,7 @@ public:
+ 
+     if (_state != nullptr) {
+       // destroy previous pointer
+-      _state->weakRefCount--;
+-      maybeDestroy();
++      releaseState();
+     }
+ 
+     _value = ref._value;
+@@ -83,8 +81,7 @@ public:
+ 
+   ~WeakReference() {
+     if (_state != nullptr) {
+-      _state->weakRefCount--;
+-      maybeDestroy();
++      releaseState();
+     }
+   }
+ 
+@@ -94,21 +91,24 @@ public:
+   [[nodiscard]]
+   BorrowingReference<T> lock() const;
+ 
++  /**
++   * Whether the value is gone for good, so `lock()` can only return `nullptr`.
++   */
++  [[nodiscard]]
++  bool isExpired() const {
++    return _state == nullptr || _state->isDeleted;
++  }
++
+ public:
+   friend class BorrowingReference<T>;
+ 
+ private:
+-  void maybeDestroy() {
+-    if (_state->strongRefCount == 0 && _state->weakRefCount == 0) {
++  void releaseState() {
++    if (_state->decrementWeakRefCount()) {
+       // free the full memory if there are no more references at all
+-      if (!_state->isDeleted) [[unlikely]] {
+-        std::string typeName = TypeInfo::getFriendlyTypename<T>(true);
+-        throw std::runtime_error("WeakReference<" + typeName + "> encountered a stale `_value` - BorrowingReference<" + typeName +
+-                                 "> should've already deleted this!");
+-      }
+       delete _state;
+-      _state = nullptr;
+     }
++    _state = nullptr;
+   }
+ 
+ private:
