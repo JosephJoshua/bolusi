@@ -32,7 +32,7 @@ import { tsales } from '../sales/i18n.js';
 import type { KtpReader } from '../sales/ktp.js';
 import { DEPOSIT_DOCUMENT_KIND } from '../money/constants.js';
 import type { SalesPort, SalesRuntime } from '../sales/runtime.js';
-import { useCashDrawerOf, type CashDrawer } from '../money/drawers.js';
+import { useCashDrawerOf, type CashDrawer, type DrawerHere } from '../money/drawers.js';
 import type { ConflictsPort } from '../money/count-changes.js';
 import type { MoneyPort, MoneyRuntime } from '../money/runtime.js';
 import { DEPOSIT_METHOD, NO_METHOD, type PaymentDeposit } from '../money/payment-entry.js';
@@ -148,7 +148,7 @@ export interface ReceiptOutput {
         chosen(): Promise<string | null>;
         choose(name: string | null): Promise<void>;
         setWidth(width: ReceiptWidth): Promise<void>;
-        /** Whether a cash sale, or cash given back to a customer, opens the drawer wired to this printer; off until turned on. */
+        /** Whether cash paid by or given back to a customer opens the drawer wired to this printer; off until turned on. */
         opensDrawer(): Promise<boolean>;
         setOpensDrawer(on: boolean): Promise<void>;
         /** Sends the drawer's pulse to the picked printer. */
@@ -703,6 +703,13 @@ export async function openCashDrawer(repair: Pick<RepairRuntime, 'printing'>): P
   } catch {
     // The printer is off or away: printing the receipt says so, and the drawer has its key.
   }
+}
+
+/** The drawer here, for a servisan's cash once it is recorded (money/drawers.tsx `useDrawerHere`). */
+export function useRepairDrawerHere(): DrawerHere {
+  const runtime = useRepairRuntime();
+  const { ref } = useRepairCashDrawer();
+  return { ref, open: () => void openCashDrawer(runtime) };
 }
 
 /**

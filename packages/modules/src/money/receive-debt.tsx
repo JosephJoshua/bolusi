@@ -13,7 +13,7 @@ import { tm } from './i18n.js';
 import { newPaymentLine, type PaymentDeposit, type PaymentLine } from './payment-entry.js';
 import { pendingQrPayments, useQrisCheckout, type QrisCheckout } from './qris-hooks.js';
 import type { PaymentAccountRow } from './queries.js';
-import { useCashDrawer } from './drawers.js';
+import { useCashDrawer, useDrawerHere } from './drawers.js';
 import { useMoneyQuery, useMoneyRuntime } from './runtime.js';
 import type { ReceivePaymentsInput } from './commands.js';
 
@@ -154,6 +154,7 @@ export function useReceiveDebt(balances: readonly NamedBalance[], onDone: () => 
   const runtime = useMoneyRuntime();
   const runner = useActionRunner();
   const receipt = useDebtReceipt(balances);
+  const drawer = useDrawerHere();
   const changeCheck = useChangeCheck();
   const submit = (): void => {
     if (receipt.paidByQr) {
@@ -166,7 +167,16 @@ export function useReceiveDebt(balances: readonly NamedBalance[], onDone: () => 
     changeCheck.guard(receipt.taken?.payments ?? [], () => {
       void runner
         .run(async () => {
-          for (const input of inputs) await runtime.run('receivePayments', input);
+          let opens = false;
+          try {
+            for (const input of inputs) {
+              await runtime.run('receivePayments', input);
+              opens ||= input.payments.some((payment) => payment.account === drawer.ref);
+            }
+          } finally {
+            // Also when a later debt's part could not be recorded: this one's cash goes in.
+            if (opens) drawer.open();
+          }
           return inputs.length;
         })
         .then((result) => {

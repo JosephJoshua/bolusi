@@ -9,7 +9,7 @@ import { useMemo, useRef, useState } from 'react';
 import { useChangeCheck, type ChangeCheck } from '../money/change-check.js';
 import type { ReceivePaymentsInput } from '../money/commands.js';
 import { MONEY_PERMISSION, depositDocument } from '../money/constants.js';
-import { useCashDrawer } from '../money/drawers.js';
+import { useCashDrawer, useDrawerHere } from '../money/drawers.js';
 import { tm } from '../money/i18n.js';
 import {
   newPaymentLine,
@@ -61,6 +61,7 @@ export function useDepositTake(customerId: string, onDone: (amount: number) => v
   const runner = useActionRunner();
   const changeCheck = useChangeCheck();
   const cash = useCashDrawer();
+  const drawer = useDrawerHere();
   const accounts = useMoneyQuery(
     async (rt) => (await rt.query('paymentAccounts', {})).rows,
     'accounts',
@@ -108,7 +109,9 @@ export function useDepositTake(customerId: string, onDone: (amount: number) => v
         void runner
           .run(() => runtime.run('receivePayments', input))
           .then((result) => {
-            if (result !== undefined) onDone(amount);
+            if (result === undefined) return;
+            if (input.payments.some((payment) => payment.account === drawer.ref)) drawer.open();
+            onDone(amount);
           });
       });
     },

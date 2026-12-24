@@ -83,3 +83,12 @@ export function fakeUpdates(state: UpdateState = { kind: 'none' }): UpdatesBridg
 export function setBridge(printers: PrintersBridge, updates: UpdatesBridge = fakeUpdates()): void {
   (window as { bolusi?: unknown }).bolusi = { printers, updates };
 }
+
+/** This PC's receipt printer, with the cash drawer wired to it turned on. */
+export async function drawerPrinter(): Promise<FakePrinters> {
+  const printers = fakePrinters();
+  await printers.chooseReceipt('Xprinter XP-Q80A');
+  await printers.setOpensDrawer(true);
+  setBridge(printers);
+  return printers;
+}
