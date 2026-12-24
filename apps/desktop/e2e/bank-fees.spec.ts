@@ -87,6 +87,8 @@ for (const [width, height] of [
     await page.getByTestId('money.desk.methodForm.fee.percent').fill('0,65');
     await fee.getByText('Berlaku sejak').scrollIntoViewIfNeeded();
     await check(`qris-own-${size}`);
+    await page.getByTestId('money.desk.methodForm.qris.disconnect').scrollIntoViewIfNeeded();
+    await check(`qris-own-end-${size}`);
     await fee.getByText('Usaha mikro').click();
     await page.getByTestId('money.desk.methodForm.submit').click();
     await expect(list).toContainText('Potongan 0,3%');

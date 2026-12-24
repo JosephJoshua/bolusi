@@ -61,6 +61,7 @@ export function QrisConnectSection({
             label={tm('money.qris.disconnect')}
             variant="dangerText"
             size="sm"
+            className="-mr-2"
             disabled={control.busy}
             onClick={() => setAsking(true)}
             data-testid={`${testId}.disconnect`}
