@@ -9,6 +9,7 @@ import { QRIS_TTL_MS } from '@bolusi/schemas';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
 import {
+  XENDIT_PROCESSING_FEE,
   XenditRefusal,
   createXenditClient,
   type XenditPort,
@@ -20,6 +21,19 @@ import { makeQrisWorld, qrisCalls, type World } from '../helpers/qris-world.js';
 const KEY = process.env['XENDIT_TEST_SECRET_KEY'] ?? '';
 const LIVE = KEY.startsWith('xnd_development_');
 const PUBLIC_URL = process.env['XENDIT_QA_PUBLIC_URL'] ?? 'https://bolusi-qa.invalid';
+
+/**
+ * A test account may call only a few times in a row before Xendit answers 429 for a while. The
+ * server passes that on as "try again later"; here the call waits and is made again.
+ */
+const patient: typeof fetch = async (url, init) => {
+  for (let attempt = 0; ; attempt += 1) {
+    // Each try gets its own time: the caller's 15 seconds would run out while waiting.
+    const response = await fetch(url, { ...init, signal: AbortSignal.timeout(15_000) });
+    if (response.status !== 429 || attempt >= 9) return response;
+    await new Promise((resolve) => setTimeout(resolve, 10_000));
+  }
+};
 
 /** Xendit lists a simulated payment a moment after it is made. */
 async function paymentsOf(
@@ -35,14 +49,24 @@ async function paymentsOf(
 }
 
 describe.skipIf(!LIVE)('Xendit test mode, as Bolusi calls it', () => {
-  const xendit = createXenditClient();
+  const transactions: Record<string, unknown>[] = [];
+  const xendit = createXenditClient({
+    fetchImpl: async (url, init) => {
+      const response = await patient(url, init);
+      if (String(url).includes('/transactions?')) {
+        const { data } = (await response.clone().json()) as { data: Record<string, unknown>[] };
+        transactions.push(...data);
+      }
+      return response;
+    },
+  });
   const expiresAt = () => Date.now() + QRIS_TTL_MS;
 
   test('points the QR webhook here and gets a callback token, in test mode', async () => {
     const hook = await xendit.setQrWebhook(KEY, `${PUBLIC_URL}/xendit/qr/qa`);
     expect(hook.callbackToken).not.toBe('');
     expect(hook.environment).toBe('test');
-  }, 60_000);
+  }, 180_000);
 
   test('a dynamic QR for an exact amount, paid once, listed as succeeded with its time', async () => {
     const qr = await xendit.createDynamicQr(KEY, {
@@ -60,7 +84,31 @@ describe.skipIf(!LIVE)('Xendit test mode, as Bolusi calls it', () => {
       expect.objectContaining({ amount: 15_000, succeeded: true, paidAt: expect.any(Number) }),
     ]);
     expect(Math.abs(payments[0]!.paidAt! - before)).toBeLessThan(5 * 60_000);
-  }, 90_000);
+    // Its fee is not said until it settles, days later; the payment itself is listed at once.
+    for (let attempt = 0; transactions.length === 0 && attempt < 10; attempt += 1) {
+      expect(await xendit.paymentFee(KEY, payments[0]!.paymentId)).toBeNull();
+      await new Promise((resolve) => setTimeout(resolve, 2_000));
+    }
+    expect(transactions).toMatchObject([
+      { cashflow: 'MONEY_IN', status: 'SUCCESSFUL', amount: 15_000, fee: { status: 'PENDING' } },
+    ]);
+  }, 240_000);
+
+  test('the processing fee is still the price this server counts', async () => {
+    const response = await patient('https://api.xendit.co/transactions?limit=50', {
+      headers: { Authorization: `Basic ${Buffer.from(`${KEY}:`).toString('base64')}` },
+    });
+    const { data } = (await response.json()) as {
+      data: { type: string; reference_id: string; amount: number }[];
+    };
+    // One sum a day with its tax beside it, each for whole payments.
+    const sums = new Map<string, number>();
+    for (const { type, reference_id: day, amount } of data) {
+      if (type.startsWith('PROCESSING_FEE')) sums.set(day, (sums.get(day) ?? 0) + amount);
+    }
+    expect(sums.size).toBeGreaterThan(0);
+    expect([...sums.values()].filter((sum) => sum % XENDIT_PROCESSING_FEE !== 0)).toEqual([]);
+  }, 180_000);
 
   // Test mode takes a QR below what QRIS allows (Rp 100 came back as a QR), so the server's own
   // QRIS_MIN_AMOUNT check is what keeps those out; only a wrong key is Xendit's to refuse here.
@@ -70,7 +118,7 @@ describe.skipIf(!LIVE)('Xendit test mode, as Bolusi calls it', () => {
       .catch((error: unknown) => error);
     expect(wrongKey).toBeInstanceOf(XenditRefusal);
     expect((wrongKey as XenditRefusal).reason).toBe('keyInvalid');
-  }, 60_000);
+  }, 180_000);
 });
 
 describe.skipIf(!LIVE)('the server’s QRIS flow over Xendit test mode', () => {
@@ -78,12 +126,15 @@ describe.skipIf(!LIVE)('the server’s QRIS flow over Xendit test mode', () => {
   const { call, connect, chargeBody, paymentOps } = qrisCalls(() => world, KEY);
 
   beforeEach(async () => {
-    world = await makeQrisWorld({ xendit: createXenditClient(), publicUrl: PUBLIC_URL });
+    world = await makeQrisWorld({
+      xendit: createXenditClient({ fetchImpl: patient }),
+      publicUrl: PUBLIC_URL,
+    });
     // Xendit refuses a QR that expires in the past: the server's clock is the real one here.
     world.h.clock.set(Date.now());
     const connected = await connect();
     expect(connected.status).toBe(200);
-  }, 120_000);
+  }, 300_000);
 
   afterEach(async () => {
     await world?.h.close();
@@ -111,6 +162,7 @@ describe.skipIf(!LIVE)('the server’s QRIS flow over Xendit test mode', () => {
     expect(charge.status).toBe('waiting');
     const paid = await call('POST', `/v1/money/qris/charges/${body.id}/simulate`, {
       as: world.ownerId,
+      decides: true,
     });
     expect(paid.status).toBe(200);
     let seen = (await paid.json()) as { status: string };
@@ -126,7 +178,7 @@ describe.skipIf(!LIVE)('the server’s QRIS flow over Xendit test mode', () => {
       reference: expect.stringMatching(/^test:/),
       provider: 'xendit',
     });
-  }, 120_000);
+  }, 300_000);
 
   test('a QR paid after it was cancelled is still recorded by the server’s own check', async () => {
     const { body } = await create();

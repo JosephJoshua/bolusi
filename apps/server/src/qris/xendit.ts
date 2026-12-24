@@ -40,6 +40,13 @@ export interface XenditQrPayment {
   readonly paidAt: number | null;
 }
 
+/**
+ * Xendit's processing fee on each successful payment: Rp 4.000 and 11% VAT, its standard price since
+ * 1 October 2026 (xendit.co/en-id/pricing). It is taken from the balance in one sum a day and never
+ * shows on a payment, so it is added here. A business with its own contract may pay another price.
+ */
+export const XENDIT_PROCESSING_FEE = 4_440;
+
 export interface XenditPort {
   /** Points the account's QR payment webhook at `url`; returns the token Xendit will send with it. */
   setQrWebhook(
@@ -52,8 +59,8 @@ export interface XenditPort {
   ): Promise<XenditQr>;
   listQrPayments(secretKey: string, qrId: string): Promise<readonly XenditQrPayment[]>;
   /**
-   * What Xendit kept of a payment, tax included, in whole rupiah; null while it has not said. The
-   * key needs the "Transaction" read permission.
+   * What a payment cost at Xendit, tax included, in whole rupiah: what it kept of the payment and
+   * its processing fee; null while it has not said what it kept. The key needs the "Transaction" read permission.
    */
   paymentFee(secretKey: string, paymentId: string): Promise<number | null>;
   /** Test mode only: Xendit pays the QR as a customer would. */
@@ -158,10 +165,12 @@ export function createXenditClient(
     },
 
     async paymentFee(secretKey, paymentId) {
+      // The transaction list names a QR payment without the prefix the QR's own list gives it.
+      const productId = paymentId.replace(/^qrpy_/, '');
       const json = await call(
         secretKey,
         'GET',
-        `/transactions?product_id=${encodeURIComponent(paymentId)}`,
+        `/transactions?product_id=${encodeURIComponent(productId)}`,
       );
       const data = Array.isArray(json['data']) ? (json['data'] as Record<string, unknown>[]) : [];
       for (const one of data) {
@@ -169,16 +178,17 @@ export function createXenditClient(
         const amount = one['amount'];
         const net = one['net_amount'];
         if (
-          one['product_id'] === paymentId &&
+          one['product_id'] === productId &&
           one['cashflow'] === 'MONEY_IN' &&
-          one['status'] === 'SUCCESS' &&
+          // Its documentation says SUCCESS; its answers say SUCCESSFUL.
+          (one['status'] === 'SUCCESSFUL' || one['status'] === 'SUCCESS') &&
           typeof amount === 'number' &&
           typeof net === 'number' &&
           net >= 0 &&
           net <= amount &&
           (fee?.['status'] === 'COMPLETED' || fee?.['status'] === 'NOT_APPLICABLE')
         ) {
-          return Math.round(amount - net);
+          return Math.round(amount - net) + XENDIT_PROCESSING_FEE;
         }
       }
       return null;
