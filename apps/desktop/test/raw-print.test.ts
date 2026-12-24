@@ -2,13 +2,19 @@
 // The main process's spooler call and the PC's print settings file, without Windows: a stand-in
 // for PowerShell records what it was given and exits with the code a test picks. The real spooler
 // is covered by raw-print.windows.test.ts on a Windows runner.
-import { chmod, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import type * as Fs from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { DeviceSettingsFile } from '../src/main/device-settings.js';
 import { sendRaw } from '../src/main/raw-print.js';
+
+vi.mock('node:fs/promises', async (original) => {
+  const fs = await original<typeof Fs>();
+  return { ...fs, rename: vi.fn(fs.rename) };
+});
 
 let dir: string;
 beforeEach(async () => {
@@ -105,6 +111,22 @@ describe('device settings file', () => {
       camera: { deviceId: 'cam-2', label: 'Logitech C270' },
       microphone: null,
     });
+  });
+
+  it('keeps a change while Windows still holds the file just written', async () => {
+    const settings = new DeviceSettingsFile(dir);
+    await settings.update({ receiptPrinter: 'Xprinter XP-Q80A' });
+    const held = Object.assign(new Error('held'), { code: 'EPERM' });
+    vi.mocked(rename).mockRejectedValueOnce(held).mockRejectedValueOnce(held);
+    await settings.update({ opensDrawer: true });
+    expect(await settings.read()).toMatchObject({
+      receiptPrinter: 'Xprinter XP-Q80A',
+      opensDrawer: true,
+    });
+    // Any other failure is told, not tried again.
+    vi.mocked(rename).mockRejectedValueOnce(Object.assign(new Error('full'), { code: 'ENOSPC' }));
+    await expect(settings.update({ opensDrawer: false })).rejects.toThrow('full');
+    expect((await settings.read()).opensDrawer).toBe(true);
   });
 
   it('reads a damaged file as empty instead of refusing to print', async () => {

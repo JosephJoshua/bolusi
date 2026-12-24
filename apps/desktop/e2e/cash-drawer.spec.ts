@@ -102,7 +102,9 @@ test('the drawer opens when a sale gives its cash back: a return, a swap for les
   await page.getByTestId('nav.settings').click();
   await page.getByTestId('desktop.settings.nav.computer').click();
   await page.getByTestId('sales.desk.receiptPrinter').getByText('Xprinter XP-Q80A').click();
-  await page.getByTestId('sales.desk.receiptPrinter.drawer').click();
+  const drawer = page.getByTestId('sales.desk.receiptPrinter.drawer');
+  await drawer.click();
+  await expect(drawer).toHaveAttribute('aria-checked', 'true');
   const opened = async () => (await jobs()).filter((name) => name === 'Buka laci kas').length;
   const sale = 'sales.desk.history.sale';
   const openSold = async (action: string): Promise<void> => {

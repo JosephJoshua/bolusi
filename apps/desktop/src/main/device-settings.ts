@@ -4,6 +4,7 @@
 // and survive signing in again or switching people.
 import { readFile, rename, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { setTimeout } from 'node:timers/promises';
 
 /** A camera or microphone as Chromium lists it; the label finds it again under a new id. */
 export interface MediaInputChoice {
@@ -95,23 +96,42 @@ function parse(text: string): DeviceSettings {
   };
 }
 
+/** What Windows answers while a virus scanner or the search index still holds a file just written. */
+const HELD = new Set(['EPERM', 'EACCES', 'EBUSY']);
+
+async function replaceFile(from: string, to: string): Promise<void> {
+  for (let wait = 10; ; wait *= 2) {
+    try {
+      await rename(from, to);
+      return;
+    } catch (error) {
+      if (wait > 640 || !HELD.has((error as NodeJS.ErrnoException).code ?? '')) throw error;
+      await setTimeout(wait);
+    }
+  }
+}
+
 export class DeviceSettingsFile {
   private readonly path: string;
-  // Writes queue behind each other so two quick changes cannot interleave and lose one.
+  // Reads and writes queue behind each other: two quick changes cannot lose one, and Windows does
+  // not refuse to replace the file because it is being read.
   private queue: Promise<unknown> = Promise.resolve();
 
   constructor(dir: string) {
     this.path = join(dir, 'device-settings.json');
   }
 
-  async read(): Promise<DeviceSettings> {
-    await this.queue;
-    try {
-      return parse(await readFile(this.path, 'utf8'));
-    } catch {
-      // Not written yet, or damaged: start from nothing rather than refuse to print.
-      return EMPTY;
-    }
+  read(): Promise<DeviceSettings> {
+    const read = this.queue.then(async () => {
+      try {
+        return parse(await readFile(this.path, 'utf8'));
+      } catch {
+        // Not written yet, or damaged: start from nothing rather than refuse to print.
+        return EMPTY;
+      }
+    });
+    this.queue = read;
+    return read;
   }
 
   /** Resolves once every change made so far is on disk (or failed): the app quits only after it. */
@@ -129,7 +149,7 @@ export class DeviceSettingsFile {
       }
       const temp = `${this.path}.tmp`;
       await writeFile(temp, JSON.stringify({ ...current, ...patch }));
-      await rename(temp, this.path);
+      await replaceFile(temp, this.path);
     });
     this.queue = next.catch(() => undefined);
     return next;

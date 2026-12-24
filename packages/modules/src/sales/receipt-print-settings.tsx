@@ -99,7 +99,8 @@ export function useReceiptPrintSettings(): ReceiptPrintSettings | null {
     opensDrawer: chosen === null ? null : opensDrawer,
     setOpensDrawer: (on) => {
       setOpensDrawer(on);
-      void pick.setOpensDrawer(on);
+      // Not saved: show what a sale will still do.
+      pick.setOpensDrawer(on).catch(() => setOpensDrawer(!on));
     },
     testing,
     sampleProblem,
