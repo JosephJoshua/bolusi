@@ -3,7 +3,7 @@
 import { REPAIR_PERMISSION } from './constants.js';
 import { tn } from './i18n.js';
 import { priceModelLabel, type PriceModel, type PriceRow } from './prices.queries.js';
-import { sameModelAnySpelling } from './device-models.js';
+import { samePhone } from './device-models.js';
 
 export interface PriceAbilities {
   /** Change the business's list (the main owner). */
@@ -100,5 +100,5 @@ export function repeatedModels(
         row.id !== exceptId && row.repairType === draft.repairType && row.grade === draft.grade,
     )
     .flatMap((row) => row.models);
-  return draft.models.filter((m) => taken.some((t) => sameModelAnySpelling(m, t)));
+  return draft.models.filter((m) => taken.some((t) => samePhone(m, t)));
 }

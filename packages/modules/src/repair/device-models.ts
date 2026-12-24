@@ -13,6 +13,7 @@ import { zPhoneSpecs, type PhoneSpecs } from '@bolusi/schemas';
 import {
   type QueryContext,
   type QueryPage,
+  normalizeText,
   type ReadonlyProjectionDb,
   type SearchDocument,
   searchIndexFor,
@@ -78,19 +79,47 @@ export function catalogKeys(brand: string, name: string): string[] {
   return keys;
 }
 
+/** The maker a series word names by itself, as staff write it with no brand ("Redmi Note 10"). */
+const SERIES_MAKER: Readonly<Record<string, string>> = {
+  galaxy: 'samsung',
+  iphone: 'apple',
+  ipad: 'apple',
+  redmi: 'xiaomi',
+  poco: 'xiaomi',
+};
+/** Series words everybody leaves out, and no other phone of the maker is told apart by. */
+const SILENT_SERIES: ReadonlySet<string> = new Set(['galaxy', 'iphone']);
+
 /**
- * One key for a phone however staff wrote it, for grouping: the brand and the model without the
- * series word when it has one ("Samsung Galaxy A14" and "Samsung A14" are both `samsunga14`).
+ * The one key of a phone, however staff wrote it, wherever money or a count hangs on which phone
+ * it is: "Samsung Galaxy A14" and "Samsung A14" are both `samsunga14`, "Redmi Note 10" is Xiaomi's
+ * with or without the maker. Any other word stays, since it names another phone: a Redmi 12 is not
+ * the Xiaomi 12, nor a Samsung A5 the Oppo A5.
  */
 export function phoneKey(brand: string, name: string): string {
-  const tail = name.trim().split(/\s+/).slice(1).join(' ');
-  return tail === '' ? compact(brand, name) : compact(brand, tail);
+  const words = normalizeText(`${brand} ${name}`).split(' ');
+  const makers = words.flatMap((word) =>
+    Object.hasOwn(SERIES_MAKER, word) ? [SERIES_MAKER[word]!] : [],
+  );
+  const maker = makers[0] ?? compact(brand);
+  const model = words.filter((word) => word !== maker && !SILENT_SERIES.has(word));
+  return compact(maker, ...model);
+}
+
+/** Whether two spellings name one phone, for its price (`phoneKey`). */
+export function samePhone(
+  a: { readonly brand: string; readonly model: string },
+  b: { readonly brand: string; readonly model: string },
+): boolean {
+  const key = phoneKey(a.brand, a.model);
+  return key !== '' && key === phoneKey(b.brand, b.model);
 }
 
 /**
  * Whether two brand-and-model spellings may be one phone, written any of the ways `catalogKeys`
  * allows ("Samsung" "A54" and "Samsung" "Galaxy A54"): a servisan typed before intake stored the
- * catalog's spelling still matches the same phone named the catalog's way now.
+ * catalog's spelling still matches the same phone named the catalog's way now. It also takes some
+ * phones for each other (Redmi 12 and Xiaomi 12), so a price never goes by it: `samePhone`.
  */
 export function sameModelAnySpelling(
   a: { readonly brand: string; readonly model: string },
@@ -346,7 +375,12 @@ export async function findDeviceModelHandler(
     matches = candidates.filter((row) => catalogKeys(row.brand, row.name).includes(wanted));
     if (matches.length > 1) return { rows: [], nextCursor: null };
   }
-  const match = matches[0];
+  // A name that is one model exactly is that model, before one that only ends the same way
+  // ("Xiaomi 12" is not the Redmi 12).
+  const match =
+    matches.find((row) => compact(row.brand, row.name) === wanted) ??
+    matches.find((row) => phoneKey(row.brand, row.name) === phoneKey(brand, input.model)) ??
+    matches[0];
   return {
     rows: match === undefined ? [] : [toRow(match, parseSpecs(match.specs))],
     nextCursor: null,

@@ -1130,8 +1130,12 @@ Agreed with Joseph for customers who bring phones often, such as other shops (ko
 
 - **Price:** staff always type it. There is no konter price list and no percentage. The screen only
   shows what that konter really paid last time for the same phone and repair.
+  As built: any customer's newest servisan of exactly that phone, repairs and grades that went home
+  and is paid in full, less what was given back. It is never filled in.
 - **Several phones at once:** the name and number are entered once, but every phone is its own
   servisan with its own slip, handover and payment.
+  As built: a servisan just taken in offers "Terima HP lain", which starts the next intake with the
+  customer already filled in.
 - **Paying later:** within the konter's bon limit the counter hands a repaired phone over unpaid
   with no owner asked. It is the limit the owner sets for goods in Jual, and goods and servisan
   count toward it as one total per customer. Above it, or with bon past its due date, staff ask as

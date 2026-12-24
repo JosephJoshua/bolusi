@@ -3,7 +3,7 @@
 import type { QueryContext } from '@bolusi/core';
 
 import { namesModelNumbers, saysModelNumber } from '../shared/model-key.js';
-import { catalogKeys } from './device-models.js';
+import { catalogKeys, samePhone } from './device-models.js';
 import type { RepairDatabase } from './schema.js';
 
 type Qctx = Pick<QueryContext<RepairDatabase>, 'db' | 'tenantId' | 'storeId'>;
@@ -115,8 +115,13 @@ export async function pricesForModels(
   );
   if (repairType !== null) query = query.where('p.repairType', '=', repairType);
   const rows = await query.orderBy('p.repairType').orderBy('p.grade').orderBy('p.id').execute();
-  return rows.map((row) => ({
-    ...toPriceRow(row),
-    changedAt: Math.max(Number(row.updatedAt), Number(row.storeUpdatedAt ?? 0)),
-  }));
+  return (
+    rows
+      .map((row) => ({
+        ...toPriceRow(row),
+        changedAt: Math.max(Number(row.updatedAt), Number(row.storeUpdatedAt ?? 0)),
+      }))
+      // The keys only narrow the read: they take a Redmi 12 for the Xiaomi 12.
+      .filter((row) => row.models.some((one) => models.some((asked) => samePhone(one, asked))))
+  );
 }

@@ -6,7 +6,7 @@ import { marginOf, priceForMargin, type PricePartChoice } from './price-margins.
 import { FuzzyIndex } from '@bolusi/core';
 import { demoSynonyms } from '../shared/demo-search-words.js';
 
-import { catalogKeys } from './device-models.js';
+import { samePhone } from './device-models.js';
 import type { RecordedRepairType } from './intake-options.js';
 import { listedRow } from './listed-quote.js';
 import { modelNumbersMatch } from './price-rows.js';
@@ -233,13 +233,8 @@ export function demoPrices({
       device: { readonly brand: string; readonly model: string },
       types: readonly ListedType[],
     ): number => {
-      const keys = new Set(catalogKeys(device.brand, device.model).filter((k) => k !== ''));
       const fitting = prices
-        .filter((p) =>
-          p.models.some((model) =>
-            catalogKeys(model.brand, model.model).some((key) => keys.has(key)),
-          ),
-        )
+        .filter((p) => p.models.some((model) => samePhone(model, device)))
         .map(row);
       return types.reduce((sum, type) => {
         const grade = type.grade?.item ?? null;
@@ -360,16 +355,14 @@ export function demoPrices({
         return Promise.resolve({ rows, nextCursor: null });
       },
       pricesForModels: (input) => {
-        const keysOf = (model: PriceModel) =>
-          catalogKeys(model.brand, model.model).filter((k) => k !== '');
-        const wanted = new Set((input['models'] as PriceModel[]).flatMap(keysOf));
+        const wanted = input['models'] as PriceModel[];
         const type = (input['repairType'] as string | null | undefined) ?? null;
         return Promise.resolve({
           rows: prices
             .filter(
               (p) =>
                 (type === null || p.repairType === type) &&
-                p.models.some((model) => keysOf(model).some((k) => wanted.has(k))),
+                p.models.some((model) => wanted.some((asked) => samePhone(model, asked))),
             )
             .map((p) => ({
               ...row(p),

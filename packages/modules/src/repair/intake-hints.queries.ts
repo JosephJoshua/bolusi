@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { shopSynonyms, type QueryContext, type QueryPage } from '@bolusi/core';
 
 import { REPAIR_PERMISSION } from './constants.js';
-import { catalogKeys } from './device-models.js';
+import { samePhone } from './device-models.js';
 import { HINT_DAYS, intakeHints, NO_HINTS, type IntakeHints } from './intake-hints.js';
 import type { RecordedRepairType } from './intake-options.js';
 import type { RepairDatabase } from './schema.js';
@@ -33,7 +33,6 @@ export async function intakeHintsHandler(
   const none = { rows: [NO_HINTS], nextCursor: null };
   if (storeId === null || input.model.trim() === '' || input.complaint.trim() === '') return none;
   // The same phone however it was written ("Samsung A14", "Samsung Galaxy A14").
-  const keys = new Set(catalogKeys(input.brand, input.model).filter((key) => key !== ''));
   const words = input.model.trim().toLowerCase().split(/\s+/);
   const modelWord = (words.find((word) => /\d/.test(word)) ?? words[words.length - 1]!).replace(
     /[%_\\]/g,
@@ -48,13 +47,13 @@ export async function intakeHintsHandler(
     .where('claimOfTicketId', 'is', null)
     .where('outcome', '=', 'repaired')
     // Narrowed in the database to models that carry this one's number ("a14"), so a year of a
-    // busy store's servisan is not read for one phone; the keys below decide.
+    // busy store's servisan is not read for one phone; `samePhone` below decides.
     .where((eb) => eb(eb.fn<string>('lower', ['deviceModel']), 'like', `%${modelWord}%`))
     .orderBy('createdAt', 'desc')
     .limit(HINT_TICKETS_MAX * 4)
     .execute();
   const same = rows
-    .filter((row) => catalogKeys(row.deviceBrand, row.deviceModel).some((key) => keys.has(key)))
+    .filter((row) => samePhone({ brand: row.deviceBrand, model: row.deviceModel }, input))
     .slice(0, HINT_TICKETS_MAX);
   if (same.length === 0) return none;
 

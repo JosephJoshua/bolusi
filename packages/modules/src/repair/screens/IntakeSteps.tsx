@@ -94,9 +94,11 @@ import {
 import { useRepairQuery } from '../runtime.js';
 import { type PriceKind } from '../flows.js';
 import { usePriceKinds } from '../price-change.js';
+import type { LastPaidFact } from '../last-paid.js';
 import type { ListedLine } from '../listed-quote.js';
 import { OwnershipVideoTile } from './video.js';
 import { GradePicker } from './GradePicker.js';
+import { LastPaidNote } from './LastPaidNote.js';
 
 export interface StepProps {
   readonly draft: IntakeDraft;
@@ -951,6 +953,7 @@ export function PriceStep({
   accounts,
   referenceError,
   listed,
+  lastPaid,
   now,
   testID,
 }: StepProps & {
@@ -958,6 +961,8 @@ export function PriceStep({
   readonly now: number;
   /** The list's price for each picked repair it prices, by a line's `listed`. */
   readonly listed: ReadonlyMap<string, ListedLine>;
+  /** What this customer paid the last time for the same repair; null when nothing matches. */
+  readonly lastPaid: LastPaidFact | null;
   readonly lineError: string | undefined;
   readonly downPaymentError: string | undefined;
   /** The customer's deposit ("Titipan"), offered for the DP while something is left. */
@@ -1004,6 +1009,7 @@ export function PriceStep({
 
   return (
     <View>
+      {lastPaid === null ? null : <LastPaidNote fact={lastPaid} testID={`${testID}.lastPaid`} />}
       {lines.map((line, index) => (
         <View key={index} style={index === 0 ? undefined : repairStyles.gap}>
           {compact(line, index) ? (

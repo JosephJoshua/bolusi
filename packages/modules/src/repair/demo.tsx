@@ -125,7 +125,7 @@ import { demoPrices } from './price-demo.js';
 import { intakeHints, NO_HINTS, type HintTicket } from './intake-hints.js';
 import { priceGaps } from './price-gaps.queries.js';
 import type { PriceRow } from './price-rows.js';
-import { catalogKeys } from './device-models.js';
+import { phoneKey } from './device-models.js';
 import type { DetailChange } from './applier.js';
 import {
   DEMO_OVER_RECEIPT_ID,
@@ -2248,8 +2248,7 @@ export function demoRepairRuntime(
       const all = (await prices.queries['priceList']!({ limit: 10_000 })).rows as PriceRow[];
       for (const row of all)
         for (const model of row.models)
-          for (const key of catalogKeys(model.brand, model.model))
-            listed.add(`${key}|${row.repairType}|${row.grade ?? ''}`);
+          listed.add(`${phoneKey(model.brand, model.model)}|${row.repairType}|${row.grade ?? ''}`);
       return page(
         priceGaps(
           tickets
@@ -2264,12 +2263,9 @@ export function demoRepairRuntime(
                 .filter((l) => (l.status === 'intake' || l.status === 'applied') && l.amount > 0)
                 .reduce((sum, l) => sum + l.amount, 0),
             })),
-          (keys, type, grade) =>
-            keys.some(
-              (key) =>
-                listed.has(`${key}|${type}|`) ||
-                (grade !== null && listed.has(`${key}|${type}|${grade}`)),
-            ),
+          (phone, type, grade) =>
+            listed.has(`${phone}|${type}|`) ||
+            (grade !== null && listed.has(`${phone}|${type}|${grade}`)),
         ),
       );
     },

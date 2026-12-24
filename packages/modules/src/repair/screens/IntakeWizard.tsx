@@ -5,8 +5,11 @@
  * (SEC-AUTH-08, the same retention notes uses) and released only when the user saves or discards.
  */
 
+import { formatPhone, joinFactsWhole } from '@bolusi/i18n';
+
 import { useIntakeDeposit, useIntakeDraft, useOpenTicket } from '../intake-draft.js';
 import { useIntakeHints } from '../intake-hints-view.js';
+import { useIntakeLastPaid } from '../last-paid.js';
 import { useListedQuote } from '../intake-prices.js';
 import {
   Banner,
@@ -140,6 +143,7 @@ export function IntakeWizard({
   const deposit = useIntakeDeposit(draft);
   const quote = useListedQuote(draft, setDraft, options, settings.status !== 'loading');
   const hints = useIntakeHints(draft, options, now);
+  const lastPaid = useIntakeLastPaid(draft, options);
   const sendsMessages = useSendsMessages();
   const problems = stepProblems(
     draft,
@@ -356,6 +360,15 @@ export function IntakeWizard({
               {tn('repair.intake.startedBy', { name: startedBy })}
             </Text>
           )}
+          {step === 'device' && draft.customer.kind === 'existing' ? (
+            // Whose phone it is, for one started past the step that asks.
+            <Text style={styles.customer} testID={`${testID}.device.customer`}>
+              {joinFactsWhole([
+                draft.customer.name,
+                draft.customer.phone === null ? '' : formatPhone(draft.customer.phone),
+              ])}
+            </Text>
+          ) : null}
           {photosExpired && step === 'photos' ? (
             <Text style={[repairStyles.warning, styles.check]} testID={`${testID}.photosExpired`}>
               {tn('repair.photo.expired')}
@@ -477,6 +490,7 @@ export function IntakeWizard({
             update={update}
             options={options}
             listed={quote.listed}
+            lastPaid={lastPaid}
             now={now()}
             lineError={problemText('incompleteLine')}
             accounts={accounts}
@@ -505,4 +519,5 @@ const styles = StyleSheet.create({
   body: { marginTop: space.lg },
   problem: { ...type.bodySm, color: color.danger, marginBottom: space.xs },
   check: { marginBottom: space.md },
+  customer: { ...type.body, fontWeight: '600', color: color.text, marginBottom: space.md },
 });

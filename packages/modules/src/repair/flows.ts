@@ -1143,6 +1143,33 @@ export function claimIntakeDraft(ticket: TicketDetailRow, lineDescription: strin
 }
 
 /**
+ * The next phone a customer hands over at the same visit, started from the servisan just taken in:
+ * who they are is known, and all the rest is asked again, since every phone is a servisan of its
+ * own with its own slip, handover and payment. Null for a phone another store sent, whose
+ * customer is that store.
+ */
+export function nextPhoneIntakeDraft(
+  ticket: Pick<
+    TicketDetailRow,
+    'customerId' | 'customerName' | 'customerPhone' | 'messagesAgreed' | 'forStore'
+  >,
+): IntakeDraft | null {
+  if (ticket.forStore !== null) return null;
+  return {
+    ...emptyIntakeDraft(),
+    step: INTAKE_STEPS.indexOf('device'),
+    customer: {
+      kind: 'existing',
+      customerId: ticket.customerId,
+      name: ticket.customerName,
+      phone: ticket.customerPhone,
+    },
+    // Answered a moment ago by the same person.
+    messagesAgreed: ticket.messagesAgreed,
+  };
+}
+
+/**
  * The intake of a customer who booked: who they are, their phone, what is wrong and the repairs they
  * asked for, all still open to change. Repairs the store no longer offers (`options`) are left out.
  */

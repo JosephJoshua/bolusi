@@ -2,6 +2,7 @@
 // learned from this store's intakes, and the warm index following both kinds of change.
 import { afterEach, expect, test } from 'vitest';
 
+import { samePhone } from '../src/repair/device-models.js';
 import { PHONE_MODELS_TABLE } from '../src/repair/index.js';
 
 import { intake, openRepairHarness, type RepairHarness } from './support/repair-harness.js';
@@ -204,4 +205,38 @@ test('only staff who take in devices get suggestions', async () => {
   open.push(h);
   await download(h, CATALOG);
   await expect(h.query('searchDeviceModels', { text: 'a55' }, h.technicianId)).rejects.toThrow();
+});
+
+test('a phone is itself however it is written, and never a phone with a name like it', () => {
+  const phone = (brand: string, model: string) => ({ brand, model });
+  for (const [one, same] of [
+    [phone('Samsung', 'Galaxy A14'), phone('samsung', 'A-14')],
+    [phone('Samsung', 'Galaxy A14'), phone('Samsung', 'Samsung A14')],
+    [phone('Apple', 'iPhone 13'), phone('Apple', '13')],
+    [phone('Apple', 'iPhone 13'), phone('', 'iphone 13')],
+    [phone('Xiaomi', 'Redmi Note 10'), phone('', 'Redmi Note 10')],
+    [phone('Xiaomi', 'Redmi Note 10'), phone('Redmi', 'Note 10')],
+  ] as const) {
+    expect(samePhone(one, same), same.model).toBe(true);
+  }
+  for (const [one, other] of [
+    [phone('Xiaomi', 'Redmi 12'), phone('Xiaomi', '12')],
+    [phone('Xiaomi', 'Redmi Note 12'), phone('Xiaomi', 'Poco Note 12')],
+    [phone('Samsung', 'A5'), phone('Oppo', 'A5')],
+    [phone('Samsung', 'Galaxy Tab A8'), phone('Samsung', 'Galaxy A8')],
+    [phone('', ''), phone('', '')],
+  ] as const) {
+    expect(samePhone(one, other), other.model).toBe(false);
+  }
+});
+
+test('the model that is exactly the name wins over one that only ends like it', async () => {
+  const h = await openRepairHarness(431);
+  open.push(h);
+  await download(h, [
+    { id: 1, brand: 'Xiaomi', name: 'Redmi 12', announcedYear: 2023 },
+    { id: 2, brand: 'Xiaomi', name: '12', announcedYear: 2021 },
+  ]);
+  const found = await h.query('findDeviceModel', { brand: 'Xiaomi', model: '12' }, h.cashierId);
+  expect(found.rows).toMatchObject([{ model: '12' }]);
 });

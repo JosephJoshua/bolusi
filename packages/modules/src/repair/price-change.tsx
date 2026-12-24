@@ -21,6 +21,7 @@ import {
 } from './flows.js';
 import { tn } from './i18n.js';
 import { discountLimitHint, repairTypeLabel } from './labels.js';
+import { useTicketLastPaid } from './last-paid.js';
 import { listedLines, type ListedLine } from './listed-quote.js';
 import { REPAIR_DOCUMENT_KIND } from './money-document.js';
 import { useRepairQuery, useRepairRuntime } from './runtime.js';
@@ -124,6 +125,7 @@ export function usePriceChange(
   const { kind, description, amount, reason } = form;
   const kinds = usePriceKinds(done.onAsked !== undefined);
   const listed = useListedForTicket(ticketId);
+  const lastPaid = useTicketLastPaid(ticketId);
   const holdsDiscount = runtime.hasPermission(REPAIR_PERMISSION.discount);
   // A limited role (a manager) sees how far they may discount before it goes to an owner.
   const discountLimit = runtime.limitOf(REPAIR_PERMISSION.discount);
@@ -207,6 +209,8 @@ export function usePriceChange(
         : discountLimitHint(discountLimit, discounted),
     /** The list's prices for the servisan's repairs while it charges nothing yet, to start from. */
     listed,
+    /** What this customer paid the last time for the same repair, beside its first price. */
+    lastPaid,
     /** Why it goes to an owner, while it does. */
     // Past one's own limit, one line names it: the limit and the owner it goes to.
     askedBecause: !asking

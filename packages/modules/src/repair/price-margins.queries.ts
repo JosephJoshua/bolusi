@@ -20,7 +20,7 @@ import {
 import { costedItems } from '../inventory/use-costs.js';
 import { chunks } from '../shared/chunks.js';
 import { REPAIR_PERMISSION } from './constants.js';
-import { catalogKeys } from './device-models.js';
+import { phoneKey } from './device-models.js';
 import type { RecordedRepairType } from './intake-options.js';
 import { priceRows, toPriceRow, type PriceRow } from './price-rows.js';
 import type { RepairDatabase } from './schema.js';
@@ -274,9 +274,7 @@ async function learnRows(
   const { db, tenantId } = qctx;
   const keyed = rows.map((row) => ({
     row,
-    keys: new Set(
-      row.models.flatMap((m) => catalogKeys(m.brand, m.model)).filter((key) => key !== ''),
-    ),
+    keys: new Set(row.models.map((m) => phoneKey(m.brand, m.model)).filter((key) => key !== '')),
   }));
   const tickets = (
     await db
@@ -310,7 +308,7 @@ async function learnRows(
   return learnedParts(
     keyed,
     tickets.map((ticket) => ({
-      keys: catalogKeys(ticket.deviceBrand, ticket.deviceModel).filter((key) => key !== ''),
+      keys: [phoneKey(ticket.deviceBrand, ticket.deviceModel)].filter((key) => key !== ''),
       types: JSON.parse(ticket.repairTypesJson) as RecordedRepairType[],
       at: Number(ticket.createdAt),
       // A take is negative; a part put back cancels it.

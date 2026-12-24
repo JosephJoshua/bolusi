@@ -56,6 +56,7 @@ export {
   catalogKeys,
   sameDeviceModel,
   sameModelAnySpelling,
+  samePhone,
   deviceModelSearchSource,
   type DeviceModelKind,
   type DeviceModelPhoto,
