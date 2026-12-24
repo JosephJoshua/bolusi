@@ -4,6 +4,7 @@
  * due; opened, it can also be changed, moved or cancelled. "Janji baru" asks when, who, and which
  * phone; "Link janji" is the page customers ask on. The rules live in `bookings-view`.
  */
+import type { StoreHours } from '@bolusi/schemas';
 import { formatPhone, formatTime, keepNumbersWhole, t, translateErrorCode } from '@bolusi/i18n';
 import {
   AppShell,
@@ -177,6 +178,7 @@ export function BookingsSurface({
         chrome={chrome}
         booking={step.booking}
         now={now}
+        hours={bookings.hours}
         onSaved={(bookingId) => setStep({ kind: 'booking', bookingId })}
         onBack={stepBack}
         onRegisterStepBack={registerFormBack}
@@ -202,6 +204,7 @@ export function BookingsSurface({
         chrome={chrome}
         booking={booking}
         now={now}
+        hours={bookings.hours}
         onSent={(sent) => setStep({ kind: 'booking', bookingId: booking.id, unsent: !sent })}
         onBack={stepBack}
         testID={`${testID}.propose`}
@@ -234,6 +237,7 @@ export function BookingsSurface({
       onOpen={(bookingId) => setStep({ kind: 'booking', bookingId })}
       onNew={() => setStep({ kind: 'form', booking: null })}
       onPropose={(booking) => setStep({ kind: 'propose', booking })}
+      onChange={(booking) => setStep({ kind: 'form', booking })}
       onLink={() => setStep({ kind: 'link' })}
       onArrive={onArrive}
       testID={testID}
@@ -248,6 +252,7 @@ function BookingList({
   onOpen,
   onNew,
   onPropose,
+  onChange,
   onLink,
   onArrive,
   testID,
@@ -256,6 +261,7 @@ function BookingList({
   readonly onOpen: (bookingId: string) => void;
   readonly onNew: () => void;
   readonly onPropose: (booking: ListedBooking) => void;
+  readonly onChange: (booking: ListedBooking) => void;
   readonly onLink: () => void;
   readonly testID: string;
 }): React.JSX.Element {
@@ -311,6 +317,10 @@ function BookingList({
     }
     if (row.next === 'propose') {
       onPropose(row);
+      return;
+    }
+    if (row.next === 'change') {
+      onChange(row);
       return;
     }
     setFailed(false);
@@ -790,6 +800,7 @@ function BookingFormStep({
   chrome,
   booking,
   now,
+  hours,
   onSaved,
   onBack,
   onRegisterStepBack,
@@ -799,6 +810,7 @@ function BookingFormStep({
   readonly chrome: ScreenChrome;
   readonly booking: ListedBooking | null;
   readonly now: () => number;
+  readonly hours: StoreHours;
   readonly onSaved: (bookingId: string) => void;
   readonly onBack: () => void;
   /** The phone's back button goes a step back; false at the first, where it leaves. */
@@ -806,7 +818,7 @@ function BookingFormStep({
   readonly onRegisterDiscardGuard: (guard: DiscardGuard | null) => void;
   readonly testID: string;
 }): React.JSX.Element {
-  const form = useBookingForm(booking, now, onSaved);
+  const form = useBookingForm(booking, now, hours, onSaved);
   const [stepIndex, setStepIndex] = useState(0);
   const stepFrom = useStepDirection(stepIndex);
   const whole = booking !== null;
@@ -966,7 +978,12 @@ function TimeFields({
           />
         </View>
       ) : null}
-      {time.day === null ? null : (
+      {time.day === null ? null : time.closedDay !== null ? (
+        <View style={[styles.closedDay, repairStyles.gap]} testID={`${testID}.closedDay`}>
+          <Icon name="warning" size={size.iconInline} color={color.warning} />
+          <Text style={styles.closedDayText}>{time.closedDay}</Text>
+        </View>
+      ) : (
         <HourGrid
           hours={time.hours}
           value={time.at}
@@ -984,6 +1001,7 @@ function ProposeStep({
   chrome,
   booking,
   now,
+  hours,
   onSent,
   onBack,
   testID,
@@ -991,11 +1009,18 @@ function ProposeStep({
   readonly chrome: ScreenChrome;
   readonly booking: ListedBooking;
   readonly now: () => number;
+  readonly hours: StoreHours;
   readonly onSent: (opened: boolean) => void;
   readonly onBack: () => void;
   readonly testID: string;
 }): React.JSX.Element {
-  const propose = useProposeTime(booking, now, { open: openLink, link: messageLink }, onSent);
+  const propose = useProposeTime(
+    booking,
+    now,
+    hours,
+    { open: openLink, link: messageLink },
+    onSent,
+  );
   return (
     <FlowScreen
       chrome={chrome}
@@ -1240,6 +1265,14 @@ const HOUR_CELL = 72;
 
 const styles = StyleSheet.create({
   stepBody: { marginTop: space.lg },
+  closedDay: {
+    flexDirection: 'row',
+    gap: space.sm,
+    padding: space.md,
+    borderRadius: radius.md,
+    backgroundColor: color.warningBg,
+  },
+  closedDayText: { ...type.bodySm, color: color.text, flex: 1 },
   tools: { marginBottom: space.xs, gap: space.sm },
   day: {
     ...type.bodySm,

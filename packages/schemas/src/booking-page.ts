@@ -4,6 +4,7 @@
 import { z } from 'zod';
 
 import { zMsEpoch, zRequestKey } from './primitives.js';
+import { zClosedDays, zStoreWeek, type StoreHours } from './store-hours.js';
 
 /** How many days ahead, today included, a customer may ask for. */
 export const PUBLIC_BOOKING_DAYS = 14;
@@ -16,9 +17,13 @@ export const zPublicBookingPage = z
     store: z.object({ name: z.string(), address: z.string(), phone: z.string() }).strict(),
     /** The server's clock, so a phone set to the wrong day still offers the right hours. */
     now: zMsEpoch,
+    /** When the store is open, and the dates it is closed among the days it offers. */
+    hours: z.object({ week: zStoreWeek, closures: z.array(zClosedDays) }).strict(),
   })
   .strict();
-export type PublicBookingPage = z.infer<typeof zPublicBookingPage>;
+export type PublicBookingPage = Omit<z.infer<typeof zPublicBookingPage>, 'hours'> & {
+  readonly hours: StoreHours;
+};
 
 /** One line as typed: a control character would be refused by the database, or hide what it says. */
 const zLine = (max: number) =>

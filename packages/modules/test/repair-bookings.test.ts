@@ -4,14 +4,13 @@
 import { afterEach, describe, expect, test } from 'vitest';
 
 import { DomainError } from '@bolusi/core';
-import { storeDayBounds, type SignedOperation } from '@bolusi/schemas';
+import { DEFAULT_STORE_WEEK, storeDayBounds, type SignedOperation } from '@bolusi/schemas';
 
 import {
   bookingAllows,
   bookingHours,
   bookingStatus,
   bookingStepRefusal,
-  closingOf,
   isBookingHour,
   pageHours,
   slotRefusal,
@@ -25,6 +24,8 @@ const NOTHING = { cancelledAt: null, arrivedAt: null, requestedAt: null, confirm
 
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
+/** Open every day from 08.00 to 22.00, as a store that never set its hours. */
+const HOURS = { week: DEFAULT_STORE_WEEK, closures: [] };
 
 const open: RepairHarness[] = [];
 afterEach(async () => {
@@ -76,29 +77,26 @@ describe('when a booking can be', () => {
   const now = Date.UTC(2026, 11, 14, 5, 20);
   const today = storeDayBounds(now).start;
 
-  test('whole hours from 08.00 to 21.00 on the store clock', () => {
+  test('whole hours on the store clock', () => {
     expect(isBookingHour(today + 8 * HOUR)).toBe(true);
-    expect(isBookingHour(today + 21 * HOUR)).toBe(true);
-    expect(isBookingHour(today + 7 * HOUR)).toBe(false);
-    expect(isBookingHour(today + 22 * HOUR)).toBe(false);
     expect(isBookingHour(today + 8 * HOUR + 1)).toBe(false);
   });
 
   test('the hour running now still counts, one that passed does not, nor one 91 days ahead', () => {
-    expect(bookingHours(now, now)[0]).toBe(today + 14 * HOUR);
-    expect(bookingHours(now, now)).toHaveLength(8);
-    expect(bookingHours(now + DAY, now)).toHaveLength(14);
+    expect(bookingHours(now, now, HOURS)[0]).toBe(today + 14 * HOUR);
+    expect(bookingHours(now, now, HOURS)).toHaveLength(8);
+    expect(bookingHours(now + DAY, now, HOURS)).toHaveLength(14);
     expect(slotRefusal(today + 13 * HOUR, now)).toBe('bookingPast');
     expect(slotRefusal(today + 90 * DAY + 10 * HOUR, now)).toBeNull();
     expect(slotRefusal(today + 91 * DAY + 10 * HOUR, now)).toBe('bookingTooFar');
   });
 
-  test('a customer not in by closing did not come; one who came came, cancelled or not', () => {
+  test('a customer not in by the end of the day did not come; one who came came, cancelled or not', () => {
     const at = today + 10 * HOUR;
     const facts = { at, ...NOTHING };
     expect(bookingStatus(facts, now)).toBe('booked');
-    expect(bookingStatus(facts, closingOf(at) - 1)).toBe('booked');
-    expect(bookingStatus(facts, closingOf(at))).toBe('missed');
+    expect(bookingStatus(facts, storeDayBounds(at).end - 1)).toBe('booked');
+    expect(bookingStatus(facts, storeDayBounds(at).end)).toBe('missed');
     expect(bookingStatus({ ...facts, cancelledAt: now }, now)).toBe('cancelled');
     expect(bookingStatus({ ...facts, cancelledAt: now, arrivedAt: now }, now)).toBe('arrived');
     expect(bookingAllows('arrive', { ...NOTHING, cancelledAt: now })).toBe(true);
@@ -230,10 +228,10 @@ describe('what a customer asked for on the store page', () => {
   });
 
   test('the page offers only hours still to begin, in its first 14 days', () => {
-    expect(pageHours(now, now)[0]).toBe(today + 15 * HOUR);
-    expect(pageHours(today + 13 * DAY, now)).toHaveLength(14);
-    expect(pageHours(today + 14 * DAY, now)).toEqual([]);
-    expect(pageHours(today - DAY, now)).toEqual([]);
+    expect(pageHours(now, now, HOURS)[0]).toBe(today + 15 * HOUR);
+    expect(pageHours(today + 13 * DAY, now, HOURS)).toHaveLength(14);
+    expect(pageHours(today + 14 * DAY, now, HOURS)).toEqual([]);
+    expect(pageHours(today - DAY, now, HOURS)).toEqual([]);
   });
 
   async function made(h: RepairHarness, at: number): Promise<SignedOperation> {

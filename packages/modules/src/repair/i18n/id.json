@@ -65,7 +65,10 @@
     "messagesAgreedSet": "Izin kabar WhatsApp diubah",
     "priceChangeAsked": "Pelanggan ditanya soal harga",
     "messageFailed": "WhatsApp otomatis tidak terkirim",
-    "unrepairableMarked": "Tidak dapat diperbaiki"
+    "unrepairableMarked": "Tidak dapat diperbaiki",
+    "storeHoursChanged": "Jam buka toko diubah",
+    "storeClosureAdded": "Tanggal tutup toko ditambah",
+    "storeClosureCancelled": "Tanggal tutup toko dihapus"
   },
   "action": {
     "assign": "Pilih teknisi",
@@ -956,7 +959,10 @@
     "bookingLinkOff": "Link janji toko ini tidak aktif.",
     "bookingLinkCode": "Link janji ini bukan milik toko ini.",
     "messageOnlyByServer": "Pesan otomatis hanya dicatat oleh server.",
-    "unrepairableFeeChanged": "Biaya cek toko sudah berubah. Coba lagi dengan biaya baru."
+    "unrepairableFeeChanged": "Biaya cek toko sudah berubah. Coba lagi dengan biaya baru.",
+    "bookingClosed": "Toko tutup di jam itu. Pilih hari atau jam lain.",
+    "closureNotFound": "Tanggal tutup ini tidak ada di toko ini.",
+    "closureCancelled": "Tanggal tutup ini sudah dihapus."
   },
   "paper": {
     "title": "Kertas nota",
@@ -2138,7 +2144,9 @@
       "proposed": "Mohon maaf, kami belum dapat menerima HP {device} pada {day} jam {time}.",
       "proposedAsk": "Apakah Anda dapat datang pada {day} jam {time}?",
       "replyAsk": "Balas \"setuju\", atau tulis hari dan jam lain yang cocok.",
-      "declined": "Mohon maaf, kami tidak dapat menerima permintaan servis HP {device} pada {day} jam {time}."
+      "declined": "Mohon maaf, kami tidak dapat menerima permintaan servis HP {device} pada {day} jam {time}.",
+      "closed": "Mohon maaf, toko kami tutup pada {day} jam {time}, jadi janji servis HP {device} perlu diganti.",
+      "closedAsk": "Hari dan jam apa yang cocok untuk Anda?"
     },
     "noPhone": "Tidak ada nomor",
     "cancelledBy": "Dibatalkan {name}, {time}",
@@ -2216,7 +2224,10 @@
       "message": "Buat janji servis HP di {store} lewat link ini:\n{url}",
       "failed": "Link tidak dapat dibagikan. Coba lagi.",
       "noSite": "Alamat web toko belum diatur, sehingga link belum dapat dibuka."
-    }
+    },
+    "closed": "Toko tutup",
+    "closedDay": "{day}: toko tutup. Pilih hari lain.",
+    "changeShort": "Ubah"
   },
   "bookingPage": {
     "title": "Buat janji servis",
@@ -2286,7 +2297,9 @@
     "notFoundHint": "Minta link yang baru ke toko.",
     "errorTitle": "Halaman belum terbuka",
     "errorHint": "Periksa koneksi internet, lalu coba lagi.",
-    "retry": "Coba lagi"
+    "retry": "Coba lagi",
+    "closedTitle": "Toko sedang tutup",
+    "closedHint": "Toko ini belum menerima janji dalam 14 hari ke depan. Tanyakan lewat WhatsApp kapan toko buka."
   },
   "aiIntake": {
     "title": "Servisan baru · belum disimpan",
@@ -3026,5 +3039,42 @@
       "accountLocked": "iCloud, Google, atau akun Mi",
       "other": "Tulis di keterangan"
     }
+  },
+  "storeHours": {
+    "title": "Jam buka toko",
+    "summary": "Hari dan jam toko buka, dan tanggal tutup",
+    "closedOn": "Hari toko tutup",
+    "closedHint": "Saat toko tutup, janji tidak dapat dibuat dan karyawan dihitung libur.",
+    "hours": "Jam buka",
+    "same": "Sama",
+    "perDay": "Berbeda per hari",
+    "open": "Buka",
+    "close": "Tutup",
+    "badTime": "Isi seperti 08.00.",
+    "badOrder": "Minimal 1 jam setelah buka.",
+    "noDay": "Toko harus buka paling sedikit satu hari.",
+    "save": "Simpan jam buka",
+    "saved": "Jam buka toko disimpan.",
+    "closures": "Tanggal tutup",
+    "noClosures": "Belum ada tanggal tutup. Tambahkan hari raya atau libur toko.",
+    "add": "Tambah",
+    "addTitle": "Tambah tanggal tutup",
+    "from": "Hari pertama tutup",
+    "to": "Hari terakhir tutup",
+    "range": "{from} sampai {to}",
+    "note": "Alasan (boleh kosong)",
+    "notePlaceholder": "Contoh: Hari raya",
+    "noDate": "Pilih hari pertama toko tutup.",
+    "addSave": "Simpan tanggal tutup",
+    "added": "Tanggal tutup disimpan: {days}.",
+    "affected": "{count} janji sudah dibuat pada tanggal ini. Setelah disimpan, hubungi pelanggannya di menu Servisan, bagian Janji.",
+    "booked": "{count} janji jatuh saat toko tutup. Hubungi pelanggannya di menu Servisan, bagian Janji.",
+    "remove": "Hapus",
+    "removeTitle": "Hapus tanggal tutup {days}?",
+    "removeMessage": "Hari dan jam buka yang biasa berlaku lagi pada tanggal itu.",
+    "keep": "Kembali",
+    "removed": "Tanggal tutup dihapus: {days}.",
+    "fixTimes": "Perbaiki jam yang berwarna merah.",
+    "savedBooked": "Jam buka toko disimpan. {count} pelanggan perlu dihubungi di Janji."
   }
 }

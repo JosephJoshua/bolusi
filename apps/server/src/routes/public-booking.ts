@@ -15,6 +15,7 @@ import {
   bookingRecorded,
   bookingRequestWrite,
   normalizeBookingCode,
+  readBookingPageHours,
   readBookingPageStore,
   REPAIR_BOOKING_ENTITY,
   REPAIR_OP,
@@ -87,7 +88,7 @@ async function readPage(
     .executeTakeFirst();
   const store = await readBookingPageStore(db as unknown as RepairDb, link, row?.name ?? '');
   if (store === null) throw new ApiError('NOT_FOUND');
-  return { store, now };
+  return { store, now, hours: await readBookingPageHours(db as unknown as RepairDb, link, now) };
 }
 
 export function createPublicBookingRouter(deps: ServerDeps) {

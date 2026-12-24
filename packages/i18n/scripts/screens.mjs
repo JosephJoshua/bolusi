@@ -187,6 +187,10 @@ const SCREEN_FILES = {
     [`${MODULES}/repair/screens/CancelFeesScreen.tsx`],
     [`${MODULES}/repair/desktop/Settings.tsx#CancelFeesSettings`],
   ],
+  storeHours: [
+    [`${MODULES}/repair/screens/StoreHoursScreen.tsx`],
+    [`${MODULES}/repair/desktop/StoreHours.tsx`],
+  ],
   uncollected: [
     [`${MODULES}/repair/screens/UncollectedDaysScreen.tsx`],
     [`${MODULES}/repair/desktop/Settings.tsx#UncollectedSettings`],

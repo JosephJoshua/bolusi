@@ -6,7 +6,17 @@
 import { z } from 'zod';
 
 import type { OperationDeclaration } from '@bolusi/core';
-import { zMediaRef, zMoneyIdr, zMsEpoch, zUuid, zUuidV7, zVideoRef } from '@bolusi/schemas';
+import {
+  addStoreDays,
+  zClosedDays,
+  zMediaRef,
+  zMoneyIdr,
+  zMsEpoch,
+  zStoreWeek,
+  zUuid,
+  zUuidV7,
+  zVideoRef,
+} from '@bolusi/schemas';
 
 import {
   intakeOptionsChangedApplier,
@@ -26,6 +36,9 @@ import {
   bookingConfirmedApplier,
   bookingPartSetApplier,
   bookingLinkSetApplier,
+  storeClosureAddedApplier,
+  storeClosureCancelledApplier,
+  storeHoursChangedApplier,
   bookingCancelledApplier,
   bookingChangedApplier,
   bookingMadeApplier,
@@ -103,6 +116,8 @@ import {
   REPAIR_STORE_REMINDERS_ENTITY,
   REPAIR_STORE_UNCOLLECTED_ENTITY,
   REPAIR_STORE_LATE_ENTITY,
+  REPAIR_STORE_CLOSURE_ENTITY,
+  REPAIR_STORE_HOURS_ENTITY,
   REPAIR_STORE_MESSAGES_ENTITY,
   REPAIR_STORE_SKILLS_ENTITY,
   REPAIR_BOOKING_ENTITY,
@@ -119,6 +134,7 @@ import {
 } from './constants.js';
 import { LINK_CODE_PATTERN, LINK_NONCE_PATTERN } from '../shared/link-code.js';
 import { isBookingHour } from './booking-machine.js';
+import { MAX_CLOSED_DAYS, MAX_CLOSED_NOTE } from './store-hours.js';
 import {
   INTAKE_OPTION_LISTS,
   MAX_LABEL,
@@ -149,6 +165,7 @@ import {
   messagesAgreedSetRule,
   priceChangeAskedRule,
   bookingArrivedRule,
+  storeClosureCancelledRule,
   bookingRequestedRule,
   bookingAnsweredRule,
   bookingPartSetRule,
@@ -526,6 +543,19 @@ export const storeUncollectedDaysChangedPayload = z
 export const storeLateDaysChangedPayload = z
   .object({ days: z.number().int().min(1).max(MAX_LATE_DAYS) })
   .strict();
+
+/** When the store is open each weekday, replacing the previous hours. */
+export const storeHoursChangedPayload = z.object({ week: zStoreWeek }).strict();
+
+/** Dates the store is closed, both included, and why. */
+export const storeClosureAddedPayload = zClosedDays
+  .extend({ note: z.string().trim().min(1).max(MAX_CLOSED_NOTE).nullable() })
+  .refine(
+    ({ fromDay, toDay }) => fromDay <= toDay && toDay < addStoreDays(fromDay, MAX_CLOSED_DAYS),
+    {
+      message: 'ends before it starts, or lasts too long',
+    },
+  );
 
 /** The most technicians one store's skill list names; far above any store's staff. */
 export const MAX_SKILLED_TECHNICIANS = 100;
@@ -1393,6 +1423,36 @@ export const repairOperations: Readonly<Record<string, OperationDeclaration<Repa
     permission: REPAIR_PERMISSION.setUncollectedDays,
     read: REPAIR_PERMISSION.read,
     entityType: REPAIR_STORE_LATE_ENTITY,
+  },
+  [REPAIR_OP.storeHoursChanged]: {
+    schemaVersion: 1,
+    payload: storeHoursChangedPayload,
+    reversal: 'Reversed by saving the previous hours again.',
+    apply: storeHoursChangedApplier,
+    rule: ownStoreSettingRule,
+    permission: REPAIR_PERMISSION.setUncollectedDays,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_STORE_HOURS_ENTITY,
+  },
+  [REPAIR_OP.storeClosureAdded]: {
+    schemaVersion: 1,
+    payload: storeClosureAddedPayload,
+    reversal: 'Taken away by repair.store_closure_cancelled.',
+    apply: storeClosureAddedApplier,
+    rule: null,
+    permission: REPAIR_PERMISSION.setUncollectedDays,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_STORE_CLOSURE_ENTITY,
+  },
+  [REPAIR_OP.storeClosureCancelled]: {
+    schemaVersion: 1,
+    payload: z.object({}).strict(),
+    reversal: 'Reversed by adding the dates again.',
+    apply: storeClosureCancelledApplier,
+    rule: storeClosureCancelledRule,
+    permission: REPAIR_PERMISSION.setUncollectedDays,
+    read: REPAIR_PERMISSION.read,
+    entityType: REPAIR_STORE_CLOSURE_ENTITY,
   },
   [REPAIR_OP.priceSaved]: {
     // Perlu dicek's margin check sets the price, from another store too (a store visit).

@@ -3,7 +3,7 @@
 // the rest; one opened, answered or reminded by WhatsApp, taken in, booked again or cancelled; and the
 // form that makes or changes one. Screens only draw it.
 import { formatDay, formatDayInText, formatDayTimeInText, formatTime } from '@bolusi/i18n';
-import { storeDayBounds } from '@bolusi/schemas';
+import { storeDayBounds, type StoreHours } from '@bolusi/schemas';
 import { useCallback, useMemo, useState } from 'react';
 
 import {
@@ -63,7 +63,10 @@ import {
   useRepairQuery,
   useRepairRuntime,
   useStoreDisplayName,
+  useStoreHours,
+  type RepairRuntime,
 } from './runtime.js';
+import { currentHours, openForHour } from './store-hours.js';
 
 const DAY_MS = 24 * HOUR_MS;
 /** How far back the list reads: customers who did not come lately, and what became of the others. */
@@ -101,9 +104,11 @@ export interface ListedBooking extends BookingRow {
    * The one step its row offers: a request to answer, a customer due today, or a message due. Null
    * for none, as while a customer thinks over another time.
    */
-  readonly next: 'confirm' | 'propose' | 'arrive' | 'remind' | null;
+  readonly next: 'confirm' | 'propose' | 'arrive' | 'remind' | 'change' | null;
   /** Their hour passed: they have not come yet, or nobody answered what they asked for in time. */
   readonly late: boolean;
+  /** The store is closed at that hour now, though it was agreed to or asked for: they must be told. */
+  readonly closed: boolean;
   /** Whether the part its repair needs is there; null for none needed, or none this person sees. */
   readonly partStanding: BookingPartStanding | null;
 }
@@ -160,8 +165,16 @@ function useWithParts(
 
 const NOTHING_LIVE: LiveSource = { subscribe: () => () => undefined };
 
-export function listedBooking(booking: BookingRow, now: number): ListedBooking {
+async function readCurrentHours(rt: Pick<RepairRuntime, 'query'>): Promise<StoreHours> {
+  return currentHours((await rt.query('storeHours', {})).rows[0]!);
+}
+
+export function listedBooking(booking: BookingRow, now: number, hours: StoreHours): ListedBooking {
   const status = bookingStatus(booking, now);
+  const closed =
+    (status === 'booked' || status === 'requested') &&
+    now < booking.at &&
+    !openForHour(hours, booking.at);
   return {
     ...booking,
     status,
@@ -170,8 +183,9 @@ export function listedBooking(booking: BookingRow, now: number): ListedBooking {
       booking.repairTypes.length === 0
         ? booking.problem
         : booking.repairTypes.map((type) => repairTypeLabel({ ...type, grade: null })).join(', '),
-    next: nextStep(booking, status, now),
+    next: nextStep(booking, status, closed, now),
     late: (status === 'booked' || status === 'requested') && now >= booking.at + HOUR_MS,
+    closed,
     partStanding: null,
   };
 }
@@ -181,14 +195,22 @@ export function listedBooking(booking: BookingRow, now: number): ListedBooking {
  * customer is the one to answer. Today's customers are taken in when they come. The day before, one not reminded yet is due a
  * message; so is one who did not come, until someone wrote to them about it.
  */
-function nextStep(booking: BookingRow, status: BookingStatus, now: number): ListedBooking['next'] {
+function nextStep(
+  booking: BookingRow,
+  status: BookingStatus,
+  closed: boolean,
+  now: number,
+): ListedBooking['next'] {
   const today = storeDayBounds(now);
   const reachable = whatsAppNumber(booking.customerPhone) !== null;
   if (status === 'requested') {
-    if (slotRefusal(booking.at, now) !== null) return 'propose';
+    if (closed || slotRefusal(booking.at, now) !== null) return 'propose';
     return booking.proposedAt === null ? 'confirm' : null;
   }
   if (status === 'booked') {
+    // Whoever comes when the store is closed is told so at once, not the day before; then, or with
+    // no number to write to, the time is what is left to change.
+    if (closed) return reachable && booking.remindedAt === null ? 'remind' : 'change';
     if (booking.at < today.end) return 'arrive';
     return reachable && booking.remindedAt === null && booking.at < today.end + DAY_MS
       ? 'remind'
@@ -255,6 +277,8 @@ const NONE: readonly ListedBooking[] = [];
 export interface Bookings {
   readonly query: QueryState<readonly ListedBooking[]>;
   readonly retry: () => void;
+  /** When the store is open, for a time to be picked. */
+  readonly hours: StoreHours;
   /** This person takes phones in, so they make and change bookings; others only read them. */
   readonly canBook: boolean;
   /** "Perlu dijawab" only where the store has a request to answer, or was looking at it. */
@@ -283,7 +307,7 @@ type LinkOf = (number: string, text: string) => string;
 
 /** False when WhatsApp did not open; null when the step itself was refused, as the runner says. */
 type SendMessage = (
-  booking: BookingRow,
+  booking: ListedBooking,
   open: (url: string) => Promise<unknown> | void,
   link?: LinkOf,
 ) => Promise<boolean | null>;
@@ -300,7 +324,10 @@ export function useBookings(now: () => number): Bookings {
     async (rt) => {
       const at = now();
       const from = storeDayBounds(at).start - HISTORY_DAYS * DAY_MS;
-      return (await rt.query('listBookings', { from })).rows.map((row) => listedBooking(row, at));
+      const hours = await readCurrentHours(rt);
+      return (await rt.query('listBookings', { from })).rows.map((row) =>
+        listedBooking(row, at, hours),
+      );
     },
     `bookings:${String(nonce)}:${String(tick)}`,
   );
@@ -323,6 +350,7 @@ export function useBookings(now: () => number): Bookings {
   return {
     query,
     retry,
+    hours: useStoreHours(),
     canBook,
     filters: BOOKING_FILTERS.filter(
       (one) => one !== 'requests' || filter === one || count(one) > 0,
@@ -466,8 +494,9 @@ export function useBookingsToday(now: () => number): BookingsToday {
     async (rt): Promise<BookingsToday> => {
       const at = now();
       const today = storeDayBounds(at);
+      const hours = await readCurrentHours(rt);
       const rows = (await rt.query('listBookings', { from: today.start })).rows.map((row) =>
-        listedBooking(row, at),
+        listedBooking(row, at, hours),
       );
       const expected = rows.filter((row) => row.status === 'booked' && row.at < today.end);
       return {
@@ -526,8 +555,8 @@ export function bookingMoves(
   const missed = booking.status === 'missed';
   const moves: BookingMove[] = [
     ...(booking.ticketId === null ? [] : ['ticket' as const]),
-    // An hour that went by cannot be agreed to.
-    ...(may.answer && !booking.late ? ['confirm' as const] : []),
+    // An hour that went by, or when the store is closed, cannot be agreed to.
+    ...(may.answer && !booking.late && !booking.closed ? ['confirm' as const] : []),
     ...(may.answer ? ['propose' as const] : []),
     // Turned down, there is nothing left but to tell them so.
     ...(may.resend && booking.status === 'cancelled' ? ['resend' as const] : []),
@@ -566,6 +595,13 @@ export function bookingMoveLabel(move: BookingMove, booking: ListedBooking): str
     case 'ticket':
       return tn('repair.booking.openTicket', { number: booking.ticketNumber ?? '' });
     case 'remind': {
+      if (booking.closed) {
+        return tn(
+          booking.remindedAt === null
+            ? 'repair.booking.contactLong'
+            : 'repair.booking.contactAgain',
+        );
+      }
       const missed = booking.status === 'missed';
       const again = booking.remindedAt !== null && (!missed || booking.remindedAt >= booking.at);
       if (missed) return tn(again ? 'repair.booking.contactAgain' : 'repair.booking.contactLong');
@@ -710,7 +746,10 @@ export function useBookingView(
   const [nonce, setNonce] = useState(0);
   const tick = useTick(CLOCK_MS);
   const query = useRepairQuery(
-    async (rt) => [listedBooking((await rt.query('getBooking', { bookingId })).rows[0]!, now())],
+    async (rt) => {
+      const booking = (await rt.query('getBooking', { bookingId })).rows[0]!;
+      return [listedBooking(booking, now(), await readCurrentHours(rt))];
+    },
     `booking:${bookingId}:${String(nonce)}:${String(tick)}`,
   );
   const booking = useWithParts(query.status === 'ready' ? query.data : NONE, now)[0] ?? null;
@@ -792,6 +831,8 @@ export interface BookingTimePick {
   readonly hours: readonly BookingHour[];
   readonly at: number | null;
   readonly setAt: (at: number) => void;
+  /** The store is closed on the day picked, or its hours that day are over. */
+  readonly closedDay: string | null;
   /** What to say when the day or the hour is still to pick, once that was checked. */
   readonly timeProblem: string | undefined;
 }
@@ -802,23 +843,34 @@ export interface BookingTimePick {
  */
 function useBookingTime(
   openedAt: number,
+  storeHours: StoreHours,
   booking: ListedBooking | null,
   { own, from, not }: { own: number | null; from: number | null; not: number | null },
   checked: boolean,
 ): BookingTimePick & { readonly moved: boolean } {
   const today = storeDayBounds(openedAt).start;
   const offered = (day: number): number[] =>
-    bookingHours(day, openedAt).filter((hour) => hour !== not);
+    bookingHours(day, openedAt, storeHours).filter((hour) => hour !== not);
   const [start] = useState(() => {
     if (own !== null) return storeDayBounds(own).start;
     if (from !== null && offered(from).length > 0) return storeDayBounds(from).start;
-    // Today while the store still has hours left, else tomorrow.
-    return offered(openedAt).length > 0 ? today : today + DAY_MS;
+    // Today while the store still has hours left, else the next day it is open.
+    for (let day = today; day <= today + MAX_BOOKING_DAYS * DAY_MS; day += DAY_MS) {
+      if (offered(day).length > 0) return day;
+    }
+    return today;
   });
   const [day, setDayStart] = useState<number | null>(start);
   const [at, setAt] = useState<number | null>(own);
+  const offersToday = offered(openedAt).length > 0 || start === today;
+  const offersTomorrow = offered(today + DAY_MS).length > 0 || start === today + DAY_MS;
+  // A closed day has no choice of its own: picked under "Hari lain", it stays there.
   const pickOf = (one: number): BookingDayPick =>
-    one === today ? 'today' : one === today + DAY_MS ? 'tomorrow' : 'other';
+    one === today && offersToday
+      ? 'today'
+      : one === today + DAY_MS && offersTomorrow
+        ? 'tomorrow'
+        : 'other';
   const [dayPick, setDayPick] = useState<BookingDayPick>(() => pickOf(start));
   const taken = useRepairQuery(
     async (rt) =>
@@ -845,10 +897,10 @@ function useBookingTime(
   };
   return {
     dayPicks: [
-      ...(offered(openedAt).length > 0 || start === today
-        ? [{ value: 'today' as const, label: formatDay(today, openedAt) }]
+      ...(offersToday ? [{ value: 'today' as const, label: formatDay(today, openedAt) }] : []),
+      ...(offersTomorrow
+        ? [{ value: 'tomorrow' as const, label: formatDay(today + DAY_MS, openedAt) }]
         : []),
-      { value: 'tomorrow', label: formatDay(today + DAY_MS, openedAt) },
       { value: 'other', label: tn('repair.booking.otherDay') },
     ],
     dayPick,
@@ -873,6 +925,10 @@ function useBookingTime(
     })),
     at,
     setAt,
+    closedDay:
+      day !== null && starts.length === 0
+        ? tn('repair.booking.closedDay', { day: bookingDayLabel(day, openedAt) })
+        : null,
     timeProblem:
       checked && at === null
         ? tn(day === null ? 'repair.booking.pickDay' : 'repair.booking.pickHour')
@@ -893,6 +949,7 @@ export interface ProposeTime {
 export function useProposeTime(
   booking: ListedBooking,
   now: () => number,
+  hours: StoreHours,
   send: { readonly open: (url: string) => Promise<unknown> | void; readonly link?: LinkOf },
   /** `opened` is false when WhatsApp could not be. */
   onSent: (opened: boolean) => void,
@@ -902,6 +959,7 @@ export function useProposeTime(
   const { propose, runner } = useBookingMessages(now);
   const { moved, ...time } = useBookingTime(
     openedAt,
+    hours,
     booking,
     { own: null, from: booking.at, not: booking.at },
     checked,
@@ -943,6 +1001,7 @@ export interface BookingForm extends BookingTimePick {
 export function useBookingForm(
   booking: ListedBooking | null,
   now: () => number,
+  hours: StoreHours,
   onSaved: (bookingId: string) => void,
 ): BookingForm {
   const runtime = useRepairRuntime();
@@ -960,6 +1019,7 @@ export function useBookingForm(
   const [checked, setChecked] = useState<readonly BookingFormPart[]>([]);
   const { moved, ...time } = useBookingTime(
     openedAt,
+    hours,
     booking,
     { own: moves ? null : booking.at, from: null, not: null },
     checked.includes('time'),
@@ -1034,9 +1094,19 @@ export interface BookingFlag {
 export function bookingFlag(
   row: Pick<
     ListedBooking,
-    'status' | 'remindedAt' | 'at' | 'late' | 'proposedAt' | 'requestedAt' | 'confirmedAt'
+    | 'status'
+    | 'remindedAt'
+    | 'at'
+    | 'late'
+    | 'closed'
+    | 'proposedAt'
+    | 'requestedAt'
+    | 'confirmedAt'
   >,
 ): BookingFlag | null {
+  if (row.closed) {
+    return { text: tn('repair.booking.closed'), tone: 'warning', icon: 'warning' };
+  }
   switch (row.status) {
     case 'requested':
       if (row.late) return { text: tn('repair.booking.askLate'), tone: 'warning', icon: 'warning' };
@@ -1065,15 +1135,18 @@ export function bookingFlag(
 
 /** Whether another time was proposed that the customer has not answered yet, nor let pass. */
 export function bookingWaitsReply(row: ListedBooking): boolean {
-  return row.status === 'requested' && row.proposedAt !== null && !row.late;
+  return row.status === 'requested' && row.proposedAt !== null && !row.late && !row.closed;
 }
 
 /** The one step a row offers: answer them, take them in, remind them, or ask them to come another time. */
-export function bookingStepLabel(row: Pick<ListedBooking, 'next' | 'status'>): string {
+export function bookingStepLabel(row: Pick<ListedBooking, 'next' | 'status' | 'closed'>): string {
   if (row.next === 'confirm') return tn('repair.booking.agree');
   if (row.next === 'propose') return tn('repair.booking.proposeShort');
   if (row.next === 'arrive') return tn('repair.booking.arrive');
-  return tn(row.status === 'missed' ? 'repair.booking.contact' : 'repair.booking.remind');
+  if (row.next === 'change') return tn('repair.booking.changeShort');
+  return tn(
+    row.status === 'missed' || row.closed ? 'repair.booking.contact' : 'repair.booking.remind',
+  );
 }
 
 /** Who wrote it down, answered, reminded the customer or cancelled it, and when. */

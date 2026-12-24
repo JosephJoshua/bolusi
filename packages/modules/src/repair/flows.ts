@@ -610,6 +610,7 @@ export function repairSettingsAccess(
   readonly intakeOptions: boolean;
   readonly cancelFees: boolean;
   readonly uncollected: boolean;
+  readonly storeHours: boolean;
   readonly messages: boolean;
   readonly whatsAppNumber: boolean;
   readonly printSettings: boolean;
@@ -620,6 +621,7 @@ export function repairSettingsAccess(
       places.servisan && (abilities.manageIntakeOptions || abilities.hideIntakeOptions),
     cancelFees: places.servisan && abilities.setCancelFees,
     uncollected: places.servisan && abilities.setUncollectedDays,
+    storeHours: places.servisan && abilities.setUncollectedDays,
     messages: places.servisan && abilities.setUncollectedDays,
     whatsAppNumber: places.servisan && abilities.linkWhatsApp,
     printSettings: places.servisan && abilities.setPrintSettings,

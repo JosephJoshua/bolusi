@@ -15,6 +15,7 @@ export const SETTINGS_SCREENS = [
   'roles',
   'cancelFees',
   'uncollected',
+  'storeHours',
   'messages',
   'whatsAppNumber',
   'skills',

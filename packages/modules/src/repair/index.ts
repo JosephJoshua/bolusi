@@ -83,6 +83,7 @@ export {
   MAX_WAITING_PER_STORE,
   bookingRecorded,
   bookingRequestWrite,
+  readBookingPageHours,
   readBookingPageStore,
   type BookingPageLink,
 } from './booking-request.js';

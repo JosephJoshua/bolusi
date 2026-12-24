@@ -25,6 +25,7 @@ import {
   type ReportReq,
   type ReportRes,
   type SignedOperation,
+  DEFAULT_STORE_WEEK,
 } from '@bolusi/schemas';
 import { sql, type Kysely } from 'kysely';
 import { afterEach, beforeEach, expect, inject, test } from 'vitest';
@@ -1291,6 +1292,24 @@ function journey(world: ChainWorld): OpSpec[] {
       entityType: 'repair_store_uncollected',
       entityId: world.storeId,
       payload: { days: 45 },
+    },
+    {
+      type: 'repair.store_hours_changed',
+      entityType: 'repair_store_hours',
+      entityId: world.storeId,
+      payload: { week: [null, ...DEFAULT_STORE_WEEK.slice(1)] },
+    },
+    {
+      type: 'repair.store_closure_added',
+      entityType: 'repair_store_closure',
+      entityId: id(0xc01),
+      payload: { fromDay: '2026-12-25', toDay: '2026-12-26', note: 'Hari raya' },
+    },
+    {
+      type: 'repair.store_closure_cancelled',
+      entityType: 'repair_store_closure',
+      entityId: id(0xc01),
+      payload: {},
     },
     {
       type: 'repair.store_late_days_changed',

@@ -21,6 +21,7 @@ import {
   type BpjsTerms,
 } from './bpjs.js';
 import type { AttendanceKind } from './attendance.js';
+import type { StoreHoursRecord } from '../repair/store-hours.js';
 import { demoAttendance } from './attendance-demo.js';
 import { payoutFigures, type PayoutFigures } from './commands.js';
 import {
@@ -79,6 +80,8 @@ export type DemoSaleWork = DemoPaidWork & Pick<EarnedSale, 'saleId' | 'saleNumbe
 
 export interface DemoPayOptions {
   readonly now: number;
+  /** When the made-up store is open. */
+  readonly storeHours?: (() => StoreHoursRecord) | undefined;
   /** The made-up store's clock, when other modules' demos share it. */
   readonly clock?: DemoClock | undefined;
   /** Budi, whom the lessons are about, has no kasbon and is not in the store today. */
@@ -629,6 +632,7 @@ export function demoPayRuntime(options: DemoPayOptions): PayPort & {
     now,
     actor,
     notify,
+    storeHours: options.storeHours,
     worksHere,
     nameOf,
     notInYet: settled ? ['u-siti', 'u-yosua', 'u-budi'] : undefined,

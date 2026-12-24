@@ -28,6 +28,7 @@ import {
   SlipSettings,
   MessagesSettings,
   WhatsAppNumberSettings,
+  StoreHoursSettings,
   UncollectedSettings,
   tn,
   useRepairRuntime,
@@ -96,6 +97,7 @@ export type SettingsPageKey =
   | 'stores'
   | 'fees'
   | 'uncollected'
+  | 'storeHours'
   | 'messages'
   | 'whatsAppNumber'
   | 'skills'
@@ -221,6 +223,9 @@ export function SettingsPage({
         part: t('core.settings.business'),
         title: tn('repair.board.title'),
         items: [
+          ...(repair.storeHours
+            ? [{ value: 'storeHours' as const, label: tn('repair.storeHours.title') }]
+            : []),
           ...(repair.cancelFees
             ? [{ value: 'fees' as const, label: tn('repair.fees.title') }]
             : []),
@@ -494,6 +499,8 @@ function Page({
       return <CancelFeesSettings onDirtyChange={onDirtyChange} />;
     case 'uncollected':
       return <UncollectedSettings onDirtyChange={onDirtyChange} />;
+    case 'storeHours':
+      return <StoreHoursSettings onDirtyChange={onDirtyChange} />;
     case 'messages':
       return <MessagesSettings onDirtyChange={onDirtyChange} onLinkNumber={onLinkNumber} />;
     case 'whatsAppNumber':

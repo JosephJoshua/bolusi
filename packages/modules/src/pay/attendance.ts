@@ -6,7 +6,7 @@
 // the store's start time and the grace the owner set with it, in store time (WIT).
 import { z } from 'zod';
 
-import { storeDayBounds, type Location } from '@bolusi/schemas';
+import { addStoreDays, storeDayBounds, type Location } from '@bolusi/schemas';
 
 /**
  * Minutes after the start time before a clock in counts as late, until the owner sets another
@@ -192,11 +192,6 @@ export const zLeaveKind = z.enum(LEAVE_KINDS);
 export const LEAVE_MAX_DAYS = 31;
 
 export const zLeaveDays = z.number().int().min(1).max(LEAVE_MAX_DAYS);
-
-/** The store day `days` after `day` (`2026-12-31` + 1 is `2027-01-01`). */
-export function addStoreDays(day: string, days: number): string {
-  return new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
-}
 
 /** The last day a leave covers. */
 export function leaveLastDay(leave: { readonly fromDay: string; readonly days: number }): string {

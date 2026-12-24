@@ -10,7 +10,6 @@ import enInventory from '../src/inventory/i18n/en.json' with { type: 'json' };
 import idInventory from '../src/inventory/i18n/id.json' with { type: 'json' };
 import { registerInventoryCatalog } from '../src/inventory/i18n.js';
 import { lowStockLines, sendLineCaption } from '../src/inventory/transfers/request-forms.js';
-import { closingOf } from '../src/repair/booking-machine.js';
 import { bookingPartStandings, bookingsNeedingParts } from '../src/repair/booking-part.js';
 import { readPartStandings } from '../src/repair/bookings-view.js';
 import type { BookingRow } from '../src/repair/bookings.queries.js';
@@ -186,7 +185,7 @@ describe('the part a booking needs', () => {
     await h.run('cancelBooking', { bookingId: cancelled }, h.cashierId);
     const scope = { tenantId: h.tenantId, storeId: h.storeId };
     const needing = (now: number) => bookingsNeedingParts(h.db as never, scope, now);
-    const closing = closingOf(tenOn(h, 1));
+    const closing = storeDayBounds(tenOn(h, 1)).end;
     expect((await needing(closing - 1)).map((one) => one.bookingId)).toEqual([missed]);
     expect(await needing(closing)).toEqual([]);
     expect(await waited(h, closing)).toEqual([]);

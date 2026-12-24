@@ -1,12 +1,13 @@
 // Who was at a store each day, worked out from its clocks and leave ("Absen"): the days as Absensi
 // lists them and each person's month. The screens and Tanya AI (server) read the same. NODE-SAFE.
 import { formatTime } from '@bolusi/i18n';
-import { STORE_UTC_OFFSET_MS, storeDayOf } from '@bolusi/schemas';
+import { STORE_UTC_OFFSET_MS, addStoreDays, storeDayOf } from '@bolusi/schemas';
 
-import { LEAVE_KINDS, addStoreDays, lateMinutes, type LeaveKind } from './attendance.js';
+import { LEAVE_KINDS, lateMinutes, type LeaveKind } from './attendance.js';
 import type { FarClock } from './attendance-flags.js';
 import type { AttendanceRead, ClockRow, LeaveRow } from './attendance-queries.js';
 import { tpay } from './i18n.js';
+import { wasClosed } from '../repair/store-hours.js';
 import { isDayOff, startFor } from './schedule.js';
 
 // ── one person's day ───────────────────────────────────────────────────────────────────────────
@@ -54,12 +55,14 @@ export interface AttendanceDay {
   readonly people: readonly PersonDay[];
 }
 
-/** What a day is judged by: the store's start times and each person's own week. */
-type Rules = Pick<AttendanceRead, 'starts' | 'schedules'>;
+/** What a day is judged by: the store's start times and closed days, and each person's own week. */
+type Rules = Pick<AttendanceRead, 'starts' | 'schedules' | 'hours'>;
 
 /** How late a first clock in was, by the person's start time in force when it was made. */
 function lateOf(firstIn: ClockRow | null, rules: Rules): number {
   if (firstIn === null) return 0;
+  // Whoever comes in on a day the store is closed helps out, and is not late.
+  if (wasClosed(rules.hours, storeDayOf(firstIn.at))) return 0;
   const start = startFor(rules.starts, rules.schedules, firstIn.userId, firstIn.at);
   return start === null ? 0 : lateMinutes(firstIn.at, start);
 }
@@ -198,7 +201,7 @@ export function attendanceDays(
       }
       // Missing only on a day that is over and that the store was open, for someone who had
       // started clocking here before it.
-      if (month !== null && clocked.size > 0 && day < month.today) {
+      if (month !== null && clocked.size > 0 && day < month.today && !wasClosed(read.hours, day)) {
         for (const person of month.staff) {
           const first = firstClock.get(person.id);
           if (here.has(person.id) || first === undefined || storeDayOf(first) >= day) continue;

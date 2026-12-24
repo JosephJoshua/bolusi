@@ -6,39 +6,29 @@
 import {
   PUBLIC_BOOKING_DAYS,
   STORE_UTC_OFFSET_MS,
-  storeClock,
   storeDayBounds,
+  type StoreHours,
 } from '@bolusi/schemas';
+
+import { openForHour } from './store-hours.js';
 
 export const HOUR_MS = 3_600_000;
 
-/** The first and last hour a booking may start, on the store's clock (WIT). */
-export const FIRST_BOOKING_HOUR = 8;
-export const LAST_BOOKING_HOUR = 21;
 /** How far ahead a booking may be made. */
 export const MAX_BOOKING_DAYS = 90;
 
-/** Whether `at` is a time a booking can start: a whole hour the store is open. */
+/** Whether `at` is a time a booking can start: a whole hour on the store's clock (WIT). */
 export function isBookingHour(at: number): boolean {
-  if ((at + STORE_UTC_OFFSET_MS) % HOUR_MS !== 0) return false;
-  const { hours } = storeClock(at);
-  return hours >= FIRST_BOOKING_HOUR && hours <= LAST_BOOKING_HOUR;
+  return (at + STORE_UTC_OFFSET_MS) % HOUR_MS === 0;
 }
 
-/** When the store closes on the day of `at`: a customer not in by then did not come. */
-export function closingOf(at: number): number {
-  return storeDayBounds(at).start + (LAST_BOOKING_HOUR + 1) * HOUR_MS;
-}
-
-/** The hours of the day `day` falls on that a booking can still be made for at `now`. */
-export function bookingHours(day: number, now: number): number[] {
+/** The hours of the day `day` falls on that a booking can still be made for at `now`:
+ * whole hours the store is open for. */
+export function bookingHours(day: number, now: number, hours: StoreHours): number[] {
   const { start } = storeDayBounds(day);
-  const hours: number[] = [];
-  for (let hour = FIRST_BOOKING_HOUR; hour <= LAST_BOOKING_HOUR; hour += 1) {
-    const at = start + hour * HOUR_MS;
-    if (slotRefusal(at, now) === null) hours.push(at);
-  }
-  return hours;
+  return Array.from({ length: 24 }, (_, hour) => start + hour * HOUR_MS).filter(
+    (at) => slotRefusal(at, now) === null && openForHour(hours, at),
+  );
 }
 
 /** Why a booking cannot be moved to or made for `at`; null when it can. The current hour still can. */
@@ -50,9 +40,9 @@ export function slotRefusal(at: number, now: number): 'bookingPast' | 'bookingTo
 
 /** The hours of the day `day` falls on that a customer may ask for on the store's page: only ones
  * still to begin, in its first days. */
-export function pageHours(day: number, now: number): number[] {
+export function pageHours(day: number, now: number, hours: StoreHours): number[] {
   const last = storeDayBounds(now).start + PUBLIC_BOOKING_DAYS * 24 * HOUR_MS;
-  return bookingHours(day, now).filter((at) => at > now && at < last);
+  return bookingHours(day, now, hours).filter((at) => at > now && at < last);
 }
 
 /** What decides a booking's state. */
@@ -68,7 +58,7 @@ export interface BookingFacts {
 
 /**
  * Asked for on the store's page and not agreed to yet, however long ago, so none goes unanswered;
- * still expected; not come by the store's closing; come, and taken in as a servisan; or cancelled.
+ * still expected; not come by the end of that day; come, and taken in as a servisan; or cancelled.
  * A customer who came anyway came, whoever cancelled the booking meanwhile.
  */
 export type BookingStatus = 'requested' | 'booked' | 'missed' | 'arrived' | 'cancelled';
@@ -82,13 +72,13 @@ export function bookingStatus(booking: BookingFacts, now: number): BookingStatus
   if (booking.arrivedAt !== null) return 'arrived';
   if (booking.cancelledAt !== null) return 'cancelled';
   if (isRequest(booking)) return 'requested';
-  return now >= closingOf(booking.at) ? 'missed' : 'booked';
+  return now >= storeDayBounds(booking.at).end ? 'missed' : 'booked';
 }
 
 /** Whether its customer may still come, so the part its repair needs is worth getting in. */
 export function bookingExpected(booking: BookingFacts, now: number): boolean {
   const status = bookingStatus(booking, now);
-  return status === 'booked' || (status === 'requested' && now < closingOf(booking.at));
+  return status === 'booked' || (status === 'requested' && now < storeDayBounds(booking.at).end);
 }
 
 /** The steps a booking's state decides. */

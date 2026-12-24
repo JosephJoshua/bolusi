@@ -2,7 +2,7 @@
 // forgot it asks from Absen, with the day, the time and why, and whoever keeps Absensi approves.
 // They may also add one for a colleague themselves, from that person's day. Each app only draws it.
 import { formatTime } from '@bolusi/i18n';
-import { STORE_UTC_OFFSET_MS, storeDayOf } from '@bolusi/schemas';
+import { STORE_UTC_OFFSET_MS, addStoreDays, storeDayOf } from '@bolusi/schemas';
 import { useState } from 'react';
 
 import { approvalByLine } from '../approvals/copy.js';
@@ -11,7 +11,7 @@ import type { ApprovalRow } from '../approvals/queries.js';
 import { useActionRunner } from '../screen-kit/index.js';
 
 import { clockAsked } from './approval-copy.js';
-import { addStoreDays, correctableAt, parseStartTime, type AttendanceKind } from './attendance.js';
+import { correctableAt, parseStartTime, type AttendanceKind } from './attendance.js';
 import type { ClockRow } from './attendance-queries.js';
 import { MAX_PAY_NOTE, PAY_APPROVAL_KIND } from './constants.js';
 import { setsAttendance } from './access.js';

@@ -1857,6 +1857,28 @@ export interface RepairStoreCancelFees {
   updatedBy: string;
 }
 
+export interface RepairStoreClosures {
+  createdAt: Int8;
+  createdBy: string;
+  fromDay: string;
+  id: string;
+  note: string | null;
+  storeId: string;
+  tenantId: string;
+  toDay: string;
+  voidedAt: Int8 | null;
+  voidedBy: string | null;
+}
+
+export interface RepairStoreHours {
+  id: string;
+  setAt: Int8;
+  setBy: string;
+  storeId: string;
+  tenantId: string;
+  weekJson: string;
+}
+
 export interface RepairStoreIntakeOptions {
   hiddenJson: string;
   list: string;
@@ -2731,6 +2753,8 @@ export interface DB {
   repairQuoteLines: RepairQuoteLines;
   repairStatusTexts: RepairStatusTexts;
   repairStoreCancelFees: RepairStoreCancelFees;
+  repairStoreClosures: RepairStoreClosures;
+  repairStoreHours: RepairStoreHours;
   repairStoreIntakeOptions: RepairStoreIntakeOptions;
   repairStoreLate: RepairStoreLate;
   repairStoreMessages: RepairStoreMessages;

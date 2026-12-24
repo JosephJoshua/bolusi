@@ -1149,6 +1149,7 @@ function CounterPages({
         return;
       case 'account':
       case 'uncollected':
+      case 'storeHours':
       case 'messages':
       case 'whatsAppNumber':
       case 'skills':

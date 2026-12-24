@@ -2127,6 +2127,9 @@ export default function App(props: AppProps): React.JSX.Element {
       case 'uncollected':
         page('uncollectedDays');
         return;
+      case 'storeHours':
+        page('storeHours');
+        return;
       case 'messages':
         page('automaticMessages');
         return;
@@ -3038,6 +3041,17 @@ export default function App(props: AppProps): React.JSX.Element {
                               section: tn('repair.board.title'),
                               testID: 'settings-section-repair',
                               rows: [
+                                ...(repairSettings.storeHours
+                                  ? [
+                                      {
+                                        icon: 'calendar' as const,
+                                        title: tn('repair.storeHours.title'),
+                                        summary: tn('repair.storeHours.summary'),
+                                        onOpen: () => setRoute('storeHours'),
+                                        testID: 'settings-store-hours',
+                                      },
+                                    ]
+                                  : []),
                                 ...(repairSettings.intakeOptions
                                   ? [
                                       {
@@ -3277,6 +3291,7 @@ export default function App(props: AppProps): React.JSX.Element {
                       (shellZone.route === 'intakeOptions' ||
                         shellZone.route === 'cancelFees' ||
                         shellZone.route === 'uncollectedDays' ||
+                        shellZone.route === 'storeHours' ||
                         shellZone.route === 'automaticMessages' ||
                         shellZone.route === 'whatsAppNumber' ||
                         shellZone.route === 'technicianSkills' ||
@@ -4407,6 +4422,7 @@ const MODULE_SURFACE_ROUTES: ReadonlySet<ShellRoute> = new Set([
   'intakeOptions',
   'cancelFees',
   'uncollectedDays',
+  'storeHours',
   'automaticMessages',
   'whatsAppNumber',
   'technicianSkills',

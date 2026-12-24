@@ -433,6 +433,31 @@ export interface RepairBookingLinksTable {
   setAt: number;
 }
 
+/** Each week of opening hours a store set, the latest in force. */
+export interface RepairStoreHoursTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  /** Seven days from Monday, each its opening and closing or null (@bolusi/schemas `zStoreWeek`). */
+  weekJson: string;
+  setBy: string;
+  setAt: number;
+}
+
+/** Dates a store is closed, kept once cancelled. */
+export interface RepairStoreClosuresTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  fromDay: string;
+  toDay: string;
+  note: string | null;
+  createdBy: string;
+  createdAt: number;
+  voidedBy: string | null;
+  voidedAt: number | null;
+}
+
 export interface RepairDatabase {
   phoneModels: PhoneModelsTable;
   repairCustomers: RepairCustomersTable;
@@ -460,4 +485,6 @@ export interface RepairDatabase {
   repairTicketMessages: RepairTicketMessagesTable;
   repairBookings: RepairBookingsTable;
   repairBookingLinks: RepairBookingLinksTable;
+  repairStoreHours: RepairStoreHoursTable;
+  repairStoreClosures: RepairStoreClosuresTable;
 }

@@ -4,7 +4,7 @@
  * approvals/demo.ts). Phones are taken in, repaired, cancelled, claimed and asked about in both
  * stores here, and every list and record must change the same way at each step.
  */
-import { storeDayBounds } from '@bolusi/schemas';
+import { DEFAULT_STORE_WEEK, storeDayBounds, storeDayOf } from '@bolusi/schemas';
 import { beforeAll, expect, test } from 'vitest';
 
 import { approvalsModule } from '../src/index.js';
@@ -24,6 +24,7 @@ import {
 
 type Fields = Readonly<Record<string, unknown>>;
 const HOUR = 3_600_000;
+const SUNDAYS_CLOSED = DEFAULT_STORE_WEEK.map((day, index) => (index === 6 ? null : day));
 const REASON = { reason: 'Permintaan pelanggan' };
 const BRAND = 'Ujimerek';
 const PHONE = { brand: BRAND, model: 'Uji 57', color: 'Hitam', imei: '356789104455660' };
@@ -85,6 +86,13 @@ const STEPS: Steps<TwinStore> = {
   // ── how the store works ──
   'cancel fees': (w) =>
     run(w, 'owner', 'setCancelFees', { beforeWork: 10_000, afterWork: 40_000, unrepairable: 0 }),
+  'store hours': (w) => run(w, 'owner', 'setStoreHours', { week: SUNDAYS_CLOSED }),
+  'closed dates': (w) =>
+    run(w, 'owner', 'addStoreClosure', {
+      fromDay: storeDayOf(hourOn(w, 9)),
+      toDay: storeDayOf(hourOn(w, 10)),
+      note: 'Hari raya',
+    }),
   'late days': (w) => run(w, 'owner', 'setLateDays', { days: 9 }),
   'uncollected days': (w) => run(w, 'owner', 'setUncollectedDays', { days: 21 }),
   'automatic messages': (w) =>
@@ -453,6 +461,7 @@ const WATCHED: Readonly<Record<string, Read>> = {
   printSettings: { of, query: 'printSettings' },
   uncollectedDays: { of, query: 'uncollectedDays' },
   lateDays: { of, query: 'lateDays' },
+  storeHours: { of, query: 'storeHours' },
   storeMessages: { of, query: 'storeMessages' },
   reminderSettings: { of, query: 'reminderSettings' },
   technicianSkills: { of, query: 'technicianSkills' },

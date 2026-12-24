@@ -4,11 +4,12 @@
  * step here is done in both stores, by the same person: they refuse for the same reason, or both
  * let it through and the servisan and the drawer end the same.
  */
-import { storeDayBounds } from '@bolusi/schemas';
+import { DEFAULT_STORE_WEEK, storeDayBounds, storeDayOf } from '@bolusi/schemas';
 import { expect, test } from 'vitest';
 
 import type { DemoRepairRole } from '../src/repair/demo.js';
 import { repairModule } from '../src/repair/index.js';
+import type { StoreHoursRecord } from '../src/repair/store-hours.js';
 import {
   ending,
   madeUpStore,
@@ -238,6 +239,7 @@ async function joined(
 }
 
 const HOUR = 3_600_000;
+const SUNDAYS_CLOSED = DEFAULT_STORE_WEEK.map((day, index) => (index === 6 ? null : day));
 /** 10.00 at the store, `days` from now. */
 const hourOn = (w: World, days: number) => storeDayBounds(w.now()).start + (days * 24 + 10) * HOUR;
 const book = async (w: World, over: Fields = {}) =>
@@ -1094,6 +1096,26 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   'a phone taken in with a hidden repair': async (w) => {
     await hide(w, 'repairTypes', ['screen']);
     return open(w, { device: OTHER_PHONE });
+  },
+  'the store hours set': async (w) => {
+    await w.repair('owner').run('setStoreHours', { week: SUNDAYS_CLOSED });
+    const { weeks, closures } = (await w.repair('owner').query('storeHours', {}))
+      .rows[0] as StoreHoursRecord;
+    // When it was set is each store's own moment.
+    return new Told([weeks.map((set) => set.week), closures]);
+  },
+  'the store hours set by the counter': (w) =>
+    w.repair('counter').run('setStoreHours', { week: SUNDAYS_CLOSED }),
+  'closed dates taken away twice': async (w) => {
+    const owner = w.repair('owner');
+    const day = storeDayOf(w.now() + 3 * 86_400_000);
+    const { closureId } = (await owner.run('addStoreClosure', {
+      fromDay: day,
+      toDay: day,
+      note: 'Hari raya',
+    })) as { closureId: string };
+    await owner.run('cancelStoreClosure', { closureId });
+    return owner.run('cancelStoreClosure', { closureId });
   },
   'the late days set': (w) => setting(w, ['setLateDays', { days: 9 }], 'lateDays'),
   'the late days set twice': (w) => twice(() => w.repair('owner').run('setLateDays', { days: 9 })),

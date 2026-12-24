@@ -100,7 +100,10 @@ const PROBLEM_KEY: Readonly<Record<RowProblem | ListProblem, RepairKey>> = {
 };
 
 /** Reports `dirty` to Settings as it changes, and clean again when the page goes. */
-function useReportDirty(dirty: boolean, onDirtyChange: RepairSettingsProps['onDirtyChange']): void {
+export function useReportDirty(
+  dirty: boolean,
+  onDirtyChange: RepairSettingsProps['onDirtyChange'],
+): void {
   const report = useRef(onDirtyChange);
   report.current = onDirtyChange;
   useEffect(() => {

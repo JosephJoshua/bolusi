@@ -2,18 +2,12 @@
 // same on the phone and the PC: who, which kind, from which day and for how many days, and why.
 // Each app only draws the form. Nothing here touches pay: a day away is only not counted missing.
 import { formatDay } from '@bolusi/i18n';
-import { STORE_UTC_OFFSET_MS, storeDayOf } from '@bolusi/schemas';
+import { STORE_UTC_OFFSET_MS, addStoreDays, storeDayOf } from '@bolusi/schemas';
 import { useState } from 'react';
 
 import { useActionRunner } from '../screen-kit/index.js';
 
-import {
-  LEAVE_KINDS,
-  LEAVE_MAX_DAYS,
-  addStoreDays,
-  leaveLastDay,
-  type LeaveKind,
-} from './attendance.js';
+import { LEAVE_KINDS, LEAVE_MAX_DAYS, leaveLastDay, type LeaveKind } from './attendance.js';
 import type { LeaveRow } from './attendance-queries.js';
 import { MAX_PAY_NOTE } from './constants.js';
 import { usePayRuntime, type PayPerson } from './runtime.js';

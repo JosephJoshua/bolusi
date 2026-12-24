@@ -1,7 +1,7 @@
 // The repair screens' runtime port (04 §7), the same pattern as notes: screens (phone and counter PC) read and write
 // through a small typed port the platform binds, never the database or the op log. The commands and
 // queries come straight from the module through `ModulePort`, so a new command needs no new wiring.
-import type { CustomerReply } from '@bolusi/schemas';
+import type { CustomerReply, StoreHours } from '@bolusi/schemas';
 
 import type { AutomaticStatus, AutomaticStatusOutcome } from './automatic-status.js';
 import type { CustomerRepliesReader } from './customer-replies.js';
@@ -39,6 +39,7 @@ import { DEPOSIT_METHOD, NO_METHOD, type PaymentDeposit } from '../money/payment
 import type { PaymentAccountRow } from '../money/queries.js';
 import type { HandoverQris } from './handover-payment.js';
 import { REPAIR_DOCUMENT_KIND } from './money-document.js';
+import { NO_HOURS_SET, currentHours, type StoreHoursRecord } from './store-hours.js';
 import type { repairModule } from './manifest.js';
 import { ShopWordsProvider, type SearchWordsPort } from '../screen-kit/shop-words.js';
 import { DownloadProvider, downloadsFor, type SaveFile } from '../screen-kit/download.js';
@@ -356,6 +357,20 @@ export function useLateLimit(reloadKey = 0): QueryState<{ readonly days: number 
     async (rt) => (await rt.query('lateDays', {})).rows[0]!,
     `lateDays:${String(reloadKey)}`,
   );
+}
+
+/** Everything the store recorded of its opening hours; `reloadKey` re-reads after a failure. */
+export function useStoreHoursRecord(reloadKey = 0): QueryState<StoreHoursRecord> {
+  return useRepairQuery(
+    async (rt) => (await rt.query('storeHours', {})).rows[0]!,
+    `storeHours:${String(reloadKey)}`,
+  );
+}
+
+/** When the store is open now and from now on; every day 08.00 to 22.00 until that is read. */
+export function useStoreHours(): StoreHours {
+  const read = useStoreHoursRecord();
+  return useMemo(() => currentHours(read.status === 'ready' ? read.data : NO_HOURS_SET), [read]);
 }
 
 /** Whether this store sends automatic WhatsApp messages; `reloadKey` re-reads after a failure. */

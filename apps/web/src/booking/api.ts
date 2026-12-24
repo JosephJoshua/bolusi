@@ -41,8 +41,8 @@ export async function fetchBookingPage(
     if (res.status === 404) return { kind: 'notFound' };
     if (!res.ok) return { kind: 'failed' };
     const page = (await res.json()) as Partial<PublicBookingPage> | null;
-    return typeof page?.now === 'number' && page.store !== undefined
-      ? { kind: 'found', page: { store: page.store, now: page.now } }
+    return typeof page?.now === 'number' && page.store !== undefined && page.hours !== undefined
+      ? { kind: 'found', page: { store: page.store, now: page.now, hours: page.hours } }
       : { kind: 'failed' };
   } catch {
     return { kind: 'failed' };

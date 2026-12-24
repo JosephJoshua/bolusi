@@ -15,6 +15,7 @@ export * from './catalog.js';
 export * from './handoff.js';
 export * from './repair-status.js';
 export * from './sales-order-page.js';
+export * from './store-hours.js';
 export * from './booking-page.js';
 export * from './qris.js';
 export * from './ai.js';

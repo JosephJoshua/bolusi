@@ -5,7 +5,8 @@ import { afterEach, describe, expect, test } from 'vitest';
 
 import { DomainError, refusalKeyOf } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
-import { STORE_UTC_OFFSET_MS, type SignedOperation } from '@bolusi/schemas';
+import { NO_HOURS_SET } from '../src/repair/store-hours.js';
+import { DEFAULT_STORE_WEEK, STORE_UTC_OFFSET_MS, type SignedOperation } from '@bolusi/schemas';
 
 import { PAY_OP, PAY_PERMISSION } from '../src/pay/index.js';
 import { leaveRecordedPayload } from '../src/pay/operations.js';
@@ -139,6 +140,7 @@ describe('late and far', () => {
         clock('f', 'Ani', 'in', at(8, 40) + 86_400_000),
       ],
       schedules: [],
+      hours: NO_HOURS_SET,
       leaves: [],
       firstClocks: [],
     };
@@ -192,6 +194,7 @@ describe('late and far', () => {
         clock('a14', 'Ani', at(8, 0) + 4 * day),
       ],
       schedules: [],
+      hours: NO_HOURS_SET,
       leaves: [
         {
           id: 'l1',
@@ -263,6 +266,7 @@ describe('late and far', () => {
       starts: [],
       clocks: [far],
       schedules: [],
+      hours: NO_HOURS_SET,
       leaves: [],
       firstClocks: [],
     };
@@ -307,6 +311,7 @@ describe('late and far', () => {
         clock('nine', at(9, 25) + 2 * day),
       ],
       schedules: [],
+      hours: NO_HOURS_SET,
       leaves: [],
       firstClocks: [],
     };
@@ -445,6 +450,7 @@ describe('a week of their own', () => {
       setting: { startMinutes: null, graceMinutes: 10, spot: null },
       starts: [],
       schedules: [{ userId: 'Ani', from: 0, week: week({ 4: 'off' }) }],
+      hours: NO_HOURS_SET,
       leaves: [],
       clocks: [
         clock('a10', 'Ani', at(8, 0)),
@@ -474,6 +480,49 @@ describe('a week of their own', () => {
     // Today is not over.
     expect(person('2026-12-12', 'Ani')).toMatchObject({ unclosed: false, inNow: true });
     expect(lateTallies(days).some((tally) => tally.absent > 0)).toBe(false);
+  });
+
+  test('nobody is missing or late on a day the store is closed; new hours leave earlier days alone', () => {
+    const closedFridays = {
+      from: at(8, 0) + day,
+      week: DEFAULT_STORE_WEEK.map((o, i) => (i === 4 ? null : o)),
+    };
+    const read = (hours: AttendanceRead['hours']): AttendanceRead => ({
+      setting: { startMinutes: 480, graceMinutes: 10, spot: null },
+      starts: [{ from: 0, startMinutes: 480, graceMinutes: 10 }],
+      schedules: [],
+      hours,
+      leaves: [],
+      clocks: [
+        clock('a10', 'Ani', at(8, 0)),
+        clock('b10', 'Budi', at(8, 0)),
+        clock('b11', 'Budi', at(9, 0) + day),
+      ],
+      firstClocks: [
+        { userId: 'Ani', at: at(8, 0) },
+        { userId: 'Budi', at: at(8, 0) },
+      ],
+    });
+    const friday = (hours: AttendanceRead['hours']) => {
+      const days = attendanceDays(read(hours), () => null, [], {
+        firstDay: '2026-12-01',
+        lastDay: '2026-12-31',
+        today: '2026-12-14',
+        staff: ['Ani', 'Budi'].map((id) => ({ id, name: id })),
+      });
+      const people = days.find((one) => one.day === '2026-12-11')!.people;
+      return {
+        missing: people.filter((one) => one.absent).map((one) => one.userId),
+        late: people.find((one) => one.userId === 'Budi')!.late,
+      };
+    };
+    expect(friday(NO_HOURS_SET)).toEqual({ missing: ['Ani'], late: 60 });
+    const holiday = { id: 'c', fromDay: '2026-12-11', toDay: '2026-12-12', note: null };
+    expect(friday({ weeks: [], closures: [holiday] })).toEqual({ missing: [], late: 0 });
+    expect(friday({ weeks: [closedFridays], closures: [] })).toEqual({ missing: [], late: 0 });
+    // Set the week after: that Friday the store was open.
+    const later = { ...closedFridays, from: at(8, 0) + 4 * day };
+    expect(friday({ weeks: [later], closures: [] })).toEqual({ missing: ['Ani'], late: 60 });
   });
 
   test('whoever keeps Absensi sets it for staff, never for themselves; anyone reads what they are judged by', async () => {

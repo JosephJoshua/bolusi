@@ -1474,12 +1474,21 @@ Agreed with the owner on 2026-12-16.
   request; staff confirm it or propose another time. A slot is a date and an hour, with
   how many are booked that hour and no cap. "Janji hari ini" sits on Servisan; arrival
   is one tap to a prefilled intake. The day before, staff get a WhatsApp reminder to send;
-  a booking still open at store close is "Tidak datang" and can be booked again. No DP; a
-  booking may raise a Permintaan for a missing part and shows when it arrived. Hours run
-  08.00 to 21.00, up to 90 days ahead, and a day closes at 22.00 store time.
+  a booking still open when its day ends is "Tidak datang" and can be booked again. No DP; a
+  booking may raise a Permintaan for a missing part and shows when it arrived. Hours are the
+  store's opening hours, up to 90 days ahead.
+- **Opening hours ("Jam buka toko", 2026-12-24, recommended options, the owner's answer
+  pending):** whoever sets the store's reminders, the owners unless a role says otherwise, sets
+  which weekdays it is closed, its hours, the same or per day, and dates it is closed (up to 31 days
+  each, with an optional reason only staff see). Until then it is open every day from 08.00 to
+  22.00. No booking is made, moved or agreed to for a time it is closed, on the store's page too. One
+  already made for then reads "Toko tutup": staff write to the customer, then change the time. On
+  a day it was closed nobody is "Tidak masuk" or late. A new week counts from the day it is set;
+  closed dates may be added for a day that is over.
 - **"Link janji":** one page per store, shared as a link or a QR code by anyone who takes phones
   in; an owner or Manajer turns it on, replaces it or turns it off. It shows the store's name,
-  address and number, never how busy an hour is, and offers the next 14 days. Requests come first
+  address and number, never how busy an hour is, and offers the open hours of the
+  next 14 days. Requests come first
   under "Perlu dijawab" and tell the staff by notification: "Setujui", "Usulkan jam lain" or
   "Tolak", each opening WhatsApp with the answer written. After another time is proposed, staff
   tap "Pelanggan setuju" once the customer agrees. One number has at most 3 requests waiting.
