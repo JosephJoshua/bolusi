@@ -69,9 +69,13 @@
     "storeHoursChanged": "Opening hours changed",
     "storeClosureAdded": "Closed dates added",
     "storeClosureCancelled": "Closed dates removed",
-    "deviceSentOut": "Sent to an outside technician",
-    "deviceCameBack": "Back from the outside technician",
-    "outsidePriced": "Outside technician’s price filled in"
+    "deviceSentOut": "Sent out for repair",
+    "deviceCameBack": "Back from outside repair",
+    "outsidePriced": "Outside repair price filled in",
+    "storeJobSent": "Phone sent to another store",
+    "storeJobTaken": "Phone from another store taken in",
+    "storeJobReturned": "Phone handed back to its store",
+    "storeJobClosed": "Repair at another store closed"
   },
   "action": {
     "assign": "Assign technician",
@@ -108,7 +112,7 @@
     "markLost": "Mark phone lost",
     "reopenCancelled": "Reopen",
     "markUnrepairable": "Can’t be repaired",
-    "sendOut": "Send to outside technician",
+    "sendOut": "Outside repair",
     "takeBack": "Phone is back"
   },
   "assign": {
@@ -140,7 +144,7 @@
       "missing": "Not found",
       "remind": "To remind",
       "review": "Ask for a review",
-      "outside": "With outside technician"
+      "outside": "Outside repair"
     },
     "clearSearch": "Clear search",
     "checkSync": "Check sync status",
@@ -163,7 +167,7 @@
       "missing": "Every phone was found at the last check.",
       "remind": "No customer to remind today.",
       "review": "No customer to ask for a review today.",
-      "outside": "No phones are with an outside technician."
+      "outside": "No phones are out for repair."
     },
     "missing": "Not found at the check",
     "reminded": "Reminded {count}x",
@@ -458,7 +462,7 @@
     "released": "Released",
     "lost": "Lost",
     "unrepairable": "Can’t be repaired",
-    "outside": "With outside technician"
+    "outside": "Outside repair"
   },
   "ticket": {
     "history": "History",
@@ -972,11 +976,16 @@
     "bookingClosed": "The store is closed then. Pick another day or hour.",
     "closureNotFound": "These closed dates are not this store’s.",
     "closureCancelled": "These closed dates were already removed.",
-    "outside": "This phone is still with an outside technician. Record that it is back first.",
+    "outside": "This phone is still out for repair. Record that it is back first.",
     "notOutside": "This phone is already in the store.",
     "outsideNotYours": "Only the counter or the technician holding this repair can send the phone out.",
-    "outsideOther": "The phone is with another outside technician now. Open the repair again.",
-    "outsideJobNotFound": "This outside repair was not found. Open the ticket again."
+    "outsideOther": "The phone is somewhere else for repair now. Open the repair again.",
+    "outsideJobNotFound": "This outside repair was not found. Open the ticket again.",
+    "outsidePriceTheirs": "This price follows the bill of the store that repaired it, so it cannot be changed here.",
+    "storeNotAShop": "That store takes no repairs. Pick another store.",
+    "storeJobNotFound": "This phone from another store was not found. Sync, then try again.",
+    "storeJobTakenBack": "The sending store already took this phone back.",
+    "storeJobPrice": "The price sent to the other store is not what this repair billed. Open the repair again."
   },
   "paper": {
     "title": "Slip paper",
@@ -1622,9 +1631,9 @@
       "photo": "Damage photo",
       "photoHint": "Damage photo · tap to enlarge"
     },
-    "outside": "Phones long with outside technicians",
+    "outside": "Phones long out for repair",
     "outsidePay": {
-      "title": "Outside technicians",
+      "title": "Outside repair price",
       "unpriced": "{name}’s price is not filled in",
       "owed": "{name} is not paid yet",
       "overpaid": "{name} was paid too much",
@@ -3108,7 +3117,7 @@
     "savedBooked": "Opening hours saved. {count} customers to contact in Bookings."
   },
   "outside": {
-    "title": "Send to outside technician",
+    "title": "Outside repair",
     "name": "Technician or shop name",
     "known": "Sent to before",
     "phone": "Technician’s phone number (optional)",
@@ -3117,7 +3126,7 @@
     "photo": "Photo of the phone",
     "needsName": "Write the name of the technician or shop first.",
     "submit": "Send phone",
-    "sent": "The phone is with the outside technician.",
+    "sent": "The phone was sent.",
     "row": "With {name} · {days} days",
     "rowToday": "With {name} · today",
     "from": "{device}, from {name}",
@@ -3132,16 +3141,16 @@
     "back": "The phone is back in the store.",
     "call": "Call",
     "cost": {
-      "title": "Outside technician’s price",
+      "title": "Outside repair price",
       "asks": "They charge",
       "free": "Free",
       "unknown": "Not known yet"
     },
     "costAmount": "Amount",
-    "needsCost": "Choose what the outside technician charges.",
+    "needsCost": "Choose what the outside repair costs.",
     "needsAmount": "Enter the amount.",
     "costSave": "Save price",
-    "costSaved": "Outside technician’s price saved.",
+    "costSaved": "Outside repair price saved.",
     "unpriced": "Not filled in",
     "unpaid": "Not paid yet",
     "left": "{amount} left to pay",
@@ -3152,5 +3161,31 @@
     "changeCost": "Change",
     "pay": "Pay technician",
     "payReason": "Outside repair {number}, {name}"
+  },
+  "storeJob": {
+    "who": "Who repairs it",
+    "place": {
+      "technician": "Outside technician",
+      "store": "Another store"
+    },
+    "which": "Store that repairs it",
+    "needsStore": "Pick the store that repairs it.",
+    "otherStore": "another store",
+    "from": "Phone from {name}",
+    "take": "Take in phone",
+    "all": "See all ({count} phones)",
+    "title": "Phones sent by another store",
+    "notTaken": "Not taken in there yet",
+    "taken": "Taken in there",
+    "repaired": "Repaired",
+    "unrepaired": "Not repaired",
+    "bill": "Bill from {name}",
+    "returning": "Phone sent back from",
+    "billLater": "Filled in by itself once that store records handing the phone over.",
+    "paysLater": "{name} pays later",
+    "debt": "The {amount} left is recorded as owed by {name}.",
+    "number": "Number at {name}",
+    "replaceTitle": "Take in the phone from the other store?",
+    "replaceConfirm": "Take in phone"
   }
 }

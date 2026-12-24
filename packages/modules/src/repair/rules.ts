@@ -22,6 +22,7 @@ import {
   REPAIR_UNDO_GRACE_MS,
   REPAIR_BOOKING_ENTITY,
   REPAIR_STORE_CLOSURE_ENTITY,
+  REPAIR_STORE_JOB_ENTITY,
   REPAIR_CUSTOMER_ENTITY,
   REPAIR_OP,
   REPAIR_PERMISSION,
@@ -94,6 +95,10 @@ import type {
   phonesCheckedPayload,
   slipPrintedPayload,
   statusLinkMadePayload,
+  storeJobClosedPayload,
+  storeJobReturnedPayload,
+  storeJobSentPayload,
+  storeJobTakenPayload,
   technicianAssignedPayload,
   ticketDetailsCorrectedPayload,
   ticketOpenedPayload,
@@ -110,6 +115,7 @@ import {
 } from './machine.js';
 import { pricesForModels, type PriceRow } from './price-rows.js';
 import type { RepairDatabase } from './schema.js';
+import { openStoreJob, storeJobHere, storeJobPrice } from './store-jobs.js';
 import { statusCodeFor } from './status-link.js';
 import type { MoneyDatabase } from '../money/schema.js';
 import { requireDeviceNumber } from '../shared/device-number.js';
@@ -222,6 +228,11 @@ export const REPAIR_REFUSALS = defineRefusals(
     'outsideNotYours',
     'outsideOther',
     'outsideJobNotFound',
+    'outsidePriceTheirs',
+    'storeNotAShop',
+    'storeJobNotFound',
+    'storeJobTakenBack',
+    'storeJobPrice',
     'phoneKept',
     'bookingNotFound',
     'bookingPast',
@@ -850,7 +861,8 @@ async function customerExists(db: Db, op: SignedOperation, customerId: string): 
 /** Whether a record with this id already exists anywhere the judging side can see. */
 async function idTaken(
   db: Db,
-  table: 'repairCustomers' | 'repairTickets' | 'repairQuoteLines' | 'repairBookings',
+  table:
+    'repairCustomers' | 'repairTickets' | 'repairQuoteLines' | 'repairBookings' | 'repairStoreJobs',
   id: string,
 ): Promise<boolean> {
   return (
@@ -2208,10 +2220,7 @@ export const deviceLostRule: Rule = async (op, ctx) => {
 export const deviceSentOutRule: Rule = async (op, { db, holdsPermission }) => {
   const ticket = await loadTicket(db, op);
   requireStep(ticket, 'sendOut', ticket, op.type);
-  if (await holdsPermission(op.userId, REPAIR_PERMISSION.intake)) return;
-  const technician = await holdsPermission(op.userId, REPAIR_PERMISSION.work);
-  if (technician && (ticket.technicianId === null || ticket.technicianId === op.userId)) return;
-  throw outsideNotYours(op);
+  await requireCounterOrHolder(op, holdsPermission, ticket);
 };
 
 /** Whoever is in the store when the phone comes back takes it in: the counter or any technician. */
@@ -2224,8 +2233,17 @@ export const deviceCameBackRule: Rule = async (op, { db, holdsPermission }) => {
   ) {
     throw outsideNotYours(op);
   }
-  const { from } = op.payload as { readonly from?: string };
-  if (from !== undefined && from !== ticket.outTo) {
+  const { from, storeJobId } = op.payload as {
+    readonly from?: string;
+    readonly storeJobId?: string | null;
+  };
+  // Back from another store it says which job of theirs, so their bill is what it costs.
+  const job = await openStoreJob(db, {
+    tenantId: op.tenantId,
+    storeId: storeOf(op),
+    ticketId: op.entityId,
+  });
+  if ((from !== undefined && from !== ticket.outTo) || (storeJobId ?? null) !== (job?.id ?? null)) {
     throw refuse('outsideOther', {
       code: 'VALIDATION_FAILED',
       details: { field: 'from', issue: 'the phone is not with them' },
@@ -2243,7 +2261,7 @@ export const outsidePricedRule: Rule = async (op, { db, holdsPermission }) => {
   const { jobId } = op.payload as { readonly jobId: string };
   const job = await db
     .selectFrom('repairOutsideJobs')
-    .select('id')
+    .select(['id', 'storeJobId'])
     .where('id', '=', jobId)
     .where('ticketId', '=', op.entityId)
     .where('storeId', '=', storeOf(op))
@@ -2254,9 +2272,137 @@ export const outsidePricedRule: Rule = async (op, { db, holdsPermission }) => {
       details: { entityType: REPAIR_TICKET_ENTITY, entityId: op.entityId },
     });
   }
+  // Another store's bill is its own to say; one it never recorded is filled in here.
+  if (job.storeJobId !== null && (await storeJobPrice(db, job.storeJobId)) !== null) {
+    throw refuse('outsidePriceTheirs', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'price', issue: 'the other store said what it costs' },
+    });
+  }
+  await requireCounterOrHolder(op, holdsPermission, ticket);
+};
+
+/** The counter, or the technician who holds the servisan (any technician when nobody does). */
+async function requireCounterOrHolder(
+  op: SignedOperation,
+  holdsPermission: Parameters<Rule>[1]['holdsPermission'],
+  ticket: Pick<TicketState, 'technicianId'>,
+): Promise<void> {
   if (await holdsPermission(op.userId, REPAIR_PERMISSION.intake)) return;
   const technician = await holdsPermission(op.userId, REPAIR_PERMISSION.work);
   if (technician && (ticket.technicianId === null || ticket.technicianId === op.userId)) return;
+  throw outsideNotYours(op);
+}
+
+function storeJobNotFound(op: Pick<SignedOperation, 'entityId'>): DomainError {
+  return refuse('storeJobNotFound', {
+    code: 'ENTITY_NOT_FOUND',
+    details: { entityType: REPAIR_STORE_JOB_ENTITY, entityId: op.entityId },
+  });
+}
+
+/** The job an op of the store that repairs it is about, as the store that sent it named both. */
+async function jobSentHere(db: Db, op: SignedOperation, fromStoreId: string) {
+  const job = await db
+    .selectFrom('repairStoreJobs')
+    .select(['takenTicketId', 'closedAt'])
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', fromStoreId)
+    .where('toStoreId', '=', storeOf(op))
+    .where('sentAt', 'is not', null)
+    .executeTakeFirst();
+  if (job === undefined) throw storeJobNotFound(op);
+  return job;
+}
+
+/**
+ * The phone just sent out goes to another of the business's shops: the servisan is this store's, its
+ * phone is out, and no other store has it. Whoever may send the phone out records it.
+ */
+export const storeJobSentRule: Rule = async (op, ctx) => {
+  const { db } = ctx;
+  const payload = payloadOf<Payload<typeof storeJobSentPayload>>(op);
+  if (await idTaken(db, 'repairStoreJobs', op.entityId)) {
+    throw alreadyRecorded('storeJobId', op.entityId);
+  }
+  // A store this side does not know yet is the server's to judge.
+  const kind = await ctx.storeKind(payload.toStoreId);
+  if (payload.toStoreId === storeOf(op) || (kind !== null && kind !== 'store')) {
+    throw refuse('storeNotAShop', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'toStoreId', issue: 'takes no servisan' },
+    });
+  }
+  const ticket = await loadTicket(db, { ...op, entityId: payload.ticketId });
+  const out = { tenantId: op.tenantId, storeId: storeOf(op), ticketId: ticket.id };
+  if (
+    ticket.outAt === null ||
+    ticket.ticketNumber !== payload.ticketNumber ||
+    (await openStoreJob(db, out)) !== null
+  ) {
+    throw invalidTransition(ticket, op.type, 'notOutside', 'the phone is not on its way there');
+  }
+  await requireCounterOrHolder(op, ctx.holdsPermission, ticket);
+};
+
+/** The other store takes the phone in, once, while the first has not taken it back. */
+export const storeJobTakenRule: Rule = async (op, { db }) => {
+  const { fromStoreId, ticketId } = payloadOf<Payload<typeof storeJobTakenPayload>>(op);
+  const job = await jobSentHere(db, op, fromStoreId);
+  if (job.takenTicketId !== null) throw alreadyRecorded('storeJobId', op.entityId);
+  if (job.closedAt !== null) {
+    throw refuse('storeJobTakenBack', { details: { entityId: op.entityId } });
+  }
+  const at = { tenantId: op.tenantId, storeId: storeOf(op), ticketId };
+  if ((await findTicket(db, { ...op, entityId: ticketId })) === undefined) {
+    throw notFound(REPAIR_TICKET_ENTITY, ticketId);
+  }
+  if ((await storeJobHere(db, at)) !== null) throw alreadyRecorded('ticketId', ticketId);
+};
+
+/** The other store gives the phone back: handed over, at what its servisan was charged. */
+export const storeJobReturnedRule: Rule = async (op, { db }) => {
+  const payload = payloadOf<Payload<typeof storeJobReturnedPayload>>(op);
+  const { takenTicketId } = await jobSentHere(db, op, payload.fromStoreId);
+  if (takenTicketId === null) throw storeJobNotFound(op);
+  const ticket = await loadTicket(db, { ...op, entityId: takenTicketId });
+  if (ticket.location !== 'returned') {
+    throw invalidTransition(ticket, op.type, 'notReturned', 'the phone has not been handed over');
+  }
+  const bill = await ticketBilled(db, { ...op, entityId: takenTicketId });
+  if (payload.price !== bill || payload.repaired !== (ticket.outcome === 'repaired')) {
+    throw refuse('storeJobPrice', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'price', issue: 'not what the servisan came to' },
+    });
+  }
+};
+
+/** The first store has the phone again, or closed its servisan: said once, by whoever may do it. */
+export const storeJobClosedRule: Rule = async (op, { db, holdsPermission }) => {
+  const { toStoreId } = payloadOf<Payload<typeof storeJobClosedPayload>>(op);
+  const job = await db
+    .selectFrom('repairStoreJobs')
+    .select(['ticketId', 'closedAt'])
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', storeOf(op))
+    .where('toStoreId', '=', toStoreId)
+    .executeTakeFirst();
+  if (job === undefined || job.ticketId === null) throw storeJobNotFound(op);
+  if (job.closedAt !== null) throw alreadyRecorded('storeJobId', op.entityId);
+  const ticket = await loadTicket(db, { ...op, entityId: job.ticketId });
+  if (ticket.outAt !== null && ticket.location === 'in_store') {
+    throw invalidTransition(ticket, op.type, 'outside', 'the phone is still there');
+  }
+  for (const permission of [
+    REPAIR_PERMISSION.intake,
+    REPAIR_PERMISSION.work,
+    REPAIR_PERMISSION.releaseDevice,
+  ]) {
+    if (await holdsPermission(op.userId, permission)) return;
+  }
   throw outsideNotYours(op);
 };
 
@@ -2605,7 +2751,14 @@ async function requirePaid(
     targetId: op.entityId,
     basis: (await ticketApprovalBasis(ctx.db, op)) ?? '',
   });
-  const permitted = permit !== null && permit >= balance;
+  // Another of the business's stores pays what it owes later without an owner's word each time: the
+  // debt stays on this servisan, and that store sees the same amount to pay.
+  const between = await storeJobHere(ctx.db, {
+    tenantId: op.tenantId,
+    storeId: storeOf(op),
+    ticketId: op.entityId,
+  });
+  const permitted = between !== null || (permit !== null && permit >= balance);
   if (!permitted && !(await ctx.holdsPermission(op.userId, MONEY_PERMISSION.extendCredit))) {
     throw refuse('unpaidOwnerOnly', {
       code: 'PERMISSION_DENIED',

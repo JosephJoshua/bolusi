@@ -1167,11 +1167,12 @@ export function bookingIntakeDraft(
   };
 }
 
-/** Whether both drafts were started from one servisan's claim, one booking or one answer (whose id it takes). */
+/** Whether both drafts were started from one servisan's claim, one booking, one phone from another store or one answer (whose id it takes). */
 export function sameIntakeSource(a: IntakeDraft, b: IntakeDraft): boolean {
   return (
     (a.claimOf !== null && a.claimOf.ticketId === b.claimOf?.ticketId) ||
     (a.bookingId !== null && a.bookingId === b.bookingId) ||
+    (a.storeJob !== null && a.storeJob.id === b.storeJob?.id) ||
     (a.ticketId !== undefined && a.ticketId === b.ticketId)
   );
 }
@@ -1183,6 +1184,9 @@ export function replacesIntakeText(draft: IntakeDraft): {
 } {
   if (draft.bookingId !== null) {
     return { title: 'repair.booking.replaceTitle', confirm: 'repair.booking.replaceConfirm' };
+  }
+  if (draft.storeJob !== null) {
+    return { title: 'repair.storeJob.replaceTitle', confirm: 'repair.storeJob.replaceConfirm' };
   }
   if (draft.claimOf !== null) {
     return {
@@ -1870,6 +1874,8 @@ const zIntakeDraft = z.strictObject({
   technicianId: z.string().nullable().default(null),
   /** The booking this customer came for; null for one who came without. */
   bookingId: z.string().nullable().default(null),
+  /** The phone another of the business's stores sent here; null for a customer's own. */
+  storeJob: z.strictObject({ id: z.string(), fromStoreId: z.string() }).nullable().default(null),
   /** The Tanya AI answer that filled it in; null for one started by hand. */
   aiTurnId: z.string().nullable().default(null),
   /** The whole price that was told to it; null when none was. */
@@ -1970,6 +1976,7 @@ export function emptyIntakeDraft(): IntakeDraft {
     messagesAgreed: null,
     technicianId: null,
     bookingId: null,
+    storeJob: null,
     aiTurnId: null,
     toldPrice: null,
   };
@@ -2414,5 +2421,6 @@ export function toOpenTicketInput(
     messagesAgreed: asksMessages(draft, true) ? draft.messagesAgreed : null,
     technicianId: draft.technicianId,
     bookingId: draft.bookingId,
+    storeJob: draft.storeJob,
   };
 }

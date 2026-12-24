@@ -53,6 +53,7 @@ import {
 } from '../../screen-kit/index.js';
 import { groupedRupiah } from '../../shared/rupiah.js';
 import type { OutsideJob } from '../outside-jobs.js';
+import type { StoreJobOut } from '../store-jobs.js';
 import { usePriceOutsideJob, type OutsidePriceForm } from '../outside-pay.js';
 
 import { useAssignMany, useAssignTechnician } from '../assign-technician.js';
@@ -733,41 +734,70 @@ export function SendDeviceOutStep({
       onClearError={runner.clearError}
       testID={testID}
     >
-      {form.known.length === 0 ? null : (
+      {form.places.length === 0 ? null : (
         <View style={styles.known}>
-          <Text style={styles.photoLabel}>{tn('repair.outside.known')}</Text>
-          <ChipWrap testID={`${testID}.known`}>
-            {form.known.map((who, index) => (
+          <SegmentedControl
+            options={form.places}
+            value={form.place}
+            onChange={form.setPlace}
+            testID={`${testID}.place`}
+          />
+        </View>
+      )}
+      {form.place === 'store' ? (
+        <View style={styles.known}>
+          <Text style={styles.photoLabel}>{tn('repair.storeJob.which')}</Text>
+          <ChipWrap testID={`${testID}.stores`}>
+            {form.shops.map((shop, index) => (
               <ToggleChip
-                key={who.name}
-                label={who.name}
-                selected={form.to === who.name}
-                onToggle={() => form.pick(form.to === who.name ? null : who.name)}
-                testID={`${testID}.known.${String(index)}`}
+                key={shop.id}
+                label={shop.name}
+                selected={form.store === shop.id}
+                onToggle={() => form.setStore(form.store === shop.id ? null : shop.id)}
+                testID={`${testID}.stores.${String(index)}`}
               />
             ))}
           </ChipWrap>
         </View>
+      ) : (
+        <>
+          {form.known.length === 0 ? null : (
+            <View style={styles.known}>
+              <Text style={styles.photoLabel}>{tn('repair.outside.known')}</Text>
+              <ChipWrap testID={`${testID}.known`}>
+                {form.known.map((who, index) => (
+                  <ToggleChip
+                    key={who.name}
+                    label={who.name}
+                    selected={form.to === who.name}
+                    onToggle={() => form.pick(form.to === who.name ? null : who.name)}
+                    testID={`${testID}.known.${String(index)}`}
+                  />
+                ))}
+              </ChipWrap>
+            </View>
+          )}
+          <TextInput
+            label={tn('repair.outside.name')}
+            value={form.to}
+            onChangeText={form.setTo}
+            autoCapitalize="words"
+            autoCorrect={false}
+            maxLength={200}
+            testID={`${testID}.name`}
+          />
+          <View style={repairStyles.gap}>
+            <TextInput
+              label={tn('repair.outside.phone')}
+              value={form.phone}
+              onChangeText={form.setPhone}
+              keyboardType="phone-pad"
+              errorMessage={form.phoneError}
+              testID={`${testID}.phone`}
+            />
+          </View>
+        </>
       )}
-      <TextInput
-        label={tn('repair.outside.name')}
-        value={form.to}
-        onChangeText={form.setTo}
-        autoCapitalize="words"
-        autoCorrect={false}
-        maxLength={200}
-        testID={`${testID}.name`}
-      />
-      <View style={repairStyles.gap}>
-        <TextInput
-          label={tn('repair.outside.phone')}
-          value={form.phone}
-          onChangeText={form.setPhone}
-          keyboardType="phone-pad"
-          errorMessage={form.phoneError}
-          testID={`${testID}.phone`}
-        />
-      </View>
       <View style={repairStyles.gap}>
         <TileGrid testID={`${testID}.grid`}>
           <PhotoSlot
@@ -806,13 +836,20 @@ export function TakeDeviceBackStep({
   onCancel,
   onRegisterDiscardGuard,
   from,
+  storeJob,
   testID = 'repair.takeBack',
 }: StepProps & {
+  /** The repair by another of the business's stores it comes back from; null for anyone else. */
+  readonly storeJob: StoreJobOut | null;
   /** Which phone and from whom (`outsideFrom`); null while the servisan is not read. */
   readonly from: string | null;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
-  const { runner, cost, note, setNote, dirty, submit } = useTakeDeviceBack(ticketId, onDone);
+  const { runner, cost, missing, bill, note, setNote, dirty, submit } = useTakeDeviceBack(
+    ticketId,
+    storeJob,
+    onDone,
+  );
   const discard = useDiscardConfirm({
     dirty: stale === null && dirty,
     onRegisterDiscardGuard,
@@ -825,8 +862,8 @@ export function TakeDeviceBackStep({
       onBack={() => discard.requestLeave(onCancel)}
       primaryLabel={tn('repair.outside.backSubmit')}
       onPrimary={submit}
-      primaryDisabled={cost.missing !== null}
-      primaryHint={cost.missing ?? undefined}
+      primaryDisabled={missing !== null}
+      primaryHint={missing ?? undefined}
       overlay={discard.overlay}
       busy={runner.busy}
       errorCode={runner.errorCode}
@@ -843,7 +880,14 @@ export function TakeDeviceBackStep({
         {tn('repair.outside.backExplain')}
       </Text>
       <Text style={styles.photoLabel}>{tn('repair.outside.cost.title')}</Text>
-      <OutsidePriceField form={cost} testID={`${testID}.cost`} />
+      {bill === null ? (
+        <OutsidePriceField form={cost} testID={`${testID}.cost`} />
+      ) : (
+        <View style={styles.bill} testID={`${testID}.bill`}>
+          {bill.amount === null ? null : <Text style={styles.billAmount}>{bill.amount}</Text>}
+          <Text style={repairStyles.muted}>{bill.note}</Text>
+        </View>
+      )}
       <View style={repairStyles.gap}>
         <TextInput
           label={tn('repair.outside.backNote')}
@@ -1907,6 +1951,8 @@ const styles = StyleSheet.create({
   claimReason: { marginBottom: space.lg },
   known: { marginBottom: space.md },
   from: { ...type.bodyBold, color: color.text, marginBottom: space.xs },
+  bill: { marginTop: space.xs, marginBottom: space.sm },
+  billAmount: { ...type.title, color: color.text },
   photosBelow: { marginTop: space.lg },
   photoLabel: { ...type.caption, color: color.textMuted },
   listedSection: { marginBottom: space['2xl'] },

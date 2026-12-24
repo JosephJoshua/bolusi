@@ -1271,6 +1271,7 @@ export interface RepairOutsideJobs {
   id: string | null;
   price: number | null;
   storeId: string;
+  storeJobId: string | null;
   technician: string;
   tenantId: string;
   ticketId: string;
@@ -1390,6 +1391,33 @@ export interface RepairStoreIntakeOptions {
   tenantId: string;
   updatedAt: number;
   updatedBy: string;
+}
+
+export interface RepairStoreJobs {
+  closedAt: number | null;
+  closedBy: string | null;
+  complaint: string | null;
+  deviceBrand: string | null;
+  deviceColor: string | null;
+  deviceImei: string | null;
+  deviceModel: string | null;
+  devicePasscode: string | null;
+  id: string | null;
+  note: string | null;
+  price: number | null;
+  repaired: number | null;
+  returnedAt: number | null;
+  returnedBy: string | null;
+  sentAt: number | null;
+  sentBy: string | null;
+  storeId: string;
+  takenAt: number | null;
+  takenBy: string | null;
+  takenTicketId: string | null;
+  tenantId: string;
+  ticketId: string | null;
+  ticketNumber: string | null;
+  toStoreId: string;
 }
 
 export interface RepairStoreLate {
@@ -2046,6 +2074,7 @@ export interface DB {
   repairStoreClosures: RepairStoreClosures;
   repairStoreHours: RepairStoreHours;
   repairStoreIntakeOptions: RepairStoreIntakeOptions;
+  repairStoreJobs: RepairStoreJobs;
   repairStoreLate: RepairStoreLate;
   repairStoreMessages: RepairStoreMessages;
   repairStorePrices: RepairStorePrices;

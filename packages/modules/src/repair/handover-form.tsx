@@ -9,9 +9,9 @@ import { useActionRunner } from '../screen-kit/index.js';
 import { REPAIR_PERMISSION } from './constants.js';
 import { ticketBalance, type HandoverDraft } from './flows.js';
 import { freeHandoverHintKey, useFreeHandover, type FreeHandover } from './free-handover.js';
+import type { RepairKey } from './i18n.js';
 import { useHandoverChecks } from './handover-checks.js';
 import { payLaterHintKey, useHandoverPayment, type HandoverPayment } from './handover-payment.js';
-import type { RepairKey } from './i18n.js';
 import type { TicketDetailRow } from './queries.js';
 import { freeHandoverNeedsOwner } from './rules.js';
 import {
@@ -36,6 +36,8 @@ export type HandoverTicket = Pick<
   | 'refunds'
   | 'claimOfTicketId'
   | 'ticketNumber'
+  | 'customerName'
+  | 'forStore'
 >;
 
 /**
@@ -92,6 +94,7 @@ export function useHandoverForm(
     qris,
     useCustomerDeposit(ticket?.customerId ?? null),
     restored?.payment,
+    ticket === undefined || ticket.forStore === null ? null : ticket.customerName,
   );
   const checks = useHandoverChecks(ticket, restored?.ticked);
   const free = useFreeHandover(ticketId);

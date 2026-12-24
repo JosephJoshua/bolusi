@@ -167,9 +167,10 @@ export function useOutsideJobs(
         day: formatDayInText(job.backAt),
       }),
       paid: outsidePaidLine(known),
-      priceLabel: says
-        ? tn(job.price === null ? 'repair.outside.fillCost' : 'repair.outside.changeCost')
-        : null,
+      priceLabel:
+        says && !job.theirBill
+          ? tn(job.price === null ? 'repair.outside.fillCost' : 'repair.outside.changeCost')
+          : null,
       pays:
         job.price !== null && known.paid !== null && known.paid < job.price
           ? outsidePrefill({

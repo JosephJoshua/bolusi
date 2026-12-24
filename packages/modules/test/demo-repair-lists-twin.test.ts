@@ -575,8 +575,14 @@ async function level<W extends TwinStore>(w: W): Promise<W> {
   return levelled(w);
 }
 
-/** Reads that answer the same whatever is done in the store. */
-const UNMOVED = ['searchDeviceModels', 'findDeviceModel', 'intakeHints', 'nextTicketCounter'];
+/** Reads that answer the same whatever is done in the store; `storeJobs` is another store's doing. */
+const UNMOVED = [
+  'searchDeviceModels',
+  'findDeviceModel',
+  'intakeHints',
+  'nextTicketCounter',
+  'storeJobs',
+];
 
 let real: Readonly<Record<string, Shown>>;
 let madeUp: Readonly<Record<string, Shown>>;

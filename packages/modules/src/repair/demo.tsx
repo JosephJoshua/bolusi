@@ -9,6 +9,7 @@
  */
 import {
   DEMO_LOST_SETTLEMENT_ID,
+  DEMO_OTHER_STORES,
   DEMO_STORE_ID,
   DEMO_VOIDED_ARRIVAL_ID,
 } from '../inventory/transfers/demo.js';
@@ -191,6 +192,7 @@ import type {
   TicketPhotoRow,
 } from './queries.js';
 import { outsideJobStage } from './outside-jobs.js';
+import type { StoreJobRow } from './store-jobs.js';
 import { outsideNames, standardCancelFee, unrepairableFee } from './queries.js';
 import type { RepairPrinting, RepairRuntime } from './runtime.js';
 import type { WhatsAppNumberPort } from './whatsapp-number.js';
@@ -659,6 +661,8 @@ function ticket(spec: {
     reduced: 0,
     slipPrints: { intake: 1, handover: 0 },
     outsideJobs: [],
+    storeJob: null,
+    forStore: null,
     refunds: spec.refunds ?? [],
     deposit: null,
     givenBack: [],
@@ -1259,6 +1263,11 @@ export function demoMessaging(search: string): boolean {
   return new URLSearchParams(search).get('whatsapp') === '1';
 }
 
+/** Whether a preview URL's other stores send phones here and repair this one's (`?stores=1`). */
+export function demoBetweenStores(search: string): boolean {
+  return new URLSearchParams(search).get('stores') === '1';
+}
+
 /** Whether a preview URL opens a store before its first day (`?new=1`). */
 export function demoNewStore(search: string): boolean {
   return new URLSearchParams(search).get('new') === '1';
@@ -1418,6 +1427,11 @@ export interface DemoRepairOptions {
    * twice), which would contradict what a lesson says of the same person.
    */
   readonly settled?: boolean | undefined;
+  /**
+   * Another store sent a phone here to repair, and one sent to another store is repaired and billed
+   * by it at once. Left out, none is on its way and a phone sent there waits to be taken in.
+   */
+  readonly betweenStores?: boolean | undefined;
   /** The store sends WhatsApp messages by itself, and two did not arrive. */
   readonly messaging?: boolean | undefined;
   /**
@@ -1586,6 +1600,7 @@ export function demoRepairRuntime(
     newHere = false,
     settled = false,
     messaging = false,
+    betweenStores = false,
     offers = () => true,
     practising,
   }: DemoRepairOptions = {},
@@ -1599,7 +1614,7 @@ export function demoRepairRuntime(
   /** Whether they hold an owner's power, as the rules ask it (money/rules.ts). */
   const holdsOwnerPower = (userId: string): boolean =>
     OWNER_POWER_PERMISSIONS.some((permission) => may(userId, permission));
-  const seeded = [...seedTickets(settled), ...(volume === 'store' ? storeTickets() : [])].map(
+  let seeded = [...seedTickets(settled), ...(volume === 'store' ? storeTickets() : [])].map(
     (one): TicketDetailRow =>
       messaging && one.location === 'in_store' && one.customerPhone !== null
         ? { ...one, messagesAgreed: true, failedMessage: UNDELIVERED.get(one.id) ?? null }
@@ -1615,6 +1630,23 @@ export function demoRepairRuntime(
   };
   /** Customers added at the till, whether a phone of theirs came in since or not. */
   const tillCustomers: DemoCustomer[] = [];
+  if (betweenStores) {
+    // A phone another store sent, repaired here and waiting to go back to it.
+    seeded = seeded.map((t) =>
+      t.id === 't-4'
+        ? {
+            ...t,
+            customerName: DEMO_OTHER_STORES[0].name,
+            customerPhone: null,
+            forStore: {
+              id: 'job-0',
+              fromStoreId: DEMO_OTHER_STORES[0].id,
+              ticketNumber: 'M2K-0031',
+            },
+          }
+        : t,
+    );
+  }
   let tickets = [...seeded, ...historyTickets(Math.max(0, ticketCount - seeded.length))];
   let counter = 14;
   let options: IntakeOptionSettings = { lists: DEFAULT_INTAKE_OPTIONS, hidden: NOTHING_HIDDEN };
@@ -1669,6 +1701,24 @@ export function demoRepairRuntime(
     partInBarang: (itemId) => inventory.demoItem(itemId),
     addedParts: () => inventory.demoAddedParts(),
   });
+  let incoming: readonly StoreJobRow[] = betweenStores
+    ? [
+        {
+          id: 'job-1',
+          fromStoreId: DEMO_OTHER_STORES[1].id,
+          ticketNumber: 'M4R-0087',
+          deviceBrand: 'Samsung',
+          deviceModel: 'Galaxy A54',
+          deviceColor: 'Hitam',
+          deviceImei: null,
+          devicePasscode: null,
+          complaint: 'Mati total setelah kena air',
+          note: 'Pelanggan minta data tidak dihapus',
+          sentAt: now - 5 * HOUR,
+          customerId: null,
+        },
+      ]
+    : [];
   const storeHours = demoStoreHours({ now: () => now, notify });
   const bookings = demoBookings({
     now,
@@ -2126,6 +2176,7 @@ export function demoRepairRuntime(
     nextTicketCounter: () => page([{ counter }]),
     intakeOptionSettings: () => page([options]),
     cancelFees: () => page([cancelFees]),
+    storeJobs: () => page(incoming),
     outsideTechnicians: () =>
       page(
         outsideNames(
@@ -2141,10 +2192,12 @@ export function demoRepairRuntime(
         tickets
           .filter((t) => input['ticketId'] == null || t.id === input['ticketId'])
           .flatMap((t) =>
-            t.outsideJobs.map((job) => {
-              const money = { price: job.price, paid: ledger.paidOnOutsideJob(job.id) };
+            t.outsideJobs.map(({ id, technician, backAt, price }) => {
+              const money = { price, paid: ledger.paidOnOutsideJob(id) };
               return {
-                ...job,
+                id,
+                technician,
+                backAt,
                 ...money,
                 ticketId: t.id,
                 ticketNumber: t.ticketNumber,
@@ -2386,6 +2439,12 @@ export function demoRepairRuntime(
         const reference = (input['downPaymentReference'] ?? null) as string | null;
         ledger.judgePayments([{ account, amount: paidDown, reference }], existing?.id ?? null);
       }
+      const storeJob = (input['storeJob'] ?? null) as { id: string; fromStoreId: string } | null;
+      const sentHere = incoming.find((job) => job.id === storeJob?.id);
+      if (storeJob !== null && sentHere === undefined) {
+        throw REPAIR_REFUSALS.refuse('storeJobNotFound', { code: 'ENTITY_NOT_FOUND' });
+      }
+      incoming = incoming.filter((job) => job !== sentHere);
       const bookingId = (input['bookingId'] ?? null) as string | null;
       if (bookingId !== null) bookings.arrived(bookingId, { id, number });
       counter += 1;
@@ -2421,6 +2480,14 @@ export function demoRepairRuntime(
         peripherals: input['peripherals'] as TicketDetailRow['peripherals'],
         repairTypes,
         claimOfTicketId: claimOf,
+        forStore:
+          sentHere === undefined
+            ? null
+            : {
+                id: sentHere.id,
+                fromStoreId: sentHere.fromStoreId,
+                ticketNumber: sentHere.ticketNumber,
+              },
         intakePhotos: photos.map(({ slot, label }) => ({ slot, label })),
         estimatedReadyAt: input['estimatedReadyAt'] as number | null,
         createdAt: openedAt,
@@ -3003,7 +3070,8 @@ export function demoRepairRuntime(
         unpaidReason: (input['unpaidReason'] ?? null) as string | null,
         permits: {
           free: permit('repair.freeHandover') !== undefined,
-          later: permit('repair.payLater') ?? 0,
+          // Another of the business's stores pays later without asking an owner.
+          later: t.forStore === null ? (permit('repair.payLater') ?? 0) : Number.MAX_SAFE_INTEGER,
         },
       });
       const paidNow = payments.reduce((sum, payment) => sum + payment.amount, 0);
@@ -3072,6 +3140,10 @@ export function demoRepairRuntime(
         throw REPAIR_REFUSALS.refuse('outsideNotYours', { code: 'PERMISSION_DENIED' });
       }
       const takes = input['takes'] === true && t.technicianId === null;
+      const toStoreId = (input['toStoreId'] ?? null) as string | null;
+      if (toStoreId === DEMO_STORE_ID) {
+        throw REPAIR_REFUSALS.refuse('storeNotAShop', { code: 'VALIDATION_FAILED' });
+      }
       const photo = input['photo'] as MediaRef;
       const sentTo = String(input['to']);
       const phone = (input['phone'] ?? null) as string | null;
@@ -3088,6 +3160,21 @@ export function demoRepairRuntime(
           outTo: sentTo,
           outPhone: sentPhone,
           outByName: actor.name,
+          storeJob:
+            toStoreId === null
+              ? null
+              : {
+                  id: `${t.id}-job-${String(t.outsideJobs.length + 1)}`,
+                  toStoreId,
+                  ...(betweenStores
+                    ? {
+                        takenAt: clock.tick(),
+                        returnedAt: clock.tick(),
+                        price: 350_000,
+                        repaired: true,
+                      }
+                    : { takenAt: null, returnedAt: null, price: null, repaired: null }),
+                },
           photos: [...t.photos, photoRow(sentOutPhotoSlot(photo.mediaId), photo)],
         },
         { sentTo, sentPhone, note: String(input['note'] ?? '') },
@@ -3101,7 +3188,8 @@ export function demoRepairRuntime(
     takeDeviceBack: (input) => {
       const t = find(String(input['ticketId']));
       demoStep('takeBack', t);
-      const price = (input['price'] ?? null) as number | null;
+      const price =
+        t.storeJob === null ? ((input['price'] ?? null) as number | null) : t.storeJob.price;
       const from = t.outTo ?? '';
       return update(
         t.id,
@@ -3111,6 +3199,7 @@ export function demoRepairRuntime(
           outTo: null,
           outPhone: null,
           outByName: null,
+          storeJob: null,
           outsideJobs: [
             ...t.outsideJobs,
             {
@@ -3118,6 +3207,7 @@ export function demoRepairRuntime(
               technician: from,
               backAt: clock.tick(),
               price,
+              theirBill: t.storeJob !== null && price !== null,
             },
           ],
         },
@@ -3134,6 +3224,9 @@ export function demoRepairRuntime(
       if (!t.outsideJobs.some((job) => job.id === jobId)) {
         throw REPAIR_REFUSALS.refuse('outsideJobNotFound', { code: 'VALIDATION_FAILED' });
       }
+      if (t.outsideJobs.some((job) => job.id === jobId && job.theirBill)) {
+        throw REPAIR_REFUSALS.refuse('outsidePriceTheirs', { code: 'VALIDATION_FAILED' });
+      }
       const price = Number(input['price']);
       return update(
         t.id,
@@ -3149,7 +3242,7 @@ export function demoRepairRuntime(
       return update(
         t.id,
         'repair.device_lost',
-        { location: 'lost' },
+        { location: 'lost', storeJob: null },
         typeof settlement === 'string'
           ? { reason: String(input['reason']), settlement }
           : { reason: String(input['reason']) },

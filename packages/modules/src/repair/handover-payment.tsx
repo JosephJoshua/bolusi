@@ -40,6 +40,8 @@ export interface HandoverPayment {
   readonly unpaid: boolean;
   /** Whether this person may leave it unpaid, or where asking stands. */
   readonly access: PayLaterAccess;
+  /** The business's other store whose phone this is, which pays later; null for a customer's own. */
+  readonly between: string | null;
   /** This person's Bayar nanti limit, null when they have none. */
   readonly limit: number | null;
   readonly togglePayLater: () => void;
@@ -99,17 +101,28 @@ export function useHandoverPayment(
   deposit: PaymentDeposit | null,
   /** A kept handover's payment, restored as it was entered. */
   restored?: HandoverPaymentDraft | null,
+  /**
+   * The name of the business's other store whose phone this is: it pays its bill later unless the
+   * counter takes the money now, and no owner is asked.
+   */
+  between: string | null = null,
 ): HandoverPayment {
   const runtime = useRepairRuntime();
   // Someone who cannot do it at all has no limit to show (`limitOf` reads it as 0).
-  const limit = runtime.hasPermission(MONEY_PERMISSION.extendCredit)
-    ? runtime.limitOf(MONEY_PERMISSION.extendCredit)
-    : null;
-  const access = usePayLaterAccess(ticketId, due, limit);
+  const limit =
+    between === null && runtime.hasPermission(MONEY_PERMISSION.extendCredit)
+      ? runtime.limitOf(MONEY_PERMISSION.extendCredit)
+      : null;
+  const asked = usePayLaterAccess(ticketId, due, limit);
+  const access: PayLaterAccess = between === null ? asked : { kind: 'own' };
   // Null until the counter touches the payment: the first line follows what is due as it loads.
   const [typedLines, setLines] = useState<readonly PaymentLine[] | null>(restored?.lines ?? null);
-  const [payLater, setPayLater] = useState(restored?.payLater ?? false);
-  const [unpaidReason, setUnpaidReason] = useState(restored?.unpaidReason ?? '');
+  // Null until touched: the servisan, and so whose phone it is, may still be loading.
+  const [chosenLater, setPayLater] = useState<boolean | null>(restored?.payLater ?? null);
+  const [typedReason, setUnpaidReason] = useState<string | null>(restored?.unpaidReason ?? null);
+  const payLater = chosenLater ?? between !== null;
+  const unpaidReason =
+    typedReason ?? (between === null ? '' : tn('repair.storeJob.paysLater', { name: between }));
   const keys = useRef(lastLineNumber(restored?.lines ?? []));
   const qris = useQrisCheckout({
     ...qrisInput,
@@ -141,6 +154,7 @@ export function useHandoverPayment(
     unpaid,
     access,
     limit,
+    between,
     togglePayLater: () => setPayLater(!unpaid),
     unpaidReason,
     setUnpaidReason,
@@ -149,7 +163,7 @@ export function useHandoverPayment(
       !waiting &&
       qris.blocking === 0 &&
       (due === 0 || (unpaid ? allowed && unpaidReason.trim() !== '' : entry.complete)),
-    touched: typedLines !== null || unpaidReason.trim() !== '',
+    touched: typedLines !== null || (typedReason ?? '').trim() !== '',
     input: {
       payments: unpaid ? [] : [...entry.payments],
       unpaidReason: unpaid ? unpaidReason : null,
@@ -166,13 +180,16 @@ export function useHandoverPayment(
 
 /** What the Bayar nanti part says under the reason, line by line, the same on the phone and PC. */
 export function payLaterLines(
-  payment: Pick<HandoverPayment, 'access' | 'limit'>,
+  payment: Pick<HandoverPayment, 'access' | 'limit' | 'between'>,
   due: number,
 ): readonly { readonly id: string; readonly text: string }[] {
-  const { access, limit } = payment;
+  const { access, limit, between } = payment;
   const debt = {
     id: 'debt',
-    text: tn('repair.handover.payLaterNote', { amount: formatMoney(due) }),
+    text:
+      between === null
+        ? tn('repair.handover.payLaterNote', { amount: formatMoney(due) })
+        : tn('repair.storeJob.debt', { amount: formatMoney(due), name: between }),
   };
   // A limited person sees their limit before they find it out from a refusal.
   const limitLine =

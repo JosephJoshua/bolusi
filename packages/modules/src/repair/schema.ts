@@ -479,7 +479,43 @@ export interface RepairOutsideJobsTable {
   backAt: number;
   /** Integer IDR they ask for it, 0 when nothing; null until someone knows. */
   price: number | null;
-  /** When the price was last said. */
+  /** The repair by another of the business's stores it is, whose own bill is the price. */
+  storeJobId: string | null;
+}
+
+/** A phone one store sent to another of the business's to repair (store-jobs.ts). */
+export interface RepairStoreJobsTable {
+  id: string;
+  tenantId: string;
+  /** The store that sent it, whose customer it is. */
+  storeId: string;
+  /** The store that repairs it. */
+  toStoreId: string;
+  /** The first store's servisan, and what it told the other store of the phone. */
+  ticketId: string | null;
+  ticketNumber: string | null;
+  deviceBrand: string | null;
+  deviceModel: string | null;
+  deviceColor: string | null;
+  deviceImei: string | null;
+  devicePasscode: string | null;
+  complaint: string | null;
+  note: string | null;
+  sentBy: string | null;
+  sentAt: number | null;
+  /** The servisan the other store opened for it. */
+  takenTicketId: string | null;
+  takenBy: string | null;
+  takenAt: number | null;
+  /** Integer IDR the other store's servisan came to; null until it gives the phone back. */
+  price: number | null;
+  /** Boolean 0/1: whether the other store repaired it. */
+  repaired: number | null;
+  returnedBy: string | null;
+  returnedAt: number | null;
+  /** When the first store had it again. */
+  closedBy: string | null;
+  closedAt: number | null;
 }
 
 export interface RepairDatabase {
@@ -512,4 +548,5 @@ export interface RepairDatabase {
   repairStoreHours: RepairStoreHoursTable;
   repairStoreClosures: RepairStoreClosuresTable;
   repairOutsideJobs: RepairOutsideJobsTable;
+  repairStoreJobs: RepairStoreJobsTable;
 }

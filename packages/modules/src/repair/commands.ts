@@ -19,6 +19,7 @@ import {
   REPAIR_STORE_CANCEL_FEES_ENTITY,
   REPAIR_STORE_INTAKE_OPTIONS_ENTITY,
   REPAIR_STORE_PRINT_SETTINGS_ENTITY,
+  REPAIR_STORE_JOB_ENTITY,
   REPAIR_STORE_LATE_ENTITY,
   REPAIR_STORE_MESSAGES_ENTITY,
   REPAIR_STORE_REMINDERS_ENTITY,
@@ -157,6 +158,23 @@ function ticketOp(ctx: CommandContext, ticketId: string, type: string, payload: 
     entityId: ticketId,
     payload: payload as Record<string, unknown>,
   });
+}
+
+/** A step of a repair by another of the business's stores (store-jobs.ts). */
+function storeJobOp(ctx: CommandContext, jobId: string, type: string, payload: object) {
+  return ctx.op({
+    type,
+    entityType: REPAIR_STORE_JOB_ENTITY,
+    entityId: jobId,
+    payload: payload as Record<string, unknown>,
+  });
+}
+
+/** Tells the store that had the phone that it is no longer expected to repair it, when one had it. */
+function closesStoreJob(ctx: CommandContext, { storeJob }: TicketDetailRow): OpDraft[] {
+  return storeJob === null
+    ? []
+    : [storeJobOp(ctx, storeJob.id, REPAIR_OP.storeJobClosed, { toStoreId: storeJob.toStoreId })];
 }
 
 /** A servisan as the money ledger names it. */
@@ -378,6 +396,12 @@ export const openTicketInput = z
     technicianId: z.uuid().nullable().default(null),
     /** The booking this customer came for; null for one who came without. */
     bookingId: z.string().min(1).nullable().default(null),
+    /** The phone another of the business's stores sent here to repair; null for a customer's own. */
+    storeJob: z
+      .object({ id: z.string().min(1), fromStoreId: z.string().min(1) })
+      .strict()
+      .nullable()
+      .default(null),
   })
   .strict();
 export type OpenTicketInput = z.input<typeof openTicketInput>;
@@ -481,6 +505,14 @@ export async function openTicketHandler(
   // Come in for by a colleague on another phone meanwhile: the phone in hand is still taken in.
   if (input.bookingId !== null && (await loadBooking(ctx, input.bookingId)).arrivedAt === null) {
     ops.push(bookingOp(ctx, input.bookingId, REPAIR_OP.bookingArrived, { ticketId }));
+  }
+  if (input.storeJob !== null) {
+    ops.push(
+      storeJobOp(ctx, input.storeJob.id, REPAIR_OP.storeJobTaken, {
+        fromStoreId: input.storeJob.fromStoreId,
+        ticketId,
+      }),
+    );
   }
   if (input.waiting) {
     ops.push(ticketOp(ctx, ticketId, REPAIR_OP.customerWaitingSet, { waiting: true }));
@@ -1382,6 +1414,8 @@ export async function returnDeviceHandler(
   /** The accounts money went back to the customer from. */
   const refundedFrom: string[] = [];
   let balance = 0;
+  /** What the servisan comes to: the other store's bill, on a phone of theirs. */
+  let billed = 0;
   // A phone that cannot leave yet is left to `deviceReturnedRule` to refuse, in its own words.
   const settles = readyToCollect(ticket);
   if (settles) {
@@ -1395,9 +1429,9 @@ export async function returnDeviceHandler(
 
     const paidNow = input.payments.reduce((sum, payment) => sum + payment.amount, 0);
     balance = money.balance + toCharge - paidNow;
+    billed = money.charged + toCharge - money.reduced;
     if (balance < 0) {
-      const bill = money.charged + toCharge - money.reduced;
-      for (const refund of refundsFor(money, -balance, bill, input.payments)) {
+      for (const refund of refundsFor(money, -balance, billed, input.payments)) {
         refundedFrom.push(refund.account);
         ops.push(
           refundOp(ctx, document, { ...refund, reason: HANDOVER_REFUND_REASON, reference: null }),
@@ -1415,6 +1449,15 @@ export async function returnDeviceHandler(
       checklist: input.checklist,
     }),
   );
+  if (ticket.forStore !== null) {
+    ops.push(
+      storeJobOp(ctx, ticket.forStore.id, REPAIR_OP.storeJobReturned, {
+        fromStoreId: ticket.forStore.fromStoreId,
+        price: billed,
+        repaired: ticket.outcome === 'repaired',
+      }),
+    );
+  }
   return { ops, result: { ticketId: ticket.id, refundedFrom } };
 }
 
@@ -1471,6 +1514,8 @@ export const sendDeviceOutInput = z
     photo: zMediaRef,
     /** Whether whoever sends it out takes the servisan too, while nobody holds it. */
     takes: z.boolean().default(false),
+    /** Another of the business's stores, when it is the one to repair it (`to` is its name). */
+    toStoreId: z.string().min(1).nullable().default(null),
   })
   .strict();
 
@@ -1492,6 +1537,24 @@ export async function sendDeviceOutHandler(
         note: input.note,
         photo: input.photo,
       }),
+      ...(input.toStoreId === null
+        ? []
+        : [
+            storeJobOp(ctx, ctx.newId(), REPAIR_OP.storeJobSent, {
+              toStoreId: input.toStoreId,
+              ticketId: ticket.id,
+              ticketNumber: ticket.ticketNumber,
+              device: {
+                brand: ticket.deviceBrand,
+                model: ticket.deviceModel,
+                color: ticket.deviceColor,
+                imei: ticket.deviceImei,
+                passcode: ticket.devicePasscode,
+              },
+              complaint: ticket.complaint,
+              note: input.note,
+            }),
+          ]),
     ],
     result: { ticketId: ticket.id },
   };
@@ -1518,8 +1581,11 @@ export async function takeDeviceBackHandler(
         note: input.note,
         // The rule refuses the step on a phone nobody has out; the name only fills its payload.
         from: ticket.outTo ?? '-',
-        price: input.price,
+        // Another store's price is its own bill, never typed here.
+        price: ticket.storeJob === null ? input.price : null,
+        storeJobId: ticket.storeJob?.id ?? null,
       }),
+      ...closesStoreJob(ctx, ticket),
     ],
     result: { ticketId: ticket.id },
   };
@@ -1567,7 +1633,7 @@ export async function markDeviceLostHandler(
       ? { reason: input.reason }
       : { reason: input.reason, settlement: input.settlement };
   return {
-    ops: [ticketOp(ctx, ticket.id, REPAIR_OP.deviceLost, payload)],
+    ops: [ticketOp(ctx, ticket.id, REPAIR_OP.deviceLost, payload), ...closesStoreJob(ctx, ticket)],
     result: { ticketId: ticket.id },
   };
 }

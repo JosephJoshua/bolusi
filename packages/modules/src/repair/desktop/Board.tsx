@@ -102,6 +102,7 @@ import {
 
 import { QueryPanel, overlayOpen, typingInField } from '../../screen-kit/desktop/index.js';
 import { StatusChip, TwoLines } from './parts.js';
+import { IncomingPhones } from './IncomingPhones.js';
 import { AssignManyDialog } from './steps.js';
 import { TicketPane } from './TicketPane.js';
 
@@ -122,6 +123,8 @@ export interface RepairBoardPageProps {
   readonly waitingDraft?: 'intake' | 'claim' | null | undefined;
   /** Starts a warranty claim's intake from the open servisan. */
   readonly onStartClaim?: ((draft: IntakeDraft) => void) | undefined;
+  /** Starts the intake of a phone another store sent here. */
+  readonly onTakeStoreJob?: ((draft: IntakeDraft) => void) | undefined;
   /** Opens Kas's store-cost form filled in; absent for whoever does not record store costs. */
   readonly onRecordCost?: ((prefill: CostPrefill) => void) | undefined;
   /** Opens a part taken for a servisan on its Barang page; without it the part's name only reads. */
@@ -193,6 +196,7 @@ export function RepairBoardPage({
   onNewIntake,
   waitingDraft = null,
   onStartClaim,
+  onTakeStoreJob,
   onOpenPart,
   onRecordCost,
   onOpenSyncStatus,
@@ -698,6 +702,12 @@ export function RepairBoardPage({
                 ) : null}
               </div>
             ) : null}
+            {onTakeStoreJob === undefined ||
+            !can.intake ||
+            searching ||
+            view !== 'active' ? null : (
+              <IncomingPhones onTake={onTakeStoreJob} />
+            )}
             <TableFrame
               view={state}
               onViewChange={onFiltersChange}

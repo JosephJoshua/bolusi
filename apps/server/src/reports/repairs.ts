@@ -4,7 +4,7 @@
 //   took off, as Laba rugi counts it (`money.read`).
 // - Modal and Laba: the parts the servisan took, at the store's moving average when they were taken,
 //   as Laba rugi counts parts used (`inventory.read_cost`).
-// - Teknisi luar: what outside technicians asked, from the day the phone came back, less from Laba
+// - Servis di luar: what outside technicians and other stores asked, from the day the phone came back, less from Laba
 //   here; Laba rugi counts it once paid, as a store cost. Left out where nothing was sent out.
 // A servisan with no technician yet counts under "Belum ada teknisi".
 import type { ReportColumn, ReportColumnId, ReportTable } from '@bolusi/schemas';

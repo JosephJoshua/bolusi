@@ -126,6 +126,7 @@ import {
   outcomeText,
   outcomeTextLabel,
   endFeeLabel,
+  forStoreFact,
   outsideFact,
   outsideFrom,
 } from '../labels.js';
@@ -672,6 +673,7 @@ export function TicketPane({
     const device = [row.deviceBrand, row.deviceModel].filter((s) => s !== '').join(' ');
     const finals = finalActions(actions, 'page');
     const outside = outsideFact(row, now());
+    const theirs = forStoreFact(row);
     return (
       <>
         {row.failedMessage === null ? null : (
@@ -705,7 +707,7 @@ export function TicketPane({
         {outside === null ? null : (
           <FactGrid>
             <Fact
-              label={tn('repair.outside.at')}
+              label={outside.label}
               value={
                 <>
                   {outside.who}
@@ -719,6 +721,11 @@ export function TicketPane({
               wide
               testId="repair.desk.ticket.outside"
             />
+          </FactGrid>
+        )}
+        {theirs === null ? null : (
+          <FactGrid>
+            <Fact {...theirs} wide testId="repair.desk.ticket.forStore" />
           </FactGrid>
         )}
         {outsideJobs.length === 0 ? null : (
@@ -1386,6 +1393,7 @@ export function TicketPane({
           <TakeDeviceBackDialog
             {...common}
             from={outsideFrom(row)}
+            storeJob={row.storeJob}
             onDone={() => finishStep('repair.outside.back')}
           />
         );

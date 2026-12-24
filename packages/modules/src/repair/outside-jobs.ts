@@ -37,10 +37,12 @@ export interface OutsideJob {
   readonly technician: string;
   readonly backAt: number;
   readonly price: number | null;
+  /** The price is another of the business's stores' own bill, so nobody here changes it. */
+  readonly theirBill: boolean;
 }
 
 /** One outside repair with what was paid on it. */
-export interface OutsideJobMoney extends OutsideJob {
+export interface OutsideJobMoney extends Omit<OutsideJob, 'theirBill'> {
   readonly ticketId: string;
   readonly ticketNumber: string;
   readonly deviceBrand: string;

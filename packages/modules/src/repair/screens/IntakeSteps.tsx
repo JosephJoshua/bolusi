@@ -1269,6 +1269,9 @@ export function ReviewStep({
         'condition',
         <>
           <Text style={styles.reviewText}>{draft.complaint}</Text>
+          {draft.intakeNotes.trim() === '' ? null : (
+            <Text style={styles.reviewText}>{draft.intakeNotes.trim()}</Text>
+          )}
           {repairTypes.length === 0 ? null : (
             <Field
               label={tn('repair.condition.repairTypes')}

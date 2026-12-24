@@ -73,6 +73,8 @@ export function sampleTicket(overrides: Partial<TicketDetailRow> = {}): TicketDe
     deposit: null,
     givenBack: [],
     outsideJobs: [],
+    storeJob: null,
+    forStore: null,
     devicePasscode: 'pin:975319',
     intakeNotes: 'Ada goresan di bodi belakang.',
     checklist: [

@@ -64,6 +64,7 @@ import { catalogKeys } from './device-models.js';
 import { recordedOption, type RecordedRepairType } from './intake-options.js';
 import type { MessageFailedPayload } from './operations.js';
 import type { RepairDatabase, RepairTicketMessagesTable } from './schema.js';
+import { storeJobPrice } from './store-jobs.js';
 import { canonicalJson } from '../shared/canonical-json.js';
 
 type Db = Parameters<ProjectionApplier<RepairDatabase>>[0];
@@ -154,6 +155,7 @@ export const repairOutsideJobsTable: ProjectionTableManifest = {
     back_by: 'text',
     back_at: 'integer',
     price: 'integer',
+    store_job_id: 'text',
   },
   primaryKey: ['id'],
   entityType: REPAIR_TICKET_ENTITY,
@@ -1802,7 +1804,12 @@ export const deviceSentOutApplier: ProjectionApplier<RepairDatabase> = async (db
 };
 
 export const deviceCameBackApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
-  const payload = payloadOf<{ note: string; from?: string; price?: number | null }>(op);
+  const payload = payloadOf<{
+    note: string;
+    from?: string;
+    price?: number | null;
+    storeJobId?: string | null;
+  }>(op);
   const { note, from, price } = payload;
   await recordEvent(db, op, {
     note,
@@ -1823,6 +1830,7 @@ export const deviceCameBackApplier: ProjectionApplier<RepairDatabase> = async (d
       backBy: op.userId,
       backAt: op.timestamp,
       price: price ?? null,
+      storeJobId: payload.storeJobId ?? null,
     })
     .execute();
   await settleOutsidePrice(db, op.entityId, storeIdOf(op), op.id);
@@ -1838,6 +1846,7 @@ export const outsidePricedApplier: ProjectionApplier<RepairDatabase> = async (db
 /**
  * The latest price said for one outside repair stands over the one it came back with. A phone whose
  * clock runs behind signs its price before the trip it is about, so it may fold first and wait here.
+ * Another store's own bill stands over both.
  */
 async function settleOutsidePrice(
   db: Db,
@@ -1858,10 +1867,17 @@ async function settleOutsidePrice(
     .map((event) => JSON.parse(event.detailJson) as { jobId: string; amount: number })
     .filter((detail) => detail.jobId === jobId)
     .at(-1);
-  if (said === undefined) return;
+  const job = await db
+    .selectFrom('repairOutsideJobs')
+    .select('storeJobId')
+    .where('id', '=', jobId)
+    .executeTakeFirst();
+  const billed = job?.storeJobId == null ? null : await storeJobPrice(db, job.storeJobId);
+  const price = billed ?? said?.amount;
+  if (price === undefined) return;
   await db
     .updateTable('repairOutsideJobs')
-    .set({ price: said.amount })
+    .set({ price })
     .where('id', '=', jobId)
     .where('ticketId', '=', ticketId)
     .where('storeId', '=', storeId)

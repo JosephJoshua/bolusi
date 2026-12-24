@@ -81,7 +81,15 @@ export type InventoryRuntime = ModulePort<InventoryModule> &
      * go and where one came from. Absent where none are known; the transfer screens then name none.
      */
     readonly otherStores?:
-      (() => Promise<readonly { readonly id: string; readonly name: string }[]>) | undefined;
+      | (() => Promise<
+          readonly {
+            readonly id: string;
+            readonly name: string;
+            /** A shop when left out. */
+            readonly kind?: StoreKind | undefined;
+          }[]
+        >)
+      | undefined;
     /**
      * What kind of store this device works in (a shop or a Gudang), as the device last heard.
      * Absent: a shop.
