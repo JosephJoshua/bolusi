@@ -1,7 +1,13 @@
 // The store's Kas, platform-free so the phone and the PC read it the same: what came in today by
 // method, the drawer's moves, a count's difference and what customers still owe.
 import { opensRecord, type RecordOpener } from '../screen-kit/record-opener.js';
-import { formatDayInText, formatDayTime, formatMoney, joinFactsWhole } from '@bolusi/i18n';
+import {
+  formatDayInText,
+  formatDayTime,
+  formatMoney,
+  joinFactsWhole,
+  keepCodeWhole,
+} from '@bolusi/i18n';
 import { storeDayBounds, type MediaRef } from '@bolusi/schemas';
 
 import { BUILT_IN_CATEGORIES, categoryList, type MoneyCategory } from './categories.js';
@@ -417,7 +423,7 @@ export function debtsHeading(balances: readonly NamedBalance[]): {
 } {
   const first = balances[0];
   if (first === undefined) return { title: '', detail: null };
-  const labels = balances.map((one) => one.documentLabel);
+  const labels = balances.map((one) => keepCodeWhole(one.documentLabel));
   const detail =
     balances.length === 1
       ? first.documentLabel
