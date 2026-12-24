@@ -6,6 +6,7 @@ import { ed25519 } from '@noble/curves/ed25519.js';
 
 import { createApp } from '../../src/app.js';
 import { resolveDeps, type ServerDeps } from '../../src/deps.js';
+import { recordBankFees } from '../../src/money/bank-fees.js';
 import { sweepUnpaidCharges } from '../../src/qris/service.js';
 import { argon2PasswordKdf, sha256Hex, type PasswordKdf } from '../../src/crypto/index.js';
 import { uuidv7 } from '../../src/uuidv7.js';
@@ -35,6 +36,8 @@ export interface IdentityHarness {
   readonly pokes: PokeScope[];
   /** One run of the server's own check of unpaid QRIS charges (qris/service.ts), over the same deps. */
   sweepQris(): Promise<void>;
+  /** One night's count of what banks kept (money/bank-fees.ts), over the same deps. */
+  recordBankFees(tenantId: string): Promise<void>;
   close(): Promise<void>;
 }
 
@@ -81,6 +84,7 @@ export async function makeIdentityHarness(
     dummyCalls,
     pokes,
     sweepQris: () => sweepUnpaidCharges(sweepDeps),
+    recordBankFees: (tenantId) => recordBankFees(sweepDeps, tenantId),
     close: async () => {
       await deliveries.flush();
       await idb.close();

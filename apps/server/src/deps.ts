@@ -385,6 +385,9 @@ export interface ServerDeps {
   /** Tell owners each morning of a shortage newly expected (push/ahead-push.ts); production only,
    *  since tests send it by hand. */
   readonly aheadPush?: boolean;
+  /** Record what banks kept of QRIS and card payments each night (money/bank-fees.ts); production
+   *  only, since tests count by hand. */
+  readonly bankFees?: boolean;
   /** Opens each linked number's webhook secret (whatsapp/incoming.ts). Absent ⇒ no event is taken. */
   readonly whatsappSealer?: SecretSealer;
   /** Asks the partner whether a linked number can send (whatsapp/linking.ts). Absent ⇒ no number can
@@ -589,6 +592,7 @@ export function resolveDeps(overrides: Partial<ServerDeps> = {}): ServerDeps {
     ...(overrides.approvalPushSweep === true ? { approvalPushSweep: true } : {}),
     ...(overrides.runoutPush === true ? { runoutPush: true } : {}),
     ...(overrides.aheadPush === true ? { aheadPush: true } : {}),
+    ...(overrides.bankFees === true ? { bankFees: true } : {}),
     ...(overrides.whatsapp === undefined ? {} : { whatsapp: overrides.whatsapp }),
     ...(overrides.whatsappHealth === undefined ? {} : { whatsappHealth: overrides.whatsappHealth }),
     ...(overrides.whatsappLinkChecks === true ? { whatsappLinkChecks: true } : {}),

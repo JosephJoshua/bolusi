@@ -133,6 +133,8 @@ export const MONEY_REFUSALS = defineRefusals(
     'depositSettled',
     'depositMismatch',
     'depositOwnersOnly',
+    'feeStart',
+    'onlyByServer',
     'notDepositor',
     // The owners' guided entries (books.ts).
     'bookEntryNotFound',

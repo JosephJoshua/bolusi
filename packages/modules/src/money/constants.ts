@@ -15,6 +15,9 @@ export const MONEY_ACCOUNT_ENTITY = 'money_account' as const;
 /** The business's lists of expense and other-income categories: one entity, the tenant itself. */
 export const MONEY_CATEGORIES_ENTITY = 'money_categories' as const;
 
+/** What a bank keeps of a QRIS or card machine's payments, as set from a day on (bank-fees.ts). */
+export const MONEY_FEE_RATE_ENTITY = 'money_fee_rate' as const;
+
 /** A cost the store pays each month ("Biaya rutin": rent, electricity). */
 export const MONEY_RECURRING_ENTITY = 'money_recurring_cost' as const;
 
@@ -31,6 +34,7 @@ export const MONEY_TABLE = {
   ownerLines: 'money_owner_lines',
   recurringCosts: 'money_recurring_costs',
   recurringSettled: 'money_recurring_settled',
+  feeRates: 'money_fee_rates',
 } as const;
 
 export const MONEY_OP = {
@@ -141,6 +145,12 @@ export const MONEY_OP = {
   bookRecorded: 'money.book_recorded',
   /** That entry cancelled, as a mistake. */
   bookVoided: 'money.book_voided',
+  /** What the bank keeps of a store's own QRIS or card machine, from a day on ("Biaya bank"). */
+  feeRateSet: 'money.fee_rate_set',
+  /** The same for a method shared by stores. */
+  centralFeeRateSet: 'money.central_fee_rate_set',
+  /** A method's fee for one store day, counted by the server into the owners' book. */
+  bankFeeRecorded: 'money.bank_fee_recorded',
 } as const;
 
 /**
@@ -268,6 +278,9 @@ export function paymentAccountIdOf(ref: string): string | null {
   return ref.startsWith(PAYMENT_ACCOUNT_PREFIX) ? ref.slice(PAYMENT_ACCOUNT_PREFIX.length) : null;
 }
 
+/** How a method's fee for a day stands in the owners' book (`money_owner_entries.kind`). */
+export const BANK_FEE_KIND = 'bank_fee' as const;
+
 /** Entry kinds that move money for another module's record (payouts.ts). */
 export const PAYOUT_KINDS = [
   'supplier_paid',
@@ -336,6 +349,8 @@ export const SYSTEM_ACCOUNT = {
   /** What a store owes its Gudang for parts sent at harga kirim. */
   gudangPayable: 'gudang_payable',
   purchaseReturns: 'purchase_returns',
+  /** What banks and providers kept of QRIS and card payments (bank-fees.ts). */
+  bankFees: 'bank_fees',
   // The owners' guided entries (books.ts).
   /** Equipment at what it cost; what it has worn down is read from its months of use. */
   equipment: 'equipment',

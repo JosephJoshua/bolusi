@@ -777,10 +777,16 @@ describe('payment methods', () => {
   });
 
   test("the list's line: kind, where it is used, and whether it is switched off", () => {
-    expect(methodSummary(method({ storeIds: ['s2'], active: false }), stores)).toBe(
+    expect(methodSummary(method({ storeIds: ['s2'], active: false }), stores, null)).toBe(
       'QRIS · Bolusi Sorong · Nonaktif',
     );
-    expect(methodSummary(method({ central: false, kind: 'edc' }), stores)).toBe('EDC');
+    const edc = method({ central: false, kind: 'edc' });
+    expect(methodSummary(edc, stores, null)).toBe('EDC');
+    const fees = (percent: number) =>
+      new Map([[edc.id, { accountId: edc.id, percent, freeUpTo: 0 }]]);
+    expect(methodSummary(edc, stores, fees(70))).toBe('EDC · Potongan 0,7%');
+    expect(methodSummary(edc, stores, fees(0))).toBe('EDC · Tanpa potongan');
+    expect(methodSummary(edc, stores, new Map())).toBe('EDC · Potongan bank belum diatur');
   });
 });
 

@@ -133,6 +133,7 @@ const app = createApp({
   approvalPushSweep: true,
   runoutPush: true,
   aheadPush: true,
+  bankFees: true,
   automaticMessages: true,
   ...(config.publicUrl === undefined ? {} : { publicUrl: config.publicUrl }),
   ...(config.webDir === undefined ? {} : { webDir: resolve(config.webDir) }),

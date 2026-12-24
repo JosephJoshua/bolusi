@@ -45,6 +45,7 @@ import {
   useMoneyRoles,
 } from '../drawer-settings.js';
 import { drawerLabel } from '../drawers.js';
+import { useMethodFees } from '../fee-form.js';
 import { tm } from '../i18n.js';
 import {
   KIND_KEY,
@@ -58,6 +59,7 @@ import { useQrisConnection } from '../qris-hooks.js';
 import type { DrawerRow, PaymentAccountRow } from '../queries.js';
 import { useMoneyQuery, useMoneyRuntime } from '../runtime.js';
 
+import { FeeSection } from './FeeSection.js';
 import { QrisConnectSection } from './QrisConnect.js';
 
 type MethodsView =
@@ -188,6 +190,7 @@ export function PaymentMethodList({
     async (rt) => (await rt.query('drawers', { includeInactive: true })).rows,
     `drawers:${String(nonce)}`,
   );
+  const fees = useMethodFees(nonce);
   const roles = useMoneyRoles();
   const managesDrawers = useMayManageDrawers();
   const drawerRows = drawers.status === 'ready' ? drawersInOrder(drawers.data) : [];
@@ -259,7 +262,7 @@ export function PaymentMethodList({
                       <ListRow
                         key={account.id}
                         primaryText={account.name}
-                        secondaryText={methodSummary(account, stores)}
+                        secondaryText={methodSummary(account, stores, fees)}
                         onPress={editable ? () => onOpen(account) : undefined}
                         testID={`${testID}.row.${account.id}`}
                       />
@@ -428,6 +431,7 @@ export function PaymentMethodForm({
             )}
           </View>
         ) : null}
+        <FeeSection form={form.fee} xendit={xendit.connection !== null} testID={`${testID}.fee`} />
         {account === undefined ? null : (
           <SwitchRow
             label={tm('money.methods.active')}

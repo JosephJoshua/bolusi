@@ -38,6 +38,9 @@ import {
   saveCategoryHandler,
   saveCategoryInput,
   saveDrawerHandler,
+  setCentralMethodFeeHandler,
+  setMethodFeeHandler,
+  setMethodFeeInput,
   saveDrawerInput,
   voidPaymentHandler,
   voidPaymentInput,
@@ -63,6 +66,7 @@ import {
   voidBookEntryHandler,
   voidBookEntryInput,
 } from './book-entries.js';
+import { methodFeesQuery, moneyFeeRatesTable } from './bank-fees.js';
 import { cardMachinesQuery, cardPaymentsQuery, cardSettlementsQuery } from './card-settlements.js';
 import { MONEY_MODULE_ID, MONEY_PERMISSION, MONEY_TABLE } from './constants.js';
 import type { MoneyDocumentSources } from './documents.js';
@@ -113,6 +117,7 @@ function moneyManifest(sources: MoneyDocumentSources, payouts: MoneyPayoutSource
         [MONEY_TABLE.ownerLines]: moneyOwnerLinesTable,
         [MONEY_TABLE.recurringCosts]: moneyRecurringCostsTable,
         [MONEY_TABLE.recurringSettled]: moneyRecurringSettledTable,
+        [MONEY_TABLE.feeRates]: moneyFeeRatesTable,
       },
     },
 
@@ -225,6 +230,16 @@ function moneyManifest(sources: MoneyDocumentSources, payouts: MoneyPayoutSource
         permission: MONEY_PERMISSION.manageCentralAccounts,
         input: saveCentralAccountInput,
         handler: saveCentralAccountHandler,
+      },
+      setMethodFee: {
+        permission: MONEY_PERMISSION.recordAccountMoney,
+        input: setMethodFeeInput,
+        handler: setMethodFeeHandler,
+      },
+      setCentralMethodFee: {
+        permission: MONEY_PERMISSION.manageCentralAccounts,
+        input: setMethodFeeInput,
+        handler: setCentralMethodFeeHandler,
       },
       receivePayments: {
         permission: MONEY_PERMISSION.receive,
@@ -350,6 +365,7 @@ function moneyManifest(sources: MoneyDocumentSources, payouts: MoneyPayoutSource
       openBalances: createOpenBalancesQuery(sources),
       voidCount: createVoidCountQuery(sources),
       bookEntries: bookEntriesQuery,
+      methodFees: methodFeesQuery,
       storeStart: storeStartQuery,
     },
   } as const satisfies ModuleManifest<MoneyDatabase>;

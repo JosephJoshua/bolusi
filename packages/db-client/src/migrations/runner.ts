@@ -122,6 +122,7 @@ import { repairUnrepairableMigration } from './126-repair-unrepairable.js';
 import { paySchedulesMigration } from './127-pay-schedules.js';
 import { repairStoreHoursMigration } from './128-repair-store-hours.js';
 import { payExtrasMigration } from './129-pay-extras.js';
+import { moneyFeeRatesMigration } from './130-money-fee-rates.js';
 import type { ClientMigration } from './types.js';
 
 /** Every client migration, in version order. Append new ones; never rewrite a shipped one. */
@@ -248,6 +249,7 @@ export const CLIENT_MIGRATIONS: readonly ClientMigration[] = [
   paySchedulesMigration,
   repairStoreHoursMigration,
   payExtrasMigration,
+  moneyFeeRatesMigration,
 ];
 
 export interface RunMigrationsOptions {

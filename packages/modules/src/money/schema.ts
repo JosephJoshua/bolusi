@@ -95,7 +95,7 @@ export interface MoneyOwnerEntriesTable {
   id: string;
   tenantId: string;
   storeId: string;
-  /** The `PayoutKind`, or a guided entry's `BookKind` (books.ts). */
+  /** The `PayoutKind`, a guided entry's `BookKind` (books.ts), or a day's `bank_fee`. */
   kind: string;
   account: string;
   amount: number;
@@ -157,6 +157,22 @@ export interface MoneyRecurringSettledTable {
   settledAt: number;
 }
 
+/** A method's fee as set, counting from a day. Keyed by its own id: each setting is kept. */
+export interface MoneyFeeRatesTable {
+  id: string;
+  tenantId: string;
+  /** The store whose own method it is; null for a method shared by stores. */
+  storeId: string | null;
+  accountId: string;
+  /** Hundredths of a percent. */
+  percent: number;
+  freeUpTo: number;
+  /** `2026-12-24`, store time. */
+  fromDay: string;
+  setBy: string;
+  setAt: number;
+}
+
 export interface MoneyDatabase {
   moneyAccounts: MoneyAccountsTable;
   moneyEntries: MoneyEntriesTable;
@@ -166,4 +182,5 @@ export interface MoneyDatabase {
   moneyOwnerLines: MoneyLinesTable;
   moneyRecurringCosts: MoneyRecurringCostsTable;
   moneyRecurringSettled: MoneyRecurringSettledTable;
+  moneyFeeRates: MoneyFeeRatesTable;
 }

@@ -16,6 +16,7 @@ import { lockedSettlements, standingSettlements } from './card-windows.js';
 import { BOOK_KINDS } from './books.js';
 import type { MoneyCategory } from './categories.js';
 import {
+  BANK_FEE_KIND,
   CASH_ACCOUNT,
   DEPOSIT_SETTLING_KINDS,
   CATEGORY_KINDS,
@@ -1274,6 +1275,8 @@ async function moneyEntriesHandler(
         .where((eb) =>
           eb.or([eb('kind', 'not in', [...BOOK_KINDS]), eb('account', 'like', 'account:%')]),
         )
+        // A day's fee counted again to nothing is no record any more.
+        .where((eb) => eb.or([eb('kind', '!=', BANK_FEE_KIND), eb('amount', '>', 0)]))
         .where('createdAt', '>=', input.from)
         .where('createdAt', '<', input.to)
         .orderBy('createdAt', 'desc')

@@ -21,6 +21,7 @@ import {
   MONEY_ACCOUNT_KINDS,
   MONEY_CATEGORIES_ENTITY,
   MONEY_ENTRY_ENTITY,
+  MONEY_FEE_RATE_ENTITY,
   MONEY_OP,
   MONEY_RECURRING_ENTITY,
   MONEY_PERMISSION,
@@ -36,6 +37,7 @@ import {
   type ChargeAccount,
 } from './constants.js';
 import { zCategoryId } from './categories.js';
+import { feeRateSetPayload } from './bank-fees.js';
 import { zDocument, type MoneyDocument } from './documents.js';
 import {
   zAccountRef,
@@ -217,6 +219,35 @@ export function saveAccountHandler(
     result: { accountId },
   };
 }
+
+export const setMethodFeeInput = feeRateSetPayload;
+
+/** What the bank keeps of a method, from a day on ("Biaya bank"). */
+function setFee(
+  type: typeof MONEY_OP.feeRateSet | typeof MONEY_OP.centralFeeRateSet,
+  input: z.output<typeof setMethodFeeInput>,
+  ctx: CommandContext,
+): CommandHandlerResult<null> {
+  return {
+    ops: [
+      ctx.op({
+        type,
+        entityType: MONEY_FEE_RATE_ENTITY,
+        entityId: ctx.newId(),
+        payload: { ...input },
+      }),
+    ],
+    result: null,
+  };
+}
+export const setMethodFeeHandler = (
+  input: z.output<typeof setMethodFeeInput>,
+  ctx: CommandContext,
+) => setFee(MONEY_OP.feeRateSet, input, ctx);
+export const setCentralMethodFeeHandler = (
+  input: z.output<typeof setMethodFeeInput>,
+  ctx: CommandContext,
+) => setFee(MONEY_OP.centralFeeRateSet, input, ctx);
 
 export const saveDrawerInput = z
   .object({

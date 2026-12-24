@@ -4,7 +4,9 @@ import { useState } from 'react';
 
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
 
+import type { MethodFee } from './bank-fees.js';
 import { MONEY_PERMISSION, type PaymentAccountKind } from './constants.js';
+import { feeSummary, useFeeForm, type FeeForm } from './fee-form.js';
 import { tm, type MoneyKey } from './i18n.js';
 import type { PaymentAccountRow } from './queries.js';
 import { useMoneyQuery, useMoneyRuntime, type MoneyStore } from './runtime.js';
@@ -25,12 +27,17 @@ export function methodStores(account: PaymentAccountRow, stores: readonly MoneyS
     : tm('money.methods.storeCount', { count: account.storeIds.length });
 }
 
-/** "QRIS · Sorong, Manokwari · Tidak dipakai". */
-export function methodSummary(account: PaymentAccountRow, stores: readonly MoneyStore[]): string {
+/** "QRIS · Sorong, Manokwari · Potongan 0,7%". */
+export function methodSummary(
+  account: PaymentAccountRow,
+  stores: readonly MoneyStore[],
+  fees: ReadonlyMap<string, MethodFee> | null,
+): string {
   return [
     tm(KIND_KEY[account.kind]),
     account.central ? methodStores(account, stores) : '',
     account.active ? '' : tm('money.methods.inactive'),
+    feeSummary(account, fees) ?? '',
   ]
     .filter((part) => part !== '')
     .join(' · ');
@@ -85,6 +92,8 @@ export interface PaymentMethodForm {
   readonly tried: boolean;
   readonly nameMissing: boolean;
   readonly noStore: boolean;
+  /** What the bank keeps of its payments (fee-form.tsx). */
+  readonly fee: FeeForm;
   /** Saves it; `onDone` gets the notice to show. Nothing changed on an edit just closes it. */
   readonly save: (onDone: (notice: string) => void, onUnchanged: () => void) => void;
 }
@@ -108,34 +117,47 @@ export function usePaymentMethodForm(account: PaymentAccountRow | undefined): Pa
   const picksStores = central && access.central && stores.length > 1;
   const storeIds = everyStore ? [] : [...picked].sort();
 
-  const dirty =
+  const fee = useFeeForm(account?.id, kind, central, tried);
+  // Saved already when only its fee failed: a second try sets the fee of that same method.
+  const [savedId, setSavedId] = useState<string | undefined>(undefined);
+
+  const changed =
     account === undefined
       ? name.trim() !== ''
       : name.trim() !== account.name ||
         active !== account.active ||
         storeIds.join() !== [...account.storeIds].sort().join();
+  const dirty = changed || fee.dirty;
   const nameMissing = name.trim() === '';
   const noStore = picksStores && !everyStore && picked.length === 0;
 
   const save = (onDone: (notice: string) => void, onUnchanged: () => void): void => {
     setTried(true);
-    if (nameMissing || noStore) return;
+    if (nameMissing || noStore || !fee.valid) return;
     if (account !== undefined && !dirty) {
       onUnchanged();
       return;
     }
+    const accountId = account?.id ?? savedId;
     const fields = {
-      ...(account === undefined ? {} : { accountId: account.id }),
+      ...(accountId === undefined ? {} : { accountId }),
       kind,
       name: name.trim(),
       active,
     };
     void runner
-      .run(() =>
-        central
-          ? runtime.run('saveCentralAccount', { ...fields, storeIds })
-          : runtime.run('saveAccount', fields),
-      )
+      .run(async () => {
+        let id = accountId;
+        if (account === undefined || changed) {
+          const done = central
+            ? await runtime.run('saveCentralAccount', { ...fields, storeIds })
+            : await runtime.run('saveAccount', fields);
+          id = done.accountId;
+          setSavedId(id);
+        }
+        if (id !== undefined) await fee.save(id);
+        return true;
+      })
       .then((result) => {
         if (result !== undefined) onDone(tm('money.methods.saved', { name: name.trim() }));
       });
@@ -165,6 +187,7 @@ export function usePaymentMethodForm(account: PaymentAccountRow | undefined): Pa
     tried,
     nameMissing,
     noStore,
+    fee,
     save,
   };
 }

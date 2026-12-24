@@ -506,6 +506,18 @@ export interface MoneyEntries {
   voidReason: string | null;
 }
 
+export interface MoneyFeeRates {
+  accountId: string;
+  freeUpTo: number;
+  fromDay: string;
+  id: string | null;
+  percent: number;
+  setAt: number;
+  setBy: string;
+  storeId: string | null;
+  tenantId: string;
+}
+
 export interface MoneyLines {
   account: string;
   at: number;
@@ -1946,6 +1958,7 @@ export interface DB {
   moneyAccounts: MoneyAccounts;
   moneyCategories: MoneyCategories;
   moneyEntries: MoneyEntries;
+  moneyFeeRates: MoneyFeeRates;
   moneyLines: MoneyLines;
   moneyOwnerEntries: MoneyOwnerEntries;
   moneyOwnerLines: MoneyOwnerLines;

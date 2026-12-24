@@ -35,6 +35,9 @@
     "depositKasbonRecorded": "Setoran hilang dijadikan kasbon",
     "bookRecorded": "Catatan pembukuan dicatat",
     "bookVoided": "Catatan pembukuan dibatalkan",
+    "feeRateSet": "Biaya bank diatur",
+    "centralFeeRateSet": "Biaya bank milik pusat diatur",
+    "bankFeeRecorded": "Biaya bank dicatat",
     "recurringCostSaved": "Biaya rutin diatur",
     "recurringCostSettled": "Biaya rutin dicatat",
     "chargeExchanged": "Tagihan dikurangi (tukar barang)",
@@ -119,7 +122,9 @@
     "settlementChecked": "Settlement ini sudah dicek pemilik, jadi tidak dapat diubah.",
     "settlementOthers": "Hanya yang mencatat settlement ini dapat memperbaikinya.",
     "slipUsed": "Foto struk ini sudah ada di settlement lain.",
-    "nextSettlementChecked": "Settlement berikutnya sudah ditandai cocok, jadi yang ini tidak dapat dibatalkan."
+    "nextSettlementChecked": "Settlement berikutnya sudah ditandai cocok, jadi yang ini tidak dapat dibatalkan.",
+    "feeStart": "Pilih tanggal dalam 31 hari terakhir.",
+    "onlyByServer": "Hanya server yang dapat mencatat ini."
   },
   "method": {
     "cash": "Tunai",
@@ -386,6 +391,24 @@
     "storeCount": "{count} toko",
     "storeRequired": "Pilih minimal satu toko.",
     "thisStore": "Toko ini"
+  },
+  "fee": {
+    "title": "Potongan bank",
+    "hint": "Bolusi mencatat potongan bank setiap malam. Tanyakan persennya ke bank Anda.",
+    "none": "Tidak ada",
+    "micro": "Usaha mikro {percent}%",
+    "regular": "Selain mikro {percent}%",
+    "own": "Isi sendiri",
+    "percent": "Potongan per pembayaran",
+    "percentInvalid": "Isi persennya, misalnya 0,7. Paling besar 10.",
+    "freeUpTo": "Tanpa potongan sampai",
+    "from": "Berlaku sejak",
+    "explained": "{percent}% dari setiap pembayaran. Contoh: {amount} dipotong {fee}.",
+    "explainedAbove": "Sampai {free} tidak dipotong. Di atas itu {percent}%. Contoh: {amount} dipotong {fee}.",
+    "xendit": "Pembayaran melalui Xendit dicatat dengan potongan dari Xendit, bukan persen ini.",
+    "summary": "Potongan {percent}%",
+    "summaryNone": "Tanpa potongan",
+    "unset": "Potongan bank belum diatur"
   },
   "qris": {
     "show": "Tampilkan QR",
@@ -662,6 +685,7 @@
     "parts": "Modal sparepart",
     "goods": "Modal barang terjual",
     "costs": "Biaya toko",
+    "bankFees": "Biaya bank",
     "salaries": "Gaji dan komisi",
     "stock": "Selisih stok",
     "cash": "Selisih kas",

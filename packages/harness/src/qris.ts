@@ -34,6 +34,11 @@ export class HarnessXendit implements XenditPort {
     return Promise.resolve(this.#qrs.get(qrId)?.payments ?? []);
   }
 
+  /** Never says: the harness's banks keep nothing. */
+  paymentFee() {
+    return Promise.resolve(null);
+  }
+
   simulateQrPayment(_secretKey: string, qrId: string, amount: number): Promise<void> {
     const qr = this.#qrs.get(qrId);
     if (qr !== undefined) {

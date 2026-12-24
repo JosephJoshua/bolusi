@@ -65,6 +65,16 @@ export class FakeXendit implements XenditPort {
     return Promise.resolve(this.qrs.get(qrId)?.payments ?? []);
   }
 
+  /** What Xendit kept of a payment, by its id; none said until a test sets it. */
+  readonly fees = new Map<string, number>();
+  /** The account's key may not read transactions. */
+  feesRefused = false;
+
+  paymentFee(_key: string, paymentId: string) {
+    if (this.feesRefused) return Promise.reject(new XenditRefusal('keyNotAllowed'));
+    return Promise.resolve(this.fees.get(paymentId) ?? null);
+  }
+
   simulateQrPayment(_key: string, qrId: string, amount: number) {
     this.pay(qrId, amount);
     return Promise.resolve();

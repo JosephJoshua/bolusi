@@ -11,6 +11,7 @@ import {
   MONEY_PERMISSION,
   hasCategory,
   movesOut,
+  BANK_FEE_KIND,
   PAYOUT_DIRECTION,
   paymentAccountIdOf,
   PAYOUT_KINDS,
@@ -499,7 +500,10 @@ const ENTRY_LABEL: Readonly<Record<string, MoneyKey>> = {
   loan_received: 'money.book.kind.loanReceived',
   loan_paid: 'money.book.kind.loanPaid',
   opening_balance: 'money.book.kind.openingBalance',
+  [BANK_FEE_KIND]: 'money.fee.title',
 };
+
+const isBankFee = (entry: { readonly kind: string }): boolean => entry.kind === BANK_FEE_KIND;
 
 export interface HistoryLine {
   readonly label: MoneyKey;
@@ -624,7 +628,8 @@ export function historyLine(
         'card_settled',
       ].includes(entry.kind) ||
       isPayout(entry.kind) ||
-      isBookKind(entry.kind)
+      isBookKind(entry.kind) ||
+      isBankFee(entry)
     )
       ? null
       : accountLabel(entry.account, accounts, drawers);
@@ -643,6 +648,7 @@ export function historyLine(
       : (isPayout(entry.kind) && PAYOUT_DIRECTION[entry.kind] === 'out') ||
           entry.kind === 'refund_paid' ||
           entry.kind === 'deposit_loss_recorded' ||
+          isBankFee(entry) ||
           (isBookKind(entry.kind) && BOOK_DIRECTION[entry.kind] === 'out')
         ? -entry.amount
         : entry.amount;
