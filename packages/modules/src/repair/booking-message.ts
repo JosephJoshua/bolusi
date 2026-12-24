@@ -52,7 +52,23 @@ function when(at: number): { readonly day: string; readonly time: string } {
 }
 
 /** The message, in the app's language like the slips; `storeName` null leaves it out. */
-export function bookingMessage(booking: BookingRow, storeName: string | null, now: number): string {
+export function bookingMessage(
+  booking: BookingRow & { readonly closed?: boolean },
+  storeName: string | null,
+  now: number,
+): string {
+  // Agreed to, and then the store closed at that hour: they are asked for another.
+  if (booking.closed === true) {
+    const values = words(booking, storeName);
+    return [
+      tn(storeName === null ? 'repair.booking.message.hello' : 'repair.booking.message.helloFrom', {
+        ...values,
+      }),
+      tn('repair.booking.message.closed', values),
+      tn('repair.booking.message.closedAsk'),
+      tn('repair.message.thanks'),
+    ].join('\n');
+  }
   const missed = bookingStatus(booking, now) === 'missed';
   const kind = missed ? 'missed' : 'remind';
   return [
@@ -119,7 +135,7 @@ export function bookingAnswerUrl(
 
 /** The WhatsApp link with the message written, or null when the number cannot take one. */
 export function bookingMessageUrl(
-  booking: BookingRow,
+  booking: BookingRow & { readonly closed?: boolean },
   storeName: string | null,
   now: number,
   link: (number: string, text: string) => string = whatsAppUrl,

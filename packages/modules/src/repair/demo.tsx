@@ -117,6 +117,7 @@ import { normalizePhone, recordedAs } from './contact.js';
 import { partsInWork, reopenTarget, ticketMoneyTarget, uncollectedBefore } from './flows.js';
 import { catalogModelSearch } from './model-picker.js';
 import { demoApprovalKinds } from './demo-approval-kinds.js';
+import { demoStoreHours } from './store-hours-demo.js';
 import { demoBookings } from './booking-demo.js';
 import { demoPrices } from './price-demo.js';
 import { intakeHints, NO_HINTS, type HintTicket } from './intake-hints.js';
@@ -1659,8 +1660,10 @@ export function demoRepairRuntime(
     partInBarang: (itemId) => inventory.demoItem(itemId),
     addedParts: () => inventory.demoAddedParts(),
   });
+  const storeHours = demoStoreHours({ now: () => now, notify });
   const bookings = demoBookings({
     now,
+    hours: storeHours.hours,
     notify,
     actorName: () => actor.name,
     neededPart: { itemId: DEMO_BOOKED_PART, name: 'Baterai Xiaomi Redmi Note 12 Original' },
@@ -2122,6 +2125,7 @@ export function demoRepairRuntime(
     technicianSkills: () => page(skills),
     ...prices.queries,
     ...bookings.queries,
+    ...storeHours.queries,
     // A year of the demo shop's servisan for whichever phone is at the counter.
     intakeHints: (input) =>
       page([
@@ -2205,6 +2209,7 @@ export function demoRepairRuntime(
   const commands: Record<string, (input: Input) => unknown> = {
     ...prices.commands,
     ...bookings.commands,
+    ...storeHours.commands,
     // Pelanggan's fix: every servisan of theirs reads the new name and number.
     editCustomer: (input) => {
       const customerId = String(input['customerId']);
@@ -3868,6 +3873,7 @@ export function demoRepairRuntime(
   // Older history stays out: Gaji's own seeds stand for what was earned before the store opened.
   const opened = HARNESS_NOW;
   pay = demoPayRuntime({
+    storeHours: storeHours.record,
     now: HARNESS_NOW,
     clock,
     paysOnSales: busyAttention,

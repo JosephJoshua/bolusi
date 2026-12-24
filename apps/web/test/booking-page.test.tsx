@@ -4,7 +4,11 @@ import { initI18n } from '@bolusi/i18n';
 import enRepairCatalog from '@bolusi/modules/repair/i18n/en.json';
 import idRepairCatalog from '@bolusi/modules/repair/i18n/id.json';
 import { registerRepairCatalog } from '@bolusi/modules/repair/booking-page';
-import type { PublicBookingPage, PublicBookingRequest } from '@bolusi/schemas';
+import {
+  DEFAULT_STORE_WEEK,
+  type PublicBookingPage,
+  type PublicBookingRequest,
+} from '@bolusi/schemas';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeAll, beforeEach, expect, test, vi } from 'vitest';
 
@@ -26,6 +30,7 @@ const NOW = Date.UTC(2026, 11, 14, 10, 20);
 const PAGE: PublicBookingPage = {
   store: { name: 'Bolusi Sorong', address: 'Jl. Basuki Rahmat No. 12', phone: '0812-4800-1234' },
   now: NOW,
+  hours: { week: DEFAULT_STORE_WEEK, closures: [] },
 };
 
 const json = (status: number, body: unknown): Response =>
@@ -34,10 +39,10 @@ const json = (status: number, body: unknown): Response =>
     headers: { 'content-type': 'application/json' },
   });
 
-function server(answers: Response[]) {
+function server(answers: Response[], page = PAGE) {
   const sent: PublicBookingRequest[] = [];
   const fetcher = vi.fn<typeof fetch>((_url, init) => {
-    if (init?.method !== 'POST') return Promise.resolve(json(200, PAGE));
+    if (init?.method !== 'POST') return Promise.resolve(json(200, page));
     sent.push(JSON.parse(init.body as string) as PublicBookingRequest);
     return Promise.resolve(answers.shift() ?? json(200, { sent: true }));
   });
@@ -102,6 +107,17 @@ test('today offers only the hours still to begin', async () => {
   next();
   expect(screen.queryByTestId('booking-hour-19.00')).toBeNull();
   expect(screen.getByTestId('booking-hour-20.00')).toBeTruthy();
+});
+
+test('a store closed for weeks says so instead of asking anything', async () => {
+  const hours = {
+    week: DEFAULT_STORE_WEEK,
+    closures: [{ fromDay: '2026-12-14', toDay: '2027-01-10' }],
+  };
+  const { fetcher } = server([], { ...PAGE, hours });
+  render(<BookingPage code="K7M2Q9XA4BRS" fetcher={fetcher} />);
+  expect(await screen.findByText('Toko sedang tutup')).toBeTruthy();
+  expect(screen.queryByTestId('booking-step-device')).toBeNull();
 });
 
 test('sent again after a failure it keeps its key; changed, it takes a new one', async () => {

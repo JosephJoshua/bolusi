@@ -17,6 +17,11 @@ export function storeDayOf(at: number): string {
   return new Date(at + STORE_UTC_OFFSET_MS).toISOString().slice(0, 10);
 }
 
+/** The store day `days` after `day` (`2026-12-31` + 1 is `2027-01-01`). */
+export function addStoreDays(day: string, days: number): string {
+  return new Date(Date.parse(`${day}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
+}
+
 /** The store month `at` falls in, as `2026-11` (WIT, whatever the clock's own time zone). */
 export function storeMonth(at: number): string {
   return storeDayOf(at).slice(0, 7);

@@ -1,7 +1,7 @@
 /**
  * The repair settings reached from Settings: the intake lists (`intakeOptions` route), the
  * cancellation fees (`cancelFees`), when a phone left in the store is flagged (`uncollectedDays`),
- * the automatic WhatsApp messages (`automaticMessages`), the store's WhatsApp number
+ * when the store is open (`storeHours`), the automatic WhatsApp messages (`automaticMessages`), the store's WhatsApp number
  * (`whatsAppNumber`), which repairs each technician does (`technicianSkills`),
  * what the slips print (`printSettings`), this phone's paper (`printPaper`, anyone who prints),
  * its Bluetooth receipt printer (`receiptPrinter`),
@@ -19,6 +19,7 @@ import {
   PaperScreen,
   PrintSettingsScreen,
   RepairRuntimeProvider,
+  StoreHoursScreen,
   TechnicianSkillsScreen,
   UncollectedDaysScreen,
   WhatsAppNumberScreen,
@@ -35,6 +36,7 @@ export type RepairSettingsPage =
   | 'intakeOptions'
   | 'cancelFees'
   | 'uncollectedDays'
+  | 'storeHours'
   | 'automaticMessages'
   | 'whatsAppNumber'
   | 'technicianSkills'
@@ -103,6 +105,13 @@ export function RepairSettingsRoute({
           chrome={{ syncChip, avatar: null }}
           onClose={onClose}
           onRegisterDiscardGuard={registerDiscardGuard}
+        />
+      ) : page === 'storeHours' ? (
+        <StoreHoursScreen
+          chrome={{ syncChip, avatar: null }}
+          onClose={onClose}
+          onRegisterDiscardGuard={registerDiscardGuard}
+          onRegisterStepBack={registerStepBack}
         />
       ) : page === 'automaticMessages' && linking ? (
         <WhatsAppNumberScreen

@@ -4,7 +4,12 @@
 import { type DB, type ForTenant, type TenantDb } from '@bolusi/db-server';
 import { createTestDatabase } from '@bolusi/db-server/testing';
 import { bookingCodeFor, MAX_WAITING_PER_PHONE } from '@bolusi/modules/repair';
-import { storeDayBounds, zPublicBookingPage } from '@bolusi/schemas';
+import {
+  DEFAULT_STORE_WEEK,
+  storeDayBounds,
+  storeDayOf,
+  zPublicBookingPage,
+} from '@bolusi/schemas';
 import { ChainBuilder, makeWorld, type ChainWorld, type OpSpec } from '@bolusi/test-support';
 import { sql, type Kysely } from 'kysely';
 import { afterEach, beforeEach, expect, inject, test } from 'vitest';
@@ -246,6 +251,7 @@ test('the page shows the store and the time, and nothing of its bookings', async
       phone: '0812-4800-1234',
     },
     now: NOW,
+    hours: { week: DEFAULT_STORE_WEEK, closures: [] },
   });
   expect((await server.request(`${BASE}/K7M2Q9XA4BRT`)).status).toBe(404);
   expect((await server.request(`${BASE}/not-a-code`)).status).toBe(404);
@@ -334,6 +340,39 @@ test('hours the page does not offer and numbers nobody can answer are refused', 
   expect((await send({ name: 'a\u0000b' })).status).toBe(422);
   expect((await send({ problem: 'Layar\u0000' })).status).toBe(422);
   expect(await bookings()).toEqual([]);
+});
+
+test('a request is only taken for when the store is open now, whatever the page showed', async () => {
+  const shop = await openShop(5211);
+  const { server } = app(await seedSystem(shop.world, 5211));
+  const day = storeDayOf(TOMORROW);
+  const closed = (n: number, days: { fromDay: string; toDay: string }): OpSpec => ({
+    type: 'repair.store_closure_added',
+    entityType: 'repair_store_closure',
+    entityId: idsOf(5211)(n),
+    payload: { ...days, note: 'Acara keluarga' },
+  });
+  await push(shop, [
+    {
+      type: 'repair.store_hours_changed',
+      entityType: 'repair_store_hours',
+      entityId: shop.world.storeId,
+      payload: { week: DEFAULT_STORE_WEEK.map(() => ({ open: 540, close: 1020 })) },
+    },
+    closed(1, { fromDay: day, toDay: day }),
+    closed(2, { fromDay: '2030-01-01', toDay: '2030-01-02' }),
+  ]);
+
+  const page = zPublicBookingPage.parse(
+    await (await server.request(`${BASE}/${shop.code}`)).json(),
+  );
+  // Why it is closed, and what is planned past the days it offers, is not for customers.
+  expect(page.hours.closures).toEqual([{ fromDay: day, toDay: day }]);
+  expect(await reasonOf(await post(server, `${shop.code}/requests`, request()))).toBe('timePassed');
+  const next = TOMORROW + 24 * HOUR;
+  const late = request({ at: next + 7 * HOUR });
+  expect(await reasonOf(await post(server, `${shop.code}/requests`, late))).toBe('timePassed');
+  expect((await post(server, `${shop.code}/requests`, request({ at: next }))).status).toBe(200);
 });
 
 test('one number has a few requests waiting at most, however it is written', async () => {

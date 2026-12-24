@@ -33,6 +33,7 @@ import {
   CalendarClock,
   Camera,
   Check,
+  CalendarX2,
   CheckCircle2,
   CircleAlert,
   Droplets,
@@ -89,6 +90,17 @@ export function BookingPage({
   if (result === null) return <Loading />;
   switch (result.kind) {
     case 'found':
+      // Closed on every day the page offers: they are handed the store's chat instead.
+      if (bookingPageDays(result.page.now, result.page.hours).length === 0) {
+        return (
+          <Missing
+            icon={CalendarX2}
+            title={tn('repair.bookingPage.closedTitle')}
+            hint={tn('repair.bookingPage.closedHint')}
+            action={<ChatButton page={result.page} />}
+          />
+        );
+      }
       return (
         <Asking
           code={code}
@@ -301,7 +313,7 @@ function Asking({
         {full && notice !== null ? <ChatButton page={page} /> : null}
         {step === 'device' ? <DeviceQuestion {...fields} /> : null}
         {step === 'problem' ? <ProblemQuestion {...fields} /> : null}
-        {step === 'when' ? <WhenQuestion {...fields} now={now()} /> : null}
+        {step === 'when' ? <WhenQuestion {...fields} now={now()} hours={page.hours} /> : null}
         {step === 'who' ? <WhoQuestion {...fields} /> : null}
         {/* In reach of the thumb whatever the question holds. */}
         <div className="sticky bottom-0 -mx-4 -mb-6 mt-auto flex gap-3 border-t border-border bg-surface px-4 pb-4 pt-3">
@@ -566,8 +578,9 @@ function WhenQuestion({
   update,
   problems,
   now,
-}: QuestionProps & { readonly now: number }): React.JSX.Element {
-  const days = bookingPageDays(now);
+  hours,
+}: QuestionProps & Pick<PublicBookingPage, 'now' | 'hours'>): React.JSX.Element {
+  const days = bookingPageDays(now, hours);
   const day = days.find((one) => one.start === draft.day) ?? days[0]!;
   return (
     <>

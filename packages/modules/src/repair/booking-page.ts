@@ -10,6 +10,7 @@ import {
   type BookingRequestRefusal,
   type PublicBookingPage,
   type PublicBookingRequest,
+  type StoreHours,
 } from '@bolusi/schemas';
 
 import { whatsAppNumber, whatsAppUrl } from '../shared/whatsapp.js';
@@ -134,7 +135,7 @@ export interface BookingPageDay {
 }
 
 /** The days a customer may ask for that still have hours. */
-export function bookingPageDays(now: number): BookingPageDay[] {
+export function bookingPageDays(now: number, hours: StoreHours): BookingPageDay[] {
   const today = storeDayBounds(now).start;
   return Array.from({ length: PUBLIC_BOOKING_DAYS }, (_, index) => {
     const start = today + index * 24 * HOUR_MS;
@@ -147,7 +148,7 @@ export function bookingPageDays(now: number): BookingPageDay[] {
             ? tn('repair.bookingPage.tomorrow')
             : weekdayName(start),
       date: paperDate(start).slice(0, 5),
-      hours: pageHours(start, now).map((at) => ({ at, label: formatTime(at) })),
+      hours: pageHours(start, now, hours).map((at) => ({ at, label: formatTime(at) })),
     };
   }).filter((day) => day.hours.length > 0);
 }

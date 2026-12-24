@@ -65,7 +65,10 @@
     "messagesAgreedSet": "WhatsApp permission changed",
     "priceChangeAsked": "Customer asked about the price",
     "messageFailed": "Automatic WhatsApp not sent",
-    "unrepairableMarked": "Can’t be repaired"
+    "unrepairableMarked": "Can’t be repaired",
+    "storeHoursChanged": "Opening hours changed",
+    "storeClosureAdded": "Closed dates added",
+    "storeClosureCancelled": "Closed dates removed"
   },
   "action": {
     "assign": "Assign technician",
@@ -956,7 +959,10 @@
     "bookingLinkOff": "This store’s booking link is off.",
     "bookingLinkCode": "This booking link is not this store’s.",
     "messageOnlyByServer": "Only the server records automatic messages.",
-    "unrepairableFeeChanged": "The store’s check fee has changed. Try again with the new fee."
+    "unrepairableFeeChanged": "The store’s check fee has changed. Try again with the new fee.",
+    "bookingClosed": "The store is closed then. Pick another day or hour.",
+    "closureNotFound": "These closed dates are not this store’s.",
+    "closureCancelled": "These closed dates were already removed."
   },
   "paper": {
     "title": "Slip paper",
@@ -2138,7 +2144,9 @@
       "proposed": "Sorry, we cannot take your {device} on {day} at {time}.",
       "proposedAsk": "Can you come on {day} at {time}?",
       "replyAsk": "Reply \"yes\", or write another day and time that suits you.",
-      "declined": "Sorry, we cannot take your repair request for {device} on {day} at {time}."
+      "declined": "Sorry, we cannot take your repair request for {device} on {day} at {time}.",
+      "closed": "We are sorry, our store is closed on {day} at {time}, so the booking to repair your {device} has to move.",
+      "closedAsk": "Which day and time suit you?"
     },
     "noPhone": "No number",
     "cancelledBy": "Cancelled by {name}, {time}",
@@ -2216,7 +2224,10 @@
       "message": "Book your phone repair at {store} with this link:\n{url}",
       "failed": "The link could not be shared. Try again.",
       "noSite": "The web address is not set up, so the link cannot be opened yet."
-    }
+    },
+    "closed": "Store closed",
+    "closedDay": "{day}: the store is closed. Pick another day.",
+    "changeShort": "Change"
   },
   "bookingPage": {
     "title": "Book a repair",
@@ -2286,7 +2297,9 @@
     "notFoundHint": "Ask the store for a new link.",
     "errorTitle": "The page did not open",
     "errorHint": "Check your internet connection, then try again.",
-    "retry": "Try again"
+    "retry": "Try again",
+    "closedTitle": "The store is closed",
+    "closedHint": "This store takes no bookings in the next 14 days. Ask on WhatsApp when it opens."
   },
   "aiIntake": {
     "title": "New servisan · not saved yet",
@@ -3026,5 +3039,42 @@
       "accountLocked": "Locked to iCloud, Google or a Mi account",
       "other": "Write why in the details"
     }
+  },
+  "storeHours": {
+    "title": "Opening hours",
+    "summary": "Days and hours the store is open, and dates it is closed",
+    "closedOn": "Days the store is closed",
+    "closedHint": "While the store is closed no booking can be made, and staff count as off.",
+    "hours": "Opening hours",
+    "same": "Same",
+    "perDay": "Different per day",
+    "open": "Opens",
+    "close": "Closes",
+    "badTime": "Enter it like 08.00.",
+    "badOrder": "At least 1 hour after opening.",
+    "noDay": "The store must be open on at least one day.",
+    "save": "Save opening hours",
+    "saved": "Opening hours saved.",
+    "closures": "Closed dates",
+    "noClosures": "No closed dates yet. Add a holiday or a day the store is closed.",
+    "add": "Add",
+    "addTitle": "Add closed dates",
+    "from": "First closed day",
+    "to": "Last closed day",
+    "range": "{from} to {to}",
+    "note": "Reason (optional)",
+    "notePlaceholder": "Example: Public holiday",
+    "noDate": "Pick the first closed day.",
+    "addSave": "Save closed dates",
+    "added": "Closed dates saved: {days}.",
+    "affected": "{count} bookings are already made on these dates. After saving, contact the customers in Bookings.",
+    "booked": "{count} bookings fall when the store is closed. Contact the customers in Bookings.",
+    "remove": "Remove",
+    "removeTitle": "Remove closed dates {days}?",
+    "removeMessage": "The usual days and hours apply again on those dates.",
+    "keep": "Back",
+    "removed": "Closed dates removed: {days}.",
+    "fixTimes": "Fix the times in red.",
+    "savedBooked": "Opening hours saved. {count} customers to contact in Bookings."
   }
 }

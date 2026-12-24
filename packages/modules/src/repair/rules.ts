@@ -21,6 +21,7 @@ import {
   REPAIR_APPROVAL_KIND,
   REPAIR_UNDO_GRACE_MS,
   REPAIR_BOOKING_ENTITY,
+  REPAIR_STORE_CLOSURE_ENTITY,
   REPAIR_CUSTOMER_ENTITY,
   REPAIR_OP,
   REPAIR_PERMISSION,
@@ -227,18 +228,23 @@ export const REPAIR_REFUSALS = defineRefusals(
     'messageOnlyByServer',
     'bookingLinkOff',
     'bookingLinkCode',
+    'closureNotFound',
+    'closureCancelled',
   ] as const,
   // Flow guards on the device: a bill that would not change, and the down payment dialog, which
   // corrects only an open servisan's DP that was never handed back. The server judges the ledger
   // entries such a correction writes by money's own rules; on a servisan let go of or lost, money
   // back goes through Kas instead. Batalkan takes back only the change its
-  // toast named, so a later one on the servisan refuses it before anything is sent.
+  // toast named, so a later one on the servisan refuses it before anything is sent. A booking is made
+  // for when the store is open as this device knows it: the server cannot tell what a device without
+  // internet had been told of the hours.
   [
     'nothingChanged',
     'returned',
     'downPaymentRefunded',
     'undoChangedSince',
     'closedDownPayment',
+    'bookingClosed',
   ] as const,
 );
 export type RepairRefusal = Parameters<typeof REPAIR_REFUSALS.refuse>[0];
@@ -1656,6 +1662,26 @@ export const bookingLinkSetRule: Rule = async (op, ctx) => {
       code: 'VALIDATION_FAILED',
       details: { field: 'code', issue: 'not the code of this nonce here' },
     });
+  }
+};
+
+/** Dates of this store still standing. */
+export const storeClosureCancelledRule: Rule = async (op, { db }) => {
+  const closure = await db
+    .selectFrom('repairStoreClosures')
+    .select('voidedAt')
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', storeOf(op))
+    .executeTakeFirst();
+  if (closure === undefined) {
+    throw refuse('closureNotFound', {
+      code: 'ENTITY_NOT_FOUND',
+      details: { entityType: REPAIR_STORE_CLOSURE_ENTITY, entityId: op.entityId },
+    });
+  }
+  if (closure.voidedAt !== null) {
+    throw refuse('closureCancelled', { details: { entityId: op.entityId } });
   }
 };
 

@@ -1,0 +1,78 @@
+// Reading a store's opening hours ("Jam buka toko", owner decision 2026-12-24): the week in force and
+// the dates it is closed (@bolusi/schemas store-hours.ts).
+//
+// Platform-free.
+import {
+  DEFAULT_STORE_WEEK,
+  storeDayBounds,
+  storeDayOf,
+  type ClosedDays,
+  type OpenHours,
+  type StoreHours,
+  type StoreWeek,
+} from '@bolusi/schemas';
+
+const HOUR_MS = 3_600_000;
+const MINUTE_MS = 60_000;
+
+/** The most days one closure lasts: a long holiday. */
+export const MAX_CLOSED_DAYS = 31;
+export const MAX_CLOSED_NOTE = 80;
+
+/** Dates the store is closed, and why, as recorded. */
+export interface StoreClosure extends ClosedDays {
+  readonly id: string;
+  readonly note: string | null;
+}
+
+/** A week set, from when. */
+export interface StoreWeekSet {
+  readonly from: number;
+  readonly week: StoreWeek;
+}
+
+/** Everything a store recorded of its hours: every week set, oldest first, and each closure. */
+export interface StoreHoursRecord {
+  readonly weeks: readonly StoreWeekSet[];
+  readonly closures: readonly StoreClosure[];
+}
+
+export const NO_HOURS_SET: StoreHoursRecord = { weeks: [], closures: [] };
+
+/** The hours the store keeps now, and from now on. */
+export function currentHours({ weeks, closures }: StoreHoursRecord): StoreHours {
+  return { week: weeks.at(-1)?.week ?? DEFAULT_STORE_WEEK, closures };
+}
+
+/** Which weekday a store day (`2026-12-24`) is, counted from Monday. */
+function weekdayIndex(day: string): number {
+  return (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7;
+}
+
+const closedOn = (closures: readonly ClosedDays[], day: string): boolean =>
+  closures.some((closed) => closed.fromDay <= day && day <= closed.toDay);
+
+/** The hours of the store day `at` falls on; null when the store is closed that day. */
+export function openOn({ week, closures }: StoreHours, at: number): OpenHours | null {
+  const day = storeDayOf(at);
+  return closedOn(closures, day) ? null : (week[weekdayIndex(day)] ?? null);
+}
+
+/** Whether the hour that starts at `at` falls within that day's opening hours. */
+export function openForHour(hours: StoreHours, at: number): boolean {
+  const open = openOn(hours, at);
+  if (open === null) return false;
+  const { start } = storeDayBounds(at);
+  return at >= start + open.open * MINUTE_MS && at + HOUR_MS <= start + open.close * MINUTE_MS;
+}
+
+/**
+ * Whether the store was closed on a store day, by the week in force at that day's end, so new hours
+ * never change what a day before them was.
+ */
+export function wasClosed({ weeks, closures }: StoreHoursRecord, day: string): boolean {
+  if (closedOn(closures, day)) return true;
+  const { end } = storeDayBounds(Date.parse(`${day}T00:00:00Z`));
+  const set = weeks.filter((one) => one.from < end).at(-1);
+  return set !== undefined && set.week[weekdayIndex(day)] === null;
+}

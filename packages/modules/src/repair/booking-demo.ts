@@ -1,7 +1,7 @@
 // The demo shop's bookings ("Janji"): who asked on the store's page, who still comes today and the next days, who did not come,
 // and what became of others. Its steps are refused by the bookings' own machine, as the rules do.
 import { DomainError } from '@bolusi/core';
-import { storeDayBounds } from '@bolusi/schemas';
+import { storeDayBounds, type StoreHours } from '@bolusi/schemas';
 
 import {
   HOUR_MS,
@@ -14,6 +14,7 @@ import {
 import type { WaitingBooking } from './booking-part.js';
 import type { BookingRow } from './bookings.queries.js';
 import { REPAIR_REFUSALS } from './rules.js';
+import { openForHour } from './store-hours.js';
 
 const DAY_MS = 24 * HOUR_MS;
 
@@ -44,12 +45,15 @@ export interface DemoBookings {
 
 export function demoBookings({
   now,
+  hours,
   notify,
   actorName,
   neededPart,
   isPart,
 }: {
   readonly now: number;
+  /** When the store is open. */
+  readonly hours: () => StoreHours;
   readonly notify: () => void;
   readonly actorName: () => string;
   /** The part Markus's booking needs, which the demo shelf has run out of. */
@@ -79,6 +83,7 @@ export function demoBookings({
   const requireSlot = (at: number): void => {
     const refusal = slotRefusal(at, now);
     if (refusal !== null) throw REPAIR_REFUSALS.refuse(refusal);
+    if (!openForHour(hours(), at)) throw REPAIR_REFUSALS.refuseOnDevice('bookingClosed');
   };
   const details = (input: Input) => {
     const device = input['device'] as { brand: string; model: string };

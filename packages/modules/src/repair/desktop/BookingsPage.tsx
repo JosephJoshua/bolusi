@@ -3,8 +3,10 @@
 // WhatsApp message a booking is due; one picked opens beside the table, to answer, change, remind or
 // cancel. "Janji baru" asks when, who and which phone in one dialog; "Link janji" is the page
 // customers ask on. The rules live in `bookings-view`; this only draws them.
+import type { StoreHours } from '@bolusi/schemas';
 import { formatPhone, formatTime, t } from '@bolusi/i18n';
 import {
+  Banner,
   Button,
   Chip,
   type ColumnDef,
@@ -122,6 +124,7 @@ export function BookingsPage({
   const act = (row: ListedBooking): void => {
     if (row.next === 'arrive') onArrive?.(bookings.intake(row));
     else if (row.next === 'propose') setProposing(row);
+    else if (row.next === 'change') setForm({ booking: row });
     else if (row.next === 'confirm') void bookings.confirm(row, openLink);
     else void bookings.remind(row, openLink);
   };
@@ -332,12 +335,18 @@ export function BookingsPage({
       )}
       {linkOpen ? <BookingLinkDialog onClose={() => setLinkOpen(false)} /> : null}
       {proposing === null ? null : (
-        <ProposeDialog booking={proposing} now={now} onClose={() => setProposing(null)} />
+        <ProposeDialog
+          booking={proposing}
+          now={now}
+          hours={bookings.hours}
+          onClose={() => setProposing(null)}
+        />
       )}
       {form === null ? null : (
         <BookingFormDialog
           booking={form.booking}
           now={now}
+          hours={bookings.hours}
           onSaved={(bookingId) => {
             setForm(null);
             // A new one, and a missed one booked again, are among the days ahead.
@@ -661,15 +670,17 @@ function BookingPartDialog({
 function BookingFormDialog({
   booking,
   now,
+  hours,
   onSaved,
   onClose,
 }: {
   readonly booking: ListedBooking | null;
   readonly now: () => number;
+  readonly hours: StoreHours;
   readonly onSaved: (bookingId: string) => void;
   readonly onClose: () => void;
 }): React.JSX.Element {
-  const form = useBookingForm(booking, now, onSaved);
+  const form = useBookingForm(booking, now, hours, onSaved);
   const [leaving, setLeaving] = useState(false);
   const id = `${testId}.form`;
   useToastScope(`dialog:${id}`, { over: true });
@@ -805,7 +816,11 @@ function TimeFields({
           />
         ) : null}
       </div>
-      {time.day === null ? null : (
+      {time.day === null ? null : time.closedDay !== null ? (
+        <div data-testid={`${id}.closedDay`}>
+          <Banner tone="warning" message={time.closedDay} />
+        </div>
+      ) : (
         <HourGrid
           hours={time.hours}
           value={time.at}
@@ -822,13 +837,15 @@ function TimeFields({
 function ProposeDialog({
   booking,
   now,
+  hours,
   onClose,
 }: {
   readonly booking: ListedBooking;
   readonly now: () => number;
+  readonly hours: StoreHours;
   readonly onClose: () => void;
 }): React.JSX.Element {
-  const propose = useProposeTime(booking, now, { open: openLink }, onClose);
+  const propose = useProposeTime(booking, now, hours, { open: openLink }, onClose);
   const id = `${testId}.propose`;
   return (
     <Dialog

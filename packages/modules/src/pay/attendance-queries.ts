@@ -6,9 +6,12 @@
 // - `schedules` and `unclosedDay`: each person's week, and the reader's last day left open.
 import { z } from 'zod';
 
-import type { QueryContext, QueryPage } from '@bolusi/core';
+import type { QueryContext, QueryPage, ReadonlyProjectionDb } from '@bolusi/core';
 import { storeDayBounds, storeDayOf, zMediaRef, zUuid, type MediaRef } from '@bolusi/schemas';
 
+import type { RepairDatabase } from '../repair/schema.js';
+import type { StoreHoursRecord } from '../repair/store-hours.js';
+import { readStoreHours } from '../repair/store-hours.queries.js';
 import { userNames } from '../shared/user-names.js';
 import {
   LATE_GRACE_MINUTES,
@@ -118,6 +121,8 @@ export interface AttendanceRead {
   readonly starts: readonly StartTimeSet[];
   /** Every schedule set for anyone here, oldest first: judged as the start times are. */
   readonly schedules: readonly ScheduleSet[];
+  /** When the store is open, and the dates it was closed: nobody is missing or late then. */
+  readonly hours: StoreHoursRecord;
   /** Oldest first, those added afterwards among them. */
   readonly clocks: readonly ClockRow[];
   /**
@@ -253,6 +258,10 @@ async function attendanceHandler(
   const setting = await settingOf(qctx);
   const starts = await startsOf(qctx);
   const schedules = await schedulesOf(qctx);
+  const hours = await readStoreHours(qctx.db as unknown as ReadonlyProjectionDb<RepairDatabase>, {
+    tenantId: qctx.tenantId,
+    storeId: qctx.storeId ?? '',
+  });
   let query = qctx.db
     .selectFrom('payAttendance')
     .select(['id', 'userId', 'kind', 'at', 'photoJson', 'latE6', 'lngE6', 'accuracyM'])
@@ -261,7 +270,7 @@ async function attendanceHandler(
   if ('ids' in input) {
     if (input.ids.length === 0) {
       return {
-        rows: [{ setting, starts, schedules, clocks: [], leaves: [], firstClocks: [] }],
+        rows: [{ setting, starts, schedules, hours, clocks: [], leaves: [], firstClocks: [] }],
         nextCursor: null,
       };
     }
@@ -301,7 +310,10 @@ async function attendanceHandler(
   ].sort((a, b) => a.at - b.at);
   const leaves = withLeave && !('ids' in input) ? await leavesOf(qctx, input.from, input.to) : [];
   const firstClocks = withLeave && !('ids' in input) ? await firstClocksOf(qctx, input.to) : [];
-  return { rows: [{ setting, starts, schedules, clocks, leaves, firstClocks }], nextCursor: null };
+  return {
+    rows: [{ setting, starts, schedules, hours, clocks, leaves, firstClocks }],
+    nextCursor: null,
+  };
 }
 
 /** The store day `at` falls on, for the clock screen: everyone at the store reads who is in. */

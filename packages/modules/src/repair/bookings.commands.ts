@@ -9,6 +9,9 @@ import { getBookingQuery, type BookingRow } from './bookings.queries.js';
 import { BOOKING_NONCE_BYTES, bookingCodeFor, bookingNonceFrom } from './booking-link.js';
 import { REPAIR_BOOKING_ENTITY, REPAIR_BOOKING_LINK_ENTITY, REPAIR_OP } from './constants.js';
 import { zPhone } from './phone-input.js';
+import { REPAIR_REFUSALS } from './rules.js';
+import { currentHours, openForHour } from './store-hours.js';
+import { storeHoursQuery } from './store-hours.queries.js';
 import {
   bookingDetailsPayload,
   bookingPartSetPayload,
@@ -26,6 +29,17 @@ export async function loadBooking(ctx: CommandContext, bookingId: string): Promi
   return (await ctx.query(getBookingQuery, { bookingId })).rows[0]!;
 }
 
+/** A booking is made for an hour the store is open. */
+async function requireOpen(ctx: CommandContext, at: number): Promise<void> {
+  const hours = currentHours((await ctx.query(storeHoursQuery, {})).rows[0]!);
+  if (!openForHour(hours, at)) {
+    throw REPAIR_REFUSALS.refuseOnDevice('bookingClosed', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'at', issue: 'the store is closed then' },
+    });
+  }
+}
+
 export const makeBookingInput = bookingDetailsPayload.extend({ customerPhone: zPhone });
 export type MakeBookingInput = z.input<typeof makeBookingInput>;
 
@@ -33,6 +47,7 @@ export async function makeBookingHandler(
   input: z.output<typeof makeBookingInput>,
   ctx: CommandContext,
 ): Result {
+  await requireOpen(ctx, input.at);
   const bookingId = ctx.newId();
   return { ops: [bookingOp(ctx, bookingId, REPAIR_OP.bookingMade, input)], result: { bookingId } };
 }
@@ -77,6 +92,7 @@ export async function changeBookingHandler(
       'the booking already says this',
     );
   }
+  if (details.at !== booking.at) await requireOpen(ctx, details.at);
   return {
     ops: [
       bookingOp(ctx, booking.id, REPAIR_OP.bookingChanged, details),
@@ -115,6 +131,7 @@ export async function confirmBookingHandler(
   { bookingId, at }: z.output<typeof answerBookingInput>,
   ctx: CommandContext,
 ): Result {
+  await requireOpen(ctx, at);
   return {
     ops: [bookingOp(ctx, bookingId, REPAIR_OP.bookingConfirmed, { at })],
     result: { bookingId },
@@ -126,6 +143,7 @@ export async function proposeBookingTimeHandler(
   { bookingId, at }: z.output<typeof answerBookingInput>,
   ctx: CommandContext,
 ): Result {
+  await requireOpen(ctx, at);
   return {
     ops: [bookingOp(ctx, bookingId, REPAIR_OP.bookingProposed, { at })],
     result: { bookingId },

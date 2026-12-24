@@ -38,6 +38,10 @@ export const REPAIR_STORE_SKILLS_ENTITY = 'repair_store_skills' as const;
 export const REPAIR_BOOKING_ENTITY = 'repair_booking' as const;
 /** The web page where one store's customers ask for a booking: one entity per store, keyed by the store id. */
 export const REPAIR_BOOKING_LINK_ENTITY = 'repair_booking_link' as const;
+/** When one store is open each weekday; the entity id is the store id. */
+export const REPAIR_STORE_HOURS_ENTITY = 'repair_store_hours' as const;
+/** Dates one store is closed. */
+export const REPAIR_STORE_CLOSURE_ENTITY = 'repair_store_closure' as const;
 
 export const REPAIR_TABLE = {
   customers: 'repair_customers',
@@ -65,6 +69,8 @@ export const REPAIR_TABLE = {
   ticketMessages: 'repair_ticket_messages',
   bookings: 'repair_bookings',
   bookingLinks: 'repair_booking_links',
+  storeHours: 'repair_store_hours',
+  storeClosures: 'repair_store_closures',
 } as const;
 
 export const REPAIR_OP = {
@@ -189,6 +195,9 @@ export const REPAIR_OP = {
   bookingPartSet: 'repair.booking_part_set',
   /** The store's booking page made, given a new address, or turned off. */
   bookingLinkSet: 'repair.booking_link_set',
+  storeHoursChanged: 'repair.store_hours_changed',
+  storeClosureAdded: 'repair.store_closure_added',
+  storeClosureCancelled: 'repair.store_closure_cancelled',
 } as const;
 
 /** How long after a slip it may still be taken back; the toast offers it for less. */

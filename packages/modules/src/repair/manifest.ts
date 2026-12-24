@@ -12,6 +12,8 @@ import {
   repairPricePartsTable,
   repairStoreIntakeOptionsTable,
   repairStorePrintSettingsTable,
+  repairStoreClosuresTable,
+  repairStoreHoursTable,
   repairStoreLateTable,
   repairStoreSkillsTable,
   repairTicketWaitingTable,
@@ -135,6 +137,15 @@ import {
   makeBookingInput,
   recordBookingReminderHandler,
 } from './bookings.commands.js';
+import {
+  addStoreClosureHandler,
+  addStoreClosureInput,
+  cancelStoreClosureHandler,
+  cancelStoreClosureInput,
+  setStoreHoursHandler,
+  setStoreHoursInput,
+} from './store-hours.commands.js';
+import { storeHoursQuery } from './store-hours.queries.js';
 import { bookingLinkQuery, getBookingQuery, listBookingsQuery } from './bookings.queries.js';
 import { REPAIR_MODULE_ID, REPAIR_PERMISSION, REPAIR_TABLE } from './constants.js';
 import { findDeviceModelQuery, searchDeviceModelsQuery } from './device-models.js';
@@ -225,6 +236,8 @@ export const repairModuleManifest = {
       [REPAIR_TABLE.ticketMessages]: repairTicketMessagesTable,
       [REPAIR_TABLE.bookings]: repairBookingsTable,
       [REPAIR_TABLE.bookingLinks]: repairBookingLinksTable,
+      [REPAIR_TABLE.storeHours]: repairStoreHoursTable,
+      [REPAIR_TABLE.storeClosures]: repairStoreClosuresTable,
     },
   },
 
@@ -324,7 +337,7 @@ export const repairModuleManifest = {
       scope: 'store',
       isDangerous: false,
       description:
-        'Can set when customers are reminded about a phone and asked for a review, when a phone nobody collected is flagged, when unfinished work is late, and whether WhatsApp messages send by themselves.',
+        'Can set when the store is open, when customers are reminded or asked for a review, when a phone is flagged as not collected or late, and whether WhatsApp messages send by themselves.',
     },
     [REPAIR_PERMISSION.warrantyException]: {
       scope: 'store',
@@ -582,6 +595,21 @@ export const repairModuleManifest = {
       input: setLateDaysInput,
       handler: setLateDaysHandler,
     },
+    setStoreHours: {
+      permission: REPAIR_PERMISSION.setUncollectedDays,
+      input: setStoreHoursInput,
+      handler: setStoreHoursHandler,
+    },
+    addStoreClosure: {
+      permission: REPAIR_PERMISSION.setUncollectedDays,
+      input: addStoreClosureInput,
+      handler: addStoreClosureHandler,
+    },
+    cancelStoreClosure: {
+      permission: REPAIR_PERMISSION.setUncollectedDays,
+      input: cancelStoreClosureInput,
+      handler: cancelStoreClosureHandler,
+    },
     setReminderSettings: {
       permission: REPAIR_PERMISSION.setUncollectedDays,
       input: setReminderSettingsInput,
@@ -690,6 +718,7 @@ export const repairModuleManifest = {
     reminderSettings: reminderSettingsQuery,
     listFollowUps: listFollowUpsQuery,
     lateDays: lateDaysQuery,
+    storeHours: storeHoursQuery,
     storeMessages: storeMessagesQuery,
     technicianSkills: technicianSkillsQuery,
     listBookings: listBookingsQuery,

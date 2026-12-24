@@ -93,5 +93,6 @@ export { canUseOpeningKit } from '../opening-kit.js';
 export type { StoreSetup, StoreSetupStep } from '../store-setup.js';
 export { StoreSetupList } from './StoreSetupList.js';
 export { whatsAppUrl } from '../../shared/whatsapp.js';
+export { StoreHoursSettings } from './StoreHours.js';
 export { WhatsAppNumberSettings } from './WhatsAppNumber.js';
 export { RepairPricesCard } from './PricesDraftCard.js';

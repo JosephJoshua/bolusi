@@ -3,6 +3,7 @@
 import { beforeAll, describe, expect, test } from 'vitest';
 
 import { initI18n } from '@bolusi/i18n';
+import { DEFAULT_STORE_WEEK } from '@bolusi/schemas';
 
 import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
@@ -37,6 +38,8 @@ beforeAll(async () => {
 });
 
 const HOUR = 3_600_000;
+/** Open every day from 08.00 to 22.00. */
+const HOURS = { week: DEFAULT_STORE_WEEK, closures: [] };
 const DAY = 24 * HOUR;
 /** Plain spaces for the no-break ones a date keeps. */
 const plain = (text: string) => text.replaceAll('\u00a0', ' ');
@@ -72,7 +75,8 @@ const booking = (more: Partial<BookingRow> = {}): BookingRow => ({
 });
 
 describe('the step a row offers', () => {
-  const next = (more: Partial<BookingRow>, now = NOON) => listedBooking(booking(more), now).next;
+  const next = (more: Partial<BookingRow>, now = NOON) =>
+    listedBooking(booking(more), now, HOURS).next;
 
   test('today: take the customer in, also after their hour until the store closes', () => {
     expect(next({})).toBe('arrive');
@@ -104,7 +108,7 @@ describe('the step a row offers', () => {
 describe('the moves an opened booking offers', () => {
   const all = { answer: false, arrive: true, change: true, remind: true, resend: false };
   const moves = (more: Partial<BookingRow>, may = all) => {
-    const row = listedBooking(booking(more), NOON);
+    const row = listedBooking(booking(more), NOON, HOURS);
     const { lead, others } = bookingMoves(row, may);
     return { lead: lead?.move ?? null, next: lead?.next ?? false, others };
   };
@@ -136,7 +140,7 @@ describe('the moves an opened booking offers', () => {
 
   test('a message sent before is offered as another one', () => {
     const label = (more: Partial<BookingRow>) =>
-      bookingMoveLabel('remind', listedBooking(booking(more), NOON));
+      bookingMoveLabel('remind', listedBooking(booking(more), NOON, HOURS));
     expect(label({})).toBe('Ingatkan pelanggan');
     expect(label({ remindedAt: NOON })).toBe('Ingatkan lagi');
     expect(label({ at: NOON - DAY, remindedAt: NOON - 2 * DAY })).toBe('Hubungi pelanggan');
@@ -145,7 +149,8 @@ describe('the moves an opened booking offers', () => {
 });
 
 test('how a booking stands: a reminder before a missed hour is not "Sudah dihubungi"', () => {
-  const text = (more: Partial<BookingRow>) => bookingFlag(listedBooking(booking(more), NOON))?.text;
+  const text = (more: Partial<BookingRow>) =>
+    bookingFlag(listedBooking(booking(more), NOON, HOURS))?.text;
   expect(text({})).toBeUndefined();
   expect(text({ remindedAt: NOON })).toBe('Sudah diingatkan');
   // Their hour passed and they are not here: said until they come or the day ends.
@@ -158,7 +163,7 @@ test('how a booking stands: a reminder before a missed hour is not "Sudah dihubu
 
 test('rows group under their day, said as people say it', () => {
   const rows = [NOON, NOON + 3 * HOUR, NOON + DAY, NOON + 3 * DAY].map((at, i) =>
-    listedBooking(booking({ id: `b-${String(i)}`, at }), NOON),
+    listedBooking(booking({ id: `b-${String(i)}`, at }), NOON, HOURS),
   );
   expect(bookingDays(rows, NOON).map((day) => [plain(day.title), day.rows.length])).toEqual([
     ['Hari ini', 2],
@@ -193,7 +198,7 @@ describe('the WhatsApp message', () => {
 describe('a request from the store page', () => {
   const asked = { at: NOON + DAY, requestedAt: NOON - HOUR };
   const row = (more: Partial<BookingRow> = {}) =>
-    listedBooking(booking({ ...asked, ...more }), NOON);
+    listedBooking(booking({ ...asked, ...more }), NOON, HOURS);
   const may = { answer: true, arrive: true, change: false, remind: false, resend: false };
 
   test('is agreed to while its hour is ahead, else another is proposed', () => {

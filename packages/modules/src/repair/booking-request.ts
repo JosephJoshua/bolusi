@@ -2,13 +2,22 @@
 // server records it as `repair.booking_requested` (product-scope.md, "Bookings and the technician
 // queue"). The page is open to anyone who has its address, so what may wait unanswered is bounded:
 // a few per phone number, and a number the store can still work through. Server side, read only.
-import type { BookingRequestRefusal, PublicBookingRequest } from '@bolusi/schemas';
+import {
+  PUBLIC_BOOKING_DAYS,
+  addStoreDays,
+  storeDayOf,
+  type BookingRequestRefusal,
+  type PublicBookingRequest,
+  type PublicBookingPage,
+} from '@bolusi/schemas';
 import type { Kysely } from 'kysely';
 
 import { HOUR_MS, pageHours } from './booking-machine.js';
 import { normalizePhone, phoneInvalid } from './contact.js';
 import type { BookingDetailsPayload } from './operations.js';
 import type { RepairDatabase } from './schema.js';
+import { currentHours } from './store-hours.js';
+import { readStoreHours } from './store-hours.queries.js';
 
 /** Requests one number may have waiting for an answer. */
 export const MAX_WAITING_PER_PHONE = 3;
@@ -35,7 +44,8 @@ export async function bookingRequestWrite(
   request: PublicBookingRequest,
   now: number,
 ): Promise<BookingRequestWrite> {
-  if (!pageHours(request.at, now).includes(request.at)) return refused('timePassed');
+  const hours = currentHours(await readStoreHours(db, link));
+  if (!pageHours(request.at, now, hours).includes(request.at)) return refused('timePassed');
   const phone = normalizePhone(request.phone);
   if (phone === null || phoneInvalid(request.phone)) return refused('phoneInvalid');
   const waiting = await db
@@ -96,6 +106,24 @@ export async function readBookingPageStore(
     name: settings?.name ?? storeName,
     address: settings?.address ?? '',
     phone: settings?.phone ?? '',
+  };
+}
+
+/** When the store is open in the days its page offers. */
+export async function readBookingPageHours(
+  db: Kysely<RepairDatabase>,
+  link: BookingPageLink,
+  now: number,
+): Promise<PublicBookingPage['hours']> {
+  const { week, closures } = currentHours(await readStoreHours(db, link));
+  const first = storeDayOf(now);
+  const last = addStoreDays(first, PUBLIC_BOOKING_DAYS);
+  return {
+    week: [...week],
+    // Neither why it is closed nor what else is planned is the customer's to read.
+    closures: closures
+      .filter(({ fromDay, toDay }) => toDay >= first && fromDay <= last)
+      .map(({ fromDay, toDay }) => ({ fromDay, toDay })),
   };
 }
 

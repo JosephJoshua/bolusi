@@ -60,6 +60,8 @@ const ABOUT: Readonly<Record<AppScreen, string>> = {
   limits: 'how far each job may go: discounts, prices, amounts',
   roles: 'the jobs and what each may do',
   cancelFees: 'the fee when a servisan is cancelled',
+  storeHours:
+    'when the store is open: closed weekdays, opening hours, closed dates such as holidays; bookings are only made then',
   uncollected: 'phones nobody picks up: after how many days, reminders',
   messages: 'WhatsApp messages sent to customers automatically',
   whatsAppNumber: 'link a WhatsApp number',

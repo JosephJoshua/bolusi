@@ -24,7 +24,7 @@ import {
   type ProjectionOperation,
   type ProjectionTableManifest,
 } from '@bolusi/core';
-import type { AnyMediaRef, MediaRef, VideoRef } from '@bolusi/schemas';
+import type { AnyMediaRef, ClosedDays, MediaRef, VideoRef } from '@bolusi/schemas';
 
 import {
   INTAKE_PHOTO_SLOTS,
@@ -39,6 +39,8 @@ import {
   REPAIR_PRICE_COST_ENTITY,
   REPAIR_STORE_PRINT_SETTINGS_ENTITY,
   REPAIR_STORE_LATE_ENTITY,
+  REPAIR_STORE_CLOSURE_ENTITY,
+  REPAIR_STORE_HOURS_ENTITY,
   REPAIR_STORE_MESSAGES_ENTITY,
   REPAIR_STORE_SKILLS_ENTITY,
   REPAIR_BOOKING_ENTITY,
@@ -292,6 +294,40 @@ export const repairStoreLateTable: ProjectionTableManifest = {
   primaryKey: ['store_id'],
   entityType: REPAIR_STORE_LATE_ENTITY,
   entityIdColumn: 'store_id',
+  projectionVersion: 1,
+};
+
+export const repairStoreHoursTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    week_json: 'text',
+    set_by: 'text',
+    set_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: REPAIR_STORE_HOURS_ENTITY,
+  entityIdColumn: 'store_id',
+  projectionVersion: 1,
+};
+
+export const repairStoreClosuresTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    from_day: 'text',
+    to_day: 'text',
+    note: 'text',
+    created_by: 'text',
+    created_at: 'integer',
+    voided_by: 'text',
+    voided_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: REPAIR_STORE_CLOSURE_ENTITY,
+  entityIdColumn: 'id',
   projectionVersion: 1,
 };
 
@@ -2389,6 +2425,53 @@ export const bookingLinkSetApplier: ProjectionApplier<RepairDatabase> = async (d
     .insertInto('repairBookingLinks')
     .values({ storeId, tenantId: op.tenantId, ...values })
     .onConflict((oc) => oc.column('storeId').doUpdateSet(values))
+    .execute();
+};
+
+export const storeHoursChangedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  const storeId = storeIdOf(op);
+  if (op.entityId !== storeId) return;
+  await db
+    .insertInto('repairStoreHours')
+    .values({
+      id: op.id,
+      tenantId: op.tenantId,
+      storeId,
+      weekJson: canonicalJson(payloadOf<{ week: unknown }>(op).week),
+      setBy: op.userId,
+      setAt: op.timestamp,
+    })
+    .onConflict((oc) => oc.column('id').doNothing())
+    .execute();
+};
+
+export const storeClosureAddedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  const { fromDay, toDay, note } = payloadOf<ClosedDays & { readonly note: string | null }>(op);
+  await db
+    .insertInto('repairStoreClosures')
+    .values({
+      id: op.entityId,
+      tenantId: op.tenantId,
+      storeId: storeIdOf(op),
+      fromDay,
+      toDay,
+      note,
+      createdBy: op.userId,
+      createdAt: op.timestamp,
+      voidedBy: null,
+      voidedAt: null,
+    })
+    .onConflict((oc) => oc.column('id').doNothing())
+    .execute();
+};
+
+export const storeClosureCancelledApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
+  await db
+    .updateTable('repairStoreClosures')
+    .set({ voidedBy: op.userId, voidedAt: op.timestamp })
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .where('voidedAt', 'is', null)
     .execute();
 };
 

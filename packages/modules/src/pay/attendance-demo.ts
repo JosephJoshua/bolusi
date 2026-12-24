@@ -24,6 +24,7 @@ import type {
 } from './attendance-queries.js';
 import { PAY_PERMISSION } from './constants.js';
 import { PAY_REFUSALS } from './rules.js';
+import { NO_HOURS_SET, type StoreHoursRecord } from '../repair/store-hours.js';
 import { STORE_WEEK, type ScheduleSet, type WorkWeek } from './schedule.js';
 
 /** The demo's clock out made far from the store, which its Perlu dicek flags. */
@@ -76,12 +77,13 @@ export function demoAttendance(options: {
   readonly now: number;
   readonly actor: () => { readonly userId: string; readonly permissions: readonly string[] };
   readonly notify: () => void;
+  readonly storeHours?: (() => StoreHoursRecord) | undefined;
   readonly worksHere?: ((userId: string) => boolean) | undefined;
   readonly nameOf?: ((userId: string) => string | null) | undefined;
   /** Whoever has not clocked in today. */
   readonly notInYet?: readonly string[] | undefined;
 }) {
-  const { now, actor, notify, worksHere, notInYet = ['u-siti', 'u-yosua'] } = options;
+  const { now, actor, notify, storeHours, worksHere, notInYet = ['u-siti', 'u-yosua'] } = options;
   let photos = 0;
   const photoOf = (userId: string, at: number): MediaRef => {
     photos += 1;
@@ -246,6 +248,7 @@ export function demoAttendance(options: {
       setting,
       starts,
       schedules,
+      hours: storeHours?.() ?? NO_HOURS_SET,
       clocks: allClocks(from, to),
       leaves: withLeave
         ? leaves.filter((leave) => leave.fromDay <= lastDay && leave.toDay >= firstDay)
@@ -276,6 +279,7 @@ export function demoAttendance(options: {
           setting,
           starts,
           schedules,
+          hours: storeHours?.() ?? NO_HOURS_SET,
           clocks: clocks.filter((clock) => ids.has(clock.id)).map(rowOf),
           leaves: [],
           firstClocks: [],
