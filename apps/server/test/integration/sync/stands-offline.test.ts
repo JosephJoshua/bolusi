@@ -304,6 +304,86 @@ test('a salary nobody ever set is refused, whatever the device had not heard', a
   expect(await flags()).toEqual([]);
 });
 
+const adjusted = (n: number, amount: number): OpSpec => ({
+  type: 'pay.commission_adjusted',
+  entityType: 'pay_adjustment',
+  entityId: id(n),
+  payload: { userId: STAFF, amount, reason: 'Lembur' },
+});
+const withCommission = (n: number, commission: number) =>
+  paid(n, 2_000_000, { commission, paid: 2_000_000 + commission });
+
+test('commission nobody can have been shown is refused, whatever the device had not heard', async () => {
+  const s = await store(7508);
+  await s.pushPc(1, [terms(2_000_000), adjusted(0x40, 50_000)]);
+  await s.pcHears(5);
+  await s.pushPhone(10, kasbon(0x30, 100_000));
+  for (const [n, commission] of [
+    [0x21, 900_000_000],
+    [0x22, 50_001],
+    [0x23, -1],
+  ] as const) {
+    expect((await s.pushPc(30 + n, withCommission(n, commission)))[0]).toBe(
+      'pay.refusal.commissionAboveOwed',
+    );
+  }
+  expect(await standing('payPayouts')).toEqual([]);
+  expect(await flags()).toEqual([]);
+  expect(await s.pushPc(90, withCommission(0x24, 50_000))).toEqual(ACCEPTED);
+});
+
+test('commission taken off elsewhere stands as the paying device showed it, and no higher', async () => {
+  const s = await store(7509);
+  await s.pushPc(1, [terms(2_000_000), adjusted(0x40, 50_000)]);
+  await s.pcHears(5);
+  await s.pushPhone(10, [adjusted(0x41, -30_000)]);
+  expect((await s.pushPc(30, withCommission(0x21, 50_001)))[0]).toBe(
+    'pay.refusal.commissionAboveOwed',
+  );
+  expect(await s.pushPc(31, withCommission(0x22, 50_000))).toEqual(ACCEPTED);
+  expect(await flags()).toEqual([{ key: 'pay_payout.overpaid', entityId: id(0x22) }]);
+});
+
+test('an old stamp does not make a device miss a pay it had heard of', async () => {
+  const s = await store(7511);
+  await s.pushPc(1, [terms(2_000_000), adjusted(0x40, 50_000)]);
+  await s.pcHears(5);
+  const august = { commission: 50_000, paid: 2_050_000, month: '2024-08' };
+  expect(await s.pushPhone(10, paid(0x20, 2_000_000, august))).toEqual(ACCEPTED);
+  await s.pcHears(20);
+  // The PC records something after that, then stamps a pay before it.
+  expect(await s.pushPc(40, kasbon(0x30, 100_000))).toEqual(ACCEPTED);
+  const again = withCommission(0x21, 50_000).map((spec) => ({
+    ...spec,
+    timestamp: T0 + 7 * MINUTE,
+  }));
+  expect((await s.pushPc(50, again))[0]).toBe('pay.refusal.commissionAboveOwed');
+});
+
+test('a pay made before the device heard of a change stands when it is sent after', async () => {
+  const s = await store(7512);
+  await s.pushPc(1, [terms(2_000_000), adjusted(0x40, 50_000)]);
+  await s.pcHears(5);
+  await s.pushPhone(10, [adjusted(0x41, -30_000)]);
+  await s.pcHears(20);
+  const pay = withCommission(0x21, 50_000).map((spec) => ({ ...spec, timestamp: T0 + 7 * MINUTE }));
+  expect(await s.pushPc(50, pay)).toEqual(ACCEPTED);
+});
+
+test('work the server refused does not raise the commission a device may pay', async () => {
+  const s = await store(7510);
+  await s.pushPc(1, [terms(2_000_000)]);
+  await s.pcHears(5);
+  await s.pushPhone(10, kasbon(0x30, 100_000));
+  // Someone who may not change commission by hand: refused, though its device counted it.
+  const results = await s.pushPc(30, [
+    { ...adjusted(0x40, 500_000), userId: STAFF },
+    ...withCommission(0x21, 500_000),
+  ]);
+  expect(results[0]).not.toBe('accepted');
+  expect(results[1]).toBe('pay.refusal.commissionAboveOwed');
+});
+
 test('kasbon that passes a Manajer’s limit only with one given elsewhere stands; alone it is refused', async () => {
   const s = await store(7506);
   const roleId = id(2);

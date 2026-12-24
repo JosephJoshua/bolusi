@@ -1,5 +1,5 @@
-// Every pair of steps two offline devices can take on one servisan, what it earns its technician
-// and the technician's pay, from every situation they can be in (support/races.ts).
+// Every pair of steps two offline devices can take on one servisan or one sale, what it earns whoever
+// did it and their pay, from every situation they can be in (support/races.ts).
 import { expect, test } from 'vitest';
 
 import { DomainError } from '@bolusi/core';
@@ -19,17 +19,24 @@ const BY_HAND = 50_000;
 const FLOAT = 50_000_000;
 const REASON = 'Salah catat';
 
-interface Job {
-  readonly ticketId: string;
+interface Earner {
+  /** Whose commission it is. */
+  readonly staffId: string;
   /** The delivery its LCD came from, whose price the owner corrects. */
   readonly movementId: string;
 }
+interface Job extends Earner {
+  readonly ticketId: string;
+}
+interface Sold extends Earner {
+  readonly itemId: string;
+  readonly saleId: string;
+}
 
-/** A servisan repaired with one LCD and not yet handed over, at a store that pays commission. */
-async function start(h: RepairHarness): Promise<Job> {
+/** Cash in the drawer, a salary for `staffId` and five LCDs from a supplier. */
+async function shop(h: RepairHarness, staffId: string): Promise<Earner & { itemId: string }> {
   await h.money('moveCash', { kind: 'float', amount: FLOAT, reason: 'Modal' }, h.cashierId);
-  await h.pay('setTerms', { userId: h.technicianId, salary: SALARY }, h.ownerId);
-  await h.pay('setStoreCommission', { commissionPercent: PERCENT }, h.ownerId);
+  await h.pay('setTerms', { userId: staffId, salary: SALARY }, h.ownerId);
   const { supplierId } = (await h.purchasing(
     'addSupplier',
     { name: 'Sumber Jaya', phone: null, note: null },
@@ -53,6 +60,13 @@ async function start(h: RepairHarness): Promise<Job> {
   const [receipt] = (await h.purchasingQuery('orderCosts', { orderId }, h.ownerId)).rows as {
     movementId: string;
   }[];
+  return { staffId, itemId, movementId: receipt!.movementId };
+}
+
+/** A servisan repaired with one LCD and not yet handed over, at a store that pays commission. */
+async function start(h: RepairHarness): Promise<Job> {
+  await h.pay('setStoreCommission', { commissionPercent: PERCENT }, h.ownerId);
+  const { itemId, ...earner } = await shop(h, h.technicianId);
   const { ticketId, ticketNumber } = (await h.run('openTicket', intake(h), h.cashierId)) as {
     ticketId: string;
     ticketNumber: string;
@@ -64,7 +78,31 @@ async function start(h: RepairHarness): Promise<Job> {
     h.technicianId,
   );
   await h.run('markRepaired', { ticketId, afterPhotos: [h.photo(2)] }, h.technicianId);
-  return { ticketId, movementId: receipt!.movementId };
+  return { ticketId, ...earner };
+}
+
+const sell = async (h: RepairHarness, itemId: string) =>
+  (await h.sales(
+    'recordSale',
+    {
+      customerId: null,
+      lines: [{ itemId, qty: 1 }],
+      payments: [{ account: 'cash', amount: TOTAL }],
+    },
+    h.cashierId,
+  )) as { saleId: string };
+
+/** An LCD sold and paid, at a store that pays commission on sales. */
+async function startSale(h: RepairHarness): Promise<Sold> {
+  await h.pay('setStoreSalesCommission', { commissionPercent: PERCENT }, h.ownerId);
+  const { itemId, ...earner } = await shop(h, h.cashierId);
+  await h.sales(
+    'setPrices',
+    { itemId, prices: [{ categoryId: h.tenantId, price: TOTAL }] },
+    h.ownerId,
+  );
+  const { saleId } = await sell(h, itemId);
+  return { ...earner, itemId, saleId };
 }
 
 /** Now, but after all the device holds, as its clock reads once it has synced (core AnchoredClock). */
@@ -76,13 +114,12 @@ async function nowOn(h: RepairHarness): Promise<number> {
   return Math.max(h.now(), newest.at + 1);
 }
 
-const payOf = async (h: RepairHarness, at: number): Promise<PayStatement> =>
-  (await h.payQuery('payPerson', { userId: h.technicianId, at }, h.ownerId))
-    .rows[0] as PayStatement;
+const payOf = async (h: RepairHarness, userId: string, at: number): Promise<PayStatement> =>
+  (await h.payQuery('payPerson', { userId, at }, h.ownerId)).rows[0] as PayStatement;
 
-const billOf = async (h: RepairHarness, ticketId: string): Promise<DocumentMoney> =>
-  ((await h.moneyQuery('documentMoney', { kind: 'repair.ticket', id: ticketId }, h.ownerId))
-    .rows[0] as DocumentMoney | undefined) ??
+const billOf = async (h: RepairHarness, kind: string, id: string): Promise<DocumentMoney> =>
+  ((await h.moneyQuery('documentMoney', { kind, id }, h.ownerId)).rows[0] as
+    DocumentMoney | undefined) ??
   ({ charged: 0, reduced: 0, paid: 0, balance: 0 } as DocumentMoney);
 
 const monthsBefore = (at: number, months: number): string => {
@@ -90,11 +127,11 @@ const monthsBefore = (at: number, months: number): string => {
   return new Date(Date.UTC(year, month - 1 - months, 1)).toISOString().slice(0, 7);
 };
 
-const payMonth = async (h: RepairHarness, back: number, at: number): Promise<unknown> =>
+const payMonth = async (h: RepairHarness, userId: string, back: number, at: number) =>
   h.pay(
     'payMonth',
     {
-      userId: h.technicianId,
+      userId,
       month: monthsBefore(at, back),
       salary: SALARY,
       deduction: 0,
@@ -104,6 +141,40 @@ const payMonth = async (h: RepairHarness, back: number, at: number): Promise<unk
     },
     h.ownerId,
   );
+
+/** What moves commission and pay, whatever earned it. */
+const PAY_STEPS: Readonly<Record<string, RaceStep<Earner>>> = {
+  'correct the price of the LCD': {
+    run: (h, { movementId }) =>
+      h.runInventory('priceStock', { movementId, unitCost: DEARER }, h.ownerId),
+  },
+  'take off by hand': {
+    run: (h, { staffId }) =>
+      h.pay('adjustCommission', { userId: staffId, amount: -BY_HAND, reason: REASON }, h.ownerId),
+  },
+  // Pays what its device read as owed; the next pay brings the rest (`next` below).
+  'pay last month': {
+    stands: true,
+    run: async (h, { staffId }) => payMonth(h, staffId, 1, await nowOn(h)),
+  },
+  'pay this month': {
+    stands: true,
+    run: async (h, { staffId }) => payMonth(h, staffId, 0, await nowOn(h)),
+  },
+  'cancel the last pay': {
+    run: async (h, { staffId }) => {
+      const last = (await payOf(h, staffId, await nowOn(h))).payouts.find(
+        (payout) => payout.voidedAt === null,
+      );
+      if (last === undefined) throw new DomainError('ENTITY_NOT_FOUND', {});
+      return h.pay(
+        'voidPayout',
+        { payoutId: last.id, repaymentId: null, paid: last.paid, reason: REASON },
+        h.ownerId,
+      );
+    },
+  },
+};
 
 const STEPS: Readonly<Record<string, RaceStep<Job>>> = {
   'hand over': {
@@ -119,7 +190,8 @@ const STEPS: Readonly<Record<string, RaceStep<Job>>> = {
   'pay the debt': {
     stands: true,
     run: async (h, { ticketId }) => {
-      if ((await billOf(h, ticketId)).balance <= 0) throw new DomainError('ENTITY_NOT_FOUND', {});
+      if ((await billOf(h, 'repair.ticket', ticketId)).balance <= 0)
+        throw new DomainError('ENTITY_NOT_FOUND', {});
       return h.money(
         'receivePayments',
         {
@@ -133,53 +205,46 @@ const STEPS: Readonly<Record<string, RaceStep<Job>>> = {
   'take the handover back': {
     run: (h, { ticketId }) => h.run('undoHandover', { ticketId, reason: REASON }, h.ownerId),
   },
-  'correct the price of the LCD': {
-    run: (h, { movementId }) =>
-      h.runInventory('priceStock', { movementId, unitCost: DEARER }, h.ownerId),
-  },
   // Work earns at the rate set when it was earned, so the clocks say which rate that was.
   'switch commission off': {
     dated: true,
     run: (h) => h.pay('setStoreCommission', { commissionPercent: null }, h.ownerId),
   },
-  'take off by hand': {
-    run: (h) =>
-      h.pay(
-        'adjustCommission',
-        { userId: h.technicianId, amount: -BY_HAND, reason: REASON },
-        h.ownerId,
-      ),
-  },
-  // Pays what its device read as owed; the next pay brings the rest (`next` below).
-  'pay last month': { stands: true, run: async (h) => payMonth(h, 1, await nowOn(h)) },
-  'pay this month': { stands: true, run: async (h) => payMonth(h, 0, await nowOn(h)) },
-  'cancel the last pay': {
-    run: async (h) => {
-      const last = (await payOf(h, await nowOn(h))).payouts.find(
-        (payout) => payout.voidedAt === null,
-      );
-      if (last === undefined) throw new DomainError('ENTITY_NOT_FOUND', {});
-      return h.pay(
-        'voidPayout',
-        { payoutId: last.id, repaymentId: null, paid: last.paid, reason: REASON },
-        h.ownerId,
-      );
-    },
-  },
+  ...PAY_STEPS,
 };
 
-/** What the technician is owed, and what they are once the next month is paid. */
-async function standing(h: RepairHarness, { ticketId }: Job) {
+const SALE_STEPS: Readonly<Record<string, RaceStep<Sold>>> = {
+  'cancel the sale': {
+    run: (h, { saleId }) => h.sales('cancelSale', { saleId, reason: REASON }, h.ownerId),
+  },
+  'void the payment': {
+    run: async (h, { saleId }) => {
+      const paid = (await billOf(h, 'sales.sale', saleId)).entries.find(
+        (entry) => entry.kind === 'payment_received' && entry.voidedBy === null,
+      );
+      if (paid === undefined) throw new DomainError('ENTITY_NOT_FOUND', {});
+      return h.money('voidPayment', { entryId: paid.id, reason: REASON }, h.ownerId);
+    },
+  },
+  'switch commission off': {
+    dated: true,
+    run: (h) => h.pay('setStoreSalesCommission', { commissionPercent: null }, h.ownerId),
+  },
+  ...PAY_STEPS,
+};
+
+/** What the earner is owed, and what they are once the next month is paid. */
+async function standing(h: RepairHarness, staffId: string, bill: DocumentMoney) {
   const at = await nowOn(h);
-  const { commission, payouts } = await payOf(h, at);
+  const { commission, payouts } = await payOf(h, staffId, at);
   const standingPay = payouts.filter((payout) => payout.voidedAt === null);
   const drawer = (await h.moneyQuery('cashDrawer', { drawer: 'cash' }, h.ownerId)).rows[0] as {
     expected: number;
   };
   const next = await h.attempt(async () => {
     try {
-      await payMonth(h, 2, at);
-      return (await payOf(h, at + 1000)).commission.owed;
+      await payMonth(h, staffId, 2, at);
+      return (await payOf(h, staffId, at + 1000)).commission.owed;
     } catch (error) {
       if (error instanceof DomainError) return error.message;
       throw error;
@@ -191,7 +256,7 @@ async function standing(h: RepairHarness, { ticketId }: Job) {
     months: standingPay.map((payout) => payout.month).sort(),
     paidOut: standingPay.reduce((sum, payout) => sum + payout.paid, 0),
     commissionPaid: standingPay.reduce((sum, payout) => sum + payout.commission, 0),
-    billPaid: (await billOf(h, ticketId)).paid,
+    billPaid: bill.paid,
     drawer: drawer.expected,
   };
 }
@@ -208,7 +273,7 @@ const situation = (s: Standing): string =>
     s.months.length,
   ]);
 
-/** What one servisan can have earned: nothing, or a share of its profit at either price. */
+/** What the servisan or the sale can have earned: nothing, or a share of its profit at either price. */
 const EARNINGS = [0, LCD_COST, DEARER].map((cost) =>
   cost === 0 ? 0 : ((TOTAL - cost) * PERCENT) / 100,
 );
@@ -224,6 +289,8 @@ function wrongWith(s: Standing): string[] {
   ].filter((each) => each !== '');
 }
 
+const TABLES = ['pay_adjustments', 'pay_payouts', 'inventory_costs', 'money_lines'];
+
 test(
   'whatever two offline devices do to a servisan and its technician’s pay, the commission ends right',
   { timeout: 600_000 },
@@ -232,18 +299,55 @@ test(
       seed: 5601,
       start,
       steps: STEPS,
-      standing,
+      standing: async (h, { staffId, ticketId }) =>
+        standing(h, staffId, await billOf(h, 'repair.ticket', ticketId)),
       situation,
       wrongWith,
-      tables: [
-        'repair_tickets',
-        'pay_adjustments',
-        'pay_payouts',
-        'inventory_costs',
-        'money_lines',
-      ],
+      tables: [...TABLES, 'repair_tickets'],
     });
     expect(problems).toEqual([]);
     expect(situations).toBeGreaterThan(40);
   },
 );
+
+test(
+  'whatever two offline devices do to a sale and its seller’s pay, the commission ends right',
+  { timeout: 600_000 },
+  async () => {
+    const { situations, problems } = await runRaces({
+      seed: 5611,
+      start: startSale,
+      steps: SALE_STEPS,
+      standing: async (h, { staffId, saleId }) =>
+        standing(h, staffId, await billOf(h, 'sales.sale', saleId)),
+      situation,
+      wrongWith,
+      tables: [...TABLES, 'sales_sales'],
+    });
+    expect(problems).toEqual([]);
+    expect(situations).toBeGreaterThan(20);
+  },
+);
+
+test('a sale and pay made before a new commission rate was heard of both stand', async () => {
+  const { problems } = await runRaces({
+    seed: 5621,
+    start: startSale,
+    steps: {
+      'switch commission off': SALE_STEPS['switch commission off']!,
+      'sell another, then pay': {
+        stands: true,
+        dated: true,
+        run: async (h, { staffId, itemId }) => {
+          await sell(h, itemId);
+          await payMonth(h, staffId, 0, await nowOn(h));
+        },
+      },
+    },
+    standing: async (h, { staffId }) => (await payOf(h, staffId, await nowOn(h))).commission,
+    situation: ({ owed }) => String(Math.sign(owed)),
+    wrongWith: () => [],
+    tables: TABLES,
+  });
+  expect(problems).toEqual([]);
+});
