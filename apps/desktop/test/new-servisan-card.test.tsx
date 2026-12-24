@@ -46,6 +46,7 @@ function show(
                   ticketNumber: 'K7Q-0031',
                   location: 'in_store',
                   unrepairableReason: null,
+                  outAt: null,
                   ...ticket,
                 },
               ],
