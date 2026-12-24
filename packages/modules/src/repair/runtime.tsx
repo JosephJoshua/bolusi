@@ -141,7 +141,7 @@ export interface ReceiptOutput {
         chosen(): Promise<string | null>;
         choose(name: string | null): Promise<void>;
         setWidth(width: ReceiptWidth): Promise<void>;
-        /** Whether a cash sale opens the drawer wired to this printer; off until turned on. */
+        /** Whether a cash sale, or its cash given back, opens the drawer wired to this printer; off until turned on. */
         opensDrawer(): Promise<boolean>;
         setOpensDrawer(on: boolean): Promise<void>;
         /** Sends the drawer's pulse to the picked printer. */

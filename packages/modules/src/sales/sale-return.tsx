@@ -14,7 +14,7 @@ import { answerableAsk, standingAsk } from '../approvals/standing.js';
 import { MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
 import { useMoneyQuery, useMoneyRuntime } from '../money/runtime.js';
 import { asksApproval } from '../repair/flows.js';
-import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
+import { useActionRunner, type ActionRunner, type ReceiptPrinter } from '../screen-kit/index.js';
 import {
   MAX_DISCOUNT_REASON,
   RETURN_DAYS,
@@ -27,7 +27,7 @@ import type { SaleReturnRow, SaleRow } from './queries.js';
 import { paketsBroken, returnAmount, returnSplit, withinReturnDays } from './returns.js';
 import { tsales } from './i18n.js';
 import { useSalesQuery, useSalesRuntime } from './runtime.js';
-import { cashBackAfter, useMoneyBack, type ReturnBackLine } from './sale-cancel.js';
+import { cashBackAfter, useDrawerHere, useMoneyBack, type ReturnBackLine } from './sale-cancel.js';
 import { saleAllows, saleStage } from './machine.js';
 
 /**
@@ -359,9 +359,15 @@ export function usePiecesBack(saleId: string, now: number, names?: ReturnTotalNa
   return { sale, back, returnsDone, reason, start, form };
 }
 
-export function useSaleReturn(saleId: string, now: number): SaleReturn {
+export function useSaleReturn(
+  saleId: string,
+  now: number,
+  /** Where cash given back opens the drawer; null where this device prints no receipts. */
+  printer: ReceiptPrinter | null,
+): SaleReturn {
   const sales = useSalesRuntime();
   const money = useMoneyRuntime();
+  const drawer = useDrawerHere(printer);
   const runner = useActionRunner();
   const pieces = usePiecesBack(saleId, now);
   const { sale, back, returnsDone, reason, start } = pieces;
@@ -487,7 +493,7 @@ export function useSaleReturn(saleId: string, now: number): SaleReturn {
         setConfirmingRun(() => () => {
           void runner.run(async () => {
             await sales.run('returnSale', input);
-            await cashBackAfter(money, sale, false);
+            await cashBackAfter(money, sale, false, drawer);
             start(new Map(), '');
             onDone?.();
           });

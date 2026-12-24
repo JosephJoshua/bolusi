@@ -302,8 +302,8 @@ export function SaleDetailStep({
   readonly testID: string;
 }): React.JSX.Element {
   const receipt = useSaleReceipt(saleId, printer, documents);
-  const cancel = useSaleCancel(saleId);
-  const giveBackGoods = useSaleReturn(saleId, now());
+  const cancel = useSaleCancel(saleId, printer);
+  const giveBackGoods = useSaleReturn(saleId, now(), printer);
   const exchange = useSaleExchange(saleId, now());
   const claim = useWarrantyClaim(saleId, now());
   // A cancel or a return waiting for its answer: no other correction of this sale meanwhile.

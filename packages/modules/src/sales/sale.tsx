@@ -76,7 +76,7 @@ import {
   type SaleDiscount,
 } from './sale-discount.js';
 import { asksApproval } from '../repair/flows.js';
-import { cashBackAfter } from './sale-cancel.js';
+import { cashBackAfter, useDrawerHere } from './sale-cancel.js';
 import type { ExchangeStart } from './sale-exchange.js';
 import type { CartPick } from './order-match.js';
 import { bonState, NO_BON, type BonDraft, type BonState } from './sale-bon.js';
@@ -331,7 +331,7 @@ export interface SaleBon extends BonState {
 
 /** `now` is the device's clock (the demo's own on the phone preview), for when bon falls due. */
 export function useSale(
-  /** Where a cash sale opens the drawer; null where this device prints no receipts. */
+  /** Where a cash sale, or cash a swap gives back, opens the drawer; null where this device prints no receipts. */
   printer: ReceiptPrinter | null,
   keeping?: SaleDraftKeeping,
   now: () => number = Date.now,
@@ -340,6 +340,7 @@ export function useSale(
   const runner = useActionRunner();
   const changeCheck = useChangeCheck();
   const cash = useCashDrawer();
+  const drawer = useDrawerHere(printer);
   const loadedAccounts = usePaymentAccounts();
   const accounts = loadedAccounts ?? NO_ACCOUNTS;
 
@@ -925,13 +926,15 @@ export function useSale(
           });
           // Goods worth less: the rest is still on the sale they came from, and its cash goes back.
           const cashBack =
-            result.left > 0 ? await cashBackAfter(money, { id: saleId, saleNumber }, false) : 0;
+            result.left > 0
+              ? await cashBackAfter(money, { id: saleId, saleNumber }, false, drawer)
+              : 0;
           return { ...result, cashBack };
         })
         .then((result) => {
           if (result === undefined) return;
           // Only here, once per sale: a reprint opens nothing.
-          if (byCash) void printer?.openDrawer();
+          if (byCash) drawer.open();
           setDone({
             saleId: result.saleId,
             saleNumber: result.saleNumber,

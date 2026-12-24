@@ -11,7 +11,7 @@ import { initI18n } from '@bolusi/i18n';
 import { cashBackAfter, handCashBack } from '../src/sales/sale-cancel.js';
 import { priceCategoriesBasisOf, salesModule, type PriceCategoryRow } from '../src/sales/index.js';
 import { paidUpByQr, saleHintKey } from '../src/sales/sale.js';
-import { CASH_ACCOUNT } from '../src/money/constants.js';
+import { CASH_ACCOUNT, SYSTEM_ACCOUNT } from '../src/money/constants.js';
 import { DEPOSIT_METHOD } from '../src/money/payment-entry.js';
 import { saleCancelStatus } from '../src/sales/sale-cancel.js';
 import { discountStatus } from '../src/sales/sale-discount.js';
@@ -1510,16 +1510,72 @@ describe('Retur barang', () => {
         run: (name: never, input: unknown) => h.money(name, input as never, userId),
       }) as never;
     const row = { id: sale.saleId, saleNumber: 'P-1' };
+    let opened = 0;
+    const drawerHere = { ref: 'cash', open: () => (opened += 1) };
     // Someone who may not refund hands nothing back; the owner's step does, and only once.
-    await cashBackAfter(as(h.cashierId, false), row, false);
+    await cashBackAfter(as(h.cashierId, false), row, false, drawerHere);
     expect(await balanceOf(h, sale.saleId)).toBe(-35_000);
-    await handCashBack(as(h.storeOwnerId, true), row, false);
-    await cashBackAfter(as(h.storeOwnerId, true), row, false);
+    expect(opened).toBe(0);
+    await handCashBack(as(h.storeOwnerId, true), row, false, drawerHere);
+    expect(opened).toBe(1);
+    await cashBackAfter(as(h.storeOwnerId, true), row, false, drawerHere);
     expect(await balanceOf(h, sale.saleId)).toBe(0);
+    expect(opened).toBe(1);
     const drawer = (await h.moneyQuery('cashDrawer', { drawer: 'cash' }, h.ownerId)).rows[0] as {
       expected: number;
     };
     expect(drawer.expected).toBe(35_000);
+  });
+
+  test('the drawer opens for cash that leaves it: not for another drawer, a deposit, or a refund that failed', async () => {
+    const back = async (
+      paid: readonly { account: string; amount: number }[],
+      fails: (account: string) => boolean = () => false,
+    ) => {
+      let opened = 0;
+      const total = paid.reduce((sum, one) => sum + one.amount, 0);
+      const money = {
+        hasPermission: () => true,
+        query: (name: string) =>
+          Promise.resolve({
+            rows:
+              name === 'drawers'
+                ? ['cash', 'laci-2'].map((ref) => ({ ref, usable: true }))
+                : [
+                    {
+                      balance: -total,
+                      entries: paid.map((one) => ({
+                        ...one,
+                        kind: 'payment_received',
+                        voidedAt: null,
+                      })),
+                    },
+                  ],
+          }),
+        run: (_name: string, input: { account: string }) =>
+          fails(input.account) ? Promise.reject(new Error('short')) : Promise.resolve({}),
+      } as never;
+      const cash = await cashBackAfter(money, { id: 's', saleNumber: 'J-1' }, true, {
+        ref: 'cash',
+        open: () => (opened += 1),
+      });
+      return { cash, opened };
+    };
+    initI18n({ locale: 'id' });
+    const cash = { account: 'cash', amount: 10_000 };
+    const other = { account: 'laci-2', amount: 5_000 };
+    expect(await back([cash, other])).toEqual({ cash: 15_000, opened: 1 });
+    expect(await back([other])).toEqual({ cash: 5_000, opened: 0 });
+    expect(await back([{ account: SYSTEM_ACCOUNT.customerDeposits, amount: 5_000 }])).toEqual({
+      cash: 5_000,
+      opened: 0,
+    });
+    expect(await back([cash], () => true)).toEqual({ cash: 0, opened: 0 });
+    // The first amount went before the second could not: its cash still has to come out.
+    expect(await back([cash, other], (account) => account === 'laci-2')).toEqual({
+      cash: 10_000,
+      opened: 1,
+    });
   });
 
   test('a Manajer takes back part of a sale: a good piece to stock, a damaged one to Rusak', async () => {
