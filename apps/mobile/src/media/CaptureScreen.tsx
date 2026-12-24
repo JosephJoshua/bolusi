@@ -6,7 +6,7 @@
  * The viewfinder is the screen. A technician opens this holding a customer's cracked handset in the
  * other hand, in a shop with the lights on and the sun coming through the shutter (§0), and the only
  * question is "is the damage in frame". So the preview takes the entire content area, there is
- * exactly ONE control, and it is a full-width labelled button in the bottom thumb zone (§0
+ * exactly ONE control (a photo of oneself adds "Ganti kamera", for a broken front camera), and it is a full-width labelled button in the bottom thumb zone (§0
  * one-handed, §8.1 bottom action bar). Everything else on this screen is a state that REPLACES the
  * viewfinder rather than crowding it — because a control you have to hunt for over a live preview
  * is a control you press by accident while aiming.
@@ -100,6 +100,8 @@ export interface CaptureScreenProps {
   readonly onRetake: () => void;
   readonly onUsePhoto: () => void;
   readonly onRetry: () => void;
+  /** Offered for a photo of oneself, whose front camera may be broken; absent otherwise. */
+  readonly onSwitchCamera?: (() => void) | undefined;
   readonly onBack: () => void;
 }
 
@@ -136,6 +138,7 @@ export function CaptureScreen({
   onRetake,
   onUsePhoto,
   onRetry,
+  onSwitchCamera,
   onBack,
 }: CaptureScreenProps): React.JSX.Element {
   const banner = state.kind === 'ready' ? storageBanner(state.band) : null;
@@ -157,10 +160,10 @@ export function CaptureScreen({
           />
         )
       }
-      bottomAction={bottomAction(state, { onShutter, onRetake, onUsePhoto })}
+      bottomAction={bottomAction(state, { onShutter, onRetake, onUsePhoto, onSwitchCamera })}
       testID="capture-screen"
     >
-      {content(state, preview, { onRetry, onBack })}
+      {content(state, preview, { onRetry, onSwitchCamera, onBack })}
     </AppShell>
   );
 }
@@ -176,7 +179,7 @@ export function CaptureScreen({
  *
  * Every other state renders NO action, including the error states — their retry lives inside
  * `ErrorState` (§5: "retry action"), and a second retry in the action bar would be two controls for
- * one intent.
+ * one intent. A camera that fails for a photo of oneself offers the other camera there.
  */
 function bottomAction(
   state: CaptureScreenState,
@@ -184,6 +187,7 @@ function bottomAction(
     readonly onShutter: () => void;
     readonly onRetake: () => void;
     readonly onUsePhoto: () => void;
+    readonly onSwitchCamera: (() => void) | undefined;
   },
 ): ReactNode {
   if (state.kind === 'review') {
@@ -203,8 +207,20 @@ function bottomAction(
       </View>
     );
   }
+  const switchCamera =
+    handlers.onSwitchCamera === undefined ? null : (
+      <Button
+        label={t('media.action.switchCamera')}
+        // With no shutter to press, the other camera is the way on.
+        variant={state.kind === 'failed' ? 'primary' : 'secondary'}
+        disabled={state.kind === 'capturing'}
+        onPress={handlers.onSwitchCamera}
+        testID="capture-switch-camera"
+      />
+    );
+  if (state.kind === 'failed') return state.code === 'CAMERA_UNAVAILABLE' ? switchCamera : null;
   if (state.kind !== 'ready' && state.kind !== 'capturing') return null;
-  return (
+  const shutter = (
     <Button
       label={t('media.action.takePhoto')}
       onPress={handlers.onShutter}
@@ -223,12 +239,19 @@ function bottomAction(
       testID="capture-shutter"
     />
   );
+  if (switchCamera === null) return shutter;
+  return (
+    <View style={styles.reviewActions}>
+      {switchCamera}
+      {shutter}
+    </View>
+  );
 }
 
 function content(
   state: CaptureScreenState,
   preview: ReactNode,
-  handlers: { readonly onRetry: () => void; readonly onBack: () => void },
+  handlers: Pick<CaptureScreenProps, 'onRetry' | 'onSwitchCamera' | 'onBack'>,
 ): ReactNode {
   switch (state.kind) {
     case 'permission_pending':
@@ -284,9 +307,11 @@ function content(
           // and the screen never told anyone what actually broke.
           // An uncovered code says the photo was not saved, never only "something went wrong".
           title={
-            hasKey(`core.errors.${state.code}`)
-              ? translateErrorCode(state.code)
-              : t('core.camera.notSaved')
+            state.code === 'CAMERA_UNAVAILABLE' && handlers.onSwitchCamera !== undefined
+              ? t('media.capture.otherCamera')
+              : hasKey(`core.errors.${state.code}`)
+                ? translateErrorCode(state.code)
+                : t('core.camera.notSaved')
           }
           // §5: the code, in `type.caption`, for support. Never the raw exception text.
           errorCode={state.code}

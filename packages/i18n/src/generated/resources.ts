@@ -2767,7 +2767,12 @@ const source = {
     },
     conflict: {},
     media: {
-      action: { takePhoto: 'Ambil foto', retake: 'Foto ulang', usePhoto: 'Gunakan foto ini' },
+      action: {
+        takePhoto: 'Ambil foto',
+        retake: 'Foto ulang',
+        switchCamera: 'Ganti kamera',
+        usePhoto: 'Gunakan foto ini',
+      },
       permission: {
         cameraDeniedTitle: 'Kamera belum diizinkan',
         cameraDeniedBody: 'Buka pengaturan aplikasi ini, lalu aktifkan izin Kamera.',
@@ -2781,6 +2786,7 @@ const source = {
           'Penyimpanan hampir habis. Foto yang sudah disinkronkan dihapus dari HP ini; foto lainnya tetap aman.',
       },
       capture: {
+        otherCamera: 'Kamera ini tidak dapat dibuka. Gunakan kamera lain.',
         refusedTitle: 'Penyimpanan hampir habis',
         refusedBody: 'Kosongkan ruang terlebih dahulu, lalu coba lagi.',
       },
@@ -5710,7 +5716,12 @@ export const resources = {
       },
       conflict: {},
       media: {
-        action: { takePhoto: 'Take photo', retake: 'Retake', usePhoto: 'Use this photo' },
+        action: {
+          takePhoto: 'Take photo',
+          retake: 'Retake',
+          switchCamera: 'Switch camera',
+          usePhoto: 'Use this photo',
+        },
         permission: {
           cameraDeniedTitle: 'Camera is not allowed',
           cameraDeniedBody: 'Open this app’s settings, then turn on the Camera permission.',
@@ -5724,6 +5735,7 @@ export const resources = {
             'Storage is nearly full. Every photo that has been synced is being cleaned up now. Photos that haven’t been synced yet are kept.',
         },
         capture: {
+          otherCamera: 'This camera could not be opened. Use the other one.',
           refusedTitle: 'Storage full',
           refusedBody:
             'Photos can’t be taken because storage is nearly full. Free up some space, then try again.',

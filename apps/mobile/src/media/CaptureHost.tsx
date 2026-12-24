@@ -77,6 +77,8 @@ export interface CaptureSurface {
   readonly onRetake: () => void;
   readonly onUsePhoto: () => void;
   readonly onRetry: () => void;
+  /** For a photo of oneself only: the other camera, when the front one is broken or missing. */
+  readonly onSwitchCamera?: (() => void) | undefined;
   readonly onBack: () => void;
 }
 
@@ -109,6 +111,8 @@ export function useCaptureHost(deps: CaptureHostDeps): CaptureHost {
   const [state, setState] = useState<CaptureScreenState | null>(null);
   const [title, setTitle] = useState<string | null>(null);
   const [facing, setFacing] = useState<'back' | 'front'>('back');
+  /** The shot asked for the front camera ("Absen"), so the other one is offered beside it. */
+  const [ofSelf, setOfSelf] = useState(false);
   /** The captured still awaiting the user's "Pakai foto ini". Cleared on retake / use / cancel. */
   const [review, setReview] = useState<{
     readonly uri: string;
@@ -179,6 +183,7 @@ export function useCaptureHost(deps: CaptureHostDeps): CaptureHost {
       const opened = open();
       setTitle(request?.title ?? null);
       setFacing(request?.facing ?? 'back');
+      setOfSelf(request?.facing === 'front');
       noCameraRef.current = false;
       void enterReady();
       return opened;
@@ -277,12 +282,22 @@ export function useCaptureHost(deps: CaptureHostDeps): CaptureHost {
         noCameraRef.current = false;
         void enterReady();
       },
+      onSwitchCamera: ofSelf
+        ? () => {
+            // `enterReady` takes the viewfinder down first, so the other camera starts fresh.
+            noCameraRef.current = false;
+            cameraRef.current = null;
+            setFacing((current) => (current === 'front' ? 'back' : 'front'));
+            void enterReady();
+          }
+        : undefined,
       onBack: () => settle(null),
     };
   }, [
     state,
     title,
     facing,
+    ofSelf,
     deps.platform,
     stranded,
     publishCamera,

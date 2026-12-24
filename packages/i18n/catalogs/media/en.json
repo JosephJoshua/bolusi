@@ -2,6 +2,7 @@
   "action": {
     "takePhoto": "Take photo",
     "retake": "Retake",
+    "switchCamera": "Switch camera",
     "usePhoto": "Use this photo"
   },
   "permission": {
@@ -15,6 +16,7 @@
     "lowCritical": "Storage is nearly full. Every photo that has been synced is being cleaned up now. Photos that haven’t been synced yet are kept."
   },
   "capture": {
+    "otherCamera": "This camera could not be opened. Use the other one.",
     "refusedTitle": "Storage full",
     "refusedBody": "Photos can’t be taken because storage is nearly full. Free up some space, then try again."
   },

@@ -42,6 +42,7 @@ function renderCapture(state: CaptureScreenState, handlers: Record<string, () =>
       onRetake={handlers['onRetake'] ?? vi.fn()}
       onUsePhoto={handlers['onUsePhoto'] ?? vi.fn()}
       onRetry={handlers['onRetry'] ?? vi.fn()}
+      onSwitchCamera={handlers['onSwitchCamera']}
       onBack={handlers['onBack'] ?? vi.fn()}
     />,
   );
@@ -226,6 +227,22 @@ describe('the ready state — one control, in the thumb zone', () => {
     // `Button` gates `onPress` itself rather than leaning on RN (the double deliberately does not
     // swallow presses), so a live control is one that HAS a handler.
     expect(shutter.props['onPress']).toBeTypeOf('function');
+  });
+
+  test('the other camera is offered only where the flow gives it, also when this one failed', () => {
+    expect(renderCapture(READY).query('capture-switch-camera')).toBeNull();
+    const onSwitchCamera = vi.fn();
+    for (const state of [
+      READY,
+      { kind: 'failed', code: 'CAMERA_UNAVAILABLE' },
+    ] satisfies CaptureScreenState[]) {
+      const button = renderCapture(state, { onSwitchCamera }).get('capture-switch-camera');
+      expect(button.props['accessibilityLabel']).toBe(t('media.action.switchCamera'));
+      expect(button.props['onPress']).toBeTypeOf('function');
+    }
+    // A photo that could not be saved is tried again, not taken with another camera.
+    const unsaved = renderCapture({ kind: 'failed', code: 'STORAGE_ERROR' }, { onSwitchCamera });
+    expect(unsaved.query('capture-switch-camera')).toBeNull();
   });
 
   test('CAPTURING disables the shutter and marks it busy — a second press cannot duplicate a row', () => {
