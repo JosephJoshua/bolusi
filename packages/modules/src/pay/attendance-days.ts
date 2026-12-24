@@ -3,10 +3,11 @@
 import { formatTime } from '@bolusi/i18n';
 import { STORE_UTC_OFFSET_MS, storeDayOf } from '@bolusi/schemas';
 
-import { LEAVE_KINDS, addStoreDays, lateMinutes, startAt, type LeaveKind } from './attendance.js';
+import { LEAVE_KINDS, addStoreDays, lateMinutes, type LeaveKind } from './attendance.js';
 import type { FarClock } from './attendance-flags.js';
 import type { AttendanceRead, ClockRow, LeaveRow } from './attendance-queries.js';
 import { tpay } from './i18n.js';
+import { isDayOff, startFor } from './schedule.js';
 
 // ── one person's day ───────────────────────────────────────────────────────────────────────────
 
@@ -38,6 +39,10 @@ export interface PersonDay {
    * and they neither clocked nor had leave. Nothing comes off pay for it.
    */
   readonly absent: boolean;
+  /** Their weekly day off, and they did not come: neither missing nor leave. */
+  readonly dayOff: boolean;
+  /** The day is over and their last clock was coming in: they forgot to clock out. */
+  readonly unclosed: boolean;
 }
 
 /** One store day of clocks, its people in the order they came in. */
@@ -49,10 +54,13 @@ export interface AttendanceDay {
   readonly people: readonly PersonDay[];
 }
 
-/** How late a first clock in was, by the start time in force when it was made. */
-function lateOf(firstIn: ClockRow | null, starts: AttendanceRead['starts']): number {
+/** What a day is judged by: the store's start times and each person's own week. */
+type Rules = Pick<AttendanceRead, 'starts' | 'schedules'>;
+
+/** How late a first clock in was, by the person's start time in force when it was made. */
+function lateOf(firstIn: ClockRow | null, rules: Rules): number {
   if (firstIn === null) return 0;
-  const start = startAt(starts, firstIn.at);
+  const start = startFor(rules.starts, rules.schedules, firstIn.userId, firstIn.at);
   return start === null ? 0 : lateMinutes(firstIn.at, start);
 }
 
@@ -60,9 +68,11 @@ function personDay(
   userId: string,
   name: string,
   clocks: readonly ClockRow[],
-  starts: AttendanceRead['starts'],
+  rules: Rules,
   open: ReadonlyMap<string, FarClock>,
   leave: LeaveRow | null,
+  /** The day is over: whoever is still in went home without clocking out. */
+  over: boolean,
 ): PersonDay {
   const firstIn = clocks.find((clock) => clock.kind === 'in') ?? null;
   const last = clocks[clocks.length - 1];
@@ -72,8 +82,8 @@ function personDay(
     name,
     firstIn,
     lastOut,
-    inNow: last?.kind === 'in',
-    late: lateOf(firstIn, starts),
+    inNow: !over && last?.kind === 'in',
+    late: lateOf(firstIn, rules),
     far: clocks.filter((clock) => clock.distance?.far === true),
     open: clocks.flatMap((clock) => {
       const flag = open.get(clock.id);
@@ -82,11 +92,13 @@ function personDay(
     clocks,
     leave,
     absent: false,
+    dayOff: false,
+    unclosed: over && last?.kind === 'in',
   };
 }
 
-/** Someone away on a day: on leave, or missing. */
-function awayDay(userId: string, name: string, leave: LeaveRow | null): PersonDay {
+/** Someone away on a day: on leave, on their day off, or missing. */
+function awayDay(userId: string, name: string, leave: LeaveRow | null, dayOff = false): PersonDay {
   return {
     userId,
     name,
@@ -98,7 +110,9 @@ function awayDay(userId: string, name: string, leave: LeaveRow | null): PersonDa
     open: [],
     clocks: [],
     leave,
-    absent: leave === null,
+    absent: leave === null && !dayOff,
+    dayOff,
+    unclosed: false,
   };
 }
 
@@ -166,9 +180,10 @@ export function attendanceDays(
             userId,
             named(userId, clocks[0]?.name),
             clocks,
-            read.starts,
+            read,
             open,
             leaveOn(leaves, userId, day),
+            month !== null && day < month.today,
           ),
         )
         .sort((a, b) => (a.clocks[0]?.at ?? 0) - (b.clocks[0]?.at ?? 0));
@@ -187,11 +202,16 @@ export function attendanceDays(
         for (const person of month.staff) {
           const first = firstClock.get(person.id);
           if (here.has(person.id) || first === undefined || storeDayOf(first) >= day) continue;
-          away.push(awayDay(person.id, person.name, null));
+          away.push(
+            awayDay(person.id, person.name, null, isDayOff(read.schedules, person.id, day)),
+          );
         }
       }
       away.sort(
-        (a, b) => Number(a.absent) - Number(b.absent) || a.name.localeCompare(b.name, 'id'),
+        (a, b) =>
+          Number(a.absent) - Number(b.absent) ||
+          Number(a.dayOff) - Number(b.dayOff) ||
+          a.name.localeCompare(b.name, 'id'),
       );
       return {
         day,

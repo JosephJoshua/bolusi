@@ -64,6 +64,7 @@ const cancelOf = async (w: TwinStore, payoutId: string) => {
     ...VOID,
   };
 };
+const EVERY_DAY = [null, null, null, null, null, null, null];
 const clocks = (w: TwinStore, kind: 'in' | 'out') =>
   w
     .pay('technician')
@@ -89,6 +90,10 @@ const level = async <W extends TwinStore>(world: W): Promise<W> => {
   }
   await owner(w).run('setStoreCommission', { commissionPercent: null });
   await owner(w).run('setAttendance', { startMinutes: 7 * 60, graceMinutes: 0, spot: null });
+  // The list keeps every schedule set, so a person stands in it more than once.
+  for (const week of [EVERY_DAY, EVERY_DAY]) {
+    await owner(w).run('setSchedule', { userId: worker(w), week });
+  }
   await clocks(w, 'in');
   await clocks(w, 'out');
   return w;
@@ -226,6 +231,20 @@ const STEPS: Steps<TwinStore> = {
       days: 2,
       note: 'Pulang kampung',
     }),
+  schedule: (w) =>
+    owner(w).run('setSchedule', {
+      userId: worker(w),
+      week: ['off', null, null, null, null, 600, null],
+    }),
+  'clock added': (w) =>
+    owner(w).run('correctClock', {
+      userId: worker(w),
+      kind: 'in',
+      at: w.now() - 60_000,
+      note: 'Lupa absen',
+    }),
+  'clock taken away': (w, s) =>
+    owner(w).run('voidClockCorrection', { id: s['clock added'].correctionId }),
   'leave cancelled': (w, s) => owner(w).run('voidLeave', { id: s['leave'].leaveId }),
 };
 
@@ -285,6 +304,14 @@ const WATCHED: Readonly<Record<string, Read>> = {
       const today = storeDayBounds(w.now());
       return { from: today.start, to: today.end + DAY };
     },
+  },
+  schedules: { of, query: 'schedules' },
+  unclosedDay: {
+    of,
+    query: 'unclosedDay',
+    // Read the day after, as the person who clocked.
+    by: 'technician',
+    input: (w) => ({ at: soon(w) + DAY }),
   },
   clocksById: {
     of,

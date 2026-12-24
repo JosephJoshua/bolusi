@@ -59,6 +59,8 @@ export interface ApprovalKind<Input = never> {
   readonly permission: string;
   /** Who else may ask: someone who can start this work (the counter asks for a discount). */
   readonly askPermission: string;
+  /** Whose decision someone may ask for, where not everyone's: their own forgotten clock only. */
+  readonly asksFor?: (input: Input, askedBy: string) => boolean;
   /** Whether the input really needs a decision (a discount lowers the price). */
   readonly fits: (input: Input) => boolean;
   readonly target: (input: Input) => ApprovalTarget;

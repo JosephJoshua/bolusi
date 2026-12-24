@@ -17,7 +17,10 @@
     "attendanceClocked": "Absen tercatat",
     "attendanceSet": "Aturan absen diatur",
     "leaveRecorded": "Cuti atau izin dicatat",
-    "leaveVoided": "Cuti atau izin dihapus"
+    "leaveVoided": "Cuti atau izin dihapus",
+    "scheduleSet": "Jadwal karyawan diatur",
+    "clockCorrected": "Absen yang terlupa ditambahkan",
+    "clockCorrectionVoided": "Absen tambahan dihapus"
   },
   "refusal": {
     "notStaff": "Orang ini tidak bekerja di toko ini.",
@@ -57,7 +60,11 @@
     "notOwnPhoto": "Foto absen harus diambil sendiri di perangkat ini.",
     "stalePhoto": "Ambil foto absen baru untuk absen ini.",
     "ownLeave": "Cuti atau izin Anda sendiri dicatat oleh atasan.",
-    "leaveNotFound": "Catatan cuti atau izin ini tidak ditemukan."
+    "leaveNotFound": "Catatan cuti atau izin ini tidak ditemukan.",
+    "ownClock": "Absen Anda sendiri ditambahkan oleh atasan.",
+    "ownSchedule": "Jadwal Anda sendiri diatur oleh atasan.",
+    "clockTime": "Jam absen harus sudah lewat dan paling lama dua bulan lalu.",
+    "clockNotFound": "Absen tambahan ini tidak ditemukan."
   },
   "place": {
     "title": "Gaji"
@@ -460,7 +467,8 @@
     "filterAway": "Tidak masuk",
     "emptyAway": "Semua masuk di bulan ini.",
     "leaveDays": "{from} sampai {to}",
-    "leaveRecorded": "Dicatat {name}"
+    "leaveRecorded": "Dicatat {name}",
+    "unclosed": "Belum absen pulang"
   },
   "attendanceSet": {
     "title": "Aturan absen",
@@ -521,5 +529,67 @@
     "more": "Tambah hari",
     "badDays": "Isi 1 sampai 31 hari.",
     "daysUnit": "hari"
+  },
+  "schedule": {
+    "title": "Jadwal karyawan",
+    "titleFor": "Jadwal {name}",
+    "dayOff": "Hari libur",
+    "offHint": "Karyawan tidak perlu absen pada hari libur.",
+    "start": "Jam masuk",
+    "modeStore": "Ikuti jam toko",
+    "modeOwn": "Jam sendiri",
+    "modePerDay": "Berbeda per hari",
+    "storeStart": "Jam masuk toko {time}.",
+    "noStoreStart": "Jam masuk toko belum diatur.",
+    "perDayHint": "Hari yang kosong mengikuti jam toko.",
+    "noOff": "Tanpa hari libur",
+    "offOn": "Libur {days}",
+    "startStore": "ikuti jam toko",
+    "startOwn": "masuk {time}",
+    "startPerDay": "jam masuk berbeda per hari",
+    "save": "Simpan",
+    "done": "Jadwal {name} disimpan.",
+    "noDay": "Sisakan paling sedikit satu hari kerja.",
+    "empty": "Belum ada karyawan di toko ini.",
+    "todayOff": "Hari ini hari libur Anda"
+  },
+  "correction": {
+    "open": "Lupa absen?",
+    "title": "Lupa absen",
+    "titleFor": "Tambah absen {name}",
+    "add": "Tambah absen",
+    "kind": "Absen yang terlupa",
+    "in": "Masuk",
+    "out": "Pulang",
+    "day": "Hari",
+    "time": "Jam",
+    "timePlaceholder": "Contoh: 17.00",
+    "note": "Alasan",
+    "ask": "Minta persetujuan",
+    "save": "Simpan",
+    "asked": "Permintaan terkirim.",
+    "done": "Absen {name} ditambahkan.",
+    "badDate": "Pilih tanggalnya.",
+    "badTime": "Tulis jam seperti 17.00.",
+    "ahead": "Jam ini belum lewat.",
+    "tooOld": "Pilih tanggal dalam dua bulan terakhir.",
+    "beforeIn": "Jam pulang harus setelah jam masuk {time}.",
+    "askedIn": "{name} · Masuk {date}",
+    "askedOut": "{name} · Pulang {date}",
+    "missingTime": "Isi jamnya terlebih dahulu.",
+    "waiting": "Menunggu persetujuan",
+    "missingNote": "Tulis alasannya.",
+    "unclosed": "Anda belum absen pulang {date}.",
+    "unclosedAction": "Isi jam pulang",
+    "inOn": "Masuk {date}, jam {time}",
+    "outOn": "Pulang {date}, jam {time}",
+    "approvalAfter": "Jam ini tercatat di Absensi setelah disetujui.",
+    "addedBy": "Ditambahkan oleh {name}",
+    "mine": "Permintaan Anda",
+    "removeTitle": "Hapus absen jam {time}?",
+    "removeMessage": "Absen dengan foto tetap tercatat.",
+    "removeConfirm": "Hapus",
+    "removeKeep": "Kembali",
+    "removed": "Absen tambahan dihapus."
   }
 }

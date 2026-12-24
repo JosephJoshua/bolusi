@@ -187,7 +187,7 @@ export function createApprovalRules(kinds: ApprovalKinds) {
     const mayAsk =
       (await ctx.holdsPermission(op.userId, kind.askPermission, { uses: false })) ||
       (await ctx.holdsPermission(op.userId, kind.permission, { uses: false }));
-    if (!mayAsk) {
+    if (!mayAsk || kind.asksFor?.(input, op.userId) === false) {
       throw refuse('cannotAsk', {
         code: 'PERMISSION_DENIED',
         details: { permissionId: kind.askPermission },

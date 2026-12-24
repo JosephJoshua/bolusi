@@ -4,7 +4,7 @@
  * each day's clocks and their photos, and the store's start time and spot.
  */
 import { openLink } from '../../screen-kit/screens/open-link.js';
-import { formatTime, t } from '@bolusi/i18n';
+import { formatDayInText, formatTime, t } from '@bolusi/i18n';
 import {
   AppShell,
   Banner,
@@ -15,6 +15,7 @@ import {
   ErrorState,
   Fact,
   FactGrid,
+  ListRow,
   LoadingState,
   radius,
   PhotoViewer,
@@ -32,7 +33,7 @@ import {
   ValueText,
 } from '@bolusi/ui';
 import type { MediaRef } from '@bolusi/schemas';
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import {
@@ -40,6 +41,7 @@ import {
   useThumbnailState,
   type ActionRunner,
   type DiscardGuard,
+  type StepBack,
   useDoneNote,
 } from '../../screen-kit/index.js';
 import { DayField } from '../../screen-kit/screens/day-field.js';
@@ -71,6 +73,7 @@ import {
   filterEmpty,
   filterOptions,
   leaveDaysText,
+  lackingKind,
   leaveText,
   placeText,
   startLine,
@@ -83,6 +86,11 @@ import {
 import { FAR_METERS, type LeaveKind } from '../attendance.js';
 import type { AttendanceSetting, ClockRow, LeaveRow } from '../attendance-queries.js';
 import {
+  useCorrectionRemove,
+  useOwnCorrections,
+  type CorrectionStart,
+} from '../clock-correction.js';
+import {
   LEAVE_KINDS,
   LEAVE_MAX_DAYS,
   LEAVE_STARTS,
@@ -92,8 +100,11 @@ import {
   type LeaveStartWith,
 } from '../leave-form.js';
 import { tpay } from '../i18n.js';
-import { usePayRuntime } from '../runtime.js';
+import { usePayRuntime, type PayPerson } from '../runtime.js';
+import type { PersonSchedule } from '../schedule-form.js';
 import { monthText } from '../statement-view.js';
+import { ta } from '../../approvals/i18n.js';
+import { CorrectionStep, ScheduleStep, SchedulesStep } from './AttendanceSteps.js';
 
 // ── Absen ──────────────────────────────────────────────────────────────────────────────────────
 
@@ -101,22 +112,54 @@ export interface ClockScreenProps {
   readonly chrome: ScreenChrome;
   readonly now: () => number;
   readonly onBack: () => void;
+  readonly onRegisterDiscardGuard?: ((guard: DiscardGuard | null) => void) | undefined;
+  /** Published while a forgotten clock is asked for, so hardware back closes that first. */
+  readonly onRegisterStepBack?: ((back: StepBack | null) => void) | undefined;
   readonly testID?: string | undefined;
 }
 
+/** "Absen", and the step that asks for a clock that was forgotten. */
+export function ClockScreen(props: ClockScreenProps): React.JSX.Element {
+  const [asking, setAsking] = useState<CorrectionStart | null>(null);
+  const { say } = useDoneNote();
+  const close = useCallback(() => setAsking(null), []);
+  if (asking !== null) {
+    return (
+      <CorrectionStep
+        chrome={props.chrome}
+        now={props.now}
+        start={asking}
+        onCancel={close}
+        onDone={(notice) => {
+          say(notice);
+          close();
+        }}
+        onRegisterDiscardGuard={props.onRegisterDiscardGuard}
+        onRegisterStepBack={props.onRegisterStepBack}
+      />
+    );
+  }
+  return <ClockToday {...props} onAsk={setAsking} />;
+}
+
 /**
- * "Absen": the signed-in person's day so far and who else is in, with one button that clocks them in
- * or out. The photo is of themselves, on the front camera; the place is the device's, when it has one.
+ * The signed-in person's day so far and who else is in, with one button that clocks them in or out.
+ * A last day they never clocked out of is asked about first. The photo is of themselves, on the front camera; the place is the device's, when it has one.
  */
-export function ClockScreen({
+function ClockToday({
   chrome,
   now,
   onBack,
+  onAsk,
   testID = 'pay.clock',
-}: ClockScreenProps): React.JSX.Element {
+}: ClockScreenProps & {
+  readonly onAsk: (start: CorrectionStart) => void;
+}): React.JSX.Element {
   const runtime = usePayRuntime();
   const clock = useClock(now);
-  const { today, mine, people, next, phase, runner, locationNote } = clock;
+  const { today, mine, dayOff, people, next, phase, runner, locationNote } = clock;
+  const forgotten = useOwnCorrections(now);
+  const { withdraw } = forgotten;
   const working = phase !== 'idle';
   const setting = today.status === 'ready' ? today.data.setting : null;
   const start = setting === null ? null : startLine(setting);
@@ -138,8 +181,24 @@ export function ClockScreen({
             : tpay(locationNote === 'off' ? 'pay.clock.locationOff' : 'pay.clock.locationDenied')
       }
       busy={working && phase !== 'locating'}
-      errorCode={runner.errorCode}
-      onClearError={runner.clearError}
+      errorCode={runner.errorCode ?? withdraw.runner.errorCode}
+      onClearError={() => {
+        runner.clearError();
+        withdraw.runner.clearError();
+      }}
+      overlay={
+        withdraw.confirming === null ? undefined : (
+          <ConfirmSheet
+            title={withdraw.copy.title}
+            message={withdraw.copy.message}
+            confirmLabel={withdraw.copy.confirm}
+            onConfirm={withdraw.confirm}
+            cancelLabel={t('core.action.back')}
+            onCancel={withdraw.cancel}
+            testID={`${testID}.withdrawConfirm`}
+          />
+        )
+      }
       testID={testID}
     >
       {today.status === 'loading' ? (
@@ -153,11 +212,34 @@ export function ClockScreen({
         />
       ) : (
         <>
+          {forgotten.unclosed === null ? null : (
+            <View style={styles.unclosed}>
+              <Banner
+                variant="warning"
+                message={tpay('pay.correction.unclosed', {
+                  date: formatDayInText(forgotten.unclosed.inAt),
+                })}
+                actionLabel={tpay('pay.correction.unclosedAction')}
+                onAction={() => onAsk(forgotten.startWith(forgotten.unclosed))}
+                testID={`${testID}.unclosed`}
+              />
+            </View>
+          )}
           <View style={styles.mine} testID={`${testID}.mine`}>
-            <Text style={styles.mineName}>{runtime.nameOf(runtime.userId) ?? ''}</Text>
+            <View style={styles.mineTop}>
+              <Text style={styles.mineName}>{runtime.nameOf(runtime.userId) ?? ''}</Text>
+              {forgotten.offered ? (
+                <TextButton
+                  label={tpay('pay.correction.open')}
+                  onPress={() => onAsk(forgotten.startWith(null))}
+                  edge="end"
+                  testID={`${testID}.forgot`}
+                />
+              ) : null}
+            </View>
             <Text style={styles.mineStatus} testID={`${testID}.status`}>
               {mine === null || clockTimes(mine) === ''
-                ? tpay('pay.clock.notYet')
+                ? tpay(dayOff ? 'pay.schedule.todayOff' : 'pay.clock.notYet')
                 : clockTimes(mine)}
             </Text>
             {mine !== null && mine.late > 0 ? (
@@ -171,6 +253,29 @@ export function ClockScreen({
               {tpay('pay.clock.hint')}
             </Text>
           </View>
+          {forgotten.asks.length === 0 ? null : (
+            <Section title={tpay('pay.correction.mine')} testID={`${testID}.asks`}>
+              <Rows>
+                {forgotten.asks.map((ask) => (
+                  <View key={ask.id} style={styles.askRow} testID={`${testID}.ask.${ask.id}`}>
+                    <View style={styles.askText}>
+                      <Text style={styles.rowName}>{ask.title}</Text>
+                      <Text style={styles.muted}>{ask.standing}</Text>
+                    </View>
+                    {ask.waiting ? (
+                      <TextButton
+                        label={ta('approvals.action.withdraw')}
+                        tone="danger"
+                        onPress={() => withdraw.ask({ id: ask.id, status: 'waiting', amount: 0 })}
+                        edge="end"
+                        testID={`${testID}.ask.${ask.id}.withdraw`}
+                      />
+                    ) : null}
+                  </View>
+                ))}
+              </Rows>
+            </Section>
+          )}
           <Section title={tpay('pay.clock.today')} count={others.length} testID={`${testID}.today`}>
             {others.length === 0 ? (
               <Text style={styles.muted}>
@@ -223,6 +328,14 @@ function TodayRow({
 type AttendanceView =
   | { readonly kind: 'list' }
   | { readonly kind: 'setting'; readonly current: AttendanceSetting }
+  | { readonly kind: 'correct'; readonly start: CorrectionStart }
+  | {
+      readonly kind: 'schedules';
+      readonly people: readonly PayPerson[];
+      readonly storeStart: number | null;
+      /** The person whose week is open; null on the list. */
+      readonly picked: PersonSchedule | null;
+    }
   | {
       readonly kind: 'leave';
       readonly start: LeaveStartWith;
@@ -268,6 +381,51 @@ export function AttendanceSurface({
       />
     );
   }
+  if (view.kind === 'correct') {
+    return (
+      <CorrectionStep
+        chrome={chrome}
+        now={now}
+        start={view.start}
+        onCancel={toList}
+        onDone={(notice) => {
+          setNotice(notice);
+          toList();
+        }}
+        onRegisterDiscardGuard={onRegisterDiscardGuard}
+      />
+    );
+  }
+  if (view.kind === 'schedules') {
+    const { picked } = view;
+    const toPeople = (): void => {
+      onRegisterBack?.(toList);
+      setView({ ...view, picked: null });
+    };
+    return picked === null ? (
+      <SchedulesStep
+        chrome={chrome}
+        people={view.people}
+        onCancel={toList}
+        onPick={(one) => {
+          onRegisterBack?.(toPeople);
+          setView({ ...view, picked: one });
+        }}
+      />
+    ) : (
+      <ScheduleStep
+        chrome={chrome}
+        picked={picked}
+        storeStart={view.storeStart}
+        onCancel={toPeople}
+        onDone={(notice) => {
+          setNotice(notice);
+          toPeople();
+        }}
+        onRegisterDiscardGuard={onRegisterDiscardGuard}
+      />
+    );
+  }
   if (view.kind === 'setting') {
     return (
       <AttendanceSettingStep
@@ -299,6 +457,16 @@ export function AttendanceSurface({
         onRegisterBack?.(toList);
         setView({ kind: 'leave', start, people });
       }}
+      onCorrect={(start) => {
+        setNotice(null);
+        onRegisterBack?.(toList);
+        setView({ kind: 'correct', start });
+      }}
+      onSchedules={(people, storeStart) => {
+        setNotice(null);
+        onRegisterBack?.(toList);
+        setView({ kind: 'schedules', people, storeStart, picked: null });
+      }}
       onNotice={setNotice}
     />
   );
@@ -312,6 +480,8 @@ function AttendanceList({
   onClearNotice,
   onSet,
   onLeave,
+  onCorrect,
+  onSchedules,
   onNotice,
   testID = 'pay.attendance',
 }: {
@@ -325,6 +495,8 @@ function AttendanceList({
     start: LeaveStartWith,
     people: readonly { readonly id: string; readonly name: string }[],
   ) => void;
+  readonly onCorrect: (start: CorrectionStart) => void;
+  readonly onSchedules: (people: readonly PayPerson[], storeStart: number | null) => void;
   readonly onNotice: (notice: string) => void;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
@@ -337,7 +509,16 @@ function AttendanceList({
     setOpened(null);
     onNotice(tpay('pay.leave.removed', { kind: leaveKindText(leave.kind) }));
   });
+  // An added clock asked to be taken away, likewise.
+  const [dropping, setDropping] = useState<ClockRow | null>(null);
+  const dropper = useCorrectionRemove(() => {
+    setOpened(null);
+    onNotice(tpay('pay.correction.removed'));
+  });
   const start = setting === null ? null : startLine(setting);
+  /** Whoever keeps Absensi, on a colleague's day. */
+  const keeps = (userId: string): boolean =>
+    attendance.canRecordLeave && attendance.leavePeople.some((one) => one.id === userId);
   return (
     <AppShell
       scrollable
@@ -383,6 +564,20 @@ function AttendanceList({
             onCancel={() => setRemoving(null)}
             testID={`${testID}.open.removeConfirm`}
           />
+        ) : dropping !== null ? (
+          <ConfirmSheet
+            title={tpay('pay.correction.removeTitle', { time: formatTime(dropping.at) })}
+            message={tpay('pay.correction.removeMessage')}
+            confirmLabel={tpay('pay.correction.removeConfirm')}
+            onConfirm={() => {
+              const clock = dropping;
+              setDropping(null);
+              dropper.remove(clock);
+            }}
+            cancelLabel={tpay('pay.correction.removeKeep')}
+            onCancel={() => setDropping(null)}
+            testID={`${testID}.open.dropConfirm`}
+          />
         ) : opened === null ? null : (
           <PersonDaySheet
             day={opened.day}
@@ -408,7 +603,23 @@ function AttendanceList({
                 ? setRemoving
                 : null
             }
-            remover={remover.runner}
+            onAddClock={
+              keeps(opened.person.userId)
+                ? () => {
+                    const { day, person } = opened;
+                    setOpened(null);
+                    onCorrect({
+                      userId: person.userId,
+                      name: person.name,
+                      kind: lackingKind(person),
+                      day: day.day,
+                      inAt: person.firstIn?.at ?? null,
+                    });
+                  }
+                : null
+            }
+            onDropClock={keeps(opened.person.userId) ? setDropping : null}
+            runners={[remover.runner, dropper.runner]}
             testID={`${testID}.open`}
           />
         )
@@ -443,6 +654,16 @@ function AttendanceList({
           ) : null}
         </View>
       )}
+      {attendance.canRecordLeave && attendance.leavePeople.length > 0 && setting !== null ? (
+        <Rows style={styles.schedules}>
+          <ListRow
+            primaryText={tpay('pay.schedule.title')}
+            showChevron
+            onPress={() => onSchedules(attendance.leavePeople, setting.startMinutes)}
+            testID={`${testID}.schedules`}
+          />
+        </Rows>
+      ) : null}
       {read.status === 'loading' ? (
         <LoadingState variant="skeleton" />
       ) : read.status !== 'ready' ? (
@@ -552,6 +773,7 @@ function DayRow({
         person.name,
         clockTimes(person),
         ...(person.leave === null ? [] : [leaveText(person.leave)]),
+        ...(person.dayOff ? [tpay('pay.schedule.dayOff')] : []),
         ...notes,
       ]
         .filter((part) => part !== '')
@@ -573,6 +795,7 @@ function DayRow({
           {leaveText(person.leave)}
         </Text>
       )}
+      {person.dayOff ? <Text style={styles.muted}>{tpay('pay.schedule.dayOff')}</Text> : null}
       {notes.map((note) => (
         <Text key={note} style={styles.late}>
           {note}
@@ -591,7 +814,9 @@ function PersonDaySheet({
   onChecked,
   onRecordLeave,
   onRemoveLeave,
-  remover,
+  onAddClock,
+  onDropClock,
+  runners,
   testID,
 }: {
   readonly day: AttendanceDay;
@@ -603,8 +828,12 @@ function PersonDaySheet({
   readonly onRecordLeave: (() => void) | null;
   /** Asks to take the day's leave away; null for whoever may not. */
   readonly onRemoveLeave: ((leave: LeaveRow) => void) | null;
-  /** Taking leave away, run by the screen so its question sits over the screen. */
-  readonly remover: ActionRunner;
+  /** Adds a clock they forgot; null for whoever may not. */
+  readonly onAddClock: (() => void) | null;
+  /** Asks to take an added clock away. */
+  readonly onDropClock: ((clock: ClockRow) => void) | null;
+  /** What is taken away, run by the screen so its question sits over the screen. */
+  readonly runners: readonly ActionRunner[];
   readonly testID: string;
 }): React.JSX.Element {
   const check = dayCheck.check(person, onChecked);
@@ -641,7 +870,9 @@ function PersonDaySheet({
   }
   const notes = dayNotes(person);
   const leave = person.leave;
-  const errorCode = dayCheck.runner.errorCode ?? remover.errorCode;
+  const running = [dayCheck.runner, ...runners];
+  const errorCode = running.find((runner) => runner.errorCode !== null)?.errorCode ?? null;
+  const busy = running.some((runner) => runner.busy);
   return (
     <Sheet
       title={person.name}
@@ -674,8 +905,7 @@ function PersonDaySheet({
           <ActionErrorBanner
             errorCode={errorCode}
             onDismiss={() => {
-              dayCheck.runner.clearError();
-              remover.clearError();
+              for (const runner of running) runner.clearError();
             }}
             testID={`${testID}.error`}
           />
@@ -704,21 +934,37 @@ function PersonDaySheet({
               label={tpay('pay.leave.remove')}
               tone="danger"
               onPress={() => onRemoveLeave(leave)}
-              disabled={remover.busy}
+              disabled={busy}
               edge="start"
               testID={`${testID}.removeLeave`}
             />
           </View>
         ) : null}
-        {notes.length === 0 ? null : (
-          <View style={styles.notes}>
-            {notes.map((note) => (
-              <Text key={note} style={styles.late}>
-                {note}
-              </Text>
-            ))}
+        {notes.length === 0 && onAddClock === null ? null : (
+          <View style={styles.notesRow}>
+            {/* The day's gap beside what fills it; anything else to look at stands below. */}
+            {notes[0] === undefined ? null : (
+              <Text style={[styles.late, styles.leadNote]}>{notes[0]}</Text>
+            )}
+            {onAddClock === null ? null : (
+              <View style={styles.notesAction}>
+                <TextButton
+                  label={tpay(
+                    person.unclosed ? 'pay.correction.unclosedAction' : 'pay.correction.add',
+                  )}
+                  onPress={onAddClock}
+                  edge={notes.length === 0 ? 'start' : 'end'}
+                  testID={`${testID}.addClock`}
+                />
+              </View>
+            )}
           </View>
         )}
+        {notes.slice(1).map((note) => (
+          <Text key={note} style={styles.late}>
+            {note}
+          </Text>
+        ))}
         {/* One column per clock: its time, how far from the store, and its photo. */}
         <FactGrid>
           {person.clocks.map((clock) => {
@@ -732,7 +978,17 @@ function PersonDaySheet({
                 value={formatTime(clock.at)}
                 testID={`${testID}.clock.${clock.id}`}
               >
-                <Text style={styles.caption}>{placeText(clock)}</Text>
+                <Text style={styles.caption}>{placeText(clock, runtime.nameOf)}</Text>
+                {clock.added === null || onDropClock === null ? null : (
+                  <TextButton
+                    label={tpay('pay.leave.remove')}
+                    tone="danger"
+                    onPress={() => onDropClock(clock)}
+                    disabled={busy}
+                    edge="start"
+                    testID={`${testID}.dropClock.${clock.id}`}
+                  />
+                )}
                 {shot < 0 || clock.photo === null ? null : (
                   <Pressable
                     accessibilityRole="imagebutton"
@@ -1028,7 +1284,17 @@ function AttendanceSettingStep({
 
 const styles = StyleSheet.create({
   mine: { gap: space.xs },
-  mineName: { ...type.caption, color: color.textMuted },
+  unclosed: { marginBottom: space.lg },
+  mineTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  schedules: { marginHorizontal: -space.lg },
+  askRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.md,
+    paddingVertical: space.md,
+  },
+  askText: { flex: 1, gap: space.xs },
+  mineName: { ...type.caption, color: color.textMuted, flexShrink: 1 },
   mineStatus: { ...type.title, color: color.text },
   late: { ...type.bodySm, fontWeight: '600', color: color.warning },
   muted: { ...type.bodySm, color: color.textMuted },
@@ -1062,7 +1328,14 @@ const styles = StyleSheet.create({
   startAction: { marginRight: -space.sm, marginLeft: 'auto' },
   filter: { marginTop: space['2xl'], marginBottom: space.lg },
   sheetBody: { gap: space.md, paddingBottom: space.md },
-  notes: { gap: space.xs },
+  notesRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    columnGap: space.md,
+  },
+  leadNote: { flexShrink: 1 },
+  notesAction: { flexShrink: 0 },
   dayPhoto: {
     marginTop: space.sm,
     width: size.photoStrip,

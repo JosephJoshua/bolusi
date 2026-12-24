@@ -2486,7 +2486,7 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await expect(timeline).toContainText('Dibatalkan');
     await check(`void-arrival-done-${size}`);
 
-    // Perlu dicek at a busy store's volume: fourteen requests, seven late cash records, some ticked.
+    // Perlu dicek at a busy store's volume: fifteen requests, seven late cash records, some ticked.
     await page.evaluate(() => window.localStorage.setItem('bolusi.demo.attention', 'busy=1'));
     await page.reload();
     await page.getByTestId('desktop.person').click();

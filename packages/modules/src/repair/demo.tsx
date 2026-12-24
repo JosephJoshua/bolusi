@@ -135,6 +135,7 @@ import {
   PURCHASING_RECEIPT_ENTITY,
 } from '../purchasing/constants.js';
 import {
+  PAY_APPROVAL_KIND,
   PAY_ATTENDANCE_ENTITY,
   PAY_CONFLICT_KEY,
   PAY_ADVANCE_ENTITY,
@@ -152,6 +153,7 @@ import {
   demoPayRuntime,
   demoTimeOffReached,
 } from '../pay/demo.js';
+import { demoForgottenOut } from '../pay/attendance-demo.js';
 import {
   SALES_APPROVAL_KIND,
   SALES_CONFLICT_KEY,
@@ -3783,6 +3785,8 @@ export function demoRepairRuntime(
       methodName: (account) => ledger.methodName(account),
       sales: () => salesDemo!,
       kasbon: (userId) => pay!.owed(userId),
+      // The requests the store starts with are asked before its pay is made: none is added yet.
+      clocksAdded: (userId, kind, at) => pay?.clocksAdded(userId, kind, at) ?? 0,
       run: {
         repair: (name, input) => commands[name]!(input),
         money: runMoney,
@@ -4381,7 +4385,20 @@ function busyRequests(tickets: readonly TicketDetailRow[]): DemoApprovalSeed[] {
       Math.max(HARNESS_NOW - 90 * 60_000, (HARNESS_NOW + localMidnight(HARNESS_NOW)) / 2),
     ),
   };
-  return [...discounts, cashOut];
+  // Siti went home on the last open day without clocking out, and asks to have it added.
+  const forgotten = {
+    kind: PAY_APPROVAL_KIND.clockCorrection,
+    input: {
+      userId: DEMO_REPAIR_ROLES.counter.userId,
+      kind: 'out',
+      at: demoForgottenOut(HARNESS_NOW),
+      note: 'Lupa, langsung pulang',
+    },
+    reason: 'Lupa, langsung pulang',
+    by: DEMO_REPAIR_ROLES.counter,
+    at: HARNESS_NOW - 30 * 60_000,
+  };
+  return [...discounts, cashOut, forgotten];
 }
 
 const hintTickets = (

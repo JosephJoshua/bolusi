@@ -16,12 +16,16 @@ import {
   payAttendanceTable,
   payStoreAttendanceTable,
   payLeavesTable,
+  paySchedulesTable,
+  payClockCorrectionsTable,
 } from './applier.js';
 import {
   attendanceQuery,
   attendanceSettingQuery,
   attendanceTodayQuery,
   clocksByIdQuery,
+  schedulesQuery,
+  unclosedDayQuery,
 } from './attendance-queries.js';
 import {
   adjustCommissionHandler,
@@ -62,6 +66,12 @@ import {
   recordLeaveInput,
   voidLeaveHandler,
   voidLeaveInput,
+  setScheduleHandler,
+  setScheduleInput,
+  correctClockHandler,
+  correctClockInput,
+  voidClockCorrectionHandler,
+  voidClockCorrectionInput,
 } from './commands.js';
 import { PAY_MODULE_ID, PAY_PERMISSION, PAY_TABLE } from './constants.js';
 import { PAY_OPERATIONS } from './operations.js';
@@ -128,7 +138,7 @@ export const PAY_PERMISSIONS = {
     scope: 'store',
     isDangerous: false,
     description:
-      "Can see everyone's clock-ins and outs, the late list and clocks far from the store, and record staff leave.",
+      "Can see everyone's clock-ins and outs, the late list and clocks far from the store, and record staff leave, their days off and forgotten clocks.",
   },
 } as const;
 
@@ -157,6 +167,8 @@ export const payModuleManifest = {
       [PAY_TABLE.attendance]: payAttendanceTable,
       [PAY_TABLE.storeAttendance]: payStoreAttendanceTable,
       [PAY_TABLE.leaves]: payLeavesTable,
+      [PAY_TABLE.schedules]: paySchedulesTable,
+      [PAY_TABLE.clockCorrections]: payClockCorrectionsTable,
     },
   },
 
@@ -223,6 +235,21 @@ export const payModuleManifest = {
       handler: recordLeaveHandler,
     },
     voidLeave: { permission: P.attendance, input: voidLeaveInput, handler: voidLeaveHandler },
+    setSchedule: {
+      permission: P.attendance,
+      input: setScheduleInput,
+      handler: setScheduleHandler,
+    },
+    correctClock: {
+      permission: P.attendance,
+      input: correctClockInput,
+      handler: correctClockHandler,
+    },
+    voidClockCorrection: {
+      permission: P.attendance,
+      input: voidClockCorrectionInput,
+      handler: voidClockCorrectionHandler,
+    },
   },
 
   queries: {
@@ -240,6 +267,8 @@ export const payModuleManifest = {
     attendanceToday: attendanceTodayQuery,
     attendance: attendanceQuery,
     clocksById: clocksByIdQuery,
+    schedules: schedulesQuery,
+    unclosedDay: unclosedDayQuery,
   },
 } as const satisfies ModuleManifest<PayDatabase>;
 

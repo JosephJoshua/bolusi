@@ -269,6 +269,12 @@ const askKasbon = asks('pay.advance', 'manager', (w) => ({
   reason: 'Sewa kamar',
   installment: 200_000,
 }));
+const askClock = asks('pay.clockCorrection', 'technician', (w) => ({
+  userId: w.userOf('technician'),
+  kind: 'out',
+  at: w.now() - 60_000,
+  note: 'Lupa absen',
+}));
 
 // ── the store's own work ─────────────────────────────────────────────────────────────────────
 
@@ -851,6 +857,28 @@ const STEPS: Readonly<Record<string, Step>> = {
     by(approve, 'manager'),
   ),
   'a kasbon asked, another given since': then(askKasbon, (w) => kasbon(w, 100_000), approve),
+
+  // ── a forgotten clock ──
+  'a forgotten clock asked': (w) => askClock(w),
+  'a forgotten clock asked for someone else': (w) => askClock(w, {}, 'counter'),
+  'a forgotten clock asked twice': then(askClock, (w) => askClock(w, { note: 'Lupa lagi' })),
+  'a forgotten clock asked, and the other way too': then(askClock, (w) =>
+    askClock(w, { kind: 'in' }),
+  ),
+  'a forgotten clock asked ahead of time': (w) => askClock(w, { at: w.now() + 3_600_000 }),
+  'a forgotten clock approved by a manager': then(askClock, by(approve, 'manager')),
+  'a forgotten clock approved by its asker': then(askClock, by(approve, 'technician')),
+  'a forgotten clock asked, added since': then(
+    askClock,
+    (w) =>
+      w.pay('owner').run('correctClock', {
+        userId: w.userOf('technician'),
+        kind: 'out',
+        at: w.now() - 60_000,
+        note: 'Lupa',
+      }),
+    approve,
+  ),
 };
 
 /** Two glasses at `total` in all. */

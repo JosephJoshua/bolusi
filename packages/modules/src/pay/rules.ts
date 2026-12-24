@@ -27,7 +27,7 @@ import type { Kysely } from 'kysely';
 import { defineRefusals, refuseUnlessUnheard, type OpRule } from '@bolusi/core';
 import { storeMonth, type SignedOperation } from '@bolusi/schemas';
 
-import { CLOCK_PHOTO_MAX_AGE_MS, CLOCK_PHOTO_MAX_AHEAD_MS } from './attendance.js';
+import { CLOCK_PHOTO_MAX_AGE_MS, CLOCK_PHOTO_MAX_AHEAD_MS, correctableAt } from './attendance.js';
 
 import {
   CASH_ACCOUNT,
@@ -53,6 +53,7 @@ import {
   MONTH_PATTERN,
   PAY_ADVANCE_ENTITY,
   PAY_LEAVE_ENTITY,
+  PAY_CLOCK_CORRECTION_ENTITY,
   PAY_PAYOUT_ENTITY,
   PAY_PERMISSION,
   PAY_REPAYMENT_ENTITY,
@@ -116,6 +117,11 @@ export const PAY_REFUSALS = defineRefusals(
     // Nobody records leave for themselves: whoever they report to records it.
     'ownLeave',
     'leaveNotFound',
+    // Nor adds a clock for themselves, or sets their own days off: they ask.
+    'ownClock',
+    'ownSchedule',
+    'clockTime',
+    'clockNotFound',
   ],
   // Paid back beyond the kasbon this device knows: the server takes it (advances.ts), the form not.
   ['aboveBalance'] as const,
@@ -880,6 +886,77 @@ export const leaveVoidedRule: Rule = async (op, { db }) => {
     throw refuse('ownLeave', {
       code: 'PERMISSION_DENIED',
       details: { field: 'userId', issue: 'their own leave' },
+    });
+  }
+};
+
+// ── days off and forgotten clocks ──────────────────────────────────────────────────────────────
+
+/** Someone's week, set by whoever keeps Absensi: never their own. */
+export const scheduleSetRule: Rule = async (op, ctx) => {
+  if (op.entityId === op.userId) {
+    throw refuse('ownSchedule', {
+      code: 'PERMISSION_DENIED',
+      details: { field: 'userId', issue: 'their own schedule' },
+    });
+  }
+  await requireStaff(ctx, op.entityId);
+};
+
+/**
+ * A clock added for someone who works at this store, by someone else: at a time already past, and
+ * recent enough to remember. What they clocked themselves stays beside it.
+ */
+export const clockCorrectedRule: Rule = async (op, ctx) => {
+  const { userId, at } = payloadOf<{ userId: string; at: number }>(op);
+  const taken = await ctx.db
+    .selectFrom('payClockCorrections')
+    .select('id')
+    .where('id', '=', op.entityId)
+    .executeTakeFirst();
+  if (taken !== undefined) {
+    throw refuse('alreadyRecorded', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'id', issue: 'already exists' },
+    });
+  }
+  if (userId === op.userId) {
+    throw refuse('ownClock', {
+      code: 'PERMISSION_DENIED',
+      details: { field: 'userId', issue: 'their own clock' },
+    });
+  }
+  if (!correctableAt(at, op.timestamp)) {
+    throw refuse('clockTime', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'at', issue: 'ahead, or too long ago' },
+    });
+  }
+  await requireStaff(ctx, userId);
+};
+
+/** An added clock of this store, still standing, taken away by someone other than whose it is. */
+export const clockCorrectionVoidedRule: Rule = async (op, { db }) => {
+  const added = await db
+    .selectFrom('payClockCorrections')
+    .select(['userId', 'voidedAt'])
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .executeTakeFirst();
+  if (added === undefined) {
+    throw refuse('clockNotFound', {
+      code: 'ENTITY_NOT_FOUND',
+      details: { entityType: PAY_CLOCK_CORRECTION_ENTITY, entityId: op.entityId },
+    });
+  }
+  if (added.voidedAt !== null) {
+    throw refuse('alreadyVoided', { details: { entityId: op.entityId } });
+  }
+  if (added.userId === op.userId) {
+    throw refuse('ownClock', {
+      code: 'PERMISSION_DENIED',
+      details: { field: 'userId', issue: 'their own clock' },
     });
   }
 };

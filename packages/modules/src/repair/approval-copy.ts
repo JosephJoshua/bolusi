@@ -12,20 +12,15 @@ import { CASH_MOVE_LABEL, categoryName } from '../money/kas.js';
 import type { MoneyCategory } from '../money/categories.js';
 import { tm } from '../money/i18n.js';
 import { describePayApproval, isPayApproval } from '../pay/approval-copy.js';
-import { PAY_APPROVAL_KIND } from '../pay/constants.js';
 import { describeSalesApproval, isSalesApproval } from '../sales/approval-copy.js';
 import { REPAIR_APPROVAL_KIND } from './constants.js';
 
 /**
  * A request with no servisan to open, answered where it is listed (Perlu dicek): a kasbon is about a
- * person, a cash-out about a drawer's money, a sale's discount about a cart at the counter.
+ * person, as a forgotten clock is, a cash-out about a drawer's money, a sale's discount about a cart at the counter.
  */
 export function answersInPlace(row: Pick<ApprovalRow, 'kind'>): boolean {
-  return (
-    row.kind === PAY_APPROVAL_KIND.advance ||
-    row.kind === MONEY_APPROVAL_KIND.cashOut ||
-    isSalesApproval(row)
-  );
+  return isPayApproval(row) || row.kind === MONEY_APPROVAL_KIND.cashOut || isSalesApproval(row);
 }
 
 /** Where a cash-out's money comes from and goes, by the names the store gave them. */

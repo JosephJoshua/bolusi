@@ -222,6 +222,35 @@ export interface PayLeavesTable {
   voidedAt: number | null;
 }
 
+/** One schedule set for a person; the last one is in force. Keyed by the op that set it. */
+export interface PaySchedulesTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  userId: string;
+  /** Seven days from Monday: "off", minutes after midnight, or null for the store's (schedule.ts). */
+  weekJson: string;
+  setBy: string;
+  setAt: number;
+}
+
+/** One clock added for someone who forgot it. Keyed by its own id. */
+export interface PayClockCorrectionsTable {
+  id: string;
+  tenantId: string;
+  storeId: string;
+  userId: string;
+  /** `in` or `out`. */
+  kind: string;
+  /** When they came or went. */
+  at: number;
+  note: string;
+  createdBy: string;
+  createdAt: number;
+  voidedBy: string | null;
+  voidedAt: number | null;
+}
+
 export interface PayDatabase {
   payTerms: PayTermsTable;
   payStoreRates: PayStoreRatesTable;
@@ -237,4 +266,6 @@ export interface PayDatabase {
   payAttendance: PayAttendanceTable;
   payStoreAttendance: PayStoreAttendanceTable;
   payLeaves: PayLeavesTable;
+  paySchedules: PaySchedulesTable;
+  payClockCorrections: PayClockCorrectionsTable;
 }

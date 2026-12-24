@@ -1152,6 +1152,20 @@ export interface PayBpjsTerms {
   wage: Int8 | null;
 }
 
+export interface PayClockCorrections {
+  at: Int8;
+  createdAt: Int8;
+  createdBy: string;
+  id: string;
+  kind: string;
+  note: string;
+  storeId: string;
+  tenantId: string;
+  userId: string;
+  voidedAt: Int8 | null;
+  voidedBy: string | null;
+}
+
 export interface PayLeaves {
   createdAt: Int8;
   createdBy: string;
@@ -1206,6 +1220,16 @@ export interface PayRepayments {
   voidedAt: Int8 | null;
   voidedBy: string | null;
   voidReason: string | null;
+}
+
+export interface PaySchedules {
+  id: string;
+  setAt: Int8;
+  setBy: string;
+  storeId: string;
+  tenantId: string;
+  userId: string;
+  weekJson: string;
 }
 
 export interface PayStoreAttendance {
@@ -2649,9 +2673,11 @@ export interface DB {
   payAttendance: PayAttendance;
   payBpjsSettings: PayBpjsSettings;
   payBpjsTerms: PayBpjsTerms;
+  payClockCorrections: PayClockCorrections;
   payLeaves: PayLeaves;
   payPayouts: PayPayouts;
   payRepayments: PayRepayments;
+  paySchedules: PaySchedules;
   payStoreAttendance: PayStoreAttendance;
   payStoreRates: PayStoreRates;
   payStoreSalesRates: PayStoreSalesRates;

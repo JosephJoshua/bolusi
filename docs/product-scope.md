@@ -1441,6 +1441,18 @@ Agreed with the owner on 2026-12-10.
   had already started clocking at the store neither clocked nor had leave counts as "Tidak masuk".
   Absensi's "Rekap bulan ini" shows each person's late days, missing days and leave days; the list
   has a "Tidak masuk" filter, and the Excel file says it per day. No pay is cut for either.
+- **A week of their own (2026-12-24, recommended options, the owner's answer pending):** whoever
+  keeps Absensi sets each person's weekly days off and, where it differs, their start time, one for
+  the week or one per weekday ("Jadwal karyawan"); never their own. Someone without one works every
+  day the store is open, from the store's start time. The grace stays the store's. A day off is
+  never "Tidak masuk", and coming in on one is never late. A new week counts from when it is set:
+  days already judged stay as they were.
+- **Forgotten clocks (2026-12-24, recommended options, the owner's answer pending):** a day whose
+  last clock was coming in reads "Belum absen pulang" once it is over, and that person's Absen asks
+  for the time, up to a week back. They send the day, time and reason ("Lupa absen"), and an owner
+  or Manajer approves; or whoever keeps Absensi adds the clock from that day themselves. Nobody adds
+  their own. It says who added it and why, stands beside the clocks made with a photo, which are
+  never changed, reaches 62 days back at most, and can be taken away again.
 
 ## Bookings and the technician queue (2026-12-16)
 
