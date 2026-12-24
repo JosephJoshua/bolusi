@@ -89,8 +89,11 @@ test('the Manajer’s browser carries on to the PIN, as theirs', async () => {
   });
   // One person's own browser: nobody to switch to.
   await rinaPage.getByRole('button', { name: 'Menu akun' }).click();
+  // The menu holds the whole page while it is open: seen open before it is read, gone before going on.
+  await expect(rinaPage.getByRole('menu')).toBeVisible();
   await expect(rinaPage.getByRole('menuitem', { name: 'Ganti karyawan' })).toHaveCount(0);
   await rinaPage.keyboard.press('Escape');
+  await expect(rinaPage.getByRole('menu')).toHaveCount(0);
 });
 
 test('the owner sees the web sign-in under Karyawan', async () => {
