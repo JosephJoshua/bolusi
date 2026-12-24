@@ -38,6 +38,8 @@ import {
   useBleed,
   useDataArriving,
   CoachedPressable,
+  Icon,
+  size,
 } from '@bolusi/ui';
 import {
   capturedThumbnailRef,
@@ -60,9 +62,9 @@ import {
   attentionGroups,
   comparePhotos,
   flaggedPhotoCopy,
-  readAttention,
+  pricesWaitText,
+  useAttention,
   unbrokenParts,
-  useFaultyCounts,
   useMarkAllCountsChecked,
   useChangeRusakCause,
   useMarkCountChecked,
@@ -95,7 +97,7 @@ import {
 import type { HeldWorkGroup } from '@bolusi/schemas';
 import { tn } from '../i18n.js';
 import { marginFacts, partSource, useMarginAnswers, type MarginFlag } from '../price-margins.js';
-import { useRepairQuery, useRepairRuntime, useRepairThumbnail } from '../runtime.js';
+import { useRepairRuntime, useRepairThumbnail } from '../runtime.js';
 import type { CostPrefill } from '../../money/kas.js';
 import {
   keepsRecurringCosts,
@@ -193,12 +195,7 @@ export function AttentionList({
   const [reloadNonce, setReloadNonce] = useState(0);
   // A phone passes into "not collected" with nobody touching anything, so read again now and then.
   const hour = useTick(UNCOLLECTED_REFRESH_MS);
-  const query = useFaultyCounts(
-    useRepairQuery(
-      (rt) => readAttention(rt, now()),
-      `attention:${String(reloadNonce)}:${String(hour)}`,
-    ),
-  );
+  const { query, prices } = useAttention(now, `attention:${String(reloadNonce)}:${String(hour)}`);
   const bleed = useBleed();
   const readAt = now();
   // The flagged record open, and the section it was opened from, which names its sheet.
@@ -607,6 +604,19 @@ export function AttentionList({
           ) {
             // A new phone's first sync is still bringing the store's records: not news yet.
             if (arriving) return <LoadingState variant="spinner" testID={`${testID}.arriving`} />;
+            // Nor before the prices are looked at.
+            if (prices !== null) {
+              return (
+                <QueryView
+                  query={prices}
+                  onBack={onOpenSyncStatus}
+                  onRetry={() => setReloadNonce((n) => n + 1)}
+                  testID={testID}
+                >
+                  {() => null}
+                </QueryView>
+              );
+            }
             return (
               <EmptyState
                 title={tn('repair.attention.empty')}
@@ -857,6 +867,18 @@ export function AttentionList({
                     ))}
                   </Rows>
                 </Section>
+              )}
+              {prices === null ? null : (
+                <View style={styles.prices}>
+                  <Icon
+                    name={prices.status === 'loading' ? 'retry' : 'syncOffline'}
+                    size={size.iconChip}
+                    color={color.textMuted}
+                  />
+                  <Text style={styles.pricesText} testID={`${testID}.prices`}>
+                    {pricesWaitText(prices)}
+                  </Text>
+                </View>
               )}
             </>
           );
@@ -1391,6 +1413,13 @@ const styles = StyleSheet.create({
   detailValue: { ...type.heading, color: color.text, ...numeric },
   photoBlock: { gap: space.xs },
   photoLabel: { ...type.caption, color: color.textMuted },
+  prices: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    columnGap: space.sm,
+    paddingVertical: space.md,
+  },
+  pricesText: { ...type.caption, color: color.textMuted, flex: 1 },
   compare: { flexDirection: 'row', columnGap: space.sm },
   compareSide: { flex: 1, gap: space.xs },
   comparePhoto: {

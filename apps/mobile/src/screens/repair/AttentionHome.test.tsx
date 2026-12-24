@@ -6,7 +6,12 @@ import idMoneyCatalog from '@bolusi/modules/money/i18n/id.json';
 import enMoneyCatalog from '@bolusi/modules/money/i18n/en.json';
 import { registerMoneyCatalog } from '@bolusi/modules/money/screens';
 import type { PlaceOpen } from '@bolusi/modules/screen-kit';
-import { tn, type HeldWorkPort, type WaitingBrowsersPort } from '@bolusi/modules/repair/screens';
+import {
+  tn,
+  type HeldWorkPort,
+  type RepairRuntime,
+  type WaitingBrowsersPort,
+} from '@bolusi/modules/repair/screens';
 import type { HeldWorkGroup } from '@bolusi/schemas';
 import { setDataArriving } from '@bolusi/ui';
 import { useState } from 'react';
@@ -48,7 +53,9 @@ function Places({
   onOpenedRequest,
   heldWork,
   browsers,
+  wrap = (runtime) => runtime,
 }: {
+  readonly wrap?: (runtime: RepairRuntime) => RepairRuntime;
   readonly heldWork?: HeldWorkPort;
   readonly browsers?: WaitingBrowsersPort;
   readonly harness: RepairHarness;
@@ -60,7 +67,7 @@ function Places({
 }): React.JSX.Element {
   const [shown, setShown] = useState<'attention' | 'repair'>('attention');
   const [open, setOpen] = useState<PlaceOpen<RepairOpenTarget> | null>(null);
-  const runtime = repairRuntimeFor(harness, userId);
+  const [runtime] = useState(() => wrap(repairRuntimeFor(harness, userId)));
   return (
     <>
       {shown === 'attention' ? (
@@ -110,6 +117,7 @@ async function mount(
     readonly onOpenedRequest?: () => void;
     readonly heldWork?: HeldWorkPort;
     readonly browsers?: WaitingBrowsersPort;
+    readonly wrap?: (runtime: RepairRuntime) => RepairRuntime;
   } = {},
 ) {
   ensureRepairCatalog();
@@ -164,6 +172,28 @@ describe('Perlu dicek', () => {
     } finally {
       setDataArriving(false);
     }
+  });
+
+  test('shows a request while what parts cost still comes down, and never says nothing waits', async () => {
+    h = await openRepairScreenHarness(7310);
+    const arriving = (runtime: RepairRuntime): RepairRuntime => ({
+      ...runtime,
+      query: ((name: string, input: never) =>
+        name === 'priceMargins'
+          ? new Promise(() => undefined)
+          : runtime.query(name as 'cancelFees', input)) as RepairRuntime['query'],
+    });
+    const nothing = await mount(h, h.ownerId, { wrap: arriving });
+    expect(await waitUntil(() => nothing.query('attention.loading') !== null)).toBe(true);
+    expect(nothing.query('attention.empty')).toBeNull();
+    nothing.unmount();
+
+    const { requestId } = await askDiscount(h);
+    const screen = await mount(h, h.ownerId, { wrap: arriving });
+    expect(await waitUntil(() => screen.query(`attention.request.${requestId}`) !== null)).toBe(
+      true,
+    );
+    expect(text(screen, 'attention.prices')).toBe(tn('repair.attention.margins.checking'));
   });
 
   test('opens a request on its answer, and back from the servisan comes back here', async () => {

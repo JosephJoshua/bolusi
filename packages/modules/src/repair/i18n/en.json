@@ -1445,7 +1445,10 @@
       "title": "Accessories removed"
     },
     "margins": {
-      "title": "Margin below minimum"
+      "title": "Margin below minimum",
+      "checking": "Still loading prices with a margin below minimum…",
+      "offline": "Prices with a margin below minimum not loaded yet. Internet needed.",
+      "unchecked": "Prices with a margin below minimum not loaded yet."
     },
     "openTicket": "Open servisan",
     "openPay": "Open pay",

@@ -17,6 +17,7 @@ import {
   formatTime,
   keepNumbersWhole,
   t,
+  translateErrorCode,
 } from '@bolusi/i18n';
 
 import { APPROVAL_PERMISSION } from '../approvals/constants.js';
@@ -123,7 +124,7 @@ import { tm } from '../money/i18n.js';
 import { isLate, recurringDueCopy } from '../money/recurring-forms.js';
 import type { RecurringDue } from '../money/recurring.js';
 import type { QueryState } from '../screen-kit/query-state.js';
-import { useRepairRuntime, type RepairRuntime } from './runtime.js';
+import { useRepairQuery, useRepairRuntime, type RepairRuntime } from './runtime.js';
 
 /**
  * The approval requests a screen shows: a servisan's (`targetId`), or the ones waiting on this
@@ -298,7 +299,10 @@ export interface Attention {
   readonly claims: ClaimReminders | null;
   /** What the server flagged for an owner to look at, by kind; only kinds with something in them. */
   readonly flagged: readonly FlaggedGroup[];
-  /** Price rows whose part now costs too much for the owner's margin; null for whoever does not check them. */
+  /**
+   * Price rows whose part now costs too much for the owner's margin; null for whoever does not
+   * check them, and until they are read (`useAttention`).
+   */
   readonly margins: readonly MarginFlag[] | null;
 }
 
@@ -1706,6 +1710,10 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
 const ORDER_PAGE = 200;
 const ORDER_PAGES_MAX = 5;
 
+/**
+ * Everything Perlu dicek lists except the prices under the margin, which need what parts cost: on
+ * a store's device that comes down only after the owner signs in, and nothing else waits for it.
+ */
 export async function readAttention(rt: RepairRuntime, now: number): Promise<Attention> {
   const waiting = (await readApprovals(rt)).filter((row) => row.canDecide);
   // Every servisan a request is on, read a page of ids at a time.
@@ -1824,7 +1832,6 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
 
   const wrongGrades = can.warrantyException ? await readWrongGrades(rt, now) : null;
   const flagged = await readFlagged(rt, now);
-  const margins = await readMarginFlags(rt, now);
 
   return {
     requests,
@@ -1845,7 +1852,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
     kasDifferenceAmount: kasDifference?.amount ?? null,
     claims: await readClaimReminders(inventory, purchasing, now),
     flagged,
-    margins,
+    margins: null,
   };
 }
 
@@ -2046,8 +2053,45 @@ export function attentionCount(key: AttentionCount, attention: Attention, refuse
   }
 }
 
+/**
+ * Perlu dicek on the phone and the PC. `prices` is null once the prices under the margin are in the
+ * list; until then it is why they are not (still coming down, or no internet).
+ */
+export function useAttention(
+  now: () => number,
+  key: string,
+): {
+  readonly query: QueryState<Attention>;
+  readonly prices: Exclude<QueryState<never>, { status: 'ready' }> | null;
+} {
+  const read = useFaultyCounts(useRepairQuery((rt) => readAttention(rt, now()), key));
+  const margins = useRepairQuery((rt) => readMarginFlags(rt, now()), `${key}:margins`);
+  const flags = margins.status === 'ready' ? margins.data : null;
+  const query = useMemo(
+    (): QueryState<Attention> =>
+      read.status === 'ready' && flags !== null
+        ? { ...read, data: { ...read.data, margins: flags } }
+        : read,
+    [read, flags],
+  );
+  return { query, prices: margins.status === 'ready' ? null : margins };
+}
+
+/** The line under Perlu dicek's rows while the prices under the margin are not among them. */
+export function pricesWaitText(prices: {
+  readonly status: string;
+  readonly code?: string;
+}): string {
+  if (prices.status === 'loading') return tn('repair.attention.margins.checking');
+  if (prices.code === 'NOT_ON_DEVICE') return tn('repair.attention.margins.offline');
+  const unchecked = tn('repair.attention.margins.unchecked');
+  return prices.code === 'PIN_REFUSED'
+    ? `${unchecked} ${translateErrorCode(prices.code)}`
+    : unchecked;
+}
+
 /** Perlu dicek with how many came back beside each "Sering kembali rusak", once the server says. */
-export function useFaultyCounts(query: QueryState<Attention>): QueryState<Attention> {
+function useFaultyCounts(query: QueryState<Attention>): QueryState<Attention> {
   const { purchasing } = useRepairRuntime();
   const asks =
     query.status === 'ready' && query.data.flagged.some((group) => group.kind === 'oftenFaulty');
