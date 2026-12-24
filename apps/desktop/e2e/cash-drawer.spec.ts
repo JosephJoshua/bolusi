@@ -1,5 +1,5 @@
-// The cash drawer wired to the receipt printer opens for a sale paid in cash and for a sale's cash
-// given back, once each, and for nothing else: not another way of paying, not a reprint, not with
+// The cash drawer wired to the receipt printer opens for a sale paid in cash and for cash given
+// back to a customer, once each, and for nothing else: not another way of paying, not a reprint, not with
 // the setting off.
 import { mkdtempSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -64,6 +64,15 @@ async function launch(): Promise<Page> {
 const jobs = (): Promise<string[]> =>
   app.evaluate(() => (globalThis as { receiptJobs?: string[] }).receiptJobs ?? []);
 
+async function turnOn(page: Page): Promise<void> {
+  await page.getByTestId('nav.settings').click();
+  await page.getByTestId('desktop.settings.nav.computer').click();
+  await page.getByTestId('sales.desk.receiptPrinter').getByText('Xprinter XP-Q80A').click();
+  const drawer = page.getByTestId('sales.desk.receiptPrinter.drawer');
+  await drawer.click();
+  await expect(drawer).toHaveAttribute('aria-checked', 'true');
+}
+
 async function sell(page: Page, method: string): Promise<void> {
   await page.keyboard.press('Alt+2');
   await page.getByTestId('sales.desk.sell.search').fill('tempered');
@@ -107,12 +116,7 @@ test('the drawer opens when a sale gives its cash back: a return, a swap for les
   const page = await launch();
   await page.getByTestId('desktop.person').click();
   await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
-  await page.getByTestId('nav.settings').click();
-  await page.getByTestId('desktop.settings.nav.computer').click();
-  await page.getByTestId('sales.desk.receiptPrinter').getByText('Xprinter XP-Q80A').click();
-  const drawer = page.getByTestId('sales.desk.receiptPrinter.drawer');
-  await drawer.click();
-  await expect(drawer).toHaveAttribute('aria-checked', 'true');
+  await turnOn(page);
   const opened = async () => (await jobs()).filter((name) => name === 'Buka laci kas').length;
   const sale = 'sales.desk.history.sale';
   const openSold = async (action: string): Promise<void> => {
@@ -161,4 +165,39 @@ test('the drawer opens when a sale gives its cash back: a return, a swap for les
   await expect.poll(opened).toBe(6);
   await page.waitForTimeout(300);
   expect(await opened()).toBe(6);
+});
+
+test('the drawer opens when Titipan goes back in cash, not by transfer', async () => {
+  const page = await launch();
+  await page.getByTestId('desktop.person').click();
+  await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+  await turnOn(page);
+  const giveBack = async (method: string): Promise<void> => {
+    await page.getByTestId('sales.desk.customers.pane.deposit.take').click();
+    await page
+      .getByTestId('sales.desk.deposit.pay.line0.methods')
+      .getByText(method, { exact: true })
+      .click();
+    await page.getByTestId('sales.desk.deposit.pay.line0.amount').fill('200000');
+    await page.getByRole('button', { name: 'Simpan titipan Rp 200.000' }).click();
+    await expect(page.getByTestId('sales.desk.deposit')).toHaveCount(0);
+    await page.getByTestId('sales.desk.customers.pane.deposit.back').click();
+    const refund = page.getByTestId('money.desk.refund');
+    await refund.getByText(method, { exact: true }).click();
+    await page.getByTestId('money.desk.refund.amount').fill('200000');
+    await page.getByTestId('money.desk.refund.reason').fill('Diambil pelanggan');
+    await page.getByTestId('money.desk.refund.submit').click();
+    await page.getByTestId('money.desk.refund.confirm.confirm').click();
+    await expect(refund).toHaveCount(0);
+  };
+
+  await page.keyboard.press('Alt+2');
+  await page.getByTestId('nav.customers').click();
+  await page.getByTestId('sales.desk.customers.search').fill('yulianus');
+  await page.getByTestId('sales.desk.customers.table').getByRole('row').nth(1).click();
+  await giveBack('Transfer BRI');
+  await page.waitForTimeout(300);
+  expect(await jobs()).toEqual([]);
+  await giveBack('Tunai');
+  await expect.poll(jobs).toEqual(['Buka laci kas']);
 });

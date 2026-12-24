@@ -153,7 +153,7 @@ export function SaleSurface({
   sellTo = null,
   testID = 'sales.sell',
 }: SaleSurfaceProps): React.JSX.Element {
-  const sale = useSale(receiptPrinter, keeping, now);
+  const sale = useSale(keeping, now);
   const fill = useOrderFill(sale);
   const newItem = useNewItem(sale);
   const [view, setView] = useState<SaleStep>('list');

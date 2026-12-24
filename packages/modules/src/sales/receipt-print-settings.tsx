@@ -27,7 +27,7 @@ export interface ReceiptPrintSettings {
   readonly reload: () => void;
   readonly width: ReceiptWidth | null;
   readonly setWidth: (width: ReceiptWidth) => void;
-  /** A sale paid in cash, or a sale's cash given back, opens the drawer wired to this printer. Null with no printer picked. */
+  /** A sale paid in cash, or cash given back to a customer, opens the drawer wired to this printer. Null with no printer picked. */
   readonly opensDrawer: boolean | null;
   readonly setOpensDrawer: (on: boolean) => void;
   readonly testing: boolean;

@@ -5,105 +5,25 @@ import { initI18n } from '@bolusi/i18n';
 import idRepairCatalog from '@bolusi/modules/repair/i18n/id.json';
 import enRepairCatalog from '@bolusi/modules/repair/i18n/en.json';
 import {
+  openCashDrawer,
   PrinterProblem,
   registerRepairCatalog,
   type RepairPrinting,
-  type RepairRuntime,
 } from '@bolusi/modules/repair/desktop';
-import { receiptPrinter, registerSalesCatalog } from '@bolusi/modules/sales/desktop';
+import { registerSalesCatalog } from '@bolusi/modules/sales/desktop';
 import enSalesCatalog from '@bolusi/modules/sales/i18n/en.json';
 import idSalesCatalog from '@bolusi/modules/sales/i18n/id.json';
 import { TooltipProvider } from '@bolusi/ui-web';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
-import type {
-  PrintResult,
-  PrintersBridge,
-  UpdatesBridge,
-  UpdateState,
-} from '../src/main/bridge.js';
+import type { PrintersBridge } from '../src/main/bridge.js';
 import { App } from '../src/renderer/App.js';
 import { desktopPrinting, labelPrinting } from '../src/renderer/print.js';
 import { onBoard } from './desk.js';
+import { fakePrinters, fakeUpdates, setBridge } from './fake-printers.js';
 
 const ESC = 0x1b;
-
-interface FakePrinters extends PrintersBridge {
-  readonly printRaw: ReturnType<typeof vi.fn<PrintersBridge['printRaw']>>;
-  readonly printPage: ReturnType<typeof vi.fn<PrintersBridge['printPage']>>;
-  readonly printLabels: ReturnType<typeof vi.fn<PrintersBridge['printLabels']>>;
-  readonly printReceipt: ReturnType<typeof vi.fn<PrintersBridge['printReceipt']>>;
-}
-
-function fakePrinters(
-  options: { chosen?: string | null; result?: PrintResult; installed?: string[] } = {},
-): FakePrinters {
-  let printer = options.chosen ?? null;
-  let paper: unknown = null;
-  let labelPrinter: string | null = null;
-  let receiptPrinter: string | null = null;
-  let receiptWidth: 58 | 80 = 80;
-  let opensDrawer = false;
-  const result = options.result ?? { ok: true };
-  const installed = options.installed ?? ['EPSON LX-310', 'Microsoft Print to PDF'];
-  return {
-    list: () => Promise.resolve(installed.map((name) => ({ name, displayName: name }))),
-    settings: () =>
-      Promise.resolve({
-        printer,
-        paper,
-        labelPrinter,
-        receiptPrinter,
-        receiptWidth,
-        opensDrawer,
-      }),
-    choose: (name) => {
-      printer = name;
-      return Promise.resolve();
-    },
-    setPaper: (next) => {
-      paper = next;
-      return Promise.resolve();
-    },
-    printRaw: vi.fn<PrintersBridge['printRaw']>(() => Promise.resolve(result)),
-    printPage: vi.fn<PrintersBridge['printPage']>(() => Promise.resolve(result)),
-    chooseLabel: (name) => {
-      labelPrinter = name;
-      return Promise.resolve();
-    },
-    printLabels: vi.fn<PrintersBridge['printLabels']>(() => Promise.resolve(result)),
-    chooseReceipt: (name) => {
-      receiptPrinter = name;
-      return Promise.resolve();
-    },
-    setReceiptWidth: (width) => {
-      receiptWidth = width;
-      return Promise.resolve();
-    },
-    setOpensDrawer: (on) => {
-      opensDrawer = on;
-      return Promise.resolve();
-    },
-    printReceipt: vi.fn<PrintersBridge['printReceipt']>(() => Promise.resolve(result)),
-  };
-}
-
-function fakeUpdates(state: UpdateState = { kind: 'none' }): UpdatesBridge & {
-  readonly install: ReturnType<typeof vi.fn<UpdatesBridge['install']>>;
-} {
-  return {
-    version: () => Promise.resolve('0.1.0'),
-    state: () => Promise.resolve(state),
-    onChange: () => () => undefined,
-    install: vi.fn<UpdatesBridge['install']>(() => Promise.resolve()),
-    busy: vi.fn<UpdatesBridge['busy']>(),
-  };
-}
-
-function setBridge(printers: PrintersBridge, updates: UpdatesBridge = fakeUpdates()): void {
-  (window as { bolusi?: unknown }).bolusi = { printers, updates };
-}
 
 beforeEach(() => {
   window.localStorage.clear();
@@ -356,25 +276,23 @@ describe('sale receipts', () => {
 
   it('open the cash drawer only once turned on with a printer picked, and never fail the sale', async () => {
     const printers = fakePrinters();
-    const rt = (from: PrintersBridge) =>
-      receiptPrinter({
-        printing: desktopPrinting(base, 'Toko Sorong Kota', from),
-      } as unknown as RepairRuntime)!;
+    const open = (from: PrintersBridge) =>
+      openCashDrawer({ printing: desktopPrinting(base, 'Toko Sorong Kota', from) });
     const direct = desktopPrinting(base, 'Toko Sorong Kota', printers).receipt!.printers!;
     await direct.choose('Xprinter XP-Q80A');
-    await rt(printers).openDrawer();
+    await open(printers);
     expect(printers.printReceipt).not.toHaveBeenCalled();
     await direct.setOpensDrawer(true);
-    await rt(printers).openDrawer();
+    await open(printers);
     expect(printers.printReceipt.mock.calls).toEqual([[DRAWER_PULSE, 'Buka laci kas']]);
     await direct.choose(null);
-    await rt(printers).openDrawer();
+    await open(printers);
     expect(printers.printReceipt).toHaveBeenCalledTimes(1);
 
     const away = fakePrinters({ result: { ok: false, problem: 'printerMissing' } });
     await away.chooseReceipt('Xprinter XP-Q80A');
     await away.setOpensDrawer(true);
-    await expect(rt(away).openDrawer()).resolves.toBeUndefined();
+    await expect(open(away)).resolves.toBeUndefined();
     expect(away.printReceipt).toHaveBeenCalledTimes(1);
   });
 

@@ -11,7 +11,7 @@ import { formatMoney, joinFactsWhole } from '@bolusi/i18n';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
 import { useChangeCheck, type ChangeCheck } from '../money/change-check.js';
-import { useCashDrawer } from '../money/drawers.js';
+import { useCashDrawer, useDrawerHere } from '../money/drawers.js';
 import { tm } from '../money/i18n.js';
 import { cashRounding } from './cash-rounding.js';
 import {
@@ -36,7 +36,6 @@ import {
   useToast,
   type ActionRunner,
   type QueryState,
-  type ReceiptPrinter,
 } from '../screen-kit/index.js';
 
 import {
@@ -76,7 +75,7 @@ import {
   type SaleDiscount,
 } from './sale-discount.js';
 import { asksApproval } from '../repair/flows.js';
-import { cashBackAfter, useDrawerHere } from './sale-cancel.js';
+import { cashBackAfter } from './sale-cancel.js';
 import type { ExchangeStart } from './sale-exchange.js';
 import type { CartPick } from './order-match.js';
 import { bonState, NO_BON, type BonDraft, type BonState } from './sale-bon.js';
@@ -330,17 +329,12 @@ export interface SaleBon extends BonState {
 }
 
 /** `now` is the device's clock (the demo's own on the phone preview), for when bon falls due. */
-export function useSale(
-  /** Where a cash sale, or cash a swap gives back, opens the drawer; null where this device prints no receipts. */
-  printer: ReceiptPrinter | null,
-  keeping?: SaleDraftKeeping,
-  now: () => number = Date.now,
-): Sale {
+export function useSale(keeping?: SaleDraftKeeping, now: () => number = Date.now): Sale {
   const runtime = useSalesRuntime();
   const runner = useActionRunner();
   const changeCheck = useChangeCheck();
   const cash = useCashDrawer();
-  const drawer = useDrawerHere(printer);
+  const drawer = useDrawerHere();
   const loadedAccounts = usePaymentAccounts();
   const accounts = loadedAccounts ?? NO_ACCOUNTS;
 

@@ -24,7 +24,7 @@ import type { MoneyDocument } from './documents.js';
 import { accountLabel, moneyInByMethod, type MoneyTarget } from './kas.js';
 import { tm } from './i18n.js';
 import { rupiah } from './payment-entry.js';
-import { useStoreDrawers } from './drawers.js';
+import { useDrawerHere, useStoreDrawers } from './drawers.js';
 import type { DocumentMoney, DrawerRow, PaymentAccountRow } from './queries.js';
 import { useMoneyQuery, useMoneyRuntime, type MoneyRuntime } from './runtime.js';
 
@@ -92,6 +92,8 @@ export interface MoneyFormDone {
 function useSaveOrAsk<I extends { readonly amount: number }>(
   command: 'refund' | 'reduceCharge',
   done: MoneyFormDone,
+  /** Runs once `input` is saved; not when it was asked for instead. */
+  onSaved: (input: I) => void = () => undefined,
 ): {
   readonly runner: ActionRunner;
   readonly save: (input: I | null, ask: MoneyAsk | null) => void;
@@ -109,7 +111,10 @@ function useSaveOrAsk<I extends { readonly amount: number }>(
     void runner.run<unknown>(run).then((result) => {
       if (result === undefined) return;
       if (ask !== null && done.onAsked !== undefined) done.onAsked();
-      else done.onDone(input?.amount ?? 0);
+      else {
+        if (ask === null && input !== null) onSaved(input);
+        done.onDone(input?.amount ?? 0);
+      }
     });
   };
   return { runner, save };
@@ -180,7 +185,10 @@ export interface RefundForm {
 export function useRefund(target: MoneyTarget, done: MoneyFormDone): RefundForm {
   const runtime = useMoneyRuntime();
   const askable = done.onAsked !== undefined;
-  const { runner, save } = useSaveOrAsk<RefundInput>('refund', done);
+  const drawer = useDrawerHere();
+  const { runner, save } = useSaveOrAsk<RefundInput>('refund', done, (input) => {
+    if (input.account === drawer.ref) drawer.open();
+  });
   const owner = runtime.hasPermission(MONEY_PERMISSION.refund);
   const limit = owner ? runtime.limitOf(MONEY_PERMISSION.refund) : null;
   const mayAsk = askable && mayAskBeyond(runtime, limit);

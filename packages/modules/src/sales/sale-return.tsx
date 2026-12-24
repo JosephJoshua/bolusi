@@ -12,9 +12,10 @@ import { useWithdrawRequest } from '../approvals/decide.js';
 import type { ApprovalRow } from '../approvals/queries.js';
 import { answerableAsk, standingAsk } from '../approvals/standing.js';
 import { MONEY_PERMISSION, SYSTEM_ACCOUNT } from '../money/constants.js';
+import { useDrawerHere } from '../money/drawers.js';
 import { useMoneyQuery, useMoneyRuntime } from '../money/runtime.js';
 import { asksApproval } from '../repair/flows.js';
-import { useActionRunner, type ActionRunner, type ReceiptPrinter } from '../screen-kit/index.js';
+import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
 import {
   MAX_DISCOUNT_REASON,
   RETURN_DAYS,
@@ -27,7 +28,7 @@ import type { SaleReturnRow, SaleRow } from './queries.js';
 import { paketsBroken, returnAmount, returnSplit, withinReturnDays } from './returns.js';
 import { tsales } from './i18n.js';
 import { useSalesQuery, useSalesRuntime } from './runtime.js';
-import { cashBackAfter, useDrawerHere, useMoneyBack, type ReturnBackLine } from './sale-cancel.js';
+import { cashBackAfter, useMoneyBack, type ReturnBackLine } from './sale-cancel.js';
 import { saleAllows, saleStage } from './machine.js';
 
 /**
@@ -359,15 +360,10 @@ export function usePiecesBack(saleId: string, now: number, names?: ReturnTotalNa
   return { sale, back, returnsDone, reason, start, form };
 }
 
-export function useSaleReturn(
-  saleId: string,
-  now: number,
-  /** Where cash given back opens the drawer; null where this device prints no receipts. */
-  printer: ReceiptPrinter | null,
-): SaleReturn {
+export function useSaleReturn(saleId: string, now: number): SaleReturn {
   const sales = useSalesRuntime();
   const money = useMoneyRuntime();
-  const drawer = useDrawerHere(printer);
+  const drawer = useDrawerHere();
   const runner = useActionRunner();
   const pieces = usePiecesBack(saleId, now);
   const { sale, back, returnsDone, reason, start } = pieces;
