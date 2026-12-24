@@ -48,6 +48,8 @@ async function launch(): Promise<Page> {
       return { ok: true };
     });
   });
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await toBoard(page);
   // An installed app keeps this PC's settings from one run to the next: each test starts with it off.
   await page.evaluate(() =>
     (
@@ -56,8 +58,6 @@ async function launch(): Promise<Page> {
       }
     ).bolusi.printers.setOpensDrawer(false),
   );
-  await page.setViewportSize({ width: 1366, height: 768 });
-  await toBoard(page);
   return page;
 }
 
