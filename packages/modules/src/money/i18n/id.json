@@ -692,7 +692,7 @@
     "pickOther": "Pilih file lain",
     "close": "Tutup",
     "accountFirst": "Pilih rekening terlebih dahulu.",
-    "noAccount": "Belum ada rekening bank milik toko ini saja. Rekening yang digunakan bersama toko lain dicocokkan satu per satu.",
+    "noAccount": "Belum ada rekening bank di toko ini.",
     "found": "{found} dari {total} transaksi cocok",
     "noneFound": "Tidak ada lagi yang cocok",
     "allFound": "Semua {total} transaksi cocok",
@@ -710,7 +710,11 @@
       "noHeader": "Kolom tanggal dan jumlah tidak ditemukan di file ini. Pilih file mutasi rekening.",
       "noLines": "Tidak ada transaksi di file ini.",
       "noSides": "File ini tidak menyebut mana uang masuk dan uang keluar. Unduh mutasi lengkap dengan CR dan DB.",
-      "notBalanced": "Saldo di file ini tidak sesuai dengan transaksinya. Unduh ulang tanpa mengubah isinya."
+      "notBalanced": "Saldo di file ini tidak sesuai dengan transaksinya. Unduh ulang tanpa mengubah isinya.",
+      "offline": "Rekening ini digunakan juga oleh toko lain, jadi perlu internet. Sambungkan, lalu pilih file lagi.",
+      "denied": "Rekening ini digunakan juga oleh toko lain. Hanya yang boleh mencocokkan di semua toko itu yang dapat menggunakan file ini.",
+      "unavailable": "Data toko lain belum dapat diambil. Coba lagi nanti.",
+      "behind": "Data toko lain untuk tanggal di file ini belum masuk. Coba lagi setelah toko itu tersambung internet."
     },
     "stepDownload": "Unduh mutasi dari internet banking (Excel atau CSV).",
     "stepPick": "Pilih file itu di sini.",
@@ -719,7 +723,11 @@
     "show": "Lihat",
     "hide": "Tutup daftar",
     "change": "Ganti file",
-    "byHand": "Cek satu per satu"
+    "byHand": "Cek satu per satu",
+    "shared": "Rekening ini juga digunakan toko lain. Perlu internet untuk mengambil data toko itu.",
+    "sharedResult": "Hasil ini hanya untuk toko ini. Untuk toko lain, buka toko tersebut, lalu pilih file yang sama.",
+    "savedShared": "{count} transaksi ditandai cocok. Untuk toko lain, buka toko tersebut, lalu pilih file yang sama.",
+    "behind": "Data {store} baru ada sampai {day}."
   },
   "receiptScan": {
     "reading": "Membaca nota…",

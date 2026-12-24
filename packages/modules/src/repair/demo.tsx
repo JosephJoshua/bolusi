@@ -169,8 +169,9 @@ import { customerDocument } from './search.js';
 import { DEMO_LATE_RETURN_ID, demoSalesPort, type DemoCustomer } from '../sales/demo.js';
 import { openingBonDocument } from '../sales/commands.js';
 import { demoOpeningSheet } from './opening-demo.js';
-import { demoStatement } from '../money/demo-statement.js';
+import { demoStatement, demoStatementElsewhere } from '../money/demo-statement.js';
 import type { MoneyPort } from '../money/runtime.js';
+import type { PaymentAccountRow } from '../money/queries.js';
 import {
   DEFAULT_INTAKE_OPTIONS,
   NOTHING_HIDDEN,
@@ -1268,6 +1269,11 @@ export function demoKonterBon(search: string): number | null {
   return Number(new URLSearchParams(search).get('bon')) || null;
 }
 
+/** Whether a preview URL's bank account is shared with another store (`?sharedbank=1`). */
+export function demoSharedBank(search: string): boolean {
+  return new URLSearchParams(search).get('sharedbank') === '1';
+}
+
 /** Whether a preview URL's other stores send phones here and repair this one's (`?stores=1`). */
 export function demoBetweenStores(search: string): boolean {
   return new URLSearchParams(search).get('stores') === '1';
@@ -1439,6 +1445,8 @@ export interface DemoRepairOptions {
   readonly betweenStores?: boolean | undefined;
   /** The bon limit of the customer whose phone waits at the counter; null for none (`demoKonterBon`). */
   readonly konterBon?: number | null | undefined;
+  /** The bank account takes another store's money too (`demoSharedBank`). */
+  readonly sharedBank?: boolean | undefined;
   /** The store sends WhatsApp messages by itself, and two did not arrive. */
   readonly messaging?: boolean | undefined;
   /**
@@ -1609,6 +1617,7 @@ export function demoRepairRuntime(
     messaging = false,
     betweenStores = false,
     konterBon = null,
+    sharedBank = false,
     offers = () => true,
     practising,
   }: DemoRepairOptions = {},
@@ -4207,7 +4216,19 @@ export function demoRepairRuntime(
     ticketSyncStatuses: () => Promise.resolve({ 't-1': ['local'] }),
     // The ledger as the screens read it: the store's methods, a servisan's payments and the Kas.
     money: {
-      query: (name: string, input: Input) => {
+      query: async (name: string, input: Input) => {
+        if (sharedBank && name === 'paymentAccounts') {
+          const page = (await ledger.query(name, input)) as {
+            readonly rows: readonly PaymentAccountRow[];
+          };
+          const storeIds = DEMO_STORES.slice(0, 2).map(({ id }) => id);
+          return {
+            ...page,
+            rows: page.rows.map((row) =>
+              row.kind === 'transfer' ? { ...row, central: true, storeIds } : row,
+            ),
+          };
+        }
         if (newStore && name === 'storeStart') {
           return Promise.resolve({
             rows: [{ firstPaidAt: null, cashCounted: false }],
@@ -4239,6 +4260,7 @@ export function demoRepairRuntime(
         return ledger.query(name, input);
       },
       qris,
+      statementElsewhere: demoStatementElsewhere,
       run: runMoney,
       hasPermission: (id: string) => permitted.has(id),
       colleagueHasPermission: () => false,

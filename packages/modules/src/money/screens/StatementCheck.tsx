@@ -106,6 +106,11 @@ export function StatementCheckStep({
               testID={`${testID}.account`}
             />
           )}
+          {check.sharedNote === null ? null : (
+            <Text style={styles.muted} testID={`${testID}.shared`}>
+              {check.sharedNote}
+            </Text>
+          )}
           {qris.length === 0 || bank === null ? null : (
             <View>
               <Text style={styles.label}>{tm('money.statement.qris')}</Text>
@@ -141,6 +146,12 @@ export function StatementCheckStep({
           >
             <Text style={styles.muted}>{check.period}</Text>
           </InlineAction>
+          {check.behind === null ? null : (
+            <View style={[styles.state, styles.behind]}>
+              <Icon name="warning" size={16} color={color.warning} />
+              <Text style={styles.hint}>{check.behind}</Text>
+            </View>
+          )}
           {check.matched === null ? null : (
             <View testID={`${testID}.found`}>
               <InlineAction
@@ -174,6 +185,9 @@ export function StatementCheckStep({
             rows={result.rest}
             testID={`${testID}.rest`}
           />
+          {check.othersNote === null ? null : (
+            <Text style={[styles.muted, styles.last]}>{check.othersNote}</Text>
+          )}
         </View>
       )}
     </FlowScreen>
@@ -235,6 +249,8 @@ function Payments({
 const styles = StyleSheet.create({
   body: { ...type.body, color: color.text },
   muted: { ...type.bodySm, color: color.textMuted, marginTop: space.xs },
+  last: { marginTop: space.xl },
+  behind: { marginTop: space.xs, marginBottom: space.sm },
   problem: { ...type.body, fontWeight: '600', color: color.danger, marginBottom: space.lg },
   label: { ...type.bodySm, color: color.textMuted, marginTop: space.lg, marginBottom: space.sm },
   only: { ...type.bodyBold, color: color.text },

@@ -1,0 +1,164 @@
+// A shared bank account's statement (money/statement-elsewhere.ts): what each store using it
+// recorded into it, only for someone who may tick payments at every one of those stores.
+import type { StatementElsewhereReq, StatementElsewhereRes } from '@bolusi/schemas';
+import { afterEach, beforeEach, expect, test } from 'vitest';
+
+import { uuidv7 } from '../../src/uuidv7.js';
+import {
+  asPerson,
+  makeIdentityHarness,
+  provision,
+  seedDevice,
+  seedUser,
+  type IdentityHarness,
+} from '../helpers/identity-app.js';
+
+let h: IdentityHarness;
+beforeEach(async () => {
+  h = await makeIdentityHarness();
+});
+afterEach(async () => {
+  await h.close();
+});
+
+const DAY = 86_400_000;
+
+async function setup() {
+  const p = await provision(h, {
+    tenantName: 'T',
+    storeNames: ['Sorong Kota', 'Sentani', 'Abepura'],
+    ownerName: 'O',
+    ownerLogin: `o-${Math.random()}`,
+  });
+  const [storeA, storeB, storeC] = p.storeIds as [string, string, string];
+  const now = h.clock.now();
+  const device = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });
+  const account = async (kind: string, storeIds: readonly string[], storeId: string | null) => {
+    const id = uuidv7(now);
+    await h.idb.db
+      .insertInto('moneyAccounts')
+      .values({
+        id,
+        tenantId: p.tenantId,
+        storeId,
+        kind,
+        name: kind,
+        active: 1,
+        storeIdsJson: storeId === null ? JSON.stringify(storeIds) : null,
+        createdAt: BigInt(now),
+        updatedBy: p.ownerUserId,
+        updatedAt: BigInt(now),
+      })
+      .execute();
+    return id;
+  };
+  const paid = async (
+    storeId: string,
+    accountId: string,
+    amount: number,
+    extra: { voided?: boolean; provider?: string } = {},
+  ) => {
+    const id = uuidv7(now);
+    await h.idb.db
+      .insertInto('moneyEntries')
+      .values({
+        id,
+        tenantId: p.tenantId,
+        storeId,
+        kind: 'payment_received',
+        account: `account:${accountId}`,
+        amount,
+        documentKind: 'repair.ticket',
+        documentId: uuidv7(now),
+        documentLabel: 'SOK-0001',
+        createdBy: p.ownerUserId,
+        createdAt: BigInt(now - DAY),
+        ...(extra.voided === true ? { voidedAt: BigInt(now) } : {}),
+        ...(extra.provider === undefined ? {} : { provider: extra.provider }),
+      })
+      .execute();
+    return id;
+  };
+  const ask = async (userId: string, body: Partial<StatementElsewhereReq>) => {
+    const res = await h.app.request('http://srv.test/v1/ai/statement/elsewhere', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${device.token}`,
+        ...(await asPerson(h, device.token, userId)),
+      },
+      body: JSON.stringify({ qrisIds: [], from: now - 10 * DAY, before: now, ...body }),
+    });
+    return { status: res.status, body: (await res.json()) as StatementElsewhereRes };
+  };
+  return { p, storeA, storeB, storeC, now, account, paid, ask };
+}
+
+test('each store using the account answers with amounts and times, and nothing else', async () => {
+  const { p, storeA, storeB, now, account, paid, ask } = await setup();
+  const bank = await account('transfer', [storeA, storeB], null);
+  const qris = await account('qris', [storeA, storeB], null);
+  const own = await account('transfer', [], storeB);
+  const here = await paid(storeA, bank, 100_000);
+  const there = await paid(storeB, bank, 250_000);
+  const scanned = await paid(storeB, qris, 40_000);
+  await paid(storeB, bank, 70_000, { voided: true });
+  await paid(storeB, own, 90_000);
+  const away = await seedDevice(h, { tenantId: p.tenantId, storeId: storeB });
+  await h.idb.db
+    .updateTable('devices')
+    .set({ lastSeenAt: BigInt(now - 3 * DAY) })
+    .where('id', '=', away.deviceId)
+    .execute();
+
+  const { status, body } = await ask(p.ownerUserId, { bankId: bank, qrisIds: [qris] });
+  expect(status).toBe(200);
+  const at = now - DAY;
+  expect(body.stores).toEqual([
+    {
+      id: storeB,
+      name: 'Sentani',
+      reportedUntil: now - 3 * DAY,
+      bank: [{ id: there, at, amount: 250_000 }],
+      qris: [{ accountId: qris, claims: [{ id: scanned, at, amount: 40_000 }] }],
+    },
+    {
+      id: storeA,
+      name: 'Sorong Kota',
+      // Its one device here has not reported yet.
+      reportedUntil: null,
+      bank: [{ id: here, at, amount: 100_000 }],
+      qris: [{ accountId: qris, claims: [] }],
+    },
+  ]);
+});
+
+test('a store that no longer uses the account still answers for what it took', async () => {
+  const { p, storeA, storeC, account, paid, ask } = await setup();
+  const bank = await account('transfer', [storeA], null);
+  const before = await paid(storeC, bank, 60_000);
+  const { body } = await ask(p.ownerUserId, { bankId: bank });
+  expect(body.stores.find(({ id }) => id === storeC)?.bank).toMatchObject([{ id: before }]);
+});
+
+test('refused to anyone who may not tick payments at every store using it', async () => {
+  const { p, storeA, storeB, account, ask } = await setup();
+  const shared = await account('transfer', [storeA, storeB], null);
+  const everywhere = await account('transfer', [], null);
+  const person = (roleKeys: string[], storeIds: string[]) =>
+    seedUser(h, { tenantId: p.tenantId, name: 'X', storeIds, roleKeys });
+  const cashier = await person(['cashier'], [storeA, storeB]);
+  const owner = await person(['store_owner'], [storeA]);
+  const both = await person(['store_owner'], [storeA, storeB]);
+  expect((await ask(cashier, { bankId: shared })).status).toBe(403);
+  expect((await ask(owner, { bankId: shared })).status).toBe(403);
+  expect((await ask(both, { bankId: shared })).status).toBe(200);
+  expect((await ask(both, { bankId: everywhere })).status).toBe(403);
+});
+
+test('an account the business does not have is not found, and a backwards period is refused', async () => {
+  const { p, storeA, now, account, ask } = await setup();
+  const bank = await account('transfer', [storeA], null);
+  expect((await ask(p.ownerUserId, { bankId: uuidv7(now) })).status).toBe(404);
+  expect((await ask(p.ownerUserId, { bankId: bank, from: now, before: now })).status).toBe(422);
+});

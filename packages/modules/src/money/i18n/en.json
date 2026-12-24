@@ -692,7 +692,7 @@
     "pickOther": "Choose another file",
     "close": "Close",
     "accountFirst": "Choose the account first.",
-    "noAccount": "There is no bank account that only this store uses. An account shared with other stores is checked one by one.",
+    "noAccount": "This store has no bank account yet.",
     "found": "{found} of {total} transactions match",
     "noneFound": "Nothing else matches",
     "allFound": "All {total} transactions match",
@@ -710,7 +710,11 @@
       "noHeader": "No date and amount columns were found in this file. Choose an account statement.",
       "noLines": "There are no transactions in this file.",
       "noSides": "This file does not say which money came in and which went out. Download the full statement with CR and DB.",
-      "notBalanced": "The balances in this file do not fit its transactions. Download it again without changing it."
+      "notBalanced": "The balances in this file do not fit its transactions. Download it again without changing it.",
+      "offline": "Other stores use this account too, so this needs internet. Connect, then pick the file again.",
+      "denied": "Other stores use this account too. Only someone who may match payments at all of them can use this file.",
+      "unavailable": "The other stores’ data cannot be read right now. Try again later.",
+      "behind": "The other stores have not sent their data for the days in this file. Try again once they are online."
     },
     "stepDownload": "Download the statement from internet banking (Excel or CSV).",
     "stepPick": "Choose that file here.",
@@ -719,7 +723,11 @@
     "show": "View",
     "hide": "Close list",
     "change": "Change file",
-    "byHand": "Check one by one"
+    "byHand": "Check one by one",
+    "shared": "Other stores use this account too. Internet is needed to get their data.",
+    "sharedResult": "This result is for this store only. For another store, open that store, then pick the same file.",
+    "savedShared": "{count} transactions marked as matched. For another store, open that store, then pick the same file.",
+    "behind": "{store}’s data only reaches {day}."
   },
   "receiptScan": {
     "reading": "Reading the receipt…",

@@ -8,7 +8,7 @@ import { MONEY_PERMISSION } from '../src/money/constants.js';
 import type { PaymentAccountRow } from '../src/money/queries.js';
 import type { MoneyRuntime } from '../src/money/runtime.js';
 import { checkStatement, type StatementRow } from '../src/money/statement-check.js';
-import { bankDayOf, type Statement } from '../src/money/statement.js';
+import { bankDayOf, bankDayStart, type Statement } from '../src/money/statement.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
 let h: RepairHarness;
@@ -124,5 +124,86 @@ describe('a statement against the book', () => {
       flagged,
       own,
     ]);
+  });
+
+  test("on a shared account another store's line proves no payment here", async () => {
+    h = await openRepairHarness(9735);
+    await float();
+    const bri = await bank('BRI pusat');
+    const made = await deposit(bri, 300_000);
+    const file = await listing([300_000]);
+    const at = (await h.moneyQuery('paymentChecks', {}, h.ownerId)).rows[0]!['createdAt'] as number;
+    const store = (bankClaims: { id: string; at: number; amount: number }[], reported = at) => ({
+      id: 'b',
+      name: 'Toko Sentani',
+      reportedUntil: reported,
+      bank: bankClaims,
+      qris: [],
+    });
+    const check = (statement: Statement, others: ReturnType<typeof store>[]) =>
+      checkStatement(owner(), statement, bri, [], [bri], others);
+
+    const alone = await check(file, [store([])]);
+    expect([ids(alone.found), alone.shared, alone.behind]).toEqual([[made], true, null]);
+    // One line and two payments alike: whose it is cannot be told.
+    const theirs = { id: 'other', at, amount: 300_000 };
+    expect((await check(file, [store([theirs])])).found).toEqual([]);
+    // Two lines are one for each, and only this store's is listed.
+    const both = await check(await listing([300_000, 300_000]), [store([theirs])]);
+    expect([ids(both.found), both.total]).toEqual([[made], 1]);
+    // Past the day the other store last reported, a line may be a payment it has not sent yet.
+    const late = await check(file, [store([], at - 86_400_000)]);
+    expect([late.found, late.total, late.behind]).toEqual([[], 0, 'Toko Sentani']);
+  });
+
+  test('QRIS batches of two stores add up only with the payments of both', async () => {
+    h = await openRepairHarness(9736);
+    const made = await h.money('saveAccount', { kind: 'qris', name: 'QRIS pusat' }, h.ownerId);
+    const bri = await bank('BRI pusat');
+    const { accountId } = made as { accountId: string };
+    const { rows } = await h.moneyQuery('paymentAccounts', {}, h.ownerId);
+    const qris = rows.find((row) => row['id'] === accountId) as unknown as PaymentAccountRow;
+    const day = bankDayOf(Date.UTC(2026, 11, 10));
+    const at = (n: number) => bankDayStart(day + n) + 3_600_000;
+    const claim = (n: number, amount: number) => ({ id: `t${String(n)}`, at: at(n), amount });
+    const pay = (n: number, amount: number) => ({
+      id: `h${String(n)}`,
+      createdAt: at(n) + 60_000,
+      amount,
+      account: `account:${qris.id}`,
+      checkedOutcome: null,
+      createdBy: h.cashierId,
+      documentKind: null,
+      documentId: null,
+      documentLabel: 'TH0-0001',
+      reference: null,
+      reason: null,
+      subKind: null,
+      kind: 'payment_received',
+    });
+    const mine = [pay(0, 31_000), pay(1, 47_000), pay(2, 53_000)];
+    const rt = {
+      ...owner(),
+      query: (name: string) =>
+        Promise.resolve({ rows: name === 'paymentChecks' ? mine : [], nextCursor: null }),
+    } as unknown as MoneyRuntime;
+    const theirs = [claim(0, 20_000), claim(1, 15_000), claim(2, 9_000)];
+    const lines = [51_000, 62_000, 62_000].map((amount, n) => ({
+      at: n,
+      day: day + n,
+      text: 'KR OTOMATIS QRIS',
+      amount,
+    }));
+    const file = { lines, from: day, to: day + 3 };
+    const elsewhere = {
+      id: 'b',
+      name: 'Toko Sentani',
+      reportedUntil: null,
+      bank: [],
+      qris: [{ accountId: qris.id, claims: theirs }],
+    };
+    const known = await checkStatement(rt, file, bri, [qris], [bri, qris], [elsewhere]);
+    expect(ids(known.found)).toEqual(['h0', 'h1', 'h2']);
+    expect((await checkStatement(rt, file, bri, [qris], [bri, qris])).found).toEqual([]);
   });
 });

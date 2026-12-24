@@ -2048,7 +2048,10 @@ came first. The connection needs KlikBCA Bisnis and BCA's approval.
   other without a gap. Two payments and one line prove neither. The rest stays on the list, and
   Bolusi never flags a payment missing by itself.
 - A file whose balances do not fit its lines is refused.
-- An account several stores share is not matched yet: a line may be another store's money.
+- An account several stores share needs internet: the server says what each of those stores recorded
+  into it (time and amount only), so another store's money is never lent to a payment here. Only
+  someone who may tick payments and see Kas at every one of those stores can use it, and it ticks the open store's payments; for another, open that store and pick the same file. When a store's device
+  has not reported for days, the file is matched only up to that day.
 - Card settlements are still ticked by hand.
 
 ## Servis di luar: sending a phone out for repair (2026-12-24)

@@ -97,3 +97,46 @@ for (const [width, height] of [
     await check(`done-${size}`);
   });
 }
+
+for (const [width, height] of [
+  [1024, 520],
+  [1366, 768],
+] as const) {
+  test(`a bank account another store uses too at ${String(width)}×${String(height)}`, async () => {
+    const env = { ...process.env, BOLUSI_DESKTOP_DEMO: '1', BOLUSI_DESKTOP_DATA_DIR: DATA_DIR };
+    const args = ['--no-sandbox'];
+    app = await electron.launch(
+      INSTALLED === undefined
+        ? { args: [...args, `${import.meta.dirname}/..`], env }
+        : { executablePath: INSTALLED, args, env },
+    );
+    page = await app.firstWindow();
+    page.on('dialog', (dialog) => void dialog.dismiss().catch(() => undefined));
+    await page.setViewportSize({ width, height });
+    await toBoard(page);
+    await page.evaluate(() => {
+      window.localStorage.clear();
+      window.localStorage.setItem('bolusi.demo.attention', 'sharedbank=1');
+    });
+    await page.reload();
+    await toBoard(page);
+    const size = `${String(width)}x${String(height)}`;
+    await page.getByTestId('desktop.person').click();
+    await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+    // An owner lands on Beranda.
+    await expect(page.getByTestId('desktop.person')).toContainText('Andi');
+
+    await navButton(page, 'Kas').first().click();
+
+    await navButton(page, 'Kas').first().click();
+    await page.getByTestId('money.desk.kas.tabs.checks').click();
+    await page.getByTestId('money.desk.checks.file').click();
+    const dialog = page.getByTestId('money.desk.statement');
+    await expect(page.getByTestId('money.desk.statement.shared')).toBeVisible();
+    await check(`shared-pick-${size}`);
+    await page.getByTestId('money.desk.statement.submit').click();
+    await expect(dialog).toContainText('Data Bolusi Jayapura baru ada sampai kemarin');
+    await expect(dialog).toContainText('Hasil ini hanya untuk toko ini');
+    await check(`shared-result-${size}`);
+  });
+}

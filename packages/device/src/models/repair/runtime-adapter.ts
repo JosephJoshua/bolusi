@@ -30,6 +30,7 @@ import {
   type QrisPort,
   type ReceiptReader,
   type SpendCheck,
+  type StatementElsewhere,
 } from '@bolusi/modules/money';
 import {
   PHONE_MODELS_TABLE,
@@ -81,6 +82,8 @@ export interface RepairRuntimeDeps {
   readonly qris?: QrisPort | undefined;
   /** The server reading a store cost's receipt, as this user; absent, no receipt is read. */
   readonly readReceipt?: ReceiptReader | undefined;
+  /** Every store's money on an account they share, as this user; absent, none is read. */
+  readonly statementElsewhere?: StatementElsewhere | undefined;
   /** What spending would do to the forecast, as this user; absent, not said. */
   readonly checkSpend?: SpendCheck | undefined;
   /** The server reading the shop's own price list, as this user; absent, none is read. */
@@ -170,6 +173,20 @@ function payPort(deps: RepairRuntimeDeps) {
   };
 }
 
+/** The read with this store left out: what it recorded is read here, newer than the server has. */
+function othersOf(
+  read: StatementElsewhere | undefined,
+  storeId: string | null,
+): StatementElsewhere | undefined {
+  if (read === undefined) return undefined;
+  return async (ask) => {
+    const outcome = await read(ask);
+    if (outcome.kind !== 'listed') return outcome;
+    const stores = outcome.res.stores.filter(({ id }) => id !== storeId);
+    return { kind: 'listed', res: { stores } };
+  };
+}
+
 export function createRepairRuntime(deps: RepairRuntimeDeps): RepairRuntime {
   const port = bindModulePort(repairModule, deps.runtime, deps.identity);
   return {
@@ -185,6 +202,7 @@ export function createRepairRuntime(deps: RepairRuntimeDeps): RepairRuntime {
       ...(deps.qris === undefined ? {} : { qris: deps.qris }),
       ...(deps.readReceipt === undefined ? {} : { readReceipt: deps.readReceipt }),
       checkSpend: deps.checkSpend,
+      statementElsewhere: othersOf(deps.statementElsewhere, deps.identity.storeId),
     },
     approvals: bindModulePort(approvalsModule, deps.runtime, deps.identity),
     pay: payPort(deps),
