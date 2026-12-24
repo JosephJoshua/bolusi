@@ -55,7 +55,7 @@ function orderLink(world: ChainWorld, customerId: string): { code: string; nonce
  * Built by the server itself (conflict detection; whose goods a Titip jual movement was; a reseller's order and "Setuju" from their link,
  * routes/public-order.ts, folded in public-order.test.ts; a customer's ask for a booking,
  * routes/public-booking.ts; an automatic WhatsApp message that did not go out, folded in
- * whatsapp-automatic.test.ts); a device that pushes it is refused.
+ * whatsapp-automatic.test.ts; a day's bank fee, folded in bank-fees.test.ts); a device that pushes it is refused.
  */
 const SERVER_WRITTEN = new Set([
   'platform.conflict_detected',
@@ -64,6 +64,7 @@ const SERVER_WRITTEN = new Set([
   'inventory.stock_owned',
   'repair.booking_requested',
   'repair.message_failed',
+  'money.bank_fee_recorded',
 ]);
 
 /** The store's answers to an ask only the server writes: folded in public-booking.test.ts. */
@@ -1581,6 +1582,26 @@ function journey(world: ChainWorld): OpSpec[] {
       entityId: id(0x401),
       storeId: null,
       payload: { kind: 'transfer', name: 'BCA pusat', active: true, storeIds: [] },
+    },
+    {
+      type: 'money.central_account_saved',
+      entityType: 'money_account',
+      entityId: id(0x64c),
+      storeId: null,
+      payload: { kind: 'qris', name: 'QRIS pusat', active: true, storeIds: [] },
+    },
+    {
+      type: 'money.fee_rate_set',
+      entityType: 'money_fee_rate',
+      entityId: id(0x64a),
+      payload: { accountId: id(0x400), percent: 70, freeUpTo: 100_000, from: '2024-09-10' },
+    },
+    {
+      type: 'money.central_fee_rate_set',
+      entityType: 'money_fee_rate',
+      entityId: id(0x64b),
+      storeId: null,
+      payload: { accountId: id(0x64c), percent: 30, freeUpTo: 500_000, from: '2024-09-10' },
     },
     // The owners' guided entries: equipment, a loan paid on, a bank's balance at the start.
     {

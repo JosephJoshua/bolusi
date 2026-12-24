@@ -7,7 +7,7 @@ import { SYSTEM_ACCOUNT } from './constants.js';
 /**
  * The lines of a store's profit, in the order they are read: what came in (servisan charged, goods
  * sold at the counter, other money in, and what a Gudang earns on parts it sends at harga kirim),
- * then what it cost (parts used, goods sold, store costs, pay, stock written off or found, cash
+ * then what it cost (parts used, goods sold, store costs, what banks kept of QRIS and card payments, pay, stock written off or found, cash
  * short or over at a count, equipment worn down over its months of use, and interest on loans).
  */
 export const PROFIT_LINES = [
@@ -18,6 +18,7 @@ export const PROFIT_LINES = [
   'parts',
   'goods',
   'costs',
+  'bankFees',
   'salaries',
   'stock',
   'cash',
@@ -59,6 +60,7 @@ const LINE_OF_ACCOUNT = {
   // Equipment wears down by its months of use, read on its own (books.ts): never from the ledger.
   [SYSTEM_ACCOUNT.equipment]: null,
   [SYSTEM_ACCOUNT.loanPayable]: null,
+  [SYSTEM_ACCOUNT.bankFees]: 'bankFees',
   [SYSTEM_ACCOUNT.interest]: 'interest',
   [SYSTEM_ACCOUNT.openingBalance]: null,
   // Never posted to: a deposit payment's lines are on the deposit's and the sale's documents.

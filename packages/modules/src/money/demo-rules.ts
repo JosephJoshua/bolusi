@@ -6,8 +6,9 @@
  */
 import type { RuleRefusal } from '@bolusi/core';
 
-import type { MediaRef } from '@bolusi/schemas';
+import { storeDayOf, type MediaRef } from '@bolusi/schemas';
 
+import { FEE_KINDS, feeStartDays } from './bank-fees.js';
 import type { BookEntryRow } from './book-entries.js';
 import { bookAccountOf } from './books.js';
 import { categoryListProblems, type MoneyCategory } from './categories.js';
@@ -777,6 +778,15 @@ function saveAccount(book: DemoBook, input: Input, central: boolean): void {
   if (saved !== undefined && saved.kind !== input['kind']) throw refuse('accountKindChanged');
 }
 
+function setFee(book: DemoBook, input: Input, central: boolean): void {
+  const method = book.accounts.find((row) => row.id === input['accountId']);
+  if (method === undefined || !FEE_KINDS.includes(method.kind)) throw refuse('accountNotUsable');
+  if (method.central !== central) throw refuse('notThisStore');
+  const { first, last } = feeStartDays(storeDayOf(book.now));
+  const from = String(input['from']);
+  if (from < first || from > last) throw refuse('feeStart');
+}
+
 function openDeposit(book: DemoBook, input: Input): void {
   const same = book.depositorsWith(String(input['customerId']));
   if (same.length === 0) throw refuse('documentNotFound');
@@ -831,6 +841,9 @@ export function judgeMoney(book: DemoBook, name: string, input: Input): void {
     case 'saveAccount':
     case 'saveCentralAccount':
       return saveAccount(book, input, name === 'saveCentralAccount');
+    case 'setMethodFee':
+    case 'setCentralMethodFee':
+      return setFee(book, input, name === 'setCentralMethodFee');
     case 'saveDrawer':
       if (input['drawer'] === CASH_ACCOUNT && input['active'] === false) {
         throw refuse('mainDrawerStays');

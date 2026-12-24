@@ -1984,6 +1984,20 @@ Agreed with the owner, so a technician no longer leaves such a phone open or wai
   gave back unrepaired in 30 days. Only an owner opens it again, while the phone is in the store.
 - The customer's message and status page say it could not be repaired, why, and what they pay.
 
+## Bank fees that record themselves (2026-12-24)
+
+Agreed with the owner, who should not have to type what a bank keeps.
+
+- **Set once:** whoever records bank account money sets a QRIS or card machine's fee in Metode
+  pembayaran: one of the official QRIS fees (usaha mikro 0,3% above Rp 500.000, any other 0,7%
+  above Rp 100.000, since 1 October 2026) or a percentage of their own. It counts from a chosen day,
+  up to 31 days back. The percentage is taken of the whole payment. Transfers have no fee.
+- **Every night after 01:00** the server records each method's fee of the day in the owners' book as
+  "Potongan bank": out of that account, and a cost ("Biaya bank") in Laba rugi and Arus kas. Only the server may.
+  Late payments, cancelled ones and a changed fee put the last 31 days right the next night.
+- **Through Xendit** the fee Xendit reports is used instead, once its key may read transactions.
+- A card machine's real fee differs by card, so its percentage is an estimate.
+
 ## Open product choices
 
 - **Going live:** server hosting, Windows installer signing, phone release accounts

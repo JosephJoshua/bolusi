@@ -1709,6 +1709,7 @@
         "parts": "Parts cost",
         "goods": "Cost of goods sold",
         "costs": "Store costs",
+        "bankFees": "Bank fees",
         "salaries": "Pay and commission",
         "stock": "Stock differences and losses",
         "cash": "Cash differences",

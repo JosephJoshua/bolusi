@@ -32,6 +32,7 @@ import {
   useMoneyRoles,
 } from '../drawer-settings.js';
 import { drawerLabel } from '../drawers.js';
+import { feeSummary, useMethodFees } from '../fee-form.js';
 import { tm } from '../i18n.js';
 import {
   KIND_KEY,
@@ -45,6 +46,7 @@ import { useQrisConnection } from '../qris-hooks.js';
 import type { DrawerRow, PaymentAccountRow } from '../queries.js';
 import { useMoneyQuery, useMoneyRuntime } from '../runtime.js';
 
+import { FeeSection } from './FeeSection.js';
 import { MoneyDialog } from './parts.js';
 import { QrisConnectSection } from './QrisConnect.js';
 
@@ -72,6 +74,7 @@ export function PaymentMethodsSettings(): React.JSX.Element {
     async (rt) => (await rt.query('drawers', { includeInactive: true })).rows,
     `drawers:${String(nonce)}`,
   );
+  const fees = useMethodFees(nonce);
   const roles = useMoneyRoles();
   const managesDrawers = useMayManageDrawers();
   const testId = 'money.desk.methods';
@@ -173,6 +176,7 @@ export function PaymentMethodsSettings(): React.JSX.Element {
                     key={account.id}
                     name={account.name}
                     kind={tm(KIND_KEY[account.kind])}
+                    fee={feeSummary(account, fees)}
                     active={account.active}
                     usedAt={
                       account.central
@@ -231,6 +235,7 @@ export function PaymentMethodsSettings(): React.JSX.Element {
 function MethodRow({
   name,
   kind,
+  fee = null,
   active,
   usedAt,
   onOpen,
@@ -239,6 +244,8 @@ function MethodRow({
   readonly name: string;
   /** Absent for a drawer, which is always cash: the name takes its column. */
   readonly kind?: string | undefined;
+  /** What its bank keeps of each payment ("Potongan 0,7%"). */
+  readonly fee?: string | null | undefined;
   readonly active: boolean;
   readonly usedAt: string;
   readonly onOpen?: (() => void) | undefined;
@@ -255,7 +262,12 @@ function MethodRow({
       >
         {name}
       </span>
-      {kind === undefined ? null : <span className="text-body text-text-muted">{kind}</span>}
+      {kind === undefined ? null : (
+        <span className="flex min-w-0 flex-col text-body text-text-muted">
+          {kind}
+          {fee === null ? null : <span className="text-small">{fee}</span>}
+        </span>
+      )}
       <span className="min-w-0 break-words text-body text-text-muted">{usedAt}</span>
       <span className="flex justify-end">
         {active ? null : <Chip label={tm('money.methods.inactive')} icon={CircleOff} />}
@@ -377,6 +389,7 @@ function MethodDialog({
           )}
         </div>
       ) : null}
+      <FeeSection form={form.fee} xendit={xendit.connection !== null} testId={`${testId}.fee`} />
       {account === undefined ? null : (
         <Switch
           label={tm('money.methods.active')}

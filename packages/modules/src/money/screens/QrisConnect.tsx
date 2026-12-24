@@ -4,7 +4,17 @@
  * itself, or disconnect it. Online only, so it says plainly when the server cannot be asked.
  * The key goes to the server and is never kept on this phone.
  */
-import { Chip, Button, TextButton, TextInput, color, space, type, Text } from '@bolusi/ui';
+import {
+  Button,
+  Chip,
+  InlineAction,
+  TextButton,
+  TextInput,
+  color,
+  space,
+  type,
+  Text,
+} from '@bolusi/ui';
 import { StyleSheet, View } from 'react-native';
 
 import { tm } from '../i18n.js';
@@ -43,7 +53,18 @@ export function QrisConnectSection({
           </View>
         </View>
       ) : connection !== null ? (
-        <View style={styles.connected} testID={`${testID}.connected`}>
+        <InlineAction
+          action={
+            <TextButton
+              label={tm('money.qris.disconnect')}
+              tone="danger"
+              disabled={control.busy}
+              onPress={onDisconnect}
+              testID={`${testID}.disconnect`}
+            />
+          }
+          testID={`${testID}.connected`}
+        >
           <Chip
             icon="success"
             tone="success"
@@ -54,14 +75,7 @@ export function QrisConnectSection({
             )}
             testID={`${testID}.status`}
           />
-          <TextButton
-            label={tm('money.qris.disconnect')}
-            tone="danger"
-            disabled={control.busy}
-            onPress={onDisconnect}
-            testID={`${testID}.disconnect`}
-          />
-        </View>
+        </InlineAction>
       ) : (
         <View style={styles.group}>
           <Text style={styles.muted}>{tm('money.qris.connectHint')}</Text>
@@ -101,13 +115,6 @@ const styles = StyleSheet.create({
   group: { gap: space.md },
   muted: { ...type.bodySm, color: color.textMuted },
   error: { ...type.bodySm, color: color.danger },
-  connected: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: space.sm,
-  },
   action: { alignItems: 'flex-start' },
   // The text, not the hit box, lines up with the text above.
   textAction: { alignItems: 'flex-start', marginLeft: -space.sm },

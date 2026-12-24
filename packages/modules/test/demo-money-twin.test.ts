@@ -3,7 +3,7 @@
  * written there a second time (money/demo-rules.ts). Each step here is done in both, by the same
  * person: they refuse for the same reason, or both let it through and the drawer moves the same.
  */
-import { storeMonth } from '@bolusi/schemas';
+import { storeDayOf, storeMonth } from '@bolusi/schemas';
 import { expect, test } from 'vitest';
 
 import { moneyModule } from '../src/index.js';
@@ -117,6 +117,17 @@ const central = (w: World, over: object = {}, role: DemoRepairRole = 'owner') =>
     storeIds: [w.storeId],
     ...over,
   });
+const accountOf = (ref: string) => ref.replace('account:', '');
+const qrisOf = async (w: World): Promise<string> =>
+  (await w.money('owner').run('saveAccount', { kind: 'qris', name: 'QRIS baru' })).accountId;
+const fee = (
+  w: World,
+  over: object,
+  command: 'setMethodFee' | 'setCentralMethodFee' = 'setMethodFee',
+) =>
+  w
+    .money('owner')
+    .run(command, { percent: 70, freeUpTo: 100_000, from: storeDayOf(w.now()), ...over });
 const accountsNow = async (w: World) =>
   new Told(
     (await w.money('owner').query('paymentAccounts', {})).rows
@@ -891,6 +902,23 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
       });
     await go();
     return go();
+  },
+  'a fee of a bank account, which keeps none': (w) => fee(w, { accountId: accountOf(w.bank) }),
+  'a fee of a method that is not there': (w) => fee(w, { accountId: NOBODY }),
+  'a fee set for the store on a shared method': async (w) => {
+    const { accountId } = await central(w, { kind: 'qris', name: 'QRIS pusat' });
+    return fee(w, { accountId });
+  },
+  'a fee from too long ago': async (w) =>
+    fee(w, { accountId: await qrisOf(w), from: storeDayOf(w.now() - 40 * 86_400_000) }),
+  'a fee from tomorrow': async (w) =>
+    fee(w, { accountId: await qrisOf(w), from: storeDayOf(w.now() + 86_400_000) }),
+  'a fee set, and a shared one': async (w) => {
+    await fee(w, { accountId: await qrisOf(w) });
+    const { accountId } = await central(w, { kind: 'qris', name: 'QRIS pusat' });
+    await fee(w, { accountId, percent: 30 }, 'setCentralMethodFee');
+    const { rows } = await w.money('owner').query('methodFees', {});
+    return rows.filter((row: { accountId: string }) => row.accountId === accountId)[0];
   },
   'a book entry that is not there': (w) =>
     w.money('owner').run('voidBookEntry', { entryId: NOBODY, reason: 'x' }),

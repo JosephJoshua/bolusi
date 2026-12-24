@@ -15,6 +15,7 @@ import {
 import type { TenantDb } from '@bolusi/db-server';
 import { INVENTORY_PERMISSION, isStockLine } from '@bolusi/modules/inventory';
 import {
+  BANK_FEE_KIND,
   MONEY_PERMISSION,
   PROFIT_ACCOUNTS,
   PROFIT_LINES,
@@ -709,7 +710,8 @@ async function profitLines(db: TenantDb, scope: ReportScope, open: Open): Promis
           .limit(LIMIT)
           .execute();
 
-  // The owners' book: interest paid on a loan, named by the loan (money books.ts).
+  // The owners' book: interest paid on a loan, named by the loan (money books.ts), and what a bank
+  // kept of a method's payments, named by the method.
   const owners =
     accounts.length === 0
       ? []
@@ -718,11 +720,16 @@ async function profitLines(db: TenantDb, scope: ReportScope, open: Open): Promis
             .selectFrom('moneyOwnerLines as l')
             .innerJoin('moneyOwnerEntries as e', 'e.id', 'l.entryId')
             .leftJoin('moneyOwnerEntries as loan', 'loan.id', 'e.loanId')
+            .leftJoin('moneyAccounts as method', (join) =>
+              join
+                .on('e.kind', '=', BANK_FEE_KIND)
+                .on(sql<boolean>`e.account = 'account:' || method.id`),
+            )
             .leftJoin('users as u', 'u.id', 'e.createdBy')
             .select([
               'l.entryId',
               'l.storeId',
-              sql<string | null>`COALESCE(loan.name, e.name)`.as('name'),
+              sql<string | null>`COALESCE(loan.name, e.name, method.name)`.as('name'),
               'u.name as person',
               sql<string>`MAX(l.at)`.as('at'),
               sql<string>`SUM(l.credit) - SUM(l.debit)`.as('amount'),
@@ -732,7 +739,7 @@ async function profitLines(db: TenantDb, scope: ReportScope, open: Open): Promis
           'l.at',
           scope.now,
         )
-          .groupBy(['l.entryId', 'l.storeId', 'loan.name', 'e.name', 'u.name'])
+          .groupBy(['l.entryId', 'l.storeId', 'loan.name', 'e.name', 'method.name', 'u.name'])
           .having(sql<boolean>`SUM(l.credit) - SUM(l.debit) <> 0`)
           .orderBy(sql`MAX(l.at)`, 'desc')
           .limit(LIMIT)

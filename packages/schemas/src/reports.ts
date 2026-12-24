@@ -191,6 +191,7 @@ export const REPORT_TERMS = [
   'line.parts',
   'line.goods',
   'line.costs',
+  'line.bankFees',
   'line.salaries',
   'line.stock',
   'line.cash',

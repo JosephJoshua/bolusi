@@ -979,6 +979,18 @@ export interface MoneyEntries {
   voidReason: string | null;
 }
 
+export interface MoneyFeeRates {
+  accountId: string;
+  freeUpTo: Int8;
+  fromDay: string;
+  id: string;
+  percent: number;
+  setAt: Int8;
+  setBy: string;
+  storeId: string | null;
+  tenantId: string;
+}
+
 export interface MoneyLines {
   account: string;
   at: Int8;
@@ -1699,6 +1711,7 @@ export interface QrisCharges {
   documentJson: string;
   environment: string;
   expiresAt: Int8;
+  fee: Int8 | null;
   id: string;
   paidAt: Int8 | null;
   paymentId: string | null;
@@ -2714,6 +2727,7 @@ export interface DB {
   moneyAccounts: MoneyAccounts;
   moneyCategories: MoneyCategories;
   moneyEntries: MoneyEntries;
+  moneyFeeRates: MoneyFeeRates;
   moneyLines: MoneyLines;
   moneyOwnerEntries: MoneyOwnerEntries;
   moneyOwnerLines: MoneyOwnerLines;

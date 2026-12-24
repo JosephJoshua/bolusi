@@ -35,6 +35,9 @@
     "depositKasbonRecorded": "Missing deposit made a kasbon",
     "bookRecorded": "Bookkeeping entry recorded",
     "bookVoided": "Bookkeeping entry cancelled",
+    "feeRateSet": "Bank fee set",
+    "centralFeeRateSet": "Shared bank fee set",
+    "bankFeeRecorded": "Bank fee recorded",
     "recurringCostSaved": "Monthly cost set",
     "recurringCostSettled": "Monthly cost done",
     "chargeExchanged": "Bill reduced (exchange)",
@@ -119,7 +122,9 @@
     "settlementChecked": "An owner already checked this settlement, so it cannot change.",
     "settlementOthers": "Only the person who recorded this settlement can correct it.",
     "slipUsed": "This slip photo is already on another settlement.",
-    "nextSettlementChecked": "The settlement after this one is already matched, so this one cannot be cancelled."
+    "nextSettlementChecked": "The settlement after this one is already matched, so this one cannot be cancelled.",
+    "feeStart": "Choose a date in the last 31 days.",
+    "onlyByServer": "Only the server can record this."
   },
   "method": {
     "cash": "Cash",
@@ -386,6 +391,24 @@
     "storeCount": "{count} stores",
     "storeRequired": "Pick at least one store.",
     "thisStore": "This store"
+  },
+  "fee": {
+    "title": "Bank fee",
+    "hint": "Bolusi records the bank’s fee every night. Ask your bank for the percentage.",
+    "none": "None",
+    "micro": "Micro business {percent}%",
+    "regular": "Not micro {percent}%",
+    "own": "Enter it",
+    "percent": "Fee per payment",
+    "percentInvalid": "Enter the percentage, for example 0,7. At most 10.",
+    "freeUpTo": "No fee up to",
+    "from": "Counts from",
+    "explained": "{percent}% of every payment. Example: {fee} is kept of {amount}.",
+    "explainedAbove": "No fee up to {free}. Above it {percent}%. Example: {fee} is kept of {amount}.",
+    "xendit": "Payments through Xendit are recorded with Xendit’s own fee, not this percentage.",
+    "summary": "Fee {percent}%",
+    "summaryNone": "No fee",
+    "unset": "Bank fee not set"
   },
   "qris": {
     "show": "Show QR",
@@ -662,6 +685,7 @@
     "parts": "Parts cost",
     "goods": "Cost of goods sold",
     "costs": "Store costs",
+    "bankFees": "Bank fees",
     "salaries": "Pay and commission",
     "stock": "Stock difference",
     "cash": "Cash difference",

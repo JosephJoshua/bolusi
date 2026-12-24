@@ -1085,3 +1085,60 @@ async function recordPayment(
   }
   return outcome.charge;
 }
+
+// ── what Xendit kept ────────────────────────────────────────────────────────────────────────────
+
+/** The most payments one run asks Xendit about; the rest wait for the next night. */
+const FEES_PER_RUN = 2000;
+
+/**
+ * Asks Xendit what it kept of each payment since `from` that has no fee yet, with the account's
+ * current key, for the night's "Biaya bank" (money/bank-fees.ts). An account whose key may not read
+ * transactions, or that was disconnected, is passed over: its payments then count by the fee the
+ * owner set. Xendit out of reach leaves the rest for the next night.
+ */
+export async function fetchPaymentFees(
+  deps: QrisServiceDeps,
+  tenantId: string,
+  from: number,
+): Promise<void> {
+  if (deps.qris === undefined || deps.systemKeyStore === undefined) return;
+  const ready = readyOrUnavailable(deps);
+  const paid = await ready.forTenant(tenantId, (db) =>
+    db
+      .selectFrom('qrisCharges')
+      .select(['id', 'accountId', 'paymentId'])
+      .where('fee', 'is', null)
+      .where('paymentId', 'is not', null)
+      .where('paidAt', '>=', String(from))
+      .orderBy('paidAt', 'desc')
+      .limit(FEES_PER_RUN)
+      .execute(),
+  );
+  const keys = new Map<string, string | null>();
+  for (const { id, accountId, paymentId } of paid) {
+    if (!keys.has(accountId)) {
+      const connection = await ready.forTenant(tenantId, (db) =>
+        connectionOf(ready, db, tenantId, accountId),
+      );
+      keys.set(accountId, connection?.secretKey ?? null);
+    }
+    const key = keys.get(accountId)!;
+    if (key === null) continue;
+    try {
+      const fee = await ready.qris.xendit.paymentFee(key, paymentId!);
+      if (fee === null) continue;
+      await ready.forTenant(tenantId, (db) =>
+        db
+          .updateTable('qrisCharges')
+          .set({ fee: String(fee) })
+          .where('id', '=', id)
+          .execute(),
+      );
+    } catch (error) {
+      if (error instanceof XenditUnavailable) return;
+      if (!(error instanceof XenditRefusal)) throw error;
+      if (error.reason !== 'notFound') keys.set(accountId, null);
+    }
+  }
+}

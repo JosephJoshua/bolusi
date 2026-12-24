@@ -8,6 +8,8 @@
 // apps' forms work out the same figures here.
 import { z } from 'zod';
 
+import { hundredthsFromText, hundredthsText } from '../shared/percent.js';
+
 /** The programmes, in the order they are shown. */
 export const BPJS_PROGRAMMES = ['kesehatan', 'jht', 'jp', 'jkk', 'jkm'] as const;
 export type BpjsProgramme = (typeof BPJS_PROGRAMMES)[number];
@@ -122,17 +124,8 @@ export function heldBpjs(worker: number, gross: number): number {
 }
 
 /** A rate as typed: "0,24" or "4" percent to hundredths of a percent; null when not a rate. */
-export function bpjsRateFromText(text: string): number | null {
-  const typed = text.trim().replace(',', '.');
-  if (!/^\d{1,2}(\.\d{1,2})?$/.test(typed)) return null;
-  const rate = Math.round(Number(typed) * 100);
-  return rate <= MAX_BPJS_RATE ? rate : null;
-}
+export const bpjsRateFromText = (text: string): number | null =>
+  hundredthsFromText(text, MAX_BPJS_RATE);
 
 /** A rate for a field or a line: 24 → "0,24", 400 → "4". */
-export function bpjsRateText(rate: number): string {
-  const whole = Math.floor(rate / 100);
-  const rest = rate % 100;
-  if (rest === 0) return String(whole);
-  return `${whole},${String(rest).padStart(2, '0').replace(/0$/, '')}`;
-}
+export const bpjsRateText = hundredthsText;

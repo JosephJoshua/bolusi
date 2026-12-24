@@ -1709,6 +1709,7 @@
         "parts": "Modal sparepart",
         "goods": "Modal barang terjual",
         "costs": "Biaya toko",
+        "bankFees": "Biaya bank",
         "salaries": "Gaji dan komisi",
         "stock": "Selisih stok dan barang hilang",
         "cash": "Selisih kas",

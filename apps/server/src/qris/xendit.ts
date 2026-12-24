@@ -51,6 +51,11 @@ export interface XenditPort {
     input: { readonly referenceId: string; readonly amount: number; readonly expiresAt: number },
   ): Promise<XenditQr>;
   listQrPayments(secretKey: string, qrId: string): Promise<readonly XenditQrPayment[]>;
+  /**
+   * What Xendit kept of a payment, tax included, in whole rupiah; null while it has not said. The
+   * key needs the "Transaction" read permission.
+   */
+  paymentFee(secretKey: string, paymentId: string): Promise<number | null>;
   /** Test mode only: Xendit pays the QR as a customer would. */
   simulateQrPayment(secretKey: string, qrId: string, amount: number): Promise<void>;
 }
@@ -150,6 +155,33 @@ export function createXenditClient(
             ]
           : [],
       );
+    },
+
+    async paymentFee(secretKey, paymentId) {
+      const json = await call(
+        secretKey,
+        'GET',
+        `/transactions?product_id=${encodeURIComponent(paymentId)}`,
+      );
+      const data = Array.isArray(json['data']) ? (json['data'] as Record<string, unknown>[]) : [];
+      for (const one of data) {
+        const fee = one['fee'] as Record<string, unknown> | null | undefined;
+        const amount = one['amount'];
+        const net = one['net_amount'];
+        if (
+          one['product_id'] === paymentId &&
+          one['cashflow'] === 'MONEY_IN' &&
+          one['status'] === 'SUCCESS' &&
+          typeof amount === 'number' &&
+          typeof net === 'number' &&
+          net >= 0 &&
+          net <= amount &&
+          (fee?.['status'] === 'COMPLETED' || fee?.['status'] === 'NOT_APPLICABLE')
+        ) {
+          return Math.round(amount - net);
+        }
+      }
+      return null;
     },
 
     async simulateQrPayment(secretKey, qrId, amount) {

@@ -24,6 +24,7 @@ import {
 
 import { demoClock, type DemoClock } from '../shared/demo-clock.js';
 import type { BookEntryRow } from './book-entries.js';
+import { feeOn, QRIS_FEES, type MethodFee } from './bank-fees.js';
 import { BOOK_DIRECTION, bookAccountOf, type BookKind } from './books.js';
 import type { MoneyCategory } from './categories.js';
 import { demoCardMachines, demoCardPayments, demoCardSettlements } from './demo-cards.js';
@@ -46,6 +47,7 @@ import {
   type DemoPayment,
 } from './demo-rules.js';
 import {
+  BANK_FEE_KIND,
   CASH_ACCOUNT,
   DEPOSIT_DOCUMENT_KIND,
   depositDocument,
@@ -588,6 +590,34 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
       }),
     );
   }
+
+  // What the bank keeps, set for the QRIS and the card machine, and the days the server counted.
+  const fees: MethodFee[] = [
+    ...(qris === undefined ? [] : [{ accountId: qris.id, ...QRIS_FEES.regular }]),
+    ...(edc === undefined ? [] : [{ accountId: edc.id, percent: 100, freeUpTo: 0 }]),
+  ];
+  const feeDays = new Map<string, DemoEntry>();
+  for (const paid of entries) {
+    const fee = fees.find((row) => paid.account === paymentAccountRef(row.accountId));
+    if (fee === undefined || paid.kind !== 'payment_received' || paid.createdAt >= start) continue;
+    const at = dayStart(paid.createdAt) + 24 * HOUR - 1;
+    const key = `${paid.account!}@${String(at)}`;
+    const amount = (feeDays.get(key)?.amount ?? 0) + feeOn(fee, paid.amount);
+    feeDays.set(
+      key,
+      entryOf({
+        id: `fee-${key}`,
+        // The owners' book's own kind, as the queries read it beside Kas's.
+        kind: BANK_FEE_KIND as unknown as EntryKind,
+        account: paid.account,
+        amount,
+        createdBy: 'u-bolusi',
+        createdAt: at,
+        ownersOnly: true,
+      }),
+    );
+  }
+  entries.push(...[...feeDays.values()].filter((row) => row.amount > 0));
 
   const drawerRows: DrawerRow[] = [
     {
@@ -1205,6 +1235,8 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
                   a.dueOn.localeCompare(b.dueOn) || a.cost.name.localeCompare(b.cost.name, 'id'),
               ),
           );
+        case 'methodFees':
+          return page(fees);
         case 'bookEntries':
           return page(
             books
@@ -1237,6 +1269,7 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
             if (e.kind === 'payment_received') return e.amount;
             if (e.kind === 'refund_paid' || e.kind === 'deposit_loss_recorded') return -e.amount;
             if (e.kind === 'cash_moved' && e.subKind === 'deposit') return e.amount;
+            if ((e.kind as string) === BANK_FEE_KIND) return -e.amount;
             const way =
               e.kind in BOOK_DIRECTION
                 ? BOOK_DIRECTION[e.kind as BookKind]
@@ -1609,6 +1642,19 @@ export function demoMoneyLedger(options: DemoMoneyOptions, notify: () => void): 
           accounts.sort((a, b) => a.name.localeCompare(b.name));
           notify();
           return Promise.resolve({ accountId });
+        }
+        case 'setMethodFee':
+        case 'setCentralMethodFee': {
+          const set = {
+            accountId: String(input['accountId']),
+            percent: Number(input['percent']),
+            freeUpTo: Number(input['freeUpTo']),
+          };
+          const at = fees.findIndex((row) => row.accountId === set.accountId);
+          if (at === -1) fees.push(set);
+          else fees[at] = set;
+          notify();
+          return Promise.resolve(null);
         }
         case 'writeOffDeposit': {
           const deposit = missingDeposit(String(input['depositId']), {

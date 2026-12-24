@@ -18,6 +18,7 @@ import type { AppEnv } from './env.js';
 import { ApiError, respondError } from './errors.js';
 import { PermissionDeniedError, recordPermissionDenial } from './identity/denial-audit.js';
 import { sendDeviceAlert, startApprovalPushSweep } from './push/fanout.js';
+import { startBankFees } from './money/bank-fees.js';
 import { startAheadPush } from './push/ahead-push.js';
 import { startRunoutPush } from './push/runout-push.js';
 import { accessLog, loggedPath } from './middleware/access-log.js';
@@ -102,6 +103,8 @@ export function createApp(overrides: Partial<ServerDeps> = {}) {
   if (deps.runoutPush === true) startRunoutPush(deps);
   // And whoever keeps the books, when the money is expected to run short (push/ahead-push.ts).
   if (deps.aheadPush === true) startAheadPush(deps);
+  // Each night what banks kept of QRIS and card payments is recorded (money/bank-fees.ts).
+  if (deps.bankFees === true) startBankFees(deps);
   // Customers who said Ya are sent what they are owed on WhatsApp (whatsapp/automatic.ts).
   if (deps.automaticMessages === true) startAutomaticMessages(deps);
   // A WhatsApp link that ended without a word is noticed within the hour (whatsapp/linking.ts).

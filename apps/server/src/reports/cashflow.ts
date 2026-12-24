@@ -40,6 +40,7 @@ const FLOW_OF_ACCOUNT: Readonly<Record<string, Flow>> = {
   [SYSTEM_ACCOUNT.ownerCapital]: 'flow.ownerIn',
   [SYSTEM_ACCOUNT.ownerDraw]: 'flow.ownerOut',
   [SYSTEM_ACCOUNT.expense]: 'flow.costs',
+  [SYSTEM_ACCOUNT.bankFees]: 'flow.costs',
   [SYSTEM_ACCOUNT.salaries]: 'flow.salaries',
   [SYSTEM_ACCOUNT.staffAdvances]: 'flow.advances',
   [SYSTEM_ACCOUNT.payable]: 'flow.suppliers',

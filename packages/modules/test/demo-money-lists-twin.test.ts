@@ -302,6 +302,13 @@ const STEPS: Steps<TwinStore> = {
       active: false,
     }),
   'card machine': (w) => owner(w).run('saveAccount', { kind: 'edc', name: 'EDC uji' }),
+  'its bank fee': (w, s) =>
+    owner(w).run('setMethodFee', {
+      accountId: s['card machine'].accountId,
+      percent: 150,
+      freeUpTo: 0,
+      from: storeDayOf(w.now()),
+    }),
   'paid by card': (w, s) =>
     counter(w).run('receivePayments', {
       document: { kind: 'customer_deposit', id: s['customer'].customerId, label: 'Uji Coba' },
@@ -494,6 +501,7 @@ const WATCHED: Readonly<Record<string, Watched<TwinStore>>> = {
       },
   },
   openBalances: { of, query: 'openBalances' },
+  methodFees: { of, query: 'methodFees', rows: (row) => row['percent'] === 150 },
   bookEntries: { of, query: 'bookEntries' },
   'bookEntries, voided too': { of, query: 'bookEntries', input: () => ({ includeVoided: true }) },
 };

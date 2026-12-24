@@ -44,6 +44,7 @@ import {
   MONEY_CATEGORIES_ENTITY,
   MONEY_RECURRING_ENTITY,
   MONEY_ENTRY_ENTITY,
+  MONEY_FEE_RATE_ENTITY,
   MONEY_OWNER_ENTRY_ENTITY,
   MONEY_OP,
   MONEY_PERMISSION,
@@ -60,6 +61,14 @@ import { SALES_PERMISSION } from '../sales/constants.js';
 import { zCategoryId, zCategoryItems } from './categories.js';
 import { zDocument, type MoneyDocument, type MoneyDocumentSources } from './documents.js';
 import type { MoneyPayoutSources, PayoutKind } from './payouts.js';
+import {
+  bankFeeRecordedApplier,
+  bankFeeRecordedPayload,
+  bankFeeRecordedRule,
+  feeRateSetApplier,
+  feeRateSetPayload,
+  feeRateSetRule,
+} from './bank-fees.js';
 import { bookRecordedPayload } from './books.js';
 import {
   accountSavedRule,
@@ -526,6 +535,38 @@ export function createMoneyOperations(
       reversal: 'Not reversible: record the entry again if it was real.',
       apply: bookVoidedApplier,
       rule: bookVoidedRule,
+      permission: MONEY_PERMISSION.recordAccountMoney,
+      read: MONEY_PERMISSION.recordAccountMoney,
+      entityType: MONEY_OWNER_ENTRY_ENTITY,
+    },
+    [MONEY_OP.feeRateSet]: {
+      schemaVersion: 1,
+      payload: feeRateSetPayload,
+      reversal: 'Superseded by the next money.fee_rate_set; nothing is counted at 0%.',
+      apply: feeRateSetApplier,
+      rule: feeRateSetRule,
+      permission: MONEY_PERMISSION.recordAccountMoney,
+      read: MONEY_PERMISSION.recordAccountMoney,
+      entityType: MONEY_FEE_RATE_ENTITY,
+    },
+    [MONEY_OP.centralFeeRateSet]: {
+      schemaVersion: 1,
+      payload: feeRateSetPayload,
+      reversal: 'Superseded by the next money.central_fee_rate_set; nothing is counted at 0%.',
+      apply: feeRateSetApplier,
+      rule: feeRateSetRule,
+      permission: MONEY_PERMISSION.manageCentralAccounts,
+      read: MONEY_PERMISSION.recordAccountMoney,
+      entityType: MONEY_FEE_RATE_ENTITY,
+      scope: 'tenant',
+    },
+    [MONEY_OP.bankFeeRecorded]: {
+      schemaVersion: 1,
+      payload: bankFeeRecordedPayload,
+      reversal: 'Counted again by the server when the day changes, to 0 when nothing is left.',
+      apply: bankFeeRecordedApplier,
+      rule: bankFeeRecordedRule,
+      // Signed by the business's system device only (the rule).
       permission: MONEY_PERMISSION.recordAccountMoney,
       read: MONEY_PERMISSION.recordAccountMoney,
       entityType: MONEY_OWNER_ENTRY_ENTITY,
