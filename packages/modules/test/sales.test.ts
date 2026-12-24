@@ -216,6 +216,7 @@ describe("a customer's category", () => {
       ownBonLimit: null,
       bonLimit: 0,
       bonOwed: 0,
+      owed: 0,
       bonDays: 30,
       bonOverdue: 0,
       bonDueAt: null,

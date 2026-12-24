@@ -848,7 +848,7 @@ describe('Bayar nanti (owners; the counter asks)', () => {
     await press(counter, `repair.board.row.${ticketId}`);
     await press(counter, 'repair.ticket.action.handover');
     await press(counter, 'repair.handover.payLater');
-    expect(text(counter, 'repair.handover.asks')).toBe(tn('repair.approval.needsApproval'));
+    expect(text(counter, 'repair.handover.asks')).toBe(tn('repair.handover.askFirst'));
     // Not theirs at all, so no limit to show.
     expect(counter.query('repair.handover.limit')).toBeNull();
     // Asking needs the reason, which the owner reads.

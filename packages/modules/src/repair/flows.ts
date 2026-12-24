@@ -27,6 +27,7 @@ import {
   referenceMissing,
 } from '../money/payment-entry.js';
 import type { PaymentAccountRow } from '../money/queries.js';
+import type { ApprovalSubject } from '../approvals/kinds.js';
 import type { ApprovalRow } from '../approvals/queries.js';
 import type { MoneyTarget } from '../money/kas.js';
 import type { VideoMediaRef } from '../screen-kit/media.js';
@@ -1689,10 +1690,26 @@ export function askedBecauseKey(holds: boolean): RepairKey {
   return holds ? 'repair.approval.overLimit' : 'repair.approval.needsApproval';
 }
 
+/** What the approver of a Bayar nanti reads besides the debt: the customer's bon, when they have one. */
+export function handoverSubjectOf(
+  ticketNumber: string,
+  terms: { readonly bonLimit: number; readonly bonOwed: number } | undefined,
+): ApprovalSubject {
+  return {
+    label: ticketNumber,
+    lines: [],
+    bon:
+      terms === undefined || terms.bonLimit <= 0
+        ? null
+        : { limit: terms.bonLimit, owed: terms.bonOwed },
+  };
+}
+
 /**
  * Whether the counter may let the phone go unpaid now ("Bayar nanti"), and if not, where asking
  * stands. `requests` are the servisan's Bayar nanti requests, newest first.
  * - `own`: they may, within their limit;
+ * - `bon`: it fits what is left of the customer's bon limit, so anyone at the counter may;
  * - `permitted`: an owner approved it for at least what is due (`by` names them);
  * - `waiting`: they asked, and the answer has not come;
  * - `ask`: they may ask (`rejected` is the last answer when it was no);
@@ -1700,6 +1717,7 @@ export function askedBecauseKey(holds: boolean): RepairKey {
  */
 export type PayLaterAccess =
   | { readonly kind: 'own' }
+  | { readonly kind: 'bon' }
   | { readonly kind: 'permitted'; readonly by: string | null }
   | { readonly kind: 'waiting' }
   | { readonly kind: 'ask'; readonly because: RepairKey; readonly rejected: ApprovalRow | null }
@@ -1711,8 +1729,11 @@ export function payLaterAccess(args: {
   readonly canAsk: boolean;
   readonly due: number;
   readonly requests: readonly ApprovalRow[];
+  /** What the customer may still take on bon; null without a bon limit, or with bon past due. */
+  readonly bonRoom?: number | null;
 }): PayLaterAccess {
-  const { holds, limit, canAsk, due, requests } = args;
+  const { holds, limit, canAsk, due, requests, bonRoom = null } = args;
+  if (bonRoom !== null && due <= bonRoom) return { kind: 'bon' };
   // Only a permit whose servisan still stands as approved (`openPermit`): one for another
   // customer or price has lapsed.
   const permit = requests.find(

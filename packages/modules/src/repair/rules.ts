@@ -37,6 +37,7 @@ import {
 } from './constants.js';
 import { MONEY_PERMISSION } from '../money/constants.js';
 import { depositHeld, depositLeft, documentBalance, documentTotal } from '../money/rules.js';
+import { customerBonLimit } from '../sales/bon-limit.js';
 import {
   handoverProblem,
   intakeListProblems,
@@ -2720,7 +2721,7 @@ async function requireHandoverChecks(db: Db, op: SignedOperation): Promise<void>
 
 /**
  * The phone leaves only once the servisan is charged what it costs and nothing is left to pay,
- * unless an owner lets it go as a debt. The charge and payments are the ops just before this one
+ * unless an owner lets it go as a debt, or it fits the customer's bon limit. The charge and payments are the ops just before this one
  * (`returnDeviceHandler`), and the server judges each on its own: a refused charge or payment
  * leaves a balance, so this is refused too.
  */
@@ -2758,7 +2759,13 @@ async function requirePaid(
     storeId: storeOf(op),
     ticketId: op.entityId,
   });
-  const permitted = between !== null || (permit !== null && permit >= balance);
+  // A customer with a bon limit takes it home on bon up to that limit, as goods in Jual. What they
+  // already owe is not judged here either (sales/rules.ts, `requireBonAllowed`): two devices offline
+  // may each stay within it, and Perlu dicek lists who is over it with everything added up.
+  const permitted =
+    between !== null ||
+    (permit !== null && permit >= balance) ||
+    balance <= (await customerBonLimit(op, ctx, ctx.db as never, ticket.customerId));
   if (!permitted && !(await ctx.holdsPermission(op.userId, MONEY_PERMISSION.extendCredit))) {
     throw refuse('unpaidOwnerOnly', {
       code: 'PERMISSION_DENIED',

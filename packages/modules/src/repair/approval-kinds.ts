@@ -8,11 +8,17 @@
 import type { Kysely } from 'kysely';
 import { z } from 'zod';
 
-import { approvalKind, type ApprovalKinds, type ApprovalScope } from '../approvals/kinds.js';
+import {
+  approvalKind,
+  type ApprovalKinds,
+  type ApprovalScope,
+  type ApprovalSubject,
+} from '../approvals/kinds.js';
 import { documentBasis } from '../money/approval-kinds.js';
 import { CASH_ACCOUNT, MONEY_PERMISSION } from '../money/constants.js';
 import { takenOffByVoids, takenOffDocument } from '../money/rules.js';
 import type { MoneyDatabase } from '../money/schema.js';
+import { handoverBonTerms } from '../sales/queries.js';
 import {
   cancelTicketHandler,
   cancelTicketInput,
@@ -27,6 +33,7 @@ import {
   undoHandoverInput,
 } from './commands.js';
 import { REPAIR_APPROVAL_KIND, REPAIR_PERMISSION, REPAIR_TICKET_ENTITY } from './constants.js';
+import { handoverSubjectOf } from './flows.js';
 import { REPAIR_DOCUMENT_KIND, repairMoneyDocument } from './money-document.js';
 import { cancelBase, cancelDrop } from './queries.js';
 import {
@@ -70,6 +77,25 @@ function stepOpen(step: Parameters<typeof ticketStepOpen>[2]) {
 async function basisOf(db: Kysely<never>, scope: ApprovalScope, ticketId: string) {
   const at = ticketRef(db, scope, ticketId);
   return ticketApprovalBasis(at.db, at.ref);
+}
+
+/** What a customer with a bon limit already owes on it, for the approver of one more debt. */
+async function handoverSubject(
+  db: Kysely<never>,
+  scope: ApprovalScope,
+  ticketId: string,
+): Promise<ApprovalSubject | null> {
+  const ticket = await (db as unknown as Kysely<RepairDatabase>)
+    .selectFrom('repairTickets')
+    .select(['ticketNumber', 'customerId'])
+    .where('id', '=', ticketId)
+    .where('tenantId', '=', scope.tenantId)
+    .where('storeId', '=', scope.storeId)
+    .executeTakeFirst();
+  if (ticket === undefined) return null;
+  const qctx = { ...scope, db } as unknown as Parameters<typeof handoverBonTerms>[0];
+  const [terms] = await handoverBonTerms(qctx, ticket.customerId, ticketId);
+  return handoverSubjectOf(ticket.ticketNumber, terms);
 }
 
 /** The servisan's payments that still count, oldest first, as its money reads them. */
@@ -287,6 +313,7 @@ export const repairApprovalKinds: ApprovalKinds = {
       return handoverDebt(at.db, at.ref);
     },
     basis: (db, scope, input) => basisOf(db, scope, input.ticketId),
+    subject: (db, scope, input) => handoverSubject(db, scope, input.ticketId),
   }),
   /**
    * Letting a repaired phone at Rp 0 go home free (Serah terima gratis): a permit the counter uses

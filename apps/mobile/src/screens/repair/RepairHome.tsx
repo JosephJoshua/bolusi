@@ -457,6 +457,7 @@ export function RepairHome({
         key={view.ticketId}
         ticketId={view.ticketId}
         chrome={chrome}
+        now={now}
         onDone={() => setView({ kind: 'ticket', ticketId: view.ticketId, print: true })}
         onCancel={() => setView({ kind: 'ticket', ticketId: view.ticketId })}
         onRegisterDiscardGuard={registerDiscardGuard}

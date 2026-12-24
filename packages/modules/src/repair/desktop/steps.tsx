@@ -51,7 +51,7 @@ import { handoverLineLabel } from '../handover-checks.js';
 import { useHandoverForm } from '../handover-form.js';
 import { HANDOVER_PHOTO_WARNING_KEY, useHandoverPhotoWarning } from '../handover-photo-warning.js';
 import { freeHandoverLines } from '../free-handover.js';
-import { payLaterLines } from '../handover-payment.js';
+import { bonNotice, payLaterLines } from '../handover-payment.js';
 import {
   useActionRunner,
   useCapture,
@@ -2060,6 +2060,7 @@ export function ProposalDialog({
  * cancellation fee on a cancelled one.
  */
 export function HandoverDialog({
+  now,
   ticket,
   ticketId,
   stale,
@@ -2067,6 +2068,7 @@ export function HandoverDialog({
   onDone,
   onClose,
 }: StepDialogProps & {
+  readonly now: () => number;
   /**
    * What the checklist is made of (whether it was repaired, what was left with it), and what the
    * customer is billed, paid already and gets back through each method.
@@ -2081,6 +2083,7 @@ export function HandoverDialog({
     | 'reduced'
     | 'downPayment'
     | 'customerId'
+    | 'customerPhone'
     | 'refunds'
     | 'claimOfTicketId'
     | 'ticketNumber'
@@ -2095,7 +2098,7 @@ export function HandoverDialog({
   const [photo, setPhoto] = useState<MediaRef | null>(null);
   const [signature, setSignature] = useState<MediaRef | null>(null);
   const [note, setNote] = useState('');
-  const handover = useHandoverForm(ticketId, ticket, { photo, signature, note }, onDone);
+  const handover = useHandoverForm(ticketId, ticket, { photo, signature, note, now }, onDone);
   const photoWarning = useHandoverPhotoWarning(ticketId, photo);
   // The warning arrives a moment after the photo, under it: bring it into sight once.
   const warningRef = useRef<HTMLDivElement>(null);
@@ -2103,6 +2106,7 @@ export function HandoverDialog({
     if (photoWarning !== null) warningRef.current?.scrollIntoView({ block: 'nearest' });
   }, [photoWarning]);
   const { runner, accounts, balance, due, qris, payment, checks, changeCheck } = handover;
+  const bon = bonNotice(payment, due);
   const cancelled = ticket.outcome === 'cancelled';
   const { downPayment, reduced } = ticket;
   /** The price, or a cancelled servisan's fee, before any reduction (shown beneath it). */
@@ -2305,13 +2309,20 @@ export function HandoverDialog({
             </div>
             {payment.unpaid ? (
               <div>
-                <TextArea
-                  label={tn('repair.handover.payLaterReason')}
-                  rows={2}
-                  value={payment.unpaidReason}
-                  onChange={(event) => payment.setUnpaidReason(event.target.value)}
-                  data-testid="repair.desk.handover.unpaidReason"
-                />
+                {bon === null ? null : (
+                  <div className="mb-3" data-testid="repair.desk.handover.bon">
+                    <Banner tone={bon.tone} message={bon.text} />
+                  </div>
+                )}
+                {payment.needsReason ? (
+                  <TextArea
+                    label={tn('repair.handover.payLaterReason')}
+                    rows={2}
+                    value={payment.unpaidReason}
+                    onChange={(event) => payment.setUnpaidReason(event.target.value)}
+                    data-testid="repair.desk.handover.unpaidReason"
+                  />
+                ) : null}
                 {payLaterLines(payment, due).map((line) => (
                   <p
                     key={line.id}

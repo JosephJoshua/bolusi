@@ -452,7 +452,8 @@ Agreed with the owner before building payments. This replaces the paper cash
 book for repairs and starts the store's money ledger.
 
 - **Paid in full at pickup:** the phone goes back once what is left (Sisa) is
-  paid. Only an owner can let it go unpaid ("Bayar nanti", with a reason). It
+  paid. Only an owner can let it go unpaid ("Bayar nanti", with a reason), or the
+  counter within a konter's bon limit ("Servisan for konter", 2026-12-24). It
   then stays as a debt on the owners' unpaid list until the customer pays.
 - **Free repairs are owners'** (2026-10-28): a repaired servisan that totals
   Rp 0 and is not a warranty claim goes home only with an owner (the
@@ -1122,6 +1123,24 @@ Agreed with Joseph:
   prices and part costs (costs shown only to owners) and a "Belum ada harga" list help fill it.
 - Built in three steps: the list itself; the price at intake with the server floor; then
   suggestions, the gap list and the margin flag.
+
+## Servisan for konter (2026-12-24)
+
+Agreed with Joseph for customers who bring phones often, such as other shops (konter):
+
+- **Price:** staff always type it. There is no konter price list and no percentage. The screen only
+  shows what that konter really paid last time for the same phone and repair.
+- **Several phones at once:** the name and number are entered once, but every phone is its own
+  servisan with its own slip, handover and payment.
+- **Paying later:** within the konter's bon limit the counter hands a repaired phone over unpaid
+  with no owner asked. It is the limit the owner sets for goods in Jual, and goods and servisan
+  count toward it as one total per customer. Above it, or with bon past its due date, staff ask as
+  for any "Bayar nanti".
+  As built: the server refuses one phone above the limit (or without a phone number); several
+  handovers offline that add up past it are listed in Perlu dicek, as for goods. A servisan on bon
+  falls due after the category's bon days. The approver reads the limit and what is owed already.
+  A customer without a bon limit is unchanged: an unpaid servisan there is an owner's one-off word,
+  not bon.
 
 ## POS: selling goods (2026-12-01)
 

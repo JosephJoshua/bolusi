@@ -1605,6 +1605,7 @@ export function TicketPane({
         return (
           <HandoverDialog
             {...common}
+            now={now}
             ticket={row}
             customerName={row.customerName}
             onDone={() => {

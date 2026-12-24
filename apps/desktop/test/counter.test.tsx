@@ -849,7 +849,7 @@ describe('counter app over demo data', () => {
     expect(byTestId('repair.desk.handover.pay.line0.amount')).toHaveProperty('value', '15.000');
     fireEvent.click(byTestId('repair.desk.handover.payLater'));
     expect(byTestId('repair.desk.handover.asks').textContent).toBe(
-      'Perlu persetujuan pemilik toko.',
+      'Tulis alasannya, lalu minta persetujuan pemilik toko.',
     );
     expect(byTestId('repair.desk.handover.askPayLater')).toHaveProperty('disabled', true);
     fireEvent.click(byTestId('repair.desk.handover.payLater'));

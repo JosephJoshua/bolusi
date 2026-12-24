@@ -27,7 +27,7 @@ import { DAY_MS, LINK_ORDER_DAYS, QUOTE_NUMBER_PREFIX } from './constants.js';
 import type { QuoteOrderedPayload } from './operations.js';
 import { loadPrices, sellPrice } from './pricing.js';
 import { quoteStatus } from './machine.js';
-import { customerCategoryAt } from './rules.js';
+import { customerCategoryAt } from './bon-limit.js';
 import type { SalesDatabase } from './schema.js';
 
 type Db = Kysely<SalesDatabase & Pick<RepairDatabase, 'repairStorePrintSettings'>>;

@@ -818,7 +818,7 @@ function CustomerPane({
                           </li>
                         ) : null}
                         {owedRows.map((debt) => {
-                          const line = owedLine(debt, row.bonDays, now);
+                          const line = owedLine(debt, row, now);
                           const body = (
                             <>
                               <span className="flex min-w-0 flex-1 flex-col">

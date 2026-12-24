@@ -27,15 +27,18 @@ function debt(over: Partial<CustomerDebt>): CustomerDebt {
   };
 }
 
+/** A category's days, for a customer with or without a bon limit. */
+const terms = (bonDays: number, bonLimit = 0) => ({ bonDays, bonLimit });
+
 describe('a customer debt as their page lists it', () => {
   test('a sale on bon falls due by the category days and opens its sale', () => {
-    const line = owedLine(debt({}), 14, NOW);
+    const line = owedLine(debt({}), terms(14), NOW);
     expect(line).toMatchObject({
       label: `Bon ${keepCodeWhole('J-K7Q-0042')}`,
       overdue: false,
       saleId: 'd',
     });
-    expect(owedLine(debt({}), 2, NOW).overdue).toBe(true);
+    expect(owedLine(debt({}), terms(2), NOW).overdue).toBe(true);
   });
 
   test('a bon from before Bolusi falls due on its own day and opens nothing', () => {
@@ -44,7 +47,7 @@ describe('a customer debt as their page lists it', () => {
       documentLabel: 'Bon sebelum Bolusi',
       dueOn: NOW - DAY,
     });
-    expect(owedLine(opening, 30, NOW)).toMatchObject({
+    expect(owedLine(opening, terms(30), NOW)).toMatchObject({
       label: 'Bon sebelum Bolusi',
       overdue: true,
       saleId: null,
@@ -52,9 +55,16 @@ describe('a customer debt as their page lists it', () => {
     });
   });
 
+  test('a servisan falls due like any bon once the customer has a bon limit', () => {
+    const repair = debt({ documentKind: 'repair.ticket', documentLabel: 'K7Q-0010' });
+    expect(owedLine(repair, terms(2, 500_000), NOW).overdue).toBe(true);
+    // Without one it is an owner's one-off word, with no day to pay by.
+    expect(owedLine(repair, terms(2), NOW).overdue).toBe(false);
+  });
+
   test('Titipan spent past what was in it is owed with no due date', () => {
     const short = debt({ documentKind: 'customer_deposit', documentLabel: 'Titipan' });
-    expect(owedLine(short, 1, NOW)).toMatchObject({
+    expect(owedLine(short, terms(1), NOW)).toMatchObject({
       label: 'Kekurangan titipan',
       overdue: false,
       saleId: null,
@@ -74,7 +84,7 @@ describe('a customer debt as their page lists it', () => {
         }),
         debt({ documentKind: 'customer_deposit', documentId: 'c', documentLabel: 'Titipan' }),
       ],
-      14,
+      terms(14),
       null,
     );
     const lines = bill!.text.split('\n');

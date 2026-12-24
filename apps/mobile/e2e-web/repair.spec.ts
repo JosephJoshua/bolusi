@@ -519,6 +519,41 @@ test('the counter asks an owner to let a phone go unpaid; an owner does it with 
   await shoot(page, 'handover-pay-later');
 });
 
+test('the counter hands a phone over on bon within the customer’s limit, and asks above it', async ({
+  page,
+}) => {
+  for (const [bon, name] of [
+    ['10000', 'handover-bon-over'],
+    ['500000', 'handover-bon'],
+  ] as const) {
+    await page.goto(`/?screen=repair&state=counter&bon=${bon}`);
+    await toServisan(page);
+    await tap(page, 'repair.board.views.pickup');
+    await tap(page, 'repair.board.row.t-4');
+    await tap(page, 'repair.ticket.action.handover');
+    await tap(page, 'repair.handover.payLater');
+    await expect(page.getByTestId('repair.handover.bon')).toContainText('batas bon');
+    const asks = page.getByTestId('repair.handover.askPayLater');
+    await expect(asks).toHaveCount(name === 'handover-bon' ? 0 : 1);
+    await shoot(page, name);
+    if (name === 'handover-bon-over') {
+      await fill(page, 'repair.handover.unpaidReason', 'Bayar hari Jumat');
+      await asks.scrollIntoViewIfNeeded();
+      await shoot(page, 'handover-bon-ask');
+      await asks.click();
+      await expect(asks).toHaveCount(0);
+      await page.waitForTimeout(400);
+      await shoot(page, 'handover-bon-waiting');
+    }
+  }
+  await tickHandoverChecks(page);
+  await tap(page, 'repair.handover.photo.press');
+  await tap(page, 'repair.handover.signature.press');
+  await shoot(page, 'handover-bon-ready');
+  await tap(page, 'repair.handover.primary');
+  await expect(page.getByTestId('repair.handover.primary')).toHaveCount(0);
+});
+
 test('a cancelled servisan gives back the DP less its fee, with nothing to pay', async ({
   page,
 }) => {

@@ -6,21 +6,19 @@
 //   when they last came; the screens search, sort and page it on the device.
 // - `customer`: one customer with the terms they buy at and who last changed their details.
 // - `customerSales`: what one customer bought here, newest first.
-// - `customerBons`: the money documents a customer can owe on besides servisan, for their debts.
-import { sql, type Kysely } from 'kysely';
+// - `customerBons`: the money documents a customer can owe on as bon, for their debts.
 import { z } from 'zod';
 
 import type { QueryContext, QueryPage } from '@bolusi/core';
 import { zMediaRef, zUuid, type MediaRef } from '@bolusi/schemas';
 
-import { DEPOSIT_DOCUMENT_KIND, SYSTEM_ACCOUNT } from '../money/constants.js';
-import type { MoneyDatabase } from '../money/schema.js';
+import { DEPOSIT_DOCUMENT_KIND } from '../money/constants.js';
 import { REPAIR_PERMISSION } from '../repair/constants.js';
 import { REPAIR_DOCUMENT_KIND } from '../repair/money-document.js';
 import { userNames } from '../shared/user-names.js';
 import { OPENING_BON_DOCUMENT_KIND, SALES_DOCUMENT_KIND, SALES_PERMISSION } from './constants.js';
 import type { JoinedRecord } from '../repair/queries.js';
-import { customerRecords, underKept, type CustomerRecords } from '../shared/same-customer.js';
+import { customerRecords, type CustomerRecords } from '../shared/same-customer.js';
 import { termsOfCustomers, type CustomerTermsRow } from './queries.js';
 import type { SalesDatabase } from './schema.js';
 
@@ -54,35 +52,6 @@ export interface CustomerListRow {
 
 async function termsOf(qctx: Qctx, ids: readonly string[]): Promise<Map<string, CustomerTermsRow>> {
   return new Map((await termsOfCustomers(qctx, ids)).map((row) => [row.customerId, row]));
-}
-
-/**
- * What each customer still owes on their servisan here: the receivable left on each servisan's
- * money document (taken home before it was paid in full). Read from the ledger, like bon.
- */
-async function repairOwedOf(qctx: Qctx, storeId: string): Promise<ReadonlyMap<string, number>> {
-  const db = qctx.db as unknown as Kysely<SalesDatabase & MoneyDatabase>;
-  const rows = await db
-    .selectFrom('moneyLines')
-    .innerJoin('repairTickets', 'repairTickets.id', 'moneyLines.documentId')
-    .select([
-      'repairTickets.customerId as customerId',
-      'moneyLines.documentId as documentId',
-      sql<string | number>`COALESCE(SUM(money_lines.debit - money_lines.credit), 0)`.as('owed'),
-    ])
-    .where('moneyLines.storeId', '=', storeId)
-    .where('moneyLines.account', '=', SYSTEM_ACCOUNT.receivable)
-    .where('moneyLines.documentKind', '=', REPAIR_DOCUMENT_KIND)
-    .where('repairTickets.tenantId', '=', qctx.tenantId)
-    .groupBy(['repairTickets.customerId', 'moneyLines.documentId'])
-    .execute();
-  const owed = new Map<string, number>();
-  // A DP paid ahead on a servisan still in work is money held, not a debt: only what is owed counts.
-  for (const row of rows) {
-    const amount = Number(row.owed);
-    if (amount > 0) owed.set(row.customerId, (owed.get(row.customerId) ?? 0) + amount);
-  }
-  return owed;
 }
 
 /** How often each customer came and when last, under the record they are kept under. */
@@ -155,7 +124,6 @@ async function customersHandler(
     qctx,
     customers.map((row) => row.id),
   );
-  const repairOwed = underKept(await repairOwedOf(qctx, storeId), records);
   const rows = customers.map((row): CustomerListRow => {
     const repair = repairs.get(row.id);
     const sale = purchases.get(row.id);
@@ -169,7 +137,7 @@ async function customersHandler(
       lastAt: Math.max(Number(row.createdAt), repair?.last ?? 0, sale?.last ?? 0),
       lastRepairAt: Math.max(Number(row.createdAt), repair?.last ?? 0),
       bonOwed: terms.get(row.id)?.bonOwed ?? 0,
-      owed: (terms.get(row.id)?.bonOwed ?? 0) + (repairOwed.get(row.id) ?? 0),
+      owed: terms.get(row.id)?.owed ?? 0,
       bonLimit: terms.get(row.id)?.bonLimit ?? 0,
       deposit: terms.get(row.id)?.deposit ?? 0,
       joined: joined
@@ -401,9 +369,9 @@ export interface CustomerBonRow {
 }
 
 /**
- * The money documents a customer of this store can owe on outside servisan: each of their sales
- * (bon), each bon from before Bolusi, and their Titipan (owed once two phones offline spent past
- * it). Kas's open balances are kept to these for their page and for "Lunasi bon".
+ * The money documents a customer of this store can owe on as bon: each of their sales, each bon
+ * from before Bolusi, their Titipan (owed once two phones offline spent past it), and with a bon
+ * limit their servisan too (`CustomerTermsRow.bonOwed`). Kas's open balances are kept to these for their page and for "Lunasi bon".
  */
 async function customerBonsHandler(
   input: z.output<typeof customerSalesInput>,
@@ -411,6 +379,17 @@ async function customerBonsHandler(
 ): Promise<QueryPage<CustomerBonRow>> {
   const storeId = qctx.storeId ?? '';
   const mine = (await customerRecords(qctx.db, storeId)).all(input.customerId);
+  const kept = mine[0] ?? input.customerId;
+  const hasLimit = ((await termsOf(qctx, [kept])).get(kept)?.bonLimit ?? 0) > 0;
+  const repairs = hasLimit
+    ? await qctx.db
+        .selectFrom('repairTickets')
+        .select('id')
+        .where('tenantId', '=', qctx.tenantId)
+        .where('storeId', '=', storeId)
+        .where('customerId', 'in', [...mine])
+        .execute()
+    : [];
   const sales = await qctx.db
     .selectFrom('salesSales')
     .select('id')
@@ -437,7 +416,12 @@ async function customerBonsHandler(
         documentId: bon.id,
         dueOn: Number(bon.dueOn),
       })),
-      { documentKind: DEPOSIT_DOCUMENT_KIND, documentId: mine[0] ?? input.customerId, dueOn: null },
+      ...repairs.map((ticket) => ({
+        documentKind: REPAIR_DOCUMENT_KIND,
+        documentId: ticket.id,
+        dueOn: null,
+      })),
+      { documentKind: DEPOSIT_DOCUMENT_KIND, documentId: kept, dueOn: null },
     ],
     nextCursor: null,
   };
