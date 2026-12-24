@@ -1360,6 +1360,7 @@
     "out": {
       "bill": "tagihan supplier",
       "salary": "gaji",
+      "thr": "THR",
       "recurring": "biaya rutin",
       "stock": "belanja barang",
       "costs": "biaya harian",
@@ -1396,6 +1397,7 @@
     "comingTotal": "Jumlah 30 hari",
     "comingNone": "Tidak ada tagihan, gaji, atau biaya rutin dalam 30 hari.",
     "salary": "Gaji {count} karyawan",
+    "thr": "THR {count} karyawan",
     "bills": "{count} tagihan",
     "supplier": "Supplier",
     "recurring": "Biaya rutin",

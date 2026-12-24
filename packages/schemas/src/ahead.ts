@@ -6,7 +6,15 @@ import { z } from 'zod';
 import { zStoreDay } from './ai.js';
 
 /** What money goes out for, in the forecast. */
-export const AHEAD_OUTS = ['bill', 'salary', 'recurring', 'stock', 'costs', 'owner'] as const;
+export const AHEAD_OUTS = [
+  'bill',
+  'salary',
+  'thr',
+  'recurring',
+  'stock',
+  'costs',
+  'owner',
+] as const;
 export type AheadOut = (typeof AHEAD_OUTS)[number];
 
 /** The steps an owner is offered. */
@@ -96,7 +104,7 @@ export const AheadSpendRes = z.object({
       /** The largest payment to come by then; null when there is none. */
       next: z
         .object({
-          kind: z.enum(['bill', 'salary', 'recurring']),
+          kind: z.enum(['bill', 'salary', 'thr', 'recurring']),
           dueOn: zStoreDay,
           amount: zRupiah,
           name: z.string().nullable(),
@@ -130,13 +138,13 @@ export const AheadRes = z.object({
   causes: z.array(z.object({ kind: z.enum(AHEAD_OUTS), amount: zRupiah })),
   /** A usual week, as estimated; null before `ready`. */
   week: z.object({ income: zRupiah, costs: zRupiah, stock: zRupiah, owner: zRupiah }).nullable(),
-  /** Bills, pay and Biaya rutin to pay, in the order they fall due. */
+  /** Bills, pay, THR and Biaya rutin to pay, in the order they fall due. */
   coming: z.array(
     z.object({
-      kind: z.enum(['bill', 'salary', 'recurring']),
+      kind: z.enum(['bill', 'salary', 'thr', 'recurring']),
       dueOn: zStoreDay,
       amount: zRupiah,
-      /** The supplier or the cost; null for pay, which is everyone's of that day. */
+      /** The supplier or the cost; null for pay and THR, which are everyone's of that day. */
       name: z.string().nullable(),
       /** Bills of one supplier on one day, or people paid. */
       count: z.number().int(),

@@ -23,6 +23,8 @@ export const PAY_REPAYMENT_ENTITY = 'pay_repayment' as const;
 export const PAY_PAYOUT_ENTITY = 'pay_payout' as const;
 /** Commission an owner added or took off by hand, with a reason. */
 export const PAY_ADJUSTMENT_ENTITY = 'pay_adjustment' as const;
+/** A THR or a bonus given to one person. */
+export const PAY_EXTRA_ENTITY = 'pay_extra' as const;
 /** One clock in or out ("Absen"), with its photo. */
 export const PAY_ATTENDANCE_ENTITY = 'pay_attendance' as const;
 /** A store's attendance setting: its start time and its spot. Id = store id. */
@@ -46,6 +48,8 @@ export const PAY_TABLE = {
   repayments: 'pay_repayments',
   payouts: 'pay_payouts',
   adjustments: 'pay_adjustments',
+  thrTerms: 'pay_thr_terms',
+  extras: 'pay_extras',
   attendance: 'pay_attendance',
   storeAttendance: 'pay_store_attendance',
   leaves: 'pay_leaves',
@@ -79,6 +83,12 @@ export const PAY_OP = {
   salaryPaid: 'pay.salary_paid',
   payoutVoided: 'pay.payout_voided',
   commissionAdjusted: 'pay.commission_adjusted',
+  /** An owner sets whose holiday someone's THR goes with, and their first day of work. */
+  thrTermsSet: 'pay.thr_terms_set',
+  /** THR paid, or a bonus: paid now, or waiting for the next month's pay. */
+  extraRecorded: 'pay.extra_recorded',
+  /** A THR or bonus given by mistake, cancelled. */
+  extraVoided: 'pay.extra_voided',
   /** Someone clocks in or out at the store with a photo of themselves ("Absen"). */
   clocked: 'pay.attendance_clocked',
   /** An owner sets the store's start time and its spot, which clocking is compared to. */

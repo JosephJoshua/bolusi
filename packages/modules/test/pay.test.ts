@@ -14,6 +14,7 @@ import {
   bpjsFigures,
   commissionOn,
   NO_BPJS,
+  NO_EXTRAS,
   NO_TAX_CONTEXT,
   pasal17,
   payableMonth,
@@ -151,6 +152,7 @@ describe('commission figures', () => {
         kasbon: 1_000_000,
         bpjs: NO_BPJS,
         tax: NO_TAX_CONTEXT,
+        extras: NO_EXTRAS,
       }),
     ).toEqual({
       salary: 3_000_000,
@@ -161,6 +163,7 @@ describe('commission figures', () => {
       taxGross: 0,
       taxPension: 0,
       taxMethod: 'ter',
+      bonus: 0,
       deduction: 300_000,
       paid: 2_880_000,
     });
@@ -173,6 +176,7 @@ describe('commission figures', () => {
         kasbon: 1_000_000,
         bpjs: NO_BPJS,
         tax: NO_TAX_CONTEXT,
+        extras: NO_EXTRAS,
       }),
     ).toEqual({
       salary: 200_000,
@@ -183,6 +187,7 @@ describe('commission figures', () => {
       taxGross: 0,
       taxPension: 0,
       taxMethod: 'ter',
+      bonus: 0,
       deduction: 200_000,
       paid: 0,
     });
@@ -194,6 +199,7 @@ describe('commission figures', () => {
         kasbon: 0,
         bpjs: NO_BPJS,
         tax: NO_TAX_CONTEXT,
+        extras: NO_EXTRAS,
       }),
     ).toEqual({
       salary: 0,
@@ -204,6 +210,7 @@ describe('commission figures', () => {
       taxGross: 0,
       taxPension: 0,
       taxMethod: 'ter',
+      bonus: 0,
       deduction: 0,
       paid: 0,
     });

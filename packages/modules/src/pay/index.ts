@@ -9,6 +9,19 @@ export {
   type CommissionBalance,
   type EarnedServisan,
 } from './commission.js';
+export {
+  holidayFrom,
+  monthsWorked,
+  NO_EXTRAS,
+  THR_HOLIDAYS,
+  thrAmount,
+  thrDue,
+  type PayoutExtras,
+  type ThrDue,
+  type ThrHoliday,
+  type ThrTerms,
+} from './thr.js';
+export { openExtras } from './extras-records.js';
 export { payoutFigures, type PayoutFigures } from './commands.js';
 export {
   BPJS_DEFAULT_RATES,

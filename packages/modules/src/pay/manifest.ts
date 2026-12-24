@@ -3,6 +3,8 @@ import { defineModule, type ModuleDefinition, type ModuleManifest } from '@bolus
 
 import {
   payAdjustmentsTable,
+  payExtrasTable,
+  payThrTermsTable,
   payAdvancesTable,
   payBpjsSettingsTable,
   payBpjsTermsTable,
@@ -32,6 +34,14 @@ import {
   adjustCommissionInput,
   giveAdvanceHandler,
   giveAdvanceInput,
+  giveBonusHandler,
+  giveBonusInput,
+  payThrHandler,
+  payThrInput,
+  setThrTermsHandler,
+  setThrTermsInput,
+  voidExtraHandler,
+  voidExtraInput,
   kasbonFromDepositHandler,
   kasbonFromDepositInput,
   payMonthHandler,
@@ -81,11 +91,13 @@ import {
   openingKasbonsQuery,
   kasbonQuery,
   advancesByIdQuery,
+  extrasByIdQuery,
   repaymentsByIdQuery,
   payoutsByIdQuery,
   payMonthDueQuery,
   payPeopleQuery,
   payPersonQuery,
+  thrToPayQuery,
 } from './queries.js';
 import { PAY_REFUSALS } from './rules.js';
 import type { PayDatabase } from './schema.js';
@@ -121,7 +133,7 @@ export const PAY_PERMISSIONS = {
     isDangerous: true,
     decision: true,
     description:
-      'Can set staff salaries and commission rates, change commission by hand, cancel pay records and write off kasbon.',
+      'Can set staff salaries and commission rates, change commission by hand, give THR and bonuses, cancel pay records and write off kasbon.',
   },
   [PAY_PERMISSION.managePayroll]: {
     scope: 'tenant',
@@ -164,6 +176,8 @@ export const payModuleManifest = {
       [PAY_TABLE.repayments]: payRepaymentsTable,
       [PAY_TABLE.payouts]: payPayoutsTable,
       [PAY_TABLE.adjustments]: payAdjustmentsTable,
+      [PAY_TABLE.thrTerms]: payThrTermsTable,
+      [PAY_TABLE.extras]: payExtrasTable,
       [PAY_TABLE.attendance]: payAttendanceTable,
       [PAY_TABLE.storeAttendance]: payStoreAttendanceTable,
       [PAY_TABLE.leaves]: payLeavesTable,
@@ -222,6 +236,14 @@ export const payModuleManifest = {
     voidAdvance: { permission: P.manage, input: voidInput, handler: voidAdvanceHandler },
     voidRepayment: { permission: P.manage, input: voidInput, handler: voidRepaymentHandler },
     payMonth: { permission: P.pay, input: payMonthInput, handler: payMonthHandler },
+    setThrTerms: {
+      permission: P.manage,
+      input: setThrTermsInput,
+      handler: setThrTermsHandler,
+    },
+    payThr: { permission: P.manage, input: payThrInput, handler: payThrHandler },
+    giveBonus: { permission: P.manage, input: giveBonusInput, handler: giveBonusHandler },
+    voidExtra: { permission: P.manage, input: voidExtraInput, handler: voidExtraHandler },
     voidPayout: { permission: P.manage, input: voidPayoutInput, handler: voidPayoutHandler },
     clock: { permission: P.clock, input: clockInput, handler: clockHandler },
     setAttendance: {
@@ -260,9 +282,11 @@ export const payModuleManifest = {
     kasbonBalances: kasbonBalancesQuery,
     openingKasbons: openingKasbonsQuery,
     advancesById: advancesByIdQuery,
+    extrasById: extrasByIdQuery,
     repaymentsById: repaymentsByIdQuery,
     payoutsById: payoutsByIdQuery,
     bpjsSetting: bpjsSettingQuery,
+    thrToPay: thrToPayQuery,
     attendanceSetting: attendanceSettingQuery,
     attendanceToday: attendanceTodayQuery,
     attendance: attendanceQuery,

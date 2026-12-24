@@ -21,6 +21,7 @@ import { StyleSheet, View } from 'react-native';
 import { AmountField, Line } from '../../money/screens/KasSteps.js';
 import { drawerSourceLabel } from '../../money/kas.js';
 import { type DiscardGuard } from '../../screen-kit/index.js';
+import { DayField } from '../../screen-kit/screens/day-field.js';
 import { useDiscardConfirm } from '../../screen-kit/screens/discard.js';
 import { PickField, PickStep } from '../../screen-kit/screens/pick.js';
 import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js';
@@ -28,18 +29,29 @@ import { FlowScreen, type ScreenChrome } from '../../screen-kit/screens/views.js
 import { MAX_PAY_NOTE } from '../constants.js';
 import {
   useAdjustForm,
+  useBonusForm,
   useKasbonForm,
   usePayMonthForm,
+  usePayThrForm,
   useRepayForm,
   useStoreCommissionForm,
   useTermsForm,
+  useThrTermsForm,
   useUndoForm,
   type PayAccountChoice,
   type PayUndo,
   type StoreRates,
 } from '../forms.js';
 import { usePayRuntime } from '../runtime.js';
-import { monthText, nameWhole, taxHowLine, undoCopy } from '../statement-view.js';
+import {
+  holidayName,
+  monthText,
+  nameWhole,
+  taxHowLine,
+  thrFacts,
+  undoCopy,
+} from '../statement-view.js';
+import { THR_HOLIDAYS, type ThrDue, type ThrHoliday, type ThrTerms } from '../thr.js';
 import { tpay } from '../i18n.js';
 import type { BpjsSettingRow, PayStatement, PayTerms } from '../queries.js';
 import { BPJS_PROGRAMMES, type BpjsTerms } from '../bpjs.js';
@@ -436,6 +448,13 @@ export function PayMonthStep({
           value={formatMoney(figures.commission)}
           testID={`${testID}.commission`}
         />
+        {figures.bonus > 0 ? (
+          <Line
+            label={tpay('pay.payout.bonus')}
+            value={formatMoney(figures.bonus)}
+            testID={`${testID}.bonus`}
+          />
+        ) : null}
         {figures.bpjs > 0 ? (
           <Line
             label={tpay('pay.payout.bpjs')}
@@ -875,6 +894,220 @@ export function AdjustStep({
           testID={`${testID}.reason`}
         />
       </View>
+    </FlowScreen>
+  );
+}
+
+// ── THR and bonus ─────────────────────────────────────────────────────────────────────────────
+
+export function ThrTermsStep({
+  chrome,
+  userId,
+  name,
+  terms,
+  now,
+  onDone,
+  onCancel,
+  onRegisterDiscardGuard,
+  testID = 'pay.thrTerms',
+}: StepProps & {
+  readonly userId: string;
+  readonly name: string;
+  readonly terms: ThrTerms | null;
+  readonly now: number;
+  readonly onDone: () => void;
+}): React.JSX.Element {
+  const form = useThrTermsForm(userId, terms, onDone);
+  const leave = useStepLeave(form.dirty, { chrome, onCancel, onRegisterDiscardGuard }, testID);
+  const { runner, missing } = form;
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tpay('pay.thr.formTitle', { name: nameWhole(name) })}
+      onBack={leave.onBack}
+      overlay={leave.overlay}
+      primaryLabel={tpay('pay.thr.save')}
+      onPrimary={form.submit}
+      primaryDisabled={missing !== null}
+      primaryHint={missing === null ? undefined : tpay(missing)}
+      busy={runner.busy}
+      errorCode={runner.errorCode}
+      onClearError={runner.clearError}
+      testID={testID}
+    >
+      <Text style={styles.fieldLabel}>{tpay('pay.thr.forHoliday')}</Text>
+      <SegmentedControl<ThrHoliday>
+        options={THR_HOLIDAYS.map((holiday) => ({ value: holiday, label: holidayName(holiday) }))}
+        value={form.holiday}
+        onChange={form.setHoliday}
+        testID={`${testID}.holiday`}
+      />
+      <View style={styles.gap}>
+        <DayField
+          label={tpay('pay.thr.startDay')}
+          value={form.startAt}
+          onChange={form.setStartAt}
+          now={now}
+          max={now}
+          years
+          testID={`${testID}.startDay`}
+        />
+        <Text style={styles.hint}>{tpay('pay.thr.formHint')}</Text>
+      </View>
+    </FlowScreen>
+  );
+}
+
+export function PayThrStep({
+  chrome,
+  userId,
+  name,
+  due,
+  taxOn,
+  onDone,
+  onCancel,
+  onRegisterDiscardGuard,
+  testID = 'pay.payThr',
+}: StepProps & {
+  readonly userId: string;
+  readonly name: string;
+  readonly due: ThrDue;
+  readonly taxOn: boolean;
+  readonly onDone: () => void;
+}): React.JSX.Element {
+  const form = usePayThrForm(userId, due, onDone);
+  const leave = useStepLeave(form.dirty, { chrome, onCancel, onRegisterDiscardGuard }, testID);
+  const { runner, missing } = form;
+  const facts = thrFacts(due);
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tpay('pay.thr.payTitle', { name: nameWhole(name) })}
+      onBack={leave.onBack}
+      overlay={leave.overlay}
+      primaryLabel={tpay('pay.payout.save', { amount: formatMoney(form.amount ?? 0) })}
+      onPrimary={form.submit}
+      primaryDisabled={missing !== null}
+      primaryHint={missing === null ? undefined : tpay(missing)}
+      busy={runner.busy}
+      errorCode={runner.errorCode}
+      onClearError={runner.clearError}
+      testID={testID}
+    >
+      <View style={styles.sum}>
+        <Line label={tpay('pay.thr.forHoliday')} value={facts.holiday} />
+        <Line label={tpay('pay.thr.byRule')} value={facts.amount} testID={`${testID}.rule`} />
+        <Text style={styles.hint}>{facts.basis}</Text>
+      </View>
+      <View style={styles.gap}>
+        <AmountField
+          label={tpay('pay.thr.payAmount')}
+          digits={form.digits}
+          onChange={form.setDigits}
+          testID={`${testID}.amount`}
+        />
+        {taxOn ? <Text style={styles.hint}>{tpay('pay.thr.taxHint')}</Text> : null}
+      </View>
+      {form.changed ? (
+        <View style={styles.gap}>
+          <TextInput
+            label={tpay('pay.thr.note')}
+            value={form.note}
+            onChangeText={form.setNote}
+            maxLength={MAX_PAY_NOTE}
+            testID={`${testID}.note`}
+          />
+        </View>
+      ) : null}
+      <AccountChips
+        label={tpay('pay.payout.from')}
+        accounts={form.accounts}
+        value={form.account}
+        onChange={form.setAccount}
+        testID={`${testID}.accounts`}
+      />
+    </FlowScreen>
+  );
+}
+
+export function BonusStep({
+  chrome,
+  userId,
+  name,
+  taxOn,
+  onDone,
+  onCancel,
+  onRegisterDiscardGuard,
+  testID = 'pay.bonus',
+}: StepProps & {
+  readonly userId: string;
+  readonly name: string;
+  readonly taxOn: boolean;
+  readonly onDone: (when: 'now' | 'pay') => void;
+}): React.JSX.Element {
+  const form = useBonusForm(userId, onDone);
+  const leave = useStepLeave(form.dirty, { chrome, onCancel, onRegisterDiscardGuard }, testID);
+  const { runner, amount, missing } = form;
+  return (
+    <FlowScreen
+      chrome={chrome}
+      title={tpay('pay.bonus.title', { name: nameWhole(name) })}
+      onBack={leave.onBack}
+      overlay={leave.overlay}
+      primaryLabel={
+        amount === null || amount === 0
+          ? tpay('pay.bonus.saveEmpty')
+          : tpay(form.when === 'now' ? 'pay.payout.save' : 'pay.bonus.saveLater', {
+              amount: formatMoney(amount),
+            })
+      }
+      onPrimary={form.submit}
+      primaryDisabled={missing !== null}
+      primaryHint={missing === null ? undefined : tpay(missing)}
+      busy={runner.busy}
+      errorCode={runner.errorCode}
+      onClearError={runner.clearError}
+      testID={testID}
+    >
+      <AmountField
+        label={tpay('pay.bonus.amount')}
+        digits={form.digits}
+        onChange={form.setDigits}
+        testID={`${testID}.amount`}
+      />
+      <View style={styles.gap}>
+        <TextInput
+          label={tpay('pay.bonus.reason')}
+          value={form.reason}
+          onChangeText={form.setReason}
+          maxLength={MAX_PAY_NOTE}
+          testID={`${testID}.reason`}
+        />
+      </View>
+      <View style={styles.gap}>
+        <Text style={styles.fieldLabel}>{tpay('pay.bonus.when')}</Text>
+        <SegmentedControl<'now' | 'pay'>
+          options={[
+            { value: 'now', label: tpay('pay.bonus.now') },
+            { value: 'pay', label: tpay('pay.bonus.withPay') },
+          ]}
+          value={form.when}
+          onChange={form.setWhen}
+          testID={`${testID}.when`}
+        />
+        {taxOn && form.when === 'now' ? (
+          <Text style={styles.hint}>{tpay('pay.thr.taxHint')}</Text>
+        ) : null}
+      </View>
+      {form.when === 'now' ? (
+        <AccountChips
+          label={tpay('pay.payout.from')}
+          accounts={form.accounts}
+          value={form.account}
+          onChange={form.setAccount}
+          testID={`${testID}.accounts`}
+        />
+      ) : null}
     </FlowScreen>
   );
 }

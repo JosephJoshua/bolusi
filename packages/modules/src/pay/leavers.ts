@@ -28,7 +28,7 @@ export interface PayRecordReads {
 
 /**
  * When `userId` last had anything to do with pay at this store up to `until`: terms set for them,
- * kasbon given or repaid, a payout, a change by hand, or a servisan or sale that earned them
+ * kasbon given or repaid, a payout, a change by hand, a THR or bonus, or a servisan or sale that earned them
  * commission.
  * Null when they never did: then nothing says they worked here.
  */
@@ -84,7 +84,15 @@ export async function lastPayRecord(
     .where('userId', '=', userId)
     .where('createdAt', '<=', until)
     .executeTakeFirst();
-  for (const row of [terms, advances, repayments, payouts, adjustments]) {
+  const extras = await db
+    .selectFrom('payExtras')
+    .select((eb) => eb.fn.max('createdAt').as('at'))
+    .where('tenantId', '=', scope.tenantId)
+    .where('storeId', '=', scope.storeId)
+    .where('userId', '=', userId)
+    .where('createdAt', '<=', until)
+    .executeTakeFirst();
+  for (const row of [terms, advances, repayments, payouts, adjustments, extras]) {
     if (row?.at != null) times.push(Number(row.at));
   }
   const servisan = earned ?? (await earnedServisan(db, scope, { until, technicianId: userId }));
@@ -96,14 +104,20 @@ export async function lastPayRecord(
 
 /**
  * Whether someone no longer active is still listed in Gaji: they worked here (`last`, from
- * `lastPayRecord`), and kasbon is still owed, commission is owed either way, or they left recently
+ * `lastPayRecord`), and kasbon is still owed, commission is owed either way, a bonus
+ * waits for their last pay, or they left recently
  * enough that a last payout may be due.
  */
 export function formerStillListed(
   last: number | null,
-  owed: { readonly kasbon: number; readonly commission: number },
+  owed: { readonly kasbon: number; readonly commission: number; readonly bonus?: number },
   at: number,
 ): boolean {
   if (last === null) return false;
-  return owed.kasbon > 0 || owed.commission !== 0 || at - last <= LEFT_RECENTLY_MS;
+  return (
+    owed.kasbon > 0 ||
+    owed.commission !== 0 ||
+    (owed.bonus ?? 0) > 0 ||
+    at - last <= LEFT_RECENTLY_MS
+  );
 }

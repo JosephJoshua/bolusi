@@ -71,9 +71,14 @@ export function shiftMonth(month: CalendarMonth, delta: number): CalendarMonth {
   return { year: Math.floor(index / 12), month: (index % 12) + 1 };
 }
 
+/** "Desember". */
+export function monthName(month: CalendarMonth): string {
+  return t(MONTH_KEYS[month.month - 1]!);
+}
+
 /** "Desember 2026". */
 export function monthTitle(month: CalendarMonth): string {
-  return `${t(MONTH_KEYS[month.month - 1]!)} ${String(month.year)}`;
+  return `${monthName(month)} ${String(month.year)}`;
 }
 
 /** The column heads, Monday first: "Sen" … "Min". */

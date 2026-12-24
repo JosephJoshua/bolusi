@@ -222,6 +222,7 @@ test('Gaji and kasbon while the store works offline: everyone owes and is paid w
           kasbon: kasbon.balance,
           bpjs: statement.bpjs,
           tax: statement.tax,
+          extras: statement.extras,
         });
         const done = await tried(() =>
           owner.pay(

@@ -63,6 +63,7 @@ export {
   dayAllowed,
   dayStart,
   monthAllowed,
+  monthName,
   monthOf,
   monthTitle,
   shiftMonth,

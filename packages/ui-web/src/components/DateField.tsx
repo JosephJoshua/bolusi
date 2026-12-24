@@ -7,6 +7,7 @@ import {
   dayAllowed,
   dayStart,
   monthAllowed,
+  monthName,
   monthOf,
   monthTitle,
   shiftMonth,
@@ -25,6 +26,8 @@ import { FieldFrame, controlClass } from './Field.js';
 export interface MonthGridLabels {
   readonly previous: string;
   readonly next: string;
+  /** Present ⇒ a year row over the month's, for a day that may be years back. */
+  readonly years?: { readonly previous: string; readonly next: string } | undefined;
 }
 
 /** How a day reads on its own: "Kemarin", "14 Des 2026". */
@@ -83,45 +86,52 @@ export function MonthGrid({
     const last = storeClock(storeTime(next.year, next.month + 1, 0)).day;
     setFocus(stepDay(storeTime(next.year, next.month, Math.min(clock.day, last)), 0, bounds));
   };
-  const before = shiftMonth(month, -1);
-  const after = shiftMonth(month, 1);
-  const canBefore = monthAllowed(before, bounds);
-  const canAfter = monthAllowed(after, bounds);
   const from = range?.from == null ? null : dayStart(range.from);
   const to = range?.to == null ? null : dayStart(range.to);
-  const arrow =
+  const arrowClass =
     'flex size-9 cursor-pointer items-center justify-center rounded-sm text-text hover:bg-surface-alt focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-default disabled:text-text-disabled disabled:hover:bg-transparent';
+  const { years } = labels;
+  const arrow = (name: string, label: string, months: number) => {
+    const to = shiftMonth(month, months);
+    const Icon = months < 0 ? ChevronLeft : ChevronRight;
+    return (
+      <button
+        type="button"
+        aria-label={label}
+        disabled={!monthAllowed(to, bounds)}
+        onClick={() => showMonth(to)}
+        className={arrowClass}
+        data-testid={testId === undefined ? undefined : `${testId}.${name}`}
+      >
+        <Icon size={18} aria-hidden />
+      </button>
+    );
+  };
 
   return (
     <div className="flex flex-col gap-1" data-testid={testId}>
+      {years === undefined ? null : (
+        <div className="flex items-center gap-1">
+          {arrow('previousYear', years.previous, -12)}
+          <p
+            className="flex-1 text-center text-body font-semibold text-text"
+            data-testid={testId === undefined ? undefined : `${testId}.year`}
+          >
+            {String(month.year)}
+          </p>
+          {arrow('nextYear', years.next, 12)}
+        </div>
+      )}
       <div className="flex items-center gap-1">
-        <button
-          type="button"
-          aria-label={labels.previous}
-          disabled={!canBefore}
-          onClick={() => showMonth(before)}
-          className={arrow}
-          data-testid={testId === undefined ? undefined : `${testId}.previous`}
-        >
-          <ChevronLeft size={18} aria-hidden />
-        </button>
+        {arrow('previous', labels.previous, -1)}
         <p
           aria-live="polite"
           className="flex-1 text-center text-body font-semibold text-text"
           data-testid={testId === undefined ? undefined : `${testId}.title`}
         >
-          {monthTitle(month)}
+          {years === undefined ? monthTitle(month) : monthName(month)}
         </p>
-        <button
-          type="button"
-          aria-label={labels.next}
-          disabled={!canAfter}
-          onClick={() => showMonth(after)}
-          className={arrow}
-          data-testid={testId === undefined ? undefined : `${testId}.next`}
-        >
-          <ChevronRight size={18} aria-hidden />
-        </button>
+        {arrow('next', labels.next, 1)}
       </div>
       <table
         role="grid"

@@ -10,6 +10,7 @@ import {
   PAY_ADVANCE_ENTITY,
   PAY_BUSINESS_ENTITY,
   PAY_EMPLOYEE_ENTITY,
+  PAY_EXTRA_ENTITY,
   PAY_PAYOUT_ENTITY,
   PAY_REPAYMENT_ENTITY,
   PAY_STORE_ATTENDANCE_ENTITY,
@@ -200,11 +201,52 @@ export const payPayoutsTable: ProjectionTableManifest = {
     pph21: 'integer',
     tax_gross: 'integer',
     tax_pension: 'integer',
+    bonus: 'integer',
+    extras_json: 'text',
   },
   primaryKey: ['id'],
   entityType: PAY_PAYOUT_ENTITY,
   entityIdColumn: 'id',
-  projectionVersion: 3,
+  projectionVersion: 4,
+};
+
+export const payThrTermsTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    user_id: 'text',
+    holiday: 'text',
+    start_day: 'text',
+    set_by: 'text',
+    set_at: 'integer',
+  },
+  primaryKey: ['id'],
+  entityType: PAY_EMPLOYEE_ENTITY,
+  entityIdColumn: 'user_id',
+  projectionVersion: 1,
+};
+
+export const payExtrasTable: ProjectionTableManifest = {
+  columns: {
+    id: 'text',
+    tenant_id: 'text',
+    store_id: 'text',
+    user_id: 'text',
+    kind: 'text',
+    amount: 'integer',
+    account: 'text',
+    note: 'text',
+    holiday: 'text',
+    holiday_day: 'text',
+    created_by: 'text',
+    created_at: 'integer',
+    ...VOID_COLUMNS,
+  },
+  primaryKey: ['id'],
+  entityType: PAY_EXTRA_ENTITY,
+  entityIdColumn: 'id',
+  projectionVersion: 1,
 };
 
 export const payAdjustmentsTable: ProjectionTableManifest = {
@@ -414,6 +456,8 @@ export const paidApplier: Applier = async (db, op) => {
     pph21?: number;
     taxGross?: number;
     taxPension?: number;
+    bonus?: number;
+    extraIds?: readonly string[];
   }>(op);
   await db
     .insertInto('payPayouts')
@@ -440,6 +484,56 @@ export const paidApplier: Applier = async (db, op) => {
       pph21: payload.pph21 ?? 0,
       taxGross: payload.taxGross ?? 0,
       taxPension: payload.taxPension ?? 0,
+      // Versions 1 to 4 came before THR and bonus.
+      bonus: payload.bonus ?? 0,
+      extrasJson: canonicalJson(payload.extraIds ?? []),
+    })
+    .execute();
+};
+
+export const thrTermsSetApplier: Applier = async (db, op) => {
+  const payload = payloadOf<{ holiday: string; startDay: string }>(op);
+  await db
+    .insertInto('payThrTerms')
+    .values({
+      id: op.id,
+      tenantId: op.tenantId,
+      storeId: storeOf(op),
+      userId: op.entityId,
+      holiday: payload.holiday,
+      startDay: payload.startDay,
+      setBy: op.userId,
+      setAt: op.timestamp,
+    })
+    .execute();
+};
+
+export const extraRecordedApplier: Applier = async (db, op) => {
+  const payload = payloadOf<{
+    userId: string;
+    kind: string;
+    amount: number;
+    account: string | null;
+    note: string | null;
+    holiday: string | null;
+    holidayDay: string | null;
+  }>(op);
+  await db
+    .insertInto('payExtras')
+    .values({
+      id: op.entityId,
+      tenantId: op.tenantId,
+      storeId: storeOf(op),
+      userId: payload.userId,
+      kind: payload.kind,
+      amount: payload.amount,
+      account: payload.account,
+      note: payload.note,
+      holiday: payload.holiday,
+      holidayDay: payload.holidayDay,
+      createdBy: op.userId,
+      createdAt: op.timestamp,
+      ...notVoided,
     })
     .execute();
 };
@@ -462,7 +556,7 @@ export const commissionAdjustedApplier: Applier = async (db, op) => {
 };
 
 /** A cancel marks its record; a second cancel (two owners, offline) changes nothing. */
-function voidApplier(table: 'payAdvances' | 'payRepayments' | 'payPayouts'): Applier {
+function voidApplier(table: 'payAdvances' | 'payRepayments' | 'payPayouts' | 'payExtras'): Applier {
   return async (db, op) => {
     const { reason } = payloadOf<{ reason: string }>(op);
     await db
@@ -478,6 +572,7 @@ function voidApplier(table: 'payAdvances' | 'payRepayments' | 'payPayouts'): App
 export const advanceVoidedApplier = voidApplier('payAdvances');
 export const repaymentVoidedApplier = voidApplier('payRepayments');
 export const payoutVoidedApplier = voidApplier('payPayouts');
+export const extraVoidedApplier = voidApplier('payExtras');
 
 export const payAttendanceTable: ProjectionTableManifest = {
   columns: {

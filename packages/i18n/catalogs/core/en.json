@@ -334,6 +334,8 @@
     "choose": "Choose a date",
     "previous": "Previous month",
     "next": "Next month",
+    "previousYear": "Previous year",
+    "nextYear": "Next year",
     "pickEnd": "Pick the end date"
   }
 }

@@ -6,6 +6,7 @@ import { formatMoney } from '@bolusi/i18n';
 import { Banner, ChipGrid, Segmented, Switch, TextField } from '@bolusi/ui-web';
 
 import { TaskDialog } from '../../screen-kit/desktop/index.js';
+import { DayField } from '../../screen-kit/desktop/day-field.js';
 import { PickList } from '../../screen-kit/desktop/pick-list.js';
 import { AmountField, AmountLine } from '../../money/desktop/parts.js';
 import { drawerSourceLabel } from '../../money/kas.js';
@@ -13,11 +14,14 @@ import { drawerSourceLabel } from '../../money/kas.js';
 import { MAX_PAY_NOTE } from '../constants.js';
 import {
   useAdjustForm,
+  useBonusForm,
   useKasbonForm,
   usePayMonthForm,
+  usePayThrForm,
   useRepayForm,
   useStoreCommissionForm,
   useTermsForm,
+  useThrTermsForm,
   useUndoForm,
   type PayAccountChoice,
   type PayUndo,
@@ -28,7 +32,15 @@ import type { BpjsSettingRow, PayStatement } from '../queries.js';
 import { BPJS_PROGRAMMES } from '../bpjs.js';
 import { CAPPED_PROGRAMMES, useBpjsForm, WORKER_PROGRAMMES } from '../bpjs-forms.js';
 import { usePayRuntime } from '../runtime.js';
-import { monthText, nameWhole, taxHowLine, undoCopy } from '../statement-view.js';
+import {
+  holidayName,
+  monthText,
+  nameWhole,
+  taxHowLine,
+  thrFacts,
+  undoCopy,
+} from '../statement-view.js';
+import { THR_HOLIDAYS, type ThrDue, type ThrHoliday, type ThrTerms } from '../thr.js';
 import { PTKP_STATUSES } from '../pph21.js';
 
 interface TaskProps {
@@ -363,6 +375,13 @@ export function PayMonthDialog({
           value={formatMoney(figures.commission)}
           testId={`${testId}.commission`}
         />
+        {figures.bonus > 0 ? (
+          <AmountLine
+            label={tpay('pay.payout.bonus')}
+            value={formatMoney(figures.bonus)}
+            testId={`${testId}.bonus`}
+          />
+        ) : null}
         {figures.bpjs > 0 ? (
           <AmountLine
             label={tpay('pay.payout.bpjs')}
@@ -804,6 +823,197 @@ export function AdjustDialog({
         onChange={form.setReason}
         testId={`${testId}.reason`}
       />
+    </PayDialog>
+  );
+}
+
+// ── THR and bonus ─────────────────────────────────────────────────────────────────────────────
+
+export function ThrTermsDialog({
+  userId,
+  name,
+  terms,
+  now,
+  onDone,
+  onClose,
+}: TaskProps & {
+  readonly userId: string;
+  readonly name: string;
+  readonly terms: ThrTerms | null;
+  readonly now: number;
+  readonly onDone: () => void;
+}): React.JSX.Element {
+  const form = useThrTermsForm(userId, terms, onDone);
+  const testId = 'pay.desk.thrTerms';
+  return (
+    <PayDialog
+      title={tpay('pay.thr.formTitle', { name })}
+      runner={form.runner}
+      dirty={form.dirty}
+      onClose={onClose}
+      submitLabel={tpay('pay.thr.save')}
+      onSubmit={form.submit}
+      submitDisabled={form.missing !== null}
+      hint={form.missing === null ? null : tpay(form.missing)}
+      testId={testId}
+    >
+      <fieldset className="flex flex-col gap-2" data-testid={`${testId}.holiday`}>
+        <legend className="mb-1 text-small font-semibold text-text">
+          {tpay('pay.thr.forHoliday')}
+        </legend>
+        <Segmented<ThrHoliday>
+          options={THR_HOLIDAYS.map((holiday) => ({ value: holiday, label: holidayName(holiday) }))}
+          value={form.holiday}
+          onChange={form.setHoliday}
+          label={tpay('pay.thr.forHoliday')}
+          testId={`${testId}.holiday.choice`}
+        />
+      </fieldset>
+      <DayField
+        label={tpay('pay.thr.startDay')}
+        value={form.startAt}
+        onChange={form.setStartAt}
+        now={now}
+        max={now}
+        years
+        hint={tpay('pay.thr.formHint')}
+        testId={`${testId}.startDay`}
+      />
+    </PayDialog>
+  );
+}
+
+export function PayThrDialog({
+  userId,
+  name,
+  due,
+  taxOn,
+  onDone,
+  onClose,
+}: TaskProps & {
+  readonly userId: string;
+  readonly name: string;
+  readonly due: ThrDue;
+  readonly taxOn: boolean;
+  readonly onDone: () => void;
+}): React.JSX.Element {
+  const form = usePayThrForm(userId, due, onDone);
+  const facts = thrFacts(due);
+  const testId = 'pay.desk.payThr';
+  return (
+    <PayDialog
+      title={tpay('pay.thr.payTitle', { name })}
+      runner={form.runner}
+      dirty={form.dirty}
+      onClose={onClose}
+      submitLabel={tpay('pay.payout.save', { amount: formatMoney(form.amount ?? 0) })}
+      onSubmit={form.submit}
+      submitDisabled={form.missing !== null}
+      hint={form.missing === null ? null : tpay(form.missing)}
+      testId={testId}
+    >
+      <div className="flex flex-col gap-2 rounded-sm bg-surface-alt p-3">
+        <AmountLine label={tpay('pay.thr.forHoliday')} value={facts.holiday} />
+        <AmountLine label={tpay('pay.thr.byRule')} value={facts.amount} testId={`${testId}.rule`} />
+        <p className="text-small text-text-muted">{facts.basis}</p>
+      </div>
+      <div className="flex flex-col gap-1">
+        <AmountField
+          label={tpay('pay.thr.payAmount')}
+          digits={form.digits}
+          onChange={form.setDigits}
+          testId={`${testId}.amount`}
+        />
+        {taxOn ? <Hint>{tpay('pay.thr.taxHint')}</Hint> : null}
+      </div>
+      {form.changed ? (
+        <NoteField
+          label={tpay('pay.thr.note')}
+          value={form.note}
+          onChange={form.setNote}
+          testId={`${testId}.note`}
+        />
+      ) : null}
+      <AccountChoice
+        label={tpay('pay.payout.from')}
+        accounts={form.accounts}
+        value={form.account}
+        onChange={form.setAccount}
+        testId={`${testId}.accounts`}
+      />
+    </PayDialog>
+  );
+}
+
+export function BonusDialog({
+  userId,
+  name,
+  taxOn,
+  onDone,
+  onClose,
+}: TaskProps & {
+  readonly userId: string;
+  readonly name: string;
+  readonly taxOn: boolean;
+  readonly onDone: (when: 'now' | 'pay') => void;
+}): React.JSX.Element {
+  const form = useBonusForm(userId, onDone);
+  const testId = 'pay.desk.bonus';
+  return (
+    <PayDialog
+      title={tpay('pay.bonus.title', { name })}
+      runner={form.runner}
+      dirty={form.dirty}
+      onClose={onClose}
+      submitLabel={
+        form.amount === null || form.amount === 0
+          ? tpay('pay.bonus.saveEmpty')
+          : tpay(form.when === 'now' ? 'pay.payout.save' : 'pay.bonus.saveLater', {
+              amount: formatMoney(form.amount),
+            })
+      }
+      onSubmit={form.submit}
+      submitDisabled={form.missing !== null}
+      hint={form.missing === null ? null : tpay(form.missing)}
+      testId={testId}
+    >
+      <AmountField
+        label={tpay('pay.bonus.amount')}
+        digits={form.digits}
+        onChange={form.setDigits}
+        testId={`${testId}.amount`}
+      />
+      <NoteField
+        label={tpay('pay.bonus.reason')}
+        value={form.reason}
+        onChange={form.setReason}
+        testId={`${testId}.reason`}
+      />
+      <fieldset className="flex flex-col gap-2">
+        <legend className="mb-1 text-small font-semibold text-text">
+          {tpay('pay.bonus.when')}
+        </legend>
+        <Segmented<'now' | 'pay'>
+          options={[
+            { value: 'now', label: tpay('pay.bonus.now') },
+            { value: 'pay', label: tpay('pay.bonus.withPay') },
+          ]}
+          value={form.when}
+          onChange={form.setWhen}
+          label={tpay('pay.bonus.when')}
+          testId={`${testId}.when`}
+        />
+        {taxOn && form.when === 'now' ? <Hint>{tpay('pay.thr.taxHint')}</Hint> : null}
+      </fieldset>
+      {form.when === 'now' ? (
+        <AccountChoice
+          label={tpay('pay.payout.from')}
+          accounts={form.accounts}
+          value={form.account}
+          onChange={form.setAccount}
+          testId={`${testId}.accounts`}
+        />
+      ) : null}
     </PayDialog>
   );
 }

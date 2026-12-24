@@ -21,17 +21,21 @@ import { tpay } from '../i18n.js';
 import type { BpjsSettingRow, PayStatement } from '../queries.js';
 import { usePayRuntime } from '../runtime.js';
 import { monthText, nameWhole } from '../statement-view.js';
+import type { ThrDue, ThrTerms } from '../thr.js';
 
 import { PayList } from './PayList.js';
 import { NoPersonOpen, PersonPay } from './PayScreens.js';
 import {
   AdjustStep,
+  BonusStep,
   KasbonStep,
   PayMonthStep,
+  PayThrStep,
   RepayStep,
   StoreCommissionStep,
   BpjsStep,
   TermsStep,
+  ThrTermsStep,
   UndoStep,
 } from './PaySteps.js';
 
@@ -50,6 +54,19 @@ type View =
   | { readonly kind: 'storeCommission'; readonly current: StoreRates }
   | { readonly kind: 'bpjs'; readonly current: BpjsSettingRow }
   | { readonly kind: 'adjust'; readonly userId: string }
+  | {
+      readonly kind: 'thrTerms';
+      readonly userId: string;
+      readonly terms: ThrTerms | null;
+      /** Asked from the list, so it goes back there. */ readonly fromList?: true;
+    }
+  | {
+      readonly kind: 'thr';
+      readonly userId: string;
+      readonly due: ThrDue;
+      readonly taxOn: boolean;
+    }
+  | { readonly kind: 'bonus'; readonly userId: string; readonly taxOn: boolean }
   | { readonly kind: 'undo'; readonly userId: string; readonly undo: PayUndo };
 
 export interface PaySurfaceProps {
@@ -114,7 +131,11 @@ export function PaySurface({
     return userId === null ? { kind: 'list' } : { kind: 'person', userId };
   }, []);
   const stepUser = (v: View): string | null =>
-    v.kind === 'list' || v.kind === 'storeCommission' || v.kind === 'bpjs' || v.kind === 'person'
+    v.kind === 'list' ||
+    v.kind === 'storeCommission' ||
+    v.kind === 'bpjs' ||
+    v.kind === 'person' ||
+    (v.kind === 'thrTerms' && v.fromList === true)
       ? null
       : v.userId;
 
@@ -162,6 +183,9 @@ export function PaySurface({
       onGiveKasbon={() => setView({ kind: 'kasbon', userId: null })}
       onSetCommission={(current) => setView({ kind: 'storeCommission', current })}
       onSetBpjs={(current) => setView({ kind: 'bpjs', current })}
+      onSetThr={(row) =>
+        setView({ kind: 'thrTerms', userId: row.person.id, terms: null, fromList: true })
+      }
       notice={view.kind === 'list' || split ? notice : null}
       onClearNotice={() => setNotice(null)}
       selectedId={split ? openId : null}
@@ -182,6 +206,9 @@ export function PaySurface({
         onRepay={(balance) => setView({ kind: 'repay', userId: view.userId, balance })}
         onTerms={(statement) => setView({ kind: 'terms', userId: view.userId, statement })}
         onAdjust={() => setView({ kind: 'adjust', userId: view.userId })}
+        onThrTerms={(terms) => setView({ kind: 'thrTerms', userId: view.userId, terms })}
+        onThr={(due, taxOn) => setView({ kind: 'thr', userId: view.userId, due, taxOn })}
+        onBonus={(taxOn) => setView({ kind: 'bonus', userId: view.userId, taxOn })}
         onUndo={(undo) => setView({ kind: 'undo', userId: view.userId, undo })}
         notice={split ? null : notice}
         onClearNotice={() => setNotice(null)}
@@ -307,6 +334,61 @@ export function PaySurface({
             userId={view.userId}
             name={name(view.userId)}
             onDone={() => done(home(view.userId), tpay('pay.adjust.done'))}
+            onCancel={cancel}
+            onRegisterDiscardGuard={registerGuard}
+          />
+        );
+      case 'thrTerms':
+        return (
+          <ThrTermsStep
+            chrome={chrome}
+            userId={view.userId}
+            name={name(view.userId)}
+            terms={view.terms}
+            now={now()}
+            onDone={() =>
+              done(
+                home(stepUser(view)),
+                tpay('pay.thr.done', { name: nameWhole(name(view.userId)) }),
+              )
+            }
+            onCancel={cancel}
+            onRegisterDiscardGuard={registerGuard}
+          />
+        );
+      case 'thr':
+        return (
+          <PayThrStep
+            chrome={chrome}
+            userId={view.userId}
+            name={name(view.userId)}
+            due={view.due}
+            taxOn={view.taxOn}
+            onDone={() =>
+              done(
+                home(view.userId),
+                tpay('pay.thr.doneFor', { name: nameWhole(name(view.userId)) }),
+              )
+            }
+            onCancel={cancel}
+            onRegisterDiscardGuard={registerGuard}
+          />
+        );
+      case 'bonus':
+        return (
+          <BonusStep
+            chrome={chrome}
+            userId={view.userId}
+            name={name(view.userId)}
+            taxOn={view.taxOn}
+            onDone={(when) =>
+              done(
+                home(view.userId),
+                tpay(when === 'now' ? 'pay.bonus.doneNow' : 'pay.bonus.doneLater', {
+                  name: nameWhole(name(view.userId)),
+                }),
+              )
+            }
             onCancel={cancel}
             onRegisterDiscardGuard={registerGuard}
           />

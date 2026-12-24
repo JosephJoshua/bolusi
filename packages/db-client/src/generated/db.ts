@@ -693,6 +693,24 @@ export interface PayClockCorrections {
   voidedBy: string | null;
 }
 
+export interface PayExtras {
+  account: string | null;
+  amount: number;
+  createdAt: number;
+  createdBy: string;
+  holiday: string | null;
+  holidayDay: string | null;
+  id: string | null;
+  kind: string;
+  note: string | null;
+  storeId: string;
+  tenantId: string;
+  userId: string;
+  voidedAt: number | null;
+  voidedBy: string | null;
+  voidReason: string | null;
+}
+
 export interface PayLeaves {
   createdAt: number;
   createdBy: string;
@@ -710,12 +728,14 @@ export interface PayLeaves {
 
 export interface PayPayouts {
   account: string;
+  bonus: Generated<number>;
   bpjs: Generated<number>;
   bpjsStore: Generated<number>;
   commission: number;
   createdAt: number;
   createdBy: string;
   deduction: number;
+  extrasJson: Generated<string>;
   id: string | null;
   month: string;
   note: string | null;
@@ -813,6 +833,17 @@ export interface PayTerms {
   salary: number;
   setAt: number;
   setBy: string;
+  storeId: string;
+  tenantId: string;
+  userId: string;
+}
+
+export interface PayThrTerms {
+  holiday: string;
+  id: string | null;
+  setAt: number;
+  setBy: string;
+  startDay: string;
   storeId: string;
   tenantId: string;
   userId: string;
@@ -1928,6 +1959,7 @@ export interface DB {
   payBpjsSettings: PayBpjsSettings;
   payBpjsTerms: PayBpjsTerms;
   payClockCorrections: PayClockCorrections;
+  payExtras: PayExtras;
   payLeaves: PayLeaves;
   payPayouts: PayPayouts;
   payRepayments: PayRepayments;
@@ -1938,6 +1970,7 @@ export interface DB {
   payTaxSettings: PayTaxSettings;
   payTaxTerms: PayTaxTerms;
   payTerms: PayTerms;
+  payThrTerms: PayThrTerms;
   pendingPinVerifiers: PendingPinVerifiers;
   phoneModels: PhoneModels;
   pinAttemptState: PinAttemptState;

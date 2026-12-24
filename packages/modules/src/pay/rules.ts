@@ -19,13 +19,15 @@
 //   account is exactly salary + commission − installment, never below zero.
 // - A kasbon, a repayment and their cancels follow their money in Kas, recorded first in the same
 //   command (money payouts.ts): exactly that amount, account and person, or its cancel.
+// - A payout may pay out bonus waiting for it, and settles the THR and bonus its PPh 21 counts, each
+//   once. A THR follows the rule's amount or says why not, once for each holiday.
 // - A payout's installment is a repayment of its own, recorded with it and only as it says.
 // - A cancel stays as history and is never cancelled again. One paid from the drawer is not
 //   cancelled once a later count of that drawer was settled: the owner already put that book right.
 import type { Kysely } from 'kysely';
 
 import { defineRefusals, refuseUnlessUnheard, type OpRule } from '@bolusi/core';
-import { storeMonth, type SignedOperation } from '@bolusi/schemas';
+import { storeDayOf, storeMonth, type SignedOperation } from '@bolusi/schemas';
 
 import { CLOCK_PHOTO_MAX_AGE_MS, CLOCK_PHOTO_MAX_AHEAD_MS, correctableAt } from './attendance.js';
 
@@ -54,6 +56,7 @@ import {
   PAY_ADVANCE_ENTITY,
   PAY_LEAVE_ENTITY,
   PAY_CLOCK_CORRECTION_ENTITY,
+  PAY_EXTRA_ENTITY,
   PAY_PAYOUT_ENTITY,
   PAY_PERMISSION,
   PAY_REPAYMENT_ENTITY,
@@ -61,7 +64,8 @@ import {
   WRITTEN_OFF,
 } from './constants.js';
 import { heldBpjs } from './bpjs.js';
-import { bpjsMonthAt } from './bpjs-records.js';
+import { bpjsMonthAt, salaryAt } from './bpjs-records.js';
+import { settledExtras, standingThr, thrTermsAt } from './extras-records.js';
 import { heldTax, settlesYear, type TaxMethod } from './pph21.js';
 import { taxMonthAt } from './pph21-records.js';
 import { lastPayRecord } from './leavers.js';
@@ -69,6 +73,7 @@ import { addMonths, PAYABLE_MONTHS_BACK } from './payday.js';
 import { payCancelRefusal, type PayCancel, type PayCancelFacts } from './machine.js';
 import { repaymentAccountOf } from './payout.js';
 import type { PayDatabase } from './schema.js';
+import { monthsWorked, sameHoliday, thrAmount, thrDayInRange, type ExtraKind } from './thr.js';
 
 type Rule = OpRule<PayDatabase>;
 type Db = Parameters<Rule>[1]['db'];
@@ -93,6 +98,14 @@ export const PAY_REFUSALS = defineRefusals(
     'writeOffStands',
     'newerPayout',
     'monthPaid',
+    'bonusNotOpen',
+    'thrNotSet',
+    'thrPaid',
+    'thrDayOutOfRange',
+    'thrChangedNote',
+    'startDayAhead',
+    'extraNotFound',
+    'extraSettled',
     'monthOutOfRange',
     'salaryAboveTerms',
     'salaryBelowTermsNote',
@@ -225,7 +238,7 @@ export async function requirePayAccount(
 
 async function requireNew(
   db: Db,
-  table: 'payAdvances' | 'payRepayments' | 'payPayouts' | 'payAdjustments',
+  table: 'payAdvances' | 'payRepayments' | 'payPayouts' | 'payAdjustments' | 'payExtras',
   op: SignedOperation,
 ): Promise<void> {
   const taken = await db
@@ -619,6 +632,49 @@ async function highestSalarySet(db: Db, op: SignedOperation, userId: string): Pr
   return row === undefined ? 0 : Number(row.salary);
 }
 
+/**
+ * The THR and bonus a payout settles, added up: each this person's own and still open. One another
+ * device cancelled or paid meanwhile was handed over with this pay, so it stands (Perlu dicek).
+ */
+async function payoutExtras(
+  ctx: Parameters<Rule>[1],
+  op: SignedOperation,
+  userId: string,
+  ids: readonly string[],
+): Promise<{ readonly bonus: number; readonly handed: number }> {
+  const sums = { bonus: 0, handed: 0 };
+  if (ids.length === 0) return sums;
+  const { db } = ctx;
+  const rows = await db
+    .selectFrom('payExtras')
+    .select(['id', 'amount', 'account', 'voidedAt'])
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .where('userId', '=', userId)
+    .where('id', 'in', ids)
+    .execute();
+  // Named twice, one would pay out twice.
+  if (rows.length !== ids.length) {
+    throw refuse('extraNotFound', {
+      code: 'ENTITY_NOT_FOUND',
+      details: { entityType: PAY_EXTRA_ENTITY, field: 'extraIds' },
+    });
+  }
+  const settled = await settledExtras(db, scopeOf(op), userId);
+  for (const row of rows) {
+    const payoutId = settled.get(row.id);
+    if (row.voidedAt !== null || payoutId !== undefined) {
+      await refuseUnlessUnheard(
+        ctx,
+        refuse('bonusNotOpen', { details: { entityType: PAY_EXTRA_ENTITY, entityId: row.id } }),
+        [payoutId ?? row.id],
+      );
+    }
+    sums[row.account === null ? 'bonus' : 'handed'] += Number(row.amount);
+  }
+  return sums;
+}
+
 export const paidRule: Rule = async (op, ctx) => {
   const { db } = ctx;
   const payload = payloadOf<{
@@ -637,6 +693,8 @@ export const paidRule: Rule = async (op, ctx) => {
     taxGross: number;
     taxPension: number;
     taxMethod: TaxMethod;
+    bonus?: number;
+    extraIds?: readonly string[];
   }>(op);
   await requireNew(db, 'payPayouts', op);
   requireOther(op, payload.userId);
@@ -725,10 +783,20 @@ export const paidRule: Rule = async (op, ctx) => {
       details: { field: 'repaymentId', issue: 'names a repayment exactly when kasbon comes off' },
     });
   }
+  // The bonus paid with it is the records' own, each settled by one payout.
+  const extras = await payoutExtras(ctx, op, payload.userId, payload.extraIds ?? []);
+  const bonus = payload.bonus ?? 0;
+  if (bonus !== extras.bonus) {
+    throw refuse('paidNotTotal', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'bonus', issue: `the bonus records add up to ${extras.bonus}` },
+    });
+  }
+  const pay = payload.salary + payload.commission + bonus;
   // BPJS as the business has it set for this person: the worker's share held back first, as far
   // as the pay goes, and the store's share recorded with it.
   const bpjs = await bpjsMonthAt(db, scopeOf(op), payload.userId, op.timestamp);
-  const held = heldBpjs(bpjs.worker, payload.salary + payload.commission);
+  const held = heldBpjs(bpjs.worker, pay);
   if (payload.bpjs !== held || payload.bpjsStore !== bpjs.store) {
     await refuseUnlessUnheard(
       ctx,
@@ -755,11 +823,12 @@ export const paidRule: Rule = async (op, ctx) => {
   const tax = await taxMonthAt(db, scopeOf(op), payload.userId, op.timestamp, {
     month: payload.month,
     method: settles ? 'year' : payload.taxMethod,
-    pay: payload.salary + payload.commission,
+    // THR and bonus handed over before this pay are the month's income too.
+    pay: pay + extras.handed,
     bpjs,
     held,
   });
-  const taxHeld = heldTax(tax.due, payload.salary + payload.commission - held);
+  const taxHeld = heldTax(tax.due, pay - held);
   if (
     payload.pph21 !== taxHeld ||
     payload.taxGross !== tax.gross ||
@@ -775,16 +844,12 @@ export const paidRule: Rule = async (op, ctx) => {
       setFor,
     );
   }
-  if (
-    payload.paid !==
-      payload.salary + payload.commission - payload.bpjs - payload.pph21 - payload.deduction ||
-    payload.paid < 0
-  ) {
+  if (payload.paid !== pay - payload.bpjs - payload.pph21 - payload.deduction || payload.paid < 0) {
     throw refuse('paidNotTotal', {
       code: 'VALIDATION_FAILED',
       details: {
         field: 'paid',
-        issue: 'salary + commission − BPJS − PPh 21 − installment, never below zero',
+        issue: 'salary + commission + bonus − BPJS − PPh 21 − installment, never below zero',
       },
     });
   }
@@ -818,6 +883,101 @@ export const payoutVoidedRule: Rule = async (op, { db }) => {
     voidedAt: payout.voidedAt === null ? null : Number(payout.voidedAt),
     drawerSettled: await drawerSettledAfter(db, op, payout.account, Number(payout.createdAt)),
     newerStanding: newer !== undefined,
+  });
+};
+
+// ── THR and bonus ────────────────────────────────────────────────────────────────────────────
+
+export const thrTermsSetRule: Rule = async (op, ctx) => {
+  requireOther(op, op.entityId);
+  await requireStaff(ctx, op.entityId);
+  const { startDay } = payloadOf<{ startDay: string }>(op);
+  if (startDay <= storeDayOf(op.timestamp)) return;
+  throw refuse('startDayAhead', {
+    code: 'VALIDATION_FAILED',
+    details: { field: 'startDay', issue: 'not after today' },
+  });
+};
+
+/**
+ * A THR: one for each holiday, for a holiday near the day it is paid, and the rule's amount unless a
+ * note says why not. A bonus is what an owner says it is.
+ */
+export const extraRecordedRule: Rule = async (op, ctx) => {
+  const { db } = ctx;
+  const payload = payloadOf<{
+    kind: ExtraKind;
+    userId: string;
+    amount: number;
+    account: string | null;
+    holidayDay: string | null;
+    note: string | null;
+  }>(op);
+  const { userId, holidayDay } = payload;
+  await requireNew(db, 'payExtras', op);
+  requireOther(op, userId);
+  // Someone who just left is still owed their THR, as their last pay.
+  await requirePayee(ctx, op, userId);
+  if (payload.account !== null) await requirePayAccount(ctx, op, payload.account, 'out');
+  if (payload.kind !== 'thr' || holidayDay === null) return;
+  if (!thrDayInRange(holidayDay, storeDayOf(op.timestamp))) {
+    throw refuse('thrDayOutOfRange', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'holidayDay', issue: 'too far from the day it is paid' },
+    });
+  }
+  const paid = (await standingThr(db, scopeOf(op), userId)).find((row) =>
+    sameHoliday(row.holidayDay, holidayDay),
+  );
+  if (paid !== undefined) {
+    await refuseUnlessUnheard(
+      ctx,
+      refuse('thrPaid', { details: { entityType: PAY_EXTRA_ENTITY, entityId: paid.id } }),
+      [paid.id],
+    );
+  }
+  const set = await thrTermsAt(db, scopeOf(op), userId, op.timestamp);
+  if (set === null) {
+    throw refuse('thrNotSet', {
+      code: 'VALIDATION_FAILED',
+      details: { field: 'userId', issue: 'no holiday or first day of work set' },
+    });
+  }
+  const salary = await salaryAt(db, scopeOf(op), userId, op.timestamp);
+  const due = thrAmount(salary, monthsWorked(set.terms.startDay, holidayDay));
+  if (payload.amount !== due && (payload.note ?? '').trim() === '') {
+    await refuseUnlessUnheard(
+      ctx,
+      refuse('thrChangedNote', {
+        code: 'VALIDATION_FAILED',
+        details: { field: 'note', issue: `required when it is not ${due}` },
+      }),
+      [userId],
+    );
+  }
+};
+
+export const extraVoidedRule: Rule = async (op, { db }) => {
+  const extra = await db
+    .selectFrom('payExtras')
+    .select(['userId', 'account', 'createdAt', 'voidedAt'])
+    .where('id', '=', op.entityId)
+    .where('tenantId', '=', op.tenantId)
+    .where('storeId', '=', op.storeId ?? '')
+    .executeTakeFirst();
+  if (extra === undefined) {
+    throw refuse('extraNotFound', {
+      code: 'ENTITY_NOT_FOUND',
+      details: { entityType: PAY_EXTRA_ENTITY, entityId: op.entityId },
+    });
+  }
+  requireOther(op, extra.userId);
+  requireCancel(op, PAY_EXTRA_ENTITY, 'extra', {
+    voidedAt: extra.voidedAt === null ? null : Number(extra.voidedAt),
+    drawerSettled:
+      extra.account !== null &&
+      (await drawerSettledAfter(db, op, extra.account, Number(extra.createdAt))),
+    settled: (await settledExtras(db, scopeOf(op), extra.userId)).has(op.entityId),
   });
 };
 

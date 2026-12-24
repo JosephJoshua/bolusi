@@ -55,6 +55,7 @@ import {
   kasbonOf,
   otherMonth,
   statementFor,
+  thrPayable,
   useOwnPay,
   usePayBoard,
   usePersonPay,
@@ -93,16 +94,26 @@ import {
   whenInText,
   whenText,
   kasbonFact,
+  extraFrom,
+  extraLabel,
+  showsExtras,
+  thrLine,
+  thrFacts,
+  thrUnset,
 } from '../statement-view.js';
+import type { ThrDue, ThrTerms } from '../thr.js';
 
 import {
   AdjustDialog,
+  BonusDialog,
   KasbonDialog,
   PayMonthDialog,
+  PayThrDialog,
   RepayDialog,
   StoreCommissionDialog,
   BpjsDialog,
   TermsDialog,
+  ThrTermsDialog,
   UndoDialog,
   kasbonDone,
 } from './dialogs.js';
@@ -119,6 +130,7 @@ type Task =
   | { readonly kind: 'none' }
   | { readonly kind: 'kasbon'; readonly userId: string | null }
   | { readonly kind: 'storeCommission'; readonly current: StoreRates }
+  | { readonly kind: 'thrTerms'; readonly person: PayRow['person'] }
   | { readonly kind: 'bpjs'; readonly current: BpjsSettingRow };
 
 export function GajiPage({ now, openUserId, place }: GajiPageProps): React.JSX.Element {
@@ -134,6 +146,8 @@ export function GajiPage({ now, openUserId, place }: GajiPageProps): React.JSX.E
   const paneRef = useRef<HTMLDivElement>(null);
   const testId = 'pay.desk';
   const ready = board.status === 'ready' ? board.data : null;
+
+  const unset = ready === null ? null : thrUnset(ready, can);
 
   const closePane = (): void => {
     setSelectedId(null);
@@ -156,8 +170,12 @@ export function GajiPage({ now, openUserId, place }: GajiPageProps): React.JSX.E
 
   const bpjsOn = ready?.bpjs?.on === true;
   const taxOn = ready?.taxOn === true;
+  const bonusOn = ready?.rows.some((row) => (rowFigures(row)?.bonus ?? 0) > 0) === true;
   const month = ready?.month ?? '';
-  const columns = useMemo(() => payColumns(can, bpjsOn, taxOn, month), [can, bpjsOn, taxOn, month]);
+  const columns = useMemo(
+    () => payColumns(can, { bpjsOn, taxOn, bonusOn }, month),
+    [can, bpjsOn, taxOn, bonusOn, month],
+  );
   const [view, setView] = useTableView('pay.people', () => tableView(NO_FACETS));
   const rows = useMemo(
     () => sortRows(ready?.rows ?? [], columns, view.sort),
@@ -228,13 +246,28 @@ export function GajiPage({ now, openUserId, place }: GajiPageProps): React.JSX.E
                 >
                   {tpay('pay.board.heading', { month: monthText(ready.month) })}
                 </h2>
-                <p className="flex flex-wrap gap-x-4 text-body text-text-muted">
+                <p className="flex flex-wrap items-center gap-x-4 text-body text-text-muted">
                   <span className="whitespace-nowrap" data-testid={`${testId}.rate`}>
                     {storeCommissionLine(ready)}
                   </span>
                   {monthDuesLine(ready) === null ? null : (
                     <span className="whitespace-nowrap" data-testid={`${testId}.dues`}>
                       {monthDuesLine(ready)}
+                    </span>
+                  )}
+                  {unset === null ? null : (
+                    <span
+                      className="inline-flex items-center gap-1 whitespace-nowrap"
+                      data-testid={`${testId}.thrUnset`}
+                    >
+                      {unset.line}
+                      <Button
+                        label={tpay('pay.thr.setShort')}
+                        variant="text"
+                        size="sm"
+                        onClick={() => setTask({ kind: 'thrTerms', person: unset.first.person })}
+                        data-testid={`${testId}.setThr`}
+                      />
                     </span>
                   )}
                 </p>
@@ -306,6 +339,18 @@ export function GajiPage({ now, openUserId, place }: GajiPageProps): React.JSX.E
             setNotice(kasbonDone(outcome, given.amount, runtime.nameOf(given.userId) ?? ''));
           }}
         />
+      ) : task.kind === 'thrTerms' ? (
+        <ThrTermsDialog
+          userId={task.person.id}
+          name={task.person.name}
+          terms={null}
+          now={now()}
+          onClose={() => setTask({ kind: 'none' })}
+          onDone={() => {
+            setTask({ kind: 'none' });
+            setNotice(tpay('pay.thr.done', { name: nameWhole(task.person.name) }));
+          }}
+        />
       ) : task.kind === 'storeCommission' ? (
         <StoreCommissionDialog
           current={task.current}
@@ -357,8 +402,12 @@ function sortRows(
 
 function payColumns(
   can: PayAbilities,
-  bpjsOn: boolean,
-  taxOn: boolean,
+  /** What the month has a column for: one of nothing would be dashes all down. */
+  {
+    bpjsOn,
+    taxOn,
+    bonusOn,
+  }: { readonly bpjsOn: boolean; readonly taxOn: boolean; readonly bonusOn: boolean },
   /** The month the page is open on: a row for another one names it. */
   month: string,
 ): Column[] {
@@ -395,6 +444,14 @@ function payColumns(
           {row.paidThisMonth ? (
             <span className="mt-1 flex" data-testid={`pay.desk.table.paid.${row.person.id}`}>
               <Chip label={tpay('pay.board.paid')} icon={Check} tone="success" />
+            </span>
+          ) : null}
+          {can.view && thrLine(row.thrDue) !== null ? (
+            <span
+              className="mt-1 text-small font-semibold text-warning"
+              data-testid={`pay.desk.table.thr.${row.person.id}`}
+            >
+              {thrLine(row.thrDue)}
             </span>
           ) : null}
           {/* The amount is in the open person's banner; the row only says one waits. */}
@@ -440,7 +497,20 @@ function payColumns(
               return money(commission === 0 ? null : commission);
             },
           },
-          // Only while BPJS is on; off, the column would be dashes all down.
+          ...(bonusOn
+            ? ([
+                {
+                  id: 'bonus',
+                  accessorFn: (row) => rowFigures(row)?.bonus ?? -1,
+                  header: tpay('pay.desk.col.bonus'),
+                  meta: { track: 'minmax(110px, 1fr)', align: 'end', fold: 2 },
+                  cell: ({ row: { original: row } }) => {
+                    const bonus = rowFigures(row)?.bonus ?? 0;
+                    return money(bonus === 0 ? null : bonus);
+                  },
+                },
+              ] satisfies Column[])
+            : []),
           ...(bpjsOn
             ? ([
                 {
@@ -553,6 +623,9 @@ type PersonTask =
   | { readonly kind: 'payout'; readonly statement: PayStatement; readonly at: number }
   | { readonly kind: 'terms'; readonly statement: PayStatement }
   | { readonly kind: 'adjust' }
+  | { readonly kind: 'thrTerms'; readonly terms: ThrTerms | null }
+  | { readonly kind: 'thr'; readonly due: ThrDue; readonly taxOn: boolean }
+  | { readonly kind: 'bonus'; readonly taxOn: boolean }
   | { readonly kind: 'undo'; readonly undo: PayUndo };
 
 function PersonPane({
@@ -594,6 +667,29 @@ function PersonPane({
             key: 'adjust',
             label: tpay('pay.person.adjust'),
             onSelect: () => setTask({ kind: 'adjust' }),
+          },
+        ]
+      : []),
+    // Near its deadline the THR has a button of its own on the page.
+    ...(statement !== null &&
+    can.manage &&
+    thrPayable(statement.thrDue, now()) &&
+    !statement.thrDue.remind
+      ? [
+          {
+            key: 'thr',
+            label: tpay('pay.thr.pay'),
+            onSelect: () =>
+              setTask({ kind: 'thr', due: statement.thrDue!, taxOn: statement.taxOn }),
+          },
+        ]
+      : []),
+    ...(statement !== null && setsTerms && statement.thrTerms !== null
+      ? [
+          {
+            key: 'thrTerms',
+            label: tpay('pay.thr.change'),
+            onSelect: () => setTask({ kind: 'thrTerms', terms: statement.thrTerms }),
           },
         ]
       : []),
@@ -756,6 +852,28 @@ function PersonPane({
                     testId={testId}
                   />
                 )}
+                {statement === null || !showsExtras(statement, can) ? null : (
+                  <Extras
+                    statement={statement}
+                    onSet={setsTerms ? () => setTask({ kind: 'thrTerms', terms: null }) : undefined}
+                    onThr={
+                      can.manage && thrPayable(statement.thrDue, now())
+                        ? () =>
+                            setTask({
+                              kind: 'thr',
+                              due: statement.thrDue!,
+                              taxOn: statement.taxOn,
+                            })
+                        : undefined
+                    }
+                    onBonus={
+                      can.manage
+                        ? () => setTask({ kind: 'bonus', taxOn: statement.taxOn })
+                        : undefined
+                    }
+                    testId={`${testId}.extras`}
+                  />
+                )}
                 {statement === null ? null : (
                   <Servisan statement={statement} testId={`${testId}.servisan`} />
                 )}
@@ -829,6 +947,38 @@ function PersonPane({
           name={title}
           onClose={close}
           onDone={() => done(tpay('pay.adjust.done'))}
+        />
+      ) : task.kind === 'thrTerms' ? (
+        <ThrTermsDialog
+          userId={userId}
+          name={title}
+          terms={task.terms}
+          now={now()}
+          onClose={close}
+          onDone={() => done(tpay('pay.thr.done', { name: nameWhole(title) }))}
+        />
+      ) : task.kind === 'thr' ? (
+        <PayThrDialog
+          userId={userId}
+          name={title}
+          due={task.due}
+          taxOn={task.taxOn}
+          onClose={close}
+          onDone={() => done(tpay('pay.thr.doneFor', { name: nameWhole(title) }))}
+        />
+      ) : task.kind === 'bonus' ? (
+        <BonusDialog
+          userId={userId}
+          name={title}
+          taxOn={task.taxOn}
+          onClose={close}
+          onDone={(when) =>
+            done(
+              tpay(when === 'now' ? 'pay.bonus.doneNow' : 'pay.bonus.doneLater', {
+                name: nameWhole(title),
+              }),
+            )
+          }
         />
       ) : task.kind === 'undo' ? (
         <UndoDialog
@@ -932,6 +1082,13 @@ function Summary({
                   {formatMoney(figures.commission)}
                 </span>
               </div>
+            )}
+            {figures.bonus === 0 ? null : (
+              <AmountLine
+                label={tpay('pay.person.bonus')}
+                value={formatMoney(figures.bonus)}
+                testId={`${testId}.bonus`}
+              />
             )}
             {figures.bpjs === 0 && figures.bpjsStore === 0 ? null : (
               <div className="flex items-baseline justify-between gap-4">
@@ -1127,6 +1284,105 @@ function KasbonHistory({
           )}
         </div>
       )}
+    </Section>
+  );
+}
+
+/**
+ * THR and bonus: the THR someone is to be paid next and by when, then each one given, newest first.
+ * Near its deadline the THR is said to be due and is paid from here.
+ */
+function Extras({
+  statement,
+  onSet,
+  onThr,
+  onBonus,
+  testId,
+}: {
+  readonly statement: PayStatement;
+  /** Choosing the holiday the THR goes with, while none is. */
+  readonly onSet?: (() => void) | undefined;
+  readonly onThr?: (() => void) | undefined;
+  readonly onBonus?: (() => void) | undefined;
+  readonly testId: string;
+}): React.JSX.Element {
+  const by = useStaffName();
+  const accountName = usePayAccountNames();
+  const { thrDue: due, thrTerms, given } = statement;
+  const facts = due === null ? null : thrFacts(due);
+  const notice = thrLine(due);
+  return (
+    <Section
+      title={tpay('pay.thr.title')}
+      action={
+        onBonus === undefined ? undefined : (
+          <Button
+            label={tpay('pay.bonus.give')}
+            variant="text"
+            edge="end"
+            onClick={onBonus}
+            data-testid={`${testId}.giveBonus`}
+          />
+        )
+      }
+      testId={testId}
+    >
+      <div className="flex flex-col gap-3">
+        {thrTerms !== null || onSet === undefined ? null : (
+          <div className="flex items-center gap-3">
+            <p className="min-w-0 flex-1 text-body text-text-muted" data-testid={`${testId}.unset`}>
+              {tpay('pay.thr.unset')}
+            </p>
+            <Button label={tpay('pay.thr.set')} onClick={onSet} data-testid={`${testId}.set`} />
+          </div>
+        )}
+        {notice === null ? null : (
+          <div data-testid={`${testId}.due`}>
+            <Banner
+              tone="warning"
+              icon={Clock}
+              message={notice}
+              footer={
+                onThr === undefined ? undefined : (
+                  <Button
+                    label={tpay('pay.thr.pay')}
+                    variant="text"
+                    size="sm"
+                    edge="start"
+                    onClick={onThr}
+                    data-testid={`${testId}.payThr`}
+                  />
+                )
+              }
+            />
+          </div>
+        )}
+        {facts === null ? null : notice === null ? (
+          <p className="text-body text-text-muted" data-testid={`${testId}.next`}>
+            {tpay('pay.thr.next', { holiday: facts.holiday })}
+          </p>
+        ) : (
+          <p className="text-body text-text-muted" data-testid={`${testId}.basis`}>
+            {facts.holiday} · {facts.basis}
+          </p>
+        )}
+        {given.length === 0 ? null : (
+          <ul data-testid={`${testId}.lines`}>
+            {given.map((row) => (
+              <HistoryLine
+                key={row.id}
+                label={extraLabel(row)}
+                who={`${extraFrom(row, accountName)} · ${by(row.createdBy)}`}
+                at={row.createdAt}
+                note={row.kind === 'thr' ? row.note : null}
+                amount={row.amount}
+                voided={row.voidReason}
+                testId={`${testId}.${row.id}`}
+              />
+            ))}
+          </ul>
+        )}
+      </div>
     </Section>
   );
 }
@@ -1431,6 +1687,10 @@ export function OwnPayDialog({
       ) : pay.status === 'ready' ? (
         <div className="flex flex-col gap-8">
           <Summary statement={pay.data} own testId={testId} />
+          {pay.data.given.length === 0 ? null : (
+            // What was given; a THR still to come is the owner's to decide and tell.
+            <Extras statement={{ ...pay.data, thrDue: null }} testId={`${testId}.extras`} />
+          )}
           <Servisan statement={pay.data} testId={`${testId}.servisan`} />
           <Sales statement={pay.data} testId={`${testId}.sales`} />
           {pay.data.kasbon === undefined ? null : (

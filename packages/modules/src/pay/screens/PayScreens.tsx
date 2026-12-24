@@ -40,13 +40,22 @@ import {
 import { ta } from '../../approvals/i18n.js';
 
 import type { PayAbilities } from '../access.js';
-import { kasbonOf, statementFor, useOwnPay, usePersonPay, type PayUndo } from '../forms.js';
+import {
+  kasbonOf,
+  statementFor,
+  thrPayable,
+  useOwnPay,
+  usePersonPay,
+  type PayUndo,
+} from '../forms.js';
 import { tpay } from '../i18n.js';
 import type { KasbonStatement, PayStatement } from '../queries.js';
 import {
   correctionsOf,
   dayText,
   deviceText,
+  extraFrom,
+  extraLabel,
   kasbonLines,
   kasbonOverNotice,
   monthFigures,
@@ -57,7 +66,10 @@ import {
   taxYearLines,
   taxYearSettled,
   rateText,
+  showsExtras,
   showsServisan,
+  thrFacts,
+  thrLine,
   repaymentLabel,
   usePayAccountNames,
   useAskedText,
@@ -66,6 +78,7 @@ import {
   whenText,
   kasbonFact,
 } from '../statement-view.js';
+import type { ThrDue, ThrTerms } from '../thr.js';
 
 // ── one person ─────────────────────────────────────────────────────────────────────────────────
 
@@ -80,6 +93,9 @@ export interface PersonPayProps {
   readonly onRepay: (balance: number) => void;
   readonly onTerms: (statement: PayStatement) => void;
   readonly onAdjust: () => void;
+  readonly onThrTerms: (terms: ThrTerms | null) => void;
+  readonly onThr: (due: ThrDue, taxOn: boolean) => void;
+  readonly onBonus: (taxOn: boolean) => void;
   readonly onUndo: (undo: PayUndo) => void;
   readonly notice?: string | null | undefined;
   readonly onClearNotice?: (() => void) | undefined;
@@ -97,6 +113,9 @@ export function PersonPay({
   onRepay,
   onTerms,
   onAdjust,
+  onThrTerms,
+  onThr,
+  onBonus,
   onUndo,
   notice,
   onClearNotice,
@@ -129,6 +148,30 @@ export function PersonPay({
       : []),
     ...(statement !== null && can.manage
       ? [{ key: 'adjust', label: tpay('pay.person.adjust'), danger: false, onPress: onAdjust }]
+      : []),
+    // Near its deadline the THR has a button of its own on the page.
+    ...(statement !== null &&
+    can.manage &&
+    thrPayable(statement.thrDue, now()) &&
+    !statement.thrDue.remind
+      ? [
+          {
+            key: 'thr',
+            label: tpay('pay.thr.pay'),
+            danger: false,
+            onPress: () => onThr(statement.thrDue!, statement.taxOn),
+          },
+        ]
+      : []),
+    ...(statement !== null && setsTerms && statement.thrTerms !== null
+      ? [
+          {
+            key: 'thrTerms',
+            label: tpay('pay.thr.change'),
+            danger: false,
+            onPress: () => onThrTerms(statement.thrTerms),
+          },
+        ]
       : []),
     ...(statement !== null && can.pay && statement.terms !== null
       ? statement.unpaid.map((unpaid) => ({
@@ -314,6 +357,19 @@ export function PersonPay({
                 testID={testID}
               />
             )}
+            {statement === null || !showsExtras(statement, can) ? null : (
+              <ExtrasSection
+                statement={statement}
+                onSet={setsTerms ? () => onThrTerms(null) : undefined}
+                onThr={
+                  can.manage && thrPayable(statement.thrDue, now())
+                    ? () => onThr(statement.thrDue!, statement.taxOn)
+                    : undefined
+                }
+                onBonus={can.manage ? () => onBonus(statement.taxOn) : undefined}
+                testID={`${testID}.extras`}
+              />
+            )}
             {statement === null ? null : (
               <ServisanSection statement={statement} testID={`${testID}.servisan`} />
             )}
@@ -422,6 +478,13 @@ function MonthSummary({
                 testID={`${testID}.owed`}
               />
             )}
+            {figures.bonus === 0 ? null : (
+              <AmountRow
+                label={tpay('pay.person.bonus')}
+                value={figures.bonus}
+                testID={`${testID}.bonus`}
+              />
+            )}
             {figures.bpjs === 0 && figures.bpjsStore === 0 ? null : (
               <AmountRow
                 label={tpay('pay.person.bpjs')}
@@ -460,7 +523,7 @@ function Pieces({ parts }: { readonly parts: readonly string[] }): React.JSX.Ele
     <View style={styles.pieces}>
       {parts.map((part) => (
         <Text key={part} style={styles.meta}>
-          {part.length <= 28 ? nameWhole(part) : part}
+          {part.length <= 22 ? nameWhole(part) : part}
         </Text>
       ))}
     </View>
@@ -587,6 +650,105 @@ function KasbonSection({
             </Rows>
           )}
         </>
+      )}
+    </Section>
+  );
+}
+
+/**
+ * THR and bonus: the THR someone is to be paid next and by when, then each one given, newest first.
+ * Near its deadline the THR is said to be due and is paid from here.
+ */
+function ExtrasSection({
+  statement,
+  onSet,
+  onThr,
+  onBonus,
+  testID,
+}: {
+  readonly statement: PayStatement;
+  /** Choosing the holiday the THR goes with, while none is. */
+  readonly onSet?: (() => void) | undefined;
+  readonly onThr?: (() => void) | undefined;
+  readonly onBonus?: (() => void) | undefined;
+  readonly testID: string;
+}): React.JSX.Element {
+  const by = useStaffName();
+  const accountName = usePayAccountNames();
+  const { thrDue: due, thrTerms, given } = statement;
+  const facts = due === null ? null : thrFacts(due);
+  const notice = thrLine(due);
+  return (
+    <Section
+      title={tpay('pay.thr.title')}
+      action={
+        onBonus === undefined ? undefined : (
+          <TextButton
+            label={tpay('pay.bonus.give')}
+            onPress={onBonus}
+            testID={`${testID}.giveBonus`}
+          />
+        )
+      }
+      testID={testID}
+    >
+      {thrTerms !== null || onSet === undefined ? null : (
+        <View style={styles.unset}>
+          <Text style={[styles.body, styles.unsetText]} testID={`${testID}.unset`}>
+            {tpay('pay.thr.unset')}
+          </Text>
+          <Button
+            label={tpay('pay.thr.set')}
+            variant="secondary"
+            onPress={onSet}
+            testID={`${testID}.set`}
+          />
+        </View>
+      )}
+      {notice === null ? null : (
+        <View style={styles.over}>
+          <Banner
+            variant="warning"
+            icon="clock"
+            message={notice}
+            footer={
+              onThr === undefined ? undefined : (
+                <TextButton
+                  label={tpay('pay.thr.pay')}
+                  edge="start"
+                  onPress={onThr}
+                  testID={`${testID}.payThr`}
+                />
+              )
+            }
+            testID={`${testID}.due`}
+          />
+        </View>
+      )}
+      {facts === null ? null : notice === null ? (
+        <Text style={styles.body} testID={`${testID}.next`}>
+          {tpay('pay.thr.next', { holiday: facts.holiday })}
+        </Text>
+      ) : (
+        <Text style={styles.body} testID={`${testID}.basis`}>
+          {facts.holiday} · {facts.basis}
+        </Text>
+      )}
+      {given.length === 0 ? null : (
+        <Rows testID={`${testID}.lines`}>
+          {given.map((row) => (
+            <HistoryRow
+              key={row.id}
+              label={extraLabel(row)}
+              who={[extraFrom(row, accountName), by(row.createdBy)]}
+              at={row.createdAt}
+              note={row.kind === 'thr' ? row.note : null}
+              amount={row.amount}
+              voided={row.voidReason}
+              testID={`${testID}.${row.id}`}
+            />
+          ))}
+        </Rows>
       )}
     </Section>
   );
@@ -868,6 +1030,10 @@ export function OwnPay({
       ) : pay.status === 'ready' ? (
         <>
           <MonthSummary statement={pay.data} own testID={testID} />
+          {pay.data.given.length === 0 ? null : (
+            // What was given; a THR still to come is the owner's to decide and tell.
+            <ExtrasSection statement={{ ...pay.data, thrDue: null }} testID={`${testID}.extras`} />
+          )}
           <ServisanSection statement={pay.data} testID={`${testID}.servisan`} />
           <SalesSection statement={pay.data} testID={`${testID}.sales`} />
           {pay.data.kasbon === undefined ? null : (
@@ -902,6 +1068,14 @@ export function NoPersonOpen({ testID = 'pay.noPerson' }: { readonly testID?: st
 const styles = StyleSheet.create({
   over: { marginBottom: space.lg },
   setTerms: { marginTop: space.md, alignItems: 'flex-start' },
+  unset: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: space.md,
+    rowGap: space.sm,
+  },
+  unsetText: { flexGrow: 1, flexShrink: 1, flexBasis: 160 },
   meta: { ...type.caption, color: color.textMuted },
   chipRow: { flexDirection: 'row' },
   // The sheet's rows reach its edges, so their text lines up with the sheet title.

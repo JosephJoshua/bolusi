@@ -17,6 +17,9 @@ import {
   taxTermsSetApplier,
   bpjsTermsSetApplier,
   commissionAdjustedApplier,
+  extraRecordedApplier,
+  extraVoidedApplier,
+  thrTermsSetApplier,
   paidApplier,
   payoutVoidedApplier,
   repaymentVoidedApplier,
@@ -40,6 +43,7 @@ import {
   PAY_ADVANCE_ENTITY,
   PAY_BUSINESS_ENTITY,
   PAY_EMPLOYEE_ENTITY,
+  PAY_EXTRA_ENTITY,
   PAY_OP,
   PAY_PAYOUT_ENTITY,
   PAY_PERMISSION,
@@ -62,6 +66,9 @@ import {
   taxTermsSetRule,
   bpjsTermsSetRule,
   commissionAdjustedRule,
+  extraRecordedRule,
+  extraVoidedRule,
+  thrTermsSetRule,
   paidRule,
   payoutVoidedRule,
   repaymentVoidedRule,
@@ -86,6 +93,7 @@ import { zWorkWeek } from './schedule.js';
 import type { PayDatabase } from './schema.js';
 import { zBpjsProgrammes, zBpjsRates, zBpjsWage } from './bpjs.js';
 import { zPtkpStatus } from './pph21.js';
+import { zExtraKind, zThrHoliday } from './thr.js';
 
 /** The drawer, or a store account. */
 export const zPayAccount = z.union([
@@ -192,7 +200,44 @@ export const paidPayloadV3 = paidPayloadV2
   .strict();
 
 /** Version 4: also paid from the owner's own money. */
-export const paidPayload = paidPayloadV3.extend({ account: zPayOutAccount }).strict();
+export const paidPayloadV4 = paidPayloadV3.extend({ account: zPayOutAccount }).strict();
+
+/** The most THR and bonus one payout may settle. */
+const MAX_PAYOUT_EXTRAS = 200;
+
+/** Version 5: the bonus paid with it, and the THR and bonus records it settles (thr.ts). */
+export const paidPayload = paidPayloadV4
+  .extend({
+    bonus: z.number().int().min(0).max(MAX_PAY_AMOUNT),
+    extraIds: z.array(zUuid).max(MAX_PAYOUT_EXTRAS),
+  })
+  .strict();
+
+/** Whose holiday someone's THR goes with, and their first day of work. */
+export const thrTermsSetPayload = z.object({ holiday: zThrHoliday, startDay: zStoreDay }).strict();
+
+/**
+ * A THR for one holiday, or a bonus with its reason. Paid from an account now; a bonus may wait for
+ * the next month's pay instead (null).
+ */
+export const extraRecordedPayload = z
+  .object({
+    kind: zExtraKind,
+    userId: zUuid,
+    amount: zAmount,
+    account: zPayOutAccount.nullable(),
+    holiday: zThrHoliday.nullable(),
+    holidayDay: zStoreDay.nullable(),
+    note: zOptionalPayloadText(MAX_PAY_NOTE),
+  })
+  .strict()
+  .refine(
+    (payload) =>
+      payload.kind === 'thr'
+        ? payload.account !== null && payload.holiday !== null && payload.holidayDay !== null
+        : payload.holiday === null && payload.holidayDay === null && payload.note !== null,
+    { message: 'a THR names its holiday and is paid now; a bonus names only its reason' },
+  );
 
 export const commissionAdjustedPayload = z
   .object({
@@ -399,10 +444,10 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
     entityType: PAY_EMPLOYEE_ENTITY,
   },
   [PAY_OP.salaryPaid]: {
-    // v4: may be paid from the owner's own money.
-    schemaVersion: 4,
+    // v4: may be paid from the owner's own money. v5: a bonus may go with it.
+    schemaVersion: 5,
     payload: paidPayload,
-    payloadByVersion: { 1: paidPayloadV1, 2: paidPayloadV2, 3: paidPayloadV3 },
+    payloadByVersion: { 1: paidPayloadV1, 2: paidPayloadV2, 3: paidPayloadV3, 4: paidPayloadV4 },
     // The rule holds BPJS and PPh 21 to the business's settings, which earlier versions cannot carry.
     minPushVersion: 3,
     reversal: 'Cancelled by pay.payout_voided.',
@@ -431,6 +476,36 @@ export const PAY_OPERATIONS: Readonly<Record<string, OperationDeclaration<PayDat
     permission: P.manage,
     read: P.read,
     entityType: PAY_ADJUSTMENT_ENTITY,
+  },
+  [PAY_OP.thrTermsSet]: {
+    schemaVersion: 1,
+    payload: thrTermsSetPayload,
+    reversal: 'Superseded by the next pay.thr_terms_set for the same person.',
+    apply: thrTermsSetApplier,
+    rule: thrTermsSetRule,
+    permission: P.manage,
+    read: P.read,
+    entityType: PAY_EMPLOYEE_ENTITY,
+  },
+  [PAY_OP.extraRecorded]: {
+    schemaVersion: 1,
+    payload: extraRecordedPayload,
+    reversal: 'Cancelled by pay.extra_voided.',
+    apply: extraRecordedApplier,
+    rule: extraRecordedRule,
+    permission: P.manage,
+    read: P.read,
+    entityType: PAY_EXTRA_ENTITY,
+  },
+  [PAY_OP.extraVoided]: {
+    schemaVersion: 1,
+    payload: voidedPayload,
+    reversal: 'Final: a THR or bonus cancelled by mistake is given again.',
+    apply: extraVoidedApplier,
+    rule: extraVoidedRule,
+    permission: P.manage,
+    read: P.read,
+    entityType: PAY_EXTRA_ENTITY,
   },
   [PAY_OP.clocked]: {
     schemaVersion: 1,

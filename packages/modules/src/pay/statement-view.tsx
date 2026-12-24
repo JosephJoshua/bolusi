@@ -9,6 +9,7 @@ import {
   formatDayTime,
   formatDayTimeInText,
   formatMoney,
+  formatShortDate,
   keepNumbersWhole,
 } from '@bolusi/i18n';
 
@@ -29,12 +30,15 @@ import { DEFAULT_PTKP, terRate, type PtkpStatus, type TaxYear } from './pph21.js
 import { tpay } from './i18n.js';
 import type {
   AdvanceRow,
+  ExtraRow,
   KasbonStatement,
   PayStatement,
   PayoutRow,
   RepaymentRow,
 } from './queries.js';
 import { usePayQuery, usePayRuntime } from './runtime.js';
+import { dayStart } from '../screen-kit/days.js';
+import type { ThrDue, ThrHoliday } from './thr.js';
 
 /** "Komisi teknisi 10% dari laba", or that it is off. */
 export function storeCommissionLine(rates: {
@@ -95,6 +99,7 @@ export function payParts(row: PayRow): string[] {
     figures.commission === 0
       ? null
       : tpay('pay.board.commission', { amount: formatMoney(figures.commission) }),
+    figures.bonus === 0 ? null : tpay('pay.board.bonus', { amount: formatMoney(figures.bonus) }),
     figures.bpjs === 0 ? null : tpay('pay.board.bpjs', { amount: formatMoney(-figures.bpjs) }),
     figures.pph21 === 0 ? null : tpay('pay.board.pph21', { amount: formatMoney(-figures.pph21) }),
     figures.deduction === 0
@@ -134,6 +139,7 @@ export function rowFigures(row: PayRow): PayoutFigures | null {
     kasbon: row.kasbon?.balance ?? 0,
     bpjs: row.bpjs,
     tax: row.tax,
+    extras: row.extras,
   });
 }
 
@@ -160,6 +166,7 @@ export function monthFigures(statement: PayStatement): PayoutFigures | null {
       taxGross: 0,
       taxPension: 0,
       taxMethod: 'ter',
+      bonus: paid.bonus,
       deduction: paid.deduction,
       paid: paid.paid,
     };
@@ -172,6 +179,7 @@ export function monthFigures(statement: PayStatement): PayoutFigures | null {
     kasbon: statement.kasbon?.balance ?? 0,
     bpjs: statement.bpjs,
     tax: statement.tax,
+    extras: statement.extras,
   });
 }
 
@@ -311,11 +319,12 @@ export function payoutUndo(
 
 /** What a payout was made of, a label and amount each; nothing shown for a part that was zero. */
 export function payoutParts(
-  row: Pick<PayoutRow, 'salary' | 'commission' | 'bpjs' | 'pph21' | 'deduction'>,
+  row: Pick<PayoutRow, 'salary' | 'commission' | 'bonus' | 'bpjs' | 'pph21' | 'deduction'>,
 ): { readonly key: string; readonly label: string; readonly amount: number }[] {
   return [
     { key: 'salary', label: tpay('pay.payout.salary'), amount: row.salary },
     { key: 'commission', label: tpay('pay.payout.commission'), amount: row.commission },
+    { key: 'bonus', label: tpay('pay.payout.bonus'), amount: row.bonus },
     { key: 'bpjs', label: tpay('pay.payout.bpjs'), amount: -row.bpjs },
     {
       key: 'pph21',
@@ -349,6 +358,25 @@ export function correctionsOf(
         });
       }
     }
+  }
+  for (const row of statement?.given ?? []) {
+    if (!can.manage || !payCancelAllowed('extra', { ...row, settled: row.settledIn !== null })) {
+      continue;
+    }
+    out.push({
+      key: `extra.${row.id}`,
+      label: tpay(row.kind === 'thr' ? 'pay.person.cancelThr' : 'pay.person.cancelBonus', {
+        amount: formatMoney(row.amount),
+        date: formatDayInText(row.createdAt),
+      }),
+      undo: {
+        kind: 'extra',
+        id: row.id,
+        amount: row.amount,
+        what: row.kind,
+        handed: row.account !== null,
+      },
+    });
   }
   if (kasbon !== null) {
     for (const line of kasbonLines(kasbon, can)) {
@@ -404,6 +432,8 @@ const UNDO_COPY = {
   advance: ['pay.undo.advanceTitle', 'pay.undo.advanceMessage', 'pay.undo.advanceConfirm'],
   repayment: ['pay.undo.repaymentTitle', 'pay.undo.repaymentMessage', 'pay.undo.repaymentConfirm'],
   payout: ['pay.undo.payoutTitle', 'pay.undo.payoutMessage', 'pay.undo.payoutConfirm'],
+  thr: ['pay.undo.thrTitle', 'pay.undo.thrMessage', 'pay.undo.thrConfirm'],
+  bonus: ['pay.undo.bonusTitle', 'pay.undo.bonusMessage', 'pay.undo.bonusConfirm'],
   writeOff: ['pay.undo.writeOffTitle', 'pay.undo.writeOffMessage', 'pay.undo.writeOffConfirm'],
 } as const;
 
@@ -413,7 +443,7 @@ export function undoCopy(undo: PayUndo): {
   readonly message: string;
   readonly confirm: string;
 } {
-  const [title, message, confirm] = UNDO_COPY[undo.kind];
+  const [title, message, confirm] = UNDO_COPY[undo.kind === 'extra' ? undo.what : undo.kind];
   return {
     title: tpay(title, { amount: formatMoney(undo.amount) }),
     message: tpay(message),
@@ -495,4 +525,85 @@ export function kasbonBoardLine(balance: number): string | null {
   if (balance > 0) return tpay('pay.board.kasbon', { amount: formatMoney(balance) });
   if (balance < 0) return tpay('pay.board.kasbonOver', { amount: formatMoney(-balance) });
   return null;
+}
+
+// ── THR and bonus ────────────────────────────────────────────────────────────────────────────
+
+/** A store day in a THR's facts and warnings: "18 Des", with its year when it is another one. */
+function thrDay(day: string): string {
+  return keepNumbersWhole(formatShortDate(dayStart(day)));
+}
+
+/** "Natal", "Idul Fitri". */
+export function holidayName(holiday: ThrHoliday): string {
+  return nameWhole(tpay(`pay.thr.holiday.${holiday}`));
+}
+
+/** The THR someone is to be paid next: for which holiday, how much and what it is made of. */
+export function thrFacts(due: ThrDue): {
+  readonly holiday: string;
+  readonly amount: string;
+  readonly basis: string;
+} {
+  const day = thrDay(due.day);
+  return {
+    holiday: `${holidayName(due.holiday)}, ${due.estimated ? tpay('pay.thr.about', { day }) : day}`,
+    amount: formatMoney(due.amount),
+    basis:
+      due.months >= 12
+        ? tpay('pay.thr.basisFull')
+        : tpay('pay.thr.basisPart', { months: due.months }),
+  };
+}
+
+/** "Paling lambat dibayar 18 Des", or that the day is past; null while it is not near. */
+export function thrNotice(due: ThrDue | null): string | null {
+  if (due === null || !due.remind) return null;
+  return tpay(due.late ? 'pay.thr.late' : 'pay.thr.dueBy', { date: thrDay(due.deadline) });
+}
+
+/** A THR near its last day: how much, by when; null while it is not near. */
+export function thrLine(due: ThrDue | null): string | null {
+  if (due === null || !due.remind) return null;
+  return tpay(due.late ? 'pay.board.thrLate' : 'pay.board.thrDue', {
+    amount: formatMoney(due.amount),
+    date: thrDay(due.deadline),
+  });
+}
+
+/** The people with no holiday chosen for their THR, for who can choose it; null for none. */
+export function thrUnset(
+  board: PayBoard,
+  can: PayAbilities,
+): { readonly line: string; readonly first: PayRow } | null {
+  const unset = board.rows.filter(
+    (row) => !row.former && row.terms !== null && row.terms.salary > 0 && !row.thrSet,
+  );
+  const first = unset[0];
+  return can.manage && first !== undefined
+    ? { line: tpay('pay.board.thrUnset', { count: unset.length }), first }
+    : null;
+}
+
+/** "THR Natal 2026", or a bonus with what it was for. */
+export function extraLabel(row: ExtraRow): string {
+  return row.kind === 'thr' && row.holiday !== null
+    ? tpay('pay.thr.given', {
+        holiday: holidayName(row.holiday),
+        year: (row.holidayDay ?? '').slice(0, 4),
+      })
+    : tpay('pay.bonus.given', { reason: row.note ?? '' });
+}
+
+/** Where a THR or bonus was paid from, or the month's pay it went or goes with. */
+export function extraFrom(row: ExtraRow, nameOf: (account: string) => string): string {
+  if (row.account !== null) return nameOf(row.account);
+  return row.settledIn === null
+    ? tpay('pay.bonus.waiting')
+    : tpay('pay.bonus.paidWith', { month: monthText(row.settledIn) });
+}
+
+/** Whether THR and bonus have something to read, or something for this reader to do. */
+export function showsExtras(statement: PayStatement, can: PayAbilities): boolean {
+  return can.manage || statement.given.length > 0 || (can.view && statement.thrDue !== null);
 }

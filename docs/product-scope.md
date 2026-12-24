@@ -1004,6 +1004,16 @@ with BPJS and PPh 21 comes later and builds on these records.
   paid for it this month; so pay handed over on the 1st is last month's, with
   that month's PPh 21. Another unpaid month, at most two back, is under
   "Lainnya". Perkiraan uang counts the next payday the same way.
+- **THR (2026-12-24):** the official rule (Permenaker 6/2016), which the owner may change
+  with a note: one month's salary after 12 months of work, a twelfth for each whole month
+  before that, nothing before the first. The owner picks each person's holiday (Natal,
+  Idul Fitri, Nyepi, Waisak or Imlek) and first day of work once. It is paid from a drawer
+  or bank account, once per holiday; kasbon is not cut from it. The last day is seven days
+  before the holiday, and Perlu dicek reminds owners from 21 days before that.
+- **Bonus (2026-12-24):** an amount and a reason, on any day: paid now from a drawer or
+  bank account, or added to the next Bayar gaji. A wrong THR or bonus is cancelled with a
+  reason. PPh 21 on either is held back from that month's pay, and Perkiraan uang counts
+  both.
 - **Leaving:** the last payout takes what it can; only the owner writes off the
   rest of a kasbon, with a reason.
   Someone deactivated is still paid if this store's pay records show they

@@ -1,4 +1,4 @@
-// When a kasbon, a kasbon paid back or a payout may still be cancelled. The server rules
+// When a kasbon, a kasbon paid back, a payout, a THR or a bonus may still be cancelled. The server rules
 // (rules.ts) and every screen that offers "Batalkan" (statement-view.tsx, the opening kit) ask
 // this one table, so a screen never offers a cancel the server refuses.
 //
@@ -22,6 +22,8 @@ export interface PayCancelFacts {
   readonly repayment: Standing & { readonly via: string };
   /** A month's pay: taken back newest first, as they were paid. */
   readonly payout: Standing & { readonly newerStanding: boolean };
+  /** A THR or bonus: while no month's pay that stands paid it or counted its PPh 21. */
+  readonly extra: Standing & { readonly settled: boolean };
 }
 
 export type PayCancel = keyof PayCancelFacts;
@@ -32,7 +34,8 @@ export type PayCancelRefusal =
   | 'advanceSettled'
   | 'repaymentNotAsPayout'
   | 'writeOffStands'
-  | 'newerPayout';
+  | 'newerPayout'
+  | 'extraSettled';
 
 const CHECKS: {
   readonly [K in PayCancel]: (facts: PayCancelFacts[K]) => PayCancelRefusal | null;
@@ -45,6 +48,7 @@ const CHECKS: {
         ? 'writeOffStands'
         : null,
   payout: (facts) => (facts.newerStanding ? 'newerPayout' : null),
+  extra: (facts) => (facts.settled ? 'extraSettled' : null),
 };
 
 /** Why this cannot be cancelled now; null when it can. */
