@@ -127,6 +127,7 @@
   "board": {
     "emptyHint": "Servisan yang masuk akan muncul di sini.",
     "noMatches": "Servisan tidak ditemukan",
+    "noOtherMatches": "Tidak ada servisan lain",
     "noMatchesHint": "Coba kata lain.",
     "priceChangeWaiting": "Harga perlu dikonfirmasi",
     "priceChangeShort": "Cek harga",
@@ -1885,7 +1886,9 @@
     "settlement": "Penyelesaian dengan pelanggan (opsional)",
     "settlementHint": "Contoh: diganti HP setara, uang DP dikembalikan",
     "downPayment": "Ada DP {amount}. Kembalikan uang pelanggan melalui Kas.",
-    "done": "Servisan ditutup: HP hilang."
+    "done": "Servisan ditutup: HP hilang.",
+    "outside": "HP ini tercatat ada di {name}. Hubungi mereka sebelum menutup servisan.",
+    "otherStore": "HP ini tercatat ada di {name}: {stage}. Hubungi toko itu sebelum menutup servisan."
   },
   "reopen": {
     "title": "Buka lagi servisan?",
@@ -3194,6 +3197,8 @@
     "debt": "Sisa {amount} dicatat sebagai utang {name}.",
     "number": "Nomor di {name}",
     "replaceTitle": "Terima HP dari toko lain?",
-    "replaceConfirm": "Terima HP"
+    "replaceConfirm": "Terima HP",
+    "neverTaken": "{name} belum mencatat HP ini diterima, jadi tidak ada biaya. Jika tagihannya menyusul, biaya ini diganti otomatis.",
+    "closedThere": "{name} mencatat HP ini sudah kembali atau hilang ({time}). Hubungi toko itu sebelum melanjutkan."
   }
 }
