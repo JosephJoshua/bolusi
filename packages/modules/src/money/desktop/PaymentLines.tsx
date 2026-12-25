@@ -46,38 +46,22 @@ export interface PaymentLinesProps {
   readonly testId?: string | undefined;
 }
 
-export function PaymentLines({
-  lines,
-  entry,
-  accounts,
-  onChange,
-  newKey,
+/** What came in by QR, and the QRs the customer can still pay: each shown again or cancelled. */
+export function QrisNotes({
   qris,
-  deposit = null,
-  testId = 'money.desk.payment',
-}: PaymentLinesProps): React.JSX.Element {
-  const methods = paymentMethods(accounts, deposit);
-  const labelOf = (account: string) =>
-    methods.find((method) => method.account === account)?.label ?? tm('money.method.cash');
-  // Another method is offered once every line has its own.
-  const anyUnpicked = lines.some((line) => pickedAccount(line.account, accounts) === NO_METHOD);
-  const overDeposit = Object.values(entry.problems).includes('deposit');
-  const set = (key: string, patch: Partial<PaymentLine>) =>
-    onChange(lines.map((line) => (line.key === key ? { ...line, ...patch } : line)));
-  const digits = (key: string, field: 'amount' | 'tendered') => (text: string) => {
-    const typed = digitsOf(text);
-    if (typed === null) return;
-    set(key, field === 'amount' ? { amount: typed, amountTyped: true } : { tendered: typed });
-  };
-
+  testId,
+}: {
+  readonly qris: QrisCheckout;
+  readonly testId: string;
+}): React.JSX.Element {
   return (
-    <div className="flex flex-col gap-4" data-testid={testId}>
-      {qris !== undefined && qris.received > 0 ? (
+    <>
+      {qris.received > 0 ? (
         <p className="text-body text-success" data-testid={`${testId}.qrisReceived`}>
           {tm('money.qris.received', { amount: formatMoney(qris.received) })}
         </p>
       ) : null}
-      {qris?.unresolved.map((stray, index) => {
+      {qris.unresolved.map((stray, index) => {
         const suffix = index === 0 ? '' : String(index);
         return (
           <div
@@ -90,6 +74,14 @@ export function PaymentLines({
               <p className="text-small text-danger">{tm('money.qris.cancelFailed')}</p>
             ) : null}
             <div className="flex gap-2">
+              <Button
+                label={tm('money.qris.show')}
+                variant="text"
+                size="sm"
+                disabled={stray.cancelling}
+                onClick={() => qris.showAgain(stray.charge.id)}
+                data-testid={`${testId}.showAgain${suffix}`}
+              />
               <Button
                 label={tm(
                   stray.cancelling
@@ -117,6 +109,37 @@ export function PaymentLines({
           </div>
         );
       })}
+    </>
+  );
+}
+
+export function PaymentLines({
+  lines,
+  entry,
+  accounts,
+  onChange,
+  newKey,
+  qris,
+  deposit = null,
+  testId = 'money.desk.payment',
+}: PaymentLinesProps): React.JSX.Element {
+  const methods = paymentMethods(accounts, deposit);
+  const labelOf = (account: string) =>
+    methods.find((method) => method.account === account)?.label ?? tm('money.method.cash');
+  // Another method is offered once every line has its own.
+  const anyUnpicked = lines.some((line) => pickedAccount(line.account, accounts) === NO_METHOD);
+  const overDeposit = Object.values(entry.problems).includes('deposit');
+  const set = (key: string, patch: Partial<PaymentLine>) =>
+    onChange(lines.map((line) => (line.key === key ? { ...line, ...patch } : line)));
+  const digits = (key: string, field: 'amount' | 'tendered') => (text: string) => {
+    const typed = digitsOf(text);
+    if (typed === null) return;
+    set(key, field === 'amount' ? { amount: typed, amountTyped: true } : { tendered: typed });
+  };
+
+  return (
+    <div className="flex flex-col gap-4" data-testid={testId}>
+      {qris === undefined ? null : <QrisNotes qris={qris} testId={testId} />}
       {lines.map((line, index) => {
         const id = `${testId}.line${String(index)}`;
         const account = pickedAccount(line.account, accounts);

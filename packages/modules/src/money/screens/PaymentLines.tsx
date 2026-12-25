@@ -63,6 +63,65 @@ export interface PaymentLinesProps {
   readonly testID?: string | undefined;
 }
 
+/** What came in by QR, and the QRs the customer can still pay: each shown again or cancelled. */
+export function QrisNotes({
+  qris,
+  testID,
+}: {
+  readonly qris: QrisCheckout;
+  readonly testID: string;
+}): React.JSX.Element {
+  return (
+    <>
+      {qris.received > 0 ? (
+        <Text style={styles.received} testID={`${testID}.qrisReceived`}>
+          {tm('money.qris.received', { amount: formatMoney(qris.received) })}
+        </Text>
+      ) : null}
+      {qris.unresolved.map((stray, index) => (
+        <View
+          key={stray.charge.id}
+          style={styles.stray}
+          testID={`${testID}.qrisUnresolved${index === 0 ? '' : String(index)}`}
+        >
+          <Text style={styles.unresolved}>{unresolvedText(stray.charge.amount)}</Text>
+          {stray.cancelFailed ? (
+            <Text style={styles.problem}>{tm('money.qris.cancelFailed')}</Text>
+          ) : null}
+          <View style={styles.strayActions}>
+            <TextButton
+              label={tm('money.qris.show')}
+              disabled={stray.cancelling}
+              onPress={() => qris.showAgain(stray.charge.id)}
+              testID={`${testID}.showAgain${index === 0 ? '' : String(index)}`}
+            />
+            <TextButton
+              label={tm(
+                stray.cancelling
+                  ? 'money.qris.cancelling'
+                  : stray.cancelFailed
+                    ? 'money.qris.retry'
+                    : 'money.qris.cancelQr',
+              )}
+              tone="danger"
+              disabled={stray.cancelling}
+              onPress={() => qris.cancel(stray.charge.id)}
+              testID={`${testID}.cancelQr${index === 0 ? '' : String(index)}`}
+            />
+            {stray.cancelFailed ? (
+              <TextButton
+                label={tm('money.qris.letGo')}
+                onPress={() => qris.letGo(stray.charge.id)}
+                testID={`${testID}.letGo${index === 0 ? '' : String(index)}`}
+              />
+            ) : null}
+          </View>
+        </View>
+      ))}
+    </>
+  );
+}
+
 export function PaymentLines({
   lines,
   entry,
@@ -89,45 +148,7 @@ export function PaymentLines({
 
   return (
     <View style={styles.lines} testID={testID}>
-      {qris !== undefined && qris.received > 0 ? (
-        <Text style={styles.received} testID={`${testID}.qrisReceived`}>
-          {tm('money.qris.received', { amount: formatMoney(qris.received) })}
-        </Text>
-      ) : null}
-      {qris?.unresolved.map((stray, index) => (
-        <View
-          key={stray.charge.id}
-          style={styles.stray}
-          testID={`${testID}.qrisUnresolved${index === 0 ? '' : String(index)}`}
-        >
-          <Text style={styles.unresolved}>{unresolvedText(stray.charge.amount)}</Text>
-          {stray.cancelFailed ? (
-            <Text style={styles.problem}>{tm('money.qris.cancelFailed')}</Text>
-          ) : null}
-          <View style={styles.strayActions}>
-            <TextButton
-              label={tm(
-                stray.cancelling
-                  ? 'money.qris.cancelling'
-                  : stray.cancelFailed
-                    ? 'money.qris.retry'
-                    : 'money.qris.cancelQr',
-              )}
-              tone="danger"
-              disabled={stray.cancelling}
-              onPress={() => qris.cancel(stray.charge.id)}
-              testID={`${testID}.cancelQr${index === 0 ? '' : String(index)}`}
-            />
-            {stray.cancelFailed ? (
-              <TextButton
-                label={tm('money.qris.letGo')}
-                onPress={() => qris.letGo(stray.charge.id)}
-                testID={`${testID}.letGo${index === 0 ? '' : String(index)}`}
-              />
-            ) : null}
-          </View>
-        </View>
-      ))}
+      {qris === undefined ? null : <QrisNotes qris={qris} testID={testID} />}
       {lines.map((line, index) => {
         const id = `${testID}.line${String(index)}`;
         const account = pickedAccount(line.account, accounts);

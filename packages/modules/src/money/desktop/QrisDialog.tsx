@@ -41,7 +41,7 @@ export function QrisDialog({
   onClose,
   testId = 'money.desk.qris',
 }: QrisDialogProps): React.JSX.Element {
-  const view = useQrisCharge(port, open.body, onPaid);
+  const view = useQrisCharge(port, open, onPaid);
   const { state } = view;
   const amount = formatMoney(open.body.amount);
   const byHand = (
@@ -61,7 +61,7 @@ export function QrisDialog({
         onClick={onClose}
         data-testid={`${testId}.done`}
       />
-    ) : state.kind === 'expired' ? (
+    ) : state.kind === 'expired' && open.key !== null ? (
       <>
         {byHand}
         <Button
@@ -199,7 +199,7 @@ export function QrisDialog({
           <StatePanel
             icon={Clock}
             title={tm('money.qris.expired')}
-            hint={tm('money.qris.expiredMessage')}
+            hint={open.key === null ? undefined : tm('money.qris.expiredMessage')}
             testId={`${testId}.expired`}
           />
         ) : (

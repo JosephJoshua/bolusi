@@ -133,11 +133,18 @@ export interface StrayQr {
   readonly cancelFailed: boolean;
 }
 
-export interface OpenQr {
-  /** The line the QR is for. */
-  readonly key: string;
-  readonly body: QrisChargeBody;
-}
+export type OpenQr =
+  | {
+      /** The line the QR is for. */
+      readonly key: string;
+      readonly body: QrisChargeBody;
+    }
+  /** One shown earlier, here or on another device, shown again: it has no line. */
+  | {
+      readonly key: null;
+      readonly body: Omit<QrisChargeBody, 'accountId'>;
+      readonly charge: QrisCharge;
+    };
 
 export interface QrisCheckout {
   /** The methods (`account:<id>`) whose lines are paid by showing a QR. */
@@ -146,7 +153,7 @@ export interface QrisCheckout {
   readonly lines: readonly PaymentLine[];
   /** Paid by QR but not yet in this device's ledger: less is due by that much. */
   readonly pending: number;
-  /** Paid by QR for this document since the app started, synced in or not. */
+  /** Paid by QR for this document since its screen opened, synced in or not. */
   readonly received: number;
   /**
    * QRs shown earlier (here or on another device of the store) that are still payable but not on a
@@ -168,6 +175,8 @@ export interface QrisCheckout {
   readonly open: OpenQr | null;
   /** Show the line's QR: the one already made for its amount, or a new one. */
   readonly show: (key: string) => void;
+  /** Show a QR of `unresolved` again: closed too soon, or not scanned yet. */
+  readonly showAgain: (id: string) => void;
   /** A new QR for the open line, after the last one expired. */
   readonly renew: () => void;
   readonly close: () => void;
@@ -253,8 +262,13 @@ export function useQrisCheckout({
       ),
     pending,
   );
+  // In the ledger already when this screen opened (a DP): part of what is due, not news here.
+  const before = useRef<{ readonly id: string; readonly ids: ReadonlySet<string> } | null>(null);
+  if (documentId !== undefined && recorded !== null && before.current?.id !== documentId) {
+    before.current = { id: documentId, ids: recorded };
+  }
   const received = shown
-    .filter((charge) => charge.status === 'paid')
+    .filter((charge) => charge.status === 'paid' && before.current?.ids.has(charge.id) !== true)
     .reduce((sum, charge) => sum + charge.amount, 0);
   const onLines = new Set(visible.map((line) => line.qr?.id));
   // Shown and still payable, but not on screen now: checked on while this screen is open (the open
@@ -311,7 +325,7 @@ export function useQrisCheckout({
       show();
     }
   };
-  const lineOf = (key: string | undefined) => visible.find((line) => line.key === key);
+  const lineOf = (key: string | null | undefined) => visible.find((line) => line.key === key);
   const toggle = (set: ReadonlySet<string>, id: string, on: boolean): ReadonlySet<string> => {
     const next = new Set(set);
     if (on) next.add(id);
@@ -359,6 +373,11 @@ export function useQrisCheckout({
       const line = lineOf(key);
       if (line !== undefined) openFor(line, false);
     },
+    showAgain: (id) => {
+      const charge = waiting.find((c) => c.id === id);
+      if (document === null || charge === undefined) return;
+      setOpen({ key: null, charge, body: { id, document, amount: charge.amount } });
+    },
     renew: () => {
       const line = lineOf(open?.key);
       if (line !== undefined) openFor(line, true);
@@ -378,7 +397,7 @@ export function useQrisCheckout({
     },
 
     takeByHand: () => {
-      if (open !== null) patch(open.key, { manual: true, qr: undefined });
+      if (open !== null && open.key !== null) patch(open.key, { manual: true, qr: undefined });
       setOpen(null);
       setOpenNonce((n) => n + 1);
     },
@@ -413,10 +432,10 @@ export interface QrisChargeView {
   readonly simulateFailure: QrisFailure | null;
 }
 
-/** Make the QR for `body` and follow it until it is paid or expires. */
+/** Make the QR of `open`, unless it is there already, and follow it until it is paid or expires. */
 export function useQrisCharge(
   port: QrisPort,
-  body: QrisChargeBody,
+  open: OpenQr,
   onPaid: (charge: QrisCharge) => void,
 ): QrisChargeView {
   const [state, setState] = useState<QrisChargeState>({ kind: 'creating' });
@@ -425,8 +444,8 @@ export function useQrisCharge(
   const [simulateFailure, setSimulateFailure] = useState<QrisFailure | null>(null);
   const onPaidRef = useRef(onPaid);
   onPaidRef.current = onPaid;
-  const bodyRef = useRef(body);
-  bodyRef.current = body;
+  const openRef = useRef(open);
+  openRef.current = open;
   // Set while this QR is followed, so a late answer for an earlier one is dropped.
   const apply = useRef<(charge: QrisCharge) => void>(() => undefined);
 
@@ -436,7 +455,7 @@ export function useQrisCharge(
     let reported = false;
     const check = (): void => {
       timer = setTimeout(() => {
-        port.charge(bodyRef.current.id).then(
+        port.charge(openRef.current.body.id).then(
           (charge) => apply.current(charge),
           () => {
             if (!live) return;
@@ -450,8 +469,8 @@ export function useQrisCharge(
     };
     let settled = false;
     apply.current = (charge) => {
-      if (!live || charge.id !== bodyRef.current.id || settled) return;
-      remember(bodyRef.current.document.id, charge);
+      if (!live || charge.id !== openRef.current.body.id || settled) return;
+      remember(openRef.current.body.document.id, charge);
       if (timer !== null) clearTimeout(timer);
       timer = null;
       if (charge.status === 'paid') {
@@ -474,34 +493,36 @@ export function useQrisCharge(
     // A bill written here a moment ago may not have reached the server yet: asked again a few
     // times while the device pushes it, before the counter is told.
     let tries = 0;
-    const create = (): void => {
-      port.createCharge(bodyRef.current).then(
+    const create = (body: QrisChargeBody): void => {
+      port.createCharge(body).then(
         (charge) => apply.current(charge),
         (error: unknown) => {
           if (!live) return;
           const reason = qrisFailure(error);
           if (reason === 'notFound' && tries < QRIS_NOT_FOUND_TRIES) {
             tries += 1;
-            timer = setTimeout(create, QRIS_POLL_MS);
+            timer = setTimeout(() => create(body), QRIS_POLL_MS);
             return;
           }
           setState({ kind: 'failed', reason });
         },
       );
     };
-    create();
+    const opened = openRef.current;
+    if (opened.key === null) apply.current(opened.charge);
+    else create(opened.body);
     return () => {
       live = false;
       if (timer !== null) clearTimeout(timer);
     };
-  }, [port, body.id, attempt]);
+  }, [port, open.body.id, attempt]);
 
   const simulate = useCallback((): void => {
     if (simulating) return;
     setSimulating(true);
     setSimulateFailure(null);
     port
-      .simulate(bodyRef.current.id)
+      .simulate(openRef.current.body.id)
       .then(
         (charge) => apply.current(charge),
         (error: unknown) => setSimulateFailure(qrisFailure(error)),

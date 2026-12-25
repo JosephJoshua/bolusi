@@ -60,7 +60,7 @@ export function QrisStep({
   onClose,
   testID = 'money.qris',
 }: QrisStepProps): React.JSX.Element {
-  const view = useQrisCharge(port, open.body, onPaid);
+  const view = useQrisCharge(port, open, onPaid);
   const { state } = view;
   const { width } = useWindowDimensions();
   const amount = formatMoney(open.body.amount);
@@ -71,7 +71,7 @@ export function QrisStep({
       ? { label: tm('money.qris.simulate'), onPress: view.simulate }
       : state.kind === 'paid'
         ? { label: tm('money.qris.done'), onPress: onClose }
-        : state.kind === 'cancelled'
+        : state.kind === 'cancelled' || (state.kind === 'expired' && open.key === null)
           ? { label: tm('money.qris.close'), onPress: onClose }
           : state.kind === 'expired'
             ? { label: tm('money.qris.renew'), onPress: onRenew }
@@ -169,14 +169,20 @@ export function QrisStep({
             title={tm(
               state.kind === 'expired' ? 'money.qris.expired' : QRIS_FAILURE_KEY[state.reason],
             )}
-            message={state.kind === 'expired' ? tm('money.qris.expiredMessage') : undefined}
+            message={
+              state.kind === 'expired' && open.key !== null
+                ? tm('money.qris.expiredMessage')
+                : undefined
+            }
             testID={`${testID}.${state.kind}`}
           >
-            <TextButton
-              label={tm('money.qris.byHand')}
-              onPress={onTakeByHand}
-              testID={`${testID}.byHand`}
-            />
+            {open.key === null ? null : (
+              <TextButton
+                label={tm('money.qris.byHand')}
+                onPress={onTakeByHand}
+                testID={`${testID}.byHand`}
+              />
+            )}
           </OutcomeState>
         )}
       </View>
