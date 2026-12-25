@@ -1267,8 +1267,6 @@ function DemoApp({ capture }: { readonly capture: PcCapture }): React.JSX.Elemen
         chat={demoChat}
         chatVoices={DEMO_CHAT_VOICES}
         chatFiles={DEMO_CHAT_FILES}
-        chatAnnounces
-        chatOversees
         assistant={
           person.role === 'counter' || person.role === 'technician' || DEMO_AI_OFF
             ? undefined

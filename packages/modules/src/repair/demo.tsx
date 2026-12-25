@@ -356,6 +356,8 @@ export const DEMO_REPAIR_ROLES = {
       AUTH_PERMISSION.limitManage,
       PLATFORM_PERMISSION.conflictView,
       PLATFORM_PERMISSION.conflictAcknowledge,
+      PLATFORM_PERMISSION.chatAnnounce,
+      PLATFORM_PERMISSION.chatReadAll,
       PLATFORM_PERMISSION.viewOverview,
       // Price categories are the business owner's alone.
       ...Object.values(SALES_PERMISSION).filter((id) => id !== SALES_PERMISSION.manageCategories),

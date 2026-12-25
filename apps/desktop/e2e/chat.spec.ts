@@ -68,6 +68,14 @@ for (const [width, height] of [
     await toBoard(page);
     const size = `${String(width)}x${String(height)}`;
 
+    // A Kasir reads their own conversations; the owner reads every one and announces.
+    await page.getByTestId('nav.chat').click();
+    await expect(page.getByTestId('desktop.chat.none')).toBeVisible();
+    await expect(page.getByText('Semua percakapan')).toHaveCount(0);
+    await page.getByTestId('desktop.person').click();
+    await page.getByRole('menuitem', { name: 'Andi Pratama' }).click();
+    await page.getByTestId('nav.attention').waitFor();
+
     // The sidebar counts what is unread before Chat is opened.
     await expect(page.getByTestId('nav.chat.count')).toHaveText('3');
     await page.getByTestId('nav.chat').click();
