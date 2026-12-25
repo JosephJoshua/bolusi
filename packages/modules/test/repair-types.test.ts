@@ -5,6 +5,7 @@ import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
 import { DomainError } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
+import { storeDayBounds } from '@bolusi/schemas';
 
 import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
 import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
@@ -299,7 +300,8 @@ describe('the warranty', () => {
   const pickedUp = Date.UTC(2026, 9, 28, 3);
 
   test('counts the type’s days from pickup; none for a type without one or a phone still in the store', () => {
-    expect(warrantyEnds(screen, pickedUp)).toBe(pickedUp + 30 * DAY);
+    // To the end of that store day, the one the slip names.
+    expect(warrantyEnds(screen, pickedUp)).toBe(storeDayBounds(pickedUp + 30 * DAY).end - 1);
     expect(warrantyEnds(screen, null)).toBeNull();
     expect(warrantyEnds({ warrantyDays: 0 }, pickedUp)).toBeNull();
   });

@@ -147,6 +147,8 @@ async function shop() {
     readonly outcome?: string;
     readonly returnedAt?: number;
     readonly storeId?: string;
+    /** Closed as Tidak bisa diperbaiki, or cancelled by the customer. */
+    readonly closed?: 'unrepairable' | 'cancelled';
   }) => {
     const id = uuidv7();
     await db
@@ -166,7 +168,9 @@ async function shop() {
         checklistJson: '[]',
         peripheralsJson: '[]',
         location: over.returnedAt === undefined ? 'in_store' : 'returned',
-        outcome: over.outcome ?? 'repaired',
+        outcome: over.closed === undefined ? (over.outcome ?? 'repaired') : 'cancelled',
+        cancelledAt: over.closed === undefined ? null : String(over.at),
+        unrepairableReason: over.closed === 'unrepairable' ? 'board' : null,
         quoteTotal: '0',
         createdAt: String(over.at),
         createdBy: by,
@@ -185,6 +189,7 @@ async function shop() {
     at: number,
     reason: string,
     part: { itemId: string; name: string } | null = null,
+    actorId = yohanis,
   ) =>
     db
       .insertInto('repairTicketEvents')
@@ -194,7 +199,7 @@ async function shop() {
         storeId: storeA,
         ticketId,
         kind: `repair.${kind}`,
-        actorId: yohanis,
+        actorId,
         at: String(at),
         detailJson: JSON.stringify({ claimReason: { reason, part } }),
       })
@@ -227,6 +232,7 @@ async function shop() {
     owner: by,
     manager,
     yohanis,
+    person,
     storeA,
     storeB,
     item,
@@ -405,6 +411,34 @@ test('the same phone back within 30 days for the same repair counts apart from c
     open: { table: 'returnTypes', column: 'repeats', row: 'lcd' },
   });
   expect(opened.body.tables[0]!.rows.map((row) => row.key)).toStrictEqual([other, again]);
+});
+
+test('a claim closed as Tidak bisa diperbaiki counts with no reason; a cancelled one does not', async () => {
+  const s = await november();
+  const done = () => s.ticket({ at: nov(3), returnedAt: nov(8), types: [LCD] });
+  const hopeless = await s.ticket({ at: nov(19), claimOf: await done(), closed: 'unrepairable' });
+  await s.ticket({ at: nov(19), claimOf: await done(), closed: 'cancelled' });
+  const { body } = await s.ask(s.owner, NOVEMBER);
+  expect(rowsOf(body, 'returnReasons')).toContainEqual(['return.unsaid', [1, 250, 0]]);
+  expect(body.tables[0]!.total!.values[0]).toBe(4);
+  const opened = await s.ask(s.owner, {
+    ...NOVEMBER,
+    open: { table: 'returnReasons', column: 'claims', row: 'unsaid' },
+  });
+  expect(opened.body.tables[0]!.rows.map((row) => row.key)).toStrictEqual([hopeless]);
+});
+
+test('a bad repair counts against who first finished it, not who took the phone over', async () => {
+  const s = await shop();
+  const budi = await s.person('Budi', 'technician');
+  // The servisan now names Yohanis, who took it over after Budi had finished it.
+  const first = await s.ticket({ at: nov(2), returnedAt: nov(5), types: [LCD] });
+  await s.said(first, 'marked_repaired', nov(3), '', null, budi);
+  await s.said(first, 'marked_repaired', nov(4), '');
+  await s.said(await s.ticket({ at: nov(15), claimOf: first }), 'marked_repaired', nov(16), 'work');
+  const { body } = await s.ask(s.owner, NOVEMBER);
+  const technicians = body.tables.find((table) => table.id === 'returnTechnicians')!;
+  expect(technicians.rows).toMatchObject([{ key: `${budi}|lcd`, values: [1, 1, 1000] }]);
 });
 
 test('a part from stock of two suppliers names neither', async () => {

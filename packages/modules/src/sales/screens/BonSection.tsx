@@ -83,7 +83,8 @@ export function BonSection({
             selectTextOnFocus
             testID={`${testID}.amount`}
           />
-          {bon.status === 'ok' && sale.total !== null ? (
+          {/* Once nothing is missing the bar over the save says it. */}
+          {bon.status === 'ok' && sale.total !== null && !sale.ready ? (
             <Text style={styles.paidNow} testID={`${testID}.paidNow`}>
               {tsales('sales.bon.paidNow', { amount: formatMoney(sale.total - bon.applied) })}
             </Text>

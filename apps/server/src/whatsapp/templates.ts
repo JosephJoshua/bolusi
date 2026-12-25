@@ -52,6 +52,8 @@ export function automaticMessage(
     due.about === 'price'
       ? total + status.pendingPrices.reduce((sum, line) => sum + line.amount, 0)
       : Math.max(0, total - paid);
+  // A deposit above the bill: the customer collects money too.
+  const back = due.about === 'pickup' && paid > total ? paid - total : 0;
   return {
     template: templateOf(due, status),
     values: [
@@ -59,7 +61,11 @@ export function automaticMessage(
       value(due.customerName.trim().split(/\s+/)[0] ?? ''),
       value(status.device),
       value(status.store.name),
-      value(formatMoney(amount)),
+      value(
+        back === 0
+          ? formatMoney(amount)
+          : `${formatMoney(amount)} (dikembalikan ke Anda ${formatMoney(back)})`,
+      ),
       statusLink(site, due.statusCode),
     ],
   };

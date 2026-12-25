@@ -98,7 +98,7 @@ import {
   flagsMissing,
   flagsUncollected,
   photoThumbnailRef,
-  repairAbilities,
+  readerAbilities,
   ticketStatus,
   uncollectedBefore,
 } from './flows.js';
@@ -111,9 +111,11 @@ import {
   readTwoDeviceChanges,
   readClaimPartsMissing,
   readPartsAfterCancel,
+  readTakenBackStoreJobs,
   readUnrepairable,
   type ClaimPartMissing,
   type AccessoryRemoval,
+  type TakenBackStoreJob,
   type BelowListTicket,
   type CancelFeeLow,
   type HandoverPhotoFlag,
@@ -155,10 +157,11 @@ import { useRepairQuery, useRepairRuntime, type RepairRuntime } from './runtime.
  */
 export async function readApprovals(
   runtime: RepairRuntime,
+  now: number,
   targetId?: string,
 ): Promise<readonly ApprovalRow[]> {
   if (!runtime.approvals.hasPermission(APPROVAL_PERMISSION.use)) return [];
-  const input = targetId === undefined ? {} : { targetId };
+  const input = targetId === undefined ? { now } : { now, targetId };
   return (await runtime.approvals.query('approvalRequests', input)).rows;
 }
 
@@ -172,7 +175,9 @@ export function useRequestsWaiting(runtime: RepairRuntime | null): number {
   const state = useLiveQuery<LiveSource, number>(
     runtime ?? NO_SOURCE,
     async () =>
-      runtime === null ? 0 : (await readApprovals(runtime)).filter((row) => row.canDecide).length,
+      runtime === null
+        ? 0
+        : (await readApprovals(runtime, Date.now())).filter((row) => row.canDecide).length,
     'requestsWaiting',
   );
   return state.status === 'ready' ? state.data : 0;
@@ -214,7 +219,7 @@ async function cashOutPlaces(
   const drawers = rt.money.hasPermission(MONEY_PERMISSION.read)
     ? (await rt.money.query('drawers', { includeInactive: true })).rows
     : [];
-  const accounts = rt.money.hasPermission(MONEY_PERMISSION.receive)
+  const accounts = rt.money.colleagueHasPermission(rt.money.userId, MONEY_PERMISSION.receive)
     ? (await rt.money.query('paymentAccounts', { includeInactive: true })).rows
     : [];
   const several = drawers.filter((row) => row.active).length > 1;
@@ -395,6 +400,7 @@ export const FLAGGED_KINDS = [
   'cardAfterMatch',
   'accountClosed',
   'refundedUnheard',
+  'takenOffTwice',
   'nota',
   'stock',
   'rusak',
@@ -405,6 +411,7 @@ export const FLAGGED_KINDS = [
   'claimPart',
   'oftenFaulty',
   'accessory',
+  'storeJobBack',
   'unrepairable',
   'handoverPhoto',
   'order',
@@ -703,6 +710,15 @@ function refundedUnheardRow(change: CountChange, readAt: number): FlaggedRow {
   return {
     ...row,
     line: { ...row.line, note: tn('repair.attention.refundedUnheard.note'), noteWarns: true },
+  };
+}
+
+/** Goods taken back by a phone that had not heard their bill was lowered: what came off, and where to look. */
+function takenOffTwiceRow(change: CountChange, readAt: number): FlaggedRow {
+  const row = cashRow(change, readAt);
+  return {
+    ...row,
+    line: { ...row.line, note: tn('repair.attention.takenOffTwice.note'), noteWarns: true },
   };
 }
 
@@ -1229,6 +1245,48 @@ function accessoryRow(removal: AccessoryRemoval, readAt: number): FlaggedRow {
     facts: [
       { label: tn('repair.attention.fact.removedAt'), value: factDateTime(at) },
       ...(by === null ? [] : [{ label: tn('repair.attention.fact.by'), value: by }]),
+    ],
+  };
+}
+
+/**
+ * Another store's phone taken in here after that store recorded it back or lost: the phone and what
+ * the repair is billed at, the servisan, then when that store closed it and who took it in.
+ */
+function storeJobBackRow(
+  { conflictId, ticket, closedAt }: TakenBackStoreJob,
+  readAt: number,
+): FlaggedRow {
+  const device = `${ticket.deviceBrand} ${ticket.deviceModel}`.trim();
+  return {
+    conflictId,
+    entityId: ticket.id,
+    photo: null,
+    label: [ticket.ticketNumber, device].filter((part) => part !== '').join(' · '),
+    at: ticket.createdAt,
+    stake: null,
+    ticketId: ticket.id,
+    line: {
+      what: device,
+      value: ticket.quoteTotal === 0 ? null : formatMoney(ticket.quoteTotal),
+      on: ticketLine(ticket),
+      note: tn('repair.attention.storeJobBack.note', { name: ticket.customerName }),
+      meta: metaLine(null, ticket.createdAt, readAt),
+      tone: 'text',
+    },
+    facts: [
+      {
+        label: tn('repair.attention.storeJobBack.takenIn'),
+        value: factDateTime(ticket.createdAt),
+      },
+      ...(closedAt === null
+        ? []
+        : [
+            {
+              label: tn('repair.attention.storeJobBack.closed', { name: ticket.customerName }),
+              value: factDateTime(closedAt),
+            },
+          ]),
     ],
   };
 }
@@ -1762,6 +1820,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     cardAfterMatch,
     accountClosed,
     refundedUnheard,
+    takenOffTwice,
     nota,
     stock,
     rusak,
@@ -1772,6 +1831,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     claimPart,
     oftenFaulty,
     accessory,
+    storeJobBack,
     unrepairable,
     handoverPhoto,
     order,
@@ -1790,6 +1850,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.cardAfterMatch),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.accountClosed),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.refundedUnheard),
+    readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.takenOffTwice),
     readCountChanges(rt.money, rt.conflicts, MONEY_CONFLICT_KEY.notaMismatch),
     readLoweredCounts(rt.inventory, rt.conflicts),
     readIntoRusak(rt.inventory, rt.conflicts),
@@ -1800,6 +1861,7 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     readClaimPartsMissing(rt, rt.conflicts),
     readOftenFaulty(rt.inventory, rt.purchasing, rt.conflicts),
     readAccessoryRemovals(rt, rt.conflicts),
+    readTakenBackStoreJobs(rt, rt.conflicts),
     readUnrepairable(rt, rt.conflicts, now),
     readHandoverPhotoFlags(rt, rt.conflicts),
     opensPurchasing(rt.inventory, rt.purchasing)
@@ -1848,6 +1910,10 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
       kind: 'refundedUnheard',
       rows: byTime((refundedUnheard ?? []).map((change) => refundedUnheardRow(change, now))),
     },
+    {
+      kind: 'takenOffTwice',
+      rows: byTime((takenOffTwice ?? []).map((change) => takenOffTwiceRow(change, now))),
+    },
     { kind: 'nota', rows: byTime((nota ?? []).map((change) => notaRow(change, now))) },
     {
       kind: 'stock',
@@ -1890,6 +1956,10 @@ async function readFlagged(rt: RepairRuntime, now: number): Promise<readonly Fla
     {
       kind: 'accessory',
       rows: byTime((accessory ?? []).map((removal) => accessoryRow(removal, now))),
+    },
+    {
+      kind: 'storeJobBack',
+      rows: byTime((storeJobBack ?? []).map((job) => storeJobBackRow(job, now))),
     },
     {
       kind: 'unrepairable',
@@ -1946,7 +2016,7 @@ const ORDER_PAGES_MAX = 5;
  * a store's device that comes down only after the owner signs in, and nothing else waits for it.
  */
 export async function readAttention(rt: RepairRuntime, now: number): Promise<Attention> {
-  const waiting = (await readApprovals(rt)).filter((row) => row.canDecide);
+  const waiting = (await readApprovals(rt, now)).filter((row) => row.canDecide);
   // Every servisan a request is on, read a page of ids at a time.
   const ids = [...new Set(waiting.map((row) => row.targetId))];
   const tickets: TicketSummaryRow[] = [];
@@ -1971,7 +2041,7 @@ export async function readAttention(rt: RepairRuntime, now: number): Promise<Att
       kasbon: kasbonOf.get(request.id),
     }));
 
-  const can = repairAbilities(rt.hasPermission);
+  const can = readerAbilities(rt);
   let uncollected: number | null = null;
   if (flagsUncollected(can)) {
     const days = (await rt.query('uncollectedDays', {})).rows[0]!.days;
@@ -2551,6 +2621,7 @@ export const ATTENTION_SECTIONS = [
   'cardAfterMatch',
   'accountClosed',
   'refundedUnheard',
+  'takenOffTwice',
   'nota',
   'stock',
   'rusak',
@@ -2562,6 +2633,7 @@ export const ATTENTION_SECTIONS = [
   'oftenFaulty',
   'margins',
   'accessory',
+  'storeJobBack',
   'unrepairable',
   'handoverPhoto',
   'order',
@@ -2595,6 +2667,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   cardAfterMatch: { title: 'repair.attention.cardAfterMatch.title', id: 'cardAfterMatch' },
   accountClosed: { title: 'repair.attention.accountClosed.title', id: 'accountClosed' },
   refundedUnheard: { title: 'repair.attention.refundedUnheard.title', id: 'refundedUnheard' },
+  takenOffTwice: { title: 'repair.attention.takenOffTwice.title', id: 'takenOffTwice' },
   nota: { title: 'repair.attention.notaMismatch.title', id: 'notaMismatch' },
   stock: { title: 'repair.attention.loweredCounts.title', id: 'loweredCount' },
   rusak: { title: 'repair.attention.intoRusak.title', id: 'intoRusak' },
@@ -2605,6 +2678,7 @@ export const ATTENTION_SECTION_COPY: Readonly<
   claimPart: { title: 'repair.attention.claimPart.title', id: 'claimPart' },
   oftenFaulty: { title: 'repair.attention.oftenFaulty.title', id: 'oftenFaulty' },
   accessory: { title: 'repair.attention.accessoryRemoved.title', id: 'accessoryRemoved' },
+  storeJobBack: { title: 'repair.attention.storeJobBack.title', id: 'storeJobBack' },
   unrepairable: { title: 'repair.attention.unrepairable.title', id: 'unrepairable' },
   handoverPhoto: { title: 'repair.attention.handoverPhoto.title', id: 'handoverPhoto' },
   margins: { title: 'repair.attention.margins.title', id: 'margin' },

@@ -59,7 +59,13 @@ export {
   type PaperPages,
   type PaperReadOutcome,
 } from './paper-pages.js';
-export { FRESH_ACTION_MS, TYPING_PAUSE_MS, useJustReplaced, useSettledValue } from './settled.js';
+export {
+  FRESH_ACTION_MS,
+  TYPING_PAUSE_MS,
+  useJustOpened,
+  useJustReplaced,
+  useSettledValue,
+} from './settled.js';
 export {
   changeView,
   DEFAULT_PAGE_SIZE,

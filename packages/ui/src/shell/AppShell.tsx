@@ -25,6 +25,7 @@
  * this component only surfaces the affordance.
  */
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import { ActionSlotContext } from '../fresh-action.js';
 import { AnimatedText, Text } from '../text.js';
 import { Pressable, ScrollView, StyleSheet, View, type TextStyle } from 'react-native';
 
@@ -502,7 +503,11 @@ export function AppShell({
                       testID={`${testID}.actionBar`}
                       style={[styles.actionBar, tabs === null ? null : styles.actionBarAboveTabs]}
                     >
-                      <View style={styles.column}>{bottomAction}</View>
+                      <View style={styles.column}>
+                        <ActionSlotContext.Provider value={String(scrollKey ?? '')}>
+                          {bottomAction}
+                        </ActionSlotContext.Provider>
+                      </View>
                     </View>
                   )}
                   {tabs}

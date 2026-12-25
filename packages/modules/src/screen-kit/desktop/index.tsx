@@ -294,6 +294,7 @@ export function TaskDialog({
 export { EverywhereDialog } from './everywhere.js';
 export { HistoryButton } from './history-button.js';
 export { RecordName } from './record-name.js';
+export { SCAN_GAP_MS, SCAN_MIN_KEYS, useScanner, type Scanner } from './scanner.js';
 
 /**
  * Moves the cursor to the control with this test id once the change that draws it has rendered:

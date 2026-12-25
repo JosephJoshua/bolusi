@@ -1,8 +1,10 @@
 // Laporan over HTTP: fixed reports for a period beside the one before, counted as the person, each
 // column read only in the stores where they hold its permission.
+import type { TenantDb } from '@bolusi/db-server';
 import { REPORT_DRILLS, REPORTS, type ReportId, type ReportRes } from '@bolusi/schemas';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 
+import { findOwing, findRepairs } from '../../../src/ai/records.js';
 import { uuidv7 } from '../../../src/uuidv7.js';
 import {
   asPerson,
@@ -511,6 +513,105 @@ test('Uang splits payments by method, ages what customers and stores still owe',
   // Supplier bills show buy prices: a Manajer gets no supplier table.
   const theirs = await report(manager, { report: 'money', from: '2026-11-01', to: '2026-11-30' });
   expect(theirs.body.tables.map((table) => table.id)).toStrictEqual(['methods', 'owed']);
+});
+
+test('a servisan whose handover was taken back is no debt until it goes home again, then from that day', async () => {
+  h.clock.set(Date.UTC(2026, 11, 9));
+  const { p, storeA, line, report } = await setup();
+  const ticket = uuidv7(OCT15);
+  const customer = uuidv7(OCT15 - 1);
+  const scope = { tenantId: p.tenantId, storeId: storeA };
+  await h.idb.db
+    .insertInto('repairCustomers')
+    .values({
+      ...scope,
+      id: customer,
+      name: 'Yohana Wenda',
+      createdBy: p.ownerUserId,
+      createdAt: String(OCT15),
+      updatedBy: p.ownerUserId,
+      updatedAt: String(OCT15),
+    })
+    .execute();
+  await h.idb.db
+    .insertInto('repairTickets')
+    .values({
+      ...scope,
+      id: ticket,
+      ticketNumber: 'K-0001',
+      customerId: customer,
+      deviceBrand: 'Samsung',
+      deviceModel: 'A55',
+      deviceColor: '',
+      complaint: 'LCD',
+      intakeNotes: '',
+      checklistJson: '[]',
+      peripheralsJson: '[]',
+      location: 'in_store',
+      outcome: 'repaired',
+      quoteTotal: '300000',
+      createdAt: String(OCT15),
+      createdBy: p.ownerUserId,
+      updatedAt: String(OCT15),
+    })
+    .execute();
+  const event = (kind: string, at: number) =>
+    h.idb.db
+      .insertInto('repairTicketEvents')
+      .values({
+        ...scope,
+        id: uuidv7(at),
+        ticketId: ticket,
+        kind,
+        actorId: p.ownerUserId,
+        at: String(at),
+        detailJson: '{}',
+      })
+      .execute();
+  await line(storeA, 'receivable', OCT15, 300_000, 0, ticket);
+  await event('repair.device_returned', OCT15);
+  await event('repair.handover_reversed', NOV15);
+  const days = (from: string, to: string) => ({ report: 'money', from, to, storeId: storeA });
+  const owed = async (from: string, to: string) =>
+    (await report(p.ownerUserId, days(from, to))).body.tables[1]!.rows.flatMap((row) =>
+      row.values[0] === 0 ? [] : [[row.term, ...row.values]],
+    );
+  const asked = async () => {
+    const db = h.idb.db as unknown as TenantDb;
+    const where = {
+      storeIds: [storeA],
+      storeNames: new Map([[storeA, 'Sorong Kota']]),
+      now: h.clock.now(),
+    };
+    const repairs = await findRepairs(db, { ...where, moneyIds: [storeA] });
+    return [(await findOwing(db, where)).totalRp, repairs.rows[0]?.owed];
+  };
+  // Owed at the end of October; back in the store in November.
+  expect(await owed('2026-10-01', '2026-10-31')).toStrictEqual([['age.upTo30', 300_000, 1]]);
+  expect(await owed('2026-11-01', '2026-11-30')).toStrictEqual([]);
+  expect(await asked()).toStrictEqual([0, 0]);
+  const listed = await report(p.ownerUserId, {
+    ...days('2026-11-01', '2026-11-30'),
+    open: { table: 'owed', column: 'unpaid', row: '' },
+  });
+  expect(listed.body.tables[0]!.rows).toStrictEqual([]);
+  // Neraca is the ledger's, which holds the charge all along.
+  const [assets] = (
+    await report(p.ownerUserId, { ...days('2026-11-01', '2026-11-30'), report: 'balance' })
+  ).body.tables;
+  expect(assets!.rows.find((row) => row.term === 'asset.receivable')!.values).toStrictEqual([
+    300_000,
+  ]);
+
+  await event('repair.device_returned', NOV15 + 20 * DAY);
+  await h.idb.db
+    .updateTable('repairTickets')
+    .set({ location: 'returned' })
+    .where('id', '=', ticket)
+    .execute();
+  expect(await owed('2026-12-01', '2026-12-09')).toStrictEqual([['age.upTo30', 300_000, 1]]);
+  expect(await owed('2026-11-01', '2026-11-30')).toStrictEqual([]);
+  expect(await asked()).toStrictEqual([300_000, 300_000]);
 });
 
 test('a period longer than the limit, or ending before it starts, is refused', async () => {
@@ -1073,22 +1174,25 @@ test("Servisan counts each technician's work, income and parts at cost, and each
       price: '60000',
     })
     .execute();
-  const costs = async () =>
-    (
+  const costs = async () => {
+    const [table] = (
       await report(p.ownerUserId, {
         report: 'repairs',
         from: '2026-11-01',
         to: '2026-11-30',
         storeId: storeA,
       })
-    ).body.tables[0]!.rows[0]!.values.slice(2, 5);
-  expect(await costs()).toStrictEqual([100_000, 60_000, 240_000]);
+    ).body.tables;
+    return [...table!.rows[0]!.values.slice(2, 5), table!.outsideUnpriced];
+  };
+  expect(await costs()).toStrictEqual([100_000, 60_000, 240_000, undefined]);
   await h.idb.db
     .updateTable('repairOutsideJobs')
     .set({ price: null })
     .where('id', '=', job)
     .execute();
-  expect(await costs()).toStrictEqual([100_000, null, null]);
+  // The table says how many prices are missing.
+  expect(await costs()).toStrictEqual([100_000, null, null, 1]);
 });
 
 test('Kontrol staf counts what each person did that an owner checks; a Manajer sees their store', async () => {
@@ -1194,8 +1298,11 @@ test('Kontrol staf counts what each person did that an owner checks; a Manajer s
     'person',
     'cashDifference',
     'discounts',
+    'discountCount',
     'voided',
     'emptiedCarts',
+    'salesCancelled',
+    'salesReturned',
     'cancelled',
     'damaged',
     'countedShort',
@@ -1203,10 +1310,10 @@ test('Kontrol staf counts what each person did that an owner checks; a Manajer s
   ]);
   // Most to look at first.
   expect(staff!.rows.map((row) => [row.label, row.values, row.before])).toStrictEqual([
-    ['M', [-50_000, 20_000, 1, 2, 0, 1, 1, 0], [-7_000, 5_000, 0, 0, 0, 0, 0, 0]],
-    ['O', [0, 30_000, 0, 1, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0]],
+    ['M', [-50_000, 20_000, 1, 1, 2, 0, 0, 0, 1, 1, 0], [-7_000, 5_000, 1, 0, 0, 0, 0, 0, 0, 0, 0]],
+    ['O', [0, 30_000, 1, 0, 1, 0, 0, 0, 0, 0, 0], [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]],
   ]);
-  expect(staff!.total!.values).toStrictEqual([-50_000, 50_000, 1, 3, 0, 1, 1, 0]);
+  expect(staff!.total!.values).toStrictEqual([-50_000, 50_000, 2, 1, 3, 0, 0, 0, 1, 1, 0]);
 
   // Behind each figure stand the records it counts, and no other.
   for (const [column, values] of [
@@ -1245,6 +1352,133 @@ test('Kontrol staf counts what each person did that an owner checks; a Manajer s
     ],
     ['1\u00a0×\u00a0Barang 1', 'M', [NOV15, 100_000]],
   ]);
+});
+
+test('Kontrol staf counts sale discounts, cancelled sales and returns under who asked for them', async () => {
+  const { p, storeA, storeB, manager, report } = await setup();
+  const { tenantId, ownerUserId: owner } = p;
+  let n = 0;
+  const sale = async (
+    soldBy: string,
+    over: { discount?: number; cancelledBy?: string; storeId?: string } = {},
+  ) => {
+    n += 1;
+    const id = uuidv7(NOV15 + n);
+    const discount = over.discount ?? 0;
+    await h.idb.db
+      .insertInto('salesSales')
+      .values({
+        id,
+        tenantId,
+        storeId: over.storeId ?? storeA,
+        saleNumber: `J-000${String(n)}`,
+        customerId: null,
+        categoryId: uuidv7(NOV15),
+        total: String(50_000 - discount),
+        discount: String(discount),
+        pieces: 2,
+        soldBy,
+        soldAt: String(NOV15 + n),
+        ...(over.cancelledBy === undefined
+          ? {}
+          : { cancelledBy: over.cancelledBy, cancelledAt: String(NOV15 + HOUR + n) }),
+      })
+      .execute();
+    return id;
+  };
+  const back = async (saleId: string, returnedBy: string, exchangeSaleId: string | null = null) => {
+    n += 1;
+    const id = uuidv7(NOV15 + n);
+    await h.idb.db
+      .insertInto('salesReturns')
+      .values({
+        id,
+        tenantId,
+        storeId: storeA,
+        saleId,
+        amount: '25000',
+        reason: 'Salah tipe',
+        returnedAt: String(NOV15 + HOUR + n),
+        returnedBy,
+        exchangeSaleId,
+      })
+      .execute();
+    return id;
+  };
+  const asked = (id: string, kind: string, targetId: string, status = 'approved') =>
+    h.idb.db
+      .insertInto('approvalRequests')
+      .values({
+        id,
+        tenantId,
+        storeId: storeA,
+        kind,
+        targetType: 'sale',
+        targetId,
+        inputJson: '{}',
+        amount: '25000',
+        reason: 'Salah tipe',
+        basis: '-',
+        requestedBy: manager,
+        requestedAt: String(NOV15),
+        status,
+        decidedBy: owner,
+        decidedAt: String(NOV15 + HOUR),
+      })
+      .execute();
+  // They gave 1.000 and 3.000 off; a discount on a sale cancelled after gave nothing away.
+  const sold = await sale(manager, { discount: 1_000 });
+  await sale(manager, { discount: 3_000 });
+  // They asked the owner twice, turned down once: one sale cancelled, under them.
+  const cancelled = await sale(manager, { discount: 9_000, cancelledBy: owner });
+  await asked(uuidv7(NOV15 + 501), 'sales.cancel', cancelled, 'rejected');
+  await asked(uuidv7(NOV15 + 502), 'sales.cancel', cancelled);
+  // One return they took, one the owner took for them; a swap is no return.
+  await back(sold, manager);
+  await asked(await back(sold, owner), 'sales.return', sold);
+  await back(sold, manager, await sale(manager));
+  // The owner's own returns, whatever request's id they were given: one turned down, one for
+  // something else, one for another sale.
+  await asked(await back(sold, owner), 'sales.return', sold, 'rejected');
+  await asked(await back(sold, owner), 'sales.discount', sold);
+  await asked(await back(sold, owner), 'sales.return', cancelled);
+  // The owner cancelled one of their own accord, and gave a discount at Sentani.
+  await sale(manager, { cancelledBy: owner });
+  await sale(owner, { discount: 7_000, storeId: storeB });
+  // They took 20.000 off a bill as well.
+  await h.idb.db
+    .insertInto('moneyEntries')
+    .values({
+      id: uuidv7(NOV15 + 600),
+      tenantId,
+      storeId: storeA,
+      kind: 'charge_reduced',
+      amount: '20000',
+      createdAt: String(NOV15),
+      createdBy: manager,
+    })
+    .execute();
+
+  const period = { report: 'staff', from: '2026-11-01', to: '2026-11-30' };
+  const [staff] = (await report(owner, period)).body.tables;
+  const figures = ['discounts', 'discountCount', 'salesCancelled', 'salesReturned'] as const;
+  const at = figures.map((id) => staff!.columns.findIndex((column) => column.id === id) - 1);
+  expect(staff!.rows.map((row) => [row.key, at.map((i) => row.values[i])])).toStrictEqual([
+    [manager, [24_000, 3, 1, 2]],
+    [owner, [7_000, 1, 1, 3]],
+  ]);
+
+  // Each figure opens the records it counts, newest first.
+  const records = async (by: string, column: string, row: string) =>
+    (await report(by, { ...period, open: { table: 'staff', column, row } })).body.tables[0]!.rows;
+  const amounts = async (column: string) =>
+    (await records(owner, column, manager)).map((row) => row.values[1]);
+  expect(await amounts('discounts')).toStrictEqual([3_000, 1_000, 20_000]);
+  expect(await amounts('discountCount')).toStrictEqual([3_000, 1_000, 20_000]);
+  expect(await amounts('salesCancelled')).toStrictEqual([41_000]);
+  expect(await amounts('salesReturned')).toStrictEqual([25_000, 25_000]);
+  // A Manajer of Sorong Kota never reads the discount at Sentani.
+  expect(await records(manager, 'discounts', '')).toHaveLength(3);
 });
 
 test('Stok holds each store at its moving average, counts what went missing, and names slow parts', async () => {

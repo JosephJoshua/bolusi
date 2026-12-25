@@ -345,13 +345,13 @@ export function useKeptHistory<C extends { readonly id: string }, F extends stri
   const [searched, setSearched] = useState('');
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
+  const live = useLive();
   const words = useRef('');
   const shown = useRef<{ readonly search: string; readonly items: readonly C[]; more: boolean }>({
     search: '',
     items: [],
     more: false,
   });
-  const live = useLive();
   const read = useCallback(async () => {
     const asked = words.current;
     const outcome = await page(asked, null);

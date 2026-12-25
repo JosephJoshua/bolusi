@@ -47,12 +47,15 @@ export interface BelowListTicket {
 /**
  * The servisan flagged under `conflictKey` still to be checked, newest first, each with its flag, but
  * for one about this person's own change, which someone else checks. Null for someone who cannot
- * check them: their Perlu dicek leaves it out.
+ * check them: their Perlu dicek leaves it out. `ticketsOf` names the servisan of flags put on
+ * something else.
  */
 export async function flaggedTickets(
   rt: RepairRuntime,
   conflicts: ModulePort<typeof platformModule> | undefined,
   conflictKey: string,
+  ticketsOf: (ids: readonly string[]) => Promise<ReadonlyMap<string, string>> = async (ids) =>
+    new Map(ids.map((id) => [id, id])),
 ): Promise<
   readonly { readonly conflict: ConflictRow; readonly ticket: TicketSummaryRow }[] | null
 > {
@@ -71,14 +74,16 @@ export async function flaggedTickets(
     })
   ).rows.filter((row) => mayCheckConflict(row, conflicts));
   if (flagged.length === 0) return [];
+  const ticketIds = await ticketsOf(flagged.map((row) => row.entityId));
+  if (ticketIds.size === 0) return [];
   const page = await rt.query('listTickets', {
-    filter: { ids: [...new Set(flagged.map((row) => row.entityId))] },
+    filter: { ids: [...new Set(ticketIds.values())] },
     sort: 'createdAt.desc',
     limit: APPROVALS_VIEW_MAX,
   });
   const byId = new Map(page.rows.map((ticket) => [ticket.id, ticket]));
   return flagged.flatMap((conflict) => {
-    const ticket = byId.get(conflict.entityId);
+    const ticket = byId.get(ticketIds.get(conflict.entityId) ?? '');
     return ticket === undefined ? [] : [{ conflict, ticket }];
   });
 }
@@ -158,6 +163,40 @@ export async function readTwoDeviceChanges(
           at: changes.at(-1)?.at ?? conflict.detectedAt,
         };
       }),
+  );
+}
+
+/** Another store's phone, taken in here offline after that store recorded it back or lost. */
+export interface TakenBackStoreJob {
+  readonly conflictId: string;
+  /** The servisan opened here; its customer is the store that sent the phone. */
+  readonly ticket: TicketSummaryRow;
+  /** When that store recorded the phone back or lost. */
+  readonly closedAt: number | null;
+}
+
+/** The take-ins that stood though the sending store had closed them, for an owner to check. */
+export async function readTakenBackStoreJobs(
+  rt: RepairRuntime,
+  conflicts: ModulePort<typeof platformModule> | undefined,
+): Promise<readonly TakenBackStoreJob[] | null> {
+  const closed = new Map<string, number | null>();
+  const flagged = await flaggedTickets(
+    rt,
+    conflicts,
+    REPAIR_CONFLICT_KEY.storeJobTakenBack,
+    async (ids) => {
+      const jobs = (await rt.query('takenStoreJobs', { ids: [...ids] })).rows;
+      for (const job of jobs) closed.set(job.ticketId, job.closedAt);
+      return new Map(jobs.map((job) => [job.id, job.ticketId]));
+    },
+  );
+  return (
+    flagged?.map(({ conflict, ticket }) => ({
+      conflictId: conflict.id,
+      ticket,
+      closedAt: closed.get(ticket.id) ?? null,
+    })) ?? null
   );
 }
 

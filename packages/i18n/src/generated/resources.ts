@@ -1811,6 +1811,7 @@ const source = {
       reports: {
         title: 'Laporan',
         unpriced: 'Modal dan laba belum lengkap: ada barang yang belum ada harga beli.',
+        outsideUnpriced: 'Laba belum lengkap: biaya {count} servis di luar belum diisi.',
         tab: {
           accountant: 'Untuk akuntan',
           cashflow: 'Uang masuk & keluar',
@@ -1889,7 +1890,7 @@ const source = {
             'Dihitung untuk teknisi servisan yang pertama, bukan teknisi yang mengerjakan klaimnya.',
         },
         from: 'dari {before}',
-        new: 'Dari 0',
+        new: 'Sebelumnya 0',
         column: {
           account: 'Akun',
           debit: 'Debit',
@@ -1923,8 +1924,11 @@ const source = {
           cancelled: 'Servisan batal',
           person: 'Karyawan',
           discounts: 'Potongan harga',
-          voided: 'Kas dibatalkan',
+          voided: 'Kas batal',
           emptiedCarts: 'Keranjang dikosongkan',
+          discountCount: 'Jumlah potongan',
+          salesCancelled: 'Penjualan batal',
+          salesReturned: 'Retur penjualan',
           damaged: 'Barang rusak',
           countedShort: 'Kurang saat dihitung',
           refused: 'Perubahan ditolak',
@@ -2132,6 +2136,8 @@ const source = {
           unavailable: 'Laporan gagal dibuka. Coba lagi.',
         },
         detail: 'Keterangan',
+        times: '{count} kali',
+        returned: '{count} retur',
         recordsCount: '{count} catatan',
         recordsCut: 'Hanya {count} catatan terbaru yang ditampilkan.',
         recordsEmpty: 'Tidak ada catatan.',
@@ -2196,6 +2202,12 @@ const source = {
         search: 'Cari {what}',
         showMore: 'Tampilkan lebih banyak',
         shownOf: '{shown} dari {total}',
+        newShort: 'Baru ada',
+        before: 'Sebelumnya {before}',
+        larger: 'Lebih besar {change}',
+        smaller: 'Lebih kecil {change}',
+        unpricedBoth:
+          'Modal dan laba belum lengkap: ada barang tanpa harga beli dan {count} servis di luar tanpa biaya.',
       },
       web: {
         push: {
@@ -4816,6 +4828,8 @@ export const resources = {
         reports: {
           title: 'Reports',
           unpriced: 'Cost and profit are incomplete: some items have no buy price yet.',
+          outsideUnpriced:
+            'Profit is incomplete: {count, plural, one {# outside repair has} other {# outside repairs have}} no price yet.',
           tab: {
             accountant: 'For the accountant',
             cashflow: 'Cash flow',
@@ -4893,7 +4907,7 @@ export const resources = {
               'Counted for the technician of the first repair, not whoever did the claim.',
           },
           from: 'from {before}',
-          new: 'New',
+          new: 'Was 0',
           column: {
             account: 'Account',
             debit: 'Debit',
@@ -4929,6 +4943,9 @@ export const resources = {
             discounts: 'Discounts',
             voided: 'Voided Kas entries',
             emptiedCarts: 'Carts emptied',
+            discountCount: 'Discounts given',
+            salesCancelled: 'Sales cancelled',
+            salesReturned: 'Sales returned',
             damaged: 'To Rusak',
             countedShort: 'Short at count',
             refused: 'Refused changes',
@@ -5136,6 +5153,8 @@ export const resources = {
             unavailable: 'The report cannot be opened yet. Try again.',
           },
           detail: 'Details',
+          times: '{count} times',
+          returned: '{count} returned',
           recordsCount: '{count} records',
           recordsCut: 'Only the latest {count} records are shown.',
           recordsEmpty: 'No records.',
@@ -5201,6 +5220,12 @@ export const resources = {
           search: 'Search {what}',
           showMore: 'Show more',
           shownOf: '{shown} of {total}',
+          newShort: 'New',
+          before: 'Was {before}',
+          larger: 'Larger by {change}',
+          smaller: 'Smaller by {change}',
+          unpricedBoth:
+            'Cost and profit are incomplete: some items have no buy price and {count, plural, one {# outside repair has} other {# outside repairs have}} no cost.',
         },
         web: {
           push: {

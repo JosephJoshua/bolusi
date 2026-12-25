@@ -68,8 +68,11 @@ describe('parseSalesDraft', () => {
     expect(
       parseSalesDraft({ current: { ...cart('current', null), extra: 1 }, held: [] }),
     ).toBeNull();
+  });
+
+  test('one held cart too many loses none of them', () => {
     const many = Array.from({ length: MAX_HELD_CARTS + 1 }, (_, i) => cart(`held-${String(i)}`, i));
-    expect(parseSalesDraft({ current: null, held: many })).toBeNull();
+    expect(parseSalesDraft({ current: null, held: many })?.held).toHaveLength(MAX_HELD_CARTS + 1);
   });
 });
 

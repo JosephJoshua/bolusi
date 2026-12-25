@@ -24,6 +24,7 @@ import type { OutsideJobMoney } from '../src/repair/outside-jobs.js';
 import type { RepairRuntime } from '../src/repair/runtime.js';
 import type { TicketDetailRow } from '../src/repair/queries.js';
 
+import { judgedStore } from './support/judged-store.js';
 import {
   intake,
   openRepairHarness,
@@ -227,6 +228,8 @@ describe('a phone sent to someone else to repair', () => {
     const rt = {
       userId: h.cashierId,
       hasPermission: (id: string) => h.hasPermission(h.cashierId, id),
+      limitOf: () => 0,
+      colleagueHasPermission: (who: string, id: string) => h.hasPermission(who, id),
       query: (name: string, input: unknown) => h.query(name as never, input, h.cashierId),
       approvals: { hasPermission: () => false },
       money: { hasPermission: () => false },
@@ -255,6 +258,134 @@ describe('a phone sent to someone else to repair', () => {
       }
     }
   });
+});
+
+describe('two devices record the same return without hearing each other', () => {
+  /** One phone out, known to both devices. */
+  const outOnBoth = async (seed: number) => {
+    const store = await judgedStore(seed, open);
+    const { first, second, push, pull } = store;
+    await second.money(
+      'moveCash',
+      { kind: 'float', amount: 1_000_000, reason: 'Modal' },
+      second.storeOwnerId,
+    );
+    const ticketId = await opened(first);
+    await send(first, ticketId);
+    await push(first);
+    await push(second);
+    await pull(second);
+    return { ...store, ticketId };
+  };
+  const pay = async (h: RepairHarness, ticketId: string, amount: number) => {
+    const [job] = (await ticketOf(h, ticketId)).outsideJobs;
+    await h.money(
+      'moveCash',
+      {
+        kind: 'expense',
+        amount,
+        reason: 'Servis luar Pak Budi',
+        receipt: h.photo(950),
+        outsideJob: job!.id,
+      },
+      h.cashierId,
+    );
+  };
+
+  test('the cash paid with the second is kept, on one repair that is owed once', async () => {
+    const { first, second, server, other, push, pull, refused, ticketId } = await outOnBoth(6831);
+    await back(first, ticketId, first.technicianId);
+    await second.run('takeDeviceBack', { ticketId, note: '', price: 200_000 }, second.cashierId);
+    await pay(second, ticketId, 200_000);
+    await push(first);
+    await push(second, true);
+    await pull(first);
+    await pull(second);
+    await pull(other);
+    expect(refused).toEqual([]);
+    for (const h of [first, second, server, other]) {
+      const ticket = await ticketOf(h, ticketId);
+      expect(ticket.outAt).toBeNull();
+      expect(ticket.outsideJobs).toMatchObject([{ technician: 'Pak Budi', price: 200_000 }]);
+      expect((await h.query('outsideJobs', { ticketId }, h.cashierId)).rows).toMatchObject([
+        { price: 200_000, paid: 200_000, stage: 'settled' },
+      ]);
+    }
+    const [drawer] = (await server.moneyQuery('cashDrawer', {}, server.cashierId)).rows;
+    expect(drawer).toMatchObject({ expected: 800_000 });
+    // A price that names either return is about the same repair, and the phone can go out again.
+    const both = (await ticketOf(first, ticketId)).events.filter(
+      (event) => event.kind === REPAIR_OP.deviceCameBack,
+    );
+    for (const [n, { id }] of both.entries()) {
+      await first.run(
+        'priceOutsideJob',
+        { ticketId, jobId: id, price: 210_000 + n },
+        first.cashierId,
+      );
+      expect((await ticketOf(first, ticketId)).outsideJobs).toMatchObject([{ price: 210_000 + n }]);
+    }
+    await send(first, ticketId, { to: 'Sinar Cell' });
+    expect((await ticketOf(first, ticketId)).outTo).toBe('Sinar Cell');
+  });
+
+  test('both paid: Perlu dicek shows what went out too much', async () => {
+    const { first, second, server, push, refused, ticketId } = await outOnBoth(6841);
+    await first.money(
+      'moveCash',
+      { kind: 'float', amount: 1_000_000, reason: 'Modal' },
+      first.storeOwnerId,
+    );
+    for (const h of [first, second]) {
+      await h.run('takeDeviceBack', { ticketId, note: '', price: 200_000 }, h.cashierId);
+      await pay(h, ticketId, 200_000);
+    }
+    await push(first);
+    await push(second, true);
+    expect(refused).toEqual([]);
+    expect((await server.query('outsideJobs', {}, server.cashierId)).rows).toMatchObject([
+      { price: 200_000, paid: 400_000, stage: 'overpaid' },
+    ]);
+  });
+
+  test('it stands after the phone went out again, which it does not bring back', async () => {
+    const { first, second, server, push, refused, ticketId } = await outOnBoth(6851);
+    await second.run('takeDeviceBack', { ticketId, note: '', price: 200_000 }, second.cashierId);
+    await pay(second, ticketId, 200_000);
+    await back(first, ticketId);
+    await send(first, ticketId, { to: 'Sinar Cell' });
+    await push(first);
+    await push(second, true);
+    expect(refused).toEqual([]);
+    expect(await ticketOf(server, ticketId)).toMatchObject({
+      outTo: 'Sinar Cell',
+      outsideJobs: [{ price: 200_000 }],
+    });
+  });
+
+  test('a second return is refused from a device that had heard of the first', async () => {
+    const { first, second, push, refused, ticketId } = await outOnBoth(6861);
+    await back(second, ticketId);
+    await back(first, ticketId);
+    await push(first);
+    await push(second);
+    expect(refused).toEqual([`${REPAIR_OP.deviceCameBack}:repair.refusal.notOutside`]);
+  });
+});
+
+test('the PC board’s Servis di luar table lists the phones out, the longest out first', async () => {
+  const h = await harness(6871);
+  const early = await opened(h);
+  const late = await opened(h);
+  await send(h, early);
+  h.advance(DAY);
+  await send(h, late);
+  const { rows } = await h.query(
+    'listTickets',
+    { filter: { outside: true }, sort: 'outAt.asc', limit: 50, offset: 0 },
+    h.cashierId,
+  );
+  expect(rows.map((row) => row.id)).toEqual([early, late]);
 });
 
 describe('what an outside technician asks, and paying them', () => {
@@ -421,6 +552,8 @@ describe('what an outside technician asks, and paying them', () => {
       const rt = {
         userId: h.cashierId,
         hasPermission: (id: string) => h.hasPermission(h.cashierId, id),
+        limitOf: () => 0,
+        colleagueHasPermission: (who: string, id: string) => h.hasPermission(who, id),
         query: (name: string, input: unknown) => h.query(name as never, input, h.cashierId),
         approvals: { hasPermission: () => false },
         money: {

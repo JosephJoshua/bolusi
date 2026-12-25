@@ -59,6 +59,11 @@ export const REPORT_COLUMNS = [
   'countedShort',
   /** Carts emptied before they were paid. */
   'emptiedCarts',
+  /** How many discounts and price drops `discounts` adds up. */
+  'discountCount',
+  /** Sales cancelled, and goods brought back for money (a swap is neither). */
+  'salesCancelled',
+  'salesReturned',
   'refused',
   'pieces',
   'stockValue',
@@ -160,7 +165,7 @@ export const REPORT_TERMS = [
   'return.none',
   /** Still being worked on. */
   'return.open',
-  /** Finished with no reason given. */
+  /** Finished with no reason given, or given back unrepaired, which asks none. */
   'return.unsaid',
   'record.payment',
   'record.cashCount',
@@ -340,8 +345,11 @@ export const REPORT_DRILLS: Readonly<Partial<Record<ReportTableId, readonly Repo
   staff: [
     'cashDifference',
     'discounts',
+    'discountCount',
     'voided',
     'emptiedCarts',
+    'salesCancelled',
+    'salesReturned',
     'cancelled',
     'damaged',
     'countedShort',
@@ -373,6 +381,7 @@ const SALES_TABLES: ReadonlySet<ReportTableId> = new Set([
  */
 export function drillList(table: ReportTableId, column: ReportColumnId): string {
   if (SALES_TABLES.has(table)) return 'sales';
+  if (column === 'discountCount') return 'discounts';
   return column === 'records' ? 'unpaid' : column;
 }
 
@@ -513,6 +522,11 @@ export const ReportTable = z.object({
   total: ReportRow.nullable(),
   /** What stood at the end of the period (money still owed), not what happened over it. */
   snapshot: z.boolean(),
+  /**
+   * Repairs by outside technicians whose price nobody filled in yet: why their cost, and the profit
+   * it comes off, show no figure. Absent when every price is known.
+   */
+  outsideUnpriced: z.number().int().positive().optional(),
 });
 export type ReportTable = z.infer<typeof ReportTable>;
 

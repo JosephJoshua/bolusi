@@ -14,11 +14,16 @@ import {
 } from '../screen-kit/index.js';
 import { whatsAppNumber } from '../shared/whatsapp.js';
 import { SALES_DOCUMENT_KIND } from './constants.js';
-import { bonDueAt } from './customer-owed.js';
 import { tsales } from './i18n.js';
 import { invoiceDocument, type InvoiceSale } from './invoice.js';
 import type { SaleRow } from './queries.js';
-import { receiptDocument, receiptMessage, splitSalePayments, type ReceiptSale } from './receipt.js';
+import {
+  receiptDocument,
+  receiptMessage,
+  saleOwing,
+  splitSalePayments,
+  type ReceiptSale,
+} from './receipt.js';
 import { useSalesQuery } from './runtime.js';
 
 /** A bon payment taken after the sale, from the customer's page or Kas. */
@@ -38,8 +43,13 @@ export interface SaleReceipt {
     /** Not money out: the worth of goods brought back, paying what replaced them. */
     readonly moved: boolean;
   })[];
-  /** What is still owed on it now: its bon less what was paid, reduced or returned since. */
+  /**
+   * What is still owed on it now, whether it was left on bon or a payment of it was cancelled
+   * since.
+   */
   readonly bonLeft: number;
+  /** The row for `bonLeft` under its payments; null when its "Bon" row already says the same. */
+  readonly leftLabel: string | null;
   /** When what is still owed falls due ("Jatuh tempo"); null when nothing is owed or unread. */
   readonly bonDueAt: number | null;
   /** Who bought, for their page; null for an anonymous sale or until it is read. */
@@ -128,9 +138,25 @@ export function useSaleReceipt(
   const methodOf = (account: string | null): string =>
     paid === null ? '' : accountLabel(account ?? '', paid.accounts, paid.drawers);
   const fromDeposit = atSale.some((entry) => entry.account === SYSTEM_ACCOUNT.customerDeposits);
-  const depositLeft = terms.status === 'ready' ? (terms.data?.deposit ?? null) : null;
+  const payments = atSale.map((entry) => ({
+    method: methodOf(entry.account),
+    amount: entry.amount,
+    tendered: entry.tendered,
+  }));
+  const owing =
+    read === null
+      ? null
+      : saleOwing(
+          read,
+          payments,
+          paid?.balance ?? 0,
+          terms.status === 'ready' ? (terms.data?.bonDays ?? null) : null,
+        );
   const sale: ReceiptSale | null =
-    read === null || paid === null || (fromDeposit && terms.status === 'loading')
+    read === null ||
+    paid === null ||
+    owing === null ||
+    (read.bon + owing.unpaid > 0 && terms.status === 'loading')
       ? null
       : {
           saleNumber: read.saleNumber,
@@ -144,12 +170,10 @@ export function useSaleReceipt(
           rounding: read.rounding,
           pakets: read.pakets,
           bon: read.bon,
-          payments: atSale.map((entry) => ({
-            method: methodOf(entry.account),
-            amount: entry.amount,
-            tendered: entry.tendered,
-          })),
-          depositLeft: fromDeposit ? depositLeft : null,
+          unpaid: owing.unpaid,
+          dueAt: owing.dueAt,
+          payments,
+          depositLeft: fromDeposit ? read.depositAfter : null,
         };
   const refunds = (paid?.entries ?? [])
     .filter((entry) => entry.kind === 'refund_paid' && entry.voidedAt === null)
@@ -185,15 +209,11 @@ export function useSaleReceipt(
       .finally(() => setPrinting(false));
   };
 
-  const bonLeft = sale === null || sale.bon === 0 ? 0 : Math.max(0, paid?.balance ?? 0);
-  const dueAt =
-    read === null || bonLeft === 0 || terms.status !== 'ready' || terms.data === null
-      ? null
-      : bonDueAt(read.soldAt, terms.data.bonDays);
   const invoiceSale: InvoiceSale | null =
     read === null ||
     read.customerName === null ||
     sale === null ||
+    owing === null ||
     terms.status !== 'ready' ||
     terms.data === null
       ? null
@@ -209,8 +229,9 @@ export function useSaleReceipt(
           rounding: read.rounding,
           pakets: read.pakets,
           returnedAmount: read.returnedAmount,
-          owed: bonLeft,
-          dueAt,
+          reducedAmount: Math.max(0, read.total - read.returnedAmount - read.left),
+          owed: owing.left,
+          dueAt: owing.leftDueAt,
         };
   const printInvoice = (): void => {
     if (invoiceSale === null || documents === null || invoicing) return;
@@ -228,12 +249,17 @@ export function useSaleReceipt(
       .finally(() => setInvoicing(false));
   };
 
+  const bonLeft = owing?.left ?? 0;
   return {
     sale,
     bonPaid,
     refunds,
-    bonDueAt: dueAt,
+    bonDueAt: owing?.leftDueAt ?? null,
     bonLeft,
+    leftLabel:
+      sale === null || bonLeft === 0 || bonLeft === sale.bon
+        ? null
+        : tsales(sale.bon === 0 ? 'sales.receipt.unpaid' : 'sales.history.detail.bonLeft'),
     customerId: read?.customerId ?? null,
     canPrint: printer !== null,
     printing,

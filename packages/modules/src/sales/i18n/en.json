@@ -223,10 +223,12 @@
     "qtyLocked": "Quantity {qty}",
     "lockedPaid": "The cart cannot change once it is paid.",
     "lockedDiscount": "The cart cannot change while the discount waits for approval.",
+    "lockedSaving": "The sale is being saved. Add goods once it is done.",
     "overStock": "Stock on record is {stock}. The sale can still be saved; the owner checks stock below zero.",
     "save": "Save sale",
     "clear": "Empty cart",
-    "qtyOf": "Quantity of {name}"
+    "qtyOf": "Quantity of {name}",
+    "lockedDiscountToast": "Wait for the discount answer."
   },
   "hint": {
     "bonEmpty": "Enter the bon amount.",
@@ -279,7 +281,9 @@
     "phone": "Phone number",
     "phoneHint": "Needed for Reseller, Grosir or bon customers.",
     "phoneInvalid": "Check this phone number, for example 0812 3456 7890.",
-    "save": "Save and pick"
+    "sameNumber": "This number belongs to {name}.",
+    "save": "Save and pick",
+    "pickHolder": "Pick {name}"
   },
   "held": {
     "open": "Held carts",
@@ -290,7 +294,10 @@
     "openCount": "Held carts ({count})",
     "when": "Held {time}",
     "both": "Carts",
-    "bothCount": "Other carts ({count})"
+    "bothCount": "Other carts ({count})",
+    "full": "There are already {max} held carts. Save one of them first.",
+    "short": "{count} held",
+    "bothShort": "{count} others"
   },
   "customerList": {
     "title": "Customers",
@@ -379,7 +386,7 @@
     "noneLikely": "No similar name or number yet. Search by name.",
     "noneFound": "Customer not found.",
     "askTitle": "Join {other} into {name}?",
-    "askHint": "Servisan, purchases, bon and deposits of both show under {name}.",
+    "askHint": "All records move to {name}.",
     "confirm": "Join",
     "joined": "{other} joined into {name}.",
     "alsoAs": "Also recorded as",
@@ -389,11 +396,14 @@
     "separateHint": "The servisan, purchases, bon and deposit of {name} return to the page of {name}. What was recorded after joining stays with {kept}.",
     "separated": "{name} separated.",
     "likely": "May be the same person",
-    "askTerms": "The price category, bon limit and order link are those of {name}.",
+    "askLimit": "The bon limit of {name} applies: {amount}.",
+    "askNoLimit": "{name} may not take bon.",
     "askUndo": "They can be separated later."
   },
   "receipt": {
     "bon": "Bon",
+    "unpaid": "Not paid",
+    "dueAt": "Due date",
     "jobName": "Receipt {number}",
     "date": "Date",
     "seller": "Cashier",
@@ -482,7 +492,8 @@
       "items": "Items",
       "pieces": "Quantity",
       "seller": "Cashier",
-      "total": "Total"
+      "total": "Total",
+      "returned": "Returned"
     },
     "detail": {
       "title": "Sale {number}",
@@ -491,15 +502,21 @@
       "bonPaid": "Bon paid {date} · {method}",
       "bonLeft": "Bon left",
       "refunded": "Given back {date} · {method}",
+      "toGiveBack": "Not given back yet",
       "customer": "View customer",
       "open": "View"
     },
     "andMore": "{name} and {count} more",
     "summary": "{count} sales · {amount}",
+    "afterReturns": "Total now",
+    "afterReturnsOf": "After returns {amount}",
     "actions": "More",
     "allDays": "All days",
     "allDaysFound": "All days · {count} sales",
-    "foundMore": "Only the newest {count} sales are shown. Type more to narrow it down."
+    "foundMore": "Only the newest {count} sales are shown. Type more to narrow it down.",
+    "nowOf": "Total now {amount}",
+    "returnedOf": "Returned, sold {date}",
+    "exchangedOf": "Exchanged, sold {date}"
   },
   "discount": {
     "open": "Add discount",
@@ -784,8 +801,9 @@
     "when": "Paid {time}",
     "by": "by {name}",
     "noGoods": "Its items were not kept. Add the items bought again.",
-    "banner": "{count} paid carts not saved",
-    "save": "Save now"
+    "banner": "{count} QR already paid",
+    "save": "Save",
+    "short": "{count} paid"
   },
   "bill": {
     "greeting": "Hello {name}, here is your bill:",
@@ -821,6 +839,7 @@
     "discount": "Discount",
     "total": "Total",
     "returned": "Returned",
+    "reduced": "Taken off",
     "paid": "Paid",
     "owed": "Balance due",
     "paidOff": "Paid",

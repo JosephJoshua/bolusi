@@ -5,7 +5,7 @@
 import type { Kysely } from 'kysely';
 import type { z } from 'zod';
 
-import type { CommandContext, CommandHandlerResult } from '@bolusi/core';
+import { RuleRefusal, type CommandContext, type CommandHandlerResult } from '@bolusi/core';
 
 /** Where a request is judged: the business and store it was asked in. */
 export interface ApprovalScope {
@@ -37,6 +37,42 @@ export interface ApprovalSubject {
   readonly owed?: number;
   /** The customer's bon limit and what they owe on it besides this record; null without a limit. */
   readonly bon?: { readonly limit: number; readonly owed: number } | null;
+  /** What the record comes to now (a servisan's price), which the request lowers. */
+  readonly total?: number;
+  /** What a cancel charges, and how much of the down payment goes back; that is absent unread. */
+  readonly cancel?: { readonly fee: number; readonly refund?: number };
+}
+
+/** An op as a decision records it: its type, the record it is on and what its payload says. */
+export interface DecisionOp {
+  readonly type: string;
+  readonly entityId?: string;
+  /** What the payload holds, among the rest: a nested object is matched the same way. */
+  readonly payload?: Readonly<Record<string, unknown>>;
+}
+
+/** The ops approving a request records, for the server to take exactly those with the approval. */
+export interface DecisionOps {
+  /** Each of these is there, once, with the money it moves: what the request does not name included. */
+  readonly decision: readonly DecisionOp[];
+  /**
+   * What may come with them any number of times: a list only the decision's own unit counts, such as
+   * the pieces a cancelled sale brings back. Never money.
+   */
+  readonly repeated?: readonly DecisionOp[];
+}
+
+/** Why a decision cannot be made now, though its record stands as it was asked. */
+export interface DecisionBlock {
+  readonly refusal: RuleRefusal;
+  /** It never can be again (too late): the request closes. False when it only waits (sent out). */
+  readonly forGood: boolean;
+}
+
+/** What a decision's own check refused with, as what blocks it; any other failure is thrown on. */
+export function blockOf(error: unknown, forGood: (refusal: RuleRefusal) => boolean): DecisionBlock {
+  if (!(error instanceof RuleRefusal)) throw error;
+  return { refusal: error, forGood: forGood(error) };
 }
 
 export interface ApprovalKind<Input = never> {
@@ -52,6 +88,17 @@ export interface ApprovalKind<Input = never> {
     input: Input,
     ctx: CommandContext,
   ) => CommandHandlerResult<unknown> | Promise<CommandHandlerResult<unknown>>;
+  /**
+   * What `handler` records for this request, asked before it is judged. Every kind with a handler
+   * says it (`approvalKind`): the approval and these stand or fall together, and nothing else is
+   * taken with it.
+   */
+  readonly records?: (
+    db: Kysely<never>,
+    scope: ApprovalScope,
+    input: Input,
+    request: { readonly id: string; readonly amount: number },
+  ) => DecisionOps | Promise<DecisionOps>;
   /** The command's own permission, required of the approver as running it would. */
   readonly commandPermission: string;
   /**
@@ -93,16 +140,17 @@ export interface ApprovalKind<Input = never> {
    */
   readonly basis: (db: Kysely<never>, scope: ApprovalScope, input: Input) => Promise<string | null>;
   /**
-   * Whether the decision can still be made at `at` (a cancel of a phone never handed over), as its
-   * own rules hold it, limits aside. An ask for a step no longer open is refused, so nobody waits
-   * on an approval that cannot run. Left out, any record `basis` finds is open.
+   * What stops the decision at `at`, as its own rules hold it, limits aside; null when nothing does.
+   * An ask for a step that is blocked is refused, so nobody waits on an approval that cannot run; a
+   * waiting one closes when it is blocked for good, and until then says why it cannot be approved.
+   * Left out, any record `basis` finds is open.
    */
-  readonly open?: (
+  readonly blocked?: (
     db: Kysely<never>,
     scope: ApprovalScope,
     input: Input,
     at: number,
-  ) => Promise<boolean>;
+  ) => Promise<DecisionBlock | null>;
   /**
    * What the request is about by name (a sale's number and the items asked about), read with the
    * request so the approver sees it; null when the record is not on this device.
@@ -111,13 +159,21 @@ export interface ApprovalKind<Input = never> {
     db: Kysely<never>,
     scope: ApprovalScope,
     input: Input,
+    /** Whether the reader holds a permission: money they may not read is left out. */
+    may: (permissionId: string) => boolean,
   ) => Promise<ApprovalSubject | null>;
 }
 
 /** The registered kinds, by id. */
 export type ApprovalKinds = Readonly<Record<string, ApprovalKind>>;
 
-/** Declares a kind with its input type checked against its handler. */
-export function approvalKind<Input>(kind: ApprovalKind<Input>): ApprovalKind {
+/** Declares a kind with its input type checked against its handler, and what the handler records. */
+export function approvalKind<Input>(
+  kind: ApprovalKind<Input> &
+    (
+      | { readonly handler?: undefined; readonly records?: undefined }
+      | Required<Pick<ApprovalKind<Input>, 'handler' | 'records'>>
+    ),
+): ApprovalKind {
   return kind as unknown as ApprovalKind;
 }

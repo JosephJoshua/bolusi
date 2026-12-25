@@ -24,6 +24,7 @@ import { discountLimitHint, repairTypeLabel } from './labels.js';
 import { useTicketLastPaid } from './last-paid.js';
 import { listedLines, type ListedLine } from './listed-quote.js';
 import { REPAIR_DOCUMENT_KIND } from './money-document.js';
+import type { QuoteLineRow } from './queries.js';
 import { useRepairQuery, useRepairRuntime } from './runtime.js';
 
 /** The kinds of line this person may add; a discount too where one may be asked of an owner. */
@@ -226,7 +227,7 @@ export function usePriceChange(
 export function useDecideProposal(
   facts: {
     readonly ticketId: string;
-    readonly line: { readonly id: string; readonly amount: number };
+    readonly line: Pick<QuoteLineRow, 'id' | 'amount' | 'approved'>;
   },
   note: string,
   onDone: () => void,
@@ -247,8 +248,10 @@ export function useDecideProposal(
   };
   return {
     runner,
-    // A line that lowers the price is an owner's to apply; anyone deciding may still decline it.
-    mayApply: line.amount >= 0 || runtime.hasPermission(REPAIR_PERMISSION.discount),
+    // A line that lowers the price is an owner's to apply, unless one approved this very discount:
+    // then only the customer's yes is left. Anyone deciding may still decline it.
+    mayApply:
+      line.amount >= 0 || line.approved || runtime.hasPermission(REPAIR_PERMISSION.discount),
     decide,
   };
 }

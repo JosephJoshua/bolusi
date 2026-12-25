@@ -46,6 +46,25 @@ async function changedUnheard(
   return new Set(rows.map((row) => row.entityId));
 }
 
+/** Whether the device's pull cursor is past every change others made to these records (`pulled`). */
+async function pulledAll(
+  db: TenantDb,
+  op: SignedOperation,
+  cursor: number,
+  entityIds: readonly string[],
+): Promise<boolean> {
+  if (cursor === 0) return false;
+  const ahead = await db
+    .selectFrom('operations')
+    .select('id')
+    .where('entityId', 'in', [...entityIds])
+    .where('deviceId', '!=', op.deviceId)
+    .where('serverSeq', '>', String(cursor))
+    .limit(1)
+    .executeTakeFirst();
+  return ahead === undefined;
+}
+
 /** When the first such change of these types was made, by its device's clock (`unheardFrom`). */
 async function changedUnheardFrom(
   db: TenantDb,
@@ -141,6 +160,7 @@ export async function checkRules(
   device: Pick<DeviceRecord, 'storeId'> & {
     /** What the device knew up to when it pushed ({@link deviceKnewUntil}); null: never synced. */
     readonly knewUntil?: number | null;
+    readonly lastPullCursor?: number;
   },
   registry: OpRegistry,
   lookup: AuthorLookup,
@@ -165,6 +185,7 @@ export async function checkRules(
       // Up to when the device knew what the server held when it made the op.
       deviceSyncedAt: knewUntil,
       unheard: (entityIds) => changedUnheard(db, op, knewUntil, entityIds),
+      pulled: (entityIds) => pulledAll(db, op, device.lastPullCursor ?? 0, entityIds),
       unheardFrom: (types, entityIds) => changedUnheardFrom(db, op, knewUntil, types, entityIds),
       // One op carries one flag: its rule asks the gravest first.
       stands: (refusal) => {

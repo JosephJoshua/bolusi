@@ -592,6 +592,13 @@ export class CommandRuntime {
     // type declared with no permission is one only the runtime or the server writes; a command
     // emitting it would be an op nobody authorizes, so that is a defect, not a fast path.
     const opPermissions = new Set<string>();
+    // An approval's decision goes where the approval may (`OperationUnit` lead): made alone, the
+    // same change stays the store's own.
+    const first = handlerResult.ops[0];
+    const ledAnywhere =
+      first !== undefined &&
+      this.#operations.unitFor(first.type)?.role === 'lead' &&
+      this.#operations.anyStoreFor(first.type);
     for (const draft of handlerResult.ops) {
       // The server refuses an op holding U+0000 or an unpaired surrogate (Postgres cannot store
       // either), so the phone must not sign one: refused here as invalid input, before anything is
@@ -613,7 +620,7 @@ export class CommandRuntime {
       }
       // A store visit makes decisions only (`OperationDeclaration.anyStore`): other work leans on
       // what belongs to the store's own devices (its drawer, its servisan numbers, its printer).
-      if (this.visiting && !this.#operations.anyStoreFor(draft.type)) {
+      if (this.visiting && !ledAnywhere && !this.#operations.anyStoreFor(draft.type)) {
         throw new DomainError(
           'HOME_STORE_ONLY',
           { command: command.name, opType: draft.type },

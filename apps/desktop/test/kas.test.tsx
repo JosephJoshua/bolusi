@@ -648,6 +648,32 @@ describe('Kas on the PC', () => {
     await waitFor(() => expect(within(table).getAllByText(/^Ditandai\soleh/)).toHaveLength(2));
   });
 
+  it('offers to add a bank account where the store has none for a statement', async () => {
+    await openKas('Andi Pratama');
+    fireEvent.click(screen.getByRole('button', { name: 'Pengaturan' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Metode pembayaran' }));
+    fireEvent.click(
+      await screen.findByTestId('money.desk.methods.row.01920000-0000-7000-8000-00000000a003.open'),
+    );
+    fireEvent.click(await screen.findByTestId('money.desk.methodForm.active'));
+    fireEvent.click(byTestId('money.desk.methodForm.submit'));
+    await waitFor(() => expect(screen.queryByTestId('money.desk.methodForm')).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'Kas' }));
+    const tab = await screen.findByTestId('money.desk.kas.tabs.checks');
+    fireEvent.mouseDown(tab, { button: 0 });
+    fireEvent.click(tab);
+    fireEvent.click(await screen.findByTestId('money.desk.checks.file'));
+    await screen.findByTestId('money.desk.statement.noAccount');
+    fireEvent.click(byTestId('money.desk.statement.submit'));
+    fireEvent.change(await screen.findByTestId('money.desk.methodForm.name'), {
+      target: { value: 'BRI toko' },
+    });
+    fireEvent.click(byTestId('money.desk.methodForm.submit'));
+    // Back at the statement, with the new account ready to match.
+    expect((await screen.findByTestId('money.desk.statement')).textContent).toContain('BRI toko');
+    expect(screen.queryByTestId('money.desk.statement.noAccount')).toBeNull();
+  });
+
   it('keeps the statement check from the counter', async () => {
     await openKas();
     expect(screen.queryByTestId('money.desk.kas.tabs.checks')).toBeNull();
@@ -733,9 +759,12 @@ describe('payment methods in PC Settings', () => {
     expect(screen.queryByTestId('money.desk.methodForm.qris.key')).toBeNull();
     fireEvent.click(await screen.findByTestId('money.desk.methodForm.qris.offer'));
     const key = byTestId('money.desk.methodForm.qris.key');
-    expect(byTestId('money.desk.methodForm.qris.connect')).toHaveProperty('disabled', true);
     fireEvent.change(key, { target: { value: 'xnd_production_0123456789abcdef' } });
-    fireEvent.click(byTestId('money.desk.methodForm.qris.connect'));
+    // One button does both, and says so once there is a key to connect.
+    expect(byTestId('money.desk.methodForm.submit').textContent).toBe('Hubungkan dan simpan');
+    fireEvent.click(byTestId('money.desk.methodForm.submit'));
+    await waitFor(() => expect(screen.queryByTestId('money.desk.methodForm')).toBeNull());
+    fireEvent.click(byTestId('money.desk.methods.row.01920000-0000-7000-8000-00000000a005.open'));
     expect(
       (await screen.findByTestId('money.desk.methodForm.qris.connected')).textContent,
     ).toContain('Terhubung');
@@ -748,6 +777,52 @@ describe('payment methods in PC Settings', () => {
     fireEvent.click(byTestId('money.desk.methods.row.01920000-0000-7000-8000-00000000a002.open'));
     await screen.findByTestId('money.desk.methodForm');
     expect(screen.queryByTestId('money.desk.methodForm.qris')).toBeNull();
+  });
+
+  const XENDIT = '01920000-0000-7000-8000-00000000a005';
+  const formName = 'money.desk.methodForm';
+
+  it('says which QRIS is Xendit, and Simpan connects a key that was typed', async () => {
+    await openMethods('Yosua Wonda');
+    const row = () => byTestId(`money.desk.methods.row.${XENDIT}`).textContent;
+    await waitFor(() => expect(row()).toContain('QR Xendit'));
+    fireEvent.click(byTestId(`money.desk.methods.row.${XENDIT}.open`));
+    fireEvent.click(await screen.findByTestId(`${formName}.qris.disconnect`));
+    fireEvent.click(await screen.findByTestId(`${formName}.qris.confirm.confirm`));
+    fireEvent.click(await screen.findByTestId(`${formName}.qris.offer`));
+    // What connecting changes at the counter is said before the key is typed.
+    expect(byTestId(`${formName}.qris`).textContent).toContain('hanya untuk QR Xendit');
+    // Part of a key is not dropped by Simpan.
+    fireEvent.change(byTestId(`${formName}.qris.key`), { target: { value: 'xnd_prod' } });
+    fireEvent.click(byTestId(`${formName}.submit`));
+    expect(await screen.findByText(/^Kunci rahasia belum lengkap/)).toBeTruthy();
+    fireEvent.change(byTestId(`${formName}.qris.key`), {
+      target: { value: 'xnd_production_0123456789abcdef' },
+    });
+    fireEvent.click(byTestId(`${formName}.submit`));
+    await waitFor(() => expect(screen.queryByTestId(formName)).toBeNull());
+    expect(await screen.findByText(/disimpan\.$/)).toBeTruthy();
+    await waitFor(() => expect(row()).toContain('QR Xendit'));
+  });
+
+  it('refuses a name another method on offer already has', async () => {
+    await openMethods('Yosua Wonda');
+    const before = byTestId('money.desk.methods.list').querySelectorAll('li').length;
+    fireEvent.click(byTestId('money.desk.methods.add'));
+    const form = await screen.findByTestId(formName);
+    // The title and the example are of the kind picked.
+    expect(within(form).getByRole('heading', { name: 'Tambah metode' })).toBeTruthy();
+    fireEvent.click(within(form).getByRole('radio', { name: 'Transfer bank' }));
+    expect(within(form).getByRole('heading', { name: 'Tambah rekening' })).toBeTruthy();
+    expect(byTestId(`${formName}.name`)).toHaveProperty('placeholder', 'Contoh: Transfer BCA');
+    fireEvent.click(within(form).getByRole('radio', { name: 'EDC' }));
+    fireEvent.change(byTestId(`${formName}.name`), { target: { value: ' edc  mandiri' } });
+    expect(await screen.findByText('Nama ini sudah digunakan metode lain.')).toBeTruthy();
+    fireEvent.click(byTestId(`${formName}.submit`));
+    expect(byTestId('money.desk.methods.list').querySelectorAll('li')).toHaveLength(before);
+    fireEvent.change(byTestId(`${formName}.name`), { target: { value: 'EDC BRI' } });
+    fireEvent.click(byTestId(`${formName}.submit`));
+    expect(await screen.findByText('EDC BRI disimpan.')).toBeTruthy();
   });
 
   it('switches a method off instead of deleting it, and a store owner leaves head-office ones be', async () => {

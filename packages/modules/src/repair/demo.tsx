@@ -194,12 +194,12 @@ import type {
   TicketPhotoRow,
 } from './queries.js';
 import { outsideJobStage } from './outside-jobs.js';
-import type { StoreJobRow } from './store-jobs.js';
+import { takenBackPrice, type StoreJobRow } from './store-jobs.js';
 import { outsideNames, standardCancelFee, unrepairableFee } from './queries.js';
 import type { RepairPrinting, RepairRuntime } from './runtime.js';
 import type { WhatsAppNumberPort } from './whatsapp-number.js';
 import { refundsFor } from './commands.js';
-import { amountOwed } from './flows.js';
+import { amountOwed, pricesOpen } from './flows.js';
 import { REPAIR_DOCUMENT_KIND } from './money-document.js';
 import {
   demoStep,
@@ -432,8 +432,8 @@ interface DemoPerson {
 }
 
 /** `ModulePort.limitOf` for a demo actor: their limit when they have one, else none if held. */
-function demoLimitOf(actor: DemoPerson, permitted: ReadonlySet<string>, id: string): number | null {
-  if (!permitted.has(id)) return 0;
+function demoLimitOf(actor: DemoPerson, id: string): number | null {
+  if (!actor.permissions.includes(id)) return 0;
   return actor.limits?.[id] ?? null;
 }
 
@@ -546,6 +546,7 @@ function line(
     decidedBy: null,
     decidedAt: null,
     decisionNote: null,
+    approved: false,
     ...extra,
   };
 }
@@ -1430,10 +1431,9 @@ function withTotals(row: TicketDetailRow): TicketDetailRow {
   return {
     ...row,
     quoteTotal: counted.reduce((sum, l) => sum + l.amount, 0),
-    pendingProposals:
-      row.outcome === 'cancelled'
-        ? 0
-        : row.quoteLines.filter((l) => l.status === 'proposed').length,
+    pendingProposals: pricesOpen(row)
+      ? row.quoteLines.filter((l) => l.status === 'proposed').length
+      : 0,
     reminders: reminded?.count ?? 0,
     remindedAt: reminded?.lastAt ?? null,
   };
@@ -1980,7 +1980,7 @@ export function demoRepairRuntime(
     return {
       userId: actor.userId,
       holds: (id) => held.has(id),
-      limitOf: (id) => demoLimitOf(actor, held, id),
+      limitOf: (id) => demoLimitOf(actor, id),
     };
   };
   const claimed = (ticketId: string): boolean =>
@@ -2008,7 +2008,7 @@ export function demoRepairRuntime(
             text: [t.customerName, t.deviceBrand, t.deviceModel, t.complaint],
             phones: [t.customerPhone],
             numbers: [t.deviceImei],
-            codes: [t.ticketNumber],
+            codes: [t.ticketNumber, t.forStore?.ticketNumber ?? null],
             rank: t.createdAt,
           })),
         ),
@@ -2091,6 +2091,7 @@ export function demoRepairRuntime(
       const day = storeDay(t.returnedAt, reviewDue.offsetMs) + reviewDue.days;
       return (
         t.claimOfTicketId === null &&
+        !claimed(t.id) &&
         t.customerPhone !== null &&
         !askedCustomers.has(keptOf(t.customerId)) &&
         day <= reviewDue.today &&
@@ -2282,6 +2283,7 @@ export function demoRepairRuntime(
     intakeOptionSettings: () => page([options]),
     cancelFees: () => page([cancelFees]),
     storeJobs: () => page(incoming),
+    takenStoreJobs: () => page([]),
     outsideTechnicians: () =>
       page(
         outsideNames(
@@ -2396,6 +2398,7 @@ export function demoRepairRuntime(
           t.location !== 'returned' ||
           t.outcome !== 'repaired' ||
           t.claimOfTicketId !== null ||
+          claimed(t.id) ||
           t.returnedAt === null ||
           phone === null ||
           whatsAppNumber(phone) === null
@@ -3000,11 +3003,15 @@ export function demoRepairRuntime(
       const proposal = t.quoteLines.find((l) => l.id === lineId);
       requireProposal(t, proposal, lineId, 'repair.quote_changed');
       const amount = Number(input['amount'] ?? proposal!.amount);
+      const description = String(input['description'] ?? proposal!.description);
       judgePrice(judged(), t, { kind: proposal!.kind, amount }, ledger.documentMoney(t.id), {
         applies: true,
         lineId,
+        approved:
+          proposal!.approved &&
+          amount === proposal!.amount &&
+          description === proposal!.description,
       });
-      const description = String(input['description'] ?? proposal!.description);
       const given = String(input['note'] ?? '');
       const reason = given === '' ? (proposal!.reason ?? proposal!.description) : given;
       return decide(
@@ -3320,7 +3327,7 @@ export function demoRepairRuntime(
       const t = find(String(input['ticketId']));
       demoStep('takeBack', t);
       const price =
-        t.storeJob === null ? ((input['price'] ?? null) as number | null) : t.storeJob.price;
+        t.storeJob?.price ?? takenBackPrice(t.storeJob, (input['price'] ?? null) as number | null);
       const from = t.outTo ?? '';
       return update(
         t.id,
@@ -3338,7 +3345,7 @@ export function demoRepairRuntime(
               technician: from,
               backAt: clock.tick(),
               price,
-              theirBill: t.storeJob !== null && price !== null,
+              theirBill: t.storeJob !== null && t.storeJob.price !== null,
             },
           ],
         },
@@ -3571,7 +3578,12 @@ export function demoRepairRuntime(
     update(
       t.id,
       kind,
-      { quoteLines: [...t.quoteLines, { ...added, id: lineId }] },
+      {
+        quoteLines: [
+          ...t.quoteLines,
+          { ...added, id: lineId, approved: input['lineId'] !== undefined },
+        ],
+      },
       {
         lineId,
         description,
@@ -3708,7 +3720,7 @@ export function demoRepairRuntime(
     now: HARNESS_NOW,
     clock,
     labelPrinter: onSheets ? labelSheets : undefined,
-    limitOf: (id) => demoLimitOf(actor, new Set(actor.permissions), id),
+    limitOf: (id) => demoLimitOf(actor, id),
     openingSheet: demoOpeningSheet,
     statementFile: () => demoStatement(ledger as unknown as Pick<MoneyPort, 'query'>, HARNESS_NOW),
     actor: offeredActor,
@@ -3755,6 +3767,14 @@ export function demoRepairRuntime(
   // A repaired phone that went home unpaid: the Kas unpaid list names its customer.
   const unpaid = tickets.find((t) => t.id === 't-9');
   const drawerChoice = memoryDrawerChoice();
+  /** Since when a servisan is owed on, as its money document says; null while it is in the store. */
+  const owedSince = (documentId: string, chargedAt: number): number | null => {
+    const t = tickets.find((one) => one.id === documentId);
+    if (t === undefined) return chargedAt;
+    if (t.location === 'in_store') return null;
+    const handed = t.events.filter((event) => event.kind === REPAIR_OP.deviceReturned);
+    return handed.length === 0 ? chargedAt : Math.max(...handed.map((event) => event.at));
+  };
   const ledger = demoMoneyLedger(
     {
       now,
@@ -3763,7 +3783,7 @@ export function demoRepairRuntime(
       actor: () => actor.userId,
       nameOf: (userId) => DEMO_NAMES.get(userId) ?? null,
       holds: (permission) => actor.permissions.includes(permission),
-      limitOf: (permission) => demoLimitOf(actor, new Set(actor.permissions), permission),
+      limitOf: (permission) => demoLimitOf(actor, permission),
       rolesHeld: () => DEMO_ROLES.filter((row) => row.heldBy === actor.userId).map((row) => row.id),
       priceOf: ({ kind, id }) => {
         const ticket = tickets.find((t) => t.id === id);
@@ -3777,6 +3797,7 @@ export function demoRepairRuntime(
         kind !== OPENING_BON_DOCUMENT_KIND || salesDemo?.openingBonStands(id) !== true,
       depositorsWith: (customerId) => salesDemo?.depositorsWith(customerId) ?? [],
       recordsOf,
+      owedSince,
       storeId: DEMO_STORE_ID,
       isOwner: holdsOwnerPower,
       approvedCashOut: ({ entryId, kind, drawer }) =>
@@ -4339,7 +4360,7 @@ export function demoRepairRuntime(
       }
     },
     hasPermission: (id: string) => permitted.has(id),
-    limitOf: (id: string) => demoLimitOf(actor, permitted, id),
+    limitOf: (id: string) => demoLimitOf(actor, id),
     newId: () => `t-new-${String(counter)}-${String(Math.random()).slice(2, 8)}`,
     colleagueHasPermission: may,
     subscribe: (listener: () => void) => {
@@ -4393,11 +4414,11 @@ export function demoRepairRuntime(
         return ledger.query(name, input);
       },
       qris,
-      statementElsewhere: demoStatementElsewhere,
+      statementElsewhere: demoStatementElsewhere(sharedBank),
       run: runMoney,
       hasPermission: (id: string) => permitted.has(id),
       colleagueHasPermission: () => false,
-      limitOf: (id: string) => demoLimitOf(actor, permitted, id),
+      limitOf: (id: string) => demoLimitOf(actor, id),
       newId: () => `m-new-${String(Math.random()).slice(2, 10)}`,
       stores: () => Promise.resolve(DEMO_STORES),
       roles: () => Promise.resolve(DEMO_ROLES),
@@ -4435,7 +4456,7 @@ export function demoRepairRuntime(
       run: approvals.run,
       hasPermission: (id: string) => permitted.has(id),
       colleagueHasPermission: () => false,
-      limitOf: (id: string) => demoLimitOf(actor, permitted, id),
+      limitOf: (id: string) => demoLimitOf(actor, id),
       newId: () => `a-new-${String(Math.random()).slice(2, 10)}`,
       get userId() {
         return actor.userId;
@@ -4450,7 +4471,7 @@ export function demoRepairRuntime(
       ...(salesDemo = demoSalesPort({
         tenantId: DEMO_TENANT_ID,
         hasPermission: (id) => permitted.has(id),
-        limitOf: (id) => demoLimitOf(actor, permitted, id),
+        limitOf: (id) => demoLimitOf(actor, id),
         item: inventory.demoItem,
         listed: inventory.demoListed,
         itemDocuments: inventory.demoItemDocuments,
@@ -4513,11 +4534,21 @@ export function demoRepairRuntime(
           });
         },
         owedOn: (saleId) => ledger.documentMoney(saleId)?.balance ?? 0,
+        billedOn: (saleId) => {
+          const money = ledger.documentMoney(saleId);
+          return money === null ? 0 : money.charged - money.reduced;
+        },
         paidOn: (id) => {
           const money = ledger.documentMoney(id);
           return money === null
             ? null
-            : { amount: -money.balance, since: Math.min(...money.entries.map((e) => e.createdAt)) };
+            : {
+                amount: -money.balance,
+                confirmed: money.entries
+                  .filter((e) => e.kind === 'payment_received' && e.provider !== null)
+                  .reduce((sum, e) => sum + (e.voidedBy === null ? e.amount : 0), 0),
+                since: Math.min(...money.entries.map((e) => e.createdAt)),
+              };
         },
         depositOf: ledger.depositOf,
         bonLimits: konterBon === null ? [] : [[find('t-4').customerId, konterBon]],
@@ -4544,13 +4575,15 @@ export function demoRepairRuntime(
             const money = t.customerId === customerId ? ledger.documentMoney(t.id) : null;
             if (money === null || money.balance <= 0) return [];
             const charge = money.entries.filter((entry) => entry.kind === 'charge_recorded');
-            const since = Math.min(
-              ...(charge.length > 0 ? charge : money.entries).map((entry) => entry.createdAt),
+            const since = owedSince(
+              t.id,
+              Math.min(
+                ...(charge.length > 0 ? charge : money.entries).map((entry) => entry.createdAt),
+              ),
             );
+            if (since === null) return [];
             return [{ id: t.id, owed: money.balance, since }];
           }),
-        repairsOf: (customerId) =>
-          tickets.filter((t) => t.customerId === customerId).map((t) => t.id),
         openBon: (bon) => {
           ledger.recordCharge({
             document: { kind: SALES_DOCUMENT_KIND, id: bon.id, label: bon.saleNumber },
@@ -4586,7 +4619,7 @@ export function demoRepairRuntime(
       })),
       hasPermission: (id: string) => permitted.has(id),
       colleagueHasPermission: () => false,
-      limitOf: (id: string) => demoLimitOf(actor, permitted, id),
+      limitOf: (id: string) => demoLimitOf(actor, id),
       newId: () => `s-new-${String(Math.random()).slice(2, 10)}`,
       get userId() {
         return actor.userId;
@@ -4609,7 +4642,7 @@ export function demoRepairRuntime(
       },
       hasPermission: (id: string) => permitted.has(id),
       colleagueHasPermission: () => false,
-      limitOf: (id: string) => demoLimitOf(actor, permitted, id),
+      limitOf: (id: string) => demoLimitOf(actor, id),
       newId: () => `w-new-${String(Math.random()).slice(2, 10)}`,
       subscribe: (listener: () => void) => {
         listeners.add(listener);
@@ -4761,7 +4794,11 @@ const BUSY_REASONS = [
 /** A busy store's requests: discounts on its open servisan, and a store cost above the limit. */
 function busyRequests(tickets: readonly TicketDetailRow[]): DemoApprovalSeed[] {
   const discounts = tickets
-    .filter((ticket) => ticket.returnedAt === null && ticket.cancelledAt === null)
+    // With a bill each of these discounts fits in.
+    .filter(
+      (ticket) =>
+        ticket.returnedAt === null && ticket.cancelledAt === null && ticket.quoteTotal >= 65_000,
+    )
     .slice(1, 13)
     .map((ticket, i) => ({
       kind: 'repair.discount',

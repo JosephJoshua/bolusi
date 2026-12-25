@@ -8,7 +8,7 @@ import { z } from 'zod';
 import type { QueryContext, QueryPage } from '@bolusi/core';
 
 import { REPAIR_PERMISSION } from './constants.js';
-import { catalogKeys, phoneKey } from './device-models.js';
+import { catalogLookupKeys, phoneKey } from './device-models.js';
 import type { RecordedRepairType } from './intake-options.js';
 import { parseModels } from './price-rows.js';
 import type { RepairDatabase } from './schema.js';
@@ -36,10 +36,6 @@ export interface PriceGapRow {
 }
 
 export const priceGapsInput = z.object({ since: z.number().int().nonnegative() }).strict();
-
-function keysOf(brand: string, model: string): string[] {
-  return catalogKeys(brand, model).filter((key) => key !== '');
-}
 
 function middle(amounts: readonly number[]): number | null {
   if (amounts.length === 0) return null;
@@ -150,7 +146,9 @@ export async function priceGapsHandler(
   if (tickets.length === 0) return { rows: [], nextCursor: null };
 
   // What the list prices, by phone key: the repair types and grades it has a row for.
-  const allKeys = [...new Set(tickets.flatMap((t) => keysOf(t.deviceBrand, t.deviceModel)))];
+  const allKeys = [
+    ...new Set(tickets.flatMap((t) => catalogLookupKeys(t.deviceBrand, t.deviceModel))),
+  ];
   const priced = new Set<string>();
   for (let at = 0; at < allKeys.length; at += 500) {
     const rows = await db

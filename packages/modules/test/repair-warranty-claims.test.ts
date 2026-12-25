@@ -5,6 +5,7 @@ import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
 import { DomainError } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
+import { storeDayBounds } from '@bolusi/schemas';
 
 import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
 import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
@@ -13,11 +14,17 @@ import { registerRepairCatalog } from '../src/repair/i18n.js';
 import { REPAIR_OP, REPAIR_PERMISSION } from '../src/repair/constants.js';
 import { DEFAULT_INTAKE_OPTIONS, warrantyUntil } from '../src/repair/intake-options.js';
 import {
+  asksDownPayment,
   claimIntakeDraft,
   claimWarrantyEnded,
+  intakeDownPayment,
+  lockFilledFrom,
+  stepProblems,
   toOpenTicketInput,
+  withLock,
   warrantyClaimAction,
 } from '../src/repair/flows.js';
+import { encodeScreenLock } from '../src/repair/screen-lock.js';
 
 import {
   intake,
@@ -363,7 +370,39 @@ describe('the counter’s claim button and intake', () => {
     );
   });
 
+  test('keeps the lock of the servisan it is on, to be asked about again', () => {
+    const locked = {
+      ...home,
+      devicePasscode: encodeScreenLock({ kind: 'pattern', value: '1478' }),
+    };
+    const draft = claimIntakeDraft(locked, 'Klaim garansi');
+    expect(draft.device).toMatchObject({ lockKind: 'pattern', passcode: '1478' });
+    expect(lockFilledFrom(draft)).toBe(home.ticketNumber);
+    expect(lockFilledFrom({ ...draft, ...withLock(draft, 'none', '') })).toBeNull();
+    // One that wrote no lock down has nothing to ask about.
+    expect(lockFilledFrom(claimIntakeDraft({ ...home, devicePasscode: null }, 'x'))).toBeNull();
+  });
+
+  test('a free claim takes no DP, and stays free with its line cleared', () => {
+    const draft = { ...claimIntakeDraft(home, 'Klaim garansi'), downPayment: '50.000' };
+    expect(asksDownPayment(draft)).toBe(false);
+    expect(intakeDownPayment(draft)).toBe(0);
+    const cleared = { ...draft, lines: [{ kind: 'labour' as const, description: '', amount: 0 }] };
+    expect(stepProblems(cleared, 'price', DEFAULT_INTAKE_OPTIONS)).not.toContain('quoteLines');
+    expect(
+      toOpenTicketInput(cleared, DEFAULT_INTAKE_OPTIONS, returnedAt + DAY, [], 'cash').quoteLines,
+    ).toMatchObject([{ kind: 'labour', amount: 0 }]);
+    // A charge on it is paid like any other.
+    const charged = {
+      ...draft,
+      lines: [{ kind: 'part' as const, description: 'Kaca', amount: 200_000 }],
+    };
+    expect(intakeDownPayment(charged)).toBe(50_000);
+  });
+
   test('starts from the same customer and phone with a free line, and sends no types', () => {
+    // The whole of the last day counts, until the store's midnight.
+    const lastMoment = storeDayBounds(returnedAt + 30 * DAY).end - 1;
     const draft = claimIntakeDraft(home, 'Klaim garansi');
     expect(draft.customer).toEqual({
       kind: 'existing',
@@ -376,12 +415,13 @@ describe('the counter’s claim button and intake', () => {
     expect(draft.claimOf).toEqual({
       ticketId: home.id,
       ticketNumber: home.ticketNumber,
-      warrantyUntil: returnedAt + 30 * DAY,
+      warrantyUntil: lastMoment,
       imei: home.deviceImei ?? '',
+      lockAsked: false,
     });
     // Judged when shown: an intake kept past the warranty's last day says it ended.
-    expect(claimWarrantyEnded(draft.claimOf!, returnedAt + 30 * DAY)).toBe(false);
-    expect(claimWarrantyEnded(draft.claimOf!, returnedAt + 30 * DAY + 1)).toBe(true);
+    expect(claimWarrantyEnded(draft.claimOf!, lastMoment)).toBe(false);
+    expect(claimWarrantyEnded(draft.claimOf!, lastMoment + 1)).toBe(true);
     const input = toOpenTicketInput(
       { ...draft, repairTypes: ['screen'] },
       DEFAULT_INTAKE_OPTIONS,

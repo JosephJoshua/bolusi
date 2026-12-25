@@ -212,7 +212,7 @@ export function useOwnCorrections(now: () => number) {
       if (!offered) return { unclosed: [], asks: [] };
       const [unclosed, mine] = await Promise.all([
         rt.query('unclosedDay', { at }),
-        rt.approvals.query('approvalRequests', { mine: true }),
+        rt.approvals.query('approvalRequests', { mine: true, now: at }),
       ]);
       return {
         unclosed: unclosed.rows,

@@ -3,14 +3,7 @@
 // dialog; the rest run in place. Live like the phone's ticket: a change synced in from another
 // device redraws it, and an open dialog says when that change means it can no longer finish.
 import { openLink } from '../../screen-kit/desktop/open-link.js';
-import {
-  formatDayTime,
-  formatDayTimeInText,
-  formatMoney,
-  formatPhone,
-  joinFactsWhole,
-  t,
-} from '@bolusi/i18n';
+import { formatDayTime, formatDayTimeInText, formatMoney, joinFactsWhole, t } from '@bolusi/i18n';
 import {
   Banner,
   Button,
@@ -33,18 +26,17 @@ import {
   Check,
   Clock,
   CloudOff,
-  Copy,
   Ellipsis,
   Eye,
   EyeOff,
   MessageCircle,
-  Phone,
   Plus,
   Printer,
   SearchX,
   ShieldCheck,
   TriangleAlert,
   UserRound,
+  Wallet,
   X,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -65,7 +57,6 @@ import {
   discountsStanding,
   finishedRepair,
   amountOwed,
-  balanceAfterDownPayment,
   balanceLabelKey,
   canChangeClaimReason,
   canSetRepairTypes,
@@ -79,7 +70,10 @@ import {
   downPaymentAction,
   paidLabelKey,
   partUse,
+  repairNotCharged,
+  ticketBalance,
   ticketMoneyActions,
+  type Balance,
   ticketMoneyTarget,
   ticketStatus,
   checksPhones,
@@ -95,10 +89,18 @@ import {
   customerWaits,
 } from '../flows.js';
 import { flaggedMissing } from '../phone-check.js';
-import { useTicketPage, waitingCancel, waitingKinds } from '../ticket-page.js';
+import {
+  stepBesideCancel,
+  ticketMainStep,
+  type TicketMainStep,
+  useTicketPage,
+  waitingCancel,
+  waitingKinds,
+} from '../ticket-page.js';
 import {
   TICKET_DONE_KEY,
   lineCaption,
+  lineWaits,
   openStepStale,
   ticketActionLabel,
   ticketMove,
@@ -123,11 +125,13 @@ import {
   messagesAnswerKey,
   remindedLine,
   claimReasonLabel,
+  repairTypeLines,
   warrantyLine,
   outcomeText,
   outcomeTextLabel,
   endFeeLabel,
   forStoreFact,
+  lostOutsideNote,
   outsideFact,
   outsideFrom,
 } from '../labels.js';
@@ -141,18 +145,31 @@ import { reminderSummary } from '../reminders.js';
 
 import { ActionError, QueryPanel, RecordName } from '../../screen-kit/desktop/index.js';
 import { tm } from '../../money/i18n.js';
-import { ReduceChargeDialog, RefundDialog } from '../../money/desktop/KasDialogs.js';
+import {
+  ReceiveDebtDialog,
+  ReduceChargeDialog,
+  RefundDialog,
+} from '../../money/desktop/KasDialogs.js';
 import { MoneyRuntimeProvider } from '../../money/runtime.js';
 import { INVENTORY_PERMISSION } from '../../inventory/constants.js';
 import { claimReasonOf } from '../claim-reason.js';
-import type { CostPrefill } from '../../money/kas.js';
+import type { CostPrefill, NamedBalance } from '../../money/kas.js';
+import { tsales } from '../../sales/i18n.js';
+import { useTicketDebt } from '../ticket-debt.js';
 import type { OutsideJob } from '../outside-jobs.js';
 import { useOutsideJobs } from '../outside-pay.js';
 import { TakePartDialog, UsedPartsSection } from '../../inventory/desktop/UsedParts.js';
 import { ti } from '../../inventory/i18n.js';
 import { InventoryRuntimeProvider } from '../../inventory/runtime.js';
 import { awaitedPart } from '../awaited-part.js';
-import { CatalogPhoto, DeviceSpecs, StatusChip, photoLabels, usePhotoState } from './parts.js';
+import {
+  CatalogPhoto,
+  CopyablePhone,
+  DeviceSpecs,
+  StatusChip,
+  photoLabels,
+  usePhotoState,
+} from './parts.js';
 import {
   AssignDialog,
   CancelDialog,
@@ -190,6 +207,8 @@ type Step =
   | { readonly kind: 'approval'; readonly requestId: string }
   | { readonly kind: 'refund' }
   | { readonly kind: 'reduce'; readonly suggested?: number }
+  /** Kas's payment dialog, on what was owed when it was opened. */
+  | { readonly kind: 'receive'; readonly balance: NamedBalance }
   | { readonly kind: 'takePart' };
 
 export interface TicketPaneProps {
@@ -252,6 +271,7 @@ export function TicketPane({
     priceWaits,
   } = useTicketPage(ticketId, 'desk.ticket');
   const outsideJobs = useOutsideJobs(ticket);
+  const debt = useTicketDebt(ticket, now);
   const printing = runtime.printing;
   const [step, setStep] = useState<Step>(() =>
     answerRequestId === undefined
@@ -322,11 +342,19 @@ export function TicketPane({
     recordMessage(kind, row.id);
   };
 
-  // An owner who may answer a waiting cancel gets the answer as the next step.
-  const cancelAsked = query.status === 'ready' ? waitingCancel(query.data.approvals) : undefined;
-  const answer = cancelAsked?.canDecide === true ? cancelAsked : undefined;
-  // A waiting cancel holds the work: no next step is pushed until it is answered.
-  const next = cancelAsked === undefined ? layout.next : null;
+  const approvals = query.status === 'ready' ? query.data.approvals : [];
+  const cancelAsked = waitingCancel(approvals);
+  const next = stepBesideCancel(cancelAsked, layout.next);
+  const main =
+    ticket === undefined
+      ? null
+      : ticketMainStep(
+          approvals,
+          next,
+          ticketMoneyActions(ticket, runtime.hasPermission),
+          runtime.limitOf,
+        );
+  const closedThere = ticket === undefined ? null : (forStoreFact(ticket)?.closed ?? null);
 
   const label = (action: TicketAction): string =>
     ticketActionLabel(action, can, ticket?.technicianId ?? null);
@@ -510,6 +538,15 @@ export function TicketPane({
               </Tooltip>
             ) : null}
             <StatusChip status={ticketStatus(row)} />
+            {debt === null ? null : (
+              <span className="contents" data-testid="repair.desk.ticket.unpaid">
+                <Chip
+                  label={tn('repair.board.owed', { amount: formatMoney(debt.balance.balance) })}
+                  icon={Wallet}
+                  tone="warning"
+                />
+              </span>
+            )}
             {customerWaits(row) ? (
               <span className="contents" data-testid="repair.desk.ticket.waitingChip">
                 <Chip label={tn('repair.board.waiting')} icon={UserRound} tone="warning" />
@@ -584,7 +621,9 @@ export function TicketPane({
             {contextual('correctDetails', row)}
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-body text-text-muted">
-            {row.customerPhone === null ? null : <CopyablePhone phone={row.customerPhone} />}
+            {row.customerPhone === null ? null : (
+              <CopyablePhone phone={row.customerPhone} testId="repair.desk.ticket.phone" />
+            )}
             <span>
               {tn('repair.desk.receivedBy', {
                 at: formatDayTimeInText(row.createdAt),
@@ -614,8 +653,7 @@ export function TicketPane({
             ) : null}
           </div>
         ) : null}
-        {answer === undefined &&
-        next === null &&
+        {main === null &&
         layout.alternative === null &&
         messageKind === null &&
         nextPhone === null &&
@@ -623,19 +661,13 @@ export function TicketPane({
           // The next step leads. A narrow pane wraps the buttons rather than push the last one out
           // of sight.
           <div className="flex flex-wrap items-center gap-2">
-            {answer === undefined ? null : (
-              <Button
-                label={tn('repair.approval.answer')}
-                variant="primary"
-                onClick={() => setStep({ kind: 'approval', requestId: answer.id })}
-                disabled={runner.busy}
-                data-testid="repair.desk.ticket.action.answerCancel"
-              />
-            )}
+            {main === null || main.kind === 'action' ? null : renderMain(main)}
             {next === null ? null : (
               <Button
                 label={label(next)}
-                variant="primary"
+                // One filled button: an answer leads, and where the other store closed its servisan
+                // on this phone the warning on top does.
+                variant={main?.kind === 'action' && closedThere === null ? 'primary' : 'secondary'}
                 onClick={() => perform(next, row)}
                 busy={runner.busy}
                 data-testid={`repair.desk.ticket.action.${next}`}
@@ -686,6 +718,31 @@ export function TicketPane({
     );
   }
 
+  /** The filled step that is not one of the servisan's own: an answer, or money changing hands. */
+  function renderMain(
+    step: Exclude<TicketMainStep, { readonly kind: 'action' }>,
+  ): React.JSX.Element {
+    const shown = {
+      answer: { label: tn('repair.approval.answer'), testId: 'action.answer' },
+      receive: { label: tm('money.kas.receive'), testId: 'receive' },
+      refund: { label: tm('money.refund.title'), testId: 'refund' },
+    }[step.kind];
+    return (
+      <Button
+        label={shown.label}
+        variant="primary"
+        onClick={() => {
+          setDone(null);
+          if (step.kind === 'answer') setStep({ kind: 'approval', requestId: step.request.id });
+          else if (step.kind === 'refund') setStep({ kind: 'refund' });
+          else if (debt !== null) setStep({ kind: 'receive', balance: debt.balance });
+        }}
+        disabled={runner.busy}
+        data-testid={`repair.desk.ticket.${shown.testId}`}
+      />
+    );
+  }
+
   function renderBody(row: TicketDetailRow): React.JSX.Element {
     const reminded = row.location === 'in_store' ? reminderSummary(row.events, row.readyAt) : null;
     const wait = waitingFact(row, can.intake);
@@ -697,6 +754,11 @@ export function TicketPane({
     const theirs = forStoreFact(row);
     return (
       <>
+        {closedThere === null ? null : (
+          <div data-testid="repair.desk.ticket.closedThere">
+            <Banner tone="warning" message={closedThere} />
+          </div>
+        )}
         {row.failedMessage === null ? null : (
           <Banner
             tone="warning"
@@ -722,12 +784,6 @@ export function TicketPane({
               )
             }
           />
-        )}
-
-        {theirs === null || theirs.back === null ? null : (
-          <div data-testid="repair.desk.ticket.backThere">
-            <Banner tone="warning" message={theirs.back} />
-          </div>
         )}
 
         {/* Where the phone is comes before what is wrong with it: it is not on the shelf. */}
@@ -1010,7 +1066,7 @@ export function TicketPane({
   function renderPrice(row: TicketDetailRow): React.JSX.Element {
     const pending = row.quoteLines.filter((line) => line.status === 'proposed');
     const deciding = actions.includes('decidePrice');
-    const cancelled = row.outcome === 'cancelled';
+    const notCharged = repairNotCharged(row);
     const moneyActions = ticketMoneyActions(row, runtime.hasPermission);
     return (
       <Section
@@ -1034,9 +1090,9 @@ export function TicketPane({
                   <p className="text-small text-text-muted">
                     {tn(PRICE_KIND_KEY[line.kind])}
                     {line.status === 'intake' ? null : (
-                      <span className={line.status === 'proposed' ? 'text-warning' : undefined}>
+                      <span className={lineWaits(line, row) ? 'text-warning' : undefined}>
                         {' · '}
-                        {lineCaption(line)}
+                        {lineCaption(line, row)}
                       </span>
                     )}
                   </p>
@@ -1063,7 +1119,7 @@ export function TicketPane({
         <div className="flex items-baseline justify-between gap-4 border-t-2 border-text pt-3">
           <p
             className={
-              cancelled
+              notCharged
                 ? 'text-small text-text-muted line-through'
                 : 'text-body font-semibold text-text'
             }
@@ -1071,34 +1127,35 @@ export function TicketPane({
             {tn('repair.price.total')}
           </p>
           <p
-            className={`tabular ${cancelled ? 'text-small text-text-muted line-through' : 'text-title font-bold text-text'}`}
+            className={`tabular ${notCharged ? 'text-small text-text-muted line-through' : 'text-title font-bold text-text'}`}
             data-testid="repair.desk.ticket.total"
           >
             <RollingText value={row.quoteTotal}>{formatMoney(row.quoteTotal)}</RollingText>
           </p>
         </div>
-        {cancelled ? (
+        {row.outcome === 'cancelled' && row.location !== 'lost' ? (
           // The repair price stays as quiet history; the number that leads is what the customer
           // owes, the same fee the board and the handover show (Rp 0 when none was set).
-          <>
-            <div className="flex items-baseline justify-between gap-4">
-              <p className="text-body font-semibold text-text">{tn('repair.cancelFee.title')}</p>
-              <p
-                className="tabular text-title font-bold text-text"
-                data-testid="repair.desk.ticket.cancelFee"
-              >
-                {cancelFeeText(row.cancelFee ?? 0)}
-              </p>
-            </div>
-            <p className="text-small text-text-muted">{tn('repair.price.notCharged')}</p>
-          </>
+          <div className="flex items-baseline justify-between gap-4">
+            <p className="text-body font-semibold text-text">{tn('repair.cancelFee.title')}</p>
+            <p
+              className="tabular text-title font-bold text-text"
+              data-testid="repair.desk.ticket.cancelFee"
+            >
+              {cancelFeeText(row.cancelFee ?? 0)}
+            </p>
+          </div>
+        ) : null}
+        {notCharged ? (
+          <p className="text-small text-text-muted">{tn('repair.price.notCharged')}</p>
         ) : null}
         <DownPaymentLines
           total={amountOwed(row)}
+          balance={ticketBalance(row)}
           reduced={row.reduced}
           downPayment={row.downPayment}
           paidLabel={paidLabelKey(row)}
-          returned={row.location === 'returned'}
+          returned={row.location !== 'in_store'}
           action={downPaymentAction(row, can)}
           correctLabel={tn(downPaymentTitleKey('correct', can.correctDownPayment))}
           disabled={runner.busy}
@@ -1107,34 +1164,27 @@ export function TicketPane({
             setStep({ kind: 'downPayment', mode });
           }}
         />
-        {moneyActions.refund === 'due' || moneyActions.reduce ? (
-          <div className="-ml-2 flex flex-wrap gap-2">
-            {moneyActions.refund === 'due' ? (
-              <Button
-                label={tm('money.refund.title')}
-                variant="text"
-                size="sm"
-                onClick={() => {
-                  setDone(null);
-                  setStep({ kind: 'refund' });
-                }}
-                disabled={runner.busy}
-                data-testid="repair.desk.ticket.refund"
-              />
-            ) : null}
-            {moneyActions.reduce ? (
-              <Button
-                label={tm('money.reduce.action')}
-                variant="text"
-                size="sm"
-                onClick={() => {
-                  setDone(null);
-                  setStep({ kind: 'reduce' });
-                }}
-                disabled={runner.busy}
-                data-testid="repair.desk.ticket.reduce"
-              />
-            ) : null}
+        {debt === null ? null : (
+          <p
+            className={`text-small ${debt.overdue ? 'text-danger' : 'text-text-muted'}`}
+            data-testid="repair.desk.ticket.debt"
+          >
+            {debt.detail}
+          </p>
+        )}
+        {moneyActions.reduce ? (
+          <div className="-mr-2 flex justify-end">
+            <Button
+              label={tm('money.reduce.action')}
+              variant="text"
+              size="sm"
+              onClick={() => {
+                setDone(null);
+                setStep({ kind: 'reduce' });
+              }}
+              disabled={runner.busy}
+              data-testid="repair.desk.ticket.reduce"
+            />
           </div>
         ) : null}
         {!deciding || pending.length === 0 ? null : (
@@ -1230,9 +1280,9 @@ export function TicketPane({
         value={
           row.repairTypes.length === 0
             ? tn('repair.repairTypes.none')
-            : row.repairTypes.map((type) => (
-                <span key={type.item} className="block">
-                  {warrantyLine(type, row.returnedAt, true)}
+            : repairTypeLines(row).map((line) => (
+                <span key={line} className="block">
+                  {line}
                 </span>
               ))
         }
@@ -1468,7 +1518,7 @@ export function TicketPane({
         return (
           <MarkLostDialog
             {...common}
-            downPayment={row.downPayment}
+            facts={{ downPayment: row.downPayment, outside: lostOutsideNote(row) }}
             onDone={() => finishStep('repair.lost.done')}
           />
         );
@@ -1564,6 +1614,7 @@ export function TicketPane({
         return (
           <DownPaymentDialog
             {...common}
+            ticketNumber={row.ticketNumber}
             customerId={row.customerId}
             mode={step.mode}
             current={row.downPayment}
@@ -1608,6 +1659,20 @@ export function TicketPane({
           </MoneyRuntimeProvider>
         );
       }
+      case 'receive':
+        return (
+          <MoneyRuntimeProvider runtime={money}>
+            <ReceiveDebtDialog
+              balances={[step.balance]}
+              onDone={() => {
+                closeStep();
+                setDone(tsales('sales.customerList.paid'));
+              }}
+              onAsked={asked}
+              onClose={closeStep}
+            />
+          </MoneyRuntimeProvider>
+        );
       case 'takePart':
         if (runtime.inventory === undefined) return null;
         return (
@@ -1648,34 +1713,6 @@ export function TicketPane({
         );
     }
   }
-}
-
-const COPY_LABEL = {
-  idle: 'repair.desk.copyPhone',
-  copied: 'repair.desk.copied',
-  failed: 'repair.desk.copyFailed',
-} as const satisfies Record<string, RepairKey>;
-
-function CopyablePhone({ phone }: { readonly phone: string }): React.JSX.Element {
-  const [copy, setCopy] = useState<'idle' | 'copied' | 'failed'>('idle');
-  return (
-    <span className="inline-flex items-center gap-1" data-testid="repair.desk.ticket.phone">
-      <Phone size={14} aria-hidden />
-      <span className="tabular text-text">{formatPhone(phone)}</span>
-      <IconButton
-        icon={copy === 'copied' ? Check : Copy}
-        label={tn(COPY_LABEL[copy])}
-        size="sm"
-        onClick={() => {
-          navigator.clipboard.writeText(phone).then(
-            () => setCopy('copied'),
-            () => setCopy('failed'),
-          );
-        }}
-        onBlur={() => setCopy('idle')}
-      />
-    </span>
-  );
 }
 
 /** The screen lock, hidden until asked so it is not read over a shoulder at the counter. */
@@ -1838,6 +1875,7 @@ function TicketPhotoTile({
  */
 function DownPaymentLines({
   total,
+  balance,
   reduced,
   downPayment,
   paidLabel,
@@ -1849,6 +1887,8 @@ function DownPaymentLines({
 }: {
   /** What is owed, already less `reduced`. */
   readonly total: number;
+  /** What `ticketBalance` makes of it; null while there is none to say (a DP is only held). */
+  readonly balance: Balance | null;
   /** What an owner took off the bill, shown above what was paid. */
   readonly reduced: number;
   readonly downPayment: number | null;
@@ -1875,8 +1915,8 @@ function DownPaymentLines({
       />
     ) : null;
   const paid = downPayment ?? 0;
-  if (paid === 0 && reduced === 0) return record;
-  const balance = balanceAfterDownPayment(total, paid);
+  const owed = returned && balance?.kind === 'due' && balance.amount > 0;
+  if (paid === 0 && reduced === 0 && !owed) return record;
   const paidText = paidRow(paid, paidLabel);
   return (
     <>
@@ -1922,14 +1962,16 @@ function DownPaymentLines({
             </dd>
           </div>
         )}
-        <div className="flex justify-between gap-4 text-body font-semibold text-text">
-          <dt>{tn(balanceLabelKey(balance.kind, returned))}</dt>
-          <dd className="tabular">
-            <RollingText value={balance.kind === 'due' ? balance.amount : -balance.amount}>
-              {formatMoney(balance.amount)}
-            </RollingText>
-          </dd>
-        </div>
+        {balance === null ? null : (
+          <div className="flex justify-between gap-4 text-body font-semibold text-text">
+            <dt>{tn(balanceLabelKey(balance.kind, returned))}</dt>
+            <dd className="tabular">
+              <RollingText value={balance.kind === 'due' ? balance.amount : -balance.amount}>
+                {formatMoney(balance.amount)}
+              </RollingText>
+            </dd>
+          </div>
+        )}
       </dl>
       {paid === 0 ? record : null}
     </>

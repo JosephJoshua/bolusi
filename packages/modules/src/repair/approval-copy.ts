@@ -76,10 +76,23 @@ export function describeRepairApproval(
   if (isSalesApproval(row)) return describeSalesApproval(row);
   const input = row.input;
   if (row.kind === REPAIR_APPROVAL_KIND.discount) {
+    const amount = Number(input['amount'] ?? 0);
+    const total = row.status === 'waiting' ? row.subject?.total : undefined;
     return {
       title: String(input['description'] ?? ''),
-      amount: formatMoney(Number(input['amount'] ?? 0)),
-      notes: [tn('repair.approval.discountAfter')],
+      amount: formatMoney(amount),
+      notes: [
+        ...(total === undefined
+          ? []
+          : [
+              tn('repair.approval.discountTotal', {
+                total: formatMoney(total),
+                after: formatMoney(total + amount),
+              }),
+            ]),
+        // Asked with the customer's yes, it counts once approved.
+        ...(input['customerAgreed'] === true ? [] : [tn('repair.approval.discountAfter')]),
+      ],
     };
   }
   if (row.kind === REPAIR_APPROVAL_KIND.payLater) {
@@ -183,13 +196,17 @@ export function describeRepairApproval(
       ],
     };
   }
+  // The store's own fee as it is now, while a cancel at that fee waits.
+  const charged = typeof fee === 'number' ? fee : row.subject?.cancel?.fee;
+  const refund = row.subject?.cancel?.refund ?? 0;
   return {
     title: tn('repair.cancel.fee'),
-    amount: typeof fee === 'number' ? formatMoney(fee) : null,
+    amount: charged === undefined ? null : formatMoney(charged),
     notes: [
       typeof fee === 'number' && row.amount > 0
         ? tn('repair.approval.cancelBelow', { amount: formatMoney(row.amount) })
         : tn('repair.approval.cancelStoreFee'),
+      ...(refund > 0 ? [tn('repair.cancel.refundsDp', { amount: formatMoney(refund) })] : []),
     ],
   };
 }

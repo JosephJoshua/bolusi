@@ -11,7 +11,13 @@ import type { Kysely } from 'kysely';
 import { ReadNotHereError } from '@bolusi/core';
 import { storeDayBounds } from '@bolusi/schemas';
 
-import { approvalKind, type ApprovalKinds, type ApprovalScope } from '../approvals/kinds.js';
+import {
+  approvalKind,
+  type ApprovalKinds,
+  type ApprovalScope,
+  type DecisionBlock,
+} from '../approvals/kinds.js';
+import { MONEY_OP } from '../money/constants.js';
 import { advanceBalance } from './advances.js';
 import { clocksBeside } from './approval-copy.js';
 import { correctableAt, type AttendanceKind } from './attendance.js';
@@ -22,7 +28,8 @@ import {
   giveAdvanceHandler,
   giveAdvanceInput,
 } from './commands.js';
-import { PAY_APPROVAL_KIND, PAY_EMPLOYEE_ENTITY, PAY_PERMISSION } from './constants.js';
+import { PAY_APPROVAL_KIND, PAY_EMPLOYEE_ENTITY, PAY_OP, PAY_PERMISSION } from './constants.js';
+import { PAY_REFUSALS } from './rules.js';
 import type { PayDatabase } from './schema.js';
 import { clockProblem, shiftRange, workDayOf, type ShiftClock } from './shifts.js';
 
@@ -38,6 +45,21 @@ export function clockCorrectionBasis(
   return `${input.userId}|${day}|${input.kind}|${String(counted)}`;
 }
 
+/**
+ * Why the clock asked for cannot be added at `now` beside the person's others; null when it can. One
+ * still ahead only waits; too long ago, or not fitting that day's clocks, is for good.
+ */
+export function clockBlocked(
+  input: { readonly kind: AttendanceKind; readonly at: number },
+  clocks: readonly ShiftClock[],
+  now: number,
+): DecisionBlock | null {
+  const problem = correctableAt(input.at, now) ? clockProblem(clocks, input) : 'clockTime';
+  if (problem === null) return null;
+  const refusal = PAY_REFUSALS.refuse(problem, { code: 'VALIDATION_FAILED' });
+  return { refusal, forGood: input.at <= now };
+}
+
 const clocksOf = (
   db: Kysely<never>,
   scope: ApprovalScope,
@@ -50,6 +72,26 @@ export const payApprovalKinds: ApprovalKinds = {
     id: PAY_APPROVAL_KIND.advance,
     input: giveAdvanceInput,
     handler: giveAdvanceHandler,
+    records: (_db, _scope, input, request) => ({
+      decision: [
+        {
+          type: PAY_OP.advanceGranted,
+          entityId: request.id,
+          payload: {
+            userId: input.userId,
+            amount: input.amount,
+            account: input.account,
+            reason: input.reason,
+            installment: input.installment,
+          },
+        },
+        {
+          type: MONEY_OP.kasbonGranted,
+          entityId: request.id,
+          payload: { amount: input.amount, account: input.account },
+        },
+      ],
+    }),
     commandPermission: PAY_PERMISSION.advances,
     permission: PAY_PERMISSION.advances,
     askPermission: PAY_PERMISSION.advances,
@@ -74,6 +116,15 @@ export const payApprovalKinds: ApprovalKinds = {
     id: PAY_APPROVAL_KIND.clockCorrection,
     input: correctClockInput,
     handler: correctClockHandler,
+    records: (_db, _scope, input, request) => ({
+      decision: [
+        {
+          type: PAY_OP.clockCorrected,
+          entityId: request.id,
+          payload: { userId: input.userId, kind: input.kind, at: input.at },
+        },
+      ],
+    }),
     commandPermission: PAY_PERMISSION.attendance,
     permission: PAY_PERMISSION.attendance,
     askPermission: PAY_PERMISSION.clock,
@@ -103,8 +154,6 @@ export const payApprovalKinds: ApprovalKinds = {
         added.map((clock) => Number(clock.at)),
       );
     },
-    open: async (db, scope, input, at) =>
-      correctableAt(input.at, at) && clockProblem(await clocksOf(db, scope, input), input) === null,
     // The clocks that day has already, which say whether the time asked for can be right.
     subject: async (db, scope, input) => {
       try {
@@ -114,5 +163,8 @@ export const payApprovalKinds: ApprovalKinds = {
         throw cause;
       }
     },
+    // Too long ago, or beside clocks it cannot be right with, a clock is never added.
+    blocked: async (db, scope, input, at) =>
+      clockBlocked(input, await clocksOf(db, scope, input), at),
   }),
 };

@@ -14,6 +14,7 @@ import {
   type DeviceModelPhoto,
   type DeviceModelRow,
 } from './device-models.js';
+import { plusInWords } from '../shared/model-key.js';
 import { demoSynonyms } from '../shared/demo-search-words.js';
 
 interface DemoModel {
@@ -203,7 +204,7 @@ function learnedRow([brand, model]: [string, string]): DeviceModelRow {
 const INDEX = new FuzzyIndex([
   ...MODELS.map((m) => ({
     id: `c:${m.id}`,
-    text: [m.brand, m.name],
+    text: [m.brand, plusInWords(m.name)],
     codes: m.codes === undefined ? [] : m.codes.split(','),
     rank: m.year,
   })),
@@ -216,7 +217,7 @@ const ROWS = new Map<string, DeviceModelRow>([
 ]);
 
 export function demoSearchDeviceModels(text: string, limit: number): DeviceModelRow[] {
-  return INDEX.search(text, limit, demoSynonyms())
+  return INDEX.search(plusInWords(text), limit, demoSynonyms())
     .map((hit) => ROWS.get(hit.id))
     .filter((row) => row !== undefined);
 }

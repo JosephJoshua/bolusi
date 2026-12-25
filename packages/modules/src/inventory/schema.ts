@@ -141,7 +141,7 @@ export interface InventoryItemFitsTable {
   /** Empty when only the model was typed. */
   brand: string;
   model: string;
-  /** `compactModel(brand, model)`: how a servisan's phone finds the parts that fit it. */
+  /** `storedModelKey(brand, model)`: narrows the parts that may fit a servisan's phone. */
   modelKey: string;
 }
 

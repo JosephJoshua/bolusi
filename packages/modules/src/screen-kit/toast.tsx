@@ -45,6 +45,11 @@ export interface ToastOffer {
    * off this one: once something newer happened to the record, this step is no longer the last.
    */
   readonly subjects?: readonly string[] | undefined;
+  /**
+   * The record whose own page the step opens, when that page is in another place: the toast waits
+   * for it (at most its own window) instead of going with the place it was raised in.
+   */
+  readonly lands?: string | undefined;
   /** `neutral` for a step that is no good news (a payment flagged missing): no success tick. */
   readonly tone?: ToastNoteTone | undefined;
 }
@@ -181,13 +186,18 @@ export function ToastProvider({
         .filter((s) => s.over)
         .map((s) => s.subject)
         .join('\u0000') || null;
+    // A place may name its record in its own words ("board:<id>"), so it is looked for within.
+    const travels = (toast: Held): boolean =>
+      toast.place === null && toast.offer.lands !== undefined && !where.includes(toast.offer.lands);
     const stays = (toast: Held): boolean =>
-      toast.place === where && (over === null || toast.over === over);
+      travels(toast) || (toast.place === where && (over === null || toast.over === over));
     if (held.every(stays)) return;
     setHeld((current) =>
       current
         .map((toast) =>
-          toast.place === null || toast.undoing ? { ...toast, place: where, over } : toast,
+          (toast.place === null && !travels(toast)) || toast.undoing
+            ? { ...toast, place: where, over }
+            : toast,
         )
         .filter(stays),
     );
@@ -287,6 +297,7 @@ export function useDoneNote<T>(words?: (note: T) => string): DoneNote<T> {
       undo?: () => Promise<void>,
       subjects?: readonly string[],
       tone?: ToastNoteTone,
+      lands?: string,
     ) => {
       if (show === null || message === null) {
         setNote(message);
@@ -294,7 +305,13 @@ export function useDoneNote<T>(words?: (note: T) => string): DoneNote<T> {
       }
       setNote(null);
       const put = wordsRef.current;
-      show({ message: put === undefined ? String(message) : put(message), undo, subjects, tone });
+      show({
+        message: put === undefined ? String(message) : put(message),
+        undo,
+        subjects,
+        tone,
+        lands,
+      });
     },
     [show],
   );
@@ -303,11 +320,12 @@ export function useDoneNote<T>(words?: (note: T) => string): DoneNote<T> {
 
 export interface DoneNote<T> {
   readonly note: T | null;
-  /** `subjects`: the records the step changed (see `ToastOffer.subjects`). */
+  /** `subjects`: the records the step changed; `lands`: whose page it opens (see `ToastOffer`). */
   readonly say: (
     message: T | null,
     undo?: () => Promise<void>,
     subjects?: readonly string[],
     tone?: ToastNoteTone,
+    lands?: string,
   ) => void;
 }

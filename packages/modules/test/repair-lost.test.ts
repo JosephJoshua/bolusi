@@ -12,6 +12,8 @@ import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
 import { REPAIR_OP } from '../src/repair/constants.js';
 import { boardFilter, finalActions, ticketBalance, ticketStatus } from '../src/repair/flows.js';
 import type { TicketDetailRow } from '../src/repair/queries.js';
+import { repairTypeLines } from '../src/repair/labels.js';
+import { lineCaption } from '../src/repair/ticket-view.js';
 import { registerRepairCatalog } from '../src/repair/i18n.js';
 import { lostDownPaymentNote } from '../src/repair/work-steps.js';
 import { demoRepairRuntime } from '../src/repair/demo.js';
@@ -171,6 +173,36 @@ describe('HP hilang', () => {
     ).toBe('INVALID_TRANSITION');
   });
 
+  test('a price the customer never answered stops waiting once the phone is lost', async () => {
+    const h = await harness(8390);
+    const ticketId = await opened(h);
+    await h.run(
+      'proposeQuoteChange',
+      { ticketId, kind: 'part', description: 'Baterai', amount: 150_000, reason: 'Kembung' },
+      h.ownerId,
+    );
+    const waits = { filter: { hasPendingProposals: true } };
+    expect((await ticketOf(h, ticketId)).pendingProposals).toBe(1);
+    expect((await h.query('listTickets', waits, h.ownerId)).rows).toHaveLength(1);
+    await h.run('markDeviceLost', { ticketId, reason: 'Dicuri' }, h.storeOwnerId);
+    const lost = await ticketOf(h, ticketId);
+    expect(lost.pendingProposals).toBe(0);
+    expect((await h.query('listTickets', waits, h.ownerId)).rows).toEqual([]);
+    const asked = lost.quoteLines.find((one: { status: string }) => one.status === 'proposed');
+    expect(lineCaption(asked, lost)).toContain('Belum dikonfirmasi pelanggan');
+    // Nothing is charged, so the DP goes back whole and no "Sisa bayar" shows.
+    expect(ticketBalance({ ...lost, downPayment: null })).toBeNull();
+    expect(ticketBalance({ ...lost, downPayment: 30_000 })).toEqual({
+      kind: 'refund',
+      amount: 30_000,
+    });
+    const type = { item: 'screen', label: 'Ganti layar', warrantyDays: 30, needsVideo: false };
+    expect(repairTypeLines({ ...lost, repairTypes: [type] })).toEqual(['Ganti layar']);
+    expect(repairTypeLines({ ...lost, location: 'in_store', repairTypes: [type] })[0]).toContain(
+      'garansi',
+    );
+  });
+
   test('a phone handed back is not the store’s to lose', async () => {
     const h = await harness(6451);
     const ticketId = await opened(h);
@@ -205,9 +237,9 @@ describe('HP hilang on the page', () => {
     expect(finalActions(offered, 'page')).toEqual(['cancel']);
   });
 
-  test('the step says a DP the servisan holds goes back through Kas', () => {
+  test('the step says a DP the servisan holds goes back afterwards', () => {
     expect(lostDownPaymentNote(150_000)).toBe(
-      'Ada DP Rp\u00A0150.000. Kembalikan uang pelanggan lewat Kas.',
+      'Ada DP Rp\u00A0150.000. Kembalikan setelah HP ditandai hilang.',
     );
     expect(lostDownPaymentNote(null)).toBeNull();
     expect(lostDownPaymentNote(0)).toBeNull();

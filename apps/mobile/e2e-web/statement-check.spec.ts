@@ -23,7 +23,7 @@ test('a bank account another store uses too is matched up to the day that store 
   const step = page.getByTestId('money.checks.statement');
   // The bank's yesterday (WIB) is two days ago in Jayapura between midnight and 02:00.
   await expect(step).toContainText(
-    /Data\sBolusi\sJayapura\sbaru\sada\ssampai\s(kemarin|\d{1,2}\s\p{L}+)/u,
+    /Data\sBolusi\sJayapura\sbaru\slengkap\ssampai\s(kemarin|\d{1,2}\s\p{L}+)/u,
   );
   await expect(step).toContainText('Hasil ini hanya untuk toko ini');
   await shoot(page, 'shared-result');

@@ -23,7 +23,12 @@ import { useState } from 'react';
 import { QueryPanel } from '../../screen-kit/desktop/index.js';
 import { MoneyField } from '../../screen-kit/desktop/money-field.js';
 
-import { MAX_ACCOUNT_NAME, MAX_AMOUNT, PAYMENT_ACCOUNT_KINDS } from '../constants.js';
+import {
+  MAX_ACCOUNT_NAME,
+  MAX_AMOUNT,
+  PAYMENT_ACCOUNT_KINDS,
+  type PaymentAccountKind,
+} from '../constants.js';
 import {
   drawersInOrder,
   drawerUsers,
@@ -32,17 +37,18 @@ import {
   useMoneyRoles,
 } from '../drawer-settings.js';
 import { drawerLabel } from '../drawers.js';
-import { feeSummary, useMethodFees } from '../fee-form.js';
+import { useMethodFees } from '../fee-form.js';
 import { tm } from '../i18n.js';
 import {
   KIND_KEY,
+  methodFeeText,
   methodStores,
   methodsInOrder,
   useMethodAccess,
   useMoneyStores,
   usePaymentMethodForm,
 } from '../methods.js';
-import { useQrisConnection } from '../qris-hooks.js';
+import { useXenditMethods } from '../qris-hooks.js';
 import type { DrawerRow, PaymentAccountRow } from '../queries.js';
 import { useMoneyQuery, useMoneyRuntime } from '../runtime.js';
 
@@ -75,9 +81,15 @@ export function PaymentMethodsSettings(): React.JSX.Element {
     `drawers:${String(nonce)}`,
   );
   const fees = useMethodFees(nonce);
+  const xendit = useXenditMethods(useMoneyRuntime().qris, nonce);
   const roles = useMoneyRoles();
   const managesDrawers = useMayManageDrawers();
   const testId = 'money.desk.methods';
+  // Xendit is connected from the dialog without saving it, so the list asks again.
+  const closeMethod = (): void => {
+    setEditing(null);
+    setNonce((n) => n + 1);
+  };
 
   return (
     <SettingsPanel title={tm('money.methods.title')} testId={testId}>
@@ -176,7 +188,7 @@ export function PaymentMethodsSettings(): React.JSX.Element {
                     key={account.id}
                     name={account.name}
                     kind={tm(KIND_KEY[account.kind])}
-                    fee={feeSummary(account, fees)}
+                    fee={methodFeeText(account, fees, xendit)}
                     active={account.active}
                     usedAt={
                       account.central
@@ -223,9 +235,9 @@ export function PaymentMethodsSettings(): React.JSX.Element {
           account={editing.kind === 'edit' ? editing.account : undefined}
           onDone={(saved) => {
             setNotice(saved);
-            setEditing(null);
+            closeMethod();
           }}
-          onClose={() => setEditing(null)}
+          onClose={closeMethod}
         />
       )}
     </SettingsPanel>
@@ -244,7 +256,7 @@ function MethodRow({
   readonly name: string;
   /** Absent for a drawer, which is always cash: the name takes its column. */
   readonly kind?: string | undefined;
-  /** What its bank keeps of each payment ("Potongan 0,7%"). */
+  /** What its bank keeps of each payment ("Potongan 0,7%"), or that its QR is Xendit's. */
   readonly fee?: string | null | undefined;
   readonly active: boolean;
   readonly usedAt: string;
@@ -292,28 +304,28 @@ function MethodRow({
   );
 }
 
-function MethodDialog({
+export function MethodDialog({
   account,
+  firstKind,
   onDone,
   onClose,
 }: {
-  readonly account: PaymentAccountRow | undefined;
+  readonly account?: PaymentAccountRow | undefined;
+  /** The kind a new one starts as. */
+  readonly firstKind?: PaymentAccountKind | undefined;
   readonly onDone: (notice: string) => void;
   readonly onClose: () => void;
 }): React.JSX.Element {
-  const form = usePaymentMethodForm(account);
-  // Xendit, for a QRIS method that exists (the server must know it before it can be connected).
-  const runtime = useMoneyRuntime();
-  const qrisPort = account?.kind === 'qris' ? runtime.qris : undefined;
-  const xendit = useQrisConnection(qrisPort, account?.id ?? '');
+  const form = usePaymentMethodForm(account, firstKind);
+  const { xendit } = form;
   const testId = 'money.desk.methodForm';
   return (
     <MoneyDialog
-      title={tm(account === undefined ? 'money.methods.addTitle' : 'money.methods.editTitle')}
+      title={form.title}
       runner={form.runner}
       dirty={form.dirty}
       onClose={onClose}
-      submitLabel={tm('money.methods.save')}
+      submitLabel={form.saveLabel}
       onSubmit={() => form.save(onDone, onClose)}
       size="md"
       testId={testId}
@@ -336,11 +348,11 @@ function MethodDialog({
       </div>
       <TextField
         label={tm('money.methods.name')}
-        placeholder={tm('money.methods.namePlaceholder')}
+        placeholder={form.example}
         value={form.name}
         onChange={(event) => form.setName(event.target.value)}
         maxLength={MAX_ACCOUNT_NAME}
-        error={form.tried && form.nameMissing ? tm('money.methods.nameRequired') : undefined}
+        error={form.nameError}
         autoComplete="off"
         data-testid={`${testId}.name`}
       />
@@ -389,7 +401,11 @@ function MethodDialog({
           )}
         </div>
       ) : null}
-      <FeeSection form={form.fee} xendit={xendit.connection !== null} testId={`${testId}.fee`} />
+      <FeeSection
+        form={form.fee}
+        xendit={xendit !== null && xendit.connection !== null}
+        testId={`${testId}.fee`}
+      />
       {account === undefined ? null : (
         <Switch
           label={tm('money.methods.active')}
@@ -399,8 +415,13 @@ function MethodDialog({
           testId={`${testId}.active`}
         />
       )}
-      {qrisPort === undefined ? null : (
-        <QrisConnectSection control={xendit} testId={`${testId}.qris`} />
+      {xendit === null ? null : (
+        <QrisConnectSection
+          control={xendit}
+          name={account?.name ?? ''}
+          incomplete={form.keyIncomplete}
+          testId={`${testId}.qris`}
+        />
       )}
     </MoneyDialog>
   );

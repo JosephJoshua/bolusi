@@ -40,7 +40,7 @@ import {
 import { MONEY_REFUSALS } from './rules.js';
 import type { MoneyDatabase } from './schema.js';
 
-/** The days before today whose fees the server keeps right, and the earliest a fee may start. */
+/** How far back a fee may start; the nightly count reaches one day further (`feeWindow`). */
 export const FEE_DAYS_BACK = 31;
 /** The highest fee a method takes: 10%, in hundredths of a percent. */
 export const MAX_FEE_PERCENT = 1000;
@@ -62,6 +62,10 @@ export const QRIS_FEES = {
   micro: { percent: 30, freeUpTo: 500_000 },
   regular: { percent: 70, freeUpTo: 100_000 },
 } as const satisfies Readonly<Record<string, Fee>>;
+
+/** Whether two fees keep the same; how much is free means nothing where nothing is kept. */
+export const sameFee = (a: Fee, b: Fee): boolean =>
+  a.percent === b.percent && (a.percent === 0 || a.freeUpTo === b.freeUpTo);
 
 /** What is kept of one payment, in whole rupiah. */
 export function feeOn(fee: Fee, amount: number): number {
@@ -310,15 +314,22 @@ async function ratesByAccount(
       fromDay: row.fromDay,
       setAt: Number(row.setAt),
     };
-    rates.set(row.accountId, [...(rates.get(row.accountId) ?? []), rate]);
+    const earlier = rates.get(row.accountId) ?? [];
+    const last = earlier.at(-1);
+    // The same fee set again only moves the day it counts from: the wrong day no longer counts.
+    const kept = last !== undefined && sameFee(last, rate) ? earlier.slice(0, -1) : earlier;
+    rates.set(row.accountId, [...kept, rate]);
   }
   return rates;
 }
 
-/** The days counted at `now`: the `FEE_DAYS_BACK` whole store days before today. */
+/**
+ * The days counted at `now`: the whole store days before today, back to the earliest a fee set
+ * yesterday may start, since a fee's first count is the night after it was set.
+ */
 export function feeWindow(now: number): { readonly from: number; readonly before: number } {
   const before = storeDayBounds(now).start;
-  return { from: storeDayBounds(before - FEE_DAYS_BACK * 86_400_000).start, before };
+  return { from: storeDayBounds(before - (FEE_DAYS_BACK + 1) * 86_400_000).start, before };
 }
 
 /** A day's fee to record: under the record it stands as, or a new one. */
@@ -402,6 +413,8 @@ export async function feesToRecord(
 
 export interface MethodFee extends Fee {
   readonly accountId: string;
+  /** The first store day it counts from. */
+  readonly from: string;
 }
 
 export const methodFeesInput = z.object({}).strict();
@@ -422,8 +435,8 @@ export const methodFeesQuery = {
     return {
       // No fee starts after the day it is set, so the last one set is the one that counts.
       rows: [...rates].map(([accountId, all]) => {
-        const { percent, freeUpTo } = all.at(-1)!;
-        return { accountId, percent, freeUpTo };
+        const { percent, freeUpTo, fromDay } = all.at(-1)!;
+        return { accountId, percent, freeUpTo, from: fromDay };
       }),
       nextCursor: null,
     };

@@ -5,11 +5,11 @@
  * with the PC (customer-page.tsx).
  */
 import { openLink } from '../../screen-kit/screens/open-link.js';
+import { CallPhone } from '../../repair/screens/call-phone.js';
 import { HistoryRow } from '../../screen-kit/screens/history-row.js';
 import {
   formatDayInText,
   formatMoney,
-  formatPhone,
   joinFactsWhole,
   keepNumbersWhole,
   t,
@@ -111,8 +111,9 @@ import { KtpFact, KtpStep, KtpViewStep } from './CustomerKtp.js';
 import { reachable } from '../../repair/contact.js';
 import { depositAccess } from '../customer-deposit.js';
 import { sendByWhatsApp } from './ReceiptActions.js';
+import { SameNumber } from './SameNumber.js';
 import type { ExchangeStart } from '../sale-exchange.js';
-import { SaleDetailStep, type SaleStep } from './SalesHistory.js';
+import { overSale, SaleDetailStep, type SaleStep } from './SalesHistory.js';
 import { useRepairRuntime } from '../../repair/runtime.js';
 import type { FollowUpRow } from '../../repair/follow-ups.js';
 import { useFollowUps, type FollowUpsView } from '../../repair/follow-ups-view.js';
@@ -168,7 +169,8 @@ type Shown =
   | { readonly kind: 'category'; readonly id: string }
   | { readonly kind: 'bon'; readonly id: string }
   | { readonly kind: 'edit'; readonly id: string }
-  | { readonly kind: 'join'; readonly id: string }
+  /** `find`: the other record's name, when a number typed already found it. */
+  | { readonly kind: 'join'; readonly id: string; readonly find?: string }
   | { readonly kind: 'ktp'; readonly id: string }
   | { readonly kind: 'ktpView'; readonly id: string }
   | {
@@ -289,7 +291,9 @@ export function CustomersSurface({
           documents={documentPrinter}
           now={now}
           over={shown.over}
-          onOver={(over) => setShown({ ...shown, over })}
+          onOver={(over) =>
+            setShown((now) => (now.kind === 'sale' ? overSale(now, shown.saleId, over)! : now))
+          }
           onBack={() => setShown({ kind: 'customer', id: shown.id })}
           onExchange={onExchange}
           onOpenSale={(saleId) => setShown({ ...shown, saleId, over: null })}
@@ -346,6 +350,7 @@ export function CustomersSurface({
         <EditStep
           chrome={chrome}
           customerId={shown.id}
+          onJoin={(find) => setShown({ kind: 'join', id: shown.id, find })}
           onDone={() => setShown({ kind: 'customer', id: shown.id })}
           testID={`${testID}.edit`}
         />
@@ -356,6 +361,7 @@ export function CustomersSurface({
           chrome={chrome}
           customerId={shown.id}
           categories={categoryRows}
+          find={shown.find}
           onDone={() => setShown({ kind: 'customer', id: shown.id })}
           testID={`${testID}.join`}
         />
@@ -744,6 +750,8 @@ function CustomerPage({
   const owed = useCustomerOwed(customerId, found?.name ?? '');
   const owedRows = owed.status === 'ready' ? owed.data : NO_OWED;
   const canTake = takesPayments(useRepairRuntime().hasPermission);
+  const owing = canTake && owedRows.length > 0;
+  const sell = found === null || onSell === undefined ? undefined : () => onSell(buyerOf(found));
   const link = useOrderLinkForm(found);
   const [linkAsk, setLinkAsk] = useState<'replace' | 'off' | null>(null);
   const joining = useJoinCustomers();
@@ -799,18 +807,21 @@ function CustomerPage({
       }
       // Money they owe is taken first; otherwise the likeliest next step is selling to them.
       primaryLabel={
-        canTake && owedRows.length > 0
+        owing
           ? tsales('sales.customerList.pay')
-          : found !== null && onSell !== undefined
-            ? tsales('sales.customerList.sell')
-            : undefined
+          : sell === undefined
+            ? undefined
+            : tsales('sales.customerList.sell')
       }
-      onPrimary={
-        canTake && owedRows.length > 0
-          ? onPay
-          : found !== null && onSell !== undefined
-            ? () => onSell(buyerOf(found))
-            : undefined
+      onPrimary={owing ? onPay : sell}
+      secondary={
+        owing && sell !== undefined
+          ? {
+              label: tsales('sales.customerList.sell'),
+              onPress: sell,
+              testID: `${testID}.sell`,
+            }
+          : undefined
       }
       busy={link.runner.busy || joining.runner.busy}
       errorCode={link.runner.errorCode ?? joining.runner.errorCode}
@@ -841,8 +852,6 @@ function CustomerPage({
               onJoin={joining.canJoin ? onJoin : undefined}
               onSeparate={setParting}
               onKtp={onKtp}
-              // Selling to someone who owes is still one tap away, under their number.
-              onSell={canTake && owedRows.length > 0 ? onSell : undefined}
               onNewServisan={onNewServisan}
               onOpenQuote={onOpenQuote}
               owedRows={owedRows}
@@ -873,7 +882,6 @@ function CustomerBody({
   onJoin,
   onSeparate,
   onKtp,
-  onSell,
   onNewServisan,
   onOpenQuote,
   owedRows,
@@ -898,7 +906,6 @@ function CustomerBody({
   readonly onJoin?: (() => void) | undefined;
   readonly onSeparate: (record: JoinedRecord) => void;
   readonly onKtp: (step: 'ktp' | 'ktpView') => void;
-  readonly onSell?: ((customer: SaleCustomerRow) => void) | undefined;
   readonly onNewServisan?: ((customer: SaleCustomerRow) => void) | undefined;
   readonly onOpenQuote?: ((quoteId: string) => void) | undefined;
   readonly owedRows: readonly CustomerDebt[];
@@ -950,35 +957,27 @@ function CustomerBody({
             )
           }
         >
-          <Text style={styles.phone} testID={`${testID}.phone`}>
-            {row.phone === null ? tsales('sales.customerList.noPhone') : formatPhone(row.phone)}
-          </Text>
+          {row.phone === null ? (
+            <Text style={styles.phone} testID={`${testID}.phone`}>
+              {tsales('sales.customerList.noPhone')}
+            </Text>
+          ) : (
+            <CallPhone phone={row.phone} testID={`${testID}.phone`} />
+          )}
         </InlineAction>
         <Text style={styles.since}>
           {tsales('sales.customerList.since', { date: formatDayInText(row.createdAt) })}
         </Text>
       </View>
-      {onSell === undefined && onNewServisan === undefined ? null : (
+      {onNewServisan === undefined ? null : (
         <ButtonRow testID={`${testID}.next`}>
-          {onSell === undefined ? null : (
-            <Button
-              label={tsales('sales.sell.title')}
-              accessibilityLabel={tsales('sales.customerList.sell')}
-              variant="secondary"
-              size="compact"
-              onPress={() => onSell(buyerOf(row))}
-              testID={`${testID}.sell`}
-            />
-          )}
-          {onNewServisan === undefined ? null : (
-            <Button
-              label={tn('repair.action.newIntake')}
-              variant="secondary"
-              size="compact"
-              onPress={() => onNewServisan(buyerOf(row))}
-              testID={`${testID}.newServisan`}
-            />
-          )}
+          <Button
+            label={tn('repair.action.newIntake')}
+            variant="secondary"
+            size="compact"
+            onPress={() => onNewServisan(buyerOf(row))}
+            testID={`${testID}.newServisan`}
+          />
         </ButtonRow>
       )}
       {quotes.length === 0 || onOpenQuote === undefined ? null : (
@@ -1161,6 +1160,8 @@ function CustomerBody({
                   label={line.label}
                   detail={line.detail}
                   detailWide
+                  flag={line.flag}
+                  note={line.now}
                   value={line.amount}
                   onPress={() => onOpenSale(line.id)}
                   testID={`${testID}.sales.row.${line.id}`}
@@ -1297,18 +1298,20 @@ function JoinStep({
   chrome,
   customerId,
   categories,
+  find,
   onDone,
   testID,
 }: {
   readonly chrome: ScreenChrome;
   readonly customerId: string;
   readonly categories: readonly PriceCategoryRow[];
+  readonly find: string | undefined;
   readonly onDone: () => void;
   readonly testID: string;
 }): React.JSX.Element {
   const customer = useCustomer(customerId);
   const row = customer.status === 'ready' ? customer.data : null;
-  const picker = useJoinPicker(row ?? { id: customerId, name: '', phone: null });
+  const picker = useJoinPicker(row ?? { id: customerId, name: '', phone: null }, find);
   const joining = useJoinCustomers();
   const { say } = useDoneNote();
   const [other, setOther] = useState<CustomerListRow | null>(null);
@@ -1394,16 +1397,20 @@ function JoinStep({
 function EditStep({
   chrome,
   customerId,
+  onJoin,
   onDone,
   testID,
 }: {
   readonly chrome: ScreenChrome;
   readonly customerId: string;
+  /** "Gabungkan" with whoever has the number typed, by their name. */
+  readonly onJoin: (find: string) => void;
   readonly onDone: () => void;
   readonly testID: string;
 }): React.JSX.Element {
   const customer = useCustomer(customerId);
   const form = useCustomerEditForm();
+  const { canJoin } = useJoinCustomers();
   const { say } = useDoneNote();
   const row = customer.status === 'ready' ? customer.data : null;
   const started = useRef(false);
@@ -1451,6 +1458,14 @@ function EditStep({
           errorMessage={form.phoneProblem ?? undefined}
           testID={`${testID}.phone`}
         />
+        {form.holder === null ? null : (
+          <SameNumber
+            name={form.holder.name}
+            action={tsales('sales.join.confirm')}
+            onAct={canJoin ? () => onJoin(form.holder!.name) : undefined}
+            testID={`${testID}.sameNumber`}
+          />
+        )}
       </View>
     </FlowScreen>
   );

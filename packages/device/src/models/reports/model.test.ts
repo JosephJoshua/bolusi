@@ -107,12 +107,13 @@ test('figures read in rupiah, shares and counts, each with how it moved', () => 
     change: '↑ naik 6%',
     changeShort: '↑\u00a06%',
   });
-  // A share moves by points; a shortfall keeps its sign, and growing it "naik".
+  // A share moves by points; a shortfall keeps its sign, and says what it was.
   expect(abepura.cells[3]!.text).toMatch(/^\d+(,\d)?%$/);
   expect(abepura.cells[3]!.change).toMatch(/^↓ turun dari \d+(,\d)?%$/);
   expect(abepura.cells[5]).toMatchObject({
     text: '\u2212Rp\u00a035.000',
-    change: '↑ naik Rp\u00a035.000',
+    change: 'Sebelumnya 0',
+    changeShort: 'Baru ada',
   });
   expect(table!.total!.label).toBe('Total');
 
@@ -153,6 +154,25 @@ test('a repair type built into the app is named by it; a part with no price leav
     'Modal dan laba belum lengkap: ada barang yang belum ada harga beli.',
   );
   expect(reportModel(sales).tables[0]!.note).toBeNull();
+
+  const [technicians] = res.tables;
+  const outside = reportModel({ ...res, tables: [{ ...technicians!, outsideUnpriced: 2 }] });
+  expect(outside.tables[0]!.note).toBe('Laba belum lengkap: biaya 2 servis di luar belum diisi.');
+
+  // Both at once is one sentence, not "belum lengkap" twice.
+  const both = reportModel({
+    ...sales,
+    tables: [
+      {
+        ...items,
+        total: { ...items.total!, values: [1, 1, null, null, null] },
+        outsideUnpriced: 2,
+      },
+    ],
+  });
+  expect(both.tables[0]!.note).toBe(
+    'Modal dan laba belum lengkap: ada barang tanpa harga beli dan 2 servis di luar tanpa biaya.',
+  );
 });
 
 test('Per jam names each hour and says which was busiest, the first of equals', () => {
@@ -218,6 +238,8 @@ test('a row opens each list once, those with something first; records read when 
     'cashDifference',
     'voided',
     'emptiedCarts',
+    'salesCancelled',
+    'salesReturned',
     'countedShort',
   ]);
 
@@ -266,6 +288,42 @@ test('a figure moves by its size: a growing cost goes up, a profit turned loss g
     '↓ turun 10%',
     '↓ turun Rp\u00a01.500.000',
     '↑ naik Rp\u00a0300.000',
+  ]);
+});
+
+test('a cash difference is larger or smaller, never up or down', () => {
+  const res = demoReport('staff', { from: '2026-11-01', to: '2026-11-30' }, null, '2026-11-30');
+  const [staff] = res.tables;
+  const at = staff!.columns.findIndex((column) => column.id === 'cashDifference') - 1;
+  const row = (key: string, now: number, before: number) => ({
+    key,
+    label: key,
+    values: staff!.columns.slice(1).map((_, index) => (index === at ? now : 0)),
+    before: staff!.columns.slice(1).map((_, index) => (index === at ? before : 0)),
+  });
+  const model = reportModel({
+    ...res,
+    tables: [
+      {
+        ...staff!,
+        rows: [
+          row('worse', -23_000, -20_000),
+          row('better', -10_000, -20_000),
+          row('sides', 5_000, -20_000),
+          row('gone', 0, -20_000),
+          row('first', -30_000, 0),
+        ],
+        total: null,
+      },
+    ],
+  });
+  const said = model.tables[0]!.rows.map((one) => one.cells[at]!.change?.replace(/\s/g, ' '));
+  expect(said).toStrictEqual([
+    'Lebih besar 15%',
+    'Lebih kecil 50%',
+    'Sebelumnya −Rp 20.000',
+    'Sebelumnya −Rp 20.000',
+    'Sebelumnya 0',
   ]);
 });
 

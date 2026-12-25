@@ -18,7 +18,7 @@ import {
 import type { DetailChange } from './applier.js';
 import { zClaimReason, type ClaimReason } from './claim-reason.js';
 import type { TicketDetailRow, TicketEventRow, TicketSummaryRow } from './queries.js';
-import type { StoreJobOut } from './store-jobs.js';
+import { takenBackPrice, type StoreJobOut } from './store-jobs.js';
 import {
   MAX_PICKUP_REMINDERS,
   REPAIR_OP,
@@ -40,6 +40,7 @@ import {
   INTAKE_PROBLEM_KEY,
   type IntakeProblem,
   outsideDays,
+  repairNotCharged,
 } from './flows.js';
 import type { SpecFactKey } from './device-specs.js';
 import type { ScreenLockKind } from './screen-lock.js';
@@ -317,6 +318,18 @@ export function warrantyLine(
   // The part after the type's name ("garansi 30 hari") moves to the next line whole.
   const at = line.lastIndexOf(' · ');
   return at < 0 ? line : `${line.slice(0, at + 3)}${line.slice(at + 3).replace(/ /g, '\u00A0')}`;
+}
+
+/**
+ * A servisan's repair types as its page lists them, each with its warranty; the name alone when the
+ * repair was not done (cancelled, let go of or lost), since nothing is under warranty then.
+ */
+export function repairTypeLines(
+  ticket: Pick<TicketDetailRow, 'repairTypes' | 'returnedAt' | 'outcome' | 'location'>,
+): string[] {
+  return ticket.repairTypes.map((type) =>
+    repairNotCharged(ticket) ? repairTypeLabel(type) : warrantyLine(type, ticket.returnedAt, true),
+  );
 }
 
 /** What an open step says once the ticket changed under it and the step can no longer finish. */
@@ -855,26 +868,55 @@ export function storeJobBill(
   job: StoreJobOut,
   name: string,
 ): { readonly amount: string | null; readonly note: string } {
-  if (job.price === null) return { amount: null, note: tn('repair.storeJob.billLater') };
+  if (job.price === null) {
+    return takenBackPrice(job, null) === null
+      ? { amount: null, note: tn('repair.storeJob.billLater') }
+      : {
+          amount: tn('repair.storeJob.noBill'),
+          note: tn('repair.storeJob.neverTaken', { name }),
+        };
+  }
   return {
     amount: job.price === 0 ? tn('repair.outside.cost.free') : formatMoney(job.price),
     note: tn('repair.storeJob.bill', { name }),
   };
 }
 
-/** A servisan opened for another store, its customer here: that store's own number for the phone. */
+/**
+ * A servisan opened for another store, its customer here: that store's own number for the phone, and
+ * `closed` when that store has the phone back or recorded it as lost while it is still here.
+ */
 export function forStoreFact(
   ticket: Pick<TicketDetailRow, 'forStore' | 'customerName' | 'location'>,
-): { readonly label: string; readonly value: string; readonly back: string | null } | null {
-  const { forStore } = ticket;
-  if (forStore === null || forStore.ticketNumber === null) return null;
+): { readonly label: string; readonly value: string; readonly closed: string | null } | null {
+  if (ticket.forStore === null) return null;
+  const { ticketNumber, closedAt } = ticket.forStore;
+  const closed =
+    closedAt === null || ticket.location !== 'in_store'
+      ? null
+      : tn('repair.storeJob.closedThere', { name: ticket.customerName });
+  if (ticketNumber === null && closed === null) return null;
   return {
     label: tn('repair.storeJob.number', { name: ticket.customerName }),
-    value: keepCodeWhole(forStore.ticketNumber),
-    // They fetched it before this store recorded the handover: only that is left to do.
-    back:
-      forStore.closedAt !== null && ticket.location === 'in_store'
-        ? tn('repair.storeJob.back', { name: ticket.customerName })
-        : null,
+    value: ticketNumber === null ? '-' : keepCodeWhole(ticketNumber),
+    closed,
   };
+}
+
+/** What HP hilang says of a phone someone else has: who, and at another store, how far it is. */
+export function lostOutsideNote(
+  ticket: Pick<TicketDetailRow, 'outAt' | 'outTo' | 'storeJob'>,
+): string | null {
+  if (ticket.outAt === null || ticket.outTo === null) return null;
+  const { storeJob, outTo: name } = ticket;
+  return tn(
+    storeJob === null
+      ? 'repair.lost.outside'
+      : storeJob.returnedAt !== null
+        ? 'repair.lost.returning'
+        : storeJob.takenAt === null
+          ? 'repair.lost.notTaken'
+          : 'repair.lost.otherStore',
+    { name },
+  );
 }

@@ -60,6 +60,7 @@ import { useAssignMany, useAssignTechnician } from '../assign-technician.js';
 import { useCancelTicket } from '../cancel-ticket.js';
 import {
   useMarkLost,
+  type LostFacts,
   useMarkUnrepairable,
   useReleaseDevice,
   useSendDeviceOut,
@@ -102,7 +103,10 @@ import {
 } from './parts.js';
 import { useDiscardConfirm } from './discard.js';
 import { useRepairRuntime } from '../runtime.js';
+import { tm } from '../../money/i18n.js';
+import { QrisNotes } from '../../money/screens/PaymentLines.js';
 import { PaymentMethodField } from '../../money/screens/PaymentMethodField.js';
+import { QrisStep, useQrStepBack } from '../../money/screens/QrisStep.js';
 import type { ItemRow } from '../../inventory/queries.js';
 import { InventoryRuntimeProvider } from '../../inventory/runtime.js';
 import { PartSearchList } from '../../inventory/screens/UsedParts.js';
@@ -1083,18 +1087,17 @@ export function ReleaseDeviceStep({
 export function MarkLostStep({
   chrome,
   ticketId,
-  downPayment,
+  facts,
   stale,
   onDone,
   onCancel,
   onRegisterDiscardGuard,
   testID = 'repair.lost',
 }: StepProps & {
-  /** The DP the servisan holds, which goes back through Kas; null when none. */
-  readonly downPayment: number | null;
+  readonly facts: LostFacts;
   readonly testID?: string | undefined;
 }): React.JSX.Element {
-  const lost = useMarkLost(ticketId, downPayment, onDone);
+  const lost = useMarkLost(ticketId, facts, onDone);
   const { runner, reason, setReason, settlement, setSettlement, complete, submit } = lost;
   const discard = useDiscardConfirm({
     dirty: stale === null && lost.dirty,
@@ -1120,14 +1123,14 @@ export function MarkLostStep({
       onClearError={runner.clearError}
       testID={testID}
     >
+      {lost.outside === null ? null : (
+        <View style={styles.partsOut}>
+          <Banner variant="warning" message={lost.outside} testID={`${testID}.outside`} />
+        </View>
+      )}
       <Text style={[repairStyles.body, styles.consequence]} testID={`${testID}.explain`}>
         {tn('repair.lost.explain')}
       </Text>
-      {lost.downPaymentNote === null ? null : (
-        <Text style={[repairStyles.body, styles.consequence]} testID={`${testID}.downPayment`}>
-          {lost.downPaymentNote}
-        </Text>
-      )}
       <TextInput
         label={tn('repair.lost.reason')}
         placeholder={tn('repair.lost.reasonHint')}
@@ -1145,6 +1148,11 @@ export function MarkLostStep({
           multiline
           testID={`${testID}.settlement`}
         />
+        {lost.owed === null ? null : (
+          <Text style={repairStyles.caption} testID={`${testID}.downPayment`}>
+            {lost.owed}
+          </Text>
+        )}
       </View>
     </FlowScreen>
   );
@@ -1310,6 +1318,7 @@ export function ChangeCancelFeeStep({
 export function DownPaymentStep({
   chrome,
   ticketId,
+  ticketNumber,
   stale,
   customerId,
   mode,
@@ -1321,6 +1330,7 @@ export function DownPaymentStep({
   onRegisterDiscardGuard,
   testID = 'repair.downPayment',
 }: StepProps & {
+  readonly ticketNumber: string | null;
   readonly customerId: string | null;
   readonly mode: 'record' | 'correct';
   /** The down payment recorded now; null when none is. */
@@ -1334,16 +1344,35 @@ export function DownPaymentStep({
   const [amountText, setAmountText] = useState('');
   const [reason, setReason] = useState('');
   const form = useDownPaymentForm(
-    { ticketId, customerId, mode, current, total },
+    { ticketId, ticketNumber, customerId, mode, current, total },
     { typed: parseRupiah(amountText), reason },
     { onDone, onAsked },
   );
+  const { correcting, qris } = form;
+  // A DP just paid by QR closes the step by itself; it is not out of date.
+  const outdated = form.paid ? null : stale;
   const discard = useDiscardConfirm({
-    dirty: stale === null && (amountText !== '' || reason.trim() !== ''),
-    onRegisterDiscardGuard,
+    dirty: outdated === null && (amountText !== '' || reason.trim() !== ''),
+    onRegisterDiscardGuard: useQrStepBack(onRegisterDiscardGuard, qris.open !== null, qris.close),
     testID,
   });
-  const { correcting } = form;
+
+  if (qris.open !== null && form.qrisPort !== undefined) {
+    return (
+      <QrisStep
+        chrome={chrome}
+        open={qris.open}
+        port={form.qrisPort}
+        canSimulate={form.canSimulate}
+        onPaid={qris.paid}
+        onRenew={qris.renew}
+        onTakeByHand={qris.takeByHand}
+        onCancel={qris.cancelOpen}
+        onClose={qris.close}
+        testID={`${testID}.qris`}
+      />
+    );
+  }
 
   return (
     <FlowScreen
@@ -1358,7 +1387,7 @@ export function DownPaymentStep({
       primaryHint={form.gapHint ?? undefined}
       busy={form.runner.busy}
       errorCode={form.runner.errorCode}
-      stale={stale}
+      stale={outdated}
       onClearError={form.runner.clearError}
       testID={testID}
     >
@@ -1388,15 +1417,27 @@ export function DownPaymentStep({
         </Text>
       </View>
       {form.asksMethod ? (
-        <View style={repairStyles.gap}>
+        <View style={[repairStyles.gap, styles.method]}>
+          <QrisNotes qris={qris} testID={testID} />
           <PaymentMethodField
             accounts={form.accounts}
             deposit={form.deposit}
             account={form.method.account}
             reference={form.method.reference}
             onChange={form.setMethod}
+            byQr={form.byQr}
+            note={form.methodNote}
             testID={`${testID}.method`}
           />
+          {form.useQr === null ? null : (
+            <View style={styles.useQr}>
+              <TextButton
+                label={tm('money.qris.useQr')}
+                onPress={form.useQr}
+                testID={`${testID}.useQr`}
+              />
+            </View>
+          )}
           {form.changeLine === null ? null : (
             <Text style={repairStyles.caption} testID={`${testID}.change`}>
               {form.changeLine}
@@ -1979,6 +2020,9 @@ export function ProposalStep({
 
 const styles = StyleSheet.create({
   claimReason: { marginBottom: space.lg },
+  method: { gap: space.md },
+  // The text, not the hit box, lines up with the field above.
+  useQr: { alignItems: 'flex-start', marginLeft: -space.sm },
   known: { marginBottom: space.md },
   from: { ...type.bodyBold, color: color.text, marginBottom: space.xs },
   bill: { marginTop: space.xs, marginBottom: space.sm },
@@ -2009,6 +2053,7 @@ const styles = StyleSheet.create({
   },
   proposalLabel: { ...type.caption, color: color.textMuted, marginTop: space.md },
   proposalReason: { ...type.bodySm, color: color.text },
+  partsOut: { marginBottom: space.md },
   consequence: { marginBottom: space.md },
   refund: { marginTop: space.sm },
   // The caption and its link share one centre line; the link's text lines up with the box's right

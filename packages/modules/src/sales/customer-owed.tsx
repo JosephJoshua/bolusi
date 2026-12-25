@@ -19,7 +19,8 @@ import {
 import { useLiveQuery, type QueryState } from '../screen-kit/index.js';
 import { paperDate } from '../screen-kit/paper-dates.js';
 import { whatsAppNumber } from '../shared/whatsapp.js';
-import { DAY_MS, OPENING_BON_DOCUMENT_KIND, SALES_DOCUMENT_KIND } from './constants.js';
+import { bonDueAt } from './bon-due.js';
+import { OPENING_BON_DOCUMENT_KIND, SALES_DOCUMENT_KIND } from './constants.js';
 import type { CustomerBonRow, CustomerRow } from './customers.js';
 import { tsales } from './i18n.js';
 import { useSalesQuery } from './runtime.js';
@@ -45,22 +46,36 @@ async function ticketIdsOf(rt: RepairRuntime, customerId: string): Promise<Set<s
 export interface CustomerDebt extends NamedBalance {
   /** Set for a bon from before Bolusi; a sale's bon falls due by its category's days. */
   readonly dueOn: number | null;
+  /** On bon, so it falls due; false for a servisan an owner let go unpaid once. */
+  readonly bon: boolean;
 }
 
-/** Kas's open balances kept to the customer's own servisan and bon (`customerBons`). */
-function theirDebts(
+/**
+ * When a debt began. A bon from before Bolusi was entered long after it began, so one that fell due
+ * before then goes by its due day.
+ */
+function debtSince(debt: CustomerDebt): number {
+  return debt.dueOn === null ? debt.since : Math.min(debt.since, debt.dueOn);
+}
+
+/** Kas's open balances kept to the customer's own servisan and bon (`customerBons`), oldest first. */
+export function theirDebts(
   open: readonly NamedBalance[],
   bons: readonly CustomerBonRow[],
   tickets: ReadonlySet<string>,
   customerName: string,
 ): CustomerDebt[] {
   const due = new Map(bons.map((bon) => [`${bon.documentKind}:${bon.documentId}`, bon.dueOn]));
-  return open.flatMap((row) => {
-    const key = `${row.documentKind}:${row.documentId}`;
-    const theirs =
-      (row.documentKind === REPAIR_DOCUMENT_KIND && tickets.has(row.documentId)) || due.has(key);
-    return theirs ? [{ ...row, customer: customerName, dueOn: due.get(key) ?? null }] : [];
-  });
+  return open
+    .flatMap((row) => {
+      const key = `${row.documentKind}:${row.documentId}`;
+      const theirs =
+        (row.documentKind === REPAIR_DOCUMENT_KIND && tickets.has(row.documentId)) || due.has(key);
+      return theirs
+        ? [{ ...row, customer: customerName, dueOn: due.get(key) ?? null, bon: due.has(key) }]
+        : [];
+    })
+    .sort((a, b) => debtSince(a) - debtSince(b));
 }
 
 /**
@@ -83,7 +98,7 @@ export function useCustomerOwed(
         ? await ticketIdsOf(rt, customerId)
         : new Set<string>();
       const bons =
-        rt.sales !== undefined && open.some((row) => row.documentKind !== REPAIR_DOCUMENT_KIND)
+        rt.sales !== undefined
           ? (await rt.sales.query('customerBons', { customerId }).catch(() => ({ rows: [] }))).rows
           : [];
       return theirDebts(
@@ -99,7 +114,7 @@ export function useCustomerOwed(
 
 /**
  * What the customer still owes on bon here, read where Jual runs (its sales and Kas):
- * the checkout's way to settle an overdue bon before a new one. Oldest first, as Kas lists them.
+ * the checkout's way to settle an overdue bon before a new one. Oldest first.
  */
 export function useCustomerBonOwed(
   customerId: string,
@@ -142,24 +157,17 @@ export interface OwedLine {
   readonly saleId: string | null;
 }
 
-/** When a bon taken at `since` falls due, for a customer whose category gives `bonDays`. */
-export function bonDueAt(since: number, bonDays: number): number {
-  return since + bonDays * DAY_MS;
-}
-
 /** What says when a customer's debts fall due. */
-type DueTerms = Pick<CustomerRow, 'bonDays' | 'bonLimit'>;
+type DueTerms = Pick<CustomerRow, 'bonDays'>;
 
 /**
- * When a debt falls due: a bon from before Bolusi on its day, a sale's bon by `bonDays`, and so a
- * servisan of a customer with a bon limit, which is bon too.
+ * When a debt falls due: a bon from before Bolusi on its day, a sale or servisan on bon by
+ * `bonDays`. Titipan spent past what was in it has no day.
  */
-function dueOf(debt: CustomerDebt, { bonDays, bonLimit }: DueTerms): number | null {
+function dueOf(debt: CustomerDebt, { bonDays }: DueTerms): number | null {
   if (debt.documentKind === OPENING_BON_DOCUMENT_KIND) return debt.dueOn;
-  const bon =
-    debt.documentKind === SALES_DOCUMENT_KIND ||
-    (debt.documentKind === REPAIR_DOCUMENT_KIND && bonLimit > 0);
-  return bon ? bonDueAt(debt.since, bonDays) : null;
+  const dated = debt.bon && debt.documentKind !== DEPOSIT_DOCUMENT_KIND;
+  return dated ? bonDueAt(debt.since, bonDays) : null;
 }
 
 /** A debt's name; on screen a code is kept whole (`keepCodeWhole`), in a message it is as typed. */

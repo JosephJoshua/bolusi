@@ -172,7 +172,7 @@ export function demoBookings({
       },
       cancelBooking: (input) => {
         const booking = find(String(input['bookingId']));
-        requireStep('cancel', booking);
+        requireStep(input['declines'] === true ? 'decline' : 'cancel', booking);
         return patch(booking.id, { cancelledAt: now, cancelledByName: actorName() });
       },
       recordBookingReminder: (input) => {

@@ -744,7 +744,13 @@ export const checkoutOpenedApplier: Applier = async (db, op) => {
       openedBy: op.userId,
       openedAt: op.timestamp,
     })
-    .onConflict((oc) => oc.column('id').doUpdateSet({ total: payload.total, ...cart }))
+    .onConflict((oc) =>
+      oc.column('id').doUpdateSet({
+        total: payload.total,
+        ...cart,
+        openedAt: op.timestamp,
+      }),
+    )
     .execute();
 };
 

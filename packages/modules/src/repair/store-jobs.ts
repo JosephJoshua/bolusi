@@ -176,50 +176,84 @@ async function billOutsideJob(db: Db, storeJobId: string): Promise<void> {
   for (const { id } of trips) await settleOutsidePrice(db, id);
 }
 
-/**
- * What one outside repair costs, from everything said of it: another store's own bill, else the
- * latest price typed, else the one it came back with (its row in the history, under the same id). A
- * phone whose clock runs behind signs its price before the trip it is about, so that may fold first.
- */
-export async function settleOutsidePrice(db: Db, jobId: string): Promise<void> {
-  const job = await db
-    .selectFrom('repairOutsideJobs')
-    .select(['ticketId', 'storeId', 'storeJobId'])
-    .where('id', '=', jobId)
-    .executeTakeFirst();
-  if (job === undefined) return;
-  const said = (
+/** The returns that say what return `id` says: itself, and others of the trip it names, by time. */
+export async function returnsLike(db: Db, ticketId: string, storeId: string, id: string) {
+  const backs = (
     await db
       .selectFrom('repairTicketEvents')
-      .select(['id', 'detailJson'])
-      .where('ticketId', '=', job.ticketId)
-      .where('storeId', '=', job.storeId)
-      .where((eb) => eb.or([eb('id', '=', jobId), eb('kind', '=', REPAIR_OP.outsidePriced)]))
+      .select(['id', 'actorId', 'at', 'detailJson'])
+      .where('ticketId', '=', ticketId)
+      .where('storeId', '=', storeId)
+      .where('kind', '=', REPAIR_OP.deviceCameBack)
       .orderBy('at')
       .orderBy('id')
       .execute()
-  ).map((event) => ({
-    id: event.id,
-    ...(JSON.parse(event.detailJson) as { jobId?: string; amount?: number }),
+  ).map((back) => ({
+    id: back.id,
+    actorId: back.actorId,
+    at: Number(back.at),
+    ...(JSON.parse(back.detailJson) as { from: string; amount?: number; trip?: string }),
   }));
-  const typed = said.filter((event) => event.jobId === jobId).at(-1);
-  const cameWith = said.find((event) => event.id === jobId);
-  const billed = job.storeJobId === null ? null : await storeJobPrice(db, job.storeJobId);
+  const trip = backs.find((back) => back.id === id)?.trip;
+  return backs.filter((back) => back.id === id || (trip !== undefined && back.trip === trip));
+}
+
+/**
+ * What one outside repair costs, from everything said of it and of the returns that say the same:
+ * another store's own bill, else the latest price typed, else the one it came back with. A phone
+ * whose clock runs behind signs its price before the trip it is about, so that may fold first.
+ */
+export async function settleOutsidePrice(db: Db, jobId: string): Promise<void> {
+  const back = await db
+    .selectFrom('repairTicketEvents')
+    .select(['ticketId', 'storeId'])
+    .where('id', '=', jobId)
+    .executeTakeFirst();
+  if (back === undefined) return;
+  const { ticketId, storeId } = back;
+  const backs = await returnsLike(db, ticketId, storeId, jobId);
+  const ids = backs.map(({ id }) => id);
+  if (ids.length === 0) return;
+  const typed = (
+    await db
+      .selectFrom('repairTicketEvents')
+      .select('detailJson')
+      .where('ticketId', '=', ticketId)
+      .where('storeId', '=', storeId)
+      .where('kind', '=', REPAIR_OP.outsidePriced)
+      .orderBy('at')
+      .orderBy('id')
+      .execute()
+  )
+    .map((event) => JSON.parse(event.detailJson) as { jobId: string; amount: number })
+    .filter((said) => ids.includes(said.jobId))
+    .at(-1);
+  const job = await db
+    .selectFrom('repairOutsideJobs')
+    .select('storeJobId')
+    .where('id', 'in', ids)
+    .executeTakeFirst();
+  const billed = job?.storeJobId == null ? null : await storeJobPrice(db, job.storeJobId);
+  const cameWith = backs.filter(({ amount }) => amount !== undefined).at(-1)?.amount;
   await db
     .updateTable('repairOutsideJobs')
-    .set({ price: billed ?? typed?.amount ?? cameWith?.amount ?? null })
-    .where('id', '=', jobId)
+    .set({ price: billed ?? typed?.amount ?? cameWith ?? null })
+    .where('id', 'in', ids)
+    .where('ticketId', '=', ticketId)
+    .where('storeId', '=', storeId)
     .execute();
 }
 
 export const storeJobClosedApplier: ProjectionApplier<RepairDatabase> = async (db, op) => {
   const { toStoreId } = payloadOf<{ toStoreId: string }>(op);
-  await say(
-    db,
-    op,
-    { storeId: op.storeId ?? '', toStoreId },
-    { closedBy: op.userId, closedAt: op.timestamp },
-  );
+  await say(db, op, { storeId: op.storeId ?? '', toStoreId }, {});
+  // Two devices may both have recorded the phone back: the first of them closed it.
+  await db
+    .updateTable('repairStoreJobs')
+    .set({ closedBy: op.userId, closedAt: op.timestamp })
+    .where('id', '=', op.entityId)
+    .where((eb) => eb.or([eb('closedAt', 'is', null), eb('closedAt', '>', op.timestamp)]))
+    .execute();
 };
 
 /** What the other store charged for a job; null until it gives the phone back. */
@@ -254,6 +288,19 @@ export interface StoreJobOut {
   readonly repaired: boolean | null;
 }
 
+/**
+ * What a phone taken back costs: what the outside technician asks (`asked`). Another store's price is
+ * its own bill, never typed here: none yet while it repairs, and nothing for a phone it never took
+ * in, until a bill of theirs says otherwise.
+ */
+export function takenBackPrice(
+  storeJob: Pick<StoreJobOut, 'takenAt' | 'returnedAt'> | null,
+  asked: number | null,
+): number | null {
+  if (storeJob === null) return asked;
+  return storeJob.takenAt === null && storeJob.returnedAt === null ? 0 : null;
+}
+
 /** The job of a servisan whose phone is at another store now; null when it is at none. */
 export async function openStoreJob(
   db: ReadonlyProjectionDb<RepairDatabase>,
@@ -286,7 +333,7 @@ export interface StoreJobHere {
   readonly fromStoreId: string;
   /** The first store's own number for it; null until its record of sending it is here. */
   readonly ticketNumber: string | null;
-  /** The first store has the phone again (or closed its servisan), whatever this store recorded. */
+  /** When the first store closed it: its phone is back there, or recorded as lost. */
   readonly closedAt: number | null;
 }
 
@@ -414,6 +461,52 @@ export const storeJobsQuery = {
         customerId: customers.get(row.storeId) ?? null,
         claimOf: claims.get(row.id) ?? null,
       })),
+      nextCursor: null,
+    };
+  },
+} as const;
+
+/** The servisan opened here for another store's phone, by the job it was taken in for. */
+export interface TakenStoreJob {
+  readonly id: string;
+  readonly ticketId: string;
+  /** When its own store recorded the phone back or lost; null while it has not. */
+  readonly closedAt: number | null;
+}
+
+export const takenStoreJobsInput = z.object({ ids: z.array(z.string().min(1)).max(200) }).strict();
+
+/** The servisan of the jobs named, for the flags an owner reads by job. */
+export const takenStoreJobsQuery = {
+  name: 'takenStoreJobs',
+  permission: REPAIR_PERMISSION.read,
+  input: takenStoreJobsInput,
+  handler: async (
+    { ids }: z.output<typeof takenStoreJobsInput>,
+    qctx: QueryContext<RepairDatabase>,
+  ): Promise<QueryPage<TakenStoreJob>> => {
+    const rows =
+      ids.length === 0
+        ? []
+        : await qctx.db
+            .selectFrom('repairStoreJobs')
+            .select(['id', 'takenTicketId', 'closedAt'])
+            .where('tenantId', '=', qctx.tenantId)
+            .where('toStoreId', '=', qctx.storeId ?? '')
+            .where('id', 'in', ids)
+            .execute();
+    return {
+      rows: rows.flatMap((row) =>
+        row.takenTicketId === null
+          ? []
+          : [
+              {
+                id: row.id,
+                ticketId: row.takenTicketId,
+                closedAt: row.closedAt === null ? null : Number(row.closedAt),
+              },
+            ],
+      ),
       nextCursor: null,
     };
   },

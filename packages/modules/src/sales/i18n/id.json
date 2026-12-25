@@ -223,10 +223,12 @@
     "qtyLocked": "Jumlah {qty}",
     "lockedPaid": "Isi keranjang tidak bisa diubah setelah dibayar.",
     "lockedDiscount": "Isi keranjang tidak bisa diubah selama diskon menunggu persetujuan.",
+    "lockedSaving": "Penjualan sedang disimpan. Tambahkan barang setelah selesai.",
     "overStock": "Stok tercatat {stock}. Penjualan tetap bisa disimpan dan stok di bawah 0 akan dicek pemilik.",
     "save": "Simpan penjualan",
     "clear": "Kosongkan",
-    "qtyOf": "Jumlah {name}"
+    "qtyOf": "Jumlah {name}",
+    "lockedDiscountToast": "Tunggu persetujuan diskon."
   },
   "hint": {
     "bonEmpty": "Isi jumlah bon.",
@@ -279,7 +281,9 @@
     "phone": "Nomor HP",
     "phoneHint": "Wajib untuk pelanggan Reseller, Grosir, atau yang boleh bon.",
     "phoneInvalid": "Periksa lagi nomor HP ini, contohnya 0812 3456 7890.",
-    "save": "Simpan dan pilih"
+    "save": "Simpan dan pilih",
+    "sameNumber": "Nomor ini milik {name}.",
+    "pickHolder": "Pilih {name}"
   },
   "held": {
     "open": "Keranjang ditahan",
@@ -290,7 +294,10 @@
     "openCount": "Ditahan ({count})",
     "when": "Ditahan {time}",
     "both": "Keranjang",
-    "bothCount": "Keranjang lain ({count})"
+    "bothCount": "Keranjang lain ({count})",
+    "full": "Sudah ada {max} keranjang ditahan. Simpan salah satunya dulu.",
+    "short": "{count} ditahan",
+    "bothShort": "{count} lainnya"
   },
   "customerList": {
     "title": "Pelanggan",
@@ -379,7 +386,7 @@
     "noneLikely": "Belum ada nama atau nomor HP yang mirip. Cari namanya.",
     "noneFound": "Pelanggan tidak ditemukan.",
     "askTitle": "Gabungkan {other} ke {name}?",
-    "askHint": "Servisan, pembelian, bon, dan titipan keduanya tampil di {name}.",
+    "askHint": "Semua catatan pindah ke {name}.",
     "confirm": "Gabungkan",
     "joined": "{other} digabungkan ke {name}.",
     "alsoAs": "Juga tercatat sebagai",
@@ -389,11 +396,14 @@
     "separateHint": "Servisan, pembelian, bon, dan titipan {name} kembali ke halaman {name}. Yang dicatat setelah digabungkan tetap di {kept}.",
     "separated": "{name} dipisahkan.",
     "likely": "Mungkin orang yang sama",
-    "askTerms": "Kategori harga, batas bon, dan link pesanan mengikuti {name}.",
-    "askUndo": "Bisa dipisahkan lagi."
+    "askUndo": "Bisa dipisahkan lagi.",
+    "askLimit": "Batas bon {name} yang berlaku: {amount}.",
+    "askNoLimit": "{name} tidak boleh bon."
   },
   "receipt": {
     "bon": "Bon",
+    "unpaid": "Belum dibayar",
+    "dueAt": "Jatuh tempo",
     "jobName": "Struk {number}",
     "date": "Tanggal",
     "seller": "Kasir",
@@ -482,7 +492,8 @@
       "items": "Barang",
       "pieces": "Jumlah",
       "seller": "Kasir",
-      "total": "Total"
+      "total": "Total",
+      "returned": "Retur"
     },
     "detail": {
       "title": "Penjualan {number}",
@@ -491,15 +502,21 @@
       "bonPaid": "Bon dibayar {date} · {method}",
       "bonLeft": "Sisa bon",
       "refunded": "Dikembalikan {date} · {method}",
+      "toGiveBack": "Belum dikembalikan ke pelanggan",
       "customer": "Lihat pelanggan",
       "open": "Lihat"
     },
     "andMore": "{name} dan {count} barang lainnya",
     "summary": "{count} penjualan · {amount}",
+    "afterReturns": "Total sekarang",
+    "afterReturnsOf": "Setelah retur {amount}",
     "actions": "Lainnya",
     "allDays": "Semua hari",
     "allDaysFound": "Semua hari · {count} penjualan",
-    "foundMore": "Hanya {count} penjualan terbaru yang tampil. Ketik lebih lengkap untuk mempersempit."
+    "foundMore": "Hanya {count} penjualan terbaru yang tampil. Ketik lebih lengkap untuk mempersempit.",
+    "nowOf": "Total sekarang {amount}",
+    "returnedOf": "Retur, terjual {date}",
+    "exchangedOf": "Ditukar, terjual {date}"
   },
   "discount": {
     "open": "Beri diskon",
@@ -784,8 +801,9 @@
     "when": "Dibayar {time}",
     "by": "oleh {name}",
     "noGoods": "Barangnya tidak tercatat. Masukkan lagi barang yang dibeli.",
-    "banner": "{count} keranjang sudah dibayar, belum disimpan",
-    "save": "Simpan sekarang"
+    "banner": "{count} QR sudah dibayar",
+    "save": "Simpan",
+    "short": "{count} dibayar"
   },
   "bill": {
     "greeting": "Halo {name}, berikut tagihan Anda:",
@@ -821,6 +839,7 @@
     "discount": "Diskon",
     "total": "Total",
     "returned": "Retur",
+    "reduced": "Potongan",
     "paid": "Dibayar",
     "owed": "Sisa tagihan",
     "paidOff": "Lunas",
