@@ -121,6 +121,8 @@ for (const [width, height] of [
     await expect(search).toBeFocused();
     await scan('1111111111');
     await expect(search).toHaveValue('1111111111');
+    // The item before it no longer says it went in, as if it were this one.
+    await expect(page.getByTestId('toast').filter({ visible: true })).toHaveCount(0);
     await check(`unknown-selected-${size}`);
     await scan('BN54');
     await expect(pieces).toHaveValue('3');

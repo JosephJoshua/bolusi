@@ -855,11 +855,12 @@ function ReportTable({
 }
 
 /**
- * How many price drops a person gave stands under what they came to, as "3 kali": Cek karyawan has
- * more figures than the smallest counter screen has room for columns.
+ * Two counts stand under the figure they go with, "3 kali" under the price drops and "2 retur" under
+ * the cancelled sales: Cek karyawan has more figures than the smallest counter screen has room for
+ * columns.
  */
 const ownColumn = (column: ReportTableModel['columns'][number]): boolean =>
-  column.id !== 'discountCount';
+  column.id !== 'discountCount' && column.id !== 'salesReturned';
 
 /**
  * A table of many figures sits closer, so all of them fit the smallest counter screen; its first and
@@ -884,6 +885,8 @@ function Row({
   readonly last: boolean;
 }): React.JSX.Element {
   const many = row.cells[table.columns.findIndex((column) => column.id === 'discountCount')];
+  const returned = table.columns.find((column) => column.id === 'salesReturned');
+  const returns = returned && row.cells[table.columns.indexOf(returned)];
   return (
     <tr
       className={clsx(
@@ -936,6 +939,19 @@ function Row({
               <span className="block text-small text-text-muted tabular-nums">
                 {t('auth.reports.times', { count: many.value })}
               </span>
+            )}
+            {table.columns[index]!.id !== 'salesCancelled' ||
+            returned === undefined ||
+            !returns?.value ? null : (
+              <button
+                type="button"
+                onClick={() => onOpen({ table, column: returned, row, total })}
+                title={t('auth.reports.openRecords')}
+                className="block min-h-6 w-full text-right text-small text-text-muted tabular-nums underline decoration-border underline-offset-4 hover:text-primary hover:decoration-primary focus-visible:outline-2 focus-visible:outline-primary"
+                data-testid={`${TEST_ID}.open.${table.id}.${row.key || 'total'}.salesReturned`}
+              >
+                {t('auth.reports.returned', { count: returns.value })}
+              </button>
             )}
             {cell.change === null ? null : (
               <span className="relative block text-small whitespace-normal text-text-muted tabular-nums">

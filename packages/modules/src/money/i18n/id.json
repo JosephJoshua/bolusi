@@ -431,7 +431,7 @@
     "from": "Berlaku sejak",
     "explained": "{percent}% dari setiap pembayaran. Contoh: {amount} dipotong {fee}.",
     "explainedAbove": "Sampai {free} tidak dipotong. Di atas itu {percent}%. Contoh: {amount} dipotong {fee}.",
-    "xendit": "Pembayaran lewat Xendit dicatat dengan potongan dari Xendit, bukan persen ini.",
+    "xendit": "Potongan dicatat otomatis sesuai laporan Xendit.",
     "summary": "Potongan {percent}%",
     "summaryNone": "Tanpa potongan",
     "unset": "Potongan bank belum diatur"
@@ -460,7 +460,7 @@
     "received": "QRIS {amount} diterima.",
     "section": "Xendit (opsional)",
     "offer": "Hubungkan Xendit",
-    "connectHint": "Jumlah di QR terisi otomatis dan pembayaran langsung tercatat. Toko membayar Xendit sekitar Rp 4.440 per pembayaran, di luar potongan QRIS.",
+    "connectHint": "Jumlah di QR terisi otomatis dan pembayaran langsung tercatat. Toko membayar Xendit sekitar Rp 4.440 per pembayaran, di luar potongan QRIS.",
     "secretKey": "Kunci rahasia (Secret Key)",
     "connected": "Terhubung",
     "testConnected": "Terhubung, mode uji",
@@ -740,7 +740,7 @@
     "shared": "Rekening ini juga digunakan toko lain. Perlu internet untuk mengambil data toko itu.",
     "sharedResult": "Hasil ini hanya untuk toko ini. Untuk toko lain, buka toko tersebut, lalu pilih file yang sama.",
     "savedShared": "{count} transaksi ditandai cocok. Untuk toko lain, buka toko tersebut, lalu pilih file yang sama.",
-    "behind": "Data {store} baru lengkap sampai {day}.",
+    "behind": "Data {store} baru lengkap sampai {day}. Hari setelahnya belum dicocokkan.",
     "unheard": "Catatan perangkat lain di toko ini belum bisa dicek. Pastikan semuanya sudah disinkronkan.",
     "noAccountAsk": "Belum ada rekening bank di toko ini. Minta pemilik menambahkannya di Metode pembayaran.",
     "addAccount": "Tambah rekening"

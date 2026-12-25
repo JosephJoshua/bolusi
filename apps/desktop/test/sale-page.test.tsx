@@ -353,6 +353,22 @@ describe('Jual: a USB scanner', () => {
     expect(search.value).toBe('');
   });
 
+  it('a code entered by hand is not glued to the scan right after it', async () => {
+    await openJual();
+    const search = at(`${SELL}.search`) as HTMLInputElement;
+    search.focus();
+    for (const key of '77') {
+      keyDown(search, key, 200);
+      fireEvent.change(search, { target: { value: search.value + key } });
+    }
+    keyDown(search, 'Enter', 200);
+    await waitFor(() => expect(search.selectionStart).toBe(search.value.length));
+    clock -= 900;
+    fireEvent.change(search, { target: { value: '' } });
+    scan(BATTERY);
+    await waitFor(() => expect(lines()).toHaveLength(1));
+  });
+
   it('a stall in the search does not cut the code short', async () => {
     await openJual();
     at(`${SELL}.search`).focus();

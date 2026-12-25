@@ -3,7 +3,7 @@
 // - Selisih kas: what the owner booked short or over against the counts this person made (money).
 // - Potongan and how many: what this person took off customers' bills after they were charged
 //   (money), and the discounts on the sales they rang up (sales).
-// - Kas dibatalkan: this person's Kas records that were voided (money).
+// - Kas batal: this person's Kas records that were voided (money).
 // - Keranjang dikosongkan: carts this person emptied before they were paid (sales).
 // - Penjualan batal and Retur: sales cancelled and goods brought back, under who asked for it when
 //   someone else approved it (sales). Goods swapped for others ("Tukar barang") are no return.

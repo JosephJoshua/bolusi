@@ -431,7 +431,7 @@
     "from": "Counts from",
     "explained": "{percent}% of every payment. Example: {fee} is kept of {amount}.",
     "explainedAbove": "No fee up to {free}. Above it {percent}%. Example: {fee} is kept of {amount}.",
-    "xendit": "Payments through Xendit are recorded with Xendit’s own fee, not this percentage.",
+    "xendit": "The fee is recorded from what Xendit reports.",
     "summary": "Fee {percent}%",
     "summaryNone": "No fee",
     "unset": "Bank fee not set"
@@ -740,7 +740,7 @@
     "shared": "Other stores use this account too. Internet is needed to get their data.",
     "sharedResult": "This result is for this store only. For another store, open that store, then pick the same file.",
     "savedShared": "{count} transactions marked as matched. For another store, open that store, then pick the same file.",
-    "behind": "{store}’s data is only complete up to {day}.",
+    "behind": "{store}’s data is only complete up to {day}. Later days are not matched yet.",
     "unheard": "The records of this store’s other devices could not be checked. Make sure they have all synced.",
     "noAccountAsk": "This store has no bank account yet. Ask the owner to add it in Payment methods.",
     "addAccount": "Add account"

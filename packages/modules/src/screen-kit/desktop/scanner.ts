@@ -66,13 +66,14 @@ export function useScanner(scanner: Scanner): void {
         return;
       }
       if (event.key === 'Enter') {
+        // Entered by a scanner or by hand, the next key begins another code.
+        searched = { text: '', at: 0 };
         if (running === null || running.code.length < SCAN_MIN_KEYS || overlayOpen()) return;
         // Not for the button or the field the cursor happens to be on.
         event.preventDefault();
         event.stopPropagation();
         running.putBack?.();
         latest.current.onScan(inSearch ? before : running.code);
-        searched = { text: '', at: 0 };
         return;
       }
       if (event.key.length !== 1) {

@@ -1141,7 +1141,7 @@ const PEOPLE: Record<
   string,
   readonly (readonly [string, string, boolean, readonly number[], readonly number[]])[]
 > = {
-  // Potongan harga, Kas dibatalkan, Ke Rusak, Kurang saat dihitung, Ditolak, Keranjang
+  // Potongan harga, Kas batal, Ke Rusak, Kurang saat dihitung, Ditolak, Keranjang
   // dikosongkan, Jumlah potongan, Penjualan batal, Retur penjualan.
   [STORES[0].id]: [
     [

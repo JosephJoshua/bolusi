@@ -155,12 +155,16 @@ export function SalePage({
   }, [toSearch]);
   const backToSearch = (): void => setToSearch({ choose: true });
   /** The one item a code names goes in the cart; any other code is left in the search. */
+  // A code that added nothing takes the last "masuk keranjang" away, so it never seems its own.
+  const [missed, setMissed] = useState(0);
+  useToastScope(missed === 0 ? null : `sell:missed:${String(missed)}`, { over: true });
   const enterCode = (code: string, scanned: boolean): void => {
     // Cleared at once, so a second scan does not type onto the first; put back if not added.
     setText('');
     setToSearch({ choose: false });
     void scanSell.addByCode(code).then((added) => {
       if (added) return;
+      setMissed((count) => count + 1);
       setText((now) => (now === '' ? code : now));
       // The next scan, or the next thing typed, takes the place of a code that named nothing. A
       // word searched for with Enter keeps the cursor after it, to be typed on.
@@ -307,7 +311,9 @@ export function SalePage({
               onClick={() => setViewingHeld(true)}
               className="ml-3 shrink-0 max-[1599px]:[&>span]:hidden max-[1599px]:[&>svg]:hidden"
               trailing={
-                <b className="tabular whitespace-nowrap font-semibold min-[1600px]:hidden">
+                <b
+                  className={`tabular whitespace-nowrap font-semibold min-[1600px]:hidden ${sale.paidCarts.length > 0 ? 'text-warning' : ''}`}
+                >
                   {otherCarts.short}
                 </b>
               }
