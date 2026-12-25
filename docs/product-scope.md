@@ -1214,7 +1214,8 @@ checked by the server, and the whole sale works offline.
   customer's number (copied, or the share sheet, without one). The counter PC picks its receipt
   printer and roll in Settings, apart from the slip printer; a phone prints through the system
   dialog. Riwayat penjualan (a "Riwayat" section in Jual on the phone, a page under Jual on
-  the PC) lists the store's sales one store day at a time with the day's count and takings,
+  the PC) lists the store's sales one store day at a time with the day's count and takings (as Laporan
+  counts them: a return comes off the day it came back, never the day of the sale),
   searched across every day by number, item, customer or total, and downloads for owners; a sale opens to its
   lines and payments with its receipt to print again or send. "Beri diskon" takes one amount
   off the whole sale with a reason: an owner has no limit, a Manajer is held to the store's
@@ -1548,11 +1549,12 @@ Owner decision 2026-12-09: fixed reports and full bookkeeping in plain words, al
 server from what the stores already record, never kept on a device.
 
 - Laporan has six fixed reports, no report builder: Perbandingan toko; Penjualan dan laba per barang
-  and kategori, and per pelanggan, kasir and jam (Joseph 2026-12-22); Servisan per teknisi and jenis servis; Kontrol staf (discounts, voids, emptied carts, returns, Kas
+  and kategori, and per pelanggan, kasir and jam (Joseph 2026-12-22); Servisan per teknisi and jenis servis; Kontrol staf (discounts on bills and sales, voids, emptied carts, cancelled sales, returns, Kas
   differences, stock corrections per person); Stok (value, slow movers, losses, and Kartu stok: opening, in, out, count difference and
   closing pieces per item for one store, Joseph 2026-12-22); Uang (payment method
   mix, Bayar nanti still owed and supplier debt by age). Any month or picked days beside the period before; every
-  figure opens its records; owners download Excel. A Manajer sees only their stores and no costs.
+  figure opens its records; owners download Excel. Kontrol staf counts a cancelled sale or a return
+  under who asked for it when someone else approved it; a swap (Tukar barang) is not a return there. A Manajer sees only their stores and no costs.
   Reports need internet.
 - One set of books per business. Each store has its own Laba rugi; Neraca ("Harta, utang dan
   modal"), Arus kas and tax are per business. The combined view takes out the Gudang's harga kirim

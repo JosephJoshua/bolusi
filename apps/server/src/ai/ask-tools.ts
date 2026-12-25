@@ -242,7 +242,7 @@ export const ASK_TOOLS = {
   }),
 
   report: tool({
-    description: `Read one report of Laporan for store days, each figure beside the period before. stores: payments, profit and servisan per store. profit: laba rugi line by line. balance: assets and debts. cashflow: money in and out. sales: goods sold (POS), pieces and rupiah per item and per category, best sellers. repairs: servisan and income per technician and per repair type. returns: phones back under warranty, why, and which repair types, parts, suppliers and technicians they came back from. staff: discounts, cancellations, damage and cash differences per person. stock: stock value, losses, slow items. money: how customers paid, what customers owe by age, supplier debts by age.`,
+    description: `Read one report of Laporan for store days, each figure beside the period before. stores: payments, profit and servisan per store. profit: laba rugi line by line. balance: assets and debts. cashflow: money in and out. sales: goods sold (POS), pieces and rupiah per item and per category, best sellers. repairs: servisan and income per technician and per repair type. returns: phones back under warranty, why, and which repair types, parts, suppliers and technicians they came back from. staff: discounts, cancelled sales and servisan, returns, damage and cash differences per person. stock: stock value, losses, slow items. money: how customers paid, what customers owe by age, supplier debts by age.`,
     args: z.object({
       report: z.enum(
         REPORTS.filter((one) => one !== 'accountant' && one !== 'tax') as [

@@ -1566,6 +1566,9 @@
       "discounts": "Potongan harga",
       "voided": "Kas dibatalkan",
       "emptiedCarts": "Keranjang dikosongkan",
+      "discountCount": "Jumlah potongan",
+      "salesCancelled": "Penjualan batal",
+      "salesReturned": "Retur penjualan",
       "damaged": "Barang rusak",
       "countedShort": "Kurang saat dihitung",
       "refused": "Perubahan ditolak",
@@ -1780,6 +1783,7 @@
       "unavailable": "Laporan belum dapat dibuka. Coba lagi."
     },
     "detail": "Keterangan",
+    "times": "{count} kali",
     "recordsCount": "{count} catatan",
     "recordsCut": "Hanya {count} catatan terbaru yang ditampilkan.",
     "recordsEmpty": "Tidak ada catatan.",

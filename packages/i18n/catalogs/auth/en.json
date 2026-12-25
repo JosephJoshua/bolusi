@@ -1566,6 +1566,9 @@
       "discounts": "Discounts",
       "voided": "Voided Kas entries",
       "emptiedCarts": "Carts emptied",
+      "discountCount": "Discounts given",
+      "salesCancelled": "Sales cancelled",
+      "salesReturned": "Sales returned",
       "damaged": "To Rusak",
       "countedShort": "Short at count",
       "refused": "Refused changes",
@@ -1780,6 +1783,7 @@
       "unavailable": "The report cannot be opened yet. Try again."
     },
     "detail": "Details",
+    "times": "{count} times",
     "recordsCount": "{count} records",
     "recordsCut": "Only the latest {count} records are shown.",
     "recordsEmpty": "No records.",
