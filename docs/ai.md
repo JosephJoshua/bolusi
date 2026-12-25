@@ -412,7 +412,7 @@ it was narrowed to ("Merek Samsung · Teknisi Andi"), and a saved chart keeps it
 
 It covers only the stores where the person has "Tanya AI" (`platform.ai_ask`, owners and Manajer
 by default) and the measure's own read permission: supplier bills and debts carry buy prices, so they need
-"Tagihan supplier" (owners by default). Potongan bank stands in the owners' book, so only
+"Tagihan supplier" (owners by default). Biaya bank stands in the owners' book, so only
 owners read it (`money.record_account_money`). Naming another store is refused. Laba rugi (`money.profit`) and
 the parts it could not price (`inventory.unpriced`) show what parts cost, so they need "Lihat harga
 beli" (owners by default). On Beranda, one store's Laba rugi card on that store's own device offers

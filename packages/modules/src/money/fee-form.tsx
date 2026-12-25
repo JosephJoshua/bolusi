@@ -1,4 +1,4 @@
-// "Potongan bank" on a QRIS or card machine's form ("Metode pembayaran"), shared by the phone and the
+// "Biaya bank" on a QRIS or card machine's form ("Metode pembayaran"), shared by the phone and the
 // PC: a QRIS takes one of the official fees by the size of the business, or one typed; a card
 // machine's is typed. The day it counts from is always shown and may be corrected on its own. Only for
 // whoever keeps the fees: the server counts them every night (bank-fees.ts).
@@ -51,7 +51,7 @@ export function useMethodFees(nonce = 0): ReadonlyMap<string, MethodFee> | null 
   return new Map(fees.data.map((fee) => [fee.accountId, fee]));
 }
 
-/** A method's fee in the list: "Potongan 0,7%", or that none is set yet. Null where none applies. */
+/** A method's fee in the list: "Biaya bank 0,7%", or that none is set yet. Null where none applies. */
 export function feeSummary(
   account: { readonly id: string; readonly kind: PaymentAccountKind; readonly active: boolean },
   fees: ReadonlyMap<string, Fee> | null,

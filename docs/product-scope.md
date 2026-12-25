@@ -2103,7 +2103,7 @@ Agreed with the owner, who should not have to type what a bank keeps.
   up to 31 days back; the day is shown and can be corrected later. The percentage is taken of the
   whole payment. Transfers have no fee.
 - **Every night after 01:00** the server records each method's fee of the day in the owners' book as
-  "Potongan bank": out of that account, and a cost ("Biaya bank") in Laba rugi and Arus kas. Only the server may.
+  "Biaya bank": out of that account, and a cost ("Biaya bank") in Laba rugi and Arus kas. Only the server may.
   Late payments, cancelled ones and a changed fee put the last 31 days right the next night.
 - **Through Xendit** the fee Xendit reports is used instead, once its key may read transactions,
   plus its processing fee of Rp 4.440 a payment (its standard price, checked 2026-12-24).
