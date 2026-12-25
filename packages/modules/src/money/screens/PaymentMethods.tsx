@@ -15,6 +15,7 @@ import {
   SegmentedControl,
   SwitchRow,
   TextInput,
+  Banner,
   color,
   size,
   space,
@@ -382,9 +383,7 @@ export function PaymentMethodForm({
           value={name}
           onChangeText={form.setName}
           maxLength={MAX_ACCOUNT_NAME}
-          errorMessage={
-            form.tried && form.nameMissing ? tm('money.methods.nameRequired') : undefined
-          }
+          errorMessage={form.nameError ?? undefined}
           testID={`${testID}.name`}
         />
         {form.choosesCentral ? (
@@ -507,9 +506,7 @@ export function DrawerForm({
           value={name}
           onChangeText={form.setName}
           maxLength={MAX_ACCOUNT_NAME}
-          errorMessage={
-            form.tried && form.nameMissing ? tm('money.methods.nameRequired') : undefined
-          }
+          errorMessage={form.nameError ?? undefined}
           testID={`${testID}.name`}
         />
         <View testID={`${testID}.users`}>
@@ -567,6 +564,9 @@ export function DrawerForm({
             onValueChange={form.setActive}
             testID={`${testID}.active`}
           />
+        )}
+        {form.holdsCash === null ? null : (
+          <Banner variant="warning" message={form.holdsCash} testID={`${testID}.holdsCash`} />
         )}
       </View>
     </FlowScreen>

@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
 
 import type { MethodFee } from './bank-fees.js';
+import { nameKey } from './categories.js';
 import { MONEY_PERMISSION, type PaymentAccountKind } from './constants.js';
 import { feeSummary, useFeeForm, type FeeForm } from './fee-form.js';
 import { tm, type MoneyKey } from './i18n.js';
@@ -90,7 +91,8 @@ export interface PaymentMethodForm {
   readonly dirty: boolean;
   /** A save was tried, so what is missing shows. */
   readonly tried: boolean;
-  readonly nameMissing: boolean;
+  /** Why its name cannot be saved, once tried: none, or another method's; null when it can. */
+  readonly nameError: string | null;
   readonly noStore: boolean;
   /** What the bank keeps of its payments (fee-form.tsx). */
   readonly fee: FeeForm;
@@ -128,12 +130,26 @@ export function usePaymentMethodForm(account: PaymentAccountRow | undefined): Pa
         active !== account.active ||
         storeIds.join() !== [...account.storeIds].sort().join();
   const dirty = changed || fee.dirty;
-  const nameMissing = name.trim() === '';
+  // Two methods under one name read as one at the counter: only a name typed now is refused.
+  const listed = useMoneyQuery(
+    async (rt) =>
+      (await rt.query('paymentAccounts', { includeInactive: true, everyStore: true })).rows,
+    'accounts:names',
+  );
+  const nameProblem =
+    name.trim() === ''
+      ? tm('money.methods.nameRequired')
+      : name.trim() !== account?.name &&
+          (listed.status === 'ready' ? listed.data : []).some(
+            (row) => row.id !== (account?.id ?? savedId) && nameKey(row.name) === nameKey(name),
+          )
+        ? tm('money.methods.nameTaken')
+        : null;
   const noStore = picksStores && !everyStore && picked.length === 0;
 
   const save = (onDone: (notice: string) => void, onUnchanged: () => void): void => {
     setTried(true);
-    if (nameMissing || noStore || !fee.valid) return;
+    if (nameProblem !== null || noStore || !fee.valid) return;
     if (account !== undefined && !dirty) {
       onUnchanged();
       return;
@@ -185,7 +201,7 @@ export function usePaymentMethodForm(account: PaymentAccountRow | undefined): Pa
     picksStores,
     dirty,
     tried,
-    nameMissing,
+    nameError: tried ? nameProblem : null,
     noStore,
     fee,
     save,

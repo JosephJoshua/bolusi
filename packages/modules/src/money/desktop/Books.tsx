@@ -282,8 +282,8 @@ function BookFormDialog({
       onClose={onClose}
       submitLabel={form.saveLabel}
       onSubmit={() => form.save(onDone)}
-      submitDisabled={noBank}
-      hint={noBank ? tm('money.book.noBank') : (form.summary ?? null)}
+      submitDisabled={noBank !== null}
+      hint={noBank ?? form.summary ?? null}
       size="sm"
       testId={testId}
     >

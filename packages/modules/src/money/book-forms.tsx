@@ -234,8 +234,11 @@ export interface BookForm {
   readonly setSource: (source: string) => void;
   readonly sourceLabel: string;
   readonly sourceError: string | null;
-  /** No bank account to record a starting balance for: the form says where to add one. */
-  readonly noBank: boolean;
+  /**
+   * Why no starting balance can be recorded: no bank account yet, or each has its own already. Null
+   * when one can.
+   */
+  readonly noBank: string | null;
   /** What the typed figures come to (wear per month, a payment's total), over the save button. */
   readonly summary: string | undefined;
   readonly saveLabel: string;
@@ -390,7 +393,10 @@ export function useBookForm(
     monthsLabel: tm(before ? 'money.book.months.left' : 'money.book.months.life'),
     monthsError: tried ? monthsProblem : null,
     sources: sources.length < 2 && kind !== 'opening_balance' ? [] : sources,
-    noBank: sources.length === 0,
+    noBank:
+      sources.length > 0
+        ? null
+        : tm(books.banks.some((bank) => bank.active) ? 'money.book.allBanks' : 'money.book.noBank'),
     source,
     setSource,
     sourceLabel: tm(kind === 'loan_received' ? 'money.book.source.into' : 'money.book.source.from'),
