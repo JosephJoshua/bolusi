@@ -13,7 +13,14 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useOddCostCheck, type OddCostCheck } from '../inventory/odd-cost-check.js';
 import { parseRupiah } from '../shared/rupiah.js';
 import { MAX_UNIT_COST } from '../inventory/constants.js';
-import { useCapture, type ActionRunner } from '../screen-kit/index.js';
+import {
+  useCapture,
+  useOnChange,
+  usePaperPages,
+  type ActionRunner,
+  type PaperPage,
+  type PaperPageStage,
+} from '../screen-kit/index.js';
 import { useReceiveOrder } from './actions.js';
 import { MAX_LINE_QTY, buysParts } from './constants.js';
 import { tp } from './i18n.js';
@@ -24,28 +31,13 @@ import {
   reassign,
   type NotaFill,
   type NotaMatch,
-  type NotaReadOutcome,
 } from './nota-match.js';
 import { receivedTotal, receiveStart } from './order-form.js';
 import { stillToCome, type OrderDetailRow, type OrderLineRow } from './queries.js';
 import { usePurchasingRuntime } from './runtime.js';
 
-/** How often a kept photo is asked about while the server does not have it yet. */
-export const NOTA_POLL_MS = 5_000;
-/** How many times before the form says the photo will be read once the device is online. */
-export const NOTA_POLLS = 24;
-
 /** Where one page's reading stands. */
-export type NotaPageStage =
-  | 'reading'
-  | 'read'
-  /** The model found no item lines: not a nota, or too unclear to read. */
-  | 'empty'
-  /** The server has not got the photo in the wait: it is kept on the order, to read again later. */
-  | 'later'
-  | 'budget'
-  | 'unavailable'
-  | 'denied';
+export type NotaPageStage = PaperPageStage;
 
 export interface NotaPage {
   readonly mediaId: string;
@@ -147,19 +139,14 @@ export interface ReceiveForm {
   readonly nota: NotaScan | null;
 }
 
-interface PageState {
-  readonly mediaId: string;
-  readonly ref: ThumbnailRef;
-  readonly stage: NotaPageStage;
-  readonly result: ReadNotaRes | null;
-}
-
 /** A page not read (yet) adds no lines but keeps its place, so line keys never shift. */
 const UNREAD: ReadNotaRes = {
   reading: { supplier: null, number: null, date: null, lines: [], totalRp: null },
   lineChecks: [],
   totalCheck: null,
 };
+
+const listsNothing = (result: ReadNotaRes): boolean => result.reading.lines.length === 0;
 
 export function useReceiveForm(order: OrderDetailRow, onDone: () => void): ReceiveForm {
   const runtime = usePurchasingRuntime();
@@ -169,7 +156,6 @@ export function useReceiveForm(order: OrderDetailRow, onDone: () => void): Recei
   const [counts, setCounts] = useState(start);
   const [prices, setPrices] = useState<Readonly<Record<string, string>>>({});
   const [note, setNote] = useState('');
-  const [pages, setPages] = useState<readonly PageState[]>([]);
   const [match, setMatch] = useState<NotaMatch | null>(null);
   const [confirmed, setConfirmed] = useState<ReadonlySet<string>>(new Set());
 
@@ -192,77 +178,14 @@ export function useReceiveForm(order: OrderDetailRow, onDone: () => void): Recei
     readNota !== undefined &&
     runtime.hasPermission(PLATFORM_PERMISSION.aiScan);
 
+  const { pages, add: addPage, again } = usePaperPages(readNota, listsNothing);
+
   const lines = useRef(order.lines);
   lines.current = order.lines;
   const words = useRef(order.supplierWords);
   words.current = order.supplierWords;
   // The person's own picks, laid again over the match when another page comes in.
   const picks = useRef<(readonly [string, string | null])[]>([]);
-  // Each page asks on its own; a newer ask about a page, or leaving the form, stops the older one.
-  const asking = useRef(
-    new Map<string, { token: number; timer: ReturnType<typeof setTimeout> | null }>(),
-  );
-  const nextToken = useRef(0);
-  useEffect(
-    () => () => {
-      for (const ask of asking.current.values()) if (ask.timer !== null) clearTimeout(ask.timer);
-      asking.current.clear();
-    },
-    [],
-  );
-
-  const setStage = (mediaId: string, stage: NotaPageStage, result: ReadNotaRes | null = null) =>
-    setPages((now) =>
-      now.map((page) => (page.mediaId === mediaId ? { ...page, stage, result } : page)),
-    );
-
-  const read = useCallback(
-    (mediaId: string) => {
-      if (readNota === undefined) return;
-      const before = asking.current.get(mediaId);
-      if (before?.timer != null) clearTimeout(before.timer);
-      const token = (nextToken.current += 1);
-      asking.current.set(mediaId, { token, timer: null });
-      setStage(mediaId, 'reading');
-      const ask = async (left: number): Promise<void> => {
-        let outcome: NotaReadOutcome;
-        try {
-          outcome = await readNota(mediaId);
-        } catch {
-          outcome = { kind: 'notYet' };
-        }
-        if (asking.current.get(mediaId)?.token !== token) return;
-        if (outcome.kind === 'notYet') {
-          if (left <= 1) setStage(mediaId, 'later');
-          else {
-            asking.current.set(mediaId, {
-              token,
-              timer: setTimeout(() => void ask(left - 1), NOTA_POLL_MS),
-            });
-          }
-          return;
-        }
-        if (outcome.kind !== 'read') setStage(mediaId, outcome.kind);
-        else if (outcome.result.reading.lines.length === 0) setStage(mediaId, 'empty');
-        else setStage(mediaId, 'read', outcome.result);
-      };
-      void ask(NOTA_POLLS);
-    },
-    [readNota],
-  );
-
-  const addPage = useCallback(
-    (mediaId: string, ref: ThumbnailRef) => {
-      setPages((now) =>
-        now.some((page) => page.mediaId === mediaId)
-          ? now
-          : [...now, { mediaId, ref, stage: 'reading', result: null }],
-      );
-      read(mediaId);
-    },
-    [read],
-  );
-
   // Photos kept since the last delivery were taken here before and not received yet (the form was
   // left while they waited): they are this nota's pages. The server keeps each reading, so none is
   // paid for twice.
@@ -288,7 +211,7 @@ export function useReceiveForm(order: OrderDetailRow, onDone: () => void): Recei
   // supplier did not bill.
   const reading = pages.some((page) => page.stage === 'reading');
   const readKey = pages.map((page) => (page.result === null ? '-' : page.mediaId)).join(',');
-  useEffect(() => {
+  useOnChange(() => {
     if (reading || !pages.some((page) => page.result !== null)) return;
     const base = matchNota(
       lines.current,
@@ -348,11 +271,7 @@ export function useReceiveForm(order: OrderDetailRow, onDone: () => void): Recei
     ? {
         ...view,
         take,
-        again: () => {
-          for (const page of pages) {
-            if (page.stage === 'later' || page.stage === 'unavailable') read(page.mediaId);
-          }
-        },
+        again,
         assign,
         confirm: (key) => setConfirmed((now) => new Set([...now, key])),
         unconfirm: (key) => setConfirmed((now) => new Set([...now].filter((one) => one !== key))),
@@ -398,7 +317,7 @@ function clampQty(qty: number): number {
 /** What the screens draw of the nota: its pages, its lines as rows, and where it stands. */
 export function notaView(
   lines: readonly OrderLineRow[],
-  pages: readonly Pick<PageState, 'mediaId' | 'ref' | 'stage'>[],
+  pages: readonly Pick<PaperPage<ReadNotaRes>, 'mediaId' | 'ref' | 'stage'>[],
   match: NotaMatch | null,
   confirmed: ReadonlySet<string>,
 ): Pick<NotaScan, 'status' | 'pages' | 'rows' | 'missing' | 'summary'> {
@@ -487,7 +406,7 @@ export interface NotaStatus {
 }
 
 export function notaStatus(
-  pages: readonly Pick<PageState, 'stage'>[],
+  pages: readonly Pick<PaperPage<ReadNotaRes>, 'stage'>[],
   summary: NotaSummary | null,
 ): NotaStatus {
   const status = (

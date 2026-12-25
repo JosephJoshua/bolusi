@@ -2,7 +2,7 @@
 // and of it, those waiting first, with the selected one open beside them. The store asked sends from
 // the pane (the send dialog comes filled from the request) or declines with why; the store that
 // asked withdraws one still waiting. It reads and offers what the phone's does (request-forms).
-import { useDoneNote, useToastScope } from '../../screen-kit/index.js';
+import { useDoneNote, useOnChange, useToastScope } from '../../screen-kit/index.js';
 import { formatDay, t } from '@bolusi/i18n';
 import {
   Banner,
@@ -101,7 +101,7 @@ export function RequestsSection({
   const [selectedId, setSelectedId] = useState<string | null>(opened?.requestId ?? null);
   useToastScope(selectedId);
   const { note: notice, say: setNotice } = useDoneNote<InventoryKey>((key) => ti(key));
-  useEffect(() => {
+  useOnChange(() => {
     if (opened === null) return;
     setSelectedId(opened.requestId);
     setNotice(opened.notice);

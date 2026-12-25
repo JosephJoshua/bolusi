@@ -1382,7 +1382,8 @@
       "noPrinter": "Pilih printer label dulu.",
       "printerMissing": "Printer label tidak ditemukan. Cek kabel dan daya, lalu coba lagi.",
       "failed": "Label gagal dicetak. Cek printer, lalu coba lagi.",
-      "stuck": "Lembar label gagal disiapkan. Coba lagi."
+      "stuck": "Lembar label gagal disiapkan. Coba lagi.",
+      "waiting": "Label menunggu printer. Cek kertas dan daya printer, jangan cetak lagi."
     },
     "discard": {
       "title": "Batalkan cetak label?",

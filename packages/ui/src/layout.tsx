@@ -14,6 +14,7 @@
 import { Children, createContext, useContext, useState, type ReactNode } from 'react';
 import { View, type DimensionValue, type LayoutChangeEvent } from 'react-native';
 
+import { BesideRecord } from './back.js';
 import { border, color, size, space } from './tokens.js';
 import { ViewportProvider, useViewport } from './viewport.js';
 
@@ -230,7 +231,7 @@ export function ListDetail({
               : { flex: 1 }
           }
         >
-          {list}
+          <BesideRecord beside={split}>{list}</BesideRecord>
         </View>
       ) : null}
       {shown(detail) ? (

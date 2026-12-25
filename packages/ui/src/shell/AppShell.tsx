@@ -21,14 +21,15 @@
  * counted. `selectBanner` (components/Banner) is what turns many causes into that one node — the
  * shell just renders whatever won.
  *
- * Android hardware back must equal `onBack` (§8.1). That binding is navigation's job (task 24);
- * this component only surfaces the affordance.
+ * Android hardware back equals `onBack` (§8.1): the shell registers it (back.tsx), and the app's back
+ * handler presses the one in front.
  */
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import { ActionSlotContext } from '../fresh-action.js';
 import { AnimatedText, Text } from '../text.js';
 import { Pressable, ScrollView, StyleSheet, View, type TextStyle } from 'react-native';
 
+import { useScreenBack } from '../back.js';
 import { Icon } from '../components/Icon.js';
 import { Sheet } from '../components/Sheet.js';
 import { useCoachTarget } from '../coach.js';
@@ -311,6 +312,7 @@ export function AppShell({
   help,
   testID = 'ui.appShell',
 }: AppShellProps): React.JSX.Element {
+  useScreenBack(onBack);
   // A screen whose state has no action passes `null`: no empty bar is drawn for it.
   const hasAction = bottomAction !== undefined && bottomAction !== null && bottomAction !== false;
   const titleVariant = titleVariantProp ?? (onBack === undefined ? 'root' : 'detail');

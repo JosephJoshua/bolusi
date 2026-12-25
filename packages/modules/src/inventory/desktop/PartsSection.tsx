@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 
 import { WithPurchasing, type PurchasingRuntime } from '../../purchasing/runtime.js';
+import { useOnChange } from '../../screen-kit/index.js';
 import { BulkAddPage } from './bulk.js';
 import { CategoriesPage } from './categories.js';
 import type { RegisterLeaveGuard } from './leave-guard.js';
@@ -56,7 +57,7 @@ function PartsPages({
   onOrderLow,
 }: Omit<PartsSectionProps, 'purchasing'>): React.JSX.Element {
   const [view, setView] = useState<View>('list');
-  useEffect(() => {
+  useOnChange(() => {
     if (openPart !== undefined) setView('list');
   }, [openPart]);
   useEffect(() => setView('list'), [home]);

@@ -41,6 +41,7 @@ import {
 import {
   bootFixture,
   closeClientDb,
+  declinePractice,
   COUNTER_REPAIR_PERMISSIONS,
   enrolledDevice,
   fireOn,
@@ -108,6 +109,7 @@ async function signedIn(permissions: readonly string[]): Promise<RenderResult> {
   await settle();
   expect(await submitPin(mounted, TEST_PIN)).toBe(true);
   expect(await waitUntil(() => mounted.query('repair.board.newIntake') !== null)).toBe(true);
+  await declinePractice(mounted);
   return mounted;
 }
 

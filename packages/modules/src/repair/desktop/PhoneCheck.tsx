@@ -15,12 +15,7 @@ import {
 import { Check, CircleCheck, Smartphone, TriangleAlert } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-import {
-  ActionError,
-  QueryPanel,
-  overlayOpen,
-  typingInField,
-} from '../../screen-kit/desktop/index.js';
+import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { TableFrame } from '../../screen-kit/desktop/table.js';
 import { tableView, useTableView } from '../../screen-kit/table-view.js';
 import { ticketStatus } from '../flows.js';
@@ -66,18 +61,6 @@ export function PhoneCheckPage({
     });
     return () => onRegisterLeaveGuard?.(null);
   }, [onRegisterLeaveGuard]);
-  // "/" goes back to the number box from anywhere on the page, as on the board.
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent): void => {
-      if (overlayOpen() || typingInField(event.target)) return;
-      if (event.key === '/' || (event.key === 'k' && event.ctrlKey)) {
-        event.preventDefault();
-        searchRef.current?.focus();
-      }
-    };
-    window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
-  }, []);
   const leave = (): void => (dirty ? setPendingLeave(() => onCancel) : onCancel());
 
   const save = (): void => {
@@ -132,7 +115,12 @@ export function PhoneCheckPage({
   }
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col" data-testid="repair.desk.check">
+    <div
+      className="flex min-h-0 flex-1 flex-col"
+      data-testid="repair.desk.check"
+      // The window's close guard asks before the ticks are lost.
+      data-unsaved={dirty || undefined}
+    >
       <PageHeader
         title={tn('repair.check.title')}
         onBack={leave}

@@ -1,5 +1,5 @@
 // Client migration 137: a supplier's answer on a return (Diganti, Ditolak) an owner undid
-// (`purchasing`). Mirrors server 0204.
+// (`purchasing`). Mirrors server 0205.
 import type { ClientMigration } from './types.js';
 
 export const purchasingReturnUndoneMigration: ClientMigration = {

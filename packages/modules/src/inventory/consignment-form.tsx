@@ -1,11 +1,11 @@
 // Titip jual on an item's page, the same on the phone and the PC: whose goods the item is, as it
 // reads, and the form an owner sets it with (the supplier and the "harga setor" a piece). The
 // screens only draw them; the rules (consignment.ts) decide again on the device and the server.
-import { formatMoney } from '@bolusi/i18n';
+import { amountDigits, formatMoney } from '@bolusi/i18n';
 import { useState } from 'react';
 
 import { useActionRunner, type ActionRunner } from '../screen-kit/index.js';
-import { acceptsRupiahText, groupedRupiah, parseRupiah, rupiahDigits } from '../shared/rupiah.js';
+import { acceptsRupiahText, groupedRupiah, parseRupiah } from '../shared/rupiah.js';
 
 import type { ConsignorRow } from './consignment.js';
 import { INVENTORY_PERMISSION, MAX_UNIT_COST } from './constants.js';
@@ -124,7 +124,7 @@ export function useConsignmentForm(
     },
     payout: groupedRupiah(digits),
     setPayout: (typed) => {
-      if (acceptsRupiahText(typed, MAX_UNIT_COST)) setDigits(rupiahDigits(typed));
+      if (acceptsRupiahText(typed, MAX_UNIT_COST)) setDigits(amountDigits(typed));
     },
     supplierError:
       attempted && supplierId === null ? ti('inventory.consignment.supplierMissing') : undefined,

@@ -265,6 +265,28 @@ export interface VoiceDeck {
   subscribe(listener: () => void): () => void;
 }
 
+/** A deck that can be hushed: what plays stops, and nothing starts until it is let go. */
+export interface HushableVoiceDeck extends VoiceDeck {
+  readonly hush: (hushed: boolean) => void;
+}
+
+/** The app's player, which it hushes while the screen is locked. */
+export function hushable(deck: VoiceDeck): HushableVoiceDeck {
+  let silent = false;
+  return {
+    play(uri) {
+      if (!silent) deck.play(uri);
+    },
+    pause: () => deck.pause(),
+    state: () => deck.state(),
+    subscribe: (listener) => deck.subscribe(listener),
+    hush(hushed) {
+      silent = hushed;
+      if (hushed) deck.pause();
+    },
+  };
+}
+
 export interface VoiceDeckState {
   readonly uri: string | null;
   readonly playing: boolean;

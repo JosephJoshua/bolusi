@@ -4,14 +4,17 @@
 // from one device are taken in ("Terima") or turned down ("Tolak") together, online, so a payment
 // and the servisan it belongs to are never split. Taken in, they are checked again by every rule
 // and reach every device by sync. The phone and the PC lay this out; the state lives here.
+import { PLATFORM_ENTITY } from '@bolusi/core';
 import { formatMoney, formatNumber, translateOpType } from '@bolusi/i18n';
 import type { HeldWorkDecided, HeldWorkGroup } from '@bolusi/schemas';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { CASH_MOVE_KINDS, movesOut, type CashMoveKind } from '../money/constants.js';
 import { tm } from '../money/i18n.js';
+import { useTick } from '../screen-kit/tick.js';
 import { useDoneNote } from '../screen-kit/toast.js';
 import { attentionDateTime, attentionTime, daysBefore, type AttentionLine } from './attention.js';
+import { REPAIR_TICKET_ENTITY } from './constants.js';
 import { tn } from './i18n.js';
 
 /** The server's held work and the owner's answer (device `StaffControls.heldWork`). */
@@ -22,6 +25,9 @@ export interface HeldWorkPort {
     decision: 'accept' | 'decline',
   ) => Promise<HeldWorkDecided>;
 }
+
+/** How often an open Perlu dicek asks the server for held work: no change on this device tells of it. */
+const HELD_REREAD_MS = 60_000;
 
 /** What a held change is about, by the module that wrote it. */
 export type HeldKind = 'repair' | 'money' | 'stock' | 'other';
@@ -42,12 +48,15 @@ export function heldKindOf(type: string): HeldKind {
 
 /**
  * "2 servisan · 1 kas": what the changes were about, servisan first. Each record counts once, however
- * many changes were made to it: three steps on one servisan are "1 servisan".
+ * many changes were made to it: three steps on one servisan are "1 servisan". A new customer or a
+ * setting is not a servisan, and a Latihan mark says nothing beside the store's own work.
  */
 export function heldSummary(group: HeldWorkGroup): string {
   const records = new Map<HeldKind, Set<string>>();
-  for (const change of group.changes) {
-    const kind = heldKindOf(change.type);
+  const work = group.changes.filter((change) => change.entityType !== PLATFORM_ENTITY.practice);
+  for (const change of work.length === 0 ? group.changes : work) {
+    const by = heldKindOf(change.type);
+    const kind = by === 'repair' && change.entityType !== REPAIR_TICKET_ENTITY ? 'other' : by;
     const seen = records.get(kind) ?? new Set<string>();
     seen.add(change.subject ?? change.entityId);
     records.set(kind, seen);
@@ -179,8 +188,8 @@ export interface HeldWork {
 }
 
 /**
- * The held work waiting for this owner, read from the server when Perlu dicek opens; without a
- * connection or a port, nothing shows. Answering says so with a toast, or why it could not.
+ * The held work waiting for this owner, read from the server when Perlu dicek opens and every minute
+ * while it stays open; without a connection or a port, nothing shows. Answering says so with a toast, or why it could not.
  */
 export function useHeldWork(port: HeldWorkPort | undefined): HeldWork {
   // The port is rebuilt with its controls; the latest one is read at each call.
@@ -189,6 +198,7 @@ export function useHeldWork(port: HeldWorkPort | undefined): HeldWork {
   const present = port !== undefined;
   const [groups, setGroups] = useState<readonly HeldWorkGroup[]>([]);
   const [nonce, setNonce] = useState(0);
+  const tick = useTick(HELD_REREAD_MS);
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
   const [stillRefused, setStillRefused] = useState(0);
@@ -209,7 +219,7 @@ export function useHeldWork(port: HeldWorkPort | undefined): HeldWork {
     return () => {
       live = false;
     };
-  }, [present, nonce]);
+  }, [present, nonce, tick]);
 
   const decide = useCallback(
     async (group: HeldWorkGroup, decision: 'accept' | 'decline') => {

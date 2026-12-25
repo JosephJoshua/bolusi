@@ -439,9 +439,12 @@ export type PutRoleLimitsReq = z.infer<typeof PutRoleLimitsReq>;
 /** The longest role name the editor takes. */
 export const ROLE_NAME_MAX = 40;
 const zRoleName = z.string().trim().min(1).max(ROLE_NAME_MAX);
-/** A new store role, starting as a copy of another (its switches and whether it is limited). */
+/**
+ * A new store role, starting as a copy of another (its switches and whether it is limited). `key`:
+ * this request's own, so one asked again after its answer was lost makes one role.
+ */
 export const CreateRoleReq = z
-  .object({ name: zRoleName, copyFromRoleId: z.string().uuid() })
+  .object({ name: zRoleName, copyFromRoleId: z.string().uuid(), key: zRequestKey.optional() })
   .strict();
 export type CreateRoleReq = z.infer<typeof CreateRoleReq>;
 
@@ -469,7 +472,10 @@ export const STORE_NAME_MAX = 60;
 /** A store's name as the main owner types it: trimmed, never blank. */
 const zStoreName = z.string().trim().min(1).max(STORE_NAME_MAX);
 
-export const CreateStoreReq = z.object({ name: zStoreName, kind: StoreKindSchema }).strict();
+/** `key`: this request's own, so one asked again after its answer was lost adds one store. */
+export const CreateStoreReq = z
+  .object({ name: zStoreName, kind: StoreKindSchema, key: zRequestKey.optional() })
+  .strict();
 export type CreateStoreReq = z.infer<typeof CreateStoreReq>;
 
 export const RenameStoreReq = z.object({ name: zStoreName }).strict();

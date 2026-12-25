@@ -2,7 +2,7 @@
 // this store, per servisan (product-scope.md, "Managers, limits, approvals and roles"). The phone's
 // limits model decides which roles are offered; each save is a server call, so it needs the
 // internet and the page shows only what the server took.
-import { useDoneNote } from '@bolusi/modules/screen-kit';
+import { useDoneNote, useOnChange } from '@bolusi/modules/screen-kit';
 import { staffAdminFailure, type LimitAmounts } from '@bolusi/core';
 import type { StaffControls } from '@bolusi/device/bootstrap/staff';
 import {
@@ -78,9 +78,7 @@ export function LimitsPanel({
     },
     [actorUserId],
   );
-  useEffect(() => {
-    void reload();
-  }, [reload]);
+  useOnChange(() => void reload(), [reload]);
 
   const roles = loaded.kind === 'ready' ? loaded.roles : [];
   const changed = roles.filter((role) => {

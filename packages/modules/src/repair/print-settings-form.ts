@@ -3,6 +3,7 @@
 import type { MediaRef, MediaRefMime } from '@bolusi/schemas';
 
 import type { SetPrintSettingsInput } from './commands.js';
+import { normalizePhone, phoneInvalid } from './contact.js';
 import { tn } from './i18n.js';
 import type { PrintSettings } from './queries.js';
 
@@ -52,6 +53,16 @@ export function samePrintSettingsForm(a: PrintSettingsForm, b: PrintSettingsForm
   return (Object.keys(a) as (keyof PrintSettingsForm)[]).every((key) =>
     samePrintSettingsField(key, a[key], b[key]),
   );
+}
+
+/**
+ * True when the slip's phone line has no number a customer can call. Words and a second number
+ * beside one are the store's to write ("0812… (WA) / 0981…").
+ */
+export function slipPhoneInvalid(text: string): boolean {
+  if (text.trim() === '') return false;
+  const runs = text.match(/\+?\d[\d\s().-]*/g) ?? [];
+  return !runs.some((run) => normalizePhone(run) !== null && !phoneInvalid(run));
 }
 
 /** Terms left as the app's own are saved as none, so the store keeps getting the app's wording. */

@@ -233,6 +233,8 @@ class SyncClientImpl implements SyncClient {
   private lease: BackgroundLease | null = null;
   private stopped = false;
   private manual: ManualSyncStatus = { busy: false, error: null };
+  /** The last cycle ended in backoff, so the next one that gets through also reconnects realtime. */
+  private failing = false;
   /** Counts presses, so only the latest one's outcome is shown. */
   private manualPresses = 0;
 
@@ -539,6 +541,11 @@ class SyncClientImpl implements SyncClient {
     await this.loop.settle().catch(() => undefined);
     this.adopt(await readSyncState(this.deps.db.db).catch(() => this.currentSyncState));
     if (this.currentSyncState.lastSuccessfulSyncAt !== null) this.firstSyncProgress = null;
+    const recovered = this.failing && this.loop.state === 'idle';
+    this.failing = this.loop.state === 'backoff';
+    if (recovered && !this.stopped && !this.currentSyncState.syncDisabled) {
+      this.realtime?.reconnect();
+    }
     this.notify();
     this.deps.onCycleSettled?.();
   }

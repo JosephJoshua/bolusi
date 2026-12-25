@@ -10,14 +10,18 @@ import {
   REPAIR_APPROVAL_KIND,
   REPAIR_OP,
 } from '../src/repair/constants.js';
+import { correctionDraft, correctionOptions, toCorrectionInput } from '../src/repair/flows.js';
+import { DEFAULT_INTAKE_OPTIONS } from '../src/repair/intake-options.js';
 import { REPAIR_DOCUMENT_KIND } from '../src/repair/money-document.js';
-import { maxTicketCounter } from '../src/repair/queries.js';
+import { maxTicketCounter, type TicketDetailRow } from '../src/repair/queries.js';
+import { ticketCounter } from '../src/repair/ticket-number.js';
 
 import {
   accessoriesBack,
   openRepairHarness,
   intake,
   paidHandover,
+  refuseOwnOp,
   type RepairHarness,
 } from './support/repair-harness.js';
 
@@ -112,6 +116,15 @@ describe('intake', () => {
     ]);
     expect(t.events.map((e: { kind: string }) => e.kind)).toEqual(['repair.ticket_opened']);
     expect(t.createdBy).toBe(h.cashierId);
+  });
+
+  test('the number of an intake the server refused is not given to the next one', async () => {
+    h = await openRepairHarness(6190);
+    const { ticketNumber } = await open(h);
+    const op = (await h.ownOps()).find((one) => one.type === REPAIR_OP.ticketOpened)!;
+    await refuseOwnOp(h, op);
+    const next = await open(h);
+    expect(ticketCounter(next.ticketNumber)).toBe(ticketCounter(ticketNumber)! + 1);
   });
 
   test('a ticket missing a photo angle the store asks for is refused before anything is written', async () => {
@@ -875,6 +888,41 @@ describe('correcting a saved servisan', () => {
     });
     const found = await h.query('searchCustomers', { text: '081311112222' }, h.cashierId);
     expect(found.rows.map((r: { id: string }) => r.id)).toEqual([opened.customerId]);
+  });
+
+  test('a correction sends only what was put right, by what the servisan reads by now', async () => {
+    h = await openRepairHarness(29);
+    const { ticketId, customerId } = await open(h);
+    const opened: TicketDetailRow = await ticket(h, ticketId);
+    const initial = correctionDraft(opened);
+    // A colleague puts the name right while the form is open.
+    await h.run(
+      'editCustomer',
+      { customerId, name: 'Yohana Wenda', phone: '081244556677' },
+      h.ownerId,
+    );
+    const draft = {
+      ...initial,
+      customer: { ...initial.customer, phone: '0813 1111 2222' },
+    } as typeof initial;
+    const now: TicketDetailRow = await ticket(h, ticketId);
+    const input = toCorrectionInput(
+      now,
+      initial,
+      draft,
+      correctionOptions(DEFAULT_INTAKE_OPTIONS, now),
+      '',
+    );
+    expect(input.customer).toEqual({ name: 'Yohana Wenda', phone: '0813 1111 2222' });
+    await h.run('correctTicketDetails', { ticketId, customer: input.customer }, h.cashierId);
+    const [detail, customer] = (await h.ownOps()).slice(-2);
+    expect(detail!.payload).toEqual({
+      customer: { phone: '081311112222' },
+      customerWas: { phone: '081244556677' },
+      reason: '',
+    });
+    expect(customer!.payload).toEqual({ phone: '081311112222' });
+    expect((await ticket(h, ticketId)).customerName).toBe('Yohana Wenda');
   });
 
   test('a customer with other servisans is never renamed: the servisan moves instead', async () => {

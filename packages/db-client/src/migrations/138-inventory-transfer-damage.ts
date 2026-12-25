@@ -1,5 +1,5 @@
 // Client migration 138: pieces of a Kiriman that arrived broken, the arrival a decision on them
-// wrote, and Kiriman of broken parts back to a Gudang (`inventory`). Mirrors server 0205.
+// wrote, and Kiriman of broken parts back to a Gudang (`inventory`). Mirrors server 0206.
 import type { ClientMigration } from './types.js';
 
 export const inventoryTransferDamageMigration: ClientMigration = {

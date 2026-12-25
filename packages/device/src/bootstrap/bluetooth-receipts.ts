@@ -26,8 +26,8 @@ export interface BluetoothPrinter {
 
 /**
  * The native half. `scan` looks for a few seconds; both reject with `PrinterProblem` when Bluetooth
- * is off or not allowed (`bluetoothOff`), and `send` when the printer does not answer
- * (`printerMissing`).
+ * is off or not allowed (`bluetoothOff`), `scan` when it needs Lokasi first (`locationOff`), and
+ * `send` when the printer does not answer (`printerMissing`).
  */
 export interface BluetoothPort {
   scan(): Promise<readonly BluetoothPrinter[]>;

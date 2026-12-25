@@ -1,11 +1,15 @@
 {
   "conflict": {
-    "title": "Ada data bentrok",
-    "body": "Ada data bentrok untuk diputuskan pemilik."
+    "title": "Ada yang perlu dicek",
+    "body": "Ada catatan toko yang perlu Anda cek."
   },
   "device": {
     "title": "Peringatan perangkat",
     "body": "Ada perubahan pada perangkat toko. Ketuk untuk melihat."
+  },
+  "blocked": {
+    "title": "Perangkat diblokir",
+    "body": "Salah satu perangkat toko diblokir. Ketuk untuk melihat."
   },
   "browser": {
     "title": "Browser menunggu persetujuan",

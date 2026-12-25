@@ -348,10 +348,10 @@ export function createMediaRouter(deps: ServerDeps) {
               // mismatch/immutable leak.
               if (existing.deviceId !== device.deviceId)
                 return renderMediaError(c, 'MEDIA_NOT_FOUND');
-              // Completed media is immutable, always (api/03 §3.1).
-              if (existing.status === 'complete') return renderMediaError(c, 'MEDIA_IMMUTABLE');
-              // Receiving + same device: byte-identical body → idempotent 200 (crash-resume);
-              // any differing field → 409 INIT_MISMATCH.
+              // Same device: byte-identical body → idempotent 200 (crash-resume), which for a
+              // finished upload says `complete`: the uploader whose last reply was lost learns that
+              // its photo arrived without needing to read it back. Any differing field → 409:
+              // completed media is immutable, always (api/03 §3.1).
               const identical =
                 Number(existing.byteSize) === body.sizeBytes &&
                 existing.sha256 === body.sha256 &&
@@ -360,7 +360,12 @@ export function createMediaRouter(deps: ServerDeps) {
                 Number(existing.capturedAt) === body.metadata.capturedAt &&
                 existing.capturedByUserId === body.metadata.userId &&
                 locationEqual(existing.location, body.metadata.location);
-              if (!identical) return renderMediaError(c, 'INIT_MISMATCH');
+              if (!identical) {
+                return renderMediaError(
+                  c,
+                  existing.status === 'complete' ? 'MEDIA_IMMUTABLE' : 'INIT_MISMATCH',
+                );
+              }
               return c.json({
                 chunkSize: MEDIA_CHUNK_SIZE,
                 totalChunks: existing.chunksTotal,

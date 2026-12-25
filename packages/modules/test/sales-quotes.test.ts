@@ -19,7 +19,7 @@ import {
   type QuoteStatus,
 } from '../src/sales/quotes.js';
 import type { SaleRow } from '../src/sales/queries.js';
-import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
+import { openRepairHarness, refuseOwnOp, type RepairHarness } from './support/repair-harness.js';
 
 const open: RepairHarness[] = [];
 afterEach(async () => {
@@ -163,6 +163,14 @@ async function quote(h: RepairHarness, quoteId: string): Promise<QuoteDetail> {
   return (await h.salesQuery('quote', { quoteId, now: h.now() }, h.cashierId))
     .rows[0] as QuoteDetail;
 }
+
+test('the number of a quote the server refused is not given to the next one', async () => {
+  const h = await harness(6192);
+  const s = await shop(h);
+  const { quoteNumber } = await writeQuote(h, s, h.cashierId);
+  await refuseOwnOp(h, (await h.ownOps()).at(-1)!);
+  expect((await writeQuote(h, s, h.cashierId)).quoteNumber).not.toBe(quoteNumber);
+});
 
 describe('quoteStatus', () => {
   const base = { validUntil: 1_000, agreedAt: null, cancelledAt: null, saleNumber: null };

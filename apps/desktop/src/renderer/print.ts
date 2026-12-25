@@ -103,15 +103,6 @@ async function sendToPrinter(printers: PrintersBridge, slip: SlipOutput): Promis
   return 'done';
 }
 
-async function sendToReceiptPrinter(
-  printers: PrintersBridge,
-  bytes: Uint8Array,
-  jobName: string,
-): Promise<void> {
-  const result = await printers.printReceipt(bytes, jobName);
-  if (!result.ok) throw new PrinterProblem(result.problem);
-}
-
 /** The demo's printing, with the PC's store name, and its printers when the app has them. */
 export function desktopPrinting(
   base: RepairPrinting,
@@ -158,7 +149,8 @@ export function desktopPrinting(
     receipt: {
       width: async () => (await printers.settings()).receiptWidth,
       print: async (job) => {
-        await sendToReceiptPrinter(printers, job.bytes, job.jobName);
+        const result = await printers.printReceipt(job.bytes, job.jobName);
+        if (!result.ok) throw new PrinterProblem(result.problem);
         return 'done';
       },
       printers: {
@@ -167,7 +159,10 @@ export function desktopPrinting(
         setWidth: (width) => printers.setReceiptWidth(width),
         opensDrawer: async () => (await printers.settings()).opensDrawer,
         setOpensDrawer: (on) => printers.setOpensDrawer(on),
-        pulseDrawer: (bytes, jobName) => sendToReceiptPrinter(printers, bytes, jobName),
+        pulseDrawer: async (bytes, jobName) => {
+          const result = await printers.pulseDrawer(bytes, jobName);
+          if (!result.ok) throw new PrinterProblem(result.problem);
+        },
       },
     },
   };

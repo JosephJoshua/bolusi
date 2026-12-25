@@ -287,7 +287,8 @@ Agreed with the owner before building printing.
   thermal printer, so receipts use the same paper; thermal stays for POS.
 - **Money on the slips:** the intake receipt shows the quoted lines and total;
   the handover slip shows the lines that count (or the cancellation fee) and the
-  total. A down payment ("DP") taken at intake is recorded on the servisan now,
+  total, and always what is still owed, with the due date when it is on bon (a phone
+  lost or let go of has no handover slip). A down payment ("DP") taken at intake is recorded on the servisan now,
   ahead of the payments slice, printed on both slips with what is left to pay,
   and only an owner can change it.
 - **Signatures:** a signature line for the customer and the staff member on both
@@ -296,11 +297,15 @@ Agreed with the owner before building printing.
   logo and the terms of each slip. The logo prints on plain paper and PDF, and
   on dot-matrix only when switched on. The unlock code is never printed.
 - **Reprints** say "Cetak ulang ke-N", and every print is logged on the servisan.
+- **A printer that is off or out of paper:** Windows keeps the job, so the PC watches it for ten
+  seconds, then says it still waits and not to print again. It counts as printed. A cash drawer's
+  pulse is taken off the queue instead, so the drawer never opens later.
 - **Phone-only counters** make a PDF to print through the phone's print dialog
   or share (for example on WhatsApp), on A4 or A5 (remembered per phone).
   Dot-matrix printing is the desktop app's. Android's print dialog does not
   report a cancel, so the phone asks whether the slip printed before logging it;
-  a cancelled first print never makes the real one read "Cetak ulang".
+  a cancelled first print never makes the real one read "Cetak ulang". The share sheet
+  cannot tell either, so a PDF is asked about the same way.
 - **Logo from the gallery:** the store logo is the one picture that may come from
   the phone's gallery. Evidence photos stay camera-only; the lint rule allows the
   photo picker in exactly one file, which feeds only the slip settings screen.

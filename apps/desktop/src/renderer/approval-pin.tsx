@@ -22,7 +22,7 @@ import {
 } from '@bolusi/device/models/approval-pin/model';
 import { newPinPadKey, newPinPadState } from '@bolusi/device/models/pin/new-pin';
 import { t } from '@bolusi/i18n';
-import { Button, Card, ChoiceList, Dialog, SecretField } from '@bolusi/ui-web';
+import { Button, Card, ChoiceList, Dialog, ForgottenWhenHidden, SecretField } from '@bolusi/ui-web';
 import { CircleCheck, ShieldCheck } from 'lucide-react';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 
@@ -80,8 +80,8 @@ export function useDecisionPrompt(input: {
     setOpen(null);
     current?.resolve(opened);
   }, []);
-  // Leaving the screen (a lock, a switch) answers "not approved".
-  useEffect(() => () => pending.current?.resolve(false), []);
+  // Leaving the screen (a lock, a switch) answers "not approved" and closes the prompt with it.
+  useEffect(() => () => finish(false), [finish]);
   return {
     ask,
     prompt:
@@ -276,13 +276,15 @@ export function ApprovalPinCard({
         />
       </div>
       {setting !== null ? (
-        <ApprovalPinSetupDialog
-          person={person}
-          port={port}
-          proofKinds={setting}
-          owners={owners}
-          onClose={() => setSetting(null)}
-        />
+        <ForgottenWhenHidden>
+          <ApprovalPinSetupDialog
+            person={person}
+            port={port}
+            proofKinds={setting}
+            owners={owners}
+            onClose={() => setSetting(null)}
+          />
+        </ForgottenWhenHidden>
       ) : null}
     </Card>
   );

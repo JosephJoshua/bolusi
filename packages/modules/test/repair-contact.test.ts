@@ -117,6 +117,8 @@ describe('IMEI', () => {
     expect(imeiInput('35a6')).toBe('356');
     // A digit too many is shown as typed, to be fixed by the person, never trimmed to fit.
     expect(imeiInput('3567891044556601')).toBe('3567891044556601');
+    // A second scan into the same field takes the first one's place.
+    expect(imeiInput('356789104455660351234567890124')).toBe('351234567890124');
     // Two IMEIs leave the choice to the person: nothing is picked for them.
     expect(imeiInput('356789104455660 351234567890124')).toBe('356789104455660 351234567890124');
   });

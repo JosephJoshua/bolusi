@@ -114,6 +114,10 @@
   "notOnDevice": {
     "hint": "This isn’t kept on this device. It shows up once you’re online."
   },
+  "notYetHere": {
+    "title": "This isn’t on this device yet.",
+    "hint": "If it was just recorded on another device, it shows up after syncing."
+  },
   "pinRefused": {
     "hint": "It may have been changed on another device."
   },
@@ -224,7 +228,8 @@
     "qrLabel": "QR code for the phone",
     "orOpen": "Or open on the phone:",
     "waiting": "Waiting for the phone…",
-    "offline": "This computer isn’t online. Connect it, then try again.",
+    "offline": "No internet.",
+    "cut": "No internet. What the phone sends arrives once this computer is back online.",
     "failed": "Couldn’t connect a phone. Try again.",
     "expired": "The phone connection has ended. Make a new code.",
     "page": {

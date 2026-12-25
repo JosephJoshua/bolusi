@@ -170,7 +170,11 @@ export function RecordScreen<Move>({
       <QueryView query={query} onBack={onBack} onRetry={onRetry} testID={testID}>
         {() =>
           page === undefined ? (
-            <EmptyState title={t('core.errors.ENTITY_NOT_FOUND')} testID={`${testID}.missing`} />
+            <EmptyState
+              title={t('core.notYetHere.title')}
+              hint={t('core.notYetHere.hint')}
+              testID={`${testID}.missing`}
+            />
           ) : (
             <RecordView page={page} onMove={move} onBack={onBack} busy={busy} testID={testID} />
           )

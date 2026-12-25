@@ -79,7 +79,8 @@ export function RecordPane<Move>({
           page === undefined ? (
             <StatePanel
               icon={SearchX}
-              title={t('core.errors.ENTITY_NOT_FOUND')}
+              title={t('core.notYetHere.title')}
+              hint={t('core.notYetHere.hint')}
               action={<Button label={t('core.action.close')} onClick={onClose} />}
               testId={`${testId}.missing`}
             />

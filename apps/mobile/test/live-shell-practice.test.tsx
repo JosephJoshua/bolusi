@@ -4,6 +4,7 @@
  */
 import { MONEY_PERMISSION } from '@bolusi/modules/money';
 import { sql } from 'kysely';
+import { act } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 vi.mock('expo-secure-store', () => ({
@@ -60,7 +61,10 @@ const COUNTER = [
 
 let fixture: Fixture | null = null;
 let screen: RenderResult | null = null;
-const live: { controller: AppSessionController | null } = { controller: null };
+const live: {
+  controller: AppSessionController | null;
+  tap: ((data: unknown) => void) | null;
+} = { controller: null, tap: null };
 
 beforeEach(async () => {
   __resetHardwareBack();
@@ -87,6 +91,13 @@ async function signedIn(permissions: readonly string[]): Promise<RenderResult> {
   await enrolledDevice(target);
   await seedTwoUsers(target, 300, permissions);
   const mounted = await mountRoot(target, {
+    pushRouter: {
+      subscribeToResponses: (handler) => {
+        live.tap = (data) => handler({ data });
+        return () => undefined;
+      },
+      getInitialResponse: () => Promise.resolve(null),
+    },
     onSessionController: (controller) => {
       live.controller = controller;
     },
@@ -142,6 +153,22 @@ describe('Latihan', () => {
     expect(await waitUntil(() => shown.query('repair.start') !== null)).toBe(true);
     expect(shown.query('repair.start.handover.ready')).toBeNull();
     expect(await written(fixture!)).toBe(before);
+  });
+
+  test('ends for a tapped notification, and opens again after it', async () => {
+    const shown = await signedIn(COUNTER);
+    await press(shown, 'repair.start.practice');
+    expect(shown.query('repair.practice')).not.toBeNull();
+    await act(async () =>
+      live.tap!({ category: 'device', route: 'devices', params: { deviceId: 'd' } }),
+    );
+    await settle();
+    expect(shown.query('repair.practice')).toBeNull();
+    expect(shown.query('sync-status-screen')).not.toBeNull();
+
+    await press(shown, 'sync-status-screen.back');
+    await press(shown, 'repair.start.practice');
+    expect(shown.query('repair.practice')).not.toBeNull();
   });
 
   test('is left by back, page by page, and does not come back after a lock', async () => {

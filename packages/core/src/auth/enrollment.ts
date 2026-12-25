@@ -47,6 +47,21 @@ interface EnrollmentDraft {
   readonly deviceId: string;
   readonly idempotencyKey: string;
   readonly devicePublicKeyB64: string;
+  /** The registration an earlier attempt made and lost the answer of; the server ends it. */
+  readonly replacesDeviceId?: string;
+}
+
+/** What the server says when this draft already registered a device, whose answer never arrived. */
+const ALREADY_REGISTERED: readonly unknown[] = ['IDEMPOTENCY_CONFLICT', 'ENROLL_DEVICE_ID_TAKEN'];
+
+/** The device already holds another store's data, so it cannot be registered into this one. */
+export class OtherStoreError extends Error {
+  readonly code = 'OTHER_STORE';
+
+  constructor() {
+    super('a phone that holds a store’s data can only be re-enrolled into that store');
+    this.name = 'OtherStoreError';
+  }
 }
 
 export interface EnrollmentDeps<DB> {
@@ -121,22 +136,11 @@ export async function runEnrollment<DB>(
   // other store; this is the backstop).
   const previousStoreId = await readMeta(deps.db, STORE_ID_META_KEY);
   if (previousStoreId !== null && previousStoreId !== params.storeId) {
-    throw new Error('a phone that holds a store’s data can only be re-enrolled into that store');
+    throw new OtherStoreError();
   }
 
-  const draft = await loadOrCreateDraft(deps);
-
   // Step 3 — POST with the draft's Idempotency-Key (reused on retry, §4.3).
-  const response = await deps.transport.enroll(params.controlSession, draft.idempotencyKey, {
-    deviceId: draft.deviceId,
-    devicePublicKeyB64: draft.devicePublicKeyB64,
-    storeId: params.storeId,
-    deviceName: params.deviceName,
-    platform: params.platform,
-    appVersion: params.appVersion,
-    ...(params.replacesDeviceId === undefined ? {} : { replacesDeviceId: params.replacesDeviceId }),
-    ...(params.personalUserId === undefined ? {} : { personalUserId: params.personalUserId }),
-  });
+  const { draft, response } = await register(deps, params);
 
   // Step 4 — token to SecureStore, THEN the bundle into the directory tables. The directory persist
   // precedes any command, so the first evaluator read has rows (§6 bootstrap rule). `applyBundle` is
@@ -215,6 +219,72 @@ export async function runEnrollment<DB>(
 }
 
 /**
+ * Register the device with its draft. The server keeps one answer per draft, for the exact request
+ * it got: when an earlier attempt registered but its answer was lost, and the name, store or app
+ * version has changed since (or a day has passed), it refuses the draft for good. Then a new draft
+ * registers instead and ends the registration nobody holds the token of.
+ */
+async function register<DB>(
+  deps: EnrollmentDeps<DB>,
+  params: EnrollmentParams,
+): Promise<{ readonly draft: EnrollmentDraft; readonly response: EnrollResponse }> {
+  let draft = await loadOrCreateDraft(deps);
+  let renewed = false;
+  for (;;) {
+    const replacesDeviceId = draft.replacesDeviceId ?? params.replacesDeviceId;
+    try {
+      const response = await deps.transport.enroll(params.controlSession, draft.idempotencyKey, {
+        deviceId: draft.deviceId,
+        devicePublicKeyB64: draft.devicePublicKeyB64,
+        storeId: params.storeId,
+        deviceName: params.deviceName,
+        platform: params.platform,
+        appVersion: params.appVersion,
+        ...(replacesDeviceId === undefined ? {} : { replacesDeviceId }),
+        ...(params.personalUserId === undefined ? {} : { personalUserId: params.personalUserId }),
+      });
+      return { draft, response };
+    } catch (error) {
+      const code = (error as { readonly code?: unknown } | null)?.code;
+      if (!renewed && params.controlSession !== '' && ALREADY_REGISTERED.includes(code)) {
+        // Not while only collecting an approved browser (no session): a new draft asks from scratch.
+        renewed = true;
+        // An owner still asked about the spent draft would see this browser twice. Not taken back
+        // (no internet, say), it waits on Perangkat until an owner refuses it.
+        await deps.transport
+          .withdraw?.(draft.idempotencyKey, draft.deviceId)
+          .catch(() => undefined);
+        // The spent draft goes first: it must never be resumed with the new draft's key.
+        await deleteMeta(deps.db, ENROLLMENT_DRAFT_KEY);
+        draft = await createDraft(deps, draft.deviceId);
+      } else if (
+        draft.replacesDeviceId !== undefined &&
+        (code === 'NOT_FOUND' || code === 'PERMISSION_DENIED')
+      ) {
+        // The lost registration is not theirs to end (another business's, or they may not block a
+        // device): register all the same, and it stays listed on Perangkat for an owner to block.
+        draft = {
+          deviceId: draft.deviceId,
+          idempotencyKey: draft.idempotencyKey,
+          devicePublicKeyB64: draft.devicePublicKeyB64,
+        };
+        await writeMeta(deps.db, ENROLLMENT_DRAFT_KEY, JSON.stringify(draft));
+      } else {
+        throw error;
+      }
+    }
+  }
+}
+
+/** The browser request or registration under way, for taking a request back; null when none is. */
+export async function readEnrollmentDraft<DB>(
+  db: Kysely<DB>,
+): Promise<Pick<EnrollmentDraft, 'deviceId' | 'idempotencyKey'> | null> {
+  const draft = await readMeta(db, ENROLLMENT_DRAFT_KEY);
+  return draft === null ? null : (JSON.parse(draft) as EnrollmentDraft);
+}
+
+/**
  * Resume an in-flight enrollment from the persisted draft, or start a fresh one: generate the
  * deviceId + keypair (§4.1 step 1), persist the private seed to SecureStore immediately, mint the
  * Idempotency-Key, and persist the draft BEFORE any network call (§4.3).
@@ -235,7 +305,13 @@ async function loadOrCreateDraft<DB>(deps: EnrollmentDeps<DB>): Promise<Enrollme
     await deps.keystore.loadSigningKey();
     return JSON.parse(existing) as EnrollmentDraft;
   }
+  return createDraft(deps);
+}
 
+async function createDraft<DB>(
+  deps: EnrollmentDeps<DB>,
+  replacesDeviceId?: string,
+): Promise<EnrollmentDraft> {
   const deviceId = deps.idSource();
   const keypair = deps.crypto.ed25519Keygen();
   // Step 1: the private seed goes to SecureStore immediately and never transmits (SEC-DEV-05).
@@ -245,6 +321,7 @@ async function loadOrCreateDraft<DB>(deps: EnrollmentDeps<DB>): Promise<Enrollme
     deviceId,
     idempotencyKey: deps.idSource(),
     devicePublicKeyB64: bytesToBase64(keypair.publicKey),
+    ...(replacesDeviceId === undefined ? {} : { replacesDeviceId }),
   };
   await writeMeta(deps.db, ENROLLMENT_DRAFT_KEY, JSON.stringify(draft));
   return draft;

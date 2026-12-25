@@ -301,7 +301,7 @@ const STEPS: Steps<TwinStore> = {
       dueDay: 5,
       active: false,
     }),
-  'card machine': (w) => owner(w).run('saveAccount', { kind: 'edc', name: 'EDC uji' }),
+  'card machine': (w) => owner(w).run('saveAccount', { kind: 'edc', name: 'EDC toko uji' }),
   'its bank fee': (w, s) =>
     owner(w).run('setMethodFee', {
       accountId: s['card machine'].accountId,
@@ -411,8 +411,9 @@ const STEPS: Steps<TwinStore> = {
     }),
 };
 
-/** The made-up store has a card machine of its own; the steps add this one to both. */
-const testedMachine = (row: Readonly<Record<string, unknown>>) => row['name'] === 'EDC uji';
+/** The made-up store has a card machine of its own; the steps add these two to both. */
+const testedMachine = (row: Readonly<Record<string, unknown>>) =>
+  row['name'] === 'EDC uji' || row['name'] === 'EDC toko uji';
 
 const of = 'money';
 const WATCHED: Readonly<Record<string, Watched<TwinStore>>> = {

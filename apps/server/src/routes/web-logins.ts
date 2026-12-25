@@ -144,7 +144,7 @@ export function createWebLoginRouter(deps: ServerDeps) {
         const userId = targetOf(c);
         const t = deps.now();
         const tenantId = tenantIdFromContext(c);
-        const blocked = await withTenant(c, async (db) => {
+        const { blocked, blockedBy } = await withTenant(c, async (db) => {
           const acting = await resolveActingUser(c, db, t);
           await authorize(db, acting, userId, true);
           await db
@@ -194,9 +194,11 @@ export function createWebLoginRouter(deps: ServerDeps) {
             after: { blockedDevices: newlyBlocked },
             at: t,
           });
-          return newlyBlocked;
+          return { blocked: newlyBlocked, blockedBy: acting.userId };
         });
-        for (const deviceId of blocked) await deps.revocationHooks.fire({ deviceId, tenantId });
+        for (const deviceId of blocked) {
+          await deps.revocationHooks.fire({ deviceId, tenantId, blockedBy });
+        }
         if (blocked.length > 0) announceDirectoryChange(deps, tenantId);
         return c.json({ userId, blockedDevices: blocked.length });
       }),

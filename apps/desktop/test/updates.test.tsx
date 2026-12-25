@@ -1,7 +1,7 @@
 // The counter PC's update rules: quiet checks, a quick retry on flaky internet, and an install only
 // when the app closes or nobody is at the counter, after the core has closed its database.
-import { Dialog } from '@bolusi/ui-web';
-import { cleanup, render } from '@testing-library/react';
+import { Dialog, PortalHost } from '@bolusi/ui-web';
+import { cleanup, fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { UpdatesBridge, UpdateState } from '../src/main/bridge.js';
@@ -99,6 +99,24 @@ describe('checking', () => {
     expect(h.check).toHaveBeenCalledTimes(2);
   });
 
+  it('looks at once when asked, and again hours after that', async () => {
+    const h = harness();
+    h.policy.start();
+    expect(await h.policy.checkNow()).toBe('none');
+    expect(h.check).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(CHECK_EVERY_MS - 1);
+    expect(h.check).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(h.check).toHaveBeenCalledTimes(2);
+
+    h.online = false;
+    expect(await h.policy.checkNow()).toBe('failed');
+    // One on its way is not asked for twice.
+    h.policy.downloading();
+    expect(await h.policy.checkNow()).toBe('found');
+    expect(h.check).toHaveBeenCalledTimes(3);
+  });
+
   it('stops checking once a version is ready', async () => {
     const h = harness();
     h.policy.start();
@@ -167,7 +185,7 @@ describe('the page reports open dialogs', () => {
     useReportBusy(updates);
     return (
       <Dialog open={open} onRequestClose={() => undefined} title="Foto" closeLabel="Tutup">
-        <p>isi</p>
+        <input data-testid="nama" aria-label="Nama" />
       </Dialog>
     );
   }
@@ -179,6 +197,7 @@ describe('the page reports open dialogs', () => {
       version: () => Promise.resolve('0.1.0'),
       state: () => Promise.resolve({ kind: 'none' }),
       onChange: () => () => undefined,
+      check: () => Promise.resolve('none'),
       install: () => Promise.resolve(),
       busy: vi.fn<UpdatesBridge['busy']>(),
     };
@@ -192,6 +211,41 @@ describe('the page reports open dialogs', () => {
     view.rerender(<Probe open updates={updates} />);
     await vi.waitFor(() => expect(updates.busy).toHaveBeenLastCalledWith(true));
     view.rerender(<Probe open={false} updates={updates} />);
+    await vi.waitFor(() => expect(updates.busy).toHaveBeenLastCalledWith(false));
+  });
+
+  it('behind the idle lock waits only for a dialog the person used', async () => {
+    vi.useRealTimers();
+    const updates = fakeUpdates();
+    const page = (locked: boolean) => (
+      <PortalHost hidden={locked}>
+        <Probe open updates={updates} />
+      </PortalHost>
+    );
+    const view = render(page(false));
+    await vi.waitFor(() => expect(updates.busy).toHaveBeenLastCalledWith(true));
+    view.rerender(page(true));
+    await vi.waitFor(() => expect(updates.busy).toHaveBeenLastCalledWith(false));
+    view.rerender(page(false));
+    await vi.waitFor(() => expect(updates.busy).toHaveBeenLastCalledWith(true));
+
+    fireEvent.input(document.querySelector('[data-testid="nama"]')!, {
+      target: { value: 'Yakobus' },
+    });
+    view.rerender(page(true));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(updates.busy).toHaveBeenLastCalledWith(true);
+  });
+
+  it('says busy while a page holds unsaved changes', async () => {
+    vi.useRealTimers();
+    const updates = fakeUpdates();
+    render(<Probe open={false} updates={updates} />);
+    const page = document.createElement('div');
+    document.body.append(page);
+    page.dataset['unsaved'] = 'true';
+    await vi.waitFor(() => expect(updates.busy).toHaveBeenLastCalledWith(true));
+    page.remove();
     await vi.waitFor(() => expect(updates.busy).toHaveBeenLastCalledWith(false));
   });
 });

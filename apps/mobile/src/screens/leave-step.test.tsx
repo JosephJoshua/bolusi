@@ -1,9 +1,10 @@
 // A step holding typed work asks before any way out of it drops the work: its own back, and what the
 // shell asks for a hardware back or a jump elsewhere (screen-kit/screens/leave-step.tsx).
-import { leaveStep, Shown, stepBack } from '@bolusi/modules/screen-kit/screens/leave-step';
+import { leaveStep, Shown } from '@bolusi/modules/screen-kit/screens/leave-step';
 import { useDiscardConfirm } from '../../../../packages/modules/src/screen-kit/screens/discard.js';
 import { FlowScreen } from '@bolusi/modules/screen-kit/screens/views';
 import { t } from '@bolusi/i18n';
+import { pressBack } from '@bolusi/ui';
 import { act, useState } from 'react';
 import { describe, expect, test } from 'vitest';
 
@@ -75,17 +76,17 @@ describe('leaving a step', () => {
   test('hardware back presses the header back of the step in view', () => {
     let backs = 0;
     const screen = render(step(true, () => (backs += 1)));
-    act(() => void stepBack());
+    act(() => void pressBack());
     expect([backs, asks(screen)]).toEqual([0, true]);
     fire(screen.get('step.discard.confirm'), 'onPress');
     expect(backs).toBe(1);
     screen.unmount();
-    expect(stepBack()).toBe(false);
+    expect(pressBack()).toBe(false);
   });
 
   test('a picker over a form closes to it, and the form asks before a jump elsewhere', async () => {
     const screen = render(<FormWithPicker over={false} />);
-    act(() => void stepBack());
+    act(() => void pressBack());
     expect([screen.query('picker'), screen.query('step') !== null]).toEqual([null, true]);
     screen.unmount();
 

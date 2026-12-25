@@ -72,7 +72,7 @@ import { roundingText } from '../cash-rounding.js';
 import { paketsSaving } from '../paket.js';
 import { hasAdjustments, paketLabel } from '../paket-copy.js';
 import { rowTime, type DaySaleRow } from '../queries.js';
-import { useSaleReceipt } from '../receipt-actions.js';
+import { useSaleReceipt, type PrinterKind } from '../receipt-actions.js';
 import { receiptChange } from '../receipt.js';
 import { useSaleCancel } from '../sale-cancel.js';
 import { useSaleExchange, type ExchangeStart } from '../sale-exchange.js';
@@ -104,7 +104,7 @@ export interface SalesHistoryPageProps {
   /** The store's document printer, for a sale's invoice; null where it prints none. */
   readonly documentPrinter?: DocumentPrinter | null | undefined;
   /** Opens this PC's settings, where the receipt printer is picked. */
-  readonly onOpenPrinterSettings?: (() => void) | undefined;
+  readonly onOpenPrinterSettings?: ((printer: PrinterKind) => void) | undefined;
   /** A sale to show as the page opens (from a customer's page), on its own day. */
   readonly open?: SaleToOpen | undefined;
   /** Opens a sale's buyer in Pelanggan. */
@@ -434,7 +434,7 @@ function SalePane({
   readonly printer: ReceiptPrinter | null;
   readonly documents: DocumentPrinter | null;
   readonly now: () => number;
-  readonly onOpenSettings: (() => void) | undefined;
+  readonly onOpenSettings: ((printer: PrinterKind) => void) | undefined;
   readonly onOpenCustomer: ((customerId: string) => void) | undefined;
   readonly onExchange: ((start: ExchangeStart) => void) | undefined;
   /** Opens the other sale of an exchange. */

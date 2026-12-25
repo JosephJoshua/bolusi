@@ -7,7 +7,7 @@
  * WhatsApp to the customer), so the viewer only knows whether handing the photo over failed.
  *
  * Mounted by its owner in the AppShell `overlay` slot, like ConfirmSheet: a plain absolute layer
- * with no second view hierarchy. The owner closes it on hardware back.
+ * with no second view hierarchy. Hardware back closes it (back.tsx).
  *
  * Zoom is built on RN's own `PanResponder` and `Animated`, not a gesture library: no native
  * dependency to add, and the same code runs on Android, iOS and the web harness. While a photo is
@@ -29,6 +29,7 @@ import {
   type NativeScrollEvent,
 } from 'react-native';
 
+import { useSheetBack } from '../back.js';
 import { NATIVE_DRIVER } from '../motion.js';
 
 import { useBottomInset } from '../platform-insets.js';
@@ -122,6 +123,7 @@ export function PhotoViewer({
   const bottomInset = useBottomInset();
   // A full-screen overlay too: its controls must not open under the keyboard.
   useDismissKeyboard();
+  useSheetBack(onClose);
   const [index, setIndex] = useState(initialIndex);
   const [page, setPage] = useState<{ width: number; height: number } | null>(null);
   const [zoomed, setZoomed] = useState(false);

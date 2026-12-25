@@ -21,6 +21,7 @@ import {
   printSettingsInput,
   samePrintSettingsField,
   samePrintSettingsForm,
+  slipPhoneInvalid,
   type PrintSettingsForm,
 } from './print-settings-form.js';
 import type { CancelFees, PrintSettings, StoreMessages } from './queries.js';
@@ -372,6 +373,8 @@ export function useMessagesForm(saved: StoreMessages): MessagesFormState {
 
 export interface PrintSettingsFormState extends SettingsFormBase {
   readonly form: PrintSettingsForm;
+  /** Why the phone line cannot be saved, once a save was tried. */
+  readonly phoneError: string | undefined;
   readonly edit: (patch: Partial<PrintSettingsForm>) => void;
   /** This device can pick a logo photo. */
   readonly canPickLogo: boolean;
@@ -385,6 +388,9 @@ export function usePrintSettingsForm(saved: PrintSettings): PrintSettingsFormSta
   const [form, setForm] = useState<PrintSettingsForm>(baseline);
   const { note: notice, say: setNotice } = useDoneNote();
   const dirty = !samePrintSettingsForm(form, baseline);
+  const [attempted, setAttempted] = useState(false);
+  // A line already saved stays the store's own: it never keeps the rest from being saved.
+  const badPhone = form.phone.trim() !== baseline.phone.trim() && slipPhoneInvalid(form.phone);
   useFollowSaved(saved, (next) => {
     const nextForm = printSettingsForm(next);
     setForm((current) => rebaseForm(current, baseline, nextForm, samePrintSettingsField));
@@ -412,12 +418,15 @@ export function usePrintSettingsForm(saved: PrintSettings): PrintSettingsFormSta
       onUnchanged?.();
       return;
     }
+    setAttempted(true);
+    if (badPhone) return;
     const sent = form;
     void runner
       .run(() => runtime.run('setPrintSettings', printSettingsInput(sent)))
       .then((result) => {
         if (result === undefined) return;
         setBaseline(sent);
+        setAttempted(false);
         setNotice(tn('repair.printSettings.saved'));
       });
   };
@@ -425,13 +434,17 @@ export function usePrintSettingsForm(saved: PrintSettings): PrintSettingsFormSta
   return {
     runner,
     form,
+    phoneError: attempted && badPhone ? tn('repair.problem.customerPhone') : undefined,
     edit,
     canPickLogo: runtime.pickPhoto !== undefined,
     pickLogo,
     dirty,
     notice,
     clearNotice: () => setNotice(null),
-    discard: () => setForm(baseline),
+    discard: () => {
+      setAttempted(false);
+      setForm(baseline);
+    },
     save,
   };
 }

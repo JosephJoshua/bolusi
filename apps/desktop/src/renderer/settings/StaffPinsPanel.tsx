@@ -37,6 +37,7 @@ import {
   Chip,
   ConfirmDialog,
   Dialog,
+  ForgottenWhenHidden,
   SearchField,
   SettingsPanel,
   Skeleton,
@@ -276,14 +277,16 @@ export function StaffPinsPanel({
         testId="desktop.settings.staffPins.unlockConfirm"
       />
       {resetFor === null ? null : (
-        <ResetPinDialog
-          target={resetFor}
-          resetPin={access.resetPin}
-          onClose={(done) => {
-            setResetFor(null);
-            if (done) void reload();
-          }}
-        />
+        <ForgottenWhenHidden>
+          <ResetPinDialog
+            target={resetFor}
+            resetPin={access.resetPin}
+            onClose={(done) => {
+              setResetFor(null);
+              if (done) void reload();
+            }}
+          />
+        </ForgottenWhenHidden>
       )}
     </SettingsPanel>
   );

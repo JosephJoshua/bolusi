@@ -654,6 +654,8 @@ export function useQrisConnection(
   const [override, setOverride] = useState<{ readonly value: QrisConnection | null } | null>(null);
   const [connecting, setConnecting] = useState(false);
   const [secretKey, setSecretKey] = useState('');
+  // The PC's idle lock hides the page: a key being typed does not wait behind it.
+  useEffect(() => () => setSecretKey(''), []);
   const [busy, setBusy] = useState(false);
   // Read at the click, so a second click before the re-render does not send it twice.
   const inFlight = useRef(false);

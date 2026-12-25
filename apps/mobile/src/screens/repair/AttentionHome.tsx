@@ -17,7 +17,6 @@ import {
   AttentionList,
   attentionTime,
   describeAttentionRequest,
-  readAttention,
   RepairRuntimeProvider,
   type AttentionCount,
   type AttentionRequest,
@@ -71,8 +70,8 @@ export interface AttentionHomeProps {
   readonly onOpen: (target: AttentionTarget) => void;
   readonly onOpenSyncStatus: () => void;
   /**
-   * A request to open as its row would (a tapped notification). Taken once Perlu dicek has read it:
-   * one no longer waiting for this person leaves the list showing.
+   * A request, or the flag on a record, to open as its row would (a tapped notification). One no
+   * longer waiting for this person leaves the list showing; one still arriving opens when it does.
    */
   readonly openRequestId?: string | undefined;
   readonly onOpenedRequest?: () => void;
@@ -130,25 +129,14 @@ export function AttentionHome({
       open: { kind: 'request', ticketId: request.targetId, requestId: request.id },
     });
   };
+  // What a tapped notification asked for: the list opens it, over whatever was being answered.
+  const [asked, setAsked] = useState<string | undefined>(undefined);
   useEffect(() => {
     if (openRequestId === undefined) return;
-    let live = true;
-    void readAttention(runtime, now()).then(
-      (attention) => {
-        if (!live) return;
-        onOpenedRequest?.();
-        const item = attention.requests.find((one) => one.request.id === openRequestId);
-        if (item !== undefined) openRequest(item);
-      },
-      () => {
-        if (live) onOpenedRequest?.();
-      },
-    );
-    return () => {
-      live = false;
-    };
-    // Once per request asked to open; the runtime and handlers of that moment open it.
-  }, [openRequestId]);
+    setDeciding(null);
+    setAsked(openRequestId);
+    onOpenedRequest?.();
+  }, [openRequestId, onOpenedRequest]);
   if (deciding !== null) {
     return (
       // A step with a back arrow owns the bottom: the place tabs make way as in every other flow.
@@ -176,6 +164,8 @@ export function AttentionHome({
         now={now}
         refused={visiting ? 0 : refused}
         onOpenRequest={openRequest}
+        openId={asked}
+        onOpened={() => setAsked(undefined)}
         onOpenTicket={
           visiting
             ? undefined

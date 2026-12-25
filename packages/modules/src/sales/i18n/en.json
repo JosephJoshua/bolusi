@@ -451,6 +451,7 @@
     "bluetoothSearching": "Looking for printers…",
     "bluetoothEmpty": "No Bluetooth printer near this phone. Turn the printer on, then look again.",
     "bluetoothOff": "Bluetooth is off or not allowed. Turn Bluetooth on and allow Bolusi to use it, then look again.",
+    "locationOff": "This phone needs Location to find printers. Turn Location on and allow Bolusi to use it, then look again.",
     "bluetoothAway": "Out of reach right now",
     "bluetoothDialog": "Pick a printer to print a sample.",
     "printerSummary": "Bluetooth printer for sale receipts",

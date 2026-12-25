@@ -54,6 +54,9 @@ import {
   drawerForMoveQuery,
   drawersQuery,
   moneyCategoriesQuery,
+  methodNamed,
+  type PaymentAccountRow,
+  paymentAccountsQuery,
 } from './queries.js';
 import { MONEY_REFUSALS } from './rules.js';
 import { MAX_RECURRING_NAME, RECURRING_DUE_DAY_MAX, zMonth } from './recurring.js';
@@ -196,7 +199,45 @@ export const saveAccountInput = z
   })
   .strict();
 
-export function saveAccountHandler(
+/**
+ * Two methods in use with one name cannot be told apart at the counter. Asked on the device that
+ * saves, offline too. The server takes a second one that another device added meanwhile: refusing it
+ * would refuse the payments already taken through it.
+ */
+async function requireFreeMethodName(
+  input: {
+    readonly accountId?: string | undefined;
+    readonly name: string;
+    readonly active: boolean;
+  },
+  scope: Pick<PaymentAccountRow, 'central' | 'storeIds'>,
+  ctx: CommandContext,
+): Promise<void> {
+  if (!input.active) return;
+  const { rows } = await ctx.query(paymentAccountsQuery, {
+    includeInactive: false,
+    everyStore: scope.central,
+  });
+  if (methodNamed(rows, { ...scope, id: input.accountId, name: input.name }) !== undefined) {
+    throw new DomainError(
+      'VALIDATION_FAILED',
+      { field: 'name', issue: 'already in use' },
+      'another payment method has this name',
+    );
+  }
+}
+
+export async function saveAccountHandler(
+  input: z.output<typeof saveAccountInput>,
+  ctx: CommandContext,
+): Promise<CommandHandlerResult<{ accountId: string }>> {
+  if (input.kind !== DRAWER_KIND) {
+    await requireFreeMethodName(input, { central: false, storeIds: [] }, ctx);
+  }
+  return savedAccount(input, ctx);
+}
+
+function savedAccount(
   input: z.output<typeof saveAccountInput>,
   ctx: CommandContext,
 ): CommandHandlerResult<{ accountId: string }> {
@@ -269,7 +310,7 @@ export function saveDrawerHandler(
   const store = ctx.storeId ?? '';
   const accountId =
     input.drawer === undefined ? ctx.newId() : (drawerAccountId(input.drawer, store) ?? '');
-  const { ops } = saveAccountHandler(
+  const { ops } = savedAccount(
     {
       accountId,
       kind: DRAWER_KIND,
@@ -287,10 +328,11 @@ export const saveCentralAccountInput = z
   .object({ ...accountFields, storeIds: z.array(zUuid).max(500).default([]) })
   .strict();
 
-export function saveCentralAccountHandler(
+export async function saveCentralAccountHandler(
   input: z.output<typeof saveCentralAccountInput>,
   ctx: CommandContext,
-): CommandHandlerResult<{ accountId: string }> {
+): Promise<CommandHandlerResult<{ accountId: string }>> {
+  await requireFreeMethodName(input, { central: true, storeIds: input.storeIds }, ctx);
   const accountId = input.accountId ?? ctx.newId();
   return {
     ops: [

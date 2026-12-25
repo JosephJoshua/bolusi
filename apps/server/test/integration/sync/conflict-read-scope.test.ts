@@ -3,8 +3,10 @@
 // about it; a catch-up for a newly readable permission brings them; an owner signed in on the
 // store's shared device reads them online with the rest of what only they read.
 // Real Postgres, real routes, the production op registry's read permissions.
-import { PLATFORM_ENTITY, PLATFORM_OP } from '@bolusi/core';
+import { PLATFORM_ENTITY, PLATFORM_OP, PLATFORM_PERMISSION } from '@bolusi/core';
 import type { TenantDb } from '@bolusi/db-server';
+import { MONEY_CONFLICT_KEY, MONEY_PERMISSION } from '@bolusi/modules/money';
+import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
 import type { PullResponse, SignedOperation } from '@bolusi/schemas';
 import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 
@@ -103,7 +105,7 @@ async function flag(system: SeededDevice, subject: SignedOperation): Promise<str
   await systemOp(system, subject.storeId as string, PLATFORM_OP.conflictDetected, conflictId, 4, {
     entityType: subject.entityType,
     entityId: subject.entityId,
-    conflictKey: 'test.flag',
+    conflictKey: MONEY_CONFLICT_KEY.beforeCount,
     severity: 'significant',
     opAId: subject.id,
     opBId: subject.id,
@@ -201,8 +203,50 @@ describe('a conflict goes only where the changes it names may be read', () => {
     expect(conflictsIn(owner)).toEqual({ detected: both, acknowledged: both });
   });
 
-  test('the conflict push reaches only devices that may read the change', async () => {
+  test('the conflict push reaches only people who may read the change', async () => {
     const s = await store(9341);
+    const { tenantId, storeId } = s.writer.world;
+    // Signed in on the shared reader: they may check every flag, but not read notes.
+    const manager = uuidv7();
+    const roleId = uuidv7();
+    await h.db
+      .insertInto('users')
+      .values({ id: manager, tenantId, name: 'Rina', status: 'active', createdAt: 1 })
+      .execute();
+    await h.db
+      .insertInto('roles')
+      .values({ id: roleId, tenantId, name: 'Pemeriksa', scopeType: 'store', createdAt: 1 })
+      .execute();
+    await h.db
+      .insertInto('rolePermissions')
+      .values(
+        [
+          PLATFORM_PERMISSION.conflictView,
+          PLATFORM_PERMISSION.conflictAcknowledge,
+          MONEY_PERMISSION.read,
+          MONEY_PERMISSION.refund,
+          REPAIR_PERMISSION.read,
+        ].map((permissionId) => ({ tenantId, roleId, permissionId })),
+      )
+      .execute();
+    await h.db.insertInto('userStores').values({ tenantId, userId: manager, storeId }).execute();
+    await h.db
+      .insertInto('userRoles')
+      .values({ tenantId, userId: manager, storeId, roleId })
+      .execute();
+    await h.db
+      .insertInto('personSessions')
+      .values({
+        id: uuidv7(),
+        tenantId,
+        deviceId: s.reader.world.deviceId,
+        userId: manager,
+        tokenHash: 'reader-session',
+        createdAt: BigInt(h.clock.now() - 1),
+        expiresAt: BigInt(h.clock.now() + 3_600_000),
+        revokedAt: null,
+      })
+      .execute();
     const aboutNote = await flag(s.system, s.note);
     await revokeFromStaff(s.writer.world.tenantId, NOTES_READ);
     // The writer is the owner's own phone (personal): it reads notes; the shared reader does not.
@@ -225,23 +269,48 @@ describe('a conflict goes only where the changes it names may be read', () => {
         .execute();
     }
 
-    await sendConflictSurfaced(
-      {
-        forTenant: h.forTenant,
-        pushPort: h.pushPort,
-        liveConnections: { isConnected: () => false } as never,
-        coalescer: { claim: () => true } as never,
-        receiptScheduler: { schedule: () => undefined },
-        now: () => h.clock.now(),
-      },
-      {
-        conflictId: aboutNote,
-        tenantId: s.writer.world.tenantId,
-        storeId: s.writer.world.storeId,
-        category: 'conflict',
-      },
-      READ_SCOPE,
-    );
+    // The server's own projection of the flag, which the push pipeline writes with it.
+    await h.db
+      .insertInto('conflicts')
+      .values({
+        id: aboutNote,
+        tenantId,
+        storeId,
+        entityType: s.note.entityType,
+        entityId: s.note.entityId,
+        conflictKey: MONEY_CONFLICT_KEY.beforeCount,
+        severity: 'significant',
+        status: 'surfaced',
+        opAId: s.note.id,
+        opBId: s.note.id,
+        detectedAt: 1,
+      })
+      .execute();
+    const tell = () =>
+      sendConflictSurfaced(
+        {
+          forTenant: h.forTenant,
+          pushPort: h.pushPort,
+          liveConnections: { isConnected: () => false } as never,
+          coalescer: { claim: () => true } as never,
+          receiptScheduler: { schedule: () => undefined },
+          now: () => h.clock.now(),
+        },
+        { conflictId: aboutNote, tenantId, storeId, category: 'conflict' },
+        READ_SCOPE,
+      );
+    await tell();
     expect(h.pushPort.allSent.map((m) => m.deviceId)).toEqual([s.writer.world.deviceId]);
+
+    // Given the notes to read, they are told too.
+    await h.db
+      .insertInto('rolePermissions')
+      .values({ tenantId, roleId, permissionId: NOTES_READ })
+      .execute();
+    h.pushPort.sends.length = 0;
+    await tell();
+    expect(h.pushPort.allSent.map((m) => m.deviceId).sort()).toEqual(
+      [s.writer.world.deviceId, s.reader.world.deviceId].sort(),
+    );
   });
 });

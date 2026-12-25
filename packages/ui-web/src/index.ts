@@ -4,6 +4,7 @@ export { applyTheme, chromeColor, desktopType, themeVariables } from './theme.js
 export { Avatar } from './components/Avatar.js';
 // A person's own colour, the same on every device: their avatar, their name over a chat line.
 export { identityColor } from '@bolusi/ui/tokens';
+export { overlayOpen, typingInField } from './components/page-keys.js';
 export { Progress, RecordNumber } from './components/Record.js';
 export { RankChart } from './components/RankChart.js';
 export { TrendChart, type TrendChartProps } from './components/TrendChart.js';
@@ -160,3 +161,4 @@ export { Tabs, type TabItem } from './components/Tabs.js';
 export { Timeline, type TimelineEntry } from './components/Timeline.js';
 export { Tooltip, TooltipProvider } from './components/Tooltip.js';
 export { VirtualList, type VirtualListHandle } from './components/VirtualList.js';
+export { ForgottenWhenHidden, PortalHost } from './components/PortalHost.js';

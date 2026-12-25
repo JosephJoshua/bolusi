@@ -62,7 +62,15 @@ export function StatusPage({
   const load = useCallback(async () => {
     setReloading(true);
     setNotice(null);
-    setResult(await fetchStatus(code, fetcher));
+    const next = await fetchStatus(code, fetcher);
+    // What is shown stays: the store's number may be just what someone without signal needs.
+    setResult((shown) => (next.kind === 'failed' && shown?.kind === 'found' ? shown : next));
+    if (next.kind === 'failed') {
+      setNotice({
+        tone: 'warning',
+        message: `${tn('repair.customerPage.error.title')}. ${tn('repair.customerPage.error.hint')}`,
+      });
+    }
     setReloading(false);
   }, [code, fetcher]);
 

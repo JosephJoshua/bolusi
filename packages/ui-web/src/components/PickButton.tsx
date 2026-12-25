@@ -7,6 +7,7 @@ import { Check, ChevronDown } from 'lucide-react';
 import { useMemo, useState } from 'react';
 
 import { SearchField } from './SearchField.js';
+import { usePortalHost } from './PortalHost.js';
 
 export interface PickButtonOption {
   readonly value: string;
@@ -51,6 +52,7 @@ export function PickButton({
   readonly quiet?: boolean | undefined;
   readonly testId?: string | undefined;
 }): React.JSX.Element {
+  const portalHost = usePortalHost();
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
   const [at, setAt] = useState(0);
@@ -103,7 +105,7 @@ export function PickButton({
           />
         </button>
       </RadixPopover.Trigger>
-      <RadixPopover.Portal>
+      <RadixPopover.Portal container={portalHost}>
         <RadixPopover.Content
           align="start"
           sideOffset={4}

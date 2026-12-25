@@ -17,6 +17,8 @@ export interface ReceiptPrintSettings {
   readonly loading: boolean;
   /** The list could not be read (a phone's Bluetooth off or not allowed). */
   readonly failed: boolean;
+  /** It could not because this phone needs Lokasi on and allowed for it. */
+  readonly needsLocation: boolean;
   readonly printers: readonly DevicePrinter[];
   /** The picked printer, by `DevicePrinter.name`; null before one is picked. */
   readonly chosen: string | null;
@@ -79,6 +81,7 @@ export function useReceiptPrintSettings(): ReceiptPrintSettings | null {
   return {
     loading: state.kind === 'loading',
     failed: state.kind === 'failed',
+    needsLocation: state.kind === 'failed' && state.needsLocation,
     printers: listedNow,
     chosen,
     gone: chosen !== null && !listedNow.some((one) => one.name === chosen),

@@ -14,6 +14,7 @@ import {
   TextInput,
   type,
 } from '@bolusi/ui';
+import { amountDigits } from '@bolusi/i18n';
 import { memo, useCallback, useRef, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 
@@ -23,7 +24,7 @@ import { FlowScreen, QueryView, type ScreenChrome } from '../../screen-kit/scree
 import { MAX_SELL_PRICE } from '../../sales/constants.js';
 import { tsales } from '../../sales/i18n.js';
 import { PRICE_EDIT_TITLE, type PriceList } from '../../sales/item-prices.js';
-import { acceptsRupiahText, groupedRupiah, rupiahDigits } from '../../shared/rupiah.js';
+import { acceptsRupiahText, groupedRupiah } from '../../shared/rupiah.js';
 import { ti } from '../i18n.js';
 import { usePriceSheet, type PricedItem } from '../price-sheet.js';
 
@@ -71,7 +72,7 @@ export function PriceSheetStep({
   setRef.current = sheet.setPrice;
   const set = useCallback((rowId: string, categoryId: string, text: string): void => {
     if (acceptsRupiahText(text, MAX_SELL_PRICE)) {
-      setRef.current(rowId, categoryId, groupedRupiah(rupiahDigits(text)));
+      setRef.current(rowId, categoryId, groupedRupiah(amountDigits(text)));
     }
   }, []);
   return (

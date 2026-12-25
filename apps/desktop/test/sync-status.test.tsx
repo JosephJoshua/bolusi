@@ -1,6 +1,6 @@
 // The title bar's sync status reads its age again as time passes, not only when a new snapshot
 // arrives: a server that hangs sends none, and "baru saja" must still become "5 menit lalu".
-import type { SyncState } from '@bolusi/core';
+import { APP_UPDATE_REQUIRED_ERROR_CODE, type SyncState } from '@bolusi/core';
 import type { SyncStatusInput } from '@bolusi/device/models/sync-status/model';
 import { initI18n } from '@bolusi/i18n';
 import { TooltipProvider } from '@bolusi/ui-web';
@@ -8,6 +8,8 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, expect, test, vi } from 'vitest';
 
 import { SyncStatusButton } from '../src/renderer/SyncStatus.js';
+
+import { fakePrinters, fakeUpdates, setBridge } from './fake-printers.js';
 
 const NOW = 1_700_000_000_000;
 
@@ -17,6 +19,7 @@ beforeAll(() => {
 
 afterEach(() => {
   cleanup();
+  delete (window as { bolusi?: unknown }).bolusi;
   vi.useRealTimers();
 });
 
@@ -182,4 +185,70 @@ test('only what is waiting is counted, and the filled action follows it', () => 
     '2 belum disinkronkan',
   );
   expect(screen.queryByTestId('desktop.sync.waiting.photos')).toBeNull();
+});
+
+/** The panel of a device whose data waits for a newer app. */
+function renderUpdateNeeded(): void {
+  const needed = input();
+  render(
+    <TooltipProvider>
+      <SyncStatusButton
+        input={{
+          ...needed,
+          manualSyncBusy: false,
+          state: { ...needed.state, lastSyncError: APP_UPDATE_REQUIRED_ERROR_CODE },
+        }}
+        open
+        onOpenChange={() => undefined}
+        onSyncNow={() => undefined}
+        onReenrol={() => undefined}
+        onMarkRejectedHandled={() => undefined}
+      />
+    </TooltipProvider>,
+  );
+}
+
+test('a PC whose data waits for a newer app looks for it at once, and again when asked', async () => {
+  const updates = fakeUpdates();
+  setBridge(fakePrinters(), updates);
+  renderUpdateNeeded();
+  expect(updates.check).toHaveBeenCalledTimes(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Periksa pembaruan' }));
+  expect(updates.check).toHaveBeenCalledTimes(2);
+  expect(
+    await screen.findByText('Belum ada pembaruan untuk komputer ini. Coba lagi nanti.'),
+  ).toBeTruthy();
+});
+
+test('a browser whose data waits for a newer app is told to reload', () => {
+  delete (window as { bolusi?: unknown }).bolusi;
+  renderUpdateNeeded();
+  expect(screen.getByRole('button', { name: 'Muat ulang' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Periksa pembaruan' })).toBeNull();
+});
+
+test('an update needed is said once, with its own button as the only one', () => {
+  setBridge(fakePrinters());
+  const base = input();
+  render(
+    <TooltipProvider>
+      <SyncStatusButton
+        input={{
+          ...base,
+          state: { ...base.state, lastSyncError: APP_UPDATE_REQUIRED_ERROR_CODE },
+          loopState: 'backoff',
+          manualSyncBusy: false,
+          manualSyncError: APP_UPDATE_REQUIRED_ERROR_CODE,
+        }}
+        open
+        onOpenChange={() => undefined}
+        onSyncNow={() => undefined}
+        onReenrol={() => undefined}
+        onMarkRejectedHandled={() => undefined}
+      />
+    </TooltipProvider>,
+  );
+  expect(screen.queryByTestId('desktop.sync.manualError')).toBeNull();
+  expect(screen.queryByTestId('desktop.sync.now')).toBeNull();
+  expect(screen.getByTestId('desktop.sync.update')).toBeTruthy();
 });

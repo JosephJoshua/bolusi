@@ -60,6 +60,31 @@ async function bundleStores(token: string) {
   ).bundle.stores;
 }
 
+test('a store added again after its answer was lost is the same store', async () => {
+  const { p, owner } = await setup();
+  const asked = {
+    name: 'Toko Abepura',
+    kind: 'store',
+    key: '0190a000-0000-7000-8000-0000000000aa',
+  };
+  const first = await call(owner, 'POST', '', asked);
+  const again = await call(owner, 'POST', '', asked);
+  expect([first.status, again.status]).toEqual([201, 201]);
+  const id = async (res: Response) => ((await res.json()) as { store: { id: string } }).store.id;
+  expect(await id(again)).toBe(await id(first));
+  const rows = await h.idb.db
+    .selectFrom('stores')
+    .select('id')
+    .where('tenantId', '=', p.tenantId)
+    .where('name', '=', 'Toko Abepura')
+    .execute();
+  expect(rows).toHaveLength(1);
+  // Another request for the same name is refused as before.
+  expect((await call(owner, 'POST', '', { name: 'Toko Abepura', kind: 'store' })).status).not.toBe(
+    201,
+  );
+});
+
 test('the main owner adds a Gudang: its kind, the owner belongs to it, audited, on every device', async () => {
   const { p, storeA, owner } = await setup();
   const device = await seedDevice(h, { tenantId: p.tenantId, storeId: storeA });

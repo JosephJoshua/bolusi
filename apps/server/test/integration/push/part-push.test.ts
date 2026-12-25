@@ -1,5 +1,6 @@
 // The part a servisan waits for came in (owner decision 2026-12-09): its technician is told, on the
-// phones of that store where they are the person now, once per servisan; nobody else is, and a part
+// phones of that store where they are the person now and on their own phone wherever it is kept, once
+// per servisan; nobody else is, and a part
 // nobody waits for, or a servisan back at work, tells nobody. Real PG16 (RLS via appForTenant),
 // FakePushPort (no real Expo).
 import { arrivedPart } from '@bolusi/modules/repair';
@@ -147,7 +148,7 @@ test('the technician of a servisan waiting for the part is told, and nobody else
   expect(port.allSent.map((m) => m.to)).toEqual([tTech]);
   const push = port.allSent[0]!.push;
   expect(push).toMatchObject({
-    data: { category: 'part', route: 'servisan', params: { ticketId } },
+    data: { category: 'part', route: 'servisan', params: { ticketId, storeId: tech.storeId } },
     title: 'Sparepart sudah datang',
     channelId: 'bolusi.part',
   });
@@ -162,6 +163,27 @@ test('another store receiving the same part tells nobody here', async () => {
   const elsewhere = await h.seedStore(tech.tenantId, 'pp-elsewhere');
   await sendPartArrived(deps(), { tenantId: tech.tenantId, storeId: elsewhere, itemIds: [ic] });
   expect(port.allSent).toEqual([]);
+});
+
+test('a technician of two stores is told on their own phone, kept at the other store', async () => {
+  const tech = await h.seedDevice('pp2-tech');
+  const own = await phoneOf(tech);
+  const away = { ...tech, storeId: await h.seedStore(tech.tenantId, 'pp2-away') };
+  await h.db
+    .insertInto('userStores')
+    .values({ tenantId: tech.tenantId, userId: tech.userId, storeId: away.storeId })
+    .execute();
+  const ic = detUuid('item:ic3');
+  const ticketId = await waiting(away, '0201', ic);
+  const at = { tenantId: tech.tenantId, storeId: away.storeId };
+
+  await sendPartArrived(deps(), { ...at, itemIds: [ic] });
+  await sendPriceAnswered(deps(), { ...at, ticketId, userIds: [tech.userId] });
+
+  expect(port.allSent.map((m) => [m.to, m.push.data])).toEqual([
+    [own, { category: 'part', route: 'servisan', params: { ticketId, storeId: away.storeId } }],
+    [own, { category: 'price', route: 'servisan', params: { ticketId, storeId: away.storeId } }],
+  ]);
 });
 
 test('a customer’s price answer tells who asked for it and the technician, each once', async () => {
@@ -184,7 +206,7 @@ test('a customer’s price answer tells who asked for it and the technician, eac
   expect(port.allSent.map((m) => m.to).sort()).toEqual([tTech, tCashier].sort());
   const push = port.allSent[0]!.push;
   expect(push).toMatchObject({
-    data: { category: 'price', route: 'servisan', params: { ticketId } },
+    data: { category: 'price', route: 'servisan', params: { ticketId, storeId: tech.storeId } },
     title: 'Pelanggan menjawab perubahan harga',
     channelId: 'bolusi.price',
   });

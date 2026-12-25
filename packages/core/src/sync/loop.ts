@@ -27,7 +27,7 @@ import { runTransition } from '../state-machines/executor.js';
 import type { SignedOperation } from '@bolusi/schemas';
 import type { Kysely } from 'kysely';
 
-import { syncBackoffDelayMs } from './backoff.js';
+import { SYNC_UNREACHED_DELAY_CAP_MS, syncBackoffDelayMs } from './backoff.js';
 import { runCopyPhase, type CopyPhaseDeps } from './copy.js';
 import { SYNC_LOOP_MACHINE, type SyncLoopEvent, type SyncLoopState } from './loop-machine.js';
 import {
@@ -533,7 +533,8 @@ export class SyncLoop<DB> {
     // results inside a resolved response, not thrown (push.ts).
     this.transition('transport_failure');
     this.failureCount += 1;
-    const delay = syncBackoffDelayMs(this.failureCount);
+    const scheduled = syncBackoffDelayMs(this.failureCount);
+    const delay = isUnreached(error) ? Math.min(scheduled, SYNC_UNREACHED_DELAY_CAP_MS) : scheduled;
     const until = this.options.clock.now() + delay;
     await this.persist({
       lastSyncError: errorCode(error),
@@ -625,6 +626,15 @@ function isTokenRejected(error: unknown): boolean {
     error.code === TOKEN_INVALID_ERROR_CODE &&
     error.status === 401
   );
+}
+
+/**
+ * Did the request end without any answer from the server? `fetch` rejects a dead line with a
+ * `TypeError`; past its deadline a request fails with neither status nor code.
+ */
+function isUnreached(error: unknown): boolean {
+  if (error instanceof SyncTransportError) return error.status === null && error.code === null;
+  return error instanceof TypeError;
 }
 
 /** The label-catalog code for `lastSyncError` (01 §5.2: "last failure, label-catalog code"). */

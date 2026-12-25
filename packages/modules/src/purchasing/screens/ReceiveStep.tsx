@@ -9,7 +9,7 @@
  * sits beside the lines with the line picked banded on it; on a phone each marked line shows its own
  * strip of the page, and the pages open full screen. A line's part is changed on a pick step.
  */
-import { formatMoney, t } from '@bolusi/i18n';
+import { amountDigits, formatMoney, t } from '@bolusi/i18n';
 import {
   Button,
   Chip,
@@ -37,7 +37,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { MAX_UNIT_COST } from '../../inventory/constants.js';
-import { acceptsRupiahText, rupiahDigits, rupiahFieldText } from '../../shared/rupiah.js';
+import { acceptsRupiahText, rupiahFieldText } from '../../shared/rupiah.js';
 import { limitText, useThumbnailState, type ThumbnailLoader } from '../../screen-kit/index.js';
 import { PaperStrip, usePageAspect } from '../../screen-kit/screens/paper-strip.js';
 import { PickStep } from '../../screen-kit/screens/pick.js';
@@ -1041,7 +1041,7 @@ function PriceInput({
         value={rupiahFieldText(form.prices[itemId] ?? '', MAX_UNIT_COST)}
         onChangeText={(next) => {
           if (!acceptsRupiahText(next, MAX_UNIT_COST)) return;
-          form.setPrice(itemId, rupiahDigits(next));
+          form.setPrice(itemId, amountDigits(next));
         }}
         keyboardType="number-pad"
         selectTextOnFocus
