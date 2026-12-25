@@ -52,7 +52,7 @@ describe('the customer page', () => {
     expect(waiting.status).toBe('Selesai diperbaiki');
     expect(JSON.stringify(waiting.steps)).not.toContain('Siap diambil');
     expect(waiting.statusHint).toBe(
-      'HP dapat diambil setelah perubahan harga di bawah ini disepakati.',
+      'HP bisa diambil setelah perubahan harga di bawah ini disepakati.',
     );
   });
 

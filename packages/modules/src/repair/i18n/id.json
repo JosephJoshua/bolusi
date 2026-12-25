@@ -1163,7 +1163,7 @@
       "released": "HP tidak diambil sampai batas waktu. Hubungi toko.",
       "lost": "Mohon maaf, HP Anda tidak ditemukan di toko. Hubungi toko untuk penyelesaiannya.",
       "readyDue": "Bawa nota dan {amount} saat mengambil HP.",
-      "priceFirst": "HP dapat diambil setelah perubahan harga di bawah ini disepakati.",
+      "priceFirst": "HP bisa diambil setelah perubahan harga di bawah ini disepakati.",
       "estimatePast": "Estimasi selesai {date} sudah lewat. Hubungi toko untuk kabar terbaru."
     },
     "pending": {
