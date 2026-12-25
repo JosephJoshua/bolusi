@@ -13,6 +13,7 @@ import { overStock, pickStock } from '../pick-stock.js';
 import { tsales } from '../i18n.js';
 import {
   orderApplyLabel,
+  orderLineMissing,
   orderNote,
   orderFillStatus,
   orderSaidText,
@@ -74,7 +75,7 @@ export function OrderFillDialog({
             <Button
               label={orderApplyLabel(fill)}
               variant="primary"
-              disabled={fill.ready === 0 || fill.busy}
+              disabled={!fill.canApply}
               onClick={() => {
                 fill.apply();
                 onClose();
@@ -197,7 +198,7 @@ function OrderLine({
   readonly onPicked: (pick: CartPick | null) => void;
   readonly testId: string;
 }): React.JSX.Element {
-  const learned = line.found === 'learned' && line.pick?.itemId === line.suggested;
+  const learned = line.found === 'learned' && !line.byHand;
   return (
     <li className="flex flex-col gap-2 py-2" data-testid={testId}>
       <div className="flex items-end gap-4">
@@ -210,8 +211,7 @@ function OrderLine({
             }
             data-testid={`${testId}.name`}
           >
-            {line.pick?.name ??
-              tsales(line.suggested === null ? 'sales.order.notFound' : 'sales.order.leftOut')}
+            {line.pick?.name ?? orderLineMissing(line)}
           </span>
           <span className="text-small text-text-muted">
             {line.pick === null ? (

@@ -24,7 +24,9 @@ import { FRESH_QUESTIONS } from './fresh.js';
 import { clockWithoutLostTime, patient, withLostTime, type Try } from './patient.js';
 import { FILE_QUESTIONS, fileOf } from './files.js';
 import { PHOTO_QUESTIONS, photoOf } from './photos.js';
-import { QUESTIONS, TAP, type Question } from './questions.js';
+import { QUESTIONS, SAVE, TAP, type Question } from './questions.js';
+import { SHOP_QUESTIONS } from './shop-questions.js';
+import { seedShopRecords } from './shop-records.js';
 import { FRESH_SHOP, SHOP, seedWorld } from './world.js';
 
 const RP_PER_USD = 17_000;
@@ -50,9 +52,17 @@ const keyed: AiProviders = {
 
 /** `AI_EVAL_MODEL=gemini-3.8-flash` judges that model alone, waiting out a busy provider; `AI_EVAL_ONLY=stok` picks questions. */
 const only = process.env['AI_EVAL_ONLY'];
-/** `AI_EVAL_SET=fresh` asks another shop's questions, never tuned against: the honest score. */
-const fresh = process.env['AI_EVAL_SET'] === 'fresh';
-const questions = fresh ? FRESH_QUESTIONS : [...QUESTIONS, ...PHOTO_QUESTIONS, ...FILE_QUESTIONS];
+/**
+ * `AI_EVAL_SET=fresh` asks another shop's questions, never tuned against: the honest score; `shop`
+ * asks about bank money, outside repairs, THR, hours and more, in the first shop with those added.
+ */
+const set = process.env['AI_EVAL_SET'];
+const fresh = set === 'fresh';
+const questions = fresh
+  ? FRESH_QUESTIONS
+  : set === 'shop'
+    ? SHOP_QUESTIONS
+    : [...QUESTIONS, ...PHOTO_QUESTIONS, ...FILE_QUESTIONS];
 const first = process.env['AI_EVAL_MODEL'] as AiModelId | undefined;
 const tries: Try[] = [];
 const outside = first === undefined ? null : candidate(first);
@@ -187,6 +197,21 @@ test('Tanya AI answers the shop’s questions', async () => {
   });
   try {
     const world = await seedWorld(h, fresh ? FRESH_SHOP : SHOP);
+    if (set === 'shop') {
+      const [first, second] = SHOP.technicians[0]!;
+      const item = 'LCD Samsung A55';
+      await seedShopRecords(h.idb.db, {
+        tenantId: world.tenantId,
+        stores: [world.storeIds[0]!, world.storeIds[1]!],
+        storeNames: [SHOP.stores[0]!, SHOP.stores[1]!],
+        owner: world.owner,
+        staff: [first, second].map(
+          (name) => [...world.users].find(([, known]) => known === name)![0],
+        ) as [string, string],
+        item: { id: world.items.get(item)!, name: item },
+        now: SHOP.now,
+      });
+    }
     await h.idb.db
       .insertInto('aiLimits')
       .values({
@@ -229,6 +254,24 @@ test('Tanya AI answers the shop’s questions', async () => {
         let last: Awaited<ReturnType<typeof askOnce>> | undefined;
         const turns = typeof one.ask === 'string' ? [one.ask] : one.ask;
         for (const [at, turn] of turns.entries()) {
+          if (turn === SAVE) {
+            const draft = last?.res?.drafts?.[0];
+            if (draft?.kind !== 'money.cost' || last?.res?.turnId === undefined) continue;
+            await h.idb.db
+              .insertInto('moneyEntries')
+              .values({
+                id: last.res.turnId,
+                tenantId: world.tenantId,
+                storeId: world.storeIds[0]!,
+                kind: 'cash_moved',
+                amount: String(draft.amountRp),
+                reason: draft.reason,
+                createdAt: String(h.clock.now()),
+                createdBy: person,
+              })
+              .execute();
+            continue;
+          }
           // TAP: the first choice of the question it asked back.
           const question =
             turn === TAP ? (last?.res?.choices?.[0]?.label ?? '(nothing asked back)') : turn;

@@ -796,7 +796,8 @@
         "returned": "Servisan diambil",
         "cancelled": "Servisan batal",
         "open": "Servisan di toko",
-        "late": "Servisan terlambat"
+        "late": "Servisan terlambat",
+        "unrepairable": "Tidak bisa diperbaiki"
       },
       "money": {
         "payments": "Pembayaran masuk",
@@ -804,7 +805,9 @@
         "costs": "Biaya toko",
         "income": "Uang masuk lain",
         "cash": "Uang tunai di laci",
-        "profit": "Untung rugi"
+        "profit": "Untung rugi",
+        "bankFees": "Potongan dan biaya bank",
+        "owed": "Belum dibayar pelanggan"
       },
       "inventory": {
         "used": "Sparepart terpakai",
@@ -821,10 +824,12 @@
         "gudangOwed": "Utang toko ke Gudang"
       }
     },
+    "questionLong": "Terlalu panjang. Hanya {count} huruf pertama yang dikirim.",
     "failure": {
       "offline": "Tidak ada internet. Sambungkan dulu.",
       "denied": "Anda belum bisa menggunakan Tanya AI. Minta izin pemilik.",
       "budget": "Batas biaya AI bulan ini sudah habis.",
+      "off": "Tanya AI belum aktif untuk usaha ini.",
       "unavailable": "AI sedang tidak bisa menjawab. Coba lagi nanti."
     },
     "example": {
@@ -920,7 +925,7 @@
       "evening": "Selamat malam!",
       "checking": "Memeriksa toko Anda…",
       "nothing": "Tidak ada yang mendesak sekarang.",
-      "more": "Lihat semua di ringkasan",
+      "more": "Lihat semua",
       "approval": "Perlu persetujuan Anda",
       "learned": "Baru diingat",
       "examples": "Contoh pertanyaan",
@@ -962,6 +967,7 @@
         "offline": "Tidak ada internet. Sambungkan dulu.",
         "budget": "Batas biaya AI bulan ini sudah habis.",
         "denied": "Anda belum bisa menggunakan Tanya AI. Minta izin pemilik.",
+        "off": "Tanya AI belum aktif untuk usaha ini.",
         "unavailable": "Suara gagal dibaca. Coba lagi nanti."
       }
     },
@@ -1037,7 +1043,12 @@
       "customers": "pelanggan",
       "whatsApp": "WhatsApp pelanggan",
       "file": "dokumen yang dikirim",
-      "filePrices": "harga di dokumen"
+      "filePrices": "harga di dokumen",
+      "accountMoney": "uang di rekening",
+      "outsideJobs": "servis di luar",
+      "stockRequests": "permintaan barang antar toko",
+      "storeHours": "jam buka toko",
+      "schedules": "jadwal karyawan"
     },
     "list": {
       "inChat": "chat {name}",
@@ -1083,7 +1094,12 @@
         "changes": "Riwayat perubahan",
         "customers": "Pelanggan",
         "whatsApp": "WhatsApp pelanggan",
-        "filePrices": "Harga di dokumen"
+        "filePrices": "Harga di dokumen",
+        "accountMoney": "Uang di rekening",
+        "outsideJobs": "Servis di luar",
+        "stockRequests": "Permintaan barang",
+        "storeHours": "Jam buka toko",
+        "schedules": "Jadwal karyawan"
       },
       "done": "Selesai",
       "lastHere": "Terakhir datang {day}",
@@ -1105,7 +1121,8 @@
         "you": "Anda"
       },
       "unanswered": "Belum dibalas di WhatsApp",
-      "chatWith": "WhatsApp dengan {name}"
+      "chatWith": "WhatsApp dengan {name}",
+      "outside": "HP di {name}"
     },
     "openScreen": "Buka {name}",
     "backTo": "Kembali ke Tanya AI",
@@ -1211,6 +1228,24 @@
       "empty": "Dokumen ini kosong.",
       "tooLarge": "Dokumen terlalu besar. Kirim bagian yang perlu saja.",
       "drop": "Lepaskan foto atau dokumen di sini"
+    },
+    "row": {
+      "noTechnician": "Belum ada teknisi",
+      "noBrand": "Tanpa merek",
+      "rest": {
+        "item": "{count} sparepart lain",
+        "brand": "{count} merek lain",
+        "supplier": "{count} supplier lain"
+      }
+    },
+    "newerDraft": "Perbarui aplikasi untuk membuka formulir ini.",
+    "dropped": "Tidak jadi disimpan.",
+    "drop": "Tidak jadi",
+    "dropConfirm": "Tidak jadi menyimpan ini?",
+    "dropConfirmBody": "Setelah itu, ini tidak bisa disimpan lagi.",
+    "dropFailed": {
+      "offline": "Tidak ada internet. Ini belum dibatalkan.",
+      "failed": "Ini belum dibatalkan. Coba lagi."
     }
   },
   "charts": {
@@ -1269,6 +1304,7 @@
     "more": "{amount} lebih banyak dari {than}",
     "less": "{amount} lebih sedikit dari {than}",
     "same": "Sama dengan {than}",
+    "whole": "{than}, sehari penuh: {amount}",
     "returned": "{count} sudah diambil",
     "late": "{count} terlambat",
     "low": "{count} perlu dipesan",
@@ -1296,7 +1332,7 @@
     "failure": {
       "offline": "Tidak ada internet.",
       "denied": "Anda tidak bisa membuka Beranda.",
-      "unavailable": "Angka gagal dibuka. Coba lagi."
+      "unavailable": "Angka gagal diperbarui. Coba lagi."
     },
     "empty": "Belum ada angka di sini.",
     "savedCharts": "Grafik tersimpan",
@@ -1317,6 +1353,11 @@
       "at": "Harga beli {parts} diisi dari perangkat {stores}.",
       "named": "Sparepart: {parts}.",
       "and": "{first} dan {last}"
+    },
+    "none": {
+      "today": "Angka hari ini belum ada",
+      "week": "Angka minggu ini belum ada",
+      "month": "Angka bulan ini belum ada"
     }
   },
   "ahead": {
@@ -1426,6 +1467,7 @@
       "otherDay": "Tanggal gajian lain",
       "dayExample": "Contoh: 25",
       "dayBad": "Isi tanggal 1 sampai 30.",
+      "dayLast": "Untuk tanggal 31, pilih \"Akhir bulan\".",
       "slip": "Gaji yang terlambat tetap dihitung.",
       "safe": "Batas aman",
       "safeHint": "Sisa uang paling sedikit yang dijaga. Kosongkan jika tidak perlu.",
@@ -2127,7 +2169,8 @@
       "waiting": "Menunggu dikirim",
       "sent": "Terkirim",
       "read": "Dibaca",
-      "refused": "Pesan tidak terkirim"
+      "refused": "Pesan tidak terkirim",
+      "uploading": "{what} masih dikirim"
     },
     "refused": {
       "notMember": "Anda sudah bukan anggota chat ini.",
@@ -2140,17 +2183,18 @@
     "retry": "Kirim ulang",
     "discard": "Hapus",
     "notDone": {
-      "edit": "Perubahan “{text}” gagal disimpan.",
-      "delete": "Pesan “{text}” gagal dihapus.",
+      "edit": "Gagal disimpan: perubahan “{text}”.",
+      "delete": "Gagal dihapus: pesan “{text}”.",
       "deletePlain": "Pesan tidak terhapus.",
-      "create": "Grup “{title}” gagal dibuat.",
-      "rename": "Nama grup “{title}” gagal disimpan.",
+      "create": "Gagal dibuat: grup “{title}”.",
+      "rename": "Gagal disimpan: nama grup “{title}”.",
       "add": "Gagal menambahkan {names} ke “{title}”.",
       "remove": "Gagal mengeluarkan {name} dari “{title}”.",
       "leave": "Gagal keluar dari “{title}”.",
-      "open": "Chat dengan {name} gagal dibuka.",
-      "send": "Pesan “{text}” gagal dikirim. Anda bukan anggota chat ini.",
-      "seen": "Mengerti"
+      "open": "Gagal dibuka: chat dengan {name}.",
+      "send": "Gagal dikirim: pesan “{text}”. Anda bukan anggota “{title}”.",
+      "seen": "Mengerti",
+      "sendPlain": "Gagal dikirim: pesan “{text}”. Anda bukan anggota chat itu."
     },
     "waitingNote": "{count} pesan menunggu internet",
     "older": "Lihat pesan sebelumnya",
@@ -2402,6 +2446,15 @@
       "noneHint": "Buka menu pesan, lalu pilih “Jadikan tugas”.",
       "open": "Buka pesan",
       "count": "{count} tugas untuk Anda"
-    }
+    },
+    "written": {
+      "time": "Ditulis {time}",
+      "yesterday": "Ditulis kemarin, {time}",
+      "day": "Ditulis {day}, {time}"
+    },
+    "draft": "Draf: {text}",
+    "peerGone": "{name} sudah tidak aktif. Pesan baru tidak bisa dikirim.",
+    "keptHere": "{count} pesan menunggu internet. Pesan hanya dikirim saat Anda masuk di perangkat ini.",
+    "newestCount": "{count} pesan baru"
   }
 }

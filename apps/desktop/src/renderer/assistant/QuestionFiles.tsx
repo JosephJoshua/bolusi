@@ -1,6 +1,10 @@
 // The PDF, Excel and CSV files of a question to Tanya AI on the PC: waiting over the field and beside
 // the question; and what goes with a question as a whole, where it comes from and why some cannot.
-import { assistantFailure, fileDetail } from '@bolusi/device/models/assistant/model';
+import {
+  ASSISTANT_QUESTION_MAX,
+  assistantFailure,
+  fileDetail,
+} from '@bolusi/device/models/assistant/model';
 import { t } from '@bolusi/i18n';
 import type {
   ChatFiles,
@@ -9,6 +13,7 @@ import type {
   PickedFile,
   QuestionFile,
 } from '@bolusi/modules/screen-kit';
+import { Warned } from '@bolusi/modules/screen-kit/desktop/draft-card';
 import { ASK_ATTACHED_MAX, ASK_FILE_MAX_BYTES } from '@bolusi/schemas';
 import { IconButton, Menu, Spinner } from '@bolusi/ui-web';
 import {
@@ -73,10 +78,12 @@ export function StagedNotes({
   photos,
   files,
   full,
+  long,
 }: {
   readonly photos: ChatPhotos;
   readonly files: ChatFiles;
   readonly full: boolean;
+  readonly long: boolean;
 }): React.JSX.Element | null {
   const trouble = photos.failed
     ? t('auth.chat.photo.failed')
@@ -88,6 +95,13 @@ export function StagedNotes({
       <p className="text-small text-danger" role="status" data-testid={`${TEST_ID}.staged.failed`}>
         {trouble}
       </p>
+    );
+  }
+  if (long) {
+    return (
+      <div role="status" data-testid={`${TEST_ID}.question.long`}>
+        <Warned said={t('auth.assistant.questionLong', { count: ASSISTANT_QUESTION_MAX })} />
+      </div>
     );
   }
   return full ? (

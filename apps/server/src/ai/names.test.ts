@@ -33,3 +33,16 @@ test('a mark still being written is held back', () => {
   }
   expect(names.revealSoFar('Punya [[P12]]')).toBe('Punya Maria');
 });
+
+test('in what somebody typed, a customer is a mark in any case, whole or a part, and so is a number', () => {
+  const names = new NameBook();
+  names.mark('Maria Kambu');
+  const typed = 'titipan MARIA kambu, telp 0812-3456-7890, rek 1234567890, harga 1.250.000, 2 unit';
+  const read = names.hideTyped(typed, ['Maria Kambu']);
+  expect(read).not.toMatch(/maria|kambu|3456/i);
+  expect(read).toContain('harga 1.250.000, 2 unit');
+  expect(names.reveal(read)).toBe(typed);
+  expect(names.hideTyped('kata maria besok', ['Maria Kambu'])).not.toContain('maria');
+  // What a shop is called by is no name.
+  expect(names.hideTyped('beli di toko itu', ['Toko Jaya'])).toBe('beli di toko itu');
+});

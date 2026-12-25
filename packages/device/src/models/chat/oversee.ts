@@ -123,7 +123,12 @@ export function overseenEntries(
     storeId: conversation.storeId,
     title: conversation.title,
     createdAt: 0,
-    members: conversation.memberIds.map((userId) => ({ userId, admin: false, readSeq: 0 })),
+    members: conversation.memberIds.map((userId) => ({
+      userId,
+      admin: false,
+      readSeq: 0,
+      active: true,
+    })),
     lastSeq: messages[messages.length - 1]?.seq ?? 0,
     unread: 0,
     muted: false,

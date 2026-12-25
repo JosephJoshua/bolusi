@@ -83,7 +83,7 @@ for (const [width, height] of [
     await check(`list-${size}`);
 
     await setup.getByTestId('repair.desk.attention.setup.oldDebts').click();
-    await expect(page.getByTestId('repair.desk.opening')).toBeVisible();
+    await expect(page.getByTestId('repair.desk.opening')).toBeInViewport();
     await page.getByTestId('nav.attention').click();
     await setup.getByTestId('repair.desk.attention.setup.items').click();
     await expect(page.getByTestId('inventory.desk.empty.olsera')).toBeVisible();

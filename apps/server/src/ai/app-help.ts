@@ -87,6 +87,8 @@ export const SCREENS_TOLD = APP_SCREENS.map((screen) => `${screen} (${ABOUT[scre
 /** The most said about one screen, and about each other one the words are found on. */
 const SCREEN_CHARS = 4500;
 const FOUND_CHARS = 700;
+/** The most of one part: a whole page is not told at the cost of the forms it opens. */
+export const PART_CHARS = 1500;
 const FOUND_MAX = 4;
 /** A line this long explains more than the screen's use. */
 const LABEL_CHARS = 160;
@@ -105,7 +107,8 @@ export interface ScreenTold {
   /** Work on the screen that this person may not do, as the job editor says it, with the jobs that may. */
   readonly onlyOthersMay?: readonly string[];
   /**
-   * What is written on it, one line for each part (a page, a form, a question before something):
+   * What is written on it, one line for each part (a page, a form, a question before something); the
+   * steps of one task are on one line:
    * `[Simpan]` is pressed, `Nama: ___` is filled in. None when they may not open it.
    */
   readonly labels: readonly string[];
@@ -114,32 +117,89 @@ export interface ScreenTold {
 const fold = (text: string): string =>
   text.toLocaleLowerCase('id').replace(/[^\p{L}\p{N}]+/gu, ' ');
 
-/** What a part of a screen says: its labels, a value it fills in shown as "…". */
-function partText(line: string, said: Set<string>): string {
+const isPressed = (label: string): boolean => label.startsWith('[');
+
+/**
+ * What a part of a screen says, label by label: a value it fills in shown as "…". Said again, a label
+ * stands once, but the button that ends the part stays where it ends it.
+ */
+export function partLabels(line: string): string[] {
   const words = appWords();
-  return line
-    .split(' ')
-    .flatMap((label) => {
-      const [, kind = '', key = ''] = /^([!=#]?)(.+)$/.exec(label) ?? [];
-      const raw: unknown = words.getResource('id', 'translation', key);
-      if (typeof raw !== 'string') return [];
-      const text = raw.replace(/\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/g, '…').trim();
-      // Little more than a value it fills in: there is nothing to look for on the screen.
-      const bare = text.includes('…') && (text.match(/\p{L}{2,}/gu) ?? []).length < 2;
-      if (bare || text.length > LABEL_CHARS || !/\p{L}/u.test(text) || said.has(text)) return [];
-      said.add(text);
-      return [kind === '!' ? `[${text}]` : kind === '=' ? `${text}: ___` : text];
-    })
-    .join(' | ');
+  const labels = line.split(' ').flatMap((label) => {
+    const [, kind = '', key = ''] = /^([!=#]?)(.+)$/.exec(label) ?? [];
+    const raw: unknown = words.getResource('id', 'translation', key);
+    if (typeof raw !== 'string') return [];
+    const text = raw.replace(/\{[^{}]*(?:\{[^{}]*\}[^{}]*)*\}/g, '…').trim();
+    // Little more than a value it fills in: there is nothing to look for on the screen. A button
+    // says what it does with one word ("Bayar …").
+    const least = kind === '!' ? 1 : 2;
+    const bare = text.includes('…') && (text.match(/\p{L}{2,}/gu) ?? []).length < least;
+    if (bare || text.length > LABEL_CHARS || !/\p{L}/u.test(text)) return [];
+    return [kind === '!' ? `[${text}]` : kind === '=' ? `${text}: ___` : text];
+  });
+  const ends = labels.map(isPressed).lastIndexOf(true);
+  return labels.filter((label, at) =>
+    label === labels[ends] ? at === ends : labels.indexOf(label) === at,
+  );
 }
 
-/** How many of the words a text holds. */
+/** Words that say little of what a label is about, though which label says them all tells it. */
+const FILLERS = new Set(
+  'tidak bisa belum yang di ke dari untuk dan atau cara bagaimana mana saya ini itu ada hp'.split(
+    ' ',
+  ),
+);
+const FOUND_WEIGHT = 10;
+
+/** What to look for, "dapat" written "bisa" as the screens write it: each word, and what was said whole. */
+const wordsToFind = (words: readonly string[]): string[] => [
+  ...new Set(
+    words
+      .map((said) =>
+        fold(said)
+          .trim()
+          .replace(/\bdapat\b/g, 'bisa'),
+      )
+      .flatMap((said) => [said, ...said.split(' ')])
+      .filter((word) => word !== ''),
+  ),
+];
+
+/** How much of the words a text holds; under FOUND_WEIGHT it holds none that says what it is about. */
 const hits = (text: string, words: readonly string[]): number => {
   const folded = fold(text);
-  return words.filter((word) => folded.includes(word)).length;
+  return words
+    .filter((word) => folded.includes(word))
+    .reduce((sum, word) => sum + (FILLERS.has(word) ? 1 : FOUND_WEIGHT), 0);
 };
+const finds = (text: string, words: readonly string[]): boolean =>
+  hits(text, words) >= FOUND_WEIGHT;
 
-/** The parts of a screen, those that say the words first, up to a length. */
+/**
+ * A part's labels up to a length, in its own order: the button that ends it always, then those that
+ * say the words before others. Nothing where there is no room for that button.
+ */
+export function cutPart(
+  labels: readonly string[],
+  words: readonly string[],
+  limit: number,
+): string {
+  let left = limit;
+  const kept = new Set<number>();
+  const ends = labels.map(isPressed).lastIndexOf(true);
+  const rank = (one: { readonly at: number; readonly found: boolean }): number =>
+    one.at === ends ? 2 : Number(one.found);
+  for (const { at } of labels
+    .map((label, at) => ({ at, found: finds(label, words) }))
+    .sort((a, b) => rank(b) - rank(a) || a.at - b.at)) {
+    left -= labels[at]!.length + 3;
+    if (left < 0) break;
+    kept.add(at);
+  }
+  return labels.filter((_, at) => kept.has(at)).join(' | ');
+}
+
+/** The parts of a screen, those with the label that says most of the words first, up to a length. */
 function labelsOf(
   screen: AppScreen,
   app: App,
@@ -147,22 +207,42 @@ function labelsOf(
   limit: number,
   onlyFound: boolean,
 ): { readonly labels: readonly string[]; readonly best: number; readonly often: number } {
-  const said = new Set<string>();
   const parts = SCREEN_LABELS[screen][app]
-    .map((line) => partText(line, said))
-    .filter((text) => text !== '')
-    .map((text, at) => ({ text, at, found: hits(text, words) }));
-  const best = Math.max(0, ...parts.map((part) => part.found));
+    .map(partLabels)
+    .filter((part) => part.length > 0)
+    .map((part, at) => {
+      const said = part.map((label) => hits(label, words));
+      const found = Math.max(...said);
+      return { part, at, found, twice: said.filter((one) => one === found).length > 1 };
+    })
+    .map(({ part, at, found, twice }) => ({
+      part,
+      at,
+      found,
+      twice,
+      // A form names its task twice, over it and on its button; a list of states names it once.
+      does: part.some((label) => /^\[|: ___$/.test(label)),
+      about: part.filter((label) => finds(label, words)).length / part.length,
+    }));
+  const most = Math.max(0, ...parts.map((part) => part.found));
+  const best = most >= FOUND_WEIGHT ? most : 0;
   // Among screens that say all the words, the one that says them most is the one about them.
-  const lines = parts.flatMap(({ text }) => text.split(' | '));
-  const often = lines.filter((line) => hits(line, words) > 0).length;
+  const often = parts.flatMap(({ part }) => part).filter((label) => finds(label, words)).length;
   const labels: string[] = [];
   let left = limit;
-  for (const { text } of parts
-    .filter((part) => !onlyFound || part.found === best)
-    .sort((a, b) => b.found - a.found || a.at - b.at)) {
-    if (left <= 0) break;
-    labels.push(text.slice(0, left));
+  for (const { part } of parts
+    .filter(({ found }) => !onlyFound || found === most)
+    .sort(
+      (a, b) =>
+        b.found - a.found ||
+        Number(b.twice) - Number(a.twice) ||
+        Number(b.does) - Number(a.does) ||
+        b.about - a.about ||
+        a.at - b.at,
+    )) {
+    const text = cutPart(part, words, Math.min(left, PART_CHARS));
+    if (text === '') break;
+    labels.push(text);
     left -= text.length;
   }
   return { labels, best, often };
@@ -290,7 +370,7 @@ export async function appHelp(
       labels: open ? labels : [],
     };
   };
-  const looked = words.map(fold).filter((word) => word.trim() !== '');
+  const looked = wordsToFind(words);
   const found = (except: AppScreen | null): ScreenTold[] =>
     APP_SCREENS.filter((one) => one !== except)
       .map((one) => ({
@@ -298,7 +378,7 @@ export async function appHelp(
         ...labelsOf(one, app, looked, FOUND_CHARS, true),
         named: hits(screenTitle(one, app), looked),
       }))
-      .filter(({ best, named }) => best + named > 0)
+      .filter(({ best, named }) => best > 0 || named >= FOUND_WEIGHT)
       // Where they can go themselves comes first.
       .sort(
         (a, b) =>
@@ -312,7 +392,7 @@ export async function appHelp(
   const { labels, best } = labelsOf(screen, app, looked, SCREEN_CHARS, false);
   const wordsAreOn = looked.length > 0 && best === 0 ? found(screen) : [];
   const one = told(screen, labels);
-  const refused = (one.onlyOthersMay ?? []).filter((work) => hits(work.split(':')[0]!, looked) > 0);
+  const refused = (one.onlyOthersMay ?? []).filter((work) => finds(work.split(':')[0]!, looked));
   return {
     ...(refused.length === 0 ? {} : { theyMayNotDo: refused }),
     screens: [one],

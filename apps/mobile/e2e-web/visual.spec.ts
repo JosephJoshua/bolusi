@@ -732,8 +732,11 @@ test('Tanya AI: asking back, stopping, rating and the history of conversations',
   await page.getByTestId('assistant-choice-0').click();
   await expect(page.getByTestId('assistant-composer.stop')).toBeVisible();
   await check(page, 'screens', 'assistant-asking');
-  await page.getByTestId('assistant-composer.stop').click();
-  await expect(page.getByTestId('assistant-stopped')).toBeVisible();
+  // Stop listens a second after sending, once a tap on it cannot be the end of a double tap.
+  await expect(async () => {
+    await page.getByTestId('assistant-composer.stop').click({ timeout: 200 });
+    await expect(page.getByTestId('assistant-stopped')).toBeVisible({ timeout: 100 });
+  }).toPass({ intervals: [50], timeout: 5_000 });
   await page.waitForTimeout(800);
   await expect(page.getByTestId('assistant-answer')).toHaveCount(1);
   await check(page, 'screens', 'assistant-stopped');
@@ -964,7 +967,7 @@ test('Tanya AI: a figure is kept on Beranda, and Beranda takes one off after ask
   await expect(page.getByTestId('beranda-summary-look')).toHaveCount(3);
   await expect(page.getByTestId('beranda-summary')).toContainText('1 lagi');
   // Today's cards lead, each said against last Monday.
-  await expect(page.getByTestId('assistant-comparison-payments')).toContainText('dari Senin lalu');
+  await expect(page.getByTestId('assistant-comparison-payments')).toContainText('Senin lalu');
   await check(page, 'screens', 'beranda-today');
   await page.getByTestId('assistant-figure-owed').scrollIntoViewIfNeeded();
   await expect(page.getByTestId('assistant-aside-owed')).toContainText('lewat jatuh tempo');

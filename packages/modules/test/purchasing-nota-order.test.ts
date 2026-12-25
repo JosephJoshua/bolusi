@@ -1,5 +1,5 @@
 // "Pesanan dari foto nota": the lines AI read off a nota become an order's lines, each matched to a
-// part of Barang, every part taken once, and anything unsure left for the person to check.
+// part of Barang, lines of one part added up, and anything unsure left for the person to check.
 import type { NotaLine, ReadNotaRes } from '@bolusi/schemas';
 import { describe, expect, test } from 'vitest';
 
@@ -68,14 +68,72 @@ describe('a nota read into an order', () => {
     expect(known[0]).toMatchObject({ item: PARTS[2], found: 'words', check: false });
   });
 
-  test('a part is taken once, by the line that fits it best; the other is left to pick', async () => {
+  test('lines plainly one part add up; one that only may be it is left to pick', async () => {
     const lines = await matchNotaOrder(
-      [page([line('lcd iphone 11'), line('lcd iphone 11 incell hitam')])],
+      [
+        page([
+          line('lcd iphone 11'),
+          line('lcd iphone 11 incell hitam'),
+          line('lcd ip 11 inc hitam', { qty: 3 }),
+        ]),
+      ],
       sources(),
     );
-    expect(lines[1]).toMatchObject({ item: PARTS[0], check: false });
-    expect(lines[0]!.item?.id).not.toBe('lcd');
-    expect(notaOrderLines(lines).filter((one) => one.itemId === 'lcd')).toHaveLength(1);
+    expect(lines.map((one) => [one.item?.id ?? null, one.check])).toEqual([
+      [null, true],
+      ['lcd', false],
+      ['lcd', false],
+    ]);
+    expect(notaOrderLines(lines)).toMatchObject([{ itemId: 'lcd', qty: 5 }]);
+  });
+
+  test('a line said the same on two pages is marked until a person picks its part or leaves one out', async () => {
+    const twice = await matchNotaOrder(
+      [
+        page([line('baterai samsung a55'), line('kd-1'), line('kd-2')]),
+        page([line('baterai  samsung a55'), line('kd-3'), line('kd-4')]),
+      ],
+      sources(),
+    );
+    const marks = (lines: typeof twice) =>
+      lines.filter((one) => one.item !== null).map((one) => [one.repeats, one.check]);
+    expect(marks(twice)).toEqual([
+      [true, true],
+      [false, false],
+    ]);
+    // A whole page said twice is said of the page.
+    const again = page([line('baterai samsung a55')]);
+    expect(marks(await matchNotaOrder([again, again], sources()))).toEqual([
+      [false, false],
+      [false, false],
+    ]);
+    const both = chooseNotaOrderItem(twice, '0.0', PARTS[1]!);
+    expect(marks(both)).toEqual([
+      [false, false],
+      [false, false],
+    ]);
+    expect(notaOrderLines(both)).toMatchObject([{ itemId: 'bat', qty: 4 }]);
+    const single = chooseNotaOrderItem(twice, '1.0', null);
+    expect(marks(single)).toEqual([[false, false]]);
+    expect(notaOrderLines(single)).toMatchObject([{ itemId: 'bat', qty: 2 }]);
+    // Its part picked before the second photo came settles nothing of it.
+    expect(chooseNotaOrderItem(twice, '0.0', PARTS[1]!, false)[0]).toMatchObject({
+      repeats: true,
+      check: true,
+    });
+  });
+
+  test('another model than the search offers, or a count in packs, wants a look', async () => {
+    const lines = await matchNotaOrder(
+      [page([line('kamera belakang redmi note 11'), line('1 lusin baterai samsung a55')])],
+      sources([['kamera belakang redmi note 11', 'cam']]),
+    );
+    expect(lines.map((one) => [one.item?.id, one.check, one.packs])).toEqual([
+      ['cam', true, false],
+      ['bat', true, true],
+    ]);
+    const unknown = await matchNotaOrder([page([line('lcd iphone 12 incell')])], sources());
+    expect(unknown[0]).toMatchObject({ item: null, check: true });
   });
 
   test('a line read unclearly, or whose count was not read, is marked even when its part is sure', async () => {
@@ -109,19 +167,22 @@ describe('a nota read into an order', () => {
     });
   });
 
-  test('the person moves a part to another line or leaves a line out', async () => {
+  test('the person’s part takes over a guess, adds to a sure line, or is left out', async () => {
     const lines = await matchNotaOrder(
-      [page([line('baterai samsung a55'), line('kd-7781 ori')])],
+      [page([line('baterai samsung a55 ori'), line('kd-7781 ori'), line('tempered glass 9d')])],
       sources(),
     );
+    expect(lines[0]).toMatchObject({ item: PARTS[1], check: true });
     const moved = chooseNotaOrderItem(lines, '0.1', PARTS[1]!);
     expect(moved.map((one) => [one.item?.id ?? null, one.check])).toEqual([
       [null, true],
       ['bat', false],
+      ['tg', false],
     ]);
+    const added = chooseNotaOrderItem(moved, '0.1', PARTS[3]!);
+    expect(notaOrderLines(added)).toMatchObject([{ itemId: 'tg', qty: 4 }]);
     const out = chooseNotaOrderItem(moved, '0.0', null);
     expect(out[0]).toMatchObject({ item: null, check: false });
-    expect(notaOrderLines(out).map((one) => one.itemId)).toEqual(['bat']);
   });
 });
 

@@ -161,6 +161,7 @@ function fakeMediaClient(
     keepPickedDocument: () => Promise.reject(new Error('not used')),
     keepDocument: () => Promise.reject(new Error('not used')),
     hasLocal: () => Promise.resolve(true),
+    sendForReading: () => Promise.resolve(),
     attach: () => Promise.resolve(),
     // The captured file is encrypted at rest; rendering it goes through a decrypted copy.
     loadForRender: (ref) =>

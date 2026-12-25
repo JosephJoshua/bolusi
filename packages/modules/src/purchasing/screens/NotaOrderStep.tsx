@@ -36,6 +36,8 @@ import {
   type NotaOrderResult,
 } from '../nota-order-fill.js';
 import type { NotaOrderItem, NotaOrderLine } from '../nota-order.js';
+import { useRemovePage } from './remove-page.js';
+import { RepeatNotice, useRepeatAsk } from './repeat-page.js';
 
 export function NotaOrderStep({
   chrome,
@@ -54,6 +56,8 @@ export function NotaOrderStep({
 }): React.JSX.Element {
   const fill = useNotaOrderFill(supplierId);
   const [picking, setPicking] = useState<NotaOrderLine | null>(null);
+  const removal = useRemovePage(fill.remove, testID);
+  const filling = useRepeatAsk(fill.repeat, 'order', () => onDone(fill.result()), testID);
   // The step is for a photo: the camera opens at once, and the screen waits behind it.
   const opened = useRef(false);
   const { take } = fill;
@@ -86,13 +90,14 @@ export function NotaOrderStep({
       onBack={onCancel}
       // Until a page is taken, taking it is the step.
       primaryLabel={none ? tp('purchasing.notaOrder.take') : notaOrderApplyLabel(fill)}
-      onPrimary={none ? fill.take : () => onDone(fill.result())}
+      onPrimary={none ? fill.take : filling.go}
       primaryDisabled={none ? !fill.canTake : fill.ready === 0 || fill.busy}
       // Lines that stay out, said over the button so none is dropped unseen.
       question={none ? undefined : (notaOrderSkippedNote(fill) ?? undefined)}
       busy={fill.runner.busy}
       errorCode={fill.runner.errorCode}
       onClearError={fill.runner.clearError}
+      overlay={filling.sheet ?? removal.sheet}
       testID={testID}
     >
       {none ? (
@@ -119,7 +124,7 @@ export function NotaOrderStep({
                 <TextButton
                   label={tp('purchasing.form.remove')}
                   accessibilityLabel={tp('purchasing.notaOrder.removePage', { number: i + 1 })}
-                  onPress={() => fill.remove(page.mediaId)}
+                  onPress={() => removal.ask({ ...page, number: i + 1 })}
                   edge="end"
                   testID={`${testID}.page.${String(i + 1)}.remove`}
                 />
@@ -137,6 +142,9 @@ export function NotaOrderStep({
               />
             </View>
           ) : null}
+          {fill.repeat === null ? null : (
+            <RepeatNotice repeat={fill.repeat} onRemove={removal.ask} testID={`${testID}.repeat`} />
+          )}
           {status.text === null ? null : (
             <View style={styles.status}>
               <Text

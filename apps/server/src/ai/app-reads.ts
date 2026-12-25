@@ -123,7 +123,7 @@ export function appReads({ db, person }: ToolRun): AppReads {
     holds,
     async read(query, storeId, input) {
       if (!holds(query.permission, storeId)) {
-        throw new ToolRefusal('This person is not allowed to read this.');
+        throw new ToolRefusal('Bolusi records this, but this person is not allowed to read it.');
       }
       return readQuery(db, query, input, {
         tenantId: person.tenantId,

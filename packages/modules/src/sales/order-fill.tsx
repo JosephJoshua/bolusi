@@ -53,6 +53,11 @@ export interface OrderFill {
   readonly lines: readonly OrderFillLine[];
   /** Something is still being read or matched. */
   readonly busy: boolean;
+  /**
+   * The lines read so far may go in the cart: a screenshot still on its way holds nothing up, and
+   * the note says it stays out.
+   */
+  readonly canApply: boolean;
   readonly setQty: (key: string, qty: number) => void;
   /** Change the item, or leave the line out (null). */
   readonly choose: (key: string, pick: CartPick | null) => void;
@@ -222,6 +227,8 @@ export function useOrderFill(sale: Pick<Sale, 'customer' | 'addLines'>): OrderFi
     reset();
   };
 
+  const ready = lines.filter((line) => line.pick !== null).length;
+
   return {
     available,
     text,
@@ -244,8 +251,11 @@ export function useOrderFill(sale: Pick<Sale, 'customer' | 'addLines'>): OrderFi
         ),
       ),
     choose: (key, pick) =>
-      setLines((all) => all.map((line) => (line.key === key ? { ...line, pick } : line))),
-    ready: lines.filter((line) => line.pick !== null).length,
+      setLines((all) =>
+        all.map((line) => (line.key === key ? { ...line, pick, byHand: true } : line)),
+      ),
+    ready,
+    canApply: ready > 0 && matching === 0 && textStage !== 'reading',
     pieces: lines.reduce((sum, line) => sum + (line.pick === null ? 0 : line.qty), 0),
     apply,
     reset,
@@ -303,6 +313,12 @@ export function orderFillStatus(fill: OrderFill): OrderFillStatus {
   return { text: null, problem: false, again: null };
 }
 
+/** What a line without an item says: left out by the person, some alike, or nothing found. */
+export function orderLineMissing(line: OrderFillLine): string {
+  if (line.byHand) return tsales('sales.order.leftOut');
+  return tsales(line.found === 'unsure' ? 'sales.order.unsure' : 'sales.order.notFound');
+}
+
 /** The buyer's words under a line: what they wrote, with the colour. */
 export function orderSaidText(line: OrderFillLine): string {
   return line.colour === null
@@ -337,15 +353,22 @@ export function attentionFirst(lines: readonly OrderFillLine[]): readonly OrderF
 }
 
 /**
- * Said over the button, so a line left out or filled past stock is never applied unseen:
+ * Said over the button, so a line left out or filled past stock, or a screenshot not read yet, is
+ * never applied unseen:
  * "1 baris dilewati · 2 barang melebihi stok, tetap dimasukkan."
  */
-export function orderNote(fill: Pick<OrderFill, 'lines' | 'ready'>): string | null {
+export function orderNote(fill: Pick<OrderFill, 'lines' | 'ready' | 'shots'>): string | null {
   const skipped = fill.lines.length - fill.ready;
   const over = fill.lines.filter(
     (line) => line.pick !== null && overStock({ qty: line.qty, onHand: line.pick.onHand }),
   ).length;
+  const unread =
+    fill.lines.length === 0
+      ? 0
+      : (fill.shots?.pages ?? []).filter((page) => page.stage !== 'read' && page.stage !== 'empty')
+          .length;
   const parts = [
+    unread > 0 ? tsales('sales.order.unreadShotNote', { count: unread }) : null,
     skipped > 0 ? tsales('sales.order.skipNote', { count: skipped }) : null,
     over > 0 ? tsales('sales.order.overStockNote', { count: over }) : null,
   ].filter((part): part is string => part !== null);

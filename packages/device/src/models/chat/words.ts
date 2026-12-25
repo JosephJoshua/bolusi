@@ -98,8 +98,32 @@ export function dayHeading(at: number, now: number): string {
   return aiDayName(storeDayOf(at));
 }
 
-export function tickLabel(tick: ChatTick): string {
-  return t(`auth.chat.tick.${tick}`);
+/** A message that waited longer than this on its writer's phone says when it was written. */
+const LATE_MS = 15 * 60_000;
+
+/** The time on a message: when it was written, named as such when it came in much later. */
+function lineTime(line: ChatLine, now: number): string {
+  const time = formatTime(line.sentAt);
+  if (line.arrivedAt - line.sentAt < LATE_MS) return time;
+  const day = storeDayOf(line.sentAt);
+  if (day === storeDayOf(line.arrivedAt)) return t('auth.chat.written.time', { time });
+  return day === storeDayOf(now - DAY_MS)
+    ? t('auth.chat.written.yesterday', { time })
+    : t('auth.chat.written.day', { day: aiDayName(day), time });
+}
+
+/** How far one of the person's own messages got, in words: what is still being sent is named. */
+export function tickLabel(tick: ChatTick, line: ChatLine): string {
+  return t(`auth.chat.tick.${tick}`, {
+    what: saidOf(
+      '',
+      line.media.length,
+      line.voice !== null,
+      line.video !== null,
+      line.file === null ? null : t('auth.chat.file.name'),
+      null,
+    ),
+  });
 }
 
 /** What sending a refused message again is called: without its answer when that is what failed. */
@@ -188,8 +212,11 @@ export interface ChatInboxEntry {
   readonly preview: string;
   /** Drawn quieter: a deleted message or a line the app wrote. */
   readonly previewQuiet: boolean;
+  /** The words written here and not sent, in one line; the row shows them in place of `preview`. */
+  readonly draft: string | null;
   /** How far the person's own newest message got; null when the newest line is not theirs. */
   readonly tick: ChatTick | null;
+  readonly tickLabel: string | null;
   /** "14.30", "Kemarin", "12/12/2026"; empty for a conversation nobody wrote in yet. */
   readonly time: string;
   readonly unread: number;
@@ -226,8 +253,10 @@ export function inboxEntries(
       title: conversationTitle(conversation, state.userId, names),
       preview,
       previewQuiet: last !== null && (last.deleted || last.event !== null),
+      draft: state.drafts.get(conversation.id)?.replace(/\s+/g, ' ').trim() ?? null,
       tick: last?.tick ?? null,
-      time: last === null ? '' : listTime(last.sentAt, now),
+      tickLabel: last === null || last.tick === null ? null : tickLabel(last.tick, last),
+      time: last === null ? '' : listTime(last.arrivedAt, now),
       unread,
       muted: conversation.muted,
       mentioned: mentioned > 0,
@@ -258,8 +287,12 @@ export type ChatEntry =
       readonly parts: readonly ChatBodyPart[];
       /** The message in one line for a reader or a bar over the field: the text, else "Foto". */
       readonly said: string;
-      /** The message this one answers: whose, and what it said. */
-      readonly quote: { readonly author: string; readonly text: string } | null;
+      /** The message this one answers: which, whose, and what it said. */
+      readonly quote: {
+        readonly messageId: string;
+        readonly author: string;
+        readonly text: string;
+      } | null;
       /** The store a carried servisan is kept at, for a reader who cannot read more of it. */
       readonly cardPlace: string | null;
       readonly time: string;
@@ -307,11 +340,12 @@ export function conversationEntries(
   let day = '';
   let previous: ChatLine | null = null;
   for (const line of timelineOf(state, conversationId)) {
-    const lineDay = storeDayOf(line.sentAt);
-    if (lineDay !== day) {
+    // By the server's clock, so the days only ever go forward down the conversation.
+    const lineDay = storeDayOf(line.arrivedAt);
+    if (lineDay > day) {
       day = lineDay;
       previous = null;
-      entries.push({ kind: 'day', key: `day:${lineDay}`, text: dayHeading(line.sentAt, now) });
+      entries.push({ kind: 'day', key: `day:${lineDay}`, text: dayHeading(line.arrivedAt, now) });
     }
     if (line.event !== null) {
       entries.push({
@@ -386,6 +420,7 @@ export function conversationEntries(
         line.quote === null
           ? null
           : {
+              messageId: line.quote.id,
               author: nameOf(names, state.userId, line.quote.authorId),
               text: line.quote.deleted
                 ? t('auth.chat.deleted')
@@ -400,8 +435,8 @@ export function conversationEntries(
                     ),
                   ),
             },
-      time: formatTime(line.sentAt),
-      tickLabel: line.tick === null ? null : tickLabel(line.tick),
+      time: lineTime(line, now),
+      tickLabel: line.tick === null ? null : tickLabel(line.tick, line),
       refusal: line.refused === null ? null : refusalText(line.refused),
     });
     previous = line;

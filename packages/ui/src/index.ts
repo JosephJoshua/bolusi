@@ -71,7 +71,15 @@ export { brandMarkWidth } from './components/BrandMark.js';
 export { BottomInsetProvider, useBottomInset } from './platform-insets.js';
 
 // ---- Android back, and places kept mounted out of sight -------------------------------------------
-export { OutOfSight, Shown, pressBack, useOutOfSight, useSheetBack } from './back.js';
+export {
+  OutOfSight,
+  Shown,
+  TapGuard,
+  pressBack,
+  useOutOfSight,
+  useScreenBack,
+  useSheetBack,
+} from './back.js';
 
 // ---- Room on screen (phone, tablet) -------------------------------------------------------------
 export { ViewportProvider, breakpoint, useViewport, widthClassOf } from './viewport.js';
@@ -117,6 +125,7 @@ export type { ButtonProps, ButtonVariant } from './components/Button.js';
 export type { CardProps } from './components/Card.js';
 export type { ChipProps, ChipTone } from './components/Chip.js';
 export type { ActionChipProps } from './components/ActionChip.js';
+export { useRevealInRow } from './components/ChipRow.js';
 export type { ChipRowProps } from './components/ChipRow.js';
 export type { ChoiceChipsProps } from './components/ChoiceChips.js';
 export type { ConfirmSheetProps } from './components/ConfirmSheet.js';

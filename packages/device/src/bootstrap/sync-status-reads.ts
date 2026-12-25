@@ -134,11 +134,9 @@ export async function readSyncStatusRows(
       .selectFrom('mediaItems')
       .select(['id', 'uploadStatus'])
       // THE SAME PREDICATE AS THE COUNTER, so the list and the number can never disagree — a queue
-      // showing rows the counter does not count is its own kind of lie. `attachedToOperationId IS
-      // NOT NULL` is also what the DRAIN selects on
-      // (`packages/core/src/media/repository.ts:119`, which calls it "load-bearing security, not
-      // tidiness"), so an unattached row is one the drain will never touch: listing it under §8.4
-      // item 5 would promise an upload that cannot happen. The partial index `idx_media_items_queue`
+      // showing rows the counter does not count is its own kind of lie. An unattached row is an
+      // abandoned capture, which the drain never touches, or a photo a form is having read before
+      // it is saved, which the form itself speaks of. The partial index `idx_media_items_queue`
       // serves this, so the clause costs nothing.
       .where('attachedToOperationId', 'is not', null)
       .where('uploadStatus', '!=', 'uploaded')

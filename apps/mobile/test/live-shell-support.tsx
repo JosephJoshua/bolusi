@@ -816,6 +816,19 @@ export async function submitPin(screen: RenderResult, pin: string): Promise<bool
   return opened;
 }
 
+/** What the app asks once over the first screen after a sign-in; a back press would answer these first. */
+const FIRST_ASKS = ['repair.practice.offer', 'pay.clockAsk', 'notification-ask'] as const;
+
+/** Says "Nanti" to each, so a test goes on from the screen under them. */
+export async function answerFirstAsks(screen: RenderResult): Promise<void> {
+  await settle();
+  for (const ask of FIRST_ASKS) {
+    if (screen.query(ask) === null) continue;
+    fire(screen.get(`${ask}.cancel`), 'onPress');
+    await settle();
+  }
+}
+
 /**
  * Wait until the REAL `pin_attempt_state` row records a failure — proof that `verifyPin` actually
  * ran and rejected, rather than proof that the test got bored.

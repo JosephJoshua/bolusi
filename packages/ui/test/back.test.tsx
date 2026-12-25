@@ -1,8 +1,9 @@
 // Android's back does what the way out in front does: the top sheet closes, else the header arrow.
+import { act } from 'react';
 import { Text } from 'react-native';
 import { describe, expect, test, vi } from 'vitest';
 
-import { pressBack, Shown } from '../src/back.js';
+import { pressBack, Shown, TAP_GUARD_MS, TapGuard } from '../src/back.js';
 import { ConfirmSheet } from '../src/components/ConfirmSheet.js';
 import { Sheet } from '../src/components/Sheet.js';
 import { ListDetail } from '../src/layout.js';
@@ -109,4 +110,26 @@ describe('back', () => {
     expect(hidden).toHaveBeenCalledTimes(1);
     screen.unmount();
   });
+});
+
+test('a closed sheet guards what was under it for a moment', () => {
+  vi.useFakeTimers();
+  const page = (open: boolean) => (
+    <>
+      {open ? (
+        <Sheet title="Lembar" closeLabel="Tutup" onClose={() => undefined}>
+          {null}
+        </Sheet>
+      ) : null}
+      <TapGuard />
+    </>
+  );
+  const r = render(page(true));
+  expect(r.query('tap-guard')).toBeNull();
+  r.rerender(page(false));
+  expect(r.query('tap-guard')).not.toBeNull();
+  act(() => void vi.advanceTimersByTime(TAP_GUARD_MS));
+  expect(r.query('tap-guard')).toBeNull();
+  r.unmount();
+  vi.useRealTimers();
 });

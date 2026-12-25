@@ -8,7 +8,7 @@ import {
   taskDueOptions,
 } from '@bolusi/device/models/assistant/task-draft';
 import { t } from '@bolusi/i18n';
-import { useStaffChat, useStaffTaskDraft } from '@bolusi/modules/screen-kit';
+import { useStaffChat, useStaffTaskDraft, type DraftEnd } from '@bolusi/modules/screen-kit';
 import { DraftCard } from '@bolusi/modules/screen-kit/desktop/draft-card';
 import { AI_TASK_TEXT_MAX, type StaffTaskDraft } from '@bolusi/schemas';
 import { Segmented, TextArea } from '@bolusi/ui-web';
@@ -25,7 +25,7 @@ export function TaskDraftCard({
 }: {
   readonly draft: StaffTaskDraft;
   readonly turnId: string | null;
-  readonly corrected: boolean;
+  readonly corrected: DraftEnd | undefined;
   readonly chat: ChatController;
   readonly onOpenChat: (at: {
     readonly conversationId: string;

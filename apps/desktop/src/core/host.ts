@@ -442,13 +442,18 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     personSession,
     ...fetchOptions,
   });
+  // Read at call time: the media client starts after enrolment.
+  const sendPhoto = (mediaId: string): Promise<void> =>
+    media?.sendForReading(mediaId) ?? Promise.resolve();
   const notaReaderFor = createFetchNotaReader({
+    sendPhoto,
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
     personSession,
     ...fetchOptions,
   });
   const priceListReaderFor = createFetchPriceListReader({
+    sendPhoto,
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
     personSession,
@@ -473,12 +478,14 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     ...fetchOptions,
   });
   const handoverPhotoCheckFor = createFetchHandoverPhotoCheck({
+    sendPhoto,
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
     personSession,
     ...fetchOptions,
   });
   const countSheetReaderFor = createFetchCountSheetReader({
+    sendPhoto,
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
     personSession,
@@ -509,6 +516,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     ...fetchOptions,
   });
   const orderReaderFor = createFetchOrderReader({
+    sendPhoto,
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
     personSession,
@@ -521,6 +529,7 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
     ...fetchOptions,
   });
   const receiptReaderFor = createFetchReceiptReader({
+    sendPhoto,
     baseUrl: deps.apiBaseUrl,
     deviceToken: loadDeviceToken,
     personSession,
@@ -1872,6 +1881,8 @@ export function createCoreHost(deps: CoreHostDeps): CoreHost {
       turnId: string,
       helpful: boolean,
     ) => assistantFor(userId).rateTurn(conversationId, turnId, helpful),
+    'assistant.dropDraft': (userId: string, conversationId: string, turnId: string) =>
+      assistantFor(userId).dropDraft(conversationId, turnId),
     'assistant.judgeFinding': (
       userId: string,
       findingId: string,

@@ -1,6 +1,7 @@
 // The reminders of Tanya AI in words (docs/ai.md, "Reminders"): when each is told, what comes next,
 // and how one filled in under an answer stands. NODE-SAFE.
 import { formatDayTime, formatDayTimeInText, formatMoney, formatNumber, t } from '@bolusi/i18n';
+import { draftEndSaid, type DraftEnd } from '@bolusi/modules/screen-kit';
 import {
   AI_MEASURE_UNITS,
   nextReminderAt,
@@ -177,7 +178,7 @@ export function reminderCard(
     | 'reading'
     | 'unread'
     | null,
-  corrected: boolean,
+  corrected: DraftEnd | undefined,
   now: number,
 ): ReminderCard {
   const past = byClock(draft.when) && nextReminderAt(draft.when, now) === null;
@@ -200,8 +201,12 @@ export function reminderCard(
         listed: true,
       };
     }
-    if (corrected) {
-      return { said: t('auth.assistant.reminder.corrected'), tone: 'muted', listed: false };
+    if (corrected !== undefined) {
+      return {
+        said: draftEndSaid(corrected, t('auth.assistant.reminder.corrected')),
+        tone: 'muted',
+        listed: false,
+      };
     }
     if (became === 'replaced') {
       return { said: t('auth.assistant.reminder.replaced'), tone: 'muted', listed: true };

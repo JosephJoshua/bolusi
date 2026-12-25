@@ -110,7 +110,7 @@ async function ticket(
       intakeNotes: '',
       checklistJson: '[]',
       peripheralsJson: '[]',
-      location: 'in_store',
+      location: over.returnedAt === undefined ? 'in_store' : 'returned',
       outcome: over.outcome ?? 'in_progress',
       quoteTotal: '0',
       createdAt: String(createdAt),
@@ -545,7 +545,7 @@ test('a long list of brands keeps the largest and adds the rest into one row', a
   expect(res.body.rows).toHaveLength(10);
   expect(res.body.rows[0]).toStrictEqual({ key: 'merek a', label: 'Merek A', value: 12 });
   // J, K and L: 3 + 2 + 1.
-  expect(res.body.rows[9]).toStrictEqual({ key: '*', label: '3 merek lain', value: 6 });
+  expect(res.body.rows[9]).toStrictEqual({ key: '*', label: '3 merek lain', value: 6, folded: 3 });
   expect(res.body.total).toBe(78);
 });
 

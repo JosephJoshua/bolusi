@@ -1,7 +1,10 @@
 // Saved Tanya AI charts on any screen (docs/ai.md, "Saved charts"): keeping a figure from an
 // answer, and Beranda's list, counted on the server each time it is opened. Phone and PC draw this
 // state; the rules live here once. Nothing is kept on the device.
+import { storeDayOf } from '@bolusi/schemas';
 import { useCallback, useEffect, useInsertionEffect, useRef, useState } from 'react';
+
+import { useLeftAs } from './left-as.js';
 
 /** Where keeping one figure got to: not yet, on its way, or what the server said. */
 export type ChartSaveState<R extends string> = 'idle' | 'saving' | R;
@@ -40,6 +43,8 @@ export interface SavedCharts<C, F extends string> {
   readonly state: SavedChartsState<C, F>;
   /** Counts them all again. */
   readonly reload: () => void;
+  /** The same with the list left as it is until the answer; a failure leaves it so. */
+  readonly refresh: () => void;
   /** Takes one off at once; if the server refuses, the list is counted again and says why. */
   readonly remove: (id: string) => void;
   /** Why the last removal did not go through, until the next one. */
@@ -55,18 +60,39 @@ export function useSavedCharts<C extends { readonly id: string }, F extends stri
   const [state, setState] = useState<SavedChartsState<C, F>>({ kind: 'loading' });
   const [removeFailed, setRemoveFailed] = useState<F | null>(null);
   const live = useLive();
-  const reload = useCallback(() => {
-    setState({ kind: 'loading' });
-    void load().then((outcome) => {
-      if (live.current) setState(outcome);
-    });
-  }, [load, live]);
+  const asked = useRef(0);
+  /** An answer is on its way, so asking quietly for the same adds nothing. */
+  const waiting = useRef(false);
+  const count = useCallback(
+    (quiet: boolean) => {
+      if (quiet && waiting.current) return;
+      const ask = (asked.current += 1);
+      waiting.current = true;
+      if (!quiet) setState({ kind: 'loading' });
+      void load().then((outcome) => {
+        // A list asked for before a chart was taken off still holds it, so it is dropped.
+        if (!live.current || ask !== asked.current) return;
+        waiting.current = false;
+        setState((now) =>
+          quiet && 'charts' in now && !('charts' in outcome) && mayKeep(outcome.kind)
+            ? now
+            : outcome,
+        );
+      });
+    },
+    [load, live],
+  );
+  const reload = useCallback(() => count(false), [count]);
+  const refresh = useCallback(() => count(true), [count]);
   useEffect(reload, [reload]);
   return {
     state,
     reload,
+    refresh,
     removeFailed,
     remove: (id) => {
+      asked.current += 1;
+      waiting.current = false;
       setRemoveFailed(null);
       setState((now) =>
         'charts' in now
@@ -82,10 +108,16 @@ export function useSavedCharts<C extends { readonly id: string }, F extends stri
   };
 }
 
+/** What was counted last and when, while there is something to show for it. */
+interface LastCounted<O> {
+  readonly last: O | null;
+  readonly at: number | null;
+}
+
 export type OverviewState<O, F extends string> =
-  | { readonly kind: 'loading'; readonly last: O | null }
+  | ({ readonly kind: 'loading' } & LastCounted<O>)
   | { readonly kind: 'listed'; readonly overview: O; readonly at: number }
-  | { readonly kind: F; readonly last: O | null };
+  | ({ readonly kind: F } & LastCounted<O>);
 
 export interface Overview<O, P extends string, F extends string> {
   readonly state: OverviewState<O, F>;
@@ -96,11 +128,16 @@ export interface Overview<O, P extends string, F extends string> {
   readonly setStoreId: (storeId: string | null) => void;
   /** Counts every card again. */
   readonly reload: () => void;
+  /** The same with the cards left as they are until the answer. */
+  readonly refresh: () => void;
 }
 
 /**
- * Beranda's cards for a period and a store, counted again on each change. While loading, or when
- * a reload fails, the last cards stay as they were (`last`) rather than blanking the page.
+ * Beranda's cards for a period and a store, counted again on each change. While loading, the last
+ * cards stay (`last`) rather than blanking the page. After a failure they stay only if they are of
+ * the very period, store and store day asked for: never one period's figures under another's name.
+ * The period and the store are still picked when `page` is opened again (left-as.tsx); null keeps
+ * nothing.
  */
 export function useOverview<O, P extends string, F extends string>(
   load: (
@@ -110,35 +147,66 @@ export function useOverview<O, P extends string, F extends string>(
     { readonly kind: 'listed'; readonly overview: O; readonly at: number } | { readonly kind: F }
   >,
   initial: P,
+  page: string | null,
 ): Overview<O, P, F> {
-  const [period, setPeriod] = useState<P>(initial);
-  const [storeId, setStoreId] = useState<string | null>(null);
-  const [state, setState] = useState<OverviewState<O, F>>({ kind: 'loading', last: null });
+  const [period, setPeriod] = useLeftAs<P>(page === null ? null : `${page}.period`, initial);
+  const [storeId, setStoreId] = useLeftAs<string | null>(
+    page === null ? null : `${page}.store`,
+    null,
+  );
+  const [state, setState] = useState<OverviewState<O, F>>({
+    kind: 'loading',
+    last: null,
+    at: null,
+  });
   const live = useLive();
   const asked = useRef(0);
-  const reload = useCallback(() => {
-    const ask = (asked.current += 1);
-    setState((now) => ({ kind: 'loading', last: lastOf(now) }));
-    void load(period, storeId).then((outcome) => {
-      // Only the latest question fills the page: a slow answer for an old switch is dropped.
-      if (!live.current || ask !== asked.current) return;
-      setState((now): OverviewState<O, F> => {
-        if ('overview' in outcome) return outcome;
-        const failed: { readonly kind: F; readonly last: O | null } = {
-          kind: outcome.kind,
-          last: lastOf(now),
-        };
-        return failed;
+  /** What an answer on its way was asked for: asking quietly for the same adds nothing. */
+  const waiting = useRef<readonly unknown[] | null>(null);
+  const counted = useRef<{
+    readonly of: readonly unknown[];
+    readonly overview: O;
+    readonly at: number;
+  } | null>(null);
+  const count = useCallback(
+    (quiet: boolean) => {
+      const of = [load, period, storeId, storeDayOf(Date.now())];
+      if (quiet && waiting.current !== null && same(waiting.current, of)) return;
+      const ask = (asked.current += 1);
+      waiting.current = of;
+      const last = (): LastCounted<O> => ({
+        last: counted.current?.overview ?? null,
+        at: counted.current?.at ?? null,
       });
-    });
-  }, [load, period, storeId, live]);
+      if (!quiet) setState({ kind: 'loading', ...last() });
+      void load(period, storeId).then((outcome) => {
+        // Only the latest question fills the page: a slow answer for an old switch is dropped.
+        if (!live.current || ask !== asked.current) return;
+        waiting.current = null;
+        if ('overview' in outcome) {
+          counted.current = { of, overview: outcome.overview, at: outcome.at };
+          setState(outcome);
+          return;
+        }
+        const kept = counted.current;
+        if (kept !== null && !(mayKeep(outcome.kind) && same(kept.of, of))) counted.current = null;
+        const failed: { readonly kind: F } & LastCounted<O> = { kind: outcome.kind, ...last() };
+        setState(failed);
+      });
+    },
+    [load, period, storeId, live],
+  );
+  const reload = useCallback(() => count(false), [count]);
+  const refresh = useCallback(() => count(true), [count]);
   useEffect(reload, [reload]);
-  return { state, period, setPeriod, storeId, setStoreId, reload };
+  return { state, period, setPeriod, storeId, setStoreId, reload, refresh };
 }
 
-function lastOf<O, F extends string>(state: OverviewState<O, F>): O | null {
-  return 'overview' in state ? state.overview : state.last;
-}
+const same = (a: readonly unknown[], b: readonly unknown[]): boolean =>
+  a.every((part, i) => part === b[i]);
+
+/** What was read stays after a failure, unless it is that the person may no longer read it. */
+const mayKeep = (failure: string): boolean => failure !== 'denied';
 
 /**
  * Whether the screen is still there, so an answer still has somewhere to land. Hidden behind the
@@ -186,15 +254,35 @@ export type LoadedState<L extends { readonly kind: 'listed' }, F extends string>
  */
 export function useLoaded<L extends { readonly kind: 'listed' }, F extends string>(
   load: () => Promise<L | { readonly kind: F }>,
-): { readonly state: LoadedState<L, F>; readonly reload: () => void } {
+): {
+  readonly state: LoadedState<L, F>;
+  readonly reload: () => void;
+  /** Counts it again with what was read left as it is until the answer; a failure leaves it so. */
+  readonly refresh: () => void;
+} {
   const [state, setState] = useState<LoadedState<L, F>>({ kind: 'loading' });
   const live = useLive();
-  const reload = useCallback(() => {
-    setState({ kind: 'loading' });
-    void load().then((outcome) => {
-      if (live.current) setState(outcome);
-    });
-  }, [load, live]);
+  const asked = useRef(0);
+  /** An answer is on its way, so asking quietly for the same adds nothing. */
+  const waiting = useRef(false);
+  const count = useCallback(
+    (quiet: boolean) => {
+      if (quiet && waiting.current) return;
+      const ask = (asked.current += 1);
+      waiting.current = true;
+      if (!quiet) setState({ kind: 'loading' });
+      void load().then((outcome) => {
+        if (!live.current || ask !== asked.current) return;
+        waiting.current = false;
+        setState((now) =>
+          quiet && isListed(now) && !isListed(outcome) && mayKeep(outcome.kind) ? now : outcome,
+        );
+      });
+    },
+    [load, live],
+  );
+  const reload = useCallback(() => count(false), [count]);
+  const refresh = useCallback(() => count(true), [count]);
   useEffect(reload, [reload]);
-  return { state, reload };
+  return { state, reload, refresh };
 }

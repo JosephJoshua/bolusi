@@ -775,7 +775,7 @@
   },
   "receiptScan": {
     "reading": "Reading the receipt…",
-    "later": "The receipt is read once the device is online.",
+    "later": "The photo has not finished sending, so the receipt is not read yet.",
     "budget": "This month’s AI limit is used up. Fill it in yourself.",
     "unavailable": "The receipt cannot be read now. Fill it in yourself.",
     "empty": "The receipt could not be read. Fill it in yourself.",

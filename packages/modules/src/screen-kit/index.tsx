@@ -48,6 +48,7 @@ export type {
 } from './media.js';
 export { limitText } from './limit-text.js';
 export { notHere, useLiveQuery, type LiveSource, type QueryState } from './live.js';
+export { FRESH_MS, useKeepFresh, type FrontPort, type PageLive } from './keep-fresh.js';
 // The app provides it around every screen (a read the server refused the PIN for offers it).
 export { SignInAgainContext, type SignInAgain } from '@bolusi/ui/sign-in-again';
 export {
@@ -59,6 +60,7 @@ export {
   type PaperPages,
   type PaperReadOutcome,
 } from './paper-pages.js';
+export { poorPhoto } from './paper-read.js';
 export {
   FRESH_ACTION_MS,
   TYPING_PAUSE_MS,
@@ -81,6 +83,7 @@ export {
   type TableView,
   type TableViewStore,
 } from './table-view.js';
+export { LeftAsProvider, useLeftAs, useScrollLeftAs, type KeptScroll } from './left-as.js';
 export { useTick } from './tick.js';
 export type { DocumentPrinter, PrintResult, ReceiptPrinter, ReceiptStore } from './print.js';
 export {
@@ -181,6 +184,7 @@ export {
 } from './chat-photos.js';
 export { keptFiles, type ChatFiles, type PickedFile, type QuestionFile } from './chat-files.js';
 export {
+  STOP_READY_MS,
   useChat,
   useLeftChat,
   type LeftChat,
@@ -308,3 +312,5 @@ export {
 } from './record-history.js';
 export { UnreadFields } from './unread-fields.js';
 export type { DraftStanding } from './draft.js';
+export { draftEndSaid, type DraftEnd } from './draft.js';
+export { DraftDropContext, useDraftEnds, type DraftDrop, type DraftEnds } from './draft-drop.js';

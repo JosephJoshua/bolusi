@@ -46,12 +46,19 @@ async function money(
   tenantId: string,
   storeId: string,
   by: string,
-  entry: { kind: string; amount: number; reason?: string; category?: string; drawer?: string },
+  entry: {
+    id?: string;
+    kind: string;
+    amount: number;
+    reason?: string;
+    category?: string;
+    drawer?: string;
+  },
 ) {
   await h.idb.db
     .insertInto('moneyEntries')
     .values({
-      id: uuidv7(),
+      id: entry.id ?? uuidv7(),
       tenantId,
       storeId,
       kind: entry.kind,
@@ -197,7 +204,7 @@ test('nothing the Manajer may not read reaches the model, by any tool', async ()
     expect(read).not.toContain(secret);
   }
   expect(toolResults(model.calls[1]!)[4]).toStrictEqual({
-    error: 'This person is not allowed to read this.',
+    error: 'Bolusi records this, but this person is not allowed to read it.',
   });
 
   // The owner, asked the same, is told all of it.
@@ -682,6 +689,115 @@ test('a change leaves one card to save, and another cost leaves both', async () 
   expect(newest.draft).toMatchObject({
     replaces: [older.turnId, again.turnId, changed.turnId, lunch.turnId],
   });
+});
+
+test('work the person lets go of is closed for good, by words or from its card', async () => {
+  const { device, owner, manager } = await askShop(h);
+  const cost = (reason: string) =>
+    model.script.push([['draft_cost', { amountRp: 50_000, reason, corrects: false }]]);
+  const ask = async (question: string, conversationId?: string) =>
+    (await askIn(h, device.token, owner, question, conversationId)).body;
+  const turnsOf = async (id: string) =>
+    ((await conversations(h, device.token, owner, `/${id}`)).body as Conversation).turns;
+
+  // Said alone right after the card, it needs no model.
+  cost('bensin');
+  const first = await ask('Catat bensin 50 ribu');
+  const id = first.conversationId!;
+  const calls = model.calls.length;
+  const dropped = await ask('batal aja', id);
+  expect(dropped).toMatchObject({ dropped: [first.turnId] });
+  expect(dropped.drafts).toBeUndefined();
+  expect(model.calls).toHaveLength(calls);
+  expect((await turnsOf(id))[0]).toMatchObject({
+    drafts: first.drafts,
+    dropped: [first.turnId],
+  });
+
+  // A change named after that corrects nothing: the one let go of is not open any more.
+  cost('bensin');
+  const second = await ask('catat bensin 50 ribu lagi', id);
+  expect(second.drafts![0]).not.toHaveProperty('replaces');
+
+  // In other words the model closes it, and with nothing open it is told so.
+  model.script.push([['drop_draft', {}]]);
+  expect(await ask('nggak usah dicatat deh yang bensin itu', id)).toMatchObject({
+    dropped: [second.turnId],
+  });
+  model.script.push([['drop_draft', {}]]);
+  expect((await ask('yang tadi juga jangan', id)).dropped).toBeUndefined();
+
+  // From the card, by its person only.
+  cost('lakban');
+  const third = await ask('catat lakban 50 ribu', id);
+  const close = (userId: string) =>
+    conversations(h, device.token, userId, `/${id}/turns/${third.turnId!}/draft`, 'DELETE');
+  expect((await close(manager)).status).toBe(404);
+  expect((await close(owner)).status).toBe(204);
+  expect((await turnsOf(id)).at(-1)).toMatchObject({ dropped: [third.turnId] });
+});
+
+test('a cost saved before it is let go of is said to be saved, and a change still names it', async () => {
+  const { tenantId, device, owner, storeA } = await askShop(h);
+  const cost = (amountRp: number, corrects = false) =>
+    model.script.push([['draft_cost', { amountRp, reason: 'bensin', corrects }]]);
+  const ask = async (question: string, conversationId?: string) =>
+    (await askIn(h, device.token, owner, question, conversationId)).body;
+  cost(50_000);
+  const saved = await ask('catat bensin 50rb');
+  const id = saved.conversationId!;
+  await money(tenantId, storeA, owner, { id: saved.turnId!, kind: 'cash_moved', amount: 50_000 });
+  const kept = await ask('batal aja', id);
+  expect(kept.dropped).toBeUndefined();
+  expect(kept.answer).toMatch(/sudah tersimpan.*buka Kas.*"Batalkan"/);
+  model.script.push([['drop_draft', { all: true }]]);
+  expect((await ask('bensinnya jangan dicatat', id)).dropped).toBeUndefined();
+  // Changed, the change let go of, and changed again: the last still names the one in Kas.
+  cost(75_000);
+  const second = await ask('eh jadi 75rb', id);
+  expect(second.drafts).toMatchObject([{ replaces: [saved.turnId] }]);
+  expect(await ask('batal aja', id)).toMatchObject({ dropped: [second.turnId] });
+  cost(80_000);
+  const third = await ask('eh jadi 80rb', id);
+  expect(third.drafts).toMatchObject([{ replaces: [second.turnId, saved.turnId] }]);
+
+  // Saved on a device that has not synced, the server lets go of it: the change names it all the same.
+  cost(20_000);
+  const unsynced = await ask('catat bensin 20rb');
+  const other = unsynced.conversationId!;
+  expect(await ask('batal aja', other)).toMatchObject({ dropped: [unsynced.turnId] });
+  cost(25_000);
+  expect((await ask('eh jadi 25rb', other)).drafts).toMatchObject([
+    { replaces: [unsynced.turnId] },
+  ]);
+
+  // Cancelled in Kas, there is nothing left to cancel.
+  cost(10_000);
+  const voided = await ask('catat bensin 10rb');
+  await money(tenantId, storeA, owner, { id: voided.turnId!, kind: 'cash_moved', amount: 10_000 });
+  await h.idb.db
+    .updateTable('moneyEntries')
+    .set({ voidedAt: String(NOV30), voidedBy: owner })
+    .where('id', '=', voided.turnId!)
+    .execute();
+  expect(await ask('batal aja', voided.conversationId)).toMatchObject({ dropped: [voided.turnId] });
+});
+
+test('a follow-up that names another store is looked up for it, never told from before', async () => {
+  const { device, owner } = await askShop(h);
+  const count = { measure: 'repair.received', from: '2026-11-30', to: '2026-11-30', by: 'total' };
+  model.script.push([['count', count]], 'Hari ini 7 servisan masuk.');
+  const { body } = await askIn(h, device.token, owner, 'servisan masuk hari ini?');
+  model.script.push('Di Sentani 7 servisan.', [['count', count]], 'Di Sentani belum ada.');
+  const next = await askIn(h, device.token, owner, 'yg di sentani saja', body.conversationId);
+  expect(next.body.answer).toBe('Di Sentani belum ada.');
+});
+
+test('a tool call written as words is asked for again, and never streamed or kept', async () => {
+  const { device, owner } = await askShop(h);
+  model.script.push('<｜DSML｜tool_calls><｜DSML｜invoke name="count">', 'Hari ini belum ada.');
+  const { body } = await askIn(h, device.token, owner, 'servisan masuk hari ini?');
+  expect(body.answer).toBe('Hari ini belum ada.');
 });
 
 test('a cost keeps the amount the person said', async () => {

@@ -214,6 +214,7 @@ export function ReportsPage({
                   value={report.storeId ?? ''}
                   onChange={(id) => report.setStoreId(id === '' ? null : id)}
                   label={t('auth.overview.storeLabel')}
+                  crowded="menu"
                   testId={`${TEST_ID}.store`}
                 />
               ) : null}

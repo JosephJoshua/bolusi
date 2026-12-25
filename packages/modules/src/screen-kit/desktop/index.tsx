@@ -304,6 +304,7 @@ function TaskFrame({
     </>
   );
 }
+export { PageTabs, type PageTab } from './page-tabs.js';
 export { EverywhereDialog } from './everywhere.js';
 export { HistoryButton } from './history-button.js';
 export { RecordName } from './record-name.js';

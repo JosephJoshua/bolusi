@@ -166,7 +166,7 @@ describe('prices filled in by Tanya AI', () => {
     await Promise.resolve();
     expect(screen.queryByTestId('repair.desk.aiPrices')).toBeNull();
     cleanup();
-    show([listed], { corrected: true });
+    show([listed], { corrected: 'corrected' });
     expect(await text()).toContain('Sudah diganti');
     expect(primary()).toBeNull();
   });

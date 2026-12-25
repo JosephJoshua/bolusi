@@ -432,6 +432,7 @@ export interface MediaItems {
   location: string | null;
   mimeType: string;
   nextAttemptAt: number | null;
+  readingAskedAt: number | null;
   sha256: string;
   storeId: string | null;
   tenantId: string;

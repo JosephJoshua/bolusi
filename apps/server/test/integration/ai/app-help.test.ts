@@ -134,3 +134,18 @@ test('that an owner can read every chat is told on neither app', async () => {
     }
   }
 });
+
+test('each form is told by itself: its own button, never one of a form beside it', async () => {
+  for (const app of ['phone', 'pc'] as const) {
+    const formOf = async (words: string[], screen = 'board'): Promise<string> => {
+      const { told } = await help({ screen, words }, { app });
+      return told.screens![0]!.labels[0]!;
+    };
+    const unrepairable = await formOf(['tidak bisa diperbaiki']);
+    expect(unrepairable).toContain('[Tandai tidak bisa diperbaiki]');
+    expect(unrepairable).not.toContain('Batalkan servisan');
+    const outside = await formOf(['servis di luar', 'kirim teknisi luar']);
+    expect(outside).toMatch(/luar/i);
+    expect(outside).not.toContain('Ganti teknisi');
+  }
+});

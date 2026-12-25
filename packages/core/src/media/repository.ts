@@ -112,14 +112,22 @@ const ITEM_COLUMNS = sql`id, local_path AS "localPath", byte_size AS "byteSize",
   last_error_code AS "lastErrorCode"`;
 
 /**
- * The drain selection (06 §5.1), verbatim as a predicate:
- *   attachedToOperationId != null AND uploadStatus in ('pending','failed')
- *   AND (nextAttemptAt is null or nextAttemptAt <= now)  ORDER BY capturedAt ASC
+ * What a person asked to have sent: a change names the capture, or a form asked the server to read
+ * it (`reading_asked_at`, set by `markReadingAsked`) before anything was saved.
  *
- * `attached_to_operation_id IS NOT NULL` is the ORPHAN EXCLUSION and it is load-bearing security,
- * not tidiness: an orphan is a capture whose command was abandoned (06 §4). Uploading one would
- * push bytes the user never committed to an operation — evidence with no signed claim attached.
- * Orphans are deleted by the pruning pass, never uploaded.
+ * This is the ORPHAN EXCLUSION and it is load-bearing security, not tidiness: any other capture is
+ * one whose command was abandoned (06 §4), and uploading it would push bytes nobody asked to send.
+ * The pruning pass deletes those. A capture read and then abandoned is deleted here the same way;
+ * the server clears its own copy (apps/server/src/media/sweep.ts) and shows it to nobody but the
+ * device that took it (media/reads.ts there).
+ */
+const TO_SEND = sql`(attached_to_operation_id IS NOT NULL OR reading_asked_at IS NOT NULL)`;
+
+/**
+ * The drain selection (06 §5.1):
+ *   (attachedToOperationId != null OR readingAskedAt != null) AND uploadStatus in ('pending','failed')
+ *   AND (nextAttemptAt is null or nextAttemptAt <= now)
+ * A photo a form waits to have read goes first, then the oldest capture.
  *
  * The `nextAttemptAt <= now` gate takes `now` as an argument rather than reading a clock: core
  * owns no clock (08 §3.3 rule 3), and a backoff you cannot pin is a backoff you cannot test (T-6).
@@ -145,18 +153,40 @@ export async function selectDrainable<DB>(
     : sql`(next_attempt_at IS NULL OR next_attempt_at <= ${now})`;
   const result = await sql<MediaRow>`
     SELECT ${ITEM_COLUMNS} FROM media_items
-    WHERE attached_to_operation_id IS NOT NULL
+    WHERE ${TO_SEND}
       AND upload_status IN ('pending', 'failed')
       AND ${backoffGate}
-    ORDER BY captured_at ASC
+    ORDER BY reading_asked_at IS NULL, captured_at ASC
   `.execute(db);
   return result.rows.map(toItem);
 }
 
 /**
+ * A form asks the server to read this capture, so it is sent now, before any change names it.
+ * Returns whether it is waiting to go up at this moment: false for a capture this device does not
+ * hold, one already sent or being sent, and one waiting out a failed attempt.
+ */
+export async function markReadingAsked<DB>(
+  db: Kysely<DB>,
+  id: string,
+  now: number,
+): Promise<boolean> {
+  await sql`
+    UPDATE media_items SET reading_asked_at = ${now}
+    WHERE id = ${id} AND reading_asked_at IS NULL AND upload_status <> 'uploaded'
+  `.execute(db);
+  const waiting = await sql<{ c: number }>`
+    SELECT COUNT(*) AS c FROM media_items
+    WHERE id = ${id} AND upload_status IN ('pending', 'failed')
+      AND (next_attempt_at IS NULL OR next_attempt_at <= ${now})
+  `.execute(db);
+  return Number(waiting.rows[0]?.c ?? 0) > 0;
+}
+
+/**
  * The server refused `operationId`, so the captures it committed to will never be its evidence: the
- * server has no op to file them under. They go back to being unattached captures, which the drain
- * never selects and the pruning pass deletes once the orphan window passes, so they stop retrying
+ * server has no op to file them under. They go back to being captures nobody asked to send, which the
+ * drain never selects and the pruning pass deletes once the orphan window passes, so they stop retrying
  * and stop counting as pending. Runs inside the transaction that marks the op refused. What already
  * reached the server stays as it is.
  */
@@ -165,7 +195,7 @@ export async function releaseRefusedOpMedia<DB>(
   operationId: string,
 ): Promise<void> {
   await sql`
-    UPDATE media_items SET attached_to_operation_id = NULL
+    UPDATE media_items SET attached_to_operation_id = NULL, reading_asked_at = NULL
     WHERE attached_to_operation_id = ${operationId} AND upload_status <> 'uploaded'
   `.execute(db);
 }
@@ -183,14 +213,14 @@ export async function markReleased<DB>(db: Kysely<DB>, id: string): Promise<void
 }
 
 /**
- * Whether `id` is still upload work: attached and not yet uploaded. A pass selects its items up
+ * Whether `id` is still upload work: asked to be sent and not yet uploaded. A pass selects its items up
  * front, so a refusal can release one (`releaseRefusedOpMedia`) while the pass is still running;
  * the drain asks again before it sends the item and before it completes it.
  */
 export async function stillQueued<DB>(db: Kysely<DB>, id: string): Promise<boolean> {
   const result = await sql<{ c: number }>`
     SELECT COUNT(*) AS c FROM media_items
-    WHERE id = ${id} AND attached_to_operation_id IS NOT NULL AND upload_status <> 'uploaded'
+    WHERE id = ${id} AND ${TO_SEND} AND upload_status <> 'uploaded'
   `.execute(db);
   return Number(result.rows[0]?.c ?? 0) > 0;
 }

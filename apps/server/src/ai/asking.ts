@@ -29,6 +29,7 @@ import type { AiGateway } from './gateway.js';
 import { learningOf, memoriesOf, type Keeper } from './memories.js';
 import { offeredRepairs } from './intake-draft.js';
 import { activeSuppliers } from './order-draft.js';
+import { savedSaid } from './saved-drafts.js';
 import type { AskPerson, ToolOutcome } from './tool-kit.js';
 import type { Unattended } from './trace.js';
 import { otherStores } from './transfer-draft.js';
@@ -183,13 +184,24 @@ export async function answerAs(
                 notes,
                 files: [...history.flatMap((turn) => turn.filesRead ?? []), ...files],
                 said: [...history.slice(-1).map((turn) => turn.question), question].join('\n'),
-                earlier: history.flatMap((turn) => turn.drafts ?? []).reverse(),
+                earlier: history
+                  .flatMap((turn) => (turn.dropped === true ? [] : turn.drafts))
+                  .reverse(),
                 now: deps.now(),
                 paidKey: deps.ai?.paidKeyFor?.('assistant') === true,
               }),
             );
           }
           return out;
+        }),
+      saved: (work) =>
+        deps.forTenant(person.tenantId, async (db) => {
+          const said = new Map<string, string>();
+          for (const one of work) {
+            const saved = await savedSaid(db, person, one);
+            if (saved !== null) said.set(one.turnId, saved);
+          }
+          return said;
         }),
       now: deps.now,
     },

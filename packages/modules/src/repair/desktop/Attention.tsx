@@ -35,10 +35,12 @@ import { ApprovalDialog } from '../../approvals/desktop/ApprovalViews.js';
 import { approvalKindKey, ta } from '../../approvals/i18n.js';
 import { useApprovalAnswers } from '../../approvals/decide.js';
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
+import { windowFront } from '../../screen-kit/desktop/front.js';
+import { useKeptPane } from '../../screen-kit/desktop/kept-pane.js';
 import { ChoiceFacet, TableFrame } from '../../screen-kit/desktop/table.js';
 import { useShopSynonyms } from '../../screen-kit/shop-words.js';
 import { changeView, tableView, useTableView, viewRows } from '../../screen-kit/table-view.js';
-import { refusedMessage, useDoneNote, useTick } from '../../screen-kit/index.js';
+import { refusedMessage, useDoneNote, useLeftAs, useTick } from '../../screen-kit/index.js';
 import {
   ATTENTION_SECTION_COPY,
   VISIT_DECIDES,
@@ -71,6 +73,7 @@ import {
   bandOf,
   rankedAttention,
   rankedKinds,
+  rankedRowId,
   type RankedRow,
 } from '../attention-rank.js';
 import type { RusakCause } from '../../inventory/constants.js';
@@ -186,7 +189,7 @@ export function AttentionPage({
   visiting = false,
 }: AttentionPageProps): React.JSX.Element {
   const held = useHeldWork(heldWork);
-  const waiting = useWaitingBrowsers(browsers);
+  const waiting = useWaitingBrowsers(browsers, windowFront);
   const heldShown =
     held.groups.length > 0 || held.failed || held.stillRefused > 0 || waiting.length > 0;
   const [reloadNonce, setReloadNonce] = useState(0);
@@ -203,7 +206,11 @@ export function AttentionPage({
   // The row open beside the table.
   const [open, setOpen] = useState<AttentionItem | null>(null);
   // The one kind being read, or null for all of them ranked.
-  const [chosen, setChosen] = useState<AttentionSection | null>(null);
+  // Still picked, and as far down, on the way back from what a row opened.
+  const [chosen, setChosen] = useLeftAs<AttentionSection | null>(
+    visiting ? 'attention.visit.kind' : 'attention.kind',
+    null,
+  );
   const [ticked, setTicked] = useState<ReadonlySet<string>>(new Set());
   const tableRef = useRef<HTMLDivElement>(null);
   const loaded = query.status === 'ready' ? query.data : null;
@@ -241,7 +248,9 @@ export function AttentionPage({
   // is now, and closes once the row has left the section.
   const shownOpen =
     open?.section === 'margins'
-      ? (groups.flatMap((group) => group.items).find((item) => item.id === open.id) ?? null)
+      ? (groups
+          .flatMap((group) => group.items)
+          .find((item) => rankedRowId(item) === rankedRowId(open)) ?? null)
       : open;
   // What a row is on and why get columns of their own, so a section reads across like a table; a
   // column out of sight (folded beside an open pane, or hidden) moves back under the row's title.
@@ -300,7 +309,7 @@ export function AttentionPage({
         sectionItems,
         { ...view, page: 1, pageSize: Number.MAX_SAFE_INTEGER },
         {
-          id: (item) => item.id,
+          id: rankedRowId,
           document: (item) => ({
             text: [
               kindTitle(item),
@@ -333,6 +342,11 @@ export function AttentionPage({
       leads.set(row, { title, count: view.text === '' ? count : null });
     });
   }
+  useKeptPane(
+    tableRef,
+    `${visiting ? 'attention.visit' : 'attention'}.scroll.${current?.section ?? 'all'}`,
+    shown.rows.length > 0,
+  );
   const columns = attentionColumns(foldedUnder, filled, answerCell, current === null);
   const kindOptions =
     current?.section === 'requests'
@@ -398,7 +412,7 @@ export function AttentionPage({
     current === null
       ? []
       : current.items.flatMap((item) => ('flagged' in item ? [item.flagged] : []));
-  const tickedRows = flaggedRows.filter((row) => ticked.has(row.entityId));
+  const tickedRows = flaggedRows.filter((row) => ticked.has(row.conflictId));
   const section =
     current === null
       ? `${TEST_ID}.all`
@@ -593,7 +607,7 @@ export function AttentionPage({
                         paged={false}
                         columns={columns}
                         lockedColumns={['kind', 'what']}
-                        getRowId={(item) => item.id}
+                        getRowId={rankedRowId}
                         // A worklist being checked off, not a record to take away.
                         download={null}
                         lead={
@@ -635,7 +649,9 @@ export function AttentionPage({
                         onResetFilters={() => setView(changeView(view, { facets: NO_KINDS }))}
                         selectedId={
                           current === null || shownOpen?.section === current.section
-                            ? (shownOpen?.id ?? null)
+                            ? shownOpen === null
+                              ? null
+                              : rankedRowId(shownOpen)
                             : null
                         }
                         onSelect={select}
@@ -712,7 +728,7 @@ export function AttentionPage({
             <div className={LIST_PANE}>
               {'flagged' in shownOpen ? (
                 <FlaggedPane
-                  key={shownOpen.id}
+                  key={rankedRowId(shownOpen)}
                   why={kindTitle(shownOpen)}
                   row={shownOpen.flagged}
                   busy={check.runner.busy}
@@ -778,7 +794,7 @@ export function AttentionPage({
                 />
               ) : shownOpen.section === 'recurring' ? (
                 <RecurringPane
-                  key={shownOpen.id}
+                  key={rankedRowId(shownOpen)}
                   due={shownOpen.due}
                   busy={skipper.runner.busy}
                   onRecord={
@@ -791,7 +807,7 @@ export function AttentionPage({
                 />
               ) : shownOpen.section === 'margins' ? (
                 <MarginPane
-                  key={shownOpen.id}
+                  key={rankedRowId(shownOpen)}
                   flag={shownOpen.margin}
                   answers={answers}
                   now={now}
@@ -801,7 +817,7 @@ export function AttentionPage({
               ) : (
                 <TicketPane
                   // A fresh pane per row: a request's opens on that request's answer.
-                  key={shownOpen.id}
+                  key={rankedRowId(shownOpen)}
                   ticketId={
                     shownOpen.section === 'requests'
                       ? shownOpen.request.request.targetId

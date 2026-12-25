@@ -11,7 +11,7 @@ import {
   type AssistantReminder,
 } from '@bolusi/device/models/assistant/reminders';
 import { t } from '@bolusi/i18n';
-import type { ChatReminders } from '@bolusi/modules/screen-kit';
+import type { ChatReminders, DraftEnd } from '@bolusi/modules/screen-kit';
 import { DraftCard } from '@bolusi/modules/screen-kit/screens/draft-card';
 import type { ReminderDraft } from '@bolusi/schemas';
 import {
@@ -47,7 +47,7 @@ export function ReminderDraftCard({
 }: {
   readonly draft: ReminderDraft;
   readonly turnId: string;
-  readonly corrected: boolean;
+  readonly corrected: DraftEnd | undefined;
   readonly reminders: Reminding;
 }): React.JSX.Element {
   const card = reminderCard(draft, reminders.of(turnId), corrected, Date.now());

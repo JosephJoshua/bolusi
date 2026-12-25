@@ -176,6 +176,11 @@ export interface AssistantControls {
     turnId: string,
     helpful: boolean,
   ) => Promise<'rated' | ChartsFailure>;
+  /** Work an answer filled in is not wanted. Never rejects. */
+  readonly dropDraft: (
+    conversationId: string,
+    turnId: string,
+  ) => Promise<'dropped' | ChartsFailure>;
   /** The person's word on a nightly AI finding. Never rejects. */
   readonly judgeFinding: (
     findingId: string,
@@ -367,6 +372,12 @@ export function createAssistantControls(deps: {
       return actingUserId === null
         ? 'denied'
         : deps.conversations.rate({ actingUserId, conversationId, turnId, helpful });
+    },
+    dropDraft: async (conversationId, turnId) => {
+      const actingUserId = acting();
+      return actingUserId === null
+        ? 'denied'
+        : deps.conversations.dropDraft({ actingUserId, conversationId, turnId });
     },
     judgeFinding: async (findingId, verdict) => {
       const actingUserId = acting();

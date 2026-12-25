@@ -61,6 +61,7 @@ function delivered(state: ChatState, change: ChatChange, now: number): ChatState
       userId,
       admin: userId === state.userId,
       readSeq: 0,
+      active: true,
     }));
   switch (change.type) {
     case 'message.send': {
@@ -76,6 +77,7 @@ function delivered(state: ChatState, change: ChatChange, now: number): ChatState
           authorId: state.userId,
           body: change.body,
           media: change.media,
+          arriving: [],
           card: null,
           event: null,
           reactions: [],
@@ -84,7 +86,9 @@ function delivered(state: ChatState, change: ChatChange, now: number): ChatState
           acks: [],
           task: null,
           replyTo: change.replyTo,
+          quote: null,
           sentAt: change.sentAt,
+          receivedAt: change.sentAt,
           editedAt: null,
           deletedAt: null,
         },
@@ -162,6 +166,7 @@ export function createPracticeChat({
     authorId,
     body,
     media: [],
+    arriving: [],
     card: null,
     event: null,
     reactions: [],
@@ -170,7 +175,9 @@ export function createPracticeChat({
     acks: [],
     task: null,
     replyTo: null,
+    quote: null,
     sentAt: at - ago,
+    receivedAt: at - ago,
     editedAt: null,
     deletedAt: null,
   });
@@ -189,6 +196,7 @@ export function createPracticeChat({
       userId,
       admin: false,
       readSeq: userId === PRACTICE_CHAT_ME ? 1 - unread : 1,
+      active: true,
     })),
     lastSeq: 1,
     unread,

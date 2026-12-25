@@ -76,6 +76,8 @@ import {
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { useStoreChoice } from './store-choice.js';
+
 export interface ReportsScreenProps {
   readonly controls: OverviewControls;
   readonly syncChip: ReactNode;
@@ -103,7 +105,7 @@ export function ReportsScreen({
     'thisMonth',
     reportPeriodFor,
   );
-  const [picking, setPicking] = useState<'period' | 'days' | 'store' | null>(null);
+  const [picking, setPicking] = useState<'period' | 'days' | null>(null);
   const { setReport } = report;
   useEffect(() => setReport(shownReport), [setReport, shownReport]);
   const [stores, setStores] = useState<ReportModel['stores']>([]);
@@ -112,6 +114,7 @@ export function ReportsScreen({
       setStores(report.state.overview.stores);
     }
   }, [report.state, report.storeId]);
+  const storeChoice = useStoreChoice({ ...report, stores, pills: false, testID: 'reports' });
   const shown = 'overview' in report.state ? report.state.overview : report.state.last;
   const failed =
     report.state.kind === 'listed' || report.state.kind === 'loading' ? null : report.state.kind;
@@ -192,29 +195,9 @@ export function ReportsScreen({
               report.setPeriod(reportPeriodKey({ kind: 'days', ...days }));
             }}
           />
-        ) : picking === 'store' ? (
-          <Sheet
-            title={t('auth.overview.storeLabel')}
-            closeLabel={t('core.action.close')}
-            onClose={() => setPicking(null)}
-            testID="reports-stores"
-          >
-            <Rows>
-              {[{ id: '', name: t('auth.overview.allStores') }, ...stores].map((store) => (
-                <ListRow
-                  key={store.id}
-                  primaryText={store.name}
-                  selected={(report.storeId ?? '') === store.id}
-                  onPress={() => {
-                    setPicking(null);
-                    report.setStoreId(store.id === '' ? null : store.id);
-                  }}
-                  testID={`reports-store-${store.id || 'all'}`}
-                />
-              ))}
-            </Rows>
-          </Sheet>
-        ) : null
+        ) : (
+          storeChoice.sheet
+        )
       }
       testID="reports-screen"
     >
@@ -243,18 +226,7 @@ export function ReportsScreen({
               onPress={() => setPicking('period')}
               testID="reports-period"
             />
-            {stores.length > 1 ? (
-              <ActionChip
-                label={
-                  stores.find((store) => store.id === report.storeId)?.name ??
-                  t('auth.overview.allStores')
-                }
-                icon="store"
-                active={report.storeId !== null}
-                onPress={() => setPicking('store')}
-                testID="reports-store"
-              />
-            ) : null}
+            {storeChoice.control}
           </View>
         )}
         {shown?.headline == null ? null : (

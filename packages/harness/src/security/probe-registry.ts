@@ -1477,6 +1477,27 @@ export const PROBE_REGISTRY: ProbeRegistry = {
       (ctx) => `/v1/ai/conversations/${ctx.tenantBUserId}/turns/${ctx.tenantBUserId}/feedback`,
     ),
   },
+  'DELETE /v1/ai/conversations/:id/turns/:turnId/draft': {
+    // A conversation is the acting person's own; another business's person is not one of this device's.
+    crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },
+    crossTenantRequest: (ctx) => ({
+      path: `/v1/ai/conversations/${ctx.tenantBUserId}/turns/${ctx.tenantBUserId}/draft`,
+      init: {
+        method: 'DELETE',
+        headers: actingHeaders(ctx, ctx.tenantBUserId),
+      },
+      foreignId: ctx.tenantBUserId,
+    }),
+    unassignedStore: {
+      kind: 'absent',
+      reason: "a conversation is the person's own; its figures are checked per store when opened",
+    },
+    unauthenticated: UNAUTH_DENIED,
+    unauthenticatedRequest: unauthLeg(
+      'DELETE',
+      (ctx) => `/v1/ai/conversations/${ctx.tenantBUserId}/turns/${ctx.tenantBUserId}/draft`,
+    ),
+  },
   'GET /v1/ai/memories': {
     // What is remembered is the acting person's own; another business's person is not one of this device's.
     crossTenant: { kind: 'denied', verdict: ACTING_USER_INVALID, rule: RULE_CROSS_TENANT },

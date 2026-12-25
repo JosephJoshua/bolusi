@@ -408,6 +408,9 @@ export const AI_MEASURES = [
   'inventory.unpriced',
   'purchasing.gudangOwed',
   'inventory.owedToGudang',
+  'repair.unrepairable',
+  'money.bankFees',
+  'money.owed',
 ] as const;
 export type AiMeasure = (typeof AI_MEASURES)[number];
 
@@ -434,6 +437,9 @@ export const AI_MEASURE_UNITS: Readonly<Record<AiMeasure, 'count' | 'rupiah'>> =
   'inventory.unpriced': 'count',
   'purchasing.gudangOwed': 'rupiah',
   'inventory.owedToGudang': 'rupiah',
+  'repair.unrepairable': 'count',
+  'money.bankFees': 'rupiah',
+  'money.owed': 'rupiah',
 };
 
 export const AI_BREAKDOWNS = [
@@ -523,9 +529,17 @@ export const MeasureRes = z.object({
   snapshot: z.literal(true).optional(),
   /**
    * One row per store, day, technician, phone brand, category or part (one row for `total`),
-   * largest first; days in order.
+   * largest first; days in order. `label` is Indonesian where the server words it: a row of none
+   * (key '') and the folded tail (`folded` rows, key '*') are named by the app that shows them.
    */
-  rows: z.array(z.object({ key: z.string(), label: z.string(), value: z.number().int() })),
+  rows: z.array(
+    z.object({
+      key: z.string(),
+      label: z.string(),
+      value: z.number().int(),
+      folded: z.number().int().optional(),
+    }),
+  ),
   total: z.number().int(),
 });
 export type MeasureRes = z.infer<typeof MeasureRes>;
