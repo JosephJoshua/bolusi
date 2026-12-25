@@ -80,3 +80,33 @@ it('asks an owner for a cancelled servisan’s fee beyond the manager’s limit'
   const [row] = (await runtime.query('getTicket', { ticketId: 't-5' })).rows;
   expect(row?.cancelFee).toBe(90_000);
 });
+
+it('says which parts are still out on a servisan before it is cancelled', async () => {
+  const runtime = demoRepairRuntime('owner', { now: Date.now() });
+  const inventory = runtime.inventory!;
+  const [ticket] = (await runtime.query('listTickets', { filter: {}, limit: 100 })).rows.filter(
+    (row) => row.location === 'in_store' && row.outcome === 'in_repair',
+  );
+  const ticketId = ticket!.id;
+  const part = (await inventory.query('listItems', { limit: 100 })).rows.find(
+    (row) => row.onHand > 0,
+  )!;
+  await inventory.run('takePart', {
+    itemId: part.id,
+    qty: 1,
+    use: { kind: 'repair_ticket', id: ticketId, label: ticket!.ticketNumber },
+  });
+  render(
+    <TooltipProvider>
+      <RepairRuntimeProvider runtime={runtime}>
+        <TicketPane ticketId={ticketId} now={() => Date.now()} onClose={() => undefined} />
+      </RepairRuntimeProvider>
+    </TooltipProvider>,
+  );
+  const cancel = screen.queryByTestId('repair.desk.ticket.action.cancel');
+  if (cancel === null) fireEvent.click(await screen.findByTestId('repair.desk.ticket.more'));
+  fireEvent.click(await screen.findByTestId('repair.desk.ticket.action.cancel'));
+  expect((await screen.findByTestId('repair.desk.cancel.partsOut')).textContent).toContain(
+    part.name,
+  );
+});

@@ -843,6 +843,7 @@ export function intakeDownPaymentError(
 
 /** Where a phone at another store stands, as this store's servisan says it. */
 export function storeJobLine(job: StoreJobOut): string {
+  if (job.lostAt !== null) return tn('repair.storeJob.lost');
   if (job.returnedAt !== null) {
     return tn(job.repaired === true ? 'repair.storeJob.repaired' : 'repair.storeJob.unrepaired');
   }
@@ -863,12 +864,17 @@ export function storeJobBill(
 
 /** A servisan opened for another store, its customer here: that store's own number for the phone. */
 export function forStoreFact(
-  ticket: Pick<TicketDetailRow, 'forStore' | 'customerName'>,
-): { readonly label: string; readonly value: string } | null {
-  const number = ticket.forStore?.ticketNumber;
-  if (number === undefined || number === null) return null;
+  ticket: Pick<TicketDetailRow, 'forStore' | 'customerName' | 'location'>,
+): { readonly label: string; readonly value: string; readonly back: string | null } | null {
+  const { forStore } = ticket;
+  if (forStore === null || forStore.ticketNumber === null) return null;
   return {
     label: tn('repair.storeJob.number', { name: ticket.customerName }),
-    value: keepCodeWhole(number),
+    value: keepCodeWhole(forStore.ticketNumber),
+    // They fetched it before this store recorded the handover: only that is left to do.
+    back:
+      forStore.closedAt !== null && ticket.location === 'in_store'
+        ? tn('repair.storeJob.back', { name: ticket.customerName })
+        : null,
   };
 }

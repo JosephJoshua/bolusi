@@ -324,9 +324,9 @@ export function createHeldWorkRouter(deps: ServerDeps) {
             ending,
           );
         };
-        let results: Awaited<ReturnType<typeof judgeHeldOps>>['results'];
+        let judged: Awaited<ReturnType<typeof judgeHeldOps>>;
         try {
-          ({ results } = await queue(tenantId, judge));
+          judged = await queue(tenantId, judge);
         } catch (error) {
           // Not judged: the work waits for the owner again.
           await mark(
@@ -335,6 +335,7 @@ export function createHeldWorkRouter(deps: ServerDeps) {
           );
           throw error;
         }
+        const { results } = judged;
         const typeOf = new Map(ops.map((op) => [op.id, op.type]));
         const taken = results.filter((r) => r.status !== 'rejected').map((r) => r.id);
         const refusals = results.flatMap((r) => (r.status === 'rejected' ? [r] : []));
@@ -355,7 +356,7 @@ export function createHeldWorkRouter(deps: ServerDeps) {
           deps,
           scopesOfOps(
             tenantId,
-            ops.filter((op) => logged.has(op.id)),
+            [...ops.filter((op) => logged.has(op.id)), ...judged.systemOps],
             (type, payload) => deps.opRegistry.otherStoreOf(type, payload),
           ),
         );

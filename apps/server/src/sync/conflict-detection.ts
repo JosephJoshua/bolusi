@@ -249,6 +249,7 @@ export async function detectConflicts(
       systemDevicePublicKey: system.systemDevicePublicKey,
       sign: system.sign,
       storeId: pair.storeId,
+      otherStoreId: null,
       type: PLATFORM_OP.conflictDetected,
       entityType: PLATFORM_ENTITY.conflict,
       entityId: deps.newId(),

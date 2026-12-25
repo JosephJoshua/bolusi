@@ -178,6 +178,8 @@ export type PushOpResult =
 
 export interface ProcessPushResult {
   readonly results: readonly PushOpResult[];
+  /** What the server recorded by itself after the batch, for the stores it reaches to hear of. */
+  readonly systemOps: readonly SignedOperation[];
 }
 
 /** The directory row for the pushing device, loaded once inside the push transaction. */
