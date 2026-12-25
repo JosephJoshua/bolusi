@@ -592,7 +592,10 @@ const ENTRY_LABEL: Readonly<Record<string, MoneyKey>> = {
 };
 
 /** The record's own name over it while it is only being read. */
-export function recordTitle(entry: Pick<MoneyEntryRow, 'kind'>): MoneyKey {
+export function recordTitle(entry: Pick<MoneyEntryRow, 'kind' | 'voidedAt'>): MoneyKey {
+  if (entry.kind === 'payment_received' && entry.voidedAt !== null) {
+    return 'money.opType.paymentVoided';
+  }
   if (entry.kind === 'cash_moved') return 'money.history.cashRecord';
   return ENTRY_LABEL[entry.kind] ?? 'money.opType.paymentReceived';
 }
@@ -713,6 +716,20 @@ export function asReaderMaySee(
   });
 }
 
+/** A cost or other income through a bank account: `drawer` names that account, and no drawer moved. */
+function missesDrawers(
+  entry: Pick<MoneyEntryRow, 'kind' | 'drawer'>,
+  drawers: readonly DrawerRow[],
+): boolean {
+  return (
+    entry.kind === 'cash_moved' &&
+    entry.drawer !== null &&
+    entry.drawer !== CASH_ACCOUNT &&
+    drawers.length > 0 &&
+    drawers.every((row) => row.ref !== entry.drawer)
+  );
+}
+
 /** One record as the history lists it. */
 export function historyLine(
   entry: MoneyEntryRow,
@@ -750,9 +767,9 @@ export function historyLine(
       ? null
       : accountLabel(entry.account, accounts, drawers);
   // A move, count or settlement names its drawer where the store keeps more than one; a transfer
-  // names both.
+  // names both. A cost or other income through a bank account always names it.
   const inDrawer =
-    entry.drawer === null || drawers.length < 2
+    entry.drawer === null || (drawers.length < 2 && !missesDrawers(entry, drawers))
       ? null
       : accountLabel(entry.drawer, accounts, drawers);
   const route = bankRoute(entry, accounts, drawers);
@@ -896,8 +913,14 @@ export function voidable(entry: MoneyEntryRow, can: VoidAbilities): boolean {
     : (entry.kind === 'cash_moved' || entry.kind === 'card_settled') && can.cashMoves;
 }
 
-/** How a record is cancelled, and what the screen calls it. */
-export function voidKind(entry: Pick<MoneyEntryRow, 'kind' | 'subKind'>): {
+/**
+ * How a record is cancelled, and what the screen calls it. `drawers` are the store's, to say what
+ * becomes of the drawer only for a record that moved one.
+ */
+export function voidKind(
+  entry: Pick<MoneyEntryRow, 'kind' | 'subKind' | 'drawer'>,
+  drawers: readonly DrawerRow[] = [],
+): {
   readonly command: 'voidPayment' | 'voidCashMove' | 'voidBankMove' | 'voidCardSettlement';
   readonly title: MoneyKey;
   readonly save: MoneyKey;
@@ -923,7 +946,7 @@ export function voidKind(entry: Pick<MoneyEntryRow, 'kind' | 'subKind'>): {
         explain:
           (entry.kind as string) === 'bank_charged'
             ? 'money.void.chargeExplain'
-            : bank || entry.subKind === FROM_BANK
+            : bank || entry.subKind === FROM_BANK || missesDrawers(entry, drawers)
               ? 'money.void.bankExplain'
               : 'money.void.cashExplain',
         label: 'money.history.voidCashLabel',
@@ -1477,13 +1500,14 @@ export interface CostPrefill {
 }
 
 /**
- * What another place may open on Kas: Tutup kas, Uang keluar filled in (a Tanya AI draft), or a
- * record to read and cancel.
+ * What another place may open on Kas: Tutup kas, Uang keluar filled in (a Tanya AI draft), a
+ * record to cancel (`void`), or one only to read (`record`).
  */
 export type KasOpenTarget =
   | { readonly kind: 'count' }
   | { readonly kind: 'move'; readonly prefill: CostPrefill }
-  | { readonly kind: 'void'; readonly entry: MoneyEntryRow };
+  | { readonly kind: 'void'; readonly entry: MoneyEntryRow }
+  | { readonly kind: 'record'; readonly entry: MoneyEntryRow };
 
 /** Which documents the host app opens, and how: a record's code becomes a link to it. */
 export type DocumentOpener = RecordOpener;

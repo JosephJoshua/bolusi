@@ -4,7 +4,14 @@
  * owes or is owed on the right; Riwayat lists a day's records, where an owner cancels a payment.
  * Each task opens as a dialog over the page.
  */
-import { formatDay, formatMoney, formatSignedMoney, formatTime, t } from '@bolusi/i18n';
+import {
+  formatDay,
+  formatMoney,
+  formatNumber,
+  formatSignedMoney,
+  formatTime,
+  t,
+} from '@bolusi/i18n';
 import {
   Banner,
   Button,
@@ -29,7 +36,7 @@ import {
   Inbox,
   ReceiptText,
 } from 'lucide-react';
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import { ActionError, QueryPanel } from '../../screen-kit/desktop/index.js';
 import { usePlaceOpen, type PlaceOpen } from '../../screen-kit/index.js';
@@ -167,7 +174,18 @@ export function KasPage({
   const runtime = useMoneyRuntime();
   const [picked, setTab] = useState<KasTab>(onPositions ? 'positions' : 'today');
   const [task, setTask] = useState<Task | null>(null);
-  usePlaceOpen(open, setTask);
+  // The record another place opened to be read, picked out in Riwayat.
+  const [reading, setReading] = useState<MoneyEntryRow | null>(null);
+  usePlaceOpen(open, (target) => {
+    if (target.kind !== 'record') {
+      setTask(target);
+      return;
+    }
+    const day = dayStart(target.entry.createdAt);
+    setHistoryDay(day >= dayStart(now()) ? null : day);
+    setReading(target.entry);
+    setTab('history');
+  });
   // The day Riwayat shows; null for today, so a page left open overnight moves on with the clock.
   const [historyDay, setHistoryDay] = useState<number | null>(null);
   const close = (): void => setTask(null);
@@ -276,7 +294,10 @@ export function KasPage({
                 : []),
             ]}
             value={tab}
-            onChange={setTab}
+            onChange={(next) => {
+              setReading(null);
+              setTab(next);
+            }}
             label={tm('money.kas.title')}
             testId="money.desk.kas.tabs"
           />
@@ -299,7 +320,9 @@ export function KasPage({
         </>
       ) : tab === 'history' && may.read ? (
         <History
+          key={reading?.id ?? 'day'}
           now={now}
+          reading={reading}
           day={historyDay}
           onDay={setHistoryDay}
           onVoid={(entry, accounts) => setTask({ kind: 'void', entry, accounts })}
@@ -796,12 +819,15 @@ const HISTORY_SORTABLE = ['time', 'amount'] as const;
 
 function History({
   now,
+  reading,
   day: chosen,
   onDay,
   onVoid,
   openDocument,
 }: {
   readonly now: () => number;
+  /** The record to pick out, alone under its amount as the search until that is cleared. */
+  readonly reading: MoneyEntryRow | null;
   readonly day: number | null;
   readonly onDay: (day: number | null) => void;
   readonly onVoid: (entry: MoneyEntryRow, accounts: readonly PaymentAccountRow[]) => void;
@@ -817,7 +843,7 @@ function History({
   );
   const mayVoid = can.payments || can.askPayments || can.cashMoves;
   const [nonce, setNonce] = useState(0);
-  const [selected, setSelected] = useState<string | null>(null);
+  const [selected, setSelected] = useState<string | null>(reading?.id ?? null);
   // The store cost whose receipt photo is open.
   const [receipt, setReceipt] = useState<MediaRef | null>(null);
   const today = dayStart(now());
@@ -831,6 +857,11 @@ function History({
     sortable: HISTORY_SORTABLE,
   });
   const synonyms = useShopSynonyms();
+  useEffect(() => {
+    if (reading === null) return;
+    setView({ ...tableView(NO_HISTORY_FACETS), text: formatNumber(reading.amount) });
+    // Once, as it opens: what the person searches after is theirs.
+  }, [reading]);
 
   const goTo = (next: number): void => {
     setSelected(null);

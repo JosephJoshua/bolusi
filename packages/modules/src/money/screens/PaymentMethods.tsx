@@ -494,6 +494,8 @@ export function DrawerForm({
       overlay={discard.overlay}
       primaryLabel={tm('money.methods.save')}
       onPrimary={() => form.save(onDone, onCancel)}
+      // The banner beside the switch says what to do first.
+      primaryDisabled={form.holdsCash !== null}
       busy={runner.busy}
       errorCode={runner.errorCode}
       onClearError={runner.clearError}

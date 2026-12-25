@@ -425,6 +425,8 @@ function DrawerDialog({
       onClose={onClose}
       submitLabel={tm('money.methods.save')}
       onSubmit={() => form.save(onDone, onClose)}
+      // The banner beside the switch says what to do first.
+      submitDisabled={form.holdsCash !== null}
       size="md"
       testId={testId}
     >

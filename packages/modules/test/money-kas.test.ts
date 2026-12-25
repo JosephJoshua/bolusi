@@ -59,6 +59,7 @@ import {
   splitOpenBalances,
   voidAbilities,
   voidKind,
+  recordTitle,
   voidable,
 } from '../src/money/kas.js';
 import { periodRange, positionLines } from '../src/money/positions.js';
@@ -751,6 +752,47 @@ describe('history', () => {
     expect(facts).toContain('Laci utama ke Laci aksesoris');
     expect(facts).toContain('Uang kecil');
     expect(facts).not.toContain('Akun lain');
+  });
+
+  test('a cost through a bank account names that account, and is cancelled as money in the bank', () => {
+    const drawer = (ref: string, name: string | null): DrawerRow => ({
+      ref,
+      name,
+      main: name === null,
+      roleIds: [],
+      active: true,
+      usable: true,
+      cashOutLimit: DEFAULT_CASH_OUT_LIMIT,
+      cashOutLimitSet: false,
+    });
+    const bri = {
+      id: 'bri',
+      kind: 'transfer',
+      name: 'BRI toko',
+      active: true,
+    } as unknown as PaymentAccountRow;
+    const cost = (from: string) =>
+      entry({
+        kind: 'cash_moved',
+        subKind: 'expense',
+        account: null,
+        drawer: from,
+        documentLabel: null,
+        amount: 450_000,
+        reason: 'Wifi bulan ini',
+      });
+    const one = [drawer('cash', null)];
+    expect(historyLine(cost('account:bri'), [bri], one, C).details).toContain('BRI toko');
+    expect(voidKind(cost('account:bri'), one).explain).toBe('money.void.bankExplain');
+    // Out of a drawer, the main one or another, it is the drawer's cash that is counted again.
+    expect(voidKind(cost('cash'), one).explain).toBe('money.void.cashExplain');
+    const two = [...one, drawer('account:box', 'Laci aksesoris')];
+    expect(voidKind(cost('account:box'), two).explain).toBe('money.void.cashExplain');
+  });
+
+  test('a cancelled payment is named as one while it is only being read', () => {
+    expect(recordTitle(entry({}))).toBe('money.opType.paymentReceived');
+    expect(recordTitle(entry({ voidedAt: 5 }))).toBe('money.opType.paymentVoided');
   });
 
   test("the day before and after start at the store's midnight (WIT)", () => {

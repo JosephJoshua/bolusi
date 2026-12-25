@@ -8,9 +8,10 @@ import { DomainError, refusalKeyOf } from '@bolusi/core';
 import { initI18n } from '@bolusi/i18n';
 
 import type { BookEntryRow } from '../src/money/book-entries.js';
+import { bookSections } from '../src/money/book-forms.js';
 import { MONTH_MS, wornDown } from '../src/money/books.js';
 import { historyLine } from '../src/money/kas.js';
-import type { MoneyEntryRow } from '../src/money/queries.js';
+import type { MoneyEntryRow, PaymentAccountRow } from '../src/money/queries.js';
 import { openRepairHarness, type RepairHarness } from './support/repair-harness.js';
 
 let h: RepairHarness | null = null;
@@ -55,6 +56,28 @@ async function bank(harness: RepairHarness): Promise<string> {
 }
 
 describe('guided entries in the owners’ book', () => {
+  test('a starting balance is offered only while a bank in use still has none', () => {
+    const bankRow = (id: string, active = true) =>
+      ({ id, kind: 'transfer', name: id, active }) as unknown as PaymentAccountRow;
+    const started = {
+      id: 'e-1',
+      kind: 'opening_balance',
+      account: 'account:bri',
+      amount: 5_000_000,
+      createdAt: 0,
+      voidedAt: null,
+    } as unknown as BookEntryRow;
+    const banks = (rows: readonly BookEntryRow[], list: readonly PaymentAccountRow[]) =>
+      bookSections(rows, list, 1).find((section) => section.id === 'banks')!;
+    expect(banks([], [bankRow('bri')]).add).toBe('opening_balance');
+    expect(banks([started], [bankRow('bri'), bankRow('bca')]).add).toBe('opening_balance');
+    expect(banks([started], [bankRow('bri')]).add).toBeNull();
+    // One switched off is not asked for, and a cancelled balance is asked for again.
+    expect(banks([started], [bankRow('bri'), bankRow('bca', false)]).add).toBeNull();
+    expect(banks([{ ...started, voidedAt: 2 }], [bankRow('bri')]).add).toBe('opening_balance');
+    expect(banks([], []).add).toBeNull();
+  });
+
   test('equipment, a loan paid on and a starting balance post balanced lines', async () => {
     h = await openRepairHarness(8101);
     const account = await bank(h);

@@ -111,11 +111,25 @@ function rowOf(entry: BookEntryRow, banks: readonly PaymentAccountRow[], now: nu
 export interface BookSection {
   readonly id: BookSectionId;
   readonly title: string;
-  readonly add: BookKind;
+  /** What its button records; null where there is nothing left to record. */
+  readonly add: BookKind | null;
   readonly addLabel: string;
   readonly rows: readonly BookRow[];
   /** What an empty list says. */
   readonly empty: string;
+}
+
+/** The bank accounts in use that have no starting balance yet. */
+function unstarted(
+  entries: readonly BookEntryRow[],
+  banks: readonly PaymentAccountRow[],
+): readonly PaymentAccountRow[] {
+  const started = new Set(
+    entries
+      .filter((entry) => entry.kind === 'opening_balance' && entry.voidedAt === null)
+      .map((entry) => paymentAccountIdOf(entry.account)),
+  );
+  return banks.filter((bank) => bank.active && !started.has(bank.id));
 }
 
 /** The page's lists: live entries only; a cancelled one is gone from them. */
@@ -124,12 +138,18 @@ export function bookSections(
   banks: readonly PaymentAccountRow[],
   now: number,
 ): BookSection[] {
+  const noBank = !banks.some((bank) => bank.active);
   return BOOK_SECTIONS.map((section) => ({
     id: section.id,
     title: tm(section.title),
-    add: section.add,
+    add:
+      section.add === 'opening_balance' && unstarted(entries, banks).length === 0
+        ? null
+        : section.add,
     addLabel: tm(`money.book.add.${section.id}`),
-    empty: tm(`money.book.empty.${section.id}`),
+    empty: tm(
+      section.id === 'banks' && noBank ? 'money.book.noBank' : `money.book.empty.${section.id}`,
+    ),
     rows: entries
       .filter((entry) => entry.voidedAt === null && SECTION_OF[entry.kind] === section.id)
       .map((entry) => rowOf(entry, banks, now)),
@@ -278,14 +298,10 @@ export function useBookForm(
 ): BookForm {
   const runtime = useMoneyRuntime();
   const runner = useActionRunner();
-  const started = new Set(
-    books.entries
-      .filter((entry) => entry.kind === 'opening_balance' && entry.voidedAt === null)
-      .map((entry) => paymentAccountIdOf(entry.account)),
-  );
-  const banks = books.banks.filter(
-    (bank) => bank.active && (kind !== 'opening_balance' || !started.has(bank.id)),
-  );
+  const banks =
+    kind === 'opening_balance'
+      ? unstarted(books.entries, books.banks)
+      : books.banks.filter((bank) => bank.active);
   const sources = SOURCES[kind].flatMap((source) =>
     source === 'bank'
       ? banks.map((bank) => ({ value: paymentAccountRef(bank.id), label: bank.name }))

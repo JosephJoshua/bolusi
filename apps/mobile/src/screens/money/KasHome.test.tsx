@@ -890,8 +890,28 @@ describe('Riwayat', () => {
     expect(screen.query('money.void.matched')).toBeNull();
     await press(screen, 'money.void.start');
     expect(plain(text(screen, 'money.void.matched'))).toBe(
-      'Pembayaran ini sudah cocok dengan mutasi, jadi uangnya sudah masuk.',
+      'Pembayaran ini sudah cocok dengan mutasi, jadi uangnya sudah masuk. Batalkan hanya jika salah catat.',
     );
+  });
+
+  test('a cancelled payment opened to be read offers no second cancel', async () => {
+    h = await openRepairScreenHarness(5418);
+    const entryId = await paid(h);
+    await h.money('voidPayment', { entryId, reason: 'Salah catat' }, h.storeOwnerId);
+    const { rows } = await h.moneyQuery(
+      'moneyEntries',
+      { from: 0, to: h.now() + 86_400_000, limit: 10 },
+      h.storeOwnerId,
+    );
+    const entry = (rows as unknown as readonly MoneyEntryRow[]).find((row) => row.id === entryId)!;
+    ensureRepairCatalog();
+    registerMoneyCatalog({ id: idMoneyCatalog, en: enMoneyCatalog });
+    const screen = render(
+      kasHome(h, h.storeOwnerId, h.now(), { nonce: 1, target: { kind: 'record', entry } }),
+    );
+    await settle();
+    expect(text(screen, 'money.void.amount')).toBe('Rp\u00A0200.000');
+    expect(screen.query('money.void.start')).toBeNull();
   });
 
   test('an owner cancels a wrong payment with a reason; it stays, struck through', async () => {
