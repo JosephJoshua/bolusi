@@ -337,7 +337,7 @@
     "discardMessage": "Harga yang diketik akan hilang."
   },
   "bill": {
-    "billedRest": "Pesanan ini sudah punya tagihan. Di bawah hanya barang yang belum ditagih.",
+    "billedRest": "Pesanan ini sudah memiliki tagihan. Di bawah hanya barang yang belum ditagih.",
     "billedAll": "Semua barang pesanan ini sudah ada di tagihan lain.",
     "tab": "Tagihan",
     "listEmpty": "Belum ada tagihan supplier.",

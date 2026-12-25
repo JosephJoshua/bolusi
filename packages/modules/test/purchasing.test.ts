@@ -20,6 +20,7 @@ import {
   type OrderDetailRow,
   type OrderRow,
 } from '../src/purchasing/index.js';
+import { supplierMatches } from '../src/purchasing/queries.js';
 import { receiveHint, showsReceived, unpricedCount } from '../src/purchasing/order-form.js';
 import { loadOrderPages, type PurchasingRuntime } from '../src/purchasing/runtime.js';
 import { whatsAppAppUrl, whatsAppLink } from '../src/shared/whatsapp.js';
@@ -102,6 +103,18 @@ async function placed(h: RepairHarness) {
 }
 
 describe('suppliers', () => {
+  test('found by part of the name, or by a number typed alone', () => {
+    const found = (name: string, text: string) =>
+      supplierMatches({ name, phone: '0812 3456 7890' }, text);
+    expect(found('Mitra Ponsel', 'mitra')).toBe(true);
+    expect(found('Mitra Ponsel', '3456')).toBe(true);
+    expect(found('Mitra Ponsel', '0812-3456')).toBe(true);
+    expect(found('Mitra Ponsel', '4')).toBe(false);
+    // The number in a shop's name is not looked for in every phone number.
+    expect(found('Mitra Ponsel', 'Toko 345')).toBe(false);
+    expect(found('Toko 345', 'toko 345')).toBe(true);
+  });
+
   test('one list for the business; the same name twice is refused', async () => {
     const h = await harness(7101);
     await addSupplier(h, 'Sumber Jaya');

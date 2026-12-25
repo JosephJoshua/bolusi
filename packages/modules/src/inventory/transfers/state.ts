@@ -179,29 +179,33 @@ export async function loadTransferStates(
   const lost = by('lost');
   const late = by('arrived');
   const found = by('found');
+  const linesOf = new Map<string, (typeof lines)[number][]>();
+  for (const line of lines) {
+    const own = linesOf.get(line.transferId);
+    if (own === undefined) linesOf.set(line.transferId, [line]);
+    else own.push(line);
+  }
   for (const transfer of transfers) {
     const cancelled = transfer.cancelledAt !== null;
-    const states = lines
-      .filter((line) => line.transferId === transfer.id)
-      .map((line) => {
-        const k = key(transfer.id, line.itemId);
-        return lineState(
-          {
-            itemId: line.itemId,
-            name: line.itemName,
-            listed: Number(line.qty),
-            sent: left.get(k) ?? 0,
-          },
-          {
-            arrived: arrived.get(k) ?? 0,
-            back: back.get(k) ?? 0,
-            lost: lost.get(k) ?? 0,
-            found: found.get(k) ?? 0,
-            arrivedLate: late.get(k) ?? 0,
-          },
-          cancelled,
-        );
-      });
+    const states = (linesOf.get(transfer.id) ?? []).map((line) => {
+      const k = key(transfer.id, line.itemId);
+      return lineState(
+        {
+          itemId: line.itemId,
+          name: line.itemName,
+          listed: Number(line.qty),
+          sent: left.get(k) ?? 0,
+        },
+        {
+          arrived: arrived.get(k) ?? 0,
+          back: back.get(k) ?? 0,
+          lost: lost.get(k) ?? 0,
+          found: found.get(k) ?? 0,
+          arrivedLate: late.get(k) ?? 0,
+        },
+        cancelled,
+      );
+    });
     out.set(transfer.id, {
       id: transfer.id,
       fromStoreId: transfer.storeId,

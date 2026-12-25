@@ -423,17 +423,18 @@ export const listSuppliersInput = z
   })
   .strict();
 
-/** A supplier `text` names: part of their name, or digits of their number. */
+/** A supplier `text` names: part of their name, or of their number when only a number is typed. */
 export function supplierMatches(
   supplier: { readonly name: string; readonly phone: string | null },
   text: string,
 ): boolean {
   const wanted = normalizeText(text);
-  const digits = text.replace(/\D/g, '');
+  const digits = /^[\d\s+().-]+$/.test(text) ? text.replace(/\D/g, '') : '';
   return (
     wanted === '' ||
     normalizeText(supplier.name).includes(wanted) ||
-    (digits !== '' && (supplier.phone ?? '').replace(/\D/g, '').includes(digits))
+    // One or two digits are in nearly every number.
+    (digits.length >= 3 && (supplier.phone ?? '').replace(/\D/g, '').includes(digits))
   );
 }
 
