@@ -578,6 +578,11 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   'a clock added by the counter': (w) => addClock(w, {}, 'counter'),
   'their own clock added by a manager': (w) =>
     addClock(w, { userId: w.userOf('manager') }, 'manager'),
+  'a clock added twice': (w) => twice(() => addClock(w)),
+  'a clock out added before the clock in': async (w) => {
+    await clock(w, 'in');
+    return addClock(w, { at: w.now() - 3 * 60_000 });
+  },
   'a clock added ahead of time': (w) => addClock(w, { at: w.now() + 3_600_000 }),
   'a clock added after too long': (w) => addClock(w, { at: w.now() - 63 * 86_400_000 }),
   'a clock added for someone who does not work here': (w) => addClock(w, { userId: NOBODY }),
@@ -594,6 +599,7 @@ const STEPS: Readonly<Record<string, (w: World) => Promise<unknown>>> = {
   'their own leave recorded by a manager': (w) =>
     leave(w, { userId: w.userOf('manager') }, 'manager'),
   'leave of someone who does not work here': (w) => leave(w, { userId: NOBODY }),
+  'leave recorded over leave': (w) => twice(() => leave(w)),
   'leave cancelled twice': async (w) => {
     const { leaveId } = await leave(w);
     return twice(() => w.pay('owner').run('voidLeave', { id: leaveId }));

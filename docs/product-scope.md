@@ -1488,6 +1488,13 @@ Agreed with the owner on 2026-12-10.
   or Manajer approves; or whoever keeps Absensi adds the clock from that day themselves. Nobody adds
   their own. It says who added it and why, stands beside the clocks made with a photo, which are
   never changed, reaches 62 days back at most, and can be taken away again.
+- **How a day is read (2026-12-25):** a shift that runs past midnight stays on the day it began: a
+  "Pulang" before 04.00, within 16 hours of the "Masuk", closes the evening before. Only a "Masuk"
+  says the store was open. Leave counts for days already begun that the person would have worked, and
+  nobody is late on a day they have leave. Two leaves of one person never cover the same day. A clock
+  added by hand is refused when it puts "Pulang" before "Masuk" or repeats one at the same minute.
+  "Tambah absen" also takes someone with no clock that day. On the PC the clock's photo comes from
+  the webcam or a phone, never a file; without either, staff use "Lupa absen".
 
 ## Bookings and the technician queue (2026-12-16)
 

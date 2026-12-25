@@ -412,6 +412,8 @@ export interface ReportSpot {
 
 export interface FlaggedRow {
   readonly conflictId: string;
+  /** The record's other flags, checked off with it (a clock both far and late to arrive). */
+  readonly otherConflictIds?: readonly string[] | undefined;
   /** The record's own id, which names its row. */
   readonly entityId: string;
   /** Its name in a bulk result ("Biaya toko", a part). */
@@ -1237,13 +1239,15 @@ function billPriceRow(delivery: RepricedDelivery, readAt: number): FlaggedRow {
  * or out, then when. The photo they took is in the opened record, with where the device was.
  */
 function clockRow(
-  { conflictId, clock, why, detectedAt, syncedAt }: FarClock,
+  { conflictIds, clock, why, detectedAt, syncedAt }: FarClock,
   readAt: number,
 ): FlaggedRow {
+  const [conflictId = '', ...otherConflictIds] = conflictIds;
   const copy = clockFarCopy(clock);
   const off = Math.round(Math.abs(detectedAt - clock.at) / 60_000);
   return {
     conflictId,
+    otherConflictIds,
     entityId: clock.id,
     label: copy.name,
     photo: clock.photo,
@@ -2266,6 +2270,16 @@ export function attentionEmpty(attention: Attention, refused: number): boolean {
   );
 }
 
+/** Marks every flag of a record checked: a second one left standing would bring it back. */
+async function acknowledgeFlags(
+  conflicts: NonNullable<ReturnType<typeof useRepairRuntime>['conflicts']>,
+  row: Pick<FlaggedRow, 'conflictId' | 'otherConflictIds'>,
+): Promise<void> {
+  for (const conflictId of [row.conflictId, ...(row.otherConflictIds ?? [])]) {
+    await conflicts.run('acknowledgeConflict', { conflictId, note: null });
+  }
+}
+
 /**
  * Marking a flagged record checked, for Perlu dicek on the phone and the PC: one at a time,
  * refused where the server would refuse it, and `onDone` once it is recorded so the list reads again.
@@ -2280,9 +2294,10 @@ export function useMarkCountChecked(onDone: () => void): {
   const mark = async (row: FlaggedRow): Promise<void> => {
     const conflicts = runtime.conflicts;
     if (conflicts === undefined) return;
-    const done = await runner.run(() =>
-      conflicts.run('acknowledgeConflict', { conflictId: row.conflictId, note: null }),
-    );
+    const done = await runner.run(async () => {
+      await acknowledgeFlags(conflicts, row);
+      return true;
+    });
     if (done === undefined) return;
     say(tn('repair.attention.countChanges.checked'));
     onDone();
@@ -2352,7 +2367,10 @@ export function useMarkAllCountsChecked(onDone: () => void): {
     void bulk
       .run(
         rows.map((row) => ({ id: row.conflictId, name: row.label })),
-        (conflictId) => conflicts.run('acknowledgeConflict', { conflictId, note: null }),
+        async (conflictId) => {
+          const row = rows.find((one) => one.conflictId === conflictId);
+          if (row !== undefined) await acknowledgeFlags(conflicts, row);
+        },
       )
       .then((outcome) => {
         if (outcome === null) return;

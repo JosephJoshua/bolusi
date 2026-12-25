@@ -8,6 +8,7 @@ import type { ApprovalRow } from '../approvals/queries.js';
 import type { AttendanceKind } from './attendance.js';
 import { PAY_APPROVAL_KIND } from './constants.js';
 import { tpay } from './i18n.js';
+import { besideClock, type ShiftClock } from './shifts.js';
 
 export function isPayApproval(row: Pick<ApprovalRow, 'kind'>): boolean {
   return row.kind === PAY_APPROVAL_KIND.advance || isClockApproval(row);
@@ -28,7 +29,10 @@ export function describePayApproval(row: ApprovalRow): ApprovalDescription {
       }),
       // What is decided on: the time, where a request for money says how much.
       amount: formatTime(at),
-      notes: [tpay('pay.correction.approvalAfter')],
+      notes: [
+        ...(row.subject === null ? [] : [row.subject.label]),
+        tpay('pay.correction.approvalAfter'),
+      ],
     };
   }
   return {
@@ -46,6 +50,22 @@ export function describePayApproval(row: ApprovalRow): ApprovalDescription {
         : [tpay('pay.approval.reason', { reason: String(input['reason'] ?? '') })]),
     ],
   };
+}
+
+/** "Sudah tercatat hari itu: Masuk 08.40.": the clocks beside the one asked for, or that there are none. */
+export function clocksBeside(clocks: readonly ShiftClock[], asked: ShiftClock): string {
+  const beside = besideClock(clocks, asked);
+  return beside.length === 0
+    ? tpay('pay.correction.besideNone')
+    : tpay('pay.correction.beside', {
+        clocks: beside
+          .map((clock) =>
+            tpay(clock.kind === 'in' ? 'pay.clock.inAt' : 'pay.clock.outAt', {
+              time: formatTime(clock.at),
+            }),
+          )
+          .join(' · '),
+      });
 }
 
 /** "Pulang 23/12/2026 jam 17.05": a clock asked for or added, by its day and time. */

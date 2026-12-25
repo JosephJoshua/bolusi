@@ -8,11 +8,14 @@
 // adds the clock at the time asked, beside the ones made with a photo.
 import type { Kysely } from 'kysely';
 
+import { ReadNotHereError } from '@bolusi/core';
 import { storeDayBounds, storeDayOf } from '@bolusi/schemas';
 
-import { approvalKind, type ApprovalKinds } from '../approvals/kinds.js';
+import { approvalKind, type ApprovalKinds, type ApprovalScope } from '../approvals/kinds.js';
 import { advanceBalance } from './advances.js';
+import { clocksBeside } from './approval-copy.js';
 import { correctableAt, type AttendanceKind } from './attendance.js';
+import { clocksAround } from './clock-records.js';
 import {
   correctClockHandler,
   correctClockInput,
@@ -21,6 +24,7 @@ import {
 } from './commands.js';
 import { PAY_APPROVAL_KIND, PAY_EMPLOYEE_ENTITY, PAY_PERMISSION } from './constants.js';
 import type { PayDatabase } from './schema.js';
+import { clockProblem, type ShiftClock } from './shifts.js';
 
 /** What an ask for a forgotten clock stands on, with how many such clocks the day already had added. */
 export function clockCorrectionBasis(
@@ -29,6 +33,13 @@ export function clockCorrectionBasis(
 ): string {
   return `${input.userId}|${storeDayOf(input.at)}|${input.kind}|${String(added)}`;
 }
+
+const clocksOf = (
+  db: Kysely<never>,
+  scope: ApprovalScope,
+  input: { readonly userId: string; readonly at: number },
+): Promise<readonly ShiftClock[]> =>
+  clocksAround(db as unknown as Kysely<PayDatabase>, scope, input.userId, input.at);
 
 export const payApprovalKinds: ApprovalKinds = {
   [PAY_APPROVAL_KIND.advance]: approvalKind({
@@ -83,6 +94,16 @@ export const payApprovalKinds: ApprovalKinds = {
         .execute();
       return clockCorrectionBasis(input, added.length);
     },
-    open: async (_db, _scope, input, at) => correctableAt(input.at, at),
+    open: async (db, scope, input, at) =>
+      correctableAt(input.at, at) && clockProblem(await clocksOf(db, scope, input), input) === null,
+    // The clocks that day has already, which say whether the time asked for can be right.
+    subject: async (db, scope, input) => {
+      try {
+        return { label: clocksBeside(await clocksOf(db, scope, input), input), lines: [] };
+      } catch (cause) {
+        if (cause instanceof ReadNotHereError) return null;
+        throw cause;
+      }
+    },
   }),
 };
