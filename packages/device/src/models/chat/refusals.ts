@@ -15,10 +15,12 @@ export interface ChatRefusedNotice {
   /** The chat it is about, where the device knows it. */
   readonly conversationId: string | null;
   readonly text: string;
+  /** The words the person wrote, whole, for them to copy before this is gone; null when none. */
+  readonly copy: string | null;
 }
 
 /** The longest stretch of a message a notice quotes. */
-const QUOTE_MAX = 24;
+const QUOTE_MAX = 60;
 
 function quoted(text: string): string {
   const line = text.replace(/\s+/g, ' ').trim();
@@ -36,12 +38,15 @@ function noticeOf(
   names: ChatNames,
   change: ChatChange,
   refused: ChatRefusal,
-): Omit<ChatRefusedNotice, 'changeId'> | null {
+  title: string | null,
+): Omit<ChatRefusedNotice, 'changeId' | 'copy'> | null {
   const conversations = conversationsOf(state);
   const person = (userId: string): string => names.person(userId) ?? '…';
   const titleOf = (id: string): string => {
     const conversation = conversations.get(id);
-    return conversation === undefined ? '…' : conversationTitle(conversation, state.userId, names);
+    return conversation === undefined
+      ? (title ?? '…')
+      : conversationTitle(conversation, state.userId, names);
   };
   const reason = refusalText(refused);
   const about = (conversationId: string, what: string) => ({
@@ -119,7 +124,10 @@ function noticeOf(
       );
       return {
         conversationId: change.conversationId,
-        text: t('auth.chat.notDone.send', { text: quoted(said) }),
+        text:
+          title === null
+            ? t('auth.chat.notDone.sendPlain', { text: quoted(said) })
+            : t('auth.chat.notDone.send', { text: quoted(said), title }),
       };
     }
     // Nobody needs to know these were refused: they leave the outbox by themselves (state.ts).
@@ -140,11 +148,13 @@ export function refusedNotices(
   names: ChatNames,
   conversationId?: string,
 ): readonly ChatRefusedNotice[] {
-  return state.outbox.flatMap(({ change, refused }) => {
+  return state.outbox.flatMap(({ change, refused, title }) => {
     if (refused === null) return [];
-    const notice = noticeOf(state, names, change, refused);
+    const notice = noticeOf(state, names, change, refused, title);
     if (notice === null) return [];
     if (conversationId !== undefined && notice.conversationId !== conversationId) return [];
-    return [{ changeId: change.changeId, ...notice }];
+    const wrote = change.type === 'message.send' || change.type === 'message.edit';
+    const copy = wrote && change.body.trim() !== '' ? change.body : null;
+    return [{ changeId: change.changeId, copy, ...notice }];
   });
 }

@@ -35,9 +35,9 @@ import { fire, type RenderResult } from '../../../packages/ui/test/render.js';
 import { createSessionRepairRuntime, repairMediaSeamsFor } from '@bolusi/device/bootstrap/repair';
 import { __emitHardwareBack, __resetHardwareBack } from './doubles/react-native.js';
 import {
+  answerFirstAsks,
   bootFixture,
   closeClientDb,
-  declinePractice,
   COUNTER_REPAIR_PERMISSIONS,
   enrolledDevice,
   fireOn,
@@ -104,7 +104,7 @@ async function signedIn(
   await settle();
   expect(await submitPin(mounted, TEST_PIN)).toBe(true);
   expect(await waitUntil(() => mounted.query('repair.board.newIntake') !== null)).toBe(true);
-  await declinePractice(mounted);
+  await answerFirstAsks(mounted);
   return mounted;
 }
 

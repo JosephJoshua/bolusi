@@ -38,9 +38,11 @@ export async function requestStands(
   if (kind === undefined) return false;
   const parsed = kind.input.safeParse(input);
   if (!parsed.success) return false;
+  // Most that no longer stand have another basis: their amount is not read.
   const basis = await kind.basis(db, scope, parsed.data as never);
+  if (basis === null || basis !== row.basis) return false;
   const amount = await kind.amount(db, scope, parsed.data as never);
-  if (basis === null || basis !== row.basis || amount === null) return false;
+  if (amount === null) return false;
   // A permit allows up to its amount, so money paid in since (a smaller amount now) keeps it.
   return kind.handler === undefined ? amount <= Number(row.amount) : amount === Number(row.amount);
 }

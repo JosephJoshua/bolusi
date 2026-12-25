@@ -8,14 +8,13 @@ import { refusedNotices } from '@bolusi/device/models/chat/refusals';
 import { CHAT_SEARCH_FILTERS, findsOf, type ChatFind } from '@bolusi/device/models/chat/search';
 import type { ChatState } from '@bolusi/device/models/chat/state';
 import { openTaskCount } from '@bolusi/device/models/chat/tasks';
-import { inboxEntries, tickLabel, type ChatInboxEntry } from '@bolusi/device/models/chat/words';
+import { inboxEntries, type ChatInboxEntry } from '@bolusi/device/models/chat/words';
 import { t } from '@bolusi/i18n';
 import { type StaffChatSearch } from '@bolusi/modules/screen-kit';
 import type { ChatSearchKind } from '@bolusi/schemas';
 import {
   AppShell,
   type AppShellBack,
-  Banner,
   Button,
   ChipRow,
   CoachedPressable,
@@ -44,6 +43,7 @@ import { memo, useCallback, useMemo, useState, type ReactNode } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 
 import { CARD_ICON } from './card.js';
+import { NotDoneBanner, WaitingBanner } from './banners.js';
 import { ChatFaceView, TickIcon } from './parts.js';
 
 /** What a kind of find is called on its chip, and pictured as beside a find. */
@@ -71,6 +71,10 @@ export interface ChatInboxProps {
   readonly offline: boolean;
   /** Messages written here that the server does not have yet. */
   readonly waiting: number;
+  /** Other people use this device too: what waits goes out only while the person is signed in. */
+  readonly shared: boolean;
+  /** Puts text on the device's clipboard; absent where the device cannot. */
+  readonly copyText?: ((text: string) => void) | undefined;
   readonly syncChip: ReactNode;
   readonly avatar: ReactNode;
   /** The search of every message, held by the screen above so it outlives a visit to a find. */
@@ -98,6 +102,8 @@ export function ChatInbox({
   now,
   offline,
   waiting,
+  shared,
+  copyText,
   syncChip,
   avatar,
   search,
@@ -380,19 +386,9 @@ export function ChatInbox({
       }
       banner={
         refused !== undefined ? (
-          <Banner
-            variant="danger"
-            message={refused.text}
-            actionLabel={t('auth.chat.notDone.seen')}
-            onAction={() => onSeen(refused.changeId)}
-            testID="chat-not-done"
-          />
+          <NotDoneBanner notice={refused} copyText={copyText} onSeen={onSeen} />
         ) : waiting > 0 && offline ? (
-          <Banner
-            variant="warning"
-            message={t('auth.chat.waitingNote', { count: waiting })}
-            testID="chat-waiting"
-          />
+          <WaitingBanner count={waiting} shared={shared} />
         ) : undefined
       }
       // While searching the thing to press is a find, so the bar steps aside.
@@ -572,6 +568,8 @@ const InboxRow = memo(function InboxRow({
   readonly onMenu: (conversationId: string) => void;
 }): React.JSX.Element {
   const unread = entry.unread > 0;
+  const { draft } = entry;
+  const said = draft === null ? entry.preview : t('auth.chat.draft', { text: draft });
   return (
     <CoachedPressable
       accessibilityRole="button"
@@ -580,7 +578,7 @@ const InboxRow = memo(function InboxRow({
         unread ? t('auth.chat.unread', { count: entry.unread }) : null,
         entry.muted ? t('auth.chat.mute.mark') : null,
         entry.mentioned ? t('auth.chat.mention.mark') : null,
-        entry.preview,
+        said,
         entry.time,
       ]
         .filter((part) => part !== null && part !== '')
@@ -605,22 +603,23 @@ const InboxRow = memo(function InboxRow({
             </Text>
           )}
         </View>
-        {entry.preview === '' && !unread ? null : (
+        {said === '' && !unread ? null : (
           <View style={styles.line}>
             <View style={styles.preview}>
-              {entry.tick === null ? null : (
-                <TickIcon tick={entry.tick} label={tickLabel(entry.tick)} />
+              {entry.tick === null || entry.tickLabel === null || draft !== null ? null : (
+                <TickIcon tick={entry.tick} label={entry.tickLabel} />
               )}
               <ValueText
                 lines={1}
                 style={[
                   styles.previewText,
-                  entry.previewQuiet ? styles.previewQuiet : null,
+                  entry.previewQuiet && draft === null ? styles.previewQuiet : null,
                   unread ? styles.previewUnread : null,
                   entry.tick === 'refused' ? styles.previewRefused : null,
+                  draft === null ? null : styles.previewDraft,
                 ]}
               >
-                {entry.preview}
+                {said}
               </ValueText>
             </View>
             {entry.mentioned ? (
@@ -707,4 +706,5 @@ const styles = StyleSheet.create({
   previewQuiet: { fontStyle: 'italic' },
   previewUnread: { color: color.text },
   previewRefused: { color: color.danger },
+  previewDraft: { color: color.primary, fontWeight: '600' },
 });

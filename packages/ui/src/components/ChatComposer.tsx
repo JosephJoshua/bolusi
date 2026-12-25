@@ -4,7 +4,7 @@
  * with text, it sends; while an answer comes, it stops. No label above the field: the placeholder
  * and the screen say what it is for, and the button's name is read aloud.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { NativeTextInput as RNTextInput } from '../text.js';
@@ -41,6 +41,11 @@ export interface ChatComposerProps {
   /** Set when something can be sent with the text (a photo): a button at the start of the field. */
   readonly attach?:
     { readonly icon: IconName; readonly label: string; readonly onPress: () => void } | undefined;
+  /**
+   * Raised by one each time the cursor should go in the field (a message picked to answer). What it
+   * stands at as the field is first drawn moves nothing.
+   */
+  readonly focusCount?: number;
   readonly testID?: string;
 }
 
@@ -107,6 +112,7 @@ export function ChatComposer({
   stop,
   speak,
   attach,
+  focusCount = 0,
   testID = 'ui.chatComposer',
 }: ChatComposerProps): React.JSX.Element {
   const [focused, setFocused] = useState(false);
@@ -115,6 +121,13 @@ export function ChatComposer({
     value,
     field: true,
   });
+  const input = useRef<ComponentRef<typeof RNTextInput> | null>(null);
+  const focusedAt = useRef(focusCount);
+  useEffect(() => {
+    if (focusCount === focusedAt.current) return;
+    focusedAt.current = focusCount;
+    input.current?.focus();
+  }, [focusCount]);
   // A web textarea keeps its height; it takes the height its content reports.
   const [webHeight, setWebHeight] = useState<number | null>(null);
   // A textarea never reports shrinking, so a cleared field (just sent) starts again at one line.
@@ -182,6 +195,7 @@ export function ChatComposer({
       <RNTextInput
         ref={(field) => {
           target.current = field;
+          input.current = field;
         }}
         testID={`${testID}.field`}
         accessibilityLabel={accessibilityLabel}

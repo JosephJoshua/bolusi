@@ -119,10 +119,13 @@ interface Entry {
  * op.storeId IS NULL)`. This is the SAME predicate the pull query uses — the poke can never reach
  * a device the pull would not have served, so the realtime channel leaks nothing the data path
  * would not. THIS LINE IS SEC-RT-04: weaken the tenant clause and a tenant-A device hears tenant B.
+ * A scope that names devices reaches those alone.
  */
 export function scopeMatchesConnection(scope: PokeScope, conn: RealtimeConnection): boolean {
   return (
-    scope.tenantId === conn.tenantId && (scope.storeId === null || scope.storeId === conn.storeId)
+    scope.tenantId === conn.tenantId &&
+    (scope.storeId === null || scope.storeId === conn.storeId) &&
+    (scope.deviceIds === undefined || scope.deviceIds.includes(conn.deviceId))
   );
 }
 

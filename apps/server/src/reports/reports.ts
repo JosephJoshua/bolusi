@@ -18,7 +18,7 @@ import type { TenantDb } from '@bolusi/db-server';
 import { INVENTORY_PERMISSION } from '@bolusi/modules/inventory';
 import { MONEY_PERMISSION, SYSTEM_ACCOUNT, type ProfitLine } from '@bolusi/modules/money';
 import { PURCHASING_PERMISSION } from '@bolusi/modules/purchasing';
-import { REPAIR_OP, REPAIR_PERMISSION, keptCustomerSql } from '@bolusi/modules/repair';
+import { REPAIR_PERMISSION } from '@bolusi/modules/repair';
 import { sql } from 'kysely';
 
 import { MOVED_MONEY, measureRows, standingBills } from '../ai/catalog.js';
@@ -29,6 +29,7 @@ import { uuidv7 } from '../uuidv7.js';
 import { accountantReport } from './accountant.js';
 import { balanceReport } from './balance.js';
 import { cashflowReport } from './cashflow.js';
+import { customersInDebt, customersOwing } from './owing.js';
 import { latePayInCosts, payInCosts, profitReport, profitStores, seesPay } from './profit.js';
 import { recordsOf, type ProfitBooks } from './records.js';
 import { repairsReport } from './repairs.js';
@@ -50,6 +51,8 @@ import {
   type MonthFigures,
   type Stretch,
 } from './months.js';
+
+export { customersInDebt, customersOwing };
 
 /** The months closed, oldest first, as the month rule takes them. */
 const monthsOf = (closes: readonly MonthClose[]) => closes.map((close) => close.month);
@@ -227,92 +230,6 @@ export const AGES = [
 export function ageOf(sinceMs: number, atMs: number): (typeof AGES)[number]['term'] {
   const days = Math.max(0, Math.floor((atMs - sinceMs) / DAY_MS));
   return (AGES.find((age) => days <= age.upTo) ?? AGES[AGES.length - 1]!).term;
-}
-
-export interface Owing {
-  readonly storeId: string;
-  /** The servisan or sale owed on, else the record that charged it. */
-  readonly key: string;
-  readonly firstAt: number;
-  readonly owed: number;
-}
-
-/**
- * What customers must pay by then (Bayar nanti), as each store's own debt list has it (repair
- * money-document.ts `owedSince`): a servisan whose handover was taken back is no debt while its
- * phone is in the store, and one handed over again is owed from then.
- */
-export async function customersInDebt(
-  db: TenantDb,
-  storeIds: readonly string[],
-  beforeMs: number,
-): Promise<Owing[]> {
-  const owing = await customersOwing(db, storeIds, beforeMs);
-  if (owing.length === 0) return [];
-  const tickets = await db
-    .selectFrom('repairTickets as t')
-    .leftJoin('repairTicketEvents as e', (join) =>
-      join
-        .onRef('e.ticketId', '=', 't.id')
-        .on('e.kind', 'in', [REPAIR_OP.deviceReturned, REPAIR_OP.handoverReversed])
-        .on('e.at', '<', String(beforeMs)),
-    )
-    .select([
-      't.id',
-      't.location',
-      sql<string | null>`MAX(CASE WHEN e.kind = ${REPAIR_OP.deviceReturned} THEN e.at END)`.as(
-        'handedAt',
-      ),
-      sql<string | null>`MAX(CASE WHEN e.kind = ${REPAIR_OP.handoverReversed} THEN e.at END)`.as(
-        'takenBackAt',
-      ),
-    ])
-    .where('t.storeId', 'in', [...storeIds])
-    .where(sql<boolean>`t.id::text IN (${sql.join(owing.map((one) => one.key))})`)
-    .groupBy(['t.id', 't.location'])
-    .execute();
-  const byId = new Map(tickets.map((row) => [row.id, row]));
-  return owing.flatMap((one) => {
-    const ticket = byId.get(one.key);
-    if (ticket === undefined) return [one];
-    if (ticket.handedAt === null) return ticket.location === 'in_store' ? [] : [one];
-    const handedAt = Number(ticket.handedAt);
-    if (Number(ticket.takenBackAt ?? 0) > handedAt) return [];
-    return [{ ...one, firstAt: handedAt }];
-  });
-}
-
-/**
- * What the ledger holds as owed by customers at the end of the period, each servisan or sale apart:
- * what was charged to them less what they paid, from when it was first charged. A servisan whose
- * handover was taken back is still in it: `customersInDebt` is what must be paid.
- */
-export async function customersOwing(
-  db: TenantDb,
-  storeIds: readonly string[],
-  beforeMs: number,
-): Promise<Owing[]> {
-  if (storeIds.length === 0) return [];
-  const rows = await db
-    .selectFrom('moneyLines')
-    .select([
-      'storeId',
-      sql<string>`COALESCE(${keptCustomerSql('documentId')}, entry_id)`.as('key'),
-      sql<string>`MIN(CASE WHEN debit > 0 THEN at END)`.as('firstAt'),
-      sql<string>`SUM(debit - credit)`.as('owed'),
-    ])
-    .where('storeId', 'in', [...storeIds])
-    .where('account', '=', SYSTEM_ACCOUNT.receivable)
-    .where('at', '<', String(beforeMs))
-    .groupBy(['storeId', sql`COALESCE(${keptCustomerSql('documentId')}, entry_id)`])
-    .having(sql<boolean>`SUM(debit - credit) > 0`)
-    .execute();
-  return rows.map((row) => ({
-    storeId: row.storeId,
-    key: row.key,
-    firstAt: Number(row.firstAt),
-    owed: Number(row.owed),
-  }));
 }
 
 /** Uang: how customers paid, what customers still owe, and what the stores owe suppliers, by age. */

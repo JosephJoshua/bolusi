@@ -19,8 +19,14 @@ import { lineAcks, lineActions, namesOf } from '../models/chat/rules.js';
 import { inboxOf, timelineOf, unreadTotal } from '../models/chat/view.js';
 import { fileSize, inboxEntries, voiceLength } from '../models/chat/words.js';
 
+import { sendWaitingChats } from './chat-background.js';
 import { createChatController, type ChatCache, type ChatController } from './chat.js';
-import { CHAT_CACHE_MESSAGES_MAX, createChatCache, deleteChatCacheExcept } from './chat-cache.js';
+import {
+  CHAT_CACHE_MESSAGES_MAX,
+  createChatCache,
+  deleteChatCacheExcept,
+  type KeptChatCache,
+} from './chat-cache.js';
 import type { ChatTransport } from './chat-transport.js';
 
 const ME = '018f0000-0000-7000-8000-000000000001';
@@ -44,7 +50,7 @@ function server() {
       storeId: null,
       title: kind === 'group' ? 'Grup' : null,
       createdAt: 1,
-      members: members.map((userId) => ({ userId, admin: false, readSeq: 0 })),
+      members: members.map((userId) => ({ userId, admin: false, readSeq: 0, active: true })),
       lastSeq: 0,
       unread: 0,
       muted: false,
@@ -79,7 +85,10 @@ function server() {
       acks: [],
       task: null,
       replyTo: null,
+      quote: null,
+      arriving: [],
       sentAt: seq,
+      receivedAt: seq,
       editedAt: null,
       deletedAt: null,
       changeSeq: seq,
@@ -446,7 +455,7 @@ afterEach(async () => {
   await closeClientDb();
 });
 
-const diskCache = (keepConversations: boolean): ChatCache =>
+const diskCache = (keepConversations: boolean): KeptChatCache =>
   createChatCache(db.db, {
     keepConversations,
     now: () => 5,
@@ -715,6 +724,76 @@ test('only the newest messages are kept, and the rest is fetched again', async (
   expect(bodies(second)[0]).toBe('pesan 1');
 });
 
+test('a personal phone sends what waits while it is locked, and not over the open app', async () => {
+  const s = server();
+  const first = device(s, diskCache(true));
+  await first.start();
+  s.setOnline(false);
+  first.send(ROOM, 'Sudah saya antar');
+  await settle();
+  let open = true;
+  const pass = (owner: string | null) =>
+    sendWaitingChats({
+      personalUserId: () => Promise.resolve(owner),
+      cache: diskCache(true),
+      transport: () => s.transport,
+      open: () => open,
+    });
+  s.setOnline(true);
+  await pass(ME);
+  open = false;
+  // A shared device has no owner to send as.
+  await pass(null);
+  expect(s.bodies()).toEqual([]);
+  await pass(ME);
+  expect(s.bodies()).toEqual(['Sudah saya antar']);
+  expect((await diskCache(true).load(ME))?.outbox).toEqual([]);
+  // Nothing waits: the server is not asked.
+  const calls = s.calls.length;
+  await pass(ME);
+  expect(s.calls).toHaveLength(calls);
+});
+
+test('what is written while a locked phone waits for its answer is kept, and goes out next', async () => {
+  const s = server();
+  const chat = device(s, diskCache(true));
+  await chat.start();
+  s.setOnline(false);
+  chat.send(ROOM, 'Sudah saya antar');
+  await settle();
+  s.setOnline(true);
+  const pass = (meanwhile: () => Promise<void>) =>
+    sendWaitingChats({
+      personalUserId: () => Promise.resolve(ME),
+      cache: diskCache(true),
+      transport: () => ({
+        ...s.transport,
+        sync: async (request) => {
+          const answer = await s.transport.sync(request);
+          await meanwhile();
+          return answer;
+        },
+      }),
+      open: () => false,
+    });
+  // Unlocked, written with no connection and locked again, all before the answer is kept.
+  let written = false;
+  await pass(async () => {
+    if (written) return;
+    written = true;
+    s.setOnline(false);
+    chat.send(ROOM, 'Barangnya kurang satu');
+    await settle();
+  });
+  const kept = await diskCache(true).load(ME);
+  expect(
+    kept?.outbox.map(({ change }) => (change.type === 'message.send' ? change.body : change.type)),
+  ).toEqual(['Barangnya kurang satu']);
+  s.setOnline(true);
+  await pass(() => Promise.resolve());
+  expect(s.bodies()).toEqual(['Sudah saya antar', 'Barangnya kurang satu']);
+});
+
 test('someone who left the roster leaves no chats on the device', async () => {
   const s = server();
   s.say('halo');
@@ -723,6 +802,52 @@ test('someone who left the roster leaves no chats on the device', async () => {
   await settle();
   await deleteChatCacheExcept(db.db, [ANI], (fn) => db.transaction(() => fn()));
   expect(await diskCache(true).load(ME)).toBeNull();
+});
+
+test('a message not sent yet outlives its writer leaving the roster, and nothing else does', async () => {
+  const s = server();
+  s.say('halo');
+  const chat = device(s, diskCache(true));
+  await chat.start();
+  chat.setDraft(ROOM, 'belum selesai');
+  s.setOnline(false);
+  chat.send(ROOM, 'Stok LCD habis');
+  await settle();
+  const leave = () => deleteChatCacheExcept(db.db, [ANI], (fn) => db.transaction(() => fn()));
+  await leave();
+  await leave();
+  const left = await diskCache(true).load(ME);
+  expect(left?.conversations.size).toBe(0);
+  expect(left?.drafts.size).toBe(0);
+  expect(left?.outbox).toHaveLength(1);
+  // Given their place here again, it goes out at their next sign-in.
+  s.setOnline(true);
+  const back = device(s, diskCache(true));
+  await back.start();
+  expect(s.bodies()).toEqual(['halo', 'Stok LCD habis']);
+});
+
+test('what was being written comes back after a restart, for its writer only', async () => {
+  // A shared device keeps it too: it is the person's own, as what waits to be sent is.
+  const s = server();
+  const first = device(s, diskCache(false));
+  await first.start();
+  first.setDraft(ROOM, 'Besok saya  bawa');
+  await settle();
+  const again = device(s, diskCache(false));
+  await again.start();
+  expect(again.state().drafts.get(ROOM)).toBe('Besok saya  bawa');
+  const [row] = inboxEntries(again.state(), namesOf(again.state()), 5_000);
+  expect(row?.draft).toBe('Besok saya bawa');
+  expect(await diskCache(false).load(ANI)).toBeNull();
+  again.setDraft(ROOM, '  ');
+  await settle();
+  expect((await diskCache(false).load(ME))?.drafts.size).toBe(0);
+  // Taken out of the group, it goes with the chat.
+  again.setDraft(ROOM, 'lagi');
+  s.removeRoom(ROOM);
+  await again.sync();
+  expect(again.state().drafts.size).toBe(0);
 });
 
 test('the people a chat names are listed with it, and kept only on a personal device', async () => {

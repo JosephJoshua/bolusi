@@ -3,7 +3,8 @@
 // record is not downloaded by a Kasir's phone that holds only the item's id, and Tanya AI reads no
 // photo its asker could not open. Each accepted change records the items it names in `media_reads`
 // (oplog/persist.ts). An item no change names yet is its uploading device's alone: the change that
-// will name it is still on its way.
+// will name it is still on its way, or a form had it read before it is saved (sweep.ts clears one
+// that never is).
 //
 // Only a change from the device that took the item counts: an honest change cites its own device's
 // captures (the scope step binds each ref to the signer), so a tampered app that names an owner's

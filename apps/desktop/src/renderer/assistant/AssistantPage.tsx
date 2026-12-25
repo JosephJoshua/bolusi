@@ -18,7 +18,7 @@ import {
   askStepText,
   assistantFailure,
   assistantKept,
-  correctedAnswers,
+  endedDrafts,
   forgetQuestion,
   forgottenLater,
   memoryGroups,
@@ -52,7 +52,10 @@ import {
   useMemories,
   useReminders,
   useLearned,
+  DraftDropContext,
+  useDraftEnds,
   type ChatMemories,
+  type DraftEnd,
   useFindingVerdicts,
   useVoice,
   useVoiceLevel,
@@ -120,8 +123,8 @@ const TEST_ID = 'desktop.assistant';
 export type DraftCards = (
   draft: AnsweredWork,
   leave: () => void,
-  /** A later answer here changed it: only that one is saved. */
-  corrected: boolean,
+  /** Why it is no longer to be saved; undefined while it is. */
+  corrected: DraftEnd | undefined,
 ) => ReactNode;
 
 /** Nowhere to save drafted work: it shows no card. */
@@ -249,7 +252,17 @@ export function AssistantPage({
     else if (last !== null) open(last);
   }, [left, open, openSummary, summaryDay, toldIn]);
   const { conversationId } = chat;
-  const corrected = useMemo(() => correctedAnswers(chat.turns), [chat.turns]);
+  const drafts = useDraftEnds(
+    useMemo(() => endedDrafts(chat.turns), [chat.turns]),
+    useCallback(
+      async (turnId: string) => {
+        if (conversationId === null) return 'failed';
+        const how = await controls.dropDraft(conversationId, turnId);
+        return how === 'dropped' || how === 'offline' ? how : 'failed';
+      },
+      [controls, conversationId],
+    ),
+  );
   const later = useMemo(() => forgottenLater(chat.turns), [chat.turns]);
   const heldRecords = useMemo((): HeldRecords | undefined => {
     if (records === undefined) return undefined;
@@ -392,26 +405,49 @@ export function AssistantPage({
             transcribe={controls.transcribe}
             draftCards={(answered) => {
               const { draft, turnId } = answered;
-              const replaced = turnId !== null && corrected.has(turnId);
+              const ended = drafts.endOf(turnId);
+              if (draft.kind === 'newer') {
+                return ended === undefined ? (
+                  <p className="flex items-start gap-1 text-small text-warning">
+                    <TriangleAlert size={14} className="mt-0.5 shrink-0" aria-hidden />
+                    {t('auth.assistant.newerDraft')}
+                  </p>
+                ) : null;
+              }
+              const within = (card: ReactNode): ReactNode => (
+                <DraftDropContext.Provider
+                  value={
+                    turnId === null || draft.kind === 'repair.message'
+                      ? null
+                      : drafts.dropOf(turnId)
+                  }
+                >
+                  {card}
+                </DraftDropContext.Provider>
+              );
               if (draft.kind !== 'assistant.reminder') {
                 const receipt = draftReceipt(
                   chat.turns.map((turn) => ({ ...turn, askedBack: askedBack(turn.outcome) })),
-                  answered,
+                  { ...answered, draft },
                 );
-                return draftCards(
-                  { ...answered, draft, receipt },
-                  () => left?.keep(conversationId),
-                  replaced,
+                return within(
+                  draftCards(
+                    { ...answered, draft, receipt },
+                    () => left?.keep(conversationId),
+                    ended,
+                  ),
                 );
               }
-              return turnId === null ? null : (
-                <ReminderDraftCard
-                  draft={draft}
-                  turnId={turnId}
-                  corrected={replaced}
-                  reminders={reminders}
-                />
-              );
+              return turnId === null
+                ? null
+                : within(
+                    <ReminderDraftCard
+                      draft={draft}
+                      turnId={turnId}
+                      corrected={ended}
+                      reminders={reminders}
+                    />,
+                  );
             }}
             openFailed={openFailed}
             offline={offline}
@@ -471,6 +507,18 @@ export function AssistantPage({
         }}
         onCancel={() => setDropping(null)}
         testId={`${TEST_ID}.confirmReminder`}
+      />
+      <ConfirmDialog
+        open={drafts.asked !== null}
+        title={t('auth.assistant.dropConfirm')}
+        message={t('auth.assistant.dropConfirmBody')}
+        confirmLabel={t('auth.assistant.drop')}
+        cancelLabel={t('core.action.back')}
+        closeLabel={t('core.action.close')}
+        destructive
+        onConfirm={drafts.drop}
+        onCancel={drafts.keep}
+        testId={`${TEST_ID}.confirmDrop`}
       />
     </div>
   );
@@ -1240,7 +1288,7 @@ function Conversation({
           )}
           <StagedPhotos photos={chat.photos} />
           <StagedFiles files={chat.files} />
-          <StagedNotes photos={chat.photos} files={chat.files} full={chat.full} />
+          <StagedNotes photos={chat.photos} files={chat.files} full={chat.full} long={chat.long} />
           {voice.busy ? (
             <VoiceBar voice={voice} />
           ) : (
@@ -1273,7 +1321,7 @@ function Conversation({
                 chat.asking ? { label: t('auth.assistant.stop'), onClick: chat.stop } : undefined
               }
               speak={
-                voice.available && !chat.asking
+                voice.available && !chat.asking && !offline
                   ? { label: t('auth.assistant.voice.speak'), onClick: voice.start }
                   : undefined
               }

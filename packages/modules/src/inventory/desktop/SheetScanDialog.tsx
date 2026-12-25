@@ -3,17 +3,18 @@
 // its boxes open to type what the paper says, or "Sudah benar" when the photo shows it was read
 // right; a row left so is not saved, to count again. One save sends every settled count, as typed
 // from the printed sheet (`sheet-scan-form.tsx`).
-import { Button, Chip, IconButton, PageView, Segmented, Spinner } from '@bolusi/ui-web';
-import { Camera, CircleAlert, CircleCheck, TriangleAlert } from 'lucide-react';
+import { Button, Chip, PageView, Segmented } from '@bolusi/ui-web';
+import { CircleCheck, TriangleAlert, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 
-import { TaskDialog } from '../../screen-kit/desktop/index.js';
+import { PageTabs, TaskDialog } from '../../screen-kit/desktop/index.js';
 import { useThumbnailState, type ThumbnailLoader } from '../../screen-kit/index.js';
 import { ti } from '../i18n.js';
 import type { OpnameRow, OpnameSheetLine, OpnameSheetPrintRow } from '../opname/queries.js';
 import {
   sheetScanIssueText,
   sheetScanStatus,
+  sheetScanStep,
   useSheetScanForm,
   type SheetScanForm,
   type SheetScanRowView,
@@ -53,7 +54,9 @@ export function SheetScanDialog({
   onClose,
   onDone,
 }: SheetScanDialogProps): React.JSX.Element {
-  const form = useSheetScanForm(opname, lines, categories, sheet, onDone);
+  // The parts as they stood when the window opened: one changed meanwhile moves no settled row.
+  const [listed] = useState({ lines, categories });
+  const form = useSheetScanForm(opname, listed.lines, listed.categories, sheet, onDone);
   // The camera opens with the window: taking the first page is why it was opened.
   const opened = useRef(false);
   useEffect(() => {
@@ -90,13 +93,16 @@ function SheetScanReview({
   readonly testId: string;
 }): React.JSX.Element {
   const runtime = useInventoryRuntime();
-  const toCheck = form.rows.filter((row) => !row.saves);
   const [filter, setFilter] = useState<'all' | 'check'>('all');
   const [selected, setSelected] = useState<string | null>(null);
   const [pageAt, setPageAt] = useState(0);
   const page = form.pages[Math.min(pageAt, form.pages.length - 1)] ?? null;
   const photo = useThumbnailState(runtime.loadPhoto ?? NO_PHOTO, page?.ref ?? null);
-  const rows = filter === 'check' ? toCheck : form.rows;
+  const rows = filter === 'check' ? form.rows.filter((row) => row.listed) : form.rows;
+  const showFilter = (next: 'all' | 'check'): void => {
+    form.leave();
+    setFilter(next);
+  };
   const marked = form.rows.find((row) => row.key === selected) ?? null;
   const status = sheetScanStatus(form.pages, form.summary);
   // A new page is shown as it is taken.
@@ -125,7 +131,7 @@ function SheetScanReview({
       .sort((a, b) => a.off - b.off)[0];
     if (near === undefined || near.off > NEAR) return false;
     setSelected(near.row.key);
-    if (filter === 'check' && near.row.saves) setFilter('all');
+    if (filter === 'check' && !near.row.listed) showFilter('all');
     return true;
   };
 
@@ -151,43 +157,15 @@ function SheetScanReview({
           }
           onPoint={onPoint}
           toolbar={
-            <div className="flex items-center gap-1" role="tablist">
-              {form.pages.length < 2
-                ? null
-                : form.pages.map((one, index) => {
-                    const on = index === pageAt;
-                    const problem = one.stage !== 'read' && one.stage !== 'reading';
-                    return (
-                      <button
-                        key={one.mediaId}
-                        type="button"
-                        role="tab"
-                        aria-selected={on}
-                        onClick={() => setPageAt(index)}
-                        data-testid={`${testId}.page.${one.number}`}
-                        className={clsx(
-                          'inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-sm px-2.5 text-small font-semibold',
-                          on
-                            ? 'bg-surface-alt text-text shadow-[inset_0_0_0_1px_var(--b-border)]'
-                            : 'text-text-muted hover:bg-surface-alt',
-                        )}
-                      >
-                        {one.stage === 'reading' ? <Spinner size={14} /> : null}
-                        {problem ? (
-                          <CircleAlert size={14} aria-hidden className="text-warning" />
-                        ) : null}
-                        {ti('inventory.opname.scan.page', { number: one.number })}
-                      </button>
-                    );
-                  })}
-              <IconButton
-                icon={Camera}
-                label={ti('inventory.opname.scan.add')}
-                size="sm"
-                onClick={form.take}
-                data-testid={`${testId}.add`}
-              />
-            </div>
+            <PageTabs
+              pages={form.pages.length < 2 ? [] : form.pages}
+              at={pageAt}
+              onAt={setPageAt}
+              label={(number) => ti('inventory.opname.scan.page', { number })}
+              onTake={form.take}
+              takeLabel={ti('inventory.opname.scan.add')}
+              testId={testId}
+            />
           }
           testId={`${testId}.photo`}
         />
@@ -203,11 +181,11 @@ function SheetScanReview({
               },
               {
                 value: 'check',
-                label: ti('inventory.opname.scan.filterCheck', { count: toCheck.length }),
+                label: ti('inventory.opname.scan.filterCheck', { count: form.summary.left }),
               },
             ]}
             value={filter}
-            onChange={setFilter}
+            onChange={showFilter}
             label={ti('inventory.opname.scan.filter')}
             size="sm"
             testId={`${testId}.filter`}
@@ -302,7 +280,8 @@ function ScanRow({
   readonly testId: string;
 }): React.JSX.Element {
   const why = sheetScanIssueText(row);
-  const check = !row.saves;
+  const step = sheetScanStep(row, form);
+  const { check } = row;
   return (
     <div
       role="row"
@@ -336,17 +315,19 @@ function ScanRow({
       <CountCell
         value={row.countText}
         editable={row.editable}
-        boxed={check && row.editable}
+        boxed={row.open}
         label={`${ti('inventory.opname.scan.colCount')}: ${row.partName ?? row.readName}`}
         onChange={(text) => form.edit(row.key, 'count', text)}
+        onEnter={() => form.enter(row.key)}
         testId={`${testId}.count`}
       />
       <CountCell
         value={row.damagedText}
         editable={row.editable}
-        boxed={check && row.editable}
+        boxed={row.open}
         label={`${ti('inventory.opname.scan.colRusak')}: ${row.partName ?? row.readName}`}
         onChange={(text) => form.edit(row.key, 'damaged', text)}
+        onEnter={() => form.enter(row.key)}
         testId={`${testId}.rusak`}
       />
       {why === null ? null : (
@@ -356,19 +337,19 @@ function ScanRow({
             icon={check ? TriangleAlert : CircleCheck}
             tone={check ? 'warning' : 'neutral'}
           />
-          {check && row.editable && row.issue !== 'twice' ? (
+          {step === null ? null : (
             <Button
-              label={ti('inventory.opname.scan.confirm')}
-              icon={CircleCheck}
+              label={step.label}
+              icon={step.kind === 'skip' ? X : CircleCheck}
               variant="text"
               size="sm"
               onClick={(event) => {
                 event.stopPropagation();
-                form.confirm(row.key);
+                step.run();
               }}
-              data-testid={`${testId}.confirm`}
+              data-testid={`${testId}.${step.kind}`}
             />
-          ) : null}
+          )}
         </span>
       )}
     </div>
@@ -381,6 +362,7 @@ function CountCell({
   boxed,
   label,
   onChange,
+  onEnter,
   testId,
 }: {
   readonly value: string;
@@ -388,6 +370,7 @@ function CountCell({
   readonly boxed: boolean;
   readonly label: string;
   readonly onChange: (text: string) => void;
+  readonly onEnter: () => void;
   readonly testId: string;
 }): React.JSX.Element {
   if (!editable) {
@@ -401,7 +384,10 @@ function CountCell({
       inputMode="numeric"
       value={value}
       onChange={(event) => onChange(event.target.value)}
-      onFocus={(event) => event.currentTarget.select()}
+      onFocus={(event) => {
+        event.currentTarget.select();
+        onEnter();
+      }}
       className={clsx(
         'tabular h-8 w-full min-w-0 rounded-sm border px-2 text-right text-body text-text outline-none focus:border-primary focus:bg-surface',
         boxed

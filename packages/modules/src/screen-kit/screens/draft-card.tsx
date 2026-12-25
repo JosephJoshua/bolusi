@@ -15,9 +15,12 @@ import {
   type,
   type IconName,
 } from '@bolusi/ui';
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { t } from '@bolusi/i18n';
+
+import { DraftDropContext } from '../draft-drop.js';
 import type { DraftLine } from '../draft.js';
 import { UnreadFields, useHasUnread } from '../unread-fields.js';
 import { ActionErrorBanner } from './views.js';
@@ -129,6 +132,10 @@ function DraftFrame({
 }: DraftCardProps): React.JSX.Element {
   const unread = useHasUnread();
   const warned = typeof warning === 'string' ? { said: warning, items: [] } : warning;
+  const drop = useContext(DraftDropContext);
+  // Until it is saved, or being saved, it can be let go of.
+  const droppable =
+    drop !== null && primary !== undefined && primary.busy !== true && outcome === undefined;
   return (
     <View style={styles.card} testID={testID}>
       <View style={styles.top}>
@@ -187,6 +194,11 @@ function DraftFrame({
           )}
         </View>
       )}
+      {!droppable || drop.failure === null ? null : (
+        <View accessibilityLiveRegion="polite" testID={`${testID}.dropFailed`}>
+          <Warned said={t(`auth.assistant.dropFailed.${drop.failure}`)} />
+        </View>
+      )}
       {hint === null || primary === undefined || unread ? null : hintWarns ? (
         <View testID={`${testID}.hint`}>
           <Warned said={hint} />
@@ -215,6 +227,16 @@ function DraftFrame({
               testID={action.testID}
             />
           ))}
+        </View>
+      )}
+      {!droppable ? null : (
+        <View style={styles.drop}>
+          <TextButton
+            label={t('auth.assistant.drop')}
+            tone="danger"
+            onPress={drop.ask}
+            testID={`${testID}.drop`}
+          />
         </View>
       )}
     </View>
@@ -246,4 +268,10 @@ const styles = StyleSheet.create({
   outcome: { ...type.bodySm, fontWeight: '700', flex: 1 },
   hint: { ...type.bodySm, color: color.textMuted },
   secondary: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: space.sm },
+  drop: {
+    alignItems: 'center',
+    paddingTop: space.sm,
+    borderTopWidth: border.hairline,
+    borderTopColor: color.border,
+  },
 });

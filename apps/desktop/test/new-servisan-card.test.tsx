@@ -123,7 +123,7 @@ describe('a new servisan filled in by Tanya AI', () => {
   });
 
   it('corrected later, or told for another store, has nothing to press', async () => {
-    show({}, { corrected: true });
+    show({}, { corrected: 'corrected' });
     expect(await card()).toContain('Sudah diganti dengan servisan di bawah');
     expect(primary()).toBeNull();
     cleanup();

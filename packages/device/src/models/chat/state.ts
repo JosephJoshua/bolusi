@@ -6,11 +6,13 @@
 // `loadedFrom` (the oldest message here) to its newest with nothing missing in between, so a screen
 // never shows a gap as if it were the whole talk. Older pages are asked for as the person scrolls.
 import {
+  CHAT_BODY_MAX,
   CHAT_CHANGES_MAX,
   CHAT_OPENING_PAGE,
   CHAT_RECENT_SEARCHES_MAX,
   CHAT_SEARCH_TEXT_MAX,
   CHAT_WANT_MAX,
+  directConversationId,
   type ChatChange,
   type ChatConversation,
   type ChatHistoryResponse,
@@ -28,6 +30,11 @@ export interface ChatPending {
   readonly change: ChatChange;
   /** Why the server did not take it; null while it waits to be sent. */
   readonly refused: ChatRefusal | null;
+  /**
+   * What its conversation was called when the person did it, to name it once they are no longer in
+   * it; null when the device did not know, or the change is about no conversation.
+   */
+  readonly title: string | null;
 }
 
 /** How much of a conversation the device holds. */
@@ -47,6 +54,8 @@ export interface ChatState {
   readonly loaded: ReadonlyMap<string, ChatLoaded>;
   /** In the order the person did them. */
   readonly outbox: readonly ChatPending[];
+  /** Per conversation, the words written there and not sent. */
+  readonly drafts: ReadonlyMap<string, string>;
   /** Everyone in the business by id, as the server last listed them; empty until it has. */
   readonly people: ReadonlyMap<string, ChatPerson>;
   /** Each store's name by id. */
@@ -65,6 +74,7 @@ export function emptyChatState(userId: string): ChatState {
     messages: new Map(),
     loaded: new Map(),
     outbox: [],
+    drafts: new Map(),
     people: new Map(),
     stores: new Map(),
     searches: [],
@@ -113,6 +123,39 @@ export function missesPeople(state: ChatState): boolean {
   return false;
 }
 
+/** The words in a conversation's field as the person left them; blank ones leave no draft. */
+export function withDraft(state: ChatState, conversationId: string, text: string): ChatState {
+  const kept = text.trim() === '' ? undefined : text.slice(0, CHAT_BODY_MAX);
+  if (state.drafts.get(conversationId) === kept) return state;
+  const drafts = new Map(state.drafts);
+  if (kept === undefined) drafts.delete(conversationId);
+  else drafts.set(conversationId, kept);
+  return { ...state, drafts };
+}
+
+/** What the conversation a change is about is called now, as far as the device knows. */
+function titleOf(state: ChatState, change: ChatChange): string | null {
+  if (!('conversationId' in change)) return null;
+  const id = change.conversationId;
+  const conversation = state.conversations.get(id);
+  if (conversation === undefined) {
+    // One the person started here and the server has not taken yet.
+    for (const { change: made } of state.outbox) {
+      if (made.type === 'group.create' && made.conversationId === id) return made.title;
+      if (made.type === 'direct.open' && directConversationId(state.userId, made.peerId) === id) {
+        return state.people.get(made.peerId)?.name ?? null;
+      }
+    }
+    return null;
+  }
+  if (conversation.kind === 'group') return conversation.title;
+  if (conversation.kind === 'store') {
+    return conversation.storeId === null ? null : (state.stores.get(conversation.storeId) ?? null);
+  }
+  const peer = conversation.members.find((member) => member.userId !== state.userId);
+  return peer === undefined ? null : (state.people.get(peer.userId)?.name ?? null);
+}
+
 /** The person did something: it waits in the outbox until the server answers. */
 export function withChange(state: ChatState, change: ChatChange): ChatState {
   // "Sudah dibaca" is said once: a second press while the first still waits adds nothing.
@@ -138,7 +181,10 @@ export function withChange(state: ChatState, change: ChatChange): ChatState {
               item.change.type !== 'mute' || item.change.conversationId !== change.conversationId,
           )
         : state.outbox;
-  return { ...state, outbox: [...outbox, { change, refused: null }] };
+  return {
+    ...state,
+    outbox: [...outbox, { change, refused: null, title: titleOf(state, change) }],
+  };
 }
 
 /** The person has seen a refused change (or gives up on it): it leaves the outbox. */
@@ -157,7 +203,7 @@ export function withRetry(state: ChatState, changeId: string): ChatState {
         item.change.type === 'message.send' && item.refused === 'notFound'
           ? { ...item.change, replyTo: null }
           : item.change;
-      return { change, refused: null };
+      return { ...item, change, refused: null };
     }),
   };
 }
@@ -224,7 +270,7 @@ export function withSyncResponse(
       item.change.type !== 'task.remove' &&
       item.change.type !== 'mute'
     ) {
-      outbox.push({ change: item.change, refused: answer.reason ?? 'notAllowed' });
+      outbox.push({ ...item, refused: answer.reason ?? 'notAllowed' });
     }
   }
 
@@ -236,6 +282,10 @@ export function withSyncResponse(
   for (const conversation of response.conversations) {
     if (visible.has(conversation.id)) conversations.set(conversation.id, conversation);
   }
+
+  // A draft for a conversation the person was taken out of has nowhere to go.
+  const drafts = new Map(state.drafts);
+  for (const id of state.conversations.keys()) if (!visible.has(id)) drafts.delete(id);
 
   const loaded = new Map<string, ChatLoaded>();
   const messages = new Map<string, readonly ChatMessage[]>();
@@ -271,6 +321,7 @@ export function withSyncResponse(
     messages,
     loaded,
     outbox,
+    drafts,
     tasks: response.tasks,
   };
 }

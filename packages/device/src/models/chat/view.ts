@@ -9,6 +9,7 @@ import {
   type ChatEvent,
   type ChatMessage,
   type ChatPhoto,
+  type ChatQuote,
   type ChatReaction,
   type ChatTask,
   type ChatReactionEmoji,
@@ -22,24 +23,13 @@ import type { ChatState } from './state.js';
 import { taskWithWaiting } from './tasks.js';
 
 /** How far one of the person's own messages got. */
-export type ChatTick = 'waiting' | 'refused' | 'sent' | 'read';
-
-export interface ChatQuote {
-  readonly id: string;
-  readonly authorId: string;
-  readonly body: string;
-  /** How many photos the answered message carries. */
-  readonly photos: number;
-  /** The answered message is a voice note. */
-  readonly voice: boolean;
-  /** The answered message carries a video. */
-  readonly video: boolean;
-  /** The name of the document the answered message carries; null when it carries none. */
-  readonly file: string | null;
-  /** The record the answered message carries as a card; null when it carries none. */
-  readonly card: ChatCard | null;
-  readonly deleted: boolean;
-}
+export type ChatTick =
+  | 'waiting'
+  | 'refused'
+  /** The server has the message, and what it carries is still on its way from here. */
+  | 'uploading'
+  | 'sent'
+  | 'read';
 
 export interface ChatLine {
   readonly id: string;
@@ -64,9 +54,13 @@ export interface ChatLine {
   readonly card: ChatCard | null;
   /** Set for a line the app wrote itself ("Budi menambahkan Ani"). */
   readonly event: ChatEvent | null;
-  /** The message this one answers; null when none, or when it is older than what is held. */
+  /** The message this one answers, as it is held here, else as the server told of it; null for none. */
   readonly quote: ChatQuote | null;
   readonly sentAt: number;
+  /** When the server took it in, which orders the lines; until then, when it was written. */
+  readonly arrivedAt: number;
+  /** The files it carries that are not on the server yet. */
+  readonly arriving: readonly string[];
   readonly edited: boolean;
   readonly deleted: boolean;
   /** Who reacted with what, the person's own waiting reaction included; none once deleted. */
@@ -93,7 +87,7 @@ export interface ChatInboxRow {
   readonly unread: number;
   /** Unseen messages here that name the person. */
   readonly mentioned: number;
-  /** What the list is ordered by: the newest line's time, else when it was made. */
+  /** When its newest line came in, else when it was made. */
   readonly at: number;
 }
 
@@ -115,6 +109,7 @@ export function conversationsOf(state: ChatState): ReadonlyMap<string, ChatConve
           userId,
           admin: false,
           readSeq: 0,
+          active: true,
         })),
         lastSeq: 0,
         unread: 0,
@@ -129,7 +124,7 @@ export function conversationsOf(state: ChatState): ReadonlyMap<string, ChatConve
         title: change.title,
         createdAt: 0,
         members: [state.userId, ...change.memberIds.filter((id) => id !== state.userId)].map(
-          (userId) => ({ userId, admin: userId === state.userId, readSeq: 0 }),
+          (userId) => ({ userId, admin: userId === state.userId, readSeq: 0, active: true }),
         ),
         lastSeq: 0,
         unread: 0,
@@ -149,9 +144,16 @@ export function conversationsOf(state: ChatState): ReadonlyMap<string, ChatConve
   return all;
 }
 
-function tickOf(conversation: ChatConversation | undefined, me: string, seq: number): ChatTick {
+function tickOf(
+  conversation: ChatConversation | undefined,
+  me: string,
+  message: ChatMessage,
+): ChatTick {
+  if (message.arriving.length > 0) return 'uploading';
   const others = conversation?.members.filter((member) => member.userId !== me) ?? [];
-  return others.length > 0 && others.every((member) => member.readSeq >= seq) ? 'read' : 'sent';
+  return others.length > 0 && others.every((member) => member.readSeq >= message.seq)
+    ? 'read'
+    : 'sent';
 }
 
 const photosOf = (media: readonly ChatAttachment[]): readonly ChatPhoto[] =>
@@ -219,8 +221,10 @@ export function timelineOf(state: ChatState, conversationId: string): readonly C
       file: deleted ? null : fileOf(message.media),
       card: deleted ? null : message.card,
       event: message.event,
-      quote: quoteOf(message.replyTo, lines),
+      quote: quoteOf(message.replyTo, lines) ?? message.quote,
       sentAt: message.sentAt,
+      arrivedAt: message.receivedAt ?? message.sentAt,
+      arriving: message.arriving,
       edited: !deleted && (message.editedAt !== null || edit !== undefined),
       deleted,
       reactions: deleted ? [] : reactionsOf(message),
@@ -234,7 +238,7 @@ export function timelineOf(state: ChatState, conversationId: string): readonly C
           : message.acks,
       tick:
         mine && message.event === null && !deleted
-          ? tickOf(conversation, state.userId, message.seq)
+          ? tickOf(conversation, state.userId, message)
           : null,
       changeId: null,
       refused: null,
@@ -260,6 +264,8 @@ export function timelineOf(state: ChatState, conversationId: string): readonly C
       event: null,
       quote: quoteOf(change.replyTo, lines),
       sentAt: change.sentAt,
+      arrivedAt: change.sentAt,
+      arriving: [],
       edited: false,
       deleted: false,
       reactions: [],
@@ -275,7 +281,10 @@ export function timelineOf(state: ChatState, conversationId: string): readonly C
   return [...lines.values()];
 }
 
-/** The list of conversations, the one written in last on top. */
+/**
+ * The list of conversations, the one written in last on top: first those with a message of the
+ * person's own that is not sent, then by the server's order, which a phone's clock has no part in.
+ */
 export function inboxOf(state: ChatState): readonly ChatInboxRow[] {
   const read = new Map<string, number>();
   for (const { change, refused } of state.outbox) {
@@ -296,10 +305,18 @@ export function inboxOf(state: ChatState): readonly ChatInboxRow[] {
       last,
       unread: seen ? 0 : conversation.unread,
       mentioned: seen ? 0 : conversation.mentioned,
-      at: last?.sentAt ?? conversation.createdAt,
+      at: last?.arrivedAt ?? conversation.createdAt,
     });
   }
-  return rows.sort((a, b) => b.at - a.at || a.conversation.id.localeCompare(b.conversation.id));
+  const unsent = (row: ChatInboxRow): number =>
+    row.last !== null && row.last.seq === null ? row.last.sentAt : 0;
+  return rows.sort(
+    (a, b) =>
+      unsent(b) - unsent(a) ||
+      b.conversation.lastSeq - a.conversation.lastSeq ||
+      b.conversation.createdAt - a.conversation.createdAt ||
+      a.conversation.id.localeCompare(b.conversation.id),
+  );
 }
 
 /**

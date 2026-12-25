@@ -1,5 +1,5 @@
 // Beranda's cards: each figure said against the period before, in words, with its chart.
-import { AI_REST_ROW_KEY } from '@bolusi/schemas';
+import { AI_REST_ROW_KEY, type MeasureRes, type OverviewCard } from '@bolusi/schemas';
 import { expect, test } from 'vitest';
 
 import { demoOverview } from './demo-overview.js';
@@ -10,10 +10,64 @@ test('today is said against the same weekday last week, in words', () => {
   const payments = model.cards.find((card) => card.id === 'payments')!;
   // The same name as the measure, so a chart kept from Tanya AI reads as the same figure.
   expect(payments.figure.title).toBe('Pembayaran masuk');
-  expect(payments.comparison).toMatch(/^Rp [\d.]+ lebih (banyak|sedikit) dari Senin\u00a0lalu$/);
+  expect(payments.comparison).toBe('Senin\u00a0lalu, sehari penuh: Rp\u00a0610.000');
   // Today alone splits by store: no day chart, so no legend.
   expect(payments.figure.days).toBeNull();
   expect(payments.legend).toBeNull();
+});
+
+/** The demo's cards with some of their figures replaced. */
+function cardsWith(
+  period: 'today' | 'week' | 'month',
+  change: (card: OverviewCard) => Partial<Record<'current' | 'previous', number>>,
+) {
+  const res = demoOverview(period, null);
+  const as = (result: MeasureRes, total: number | undefined): MeasureRes =>
+    total === undefined ? result : { ...result, total, rows: total === 0 ? [] : result.rows };
+  return overviewModel(
+    {
+      ...res,
+      cards: res.cards.map((card) => {
+        const { current, previous } = change(card);
+        return {
+          ...card,
+          current: as(card.current, current),
+          previous: card.previous === null ? null : as(card.previous, previous),
+        };
+      }),
+    },
+    period,
+  );
+}
+
+test('a day still running names the whole day behind it, never "lebih sedikit"', () => {
+  const comparisonOf = (period: 'today' | 'week', id: string, current: number, previous: number) =>
+    cardsWith(period, (card) => (card.id === id ? { current, previous } : {})).cards.find(
+      (card) => card.id === id,
+    )!.comparison;
+  expect(comparisonOf('today', 'payments', 0, 2_670_000)).toBe(
+    'Senin\u00a0lalu, sehari penuh: Rp\u00a02.670.000',
+  );
+  expect(comparisonOf('today', 'received', 2, 7)).toBe('Senin\u00a0lalu, sehari penuh: 7 servisan');
+  // Ahead of a whole day already, or the same as it, is true at any hour.
+  expect(comparisonOf('today', 'payments', 3_000_000, 2_670_000)).toBe(
+    'Rp\u00a0330.000 lebih banyak dari Senin\u00a0lalu',
+  );
+  // The demo's today is a Monday, so its week is that one running day.
+  expect(comparisonOf('week', 'payments', 0, 2_670_000)).toBe(
+    'Senin\u00a0lalu, sehari penuh: Rp\u00a02.670.000',
+  );
+});
+
+test('nothing is compared with days before the business had any record', () => {
+  const before = cardsWith('month', () => ({ previous: 0 }));
+  expect(before.cards.map((card) => card.comparison)).toStrictEqual(before.cards.map(() => null));
+  const payments = before.cards.find((card) => card.id === 'payments')!;
+  expect(payments.legend).toBeNull();
+  expect(payments.figure.days!.points.every((point) => point.compare === null)).toBe(true);
+  // One figure that was nothing among others that were not is still a comparison.
+  const some = cardsWith('today', (card) => (card.id === 'costs' ? { previous: 0 } : {}));
+  expect(some.cards.find((card) => card.id === 'costs')!.comparison).toMatch(/lebih banyak dari/);
 });
 
 test('a month is drawn day by day with last month in grey beside each day', () => {

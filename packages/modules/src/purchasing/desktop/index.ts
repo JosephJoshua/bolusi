@@ -18,3 +18,5 @@ export {
   purchasingSearchSources,
 } from '../everywhere.js';
 export { OrderDraftCard } from './OrderDraftCard.js';
+export { ReceiveDialog } from './dialogs.js';
+export { SLOW_READING_MS } from '../receive-form.js';

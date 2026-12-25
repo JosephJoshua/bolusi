@@ -130,7 +130,8 @@ body 18, bodySm 16, caption 14. Limit a component to 2 or 3 sizes.
   their text with half the row empty. A short checklist is a `CheckGrid`. Lint
   `bolusi/single-choice-control` refuses `ToggleChip`s used as radios, on the
   phone and the PC. On the PC one choice is `Segmented`: one line, and a list
-  of radio rows when the options do not fit beside each other; it never wraps
+  of radio rows when the options do not fit beside each other, or for a filter
+  over a page one button that opens them (`crowded="menu"`); it never wraps
   into ragged lines (layout check `uneven-choice`).
 - Height is the scarce thing on a phone. Every row must carry something:
   - One level of tabs. A place's sections are the tabs; a list's views and

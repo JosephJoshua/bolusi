@@ -2,7 +2,11 @@
  * The PDF, Excel and CSV files of a question to Tanya AI on the phone: waiting over the field and in
  * the question; and what goes with a question as a whole, where it comes from and why some cannot.
  */
-import { assistantFailure, fileDetail } from '@bolusi/device/models/assistant/model';
+import {
+  ASSISTANT_QUESTION_MAX,
+  assistantFailure,
+  fileDetail,
+} from '@bolusi/device/models/assistant/model';
 import { t } from '@bolusi/i18n';
 import type {
   ChatFiles,
@@ -10,6 +14,7 @@ import type {
   ChatPhotoSource,
   QuestionFile,
 } from '@bolusi/modules/screen-kit';
+import { Warned } from '@bolusi/modules/screen-kit/screens/draft-card';
 import { ASK_ATTACHED_MAX } from '@bolusi/schemas';
 import {
   Icon,
@@ -84,10 +89,12 @@ export function StagedNotes({
   photos,
   files,
   full,
+  long,
 }: {
   readonly photos: ChatPhotos;
   readonly files: ChatFiles;
   readonly full: boolean;
+  readonly long: boolean;
 }): React.JSX.Element | null {
   const trouble = photos.failed
     ? t('auth.chat.photo.failed')
@@ -103,6 +110,13 @@ export function StagedNotes({
       >
         {trouble}
       </Text>
+    );
+  }
+  if (long) {
+    return (
+      <View accessibilityLiveRegion="polite" testID="assistant-question-long">
+        <Warned said={t('auth.assistant.questionLong', { count: ASSISTANT_QUESTION_MAX })} />
+      </View>
     );
   }
   return full ? (

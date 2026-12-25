@@ -1,5 +1,6 @@
 // The card a piece of work Tanya AI filled in stands on in the chat (PC): what it is, what it holds,
 // and its one next step. Once saved it says so in place, with the way to the record.
+import { t } from '@bolusi/i18n';
 import { Button } from '@bolusi/ui-web';
 import {
   ArrowRight,
@@ -9,8 +10,9 @@ import {
   TriangleAlert,
   type LucideIcon,
 } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
 
+import { DraftDropContext } from '../draft-drop.js';
 import type { DraftLine } from '../draft.js';
 import { UnreadFields, useHasUnread } from '../unread-fields.js';
 import { ActionError } from './index.js';
@@ -124,6 +126,10 @@ function DraftFrame({
 }: DraftCardProps): React.JSX.Element {
   const unread = useHasUnread();
   const warned = typeof warning === 'string' ? { said: warning, items: [] } : warning;
+  const drop = useContext(DraftDropContext);
+  // Until it is saved, or being saved, it can be let go of.
+  const droppable =
+    drop !== null && primary !== undefined && primary.busy !== true && outcome === undefined;
   const open =
     outcome?.open === undefined ? null : (
       <Button
@@ -200,6 +206,11 @@ function DraftFrame({
           {primary === undefined ? open : null}
         </div>
       )}
+      {!droppable || drop.failure === null ? null : (
+        <div role="status" data-testid={`${testId}.dropFailed`}>
+          <Warned said={t(`auth.assistant.dropFailed.${drop.failure}`)} />
+        </div>
+      )}
       {primary === undefined && secondary.length === 0 ? null : (
         <div className="flex flex-col gap-2">
           {hint === null || unread ? null : hintWarns ? (
@@ -236,6 +247,17 @@ function DraftFrame({
                 data-testid={action.testId}
               />
             ))}
+            {!droppable ? null : (
+              <div className={actionsAtEnd ? 'order-first mr-auto' : 'ml-auto'}>
+                <Button
+                  variant="dangerText"
+                  edge={actionsAtEnd ? 'start' : 'end'}
+                  label={t('auth.assistant.drop')}
+                  onClick={drop.ask}
+                  data-testid={`${testId}.drop`}
+                />
+              </div>
+            )}
           </div>
         </div>
       )}

@@ -430,6 +430,7 @@ export interface CostNotaChecks {
   mediaId: string;
   outcome: string;
   tenantId: string;
+  tries: Generated<number>;
 }
 
 export interface DeviceAnomalies {
@@ -494,6 +495,7 @@ export interface HandoverPhotoChecks {
   outcome: string;
   tenantId: string;
   ticketId: string;
+  tries: Generated<number>;
 }
 
 export interface HeldOperations {

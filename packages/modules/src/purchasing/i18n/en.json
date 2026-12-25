@@ -201,7 +201,7 @@
       "camera": "Supplier nota photo",
       "reading": "Reading the nota…",
       "readingHint": "The photo is sent when the device is online.",
-      "later": "The nota is not read yet because the device is offline. The photo is kept on the order.",
+      "later": "The photo has not finished sending, so the nota is not read yet. It is kept on the order.",
       "again": "Read again",
       "add": "Add a page",
       "budget": "This month’s AI limit is used up. Fill the counts and prices from the nota by hand.",
@@ -260,7 +260,33 @@
       "settled": "Checked",
       "undo": "Undo",
       "suggest": "Maybe: {name}",
-      "addShort": "Add"
+      "addShort": "Add",
+      "whyPack": "Enter the count and price per piece",
+      "whyPrices": "Lines priced apart, filled with the average",
+      "together": "Lines {rows} combined",
+      "togetherOn": "Already counted on line {number}",
+      "and": "{first} and {last}",
+      "whyRepeats": "May be the same page photographed twice",
+      "whyTyped": "The nota says {count} pcs",
+      "notReadMany": "{count} pages are not read yet. Their photos are kept on the order.",
+      "poor": "The photo is not clear. Take it again.",
+      "poorPages": "The photo of page {pages} is not clear. Take it again.",
+      "poorMany": "The photos of {count} pages are not clear. Take them again.",
+      "waiting": "Wait until the nota is read.",
+      "stopWaiting": "Go on without waiting",
+      "stopped": "The nota has not been read yet.",
+      "emptyPages": "Nothing could be read on page {pages}. Take it again.",
+      "emptyMany": "Nothing could be read on {count} pages. Take them again.",
+      "repeat": "Page {page} is the same as page {of}.",
+      "repeatMessage": "Page {page} is the same as page {of}, so its goods are counted twice.",
+      "repeatTitle": {
+        "receive": "Receive the goods anyway?",
+        "order": "Add to the order anyway?"
+      },
+      "repeatConfirm": {
+        "receive": "Receive anyway",
+        "order": "Add anyway"
+      }
     },
     "complete": "Already in full: {names}"
   },
@@ -779,7 +805,7 @@
     "page": "Page {number}",
     "removePage": "Remove page {number}",
     "budget": "This month’s AI limit is used up. Fill the order in by hand.",
-    "later": "The nota is not read yet because the device is offline.",
+    "later": "The photo has not finished sending, so the nota is not read yet.",
     "unavailable": "AI is not available right now. Try again later or fill the order in by hand.",
     "lines": "Items on the nota",
     "supplier": "Supplier on the nota: {name}",
@@ -794,7 +820,10 @@
     "kept": "Nota photo: {count} pages",
     "place": "Order and receive items",
     "skipped": "{count} nota lines are not ordered.",
-    "lineQty": "On the nota: {text} · {qty} pcs"
+    "lineQty": "On the nota: {text} · {qty} pcs",
+    "removeTitle": "Remove page {number}?",
+    "removeMessage": "The goods read from this page and what you checked go too.",
+    "whyPack": "Counted by the dozen or box. Enter the pieces on the order"
   },
   "consignment": {
     "title": "Titip jual",

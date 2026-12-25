@@ -43,9 +43,9 @@ import {
 } from './upload-status.js';
 import type { Kysely } from 'kysely';
 
-/** 06 §5.2's trigger sources. Named so a test asserts the coalescing per source, not per call. */
+/** 06 §5.2's trigger sources, and `reading`: a form waits for the server to read a photo. Named so a test asserts the coalescing per source, not per call. */
 export type MediaDrainTrigger =
-  'connectivity' | 'capture' | 'periodic' | 'background_task' | 'manual';
+  'connectivity' | 'capture' | 'reading' | 'periodic' | 'background_task' | 'manual';
 
 /**
  * What the loop surfaces (06 §8: "Silent failure is unacceptable"). Label KEYS, never copy — core
@@ -121,6 +121,8 @@ export class MediaDrainLoop<DB> {
   private rerun = false;
   /** 03 §4's manual-retry arm: this pass ignores the backoff window (never the exempt list). */
   private manualPending = false;
+  /** A form waits for a photo to be read: the running pass starts over after its current item. */
+  private readingPending = false;
   /** Set by a halting code (api/03 §8). No automatic exit — mirrors `syncDisabled` (03 §10). */
   private halted = false;
   /** Set by `pause()`: the pass stops after its current item and no rerun follows. */
@@ -144,6 +146,7 @@ export class MediaDrainLoop<DB> {
    */
   requestDrain(reason: MediaDrainTrigger): void {
     if (this.halted || this.stopped) return;
+    if (reason === 'reading') this.readingPending = true;
     if (this.running) {
       this.rerun = true;
       // A manual retry arriving mid-pass must not be downgraded to an ordinary re-run: the user
@@ -205,14 +208,22 @@ export class MediaDrainLoop<DB> {
     }
   }
 
-  /** One pass: every eligible item, oldest `capturedAt` first, strictly sequential (06 §5.1). */
+  /**
+   * One pass: every eligible item in `selectDrainable`'s order, strictly sequential (06 §5.1). A
+   * photo asked to be read meanwhile starts the pass over, so it does not wait behind the queue.
+   */
   private async pass(): Promise<void> {
     const { db, clock } = this.options;
     const manual = this.manualPending;
     this.manualPending = false;
+    this.readingPending = false;
     const items = await selectDrainable(db, clock.now(), { ignoreBackoff: manual });
     for (const item of items) {
       if (this.halted || this.pauseRequested) return;
+      if (this.readingPending) {
+        if (manual) this.manualPending = true;
+        return;
+      }
       // An exempt item IS still selected by the SQL — its `nextAttemptAt` is null, which the
       // predicate reads as "eligible now" (there is no exempt column; 10-db §9.4). So the
       // exemption is enforced here, for EVERY trigger including manual: 06 §8 says the only

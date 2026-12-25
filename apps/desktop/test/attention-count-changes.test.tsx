@@ -19,6 +19,7 @@ import {
 import { demoRepairRuntime } from '@bolusi/modules/repair/demo';
 import { INVENTORY_CONFLICT_KEY } from '@bolusi/modules/inventory';
 import { MONEY_CONFLICT_KEY } from '@bolusi/modules/money';
+import { LeftAsProvider } from '@bolusi/modules/screen-kit';
 import { PAY_CONFLICT_KEY } from '@bolusi/modules/pay';
 import { setDataArriving, TooltipProvider } from '@bolusi/ui-web';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
@@ -63,6 +64,14 @@ function renderAttention(
   );
 }
 
+type Runtime = ReturnType<typeof demoRepairRuntime>;
+
+/** The flag on a record: what its row is named by, since one record can carry several. */
+async function flagOn(runtime: Runtime, entityId: string): Promise<string> {
+  const { rows } = await runtime.conflicts!.query('listConflicts', { status: 'surfaced' });
+  return rows.find((row) => row.entityId === entityId)!.id;
+}
+
 it('shows an owner the cash record that came in late, opens it, and marks it checked', async () => {
   const runtime = demoRepairRuntime('owner', { now: Date.now() });
   renderAttention(runtime);
@@ -75,7 +84,7 @@ it('shows an owner the cash record that came in late, opens it, and marks it che
   );
   expect(rows[0]!.textContent).toContain('Persetujuan');
   const section = await openSection(/Catatan kas terlambat masuk/, CASH);
-  const row = within(section).getByTestId(`${CASH}.row.m-1`);
+  const row = within(section).getByTestId(`${CASH}.row.${await flagOn(runtime, 'm-1')}`);
   // What a row is on keeps its parts whole with no-break spaces; the eye reads them as spaces.
   expect(row.textContent?.replaceAll('\u00a0', ' ')).toContain('Modal kembalian');
   expect(row.textContent).toContain('Rp\u00a0200.000');
@@ -240,8 +249,8 @@ it('marks the ticked cash records checked at once, after a yes', async () => {
   );
   // Nothing ticked, nothing to mark together.
   expect(screen.queryByTestId(`${CASH}.checkTicked`)).toBeNull();
-  fireEvent.click(within(section).getByTestId(`${CASH}.check.m-1`));
-  fireEvent.click(within(section).getByTestId(`${CASH}.check.m-5`));
+  fireEvent.click(within(section).getByTestId(`${CASH}.check.${await flagOn(runtime, 'm-1')}`));
+  fireEvent.click(within(section).getByTestId(`${CASH}.check.${await flagOn(runtime, 'm-5')}`));
   fireEvent.click(await screen.findByTestId(`${CASH}.checkTicked`));
   const ask = await screen.findByTestId(`${CASH}.checkAllAsk`);
   expect(ask.textContent).toContain('Tandai 2 catatan sudah dicek?');
@@ -267,6 +276,51 @@ it('marks the ticked cash records checked at once, after a yes', async () => {
   expect(checked.map((row) => row.entityId).sort()).toEqual(['m-1', 'm-5']);
 });
 
+it('lists a record flagged for two things as two rows, each ticked alone', async () => {
+  const runtime = demoRepairRuntime('owner', { now: Date.now(), flaggedCash: ['m-1', 'm-1'] });
+  renderAttention(runtime);
+  const all = await screen.findByTestId(ALL);
+  const ids = within(all)
+    .getAllByTestId(/^repair\.desk\.attention\.all\.row\./)
+    .map((row) => row.getAttribute('data-testid'));
+  expect(new Set(ids).size).toBe(ids.length);
+  const section = await openSection(/Catatan kas terlambat masuk/, CASH);
+  expect(within(section).getAllByTestId(/\.row\./)).toHaveLength(2);
+  fireEvent.click(within(section).getByTestId(`${CASH}.check.${await flagOn(runtime, 'm-1')}`));
+  fireEvent.click(await screen.findByTestId(`${CASH}.checkTicked`));
+  const ask = await screen.findByTestId(`${CASH}.checkAllAsk`);
+  expect(ask.textContent).toContain('Tandai 1 catatan sudah dicek?');
+});
+
+it('opens again on the kind it was left on, for the same person only', async () => {
+  const runtime = demoRepairRuntime('owner', { now: Date.now() });
+  const page = (personId: string, shown: boolean) => (
+    <LeftAsProvider personId={personId}>
+      {shown ? (
+        <TooltipProvider>
+          <RepairRuntimeProvider runtime={runtime}>
+            <AttentionPage
+              now={() => Date.now()}
+              refused={0}
+              onOpenList={() => undefined}
+              onOpenTicket={() => undefined}
+            />
+          </RepairRuntimeProvider>
+        </TooltipProvider>
+      ) : null}
+    </LeftAsProvider>
+  );
+  const view = render(page('u-andi', true));
+  await openSection(/Catatan kas terlambat masuk/, CASH);
+  view.rerender(page('u-andi', false));
+  view.rerender(page('u-andi', true));
+  await screen.findByTestId(CASH);
+  view.rerender(page('u-rina', false));
+  view.rerender(page('u-rina', true));
+  await screen.findByTestId(ALL);
+  expect(screen.queryByTestId(CASH)).toBeNull();
+});
+
 it('shows an owner the count that lowered stock, with who counted and why, until checked', async () => {
   const runtime = demoRepairRuntime('owner', { now: Date.now() });
   renderAttention(runtime);
@@ -277,7 +331,7 @@ it('shows an owner the count that lowered stock, with who counted and why, until
       conflictKey: INVENTORY_CONFLICT_KEY.stockLowered,
     })
   ).rows;
-  const row = within(section).getByTestId(`${STOCK}.row.${flag!.entityId}`);
+  const row = within(section).getByTestId(`${STOCK}.row.${flag!.id}`);
   // Names and amounts are kept from breaking across lines by no-break spaces.
   const said = row.textContent?.replaceAll('\u00a0', ' ');
   expect(said).toContain('Redmi Note 10');
@@ -313,21 +367,21 @@ it('searches the section open and hides what does not match', async () => {
   const runtime = demoRepairRuntime('owner', { now: Date.now() });
   renderAttention(runtime);
   const section = await openSection(/Catatan kas terlambat masuk/, CASH);
-  expect(within(section).getByTestId(`${CASH}.row.m-1`)).toBeTruthy();
+  const row = `${CASH}.row.${await flagOn(runtime, 'm-1')}`;
+  expect(within(section).getByTestId(row)).toBeTruthy();
   const search = screen.getByTestId('repair.desk.attention.search');
   fireEvent.change(search, { target: { value: 'kembalian' } });
-  await waitFor(() => expect(screen.getByTestId(`${CASH}.row.m-1`)).toBeTruthy());
+  await waitFor(() => expect(screen.getByTestId(row)).toBeTruthy());
   fireEvent.change(search, { target: { value: 'zzqx' } });
-  await waitFor(() => expect(screen.queryByTestId(`${CASH}.row.m-1`)).toBeNull());
+  await waitFor(() => expect(screen.queryByTestId(row)).toBeNull());
   // The tab still counts what waits, whatever the search hides.
   expect(screen.getByRole('tab', { name: /Catatan kas terlambat masuk/ })).toBeTruthy();
 });
 
 it('opens the servisan a flagged record is on, from its pane', async () => {
   const opened: string[] = [];
-  renderAttention(demoRepairRuntime('owner', { now: Date.now() }), (ticketId) =>
-    opened.push(ticketId),
-  );
+  const runtime = demoRepairRuntime('owner', { now: Date.now() });
+  renderAttention(runtime, (ticketId) => opened.push(ticketId));
   const table = await openSection(
     /Harga tanpa jenis perbaikan/,
     'repair.desk.attention.noRepairTypes',
@@ -336,5 +390,5 @@ it('opens the servisan a flagged record is on, from its pane', async () => {
   fireEvent.click(row!);
   fireEvent.click(await screen.findByTestId('repair.desk.attention.flagged.openTicket'));
   expect(opened).toHaveLength(1);
-  expect(row!.getAttribute('data-testid')).toContain(opened[0]!);
+  expect(row!.getAttribute('data-testid')).toContain(await flagOn(runtime, opened[0]!));
 });

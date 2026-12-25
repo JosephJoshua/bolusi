@@ -5,8 +5,8 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import {
   areaPath,
-  axisLabelIndices,
-  keepApart,
+  axisLabels,
+  axisLabelWidth,
   bandCentre,
   columnPath,
   columnWidth,
@@ -22,6 +22,8 @@ import {
 } from '@bolusi/ui/chart';
 import { chart, color } from '@bolusi/ui/tokens';
 import { clsx } from 'clsx';
+
+import { desktopType } from '../theme.js';
 
 export interface TrendChartProps {
   readonly points: readonly TrendPoint[];
@@ -55,7 +57,7 @@ export interface TrendChartProps {
 
 /** Room for the tick labels above each gridline, in px. */
 const TICK_LINE = 20;
-/** A label under the axis, in px, so they never touch. */
+/** A label under the axis at least, in px, so they never touch. */
 const AXIS_LABEL = 64;
 /** A window shorter than this draws the lower chart. */
 const SHORT_WINDOW = 640;
@@ -134,11 +136,10 @@ export function TrendChart({
   );
   const hasCompare = compare.length > 0;
   const barWidth = columnWidth(count, width);
+  const labelWidth = axisLabelWidth(points, desktopType.small.size, AXIS_LABEL);
   const labelLeft = (i: number): number =>
-    Math.max(0, Math.min(frameWidth - AXIS_LABEL, xOf(i) - AXIS_LABEL / 2));
-  const labelled = small
-    ? []
-    : keepApart(axisLabelIndices(count, width / AXIS_LABEL), labelLeft, AXIS_LABEL);
+    Math.max(0, Math.min(frameWidth - labelWidth, xOf(i) - labelWidth / 2));
+  const labelled = small ? [] : axisLabels(count, width, labelLeft, labelWidth);
   const shown = active >= 0 ? points[active] : undefined;
   const markAt =
     shown === undefined && resting?.key !== undefined
@@ -418,7 +419,7 @@ export function TrendChart({
                 className="absolute top-0 whitespace-nowrap text-center"
                 style={{
                   left: labelLeft(i),
-                  width: AXIS_LABEL,
+                  width: labelWidth,
                 }}
               >
                 {p.axisLabel}

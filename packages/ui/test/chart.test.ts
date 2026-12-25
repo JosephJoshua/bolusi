@@ -3,6 +3,8 @@ import { describe, expect, it } from 'vitest';
 import {
   areaPath,
   axisLabelIndices,
+  axisLabels,
+  axisLabelWidth,
   columnPath,
   columnWidth,
   nearestIndex,
@@ -101,11 +103,35 @@ describe('axisLabelIndices', () => {
   });
 });
 
+describe('axisLabelWidth', () => {
+  it('gives a date with its year the room it takes, and a short one the least', () => {
+    const at = (axisLabel: string) => ({
+      key: axisLabel,
+      value: 0,
+      compare: null,
+      axisLabel,
+      tip: { title: '', value: '', compare: null, change: null },
+    });
+    expect(axisLabelWidth([at('1 Des'), at('9 Des')], 14, 64)).toBe(64);
+    // "25 Jan 2027" at 14px takes about 80 px in the app's fonts.
+    expect(axisLabelWidth([at('31 Des'), at('25 Jan 2027')], 14, 64)).toBeGreaterThanOrEqual(82);
+  });
+});
+
 describe('keepApart', () => {
   it('drops a label the pulled-in last label would touch', () => {
     // The last label sits at 70, pulled in from 90; the one at 60 would overlap it.
     const left = (i: number) => [0, 30, 60, 70][i] ?? 0;
     expect(keepApart([0, 1, 2, 3], left, 20)).toEqual([0, 1, 3]);
+  });
+});
+
+describe('axisLabels', () => {
+  it('keeps an even rhythm to a last label pulled inside, with fewer labels where it is tight', () => {
+    // 30 days over 435px, labels of 90px: 17 Jan would touch 25 Jan, so all of them step wider.
+    const left = (i: number) => Math.min(435 - 90, (i * 435) / 29 - 45);
+    expect(axisLabels(30, 435, left, 90)).toEqual([9, 19, 29]);
+    expect(axisLabels(7, 900, (i) => i * 128, 90)).toEqual([0, 1, 2, 3, 4, 5, 6]);
   });
 });
 

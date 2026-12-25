@@ -153,7 +153,7 @@ test('sideways, a nota page sits beside the lines read off it', async ({ page })
   await tap(page, 'purchasing.receive.nota.take');
   await tap(page, 'purchasing.receive.nota.add');
   await expect(page.getByTestId('purchasing.receive.nota.filter').first()).toContainText(
-    'Semua (23)',
+    'Semua (24)',
   );
   await expect(page.getByTestId('purchasing.receive.nota.two')).toBeVisible();
   // A line pressed is banded on its page.

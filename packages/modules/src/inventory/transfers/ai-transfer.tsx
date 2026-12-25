@@ -4,7 +4,7 @@
 import type { StockTransferDraft } from '@bolusi/schemas';
 import { useState } from 'react';
 
-import type { DraftLine, DraftStanding } from '../../screen-kit/draft.js';
+import { draftEndSaid, type DraftLine, type DraftStanding } from '../../screen-kit/draft.js';
 import { ti } from '../i18n.js';
 import { useInventoryQuery } from '../runtime.js';
 import { useSendTransfer } from './actions.js';
@@ -87,8 +87,12 @@ export function useTransferCard(draft: DraftedTransfer): TransferCardState {
   const known = read.status === 'ready' ? read.data : null;
   if (known !== null && known.transfer !== null) return { kind: 'sent', transfer: known.transfer };
   const closed = { kind: 'closed', earlier: null } as const;
-  if (draft.corrected === true) {
-    return { ...closed, said: ti('inventory.transfer.ai.corrected'), tone: 'muted' };
+  if (draft.corrected !== undefined) {
+    return {
+      ...closed,
+      said: draftEndSaid(draft.corrected, ti('inventory.transfer.ai.corrected')),
+      tone: 'muted',
+    };
   }
   if (draft.elsewhere === true) {
     const said = ti('inventory.transfer.ai.elsewhere', { store: draft.store?.name ?? '' });

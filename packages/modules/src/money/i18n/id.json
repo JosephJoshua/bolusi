@@ -775,7 +775,7 @@
   },
   "receiptScan": {
     "reading": "Membaca nota…",
-    "later": "Nota akan dibaca saat ada internet.",
+    "later": "Foto belum selesai dikirim. Nota belum bisa dibaca.",
     "budget": "Kuota AI bulan ini habis. Isi manual.",
     "unavailable": "Nota gagal dibaca. Isi manual.",
     "empty": "Nota tidak terbaca. Isi manual.",

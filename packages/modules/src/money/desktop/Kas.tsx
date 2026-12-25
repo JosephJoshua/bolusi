@@ -157,6 +157,8 @@ export interface KasPageProps {
   readonly onOpenSell?: (() => void) | undefined;
   /** What the store owed and was owed before Bolusi, under where the money sits (owners). */
   readonly beforeBolusi?: ReactNode;
+  /** That part comes first there, for someone who came to fill it in ("Siapkan toko"). */
+  readonly beforeBolusiFirst?: boolean | undefined;
 }
 
 export function KasPage({
@@ -168,6 +170,7 @@ export function KasPage({
   cartsLeft = 0,
   onOpenSell,
   beforeBolusi,
+  beforeBolusiFirst = false,
 }: KasPageProps): React.JSX.Element {
   const day = useKasDay(now);
   const { may } = day;
@@ -316,6 +319,7 @@ export function KasPage({
             now={now}
             books={!visiting && keepsBooks(runtime)}
             beforeBolusi={visiting ? undefined : beforeBolusi}
+            beforeBolusiFirst={beforeBolusiFirst}
           />
         </>
       ) : tab === 'history' && may.read ? (

@@ -17,7 +17,15 @@ import {
 } from '@bolusi/device/models/assistant/ahead';
 import { axisTick } from '@bolusi/device/models/assistant/figure';
 import { formatMoney, formatNumber, formatTime, t } from '@bolusi/i18n';
-import { PAYDAY_CHOICES, useAhead, useAheadForm, type AheadForm } from '@bolusi/modules/screen-kit';
+import {
+  PAYDAY_CHOICES,
+  useAhead,
+  useAheadForm,
+  useKeepFresh,
+  type AheadForm,
+  type PageLive,
+} from '@bolusi/modules/screen-kit';
+import { appFront } from '@bolusi/modules/screen-kit/screens/front';
 import {
   AmountRow,
   AppShell,
@@ -45,8 +53,12 @@ import {
 import { useState, type ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
+import { useStoreChoice } from './store-choice.js';
+
 export interface AheadScreenProps {
   readonly controls: OverviewControls;
+  /** What tells the open page to count again (keep-fresh.tsx). */
+  readonly live: PageLive;
   readonly syncChip: ReactNode;
   readonly avatar: ReactNode;
   /** Beranda's sections (`BerandaSections`), first on the page. */
@@ -74,6 +86,7 @@ const STEP_ICON: Readonly<Record<AheadStepModel['kind'], IconName>> = {
 
 export function AheadScreen({
   controls,
+  live,
   syncChip,
   avatar,
   sections,
@@ -81,7 +94,10 @@ export function AheadScreen({
 }: AheadScreenProps): React.JSX.Element {
   const ahead = useAhead<AheadModel, ChartsFailure>(controls.ahead);
   const { shown, failed, stores, state } = ahead;
+  useKeepFresh(live, appFront, { failure: failed, refresh: ahead.refresh, changed: ahead.refresh });
   const form = useAheadForm(controls.aheadSettings, shown?.settings.current ?? null, ahead.reload);
+  // When the figures shown were counted; not while others are asked for.
+  const at = state.kind === 'loading' ? null : state.at;
   const steps =
     shown === null || shown.steps.length === 0 ? null : (
       <Section title={t('auth.ahead.steps')} testID="ahead-steps">
@@ -107,8 +123,8 @@ export function AheadScreen({
         <Text style={styles.note}>
           {[
             shown.chart.note,
-            state.kind === 'listed'
-              ? t('auth.overview.updated', { time: formatTime(state.at) }).replace(' ', '\u00a0')
+            at !== null
+              ? t('auth.overview.updated', { time: formatTime(at) }).replace(' ', '\u00a0')
               : '',
           ]
             .filter((part) => part !== '')
@@ -116,6 +132,12 @@ export function AheadScreen({
         </Text>
       </View>
     );
+  const storeChoice = useStoreChoice({
+    ...ahead,
+    stores,
+    allLabel: t('auth.ahead.allStores'),
+    testID: 'ahead',
+  });
   return (
     <AppShell
       scrollable
@@ -136,25 +158,15 @@ export function AheadScreen({
       overlay={
         form.open && shown !== null ? (
           <SettingsSheet form={form} suggested={shown.settings.suggested} />
-        ) : null
+        ) : (
+          storeChoice.sheet
+        )
       }
       testID="ahead-screen"
     >
       <View style={styles.page}>
         {sections}
-        {stores.length > 1 ? (
-          <SegmentedControl
-            options={[
-              { value: '', label: t('auth.ahead.allStores') },
-              ...stores.map((store) => ({ value: store.id, label: store.name })),
-            ]}
-            value={ahead.storeId ?? ''}
-            onChange={(id) => ahead.setStoreId(id === '' ? null : id)}
-            layout="scroll"
-            size="compact"
-            testID="ahead-store"
-          />
-        ) : null}
+        {storeChoice.control}
         {form.notice === null ? null : (
           <Banner variant="info" message={form.notice} testID="ahead-notice" />
         )}

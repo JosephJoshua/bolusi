@@ -18,7 +18,9 @@ import {
 } from '@bolusi/schemas';
 
 import { resolveActingUser } from '../auth/acting-user.js';
+import { createReadWakes } from '../chat/read-wakes.js';
 import {
+  chatDevices,
   chatHistory,
   chatPeople,
   chatVersions,
@@ -41,6 +43,20 @@ import { createWithTenant } from '../tenant.js';
 export function createChatRouter(deps: ServerDeps) {
   const withTenant = createWithTenant(deps.forTenant);
 
+  const readWakes = createReadWakes({
+    scheduler: deps.realtimeScheduler,
+    onDue: (tenantId, conversationId, readers) => {
+      deps.deliveryDispatcher.dispatch(async () => {
+        const devices = await deps.forTenant(tenantId, (db) =>
+          chatDevices(db, [conversationId], deps.now()),
+        );
+        // The one device that read it has what it read; when several did, each hears of the others.
+        const told = readers.size === 1 ? devices.filter((id) => !readers.has(id)) : devices;
+        if (told.length > 0) deps.pokeHub.publish([{ tenantId, storeId: null, deviceIds: told }]);
+      });
+    },
+  });
+
   const actorOf = async (
     c: Parameters<typeof resolveActingUser>[0],
     db: Parameters<typeof resolveActingUser>[1],
@@ -58,16 +74,18 @@ export function createChatRouter(deps: ServerDeps) {
       withIdentityErrors(c, async () => {
         const request = c.req.valid('json');
         let tenantId = '';
+        let deviceId: string | null = null;
         let sent: ChatSent[] = [];
         const body: ChatSyncResponse = await withTenant(c, async (db) => {
           const actor = await actorOf(c, db);
           tenantId = actor.tenantId;
+          deviceId = actor.deviceId;
           // Fresh on every run of this transaction, so only what was committed is told.
           sent = [];
           return syncChat(db, actor, request, deps.now(), (one) => sent.push(one));
         });
         // After the commit: the other people's devices come and fetch what was written. A read
-        // mark alone wakes nobody; its ticks arrive with the next thing that does.
+        // mark wakes only the devices of the people in that conversation, a few seconds later.
         const taken = new Set(
           body.results.filter((result) => result.status === 'ok').map((result) => result.changeId),
         );
@@ -75,6 +93,11 @@ export function createChatRouter(deps: ServerDeps) {
           request.changes.some((change) => change.type !== 'read' && taken.has(change.changeId))
         ) {
           announceChange(deps, [{ tenantId, storeId: null }]);
+        }
+        for (const change of request.changes) {
+          if (change.type === 'read' && taken.has(change.changeId)) {
+            readWakes.read(tenantId, change.conversationId, deviceId);
+          }
         }
         // A photo that is here already (sent on, or uploaded before its message) is described now.
         if (
