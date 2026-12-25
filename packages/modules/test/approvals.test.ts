@@ -4,7 +4,15 @@
 // its control: the same step by someone allowed, or before the servisan moved on.
 import { afterEach, beforeAll, describe, expect, test } from 'vitest';
 
-import { bindModulePort, DomainError, limitOfAllowance, refusalKeyOf } from '@bolusi/core';
+import {
+  bindModulePort,
+  DomainError,
+  ledSpan,
+  limitOfAllowance,
+  refusalKeyOf,
+  type LedSpan,
+} from '@bolusi/core';
+import type { SignedOperation } from '@bolusi/schemas';
 import { formatMoney, initI18n } from '@bolusi/i18n';
 
 import approvalsEn from '../src/approvals/i18n/en.json' with { type: 'json' };
@@ -14,6 +22,7 @@ import payId from '../src/pay/i18n/id.json' with { type: 'json' };
 import { withdrawCopy } from '../src/approvals/decide.js';
 import { approvalKindKey } from '../src/approvals/i18n.js';
 import { approvalKinds } from '../src/index.js';
+import { approvedUnit } from '../src/approvals/rules.js';
 import type { ApprovalRow } from '../src/approvals/queries.js';
 import { registerApprovalsCatalog } from '../src/approvals/i18n.js';
 import { registerPayCatalog } from '../src/pay/i18n.js';
@@ -22,7 +31,13 @@ import { repairModule } from '../src/repair/manifest.js';
 import { cancelFeeRequest } from '../src/repair/cancel-fee-ask.js';
 import { cancelRoom } from '../src/repair/queries.js';
 import { tn } from '../src/repair/i18n.js';
-import { repairAbilities, ticketActions } from '../src/repair/flows.js';
+import {
+  boardViews,
+  opensAttention,
+  readerAbilities,
+  repairAbilities,
+  ticketActions,
+} from '../src/repair/flows.js';
 import { answerableAsk, holdsStep, standingAsk } from '../src/approvals/standing.js';
 import { saleCancelStatus } from '../src/sales/sale-cancel.js';
 import { saleReturnStatus } from '../src/sales/sale-return.js';
@@ -119,7 +134,9 @@ async function ticket(harness: RepairHarness, ticketId: string) {
 }
 
 async function request(harness: RepairHarness, requestId: string, userId: string) {
-  return (await harness.approvalsQuery('approvalRequest', { requestId }, userId)).rows[0];
+  return (
+    await harness.approvalsQuery('approvalRequest', { requestId, now: harness.now() }, userId)
+  ).rows[0];
 }
 
 describe('a discount asked for by the counter', () => {
@@ -458,12 +475,12 @@ describe('an ask for a step the servisan no longer allows', () => {
     await h.run('undoHandover', { ticketId, reason: 'Salah servisan' }, h.storeOwnerId);
     await refused(
       ask(h, 'repair.cancel', { ticketId, reason: 'Batal' }, h.cashierId),
-      'approvals.refusal.targetNotFound',
+      'repair.refusal.handedOverBefore',
     );
     // Nothing to take back now that it is in the store.
     await refused(
       ask(h, 'repair.undoHandover', { ticketId, reason: 'Salah' }, h.managerId),
-      'approvals.refusal.targetNotFound',
+      'repair.refusal.notReturned',
     );
     // Not cancelled, so there is no fee to change.
     await expect(
@@ -506,6 +523,241 @@ describe('an ask for a step the servisan no longer allows', () => {
     expect(offered(at.cashierId, [])).toContain('cancel');
     // Whoever may answer it still cancels from the page.
     expect(offered(at.storeOwnerId, await waitingFor(at.storeOwnerId))).toContain('cancel');
+  });
+});
+
+describe('a request whose servisan changed since it was asked', () => {
+  test('a cancel waits while the phone is out for repair, saying why, and goes on once it is back', async () => {
+    h = await openRepairHarness(9541);
+    const ticketId = await openTicket(h);
+    await h.run('startWork', { ticketId, beforePhotos: [h.photo(20)] }, h.technicianId);
+    const requestId = await ask(h, 'repair.cancel', { ticketId, reason: 'Batal' }, h.cashierId);
+    await h.run('sendDeviceOut', { ticketId, to: 'Pak Budi', photo: h.photo(40) }, h.cashierId);
+    expect(await request(h, requestId, h.storeOwnerId)).toMatchObject({
+      status: 'waiting',
+      canDecide: true,
+      held: 'repair.refusal.outside',
+    });
+    await refused(
+      h.approvals('approveRequest', { requestId }, h.storeOwnerId),
+      'repair.refusal.outside',
+    );
+    await h.run('takeDeviceBack', { ticketId, note: '' }, h.cashierId);
+    expect(await request(h, requestId, h.storeOwnerId)).toMatchObject({ held: null });
+    await h.approvals('approveRequest', { requestId }, h.storeOwnerId);
+    expect((await ticket(h, ticketId)).outcome).toBe('cancelled');
+  });
+
+  /** A handover the manager asks to take back, past their limit, with the phone gone home. */
+  async function undoAsked(at: RepairHarness) {
+    const ticketId = await repaired(at);
+    await at.run('returnDevice', (await paidHandover(at, ticketId)) as never, at.cashierId);
+    const requestId = await ask(
+      at,
+      'repair.undoHandover',
+      { ticketId, reason: 'Salah servisan' },
+      at.managerId,
+    );
+    return { ticketId, requestId };
+  }
+
+  test('a handover to take back closes once its 24 hours are over', async () => {
+    h = await openRepairHarness(9542);
+    const { requestId } = await undoAsked(h);
+    h.advance(23 * 3_600_000);
+    expect((await request(h, requestId, h.ownerId)).status).toBe('waiting');
+    h.advance(2 * 3_600_000);
+    expect((await request(h, requestId, h.ownerId)).status).toBe('closed');
+    expect((await h.approvalsQuery('approvalRequests', { now: h.now() }, h.ownerId)).rows).toEqual(
+      [],
+    );
+    await refused(
+      h.approvals('approveRequest', { requestId }, h.ownerId),
+      'approvals.refusal.changed',
+    );
+  });
+
+  test('and once a warranty claim counts from it', async () => {
+    h = await openRepairHarness(9543);
+    const { ticketId, requestId } = await undoAsked(h);
+    await h.run(
+      'openTicket',
+      intake(h, {
+        claimOf: ticketId,
+        repairTypes: [],
+        quoteLines: [{ kind: 'labour', description: 'Klaim garansi', amount: 0 }],
+      }),
+      h.ownerId,
+    );
+    expect((await request(h, requestId, h.ownerId)).status).toBe('closed');
+  });
+});
+
+describe('an approved discount the customer still has to agree to', () => {
+  const line = (ticketId: string, amount = 20_000) => ({
+    ...discountLine(ticketId, amount),
+    customerAgreed: false,
+  });
+
+  test('the counter records the customer’s yes to it, and to nothing else', async () => {
+    h = await openRepairHarness(9544);
+    const ticketId = await openTicket(h);
+    const requestId = await ask(h, 'repair.discount', line(ticketId), h.cashierId);
+    await h.approvals('approveRequest', { requestId }, h.storeOwnerId);
+    const waits = (await ticket(h, ticketId)).quoteLines.at(-1);
+    expect(waits).toMatchObject({ id: requestId, status: 'proposed', approved: true });
+    // More than was approved is a discount of the counter's own.
+    await refused(
+      h.run(
+        'applyProposal',
+        { ticketId, lineId: requestId, amount: -25_000, customerAgreed: true },
+        h.cashierId,
+      ),
+      'repair.refusal.discountOwnerOnly',
+    );
+    await h.run(
+      'applyProposal',
+      { ticketId, lineId: requestId, customerAgreed: true },
+      h.cashierId,
+    );
+    expect((await ticket(h, ticketId)).quoteLines.at(-1)).toMatchObject({ status: 'applied' });
+  });
+
+  test('a discount an owner only suggested stays an owner’s to apply', async () => {
+    h = await openRepairHarness(9545);
+    const ticketId = await openTicket(h);
+    const { lineId } = (await h.run('changeQuote', line(ticketId), h.storeOwnerId)) as {
+      lineId: string;
+    };
+    expect((await ticket(h, ticketId)).quoteLines.at(-1)).toMatchObject({ approved: false });
+    await refused(
+      h.run('applyProposal', { ticketId, lineId, customerAgreed: true }, h.cashierId),
+      'repair.refusal.discountOwnerOnly',
+    );
+  });
+
+  test('the same discount is not asked for again while it waits for the customer', async () => {
+    h = await openRepairHarness(9546);
+    const ticketId = await openTicket(h);
+    const requestId = await ask(h, 'repair.discount', line(ticketId), h.cashierId);
+    await h.approvals('approveRequest', { requestId }, h.storeOwnerId);
+    await refused(
+      ask(h, 'repair.discount', line(ticketId), h.cashierId),
+      'repair.refusal.discountWaitsCustomer',
+    );
+    // Control: another amount is another question, and so is the same one once the customer said no.
+    const other = await ask(h, 'repair.discount', line(ticketId, 30_000), h.cashierId);
+    await h.approvals('withdrawRequest', { requestId: other }, h.cashierId);
+    await h.run('declineProposal', { ticketId, lineId: requestId, note: '' }, h.cashierId);
+    await ask(h, 'repair.discount', line(ticketId), h.cashierId);
+  });
+});
+
+describe('an owner answering from another store (a store visit)', () => {
+  /** The store's counter asks; the owner's phone, of another store, is handed all of it. */
+  async function visited(seed: number) {
+    const home = await openRepairHarness(seed);
+    const { tenantId, storeId, cashierId, technicianId, technician2Id, zeroUserId } = home;
+    const users = [cashierId, technicianId, technician2Id, zeroUserId];
+    const visit = await openRepairHarness(
+      seed + 50,
+      { tenantId, storeId, users: [...users, home.ownerId, home.storeOwnerId] },
+      { homeStoreId: '0191e000-0000-7000-8000-00000000b00b' },
+    );
+    const hand = async () => {
+      let arrived = 0;
+      for (const op of await home.ownOps()) await visit.deliverPulled(op, (arrived += 1));
+    };
+    return { home, visit, hand };
+  }
+
+  test('approves a cancel and a discount there, and takes no step of the store itself', async () => {
+    const { home, visit, hand } = await visited(9551);
+    h = visit;
+    try {
+      const cancelled = await openTicket(home);
+      const cheaper = await openTicket(home);
+      const input = { ticketId: cancelled, reason: 'Batal' };
+      const asked = [
+        await ask(home, 'repair.cancel', input, home.cashierId),
+        await ask(home, 'repair.discount', discountLine(cheaper, 20_000), home.cashierId),
+      ];
+      await hand();
+      for (const direct of [
+        () => visit.run('cancelTicket', input, visit.ownerId),
+        () => visit.run('changeQuote', discountLine(cheaper, 20_000), visit.ownerId),
+      ]) {
+        await expect(direct()).rejects.toMatchObject({ code: 'HOME_STORE_ONLY' });
+      }
+      for (const requestId of asked) {
+        await visit.approvals('approveRequest', { requestId }, visit.ownerId);
+      }
+      expect((await ticket(visit, cancelled)).outcome).toBe('cancelled');
+      expect((await ticket(visit, cheaper)).quoteLines.at(-1)).toMatchObject({ id: asked[1] });
+    } finally {
+      await home.close();
+    }
+  });
+
+  test('is offered no step a visit refuses, and still sees who may do what', async () => {
+    const { home, visit } = await visited(9552);
+    h = visit;
+    await home.close();
+    const port = bindModulePort(repairModule, visit.runtime, {
+      tenantId: visit.tenantId,
+      storeId: visit.storeId,
+      deviceId: visit.deviceId,
+      userId: visit.ownerId,
+    });
+    const can = readerAbilities(port);
+    expect(can).toMatchObject({ quoteChange: false, cancel: false, reopenCancelled: false });
+    // The lists of cancels and phones not collected stay, as does what the owner may approve.
+    expect(can.follows).toBe(true);
+    expect(port.limitOf('repair.cancel')).toBeNull();
+    expect(boardViews(can)).toEqual(expect.arrayContaining(['cancelled', 'uncollected']));
+    expect(opensAttention(port)).toBe(true);
+  });
+});
+
+describe('what the approver reads', () => {
+  test('a discount beyond the bill is refused when asked, and any other shows the total', async () => {
+    h = await openRepairHarness(9547);
+    const ticketId = await openTicket(h);
+    const { quoteTotal } = await ticket(h, ticketId);
+    await refused(
+      ask(h, 'repair.discount', discountLine(ticketId, quoteTotal + 1), h.cashierId),
+      'repair.refusal.belowZero',
+    );
+    const requestId = await ask(h, 'repair.discount', discountLine(ticketId, 20_000), h.cashierId);
+    const row = (await request(h, requestId, h.storeOwnerId)) as unknown as ApprovalRow;
+    expect(describeRepairApproval(row).notes).toEqual([
+      tn('repair.approval.discountTotal', {
+        total: formatMoney(quoteTotal),
+        after: formatMoney(quoteTotal - 20_000),
+      }),
+    ]);
+  });
+
+  test('a cancel at the store’s fee names the fee and the DP that goes back', async () => {
+    h = await openRepairHarness(9548);
+    await h.run(
+      'setCancelFees',
+      { beforeWork: 25_000, afterWork: 50_000, unrepairable: 0 },
+      h.storeOwnerId,
+    );
+    const ticketId = await openTicket(h);
+    await h.run('recordDownPayment', { ticketId, amount: 100_000 }, h.cashierId);
+    const paid = (await ticket(h, ticketId)).downPayment as number;
+    const requestId = await ask(h, 'repair.cancel', { ticketId, reason: 'Batal' }, h.cashierId);
+    const row = (await request(h, requestId, h.storeOwnerId)) as unknown as ApprovalRow;
+    expect(describeRepairApproval(row)).toEqual({
+      title: tn('repair.cancel.fee'),
+      amount: formatMoney(25_000),
+      notes: [
+        tn('repair.approval.cancelStoreFee'),
+        tn('repair.cancel.refundsDp', { amount: formatMoney(paid - 25_000) }),
+      ],
+    });
   });
 });
 
@@ -1311,5 +1563,101 @@ describe('a kasbon asked on top of one', () => {
       h.approvals('approveRequest', { requestId }, h.managerId),
       'approvals.refusal.overLimit',
     );
+  });
+});
+
+describe('what an approval takes along', () => {
+  /** The ops approving would record, the approval first, with the request still waiting. */
+  const made = (harness: RepairHarness, requestId: string): Promise<SignedOperation[]> =>
+    harness.attempt(async () => {
+      const before = (await harness.ownOps()).length;
+      await harness.approvals('approveRequest', { requestId }, harness.storeOwnerId);
+      return (await harness.ownOps()).slice(before);
+    });
+  /** The same command with these ops after its approval, in the chain's order. */
+  const led = (
+    harness: RepairHarness,
+    [approval, ...decision]: readonly SignedOperation[],
+    change: (decision: readonly SignedOperation[]) => readonly SignedOperation[] = (ops) => ops,
+  ): Promise<LedSpan | null> =>
+    ledSpan(
+      [approval!, ...change(decision)].map((op, n) => ({ ...op, seq: approval!.seq + n })),
+      0,
+      (type) => (type === approval!.type ? approvedUnit(approvalKinds) : undefined),
+      harness.db,
+    );
+  const ofType = (type: string) => (op: SignedOperation) => op.type === type;
+  const over = (op: SignedOperation, payload: Record<string, unknown>): SignedOperation => ({
+    ...op,
+    payload: { ...op.payload, ...payload },
+  });
+  const downPayment = async (harness: RepairHarness, amount: number) => {
+    const ticketId = await openTicket(harness, { downPayment: 100_000 });
+    return ask(
+      harness,
+      'repair.downPayment',
+      { ticketId, amount, reason: 'Salah ketik' },
+      harness.cashierId,
+    );
+  };
+
+  test('a raised DP is one payment, by the method the request leaves to it', async () => {
+    h = await openRepairHarness(9560);
+    const ops = await made(h, await downPayment(h, 130_000));
+    expect(ops.map((op) => op.type)).toEqual([
+      'approvals.request_approved',
+      'money.payment_received',
+    ]);
+    expect(await led(h, ops)).toEqual({ start: 0, end: 1, complete: true });
+    // The same payment three times more, each under an id of its own: only the first is taken.
+    expect(await led(h, ops, ([pay]) => [pay!, pay!, pay!, pay!])).toMatchObject({ end: 1 });
+    expect(await led(h, ops, ([pay]) => [over(pay!, { account: 'account:lain' })])).toMatchObject({
+      complete: false,
+    });
+  });
+
+  test('a lowered DP is the void and the right payment, never the void alone', async () => {
+    h = await openRepairHarness(9561);
+    const ops = await made(h, await downPayment(h, 80_000));
+    expect(await led(h, ops)).toMatchObject({ end: 2, complete: true });
+    const voids = ofType('money.payment_voided');
+    expect(await led(h, ops, (all) => all.filter(voids))).toMatchObject({ complete: false });
+    expect(await led(h, ops, (all) => all.filter((op) => !voids(op)))).toMatchObject({
+      complete: false,
+    });
+  });
+
+  test('a refund takes the bill down by what it needs and no more', async () => {
+    h = await openRepairHarness(9562);
+    const ticketId = await repaired(h);
+    await h.run('returnDevice', (await paidHandover(h, ticketId)) as never, h.cashierId);
+    const { ticketNumber } = (await ticket(h, ticketId))!;
+    const requestId = await ask(
+      h,
+      'money.refund',
+      {
+        document: { kind: 'repair.ticket', id: ticketId, label: ticketNumber },
+        account: 'cash',
+        amount: 50_000,
+        reason: 'LCD bergaris',
+        reference: null,
+        methodLabel: 'Tunai',
+      },
+      h.ownerId,
+    );
+    const ops = await made(h, requestId);
+    expect(await led(h, ops)).toMatchObject({ end: 2, complete: true });
+    const lower = (amount: number) => (all: readonly SignedOperation[]) =>
+      all.map((op) => (op.type === 'money.charge_reduced' ? over(op, { amount }) : op));
+    expect(await led(h, ops, lower(50_000))).toMatchObject({ complete: true });
+    expect(await led(h, ops, lower(700_000))).toMatchObject({ complete: false });
+  });
+
+  test('one already answered takes nothing along', async () => {
+    h = await openRepairHarness(9563);
+    const requestId = await downPayment(h, 130_000);
+    const ops = await made(h, requestId);
+    await h.approvals('rejectRequest', { requestId }, h.ownerId);
+    expect(await led(h, ops)).toMatchObject({ complete: false });
   });
 });

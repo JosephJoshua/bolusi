@@ -20,7 +20,7 @@ import {
   type RepairOutcome,
   type UnrepairableReason,
 } from './constants.js';
-import { customerTicketStatus } from './flows.js';
+import { customerTicketStatus, pricesOpen } from './flows.js';
 import { warrantyUntil, type RecordedRepairType } from './intake-options.js';
 import { REPAIR_DOCUMENT_KIND, ticketCharge } from './money-document.js';
 import type { RepairDatabase } from './schema.js';
@@ -273,12 +273,20 @@ export async function readCustomerStatus(
       unrepairableReason: ticket.unrepairableReason as UnrepairableReason | null,
     }),
     steps,
+    unrepairableReason: ticket.unrepairableReason as UnrepairableReason | null,
+    warrantyClaim: ticket.claimOfTicketId !== null,
     estimatedReadyAt: numOrNull(ticket.estimatedReadyAt),
     money: {
       total: bill,
       paid: num(ticket.paid ?? 0),
     },
-    pendingPrices: proposals.map((line) => ({
+    pendingPrices: (pricesOpen({
+      outcome: ticket.outcome as RepairOutcome,
+      location: ticket.location as DeviceLocation,
+    })
+      ? proposals
+      : []
+    ).map((line) => ({
       lineId: line.id,
       description: line.description,
       amount: num(line.amount),

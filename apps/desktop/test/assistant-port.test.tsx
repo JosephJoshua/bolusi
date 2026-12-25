@@ -46,7 +46,11 @@ beforeEach(() => {
     </TooltipProvider>,
   );
 });
-afterEach(cleanup);
+afterEach(async () => {
+  cleanup();
+  // The panel reads the kept conversations by itself: that read ends before the page is taken away.
+  await new Promise((done) => setTimeout(done, 50));
+});
 
 const retry = () => screen.queryByRole('button', { name: 'Coba lagi' });
 

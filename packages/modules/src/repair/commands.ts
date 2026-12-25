@@ -104,6 +104,8 @@ import { readyToCollect } from './machine.js';
 import { zClaimReason } from './claim-reason.js';
 import { REPAIR_DOCUMENT_KIND, ticketCharge } from './money-document.js';
 import { REPAIR_REFUSALS, checkDownPayment, requireProposal, requireStep } from './rules.js';
+import { openTrip } from './outside-jobs.js';
+import { takenBackPrice } from './store-jobs.js';
 import { STATUS_NONCE_BYTES, statusCodeFor, statusNonceFrom } from './status-link.js';
 import { formatTicketNumber } from './ticket-number.js';
 import { imeiInvalid, normalizeImei, recordedAs } from './contact.js';
@@ -1582,9 +1584,9 @@ export async function takeDeviceBackHandler(
         note: input.note,
         // The rule refuses the step on a phone nobody has out; the name only fills its payload.
         from: ticket.outTo ?? '-',
-        // Another store's price is its own bill, never typed here.
-        price: ticket.storeJob === null ? input.price : null,
+        price: takenBackPrice(ticket.storeJob, input.price),
         storeJobId: ticket.storeJob?.id ?? null,
+        trip: openTrip(ticket.events)?.id ?? ticket.id,
       }),
       ...closesStoreJob(ctx, ticket),
     ],

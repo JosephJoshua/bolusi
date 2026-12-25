@@ -339,7 +339,18 @@ describe('when there is nothing to show', () => {
     expect(await screen.findByText('Servisan tidak ditemukan')).toBeTruthy();
   });
 
-  test('an ended link says the warranty is over', async () => {
+  test('a code not on the server yet can be tried again without typing it', async () => {
+    const server = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response('{}', { status: 404 }))
+      .mockResolvedValue(new Response(JSON.stringify(IN_REPAIR), { status: 200 }));
+    render(<StatusPage code="K7M2Q9XA4BRS" fetcher={server} />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Coba lagi' }));
+    await screen.findByRole('heading', { level: 1, name: 'Sedang diperbaiki' });
+  });
+
+  test('an ended link says so, and nothing about a warranty the phone may never have had', async () => {
     render(
       <StatusPage
         code="K7M2Q9XA4BRS"
@@ -350,6 +361,7 @@ describe('when there is nothing to show', () => {
     );
 
     expect(await screen.findByText('Masa cek status sudah selesai')).toBeTruthy();
+    expect(screen.queryByText(/garansi/i)).toBeNull();
   });
 
   test('no connection offers to try again, and trying again shows the servisan', async () => {
@@ -428,4 +440,39 @@ test('a phone the store let go of or lost asks for no money; the customer contac
     expect(screen.queryByTestId('money')).toBeNull();
     cleanup();
   }
+});
+
+test('says why a phone could not be repaired, and reads well from a server that does not', async () => {
+  const status: PublicRepairStatus = {
+    ...IN_REPAIR,
+    status: 'unrepairable',
+    unrepairableReason: 'board',
+    pendingPrices: [],
+  };
+  render(<StatusPage code="K7M2Q9XA4BRS" fetcher={serverAnswering(200, status)} />);
+  await screen.findByRole('heading', { level: 1, name: 'Tidak bisa diperbaiki' });
+  expect(screen.getByText(/^Alasan: /)).toBeTruthy();
+  cleanup();
+
+  // JSON leaves the undefined field out, as an older server does.
+  const older = { ...status, unrepairableReason: undefined };
+  render(<StatusPage code="K7M2Q9XA4BRS" fetcher={serverAnswering(200, older)} />);
+  await screen.findByRole('heading', { level: 1, name: 'Tidak bisa diperbaiki' });
+  expect(screen.queryByText(/^Alasan: /)).toBeNull();
+});
+
+test('two rises show one total for agreeing to both', async () => {
+  const [first] = IN_REPAIR.pendingPrices;
+  const second = {
+    ...first!,
+    lineId: '01920000-0000-7000-8000-000000000202',
+    description: 'Konektor',
+    amount: 100_000,
+  };
+  const status = { ...IN_REPAIR, pendingPrices: [first!, second] };
+  render(<StatusPage code="K7M2Q9XA4BRS" fetcher={serverAnswering(200, status)} />);
+
+  const pending = squashed(await screen.findByTestId('pending-prices'));
+  expect(pending).toContain('TotaljikasemuadisetujuiRp1.000.000');
+  expect(pending).not.toContain('Totalbaru');
 });

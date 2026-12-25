@@ -28,6 +28,7 @@ export type HandoverTicket = Pick<
   | 'customerId'
   | 'customerPhone'
   | 'outcome'
+  | 'location'
   | 'peripherals'
   | 'unrepairableReason'
   | 'quoteTotal'
@@ -85,8 +86,10 @@ export function useHandoverForm(
   // Until the store's methods load, a method picked earlier would read as cash.
   const loadedAccounts = usePaymentAccounts();
   const accounts = loadedAccounts ?? [];
-  const balance =
-    ticket === undefined ? { kind: 'due' as const, amount: 0 } : ticketBalance(ticket);
+  const balance = (ticket === undefined ? null : ticketBalance(ticket)) ?? {
+    kind: 'due' as const,
+    amount: 0,
+  };
   const due = balance.kind === 'due' ? balance.amount : 0;
   const qris = useTicketQris(ticketId, ticket?.ticketNumber ?? null);
   const payment = useHandoverPayment(

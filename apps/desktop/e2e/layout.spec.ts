@@ -310,6 +310,9 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await page.getByTestId('sales.desk.sell.customers.search').fill('Yakobus');
     await page.getByTestId('sales.desk.sell.customers.add').click();
     await expect(page.getByTestId('sales.desk.sell.customers.new.name')).toHaveValue('Yakobus');
+    await page.getByTestId('sales.desk.sell.customers.new.phone').fill('081299887766');
+    await expect(page.getByTestId('sales.desk.sell.customers.new.sameNumber')).toBeVisible();
+    await check(`jual-customer-same-number-${size}`);
     await page.getByTestId('sales.desk.sell.customers.new.phone').fill('081234567890');
     await check(`jual-customer-new-${size}`);
     await page.getByTestId('sales.desk.sell.customers.new.save').click();
@@ -1019,6 +1022,12 @@ for (const [width, height] of LAYOUT_WALK_SIZES) {
     await toBoard(page);
     await expect(page.getByTestId('repair.desk.board.newIntake')).toHaveCount(0);
     await check(`servisan-visit-${size}`);
+    // A servisan opens to read: its price and its cancel are that store's own devices'.
+    await page.getByTestId('repair.desk.board').getByText('Yohanis Wenda').first().click();
+    await expect(page.getByTestId('repair.desk.ticket.price')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Ubah harga', exact: true })).toHaveCount(0);
+    await expect(page.getByTestId('repair.desk.ticket').getByText('Batalkan')).toHaveCount(0);
+    await check(`servisan-visit-ticket-${size}`);
     await page.getByTestId('nav.parts').first().click();
     await page.getByTestId('inventory.desk.parts').waitFor();
     await expect(page.getByTestId('inventory.desk.add')).toHaveCount(0);

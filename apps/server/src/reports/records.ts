@@ -38,7 +38,7 @@ import {
 import { ApiError } from '../errors.js';
 import { groupBy } from '../group-by.js';
 import { profitStores, seesPay } from './profit.js';
-import { AGES, ageOf, customersOwing } from './reports.js';
+import { AGES, ageOf, customersInDebt } from './reports.js';
 import { chargedShares, discountShares } from './sales.js';
 import { REPAIR_INCOME_ACCOUNTS } from './repairs.js';
 import { returnRecords } from './returns.js';
@@ -895,7 +895,7 @@ async function owed(db: TenantDb, scope: ReportScope, open: Open): Promise<Liste
   if (open.row !== '' && !AGES.some((age) => age.term === open.row)) {
     throw new ApiError('VALIDATION_FAILED');
   }
-  const owing = (await customersOwing(db, ids, scope.now.beforeMs))
+  const owing = (await customersInDebt(db, ids, scope.now.beforeMs))
     .filter((one) => open.row === '' || ageOf(one.firstAt, at) === open.row)
     .sort((a, b) => a.firstAt - b.firstAt || (a.key < b.key ? -1 : 1))
     .slice(0, LIMIT);

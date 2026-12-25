@@ -632,6 +632,7 @@ export async function sendApprovalRequested(
         scope,
         approvalKinds,
         request,
+        now,
       );
       if (needs === null) return [];
       const deciders: Recipient[] = [];

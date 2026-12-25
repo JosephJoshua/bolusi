@@ -201,6 +201,25 @@ describe('the review ask', () => {
     expect(await view(h, 'review')).toEqual([]);
   });
 
+  test('a phone that came back under its warranty is not asked about', async () => {
+    const h = await harness(7209);
+    const { ticketId, customerId } = await openTicket(h);
+    await repair(h, ticketId, 1);
+    await h.run('returnDevice', await paidHandover(h, ticketId), h.cashierId);
+    h.advance(3 * DAY);
+    expect(await view(h, 'review')).toEqual([ticketId]);
+    await h.run(
+      'openTicket',
+      intake(h, {
+        customer: { customerId: customerId },
+        claimOf: ticketId,
+        quoteLines: [{ kind: 'labour', description: 'Klaim garansi', amount: 0 }],
+      }),
+      h.ownerId,
+    );
+    expect(await view(h, 'review')).toEqual([]);
+  });
+
   test('a review is asked only for a phone that went home repaired', async () => {
     const h = await harness(7202);
     const { ticketId } = await openTicket(h);

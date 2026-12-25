@@ -44,6 +44,8 @@ import {
 } from '../../screen-kit/index.js';
 import {
   amountOwed,
+  owedAfterPickup,
+  rowBalance,
   assignsInBulk,
   BOARD_EMPTY_KEY,
   boardFilter,
@@ -57,7 +59,7 @@ import {
   flagsMissing,
   flagsUncollected,
   checksPhones,
-  repairAbilities,
+  readerAbilities,
   ticketStatus,
   lateBefore,
   OVERDUE_KEY,
@@ -102,6 +104,7 @@ import {
 
 import { QueryPanel, overlayOpen, typingInField } from '../../screen-kit/desktop/index.js';
 import { StatusChip, TwoLines } from './parts.js';
+import { useIncomingPhones } from '../store-jobs-view.js';
 import { IncomingPhones } from './IncomingPhones.js';
 import { AssignManyDialog } from './steps.js';
 import { TicketPane } from './TicketPane.js';
@@ -206,7 +209,7 @@ export function RepairBoardPage({
   now: clock = Date.now,
 }: RepairBoardPageProps): React.JSX.Element {
   const runtime = useRepairRuntime();
-  const can = useMemo(() => repairAbilities(runtime.hasPermission), [runtime]);
+  const can = useMemo(() => readerAbilities(runtime), [runtime]);
   const next = useNextTicket(onSelectTicket);
   const [teamOpen, setTeamOpen] = useState(false);
   const state = filters ?? boardFilters(can);
@@ -225,6 +228,11 @@ export function RepairBoardPage({
     tableRef.current?.focus();
   };
   const searching = text.trim() !== '';
+  const incoming = useIncomingPhones(
+    onTakeStoreJob !== undefined && can.intake && (searching || view === 'active')
+      ? text.trim()
+      : null,
+  );
   // Re-read now and then, so a phone passes into "not collected" on a board nobody touches.
   const hour = useTick(UNCOLLECTED_REFRESH_MS);
   const scope = JSON.stringify([
@@ -271,7 +279,7 @@ export function RepairBoardPage({
         reviewDays: reminders.reviewDays,
         lateBefore: lateBefore(lateLimit, readAt),
       };
-      const requests = await readApprovals(rt);
+      const requests = await readApprovals(rt, readAt);
       const approvalWaiting = new Set(requests.map((row) => row.targetId));
       if (searching) {
         const kept = await searchedRows(rt);
@@ -643,7 +651,8 @@ export function RepairBoardPage({
         <div className={listPaneGrid(selectedTicketId !== null)}>
           <div className="flex min-h-0 min-w-0 flex-col">
             <div className="px-6">
-              {searching ? (
+              {/* A phone waiting to be taken in was found instead: no "0" over it. */}
+              {searching && loaded?.total === 0 && incoming.phones.length > 0 ? null : searching ? (
                 <p
                   role="status"
                   className="flex h-10 items-center text-body text-text-muted"
@@ -701,11 +710,8 @@ export function RepairBoardPage({
                 ) : null}
               </div>
             ) : null}
-            {onTakeStoreJob === undefined ||
-            !can.intake ||
-            searching ||
-            view !== 'active' ? null : (
-              <IncomingPhones onTake={onTakeStoreJob} />
+            {onTakeStoreJob === undefined ? null : (
+              <IncomingPhones onTake={onTakeStoreJob} incoming={incoming} />
             )}
             <TableFrame
               view={state}
@@ -727,7 +733,13 @@ export function RepairBoardPage({
               onActivate={() => paneRef.current?.querySelector<HTMLElement>('section')?.focus()}
               bodyRef={tableRef}
               empty={empty}
-              problem={problem}
+              problem={
+                problem ??
+                // The phone searched for is the one waiting above the table.
+                (searching && facetCount(facets) === 0 && incoming.phones.length > 0 ? (
+                  <StatePanel icon={ClipboardList} title={tn('repair.board.noOtherMatches')} />
+                ) : undefined)
+              }
               label={tn('repair.board.title')}
               testId="repair.desk.board.table"
               checks={
@@ -951,7 +963,9 @@ function boardColumns({
                   ? tn('repair.board.feeChanged')
                   : late !== null
                     ? tn(OVERDUE_KEY[late.kind], { days: late.days })
-                    : null;
+                    : owedAfterPickup(row) > 0
+                      ? tn('repair.board.unpaid')
+                      : null;
         // The Siap column folded away, the days ready ride beside the status, as they read there.
         const folded = table.getColumn('received')?.getIsVisible() === false;
         const bookedFor = bookedHour(row);
@@ -1030,12 +1044,25 @@ function boardColumns({
       accessorFn: amountOwed,
       header: tn('repair.price.total'),
       // The last to give way: beside an open servisan, whose pane shows the price, on a small screen.
-      meta: { track: '116px', align: 'end', fold: 4 },
-      cell: ({ getValue }) => (
-        <span className="tabular text-body font-semibold text-text">
-          {formatMoney(getValue() as number)}
-        </span>
-      ),
+      meta: { track: '132px', align: 'end', fold: 4 },
+      cell: ({ row: { original: row } }) => {
+        const rest = rowBalance(row);
+        return (
+          <span className="flex flex-col items-end">
+            <span className="tabular text-body font-semibold text-text">
+              {formatMoney(amountOwed(row))}
+            </span>
+            {rest === null ? null : (
+              <span
+                className={`tabular whitespace-nowrap text-small ${rest.kind === 'owed' ? 'font-semibold text-warning' : 'text-text-muted'}`}
+                data-testid={`repair.desk.board.${rest.kind}`}
+              >
+                {tn('repair.board.collect', { amount: formatMoney(rest.amount) })}
+              </span>
+            )}
+          </span>
+        );
+      },
     },
   ];
 }

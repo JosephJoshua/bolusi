@@ -108,11 +108,19 @@ export async function changeBookingHandler(
 
 export const bookingStepInput = z.object({ bookingId: z.string().min(1) }).strict();
 
+export const cancelBookingInput = bookingStepInput.extend({
+  /** "Tolak" on what a customer asked for, not "Batalkan janji". */
+  declines: z.boolean().default(false),
+});
+
 export async function cancelBookingHandler(
-  { bookingId }: z.output<typeof bookingStepInput>,
+  { bookingId, declines }: z.output<typeof cancelBookingInput>,
   ctx: CommandContext,
 ): Result {
-  return { ops: [bookingOp(ctx, bookingId, REPAIR_OP.bookingCancelled)], result: { bookingId } };
+  return {
+    ops: [bookingOp(ctx, bookingId, REPAIR_OP.bookingCancelled, { declines })],
+    result: { bookingId },
+  };
 }
 
 /** WhatsApp was opened with the reminder written; the person sends it there. */

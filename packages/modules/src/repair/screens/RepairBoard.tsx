@@ -58,6 +58,7 @@ import {
   BOARD_EMPTY_KEY,
   boardFilter,
   amountOwed,
+  rowBalance,
   assignsInBulk,
   boardSort,
   boardViewLabel,
@@ -66,7 +67,7 @@ import {
   countsPickup,
   defaultBoardView,
   flagsMissing,
-  repairAbilities,
+  readerAbilities,
   ticketStatus,
   UNCOLLECTED_REFRESH_MS,
   flagsUncollected,
@@ -91,6 +92,7 @@ import { flaggedMissing, lastCheckText, showsPhoneCheck } from '../phone-check.j
 import type { PhoneCheckRow } from '../queries.js';
 import { StatusChip, repairStyles } from './parts.js';
 import { BookingsTodayStrip } from './Bookings.js';
+import { useIncomingPhones } from '../store-jobs-view.js';
 import { IncomingPhones } from './IncomingPhones.js';
 import { TechnicianWorkSheet } from './TechnicianWorkSheet.js';
 import {
@@ -216,7 +218,7 @@ export function RepairBoard({
   testID = 'repair.board',
 }: RepairBoardProps): React.JSX.Element {
   const runtime = useRepairRuntime();
-  const can = useMemo(() => repairAbilities(runtime.hasPermission), [runtime]);
+  const can = useMemo(() => readerAbilities(runtime), [runtime]);
   const next = useNextTicket(onOpenTicket);
   const [teamOpen, setTeamOpen] = useState(false);
   // A kept view this user may not see (a colleague took the phone over) is not offered.
@@ -258,6 +260,12 @@ export function RepairBoard({
   const narrowed = filterCount > 0;
   const narrowKey = JSON.stringify(narrowing);
   // The list shown: a new one starts at its top, with nothing ticked.
+  const incoming = useIncomingPhones(
+    onTakeStoreJob !== undefined && can.intake && (searching || view === 'active')
+      ? searchText
+      : null,
+  );
+  const incomingFound = searching && incoming.phones.length > 0;
   const scope = `${searching ? `q:${searchText}` : view}:${narrowed ? narrowKey : ''}`;
   // Search ranks every servisan; the filters then apply to its matches.
   const searched = async (rt: RepairRuntime): Promise<readonly TicketSummaryRow[]> => {
@@ -285,7 +293,7 @@ export function RepairBoard({
         reviewDays: reminders.reviewDays,
         lateBefore: lateBefore(lateLimit, readAt),
       };
-      const requests = await readApprovals(rt);
+      const requests = await readApprovals(rt, readAt);
       const approvalWaiting = new Set(requests.map((row) => row.targetId));
       if (searching) {
         rows = [...(await searched(rt))];
@@ -441,6 +449,10 @@ export function RepairBoard({
             },
           };
         }
+        // The phone searched for is the one waiting above the list.
+        if (incomingFound) {
+          return { kind: 'empty', empty: { title: tn('repair.board.noOtherMatches') } };
+        }
         const { pickup, unassigned } = query.data;
         return {
           kind: 'empty',
@@ -473,7 +485,7 @@ export function RepairBoard({
         };
       }
     }
-  }, [query, searching, narrowed, narrow, setView, view, onOpenSyncStatus]);
+  }, [query, searching, incomingFound, narrowed, narrow, setView, view, onOpenSyncStatus]);
 
   const loaded = query.status === 'ready' ? query.data : null;
   const statuses = loaded?.statuses;
@@ -725,8 +737,8 @@ export function RepairBoard({
       {onOpenBookings === undefined || !can.intake || searching || view !== 'active' ? null : (
         <BookingsTodayStrip now={now} onOpen={onOpenBookings} testID={`${testID}.today`} />
       )}
-      {onTakeStoreJob === undefined || !can.intake || searching || view !== 'active' ? null : (
-        <IncomingPhones onTake={onTakeStoreJob} testID={`${testID}.incoming`} />
+      {onTakeStoreJob === undefined ? null : (
+        <IncomingPhones onTake={onTakeStoreJob} incoming={incoming} testID={`${testID}.incoming`} />
       )}
       <List
         // A new view or search starts at the top, not at the depth the last list was scrolled to.
@@ -862,6 +874,13 @@ const TicketRow = memo(function TicketRow({
   const syncKind = resolveSyncChip(syncStatuses);
   // A cancelled servisan costs the customer its fee, never the repair price (none before fees).
   const amount = amountOwed(row);
+  const rest = rowBalance(row);
+  const restText =
+    rest === null
+      ? null
+      : tn(rest.kind === 'owed' ? 'repair.board.owed' : 'repair.board.collect', {
+          amount: formatMoney(rest.amount),
+        });
   const bookedFor = bookedHour(row);
   const booked =
     bookedFor === null ? null : tn('repair.booking.queue', { time: formatTime(bookedFor) });
@@ -876,6 +895,7 @@ const TicketRow = memo(function TicketRow({
     statusLabel(ticketStatus(row)),
     row.customerName,
     formatMoney(amount),
+    restText ?? '',
     details,
     reason ?? '',
     feeChanged ? tn('repair.board.feeChanged') : '',
@@ -1003,6 +1023,14 @@ const TicketRow = memo(function TicketRow({
               testID={`${testID}.waiting`}
             />
           ) : null}
+          {rest === null || restText === null ? null : (
+            <Chip
+              label={restText}
+              icon="money"
+              tone={rest.kind === 'owed' ? 'warning' : 'neutral'}
+              testID={`${testID}.${rest.kind}`}
+            />
+          )}
           {booked === null ? null : (
             <Chip label={booked} icon="calendar" testID={`${testID}.booked`} />
           )}

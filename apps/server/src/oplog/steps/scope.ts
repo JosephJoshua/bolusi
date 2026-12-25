@@ -181,6 +181,8 @@ export async function checkScope(
   op: SignedOperation,
   device: DeviceRecord,
   registry: OpRegistry,
+  /** The op is the decision of an op that may be written from here (an approval): so may it. */
+  ledFromHere = false,
 ): Promise<ScopeOutcome> {
   // §9.2: op tenant == device tenant.
   if (op.tenantId !== device.tenantId) {
@@ -239,7 +241,7 @@ export async function checkScope(
   // If a refactor ever routes system ops through this step, conflict detection's ops (which carry
   // the conflicted entity's store) are refused here: that is the intended tripwire.
   if (op.storeId !== null && op.storeId !== device.storeId) {
-    if (!registry.anyStore(op.type)) {
+    if (!ledFromHere && !registry.anyStore(op.type)) {
       return { reason: `op type ${op.type} is written only by its own store's devices` };
     }
     // Someone who has since left that store wrote it while they worked there: the permission step

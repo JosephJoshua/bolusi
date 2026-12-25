@@ -6,7 +6,7 @@ import { DomainError, refusalKeyOf } from '@bolusi/core';
 import { STATUS_PAGE_GRACE_MS } from '@bolusi/schemas';
 import { noblePort } from '@bolusi/test-support';
 
-import { initI18n } from '@bolusi/i18n';
+import { formatMoney, initI18n } from '@bolusi/i18n';
 
 import enCatalog from '../src/repair/i18n/en.json' with { type: 'json' };
 import idCatalog from '../src/repair/i18n/id.json' with { type: 'json' };
@@ -186,6 +186,24 @@ describe('the page of a servisan that ended without a repair', () => {
     expect(view.warranty).toEqual([]);
     expect(view.warrantyNote).toBeNull();
     expect((await read(h, ticketId, pickup + STATUS_PAGE_GRACE_MS + DAY)).kind).toBe('ended');
+  });
+
+  test('a DP before there is a price is held, never shown as going back', async () => {
+    initI18n({ locale: 'id' });
+    registerRepairCatalog({ id: idCatalog, en: enCatalog });
+    h = await openRepairHarness(6503);
+    const { ticketId } = (await h.run(
+      'openTicket',
+      intake(h, { quoteLines: [{ kind: 'labour', description: 'Cek dulu', amount: 0 }] }),
+      h.cashierId,
+    )) as { ticketId: string };
+    await h.run('recordDownPayment', { ticketId, amount: 500_000 }, h.cashierId);
+    const now = await read(h, ticketId, h.now());
+    expect(now.kind).toBe('found');
+    if (now.kind !== 'found') return;
+    const money = customerPageView(now.status).money;
+    expect(money?.rows.at(-1)?.amount).toBe(formatMoney(500_000));
+    expect(money?.due).toBeNull();
   });
 
   test('a lost phone shows no warranty and ends 30 days after it was closed', async () => {

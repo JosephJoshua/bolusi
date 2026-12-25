@@ -21,12 +21,11 @@ export async function readStoreHours(
     .orderBy('setAt')
     .orderBy('id')
     .execute();
-  const closures = await db
+  const rows = await db
     .selectFrom('repairStoreClosures')
-    .select(['id', 'fromDay', 'toDay', 'note'])
+    .select(['id', 'fromDay', 'toDay', 'note', 'createdAt', 'voidedAt'])
     .where('tenantId', '=', scope.tenantId)
     .where('storeId', '=', scope.storeId)
-    .where('voidedAt', 'is', null)
     .orderBy('fromDay')
     .orderBy('id')
     .execute();
@@ -35,7 +34,14 @@ export async function readStoreHours(
       from: Number(row.setAt),
       week: zStoreWeek.parse(JSON.parse(row.weekJson)),
     })),
-    closures,
+    closures: rows.flatMap(({ voidedAt, createdAt, ...closure }) =>
+      voidedAt === null ? [{ ...closure, addedAt: Number(createdAt) }] : [],
+    ),
+    removed: rows.flatMap(({ fromDay, toDay, voidedAt, createdAt }) =>
+      voidedAt === null
+        ? []
+        : [{ fromDay, toDay, addedAt: Number(createdAt), removedAt: Number(voidedAt) }],
+    ),
   };
 }
 

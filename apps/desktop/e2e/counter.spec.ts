@@ -1284,11 +1284,9 @@ test('a store owner closes a servisan whose phone is lost (HP hilang)', async ()
   await shoot(page, { path: join(import.meta.dirname, 'artifacts', 'lost', 'offered.png') });
   await lost.click();
   const dialog = page.getByTestId('repair.desk.lost');
-  await expect(dialog).toContainText('tanpa biaya');
-  // The DP it holds goes back through Kas.
-  await expect(page.getByTestId('repair.desk.lost.downPayment')).toContainText(
-    /Ada DP Rp.50\.000\. Kembalikan uang pelanggan lewat Kas\./,
-  );
+  await expect(dialog).toContainText('Servisan ditutup tanpa biaya');
+  // The DP it holds goes back once the loss is recorded.
+  await expect(dialog).toContainText(/Ada DP Rp.50\.000\. Kembalikan setelah HP ditandai hilang\./);
   await expect(page.getByTestId('repair.desk.lost.submit')).toBeDisabled();
   await page.getByTestId('repair.desk.lost.reason').fill('Dicuri dari rak');
   await page
@@ -1306,6 +1304,8 @@ test('a store owner closes a servisan whose phone is lost (HP hilang)', async ()
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText('Servisan ditutup: HP hilang.').first()).toBeVisible();
   await expect(page.getByTestId('repair.desk.ticket')).toContainText('Hilang');
+  // Giving the DP back is the one step left.
+  await expect(page.getByTestId('repair.desk.ticket.refund')).toBeVisible();
   await shoot(page, { path: join(import.meta.dirname, 'artifacts', 'lost', 'lost.png') });
   await page.setViewportSize({ width: 1024, height: 520 });
   await shoot(page, { path: join(import.meta.dirname, 'artifacts', 'lost', 'lost-small.png') });

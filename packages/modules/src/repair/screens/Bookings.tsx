@@ -5,7 +5,7 @@
  * phone; "Link janji" is the page customers ask on. The rules live in `bookings-view`.
  */
 import type { StoreHours } from '@bolusi/schemas';
-import { formatPhone, formatTime, keepNumbersWhole, t, translateErrorCode } from '@bolusi/i18n';
+import { formatTime, keepNumbersWhole, t, translateErrorCode } from '@bolusi/i18n';
 import {
   AppShell,
   BottomActions,
@@ -64,8 +64,9 @@ import {
   bookingPartFlag,
   bookingStepLabel,
   bookingTime,
-  bookingTimeInText,
+  bookingCancelAsk,
   bookingsCount,
+  proposeHint,
   useBookingForm,
   useBookingView,
   useBookings,
@@ -83,14 +84,23 @@ import { bookingLinkShown, useBookingLinkForm } from '../booking-link-form.js';
 import { INTAKE_PROBLEM_KEY, type IntakeDraft, type IntakeProblem } from '../flows.js';
 import { tn } from '../i18n.js';
 import { useRepairRuntime } from '../runtime.js';
+import { CallPhone } from './call-phone.js';
 import { ConditionStep, CustomerStep, DeviceStep } from './IntakeSteps.js';
 import { AwaitedPartPicker } from './TicketSteps.js';
 import { FieldError, repairStyles } from './parts.js';
 
 type Step =
   | { readonly kind: 'list' }
-  /** `unsent`: an answer was recorded, but WhatsApp did not open to tell the customer. */
-  | { readonly kind: 'booking'; readonly bookingId: string; readonly unsent?: boolean }
+  /**
+   * `unsent`: an answer was recorded, but WhatsApp did not open to tell the customer. `movedTo`: the
+   * hour it was just moved to, for the customer to be told.
+   */
+  | {
+      readonly kind: 'booking';
+      readonly bookingId: string;
+      readonly unsent?: boolean;
+      readonly movedTo?: number | null;
+    }
   | { readonly kind: 'propose'; readonly booking: ListedBooking }
   | { readonly kind: 'link' }
   /** `null` makes a new one; saving opens the booking, new or changed. */
@@ -178,7 +188,7 @@ export function BookingsSurface({
         booking={step.booking}
         now={now}
         hours={bookings.hours}
-        onSaved={(bookingId) => setStep({ kind: 'booking', bookingId })}
+        onSaved={(bookingId, movedTo) => setStep({ kind: 'booking', bookingId, movedTo })}
         onBack={stepBack}
         onRegisterStepBack={registerFormBack}
         onRegisterDiscardGuard={registerGuard}
@@ -217,6 +227,7 @@ export function BookingsSurface({
         chrome={chrome}
         bookingId={step.bookingId}
         unsent={step.unsent === true}
+        movedTo={step.movedTo ?? null}
         now={now}
         onArrive={onArrive}
         onOpenTicket={onOpenTicket}
@@ -440,7 +451,7 @@ function BookingRowView({
   // Under "Tidak datang" every row did not come: only what was done about it is said.
   const stands = bookingFlag(row);
   const flags = [
-    row.status === 'missed' && stands?.icon === 'warning' ? null : stands,
+    row.status === 'missed' && !row.closed && stands?.icon === 'warning' ? null : stands,
     bookingPartFlag(row, 'row'),
   ].filter((flag) => flag !== null);
   const button =
@@ -530,6 +541,7 @@ function BookingDetailStep({
   chrome,
   bookingId,
   unsent,
+  movedTo,
   now,
   onArrive,
   onOpenTicket,
@@ -542,19 +554,21 @@ function BookingDetailStep({
   readonly onRegisterStepBack: (back: (() => boolean) | null) => void;
   readonly bookingId: string;
   readonly unsent: boolean;
+  readonly movedTo: number | null;
   readonly onChange: (booking: ListedBooking) => void;
   readonly onPropose: (booking: ListedBooking) => void;
   readonly onBack: () => void;
   readonly testID: string;
 }): React.JSX.Element {
-  const view = useBookingView(bookingId, now);
+  const view = useBookingView(bookingId, now, true, movedTo);
   const { booking, moves } = view;
   const [cancelling, setCancelling] = useState(false);
   const [moreOpen, setMoreOpen] = useState(false);
   const [failed, setFailed] = useState(unsent);
   const [picking, setPicking] = useState(false);
   const asked = booking?.status === 'requested';
-  const cancelLabel = tn(asked ? 'repair.booking.decline' : 'repair.booking.cancel');
+  const cancelAsk = booking === null ? null : bookingCancelAsk(booking, now());
+  const cancelLabel = cancelAsk?.confirm ?? '';
   const flag = booking === null ? null : bookingFlag(booking);
   const perform = (move: BookingMove, row: ListedBooking): void => {
     switch (move) {
@@ -575,6 +589,7 @@ function BookingDetailStep({
         return;
       case 'confirm':
       case 'remind':
+      case 'tellMoved':
       case 'resend': {
         setFailed(false);
         void view[move](row, openLink, messageLink).then((opened) => setFailed(opened === false));
@@ -644,27 +659,18 @@ function BookingDetailStep({
       errorCode={view.runner.errorCode}
       onClearError={view.runner.clearError}
       overlay={
-        cancelling && booking !== null ? (
+        cancelling && booking !== null && cancelAsk !== null ? (
           <ConfirmSheet
-            title={tn(asked ? 'repair.booking.declineTitle' : 'repair.booking.cancelTitle', {
-              name: booking.customerName,
-            })}
-            message={tn(asked ? 'repair.booking.declineMessage' : 'repair.booking.cancelMessage', {
-              time: bookingTimeInText(booking.at, now()),
-            })}
+            title={cancelAsk.title}
+            message={cancelAsk.message}
             confirmLabel={cancelLabel}
             cancelLabel={t('core.action.back')}
             onConfirm={() => {
               setCancelling(false);
-              if (asked) {
-                setFailed(false);
-                void view
-                  .decline(booking, openLink, messageLink)
-                  .then((opened) => setFailed(opened === false));
-                return;
-              }
-              void view.cancel().then((done) => {
-                if (done) onBack();
+              setFailed(false);
+              void view.cancel(booking, openLink, messageLink).then((opened) => {
+                setFailed(opened === false);
+                if (opened === true && !asked) onBack();
               });
             }}
             onCancel={() => setCancelling(false)}
@@ -713,11 +719,11 @@ function BookingDetailStep({
               {bookingTime(row.at, now())}
             </Text>
             <Text style={styles.who}>{row.customerName}</Text>
-            <Text style={styles.phone}>
-              {row.customerPhone === null
-                ? tn('repair.booking.noPhone')
-                : keepNumbersWhole(formatPhone(row.customerPhone))}
-            </Text>
+            {row.customerPhone === null ? (
+              <Text style={styles.phone}>{tn('repair.booking.noPhone')}</Text>
+            ) : (
+              <CallPhone phone={row.customerPhone} testID={`${testID}.phone`} />
+            )}
             {flag === null ? null : (
               <View style={styles.flag}>
                 <Chip label={flag.text} icon={flag.icon} tone={flag.tone} />
@@ -808,7 +814,7 @@ function BookingFormStep({
   readonly booking: ListedBooking | null;
   readonly now: () => number;
   readonly hours: StoreHours;
-  readonly onSaved: (bookingId: string) => void;
+  readonly onSaved: (bookingId: string, movedTo: number | null) => void;
   readonly onBack: () => void;
   /** The phone's back button goes a step back; false at the first, where it leaves. */
   readonly onRegisterStepBack: (back: (() => boolean) | null) => void;
@@ -969,6 +975,7 @@ function TimeFields({
             now={now()}
             min={now()}
             max={time.lastDay}
+            closed={time.closedOn}
             say={(at) => bookingDayLabel(at, now())}
             startOpen={time.day === null}
             errorMessage={time.day === null ? time.timeProblem : undefined}
@@ -1032,12 +1039,7 @@ function ProposeStep({
       onClearError={propose.runner.clearError}
       testID={testID}
     >
-      <Text style={styles.hint}>
-        {tn('repair.booking.proposeHint', {
-          name: booking.customerName,
-          time: bookingTimeInText(booking.at, now()),
-        })}
-      </Text>
+      <Text style={styles.hint}>{proposeHint(booking, now())}</Text>
       <TimeFields time={propose.time} now={now} testID={testID} />
     </FlowScreen>
   );
@@ -1246,10 +1248,12 @@ export function BookingsTodayStrip({
         <Text style={styles.stripText}>
           {requests > 0 || next === null
             ? tn('repair.booking.askedHint')
-            : tn(next.late ? 'repair.booking.lateToday' : 'repair.booking.nextToday', {
-                time: formatTime(next.at),
-                name: next.customerName,
-              })}
+            : next.closed
+              ? tn('repair.booking.closed')
+              : tn(next.late ? 'repair.booking.lateToday' : 'repair.booking.nextToday', {
+                  time: formatTime(next.at),
+                  name: next.customerName,
+                })}
         </Text>
       </View>
       <Icon name="chevron" size={size.iconInline} color={color.textMuted} />

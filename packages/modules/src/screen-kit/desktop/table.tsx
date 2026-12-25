@@ -204,7 +204,7 @@ export interface TableFrameProps<T, V extends TableView<unknown>> {
   readonly checks?: TableChecks<T> | undefined;
   /** The list's own empty state, when nothing narrows it. */
   readonly empty: ReactNode;
-  /** Shown instead of the empty state while the read failed or is not allowed. */
+  /** Shown instead of any empty state: the read failed or is not allowed, or the list says more. */
   readonly problem?: ReactNode;
   readonly rowHeight?: number;
   /** Cells sit at the top of a tall row, for rows of several lines. */

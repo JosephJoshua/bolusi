@@ -14,7 +14,7 @@ import {
   MAX_APPROVAL_REASON,
 } from './constants.js';
 import type { ApprovalKinds } from './kinds.js';
-import { createApprovalRules } from './rules.js';
+import { approvedUnit, createApprovalRules } from './rules.js';
 import type { ApprovalsDatabase } from './schema.js';
 
 export const zApprovalReason = z.string().trim().min(1).max(MAX_APPROVAL_REASON);
@@ -63,6 +63,7 @@ export function createApprovalOperations(
       reversal: 'Not reversible: the decision was made and recorded with it.',
       apply: answeredApplier,
       rule: rules.approvedRule,
+      unit: approvedUnit(kinds),
     },
     [APPROVAL_OP.rejected]: {
       anyStore: true,

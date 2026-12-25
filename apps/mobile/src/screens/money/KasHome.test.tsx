@@ -346,6 +346,38 @@ describe('the drawer', () => {
     expect(deposit).toEqual({ account: `account:${accountId}`, amount: 60_000 });
   });
 
+  test('a store cost opened from a servisan goes back to it, not to the board', async () => {
+    h = await openRepairScreenHarness(5406);
+    ensureRepairCatalog();
+    registerMoneyCatalog({ id: idMoneyCatalog, en: enMoneyCatalog });
+    let nav: { handleBack: () => boolean } | null = null;
+    let returned = 0;
+    const kas = (open: Parameters<typeof KasHome>[0]['open']) => (
+      <KasHome
+        runtime={moneyRuntimeFor(h!, h!.cashierId)}
+        now={() => Date.now()}
+        syncChip={null}
+        avatar={null}
+        open={open}
+        onReturn={() => (returned += 1)}
+        onRegisterSurfaceNav={(next) => {
+          nav = next;
+        }}
+      />
+    );
+    const screen = render(
+      kas({ nonce: 1, target: { kind: 'move', prefill: { amount: 70_000 } as never } }),
+    );
+    await settle();
+    expect(screen.query('money.move')).not.toBeNull();
+    nav!.handleBack();
+    await settle();
+    if (screen.query('money.move.discard.confirm') !== null) {
+      await press(screen, 'money.move.discard.confirm');
+    }
+    expect(returned).toBe(1);
+  });
+
   test('back in a step returns to the board, where Kas has no back of its own', async () => {
     h = await openRepairScreenHarness(5405);
     let nav: { handleBack: () => boolean } | null = null;

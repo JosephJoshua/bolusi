@@ -8,7 +8,7 @@ import { formatDayInText, formatMoney } from '@bolusi/i18n';
 import type { OrderQuoteStep, PublicOrderPage, PublicOrderRequest } from '@bolusi/schemas';
 import { MAX_ORDER_QTY } from '@bolusi/schemas';
 
-import { whatsAppNumber, whatsAppUrl } from '../shared/whatsapp.js';
+import { storeWhatsAppNumber, whatsAppUrl } from '../shared/whatsapp.js';
 import type { OrderDelivery } from './constants.js';
 import { tsales } from './i18n.js';
 
@@ -217,7 +217,7 @@ export function orderRequest(
 
 /** The store's WhatsApp chat, opened with a line naming the order page; null without a number. */
 export function storeChatUrl(page: PublicOrderPage): string | null {
-  const number = whatsAppNumber(page.store.phone);
+  const number = storeWhatsAppNumber(page.store.phone);
   return number === null
     ? null
     : whatsAppUrl(number, tsales('sales.orderPage.forCustomer', { name: page.customerName }));

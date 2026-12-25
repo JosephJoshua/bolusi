@@ -617,6 +617,7 @@ export function ReceiveDebtDialog({
         <PaymentLines
           lines={receipt.lines}
           entry={entry}
+          partial
           accounts={receipt.accounts}
           deposit={receipt.deposit}
           onChange={receipt.setLines}

@@ -786,6 +786,7 @@ export function ReceiveDebtStep({
         <PaymentLines
           lines={receipt.lines}
           entry={entry}
+          partial
           accounts={receipt.accounts}
           deposit={receipt.deposit}
           onChange={receipt.setLines}
