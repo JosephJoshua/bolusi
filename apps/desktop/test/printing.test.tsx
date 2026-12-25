@@ -170,7 +170,7 @@ describe('printing on the counter PC', () => {
     await onBoard();
     await openPrintFor('Ester Mandowen');
     expect((await screen.findByRole('alert')).textContent?.replaceAll('\u00a0', ' ')).toBe(
-      'Pilih printer terlebih dahulu.',
+      'Pilih printer dulu.',
     );
     expect(byTestId('repair.desk.print.submit').hasAttribute('disabled')).toBe(true);
     // Picked right in the dialog, and kept for this computer, as in Settings.

@@ -1156,7 +1156,7 @@ function journey(world: ChainWorld): OpSpec[] {
       onClaim('repair.claim_reason_changed', { claimReason: { reason: 'work', part: null } }),
     ];
   };
-  // A fourth phone cannot be repaired: the technician gives it back (Tidak dapat diperbaiki).
+  // A fourth phone cannot be repaired: the technician gives it back (Tidak bisa diperbaiki).
   const gaveUp = (): OpSpec[] => {
     const on = (type: string, payload: Record<string, unknown>): OpSpec => ({
       ...onTicket(type, payload),

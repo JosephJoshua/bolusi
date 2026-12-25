@@ -1921,7 +1921,7 @@ export const ticketCancelledRule: Rule = async (op, ctx) => {
 };
 
 /**
- * Tidak dapat diperbaiki: only by whoever holds the servisan, once work started, with a photo taken
+ * Tidak bisa diperbaiki: only by whoever holds the servisan, once work started, with a photo taken
  * since then. It charges the store's own fee and nothing else, so a technician never sets what a
  * customer pays: one the store has had, since a device offline may have known an older one.
  */

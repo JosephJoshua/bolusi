@@ -26,7 +26,7 @@ describe('intakeHints', () => {
         ticket('Layar retak', ['screen'], 400_000),
         ticket('Layar retak dan baterai boros', ['screen', 'battery'], 700_000),
         ticket('Layar retak, baterai kembung', ['screen', 'battery'], 650_000),
-        ticket('Tidak dapat dicas', ['chargingPort'], 120_000),
+        ticket('Tidak bisa dicas', ['chargingPort'], 120_000),
       ],
       'layar retak',
     );
@@ -114,7 +114,7 @@ describe('the intake hints query', () => {
     await take('Galaxy A14', 'Layar retak', ['battery'], 150_000, false);
     // Another phone, and another complaint on this one.
     await take('Galaxy A54', 'Layar retak', ['screen'], 1_500_000);
-    await take('Galaxy A14', 'Tidak dapat dicas', ['chargingPort'], 120_000);
+    await take('Galaxy A14', 'Tidak bisa dicas', ['chargingPort'], 120_000);
 
     const ask = async (model: string, complaint: string): Promise<IntakeHints> =>
       (

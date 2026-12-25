@@ -27,7 +27,7 @@ import { browserName } from './browser-name.js';
 /** The words that differ between registering the counter PC and signing in on the web. */
 const PC_WORDS = {
   enrollTitle: 'auth.pc.enrollTitle',
-  instruction: 'auth.pc.instruction',
+  enrollLead: 'auth.enroll.credentialsTitle',
   deviceNameField: 'auth.pc.deviceNameField',
   deviceNamePlaceholder: 'auth.pc.deviceNamePlaceholder',
   nameDeviceFirst: 'auth.pc.nameDeviceFirst',
@@ -35,11 +35,12 @@ const PC_WORDS = {
 
 const WEB_WORDS = {
   enrollTitle: 'auth.web.enrollTitle',
-  instruction: 'auth.web.instruction',
+  // Anyone with web access signs in here, not only an owner.
+  enrollLead: null,
   deviceNameField: 'auth.web.deviceNameField',
   deviceNamePlaceholder: 'auth.web.deviceNamePlaceholder',
   nameDeviceFirst: 'auth.web.nameDeviceFirst',
-} as const satisfies Record<keyof typeof PC_WORDS, string>;
+} as const satisfies Record<keyof typeof PC_WORDS, string | null>;
 
 export interface EnrolCalls {
   login(request: { loginIdentifier: string; password: string }): Promise<LoginResult>;
@@ -260,7 +261,10 @@ export function EnrolScreen({
 
   return (
     <AuthLayout testId="enrol.credentials">
-      <AuthHeading title={t(words.enrollTitle)} lead={t(words.instruction)} />
+      <AuthHeading
+        title={t(words.enrollTitle)}
+        lead={words.enrollLead === null ? undefined : t(words.enrollLead)}
+      />
       {state.revoked ? (
         <Banner tone="danger" message={t('auth.revoked.body')} className="mb-4" />
       ) : null}
@@ -273,9 +277,6 @@ export function EnrolScreen({
         }}
       >
         <div className="flex flex-col gap-4">
-          <p className="text-heading font-semibold text-text">
-            {t('auth.enroll.credentialsTitle')}
-          </p>
           <TextField
             label={t('auth.enroll.identifierField')}
             value={state.loginIdentifier}

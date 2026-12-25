@@ -21,8 +21,10 @@ test('a bank account another store uses too is matched up to the day that store 
   await shoot(page, 'shared-pick');
   await page.getByRole('button', { name: 'Pilih file' }).click();
   const step = page.getByTestId('money.checks.statement');
-  // A bank's day ends two hours after the store's, so for those hours it is a date, not "kemarin".
-  await expect(step).toContainText(/Data Bolusi Jayapura baru ada sampai (kemarin|\d+\s\w+)/);
+  // The bank's yesterday (WIB) is two days ago in Jayapura between midnight and 02:00.
+  await expect(step).toContainText(
+    /Data\sBolusi\sJayapura\sbaru\sada\ssampai\s(kemarin|\d{1,2}\s\p{L}+)/u,
+  );
   await expect(step).toContainText('Hasil ini hanya untuk toko ini');
   await shoot(page, 'shared-result');
 });

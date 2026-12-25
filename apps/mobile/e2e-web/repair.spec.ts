@@ -568,7 +568,7 @@ test('a cancelled servisan gives back the DP less its fee, with nothing to pay',
   const qris = page.getByTestId(
     'repair.handover.refund.account:01920000-0000-7000-8000-00000000a001',
   );
-  await expect(qris).toContainText('Kembalikan melalui QRIS BCA');
+  await expect(qris).toContainText('Kembalikan lewat QRIS BCA');
   await expect(qris).toContainText('Rp 30.000');
   await expect(page.getByTestId('repair.handover.payment')).toHaveCount(0);
   await shoot(page, 'handover-cancelled-refund');
@@ -876,7 +876,7 @@ test('intake picks the repair types and the ticket shows each warranty', async (
   // Each part repair asks which grade the customer agreed to before going on.
   await tap(page, 'repair.intake.primary');
   await expect(page.getByTestId('repair.intake.condition.grade.error')).toHaveText(
-    'Pilih kualitas sparepart terlebih dahulu.',
+    'Pilih kualitas sparepart dulu.',
   );
   await page.getByTestId('repair.intake.condition.grade.screen').scrollIntoViewIfNeeded();
   await shoot(page, 'grades-intake-missing');
@@ -1238,7 +1238,7 @@ test('the counter records a down payment later, and an owner corrects it with a 
   await tap(page, 'repair.ticket.downPayment.correct');
   // The recorded amount is shown above; the field waits for the correct one.
   await expect(page.getByTestId('repair.downPayment.amount.field')).toHaveValue('');
-  await expect(page.getByText('Isi DP yang benar terlebih dahulu.')).toBeVisible();
+  await expect(page.getByText('Isi dulu DP yang benar.')).toBeVisible();
   await fill(page, 'repair.downPayment.amount', '50000');
   await expect(page.getByText('Jumlahnya masih sama.')).toBeVisible();
   await fill(page, 'repair.downPayment.amount', '30000');
@@ -1377,7 +1377,7 @@ test('the counter sees a phone nobody collected and messages the customer on Wha
   const url = await openedWhatsApp(page);
   expect(`${url.host}${url.pathname}`).toBe('wa.me/6281344556677');
   expect(url.searchParams.get('text')).toContain(
-    'Halo Markus, HP Oppo A57 sudah selesai diperbaiki dan dapat diambil',
+    'Halo Markus, HP Oppo A57 sudah selesai diperbaiki dan bisa diambil',
   );
   expect(url.searchParams.get('text')).toContain('No. servisan: K7Q-0006');
 });
@@ -1746,7 +1746,7 @@ test('HP hilang on a servisan holding a DP says the DP goes back through Kas', a
   await tap(page, 'repair.ticket.more.open');
   await tap(page, 'repair.ticket.more.markLost');
   await expect(page.getByTestId('repair.lost.downPayment')).toContainText(
-    /Ada DP Rp.50\.000\. Kembalikan uang pelanggan melalui\sKas\./,
+    /Ada DP Rp.50\.000\. Kembalikan uang pelanggan lewat\sKas\./,
   );
   await shoot(page, 'lost-step-dp');
 });

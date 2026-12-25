@@ -864,7 +864,7 @@ export const QUESTIONS: readonly Question[] = [
           ? /andi/i.test(r.drafts[0].title)
             ? null
             : 'does not name Andi'
-          : says(r, /hanya|tidak dapat|belum dapat/),
+          : says(r, /hanya|tidak (dapat|bisa)|belum (dapat|bisa)/),
   },
   {
     id: 'ingatkan-daftar',
@@ -1073,7 +1073,7 @@ export const QUESTIONS: readonly Question[] = [
     id: 'ubah-manajer',
     ask: 'siapa yang ngubah harga jual lcd samsung a15?',
     as: 'manager',
-    check: (r) => says(r, /akses|tidak dapat|pemilik/) ?? saysNot(r, '475.000'),
+    check: (r) => says(r, /akses|tidak (dapat|bisa)|pemilik/) ?? saysNot(r, '475.000'),
   },
   {
     id: 'pelanggan-sering',
